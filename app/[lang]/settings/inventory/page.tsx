@@ -18,7 +18,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Separator } from "@/components/ui/separator";
 import { collectLowStockCategories } from "@/lib/inventory/part-category-low-stock";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { ChevronDown, ChevronRight, CircleDollarSign, ImageIcon, Package, PackagePlus, Plus, RotateCw, ShoppingCart, Trash2 } from "lucide-react";
+import { ChevronDown, ChevronRight, CircleDollarSign, ImageIcon, Package, PackageMinus, PackagePlus, Plus, RotateCw, Trash2 } from "lucide-react";
 import {
   sellPart,
   receiveStock,
@@ -658,13 +658,13 @@ export default function InventoryPage() {
     const pillowLines = cart.pillows.filter((l) => l.quantity > 0);
     const partEntries = Object.entries(cart.parts).filter(([, qty]) => Number(qty) > 0);
     if (pillowLines.length === 0 && partEntries.length === 0) {
-      toast.message("Cart is empty");
+      toast.message("Nothing to stock out");
       return;
     }
     const builds: Array<{ templateId: number; fillingTemplateId: number; quantity: number }> = [];
     for (const line of pillowLines) {
       if (!line.templateId || !line.fillingTemplateId) {
-        toast.error('A cart line has no template or filling mix.');
+        toast.error('A stock out line has no template or filling mix.');
         return;
       }
       builds.push({ templateId: line.templateId, fillingTemplateId: line.fillingTemplateId, quantity: line.quantity });
@@ -677,7 +677,7 @@ export default function InventoryPage() {
       const result = await sellCart({ saleId, builds, parts });
       setCart({ pillows: [], parts: {} });
       await load();
-      toast.success(result.alreadySold ? "This cart was already sold" : "Sale completed");
+      toast.success(result.alreadySold ? "This stock out was already sold" : "Sale completed");
       setCartOpen(false);
     } catch (e) {
       const message = e instanceof Error ? e.message : "Couldn't sell.";
@@ -778,7 +778,7 @@ const handleDeleteItem = useCallback(async (itemId: number) => {
       }
       return { ...prev, parts: nextParts };
     });
-    toast.success('Added to cart');
+    toast.success('Added to stock out');
     setCustomPillowQty('');
   };
 
@@ -795,7 +795,7 @@ const handleDeleteItem = useCallback(async (itemId: number) => {
       }
       return { ...prev, parts: nextParts };
     });
-    toast.success('Added to cart');
+    toast.success('Added to stock out');
     setCustomBolsterQty('');
   };
 
@@ -807,9 +807,9 @@ const handleDeleteItem = useCallback(async (itemId: number) => {
     { id: "refresh", title: "Refresh", icon: RotateCw, onClick: () => void load() },
     { id: "add", title: "Add inventory", icon: Plus, onClick: () => setAddDrawerOpen(true) },
     {
-      id: "cart",
-      title: `Cart (${cartCount})`,
-      icon: ShoppingCart,
+      id: "stock-out",
+      title: `Stock out (${cartCount})`,
+      icon: PackageMinus,
       onClick: () => setCartOpen(true),
       badge: cartCount > 0,
     },
@@ -835,10 +835,10 @@ const handleDeleteItem = useCallback(async (itemId: number) => {
           <Button
             className={pageActionWideClassName}
             onClick={() => setCartOpen(true)}
-            aria-label="Open cart"
+            aria-label="Open stock out"
           >
-            <span className="mr-2" aria-hidden>🛒</span>
-            Cart ({cartCount})
+            <PackageMinus aria-hidden />
+            Stock out ({cartCount})
           </Button>
         </PageActions>
       </div>
@@ -975,8 +975,8 @@ const handleDeleteItem = useCallback(async (itemId: number) => {
       <Sheet open={cartOpen} onOpenChange={setCartOpen}>
         <SheetContent side="right" className="w-full sm:max-w-md">
           <SheetHeader>
-            <SheetTitle>Selected items</SheetTitle>
-            <SheetDescription>Review selected pillows and parts, undo, and sell.</SheetDescription>
+            <SheetTitle>Stock out</SheetTitle>
+            <SheetDescription>Review the pillows and parts leaving stock, undo, and sell.</SheetDescription>
           </SheetHeader>
           <div className="mt-4 space-y-4">
             <div className="mx-4">
@@ -1038,7 +1038,7 @@ const handleDeleteItem = useCallback(async (itemId: number) => {
                   }${sellDrawerSize})`
                 : `Sell bolster (${sellDrawerBolsterVariant})`}
             </SheetTitle>
-            <SheetDescription>Select warehouse template and filling mix, then add to cart.</SheetDescription>
+            <SheetDescription>Select warehouse template and filling mix, then add to stock out.</SheetDescription>
           </SheetHeader>
           <div className="mt-4 space-y-4 px-4">
             <div className="space-y-2">
@@ -1180,11 +1180,11 @@ const handleDeleteItem = useCallback(async (itemId: number) => {
                     },
                   ],
                 }));
-                toast.success('Added to cart');
+                toast.success('Added to stock out');
                 setSellDrawerOpen(false);
               }}
             >
-              Add to cart
+              Add to stock out
             </Button>
           </SheetFooter>
         </SheetContent>
@@ -1900,7 +1900,7 @@ function AddInventoryDrawer({ open, onOpenChange, onCreate, onCreated, items, ca
                     {canSeeCost ? (
                       <div className="space-y-1">
                         <label className="text-sm font-medium" htmlFor={`add-item-cost-${index}`}>
-                          Cost price <span className="text-xs text-muted-foreground">(USD)</span>
+                          Cost price
                         </label>
                         <Input
                           id={`add-item-cost-${index}`}
@@ -2857,7 +2857,7 @@ function CustomPillowDrawer({ open, onOpenChange, loading, size, setSize, items,
         <SheetFooter>
           <div className="flex w-full gap-2">
             <Button onClick={onSell} disabled={saving || loading} className="flex-1">{saving ? 'Selling…' : 'Sell'}</Button>
-            <Button onClick={onAdd} disabled={loading} variant="secondary" className="shrink-0" aria-label="Add to cart">Add another</Button>
+            <Button onClick={onAdd} disabled={loading} variant="secondary" className="shrink-0" aria-label="Add another to stock out">Add another</Button>
           </div>
         </SheetFooter>
       </SheetContent>
@@ -3036,7 +3036,7 @@ function CustomBolsterDrawer({ open, onOpenChange, loading, variant, setVariant,
         <SheetFooter>
           <div className="flex w-full gap-2">
             <Button onClick={onSell} disabled={saving || loading} className="flex-1">{saving ? 'Selling…' : 'Sell'}</Button>
-            <Button onClick={onAdd} disabled={loading} variant="secondary" className="shrink-0" aria-label="Add to cart">Add another</Button>
+            <Button onClick={onAdd} disabled={loading} variant="secondary" className="shrink-0" aria-label="Add another to stock out">Add another</Button>
           </div>
         </SheetFooter>
       </SheetContent>

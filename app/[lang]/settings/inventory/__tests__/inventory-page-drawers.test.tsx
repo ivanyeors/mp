@@ -3,6 +3,7 @@ import { click, press, settle, typeField, until } from "@/components/block-edito
 import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { toast } from "sonner";
 
 type Row = Record<string, unknown>;
 type Pending = { table: string; filters: Row; answer: (rows: Row[]) => void };
@@ -226,7 +227,7 @@ describe("Inventory custom bolster drawer", () => {
 
 describe("Inventory custom drawers while the next parts load", () => {
   const qtyField = () => [...dialog()!.querySelectorAll<HTMLInputElement>("input")].find((i) => i.placeholder === "Qty")!;
-  const cartCount = () => /Cart \((\d+)\)/.exec(buttonIn(document.body, "Open cart")!.textContent ?? "")?.[1];
+  const stockOutCount = () => /Stock out \((\d+)\)/.exec(buttonIn(document.body, "Open stock out")!.textContent ?? "")?.[1];
 
   it("does not sell the previous size's parts while the picked size's parts load", async () => {
     await openCustomPillow();
@@ -245,19 +246,19 @@ describe("Inventory custom drawers while the next parts load", () => {
     ]);
   });
 
-  it("does not add the previous length's parts to the cart while the picked length's parts load", async () => {
+  it("does not add the previous length's parts to the stock out while the picked length's parts load", async () => {
     await click(tile("Custom bolster")!);
     await answerOne("medium");
     typeField(qtyField(), "1");
     await choose(dialog()!.querySelector("select")!, "long");
 
-    await click(buttonIn(dialog(), "Add to cart")!);
-    expect(cartCount()).toBe("0");
-    expect(buttonIn(dialog(), "Add to cart")!.disabled).toBe(true);
+    await click(buttonIn(dialog(), "Add another to stock out")!);
+    expect(stockOutCount()).toBe("0");
+    expect(buttonIn(dialog(), "Add another to stock out")!.disabled).toBe(true);
 
     await answerOne("long");
-    await click(buttonIn(dialog(), "Add to cart")!);
-    expect(cartCount()).toBe("8");
+    await click(buttonIn(dialog(), "Add another to stock out")!);
+    expect(stockOutCount()).toBe("8");
   });
 });
 
@@ -285,40 +286,40 @@ describe("Inventory part drawer", () => {
   });
 });
 
-describe("Inventory cart sale id", () => {
-  async function addCustomPillowToCart() {
+describe("Inventory stock out sale id", () => {
+  async function addCustomPillowToStockOut() {
     await openCustomPillow();
     const qty = [...dialog()!.querySelectorAll<HTMLInputElement>("input")].find((i) => i.placeholder === "Qty")!;
     typeField(qty, "1");
-    await click(buttonIn(dialog(), "Add to cart")!);
+    await click(buttonIn(dialog(), "Add another to stock out")!);
     press("Escape");
     await settle();
   }
   async function sell() {
-    await click(buttonIn(dialogTitled("Selected items"), "Sell")!);
+    await click(buttonIn(dialogTitled("Stock out"), "Sell")!);
     await settle();
   }
   const saleIds = () => sellCart.mock.calls.map(([arg]) => (arg as { saleId: string }).saleId);
 
-  it("retries a failed sale of the same cart with the same id and gives a changed cart a new one", async () => {
+  it("retries a failed sale of the same stock out with the same id and gives a changed one a new id", async () => {
     sellCart.mockRejectedValueOnce(new Error("Network")).mockRejectedValueOnce(new Error("Network"));
     sellCart.mockResolvedValue({ alreadySold: false });
-    await addCustomPillowToCart();
-    await click(buttonIn(document.body, "Open cart")!);
+    await addCustomPillowToStockOut();
+    await click(buttonIn(document.body, "Open stock out")!);
 
     await sell();
     await sell();
     expect(saleIds()).toHaveLength(2);
     expect(saleIds()[1]).toBe(saleIds()[0]);
 
-    await click(buttonIn(dialogTitled("Selected items"), "Undo")!);
+    await click(buttonIn(dialogTitled("Stock out"), "Undo")!);
     await sell();
     expect(saleIds()).toHaveLength(3);
     expect(saleIds()[2]).not.toBe(saleIds()[0]);
-    await until(() => (dialogTitled("Selected items") ? null : true));
+    await until(() => (dialogTitled("Stock out") ? null : true));
 
-    await addCustomPillowToCart();
-    await click(buttonIn(document.body, "Open cart")!);
+    await addCustomPillowToStockOut();
+    await click(buttonIn(document.body, "Open stock out")!);
     await sell();
     expect(saleIds()).toHaveLength(4);
     expect(new Set(saleIds()).size).toBe(3);
@@ -342,5 +343,36 @@ describe("Inventory add drawer", () => {
     expect(document.querySelector<HTMLInputElement>("#add-item-name-0")!.value).toBe("cover");
     expect(document.querySelector("#add-item-name-1")).toBeNull();
     expect(dialog()!.textContent).not.toContain("Name is required");
+  });
+});
+
+describe("Inventory stock out naming", () => {
+  const saysCart = () => {
+    const toasts = [toast, toast.success, toast.error, toast.message].flatMap((fn) => vi.mocked(fn).mock.calls.map(([text]) => String(text)));
+    const labels = [...document.querySelectorAll("[aria-label]")].map((el) => el.getAttribute("aria-label") ?? "");
+    return [document.body.textContent ?? "", ...labels, ...toasts].filter((text) => /cart/i.test(text));
+  };
+
+  it("calls the in-store sale Stock out on the page, in each drawer that adds to it and in its messages", async () => {
+    expect(buttonIn(document.body, "Open stock out")?.textContent).toBe("Stock out (0)");
+    expect(saysCart()).toEqual([]);
+
+    db.tables.bom_lines = BOM.M.map((line) => ({ product_id: 10, ...line }));
+    await realtimeReload();
+    await click(tile("M")!);
+    expect(buttonIn(dialog(), "Add to stock out")).not.toBeNull();
+    expect(saysCart()).toEqual([]);
+    press("Escape");
+    await settle();
+
+    await openCustomPillow();
+    typeField([...dialog()!.querySelectorAll<HTMLInputElement>("input")].find((i) => i.placeholder === "Qty")!, "1");
+    await click(buttonIn(dialog(), "Add another to stock out")!);
+    press("Escape");
+    await settle();
+
+    await click(buttonIn(document.body, "Open stock out")!);
+    expect(dialogTitled("Stock out")?.textContent).toContain("Hollow");
+    expect(saysCart()).toEqual([]);
   });
 });

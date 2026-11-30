@@ -231,7 +231,7 @@ for (const [vname, vopts] of viewports) {
         // it: on a product page "Reviews" is the tab, not "4.5 (2 reviews)" above it.
         // An icon-only button has no text, so its accessible name comes last.
         const tab = page.getByRole("tab", { name: c, exact: true }).filter({ visible: true });
-        const text = page.getByText(c, { exact: false });
+        const text = page.getByText(c, { exact: false }).filter({ visible: true });
         const button = page.getByRole("button", { name: c }).filter({ visible: true });
         const target = (await tab.count())
           ? tab.first()
