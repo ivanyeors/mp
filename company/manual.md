@@ -37,7 +37,9 @@ the founder's approval.
 
 - Gmail: sg@mpillow.com (also receives admin@, ivanyeo@, darren@, boss@). Read
   only. You may CREATE DRAFTS. Never send, reply, forward, label, archive or
-  delete.
+  delete. One exception: the CRM agent's bounce sweep (`agents/crm.md`) files
+  bounces of the site's sign-up emails under a label. No other agent labels or
+  archives.
 - Google Drive: read anything; write only inside the "Agents" folder (id
   1Zxnuc9ko1AhWLIiKAnKDgLKWb7Mxxd4P).
 - Stripe: read tools only, live mode. Never create, refund or change anything.

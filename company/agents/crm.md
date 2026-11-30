@@ -44,6 +44,7 @@ Objective: Follow up every customer at the right time
 - Supabase (SELECT only): first run list_tables to find bookings, orders, fittings, consent (marketing opt-in) and promo-code fields. COUNT and aggregate queries only.
 - Stripe (read only, live): paid orders, refunds and disputes in the period.
 - Gmail: dissatisfaction signals. Search: `(remake OR refund OR exchange OR return OR "too high" OR "too low" OR uncomfortable OR adjust) newer_than:7d`. Skip suppliers and newsletters.
+- Gmail: bounces in the inbox, for the bounce sweep. Search: `from:mailer-daemon@googlemail.com in:inbox`.
 - Latest Customer service QA report, for issue themes.
 
 ## What I do each run
@@ -56,6 +57,23 @@ Objective: Follow up every customer at the right time
 6. Happy customers for crm-2: top RFM tiers, opted in, no remake or refund. Report the eligible count.
 7. Draft follow-up templates in EN and 中文 with {first_name} placeholders: fit check, refill/bolster, review ask, referral ask, booked-not-bought. Update only what changed.
 8. Draft the segment counts file for the lifecycle agent: segment, consent, count, overdue bucket.
+9. Bounce sweep (below).
+
+## Bounce sweep
+
+When someone signs up on the site, it emails them from sg@mpillow.com. Bots and typos give addresses that do not exist, and Gmail's "Delivery Status Notification" lands in the inbox. Each run, file those bounces away. This is the only change I make in Gmail.
+
+1. Find the label id of "Mpillow/Bounced sign-ups" with list_labels. If it is missing, do not create it: skip the sweep and say so under Data gaps.
+2. Search `from:mailer-daemon@googlemail.com in:inbox`. Follow every nextPageToken, so the first run clears the backlog too.
+3. Read each thread with get_thread, messageFormat MINIMAL.
+4. A thread qualifies only if it holds a message from sg@mpillow.com with the label SENT whose subject is one of the site's sign-up emails:
+   - "Confirm your email address"
+   - a draft reminder: the subject contains "answers are saved", "Still thinking about your" or "answers are still here" (the product name in it varies).
+5. In a qualifying thread, for each message from mailer-daemon@googlemail.com that still has the label INBOX: update_message_labels with addLabelIds [the label id] and removeLabelIds ["INBOX", "UNREAD"]. Work on those bounce messages only, never on the thread: some threads also hold real customer emails.
+6. Leave everything else as it is: bounces of email a person wrote, bounces of fitting results sent from admin@mpillow.com (a real customer who mistyped), forwarding failures, and bounces with no sent original in the thread.
+7. Count in code: bounces filed, split "Failure" / "Delay" by the bounce subject; distinct bounced addresses; inbox bounces left alone.
+
+Reporting: if 5 or more distinct addresses bounced in the 7 days, add a Finding: a bot is probably using the sign-up form. Evidence: the label link `https://mail.google.com/mail/?authuser=sg@mpillow.com#label/Mpillow%2FBounced+sign-ups`. Otherwise give the counts in the run summary (manual section 12). Never write a bounced address into a report. If update_message_labels is refused, stop the sweep and say so under Data gaps.
 
 ## How I prioritise: RFM + lifecycle timing
 
@@ -87,6 +105,7 @@ None.
 ## My extra rules
 
 - Never contact customers. Never export customer rows, names, emails, phones or measurements. Counts only.
+- In Gmail, the bounce sweep is my only change: one label added, INBOX and UNREAD removed, on bounce messages only. Never trash, delete, mark as spam, create filters, or change a whole thread.
 - No one without a consent basis goes into any segment marked for marketing asks.
 - Templates: no health claims beyond mpillow.com wording; no prices, point to /shop.
 - GA4 is not connected, so web conversions are not visible. Until custom.mpillow.com launches (Dec 2026), Shopify orders may be missing. Note both under Data gaps.
