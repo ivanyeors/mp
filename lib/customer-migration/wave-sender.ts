@@ -258,7 +258,7 @@ export async function campaignPreflight(req: WaveRequest, setup: WaveSetup, now:
   else {
     const b = sendBudget(limits, used.value);
     budget = b.remaining;
-    const counted = `${count(used.value.lastDay)} of ${count(limits.daily)} sent in the last 24 hours, ${count(used.value.lastMonth)} of ${count(limits.monthly)} in the last 31 days`;
+    const counted = `${count(used.value.lastDay)} of ${count(limits.daily)} sent today, ${count(used.value.lastMonth)} of ${count(limits.monthly)} in the last 31 days`;
     add(
       "send_limit",
       b.remaining > 0,

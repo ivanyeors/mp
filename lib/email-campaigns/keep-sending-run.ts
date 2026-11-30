@@ -1,7 +1,6 @@
 import { isSendQuotaError } from "@/lib/customer-migration/wave-sender";
 import { formatAdminDateTime } from "@/lib/format/admin-date";
 import {
-  KEEP_SENDING_RESERVE,
   campaignSegmentIds,
   keptRampUntil,
   keptWaveLabel,
@@ -31,7 +30,6 @@ export interface KeptSendingDeps {
   pause: (campaignId: string, reason: string) => Promise<void>;
   audit: (campaignId: string, after: Record<string, unknown>) => Promise<void>;
   telegram?: (text: string) => Promise<unknown>;
-  reserve?: number;
 }
 
 export interface KeptCampaignRun {
@@ -54,14 +52,11 @@ export interface KeptSendingRun {
 
 const message = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
-async function roomNow(setup: CampaignSenderSetup, reserve: number): Promise<number> {
-  return Math.max(0, (await readSendAllowance(setup)).remaining - reserve);
-}
+export const NO_ROOM_TODAY = "Resend's daily limit is used up";
 
 export async function runKeptSending(deps: KeptSendingDeps): Promise<KeptSendingRun> {
   const { setup } = deps;
   const now = (setup.now ?? (() => new Date()))();
-  const reserve = deps.reserve ?? KEEP_SENDING_RESERVE;
   const wave = keptWaveLabel(now);
   const run: KeptSendingRun = { ok: true, campaigns: [], sent: 0, stoppedForDay: null };
   const campaigns = await deps.campaigns();
@@ -95,13 +90,13 @@ export async function runKeptSending(deps: KeptSendingDeps): Promise<KeptSending
 
       const claimedToday = await countWaveClaims(setup.admin, campaign.id, wave);
       const allowance = await readSendAllowance(setup);
-      const { size, limit } = keptWaveSize({ cap, claimedToday, remaining: allowance.remaining, reserve });
+      const { size, limit } = keptWaveSize({ cap, claimedToday, remaining: allowance.remaining });
       if (limit === "cap") {
         out.held = `today's ${cap} are claimed`;
         continue;
       }
       if (limit === "room") {
-        run.stoppedForDay = `Resend's room is down to the ${reserve} kept for tests and your own waves`;
+        run.stoppedForDay = NO_ROOM_TODAY;
         out.held = run.stoppedForDay;
         continue;
       }
@@ -127,9 +122,9 @@ export async function runKeptSending(deps: KeptSendingDeps): Promise<KeptSending
       const ids = plan.customerIds;
       let failuresInARow = 0;
       for (let i = 0; i < ids.length; ) {
-        const room = await roomNow(setup, reserve);
+        const room = (await readSendAllowance(setup)).remaining;
         if (room === 0) {
-          run.stoppedForDay = `Resend's room is down to the ${reserve} kept for tests and your own waves`;
+          run.stoppedForDay = NO_ROOM_TODAY;
           out.held = run.stoppedForDay;
           break;
         }

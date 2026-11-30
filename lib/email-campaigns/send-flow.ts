@@ -416,7 +416,7 @@ export function sendSteps(p: {
       detail: !p.allowance
         ? "The send limit could not be counted."
         : p.allowance.remaining > 0
-          ? `${n(p.allowance.used.daily)} of ${n(p.allowance.limits.daily)} sent in the last 24 hours, tests included.`
+          ? `${n(p.allowance.used.daily)} of ${n(p.allowance.limits.daily)} sent today, tests included.`
           : allowanceSummary(p.allowance),
     }),
   ];

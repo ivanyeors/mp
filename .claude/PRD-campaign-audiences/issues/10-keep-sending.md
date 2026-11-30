@@ -65,6 +65,14 @@ page lists that Wave.
     to the second, so the 10:00 run on the second day always sends. Measured in hours, a first
     wave sent after 10:00 missed that run by the difference and waited a third day. A person
     sending by hand is still told to wait the 48 hours (`rampUntil`).
+  - **Changed 2026-11-30 (owner):** two fixes after *Daily, 28 Nov* sent 70 and 29 Nov sent none.
+    - **Resend's day, not a rolling 24 hours.** The account's own usage report resets the daily
+      count at midnight UTC (8:00 Singapore), so `readRecentCampaignSends` counts since then
+      (`resendDayStart`). Counted over a rolling 24 hours, a run that finished at 10:02 still
+      filled the window at the next day's 10:00 run, so it sent every other day. A 429 still stops
+      a wave if Resend ever counts otherwise.
+    - **No reserve.** The run uses all the room left, up to the cap (max 100), instead of keeping
+      30 back for tests and manual Waves.
   - It sends to anyone in the Audience who has not had it, so people the first wave left waiting
     for room get it too, a cap a day.
 - **Visible:** the campaign list marks *Keeps sending* and *Paused*; the Sending card says how

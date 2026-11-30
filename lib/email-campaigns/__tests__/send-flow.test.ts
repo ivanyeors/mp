@@ -107,7 +107,7 @@ describe("sendSteps", () => {
       ["checks", true, false],
       ["room", true, false],
     ]);
-    expect(steps[4]).toMatchObject({ label: "62 emails can go today", detail: "38 of 100 sent in the last 24 hours, tests included." });
+    expect(steps[4]).toMatchObject({ label: "62 emails can go today", detail: "38 of 100 sent today, tests included." });
     expect(steps[1].detail).toBe("Recommended: send yourself a test and read it on your phone first.");
   });
 

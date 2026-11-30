@@ -133,7 +133,9 @@ What leading tools and design guidance do, and what this plan takes from them.
      included;
    - plus each test (`email_campaign.test` in the audit log, its `sent` count).
 
-   Rolling windows hold at least what Resend counts. The limits are the free plan's unless
+   Rolling windows hold at least what Resend counts. **Changed 2026-11-30:** the day is Resend's
+   own, from midnight UTC (its usage report resets it then), not a rolling 24 hours, which held
+   back a daily run that started a few minutes earlier than the day before. The limits are the free plan's unless
    `CAMPAIGN_DAILY_SEND_LIMIT` / `CAMPAIGN_MONTHLY_SEND_LIMIT` say otherwise; lower them if
    anything else uses the account. A 429 quota answer stops the wave at once: it is the backstop
    for anything the count missed.

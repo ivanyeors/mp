@@ -65,9 +65,7 @@ export function nextBatchLine({ next, left, total }: Pick<CampaignProgress, "nex
   if (total === 0) return "Nobody in its audience can get it now";
   switch (next.kind) {
     case "batch":
-      return next.upTo > 0
-        ? `Next batch ${formatAdminWeekdayTime(next.at)}, up\u00a0to\u00a0${n(next.upTo)}`
-        : "No room for a batch: Resend's daily limit is used up by the share kept for tests and your own waves";
+      return `Next batch ${formatAdminWeekdayTime(next.at)}, up\u00a0to\u00a0${n(next.upTo)}`;
     case "paused":
       return "Paused: no batch until you turn keep sending back on";
     case "manual":

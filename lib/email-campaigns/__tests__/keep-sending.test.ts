@@ -132,13 +132,13 @@ describe("the day's Wave", () => {
     expect(nextWaveLabel(["w1", "daily-2026-11-01", "daily-2026-11-02"])).toBe("w2");
   });
 
-  it("never passes the cap, counting what today's Wave claimed, nor the reserve", () => {
+  it("never passes the cap, counting what today's Wave claimed, nor Resend's room, and holds none of the room back", () => {
+    expect(keptWaveSize({ cap: 100, claimedToday: 0, remaining: 100 })).toEqual({ size: 100, limit: null });
     expect(keptWaveSize({ cap: 20, claimedToday: 0, remaining: 100 })).toEqual({ size: 20, limit: null });
     expect(keptWaveSize({ cap: 20, claimedToday: 15, remaining: 100 })).toEqual({ size: 5, limit: null });
     expect(keptWaveSize({ cap: 20, claimedToday: 20, remaining: 100 })).toEqual({ size: 0, limit: "cap" });
-    expect(keptWaveSize({ cap: 20, claimedToday: 0, remaining: 34 })).toEqual({ size: 4, limit: null });
-    expect(keptWaveSize({ cap: 20, claimedToday: 0, remaining: 30 })).toEqual({ size: 0, limit: "room" });
-    expect(keptWaveSize({ cap: 20, claimedToday: 0, remaining: 12, reserve: 10 })).toEqual({ size: 2, limit: null });
+    expect(keptWaveSize({ cap: 20, claimedToday: 0, remaining: 4 })).toEqual({ size: 4, limit: null });
+    expect(keptWaveSize({ cap: 20, claimedToday: 0, remaining: 0 })).toEqual({ size: 0, limit: "room" });
   });
 
   it("counts today's kept-sending emails across campaigns", () => {

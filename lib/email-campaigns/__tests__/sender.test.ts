@@ -1,7 +1,7 @@
 process.env.NEXT_PUBLIC_SITE_URL = "https://custom.mpillow.com";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { beforeEach, describe, expect, expectTypeOf, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, expectTypeOf, it, vi } from "vitest";
 import { forceDarkMode, FORCED_DARK_STYLE_ID, type EmailShellOptions } from "@/lib/email/base";
 import type { CampaignBlocksEmailData } from "@/lib/email/campaign-blocks";
 import type { ComposedCampaignEmailData } from "@/lib/email/campaigns";
@@ -729,6 +729,13 @@ describe("a block campaign (PRD-campaign-email-editor slice 03)", () => {
 });
 
 describe("the send limit (Resend's free plan: 100 a day, 3,000 a month, tests included)", () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-10-26T05:00:00Z"));
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
   const hoursAgo = (h: number) => new Date(Date.now() - h * 3600_000).toISOString();
   const earlier = (n: number, status: string, h: number) => {
     for (let i = 0; i < n; i++) {
@@ -763,7 +770,7 @@ describe("the send limit (Resend's free plan: 100 a day, 3,000 a month, tests in
     expect(limitOf(r)).toEqual({
       key: "send_limit",
       ok: true,
-      detail: "13 of 100 sent in the last 24 hours, 55 of 3,000 in the last 31 days: up to 87 more now",
+      detail: "13 of 100 sent today, 55 of 3,000 in the last 31 days: up to 87 more now",
     });
     expect(r.readiness.allowance).toMatchObject({ remaining: 87, binding: "daily", used: { daily: 13, monthly: 55 }, roomAt: null });
     expect(r.limitedBy).toBeNull();
@@ -784,10 +791,10 @@ describe("the send limit (Resend's free plan: 100 a day, 3,000 a month, tests in
     expect(r.readiness.ready).toBe(false);
     expect(r.customerIds).toEqual([]);
     const roomAt = r.readiness.allowance!.roomAt!;
-    expect(Math.abs(Date.parse(roomAt) - (Date.now() + 19 * 3600_000))).toBeLessThan(60_000);
+    expect(roomAt).toBe("2026-10-27T00:00:00.000Z");
     expect(limitOf(r)).toMatchObject({ ok: false });
     expect(limitOf(r).detail).toBe(
-      `2 of 2 sent in the last 24 hours, 2 of 3,000 in the last 31 days: the day's 2 are used; room again from ${formatAdminWeekdayTime(roomAt)}`,
+      `2 of 2 sent today, 2 of 3,000 in the last 31 days: the day's 2 are used; room again from ${formatAdminWeekdayTime(roomAt)}`,
     );
   });
 

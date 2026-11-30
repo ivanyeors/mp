@@ -369,7 +369,7 @@ export async function readSendAllowance(setup: Pick<CampaignSenderSetup, "admin"
 export function allowanceCheck(allowance: SendAllowance | null, error?: string): PreflightCheck {
   if (!allowance) return { key: "send_limit", ok: false, detail: error ?? "the send limit could not be counted" };
   const { limits, used, remaining, binding } = allowance;
-  const counted = `${count(used.daily)} of ${count(limits.daily)} sent in the last 24 hours, ${count(used.monthly)} of ${count(limits.monthly)} in the last 31 days`;
+  const counted = `${count(used.daily)} of ${count(limits.daily)} sent today, ${count(used.monthly)} of ${count(limits.monthly)} in the last 31 days`;
   return {
     key: "send_limit",
     ok: remaining > 0,

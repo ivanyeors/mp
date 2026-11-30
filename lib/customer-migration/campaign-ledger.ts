@@ -167,13 +167,16 @@ export function wavePause(stats: readonly CampaignWaveStats[]): WavePause {
 
 export const COUNTED_SEND_STATUSES = ["pending", "sent", "bounced", "complained"] as const;
 
-export const SEND_LIMIT_DAY_MS = 24 * 3600_000;
 export const SEND_LIMIT_MONTH_MS = 31 * 86400_000;
+
+export function resendDayStart(now: Date): Date {
+  return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+}
 
 export interface RecentCampaignSends {
   lastDay: number;
   lastMonth: number;
-  oldestInDay?: string | null;
+  dayEndsAt?: string | null;
   oldestInMonth?: string | null;
 }
 
@@ -183,20 +186,21 @@ const earliest = (...isos: (string | null | undefined)[]) =>
   isos.filter((t): t is string => Boolean(t) && Number.isFinite(Date.parse(t!))).sort((a, b) => Date.parse(a) - Date.parse(b))[0] ?? null;
 
 export async function readRecentCampaignSends(admin: SupabaseClient, now: Date): Promise<RecentCampaignSends> {
-  const sinceIso = (ms: number) => new Date(now.getTime() - ms).toISOString();
+  const dayStart = resendDayStart(now);
+  const monthSince = new Date(now.getTime() - SEND_LIMIT_MONTH_MS).toISOString();
   const used = () =>
     admin.from("customer_campaign_sends").select("sent_at", { count: "exact", head: true }).in("status", [...COUNTED_SEND_STATUSES]);
-  const count = async (ms: number) => {
-    const { count, error } = await used().gte("sent_at", sinceIso(ms));
+  const count = async (since: string) => {
+    const { count, error } = await used().gte("sent_at", since);
     if (error) throw new Error(`Could not count the campaign's recent sends: ${error.message}`);
     return count ?? 0;
   };
-  const oldest = async (ms: number) => {
+  const oldestInMonth = async () => {
     const { data, error } = await admin
       .from("customer_campaign_sends")
       .select("sent_at")
       .in("status", [...COUNTED_SEND_STATUSES])
-      .gte("sent_at", sinceIso(ms))
+      .gte("sent_at", monthSince)
       .order("sent_at", { ascending: true })
       .limit(1);
     if (error) throw new Error(`Could not read the campaign's recent sends: ${error.message}`);
@@ -208,7 +212,7 @@ export async function readRecentCampaignSends(admin: SupabaseClient, now: Date):
       .from("admin_audit_log")
       .select("created_at, after")
       .eq("action", CAMPAIGN_TEST_AUDIT_ACTION)
-      .gte("created_at", sinceIso(SEND_LIMIT_MONTH_MS));
+      .gte("created_at", monthSince);
     if (error) throw new Error(`Could not count the campaign's test sends: ${error.message}`);
     return ((data ?? []) as { created_at?: unknown; after?: unknown }[]).flatMap((row) => {
       const sent = Number((row.after as { sent?: unknown } | null)?.sent);
@@ -216,20 +220,18 @@ export async function readRecentCampaignSends(admin: SupabaseClient, now: Date):
     });
   };
 
-  const [lastDay, lastMonth, oldestDay, oldestMonth, testRows] = await Promise.all([
-    count(SEND_LIMIT_DAY_MS),
-    count(SEND_LIMIT_MONTH_MS),
-    oldest(SEND_LIMIT_DAY_MS),
-    oldest(SEND_LIMIT_MONTH_MS),
+  const [lastDay, lastMonth, oldestMonth, testRows] = await Promise.all([
+    count(dayStart.toISOString()),
+    count(monthSince),
+    oldestInMonth(),
     tests(),
   ]);
-  const daySince = now.getTime() - SEND_LIMIT_DAY_MS;
-  const testsInDay = testRows.filter((t) => Date.parse(t.at) >= daySince);
+  const testsInDay = testRows.filter((t) => Date.parse(t.at) >= dayStart.getTime());
   const sum = (rows: { sent: number }[]) => rows.reduce((a, t) => a + t.sent, 0);
   return {
     lastDay: lastDay + sum(testsInDay),
     lastMonth: lastMonth + sum(testRows),
-    oldestInDay: earliest(oldestDay, ...testsInDay.map((t) => t.at)),
+    dayEndsAt: new Date(dayStart.getTime() + 24 * 3600_000).toISOString(),
     oldestInMonth: earliest(oldestMonth, ...testRows.map((t) => t.at)),
   };
 }
@@ -253,12 +255,16 @@ export interface SendAllowance extends SendBudget {
 
 export function sendAllowance(limits: { daily: number; monthly: number }, recent: RecentCampaignSends): SendAllowance {
   const budget = sendBudget(limits, recent);
-  const oldest = budget.binding === "daily" ? recent.oldestInDay : recent.oldestInMonth;
-  const window = budget.binding === "daily" ? SEND_LIMIT_DAY_MS : SEND_LIMIT_MONTH_MS;
+  const opensAt =
+    budget.binding === "daily"
+      ? (recent.dayEndsAt ?? null)
+      : recent.oldestInMonth
+        ? new Date(Date.parse(recent.oldestInMonth) + SEND_LIMIT_MONTH_MS).toISOString()
+        : null;
   return {
     ...budget,
     limits: { daily: limits.daily, monthly: limits.monthly },
     used: { daily: recent.lastDay, monthly: recent.lastMonth },
-    roomAt: budget.remaining === 0 && oldest ? new Date(Date.parse(oldest) + window).toISOString() : null,
+    roomAt: budget.remaining === 0 ? opensAt : null,
   };
 }

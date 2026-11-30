@@ -8,7 +8,7 @@ import { InfoTip } from "@/components/ui/info-tip";
 import type { PreflightCheck } from "@/lib/customer-migration/wave-sender";
 import { checkBoard, sendingRows } from "@/lib/email-campaigns/send-flow";
 import { REST_PERIOD_TEXT } from "@/lib/email-campaigns/rules";
-import { KEEP_SENDING_RESERVE, KEEP_SENDING_TIME } from "@/lib/email-campaigns/keep-sending";
+import { KEEP_SENDING_TIME } from "@/lib/email-campaigns/keep-sending";
 import type { SendingStatus } from "@/lib/email-campaigns/sender";
 import { checkCampaignReadiness } from "./actions";
 import { AllowanceMeters, CheckBoardView } from "./send-parts";
@@ -51,7 +51,8 @@ export function SendingStatusCard({
                             </p>
                             <p>
                                 Resend&apos;s free plan sends 100 emails a day and 3,000 a month, tests
-                                included. A wave never goes past what is left; the rest go in the next one.
+                                included. Resend&apos;s day starts at 8:00 (midnight UTC). A wave never goes past
+                                what is left; the rest go in the next one.
                             </p>
                             <p>
                                 <span className="font-medium">Rest period. </span>
@@ -59,8 +60,8 @@ export function SendingStatusCard({
                             </p>
                             <p>
                                 <span className="font-medium">Kept sending. </span>
-                                A campaign that keeps sending goes at {KEEP_SENDING_TIME} each day and leaves{" "}
-                                {KEEP_SENDING_RESERVE} of the day for tests and your own waves.
+                                A campaign that keeps sending goes at {KEEP_SENDING_TIME} each day and can use all of
+                                what is left of Resend&apos;s day.
                             </p>
                         </InfoTip>
                     </div>
