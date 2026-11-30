@@ -751,4 +751,77 @@ describe("Costings sticky save bar", () => {
     await settle();
     expect(stickyBar()).toBeNull();
   });
+
+  const twoParts = (part1: string, part2: string) => [item(1, "cover", part1), item(2, "cover", part2)];
+
+  it("keeps a conflict in the bar after the price is typed back, and its Refresh rebases the next Save", async () => {
+    await db.loads[0].answer(twoParts("20.00", "20.00"));
+    await editPartMsrp("30.00");
+    scrollHeader(true);
+
+    const conflict = "Someone changed this price since you opened it — Refresh to see it: Part 1 Covers.";
+    saveAnswer = { ok: false, status: 409, body: { error: conflict, conflicts: [{ key: "item:1", name: "Part 1 Covers" }] } };
+    await click(stickyButton("Save")!);
+    await settle();
+    expect(stickyBar()?.textContent).toContain(conflict);
+
+    await editPartMsrp("20.00");
+    expect(stickyBar()?.textContent).toContain(conflict);
+    expect(stickyBar()?.textContent).not.toContain("You have unsaved changes.");
+    expect(stickyButton("Save")?.disabled).toBe(true);
+    expect(stickyButton("Refresh")?.disabled).toBe(false);
+
+    await editPartMsrp("30.00");
+    saveAnswer = null;
+    await click(stickyButton("Refresh")!);
+    await db.loads[1].answer(twoParts("25.00", "20.00"));
+    await settle();
+    scrollHeader(true);
+    expect(stickyBar()?.textContent).toContain("Part 1 Covers MSRP $25.00");
+
+    await click(stickyButton("Save")!);
+    await settle();
+    expect(saveBodies()[1].rows).toEqual([
+      {
+        itemId: 1,
+        costPriceCents: 500,
+        msrpCents: 3000,
+        compareAtCents: null,
+        base: { costPriceCents: 500, msrpCents: 2500, compareAtCents: null },
+      },
+    ]);
+  });
+
+  it("disables both of the bar's buttons while a save is in flight", async () => {
+    await db.loads[0].answer(twoParts("20.00", "20.00"));
+    await editPartMsrp("30.00");
+    scrollHeader(true);
+
+    holdSave = true;
+    await click(stickyButton("Save")!);
+    expect(stickyButton("Saving…")?.disabled).toBe(true);
+    expect(stickyButton("Refresh")?.disabled).toBe(true);
+
+    await act(async () => releaseSave!());
+    await settle();
+    await db.loads[1].answer(twoParts("30.00", "20.00"));
+    await settle();
+    expect(stickyBar()).toBeNull();
+  });
+
+  it("hands focus to the header's own button when the bar goes away under it", async () => {
+    await db.loads[0].answer([item(1, "cover")]);
+    await editPartMsrp("30.00");
+
+    scrollHeader(true);
+    act(() => stickyButton("Save")!.focus());
+    scrollHeader(false);
+    expect(stickyBar()).toBeNull();
+    expect(document.activeElement?.id).toBe("costings-save");
+
+    scrollHeader(true);
+    act(() => stickyButton("Refresh")!.focus());
+    scrollHeader(false);
+    expect(document.activeElement?.id).toBe("costings-refresh");
+  });
 });

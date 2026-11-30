@@ -7,16 +7,16 @@ import { useScrolledPast } from "../use-scrolled-past";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-type Watch = { report: (isIntersecting: boolean, bottom: number) => void; live: boolean };
+type Watch = { report: (...entries: Array<[isIntersecting: boolean, bottom: number]>) => void; live: boolean };
 let watches: Watch[] = [];
 class FakeIntersectionObserver {
   private watch: Watch;
   constructor(callback: IntersectionObserverCallback) {
     this.watch = {
       live: true,
-      report: (isIntersecting, bottom) =>
+      report: (...entries) =>
         callback(
-          [{ isIntersecting, boundingClientRect: { bottom } } as IntersectionObserverEntry],
+          entries.map(([isIntersecting, bottom]) => ({ isIntersecting, boundingClientRect: { bottom } }) as IntersectionObserverEntry),
           this as unknown as IntersectionObserver,
         ),
     };
@@ -60,21 +60,29 @@ describe("useScrolledPast", () => {
   it("is true only once the element has left above the screen", () => {
     act(() => root.render(<Probe />));
     expect(shown()).toBe("false");
-    act(() => live()[0]!.report(false, -4));
+    act(() => live()[0]!.report([false, -4]));
     expect(shown()).toBe("true");
-    act(() => live()[0]!.report(true, 12));
+    act(() => live()[0]!.report([true, 12]));
     expect(shown()).toBe("false");
   });
 
   it("is false while the element is below the screen", () => {
     act(() => root.render(<Probe />));
-    act(() => live()[0]!.report(false, 900));
+    act(() => live()[0]!.report([false, 900]));
     expect(shown()).toBe("false");
+  });
+
+  it("follows the newest of several crossings delivered together", () => {
+    act(() => root.render(<Probe />));
+    act(() => live()[0]!.report([false, -4], [true, 12]));
+    expect(shown()).toBe("false");
+    act(() => live()[0]!.report([true, 12], [false, -4]));
+    expect(shown()).toBe("true");
   });
 
   it("goes back to false and stops watching when the element goes", () => {
     act(() => root.render(<Probe />));
-    act(() => live()[0]!.report(false, -4));
+    act(() => live()[0]!.report([false, -4]));
     act(() => root.render(<Probe show={false} />));
     expect(shown()).toBe("false");
     expect(live()).toEqual([]);

@@ -5,8 +5,9 @@ export function useScrolledPast<T extends Element>(): [React.RefCallback<T>, boo
 
   const ref = React.useCallback((el: T | null) => {
     if (!el || typeof IntersectionObserver === "undefined") return;
-    const observer = new IntersectionObserver(([entry]) => {
-      if (entry) setPast(!entry.isIntersecting && entry.boundingClientRect.bottom <= 0);
+    const observer = new IntersectionObserver((entries) => {
+      const latest = entries[entries.length - 1];
+      if (latest) setPast(!latest.isIntersecting && latest.boundingClientRect.bottom <= 0);
     });
     observer.observe(el);
     return () => {

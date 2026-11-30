@@ -1512,6 +1512,7 @@ export default function CostingsPage() {
       ) : null}
     </>
   );
+  const showStickyBar = showDraftNotice && headerScrolledPast;
   const draftNotice = (
     <div role="status">
       {showDraftNotice ? <div className={cn("mt-3", draftNoticeClassName)}>{draftNoticeBody}</div> : null}
@@ -1535,16 +1536,27 @@ export default function CostingsPage() {
   }
 
   return (
-    <div className={isDirty ? `space-y-6 ${mobileStickyActionBarSpacerClassName}` : "space-y-6"}>
-      {showDraftNotice && headerScrolledPast ? (
-        <div role="region" aria-label="Unsaved changes" className="sticky top-0 z-30 mb-0 hidden h-0 md:block">
+    <div
+      className={cn(
+        "space-y-6",
+        isDirty && mobileStickyActionBarSpacerClassName,
+        showStickyBar && "md:[&_*]:scroll-mt-28",
+      )}
+    >
+      {showStickyBar ? (
+        <div
+          ref={handFocusToTwinOnUnmount}
+          role="region"
+          aria-label="Unsaved changes"
+          className="sticky top-0 z-30 mb-0 hidden h-0 md:block"
+        >
           <div className="-mx-6 flex items-center gap-4 border-b bg-background/95 px-6 py-3 shadow-sm backdrop-blur animate-in fade-in-0 slide-in-from-top-2 duration-200 motion-reduce:animate-none supports-[backdrop-filter]:bg-background/80 lg:-mx-8 lg:px-8">
             <div className={cn("min-w-0 flex-1", draftNoticeClassName)}>{draftNoticeBody}</div>
             <div className="flex shrink-0 items-center gap-2">
-              <Button variant="secondary" onClick={refresh} disabled={saving}>
+              <Button variant="secondary" data-focus-twin="costings-refresh" onClick={refresh} disabled={saving}>
                 Refresh
               </Button>
-              <Button onClick={save} disabled={saving || !isDirty}>
+              <Button data-focus-twin="costings-save" onClick={save} disabled={saving || !isDirty}>
                 {saving ? "Saving…" : "Save"}
               </Button>
             </div>
@@ -1561,6 +1573,7 @@ export default function CostingsPage() {
           </div>
           <PageActions>
             <Button
+              id="costings-refresh"
               variant="secondary"
               className={cn(pageActionClassName, pageActionDockedClassName)}
               onClick={refresh}
@@ -1569,6 +1582,7 @@ export default function CostingsPage() {
               Refresh
             </Button>
             <Button
+              id="costings-save"
               className="hidden md:inline-flex"
               onClick={save}
               disabled={saving || !isDirty}
@@ -2126,6 +2140,15 @@ export default function CostingsPage() {
       ) : null}
     </div>
   );
+}
+
+function handFocusToTwinOnUnmount(bar: HTMLElement | null) {
+  if (!bar) return;
+  return () => {
+    const focused = document.activeElement;
+    if (!(focused instanceof HTMLElement) || !bar.contains(focused) || !focused.dataset.focusTwin) return;
+    document.getElementById(focused.dataset.focusTwin)?.focus();
+  };
 }
 
 type ProductGroupSectionProps = {
