@@ -162,7 +162,7 @@ export async function pushFamilyToProducts(
   }
   const { category, name } = first as ItemRow;
   if (!isShopListableCategory(category)) {
-    return { ok: false, error: "Fillings, packaging and other build parts are not sold on their own.", status: 400 };
+    return { ok: false, error: "Packaging is not sold on its own.", status: 400 };
   }
 
   const { data: familyRows } = await admin

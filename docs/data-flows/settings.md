@@ -78,9 +78,10 @@ flowchart LR
   draft -->|"In the shop switch<br/>PATCH /api/shop/products/listings"| live["status active: Listed"]
 ```
 
-- **Costings first.** `costingGaps` (`lib/ecommerce/inventory-families.ts`): a sellable Item needs
-  a cost and an MSRP, a build input a cost. Until then Inventory shows Add cost, which opens
-  Costings on those Items.
+- **Costings first.** `costingGaps` (`lib/ecommerce/inventory-families.ts`): an Item the shop can
+  sell (`SHOP_LISTABLE_ITEM_CATEGORIES`: every category but packaging, so fillings and Other too)
+  needs a cost and an MSRP; packaging needs a cost. Until then Inventory shows Add cost, which
+  opens Costings on those Items.
 - **The push** (`pushFamilyToProducts`, `lib/ecommerce/shop-listings.ts`) reloads the family by
   category and name, and `checkPushPrices` refuses it unless every size being pushed has both
   prices and Staff confirmed exactly those. A new family becomes a draft product
