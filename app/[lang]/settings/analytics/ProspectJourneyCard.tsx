@@ -68,6 +68,7 @@ import {
   exitSectionHref,
   isSectionChildPath,
 } from "@/lib/analytics/journey/paths";
+import { BASE_CURRENCY } from "@/lib/i18n/currencies";
 import type { Locale } from "@/lib/i18n/locales";
 import { useI18n } from "@/lib/i18n/use-i18n";
 import {
@@ -177,7 +178,7 @@ function toDiveDisplay(
 function formatValue(amount: number) {
   return new Intl.NumberFormat(undefined, {
     style: "currency",
-    currency: "MYR",
+    currency: BASE_CURRENCY,
     maximumFractionDigits: 0,
   }).format(amount);
 }

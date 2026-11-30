@@ -1900,7 +1900,7 @@ function AddInventoryDrawer({ open, onOpenChange, onCreate, onCreated, items, ca
                     {canSeeCost ? (
                       <div className="space-y-1">
                         <label className="text-sm font-medium" htmlFor={`add-item-cost-${index}`}>
-                          Cost price <span className="text-xs text-muted-foreground">(USD)</span>
+                          Cost price
                         </label>
                         <Input
                           id={`add-item-cost-${index}`}

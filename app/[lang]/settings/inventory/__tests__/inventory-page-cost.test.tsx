@@ -170,10 +170,12 @@ describe("Inventory for a role with costings keeps today's view", () => {
     ],
   };
 
-  it("has the cost price input when adding an item", async () => {
+  it("has the cost price input when adding an item, with no foreign currency on it", async () => {
     await mountWith(visible);
     const sheet = await openAddItem();
     expect(sheet.querySelector("#add-item-cost-0")).not.toBeNull();
+    expect(sheet.querySelector('label[for="add-item-cost-0"]')?.textContent?.trim()).toBe("Cost price");
+    expect(sheet.textContent).not.toMatch(/\b(USD|MYR|CNY)\b/);
   });
 
   it("shows each item's cost and what is missing", async () => {
