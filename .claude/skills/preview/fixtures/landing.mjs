@@ -4,11 +4,18 @@
 // renders these rather than the code fallback; every built-in row is empty
 // content and renders its default copy.
 //
+// Two sections staff added themselves sit under the hero, as on the live
+// builder: a hidden "Text + Image" and a Shop CTA banner. Their type labels are
+// the longest in the tree, so the Page Builder screenshots show whether a row
+// still fits its name and its Remove button.
+//
 // The TikTok links, hooks and button links are made up. Covers are images
 // already in /public, cropped to 9:16 by the card.
 
 const SEED = [
   ["hero", "hero"],
+  ["custom_text_image", "text-image"],
+  ["shop_cta", "shop-cta"],
   ["text_image", "size-matters"],
   ["marquee", "marquee"],
   ["tiktok_videos", "tiktok"],
@@ -78,9 +85,16 @@ export default function landing({ now }) {
         section_type,
         slug,
         position,
-        visible: true,
+        visible: section_type !== "custom_text_image",
         content:
-          section_type === "tiktok_videos"
+          section_type === "custom_text_image"
+            ? {
+                image: "/DSC03705.webp",
+                title: "Give the Gift of Better Sleep This Christmas",
+                description:
+                  "Treat your loved ones to restful nights with Mpillow gift vouchers, in $100 and $200.",
+              }
+            : section_type === "tiktok_videos"
             ? {
                 title: { "en-US": "Seen on TikTok", "zh-CN": "TikTok 上的我们" },
                 subtitle: { "en-US": "Real fittings, real sleepers. Tap a video to watch it here." },

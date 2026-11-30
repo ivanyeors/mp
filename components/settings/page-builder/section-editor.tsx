@@ -38,6 +38,7 @@ interface SectionEditorProps {
   onSave: (section: LandingSection) => void;
   onCancel: () => void;
   onDirtyChange?: (dirty: boolean) => void;
+  onRemove: (() => void) | null;
 }
 
 const LOCALE_LABELS: Record<Locale, string> = {
@@ -304,7 +305,7 @@ function SeedCardsPrompt({ onSeed }: { onSeed: () => void }) {
   );
 }
 
-export function SectionEditor({ section, onSave, onCancel, onDirtyChange }: SectionEditorProps) {
+export function SectionEditor({ section, onSave, onCancel, onDirtyChange, onRemove }: SectionEditorProps) {
   const [content, setContent] = useState<Record<string, unknown>>({ ...section.content });
   const [locale, setLocale] = useState<Locale>(DEFAULT_LOCALE);
   const [confirming, setConfirming] = useState<null | "reset">(null);
@@ -719,6 +720,24 @@ export function SectionEditor({ section, onSave, onCancel, onDirtyChange }: Sect
           <RotateCcw className="mr-1.5 h-3.5 w-3.5" />
           Reset to default
         </Button>
+      </div>
+
+      <div className="border-t pt-3">
+        {onRemove ? (
+          <Button
+            onClick={onRemove}
+            variant="outline"
+            size="sm"
+            className="text-destructive hover:text-destructive"
+          >
+            <Trash2 className="mr-1.5 h-3.5 w-3.5" />
+            Remove section
+          </Button>
+        ) : (
+          <p className="text-xs text-muted-foreground">
+            Built-in sections can&apos;t be removed. Hide one with the eye in the section list.
+          </p>
+        )}
       </div>
 
       <Dialog open={confirming === "reset"} onOpenChange={(o) => !o && setConfirming(null)}>
