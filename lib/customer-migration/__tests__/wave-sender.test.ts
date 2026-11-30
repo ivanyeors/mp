@@ -431,7 +431,9 @@ describe("--apply", () => {
     expect(s.sent.map((e) => e.to)).toEqual(["dan@example.com"]);
     const notice = s.sent[0];
     expect(notice.subject).toBe("Mpillow has a new website");
-    expect(`${notice.text}\n${notice.html}`).not.toMatch(/voucher|discount|SGD|S\$|points?\b|% off|offer|promo|free shipping|shopify|moved/i);
+    const withoutRandomTokens = `${notice.text}\n${notice.html}`.replace(/\b([ctu]=)[\w-]+/g, "$1");
+    expect(withoutRandomTokens).toContain("/en-US/account/welcome?c=&");
+    expect(withoutRandomTokens).not.toMatch(/voucher|discount|SGD|S\$|points?\b|% off|offer|promo|free shipping|shopify|moved/i);
     expect(notice.headers?.["List-Unsubscribe-Post"]).toBe("List-Unsubscribe=One-Click");
     expect(notice.text).toContain(`${ORIGIN}/en-US/appointments?type=readjustment`);
     expect(report.preflight.checks.map((c) => c.key)).not.toContain("bonus");
