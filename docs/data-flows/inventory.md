@@ -34,7 +34,7 @@ flowchart LR
 - **`inventory_transactions`** (`0001_inventory.sql`) has one row per movement:
   `item_id`, `quantity_signed` (never 0), `reason`, `metadata` jsonb and
   `created_at`. Nothing updates or deletes rows, and no trigger or SQL function
-  writes them. One partial unique index guards in-store cart sales
+  writes them. One partial unique index guards in-store Stock out sales
   (`20261028033625_stock_deduction_guards.sql`). Every writer is TypeScript using the service-role client
   (`supabaseAdmin()`), because RLS gives staff read access only.
 - **On-hand** is the `inventory_balances` view: `sum(quantity_signed)` per
@@ -60,7 +60,7 @@ flowchart LR
   | `order_id`, `result_id`, `role` | Result lines of an Order (`role` = composed / filling / preference / addon) |
   | `order_id`, `order_item_id`, `restock`, `stripe_refund_id`? | `restockOrderItem` |
   | `shopify_queue_id`, `shopify_order_id`, `shopify_line_item_id` (+ `template_*` or `replace_lines`) | the removed Shopify sales commit; old rows only |
-  | `sale_id`, `sale_line` (+ `template_*`, `filling_template_*` on a build) | in-store cart `sellCart`; unique per sale × line × Item |
+  | `sale_id`, `sale_line` (+ `template_*`, `filling_template_*` on a build) | in-store Stock out `sellCart`; unique per sale × line × Item |
   | `converted_from_item_id` / `converted_to_item_id` | altered-filling conversion |
   | none | manual `sellPart`, plain receive |
 
