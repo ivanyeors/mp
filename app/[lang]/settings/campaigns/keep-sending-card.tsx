@@ -11,7 +11,6 @@ import { formatAdminDateTime } from "@/lib/format/admin-date";
 import {
     KEEP_SENDING_MAX_CAP,
     KEEP_SENDING_OFF,
-    KEEP_SENDING_RESERVE,
     KEEP_SENDING_TIME,
     keepSendingPromise,
     keepSendingStatus,
@@ -74,9 +73,9 @@ export function KeepSendingCard({
                             twice.
                         </p>
                         <p>
-                            It never sends more than its cap in a day, and leaves {KEEP_SENDING_RESERVE} of Resend&apos;s
-                            day for tests and your own waves. The rest period, consent and the pause rule apply as in any
-                            wave.
+                            It never sends more than its cap in a day, and uses what is left of Resend&apos;s day, so a
+                            test or a wave of your own after it waits for Resend&apos;s next day at 8:00. The rest period,
+                            consent and the pause rule apply as in any wave.
                         </p>
                         <p>
                             The email and the Audience stay as they are. If the Segment it reads changes, it pauses itself

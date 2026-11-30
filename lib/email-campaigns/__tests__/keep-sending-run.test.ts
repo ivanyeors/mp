@@ -6,7 +6,7 @@ import type { EmailTransport, OutgoingEmail } from "@/lib/email/types";
 import { verifyUnsubscribeToken } from "@/lib/marketing-consent/unsubscribe";
 import type { CampaignContent } from "../content";
 import { KEEP_SENDING_OFF, type KeepSending, type LiveSegment } from "../keep-sending";
-import { keptSendingLine, runKeptSending, type KeptSendingDeps } from "../keep-sending-run";
+import { keptSendingLine, NO_ROOM_TODAY, runKeptSending, type KeptSendingDeps } from "../keep-sending-run";
 import { campaignLedgerKey, EMPTY_CAMPAIGN_DRAFT, type Campaign } from "../rules";
 import { sendCampaignBatch, type CampaignSenderSetup } from "../sender";
 import { readKeptSendingCampaigns } from "../store";
@@ -160,13 +160,26 @@ describe("one Wave a day (slice 10)", () => {
     expect(new Set(sent.map((e) => e.to)).size).toBe(6);
   });
 
-  it("never sends into the reserve kept for tests and Staff Waves, and stops the day there", async () => {
-    const s = setup({ sendLimits: { daily: 34, monthly: 3000 } });
+  it("uses all of Resend's room, and stops the day when it runs out", async () => {
+    const s = setup({ sendLimits: { daily: 4, monthly: 3000 } });
     const run = await runKeptSending(deps([campaign({ keepSending: keep({ dailyCap: 20 }) }), campaign({ id: OTHER, keepSending: keep({ dailyCap: 20 }) })], {}, s));
     expect(run.sent).toBe(4);
     expect(run.campaigns[0]).toMatchObject({ sent: 4 });
-    expect(run.stoppedForDay).toBe("Resend's room is down to the 30 kept for tests and your own waves");
+    expect(run.stoppedForDay).toBe(NO_ROOM_TODAY);
     expect(run.campaigns[1]).toMatchObject({ campaignId: OTHER, sent: 0, held: run.stoppedForDay });
+  });
+
+  it("sends a full 100 at 10:00 the day after a run that finished at 10:02", async () => {
+    for (let n = 8; n <= 180; n++) {
+      world.customers.push({ id: id(n), email: `p${n}@x.test`, first_name: `P${n}`, marketing_email: "subscribed", created_at: "2026-09-01T00:00:00Z" });
+    }
+    for (let n = 2; n <= 71; n++) {
+      const at = new Date(Date.parse("2026-11-28T02:00:50Z") + n * 1_400).toISOString();
+      world.sends.push(firstWave(CAMPAIGN, id(n), { id: `y-${n}`, wave: "daily-2026-11-28", sent_at: at }));
+    }
+    const run = await runKeptSending(deps([campaign({ keepSending: keep({ dailyCap: 100 }) })], {}, setup({ now: () => new Date("2026-11-29T02:00:49Z") })));
+    expect(run.campaigns[0]).toMatchObject({ held: null, sent: 100 });
+    expect(run.stoppedForDay).toBeNull();
   });
 
   it("leaves out whom a Staff Wave would: unsubscribed, bounced, and resting", async () => {

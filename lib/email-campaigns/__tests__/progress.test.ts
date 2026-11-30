@@ -30,7 +30,7 @@ describe("campaignProgress", () => {
     const now = new Date("2026-11-26T01:00:00Z");
     const p = campaignProgress({ sent: 98, left: ready(565), keepSending: KEEPS, rampUntil: keptRampUntil(firstWave, now.getTime()), dailyLimit: 100, now });
     expect(p).toMatchObject({ sent: 98, total: 663, left: 565, percent: 14 });
-    expect(p.next).toEqual({ kind: "batch", at: "2026-11-27T02:00:00.000Z", upTo: 70 });
+    expect(p.next).toEqual({ kind: "batch", at: "2026-11-27T02:00:00.000Z", upTo: 100 });
   });
 
   it("sends at the next 10:00 once nothing holds it", () => {
@@ -48,16 +48,16 @@ describe("campaignProgress", () => {
     expect(mixed.next).toMatchObject({ at: "2026-11-29T02:00:00.000Z" });
   });
 
-  it("sizes the batch by the cap, Resend's day less the kept share, and who is left", () => {
+  it("sizes the batch by the cap, all of Resend's day, and who is left", () => {
     const size = (cap: number, left: number, dailyLimit: number | null) => {
       const p = campaignProgress({ sent: 0, left: ready(left), keepSending: { ...KEEPS, dailyCap: cap }, rampUntil: null, dailyLimit, now: new Date("2026-11-28T03:00:00Z") });
       return p.next.kind === "batch" ? p.next.upTo : null;
     };
-    expect(size(100, 565, 100)).toBe(70);
+    expect(size(100, 565, 100)).toBe(100);
     expect(size(20, 565, 100)).toBe(20);
     expect(size(100, 12, 100)).toBe(12);
     expect(size(100, 565, null)).toBe(100);
-    expect(size(100, 565, 30)).toBe(0);
+    expect(size(100, 565, 30)).toBe(30);
   });
 
   it("plans no batch when paused, not keeping on, or everyone has it", () => {
@@ -86,7 +86,6 @@ describe("nextBatchLine", () => {
     expect(nextBatchLine({ next: { kind: "done", keepsSending: true }, left: 0, total: 98 })).toMatch(/newcomers get it at 10:00/);
     expect(nextBatchLine({ next: { kind: "done", keepsSending: false }, left: 0, total: 98 })).toBe("Everyone who can get it has it");
     expect(nextBatchLine({ next: { kind: "done", keepsSending: false }, left: 0, total: 0 })).toBe("Nobody in its audience can get it now");
-    expect(nextBatchLine({ next: { kind: "batch", at: "2026-11-28T02:00:00.000Z", upTo: 0 }, left: 5, total: 7 })).toMatch(/^No room/);
   });
 });
 

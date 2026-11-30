@@ -470,7 +470,7 @@ describe("the send limit (Resend's free plan: 100 a day, 3,000 a month)", () => 
     expect(limitCheck(report)).toEqual({
       key: "send_limit",
       ok: true,
-      detail: "0 of 100 sent in the last 24 hours, 0 of 3,000 in the last 31 days: this run sends at most 100",
+      detail: "0 of 100 sent today, 0 of 3,000 in the last 31 days: this run sends at most 100",
     });
     expect(report.preflight.budget).toBe(100);
   });
@@ -496,7 +496,7 @@ describe("the send limit (Resend's free plan: 100 a day, 3,000 a month)", () => 
     expect(refused.ran).toBe(false);
     expect(limitCheck(refused)).toMatchObject({ ok: false });
     expect(limitCheck(refused).detail).toBe(
-      "3 of 3 sent in the last 24 hours, 3 of 3,000 in the last 31 days: the daily limit (CAMPAIGN_DAILY_SEND_LIMIT) is used up; run it again tomorrow",
+      "3 of 3 sent today, 3 of 3,000 in the last 31 days: the daily limit (CAMPAIGN_DAILY_SEND_LIMIT) is used up; run it again tomorrow",
     );
     expect(claims(again)).toEqual([]);
     expect(again.sent).toEqual([]);
@@ -521,7 +521,7 @@ describe("the send limit (Resend's free plan: 100 a day, 3,000 a month)", () => 
     expect(limitCheck(report)).toEqual({
       key: "send_limit",
       ok: true,
-      detail: "0 of 100 sent in the last 24 hours, 14 of 16 in the last 31 days: this run sends at most 2",
+      detail: "0 of 100 sent today, 14 of 16 in the last 31 days: this run sends at most 2",
     });
     expect(report.audience!.selection.map((c) => c.customerId)).toEqual([CAL, ANN]);
     expect(report.heldBack).toBe(1);
@@ -536,7 +536,7 @@ describe("the send limit (Resend's free plan: 100 a day, 3,000 a month)", () => 
     ];
     const report = await runCampaignWave(announce({ apply: false }), setup());
     expect(limitCheck(report).detail).toBe(
-      "3 of 100 sent in the last 24 hours, 5 of 3,000 in the last 31 days: this run sends at most 97",
+      "3 of 100 sent today, 5 of 3,000 in the last 31 days: this run sends at most 97",
     );
   });
 

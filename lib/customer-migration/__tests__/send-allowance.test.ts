@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { describe, expect, it } from "vitest";
-import { readRecentCampaignSends, sendAllowance, SEND_LIMIT_DAY_MS, SEND_LIMIT_MONTH_MS } from "../campaign-ledger";
+import { readRecentCampaignSends, sendAllowance, SEND_LIMIT_MONTH_MS } from "../campaign-ledger";
 import { emptyWorld, fakeCampaignClient } from "./fake-campaign-db";
 
 const NOW = new Date("2026-10-26T08:00:00.000Z");
@@ -11,7 +11,7 @@ describe("sendAllowance", () => {
   const limits = { daily: 100, monthly: 3000 };
 
   it("leaves the smaller room, and no time while there is room", () => {
-    expect(sendAllowance(limits, { lastDay: 38, lastMonth: 140, oldestInDay: ago(5 * HOUR), oldestInMonth: ago(9 * 86400_000) })).toEqual({
+    expect(sendAllowance(limits, { lastDay: 38, lastMonth: 140, dayEndsAt: "2026-10-27T00:00:00.000Z", oldestInMonth: ago(9 * 86400_000) })).toEqual({
       remaining: 62,
       binding: "daily",
       limits,
@@ -21,13 +21,11 @@ describe("sendAllowance", () => {
     expect(sendAllowance(limits, { lastDay: 10, lastMonth: 2995 })).toMatchObject({ remaining: 5, binding: "monthly" });
   });
 
-  it("opens again when the oldest counted send leaves the binding window", () => {
-    const oldestInDay = ago(5 * HOUR);
+  it("opens again at Resend's next day when the day is used, and when the oldest send leaves the 31 days when the month is", () => {
+    const dayEndsAt = "2026-10-27T00:00:00.000Z";
     const oldestInMonth = ago(20 * 86400_000);
-    expect(sendAllowance(limits, { lastDay: 100, lastMonth: 400, oldestInDay, oldestInMonth }).roomAt).toBe(
-      new Date(Date.parse(oldestInDay) + SEND_LIMIT_DAY_MS).toISOString(),
-    );
-    expect(sendAllowance(limits, { lastDay: 40, lastMonth: 3000, oldestInDay, oldestInMonth })).toMatchObject({
+    expect(sendAllowance(limits, { lastDay: 100, lastMonth: 400, dayEndsAt, oldestInMonth }).roomAt).toBe(dayEndsAt);
+    expect(sendAllowance(limits, { lastDay: 40, lastMonth: 3000, dayEndsAt, oldestInMonth })).toMatchObject({
       binding: "monthly",
       roomAt: new Date(Date.parse(oldestInMonth) + SEND_LIMIT_MONTH_MS).toISOString(),
     });
@@ -35,7 +33,7 @@ describe("sendAllowance", () => {
 });
 
 describe("readRecentCampaignSends", () => {
-  it("counts used sends and tests over both windows, and finds the oldest of either", async () => {
+  it("counts used sends and tests since Resend's day began (midnight UTC) and over 31 days", async () => {
     const world = emptyWorld();
     const send = (status: string, at: string, i: number) =>
       world.sends.push({
@@ -64,10 +62,34 @@ describe("readRecentCampaignSends", () => {
     ];
     const recent = await readRecentCampaignSends(fakeCampaignClient(world) as unknown as SupabaseClient, NOW);
     expect(recent).toEqual({
-      lastDay: 4,
+      lastDay: 2,
       lastMonth: 6,
-      oldestInDay: ago(20 * HOUR),
+      dayEndsAt: "2026-10-27T00:00:00.000Z",
       oldestInMonth: ago(10 * 86400_000),
     });
+  });
+
+  it("gives the 10:00 Singapore run a full day even when yesterday's run finished after 10:00", async () => {
+    const world = emptyWorld();
+    const send = (at: string, i: number) =>
+      world.sends.push({
+        id: `y${i}`,
+        customer_id: `c${i}`,
+        template: "campaign:5a1d3c2e-7b4f-4e6a-9c8d-0f1e2d3c4b5a",
+        wave: "daily-2026-11-28",
+        status: "sent",
+        provider_message_id: null,
+        sent_at: at,
+        attempts: 1,
+        last_error: null,
+        bounced_at: null,
+        complained_at: null,
+      });
+    for (let i = 0; i < 70; i++) send(new Date(Date.parse("2026-11-28T02:00:50Z") + i * 1_400).toISOString(), i);
+    send("2026-11-28T23:59:59.999Z", 70);
+    send("2026-11-29T00:00:00.000Z", 71);
+    const recent = await readRecentCampaignSends(fakeCampaignClient(world) as unknown as SupabaseClient, new Date("2026-11-29T02:00:49Z"));
+    expect(recent).toMatchObject({ lastDay: 1, lastMonth: 72, dayEndsAt: "2026-11-30T00:00:00.000Z" });
+    expect(sendAllowance({ daily: 100, monthly: 3000 }, recent)).toMatchObject({ remaining: 99, binding: "daily", roomAt: null });
   });
 });

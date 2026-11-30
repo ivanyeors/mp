@@ -377,8 +377,9 @@ review request job); no third cron (fourth hazard); no PII in Telegram; Resend's
   protection; the sign-up, where no purchase confirms the address, is the sign-in itself: no
   Customer and no consent until the link or code proves it (ADR 0041).
 - **Kept sending shares 100 emails a day.** On Resend's free plan, a kept-sending Wave and a
-  manual Wave draw on the same room. The daily job leaves a reserve (default 30) for tests and
-  manual Waves, and stops at a 429.
+  manual Wave draw on the same room. The daily job uses all of the room left (owner, 2026-11-30:
+  the reserve of 30 is gone), so a test or manual Wave after it waits for Resend's next day at
+  8:00; it stops at a 429.
 - **Ships to is a guess for some.** It is the latest Order's shipping country, else the default
   address. A Shopify-era buyer may have neither: *Unknown*, counted by the fit check, never
   treated as Singapore.

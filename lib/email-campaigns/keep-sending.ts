@@ -2,7 +2,6 @@ import type { CampaignWaveStats } from "@/lib/customer-migration/campaign-ledger
 
 export const KEEP_SENDING_DEFAULT_CAP = 20;
 export const KEEP_SENDING_MAX_CAP = 100;
-export const KEEP_SENDING_RESERVE = 30;
 export const KEEP_SENDING_TIME = "10:00";
 
 export interface ApprovedSegment {
@@ -137,15 +136,14 @@ export function keepSendingBlocker(c: { lockedAt: string | null; archivedAt: str
   return null;
 }
 
-export function keptWaveSize(p: { cap: number; claimedToday: number; remaining: number; reserve?: number }): {
+export function keptWaveSize(p: { cap: number; claimedToday: number; remaining: number }): {
   size: number;
   limit: "cap" | "room" | null;
 } {
   const left = Math.max(0, p.cap - p.claimedToday);
-  const room = Math.max(0, p.remaining - (p.reserve ?? KEEP_SENDING_RESERVE));
   if (left === 0) return { size: 0, limit: "cap" };
-  if (room === 0) return { size: 0, limit: "room" };
-  return { size: Math.min(left, room), limit: null };
+  if (p.remaining <= 0) return { size: 0, limit: "room" };
+  return { size: Math.min(left, p.remaining), limit: null };
 }
 
 export function keptToday(stats: readonly Pick<CampaignWaveStats, "wave" | "handed">[], at: Date): number {
@@ -159,5 +157,5 @@ export function keepSendingStatus(k: KeepSending | null | undefined): { label: s
 }
 
 export const keepSendingPromise = (cap: number) =>
-  `Every day at ${KEEP_SENDING_TIME} it sends up to ${cap} people who have joined the Audience and not had it. ` +
-  `The rest period and consent apply as in any wave, and ${KEEP_SENDING_RESERVE} of the day's sends are kept for tests and your own waves.`;
+  `Every day at ${KEEP_SENDING_TIME} it sends up to ${cap} people who have joined the Audience and not had it, as far as Resend's day allows. ` +
+  `The rest period and consent apply as in any wave.`;
