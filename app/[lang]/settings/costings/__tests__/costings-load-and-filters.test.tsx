@@ -695,3 +695,60 @@ describe("Costings drafts", () => {
     ]);
   });
 });
+
+describe("Costings sticky save bar", () => {
+  let observed: Array<{ el: Element; callback: IntersectionObserverCallback }> = [];
+  beforeEach(() => {
+    observed = [];
+    vi.stubGlobal(
+      "IntersectionObserver",
+      class {
+        constructor(private callback: IntersectionObserverCallback) {}
+        observe(el: Element) {
+          observed.push({ el, callback: this.callback });
+        }
+        unobserve() {}
+        disconnect() {
+          observed = observed.filter((o) => o.callback !== this.callback);
+        }
+      },
+    );
+  });
+  const scrollHeader = (away: boolean) => {
+    const header = observed.find((o) => o.el.querySelector("h1")?.textContent === "Costings")!;
+    act(() =>
+      header.callback(
+        [{ isIntersecting: !away, boundingClientRect: { bottom: away ? -10 : 40 } } as IntersectionObserverEntry],
+        {} as IntersectionObserver,
+      ),
+    );
+  };
+  const stickyBar = () => document.querySelector<HTMLElement>('[role="region"][aria-label="Unsaved changes"]');
+  const stickyButton = (label: string) =>
+    [...(stickyBar()?.querySelectorAll<HTMLButtonElement>("button") ?? [])].find((b) => b.textContent?.trim() === label);
+
+  it("shows the unsaved notice with Refresh and Save only while there are edits and the header is scrolled away", async () => {
+    await db.loads[0].answer([item(1, "cover")]);
+    scrollHeader(true);
+    expect(stickyBar()).toBeNull();
+
+    await editPartMsrp("30.00");
+    expect(stickyBar()?.textContent).toContain("You have unsaved changes.");
+    expect(stickyButton("Refresh")?.disabled).toBe(false);
+    expect(stickyButton("Save")?.disabled).toBe(false);
+
+    scrollHeader(false);
+    expect(stickyBar()).toBeNull();
+    expect(notice()).toContain("You have unsaved changes.");
+
+    scrollHeader(true);
+    await click(stickyButton("Save")!);
+    await settle();
+    expect(saveBodies()).toHaveLength(1);
+    expect(saveBodies()[0].rows[0]).toMatchObject({ itemId: 1, msrpCents: 3000 });
+
+    await db.loads[1].answer([item(1, "cover", "30.00")]);
+    await settle();
+    expect(stickyBar()).toBeNull();
+  });
+});

@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import { supabaseClient } from "@/lib/supabase/client";
 import { useDebouncedCallback } from "@/hooks/use-debounced-callback";
 import { useOncePerKey } from "@/hooks/use-once-per-key";
+import { useScrolledPast } from "@/hooks/use-scrolled-past";
 import { Button } from "@/components/ui/button";
 import { InfoTip } from "@/components/ui/info-tip";
 import {
@@ -1475,6 +1476,7 @@ export default function CostingsPage() {
   useMobileDockActions([
     { id: "refresh", title: "Refresh", icon: RotateCw, onClick: refresh, disabled: saving },
   ]);
+  const [headerRef, headerScrolledPast] = useScrolledPast<HTMLDivElement>();
 
   const savedChangeNotes = savedChanges.flatMap(({ key, field }) => {
     if (!isFieldDirty(draft[key], baseline[key], field)) return [];
@@ -1489,26 +1491,30 @@ export default function CostingsPage() {
   const refreshedNotes = savedChangeNotes.filter((note) => note.refreshed).map((note) => note.text);
   const notRefreshedNotes = savedChangeNotes.filter((note) => !note.refreshed).map((note) => note.text);
 
+  const showDraftNotice = isDirty || saveConflict !== null;
+  const draftNoticeClassName =
+    "space-y-1 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200";
+  const draftNoticeBody = (
+    <>
+      {isDirty ? <p className="font-medium">You have unsaved changes.</p> : null}
+      {saveConflict ? <p>{saveConflict}</p> : null}
+      {notRefreshedNotes.length > 0 ? (
+        <p>
+          Saved since you started editing: {notRefreshedNotes.join("; ")}. Refresh, then save to replace{" "}
+          {notRefreshedNotes.length === 1 ? "it" : "them"} with yours.
+        </p>
+      ) : null}
+      {refreshedNotes.length > 0 ? (
+        <p>
+          Saved since you started editing: {refreshedNotes.join("; ")}. Save to replace{" "}
+          {refreshedNotes.length === 1 ? "it" : "them"} with yours.
+        </p>
+      ) : null}
+    </>
+  );
   const draftNotice = (
     <div role="status">
-      {isDirty || saveConflict ? (
-        <div className="mt-3 space-y-1 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
-          {isDirty ? <p className="font-medium">You have unsaved changes.</p> : null}
-          {saveConflict ? <p>{saveConflict}</p> : null}
-          {notRefreshedNotes.length > 0 ? (
-            <p>
-              Saved since you started editing: {notRefreshedNotes.join("; ")}. Refresh, then save to replace{" "}
-              {notRefreshedNotes.length === 1 ? "it" : "them"} with yours.
-            </p>
-          ) : null}
-          {refreshedNotes.length > 0 ? (
-            <p>
-              Saved since you started editing: {refreshedNotes.join("; ")}. Save to replace{" "}
-              {refreshedNotes.length === 1 ? "it" : "them"} with yours.
-            </p>
-          ) : null}
-        </div>
-      ) : null}
+      {showDraftNotice ? <div className={cn("mt-3", draftNoticeClassName)}>{draftNoticeBody}</div> : null}
     </div>
   );
 
@@ -1530,7 +1536,22 @@ export default function CostingsPage() {
 
   return (
     <div className={isDirty ? `space-y-6 ${mobileStickyActionBarSpacerClassName}` : "space-y-6"}>
-      <div>
+      {showDraftNotice && headerScrolledPast ? (
+        <div role="region" aria-label="Unsaved changes" className="sticky top-0 z-30 mb-0 hidden h-0 md:block">
+          <div className="-mx-6 flex items-center gap-4 border-b bg-background/95 px-6 py-3 shadow-sm backdrop-blur animate-in fade-in-0 slide-in-from-top-2 duration-200 motion-reduce:animate-none supports-[backdrop-filter]:bg-background/80 lg:-mx-8 lg:px-8">
+            <div className={cn("min-w-0 flex-1", draftNoticeClassName)}>{draftNoticeBody}</div>
+            <div className="flex shrink-0 items-center gap-2">
+              <Button variant="secondary" onClick={refresh} disabled={saving}>
+                Refresh
+              </Button>
+              <Button onClick={save} disabled={saving || !isDirty}>
+                {saving ? "Saving…" : "Save"}
+              </Button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+      <div ref={headerRef}>
         <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
           <div className="flex items-center gap-1.5">
             <h1>Costings</h1>
