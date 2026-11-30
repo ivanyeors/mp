@@ -1,7 +1,8 @@
 # An Item reaches the shop through Products: costed, pushed with a price check, then listed
 
 Status: Accepted (2026-11-05). Amends the **Listed** switch added in `b466660`, which listed Inventory
-families directly.
+families directly. Amended 2026-11-30: fillings and Other can be pushed too (refills and vouchers
+are sold on their own); packaging is the only category that cannot.
 
 A cover, case, protector or accessory added in Inventory had two ways to go wrong on its way to
 the shop. Settings → Products → In the shop listed every such Item straight from Inventory, so a

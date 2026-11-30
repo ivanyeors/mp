@@ -8,10 +8,12 @@ import {
   familyKey,
   familyPushState,
   familyTitle,
+  isShopListableCategory,
   listingBlocker,
   mainProductId,
   marginPct,
   parseCostingsItems,
+  SHOP_CATEGORY_TITLES,
   SHOP_LISTABLE_ITEM_CATEGORIES,
   sizesToPush,
   toCents,
@@ -43,6 +45,12 @@ describe("familyTitle", () => {
     expect(familyTitle("cover", "Satin White Cover")).toBe("Satin White Cover");
   });
 
+  it("names a filling as a filling, and leaves an Other item as it is", () => {
+    expect(familyTitle("filling", "6D+ Long")).toBe("6D+ Long Filling");
+    expect(familyTitle("filling", "Latex Filling")).toBe("Latex Filling");
+    expect(familyTitle("other", "Voucher")).toBe("Voucher");
+  });
+
   it("still names the part when the name is only a colour or fabric", () => {
     expect(familyTitle("pillow_protector", "Waterproof Inner")).toBe(
       "Waterproof Inner Pillow Protector",
@@ -64,9 +72,18 @@ describe("familyKey", () => {
 });
 
 describe("SHOP_LISTABLE_ITEM_CATEGORIES", () => {
-  it("excludes build inputs that are never sold on their own", () => {
-    for (const category of ["filling", "packaging", "other"]) {
-      expect(SHOP_LISTABLE_ITEM_CATEGORIES).not.toContain(category);
+  it("lets fillings and Other be pushed to Products, as refills and vouchers are sold on their own", () => {
+    expect(isShopListableCategory("filling")).toBe(true);
+    expect(isShopListableCategory("other")).toBe(true);
+  });
+
+  it("still leaves packaging out, which is never sold on its own", () => {
+    expect(isShopListableCategory("packaging")).toBe(false);
+  });
+
+  it("gives every pushable category a heading on Add from Inventory", () => {
+    for (const category of SHOP_LISTABLE_ITEM_CATEGORIES) {
+      expect(SHOP_CATEGORY_TITLES[category]).toBeTruthy();
     }
   });
 });
@@ -81,6 +98,8 @@ describe("compareFamilies", () => {
       { category: "accessories", name: "Slope Mattress" },
       { category: "accessories", name: "Ear Comfort Pad" },
       { category: "pillow_protector", name: "Waterproof Inner" },
+      { category: "other", name: "Voucher" },
+      { category: "filling", name: "6D" },
     ];
     expect([...families].sort(compareFamilies).map((f) => `${f.category}/${f.name}`)).toEqual([
       "accessories/Ear Comfort Pad",
@@ -90,6 +109,8 @@ describe("compareFamilies", () => {
       "bolster_case/Camel",
       "pillow_protector/Waterproof Inner",
       "bolster_protector/Cotton",
+      "filling/6D",
+      "other/Voucher",
     ]);
   });
 });
@@ -111,9 +132,14 @@ describe("costingGaps", () => {
     expect(costingGaps("pillow_case", { costCents: null, msrpCents: 3800 })).toEqual(["cost"]);
   });
 
-  it("asks a build input only for a cost, since it is never sold on its own", () => {
-    expect(costingGaps("filling", { costCents: null, msrpCents: null })).toEqual(["cost"]);
+  it("asks packaging only for a cost, since it is never sold on its own", () => {
+    expect(costingGaps("packaging", { costCents: null, msrpCents: null })).toEqual(["cost"]);
     expect(costingGaps("packaging", { costCents: 20, msrpCents: null })).toEqual([]);
+  });
+
+  it("asks a filling or an Other item for an MSRP too, since it can be pushed", () => {
+    expect(costingGaps("filling", { costCents: 500, msrpCents: null })).toEqual(["msrp"]);
+    expect(costingGaps("other", { costCents: 500, msrpCents: null })).toEqual(["msrp"]);
   });
 
   it("is satisfied by a zero cost, which is a price, not a gap", () => {

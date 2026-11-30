@@ -3,8 +3,11 @@
 // catalog's in `analytics.mjs`. Every price is made up.
 //
 // What it shows:
-// - Most covers, cases, protectors and accessories have a cost and an MSRP;
-//   fillings and packaging have a cost. The services under "other" have none.
+// - Most covers, cases, protectors, accessories and fillings have a cost and an
+//   MSRP; packaging has a cost. 6D Corner filling (72) has no MSRP, so Inventory
+//   offers "Add cost in Costings" for it. The services under "other" have none;
+//   the Gold and Silver vouchers (9102, 9103) under "other" are priced, so they
+//   can be pushed.
 // - "Colored" bolster case (25) has neither, and Deep Blue Linen L (45) has no
 //   cost, so Inventory offers "Add cost in Costings" for them.
 // - "Silk Travel Pouch" (9101) was just added to Inventory with no prices.
@@ -30,6 +33,10 @@ const MSRP_BY_ITEM = {
   26: 22, 84: 26,
   // Accessories
   41: 60, 61: 38, 62: 38, 63: 45, 66: 34, 93: 120,
+  // Fillings (6D Corner, 72, has none yet)
+  55: 9, 57: 11, 60: 10, 67: 8, 68: 8.5, 69: 6, 70: 7, 73: 9, 74: 9.5,
+  // Vouchers
+  9102: 100, 9103: 50,
 };
 
 const COST_BY_ITEM = {
@@ -41,9 +48,10 @@ const COST_BY_ITEM = {
   64: 9, 85: 10, 86: 11,
   26: 6, 84: 7,
   41: 15, 61: 10, 62: 10, 63: 10, 66: 9, 93: 48,
+  9102: 2, 9103: 2,
 };
 
-// Build inputs (fillings, packaging) only need a cost; these are made up too.
+// Fillings' and packaging's costs; made up too.
 const BUILD_INPUT_COST = {
   21: 0.4, 22: 0.6, 23: 0.8, 24: 1.1,
   55: 3.2, 57: 3.8, 60: 3.6, 67: 2.9, 68: 3.0, 69: 2.2, 70: 2.6, 72: 3.4, 73: 3.4, 74: 3.5,
@@ -119,9 +127,13 @@ export default function shop({ now }) {
       items: [
         // Just added in Inventory: no cost or MSRP yet.
         { id: 9101, name: "Silk Travel Pouch", size: null, category: "accessories", subtype: null, is_active: true },
+        { id: 9102, name: "Voucher", size: "Gold", category: "other", subtype: null, is_active: true },
+        { id: 9103, name: "Voucher", size: "Silver", category: "other", subtype: null, is_active: true },
       ],
       inventory_transactions: [
         { id: 910100, item_id: 9101, quantity_signed: 40, reason: "receive", created_at: now.toISOString() },
+        { id: 910200, item_id: 9102, quantity_signed: 20, reason: "receive", created_at: now.toISOString() },
+        { id: 910300, item_id: 9103, quantity_signed: 30, reason: "receive", created_at: now.toISOString() },
       ],
       item_prices: [...priced].map((itemId) => ({
         item_id: itemId,

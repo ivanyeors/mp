@@ -1,4 +1,4 @@
-// ponytail: widen this list if one of them ever needs to be sold.
+// ponytail: packaging is the one category left out; add it here if it is ever sold on its own.
 export const SHOP_LISTABLE_ITEM_CATEGORIES = [
   "accessories",
   "cover",
@@ -6,6 +6,8 @@ export const SHOP_LISTABLE_ITEM_CATEGORIES = [
   "bolster_case",
   "pillow_protector",
   "bolster_protector",
+  "filling",
+  "other",
 ] as const;
 
 export const SHOP_CATEGORY_TITLES: Record<string, string> = {
@@ -15,6 +17,8 @@ export const SHOP_CATEGORY_TITLES: Record<string, string> = {
   pillow_protector: "Pillow protectors",
   bolster_case: "Bolster cases",
   bolster_protector: "Bolster protectors",
+  filling: "Fillings",
+  other: "Other",
 };
 
 export function isShopListableCategory(category: string): boolean {
@@ -27,10 +31,12 @@ const CATEGORY_SUFFIX: Record<string, string> = {
   pillow_protector: "Pillow Protector",
   bolster_case: "Bolster Case",
   bolster_protector: "Bolster Protector",
+  filling: "Filling",
   accessories: "",
+  other: "",
 };
 
-const PRODUCT_NOUNS = ["cover", "case", "protector"];
+const PRODUCT_NOUNS = ["cover", "case", "protector", "filling"];
 
 export function familyTitle(category: string, name: string): string {
   const suffix = CATEGORY_SUFFIX[category] ?? "";
