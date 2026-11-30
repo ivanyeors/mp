@@ -22,6 +22,13 @@ const expanded = header.slice(
   header.indexOf("</header>", expandedStart),
 );
 assert.match(expanded, /ProfileMenu/);
+// The big logo goes home too, not only the compact pill shown after scrolling:
+// on /shop the page opens with the expanded header, so that logo is the one clicked.
+assert.match(
+  expanded,
+  /<Link href=\{homeHref\}[^>]*aria-label="Mpillow home"[^>]*>\s*<Image\s+src=\{LOGO_SRC\}/,
+  "expanded logo links home",
+);
 assert.ok(
   expanded.indexOf("<ProfileMenu") < expanded.indexOf("src={LOGO_SRC}"),
   "Profile is left of logo",

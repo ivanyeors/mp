@@ -127,15 +127,17 @@ export function HomeHeader() {
               {basePathname.startsWith("/shop") && <CurrencySelector />}
             </div>
             <div className="flex justify-center">
-              <Image
-                src={LOGO_SRC}
-                unoptimized
-                alt="Mpillow"
-                width={120}
-                height={120}
-                className="h-16 w-16 object-contain sm:h-[120px] sm:w-[120px]"
-                priority
-              />
+              <Link href={homeHref} className="shrink-0" aria-label="Mpillow home">
+                <Image
+                  src={LOGO_SRC}
+                  unoptimized
+                  alt="Mpillow"
+                  width={120}
+                  height={120}
+                  className="h-16 w-16 object-contain sm:h-[120px] sm:w-[120px]"
+                  priority
+                />
+              </Link>
             </div>
             <div className="flex min-w-0 justify-end gap-1 sm:gap-2">
               {showExpandedCart && <CartButton />}
