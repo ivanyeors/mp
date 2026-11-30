@@ -47,7 +47,7 @@ flowchart TD
 | Staff order | `POST /api/stripe/webhook`, as Shop | After the webhook stamps `paid_at` | As Shop: a Variant's Item or build, and for a pillow or bolster the recipe with the fillings, cover and case Staff chose (case 1 or 2); Service lines take nothing | Claim `orders.inventory_deducted_at` |
 | Staff order, marked paid | `markStaffOrderPaid` (`POST /api/staff-orders`, `…/[id]/mark-paid`) | After it stamps `paid_at` | As Shop | The same claim |
 | Staff status change | `PATCH /api/shop/orders/[id]`, `markOrderShipped` | When the Order becomes sold | As Shop | Claim `orders.inventory_deducted_at` |
-| In-store | Inventory page cart | Immediately | Warehouse + Filling Template, or parts | Unique `sale_id` × `sale_line` × Item |
+| In-store | Inventory page Stock out | Immediately | Warehouse + Filling Template, or parts | Unique `sale_id` × `sale_line` × Item |
 
 Shopify sales take no stock. This platform replaces Shopify, so the Shopify
 webhook only feeds the Shopify order mirror, which Analytics no longer reads
@@ -279,19 +279,19 @@ A failure flags the Order, as above.
 
 ## In-store: Admin Panel → Inventory
 
-The Inventory page's cart writes `sale` rows straight away, with no Order.
+The Inventory page's Stock out writes `sale` rows straight away, with no Order.
 Analytics does not count these as a revenue channel.
 
-| Cart line | Server action | Deducts |
+| Stock out line | Server action | Deducts |
 |---|---|---|
 | Pillow or bolster: Warehouse Template + Filling Template | `sellCart` | The warehouse template's lines plus the Filling Template's pack (placements first) |
 | Part, or the custom pillow/bolster drawers | `sellCart` | Those Items |
 | Part drawer, one Item | `sellPart` | That Item |
 
-`sellCart` writes the whole cart in one insert, so it sells whole or not at
-all. Each row carries `metadata.sale_id` (one id per cart, made in the
+`sellCart` writes the whole Stock out in one insert, so it sells whole or not
+at all. Each row carries `metadata.sale_id` (one id per Stock out, made in the
 browser) and `sale_line`. A unique index on `sale_id` × `sale_line` × Item
-refuses a resubmitted cart, and the action answers "already sold". The Sell
+refuses a resubmitted Stock out, and the action answers "already sold". The Sell
 button is disabled while a sale runs.
 
 ## Purchases that take no stock
