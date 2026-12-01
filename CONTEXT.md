@@ -1070,6 +1070,10 @@ Timestamp of the last attach, replace, or save in a consumer that referenced the
 **Media Asset Library**:
 The Settings → Media DAM and shared Asset picker. Separate from **Product slide section config** media props (code-config paths) until those configs are adopted onto Assets.
 
+**Company asset**:
+A link **Staff** pasted on Admin Panel → Company → Assets for quick access (`company_assets`, permission `company-assets`): a Google Drive file or folder, a Doc, Sheet or Slides, a Claude artifact, a YouTube video, or any other web address. Only the link and a name are kept; nothing is copied out of Drive. A PDF, image, video or Google file opens in the page through its host's own viewer; anything else, a Claude artifact included, opens in a new tab.
+_Avoid_: "Media Asset" (a file the storefront serves, managed in Settings → Media); attaching a Company asset to a product, page or email
+
 **Product Visualize**:
 Admin Panel tab on Store → Products (formerly the standalone **Product Builder** page, which code identifiers and the `/settings/product-builder/*` routes still name) where **Staff** map inventory cover/case (and related) **Items** to overlay **Media Assets** (and optional fit) for the customisation preview silhouette (**Your Custom Mpillow** / bolster preview), and view/edit **Filling visual** colors. Card thumbnails come from the **Item**; non-default overlay placement on the SVG is presentation config here. Choosing a cover/case on the preview shows the linked overlay from this page.
 _Avoid_: a parallel upload silo outside **Media Assets**; hard-coding overlay files in the configurator; putting this under Inventory Configure (recipe) instead of the Products presentation tab

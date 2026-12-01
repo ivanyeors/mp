@@ -42,6 +42,34 @@ describe("the CRM group", () => {
   });
 });
 
+describe("the Company group", () => {
+  it("holds Agents, then Assets, as pages of their own", () => {
+    expect(group("Company").items.map((i) => [i.href, i.label, i.items])).toEqual([
+      ["/settings/company/agents", "Agents", undefined],
+      ["/settings/company/assets", "Assets", undefined],
+    ]);
+  });
+
+  it("took the agents page out of Analytics", () => {
+    expect(hrefs("Insights")).toEqual(["/settings/analytics", "/settings/audit-log"]);
+    expect(
+      buildSettingsBreadcrumbs("/settings/company/agents", NAV_GROUPS).map((c) => c.label),
+    ).toEqual(["Admin Panel", "Agents"]);
+  });
+
+  it("is the same group on Users & permissions → Roles", () => {
+    for (const href of hrefs("Company")) {
+      expect(permissionEntry(permissionForHref(href)!).group, href).toBe("Company");
+    }
+  });
+
+  it("shows a role only the Company page it holds", () => {
+    const shown = (permissions: Permission[]) => visibleItems(group("Company").items, permissions).map((i) => i.href);
+    expect(shown(["company-assets"])).toEqual(["/settings/company/assets"]);
+    expect(shown(["company"])).toEqual(["/settings/company/agents"]);
+  });
+});
+
 describe("visibleItems", () => {
   const crm = group("CRM").items;
   const shown = (permissions: Permission[]) =>

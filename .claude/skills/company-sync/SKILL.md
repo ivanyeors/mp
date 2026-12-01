@@ -1,6 +1,6 @@
 ---
 name: company-sync
-description: Copy the agent harness in company/ (manual, OKRs, one file per agent) to Google Drive, Agents / _company, where the scheduled agents read it, and keep each agent's scheduled task on the short loader. Use after any change to company/ is merged, when the Company page says instruction files differ from the code, or when someone asks to sync, publish or roll out an agent change.
+description: Copy the agent harness in company/ (manual, OKRs, one file per agent) to Google Drive, Agents / _company, where the scheduled agents read it, and keep each agent's scheduled task on the short loader. Use after any change to company/ is merged, when the Agents page says instruction files differ from the code, or when someone asks to sync, publish or roll out an agent change.
 ---
 
 # Company sync
@@ -48,7 +48,7 @@ Drive folders (owner sg@mpillow.com):
    Today that is SEO (`trig_0143EmTAMiseqotPitwFLe2p`).
 5. Check: re-list both Drive folders and confirm every size matches
    `wc -c`; read one changed file back with `read_file_content`. The Company
-   page (Analytics → Company) shows "Drive copy matches the code" once Drive
+   page (Company → Agents) shows "Drive copy matches the code" once Drive
    is read again (Refresh).
 
 Tell the user which files changed in Drive, which scheduled tasks you updated,

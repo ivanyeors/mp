@@ -79,6 +79,7 @@ describe("role → permission matrix", () => {
       "audit-log",
       "api-configs",
       "company",
+      "company-assets",
       "telegram.google-review-reply",
       "telegram.shop-review-moderate",
       "telegram.shop-review-reply",
@@ -97,10 +98,13 @@ describe("role → permission matrix", () => {
     }
   });
 
-  it("the Company page under Analytics has its own key, not the Analytics one", () => {
-    expect(permissionForHref("/settings/analytics/company")).toBe("company");
+  it("each Company page has its own key, and neither is the Analytics one", () => {
+    expect(permissionForHref("/settings/company/agents")).toBe("company");
+    expect(permissionForHref("/settings/company/assets")).toBe("company-assets");
     expect(permissionForHref("/settings/analytics")).toBe("analytics");
+    expect(permissionForHref("/settings/analytics/company")).toBe("analytics");
     expect(roleHasPermission("viewer", "company")).toBe(false);
+    expect(roleHasPermission("viewer", "company-assets")).toBe(false);
   });
 
   it("customers-edit is a Customers tab that requires customers", () => {

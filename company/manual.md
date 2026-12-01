@@ -72,7 +72,7 @@ c. If you keep a tracker (section 8), read it.
 ## 5. Report template (fill exactly, in this order)
 
 Write the report in Markdown. Keep every heading and every table's columns
-exactly as below: the Company page in the Admin Panel reads them. Write "None"
+exactly as below: the Agents page in the Admin Panel reads them. Write "None"
 under an empty heading. Max lengths are hard limits.
 
 ```markdown
@@ -131,7 +131,7 @@ Max 3 items in Now. Score uses your framework.
   blocks. No HTML.
 - A picture helps when it shows a flow, a timeline or a split better than a
   table: add a fenced `mermaid` block (flowchart, timeline, gantt, pie,
-  quadrantChart, xychart-beta). The Company page draws it. Keep the numbers in
+  quadrantChart, xychart-beta). The Agents page draws it. Keep the numbers in
   a table too, since a diagram has no sources.
 
 ## 6. Filing
@@ -152,12 +152,12 @@ Max 3 items in Now. Score uses your framework.
   disableConversionToGoogleType true.
 - Draft emails: Gmail drafts only (create_draft). Put "[DRAFT – <agent name>]"
   at the start of the subject. Never send.
-- The file name is how the Company page knows the date, the agent and the kind
+- The file name is how the Agents page knows the date, the agent and the kind
   of file. Keep it exactly to this pattern.
 
-## 7. The Company page
+## 7. The Agents page
 
-The Admin Panel's Company page (Analytics → Company) reads the Agents folder
+The Admin Panel's Agents page (Company → Agents) reads the Agents folder
 directly and shows every agent's newest report, its numbers, decisions, drafts,
 OKR progress and alerts, from the headings in section 5. There is no dashboard
 row to add and no other place to record your run: filing your report is
