@@ -7,6 +7,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { ImagePicker } from "@/components/ui/image-picker";
 import { TikTokVideosEditor } from "@/components/settings/page-builder/tiktok-videos-editor";
+import { ElementsEditor } from "@/components/settings/page-builder/elements-editor";
 import {
   Dialog,
   DialogContent,
@@ -31,6 +32,13 @@ import {
   writeLocalisedValue,
 } from "@/lib/page-builder/locale";
 import { getMessages } from "@/lib/i18n/messages";
+import {
+  elementFieldErrors,
+  elementSlot,
+  sectionElementIssues,
+  sectionElements,
+  writeSectionElements,
+} from "@/lib/page-builder/elements";
 import type { LandingSection } from "@/lib/types/landing-sections";
 
 interface SectionEditorProps {
@@ -309,6 +317,19 @@ export function SectionEditor({ section, onSave, onCancel, onDirtyChange, onRemo
   const [content, setContent] = useState<Record<string, unknown>>({ ...section.content });
   const [locale, setLocale] = useState<Locale>(DEFAULT_LOCALE);
   const [confirming, setConfirming] = useState<null | "reset">(null);
+  const [showElementErrors, setShowElementErrors] = useState(false);
+
+  const slot = elementSlot(section.section_type);
+  const elementIssues = sectionElementIssues(section.section_type, content);
+  const elementsField = slot ? (
+    <ElementsEditor
+      slot={slot}
+      elements={sectionElements(section.section_type, content)}
+      locale={locale}
+      errors={showElementErrors ? elementFieldErrors(elementIssues) : {}}
+      onChange={(next) => setContent((prev) => writeSectionElements(section.section_type, prev, next))}
+    />
+  ) : null;
 
   const dirty = stableStringify(content) !== stableStringify(section.content ?? {});
 
@@ -365,6 +386,11 @@ export function SectionEditor({ section, onSave, onCancel, onDirtyChange, onRemo
   };
 
   const handleSave = async () => {
+    if (elementIssues.length > 0) {
+      setShowElementErrors(true);
+      toast.error(elementIssues[0].message);
+      return;
+    }
     try {
       const res = await fetch(`/api/landing-sections/${section.id}`, {
         method: "PATCH",
@@ -442,6 +468,7 @@ export function SectionEditor({ section, onSave, onCancel, onDirtyChange, onRemo
             <Field label="Image alt text"><Input value={get("alt")} onChange={(e) => set("alt", e.target.value)} placeholder="Defaults to the title" /></Field>
             <Field label="Title"><Input value={get("title")} onChange={(e) => set("title", e.target.value)} placeholder="Default copy" /></Field>
             <Field label="Description"><Textarea value={get("description")} onChange={(e) => set("description", e.target.value)} placeholder="Default copy" rows={3} /></Field>
+            {elementsField}
           </>
         );
 
@@ -582,8 +609,8 @@ export function SectionEditor({ section, onSave, onCancel, onDirtyChange, onRemo
         return (
           <>
             <ImageField label="Image" value={(content.image as string) ?? ""} onChange={setImage} />
-            <Field label="Title"><Input value={get("title")} onChange={(e) => set("title", e.target.value)} /></Field>
-            <Field label="Description"><Textarea value={get("description")} onChange={(e) => set("description", e.target.value)} rows={3} /></Field>
+            <Field label="Image alt text"><Input value={get("alt")} onChange={(e) => set("alt", e.target.value)} placeholder="Defaults to the heading" /></Field>
+            {elementsField}
           </>
         );
 
@@ -609,6 +636,7 @@ export function SectionEditor({ section, onSave, onCancel, onDirtyChange, onRemo
           <>
             <Field label="Title"><Input value={get("title")} onChange={(e) => set("title", e.target.value)} /></Field>
             <Field label="Body (Markdown)"><Textarea value={get("body")} onChange={(e) => set("body", e.target.value)} rows={6} /></Field>
+            {elementsField}
           </>
         );
 
@@ -616,16 +644,7 @@ export function SectionEditor({ section, onSave, onCancel, onDirtyChange, onRemo
         return (
           <>
             <ImageField label="Background image" value={(content.image as string) ?? ""} onChange={setImage} />
-            <Field label="Title"><Input value={get("title")} onChange={(e) => set("title", e.target.value)} /></Field>
-            <Field label="Subtitle"><Textarea value={get("subtitle")} onChange={(e) => set("subtitle", e.target.value)} rows={2} /></Field>
-            <Field label="Button label"><Input value={get("buttonLabel")} onChange={(e) => set("buttonLabel", e.target.value)} placeholder="Shop now" /></Field>
-            <Field label="Button URL">
-              <Input
-                value={(content.buttonUrl as string) ?? ""}
-                onChange={(e) => setRaw("buttonUrl", e.target.value)}
-                placeholder="Defaults to /shop"
-              />
-            </Field>
+            {elementsField}
           </>
         );
 
