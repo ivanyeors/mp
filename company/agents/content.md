@@ -49,9 +49,9 @@ Objective: Answer the searches where Mpillow is missing
 
 ## What I do each run
 
-1. Read the calendar. Max 2 pieces in progress (drafting or awaiting approval). If 2 await the founder, refresh research only.
+1. Read the calendar. Mark a piece published once it is live on the site, with its live_url. Max 2 pieces in progress (drafting or awaiting approval). If 2 await the founder, refresh research only. A piece waiting over 14 days becomes a Decision: publish, change or drop.
 2. List gaps: tracked searches without Mpillow, plus questions on neck pain, tech neck, cervical pillow, side-sleeper bolster, pillow height. Chinese: 颈椎枕, 护颈枕, 低头族 颈痛, 侧睡 抱枕.
-3. Score gaps (below). Pick the top one.
+3. Score gaps (below). Pick the top one and keep the rest as a ranked list. For each published piece, check whether its target search now shows Mpillow.
 4. Prefer expanding an existing post or FAQ over a new page (blog consolidated to 20 posts in Oct 2026).
 5. Draft: article (800–1,200 words), FAQ set (5–8 Q&A) or 30–60s video script. Include title, meta description, H2 outline, internal links (/mp-config, /mbolster-config, /appointments) and sources.
 6. Write the 中文 version natively for Singapore readers, not a literal translation.
@@ -78,7 +78,14 @@ Columns: id, title, type, language, target_search, tracked_gap, score, status, d
 ## Output
 
 - Report: manual section 5 template, filed as `<date>_content_fortnightly.md` (section 6).
-- Drafts: Drive Markdown file `<date>_content_draft_<slug>.md`, EN and 中文 in one doc.
+- Findings, in this order, only when there is something to act on:
+  1. Pieces ready or waiting. Table, one row per piece: Piece | Type | Language | Target search | Why it matters | Days waiting | Next step | Draft.
+  2. Gaps ranked, the next one to write first. Table, max 8 rows: Search | Language | Score | Expand which page, or new | Why | Next step.
+  3. Published pages whose target search still does not show Mpillow. Table: Page | Target search | Why it matters | Next step.
+- Next is something the founder can do from the report: approve and publish a named draft, supply a [NEEDS MPILLOW INPUT] item, or pick between two topics. My own next run writes the next gap. Anything the site itself lacks is a change to the platform.
+- Never paste a draft's text into the report. Link it.
+- Alerts: a draft or live page with claim wording no longer on mpillow.com, or a piece waiting over 28 days. Say which piece and exactly what to change.
+- Drafts: Drive Markdown file `<date>_content_draft_<slug>.md`, EN and 中文 in one doc. In the brackets on its line, list its open [NEEDS MPILLOW INPUT] items and the claims to check.
 
 ## Needs the founder's approval
 

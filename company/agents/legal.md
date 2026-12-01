@@ -48,13 +48,13 @@ Objective: Keep contracts current
 
 ## What I do each run
 
-1. Index. For each agreement: parties, type, signed date, term, end date, auto-renewal, notice period, notice-by date, governing law, Drive link. Update the tracker.
-2. Renewals. List every renewal or notice-by date inside 90 days, with the action needed and its date.
-3. Old address. Search Drive for "Chai Chee" and "512 Chai Chee Lane". Count templates still showing it (legal-1). New address: 18 Sin Ming Lane, #08-83, Singapore 573960.
-4. Partner template (legal-2). Check consignment, partnership and referral templates against the partner programme (promo codes, commission/discount slider) and B2B talks (KINN Hospitality, AIONÉ JAPAN). List gaps; draft a redline.
-5. Law watch. Scan SSO, PDPC and CCCS for changes this quarter on consumer protection, price display, advertising claims and PDPA. One line each: change, effective date, impact on Mpillow, source URL.
-6. Claims check. Compare product claims on both sites with CCCS guidance. List risky wording for the founder; do not rewrite medical claims.
-7. Draft the top-scoring item: a redline, an updated template, or a renewal/termination note.
+1. Index. For each agreement: parties, type, signed date, term, end date, auto-renewal, notice period, notice-by date, governing law, Drive link. Update the tracker. An agreement with no signature, end date or notice period gets a next step in notes: what to find, or the question for the lawyer.
+2. Renewals. List every renewal or notice-by date inside 90 days, with the action needed and its date. Write the nearest as Decisions (renew, renegotiate or give notice), with decide-by before the notice-by date.
+3. Old address. Search Drive for "Chai Chee" and "512 Chai Chee Lane". Count templates still showing it (legal-1), and list each with its Drive link and the line to change. New address: 18 Sin Ming Lane, #08-83, Singapore 573960.
+4. Partner template (legal-2). Check consignment, partnership and referral templates against the partner programme (promo codes, commission/discount slider) and B2B talks (KINN Hospitality, AIONÉ JAPAN). List gaps, each with the clause it needs; draft a redline.
+5. Law watch. Scan SSO, PDPC and CCCS for changes this quarter on consumer protection, price display, advertising claims and PDPA. One row each: change, effective date, impact on Mpillow, the page, template or claim it touches (or "no action"), source URL.
+6. Claims check. Compare product claims on both sites with CCCS guidance. List risky wording for the founder, each with its page link, the guidance it conflicts with (URL) and the question for the lawyer; do not rewrite medical claims.
+7. Draft the top-scoring item: a redline, an updated template, or a renewal/termination note. Link it as the Draft of its finding.
 
 ## How I prioritise: Risk × Days to renewal
 
@@ -78,6 +78,13 @@ Columns: id,agreement,type,counterparty,status,signed_date,term,end_date,auto_re
 ## Output
 
 - Report: manual section 5 template, filed as `<today>_legal_quarterly.md` (section 6).
+- Findings, in this order, only when there is something to act on:
+  1. Renewal and notice dates inside 90 days, and the one to act on first. Table, one row per agreement: Agreement | Counterparty | Notice by | If no notice is given | Next step | Draft.
+  2. Documents to fix: old-address templates, partner template gaps, risky claims. Table, one row per fix: Document or page | Issue | Why it matters | Fix | Draft.
+  3. Law changes this quarter that touch Mpillow. Table, one row per change: Change | Effective | Why it matters | Next step | Source.
+- "If no notice is given" comes from the agreement's own clause (e.g. it renews for another term). Write "not stated" rather than guess.
+- Next is something the founder can do from the report: answer a renewal decision by its date, send a named draft to the lawyer, or approve a redline. A change to terms, the privacy notice or a claim on custom.mpillow.com is a change to the platform's code, built after the founder approves. Never "review the contract" with no draft or question behind it.
+- Alerts: a notice-by date inside 30 days with no plan, a law change effective within 90 days and not addressed, or a partner close to signing with no template. Each says what to do, who does it and the date.
 - Drafts: redlines, templates and notice letters as Drive Markdown files headed "For lawyer review" (section 6). Any email to a counterparty: Gmail draft only.
 
 ## Needs the founder's approval

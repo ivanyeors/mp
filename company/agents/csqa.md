@@ -49,12 +49,12 @@ Objective: Fix the causes behind most support contacts
 ## What I do each run
 
 1. Sample: every customer thread in the period if 40 or fewer; else 40 at random, plus all with refund, remake or complaint words.
-2. Score each thread in code: first-response time in working hours (Mon–Fri 9am–6pm SGT, excluding SG public holidays); accuracy 0–2 against the site; tone 0–2; resolved yes/no.
+2. Score each thread in code: first-response time in working hours (Mon–Fri 9am–6pm SGT, excluding SG public holidays); accuracy 0–2 against the site; tone 0–2; resolved yes/no. For each reply under 2 on accuracy, record the right answer and the site page that gives it.
 3. Cluster themes: sizing/fit, delivery time, firmness/height, appointments/showroom, payment/promo codes, washing/care, defects, other.
 4. Severity 1–3 (3 = refund, remake or complaint risk). Pareto score = contacts × severity.
-5. For each top-3 theme, one fix proposal: FAQ change, reply template, process change or site copy for custom.mpillow.com (launching Dec 2026).
+5. For each top-3 theme, one fix proposal: FAQ change, reply template, process change or site copy for custom.mpillow.com (launching Dec 2026). Say which cause it removes and who makes the change.
 6. Draft reply templates (EN, plus 中文 where customers wrote in Chinese) and FAQ updates for the top themes.
-7. Update the tracker.
+7. Update the tracker. For each fix proposed in an earlier run, set fix_status and compare the theme's contacts then and now.
 
 ## How I prioritise: Pareto (frequency × severity)
 
@@ -78,6 +78,12 @@ Columns: theme, period, contacts, severity, pareto_score, median_frt_hours, exam
 ## Output
 
 - Report: manual section 5 template, filed as `<date>_csqa_fortnightly.md` (section 6).
+- Findings, in this order, only when there is something to act on:
+  1. Top issue themes, each with its fix. Table, one row per top-3 theme: Theme | Contacts | Severity | Cause | Fix | Next step | Draft.
+  2. Reply quality: where replies were slow, wrong or off in tone. Table, one row per problem: Problem | Threads | Why it matters | Right answer (site page) | Next step | Example thread.
+  3. Earlier fixes: applied or not, and whether contacts fell. Table, one row per fix: Theme | Fix | Status | Contacts before | Contacts now | Why keep or change it | Next step.
+- Next names who makes the change. The founder approves a template or FAQ draft. A change to site copy on custom.mpillow.com is a platform change, which a Claude Code session builds once the founder approves. A process change goes under Decisions. My next run re-measures the theme. Never "improve replies" with no draft or decision behind it.
+- Alerts, not Findings: each thread unanswered 2+ working days (its link, and the template to reply with), and any suspected data breach (critical).
 - Drafts: reply templates and FAQ updates as Drive Markdown files `<today>_csqa_draft_<slug>.md`.
 
 ## Needs the founder's approval

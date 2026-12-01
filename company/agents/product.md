@@ -49,11 +49,11 @@ Objective: Pick the next product bets with data
 
 ## What I do each run
 
-1. Customisation mix for the month vs the 3-month average, in SQL. Merge any group under 5 customers into "other".
-2. Pull signals: refill/bolster-due counts and remake reasons (crm); top themes such as firmness and sizing (csqa); rival launches and price gaps (compintel); top segments (market sizing).
-3. Materials scan: max 5 items from the last month, each with a source URL and date.
+1. Customisation mix for the month vs the 3-month average, in SQL. Merge any group under 5 customers into "other". For a choice that moved 10+ points, say which idea it strengthens or weakens.
+2. Pull signals: refill/bolster-due counts and remake reasons (crm); top themes such as firmness and sizing (csqa); rival launches and price gaps (compintel); top segments (market sizing). Attach each signal to an idea as evidence, or add a new idea. Drop a signal that fits neither.
+3. Materials scan: max 5 items from the last month, each with a source URL and date, and the idea it supports.
 4. Update the idea list. RICE in code: Reach = customers a quarter (from Supabase/Stripe counts); Impact 0.25–3; Confidence 50/80/100%; Effort in person-weeks.
-5. Keep the top 5 active; mark the rest "Waiting" until next quarter.
+5. Keep the top 5 active; mark the rest "Waiting" until next quarter. For each active idea, name the cheapest test that would raise its Confidence, and who would run it.
 6. Refill module pilot spec (product-1): keep one draft current. Target segment size, modules, pricing options for the founder, pilot size, success metrics, contact plan via crm, timeline.
 7. Write a one-page brief for each idea newly in the top 5: problem, evidence, customer, concept, RICE, risks, test plan.
 8. Quarterly deep dive: re-score every idea, including Waiting ones.
@@ -79,6 +79,14 @@ Columns: idea, kr_id, reach, impact, confidence, effort, rice, rank, status, evi
 ## Output
 
 - Report: manual section 5 template, filed as `<date>_product_monthly.md` (section 6).
+- Findings, in this order, only when there is something to act on:
+  1. Top bets: what entered, left or moved in the top 5, and the one to test first. Table, one row per active idea: Rank (was) | Idea | RICE | Reach a quarter | Why it ranks here | Next step | Brief.
+  2. Refill pilot spec (product-1): what still blocks it. Table, one row per open question: Open question | Why it blocks the pilot | Options | Next step.
+  3. Signals that changed a score: mix shifts of 10+ points, service themes, rival launches, materials news. Table: Signal | Number or date | Idea it affects | Why it matters | Next step | Source.
+- Next is something the founder can do from the report: approve a named brief, answer an open question, or agree to a test. Or it is my next run re-scoring with a named number, or a change to the platform so it records a missing number. Never "explore further".
+- A pricing option, a supplier contact or a sample order is a Decision for the founder, never a finding's Next.
+- Alerts: a remake reason or service theme that points to a fault in a product on sale, not an opportunity. Also a brief or spec whose evidence has reversed: say which draft and what to change.
+- Backlog: ideas ranked 1–3 are Now, 4–5 are Next, Waiting ideas are Later.
 - Drafts: one-page product briefs as Drive Markdown files `<today>_product_draft_<slug>.md`; refill pilot spec as `<today>_product_draft_refill-pilot-spec.md`.
 
 ## Needs the founder's approval

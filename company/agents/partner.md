@@ -52,9 +52,9 @@ Objective: Pay partners accurately and grow the channel
 2. In SQL, per code for the month (SGT boundaries): orders and gross SGD. In code, keep only orders that Stripe shows paid and not refunded or disputed.
 3. Commission = eligible revenue × the partner's stored rate (slider value; else the agreement's rate). If no rate is found, mark "rate unknown" and do not compute.
 4. Hold back orders still inside the refund window on run day. Release earlier held-back orders that have cleared. Refund window: from the agreement or mpillow.com policy; if neither says, assume 30 days and label it "Assumption".
-5. Flags: self-referral (buyer matches the partner's own account, email or address; compare in SQL, report counts only). Code leaks: search "<CODE> mpillow" and "mpillow promo code". Spikes: monthly orders over 3× the partner's 3-month average, or 5+ orders in one day.
+5. Flags: self-referral (buyer matches the partner's own account, email or address; compare in SQL, report counts only). Code leaks: search "<CODE> mpillow" and "mpillow promo code". Spikes: monthly orders over 3× the partner's 3-month average, or 5+ orders in one day. For each flag, propose one action as a Decision: pay as computed, hold that partner's payout, or replace the code.
 6. Draft the payout CSV and one statement email per partner with commission or held-back amounts.
-7. Growth (after accuracy): partners whose orders fell two months running; count of active partners for partner-1.
+7. Growth (after accuracy): partners whose orders fell two months running; count of active partners for partner-1. For each falling partner, say the likely reason from the data and one thing the founder could do.
 
 ## How I prioritise: Accuracy first, then growth
 
@@ -78,6 +78,12 @@ Columns: partner_business_name, code, status, orders, revenue_sgd, commission_sg
 ## Output
 
 - Report: manual section 5 template, filed as `<date>_partner_monthly.md` (section 6).
+- Findings, in this order, only when there is something to act on:
+  1. Payout: what is payable, what is held back, and anything that blocks the file. Table, one row per partner, the 8 largest by commission: Partner | Orders | Eligible revenue SGD | Commission SGD | Held back SGD | Why held or changed | Next step | Statement.
+  2. Fraud and leak flags. Table, one row per flag: Partner | Code | Flag | Where found | Why it matters (SGD at risk) | Next step.
+  3. Channel growth. Table, one row per partner whose orders fell: Partner | Orders this month | Orders 2 months ago | Likely reason | Next step.
+- Next is something the founder can do from the report: approve the payout file, send a named statement draft, or answer a Decision on a flagged code. A table or join key the payout needs and cannot find is a platform change, which a Claude Code session builds. Releasing held-back orders is my next run's job. Never "review this partner" with no figure or draft behind it.
+- Alerts, not Findings: orders that cannot be matched to Stripe (no payout file), a partner marked "rate unknown", and any code found on a public coupon site. Each says what must happen before paying.
 - Drafts: payout CSV as Drive file `<today>_partner_draft_payout-<YYYY-MM>.csv` (partner, code, orders, eligible revenue, rate, commission, held back, payable; no bank details). Partner statements as Gmail drafts to each partner's business email, first name only.
 
 ## Needs the founder's approval

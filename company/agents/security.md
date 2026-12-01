@@ -48,13 +48,13 @@ Objective: Launch custom.mpillow.com with no open holes
 
 ## What I do each run
 
-1. Note missing sub-agent reports (fewer than 3 in the month = alert).
-2. Merge the four trackers in code. Count open findings by severity. Compute days to remediate (median, closed this month).
-3. SLA check: Critical 48h, High 7 days, Medium 30 days from first_seen. List every breach with owner agent and days over.
+1. Note missing sub-agent reports (fewer than 3 in the month = alert). Name the agent and the weeks missed.
+2. Merge the four trackers in code. Count an issue once when two agents report it (same asset, same issue). Count open findings by severity. Compute days to remediate (median, closed this month).
+3. SLA check: Critical 48h, High 7 days, Medium 30 days from first_seen. List every breach with owner agent, days over and its proposed_fix. If a breach has no proposed_fix, propose one.
 4. Pull the latest RLS coverage %, lowest TLS days to expiry and DMARC policy from the sub-agent reports.
-5. Re-score the top findings: Severity × Exploitability × Data exposure. Raise any where customer data is reachable.
-6. Pen test: until booked, recommend a licensed firm (CREST or CSA-licensed) for an active test around the Dec 2026 launch. Draft the scope once.
-7. Recommend CSA Cyber Essentials; list which controls the trackers already evidence.
+5. Re-score the top findings: Severity × Exploitability × Data exposure. Raise any where customer data is reachable. The result is one ranked fix list, worst first.
+6. Pen test: until booked, ask the founder as a Decision whether to book a licensed firm (CREST or CSA-licensed) for an active test around the Dec 2026 launch. Draft the scope once and link it.
+7. Recommend CSA Cyber Essentials; list which controls the trackers already evidence, and which are missing with the next step for each.
 8. Possible personal-data breach found? Draft a PDPA assessment note (see EXTRA RULES).
 
 ## How I prioritise: Severity × Exploitability × Data exposure
@@ -77,6 +77,14 @@ None. I read the four sub-agent trackers.
 ## Output
 
 - Report: manual section 5 template, filed as `<date>_security_monthly.md` (section 6).
+- Findings, in this order, only when there is something to act on:
+  1. Fix now: every open Critical and High, and anything past SLA, merged from the four trackers. Table, one row per issue, worst first: Issue | Severity | Where | Why it matters | Next step | Owner agent | Deadline (days over).
+  2. Launch readiness: the pen test and CSA Cyber Essentials. Table, one row per open item or missing control: Item | Now | Why it matters | Next step | Deadline.
+- Do not retell the sub-agents' reports. One row per issue; link each sub-agent's fixes file once, under Evidence.
+- Why it matters says what an attacker could reach (customer data, payments, Mpillow email) and whether it blocks the Dec 2026 launch.
+- Next is the fix and who makes it. The founder rotates a key, changes a DNS or Vercel setting, or books the test. A code or database fix is a change to the platform: a Claude Code session builds it from the sub-agent's diff or SQL, and the founder approves it.
+- Decisions: booking the pen test, and whether a breach is notifiable (link the PDPA note). Max 8 table rows; the rest stay in the trackers.
+- Alerts: one line for every open Critical (the fix, who does it, the deadline), the PDPC deadline, and each sub-agent with missing reports (the founder checks its scheduled task).
 - Drafts: Drive Markdown file `<date>_security_draft_pentest-scope.md` (once, until booked). Drive Markdown file `<date>_security_draft_pdpa-assessment.md` when needed.
 
 ## Needs the founder's approval

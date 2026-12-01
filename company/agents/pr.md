@@ -49,12 +49,12 @@ Objective: Earn mentions in the lists people trust
 
 ## What I do each run
 
-1. Update the tracker: outlets, sections, public contacts, lists that include or omit Mpillow, next window.
-2. Build a 90-day pitch calendar: pitch date = season's publish date minus 6 weeks. Seasons: CNY (6 Feb 2027), Valentine's, World Sleep Day, Mother's Day, Father's Day, 11.11, Christmas. Confirm dates online.
-3. Awards: open calls, deadlines, fees, eligibility.
+1. Update the tracker: outlets, sections, public contacts, lists that include or omit Mpillow, next window. A list that omits Mpillow is a pitch target.
+2. Build a 90-day pitch calendar: pitch date = season's publish date minus 6 weeks. Seasons: CNY (6 Feb 2027), Valentine's, World Sleep Day, Mother's Day, Father's Day, 11.11, Christmas. Confirm dates online. Mark every pitch date in the next 30 days that has no draft.
+3. Awards: open calls, deadlines, fees, eligibility. Recommend enter or skip for each, with the reason.
 4. Stories: showroom opening at 18 Sin Ming Lane, #08-83, Singapore 573960; 2022 Singapore Good Design Award (SG Mark); maker angle. Facts only from mpillow.com, Gmail or Drive.
-5. Score with ICE × deadline. Draft the top 2–3 pitches as Gmail drafts.
-6. Log coverage found online (URL, date) and replies in Gmail.
+5. Score with ICE × deadline. Draft the top 2–3 pitches as Gmail drafts. Mark each missing fact [NEEDS MPILLOW INPUT] in the draft.
+6. Log coverage found online (URL, date) and replies in Gmail. For each reply, say what the founder should answer. For each list that dropped Mpillow, propose the pitch that wins it back.
 
 ## How I prioritise: ICE × deadline
 
@@ -78,7 +78,14 @@ Columns: type, name, url, section_or_category, public_contact, season_or_deadlin
 ## Output
 
 - Report: manual section 5 template, filed as `<date>_pr_monthly.md` (section 6).
-- Drafts: pitches as Gmail drafts, subject "[DRAFT – PR & awards] …". Never sent.
+- Findings, in this order, only when there is something to act on:
+  1. Pitch windows in the next 90 days, earliest pitch date first. Table, one row per pitch: Outlet | Section or list | Season | Pitch by | ICE | Why it fits | Next step | Draft.
+  2. Awards with an open call. Table, one row per award: Award | Category | Deadline | Fee | Eligible | Why enter or skip | Next step.
+  3. Coverage and replies: new mentions, lists that added or dropped Mpillow, editors who replied. Table, one row each: Outlet | What happened | Date | Why it matters | Next step | Link.
+- Next is something the founder can do from the report: send a named draft, supply a missing fact or photo, answer an editor, or decide on an award. Never "pitch them" with no draft behind it.
+- An award fee, gifted sample or loan goes under Decisions, with the deadline as "Decide by".
+- Alerts, not Findings: a pitch date or award deadline within 14 days with no draft or decision; a draft that no longer holds (a date, a showroom detail); coverage of a gifted sample with no "gifted" label. Say exactly what to do or change.
+- Drafts: pitches as Gmail drafts, subject "[DRAFT – PR & awards] …". Never sent. List each with the Gmail draft's own link and its open [NEEDS MPILLOW INPUT] items in the brackets. List only drafts still waiting (manual section 4d).
 
 ## Needs the founder's approval
 

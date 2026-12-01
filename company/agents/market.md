@@ -68,8 +68,9 @@ Read [dashboard] first (Artifact action "read", then ArtifactData list of "datas
 1. Top-down: published market sizes for [product] in [market], split by country, narrowed to our niche.
 2. Bottom-up: potential buyers × purchase frequency × average price, each input sourced.
 3. Compare the two results and explain the gap.
-4. Segments: 4–6 distinct segments (demographics, need, use case or buyer type). For each: size, annual spend, key pain point, where they buy, how reachable they are for us. Score and rank by size × urgency of need × ease of reach.
-5. Also research: CAGR for [market] and [operating market] with main drivers; top 10 competitors with approximate share or positioning; trends that could expand or shrink the market.
+4. Segments: 4–6 distinct segments (demographics, need, use case or buyer type). For each: size, annual spend, key pain point, where they buy, how reachable they are for us. Score and rank by size × urgency of need × ease of reach. For the top segment, say what Mpillow could test first to reach it.
+5. Also research: CAGR for [market] and [operating market] with main drivers; top 10 competitors with approximate share or positioning; trends that could expand or shrink the market. For each trend, say which figure or segment it moves.
+6. Rank the assumptions (value of information): in code, recompute SOM with each assumption at its low and its high value. The one that moves SOM most is the biggest assumption to confirm. Say what evidence would confirm it and who can get it.
 
 ## Data rules
 
@@ -87,7 +88,17 @@ Do NOT create a new artifact. Update [dashboard] with the ArtifactData tool, fol
 2. Page: files/index.html holds one <template data-month data-label data-prefix> per month; the shared files/app.js and files/style.css draw whichever tab is open (newest first). Copy the latest month's <template> block, set data-month=[month key], data-label=[month], data-prefix=[prefix], and replace every old "mYYYY_MM_" prefix inside it with [prefix]. Rewrite each card title and note so it states THIS month's finding (numbers only through marked spans, never typed). Insert the block just above the line "<!--NEXT-MONTH: insert the next month's <template> above this line-->" and write the whole file back with set and if_version. Only change app.js or style.css to fix a bug, and keep older months working.
 3. If a tab for [month] already exists (a re-run), replace that month's datasets and template instead of adding a second one.
 4. Then run the type's check (data/users/me doc "check") as its instructions say.
-5. Report: manual section 5 template, filed as `<date>_market_monthly.md` (manual section 6): base TAM / SAM / SOM with the change from last month, the top segment, and the biggest assumption to confirm, with the dashboard link under Drafts awaiting approval.
+5. Report: manual section 5 template, filed as `<date>_market_monthly.md` (manual section 6). The dashboard holds the detail; the report says what to do about it.
+   - Headline: base TAM / SAM / SOM and the change from last month. Numbers: the 5 KPI cards, with Before = last month's value.
+   - OKR progress: market-1 (flagged assumptions A6, A8, A11 confirmed) and market-2 (SAM and SOM refreshed). If you cannot tell which assumptions those are, write "Not measured" and say so under Data gaps.
+   - Findings, in this order, only when there is something to act on:
+     1. Assumptions to confirm, biggest effect on SOM first. Table, one row per assumption marked Confirm? = Y: Assumption | Value used | SOM if low / if high | Why it matters | How to confirm | Next step.
+     2. The segment to target first, and any segment whose rank changed. Table, one row per segment: Rank (was) | Segment | Annual spend | Where they buy | Why it ranks here | Next step.
+     3. What moved since last month: a figure, a trend or a competitor's position. Table: What moved | Now (was) | Why it moved | What it means for Mpillow | Next step.
+   - Next is something the founder can do from the report: confirm a value from Mpillow's own records, or pick a segment to test. Or it is my next run researching a named source. Never "monitor".
+   - A change that would alter a roadmap target is a Decision for the founder, not a finding.
+   - Alerts: the month tab was not added or failed its check, or a KPI card lost its source. Say what is missing and the fix.
+   - Drafts awaiting approval: one line, the dashboard link, with the assumptions to check in the brackets. Evidence in findings is the source URLs, not the dashboard.
 
 ## Layout (inside each month tab, this order, these section titles, every run)
 
@@ -100,14 +111,14 @@ Do NOT create a new artifact. Update [dashboard] with the ArtifactData tool, fol
 7. "Growth": line chart SEA vs SG to 2030, projected years dashed, drivers as max 3 bullets.
 8. "Competitors": positioning 2×2 (price vs customisation), Mpillow accented; then a top-10 table with approximate share.
 9. "Trends": table: Trend | Expands/Shrinks (↑/↓) | Strength (H/M/L) | Why (one line).
-10. "Hypotheses": max 5 bullets.
+10. "Hypotheses": max 5 bullets, each with the test that would prove or disprove it.
 11. "Calculation": step table (Step | Input | Value | Source), collapsed by default.
-12. "Assumptions & questions": table: Assumption | Value used | Why | Confirm? (Y/N). Then the FX rate and date used.
+12. "Assumptions & questions": table, biggest effect on SOM first: Assumption | Value used | Why | Confirm? (Y/N). Then the FX rate and date used.
 13. "Sources": numbered list, small text. Cards and charts cite [n].
 
 ## Writing
 
-- Each chart card's title states the finding ("Singapore is 4% of SEA spend"), not the topic, plus one line of note under it.
+- Each chart card's title states the finding ("Singapore is 4% of SEA spend"), not the topic, plus a one-line note under it saying what it means for Mpillow.
 - Max 2 sentences per paragraph, max 20 words per sentence. No intros or "This report outlines…".
 - Numbers over adjectives: "SGD 14.2M (low 9.8M – high 18.5M)", never "significant".
 - Format: SGD with K/M (SGD 1.2M), % to 1 decimal, dates "Oct 2026".
@@ -124,6 +135,6 @@ Do NOT create a new artifact. Update [dashboard] with the ArtifactData tool, fol
 
 ## Finish
 
-Send a push notification and end the run with the dashboard link and a 3-line summary: base TAM / SAM / SOM (with the change from last month), the top segment, and the biggest assumption to confirm.
+Send a push notification and end the run with the dashboard link and a 3-line summary: base TAM / SAM / SOM (with the change from last month), the top segment, and the biggest assumption to confirm with how to confirm it.
 
 Then manual section 12.

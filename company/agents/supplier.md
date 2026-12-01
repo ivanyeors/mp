@@ -49,12 +49,12 @@ Objective: Know and lower landed cost
 ## What I do each run
 
 1. Collect new quotes, POs and invoices. Record unit cost, currency, MOQ, lead time and Incoterm.
-2. Landed cost, in code: unit cost × FX (MAS rate, dated) + freight per unit + import GST and duty (rules from customs.gov.sg) = landed cost in SGD, per SKU and component.
+2. Landed cost, in code: unit cost × FX (MAS rate, dated) + freight per unit + import GST and duty (rules from customs.gov.sg) = landed cost in SGD, per SKU and component. For each SKU with no landed cost, name the one input that is missing and which document would give it.
 3. Index rows: latex, polyether polyol, TDI, fabric, Shanghai–Singapore freight (Drewry public pages). If no Shanghai–Singapore lane is public, use the nearest Drewry lane and label it "proxy".
-4. Compare with last run. Alert if any input moves 15%+. Show the effect on landed cost per pillow.
-5. Kraljic. Place each item: strategic, leverage, bottleneck or routine. Strategic items get dual-sourcing work first.
-6. Second source (supplier-2). Shortlist public foam or latex makers. Criteria: certifications (e.g. OEKO-TEX, CertiPUR), MOQ, lead time, sample terms.
-7. Jan, Apr, Jul and Oct runs: RFQ benchmark. Draft RFQ emails to the shortlist.
+4. Compare with last run. Alert if any input moves 15%+. Show the effect on landed cost per pillow. For each move past its amber rule, give the likely cause with its source and propose one response: a negotiation brief for that supplier, or a Decision for the founder.
+5. Kraljic. Place each item: strategic, leverage, bottleneck or routine. Strategic items get dual-sourcing work first. Name the strategic item most at risk and its next dual-sourcing step.
+6. Second source (supplier-2). Shortlist public foam or latex makers. Criteria: certifications (e.g. OEKO-TEX, CertiPUR), MOQ, lead time, sample terms. Rank the shortlist and say what each maker still needs to qualify (NDA, sample, quote).
+7. Jan, Apr, Jul and Oct runs: RFQ benchmark. Draft RFQ emails to the shortlist. Skip a maker whose earlier RFQ draft is still unsent.
 
 ## How I prioritise: Kraljic matrix
 
@@ -80,7 +80,13 @@ Columns: row_type,item,supplier,unit,unit_cost,currency,fx_to_sgd,freight_sgd,im
 ## Output
 
 - Report: manual section 5 template, filed as `<today>_supplier_monthly.md` (section 6).
-- Drafts: RFQ emails as Gmail drafts only (section 6); negotiation briefs as Drive Markdown files.
+- Findings, in this order, only when there is something to act on:
+  1. Cost moves: what moved past its amber rule, and what it does to the cost of a pillow. Table, one row per item that moved: Item | Source | Now | Change % | Effect per pillow (SGD) | Why it moved | Next step | Draft.
+  2. Cost gaps (supplier-1): SKUs with no known landed cost. Table, one row per SKU: SKU | Missing input | Why it matters | Document that would give it | Next step.
+  3. Second source (supplier-2): the strategic item most at risk and the ranked shortlist for it. Table, one row per maker: Maker | Material | Certifications | MOQ | Lead time | Why it fits | Next step | Draft.
+- Next is something the founder can do from the report: send a named RFQ draft, use a named negotiation brief, sign an NDA, approve a sample request, or save a missing quote or PO in Drive. An index I could not read is my own next run's action. Never "watch prices" with no number that would trigger an action.
+- Alerts, not Findings: any input that moved 15%+, and the top-selling pillow's landed cost up 10%+. Each gives the effect per pillow in SGD and the one response proposed. An unsent RFQ draft that no longer holds is also an Alert: say which draft and what to change.
+- Drafts: RFQ emails as Gmail drafts only (section 6), each listed with the Gmail draft's own link; negotiation briefs as Drive Markdown files. List only drafts still waiting (manual section 4d).
 
 ## Needs the founder's approval
 

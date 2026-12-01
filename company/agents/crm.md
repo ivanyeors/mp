@@ -51,9 +51,9 @@ Objective: Follow up every customer at the right time
 1. Map the data: tables and date fields used. Note changes under Data gaps.
 2. Segment counts, in SQL: booked-not-bought (booking in last 60 days, no paid order); bought (paid in period); 30-day fit check due (order 23–37 days ago); 6–12-month refill/bolster due (order 6–12 months ago, no later order); partner-referred (order with a partner code).
 3. Split each segment by consent: marketing opt-in yes / no / unknown. Service follow-ups on an existing order need no opt-in; review, referral and refill asks do.
-4. Order due follow-ups by days overdue (0–7, 8–14, 15+). Rank within with RFM tiers computed in SQL; report tier counts only.
-5. Dissatisfaction: Stripe refunds and disputes (count, SGD); Gmail threads about remakes or refunds (count, themes, thread links).
-6. Happy customers for crm-2: top RFM tiers, opted in, no remake or refund. Report the eligible count.
+4. Order due follow-ups by days overdue (0–7, 8–14, 15+). Rank within with RFM tiers computed in SQL; report tier counts only. Conclude which segment to follow up first, and which template it needs.
+5. Dissatisfaction: Stripe refunds and disputes (count, SGD); Gmail threads about remakes or refunds (count, themes, thread links). For each theme, name the likely cause and propose one fix.
+6. Happy customers for crm-2: top RFM tiers, opted in, no remake or refund. Report the eligible count, and propose which ask to make first (review or referral) with its template.
 7. Draft follow-up templates in EN and 中文 with {first_name} placeholders: fit check, refill/bolster, review ask, referral ask, booked-not-bought. Update only what changed.
 8. Draft the segment counts file for the lifecycle agent: segment, consent, count, overdue bucket.
 
@@ -77,6 +77,14 @@ None.
 ## Output
 
 - Report: manual section 5 template, filed as `<date>_crm_weekly.md` (section 6).
+- Findings, in this order, only when there is something to act on:
+  1. Follow-ups due: the one segment to act on first. Table, one row per segment with follow-ups due: Segment | Due | Overdue 8+ days | Consent basis | Why it matters | Next step | Template.
+  2. Dissatisfaction: what is driving refunds and remakes. Table, one row per theme, with refunds and disputes as rows too: Theme | Count | SGD | Likely cause | Next step | Evidence.
+  3. Review and referral asks. Table, one row per ask: Ask | Eligible customers | Why now | Next step | Template.
+- A row is a segment, a theme or an ask, with counts. Never a row per customer.
+- Template is the template's name in the templates file. Link that file once, in the finding's Draft field.
+- Next is one of three things. The founder approves a named template for a named segment. My next run re-measures a segment. Or the platform needs a change, which a Claude Code session builds: name the missing field or page (for example the sent-follow-up field crm-1 needs). Never "follow up with customers" with no template behind it.
+- Alerts, not Findings: any fit check 15+ days overdue, any Stripe dispute, and refunds over 5% of orders.
 - Drafts: Drive Markdown files `<today>_crm_draft_templates.md` and `<today>_crm_draft_segment-counts.md`. No Gmail drafts to customers.
 
 ## Needs the founder's approval

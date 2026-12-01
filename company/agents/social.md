@@ -129,7 +129,7 @@ Every trend in the brief appears in the research agent's table with a source dat
 
 Write the brief as that Drive Markdown file, containing in order:
 
-1. Summary (3 lines): topic, its format, and the trend it uses or "No trend"; what to film (people, props, location); open [NEEDS MPILLOW INPUT], [NEEDS CONSENT] and [CHECK SOURCE] items.
+1. Summary (4 lines): topic, its format, and the trend it uses or "No trend"; why this video now (the trend's source date, a due week, or queue order); what to film (people, props, location); what the founder does before filming: each open [NEEDS MPILLOW INPUT], [NEEDS CONSENT] and [CHECK SOURCE] item, or "approve as is".
 2. Trend research: "Searched online on <date>: <N> queries." Then the research agent's candidates as a table (Trend | Source, with link and date | Opened? | Fit, in one sentence, or "no fit" / "DANGEROUS"), then one line on which this video uses and why. When there is no trend: "No trend this week: <reason>" (nothing found in the last 14 days, nothing that fits, or search failed with its error), followed by the queries that were run.
 3. Concept: the hook in one line, who the video is for, and the one thing a viewer should remember.
 4. Script table: Time | On screen (shot) | Spoken line | On-screen text.
@@ -145,7 +145,14 @@ Write the brief as that Drive Markdown file, containing in order:
 
 If the Drive file cannot be created, put the brief at the end of your final message.
 
-Then file your report, manual section 5, as `<today>_social_monthly.md`, with the brief under Drafts awaiting approval.
+Then file your report, manual section 5, as `<today>_social_monthly.md`. The brief holds the detail; the report says what to do with it:
+
+- Headline: the topic, the trend it uses or "No trend", and whether it is ready to film.
+- Finding 1, the brief. Why: why this video now. Next: the founder approves it for filming, or settles the open items first. Draft: the brief. Table, one row per open item: Item | What is needed | Why it blocks filming | Next step.
+- Finding 2, only when a trend passed the fit test. Table, one row per trend: Trend | Source and date | Rising or fading | Why it fits Mpillow | Next step (this brief, the fast option, or a queue topic for the founder to add).
+- Alerts, not Findings: a fast option that must be filmed this week; a seasonal topic due within 4 weeks with no brief; a target page that is not live. Say what to do and by when.
+- Data gaps: a search or fetch that failed, or a plan doc or Drive file that could not be read or written.
+- Drafts awaiting approval: the brief, one line, with its open items in the brackets.
 
 ## Finish
 

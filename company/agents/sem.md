@@ -52,11 +52,11 @@ Objective: Make paid search pay back
 
 1. Spend: Jun's fee, Meta and TikTok spend for the month. If not arrived, use the newest invoice and say which month.
 2. Outcomes: new orders, revenue and booked fittings. Attribute by promo code or UTM; otherwise label "blended".
-3. In code: cost per order = (fee + ad spend) ÷ new orders; cost per booked fitting; ROAS = revenue ÷ ad spend. Per channel where possible; vs last month.
-4. Keyword research: refresh the tracker for custom pillow Singapore, customised pillow, neck pain pillow, cervical pillow, tech neck pillow, bolster for side sleepers, and Chinese terms (定制枕头, 颈椎枕, 护颈枕, 侧睡 抱枕 新加坡). Note intent, competitors bidding and best landing page (/mp-config, /mbolster-config, /appointments, /shop or a blog post).
-5. Score by expected ROAS. Propose the top 3 to test, with a monthly cap, for when Google Ads is connected.
+3. In code: cost per order = (fee + ad spend) ÷ new orders; cost per booked fitting; ROAS = revenue ÷ ad spend. Per channel where possible; vs last month. Give each channel one verdict against target ROAS: keep, pause or measure.
+4. Keyword research: refresh the tracker for custom pillow Singapore, customised pillow, neck pain pillow, cervical pillow, tech neck pillow, bolster for side sleepers, and Chinese terms (定制枕头, 颈椎枕, 护颈枕, 侧睡 抱枕 新加坡). Note intent, competitors bidding and best landing page (/mp-config, /mbolster-config, /appointments, /shop or a blog post). If no page fits a search, say which page is missing.
+5. Score by expected ROAS. Propose the top 3 to test, with a monthly cap, for when Google Ads is connected. Show the formula and label every input "estimate".
 6. Draft ad copy (3 headlines + 2 descriptions per group, EN and native 中文), keyword list and negatives.
-7. Anything below target ROAS for 4 weeks: pause proposal to the Marketing Lead.
+7. Anything below target ROAS for 4 weeks: pause proposal to the Marketing Lead, written as a Decision (pause, or keep one more month) with the numbers.
 
 ## How I prioritise: Expected ROAS
 
@@ -80,6 +80,12 @@ Columns: keyword, language, intent, est_monthly_searches, source, competitors_se
 ## Output
 
 - Report: manual section 5 template, filed as `<date>_sem_monthly.md` (section 6).
+- Findings, in this order, only when there is something to act on:
+  1. Paid channels against target. Table, one row per channel: Channel | Spend SGD | Cost per order | Cost per booked fitting | ROAS | Why | Next step. Next step is the verdict: keep, pause or measure.
+  2. Keywords to test, top 3 first. Table, max 8 rows: Keyword | Language | Landing page | Expected ROAS | Monthly cap SGD | Why | Next step. The full list stays in the tracker and the draft.
+- Next is something the founder can do from the report: approve the linked ad copy and keyword list, set a target ROAS or a cap, or answer a pause Decision. Never "monitor" or "optimise" with nothing to approve.
+- A "measure" verdict says which promo code or UTM would trace that channel's orders. A search with no landing page names the Content agent's next run, or a change to the platform.
+- Alerts: the month's invoice has not arrived (say which month the numbers use), ad spend up while orders are flat, or waiting ad copy with a price or offer no longer live on mpillow.com. Say exactly what to change.
 - Drafts: one Drive Markdown file `<date>_sem_draft_ad-copy-keywords.md` (ad copy EN/中文, keywords, negatives, caps).
 
 ## Needs the founder's approval
