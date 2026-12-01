@@ -2,6 +2,8 @@
 
 import { useState, type ReactNode } from "react";
 import { History, Lock } from "lucide-react";
+import { IconBrandWhatsapp } from "@tabler/icons-react";
+import { SUPPORT_WHATSAPP_URL } from "@/lib/contact";
 import { BrandAvatar, Composer } from "./support-chat-parts";
 import type { Me, Verified } from "./use-support-chat";
 
@@ -40,7 +42,7 @@ export function Launcher({
   const [company, setCompany] = useState("");
   const [focusKey, setFocusKey] = useState(0);
   return (
-    <div className="relative p-5 sm:p-8">
+    <div className="relative flex min-h-full flex-col p-5 sm:p-8">
       <div className="flex items-center justify-between gap-3">
         <div className="flex min-w-0 items-center gap-3">
           <BrandAvatar size={44} live />
@@ -140,6 +142,24 @@ export function Launcher({
           </span>
         )}
       </p>
+
+      <div className="mt-auto pt-8">
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 rounded-2xl border border-white/15 bg-white/[0.07] p-4 backdrop-blur">
+          <div className="min-w-0">
+            <p className="text-sm font-semibold">Prefer WhatsApp?</p>
+            <p className="mt-0.5 text-xs leading-relaxed text-[#bcd8ff]">Message our team there instead.</p>
+          </div>
+          <a
+            href={SUPPORT_WHATSAPP_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex h-10 shrink-0 items-center gap-2 rounded-full bg-[#25d366] px-4 text-sm font-semibold text-[#001736] transition-[background-color,transform] hover:-translate-y-px hover:bg-[#4be083] max-md:min-h-11"
+          >
+            <IconBrandWhatsapp className="size-[18px]" aria-hidden="true" />
+            Chat on WhatsApp
+          </a>
+        </div>
+      </div>
     </div>
   );
 }
