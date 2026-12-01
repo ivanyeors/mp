@@ -2,6 +2,8 @@
 
 import { useState, type ReactNode } from "react";
 import { History, Lock } from "lucide-react";
+import { IconBrandWhatsapp } from "@tabler/icons-react";
+import { SUPPORT_WHATSAPP_URL } from "@/lib/contact";
 import { BrandAvatar, Composer } from "./support-chat-parts";
 import type { Me, Verified } from "./use-support-chat";
 
@@ -113,6 +115,16 @@ export function Launcher({
           </button>
         ))}
       </div>
+
+      <a
+        href={SUPPORT_WHATSAPP_URL}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="mt-5 inline-flex h-10 items-center gap-2 rounded-full bg-[#25d366] px-4 text-sm font-semibold text-[#001736] transition-[background-color,transform] hover:-translate-y-px hover:bg-[#4be083] max-md:min-h-11"
+      >
+        <IconBrandWhatsapp className="size-[18px]" aria-hidden="true" />
+        Chat on WhatsApp
+      </a>
 
       <p className="mt-6 flex items-start gap-2 border-t border-white/10 pt-4 text-xs leading-relaxed text-[#bcd8ff]">
         <Lock className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
