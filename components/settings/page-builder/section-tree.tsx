@@ -2,7 +2,6 @@
 
 import { DragDropProvider } from "@dnd-kit/react";
 import { useSortable } from "@dnd-kit/react/sortable";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -51,13 +50,28 @@ export interface TreeSection {
   visible: boolean;
 }
 
-function isCustomLandingSection(section: TreeSection): boolean {
+export function isCustomLandingSection(section: Pick<TreeSection, "section_type">): boolean {
   return CUSTOM_SECTION_TEMPLATES.some((t) => t.type === section.section_type);
 }
 
 function landingTypeLabel(section: TreeSection): string {
   return SECTION_TYPE_LABELS[section.section_type] ?? section.section_type;
 }
+
+function RowName({ title, label, hidden }: { title: string; label: string; hidden?: boolean }) {
+  const detail = [label.toLowerCase() === title.toLowerCase() ? null : label, hidden ? "Hidden" : null]
+    .filter(Boolean)
+    .join(" · ");
+  return (
+    <>
+      <span className="block break-words">{title}</span>
+      {detail ? <span className="block break-words text-xs font-normal text-muted-foreground">{detail}</span> : null}
+    </>
+  );
+}
+
+const NAME_BUTTON =
+  "min-w-0 flex-1 rounded-md px-1 py-0.5 text-left text-sm font-medium leading-snug max-md:min-h-11 max-md:py-1 max-md:transition-colors max-md:active:bg-press";
 
 interface RowProps<T extends TreeSection> {
   section: T;
@@ -139,21 +153,16 @@ function SectionRow<T extends TreeSection>({
         <button
           onClick={() => onSelect(section.slug)}
           aria-current={selected ? "true" : undefined}
-          className="min-w-0 flex-1 truncate px-1 text-left text-sm font-medium max-md:min-h-11 max-md:rounded-md max-md:py-1 max-md:transition-colors max-md:active:bg-press"
+          className={NAME_BUTTON}
         >
-          <span className="max-md:block max-md:truncate">{title}</span>
-          <span className="block truncate text-xs font-normal text-muted-foreground md:hidden">{label}</span>
+          <RowName title={title} label={label} hidden={!section.visible} />
         </button>
-
-        <Badge variant="outline" className="shrink-0 text-[10px] max-md:hidden">
-          {label}
-        </Badge>
 
         {isCustom && (
           <button
             onClick={(e) => { e.stopPropagation(); onDelete(section); }}
             aria-label={`Remove ${title}`}
-            className="inline-flex min-h-8 min-w-8 items-center justify-center rounded-md text-muted-foreground hover:text-destructive active:bg-press max-md:hidden"
+            className="inline-flex min-h-8 min-w-8 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:text-destructive active:bg-press max-md:hidden"
           >
             <Trash2 className="h-4 w-4" />
           </button>
@@ -233,14 +242,10 @@ function PinnedRow({
         <button
           onClick={() => onSelect(slug)}
           aria-current={selected ? "true" : undefined}
-          className="min-w-0 flex-1 truncate px-1 text-left text-sm font-medium max-md:min-h-11 max-md:rounded-md max-md:py-1 max-md:transition-colors max-md:active:bg-press"
+          className={NAME_BUTTON}
         >
-          <span className="max-md:block max-md:truncate">{title}</span>
-          <span className="block truncate text-xs font-normal text-muted-foreground md:hidden">{label}</span>
+          <RowName title={title} label={label} />
         </button>
-        <Badge variant="outline" className="shrink-0 text-[10px] max-md:hidden">
-          {label}
-        </Badge>
       </div>
     </div>
   );

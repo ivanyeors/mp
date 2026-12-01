@@ -21,7 +21,12 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { SectionEditor } from "@/components/settings/page-builder/section-editor";
-import { SectionTree, SECTION_TYPE_LABELS, sectionTitle } from "@/components/settings/page-builder/section-tree";
+import {
+  SectionTree,
+  SECTION_TYPE_LABELS,
+  isCustomLandingSection,
+  sectionTitle,
+} from "@/components/settings/page-builder/section-tree";
 import { PreviewFrame } from "@/components/settings/page-builder/preview-frame";
 import { PublishHistory } from "@/components/settings/page-builder/publish-history";
 import { EMPTY_PENDING, PublishBar } from "@/components/settings/page-builder/publish-bar";
@@ -150,6 +155,7 @@ export default function PageBuilderPage({
   const [refreshKey, setRefreshKey] = useState(0);
   const [mobilePreviewOpen, setMobilePreviewOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [removing, setRemoving] = useState<LandingSection | null>(null);
   const inspectorDirty = useRef(false);
   const narrow = useMediaQuery("(max-width: 1023px)");
 
@@ -228,10 +234,12 @@ export default function PageBuilderPage({
   };
 
   const handleDelete = async (section: LandingSection) => {
-    if (!confirm(`Remove "${section.slug}"? It stays on the live site until you publish.`)) return;
-
+    setRemoving(null);
     setSections((prev) => prev.filter((s) => s.id !== section.id));
-    if (selectedSlug === section.slug) setSelectedSlug(null);
+    if (selectedSlug === section.slug) {
+      inspectorDirty.current = false;
+      setSelectedSlug(null);
+    }
 
     try {
       const res = await fetch(`/api/landing-sections/${section.id}`, { method: "DELETE" });
@@ -324,7 +332,7 @@ export default function PageBuilderPage({
       selectedSlug={selectedSlug}
       onSelect={selectSection}
       onToggleVisibility={handleToggleVisibility}
-      onDelete={handleDelete}
+      onDelete={setRemoving}
       onMove={handleMove}
       onDragEnd={handleDragEnd}
     />
@@ -346,6 +354,7 @@ export default function PageBuilderPage({
         onDirtyChange={(d) => {
           inspectorDirty.current = d;
         }}
+        onRemove={isCustomLandingSection(selected) ? () => setRemoving(selected) : null}
       />
     </div>
   ) : (
@@ -416,10 +425,34 @@ export default function PageBuilderPage({
     </div>
   );
 
+  const removeDialog = (
+    <Dialog open={removing != null} onOpenChange={(open) => !open && setRemoving(null)}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Remove &quot;{removing ? sectionTitle(removing) : ""}&quot;?</DialogTitle>
+          <DialogDescription>
+            It stays on the live site until you publish. After that it is gone, with its content
+            in both languages, and History can&apos;t bring it back. To take it off the page for
+            now, hide it instead.
+          </DialogDescription>
+        </DialogHeader>
+        <div className="flex justify-end gap-2 pt-2">
+          <Button variant="outline" size="sm" onClick={() => setRemoving(null)}>
+            Cancel
+          </Button>
+          <Button variant="destructive" size="sm" onClick={() => removing && handleDelete(removing)}>
+            Remove section
+          </Button>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+
   if (narrow) {
     return (
       <div className="space-y-4">
         {header}
+        {removeDialog}
         <Button variant="outline" size="sm" className="w-full max-md:hidden" onClick={() => setMobilePreviewOpen(true)}>
           <Eye className="mr-1.5 h-3.5 w-3.5" />
           Preview
@@ -463,6 +496,7 @@ export default function PageBuilderPage({
   return (
     <div className="space-y-4">
       {header}
+      {removeDialog}
       <div
         className="grid gap-3 lg:grid-cols-[minmax(220px,260px)_minmax(0,1fr)_minmax(300px,340px)]"
         data-page-builder-shell=""

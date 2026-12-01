@@ -28,13 +28,15 @@ const TSX = path.join(ROOT, "node_modules/.bin/tsx");
 // `products.content` (it fills in missing seo_answer), and home-page-faq
 // inserts and deletes `landing_sections` rows: point --live at the database
 // you mean. explore-resize drives Chromium against the preview app
-// (`.claude/skills/preview/preview start`), or EXPLORE_URL.
+// (`.claude/skills/preview/preview start`), or EXPLORE_URL, and so does
+// section-tree-fit, which also resets the preview's sample data.
 const LIVE = new Set([
   "app/[lang]/mp-config/configurator-page-faq.check.ts",
   "app/[lang]/shop/[slug]/pdp-page-faq.check.ts",
   "components/explore/explore-resize.check.ts",
   "components/page-faq/page-faq-section.check.ts",
   "components/sections/landing/home-page-faq.check.ts",
+  "components/settings/page-builder/section-tree-fit.check.ts",
   "components/settings/settings-faq.check.ts",
   "lib/marketing-consent/unsubscribe-route.check.ts",
   "lib/page-faq/page-faq.integration.check.ts",

@@ -112,4 +112,12 @@ assert.match(shellCode, /initialDevice="mobile"/, "the mobile sheet previews at 
 
 assert.match(shellCode, /onInteractOutside=\{\(e\) => e\.preventDefault\(\)\}/, "the mobile inspector closes deliberately");
 
+const handleDelete = shellCode.slice(shellCode.indexOf("const handleDelete"), shellCode.indexOf("const handleAddSection"));
+assert.doesNotMatch(handleDelete, /confirm\(/, "removing asks in the design-system dialog, not a native confirm()");
+assert.match(shellCode, /onDelete=\{setRemoving\}/, "the row's bin opens the remove dialog");
+assert.match(shellCode, /onRemove=\{isCustomLandingSection\(selected\)/, "the inspector offers Remove for custom sections only");
+assert.doesNotMatch(tree, /\btruncate\b/, "section names wrap: a truncated name was squeezed to one letter and pushed the bin out of the column");
+assert.doesNotMatch(tree, /<Badge/, "the type sits under the name, not in a badge beside it");
+assert.match(read("scripts/checks.mjs"), /section-tree-fit\.check\.ts/, "the layout is measured in a browser by section-tree-fit");
+
 console.log("page-builder-shell regression checks ok");
