@@ -5,7 +5,9 @@
 // content and renders its default copy.
 //
 // Two sections staff added themselves sit under the hero, as on the live
-// builder: a hidden "Text + Image" and a Shop CTA banner. Their type labels are
+// builder: a hidden "Text + Image" and a Shop CTA banner. Both hold the fixed
+// fields they had before Section elements (ADR 0060), so every run shows that
+// such a section still renders and opens in the editor as elements. Their type labels are
 // the longest in the tree, so the Page Builder screenshots show whether a row
 // still fits its name and its Remove button.
 //
@@ -93,6 +95,16 @@ export default function landing({ now }) {
                 title: "Give the Gift of Better Sleep This Christmas",
                 description:
                   "Treat your loved ones to restful nights with Mpillow gift vouchers, in $100 and $200.",
+              }
+            : section_type === "shop_cta"
+            ? {
+                image: "/DSC03705.webp",
+                title: "Give the Gift of Better Sleep This Christmas",
+                subtitle: {
+                  "en-US": "Treat your loved ones to restful nights with Mpillow gift vouchers, in $100 and $200.",
+                  "zh-CN": "用 Mpillow 礼券，把安稳好眠送给所爱的人。",
+                },
+                buttonLabel: "Shop Gift Voucher",
               }
             : section_type === "tiktok_videos"
             ? {

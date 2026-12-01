@@ -10,6 +10,7 @@ const TERMS: Array<[string, RegExp]> = [
   ["**Publish** (landing)", /atomically/],
   ["**Publish snapshot**", /[Aa]ppend-only/],
   ["**Preview mode**", /no second renderer/],
+  ["**Section element**", /content\.elements/],
 ];
 
 for (const [term, mustSay] of TERMS) {

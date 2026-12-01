@@ -10,6 +10,7 @@ import {
   SectionContentSchema,
   SlugSchema,
   isSingletonSectionType,
+  sectionContentErrors,
 } from "@/lib/page-builder/validation";
 
 export const runtime = "nodejs";
@@ -50,6 +51,11 @@ export async function POST(req: Request) {
   try {
     const body = await req.json();
     const parsed = CreateSchema.parse(body);
+
+    const contentErrors = sectionContentErrors(parsed.section_type, parsed.content);
+    if (contentErrors.length > 0) {
+      return NextResponse.json({ error: contentErrors.join(" ") }, { status: 400 });
+    }
 
     const admin = supabaseAdmin();
 

@@ -47,8 +47,14 @@ for (const file of sectionFiles) {
 }
 
 const shopCta = read("components/sections/landing/shop-cta-section.tsx");
+const elementSeeds = read("lib/page-builder/elements.ts");
 assert.doesNotMatch(shopCta, /"Shop Now"/, "the hardcoded English button label is gone");
-assert.match(shopCta, /m\.common\.shopNow/, "the button label comes from i18n");
+assert.doesNotMatch(elementSeeds, /"Shop Now"/i, "nor does the banner's default button hardcode it");
+assert.match(
+  elementSeeds,
+  /getMessages\(locale\)\.common\.shopNow/,
+  "the default button label comes from i18n, per language",
+);
 assert.ok(enUS.common.shopNow, "en-US has common.shopNow");
 assert.ok(zhCN.common.shopNow, "zh-CN has common.shopNow");
 assert.notEqual(enUS.common.shopNow, zhCN.common.shopNow, "the zh-CN label is actually translated");
