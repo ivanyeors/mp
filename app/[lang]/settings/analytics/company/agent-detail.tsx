@@ -2,11 +2,13 @@ import Link from "next/link";
 import { CalendarClock, ExternalLink, FileText, Sheet as SheetIcon, Target } from "lucide-react";
 import { Markdown } from "@/components/ui/markdown";
 import { parseCsv } from "@/lib/csv";
+import { feedbackItems, feedbackPrompt, reportBlocks, type FeedbackSource } from "@/lib/company/feedback";
 import type { AgentView, Output, OkrValue } from "@/lib/company/overview";
 import { parseReport, withoutHeader } from "@/lib/company/report";
-import type { Okr } from "@/lib/company/roster";
+import type { Agent, Okr } from "@/lib/company/roster";
 import { cn } from "@/lib/utils";
 import { Empty, Heartbeat, LABEL, Pill } from "./bits";
+import { CopyButton } from "./copy-button";
 import { AgentFace } from "./faces";
 import { HEALTH, RAG, agentHref, fmtDay, fmtDayYear, fmtWhen, okrTone } from "./format";
 
@@ -35,9 +37,20 @@ function CsvTable({ text }: { text: string }) {
   );
 }
 
-function Viewer({ output, content }: { output: Output; content: string | null }) {
+function Viewer({ agent, output, content }: { agent: Agent; output: Output; content: string | null }) {
   const isCsv = output.name.ext === "csv" || output.file.mimeType === "text/csv" || output.file.mimeType.endsWith(".spreadsheet");
   const report = content && !isCsv ? parseReport(content) : null;
+  const blocks = content && !isCsv ? reportBlocks(report?.headline ? withoutHeader(content) : content) : [];
+  const items = feedbackItems(blocks);
+  const source: FeedbackSource = {
+    agentName: agent.name,
+    agentId: agent.id,
+    agentFile: agent.file.path,
+    fileName: output.file.name,
+    date: output.name.date,
+    link: output.file.webViewLink ?? null,
+    headline: report?.headline ?? null,
+  };
   return (
     <article aria-label={output.file.name} className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -46,11 +59,18 @@ function Viewer({ output, content }: { output: Output; content: string | null })
           <span className="truncate font-mono">{output.file.name}</span>
           <span className="shrink-0">· {fmtDayYear(output.name.date)}</span>
         </p>
-        {output.file.webViewLink ? (
-          <a href={output.file.webViewLink} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline">
-            Open in Drive <ExternalLink className="h-3 w-3" aria-hidden="true" />
-          </a>
-        ) : null}
+        <div className="flex flex-wrap items-center gap-3">
+          {items.length ? (
+            <CopyButton text={feedbackPrompt(source, items)} label={`Copy all ${items.length} findings, decisions, alerts and data gaps, ready to paste to Claude`}>
+              Copy all {items.length} for Claude
+            </CopyButton>
+          ) : null}
+          {output.file.webViewLink ? (
+            <a href={output.file.webViewLink} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline">
+              Open in Drive <ExternalLink className="h-3 w-3" aria-hidden="true" />
+            </a>
+          ) : null}
+        </div>
       </div>
       {report?.headline ? (
         <div className="relative overflow-hidden rounded-2xl border bg-gradient-to-br from-muted/80 via-muted/30 to-transparent p-4">
@@ -65,7 +85,22 @@ function Viewer({ output, content }: { output: Output; content: string | null })
       ) : isCsv ? (
         <CsvTable text={content} />
       ) : (
-        <Markdown>{report?.headline ? withoutHeader(content) : content}</Markdown>
+        <div>
+          {blocks.map((block, b) =>
+            block.kind === "markdown" ? (
+              block.text.trim() ? <Markdown key={b} className={b > 0 ? "[&>h2:first-child]:mt-6" : undefined}>{block.text}</Markdown> : null
+            ) : (
+              <ul key={b} className="my-2 space-y-1">
+                {block.items.map((text, i) => (
+                  <li key={i} className="flex items-start gap-2 rounded-lg border bg-card/60 py-1 pl-3 pr-1">
+                    <Markdown className="flex-1 py-0.5 [&_p]:my-0">{text}</Markdown>
+                    <CopyButton text={feedbackPrompt(source, [{ label: block.label, text }])} label={`Copy this ${block.label.toLowerCase()}, ready to paste to Claude`} />
+                  </li>
+                ))}
+              </ul>
+            ),
+          )}
+        </div>
       )}
     </article>
   );
@@ -157,7 +192,7 @@ export function AgentDetail({
         ) : null}
 
         {shown ? (
-          <Viewer output={shown} content={content} />
+          <Viewer agent={agent} output={shown} content={content} />
         ) : (
           <Empty>
             {agent.kind === "dept"

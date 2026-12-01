@@ -73,6 +73,7 @@ export default async function CompanyPage({
           {outputs.state !== "ok" ? <SetupNotice outputs={outputs} /> : null}
           {drive ? <HarnessCopy copies={overview.copies} outputs={outputs} /> : null}
         </div>
+        <Okrs branches={okrTree(company.okrs)} values={overview.okrValues} />
         {ok ? (
           <Pulse
             net={networkLayout(root)}
@@ -85,7 +86,6 @@ export default async function CompanyPage({
         <OrgChart root={root} views={views} selected={selected?.agent.id ?? null} flags={flags} outputCount={outputCount} copies={overview.copies} driveOk={drive} />
         <NeedsYou decisions={overview.decisions} alerts={overview.alerts} drafts={overview.drafts} who={{ names, health: new Map(overview.agents.map((v) => [v.agent.id, v.health])) }} />
         <Activity feed={overview.feed} names={names} charts={{ days, teams, lanes: runLanes(overview.agents, teamOf, now), outcomes: outcomeCounts(overview.agents, now), now }} />
-        <Okrs branches={okrTree(company.okrs)} values={overview.okrValues} />
       </div>
       {selected ? (
         <AgentSheet title={selected.agent.name} description={selected.agent.mission ?? "Agent details and its newest report"}>

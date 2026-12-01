@@ -123,7 +123,7 @@ function section(all: Section[], prefix: string): string[] {
   return all.find((s) => s.name.startsWith(prefix))?.lines ?? [];
 }
 
-const NONE = /^(none\.?|n\/a|—|-)$/i;
+export const NONE = /^(none\.?|n\/a|—|-)$/i;
 
 function bullets(lines: string[]): string[] {
   return lines
