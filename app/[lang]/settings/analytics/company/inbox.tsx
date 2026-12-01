@@ -53,7 +53,9 @@ function DecisionBody({ d }: { d: DecisionView }) {
           d.fields[k] ? (
             <div key={k} className="contents">
               <dt className="capitalize text-muted-foreground">{k}</dt>
-              <dd className={k === "recommend" ? "font-semibold" : undefined}>{d.fields[k]}</dd>
+              <dd className={k === "recommend" ? "font-semibold" : undefined}>
+                {k === "draft" ? <Markdown className="text-xs [&_p]:my-0 [&_p]:leading-4">{d.fields[k]}</Markdown> : d.fields[k]}
+              </dd>
             </div>
           ) : null,
         )}
