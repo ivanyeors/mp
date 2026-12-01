@@ -21,8 +21,8 @@ ComfyUI/input/3d/ so the Load3D nodes in the workflows can open them:
                        an ID pass from it for any camera)
   <base>_cut_ids.glb   the ID model, cutaway
   <base>_viewer.json   every part's mesh with its item, role, colour, zone and
-                       cutaway flag, for the Admin Panel's 3D viewer
-                       (app/[lang]/settings/showroom)
+                       cutaway flag (the Admin Panel page that drew it is
+                       removed; nothing reads this file now)
 
 Spec format
 -----------

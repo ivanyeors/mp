@@ -125,7 +125,6 @@ vi.mock("@/lib/commissions/ledger", () => ({
 }));
 vi.mock("@/lib/milestones/ledger", () => ({ applyMilestoneProgress: vi.fn() }));
 vi.mock("@/lib/email/partner", () => ({ sendReferralEarnedEmail: vi.fn() }));
-vi.mock("@/lib/shopify/order-mirror-catchup", () => ({ runShopifyOrderMirrorCatchup: async () => ({ ok: true }) }));
 vi.mock("@/lib/analytics/journey/ga-sync", () => ({ runGaSync: async () => ({ ok: true }) }));
 vi.mock("@/lib/seo-metrics/ingest-gsc", () => ({ runGscIngestFromEnv: async () => ({ ok: true }) }));
 vi.mock("@/lib/configurator/pre-order-restock", () => ({ runPreOrderRestockNotices: async () => ({ ok: true }) }));

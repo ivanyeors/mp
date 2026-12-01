@@ -395,11 +395,11 @@ A coupon (Settings → Discounts) entered as a **Checkout code**: a percentage o
 _Avoid_: re-reading the coupon at Accept (an edit or expiry after the hold never moves an authorised price); "voucher" (the retired Welcome-back voucher); a discount on a Service fee
 
 **Shopify order mirror**:
-Durable DB finance facts for Shopify paid sales (orders, lines, refunds, sync cursor). Shopify Admin API is ingest-only (webhook + catch-up). Analytics no longer reads it (2026-10-29): it tracks this site's **Sales** only, so the ingest feeds nothing. Shopify sales take no stock: the Shopify sales queue that once committed them to inventory was removed (2026-10-27).
+The `shopify_*` tables of Shopify paid sales (orders, lines, refunds, sync cursor), kept as old rows only. Analytics stopped reading it on 2026-10-29 (it tracks this site's **Sales** only), and its ingest (webhook, catch-up, re-resolve) was removed with the rest of the Shopify integration on 2026-12-01, so nothing writes or reads it. Shopify sales take no stock: the Shopify sales queue that once committed them to inventory was removed (2026-10-27).
 _Avoid_: deducting stock for a Shopify sale; treating live API list price × qty as P&L truth; building new features on Shopify — it is ad hoc and not on the roadmap: no linking Shopify orders to **Customers**, no syncing prices to Shopify, no mapping its products (owner, 2026-10-13). Shopify customers are imported once (ADR 0029); their orders stay unlinked.
 
 **Others**:
-Unmapped or uncosted **Shopify order mirror** lines: COGS is unknown until Staff fixes mapping or **Costings** and re-resolve graduates the line. Freeze-at-sale: healthy already-costed lines are not rewritten on every Costings edit. Not read by Analytics since 2026-10-29.
+Unmapped or uncosted **Shopify order mirror** lines, whose COGS was unknown. Old rows only: not read by Analytics since 2026-10-29, and no longer re-resolved since the integration was removed (2026-12-01).
 _Avoid_: dropping unmapped lines from the mirror
 
 ## Shopify customer migration (ADR 0029)

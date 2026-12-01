@@ -124,8 +124,9 @@ keeps its own range.
 
 ## Known gaps
 
-- **The Shopify order mirror is still written and read by nothing.** Its
-  webhook, the daily catch-up after the results-SLA cron and the re-resolve on
-  a Costings save still run.
+- **The Shopify order mirror is no longer written.** Its webhook, daily
+  catch-up and re-resolve on a Costings save were removed with the Shopify
+  integration (1 Dec 2026). The `shopify_*` tables keep their old rows and are
+  read by nothing.
 - **A $0 Order** (fully discounted) has no Stripe charge, so it is not a Sale
   and its stock cost appears nowhere on Analytics.

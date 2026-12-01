@@ -1,7 +1,7 @@
 # Inventory: how stock is recorded, added and shown
 
 How on-hand stock is stored, every way it goes up, and how it reaches the shop,
-the configurator and Shopify. Stock going *down* because someone bought
+the configurator. Stock going *down* because someone bought
 something is in [purchases-to-inventory.md](purchases-to-inventory.md).
 
 Terms follow `CONTEXT.md`: **Item**, **Composed sellable**, **Variant**,
@@ -134,10 +134,9 @@ flowchart TD
     restock.
   - RMA has no inventory code. An RMA refund settles through the same
     `charge.refunded` path.
-  - Shopify refunds only trim mirrored COGS on `shopify_order_lines`.
   - Re-adjustments and other Services consume and return no stock.
 
-## Stock out to the storefront, configurator and Shopify
+## Stock out to the storefront and configurator
 
 ```mermaid
 flowchart LR
@@ -148,8 +147,6 @@ flowchart LR
   cfg --> pot["Pre-order trigger"]
   pot -->|"sticky at hold"| r["mp_config_responses.is_pre_order"]
   r --> rn["runPreOrderRestockNotices()<br/>daily, chained from the results-sla cron"]
-  pb --> sh["pushMappingsToShopify()"]
-  bal --> sh
 ```
 
 - **Shop**: `attachStockAvailable` (`lib/ecommerce/products.ts`) adds
@@ -168,8 +165,6 @@ flowchart LR
   part category is marked low when it limits builds to 30% or less of what the
   other parts allow. `item_thresholds` and `setThreshold` exist, but nothing
   reads the table and nothing calls the action.
-- **Shopify stock levels** are pushed only on a full sync (`fullShopifySync`,
-  `POST /api/shopify/sync`). No sale or receive pushes.
 - **Costings KPIs**: on-hand value (at cost, potential MSRP revenue, margin) is
   read as-of-now from `inventory_balances` on the Costings page, not Analytics.
   Analytics → Stock & builds charts the ledger's movement over a period; its

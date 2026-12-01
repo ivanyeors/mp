@@ -2,7 +2,6 @@ const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 
 const SERVER_TO_SERVER_PREFIXES = [
   "/api/stripe/webhook",
-  "/api/shopify/webhook",
   "/api/telegram/webhook",
   "/api/shipping/easyship/webhook",
   "/api/email/resend-webhook",

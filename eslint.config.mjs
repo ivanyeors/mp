@@ -25,8 +25,8 @@ function promoteWarnings(configs) {
 
 const SHOPIFY_MESSAGE =
   "Nothing new integrates with Shopify (CLAUDE.md, 'Shopify is being replaced'). " +
-  "The only Shopify work is the one-time customer import and the cutover (ADR 0029), " +
-  "and it lives in lib/shopify/, app/api/shopify/, app/api/cron/shopify-*/ and scripts/. " +
+  "The Shopify integration is removed; what is left is the one-time customer import " +
+  "(lib/customer-migration/) and the cutover (ADR 0029), run from scripts/. " +
   "Build this on this platform's own data instead.";
 
 const SCRIPTS_MESSAGE =
@@ -36,12 +36,12 @@ const SCRIPTS_MESSAGE =
 
 // Each ban is a regex on the import string. A path with a segment that is
 // exactly `shopify` covers `@/lib/shopify/...`, `@/lib/./shopify/...`,
-// `../inventory/../shopify/...` and `@/app/api/shopify/...`, and leaves
+// `../inventory/../shopify/...` and `@/app/api/shopify/...` (folders that
+// are gone and stay gone), and leaves
 // `@/lib/shopify-redirects` and `./shopify-csv` alone.
 const SHOPIFY = { regex: "^@shopify/|(^|/)shopify(/|$)", message: SHOPIFY_MESSAGE };
 const SCRIPTS = { regex: "(^|/)scripts(/|$)", message: SCRIPTS_MESSAGE };
 
-const SHOPIFY_FOLDERS = ["lib/shopify/**", "app/api/shopify/**", "app/api/cron/shopify-*/**"];
 const TOOLING = [".claude/**", "eslint-rules/**", "*.config.{js,mjs,cjs,ts,mts,cts}"];
 
 // no-restricted-imports covers `import` and `export ... from`;
@@ -49,7 +49,7 @@ const TOOLING = [".claude/**", "eslint-rules/**", "*.config.{js,mjs,cjs,ts,mts,c
 // string or a template literal (any of its static parts).
 // esquery reads `/.../` as the regex's bounds, so a `/` inside is /.
 // ponytail: both read the import string, not the resolved file: a path that
-// reaches lib/shopify without a `shopify` segment (a symlink, a tsconfig
+// reaches a Shopify module without a `shopify` segment (a symlink, a tsconfig
 // alias added for it, a computed import() source) still gets through. The
 // upgrade is import/no-restricted-paths (eslint-config-next already loads
 // eslint-plugin-import), which resolves the path first.
@@ -112,8 +112,6 @@ const eslintConfig = defineConfig([
   { files: ["components/ui/**"], rules: { "mp/no-effect": "off", "mp/no-comment": "off" } },
   // Rewritten whole by scripts/gen-silhouette-master.mjs, header included.
   { files: ["lib/spatial-fillings/silhouette-master.ts"], rules: { "mp/no-comment": "off" } },
-  // Shopify's own folders may import Shopify, but not scripts/.
-  { files: SHOPIFY_FOLDERS, rules: banModules(SCRIPTS) },
   // Tooling keeps the house style (comments that say why) and may import
   // scripts/; it still may not reach Shopify.
   {
