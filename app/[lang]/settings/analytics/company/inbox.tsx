@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ArrowRight, CalendarClock, FileText, Siren, Vote } from "lucide-react";
 import { Markdown } from "@/components/ui/markdown";
+import { parseDraft } from "@/lib/company/items";
 import type { AlertView, DecisionView, DraftView, Health } from "@/lib/company/overview";
 import { cn } from "@/lib/utils";
 import { LABEL, PANEL, Pill, SectionHead } from "./bits";
@@ -146,9 +147,9 @@ export function NeedsYou({ decisions, alerts, drafts, who }: { decisions: Decisi
     </Peek>
   );
   const draftPeek = (d: DraftView, i: number) => (
-    <Peek key={`${d.agent}-${i}`} trigger={<Line agent={d.agent} who={who}>{d.text.replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")}</Line>}>
+    <Peek key={`${d.agent}-${i}`} trigger={<Line agent={d.agent} who={who}>{parseDraft(d.text).title}</Line>}>
       <Detail agent={d.agent} who={who} date={d.date}>
-        <Markdown className="text-xs [&_p]:my-0">{d.text}</Markdown>
+        <Markdown links="chips" className="text-xs [&_p]:my-0">{d.text}</Markdown>
       </Detail>
     </Peek>
   );

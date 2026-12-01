@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { feedbackItems, feedbackPrompt, reportBlocks } from "./feedback";
+import { decisionReply, feedbackItems, feedbackPrompt, reportSections } from "./feedback";
 import { fromDocsMarkdown } from "./report";
 
 const REPORT = `## Numbers (max 5)
@@ -52,32 +52,53 @@ const SOURCE = {
   headline: "38 fit checks are 8+ days overdue.",
 };
 
-describe("reportBlocks", () => {
-  const blocks = reportBlocks(REPORT);
-  const items = feedbackItems(blocks);
+const itemsOf = (kind: string) =>
+  reportSections(REPORT)
+    .filter((s) => s.kind === kind)
+    .flatMap((s) => s.blocks.flatMap((b) => (b.kind === "items" ? b.items.map((i) => i.text) : [])));
+const proseOf = (heading: string) =>
+  reportSections(REPORT)
+    .filter((s) => s.heading.startsWith(heading))
+    .flatMap((s) => s.blocks.flatMap((b) => (b.kind === "markdown" ? [b.text] : [])))
+    .join("\n");
 
-  it("makes each Finding, Decision, Alert and Data gap an item, with the section it came from", () => {
-    expect(items).toEqual([
-      { label: "Finding", text: "Cancelled fittings cluster on Saturdays: 6 of 9 — evidence: [bookings](https://example.com/q) — confidence: medium" },
-      { label: "Finding", text: "No field records that a fit check was sent — confidence: high" },
-      { label: "Decision asked", text: 'crm-2026-11-1: Add a "fit check sent" date? | Options: A / B | Recommend: A' },
-      { label: "Data gap", text: "GA4 is not connected." },
+describe("reportSections", () => {
+  const sections = reportSections(REPORT);
+
+  it("splits the report at its headings and names the ones the page draws itself", () => {
+    expect(sections.map((s) => [s.heading, s.kind])).toEqual([
+      ["", null],
+      ["Numbers (max 5)", null],
+      ["Findings (max 3)", "findings"],
+      ["Decisions for Ivan (max 3)", "decisions"],
+      ["Drafts awaiting approval", "drafts"],
+      ["Backlog", null],
+      ["Alerts", "alerts"],
+      ["Data gaps", "gaps"],
     ]);
   });
 
-  it("leaves bullets under other headings, inside a code fence, and None alone", () => {
-    const prose = blocks.filter((b) => b.kind === "markdown").map((b) => b.text).join("\n");
-    expect(prose).toContain("- doc — Follow-up templates");
-    expect(prose).toContain("- Saturday cancellation pattern");
-    expect(prose).toContain("- not a finding");
-    expect(prose).toContain("- none");
-    expect(prose).toContain("flowchart LR\n  A[Booked] --> B[Paid]");
+  it("makes each bullet under those headings an item", () => {
+    expect(itemsOf("findings")).toEqual([
+      "Cancelled fittings cluster on Saturdays: 6 of 9 — evidence: [bookings](https://example.com/q) — confidence: medium",
+      "No field records that a fit check was sent — confidence: high",
+    ]);
+    expect(itemsOf("decisions")).toEqual(['crm-2026-11-1: Add a "fit check sent" date? | Options: A / B | Recommend: A']);
+    expect(itemsOf("drafts")).toEqual(["doc — Follow-up templates — [templates.md](https://example.com/t)"]);
+    expect(itemsOf("gaps")).toEqual(["GA4 is not connected."]);
   });
 
-  it("keeps the report in order, with nothing lost but the bullets it took", () => {
-    expect(blocks.map((b) => b.kind)).toEqual(["markdown", "items", "markdown", "items", "markdown", "items"]);
-    const rebuilt = blocks.map((b) => (b.kind === "markdown" ? b.text : b.items.map((i) => `- ${i}`).join("\n"))).join("\n");
-    expect(rebuilt.replace(/\n{2,}/g, "\n")).toBe(REPORT.trimEnd().replace(/\n{2,}/g, "\n"));
+  it("leaves bullets under other headings, inside a code fence, and None alone", () => {
+    expect(proseOf("Backlog")).toContain("- Saturday cancellation pattern");
+    expect(proseOf("Findings")).toContain("flowchart LR\n  A[Booked] --> B[Paid]\n- not a finding");
+    expect(itemsOf("alerts")).toEqual([]);
+    expect(proseOf("Alerts")).toContain("None");
+    expect(proseOf("Alerts")).toContain("- none");
+    expect(proseOf("Numbers")).toContain("| Fit checks overdue | 38 |");
+  });
+
+  it("copies findings, decisions, alerts and data gaps with Copy all, not drafts", () => {
+    expect(feedbackItems(sections).map((i) => i.label)).toEqual(["Finding", "Finding", "Decision asked", "Data gap"]);
   });
 
   it("keeps bullets a Google Doc spaced apart in one list, and an indented line with its bullet", () => {
@@ -92,14 +113,39 @@ describe("reportBlocks", () => {
 
 \- GitHub: no add\_repo tool in this run.
 `);
-    expect(reportBlocks(docs).filter((b) => b.kind === "items")).toEqual([
-      { kind: "items", label: "Alert", items: ["medium — first alert — deadline: none", "medium — second alert — deadline: 18 Dec 2026\n  seen on two pages"] },
-      { kind: "items", label: "Data gap", items: ["GitHub: no add_repo tool in this run."] },
+    expect(reportSections(docs).filter((s) => s.kind).map((s) => s.blocks)).toEqual([
+      [{ kind: "items", items: [{ text: "medium — first alert — deadline: none", table: "" }, { text: "medium — second alert — deadline: 18 Dec 2026\n  seen on two pages", table: "" }] }],
+      [{ kind: "items", items: [{ text: "GitHub: no add_repo tool in this run.", table: "" }] }],
+    ]);
+  });
+
+  it("gives a table to the finding it sits under, and keeps the next finding in the same list", () => {
+    const [, findings] = reportSections(`## Findings (max 3)
+
+- 2 new targets | Why: year-end gifting | New: yes
+
+| Who | Why |
+|---|---|
+| Acme Gifts | corporate gifts |
+
+- Second finding
+
+Closing note.
+`);
+    expect(findings.blocks).toEqual([
+      {
+        kind: "items",
+        items: [
+          { text: "2 new targets | Why: year-end gifting | New: yes", table: "| Who | Why |\n|---|---|\n| Acme Gifts | corporate gifts |\n" },
+          { text: "Second finding", table: "" },
+        ],
+      },
+      { kind: "markdown", text: "\nClosing note.\n" },
     ]);
   });
 
   it("finds nothing to copy in a file that is not a report", () => {
-    expect(feedbackItems(reportBlocks("# Ad copy draft\n\n- Headline one\n- Headline two\n"))).toEqual([]);
+    expect(feedbackItems(reportSections("# Ad copy draft\n\n- Headline one\n- Headline two\n"))).toEqual([]);
   });
 });
 
@@ -127,5 +173,21 @@ describe("feedbackPrompt", () => {
     const text = feedbackPrompt({ ...SOURCE, link: null, headline: null }, [{ label: "Alert", text: "high — password shared by email" }]);
     expect(text).toContain("Report: 2026-11-24_crm_weekly.md, 2026-11-24\n\nAlert: high — password shared by email");
     expect(text).not.toContain("Headline:");
+  });
+});
+
+describe("decisionReply", () => {
+  const asked = 'crm-2026-11-1: Add a "fit check sent" date? | Options: A: add the field / B: keep counting | Recommend: A';
+
+  it("quotes the decision and ends with the answer chosen", () => {
+    const lines = decisionReply(SOURCE, asked, "A: add the field").split("\n");
+    expect(lines[0]).toMatch(/^My answer to a decision one of Mpillow's agents asked for\./);
+    expect(lines).toContain("Agent: CRM & Customer success (id: crm, instructions: company/agents/crm.md)");
+    expect(lines).toContain(`Decision asked: ${asked}`);
+    expect(lines.at(-1)).toBe("My answer: A: add the field");
+  });
+
+  it("leaves the answer open to type when none is chosen", () => {
+    expect(decisionReply(SOURCE, asked, null).endsWith("\nMy answer: ")).toBe(true);
   });
 });

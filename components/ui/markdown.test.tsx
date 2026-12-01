@@ -37,4 +37,15 @@ describe("Markdown", () => {
     expect(out).not.toContain("javascript:");
     expect(out).toMatch(/<a href="https:\/\/drive.google.com\/x"[^>]* target="_blank" rel="noopener noreferrer"/);
   });
+
+  it("turns web and email links into short chips when asked, and leaves in-app links as they are", () => {
+    const chips = renderToString(
+      <Markdown links="chips">{"See https://docs.google.com/document/d/abc/edit and [the brief](https://drive.google.com/file/d/x/view), or [open CRM](?agent=crm).\n"}</Markdown>,
+    ).replaceAll("<!-- -->", "");
+    expect(chips).toMatch(/<a href="https:\/\/docs.google.com\/document\/d\/abc\/edit"[^>]*>.*?<span[^>]*>Google Doc<\/span><\/a>/);
+    expect(chips).not.toContain(">https://docs.google.com/document/d/abc/edit<");
+    expect(chips).toMatch(/<span[^>]*>the brief<\/span>/);
+    expect(chips).toMatch(/<a href="\?agent=crm"[^>]*>open CRM<\/a>/);
+    expect(html("See https://docs.google.com/document/d/abc/edit\n")).toContain(">https://docs.google.com/document/d/abc/edit<");
+  });
 });

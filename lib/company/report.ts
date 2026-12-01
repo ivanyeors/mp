@@ -21,7 +21,7 @@ export function parseOutputName(name: string): OutputName | null {
   return { date, agent, kind, slug, ext: ext === "md" || ext === "csv" ? ext : null };
 }
 
-const isRow = (line: string | undefined) => line !== undefined && /^\s*\|.*\|\s*$/.test(line);
+export const isRow = (line: string | undefined) => line !== undefined && /^\s*\|.*\|\s*$/.test(line);
 const isSeparator = (line: string | undefined) => line !== undefined && /^\s*\|(\s*:?-{3,}:?\s*\|)+\s*$/.test(line);
 
 export function splitRow(line: string): string[] {
@@ -150,7 +150,7 @@ function pick(row: Record<string, string>, ...names: string[]): string {
   return "";
 }
 
-function decision(text: string): ReportDecision {
+export function parseDecision(text: string): ReportDecision {
   const [first, ...rest] = text.split(/\s+\|\s+/);
   const head = /^([a-z0-9-]+-\d{4}-\d{2}-\d+|[a-z0-9-]+-\d+)\s*:\s*(.+)$/i.exec(first);
   const fields: Record<string, string> = {};
@@ -201,7 +201,7 @@ export function parseReport(markdown: string): Report {
       };
     }).filter((n) => n.kpi),
     findings: bullets(section(all, "findings")),
-    decisions: bullets(section(all, "decisions")).map(decision),
+    decisions: bullets(section(all, "decisions")).map(parseDecision),
     drafts: bullets(section(all, "drafts")),
     okrs: table(section(all, "okr progress")).map((r) => ({
       id: pick(r, "kr id", "kr", "id"),
