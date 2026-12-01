@@ -16,7 +16,7 @@ Headline: The code review could not run this week, so 14 merged changes are unre
 
 \#\# Decisions for Ivan (max 3)
 
-\- sec-code-2026-11-1: Give this agent read access to the code? | Options: A / B | Recommend: A | Why: changes ship unreviewed | Impact: SGD 0 | Reversible: yes | Decide by: 20 Nov 2026 | Draft: none
+\- sec-code-2026-11-1: Give this agent read access to the code? | Options: A / B | Recommend: A | Why: changes ship unreviewed | Impact: SGD 0 | Reversible: yes | Decide by: 20 Nov 2026 | Draft: https\://docs.google.com/document/d/1sampleCodeAccessRequestDraft000000000000000000/edit
 
 \#\# OKR progress
 
