@@ -22,8 +22,8 @@ model/       showroom_massing.glb / .obj  -- the dimensioned 3D model
              showroom_massing_cut.glb     -- north wall + patio roof off (cutaway)
              showroom_massing_ids.glb, showroom_massing_cut_ids.glb
                                           -- the same, coloured by area (ID model)
-             <base>_viewer.json           -- every part as JSON for the Admin Panel's
-                                             Showroom Model page (/settings/showroom)
+             <base>_viewer.json           -- every part as JSON (nothing reads it
+                                             since the Admin Panel page was removed)
 plans/       <name>.yaml  -- plan specs: every number of a model (showroom.yaml,
                              hdb-4rm-1bh.yaml); sources/ holds their drawings,
                              presets/ the answers that hold for a kind of plan
@@ -279,8 +279,7 @@ waiting_sofa  x=2.30 z=7.15 w=2.20 d=0.90 h=0.80 rot=0  | low boucle three-seat 
 - **Where the layout is saved.** It lives in `plans/<plan>.blocks.txt`, which
   the spec names with `blocks:`.
   - Block Layout writes the canvas text back to that file on every Run.
-  - `build_massing.py` builds the blocks as parts named `blk_<name>`, so the
-    Admin Panel's Showroom Model page shows them too.
+  - `build_massing.py` builds the blocks as parts named `blk_<name>`.
 - **Moving a block.** Edit its numbers and press Run. Every camera, pass and
   render follows.
 

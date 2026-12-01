@@ -159,7 +159,7 @@ NOTE_BLOCKS = (
     "- An asset made in 9 replaces the box automatically; **asset=none** = box;\n"
     "  **arot** turns the asset inside its box.\n"
     "- Block Layout writes the lines to the plan's blocks file, which\n"
-    "  `build_massing.py` and the Admin Panel's Showroom Model page read.\n\n"
+    "  `build_massing.py` reads.\n\n"
     "Block colours in the block-ID pass follow line order: insert new blocks\n"
     "at the end to keep the others' colours."
 )
