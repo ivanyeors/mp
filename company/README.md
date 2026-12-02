@@ -89,14 +89,13 @@ instead. That hides it there and writes a row to the Supabase table
 agents read at the start of a run so they stop listing it (`manual.md`,
 section 4d).
 
-Finance's capex and opex ledger has no scheduled task yet, so it is not in
-the `tasks` of `agents/fin.md` (a task there needs its trigger id). To switch
-it on, once the change is merged and synced: create a scheduled task named
-"Monthly capex and opex ledger", schedule `CRON_TZ=Asia/Singapore 43 7 8 * *`,
-with the Gmail and Google Drive connectors and the loader below, adding
-"Follow only the section "Task: Monthly capex and opex ledger" of fin.md."
-Then add it to `tasks` in `agents/fin.md` with its trigger id and
-`loader: drive`, so the page marks a month it misses.
+Finance's capex and opex ledger runs on the 8th at 7:43am SGT, as the
+scheduled task "Monthly capex and opex ledger". Its prompt is the loader
+below, naming its section of `fin.md`. It needs the Gmail and Google Drive
+connectors: a task created from a cloud session stores none, so they are added
+to it in claude.ai. It stops without filing anything if it cannot read Drive,
+or if its section is missing from the Drive copy of `fin.md`, so `company-sync`
+must run after any change to that section.
 
 The one exception to the loader is Finance's invoice report: its scheduled task has only the
 Gmail connector, so it cannot read Drive either. Its prompt is the

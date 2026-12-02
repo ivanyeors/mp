@@ -15,6 +15,10 @@ tasks:
     trigger: trig_01VvSjSPG9sq55Wjbnp7hJFi
     schedule: CRON_TZ=Asia/Singapore 56 8 7 * *
     loader: inline
+  - name: Monthly capex and opex ledger
+    trigger: trig_01FSnbrvkyxkXrTkAUqDPcbs
+    schedule: CRON_TZ=Asia/Singapore 43 7 8 * *
+    loader: drive
 mission: 'Sends the part-time accountant one complete monthly pack: every bill, plus Stripe sales, refunds, fees and payouts. Then sorts the month''s spend into capex and opex for the Agents page. No accounting software.'
 framework: Deadline × Materiality
 framework_how: 'Accountant requests and statutory items first, then bills over SGD 500, then unmatched or missing bills, then small items.'
