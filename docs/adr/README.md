@@ -65,3 +65,4 @@ one is amended to point at it.
 | [0057](0057-a-staff-order-can-carry-a-pillow-or-bolster-build.md) | A Staff order can carry a pillow or bolster, built with the fillings Staff choose from a Filling Template and adjust; priced from Costings, with no Result |
 | [0058](0058-a-staff-order-build-takes-the-cover-and-case-staff-choose.md) | A Staff order's pillow or bolster takes the cover and case Staff choose (a bolster, its case), priced from Costings and used for stock |
 | [0059](0059-sizing-photos-live-on-google-drive.md) | Sizing photos live on Google Drive, sorted into folders by the photo check; the database holds one only until it has moved |
+| [0060](0060-landing-sections-carry-section-elements.md) | A Landing section can carry a list of typed Section elements (eyebrow, heading, text, bullet list, button) that Staff add, remove and reorder; old fixed fields read as elements |

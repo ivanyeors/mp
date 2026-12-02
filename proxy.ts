@@ -164,6 +164,11 @@ export async function proxy(request: NextRequest, event: NextFetchEvent) {
       url.pathname = pathname.replace("/settings/integrations/easyship", "/settings/shipping/couriers");
       return NextResponse.redirect(url, 308);
     }
+    if (pathname.endsWith("/settings/analytics/company")) {
+      const url = request.nextUrl.clone();
+      url.pathname = pathname.replace("/settings/analytics/company", "/settings/company/agents");
+      return NextResponse.redirect(url, 308);
+    }
     if (pathname.endsWith("/settings/categories")) {
       const url = request.nextUrl.clone();
       url.pathname = pathname.replace("/settings/categories", "/settings/products");

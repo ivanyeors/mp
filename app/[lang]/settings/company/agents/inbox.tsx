@@ -30,7 +30,7 @@ function Line({ agent, who, children, end, tone }: { agent: string; who: Who; ch
 
 function Detail({ agent, who, children, date }: { agent: string; who: Who; children: React.ReactNode; date: string }) {
   return (
-    <div className="space-y-3 p-4">
+    <div className="space-y-3 break-words p-4">
       <div className="flex items-center gap-2">
         <AgentFace id={agent} health={who.health.get(agent) ?? "none"} size="sm" />
         <span className="min-w-0 flex-1 truncate text-xs font-medium">{who.names.get(agent) ?? agent}</span>
@@ -48,12 +48,14 @@ function DecisionBody({ d }: { d: DecisionView }) {
   return (
     <div className="space-y-2">
       <p className="text-sm font-medium leading-5">{d.question}</p>
-      <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs">
+      <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-xs">
         {(["options", "recommend", "why", "impact", "reversible", "decide by", "draft"] as const).map((k) =>
           d.fields[k] ? (
             <div key={k} className="contents">
               <dt className="capitalize text-muted-foreground">{k}</dt>
-              <dd className={k === "recommend" ? "font-semibold" : undefined}>{d.fields[k]}</dd>
+              <dd className={k === "recommend" ? "font-semibold" : undefined}>
+                {k === "draft" ? <Markdown className="text-xs [&_p]:my-0 [&_p]:leading-4">{d.fields[k]}</Markdown> : d.fields[k]}
+              </dd>
             </div>
           ) : null,
         )}

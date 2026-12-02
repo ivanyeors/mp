@@ -2,6 +2,7 @@ import { z } from "zod/v4";
 import type { SectionType, CustomSectionType } from "@/lib/types/landing-sections";
 import { tiktokPostId } from "@/lib/tiktok/embed";
 import { MAX_TIKTOK_VIDEOS, TIKTOK_HOOK_MAX_CHARS, isAllowedLinkUrl } from "@/lib/page-builder/link-rules";
+import { sectionElementErrors } from "@/lib/page-builder/elements";
 
 export const BUILT_IN_SECTION_TYPES = [
   "hero",
@@ -163,6 +164,9 @@ export function tiktokVideosContentErrors(content: Record<string, unknown>): str
 }
 
 export function sectionContentErrors(sectionType: string, content: Record<string, unknown>): string[] {
-  return sectionType === "tiktok_videos" ? tiktokVideosContentErrors(content) : [];
+  return [
+    ...(sectionType === "tiktok_videos" ? tiktokVideosContentErrors(content) : []),
+    ...sectionElementErrors(sectionType, content),
+  ];
 }
 export type KnownSectionType = SectionType;

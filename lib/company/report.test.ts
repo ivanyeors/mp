@@ -119,6 +119,12 @@ describe("fromDocsMarkdown", () => {
     expect(md).not.toMatch(/\|\n\n\|/);
   });
 
+  it("unescapes the colon Google Docs puts a backslash before in a link", () => {
+    const md = fromDocsMarkdown(String.raw`\- crm-2026-11-2: Block the calendar? | Recommend: A | Decide by: 20 Nov 2026 | Draft: https\://docs.google.com/document/d/1sSt\_Pamx/edit`);
+    expect(md).not.toContain("\\");
+    expect(parseReport(`## Decisions for Ivan\n\n${md}`).decisions[0].fields.draft).toBe("https://docs.google.com/document/d/1sSt_Pamx/edit");
+  });
+
   it("leaves a table that already has its separator alone", () => {
     expect(fromDocsMarkdown("| a | b |\n|---|---|\n| 1 | 2 |\n")).toBe("| a | b |\n|---|---|\n| 1 | 2 |\n");
   });

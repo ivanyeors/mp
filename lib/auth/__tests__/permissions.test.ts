@@ -78,6 +78,7 @@ describe("role → permission matrix", () => {
       "audit-log",
       "api-configs",
       "company",
+      "company-assets",
       "telegram.google-review-reply",
       "telegram.shop-review-moderate",
       "telegram.shop-review-reply",
@@ -96,10 +97,13 @@ describe("role → permission matrix", () => {
     }
   });
 
-  it("the Company page under Analytics has its own key, not the Analytics one", () => {
-    expect(permissionForHref("/settings/analytics/company")).toBe("company");
+  it("each Company page has its own key, and neither is the Analytics one", () => {
+    expect(permissionForHref("/settings/company/agents")).toBe("company");
+    expect(permissionForHref("/settings/company/assets")).toBe("company-assets");
     expect(permissionForHref("/settings/analytics")).toBe("analytics");
+    expect(permissionForHref("/settings/analytics/company")).toBe("analytics");
     expect(roleHasPermission("viewer", "company")).toBe(false);
+    expect(roleHasPermission("viewer", "company-assets")).toBe(false);
   });
 
   it("customers-edit is a Customers tab that requires customers", () => {
@@ -278,7 +282,7 @@ describe("admin_roles seed (slice 03)", () => {
   };
 
   const CUSTOMERS_EDIT = migration("20261020102000_customers_edit_permission.sql");
-  const RETIRED_PAGES = migration("20261201100000_retire_showroom_and_shopify_link_keys.sql");
+  const RETIRED_PAGES = migration("20261202100000_retire_showroom_and_shopify_link_keys.sql");
   const RETIRED_KEYS = ["showroom", "shopify-link"];
   const afterDataMigrations = (keys: string[]) =>
     (keys.includes("customers") && !keys.includes("customers-edit") ? [...keys, "customers-edit"] : keys).filter(

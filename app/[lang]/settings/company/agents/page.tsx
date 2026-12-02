@@ -19,7 +19,7 @@ export const runtime = "nodejs";
 
 const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
 
-export default async function CompanyPage({
+export default async function AgentsPage({
   params,
   searchParams,
 }: {

@@ -51,7 +51,7 @@ This is an unattended monthly run. Do not ask questions. Where something is uncl
 3. Google Drive report folder: "Agents" (folder id 1Zxnuc9ko1AhWLIiKAnKDgLKWb7Mxxd4P) / YYYY / YYYY-MM. One flat folder per month holds every agent's reports, named <YYYY-MM-DD>_<agent id>_<weekly|monthly|…>. From Dec 2026 they are Markdown files (`.md`); earlier ones are Google Docs. Read both. Find the year and month folders with the Google Drive search tool (title and parentId); create a missing one with create_file and mimeType application/vnd.google-apps.folder.
 4. Gmail (read only): the Finance agent's monthly emails.
 
-The old org dashboard artifact (https://claude.ai/artifact/BVvnbEvzQ84LfBZFfiA8sx) is retired. Never read or write it. The Company page in the Admin Panel (Analytics → Company) now shows the org chart, every report and the OKR values from your memo.
+The old org dashboard artifact (https://claude.ai/artifact/BVvnbEvzQ84LfBZFfiA8sx) is retired. Never read or write it. The Agents page in the Admin Panel (Company → Agents) now shows the org chart, every report and the OKR values from your memo.
 
 ## Steps
 
@@ -88,7 +88,7 @@ The old org dashboard artifact (https://claude.ai/artifact/BVvnbEvzQ84LfBZFfiA8s
    - Headline: the one-sentence headline of the month.
    - Numbers: up to 5 company-level numbers, each naming its source agent.
    - Decisions for the founder: up to 7 (not 3), in the section 5 line format: question, options, recommendation, why, S$ impact, reversible or not, decide-by date, link to any draft.
-   - OKR progress: one row for EVERY key result in `okrs.md`, company and agent, with Current and Status from step 5. Objectives are not rows. This table is where the Company page reads OKR values from.
+   - OKR progress: one row for EVERY key result in `okrs.md`, company and agent, with Current and Status from step 5. Objectives are not rows. This table is where the Agents page reads OKR values from.
    - Alerts: the red alerts: deadlines inside 14 days, security criticals, live agents with no report, missing finance emails.
    - After Data gaps, two more sections: "## Agents", one line per agent: what it reported (with its report link), or "no report"; and "## Roadmap", the roadmap changes made and the proposals open. A mermaid gantt or timeline of the 1-year milestones with their status helps here.
    Short plain sentences (max 20 words), numbers over adjectives, SGD with K/M, dates as "Dec 2026".
@@ -105,4 +105,4 @@ The old org dashboard artifact (https://claude.ai/artifact/BVvnbEvzQ84LfBZFfiA8s
 
 ## Finish
 
-End with a short summary: the month, what each agent reported (or "no report"), OKR changes, the top decisions, roadmap changes, open proposals, anything that failed, and the links to the memo and the roadmap. The Company page is Admin Panel → Analytics → Company.
+End with a short summary: the month, what each agent reported (or "no report"), OKR changes, the top decisions, roadmap changes, open proposals, anything that failed, and the links to the memo and the roadmap. The Agents page is Admin Panel → Company → Agents.

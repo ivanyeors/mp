@@ -10,6 +10,10 @@ const NON_LOCALISED_KEYS = new Set([
   "flip",
   "limit",
   "key",
+  "id",
+  "type",
+  "url",
+  "style",
 ]);
 
 const IDENTIFIER_KEYS = new Set(["key", "media_asset_id"]);

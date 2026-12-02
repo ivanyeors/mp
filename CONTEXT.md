@@ -1070,6 +1070,10 @@ Timestamp of the last attach, replace, or save in a consumer that referenced the
 **Media Asset Library**:
 The Settings → Media DAM and shared Asset picker. Separate from **Product slide section config** media props (code-config paths) until those configs are adopted onto Assets.
 
+**Company asset**:
+A link **Staff** pasted on Admin Panel → Company → Assets for quick access (`company_assets`, permission `company-assets`): a Google Drive file or folder, a Doc, Sheet or Slides, a Claude artifact, a YouTube video, or any other web address. Only the link and a name are kept; nothing is copied out of Drive. A PDF, image, video or Google file opens in the page through its host's own viewer; anything else, a Claude artifact included, opens in a new tab.
+_Avoid_: "Media Asset" (a file the storefront serves, managed in Settings → Media); attaching a Company asset to a product, page or email
+
 **Product Visualize**:
 Admin Panel tab on Store → Products (formerly the standalone **Product Builder** page, which code identifiers and the `/settings/product-builder/*` routes still name) where **Staff** map inventory cover/case (and related) **Items** to overlay **Media Assets** (and optional fit) for the customisation preview silhouette (**Your Custom Mpillow** / bolster preview), and view/edit **Filling visual** colors. Card thumbnails come from the **Item**; non-default overlay placement on the SVG is presentation config here. Choosing a cover/case on the preview shows the linked overlay from this page.
 _Avoid_: a parallel upload silo outside **Media Assets**; hard-coding overlay files in the configurator; putting this under Inventory Configure (recipe) instead of the Products presentation tab
@@ -1086,10 +1090,21 @@ back to its i18n message, and images fall back to the `landing_*` **site_setting
 default. Built-in types are seeded and cannot be deleted or re-slugged (their components branch on
 `slug`, and the slug is also the journey-analytics anchor); custom types can be added, renamed and
 removed. Edited in the **Admin Panel** under Landing Site → Page Builder.
+Some types also hold a list of **Section elements** (ADR 0060).
 _Avoid_: bare **Section** (that is an Mpillow filling compartment — `left | center | right`); "block"
-(the landing page has no block model — a section is its smallest unit; an **Email block** is part
-of an **Email campaign**); **Product section template** (the learn-more slide-in primitive, a
-different catalog)
+(the parts inside a section are **Section elements**; an **Email block** is part of an **Email
+campaign**); **Product section template** (the learn-more slide-in primitive, a different catalog)
+
+**Section element**:
+One typed part inside a **Landing section** whose type has an element slot: eyebrow, heading, text,
+bullet list or button, from a list in code. **Staff** add, remove, duplicate, reorder and edit them
+in the Page Builder; code owns how each kind looks, so a button has a label, a link and one of three
+styles and nothing else. Stored in order as `content.elements`, with words per language like any
+other landing override, so drafts, **Publish** and **Publish snapshots** carry them unchanged. An
+element with no words in the visitor's language is left out. A section saved before elements reads
+its old fixed fields as the equivalent elements until it is next saved. ADR 0060.
+_Avoid_: "block" (an **Email block**), "component", "widget"; a style, colour or size per element;
+an HTML element (there is none, on purpose); elements on a section type with no slot
 
 **Section draft**:
 A pending, unpublished edit to one **Landing section**, held in nullable draft columns on that same
