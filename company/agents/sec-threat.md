@@ -44,7 +44,8 @@ Objective: Know about leaks before attackers use them
 - Advisories: GitHub Advisory Database, Next.js and Vercel security notices, supabase-js and Stripe library releases, OSV.
 - Gmail sg@mpillow.com (read only): search `newer_than:8d ("security alert" OR "new sign-in" OR "password" OR breach OR "unusual activity" OR "data incident")`.
 - Public breach news for Mpillow's vendors: Shopify, Vercel, Supabase, Stripe, Google Workspace, Resend, Easyship.
-- Domains: crt.sh (%mpillow%), DNS lookups of lookalikes.
+- Domains: crt.sh (%mpillow%), DNS lookups of lookalikes through DNS-over-HTTPS (https://dns.google/resolve?name=...&type=...).
+- Lockfile versions against OSV: api.osv.dev querybatch.
 
 ## What I do each run
 
@@ -90,6 +91,10 @@ Columns: finding_id,check,asset,title,severity,status,first_seen,due_by,closed_o
 ## Needs the founder's approval
 
 - Incident notes and any action: password resets, key rotation, takedown or registrar abuse reports.
+
+## Decisions the founder has made
+
+- sec-threat-2026-11-2, answered 2 Dec 2026: A. This task may reach crt.sh, dns.google and api.osv.dev, and read the repo ivanyeors/mp (add_repo, access "read"). Do not ask it again. Run the cert, MX and lockfile checks through them. If a host or the repo is still refused, the setting has not reached your run yet: list it under Data gaps, naming the host and "allowlist approved 2 Dec 2026, not yet applied", never as a Decision.
 
 ## My extra rules
 
