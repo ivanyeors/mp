@@ -84,7 +84,7 @@ export type FeedbackSource = {
   headline: string | null;
 };
 
-const HOW = `It was copied from the Company page; company/README.md, "From a report back to the agents", says how to handle it.`;
+const HOW = `It was copied from the Agents page; company/README.md, "From a report back to the agents", says how to handle it.`;
 
 function quoted(source: FeedbackSource): string[] {
   return [

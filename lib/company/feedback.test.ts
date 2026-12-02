@@ -156,7 +156,7 @@ describe("feedbackPrompt", () => {
       { label: "Data gap", text: "GA4 is not connected." },
     ]);
     expect(text.split("\n")).toEqual([
-      `Get Mpillow's agents to work on this. It was copied from the Company page; company/README.md, "From a report back to the agents", says how to handle it.`,
+      `Get Mpillow's agents to work on this. It was copied from the Agents page; company/README.md, "From a report back to the agents", says how to handle it.`,
       "",
       "Agent: CRM & Customer success (id: crm, instructions: company/agents/crm.md)",
       "Report: 2026-11-24_crm_weekly.md, 2026-11-24, https://drive.google.com/file/d/abc/view",

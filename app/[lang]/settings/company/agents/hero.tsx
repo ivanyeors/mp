@@ -47,11 +47,11 @@ export function Hero({ overview, outputs, teams, attention, sync }: { overview: 
   const s = overview.stats;
   const ok = outputs.state === "ok";
   return (
-    <section aria-labelledby="company-title">
+    <section aria-labelledby="agents-title">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="space-y-3">
-          <p className="text-[11px] uppercase tracking-[0.32em] text-muted-foreground">{"// Analytics · Company"}</p>
-          <h1 id="company-title" className="text-4xl font-semibold tracking-tight text-foreground md:text-5xl">Company</h1>
+          <p className="text-[11px] uppercase tracking-[0.32em] text-muted-foreground">{"// Company · Agents"}</p>
+          <h1 id="agents-title" className="text-4xl font-semibold tracking-tight text-foreground md:text-5xl">Agents</h1>
           <p className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-[13px] text-muted-foreground">
             {ok && attention ? (
               <span className="inline-flex items-center gap-1.5 rounded-full border border-destructive/40 bg-destructive/10 px-2.5 py-0.5 text-destructive">

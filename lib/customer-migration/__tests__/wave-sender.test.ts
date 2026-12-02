@@ -531,7 +531,7 @@ describe("the send limit (Resend's free plan: 100 a day, 3,000 a month)", () => 
 
   it("counts the Email campaigns page's tests, which Resend counts too", async () => {
     world.auditLog = [
-      { action: "email_campaign.test", created_at: new Date(Date.now() - 3600_000).toISOString(), after: { sent: 3, failed: 0 } },
+      { action: "email_campaign.test", created_at: new Date().toISOString(), after: { sent: 3, failed: 0 } },
       { action: "email_campaign.test", created_at: new Date(Date.now() - 5 * 86400_000).toISOString(), after: { sent: 2, failed: 1 } },
       { action: "email_campaign.test", created_at: new Date(Date.now() - 40 * 86400_000).toISOString(), after: { sent: 3, failed: 0 } },
       { action: "email_campaign.update", created_at: new Date().toISOString(), after: { sent: 50 } },

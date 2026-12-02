@@ -71,7 +71,7 @@ c. If you keep a tracker (section 8), read it.
 
 d. If you can query Supabase, read the rows of table `company_done_items`
    where `agent` is your id (columns: ref, done_at). The founder marked those
-   drafts and files done on the Company page. `ref` is the Drive file id, or
+   drafts and files done on the Agents page. `ref` is the Drive file id, or
    the draft's link. Do not list them again under "Drafts awaiting approval".
    If you have no Supabase tool or the table is missing, skip this step and do
    not report it as a data gap.
@@ -79,7 +79,7 @@ d. If you can query Supabase, read the rows of table `company_done_items`
 ## 5. Report template (fill exactly, in this order)
 
 Write the report in Markdown. Keep every heading and every table's columns
-exactly as below: the Company page in the Admin Panel reads them. Write "None"
+exactly as below: the Agents page in the Admin Panel reads them. Write "None"
 under an empty heading. Max lengths are hard limits.
 
 ```markdown
@@ -132,7 +132,7 @@ Max 3 items in Now. Score uses your framework.
 - <what you could not read> — why: <the reason> — fix: <what would close the gap, and who does it>
 ```
 
-The founder reads the report on the Company page and acts from it. Write every
+The founder reads the report on the Agents page and acts from it. Write every
 line so it can be acted on without opening anything else.
 
 - A finding is one line: the TL;DR, then fields separated by " | ", in the
@@ -166,7 +166,7 @@ line so it can be acted on without opening anything else.
   blocks. No HTML.
 - A picture helps when it shows a flow, a timeline or a split better than a
   table: add a fenced `mermaid` block (flowchart, timeline, gantt, pie,
-  quadrantChart, xychart-beta). The Company page draws it. Keep the numbers in
+  quadrantChart, xychart-beta). The Agents page draws it. Keep the numbers in
   a table too, since a diagram has no sources.
 
 ## 6. Filing
@@ -187,12 +187,12 @@ line so it can be acted on without opening anything else.
   disableConversionToGoogleType true.
 - Draft emails: Gmail drafts only (create_draft). Put "[DRAFT – <agent name>]"
   at the start of the subject. Never send.
-- The file name is how the Company page knows the date, the agent and the kind
+- The file name is how the Agents page knows the date, the agent and the kind
   of file. Keep it exactly to this pattern.
 
-## 7. The Company page
+## 7. The Agents page
 
-The Admin Panel's Company page (Analytics → Company) reads the Agents folder
+The Admin Panel's Agents page (Company → Agents) reads the Agents folder
 directly and shows every agent's newest report, its numbers, decisions, drafts,
 OKR progress and alerts, from the headings in section 5. There is no dashboard
 row to add and no other place to record your run: filing your report is

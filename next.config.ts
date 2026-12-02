@@ -34,7 +34,7 @@ const SITE_ORIGIN = process.env.NEXT_PUBLIC_SITE_URL?.trim().replace(/\/$/, "") 
 
 const nextConfig: NextConfig = {
   outputFileTracingIncludes: {
-    "/[lang]/settings/analytics/company": ["./company/**/*.md"],
+    "/[lang]/settings/company/agents": ["./company/**/*.md"],
   },
   async headers() {
     return [{ source: "/:path*", headers: SECURITY_HEADERS }];

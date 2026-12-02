@@ -2,7 +2,7 @@
 
 Mpillow's agent harness, written down: who the agents are, what each one does,
 the rules they all follow, and the OKRs they work towards. The Admin Panel's
-Company page (Analytics → Company) draws it top down, with every agent's
+Agents page (Company → Agents) draws it top down, with every agent's
 newest output beside it.
 
 | File | What it is |
@@ -29,7 +29,7 @@ Agents/
     2026-11-24_crm_draft_templates.md
 ```
 
-Reports from before December 2026 are Google Docs. The Company page reads both
+Reports from before December 2026 are Google Docs. The Agents page reads both
 kinds straight from Drive and renders the Markdown, tables and Mermaid
 diagrams. Nothing in Drive is copied into this repository.
 
@@ -48,12 +48,12 @@ agent:
    `1KJZVgvYzs4dz_txG69sUEimWX4CZXOnL`, \_company/agents
    `1RrY0fE2SwFxXyy9UJI7ym6IcuttfAMID`.
 
-The Company page compares each Drive copy with this folder and marks the ones
+The Agents page compares each Drive copy with this folder and marks the ones
 that differ, so a change that never reached Drive shows.
 
 ## From a report back to the agents
 
-On the Company page, an agent's report has a copy button on every Finding,
+On the Agents page, an agent's report has a copy button on every Finding,
 Alert and Data gap, and one for all of them. A Decision shows its options as
 buttons: pressing one copies the question with that answer under "My answer".
 The copied text names the agent, its instruction file and the report, then

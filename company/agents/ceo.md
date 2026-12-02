@@ -51,7 +51,7 @@ This is an unattended monthly run. Do not ask questions. Where something is uncl
 3. Google Drive report folder: "Agents" (folder id 1Zxnuc9ko1AhWLIiKAnKDgLKWb7Mxxd4P) / YYYY / YYYY-MM. One flat folder per month holds every agent's reports, named <YYYY-MM-DD>_<agent id>_<weekly|monthly|…>. From Dec 2026 they are Markdown files (`.md`); earlier ones are Google Docs. Read both. Find the year and month folders with the Google Drive search tool (title and parentId); create a missing one with create_file and mimeType application/vnd.google-apps.folder.
 4. Gmail (read only): the Finance agent's monthly emails.
 
-The old org dashboard artifact (https://claude.ai/artifact/BVvnbEvzQ84LfBZFfiA8sx) is retired. Never read or write it. The Company page in the Admin Panel (Analytics → Company) now shows the org chart, every report and the OKR values from your memo.
+The old org dashboard artifact (https://claude.ai/artifact/BVvnbEvzQ84LfBZFfiA8sx) is retired. Never read or write it. The Agents page in the Admin Panel (Company → Agents) now shows the org chart, every report and the OKR values from your memo.
 
 ## Steps
 
@@ -93,7 +93,7 @@ The old org dashboard artifact (https://claude.ai/artifact/BVvnbEvzQ84LfBZFfiA8s
      3. Agents that need fixing: no report, Degraded or Failed, or the same data gap twice. Table: Agent | Problem | Since | Fix | Who.
    - Next names who acts: the founder (answer a named decision, send a named draft), or a Claude Code session that changes an agent's instruction file or the platform's code. Say which file or page. Never "monitor" or "review".
    - Decisions for the founder: up to 7 (not 3), in the section 5 line format: question, options, recommendation, why, S$ impact, reversible or not, decide-by date, link to any draft.
-   - OKR progress: one row for EVERY key result in `okrs.md`, company and agent, with Current and Status from step 5. Objectives are not rows. This table is where the Company page reads OKR values from.
+   - OKR progress: one row for EVERY key result in `okrs.md`, company and agent, with Current and Status from step 5. Objectives are not rows. This table is where the Agents page reads OKR values from.
    - Alerts: the red alerts: deadlines inside 14 days, security criticals, live agents with no report, missing finance emails. Each says what to do and who does it, and names the agent it came from.
    - After Data gaps, two more sections. "## Agents" is a table, one row per agent: Agent | Status | Headline | Top next step | Report (its report link, or "no report"). "## Roadmap" lists the roadmap changes made, then the open proposals as a table: Proposal | Old value | Suggested value | Why. A mermaid gantt or timeline of the 1-year milestones with their status helps here.
    Short plain sentences (max 20 words), numbers over adjectives, SGD with K/M, months as "Dec 2026", dates as "8 Dec 2026".
@@ -110,4 +110,4 @@ The old org dashboard artifact (https://claude.ai/artifact/BVvnbEvzQ84LfBZFfiA8s
 
 ## Finish
 
-End with a short summary: the month, what each agent reported (or "no report"), OKR changes, the top decisions, roadmap changes, open proposals, anything that failed, and the links to the memo and the roadmap. The Company page is Admin Panel → Analytics → Company.
+End with a short summary: the month, what each agent reported (or "no report"), OKR changes, the top decisions, roadmap changes, open proposals, anything that failed, and the links to the memo and the roadmap. The Agents page is Admin Panel → Company → Agents.

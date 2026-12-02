@@ -1,4 +1,4 @@
--- Company page (Analytics -> Company): what the founder has dealt with.
+-- Agents page (Company -> Agents): what the founder has dealt with.
 --
 -- An agent's report lists drafts awaiting approval, and its panel lists the
 -- files it put in Google Drive. Marking one done hides it from the report,
@@ -7,7 +7,7 @@
 -- ref is the Drive file id when the thing is a Drive file, so a file and the
 -- draft line that links to it are one row. For a Gmail draft it is the link
 -- the agent gave; for a draft with no link, "<agent id>:<title, lower case>".
--- Written by setCompanyDone (app/[lang]/settings/analytics/company/actions.ts)
+-- Written by setCompanyDone (app/[lang]/settings/company/agents/actions.ts)
 -- and read by loadDone (lib/company/done.ts), both through the service role.
 
 create table if not exists company_done_items (

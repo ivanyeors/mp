@@ -654,5 +654,5 @@ to change an objective, a key result, its baseline or its target.
 The measured value and the status of each key result are not kept here. Every
 agent reports them in the "OKR progress" table of its report in Google Drive
 (`company/manual.md`, section 5), and Agent 0 reports the company key results
-in its monthly memo. The Company page (Analytics → Company) shows the newest
+in its monthly memo. The Agents page (Company → Agents) shows the newest
 value it finds for each key result.
