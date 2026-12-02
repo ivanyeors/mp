@@ -23,7 +23,7 @@ function guardKeys(src: string): string[] {
     for (const k of m[2].matchAll(/["']([a-z.-]+)["']/g)) keys.push(k[1]);
   }
   for (const m of src.matchAll(PERM_CONST)) keys.push(m[1]);
-  return keys.filter((k) => !k.startsWith("SHOPIFY_"));
+  return keys;
 }
 
 const S = "app/[lang]/settings";
@@ -49,14 +49,13 @@ const PAGES: [string[], Permission[]][] = [
   [[`${S}/costings`], ["costings"]],
   [[`${S}/page-builder`, "app/api/landing-sections"], ["page-builder"]],
   [["app/api/site-settings"], ["media"]],
-  [[`${S}/integrations/shopify`, "app/api/shopify", "lib/shopify/route-auth.ts"], ["shopify-link"]],
   [[`${S}/appointments`, "app/api/settings/appointments"], ["appointments"]],
   [[`${S}/rma`], ["returns"]],
   [[`${S}/docs`], ["docs"]],
   [[`${S}/general`, "app/api/settings/api-configs", "app/api/settings/ai-writing"], ["api-configs"]],
   [[`${S}/campaigns`, "app/api/campaigns"], ["campaigns"]],
   [[`${S}/users`, "app/api/admin/users", "app/api/admin/roles", "app/api/staff/telegram-operators", "app/api/staff/[id]"], ["users"]],
-  [[`${S}/inventory/actions.ts`], ["inventory", "shopify-link"]],
+  [[`${S}/inventory/actions.ts`], ["inventory"]],
 ];
 
 describe("each page's routes are guarded by that page's key", () => {

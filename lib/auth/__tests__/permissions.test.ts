@@ -51,10 +51,9 @@ describe("role → permission matrix", () => {
     expect(roleHasPermission("viewer", "products")).toBe(false);
   });
 
-  it("opens the showroom model to managers, not to staff or viewers", () => {
-    expect(roleHasPermission("manager", "showroom")).toBe(true);
-    expect(roleHasPermission("staff", "showroom")).toBe(false);
-    expect(roleHasPermission("viewer", "showroom")).toBe(false);
+  it("the removed Showroom model and Shopify link pages have no key", () => {
+    expect(isPermission("showroom")).toBe(false);
+    expect(isPermission("shopify-link")).toBe(false);
   });
 
   it("every permission in the matrix is a known permission", () => {
@@ -130,7 +129,7 @@ describe("one key per page: the split changed no one's access", () => {
     admin: "all",
     manager: [
       "products", "categories", "orders", "results", "customers", "discounts", "shipping",
-      "inventory", "costings", "analytics", "page-builder", "blogs", "media", "showroom",
+      "inventory", "costings", "analytics", "page-builder", "blogs", "media",
     ],
     staff: ["orders", "results", "customers", "inventory"],
     viewer: ["orders", "analytics"],
@@ -140,7 +139,7 @@ describe("one key per page: the split changed no one's access", () => {
     staff: ["users"],
     customers: ["customers", "customers-edit"],
     results: ["results", "appointments"],
-    inventory: ["inventory", "configure", "shopify-link"],
+    inventory: ["inventory", "configure"],
     orders: ["orders", "returns"],
     "page-builder": [
       "page-builder", "partners", "partner-applications", "partner-commissions", "faq", "forms", "rules-engine",
@@ -283,8 +282,12 @@ describe("admin_roles seed (slice 03)", () => {
   };
 
   const CUSTOMERS_EDIT = migration("20261020102000_customers_edit_permission.sql");
+  const RETIRED_PAGES = migration("20261202100000_retire_showroom_and_shopify_link_keys.sql");
+  const RETIRED_KEYS = ["showroom", "shopify-link"];
   const afterDataMigrations = (keys: string[]) =>
-    keys.includes("customers") && !keys.includes("customers-edit") ? [...keys, "customers-edit"] : keys;
+    (keys.includes("customers") && !keys.includes("customers-edit") ? [...keys, "customers-edit"] : keys).filter(
+      (k) => !RETIRED_KEYS.includes(k),
+    );
 
   it.each([
     ["manager", "manager"],
@@ -302,6 +305,14 @@ describe("admin_roles seed (slice 03)", () => {
     );
   });
 
+  it("the retired-pages migration takes showroom and shopify-link out of every role holding one", () => {
+    const sql = RETIRED_PAGES.replace(/--.*$/gm, "").replace(/\s+/g, " ").trim();
+    expect(sql).toBe(
+      "update admin_roles set permissions = array_remove(array_remove(permissions, 'showroom'), 'shopify-link') " +
+        "where permissions && array['showroom', 'shopify-link'];",
+    );
+  });
+
   it("seeds owner and admin as grants_all system roles", () => {
     expect(SQL).toMatch(/\('owner', 'Owner', '[^']*', true, true, '\{\}'\)/);
     expect(SQL).toMatch(/\('admin', 'Admin', '[^']*', true, true, '\{\}'\)/);
@@ -309,7 +320,7 @@ describe("admin_roles seed (slice 03)", () => {
 
   it("every seeded key is a catalog key", () => {
     for (const key of ["manager", "fulfilment", "viewer"]) {
-      for (const k of seeded(key) ?? []) expect(isPermission(k), `${key} → ${k}`).toBe(true);
+      for (const k of afterDataMigrations(seeded(key) ?? [])) expect(isPermission(k), `${key} → ${k}`).toBe(true);
     }
   });
 });

@@ -39,7 +39,8 @@ Design and build for this platform alone:
 - The only Shopify work is leaving it: the one-time customer import and the
   cutover (ADR 0029). Analytics does not read the Shopify order mirror: it
   tracks this site's sales only, dated by Stripe (2026-10-29, ADR 0036). The
-  mirror gains no features.
+  integration itself (sync, mapping, webhook, mirror ingest) is removed
+  (2026-12-01); the `shopify_*` tables keep old rows only.
 - Shopify-era facts become this platform's data. Settle them once, during the
   migration, rather than building a feature around Shopify to carry them.
 
@@ -59,7 +60,7 @@ data loss, security or accessibility.
 Lint holds these rules, since a rule in prose is one an agent can miss. Product
 code has no comments but that `ponytail:` one (a reason goes in a name, a type
 or a test), no React effects outside `hooks/` and `components/ui/`, and no
-Shopify import outside Shopify's own folders. No rule is a warning and inline
+Shopify import. No rule is a warning and inline
 `eslint-disable` does nothing. What already broke a rule is counted in
 `eslint-suppressions.json`, which only goes down and which Claude cannot add to.
 

@@ -125,9 +125,10 @@ describe("Shopify and scripts/ imports in the config", () => {
     expect(message.message).toContain("ADR 0029");
   });
 
-  it("is off in Shopify's own folders and scripts/", async () => {
-    for (const file of ["lib/shopify/x.ts", "app/api/shopify/x/route.ts", "app/api/cron/shopify-order-mirror-catchup/route.ts", "scripts/x.ts"]) {
-      expect(await rules(file, shopify), file).not.toContain("no-restricted-imports");
+  it("is off in scripts/ only: the removed Shopify folders get no exemption back", async () => {
+    expect(await rules("scripts/x.ts", shopify)).not.toContain("no-restricted-imports");
+    for (const file of ["lib/shopify/x.ts", "app/api/shopify/x/route.ts", "app/api/cron/shopify-order-mirror-catchup/route.ts"]) {
+      expect(await rules(file, shopify), file).toContain("no-restricted-imports");
     }
   });
 
@@ -161,11 +162,9 @@ describe("Shopify and scripts/ imports in the config", () => {
     }
   });
 
-  it("bans product code, Shopify's folders included, from importing scripts/", async () => {
-    for (const file of ["lib/x.ts", "lib/shopify/x.ts"]) {
-      const messages = (await lint(file, importFrom("@/scripts/shopify-bridge"))).filter((m) => m.ruleId === "no-restricted-imports");
-      expect(messages.map((m) => m.message).join(), file).toContain("does not import from scripts/");
-    }
+  it("bans product code from importing scripts/", async () => {
+    const messages = (await lint("lib/x.ts", importFrom("@/scripts/shopify-bridge"))).filter((m) => m.ruleId === "no-restricted-imports");
+    expect(messages.map((m) => m.message).join()).toContain("does not import from scripts/");
     expect(await rules("lib/x.ts", 'export const m = () => import("@/scripts/x");\n')).toContain("no-restricted-syntax");
     expect(await rules(".claude/hooks/x.mjs", importFrom("../../scripts/x.mjs"))).not.toContain("no-restricted-imports");
   });

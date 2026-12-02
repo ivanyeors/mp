@@ -209,7 +209,6 @@ async function main() {
   console.log("\nSlice 01 — Settings nav routes");
   {
     const routes = [
-      ["/en-US/settings/integrations/shopify", "Shopify integration"],
       ["/en-US/settings/products", "Products (categories merged)"],
     ];
     for (const [path, label] of routes) {
@@ -218,11 +217,6 @@ async function main() {
         pass("01", label, `HTTP ${res.status}`);
       } else fail("01", label, `HTTP ${res.status}`);
     }
-    const oldShopify = await fetch(`${BASE}/en-US/settings/inventory/shopify`, { redirect: "follow" });
-    const landedOnIntegration = oldShopify.url.includes("/settings/integrations/shopify");
-    if (landedOnIntegration) {
-      pass("01", "old Shopify path redirects", oldShopify.url);
-    } else fail("01", "old Shopify path redirects", `landed on ${oldShopify.url}`);
   }
 
   // ── Slice 02: Stripe client version ──

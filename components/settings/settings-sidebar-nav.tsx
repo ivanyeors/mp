@@ -4,11 +4,11 @@ import { Fragment, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
-  Boxes, Wrench, Settings2, CircleDollarSign, HandCoins, TrendingUp, Store, ClipboardList,
+  Boxes, Wrench, Settings2, CircleDollarSign, HandCoins, TrendingUp, ClipboardList,
   Newspaper, Image, LayoutDashboard, ShoppingBag, Handshake,
   ShoppingCart, UserCircle, Mail, MailCheck, Funnel, Tag, Truck, KeyRound, Loader2, RotateCcw,
   ShieldCheck, ScrollText, HelpCircle, CalendarDays, FormInput,
-  GitBranch, ClipboardCheck, Percent, Box, BookOpen, Network, FolderHeart, X,
+  GitBranch, ClipboardCheck, Percent, BookOpen, Network, FolderHeart, X,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import {
@@ -182,18 +182,6 @@ export const NAV_GROUPS: NavGroup[] = [
     items: [
       { href: "/settings/company/agents", label: "Agents", tooltip: "Every agent top down, with its newest reports", Icon: Network },
       { href: "/settings/company/assets", label: "Assets", tooltip: "Links to the files we open most", Icon: FolderHeart },
-    ],
-  },
-  {
-    label: "Showroom",
-    items: [
-      { href: "/settings/showroom", label: "Showroom model", tooltip: "3D model of the showroom unit", Icon: Box },
-    ],
-  },
-  {
-    label: "Integration",
-    items: [
-      { href: "/settings/integrations/shopify", label: "Shopify link", tooltip: "Shopify link", Icon: Store },
     ],
   },
 ];
