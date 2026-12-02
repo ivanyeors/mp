@@ -99,3 +99,15 @@ assert.match(editorCode, /Remove paragraph \$\{idx \+ 1\}/, "paragraphs can be r
 assert.match(editorCode, /Move paragraph \$\{idx \+ 1\} up/, "paragraphs can be reordered");
 
 console.log("page-builder-inspector regression checks ok");
+
+const elementsEditor = readCode("components/settings/page-builder/elements-editor.tsx");
+assert.match(editorCode, /<ElementsEditor/, "sections with a slot edit their elements in the inspector");
+assert.match(elementsEditor, /<BlockEditorRoot/, "elements use the shared block editor, not a second list editor");
+assert.match(
+  elementsEditor,
+  /modalMenus=\{false\}/,
+  "element menus do not lock page scroll: a locked page jumps under the pointer and the click adds the wrong element",
+);
+assert.doesNotMatch(editorCode, /get\("buttonLabel"\)[^\n]*placeholder="Shop now"/, "the banner's fixed button fields are gone");
+
+console.log("page-builder-inspector element checks ok");

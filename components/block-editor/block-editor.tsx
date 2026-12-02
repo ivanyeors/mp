@@ -73,6 +73,7 @@ interface BlockEditorContext {
   badges: Readonly<Record<string, string>>;
   readOnly: boolean;
   layoutLocked: string | null;
+  modalMenus: boolean;
   full: string | null;
   noRoom: (adds: number) => string | null;
   selected: string | null;
@@ -110,6 +111,7 @@ export function BlockEditorRoot<B extends EditorBlock>({
   variables = NO_VARIABLES,
   badges = NO_BADGES,
   layoutLocked = null,
+  modalMenus = true,
   children,
 }: {
   blocks: readonly B[];
@@ -123,6 +125,7 @@ export function BlockEditorRoot<B extends EditorBlock>({
   variables?: readonly RichTextVariable[];
   badges?: Readonly<Record<string, string>>;
   layoutLocked?: string | null;
+  modalMenus?: boolean;
   children: ReactNode;
 }) {
   const blocks = given as readonly EditorBlock[];
@@ -162,6 +165,7 @@ export function BlockEditorRoot<B extends EditorBlock>({
     badges,
     readOnly,
     layoutLocked,
+    modalMenus,
     full,
     noRoom,
     selected,
@@ -269,7 +273,7 @@ function InsertMenu({
   const ctx = useBlockEditor();
   const chose = useRef(false);
   return (
-    <DropdownMenu open={open} onOpenChange={onOpenChange}>
+    <DropdownMenu open={open} onOpenChange={onOpenChange} modal={ctx.modalMenus}>
       <DropdownMenuTrigger asChild>{trigger}</DropdownMenuTrigger>
       <DropdownMenuContent
         align={align}
@@ -470,7 +474,7 @@ function BlockCard({
           </div>
         ) : null}
         {fixed ? null : (
-          <DropdownMenu>
+          <DropdownMenu modal={ctx.modalMenus}>
             <DropdownMenuTrigger asChild>
               <button type="button" className={cn(buttonVariants({ variant: "ghost", size: "icon" }), !Tools && "ml-auto", "h-8 w-8")} aria-label={`Actions for ${kind.label}, block ${index + 1}`}>
                 <MoreHorizontal className="h-4 w-4" />

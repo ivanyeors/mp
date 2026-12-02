@@ -36,7 +36,7 @@ export function splitRow(line: string): string[] {
 export function fromDocsMarkdown(text: string): string {
   const lines = text
     .replace(/\r\n?/g, "\n")
-    .replace(/\\([\\`*_{}[\]()#+\-.!|>~<=])/g, "$1")
+    .replace(/\\([\\`*_{}[\]()#+\-.!|>~<=:])/g, "$1")
     .split("\n")
     .map((line) => (line.trim() === "" ? "" : line.replace(/\s+$/, "")));
   const kept: string[] = [];

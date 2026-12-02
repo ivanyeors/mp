@@ -1,4 +1,6 @@
 import Image from "next/image";
+import { SectionElements } from "./section-elements";
+import { headingWords, renderableElements } from "@/lib/page-builder/elements";
 import type { LandingSection, CustomTextImageContent } from "@/lib/types/landing-sections";
 
 interface CustomTextImageSectionProps {
@@ -7,9 +9,9 @@ interface CustomTextImageSectionProps {
 
 export function CustomTextImageSection({ section }: CustomTextImageSectionProps) {
   const c = section.content as CustomTextImageContent;
-  const title = c.title ?? "Untitled Section";
+  const elements = renderableElements(c.elements);
+  const title = headingWords(elements) ?? "Untitled Section";
   const alt = c.alt ?? title;
-  const description = c.description ?? "";
   const image = c.image ?? "";
   const flip = c.flip ?? false;
 
@@ -17,10 +19,11 @@ export function CustomTextImageSection({ section }: CustomTextImageSectionProps)
     <section className="relative">
       <div className="mx-auto w-full max-w-6xl px-4 py-12 md:py-16">
         <div className={`grid grid-cols-1 gap-10 md:grid-cols-2 md:items-center ${flip ? "direction-rtl" : ""}`}>
-          <div className={`space-y-4 ${flip ? "md:order-2" : ""}`}>
-            <h2 className="text-3xl font-semibold tracking-tight md:text-4xl">{title}</h2>
-            {description && (
-              <p className="text-muted-foreground leading-relaxed">{description}</p>
+          <div className={flip ? "md:order-2" : undefined}>
+            {elements.length > 0 ? (
+              <SectionElements elements={elements} look="column" />
+            ) : (
+              <h2 className="text-3xl font-semibold tracking-tight md:text-4xl">{title}</h2>
             )}
           </div>
 
