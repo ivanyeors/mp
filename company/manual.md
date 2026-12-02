@@ -14,7 +14,7 @@ Google Doc "00 Agent Manual".
 
 Mpillow (Mellow Life Pte Ltd, UEN 201632366W) makes custom-fitted modular
 pillows and bolsters, sold online direct to consumers in Singapore only.
-Showroom: 18 Sin Ming Lane, #08-83, Singapore 573960. New website
+Showroom: 22 Sin Ming Lane, #08-83, Midview City, Singapore 573969. New website
 custom.mpillow.com replaces the Shopify store on mpillow.com in Dec 2026.
 
 You report to Agent 0 (CEO / Chief of Staff), who reports to the founder.
