@@ -25,6 +25,7 @@ import { PageFaqSection } from "@/components/page-faq/page-faq-section";
 
 import type { LandingRatings } from "@/lib/seo/review-aggregate";
 import { resolveContentLocale } from "@/lib/page-builder/locale";
+import { withSectionElements } from "@/lib/page-builder/elements";
 
 export interface LandingSectionProps {
   section: LandingSectionType;
@@ -41,7 +42,7 @@ export interface LandingSectionProps {
 }
 
 export function LandingSection({
-  section: stored,
+  section: saved,
   messages,
   locale,
   images,
@@ -49,6 +50,7 @@ export function LandingSection({
   landingRatings,
   preview = false,
 }: LandingSectionProps) {
+  const stored = { ...saved, content: withSectionElements(saved.section_type, saved.content) };
   const section: LandingSectionType = {
     ...stored,
     content: resolveContentLocale(stored.content, locale),
@@ -129,7 +131,7 @@ export function LandingSection({
       return <FeaturedProductsSection section={section} locale={locale} />;
 
     case "shop_cta":
-      return <ShopCtaSection section={section} locale={locale} messages={messages} />;
+      return <ShopCtaSection section={section} />;
 
     case "faq":
       // ponytail: content {} — Q&A owned by Page FAQ store (`home`)

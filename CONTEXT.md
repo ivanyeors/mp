@@ -1090,10 +1090,21 @@ back to its i18n message, and images fall back to the `landing_*` **site_setting
 default. Built-in types are seeded and cannot be deleted or re-slugged (their components branch on
 `slug`, and the slug is also the journey-analytics anchor); custom types can be added, renamed and
 removed. Edited in the **Admin Panel** under Landing Site → Page Builder.
+Some types also hold a list of **Section elements** (ADR 0060).
 _Avoid_: bare **Section** (that is an Mpillow filling compartment — `left | center | right`); "block"
-(the landing page has no block model — a section is its smallest unit; an **Email block** is part
-of an **Email campaign**); **Product section template** (the learn-more slide-in primitive, a
-different catalog)
+(the parts inside a section are **Section elements**; an **Email block** is part of an **Email
+campaign**); **Product section template** (the learn-more slide-in primitive, a different catalog)
+
+**Section element**:
+One typed part inside a **Landing section** whose type has an element slot: eyebrow, heading, text,
+bullet list or button, from a list in code. **Staff** add, remove, duplicate, reorder and edit them
+in the Page Builder; code owns how each kind looks, so a button has a label, a link and one of three
+styles and nothing else. Stored in order as `content.elements`, with words per language like any
+other landing override, so drafts, **Publish** and **Publish snapshots** carry them unchanged. An
+element with no words in the visitor's language is left out. A section saved before elements reads
+its old fixed fields as the equivalent elements until it is next saved. ADR 0060.
+_Avoid_: "block" (an **Email block**), "component", "widget"; a style, colour or size per element;
+an HTML element (there is none, on purpose); elements on a section type with no slot
 
 **Section draft**:
 A pending, unpublished edit to one **Landing section**, held in nullable draft columns on that same

@@ -53,6 +53,7 @@ export interface TextImageContent {
   title?: string;
   description?: string;
   flip?: boolean;
+  elements?: unknown;
 }
 
 export interface MarqueeContent {
@@ -116,9 +117,8 @@ export interface ExploreContent {
 export interface CustomTextImageContent {
   image?: string;
   alt?: string;
-  title?: string;
-  description?: string;
   flip?: boolean;
+  elements?: unknown;
 }
 
 export interface CustomFullWidthImageContent {
@@ -135,6 +135,7 @@ export interface CustomVideoContent {
 export interface CustomRichTextContent {
   body?: string;
   title?: string;
+  elements?: unknown;
 }
 
 export interface FeaturedProductsContent {
@@ -145,10 +146,7 @@ export interface FeaturedProductsContent {
 
 export interface ShopCtaContent {
   image?: string;
-  title?: string;
-  subtitle?: string;
-  buttonLabel?: string;
-  buttonUrl?: string;
+  elements?: unknown;
 }
 
 export interface DeliveryEstimatorContent {

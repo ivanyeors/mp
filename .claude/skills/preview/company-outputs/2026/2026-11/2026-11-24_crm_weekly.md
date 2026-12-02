@@ -30,7 +30,7 @@ flowchart LR
 
 ## Decisions for Ivan (max 3)
 
-- crm-2026-11-1: Add a "fit check sent" date to orders so follow-ups can be measured? | Options: A: add the field / B: keep counting by hand | Recommend: A | Why: crm-1 stays "Not measured" without it | Impact: SGD 0 | Reversible: yes | Decide by: 1 Dec 2026 | Draft: none
+- crm-2026-11-1: Add a "fit check sent" date to orders so follow-ups can be measured? | Options: A: add the field / B: keep counting by hand | Recommend: A | Why: crm-1 stays "Not measured" without it | Impact: SGD 0 | Reversible: yes | Decide by: 1 Dec 2026 | Draft: https://docs.google.com/document/d/1sampleFitCheckFieldProposalDraft0000000000000/edit
 
 ## Drafts awaiting approval
 

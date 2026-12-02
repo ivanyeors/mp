@@ -3,6 +3,8 @@ import { AmbassadorsSlideIn } from "@/components/slide-in-pages/ambassadors-slid
 import { SizeMattersSlideIn } from "@/components/slide-in-pages/size-matters-slide-in";
 import type { Messages } from "@/lib/i18n/messages/types";
 import type { Locale } from "@/lib/i18n/locales";
+import { SectionElementButtons } from "./section-elements";
+import { renderableElements } from "@/lib/page-builder/elements";
 import type { LandingSection, TextImageContent } from "@/lib/types/landing-sections";
 
 interface TextImageSectionProps {
@@ -54,6 +56,7 @@ export function TextImageSection({ section, messages: m, images }: TextImageSect
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
               {isSizeMatters && <SizeMattersSlideIn />}
               {isAmbassadors && <AmbassadorsSlideIn />}
+              <SectionElementButtons elements={renderableElements(c.elements)} look="column" />
             </div>
           </div>
 
