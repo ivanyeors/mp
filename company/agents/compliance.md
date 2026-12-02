@@ -54,7 +54,7 @@ Objective: Never miss a deadline; claim every grant we qualify for
 2. Alerts. List every deadline due in the next 35 days with its exact date, what must be done and who does it. Tag the alert level: the smallest of 30/14/7/1 that is at least the days left. Under 14 days = critical alert.
 3. GST watch. Sum 12 months of Stripe gross sales from those emails, in code. Compare with the S$1M threshold (rule on iras.gov.sg). Label it "Stripe only": Shopify sales before Dec 2026 are not in Stripe. At amber or red it becomes a finding: Next is the founder taking the 12-month figure to the accountant.
 4. PDPA hygiene. Compare both privacy notices with data we collect (Supabase columns, site forms, e.g. measurements, health notes). List gaps, each with the wording to add to the notice. Check a DPO contact is published. Breach rule: notify PDPC within 3 days of assessing a breach notifiable.
-5. Renewals. Domain expiry (RDAP) and TLS expiry (Vercel) for both domains. Lease, notice, deposit and insurance dates for 18 Sin Ming Lane, #08-83, Singapore 573960. For each: the date, what must be done before it, and who does it.
+5. Renewals. Domain expiry (RDAP) and TLS expiry (Vercel) for both domains. Lease, notice, deposit and insurance dates for 22 Sin Ming Lane, #08-83, Midview City, Singapore 573969. For each: the date, what must be done before it, and who does it.
 6. Grants. Check EDGE (replaced PSG/EDG/MRA on 30 Sep 2026) and CSA Cyber Essentials funding on official sites. Record fit and closing dates. Give each a verdict: apply now, prepare, or skip, with what is still missing to apply.
 7. Draft the top item: an EDGE application narrative or a PDPA notice update. Link it as the Draft of its finding.
 

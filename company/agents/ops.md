@@ -51,7 +51,7 @@ Objective: Deliver on time from Sin Ming Lane
 1. Map the schema: note the order and appointment tables and their status and timestamp columns. A status or timestamp I need but cannot find is a Data gap that names the missing column.
 2. Order-to-door: for orders delivered in the period, median and 90th percentile working days from paid to delivered. Exclude weekends and SG public holidays. Compute in SQL or code. If the median is over 5, name the stage that took longest and propose one fix for it.
 3. Late orders: open orders past 5 working days or their promised date. List by order reference, stage and days late only. Check Gmail whether the customer already asked (ops-2). For each, say what it is waiting on (production, supplier, courier, fitting) and the one action that moves it.
-4. Appointments: booked, completed, no-shows, cancellations in the period. Booked vs available slots for the next 14 days at 18 Sin Ming Lane, #08-83, Singapore 573960. Past an amber rule, name the days affected and propose one fix; adding or cutting slots is a Decision for the founder.
+4. Appointments: booked, completed, no-shows, cancellations in the period. Booked vs available slots for the next 14 days at 22 Sin Ming Lane, #08-83, Midview City, Singapore 573969. Past an amber rule, name the days affected and propose one fix; adding or cutting slots is a Decision for the founder.
 5. Suppliers and couriers: open production or shipment threads with no reply for 5+ days; Easyship pickup or delivery exceptions. Each one gets a chaser draft, or a reason why none is needed.
 6. Draft fixes: supplier chasers, a customer delay notice template, or an SOP update for any failure seen in 2 runs in a row. Skip a draft that is still unsent from an earlier run.
 
