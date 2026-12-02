@@ -119,6 +119,14 @@ assert.deepEqual(breakdown.members.map((m) => m.count), [3, 2, 1]);
 assert.equal(breakdown.members[0]!.sharePct, 50);
 assert.equal(buildGroupDetail("pages", [["/x", 0]]).members.length, 0);
 assert.equal(buildGroupDetail("pages", []).total, 0);
+const long = buildGroupDetail(
+  "pages",
+  ["/a", "/b", "/c", "/d", "/e", "/f", "/g"].map((p, i) => [p, 10 - i] as const),
+);
+assert.deepEqual(long.members.map((m) => m.label), ["/a", "/b", "/c", "/d", "/e"]);
+assert.equal(long.memberCount, 7);
+assert.equal(long.total, 49);
+assert.equal(long.members[0]!.sharePct, 20);
 
 const laid = layoutJourneyGraph(one.nodes, one.edges, 640, 400);
 const entryX = laid

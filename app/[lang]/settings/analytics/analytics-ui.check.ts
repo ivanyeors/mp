@@ -13,8 +13,9 @@ const tabs = readFileSync(join(dir, "tabs.ts"), "utf8");
 
 assert.match(page, /requireAdminPage\("analytics"/);
 assert.match(actions, /assertAdmin\("analytics"\)/);
-assert.equal((actions.match(/assertAdmin\("analytics"\)/g) ?? []).length, 5);
+assert.equal((actions.match(/assertAdmin\("analytics"\)/g) ?? []).length, 6);
 assert.match(actions, /getProspectJourneyTransitions/);
+assert.match(actions, /getProspectJourneyFlow/);
 assert.match(actions, /getProspectJourneyNodeDetail/);
 assert.match(actions, /expandPath/);
 assert.match(actions, /loadPageTransitionsFromDb/);
@@ -25,7 +26,11 @@ assert.match(client, /<TabsContent value="sales"[\s\S]*?<SalesTab/);
 assert.match(client, /<TabsContent value="stock"[\s\S]*?<StockTab/);
 assert.match(client, /function StockTab[\s\S]*?Inventory movement[\s\S]*?<ProductConfigurationCard/);
 assert.match(client, /function CustomersTab[\s\S]*?Results[\s\S]*?<DropOffReasonsCard/);
-assert.match(client, /<TabsContent value="traffic"[\s\S]*?<SearchVisibilityCard[\s\S]*?<ProspectJourneyCard/);
+assert.match(client, /<TabsContent value="traffic"[\s\S]*?<SearchVisibilityCard[\s\S]*?<ProspectJourney /);
+const journey = readFileSync(join(dir, "ProspectJourney.tsx"), "utf8");
+assert.match(journey, /useState<JourneyView>\("flow"\)/);
+assert.match(journey, /<ProspectFlowCard/);
+assert.match(journey, /<ProspectJourneyCard/);
 
 assert.match(sales, /Cost coverage/);
 

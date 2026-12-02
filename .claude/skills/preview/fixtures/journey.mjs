@@ -6,6 +6,12 @@
 // Converted Visits name Orders from fixtures/analytics.mjs (`ord_0052` on are
 // its last three months), so the funnel's revenue is those Orders' totals.
 //
+// Each Visit also browses on from its landing page (Analytics → Traffic →
+// Prospect journey): a seeded walk over BROWSE, a page view every minute or so,
+// and a Drop-off on its last page once it is more than a day old. The walk has
+// its own generator so the draws above (who pays, from where) stay as they were,
+// and it only opens a configurator for a Visit already marked as opening one.
+//
 // Scenarios: "empty-sales" has no Orders, so no Visit converts. "entry-told"
 // adds a Result on which the sample Customer said how they heard of us.
 
@@ -44,10 +50,29 @@ const SOURCES = [
 const LANDINGS = ["/", "/", "/mp-config", "/shop", "/blog/how-to-choose-a-pillow", "/mbolster-config"];
 const TOTAL_WEIGHT = SOURCES.reduce((t, [w]) => t + w, 0);
 
+// page -> [chance the Visit ends here, the pages it may go to next (repeats weigh more)].
+const BROWSE = {
+  "/": [0.5, ["/explore", "/explore", "/explore", "/shop", "/blog/how-to-choose-a-pillow", "/appointments", "/faq", "/our-partners"]],
+  "/explore": [0.42, ["/shop", "/shop", "/appointments", "/guides/custom-pillow", "/", "/faq"]],
+  "/shop": [0.45, ["/explore", "/", "/faq", "/support", "/mp-care", "/shipping-refund-policies"]],
+  "/blog/how-to-choose-a-pillow": [0.6, ["/blog/side-sleeper-neck-pain", "/explore", "/", "/guides/custom-pillow"]],
+  "/blog/side-sleeper-neck-pain": [0.6, ["/blog/how-to-choose-a-pillow", "/explore", "/shop"]],
+  "/guides/custom-pillow": [0.45, ["/explore", "/appointments", "/shop"]],
+  "/appointments": [0.65, ["/", "/our-partners", "/faq"]],
+  "/faq": [0.55, ["/support", "/shop", "/shipping-refund-policies", "/"]],
+  "/support": [0.7, ["/faq", "/"]],
+  "/our-partners": [0.6, ["/appointments", "/"]],
+  "/mp-care": [0.7, ["/shop", "/faq"]],
+  "/shipping-refund-policies": [0.7, ["/shop", "/faq"]],
+  "/mp-config": [0.6, ["/explore", "/faq", "/appointments"]],
+  "/mbolster-config": [0.6, ["/explore", "/shop", "/faq"]],
+};
+
 const uuid = (kind, n) => `00000000-0000-4000-${kind}-${String(n).padStart(12, "0")}`;
 
 export default function journey({ scenario, now }) {
   const r = rng(113);
+  const walk = rng(271);
   const ago = (days) => new Date(now.getTime() - days * 86400e3).toISOString();
   const pick = () => {
     let x = r() * TOTAL_WEIGHT;
@@ -77,11 +102,21 @@ export default function journey({ scenario, now }) {
   let event = 1;
   const addVisit = (id, visitorId, days, fields, landing, configurator) => {
     const started_at = ago(days);
-    analytics_visits.push({ ...blank, id, visitor_id: visitorId, started_at, landing_path: landing, ...fields });
-    const view = (path) =>
-      analytics_events.push({ id: uuid("e000", event++), visit_id: id, visitor_id: visitorId, type: "page_view", path, section_id: null, occurred_at: started_at });
-    view(landing);
-    if (configurator && !/config/.test(landing)) view("/mp-config");
+    const pages = [landing];
+    while (pages.length < 7) {
+      const [ends, next] = BROWSE[pages[pages.length - 1]];
+      if (walk() < ends) break;
+      pages.push(next[Math.floor(walk() * next.length)]);
+    }
+    if (configurator && !pages.some((path) => /config/.test(path))) pages.push("/mp-config");
+    if (fields.converted_order_id) pages.push("/shop/checkout");
+    let at = new Date(started_at).getTime();
+    for (const path of pages) {
+      analytics_events.push({ id: uuid("e000", event++), visit_id: id, visitor_id: visitorId, type: "page_view", path, section_id: null, occurred_at: new Date(at).toISOString() });
+      at += 20e3 + walk() * 90e3;
+    }
+    const ended = days > 1 ? { ended_at: new Date(at + 30 * 60e3).toISOString(), drop_off_path: pages[pages.length - 1] } : {};
+    analytics_visits.push({ ...blank, id, visitor_id: visitorId, started_at, landing_path: landing, ...ended, ...fields });
   };
 
   for (let n = 1; n <= 1400; n++) {

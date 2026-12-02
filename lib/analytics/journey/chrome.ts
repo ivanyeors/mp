@@ -29,9 +29,12 @@ export type ExitSectionRow = {
 
 export type OutboundTransition = { to: string; count: number };
 
+export const GROUP_DETAIL_TOP = 5;
+
 export type JourneyGroupDetail = {
   kind: "pages" | "sources";
   total: number;
+  memberCount: number;
   members: { label: string; count: number; sharePct: number }[];
 };
 
@@ -43,12 +46,13 @@ export function buildGroupDetail(
   const total = rows.reduce((sum, [, count]) => sum + count, 0);
   const members = rows
     .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+    .slice(0, GROUP_DETAIL_TOP)
     .map(([label, count]) => ({
       label,
       count,
       sharePct: total > 0 ? Math.round((count / total) * 100) : 0,
     }));
-  return { kind, total, members };
+  return { kind, total, memberCount: rows.length, members };
 }
 
 export type JourneyRoute = { pathSeq: string[]; count: number };

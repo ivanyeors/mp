@@ -113,7 +113,7 @@ const client = readFileSync(
   "utf8",
 );
 const trafficTab = client.match(/<TabsContent value="traffic"[\s\S]*?<\/TabsContent>/)?.[0] ?? "";
-assert.match(trafficTab, /<ProspectJourneyCard\b/);
+assert.match(trafficTab, /<ProspectJourney\b/);
 const stockTab = client.match(/function StockTab\([\s\S]*?(?=\nfunction )/)?.[0] ?? "";
 assert.match(stockTab, /<ProductConfigurationCard\b/);
 
