@@ -30,6 +30,7 @@ import {
   type EntryFeed,
 } from "./entry-nodes";
 import { attachDropOffSink, DROP_OFF_NODE } from "./drop-off-sink";
+import { collectFlowPaths, type FlowPaths, type FlowVisit } from "./flow";
 import { collapseJourneyPath, isGroupedPath } from "./path-groups";
 import {
   buildReentryEdges,
@@ -790,4 +791,53 @@ export async function loadNodeDetailFromDb(
 ): Promise<NodeDetail> {
   const [r] = await loadNodeDetailsFromDb(db, { ...opts, paths: [opts.path] });
   return { detail: r!.detail, groupDetail: r!.groupDetail, convertedDetail: r!.convertedDetail };
+}
+
+type JourneyFlowOptions = JourneyFilters & {
+  visitorCohort?: VisitorCohort | null;
+  includeConverted?: boolean;
+  groupPaths?: boolean;
+};
+
+export async function loadJourneyFlowFromDb(
+  db: SupabaseClient,
+  opts: JourneyFlowOptions,
+): Promise<FlowPaths> {
+  const rows = await fetchJourneyRows(db, opts);
+  const groupPath = opts.groupPaths === false ? (path: string) => path : collapseJourneyPath;
+
+  const prospects = rows.visits.filter((v) => isProspectVisit(v.converted_order_id));
+  const cohortIds = filterVisitIdsByCohort(
+    prospects.map(rowToVisitMeta),
+    rows.history.map(rowToVisitMeta),
+    opts.visitorCohort ?? null,
+  );
+  const inCohort = cohortIds ? new Set(cohortIds) : null;
+  const visits: FlowVisit[] = prospects
+    .filter((v) => !inCohort || inCohort.has(v.id))
+    .map((v) => ({
+      id: v.id,
+      entrySource: v.entry_source,
+      outcome: v.ended_at && v.drop_off_path ? "dropoff" : "open",
+    }));
+
+  let pageViews = rows.pageViews;
+  if (opts.includeConverted) {
+    const converted = rows.visits.filter((v) => !isProspectVisit(v.converted_order_id));
+    if (converted.length > 0) {
+      pageViews = [...pageViews, ...(await rows.converted()).pageViews];
+      for (const v of converted) {
+        visits.push({ id: v.id, entrySource: v.entry_source, outcome: "converted" });
+      }
+    }
+  }
+
+  return collectFlowPaths(
+    visits,
+    pageViews.map((row) => ({
+      visitId: row.visit_id,
+      path: groupPath(row.path),
+      occurredAt: row.occurred_at,
+    })),
+  );
 }

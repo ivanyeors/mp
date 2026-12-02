@@ -411,6 +411,7 @@ export type JourneyNodeDetail = {
 export type JourneyGroupDetail = {
   kind: "pages" | "sources";
   total: number;
+  memberCount: number;
   members: { label: string; count: number; sharePct: number }[];
 };
 export type JourneyConvertedDetail = {
@@ -560,3 +561,65 @@ export async function getProspectJourneyNodeDetails(input: {
   }
 }
 
+
+export type JourneyFlowPath = {
+  source: string;
+  pages: string[];
+  cut: boolean;
+  outcome: "dropoff" | "converted" | "open";
+  count: number;
+};
+
+export async function getProspectJourneyFlow(input: {
+  from: string;
+  to: string;
+  entrySource?: string | null;
+  visitorCohort?: "new" | "returning" | null;
+  countries?: string[] | null;
+  includeConverted?: boolean;
+  groupPaths?: boolean;
+}): Promise<
+  | {
+      ok: true;
+      visits: number;
+      fromEntry: JourneyFlowPath[];
+      toExit: JourneyFlowPath[];
+      entrySources: string[];
+      countries: string[];
+    }
+  | { ok: false; error: string }
+> {
+  await assertAdmin("analytics");
+  try {
+    const [{ loadJourneyFlowFromDb }, { readJourneyFacets }] = await Promise.all([
+      import("@/lib/analytics/journey/aggregates"),
+      import("@/lib/analytics/journey/cached"),
+    ]);
+    const countries = (input.countries ?? []).map((c) => c.trim()).filter(Boolean);
+    const [flow, facets] = await Promise.all([
+      loadJourneyFlowFromDb(supabaseAdmin(), {
+        from: input.from,
+        to: input.to,
+        entrySource: input.entrySource?.trim() || null,
+        visitorCohort:
+          input.visitorCohort === "new" || input.visitorCohort === "returning"
+            ? input.visitorCohort
+            : null,
+        countries: countries.length > 0 ? countries : null,
+        includeConverted: input.includeConverted === true,
+        groupPaths: input.groupPaths !== false,
+      }),
+      readJourneyFacets(),
+    ]);
+    return {
+      ok: true,
+      visits: flow.visits,
+      fromEntry: flow.fromEntry,
+      toExit: flow.toExit,
+      entrySources: facets.entrySources,
+      countries: facets.countries,
+    };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "Failed to load journey" };
+  }
+}

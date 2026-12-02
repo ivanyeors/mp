@@ -73,3 +73,30 @@ Rejected: storing first touch on the Customer (a later merge would leave it stal
 column on Orders (the Customer or email already finds the Visitor, for Results as well as shop
 orders); reading ad platforms' APIs for spend (a separate, larger piece, not needed to map entry
 points).
+
+## Amendment (2026-12-02): a step Flow is the default view; the unique-node graph is the Page map
+
+Decision 4 chose a unique-node graph over a Sankey so that a loop reuses one node. On real
+traffic that shape hid what the section exists to show (owner, 2026-12-02). With one node per
+page every page links to most others, a page's column is its longest path from an entry, and the
+Drop-off sink takes an edge from every page: where Visits start, where they end and what share
+leaves at a page could not be read off the canvas. Now (PRD-prospect-journey-analytics slice 17):
+
+- **Prospect journey opens on Flow**: one column per step of a **Visit**, read *From entry*
+  (Entry source → Landing page → 2nd page …) or *To exit* (… → Last page → Outcome). A page a
+  Visit returns to appears again in the later column. That is the duplication decision 4
+  rejected, accepted here on purpose: a column is a moment in the Visit, so inflow, outflow and
+  **Drop-off** at that moment are the bar itself.
+- **A column shows its top 5 and folds the rest into Other.** An expanded node, in either view,
+  lists its top 5 with shares.
+- **Following a bar uses whole routes.** The aggregate keeps each distinct Visit route (up to 6
+  steps from each end), so the highlight is the Visits that passed through the bar, not a guess
+  from page-to-page counts.
+- **The unique-node graph stays, as Page map.** Loops on one node, dashed re-entry, colour by
+  country, **Section dive** and **Expanded node** dig-in are read there. Decision 5 holds in both
+  views: Prospects by default, Converted behind Include converted.
+
+Rejected: a circular Sankey that keeps one node per page (its return bands are the same web of
+edges, drawn thicker); deleting the Page map (sections, dwell and returns have no place in Flow
+yet); a funnel of fixed stages (it needs someone to decide the stages, and hides the routes
+nobody planned for).
