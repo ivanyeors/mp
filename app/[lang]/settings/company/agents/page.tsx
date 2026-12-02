@@ -1,7 +1,7 @@
 import { requireAdminPage } from "@/lib/auth/admin";
 import { loadDone } from "@/lib/company/done";
 import { draftRef } from "@/lib/company/items";
-import { loadOutputs, readOutput } from "@/lib/company/load";
+import { loadOutputs, loadSpend, readOutput } from "@/lib/company/load";
 import { fleetRatios, networkLayout, outcomeCounts, reportsByTeam, runLanes, teamsOf } from "@/lib/company/insights";
 import { buildOverview, okrTree, type Output } from "@/lib/company/overview";
 import type { Report } from "@/lib/company/report";
@@ -16,6 +16,7 @@ import { AgentSheet } from "./interactive";
 import { Okrs } from "./okrs";
 import { OrgChart, type Flags } from "./org-chart";
 import { Pulse } from "./pulse";
+import { Spend } from "./spend";
 
 export const runtime = "nodejs";
 
@@ -26,7 +27,7 @@ export default async function AgentsPage({
   searchParams,
 }: {
   params: Promise<{ lang: string }>;
-  searchParams: Promise<{ agent?: string | string[]; file?: string | string[] }>;
+  searchParams: Promise<{ agent?: string | string[]; file?: string | string[]; spend?: string | string[] }>;
 }) {
   const { lang } = await params;
   const locale: Locale = isSupportedLocale(lang) ? lang : DEFAULT_LOCALE;
@@ -54,7 +55,7 @@ export default async function AgentsPage({
   const selected = views.get(one(query.agent) ?? "") ?? null;
   const fileId = one(query.file);
   const shown: Output | null = selected ? (selected.outputs.find((o) => o.file.id === fileId) ?? selected.latest ?? null) : null;
-  const content = shown ? await readOutput(shown.file) : null;
+  const [content, spend] = await Promise.all([shown ? readOutput(shown.file) : null, ok ? loadSpend(outputs.files) : null]);
   const chain: string[] = [];
   for (let id = selected?.agent.parent ?? null; id; id = views.get(id)?.agent.parent ?? null) chain.unshift(names.get(id) ?? id);
   const outputCount = ok ? outputs.files.filter((f) => !f.folder.startsWith("_company")).length : 0;
@@ -87,6 +88,7 @@ export default async function AgentsPage({
         ) : null}
         <OrgChart root={root} views={views} selected={selected?.agent.id ?? null} flags={flags} outputCount={outputCount} copies={overview.copies} driveOk={drive} />
         <NeedsYou decisions={overview.decisions} alerts={overview.alerts} drafts={overview.drafts.filter((d) => !done.has(draftRef(d.agent, d.text)))} who={{ names, health: new Map(overview.agents.map((v) => [v.agent.id, v.health])) }} />
+        {ok ? <Spend spend={spend} month={one(query.spend)} names={names} /> : null}
         <Activity feed={overview.feed} names={names} charts={{ days, teams, lanes: runLanes(overview.agents, teamOf, now), outcomes: outcomeCounts(overview.agents, now), now }} />
       </div>
       {selected ? (

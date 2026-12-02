@@ -29,6 +29,13 @@ Agents/
     2026-11-24_crm_draft_templates.md
 ```
 
+Finance also files one spend ledger a month there,
+`<date>_fin_spend-<YYYY-MM>.csv`: every bill, fee and purchase of that month
+classed as capex or opex (`agents/fin.md`, "Task: Monthly capex and opex
+ledger"). The Agents page draws it as a waterfall chart under "Capex and
+opex" (`lib/company/spend.ts` reads it). Any agent can add to it by listing
+what it saw under "Spend seen" in its own report (`manual.md`, section 5).
+
 Reports from before December 2026 are Google Docs. The Agents page reads both
 kinds straight from Drive and renders the Markdown, tables and Mermaid
 diagrams. Nothing in Drive is copied into this repository.
@@ -82,6 +89,15 @@ instead. That hides it there and writes a row to the Supabase table
 agents read at the start of a run so they stop listing it (`manual.md`,
 section 4d).
 
+Finance's capex and opex ledger has no scheduled task yet, so it is not in
+the `tasks` of `agents/fin.md` (a task there needs its trigger id). To switch
+it on, once the change is merged and synced: create a scheduled task named
+"Monthly capex and opex ledger", schedule `CRON_TZ=Asia/Singapore 43 7 8 * *`,
+with the Gmail and Google Drive connectors and the loader below, adding
+"Follow only the section "Task: Monthly capex and opex ledger" of fin.md."
+Then add it to `tasks` in `agents/fin.md` with its trigger id and
+`loader: drive`, so the page marks a month it misses.
+
 The one exception to the loader is Finance's invoice report: its scheduled task has only the
 Gmail connector, so it cannot read Drive either. Its prompt is the
 "Task: Monthly service invoices to accounts" section of `agents/fin.md`, pasted
@@ -90,7 +106,8 @@ into the scheduled task by the same skill.
 ## The loader
 
 Every other scheduled task's prompt is this, with the agent's name and id
-filled in (Finance's Stripe summary adds which section of `fin.md` to follow):
+filled in (Finance's Stripe summary and its capex and opex ledger each add
+which section of `fin.md` to follow):
 
 ```
 You are Mpillow's agent "<name>" (id: <id>). Your instructions are two Markdown files in Google Drive, copied there from the folder company/ of the repository ivanyeors/mp.

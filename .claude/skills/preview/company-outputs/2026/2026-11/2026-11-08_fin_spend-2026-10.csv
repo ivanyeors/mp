@@ -1,0 +1,20 @@
+month,type,category,item,supplier,date,currency,amount,fx_to_sgd,amount_sgd,source_agent,source,confidence
+2026-10,opex,Software and hosting,Claude subscription,Anthropic,2026-10-03,USD,200.00,1.3120,262.40,fin,Receipt 2291-6034,high
+2026-10,opex,Software and hosting,Workspace seats,Google Workspace,2026-10-01,SGD,86.40,1,86.40,fin,Invoice 5120121077,high
+2026-10,opex,Software and hosting,Hosting,Vercel,2026-10-14,USD,40.00,1.3120,52.48,fin,Invoice VC-92410,high
+2026-10,opex,Software and hosting,Database,Supabase,2026-10-10,USD,25.00,1.3120,32.80,fin,Invoice SB-8102,high
+2026-10,opex,Software and hosting,Reviews widget (yearly),Elfsight,2026-10-22,USD,60.00,1.2913,77.48,fin,Receipt EL-5540,high
+2026-10,opex,Marketing and ads,Agency fee,Marketing (Jun),2026-10-31,SGD,1200.00,1,1200.00,fin,MKT-0033,high
+2026-10,opex,Marketing and ads,Meta ad spend,Marketing (Jun),2026-10-31,SGD,1910.00,1,1910.00,fin,MKT-0033,high
+2026-10,opex,Marketing and ads,TikTok ad spend,Marketing (Jun),2026-10-31,SGD,410.00,1,410.00,fin,MKT-0033,high
+2026-10,opex,Marketing and ads,SEO service,42Metrics,2026-10-15,SGD,872.00,1,872.00,fin,INV-2026-107,high
+2026-10,opex,Shipping and delivery,Shipping labels (5 weeks),Easyship,2026-10-30,SGD,601.20,1,601.20,fin,INSG202613804,high
+2026-10,opex,Payment and marketplace fees,Stripe fees,Stripe,2026-10-31,SGD,312.75,1,312.75,fin,Stripe summary - October 2026,high
+2026-10,opex,Payment and marketplace fees,Seller fees,Lazada,2026-10-31,SGD,176.30,1,176.30,fin,Tax invoice Oct,high
+2026-10,opex,Professional services,Bookkeeping,Accountant,2026-10-20,SGD,450.00,1,450.00,fin,Receipt A-144,high
+2026-10,opex,Professional services,Ad-hoc: product photos,Freelancer,2026-10-09,SGD,380.00,1,380.00,fin,PayPal 8HK21,medium
+2026-10,opex,People,Job post,MyCareersFuture,2026-10-12,SGD,95.00,1,95.00,talent,2026-11-06_talent_monthly.md,medium
+2026-10,opex,Other opex,Ad-hoc: unclear card charge,Unknown vendor,2026-10-27,SGD,142.00,1,142.00,fin,Receipt 77120,low
+2026-10,capex,Equipment and machines,Handheld 3D scanner,Scanner maker,2026-10-12,SGD,1480.00,1,1480.00,ops,2026-10-19_ops_weekly.md,high
+2026-10,capex,Tooling and moulds,Pillow core mould (deposit),Mould maker,2026-10-21,SGD,2400.00,1,2400.00,supplier,2026-11-04_supplier_monthly.md,medium
+2026-10,capex,Furniture and fittings,Fitting bench,Furniture shop,2026-10-06,SGD,1150.00,1,1150.00,fin,Receipt FB-2210,low

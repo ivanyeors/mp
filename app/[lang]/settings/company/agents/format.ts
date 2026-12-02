@@ -6,6 +6,13 @@ const DAY_YEAR = new Intl.DateTimeFormat("en-SG", { day: "numeric", month: "shor
 const WHEN = new Intl.DateTimeFormat("en-SG", { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit", timeZone: "Asia/Singapore" });
 const TIME = new Intl.DateTimeFormat("en-SG", { hour: "numeric", minute: "2-digit", timeZone: "Asia/Singapore" });
 
+const MONTH = new Intl.DateTimeFormat("en-SG", { month: "short", year: "numeric", timeZone: "UTC" });
+const SGD = new Intl.NumberFormat("en-SG", { maximumFractionDigits: 0 });
+const SGD_SHORT = new Intl.NumberFormat("en-SG", { notation: "compact", maximumFractionDigits: 1 });
+
+export const fmtMonth = (month: string) => MONTH.format(new Date(`${month}-01T00:00:00Z`));
+export const fmtSgd = (value: number) => `${value < 0 ? "−" : ""}SGD ${SGD.format(Math.abs(Math.round(value)))}`;
+export const fmtSgdShort = (value: number) => `${value < 0 ? "−" : ""}${SGD_SHORT.format(Math.abs(value))}`;
 export const fmtDay = (isoDate: string) => DAY.format(new Date(`${isoDate}T00:00:00Z`));
 export const fmtDayYear = (isoDate: string) => DAY_YEAR.format(new Date(`${isoDate}T00:00:00Z`));
 export const fmtWhen = (iso: string) => WHEN.format(new Date(iso));

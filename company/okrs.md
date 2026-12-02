@@ -191,6 +191,13 @@ okrs:
     parent: KR1.2
     baseline: —
     target: '0'
+  - id: fin-4
+    owner: fin
+    level: KR
+    text: Capex and opex ledger filed by the 8th
+    parent: KR1.1
+    baseline: Starts Dec 2026
+    target: 12 of 12 months
   - id: compliance-O
     owner: compliance
     level: Objective

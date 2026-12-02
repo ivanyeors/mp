@@ -3,6 +3,7 @@ import { DriveError } from "@/lib/media-assets/drive";
 import { outputSource, type OutputFile } from "./drive";
 import { latestReports, outputsOf, sgDate } from "./overview";
 import { REPORT_KINDS, parseReport, type Report } from "./report";
+import { parseSpendCsv, spendFiles, type SpendLedger } from "./spend";
 
 export const COMPANY_OUTPUTS_TAG = "company-outputs";
 const RUN_WINDOW_DAYS = 56;
@@ -73,4 +74,18 @@ export async function loadOutputs(feedSize = 20): Promise<Outputs> {
     }),
   );
   return { state: "ok", source: listed.source, files: listed.files, reports, listedAt: listed.listedAt };
+}
+
+export type SpendView = SpendLedger & { files: Record<string, string>; unread: string[] };
+
+export async function loadSpend(files: OutputFile[]): Promise<SpendView> {
+  const picked = [...spendFiles(outputsOf(files))];
+  const texts = await Promise.all(picked.map(([, o]) => readOutput(o.file)));
+  const ledgers = picked.map(([month], i) => (texts[i] === null ? null : parseSpendCsv(texts[i], month)));
+  return {
+    rows: ledgers.flatMap((l) => l?.rows ?? []),
+    skipped: ledgers.reduce((n, l) => n + (l?.skipped ?? 0), 0),
+    files: Object.fromEntries(picked.map(([month, o]) => [month, o.file.id])),
+    unread: picked.filter((_, i) => ledgers[i] === null).map(([month]) => month),
+  };
 }
