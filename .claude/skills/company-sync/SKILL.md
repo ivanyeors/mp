@@ -39,9 +39,7 @@ Drive folders (owner sg@mpillow.com):
 4. Scheduled tasks (`list_triggers`): for every task in an agent's frontmatter
    `tasks` with `loader: drive`, its prompt must be the loader in
    `company/README.md` with that agent's name and id. Fix any
-   that differ with `update_trigger` (prompt only). For `loader: inline`
-   (Finance's invoice report, which has only the Gmail connector), the prompt
-   is that task's section of `agents/fin.md`: paste it with `update_trigger`.
+   that differ with `update_trigger` (prompt only).
    A new agent with no scheduled task yet: ask the user before creating one.
    A task the user created in the claude.ai app (not by an agent) refuses
    `update_trigger`: give the user the loader text to paste into it there.

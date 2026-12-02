@@ -10,7 +10,7 @@ const TaskSchema = z.object({
   name: z.string().min(1),
   trigger: z.string().regex(/^trig_[A-Za-z0-9]+$/),
   schedule: z.string().min(1),
-  loader: z.enum(["drive", "inline"]),
+  loader: z.literal("drive"),
 });
 
 const AgentSchema = z.object({
