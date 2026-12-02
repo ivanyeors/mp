@@ -24,6 +24,7 @@ Tracer-bullet breakdown of the PRD (`../prospect-journey-analytics-prd.md`). Eac
 | 14 | Expanded node dig-in (replace side panel) | AFK | 07, 06/11 | 19 (amended), 7 |
 | 15 | Dig-in viz polish + Section expand on-node chrome | AFK | 14, 06 | 4–5, 19 (viz) |
 | 16 | A customer's first entry point: Visitor→Customer link, platform, first touch | AFK | 05, 10 | 14, 30–31 |
+| 17 | Flow view: step columns from entry and to exit, top 5 and Other, follow a bar | AFK | 07, 10 | 8, 9, 14 |
 
 ## Dependency graph
 

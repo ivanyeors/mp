@@ -30,7 +30,7 @@ import { ANALYTICS_TABS, analyticsTabText, parseAnalyticsTab, type AnalyticsTab 
 
 const CardSkeleton = () => <div className="min-h-[360px] w-full animate-pulse rounded-xl bg-muted" />;
 const ProductConfigurationCard = dynamic(() => import("./ProductConfigurationCard").then((m) => m.ProductConfigurationCard), { ssr: false, loading: CardSkeleton });
-const ProspectJourneyCard = dynamic(() => import("./ProspectJourneyCard").then((m) => m.ProspectJourneyCard), { ssr: false, loading: CardSkeleton });
+const ProspectJourney = dynamic(() => import("./ProspectJourney").then((m) => m.ProspectJourney), { ssr: false, loading: CardSkeleton });
 const SearchVisibilityCard = dynamic(() => import("./SearchVisibilityCard").then((m) => m.SearchVisibilityCard), { ssr: false, loading: CardSkeleton });
 const DropOffReasonsCard = dynamic(() => import("./DropOffReasonsCard").then((m) => m.DropOffReasonsCard), { ssr: false, loading: CardSkeleton });
 const UnsubscribeReasonsCard = dynamic(() => import("./UnsubscribeReasonsCard").then((m) => m.UnsubscribeReasonsCard), { ssr: false, loading: CardSkeleton });
@@ -352,7 +352,7 @@ export default function AnalyticsClient({
         </TabsContent>
         <TabsContent value="traffic" className="grid grid-cols-1 gap-6 pt-4">
           <SearchVisibilityCard />
-          <ProspectJourneyCard from={period.from} to={period.to} />
+          <ProspectJourney from={period.from} to={period.to} />
         </TabsContent>
       </Tabs>
     </div>

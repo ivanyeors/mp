@@ -87,7 +87,7 @@ import {
   timeOnPageBlockH,
 } from "./DigInViz";
 
-type Props = { from: string; to: string };
+type Props = { from: string; to: string; headerExtra?: ReactNode };
 
 const ALL = "__all__";
 const DROP_OFF = "__drop_off__";
@@ -743,9 +743,10 @@ function GroupBreakdown({
 
 function groupTitle(detail: JourneyGroupDetail | null, fallback: string) {
   if (!detail || detail.members.length === 0) return fallback;
-  const n = detail.members.length;
+  const n = detail.memberCount;
   const noun = detail.kind === "sources" ? "source" : "page";
-  return `${n} ${noun}${n === 1 ? "" : "s"} · ${detail.total} visits`;
+  const top = n > detail.members.length ? `Top ${detail.members.length} of ` : "";
+  return `${top}${n} ${noun}${n === 1 ? "" : "s"} · ${detail.total} visits`;
 }
 
 function ExpandedEntryDigIn({
@@ -2132,7 +2133,7 @@ function FilterGroup({
   );
 }
 
-export function ProspectJourneyCard({ from, to }: Props) {
+export function ProspectJourneyCard({ from, to, headerExtra }: Props) {
   const { locale } = useI18n();
   const [rawNodes, setRawNodes] = useState<JourneyTransitionNode[]>([]);
   const [rawEdges, setRawEdges] = useState<JourneyTransitionEdge[]>([]);
@@ -2563,16 +2564,19 @@ export function ProspectJourneyCard({ from, to }: Props) {
     <Card className="gap-0 overflow-hidden py-0">
       <CardHeader className="flex flex-row items-center justify-between gap-2 space-y-0 px-4 py-3">
         <CardTitle className="text-base font-medium">Prospect journey</CardTitle>
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon"
-          onClick={() => void load()}
-          disabled={loading}
-          aria-label="Refresh journey"
-        >
-          <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
-        </Button>
+        <div className="flex items-center gap-1">
+          {headerExtra}
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            onClick={() => void load()}
+            disabled={loading}
+            aria-label="Refresh journey"
+          >
+            <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
+          </Button>
+        </div>
       </CardHeader>
       <CardContent className="p-0">
         {loading ? (
