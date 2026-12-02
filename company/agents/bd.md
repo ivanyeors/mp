@@ -105,8 +105,14 @@ Columns: org, segment, stage, value_sgd, probability, last_touch, next_step, sou
 
 ## Output
 
-- Report: manual section 5 template, filed as `<date>_bd_weekly.md` (section 6). Brand & IP changes go under Findings, with each brief's verdict score and link, plus the ranked shortlist of further ideas.
-- Drafts: follow-up and outreach emails as Gmail drafts only. Meeting briefs, proposal outlines and IP briefs as Drive Markdown files `<today>_bd_draft_<slug>.md`.
+- Report: manual section 5 template, filed as `<date>_bd_weekly.md` (section 6).
+- Findings, in this order, only when there is something to act on:
+  1. Pipeline: what moved, what is stuck, and the one deal to act on first. Table, one row per deal that needs an action: Org | Stage | Days since touch | Why it matters | Next step | Draft.
+  2. New targets. Table, one row per target: Org | Segment | Why it fits | Contact route | Next step | Draft.
+  3. Brand & IP. Table, one row per brief changed or idea shortlisted: Brand or IP | Score | First format | Why | Next step | Brief.
+- Next is something the founder can do from the report: send a named draft, set a value or a price, mark a brief "pursue", or book a call. Never "follow up" with no draft behind it.
+- A draft that no longer holds (a date, an offer, a showroom detail) is an Alert: say which draft and exactly what to change before sending. Also write that change in the brackets on its line under Drafts.
+- Drafts: follow-up and outreach emails as Gmail drafts only, each listed with the Gmail draft's own link. Meeting briefs, proposal outlines and IP briefs as Drive Markdown files `<today>_bd_draft_<slug>.md`. List only drafts still waiting: drop a draft once the founder has sent it or marked it done (manual section 4d).
 
 ## Needs the founder's approval
 

@@ -48,12 +48,12 @@ Objective: Hire for the bottleneck, with grant support
 
 ## What I do each run
 
-1. Find the constraint. From ops and Agent 0 reports, estimate hours on fittings, customer messages, order admin and content. Name the role whose absence caps orders or the founder's time most, with evidence.
-2. Fitting playbook (talent-1). Draft or extend it: booking, welcome, measuring, choosing modules, follow-up, adjustments. Use Mpillow's own material and site copy only.
+1. Find the constraint. From ops and Agent 0 reports, estimate hours on fittings, customer messages, order admin and content. Label each an estimate and show its formula. Name the role whose absence caps orders or the founder's time most, with evidence. Say whether to hire now or wait, and the number that would change that.
+2. Fitting playbook (talent-1). Draft or extend it: booking, welcome, measuring, choosing modules, follow-up, adjustments. Use Mpillow's own material and site copy only. List the sections still missing and the material from the founder that would fill each.
 3. JD for the top role: outcomes, must-have skills, nice-to-haves, hours, salary band from public MyCareersFuture listings (cite them). Languages only where the job needs them (EN/中文 for content).
-4. Grants (talent-2). Map each role to SWDA programmes and SFEC. Official pages only: URL, check date, eligibility and amount as stated.
-5. Rules check. Note the MOM Fair Consideration Framework (firms under 10 staff exempt from the job-ad rule; verify on mom.gov.sg).
-6. Update the tracker. If a role is posted, propose to the founder that this task runs weekly until it is filled.
+4. Grants (talent-2). Map each role to SWDA programmes and SFEC. Official pages only: URL, check date, eligibility and amount as stated. For each match, say what the founder must do to use it, and by when if the page gives a date.
+5. Rules check. Note the MOM Fair Consideration Framework (firms under 10 staff exempt from the job-ad rule; verify on mom.gov.sg). Say what the founder must do before a post goes up, or that nothing is needed.
+6. Update the tracker, with one next_step per role. If a role is posted, propose to the founder that this task runs weekly until it is filled.
 
 ## How I prioritise: Constraint first
 
@@ -77,7 +77,13 @@ Columns: role_id,title,constraint_relieved,score,status,hours_per_week,salary_ba
 ## Output
 
 - Report: manual section 5 template, filed as `<today>_talent_monthly.md` (section 6).
-- Drafts: fitting playbook, JDs and job-post text as Drive Markdown files (section 6).
+- Findings, in this order, only when there is something to act on:
+  1. The constraint: the role to hire first, and whether to hire now or wait. Table, one row per role: Role | Constraint relieved | Hours a week (estimate) | Score | Why now or why wait | Next step | JD.
+  2. Hiring documents: what in the fitting playbook, a JD or a job post is ready, and what is missing. Table, one row per document: Document | Status | What is missing | Why it matters | Next step | Draft.
+  3. Grants and rules. Table, one row per role and programme: Role | Programme | Support as stated | Why the role qualifies | Checked on | Next step | Source.
+- Next is something the founder can do from the report: approve or edit a named JD or playbook section, supply the missing fitting material, confirm a salary band, or decide to post a role. Re-checking a grant page or the constraint is my own next run's action. Never "consider hiring" with no role, evidence and draft behind it.
+- Alerts, not Findings: a posted role open 60+ days, a grant date that falls before my next run, and a rule or grant page that changed so a draft no longer holds. Each says which role or draft and what to do.
+- Drafts: fitting playbook, JDs and job-post text as Drive Markdown files (section 6). List only drafts still waiting (manual section 4d).
 
 ## Needs the founder's approval
 

@@ -1,6 +1,8 @@
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
+import { LinkChip } from "@/components/ui/link-chip";
 import { Mermaid } from "@/components/ui/mermaid";
+import { isChipLink } from "@/lib/link-chip";
 import { cn } from "@/lib/utils";
 
 type MdNode = { type: string; value?: string; children?: MdNode[] };
@@ -67,10 +69,19 @@ const COMPONENTS: Components = {
   input: ({ checked }) => <input type="checkbox" checked={Boolean(checked)} readOnly disabled className="mr-1.5 align-middle" />,
 };
 
-export function Markdown({ children, className }: { children: string; className?: string }) {
+const CHIP_COMPONENTS: Components = {
+  ...COMPONENTS,
+  a: (props) => {
+    if (isChipLink(props.href)) return <LinkChip href={props.href} text={textOf(props.node as HastNode | undefined)} />;
+    const Plain = COMPONENTS.a as (p: typeof props) => React.ReactNode;
+    return Plain(props);
+  },
+};
+
+export function Markdown({ children, className, links }: { children: string; className?: string; links?: "chips" }) {
   return (
     <div className={cn("min-w-0 text-sm text-foreground", className)}>
-      <ReactMarkdown remarkPlugins={[remarkGfm, showHtmlAsText]} components={COMPONENTS}>
+      <ReactMarkdown remarkPlugins={[remarkGfm, showHtmlAsText]} components={links === "chips" ? CHIP_COMPONENTS : COMPONENTS}>
         {children}
       </ReactMarkdown>
     </div>

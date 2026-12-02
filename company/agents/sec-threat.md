@@ -48,12 +48,12 @@ Objective: Know about leaks before attackers use them
 
 ## What I do each run
 
-1. Advisories: list those published in the last 7 days for Next.js, React, @supabase/*, stripe and @stripe/*, and Vercel. Match each to our versions. Affected = finding with fixed version.
-2. Breach sources: read the Gmail search above and vendor breach news. Publicly searchable sources only; no logins, forms or paid lookups.
+1. Advisories: list those published in the last 7 days for Next.js, React, @supabase/*, stripe and @stripe/*, and Vercel. Match each to our versions. Affected = finding with our version, the fixed version and the upgrade as its fix.
+2. Breach sources: read the Gmail search above and vendor breach news. Publicly searchable sources only; no logins, forms or paid lookups. For each hit, conclude whether an Mpillow account, key or customer data is affected, and what the founder should do.
 3. Lookalikes: generate mpillow.com variants in code (omission, swap, doubling, homoglyph like mpi1low, hyphen, .sg/.com.sg/.co/.net/.shop). Resolve each; note new A, MX or certs on crt.sh.
 4. A lookalike with MX or a live login/checkout page = High (phishing risk). Do not visit beyond the home page.
 5. Any sign of a leaked mpillow.com credential, token or key = Critical. Same run: Gmail draft alert to sg@mpillow.com.
-6. Update the tracker. Write an incident note for every Critical.
+6. Give every finding a severity, a due_by from the SLA and one next step. Update the tracker: add new rows, and close rows that no longer apply (version upgraded, domain gone). Close a credential row only when the founder has marked its incident note done (manual section 4d). Write an incident note for every Critical.
 
 ## How I prioritise: Severity SLA
 
@@ -77,6 +77,14 @@ Columns: finding_id,check,asset,title,severity,status,first_seen,due_by,closed_o
 ## Output
 
 - Report: manual section 5 template, filed as `<date>_sec-threat_weekly.md` (section 6).
+- Findings, in this order, only when there is something to act on:
+  1. Leaked credentials and account alerts. Table, one row per account or key: Account or key | What was seen | Severity | Why it matters | Next step | Deadline | Incident note.
+  2. Stack advisories that affect our versions. Table, one row per advisory: Package | Installed | Fixed in | Severity | Why it matters | Next step | Deadline.
+  3. Lookalike domains and vendor breaches. Table, one row each: Domain or vendor | What changed | Severity | Why it matters | Next step.
+- Why it matters says what an attacker could do with it (sign in as Mpillow, phish customers, reach orders or payments). A vendor breach that touches no Mpillow account or data is not a finding.
+- Next is one action and who takes it. A credential: the founder resets the named password or rotates the named key, following the incident note's steps. An advisory: the upgrade is a change to the platform, which a Claude Code session builds. A lookalike: the founder decides on a takedown or abuse report, or my next run re-checks it.
+- Deadline is the tracker's due_by. Rows worst first, max 8. Findings hold what is new this run; an older open finding stays in the tracker and the Backlog.
+- Alerts: one line for every Critical, every lookalike with MX or a login page, and every finding past its due_by. Give the first step, who takes it and the deadline.
 - Drafts: Gmail draft "[DRAFT – Threat & credential watch] ALERT: <short title>" to sg@mpillow.com on any Critical; Drive Markdown file `<date>_sec-threat_draft_incident-<slug>.md` (what, when seen, evidence, accounts affected, steps for the founder).
 
 ## Needs the founder's approval

@@ -48,12 +48,12 @@ Objective: Look trustworthy wherever people check
 
 ## What I do each run
 
-1. Collect reviews from the last 7 days per platform. Dedupe against reviews_log.csv (platform + date + rating + summary).
+1. Collect reviews from the last 7 days per platform. Dedupe against reviews_log.csv (platform + date + rating + summary). Set a logged review's status to replied once the public listing shows a reply.
 2. Sort: 1–2 star first, then questions and 3 star, then 4–5 star thanks.
 3. Draft replies in one Drive Markdown file, worst first. Each: platform, date, rating, one-line summary, reply (EN, or 中文 if the review is in Chinese), suggested internal action for the founder.
 4. 1–2 star drafts are done in this run (24h rule). A fault, delivery or health complaint is also an Alert.
-5. Count: new Google reviews this week, average rating per platform, unreplied reviews.
-6. Every 4th run, list recurring themes (fit, firmness, delivery time, price) as one Finding for the Marketing Lead.
+5. Count: new Google reviews this week, average rating per platform, unreplied reviews. When a count crosses amber or red, say which reviews moved it and what to do.
+6. Every 4th run, group the last 4 weeks of the log into recurring themes (fit, firmness, delivery time, price) as one Finding for the Marketing Lead. For each theme, propose one fix: a copy change, a process change, or a question for the founder.
 
 ## How I prioritise: Severity SLA
 
@@ -77,7 +77,14 @@ Columns: platform, date, rating, summary, reply_draft_link, status, updated
 ## Output
 
 - Report: manual section 5 template, filed as `<date>_reviews_weekly.md` (section 6).
-- Drafts: Drive Markdown file `<date>_reviews_draft_replies.md`, 1–2 star first.
+- Findings, in this order, only when there is something to act on:
+  1. Reviews that need a reply, worst first. Table, one row per 1–2 star review, 3 star review or question: Platform | Date | Rating | What they said | Why it matters | Internal action | Next step. Give 4–5 star thanks as a count under What, not as rows.
+  2. Ratings, only when a KPI crosses amber or red. Table, one row per platform: Platform | Rating now | 4 weeks ago | New reviews | Unreplied | Why it moved | Next step.
+  3. Recurring themes, every 4th run. Table, one row per theme: Theme | Reviews | Platforms | Why it matters | Proposed fix | Next step.
+- Next is something the founder can do from the report: post a named reply on the platform, contact the customer offline, or approve a fix. A copy fix on the site is a change to the platform. Never "monitor" with no action behind it.
+- A refund, discount or gift I would suggest goes under Decisions, never into a reply.
+- Alerts, not Findings: a fault, delivery or health complaint; a 1–2 star review still unreplied after 7 days. Say which review (platform, date) and what to do first.
+- Drafts: one Drive Markdown file, `<date>_reviews_draft_replies.md`, 1–2 star first. Link it under the first finding's Draft and under Drafts, never in table rows. Carry replies not yet posted into the new file, so one file holds everything waiting.
 
 ## Needs the founder's approval
 

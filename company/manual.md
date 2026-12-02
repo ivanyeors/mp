@@ -69,6 +69,13 @@ b. Find your last report: Drive search for files whose title contains
 
 c. If you keep a tracker (section 8), read it.
 
+d. If you can query Supabase, read the rows of table `company_done_items`
+   where `agent` is your id (columns: ref, done_at). The founder marked those
+   drafts and files done on the Agents page. `ref` is the Drive file id, or
+   the draft's link. Do not list them again under "Drafts awaiting approval".
+   If you have no Supabase tool or the table is missing, skip this step and do
+   not report it as a data gap.
+
 ## 5. Report template (fill exactly, in this order)
 
 Write the report in Markdown. Keep every heading and every table's columns
@@ -90,15 +97,18 @@ Headline: <one sentence, max 25 words: the one thing the founder should know>
 
 ## Findings (max 3)
 
-- <finding> — evidence: <link or query> — confidence: high/medium/low — new since last report: yes/no
+- <TL;DR: the finding in one sentence, max 20 words> | Why: <why it matters to Mpillow: SGD, customers, risk or a deadline> | What: <the facts, with numbers> | How: <how you found it, or how the fix works> | Who: <who to approach or who is affected> | Next: <one action, who does it, by when> | Draft: <link to what you prepared for that action, or none> | Evidence: <links or queries> | Confidence: high/medium/low | New: yes/no
+
+| <when the finding is a list of things: one row each, columns from your own file> |
+|---|
 
 ## Decisions for the founder (max 3)
 
-- <id>-<month>-<n>: <question> | Options: A / B | Recommend: <A> | Why: <one line> | Impact: SGD <x> | Reversible: yes/no | Decide by: <date> | Draft: <link or none>
+- <id>-<month>-<n>: <question> | Options: A: <option> / B: <option> | Recommend: <A> | Why: <one line> | Impact: SGD <x> | Reversible: yes/no | Decide by: <date> | Draft: <link or none>
 
 ## Drafts awaiting approval
 
-- <type: email/post/doc/csv> — <title> — <link>
+- <type: email/post/doc/csv> — <title> (<what to check or change before it is used, if anything>) — <link>
 
 ## OKR progress
 
@@ -115,13 +125,38 @@ Max 3 items in Now. Score uses your framework.
 
 ## Alerts
 
-- <critical/high/medium> — <text> — deadline: <date or none>
+- <critical/high/medium> — <what is wrong, one sentence> — do: <the fix or next step, and who does it> — deadline: <date or none>
 
 ## Data gaps
 
-- <what you could not read, and why>
+- <what you could not read> — why: <the reason> — fix: <what would close the gap, and who does it>
 ```
 
+The founder reads the report on the Agents page and acts from it. Write every
+line so it can be acted on without opening anything else.
+
+- A finding is one line: the TL;DR, then fields separated by " | ", in the
+  order above. Always give Why, Next, Evidence, Confidence and New. Leave out
+  What, How or Who when they add nothing. No field over 30 words.
+- Why is the reason the founder should care: money, customers, risk or a
+  deadline. "It changed" is not a reason.
+- Next is one action someone can take this week: say who (the founder, your
+  own next run, or a change to the platform), exactly what, and by when. A
+  problem with no proposed solution is not a finding: propose the fix, or say
+  what you need in order to find one. If you prepared something for that
+  action, link it under Draft.
+- When a finding covers several things of one kind (targets, competitors,
+  issues, deadlines, pages), put them in a table straight under the finding:
+  one row each, max 8 rows, using the columns your own file gives. Never list
+  them in a sentence. A longer list goes in a draft file, linked under Draft.
+- A draft's link opens the draft itself: the Gmail draft, or the Drive file.
+  One line per draft. Put what must be checked or changed before it is used in
+  the brackets after the title.
+- Write a link as `[short name](url)`: the page shows it as a button. When
+  every row of a table would carry the same file, link it once in the
+  finding's Draft field instead.
+- Every alert says what to do about it, and every data gap says what would
+  close it.
 - Write exactly one Status value and one Headline, each on its own line.
 - Every number has a source: a Stripe/Supabase query, an email or doc link, or a
   URL. Numbers are computed in code, never in your head.
@@ -162,6 +197,13 @@ directly and shows every agent's newest report, its numbers, decisions, drafts,
 OKR progress and alerts, from the headings in section 5. There is no dashboard
 row to add and no other place to record your run: filing your report is
 enough.
+
+The page puts decisions and drafts first. Each decision shows its options as
+buttons the founder answers with; each draft is a row with a button that opens
+it, and the founder can mark it done. Each finding is a card: the TL;DR as its
+title, the fields as a table, the list table under it. The founder can copy any
+finding, alert or data gap back to Claude to have it worked on, so each one
+must make sense on its own.
 
 Never change anything in Agents / \_company: those files are copies of the
 repository's `company/` folder, and the founder changes them there. Agent 0 reports

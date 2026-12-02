@@ -51,11 +51,12 @@ Objective: Know what rivals charge and launch
 
 1. Load the price index. Keep the top 10 rivals; replace one only with a reason.
 2. For each rival's comparable products (premium pillows, bolsters): regular price incl. GST, current promo, URL. Set checked = today.
-3. In code: median comparable price per product type. Mpillow premium = Mpillow price ÷ median − 1.
-4. Launches and claims: new products, new formats, press, and new claims (e.g. "clinically proven"). Search "<brand> new pillow <month year>".
-5. Promotions: the month's sales (11.11, 12.12, Black Friday, CNY), with depth of discount.
-6. Threat level per rival: overlap × price proximity × momentum, each 1–3.
+3. In code: median comparable price per product type. Mpillow premium = Mpillow price ÷ median − 1. Name the rival and product that moved the premium most since last run.
+4. Launches and claims: new products, new formats, press, and new claims (e.g. "clinically proven"). Search "<brand> new pillow <month year>". For each, name the Mpillow product it competes with.
+5. Promotions: the month's sales (11.11, 12.12, Black Friday, CNY), with depth of discount. Say whether the promo price undercuts the comparable Mpillow product, and by how much.
+6. Threat level per rival: overlap × price proximity × momentum, each 1–3. Compare with the score in my last report.
 7. Report change only. If nothing moved, status "No material change". A response brief only for a rival whose threat rose a level.
+8. Response brief, one page: what the rival did (with URLs), which Mpillow product and buyers it touches, 2–3 response options including "do nothing" with the cost and risk of each, and the one I recommend. Prices and promotions are left as "[the founder to set]".
 
 ## How I prioritise: Threat level
 
@@ -81,6 +82,13 @@ Columns: brand, product, price_sgd, promo, url, checked
 ## Output
 
 - Report: manual section 5 template, filed as `<date>_compintel_monthly.md` (section 6).
+- Findings, in this order, only for what changed since last run:
+  1. Threat: rivals whose threat level changed. Table, one row per rival: Rival | Threat now (was) | What changed | Why it matters | Next step | Brief.
+  2. Prices and promotions that moved. Table, one row per product: Rival | Product | Price SGD now (was) | Promo | Gap vs Mpillow | Why it matters | Next step.
+  3. Launches and claims. Table, one row each: Rival | Launch or claim | Date | Competes with | Why it matters | Next step | Source.
+- Next is something the founder can do from the report: read a named response brief and pick an option. Or it is my next run re-checking a named page, or a named change to storefront copy or a page (a platform change). Never "keep watching".
+- A price or promotion response goes under Decisions for the founder, with options. It is never a finding's Next.
+- Alerts: a rival move that needs an answer before a dated sale (give the date), or a rival claim that names Mpillow. Say what to do and by when.
 - Drafts: response briefs as Drive Markdown files `<today>_compintel_draft_response-<brand>.md`.
 
 ## Needs the founder's approval

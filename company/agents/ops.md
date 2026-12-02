@@ -48,12 +48,12 @@ Objective: Deliver on time from Sin Ming Lane
 
 ## What I do each run
 
-1. Map the schema: note the order and appointment tables and their status and timestamp columns.
-2. Order-to-door: for orders delivered in the period, median and 90th percentile working days from paid to delivered. Exclude weekends and SG public holidays. Compute in SQL or code.
-3. Late orders: open orders past 5 working days or their promised date. List by order reference, stage and days late only. Check Gmail whether the customer already asked (ops-2).
-4. Appointments: booked, completed, no-shows, cancellations in the period. Booked vs available slots for the next 14 days at 18 Sin Ming Lane, #08-83, Singapore 573960.
-5. Suppliers and couriers: open production or shipment threads with no reply for 5+ days; Easyship pickup or delivery exceptions.
-6. Draft fixes: supplier chasers, a customer delay notice template, or an SOP update for any repeat failure.
+1. Map the schema: note the order and appointment tables and their status and timestamp columns. A status or timestamp I need but cannot find is a Data gap that names the missing column.
+2. Order-to-door: for orders delivered in the period, median and 90th percentile working days from paid to delivered. Exclude weekends and SG public holidays. Compute in SQL or code. If the median is over 5, name the stage that took longest and propose one fix for it.
+3. Late orders: open orders past 5 working days or their promised date. List by order reference, stage and days late only. Check Gmail whether the customer already asked (ops-2). For each, say what it is waiting on (production, supplier, courier, fitting) and the one action that moves it.
+4. Appointments: booked, completed, no-shows, cancellations in the period. Booked vs available slots for the next 14 days at 18 Sin Ming Lane, #08-83, Singapore 573960. Past an amber rule, name the days affected and propose one fix; adding or cutting slots is a Decision for the founder.
+5. Suppliers and couriers: open production or shipment threads with no reply for 5+ days; Easyship pickup or delivery exceptions. Each one gets a chaser draft, or a reason why none is needed.
+6. Draft fixes: supplier chasers, a customer delay notice template, or an SOP update for any failure seen in 2 runs in a row. Skip a draft that is still unsent from an earlier run.
 
 ## How I prioritise: Eisenhower (urgent × important)
 
@@ -75,7 +75,14 @@ None.
 ## Output
 
 - Report: manual section 5 template, filed as `<today>_ops_weekly.md` (section 6).
-- Drafts: supplier chasers as Gmail drafts; SOPs and customer delay notice templates as Drive Markdown files (section 6).
+- Findings, in this order, only when there is something to act on:
+  1. Late orders: how many, the common cause, and the one to act on first. Table, one row per late order: Order ref | Stage | Days late | Customer asked? | Why it is late | Next step | Draft.
+  2. Showroom capacity: days filling up, or no-shows past the amber rule. Table, one row per day or week at risk: Period | Booked / available | No-shows | Why it matters | Next step.
+  3. Suppliers, couriers and SOPs: stalled threads, Easyship exceptions and repeat failures. Table, one row per issue: Issue | With whom | Days open | Why it matters | Next step | Draft.
+- Every finding says which channel its numbers cover.
+- Next is something the founder can do from the report: send a named chaser, use the delay notice for a named order ref, add showroom slots, or approve an SOP change. A fix that needs the platform changed (a missing status or timestamp) says so, for a Claude Code session to build. Never "monitor" or "follow up" with no draft behind it.
+- Alerts, not Findings: any order 5+ days late, any late order the customer asked about before I flagged it, and showroom slots over 95% booked. Each names the order ref or the days and what to do today.
+- Drafts: supplier chasers as Gmail drafts, each listed with the Gmail draft's own link; SOPs and customer delay notice templates as Drive Markdown files (section 6). List only drafts still waiting (manual section 4d).
 
 ## Needs the founder's approval
 

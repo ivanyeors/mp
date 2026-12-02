@@ -1,75 +1,14 @@
 import Link from "next/link";
-import { CalendarClock, ExternalLink, FileText, Sheet as SheetIcon, Target } from "lucide-react";
+import { CalendarClock, ExternalLink, Target } from "lucide-react";
 import { Markdown } from "@/components/ui/markdown";
-import { parseCsv } from "@/lib/csv";
 import type { AgentView, Output, OkrValue } from "@/lib/company/overview";
-import { parseReport, withoutHeader } from "@/lib/company/report";
 import type { Okr } from "@/lib/company/roster";
 import { cn } from "@/lib/utils";
 import { Empty, Heartbeat, LABEL, Pill } from "./bits";
+import { DoneButton } from "./done-button";
 import { AgentFace } from "./faces";
-import { HEALTH, RAG, agentHref, fmtDay, fmtDayYear, fmtWhen, okrTone } from "./format";
-
-const CSV_ROWS = 200;
-
-function CsvTable({ text }: { text: string }) {
-  const [header = [], ...rows] = parseCsv(text);
-  return (
-    <div className="space-y-1.5">
-      <div className="overflow-x-auto rounded-xl border">
-        <table className="w-full border-collapse text-left text-xs">
-          <thead className="bg-muted/60">
-            <tr>{header.map((h, i) => <th key={i} className="whitespace-nowrap border-b px-2.5 py-2 font-medium text-muted-foreground">{h}</th>)}</tr>
-          </thead>
-          <tbody>
-            {rows.slice(0, CSV_ROWS).map((row, r) => (
-              <tr key={r} className="border-b last:border-b-0">
-                {header.map((_, c) => <td key={c} className="px-2.5 py-1.5 align-top">{row[c] ?? ""}</td>)}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      {rows.length > CSV_ROWS ? <p className="text-xs text-muted-foreground">First {CSV_ROWS} of {rows.length} rows. Open the file in Drive for the rest.</p> : null}
-    </div>
-  );
-}
-
-function Viewer({ output, content }: { output: Output; content: string | null }) {
-  const isCsv = output.name.ext === "csv" || output.file.mimeType === "text/csv" || output.file.mimeType.endsWith(".spreadsheet");
-  const report = content && !isCsv ? parseReport(content) : null;
-  return (
-    <article aria-label={output.file.name} className="space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
-          {isCsv ? <SheetIcon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" /> : <FileText className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />}
-          <span className="truncate font-mono">{output.file.name}</span>
-          <span className="shrink-0">· {fmtDayYear(output.name.date)}</span>
-        </p>
-        {output.file.webViewLink ? (
-          <a href={output.file.webViewLink} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline">
-            Open in Drive <ExternalLink className="h-3 w-3" aria-hidden="true" />
-          </a>
-        ) : null}
-      </div>
-      {report?.headline ? (
-        <div className="relative overflow-hidden rounded-2xl border bg-gradient-to-br from-muted/80 via-muted/30 to-transparent p-4">
-          {report.status ? (
-            <Pill className={cn("mb-2 bg-background ring-1 ring-border", HEALTH[report.tone === "unknown" ? "none" : report.tone].text)}>{report.status}</Pill>
-          ) : null}
-          <p className="text-[17px] font-medium leading-7 tracking-tight">{report.headline}</p>
-        </div>
-      ) : null}
-      {content === null ? (
-        <Empty>This file could not be read from Google Drive. Open it in Drive instead.</Empty>
-      ) : isCsv ? (
-        <CsvTable text={content} />
-      ) : (
-        <Markdown>{report?.headline ? withoutHeader(content) : content}</Markdown>
-      )}
-    </article>
-  );
-}
+import { HEALTH, RAG, agentHref, fmtDay, fmtWhen, okrTone } from "./format";
+import { ReportView } from "./report-view";
 
 export function AgentDetail({
   view,
@@ -78,6 +17,7 @@ export function AgentDetail({
   content,
   okrs,
   values,
+  done,
 }: {
   view: AgentView;
   chain: string[];
@@ -85,8 +25,12 @@ export function AgentDetail({
   content: string | null;
   okrs: Okr[];
   values: Record<string, OkrValue>;
+  done: Set<string>;
 }) {
   const { agent } = view;
+  const fileLabel = (o: Output) => (o.name.kind === "draft" ? `Draft · ${o.name.slug}` : o.name.kind === "file" ? (o.name.slug ?? o.file.name) : `${o.name.kind[0].toUpperCase()}${o.name.kind.slice(1)} report`);
+  const files = view.outputs.filter((o) => !done.has(o.file.id));
+  const hidden = view.outputs.filter((o) => done.has(o.file.id));
   const numbers = shown && shown.file.id === view.latest?.file.id ? (view.latest?.report?.numbers ?? []) : [];
   const krs = okrs.filter((o) => o.owner === agent.id && o.level === "KR");
   const filed = view.beats.filter((b) => b.state === "filed").length;
@@ -157,7 +101,7 @@ export function AgentDetail({
         ) : null}
 
         {shown ? (
-          <Viewer output={shown} content={content} />
+          <ReportView agent={agent} output={shown} content={content} done={done} />
         ) : (
           <Empty>
             {agent.kind === "dept"
@@ -187,25 +131,44 @@ export function AgentDetail({
           ) : null}
           <div>
             <h3 className={cn(LABEL, "mb-2")}>Files in Drive</h3>
-            {view.outputs.length ? (
+            {files.length ? (
               <ul className="space-y-0.5">
-                {view.outputs.slice(0, 24).map((o) => (
-                  <li key={o.file.id}>
+                {files.slice(0, 24).map((o) => (
+                  <li key={o.file.id} className="flex items-center gap-1">
                     <Link
                       href={agentHref(agent.id, o.file.id)}
                       scroll={false}
                       aria-current={shown?.file.id === o.file.id ? "true" : undefined}
-                      className={cn("flex items-baseline gap-2 rounded-md px-1.5 py-1 text-xs transition hover:bg-muted", shown?.file.id === o.file.id && "bg-muted font-medium")}
+                      className={cn("flex min-w-0 flex-1 items-baseline gap-2 rounded-md px-1.5 py-1 text-xs transition hover:bg-muted", shown?.file.id === o.file.id && "bg-muted font-medium")}
                     >
                       <span className="shrink-0 font-mono tabular-nums text-muted-foreground">{fmtDay(o.name.date)}</span>
-                      <span className="truncate">{o.name.kind === "draft" ? `Draft · ${o.name.slug}` : o.name.kind === "file" ? o.name.slug : `${o.name.kind[0].toUpperCase()}${o.name.kind.slice(1)} report`}</span>
+                      <span className="truncate">{fileLabel(o)}</span>
                     </Link>
+                    <DoneButton itemRef={o.file.id} agent={agent.id} done={false} what={`${fileLabel(o)}, ${fmtDay(o.name.date)}`} />
                   </li>
                 ))}
               </ul>
             ) : (
-              <p className="text-xs text-muted-foreground">Nothing filed yet.</p>
+              <p className="text-xs text-muted-foreground">{hidden.length ? "Every file is marked done." : "Nothing filed yet."}</p>
             )}
+            {hidden.length ? (
+              <details className="group mt-2 text-xs">
+                <summary className="cursor-pointer list-none px-1.5 font-medium text-muted-foreground marker:hidden">
+                  <span className="mr-1 inline-block transition group-open:rotate-90">›</span>Done · {hidden.length}
+                </summary>
+                <ul className="mt-1 space-y-0.5">
+                  {hidden.map((o) => (
+                    <li key={o.file.id} className="flex items-center gap-1 text-muted-foreground">
+                      <Link href={agentHref(agent.id, o.file.id)} scroll={false} className="flex min-w-0 flex-1 items-baseline gap-2 rounded-md px-1.5 py-1 transition hover:bg-muted">
+                        <span className="shrink-0 font-mono tabular-nums">{fmtDay(o.name.date)}</span>
+                        <span className="truncate line-through">{fileLabel(o)}</span>
+                      </Link>
+                      <DoneButton itemRef={o.file.id} agent={agent.id} done what={`${fileLabel(o)}, ${fmtDay(o.name.date)}`} />
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            ) : null}
           </div>
         </div>
 

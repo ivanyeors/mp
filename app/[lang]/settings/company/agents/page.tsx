@@ -1,4 +1,6 @@
 import { requireAdminPage } from "@/lib/auth/admin";
+import { loadDone } from "@/lib/company/done";
+import { draftRef } from "@/lib/company/items";
 import { loadOutputs, readOutput } from "@/lib/company/load";
 import { fleetRatios, networkLayout, outcomeCounts, reportsByTeam, runLanes, teamsOf } from "@/lib/company/insights";
 import { buildOverview, okrTree, type Output } from "@/lib/company/overview";
@@ -35,7 +37,7 @@ export default async function AgentsPage({
   const root = agentTree(company.agents);
   if (!root) throw new Error("company/agents has no Agent 0");
 
-  const outputs = await loadOutputs();
+  const [outputs, done] = await Promise.all([loadOutputs(), loadDone()]);
   const ok = outputs.state === "ok";
   const drive = ok && outputs.source === "drive";
   const now = new Date();
@@ -73,6 +75,7 @@ export default async function AgentsPage({
           {outputs.state !== "ok" ? <SetupNotice outputs={outputs} /> : null}
           {drive ? <HarnessCopy copies={overview.copies} outputs={outputs} /> : null}
         </div>
+        <Okrs branches={okrTree(company.okrs)} values={overview.okrValues} />
         {ok ? (
           <Pulse
             net={networkLayout(root)}
@@ -83,13 +86,12 @@ export default async function AgentsPage({
           />
         ) : null}
         <OrgChart root={root} views={views} selected={selected?.agent.id ?? null} flags={flags} outputCount={outputCount} copies={overview.copies} driveOk={drive} />
-        <NeedsYou decisions={overview.decisions} alerts={overview.alerts} drafts={overview.drafts} who={{ names, health: new Map(overview.agents.map((v) => [v.agent.id, v.health])) }} />
+        <NeedsYou decisions={overview.decisions} alerts={overview.alerts} drafts={overview.drafts.filter((d) => !done.has(draftRef(d.agent, d.text)))} who={{ names, health: new Map(overview.agents.map((v) => [v.agent.id, v.health])) }} />
         <Activity feed={overview.feed} names={names} charts={{ days, teams, lanes: runLanes(overview.agents, teamOf, now), outcomes: outcomeCounts(overview.agents, now), now }} />
-        <Okrs branches={okrTree(company.okrs)} values={overview.okrValues} />
       </div>
       {selected ? (
         <AgentSheet title={selected.agent.name} description={selected.agent.mission ?? "Agent details and its newest report"}>
-          <AgentDetail view={selected} chain={chain.length ? chain : ["Founder"]} shown={shown} content={content} okrs={company.okrs} values={overview.okrValues} />
+          <AgentDetail view={selected} chain={chain.length ? chain : ["Founder"]} shown={shown} content={content} okrs={company.okrs} values={overview.okrValues} done={done} />
         </AgentSheet>
       ) : null}
     </div>

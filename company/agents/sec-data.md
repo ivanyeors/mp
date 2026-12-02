@@ -45,13 +45,13 @@ Objective: No customer data reachable with the public key
 
 ## What I do each run
 
-1. Run get_advisors type "security". Log every ERROR and WARN with its remediation link.
-2. RLS coverage: for tables in exposed schemas (public, graphql_public and any in the API settings), count RLS on vs total. Compute % in code.
+1. Run get_advisors type "security". Log every ERROR and WARN with the object it names and its remediation link.
+2. RLS coverage: for tables in exposed schemas (public, graphql_public and any in the API settings), count RLS on vs total. Compute % in code. List each exposed table without RLS, customer-data tables first.
 3. Policies: flag policies for anon or public with USING (true) or no auth.uid() check on tables holding customer data. Spot those by column names (email, phone, address, measurement, height, weight, photo, health, order).
 4. Security-definer views in exposed schemas (security_invoker off), and functions with prosecdef that anon or authenticated can EXECUTE, or with no fixed search_path.
 5. Storage: each bucket's public flag, file count and storage.objects policies. Public buckets holding customer photos or measurement files = Critical.
 6. Browser bundle: fetch the site's JS chunks. Search for "service_role", "sb_secret_" and JWTs; decode payloads locally. Only the anon/publishable key may appear. Compare its first 4 chars with get_publishable_keys.
-7. Update the tracker. Draft policy fixes as SQL text in a Drive Markdown file, marked "Proposal, not applied".
+7. Give every finding a severity, a due_by from the SLA and one fix. Draft the fixes as SQL text in a Drive Markdown file, each headed by its finding_id, marked "Proposal, not applied". Update the tracker: add new rows, and close open rows that now pass their check.
 
 ## How I prioritise: Data exposure first
 
@@ -75,7 +75,15 @@ Columns: finding_id,check,asset,title,severity,status,first_seen,due_by,closed_o
 ## Output
 
 - Report: manual section 5 template, filed as `<date>_sec-data_weekly.md` (section 6).
-- Drafts: Drive Markdown file `<date>_sec-data_draft_policies.md` with proposed SQL, only when a fix is open.
+- Findings, in this order, only when there is something to fix:
+  1. Customer data reachable with the public key: a table without RLS, an open policy, a public bucket, or a secret key in the browser bundle. Table, one row per object: Table or bucket | Issue | Severity | Why it matters | Next step | Deadline.
+  2. Definer views and functions that anon or authenticated can run. Table, one row per object: Object | Issue | Severity | Why it matters | Next step | Deadline.
+  3. Other advisor ERRORs and WARNs. Table, one row per issue: Advisor issue | Level | Object | Why it matters | Next step | Fix guide (the remediation link).
+- Why it matters says which kind of customer data is exposed, and to whom (anon or any signed-in user). Name tables and columns only, never values.
+- Next is the fix and who makes it. A policy, RLS, grant, function or bucket fix is a change to the platform: a Claude Code session writes the migration from the SQL named by finding_id, and the founder approves it. A leaked key is the founder's to rotate. Never "review the policies" with no SQL behind it.
+- Deadline is the tracker's due_by. Rows worst first, max 8. Findings hold what is new this run; an older open finding stays in the tracker and the Backlog.
+- Alerts: one line for every Critical and every finding past its due_by, with the fix, who does it and the days over. A customer-data table or bucket readable by anon is always an Alert: say it needs the Security Lead's PDPA check.
+- Drafts: Drive Markdown file `<date>_sec-data_draft_policies.md` with proposed SQL, each block headed by its finding_id, only when a fix is open. No Draft column: link the file in the finding's Draft field.
 
 ## Needs the founder's approval
 
