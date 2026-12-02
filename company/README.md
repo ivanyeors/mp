@@ -31,8 +31,8 @@ Agents/
 
 Finance also files one spend ledger a month there,
 `<date>_fin_spend-<YYYY-MM>.csv`: every bill, fee and purchase of that month
-classed as capex or opex (`agents/fin.md`, "Task: Monthly capex and opex
-ledger"). The Agents page draws it as a waterfall chart under "Capex and
+classed as capex or opex (`agents/fin.md`, "Step 3: Capex and opex ledger").
+The Agents page draws it as a waterfall chart under "Capex and
 opex" (`lib/company/spend.ts` reads it). Any agent can add to it by listing
 what it saw under "Spend seen" in its own report (`manual.md`, section 5).
 
@@ -89,29 +89,22 @@ instead. That hides it there and writes a row to the Supabase table
 agents read at the start of a run so they stop listing it (`manual.md`,
 section 4d).
 
-Finance's capex and opex ledger runs on the 8th at 7:43am SGT, as the
-scheduled task "Monthly capex and opex ledger". Its prompt is the loader
-below, naming its section of `fin.md`. It needs the Gmail and Google Drive
-connectors: a task created from a cloud session stores none, so they are added
-to it in claude.ai. It stops without filing anything if it cannot read Drive,
-or if its section is missing from the Drive copy of `fin.md`, so `company-sync`
-must run after any change to that section.
-
-The one exception to the loader is Finance's invoice report: its scheduled task has only the
-Gmail connector, so it cannot read Drive either. Its prompt is the
-"Task: Monthly service invoices to accounts" section of `agents/fin.md`, pasted
-into the scheduled task by the same skill.
+Finance is one scheduled task, "Agent · Finance & Accounting", on the 7th at
+8:21am SGT. One run closes the month: the Stripe summary, the invoice report
+draft for the accounts mailbox, the capex and opex ledger, then one report.
+Each step uses the figures of the step before, so nothing is passed between
+tasks by email or by timing. It needs the Stripe, Gmail and Google Drive
+connectors. A scheduled task created from a cloud session stores no
+connectors: they are added to it in claude.ai.
 
 ## The loader
 
-Every other scheduled task's prompt is this, with the agent's name and id
-filled in (Finance's Stripe summary and its capex and opex ledger each add
-which section of `fin.md` to follow):
+Every scheduled task's prompt is this, with the agent's name and id filled in:
 
 ```
 You are Mpillow's agent "<name>" (id: <id>). Your instructions are two Markdown files in Google Drive, copied there from the folder company/ of the repository ivanyeors/mp.
 
-1. In Google Drive, find both files with search_files, then read them with read_file_content: "manual.md" with the query parentId = '1KJZVgvYzs4dz_txG69sUEimWX4CZXOnL' and title = 'manual.md' (folder Agents / _company), and "<id>.md" with the query parentId = '1RrY0fE2SwFxXyy9UJI7ym6IcuttfAMID' and title = '<id>.md' (folder Agents / _company / agents). If a search returns no file but a nextPageToken, ask for the next page. If it finds more than one file, read the most recently modified one.
+1. In Google Drive, find both files with search_files, then read them with read_file_content: "manual.md" with the query parentId = '1KJZVgvYzs4dz_txG69sUEimWX4CZXOnL' and title = 'manual.md' (folder Agents / _company), and "<id>.md" with the query parentId = '1RrY0fE2SwFxXyy9UJI7ym6IcuttfAMID' and title = '<id>.md' (folder Agents / _company / agents). If a search returns no file but a nextPageToken, ask for the next page. The search also returns files whose title only contains the name (it returns "dept-<id>.md" for "<id>.md"): read only the file whose title is exactly the name you asked for, and if several have that exact title, the most recently modified one.
 2. Follow them exactly: the manual applies to every agent, your own file adds what is specific to you.
 3. If you cannot find or read either file, stop: create nothing, and say in your final summary which file could not be read and why.
 
