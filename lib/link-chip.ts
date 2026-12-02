@@ -3,6 +3,15 @@ export type LinkChipInfo = { kind: LinkKind; label: string };
 
 const looksLikeUrl = (text: string) => /^(https?:\/\/|www\.|mailto:)\S+$/i.test(text);
 
+function mailAddress(href: string): string {
+  const raw = href.slice("mailto:".length).split("?")[0];
+  try {
+    return decodeURIComponent(raw);
+  } catch {
+    return raw;
+  }
+}
+
 export function isChipLink(href: string | undefined): href is string {
   return Boolean(href && /^(https?:\/\/|mailto:)/i.test(href));
 }
@@ -10,7 +19,7 @@ export function isChipLink(href: string | undefined): href is string {
 export function linkChip(href: string, text: string): LinkChipInfo {
   const shown = text.trim();
   const named = shown && !looksLikeUrl(shown) ? shown : null;
-  if (/^mailto:/i.test(href)) return { kind: "email", label: named ?? decodeURIComponent(href.slice("mailto:".length).split("?")[0]) };
+  if (/^mailto:/i.test(href)) return { kind: "email", label: named ?? mailAddress(href) };
   let url: URL;
   try {
     url = new URL(href);

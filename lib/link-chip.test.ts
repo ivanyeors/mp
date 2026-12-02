@@ -21,6 +21,13 @@ describe("linkChip", () => {
   it("shows an email address as itself", () => {
     expect(linkChip("mailto:sales@example.com", "sales@example.com")).toEqual({ kind: "email", label: "sales@example.com" });
     expect(linkChip("mailto:sales@example.com?subject=Hi", "mailto:sales@example.com?subject=Hi")).toEqual({ kind: "email", label: "sales@example.com" });
+    expect(linkChip("mailto:first%20last@example.com", "")).toEqual({ kind: "email", label: "first last@example.com" });
+  });
+
+  it("shows a badly escaped address as written instead of throwing", () => {
+    expect(linkChip("mailto:50%off@example.com", "")).toEqual({ kind: "email", label: "50%off@example.com" });
+    expect(linkChip("mailto:a%zz@example.com", "mailto:a%zz@example.com")).toEqual({ kind: "email", label: "a%zz@example.com" });
+    expect(linkChip("https://exa mple.com/%zz", "")).toEqual({ kind: "web", label: "https://exa mple.com/%zz" });
   });
 
   it("only turns web and email links into chips", () => {
