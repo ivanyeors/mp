@@ -267,11 +267,9 @@ also report the DB position, the circuits, and the sheets PDF path. `render_view
 workflow builders are still wired to the showroom. Say so if the user wants
 renders of the new plan.
 
-The build also writes `model/<base>_viewer.json`, which the Admin Panel's
-Showroom Model page (`/settings/showroom`) renders in 3D. That page shows the
-unit in `lib/showroom/midview-08-83.ts`. To show another plan there, add a unit
-file like it (part names, tags, dimension chains, home camera) and point the
-page at it. Its test fails if a part name doesn't match the spec.
+The build also writes `model/<base>_viewer.json`: every part's mesh with its
+item, role, colour and zone. Nothing reads it now: the Admin Panel's Showroom
+model page that rendered it was removed (1 Dec 2026).
 
 ## When a plan spec already exists
 

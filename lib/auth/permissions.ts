@@ -8,8 +8,6 @@ export type PermissionGroup =
   | "Landing site"
   | "Insights"
   | "Company"
-  | "Showroom"
-  | "Integration"
   | "Telegram";
 
 type CatalogEntry = {
@@ -60,10 +58,6 @@ export const PERMISSION_CATALOG = [
 
   { key: "company", label: "Agents (and their reports)", group: "Company", href: "/settings/company/agents", surface: "admin-panel" },
   { key: "company-assets", label: "Assets (links to our files)", group: "Company", href: "/settings/company/assets", surface: "admin-panel" },
-
-  { key: "showroom", label: "Showroom model", group: "Showroom", href: "/settings/showroom", surface: "admin-panel" },
-
-  { key: "shopify-link", label: "Shopify link", group: "Integration", href: "/settings/integrations/shopify", surface: "admin-panel" },
 
   { key: "telegram.google-review-reply", label: "Reply to Google reviews", group: "Telegram", surface: "telegram" },
   { key: "telegram.shop-review-moderate", label: "Moderate shop reviews", group: "Telegram", surface: "telegram" },
@@ -170,7 +164,6 @@ export const ROLE_PERMISSIONS: Record<AdminRole, Permission[]> = {
     "shipping",
     "inventory",
     "costings",
-    "shopify-link",
     "analytics",
     "page-builder",
     "partners",
@@ -180,9 +173,8 @@ export const ROLE_PERMISSIONS: Record<AdminRole, Permission[]> = {
     "faq",
     "forms",
     "media",
-    "showroom",
   ],
-  staff: ["orders", "returns", "results", "appointments", "customers", "customers-edit", "inventory", "configure", "shopify-link"],
+  staff: ["orders", "returns", "results", "appointments", "customers", "customers-edit", "inventory", "configure"],
   viewer: ["orders", "returns", "analytics"],
 };
 

@@ -23,7 +23,6 @@ import {
   parseSlaSettings,
   planHeldTick,
 } from "@/lib/sla-reminders";
-import { runShopifyOrderMirrorCatchup } from "@/lib/shopify/order-mirror-catchup";
 import { runGaSync } from "@/lib/analytics/journey/ga-sync";
 import { runGscIngestFromEnv } from "@/lib/seo-metrics/ingest-gsc";
 import { runUrlInspectionsFromEnv } from "@/lib/seo-metrics/inspect-urls";
@@ -387,13 +386,6 @@ export async function GET(req: Request) {
     sizingPhotos = { ok: false, error: e instanceof Error ? e.message : "sizing photo moves failed" };
   }
 
-  let catchup: Awaited<ReturnType<typeof runShopifyOrderMirrorCatchup>> | { ok: false; error: string };
-  try {
-    catchup = await runShopifyOrderMirrorCatchup();
-  } catch (e) {
-    catchup = { ok: false, error: e instanceof Error ? e.message : "catch-up failed" };
-  }
-
   let gaSync: Awaited<ReturnType<typeof runGaSync>> | { ok: false; error: string };
   try {
     gaSync = await runGaSync(admin);
@@ -492,7 +484,6 @@ export async function GET(req: Request) {
     ok: true,
     ...summary,
     settings,
-    catchup,
     gaSync,
     gscIngest,
     urlInspections,

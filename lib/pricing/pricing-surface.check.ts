@@ -30,12 +30,6 @@ const PRICE_TABLE_READERS: Record<string, string> = {
     "fails the read to prove a failed Costings read writes no Variant price",
   "app/[lang]/settings/costings/save/__tests__/price-conflicts.test.ts":
     "fixture rows for the save route's check that a row's base is still what is stored",
-  "app/[lang]/settings/inventory/actions.ts": "inventory templates and sale lines; reporting",
-  "lib/shopify/pricing.ts":
-    "pushes prices to the Shopify mirror. It still derives the premium family by " +
-    "sniffing a variant TITLE (detectPremiumVariantFromTitle) rather than reading " +
-    "items.price_family — it resolves correctly against today's keys, but it is the " +
-    "last name-sniff on a money path and should move to the column.",
 };
 
 const readers = grepFiles(`["']product_prices["']`);

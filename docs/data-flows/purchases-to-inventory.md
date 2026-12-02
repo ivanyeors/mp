@@ -49,9 +49,9 @@ flowchart TD
 | Staff status change | `PATCH /api/shop/orders/[id]`, `markOrderShipped` | When the Order becomes sold | As Shop | Claim `orders.inventory_deducted_at` |
 | In-store | Inventory page Stock out | Immediately | Warehouse + Filling Template, or parts | Unique `sale_id` × `sale_line` × Item |
 
-Shopify sales take no stock. This platform replaces Shopify, so the Shopify
-webhook only feeds the Shopify order mirror, which Analytics no longer reads
-(it tracks this site's sales only, [analytics.md](analytics.md)).
+Shopify sales take no stock and are not recorded here. This platform replaces
+Shopify: the webhook that fed the Shopify order mirror is removed, and
+Analytics tracks this site's sales only ([analytics.md](analytics.md)).
 
 ## The claim: one deduction per Order
 
@@ -299,7 +299,7 @@ button is disabled while a sale runs.
 - **Services**: re-adjustment fee Orders and measurement fees are
   `kind 'service'` with no Variant.
 - **Orders that never become sold**: `pending`, `cancelled`, `refunded`.
-- **Shopify sales**: mirrored only; not counted anywhere.
+- **Shopify sales**: not recorded here; not counted anywhere.
 
 ## Known gaps
 

@@ -2,9 +2,10 @@
 
 The Mpillow platform: the storefront, configurators and Admin Panel for custom
 pillows, bolsters and accessories, built on Next.js, Supabase and Stripe. It
-replaces Shopify rather than running beside it. The Shopify code still here
-(`app/api/shopify/`, `lib/shopify/`) serves only the move off Shopify (ADR 0029)
-and gains no features.
+replaces Shopify rather than running beside it. The Shopify integration is
+removed; what is left serves only the move off Shopify (ADR 0029): the one-time
+customer import (`lib/customer-migration/`) and the old-address redirects
+(`lib/shopify-redirects.ts`).
 
 ## Run it
 

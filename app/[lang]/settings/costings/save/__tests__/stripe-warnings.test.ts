@@ -16,12 +16,7 @@ vi.mock("@/lib/auth/admin", () => ({
 }));
 vi.mock("@/lib/auth/audit", () => ({ recordAdminAction: vi.fn() }));
 vi.mock("@/lib/cache/invalidate", () => ({ invalidateTag: vi.fn() }));
-vi.mock("@/lib/shopify/order-mirror-ingest", () => ({ reResolveShopifyLineCosts: vi.fn() }));
 vi.mock("@/lib/stripe/sync", () => ({ syncProductToStripeSafe: h.stripe }));
-vi.mock("next/server", async (orig) => ({
-  ...(await orig<typeof import("next/server")>()),
-  after: vi.fn(),
-}));
 
 vi.mock("@/lib/supabase/server", () => ({
   supabaseAdmin: () => ({

@@ -29,8 +29,8 @@ const NAV: BreadcrumbNavGroup[] = [
     items: [{ href: "/settings/products", label: "Products" }],
   },
   {
-    label: "Integration",
-    items: [{ href: "/settings/integrations/shopify", label: "Shopify Link" }],
+    label: "Insights",
+    items: [{ href: "/settings/audit-log", label: "Audit Log" }],
   },
 ];
 
@@ -67,9 +67,9 @@ assertEqual(
 assertEqual(labels("/settings/general"), ["Admin Panel", "API Configs"], "nav label for general");
 assertEqual(labels("/settings/users"), ["Admin Panel", "Users & permissions"], "nav label for users");
 assertEqual(
-  labels("/settings/integrations/shopify"),
-  ["Admin Panel", "Shopify Link"],
-  "nav label for shopify",
+  labels("/settings/audit-log"),
+  ["Admin Panel", "Audit Log"],
+  "nav label for audit log",
 );
 
 const uuid = "a1b2c3d4-e5f6-7890-abcd-ef1234567890";

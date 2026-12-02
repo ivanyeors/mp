@@ -22,8 +22,8 @@ flowchart LR
   ep --> db
 ```
 
-Pages write in two ways: server actions (most of Inventory and the Shopify
-integration) and route handlers (everything else). Both check the caller's
+Pages write in two ways: server actions (most of Inventory) and route
+handlers (everything else). Both check the caller's
 permission first, with `assertAdmin(<permission>)` or the route's own check,
 then write with the service-role client. Permissions are code; roles are data
 (ADR 0023).
@@ -63,7 +63,6 @@ refunds are unchanged.
 | **Orders** `/settings/orders` | `/api/shop/orders` (list, dashboard); **Create order**: `GET`/`POST /api/shop/customers` (find the Customer, or add one by email: an email already on file returns that Customer), then `/api/staff-orders` as on the Customer page | **Create order** writes `customers` (a new Customer only, `customers-edit`), then the Staff order's `orders`, `order_items`, `order_payment_links` and `order_timeline` ([purchases-to-inventory.md](purchases-to-inventory.md#staff-orders-adr-0048)). No stock moves until it is paid. Created **Already paid** (ADR 0056), it is settled at once: `orders` (`paid_at`, `payment_method`), `order_payments`, `inventory_transactions`, `order_timeline`, `admin_audit_log`. |
 | **Order detail** `/settings/orders/[id]` | `/api/shop/orders/[id]` (status), `/api/shop/orders/[id]/{deduct-stock, refund, cancel, refund-request, restock, fulfill, easyship, …}` | A status change that makes the Order sold, `deduct-stock`, `fulfill` and the courier's first scan of an Easyship label (the webhook ships the Order, ADR 0044) deduct its goods once (`inventory_transactions`, `orders.inventory_deducted_at`). `refund` (full, chosen lines or an amount, ADR 0038) asks Stripe for the money on every intent the Order was paid on and writes only `order_timeline` and `admin_audit_log`; the `charge.refunded` webhook writes `order_payments`, or `refund.updated` once a refund that settles later (PayNow) succeeds. `restock` writes `inventory_transactions` + `order_items.returned_quantity`. The "Inventory deducted" badge and the Stock row read `orders.inventory_deducted_at`. |
 | **Result detail** `/settings/results/[id]` | `/api/results/assign/prep`, `/api/results/[id]/assign`, `/api/results/[id]/filling-mix` (GET the saved mix; POST saves one onto a Draft Result), `/api/results/[id]/cancel`, `/api/results/[id]/request-payment` | `mp_config_responses`, `result_filling_placements` / `result_bolster_filling_placements`. Stock is checked but not written. |
-| **Integrations → Shopify** `/settings/integrations/shopify` | `fullShopifySync`, mapping and override actions | `shopify_variant_mappings`, `shopify_variant_overrides`; pushes stock and prices to Shopify |
 | **Analytics** `/settings/analytics` | `getSalesReport`, `getInventoryMovementWaterfall` and other read actions | Reads Orders Stripe charged (money ledger) and the stock ledger ([analytics.md](analytics.md)); writes only SEO annotations and target queries |
 
 ## From Inventory to the shop
@@ -112,8 +111,6 @@ flowchart TD
   pp --> svp
   svp -->|"price · compare_at_price · cost_price"| pv[(product_variants)]
   svp --> stripe["syncProductToStripeSafe()"]
-  save -.->|"after the response"| rr["reResolveShopifyLineCosts()<br/>re-costs the Shopify mirror"]
-  fullsync["fullShopifySync()<br/>Integrations → Shopify"] -.-> shp["Shopify prices"]
 ```
 
 - **Items**: upserts `item_prices {cost_price, msrp, compare_at_price}`. A row
@@ -170,7 +167,4 @@ flowchart TD
   (`readCampaignProducts`, lib/email-campaigns/products.ts), so a Costings save
   reaches the next email and changes no `email_campaigns` row. A product that
   is no longer Listed fails the checks before a wave, by name.
-- **Shopify prices** are not pushed from Costings. Only a full Shopify sync
-  pushes them: `fullShopifySync` (Integrations → Shopify) or
-  `POST /api/shopify/sync?prices=1`.
 - Costings never writes stock.
