@@ -1,0 +1,13 @@
+month,type,category,item,supplier,date,currency,amount,fx_to_sgd,amount_sgd,source_agent,source,confidence
+2026-09,opex,Software and hosting,Claude subscription,Anthropic,2026-09-03,USD,200.00,1.2980,259.60,fin,Receipt 2291-5120,high
+2026-09,opex,Software and hosting,Workspace seats,Google Workspace,2026-09-01,SGD,86.40,1,86.40,fin,Invoice 5120119902,high
+2026-09,opex,Software and hosting,Hosting,Vercel,2026-09-14,USD,40.00,1.2980,51.92,fin,Invoice VC-90233,high
+2026-09,opex,Software and hosting,Database,Supabase,2026-09-10,USD,25.00,1.2980,32.45,fin,Invoice SB-7731,high
+2026-09,opex,Marketing and ads,Agency fee,Marketing (Jun),2026-09-30,SGD,1200.00,1,1200.00,fin,MKT-0032,high
+2026-09,opex,Marketing and ads,Meta ad spend,Marketing (Jun),2026-09-30,SGD,1480.00,1,1480.00,fin,MKT-0032,high
+2026-09,opex,Marketing and ads,TikTok ad spend,Marketing (Jun),2026-09-30,SGD,320.00,1,320.00,fin,MKT-0032,high
+2026-09,opex,Marketing and ads,SEO service,42Metrics,2026-09-15,SGD,872.00,1,872.00,fin,INV-2026-094,high
+2026-09,opex,Shipping and delivery,Shipping labels (4 weeks),Easyship,2026-09-25,SGD,468.90,1,468.90,fin,INSG202612377,high
+2026-09,opex,Payment and marketplace fees,Seller fees,Lazada,2026-09-30,SGD,204.10,1,204.10,fin,Tax invoice Sep,high
+2026-09,opex,Professional services,Bookkeeping,Accountant,2026-09-20,SGD,450.00,1,450.00,fin,Receipt A-131,high
+2026-09,capex,Tooling and moulds,Bolster cover cutting die,Die maker,2026-09-18,SGD,1350.00,1,1350.00,supplier,2026-10-04_supplier_monthly.md,medium

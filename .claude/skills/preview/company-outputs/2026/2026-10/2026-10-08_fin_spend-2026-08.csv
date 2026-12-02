@@ -1,0 +1,10 @@
+month,type,category,item,supplier,date,currency,amount,fx_to_sgd,amount_sgd,source_agent,source,confidence
+2026-08,opex,Software and hosting,Claude subscription,Anthropic,2026-08-03,USD,200.00,1.3050,261.00,fin,Receipt 2291-4410,high
+2026-08,opex,Software and hosting,Workspace seats,Google Workspace,2026-08-01,SGD,86.40,1,86.40,fin,Invoice 5120118833,high
+2026-08,opex,Software and hosting,Hosting,Vercel,2026-08-14,USD,40.00,1.3050,52.20,fin,Invoice VC-88120,high
+2026-08,opex,Marketing and ads,Agency fee,Marketing (Jun),2026-08-31,SGD,1200.00,1,1200.00,fin,MKT-0031,high
+2026-08,opex,Marketing and ads,Meta ad spend,Marketing (Jun),2026-08-31,SGD,1650.00,1,1650.00,fin,MKT-0031,high
+2026-08,opex,Marketing and ads,SEO service,42Metrics,2026-08-15,SGD,872.00,1,872.00,fin,INV-2026-081,high
+2026-08,opex,Shipping and delivery,Shipping labels (4 weeks),Easyship,2026-08-28,SGD,412.30,1,412.30,fin,INSG202611204,high
+2026-08,opex,Payment and marketplace fees,Seller fees,Lazada,2026-08-31,SGD,188.60,1,188.60,fin,Tax invoice Aug,high
+2026-08,opex,Professional services,Bookkeeping,Accountant,2026-08-20,SGD,450.00,1,450.00,fin,Receipt A-118,high

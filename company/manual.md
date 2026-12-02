@@ -130,6 +130,12 @@ Max 3 items in Now. Score uses your framework.
 ## Data gaps
 
 - <what you could not read> — why: <the reason> — fix: <what would close the gap, and who does it>
+
+## Spend seen
+
+| Item | Supplier | Date | Amount | Currency | Paid or planned | One-off or recurring | Evidence |
+|---|---|---|---|---|---|---|---|
+| <what was bought, max 8 words> | <who was paid> | <YYYY-MM-DD> | <total, plain number> | <SGD, USD…> | paid / planned | one-off / recurring | <invoice no., PO, email or doc link> |
 ```
 
 The founder reads the report on the Agents page and acts from it. Write every
@@ -168,6 +174,17 @@ line so it can be acted on without opening anything else.
   table: add a fenced `mermaid` block (flowchart, timeline, gantt, pie,
   quadrantChart, xychart-beta). The Agents page draws it. Keep the numbers in
   a table too, since a diagram has no sources.
+- "Spend seen" is the one heading you leave out when it is empty. Add it when
+  the sources you already read this run show money Mpillow paid, was billed
+  or agreed to pay, of SGD 100 or more: a bill, receipt, purchase order,
+  signed quote, fee, wage or subscription. "paid" is money that has left or
+  been billed; "planned" is a quote, order or hire not yet billed. Max 10
+  rows, largest first. Do not go looking for spend: list only what your normal
+  run read. Finance & Accounting reads this table on the 8th of each month to
+  build the capex and opex ledger, and matches it against the bills, so list a
+  line even if Finance may already have it. Do not class it as capex or opex
+  yourself. A person is named by role only. The Midview property and Stamford
+  Tools are never listed.
 
 ## 6. Filing
 
@@ -197,6 +214,10 @@ directly and shows every agent's newest report, its numbers, decisions, drafts,
 OKR progress and alerts, from the headings in section 5. There is no dashboard
 row to add and no other place to record your run: filing your report is
 enough.
+
+It also draws the month's capex and opex as a waterfall chart, from the ledger
+Finance & Accounting files on the 8th. Your "Spend seen" table (section 5) is
+how spend only you saw gets into it.
 
 The page puts decisions and drafts first. Each decision shows its options as
 buttons the founder answers with; each draft is a row with a button that opens
