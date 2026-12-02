@@ -75,6 +75,17 @@ describe("parseDraft", () => {
   });
 });
 
+describe("parseDraft links", () => {
+  it("keeps only web links, so a script or data address never becomes a button", () => {
+    const script = parseDraft("email — Brief — [open](javascript:alert(1)//mail.google.com)");
+    expect(script).toEqual({ type: "email", title: "Brief", detail: null, href: null, linkLabel: "open" });
+    expect(parseDraft("doc — [notes](data:text/html,<script>alert(1)</script>)")).toMatchObject({ title: "notes", href: null });
+    expect(parseDraft("email — Brief — [open](mailto:a@example.com)").href).toBeNull();
+    expect(parseDraft("email — Brief — [open](HTTPS://mail.google.com/mail/#drafts)").href).toBe("HTTPS://mail.google.com/mail/#drafts");
+    expect(draftRef("bd", "email — Brief — [open](javascript:alert(1))")).toBe("bd:brief");
+  });
+});
+
 describe("draftRef", () => {
   it("is the Drive file id when the draft is a Drive file, so the file and its line are one thing", () => {
     expect(driveFileId("https://drive.google.com/file/d/1p1Ec_YvdAr-50ji/view")).toBe("1p1Ec_YvdAr-50ji");

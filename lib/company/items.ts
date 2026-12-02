@@ -67,11 +67,13 @@ export function parseDraft(text: string): Draft {
   const last = parts.at(-1) ?? "";
   const md = /\[([^\]]+)\]\((\S+?)\)/.exec(last);
   const bare = /https?:\/\/\S+/.exec(last);
-  if (md) [, linkLabel, href] = md;
-  else if (bare) href = bare[0];
+  if (md) {
+    linkLabel = md[1];
+    href = /^https?:\/\//i.test(md[2]) ? md[2] : null;
+  } else if (bare) href = bare[0];
   else if (parts.length > 1 && last.length <= 30) linkLabel = last;
   if (parts.length > 1 && (href || linkLabel)) parts.pop();
-  else if (href) parts[parts.length - 1] = (md ? md[1] : last.replace(bare![0], "")).trim() || (md ? md[1] : "Untitled draft");
+  else if (md || bare) parts[parts.length - 1] = (md ? md[1] : last.replace(bare![0], "")).trim() || "Untitled draft";
   const [title, detail] = trailingParens(parts.join(" — "));
   return { type, title, detail, href, linkLabel };
 }

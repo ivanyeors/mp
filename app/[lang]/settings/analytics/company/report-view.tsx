@@ -7,6 +7,7 @@ import { draftRef, parseDraft, parseFinding, parseNote, parseOptions, recommende
 import { sgDate, type Output } from "@/lib/company/overview";
 import { NONE, parseDecision, parseReport, withoutHeader } from "@/lib/company/report";
 import type { Agent } from "@/lib/company/roster";
+import { linkChip } from "@/lib/link-chip";
 import { cn } from "@/lib/utils";
 import { Empty, LABEL, Pill } from "./bits";
 import { CopyButton } from "./copy-button";
@@ -204,7 +205,7 @@ function DraftsTable({ items, ctx }: { items: ReportItem[]; ctx: Ctx }) {
               <tbody>
                 {open.map(({ draft, ref }) => {
                   const Icon = DRAFT_ICON[draft.type ?? ""] ?? File;
-                  const gmail = draft.href?.includes("mail.google.com");
+                  const gmail = draft.href !== null && linkChip(draft.href, "").kind === "gmail";
                   const actions = (
                     <>
                       {draft.href && gmail ? (

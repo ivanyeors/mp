@@ -1,10 +1,11 @@
 import { AtSign, FileText, Globe, HardDrive, Mail, Sheet, type LucideIcon } from "lucide-react";
-import { linkChip, type LinkKind } from "@/lib/link-chip";
+import { isChipLink, linkChip, type LinkKind } from "@/lib/link-chip";
 import { cn } from "@/lib/utils";
 
 const ICON: Record<LinkKind, LucideIcon> = { gmail: Mail, doc: FileText, sheet: Sheet, drive: HardDrive, email: AtSign, web: Globe };
 
 export function LinkChip({ href, text, label, className }: { href: string; text?: string; label?: string; className?: string }) {
+  if (!isChipLink(href)) return <span className={className}>{label ?? text ?? href}</span>;
   const chip = linkChip(href, text ?? "");
   const Icon = ICON[chip.kind];
   return (

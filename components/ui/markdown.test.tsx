@@ -9,6 +9,18 @@ const { Markdown } = await import("./markdown");
 
 const html = (md: string) => renderToString(<Markdown>{md}</Markdown>).replaceAll("<!-- -->", "");
 
+const { LinkChip } = await import("./link-chip");
+
+describe("LinkChip", () => {
+  it("links web and email addresses, and shows anything else as plain text", () => {
+    expect(renderToString(<LinkChip href="https://mail.google.com/mail/#drafts" />)).toMatch(/<a href="https:\/\/mail.google.com\/mail\/#drafts"/);
+    const script = renderToString(<LinkChip href="javascript:alert(1)//mail.google.com" label="Review" />);
+    expect(script).not.toContain("<a");
+    expect(script).not.toContain("href");
+    expect(script).toContain("Review");
+  });
+});
+
 describe("Markdown", () => {
   it("draws GitHub tables and task lists", () => {
     const out = html("| KPI | Now |\n|---|---|\n| Orders | 12 |\n\n- [x] done\n");
