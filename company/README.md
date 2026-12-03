@@ -31,10 +31,16 @@ Agents/
 
 Finance also files one spend ledger a month there,
 `<date>_fin_spend-<YYYY-MM>.csv`: every bill, fee and purchase of that month
-classed as capex or opex (`agents/fin.md`, "Step 3: Capex and opex ledger").
+classed as capex or opex (`agents/fin.md`, "Step 4: Capex and opex ledger").
 The Agents page draws it as a waterfall chart under "Capex and
 opex" (`lib/company/spend.ts` reads it). Any agent can add to it by listing
 what it saw under "Spend seen" in its own report (`manual.md`, section 5).
+
+It also files `<date>_fin_orders-<YYYY-MM>.csv`: every website order paid that
+month (Admin Panel → Orders), whether through Stripe or marked paid outside it,
+which the same run puts in the accountant's pack (`agents/fin.md`, "Step 2:
+Website orders"). `lib/company/fin-orders-sql.test.ts` keeps its queries in
+step with the database schema.
 
 Reports from before December 2026 are Google Docs. The Agents page reads both
 kinds straight from Drive and renders the Markdown, tables and Mermaid
