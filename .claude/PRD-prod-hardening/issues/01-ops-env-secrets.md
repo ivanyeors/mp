@@ -1,5 +1,7 @@
 # 01: Ops: set `CRON_SECRET` and `SHOPIFY_SYNC_TOKEN` in prod, then check what the dead crons missed
 
+**Status (2026-12-03):** closed on the owner's instruction. The `SHOPIFY_SYNC_TOKEN` half no longer applies: every `/api/shopify` route was removed on 2026-12-02 (ivanyeors/mp#529).
+
 **Type:** HITL
 **Blocked by:** none. **Do this today.**
 **User stories:** 1, 3
@@ -43,7 +45,7 @@ Two missing env vars leave one door open and one job queue dead. Setting them ne
 - [ ] `curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $CRON_SECRET" https://custom.mpillow.com/api/cron/appointment-reminders` returns `200`.
 - [ ] The same request with no header returns `401`.
 - [ ] The next scheduled run of both crons shows 200 in Vercel logs.
-- [ ] `curl -X POST https://custom.mpillow.com/api/shopify/sync` with no token returns `401`.
+- [ ] `curl -X POST https://custom.mpillow.com/api/shopify/sync` with no token returns `401`. *No longer applies (2026-12-03): the `/api/shopify` routes were removed on 2026-12-02, ivanyeors/mp#529.*
 - [ ] Reconciliation findings are written as a comment on this issue: counts, plus what was sent late or skipped.
 
 ## Notes

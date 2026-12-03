@@ -82,10 +82,11 @@ The README records it so it is not lost. It is fixed separately, outside the CRM
 
 ## Acceptance criteria
 
-- [ ] The parity check passes: `classifyOrderLine` and `customer_purchase_lines` agree on every
-      fixture line and every development-database line. — _not yet: passes on all 38 fixture
-      lines against a local Postgres 16 with every migration applied; the development database
-      run is ops (`CRM_CHECK_DATABASE_URL=… npx tsx lib/crm/purchase-lines.check.ts`)_
+- [x] The parity check passes: `classifyOrderLine` and `customer_purchase_lines` agree on every
+      fixture line and every development-database line. — _fixture half: all 38 fixture lines
+      against a local Postgres 16 with every migration applied. Database half (2026-12-03): the
+      only database is production, so its own lines were compared read-only (three SELECTs, no
+      fixture inserts): 18 Orders, 23 order lines, 5 purchase lines, no difference_
 - [x] vitest covers the filter schema (valid, invalid, dropped) and `applyCustomerFilters`,
       using a recording query stub.
 - [x] Searching `Tan, Mei`, `(test)` or `a%b` returns rows or an empty list, never an error.
@@ -201,5 +202,5 @@ The README records it so it is not lost. It is fixed separately, outside the CRM
   slice did not ask for that, and `refunded` Orders are already excluded.
 - `min_spend` reads `customers.total_spent`, the platform-only figure the list already shows.
 
-**Left for ops.** Run the parity check against the development database (Supabase → Connect →
-direct connection string) and tick the first box.
+**Left for ops.** Done 2026-12-03, read-only against production (the only database); see the
+first box.

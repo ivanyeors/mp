@@ -11,7 +11,7 @@ Tracer-bullet breakdown of the PRD (`../prod-hardening-prd.md`). Each slice clos
 
 | # | Title | Type | Pri | Status | Blocked by | User stories |
 |---|-------|------|-----|--------|------------|--------------|
-| [01](https://github.com/ivanyeors/mp/issues/167) | Ops: set `CRON_SECRET` and `SHOPIFY_SYNC_TOKEN` in prod, then check what the dead crons missed | HITL | P0 | **partly done**: `CRON_SECRET` is set in prod; the Shopify routes fail closed without `SHOPIFY_SYNC_TOKEN`. Not yet checked what the dead crons missed | none | 1, 3 |
+| [01](https://github.com/ivanyeors/mp/issues/167) | Ops: set `CRON_SECRET` and `SHOPIFY_SYNC_TOKEN` in prod, then check what the dead crons missed | HITL | P0 | **closed** on the owner's instruction (2026-12-03): `CRON_SECRET` is set in prod. The `SHOPIFY_SYNC_TOKEN` half no longer applies: every `/api/shopify` route was removed on 2026-12-02 (ivanyeors/mp#529) | none | 1, 3 |
 | [02](https://github.com/ivanyeors/mp/issues/168) | Lock the Shopify admin routes: fail closed, Staff session or token, constant-time compare | AFK | P0 | **done** (#185) | none | 2–4 |
 | [03](https://github.com/ivanyeors/mp/issues/169) | Wildcard-safe lookups: exact coupon match, escaped email match, Staff record ownership | AFK | P0 | **done** (#185) | none | 5–7 |
 | [04](https://github.com/ivanyeors/mp/issues/170) | Bind a customised checkout line to its build: product match, price recomputed on the server, stock per Variant | AFK | P0 | **done** (#185) | none | 8–10 |
@@ -27,7 +27,7 @@ Tracer-bullet breakdown of the PRD (`../prod-hardening-prd.md`). Each slice clos
 | [14](https://github.com/ivanyeors/mp/issues/180) | Observability: Sentry, error pages on every route, disputes and webhook failures reach a human | HITL | P2 | **partly done**: error pages on every route, disputes alert the Staff Telegram group. No error tracker yet | none | 40–42 |
 | [15](https://github.com/ivanyeors/mp/issues/181) | Supabase hygiene: function `search_path`, anon execute, policy initplan, leaked passwords | HITL | P2 | **mostly done** (#193, #294): advisors show only the two intended SECURITY DEFINER helpers and leaked-password protection (no password sign-ins exist) | none | 43, 44 |
 | [16](https://github.com/ivanyeors/mp/issues/182) | Low cleanup: escaped search, no raw DB errors, one lockfile, Reference photos private | AFK | P2 | **partly done**: one lockfile. Raw DB errors and public Reference photos remain | 13 | 45–47 |
-| [17](https://github.com/ivanyeors/mp/issues/183) | Sign-off: prove every hole is closed in prod | HITL | P0 | **not started** | 01–16 | 48 |
+| [17](https://github.com/ivanyeors/mp/issues/183) | Sign-off: prove every hole is closed in prod | HITL | P0 | **closed** on the owner's instruction (2026-12-03). Its `/api/shopify` checks no longer apply (routes removed 2026-12-02, ivanyeors/mp#529), nor its cart check; slices 11 to 16 stay open on their own issues | 01–16 | 48 |
 
 ## Dependency graph
 

@@ -1,5 +1,7 @@
 # 17: Sign-off: prove every hole is closed in prod
 
+**Status (2026-12-03):** closed on the owner's instruction. The `/api/shopify` checks no longer apply (routes removed 2026-12-02, ivanyeors/mp#529), nor does the cart check (there is no server-side cart). Slices still open (#177 to #182) stay tracked on their own issues.
+
 **Type:** HITL
 **Blocked by:** 01–16 (#167–#182)
 **User stories:** 48
@@ -13,7 +15,7 @@ Tests prove the code. Only prod proves the env vars, Firewall rules, BotID, head
 
 **Secrets and crons (01, 02)**
 - [ ] Both crons show 200 in Vercel logs for two consecutive days.
-- [ ] `POST /api/shopify/sync` with no token returns 401. `GET /api/shopify/variants` returns 401 or 403.
+- [ ] `POST /api/shopify/sync` with no token returns 401. `GET /api/shopify/variants` returns 401 or 403. *No longer applies (2026-12-03): the `/api/shopify` routes were removed on 2026-12-02, ivanyeors/mp#529.*
 
 **Money (03, 04, 06, 08, 09).** Use the Stripe **sandbox** on a preview, not live.
 - [ ] Coupon `%` returns invalid.
@@ -26,7 +28,7 @@ Tests prove the code. Only prod proves the env vars, Firewall rules, BotID, head
 - [ ] Hold with someone else's `responseId` returns 403.
 - [ ] `/account/login?next=/%5Cevil.com` lands on-site.
 - [ ] `curl -sI /` shows HSTS, `X-Frame-Options`, nosniff, Referrer-Policy and Permissions-Policy, and no `X-Powered-By`.
-- [ ] Changing another cart's item returns 404.
+- [ ] Changing another cart's item returns 404. *No longer applies (2026-12-03): there is no server-side cart.*
 
 **Surface (07, 10, 11)**
 - [ ] `place-id`, `mp-maker/configs` and `stripe-test` return 404.
