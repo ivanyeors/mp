@@ -16,7 +16,6 @@ const SHOPIFY_MOVE_DATE: string | null = null;
 function shopifyMoveNotice(date: string): string[] {
   return [
     `On ${date}, we moved customer accounts from our previous Shopify store to this website. For each Shopify customer with an email address, we moved their name, email address, phone number and default delivery address; the number and total value of their Shopify orders; the notes and tags our staff kept; and whether they had agreed to receive marketing email. We did not move passwords or payment details, and Shopify orders are not shown in your account.`,
-    "Shopify continues to process this data on our behalf until we close our Shopify store.",
   ];
 }
 
@@ -98,7 +97,6 @@ const SECTIONS: PolicySection[] = [
     list: [
       "Payment processors such as Stripe, to process payments, refunds, and tax where applicable",
       "Hosting, database, and authentication providers such as Supabase",
-      "Inventory and commerce integrations such as Shopify, where used for product or order operations",
       "Email and messaging providers used to send transactional or support communications",
       "Delivery and logistics partners needed to ship your order",
       "Analytics, maps, or review providers where used to improve site functionality or display store information",

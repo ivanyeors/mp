@@ -22,6 +22,7 @@ behind, and no copy of their data is kept longer than needed.
    wave automatically, because the ledger has no row for them.
 3. **Stop Shopify checkout** on the cutover date. The **Shopify order mirror** tables hold no PII
    and stay as the read-only Analytics input, unchanged.
+   *Out of date (2026-12-03): Analytics no longer reads the mirror (ADR 0036); the `shopify_*` tables keep old rows only.*
 4. **Erase customer data held in Shopify.** After a grace period the owner sets, either close
    the store or request erasure. First confirm what Shopify retains after a store closes.
    Record the method and date here.
