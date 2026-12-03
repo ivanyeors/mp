@@ -33,6 +33,8 @@ function columnsOf(table: string): Set<string> {
 
 const SG_MONTH_FROM = "date '[YYYY-MM]-01'::timestamp at time zone 'Asia/Singapore' as from_at";
 const SG_MONTH_TO = "(date '[YYYY-MM]-01' + interval '1 month')::timestamp at time zone 'Asia/Singapore' as to_at";
+const PREVIOUS_PACK_CLOSED = "(date '[YYYY-MM]-01' + interval '6 days')::timestamp at time zone 'Asia/Singapore' as late_from";
+const THIS_PACK_CLOSES = "(date '[YYYY-MM]-01' + interval '1 month 6 days')::timestamp at time zone 'Asia/Singapore' as late_to";
 
 describe("the Finance agent's website orders queries (company/agents/fin.md, step 2)", () => {
   it("has the three queries the step names", () => {
@@ -56,6 +58,8 @@ describe("the Finance agent's website orders queries (company/agents/fin.md, ste
     for (const sql of [sold!, moneyOut!]) {
       expect(sql).toContain(SG_MONTH_FROM);
       expect(sql).toContain(SG_MONTH_TO);
+      expect(sql).toContain(PREVIOUS_PACK_CLOSED);
+      expect(sql).toContain(THIS_PACK_CLOSES);
       expect(sql).not.toMatch(/timestamptz '|\+08/);
     }
   });
@@ -65,7 +69,25 @@ describe("the Finance agent's website orders queries (company/agents/fin.md, ste
     expect(sold).toContain(`p.stripe_object_id is not null or p.metadata->>'source' = '${OUTSIDE_STRIPE_SOURCE}'`);
     expect(sold).toContain("max(p.occurred_at) as sold_at");
     expect(sold).toContain("o.paid_at is not null");
-    expect(sold).toContain("s.sold_at >= b.from_at and s.sold_at < b.to_at");
+  });
+
+  it("puts every order in exactly one pack: sold this month and recorded before the pack closed, or recorded late", () => {
+    expect(sold).toContain("max(p.created_at) as recorded_at");
+    expect(sold).toContain(
+      "and s.recorded_at < b.late_to\n" +
+        "  and ((s.sold_at >= b.from_at and s.sold_at < b.to_at)\n" +
+        "       or (s.sold_at < b.from_at and s.recorded_at >= b.late_from))",
+    );
+    expect(moneyOut).toContain(
+      "and p.created_at < b.late_to\n" +
+        "  and ((p.occurred_at >= b.from_at and p.occurred_at < b.to_at)\n" +
+        "       or (p.occurred_at < b.from_at and p.created_at >= b.late_from))",
+    );
+  });
+
+  it("takes the discount as stored, since discount_amount already includes the points spent", () => {
+    expect(sold).toContain("o.discount_amount as discounts");
+    expect(sold).not.toContain("points_discount");
   });
 
   it("names every way Staff can mark an order paid outside Stripe", () => {
@@ -77,7 +99,6 @@ describe("the Finance agent's website orders queries (company/agents/fin.md, ste
 
   it("lists the money that went back out by when it moved", () => {
     expect(moneyOut).toContain("where p.type <> 'charge'");
-    expect(moneyOut).toContain("p.occurred_at >= b.from_at and p.occurred_at < b.to_at");
     expect(lookup).toContain("where p.type = 'charge'");
   });
 
