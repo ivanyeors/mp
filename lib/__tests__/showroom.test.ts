@@ -21,7 +21,9 @@ const MAC_UA =
 const WINDOWS_UA =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36";
 
-const ENCODED_QUERY = "Midview%20City%2C%2022%20Sin%20Ming%20Lane%2C%20Singapore%20573969";
+const ENCODED_QUERY = "Mpillow%2C%2022%20Sin%20Ming%20Lane%2C%20Singapore%20573969";
+const GOOGLE = `https://www.google.com/maps/search/?api=1&query=${ENCODED_QUERY}`;
+const APPLE = "https://maps.apple.com/?address=22%20Sin%20Ming%20Lane%2C%20Singapore%20573969&q=Mpillow";
 
 describe("mapPlatform", () => {
   it("sends Android to the OS map chooser", () => {
@@ -47,36 +49,44 @@ describe("mapPlatform", () => {
 describe("mapUrl", () => {
   it("builds one URL per platform from the showroom query", () => {
     expect(mapUrl(mapPlatform(ANDROID_UA, 5))).toBe(`geo:0,0?q=${ENCODED_QUERY}`);
-    expect(mapUrl(mapPlatform(IPHONE_UA, 5))).toBe(`https://maps.apple.com/?q=${ENCODED_QUERY}`);
-    expect(mapUrl(mapPlatform(MAC_UA, 5))).toBe(`https://maps.apple.com/?q=${ENCODED_QUERY}`);
-    expect(mapUrl(mapPlatform(WINDOWS_UA, 0))).toBe(
-      `https://www.google.com/maps/search/?api=1&query=${ENCODED_QUERY}`,
-    );
-    expect(mapUrl(mapPlatform(MAC_UA, 0))).toBe(
-      `https://www.google.com/maps/search/?api=1&query=${ENCODED_QUERY}`,
-    );
+    expect(mapUrl(mapPlatform(IPHONE_UA, 5))).toBe(APPLE);
+    expect(mapUrl(mapPlatform(MAC_UA, 5))).toBe(APPLE);
+    expect(mapUrl(mapPlatform(WINDOWS_UA, 0))).toBe(GOOGLE);
+    expect(mapUrl(mapPlatform(MAC_UA, 0))).toBe(GOOGLE);
   });
 
   it("never gives Android or Apple the Google Maps URL", () => {
-    expect(mapUrl("android")).not.toContain("google.com");
-    expect(mapUrl("apple")).not.toContain("google.com");
+    expect(mapUrl("android", "ChIJ-test")).not.toContain("google.com");
+    expect(mapUrl("apple", "ChIJ-test")).not.toContain("google.com");
   });
 
-  it("encodes a # in the query instead of letting it start a fragment", () => {
-    const query = SHOWROOM_ADDRESS;
-    expect(query).toContain("#08-83");
-    for (const url of [googleMapsUrl(query), appleMapsUrl(query), geoUri(query)]) {
+  it("searches for Mpillow by name, not just the building other businesses share", () => {
+    expect(new URL(googleMapsUrl()).searchParams.get("query")).toBe(
+      "Mpillow, 22 Sin Ming Lane, Singapore 573969",
+    );
+    expect(geoUri()).toContain("q=Mpillow%2C");
+    expect(SHOWROOM_MAP_QUERY).not.toMatch(/^Midview City/);
+  });
+
+  it("opens the exact Google listing when the place ID is known", () => {
+    const url = new URL(mapUrl("desktop", " ChIJ-test "));
+    expect(url.searchParams.get("query_place_id")).toBe("ChIJ-test");
+    expect(url.searchParams.get("query")).toBe(SHOWROOM_MAP_QUERY);
+    expect(mapUrl("desktop", "")).toBe(GOOGLE);
+    expect(mapUrl("desktop", undefined)).toBe(GOOGLE);
+  });
+
+  it("drops an Mpillow-labelled pin on the building in Apple Maps", () => {
+    const url = new URL(appleMapsUrl());
+    expect(url.searchParams.get("q")).toBe("Mpillow");
+    expect(url.searchParams.get("address")).toBe("22 Sin Ming Lane, Singapore 573969");
+  });
+
+  it("keeps the unit number's # out of every map URL", () => {
+    expect(SHOWROOM_ADDRESS).toContain("#08-83");
+    for (const url of [googleMapsUrl("ChIJ-test"), appleMapsUrl(), geoUri()]) {
       expect(url).not.toContain("#");
-      expect(url).toContain("%2308-83");
       expect(new URL(url).hash).toBe("");
     }
-    const parsed = new URL(googleMapsUrl(query));
-    expect(parsed.searchParams.get("query")).toBe(query);
-  });
-
-  it("queries the building without the unit number", () => {
-    expect(SHOWROOM_MAP_QUERY).not.toContain("#");
-    expect(SHOWROOM_MAP_QUERY).toContain("22 Sin Ming Lane");
-    expect(SHOWROOM_MAP_QUERY).toContain("573969");
   });
 });
