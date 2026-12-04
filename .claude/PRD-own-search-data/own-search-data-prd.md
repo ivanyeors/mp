@@ -1,8 +1,22 @@
 # PRD: Our own search and AI visibility data (in place of paid Ahrefs)
 
-Status: Draft (needs-triage)
+Status: Phase 1 built (2026-12-04); phase 2 next.
 Asked for by the owner, 2026-12-04: track what Ahrefs' paid API offers from our own sources, keep
-Ahrefs' free features, and line it up with the scheduled agents.
+Ahrefs' free features, and line it up with the scheduled agents. Then (same day): **"everything free
+at the moment, only implement forever-free APIs, then an analytics calculation logic layer after."**
+
+## Phases
+
+| Phase | What | Status |
+|---|---|---|
+| **1. Free raw data** | Forever-free sources only, stored as raw dated snapshots, no calculations and no new panels: Ahrefs free Domain Rating (01); Bing Webmaster queries, pages, backlinks, crawl issues and keyword impressions (04); our own site audit crawl (07); PageSpeed Insights for key pages (07). Already free and built before this: Search Console daily import, URL inspection, Generative AI / Bing AI CSV imports, AI referrals, AI crawler hits | **Built** |
+| **2. Calculation layer** | Metrics computed from the phase-1 tables (referring domains new/lost, DR trend, Bing + Google visibility, keyword trends, site health, duplicate titles, striking-distance queries), the Analytics panels for them (with the DR credit), and the `seo_agent_*` views the scheduled agents read (09) | Next |
+| **Parked: costs money** | AI answer checks and their panel (02, 03): every engine bills per call, and Gemini's free tier forbids storing grounded results. SERP data vendor and difficulty estimate (08) | Waits for the owner |
+| **Parked: free, not yet** | Google Ads Keyword Planner (06's Google half): free, but needs a Google Ads manager account and Basic API access. Common Crawl (10): free, but a quarterly 8 GB job outside Vercel | When the account exists / if 05 shows too few links |
+
+Until phase 2, the free data that answers "are AI engines citing us" is what we already had: Search
+Console's Generative AI report and Bing's AI Performance report (CSV uploads on Analytics), AI
+assistant referrals and AI crawler hits.
 Builds on: `PRD-search-visibility` (Search Console ingest, AI referrals, AI crawler hits, CSV
 imports, target queries, page indexing). Decision record: `docs/adr/0061-search-data-from-primary-sources.md`.
 Site: `https://www.mpillow.com` (since the cutover on 20 Nov 2026).
@@ -146,18 +160,32 @@ the month once spent.
 
 ## Data model (new tables, admin-only RLS, writes via service role)
 
+Built in phase 1 (`supabase/migrations/20261204100000_seo_free_sources.sql`):
+
+- `seo_source_runs (source, ran_at, ok_at, note)`: when each weekly source last ran and last
+  succeeded. A failed week is retried the next day.
 - `seo_authority_snapshots (date, provider, target, metric, version, value)`: Ahrefs DR (from the
   search-visibility plan, never built).
-- `seo_competitors (domain, label, active)`: competitor domains we track. Staff edit them; at most 20.
+- `seo_competitors (domain, label, active)`: competitor domains whose DR is tracked. Empty until staff
+  add rows (SQL until phase 2 adds the list to Analytics); at most 20.
+- `seo_backlinks (via, source_url, target_url, source_host, anchor, first_seen, last_seen)`: Bing's
+  links into our pages. A link is gone when its `last_seen` is older than Bing's latest pull.
+- `seo_keyword_metrics (date, keyword, source, country, language, impressions, broad_impressions)`:
+  Bing's weekly impressions for each tracked search, Singapore market (`sg`, `en-SG`).
+- `seo_bing_crawl_issues (seen_on, url, http_code, issues[], in_links)`: one snapshot per weekly pull.
+- `seo_site_audits (url, in_sitemap, status_code, location, title, issues jsonb, audited_at,
+  attempted_at, error)`: our own crawl, one row per sitemap URL, each issue with its first-seen date.
+- `seo_page_speed (date, url, strategy, lab_*, field_*, lighthouse_version)`: PageSpeed Insights, mobile.
+- Bing query and page stats go into the existing `seo_daily_metrics` with `source = 'bing_web'`.
+
+Planned for the parked slices:
+
 - `seo_ai_prompts (id, prompt, locale, target_query, active, created_at)`.
 - `seo_ai_answers (id, week, prompt_id, engine, run_no, model, location, ran_at, status, answer_text,
   mentions_brand, cites_own, cost_usd, error)`, unique on `(week, prompt_id, engine, run_no)`.
 - `seo_ai_citations (answer_id, ord, url, domain, is_own)`.
-- `seo_backlinks (source_url, target_url, anchor, source_domain, via, first_seen, last_seen, lost_on)`.
-- `seo_keyword_metrics (month, keyword, locale, geo, source, avg_monthly_searches, monthly jsonb,
-  competition_index, low_bid_micros, high_bid_micros)`.
-- `seo_site_audit_issues (url, issue, detail, first_seen, last_seen, resolved_on)`: same lifecycle
-  as `seo_url_inspections`.
+- Keyword Planner: adds `avg_monthly_searches`, `competition_index` and bid columns to
+  `seo_keyword_metrics` with `source = 'google_ads'`.
 - `seo_serp_snapshots (date, query, geo, rank, url, domain, kind)` and
   `seo_serp_features (date, query, geo, feature, cites_own)` (slice 08 only).
 - Views for agents, `seo_agent_*` (slice 09).
@@ -169,17 +197,19 @@ at 02:00 UTC (10:00 Singapore time), each job inside its own time limit like the
 
 | When | Job |
 |---|---|
-| Daily | Search Console (built), URL inspection (built), AI answer checks: the day's share of the week's queue |
-| Mondays | Free DR for us and competitors; Bing backlinks, query stats, crawl issues; site audit crawl starts (continues daily until done) |
-| 25th | Keyword volumes (Keyword Planner or Bing) |
+| Daily | Search Console (built), URL inspection (built); AI answer checks (parked): the day's share of the week's queue |
+| Weekly (7 days after the last success; a failure retries the next day) | Free DR for us and competitors; Bing query and page stats, backlinks, crawl issues, keyword impressions; PageSpeed for 5 key pages |
+| Daily, each page at most weekly | Site audit: sitemap pages not audited in the last week, inside 45 s, on production only |
+| 25th (Keyword Planner, parked) | Keyword volumes |
 | Daily (slice 08, if approved) | SERP snapshots for tracked searches |
 
-The 25th lands before the agents' month-start runs (Content on the 1st, Competitive Intelligence on
-the 2nd, SEM on the 4th, Marketing Lead on the 5th, SEO on the 12th).
+Weekly data is at most a week old at the agents' month-start runs (Content on the 1st and 15th,
+Competitive Intelligence on the 2nd, SEM on the 4th, Marketing Lead on the 5th, SEO on the 12th).
 
-## Agents: who reads what
+## Agents: who reads what (phase 2)
 
-Agents keep running on their own schedules. They read the `seo_agent_*` views with SELECT (manual
+The views come with the calculation layer, so agents read computed numbers, not raw rows. Until then
+the agents' files are unchanged. Agents keep running on their own schedules. They read the `seo_agent_*` views with SELECT (manual
 §3 allows SELECT and aggregates) and never call these APIs.
 
 | Agent (run) | Reads | Replaces |

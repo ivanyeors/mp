@@ -1,0 +1,45 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("@/lib/supabase/server", () => ({
+  supabaseAdmin: () => ({
+    from: () => ({ select: () => ({ in: async () => ({ data: [], error: null }) }) }),
+    rpc: async () => ({ data: null, error: null }),
+  }),
+}));
+vi.mock("@/lib/site-settings", () => ({ getSiteSettings: async () => ({}) }));
+vi.mock("@/lib/analytics/journey/ga-sync", () => ({ runGaSync: async () => ({ ok: true }) }));
+vi.mock("@/lib/seo-metrics/ingest-gsc", () => ({ runGscIngestFromEnv: async () => ({ ok: true }) }));
+vi.mock("@/lib/configurator/pre-order-restock", () => ({ runPreOrderRestockNotices: async () => ({ ok: true }) }));
+vi.mock("@/lib/reviews/google-sync", () => ({ syncGoogleReviews: async () => ({ ok: true }) }));
+vi.mock("@/lib/aftercare/job", () => ({ runAftercareMessages: async () => ({ ok: true }) }));
+vi.mock("@/lib/crm/telegram-updates-server", () => ({ runCrmTelegramUpdates: async () => ({ ok: true }) }));
+
+const { GET } = await import("@/app/api/cron/results-sla/route");
+
+const KEYS = ["AHREFS_API_KEY", "BING_WEBMASTER_API_KEY", "PAGESPEED_API_KEY", "VERCEL_ENV", "CRON_SECRET"] as const;
+
+describe("the free search sources in the daily cron", () => {
+  const fetched: string[] = [];
+  beforeEach(() => {
+    for (const key of KEYS) vi.stubEnv(key, "");
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL) => {
+      fetched.push(String(input));
+      throw new Error("no network in tests");
+    });
+  });
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+    fetched.length = 0;
+  });
+
+  it("without keys, and off production, each one says why it skipped and nothing calls out", async () => {
+    const res = await GET(new Request("https://x.test/api/cron/results-sla"));
+    const body = (await res.json()) as Record<string, unknown>;
+    expect(body.ahrefsDr).toEqual({ ok: true, skipped: "AHREFS_API_KEY not set" });
+    expect(body.bingWebmaster).toEqual({ ok: true, skipped: "BING_WEBMASTER_API_KEY not set" });
+    expect(body.pageSpeed).toEqual({ ok: true, skipped: "PAGESPEED_API_KEY not set" });
+    expect(body.siteAudit).toEqual({ ok: true, skipped: "runs on production only" });
+    expect(fetched.filter((url) => /ahrefs|bing\.com|googleapis|mpillow\.com/.test(url))).toEqual([]);
+  });
+});

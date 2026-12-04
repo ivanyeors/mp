@@ -2,21 +2,22 @@
 
 Parent: `../own-search-data-prd.md`. Triage label: `needs-triage` (each slice).
 
-| # | Title | Type | Blocked by | Needs from the owner |
-|---|-------|------|------------|----------------------|
-| 01 | Free Domain Rating, weekly, with history | AFK + OPS | none | Free Ahrefs account → API key → `AHREFS_API_KEY` in Vercel |
-| 02 | AI answer checks: questions, engines, weekly queue, spend cap | AFK + OPS | none | Keys: `OPENAI_API_KEY`, `PERPLEXITY_API_KEY` (and `XAI_API_KEY` for Grok). Claude reuses the existing key |
-| 03 | AI answers panel: share, citations and cited pages per engine, competitor domains | AFK | 02 | — |
-| 04 | Bing Webmaster API: backlinks, query stats, crawl issues, keyword stats | AFK + OPS | none | Verify www.mpillow.com in Bing Webmaster Tools; `BING_WEBMASTER_API_KEY` |
-| 05 | Referring domains ledger: Bing + Search Console Links CSV + referral hosts | AFK | 04 | — |
-| 06 | Keyword volumes: Keyword Planner (Bing until Ads access) | AFK + OPS | 04 | Google Ads manager account + developer token at Basic access |
-| 07 | Site audit crawler + PageSpeed for key pages | AFK | none | `PAGESPEED_API_KEY` (free) |
-| 08 | SERP snapshots for tracked searches + difficulty estimate | HITL | 01 | **Decision**: approve a SERP data vendor (~US$1–3/month after a US$50 top-up) |
-| 09 | Agents read the data: `seo_agent_*` views, manual and agent files, playbook, check, company-sync | AFK | 01, 02 (views for later slices added as each lands) | Merge, then run `company-sync` |
-| 10 | Later: quarterly Common Crawl referring domains for us and competitors | AFK | 05 | GitHub Actions secret for the Supabase service role |
+| # | Title | Phase | Status | Needs from the owner |
+|---|-------|-------|--------|----------------------|
+| 01 | Free Domain Rating, weekly, with history | 1 (free) | **Built**; display waits for phase 2 | Free Ahrefs account → API key → `AHREFS_API_KEY` in Vercel |
+| 04 | Bing Webmaster API: query and page stats, backlinks, crawl issues, keyword impressions | 1 (free) | **Built** | Verify www.mpillow.com in Bing Webmaster Tools; `BING_WEBMASTER_API_KEY` |
+| 07 | Site audit crawler + PageSpeed for key pages | 1 (free) | **Built**; list on Analytics waits for phase 2 | `PAGESPEED_API_KEY` (free) |
+| 05 | Referring domains ledger (+ Search Console Links CSV, referral hosts) | 2 | Next | — |
+| 09 | Agents read the data: `seo_agent_*` views, manual and agent files, playbook, check, company-sync | 2 | Next | Merge, then run `company-sync` |
+| 06 | Keyword volumes: Google Ads Keyword Planner (Bing's half is in 04) | parked (free) | Waits for an Ads account | Google Ads manager account + developer token at Basic access |
+| 10 | Quarterly Common Crawl referring domains | parked (free) | Only if 05 shows too few links | GitHub Actions secret for the Supabase service role |
+| 02 | AI answer checks: questions, engines, weekly queue, spend cap | parked (paid) | Waits for the owner | API keys for OpenAI, Perplexity (and xAI) |
+| 03 | AI answers panel | parked (paid) | After 02 | — |
+| 08 | SERP snapshots for tracked searches + difficulty estimate | parked (paid) | Waits for the owner's decision | Approve a SERP data vendor (~US$1–3/month after a US$50 top-up) |
 
-Order: 01 and 02 first (02 is the AI citation data the owner asked for), then 03 and 09 so the agents
-pick it up, then 04–07. 08 waits for the owner's decision; 10 only if 05 shows too few links.
+Phase 1 is free sources only, stored raw (owner, 2026-12-04: "everything free at the moment, only
+forever-free APIs, then an analytics calculation logic layer after"). Phase 2 is that calculation layer:
+metrics and panels from the phase-1 tables, and the agents' views.
 
 ```mermaid
 graph TD
