@@ -66,7 +66,7 @@ function openShowroomInPhoneMaps(event: MouseEvent<HTMLAnchorElement>) {
   window.location.href = mapUrl(platform);
 }
 
-export function MarketingFooter() {
+export function MarketingFooter({ googlePlaceId }: { googlePlaceId?: string }) {
   const pathname = usePathname() ?? "/";
   const basePathname = stripLocale(pathname);
 
@@ -111,7 +111,7 @@ export function MarketingFooter() {
               </ul>
               <address className="not-italic">
                 <a
-                  href={mapUrl("desktop")}
+                  href={mapUrl("desktop", googlePlaceId)}
                   target="_blank"
                   rel="noopener noreferrer"
                   onClick={openShowroomInPhoneMaps}
