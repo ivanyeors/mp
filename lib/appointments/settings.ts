@@ -1,3 +1,5 @@
+import { SHOWROOM_ADDRESS } from "@/lib/showroom";
+
 export type AppointmentType = "customisation" | "readjustment";
 
 export type BlockedRange = { start: string; end: string };
@@ -30,7 +32,7 @@ const DEFAULT_WINDOW = DEFAULT_AVAILABILITY_WINDOW;
 
 export const DEFAULT_APPOINTMENT_SETTINGS: AppointmentSettings = {
   whatsappEnabled: true,
-  venue: "22 Sin Ming Lane, #08-83, Midview City, Singapore 573969",
+  venue: SHOWROOM_ADDRESS,
   durationMinutes: 60,
   availability: [0, 2, 3, 4, 5, 6].reduce<WeeklyAvailability>(
     (av, dow) => {
