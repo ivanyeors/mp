@@ -32,4 +32,4 @@ Slice 01
 - Charts are blank outside each export's span, not zero.
 - **The first Bing export (2026-10-02) is for `www.mpillow.com`, not `custom.mpillow.com`, and ends 2026-06-13.** The importer warns when the file name's host differs. Add `custom.mpillow.com` in Bing Webmaster Tools (import from GSC) to track the live site.
 - 8 of 19 pages in the Google AI export are `zh-CN` copies of English posts. Note this for the slice 09 audit: the Chinese URLs compete with the English ones.
-- Ahrefs Domain Rating: waits for `AHREFS_API_KEY`.
+- Ahrefs Domain Rating: waits for `AHREFS_API_KEY`. Moved to `PRD-own-search-data` slice 01 (2026-12-04).
