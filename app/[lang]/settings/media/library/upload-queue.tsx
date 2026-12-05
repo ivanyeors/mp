@@ -13,7 +13,13 @@ const revokePreviews = (items: readonly UploadItem[]) => {
   for (const item of items) if (item.previewUrl) URL.revokeObjectURL(item.previewUrl);
 };
 
-export function useUploadQueue({ onUploaded }: { onUploaded: (asset: UploadedImage) => void }) {
+export function useUploadQueue({
+  onUploaded,
+  onBatchDone,
+}: {
+  onUploaded: (asset: UploadedImage) => void;
+  onBatchDone?: () => void;
+}) {
   const [items, setItems] = useState<UploadItem[]>([]);
   const [collapsed, setCollapsed] = useState(false);
   const current = useRef<UploadItem[]>([]);
@@ -39,6 +45,7 @@ export function useUploadQueue({ onUploaded }: { onUploaded: (asset: UploadedIma
     if (outcome.kind === "uploaded") onUploaded(outcome.asset);
     if (outcome.kind === "duplicate") setCollapsed(false);
     startReady();
+    if (current.current.every(queue.isFinished)) onBatchDone?.();
   };
 
   const startReady = () => {
@@ -284,7 +291,7 @@ export function UploadQueuePanel({
       ref={attachPanel}
       aria-label="Uploads"
       data-slot="upload-queue"
-      className="fixed inset-x-0 bottom-[var(--media-bottom-bar-height,0px)] z-40 flex max-h-[65dvh] flex-col rounded-t-xl border-t bg-popover pb-[var(--app-dock-clearance)] text-popover-foreground shadow-[0_-8px_24px_rgb(0_0_0/0.12)] md:inset-x-auto md:bottom-[calc(var(--media-bottom-bar-height,0px)+1rem)] md:right-4 md:max-h-[min(32rem,70vh)] md:w-96 md:rounded-xl md:border md:pb-0 md:shadow-xl"
+      className="fixed inset-x-0 bottom-[var(--media-bottom-bar-height,0px)] z-40 flex max-h-[65dvh] flex-col rounded-t-xl border-t bg-popover pb-[var(--media-queue-dock-padding,var(--app-dock-clearance))] text-popover-foreground shadow-[0_-8px_24px_rgb(0_0_0/0.12)] md:inset-x-auto md:bottom-[calc(var(--media-bottom-bar-height,0px)+1rem)] md:right-4 md:max-h-[min(32rem,70vh)] md:w-96 md:rounded-xl md:border md:pb-0 md:shadow-xl"
     >
       <div className={`flex items-center gap-1 py-2 pl-4 pr-2 ${collapsed ? "" : "border-b"}`}>
         <h2 className="min-w-0 flex-1 truncate text-sm font-semibold">{queue.queueHeading(items)}</h2>

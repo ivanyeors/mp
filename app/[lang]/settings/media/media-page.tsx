@@ -33,7 +33,10 @@ export default function MediaPage({
   const [tab, setTab] = useState<MediaTab>(initialTab);
   const [openAssetId, setOpenAssetId] = useState<string | null>(null);
   const [viewedFolder, setViewedFolder] = useState<string | null>(null);
-  const uploads = useUploadQueue({ onUploaded: library.upsertAsset });
+  const uploads = useUploadQueue({
+    onUploaded: library.upsertAsset,
+    onBatchDone: () => void duplicates.reload(),
+  });
   const uploadFolder = tab === "library" ? (library.folders.find((f) => f.id === viewedFolder) ?? null) : null;
   const addFiles = (files: File[]) => uploads.add(files, uploadFolder?.id ?? null);
   usePasteFiles(tab === "library", addFiles);

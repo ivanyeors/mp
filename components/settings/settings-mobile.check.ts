@@ -153,4 +153,17 @@ assert.ok(
   "library-toolbar.tsx: the sticky toolbar is opaque, so a selected card scrolled under it does not show through",
 );
 
+const selectionBar = read("app/[lang]/settings/media/library/selection-bar.tsx");
+const uploadQueue = read("app/[lang]/settings/media/library/upload-queue.tsx");
+assert.match(
+  selectionBar,
+  /<section\s+ref=\{liftUploadQueue\}/,
+  "selection-bar.tsx: the bar publishes its height so the upload queue sits above it instead of under it",
+);
+assert.match(
+  uploadQueue,
+  /bottom-\[var\(--media-bottom-bar-height,0px\)\][^"]*pb-\[var\(--media-queue-dock-padding,var\(--app-dock-clearance\)\)\]/,
+  "upload-queue.tsx: the queue panel rises above the selection bar and drops its dock padding while it does",
+);
+
 console.log("settings-mobile.check.ts: ok");

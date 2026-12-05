@@ -41,6 +41,7 @@ import {
 } from "@/components/ui/dialog";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { useRootVarsFromHeight } from "@/hooks/use-root-vars-from-height";
 import { sgDate } from "@/lib/analytics/sg-calendar";
 import {
   MAX_ZIP_FILES,
@@ -266,6 +267,11 @@ function TagPanel({
   );
 }
 
+const lift = (height: number) => ({
+  "--media-bottom-bar-height": `calc(var(--mobile-bottom-clearance) + 1rem + ${Math.ceil(height)}px)`,
+  "--media-queue-dock-padding": "0px",
+});
+
 export function SelectionBar({
   selected,
   matchingCount,
@@ -294,6 +300,7 @@ export function SelectionBar({
   const [tagIn, setTagIn] = useState<"popover" | "dialog" | null>(null);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const openingFromMenu = useRef(false);
+  const liftUploadQueue = useRootVarsFromHeight<HTMLElement>(lift);
   const count = selected.length;
   const ids = selected.map((a) => a.id);
   const overZipCap = count > MAX_ZIP_FILES;
@@ -466,6 +473,7 @@ export function SelectionBar({
   return (
     <div className="pointer-events-none fixed inset-x-3 bottom-[calc(var(--mobile-bottom-clearance)+0.5rem)] z-30 flex justify-center md:left-[calc(var(--sidebar-width,0px)+1rem)] md:right-4 md:group-has-[[data-slot=sidebar][data-state=collapsed]]/sidebar-wrapper:left-[calc(var(--sidebar-width-icon,0px)+1rem)]">
       <section
+            ref={liftUploadQueue}
             aria-label="Selected files"
             className="pointer-events-auto flex min-w-0 max-w-full flex-wrap items-center justify-center gap-1 rounded-xl border bg-popover p-1.5 text-popover-foreground shadow-lg max-md:w-full max-md:flex-nowrap max-md:justify-start"
           >

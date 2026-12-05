@@ -198,7 +198,18 @@ describe("adding many files to the library", () => {
     await drop([image("fresh.png")]);
     await allSettled();
     expect(visibleNames()).toEqual(["fresh.png", "Hero.webp", "Side sleep"]);
-    expect(fetchMock.mock.calls.filter(([u]) => String(u).startsWith("/api/media-assets"))).toHaveLength(0);
+    expect(fetchMock.mock.calls.filter(([u]) => String(u) === "/api/media-assets")).toHaveLength(0);
+  });
+
+  it("checks for duplicates again once per finished batch, not once per file", async () => {
+    await mount(<MediaPage initialData={seeded} />);
+    const duplicateReads = () => fetchMock.mock.calls.filter(([u]) => String(u) === "/api/media-assets/duplicates").length;
+    await until(() => (duplicateReads() > 0 ? true : null));
+    const before = duplicateReads();
+    await drop([image("one.png"), image("two.png"), image("three.png")]);
+    await allSettled();
+    await settle(20);
+    expect(duplicateReads()).toBe(before + 1);
   });
 
   it("queues images pasted anywhere on the page while nothing editable has focus", async () => {
