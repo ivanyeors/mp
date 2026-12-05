@@ -1,0 +1,133 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { classifyVisit, type VisitSourceFields } from "@/lib/analytics/ai-referrers";
+import { singaporeDate } from "@/lib/analytics/channel-mix";
+import { getSiteOrigin } from "@/lib/site-url";
+import { selectAll } from "@/lib/supabase/select-all";
+import {
+  backlinkKey,
+  isExcludedHost,
+  mergeBacklinks,
+  type BacklinkRecord,
+  type BacklinkSource,
+} from "@/lib/seo-metrics/referring-domains";
+
+export type ReferralVisit = VisitSourceFields & { started_at: string; landing_path: string | null };
+
+export type BacklinkStore = {
+  seen(via: BacklinkSource): Promise<Map<string, { first_seen: string; last_seen: string }>>;
+  upsert(rows: BacklinkRecord[]): Promise<void>;
+};
+
+export type ReferralStore = BacklinkStore & {
+  latestReferral(): Promise<string | null>;
+  referralVisits(sinceIso: string | null): Promise<ReferralVisit[]>;
+};
+
+export type ReferralIngestSummary = { ok: true; visits: number; links: number; written: number };
+
+const WEB_HOST = /^[a-z0-9.-]+$/;
+
+function landingUrl(origin: string, path: string | null): string {
+  const p = path?.trim();
+  return p && p.startsWith("/") && !p.startsWith("//") ? `${origin}${p}` : "";
+}
+
+export function referralBacklinks(visits: ReferralVisit[], origin: string): BacklinkRecord[] {
+  const rows = new Map<string, BacklinkRecord>();
+  for (const v of visits) {
+    const host = v.referrer_host?.trim().toLowerCase().replace(/\.$/, "");
+    if (!host || !WEB_HOST.test(host) || isExcludedHost(host)) continue;
+    if (classifyVisit(v).channel !== "referral") continue;
+    const date = singaporeDate(v.started_at);
+    const source_url = `https://${host}/`;
+    const target_url = landingUrl(origin, v.landing_path);
+    const key = backlinkKey(source_url, target_url);
+    const prev = rows.get(key);
+    rows.set(key, {
+      via: "referral",
+      source_url,
+      target_url,
+      source_host: host,
+      anchor: "",
+      first_seen: prev && prev.first_seen < date ? prev.first_seen : date,
+      last_seen: prev && prev.last_seen > date ? prev.last_seen : date,
+    });
+  }
+  return [...rows.values()];
+}
+
+export async function saveBacklinks(store: BacklinkStore, via: BacklinkSource, rows: BacklinkRecord[]): Promise<number> {
+  const changed = mergeBacklinks(await store.seen(via), rows.filter((r) => r.via === via));
+  await store.upsert(changed);
+  return changed.length;
+}
+
+export async function runReferralIngest(
+  store: ReferralStore,
+  opts: { origin: string },
+): Promise<ReferralIngestSummary> {
+  const latest = await store.latestReferral();
+  const since = latest ? new Date(Date.parse(`${latest}T00:00:00+08:00`)).toISOString() : null;
+  const visits = await store.referralVisits(since);
+  const rows = referralBacklinks(visits, opts.origin);
+  const written = await saveBacklinks(store, "referral", rows);
+  return { ok: true, visits: visits.length, links: rows.length, written };
+}
+
+const PAGE = 1000;
+
+export function createSupabaseBacklinkStore(admin: SupabaseClient): BacklinkStore {
+  return {
+    async seen(via) {
+      const rows = await selectAll<{ source_url: string; target_url: string; first_seen: string; last_seen: string }>(() =>
+        admin
+          .from("seo_backlinks")
+          .select("source_url, target_url, first_seen, last_seen")
+          .eq("via", via)
+          .order("source_url", { ascending: true })
+          .order("target_url", { ascending: true }),
+      );
+      return new Map(rows.map((r) => [backlinkKey(r.source_url, r.target_url), r]));
+    },
+    async upsert(rows) {
+      for (let i = 0; i < rows.length; i += PAGE) {
+        const { error } = await admin
+          .from("seo_backlinks")
+          .upsert(rows.slice(i, i + PAGE), { onConflict: "via,source_url,target_url" });
+        if (error) throw new Error(`seo_backlinks upsert: ${error.message}`);
+      }
+    },
+  };
+}
+
+export function createSupabaseReferralStore(admin: SupabaseClient): ReferralStore {
+  return {
+    ...createSupabaseBacklinkStore(admin),
+    async latestReferral() {
+      const { data, error } = await admin
+        .from("seo_backlinks")
+        .select("last_seen")
+        .eq("via", "referral")
+        .order("last_seen", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      if (error) throw new Error(`seo_backlinks read: ${error.message}`);
+      return (data?.last_seen as string | undefined) ?? null;
+    },
+    async referralVisits(sinceIso) {
+      return selectAll<ReferralVisit>(() => {
+        const query = admin
+          .from("analytics_visits")
+          .select("started_at, referrer_host, landing_path, entry_source, entry_medium, entry_click_id_kind, entry_app")
+          .not("referrer_host", "is", null);
+        return (sinceIso ? query.gte("started_at", sinceIso) : query)
+          .order("started_at", { ascending: true })
+          .order("id", { ascending: true });
+      });
+    },
+  };
+}
+
+export async function runReferralIngestFromEnv(admin: SupabaseClient): Promise<ReferralIngestSummary> {
+  return runReferralIngest(createSupabaseReferralStore(admin), { origin: getSiteOrigin() });
+}

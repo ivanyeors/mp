@@ -8,6 +8,7 @@ import {
   type BingWebmaster,
 } from "@/lib/bing/webmaster";
 import { createSupabaseSeoMetricsStore, type SeoMetricRow } from "@/lib/seo-metrics/ingest-gsc";
+import { backlinkKey } from "@/lib/seo-metrics/referring-domains";
 import {
   createSupabaseSourceRunStore,
   recordSourceRun,
@@ -71,7 +72,7 @@ export type BingIngestSummary =
       errors: string[];
     };
 
-export const backlinkKey = (sourceUrl: string, targetUrl: string) => `${sourceUrl}\t${targetUrl}`;
+export { backlinkKey };
 
 export function statsToMetricRows(rows: BingStatsRow[], dimension: "query" | "page"): SeoMetricRow[] {
   const merged = new Map<string, SeoMetricRow & { extra: { click_position_sum: number } }>();

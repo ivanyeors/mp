@@ -30,6 +30,7 @@ import { runAhrefsDrFromEnv } from "@/lib/seo-metrics/ahrefs-dr";
 import { runBingIngestFromEnv } from "@/lib/seo-metrics/ingest-bing";
 import { runSiteAuditFromEnv } from "@/lib/seo-metrics/site-audit";
 import { runPageSpeedFromEnv } from "@/lib/seo-metrics/pagespeed";
+import { runReferralIngestFromEnv } from "@/lib/seo-metrics/ingest-referrals";
 import sitemap from "@/app/sitemap";
 import { runPreOrderRestockNotices } from "@/lib/configurator/pre-order-restock";
 import { syncGoogleReviews } from "@/lib/reviews/google-sync";
@@ -501,6 +502,7 @@ export async function GET(req: Request) {
   const bingWebmaster = await freeSeoSource("Bing Webmaster import", () => runBingIngestFromEnv(admin, nowIso));
   const pageSpeed = await freeSeoSource("PageSpeed", () => runPageSpeedFromEnv(admin, nowIso));
   const siteAudit = await freeSeoSource("site audit", () => runSiteAuditFromEnv(admin, sitemapEntries, nowIso));
+  const referralLinks = await freeSeoSource("referral links", () => runReferralIngestFromEnv(admin));
 
   return NextResponse.json({
     ok: true,
@@ -513,6 +515,7 @@ export async function GET(req: Request) {
     bingWebmaster,
     pageSpeed,
     siteAudit,
+    referralLinks,
     preOrderRestock,
     googleReviews,
     placesReviews,

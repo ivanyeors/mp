@@ -9,8 +9,10 @@ import {
   parseSearchHealthRange,
   type SearchHealthRange,
 } from "@/lib/seo-metrics/search-health-range";
+import { AuthorityPanel } from "./AuthorityPanel";
 import { BingPanel } from "./BingPanel";
 import { PageSpeedPanel } from "./PageSpeedPanel";
+import { ReferringDomainsPanel } from "./ReferringDomainsPanel";
 import { SiteHealthPanel } from "./SiteHealthPanel";
 
 export function SearchHealthSection({ title, hint, children }: { title: string; hint: string; children: ReactNode }) {
@@ -48,6 +50,18 @@ export function SearchHealthCard() {
         </Tabs>
       </CardHeader>
       <CardContent className="space-y-6 px-4 sm:px-6">
+        <SearchHealthSection
+          title="Domain Rating"
+          hint="Ahrefs' free Domain Rating for our site and the competitors tracked here, asked once a week."
+        >
+          <AuthorityPanel range={range} />
+        </SearchHealthSection>
+        <SearchHealthSection
+          title="Referring domains"
+          hint="Sites that link to us, from Bing Webmaster Tools, Search Console's Links export and the sites visitors arrive from."
+        >
+          <ReferringDomainsPanel range={range} />
+        </SearchHealthSection>
         <SearchHealthSection title="Site health" hint="Our own weekly check of every page in the sitemap, and Bing's crawl report.">
           <SiteHealthPanel />
         </SearchHealthSection>

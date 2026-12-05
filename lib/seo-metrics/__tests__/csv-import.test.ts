@@ -95,3 +95,61 @@ describe("siteMismatchWarning", () => {
     expect(siteMismatchWarning("Chart.csv", "custom.mpillow.com")).toBeNull();
   });
 });
+
+describe("Search Console Links exports", () => {
+  const opts = { importDate: "2026-12-05" };
+  const LATEST =
+    "﻿Linking page,Last crawled\r\n" +
+    "https://www.sleepreview.sg/best-pillows,2026-11-28\r\n" +
+    "https://blog.example.com/neck,2026-12-09\r\n" +
+    "https://www.mpillow.com/en-US/shop,2026-11-28\r\n" +
+    "https://checkout.stripe.com/c/pay,2026-11-28\r\n" +
+    "not a url,2026-11-28\r\n" +
+    "https://www.sleepreview.sg/best-pillows,2026-10-02\r\n";
+
+  it("recognises Latest links, More sample links and Top linking sites by their headers", () => {
+    expect(detectReport(["Linking page", "Last crawled"])).toBe("gsc_links_pages");
+    expect(detectReport(["Linking page"])).toBe("gsc_links_pages");
+    expect(detectReport(["Site", "Linking pages", "Target pages"])).toBe("gsc_links_sites");
+  });
+
+  it("stores each linking page as a gsc_csv link seen on the import date, back-dated to its crawl when earlier", () => {
+    const r = parseReport(LATEST, opts);
+    expect(r).toMatchObject({ ok: true, kind: "gsc_links_pages", rows: [], skipped: 3 });
+    expect(r.ok && r.backlinks).toEqual([
+      {
+        via: "gsc_csv",
+        source_url: "https://www.sleepreview.sg/best-pillows",
+        target_url: "",
+        source_host: "www.sleepreview.sg",
+        anchor: "",
+        first_seen: "2026-10-02",
+        last_seen: "2026-12-05",
+      },
+      {
+        via: "gsc_csv",
+        source_url: "https://blog.example.com/neck",
+        target_url: "",
+        source_host: "blog.example.com",
+        anchor: "",
+        first_seen: "2026-12-05",
+        last_seen: "2026-12-05",
+      },
+    ]);
+  });
+
+  it("stores each top linking site as its home page, leaving out our own and excluded hosts", () => {
+    const r = parseReport("Site,Linking pages,Target pages\nsleepreview.sg,12,3\nchatgpt.com,4,1\nmpillow.com,90,40\n", opts);
+    expect(r).toMatchObject({ ok: true, kind: "gsc_links_sites", skipped: 2 });
+    expect(r.ok && r.backlinks?.map((b) => [b.source_url, b.source_host, b.first_seen])).toEqual([
+      ["https://sleepreview.sg/", "sleepreview.sg", "2026-12-05"],
+    ]);
+  });
+
+  it("explains the Top linked pages export instead of importing it, and names the Links exports for anything unknown", () => {
+    const linked = parseReport("Target page,Incoming links,Linking sites\nhttps://www.mpillow.com/en-US,10,4\n", opts);
+    expect(!linked.ok && linked.error).toMatch(/Top linked pages.*Latest links/);
+    const unknown = parseReport("Linking site,Links\nexample.com,3\n", opts);
+    expect(!unknown.ok && unknown.error).toMatch(/Linking page, Last crawled.*Site, Linking pages, Target pages/);
+  });
+});
