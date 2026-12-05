@@ -44,11 +44,13 @@ export function LibraryTab({
   library,
   openAssetId,
   onOpenAssetChange,
+  onFolderChange,
   addMedia,
 }: {
   library: MediaLibrary;
   openAssetId: string | null;
   onOpenAssetChange: (id: string | null) => void;
+  onFolderChange?: (folder: string) => void;
   addMedia: ReactNode;
 }) {
   const { assets, folders, loading, usageLoading, usagesOf } = library;
@@ -73,7 +75,10 @@ export function LibraryTab({
     [assets, filters, folder, usesCount, sort],
   );
   const openAsset = openAssetId ? (assets.find((a) => a.id === openAssetId) ?? null) : null;
-  const setFolder = (next: string) => setFilters((prev) => ({ ...prev, folder: next }));
+  const setFolder = (next: string) => {
+    setFilters((prev) => ({ ...prev, folder: next }));
+    onFolderChange?.(next);
+  };
 
   const deleteAsset = async (asset: LibraryAsset, force = false) => {
     try {

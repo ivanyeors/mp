@@ -7,7 +7,10 @@ import { fakeMediaAdmin, PUBLIC_MEDIA } from "@/lib/media-assets/__tests__/fake-
 const h = vi.hoisted(() => ({ client: null as unknown }));
 
 vi.mock("@/lib/supabase/server", () => ({ supabaseAdmin: () => h.client }));
-vi.mock("@/lib/auth/admin", () => ({ requireAdmin: vi.fn(async () => null) }));
+vi.mock("@/lib/auth/admin", () => ({
+  requireAdmin: vi.fn(async () => null),
+  getAdminContext: vi.fn(async () => ({ memberId: "33333333-3333-4333-8333-333333333333" })),
+}));
 
 const { POST } = await import("@/app/api/media/route");
 

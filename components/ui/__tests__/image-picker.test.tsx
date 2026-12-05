@@ -117,6 +117,7 @@ describe("ImagePicker", () => {
     const file = new File(["x"], name, { type: "image/png" });
     Object.assign(drop, { dataTransfer: { files: [file], types: ["Files"] } });
     await act(async () => void document.querySelector("[role=dialog]")!.dispatchEvent(drop));
+    for (let i = 0; i < 50 && uploads.length === 0; i++) await act(() => new Promise((r) => setTimeout(r, 5)));
     await flush();
   };
 

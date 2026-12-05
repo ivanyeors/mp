@@ -6,6 +6,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { AddMediaMenu } from "./add-media-menu";
 import { LandingImagesTab } from "./landing/landing-images-tab";
 import { LibraryTab } from "./library/library-tab";
+import { UploadDropZone, UploadQueuePanel, useUploadQueue } from "./library/upload-queue";
 import { parseMediaTab, type MediaTab } from "./tabs";
 import { useMediaLibrary, type MediaInitialData } from "./use-media-library";
 
@@ -21,6 +22,10 @@ export default function MediaPage({
   const library = useMediaLibrary(initialData ?? null);
   const [tab, setTab] = useState<MediaTab>(initialTab);
   const [openAssetId, setOpenAssetId] = useState<string | null>(null);
+  const [viewedFolder, setViewedFolder] = useState<string | null>(null);
+  const uploads = useUploadQueue({ onUploaded: library.upsertAsset });
+  const uploadFolder = tab === "library" ? (library.folders.find((f) => f.id === viewedFolder) ?? null) : null;
+  const addFiles = (files: File[]) => uploads.add(files, uploadFolder?.id ?? null);
 
   const selectTab = (next: string) => {
     const value = parseMediaTab(next);
@@ -37,10 +42,9 @@ export default function MediaPage({
 
   const addMedia = (
     <AddMediaMenu
-      onAdded={() => {
-        void library.reloadAssets();
-        void library.reloadUsage();
-      }}
+      folderId={uploadFolder?.id ?? null}
+      onFiles={addFiles}
+      onImported={library.upsertAsset}
       onOpenAsset={openAsset}
     />
   );
@@ -66,12 +70,15 @@ export default function MediaPage({
           <TabsTrigger value="landing">Landing images</TabsTrigger>
         </TabsList>
         <TabsContent value="library" forceMount className="data-[state=inactive]:hidden">
-          <LibraryTab
-            library={library}
-            openAssetId={openAssetId}
-            onOpenAssetChange={setOpenAssetId}
-            addMedia={addMedia}
-          />
+          <UploadDropZone folderName={uploadFolder?.name ?? null} onFiles={addFiles}>
+            <LibraryTab
+              library={library}
+              openAssetId={openAssetId}
+              onOpenAssetChange={setOpenAssetId}
+              onFolderChange={setViewedFolder}
+              addMedia={addMedia}
+            />
+          </UploadDropZone>
         </TabsContent>
         <TabsContent value="landing">
           <LandingImagesTab
@@ -81,6 +88,14 @@ export default function MediaPage({
           />
         </TabsContent>
       </Tabs>
+
+      <UploadQueuePanel
+        queue={uploads}
+        onUseExisting={(asset) => {
+          library.upsertAsset(asset);
+          openAsset(asset.id);
+        }}
+      />
     </div>
   );
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, type ChangeEvent } from "react";
+import { useRef, useState } from "react";
 import Image from "next/image";
 import { ChevronDown, HardDrive, Link as LinkIcon, Loader2, Plus, Upload } from "lucide-react";
 import { toast } from "sonner";
@@ -21,8 +21,11 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { SelectFromDriveDialog } from "@/components/settings/select-from-drive-dialog";
-import { uploadImage } from "@/lib/media-assets/upload-image";
+import {
+  SelectFromDriveDialog,
+  importDriveFile,
+  type DriveImportedAsset,
+} from "@/components/settings/select-from-drive-dialog";
 import { getApiErrorMessage } from "@/lib/utils";
 import { KIND_ICON } from "./library/asset-thumb";
 
@@ -45,11 +48,13 @@ function kindFromMime(mimeType: string): "image" | "video" | "pdf" | "other" {
 function PasteDriveLinkDialog({
   open,
   onOpenChange,
+  folderId,
   onImported,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  onImported: (assetId: string | null, existing: boolean) => void;
+  folderId: string | null;
+  onImported: (asset: DriveImportedAsset, existing: boolean) => void;
 }) {
   const [driveUrl, setDriveUrl] = useState("");
   const [preview, setPreview] = useState<DrivePreview | null>(null);
@@ -95,29 +100,19 @@ function PasteDriveLinkDialog({
   const handleImport = async () => {
     if (!preview) return;
     setImporting(true);
-    try {
-      const res = await fetch("/api/media/import/drive", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ fileId: preview.id }),
-      });
-      const data = await res.json();
-      if (!res.ok || !data.ok) {
-        toast.error(getApiErrorMessage(data.error, "Couldn't import."));
-        return;
-      }
-      const importedKind = data.asset?.kind ?? kindFromMime(preview.mimeType);
-      if (data.existing) toast.success("Already in the library. Opened the existing asset.");
-      else if (importedKind === "image") toast.success("Imported image from Drive");
-      else toast.success(`Imported ${importedKind} as Drive link (not hosted)`);
-      onImported(data.asset?.id ?? null, Boolean(data.existing));
-      close();
-    } catch (error) {
-      console.error("Drive import error", error);
-      toast.error("Couldn't import.");
-    } finally {
-      setImporting(false);
+    const result = await importDriveFile({ fileId: preview.id, name: preview.name }, folderId);
+    setImporting(false);
+    if (!result.ok) {
+      toast.error(result.error);
+      return;
     }
+    const importedKind = result.asset.kind ?? kindFromMime(preview.mimeType);
+    if (result.existing) toast.success("Already in the library. Opened the existing asset.");
+    else if (importedKind === "image") toast.success("Imported image from Drive");
+    else toast.success(`Imported ${importedKind} as Drive link (not hosted)`);
+    if (result.moveError) toast.error(result.moveError);
+    onImported(result.asset, result.existing);
+    close();
   };
 
   return (
@@ -203,56 +198,49 @@ function PasteDriveLinkDialog({
 }
 
 export function AddMediaMenu({
-  onAdded,
+  folderId,
+  onFiles,
+  onImported,
   onOpenAsset,
 }: {
-  onAdded: () => void;
+  folderId: string | null;
+  onFiles: (files: File[]) => void;
+  onImported: (asset: DriveImportedAsset) => void;
   onOpenAsset: (id: string) => void;
 }) {
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const [uploading, setUploading] = useState(false);
   const [driveBrowseOpen, setDriveBrowseOpen] = useState(false);
   const [pasteOpen, setPasteOpen] = useState(false);
-
-  const handleUpload = async (e: ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    setUploading(true);
-    const res = await uploadImage(file);
-    setUploading(false);
-    if (fileInputRef.current) fileInputRef.current.value = "";
-    if (!res.ok) {
-      toast.error(res.error);
-      return;
-    }
-    onAdded();
-    toast.success("Image uploaded");
-  };
 
   return (
     <>
       <input
         type="file"
         accept="image/*"
+        multiple
         className="hidden"
         ref={fileInputRef}
-        onChange={handleUpload}
-        disabled={uploading}
+        data-slot="upload-files-input"
+        onChange={(e) => {
+          const files = Array.from(e.target.files ?? []);
+          e.target.value = "";
+          if (files.length > 0) onFiles(files);
+        }}
         tabIndex={-1}
         aria-hidden
       />
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button disabled={uploading}>
-            {uploading ? <Loader2 className="animate-spin" aria-hidden /> : <Plus aria-hidden />}
-            {uploading ? "Uploading…" : "Add media"}
+          <Button>
+            <Plus aria-hidden />
+            Add media
             <ChevronDown className="opacity-70" aria-hidden />
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-56">
           <DropdownMenuItem onSelect={() => fileInputRef.current?.click()}>
             <Upload aria-hidden />
-            Upload image
+            Upload files
           </DropdownMenuItem>
           <DropdownMenuItem onSelect={() => setDriveBrowseOpen(true)}>
             <HardDrive aria-hidden />
@@ -264,13 +252,19 @@ export function AddMediaMenu({
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
-      <SelectFromDriveDialog open={driveBrowseOpen} onOpenChange={setDriveBrowseOpen} onImported={onAdded} />
+      <SelectFromDriveDialog
+        open={driveBrowseOpen}
+        onOpenChange={setDriveBrowseOpen}
+        folderId={folderId}
+        onImported={(assets) => assets.forEach(onImported)}
+      />
       <PasteDriveLinkDialog
         open={pasteOpen}
         onOpenChange={setPasteOpen}
-        onImported={(assetId, existing) => {
-          onAdded();
-          if (existing && assetId) onOpenAsset(assetId);
+        folderId={folderId}
+        onImported={(asset, existing) => {
+          onImported(asset);
+          if (existing) onOpenAsset(asset.id);
         }}
       />
     </>
