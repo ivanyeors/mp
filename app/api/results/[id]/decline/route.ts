@@ -14,6 +14,7 @@ import { cascadeEnding, companionLockReason, loadEndingPlan } from "@/lib/result
 import { getPublicOrigin } from "@/lib/site-url";
 import { errorTextWithoutStripeRequestId } from "@/lib/stripe/error-text";
 import { sendTelegram } from "@/lib/telegram/notify";
+import { joinTelegram, telegramLink } from "@/lib/telegram/text";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -153,8 +154,9 @@ export async function POST(
     .filter(Boolean)
     .join(" · ");
 
+  const resultUrl = (resultId: string) => `${getPublicOrigin(req)}/settings/results/${resultId}`;
   const telegramStatus = await sendTelegram(
-    [
+    joinTelegram([
       "🚫 Customer cancelled a build",
       spec || "(no assignment recorded)",
       `Email: ${row.customer_email ?? "—"}`,
@@ -164,10 +166,12 @@ export async function POST(
         : plan.cascadeTo == null && row.paired_build_id && row.payment_intent_id
           ? "Paired Mbolster dropped — the hold stays for its Mpillow."
           : "No card was taken.",
-      ...(plan.cascadeTo ? [`Its paired Mbolster was declined with it: ${getPublicOrigin(req)}/settings/results/${plan.cascadeTo}`] : []),
+      ...(plan.cascadeTo
+        ? ["Its paired Mbolster was declined with it.", telegramLink("🔗 Open Mbolster Result", resultUrl(plan.cascadeTo))]
+        : []),
       "",
-      `Platform: ${getPublicOrigin(req)}/settings/results/${id}`,
-    ].join("\n"),
+      telegramLink("🔗 Open Result", resultUrl(id)),
+    ]),
   );
 
   if (telegramStatus === "failed") {

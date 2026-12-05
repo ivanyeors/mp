@@ -34,8 +34,8 @@ vi.mock("@/lib/supabase/server", async () => {
 });
 vi.mock("@/lib/cache/invalidate", () => ({ invalidateTag: vi.fn() }));
 vi.mock("@/lib/telegram/notify", () => ({
-  sendTelegram: async (text: string) => {
-    h.telegrams.push(text);
+  sendTelegram: async (message: string | { text: string }) => {
+    h.telegrams.push(typeof message === "string" ? message : message.text);
     return "sent";
   },
 }));

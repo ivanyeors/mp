@@ -22,6 +22,10 @@ import {
   sgtWeekday,
   telegramUpdatesPatchSchema,
 } from "@/lib/crm/telegram-updates";
+import type { TelegramText } from "@/lib/telegram/text";
+
+const links = (t: TelegramText) =>
+  (t.entities ?? []).map((e) => ({ label: t.text.slice(e.offset, e.offset + e.length), url: e.url }));
 
 const ORIGIN = "https://mpillow.test";
 
@@ -162,20 +166,22 @@ describe("crm_telegram_last_sent compare-and-set step", () => {
 
 describe("renderers: the PRD's example wording, from fixtures", () => {
   it("Google reviews to match", () => {
-    expect(renderGoogleReviewsToMatch(3, ORIGIN)).toBe(
-      "3 Google reviews are waiting to be matched to customers.\n" +
-        "Open: https://mpillow.test/settings/customers?view=reviews",
-    );
-    expect(renderGoogleReviewsToMatch(1, ORIGIN).split("\n")[0]).toBe(
+    const msg = renderGoogleReviewsToMatch(3, ORIGIN);
+    expect(msg.text).toBe("3 Google reviews are waiting to be matched to customers.\n🔗 Match them in Customers");
+    expect(links(msg)).toEqual([
+      { label: "🔗 Match them in Customers", url: "https://mpillow.test/settings/customers?view=reviews" },
+    ]);
+    expect(renderGoogleReviewsToMatch(1, ORIGIN).text.split("\n")[0]).toBe(
       "1 Google review is waiting to be matched to a customer.",
     );
   });
 
   it("New sign-ups", () => {
-    expect(renderNewSignUps({ total: 5, migrated: 3 }, ORIGIN)).toBe(
-      "5 customers signed up yesterday, 3 of them from Shopify.\nOpen: https://mpillow.test/settings/customers",
-    );
-    const first = (total: number, migrated: number) => renderNewSignUps({ total, migrated }, ORIGIN).split("\n")[0];
+    const msg = renderNewSignUps({ total: 5, migrated: 3 }, ORIGIN);
+    expect(msg.text).toBe("5 customers signed up yesterday, 3 of them from Shopify.\n🔗 Open Customers");
+    expect(links(msg)).toEqual([{ label: "🔗 Open Customers", url: "https://mpillow.test/settings/customers" }]);
+    const first = (total: number, migrated: number) =>
+      renderNewSignUps({ total, migrated }, ORIGIN).text.split("\n")[0];
     expect(first(1, 0)).toBe("1 customer signed up yesterday.");
     expect(first(4, 0)).toBe("4 customers signed up yesterday.");
     expect(first(1, 1)).toBe("1 customer signed up yesterday, from Shopify.");
@@ -183,21 +189,23 @@ describe("renderers: the PRD's example wording, from fixtures", () => {
   });
 
   it("Weekly summary, every line", () => {
-    expect(renderWeeklySummary(SAMPLE_COUNTS.weeklySummary, ORIGIN)).toBe(
+    const msg = renderWeeklySummary(SAMPLE_COUNTS.weeklySummary, ORIGIN);
+    expect(msg.text).toBe(
       "This week: 12 new customers, 7 sign-ups, 18 review requests (9 opened), 4 Google reviews linked, " +
-        "11 follow-ups done, 2 overdue.\nOpen: https://mpillow.test/settings/customers",
+        "11 follow-ups done, 2 overdue.\n🔗 Open Customers",
     );
+    expect(links(msg)).toEqual([{ label: "🔗 Open Customers", url: "https://mpillow.test/settings/customers" }]);
   });
 
   it("Weekly summary with only the sources that exist today", () => {
-    expect(renderWeeklySummary({ newCustomers: 1 }, ORIGIN).split("\n")[0]).toBe("This week: 1 new customer.");
-    expect(renderWeeklySummary({ newCustomers: 0, signUps: 1 }, ORIGIN).split("\n")[0]).toBe(
+    expect(renderWeeklySummary({ newCustomers: 1 }, ORIGIN).text.split("\n")[0]).toBe("This week: 1 new customer.");
+    expect(renderWeeklySummary({ newCustomers: 0, signUps: 1 }, ORIGIN).text.split("\n")[0]).toBe(
       "This week: 0 new customers, 1 sign-up.",
     );
   });
 
-  it("the online Result notice is today's text, Paired build lines included", () => {
-    const text = renderOnlineResultHeld({
+  it("the online Result notice is today's text, Paired build lines included, with each Result behind a short link", () => {
+    const msg = renderOnlineResultHeld({
       label: "Size×tier (suggested): M × premium",
       email: "ana.tan@x.test",
       serviceLines: [{ label: "Measurement service (Premium)", msrp: 50 }],
@@ -207,7 +215,7 @@ describe("renderers: the PRD's example wording, from fixtures", () => {
       paired: { length: "medium", total: 200, platformUrl: `${ORIGIN}/settings/results/r2` },
       platformUrl: `${ORIGIN}/settings/results/r1`,
     });
-    expect(text).toBe(
+    expect(msg.text).toBe(
       [
         "💤 Held Result (online purchase) — review needed",
         "Size×tier (suggested): M × premium",
@@ -217,13 +225,16 @@ describe("renderers: the PRD's example wording, from fixtures", () => {
         "",
         "➕ Paired Mbolster medium — same hold, ships with this pillow",
         "Quoted: SGD 200.00",
-        "Platform: https://mpillow.test/settings/results/r2",
+        "🔗 Open Mbolster Result",
         "",
-        "Platform: https://mpillow.test/settings/results/r1",
+        "🔗 Open Result",
       ].join("\n"),
     );
-    expect(
-      renderOnlineResultHeld({
+    expect(links(msg)).toEqual([
+      { label: "🔗 Open Mbolster Result", url: "https://mpillow.test/settings/results/r2" },
+      { label: "🔗 Open Result", url: "https://mpillow.test/settings/results/r1" },
+    ]);
+    const single = renderOnlineResultHeld({
         label: "Length (suggested): short",
         email: "a@x.test",
         serviceLines: [],
@@ -232,11 +243,12 @@ describe("renderers: the PRD's example wording, from fixtures", () => {
         cardTaken: false,
         paired: null,
         platformUrl: `${ORIGIN}/settings/results/r1`,
-      }),
-    ).toBe(
+    });
+    expect(single.text).toBe(
       "💤 Held Result (online purchase) — review needed\nLength (suggested): short\nEmail: a@x.test\n" +
-        "No card taken — quoted SGD 99.50\n\nPlatform: https://mpillow.test/settings/results/r1",
+        "No card taken — quoted SGD 99.50\n\n🔗 Open Result",
     );
+    expect(links(single)).toEqual([{ label: "🔗 Open Result", url: "https://mpillow.test/settings/results/r1" }]);
   });
 });
 
@@ -254,26 +266,31 @@ describe("no customer data in the CRM's own types", () => {
     ),
   ];
 
-  it.each(outputs.map((o) => [o.split("\n")[0], o]))("%s", (_label, text) => {
-    for (const fact of PII) expect(text, fact).not.toContain(fact);
-    expect(text).not.toMatch(/@/);
-    expect(text.split("\n").at(-1)).toMatch(/^Open: https:\/\/mpillow\.test\/settings\/customers/);
+  it.each(outputs.map((o) => [o.text.split("\n")[0], o]))("%s", (_label, msg) => {
+    for (const fact of PII) expect(JSON.stringify(msg), fact).not.toContain(fact);
+    expect(msg.text).not.toMatch(/@|https?:/);
+    expect(msg.text.split("\n").at(-1)).toMatch(/^🔗 /);
+    expect(links(msg).at(-1)?.url).toMatch(/^https:\/\/mpillow\.test\/settings\/customers/);
   });
 });
 
 describe("Send test messages", () => {
   it.each(TELEGRAM_UPDATE_TYPES)("%s is marked TEST and carries no real customer", (type) => {
-    const text = renderTelegramUpdateTest(type, ORIGIN);
-    expect(text.split("\n")[0]).toBe(TELEGRAM_TEST_MARK);
-    expect(text).toContain("TEST");
-    for (const fact of PII) expect(text, fact).not.toContain(fact);
+    const msg = renderTelegramUpdateTest(type, ORIGIN);
+    expect(msg.text.split("\n")[0]).toBe(TELEGRAM_TEST_MARK);
+    expect(msg.text).toContain("TEST");
+    expect(msg.text).not.toMatch(/https?:/);
+    for (const fact of PII) expect(JSON.stringify(msg), fact).not.toContain(fact);
   });
 
   it("the online Result sample is a made-up build for test@example.com, with a paired Mbolster", () => {
-    const text = renderTelegramUpdateTest("online_result_held", ORIGIN);
-    expect(text).toContain("Email: test@example.com");
-    expect(text).toContain("➕ Paired Mbolster medium — same hold, ships with this pillow");
-    expect(text).toContain("Quoted: SGD 163.50");
-    expect(text.match(/^Platform: https:\/\/mpillow\.test\/settings\/results$/gm)).toHaveLength(2);
+    const msg = renderTelegramUpdateTest("online_result_held", ORIGIN);
+    expect(msg.text).toContain("Email: test@example.com");
+    expect(msg.text).toContain("➕ Paired Mbolster medium — same hold, ships with this pillow");
+    expect(msg.text).toContain("Quoted: SGD 163.50");
+    expect(links(msg).map((l) => l.url)).toEqual([
+      "https://mpillow.test/settings/results",
+      "https://mpillow.test/settings/results",
+    ]);
   });
 });

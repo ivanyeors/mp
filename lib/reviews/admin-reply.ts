@@ -18,7 +18,7 @@ async function refreshCard(row: GoogleReviewRow, deps: Deps): Promise<void> {
   try {
     const link = await (deps.matchLink ?? customerMatchLinkFor)(row.id);
     const card = renderGoogleReviewCard(row, { possibleCustomerMatch: link });
-    await (deps.edit ?? editGroupCard)(row.telegram_message_id, card.text, card.replyMarkup);
+    await (deps.edit ?? editGroupCard)(row.telegram_message_id, card, card.replyMarkup);
   } catch (e) {
     console.error("[review-reply] telegram card refresh failed:", e instanceof Error ? e.message : e);
   }

@@ -103,6 +103,7 @@ const eslintConfig = defineConfig([
     rules: {
       "mp/no-effect": "error",
       "mp/no-comment": "error",
+      "mp/telegram-link": "error",
       ...banModules(SHOPIFY, SCRIPTS),
     },
   },

@@ -14,6 +14,7 @@ import {
 } from "@/lib/email/results";
 import { getSiteSettings } from "@/lib/site-settings";
 import { sendTelegram } from "@/lib/telegram/notify";
+import { joinTelegram, telegramLink } from "@/lib/telegram/text";
 import { needsCustomerFinish } from "@/lib/results/needs-customer-finish";
 import { isCompanion } from "@/lib/results/paired-build";
 import { cascadeEnding, loadEndingPlan, notifyCompanionRemoved } from "@/lib/results/pair-ending";
@@ -344,13 +345,13 @@ export async function GET(req: Request) {
     const platformUrl = `${origin}/settings/results/${row.id}`;
     if (settings.remindTelegram) {
       const tg = await sendTelegram(
-        [
+        joinTelegram([
           "⏰ Reminder: held Result still needs review",
           `Customer: ${row.customer_email ?? "—"}`,
           `Held since: ${heldAt.toISOString()}`,
           "",
-          `Platform: ${platformUrl}`,
-        ].join("\n"),
+          telegramLink("🔗 Open Result", platformUrl),
+        ]),
       );
       if (tg === "failed") summary.errors.push(`${row.id}: telegram failed`);
     }

@@ -12,6 +12,7 @@ import {
   type ReviewCallback,
 } from "@/lib/reviews/cards";
 import type { GoogleReviewRow } from "@/lib/reviews/google-reviews";
+import type { TelegramText } from "@/lib/telegram/text";
 
 const ID = "3f2b7c1e-8a4d-4e9b-9c11-0123456789ab";
 
@@ -48,6 +49,9 @@ function row(overrides: Partial<GoogleReviewRow> = {}): GoogleReviewRow {
     ...overrides,
   };
 }
+
+const links = (t: TelegramText) =>
+  (t.entities ?? []).map((e) => ({ label: t.text.slice(e.offset, e.offset + e.length), url: e.url }));
 
 const buttons = (card: ReturnType<typeof renderGoogleReviewCard>) =>
   (card.replyMarkup?.inline_keyboard ?? []).flat();
@@ -175,9 +179,12 @@ describe("Google review card", () => {
       delete process.env.GOOGLE_PLACE_ID;
       expect(renderGoogleReviewCard(posted).text).not.toContain("🔗");
       process.env.GOOGLE_PLACE_ID = "ChIJ-test";
-      expect(renderGoogleReviewCard(posted).text).toContain(
-        "🔗 Check it on Google Maps: https://search.google.com/local/reviews?placeid=ChIJ-test",
-      );
+      const card = renderGoogleReviewCard(posted);
+      expect(card.text.split("\n").at(-1)).toBe("🔗 Check it on Google Maps");
+      expect(card.text).not.toContain("https://");
+      expect(links(card)).toEqual([
+        { label: "🔗 Check it on Google Maps", url: "https://search.google.com/local/reviews?placeid=ChIJ-test" },
+      ]);
     } finally {
       if (before === undefined) delete process.env.GOOGLE_PLACE_ID;
       else process.env.GOOGLE_PLACE_ID = before;
@@ -227,7 +234,8 @@ describe("Google review card", () => {
     const url = "https://mpillow.test/settings/customers?view=reviews";
     const card = renderGoogleReviewCard(row(), { possibleCustomerMatch: url });
     const added = card.text.split("\n").filter((l) => !renderGoogleReviewCard(row()).text.split("\n").includes(l));
-    expect(added).toEqual([`👤 Possible customer match: confirm in the Admin Panel: ${url}`]);
+    expect(added).toEqual(["👤 Possible customer match: confirm in the Admin Panel"]);
+    expect(links(card)).toEqual([{ label: "confirm in the Admin Panel", url }]);
     expect(card.replyMarkup).toEqual(renderGoogleReviewCard(row()).replyMarkup);
     expect(renderGoogleReviewCard(row(), { possibleCustomerMatch: null }).text).not.toContain("Possible customer match");
   });
@@ -271,22 +279,27 @@ describe("Google review card read through the Places API", () => {
       places({ status: "posted", posted_reply: "Thank you, Jane!", acted_by_name: "Ivan", posted_at: "2026-10-02T02:00:00Z" }),
     );
     expect(card.text).toContain("✅ Marked replied on Google Maps by Ivan");
-    expect(card.text).toContain("🔗 Check it on Google Maps: https://www.google.com/maps/reviews/data=r1");
+    expect(card.text).toContain("🔗 Check it on Google Maps");
+    expect(links(card)).toEqual([
+      { label: "🔗 Check it on Google Maps", url: "https://www.google.com/maps/reviews/data=r1" },
+    ]);
     expect(card.replyMarkup).toBeUndefined();
   });
 
   it("closes an expired card without quoting the review", () => {
-    const text = renderExpiredPlacesCard(places());
-    expect(text).toContain("⌛ This card closed after 30 days");
-    expect(text).toContain("https://www.google.com/maps/reviews/data=r1");
-    expect(text).not.toContain("Best pillow");
+    const card = renderExpiredPlacesCard(places());
+    expect(card.text).toContain("⌛ This card closed after 30 days");
+    expect(links(card)).toEqual([{ label: "🔗 Open on Google Maps", url: "https://www.google.com/maps/reviews/data=r1" }]);
+    expect(card.text).not.toContain("Best pillow");
   });
 
   it("announces reviews the five Places returns did not include", () => {
-    expect(renderMissedReviewsNotice(1, "https://maps.google.com/?cid=1")).toBe(
-      "⭐ 1 new Google review didn't come through as a card: the Places API shows only five reviews, picked by relevance.\nRead and answer on Google Maps: https://maps.google.com/?cid=1",
+    const notice = renderMissedReviewsNotice(1, "https://maps.google.com/?cid=1");
+    expect(notice.text).toBe(
+      "⭐ 1 new Google review didn't come through as a card: the Places API shows only five reviews, picked by relevance.\n🔗 Read and answer on Google Maps",
     );
-    expect(renderMissedReviewsNotice(2, "https://maps.google.com/?cid=1")).toMatch(/^⭐ 2 new Google reviews /);
+    expect(links(notice)).toEqual([{ label: "🔗 Read and answer on Google Maps", url: "https://maps.google.com/?cid=1" }]);
+    expect(renderMissedReviewsNotice(2, "https://maps.google.com/?cid=1").text).toMatch(/^⭐ 2 new Google reviews /);
   });
 });
 

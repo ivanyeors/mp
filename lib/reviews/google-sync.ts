@@ -173,7 +173,7 @@ export async function deliverGoogleReviewCard(
   if (!current.draft_reply) current = await writeClaudeDraft(current, draft, "keep");
 
   const card = renderGoogleReviewCard(current, { possibleCustomerMatch: await matchLink(current.id) });
-  const sent = await send(card.text, card.replyMarkup);
+  const sent = await send(card, card.replyMarkup);
   if (!sent) return false;
   await admin
     .from("google_reviews")
@@ -189,7 +189,7 @@ async function refreshCard(
 ): Promise<void> {
   if (!row.telegram_message_id) return;
   const card = renderGoogleReviewCard(row, { possibleCustomerMatch: await matchLink(row.id) });
-  await edit(row.telegram_message_id, card.text, card.replyMarkup);
+  await edit(row.telegram_message_id, card, card.replyMarkup);
 }
 
 export async function syncGoogleReviews(deps: ReviewSyncDeps = {}): Promise<ReviewSyncSummary> {
