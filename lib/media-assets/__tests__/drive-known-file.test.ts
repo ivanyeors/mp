@@ -49,7 +49,7 @@ beforeEach(() => {
     downloadThumbnail: vi.fn(async () => null),
     ingestImageAsset: notCalled("ingestImageAsset"),
     hostPreviewImage: notCalled("hostPreviewImage"),
-    replaceHostedImage: notCalled("replaceHostedImage"),
+    storeImageAtNewPath: notCalled("storeImageAtNewPath"),
     removeStoredObject: notCalled("removeStoredObject"),
     createMediaAsset: notCalled("createMediaAsset"),
     getMediaAssetByDriveFileId: registry.getMediaAssetByDriveFileId,
@@ -57,6 +57,8 @@ beforeEach(() => {
     recordDriveProvenance: registry.recordDriveProvenance,
     getMediaAsset: registry.getMediaAsset,
     patchMediaAssetHosted: notCalled("patchMediaAssetHosted"),
+    repointUses: notCalled("repointUses"),
+    stillShownBy: notCalled("stillShownBy"),
   };
 });
 

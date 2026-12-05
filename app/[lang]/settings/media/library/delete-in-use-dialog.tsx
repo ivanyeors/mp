@@ -11,86 +11,114 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import type { MediaAssetKind } from "@/lib/media-assets/types";
 import type { LibraryAsset } from "@/lib/media-assets/library-view";
 import type { UsageEntry } from "../use-media-library";
 import { UsageIcon, usageTypeLabel } from "./usage-labels";
 
-export type DeleteInUse = { asset: LibraryAsset; usages: UsageEntry[]; deletable: boolean };
+export const KIND_NOUN: Record<MediaAssetKind, string> = { image: "image", video: "video", pdf: "PDF", link: "link" };
+const KIND_TITLE: Record<MediaAssetKind, string> = { image: "Image", video: "Video", pdf: "PDF", link: "Link" };
 
-export function DeleteInUseDialog({
-  state,
+export const places = (n: number) => `${n} ${n === 1 ? "place" : "places"}`;
+
+export type DeleteRequest = { asset: LibraryAsset; usages: UsageEntry[]; deletable: boolean };
+
+export function DeleteAssetDialog({
+  request,
+  canReplaceFirst,
   onClose,
   onReplaceFirst,
-  onDeleteAnyway,
+  onDelete,
 }: {
-  state: DeleteInUse | null;
+  request: DeleteRequest | null;
+  canReplaceFirst: boolean;
   onClose: () => void;
   onReplaceFirst: (asset: LibraryAsset) => void;
-  onDeleteAnyway: (asset: LibraryAsset) => Promise<void>;
+  onDelete: (asset: LibraryAsset, force: boolean) => Promise<void>;
 }) {
   const [deleting, setDeleting] = useState(false);
-  const count = state?.usages.length ?? 0;
+  const asset = request?.asset;
+  const count = request?.usages.length ?? 0;
+  const inUse = count > 0;
+  const noun = asset ? KIND_NOUN[asset.kind] : "file";
+
+  const runDelete = async () => {
+    if (!request) return;
+    setDeleting(true);
+    await onDelete(request.asset, inUse);
+    setDeleting(false);
+  };
 
   return (
-    <Dialog open={!!state} onOpenChange={(open) => !open && onClose()}>
+    <Dialog open={!!request} onOpenChange={(open) => !open && !deleting && onClose()}>
       <DialogContent>
-        <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            <AlertTriangle className="h-5 w-5 text-destructive" aria-hidden />
-            Image in use
-          </DialogTitle>
-          <DialogDescription>
-            This image is currently used in {count} {count === 1 ? "place" : "places"}.{" "}
-            {state?.deletable === false
-              ? "An email campaign uses it, so it can't be deleted: a sent email shows it for good."
-              : "Deleting it will break these references."}
-          </DialogDescription>
-        </DialogHeader>
+        {request && asset && !inUse && (
+          <>
+            <DialogHeader>
+              <DialogTitle>Delete file?</DialogTitle>
+              <DialogDescription>
+                Delete &ldquo;{asset.name}&rdquo; permanently? This can&apos;t be undone.
+              </DialogDescription>
+            </DialogHeader>
+            <DialogFooter>
+              <Button variant="outline" onClick={onClose} disabled={deleting}>
+                Cancel
+              </Button>
+              <Button variant="destructive" onClick={() => void runDelete()} disabled={deleting}>
+                {deleting ? <Loader2 className="animate-spin" aria-hidden /> : <Trash2 aria-hidden />}
+                Delete file
+              </Button>
+            </DialogFooter>
+          </>
+        )}
 
-        <div className="max-h-40 space-y-1.5 overflow-y-auto">
-          {state?.usages.map((usage, i) => (
-            <div
-              key={`${usage.ref_id}-${i}`}
-              className="flex items-center gap-2 rounded-md border bg-muted/30 px-3 py-2 text-sm"
-            >
-              <UsageIcon type={usage.type} />
-              <span className="text-xs">
-                {usageTypeLabel(usage.type)}: <strong>{usage.label}</strong>
-              </span>
-            </div>
-          ))}
-        </div>
+        {request && asset && inUse && (
+          <>
+            <DialogHeader>
+              <DialogTitle className="flex items-center gap-2">
+                <AlertTriangle className="size-5 text-destructive" aria-hidden />
+                {KIND_TITLE[asset.kind]} in use
+              </DialogTitle>
+              <DialogDescription>
+                &ldquo;{asset.name}&rdquo; is used in {places(count)}.{" "}
+                {request.deletable
+                  ? `Deleting it can't be undone, and ${places(count)} will show a missing ${noun}.`
+                  : `An email campaign uses it, so it can't be deleted: a sent email shows it for good.`}
+              </DialogDescription>
+            </DialogHeader>
 
-        {state?.deletable === false ? (
-          <DialogFooter>
-            <Button variant="outline" onClick={onClose}>
-              Close
-            </Button>
-          </DialogFooter>
-        ) : (
-          <DialogFooter className="flex-col gap-2 sm:flex-row">
-            <Button variant="outline" onClick={() => state && onReplaceFirst(state.asset)}>
-              <ArrowLeftRight className="mr-2 h-4 w-4" aria-hidden />
-              Replace first
-            </Button>
-            <Button
-              variant="destructive"
-              disabled={deleting}
-              onClick={async () => {
-                if (!state) return;
-                setDeleting(true);
-                await onDeleteAnyway(state.asset);
-                setDeleting(false);
-              }}
-            >
-              {deleting ? (
-                <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden />
-              ) : (
-                <Trash2 className="mr-2 h-4 w-4" aria-hidden />
+            <ul className="max-h-48 space-y-1.5 overflow-y-auto" aria-label="Used in">
+              {request.usages.map((usage, i) => (
+                <li
+                  key={`${usage.type}-${usage.ref_id}-${i}`}
+                  className="flex items-center gap-2 rounded-md border bg-muted/30 px-3 py-2 text-sm"
+                >
+                  <UsageIcon type={usage.type} />
+                  <span className="min-w-0 truncate text-xs">
+                    {usageTypeLabel(usage.type)}: <strong>{usage.label}</strong>
+                  </span>
+                </li>
+              ))}
+            </ul>
+
+            <DialogFooter className="gap-2">
+              <Button variant="outline" onClick={onClose} disabled={deleting}>
+                {request.deletable ? "Cancel" : "Close"}
+              </Button>
+              {request.deletable && canReplaceFirst && (
+                <Button variant="outline" onClick={() => onReplaceFirst(asset)} disabled={deleting}>
+                  <ArrowLeftRight aria-hidden />
+                  Replace first
+                </Button>
               )}
-              Delete anyway
-            </Button>
-          </DialogFooter>
+              {request.deletable && (
+                <Button variant="destructive" onClick={() => void runDelete()} disabled={deleting}>
+                  {deleting ? <Loader2 className="animate-spin" aria-hidden /> : <Trash2 aria-hidden />}
+                  Delete anyway
+                </Button>
+              )}
+            </DialogFooter>
+          </>
         )}
       </DialogContent>
     </Dialog>

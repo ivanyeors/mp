@@ -19,15 +19,15 @@ import {
 } from "@/lib/media-assets/library-view";
 import { getApiErrorMessage } from "@/lib/utils";
 import type { MediaFolderRow, MediaLibrary } from "../use-media-library";
-import { AssetActionsMenu } from "./asset-actions-menu";
+import { AssetActionsMenu, canReplace } from "./asset-actions-menu";
 import { AssetDetailSheet } from "./asset-detail-sheet";
 import { AssetGrid } from "./asset-grid";
 import { AssetTable } from "./asset-table";
-import { DeleteInUseDialog, type DeleteInUse } from "./delete-in-use-dialog";
+import { DeleteAssetDialog, type DeleteRequest } from "./delete-in-use-dialog";
 import { DeleteFolderDialog, FolderNameDialog, type FolderNameRequest } from "./folder-dialogs";
 import { FolderRail, FolderSelect, folderLabel } from "./folder-rail";
 import { LibraryToolbar, clearedFilters } from "./library-toolbar";
-import { ReplaceDialog } from "./replace-dialog";
+import { ReplaceDialog, replaceCandidates } from "./replace-dialog";
 import { SelectionBar, USAGE_CHECKING, exportList } from "./selection-bar";
 import { useLibrarySelection } from "./use-library-selection";
 import { useLibraryView } from "./use-library-view";
@@ -60,7 +60,7 @@ export function LibraryTab({
   const [sort, setSort] = useState<LibrarySort>("newest");
   const [view, setView] = useLibraryView();
   const [replaceTarget, setReplaceTarget] = useState<LibraryAsset | null>(null);
-  const [deleteInUse, setDeleteInUse] = useState<DeleteInUse | null>(null);
+  const [deleteRequest, setDeleteRequest] = useState<DeleteRequest | null>(null);
   const [folderNameRequest, setFolderNameRequest] = useState<FolderNameRequest | null>(null);
   const [folderToDelete, setFolderToDelete] = useState<MediaFolderRow | null>(null);
   const [nowMs] = useState(() => Date.now());
@@ -79,23 +79,31 @@ export function LibraryTab({
   const selection = useLibrarySelection(visible);
   const selectedAssets = useMemo(() => visible.filter((a) => selection.selected.has(a.id)), [visible, selection.selected]);
   const openAsset = openAssetId ? (assets.find((a) => a.id === openAssetId) ?? null) : null;
+  const openIndex = openAsset ? visible.findIndex((a) => a.id === openAsset.id) : -1;
+  const prevId = openIndex > 0 ? visible[openIndex - 1].id : null;
+  const nextId = openIndex >= 0 && openIndex < visible.length - 1 ? visible[openIndex + 1].id : null;
   const setFolder = (next: string) => {
     setFilters((prev) => ({ ...prev, folder: next }));
     onFolderChange?.(next);
   };
 
-  const deleteAsset = async (asset: LibraryAsset, force = false) => {
+  const requestDelete = (asset: LibraryAsset) => {
+    const usages = usagesOf(asset);
+    setDeleteRequest({ asset, usages, deletable: !usages.some((u) => u.type === "email_campaign") });
+  };
+
+  const deleteAsset = async (asset: LibraryAsset, force: boolean) => {
     try {
       const res = await fetch(`/api/media-assets/${asset.id}${force ? "?force=true" : ""}`, { method: "DELETE" });
       const data = await res.json();
       if (res.status === 409 && data.usages) {
-        setDeleteInUse({ asset, usages: data.usages, deletable: data.deletable !== false });
+        setDeleteRequest({ asset, usages: data.usages, deletable: data.deletable !== false });
         return;
       }
       if (data.ok) {
         library.removeAsset(asset.id);
         if (openAssetId === asset.id) onOpenAssetChange(null);
-        setDeleteInUse(null);
+        setDeleteRequest(null);
         toast.success("Asset deleted");
         void library.reloadUsage();
       } else {
@@ -117,8 +125,9 @@ export function LibraryTab({
       asset={asset}
       uses={usesCount(asset)}
       appearance={appearance}
+      onOpen={(a) => onOpenAssetChange(a.id)}
       onReplace={startReplace}
-      onDelete={(a) => void deleteAsset(a)}
+      onDelete={requestDelete}
     />
   );
 
@@ -246,6 +255,9 @@ export function LibraryTab({
 
       <AssetDetailSheet
         asset={openAsset}
+        prevId={prevId}
+        nextId={nextId}
+        onNavigate={onOpenAssetChange}
         onClose={() => onOpenAssetChange(null)}
         folders={folders}
         knownTags={tags}
@@ -254,8 +266,9 @@ export function LibraryTab({
         nowMs={nowMs}
         onSaved={library.updateAsset}
         onUsagesLoaded={library.rememberUsages}
+        onReferencesMoved={() => void library.referencesMoved()}
         onReplace={startReplace}
-        onDelete={(a) => void deleteAsset(a)}
+        onDelete={requestDelete}
       />
 
       <ReplaceDialog
@@ -269,14 +282,19 @@ export function LibraryTab({
         }}
       />
 
-      <DeleteInUseDialog
-        state={deleteInUse}
-        onClose={() => setDeleteInUse(null)}
+      <DeleteAssetDialog
+        request={deleteRequest}
+        canReplaceFirst={
+          deleteRequest != null &&
+          canReplace(deleteRequest.asset) &&
+          replaceCandidates(deleteRequest.asset, assets).length > 0
+        }
+        onClose={() => setDeleteRequest(null)}
         onReplaceFirst={(asset) => {
-          setDeleteInUse(null);
+          setDeleteRequest(null);
           startReplace(asset);
         }}
-        onDeleteAnyway={(asset) => deleteAsset(asset, true)}
+        onDelete={deleteAsset}
       />
 
       <FolderNameDialog

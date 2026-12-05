@@ -49,9 +49,9 @@ describe("email campaigns as a Media Library consumer", () => {
     const rows: UsageConsumerRows = { emailCampaigns: CAMPAIGNS.filter((c) => c.content) };
     const usages = resolveUsages(HERO, rows);
     expect(usages).toEqual([
-      { type: "email_campaign", label: "December launch", ref_id: "c-draft" },
-      { type: "email_campaign", label: "November news", ref_id: "c-sent" },
-      { type: "email_campaign", label: "October sale", ref_id: "c-archived" },
+      { type: "email_campaign", label: "December launch", ref_id: "c-draft", href: "/settings/campaigns/c-draft" },
+      { type: "email_campaign", label: "November news", ref_id: "c-sent", href: "/settings/campaigns/c-sent" },
+      { type: "email_campaign", label: "October sale", ref_id: "c-archived", href: "/settings/campaigns/c-archived" },
     ]);
     expect(resolveUsages(OTHER, rows)).toEqual([]);
     expect(indexUsages([HERO, OTHER], rows).byAssetId).toEqual({ [HERO.id]: usages });

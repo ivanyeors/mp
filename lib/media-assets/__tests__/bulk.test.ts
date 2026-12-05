@@ -341,13 +341,13 @@ describe("bulk delete", () => {
         {
           id: usedByBlog.id,
           name: "Blog hero",
-          usages: [{ type: "blog_featured", label: "Sleep tips", ref_id: "b1" }],
+          usages: [{ type: "blog_featured", label: "Sleep tips", ref_id: "b1", href: "/settings/blogs/b1" }],
           deletable: true,
         },
         {
           id: usedByCampaign.id,
           name: "Launch banner",
-          usages: [{ type: "email_campaign", label: "December launch", ref_id: "c1" }],
+          usages: [{ type: "email_campaign", label: "December launch", ref_id: "c1", href: "/settings/campaigns/c1" }],
           deletable: false,
         },
       ],
@@ -406,7 +406,14 @@ describe("bulk delete", () => {
       skipped: [
         {
           id: overlayOnly.id,
-          usages: [{ type: "item_overlay", label: "Overlay: Cover 1003", ref_id: "1003" }],
+          usages: [
+            {
+              type: "item_overlay",
+              label: "Overlay: Cover 1003",
+              ref_id: "1003",
+              href: "/settings/inventory/configure?tab=visualize",
+            },
+          ],
           deletable: true,
         },
       ],

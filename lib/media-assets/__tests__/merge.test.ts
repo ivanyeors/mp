@@ -138,7 +138,7 @@ describe("mergeMediaAssets", () => {
       {
         id: IN_CAMPAIGN,
         outcome: "kept",
-        usages: [{ type: "email_campaign", label: "December launch", ref_id: "camp-1" }],
+        usages: [{ type: "email_campaign", label: "December launch", ref_id: "camp-1", href: "/settings/campaigns/camp-1" }],
       },
       { id: DUP, outcome: "merged" },
       { id: UNUSED, outcome: "merged" },

@@ -138,7 +138,7 @@ describe("usage resolver", () => {
     };
     const usages = resolveUsages(ASSET, rows);
     expect(usages).toEqual([
-      { type: "landing_slot", label: "Hero", ref_id: "landing_hero" },
+      { type: "landing_slot", label: "Hero", ref_id: "landing_hero", href: "/settings/media?tab=landing" },
     ]);
   });
 

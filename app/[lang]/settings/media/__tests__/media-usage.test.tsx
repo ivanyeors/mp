@@ -2,7 +2,7 @@
 import { act } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { settle, until } from "@/components/block-editor/__tests__/dom";
-import { badge, byLabel, card, cardButton, json, menuItem, mount, press, unmount } from "./harness";
+import { badge, buttonByText, byLabel, card, cardButton, json, menuItem, mount, press, unmount } from "./harness";
 
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock("next/navigation", () => ({
@@ -109,6 +109,7 @@ describe("Media gallery usage badge", () => {
       document.body.querySelector<HTMLButtonElement>('[role="dialog"] button[aria-label="Side shot"]'),
     );
     act(() => replacement.click());
+    act(() => buttonByText("Replace")!.click());
     await until(() => (fetchMock.mock.calls.some(([u]) => String(u) === "/api/media/replace") ? true : null));
     await settle(50);
 

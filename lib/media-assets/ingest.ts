@@ -84,9 +84,9 @@ export async function hostPreviewImage(opts: {
   return { publicUrl: pub.publicUrl, storagePath };
 }
 
-export async function replaceHostedImage(opts: {
+export async function storeImageAtNewPath(opts: {
   bytes: Buffer;
-  storagePath: string;
+  originalName?: string;
 }): Promise<{
   publicUrl: string;
   storagePath: string;
@@ -98,21 +98,22 @@ export async function replaceHostedImage(opts: {
 }> {
   const optimized = await optimizeImageForWeb(opts.bytes);
   const dhash = await dhashOrNull(optimized.buffer);
+  const storagePath = optimizedStorageName(opts.originalName);
   const admin = supabaseAdmin();
 
   const { error: uploadError } = await admin.storage
     .from("media")
-    .upload(opts.storagePath, optimized.buffer, {
+    .upload(storagePath, optimized.buffer, {
       contentType: optimized.mimeType,
       cacheControl: "31536000",
-      upsert: true,
+      upsert: false,
     });
   if (uploadError) throw new Error(uploadError.message);
 
-  const { data: pub } = admin.storage.from("media").getPublicUrl(opts.storagePath);
+  const { data: pub } = admin.storage.from("media").getPublicUrl(storagePath);
   return {
     publicUrl: pub.publicUrl,
-    storagePath: opts.storagePath,
+    storagePath,
     mimeType: optimized.mimeType,
     byteSize: optimized.byteSize,
     width: optimized.width,
@@ -122,7 +123,8 @@ export async function replaceHostedImage(opts: {
 }
 
 export async function removeStoredObject(storagePath: string): Promise<void> {
-  await supabaseAdmin().storage.from("media").remove([storagePath]);
+  const { error } = await supabaseAdmin().storage.from("media").remove([storagePath]);
+  if (error) throw new Error(error.message);
 }
 
 export function storagePathFromHostedUrl(hostedUrl: string): string | null {
