@@ -4,9 +4,9 @@ Parent: `../own-search-data-prd.md`. Triage label: `needs-triage` (each slice).
 
 | # | Title | Phase | Status | Needs from the owner |
 |---|-------|-------|--------|----------------------|
-| 01 | Free Domain Rating, weekly, with history | 1 (free) | **Built**; display waits for phase 2 | Free Ahrefs account → API key → `AHREFS_API_KEY` in Vercel |
-| 04 | Bing Webmaster API: query and page stats, backlinks, crawl issues, keyword impressions | 1 (free) | **Built** | Verify www.mpillow.com in Bing Webmaster Tools; `BING_WEBMASTER_API_KEY` |
-| 07 | Site audit crawler + PageSpeed for key pages | 1 (free) | **Built**; list on Analytics waits for phase 2 | `PAGESPEED_API_KEY` (free) |
+| 01 | Free Domain Rating, weekly, with history | 1 (free) | **Built**; display waits for phase 2 | Done: `AHREFS_API_KEY` in Vercel |
+| 04 | Bing Webmaster API: query and page stats, backlinks, crawl issues, keyword impressions | 1 (free) | **Built** | Done: `BING_WEBMASTER_API_KEY` in Vercel |
+| 07 | Site audit crawler + PageSpeed for key pages | 1 (free) | **Built**; list on Analytics waits for phase 2 | Done: `PAGESPEED_API_KEY` in Vercel |
 | 05 | Referring domains ledger (+ Search Console Links CSV, referral hosts) | 2 | Next | — |
 | 09 | Agents read the data: `seo_agent_*` views, manual and agent files, playbook, check, company-sync | 2 | Next | Merge, then run `company-sync` |
 | 06 | Keyword volumes: Google Ads Keyword Planner (Bing's half is in 04) | parked (free) | Waits for an Ads account | Google Ads manager account + developer token at Basic access |
@@ -18,6 +18,10 @@ Parent: `../own-search-data-prd.md`. Triage label: `needs-triage` (each slice).
 Phase 1 is free sources only, stored raw (owner, 2026-12-04: "everything free at the moment, only
 forever-free APIs, then an analytics calculation logic layer after"). Phase 2 is that calculation layer:
 metrics and panels from the phase-1 tables, and the agents' views.
+
+Phase 1 setup (2026-12-05): the three keys are in Vercel production, and
+`20261204100000_seo_free_sources.sql` is applied to the live database. Data starts once the code is
+merged and the staged build promoted.
 
 ```mermaid
 graph TD
