@@ -13,6 +13,7 @@ export async function ingestImageAsset(opts: {
   originalName?: string;
   altText?: string | null;
   createdBy?: string | null;
+  folderId?: string | null;
   drive_file_id?: string | null;
   drive_url?: string | null;
   imported_at?: string | null;
@@ -50,6 +51,7 @@ export async function ingestImageAsset(opts: {
       fingerprinted_at: new Date().toISOString(),
       imported_at: opts.imported_at ?? null,
       created_by: opts.createdBy ?? null,
+      folder_id: opts.folderId ?? null,
     });
     return { asset, storagePath };
   } catch (err) {

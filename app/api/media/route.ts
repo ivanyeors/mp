@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase/server";
-import { requireAdmin } from "@/lib/auth/admin";
+import { getAdminContext, requireAdmin } from "@/lib/auth/admin";
 import {
     findMediaAssetByContentSha256,
     listMediaAssets,
@@ -10,6 +10,18 @@ import { ingestImageAsset } from "@/lib/media-assets/ingest";
 import { sha256Hex } from "@/lib/media-assets/fingerprint";
 
 export const runtime = "nodejs";
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+async function folderExists(id: string): Promise<boolean> {
+    const { data, error } = await supabaseAdmin()
+        .from("media_folders")
+        .select("id")
+        .eq("id", id)
+        .maybeSingle();
+    if (error) throw new Error(error.message);
+    return data != null;
+}
 
 export async function GET() {
     const denied = await requireAdmin("media");
@@ -55,6 +67,8 @@ export async function GET() {
 export async function POST(req: Request) {
     const denied = await requireAdmin("media");
     if (denied) return denied;
+    const ctx = await getAdminContext();
+    if (!ctx) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
     try {
         const formData = await req.formData();
@@ -74,6 +88,12 @@ export async function POST(req: Request) {
                 { error: "content_sha256 must be 64 hexadecimal characters" },
                 { status: 400 },
             );
+        }
+
+        const givenFolder = formData.get("folder_id") ?? "";
+        const folderId = typeof givenFolder === "string" ? givenFolder.trim() || null : "";
+        if (folderId !== null && (!UUID.test(folderId) || !(await folderExists(folderId)))) {
+            return NextResponse.json({ error: "That folder does not exist" }, { status: 400 });
         }
 
         const bytes = Buffer.from(await file.arrayBuffer());
@@ -96,6 +116,8 @@ export async function POST(req: Request) {
             bytes,
             originalName: file.name,
             contentSha256,
+            folderId,
+            createdBy: ctx.memberId,
         });
 
         return NextResponse.json({

@@ -2,7 +2,7 @@
 import { act } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { settle, until } from "@/components/block-editor/__tests__/dom";
-import { badge, byLabel, cardButton, json, menuItem, mount, press, unmount } from "./harness";
+import { badge, byLabel, card, cardButton, json, menuItem, mount, press, unmount } from "./harness";
 
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock("next/navigation", () => ({
@@ -49,16 +49,33 @@ function mockFetch(usageIndex: unknown = { ok: true, usages: {} }) {
   });
 }
 
+class UploadAnswersNewFile {
+  upload = { onprogress: null };
+  onload: (() => void) | null = null;
+  status = 200;
+  responseText = JSON.stringify({
+    ok: true,
+    asset: { id: "u1", name: "new.jpg", hosted_url: "https://cdn.test/new.webp", created_at: "2026-11-23T00:00:00Z" },
+  });
+  open() {}
+  send() {
+    setTimeout(() => this.onload?.(), 0);
+  }
+}
+
 afterEach(async () => {
   await unmount();
+  vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
 
 const seeded = (list: unknown[] = assets) => ({ assets: { ok: true as const, assets: list as typeof assets }, folders: { ok: true as const, folders: [] } });
 
 describe("Media gallery usage badge", () => {
-  it("keeps a usage found by opening a file after the file list reloads", async () => {
+  it("keeps a usage found by opening a file after an upload adds to the file list", async () => {
     const fetchMock = mockFetch();
+    vi.stubGlobal("XMLHttpRequest", UploadAnswersNewFile);
+    URL.createObjectURL = vi.fn(() => "blob:preview");
     await mount(<MediaPage initialData={seeded()} />);
     await until(() => (badge("Hero shot") === "Unused" ? true : null));
 
@@ -68,11 +85,10 @@ describe("Media gallery usage badge", () => {
     const input = document.body.querySelector<HTMLInputElement>('input[type="file"]')!;
     Object.defineProperty(input, "files", { value: [new File(["x"], "new.jpg", { type: "image/jpeg" })] });
     act(() => input.dispatchEvent(new Event("change", { bubbles: true })));
-    await until(() =>
-      fetchMock.mock.calls.filter(([u, i]) => String(u) === "/api/media-assets" && !i).length > 0 ? true : null,
-    );
+    await until(() => card("new.jpg"));
     await settle(50);
 
+    expect(fetchMock.mock.calls.some(([u, i]) => String(u) === "/api/media-assets" && !i)).toBe(false);
     expect(badge("Hero shot")).toBe("1 use");
     expect(badge("Side shot")).toBe("Unused");
   });

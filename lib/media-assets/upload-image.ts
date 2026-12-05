@@ -12,6 +12,9 @@ export type UploadedImage = {
   folder_id?: string | null;
   kind?: string;
   tags?: string[];
+  byte_size?: number | null;
+  width?: number | null;
+  height?: number | null;
 };
 
 export const ALREADY_IN_LIBRARY = "Already in the library: using the existing file";
@@ -20,12 +23,34 @@ export type UploadImageResult =
   | { ok: true; asset: UploadedImage; existing?: true }
   | { ok: false; error: string };
 
+export type UploadOutcome =
+  | { kind: "uploaded"; asset: UploadedImage }
+  | { kind: "duplicate"; existing: UploadedImage; error: string }
+  | { kind: "failed"; error: string };
+
 type Shrink = (file: File) => Promise<Blob | null>;
+type Hash = (file: Blob) => Promise<string>;
+export type Send = (
+  url: string,
+  init: { method: "POST"; body: FormData },
+) => Promise<{ status: number; json: () => Promise<unknown> }>;
+
+type UploadResponse = {
+  ok?: boolean;
+  error?: unknown;
+  asset?: UploadedImage;
+  duplicate?: UploadedImage;
+};
 
 const megabytes = (bytes: number) => `${(bytes / 1_000_000).toFixed(1)} MB`;
 
 export const tooLargeToUpload = (file: Pick<File, "name" | "size">) =>
   `${file.name} is ${megabytes(file.size)}, which is too large to upload. Save it under ${megabytes(UPLOAD_MAX_BYTES)} and try again.`;
+
+export async function sha256OfFile(file: Blob): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", await file.arrayBuffer());
+  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
 
 async function shrinkInBrowser(file: File): Promise<Blob | null> {
   const bitmap = await createImageBitmap(file, { imageOrientation: "from-image" });
@@ -44,29 +69,81 @@ async function shrinkInBrowser(file: File): Promise<Blob | null> {
   }
 }
 
-export async function uploadImage(
+export function sendWithProgress(onProgress: (fraction: number) => void): Send {
+  return (url, init) =>
+    new Promise((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open(init.method, url);
+      xhr.upload.onprogress = (event) => {
+        if (event.lengthComputable && event.total > 0) onProgress(event.loaded / event.total);
+      };
+      xhr.onload = () => {
+        const text = xhr.responseText;
+        resolve({ status: xhr.status, json: async () => JSON.parse(text) as unknown });
+      };
+      xhr.onerror = () => reject(new TypeError("Network request failed"));
+      xhr.onabort = () => reject(new TypeError("Upload was cancelled"));
+      xhr.send(init.body);
+    });
+}
+
+export async function postImage(
   file: File,
-  { shrink = shrinkInBrowser, send = fetch }: { shrink?: Shrink; send?: typeof fetch } = {},
-): Promise<UploadImageResult> {
-  if (!file.type.startsWith("image/")) return { ok: false, error: `${file.name} is not an image. Choose a JPG, PNG or WebP file.` };
+  {
+    contentSha256 = null,
+    folderId = null,
+    allowDuplicate = false,
+    shrink = shrinkInBrowser,
+    send = fetch,
+  }: {
+    contentSha256?: string | null;
+    folderId?: string | null;
+    allowDuplicate?: boolean;
+    shrink?: Shrink;
+    send?: Send;
+  } = {},
+): Promise<UploadOutcome> {
+  if (!file.type.startsWith("image/")) {
+    return { kind: "failed", error: `${file.name} is not an image. Choose a JPG, PNG or WebP file.` };
+  }
   let body: Blob = file;
   if (file.size > UPLOAD_MAX_BYTES) {
     const smaller = await shrink(file).catch(() => null);
-    if (!smaller || smaller.size > UPLOAD_MAX_BYTES) return { ok: false, error: tooLargeToUpload(file) };
+    if (!smaller || smaller.size > UPLOAD_MAX_BYTES) return { kind: "failed", error: tooLargeToUpload(file) };
     body = smaller;
   }
   const form = new FormData();
   form.append("file", body, file.name);
+  if (contentSha256) form.append("content_sha256", contentSha256);
+  if (folderId) form.append("folder_id", folderId);
+  if (allowDuplicate) form.append("allow_duplicate", "1");
   try {
     const res = await send("/api/media", { method: "POST", body: form });
-    if (res.status === 413) return { ok: false, error: tooLargeToUpload(file) };
-    const data = await res.json().catch(() => null);
-    if (data?.ok && data.asset?.id && data.asset.hosted_url) return { ok: true, asset: data.asset };
+    if (res.status === 413) return { kind: "failed", error: tooLargeToUpload(file) };
+    const data = (await res.json().catch(() => null)) as UploadResponse | null;
+    const error =
+      typeof data?.error === "string" && data.error.trim() ? data.error : `Couldn't upload ${file.name}.`;
+    if (data?.ok && data.asset?.id && data.asset.hosted_url) return { kind: "uploaded", asset: data.asset };
     if (res.status === 409 && data?.duplicate?.id && data.duplicate.hosted_url) {
-      return { ok: true, asset: data.duplicate, existing: true };
+      return { kind: "duplicate", existing: data.duplicate, error };
     }
-    return { ok: false, error: typeof data?.error === "string" && data.error.trim() ? data.error : `Couldn't upload ${file.name}.` };
+    return { kind: "failed", error };
   } catch {
-    return { ok: false, error: `Couldn't upload ${file.name}. Check your connection and try again.` };
+    return { kind: "failed", error: `Couldn't upload ${file.name}. Check your connection and try again.` };
   }
+}
+
+export async function uploadImage(
+  file: File,
+  {
+    shrink = shrinkInBrowser,
+    send = fetch,
+    hash = sha256OfFile,
+  }: { shrink?: Shrink; send?: Send; hash?: Hash } = {},
+): Promise<UploadImageResult> {
+  const contentSha256 = file.type.startsWith("image/") ? await hash(file).catch(() => null) : null;
+  const outcome = await postImage(file, { contentSha256, shrink, send });
+  if (outcome.kind === "uploaded") return { ok: true, asset: outcome.asset };
+  if (outcome.kind === "duplicate") return { ok: true, asset: outcome.existing, existing: true };
+  return { ok: false, error: outcome.error };
 }

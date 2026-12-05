@@ -70,15 +70,66 @@ function kindIcon(kind: ImportableKind | "other" | "folder", className = "h-5 w-
 
 export type DriveImportedAsset = {
   id: string;
+  name: string;
+  created_at: string;
+  kind?: string;
   hosted_url?: string | null;
   alt_text?: string | null;
+  folder_id?: string | null;
 };
+
+export type DriveImportResult =
+  | { ok: true; asset: DriveImportedAsset; existing: boolean; moveError: string | null }
+  | { ok: false; error: string };
+
+const JSON_HEADERS = { "Content-Type": "application/json" };
+
+export async function importDriveFile(
+  file: { fileId: string; name?: string },
+  folderId: string | null = null,
+): Promise<DriveImportResult> {
+  const label = file.name ?? "the file";
+  try {
+    const res = await fetch("/api/media/import/drive", {
+      method: "POST",
+      headers: JSON_HEADERS,
+      body: JSON.stringify(file),
+    });
+    const data = await res.json().catch(() => null);
+    if (!res.ok || !data?.ok || !data.asset?.id) {
+      return { ok: false, error: getApiErrorMessage(data?.error, `Couldn't import ${label}.`) };
+    }
+    const asset = data.asset as DriveImportedAsset;
+    const existing = Boolean(data.existing);
+    if (!folderId || existing || asset.folder_id === folderId) return { ok: true, asset, existing, moveError: null };
+    const moved = await fetch(`/api/media-assets/${asset.id}`, {
+      method: "PATCH",
+      headers: JSON_HEADERS,
+      body: JSON.stringify({ folder_id: folderId }),
+    }).catch(() => null);
+    const movedData = await moved?.json().catch(() => null);
+    if (moved?.ok && movedData?.ok && movedData.asset?.id) {
+      return { ok: true, asset: movedData.asset as DriveImportedAsset, existing, moveError: null };
+    }
+    return {
+      ok: true,
+      asset,
+      existing,
+      moveError: `Imported ${asset.name}, but couldn't put it in this folder. Move it from its details.`,
+    };
+  } catch {
+    return { ok: false, error: `Couldn't import ${label}. Check your connection and try again.` };
+  }
+}
+
+type ImportFailure = { id: string; name: string; error: string };
 
 type Props = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onImported: (assets: DriveImportedAsset[]) => void;
   imageOnly?: boolean;
+  folderId?: string | null;
 };
 
 export function SelectFromDriveDialog({
@@ -86,6 +137,7 @@ export function SelectFromDriveDialog({
   onOpenChange,
   onImported,
   imageOnly = false,
+  folderId = null,
 }: Props) {
   const [crumbs, setCrumbs] = useState<Crumb[]>([{ label: "Shared Drives" }]);
   const [drives, setDrives] = useState<SharedDrive[]>([]);
@@ -96,6 +148,7 @@ export function SelectFromDriveDialog({
   const [error, setError] = useState<string | null>(null);
   const [selected, setSelected] = useState<Map<string, DriveItem>>(new Map());
   const [importing, setImporting] = useState(false);
+  const [importFailures, setImportFailures] = useState<ImportFailure[]>([]);
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<DriveItem[]>([]);
   const [resultsNext, setResultsNext] = useState<string | null>(null);
@@ -114,6 +167,7 @@ export function SelectFromDriveDialog({
     setError(null);
     setSelected(new Map());
     setImporting(false);
+    setImportFailures([]);
     setQuery("");
     setResults([]);
     setResultsNext(null);
@@ -306,45 +360,39 @@ export function SelectFromDriveDialog({
     const files = [...selected.values()];
     if (files.length === 0) return;
     setImporting(true);
+    setImportFailures([]);
     let ok = 0;
     let existing = 0;
-    let failed = 0;
+    const failures: ImportFailure[] = [];
     const imported: DriveImportedAsset[] = [];
     try {
       for (const file of files) {
-        try {
-          const res = await fetch("/api/media/import/drive", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ fileId: file.id, name: file.name }),
-          });
-          const data = await res.json();
-          if (!res.ok || !data.ok) {
-            failed += 1;
-            toast.error(getApiErrorMessage(data.error, `Failed to import ${file.name}`));
-            continue;
-          }
-          if (data.asset) imported.push(data.asset);
-          if (data.existing) existing += 1;
-          else ok += 1;
-        } catch {
-          failed += 1;
-          toast.error(`Failed to import ${file.name}`);
+        const result = await importDriveFile({ fileId: file.id, name: file.name }, folderId);
+        if (!result.ok) {
+          failures.push({ id: file.id, name: file.name, error: result.error });
+          continue;
         }
-      }
-      if (ok + existing > 0) {
-        const parts = [
-          ok ? `${ok} imported` : null,
-          existing ? `${existing} already in library` : null,
-          failed ? `${failed} failed` : null,
-        ].filter(Boolean);
-        toast.success(parts.join(" · "));
-        onImported(imported);
-        onOpenChange(false);
+        imported.push(result.asset);
+        if (result.existing) existing += 1;
+        else ok += 1;
+        if (result.moveError) toast.error(result.moveError);
       }
     } finally {
       setImporting(false);
     }
+    if (imported.length === 0) {
+      setImportFailures(failures);
+      return;
+    }
+    for (const failure of failures) toast.error(failure.error);
+    const parts = [
+      ok ? `${ok} imported` : null,
+      existing ? `${existing} already in library` : null,
+      failures.length ? `${failures.length} failed` : null,
+    ].filter(Boolean);
+    toast.success(parts.join(" · "));
+    onImported(imported);
+    onOpenChange(false);
   };
 
   return (
@@ -555,6 +603,21 @@ export function SelectFromDriveDialog({
             {loadingMore ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
             Load more
           </Button>
+        )}
+
+        {importFailures.length > 0 && (
+          <div role="alert" className="rounded-lg border border-destructive/40 bg-destructive/5 p-3 text-sm">
+            <p className="font-medium text-destructive">
+              {importFailures.length === 1 ? "That file wasn't imported" : `None of the ${importFailures.length} files were imported`}
+            </p>
+            <ul className="mt-1.5 space-y-1 text-xs">
+              {importFailures.map((failure) => (
+                <li key={failure.id} className="break-words">
+                  <span className="font-medium">{failure.name}</span>: {failure.error}
+                </li>
+              ))}
+            </ul>
+          </div>
         )}
 
         <DialogFooter className="gap-2 sm:items-center">

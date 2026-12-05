@@ -116,6 +116,11 @@ export function useMediaLibrary(initialData: MediaInitialData) {
     setAssets((prev) => prev.map((a) => (a.id === updated.id ? updated : a)));
   }, []);
 
+  const upsertAsset = useCallback((raw: RawLibraryAsset) => {
+    const asset = toLibraryAsset(raw);
+    setAssets((prev) => [asset, ...prev.filter((a) => a.id !== asset.id)]);
+  }, []);
+
   const removeAsset = useCallback((id: string) => {
     setAssets((prev) => prev.filter((a) => a.id !== id));
   }, []);
@@ -218,6 +223,7 @@ export function useMediaLibrary(initialData: MediaInitialData) {
     reloadAssets,
     reloadUsage,
     updateAsset,
+    upsertAsset,
     removeAsset,
     updateAssets,
     removeAssets,

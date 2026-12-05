@@ -178,6 +178,7 @@ export async function createMediaAsset(input: CreateMediaAssetInput): Promise<Me
     fingerprinted_at: input.fingerprinted_at ?? null,
     imported_at: input.imported_at ?? null,
     created_by: input.created_by ?? null,
+    folder_id: input.folder_id ?? null,
   };
 
   const { data, error } = await admin().from("media_assets").insert(row).select("*").single();

@@ -50,6 +50,7 @@ export type CreateMediaAssetInput = {
   fingerprinted_at?: string | null;
   imported_at?: string | null;
   created_by?: string | null;
+  folder_id?: string | null;
 };
 
 export type UpdateMediaAssetInput = {
