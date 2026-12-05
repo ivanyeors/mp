@@ -251,7 +251,19 @@ async function moveUsesBack(
       `Re-import failed: ${reason}. Moving its uses back to the old file also failed (${reasonOf(undo)}), so both the old and the new file are kept.`,
     );
   }
-  if (!(await shownBy(d, stored.publicUrl))) await d.removeStoredObject(stored.storagePath).catch(() => undefined);
+  const newFileShownBy = await shownBy(d, stored.publicUrl);
+  if (newFileShownBy) {
+    return new Error(
+      `Re-import failed: ${reason}. Uses were moved back to the old file, but the new file was kept because ${newFileShownBy}.`,
+    );
+  }
+  try {
+    await d.removeStoredObject(stored.storagePath);
+  } catch (removeErr) {
+    return new Error(
+      `Re-import failed: ${reason}. Every use is back on the old file; the new file couldn't be removed (${reasonOf(removeErr)}).`,
+    );
+  }
   return new Error(`Re-import failed: ${reason}. Every use is back on the old file.`);
 }
 

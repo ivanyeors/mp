@@ -469,8 +469,20 @@ describe("reimportImageFromDrive", () => {
     const repointUses = vi.fn().mockRejectedValueOnce(new Error("update blog_posts failed")).mockResolvedValueOnce(emptyReplaceSummary());
     const d = reimportDeps({ repointUses, stillShownBy: vi.fn(async (url: string) => (url === NEW_URL ? "1 place still uses it" : null)) });
 
-    await expect(reimportImageFromDrive("a1", d)).rejects.toThrow("Every use is back on the old file");
+    await expect(reimportImageFromDrive("a1", d)).rejects.toThrow(
+      "Re-import failed: update blog_posts failed. Uses were moved back to the old file, but the new file was kept because 1 place still uses it.",
+    );
     expect(d.removeStoredObject).not.toHaveBeenCalled();
+  });
+
+  it("names the new file it couldn't remove after moving uses back", async () => {
+    const repointUses = vi.fn().mockRejectedValueOnce(new Error("update blog_posts failed")).mockResolvedValueOnce(emptyReplaceSummary());
+    const d = reimportDeps({ repointUses, removeStoredObject: vi.fn().mockRejectedValue(new Error("Object not found")) });
+
+    await expect(reimportImageFromDrive("a1", d)).rejects.toThrow(
+      "Re-import failed: update blog_posts failed. Every use is back on the old file; the new file couldn't be removed (Object not found).",
+    );
+    expect(d.removeStoredObject).toHaveBeenCalledWith("hero_2.webp");
   });
 
   it("keeps both files, and says so, when moving the uses back also fails", async () => {
