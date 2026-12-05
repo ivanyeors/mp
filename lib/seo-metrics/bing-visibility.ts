@@ -9,7 +9,7 @@ export const TOP_KEYS = 10;
 
 export type MetricRollup = (q: {
   source: string;
-  dimension: "query" | "page";
+  dimension: "query" | "page" | "total";
   from: string;
   to: string;
 }) => Promise<KeyTotals[]>;
@@ -83,15 +83,15 @@ export async function loadBingVisibility(
 ): Promise<BingVisibility> {
   const { from, to } = searchHealthWindow(opts.range, opts.today);
   const previous = previousPeriod(from, to);
-  const [queries, previousQueries, pages, searchConsoleQueries] = await Promise.all([
+  const [queries, previousQueries, pages, searchConsoleTotal] = await Promise.all([
     rollup({ source: BING_SOURCE, dimension: "query", from, to }),
     rollup({ source: BING_SOURCE, dimension: "query", ...previous }),
     rollup({ source: BING_SOURCE, dimension: "page", from, to }),
-    rollup({ source: GSC_SOURCE, dimension: "query", from, to }),
+    rollup({ source: GSC_SOURCE, dimension: "total", from, to }),
   ]);
   const totals = summarize(queries);
   const previousTotals = summarize(previousQueries);
-  const searchConsoleClicks = searchConsoleQueries.reduce((n, r) => n + r.clicks, 0);
+  const searchConsoleClicks = searchConsoleTotal.reduce((n, r) => n + r.clicks, 0);
   const searchClicks = totals.clicks + searchConsoleClicks;
 
   return {

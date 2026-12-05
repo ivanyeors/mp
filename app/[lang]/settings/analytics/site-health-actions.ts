@@ -19,7 +19,41 @@ import {
   type MetricRollup,
 } from "@/lib/seo-metrics/bing-visibility";
 import { BING_SOURCE, KEYWORD_MARKET } from "@/lib/seo-metrics/ingest-bing";
+import { loadStrikingDistance } from "@/lib/seo-metrics/striking-distance";
 import type { SourceRun, WeeklySource } from "@/lib/seo-metrics/source-runs";
+
+const rollup: MetricRollup = async ({ source, dimension, from, to }) => {
+  const rows = await selectAll<{ key: string; clicks: number; impressions: number; position_sum: number }>(() =>
+    supabaseAdmin()
+      .rpc("seo_metric_rollup", { p_source: source, p_dimension: dimension, p_from: from, p_to: to })
+      .order("key", { ascending: true }),
+  );
+  return rows.map((r) => ({
+    key: r.key,
+    clicks: Number(r.clicks),
+    impressions: Number(r.impressions),
+    position_sum: Number(r.position_sum),
+  }));
+};
+
+async function newestDate({ source, dimension }: { source: string; dimension: string }): Promise<string | null> {
+  const { data, error } = await supabaseAdmin()
+    .from("seo_daily_metrics")
+    .select("date")
+    .eq("source", source)
+    .eq("dimension", dimension)
+    .order("date", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (error) throw new Error(`seo_daily_metrics: ${error.message}`);
+  return (data?.date as string | undefined) ?? null;
+}
+
+async function trackedSearches(): Promise<string[]> {
+  const { data, error } = await supabaseAdmin().from("seo_target_queries").select("query").order("query", { ascending: true });
+  if (error) throw new Error(`seo_target_queries: ${error.message}`);
+  return (data ?? []).map((t) => t.query as string);
+}
 
 async function sourceRun(source: WeeklySource): Promise<Omit<SourceRun, "source"> | null> {
   const { data, error } = await supabaseAdmin()
@@ -57,7 +91,8 @@ export async function getSiteHealth() {
           .order("url", { ascending: true }),
       )
     : [];
-  const report = buildSiteHealth(audits, crawl);
+  const bingRun = await sourceRun("bing");
+  const report = buildSiteHealth(audits, crawl, bingRun?.ok_at ?? null);
   return { ...report, text: siteHealthAsText(report) };
 }
 
@@ -81,36 +116,6 @@ export async function getBingVisibility(input: { range: string }) {
   const today = singaporeDate(new Date().toISOString());
   const admin = supabaseAdmin();
 
-  const rollup: MetricRollup = async ({ source, dimension, from, to }) => {
-    const rows = await selectAll<{ key: string; clicks: number; impressions: number; position_sum: number }>(() =>
-      admin
-        .rpc("seo_metric_rollup", { p_source: source, p_dimension: dimension, p_from: from, p_to: to })
-        .order("key", { ascending: true }),
-    );
-    return rows.map((r) => ({
-      key: r.key,
-      clicks: Number(r.clicks),
-      impressions: Number(r.impressions),
-      position_sum: Number(r.position_sum),
-    }));
-  };
-
-  const { data: targets, error: targetError } = await admin
-    .from("seo_target_queries")
-    .select("query")
-    .order("query", { ascending: true });
-  if (targetError) throw new Error(`seo_target_queries: ${targetError.message}`);
-
-  const { data: newest, error: newestError } = await admin
-    .from("seo_daily_metrics")
-    .select("date")
-    .eq("source", BING_SOURCE)
-    .eq("dimension", "query")
-    .order("date", { ascending: false })
-    .limit(1)
-    .maybeSingle();
-  if (newestError) throw new Error(`seo_daily_metrics: ${newestError.message}`);
-
   const keywords = await selectAll<KeywordMetricReportRow>(() =>
     admin
       .from("seo_keyword_metrics")
@@ -122,11 +127,15 @@ export async function getBingVisibility(input: { range: string }) {
       .order("keyword", { ascending: true }),
   );
 
-  const visibility = await loadBingVisibility(rollup, {
-    range,
-    today,
-    tracked: (targets ?? []).map((t) => t.query as string),
-    keywords,
-  });
-  return { ...visibility, lastDate: (newest?.date as string | undefined) ?? null, run: await sourceRun("bing") };
+  const visibility = await loadBingVisibility(rollup, { range, today, tracked: await trackedSearches(), keywords });
+  return {
+    ...visibility,
+    lastDate: await newestDate({ source: BING_SOURCE, dimension: "query" }),
+    run: await sourceRun("bing"),
+  };
+}
+
+export async function getStrikingDistance() {
+  await assertAdmin("analytics");
+  return loadStrikingDistance({ newestDate, rollup }, await trackedSearches());
 }

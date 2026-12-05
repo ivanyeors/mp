@@ -2,13 +2,13 @@
 
 import type { ReactNode } from "react";
 import { ArrowDownRight, ArrowUpRight, Minus, TriangleAlert } from "lucide-react";
-import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useKeyedLoad } from "@/hooks/use-keyed-load";
 import type { Delta } from "@/lib/seo-metrics/aggregate";
 import type { RankedKey, TrackedSearch } from "@/lib/seo-metrics/bing-visibility";
 import { SEARCH_HEALTH_RANGES, type SearchHealthRange } from "@/lib/seo-metrics/search-health-range";
 import { getBingVisibility } from "./site-health-actions";
+import { PanelLoadError } from "./PanelLoadError";
 import { formatDay, int, pathOf } from "./search-health-format";
 
 type Bing = Awaited<ReturnType<typeof getBingVisibility>>;
@@ -194,11 +194,11 @@ export function BingView({ data, loading = false }: { data: Bing; loading?: bool
   }
 
   return (
-    <div className={`space-y-6 transition-opacity ${loading ? "opacity-60" : ""}`}>
+    <div aria-busy={loading} className={`space-y-6 transition-opacity ${loading ? "opacity-60" : ""}`}>
       {data.hasData ? (
         <>
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-            <Tile label="Clicks from Bing" hint="Visits from Bing web search" value={int.format(data.totals.clicks)}>
+            <Tile label="Clicks from Bing" hint="From the searches Bing's report lists" value={int.format(data.totals.clicks)}>
               <Change delta={data.deltas.clicks} format={relative} />
             </Tile>
             <Tile label="Impressions" hint="Times Bing showed a result of ours" value={int.format(data.totals.impressions)}>
@@ -209,7 +209,7 @@ export function BingView({ data, loading = false }: { data: Bing; loading?: bool
             </Tile>
             <Tile
               label="Bing's share of search clicks"
-              hint={`Bing ÷ (Bing + Google); Google had ${int.format(data.searchConsoleClicks)}`}
+              hint={`Bing ÷ (Bing + Google). Google had ${int.format(data.searchConsoleClicks)} in all; Bing counts only the searches its report lists`}
               value={data.share === null ? "—" : pct(data.share)}
             />
           </div>
@@ -230,25 +230,23 @@ export function BingView({ data, loading = false }: { data: Bing; loading?: bool
       <div className="text-xs text-muted-foreground">
         {formatDay(data.lastDate) ? `Bing data up to the week of ${formatDay(data.lastDate)}. ` : null}
         Compared with the {rangeLabel.toLowerCase()} before ({formatDay(data.previousFrom)} to {formatDay(data.previousTo)}).
-        Pulled weekly from Bing Webmaster Tools, which reports by week, so the newest week can be incomplete.
+        Pulled weekly from Bing Webmaster Tools, which reports by week, so the newest week can be incomplete. Bing gives
+        no site total, so its figures add up the searches its report lists and can read a little low.
       </div>
     </div>
   );
 }
 
-export function BingPanel({ range }: { range: SearchHealthRange }) {
-  const { data, last, error, loading, reload } = useKeyedLoad(range, () => getBingVisibility({ range }));
-  const shown = data ?? last;
-  if (error && !shown) {
-    return (
-      <div className="flex flex-wrap items-center gap-3 text-sm text-red-700 dark:text-red-400">
-        Bing data could not load: {error}
-        <Button variant="outline" size="sm" onClick={reload}>
-          Try again
-        </Button>
-      </div>
-    );
-  }
+type BingLoad = { data: Bing | null; last: Bing | null; error: string | null; loading: boolean; reload: () => void };
+
+export function BingPanelBody({ load }: { load: BingLoad }) {
+  if (load.error) return <PanelLoadError what="Bing data" error={load.error} onRetry={load.reload} />;
+  const shown = load.data ?? load.last;
   if (!shown) return <Skeleton className="h-40" />;
-  return <BingView data={shown} loading={loading} />;
+  return <BingView data={shown} loading={load.loading} />;
+}
+
+export function BingPanel({ range }: { range: SearchHealthRange }) {
+  const load = useKeyedLoad(range, () => getBingVisibility({ range }));
+  return <BingPanelBody load={load} />;
 }

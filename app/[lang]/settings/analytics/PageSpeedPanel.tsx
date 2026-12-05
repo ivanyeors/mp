@@ -1,7 +1,6 @@
 "use client";
 
 import { CircleCheck, CircleX, TriangleAlert } from "lucide-react";
-import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useKeyedLoad } from "@/hooks/use-keyed-load";
 import {
@@ -12,6 +11,7 @@ import {
   type SpeedReading,
 } from "@/lib/seo-metrics/page-speed-report";
 import { getPageSpeed } from "./site-health-actions";
+import { PanelLoadError } from "./PanelLoadError";
 import { formatDay, int, pathOf } from "./search-health-format";
 
 type PageSpeed = Awaited<ReturnType<typeof getPageSpeed>>;
@@ -63,12 +63,29 @@ function RatingText({ rating }: { rating: Rating }) {
   );
 }
 
-function Reading({ metric, reading, showLabel }: { metric: SpeedMetric; reading: SpeedReading; showLabel?: boolean }) {
+function Reading({
+  metric,
+  reading,
+  from,
+  showLabel,
+}: {
+  metric: SpeedMetric;
+  reading: SpeedReading;
+  from: "lab" | "field";
+  showLabel?: boolean;
+}) {
   return (
     <div className="min-w-0 space-y-0.5 text-xs">
       {showLabel ? <div className="text-muted-foreground">{LABEL[metric]}</div> : null}
       {reading.value === null ? (
-        <div className="text-muted-foreground">{NO_CHROME_TRAFFIC}</div>
+        from === "field" ? (
+          <div className="text-muted-foreground">{NO_CHROME_TRAFFIC}</div>
+        ) : (
+          <div className="text-sm text-muted-foreground">
+            <span aria-hidden>—</span>
+            <span className="sr-only">No lab reading</span>
+          </div>
+        )
       ) : (
         <>
           <div className="text-sm font-semibold tabular-nums">{FORMAT[metric](reading.value)}</div>
@@ -141,14 +158,14 @@ function PageTable({ pages }: { pages: PageSpeedPage[] }) {
               <th scope="row" className="px-3 py-2 font-normal">
                 <PageName page={page} />
               </th>
-              <td className="border-l px-3 py-2"><Reading metric="score" reading={page.lab.score} /></td>
-              <td className="px-3 py-2"><Reading metric="lcp" reading={page.lab.lcp} /></td>
-              <td className="px-3 py-2"><Reading metric="cls" reading={page.lab.cls} /></td>
+              <td className="border-l px-3 py-2"><Reading from="lab" metric="score" reading={page.lab.score} /></td>
+              <td className="px-3 py-2"><Reading from="lab" metric="lcp" reading={page.lab.lcp} /></td>
+              <td className="px-3 py-2"><Reading from="lab" metric="cls" reading={page.lab.cls} /></td>
               {page.field ? (
                 <>
-                  <td className="border-l px-3 py-2"><Reading metric="lcp" reading={page.field.lcp} /></td>
-                  <td className="px-3 py-2"><Reading metric="inp" reading={page.field.inp} /></td>
-                  <td className="px-3 py-2"><Reading metric="cls" reading={page.field.cls} /></td>
+                  <td className="border-l px-3 py-2"><Reading from="field" metric="lcp" reading={page.field.lcp} /></td>
+                  <td className="px-3 py-2"><Reading from="field" metric="inp" reading={page.field.inp} /></td>
+                  <td className="px-3 py-2"><Reading from="field" metric="cls" reading={page.field.cls} /></td>
                 </>
               ) : (
                 <td colSpan={3} className="border-l px-3 py-2 text-xs text-muted-foreground">
@@ -174,9 +191,9 @@ function PageCards({ pages }: { pages: PageSpeedPage[] }) {
               Lab test <span className="font-normal text-muted-foreground">· simulated phone</span>
             </div>
             <div className="grid grid-cols-3 gap-2">
-              <Reading metric="score" reading={page.lab.score} showLabel />
-              <Reading metric="lcp" reading={page.lab.lcp} showLabel />
-              <Reading metric="cls" reading={page.lab.cls} showLabel />
+              <Reading from="lab" metric="score" reading={page.lab.score} showLabel />
+              <Reading from="lab" metric="lcp" reading={page.lab.lcp} showLabel />
+              <Reading from="lab" metric="cls" reading={page.lab.cls} showLabel />
             </div>
           </div>
           <div className="space-y-1.5 border-t pt-3">
@@ -185,9 +202,9 @@ function PageCards({ pages }: { pages: PageSpeedPage[] }) {
             </div>
             {page.field ? (
               <div className="grid grid-cols-3 gap-2">
-                <Reading metric="lcp" reading={page.field.lcp} showLabel />
-                <Reading metric="inp" reading={page.field.inp} showLabel />
-                <Reading metric="cls" reading={page.field.cls} showLabel />
+                <Reading from="field" metric="lcp" reading={page.field.lcp} showLabel />
+                <Reading from="field" metric="inp" reading={page.field.inp} showLabel />
+                <Reading from="field" metric="cls" reading={page.field.cls} showLabel />
               </div>
             ) : (
               <div className="text-xs text-muted-foreground">{NO_FIELD}</div>
@@ -248,16 +265,7 @@ export function PageSpeedView({ report }: { report: PageSpeed }) {
 
 export function PageSpeedPanel() {
   const { data, error, reload } = useKeyedLoad("page-speed", getPageSpeed);
-  if (error) {
-    return (
-      <div className="flex flex-wrap items-center gap-3 text-sm text-red-700 dark:text-red-400">
-        PageSpeed could not load: {error}
-        <Button variant="outline" size="sm" onClick={reload}>
-          Try again
-        </Button>
-      </div>
-    );
-  }
+  if (error) return <PanelLoadError what="PageSpeed" error={error} onRetry={reload} />;
   if (!data) return <Skeleton className="h-40" />;
   return <PageSpeedView report={data} />;
 }

@@ -104,8 +104,10 @@ export function duplicateTitles(rows: Pick<SiteAuditReportRow, "url" | "status_c
     .sort((a, b) => b.urls.length - a.urls.length || a.title.localeCompare(b.title));
 }
 
-export function bingCrawlReport(rows: BingCrawlIssueReportRow[]): SiteHealthReport["bing"] {
+export function bingCrawlReport(rows: BingCrawlIssueReportRow[], bingOkAt: string | null): SiteHealthReport["bing"] {
   const seenOn = rows.map((r) => r.seen_on).sort().at(-1) ?? null;
+  const cleanPull = bingOkAt?.slice(0, 10) ?? null;
+  if (cleanPull && (seenOn === null || cleanPull > seenOn)) return { seenOn: cleanPull, pages: 0, groups: [] };
   const latest = rows.filter((r) => r.seen_on === seenOn);
   const groups = new Map<string, BingCrawlPage[]>();
   for (const row of latest) {
@@ -129,7 +131,11 @@ export function bingCrawlReport(rows: BingCrawlIssueReportRow[]): SiteHealthRepo
   };
 }
 
-export function buildSiteHealth(audits: SiteAuditReportRow[], bingRows: BingCrawlIssueReportRow[]): SiteHealthReport {
+export function buildSiteHealth(
+  audits: SiteAuditReportRow[],
+  bingRows: BingCrawlIssueReportRow[],
+  bingOkAt: string | null,
+): SiteHealthReport {
   const groups = new Map<string, SiteHealthPage[]>();
   let pagesWithIssues = 0;
   for (const row of audits) {
@@ -159,7 +165,7 @@ export function buildSiteHealth(audits: SiteAuditReportRow[], bingRows: BingCraw
       .filter((r): r is SiteAuditReportRow & { error: string } => r.error !== null)
       .map((r) => ({ url: r.url, error: r.error, attemptedAt: r.attempted_at }))
       .sort((a, b) => a.url.localeCompare(b.url)),
-    bing: bingCrawlReport(bingRows),
+    bing: bingCrawlReport(bingRows, bingOkAt),
   };
 }
 
