@@ -139,4 +139,18 @@ for (const file of ["app/[lang]/settings/media/library/asset-grid.tsx", "app/[la
   );
 }
 
+assert.doesNotMatch(
+  read("app/[lang]/settings/media/library/asset-grid.tsx"),
+  /role="(grid|row|gridcell)"|aria-multiselectable|aria-selected/,
+  "asset-grid.tsx: the cards are a plain list with a labelled checkbox each; a grid role promises arrow-key navigation the library does not have",
+);
+
+const mediaToolbar = read("app/[lang]/settings/media/library/library-toolbar.tsx").match(/className="(sticky [^"]+)"/);
+assert.ok(mediaToolbar, "library-toolbar.tsx: the toolbar keeps a literal sticky className");
+const toolbarTokens = mediaToolbar[1].split(/\s+/);
+assert.ok(
+  toolbarTokens.includes("bg-background") && !toolbarTokens.some((t) => /^(supports-\[[^\]]+\]:)?(bg-background\/\d+|backdrop-blur.*)$/.test(t)),
+  "library-toolbar.tsx: the sticky toolbar is opaque, so a selected card scrolled under it does not show through",
+);
+
 console.log("settings-mobile.check.ts: ok");

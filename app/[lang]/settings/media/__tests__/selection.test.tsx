@@ -18,7 +18,7 @@ import {
   unmount,
 } from "./harness";
 
-vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn() } }));
 vi.mock("next/navigation", () => ({
   usePathname: () => "/settings/media",
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
@@ -26,7 +26,8 @@ vi.mock("next/navigation", () => ({
 
 const { toast } = await import("sonner");
 const { default: MediaPage } = await import("@/app/[lang]/settings/media/media-page");
-const { MAX_ZIP_FILES } = await import("@/lib/media-assets/export");
+const { MAX_ZIP_FILES, MEDIA_CSV_HEADER } = await import("@/lib/media-assets/export");
+const { BULK_MAX_IDS } = await import("@/lib/media-assets/types");
 
 const CAMPAIGN = { id: "f-campaign", name: "Campaign" };
 const PRODUCTS = { id: "f-products", name: "Products" };
@@ -50,10 +51,23 @@ const ASSETS: Row[] = [
   { id: "a4", kind: "image", name: "Pillow top", hosted_url: "https://cdn.test/a4.webp", mime_type: "image/webp", folder_id: null, tags: [], created_at: "2026-11-01T00:00:00Z" },
 ];
 const IN_USE = { a1: [{ type: "product_image", label: "Product", ref_id: "p" }] };
+const many = (n: number): Row[] =>
+  Array.from({ length: n }, (_, i) => ({
+    ...ASSETS[1],
+    id: `b${i}`,
+    name: `Shot ${i}`,
+    created_at: new Date(Date.UTC(2026, 9, 1) + i * 60_000).toISOString(),
+  }));
+const usageOk = () => json({ ok: true, usages: {}, byAssetId: IN_USE });
 
 let rows: Row[];
 let serverInUse: Set<string>;
+let serverGone: Set<string>;
+let serverOrphans: Set<string>;
 let bulkStatus: number;
+let bulkCount: number;
+let failBulkCall: number | null;
+let usageAnswer: () => Promise<Response>;
 let fetchMock: MockInstance<typeof fetch>;
 let saved: Array<{ name: string; blob: Blob }>;
 
@@ -68,18 +82,24 @@ const bulkCalls = () =>
     .map(([, i]) => JSON.parse(String(i!.body)));
 
 function answerBulk(body: { action: string; ids: string[]; folderId?: string | null; tags?: string[] }) {
+  bulkCount += 1;
+  if (body.ids.length > BULK_MAX_IDS) return json({ error: `ids must list 1 to ${BULK_MAX_IDS} assets` }, 400);
   if (bulkStatus !== 200) return json({ error: "Database went away" }, bulkStatus);
-  const chosen = rows.filter((r) => body.ids.includes(r.id));
+  if (bulkCount === failBulkCall) return json({ error: "Database went away" }, 500);
+  const asked = new Set(body.ids);
+  const missing = body.ids.filter((id) => serverGone.has(id));
+  const chosen = rows.filter((r) => asked.has(r.id) && !serverGone.has(r.id));
   if (body.action === "delete") {
     const skipped = chosen.filter((r) => serverInUse.has(r.id));
     const deleted = chosen.filter((r) => !serverInUse.has(r.id)).map((r) => r.id);
-    rows = rows.filter((r) => !deleted.includes(r.id));
+    const gone = new Set([...deleted, ...missing]);
+    rows = rows.filter((r) => !gone.has(r.id));
     return json({
       ok: true,
       deleted,
       skipped: skipped.map((r) => ({ id: r.id, name: r.name, usages: [], deletable: true })),
-      missing: [],
-      orphanedFiles: [],
+      missing,
+      orphanedFiles: deleted.filter((id) => serverOrphans.has(id)).map((id) => `library/${id}.webp`),
     });
   }
   const updated = chosen.map((r) => {
@@ -87,21 +107,27 @@ function answerBulk(body: { action: string; ids: string[]; folderId?: string | n
     const tags = body.action === "add_tags" ? [...new Set([...r.tags, ...body.tags!])] : r.tags.filter((t) => !body.tags!.includes(t));
     return { ...r, tags };
   });
-  rows = rows.map((r) => updated.find((u) => u.id === r.id) ?? r);
-  return json({ ok: true, assets: updated, missing: [] });
+  const byId = new Map(updated.map((u) => [u.id, u]));
+  rows = rows.map((r) => byId.get(r.id) ?? r);
+  return json({ ok: true, assets: updated, missing });
 }
 
 beforeEach(() => {
   rows = ASSETS.map((r) => ({ ...r, tags: [...r.tags] }));
   serverInUse = new Set(["a1"]);
+  serverGone = new Set();
+  serverOrphans = new Set();
   bulkStatus = 200;
+  bulkCount = 0;
+  failBulkCall = null;
+  usageAnswer = usageOk;
   saved = [];
   vi.clearAllMocks();
   window.localStorage.clear();
   fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation((input, init) => {
     const url = String(input);
     const method = init?.method ?? "GET";
-    if (url === "/api/media/usage") return json({ ok: true, usages: {}, byAssetId: IN_USE });
+    if (url === "/api/media/usage") return usageAnswer();
     if (url === "/api/media-assets/bulk" && method === "POST") return answerBulk(JSON.parse(String(init!.body)));
     if (url === "/api/media-assets" && method === "GET") return json({ ok: true, assets: rows });
     if (url.startsWith("https://cdn.test/")) {
@@ -138,7 +164,23 @@ function key(el: Element, k: string, init: KeyboardEventInit = {}) {
   return event;
 }
 const nameOf = (li: Element) => li.querySelector('[data-slot="asset-name"]')!.textContent;
-const selectedNames = () => cards().filter((li) => li.getAttribute("aria-selected") === "true").map(nameOf);
+const selectedNames = () =>
+  cards().filter((li) => li.querySelector('[role="checkbox"]')!.getAttribute("aria-checked") === "true").map(nameOf);
+const reloaded = () => fetchMock.mock.calls.some(([u, i]) => String(u) === "/api/media-assets" && !i?.method);
+const usesColumn = MEDIA_CSV_HEADER.indexOf("uses");
+function holdUsage() {
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => (release = resolve));
+  usageAnswer = () => gate.then(usageOk);
+  return async () => {
+    await act(async () => {
+      release();
+      await gate;
+    });
+  };
+}
+const exportButton = () => byLabel<HTMLButtonElement>("Export list");
+const settledUsage = () => until(() => (exportButton()?.disabled === false ? true : null));
 const announced = () => document.querySelector('p[role="status"].sr-only')!.textContent;
 const bar = () => document.querySelector<HTMLElement>('section[aria-label="Selected files"]');
 const dialog = () => until(() => document.querySelector<HTMLElement>('[role="dialog"]'));
@@ -152,14 +194,28 @@ const readBlob = (blob: Blob) =>
   });
 const toastText = (fn: (...args: never[]) => unknown) =>
   vi.mocked(fn).mock.calls.map((args) => JSON.stringify(args)).join("\n");
+const csvRows = async (i: number) =>
+  strFromU8(await readBlob(saved[i].blob)).trim().split(/\r?\n/).map((line) => line.split(","));
 
 describe("selecting files", () => {
-  it("makes the grid multiselectable, marks selected cards and announces the count", async () => {
+  it("lists the files with a checkbox named after each, marks selected ones and announces the count", async () => {
     await mount(<MediaPage initialData={seeded()} />);
     const grid = document.querySelector('ul[aria-label="Media files"]')!;
-    expect(grid.getAttribute("role")).toBe("grid");
-    expect(grid.getAttribute("aria-multiselectable")).toBe("true");
-    expect(cards().map((li) => li.getAttribute("aria-selected"))).toEqual(["false", "false", "false", "false"]);
+    expect(grid.hasAttribute("role")).toBe(false);
+    expect(grid.hasAttribute("aria-multiselectable")).toBe(false);
+    expect(grid.querySelector('[role="row"], [role="gridcell"], [aria-selected]')).toBeNull();
+    expect(cards().map((li) => li.querySelector('[role="checkbox"]')!.getAttribute("aria-label"))).toEqual([
+      "Select Hero banner",
+      "Select Side sleep",
+      "Select Care guide",
+      "Select Pillow top",
+    ]);
+    expect(cards().map((li) => li.querySelector('[role="checkbox"]')!.getAttribute("aria-checked"))).toEqual([
+      "false",
+      "false",
+      "false",
+      "false",
+    ]);
     expect(announced()).toBe("");
     expect(bar()).toBeNull();
 
@@ -343,7 +399,7 @@ describe("selection bar actions", () => {
     act(() => buttonByText("Delete 1", document.querySelector('[role="dialog"]')!)!.click());
     await until(() => (vi.mocked(toast.error).mock.calls.length ? true : null));
     expect(toastText(toast.error)).toContain("Database went away");
-    await until(() => (fetchMock.mock.calls.some(([u, i]) => String(u) === "/api/media-assets" && !i?.method) ? true : null));
+    await until(() => (reloaded() ? true : null));
     expect(cards()).toHaveLength(4);
   });
 
@@ -388,12 +444,7 @@ describe("selection bar actions", () => {
   });
 
   it("disables Download past the zip cap and names the cap", async () => {
-    rows = Array.from({ length: MAX_ZIP_FILES + 1 }, (_, i) => ({
-      ...ASSETS[1],
-      id: `b${i}`,
-      name: `Shot ${i}`,
-      created_at: new Date(Date.UTC(2026, 9, 1) + i * 60_000).toISOString(),
-    }));
+    rows = many(MAX_ZIP_FILES + 1);
     await mount(<MediaPage initialData={seeded()} />);
     key(cardButton("Shot 7")!, "a", { ctrlKey: true });
     expect(bar()!.textContent).toContain(`${MAX_ZIP_FILES + 1} selected`);
@@ -407,6 +458,7 @@ describe("selection bar actions", () => {
   it("exports the selection as a CSV, and every matching file from the toolbar when nothing is selected", async () => {
     await mount(<MediaPage initialData={seeded()} />);
     type(search(), "side");
+    await settledUsage();
     act(() => byLabel("Export list")!.click());
     const csvLines = async (i: number) => strFromU8(await readBlob(saved[i].blob)).trim().split(/\r?\n/);
     expect(saved[0].name).toMatch(/^mpillow-media-\d{4}-\d{2}-\d{2}\.csv$/);
@@ -451,5 +503,193 @@ describe("selection bar actions", () => {
     type(search(), "launch");
     expect(cards()).toHaveLength(0);
     expect(card("Hero banner")).toBeNull();
+  });
+});
+
+describe("more files than one request holds", () => {
+  const selectAllShots = async () => {
+    await until(() => (badge("Shot 7") === "Unused" ? true : null));
+    key(cardButton("Shot 7")!, "a", { ctrlKey: true });
+    expect(bar()!.textContent).toContain("620 selected");
+  };
+
+  it("moves 620 files in requests of 500 and 120, with one toast for all", async () => {
+    rows = many(620);
+    await mount(<MediaPage initialData={seeded()} />);
+    await selectAllShots();
+    press(buttonByText("Move to", bar()!)!, "Enter");
+    act(() => menuItem("Products")!.click());
+    await until(() => (bar() ? null : true));
+
+    const calls = bulkCalls();
+    expect(calls.map((c) => c.ids.length)).toEqual([500, 120]);
+    expect(calls.every((c) => c.action === "move" && c.folderId === PRODUCTS.id)).toBe(true);
+    expect(new Set(calls.flatMap((c) => c.ids)).size).toBe(620);
+    expect(vi.mocked(toast.success).mock.calls).toEqual([["Moved 620 files to Products"]]);
+    expect(toast.error).not.toHaveBeenCalled();
+    expect(rows.every((r) => r.folder_id === PRODUCTS.id)).toBe(true);
+  }, 30_000);
+
+  it("stops at the chunk that fails, says what the earlier ones did, and reloads", async () => {
+    rows = many(620);
+    failBulkCall = 2;
+    await mount(<MediaPage initialData={seeded()} />);
+    await selectAllShots();
+    press(buttonByText("Move to", bar()!)!, "Enter");
+    act(() => menuItem("Products")!.click());
+    await until(() => (vi.mocked(toast.error).mock.calls.length ? true : null));
+
+    expect(bulkCalls().map((c) => c.ids.length)).toEqual([500, 120]);
+    expect(toast.error).toHaveBeenCalledWith("Moved 500 files to Products, then stopped", { description: "Database went away" });
+    expect(toast.success).not.toHaveBeenCalled();
+    await until(() => (reloaded() ? true : null));
+    expect(rows.filter((r) => r.folder_id === PRODUCTS.id)).toHaveLength(500);
+    expect(bar()!.textContent).toContain("620 selected");
+  }, 30_000);
+
+  it("deletes 620 files in two requests and merges what each kept, found gone or orphaned", async () => {
+    rows = many(620);
+    serverInUse = new Set(["b560", "b10"]);
+    serverGone = new Set(["b300"]);
+    serverOrphans = new Set(["b5"]);
+    await mount(<MediaPage initialData={seeded()} />);
+    await selectAllShots();
+    act(() => buttonByText("Delete", bar()!)!.click());
+    const confirm = await dialog();
+    expect(confirm.textContent).toContain("Delete 620 files permanently?");
+    act(() => buttonByText("Delete 620", confirm)!.click());
+    await until(() => (bar() ? null : true));
+
+    expect(bulkCalls().map((c) => [c.action, c.ids.length])).toEqual([
+      ["delete", 500],
+      ["delete", 120],
+    ]);
+    expect(vi.mocked(toast.success).mock.calls).toEqual([
+      [
+        "Deleted 617 files",
+        {
+          description:
+            "Kept 2 in use: Shot 560, Shot 10. 1 was already deleted. Couldn't remove the stored file for 1; its row is gone",
+        },
+      ],
+    ]);
+    expect(cards().map(nameOf)).toEqual(["Shot 560", "Shot 10"]);
+  }, 30_000);
+});
+
+describe("before usage is known", () => {
+  it("disables both Export buttons while usage loads, naming why, and exports real counts after", async () => {
+    const release = holdUsage();
+    await mount(<MediaPage initialData={seeded()} />);
+    expect(exportButton()!.disabled).toBe(true);
+    act(() => exportButton()!.parentElement!.focus());
+    const tip = await until(() => document.querySelector('[role="tooltip"]'));
+    expect(tip.textContent).toBe("Checking where files are used…");
+
+    clickWith(checkbox("Hero banner"));
+    expect(buttonByText("Export list", bar()!)!.disabled).toBe(true);
+    expect(saved).toEqual([]);
+
+    await release();
+    await usageLoaded();
+    const fromBar = buttonByText("Export list", bar()!)!;
+    expect(fromBar.disabled).toBe(false);
+    act(() => fromBar.click());
+    const csv = await csvRows(0);
+    expect(csv[1][0]).toBe("Hero banner");
+    expect(csv[1][usesColumn]).toBe("1");
+    expect(vi.mocked(toast.success)).toHaveBeenCalledWith("Exported 1 file to a CSV");
+  });
+
+  it("leaves the uses column blank and warns when usage couldn't load", async () => {
+    usageAnswer = () => json({ error: "Usage index timed out" }, 500);
+    await mount(<MediaPage initialData={seeded()} />);
+    await settledUsage();
+    act(() => exportButton()!.click());
+    const csv = await csvRows(0);
+
+    expect(csv.slice(1).map((row) => row[0])).toEqual(["Hero banner", "Side sleep", "Care guide", "Pillow top"]);
+    expect(csv.slice(1).map((row) => row[usesColumn])).toEqual(["", "", "", ""]);
+    expect(toast.warning).toHaveBeenCalledWith("Exported 4 files to a CSV", {
+      description: "Uses column left blank: couldn't check where files are used",
+    });
+    expect(toast.success).not.toHaveBeenCalled();
+  });
+
+  it("keeps Delete disabled in the confirm and sends nothing while usage loads", async () => {
+    const release = holdUsage();
+    await mount(<MediaPage initialData={seeded()} />);
+    clickWith(checkbox("Side sleep"));
+    act(() => buttonByText("Delete", bar()!)!.click());
+    const confirm = await dialog();
+
+    expect(confirm.textContent).toContain("Checking where these files are used…");
+    const deleteOne = buttonByText("Delete 1", confirm)!;
+    expect(deleteOne.disabled).toBe(true);
+    clickWith(deleteOne);
+    expect(bulkCalls()).toEqual([]);
+
+    await release();
+    await until(() => (buttonByText("Delete 1", confirm)?.disabled === false ? true : null));
+    expect(confirm.textContent).toContain("Delete 1 file permanently?");
+    expect(bulkCalls()).toEqual([]);
+  });
+
+  it("says it couldn't check usage, keeps Delete disabled, and Try again loads it", async () => {
+    let usageCalls = 0;
+    usageAnswer = () => (usageCalls++ === 0 ? json({ error: "Usage index timed out" }, 500) : usageOk());
+    await mount(<MediaPage initialData={seeded()} />);
+    await settledUsage();
+    for (const name of ["Hero banner", "Side sleep", "Care guide"]) clickWith(checkbox(name));
+    act(() => buttonByText("Delete", bar()!)!.click());
+    const confirm = await dialog();
+
+    expect(confirm.textContent).toContain("Couldn't check which of these files are in use.");
+    expect(confirm.textContent).not.toContain("unused");
+    const deleteAll = buttonByText("Delete 3", confirm)!;
+    expect(deleteAll.disabled).toBe(true);
+    clickWith(deleteAll);
+    expect(bulkCalls()).toEqual([]);
+
+    act(() => buttonByText("Try again", confirm)!.click());
+    await until(() => (buttonByText("Delete 2", confirm) ? true : null));
+    expect(usageCalls).toBe(2);
+    expect(confirm.textContent).toContain("2 unused will be deleted. 1 is in use and will be kept:");
+    expect(buttonByText("Delete 2", confirm)!.disabled).toBe(false);
+    expect(bulkCalls()).toEqual([]);
+  });
+});
+
+describe("delete results", () => {
+  const deleteSelected = async (names: string[]) => {
+    await usageLoaded();
+    for (const name of names) clickWith(checkbox(name));
+    act(() => buttonByText("Delete", bar()!)!.click());
+    const confirm = await dialog();
+    act(() => buttonByText(`Delete ${names.length}`, confirm)!.click());
+    await until(() => (bar() ? null : true));
+  };
+
+  it("names files already deleted and stored files it couldn't remove, with the server's numbers", async () => {
+    serverGone = new Set(["a3", "a4"]);
+    serverOrphans = new Set(["a2"]);
+    await mount(<MediaPage initialData={seeded()} />);
+    await deleteSelected(["Side sleep", "Care guide", "Pillow top"]);
+
+    expect(bulkCalls()).toEqual([{ action: "delete", ids: ["a2", "a3", "a4"] }]);
+    expect(toast.success).toHaveBeenCalledWith("Deleted 1 file", {
+      description: "2 were already deleted. Couldn't remove the stored file for 1; its row is gone",
+    });
+    expect(cards().map(nameOf)).toEqual(["Hero banner"]);
+  });
+
+  it("says Already deleted, not an error, when every selected file was gone", async () => {
+    serverGone = new Set(["a2", "a4"]);
+    await mount(<MediaPage initialData={seeded()} />);
+    await deleteSelected(["Side sleep", "Pillow top"]);
+
+    expect(vi.mocked(toast.success).mock.calls).toEqual([["Already deleted"]]);
+    expect(toast.error).not.toHaveBeenCalled();
+    expect(cards().map(nameOf)).toEqual(["Hero banner", "Care guide"]);
   });
 });

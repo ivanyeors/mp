@@ -35,6 +35,7 @@ export function useMediaLibrary(initialData: MediaInitialData) {
   const [loading, setLoading] = useState(!initialData);
   const [usageIndex, setUsageIndex] = useState<UsageIndex>({ byUrl: {}, byAssetId: {} });
   const [usageLoading, setUsageLoading] = useState(true);
+  const [usageError, setUsageError] = useState(false);
   const [openedUsages, setOpenedUsages] = useState<UsageMap>({});
 
   const reloadAssets = useCallback(async () => {
@@ -78,8 +79,10 @@ export function useMediaLibrary(initialData: MediaInitialData) {
       const res = await fetch("/api/media/usage");
       const data = await res.json();
       if (data.ok) setUsageIndex({ byUrl: data.usages ?? {}, byAssetId: data.byAssetId ?? {} });
+      setUsageError(!data.ok);
     } catch (error) {
       console.error("Couldn't load usages.", error);
+      setUsageError(true);
     } finally {
       setUsageLoading(false);
     }
@@ -208,6 +211,7 @@ export function useMediaLibrary(initialData: MediaInitialData) {
     folders,
     loading,
     usageLoading,
+    usageError,
     usagesOf,
     rememberUsages,
     referencesMoved,

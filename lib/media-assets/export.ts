@@ -57,7 +57,7 @@ export function hostedFileUrl(asset: Pick<MediaAsset, "kind" | "hosted_url">): s
 export function assetsToCsv(
   assets: ExportableAsset[],
   lookups: {
-    usageCount: (assetId: string) => number;
+    usageCount: (assetId: string) => number | null;
     folderName: (folderId: string) => string | undefined;
   },
 ): string {

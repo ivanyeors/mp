@@ -28,7 +28,7 @@ import { DeleteFolderDialog, FolderNameDialog, type FolderNameRequest } from "./
 import { FolderRail, FolderSelect, folderLabel } from "./folder-rail";
 import { LibraryToolbar, clearedFilters } from "./library-toolbar";
 import { ReplaceDialog } from "./replace-dialog";
-import { SelectionBar, exportList } from "./selection-bar";
+import { SelectionBar, USAGE_CHECKING, exportList } from "./selection-bar";
 import { useLibrarySelection } from "./use-library-selection";
 import { useLibraryView } from "./use-library-view";
 
@@ -53,7 +53,7 @@ export function LibraryTab({
   onOpenAssetChange: (id: string | null) => void;
   addMedia: ReactNode;
 }) {
-  const { assets, folders, loading, usageLoading, usagesOf } = library;
+  const { assets, folders, loading, usageLoading, usageError, usagesOf } = library;
   const [filters, setFilters] = useState<LibraryFilters>(NO_FILTERS);
   const [sort, setSort] = useState<LibrarySort>("newest");
   const [view, setView] = useLibraryView();
@@ -214,7 +214,8 @@ export function LibraryTab({
           onViewChange={setView}
           tags={tags}
           resultCount={visible.length}
-          onExportList={selectedAssets.length === 0 && visible.length > 0 ? () => exportList(visible, folders, usesCount) : undefined}
+          onExportList={selectedAssets.length === 0 && visible.length > 0 ? () => exportList(visible, folders, usageError ? null : usesCount) : undefined}
+          exportDisabledReason={usageLoading ? USAGE_CHECKING : null}
           folderControl={<FolderSelect {...folderNav} onRequestCreate={() => setFolderNameRequest({ mode: "create" })} />}
         />
         {content}
@@ -233,6 +234,7 @@ export function LibraryTab({
           knownTags={tags}
           usesCount={usesCount}
           usageLoading={usageLoading}
+          usageError={usageError}
           library={library}
         />
       )}

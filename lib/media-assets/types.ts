@@ -1,4 +1,6 @@
 export const MEDIA_ASSET_KINDS = ["image", "video", "pdf", "link"] as const;
+
+export const BULK_MAX_IDS = 500;
 export type MediaAssetKind = (typeof MEDIA_ASSET_KINDS)[number];
 
 export type MediaFolder = {

@@ -46,9 +46,7 @@ export function AssetGrid({
   const selecting = selected.size > 0;
   return (
     <ul
-      role="grid"
       aria-label="Media files"
-      aria-multiselectable="true"
       aria-busy={usageLoading || undefined}
       data-selecting={selecting || undefined}
       className="group/grid grid grid-cols-2 gap-3 data-[selecting]:select-none sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6"
@@ -57,8 +55,8 @@ export function AssetGrid({
         const KindIcon = KIND_ICON[asset.kind];
         const isSelected = selected.has(asset.id);
         return (
-          <li key={asset.id} role="row" aria-selected={isSelected} className="group">
-            <div role="gridcell" className="relative h-full">
+          <li key={asset.id} className="group">
+            <div className="relative h-full">
               <button
                 type="button"
                 data-slot="asset-card"

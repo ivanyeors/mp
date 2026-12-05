@@ -1,6 +1,7 @@
 "use client";
 
-import { Loader2 } from "lucide-react";
+import { useState } from "react";
+import { Loader2, RotateCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -14,9 +15,14 @@ import { usesLabel, type LibraryAsset } from "@/lib/media-assets/library-view";
 
 export const fileCount = (n: number) => `${n} ${n === 1 ? "file" : "files"}`;
 
-function deleteCopy(total: number, unused: number, inUse: number, usageLoading: boolean) {
-  if (usageLoading) {
+type UsageState = "loading" | "failed" | "known";
+
+function deleteCopy(total: number, unused: number, inUse: number, usage: UsageState) {
+  if (usage === "loading") {
     return { title: `Delete ${fileCount(total)} permanently?`, lead: "Checking where these files are used…" };
+  }
+  if (usage === "failed") {
+    return { title: `Delete ${fileCount(total)} permanently?`, lead: "Couldn't check which of these files are in use." };
   }
   if (inUse === 0) return { title: `Delete ${fileCount(total)} permanently?`, lead: null };
   if (unused === 0) {
@@ -36,6 +42,8 @@ export function BulkDeleteDialog({
   assets,
   usesCount,
   usageLoading,
+  usageFailed,
+  onRetryUsage,
   deleting,
   onClose,
   onConfirm,
@@ -44,14 +52,28 @@ export function BulkDeleteDialog({
   assets: LibraryAsset[];
   usesCount: (asset: LibraryAsset) => number;
   usageLoading: boolean;
+  usageFailed: boolean;
+  onRetryUsage: () => Promise<void>;
   deleting: boolean;
   onClose: () => void;
   onConfirm: (unused: LibraryAsset[], inUse: LibraryAsset[]) => void;
 }) {
-  const inUse = usageLoading ? [] : assets.filter((a) => usesCount(a) > 0);
-  const unused = usageLoading ? [] : assets.filter((a) => usesCount(a) === 0);
-  const copy = deleteCopy(assets.length, unused.length, inUse.length, usageLoading);
-  const nothingToDelete = !usageLoading && unused.length === 0;
+  const [retrying, setRetrying] = useState(false);
+  const usage: UsageState = usageLoading ? "loading" : usageFailed ? "failed" : "known";
+  const known = usage === "known";
+  const inUse = known ? assets.filter((a) => usesCount(a) > 0) : [];
+  const unused = known ? assets.filter((a) => usesCount(a) === 0) : [];
+  const copy = deleteCopy(assets.length, unused.length, inUse.length, usage);
+  const nothingToDelete = known && unused.length === 0;
+
+  const retry = async () => {
+    setRetrying(true);
+    try {
+      await onRetryUsage();
+    } finally {
+      setRetrying(false);
+    }
+  };
 
   return (
     <Dialog open={open} onOpenChange={(next) => !next && !deleting && onClose()}>
@@ -60,6 +82,12 @@ export function BulkDeleteDialog({
           <DialogTitle>{copy.title}</DialogTitle>
           <DialogDescription>{copy.lead ?? "This can't be undone."}</DialogDescription>
         </DialogHeader>
+        {usage === "failed" && (
+          <Button variant="outline" size="sm" className="self-center sm:self-start md:justify-self-start" disabled={retrying} onClick={() => void retry()}>
+            {retrying ? <Loader2 className="animate-spin" aria-hidden /> : <RotateCw aria-hidden />}
+            Try again
+          </Button>
+        )}
         {inUse.length > 0 && (
           <ul aria-label="Files in use" className="max-h-44 divide-y overflow-y-auto rounded-md border text-sm">
             {inUse.map((asset) => (
@@ -78,9 +106,9 @@ export function BulkDeleteDialog({
             {nothingToDelete ? "Close" : "Cancel"}
           </Button>
           {!nothingToDelete && (
-            <Button variant="destructive" disabled={deleting || usageLoading} onClick={() => onConfirm(unused, inUse)}>
+            <Button variant="destructive" disabled={deleting || !known} onClick={() => onConfirm(unused, inUse)}>
               {deleting && <Loader2 className="animate-spin" aria-hidden />}
-              Delete {usageLoading ? assets.length : unused.length}
+              Delete {known ? unused.length : assets.length}
             </Button>
           )}
         </DialogFooter>

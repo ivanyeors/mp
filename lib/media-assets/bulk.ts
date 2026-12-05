@@ -6,9 +6,9 @@ import {
   type ImageUsageEntry,
 } from "@/lib/media/image-usages";
 import { storagePathFromHostedUrl } from "@/lib/media-assets/ingest";
-import { normalizeTags, type MediaAsset } from "./types";
+import { BULK_MAX_IDS, normalizeTags, type MediaAsset } from "./types";
 
-export const BULK_MAX_IDS = 500;
+export { BULK_MAX_IDS };
 
 const ROW_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 

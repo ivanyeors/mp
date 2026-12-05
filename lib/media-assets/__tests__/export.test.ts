@@ -115,6 +115,11 @@ describe("assetsToCsv", () => {
     ]);
   });
 
+  it("leaves the uses cell blank, not 0, when the count is unknown", () => {
+    const rows = parseCsv(assetsToCsv([asset({ name: "Hero" })], { ...lookups, usageCount: () => null }));
+    expect(rows[1][HEADER.split(",").indexOf("uses")]).toBe("");
+  });
+
   it("round-trips a name with a comma, a quote and a newline", () => {
     const name = 'Sofa, "blue"\nsecond line';
     const altText = "line one\r\nline two";

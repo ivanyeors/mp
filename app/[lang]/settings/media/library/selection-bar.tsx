@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent, type ReactElement } from "react";
 import {
   ChevronDown,
   CopyCheck,
@@ -51,15 +51,45 @@ import {
   type ZipSkip,
 } from "@/lib/media-assets/export";
 import { toLibraryAsset, type LibraryAsset, type RawLibraryAsset } from "@/lib/media-assets/library-view";
+import { BULK_MAX_IDS } from "@/lib/media-assets/types";
 import { getApiErrorMessage } from "@/lib/utils";
 import type { MediaFolderRow, MediaLibrary } from "../use-media-library";
 import { BulkDeleteDialog, fileCount } from "./bulk-delete-dialog";
 
 type Busy = "move" | "tag" | "download" | "delete" | null;
 type BulkUpdate = { assets: RawLibraryAsset[]; missing: string[] };
-type BulkDelete = { deleted: string[]; skipped: Array<{ id: string; name: string }>; missing: string[] };
+type BulkDelete = {
+  deleted: string[];
+  skipped: Array<{ id: string; name: string }>;
+  missing: string[];
+  orphanedFiles: string[];
+};
 
 export const ZIP_CAP_HINT = `A zip holds at most ${MAX_ZIP_FILES} files. Select ${MAX_ZIP_FILES} or fewer to download.`;
+export const USAGE_CHECKING = "Checking where files are used…";
+const USES_LEFT_BLANK = "Uses column left blank: couldn't check where files are used";
+
+export function ReasonTooltip({
+  reason,
+  side = "top",
+  children,
+}: {
+  reason: string | null;
+  side?: "top" | "bottom";
+  children: ReactElement;
+}) {
+  if (!reason) return children;
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <span tabIndex={0} className="inline-flex shrink-0 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+          {children}
+        </span>
+      </TooltipTrigger>
+      <TooltipContent side={side}>{reason}</TooltipContent>
+    </Tooltip>
+  );
+}
 
 function saveFile(data: BlobPart, name: string, type: string) {
   const url = URL.createObjectURL(new Blob([data], { type }));
@@ -82,16 +112,17 @@ function nameList(names: string[], max = 5): string {
 export function exportList(
   assets: LibraryAsset[],
   folders: MediaFolderRow[],
-  usesCount: (asset: LibraryAsset) => number,
+  usesCount: ((asset: LibraryAsset) => number) | null,
 ) {
-  const uses = new Map(assets.map((a) => [a.id, usesCount(a)]));
+  const uses = usesCount ? new Map(assets.map((a) => [a.id, usesCount(a)])) : null;
   const folderName = new Map(folders.map((f) => [f.id, f.name]));
   const csv = assetsToCsv(assets, {
-    usageCount: (id) => uses.get(id) ?? 0,
+    usageCount: (id) => uses?.get(id) ?? null,
     folderName: (id) => folderName.get(id),
   });
   saveFile(csv, `${fileStamp()}.csv`, "text/csv;charset=utf-8");
-  toast.success(`Exported ${fileCount(assets.length)} to a CSV`);
+  if (uses) toast.success(`Exported ${fileCount(assets.length)} to a CSV`);
+  else toast.warning(`Exported ${fileCount(assets.length)} to a CSV`, { description: USES_LEFT_BLANK });
 }
 
 async function postBulk<T>(body: object): Promise<T> {
@@ -103,6 +134,49 @@ async function postBulk<T>(body: object): Promise<T> {
   const data = await res.json().catch(() => null);
   if (!res.ok || !data?.ok) throw new Error(getApiErrorMessage(data?.error, "The change didn't go through."));
   return data as T;
+}
+
+async function postInChunks<T>(
+  body: object,
+  ids: string[],
+  empty: T,
+  merge: (done: T, next: T) => T,
+): Promise<{ done: T; sent: number; error: Error | null }> {
+  let done = empty;
+  let sent = 0;
+  for (let start = 0; start < ids.length; start += BULK_MAX_IDS) {
+    const chunk = ids.slice(start, start + BULK_MAX_IDS);
+    try {
+      done = merge(done, await postBulk<T>({ ...body, ids: chunk }));
+    } catch (error) {
+      return { done, sent, error: error instanceof Error ? error : new Error(String(error)) };
+    }
+    sent += chunk.length;
+  }
+  return { done, sent, error: null };
+}
+
+const NO_UPDATE: BulkUpdate = { assets: [], missing: [] };
+const mergeUpdate = (done: BulkUpdate, next: BulkUpdate): BulkUpdate => ({
+  assets: [...done.assets, ...next.assets],
+  missing: [...done.missing, ...next.missing],
+});
+
+const NO_DELETE: BulkDelete = { deleted: [], skipped: [], missing: [], orphanedFiles: [] };
+const mergeDelete = (done: BulkDelete, next: BulkDelete): BulkDelete => ({
+  deleted: [...done.deleted, ...next.deleted],
+  skipped: [...done.skipped, ...next.skipped],
+  missing: [...done.missing, ...next.missing],
+  orphanedFiles: [...done.orphanedFiles, ...next.orphanedFiles],
+});
+
+function deleteNotes(kept: string[], { missing, orphanedFiles }: BulkDelete): string | undefined {
+  const notes: string[] = [];
+  if (kept.length > 0) notes.push(`Kept ${kept.length} in use: ${nameList(kept)}`);
+  if (missing.length > 0) notes.push(`${missing.length} ${missing.length === 1 ? "was" : "were"} already deleted`);
+  if (orphanedFiles.length === 1) notes.push("Couldn't remove the stored file for 1; its row is gone");
+  if (orphanedFiles.length > 1) notes.push(`Couldn't remove the stored files for ${orphanedFiles.length}; their rows are gone`);
+  return notes.length > 0 ? notes.join(". ") : undefined;
 }
 
 function TagPanel({
@@ -201,6 +275,7 @@ export function SelectionBar({
   knownTags,
   usesCount,
   usageLoading,
+  usageError,
   library,
 }: {
   selected: LibraryAsset[];
@@ -211,6 +286,7 @@ export function SelectionBar({
   knownTags: string[];
   usesCount: (asset: LibraryAsset) => number;
   usageLoading: boolean;
+  usageError: boolean;
   library: Pick<MediaLibrary, "updateAssets" | "removeAssets" | "reloadAssets" | "reloadUsage">;
 }) {
   const [busy, setBusy] = useState<Busy>(null);
@@ -222,10 +298,13 @@ export function SelectionBar({
   const ids = selected.map((a) => a.id);
   const overZipCap = count > MAX_ZIP_FILES;
   const canSelectMore = count < matchingCount;
+  const exportReason = usageLoading ? USAGE_CHECKING : null;
+  const exportSelected = () => exportList(selected, folders, usageError ? null : usesCount);
 
-  const failed = (error: unknown, fallback: string) => {
-    console.error(fallback, error);
-    toast.error(error instanceof Error ? error.message : fallback);
+  const stopped = (did: string | null, error: Error) => {
+    console.error(did ?? "The bulk change failed.", error);
+    if (did) toast.error(`${did}, then stopped`, { description: error.message });
+    else toast.error(error.message);
     void library.reloadAssets();
     void library.reloadUsage();
   };
@@ -238,12 +317,15 @@ export function SelectionBar({
   const move = async (folder: MediaFolderRow | null) => {
     setBusy("move");
     try {
-      const data = await postBulk<BulkUpdate>({ action: "move", ids, folderId: folder?.id ?? null });
-      applyUpdate(data);
-      toast.success(`Moved ${fileCount(data.assets.length)} to ${folder?.name ?? "Unfiled"}`);
+      const to = folder?.name ?? "Unfiled";
+      const { done, sent, error } = await postInChunks({ action: "move", folderId: folder?.id ?? null }, ids, NO_UPDATE, mergeUpdate);
+      applyUpdate(done);
+      if (error) {
+        stopped(sent > 0 ? `Moved ${fileCount(done.assets.length)} to ${to}` : null, error);
+        return;
+      }
+      toast.success(`Moved ${fileCount(done.assets.length)} to ${to}`);
       onClear();
-    } catch (error) {
-      failed(error, "Couldn't move the files.");
     } finally {
       setBusy(null);
     }
@@ -253,14 +335,16 @@ export function SelectionBar({
     setBusy("tag");
     try {
       const affected = selected.filter((a) => a.tags.includes(tag) === (action === "remove_tags")).length;
-      const data = await postBulk<BulkUpdate>({ action, ids, tags: [tag] });
-      applyUpdate(data);
+      const { done, sent, error } = await postInChunks({ action, tags: [tag] }, ids, NO_UPDATE, mergeUpdate);
+      applyUpdate(done);
+      if (error) {
+        stopped(sent > 0 ? `Changed tags on ${fileCount(done.assets.length)}` : null, error);
+        return;
+      }
       setTagIn(null);
       if (affected === 0) toast.success(action === "add_tags" ? `Every selected file is already tagged “${tag}”` : `No selected file is tagged “${tag}”`);
       else if (action === "add_tags") toast.success(`Tagged ${fileCount(affected)} “${tag}”`);
       else toast.success(`Removed “${tag}” from ${fileCount(affected)}`);
-    } catch (error) {
-      failed(error, "Couldn't change the tags.");
     } finally {
       setBusy(null);
     }
@@ -315,21 +399,24 @@ export function SelectionBar({
   const deleteUnused = async (unused: LibraryAsset[], inUse: LibraryAsset[]) => {
     setBusy("delete");
     try {
-      const data = await postBulk<BulkDelete>({ action: "delete", ids: unused.map((a) => a.id) });
-      library.removeAssets([...data.deleted, ...data.missing]);
-      const kept = [...inUse.map((a) => a.name), ...data.skipped.map((s) => s.name)];
-      const keptLine = kept.length > 0 ? `Kept ${kept.length} in use: ${nameList(kept)}` : undefined;
-      if (data.deleted.length > 0) {
-        toast.success(`Deleted ${fileCount(data.deleted.length)}`, keptLine ? { description: keptLine } : undefined);
-      } else {
-        toast.error("No files deleted", { description: keptLine });
-      }
+      const { done, sent, error } = await postInChunks({ action: "delete" }, unused.map((a) => a.id), NO_DELETE, mergeDelete);
+      library.removeAssets([...done.deleted, ...done.missing]);
       setDeleteOpen(false);
+      if (error) {
+        stopped(sent > 0 ? `Deleted ${fileCount(done.deleted.length)}` : null, error);
+        return;
+      }
+      const kept = [...inUse.map((a) => a.name), ...done.skipped.map((s) => s.name)];
+      const notes = deleteNotes(kept, done);
+      if (done.deleted.length > 0) {
+        toast.success(`Deleted ${fileCount(done.deleted.length)}`, notes ? { description: notes } : undefined);
+      } else if (done.missing.length > 0 && kept.length === 0) {
+        toast.success("Already deleted");
+      } else {
+        toast.error("No files deleted", { description: notes });
+      }
       onClear();
       void library.reloadUsage();
-    } catch (error) {
-      setDeleteOpen(false);
-      failed(error, "Couldn't delete the files.");
     } finally {
       setBusy(null);
     }
@@ -433,22 +520,13 @@ export function SelectionBar({
                 <Copy aria-hidden />
                 Copy URLs
               </Button>
-              {overZipCap ? (
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <span tabIndex={0} className="inline-flex rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-                      {downloadButton}
-                    </span>
-                  </TooltipTrigger>
-                  <TooltipContent side="top">{ZIP_CAP_HINT}</TooltipContent>
-                </Tooltip>
-              ) : (
-                downloadButton
-              )}
-              <Button variant="ghost" size="sm" disabled={busy != null} onClick={() => exportList(selected, folders, usesCount)}>
-                <FileSpreadsheet aria-hidden />
-                Export list
-              </Button>
+              <ReasonTooltip reason={overZipCap ? ZIP_CAP_HINT : null}>{downloadButton}</ReasonTooltip>
+              <ReasonTooltip reason={exportReason}>
+                <Button variant="ghost" size="sm" disabled={busy != null || exportReason != null} onClick={exportSelected}>
+                  <FileSpreadsheet aria-hidden />
+                  Export list
+                </Button>
+              </ReasonTooltip>
               <Button
                 variant="ghost"
                 size="sm"
@@ -507,9 +585,16 @@ export function SelectionBar({
                     <Download aria-hidden />
                     {overZipCap ? `Download (${MAX_ZIP_FILES} files at most)` : "Download"}
                   </DropdownMenuItem>
-                  <DropdownMenuItem onSelect={() => exportList(selected, folders, usesCount)}>
+                  <DropdownMenuItem disabled={exportReason != null} onSelect={exportSelected}>
                     <FileSpreadsheet aria-hidden />
-                    Export list
+                    {exportReason ? (
+                      <span className="flex flex-col">
+                        Export list
+                        <span className="text-xs text-muted-foreground">{exportReason}</span>
+                      </span>
+                    ) : (
+                      "Export list"
+                    )}
                   </DropdownMenuItem>
                   <DropdownMenuSeparator />
                   <DropdownMenuItem variant="destructive" onSelect={fromMenu(() => setDeleteOpen(true))}>
@@ -536,6 +621,8 @@ export function SelectionBar({
         assets={selected}
         usesCount={usesCount}
         usageLoading={usageLoading}
+        usageFailed={usageError}
+        onRetryUsage={library.reloadUsage}
         deleting={busy === "delete"}
         onClose={() => setDeleteOpen(false)}
         onConfirm={(unused, inUse) => void deleteUnused(unused, inUse)}
