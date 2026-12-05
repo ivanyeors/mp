@@ -9,8 +9,11 @@ const failure = (table: string) => ({
   error: { code: "23505", message: `duplicate key value violates unique constraint on ${table}` },
 });
 
-export function fakeMediaAdmin(db: FakeDb, opts: { failInsertOn?: string; failUpdateOn?: string } = {}) {
-  const base = fakeSupabaseAdmin(db);
+export function fakeMediaAdmin(
+  db: FakeDb,
+  opts: { failInsertOn?: string; failUpdateOn?: string; maxRows?: number } = {},
+) {
+  const base = fakeSupabaseAdmin(db, { maxRows: opts.maxRows });
   const storage = {
     upload: vi.fn(async (path: string) => ({ data: { path }, error: null })),
     remove: vi.fn(async (paths: string[]) => ({ data: paths, error: null })),

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/auth/admin";
+import { getMediaAsset } from "@/lib/media-assets";
 import { runReplaceEverywhere, type ReplaceInput } from "@/lib/media/replace";
 import { invalidateReplaceEverywhereCaches } from "@/lib/media/replace-caches";
 
@@ -30,6 +31,18 @@ export async function POST(req: Request) {
     }
     if ((!urls || urls.oldUrl === urls.newUrl) && (!ids || ids.oldAssetId === ids.newAssetId)) {
       return NextResponse.json({ error: "The old and new file are the same" }, { status: 400 });
+    }
+    if (ids) {
+      const [from, to] = await Promise.all([getMediaAsset(ids.oldAssetId), getMediaAsset(ids.newAssetId)]);
+      if (!from || !to) {
+        return NextResponse.json({ error: "That file is no longer in the library. Reload and try again." }, { status: 400 });
+      }
+      if (from.kind !== to.kind) {
+        return NextResponse.json({ error: `Choose another ${from.kind === "pdf" ? "PDF" : from.kind} to replace it with.` }, { status: 400 });
+      }
+      if (urls && (urls.oldUrl !== from.hosted_url || urls.newUrl !== to.hosted_url)) {
+        return NextResponse.json({ error: "Those files have changed since the page loaded. Reload and try again." }, { status: 400 });
+      }
     }
 
     const input: ReplaceInput = {

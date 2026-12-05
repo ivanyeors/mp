@@ -58,7 +58,7 @@ beforeEach(() => {
     getMediaAsset: registry.getMediaAsset,
     patchMediaAssetHosted: notCalled("patchMediaAssetHosted"),
     repointUses: notCalled("repointUses"),
-    codeConfigUsesUrl: () => false,
+    stillShownBy: notCalled("stillShownBy"),
   };
 });
 

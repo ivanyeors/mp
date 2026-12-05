@@ -64,7 +64,7 @@ function deps(overrides: Partial<ImportDriveDeps> = {}): ImportDriveDeps {
     getMediaAsset: vi.fn().mockResolvedValue(null),
     patchMediaAssetHosted: vi.fn(),
     repointUses: vi.fn().mockResolvedValue(emptyReplaceSummary()),
-    codeConfigUsesUrl: vi.fn().mockReturnValue(false),
+    stillShownBy: vi.fn().mockResolvedValue(null),
     ...overrides,
   };
 }
@@ -373,7 +373,9 @@ describe("reimportImageFromDrive", () => {
       ...overrides,
     });
 
-  it("stores the new bytes at a new path, records their fingerprints, repoints uses, then removes the old file", async () => {
+  const order = (fn: unknown) => (fn as { mock: { invocationCallOrder: number[] } }).mock.invocationCallOrder[0];
+
+  it("stores the new bytes at a new path, repoints uses, then records the new file on the row, then removes the old file", async () => {
     const d = reimportDeps();
 
     const result = await reimportImageFromDrive("a1", d);
@@ -393,34 +395,106 @@ describe("reimportImageFromDrive", () => {
       }),
     );
     expect(d.repointUses).toHaveBeenCalledWith({ oldUrl: OLD_URL, newUrl: NEW_URL, oldAssetId: null, newAssetId: null });
+    expect(d.stillShownBy).toHaveBeenCalledWith(OLD_URL);
     expect(d.removeStoredObject).toHaveBeenCalledWith("hero_1.webp");
     expect(d.removeStoredObject).not.toHaveBeenCalledWith("hero_2.webp");
-    const order = (fn: unknown) => (fn as { mock: { invocationCallOrder: number[] } }).mock.invocationCallOrder[0];
-    expect(order(d.patchMediaAssetHosted)).toBeLessThan(order(d.repointUses));
-    expect(order(d.repointUses)).toBeLessThan(order(d.removeStoredObject));
+    expect(order(d.storeImageAtNewPath)).toBeLessThan(order(d.repointUses));
+    expect(order(d.repointUses)).toBeLessThan(order(d.patchMediaAssetHosted));
+    expect(order(d.patchMediaAssetHosted)).toBeLessThan(order(d.stillShownBy));
+    expect(order(d.stillShownBy)).toBeLessThan(order(d.removeStoredObject));
+    expect(result).toMatchObject({ oldFileKept: false, oldFileKeptReason: null });
     expect(result.asset.id).toBe("a1");
-    expect(result.oldFileKept).toBe(false);
   });
 
-  it("keeps the old file when a code-config slide still shows its URL", async () => {
-    const d = reimportDeps({ codeConfigUsesUrl: vi.fn((url: string) => url === OLD_URL) });
+  it("keeps the old file, and says why, when something still shows its URL after the repoint", async () => {
+    const d = reimportDeps({ stillShownBy: vi.fn(async (url: string) => (url === OLD_URL ? "3 past orders show it" : null)) });
+
     const result = await reimportImageFromDrive("a1", d);
+
     expect(d.repointUses).toHaveBeenCalled();
+    expect(d.patchMediaAssetHosted).toHaveBeenCalled();
     expect(d.removeStoredObject).not.toHaveBeenCalled();
-    expect(result.oldFileKept).toBe(true);
+    expect(result).toMatchObject({ oldFileKept: true, oldFileKeptReason: "3 past orders show it" });
   });
 
-  it("keeps the old file when repointing fails part way", async () => {
-    const d = reimportDeps({ repointUses: vi.fn().mockRejectedValue(new Error("update blog_posts failed")) });
-    await expect(reimportImageFromDrive("a1", d)).rejects.toThrow("update blog_posts failed");
+  it("keeps the old file when where it is shown can't be checked", async () => {
+    const d = reimportDeps({ stillShownBy: vi.fn().mockRejectedValue(new Error("Could not read order_items.")) });
+
+    const result = await reimportImageFromDrive("a1", d);
+
     expect(d.removeStoredObject).not.toHaveBeenCalled();
+    expect(result).toMatchObject({
+      oldFileKept: true,
+      oldFileKeptReason: "where it is shown couldn't be checked (Could not read order_items)",
+    });
   });
 
-  it("removes the new file and leaves uses alone when the row can't be updated", async () => {
+  it("reports the old file as kept, with the storage error, when removing it fails", async () => {
+    const d = reimportDeps({ removeStoredObject: vi.fn().mockRejectedValue(new Error("Object not found")) });
+
+    const result = await reimportImageFromDrive("a1", d);
+
+    expect(d.removeStoredObject).toHaveBeenCalledWith("hero_1.webp");
+    expect(result).toMatchObject({ oldFileKept: true, oldFileKeptReason: "it couldn't be removed (Object not found)" });
+  });
+
+  it("moves every use back and removes the new file when repointing fails part way", async () => {
+    const repointUses = vi
+      .fn()
+      .mockRejectedValueOnce(new Error("update blog_posts failed"))
+      .mockResolvedValueOnce(emptyReplaceSummary());
+    const d = reimportDeps({ repointUses });
+
+    await expect(reimportImageFromDrive("a1", d)).rejects.toThrow(
+      "Re-import failed: update blog_posts failed. Every use is back on the old file.",
+    );
+    expect(repointUses.mock.calls).toEqual([
+      [{ oldUrl: OLD_URL, newUrl: NEW_URL, oldAssetId: null, newAssetId: null }],
+      [{ oldUrl: NEW_URL, newUrl: OLD_URL, oldAssetId: null, newAssetId: null }],
+    ]);
+    expect(d.patchMediaAssetHosted).not.toHaveBeenCalled();
+    expect(d.stillShownBy).toHaveBeenCalledWith(NEW_URL);
+    expect(vi.mocked(d.removeStoredObject).mock.calls).toEqual([["hero_2.webp"]]);
+  });
+
+  it("moves every use back when the row can't be updated after the repoint", async () => {
     const d = reimportDeps({ patchMediaAssetHosted: vi.fn().mockRejectedValue(new Error("row locked")) });
-    await expect(reimportImageFromDrive("a1", d)).rejects.toThrow("row locked");
-    expect(d.removeStoredObject).toHaveBeenCalledWith("hero_2.webp");
+
+    await expect(reimportImageFromDrive("a1", d)).rejects.toThrow("Re-import failed: row locked. Every use is back on the old file.");
+    expect(d.repointUses).toHaveBeenLastCalledWith({ oldUrl: NEW_URL, newUrl: OLD_URL, oldAssetId: null, newAssetId: null });
+    expect(vi.mocked(d.removeStoredObject).mock.calls).toEqual([["hero_2.webp"]]);
+  });
+
+  it("keeps the new file when something still shows it after moving uses back", async () => {
+    const repointUses = vi.fn().mockRejectedValueOnce(new Error("update blog_posts failed")).mockResolvedValueOnce(emptyReplaceSummary());
+    const d = reimportDeps({ repointUses, stillShownBy: vi.fn(async (url: string) => (url === NEW_URL ? "1 place still uses it" : null)) });
+
+    await expect(reimportImageFromDrive("a1", d)).rejects.toThrow("Every use is back on the old file");
+    expect(d.removeStoredObject).not.toHaveBeenCalled();
+  });
+
+  it("keeps both files, and says so, when moving the uses back also fails", async () => {
+    const repointUses = vi
+      .fn()
+      .mockRejectedValueOnce(new Error("update blog_posts failed"))
+      .mockRejectedValueOnce(new Error("network down"));
+    const d = reimportDeps({ repointUses });
+
+    await expect(reimportImageFromDrive("a1", d)).rejects.toThrow(
+      "Re-import failed: update blog_posts failed. Moving its uses back to the old file also failed (network down), so both the old and the new file are kept.",
+    );
+    expect(d.patchMediaAssetHosted).not.toHaveBeenCalled();
+    expect(d.removeStoredObject).not.toHaveBeenCalled();
+  });
+
+  it("updates in place, with nothing to repoint or remove, when the asset had no hosted file", async () => {
+    const d = reimportDeps({ getMediaAsset: vi.fn().mockResolvedValue({ ...existing, hosted_url: null }) });
+
+    const result = await reimportImageFromDrive("a1", d);
+
     expect(d.repointUses).not.toHaveBeenCalled();
+    expect(d.removeStoredObject).not.toHaveBeenCalled();
+    expect(result).toMatchObject({ repointed: null, oldFileKept: false, oldFileKeptReason: null });
   });
 
   it("rejects video/PDF and assets without Drive id", async () => {

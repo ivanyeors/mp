@@ -121,7 +121,8 @@ export async function storeImageAtNewPath(opts: {
 }
 
 export async function removeStoredObject(storagePath: string): Promise<void> {
-  await supabaseAdmin().storage.from("media").remove([storagePath]);
+  const { error } = await supabaseAdmin().storage.from("media").remove([storagePath]);
+  if (error) throw new Error(error.message);
 }
 
 export function storagePathFromHostedUrl(hostedUrl: string): string | null {

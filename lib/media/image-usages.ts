@@ -239,14 +239,14 @@ export function jsonRefsAsset(value: unknown, asset: AssetRef): boolean {
   if (value == null) return false;
   if (typeof value === "string") {
     if (asset.hosted_url && value === asset.hosted_url) return true;
-    if (value === asset.id) return true;
+    if (asset.id && value === asset.id) return true;
     if (asset.hosted_url && value.includes(asset.hosted_url)) return true;
     return false;
   }
   if (Array.isArray(value)) return value.some((v) => jsonRefsAsset(v, asset));
   if (typeof value === "object") {
     const obj = value as Record<string, unknown>;
-    if (typeof obj.media_asset_id === "string" && obj.media_asset_id === asset.id) {
+    if (asset.id && obj.media_asset_id === asset.id) {
       return true;
     }
     return Object.values(obj).some((v) => jsonRefsAsset(v, asset));
@@ -319,13 +319,13 @@ export function resolveUsages(
 
     if (setting.key.endsWith("_asset_id")) {
       const baseKey = setting.key.slice(0, -"_asset_id".length);
-      if (setting.value === asset.id) usages.push(usageEntry.landingSlot(baseKey));
+      if (asset.id && setting.value === asset.id) usages.push(usageEntry.landingSlot(baseKey));
       continue;
     }
 
     if (
       refsMatch(asset, { url: setting.value }) ||
-      setting.value === asset.id ||
+      (asset.id && setting.value === asset.id) ||
       (asset.hosted_url && setting.value.includes(asset.hosted_url))
     ) {
       usages.push(usageEntry.landingSlot(setting.key));
@@ -1023,6 +1023,15 @@ export async function fetchConsumerRowsForAsset(asset: AssetRef): Promise<UsageC
 
 export async function listImageUsages(url: string): Promise<ImageUsageEntry[]> {
   return listAssetUsages({ id: "", hosted_url: url });
+}
+
+export async function pastOrdersShowing(url: string): Promise<number> {
+  const { supabaseAdmin } = await import("@/lib/supabase/server");
+  const admin = supabaseAdmin();
+  const lines = await selectAll<{ order_id: string }>(() =>
+    admin.from("order_items").select("order_id").eq("image_url", url).order("id"),
+  );
+  return new Set(lines.map((l) => l.order_id)).size;
 }
 
 function slideMediaRowsFromMap(): UsageConsumerRows["slideMedia"] {

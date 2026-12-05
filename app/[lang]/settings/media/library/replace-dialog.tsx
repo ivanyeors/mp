@@ -44,6 +44,9 @@ export function describeReplacement(s: Partial<ReplaceSummary>): string {
   return parts.length > 0 ? `Replaced in ${parts.join(", ")}` : "No references found to replace";
 }
 
+export const replaceLeavesAlone = (usage: Pick<UsageEntry, "type">) =>
+  usage.type === "email_campaign" || usage.type === "slide_media";
+
 export function replaceCandidates(asset: LibraryAsset, assets: LibraryAsset[]): LibraryAsset[] {
   return assets.filter((a) => a.id !== asset.id && a.kind === asset.kind && canReplace(a));
 }
@@ -97,6 +100,8 @@ function ReplaceBody({
   const [replacing, setReplacing] = useState(false);
   const noun = KIND_NOUN[asset.kind];
   const shown = candidates.filter((c) => matchesSearch(c, search));
+  const kept = usages.filter(replaceLeavesAlone);
+  const moving = usages.length - kept.length;
 
   const replace = async (next: LibraryAsset) => {
     const byUrl = Boolean(asset.hosted_url && next.hosted_url);
@@ -150,6 +155,12 @@ function ReplaceBody({
           ))}
         </ul>
       )}
+      {kept.length > 0 && (
+        <p className="text-sm text-muted-foreground">
+          Replace doesn&apos;t change email campaigns or product slides, so {kept.map((u) => u.label).join(", ")}{" "}
+          {kept.length === 1 ? "keeps" : "keep"} this {noun}.
+        </p>
+      )}
 
       <div className="relative">
         <Search className="absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
@@ -198,9 +209,11 @@ function ReplaceBody({
 
       <DialogFooter className="items-center gap-2 border-t pt-4 sm:justify-between">
         <p className="text-sm" role="status">
-          {chosen ? (
+          {moving === 0 ? (
+            <span className="text-muted-foreground">Nothing here can be replaced.</span>
+          ) : chosen ? (
             <>
-              Replace in {places(usages.length)} with &ldquo;{chosen.name}&rdquo;?
+              Replace in {places(moving)} with &ldquo;{chosen.name}&rdquo;?
             </>
           ) : (
             <span className="text-muted-foreground">Choose a file to use instead.</span>
@@ -210,7 +223,7 @@ function ReplaceBody({
           <Button variant="outline" onClick={onClose} disabled={replacing}>
             Cancel
           </Button>
-          <Button onClick={() => chosen && void replace(chosen)} disabled={!chosen || replacing}>
+          <Button onClick={() => chosen && void replace(chosen)} disabled={!chosen || replacing || moving === 0}>
             {replacing && <Loader2 className="animate-spin" aria-hidden />}
             Replace
           </Button>

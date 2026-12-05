@@ -16,9 +16,13 @@ const { default: MediaPage } = await import("@/app/[lang]/settings/media/media-p
 const { draftChanged, draftFor } = await import("@/app/[lang]/settings/media/library/asset-detail-sheet");
 const { describeReplacement } = await import("@/app/[lang]/settings/media/library/replace-dialog");
 const { toLibraryAsset } = await import("@/lib/media-assets/library-view");
+const { toast } = await import("sonner");
 
 const blogUse = { type: "blog_featured", label: "Sleep guide", ref_id: "post-1", href: "/settings/blogs/post-1" };
 const videoUse = { type: "landing_section", label: "Size matters", ref_id: "sec-1", href: "/settings/page-builder" };
+const campaignUse = { type: "email_campaign", label: "December fitting", ref_id: "camp-1", href: "/settings/campaigns/camp-1" };
+let heroUses: (typeof blogUse)[] = [];
+let reimported: Record<string, unknown> = {};
 
 const assets = [
   {
@@ -54,6 +58,16 @@ const assets = [
     tags: [],
     created_at: "2026-11-01T00:00:00Z",
   },
+  {
+    id: "a4",
+    kind: "image",
+    name: "Drive shot",
+    hosted_url: "https://cdn.test/a4_1.webp",
+    drive_file_id: "d4",
+    drive_url: "https://drive.google.com/file/d/d4/view",
+    tags: [],
+    created_at: "2026-10-01T00:00:00Z",
+  },
 ];
 
 const seeded = () => ({
@@ -69,12 +83,18 @@ const calls = (method: string, url: string | RegExp) =>
 
 beforeEach(() => {
   nav.pathname = "/en-US/settings/media";
+  heroUses = [blogUse];
+  reimported = { oldFileKept: false, oldFileKeptReason: null };
+  vi.mocked(toast.success).mockClear();
   fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation((input, init) => {
     const url = String(input);
     const method = init?.method ?? "GET";
-    if (url === "/api/media/usage") return json({ ok: true, usages: {}, byAssetId: { a1: [blogUse], a3: [videoUse] } });
+    if (url === "/api/media/usage") return json({ ok: true, usages: {}, byAssetId: { a1: heroUses, a3: [videoUse] } });
     if (url.startsWith("/api/site-settings")) return json({ ok: true, settings: [] });
-    if (url === "/api/media-assets/a1/usage") return json({ ok: true, usages: [blogUse] });
+    if (url === "/api/media-assets/a1/usage") return json({ ok: true, usages: heroUses });
+    if (url === "/api/media-assets/a4/reimport" && method === "POST") {
+      return json({ ok: true, asset: { ...assets[3], hosted_url: "https://cdn.test/a4_2.webp" }, ...reimported });
+    }
     if (url === "/api/media-assets/a3/usage") return json({ ok: true, usages: [videoUse] });
     if (url.endsWith("/usage")) return json({ ok: true, usages: [] });
     if (url === "/api/media-assets/a1" && method === "GET") return json({ ok: true, asset: assets[0], added_by: "Sam Tan" });
@@ -329,9 +349,62 @@ describe("replace everywhere", () => {
     });
   });
 
+  it("counts only the uses it can move, and says which keep the old file", async () => {
+    heroUses = [blogUse, campaignUse];
+    await mount(<MediaPage initialData={seeded()} />);
+    await until(() => (card("Hero shot")?.textContent?.includes("2 uses") ? true : null));
+    await openMenu("Hero shot");
+    await choose("Replace everywhere");
+
+    const dialog = await until(() => dialogWith("Replace image everywhere"));
+    expect(dialog.textContent).toContain(
+      "Replace doesn't change email campaigns or product slides, so December fitting keeps this image.",
+    );
+    click(dialog.querySelector<HTMLButtonElement>('button[aria-label="Side shot"]'));
+    expect(dialog.querySelector('[role="status"]')?.textContent).toBe("Replace in 1 place with “Side shot”?");
+  });
+
+  it("offers nothing to replace when every use is one it can't move", async () => {
+    heroUses = [campaignUse];
+    await mount(<MediaPage initialData={seeded()} />);
+    await until(() => (card("Hero shot")?.textContent?.includes("1 use") ? true : null));
+    await openMenu("Hero shot");
+    await choose("Replace everywhere");
+
+    const dialog = await until(() => dialogWith("Replace image everywhere"));
+    click(dialog.querySelector<HTMLButtonElement>('button[aria-label="Side shot"]'));
+    expect(dialog.querySelector('[role="status"]')?.textContent).toBe("Nothing here can be replaced.");
+    expect(buttonByText("Replace", dialog)?.disabled).toBe(true);
+  });
+
   it("counts item images and item overlays in its summary", () => {
     expect(describeReplacement({ items: 2, itemOverlays: 1 })).toBe("Replaced in 2 item images, 1 item overlay");
     expect(describeReplacement({ items: 0, itemOverlays: 0, landingSlots: [] })).toBe("No references found to replace");
+  });
+});
+
+describe("re-import from Drive", () => {
+  it("says in the toast that the old file was kept, and why", async () => {
+    reimported = { oldFileKept: true, oldFileKeptReason: "3 past orders show it" };
+    await mount(<MediaPage initialData={seeded()} />);
+    await openSheet("Drive shot");
+
+    click(buttonByText("Re-import from Drive", sheet()!));
+    await until(() => (vi.mocked(toast.success).mock.calls.length > 0 ? true : null));
+
+    expect(toast.success).toHaveBeenCalledWith("Re-imported from Drive", {
+      description: "The old file was kept: 3 past orders show it",
+    });
+  });
+
+  it("adds no description when the old file was removed", async () => {
+    await mount(<MediaPage initialData={seeded()} />);
+    await openSheet("Drive shot");
+
+    click(buttonByText("Re-import from Drive", sheet()!));
+    await until(() => (vi.mocked(toast.success).mock.calls.length > 0 ? true : null));
+
+    expect(vi.mocked(toast.success).mock.calls).toEqual([["Re-imported from Drive", undefined]]);
   });
 });
 

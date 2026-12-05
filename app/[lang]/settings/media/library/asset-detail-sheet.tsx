@@ -335,7 +335,12 @@ function AssetDetailBody({
       }
       onSaved(toLibraryAsset({ ...asset, ...data.asset }));
       onReferencesMoved();
-      toast.success("Re-imported from Drive");
+      toast.success(
+        "Re-imported from Drive",
+        data.oldFileKept && data.oldFileKeptReason
+          ? { description: `The old file was kept: ${data.oldFileKeptReason}` }
+          : undefined,
+      );
     } catch (error) {
       console.error("Re-import error", error);
       toast.error("Re-import failed");

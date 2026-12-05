@@ -96,13 +96,13 @@ export type ImportDriveDeps = {
     },
   ) => Promise<MediaAsset>;
   repointUses: (input: ReplaceInput) => Promise<ReplaceSummary>;
-  codeConfigUsesUrl: (url: string) => boolean;
+  stillShownBy: (url: string) => Promise<string | null>;
 };
 
 async function defaultDeps(): Promise<ImportDriveDeps> {
   const registry = await import("@/lib/media-assets");
   const { runReplaceEverywhere } = await import("@/lib/media/replace");
-  const { getSlideMediaMap } = await import("@/lib/media/slide-media");
+  const { listImageUsages, pastOrdersShowing } = await import("@/lib/media/image-usages");
   return {
     resolveUrl,
     downloadFile,
@@ -118,7 +118,13 @@ async function defaultDeps(): Promise<ImportDriveDeps> {
     getMediaAsset: registry.getMediaAsset,
     patchMediaAssetHosted: registry.patchMediaAssetHosted,
     repointUses: runReplaceEverywhere,
-    codeConfigUsesUrl: (url) => Object.values(getSlideMediaMap()).some((slide) => slide.src === url),
+    stillShownBy: async (url) => {
+      const orders = await pastOrdersShowing(url);
+      if (orders > 0) return `${orders} past ${orders === 1 ? "order shows" : "orders show"} it`;
+      const uses = await listImageUsages(url);
+      if (uses.length > 0) return `${uses.length === 1 ? "1 place still uses" : `${uses.length} places still use`} it`;
+      return null;
+    },
   };
 }
 
@@ -214,7 +220,40 @@ export async function importFromDrive(
   }
 }
 
-export type ReimportResult = { asset: MediaAsset; repointed: ReplaceSummary | null; oldFileKept: boolean };
+export type ReimportResult = {
+  asset: MediaAsset;
+  repointed: ReplaceSummary | null;
+  oldFileKept: boolean;
+  oldFileKeptReason: string | null;
+};
+
+const reasonOf = (err: unknown) => (err instanceof Error ? err.message : String(err)).replace(/\.$/, "");
+
+async function shownBy(d: ImportDriveDeps, url: string): Promise<string | null> {
+  try {
+    return await d.stillShownBy(url);
+  } catch (err) {
+    return `where it is shown couldn't be checked (${reasonOf(err)})`;
+  }
+}
+
+async function moveUsesBack(
+  d: ImportDriveDeps,
+  oldUrl: string,
+  stored: { publicUrl: string; storagePath: string },
+  cause: unknown,
+): Promise<Error> {
+  const reason = reasonOf(cause);
+  try {
+    await d.repointUses({ oldUrl: stored.publicUrl, newUrl: oldUrl, oldAssetId: null, newAssetId: null });
+  } catch (undo) {
+    return new Error(
+      `Re-import failed: ${reason}. Moving its uses back to the old file also failed (${reasonOf(undo)}), so both the old and the new file are kept.`,
+    );
+  }
+  if (!(await shownBy(d, stored.publicUrl))) await d.removeStoredObject(stored.storagePath).catch(() => undefined);
+  return new Error(`Re-import failed: ${reason}. Every use is back on the old file.`);
+}
 
 export async function reimportImageFromDrive(
   assetId: string,
@@ -230,12 +269,16 @@ export async function reimportImageFromDrive(
     );
   }
 
-  const oldUrl = asset.hosted_url;
   const bytes = await d.downloadFile(asset.drive_file_id);
   const stored = await d.storeImageAtNewPath({ bytes, originalName: asset.name });
+  const oldUrl = asset.hosted_url && asset.hosted_url !== stored.publicUrl ? asset.hosted_url : null;
   const now = new Date().toISOString();
+
+  // ponytail: uses, the row and the files change in separate steps, not one transaction. A failure moves the uses back; if that fails too, both files are kept. Upgrade: one database function that repoints uses and the row together.
+  let repointed: ReplaceSummary | null = null;
   let updated: MediaAsset;
   try {
+    if (oldUrl) repointed = await d.repointUses({ oldUrl, newUrl: stored.publicUrl, oldAssetId: null, newAssetId: null });
     updated = await d.patchMediaAssetHosted(assetId, {
       hosted_url: stored.publicUrl,
       mime_type: stored.mimeType,
@@ -248,16 +291,22 @@ export async function reimportImageFromDrive(
       imported_at: now,
     });
   } catch (err) {
+    if (oldUrl) throw await moveUsesBack(d, oldUrl, stored, err);
     await d.removeStoredObject(stored.storagePath).catch(() => undefined);
     throw err;
   }
 
-  if (!oldUrl || oldUrl === stored.publicUrl) return { asset: updated, repointed: null, oldFileKept: false };
+  if (!oldUrl) return { asset: updated, repointed, oldFileKept: false, oldFileKeptReason: null };
 
-  // ponytail: not one transaction; a failed repoint throws before the old file goes, so no use is left on a missing file. Upgrade: one database function for row, uses and delete.
-  const repointed = await d.repointUses({ oldUrl, newUrl: stored.publicUrl, oldAssetId: null, newAssetId: null });
+  let keptBecause = await shownBy(d, oldUrl);
   const oldPath = storagePathFromHostedUrl(oldUrl);
-  const removable = oldPath && oldPath !== stored.storagePath && !d.codeConfigUsesUrl(oldUrl) ? oldPath : null;
-  if (removable) await d.removeStoredObject(removable);
-  return { asset: updated, repointed, oldFileKept: removable == null };
+  if (!keptBecause && (!oldPath || oldPath === stored.storagePath)) keptBecause = "its storage path couldn't be read";
+  if (!keptBecause && oldPath) {
+    try {
+      await d.removeStoredObject(oldPath);
+    } catch (err) {
+      keptBecause = `it couldn't be removed (${reasonOf(err)})`;
+    }
+  }
+  return { asset: updated, repointed, oldFileKept: keptBecause !== null, oldFileKeptReason: keptBecause };
 }
