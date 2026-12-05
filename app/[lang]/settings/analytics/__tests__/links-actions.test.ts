@@ -5,6 +5,7 @@ const h = vi.hoisted(() => ({
   active: [] as { domain: string; label: string | null }[],
   backlinks: [] as Record<string, string>[],
   bingRun: null as { source: string; ran_at: string; ok_at: string | null; note: string | null } | null,
+  referralRun: null as { source: string; ran_at: string; ok_at: string | null; note: string | null } | null,
   upserts: [] as unknown[],
   deletes: [] as string[],
   admins: 0,
@@ -23,7 +24,11 @@ vi.mock("@/lib/supabase/server", () => ({
         table === "seo_backlinks"
           ? { order: () => ({ order: () => ({ order: () => ({ range: async () => ({ data: h.backlinks, error: null }) }) }) }) }
           : table === "seo_source_runs"
-            ? { eq: () => ({ maybeSingle: async () => ({ data: h.bingRun, error: null }) }) }
+            ? {
+                eq: (_column: string, source: string) => ({
+                  maybeSingle: async () => ({ data: source === "bing" ? h.bingRun : source === "referrals" ? h.referralRun : null, error: null }),
+                }),
+              }
             : { eq: () => ({ order: () => ({ order: async () => ({ data: h.active, error: null }) }) }) },
       upsert: async (row: unknown, opts: unknown) => {
         h.upserts.push([row, opts]);
@@ -100,6 +105,18 @@ describe("links actions", () => {
 
       h.bingRun = null;
       expect(await getReferringDomains({ range: "28d" })).toMatchObject({ latestBingPull: "2026-11-20", live: 1, lostInRange: 0 });
+    });
+
+    it("passes on the referral job's last problem, dated in Singapore, and nothing once a run succeeds", async () => {
+      h.backlinks = [];
+      h.bingRun = null;
+      const refused = "refused to delete links from 2 of 3 sites: check isExcludedHost";
+      h.referralRun = { source: "referrals", ran_at: "2026-12-04T22:00:00Z", ok_at: "2026-12-01T22:00:00Z", note: refused };
+      expect((await getReferringDomains({ range: "28d" })).referralProblem).toEqual({ day: "2026-12-05", note: refused });
+
+      h.referralRun = { source: "referrals", ran_at: "2026-12-05T22:00:00Z", ok_at: "2026-12-05T22:00:00Z", note: null };
+      expect((await getReferringDomains({ range: "28d" })).referralProblem).toBeNull();
+      h.referralRun = null;
     });
   });
 });

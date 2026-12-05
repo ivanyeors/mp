@@ -54,10 +54,6 @@ function memoryStore(visits: ReferralVisit[], opts: { lastRun?: SourceRun; store
       upserts += rows.length;
       for (const r of rows) table.set(`${r.via}\t${backlinkKey(r.source_url, r.target_url)}`, { ...r });
     },
-    async latestReferral() {
-      const dates = [...table.values()].filter((r) => r.via === "referral").map((r) => r.last_seen).sort();
-      return dates.at(-1) ?? null;
-    },
     async referralVisits(sinceIso) {
       asked.push(sinceIso);
       return visits.filter((v) => !sinceIso || v.started_at >= sinceIso);
@@ -161,13 +157,22 @@ describe("runReferralIngest", () => {
     expect(m.asked).toEqual(["2026-12-01T16:00:00.000Z"]);
   });
 
-  it("reads from the latest stored visit day when a failed run left the last good run further back", async () => {
-    const m = memoryStore([], {
-      stored: [stored("referral", "www.sleepreview.sg", "2026-11-30")],
-      lastRun: { source: "referrals", ran_at: "2026-12-01T22:00:00.000Z", ok_at: "2026-11-10T22:00:00.000Z", note: "boom" },
+  it("after a failed run, reads again from the last good run, so a link a half-written run missed is still saved", async () => {
+    const m = memoryStore([visit("forum.example.com", "2026-11-20T03:00:00Z"), visit("www.sleepreview.sg", "2026-11-30T03:00:00Z")], {
+      stored: [{ ...stored("referral", "www.sleepreview.sg", "2026-11-30"), source_url: "https://www.sleepreview.sg/", target_url: `${ORIGIN}/en-US/shop` }],
+      lastRun: { source: "referrals", ran_at: "2026-12-01T22:00:00.000Z", ok_at: "2026-11-10T22:00:00.000Z", note: "seo_backlinks upsert: timeout" },
     });
     await runReferralIngest(m.store, { origin: ORIGIN, now: "2026-12-02T22:00:00.000Z" });
-    expect(m.asked).toEqual(["2026-11-29T16:00:00.000Z"]);
+    expect(m.asked).toEqual(["2026-11-10T16:00:00.000Z"]);
+    expect([...m.table.values()].map((r) => r.source_host).sort()).toEqual(["forum.example.com", "www.sleepreview.sg"]);
+  });
+
+  it("reads every visit again when no run has ever succeeded", async () => {
+    const m = memoryStore([], {
+      lastRun: { source: "referrals", ran_at: "2026-12-01T22:00:00.000Z", ok_at: null, note: "boom" },
+    });
+    await runReferralIngest(m.store, { origin: ORIGIN, now: "2026-12-02T22:00:00.000Z" });
+    expect(m.asked).toEqual([null]);
   });
 
   it("records each run, keeping the last good time when a run fails", async () => {
@@ -213,12 +218,19 @@ describe("runReferralIngest", () => {
         stored("gsc_csv", "mail.yahoo.com", "2026-12-01"),
         stored("referral", "com.google.android.gm", "2026-12-01"),
         stored("referral", "forum.example.com", "2026-12-01"),
+        stored("gsc_csv", "blog.example.org", "2026-12-01"),
+        stored("referral", "pillows.example.net", "2026-12-01"),
       ],
     });
     const result = await runReferralIngest(m.store, { origin: ORIGIN, now: NOW });
     expect(result).toMatchObject({ ok: true, purged: 3 });
     expect(m.deleteCalls).toEqual([["checkout.stripe.com", "mail.yahoo.com", "com.google.android.gm"]]);
-    expect([...m.table.values()].map((r) => r.source_host)).toEqual(["www.sleepreview.sg", "forum.example.com"]);
+    expect([...m.table.values()].map((r) => r.source_host)).toEqual([
+      "www.sleepreview.sg",
+      "forum.example.com",
+      "blog.example.org",
+      "pillows.example.net",
+    ]);
   });
 
   it("asks for no delete when nothing stored is excluded", async () => {
@@ -238,6 +250,21 @@ describe("runReferralIngest", () => {
     expect(result).toEqual({ ok: false, error: "refused to delete links from 11 of 12 sites: check isExcludedHost" });
     expect(m.deleteCalls).toEqual([]);
     expect(m.table.size).toBe(12);
+  });
+
+  it("refuses even a few deletes when they would be most of the stored sites", async () => {
+    const m = memoryStore([], {
+      stored: [
+        stored("bing", "checkout.stripe.com", "2026-12-01"),
+        stored("gsc_csv", "mail.yahoo.com", "2026-12-01"),
+        stored("bing", "www.sleepreview.sg", "2026-12-01"),
+      ],
+    });
+    expect(await runReferralIngest(m.store, { origin: ORIGIN, now: NOW })).toEqual({
+      ok: false,
+      error: "refused to delete links from 2 of 3 sites: check isExcludedHost",
+    });
+    expect(m.deleteCalls).toEqual([]);
   });
 });
 

@@ -18,10 +18,11 @@ Triage: needs-triage
 ## Acceptance criteria
 
 - [x] Fixture pages produce exactly the expected issues; a clean page produces none
-- [ ] A redirect chain of 3 hops is one issue on the first URL, not three
+- [x] A redirect chain of 3 hops is one issue on the first URL, not three (the crawler fetches only sitemap
+  URLs with `redirect: "manual"`, so it never reaches the later hops)
 - [x] An issue keeps its first-seen date while it persists and resolves when fixed
 - [x] The crawler never leaves www.mpillow.com and obeys our own robots.txt
-- [ ] Preview screenshots on sample data
+- [x] Preview screenshots on sample data (phase 2)
 
 ## Built (phase 1, 2026-12-04)
 

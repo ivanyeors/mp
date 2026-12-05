@@ -1,6 +1,7 @@
 # PRD: Our own search and AI visibility data (in place of paid Ahrefs)
 
-Status: Phase 1 built (2026-12-04); phase 2 next.
+Status: Phase 1 built (2026-12-04); phase 2 built (2026-12-05). The agents' views migration
+(`20261205100000_seo_agent_views.sql`) waits to be applied, then `company-sync`.
 Asked for by the owner, 2026-12-04: track what Ahrefs' paid API offers from our own sources, keep
 Ahrefs' free features, and line it up with the scheduled agents. Then (same day): **"everything free
 at the moment, only implement forever-free APIs, then an analytics calculation logic layer after."**
@@ -10,7 +11,7 @@ at the moment, only implement forever-free APIs, then an analytics calculation l
 | Phase | What | Status |
 |---|---|---|
 | **1. Free raw data** | Forever-free sources only, stored as raw dated snapshots, no calculations and no new panels: Ahrefs free Domain Rating (01); Bing Webmaster queries, pages, backlinks, crawl issues and keyword impressions (04); our own site audit crawl (07); PageSpeed Insights for key pages (07). Already free and built before this: Search Console daily import, URL inspection, Generative AI / Bing AI CSV imports, AI referrals, AI crawler hits | **Built** |
-| **2. Calculation layer** | Metrics computed from the phase-1 tables (referring domains new/lost, DR trend, Bing + Google visibility, keyword trends, site health, duplicate titles, striking-distance queries), the Analytics panels for them (with the DR credit), and the `seo_agent_*` views the scheduled agents read (09) | Next |
+| **2. Calculation layer** | Metrics computed from the phase-1 tables (referring domains new/lost, DR trend, Bing + Google visibility, keyword trends, site health, duplicate titles, striking-distance queries), the Analytics panels for them (with the DR credit), and the `seo_agent_*` views the scheduled agents read (09) | **Built**; views migration to apply |
 | **Parked: costs money** | AI answer checks and their panel (02, 03): every engine bills per call, and Gemini's free tier forbids storing grounded results. SERP data vendor and difficulty estimate (08) | Waits for the owner |
 | **Parked: free, not yet** | Google Ads Keyword Planner (06's Google half): free, but needs a Google Ads manager account and Basic API access. Common Crawl (10): free, but a quarterly 8 GB job outside Vercel | When the account exists / if 05 shows too few links |
 
@@ -166,10 +167,11 @@ Built in phase 1 (`supabase/migrations/20261204100000_seo_free_sources.sql`):
   succeeded. A failed week is retried the next day.
 - `seo_authority_snapshots (date, provider, target, metric, version, value)`: Ahrefs DR (from the
   search-visibility plan, never built).
-- `seo_competitors (domain, label, active)`: competitor domains whose DR is tracked. Empty until staff
-  add rows (SQL until phase 2 adds the list to Analytics); at most 20.
+- `seo_competitors (domain, label, active)`: competitor domains whose DR is tracked. Staff add and remove
+  them on Analytics (phase 2); at most 20.
 - `seo_backlinks (via, source_url, target_url, source_host, anchor, first_seen, last_seen)`: Bing's
-  links into our pages. A link is gone when its `last_seen` is older than Bing's latest pull.
+  links into our pages. A Bing link is lost when its `last_seen` is 13 days or more before Bing's latest pull (two
+  weekly pulls missed); phase 2 also stores `via = 'gsc_csv'` and `via = 'referral'`, which are never lost.
 - `seo_keyword_metrics (date, keyword, source, country, language, impressions, broad_impressions)`:
   Bing's weekly impressions for each tracked search, Singapore market (`sg`, `en-SG`).
 - `seo_bing_crawl_issues (seen_on, url, http_code, issues[], in_links)`: one snapshot per weekly pull.
@@ -206,10 +208,30 @@ at 02:00 UTC (10:00 Singapore time), each job inside its own time limit like the
 Weekly data is at most a week old at the agents' month-start runs (Content on the 1st and 15th,
 Competitive Intelligence on the 2nd, SEM on the 4th, Marketing Lead on the 5th, SEO on the 12th).
 
+## Calculation rules (phase 2)
+
+One definition each, used by the Analytics panels (TypeScript) and the agents' views (SQL), and pinned by
+tests so the two cannot drift:
+
+- **Referring domain**: `source_host` lower-cased, leading `www.` dropped, counted once across Bing, the
+  Search Console Links export and referral visits. Our own domains, Shopify, payment and sign-in pages,
+  webmail, app ids and AI assistants never count (`isExcludedHost`); they are skipped on write and purged
+  daily.
+- **Bing's latest pull**: the later of the newest Bing `last_seen` and the date of Bing's last successful
+  run, so a pull that returned no links still ages the rest.
+- **Lost**: a Bing link 13 days behind that pull; a domain when all its Bing links are lost and no other
+  source saw it after its newest Bing link. Export and referral links are never lost.
+- **DR change**: against the latest snapshot at least 28 days older, shown with "Domain Rating by Ahrefs"
+  linked to ahrefs.com next to every figure.
+- **Striking distance**: Search Console query rows over the 28 days ending on the latest stored date,
+  impression-weighted position 8 to 20, at least 10 impressions; tracked searches by exact match.
+- **Open site issues**: pages still in the sitemap; duplicate titles (trimmed, case ignored, status 200,
+  two or more pages) as an issue of their own. Page speed ratings follow web.dev.
+
 ## Agents: who reads what (phase 2)
 
-The views come with the calculation layer, so agents read computed numbers, not raw rows. Until then
-the agents' files are unchanged. Agents keep running on their own schedules. They read the `seo_agent_*` views with SELECT (manual
+The views come with the calculation layer, so agents read computed numbers, not raw rows. The
+`seo_agent_ai_*` and `seo_agent_serp_share` views wait for the parked paid slices (02, 08). Agents keep running on their own schedules. They read the `seo_agent_*` views with SELECT (manual
 §3 allows SELECT and aggregates) and never call these APIs.
 
 | Agent (run) | Reads | Replaces |

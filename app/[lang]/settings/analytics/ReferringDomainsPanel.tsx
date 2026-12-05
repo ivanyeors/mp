@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { ExternalLink } from "lucide-react";
+import { ExternalLink, TriangleAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useKeyedLoad } from "@/hooks/use-keyed-load";
@@ -168,6 +168,18 @@ function LinksUpload({ onImported }: { onImported: () => void }) {
   );
 }
 
+function ReferralProblem({ problem }: { problem: ReferringDomainsData["referralProblem"] }) {
+  if (!problem) return null;
+  return (
+    <div className="flex items-start gap-1.5 text-xs text-amber-700 dark:text-amber-400">
+      <TriangleAlert className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+      <span className="[overflow-wrap:anywhere]">
+        The daily job that adds sites from referral visits had a problem on {formatDay(problem.day)}: {problem.note}
+      </span>
+    </div>
+  );
+}
+
 export function ReferringDomainsView({
   data,
   loading = false,
@@ -186,6 +198,7 @@ export function ReferringDomainsView({
           No links yet. Bing&apos;s backlinks arrive after the weekly Bing run, sites that send us visitors are added by the
           daily job, and Search Console&apos;s Links export can be uploaded below.
         </div>
+        <ReferralProblem problem={data.referralProblem} />
         <LinksUpload onImported={onImported} />
       </div>
     );
@@ -224,6 +237,7 @@ export function ReferringDomainsView({
           A site found by several sources counts once in the totals.
           {data.latestBingPull ? ` Bing's latest weekly pull: ${formatDay(data.latestBingPull)}.` : ""}
         </div>
+        <ReferralProblem problem={data.referralProblem} />
       </div>
 
       <div className="space-y-2">

@@ -17,7 +17,8 @@ Picks up the OPS half of `PRD-search-visibility` slice 15 (verify the site in Bi
 ## Acceptance criteria
 
 - [x] Fixtures for each method parse to the expected rows; `GetUrlLinks` follows `TotalPages`
-- [ ] A link absent from two weekly pulls in a row gets `lost_on`; it is cleared if the link returns
+- [x] A link absent from two weekly pulls in a row counts as lost (13 days behind the latest pull, computed,
+  no stored `lost_on`); it is live again once it returns (`referring-domains.test.ts`, phase 2)
 - [x] Bing query rows never mix with Search Console rows in existing charts (`source` filter test)
 - [ ] (OPS) www.mpillow.com verified in Bing Webmaster Tools (import from Search Console), sitemap processed,
       `BING_WEBMASTER_API_KEY` set; the first Monday's cron response shows links > 0

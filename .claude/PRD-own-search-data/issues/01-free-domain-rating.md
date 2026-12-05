@@ -21,8 +21,9 @@ Closes the last open box of `PRD-search-visibility` slice 07 ("Ahrefs attributio
 - [x] A recorded response fixture parses to one row per target; a target Ahrefs omits gets no row (not 0)
 - [x] A second run on the same Monday upserts and does not duplicate; a run on another weekday calls nothing
 - [x] A 401/429 leaves earlier rows untouched and reports the status in the cron response
-- [ ] `analytics-ui.check.ts` fails if any DR figure renders without the linked "Domain Rating by Ahrefs" credit
-- [ ] (OPS) Free Ahrefs account, key created, `AHREFS_API_KEY` set in Vercel production; first cron shows `ahrefsDr.ok`
+- [x] A test fails if any DR figure renders without the linked "Domain Rating by Ahrefs" credit
+  (`app/[lang]/settings/analytics/__tests__/authority-panel.test.tsx`, phase 2)
+- [ ] (OPS) Free Ahrefs account, key created, `AHREFS_API_KEY` set in Vercel production (done 2026-12-05); first cron shows `ahrefsDr.ok` (after the build is promoted)
 
 ## Limits
 

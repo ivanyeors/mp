@@ -489,9 +489,14 @@ export async function GET(req: Request) {
   }
 
   const nowIso = now.toISOString();
-  const freeSeoSource = async <T>(name: string, run: () => Promise<T>): Promise<T | { ok: false; error: string }> => {
+  const freeSeoSource = async <T extends { ok: boolean }>(
+    name: string,
+    run: () => Promise<T>,
+  ): Promise<T | { ok: false; error: string }> => {
     try {
-      return await run();
+      const result = await run();
+      if (!result.ok) console.error(`results-sla: ${name} failed:`, result);
+      return result;
     } catch (e) {
       const error = e instanceof Error ? e.message : `${name} failed`;
       console.error(`results-sla: ${name} failed:`, error);

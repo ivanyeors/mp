@@ -8,6 +8,8 @@
 // Scenarios: "empty-links" leaves all three tables empty, as production looks
 // before the first weekly run. "links-error" stores a link with no host, so the
 // referring-domains read fails and the panel shows its error with Try again.
+// "referral-run-failed" keeps the links but records the daily referral job's
+// last run as failed, so the panel shows its warning.
 
 const SITE = "https://www.mpillow.com";
 
@@ -95,6 +97,16 @@ export default function seoLinks({ scenario, now }) {
         ...drLine("sleepstudio.example", 12, 14.3, 0.3),
       ],
       seo_backlinks: backlinks,
+      seo_source_runs: [
+        scenario === "referral-run-failed"
+          ? {
+              source: "referrals",
+              ran_at: new Date(now.getTime() - 3600e3).toISOString(),
+              ok_at: new Date(now.getTime() - 4 * 86400e3).toISOString(),
+              note: "refused to delete links from 3 of 4 sites: check isExcludedHost",
+            }
+          : { source: "referrals", ran_at: new Date(now.getTime() - 3600e3).toISOString(), ok_at: new Date(now.getTime() - 3600e3).toISOString(), note: null },
+      ],
     },
   };
 }

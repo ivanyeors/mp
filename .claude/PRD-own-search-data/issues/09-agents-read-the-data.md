@@ -30,7 +30,8 @@ Blocked by: 01, 02 (views for 04–08 are added in the same pull request as each
 
 ## Acceptance criteria
 
-- [ ] The SQL test fails when an agent file names a view or column that no migration creates
-- [ ] No view exposes customer columns (email, phone, name, address, measurements): a check over the view SQL
+- [x] The SQL test fails when an agent file names a view or column that no migration creates
+- [x] No view exposes customer columns (email, phone, name, address, measurements): a check over the view SQL
 - [ ] `company-sync` reports every changed file matching in Drive
-- [ ] The SEO agent's next run (12th) reports DR and AI answer share from the views, with no "no Ahrefs key" data gap
+- [ ] The SEO agent's next run (12th) reports DR from the views, with no "no Ahrefs key" data gap (AI answer
+  share waits for parked slice 02)

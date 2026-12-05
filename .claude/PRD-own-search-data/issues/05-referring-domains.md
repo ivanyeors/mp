@@ -16,7 +16,7 @@ Blocked by: 04
 
 ## Acceptance criteria
 
-- [ ] The same linking domain from Bing, the CSV and a referral visit counts once, with all three sources shown
-- [ ] Our own domains, payment and auth hosts (Stripe, Google sign-in) and AI assistants never count as referring domains
-- [ ] Re-uploading the same CSV changes nothing
-- [ ] Preview screenshots on sample data
+- [x] The same linking domain from Bing, the CSV and a referral visit counts once, with all three sources shown
+- [x] Our own domains, payment and auth hosts (Stripe, Google sign-in) and AI assistants never count as referring domains
+- [x] Re-uploading the same CSV changes nothing
+- [x] Preview screenshots on sample data

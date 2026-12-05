@@ -40,6 +40,7 @@ const LINKS: ReferringDomainsData = {
   to: "2026-12-05",
   hasData: true,
   lostAfterDays: 13,
+  referralProblem: null,
   latestBingPull: "2026-12-01",
   live: 7,
   newInRange: 2,
@@ -144,5 +145,19 @@ describe("Referring domains panel when loading fails", () => {
     await act(async () => finish({ ok: false, error: "Upload at most 10 files at once." }));
     await settle();
     expect((await until(alert)).textContent).toBe("Upload at most 10 files at once.");
+  });
+});
+
+describe("Referring domains panel when the referral job failed", () => {
+  const problem = { day: "2026-12-05", note: "refused to delete links from 2 of 3 sites: check isExcludedHost" };
+
+  it("says so beside the counts, and on the empty state too", async () => {
+    const said = "The daily job that adds sites from referral visits had a problem on 5 Dec 2026: refused to delete links";
+    await render(<ReferringDomainsView data={{ ...LINKS, referralProblem: problem }} onImported={() => {}} />);
+    expect(container.textContent).toContain(said);
+    await render(<ReferringDomainsView data={{ ...LINKS, hasData: false, referralProblem: problem }} onImported={() => {}} />);
+    expect(container.textContent).toContain(said);
+    await render(<ReferringDomainsView data={LINKS} onImported={() => {}} />);
+    expect(container.textContent).not.toContain("had a problem");
   });
 });

@@ -88,7 +88,8 @@ export async function getReferringDomains(input: { range: string }) {
   await assertAdmin("analytics");
   const { range, from, to } = windowFor(input?.range);
   const admin = supabaseAdmin();
-  const [rows, bingRun] = await Promise.all([
+  const runs = createSupabaseSourceRunStore(admin);
+  const [rows, bingRun, referralRun] = await Promise.all([
     selectAll<StoredBacklink>(() =>
       admin
         .from("seo_backlinks")
@@ -97,7 +98,8 @@ export async function getReferringDomains(input: { range: string }) {
         .order("source_url", { ascending: true })
         .order("target_url", { ascending: true }),
     ),
-    createSupabaseSourceRunStore(admin).last("bing"),
+    runs.last("bing"),
+    runs.last("referrals"),
   ]);
   const report = buildReferringDomains(rows, { from, to, bingOkOn: bingRun?.ok_at?.slice(0, 10) ?? null });
   return {
@@ -106,6 +108,7 @@ export async function getReferringDomains(input: { range: string }) {
     to,
     hasData: rows.length > 0,
     lostAfterDays: LOST_AFTER_DAYS,
+    referralProblem: referralRun?.note ? { day: singaporeDate(referralRun.ran_at), note: referralRun.note } : null,
     ...report,
     newDomains: report.newDomains.slice(0, MAX_LISTED_DOMAINS),
     lostDomains: report.lostDomains.slice(0, MAX_LISTED_DOMAINS),

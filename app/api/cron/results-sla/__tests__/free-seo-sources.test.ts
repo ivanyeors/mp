@@ -1,11 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const upserted = vi.hoisted(() => [] as { table: string; row: unknown }[]);
+const storedBacklinks = vi.hoisted(() => [] as Record<string, string>[]);
 
 vi.mock("@/lib/supabase/server", () => {
   const emptyQuery = (table: string) => {
     const q: Record<string, unknown> = {
-      range: async () => ({ data: [], error: null }),
+      range: async () => ({ data: table === "seo_backlinks" ? storedBacklinks : [], error: null }),
       maybeSingle: async () => ({ data: null, error: null }),
       upsert: async (row: unknown) => {
         upserted.push({ table, row });
@@ -49,7 +50,9 @@ describe("the free search sources in the daily cron", () => {
   afterEach(() => {
     vi.unstubAllEnvs();
     vi.unstubAllGlobals();
+    vi.restoreAllMocks();
     fetched.length = 0;
+    storedBacklinks.length = 0;
   });
 
   it("without keys, and off production, each one says why it skipped and nothing calls out", async () => {
@@ -69,5 +72,17 @@ describe("the free search sources in the daily cron", () => {
     expect(upserted.filter((u) => u.table === "seo_source_runs").map((u) => u.row)).toContainEqual(
       expect.objectContaining({ source: "referrals", note: null }),
     );
+  });
+
+  it("logs a source that reports a failure without throwing, so a refused clean-up is not silent", async () => {
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    for (const host of ["checkout.stripe.com", "mail.yahoo.com"]) {
+      storedBacklinks.push({ via: "bing", source_url: `https://${host}/x`, target_url: "https://www.mpillow.com/", source_host: host, first_seen: "2026-12-01", last_seen: "2026-12-01" });
+    }
+    const res = await GET(new Request("https://x.test/api/cron/results-sla"));
+    const body = (await res.json()) as Record<string, unknown>;
+    const refused = { ok: false, error: "refused to delete links from 2 of 2 sites: check isExcludedHost" };
+    expect(body.referralLinks).toEqual(refused);
+    expect(logged).toHaveBeenCalledWith("results-sla: referral links failed:", refused);
   });
 });

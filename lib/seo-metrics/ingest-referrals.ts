@@ -21,7 +21,6 @@ export type BacklinkStore = {
 
 export type ReferralStore = BacklinkStore &
   SourceRunStore & {
-    latestReferral(): Promise<string | null>;
     referralVisits(sinceIso: string | null): Promise<ReferralVisit[]>;
     storedHosts(): Promise<string[]>;
     deleteHosts(hosts: string[]): Promise<number>;
@@ -30,8 +29,6 @@ export type ReferralStore = BacklinkStore &
 export type ReferralIngestSummary =
   | { ok: true; visits: number; links: number; written: number; purged: number }
   | { ok: false; error: string };
-
-const PURGE_REFUSED_OVER = 10;
 
 const WEB_HOST = /^[a-z0-9.-]+$/;
 
@@ -73,7 +70,7 @@ export async function saveBacklinks(store: BacklinkStore, via: BacklinkSource, r
 export async function purgeExcludedHosts(store: Pick<ReferralStore, "storedHosts" | "deleteHosts">): Promise<number> {
   const hosts = [...new Set(await store.storedHosts())];
   const excluded = hosts.filter(isExcludedHost);
-  if (excluded.length > PURGE_REFUSED_OVER && excluded.length * 2 > hosts.length) {
+  if (excluded.length * 2 > hosts.length) {
     throw new Error(`refused to delete links from ${excluded.length} of ${hosts.length} sites: check isExcludedHost`);
   }
   return excluded.length ? store.deleteHosts(excluded) : 0;
@@ -87,11 +84,7 @@ export async function runReferralIngest(
 ): Promise<ReferralIngestSummary> {
   const last = await store.last("referrals");
   try {
-    const days = [await store.latestReferral(), last?.ok_at ? singaporeDate(last.ok_at) : null].filter(
-      (d): d is string => d !== null,
-    );
-    const from = days.length ? days.reduce((a, b) => (a > b ? a : b)) : null;
-    const visits = await store.referralVisits(from ? singaporeDayStart(from) : null);
+    const visits = await store.referralVisits(last?.ok_at ? singaporeDayStart(singaporeDate(last.ok_at)) : null);
     const rows = referralBacklinks(visits, opts.origin);
     const written = await saveBacklinks(store, "referral", rows);
     const purged = await purgeExcludedHosts(store);
@@ -158,17 +151,6 @@ export function createSupabaseReferralStore(admin: SupabaseClient): ReferralStor
         deleted += count ?? 0;
       }
       return deleted;
-    },
-    async latestReferral() {
-      const { data, error } = await admin
-        .from("seo_backlinks")
-        .select("last_seen")
-        .eq("via", "referral")
-        .order("last_seen", { ascending: false })
-        .limit(1)
-        .maybeSingle();
-      if (error) throw new Error(`seo_backlinks read: ${error.message}`);
-      return (data?.last_seen as string | undefined) ?? null;
     },
     async referralVisits(sinceIso) {
       return selectAll<ReferralVisit>(() => {
