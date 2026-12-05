@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
-import { LayoutGrid, List, Search, SlidersHorizontal, X } from "lucide-react";
+import { FileSpreadsheet, LayoutGrid, List, Search, SlidersHorizontal, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger } from "@/components/ui/select";
@@ -24,6 +24,7 @@ import {
   type LibrarySort,
 } from "@/lib/media-assets/library-view";
 import { cn } from "@/lib/utils";
+import { ReasonTooltip } from "./selection-bar";
 import type { LibraryView } from "./use-library-view";
 
 const ALL_TAGS = "*";
@@ -40,6 +41,8 @@ type ToolbarProps = {
   tags: string[];
   resultCount: number;
   folderControl: ReactNode;
+  onExportList?: () => void;
+  exportDisabledReason?: string | null;
 };
 
 const labelOf = <T extends string>(options: ReadonlyArray<Option<T>>, value: T) =>
@@ -220,6 +223,8 @@ export function LibraryToolbar({
   tags,
   resultCount,
   folderControl,
+  onExportList,
+  exportDisabledReason = null,
 }: ToolbarProps) {
   const patch = (p: Partial<LibraryFilters>) => onFiltersChange({ ...filters, ...p });
   const clear = () => onFiltersChange(clearedFilters(filters));
@@ -227,7 +232,7 @@ export function LibraryToolbar({
   const tagOptions: Option<string>[] = [{ value: ALL_TAGS, label: "All" }, ...tags.map((t) => ({ value: t, label: t }))];
 
   return (
-    <div className="sticky top-0 z-20 space-y-2 border-b bg-background/95 py-3 backdrop-blur supports-[backdrop-filter]:bg-background/85">
+    <div className="sticky top-0 z-20 space-y-2 border-b bg-background py-3 shadow-[-6px_0_0_var(--background),6px_0_0_var(--background)]">
       <div className="flex flex-wrap items-center gap-2">
         <div className="flex min-w-0 flex-1 items-center gap-1.5 md:flex-none lg:hidden">{folderControl}</div>
         <div className="relative min-w-0 basis-full max-md:order-last md:min-w-[18rem] md:flex-1 md:basis-auto">
@@ -277,6 +282,20 @@ export function LibraryToolbar({
           </div>
         )}
         <div className="ml-auto flex items-center gap-2">
+          {onExportList && (
+            <ReasonTooltip reason={exportDisabledReason} side="bottom">
+              <Button
+                variant="outline"
+                className="h-9 shrink-0 max-sm:w-9 max-sm:px-0"
+                aria-label="Export list"
+                disabled={exportDisabledReason != null}
+                onClick={onExportList}
+              >
+                <FileSpreadsheet aria-hidden />
+                <span className="max-sm:hidden">Export list</span>
+              </Button>
+            </ReasonTooltip>
+          )}
           <div className="md:hidden">
             <FiltersSheet
               filters={filters}

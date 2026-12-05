@@ -8,6 +8,7 @@ export type LibraryAsset = {
   hosted_url: string | null;
   drive_url: string | null;
   drive_file_id: string | null;
+  mime_type: string | null;
   byte_size: number | null;
   width: number | null;
   height: number | null;
@@ -26,6 +27,7 @@ export type RawLibraryAsset = {
   hosted_url?: string | null;
   drive_url?: string | null;
   drive_file_id?: string | null;
+  mime_type?: string | null;
   byte_size?: number | null;
   width?: number | null;
   height?: number | null;
@@ -43,6 +45,7 @@ export function toLibraryAsset(raw: RawLibraryAsset): LibraryAsset {
     hosted_url: raw.hosted_url ?? null,
     drive_url: raw.drive_url ?? null,
     drive_file_id: raw.drive_file_id ?? null,
+    mime_type: raw.mime_type ?? null,
     byte_size: typeof raw.byte_size === "number" ? raw.byte_size : null,
     width: typeof raw.width === "number" ? raw.width : null,
     height: typeof raw.height === "number" ? raw.height : null,

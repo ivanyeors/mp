@@ -24,6 +24,24 @@ export const MEDIA_CSV_HEADER = [
   "created_at",
 ] as const;
 
+export type ExportableAsset = Pick<
+  MediaAsset,
+  | "id"
+  | "kind"
+  | "name"
+  | "alt_text"
+  | "hosted_url"
+  | "drive_url"
+  | "mime_type"
+  | "byte_size"
+  | "width"
+  | "height"
+  | "folder_id"
+  | "tags"
+  | "last_used_at"
+  | "created_at"
+>;
+
 const UTF8_BOM = "﻿";
 const SPREADSHEET_FORMULA_START = /^[=+\-@\t\r]/;
 
@@ -32,14 +50,14 @@ function spreadsheetSafe(value: string | number | null | undefined): string {
   return SPREADSHEET_FORMULA_START.test(text) ? `'${text}` : text;
 }
 
-function hostedFileUrl(asset: MediaAsset): string | null {
+export function hostedFileUrl(asset: Pick<MediaAsset, "kind" | "hosted_url">): string | null {
   return asset.kind === "video" || asset.kind === "pdf" ? null : asset.hosted_url;
 }
 
 export function assetsToCsv(
-  assets: MediaAsset[],
+  assets: ExportableAsset[],
   lookups: {
-    usageCount: (assetId: string) => number;
+    usageCount: (assetId: string) => number | null;
     folderName: (folderId: string) => string | undefined;
   },
 ): string {
@@ -77,7 +95,7 @@ const EXTENSION_BY_MIME: Record<string, string> = {
 };
 const MEDIA_EXTENSION = /\.(webp|jpe?g|png|gif|avif|svg|heic|heif|tiff?|bmp|mp4|mov|webm|pdf)$/i;
 
-export function zipEntryNames(assets: MediaAsset[]): string[] {
+export function zipEntryNames(assets: Pick<MediaAsset, "name" | "mime_type">[]): string[] {
   const taken = new Set<string>();
   return assets.map((asset) => {
     const clean = asset.name.replace(/[/\\]/g, "").trim();
@@ -92,7 +110,7 @@ export function zipEntryNames(assets: MediaAsset[]): string[] {
 }
 
 export type ZipEntry = { name: string; bytes: Uint8Array };
-export type ZipSkip = { asset: MediaAsset; reason: string };
+export type ZipSkip = { asset: ExportableAsset; reason: string };
 export type ZipFetch = (url: string) => Promise<Pick<Response, "ok" | "status" | "arrayBuffer">>;
 
 export function buildZip(entries: ZipEntry[]): Uint8Array {
@@ -100,7 +118,7 @@ export function buildZip(entries: ZipEntry[]): Uint8Array {
 }
 
 async function downloadEntry(
-  asset: MediaAsset,
+  asset: ExportableAsset,
   name: string,
   fetchFn: ZipFetch,
 ): Promise<ZipEntry | ZipSkip> {
@@ -115,7 +133,7 @@ async function downloadEntry(
 }
 
 export async function collectZipEntries(
-  assets: MediaAsset[],
+  assets: ExportableAsset[],
   fetchFn: ZipFetch,
   onProgress: (done: number, total: number) => void = () => {},
 ): Promise<{ entries: ZipEntry[]; skipped: ZipSkip[] }> {

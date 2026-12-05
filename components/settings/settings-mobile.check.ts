@@ -112,6 +112,8 @@ assert.match(orders, /w-full sm:w-40/);
 const CAN_HOVER = "[@media(hover:hover)_and_(pointer:fine)]:";
 for (const [file, slot] of [
   ["app/[lang]/settings/media/library/asset-grid.tsx", "asset-actions"],
+  ["app/[lang]/settings/media/library/asset-grid.tsx", "asset-select"],
+  ["app/[lang]/settings/media/library/asset-table.tsx", "asset-select"],
   ["app/[lang]/settings/media/library/folder-rail.tsx", "folder-actions"],
 ]) {
   const wrapper = read(file).match(new RegExp(`data-slot="${slot}"\\s+className="([^"]+)"`));
@@ -124,9 +126,31 @@ for (const [file, slot] of [
     `${file}: ${slot} must stay visible on touch at every width (an iPad is wider than sm); only a device that can hover and point finely may hide it until hover or focus`,
   );
   assert.ok(
-    tokens.some((t) => /(^|:)(group-)?focus-within:opacity-100$/.test(t)),
+    tokens.some((t) => /(^|:)(group-)?focus-within(\/\w+)?:opacity-100$/.test(t)),
     `${file}: ${slot} must show on keyboard focus too`,
   );
 }
+
+for (const file of ["app/[lang]/settings/media/library/asset-grid.tsx", "app/[lang]/settings/media/library/asset-table.tsx"]) {
+  const wrapper = read(file).match(/data-slot="asset-select"\s+className="([^"]+)"/);
+  assert.ok(
+    wrapper?.[1].split(/\s+/).some((t) => /^group-data-\[selecting\]\/\w+:opacity-100$/.test(t)),
+    `${file}: every checkbox shows once anything is selected`,
+  );
+}
+
+assert.doesNotMatch(
+  read("app/[lang]/settings/media/library/asset-grid.tsx"),
+  /role="(grid|row|gridcell)"|aria-multiselectable|aria-selected/,
+  "asset-grid.tsx: the cards are a plain list with a labelled checkbox each; a grid role promises arrow-key navigation the library does not have",
+);
+
+const mediaToolbar = read("app/[lang]/settings/media/library/library-toolbar.tsx").match(/className="(sticky [^"]+)"/);
+assert.ok(mediaToolbar, "library-toolbar.tsx: the toolbar keeps a literal sticky className");
+const toolbarTokens = mediaToolbar[1].split(/\s+/);
+assert.ok(
+  toolbarTokens.includes("bg-background") && !toolbarTokens.some((t) => /^(supports-\[[^\]]+\]:)?(bg-background\/\d+|backdrop-blur.*)$/.test(t)),
+  "library-toolbar.tsx: the sticky toolbar is opaque, so a selected card scrolled under it does not show through",
+);
 
 console.log("settings-mobile.check.ts: ok");

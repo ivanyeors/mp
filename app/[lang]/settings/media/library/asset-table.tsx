@@ -13,6 +13,7 @@ import {
 } from "@/lib/media-assets/library-view";
 import type { MediaFolderRow } from "../use-media-library";
 import { AssetThumb } from "./asset-thumb";
+import { SelectCheckbox, openOrToggle, type SelectProps } from "./selectable";
 
 const CELL = "px-2 py-2 align-middle first:pl-3 last:pr-3";
 const MAX_TAGS = 3;
@@ -65,6 +66,9 @@ export function AssetTable({
   onSortChange,
   onOpen,
   actions,
+  selected,
+  onToggle,
+  onToggleAll,
 }: {
   assets: LibraryAsset[];
   folders: MediaFolderRow[];
@@ -74,17 +78,30 @@ export function AssetTable({
   onSortChange: (sort: LibrarySort) => void;
   onOpen: (id: string) => void;
   actions: (asset: LibraryAsset) => ReactNode;
-}) {
+  onToggleAll: () => void;
+} & SelectProps) {
   const folderName = new Map(folders.map((f) => [f.id, f.name]));
   const header = { sort, onSortChange };
+  const selecting = selected.size > 0;
+  const allSelected = selecting && assets.every((a) => selected.has(a.id));
 
   return (
     <div className="relative overflow-x-auto rounded-lg border">
-      <table aria-busy={usageLoading || undefined} className="w-full min-w-[52rem] text-sm">
+      <table
+        aria-busy={usageLoading || undefined}
+        data-selecting={selecting || undefined}
+        className="group/table w-full min-w-[52rem] text-sm data-[selecting]:select-none"
+      >
         <thead className="border-b bg-muted/40 text-left text-xs text-muted-foreground">
           <tr>
-            <th scope="col" className={`${CELL} w-14`}>
-              <span className="sr-only">Preview</span>
+            <th scope="col" className={`${CELL} w-[5.5rem]`}>
+              <span className="flex items-center">
+                <SelectCheckbox
+                  label={`Select all ${assets.length} files`}
+                  checked={allSelected ? true : selecting ? "indeterminate" : false}
+                  onToggle={onToggleAll}
+                />
+              </span>
             </th>
             <SortableHeader label="Name" ascending="name_asc" descending="name_desc" firstClick="ascending" {...header} />
             <th scope="col" className={`${CELL} font-medium`}>Kind</th>
@@ -103,16 +120,32 @@ export function AssetTable({
           {assets.map((asset) => {
             const extraTags = asset.tags.length - MAX_TAGS;
             return (
-              <tr key={asset.id} className="hover:bg-muted/30">
+              <tr
+                key={asset.id}
+                data-selected={selected.has(asset.id) || undefined}
+                className="group/row hover:bg-muted/30 data-[selected]:bg-primary/5 dark:data-[selected]:bg-primary/10"
+              >
                 <td className={CELL}>
-                  <span className="relative block size-10 overflow-hidden rounded-md bg-muted">
-                    <AssetThumb asset={asset} sizes="40px" iconClassName="size-4" />
+                  <span className="flex items-center gap-3">
+                    <span
+                      data-slot="asset-select"
+                      className="flex transition-opacity [@media(hover:hover)_and_(pointer:fine)]:opacity-0 group-hover/row:opacity-100 group-focus-within/row:opacity-100 group-data-[selecting]/table:opacity-100"
+                    >
+                      <SelectCheckbox
+                        label={`Select ${asset.name}`}
+                        checked={selected.has(asset.id)}
+                        onToggle={(range) => onToggle(asset.id, range)}
+                      />
+                    </span>
+                    <span className="relative block size-10 shrink-0 overflow-hidden rounded-md bg-muted">
+                      <AssetThumb asset={asset} sizes="40px" iconClassName="size-4" />
+                    </span>
                   </span>
                 </td>
                 <td className={`${CELL} w-full max-w-0`}>
                   <button
                     type="button"
-                    onClick={() => onOpen(asset.id)}
+                    {...openOrToggle(asset.id, selecting, onOpen, onToggle)}
                     title={asset.name}
                     className="block max-w-full truncate rounded-sm text-left font-medium hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   >

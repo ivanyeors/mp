@@ -18,8 +18,9 @@ Blocked by: 01 (grid, list, library tab), 03 (bulk API, export building blocks)
   selects the range.
 - Keyboard: Space on a focused card toggles it; Esc clears; Ctrl/⌘+A selects every file
   matching the filters (only when focus is in the library, not in a text field).
-- The grid container has `aria-multiselectable="true"`; cards carry `aria-selected`; a
-  visually hidden `role="status"` region announces "12 selected".
+- The cards are a plain list; each card's checkbox is labelled with the file's name
+  ("Select hero.webp") and carries its selected state; a visually hidden `role="status"`
+  region announces "12 selected". No grid role: see the PRD's research note.
 - Changing a filter keeps the selection of files still shown and drops the others.
 - The list view's header checkbox selects the visible files; when that's fewer than every
   match, a line offers "Select all 214 matching". The grid has the same line in the bar.

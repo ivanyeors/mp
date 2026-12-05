@@ -28,9 +28,9 @@ export function json(body: unknown, status = 200) {
 export const cards = () => [...document.querySelectorAll<HTMLLIElement>('ul[aria-label="Media files"] > li')];
 
 export const card = (name: string) =>
-  cards().find((li) => li.querySelector("button")?.textContent?.includes(name)) ?? null;
+  cards().find((li) => li.querySelector('[data-slot="asset-card"]')?.textContent?.includes(name)) ?? null;
 
-export const cardButton = (name: string) => card(name)?.querySelector<HTMLButtonElement>(":scope > button") ?? null;
+export const cardButton = (name: string) => card(name)?.querySelector<HTMLButtonElement>('[data-slot="asset-card"]') ?? null;
 
 export const badge = (name: string) => card(name)?.querySelector('[data-slot="uses-badge"]')?.textContent ?? null;
 

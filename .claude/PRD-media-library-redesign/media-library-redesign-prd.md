@@ -173,5 +173,9 @@ Patterns adopted, with where they come from:
 - Drop anywhere into the current folder; per-file queue with retry (Strapi, Payload, Uppy).
 - Download, zip, copy URLs, metadata CSV with URLs (Shopify, Cloudinary, client-zip).
 - Confirm only what can't be undone, name the consequence (NN/g).
-- Selectable grid: visible focus, checkbox on focus, `aria-selected`, count in a
-  `role="status"` region (WAI-ARIA APG grid, WCAG 4.1.3).
+- Selectable library: visible focus, and the cards are a plain list with a checkbox per
+  card labelled with the file's name ("Select hero.webp"), and the selected count in a
+  `role="status"` region (WCAG 4.1.3). The WAI-ARIA APG grid pattern (`role="grid"`,
+  `aria-multiselectable`, `aria-selected`) was dropped: it promises arrow-key navigation
+  and a roving tabindex, and without them screen readers switch to focus mode where the
+  arrows do nothing. Upgrade path: build that navigation, then adopt the grid pattern.

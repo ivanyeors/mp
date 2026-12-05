@@ -35,6 +35,7 @@ export function useMediaLibrary(initialData: MediaInitialData) {
   const [loading, setLoading] = useState(!initialData);
   const [usageIndex, setUsageIndex] = useState<UsageIndex>({ byUrl: {}, byAssetId: {} });
   const [usageLoading, setUsageLoading] = useState(true);
+  const [usageError, setUsageError] = useState(false);
   const [openedUsages, setOpenedUsages] = useState<UsageMap>({});
 
   const reloadAssets = useCallback(async () => {
@@ -78,8 +79,10 @@ export function useMediaLibrary(initialData: MediaInitialData) {
       const res = await fetch("/api/media/usage");
       const data = await res.json();
       if (data.ok) setUsageIndex({ byUrl: data.usages ?? {}, byAssetId: data.byAssetId ?? {} });
+      setUsageError(!data.ok);
     } catch (error) {
       console.error("Couldn't load usages.", error);
+      setUsageError(true);
     } finally {
       setUsageLoading(false);
     }
@@ -115,6 +118,16 @@ export function useMediaLibrary(initialData: MediaInitialData) {
 
   const removeAsset = useCallback((id: string) => {
     setAssets((prev) => prev.filter((a) => a.id !== id));
+  }, []);
+
+  const updateAssets = useCallback((updated: readonly LibraryAsset[]) => {
+    const byId = new Map(updated.map((a) => [a.id, a]));
+    setAssets((prev) => prev.map((a) => byId.get(a.id) ?? a));
+  }, []);
+
+  const removeAssets = useCallback((ids: readonly string[]) => {
+    const gone = new Set(ids);
+    setAssets((prev) => prev.filter((a) => !gone.has(a.id)));
   }, []);
 
   const createFolder = async (name: string): Promise<MediaFolderRow | null> => {
@@ -198,6 +211,7 @@ export function useMediaLibrary(initialData: MediaInitialData) {
     folders,
     loading,
     usageLoading,
+    usageError,
     usagesOf,
     rememberUsages,
     referencesMoved,
@@ -205,6 +219,8 @@ export function useMediaLibrary(initialData: MediaInitialData) {
     reloadUsage,
     updateAsset,
     removeAsset,
+    updateAssets,
+    removeAssets,
     createFolder,
     renameFolder,
     deleteFolder,
