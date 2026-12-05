@@ -144,31 +144,6 @@ export function validateUpdateMediaFolder(input: UpdateMediaFolderInput): string
   return null;
 }
 
-export function matchesFolderFilter(
-  folderId: string | null | undefined,
-  opts?: { folder_id?: string; unfiled?: boolean },
-): boolean {
-  if (opts?.unfiled) return folderId == null;
-  if (opts?.folder_id) return folderId === opts.folder_id;
-  return true;
-}
-
-export function matchesKindFilter(
-  kind: string,
-  kindFilter?: string | null,
-): boolean {
-  if (!kindFilter || kindFilter === "all") return true;
-  return kind === kindFilter;
-}
-
-export function matchesTagFilter(
-  tags: string[] | null | undefined,
-  tag?: string | null,
-): boolean {
-  if (!tag?.trim()) return true;
-  return (tags ?? []).includes(tag.trim().toLowerCase());
-}
-
 export function displayNameFromStoragePath(path: string): string {
   const base = path.split("/").pop() ?? path;
   return base;

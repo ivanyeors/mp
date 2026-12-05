@@ -1,8 +1,7 @@
 // @vitest-environment jsdom
-import { StrictMode, act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { StrictMode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { settle } from "@/components/block-editor/__tests__/dom";
+import { cardButton, mount, unmount } from "./harness";
 
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock("next/navigation", () => ({
@@ -10,11 +9,12 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
 }));
 
-const { default: MediaPage } = await import("@/app/[lang]/settings/media/media-client");
+const { default: MediaPage } = await import("@/app/[lang]/settings/media/media-page");
 
 const assets = [
   { id: "a1", name: "Hero shot", hosted_url: "https://cdn.example/a1.jpg", created_at: "2026-11-01T00:00:00Z", kind: "image", tags: [] },
 ];
+const seeded = { assets: { ok: true as const, assets }, folders: { ok: true as const, folders: [] } };
 
 function mockFetch() {
   return vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
@@ -31,42 +31,40 @@ function mockFetch() {
   });
 }
 
-let root: Root | null = null;
 afterEach(async () => {
-  act(() => root?.unmount());
-  root = null;
-  await settle();
-  document.body.innerHTML = "";
+  await unmount();
   vi.restoreAllMocks();
 });
-
-const mount = async (node: React.ReactNode) => {
-  const host = document.createElement("div");
-  document.body.append(host);
-  root = createRoot(host);
-  await act(async () => root!.render(node));
-  await settle(20);
-};
 
 const requested = (fetchMock: ReturnType<typeof mockFetch>) =>
   [...new Set(fetchMock.mock.calls.map(([u]) => String(u).split("?")[0]))].sort();
 
 describe("Media gallery mount", () => {
-  it("reads only the usages and landing overrides in Strict Mode when the server sent the files and folders", async () => {
+  it("reads only the usages in Strict Mode when the server sent the files and folders", async () => {
     const fetchMock = mockFetch();
     await mount(
       <StrictMode>
-        <MediaPage initialData={{ assets: { ok: true, assets }, folders: { ok: true, folders: [] } }} />
+        <MediaPage initialData={seeded} />
+      </StrictMode>,
+    );
+    expect(requested(fetchMock)).toEqual(["/api/media/usage"]);
+    expect(cardButton("Hero shot")).not.toBeNull();
+  });
+
+  it("reads the usages and landing overrides on the landing tab, not the files and folders the server sent", async () => {
+    const fetchMock = mockFetch();
+    await mount(
+      <StrictMode>
+        <MediaPage initialData={seeded} initialTab="landing" />
       </StrictMode>,
     );
     expect(requested(fetchMock)).toEqual(["/api/media/usage", "/api/site-settings"]);
-    expect(document.body.querySelector('img[alt="Hero shot"]')).not.toBeNull();
   });
 
   it("reads the files and folders too when the server could not", async () => {
     const fetchMock = mockFetch();
     await mount(<MediaPage initialData={null} />);
-    expect(requested(fetchMock)).toEqual(["/api/media-assets", "/api/media-folders", "/api/media/usage", "/api/site-settings"]);
-    expect(document.body.querySelector('img[alt="Hero shot"]')).not.toBeNull();
+    expect(requested(fetchMock)).toEqual(["/api/media-assets", "/api/media-folders", "/api/media/usage"]);
+    expect(cardButton("Hero shot")).not.toBeNull();
   });
 });

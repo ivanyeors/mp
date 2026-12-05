@@ -1,0 +1,270 @@
+"use client";
+
+import { useCallback, useMemo, useState, type ReactNode } from "react";
+import { FolderOpen, Image as ImageIcon, Loader2, SearchX } from "lucide-react";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import {
+  ALL_MEDIA,
+  NO_FILTERS,
+  UNFILED,
+  activeFilterCount,
+  filterAssets,
+  folderCounts,
+  libraryTags,
+  sortAssets,
+  type LibraryAsset,
+  type LibraryFilters,
+  type LibrarySort,
+} from "@/lib/media-assets/library-view";
+import { getApiErrorMessage } from "@/lib/utils";
+import type { MediaFolderRow, MediaLibrary } from "../use-media-library";
+import { AssetActionsMenu } from "./asset-actions-menu";
+import { AssetDetailSheet } from "./asset-detail-sheet";
+import { AssetGrid } from "./asset-grid";
+import { AssetTable } from "./asset-table";
+import { DeleteInUseDialog, type DeleteInUse } from "./delete-in-use-dialog";
+import { DeleteFolderDialog, FolderNameDialog, type FolderNameRequest } from "./folder-dialogs";
+import { FolderRail, FolderSelect, folderLabel } from "./folder-rail";
+import { LibraryToolbar, clearedFilters } from "./library-toolbar";
+import { ReplaceDialog } from "./replace-dialog";
+import { useLibraryView } from "./use-library-view";
+
+function EmptyState({ icon: Icon, title, children }: { icon: typeof ImageIcon; title: string; children: ReactNode }) {
+  return (
+    <div className="flex flex-col items-center gap-3 rounded-lg border border-dashed bg-muted/20 px-6 py-16 text-center">
+      <Icon className="h-10 w-10 text-muted-foreground opacity-60" aria-hidden />
+      <h2 className="text-lg font-medium">{title}</h2>
+      {children}
+    </div>
+  );
+}
+
+export function LibraryTab({
+  library,
+  openAssetId,
+  onOpenAssetChange,
+  addMedia,
+}: {
+  library: MediaLibrary;
+  openAssetId: string | null;
+  onOpenAssetChange: (id: string | null) => void;
+  addMedia: ReactNode;
+}) {
+  const { assets, folders, loading, usageLoading, usagesOf } = library;
+  const [filters, setFilters] = useState<LibraryFilters>(NO_FILTERS);
+  const [sort, setSort] = useState<LibrarySort>("newest");
+  const [view, setView] = useLibraryView();
+  const [replaceTarget, setReplaceTarget] = useState<LibraryAsset | null>(null);
+  const [deleteInUse, setDeleteInUse] = useState<DeleteInUse | null>(null);
+  const [folderNameRequest, setFolderNameRequest] = useState<FolderNameRequest | null>(null);
+  const [folderToDelete, setFolderToDelete] = useState<MediaFolderRow | null>(null);
+  const [nowMs] = useState(() => Date.now());
+
+  const usesCount = useCallback((asset: LibraryAsset) => usagesOf(asset).length, [usagesOf]);
+  const counts = useMemo(() => folderCounts(assets), [assets]);
+  const tags = useMemo(() => libraryTags(assets), [assets]);
+  const folder =
+    filters.folder === ALL_MEDIA || filters.folder === UNFILED || folders.some((f) => f.id === filters.folder)
+      ? filters.folder
+      : ALL_MEDIA;
+  const visible = useMemo(
+    () => sortAssets(filterAssets(assets, { ...filters, folder }, usesCount), sort),
+    [assets, filters, folder, usesCount, sort],
+  );
+  const openAsset = openAssetId ? (assets.find((a) => a.id === openAssetId) ?? null) : null;
+  const setFolder = (next: string) => setFilters((prev) => ({ ...prev, folder: next }));
+
+  const deleteAsset = async (asset: LibraryAsset, force = false) => {
+    try {
+      const res = await fetch(`/api/media-assets/${asset.id}${force ? "?force=true" : ""}`, { method: "DELETE" });
+      const data = await res.json();
+      if (res.status === 409 && data.usages) {
+        setDeleteInUse({ asset, usages: data.usages, deletable: data.deletable !== false });
+        return;
+      }
+      if (data.ok) {
+        library.removeAsset(asset.id);
+        if (openAssetId === asset.id) onOpenAssetChange(null);
+        setDeleteInUse(null);
+        toast.success("Asset deleted");
+        void library.reloadUsage();
+      } else {
+        toast.error(getApiErrorMessage(data.error, "Couldn't delete."));
+      }
+    } catch (error) {
+      console.error("Delete error", error);
+      toast.error("Couldn't delete.");
+    }
+  };
+
+  const startReplace = (asset: LibraryAsset) => {
+    setReplaceTarget(asset);
+    onOpenAssetChange(null);
+  };
+
+  const actions = (asset: LibraryAsset, appearance: "overlay" | "inline") => (
+    <AssetActionsMenu
+      asset={asset}
+      uses={usesCount(asset)}
+      appearance={appearance}
+      onReplace={startReplace}
+      onDelete={(a) => void deleteAsset(a)}
+    />
+  );
+
+  const folderNav = {
+    folders,
+    counts,
+    value: folder,
+    onChange: setFolder,
+    onRename: (f: MediaFolderRow) => setFolderNameRequest({ mode: "rename", folder: f }),
+    onDelete: setFolderToDelete,
+  };
+
+  const createFolder = async (name: string) => {
+    const created = await library.createFolder(name);
+    if (created) setFolder(created.id);
+    return created;
+  };
+
+  let content: ReactNode;
+  if (loading) {
+    content = (
+      <div className="flex justify-center py-20">
+        <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" aria-label="Loading media" />
+      </div>
+    );
+  } else if (assets.length === 0) {
+    content = (
+      <EmptyState icon={ImageIcon} title="No media yet">
+        <p className="max-w-sm text-sm text-muted-foreground">
+          Upload images or import them from Google Drive to use them across the site.
+        </p>
+        {addMedia}
+      </EmptyState>
+    );
+  } else if (visible.length === 0 && activeFilterCount(filters) > 0) {
+    content = (
+      <EmptyState icon={SearchX} title="No files match">
+        <p className="text-sm text-muted-foreground">Try another search or fewer filters.</p>
+        <Button variant="outline" onClick={() => setFilters(clearedFilters(filters))}>
+          Clear filters
+        </Button>
+      </EmptyState>
+    );
+  } else if (visible.length === 0) {
+    content = (
+      <EmptyState icon={FolderOpen} title={`${folderLabel(folder, folders)} is empty`}>
+        <p className="max-w-sm text-sm text-muted-foreground">
+          Move files here from their details, or add new media.
+        </p>
+        <Button variant="outline" onClick={() => setFolder(ALL_MEDIA)}>
+          Show all media
+        </Button>
+      </EmptyState>
+    );
+  } else if (view === "list") {
+    content = (
+      <AssetTable
+        assets={visible}
+        folders={folders}
+        usesCount={usesCount}
+        usageLoading={usageLoading}
+        sort={sort}
+        onSortChange={setSort}
+        onOpen={onOpenAssetChange}
+        actions={(a) => actions(a, "inline")}
+      />
+    );
+  } else {
+    content = (
+      <AssetGrid
+        assets={visible}
+        usesCount={usesCount}
+        usageLoading={usageLoading}
+        onOpen={onOpenAssetChange}
+        actions={(a) => actions(a, "overlay")}
+      />
+    );
+  }
+
+  return (
+    <div className="lg:grid lg:grid-cols-[13rem_minmax(0,1fr)] lg:items-start lg:gap-6">
+      <aside className="sticky top-4 hidden lg:block">
+        <FolderRail {...folderNav} onCreate={createFolder} />
+      </aside>
+
+      <div className="min-w-0 space-y-4">
+        <LibraryToolbar
+          filters={filters}
+          onFiltersChange={setFilters}
+          sort={sort}
+          onSortChange={setSort}
+          view={view}
+          onViewChange={setView}
+          tags={tags}
+          resultCount={visible.length}
+          folderControl={<FolderSelect {...folderNav} onRequestCreate={() => setFolderNameRequest({ mode: "create" })} />}
+        />
+        {content}
+      </div>
+
+      <AssetDetailSheet
+        asset={openAsset}
+        onClose={() => onOpenAssetChange(null)}
+        folders={folders}
+        knownTags={tags}
+        usages={openAsset ? usagesOf(openAsset) : []}
+        usageLoading={usageLoading}
+        nowMs={nowMs}
+        onSaved={library.updateAsset}
+        onUsagesLoaded={library.rememberUsages}
+        onReplace={startReplace}
+        onDelete={(a) => void deleteAsset(a)}
+      />
+
+      <ReplaceDialog
+        asset={replaceTarget}
+        usages={replaceTarget ? usagesOf(replaceTarget) : []}
+        candidates={assets}
+        onClose={() => setReplaceTarget(null)}
+        onReplaced={() => {
+          setReplaceTarget(null);
+          void library.referencesMoved();
+        }}
+      />
+
+      <DeleteInUseDialog
+        state={deleteInUse}
+        onClose={() => setDeleteInUse(null)}
+        onReplaceFirst={(asset) => {
+          setDeleteInUse(null);
+          startReplace(asset);
+        }}
+        onDeleteAnyway={(asset) => deleteAsset(asset, true)}
+      />
+
+      <FolderNameDialog
+        request={folderNameRequest}
+        onClose={() => setFolderNameRequest(null)}
+        onSubmit={async (request, name) =>
+          request.mode === "rename"
+            ? library.renameFolder(request.folder.id, name)
+            : (await createFolder(name)) != null
+        }
+      />
+
+      <DeleteFolderDialog
+        folder={folderToDelete}
+        fileCount={folderToDelete ? (counts.byFolder[folderToDelete.id] ?? 0) : 0}
+        onClose={() => setFolderToDelete(null)}
+        onConfirm={async (f) => {
+          const ok = await library.deleteFolder(f.id);
+          if (ok && folder === f.id) setFolder(ALL_MEDIA);
+          return ok;
+        }}
+      />
+    </div>
+  );
+}
