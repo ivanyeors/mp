@@ -23,6 +23,7 @@ const asset = (over: Partial<LibraryAsset> & { id: string }): LibraryAsset => ({
   hosted_url: `https://cdn.test/${over.id}.webp`,
   drive_url: null,
   drive_file_id: null,
+  mime_type: null,
   byte_size: null,
   width: null,
   height: null,

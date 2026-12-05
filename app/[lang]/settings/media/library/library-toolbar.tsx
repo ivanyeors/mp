@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
-import { LayoutGrid, List, Search, SlidersHorizontal, X } from "lucide-react";
+import { FileSpreadsheet, LayoutGrid, List, Search, SlidersHorizontal, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger } from "@/components/ui/select";
@@ -40,6 +40,7 @@ type ToolbarProps = {
   tags: string[];
   resultCount: number;
   folderControl: ReactNode;
+  onExportList?: () => void;
 };
 
 const labelOf = <T extends string>(options: ReadonlyArray<Option<T>>, value: T) =>
@@ -220,6 +221,7 @@ export function LibraryToolbar({
   tags,
   resultCount,
   folderControl,
+  onExportList,
 }: ToolbarProps) {
   const patch = (p: Partial<LibraryFilters>) => onFiltersChange({ ...filters, ...p });
   const clear = () => onFiltersChange(clearedFilters(filters));
@@ -277,6 +279,12 @@ export function LibraryToolbar({
           </div>
         )}
         <div className="ml-auto flex items-center gap-2">
+          {onExportList && (
+            <Button variant="outline" className="h-9 shrink-0 max-sm:w-9 max-sm:px-0" aria-label="Export list" onClick={onExportList}>
+              <FileSpreadsheet aria-hidden />
+              <span className="max-sm:hidden">Export list</span>
+            </Button>
+          )}
           <div className="md:hidden">
             <FiltersSheet
               filters={filters}

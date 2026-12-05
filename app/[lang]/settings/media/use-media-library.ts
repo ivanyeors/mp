@@ -117,6 +117,16 @@ export function useMediaLibrary(initialData: MediaInitialData) {
     setAssets((prev) => prev.filter((a) => a.id !== id));
   }, []);
 
+  const updateAssets = useCallback((updated: readonly LibraryAsset[]) => {
+    const byId = new Map(updated.map((a) => [a.id, a]));
+    setAssets((prev) => prev.map((a) => byId.get(a.id) ?? a));
+  }, []);
+
+  const removeAssets = useCallback((ids: readonly string[]) => {
+    const gone = new Set(ids);
+    setAssets((prev) => prev.filter((a) => !gone.has(a.id)));
+  }, []);
+
   const createFolder = async (name: string): Promise<MediaFolderRow | null> => {
     const trimmed = name.trim();
     if (!trimmed) {
@@ -205,6 +215,8 @@ export function useMediaLibrary(initialData: MediaInitialData) {
     reloadUsage,
     updateAsset,
     removeAsset,
+    updateAssets,
+    removeAssets,
     createFolder,
     renameFolder,
     deleteFolder,

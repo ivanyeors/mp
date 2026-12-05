@@ -28,6 +28,8 @@ import { DeleteFolderDialog, FolderNameDialog, type FolderNameRequest } from "./
 import { FolderRail, FolderSelect, folderLabel } from "./folder-rail";
 import { LibraryToolbar, clearedFilters } from "./library-toolbar";
 import { ReplaceDialog } from "./replace-dialog";
+import { SelectionBar, exportList } from "./selection-bar";
+import { useLibrarySelection } from "./use-library-selection";
 import { useLibraryView } from "./use-library-view";
 
 function EmptyState({ icon: Icon, title, children }: { icon: typeof ImageIcon; title: string; children: ReactNode }) {
@@ -72,6 +74,8 @@ export function LibraryTab({
     () => sortAssets(filterAssets(assets, { ...filters, folder }, usesCount), sort),
     [assets, filters, folder, usesCount, sort],
   );
+  const selection = useLibrarySelection(visible);
+  const selectedAssets = useMemo(() => visible.filter((a) => selection.selected.has(a.id)), [visible, selection.selected]);
   const openAsset = openAssetId ? (assets.find((a) => a.id === openAssetId) ?? null) : null;
   const setFolder = (next: string) => setFilters((prev) => ({ ...prev, folder: next }));
 
@@ -175,6 +179,9 @@ export function LibraryTab({
         onSortChange={setSort}
         onOpen={onOpenAssetChange}
         actions={(a) => actions(a, "inline")}
+        selected={selection.selected}
+        onToggle={selection.toggle}
+        onToggleAll={selectedAssets.length === visible.length ? selection.clear : selection.selectAll}
       />
     );
   } else {
@@ -185,17 +192,19 @@ export function LibraryTab({
         usageLoading={usageLoading}
         onOpen={onOpenAssetChange}
         actions={(a) => actions(a, "overlay")}
+        selected={selection.selected}
+        onToggle={selection.toggle}
       />
     );
   }
 
   return (
-    <div className="lg:grid lg:grid-cols-[13rem_minmax(0,1fr)] lg:items-start lg:gap-6">
+    <div onKeyDown={selection.onKeyDown} className="lg:grid lg:grid-cols-[13rem_minmax(0,1fr)] lg:items-start lg:gap-6">
       <aside className="sticky top-4 hidden lg:block">
         <FolderRail {...folderNav} onCreate={createFolder} />
       </aside>
 
-      <div className="min-w-0 space-y-4">
+      <div className={selectedAssets.length > 0 ? "min-w-0 space-y-4 pb-20 md:pb-36" : "min-w-0 space-y-4"}>
         <LibraryToolbar
           filters={filters}
           onFiltersChange={setFilters}
@@ -205,10 +214,28 @@ export function LibraryTab({
           onViewChange={setView}
           tags={tags}
           resultCount={visible.length}
+          onExportList={selectedAssets.length === 0 && visible.length > 0 ? () => exportList(visible, folders, usesCount) : undefined}
           folderControl={<FolderSelect {...folderNav} onRequestCreate={() => setFolderNameRequest({ mode: "create" })} />}
         />
         {content}
+        <p role="status" className="sr-only">
+          {selectedAssets.length > 0 ? `${selectedAssets.length} selected` : ""}
+        </p>
       </div>
+
+      {selectedAssets.length > 0 && (
+        <SelectionBar
+          selected={selectedAssets}
+          matchingCount={visible.length}
+          onSelectAll={selection.selectAll}
+          onClear={selection.clear}
+          folders={folders}
+          knownTags={tags}
+          usesCount={usesCount}
+          usageLoading={usageLoading}
+          library={library}
+        />
+      )}
 
       <AssetDetailSheet
         asset={openAsset}
