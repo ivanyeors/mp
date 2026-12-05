@@ -16,9 +16,10 @@ export async function scanFingerprints({
   const batch = await listImagesToFingerprint(FINGERPRINT_SCAN_BATCH);
   for (const asset of batch) {
     const bytes = await fetchMaster(asset.hosted_url).catch(() => null);
+    const dhash = bytes ? await dhashOrNull(bytes) : null;
     await recordFingerprint(asset.id, {
-      dhash: bytes ? await dhashOrNull(bytes) : null,
-      contentSha256: bytes && !asset.content_sha256 ? sha256Hex(bytes) : null,
+      dhash,
+      contentSha256: bytes && dhash && !asset.content_sha256 ? sha256Hex(bytes) : null,
     });
   }
   return { scanned: batch.length, remaining: await countImagesToFingerprint() };

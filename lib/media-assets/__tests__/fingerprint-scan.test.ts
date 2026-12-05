@@ -84,11 +84,11 @@ describe("scanFingerprints", () => {
     expect(fetchMaster).not.toHaveBeenCalledWith(`${PUBLIC_MEDIA}done.webp`);
   });
 
-  it("fills an empty content fingerprint from the stored file's bytes, and never overwrites one already there", async () => {
+  it("fills an empty content fingerprint from the stored file's bytes only when they are a picture, and never overwrites one already there", async () => {
     await scanFingerprints({ fetchMaster });
 
     expect(row("img-0").content_sha256).toBe(sha256Hex(WEBP));
-    expect(row("broken").content_sha256).toBe(sha256Hex(Buffer.from("these bytes are not a picture")));
+    expect(row("broken")).toMatchObject({ content_sha256: null, dhash: null, fingerprinted_at: expect.any(String) });
     expect(row("gone").content_sha256).toBeNull();
     expect(row("img-1")).toMatchObject({ content_sha256: KNOWN_ORIGINAL, dhash: expect.stringMatching(/^[0-9a-f]{16}$/) });
   });
