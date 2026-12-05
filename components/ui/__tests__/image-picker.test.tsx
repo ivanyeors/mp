@@ -11,6 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("@/components/settings/select-from-drive-dialog", () => ({ SelectFromDriveDialog: () => null }));
 vi.mock("sonner", () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
 
+import { toast } from "sonner";
 import { ImagePicker } from "../image-picker";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -26,9 +27,10 @@ const json = (body: unknown) => ({ ok: true, status: 200, json: async () => body
 // Each library load waits until the test lets it land.
 let loads: Array<(ids: string[]) => Promise<void>> = [];
 let uploads: Array<(id: string) => Promise<void>> = [];
+let uploadAnswer = (id: string) => json({ ok: true, asset: asset(id) });
 const fetchMock = vi.fn((url: string, init?: RequestInit) => {
   if (url === "/api/media" && init?.method === "POST") {
-    return new Promise<Response>((resolve) => uploads.push(async (id) => void resolve(json({ ok: true, asset: asset(id) }))));
+    return new Promise<Response>((resolve) => uploads.push(async (id) => void resolve(uploadAnswer(id))));
   }
   if (url.startsWith("/api/media-assets")) {
     return new Promise<Response>((resolve) => loads.push(async (ids) => void resolve(json({ ok: true, assets: ids.map(asset) }))));
@@ -67,8 +69,11 @@ const search = () => document.querySelector<HTMLInputElement>("[role=dialog] inp
 beforeEach(() => {
   loads = [];
   uploads = [];
+  uploadAnswer = (id) => json({ ok: true, asset: asset(id) });
   fetchMock.mockClear();
   selected.mockClear();
+  vi.mocked(toast.success).mockClear();
+  vi.mocked(toast.error).mockClear();
   vi.stubGlobal("fetch", fetchMock);
 });
 afterEach(() => {
@@ -107,18 +112,42 @@ describe("ImagePicker", () => {
     expect(names()).toEqual(["neck.png", "sleep.png"]);
   });
 
-  it("attaches a dropped file as soon as it is uploaded, and closes", async () => {
-    mount();
-    await open();
+  const dropFile = async (name: string) => {
     const drop = new Event("drop", { bubbles: true, cancelable: true });
-    const file = new File(["x"], "fresh.png", { type: "image/png" });
+    const file = new File(["x"], name, { type: "image/png" });
     Object.assign(drop, { dataTransfer: { files: [file], types: ["Files"] } });
     await act(async () => void document.querySelector("[role=dialog]")!.dispatchEvent(drop));
     await flush();
+  };
+
+  it("attaches a dropped file as soon as it is uploaded, and closes", async () => {
+    mount();
+    await open();
+    await dropFile("fresh.png");
     await act(() => uploads.shift()!("fresh"));
     await flush();
 
     expect(selected).toHaveBeenCalledWith({ assetId: "fresh", url: "https://cdn.test/fresh.png", alt: null });
+    expect(toast.success).toHaveBeenCalledWith("Image uploaded");
+    expect(document.querySelector("[role=dialog]")).toBeNull();
+  });
+
+  it("attaches the file already in the library when the same file is dropped again, and says so", async () => {
+    uploadAnswer = (id) =>
+      ({
+        ok: false,
+        status: 409,
+        json: async () => ({ error: `This file is already in the Media Library as "${id}.png".`, duplicate: { ...asset(id), alt_text: "Mpillow Basic" } }),
+      }) as Response;
+    mount();
+    await open();
+    await dropFile("copy of existing.png");
+    await act(() => uploads.shift()!("existing"));
+    await flush();
+
+    expect(selected).toHaveBeenCalledWith({ assetId: "existing", url: "https://cdn.test/existing.png", alt: "Mpillow Basic" });
+    expect(toast.success).toHaveBeenCalledWith("Already in the library: using the existing file");
+    expect(toast.error).not.toHaveBeenCalled();
     expect(document.querySelector("[role=dialog]")).toBeNull();
   });
 

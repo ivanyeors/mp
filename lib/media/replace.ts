@@ -484,7 +484,6 @@ export async function runReplaceEverywhere(
     if (error) throw new Error(error.message);
   }
 
-  let slideInChanged = false;
   for (let i = 0; i < (before.slideInSections?.length ?? 0); i++) {
     const prev = before.slideInSections![i];
     const next = rows.slideInSections![i];
@@ -496,12 +495,6 @@ export async function runReplaceEverywhere(
       .update({ content: next.content, draft_content: next.draft_content, updated_at: now })
       .eq("id", next.id);
     if (error) throw new Error(error.message);
-    if (!contentSame) slideInChanged = true;
-  }
-  if (slideInChanged) {
-    const { invalidateTag } = await import("@/lib/cache/invalidate");
-    const { SLIDE_IN_SECTIONS_TAG } = await import("@/lib/slide-in-pages/store");
-    invalidateTag(SLIDE_IN_SECTIONS_TAG);
   }
 
   for (let i = 0; i < (before.productImages?.length ?? 0); i++) {

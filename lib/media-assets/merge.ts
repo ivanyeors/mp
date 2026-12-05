@@ -9,6 +9,7 @@ import {
   type UpdateMediaAssetInput,
 } from "@/lib/media-assets";
 import type { ImageUsageEntry } from "@/lib/media/image-usages";
+import { isPublicPathTag } from "@/lib/media/migrate-public";
 import { runReplaceEverywhere, type ReplaceInput } from "@/lib/media/replace";
 
 export const MERGE_MAX_DUPLICATES = 50;
@@ -48,7 +49,8 @@ export function parseMergeRequest(body: unknown): { keeperId: string; duplicateI
 
 export function mergedMetadata(keeper: MediaAsset, duplicate: MediaAsset): UpdateMediaAssetInput | null {
   const patch: UpdateMediaAssetInput = {};
-  const tags = normalizeTags([...keeper.tags, ...duplicate.tags]) ?? keeper.tags;
+  const carried = duplicate.tags.filter((tag) => !isPublicPathTag(tag));
+  const tags = normalizeTags([...keeper.tags, ...carried]) ?? keeper.tags;
   if (tags.some((tag) => !keeper.tags.includes(tag))) patch.tags = tags;
   if (!keeper.alt_text?.trim() && duplicate.alt_text?.trim()) patch.alt_text = duplicate.alt_text;
   if (!keeper.folder_id && duplicate.folder_id) patch.folder_id = duplicate.folder_id;

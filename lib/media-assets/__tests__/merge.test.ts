@@ -3,13 +3,15 @@ import type { FakeDb } from "@/lib/supabase/__tests__/fake-admin";
 import type { MediaAsset } from "@/lib/media-assets/types";
 import { fakeMediaAdmin, PUBLIC_MEDIA } from "./fake-media-admin";
 
-const h = vi.hoisted(() => ({ client: null as unknown }));
+const h = vi.hoisted(() => ({ client: null as unknown, revalidateTag: vi.fn() }));
 
 vi.mock("@/lib/supabase/server", () => ({ supabaseAdmin: () => h.client }));
 vi.mock("@/lib/auth/admin", () => ({ requireAdmin: vi.fn(async () => null) }));
-vi.mock("@/lib/cache/invalidate", () => ({ invalidateTag: vi.fn() }));
+vi.mock("next/cache", () => ({ revalidateTag: h.revalidateTag, unstable_cache: <T>(fn: T) => fn }));
 
 const { mergeMediaAssets, mergedMetadata, MergeRequestError } = await import("@/lib/media-assets/merge");
+const { indexAssetsByPublicTag } = await import("@/lib/media/migrate-public");
+const { planSlideMigration } = await import("@/lib/media/slide-media");
 const { POST } = await import("@/app/api/media-assets/merge/route");
 
 const KEEPER = "11111111-1111-4111-8111-111111111111";
@@ -95,6 +97,7 @@ const asset = (id: string) => db.media_assets.find((a) => a.id === id) as MediaA
 
 beforeEach(() => {
   vi.spyOn(console, "warn").mockImplementation(() => {});
+  h.revalidateTag.mockClear();
   seed();
 });
 
@@ -176,6 +179,74 @@ describe("mergeMediaAssets", () => {
   });
 });
 
+describe("mergeMediaAssets: public-file migration tags", () => {
+  const NECK_DEPTH = { publicPath: "/NeckDepth.webp", consumer: "premium" };
+
+  it("leaves a duplicate's public: tag behind, so a later slide migration never takes the keeper for that public file", async () => {
+    asset(DUP)!.tags = ["hero", "public:/neckdepth.webp"];
+    expect(planSlideMigration({ paths: [NECK_DEPTH], existingByTag: indexAssetsByPublicTag(db.media_assets as MediaAsset[]) }).assets[0])
+      .toMatchObject({ status: "reuse", assetId: DUP });
+
+    const { results } = await mergeMediaAssets({ keeperId: KEEPER, duplicateIds: [DUP] });
+
+    expect(results).toEqual([{ id: DUP, outcome: "merged" }]);
+    expect(asset(KEEPER)?.tags).toEqual(["pillow", "hero"]);
+    const existingByTag = indexAssetsByPublicTag(db.media_assets as MediaAsset[]);
+    expect(existingByTag.has("public:/neckdepth.webp")).toBe(false);
+    expect(planSlideMigration({ paths: [NECK_DEPTH], existingByTag }).assets[0]).toMatchObject({ status: "ingest" });
+  });
+
+  it("keeps the keeper's own public: tag", () => {
+    const keeper = row({ id: KEEPER, tags: ["public:/basic-mpillow.webp"] });
+    const duplicate = row({ id: DUP, tags: ["public:/001.webp", "basic"] });
+    expect(mergedMetadata(keeper, duplicate)).toEqual({ tags: ["public:/basic-mpillow.webp", "basic"] });
+    expect(mergedMetadata(keeper, row({ id: DUP, tags: ["public:/001.webp"] }))).toBeNull();
+  });
+});
+
+describe("mergeMediaAssets: files with no hosted URL (videos, PDFs)", () => {
+  const CLIP = "88888888-8888-4888-8888-888888888888";
+  const CLIP_PREVIEW = `${PUBLIC_MEDIA}clip-preview.webp`;
+  const MANUAL = "99999999-9999-4999-8999-999999999999";
+  const MANUAL_COPY = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+
+  it("points uses by id at the keeper and deletes the duplicate when neither has a hosted file", async () => {
+    db.media_assets.push(
+      row({ id: MANUAL, kind: "pdf", hosted_url: null, drive_file_id: "pdf1" }),
+      row({ id: MANUAL_COPY, kind: "pdf", hosted_url: null, drive_file_id: "pdf2", tags: ["care"] }),
+    );
+    db.items.push({ id: 10, name: "Care card", primary_media_asset_id: MANUAL_COPY });
+    db.item_overlay_mappings.push({ item_id: 10, media_asset_id: MANUAL_COPY, color: null, fit: null });
+    const settingsBefore = JSON.stringify(db.site_settings);
+
+    const { results } = await mergeMediaAssets({ keeperId: MANUAL, duplicateIds: [MANUAL_COPY] });
+
+    expect(results).toEqual([{ id: MANUAL_COPY, outcome: "merged" }]);
+    expect(db.items.find((i) => i.id === 10)?.primary_media_asset_id).toBe(MANUAL);
+    expect(db.item_overlay_mappings.find((m) => m.item_id === 10)?.media_asset_id).toBe(MANUAL);
+    expect(JSON.stringify(db.site_settings)).toBe(settingsBefore);
+    expect(asset(MANUAL)?.tags).toEqual(["care"]);
+    expect(asset(MANUAL_COPY)).toBeUndefined();
+    expect(storage.remove).not.toHaveBeenCalled();
+  });
+
+  it("keeps the duplicate, reporting the use, when a use by its URL alone remains after its id uses moved", async () => {
+    db.media_assets.push(row({ id: CLIP, kind: "video", hosted_url: CLIP_PREVIEW, drive_file_id: "vid2" }));
+    db.items.push({ id: 11, name: "Unboxing clip", primary_media_asset_id: CLIP });
+    db.blog_posts.push({ id: "blog-2", slug: "unboxing", image_url: CLIP_PREVIEW, media_asset_id: null, content: {} });
+
+    const { results } = await mergeMediaAssets({ keeperId: VIDEO, duplicateIds: [CLIP] });
+
+    expect(results).toEqual([
+      { id: CLIP, outcome: "kept", usages: [expect.objectContaining({ type: "blog_featured", ref_id: "blog-2" })] },
+    ]);
+    expect(db.items.find((i) => i.id === 11)?.primary_media_asset_id).toBe(VIDEO);
+    expect(db.blog_posts.find((b) => b.id === "blog-2")?.image_url).toBe(CLIP_PREVIEW);
+    expect(asset(CLIP)).toBeDefined();
+    expect(storage.remove).not.toHaveBeenCalled();
+  });
+});
+
 describe("POST /api/media-assets/merge", () => {
   const post = (body: unknown) =>
     POST(new Request("http://x/api/media-assets/merge", { method: "POST", body: JSON.stringify(body) }));
@@ -191,6 +262,22 @@ describe("POST /api/media-assets/merge", () => {
     expect((await post({ keeperId: KEEPER, duplicateIds: [KEEPER] })).status).toBe(400);
     const tooMany = Array.from({ length: 51 }, (_, i) => `77777777-7777-4777-8777-${String(i).padStart(12, "0")}`);
     expect((await post({ keeperId: KEEPER, duplicateIds: tooMany })).status).toBe(400);
+  });
+
+  it("invalidates every cached reader of a table the merge rewrites", async () => {
+    const res = await post({ keeperId: KEEPER, duplicateIds: [DUP] });
+    expect(res.status).toBe(200);
+    expect(h.revalidateTag.mock.calls.map(([tag]) => tag).sort()).toEqual(
+      ["categories", "locations", "site-settings", "slide-in-sections"],
+    );
+  });
+
+  it("invalidates them even when a step fails part-way", async () => {
+    seed({ failUpdateOn: "items" });
+    const res = await post({ keeperId: KEEPER, duplicateIds: [DUP] });
+    expect((await res.json()).results[0]).toMatchObject({ outcome: "failed" });
+    expect(db.site_settings.find((s) => s.key === "landing_hero")?.value).toBe(KEEPER_URL);
+    expect(h.revalidateTag.mock.calls.map(([tag]) => tag)).toContain("site-settings");
   });
 
   it("returns each duplicate's outcome", async () => {

@@ -4,10 +4,11 @@
 // public files, so the thumbnails draw. A query string keeps each hosted_url
 // unique, as the media_assets index requires.
 //
-// - Same file by content hash: d…01 and d…02 (one upload, then the same file
-//   again). d…01 is on a product's gallery.
-// - Same file by pixels: d…03 and d…04, made before content hashes existed,
-//   so only their dHash and size match.
+// - Same file (equal content fingerprints): d…01 and d…02 (one upload, then
+//   the same file again). d…01 is on a product's gallery.
+// - Looks alike at dHash distance 0: d…03 and d…04, the same picture saved
+//   twice as different files, so their content fingerprints differ though
+//   their dHash and size match.
 // - Looks alike: d…05, d…06 and d…07, the same photo at three sizes (dHash
 //   distance 2, 3 and 5 between them). d…06, the middle size, is on a
 //   product's gallery, so the suggested keeper (d…05, most pixels) is not the
@@ -76,6 +77,7 @@ export default function mediaDuplicates({ now }) {
       byte_size: 268_000,
       width: 1600,
       height: 1600,
+      content_sha256: "3c3c3c3c5a5a5a5a3c3c3c3c5a5a5a5a3c3c3c3c5a5a5a5a3c3c3c3c5a5a5a5a",
       dhash: "00ff00ff00ff00ff",
       fingerprinted_at: daysAgo(1),
       created_at: daysAgo(120),
@@ -86,6 +88,7 @@ export default function mediaDuplicates({ now }) {
       byte_size: 268_000,
       width: 1600,
       height: 1600,
+      content_sha256: "c3c3c3c3a5a5a5a5c3c3c3c3a5a5a5a5c3c3c3c3a5a5a5a5c3c3c3c3a5a5a5a5",
       dhash: "00ff00ff00ff00ff",
       fingerprinted_at: daysAgo(1),
       created_at: daysAgo(90),
@@ -109,6 +112,7 @@ export default function mediaDuplicates({ now }) {
       byte_size: 121_000,
       width: 1200,
       height: 800,
+      content_sha256: "7d6c5b4a39281706f5e4d3c2b1a090807d6c5b4a39281706f5e4d3c2b1a09080",
       dhash: "a5a5a5a5a5a5a5a6",
       fingerprinted_at: daysAgo(1),
       created_at: daysAgo(60),

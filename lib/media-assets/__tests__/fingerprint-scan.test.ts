@@ -1,5 +1,6 @@
 import sharp from "sharp";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { sha256Hex } from "@/lib/media-assets/fingerprint";
 import type { FakeDb } from "@/lib/supabase/__tests__/fake-admin";
 import { fakeMediaAdmin, PUBLIC_MEDIA } from "./fake-media-admin";
 
@@ -18,8 +19,13 @@ const BROKEN = `${PUBLIC_MEDIA}broken.webp`;
 const UNREACHABLE = `${PUBLIC_MEDIA}gone.webp`;
 const day = (n: number) => new Date(Date.UTC(2026, 0, 1 + n)).toISOString();
 
+const KNOWN_ORIGINAL = "a".repeat(64);
+const REIMPORTED = { content_sha256: "b".repeat(64), dhash: "fedcba9876543210", fingerprinted_at: day(40) };
+
 let db: FakeDb;
+let whileReading: (url: string) => void = () => {};
 const fetchMaster = vi.fn(async (url: string) => {
+  whileReading(url);
   if (url === BROKEN) return Buffer.from("these bytes are not a picture");
   if (url === UNREACHABLE) throw new Error("its address answered 404");
   return WEBP;
@@ -27,14 +33,16 @@ const fetchMaster = vi.fn(async (url: string) => {
 
 beforeEach(() => {
   fetchMaster.mockClear();
+  whileReading = () => {};
   db = {
     media_assets: [
-      { id: "broken", kind: "image", hosted_url: BROKEN, fingerprinted_at: null, created_at: day(0) },
-      { id: "gone", kind: "image", hosted_url: UNREACHABLE, fingerprinted_at: null, created_at: day(1) },
+      { id: "broken", kind: "image", hosted_url: BROKEN, content_sha256: null, fingerprinted_at: null, created_at: day(0) },
+      { id: "gone", kind: "image", hosted_url: UNREACHABLE, content_sha256: null, fingerprinted_at: null, created_at: day(1) },
       ...Array.from({ length: 28 }, (_, i) => ({
         id: `img-${i}`,
         kind: "image",
         hosted_url: `${PUBLIC_MEDIA}img-${i}.webp`,
+        content_sha256: i === 1 ? KNOWN_ORIGINAL : null,
         fingerprinted_at: null,
         created_at: day(2 + i),
       })),
@@ -76,14 +84,23 @@ describe("scanFingerprints", () => {
     expect(fetchMaster).not.toHaveBeenCalledWith(`${PUBLIC_MEDIA}done.webp`);
   });
 
-  it("is harmless when two scans overlap", async () => {
-    const [a, b] = await Promise.all([scanFingerprints({ fetchMaster }), scanFingerprints({ fetchMaster })]);
-    expect(a.scanned + b.scanned).toBeGreaterThanOrEqual(25);
-    expect(db.media_assets.filter((r) => r.kind === "image" && r.hosted_url && !r.fingerprinted_at).length).toBeLessThan(30);
-    const dhashes = new Set(
-      db.media_assets.filter((r) => String(r.id).startsWith("img-") && r.dhash).map((r) => r.dhash),
-    );
-    expect(dhashes.size).toBe(1);
+  it("fills an empty content fingerprint from the stored file's bytes, and never overwrites one already there", async () => {
+    await scanFingerprints({ fetchMaster });
+
+    expect(row("img-0").content_sha256).toBe(sha256Hex(WEBP));
+    expect(row("broken").content_sha256).toBe(sha256Hex(Buffer.from("these bytes are not a picture")));
+    expect(row("gone").content_sha256).toBeNull();
+    expect(row("img-1")).toMatchObject({ content_sha256: KNOWN_ORIGINAL, dhash: expect.stringMatching(/^[0-9a-f]{16}$/) });
+  });
+
+  it("keeps what a re-import wrote while the scan was still reading the old file", async () => {
+    whileReading = (url) => {
+      if (url.endsWith("/img-0.webp")) Object.assign(row("img-0"), REIMPORTED);
+    };
+    await scanFingerprints({ fetchMaster });
+
+    expect(row("img-0")).toMatchObject(REIMPORTED);
+    expect(row("img-2").content_sha256).toBe(sha256Hex(WEBP));
   });
 });
 

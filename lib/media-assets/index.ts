@@ -286,19 +286,19 @@ export async function patchMediaAssetHosted(
   return data as MediaAsset;
 }
 
-export async function listImagesToFingerprint(
-  limit: number,
-): Promise<Array<{ id: string; hosted_url: string }>> {
+export type ImageToFingerprint = { id: string; hosted_url: string; content_sha256: string | null };
+
+export async function listImagesToFingerprint(limit: number): Promise<ImageToFingerprint[]> {
   const { data, error } = await admin()
     .from("media_assets")
-    .select("id, hosted_url")
+    .select("id, hosted_url, content_sha256")
     .eq("kind", "image")
     .not("hosted_url", "is", null)
     .is("fingerprinted_at", null)
     .order("created_at", { ascending: true })
     .limit(limit);
   if (error) throw new Error(error.message);
-  return (data ?? []) as Array<{ id: string; hosted_url: string }>;
+  return (data ?? []) as ImageToFingerprint[];
 }
 
 export async function countImagesToFingerprint(): Promise<number> {
@@ -312,11 +312,23 @@ export async function countImagesToFingerprint(): Promise<number> {
   return count ?? 0;
 }
 
-export async function recordFingerprint(id: string, dhash: string | null): Promise<void> {
+export async function recordFingerprint(
+  id: string,
+  { dhash, contentSha256 }: { dhash: string | null; contentSha256: string | null },
+): Promise<void> {
+  if (contentSha256) {
+    const { error } = await admin()
+      .from("media_assets")
+      .update({ content_sha256: contentSha256 })
+      .eq("id", id)
+      .is("content_sha256", null);
+    if (error) throw new Error(error.message);
+  }
   const { error } = await admin()
     .from("media_assets")
     .update({ dhash, fingerprinted_at: new Date().toISOString() })
-    .eq("id", id);
+    .eq("id", id)
+    .is("fingerprinted_at", null);
   if (error) throw new Error(error.message);
 }
 

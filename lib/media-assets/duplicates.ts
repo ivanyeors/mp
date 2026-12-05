@@ -23,15 +23,7 @@ function pixelDistance(a: DuplicateCandidate, b: DuplicateCandidate): number | n
 }
 
 export function isSameFile(a: DuplicateCandidate, b: DuplicateCandidate): boolean {
-  if (a.kind !== b.kind) return false;
-  if (a.content_sha256 && a.content_sha256 === b.content_sha256) return true;
-  return (
-    pixelDistance(a, b) === 0 &&
-    a.width != null &&
-    a.height != null &&
-    a.width === b.width &&
-    a.height === b.height
-  );
+  return a.kind === b.kind && a.content_sha256 != null && a.content_sha256 === b.content_sha256;
 }
 
 export function looksAlike(a: DuplicateCandidate, b: DuplicateCandidate): boolean {

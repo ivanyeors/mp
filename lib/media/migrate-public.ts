@@ -14,8 +14,14 @@ export const LANDING_PUBLIC_DEFAULTS: Array<{ slotKey: string; publicPath: strin
 
 export const DEFERRED_PUBLIC_PATHS: Array<{ publicPath: string; reason: string }> = [];
 
+const PUBLIC_PATH_TAG_PREFIX = "public:";
+
 export function publicPathTag(publicPath: string): string {
-  return `public:${normalizePublicPath(publicPath).toLowerCase()}`;
+  return `${PUBLIC_PATH_TAG_PREFIX}${normalizePublicPath(publicPath).toLowerCase()}`;
+}
+
+export function isPublicPathTag(tag: string): boolean {
+  return tag.startsWith(PUBLIC_PATH_TAG_PREFIX);
 }
 
 export function normalizePublicPath(publicPath: string): string {
@@ -165,7 +171,7 @@ export function indexAssetsByPublicTag(
   for (const a of assets) {
     if (!a.hosted_url) continue;
     for (const tag of a.tags ?? []) {
-      if (!tag.startsWith("public:")) continue;
+      if (!isPublicPathTag(tag)) continue;
       map.set(tag, {
         id: a.id,
         hosted_url: a.hosted_url,

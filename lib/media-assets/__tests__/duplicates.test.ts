@@ -1,9 +1,11 @@
+import sharp from "sharp";
 import { describe, expect, it } from "vitest";
 import {
   findDuplicateGroups,
   suggestKeeper,
   type DuplicateCandidate,
 } from "@/lib/media-assets/duplicates";
+import { dhashDistance, dhashOf, sha256Hex } from "@/lib/media-assets/fingerprint";
 
 const BASE = "0000000000000000";
 
@@ -42,19 +44,39 @@ describe("findDuplicateGroups: Same file", () => {
     ]);
   });
 
-  it("groups dHash distance 0 as Same file only when width and height match", () => {
+  it("is equal content fingerprints only: dHash distance 0 at the same size is Looks alike", () => {
     const a = candidate({ dhash: BASE, width: 1200, height: 800 });
     const b = candidate({ dhash: BASE, width: 1200, height: 800 });
     expect(findDuplicateGroups([a, b])).toEqual([
-      { kind: "same", assetIds: [a.id, b.id], suggestedKeeperId: expect.any(String) },
+      { kind: "alike", assetIds: [a.id, b.id], suggestedKeeperId: a.id },
     ]);
+
+    const differentFiles = candidate({ content_sha256: sha("1"), dhash: BASE });
+    const samePixelsOtherFile = candidate({ content_sha256: sha("2"), dhash: BASE });
+    expect(findDuplicateGroups([differentFiles, samePixelsOtherFile])[0].kind).toBe("alike");
 
     const resized = candidate({ dhash: BASE, width: 600, height: 400 });
     expect(findDuplicateGroups([a, resized])[0].kind).toBe("alike");
+  });
 
-    const unknownSize = candidate({ dhash: BASE, width: null, height: null });
-    const alsoUnknown = candidate({ dhash: BASE, width: null, height: null });
-    expect(findDuplicateGroups([unknownSize, alsoUnknown])[0].kind).toBe("alike");
+  it("calls two pictures of one shape in different colours Looks alike, not Same file, though their dHash is equal", async () => {
+    const shape = (fill: string) =>
+      sharp(
+        Buffer.from(
+          `<svg xmlns="http://www.w3.org/2000/svg" width="360" height="240"><rect width="360" height="240" fill="#ffffff"/><rect x="120" y="60" width="160" height="120" fill="${fill}" shape-rendering="crispEdges"/></svg>`,
+        ),
+      )
+        .png()
+        .toBuffer();
+    const [navy, maroon] = await Promise.all([shape("#1f2a44"), shape("#5a1e2b")]);
+    expect(dhashDistance(await dhashOf(navy), await dhashOf(maroon))).toBe(0);
+
+    const a = candidate({ content_sha256: sha256Hex(navy), dhash: await dhashOf(navy), width: 360, height: 240 });
+    const b = candidate({ content_sha256: sha256Hex(maroon), dhash: await dhashOf(maroon), width: 360, height: 240 });
+    expect(a.content_sha256).not.toBe(b.content_sha256);
+    expect(findDuplicateGroups([a, b])).toEqual([
+      { kind: "alike", assetIds: [a.id, b.id], suggestedKeeperId: a.id },
+    ]);
   });
 
   it("never groups assets of different kinds", () => {

@@ -2,11 +2,13 @@
 -- (PRD-media-library-redesign slice 02). Additive only: three nullable
 -- columns and one index. No existing row changes.
 --
--- content_sha256: the SHA-256 of the original file's bytes, lower-case hex.
--- An upload hashes the file in the browser before any resize; a Drive import
--- takes Drive's sha256Checksum. Unknown (null) for Assets made before this,
--- and for Google Docs files, which Drive gives no checksum. Not unique: the
--- library already holds copies, and a Staff member can upload one on purpose.
+-- content_sha256: the SHA-256 of the original file when known, else of the
+-- stored file, lower-case hex. An upload hashes the bytes it receives (or
+-- takes the browser's hash of the original); a Drive import takes Drive's
+-- sha256Checksum; the scan fills it from the stored file of an older image
+-- where it is null, never overwriting one. Null for Google Docs files, which
+-- Drive gives no checksum, and for Assets the scan has not reached. Not
+-- unique: the library already holds copies, and Staff can upload one on purpose.
 --
 -- dhash: a 64-bit difference hash of the stored image's orientation-corrected
 -- pixels, 16 lower-case hex characters, computed on the server for every image

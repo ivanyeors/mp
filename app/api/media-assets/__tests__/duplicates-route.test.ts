@@ -25,7 +25,7 @@ beforeEach(() => {
 });
 
 describe("GET /api/media-assets/duplicates on the sample library", () => {
-  it("finds the same-file pair by hash, the same-pixels pair and the looks-alike trio, and counts the unscanned image", async () => {
+  it("finds the same-file pair, calls the same-pixels pair and the trio Looks alike, and counts the unscanned image", async () => {
     const res = await GET();
     expect(res.status).toBe(200);
     const body = (await res.json()) as {
@@ -38,7 +38,7 @@ describe("GET /api/media-assets/duplicates on the sample library", () => {
       .sort((a, b) => a.assetIds[0].localeCompare(b.assetIds[0]));
     expect(groups).toEqual([
       { kind: "same", assetIds: [id(1), id(2)], suggestedKeeperId: id(1) },
-      { kind: "same", assetIds: [id(3), id(4)], suggestedKeeperId: id(3) },
+      { kind: "alike", assetIds: [id(3), id(4)], suggestedKeeperId: id(3) },
       { kind: "alike", assetIds: [id(5), id(6), id(7)], suggestedKeeperId: id(5) },
     ]);
     expect(body.unscanned).toBe(1);

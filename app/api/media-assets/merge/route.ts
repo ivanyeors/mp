@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/auth/admin";
-import { invalidateTag } from "@/lib/cache/invalidate";
 import { MergeRequestError, mergeMediaAssets } from "@/lib/media-assets/merge";
+import { invalidateReplaceEverywhereCaches } from "@/lib/media/replace-caches";
 
 export const runtime = "nodejs";
 export const maxDuration = 300;
@@ -18,9 +18,7 @@ export async function POST(req: Request) {
   }
 
   try {
-    const { results } = await mergeMediaAssets(body);
-    invalidateTag("site-settings");
-    invalidateTag("locations");
+    const { results } = await mergeMediaAssets(body).finally(invalidateReplaceEverywhereCaches);
     return NextResponse.json({ ok: true, results });
   } catch (err) {
     if (err instanceof MergeRequestError) {

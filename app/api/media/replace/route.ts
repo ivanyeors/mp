@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
-import { invalidateTag } from "@/lib/cache/invalidate";
 import { requireAdmin } from "@/lib/auth/admin";
 import { runReplaceEverywhere, type ReplaceInput } from "@/lib/media/replace";
+import { invalidateReplaceEverywhereCaches } from "@/lib/media/replace-caches";
 
 export const runtime = "nodejs";
 
@@ -35,9 +35,7 @@ export async function POST(req: Request) {
       newAssetId: typeof newAssetId === "string" ? newAssetId : null,
     };
 
-    const summary = await runReplaceEverywhere(input);
-    invalidateTag("site-settings");
-    invalidateTag("locations");
+    const summary = await runReplaceEverywhere(input).finally(invalidateReplaceEverywhereCaches);
     return NextResponse.json({ ok: true, summary });
   } catch (err) {
     return NextResponse.json(
