@@ -15,6 +15,7 @@ const revokePreviews = (items: readonly UploadItem[]) => {
 
 export function useUploadQueue({ onUploaded }: { onUploaded: (asset: UploadedImage) => void }) {
   const [items, setItems] = useState<UploadItem[]>([]);
+  const [collapsed, setCollapsed] = useState(false);
   const current = useRef<UploadItem[]>([]);
   const hashing = useRef(false);
   const seq = useRef(0);
@@ -36,6 +37,7 @@ export function useUploadQueue({ onUploaded }: { onUploaded: (asset: UploadedIma
     });
     commit((all) => queue.settle(all, item.id, outcome));
     if (outcome.kind === "uploaded") onUploaded(outcome.asset);
+    if (outcome.kind === "duplicate") setCollapsed(false);
     startReady();
   };
 
@@ -77,6 +79,8 @@ export function useUploadQueue({ onUploaded }: { onUploaded: (asset: UploadedIma
   return {
     items,
     attachPanel,
+    collapsed,
+    setCollapsed,
     add(files: readonly File[], folderId: string | null) {
       const { images, skipped } = queue.splitImages(files);
       if (skipped > 0) toast.warning(queue.notImagesMessage(skipped));
@@ -87,6 +91,7 @@ export function useUploadQueue({ onUploaded }: { onUploaded: (asset: UploadedIma
         folderId,
         previewUrl: URL.createObjectURL(file),
       }));
+      if (current.current.every(queue.isFinished)) setCollapsed(false);
       commit((all) => queue.enqueue(all, uploads));
       run();
     },
@@ -264,8 +269,7 @@ export function UploadQueuePanel({
   queue: UploadQueue;
   onUseExisting: (asset: UploadedImage) => void;
 }) {
-  const { items, attachPanel } = q;
-  const [collapsed, setCollapsed] = useState(false);
+  const { items, attachPanel, collapsed, setCollapsed } = q;
   const listId = useId();
   if (items.length === 0) return null;
   const anyFinished = items.some(queue.isFinished);
@@ -309,7 +313,15 @@ export function UploadQueuePanel({
           <li key={item.id} data-status={item.status} className="flex gap-3 px-4 py-3">
             <span className="relative flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-md border bg-muted">
               {item.previewUrl ? (
-                <Image src={item.previewUrl} alt="" fill unoptimized sizes="2.5rem" className="object-cover" />
+                <Image
+                  src={item.previewUrl}
+                  alt=""
+                  fill
+                  unoptimized
+                  draggable={false}
+                  sizes="2.5rem"
+                  className="object-cover"
+                />
               ) : (
                 <ImageIcon className="size-4 text-muted-foreground" aria-hidden />
               )}

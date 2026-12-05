@@ -335,8 +335,7 @@ describe("adding many files to the library", () => {
   it("folds down to its header and back, still counting and announcing while folded", async () => {
     answer = (form, call) => (call === 1 ? { status: 500, body: { error: "Storage is full" } } : uploaded(form));
     await mount(<MediaPage initialData={seeded} />);
-    await drop([image("first.png")]);
-    await allSettled();
+    fire(zone(), "drop", dragFiles([image("first.png"), image("second.png")]));
     expect(toggle()!.getAttribute("aria-label")).toBe("Hide uploads");
     expect(toggle()!.getAttribute("aria-expanded")).toBe("true");
     const list = panel()!.querySelector("ul")!;
@@ -347,18 +346,58 @@ describe("adding many files to the library", () => {
     expect(toggle()!.getAttribute("aria-label")).toBe("Show uploads");
     expect(toggle()!.getAttribute("aria-expanded")).toBe("false");
     expect(panel()!.querySelector("ul")!.hidden).toBe(true);
-    expect(heading()).toBe("1 failed");
-    expect(panel()!.querySelector('[role="status"]')!.textContent).toBe("first.png: Storage is full.");
+    expect(heading()).toBe("Uploading · 0 of 2 finished");
 
-    await drop([image("second.png")]);
-    expect(heading()).toBe("Uploading · 1 of 2 finished");
     await allSettled();
     expect(heading()).toBe("1 uploaded · 1 failed");
+    expect(panel()!.querySelector('[role="status"]')!.textContent).toBe("first.png: Storage is full.");
     expect(panel()!.querySelector("ul")!.hidden).toBe(true);
 
     act(() => toggle()!.click());
     expect(toggle()!.getAttribute("aria-expanded")).toBe("true");
     expect(panel()!.querySelector("ul")!.hidden).toBe(false);
+  });
+
+  it("keeps its own previews from being dragged back onto the grid", async () => {
+    await mount(<MediaPage initialData={seeded} />);
+    await drop([image("one.png"), image("two.png")]);
+    await allSettled();
+    const previews = [...panel()!.querySelectorAll("img")];
+    expect(previews).toHaveLength(2);
+    expect(previews.map((img) => img.getAttribute("draggable"))).toEqual(["false", "false"]);
+  });
+
+  it("opens again for a new batch after being folded and cleared, but stays folded for files added mid-batch", async () => {
+    await mount(<MediaPage initialData={seeded} />);
+    fire(zone(), "drop", dragFiles([image("first.png")]));
+    act(() => toggle()!.click());
+    expect(row("first.png")!.dataset.status).toMatch(/^(hashing|uploading)$/);
+    fire(zone(), "drop", dragFiles([image("second.png")]));
+    expect(toggle()!.getAttribute("aria-expanded")).toBe("false");
+    await allSettled();
+    expect(heading()).toBe("2 uploaded");
+    expect(toggle()!.getAttribute("aria-expanded")).toBe("false");
+
+    act(() => buttonByText("Clear finished", panel()!)!.click());
+    expect(panel()).toBeNull();
+    fire(zone(), "drop", dragFiles([image("next-batch.png")]));
+    expect(toggle()!.getAttribute("aria-expanded")).toBe("true");
+    expect(panel()!.querySelector("ul")!.hidden).toBe(false);
+    await allSettled();
+  });
+
+  it("opens when a folded upload turns out to be a duplicate that needs a decision", async () => {
+    answer = () => ({ status: 409, body: { error: "dup", duplicate: HERO } });
+    await mount(<MediaPage initialData={seeded} />);
+    fire(zone(), "drop", dragFiles([image("hero copy.png")]));
+    act(() => toggle()!.click());
+    expect(panel()!.querySelector("ul")!.hidden).toBe(true);
+
+    await allSettled();
+    expect(row("hero copy.png")!.dataset.status).toBe("duplicate");
+    expect(toggle()!.getAttribute("aria-expanded")).toBe("true");
+    expect(panel()!.querySelector("ul")!.hidden).toBe(false);
+    expect(buttonByText("Use existing", row("hero copy.png")!)).not.toBeNull();
   });
 
   it("frees every preview when the page goes away, and none before, even under StrictMode", async () => {
