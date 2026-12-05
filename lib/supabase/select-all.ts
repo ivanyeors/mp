@@ -17,7 +17,7 @@ export async function selectAll<T>(query: () => Pageable<T>): Promise<T[]> {
   }
 }
 
-const IN_CHUNK = 100;
+export const IN_CHUNK = 100;
 
 export async function selectAllIn<T, K extends string | number>(
   ids: readonly K[],

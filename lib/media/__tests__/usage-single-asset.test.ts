@@ -163,6 +163,20 @@ describe("single-asset usage equals the full scan", () => {
     }
   });
 
+  it("fails closed when the full-scan fallback cannot read the table either", async () => {
+    const { assets, tables } = makeUsageFixture(707, { assetCount: 8, rowsPerTable: 8 });
+    h.client = createFakeSupabase(tables, { failTables: ["item_overlay_mappings"] }).client;
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      await expect(listAssetUsages(assets[1])).rejects.toThrow(
+        "Could not read item_overlay_mappings to check where media is used",
+      );
+      expect(warn).toHaveBeenCalled();
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
   it("resolves a URL-only ref (delete precheck) exactly like the full scan", async () => {
     const { tables, rows } = makeUsageFixture(606, { assetCount: 16, rowsPerTable: 16 });
     const fake = createFakeSupabase(tables);

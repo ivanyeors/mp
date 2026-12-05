@@ -1,4 +1,5 @@
 import { getSlideMediaMap, SLIDE_PUBLIC_PATHS } from "@/lib/media/slide-media";
+import { selectAll, type Pageable } from "@/lib/supabase/select-all";
 
 export type ImageUsageEntry = {
   type:
@@ -716,6 +717,21 @@ const CONSUMER_SELECT: Record<ConsumerTable, string> = {
   email_campaigns: "id, name, content",
 };
 
+const CONSUMER_ORDER: Record<ConsumerTable, string> = {
+  blog_posts: "id",
+  site_settings: "key",
+  landing_sections: "id",
+  slide_in_sections: "id",
+  product_images: "id",
+  product_variants: "id",
+  categories: "id",
+  partners: "id",
+  partners_page: "id",
+  item_overlay_mappings: "item_id",
+  items: "id",
+  email_campaigns: "id",
+};
+
 export type UsagePredicateTerm = { column: string; op: "eq" | "ilike"; value: string };
 
 const equals = (column: string, value: string): UsagePredicateTerm => ({
@@ -813,21 +829,18 @@ export function usageOrFilter(terms: UsagePredicateTerm[]): string {
   return terms.map((t) => `${t.column}.${t.op}.${orTermValue(t.value)}`).join(",");
 }
 
-type ConsumerQuery = PromiseLike<{ data: unknown[] | null; error: unknown }>;
-
-type FilterableQuery = {
-  or(filters: string): FilterableQuery;
-  filter(column: string, operator: string, value: unknown): FilterableQuery;
+type ConsumerQuery = {
+  or(filters: string): ConsumerQuery;
+  filter(column: string, operator: string, value: unknown): ConsumerQuery;
+  order(column: string): Pageable<unknown>;
 };
 
-function applyTerms(query: ConsumerQuery, terms: UsagePredicateTerm[]): ConsumerQuery {
-  if (terms.length === 0) return query;
-  const q = query as unknown as FilterableQuery;
-  const filtered =
-    terms.length === 1
-      ? q.filter(terms[0].column, terms[0].op, terms[0].value)
-      : q.or(usageOrFilter(terms));
-  return filtered as unknown as ConsumerQuery;
+function applyTerms(query: unknown, terms: UsagePredicateTerm[]): ConsumerQuery {
+  const q = query as ConsumerQuery;
+  if (terms.length === 0) return q;
+  return terms.length === 1
+    ? q.filter(terms[0].column, terms[0].op, terms[0].value)
+    : q.or(usageOrFilter(terms));
 }
 
 async function scanConsumer(
@@ -837,24 +850,25 @@ async function scanConsumer(
 ): Promise<unknown[]> {
   const terms = asset ? usagePredicateTerms(table, asset) : [];
   if (terms === null) return [];
+  const pages = (t: UsagePredicateTerm[]) => () => build(t).order(CONSUMER_ORDER[table]);
 
   if (terms.length > 0) {
-    let failure: unknown = null;
     try {
-      const res = await build(terms);
-      if (!res.error) return res.data ?? [];
-      failure = res.error;
-    } catch (err) {
-      failure = err;
+      return await selectAll(pages(terms));
+    } catch (failure) {
+      console.warn(
+        `[image-usages] usage predicate rejected for ${table}, falling back to full scan`,
+        failure,
+      );
     }
-    console.warn(
-      `[image-usages] usage predicate rejected for ${table}, falling back to full scan`,
-      failure,
-    );
   }
 
-  const res = await build([]);
-  return res.data ?? [];
+  try {
+    return await selectAll(pages([]));
+  } catch (err) {
+    const reason = err instanceof Error ? err.message : String(err);
+    throw new Error(`Could not read ${table} to check where media is used: ${reason}`);
+  }
 }
 
 type OverlayRow = {
@@ -978,10 +992,14 @@ export async function listAssetUsages(asset: AssetRef): Promise<ImageUsageEntry[
   return resolveUsages(asset, rows);
 }
 
+export async function buildUsageIndex(assets: AssetRef[]): Promise<ReturnType<typeof indexUsages>> {
+  const rows = await fetchConsumerRows();
+  rows.slideMedia = slideMediaRowsFromMap();
+  return indexUsages(assets, rows);
+}
+
 export async function buildUsageMap(
   assets: AssetRef[],
 ): Promise<Record<string, ImageUsageEntry[]>> {
-  const rows = await fetchConsumerRows();
-  rows.slideMedia = slideMediaRowsFromMap();
-  return indexUsages(assets, rows).byUrl;
+  return (await buildUsageIndex(assets)).byUrl;
 }
