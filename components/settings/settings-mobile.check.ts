@@ -104,11 +104,12 @@ assert.match(customers, /overflow-x-auto/);
 
 const results = read("app/[lang]/settings/results/results-client.tsx");
 const orders = read("app/[lang]/settings/orders/orders-client.tsx");
-const media = read("app/[lang]/settings/media/media-client.tsx");
+const mediaGrid = read("app/[lang]/settings/media/library/asset-grid.tsx");
 assert.doesNotMatch(results, /opacity-0 group-hover:opacity-100/);
 assert.match(results, /min-h-11 min-w-11/);
 assert.match(orders, /grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-row/);
 assert.match(orders, /w-full sm:w-40/);
-assert.match(media, /opacity-100 sm:opacity-0 sm:group-hover:opacity-100/);
+assert.match(mediaGrid, /opacity-100 sm:opacity-0 sm:group-hover:opacity-100/);
+assert.match(mediaGrid, /sm:group-focus-within:opacity-100/, "media card actions must show on keyboard focus too");
 
 console.log("settings-mobile.check.ts: ok");
