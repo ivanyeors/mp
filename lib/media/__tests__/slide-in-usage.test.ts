@@ -22,8 +22,8 @@ describe("sub page images in the Media library", () => {
   it("are Used, by published content and by drafts", () => {
     const usages = resolveUsages(asset, rows);
     expect(usages).toEqual([
-      { type: "slide_in_section", label: "Basic Mpillow · hero", ref_id: "s1" },
-      { type: "slide_in_section", label: "Mbolster · story", ref_id: "s2" },
+      { type: "slide_in_section", label: "Basic Mpillow · hero", ref_id: "s1", href: "/settings/page-builder?page=basic-mpillow" },
+      { type: "slide_in_section", label: "Mbolster · story", ref_id: "s2", href: "/settings/page-builder?page=mbolster" },
     ]);
     expect(indexUsages([asset], rows).byAssetId[asset.id]).toEqual(usages);
   });

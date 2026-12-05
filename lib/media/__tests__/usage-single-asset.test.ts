@@ -26,7 +26,7 @@ const ASSET: AssetRef = {
 function asFetched(rows: UsageConsumerRows): UsageConsumerRows {
   return {
     ...rows,
-    variants: (rows.variants ?? []).map((v) => ({ id: v.id, image_url: v.image_url })),
+    variants: (rows.variants ?? []).map((v) => ({ id: v.id, product_id: v.product_id, image_url: v.image_url })),
     orderItems: undefined,
   };
 }

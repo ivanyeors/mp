@@ -11,7 +11,7 @@ import {
 } from "@/lib/media-assets/library-view";
 
 export type MediaFolderRow = { id: string; name: string };
-export type UsageEntry = { type: string; label: string; ref_id: string };
+export type UsageEntry = { type: string; label: string; ref_id: string; href?: string };
 type UsageMap = Record<string, UsageEntry[]>;
 type UsageIndex = { byUrl: UsageMap; byAssetId: UsageMap };
 

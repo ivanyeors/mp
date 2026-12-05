@@ -8,8 +8,9 @@
 // is the hero's default picture, so the public landing page looks the same.
 // A draft blog post (not on the public blog) features one image, links another
 // in its body and embeds a Drive video by asset id, which is how a video with
-// no hosted URL counts as used. Two images have no alt text. Asset ids start
-// a0000000- (slice 02's duplicates fixture uses d0000000-).
+// no hosted URL counts as used. Two images have no alt text. Every other image
+// records the Owner as who added it. Asset ids start a0000000- (slice 02's
+// duplicates fixture uses d0000000-).
 
 const id = (n) => `a0000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const folderId = (n) => `a0000000-0000-4000-8000-f${String(n).padStart(11, "0")}`;
@@ -87,6 +88,7 @@ export default function media({ now }) {
       folder_id: folder?.id ?? null,
       tags,
       last_used_at: ago(used),
+      created_by: i % 2 === 0 ? "member-owner" : null,
       created_at: ago(days),
     }),
   );

@@ -9,12 +9,12 @@ import {
   hostPreviewImage,
   ingestImageAsset,
   removeStoredObject,
-  replaceHostedImage,
+  storeImageAtNewPath,
   storagePathFromHostedUrl,
   type IngestImageResult,
 } from "@/lib/media-assets/ingest";
-import { optimizedStorageName } from "@/lib/media-assets/optimize";
 import { sha256Hex } from "@/lib/media-assets/fingerprint";
+import type { ReplaceInput, ReplaceSummary } from "@/lib/media/replace";
 
 export type DriveFileMetaLike = Pick<
   DriveFileMeta,
@@ -60,9 +60,9 @@ export type ImportDriveDeps = {
     bytes: Buffer;
     originalName?: string;
   }) => Promise<{ publicUrl: string; storagePath: string }>;
-  replaceHostedImage: (opts: {
+  storeImageAtNewPath: (opts: {
     bytes: Buffer;
-    storagePath: string;
+    originalName?: string;
   }) => Promise<{
     publicUrl: string;
     storagePath: string;
@@ -95,17 +95,21 @@ export type ImportDriveDeps = {
       imported_at: string;
     },
   ) => Promise<MediaAsset>;
+  repointUses: (input: ReplaceInput) => Promise<ReplaceSummary>;
+  codeConfigUsesUrl: (url: string) => boolean;
 };
 
 async function defaultDeps(): Promise<ImportDriveDeps> {
   const registry = await import("@/lib/media-assets");
+  const { runReplaceEverywhere } = await import("@/lib/media/replace");
+  const { getSlideMediaMap } = await import("@/lib/media/slide-media");
   return {
     resolveUrl,
     downloadFile,
     downloadThumbnail,
     ingestImageAsset,
     hostPreviewImage,
-    replaceHostedImage,
+    storeImageAtNewPath,
     removeStoredObject,
     createMediaAsset: registry.createMediaAsset,
     getMediaAssetByDriveFileId: registry.getMediaAssetByDriveFileId,
@@ -113,6 +117,8 @@ async function defaultDeps(): Promise<ImportDriveDeps> {
     recordDriveProvenance: registry.recordDriveProvenance,
     getMediaAsset: registry.getMediaAsset,
     patchMediaAssetHosted: registry.patchMediaAssetHosted,
+    repointUses: runReplaceEverywhere,
+    codeConfigUsesUrl: (url) => Object.values(getSlideMediaMap()).some((slide) => slide.src === url),
   };
 }
 
@@ -208,10 +214,12 @@ export async function importFromDrive(
   }
 }
 
+export type ReimportResult = { asset: MediaAsset; repointed: ReplaceSummary | null; oldFileKept: boolean };
+
 export async function reimportImageFromDrive(
   assetId: string,
   deps?: ImportDriveDeps,
-): Promise<MediaAsset> {
+): Promise<ReimportResult> {
   const d = deps ?? (await defaultDeps());
   const asset = await d.getMediaAsset(assetId);
   if (!asset) throw new ImportDriveError("not_found", "Asset not found");
@@ -222,22 +230,34 @@ export async function reimportImageFromDrive(
     );
   }
 
+  const oldUrl = asset.hosted_url;
   const bytes = await d.downloadFile(asset.drive_file_id);
-  const storagePath =
-    (asset.hosted_url && storagePathFromHostedUrl(asset.hosted_url)) ||
-    optimizedStorageName(asset.name);
-
-  const hosted = await d.replaceHostedImage({ bytes, storagePath });
+  const stored = await d.storeImageAtNewPath({ bytes, originalName: asset.name });
   const now = new Date().toISOString();
-  return d.patchMediaAssetHosted(assetId, {
-    hosted_url: hosted.publicUrl,
-    mime_type: hosted.mimeType,
-    byte_size: hosted.byteSize,
-    width: hosted.width,
-    height: hosted.height,
-    content_sha256: sha256Hex(bytes),
-    dhash: hosted.dhash,
-    fingerprinted_at: now,
-    imported_at: now,
-  });
+  let updated: MediaAsset;
+  try {
+    updated = await d.patchMediaAssetHosted(assetId, {
+      hosted_url: stored.publicUrl,
+      mime_type: stored.mimeType,
+      byte_size: stored.byteSize,
+      width: stored.width,
+      height: stored.height,
+      content_sha256: sha256Hex(bytes),
+      dhash: stored.dhash,
+      fingerprinted_at: now,
+      imported_at: now,
+    });
+  } catch (err) {
+    await d.removeStoredObject(stored.storagePath).catch(() => undefined);
+    throw err;
+  }
+
+  if (!oldUrl || oldUrl === stored.publicUrl) return { asset: updated, repointed: null, oldFileKept: false };
+
+  // ponytail: not one transaction; a failed repoint throws before the old file goes, so no use is left on a missing file. Upgrade: one database function for row, uses and delete.
+  const repointed = await d.repointUses({ oldUrl, newUrl: stored.publicUrl, oldAssetId: null, newAssetId: null });
+  const oldPath = storagePathFromHostedUrl(oldUrl);
+  const removable = oldPath && oldPath !== stored.storagePath && !d.codeConfigUsesUrl(oldUrl) ? oldPath : null;
+  if (removable) await d.removeStoredObject(removable);
+  return { asset: updated, repointed, oldFileKept: removable == null };
 }

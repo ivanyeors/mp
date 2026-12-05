@@ -5,6 +5,8 @@ import { invalidateReplaceEverywhereCaches } from "@/lib/media/replace-caches";
 
 export const runtime = "nodejs";
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 export async function POST(req: Request) {
   const denied = await requireAdmin("media");
   if (denied) return denied;
@@ -18,21 +20,23 @@ export async function POST(req: Request) {
       newAssetId?: string | null;
     };
 
-    if (!oldUrl || typeof oldUrl !== "string") {
-      return NextResponse.json({ error: "Missing or invalid 'oldUrl'" }, { status: 400 });
+    const ids =
+      typeof oldAssetId === "string" && UUID.test(oldAssetId) && typeof newAssetId === "string" && UUID.test(newAssetId)
+        ? { oldAssetId, newAssetId }
+        : null;
+    const urls = typeof oldUrl === "string" && oldUrl && typeof newUrl === "string" && newUrl ? { oldUrl, newUrl } : null;
+    if (!urls && !ids) {
+      return NextResponse.json({ error: "Send 'oldUrl' and 'newUrl', or 'oldAssetId' and 'newAssetId'" }, { status: 400 });
     }
-    if (!newUrl || typeof newUrl !== "string") {
-      return NextResponse.json({ error: "Missing or invalid 'newUrl'" }, { status: 400 });
-    }
-    if (oldUrl === newUrl && (!oldAssetId || oldAssetId === newAssetId)) {
-      return NextResponse.json({ error: "oldUrl and newUrl are the same" }, { status: 400 });
+    if ((!urls || urls.oldUrl === urls.newUrl) && (!ids || ids.oldAssetId === ids.newAssetId)) {
+      return NextResponse.json({ error: "The old and new file are the same" }, { status: 400 });
     }
 
     const input: ReplaceInput = {
-      oldUrl,
-      newUrl,
-      oldAssetId: typeof oldAssetId === "string" ? oldAssetId : null,
-      newAssetId: typeof newAssetId === "string" ? newAssetId : null,
+      oldUrl: urls?.oldUrl ?? "",
+      newUrl: urls?.newUrl ?? "",
+      oldAssetId: ids?.oldAssetId ?? null,
+      newAssetId: ids?.newAssetId ?? null,
     };
 
     const summary = await runReplaceEverywhere(input).finally(invalidateReplaceEverywhereCaches);

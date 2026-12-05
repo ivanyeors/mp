@@ -6,6 +6,7 @@ import {
   MediaAssetInUseError,
   updateMediaAsset,
 } from "@/lib/media-assets";
+import { memberDisplayName } from "@/lib/staff/member-name";
 
 export const runtime = "nodejs";
 
@@ -20,7 +21,8 @@ export async function GET(
   try {
     const asset = await getMediaAsset(id);
     if (!asset) return NextResponse.json({ error: "Not found" }, { status: 404 });
-    return NextResponse.json({ ok: true, asset });
+    const addedBy = asset.created_by ? await memberDisplayName(asset.created_by) : null;
+    return NextResponse.json({ ok: true, asset, added_by: addedBy });
   } catch (err) {
     return NextResponse.json(
       { error: err instanceof Error ? err.message : "Failed to get asset" },

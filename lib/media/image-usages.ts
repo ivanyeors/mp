@@ -19,6 +19,7 @@ export type ImageUsageEntry = {
     | "email_campaign";
   label: string;
   ref_id: string;
+  href?: string;
 };
 
 export function usageBlocksDeletion(entry: Pick<ImageUsageEntry, "type">): boolean {
@@ -43,18 +44,25 @@ export type UsageConsumerRows = {
     product_id: string;
     url: string;
     media_asset_id?: string | null;
+    product_title?: string | null;
   }>;
   variants?: Array<{
     id: string;
     product_id?: string;
     image_url: string | null;
     media_asset_id?: string | null;
+    title?: string | null;
+    option1?: string | null;
+    option2?: string | null;
+    option3?: string | null;
+    product_title?: string | null;
   }>;
   categories?: Array<{
     id: string;
     slug: string;
     image_url: string | null;
     media_asset_id?: string | null;
+    content?: unknown;
   }>;
   partners?: Array<{
     id: string;
@@ -111,6 +119,112 @@ function getBlogTitle(content: unknown): string {
   }
   return "";
 }
+
+function localizedText(content: unknown, field: "title" | "name"): string | null {
+  if (!content || typeof content !== "object") return null;
+  const byLocale = content as Record<string, unknown>;
+  for (const locale of ["en-US", ...Object.keys(byLocale)]) {
+    const entry = byLocale[locale];
+    const value = entry && typeof entry === "object" ? (entry as Record<string, unknown>)[field] : null;
+    if (typeof value === "string" && value.trim()) return value.trim();
+  }
+  return null;
+}
+
+function humanizeSlug(slug: string): string {
+  const words = slug.replace(/[-_]+/g, " ").trim();
+  return words ? words.charAt(0).toUpperCase() + words.slice(1) : slug;
+}
+
+type Rows<K extends keyof UsageConsumerRows> = NonNullable<UsageConsumerRows[K]>[number];
+
+function variantLabel(v: Rows<"variants">): string {
+  const options = [v.option1, v.option2, v.option3].filter((o): o is string => !!o?.trim()).join(" / ");
+  const title = v.title?.trim() && !/^default( title)?$/i.test(v.title.trim()) ? v.title.trim() : null;
+  const option = options || title;
+  if (v.product_title) return option ? `${v.product_title} · ${option}` : v.product_title;
+  return option ?? `Variant ${v.id.slice(0, 8)}`;
+}
+
+const usageEntry = {
+  blog: (type: "blog_featured" | "blog_inline", blog: Rows<"blogs">, label: string): ImageUsageEntry => ({
+    type,
+    label,
+    ref_id: blog.id,
+    href: `/settings/blogs/${blog.id}`,
+  }),
+  landingSlot: (key: string): ImageUsageEntry => ({
+    type: "landing_slot",
+    label: SLOT_LABELS[key] ?? key,
+    ref_id: key,
+    href: "/settings/media?tab=landing",
+  }),
+  landingSection: (section: Rows<"landingSections">): ImageUsageEntry => ({
+    type: "landing_section",
+    label: humanizeSlug(section.slug),
+    ref_id: section.id,
+    href: "/settings/page-builder",
+  }),
+  slideInSection: (section: Rows<"slideInSections">): ImageUsageEntry => ({
+    type: "slide_in_section",
+    label: slideInUsageLabel(section),
+    ref_id: section.id,
+    href: `/settings/page-builder?page=${encodeURIComponent(section.page)}`,
+  }),
+  productImage: (img: Rows<"productImages">): ImageUsageEntry => ({
+    type: "product_image",
+    label: img.product_title || `Product ${img.product_id.slice(0, 8)}`,
+    ref_id: img.id,
+    href: `/settings/products/${img.product_id}`,
+  }),
+  variant: (v: Rows<"variants">): ImageUsageEntry => ({
+    type: "product_variant",
+    label: variantLabel(v),
+    ref_id: v.id,
+    ...(v.product_id ? { href: `/settings/products/${v.product_id}` } : {}),
+  }),
+  category: (c: Rows<"categories">): ImageUsageEntry => ({
+    type: "category",
+    label: localizedText(c.content, "name") ?? c.slug,
+    ref_id: c.id,
+    href: "/settings/products?tab=categories",
+  }),
+  partner: (p: Rows<"partners">): ImageUsageEntry => ({
+    type: "partner",
+    label: p.name,
+    ref_id: p.id,
+    href: "/settings/partners",
+  }),
+  partnersPage: (page: Rows<"partnersPages">): ImageUsageEntry => ({
+    type: "partners_page",
+    label: "Partners page",
+    ref_id: page.id,
+    href: "/settings/partners",
+  }),
+  itemOverlay: (m: Rows<"itemOverlays">): ImageUsageEntry => ({
+    type: "item_overlay",
+    label: m.item_name ? `Overlay: ${m.item_name}` : "Item overlay",
+    ref_id: String(m.item_id),
+    href: "/settings/inventory/configure?tab=visualize",
+  }),
+  item: (item: Rows<"items">): ImageUsageEntry => ({
+    type: "item_image",
+    label: item.name,
+    ref_id: String(item.id),
+    href: "/settings/inventory",
+  }),
+  slideMedia: (slide: Rows<"slideMedia">): ImageUsageEntry => ({
+    type: "slide_media",
+    label: slide.consumer ? `Slide (${slide.consumer})` : "Slide media",
+    ref_id: slide.publicPath,
+  }),
+  campaign: (c: Rows<"emailCampaigns">): ImageUsageEntry => ({
+    type: "email_campaign",
+    label: c.name,
+    ref_id: c.id,
+    href: `/settings/campaigns/${c.id}`,
+  }),
+};
 
 function refsMatch(
   asset: AssetRef,
@@ -175,7 +289,7 @@ export function resolveUsages(
   for (const blog of rows.blogs ?? []) {
     const label = getBlogTitle(blog.content) || blog.slug;
     if (refsMatch(asset, { url: blog.image_url, assetId: blog.media_asset_id })) {
-      usages.push({ type: "blog_featured", label, ref_id: blog.id });
+      usages.push(usageEntry.blog("blog_featured", blog, label));
     }
     const content = blog.content as Record<string, { body?: string }> | null;
     let inline = false;
@@ -196,7 +310,7 @@ export function resolveUsages(
       inline = true;
     }
     if (inline) {
-      usages.push({ type: "blog_inline", label, ref_id: blog.id });
+      usages.push(usageEntry.blog("blog_inline", blog, label));
     }
   }
 
@@ -205,13 +319,7 @@ export function resolveUsages(
 
     if (setting.key.endsWith("_asset_id")) {
       const baseKey = setting.key.slice(0, -"_asset_id".length);
-      if (setting.value === asset.id) {
-        usages.push({
-          type: "landing_slot",
-          label: SLOT_LABELS[baseKey] ?? baseKey,
-          ref_id: baseKey,
-        });
-      }
+      if (setting.value === asset.id) usages.push(usageEntry.landingSlot(baseKey));
       continue;
     }
 
@@ -220,114 +328,62 @@ export function resolveUsages(
       setting.value === asset.id ||
       (asset.hosted_url && setting.value.includes(asset.hosted_url))
     ) {
-      usages.push({
-        type: "landing_slot",
-        label: SLOT_LABELS[setting.key] ?? setting.key,
-        ref_id: setting.key,
-      });
+      usages.push(usageEntry.landingSlot(setting.key));
     }
   }
 
   for (const section of rows.landingSections ?? []) {
-    if (jsonRefsAsset(section.content, asset)) {
-      usages.push({
-        type: "landing_section",
-        label: section.slug,
-        ref_id: section.id,
-      });
-    }
+    if (jsonRefsAsset(section.content, asset)) usages.push(usageEntry.landingSection(section));
   }
 
   for (const section of rows.slideInSections ?? []) {
     if (jsonRefsAsset(section.content, asset) || jsonRefsAsset(section.draft_content, asset)) {
-      usages.push({ type: "slide_in_section", label: slideInUsageLabel(section), ref_id: section.id });
+      usages.push(usageEntry.slideInSection(section));
     }
   }
 
   for (const img of rows.productImages ?? []) {
     if (refsMatch(asset, { url: img.url, assetId: img.media_asset_id })) {
-      usages.push({
-        type: "product_image",
-        label: `Product ${img.product_id.slice(0, 8)}`,
-        ref_id: img.id,
-      });
+      usages.push(usageEntry.productImage(img));
     }
   }
 
   for (const v of rows.variants ?? []) {
     if (refsMatch(asset, { url: v.image_url, assetId: v.media_asset_id })) {
-      usages.push({
-        type: "product_variant",
-        label: `Variant ${v.id.slice(0, 8)}`,
-        ref_id: v.id,
-      });
+      usages.push(usageEntry.variant(v));
     }
   }
 
   for (const c of rows.categories ?? []) {
     if (refsMatch(asset, { url: c.image_url, assetId: c.media_asset_id })) {
-      usages.push({
-        type: "category",
-        label: c.slug,
-        ref_id: c.id,
-      });
+      usages.push(usageEntry.category(c));
     }
   }
 
   for (const p of rows.partners ?? []) {
     if (refsMatch(asset, { url: p.logo_url, assetId: p.media_asset_id })) {
-      usages.push({
-        type: "partner",
-        label: p.name,
-        ref_id: p.id,
-      });
+      usages.push(usageEntry.partner(p));
     }
   }
 
   for (const page of rows.partnersPages ?? []) {
-    if (jsonRefsAsset(page.content, asset)) {
-      usages.push({
-        type: "partners_page",
-        label: "Partners page",
-        ref_id: page.id,
-      });
-    }
+    if (jsonRefsAsset(page.content, asset)) usages.push(usageEntry.partnersPage(page));
   }
 
   for (const m of rows.itemOverlays ?? []) {
-    if (refsMatch(asset, { assetId: m.media_asset_id })) {
-      usages.push({
-        type: "item_overlay",
-        label: m.item_name ? `Overlay: ${m.item_name}` : "Item overlay",
-        ref_id: String(m.item_id),
-      });
-    }
+    if (refsMatch(asset, { assetId: m.media_asset_id })) usages.push(usageEntry.itemOverlay(m));
   }
 
   for (const item of rows.items ?? []) {
-    if (refsMatch(asset, { assetId: item.primary_media_asset_id })) {
-      usages.push({
-        type: "item_image",
-        label: item.name,
-        ref_id: String(item.id),
-      });
-    }
+    if (refsMatch(asset, { assetId: item.primary_media_asset_id })) usages.push(usageEntry.item(item));
   }
 
   for (const slide of rows.slideMedia ?? []) {
-    if (refsMatch(asset, { url: slide.src, assetId: slide.assetId })) {
-      usages.push({
-        type: "slide_media",
-        label: slide.consumer ? `Slide (${slide.consumer})` : "Slide media",
-        ref_id: slide.publicPath,
-      });
-    }
+    if (refsMatch(asset, { url: slide.src, assetId: slide.assetId })) usages.push(usageEntry.slideMedia(slide));
   }
 
   for (const c of rows.emailCampaigns ?? []) {
-    if (asset.id && campaignImageAssetIds(c.content).includes(asset.id)) {
-      usages.push({ type: "email_campaign", label: c.name, ref_id: c.id });
-    }
+    if (asset.id && campaignImageAssetIds(c.content).includes(asset.id)) usages.push(usageEntry.campaign(c));
   }
 
   return dedupe(usages);
@@ -541,7 +597,7 @@ export function indexUsages(
     const featured = new Set<AssetKey>();
     addExactId(index, blog.media_asset_id, featured);
     addExactUrl(index, blog.image_url, featured);
-    emit(featured, () => ({ type: "blog_featured", label: titleOf(), ref_id: blog.id }));
+    emit(featured, () => usageEntry.blog("blog_featured", blog, titleOf()));
 
     const inline = new Set<AssetKey>();
     const content = blog.content as Record<string, { body?: string }> | null;
@@ -557,7 +613,7 @@ export function indexUsages(
     for (const key of jsonKeys) {
       if (!featured.has(key)) inline.add(key);
     }
-    emit(inline, () => ({ type: "blog_inline", label: titleOf(), ref_id: blog.id }));
+    emit(inline, () => usageEntry.blog("blog_inline", blog, titleOf()));
   }
 
   for (const setting of rows.settings ?? []) {
@@ -567,11 +623,7 @@ export function indexUsages(
       const baseKey = setting.key.slice(0, -"_asset_id".length);
       const keys = new Set<AssetKey>();
       addExactId(index, setting.value, keys);
-      emit(keys, () => ({
-        type: "landing_slot",
-        label: SLOT_LABELS[baseKey] ?? baseKey,
-        ref_id: baseKey,
-      }));
+      emit(keys, () => usageEntry.landingSlot(baseKey));
       continue;
     }
 
@@ -579,99 +631,79 @@ export function indexUsages(
     addExactUrl(index, setting.value, keys);
     addExactId(index, setting.value, keys);
     addSubstringMatches(index, setting.value, keys, false);
-    emit(keys, () => ({
-      type: "landing_slot",
-      label: SLOT_LABELS[setting.key] ?? setting.key,
-      ref_id: setting.key,
-    }));
+    emit(keys, () => usageEntry.landingSlot(setting.key));
   }
 
   for (const section of rows.landingSections ?? []) {
     const keys = new Set<AssetKey>();
     collectJsonRefKeys(section.content, index, keys);
-    emit(keys, () => ({ type: "landing_section", label: section.slug, ref_id: section.id }));
+    emit(keys, () => usageEntry.landingSection(section));
   }
 
   for (const section of rows.slideInSections ?? []) {
     const keys = new Set<AssetKey>();
     collectJsonRefKeys(section.content, index, keys);
     collectJsonRefKeys(section.draft_content, index, keys);
-    emit(keys, () => ({ type: "slide_in_section", label: slideInUsageLabel(section), ref_id: section.id }));
+    emit(keys, () => usageEntry.slideInSection(section));
   }
 
   for (const img of rows.productImages ?? []) {
     const keys = new Set<AssetKey>();
     addExactId(index, img.media_asset_id, keys);
     addExactUrl(index, img.url, keys);
-    emit(keys, () => ({
-      type: "product_image",
-      label: `Product ${img.product_id.slice(0, 8)}`,
-      ref_id: img.id,
-    }));
+    emit(keys, () => usageEntry.productImage(img));
   }
 
   for (const v of rows.variants ?? []) {
     const keys = new Set<AssetKey>();
     addExactId(index, v.media_asset_id, keys);
     addExactUrl(index, v.image_url, keys);
-    emit(keys, () => ({
-      type: "product_variant",
-      label: `Variant ${v.id.slice(0, 8)}`,
-      ref_id: v.id,
-    }));
+    emit(keys, () => usageEntry.variant(v));
   }
 
   for (const c of rows.categories ?? []) {
     const keys = new Set<AssetKey>();
     addExactId(index, c.media_asset_id, keys);
     addExactUrl(index, c.image_url, keys);
-    emit(keys, () => ({ type: "category", label: c.slug, ref_id: c.id }));
+    emit(keys, () => usageEntry.category(c));
   }
 
   for (const p of rows.partners ?? []) {
     const keys = new Set<AssetKey>();
     addExactId(index, p.media_asset_id, keys);
     addExactUrl(index, p.logo_url, keys);
-    emit(keys, () => ({ type: "partner", label: p.name, ref_id: p.id }));
+    emit(keys, () => usageEntry.partner(p));
   }
 
   for (const page of rows.partnersPages ?? []) {
     const keys = new Set<AssetKey>();
     collectJsonRefKeys(page.content, index, keys);
-    emit(keys, () => ({ type: "partners_page", label: "Partners page", ref_id: page.id }));
+    emit(keys, () => usageEntry.partnersPage(page));
   }
 
   for (const m of rows.itemOverlays ?? []) {
     const keys = new Set<AssetKey>();
     addExactId(index, m.media_asset_id, keys);
-    emit(keys, () => ({
-      type: "item_overlay",
-      label: m.item_name ? `Overlay: ${m.item_name}` : "Item overlay",
-      ref_id: String(m.item_id),
-    }));
+    emit(keys, () => usageEntry.itemOverlay(m));
   }
 
   for (const item of rows.items ?? []) {
     const keys = new Set<AssetKey>();
     addExactId(index, item.primary_media_asset_id, keys);
-    emit(keys, () => ({ type: "item_image", label: item.name, ref_id: String(item.id) }));
+    emit(keys, () => usageEntry.item(item));
   }
 
   for (const slide of rows.slideMedia ?? []) {
     const keys = new Set<AssetKey>();
     addExactId(index, slide.assetId, keys);
     addExactUrl(index, slide.src, keys);
-    emit(keys, () => ({
-      type: "slide_media",
-      label: slide.consumer ? `Slide (${slide.consumer})` : "Slide media",
-      ref_id: slide.publicPath,
-    }));
+    emit(keys, () => usageEntry.slideMedia(slide));
   }
 
   for (const c of rows.emailCampaigns ?? []) {
     const keys = new Set<AssetKey>();
     for (const id of campaignImageAssetIds(c.content)) addExactId(index, id, keys);
-    emit(keys, () => ({ type: "email_campaign", label: c.name, ref_id: c.id }));
+    emit(keys, () => usageEntry.campaign(c));
   }
 
   const byUrl: Record<string, ImageUsageEntry[]> = {};
@@ -707,9 +739,9 @@ const CONSUMER_SELECT: Record<ConsumerTable, string> = {
   site_settings: "key, value",
   landing_sections: "id, slug, content, draft_content",
   slide_in_sections: "id, page, slug, content, draft_content",
-  product_images: "id, product_id, url, media_asset_id",
-  product_variants: "id, image_url",
-  categories: "id, slug, image_url, media_asset_id",
+  product_images: "id, product_id, url, media_asset_id, products ( slug, content )",
+  product_variants: "id, product_id, image_url, title, option1, option2, option3, products ( slug, content )",
+  categories: "id, slug, content, image_url, media_asset_id",
   partners: "id, name, logo_url, media_asset_id",
   partners_page: "id, content",
   item_overlay_mappings: "item_id, media_asset_id, items ( name )",
@@ -871,11 +903,25 @@ async function scanConsumer(
   }
 }
 
+type Embedded<T> = T | T[] | null | undefined;
+
+function embeddedOne<T>(value: Embedded<T>): T | null {
+  return (Array.isArray(value) ? value[0] : value) ?? null;
+}
+
 type OverlayRow = {
   item_id: number;
   media_asset_id: string;
-  items: { name: string | null } | { name: string | null }[] | null;
+  items: Embedded<{ name: string | null }>;
 };
+
+type ProductEmbed = { products?: Embedded<{ slug: string | null; content: unknown }> };
+
+function withProductTitle<T extends ProductEmbed>(row: T): Omit<T, "products"> & { product_title: string | null } {
+  const { products, ...rest } = row;
+  const product = embeddedOne(products);
+  return { ...rest, product_title: product ? (localizedText(product.content, "title") ?? product.slug) : null };
+}
 
 async function fetchConsumerRows(asset: AssetRef | null = null): Promise<UsageConsumerRows> {
   const { supabaseAdmin } = await import("@/lib/supabase/server");
@@ -914,7 +960,13 @@ async function fetchConsumerRows(asset: AssetRef | null = null): Promise<UsageCo
       applyTerms(admin.from("product_images").select(CONSUMER_SELECT.product_images), t),
     ),
     scanConsumer("product_variants", asset, (t) =>
-      applyTerms(admin.from("product_variants").select(CONSUMER_SELECT.product_variants), t),
+      applyTerms(
+        admin
+          .from("product_variants")
+          .select(CONSUMER_SELECT.product_variants)
+          .not("image_url", "is", null),
+        t,
+      ),
     ),
     scanConsumer("categories", asset, (t) =>
       applyTerms(admin.from("categories").select(CONSUMER_SELECT.categories), t),
@@ -950,19 +1002,16 @@ async function fetchConsumerRows(asset: AssetRef | null = null): Promise<UsageCo
     settings: settings as UsageConsumerRows["settings"],
     landingSections: landingSections as UsageConsumerRows["landingSections"],
     slideInSections: slideInSections as UsageConsumerRows["slideInSections"],
-    productImages: productImages as UsageConsumerRows["productImages"],
-    variants: variants as UsageConsumerRows["variants"],
+    productImages: (productImages as Array<Rows<"productImages"> & ProductEmbed>).map(withProductTitle),
+    variants: (variants as Array<Rows<"variants"> & ProductEmbed>).map(withProductTitle),
     categories: categories as UsageConsumerRows["categories"],
     partners: partners as UsageConsumerRows["partners"],
     partnersPages: partnersPages as UsageConsumerRows["partnersPages"],
-    itemOverlays: (itemOverlays as OverlayRow[]).map((m) => {
-      const item = Array.isArray(m.items) ? m.items[0] : m.items;
-      return {
-        item_id: m.item_id,
-        media_asset_id: m.media_asset_id,
-        item_name: item?.name ?? null,
-      };
-    }),
+    itemOverlays: (itemOverlays as OverlayRow[]).map((m) => ({
+      item_id: m.item_id,
+      media_asset_id: m.media_asset_id,
+      item_name: embeddedOne(m.items)?.name ?? null,
+    })),
     items: items as UsageConsumerRows["items"],
     emailCampaigns: emailCampaigns as UsageConsumerRows["emailCampaigns"],
   };

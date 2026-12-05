@@ -1,7 +1,6 @@
 "use client";
 
-import { ArrowLeftRight, ExternalLink, Link as LinkIcon, MoreHorizontal, Trash2 } from "lucide-react";
-import { toast } from "sonner";
+import { ArrowLeftRight, Download, ExternalLink, Link as LinkIcon, MoreHorizontal, PanelRightOpen, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -12,15 +11,22 @@ import {
 } from "@/components/ui/dropdown-menu";
 import type { LibraryAsset } from "@/lib/media-assets/library-view";
 import { cn } from "@/lib/utils";
+import { assetUrl, copyAssetUrl, downloadAsset, hostedFile, openInDrive } from "./asset-file-actions";
 
 export type AssetActionHandlers = {
+  onOpen: (asset: LibraryAsset) => void;
   onReplace: (asset: LibraryAsset) => void;
   onDelete: (asset: LibraryAsset) => void;
 };
 
+export function canReplace(asset: Pick<LibraryAsset, "kind" | "hosted_url">): boolean {
+  return asset.kind === "image" ? Boolean(asset.hosted_url) : asset.kind !== "link";
+}
+
 export function AssetActionsMenu({
   asset,
   uses,
+  onOpen,
   onReplace,
   onDelete,
   appearance,
@@ -29,9 +35,6 @@ export function AssetActionsMenu({
   uses: number;
   appearance: "overlay" | "inline";
 }) {
-  const hostedImage = asset.kind === "image" && asset.hosted_url ? asset.hosted_url : null;
-  const hasLinks = Boolean(hostedImage || asset.drive_url);
-
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -45,30 +48,35 @@ export function AssetActionsMenu({
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-52">
-        {hostedImage && (
-          <DropdownMenuItem
-            onSelect={() => {
-              void navigator.clipboard.writeText(hostedImage);
-              toast.success("URL copied to clipboard");
-            }}
-          >
+        <DropdownMenuItem onSelect={() => onOpen(asset)}>
+          <PanelRightOpen aria-hidden />
+          Open
+        </DropdownMenuItem>
+        {hostedFile(asset) && (
+          <DropdownMenuItem onSelect={() => void downloadAsset(asset)}>
+            <Download aria-hidden />
+            Download
+          </DropdownMenuItem>
+        )}
+        {assetUrl(asset) && (
+          <DropdownMenuItem onSelect={() => copyAssetUrl(asset)}>
             <LinkIcon aria-hidden />
             Copy URL
           </DropdownMenuItem>
         )}
         {asset.drive_url && (
-          <DropdownMenuItem onSelect={() => window.open(asset.drive_url!, "_blank", "noopener,noreferrer")}>
+          <DropdownMenuItem onSelect={() => openInDrive(asset)}>
             <ExternalLink aria-hidden />
             Open in Drive
           </DropdownMenuItem>
         )}
-        {uses > 0 && hostedImage && (
+        {uses > 0 && canReplace(asset) && (
           <DropdownMenuItem onSelect={() => onReplace(asset)}>
             <ArrowLeftRight aria-hidden />
             Replace everywhere
           </DropdownMenuItem>
         )}
-        {hasLinks && <DropdownMenuSeparator />}
+        <DropdownMenuSeparator />
         <DropdownMenuItem variant="destructive" onSelect={() => onDelete(asset)}>
           <Trash2 aria-hidden />
           Delete

@@ -77,7 +77,7 @@ const EXTENSION_BY_MIME: Record<string, string> = {
 };
 const MEDIA_EXTENSION = /\.(webp|jpe?g|png|gif|avif|svg|heic|heif|tiff?|bmp|mp4|mov|webm|pdf)$/i;
 
-export function zipEntryNames(assets: MediaAsset[]): string[] {
+export function zipEntryNames(assets: Pick<MediaAsset, "name" | "mime_type">[]): string[] {
   const taken = new Set<string>();
   return assets.map((asset) => {
     const clean = asset.name.replace(/[/\\]/g, "").trim();

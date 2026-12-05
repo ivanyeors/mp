@@ -9,6 +9,7 @@ export function UsageIcon({ type }: { type: string }) {
     case "landing_section":
     case "slide_in_section":
     case "partners_page":
+    case "slide_media":
       return <LayoutDashboard className="h-3.5 w-3.5 shrink-0" aria-hidden />;
     case "email_campaign":
       return <Mail className="h-3.5 w-3.5 shrink-0" aria-hidden />;
@@ -30,6 +31,7 @@ const USAGE_TYPE_LABEL: Record<string, string> = {
   partners_page: "Partners page",
   item_overlay: "Item overlay",
   item_image: "Item image",
+  slide_media: "Product slide",
   email_campaign: "Email campaign",
 };
 

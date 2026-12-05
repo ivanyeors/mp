@@ -168,7 +168,10 @@ describe("buildUsageMap over the trimmed selects", () => {
       "slide_in_sections",
     ]);
     const variants = fake.log.find((q) => q.table === "product_variants");
-    expect(variants?.select).toBe("id, image_url");
+    expect(variants?.select).toBe(
+      "id, product_id, image_url, title, option1, option2, option3, products ( slug, content )",
+    );
+    expect(variants?.filters).toEqual(["not.image_url.is.null"]);
     const settings = fake.log.find((q) => q.table === "site_settings");
     expect(settings?.filters).toEqual(["key.like.landing_%"]);
     const campaigns = fake.log.find((q) => q.table === "email_campaigns");
@@ -198,7 +201,9 @@ describe("buildUsageMap over the trimmed selects", () => {
 
     const usageMap = await buildUsageMap([asset]);
 
-    expect(usageMap[asset.hosted_url!]).toEqual([{ type: "category", label: "cat-2000", ref_id: "cat-2000" }]);
+    expect(usageMap[asset.hosted_url!]).toEqual([
+      { type: "category", label: "cat-2000", ref_id: "cat-2000", href: "/settings/products?tab=categories" },
+    ]);
     expect(fake.log.filter((q) => q.table === "categories").map((q) => q.range)).toEqual([
       [0, 999],
       [1000, 1999],

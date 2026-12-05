@@ -15,6 +15,8 @@ export type LibraryAsset = {
   tags: string[];
   last_used_at: string | null;
   created_at: string;
+  mime_type?: string | null;
+  created_by?: string | null;
 };
 
 export type RawLibraryAsset = {
@@ -32,6 +34,8 @@ export type RawLibraryAsset = {
   folder_id?: string | null;
   tags?: string[] | null;
   last_used_at?: string | null;
+  mime_type?: string | null;
+  created_by?: string | null;
 };
 
 export function toLibraryAsset(raw: RawLibraryAsset): LibraryAsset {
@@ -50,6 +54,8 @@ export function toLibraryAsset(raw: RawLibraryAsset): LibraryAsset {
     tags: Array.isArray(raw.tags) ? raw.tags : [],
     last_used_at: raw.last_used_at ?? null,
     created_at: raw.created_at,
+    mime_type: raw.mime_type ?? null,
+    created_by: raw.created_by ?? null,
   };
 }
 

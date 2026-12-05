@@ -39,7 +39,7 @@ describe("GET /api/media/usage", () => {
 
     expect(body.ok).toBe(true);
     expect(body.byAssetId[VIDEO.id]).toEqual([
-      { type: "blog_inline", label: "How a fitting works", ref_id: "post-1" },
+      { type: "blog_inline", label: "How a fitting works", ref_id: "post-1", href: "/settings/blogs/post-1" },
     ]);
     expect(Object.values(body.usages).flat()).not.toContainEqual(
       expect.objectContaining({ type: "blog_inline" }),
@@ -51,7 +51,7 @@ describe("GET /api/media/usage", () => {
     const body = await res.json();
 
     expect(body.usages[PHOTO.hosted_url]).toEqual([
-      { type: "blog_featured", label: "How a fitting works", ref_id: "post-1" },
+      { type: "blog_featured", label: "How a fitting works", ref_id: "post-1", href: "/settings/blogs/post-1" },
     ]);
     expect(body.byAssetId[PHOTO.id]).toEqual(body.usages[PHOTO.hosted_url]);
   });
