@@ -32,6 +32,9 @@ being viewed (none for All media and Unfiled).
   ("SHA-256")`) and send it as `content_sha256`, before any resize in `uploadImage`.
 - Upload with progress (XMLHttpRequest `upload.onprogress`), keeping today's resize of files
   over 4 MB and its error messages.
+- `uploadImage` (slice 02 review) already resolves a 409 as the existing asset with
+  `existing: true`, which the image picker and campaign field rely on; keep that default and
+  give the queue a way to see the 409 itself (an option or a lower-level function).
 - A 409 from the server puts the row in `duplicate`: "Already in the library as
   "Hero.webp"" with **Use existing** (opens that asset, row done) and **Upload anyway**
   (re-sends with `allow_duplicate=1`).

@@ -54,9 +54,9 @@ with a `hosted_url` and no `fingerprinted_at`, fetching each hosted file; return
 
 `findDuplicateGroups(assets)`:
 
-- Two assets are **same file** if their `content_sha256` are equal, or their `dhash` distance
-  is 0 and width and height are equal. They **look alike** if both are images and their
-  `dhash` distance is 1–5.
+- Two assets are **same file** if their `content_sha256` are equal, and only then. They
+  **look alike** if both are images and their `dhash` distance is 0–5 (any dimensions).
+  (Changed in review: greyscale dHash can't tell two colours of the same overlay apart.)
 - Union-find over both relations; every component of 2+ assets is one group, so an asset is
   in at most one group. A group is `same` if every pair in it is same file, else `alike`.
 - `suggestedKeeperId`: most pixels, then most uses, then oldest `created_at`.

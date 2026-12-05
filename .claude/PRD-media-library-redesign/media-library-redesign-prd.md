@@ -96,13 +96,17 @@ Media                                                          [Add media ▾]
   the browser before any resize (or Drive's `sha256Checksum` for Drive imports), so an upload
   and a Drive import of the same file match. It's unknown (null) for assets made before this.
   `dhash` is a 64-bit difference hash of the decoded, orientation-corrected pixels, computed
-  on the server for every image, old ones included (a resumable scan). **Same file** = equal
-  `content_sha256`, or `dhash` distance 0 with the same width and height. **Looks alike** =
-  `dhash` distance 1–5. Perceptual hashes ignore colour, so the same pillow in two colours
-  can look alike: Looks alike is a suggestion only, and nothing merges without a person.
+  on the server for every image, old ones included (a resumable scan; it also fills a null
+  `content_sha256` with the hash of the stored file, since identical bytes are always the
+  same file). **Same file** = equal `content_sha256`, nothing else. **Looks alike** = `dhash`
+  distance 0–5. Perceptual hashes ignore colour, so two cover overlays with the same outline
+  in different colours can hash identically: Looks alike is a suggestion only, and nothing
+  merges without a person (review of slice 02 changed this from "distance 0 counts as same").
 - **Upload stops on a known file.** The upload route returns 409 with the existing asset when
   `content_sha256` matches, unless the request says `allow_duplicate`. The hash is checked
   before the image is optimised or stored, so a refused upload leaves no orphan file.
+  Every uploader outside the library's own queue (the shared image picker, the campaign
+  image field) takes the 409 as "use the existing file"; only the library queue asks.
 - **Merge** keeps one asset and, for each other: points every use at the kept one (the
   replace-everywhere path, extended to `items.primary_media_asset_id` and
   `item_overlay_mappings.media_asset_id`, which today set-null or cascade on delete), adds its
