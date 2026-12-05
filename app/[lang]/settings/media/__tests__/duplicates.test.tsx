@@ -51,6 +51,7 @@ type Server = {
   unscanned: number;
   duplicatesStatus: number;
   mergeResults: unknown[];
+  duplicates: () => Promise<Response>;
   merge: () => Promise<Response>;
   fingerprint: () => Promise<Response>;
 };
@@ -75,17 +76,17 @@ beforeEach(() => {
     unscanned: 0,
     duplicatesStatus: 200,
     mergeResults: [],
+    duplicates: () =>
+      server.duplicatesStatus === 200
+        ? json({ ok: true, groups: server.groups, unscanned: server.unscanned })
+        : json({ error: "Database timed out" }, server.duplicatesStatus),
     merge: () => json({ ok: true, results: server.mergeResults }),
     fingerprint: () => json({ ok: true, scanned: 0, remaining: 0 }),
   };
   fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation((input, init) => {
     const url = String(input);
     const method = init?.method ?? "GET";
-    if (url === "/api/media-assets/duplicates") {
-      return server.duplicatesStatus === 200
-        ? json({ ok: true, groups: server.groups, unscanned: server.unscanned })
-        : json({ error: "Database timed out" }, server.duplicatesStatus);
-    }
+    if (url === "/api/media-assets/duplicates") return server.duplicates();
     if (url === "/api/media-assets/fingerprint" && method === "POST") return server.fingerprint();
     if (url === "/api/media-assets/merge" && method === "POST") return server.merge();
     if (url === "/api/media-assets" && method === "GET") return json({ ok: true, assets: server.assets });
@@ -149,6 +150,20 @@ function gatedScan(replies: Array<{ status?: number; body: unknown }>) {
     release: async () => {
       const next = await until(() => pending.shift());
       await act(async () => next());
+    },
+  };
+}
+
+function holdReloads() {
+  const pending: Array<() => void> = [];
+  const answer = server.duplicates;
+  server.duplicates = () => new Promise<Response>((resolve) => pending.push(() => resolve(answer())));
+  return {
+    pending,
+    release: async () => {
+      const next = await until(() => pending.shift());
+      await act(async () => next());
+      await settle(20);
     },
   };
 }
@@ -437,7 +452,7 @@ describe("Duplicates tab", () => {
     expect(calls("POST", "/api/media-assets/fingerprint")).toHaveLength(3);
   });
 
-  it("Stop shows Stopping… until the batch in flight returns, and Check now resumes", async () => {
+  it("Stop shows Stopping… until the batch in flight returns, then the count left before the groups reload answers", async () => {
     server.groups = [];
     server.unscanned = 60;
     const scan = gatedScan([...SCAN_60]);
@@ -449,11 +464,31 @@ describe("Duplicates tab", () => {
     const stopping = buttonByText("Stopping…", scanCard()!)!;
     expect(stopping.disabled).toBe(true);
 
-    server.unscanned = 35;
+    const reload = holdReloads();
     await scan.release();
+    await until(() => (reload.pending.length > 0 ? true : null));
     await until(() => (buttonByText("Check now", scanCard() ?? document) ? true : null));
     expect(calls("POST", "/api/media-assets/fingerprint")).toHaveLength(1);
     expect(scanCard()!.textContent).toContain("35 images haven't been checked yet");
+
+    server.unscanned = 35;
+    await reload.release();
+    expect(scanCard()!.textContent).toContain("35 images haven't been checked yet");
+  });
+
+  it("after a scan finishes, a groups reload that fails doesn't bring back the count from before the scan", async () => {
+    server.groups = [];
+    server.unscanned = 60;
+    const scan = gatedScan([...SCAN_60]);
+    await openDuplicates();
+    act(() => buttonByText("Check now", scanCard()!)!.click());
+    await scan.release();
+    await scan.release();
+    server.duplicatesStatus = 500;
+    await scan.release();
+    await until(() => [...document.querySelectorAll("h2")].find((h) => h.textContent === "Couldn't look for duplicates"));
+    expect(scanCard()).toBeNull();
+    expect(document.body.textContent).not.toContain("haven't been checked");
   });
 
   it("a scan batch that fails stops with the error and reloads the groups", async () => {

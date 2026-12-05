@@ -5,19 +5,21 @@ import { toast } from "sonner";
 import { getApiErrorMessage } from "@/lib/utils";
 
 export type ScanProgress = { checked: number; total: number; stopping: boolean };
+export type ScanState = { progress: ScanProgress | null; unscanned: number };
 
 export const STOP_GRACE_MS = 500;
 
 const isCount = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value) && value >= 0;
 
+const IDLE: ScanState = { progress: null, unscanned: 0 };
 const listeners = new Set<() => void>();
-let progress: ScanProgress | null = null;
+let state = IDLE;
 let startedAt = 0;
 let stopRequested = false;
 let afterScan: (() => void) | null = null;
 
-function publish(next: ScanProgress | null) {
-  progress = next;
+function publish(next: Partial<ScanState>) {
+  state = { ...state, ...next };
   for (const listener of listeners) listener();
 }
 
@@ -30,24 +32,28 @@ function subscribe(listener: () => void) {
 
 const pageOpen = () => listeners.size > 0;
 
-export function useScanProgress(): ScanProgress | null {
+export function useScanState(): ScanState {
   return useSyncExternalStore(
     subscribe,
-    () => progress,
-    () => null,
+    () => state,
+    () => IDLE,
   );
+}
+
+export function recordUnscanned(count: number) {
+  if (count !== state.unscanned) publish({ unscanned: count });
 }
 
 export function onScanEnd(run: () => void) {
   afterScan = run;
 }
 
-export async function startScan(total: number) {
-  if (progress) return;
+export async function startScan() {
+  if (state.progress) return;
   stopRequested = false;
   startedAt = Date.now();
   let checked = 0;
-  publish({ checked, total, stopping: false });
+  publish({ progress: { checked, total: state.unscanned, stopping: false } });
   try {
     while (!stopRequested) {
       const res = await fetch("/api/media-assets/fingerprint", { method: "POST" });
@@ -57,20 +63,24 @@ export async function startScan(total: number) {
         break;
       }
       checked += data.scanned;
-      publish({ checked, total: checked + data.remaining, stopping: stopRequested });
+      publish({
+        progress: { checked, total: checked + data.remaining, stopping: stopRequested },
+        unscanned: data.remaining,
+      });
       if (data.remaining === 0 || data.scanned === 0) break;
     }
   } catch (error) {
     console.error("Fingerprint scan failed.", error);
     if (pageOpen()) toast.error("Couldn't check the images.");
   } finally {
-    publish(null);
+    publish({ progress: null });
     if (pageOpen()) afterScan?.();
   }
 }
 
 export function stopScan() {
+  const { progress } = state;
   if (!progress || progress.stopping || Date.now() - startedAt < STOP_GRACE_MS) return;
   stopRequested = true;
-  publish({ ...progress, stopping: true });
+  publish({ progress: { ...progress, stopping: true } });
 }
