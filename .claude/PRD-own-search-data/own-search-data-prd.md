@@ -1,7 +1,7 @@
 # PRD: Our own search and AI visibility data (in place of paid Ahrefs)
 
 Status: Phase 1 built (2026-12-04); phase 2 built (2026-12-05). The agents' views migration
-(`20261205100000_seo_agent_views.sql`) waits to be applied, then `company-sync`.
+(`20261205100000_seo_agent_views.sql`) is applied; `company-sync` runs after merge.
 Asked for by the owner, 2026-12-04: track what Ahrefs' paid API offers from our own sources, keep
 Ahrefs' free features, and line it up with the scheduled agents. Then (same day): **"everything free
 at the moment, only implement forever-free APIs, then an analytics calculation logic layer after."**
@@ -11,7 +11,7 @@ at the moment, only implement forever-free APIs, then an analytics calculation l
 | Phase | What | Status |
 |---|---|---|
 | **1. Free raw data** | Forever-free sources only, stored as raw dated snapshots, no calculations and no new panels: Ahrefs free Domain Rating (01); Bing Webmaster queries, pages, backlinks, crawl issues and keyword impressions (04); our own site audit crawl (07); PageSpeed Insights for key pages (07). Already free and built before this: Search Console daily import, URL inspection, Generative AI / Bing AI CSV imports, AI referrals, AI crawler hits | **Built** |
-| **2. Calculation layer** | Metrics computed from the phase-1 tables (referring domains new/lost, DR trend, Bing + Google visibility, keyword trends, site health, duplicate titles, striking-distance queries), the Analytics panels for them (with the DR credit), and the `seo_agent_*` views the scheduled agents read (09) | **Built**; views migration to apply |
+| **2. Calculation layer** | Metrics computed from the phase-1 tables (referring domains new/lost, DR trend, Bing + Google visibility, keyword trends, site health, duplicate titles, striking-distance queries), the Analytics panels for them (with the DR credit), and the `seo_agent_*` views the scheduled agents read (09) | **Built** |
 | **Parked: costs money** | AI answer checks and their panel (02, 03): every engine bills per call, and Gemini's free tier forbids storing grounded results. SERP data vendor and difficulty estimate (08) | Waits for the owner |
 | **Parked: free, not yet** | Google Ads Keyword Planner (06's Google half): free, but needs a Google Ads manager account and Basic API access. Common Crawl (10): free, but a quarterly 8 GB job outside Vercel | When the account exists / if 05 shows too few links |
 
