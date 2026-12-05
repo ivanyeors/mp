@@ -109,13 +109,22 @@ function memoryStore(seed: StoredAudit[] = []) {
   const rows = new Map<string, Row>(seed.map((r) => [r.url, r]));
   const store: SiteAuditStore = {
     async existing() {
-      return [...rows.values()].map(({ url, status_code, issues, attempted_at }) => ({ url, status_code, issues, attempted_at }));
+      return [...rows.values()].map(({ url, in_sitemap, status_code, issues, attempted_at }) => ({
+        url,
+        in_sitemap,
+        status_code,
+        issues,
+        attempted_at,
+      }));
     },
     async upsert(batch) {
       for (const r of batch) rows.set(r.url, r);
     },
     async recordFailures(batch) {
       for (const r of batch) rows.set(r.url, { status_code: null, issues: [], ...rows.get(r.url), ...r });
+    },
+    async setInSitemap(urls, inSitemap) {
+      for (const url of urls) rows.set(url, { ...rows.get(url)!, in_sitemap: inSitemap } as Row);
     },
   };
   return { store, rows };
@@ -171,12 +180,31 @@ describe("the weekly crawl", () => {
   });
 
   it("skips pages audited this week, and keeps a page's last result when a fetch fails", async () => {
-    const { store, rows } = memoryStore([{ url: shop, status_code: 200, issues: [], attempted_at: NOW }]);
+    const { store, rows } = memoryStore([{ url: shop, in_sitemap: true, status_code: 200, issues: [], attempted_at: NOW }]);
     const { fetchImpl, asked } = fakeSite({ [guide]: { status: 0 } });
     const result = await runSiteAudit(store, { targets: [target("/shop"), target("/guides/neck-pain")], now: "2026-12-09T02:00:00.000Z", fetchImpl });
     expect(asked.map((a) => a.url)).toEqual([guide]);
     expect(result).toMatchObject({ ok: false, audited: 0, failed: 1, error: "connect ECONNREFUSED" });
     expect(rows.get(shop)?.status_code).toBe(200);
     expect(rows.get(guide)).toMatchObject({ error: "connect ECONNREFUSED", attempted_at: "2026-12-09T02:00:00.000Z" });
+  });
+
+  it("marks a page taken out of the sitemap, marks it back when it returns, and changes nothing when the sitemap read fails", async () => {
+    const { store, rows } = memoryStore([
+      { url: shop, in_sitemap: true, status_code: 200, issues: [], attempted_at: NOW },
+      { url: guide, in_sitemap: true, status_code: 200, issues: [{ code: "h1_missing", detail: "", since: NOW }], attempted_at: NOW },
+    ]);
+    const { fetchImpl } = fakeSite({});
+    const later = "2026-12-09T02:00:00.000Z";
+
+    await runSiteAudit(store, { targets: [], now: later, fetchImpl });
+    expect(rows.get(guide)?.in_sitemap).toBe(true);
+
+    await runSiteAudit(store, { targets: [target("/shop")], now: later, fetchImpl });
+    expect(rows.get(guide)?.in_sitemap).toBe(false);
+    expect(rows.get(shop)?.in_sitemap).toBe(true);
+
+    await runSiteAudit(store, { targets: [target("/shop"), target("/guides/neck-pain")], now: later, fetchImpl });
+    expect(rows.get(guide)?.in_sitemap).toBe(true);
   });
 });

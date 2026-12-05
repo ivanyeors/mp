@@ -262,7 +262,8 @@ select
   (i.issue ->> 'since')::date   as since,
   a.audited_at
 from seo_site_audits a
-cross join lateral jsonb_array_elements(a.issues) as i(issue);
+cross join lateral jsonb_array_elements(a.issues) as i(issue)
+where a.in_sitemap;
 
 revoke all on public.seo_agent_site_audit_open from anon, authenticated;
 grant select on public.seo_agent_site_audit_open to service_role;

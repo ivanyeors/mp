@@ -46,12 +46,19 @@ export type SiteAuditRow = {
   error: null;
 };
 export type FailedAudit = { url: string; in_sitemap: true; attempted_at: string; error: string };
-export type StoredAudit = { url: string; status_code: number | null; issues: AuditIssue[]; attempted_at: string };
+export type StoredAudit = {
+  url: string;
+  in_sitemap: boolean;
+  status_code: number | null;
+  issues: AuditIssue[];
+  attempted_at: string;
+};
 
 export type SiteAuditStore = {
   existing(): Promise<StoredAudit[]>;
   upsert(rows: SiteAuditRow[]): Promise<void>;
   recordFailures(rows: FailedAudit[]): Promise<void>;
+  setInSitemap(urls: string[], inSitemap: boolean): Promise<void>;
 };
 
 export type ParsedPage = {
@@ -232,6 +239,13 @@ export async function runSiteAudit(
   const deadline = opts.deadline ?? Date.now() + AUDIT_BUDGET_MS;
   const disallowed = opts.disallowed ?? robotsDisallowed();
   const existing = await store.existing();
+  if (opts.targets.length > 0) {
+    const listed = new Set(opts.targets.map((t) => t.url));
+    const left = existing.filter((row) => row.in_sitemap && !listed.has(row.url)).map((row) => row.url);
+    const back = existing.filter((row) => !row.in_sitemap && listed.has(row.url)).map((row) => row.url);
+    if (left.length > 0) await store.setInSitemap(left, false);
+    if (back.length > 0) await store.setInSitemap(back, true);
+  }
   const previous = new Map(existing.map((row) => [row.url, row]));
   const queue = planAudits(opts.targets, existing, opts.now, opts.limit ?? AUDIT_LIMIT_PER_RUN);
   const get = (url: string, method: "GET" | "HEAD") =>
@@ -310,6 +324,7 @@ export async function runSiteAudit(
 }
 
 const PAGE = 1000;
+const URLS_PER_UPDATE = 100;
 
 export function createSupabaseSiteAuditStore(admin: SupabaseClient): SiteAuditStore {
   return {
@@ -318,7 +333,7 @@ export function createSupabaseSiteAuditStore(admin: SupabaseClient): SiteAuditSt
       for (let from = 0; ; from += PAGE) {
         const { data, error } = await admin
           .from("seo_site_audits")
-          .select("url, status_code, issues, attempted_at")
+          .select("url, in_sitemap, status_code, issues, attempted_at")
           .order("url", { ascending: true })
           .range(from, from + PAGE - 1);
         if (error) throw new Error(`seo_site_audits read: ${error.message}`);
@@ -336,6 +351,15 @@ export function createSupabaseSiteAuditStore(admin: SupabaseClient): SiteAuditSt
       if (rows.length === 0) return;
       const { error } = await admin.from("seo_site_audits").upsert(rows, { onConflict: "url" });
       if (error) throw new Error(`seo_site_audits failures: ${error.message}`);
+    },
+    async setInSitemap(urls, inSitemap) {
+      for (let i = 0; i < urls.length; i += URLS_PER_UPDATE) {
+        const { error } = await admin
+          .from("seo_site_audits")
+          .update({ in_sitemap: inSitemap })
+          .in("url", urls.slice(i, i + URLS_PER_UPDATE));
+        if (error) throw new Error(`seo_site_audits in_sitemap: ${error.message}`);
+      }
     },
   };
 }

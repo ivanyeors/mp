@@ -38,6 +38,7 @@ export async function getSiteHealth() {
     admin
       .from("seo_site_audits")
       .select("url, status_code, title, issues, audited_at, attempted_at, error")
+      .eq("in_sitemap", true)
       .order("url", { ascending: true }),
   );
   const { data: newest, error } = await admin
