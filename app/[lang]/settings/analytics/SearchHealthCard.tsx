@@ -9,6 +9,9 @@ import {
   parseSearchHealthRange,
   type SearchHealthRange,
 } from "@/lib/seo-metrics/search-health-range";
+import { BingPanel } from "./BingPanel";
+import { PageSpeedPanel } from "./PageSpeedPanel";
+import { SiteHealthPanel } from "./SiteHealthPanel";
 
 export function SearchHealthSection({ title, hint, children }: { title: string; hint: string; children: ReactNode }) {
   return (
@@ -44,7 +47,17 @@ export function SearchHealthCard() {
           </TabsList>
         </Tabs>
       </CardHeader>
-      <CardContent className="space-y-6 px-4 sm:px-6"></CardContent>
+      <CardContent className="space-y-6 px-4 sm:px-6">
+        <SearchHealthSection title="Site health" hint="Our own weekly check of every page in the sitemap, and Bing's crawl report.">
+          <SiteHealthPanel />
+        </SearchHealthSection>
+        <SearchHealthSection title="Page speed on phones" hint="Google PageSpeed Insights for five key pages, weekly.">
+          <PageSpeedPanel />
+        </SearchHealthSection>
+        <SearchHealthSection title="Bing search" hint="Clicks and impressions on Bing from Bing Webmaster Tools, against the period before.">
+          <BingPanel range={range} />
+        </SearchHealthSection>
+      </CardContent>
     </Card>
   );
 }
