@@ -1,11 +1,19 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
-import { createFakeSupabase, type FakeRow, type FakeTables } from "@/lib/media/__tests__/usage-fixtures";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  createFakeSupabase,
+  POSTGREST_MAX_ROWS,
+  type FakeRow,
+  type FakeSupabaseOptions,
+  type FakeTables,
+} from "@/lib/media/__tests__/usage-fixtures";
 import type { MediaAsset } from "@/lib/media-assets/types";
 
 type Write =
   | { table: string; op: "update"; ids: string[]; patch: Record<string, unknown> }
   | { table: string; op: "delete"; ids: string[] }
   | { op: "remove"; bucket: string; paths: string[] };
+
+type StorageRemove = (paths: string[]) => Promise<{ data: unknown; error: { message: string } | null }>;
 
 const h = vi.hoisted(() => ({
   client: null as unknown,
@@ -64,10 +72,11 @@ function asset(n: number, overrides: Partial<MediaAsset> = {}): MediaAsset {
   };
 }
 
-function registryQuery(table: string, rows: FakeRow[], writes: Write[]) {
+function registryQuery(table: string, rows: FakeRow[], writes: Write[], inSizes: number[]) {
   let op: "select" | "update" | "delete" = "select";
   let patch: Record<string, unknown> = {};
   let ids: string[] = [];
+  let range: [number, number] | null = null;
   const predicates: Array<(row: FakeRow) => boolean> = [];
   const run = () => {
     const matched = rows.filter((row) => predicates.every((p) => p(row)));
@@ -79,10 +88,16 @@ function registryQuery(table: string, rows: FakeRow[], writes: Write[]) {
       writes.push({ table, op, ids });
       for (const row of matched) rows.splice(rows.indexOf(row), 1);
     }
-    return { data: matched.map((row) => ({ ...row })), error: null };
+    const page = range ? matched.slice(range[0], range[1] + 1) : matched;
+    return { data: page.map((row) => ({ ...row })), error: null };
   };
   const query = {
     select: () => query,
+    order: () => query,
+    range: (from: number, to: number) => {
+      range = [from, to];
+      return query;
+    },
     update: (next: Record<string, unknown>) => {
       op = "update";
       patch = next;
@@ -94,6 +109,7 @@ function registryQuery(table: string, rows: FakeRow[], writes: Write[]) {
     },
     in: (column: string, values: string[]) => {
       ids = values;
+      inSizes.push(values.length);
       predicates.push((row) => values.includes(row[column] as string));
       return query;
     },
@@ -107,35 +123,44 @@ function registryQuery(table: string, rows: FakeRow[], writes: Write[]) {
   return query;
 }
 
-function setup(assets: MediaAsset[], consumerTables: FakeTables = {}) {
+function setup(
+  assets: MediaAsset[],
+  consumerTables: FakeTables = {},
+  opts: { consumers?: FakeSupabaseOptions; remove?: StorageRemove } = {},
+) {
   const registry: FakeTables = {
     media_assets: assets.map((a) => ({ ...a })),
     media_folders: [{ id: FOLDER, name: "Campaign-24" }, { id: OTHER_FOLDER, name: "Products" }],
   };
   const writes: Write[] = [];
-  const consumers = createFakeSupabase(consumerTables);
+  const inSizes: number[] = [];
+  const consumers = createFakeSupabase(consumerTables, opts.consumers);
   h.client = {
     from: (table: string) => {
       h.tableCalls++;
       return table in registry
-        ? registryQuery(table, registry[table], writes)
+        ? registryQuery(table, registry[table], writes, inSizes)
         : consumers.client.from(table);
     },
     storage: {
       from: (bucket: string) => ({
         remove: async (paths: string[]) => {
           writes.push({ op: "remove", bucket, paths });
-          return { data: [], error: null };
+          return opts.remove ? opts.remove(paths) : { data: [], error: null };
         },
       }),
     },
   };
-  return { registry, writes, consumerReads: consumers.log };
+  return { registry, writes, inSizes, consumerReads: consumers.log };
 }
 
 beforeEach(() => {
   h.client = null;
   h.tableCalls = 0;
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
 });
 
 describe("bulk move", () => {
@@ -154,6 +179,7 @@ describe("bulk move", () => {
         { ...b, folder_id: FOLDER },
         { ...a, folder_id: FOLDER },
       ],
+      missing: [],
     });
   });
 
@@ -166,7 +192,7 @@ describe("bulk move", () => {
     expect(writes).toEqual([
       { table: "media_assets", op: "update", ids: [a.id], patch: { folder_id: null } },
     ]);
-    expect(result).toEqual({ assets: [{ ...a, folder_id: null }] });
+    expect(result).toEqual({ assets: [{ ...a, folder_id: null }], missing: [] });
   });
 
   it("refuses a folder that does not exist, and moves nothing", async () => {
@@ -203,6 +229,7 @@ describe("bulk tags", () => {
         { ...b, tags: ["shoot", "sofa"] },
         { ...c, tags: ["studio", "shoot", "sofa"] },
       ],
+      missing: [],
     });
 
     const removed = await bulkMediaAssets({
@@ -216,6 +243,7 @@ describe("bulk tags", () => {
         { ...b, tags: ["shoot"] },
         { ...c, tags: ["studio", "shoot"] },
       ],
+      missing: [],
     });
   });
 
@@ -232,6 +260,7 @@ describe("bulk tags", () => {
     ]);
     expect(result).toEqual({
       assets: [a, { ...b, tags: ["shoot"] }, { ...c, tags: ["shoot"] }],
+      missing: [],
     });
   });
 });
@@ -267,7 +296,10 @@ describe("bulk requests are checked before anything is read or written", () => {
   it("accepts exactly 500 ids", async () => {
     setup([]);
     const ids = tooMany.slice(0, BULK_MAX_IDS);
-    await expect(bulkMediaAssets({ action: "move", ids, folderId: null })).resolves.toEqual({ assets: [] });
+    await expect(bulkMediaAssets({ action: "move", ids, folderId: null })).resolves.toEqual({
+      assets: [],
+      missing: ids,
+    });
   });
 });
 
@@ -316,6 +348,8 @@ describe("bulk delete", () => {
           deletable: false,
         },
       ],
+      missing: [],
+      orphanedFiles: [],
     });
     expect(writes).toEqual([
       { table: "media_assets", op: "delete", ids: unused.map((a) => a.id) },
@@ -332,5 +366,134 @@ describe("bulk delete", () => {
 
     expect(result).toMatchObject({ deleted: [], skipped: [{ id: usedByCampaign.id, deletable: false }] });
     expect(writes).toEqual([]);
+  });
+
+  it.each(["item_overlay_mappings", "blog_posts", "email_campaigns"])(
+    "refuses the whole batch, deleting nothing, when %s cannot be read",
+    async (table) => {
+      vi.spyOn(console, "warn").mockImplementation(() => {});
+      const { writes, registry } = setup([...unused, usedByBlog], consumerTables, {
+        consumers: { failTables: [table] },
+      });
+
+      await expect(
+        bulkMediaAssets({ action: "delete", ids: [...unused, usedByBlog].map((a) => a.id) }),
+      ).rejects.toThrow(`Could not read ${table} to check where media is used`);
+
+      expect(writes).toEqual([]);
+      expect(registry.media_assets).toHaveLength(4);
+    },
+  );
+
+  it("reads a consumer table past the 1,000-row page and skips an asset used only there", async () => {
+    const overlayOnly = asset(6, { name: "Cover overlay" });
+    const overlays = Array.from({ length: POSTGREST_MAX_ROWS + 5 }, (_, i) => ({
+      item_id: i + 1,
+      media_asset_id: i === POSTGREST_MAX_ROWS + 2 ? overlayOnly.id : uuid(9000 + i),
+      items: { name: `Cover ${i + 1}` },
+    }));
+    const { writes, consumerReads } = setup([unused[0], overlayOnly], {
+      item_overlay_mappings: overlays,
+    });
+
+    const result = await bulkMediaAssets({ action: "delete", ids: [unused[0].id, overlayOnly.id] });
+
+    expect(result).toMatchObject({
+      deleted: [unused[0].id],
+      skipped: [
+        {
+          id: overlayOnly.id,
+          usages: [{ type: "item_overlay", label: "Overlay: Cover 1003", ref_id: "1003" }],
+          deletable: true,
+        },
+      ],
+    });
+    expect(writes.filter((w) => w.op === "delete")).toEqual([
+      { table: "media_assets", op: "delete", ids: [unused[0].id] },
+    ]);
+    const overlayPages = consumerReads.filter((q) => q.table === "item_overlay_mappings");
+    expect(overlayPages.map((q) => [q.order, q.range, q.returned])).toEqual([
+      ["item_id", [0, 999], 1000],
+      ["item_id", [1000, 1999], 5],
+    ]);
+  });
+
+  it.each([
+    ["answers an error", async () => ({ data: null, error: { message: "Object store unavailable" } })],
+    ["throws", async () => Promise.reject(new Error("socket hang up"))],
+  ] as Array<[string, StorageRemove]>)(
+    "still reports the deleted rows when removing their files %s, and names the orphaned files",
+    async (_name, remove) => {
+      const error = vi.spyOn(console, "error").mockImplementation(() => {});
+      const { registry } = setup(unused, {}, { remove });
+
+      const result = await bulkMediaAssets({ action: "delete", ids: unused.map((a) => a.id) });
+
+      const paths = ["photo-1.webp", "photo-2.webp", "photo-3.webp"];
+      expect(result).toEqual({
+        deleted: unused.map((a) => a.id),
+        skipped: [],
+        missing: [],
+        orphanedFiles: paths,
+      });
+      expect(registry.media_assets).toEqual([]);
+      expect(error).toHaveBeenCalledTimes(1);
+      expect(String(error.mock.calls[0][0])).toContain(paths.join(", "));
+    },
+  );
+});
+
+describe("ids that match no row", () => {
+  const gone = uuid(77);
+
+  it("are listed as missing by delete, move and the tag actions", async () => {
+    const a = asset(1);
+    setup([a]);
+
+    await expect(bulkMediaAssets({ action: "move", ids: [gone, a.id], folderId: FOLDER })).resolves.toEqual({
+      assets: [{ ...a, folder_id: FOLDER }],
+      missing: [gone],
+    });
+    await expect(bulkMediaAssets({ action: "add_tags", ids: [a.id, gone], tags: ["shoot"] })).resolves.toEqual({
+      assets: [{ ...a, folder_id: FOLDER, tags: ["shoot"] }],
+      missing: [gone],
+    });
+    await expect(bulkMediaAssets({ action: "remove_tags", ids: [gone], tags: ["shoot"] })).resolves.toEqual({
+      assets: [],
+      missing: [gone],
+    });
+    await expect(bulkMediaAssets({ action: "delete", ids: [gone, a.id] })).resolves.toEqual({
+      deleted: [a.id],
+      skipped: [],
+      missing: [gone],
+      orphanedFiles: [],
+    });
+  });
+});
+
+describe("no .in() list is longer than 100 ids", () => {
+  const many = Array.from({ length: 250 }, (_, i) => asset(i + 1, { tags: i % 2 ? ["old"] : [] }));
+  const ids = many.map((a) => a.id);
+
+  it.each([
+    ["move", { action: "move", ids, folderId: FOLDER }],
+    ["add_tags", { action: "add_tags", ids, tags: ["shoot"] }],
+    ["remove_tags", { action: "remove_tags", ids, tags: ["old"] }],
+    ["delete", { action: "delete", ids }],
+  ])("%s over 250 ids", async (action, body) => {
+    const { inSizes, registry, writes } = setup(many);
+
+    const result = await bulkMediaAssets(body);
+
+    expect(inSizes.length).toBeGreaterThan(2);
+    expect(Math.max(...inSizes)).toBeLessThanOrEqual(100);
+    if (action === "delete") {
+      expect(result).toMatchObject({ deleted: ids, missing: [] });
+      expect(registry.media_assets).toEqual([]);
+      expect(writes.filter((w) => w.op === "remove").flatMap((w) => ("paths" in w ? w.paths : []))).toHaveLength(250);
+    } else {
+      expect(result).toMatchObject({ missing: [] });
+      expect((result as { assets: MediaAsset[] }).assets.map((a) => a.id)).toEqual(ids);
+    }
   });
 });

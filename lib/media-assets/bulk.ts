@@ -1,4 +1,5 @@
 import { supabaseAdmin } from "@/lib/supabase/server";
+import { IN_CHUNK, selectAllIn } from "@/lib/supabase/select-all";
 import {
   buildUsageIndex,
   usageBlocksDeletion,
@@ -23,9 +24,16 @@ export type BulkSkippedAsset = {
   deletable: boolean;
 };
 
-export type BulkMediaResult =
-  | { assets: MediaAsset[] }
-  | { deleted: string[]; skipped: BulkSkippedAsset[] };
+export type BulkUpdateResult = { assets: MediaAsset[]; missing: string[] };
+
+export type BulkDeleteResult = {
+  deleted: string[];
+  skipped: BulkSkippedAsset[];
+  missing: string[];
+  orphanedFiles: string[];
+};
+
+export type BulkMediaResult = BulkUpdateResult | BulkDeleteResult;
 
 export class BulkRequestError extends Error {
   constructor(message: string) {
@@ -78,21 +86,42 @@ export function parseBulkMediaRequest(body: unknown): BulkMediaRequest {
   }
 }
 
-function inIdOrder(ids: string[], assets: MediaAsset[]): MediaAsset[] {
+function chunks<T>(items: T[]): T[][] {
+  const out: T[][] = [];
+  for (let i = 0; i < items.length; i += IN_CHUNK) out.push(items.slice(i, i + IN_CHUNK));
+  return out;
+}
+
+function inIdOrder(ids: string[], assets: MediaAsset[]): BulkUpdateResult {
   const byId = new Map(assets.map((a) => [a.id, a]));
-  return ids.flatMap((id) => byId.get(id) ?? []);
+  return {
+    assets: ids.flatMap((id) => byId.get(id) ?? []),
+    missing: ids.filter((id) => !byId.has(id)),
+  };
 }
 
-async function loadAssets(ids: string[]): Promise<MediaAsset[]> {
-  const { data, error } = await supabaseAdmin().from("media_assets").select("*").in("id", ids);
-  if (error) throw new Error(error.message);
-  return inIdOrder(ids, (data ?? []) as MediaAsset[]);
-}
-
-async function moveAssets(ids: string[], folderId: string | null): Promise<MediaAsset[]> {
+async function loadAssets(ids: string[]): Promise<BulkUpdateResult> {
   const db = supabaseAdmin();
+  const rows = await selectAllIn(ids, (chunk) =>
+    db.from("media_assets").select("*").in("id", chunk).order("id"),
+  );
+  return inIdOrder(ids, rows as MediaAsset[]);
+}
+
+async function updateAssets(ids: string[], patch: Partial<MediaAsset>): Promise<MediaAsset[]> {
+  const db = supabaseAdmin();
+  const updated: MediaAsset[] = [];
+  for (const chunk of chunks(ids)) {
+    const { data, error } = await db.from("media_assets").update(patch).in("id", chunk).select("*");
+    if (error) throw new Error(error.message);
+    updated.push(...((data ?? []) as MediaAsset[]));
+  }
+  return updated;
+}
+
+async function moveAssets(ids: string[], folderId: string | null): Promise<BulkUpdateResult> {
   if (folderId) {
-    const { data, error } = await db
+    const { data, error } = await supabaseAdmin()
       .from("media_folders")
       .select("id")
       .eq("id", folderId)
@@ -100,13 +129,7 @@ async function moveAssets(ids: string[], folderId: string | null): Promise<Media
     if (error) throw new Error(error.message);
     if (!data) throw new BulkRequestError("That folder does not exist");
   }
-  const { data, error } = await db
-    .from("media_assets")
-    .update({ folder_id: folderId })
-    .in("id", ids)
-    .select("*");
-  if (error) throw new Error(error.message);
-  return inIdOrder(ids, (data ?? []) as MediaAsset[]);
+  return inIdOrder(ids, await updateAssets(ids, { folder_id: folderId }));
 }
 
 function sameTags(a: string[], b: string[]): boolean {
@@ -117,8 +140,8 @@ async function retagAssets(
   ids: string[],
   action: "add_tags" | "remove_tags",
   tags: string[],
-): Promise<MediaAsset[]> {
-  const assets = await loadAssets(ids);
+): Promise<BulkUpdateResult> {
+  const { assets } = await loadAssets(ids);
   const results: MediaAsset[] = [];
   const groups = new Map<string, { tags: string[]; ids: string[] }>();
   for (const asset of assets) {
@@ -137,26 +160,38 @@ async function retagAssets(
     groups.set(key, group);
   }
 
-  const db = supabaseAdmin();
   // ponytail: one update per distinct resulting tag set, so up to 500 round trips
   // when every asset's tags differ, and a tag edit racing this one can be lost.
   // Upgrade: a SQL function that adds or removes tags over the ids in one statement.
   for (const group of groups.values()) {
-    const { data, error } = await db
-      .from("media_assets")
-      .update({ tags: group.tags })
-      .in("id", group.ids)
-      .select("*");
-    if (error) throw new Error(error.message);
-    results.push(...((data ?? []) as MediaAsset[]));
+    results.push(...(await updateAssets(group.ids, { tags: group.tags })));
   }
   return inIdOrder(ids, results);
 }
 
-async function deleteUnusedAssets(
-  ids: string[],
-): Promise<{ deleted: string[]; skipped: BulkSkippedAsset[] }> {
-  const assets = await loadAssets(ids);
+async function removeMasterFiles(assets: MediaAsset[]): Promise<string[]> {
+  const paths = assets.flatMap((a) => {
+    const path = a.hosted_url ? storagePathFromHostedUrl(a.hosted_url) : null;
+    return path ? [path] : [];
+  });
+  if (paths.length === 0) return [];
+  let failure: unknown;
+  try {
+    const { error } = await supabaseAdmin().storage.from("media").remove(paths);
+    if (!error) return [];
+    failure = error;
+  } catch (err) {
+    failure = err;
+  }
+  console.error(
+    `[media bulk delete] rows deleted but master files not removed from media: ${paths.join(", ")}`,
+    failure,
+  );
+  return paths;
+}
+
+async function deleteUnusedAssets(ids: string[]): Promise<BulkDeleteResult> {
+  const { assets, missing } = await loadAssets(ids);
   const { byAssetId } = await buildUsageIndex(
     assets.map(({ id, hosted_url }) => ({ id, hosted_url })),
   );
@@ -176,34 +211,31 @@ async function deleteUnusedAssets(
       deletable: !usages.some(usageBlocksDeletion),
     });
   }
-  if (unused.length === 0) return { deleted: [], skipped };
 
   const db = supabaseAdmin();
+  const deleted: string[] = [];
+  const orphanedFiles: string[] = [];
   // ponytail: permanent, like the one-file delete: nothing can be restored.
   // Upgrade: a trash that keeps the row and master file until it is emptied.
-  const { error } = await db
-    .from("media_assets")
-    .delete()
-    .in("id", unused.map((a) => a.id));
-  if (error) throw new Error(error.message);
+  for (const chunk of chunks(unused)) {
+    const chunkIds = chunk.map((a) => a.id);
+    const { error } = await db.from("media_assets").delete().in("id", chunkIds);
+    if (error) throw new Error(error.message);
+    deleted.push(...chunkIds);
+    orphanedFiles.push(...(await removeMasterFiles(chunk)));
+  }
 
-  const masters = unused.flatMap((a) => {
-    const path = a.hosted_url ? storagePathFromHostedUrl(a.hosted_url) : null;
-    return path ? [path] : [];
-  });
-  if (masters.length > 0) await db.storage.from("media").remove(masters);
-
-  return { deleted: unused.map((a) => a.id), skipped };
+  return { deleted, skipped, missing, orphanedFiles };
 }
 
 export async function bulkMediaAssets(body: unknown): Promise<BulkMediaResult> {
   const request = parseBulkMediaRequest(body);
   switch (request.action) {
     case "move":
-      return { assets: await moveAssets(request.ids, request.folderId) };
+      return moveAssets(request.ids, request.folderId);
     case "add_tags":
     case "remove_tags":
-      return { assets: await retagAssets(request.ids, request.action, request.tags) };
+      return retagAssets(request.ids, request.action, request.tags);
     case "delete":
       return deleteUnusedAssets(request.ids);
   }
