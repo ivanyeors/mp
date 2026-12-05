@@ -978,10 +978,14 @@ export async function listAssetUsages(asset: AssetRef): Promise<ImageUsageEntry[
   return resolveUsages(asset, rows);
 }
 
+export async function buildUsageIndex(assets: AssetRef[]): Promise<ReturnType<typeof indexUsages>> {
+  const rows = await fetchConsumerRows();
+  rows.slideMedia = slideMediaRowsFromMap();
+  return indexUsages(assets, rows);
+}
+
 export async function buildUsageMap(
   assets: AssetRef[],
 ): Promise<Record<string, ImageUsageEntry[]>> {
-  const rows = await fetchConsumerRows();
-  rows.slideMedia = slideMediaRowsFromMap();
-  return indexUsages(assets, rows).byUrl;
+  return (await buildUsageIndex(assets)).byUrl;
 }

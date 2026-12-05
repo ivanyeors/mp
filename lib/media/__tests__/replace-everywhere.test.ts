@@ -187,3 +187,84 @@ describe("landing section drafts", () => {
     expect(rows.landingSections?.[0].draft_content).toBeNull();
   });
 });
+
+describe("item images and overlays", () => {
+  it("swaps items.primary_media_asset_id and item_overlay_mappings.media_asset_id by id", () => {
+    const { rows, summary } = planReplaceEverywhere(
+      {
+        items: [
+          { id: 7, primary_media_asset_id: OLD_ID },
+          { id: 8, primary_media_asset_id: null },
+        ],
+        itemOverlays: [
+          { item_id: 7, media_asset_id: OLD_ID },
+          { item_id: 9, media_asset_id: null },
+        ],
+      },
+      INPUT,
+    );
+
+    expect(rows.items).toEqual([
+      { id: 7, primary_media_asset_id: NEW_ID },
+      { id: 8, primary_media_asset_id: null },
+    ]);
+    expect(rows.itemOverlays).toEqual([
+      { item_id: 7, media_asset_id: NEW_ID },
+      { item_id: 9, media_asset_id: null },
+    ]);
+    expect(summary.items).toBe(1);
+    expect(summary.itemOverlays).toBe(1);
+  });
+
+  it("leaves them alone on a url-only replace", () => {
+    const { rows, summary } = planReplaceEverywhere(
+      {
+        items: [{ id: 7, primary_media_asset_id: OLD_ID }],
+        itemOverlays: [{ item_id: 7, media_asset_id: OLD_ID }],
+      },
+      { oldUrl: OLD_URL, newUrl: NEW_URL },
+    );
+    expect(rows.items?.[0].primary_media_asset_id).toBe(OLD_ID);
+    expect(rows.itemOverlays?.[0].media_asset_id).toBe(OLD_ID);
+    expect(summary.items + summary.itemOverlays).toBe(0);
+  });
+});
+
+describe("id-only replace (no urls)", () => {
+  it("moves ids and touches no url, empty value or text", () => {
+    const { rows, summary } = planReplaceEverywhere(
+      {
+        blogs: [
+          {
+            id: "b1",
+            image_url: OLD_URL,
+            content: { "en-US": { title: "A", body: "plain words" } },
+            media_asset_id: OLD_ID,
+          },
+        ],
+        settings: [
+          { key: "landing_hero", value: OLD_URL },
+          { key: "landing_hero_asset_id", value: OLD_ID },
+          { key: "landing_marquee", value: "" },
+        ],
+        productImages: [{ id: "pi1", url: OLD_URL, media_asset_id: OLD_ID }],
+        variants: [{ id: "v1", image_url: OLD_URL }],
+        partners: [{ id: "p1", logo_url: "https://cdn.example/logo.webp", media_asset_id: null }],
+      },
+      { oldUrl: "", newUrl: "", oldAssetId: OLD_ID, newAssetId: NEW_ID },
+    );
+
+    expect(rows.blogs?.[0]).toMatchObject({ image_url: OLD_URL, media_asset_id: NEW_ID });
+    expect(rows.blogs?.[0].content).toEqual({ "en-US": { title: "A", body: "plain words" } });
+    expect(rows.settings).toEqual([
+      { key: "landing_hero", value: OLD_URL },
+      { key: "landing_hero_asset_id", value: NEW_ID },
+      { key: "landing_marquee", value: "" },
+    ]);
+    expect(rows.productImages?.[0]).toEqual({ id: "pi1", url: OLD_URL, media_asset_id: NEW_ID });
+    expect(rows.variants?.[0].image_url).toBe(OLD_URL);
+    expect(rows.partners?.[0].logo_url).toBe("https://cdn.example/logo.webp");
+    expect(summary.productVariants).toBe(0);
+    expect(summary.landingSlots).toEqual(["landing_hero"]);
+  });
+});

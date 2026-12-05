@@ -30,6 +30,8 @@ export type ReplaceSummary = {
   categories: number;
   partners: number;
   partnersPages: number;
+  items: number;
+  itemOverlays: number;
 };
 
 export function emptyReplaceSummary(): ReplaceSummary {
@@ -44,6 +46,8 @@ export function emptyReplaceSummary(): ReplaceSummary {
     categories: 0,
     partners: 0,
     partnersPages: 0,
+    items: 0,
+    itemOverlays: 0,
   };
 }
 
@@ -136,11 +140,13 @@ export type ReplacePlanRows = {
     media_asset_id?: string | null;
   }>;
   partnersPages?: Array<{ id: string; content: unknown }>;
+  items?: Array<{ id: number; primary_media_asset_id: string | null }>;
+  itemOverlays?: Array<{ item_id: number; media_asset_id: string | null }>;
   orderItems?: Array<{ id: string; image_url: string | null }>;
 };
 
 function swapUrl(url: string | null | undefined, input: ReplaceInput): string | null | undefined {
-  if (url == null) return url;
+  if (url == null || !input.oldUrl) return url;
   if (!url.includes(input.oldUrl)) return url;
   return url.replaceAll(input.oldUrl, input.newUrl);
 }
@@ -211,7 +217,7 @@ export function planReplaceEverywhere(
         continue;
       }
 
-      if (s.value === input.oldUrl || (input.oldUrl && s.value.includes(input.oldUrl))) {
+      if (input.oldUrl && s.value.includes(input.oldUrl)) {
         s.value = s.value.replaceAll(input.oldUrl, input.newUrl);
         if (!summary.landingSlots.includes(s.key)) summary.landingSlots.push(s.key);
 
@@ -340,6 +346,22 @@ export function planReplaceEverywhere(
     });
   }
 
+  if (rows.items) {
+    out.items = rows.items.map((item) => {
+      const next = swapAssetId(item.primary_media_asset_id, input) ?? null;
+      if (next !== item.primary_media_asset_id) summary.items++;
+      return { ...item, primary_media_asset_id: next };
+    });
+  }
+
+  if (rows.itemOverlays) {
+    out.itemOverlays = rows.itemOverlays.map((overlay) => {
+      const next = swapAssetId(overlay.media_asset_id, input) ?? null;
+      if (next !== overlay.media_asset_id) summary.itemOverlays++;
+      return { ...overlay, media_asset_id: next };
+    });
+  }
+
   return { rows: out, summary };
 }
 
@@ -349,6 +371,8 @@ export async function runReplaceEverywhere(
   const { supabaseAdmin } = await import("@/lib/supabase/server");
   const { touchLastUsed } = await import("@/lib/media-assets");
   const admin = supabaseAdmin();
+  const swapsIds = Boolean(input.oldAssetId && input.newAssetId);
+  const noRows = Promise.resolve({ data: [], error: null });
 
   const [
     blogsRes,
@@ -360,6 +384,8 @@ export async function runReplaceEverywhere(
     partnersRes,
     partnersPagesRes,
     slideInRes,
+    itemsRes,
+    itemOverlaysRes,
   ] = await Promise.all([
     admin.from("blog_posts").select("id, image_url, content, media_asset_id"),
     admin.from("site_settings").select("key, value").like("key", "landing_%"),
@@ -370,6 +396,15 @@ export async function runReplaceEverywhere(
     admin.from("partners").select("id, logo_url, media_asset_id"),
     admin.from("partners_page").select("id, content"),
     admin.from("slide_in_sections").select("id, content, draft_content"),
+    swapsIds
+      ? admin.from("items").select("id, primary_media_asset_id").eq("primary_media_asset_id", input.oldAssetId!)
+      : noRows,
+    swapsIds
+      ? admin
+          .from("item_overlay_mappings")
+          .select("item_id, media_asset_id")
+          .eq("media_asset_id", input.oldAssetId!)
+      : noRows,
   ]);
 
   for (const res of [
@@ -382,6 +417,8 @@ export async function runReplaceEverywhere(
     partnersRes,
     partnersPagesRes,
     slideInRes,
+    itemsRes,
+    itemOverlaysRes,
   ]) {
     if (res.error) throw new Error(res.error.message);
   }
@@ -396,6 +433,8 @@ export async function runReplaceEverywhere(
     partners: (partnersRes.data ?? []) as ReplacePlanRows["partners"],
     partnersPages: (partnersPagesRes.data ?? []) as ReplacePlanRows["partnersPages"],
     slideInSections: (slideInRes.data ?? []) as ReplacePlanRows["slideInSections"],
+    items: (itemsRes.data ?? []) as ReplacePlanRows["items"],
+    itemOverlays: (itemOverlaysRes.data ?? []) as ReplacePlanRows["itemOverlays"],
   };
 
   const { rows, summary } = planReplaceEverywhere(before, input);
@@ -530,6 +569,28 @@ export async function runReplaceEverywhere(
       .from("partners_page")
       .update({ content: next.content, updated_at: now })
       .eq("id", next.id);
+    if (error) throw new Error(error.message);
+  }
+
+  for (let i = 0; i < (before.items?.length ?? 0); i++) {
+    const prev = before.items![i];
+    const next = rows.items![i];
+    if (prev.primary_media_asset_id === next.primary_media_asset_id) continue;
+    const { error } = await admin
+      .from("items")
+      .update({ primary_media_asset_id: next.primary_media_asset_id })
+      .eq("id", next.id);
+    if (error) throw new Error(error.message);
+  }
+
+  for (let i = 0; i < (before.itemOverlays?.length ?? 0); i++) {
+    const prev = before.itemOverlays![i];
+    const next = rows.itemOverlays![i];
+    if (prev.media_asset_id === next.media_asset_id) continue;
+    const { error } = await admin
+      .from("item_overlay_mappings")
+      .update({ media_asset_id: next.media_asset_id })
+      .eq("item_id", next.item_id);
     if (error) throw new Error(error.message);
   }
 

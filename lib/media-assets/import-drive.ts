@@ -8,15 +8,17 @@ import {
 import {
   hostPreviewImage,
   ingestImageAsset,
+  removeStoredObject,
   replaceHostedImage,
   storagePathFromHostedUrl,
   type IngestImageResult,
 } from "@/lib/media-assets/ingest";
 import { optimizedStorageName } from "@/lib/media-assets/optimize";
+import { sha256Hex } from "@/lib/media-assets/fingerprint";
 
 export type DriveFileMetaLike = Pick<
   DriveFileMeta,
-  "id" | "name" | "mimeType" | "thumbnailLink" | "size" | "webViewLink" | "isFolder"
+  "id" | "name" | "mimeType" | "thumbnailLink" | "size" | "webViewLink" | "sha256Checksum" | "isFolder"
 >;
 
 export type ImportDriveErrorCode =
@@ -52,6 +54,7 @@ export type ImportDriveDeps = {
     drive_file_id?: string | null;
     drive_url?: string | null;
     imported_at?: string | null;
+    contentSha256?: string | null;
   }) => Promise<IngestImageResult>;
   hostPreviewImage: (opts: {
     bytes: Buffer;
@@ -67,9 +70,16 @@ export type ImportDriveDeps = {
     byteSize: number;
     width: number;
     height: number;
+    dhash: string | null;
   }>;
+  removeStoredObject: (storagePath: string) => Promise<void>;
   createMediaAsset: (input: CreateMediaAssetInput) => Promise<MediaAsset>;
   getMediaAssetByDriveFileId: (driveFileId: string) => Promise<MediaAsset | null>;
+  findMediaAssetByContentSha256: (contentSha256: string) => Promise<MediaAsset | null>;
+  recordDriveProvenance: (
+    id: string,
+    provenance: { drive_file_id: string; drive_url: string },
+  ) => Promise<MediaAsset>;
   getMediaAsset: (id: string) => Promise<MediaAsset | null>;
   patchMediaAssetHosted: (
     id: string,
@@ -79,6 +89,9 @@ export type ImportDriveDeps = {
       byte_size: number;
       width: number;
       height: number;
+      content_sha256: string | null;
+      dhash: string | null;
+      fingerprinted_at: string;
       imported_at: string;
     },
   ) => Promise<MediaAsset>;
@@ -93,8 +106,11 @@ async function defaultDeps(): Promise<ImportDriveDeps> {
     ingestImageAsset,
     hostPreviewImage,
     replaceHostedImage,
+    removeStoredObject,
     createMediaAsset: registry.createMediaAsset,
     getMediaAssetByDriveFileId: registry.getMediaAssetByDriveFileId,
+    findMediaAssetByContentSha256: registry.findMediaAssetByContentSha256,
+    recordDriveProvenance: registry.recordDriveProvenance,
     getMediaAsset: registry.getMediaAsset,
     patchMediaAssetHosted: registry.patchMediaAssetHosted,
   };
@@ -133,6 +149,18 @@ export async function importFromDrive(
 
   const name = opts.name?.trim() || file.name || file.id;
   const driveUrl = file.webViewLink ?? `https://drive.google.com/file/d/${file.id}/view`;
+  const contentSha256 = file.sha256Checksum ?? null;
+
+  if (contentSha256) {
+    const known = await d.findMediaAssetByContentSha256(contentSha256);
+    if (known) {
+      const asset = known.drive_file_id
+        ? known
+        : await d.recordDriveProvenance(known.id, { drive_file_id: file.id, drive_url: driveUrl });
+      return { asset, existing: true };
+    }
+  }
+
   const importedAt = new Date().toISOString();
 
   if (kind === "image") {
@@ -144,34 +172,40 @@ export async function importFromDrive(
       drive_file_id: file.id,
       drive_url: driveUrl,
       imported_at: importedAt,
+      contentSha256,
     });
     return { asset, existing: false };
   }
 
-  let previewUrl: string | null = null;
+  let preview: { publicUrl: string; storagePath: string } | null = null;
   const thumbBytes = await d.downloadThumbnail(file.thumbnailLink);
   if (thumbBytes) {
     try {
-      const hosted = await d.hostPreviewImage({ bytes: thumbBytes, originalName: name });
-      previewUrl = hosted.publicUrl;
+      preview = await d.hostPreviewImage({ bytes: thumbBytes, originalName: name });
     } catch {
       // ponytail: thumb host failure is non-fatal; Asset still imports as Drive link
     }
   }
 
-  const asset = await d.createMediaAsset({
-    kind,
-    name,
-    // ponytail: hosted_url = durable preview thumb for video/PDF; full file stays on Drive
-    hosted_url: previewUrl,
-    drive_file_id: file.id,
-    drive_url: driveUrl,
-    mime_type: file.mimeType,
-    byte_size: file.size,
-    imported_at: importedAt,
-    created_by: opts.createdBy ?? null,
-  });
-  return { asset, existing: false };
+  try {
+    const asset = await d.createMediaAsset({
+      kind,
+      name,
+      // ponytail: hosted_url = durable preview thumb for video/PDF; full file stays on Drive
+      hosted_url: preview?.publicUrl ?? null,
+      drive_file_id: file.id,
+      drive_url: driveUrl,
+      mime_type: file.mimeType,
+      byte_size: file.size,
+      content_sha256: contentSha256,
+      imported_at: importedAt,
+      created_by: opts.createdBy ?? null,
+    });
+    return { asset, existing: false };
+  } catch (err) {
+    if (preview) await d.removeStoredObject(preview.storagePath).catch(() => undefined);
+    throw err;
+  }
 }
 
 export async function reimportImageFromDrive(
@@ -194,12 +228,16 @@ export async function reimportImageFromDrive(
     optimizedStorageName(asset.name);
 
   const hosted = await d.replaceHostedImage({ bytes, storagePath });
+  const now = new Date().toISOString();
   return d.patchMediaAssetHosted(assetId, {
     hosted_url: hosted.publicUrl,
     mime_type: hosted.mimeType,
     byte_size: hosted.byteSize,
     width: hosted.width,
     height: hosted.height,
-    imported_at: new Date().toISOString(),
+    content_sha256: sha256Hex(bytes),
+    dhash: hosted.dhash,
+    fingerprinted_at: now,
+    imported_at: now,
   });
 }

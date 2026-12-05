@@ -8,6 +8,7 @@ import {
 } from "@/lib/media-assets/import-drive";
 import type { MediaAsset } from "@/lib/media-assets/types";
 import { storagePathFromHostedUrl } from "@/lib/media-assets/ingest";
+import { sha256Hex } from "@/lib/media-assets/fingerprint";
 import { MediaAssetInUseError } from "@/lib/media-assets";
 
 function meta(partial: Partial<DriveFileMetaLike> & Pick<DriveFileMetaLike, "id" | "mimeType">): DriveFileMetaLike {
@@ -16,6 +17,7 @@ function meta(partial: Partial<DriveFileMetaLike> & Pick<DriveFileMetaLike, "id"
     thumbnailLink: partial.thumbnailLink ?? null,
     size: partial.size ?? null,
     webViewLink: partial.webViewLink ?? `https://drive.google.com/file/d/${partial.id}/view`,
+    sha256Checksum: partial.sha256Checksum ?? null,
     isFolder: partial.isFolder ?? false,
     ...partial,
   };
@@ -33,6 +35,9 @@ function asset(partial: Partial<MediaAsset> & Pick<MediaAsset, "id" | "kind" | "
     height: null,
     folder_id: null,
     tags: [],
+    content_sha256: null,
+    dhash: null,
+    fingerprinted_at: null,
     imported_at: null,
     last_used_at: null,
     created_by: null,
@@ -50,8 +55,11 @@ function deps(overrides: Partial<ImportDriveDeps> = {}): ImportDriveDeps {
     ingestImageAsset: vi.fn(),
     hostPreviewImage: vi.fn(),
     replaceHostedImage: vi.fn(),
+    removeStoredObject: vi.fn().mockResolvedValue(undefined),
     createMediaAsset: vi.fn(),
     getMediaAssetByDriveFileId: vi.fn().mockResolvedValue(null),
+    findMediaAssetByContentSha256: vi.fn().mockResolvedValue(null),
+    recordDriveProvenance: vi.fn(),
     getMediaAsset: vi.fn().mockResolvedValue(null),
     patchMediaAssetHosted: vi.fn(),
     ...overrides,
@@ -269,6 +277,77 @@ describe("importFromDrive", () => {
   });
 });
 
+describe("importFromDrive: a file already in the library", () => {
+  const SHA = "a".repeat(64);
+
+  it("returns the uploaded asset with the same content hash and records this Drive file on it", async () => {
+    const uploaded = asset({ id: "up1", kind: "image", name: "hero.png", hosted_url: "https://cdn.example/hero.webp" });
+    const withProvenance = asset({ ...uploaded, drive_file_id: "img9", drive_url: "https://drive.google.com/file/d/img9/view" });
+    const d = deps({
+      resolveUrl: vi.fn().mockResolvedValue(meta({ id: "img9", mimeType: "image/jpeg", sha256Checksum: SHA })),
+      findMediaAssetByContentSha256: vi.fn().mockResolvedValue(uploaded),
+      recordDriveProvenance: vi.fn().mockResolvedValue(withProvenance),
+    });
+
+    const result = await importFromDrive({ fileId: "img9" }, d);
+
+    expect(result).toEqual({ asset: withProvenance, existing: true });
+    expect(d.findMediaAssetByContentSha256).toHaveBeenCalledWith(SHA);
+    expect(d.recordDriveProvenance).toHaveBeenCalledWith("up1", {
+      drive_file_id: "img9",
+      drive_url: "https://drive.google.com/file/d/img9/view",
+    });
+    expect(d.downloadFile).not.toHaveBeenCalled();
+    expect(d.ingestImageAsset).not.toHaveBeenCalled();
+  });
+
+  it("leaves another Drive file's provenance alone", async () => {
+    const fromOtherDriveFile = asset({ id: "a7", kind: "image", name: "hero.png", drive_file_id: "img1" });
+    const d = deps({
+      resolveUrl: vi.fn().mockResolvedValue(meta({ id: "img9", mimeType: "image/jpeg", sha256Checksum: SHA })),
+      findMediaAssetByContentSha256: vi.fn().mockResolvedValue(fromOtherDriveFile),
+    });
+
+    expect(await importFromDrive({ fileId: "img9" }, d)).toEqual({ asset: fromOtherDriveFile, existing: true });
+    expect(d.recordDriveProvenance).not.toHaveBeenCalled();
+    expect(d.downloadFile).not.toHaveBeenCalled();
+  });
+
+  it("stores Drive's checksum on a new import of any kind, and leaves it null when Drive has none", async () => {
+    const d = deps({
+      resolveUrl: vi
+        .fn()
+        .mockResolvedValueOnce(meta({ id: "img2", mimeType: "image/png", sha256Checksum: SHA }))
+        .mockResolvedValueOnce(meta({ id: "pdf9", mimeType: "application/pdf", sha256Checksum: "b".repeat(64) }))
+        .mockResolvedValueOnce(meta({ id: "vid9", mimeType: "video/mp4" })),
+      downloadFile: vi.fn().mockResolvedValue(Buffer.from("raw")),
+      ingestImageAsset: vi.fn().mockResolvedValue({ asset: asset({ id: "n1", kind: "image", name: "x" }), storagePath: "x.webp" }),
+      createMediaAsset: vi.fn().mockResolvedValue(asset({ id: "n2", kind: "pdf", name: "y" })),
+    });
+
+    await importFromDrive({ fileId: "img2" }, d);
+    await importFromDrive({ fileId: "pdf9" }, d);
+    await importFromDrive({ fileId: "vid9" }, d);
+
+    expect(d.ingestImageAsset).toHaveBeenCalledWith(expect.objectContaining({ contentSha256: SHA }));
+    expect(d.createMediaAsset).toHaveBeenNthCalledWith(1, expect.objectContaining({ kind: "pdf", content_sha256: "b".repeat(64) }));
+    expect(d.createMediaAsset).toHaveBeenNthCalledWith(2, expect.objectContaining({ kind: "video", content_sha256: null }));
+    expect(d.findMediaAssetByContentSha256).toHaveBeenCalledTimes(2);
+  });
+
+  it("removes the hosted preview when the video's row can't be inserted", async () => {
+    const d = deps({
+      resolveUrl: vi.fn().mockResolvedValue(meta({ id: "vid3", mimeType: "video/mp4", thumbnailLink: "https://example.com/t.jpg" })),
+      downloadThumbnail: vi.fn().mockResolvedValue(Buffer.from("thumb")),
+      hostPreviewImage: vi.fn().mockResolvedValue({ publicUrl: "https://cdn.example/p.webp", storagePath: "p.webp" }),
+      createMediaAsset: vi.fn().mockRejectedValue(new Error("duplicate key value violates unique constraint")),
+    });
+
+    await expect(importFromDrive({ fileId: "vid3" }, d)).rejects.toThrow("duplicate key");
+    expect(d.removeStoredObject).toHaveBeenCalledWith("p.webp");
+  });
+});
+
 describe("reimportImageFromDrive", () => {
   it("re-downloads, upserts same storage path, patches hosted metadata", async () => {
     const existing = asset({
@@ -295,6 +374,7 @@ describe("reimportImageFromDrive", () => {
         byteSize: 99,
         width: 10,
         height: 8,
+        dhash: "0f0f0f0f0f0f0f0f",
       }),
       patchMediaAssetHosted: vi.fn().mockResolvedValue(patched),
     });
@@ -313,6 +393,9 @@ describe("reimportImageFromDrive", () => {
         mime_type: "image/webp",
         byte_size: 99,
         imported_at: expect.any(String),
+        content_sha256: sha256Hex(Buffer.from("raw")),
+        dhash: "0f0f0f0f0f0f0f0f",
+        fingerprinted_at: expect.any(String),
       }),
     );
     expect(result).toEqual(patched);
