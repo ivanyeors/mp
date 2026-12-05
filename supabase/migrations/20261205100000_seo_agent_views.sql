@@ -180,18 +180,28 @@ grant select on public.seo_referring_links to service_role;
 -- 6. Referring domains per month: new, lost and live at the month's end
 -- ---------------------------------------------------------------------
 -- via 'all' counts each domain once across sources; a row per source (bing,
--- gsc_csv, referral) counts only that source's links. A domain is lost when
--- every one of its links is, in the month it was last seen. The first month
--- holds every domain already linking when the pulls began.
+-- gsc_csv, referral) counts only that source's links. A domain is lost when it
+-- has Bing links, every one of them is lost, and no other source saw it after
+-- Bing last did; it is lost in the month of that last Bing sighting. Only Bing
+-- is a full weekly snapshot, so a domain seen only in a CSV or a referral visit
+-- is never lost. Same rule as buildReferringDomains in
+-- lib/seo-metrics/referring-domains.ts. The first month holds every domain
+-- already linking when the pulls began.
 create or replace view public.seo_agent_backlinks_monthly with (security_invoker = true) as
 with domains as (
   select r.via, r.domain, min(r.first_seen) as first_seen,
-         case when bool_and(r.lost) then max(r.last_seen) end as lost_on
+         case when bool_and(r.lost) filter (where r.via = 'bing')
+              and coalesce(max(r.last_seen) filter (where r.via <> 'bing'), '-infinity'::date)
+                  <= max(r.last_seen) filter (where r.via = 'bing')
+         then max(r.last_seen) filter (where r.via = 'bing') end as lost_on
   from seo_referring_links r
   group by r.via, r.domain
   union all
   select 'all', r.domain, min(r.first_seen),
-         case when bool_and(r.lost) then max(r.last_seen) end
+         case when bool_and(r.lost) filter (where r.via = 'bing')
+              and coalesce(max(r.last_seen) filter (where r.via <> 'bing'), '-infinity'::date)
+                  <= max(r.last_seen) filter (where r.via = 'bing')
+         then max(r.last_seen) filter (where r.via = 'bing') end
   from seo_referring_links r
   group by r.domain
 ),
@@ -224,7 +234,10 @@ select
   min(r.first_seen)                                                               as first_seen,
   string_agg(distinct r.via, ', ' order by r.via)                                 as sources,
   (array_agg(r.source_url order by r.lost, r.via = 'referral', r.last_seen desc))[1] as sample_url,
-  not bool_and(r.lost)                                                            as live
+  (case when bool_and(r.lost) filter (where r.via = 'bing')
+              and coalesce(max(r.last_seen) filter (where r.via <> 'bing'), '-infinity'::date)
+                  <= max(r.last_seen) filter (where r.via = 'bing')
+         then max(r.last_seen) filter (where r.via = 'bing') end) is null as live
 from seo_referring_links r
 group by r.domain
 having min(r.first_seen) >= current_date - 90;

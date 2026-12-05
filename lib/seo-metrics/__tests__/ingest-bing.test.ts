@@ -182,6 +182,22 @@ describe("the weekly Bing pull", () => {
     ]);
   });
 
+  it("never stores a link from our own site, a payment page or an AI assistant", async () => {
+    const { store, state } = memoryStore();
+    const { client } = fakeBing({
+      [GUIDE]: [
+        [
+          { Url: "https://www.mpillow.com/en-US/shop", AnchorText: "shop" },
+          { Url: "https://checkout.stripe.com/c/pay/x", AnchorText: "" },
+          { Url: "https://chatgpt.com/share/abc", AnchorText: "" },
+          { Url: "https://blog.example.sg/sleep", AnchorText: "guide" },
+        ],
+      ],
+    });
+    await runBingIngest(store, client, { now: MONDAY });
+    expect([...state.backlinks.values()].map((row) => row.source_host)).toEqual(["blog.example.sg"]);
+  });
+
   it("calls nothing again in the same week", async () => {
     const { store } = memoryStore({ source: "bing", ran_at: MONDAY, ok_at: MONDAY, note: null });
     const { client, calls } = fakeBing({});

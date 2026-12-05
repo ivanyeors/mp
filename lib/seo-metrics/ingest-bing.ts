@@ -8,7 +8,7 @@ import {
   type BingWebmaster,
 } from "@/lib/bing/webmaster";
 import { createSupabaseSeoMetricsStore, type SeoMetricRow } from "@/lib/seo-metrics/ingest-gsc";
-import { backlinkKey } from "@/lib/seo-metrics/referring-domains";
+import { backlinkKey, isExcludedHost } from "@/lib/seo-metrics/referring-domains";
 import {
   createSupabaseSourceRunStore,
   recordSourceRun,
@@ -132,7 +132,7 @@ export function toBacklinkRows(
   const rows = new Map<string, BacklinkRow>();
   for (const link of found) {
     const source_host = hostOf(link.source);
-    if (!source_host) continue;
+    if (!source_host || isExcludedHost(source_host)) continue;
     const key = backlinkKey(link.source, link.target);
     const seen = rows.get(key);
     if (seen && seen.anchor) continue;

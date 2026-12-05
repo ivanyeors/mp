@@ -1,5 +1,6 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { LOST_AFTER_DAYS } from "@/lib/seo-metrics/referring-domains";
 
 const root = new URL("../../", import.meta.url);
 
@@ -124,6 +125,11 @@ describe("the search data views the scheduled agents read (company/**/*.md)", ()
 
   it("every seo_agent_* view and column a company file names is one a migration creates", () => {
     expect(unknownReferences(refs, views)).toEqual([]);
+  });
+
+  it("calls a Bing link lost after the same number of days as the Analytics page", () => {
+    const views = migrations.find((m) => m.file.endsWith("_seo_agent_views.sql"))!.sql;
+    expect(views).toContain(`b.last_seen <= l.pulled_on - ${LOST_AFTER_DAYS} `);
   });
 
   it("catches a view no migration creates, and a column its view lacks", () => {
