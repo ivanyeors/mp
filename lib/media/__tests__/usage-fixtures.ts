@@ -276,7 +276,11 @@ export type QueryLogEntry = {
   select: string;
   filters: string[];
   returned: number;
+  order?: string;
+  range?: [number, number];
 };
+
+export const POSTGREST_MAX_ROWS = 1000;
 
 function columnValue(row: FakeRow, column: string): unknown {
   if (column.includes("::")) {
@@ -393,6 +397,7 @@ function selectColumns(select: string): string[] {
 
 export type FakeSupabaseOptions = {
   rejectCastFilters?: boolean;
+  failTables?: string[];
 };
 
 class FakeQuery implements PromiseLike<{ data: FakeRow[] | null; error: unknown }> {
@@ -400,6 +405,8 @@ class FakeQuery implements PromiseLike<{ data: FakeRow[] | null; error: unknown 
   private readonly described: string[] = [];
   private columns: string[] = [];
   private rejected = false;
+  private order_: string | undefined;
+  private range_: [number, number] | undefined;
 
   constructor(
     private readonly table: string,
@@ -444,6 +451,16 @@ class FakeQuery implements PromiseLike<{ data: FakeRow[] | null; error: unknown 
     return this.add(column, op, String(value));
   }
 
+  order(column: string): this {
+    this.order_ = column;
+    return this;
+  }
+
+  range(from: number, to: number): this {
+    this.range_ = [from, to];
+    return this;
+  }
+
   or(filters: string): this {
     this.described.push(`or(${filters})`);
     const terms = splitOrTerms(filters).map(parseOrTerm);
@@ -455,33 +472,41 @@ class FakeQuery implements PromiseLike<{ data: FakeRow[] | null; error: unknown 
   }
 
   private run(): { data: FakeRow[] | null; error: unknown } {
+    const entry: QueryLogEntry = {
+      table: this.table,
+      select: this.select_,
+      filters: [...this.described],
+      returned: 0,
+      ...(this.order_ ? { order: this.order_ } : {}),
+      ...(this.range_ ? { range: this.range_ } : {}),
+    };
+    if (this.opts.failTables?.includes(this.table)) {
+      this.log.push(entry);
+      return {
+        data: null,
+        error: { message: "canceling statement due to statement timeout", code: "57014" },
+      };
+    }
     if (this.rejected) {
-      this.log.push({
-        table: this.table,
-        select: this.select_,
-        filters: [...this.described],
-        returned: 0,
-      });
+      this.log.push(entry);
       return {
         data: null,
         error: { message: `cannot cast column in filter on ${this.table}`, code: "42846" },
       };
     }
     const matched = this.rows.filter((row) => this.predicates.every((p) => p(row)));
+    const [from, to] = this.range_ ?? [0, matched.length - 1];
+    const page = matched.slice(from, Math.min(to + 1, from + POSTGREST_MAX_ROWS));
     const projected =
       this.columns.length === 0
-        ? matched
-        : matched.map((row) => {
+        ? page
+        : page.map((row) => {
             const out: FakeRow = {};
             for (const c of this.columns) out[c] = row[c];
             return out;
           });
-    this.log.push({
-      table: this.table,
-      select: this.select_,
-      filters: [...this.described],
-      returned: projected.length,
-    });
+    entry.returned = projected.length;
+    this.log.push(entry);
     return { data: projected, error: null };
   }
 

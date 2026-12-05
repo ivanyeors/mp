@@ -32,11 +32,11 @@ export type {
 export {
   MEDIA_ASSET_KINDS,
   displayNameFromStoragePath,
+  isContentSha256,
+  isDhash,
   isMediaAssetKind,
-  matchesFolderFilter,
-  matchesKindFilter,
-  matchesTagFilter,
   normalizeTags,
+  parseContentSha256,
   planBucketBackfill,
   validateCreateMediaAsset,
   validateCreateMediaFolder,
@@ -126,6 +126,38 @@ export async function getMediaAssetByDriveFileId(
   return data as MediaAsset | null;
 }
 
+export async function findMediaAssetByContentSha256(
+  contentSha256: string,
+): Promise<MediaAsset | null> {
+  const { data, error } = await admin()
+    .from("media_assets")
+    .select("*")
+    .eq("content_sha256", contentSha256)
+    .order("created_at", { ascending: true })
+    .limit(1)
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  return data as MediaAsset | null;
+}
+
+export async function recordDriveProvenance(
+  id: string,
+  provenance: { drive_file_id: string; drive_url: string },
+): Promise<MediaAsset> {
+  const { data, error } = await admin()
+    .from("media_assets")
+    .update(provenance)
+    .eq("id", id)
+    .is("drive_file_id", null)
+    .select("*")
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  if (data) return data as MediaAsset;
+  const current = await getMediaAsset(id);
+  if (!current) throw new Error("Not found");
+  return current;
+}
+
 export async function createMediaAsset(input: CreateMediaAssetInput): Promise<MediaAsset> {
   const err = validateCreateMediaAsset(input);
   if (err) throw new Error(err);
@@ -141,8 +173,12 @@ export async function createMediaAsset(input: CreateMediaAssetInput): Promise<Me
     byte_size: input.byte_size ?? null,
     width: input.width ?? null,
     height: input.height ?? null,
+    content_sha256: input.content_sha256 ?? null,
+    dhash: input.dhash ?? null,
+    fingerprinted_at: input.fingerprinted_at ?? null,
     imported_at: input.imported_at ?? null,
     created_by: input.created_by ?? null,
+    folder_id: input.folder_id ?? null,
   };
 
   const { data, error } = await admin().from("media_assets").insert(row).select("*").single();
@@ -232,6 +268,9 @@ export async function patchMediaAssetHosted(
     byte_size: number;
     width: number;
     height: number;
+    content_sha256: string | null;
+    dhash: string | null;
+    fingerprinted_at: string;
     imported_at: string;
   },
 ): Promise<MediaAsset> {
@@ -243,6 +282,52 @@ export async function patchMediaAssetHosted(
     .single();
   if (error) throw new Error(error.message);
   return data as MediaAsset;
+}
+
+export type ImageToFingerprint = { id: string; hosted_url: string; content_sha256: string | null };
+
+export async function listImagesToFingerprint(limit: number): Promise<ImageToFingerprint[]> {
+  const { data, error } = await admin()
+    .from("media_assets")
+    .select("id, hosted_url, content_sha256")
+    .eq("kind", "image")
+    .not("hosted_url", "is", null)
+    .is("fingerprinted_at", null)
+    .order("created_at", { ascending: true })
+    .limit(limit);
+  if (error) throw new Error(error.message);
+  return (data ?? []) as ImageToFingerprint[];
+}
+
+export async function countImagesToFingerprint(): Promise<number> {
+  const { count, error } = await admin()
+    .from("media_assets")
+    .select("id", { count: "exact", head: true })
+    .eq("kind", "image")
+    .not("hosted_url", "is", null)
+    .is("fingerprinted_at", null);
+  if (error) throw new Error(error.message);
+  return count ?? 0;
+}
+
+export async function recordFingerprint(
+  id: string,
+  { dhash, contentSha256 }: { dhash: string | null; contentSha256: string | null },
+): Promise<void> {
+  if (contentSha256) {
+    const { error } = await admin()
+      .from("media_assets")
+      .update({ content_sha256: contentSha256 })
+      .eq("id", id)
+      .is("content_sha256", null);
+    if (error) throw new Error(error.message);
+  }
+  const { error } = await admin()
+    .from("media_assets")
+    .update({ dhash, fingerprinted_at: new Date().toISOString() })
+    .eq("id", id)
+    .is("fingerprinted_at", null);
+  if (error) throw new Error(error.message);
 }
 
 export async function deleteMediaAssetGuarded(

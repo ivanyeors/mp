@@ -376,17 +376,6 @@
       "count": 1
     }
   },
-  "app/[lang]/settings/media/media-client.tsx": {
-    "@next/next/no-img-element": {
-      "count": 7
-    },
-    "mp/no-effect": {
-      "count": 2
-    },
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
   "app/[lang]/settings/orders/[id]/easyship-fulfilment.tsx": {
     "mp/no-effect": {
       "count": 2

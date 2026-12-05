@@ -154,7 +154,11 @@ function contains(value, wanted) {
 
 /** True, false, or null for SQL's unknown (a comparison with null). */
 function test(cond, row, warn) {
-  const value = readPath(row, cond.column);
+  // `content::text` (the media usage scan's email campaign filter) compares the
+  // column's JSON text, as Postgres does, not the column called "content::text".
+  const asText = cond.column.endsWith("::text");
+  const raw = readPath(row, asText ? cond.column.slice(0, -"::text".length) : cond.column);
+  const value = asText && raw != null && typeof raw === "object" ? JSON.stringify(raw) : raw;
   const { op, arg } = cond;
   let r;
   switch (op) {

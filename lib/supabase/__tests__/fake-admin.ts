@@ -69,7 +69,7 @@ function parseEmbeds(cols: string): Embed[] {
   return out;
 }
 
-export function fakeSupabaseAdmin(db: FakeDb) {
+export function fakeSupabaseAdmin(db: FakeDb, opts: { maxRows?: number } = {}) {
   return {
     from(table: string) {
       const filters: Array<(r: Row) => boolean> = [];
@@ -205,7 +205,7 @@ export function fakeSupabaseAdmin(db: FakeDb) {
         },
         then: (resolve: (v: unknown) => unknown, reject?: (e: unknown) => unknown) => {
           const r = rows();
-          const page = range ? r.slice(range[0], range[1] + 1) : r;
+          const page = (range ? r.slice(range[0], range[1] + 1) : r).slice(0, opts.maxRows ?? Infinity);
           return Promise.resolve({ data: head ? null : page.map(out), count: r.length, error: null }).then(resolve, reject);
         },
       };

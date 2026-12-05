@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/auth/admin";
 import { listMediaAssets } from "@/lib/media-assets";
-import { buildUsageMap } from "@/lib/media/image-usages";
+import { buildUsageIndex } from "@/lib/media/image-usages";
 
 export const runtime = "nodejs";
 
@@ -15,16 +15,16 @@ export async function GET(req: Request) {
 
     const assets = await listMediaAssets();
     const refs = assets.map((a) => ({ id: a.id, hosted_url: a.hosted_url }));
-    const usageMap = await buildUsageMap(refs);
+    const { byUrl, byAssetId } = await buildUsageIndex(refs);
 
     if (filterUrl) {
       return NextResponse.json({
         ok: true,
-        usages: { [filterUrl]: usageMap[filterUrl] ?? [] },
+        usages: { [filterUrl]: byUrl[filterUrl] ?? [] },
       });
     }
 
-    return NextResponse.json({ ok: true, usages: usageMap });
+    return NextResponse.json({ ok: true, usages: byUrl, byAssetId });
   } catch (err) {
     return NextResponse.json(
       { error: err instanceof Error ? err.message : "Unknown error" },

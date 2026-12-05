@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/auth/admin";
 import { DriveError, driveErrorStatus } from "@/lib/media-assets/drive";
 import { ImportDriveError, reimportImageFromDrive } from "@/lib/media-assets/import-drive";
+import { invalidateReplaceEverywhereCaches } from "@/lib/media/replace-caches";
 
 export const runtime = "nodejs";
 
@@ -14,8 +15,8 @@ export async function POST(
 
   const { id } = await params;
   try {
-    const asset = await reimportImageFromDrive(id);
-    return NextResponse.json({ ok: true, asset });
+    const result = await reimportImageFromDrive(id).finally(invalidateReplaceEverywhereCaches);
+    return NextResponse.json({ ok: true, ...result });
   } catch (err) {
     if (err instanceof DriveError) {
       return NextResponse.json(

@@ -7,7 +7,7 @@ import {
   type ImageUsageEntry,
   type UsageConsumerRows,
 } from "@/lib/media/image-usages";
-import { createFakeSupabase, makeUsageFixture } from "./usage-fixtures";
+import { createFakeSupabase, makeUsageFixture, POSTGREST_MAX_ROWS } from "./usage-fixtures";
 
 const h = vi.hoisted(() => ({ client: null as unknown }));
 
@@ -168,11 +168,46 @@ describe("buildUsageMap over the trimmed selects", () => {
       "slide_in_sections",
     ]);
     const variants = fake.log.find((q) => q.table === "product_variants");
-    expect(variants?.select).toBe("id, image_url");
+    expect(variants?.select).toBe(
+      "id, product_id, image_url, title, option1, option2, option3, products ( slug, content )",
+    );
+    expect(variants?.filters).toEqual(["not.image_url.is.null"]);
     const settings = fake.log.find((q) => q.table === "site_settings");
     expect(settings?.filters).toEqual(["key.like.landing_%"]);
     const campaigns = fake.log.find((q) => q.table === "email_campaigns");
     expect(campaigns?.select).toBe("id, name, content");
     expect(campaigns?.filters).toEqual(["not.content.is.null"]);
+  });
+
+  it("fails closed when a consumer table cannot be read", async () => {
+    const { assets, tables } = makeUsageFixture(79, { assetCount: 10, rowsPerTable: 8 });
+    h.client = createFakeSupabase(tables, { failTables: ["items"] }).client;
+
+    await expect(buildUsageMap(assets)).rejects.toThrow(
+      "Could not read items to check where media is used: canceling statement due to statement timeout",
+    );
+  });
+
+  it("pages a consumer table past PostgREST's 1,000-row cap", async () => {
+    const asset: AssetRef = { id: "11111111-1111-4111-8111-111111111111", hosted_url: "https://cdn.example/a.webp" };
+    const categories = Array.from({ length: 2 * POSTGREST_MAX_ROWS + 1 }, (_, i) => ({
+      id: `cat-${i}`,
+      slug: `cat-${i}`,
+      image_url: i === 2 * POSTGREST_MAX_ROWS ? asset.hosted_url : null,
+      media_asset_id: null,
+    }));
+    const fake = createFakeSupabase({ categories });
+    h.client = fake.client;
+
+    const usageMap = await buildUsageMap([asset]);
+
+    expect(usageMap[asset.hosted_url!]).toEqual([
+      { type: "category", label: "cat-2000", ref_id: "cat-2000", href: "/settings/products?tab=categories" },
+    ]);
+    expect(fake.log.filter((q) => q.table === "categories").map((q) => q.range)).toEqual([
+      [0, 999],
+      [1000, 1999],
+      [2000, 2999],
+    ]);
   });
 });

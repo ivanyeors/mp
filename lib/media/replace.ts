@@ -1,3 +1,5 @@
+import { selectAll } from "@/lib/supabase/select-all";
+
 export const LANDING_ASSET_ID_SUFFIX = "_asset_id";
 
 export function landingAssetIdKey(slotKey: string): string {
@@ -30,6 +32,8 @@ export type ReplaceSummary = {
   categories: number;
   partners: number;
   partnersPages: number;
+  items: number;
+  itemOverlays: number;
 };
 
 export function emptyReplaceSummary(): ReplaceSummary {
@@ -44,6 +48,8 @@ export function emptyReplaceSummary(): ReplaceSummary {
     categories: 0,
     partners: 0,
     partnersPages: 0,
+    items: 0,
+    itemOverlays: 0,
   };
 }
 
@@ -62,8 +68,8 @@ export function replaceJsonRefs(
       next = next.replaceAll(oldUrl, newUrl);
       changed = true;
     }
-    if (oldAssetId && newAssetId && next === oldAssetId) {
-      next = newAssetId;
+    if (oldAssetId && newAssetId && next.includes(oldAssetId)) {
+      next = next.replaceAll(oldAssetId, newAssetId);
       changed = true;
     }
     return { value: next, changed };
@@ -84,17 +90,6 @@ export function replaceJsonRefs(
     let changed = false;
     const next: Record<string, unknown> = {};
     for (const [k, v] of Object.entries(obj)) {
-      if (
-        k === "media_asset_id" &&
-        typeof v === "string" &&
-        oldAssetId &&
-        newAssetId &&
-        v === oldAssetId
-      ) {
-        next[k] = newAssetId;
-        changed = true;
-        continue;
-      }
       const r = replaceJsonRefs(v, input);
       if (r.changed) changed = true;
       next[k] = r.value;
@@ -136,11 +131,13 @@ export type ReplacePlanRows = {
     media_asset_id?: string | null;
   }>;
   partnersPages?: Array<{ id: string; content: unknown }>;
+  items?: Array<{ id: number; primary_media_asset_id: string | null }>;
+  itemOverlays?: Array<{ item_id: number; media_asset_id: string | null }>;
   orderItems?: Array<{ id: string; image_url: string | null }>;
 };
 
 function swapUrl(url: string | null | undefined, input: ReplaceInput): string | null | undefined {
-  if (url == null) return url;
+  if (url == null || !input.oldUrl) return url;
   if (!url.includes(input.oldUrl)) return url;
   return url.replaceAll(input.oldUrl, input.newUrl);
 }
@@ -211,7 +208,13 @@ export function planReplaceEverywhere(
         continue;
       }
 
-      if (s.value === input.oldUrl || (input.oldUrl && s.value.includes(input.oldUrl))) {
+      if (input.oldAssetId && input.newAssetId && s.value === input.oldAssetId) {
+        s.value = input.newAssetId;
+        if (!summary.landingSlots.includes(s.key)) summary.landingSlots.push(s.key);
+        continue;
+      }
+
+      if (input.oldUrl && s.value.includes(input.oldUrl)) {
         s.value = s.value.replaceAll(input.oldUrl, input.newUrl);
         if (!summary.landingSlots.includes(s.key)) summary.landingSlots.push(s.key);
 
@@ -340,6 +343,22 @@ export function planReplaceEverywhere(
     });
   }
 
+  if (rows.items) {
+    out.items = rows.items.map((item) => {
+      const next = swapAssetId(item.primary_media_asset_id, input) ?? null;
+      if (next !== item.primary_media_asset_id) summary.items++;
+      return { ...item, primary_media_asset_id: next };
+    });
+  }
+
+  if (rows.itemOverlays) {
+    out.itemOverlays = rows.itemOverlays.map((overlay) => {
+      const next = swapAssetId(overlay.media_asset_id, input) ?? null;
+      if (next !== overlay.media_asset_id) summary.itemOverlays++;
+      return { ...overlay, media_asset_id: next };
+    });
+  }
+
   return { rows: out, summary };
 }
 
@@ -349,53 +368,63 @@ export async function runReplaceEverywhere(
   const { supabaseAdmin } = await import("@/lib/supabase/server");
   const { touchLastUsed } = await import("@/lib/media-assets");
   const admin = supabaseAdmin();
+  const swapsIds = Boolean(input.oldAssetId && input.newAssetId);
+  type Row<K extends keyof ReplacePlanRows> = NonNullable<ReplacePlanRows[K]>[number];
 
   const [
-    blogsRes,
-    settingsRes,
-    sectionsRes,
-    productImagesRes,
-    variantsRes,
-    categoriesRes,
-    partnersRes,
-    partnersPagesRes,
-    slideInRes,
+    blogs,
+    settings,
+    landingSections,
+    productImages,
+    variants,
+    categories,
+    partners,
+    partnersPages,
+    slideInSections,
+    items,
+    itemOverlays,
   ] = await Promise.all([
-    admin.from("blog_posts").select("id, image_url, content, media_asset_id"),
-    admin.from("site_settings").select("key, value").like("key", "landing_%"),
-    admin.from("landing_sections").select("id, content, draft_content"),
-    admin.from("product_images").select("id, url, media_asset_id"),
-    admin.from("product_variants").select("id, image_url"),
-    admin.from("categories").select("id, image_url, media_asset_id"),
-    admin.from("partners").select("id, logo_url, media_asset_id"),
-    admin.from("partners_page").select("id, content"),
-    admin.from("slide_in_sections").select("id, content, draft_content"),
+    selectAll<Row<"blogs">>(() => admin.from("blog_posts").select("id, image_url, content, media_asset_id").order("id")),
+    selectAll<Row<"settings">>(() =>
+      admin.from("site_settings").select("key, value").like("key", "landing_%").order("key"),
+    ),
+    selectAll<Row<"landingSections">>(() => admin.from("landing_sections").select("id, content, draft_content").order("id")),
+    selectAll<Row<"productImages">>(() => admin.from("product_images").select("id, url, media_asset_id").order("id")),
+    selectAll<Row<"variants">>(() => admin.from("product_variants").select("id, image_url").order("id")),
+    selectAll<Row<"categories">>(() => admin.from("categories").select("id, image_url, media_asset_id").order("id")),
+    selectAll<Row<"partners">>(() => admin.from("partners").select("id, logo_url, media_asset_id").order("id")),
+    selectAll<Row<"partnersPages">>(() => admin.from("partners_page").select("id, content").order("id")),
+    selectAll<Row<"slideInSections">>(() =>
+      admin.from("slide_in_sections").select("id, content, draft_content").order("id"),
+    ),
+    swapsIds
+      ? selectAll<Row<"items">>(() =>
+          admin.from("items").select("id, primary_media_asset_id").eq("primary_media_asset_id", input.oldAssetId!).order("id"),
+        )
+      : [],
+    swapsIds
+      ? selectAll<Row<"itemOverlays">>(() =>
+          admin
+            .from("item_overlay_mappings")
+            .select("item_id, media_asset_id")
+            .eq("media_asset_id", input.oldAssetId!)
+            .order("item_id"),
+        )
+      : [],
   ]);
 
-  for (const res of [
-    blogsRes,
-    settingsRes,
-    sectionsRes,
-    productImagesRes,
-    variantsRes,
-    categoriesRes,
-    partnersRes,
-    partnersPagesRes,
-    slideInRes,
-  ]) {
-    if (res.error) throw new Error(res.error.message);
-  }
-
   const before: ReplacePlanRows = {
-    blogs: (blogsRes.data ?? []) as ReplacePlanRows["blogs"],
-    settings: (settingsRes.data ?? []) as ReplacePlanRows["settings"],
-    landingSections: (sectionsRes.data ?? []) as ReplacePlanRows["landingSections"],
-    productImages: (productImagesRes.data ?? []) as ReplacePlanRows["productImages"],
-    variants: (variantsRes.data ?? []) as ReplacePlanRows["variants"],
-    categories: (categoriesRes.data ?? []) as ReplacePlanRows["categories"],
-    partners: (partnersRes.data ?? []) as ReplacePlanRows["partners"],
-    partnersPages: (partnersPagesRes.data ?? []) as ReplacePlanRows["partnersPages"],
-    slideInSections: (slideInRes.data ?? []) as ReplacePlanRows["slideInSections"],
+    blogs,
+    settings,
+    landingSections,
+    productImages,
+    variants,
+    categories,
+    partners,
+    partnersPages,
+    slideInSections,
+    items,
+    itemOverlays,
   };
 
   const { rows, summary } = planReplaceEverywhere(before, input);
@@ -445,7 +474,6 @@ export async function runReplaceEverywhere(
     if (error) throw new Error(error.message);
   }
 
-  let slideInChanged = false;
   for (let i = 0; i < (before.slideInSections?.length ?? 0); i++) {
     const prev = before.slideInSections![i];
     const next = rows.slideInSections![i];
@@ -457,12 +485,6 @@ export async function runReplaceEverywhere(
       .update({ content: next.content, draft_content: next.draft_content, updated_at: now })
       .eq("id", next.id);
     if (error) throw new Error(error.message);
-    if (!contentSame) slideInChanged = true;
-  }
-  if (slideInChanged) {
-    const { invalidateTag } = await import("@/lib/cache/invalidate");
-    const { SLIDE_IN_SECTIONS_TAG } = await import("@/lib/slide-in-pages/store");
-    invalidateTag(SLIDE_IN_SECTIONS_TAG);
   }
 
   for (let i = 0; i < (before.productImages?.length ?? 0); i++) {
@@ -530,6 +552,28 @@ export async function runReplaceEverywhere(
       .from("partners_page")
       .update({ content: next.content, updated_at: now })
       .eq("id", next.id);
+    if (error) throw new Error(error.message);
+  }
+
+  for (let i = 0; i < (before.items?.length ?? 0); i++) {
+    const prev = before.items![i];
+    const next = rows.items![i];
+    if (prev.primary_media_asset_id === next.primary_media_asset_id) continue;
+    const { error } = await admin
+      .from("items")
+      .update({ primary_media_asset_id: next.primary_media_asset_id })
+      .eq("id", next.id);
+    if (error) throw new Error(error.message);
+  }
+
+  for (let i = 0; i < (before.itemOverlays?.length ?? 0); i++) {
+    const prev = before.itemOverlays![i];
+    const next = rows.itemOverlays![i];
+    if (prev.media_asset_id === next.media_asset_id) continue;
+    const { error } = await admin
+      .from("item_overlay_mappings")
+      .update({ media_asset_id: next.media_asset_id })
+      .eq("item_id", next.item_id);
     if (error) throw new Error(error.message);
   }
 
