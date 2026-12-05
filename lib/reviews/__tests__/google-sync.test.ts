@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createFakeSupabase, GOOGLE_REVIEW_DEFAULTS, type Row } from "./fake-supabase";
 import type { BusinessProfileClient, GbpReview } from "@/lib/google/business-profile";
+import type { TelegramMessage, TelegramText } from "@/lib/telegram/text";
 
 const h = vi.hoisted(() => ({ db: null as unknown as ReturnType<typeof createFakeSupabase>, tables: {} as Record<string, Row[]> }));
 vi.mock("@/lib/supabase/server", () => ({ supabaseAdmin: () => h.db }));
@@ -35,10 +36,11 @@ const draft = vi.fn(async () => ({ ok: true as const, reply: "Thank you, Jane!",
 let messageId = 100;
 const send = vi.fn(async () => ({ chatId: -1001279910218, messageId: (messageId += 1) }));
 type Markup = { inline_keyboard: { text: string }[][] };
-const edit = vi.fn<(messageId: number, text: string, markup?: Markup) => Promise<boolean>>(async () => true);
+const edit = vi.fn<(messageId: number, text: TelegramMessage, markup?: Markup) => Promise<boolean>>(async () => true);
 
 const rows = () => (h.tables.google_reviews ?? []) as Row[];
 const byName = (id: string) => rows().find((r) => r.review_name === `${LOCATION}/reviews/${id}`);
+const textOf = (m: unknown) => (typeof m === "string" ? m : String((m as { text?: string } | undefined)?.text ?? ""));
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -57,7 +59,7 @@ describe("syncGoogleReviews", () => {
     expect(summary).toMatchObject({ fetched: 1, inserted: 1, carded: 1 });
     expect(draft).toHaveBeenCalledWith(expect.objectContaining({ starRating: 5, comment: "Lovely pillow" }));
     expect(send).toHaveBeenCalledOnce();
-    expect(String((send.mock.calls[0] as unknown[])[0])).toContain("Thank you, Jane!");
+    expect(textOf((send.mock.calls[0] as unknown[])[0])).toContain("Thank you, Jane!");
     expect(byName("r1")).toMatchObject({
       status: "pending",
       draft_reply: "Thank you, Jane!",
@@ -72,14 +74,18 @@ describe("syncGoogleReviews", () => {
     const matchLink = vi.fn(async () => url);
     await run([review("r1")], { matchLink });
     expect(matchLink).toHaveBeenCalledWith(byName("r1")!.id);
-    const text = String((send.mock.calls[0] as unknown[])[0]);
-    expect(text).toContain(`👤 Possible customer match: confirm in the Admin Panel: ${url}`);
-    expect(text).not.toMatch(/@|customer [A-Z]/);
+    const card = (send.mock.calls[0] as unknown[])[0] as TelegramText;
+    expect(card.text).toContain("👤 Possible customer match: confirm in the Admin Panel");
+    expect(card.text).not.toContain("https://");
+    expect(card.entities?.map((e) => ({ label: card.text.slice(e.offset, e.offset + e.length), url: e.url }))).toEqual([
+      { label: "confirm in the Admin Panel", url },
+    ]);
+    expect(card.text).not.toMatch(/@|customer [A-Z]/);
     expect(Object.keys(h.tables)).toEqual(["google_reviews"]);
 
     h.tables.google_reviews = [];
     await run([review("r2")], { matchLink: async () => null });
-    expect(String((send.mock.calls[1] as unknown[])[0])).not.toContain("Possible customer match");
+    expect(textOf((send.mock.calls[1] as unknown[])[0])).not.toContain("Possible customer match");
   });
 
   it("is idempotent: a second run sends nothing new", async () => {
@@ -137,14 +143,18 @@ describe("syncGoogleReviews", () => {
     ]);
     expect(summary.repliedElsewhere).toBe(1);
     expect(byName("r1")?.status).toBe("replied_elsewhere");
-    expect(edit).toHaveBeenCalledWith(101, expect.stringContaining("Replied in the Maps app"), undefined);
+    expect(edit).toHaveBeenCalledWith(101, expect.objectContaining({ text: expect.stringContaining("Replied in the Maps app") }), undefined);
   });
 
   it("re-renders an open card when the reviewer edits their review", async () => {
     await run([review("r1")]);
     await run([review("r1", { comment: "Even better after a week", updateTime: daysAgo(0) })]);
     expect(byName("r1")).toMatchObject({ status: "pending", comment: "Even better after a week" });
-    expect(edit).toHaveBeenCalledWith(101, expect.stringContaining("Even better after a week"), expect.anything());
+    expect(edit).toHaveBeenCalledWith(
+      101,
+      expect.objectContaining({ text: expect.stringContaining("Even better after a week") }),
+      expect.anything(),
+    );
   });
 
   it("redrafts an open card when the reviewer drops the rating into service recovery", async () => {
@@ -159,7 +169,7 @@ describe("syncGoogleReviews", () => {
       draft_reply: "We're sorry the fit let you down, Jane.",
       draft_version: 2,
     });
-    const text = String(edit.mock.calls.at(-1)?.[1]);
+    const text = textOf(edit.mock.calls.at(-1)?.[1]);
     expect(text).toContain("🛟 SERVICE RECOVERY");
     expect(text).toContain("Service recovery reply, drafted by Claude");
   });
@@ -182,7 +192,7 @@ describe("syncGoogleReviews", () => {
 
     expect(summary.redrafted).toBe(0);
     expect(byName("r1")?.draft_reply).toBe("Thanks from Ivan");
-    expect(String(edit.mock.calls.at(-1)?.[1])).toContain("🛟 SERVICE RECOVERY");
+    expect(textOf(edit.mock.calls.at(-1)?.[1])).toContain("🛟 SERVICE RECOVERY");
   });
 
   it("does not redraft when an edit keeps the same reply type", async () => {
@@ -205,7 +215,7 @@ describe("syncGoogleReviews", () => {
     const summary = await run([]);
     expect(summary.recovered).toBe(1);
     expect(h.tables.google_reviews[0]).toMatchObject({ status: "pending", last_error: expect.stringMatching(/interrupted/) });
-    expect(edit).toHaveBeenCalledWith(55, expect.any(String), expect.anything());
+    expect(edit).toHaveBeenCalledWith(55, expect.objectContaining({ text: expect.any(String) }), expect.anything());
   });
 
   it("does nothing until Google is configured", async () => {
@@ -282,10 +292,10 @@ describe("reopening a review whose rating changed reply type", () => {
       posted_reply: OUR_REPLY,
     });
 
-    const card = send.mock.calls[0] as unknown as [string, Markup];
-    expect(card[0]).toContain("🛟 SERVICE RECOVERY");
-    expect(card[0]).toContain("🔄 REOPENED — the rating changed from 5★ to 2★ after it was answered.");
-    expect(card[0]).toContain(`💬 Our reply on Google now (posting replaces it):\n${OUR_REPLY}`);
+    const card = send.mock.calls[0] as unknown as [{ text: string }, Markup];
+    expect(card[0].text).toContain("🛟 SERVICE RECOVERY");
+    expect(card[0].text).toContain("🔄 REOPENED — the rating changed from 5★ to 2★ after it was answered.");
+    expect(card[0].text).toContain(`💬 Our reply on Google now (posting replaces it):\n${OUR_REPLY}`);
     expect(card[1].inline_keyboard.flat()[0].text).toBe("✅ Post reply");
     expect(edit).toHaveBeenCalledWith(
       101,
@@ -305,7 +315,7 @@ describe("reopening a review whose rating changed reply type", () => {
     expect(draft).toHaveBeenCalledWith(
       expect.objectContaining({ starRating: 5, update: { previousRating: 2, previousReply: "Sorry" } }),
     );
-    const text = String((send.mock.calls[0] as unknown[])[0]);
+    const text = textOf((send.mock.calls[0] as unknown[])[0]);
     expect(text).toContain("the rating changed from 2★ to 5★");
     expect(text).toContain("Thank-you reply, drafted by Claude");
     expect(text).not.toContain("SERVICE RECOVERY");
@@ -333,7 +343,7 @@ describe("reopening a review whose rating changed reply type", () => {
       review("old", { createTime: daysAgo(400), updateTime: daysAgo(0), starRating: "TWO" }),
     ]);
     expect(summary).toMatchObject({ reopened: 2, carded: 2 });
-    const texts = send.mock.calls.map((c) => String((c as unknown[])[0]));
+    const texts = send.mock.calls.map((c) => textOf((c as unknown[])[0]));
     expect(texts.some((t) => t.includes("the rating changed from 5★ to 1★."))).toBe(true);
     expect(texts.some((t) => t.includes("the rating changed from 4★ to 2★."))).toBe(true);
   });
@@ -343,7 +353,7 @@ describe("reopening a review whose rating changed reply type", () => {
       review("r9", { reviewReply: { comment: "Thanks!", updateTime: daysAgo(5) }, starRating: "ONE", updateTime: daysAgo(0) }),
     ]);
     expect(summary).toMatchObject({ reopened: 1, carded: 1 });
-    expect(String((send.mock.calls[0] as unknown[])[0])).toContain(
+    expect(textOf((send.mock.calls[0] as unknown[])[0])).toContain(
       "🔄 REOPENED — the reviewer edited this review after it was answered.",
     );
   });

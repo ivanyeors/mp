@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabaseAdmin } from "@/lib/supabase/server";
 import { sendTelegram, type TelegramStatus } from "@/lib/telegram/notify";
+import type { TelegramMessage } from "@/lib/telegram/text";
 import {
   CRM_TELEGRAM_LAST_SENT_KEY,
   CRM_TELEGRAM_UPDATES_KEY,
@@ -25,7 +26,7 @@ import {
   loadWeeklySummaryCounts,
 } from "@/lib/crm/telegram-update-sources";
 
-type Send = (text: string) => Promise<TelegramStatus>;
+type Send = (message: TelegramMessage) => Promise<TelegramStatus>;
 
 export async function readTelegramUpdates(
   admin: SupabaseClient = supabaseAdmin(),
@@ -115,7 +116,7 @@ export async function runCrmTelegramUpdates(
     return { ok: false, error: `settings unreadable: ${e instanceof Error ? e.message : "failed"}` };
   }
 
-  const post = async (type: ScheduledTelegramUpdateType, text: string): Promise<ScheduledOutcome> => {
+  const post = async (type: ScheduledTelegramUpdateType, text: TelegramMessage): Promise<ScheduledOutcome> => {
     const period = periodFor(type, now);
     if (!(await claimTelegramPeriod(admin, type, period))) return { status: "already_sent", period };
     return (await send(text)) === "sent" ? { status: "sent", period } : { status: "failed", period };

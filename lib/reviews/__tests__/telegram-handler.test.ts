@@ -81,7 +81,7 @@ function say(from: { id: number }, text: string, opts: { replyTo?: number; chat?
 
 const post = (version = 2) => encodeReviewCallback({ source: "google", action: "post", id: REVIEW_ID, version });
 const lastAlert = () => h.answerCallback.mock.calls.at(-1);
-const lastEditText = () => String(h.editGroupCard.mock.calls.at(-1)?.[1] ?? "");
+const lastEditText = () => String((h.editGroupCard.mock.calls.at(-1)?.[1] as { text?: string } | undefined)?.text ?? "");
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -453,7 +453,10 @@ describe("shop review moderation", () => {
     Object.assign(h.tables.product_reviews[0], { telegram_chat_id: null, telegram_message_id: null });
     h.sendGroupCard.mockResolvedValue({ chatId: GROUP, messageId: 4242 });
     await notifyNewShopReview(SHOP_ID);
-    expect(h.sendGroupCard).toHaveBeenCalledWith(expect.stringContaining(SHOP_CARD_HEADER), expect.anything());
+    expect(h.sendGroupCard).toHaveBeenCalledWith(
+      expect.objectContaining({ text: expect.stringContaining(SHOP_CARD_HEADER) }),
+      expect.anything(),
+    );
     expect(h.tables.product_reviews[0]).toMatchObject({ telegram_chat_id: GROUP, telegram_message_id: 4242 });
   });
 });

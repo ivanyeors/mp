@@ -185,25 +185,35 @@ const post = (extra: Record<string, unknown> = {}) =>
 const telegrams = () =>
   h.fetch.mock.calls
     .filter(([url]) => String(url).startsWith("https://api.telegram.org/"))
-    .map(([, init]) => JSON.parse(String((init as RequestInit).body)).text as string);
+    .map(([, init]) => {
+      const { text, entities, link_preview_options } = JSON.parse(String((init as RequestInit).body));
+      return { text, entities, link_preview_options };
+    });
 
-const todaysText = (origin: string, paired: boolean) =>
-  [
+const todaysMessage = (origin: string, paired: boolean) => {
+  const text = [
     "💤 Held Result (online purchase) — review needed",
     "Size×tier (suggested): M × premium",
     "Email: owner@x.test",
     "Authorized: SGD 200.00",
     ...(paired
-      ? [
-          "",
-          "➕ Paired Mbolster medium — same hold, ships with this pillow",
-          "Quoted: SGD 200.00",
-          `Platform: ${origin}/settings/results/${COMPANION}`,
-        ]
+      ? ["", "➕ Paired Mbolster medium — same hold, ships with this pillow", "Quoted: SGD 200.00", "🔗 Open Mbolster Result"]
       : []),
     "",
-    `Platform: ${origin}/settings/results/${ID}`,
+    "🔗 Open Result",
   ].join("\n");
+  const link = (label: string, id: string) => ({
+    type: "text_link",
+    offset: text.indexOf(label),
+    length: label.length,
+    url: `${origin}/settings/results/${id}`,
+  });
+  return {
+    text,
+    entities: [...(paired ? [link("🔗 Open Mbolster Result", COMPANION)] : []), link("🔗 Open Result", ID)],
+    link_preview_options: { is_disabled: true },
+  };
+};
 
 const originOf = (body: { statusUrl: string }) => new URL(body.statusUrl).origin;
 
@@ -241,7 +251,7 @@ describe("POST /api/results/hold — the online Result switch", () => {
     h.telegramUpdates = JSON.stringify({ new_sign_ups: { enabled: false }, weekly_summary: { enabled: false, day: "mon" } });
     const body = await (await post()).json();
     expect(body.telegramStatus).toBe("sent");
-    expect(telegrams()).toEqual([todaysText(originOf(body), false)]);
+    expect(telegrams()).toEqual([todaysMessage(originOf(body), false)]);
   });
 
   it.each([
@@ -255,11 +265,11 @@ describe("POST /api/results/hold — the online Result switch", () => {
     expect(res.status).toBe(200);
     const body = await res.json();
     expect(body.telegramStatus).toBe("sent");
-    expect(telegrams()).toEqual([todaysText(originOf(body), true)]);
+    expect(telegrams()).toEqual([todaysMessage(originOf(body), true)]);
   });
 
   it("posts the single-build form when there is no Mbolster", async () => {
     const body = await (await post()).json();
-    expect(telegrams()).toEqual([todaysText(originOf(body), false)]);
+    expect(telegrams()).toEqual([todaysMessage(originOf(body), false)]);
   });
 });

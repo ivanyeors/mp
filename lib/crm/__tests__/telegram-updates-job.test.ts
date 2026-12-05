@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { SignUpCounts } from "@/lib/crm/telegram-updates";
 import { CRM_TELEGRAM_LAST_SENT_KEY, CRM_TELEGRAM_UPDATES_KEY, TELEGRAM_TEST_MARK } from "@/lib/crm/telegram-updates";
+import type { TelegramMessage } from "@/lib/telegram/text";
 
 const h = vi.hoisted(() => ({
   reviewsToMatch: null as number | null,
@@ -100,9 +101,12 @@ const FOLLOW_UPS: Row[] = [
 let db: Db;
 let admin: SupabaseClient;
 let sent: string[];
+let sentUrls: string[][];
 let sendStatus: "sent" | "failed";
-const send = async (text: string) => {
+const send = async (message: TelegramMessage) => {
+  const { text, entities } = typeof message === "string" ? { text: message, entities: [] } : message;
   sent.push(text);
+  sentUrls.push((entities ?? []).map((e) => e.url));
   return sendStatus;
 };
 const run = (now: Date) => runCrmTelegramUpdates(admin, { origin: ORIGIN, now, send });
@@ -125,6 +129,7 @@ beforeEach(() => {
   };
   admin = fakeAdmin(db);
   sent = [];
+  sentUrls = [];
   sendStatus = "sent";
   h.reviewsToMatch = null;
   h.signUps = null;
@@ -134,9 +139,8 @@ describe("Weekly summary", () => {
   it("posts on its day, counting the previous Monday to Sunday", async () => {
     const res = await run(MONDAY);
     expect(res).toMatchObject({ ok: true, weekly_summary: { status: "sent", period: "2026-W42" } });
-    expect(sent).toEqual([
-      "This week: 2 new customers, 2 sign-ups, 1 follow-up done, 2 overdue.\nOpen: https://mpillow.test/settings/customers",
-    ]);
+    expect(sent).toEqual(["This week: 2 new customers, 2 sign-ups, 1 follow-up done, 2 overdue.\n🔗 Open Customers"]);
+    expect(sentUrls).toEqual([["https://mpillow.test/settings/customers"]]);
     expect(lastSent()).toEqual({ weekly_summary: "2026-W42" });
   });
 
@@ -219,8 +223,12 @@ describe("the daily types", () => {
       new_sign_ups: { status: "sent", period: "2026-10-20" },
     });
     expect(sent).toEqual([
-      "3 Google reviews are waiting to be matched to customers.\nOpen: https://mpillow.test/settings/customers?view=reviews",
-      "5 customers signed up yesterday, 3 of them from Shopify.\nOpen: https://mpillow.test/settings/customers",
+      "3 Google reviews are waiting to be matched to customers.\n🔗 Match them in Customers",
+      "5 customers signed up yesterday, 3 of them from Shopify.\n🔗 Open Customers",
+    ]);
+    expect(sentUrls).toEqual([
+      ["https://mpillow.test/settings/customers?view=reviews"],
+      ["https://mpillow.test/settings/customers"],
     ]);
     expect(await run(TUESDAY)).toMatchObject({
       google_reviews_to_match: { status: "already_sent" },

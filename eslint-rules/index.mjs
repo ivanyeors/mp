@@ -3,12 +3,14 @@
 
 import noComment from "./no-comment.mjs";
 import noEffect from "./no-effect.mjs";
+import telegramLink from "./telegram-link.mjs";
 
 const plugin = {
   meta: { name: "mp" },
   rules: {
     "no-comment": noComment,
     "no-effect": noEffect,
+    "telegram-link": telegramLink,
   },
 };
 

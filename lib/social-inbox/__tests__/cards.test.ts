@@ -11,8 +11,11 @@ import {
   renderSentNote,
 } from "@/lib/social-inbox/cards";
 import { inboxPreviewCard } from "@/lib/social-inbox/preview";
+import type { TelegramText } from "@/lib/telegram/text";
 
 const lines = (text: string) => text.split("\n");
+const links = (t: TelegramText) =>
+  (t.entities ?? []).map((e) => ({ label: t.text.slice(e.offset, e.offset + e.length), url: e.url }));
 
 describe("renderInboxCard", () => {
   it("names the platform and person, quotes the message, and says how to answer", () => {
@@ -23,11 +26,13 @@ describe("renderInboxCard", () => {
       attachments: [{ kind: "video", url: "https://cdn.example/v.mp4" }],
       sentAt: "2026-10-03T07:15:00Z",
     });
-    expect(lines(card)[0]).toBe("💬 INSTAGRAM DM · Jane Tan (@janetan)");
-    expect(lines(card)[1]).toBe("3 Oct 2026, 3:15 pm");
-    expect(card).toContain("“Do you have size M?”");
-    expect(card).toContain("🎥 Video: https://cdn.example/v.mp4");
-    expect(lines(card).at(-1)).toBe("↩️ Reply to this message to answer on Instagram. Start with // for a team-only note.");
+    expect(lines(card.text)[0]).toBe("💬 INSTAGRAM DM · Jane Tan (@janetan)");
+    expect(lines(card.text)[1]).toBe("3 Oct 2026, 3:15 pm");
+    expect(card.text).toContain("“Do you have size M?”");
+    expect(lines(card.text)).toContain("🎥 Video");
+    expect(card.text).not.toContain("https://");
+    expect(links(card)).toEqual([{ label: "🎥 Video", url: "https://cdn.example/v.mp4" }]);
+    expect(lines(card.text).at(-1)).toBe("↩️ Reply to this message to answer on Instagram. Start with // for a team-only note.");
   });
 
   it("leaves out the photo it is the caption of, and points to the app for one Telegram can't show", () => {
@@ -39,8 +44,8 @@ describe("renderInboxCard", () => {
       sentAt: null,
       photoIndex: 0,
     });
-    expect(lines(shown)[0]).toBe("💬 FACEBOOK MESSAGE · A Facebook user");
-    expect(shown).not.toContain("📷");
+    expect(lines(shown.text)[0]).toBe("💬 FACEBOOK MESSAGE · A Facebook user");
+    expect(shown.text).not.toContain("📷");
 
     const tiktok = renderInboxCard({
       platform: "tiktok",
@@ -49,8 +54,8 @@ describe("renderInboxCard", () => {
       attachments: [{ kind: "image", url: null }],
       sentAt: null,
     });
-    expect(lines(tiktok)[0]).toBe("💬 TIKTOK DM · @sleepy.sam");
-    expect(tiktok).toContain("📷 Photo — open the TikTok app to see it");
+    expect(lines(tiktok.text)[0]).toBe("💬 TIKTOK DM · @sleepy.sam");
+    expect(tiktok.text).toContain("📷 Photo — open the TikTok app to see it");
   });
 
   it("clips a long message, never the header or the footer, to fit a caption", () => {
@@ -64,10 +69,11 @@ describe("renderInboxCard", () => {
       },
       TELEGRAM_MAX_CAPTION,
     );
-    expect(card.length).toBeLessThanOrEqual(TELEGRAM_MAX_CAPTION);
-    expect(lines(card)[0]).toBe("💬 INSTAGRAM DM · Jane");
-    expect(card).toContain("…”");
-    expect(lines(card).at(-1)).toContain("Reply to this message");
+    expect(card.text.length).toBeLessThanOrEqual(TELEGRAM_MAX_CAPTION);
+    expect(lines(card.text)[0]).toBe("💬 INSTAGRAM DM · Jane");
+    expect(card.text).toContain("…”");
+    expect(lines(card.text).at(-1)).toContain("Reply to this message");
+    expect(links(card)).toEqual([{ label: "🔗 Shared a post", url: `https://cdn.example/${"x".repeat(900)}` }]);
   });
 });
 

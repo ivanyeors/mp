@@ -121,9 +121,9 @@ describe("sendReviewCardPreview", () => {
     const result = await sendReviewCardPreview({ now: NOW, draft: null, send });
 
     expect(result).toEqual({ ok: true, sent: 10, total: 10, usedClaude: false });
-    expect(send.mock.calls[0]).toEqual([PREVIEW_INTRO, undefined]);
-    expect(String((send.mock.calls[1] as unknown[])[0])).toMatch(/^🧪 PREVIEW — a new 5★ review/);
-    const last = String((send.mock.calls.at(-1) as unknown[])[0]);
+    expect(send.mock.calls[0]).toEqual([{ text: PREVIEW_INTRO }, undefined]);
+    expect(((send.mock.calls[1] as unknown[])[0] as { text: string }).text).toMatch(/^🧪 PREVIEW — a new 5★ review/);
+    const last = ((send.mock.calls.at(-1) as unknown[])[0] as { text: string }).text;
     expect(last).toMatch(/^🧪 PREVIEW — a new Instagram message/);
     expect(last.split("\n")[1]).toMatch(/^💬 INSTAGRAM DM · Mei Lin \(@meilin\.sleeps\)/);
   });

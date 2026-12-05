@@ -7,6 +7,7 @@ import nextTs from "eslint-config-next/typescript";
 import { describe, it } from "vitest";
 import noComment from "./no-comment.mjs";
 import noEffect from "./no-effect.mjs";
+import telegramLink from "./telegram-link.mjs";
 
 RuleTester.describe = describe;
 RuleTester.it = it;
@@ -126,5 +127,33 @@ tester.run("mp/no-comment", noComment, {
     { code: '"mount-only: the link opens once";\nconst a = 1;', errors: [{ messageId: "string", line: 1 }] },
     { code: "function f() {\n  `a template note`;\n}", errors: [{ messageId: "string", line: 2 }] },
     { code: 'const a = 1;\n"use client";', errors: [{ messageId: "string", line: 2 }] },
+  ],
+});
+
+const tg = 'import { sendTelegram } from "@/lib/telegram/notify";\n';
+const raw = (line: number) => ({ messageId: "rawUrl", line });
+
+tester.run("mp/telegram-link", telegramLink, {
+  valid: [
+    tg + "const url = `${origin}/settings/results/${id}`;",
+    tg + "const maps = `https://search.google.com/local/reviews?placeid=${placeId}`;",
+    tg + "const path = `${origin}${statusPath}`;",
+    tg + "const line = `Chat ID: ${chatId}`;",
+    tg + "const line = `Payment link ${link}`;",
+    "const email = `Platform: ${platformUrl}`;",
+  ],
+  invalid: [
+    { code: tg + "const line = `Platform: ${platformUrl}`;", errors: [raw(2)] },
+    { code: tg + "const line = `View more: ${origin}/settings/results/${id}`;", errors: [raw(2)] },
+    { code: tg + "const line = `Platform: ${getPublicOrigin(req)}/settings/results/${id}`;", errors: [raw(2)] },
+    {
+      code: 'import { telegramLink } from "@/lib/telegram/text";\nconst line = `${label}: ${a.url}`;',
+      errors: [raw(2)],
+    },
+    {
+      code: 'import { joinTelegram } from "@/lib/telegram/text";\nconst line = `${sentence}\\nOpen: ${origin}${path}`;',
+      errors: [raw(2)],
+    },
+    { code: tg + "const line = `🔗 ${row.maps_uri ?? googleReviewsUrl()}`;", errors: [raw(2)] },
   ],
 });
