@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { LOST_AFTER_DAYS } from "@/lib/seo-metrics/referring-domains";
+import { AUDIT_ISSUE_CODES } from "@/lib/seo-metrics/site-audit";
 
 const root = new URL("../../", import.meta.url);
 
@@ -101,6 +102,19 @@ function unknownReferences(refs: Reference[], known: Map<string, View>): string[
   });
 }
 
+const auditView = views.get("seo_agent_site_audit_open")!;
+const calculatedAuditCodes = [...auditView.body.matchAll(/'([a-z_]+)',?\s*\n/g)].map((m) => m[1]!);
+const auditCodes = new Set<string>([...AUDIT_ISSUE_CODES, ...calculatedAuditCodes]);
+
+function unknownAuditCodes(file: string, text: string): string[] {
+  return text
+    .split(/\n(?=\s*(?:[-*]|\d+\.)\s)|\n\s*\n/)
+    .filter((block) => block.includes("`seo_agent_site_audit_open`"))
+    .flatMap((block) => [...block.matchAll(/`([a-z0-9_]+)`/g)].map((m) => m[1]!))
+    .filter((token) => !token.startsWith("seo_agent_") && !auditCodes.has(token))
+    .map((token) => `${file}: seo_agent_site_audit_open never returns code "${token}"`);
+}
+
 const CUSTOMER_WORD = /(?:^|_)(?:emails?|phones?|names?|address(?:es)?|measurements?|customers?|profiles?|notes?|health)(?:_|$)/i;
 
 function customerDataIn(view: Pick<View, "name" | "body">): string[] {
@@ -130,6 +144,25 @@ describe("the search data views the scheduled agents read (company/**/*.md)", ()
   it("calls a Bing link lost after the same number of days as the Analytics page", () => {
     const views = migrations.find((m) => m.file.endsWith("_seo_agent_views.sql"))!.sql;
     expect(views).toContain(`b.last_seen <= l.pulled_on - ${LOST_AFTER_DAYS} `);
+  });
+
+  it("dates Bing's latest pull by its last successful run too, so a pull with no links still ages the rest", () => {
+    const body = views.get("seo_referring_links")!.body;
+    expect(body).toContain("greatest(");
+    expect(body).toContain("(select (r.ok_at at time zone 'UTC')::date from seo_source_runs r where r.source = 'bing')");
+  });
+
+  it("adds duplicate titles to the site audit view as a code of its own, which the manual explains", () => {
+    expect(calculatedAuditCodes).toEqual(["duplicate_title"]);
+    expect(AUDIT_ISSUE_CODES).not.toContain("duplicate_title");
+    expect(companyDocs.find((d) => d.file === "company/manual.md")!.text).toContain("`duplicate_title`");
+  });
+
+  it("every code a company file names for the site audit view is one the crawler or the view returns", () => {
+    expect(companyDocs.flatMap((d) => unknownAuditCodes(d.file, d.text))).toEqual([]);
+    expect(unknownAuditCodes("agents/x.md", "- `seo_agent_site_audit_open`: list `duplicate_titles` and `title_too_long`.")).toEqual([
+      'agents/x.md: seo_agent_site_audit_open never returns code "duplicate_titles"',
+    ]);
   });
 
   it("catches a view no migration creates, and a column its view lacks", () => {

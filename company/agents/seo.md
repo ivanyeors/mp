@@ -45,7 +45,7 @@ Run Mpillow's monthly white-hat off-site SEO research.
    - Tracked searches: `seo_agent_tracked_queries_monthly` (month, source, query, clicks, impressions, position), last month, source `gsc_web` (Google). A search shows Mpillow when its position is 10 or better (page one); 0 impressions means not shown. Use this for "Mpillow shown now" and for the dashboard's coverage. The playbook's web search still names who shows instead, and covers any tracked search the view does not list.
    - Won prospects: a prospect whose domain (without "www.") appears in `seo_agent_backlinks_new` (domain, first_seen, sample_url) now links to us: mark it Won, in the month of first_seen, without fetching the page again.
    - Links: `seo_agent_backlinks_monthly` (month, via, new_domains, lost_domains, live_domains), last month, via `all`.
-   - Site health: `seo_agent_site_audit_open` (url, code, detail, since) for open issues, and `seo_agent_page_speed` (url, performance_score, field_category) for slow pages: field_category SLOW, or with no field data a performance_score under 50.
+   - Site health: `seo_agent_site_audit_open` (url, code, detail, since) for open issues, `duplicate_title` included (pages sharing a title; no since date), and `seo_agent_page_speed` (url, performance_score, field_category) for slow pages: field_category SLOW, or with no field data a performance_score under 50.
 
 4. These rules hold even before you have read the playbook:
    - Research only. Never send an email, post, comment, submit a form, create an account or pay for anything.

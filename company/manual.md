@@ -85,7 +85,8 @@ the founder's approval.
     in Singapore, last 12 weeks. Name them "Bing impressions, Singapore";
     they are not Google search volume.
   - `seo_agent_site_audit_open` (url, code, detail, since, audited_at): open
-    issues our own crawl found on the site's pages.
+    issues our own crawl found on the site's pages. Code `duplicate_title`
+    marks pages that share a title; it is worked out, so since is empty.
   - `seo_agent_page_speed` (date, url, performance_score, lab_lcp_ms,
     field_lcp_ms, field_inp_ms, field_cls, field_category): the latest
     PageSpeed Insights result per key page, on mobile. field_* is real Chrome

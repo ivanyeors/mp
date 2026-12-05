@@ -11,10 +11,15 @@
 -- Definitions shared with the Analytics page, which computes the same numbers:
 -- - Referring domain: seo_backlinks.source_host lower-cased with a leading www.
 --   removed, counted once across via (bing | gsc_csv | referral). Our own domains
---   (mpillow.com and its subdomains, *.myshopify.com) never count; other
---   exclusions are applied when rows are written.
+--   (mpillow.com and its subdomains, *.myshopify.com) never count, filtered here
+--   too. Every other host the exclusion list in lib/seo-metrics/referring-domains.ts
+--   excludes is never written, and rows already stored from such a host are
+--   deleted daily by the referral step (lib/seo-metrics/ingest-referrals.ts), so
+--   the stored rows always match that list.
 -- - Lost: only Bing links can be lost. A Bing link is lost when its last_seen is
---   13 days or more before Bing's latest pull, max(last_seen) of via = 'bing'.
+--   13 days or more before Bing's latest pull: the later of max(last_seen) of
+--   via = 'bing' and the UTC date of the last successful Bing run
+--   (seo_source_runs.ok_at), so a pull that returned no links still ages the rest.
 -- - A domain is new in the month of the earliest first_seen over all its links.
 -- - Striking distance: Search Console web queries over the last 28 days of stored
 --   data, impression-weighted position 8 to 20 inclusive, 10 impressions or more.
@@ -121,8 +126,10 @@ grant select on public.seo_agent_striking_distance to service_role;
 -- ---------------------------------------------------------------------
 -- 4. Domain Rating for us and the competitors staff track, weekly
 -- ---------------------------------------------------------------------
--- dr_change compares with compared_date, the latest snapshot of the same domain
--- at least 28 days earlier; both are null until there is one.
+-- Our domain and the competitors staff still track (active); a competitor staff
+-- removed drops out with its history. dr_change compares with compared_date,
+-- the latest snapshot of the same domain at least 28 days earlier, to 1 decimal
+-- like the Analytics page; both are null until there is one.
 create or replace view public.seo_agent_authority with (security_invoker = true) as
 select
   s.date,
@@ -131,7 +138,7 @@ select
   s.target = 'mpillow.com'                               as is_own,
   s.value                                                as dr,
   b.date                                                 as compared_date,
-  s.value - b.value                                      as dr_change,
+  round((s.value - b.value)::numeric, 1)                 as dr_change,
   'Domain Rating by Ahrefs (https://ahrefs.com/)'::text  as credit
 from seo_authority_snapshots s
 left join seo_competitors c on c.domain = s.target
@@ -143,7 +150,8 @@ left join lateral (
   order by p.date desc
   limit 1
 ) b on true
-where s.provider = 'ahrefs' and s.metric = 'domain_rating' and s.version = 'dr3';
+where s.provider = 'ahrefs' and s.metric = 'domain_rating' and s.version = 'dr3'
+  and (s.target = 'mpillow.com' or c.active);
 
 revoke all on public.seo_agent_authority from anon, authenticated;
 grant select on public.seo_agent_authority to service_role;
@@ -155,7 +163,10 @@ grant select on public.seo_agent_authority to service_role;
 -- both backlink views below count the same way.
 create or replace view public.seo_referring_links with (security_invoker = true) as
 with latest_bing as (
-  select max(b.last_seen) as pulled_on from seo_backlinks b where b.via = 'bing'
+  select greatest(
+    (select max(b.last_seen) from seo_backlinks b where b.via = 'bing'),
+    (select (r.ok_at at time zone 'UTC')::date from seo_source_runs r where r.source = 'bing')
+  ) as pulled_on
 ),
 links as (
   select
@@ -267,7 +278,23 @@ grant select on public.seo_agent_keyword_volumes to service_role;
 -- ---------------------------------------------------------------------
 -- 9. Open issues from our own site audit, one row per page and issue
 -- ---------------------------------------------------------------------
+-- Pages still in the sitemap. Besides the issues the crawler stores, code
+-- duplicate_title marks each page whose title another page shares: status 200,
+-- title trimmed and compared ignoring case, as duplicateTitles in
+-- lib/seo-metrics/site-health.ts. It is worked out on each read, so it has no
+-- since date.
 create or replace view public.seo_agent_site_audit_open with (security_invoker = true) as
+with titled as (
+  select a.url, a.audited_at, btrim(a.title) as title, lower(btrim(a.title)) as title_key
+  from seo_site_audits a
+  where a.in_sitemap and a.status_code = 200 and btrim(a.title) <> ''
+),
+shared_titles as (
+  select t.title_key, (array_agg(t.title order by t.url))[1] as title, count(*) as pages
+  from titled t
+  group by t.title_key
+  having count(*) >= 2
+)
 select
   a.url,
   i.issue ->> 'code'            as code,
@@ -276,7 +303,16 @@ select
   a.audited_at
 from seo_site_audits a
 cross join lateral jsonb_array_elements(a.issues) as i(issue)
-where a.in_sitemap;
+where a.in_sitemap
+union all
+select
+  t.url,
+  'duplicate_title',
+  format('"%s", the title of %s pages', s.title, s.pages),
+  null::date,
+  t.audited_at
+from titled t
+join shared_titles s on s.title_key = t.title_key;
 
 revoke all on public.seo_agent_site_audit_open from anon, authenticated;
 grant select on public.seo_agent_site_audit_open to service_role;
