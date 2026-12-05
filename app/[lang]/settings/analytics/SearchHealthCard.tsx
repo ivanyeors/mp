@@ -1,0 +1,50 @@
+"use client";
+
+import { useState, type ReactNode } from "react";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import {
+  DEFAULT_SEARCH_HEALTH_RANGE,
+  SEARCH_HEALTH_RANGES,
+  parseSearchHealthRange,
+  type SearchHealthRange,
+} from "@/lib/seo-metrics/search-health-range";
+
+export function SearchHealthSection({ title, hint, children }: { title: string; hint: string; children: ReactNode }) {
+  return (
+    <section className="space-y-3 border-t pt-6 first:border-t-0 first:pt-0 max-md:pt-4">
+      <div>
+        <h3 className="text-sm font-medium">{title}</h3>
+        <div className="text-xs text-muted-foreground">{hint}</div>
+      </div>
+      {children}
+    </section>
+  );
+}
+
+export function SearchHealthCard() {
+  const [range, setRange] = useState<SearchHealthRange>(DEFAULT_SEARCH_HEALTH_RANGE);
+
+  return (
+    <Card className="gap-4 py-4 sm:gap-6 sm:py-6">
+      <CardHeader className="gap-3 px-4 sm:gap-2 sm:px-6">
+        <CardTitle>Links, authority &amp; site health</CardTitle>
+        <CardDescription>
+          Weekly data from Ahrefs&apos; free Domain Rating, Bing Webmaster Tools and PageSpeed Insights, and our own crawl of
+          the sitemap.
+        </CardDescription>
+        <Tabs value={range} onValueChange={(v) => setRange(parseSearchHealthRange(v))} className="w-full sm:w-fit">
+          <TabsList className="w-full sm:w-fit">
+            {SEARCH_HEALTH_RANGES.map((r) => (
+              <TabsTrigger key={r.value} value={r.value} aria-label={r.label}>
+                <span className="sm:hidden">{r.short}</span>
+                <span className="hidden sm:inline">{r.label}</span>
+              </TabsTrigger>
+            ))}
+          </TabsList>
+        </Tabs>
+      </CardHeader>
+      <CardContent className="space-y-6 px-4 sm:px-6"></CardContent>
+    </Card>
+  );
+}

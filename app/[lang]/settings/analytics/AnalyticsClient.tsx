@@ -32,6 +32,7 @@ const CardSkeleton = () => <div className="min-h-[360px] w-full animate-pulse ro
 const ProductConfigurationCard = dynamic(() => import("./ProductConfigurationCard").then((m) => m.ProductConfigurationCard), { ssr: false, loading: CardSkeleton });
 const ProspectJourney = dynamic(() => import("./ProspectJourney").then((m) => m.ProspectJourney), { ssr: false, loading: CardSkeleton });
 const SearchVisibilityCard = dynamic(() => import("./SearchVisibilityCard").then((m) => m.SearchVisibilityCard), { ssr: false, loading: CardSkeleton });
+const SearchHealthCard = dynamic(() => import("./SearchHealthCard").then((m) => m.SearchHealthCard), { ssr: false, loading: CardSkeleton });
 const DropOffReasonsCard = dynamic(() => import("./DropOffReasonsCard").then((m) => m.DropOffReasonsCard), { ssr: false, loading: CardSkeleton });
 const UnsubscribeReasonsCard = dynamic(() => import("./UnsubscribeReasonsCard").then((m) => m.UnsubscribeReasonsCard), { ssr: false, loading: CardSkeleton });
 const InventoryMovementWaterfallVisx = dynamic(() => import("./InventoryMovementWaterfallVisx").then((m) => m.InventoryMovementWaterfallVisx), { ssr: false });
@@ -352,6 +353,7 @@ export default function AnalyticsClient({
         </TabsContent>
         <TabsContent value="traffic" className="grid grid-cols-1 gap-6 pt-4">
           <SearchVisibilityCard />
+          <SearchHealthCard />
           <ProspectJourney from={period.from} to={period.to} />
         </TabsContent>
       </Tabs>
