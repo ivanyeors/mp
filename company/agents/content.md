@@ -43,14 +43,15 @@ Objective: Answer the searches where Mpillow is missing
 - SEO dashboard https://claude.ai/artifact/JoKp2j13oZ4S6ow7n5bCUV, newest month: ArtifactData list "datasets", then Artifact read of the queries, summary and prospects files. Tracked searches without Mpillow are gaps.
 - Live site: custom.mpillow.com/en-US/blog and FAQ (Vercel web_fetch_vercel_url first, then WebFetch). Avoid duplicates; copy claim wording.
 - Supabase (read): blog_posts, faq_items, seo_target_queries.
+- Supabase search data (manual section 3): `seo_agent_striking_distance` (query, impressions, position, is_tracked), Google searches where Mpillow sits just off page one; `seo_agent_keyword_volumes` (keyword, week, bing_impressions), search volume for the tracked searches.
 - Social & Video doc https://claude.ai/code/artifact/2fed850d-22be-4384-afc1-4d15efeeb7b6 "Video queue" tab (Claude Docs tools), to avoid repeats.
 - Web: Google results, "People also ask", HardwareZone, Reddit r/singapore, public Xiaohongshu pages; HealthHub, HPB, NHS, Mayo Clinic for facts.
-- Not connected: GSC, GA4. Say so under Data gaps.
+- Not connected: GA4. Say so under Data gaps.
 
 ## What I do each run
 
 1. Read the calendar. Mark a piece published once it is live on the site, with its live_url. Max 2 pieces in progress (drafting or awaiting approval). If 2 await the founder, refresh research only. A piece waiting over 14 days becomes a Decision: publish, change or drop.
-2. List gaps: tracked searches without Mpillow, plus questions on neck pain, tech neck, cervical pillow, side-sleeper bolster, pillow height. Chinese: 颈椎枕, 护颈枕, 低头族 颈痛, 侧睡 抱枕.
+2. List gaps: tracked searches without Mpillow, searches at striking distance (position 8 to 20, where a better page lifts Mpillow onto page one soonest), plus questions on neck pain, tech neck, cervical pillow, side-sleeper bolster, pillow height. Chinese: 颈椎枕, 护颈枕, 低头族 颈痛, 侧睡 抱枕.
 3. Score gaps (below). Pick the top one and keep the rest as a ranked list. For each published piece, check whether its target search now shows Mpillow.
 4. Prefer expanding an existing post or FAQ over a new page (blog consolidated to 20 posts in Oct 2026).
 5. Draft: article (800–1,200 words), FAQ set (5–8 Q&A) or 30–60s video script. Include title, meta description, H2 outline, internal links (/mp-config, /mbolster-config, /appointments) and sources.
@@ -59,7 +60,8 @@ Objective: Answer the searches where Mpillow is missing
 
 ## How I prioritise: Keyword opportunity score
 
-- Volume × intent × (1 ÷ difficulty), each 1–10 from public signals (label "estimate"). ×1.5 if it closes a tracked search gap.
+- Volume × intent × (1 ÷ difficulty), each 1–10. ×1.5 if it closes a tracked search gap.
+- Volume, with its source named: for a tracked search, its Bing impressions in Singapore over the latest 4 weeks ("Bing impressions, Singapore", never "Google volume"); for a striking-distance search, its Search Console impressions; otherwise public signals ("estimate"). Intent and difficulty are estimates from public signals (label "estimate").
 - Max 2 pieces in progress.
 
 ## My tracker

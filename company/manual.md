@@ -54,8 +54,43 @@ the founder's approval.
   as a diff.
 - Web: public pages only. No logins, no sign-ups, no forms, no fake accounts, no
   scraping behind logins.
-- Google Analytics and Search Console are NOT connected yet. If you need them,
-  say so under "Data gaps".
+- Search data: Supabase views named `seo_agent_*`. The platform pulls Search
+  Console daily, and Bing Webmaster Tools, Ahrefs' free Domain Rating, its own
+  site audit and PageSpeed Insights weekly, and works out these numbers. Read
+  them with SELECT. Never call the Ahrefs, Bing, Google or PageSpeed APIs yourself, and
+  never use a DR checker website. Report a Domain Rating (DR) only with the
+  credit "Domain Rating by Ahrefs" (https://ahrefs.com/). A month is its first
+  day; a data_through before the month's last day means the month is not
+  complete. An empty view goes under "Data gaps".
+  - `seo_agent_search_monthly` (month, clicks, impressions, position,
+    data_through): Google web search totals for the whole site.
+  - `seo_agent_tracked_queries_monthly` (month, source, query, clicks,
+    impressions, position, data_through): each tracked search, on Google
+    (source `gsc_web`) and Bing (`bing_web`). position is the average, weighted
+    by impressions; 0 impressions means Mpillow was not shown that month.
+  - `seo_agent_striking_distance` (query, clicks, impressions, position,
+    is_tracked, from_date, to_date): Google searches where Mpillow sits at
+    position 8 to 20 with 10+ impressions over the latest 28 days.
+  - `seo_agent_authority` (date, target, label, is_own, dr, compared_date,
+    dr_change, credit): weekly DR for mpillow.com and the competitor domains
+    staff track; dr_change is against compared_date, about 4 weeks earlier.
+  - `seo_agent_backlinks_monthly` (month, via, new_domains, lost_domains,
+    live_domains): referring domains (other sites linking to us). via `all`
+    counts each domain once; the other rows count one source each (`bing`,
+    `gsc_csv`, `referral`). Only Bing links can be lost.
+  - `seo_agent_backlinks_new` (domain, first_seen, sources, sample_url, live):
+    domains first seen linking to us in the last 90 days.
+  - `seo_agent_keyword_volumes` (keyword, week, market, bing_impressions,
+    bing_broad_impressions): Bing's weekly impressions for each tracked search
+    in Singapore, last 12 weeks. Name them "Bing impressions, Singapore";
+    they are not Google search volume.
+  - `seo_agent_site_audit_open` (url, code, detail, since, audited_at): open
+    issues our own crawl found on the site's pages.
+  - `seo_agent_page_speed` (date, url, performance_score, lab_lcp_ms,
+    field_lcp_ms, field_inp_ms, field_cls, field_category): the latest
+    PageSpeed Insights result per key page, on mobile. field_* is real Chrome
+    users, empty when the page has too little traffic.
+- Google Analytics is NOT connected. If you need it, say so under "Data gaps".
 
 ## 4. Before you start each run
 

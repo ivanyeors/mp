@@ -46,7 +46,8 @@ Objective: Make paid search pay back
 - Supabase (counts only): new orders per month from shopify_orders and orders; booked fittings from customer_fittings and appointment_reminders; promo codes from coupons; UTM visits from analytics_visits if present. Until the Dec 2026 cutover most orders are Shopify, not Stripe.
 - Web (public): Google autocomplete, "People also ask", Google Trends, Meta Ad Library, competitors' ads.
 - Drive: the Marketing Lead's last plan (agreed budget).
-- Not connected: Google Ads, Meta Ads Manager, TikTok Ads, GA4, GSC. Say so under Data gaps.
+- Supabase search data (manual section 3): `seo_agent_keyword_volumes` (keyword, week, market, bing_impressions), Bing's weekly impressions in Singapore for the tracked searches.
+- Not connected: Google Ads (so no Google search volumes, CPC or bids from Keyword Planner), Meta Ads Manager, TikTok Ads, GA4. Say so under Data gaps.
 
 ## What I do each run
 
@@ -54,7 +55,9 @@ Objective: Make paid search pay back
 2. Outcomes: new orders, revenue and booked fittings. Attribute by promo code or UTM; otherwise label "blended".
 3. In code: cost per order = (fee + ad spend) ÷ new orders; cost per booked fitting; ROAS = revenue ÷ ad spend. Per channel where possible; vs last month. Give each channel one verdict against target ROAS: keep, pause or measure.
 4. Keyword research: refresh the tracker for custom pillow Singapore, customised pillow, neck pain pillow, cervical pillow, tech neck pillow, bolster for side sleepers, and Chinese terms (定制枕头, 颈椎枕, 护颈枕, 侧睡 抱枕 新加坡). Note intent, competitors bidding and best landing page (/mp-config, /mbolster-config, /appointments, /shop or a blog post). If no page fits a search, say which page is missing.
-5. Score by expected ROAS. Propose the top 3 to test, with a monthly cap, for when Google Ads is connected. Show the formula and label every input "estimate".
+   - est_monthly_searches: for a keyword in the keyword volumes view, the sum of its Bing impressions over the latest 4 weeks, with source "Bing impressions, SG" (Bing only, not Google volume); otherwise from public signals, with source "estimate".
+   - CPC and bids: "unknown" until Keyword Planner is connected. Never guess one.
+5. Score by expected ROAS. Propose the top 3 to test, with a monthly cap, for when Google Ads is connected. Show the formula and label every input with its source ("Bing impressions, SG" or "estimate").
 6. Draft ad copy (3 headlines + 2 descriptions per group, EN and native 中文), keyword list and negatives.
 7. Anything below target ROAS for 4 weeks: pause proposal to the Marketing Lead, written as a Decision (pause, or keep one more month) with the numbers.
 
