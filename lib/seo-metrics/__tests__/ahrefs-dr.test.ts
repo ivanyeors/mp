@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import {
   AHREFS_DR_FREE_URL,
+  createSupabaseAhrefsDrStore,
+  MAX_COMPETITORS,
   parseDomainRatings,
   runAhrefsDr,
   type AhrefsDrStore,
@@ -101,6 +104,36 @@ describe("free Domain Rating", () => {
     ]);
     expect(result).toEqual({ ok: true, targets: 3, stored: 3 });
     expect(runs.at(-1)).toEqual({ source: "ahrefs_dr", ran_at: MONDAY, ok_at: MONDAY, note: null });
+  });
+
+  it("with 25 competitors tracked, asks once for our domain plus the 20 added first", async () => {
+    const tracked = Array.from({ length: 25 }, (_, i) => `rival${String(i).padStart(2, "0")}.sg`);
+    const { store } = memoryStore(tracked);
+    const { fetchImpl, calls } = fakeAhrefs(() => answer([]));
+    const result = await runAhrefsDr(store, { now: MONDAY, apiKey: "k-123", fetchImpl });
+    expect(MAX_COMPETITORS).toBe(20);
+    expect(calls).toHaveLength(1);
+    expect((calls[0]!.body as { targets: string[] }).targets).toEqual(["mpillow.com", ...tracked.slice(0, 20)]);
+    expect(result).toMatchObject({ targets: 21 });
+  });
+
+  it("reads only active competitors, oldest first, so the ones over the limit are the newest", async () => {
+    const steps: unknown[][] = [];
+    const query = {
+      select: (...a: unknown[]) => (steps.push(["select", ...a]), query),
+      eq: (...a: unknown[]) => (steps.push(["eq", ...a]), query),
+      order: (...a: unknown[]) => (steps.push(["order", ...a]), query),
+      then: (resolve: (v: unknown) => void) => resolve({ data: [{ domain: "a.sg" }, { domain: "b.sg" }], error: null }),
+    };
+    const admin = { from: (table: string) => (steps.push(["from", table]), query) } as unknown as SupabaseClient;
+    expect(await createSupabaseAhrefsDrStore(admin).competitors()).toEqual(["a.sg", "b.sg"]);
+    expect(steps).toEqual([
+      ["from", "seo_competitors"],
+      ["select", "domain"],
+      ["eq", "active", true],
+      ["order", "created_at", { ascending: true }],
+      ["order", "domain", { ascending: true }],
+    ]);
   });
 
   it("does not call Ahrefs again in the same week", async () => {

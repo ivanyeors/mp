@@ -8,6 +8,7 @@ import {
   type ReferralVisit,
 } from "@/lib/seo-metrics/ingest-referrals";
 import { backlinkKey, type BacklinkRecord } from "@/lib/seo-metrics/referring-domains";
+import type { SourceRun } from "@/lib/seo-metrics/source-runs";
 
 const ORIGIN = "https://www.mpillow.com";
 
@@ -22,11 +23,28 @@ const visit = (referrer_host: string | null, started_at: string, extra: Partial<
   ...extra,
 });
 
-function memoryStore(visits: ReferralVisit[]) {
+function memoryStore(visits: ReferralVisit[], opts: { lastRun?: SourceRun; stored?: BacklinkRecord[] } = {}) {
   const table = new Map<string, BacklinkRecord>();
   const asked: (string | null)[] = [];
+  const deleteCalls: string[][] = [];
+  const runs: SourceRun[] = opts.lastRun ? [opts.lastRun] : [];
   let upserts = 0;
   const store: ReferralStore = {
+    async last(source) {
+      return runs.filter((r) => r.source === source).at(-1) ?? null;
+    },
+    async record(run) {
+      runs.push(run);
+    },
+    async storedHosts() {
+      return [...table.values()].map((r) => r.source_host);
+    },
+    async deleteHosts(hosts) {
+      deleteCalls.push(hosts);
+      const doomed = [...table].filter(([, r]) => hosts.includes(r.source_host));
+      for (const [key] of doomed) table.delete(key);
+      return doomed.length;
+    },
     async seen(via) {
       return new Map(
         [...table.values()].filter((r) => r.via === via).map((r) => [backlinkKey(r.source_url, r.target_url), r]),
@@ -45,8 +63,19 @@ function memoryStore(visits: ReferralVisit[]) {
       return visits.filter((v) => !sinceIso || v.started_at >= sinceIso);
     },
   };
-  return { store, table, asked, upserts: () => upserts };
+  for (const r of opts.stored ?? []) table.set(`${r.via}\t${backlinkKey(r.source_url, r.target_url)}`, { ...r });
+  return { store, table, asked, runs, deleteCalls, upserts: () => upserts };
 }
+
+const stored = (via: BacklinkRecord["via"], source_host: string, last_seen: string): BacklinkRecord => ({
+  via,
+  source_url: `https://${source_host}/page`,
+  target_url: `${ORIGIN}/`,
+  source_host,
+  anchor: "",
+  first_seen: "2026-10-01",
+  last_seen,
+});
 
 describe("referralBacklinks", () => {
   it("keeps only referral-channel visits from real sites, with first and last visit dates in Singapore time", () => {
@@ -102,31 +131,113 @@ describe("referralBacklinks", () => {
 
 describe("runReferralIngest", () => {
   const visits = [visit("www.sleepreview.sg", "2026-11-20T03:00:00Z"), visit("forum.example.com", "2026-12-03T03:00:00Z")];
+  const NOW = "2026-12-04T22:00:00.000Z";
 
-  it("reads every visit the first time, then only from the start of the latest day it stored", async () => {
+  it("reads every visit the first time, then only from the start of the day it last read", async () => {
     const m = memoryStore(visits);
-    expect(await runReferralIngest(m.store, { origin: ORIGIN })).toEqual({ ok: true, visits: 2, links: 2, written: 2 });
-    expect(await runReferralIngest(m.store, { origin: ORIGIN })).toEqual({ ok: true, visits: 1, links: 1, written: 0 });
-    expect(m.asked).toEqual([null, "2026-12-02T16:00:00.000Z"]);
+    expect(await runReferralIngest(m.store, { origin: ORIGIN, now: NOW })).toEqual({
+      ok: true,
+      visits: 2,
+      links: 2,
+      written: 2,
+      purged: 0,
+    });
+    expect(await runReferralIngest(m.store, { origin: ORIGIN, now: NOW })).toEqual({
+      ok: true,
+      visits: 0,
+      links: 0,
+      written: 0,
+      purged: 0,
+    });
+    expect(m.asked).toEqual([null, "2026-12-04T16:00:00.000Z"]);
+  });
+
+  it("after a month with no referral visits, reads only since the last run, not since the last visit", async () => {
+    const m = memoryStore([], {
+      stored: [stored("referral", "www.sleepreview.sg", "2026-10-31")],
+      lastRun: { source: "referrals", ran_at: "2026-12-01T22:00:00.000Z", ok_at: "2026-12-01T22:00:00.000Z", note: null },
+    });
+    await runReferralIngest(m.store, { origin: ORIGIN, now: "2026-12-02T22:00:00.000Z" });
+    expect(m.asked).toEqual(["2026-12-01T16:00:00.000Z"]);
+  });
+
+  it("reads from the latest stored visit day when a failed run left the last good run further back", async () => {
+    const m = memoryStore([], {
+      stored: [stored("referral", "www.sleepreview.sg", "2026-11-30")],
+      lastRun: { source: "referrals", ran_at: "2026-12-01T22:00:00.000Z", ok_at: "2026-11-10T22:00:00.000Z", note: "boom" },
+    });
+    await runReferralIngest(m.store, { origin: ORIGIN, now: "2026-12-02T22:00:00.000Z" });
+    expect(m.asked).toEqual(["2026-11-29T16:00:00.000Z"]);
+  });
+
+  it("records each run, keeping the last good time when a run fails", async () => {
+    const m = memoryStore(visits);
+    await runReferralIngest(m.store, { origin: ORIGIN, now: NOW });
+    m.store.referralVisits = async () => {
+      throw new Error("analytics_visits read: timeout");
+    };
+    expect(await runReferralIngest(m.store, { origin: ORIGIN, now: "2026-12-05T22:00:00.000Z" })).toEqual({
+      ok: false,
+      error: "analytics_visits read: timeout",
+    });
+    expect(m.runs).toEqual([
+      { source: "referrals", ran_at: NOW, ok_at: NOW, note: null },
+      { source: "referrals", ran_at: "2026-12-05T22:00:00.000Z", ok_at: NOW, note: "analytics_visits read: timeout" },
+    ]);
   });
 
   it("changes nothing when run again over the same visits", async () => {
     const m = memoryStore(visits);
-    await runReferralIngest(m.store, { origin: ORIGIN });
+    await runReferralIngest(m.store, { origin: ORIGIN, now: NOW });
     const before = JSON.stringify([...m.table]);
     const writes = m.upserts();
-    await runReferralIngest(m.store, { origin: ORIGIN });
+    await runReferralIngest(m.store, { origin: ORIGIN, now: NOW });
     expect(JSON.stringify([...m.table])).toBe(before);
     expect(m.upserts()).toBe(writes);
   });
 
   it("moves last_seen forward and keeps first_seen when the site sends another visitor", async () => {
     const m = memoryStore([...visits, visit("www.sleepreview.sg", "2026-12-04T03:00:00Z")]);
-    await runReferralIngest(m.store, { origin: ORIGIN });
+    await runReferralIngest(m.store, { origin: ORIGIN, now: NOW });
     expect(m.table.get(`referral\t${backlinkKey("https://www.sleepreview.sg/", `${ORIGIN}/en-US/shop`)}`)).toMatchObject({
       first_seen: "2026-11-20",
       last_seen: "2026-12-04",
     });
+  });
+
+  it("deletes stored links from every source whose site is now excluded, and only those", async () => {
+    const m = memoryStore([], {
+      stored: [
+        stored("bing", "www.sleepreview.sg", "2026-12-01"),
+        stored("bing", "checkout.stripe.com", "2026-12-01"),
+        stored("gsc_csv", "mail.yahoo.com", "2026-12-01"),
+        stored("referral", "com.google.android.gm", "2026-12-01"),
+        stored("referral", "forum.example.com", "2026-12-01"),
+      ],
+    });
+    const result = await runReferralIngest(m.store, { origin: ORIGIN, now: NOW });
+    expect(result).toMatchObject({ ok: true, purged: 3 });
+    expect(m.deleteCalls).toEqual([["checkout.stripe.com", "mail.yahoo.com", "com.google.android.gm"]]);
+    expect([...m.table.values()].map((r) => r.source_host)).toEqual(["www.sleepreview.sg", "forum.example.com"]);
+  });
+
+  it("asks for no delete when nothing stored is excluded", async () => {
+    const m = memoryStore(visits);
+    await runReferralIngest(m.store, { origin: ORIGIN, now: NOW });
+    expect(m.deleteCalls).toEqual([]);
+  });
+
+  it("refuses to delete when most stored sites would go, which means the exclusion rule broke", async () => {
+    const m = memoryStore([], {
+      stored: [
+        ...Array.from({ length: 11 }, (_, i) => stored("bing", `mail.site${i}.example`, "2026-12-01")),
+        stored("bing", "www.sleepreview.sg", "2026-12-01"),
+      ],
+    });
+    const result = await runReferralIngest(m.store, { origin: ORIGIN, now: NOW });
+    expect(result).toEqual({ ok: false, error: "refused to delete links from 11 of 12 sites: check isExcludedHost" });
+    expect(m.deleteCalls).toEqual([]);
+    expect(m.table.size).toBe(12);
   });
 });
 

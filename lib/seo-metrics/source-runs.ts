@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
-export type WeeklySource = "ahrefs_dr" | "bing" | "pagespeed";
+export type WeeklySource = "ahrefs_dr" | "bing" | "pagespeed" | "referrals";
 
 export type SourceRun = { source: WeeklySource; ran_at: string; ok_at: string | null; note: string | null };
 

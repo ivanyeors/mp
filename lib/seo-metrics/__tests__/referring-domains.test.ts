@@ -185,6 +185,43 @@ describe("buildReferringDomains", () => {
     expect(report.live).toBe(2);
   });
 
+  it("counts a site under a source only while that source still has a live link, and as new there by that source's first link", () => {
+    const report = buildReferringDomains(
+      [
+        link("bing", "https://anchor-site.sg/post", "2026-01-05", "2026-12-01"),
+        link("bing", "https://quiet-blog.sg/a", "2026-10-15", "2026-11-01"),
+        link("referral", "https://quiet-blog.sg/", "2026-11-05", "2026-11-20"),
+      ],
+      { from: "2026-11-02", to: "2026-12-05" },
+    );
+    expect(report.latestBingPull).toBe("2026-12-01");
+    expect(report.lostDomains).toEqual([]);
+    expect(report.live).toBe(2);
+    expect(report.newInRange).toBe(0);
+    expect(report.bySource).toEqual([
+      { source: "bing", live: 1, newInRange: 0 },
+      { source: "gsc_csv", live: 0, newInRange: 0 },
+      { source: "referral", live: 1, newInRange: 1 },
+    ]);
+  });
+
+  it("ages Bing links by the last good Bing run when that pull returned none of them", () => {
+    const rows = [link("bing", "https://faded.sg/a", "2026-06-01", "2026-11-20")];
+    const window = { from: "2026-11-02", to: "2026-12-05" };
+
+    const byLinksOnly = buildReferringDomains(rows, window);
+    expect(byLinksOnly.latestBingPull).toBe("2026-11-20");
+    expect(byLinksOnly.lostDomains).toEqual([]);
+
+    const byRun = buildReferringDomains(rows, { ...window, bingOkOn: "2026-12-03" });
+    expect(byRun.latestBingPull).toBe("2026-12-03");
+    expect(byRun.lostDomains.map((d) => [d.domain, d.lostOn])).toEqual([["faded.sg", "2026-11-20"]]);
+    expect(byRun.live).toBe(0);
+    expect(byRun.bySource[0]).toEqual({ source: "bing", live: 0, newInRange: 0 });
+
+    expect(buildReferringDomains(rows, { ...window, bingOkOn: "2026-11-01" }).latestBingPull).toBe("2026-11-20");
+  });
+
   it("never loses a site known only from the export or referral visits", () => {
     const report = buildReferringDomains(
       [freshPull, link("gsc_csv", "https://old-csv.sg/a", "2025-01-01", "2025-02-01")],

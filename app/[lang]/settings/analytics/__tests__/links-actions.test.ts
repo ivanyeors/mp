@@ -1,8 +1,10 @@
 import { readFileSync } from "node:fs";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const h = vi.hoisted(() => ({
   active: [] as { domain: string; label: string | null }[],
+  backlinks: [] as Record<string, string>[],
+  bingRun: null as { source: string; ran_at: string; ok_at: string | null; note: string | null } | null,
   upserts: [] as unknown[],
   deletes: [] as string[],
   admins: 0,
@@ -16,8 +18,13 @@ vi.mock("@/lib/auth/admin", () => ({
 }));
 vi.mock("@/lib/supabase/server", () => ({
   supabaseAdmin: () => ({
-    from: () => ({
-      select: () => ({ eq: () => ({ order: async () => ({ data: h.active, error: null }) }) }),
+    from: (table: string) => ({
+      select: () =>
+        table === "seo_backlinks"
+          ? { order: () => ({ order: () => ({ order: () => ({ range: async () => ({ data: h.backlinks, error: null }) }) }) }) }
+          : table === "seo_source_runs"
+            ? { eq: () => ({ maybeSingle: async () => ({ data: h.bingRun, error: null }) }) }
+            : { eq: () => ({ order: () => ({ order: async () => ({ data: h.active, error: null }) }) }) },
       upsert: async (row: unknown, opts: unknown) => {
         h.upserts.push([row, opts]);
         return { error: null };
@@ -32,11 +39,13 @@ vi.mock("@/lib/supabase/server", () => ({
   }),
 }));
 
-const { addCompetitor, removeCompetitor } = await import("../links-actions");
+const { addCompetitor, getReferringDomains, removeCompetitor } = await import("../links-actions");
 
 describe("links actions", () => {
   beforeEach(() => {
     h.active = [];
+    h.backlinks = [];
+    h.bingRun = null;
     h.upserts = [];
     h.deletes = [];
     h.admins = 0;
@@ -67,5 +76,30 @@ describe("links actions", () => {
     expect(await removeCompetitor("WWW.rival.sg")).toEqual({ ok: true });
     expect((await removeCompetitor("javascript:alert(1)")).ok).toBe(false);
     expect(h.deletes).toEqual(["rival.sg"]);
+  });
+
+  describe("getReferringDomains", () => {
+    beforeEach(() => vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-05T04:00:00Z") }));
+    afterEach(() => vi.useRealTimers());
+
+    it("dates Bing's latest pull by its last good run, so links that run no longer returned are lost", async () => {
+      h.backlinks = [
+        {
+          via: "bing",
+          source_url: "https://faded.sg/a",
+          target_url: "https://www.mpillow.com/en-US",
+          source_host: "faded.sg",
+          first_seen: "2026-06-01",
+          last_seen: "2026-11-20",
+        },
+      ];
+      h.bingRun = { source: "bing", ran_at: "2026-12-03T23:30:00Z", ok_at: "2026-12-03T23:30:00Z", note: null };
+      const report = await getReferringDomains({ range: "28d" });
+      expect(report).toMatchObject({ latestBingPull: "2026-12-03", live: 0, lostInRange: 1 });
+      expect(report.lostDomains.map((d) => d.domain)).toEqual(["faded.sg"]);
+
+      h.bingRun = null;
+      expect(await getReferringDomains({ range: "28d" })).toMatchObject({ latestBingPull: "2026-11-20", live: 1, lostInRange: 0 });
+    });
   });
 });

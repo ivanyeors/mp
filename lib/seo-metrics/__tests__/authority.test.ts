@@ -71,10 +71,16 @@ describe("buildAuthority", () => {
     expect(report.own).toMatchObject({ domain: "mpillow.com", current: 23.4, change: 3.4 });
     expect(report.own.series.map((p) => p.date)).toEqual(["2026-11-09", "2026-11-16", "2026-11-23", "2026-11-30"]);
     expect(report.competitors).toEqual([
-      { domain: "rival.sg", label: "Rival", current: 61.7, date: "2026-11-30", change: 0.9 },
-      { domain: "small.sg", label: "Small", current: 8.3, date: "2026-11-30", change: null },
-      { domain: "new.sg", label: null, current: null, date: null, change: null },
+      { domain: "rival.sg", label: "Rival", current: 61.7, date: "2026-11-30", change: 0.9, overLimit: false },
+      { domain: "small.sg", label: "Small", current: 8.3, date: "2026-11-30", change: null, overLimit: false },
+      { domain: "new.sg", label: null, current: null, date: null, change: null, overLimit: false },
     ]);
+  });
+
+  it("marks the competitors added after the first 20 as over the limit, since the weekly run does not ask for them", () => {
+    const tracked = Array.from({ length: 22 }, (_, i) => ({ domain: `rival${String(i).padStart(2, "0")}.sg`, label: null }));
+    const report = buildAuthority([snap("2026-11-30", "rival21.sg", 70)], { from: "2026-11-09", to: "2026-12-05", competitors: tracked });
+    expect(report.competitors.filter((c) => c.overLimit).map((c) => c.domain)).toEqual(["rival21.sg", "rival20.sg"]);
   });
 });
 

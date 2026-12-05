@@ -136,6 +136,11 @@ export function AuthorityView({
 
   const removeLabel = (c: { domain: string }) => `Stop tracking ${c.domain}`;
   const waiting = <span className="text-muted-foreground">After the next weekly run</span>;
+  const overLimit = (
+    <span className="text-muted-foreground">
+      Not asked: over the limit of {data.maxCompetitors}, remove one to include it
+    </span>
+  );
 
   return (
     <div className={`space-y-4 transition-opacity ${loading ? "opacity-60" : ""}`}>
@@ -179,7 +184,9 @@ export function AuthorityView({
                   >
                     <div className="break-words text-sm font-medium">{competitorName(c)}</div>
                     <div className="mt-0.5 flex flex-wrap gap-x-3 text-muted-foreground">
-                      {c.current === null ? (
+                      {c.overLimit ? (
+                        overLimit
+                      ) : c.current === null ? (
                         waiting
                       ) : (
                         <>
@@ -215,9 +222,9 @@ export function AuthorityView({
                   {data.competitors.map((c) => (
                     <tr key={c.domain} className="border-t">
                       <td className="px-2 py-1.5">{competitorName(c)}</td>
-                      {c.current === null ? (
+                      {c.overLimit || c.current === null ? (
                         <td className="px-2 py-1.5 text-right" colSpan={3}>
-                          {waiting}
+                          {c.overLimit ? overLimit : waiting}
                         </td>
                       ) : (
                         <>
@@ -278,7 +285,11 @@ export function AuthorityView({
             Track
           </Button>
         </form>
-        {error ? <div className="text-xs text-destructive">{error}</div> : null}
+        {error ? (
+          <div role="alert" className="text-xs text-destructive">
+            {error}
+          </div>
+        ) : null}
         <div className="text-xs text-muted-foreground">
           {full
             ? `${data.maxCompetitors} is the most Ahrefs' licence allows: remove one to add another.`
@@ -292,13 +303,17 @@ export function AuthorityView({
 
 export function AuthorityPanel({ range }: { range: SearchHealthRange }) {
   const { data, error, loading, last, reload } = useKeyedLoad(range, () => getAuthority({ range }));
-  const view = data ?? last;
-  if (!view) {
-    return error ? (
-      <div className="rounded-lg border border-dashed p-4 text-sm text-destructive">Domain Rating could not load: {error}</div>
-    ) : (
-      <Skeleton className="h-40 w-full" />
+  if (error) {
+    return (
+      <div role="alert" className="flex flex-wrap items-center gap-3 text-sm text-destructive">
+        Domain Rating could not load: {error}
+        <Button variant="outline" size="sm" onClick={reload}>
+          Try again
+        </Button>
+      </div>
     );
   }
+  const view = data ?? last;
+  if (!view) return <Skeleton className="h-40 w-full" />;
   return <AuthorityView data={view} loading={loading} onChange={reload} />;
 }

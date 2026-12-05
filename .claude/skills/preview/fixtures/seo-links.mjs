@@ -6,7 +6,8 @@
 // invented; dates are relative to now so each range has new and lost sites.
 //
 // Scenarios: "empty-links" leaves all three tables empty, as production looks
-// before the first weekly run.
+// before the first weekly run. "links-error" stores a link with no host, so the
+// referring-domains read fails and the panel shows its error with Try again.
 
 const SITE = "https://www.mpillow.com";
 
@@ -48,6 +49,10 @@ export default function seoLinks({ scenario, now }) {
     first_seen: day(first),
     last_seen: day(last),
   });
+
+  if (scenario === "links-error") {
+    return { tables: { seo_backlinks: [link("bing", "https://broken.example/", 9, pull)].map((r) => ({ ...r, source_host: null })) } };
+  }
 
   const backlinks = [
     // One site found by all three sources: counts once.

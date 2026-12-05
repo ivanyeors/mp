@@ -139,25 +139,31 @@ function LinksUpload({ onImported }: { onImported: () => void }) {
         Search Console → Links → Export external links → Latest links or More sample links (CSV), or Top linking sites →
         More → Export. Uploading the same file again changes nothing.
       </div>
-      {pending ? <div className="text-xs text-muted-foreground">Importing…</div> : null}
-      {error ? <div className="text-xs text-destructive">{error}</div> : null}
-      {results ? (
-        <ul className="space-y-1 text-xs">
-          {results.map((r) => (
-            <li key={r.name} className="break-words">
-              <span className="font-medium">{r.name}</span>:{" "}
-              {r.ok ? (
-                <span>
-                  {r.label}, {int.format(r.rows ?? 0)} links
-                  {r.skipped ? `, ${int.format(r.skipped)} skipped (our own site, payment, sign-in, webmail or AI hosts, or unreadable rows)` : ""}
-                </span>
-              ) : (
-                <span className="text-destructive">{r.error}</span>
-              )}
-            </li>
-          ))}
-        </ul>
+      {error ? (
+        <div role="alert" className="text-xs text-destructive">
+          {error}
+        </div>
       ) : null}
+      <div aria-live="polite" className="space-y-1">
+        {pending ? <div className="text-xs text-muted-foreground">Importing…</div> : null}
+        {results && !pending ? (
+          <ul className="space-y-1 text-xs">
+            {results.map((r) => (
+              <li key={r.name} className="break-words">
+                <span className="font-medium">{r.name}</span>:{" "}
+                {r.ok ? (
+                  <span>
+                    {r.label}, {int.format(r.rows ?? 0)} links
+                    {r.skipped ? `, ${int.format(r.skipped)} skipped (our own site, payment, sign-in, webmail or AI hosts, or unreadable rows)` : ""}
+                  </span>
+                ) : (
+                  <span className="text-destructive">{r.error}</span>
+                )}
+              </li>
+            ))}
+          </ul>
+        ) : null}
+      </div>
     </div>
   );
 }
@@ -216,7 +222,7 @@ export function ReferringDomainsView({
         </div>
         <div className="text-xs text-muted-foreground">
           A site found by several sources counts once in the totals.
-          {data.latestBingPull ? ` Bing last listed our links on ${formatDay(data.latestBingPull)}.` : ""}
+          {data.latestBingPull ? ` Bing's latest weekly pull: ${formatDay(data.latestBingPull)}.` : ""}
         </div>
       </div>
 
@@ -253,13 +259,17 @@ export function ReferringDomainsView({
 
 export function ReferringDomainsPanel({ range }: { range: SearchHealthRange }) {
   const { data, error, loading, last, reload } = useKeyedLoad(range, () => getReferringDomains({ range }));
-  const view = data ?? last;
-  if (!view) {
-    return error ? (
-      <div className="rounded-lg border border-dashed p-4 text-sm text-destructive">Referring domains could not load: {error}</div>
-    ) : (
-      <Skeleton className="h-40 w-full" />
+  if (error) {
+    return (
+      <div role="alert" className="flex flex-wrap items-center gap-3 text-sm text-destructive">
+        Referring domains could not load: {error}
+        <Button variant="outline" size="sm" onClick={reload}>
+          Try again
+        </Button>
+      </div>
     );
   }
+  const view = data ?? last;
+  if (!view) return <Skeleton className="h-40 w-full" />;
   return <ReferringDomainsView data={view} loading={loading} onImported={reload} />;
 }
