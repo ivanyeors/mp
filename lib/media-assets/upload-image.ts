@@ -14,7 +14,11 @@ export type UploadedImage = {
   tags?: string[];
 };
 
-export type UploadImageResult = { ok: true; asset: UploadedImage } | { ok: false; error: string };
+export const ALREADY_IN_LIBRARY = "Already in the library: using the existing file";
+
+export type UploadImageResult =
+  | { ok: true; asset: UploadedImage; existing?: true }
+  | { ok: false; error: string };
 
 type Shrink = (file: File) => Promise<Blob | null>;
 
@@ -58,6 +62,9 @@ export async function uploadImage(
     if (res.status === 413) return { ok: false, error: tooLargeToUpload(file) };
     const data = await res.json().catch(() => null);
     if (data?.ok && data.asset?.id && data.asset.hosted_url) return { ok: true, asset: data.asset };
+    if (res.status === 409 && data?.duplicate?.id && data.duplicate.hosted_url) {
+      return { ok: true, asset: data.duplicate, existing: true };
+    }
     return { ok: false, error: typeof data?.error === "string" && data.error.trim() ? data.error : `Couldn't upload ${file.name}.` };
   } catch {
     return { ok: false, error: `Couldn't upload ${file.name}. Check your connection and try again.` };

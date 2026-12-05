@@ -35,7 +35,7 @@ export function emailRenditionPath(assetId: string, extension: "jpg" | "png"): s
 
 const reasonOf = (err: unknown) => (err instanceof Error ? err.message : String(err)).replace(/\.$/, "");
 
-async function fetchHosted(url: string): Promise<Buffer> {
+export async function fetchHosted(url: string): Promise<Buffer> {
   if (!/^https?:\/\//i.test(url)) throw new Error("its address is not a web address");
   const res = await fetch(url, { signal: AbortSignal.timeout(MASTER_TIMEOUT_MS) });
   if (!res.ok) throw new Error(`its address answered ${res.status}`);

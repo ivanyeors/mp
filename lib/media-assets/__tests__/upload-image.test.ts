@@ -47,6 +47,21 @@ describe("uploading an image to the Media Library", () => {
     expect(send).not.toHaveBeenCalled();
   });
 
+  it("gives back the file already in the library when the server answers 409 with it", async () => {
+    const file = sized("poster copy.png", "image/png", 1000);
+    const duplicate = { ...ASSET, alt_text: "Mpillow Premium poster", kind: "image" };
+    const send = answers(409, { error: 'This file is already in the Media Library as "poster.png".', duplicate });
+    expect(await uploadImage(file, { send, shrink: neverShrinks })).toEqual({ ok: true, asset: duplicate, existing: true });
+  });
+
+  it("still fails a 409 that names no usable file", async () => {
+    const file = sized("poster.png", "image/png", 10);
+    const error = 'This file is already in the Media Library as "poster.png".';
+    expect(await uploadImage(file, { send: answers(409, { error }) })).toEqual({ ok: false, error });
+    expect(await uploadImage(file, { send: answers(409, { error, duplicate: { id: ASSET.id, hosted_url: null } }) })).toEqual({ ok: false, error });
+    expect(await uploadImage(file, { send: answers(500, { error, duplicate: ASSET }) })).toEqual({ ok: false, error });
+  });
+
   it("always answers with a sentence when the upload fails", async () => {
     const file = sized("poster.png", "image/png", 10);
     expect(await uploadImage(file, { send: answers(500, { error: "Input buffer contains unsupported image format" }) })).toEqual({

@@ -1,9 +1,10 @@
 import { OAuth2Client } from "google-auth-library";
+import { parseContentSha256 } from "./types";
 
 const DRIVE_BASE = "https://www.googleapis.com/drive/v3";
 const FOLDER_MIME = "application/vnd.google-apps.folder";
 const FILE_FIELDS =
-  "id,name,mimeType,thumbnailLink,size,webViewLink,shortcutDetails";
+  "id,name,mimeType,thumbnailLink,size,webViewLink,sha256Checksum,shortcutDetails";
 
 export type DriveErrorCode = "invalid_url" | "not_found" | "forbidden" | "upstream";
 
@@ -24,6 +25,7 @@ export type DriveFileMeta = {
   thumbnailLink: string | null;
   size: number | null;
   webViewLink: string | null;
+  sha256Checksum: string | null;
   isFolder: boolean;
 };
 
@@ -112,6 +114,7 @@ function toMeta(f: {
   thumbnailLink?: string;
   size?: string;
   webViewLink?: string;
+  sha256Checksum?: string;
 }): DriveFileMeta {
   const mimeType = f.mimeType ?? "application/octet-stream";
   return {
@@ -121,6 +124,7 @@ function toMeta(f: {
     thumbnailLink: f.thumbnailLink ?? null,
     size: f.size != null ? Number(f.size) : null,
     webViewLink: f.webViewLink ?? null,
+    sha256Checksum: parseContentSha256(f.sha256Checksum),
     isFolder: mimeType === FOLDER_MIME,
   };
 }
