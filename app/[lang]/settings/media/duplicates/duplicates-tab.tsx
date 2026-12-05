@@ -39,22 +39,34 @@ export function resolveGroups(groups: readonly DuplicateGroup[], byId: ReadonlyM
   return resolved.sort((a, b) => Number(a.kind === "alike") - Number(b.kind === "alike"));
 }
 
-export function DuplicatesTabLabel({ groups }: { groups: readonly DuplicateGroup[] }) {
+export type DuplicateView = { visible: ResolvedGroup[]; hiddenKeys: string[] };
+
+export function useDuplicateView(groups: readonly DuplicateGroup[], assets: readonly LibraryAsset[]): DuplicateView {
   const dismissed = useNotDuplicates();
-  const count = groups.filter((g) => !dismissed.has(groupKey(g.assetIds))).length;
+  const resolved = useMemo(() => resolveGroups(groups, new Map(assets.map((a) => [a.id, a]))), [groups, assets]);
+  return useMemo(
+    () => ({
+      visible: resolved.filter((g) => !dismissed.has(g.key)),
+      hiddenKeys: resolved.filter((g) => dismissed.has(g.key)).map((g) => g.key),
+    }),
+    [resolved, dismissed],
+  );
+}
+
+export function duplicatesTabName(count: number): string {
+  return count > 0 ? `Duplicates, ${count} ${count === 1 ? "group" : "groups"}` : "Duplicates";
+}
+
+export function DuplicatesCount({ count }: { count: number }) {
+  if (count === 0) return null;
   return (
-    <>
-      Duplicates
-      {count > 0 && (
-        <span
-          data-slot="duplicates-count"
-          className="inline-flex min-w-5 items-center justify-center rounded-full bg-muted px-1.5 text-xs font-medium tabular-nums text-foreground"
-        >
-          {count}
-          <span className="sr-only"> {count === 1 ? "group" : "groups"}</span>
-        </span>
-      )}
-    </>
+    <span
+      data-slot="duplicates-count"
+      aria-hidden
+      className="inline-flex min-w-5 items-center justify-center rounded-full bg-muted px-1.5 text-xs font-medium tabular-nums text-foreground"
+    >
+      {count}
+    </span>
   );
 }
 
@@ -78,18 +90,21 @@ function ScanCard({ duplicates }: { duplicates: DuplicateGroups }) {
           </p>
           <p className="text-sm text-muted-foreground">
             {scan
-              ? "Checking carries on while this page is open. Stop or leave, and Check now picks up where it stopped."
+              ? "Checking carries on while the Admin Panel is open. If it stops, Check now picks up where it left off."
               : "Images added before duplicate checks need a one-time look before they can be compared."}
           </p>
           {scan && <Progress value={percent} aria-label="Images checked" className="max-w-md" />}
         </div>
       </div>
       {scan ? (
-        <Button variant="outline" onClick={duplicates.stopScan}>
-          Stop
+        <Button key="stop" variant="outline" disabled={scan.stopping} onClick={duplicates.stopScan}>
+          {scan.stopping && <Loader2 className="animate-spin" aria-hidden />}
+          {scan.stopping ? "Stopping…" : "Stop"}
         </Button>
       ) : (
-        <Button onClick={() => void duplicates.checkNow()}>Check now</Button>
+        <Button key="check" onClick={duplicates.checkNow}>
+          Check now
+        </Button>
       )}
     </div>
   );
@@ -97,26 +112,22 @@ function ScanCard({ duplicates }: { duplicates: DuplicateGroups }) {
 
 export function DuplicatesTab({
   duplicates,
+  view,
   library,
   onOpenAsset,
 }: {
   duplicates: DuplicateGroups;
+  view: DuplicateView;
   library: MediaLibrary;
   onOpenAsset: (id: string) => void;
 }) {
-  const dismissed = useNotDuplicates();
   const [preview, setPreview] = useState<LibraryAsset | null>(null);
   const [merge, setMerge] = useState<MergeDialogState | null>(null);
   const [outcomes, setOutcomes] = useState<Record<string, MergeResult>>({});
   const { usagesOf } = library;
+  const { visible, hiddenKeys } = view;
 
   const usesOf = useCallback((asset: LibraryAsset) => usagesOf(asset).length, [usagesOf]);
-  const groups = useMemo(
-    () => resolveGroups(duplicates.groups, new Map(library.assets.map((a) => [a.id, a]))),
-    [duplicates.groups, library.assets],
-  );
-  const visible = groups.filter((g) => !dismissed.has(g.key));
-  const hiddenKeys = groups.filter((g) => dismissed.has(g.key)).map((g) => g.key);
 
   const runMerge = async () => {
     if (!merge || merge.merging) return;
@@ -128,21 +139,22 @@ export function DuplicatesTab({
         headers: JSON_HEADERS,
         body: JSON.stringify({ keeperId: request.keeper.id, duplicateIds: request.duplicates.map((d) => d.id) }),
       });
-      const data = await res.json();
-      if (!res.ok || !data.ok || !Array.isArray(data.results)) {
-        toast.error(getApiErrorMessage(data.error, "Couldn't merge these files."));
-        setMerge({ request, merging: false, results: null });
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data?.ok || !Array.isArray(data.results)) {
+        setMerge(null);
+        toast.error(getApiErrorMessage(data?.error, `Couldn't merge these files (error ${res.status}).`));
         return;
       }
       const results = data.results as MergeResult[];
       setOutcomes((prev) => ({ ...prev, ...Object.fromEntries(results.map((r) => [r.id, r])) }));
       request.onMerged(results);
       setMerge({ request, merging: false, results });
-      void Promise.all([library.reloadAssets(), library.referencesMoved(), duplicates.reload()]);
     } catch (error) {
       console.error("Merge error", error);
+      setMerge(null);
       toast.error("Couldn't merge these files.");
-      setMerge({ request, merging: false, results: null });
+    } finally {
+      void Promise.all([library.reloadAssets(), library.referencesMoved(), duplicates.reload()]);
     }
   };
 

@@ -4,7 +4,12 @@ import { useState } from "react";
 import { InfoTip } from "@/components/ui/info-tip";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { AddMediaMenu } from "./add-media-menu";
-import { DuplicatesTab, DuplicatesTabLabel } from "./duplicates/duplicates-tab";
+import {
+  DuplicatesCount,
+  DuplicatesTab,
+  duplicatesTabName,
+  useDuplicateView,
+} from "./duplicates/duplicates-tab";
 import { useDuplicateGroups } from "./duplicates/use-duplicate-groups";
 import { LandingImagesTab } from "./landing/landing-images-tab";
 import { LibraryTab } from "./library/library-tab";
@@ -22,6 +27,7 @@ export default function MediaPage({
 }) {
   const library = useMediaLibrary(initialData ?? null);
   const duplicates = useDuplicateGroups();
+  const duplicateView = useDuplicateView(duplicates.groups, library.assets);
   const [tab, setTab] = useState<MediaTab>(initialTab);
   const [openAssetId, setOpenAssetId] = useState<string | null>(null);
 
@@ -67,8 +73,9 @@ export default function MediaPage({
       <Tabs value={tab} onValueChange={selectTab} className="gap-4">
         <TabsList variant="line">
           <TabsTrigger value="library">Library</TabsTrigger>
-          <TabsTrigger value="duplicates">
-            <DuplicatesTabLabel groups={duplicates.groups} />
+          <TabsTrigger value="duplicates" aria-label={duplicatesTabName(duplicateView.visible.length)}>
+            Duplicates
+            <DuplicatesCount count={duplicateView.visible.length} />
           </TabsTrigger>
           <TabsTrigger value="landing">Landing images</TabsTrigger>
         </TabsList>
@@ -81,7 +88,7 @@ export default function MediaPage({
           />
         </TabsContent>
         <TabsContent value="duplicates">
-          <DuplicatesTab duplicates={duplicates} library={library} onOpenAsset={openAsset} />
+          <DuplicatesTab duplicates={duplicates} view={duplicateView} library={library} onOpenAsset={openAsset} />
         </TabsContent>
         <TabsContent value="landing">
           <LandingImagesTab

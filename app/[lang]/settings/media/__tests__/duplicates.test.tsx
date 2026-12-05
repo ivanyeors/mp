@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from "vitest";
-import { until } from "@/components/block-editor/__tests__/dom";
-import { buttonByText, byRole, json, mount, unmount } from "./harness";
+import { settle, until } from "@/components/block-editor/__tests__/dom";
+import { buttonByText, byRole, card, json, mount, unmount } from "./harness";
 
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock("next/navigation", () => ({
@@ -10,9 +10,11 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
 }));
 
+const { toast } = await import("sonner");
 const { default: MediaPage } = await import("@/app/[lang]/settings/media/media-page");
 const { parseMediaTab } = await import("@/app/[lang]/settings/media/tabs");
 const { NOT_DUPLICATES_KEY } = await import("@/app/[lang]/settings/media/duplicates/not-duplicates");
+const { STOP_GRACE_MS } = await import("@/app/[lang]/settings/media/duplicates/scan-store");
 
 const FOLDER = { id: "f-campaign", name: "Campaign" };
 
@@ -47,7 +49,9 @@ type Server = {
   assets: typeof ASSETS;
   groups: unknown[];
   unscanned: number;
+  duplicatesStatus: number;
   mergeResults: unknown[];
+  merge: () => Promise<Response>;
   fingerprint: () => Promise<Response>;
 };
 
@@ -55,23 +59,35 @@ let server: Server;
 let fetchMock: MockInstance<typeof fetch>;
 const calls = (method: string, url: string) =>
   fetchMock.mock.calls.filter(([u, i]) => String(u) === url && (i?.method ?? "GET") === method);
+const reads = () => ({
+  assets: calls("GET", "/api/media-assets").length,
+  usage: calls("GET", "/api/media/usage").length,
+  groups: calls("GET", "/api/media-assets/duplicates").length,
+});
 
 beforeEach(() => {
   window.localStorage.clear();
   window.history.replaceState(null, "", "/en-US/settings/media");
+  vi.mocked(toast.error).mockClear();
   server = {
     assets: ASSETS,
     groups: [ALIKE, SAME],
     unscanned: 0,
+    duplicatesStatus: 200,
     mergeResults: [],
+    merge: () => json({ ok: true, results: server.mergeResults }),
     fingerprint: () => json({ ok: true, scanned: 0, remaining: 0 }),
   };
   fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation((input, init) => {
     const url = String(input);
     const method = init?.method ?? "GET";
-    if (url === "/api/media-assets/duplicates") return json({ ok: true, groups: server.groups, unscanned: server.unscanned });
+    if (url === "/api/media-assets/duplicates") {
+      return server.duplicatesStatus === 200
+        ? json({ ok: true, groups: server.groups, unscanned: server.unscanned })
+        : json({ error: "Database timed out" }, server.duplicatesStatus);
+    }
     if (url === "/api/media-assets/fingerprint" && method === "POST") return server.fingerprint();
-    if (url === "/api/media-assets/merge" && method === "POST") return json({ ok: true, results: server.mergeResults });
+    if (url === "/api/media-assets/merge" && method === "POST") return server.merge();
     if (url === "/api/media-assets" && method === "GET") return json({ ok: true, assets: server.assets });
     if (url === "/api/media/usage") {
       const use = (n: number) => ({ type: "product_image", label: `Product ${n}`, ref_id: `p${n}` });
@@ -109,28 +125,72 @@ const mergeButton = (kind: "same" | "alike") =>
 const dialog = () => document.querySelector<HTMLElement>('[role="dialog"]');
 const tab = (name: string) =>
   [...document.querySelectorAll<HTMLElement>('[role="tab"]')].find((t) => t.textContent?.startsWith(name))!;
-const tabCount = () => tab("Duplicates").querySelector('[data-slot="duplicates-count"]')?.firstChild?.textContent ?? null;
+const chooseTab = (name: string) =>
+  act(() => {
+    tab(name).dispatchEvent(new MouseEvent("mousedown", { bubbles: true, button: 0 }));
+  });
+const tabCount = () => tab("Duplicates").querySelector('[data-slot="duplicates-count"]')?.textContent ?? null;
 const storedDismissals = () => JSON.parse(window.localStorage.getItem(NOT_DUPLICATES_KEY) ?? "[]");
+const errors = () => vi.mocked(toast.error).mock.calls.map(([message]) => String(message));
+const scanCard = () => document.querySelector<HTMLElement>('[role="region"][aria-label="Check images for duplicates"]');
+const scanText = (text: string) => until(() => (scanCard()?.textContent?.includes(text) ? true : null));
+
+function gatedScan(replies: Array<{ status?: number; body: unknown }>) {
+  const pending: Array<() => void> = [];
+  server.fingerprint = () =>
+    new Promise<Response>((resolve) =>
+      pending.push(() => {
+        const reply = replies.shift()!;
+        resolve(json(reply.body, reply.status ?? 200));
+      }),
+    );
+  return {
+    pending,
+    release: async () => {
+      const next = await until(() => pending.shift());
+      await act(async () => next());
+    },
+  };
+}
+
+const SCAN_60 = [
+  { body: { ok: true, scanned: 25, remaining: 35 } },
+  { body: { ok: true, scanned: 25, remaining: 10 } },
+  { body: { ok: true, scanned: 10, remaining: 0 } },
+];
+
+async function mergeWith(kind: "same" | "alike") {
+  act(() => mergeButton(kind).click());
+  const confirm = await until(() => dialog());
+  act(() => [...confirm.querySelectorAll("button")].find((b) => b.textContent?.startsWith("Merge and delete"))!.click());
+}
 
 describe("Duplicates tab", () => {
-  it("is a tab with a count of groups at ?tab=duplicates, Same file groups first", async () => {
+  it("is a tab named with its count of groups at ?tab=duplicates, Same file groups first", async () => {
     expect(parseMediaTab("duplicates")).toBe("duplicates");
     await mount(<MediaPage initialData={seeded()} />);
     await until(() => tabCount());
-    expect([...document.querySelectorAll('[role="tab"]')].map((t) => t.textContent)).toEqual([
+    expect(byRole("tab", "Duplicates, 2 groups")).toHaveLength(1);
+    expect(tabCount()).toBe("2");
+    expect([...document.querySelectorAll('[role="tab"]')].map((t) => t.getAttribute("aria-label") ?? t.textContent)).toEqual([
       "Library",
-      "Duplicates2 groups",
+      "Duplicates, 2 groups",
       "Landing images",
     ]);
-    expect(tabCount()).toBe("2");
 
-    act(() => {
-      tab("Duplicates").dispatchEvent(new MouseEvent("mousedown", { bubbles: true, button: 0 }));
-    });
+    chooseTab("Duplicates");
     await until(() => group("same"));
     expect(new URL(window.location.href).searchParams.get("tab")).toBe("duplicates");
     expect(groupKinds()).toEqual(["same", "alike"]);
     expect(memberIds("same")).toEqual(["k1", "s2", "s3"]);
+  });
+
+  it("counts the groups the tab shows: one whose files aren't in the library isn't counted", async () => {
+    server.groups = [ALIKE, SAME, { kind: "same", assetIds: ["x1", "deleted-elsewhere"], suggestedKeeperId: "x1" }];
+    await openDuplicates();
+    expect(groupKinds()).toEqual(["same", "alike"]);
+    expect(tabCount()).toBe("2");
+    expect(byRole("tab", "Duplicates, 2 groups")).toHaveLength(1);
   });
 
   it("shows each file's facts, and its uses open the file's details on the Library tab", async () => {
@@ -151,7 +211,6 @@ describe("Duplicates tab", () => {
 
   it("pre-selects the suggested keeper of a Same file group, checks the others, and merges only the checked ones", async () => {
     await openDuplicates();
-    const same = group("same")!;
     expect(keepRadio("Hero.webp")!.checked).toBe(true);
     expect(memberCard("k1")!.textContent).toContain("Suggested");
     expect(mergeBox("Hero.webp")).toBeUndefined();
@@ -171,7 +230,6 @@ describe("Duplicates tab", () => {
     expect(confirm.textContent).toContain("can't be undone");
     expect([...confirm.querySelectorAll('ul[aria-label="Files to merge"] li')].map((li) => li.textContent)).toEqual(["Hero (1).webp"]);
     expect(calls("POST", "/api/media-assets/merge")).toHaveLength(0);
-    expect(same.isConnected).toBe(true);
 
     server.mergeResults = [{ id: "s2", outcome: "merged" }];
     act(() => buttonByText("Merge and delete 1 file", confirm)!.click());
@@ -182,13 +240,24 @@ describe("Duplicates tab", () => {
     });
   });
 
-  it("picking another file to keep puts the old keeper among the ones to merge", async () => {
+  it("merges into another keeper once it is picked, sending the old keeper among the duplicates", async () => {
     await openDuplicates();
     act(() => keepRadio("Hero (1).webp")!.click());
     expect(keepRadio("Hero (1).webp")!.checked).toBe(true);
     expect(mergeBox("Hero (1).webp")).toBeUndefined();
     expect(mergeBox("Hero.webp")!.getAttribute("aria-checked")).toBe("true");
     expect(mergeButton("same").textContent).toBe("Merge 2 into “Hero (1).webp”");
+
+    server.mergeResults = [
+      { id: "k1", outcome: "merged" },
+      { id: "s3", outcome: "merged" },
+    ];
+    await mergeWith("same");
+    await until(() => (calls("POST", "/api/media-assets/merge").length ? true : null));
+    expect(JSON.parse(String(calls("POST", "/api/media-assets/merge")[0][1]!.body))).toEqual({
+      keeperId: "s2",
+      duplicateIds: ["k1", "s3"],
+    });
   });
 
   it("starts a Looks alike group with nothing checked and Merge disabled, saying colours aren't compared", async () => {
@@ -218,12 +287,9 @@ describe("Duplicates tab", () => {
       { id: "s2", outcome: "merged" },
       { id: "s3", outcome: "kept", usages: [{ type: "email_campaign", label: "Spring sale", ref_id: "c1" }] },
     ];
-    act(() => mergeButton("same").click());
-    const confirm = await until(() => dialog());
-
     server.assets = ASSETS.filter((a) => a.id !== "s2");
     server.groups = [{ kind: "same", assetIds: ["k1", "s3"], suggestedKeeperId: "k1" }, ALIKE];
-    act(() => buttonByText("Merge and delete 2 files", confirm)!.click());
+    await mergeWith("same");
 
     const results = await until(() => dialog()?.querySelector('ul[aria-label="Merge results"]'));
     expect(dialog()!.querySelector("h2")!.textContent).toBe("1 merged, 1 kept");
@@ -244,62 +310,190 @@ describe("Duplicates tab", () => {
     );
     expect(mergeBox("Hero copy.webp")!.getAttribute("aria-checked")).toBe("false");
     expect(mergeButton("same").disabled).toBe(true);
-    expect(calls("GET", "/api/media-assets").length).toBeGreaterThan(0);
-    expect(calls("GET", "/api/media-assets/duplicates").length).toBe(2);
+  });
+
+  it("shows a failed result with its error and the count that failed", async () => {
+    await openDuplicates();
+    server.mergeResults = [
+      { id: "s2", outcome: "failed", error: "Storage said no" },
+      { id: "s3", outcome: "merged" },
+    ];
+    await mergeWith("same");
+    const results = await until(() => dialog()?.querySelector('ul[aria-label="Merge results"]'));
+    expect(dialog()!.querySelector("h2")!.textContent).toBe("1 merged, 1 failed");
+    expect(results.querySelector('[data-outcome="failed"]')!.textContent).toContain("Hero (1).webp");
+    expect(results.querySelector('[data-outcome="failed"]')!.textContent).toContain("Failed: Storage said no");
+  });
+
+  it("after a merge, the merged file is gone from the Library tab too", async () => {
+    await openDuplicates();
+    expect(card("Hero (1).webp")).not.toBeNull();
+    server.mergeResults = [
+      { id: "s2", outcome: "merged" },
+      { id: "s3", outcome: "merged" },
+    ];
+    server.assets = ASSETS.filter((a) => a.id !== "s2" && a.id !== "s3");
+    server.groups = [ALIKE];
+    await mergeWith("same");
+    await until(() => (group("same") ? null : true));
+    act(() => buttonByText("Done", dialog()!)!.click());
+
+    chooseTab("Library");
+    await until(() => card("Hero.webp"));
+    expect(card("Hero (1).webp")).toBeNull();
+    expect(card("Hero copy.webp")).toBeNull();
+    expect(tabCount()).toBe("1");
+  });
+
+  it.each([
+    ["answers 500", () => json({ error: "Merge timed out after 2 of 3 files" }, 500), "Merge timed out after 2 of 3 files"],
+    [
+      "answers a body that isn't JSON",
+      () => Promise.resolve(new Response("<html>Gateway Timeout</html>", { status: 504 })),
+      "Couldn't merge these files (error 504).",
+    ],
+  ])("when the merge %s, it shows the error, closes the confirm and reloads the library and groups", async (_, reply, message) => {
+    await openDuplicates();
+    await until(() => (reads().usage > 0 ? true : null));
+    const before = reads();
+    server.merge = reply;
+    server.assets = ASSETS.filter((a) => a.id !== "s2");
+    server.groups = [{ kind: "same", assetIds: ["k1", "s3"], suggestedKeeperId: "k1" }, ALIKE];
+    await mergeWith("same");
+
+    await until(() => (dialog() ? null : true));
+    expect(errors()).toEqual([message]);
+    await until(() => (memberIds("same").length === 2 ? true : null));
+    const after = reads();
+    expect(after.assets).toBeGreaterThan(before.assets);
+    expect(after.usage).toBeGreaterThan(before.usage);
+    expect(after.groups).toBeGreaterThan(before.groups);
+    expect(memberIds("same")).toEqual(["k1", "s3"]);
+  });
+
+  it("keeps the Library working, with no count, when duplicates can't be read, and Try again recovers", async () => {
+    server.duplicatesStatus = 500;
+    await mount(<MediaPage initialData={seeded()} />);
+    await until(() => (reads().groups > 0 ? true : null));
+    await settle(20);
+    expect(card("Hero.webp")).not.toBeNull();
+    expect(tabCount()).toBeNull();
+    expect(byRole("tab", "Duplicates")).toHaveLength(1);
+
+    chooseTab("Duplicates");
+    const failed = await until(() =>
+      [...document.querySelectorAll("h2")].find((h) => h.textContent === "Couldn't look for duplicates"),
+    );
+    server.duplicatesStatus = 200;
+    act(() => buttonByText("Try again", failed.parentElement!)!.click());
+    await until(() => group("same"));
+    expect(tabCount()).toBe("2");
   });
 
   it("Check now scans until nothing remains, showing progress, then refreshes the groups", async () => {
     server.groups = [];
     server.unscanned = 60;
-    const pending: Array<() => void> = [];
-    const replies = [
-      { ok: true, scanned: 25, remaining: 35 },
-      { ok: true, scanned: 25, remaining: 10 },
-      { ok: true, scanned: 10, remaining: 0 },
-    ];
-    server.fingerprint = () => new Promise((resolve) => pending.push(() => resolve(json(replies.shift())))) as Promise<Response>;
-    const card = () => document.querySelector<HTMLElement>('[role="region"][aria-label="Check images for duplicates"]');
-    const release = async () => {
-      const next = await until(() => pending.shift());
-      await act(async () => next());
-    };
+    const scan = gatedScan([...SCAN_60]);
 
     await openDuplicates();
-    expect(card()!.textContent).toContain("60 images haven't been checked yet");
+    expect(scanCard()!.textContent).toContain("60 images haven't been checked yet");
 
-    act(() => buttonByText("Check now", card()!)!.click());
-    await until(() => (card()?.textContent?.includes("Checked 0 of 60") ? true : null));
-    await release();
-    await until(() => (card()?.textContent?.includes("Checked 25 of 60") ? true : null));
-    expect(buttonByText("Stop", card()!)).not.toBeNull();
-    await release();
-    await until(() => (card()?.textContent?.includes("Checked 50 of 60") ? true : null));
+    act(() => buttonByText("Check now", scanCard()!)!.click());
+    await scanText("Checked 0 of 60");
+    await scan.release();
+    await scanText("Checked 25 of 60");
+    expect(buttonByText("Stop", scanCard()!)).not.toBeNull();
+    await scan.release();
+    await scanText("Checked 50 of 60");
 
     server.unscanned = 0;
     server.groups = [SAME];
-    await release();
-    await until(() => (card() ? null : true));
+    await scan.release();
+    await until(() => (scanCard() ? null : true));
     expect(calls("POST", "/api/media-assets/fingerprint")).toHaveLength(3);
     expect(calls("GET", "/api/media-assets/duplicates")).toHaveLength(2);
     await until(() => group("same"));
   });
 
-  it("Stop ends the scan after the current batch, and Check now resumes it", async () => {
+  it("a double click on Check now doesn't stop the scan it starts", async () => {
     server.groups = [];
     server.unscanned = 60;
-    let remaining = 60;
-    server.fingerprint = () => {
-      remaining -= 25;
-      server.unscanned = Math.max(remaining, 0);
-      return json({ ok: true, scanned: 25, remaining: Math.max(remaining, 0) });
-    };
-    const card = () => document.querySelector<HTMLElement>('[role="region"][aria-label="Check images for duplicates"]');
+    const scan = gatedScan([...SCAN_60]);
     await openDuplicates();
-    act(() => buttonByText("Check now", card()!)!.click());
-    act(() => buttonByText("Stop", card()!)!.click());
-    await until(() => (buttonByText("Check now", card() ?? document) ? true : null));
+
+    const checkNow = buttonByText("Check now", scanCard()!)!;
+    act(() => checkNow.click());
+    act(() => checkNow.click());
+    act(() => buttonByText("Stop", scanCard()!)!.click());
+    await settle(STOP_GRACE_MS + 50);
+    act(() => checkNow.click());
+    expect(buttonByText("Stop", scanCard()!)!.disabled).toBe(false);
+
+    server.unscanned = 0;
+    await scan.release();
+    await scan.release();
+    await scan.release();
+    await until(() => (scanCard() ? null : true));
+    expect(calls("POST", "/api/media-assets/fingerprint")).toHaveLength(3);
+  });
+
+  it("Stop shows Stopping… until the batch in flight returns, and Check now resumes", async () => {
+    server.groups = [];
+    server.unscanned = 60;
+    const scan = gatedScan([...SCAN_60]);
+    await openDuplicates();
+    act(() => buttonByText("Check now", scanCard()!)!.click());
+    await settle(STOP_GRACE_MS + 50);
+
+    act(() => buttonByText("Stop", scanCard()!)!.click());
+    const stopping = buttonByText("Stopping…", scanCard()!)!;
+    expect(stopping.disabled).toBe(true);
+
+    server.unscanned = 35;
+    await scan.release();
+    await until(() => (buttonByText("Check now", scanCard() ?? document) ? true : null));
     expect(calls("POST", "/api/media-assets/fingerprint")).toHaveLength(1);
-    expect(card()!.textContent).toContain("35 images haven't been checked yet");
+    expect(scanCard()!.textContent).toContain("35 images haven't been checked yet");
+  });
+
+  it("a scan batch that fails stops with the error and reloads the groups", async () => {
+    server.groups = [];
+    server.unscanned = 60;
+    const scan = gatedScan([{ status: 500, body: { error: "Couldn't fetch the stored file" } }]);
+    await openDuplicates();
+    const groupsBefore = reads().groups;
+    act(() => buttonByText("Check now", scanCard()!)!.click());
+    await scan.release();
+    await until(() => (buttonByText("Check now", scanCard() ?? document) ? true : null));
+    expect(errors()).toEqual(["Couldn't fetch the stored file"]);
+    expect(calls("POST", "/api/media-assets/fingerprint")).toHaveLength(1);
+    expect(reads().groups).toBeGreaterThan(groupsBefore);
+  });
+
+  it("a scan keeps running when the page is left, and coming back shows it instead of starting another", async () => {
+    server.groups = [];
+    server.unscanned = 60;
+    const scan = gatedScan([...SCAN_60]);
+    await openDuplicates();
+    act(() => buttonByText("Check now", scanCard()!)!.click());
+    await scanText("Checked 0 of 60");
+
+    await unmount();
+    await openDuplicates();
+    await scanText("Checked 0 of 60");
+    expect(buttonByText("Check now", scanCard()!)).toBeNull();
+    expect(buttonByText("Stop", scanCard()!)).not.toBeNull();
+    expect(scan.pending).toHaveLength(1);
+
+    await scan.release();
+    await scanText("Checked 25 of 60");
+    server.unscanned = 0;
+    server.groups = [SAME];
+    await scan.release();
+    await scan.release();
+    await until(() => (scanCard() ? null : true));
+    expect(calls("POST", "/api/media-assets/fingerprint")).toHaveLength(3);
+    await until(() => group("same"));
   });
 
   it("Not duplicates hides a group for this browser, across a reload, until Show hidden brings it back", async () => {
@@ -319,6 +513,14 @@ describe("Duplicates tab", () => {
     expect(groupKinds()).toEqual(["same", "alike"]);
     expect(window.localStorage.getItem(NOT_DUPLICATES_KEY)).toBeNull();
     expect(tabCount()).toBe("2");
+  });
+
+  it("reads Not duplicates from this browser's storage, so a group hidden earlier starts hidden", async () => {
+    window.localStorage.setItem(NOT_DUPLICATES_KEY, JSON.stringify(["l1,l2"]));
+    await openDuplicates();
+    expect(groupKinds()).toEqual(["same"]);
+    expect(byRole("tab", "Duplicates, 1 group")).toHaveLength(1);
+    expect(buttonByText("Show hidden (1)")).not.toBeNull();
   });
 
   it("says No duplicates found, and when this session last checked", async () => {
