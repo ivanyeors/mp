@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
 import { createHash } from "node:crypto";
-import { act } from "react";
+import { act, StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from "vitest";
 import { toast } from "sonner";
-import { until } from "@/components/block-editor/__tests__/dom";
-import { buttonByText, cards, json, menuItem, mount, press, unmount } from "./harness";
+import { settle, until } from "@/components/block-editor/__tests__/dom";
+import { buttonByText, byLabel, cards, json, menuItem, mount, press, unmount } from "./harness";
 
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn() } }));
 vi.mock("next/navigation", () => ({
@@ -113,7 +113,7 @@ const railItem = (label: string) =>
     (b) => b.querySelector("span")?.textContent === label,
   )!;
 
-function fire(target: Element, type: string, payload: Record<string, unknown>) {
+function fire(target: EventTarget, type: string, payload: Record<string, unknown>) {
   const event = new Event(type, { bubbles: true, cancelable: true });
   for (const [key, value] of Object.entries(payload)) Object.defineProperty(event, key, { value });
   act(() => {
@@ -128,6 +128,9 @@ async function drop(files: File[]) {
   fire(zone(), "dragenter", dragFiles(files));
   fire(zone(), "drop", dragFiles(files));
 }
+
+const paste = (target: EventTarget, files: File[]) => fire(target, "paste", { clipboardData: { files } });
+const toggle = () => panel()?.querySelector<HTMLButtonElement>("button[aria-expanded]") ?? null;
 
 const allSettled = () => until(() => (rows().length > 0 && rows().every((li) => li.dataset.status !== "hashing" && li.dataset.status !== "uploading") ? true : null));
 
@@ -198,15 +201,69 @@ describe("adding many files to the library", () => {
     expect(fetchMock.mock.calls.filter(([u]) => String(u).startsWith("/api/media-assets"))).toHaveLength(0);
   });
 
-  it("queues images pasted while the library has focus, but not into a text field", async () => {
+  it("queues images pasted anywhere on the page while nothing editable has focus", async () => {
     await mount(<MediaPage initialData={seeded} />);
-    const search = document.querySelector<HTMLInputElement>('input[aria-label="Search media"]')!;
-    fire(search, "paste", { clipboardData: { files: [image("into-search.png")] } });
-    expect(panel()).toBeNull();
+    act(() => document.body.focus());
+    expect(document.activeElement).toBe(document.body);
 
-    const pasted = fire(zone(), "paste", { clipboardData: { files: [image("pasted.png")] } });
+    const pasted = paste(document, [image("pasted.png")]);
     expect(pasted.defaultPrevented).toBe(true);
     expect(rows().map((li) => li.querySelector("p")?.textContent)).toEqual(["pasted.png"]);
+    await allSettled();
+  });
+
+  it("leaves a paste alone while the search field has focus", async () => {
+    await mount(<MediaPage initialData={seeded} />);
+    const search = byLabel<HTMLInputElement>("Search media")!;
+    act(() => search.focus());
+    expect(document.activeElement).toBe(search);
+
+    expect(paste(document, [image("into-search.png")]).defaultPrevented).toBe(false);
+    expect(paste(search, [image("into-search.png")]).defaultPrevented).toBe(false);
+    await settle(20);
+    expect(panel()).toBeNull();
+    expect(sent).toHaveLength(0);
+  });
+
+  it("leaves a paste alone inside an open dialog and on the Landing images tab", async () => {
+    await mount(<MediaPage initialData={seeded} />);
+    const dialog = document.createElement("div");
+    dialog.setAttribute("role", "dialog");
+    const button = document.createElement("button");
+    dialog.append(button);
+    document.body.append(dialog);
+    act(() => button.focus());
+    paste(button, [image("into-dialog.png")]);
+    paste(document, [image("into-dialog.png")]);
+    expect(panel()).toBeNull();
+    dialog.remove();
+    await unmount();
+
+    await mount(<MediaPage initialData={seeded} initialTab="landing" />);
+    act(() => document.body.focus());
+    expect(paste(document, [image("on-landing.png")]).defaultPrevented).toBe(false);
+    await settle(20);
+    expect(panel()).toBeNull();
+    expect(sent).toHaveLength(0);
+  });
+
+  it("shows no drop target and queues nothing when a thumbnail from the page is dragged", async () => {
+    await mount(<MediaPage initialData={seeded} />);
+    const thumbnail = cards()[0];
+    fire(thumbnail, "dragstart", dragFiles([]));
+    fire(zone(), "dragenter", dragFiles([image("Hero.webp")]));
+    expect(document.querySelector('[data-slot="upload-drop-target"]')).toBeNull();
+    const dropped = fire(zone(), "drop", dragFiles([image("Hero.webp")]));
+    expect(dropped.defaultPrevented).toBe(false);
+    fire(thumbnail, "dragend", dragFiles([]));
+    await settle(20);
+    expect(panel()).toBeNull();
+    expect(sent).toHaveLength(0);
+
+    fire(zone(), "dragenter", dragFiles([]));
+    expect(document.querySelector('[data-slot="upload-drop-target"]')).not.toBeNull();
+    fire(zone(), "drop", dragFiles([image("from-desktop.png")]));
+    expect(rows().map((li) => li.querySelector("p")?.textContent)).toEqual(["from-desktop.png"]);
     await allSettled();
   });
 
@@ -273,5 +330,57 @@ describe("adding many files to the library", () => {
     act(() => buttonByText("Clear finished", panel()!)!.click());
     expect(panel()).toBeNull();
     expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:preview/broken.png");
+  });
+
+  it("folds down to its header and back, still counting and announcing while folded", async () => {
+    answer = (form, call) => (call === 1 ? { status: 500, body: { error: "Storage is full" } } : uploaded(form));
+    await mount(<MediaPage initialData={seeded} />);
+    await drop([image("first.png")]);
+    await allSettled();
+    expect(toggle()!.getAttribute("aria-label")).toBe("Hide uploads");
+    expect(toggle()!.getAttribute("aria-expanded")).toBe("true");
+    const list = panel()!.querySelector("ul")!;
+    expect(toggle()!.getAttribute("aria-controls")).toBe(list.id);
+    expect(list.hidden).toBe(false);
+
+    act(() => toggle()!.click());
+    expect(toggle()!.getAttribute("aria-label")).toBe("Show uploads");
+    expect(toggle()!.getAttribute("aria-expanded")).toBe("false");
+    expect(panel()!.querySelector("ul")!.hidden).toBe(true);
+    expect(heading()).toBe("1 failed");
+    expect(panel()!.querySelector('[role="status"]')!.textContent).toBe("first.png: Storage is full.");
+
+    await drop([image("second.png")]);
+    expect(heading()).toBe("Uploading · 1 of 2 finished");
+    await allSettled();
+    expect(heading()).toBe("1 uploaded · 1 failed");
+    expect(panel()!.querySelector("ul")!.hidden).toBe(true);
+
+    act(() => toggle()!.click());
+    expect(toggle()!.getAttribute("aria-expanded")).toBe("true");
+    expect(panel()!.querySelector("ul")!.hidden).toBe(false);
+  });
+
+  it("frees every preview when the page goes away, and none before, even under StrictMode", async () => {
+    await mount(
+      <StrictMode>
+        <MediaPage initialData={seeded} />
+      </StrictMode>,
+    );
+    await drop([image("kept-1.png"), image("kept-2.png")]);
+    expect(rows()).toHaveLength(2);
+    await settle(20);
+    expect(panel()!.querySelectorAll("img")).toHaveLength(2);
+    await allSettled();
+    act(() => toggle()!.click());
+    act(() => toggle()!.click());
+    await settle(20);
+    expect(URL.revokeObjectURL).not.toHaveBeenCalled();
+
+    await unmount();
+    expect(vi.mocked(URL.revokeObjectURL).mock.calls.map(([url]) => url).sort()).toEqual([
+      "blob:preview/kept-1.png",
+      "blob:preview/kept-2.png",
+    ]);
   });
 });

@@ -120,11 +120,8 @@ describe("upload queue", () => {
     expect(startUploads(items).started[0]).toMatchObject({ id: "u1", allowDuplicate: true, sha256: "a".repeat(64) });
   });
 
-  it("heads the panel with progress, then a summary", () => {
-    let items = startUploads(hashAll(queued(8))).items;
-    expect(queueHeading(items)).toBe("Uploading 3 of 8");
-    expect(queueHeading(queued(2))).toBe("Uploading 1 of 2");
-
+  const settleAll = (start: UploadItem[]) => {
+    let items = start;
     for (const id of ["u1", "u2", "u3", "u4", "u5", "u6", "u7", "u8"]) {
       items = startUploads(items).items;
       const outcome =
@@ -135,7 +132,32 @@ describe("upload queue", () => {
             : ({ kind: "uploaded", asset: asset(id) } as const);
       items = settle(items, id, outcome);
     }
-    expect(queueHeading(items)).toBe("6 uploaded · 1 already in library · 1 failed");
+    return items;
+  };
+
+  it("heads the panel with how many have finished while any is in flight", () => {
+    expect(queueHeading(queued(8))).toBe("Uploading · 0 of 8 finished");
+    expect(queueHeading(startUploads(hashAll(queued(8))).items)).toBe("Uploading · 0 of 8 finished");
+
+    let mixed = startUploads(hashAll(queued(4))).items;
+    mixed = settle(mixed, "u1", { kind: "uploaded", asset: asset("a1") });
+    mixed = settle(mixed, "u3", { kind: "duplicate", existing: asset("old"), error: "dup" });
+    mixed = settle(mixed, "u2", { kind: "failed", error: "nope" });
+    mixed = startUploads(mixed).items;
+    expect(queueCounts(mixed)).toMatchObject({ done: 1, uploading: 1, duplicate: 1, failed: 1 });
+    expect(queueHeading(mixed)).toBe("Uploading · 3 of 4 finished");
+
+    let twoHashing = startUploads(markHashed(markHashed(queued(4), "u1", "a".repeat(64)), "u2", "b".repeat(64))).items;
+    twoHashing = settle(twoHashing, "u1", { kind: "uploaded", asset: asset("a1") });
+    twoHashing = settle(twoHashing, "u2", { kind: "uploaded", asset: asset("a2") });
+    expect(queueCounts(twoHashing)).toMatchObject({ hashing: 2, uploading: 0, done: 2 });
+    expect(queueHeading(twoHashing)).toBe("Uploading · 2 of 4 finished");
+
+    expect(queueHeading(retry(settleAll(hashAll(queued(8))), "u8"))).toBe("Uploading · 7 of 8 finished");
+  });
+
+  it("sums up once nothing is in flight", () => {
+    expect(queueHeading(settleAll(hashAll(queued(8))))).toBe("6 uploaded · 1 already in library · 1 failed");
   });
 
   it("dismisses and clears only finished files", () => {

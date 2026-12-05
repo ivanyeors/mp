@@ -48,6 +48,16 @@ describe("POST /api/media folder and author", () => {
     expect(db.media_assets[0]).toMatchObject({ folder_id: CAMPAIGN, created_by: MEMBER });
   });
 
+  it("takes who added it from the session, never from a created_by field in the form", async () => {
+    const someoneElse = "77777777-7777-4777-8777-777777777777";
+    const res = await upload({ folder_id: CAMPAIGN, created_by: someoneElse });
+
+    expect(res.status).toBe(200);
+    expect(db.media_assets).toHaveLength(1);
+    expect(db.media_assets[0].created_by).toBe(MEMBER);
+    expect((await res.json()).asset.created_by).toBe(MEMBER);
+  });
+
   it("leaves a file unfiled when no folder is sent, still recording who added it", async () => {
     const res = await upload();
 

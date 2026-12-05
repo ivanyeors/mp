@@ -1,19 +1,24 @@
 "use client";
 
-import { useRef, useState, type DragEvent, type ReactNode } from "react";
+import { useCallback, useId, useRef, useState, type DragEvent, type ReactNode } from "react";
 import Image from "next/image";
-import { CheckCircle2, Image as ImageIcon, RotateCcw, Upload, X } from "lucide-react";
+import { CheckCircle2, ChevronDown, ChevronUp, Image as ImageIcon, RotateCcw, Upload, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import * as queue from "@/lib/media-assets/upload-queue";
 import { postImage, sendWithProgress, sha256OfFile, type UploadedImage } from "@/lib/media-assets/upload-image";
 import type { UploadItem } from "@/lib/media-assets/upload-queue";
 
+const revokePreviews = (items: readonly UploadItem[]) => {
+  for (const item of items) if (item.previewUrl) URL.revokeObjectURL(item.previewUrl);
+};
+
 export function useUploadQueue({ onUploaded }: { onUploaded: (asset: UploadedImage) => void }) {
   const [items, setItems] = useState<UploadItem[]>([]);
   const current = useRef<UploadItem[]>([]);
   const hashing = useRef(false);
   const seq = useRef(0);
+  const revokeUnlessReattached = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   const commit = (change: (items: UploadItem[]) => UploadItem[]) => {
     const next = change(current.current);
@@ -61,12 +66,17 @@ export function useUploadQueue({ onUploaded }: { onUploaded: (asset: UploadedIma
     startReady();
   };
 
-  const forget = (finished: UploadItem[]) => {
-    for (const item of finished) if (item.previewUrl) URL.revokeObjectURL(item.previewUrl);
-  };
+  const attachPanel = useCallback((node: HTMLElement | null) => {
+    if (!node) return;
+    clearTimeout(revokeUnlessReattached.current);
+    return () => {
+      revokeUnlessReattached.current = setTimeout(() => revokePreviews(current.current), 0);
+    };
+  }, []);
 
   return {
     items,
+    attachPanel,
     add(files: readonly File[], folderId: string | null) {
       const { images, skipped } = queue.splitImages(files);
       if (skipped > 0) toast.warning(queue.notImagesMessage(skipped));
@@ -92,24 +102,17 @@ export function useUploadQueue({ onUploaded }: { onUploaded: (asset: UploadedIma
       commit((all) => queue.keepExisting(all, id));
     },
     dismiss(id: string) {
-      forget(current.current.filter((item) => item.id === id && queue.isFinished(item)));
+      revokePreviews(current.current.filter((item) => item.id === id && queue.isFinished(item)));
       commit((all) => queue.dismiss(all, id));
     },
     clearFinished() {
-      forget(current.current.filter(queue.isFinished));
+      revokePreviews(current.current.filter(queue.isFinished));
       commit(queue.clearFinished);
     },
   };
 }
 
 export type UploadQueue = ReturnType<typeof useUploadQueue>;
-
-const isTextField = (target: EventTarget) =>
-  target instanceof HTMLInputElement ||
-  target instanceof HTMLTextAreaElement ||
-  (target instanceof HTMLElement && target.isContentEditable);
-
-const carriesFiles = (event: DragEvent) => Array.from(event.dataTransfer?.types ?? []).includes("Files");
 
 export function UploadDropZone({
   folderName,
@@ -122,12 +125,20 @@ export function UploadDropZone({
 }) {
   const [dragging, setDragging] = useState(false);
   const depth = useRef(0);
+  const dragStartedInPage = useRef(false);
+  const carriesFiles = (event: DragEvent) =>
+    !dragStartedInPage.current && Array.from(event.dataTransfer?.types ?? []).includes("Files");
 
   return (
     <div
-      tabIndex={-1}
       data-slot="upload-drop-zone"
-      className="relative outline-none"
+      className="relative"
+      onDragStart={() => {
+        dragStartedInPage.current = true;
+      }}
+      onDragEnd={() => {
+        dragStartedInPage.current = false;
+      }}
       onDragEnter={(e) => {
         if (!carriesFiles(e)) return;
         e.preventDefault();
@@ -145,18 +156,13 @@ export function UploadDropZone({
         if (depth.current === 0) setDragging(false);
       }}
       onDrop={(e) => {
-        if (!carriesFiles(e)) return;
+        const fromOutside = carriesFiles(e);
+        dragStartedInPage.current = false;
+        if (!fromOutside) return;
         e.preventDefault();
         depth.current = 0;
         setDragging(false);
         onFiles(Array.from(e.dataTransfer.files));
-      }}
-      onPaste={(e) => {
-        if (isTextField(e.target)) return;
-        const files = Array.from(e.clipboardData?.files ?? []);
-        if (files.length === 0) return;
-        e.preventDefault();
-        onFiles(files);
       }}
     >
       {children}
@@ -258,7 +264,9 @@ export function UploadQueuePanel({
   queue: UploadQueue;
   onUseExisting: (asset: UploadedImage) => void;
 }) {
-  const { items } = q;
+  const { items, attachPanel } = q;
+  const [collapsed, setCollapsed] = useState(false);
+  const listId = useId();
   if (items.length === 0) return null;
   const anyFinished = items.some(queue.isFinished);
   const problems = items
@@ -269,22 +277,34 @@ export function UploadQueuePanel({
 
   return (
     <section
+      ref={attachPanel}
       aria-label="Uploads"
       data-slot="upload-queue"
-      className="fixed inset-x-0 bottom-0 z-40 flex max-h-[65dvh] flex-col rounded-t-xl border-t bg-popover pb-[var(--app-dock-clearance)] text-popover-foreground shadow-[0_-8px_24px_rgb(0_0_0/0.12)] md:inset-x-auto md:bottom-4 md:right-4 md:max-h-[min(32rem,70vh)] md:w-96 md:rounded-xl md:border md:pb-0 md:shadow-xl"
+      className="fixed inset-x-0 bottom-[var(--media-bottom-bar-height,0px)] z-40 flex max-h-[65dvh] flex-col rounded-t-xl border-t bg-popover pb-[var(--app-dock-clearance)] text-popover-foreground shadow-[0_-8px_24px_rgb(0_0_0/0.12)] md:inset-x-auto md:bottom-[calc(var(--media-bottom-bar-height,0px)+1rem)] md:right-4 md:max-h-[min(32rem,70vh)] md:w-96 md:rounded-xl md:border md:pb-0 md:shadow-xl"
     >
-      <div className="flex items-center gap-2 border-b py-2 pl-4 pr-2">
+      <div className={`flex items-center gap-1 py-2 pl-4 pr-2 ${collapsed ? "" : "border-b"}`}>
         <h2 className="min-w-0 flex-1 truncate text-sm font-semibold">{queue.queueHeading(items)}</h2>
         {anyFinished && (
           <Button size="sm" variant="ghost" onClick={q.clearFinished}>
             Clear finished
           </Button>
         )}
+        <Button
+          size="icon"
+          variant="ghost"
+          className="size-8"
+          aria-expanded={!collapsed}
+          aria-controls={listId}
+          aria-label={collapsed ? "Show uploads" : "Hide uploads"}
+          onClick={() => setCollapsed(!collapsed)}
+        >
+          {collapsed ? <ChevronUp aria-hidden /> : <ChevronDown aria-hidden />}
+        </Button>
       </div>
       <p role="status" className="sr-only">
         {problems}
       </p>
-      <ul className="min-h-0 flex-1 divide-y overflow-y-auto overscroll-contain">
+      <ul id={listId} hidden={collapsed} className="min-h-0 flex-1 divide-y overflow-y-auto overscroll-contain">
         {items.map((item) => (
           <li key={item.id} data-status={item.status} className="flex gap-3 px-4 py-3">
             <span className="relative flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-md border bg-muted">

@@ -151,7 +151,8 @@ export function queueCounts(items: readonly UploadItem[]): QueueCounts {
 export function queueHeading(items: readonly UploadItem[]): string {
   const counts = queueCounts(items);
   if (counts.hashing + counts.uploading > 0) {
-    return `Uploading ${Math.max(1, counts.total - counts.hashing)} of ${counts.total}`;
+    const finished = counts.done + counts.duplicate + counts.failed;
+    return `Uploading · ${finished} of ${counts.total} finished`;
   }
   const parts = [
     counts.uploaded > 0 ? `${counts.uploaded} uploaded` : null,

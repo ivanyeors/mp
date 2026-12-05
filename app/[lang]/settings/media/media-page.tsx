@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { InfoTip } from "@/components/ui/info-tip";
+import { usePasteFiles } from "@/hooks/use-paste-files";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { AddMediaMenu } from "./add-media-menu";
 import { LandingImagesTab } from "./landing/landing-images-tab";
@@ -26,6 +27,7 @@ export default function MediaPage({
   const uploads = useUploadQueue({ onUploaded: library.upsertAsset });
   const uploadFolder = tab === "library" ? (library.folders.find((f) => f.id === viewedFolder) ?? null) : null;
   const addFiles = (files: File[]) => uploads.add(files, uploadFolder?.id ?? null);
+  usePasteFiles(tab === "library", addFiles);
 
   const selectTab = (next: string) => {
     const value = parseMediaTab(next);
