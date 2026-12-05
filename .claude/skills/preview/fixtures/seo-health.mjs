@@ -236,6 +236,37 @@ export default function seoHealth({ scenario, now }) {
     }
   }
 
+  // Searches for "Searches close to page one": positions either side of 8–20,
+  // one with too few impressions, over the four weeks to the latest stored day.
+  const nearPageOne = [
+    ["orthopedic pillow singapore", 9.4, 90],
+    ["pillow for side sleepers", 12.8, 70],
+    ["memory foam pillow singapore", 18.6, 55],
+    ["cervical pillow for neck pain", 15.1, 40],
+    ["ergonomic pillow singapore", 10.9, 30],
+    ["pillow for shoulder pain", 19.7, 22],
+    ["hotel pillow singapore", 13.3, 16],
+    ["best pillow singapore", 21.5, 120],
+    ["pillow shop near me", 7.2, 60],
+    ["latex pillow", 11, 2],
+  ];
+  for (let w = 3; w >= 0; w--) {
+    for (const [key, position, impressions] of nearPageOne) {
+      const shown = Math.round(impressions * (0.85 + r() * 0.3));
+      seo_daily_metrics.push({
+        date: sgDay(3 + w * 7),
+        source: "gsc_web",
+        dimension: "query",
+        key,
+        clicks: Math.round(shown * 0.012 * (0.5 + r())),
+        impressions: shown,
+        position_sum: position * shown,
+        extra: {},
+        synced_at: ago(2),
+      });
+    }
+  }
+
   const seo_keyword_metrics = [];
   TRACKED.slice(0, 7).forEach((keyword, i) => {
     const weeks = i === 6 ? 3 : 20;

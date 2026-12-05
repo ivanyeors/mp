@@ -77,17 +77,18 @@ describe("Bing visibility", () => {
     expect(v.deltas.position.direction).toBe("better");
   });
 
-  it("works out Bing's share of search clicks against Search Console query clicks in the range", async () => {
+  it("counts every Google search click in the range, anonymised queries included, for Bing's share", async () => {
     const v = await load([
       bing("2026-11-30", "pillow", 20, 400, 4),
-      gsc("2026-11-29", "pillow", 50),
+      gsc("2026-11-29", "", 70, "total"),
+      gsc("2026-11-30", "", 50, "total"),
+      gsc("2026-11-29", "pillow", 40),
       gsc("2026-11-30", "neck pillow", 30),
-      gsc("2026-11-30", "", 1000, "total"),
       gsc("2026-11-30", "https://www.mpillow.com/en-US", 1000, "page"),
-      gsc("2026-10-30", "pillow", 1000),
+      gsc("2026-10-30", "", 1000, "total"),
     ]);
-    expect(v.searchConsoleClicks).toBe(80);
-    expect(v.share).toBeCloseTo(20 / 100);
+    expect(v.searchConsoleClicks).toBe(120);
+    expect(v.share).toBeCloseTo(20 / (20 + 120));
   });
 
   it("never counts Search Console rows as Bing", async () => {
@@ -97,6 +98,7 @@ describe("Bing visibility", () => {
       gsc("2026-11-30", "pillow", 400),
       gsc("2026-11-30", "custom pillow singapore", 90),
       gsc("2026-11-30", "https://www.mpillow.com/en-US", 300, "page"),
+      gsc("2026-11-30", "", 800, "total"),
       gsc("2026-11-01", "pillow", 70),
     ]);
     expect(v.totals).toMatchObject({ clicks: 3, impressions: 60 });
@@ -106,7 +108,7 @@ describe("Bing visibility", () => {
   });
 
   it("has no data when only Search Console has rows, and no share when nobody clicked", async () => {
-    const onlyGoogle = await load([gsc("2026-11-30", "pillow", 40)]);
+    const onlyGoogle = await load([gsc("2026-11-30", "pillow", 40), gsc("2026-11-30", "", 55, "total")]);
     expect(onlyGoogle.hasData).toBe(false);
     expect(onlyGoogle.share).toBe(0);
     const nothing = await load([]);

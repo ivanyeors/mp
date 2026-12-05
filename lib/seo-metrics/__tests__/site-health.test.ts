@@ -78,6 +78,7 @@ describe("site health report", () => {
         }),
       ],
       [],
+      null,
     );
     expect(report.groups).toEqual([]);
     expect(report.pagesWithIssues).toBe(0);
@@ -92,6 +93,7 @@ describe("site health report", () => {
     const report = buildSiteHealth(
       [audit("/en-US/faq", { issues: [issue("h1_missing", "2026-11-20T02:00:00.000Z")], error: "timeout" })],
       [],
+      null,
     );
     expect(report.groups.map((g) => [g.code, g.pages.length])).toEqual([["h1_missing", 1]]);
     expect(report.couldNotCheck.map((r) => r.error)).toEqual(["timeout"]);
@@ -108,6 +110,7 @@ describe("site health report", () => {
         audit("/en-US", { audited_at: "2026-12-04T02:00:00.000Z" }),
       ],
       [],
+      null,
     );
     expect(report.pagesChecked).toBe(4);
     expect(report.pagesWithIssues).toBe(3);
@@ -160,6 +163,7 @@ describe("Bing crawl issues", () => {
         crawl("2026-11-30", "/en-US/shop/cart", ["BlockedByRobotsTxt", "Code301"], 301),
         crawl("2026-11-30", "/blogs/news", ["Code301"], 301),
       ],
+      "2026-11-30T02:00:00.000Z",
     );
     expect(bing.seenOn).toBe("2026-11-30");
     expect(bing.pages).toBe(3);
@@ -169,6 +173,25 @@ describe("Bing crawl issues", () => {
       ["Code301", ["/blogs/news", "/en-US/shop/cart"]],
     ]);
     expect(bing.groups[0]!.label).toBe("Page not found or refused (4xx)");
+  });
+
+  it("clears once a later successful pull wrote no crawl issues, dated that pull", () => {
+    const rows = [crawl("2026-11-23", "/products/old-pillow", ["Code4xx"], 404)];
+    const { bing } = buildSiteHealth([], rows, "2026-11-30T02:00:05.000Z");
+    expect(bing).toEqual({ seenOn: "2026-11-30", pages: 0, groups: [] });
+    expect(siteHealthAsText(buildSiteHealth([], rows, "2026-11-30T02:00:05.000Z"))).toBe("");
+  });
+
+  it("keeps the snapshot written by the latest successful pull, or by a pull after it that partly failed", () => {
+    const rows = [crawl("2026-11-30", "/products/old-pillow", ["Code4xx"], 404)];
+    expect(buildSiteHealth([], rows, "2026-11-30T02:00:05.000Z").bing.pages).toBe(1);
+    expect(buildSiteHealth([], rows, "2026-11-23T02:00:05.000Z").bing.pages).toBe(1);
+    expect(buildSiteHealth([], rows, null).bing.seenOn).toBe("2026-11-30");
+  });
+
+  it("shows zero issues, not 'no report yet', when Bing has pulled cleanly but never reported an issue", () => {
+    expect(buildSiteHealth([], [], "2026-11-30T02:00:05.000Z").bing).toEqual({ seenOn: "2026-11-30", pages: 0, groups: [] });
+    expect(buildSiteHealth([], [], null).bing).toEqual({ seenOn: null, pages: 0, groups: [] });
   });
 });
 
@@ -181,6 +204,7 @@ describe("copy all", () => {
         audit("/en-US/x", { status_code: null, audited_at: null, error: "fetch\nfailed" }),
       ],
       [{ seen_on: "2026-11-30", url: `${SITE}/old`, http_code: 404, issues: ["Code4xx"], in_links: 1 }],
+      null,
     );
     expect(siteHealthAsText(report).split("\n")).toEqual([
       `Title longer than 65 characters\t${SITE}/en-US/shop\t70 characters`,

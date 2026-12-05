@@ -14,6 +14,7 @@ import { BingPanel } from "./BingPanel";
 import { PageSpeedPanel } from "./PageSpeedPanel";
 import { ReferringDomainsPanel } from "./ReferringDomainsPanel";
 import { SiteHealthPanel } from "./SiteHealthPanel";
+import { StrikingDistancePanel } from "./StrikingDistancePanel";
 
 export function SearchHealthSection({ title, hint, children }: { title: string; hint: string; children: ReactNode }) {
   return (
@@ -70,6 +71,12 @@ export function SearchHealthCard() {
         </SearchHealthSection>
         <SearchHealthSection title="Bing search" hint="Clicks and impressions on Bing from Bing Webmaster Tools, against the period before.">
           <BingPanel range={range} />
+        </SearchHealthSection>
+        <SearchHealthSection
+          title="Searches close to page one"
+          hint="Google searches where we average position 8 to 20, over the latest 28 days of Search Console data. The range above does not change it."
+        >
+          <StrikingDistancePanel />
         </SearchHealthSection>
       </CardContent>
     </Card>

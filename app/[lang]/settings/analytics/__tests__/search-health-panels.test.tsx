@@ -8,10 +8,12 @@ vi.mock("../site-health-actions", () => ({
   getSiteHealth: vi.fn(async () => null),
   getPageSpeed: vi.fn(async () => null),
   getBingVisibility: vi.fn(async () => null),
+  getStrikingDistance: vi.fn(async () => null),
 }));
 const { PageSpeedView } = await import("../PageSpeedPanel");
 const { SiteHealthView } = await import("../SiteHealthPanel");
-const { BingView } = await import("../BingPanel");
+const { BingPanelBody, BingView } = await import("../BingPanel");
+const { StrikingDistanceView } = await import("../StrikingDistancePanel");
 
 const SITE = "https://www.mpillow.com";
 const text = (html: string) =>
@@ -62,6 +64,17 @@ describe("Page speed panel", () => {
     expect(out).toContain("0.05 Good No change");
   });
 
+  it("shows a missing lab value as a dash read out as 'No lab reading', not as missing Chrome traffic", () => {
+    const report = buildPageSpeedReport([
+      speedRow({ lab_score: null, lab_lcp_ms: null, field_lcp_ms: 2300, field_inp_ms: 120, field_cls: 0.02 }),
+    ]);
+    const html = renderToString(<PageSpeedView report={{ ...report, run: null }} />);
+    const out = text(html);
+    expect(out).not.toContain("Not enough Chrome traffic");
+    expect(out.match(/No lab reading/g)).toHaveLength(4);
+    expect(html).toContain('<span aria-hidden="true">—</span>');
+  });
+
   it("explains when there are no results yet, with the last run's problem", () => {
     const out = text(
       renderToString(
@@ -108,6 +121,7 @@ describe("Site health panel", () => {
         },
       ],
       [],
+      null,
     );
     const out = text(renderToString(<SiteHealthView report={{ ...report, text: siteHealthAsText(report) }} />));
     expect(out).toContain("No main heading (H1) 1 page · first seen 20 Nov");
@@ -119,7 +133,7 @@ describe("Site health panel", () => {
   });
 
   it("explains an empty crawl", () => {
-    const report = buildSiteHealth([], []);
+    const report = buildSiteHealth([], [], null);
     const out = text(renderToString(<SiteHealthView report={{ ...report, text: "" }} />));
     expect(out).toContain("No pages checked yet");
     expect(out).toContain("live site only");
@@ -144,7 +158,7 @@ describe("Bing panel", () => {
       async ({ source }) =>
         source === "bing_web"
           ? [{ key: "custom pillow singapore", clicks: 25, impressions: 500, position_sum: 2500 }]
-          : [{ key: "custom pillow singapore", clicks: 75, impressions: 900, position_sum: 4500 }],
+          : [{ key: "", clicks: 75, impressions: 900, position_sum: 4500 }],
       {
         range: "28d",
         today: "2026-12-05",
@@ -154,7 +168,83 @@ describe("Bing panel", () => {
     );
     const out = text(renderToString(<BingView data={{ ...v, lastDate: "2026-11-30", run: null }} />));
     expect(out).toContain("Bing's share of search clicks 25%");
-    expect(out).toContain("Google had 75");
+    expect(out).toContain("Google had 75 in all; Bing counts only the searches its report lists");
     expect(out).toContain("custom pillow singapore 180");
+  });
+
+  it("shows a failed load with Retry and hides the previous range's figures", async () => {
+    const earlier = await loadBingVisibility(
+      async ({ source }) => (source === "bing_web" ? [{ key: "pillow", clicks: 12, impressions: 300, position_sum: 1500 }] : []),
+      { range: "3m", today: "2026-12-05", tracked: [], keywords: [] },
+    );
+    const reload = vi.fn();
+    const html = renderToString(
+      <BingPanelBody
+        load={{ data: null, last: { ...earlier, lastDate: "2026-11-30", run: null }, error: "timeout", loading: false, reload }}
+      />,
+    );
+    expect(html).toContain('role="alert"');
+    expect(text(html)).toContain("Bing data could not load: timeout Retry");
+    expect(text(html)).not.toContain("Clicks from Bing");
+  });
+
+  it("dims the previous range's figures while the new range loads", async () => {
+    const earlier = await loadBingVisibility(
+      async ({ source }) => (source === "bing_web" ? [{ key: "pillow", clicks: 12, impressions: 300, position_sum: 1500 }] : []),
+      { range: "3m", today: "2026-12-05", tracked: [], keywords: [] },
+    );
+    const html = renderToString(
+      <BingPanelBody
+        load={{ data: null, last: { ...earlier, lastDate: "2026-11-30", run: null }, error: null, loading: true, reload: vi.fn() }}
+      />,
+    );
+    expect(html).toContain('aria-busy="true"');
+    expect(html).toContain("opacity-60");
+  });
+});
+
+describe("Searches close to page one", () => {
+  it("lists the searches with clicks, impressions, position and whether each is tracked", () => {
+    const out = text(
+      renderToString(
+        <StrikingDistanceView
+          data={{
+            from: "2026-10-24",
+            to: "2026-11-20",
+            rows: [
+              { query: "orthopedic pillow singapore", clicks: 4, impressions: 320, position: 9.44, tracked: false },
+              { query: "neck support pillow singapore", clicks: 2, impressions: 140, position: 12.05, tracked: true },
+            ],
+          }}
+        />,
+      ),
+    );
+    expect(out).toContain("2 searches , 1 of them tracked");
+    expect(out).toContain("orthopedic pillow singapore 4 320 9.4");
+    expect(out).toContain("neck support pillow singapore Tracked 2 140 12.1");
+    expect(out).toContain("28 days from 24 Oct to 20 Nov (the latest Search Console data)");
+  });
+
+  it("shows the first 15 and folds the rest away", () => {
+    const rows = Array.from({ length: 18 }, (_, i) => ({
+      query: `search ${String(i + 1).padStart(2, "0")}`,
+      clicks: 0,
+      impressions: 200 - i,
+      position: 12,
+      tracked: false,
+    }));
+    const html = renderToString(<StrikingDistanceView data={{ from: "2026-10-24", to: "2026-11-20", rows }} />);
+    const [open, folded] = html.split("<details");
+    expect(open).toContain("search 15");
+    expect(open).not.toContain("search 16");
+    expect(text(folded)).toContain("Show 3 more searches");
+    expect(folded).toContain("search 18");
+  });
+
+  it("explains an empty list and missing Search Console data", () => {
+    const none = text(renderToString(<StrikingDistanceView data={{ from: "2026-10-24", to: "2026-11-20", rows: [] }} />));
+    expect(none).toContain("No search had an average position 8 to 20 with at least 10 impressions in the 28 days from 24 Oct to 20 Nov.");
+    const nothing = text(renderToString(<StrikingDistanceView data={{ from: null, to: null, rows: [] }} />));
+    expect(nothing).toContain("No Search Console searches stored yet");
   });
 });

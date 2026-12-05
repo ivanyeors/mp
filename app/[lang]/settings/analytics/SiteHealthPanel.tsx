@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useKeyedLoad } from "@/hooks/use-keyed-load";
 import { getSiteHealth } from "./site-health-actions";
+import { PanelLoadError } from "./PanelLoadError";
 import { formatDay, int, pathOf, plural } from "./search-health-format";
 
 type SiteHealth = Awaited<ReturnType<typeof getSiteHealth>>;
@@ -238,16 +239,7 @@ export function SiteHealthView({ report }: { report: SiteHealth }) {
 
 export function SiteHealthPanel() {
   const { data, error, reload } = useKeyedLoad("site-health", getSiteHealth);
-  if (error) {
-    return (
-      <div className="flex flex-wrap items-center gap-3 text-sm text-red-700 dark:text-red-400">
-        Site health could not load: {error}
-        <Button variant="outline" size="sm" onClick={reload}>
-          Try again
-        </Button>
-      </div>
-    );
-  }
+  if (error) return <PanelLoadError what="Site health" error={error} onRetry={reload} />;
   if (!data) return <Skeleton className="h-40" />;
   return <SiteHealthView report={data} />;
 }
