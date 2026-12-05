@@ -4,6 +4,9 @@ import { parseDomainRatings } from "@/lib/seo-metrics/ahrefs-dr";
 import { toBacklinkRows, type CrawlIssueRow, type KeywordMetricRow } from "@/lib/seo-metrics/ingest-bing";
 import { runSiteAudit, type FailedAudit, type SiteAuditRow } from "@/lib/seo-metrics/site-audit";
 import { toPageSpeedRow } from "@/lib/seo-metrics/pagespeed";
+import { parseReport } from "@/lib/seo-metrics/csv-import";
+import { referralBacklinks, type ReferralVisit } from "@/lib/seo-metrics/ingest-referrals";
+import { validateCompetitor } from "@/lib/seo-metrics/authority";
 import type { SourceRun } from "@/lib/seo-metrics/source-runs";
 
 const migration = readFileSync(
@@ -46,13 +49,27 @@ async function siteAuditRows(): Promise<{ ok: SiteAuditRow; failed: FailedAudit 
   };
 }
 
+const referral: ReferralVisit = {
+  started_at: NOW,
+  referrer_host: "a.sg",
+  entry_source: "a.sg",
+  entry_medium: null,
+  landing_path: "/en-US",
+};
+const gscLinks = parseReport("Linking page,Last crawled\nhttps://a.sg/x,2026-12-01\n", { importDate: "2026-12-07" });
+const competitor = validateCompetitor({ domain: "rival.sg", label: "Rival" }, []);
+
 describe("every column the free-source jobs write exists in the migration", () => {
   it("matches each table", async () => {
+    expect([gscLinks.ok, competitor.ok]).toEqual([true, true]);
     const { ok, failed } = await siteAuditRows();
     const written: [string, object][] = [
       ["seo_source_runs", { source: "bing", ran_at: NOW, ok_at: NOW, note: null } satisfies SourceRun],
       ["seo_authority_snapshots", parseDomainRatings({ domain_rating: { targets: [{ target: "mpillow.com", domain_rating: 1 }] } }, "2026-12-07")[0]!],
       ["seo_backlinks", toBacklinkRows([{ source: "https://a.sg/x", target: "https://www.mpillow.com/", anchor: "" }], new Map(), "2026-12-07")[0]!],
+      ["seo_backlinks", referralBacklinks([referral], "https://www.mpillow.com")[0]!],
+      ["seo_backlinks", gscLinks.ok ? gscLinks.backlinks![0]! : {}],
+      ["seo_competitors", competitor.ok ? { ...competitor.value, active: true } : {}],
       ["seo_bing_crawl_issues", { seen_on: "2026-12-07", url: "u", http_code: 404, issues: [], in_links: 1 } satisfies CrawlIssueRow],
       [
         "seo_keyword_metrics",

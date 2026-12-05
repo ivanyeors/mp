@@ -1,11 +1,25 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("@/lib/supabase/server", () => ({
-  supabaseAdmin: () => ({
-    from: () => ({ select: () => ({ in: async () => ({ data: [], error: null }) }) }),
-    rpc: async () => ({ data: null, error: null }),
-  }),
-}));
+vi.mock("@/lib/supabase/server", () => {
+  const emptyQuery = () => {
+    const q: Record<string, unknown> = {
+      range: async () => ({ data: [], error: null }),
+      maybeSingle: async () => ({ data: null, error: null }),
+      upsert: async () => ({ error: null }),
+    };
+    for (const step of ["select", "eq", "not", "gte", "order", "limit"]) q[step] = () => q;
+    return q;
+  };
+  return {
+    supabaseAdmin: () => ({
+      from: (table: string) =>
+        table === "seo_backlinks" || table === "analytics_visits"
+          ? emptyQuery()
+          : { select: () => ({ in: async () => ({ data: [], error: null }) }) },
+      rpc: async () => ({ data: null, error: null }),
+    }),
+  };
+});
 vi.mock("@/lib/site-settings", () => ({ getSiteSettings: async () => ({}) }));
 vi.mock("@/lib/analytics/journey/ga-sync", () => ({ runGaSync: async () => ({ ok: true }) }));
 vi.mock("@/lib/seo-metrics/ingest-gsc", () => ({ runGscIngestFromEnv: async () => ({ ok: true }) }));
@@ -41,5 +55,11 @@ describe("the free search sources in the daily cron", () => {
     expect(body.pageSpeed).toEqual({ ok: true, skipped: "PAGESPEED_API_KEY not set" });
     expect(body.siteAudit).toEqual({ ok: true, skipped: "runs on production only" });
     expect(fetched.filter((url) => /ahrefs|bing\.com|googleapis|mpillow\.com/.test(url))).toEqual([]);
+  });
+
+  it("adds referral links from our own visits every day, needing no key", async () => {
+    const res = await GET(new Request("https://x.test/api/cron/results-sla"));
+    const body = (await res.json()) as Record<string, unknown>;
+    expect(body.referralLinks).toEqual({ ok: true, visits: 0, links: 0, written: 0 });
   });
 });

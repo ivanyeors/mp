@@ -30,6 +30,7 @@ import {
 import { createSupabaseSeoMetricsStore, GSC_SOURCE } from "@/lib/seo-metrics/ingest-gsc";
 import { buildIndexingReport, FRESH_DAYS, type IndexingReportRow } from "@/lib/seo-metrics/inspect-urls";
 import { parseReport, REPORT_LABELS, siteMismatchWarning } from "@/lib/seo-metrics/csv-import";
+import { createSupabaseBacklinkStore, saveBacklinks } from "@/lib/seo-metrics/ingest-referrals";
 import { getSiteOrigin } from "@/lib/site-url";
 
 // ponytail: do not `export type { X }` from "use server" — see actions.ts
@@ -343,7 +344,9 @@ export async function importAiReports(files: { name: string; text: string }[]) {
     if (p.ok && p.kind === "gsc_genai_filters") period = p.period;
   }
 
-  const store = createSupabaseSeoMetricsStore(supabaseAdmin());
+  const admin = supabaseAdmin();
+  const store = createSupabaseSeoMetricsStore(admin);
+  const backlinks = createSupabaseBacklinkStore(admin);
   const results: { name: string; ok: boolean; label?: string; rows?: number; skipped?: number; error?: string; warning?: string }[] = [];
   const host = new URL(getSiteOrigin()).host;
   for (const f of files) {
@@ -359,11 +362,12 @@ export async function importAiReports(files: { name: string; text: string }[]) {
     }
     try {
       if (parsed.rows.length) await store.upsert(parsed.rows);
+      if (parsed.backlinks?.length) await saveBacklinks(backlinks, "gsc_csv", parsed.backlinks);
       results.push({
         name,
         ok: true,
         label: REPORT_LABELS[parsed.kind],
-        rows: parsed.rows.length,
+        rows: parsed.backlinks?.length ?? parsed.rows.length,
         skipped: parsed.skipped,
         warning: siteMismatchWarning(name, host) ?? undefined,
       });
