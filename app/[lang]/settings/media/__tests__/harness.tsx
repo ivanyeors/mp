@@ -57,6 +57,17 @@ export function type(input: HTMLInputElement, value: string) {
   });
 }
 
+const NAMED_BY_CONTENT = new Set(["button", "link", "menuitem", "menuitemradio", "menuitemcheckbox", "tab", "option", "radio", "checkbox", "switch"]);
+
+function role(el: Element): string {
+  const explicit = el.getAttribute("role");
+  if (explicit) return explicit;
+  const tag = el.tagName.toLowerCase();
+  if (tag === "a" && el.hasAttribute("href")) return "link";
+  if (tag === "input") return (el as HTMLInputElement).type === "search" ? "searchbox" : "textbox";
+  return tag;
+}
+
 export function accessibleName(el: Element): string {
   const labelledBy = el.getAttribute("aria-labelledby");
   if (labelledBy) {
@@ -66,5 +77,12 @@ export function accessibleName(el: Element): string {
       .join(" ")
       .trim();
   }
-  return (el.getAttribute("aria-label") ?? el.textContent ?? "").trim();
+  const label = el.getAttribute("aria-label")?.trim();
+  if (label) return label;
+  const forLabel = el.id ? [...document.querySelectorAll("label")].find((l) => l.htmlFor === el.id) : null;
+  if (forLabel) return (forLabel.textContent ?? "").trim();
+  return NAMED_BY_CONTENT.has(role(el)) ? (el.textContent ?? "").trim() : "";
 }
+
+export const byRole = (roleName: string, name: string) =>
+  [...document.querySelectorAll(`[role="${roleName}"]`)].filter((el) => accessibleName(el) === name);

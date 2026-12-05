@@ -71,7 +71,7 @@ function ToolbarSelect<T extends string>({
 }) {
   return (
     <Select value={value} onValueChange={(v) => onChange(v as T)}>
-      <SelectTrigger className="h-9 w-auto min-w-0 shrink-0 gap-1 px-3">
+      <SelectTrigger aria-label={label} className="h-9 w-auto min-w-0 shrink-0 gap-1 px-3">
         <span className="text-muted-foreground">{label}:</span> {labelOf(options, value)}
       </SelectTrigger>
       <SelectContent align="start" sheetTitle={label} className="w-auto min-w-44 max-w-72">

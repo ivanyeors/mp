@@ -9,6 +9,7 @@ import {
   badge,
   buttonByText,
   byLabel,
+  byRole,
   card,
   cardButton,
   cards,
@@ -123,6 +124,18 @@ describe("library grid", () => {
     }
     for (const button of document.querySelectorAll("button")) {
       expect(accessibleName(button), button.outerHTML.slice(0, 120)).not.toBe("");
+    }
+  });
+
+  it("names the folder, kind, usage, tag and sort comboboxes by label, not by their value", async () => {
+    await mount(<MediaPage initialData={seeded} />);
+    for (const name of ["Folder", "Kind", "Usage", "Tag", "Sort"]) {
+      expect(byRole("combobox", name), name).toHaveLength(1);
+    }
+    const comboboxes = [...document.querySelectorAll('[role="combobox"]')];
+    expect(comboboxes).toHaveLength(5);
+    for (const combobox of comboboxes) {
+      expect(combobox.getAttribute("aria-label") ?? combobox.getAttribute("aria-labelledby"), combobox.outerHTML.slice(0, 120)).toBeTruthy();
     }
   });
 
@@ -254,10 +267,7 @@ describe("toolbar", () => {
   it("filters by usage, including Missing alt text", async () => {
     await mount(<MediaPage initialData={seeded} />);
     await until(() => (badge("Hero banner") === "1 use" ? true : null));
-    const usage = [...document.querySelectorAll<HTMLButtonElement>('button[role="combobox"]')].find((b) =>
-      b.textContent?.startsWith("Usage:"),
-    )!;
-    press(usage, "Enter");
+    press(byRole("combobox", "Usage")[0], "Enter");
     act(() => menuItem("Missing alt text")!.click());
     expect(visibleNames()).toEqual(["Side sleep"]);
     expect(byLabel("Remove filter Usage: Missing alt text")).not.toBeNull();
@@ -317,5 +327,31 @@ describe("landing images tab", () => {
     await until(() => (calls("DELETE", "/api/site-settings?key=landing_hero").length ? true : null));
     await settle(20);
     expect(byLabel("Reset Hero to the default image")).toBeNull();
+  });
+});
+
+describe("tabs", () => {
+  const tab = (name: string) => [...document.querySelectorAll<HTMLElement>('[role="tab"]')].find((t) => t.textContent === name)!;
+  const choose = (name: string) =>
+    act(() => {
+      tab(name).dispatchEvent(new MouseEvent("mousedown", { bubbles: true, button: 0 }));
+    });
+
+  it("keeps the library's folder and search when switching to Landing images and back", async () => {
+    await mount(<MediaPage initialData={seeded} />);
+    act(() => railItem("Campaign")!.click());
+    type(document.querySelector<HTMLInputElement>('input[aria-label="Search media"]')!, "side");
+    expect(visibleNames()).toEqual(["Side sleep"]);
+
+    choose("Landing images");
+    await until(() => byLabel("Choose image for Hero"));
+    expect(tab("Landing images").getAttribute("aria-selected")).toBe("true");
+    expect(new URL(window.location.href).searchParams.get("tab")).toBe("landing");
+
+    choose("Library");
+    expect(tab("Library").getAttribute("aria-selected")).toBe("true");
+    expect(document.querySelector<HTMLInputElement>('input[aria-label="Search media"]')!.value).toBe("side");
+    expect(railItem("Campaign")!.getAttribute("aria-current")).toBe("true");
+    expect(visibleNames()).toEqual(["Side sleep"]);
   });
 });

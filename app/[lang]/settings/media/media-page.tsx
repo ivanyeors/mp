@@ -65,7 +65,7 @@ export default function MediaPage({
           <TabsTrigger value="library">Library</TabsTrigger>
           <TabsTrigger value="landing">Landing images</TabsTrigger>
         </TabsList>
-        <TabsContent value="library">
+        <TabsContent value="library" forceMount className="data-[state=inactive]:hidden">
           <LibraryTab
             library={library}
             openAssetId={openAssetId}

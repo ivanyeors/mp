@@ -66,7 +66,10 @@ function RailItem({
         <span className="text-xs tabular-nums text-muted-foreground">{count}</span>
       </button>
       {menu && (
-        <div className="absolute right-0.5 top-1/2 -translate-y-1/2 opacity-0 transition-opacity group-hover/folder:opacity-100 focus-within:opacity-100 has-[[data-state=open]]:opacity-100">
+        <div
+          data-slot="folder-actions"
+          className="absolute right-0.5 top-1/2 -translate-y-1/2 transition-opacity [@media(hover:hover)_and_(pointer:fine)]:opacity-0 group-hover/folder:opacity-100 focus-within:opacity-100 has-[[data-state=open]]:opacity-100"
+        >
           {menu}
         </div>
       )}
@@ -215,7 +218,7 @@ export function FolderSelect({
   return (
     <>
       <Select value={value} onValueChange={onChange}>
-        <SelectTrigger className="h-9 w-full min-w-0 gap-1 md:w-auto md:max-w-[15rem]">
+        <SelectTrigger aria-label="Folder" className="h-9 w-full min-w-0 gap-1 md:w-auto md:max-w-[15rem]">
           <span className="text-muted-foreground">Folder:</span> {folderLabel(value, folders)}
         </SelectTrigger>
         <SelectContent align="start" sheetTitle="Folder" className="w-auto min-w-56">

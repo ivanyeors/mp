@@ -68,7 +68,10 @@ export function AssetGrid({
                 <span className="block truncate text-[11px] text-muted-foreground">{assetMetaLine(asset)}</span>
               </span>
             </button>
-            <div className="absolute right-1.5 top-1.5 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 sm:has-[[data-state=open]]:opacity-100 transition-opacity">
+            <div
+              data-slot="asset-actions"
+              className="absolute right-1.5 top-1.5 transition-opacity [@media(hover:hover)_and_(pointer:fine)]:opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 has-[[data-state=open]]:opacity-100"
+            >
               {actions(asset)}
             </div>
           </li>

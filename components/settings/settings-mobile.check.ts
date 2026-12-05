@@ -104,12 +104,29 @@ assert.match(customers, /overflow-x-auto/);
 
 const results = read("app/[lang]/settings/results/results-client.tsx");
 const orders = read("app/[lang]/settings/orders/orders-client.tsx");
-const mediaGrid = read("app/[lang]/settings/media/library/asset-grid.tsx");
 assert.doesNotMatch(results, /opacity-0 group-hover:opacity-100/);
 assert.match(results, /min-h-11 min-w-11/);
 assert.match(orders, /grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-row/);
 assert.match(orders, /w-full sm:w-40/);
-assert.match(mediaGrid, /opacity-100 sm:opacity-0 sm:group-hover:opacity-100/);
-assert.match(mediaGrid, /sm:group-focus-within:opacity-100/, "media card actions must show on keyboard focus too");
+
+const CAN_HOVER = "[@media(hover:hover)_and_(pointer:fine)]:";
+for (const [file, slot] of [
+  ["app/[lang]/settings/media/library/asset-grid.tsx", "asset-actions"],
+  ["app/[lang]/settings/media/library/folder-rail.tsx", "folder-actions"],
+]) {
+  const wrapper = read(file).match(new RegExp(`data-slot="${slot}"\\s+className="([^"]+)"`));
+  assert.ok(wrapper, `${file}: the ${slot} wrapper keeps data-slot="${slot}" and a literal className`);
+  const tokens = wrapper[1].split(/\s+/);
+  const hiding = tokens.filter((t) => /(^|:)(opacity-0|invisible|hidden|sr-only)$/.test(t));
+  assert.deepEqual(
+    hiding,
+    [`${CAN_HOVER}opacity-0`],
+    `${file}: ${slot} must stay visible on touch at every width (an iPad is wider than sm); only a device that can hover and point finely may hide it until hover or focus`,
+  );
+  assert.ok(
+    tokens.some((t) => /(^|:)(group-)?focus-within:opacity-100$/.test(t)),
+    `${file}: ${slot} must show on keyboard focus too`,
+  );
+}
 
 console.log("settings-mobile.check.ts: ok");
