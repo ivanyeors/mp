@@ -502,7 +502,7 @@ export async function GET(req: Request) {
   const bingWebmaster = await freeSeoSource("Bing Webmaster import", () => runBingIngestFromEnv(admin, nowIso));
   const pageSpeed = await freeSeoSource("PageSpeed", () => runPageSpeedFromEnv(admin, nowIso));
   const siteAudit = await freeSeoSource("site audit", () => runSiteAuditFromEnv(admin, sitemapEntries, nowIso));
-  const referralLinks = await freeSeoSource("referral links", () => runReferralIngestFromEnv(admin));
+  const referralLinks = await freeSeoSource("referral links", () => runReferralIngestFromEnv(admin, nowIso));
 
   return NextResponse.json({
     ok: true,

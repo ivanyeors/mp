@@ -17,6 +17,7 @@ import {
 } from "@/lib/seo-metrics/authority";
 import { buildReferringDomains, LOST_AFTER_DAYS, type StoredBacklink } from "@/lib/seo-metrics/referring-domains";
 import { parseSearchHealthRange, searchHealthWindow } from "@/lib/seo-metrics/search-health-range";
+import { createSupabaseSourceRunStore } from "@/lib/seo-metrics/source-runs";
 
 const MAX_LISTED_DOMAINS = 100;
 
@@ -30,7 +31,8 @@ async function activeCompetitors(): Promise<CompetitorRow[]> {
     .from("seo_competitors")
     .select("domain, label")
     .eq("active", true)
-    .order("created_at", { ascending: true });
+    .order("created_at", { ascending: true })
+    .order("domain", { ascending: true });
   if (error) throw new Error(`Competitors: ${error.message}`);
   return (data ?? []) as CompetitorRow[];
 }
@@ -86,15 +88,18 @@ export async function getReferringDomains(input: { range: string }) {
   await assertAdmin("analytics");
   const { range, from, to } = windowFor(input?.range);
   const admin = supabaseAdmin();
-  const rows = await selectAll<StoredBacklink>(() =>
-    admin
-      .from("seo_backlinks")
-      .select("via, source_url, target_url, source_host, first_seen, last_seen")
-      .order("via", { ascending: true })
-      .order("source_url", { ascending: true })
-      .order("target_url", { ascending: true }),
-  );
-  const report = buildReferringDomains(rows, { from, to });
+  const [rows, bingRun] = await Promise.all([
+    selectAll<StoredBacklink>(() =>
+      admin
+        .from("seo_backlinks")
+        .select("via, source_url, target_url, source_host, first_seen, last_seen")
+        .order("via", { ascending: true })
+        .order("source_url", { ascending: true })
+        .order("target_url", { ascending: true }),
+    ),
+    createSupabaseSourceRunStore(admin).last("bing"),
+  ]);
+  const report = buildReferringDomains(rows, { from, to, bingOkOn: bingRun?.ok_at?.slice(0, 10) ?? null });
   return {
     range,
     from,

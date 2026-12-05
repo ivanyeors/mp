@@ -25,9 +25,9 @@ const DATA: AuthorityData = {
     ],
   },
   competitors: [
-    { domain: "rival.sg", label: "Rival", current: 61.7, date: "2026-11-30", change: 0.9 },
-    { domain: "small.sg", label: null, current: 8.3, date: "2026-11-30", change: -2.6 },
-    { domain: "new.sg", label: null, current: null, date: null, change: null },
+    { domain: "rival.sg", label: "Rival", current: 61.7, date: "2026-11-30", change: 0.9, overLimit: false },
+    { domain: "small.sg", label: null, current: 8.3, date: "2026-11-30", change: -2.6, overLimit: false },
+    { domain: "new.sg", label: null, current: null, date: null, change: null, overLimit: false },
   ],
 };
 const FIGURES = ["23.4", "+3.4", "61.7", "+0.9", "8.3", "-2.6"];
@@ -77,10 +77,24 @@ describe("Domain Rating panel", () => {
   });
 
   it("waits for a new competitor's first figure, and stops adding at 20", () => {
-    const twenty = Array.from({ length: 20 }, (_, i) => ({ domain: `rival${i}.sg`, label: null, current: null, date: null, change: null }));
+    const twenty = Array.from({ length: 20 }, (_, i) => ({
+      domain: `rival${i}.sg`,
+      label: null,
+      current: null,
+      date: null,
+      change: null,
+      overLimit: false,
+    }));
     const $ = load(renderToString(<AuthorityView data={{ ...DATA, competitors: twenty }} onChange={() => {}} />));
     expect($("body").text()).toContain("After the next weekly run");
     expect($("body").text()).toContain("20 is the most Ahrefs' licence allows");
     expect($('button[type="submit"]').attr("disabled")).toBeDefined();
+  });
+
+  it("shows no figure for a competitor over the limit, saying it is not asked for", () => {
+    const over = { domain: "late.sg", label: null, current: 44, date: "2026-11-02", change: 1, overLimit: true };
+    const $ = load(renderToString(<AuthorityView data={{ ...DATA, competitors: [...DATA.competitors, over] }} onChange={() => {}} />));
+    expect($("body").text()).toContain("Not asked: over the limit of 20, remove one to include it");
+    expect($("[data-dr]").filter((_, el) => $(el).text() === "44").length).toBe(0);
   });
 });

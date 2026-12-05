@@ -1,11 +1,16 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+const upserted = vi.hoisted(() => [] as { table: string; row: unknown }[]);
+
 vi.mock("@/lib/supabase/server", () => {
-  const emptyQuery = () => {
+  const emptyQuery = (table: string) => {
     const q: Record<string, unknown> = {
       range: async () => ({ data: [], error: null }),
       maybeSingle: async () => ({ data: null, error: null }),
-      upsert: async () => ({ error: null }),
+      upsert: async (row: unknown) => {
+        upserted.push({ table, row });
+        return { error: null };
+      },
     };
     for (const step of ["select", "eq", "not", "gte", "order", "limit"]) q[step] = () => q;
     return q;
@@ -13,8 +18,8 @@ vi.mock("@/lib/supabase/server", () => {
   return {
     supabaseAdmin: () => ({
       from: (table: string) =>
-        table === "seo_backlinks" || table === "analytics_visits"
-          ? emptyQuery()
+        table === "seo_backlinks" || table === "analytics_visits" || table === "seo_source_runs"
+          ? emptyQuery(table)
           : { select: () => ({ in: async () => ({ data: [], error: null }) }) },
       rpc: async () => ({ data: null, error: null }),
     }),
@@ -60,6 +65,9 @@ describe("the free search sources in the daily cron", () => {
   it("adds referral links from our own visits every day, needing no key", async () => {
     const res = await GET(new Request("https://x.test/api/cron/results-sla"));
     const body = (await res.json()) as Record<string, unknown>;
-    expect(body.referralLinks).toEqual({ ok: true, visits: 0, links: 0, written: 0 });
+    expect(body.referralLinks).toEqual({ ok: true, visits: 0, links: 0, written: 0, purged: 0 });
+    expect(upserted.filter((u) => u.table === "seo_source_runs").map((u) => u.row)).toContainEqual(
+      expect.objectContaining({ source: "referrals", note: null }),
+    );
   });
 });

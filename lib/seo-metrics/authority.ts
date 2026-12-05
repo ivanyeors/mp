@@ -1,8 +1,8 @@
-import { DR_VERSION, OWN_DOMAIN } from "@/lib/seo-metrics/ahrefs-dr";
+import { DR_VERSION, MAX_COMPETITORS, OWN_DOMAIN } from "@/lib/seo-metrics/ahrefs-dr";
 import { addDays } from "@/lib/seo-metrics/dates";
 
+export { MAX_COMPETITORS };
 export const DR_CHANGE_DAYS = 28;
-export const MAX_COMPETITORS = 20;
 export const MAX_COMPETITOR_LABEL = 60;
 
 export type AuthoritySnapshot = {
@@ -17,7 +17,7 @@ export type AuthoritySnapshot = {
 export type DrPoint = { date: string; value: number };
 export type DrFigure = { current: number | null; date: string | null; change: number | null };
 export type CompetitorRow = { domain: string; label: string | null };
-export type CompetitorDr = CompetitorRow & DrFigure;
+export type CompetitorDr = CompetitorRow & DrFigure & { overLimit: boolean };
 
 export function drSeries(rows: AuthoritySnapshot[], target: string): DrPoint[] {
   return rows
@@ -57,7 +57,7 @@ export function buildAuthority(
       series: own.filter((p) => p.date >= opts.from && p.date <= opts.to),
     },
     competitors: opts.competitors
-      .map((c): CompetitorDr => ({ ...c, ...drFigure(drSeries(rows, c.domain)) }))
+      .map((c, i): CompetitorDr => ({ ...c, ...drFigure(drSeries(rows, c.domain)), overLimit: i >= MAX_COMPETITORS }))
       .sort((a, b) => (b.current ?? -1) - (a.current ?? -1) || a.domain.localeCompare(b.domain)),
   };
 }

@@ -9,6 +9,7 @@ import {
 export const AHREFS_DR_FREE_URL = "https://api.ahrefs.com/v3/public/domain-rating-free";
 export const DR_VERSION = "dr3";
 export const OWN_DOMAIN = "mpillow.com";
+export const MAX_COMPETITORS = 20;
 export const DR_CREDIT = { text: "Domain Rating by Ahrefs", href: "https://ahrefs.com/" } as const;
 
 export type AuthorityRow = {
@@ -72,7 +73,7 @@ export async function runAhrefsDr(
   const last = await store.last("ahrefs_dr");
   if (!weeklyRunDue(last?.ok_at ?? null, opts.now)) return { ok: true, skipped: "ran this week" };
 
-  const targets = [...new Set([OWN_DOMAIN, ...(await store.competitors()).map(bareDomain)])];
+  const targets = [...new Set([OWN_DOMAIN, ...(await store.competitors()).map(bareDomain)])].slice(0, 1 + MAX_COMPETITORS);
   try {
     const rows = parseDomainRatings(await fetchDomainRatings(targets, opts.apiKey, opts.fetchImpl), opts.now.slice(0, 10));
     await store.upsert(rows);
@@ -89,7 +90,12 @@ export function createSupabaseAhrefsDrStore(admin: SupabaseClient): AhrefsDrStor
   return {
     ...createSupabaseSourceRunStore(admin),
     async competitors() {
-      const { data, error } = await admin.from("seo_competitors").select("domain").eq("active", true);
+      const { data, error } = await admin
+        .from("seo_competitors")
+        .select("domain")
+        .eq("active", true)
+        .order("created_at", { ascending: true })
+        .order("domain", { ascending: true });
       if (error) throw new Error(`seo_competitors read: ${error.message}`);
       return (data ?? []).map((row: { domain: string }) => row.domain);
     },

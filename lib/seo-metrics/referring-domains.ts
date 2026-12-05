@@ -105,13 +105,17 @@ function sampleUrl(links: StoredBacklink[]): string {
   return [...links].sort((a, b) => rank(a) - rank(b) || b.last_seen.localeCompare(a.last_seen))[0]!.source_url;
 }
 
+const earliest = (dates: string[]) => dates.reduce((a, b) => (a < b ? a : b));
+const latest = (dates: string[]) => dates.reduce((a, b) => (a > b ? a : b));
+
 export function buildReferringDomains(
   rows: StoredBacklink[],
-  window: { from: string; to: string },
+  opts: { from: string; to: string; bingOkOn?: string | null },
 ): ReferringDomainsReport {
-  const bingPulls = rows.filter((r) => r.via === "bing").map((r) => r.last_seen);
-  const latestBingPull = bingPulls.length ? bingPulls.reduce((a, b) => (a > b ? a : b)) : null;
+  const bingDates = [...rows.filter((r) => r.via === "bing").map((r) => r.last_seen), ...(opts.bingOkOn ? [opts.bingOkOn] : [])];
+  const latestBingPull = bingDates.length ? latest(bingDates) : null;
   const lostOnOrBefore = latestBingPull ? addDays(latestBingPull, -LOST_AFTER_DAYS) : null;
+  const linkLost = (l: StoredBacklink) => l.via === "bing" && lostOnOrBefore !== null && l.last_seen <= lostOnOrBefore;
 
   const byDomain = new Map<string, StoredBacklink[]>();
   for (const row of rows) {
@@ -120,19 +124,25 @@ export function buildReferringDomains(
     byDomain.set(domain, [...(byDomain.get(domain) ?? []), row]);
   }
 
-  const inRange = (date: string) => date >= window.from && date <= window.to;
+  const inRange = (date: string) => date >= opts.from && date <= opts.to;
   const domains = [...byDomain].map(([domain, links]) => {
     const bing = links.filter((l) => l.via === "bing");
-    const latestBing = bing.length ? bing.map((l) => l.last_seen).reduce((a, b) => (a > b ? a : b)) : null;
+    const latestBing = bing.length ? latest(bing.map((l) => l.last_seen)) : null;
     const lost =
-      latestBing !== null &&
-      lostOnOrBefore !== null &&
-      bing.every((l) => l.last_seen <= lostOnOrBefore) &&
-      !links.some((l) => l.via !== "bing" && l.last_seen > latestBing);
+      latestBing !== null && bing.every(linkLost) && !links.some((l) => l.via !== "bing" && l.last_seen > latestBing);
+    const perSource = new Map(
+      BACKLINK_SOURCES.flatMap((source) => {
+        const own = links.filter((l) => l.via === source);
+        return own.length
+          ? [[source, { live: own.some((l) => !linkLost(l)), firstSeen: earliest(own.map((l) => l.first_seen)) }] as const]
+          : [];
+      }),
+    );
     return {
       domain,
-      sources: BACKLINK_SOURCES.filter((s) => links.some((l) => l.via === s)),
-      firstSeen: links.map((l) => l.first_seen).reduce((a, b) => (a < b ? a : b)),
+      sources: [...perSource.keys()],
+      perSource,
+      firstSeen: earliest(links.map((l) => l.first_seen)),
       sampleUrl: sampleUrl(links),
       lostOn: lost ? latestBing : null,
     };
@@ -155,8 +165,11 @@ export function buildReferringDomains(
     lostInRange: lostInRange.length,
     bySource: BACKLINK_SOURCES.map((source) => ({
       source,
-      live: live.filter((d) => d.sources.includes(source)).length,
-      newInRange: fresh.filter((d) => d.sources.includes(source)).length,
+      live: domains.filter((d) => d.perSource.get(source)?.live).length,
+      newInRange: domains.filter((d) => {
+        const seen = d.perSource.get(source);
+        return seen !== undefined && inRange(seen.firstSeen);
+      }).length,
     })),
     newDomains: fresh
       .sort((a, b) => b.firstSeen.localeCompare(a.firstSeen) || a.domain.localeCompare(b.domain))

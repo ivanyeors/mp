@@ -10,6 +10,7 @@ import {
   type BacklinkRecord,
   type BacklinkSource,
 } from "@/lib/seo-metrics/referring-domains";
+import { createSupabaseSourceRunStore, recordSourceRun, type SourceRunStore } from "@/lib/seo-metrics/source-runs";
 
 export type ReferralVisit = VisitSourceFields & { started_at: string; landing_path: string | null };
 
@@ -18,12 +19,19 @@ export type BacklinkStore = {
   upsert(rows: BacklinkRecord[]): Promise<void>;
 };
 
-export type ReferralStore = BacklinkStore & {
-  latestReferral(): Promise<string | null>;
-  referralVisits(sinceIso: string | null): Promise<ReferralVisit[]>;
-};
+export type ReferralStore = BacklinkStore &
+  SourceRunStore & {
+    latestReferral(): Promise<string | null>;
+    referralVisits(sinceIso: string | null): Promise<ReferralVisit[]>;
+    storedHosts(): Promise<string[]>;
+    deleteHosts(hosts: string[]): Promise<number>;
+  };
 
-export type ReferralIngestSummary = { ok: true; visits: number; links: number; written: number };
+export type ReferralIngestSummary =
+  | { ok: true; visits: number; links: number; written: number; purged: number }
+  | { ok: false; error: string };
+
+const PURGE_REFUSED_OVER = 10;
 
 const WEB_HOST = /^[a-z0-9.-]+$/;
 
@@ -62,16 +70,38 @@ export async function saveBacklinks(store: BacklinkStore, via: BacklinkSource, r
   return changed.length;
 }
 
+export async function purgeExcludedHosts(store: Pick<ReferralStore, "storedHosts" | "deleteHosts">): Promise<number> {
+  const hosts = [...new Set(await store.storedHosts())];
+  const excluded = hosts.filter(isExcludedHost);
+  if (excluded.length > PURGE_REFUSED_OVER && excluded.length * 2 > hosts.length) {
+    throw new Error(`refused to delete links from ${excluded.length} of ${hosts.length} sites: check isExcludedHost`);
+  }
+  return excluded.length ? store.deleteHosts(excluded) : 0;
+}
+
+const singaporeDayStart = (day: string) => new Date(Date.parse(`${day}T00:00:00+08:00`)).toISOString();
+
 export async function runReferralIngest(
   store: ReferralStore,
-  opts: { origin: string },
+  opts: { origin: string; now: string },
 ): Promise<ReferralIngestSummary> {
-  const latest = await store.latestReferral();
-  const since = latest ? new Date(Date.parse(`${latest}T00:00:00+08:00`)).toISOString() : null;
-  const visits = await store.referralVisits(since);
-  const rows = referralBacklinks(visits, opts.origin);
-  const written = await saveBacklinks(store, "referral", rows);
-  return { ok: true, visits: visits.length, links: rows.length, written };
+  const last = await store.last("referrals");
+  try {
+    const days = [await store.latestReferral(), last?.ok_at ? singaporeDate(last.ok_at) : null].filter(
+      (d): d is string => d !== null,
+    );
+    const from = days.length ? days.reduce((a, b) => (a > b ? a : b)) : null;
+    const visits = await store.referralVisits(from ? singaporeDayStart(from) : null);
+    const rows = referralBacklinks(visits, opts.origin);
+    const written = await saveBacklinks(store, "referral", rows);
+    const purged = await purgeExcludedHosts(store);
+    await recordSourceRun(store, "referrals", opts.now, last?.ok_at ?? null, null);
+    return { ok: true, visits: visits.length, links: rows.length, written, purged };
+  } catch (e) {
+    const error = e instanceof Error ? e.message : "referral links failed";
+    await recordSourceRun(store, "referrals", opts.now, last?.ok_at ?? null, error);
+    return { ok: false, error };
+  }
 }
 
 const PAGE = 1000;
@@ -103,6 +133,32 @@ export function createSupabaseBacklinkStore(admin: SupabaseClient): BacklinkStor
 export function createSupabaseReferralStore(admin: SupabaseClient): ReferralStore {
   return {
     ...createSupabaseBacklinkStore(admin),
+    ...createSupabaseSourceRunStore(admin),
+    // ponytail: reads every stored link's host each day to find newly excluded ones; past ~100k links, ask
+    // Postgres for the distinct hosts (an rpc) instead.
+    async storedHosts() {
+      const rows = await selectAll<{ source_host: string }>(() =>
+        admin
+          .from("seo_backlinks")
+          .select("source_host")
+          .order("via", { ascending: true })
+          .order("source_url", { ascending: true })
+          .order("target_url", { ascending: true }),
+      );
+      return [...new Set(rows.map((r) => r.source_host))];
+    },
+    async deleteHosts(hosts) {
+      let deleted = 0;
+      for (let i = 0; i < hosts.length; i += 100) {
+        const { error, count } = await admin
+          .from("seo_backlinks")
+          .delete({ count: "exact" })
+          .in("source_host", hosts.slice(i, i + 100));
+        if (error) throw new Error(`seo_backlinks delete: ${error.message}`);
+        deleted += count ?? 0;
+      }
+      return deleted;
+    },
     async latestReferral() {
       const { data, error } = await admin
         .from("seo_backlinks")
@@ -128,6 +184,6 @@ export function createSupabaseReferralStore(admin: SupabaseClient): ReferralStor
   };
 }
 
-export async function runReferralIngestFromEnv(admin: SupabaseClient): Promise<ReferralIngestSummary> {
-  return runReferralIngest(createSupabaseReferralStore(admin), { origin: getSiteOrigin() });
+export async function runReferralIngestFromEnv(admin: SupabaseClient, now: string): Promise<ReferralIngestSummary> {
+  return runReferralIngest(createSupabaseReferralStore(admin), { origin: getSiteOrigin(), now });
 }
