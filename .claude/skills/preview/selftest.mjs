@@ -115,6 +115,12 @@ await check("JSON path select and filter", async () => {
   assert.deepEqual(data, [{ id: 2, kind: "b", n: 5 }]);
 });
 
+await check("a ::text filter matches the column's JSON text (the media usage scan of email campaigns)", async () => {
+  await admin.from("preview_selftest").insert([{ id: 3, data: { blocks: [{ image: { asset: "needle-asset" } }] } }]);
+  const { data } = await admin.from("preview_selftest").select("id").filter("data::text", "ilike", "%needle-asset%");
+  assert.deepEqual(data, [{ id: 3 }]);
+});
+
 await check("RPC with a stand-in, and one without (empty value of its return kind)", async () => {
   const known = await admin.rpc("is_admin_user");
   assert.equal(known.error, null);

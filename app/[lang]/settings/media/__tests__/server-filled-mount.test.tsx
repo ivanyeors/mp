@@ -40,14 +40,15 @@ const requested = (fetchMock: ReturnType<typeof mockFetch>) =>
   [...new Set(fetchMock.mock.calls.map(([u]) => String(u).split("?")[0]))].sort();
 
 describe("Media gallery mount", () => {
-  it("reads only the usages in Strict Mode when the server sent the files and folders", async () => {
+  it("reads only the usages and duplicate groups, once each in Strict Mode, when the server sent the files and folders", async () => {
     const fetchMock = mockFetch();
     await mount(
       <StrictMode>
         <MediaPage initialData={seeded} />
       </StrictMode>,
     );
-    expect(requested(fetchMock)).toEqual(["/api/media/usage"]);
+    expect(requested(fetchMock)).toEqual(["/api/media-assets/duplicates", "/api/media/usage"]);
+    expect(fetchMock.mock.calls.filter(([u]) => String(u) === "/api/media-assets/duplicates")).toHaveLength(1);
     expect(cardButton("Hero shot")).not.toBeNull();
   });
 
@@ -58,13 +59,13 @@ describe("Media gallery mount", () => {
         <MediaPage initialData={seeded} initialTab="landing" />
       </StrictMode>,
     );
-    expect(requested(fetchMock)).toEqual(["/api/media/usage", "/api/site-settings"]);
+    expect(requested(fetchMock)).toEqual(["/api/media-assets/duplicates", "/api/media/usage", "/api/site-settings"]);
   });
 
   it("reads the files and folders too when the server could not", async () => {
     const fetchMock = mockFetch();
     await mount(<MediaPage initialData={null} />);
-    expect(requested(fetchMock)).toEqual(["/api/media-assets", "/api/media-folders", "/api/media/usage"]);
+    expect(requested(fetchMock)).toEqual(["/api/media-assets", "/api/media-assets/duplicates", "/api/media-folders", "/api/media/usage"]);
     expect(cardButton("Hero shot")).not.toBeNull();
   });
 });
