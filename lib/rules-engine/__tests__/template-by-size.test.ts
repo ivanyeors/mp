@@ -60,7 +60,19 @@ describe("size-keyed Template output", () => {
   });
 
   it("does not count as fired with no size at all, so the Fallback still answers", () => {
-    const r = run({ shoulder_length_cm: 1, sleep_position: "stomach" });
+    const g = graph();
+    const range = g.nodes.find((n) => n.id === "rng-shoulder");
+    if (range?.type !== "range") throw new Error("expected range");
+    range.bands = [
+      { id: "b-unwired", minCm: 2.54, maxCm: 20, label: "no size" },
+      { id: "b-s", minCm: 20, maxCm: 40, label: "S" },
+      { id: "b-m", minCm: 40, maxCm: null, label: "M" },
+    ];
+    const r = evaluateOrThrow(
+      "premium-mpillow",
+      g,
+      premiumSampleInputs({ shoulder_length_cm: 10, sleep_position: "stomach" }),
+    );
     expect(r).toMatchObject({ size: "M", templateId: "t-fallback", usedFallback: true });
   });
 });

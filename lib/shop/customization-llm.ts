@@ -15,6 +15,7 @@ import {
   inputsFromBolsterHeight,
   inputsFromMeasurementPrefs,
   lengthToBolsterLetter,
+  EngineInputError,
   recommendWithEngine,
   type RecommendationRecord,
 } from "@/lib/rules-engine";
@@ -143,7 +144,7 @@ export async function getSizeBallparkFromMeasurements(
     inputsFromMeasurementPrefs(input),
   );
   if ("error" in result) {
-    throw new Error(result.error);
+    throw new EngineInputError(result);
   }
   return ballparkFromRecord(
     result,
@@ -174,7 +175,7 @@ export async function getBolsterRecommendation(
 ): Promise<CustomizationResult & { recommendation_record?: RecommendationRecord }> {
   const result = await recommendWithEngine("mbolster", inputsFromBolsterHeight(input.height_cm));
   if ("error" in result) {
-    throw new Error(result.error);
+    throw new EngineInputError(result);
   }
   return ballparkFromRecord(
     result,

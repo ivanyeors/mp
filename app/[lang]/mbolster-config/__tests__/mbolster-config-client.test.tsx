@@ -190,7 +190,7 @@ const chooseCountry = async (code: string) => {
 
 const heightInput = () => host.querySelector<HTMLInputElement>('input[inputmode="decimal"]')!;
 const heightError = () =>
-  [...host.querySelectorAll("p.text-destructive")].find((p) => p.textContent === "Enter a height between 80 and 250 cm") ?? null;
+  [...host.querySelectorAll("p.text-destructive")].find((p) => p.textContent === "Enter a height between 31.5 and 98.42 in") ?? null;
 
 describe("MbolsterConfigClient preview shipping", () => {
   it("lists the methods for the country picked last when an earlier country's answer lands after it", async () => {

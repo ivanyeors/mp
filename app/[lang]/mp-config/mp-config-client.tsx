@@ -118,6 +118,7 @@ import {
   wizardToEngineInputs,
   withJourneyOnAccept,
   withJourneyOnDecline,
+  type InputLimits,
   type RecommendationRecord,
   type RuleFlow,
 } from "@/lib/rules-engine";
@@ -183,6 +184,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { MARKETING_BOX_LABEL } from "@/lib/marketing-consent/state";
 import {
   displayMeasurement,
+  measurementLimitMessage,
   normalizeMeasurementDraft,
   type MeasurementUnit,
 } from "@/lib/configurator/measurement-draft";
@@ -284,6 +286,13 @@ const EMPTY_MEASURE_DRAFTS: Record<MeasureKey, string> = {
 
 const MEASURE_MIN_CM: Partial<Record<MeasureKey, number>> = {
   headToBack: HEAD_TO_BACK_MIN_CM,
+};
+
+const MEASURE_ENGINE_KEY: Record<MeasureKey, string> = {
+  shoulderLength: "shoulder_length_cm",
+  neckToBack: "neck_to_back_cm",
+  headToBack: "head_to_back_cm",
+  neckLength: "neck_length_cm",
 };
 
 function pickDefaultComponent(
@@ -454,8 +463,10 @@ export function MpConfigClient({
   readjustmentPolicy = DEFAULT_READJUSTMENT_POLICY,
   pointsPerDollar = null,
   discoverySourceOptions,
+  inputLimits = {},
 }: {
   discoverySourceOptions: DiscoverySourceChoice[];
+  inputLimits?: Partial<Record<RuleFlow, InputLimits>>;
   readjustmentPolicy?: ReadjustmentPolicy;
   pointsPerDollar?: number | null;
   pillowOwner?: { name: string } | null;
@@ -925,14 +936,19 @@ export function MpConfigClient({
     },
   ], [measurementData.ageGroup, measurementData.gender]);
 
+  const measureLimit = (key: MeasureKey) =>
+    inputLimits[soldAsPremium ? "premium-mpillow" : "basic-mpillow"]?.[MEASURE_ENGINE_KEY[key]];
+  const normalizeMeasure = (key: MeasureKey) =>
+    normalizeMeasurementDraft(measurementUnit, measurementDrafts[key], MEASURE_MIN_CM[key], measureLimit(key));
+
   const measureField = (key: MeasureKey): FieldCheck[] => [
     {
       key,
       touched: measurementDrafts[key].trim() !== "",
-      valid:
-        normalizeMeasurementDraft(measurementUnit, measurementDrafts[key], MEASURE_MIN_CM[key]) !==
-        null,
-      message: "Enter a valid measurement",
+      valid: normalizeMeasure(key) !== null,
+      message:
+        measurementLimitMessage(measurementUnit, measurementDrafts[key], measureLimit(key)) ??
+        "Enter a valid measurement",
     },
   ];
 
@@ -941,11 +957,7 @@ export function MpConfigClient({
   };
 
   const commitMeasureDraft = (key: MeasureKey) => {
-    const cm = normalizeMeasurementDraft(
-      measurementUnit,
-      measurementDrafts[key],
-      MEASURE_MIN_CM[key],
-    );
+    const cm = normalizeMeasure(key);
     if (cm === null) return;
     updateMeasurement(key, cm);
     setMeasureDraft(key, displayMeasurement(measurementUnit, cm));
@@ -955,9 +967,7 @@ export function MpConfigClient({
     const nextDrafts = { ...measurementDrafts };
     const nextData = { ...measurementData };
     for (const key of Object.keys(EMPTY_MEASURE_DRAFTS) as MeasureKey[]) {
-      const cm =
-        normalizeMeasurementDraft(measurementUnit, measurementDrafts[key], MEASURE_MIN_CM[key]) ??
-        measurementData[key];
+      const cm = normalizeMeasure(key) ?? measurementData[key];
       nextData[key] = cm;
       nextDrafts[key] = displayMeasurement(next, cm);
     }

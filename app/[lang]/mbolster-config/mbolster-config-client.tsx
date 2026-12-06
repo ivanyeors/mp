@@ -159,9 +159,11 @@ import { usesPostalCode } from "@/lib/shipping/countries";
 import type { PackageType } from "@/lib/shipping/types";
 import {
   displayHeight,
+  heightLimitMessage,
   normalizeHeightDraft,
   type HeightUnit,
 } from "@/lib/configurator/height-draft";
+import type { CmLimit } from "@/lib/rules-engine/types";
 import { soleCaseId } from "@/lib/configurator/preference-policy";
 import { StaffAssistBolsterPanel } from "@/components/configurator/staff-assist-bolster-panel";
 import { PairedStepperBar } from "@/components/configurator/paired-stepper";
@@ -286,9 +288,11 @@ export function MbolsterConfigClient({
   servicePrices = null,
   measuredByStaff = false,
   discoverySourceOptions,
+  heightEngineLimit,
 }: {
   info: MbolsterConfigInfo;
   discoverySourceOptions: DiscoverySourceChoice[];
+  heightEngineLimit?: CmLimit;
   servicePrices?: ServiceFees | null;
   measuredByStaff?: boolean;
   staffAssist?: boolean;
@@ -687,10 +691,10 @@ export function MbolsterConfigClient({
     {
       key: "heightCm",
       touched: heightDraft.trim() !== "",
-      valid: normalizeHeightDraft(state.heightUnit, heightDraft) !== null,
-      message: "Enter a height between 80 and 250 cm",
+      valid: normalizeHeightDraft(state.heightUnit, heightDraft, heightEngineLimit) !== null,
+      message: heightLimitMessage(state.heightUnit, heightEngineLimit),
     },
-  ], [heightDraft, state.heightUnit]);
+  ], [heightDraft, state.heightUnit, heightEngineLimit]);
 
   const sleepFields = React.useMemo((): FieldCheck[] => [
     {
@@ -804,7 +808,7 @@ export function MbolsterConfigClient({
   const heightContinueEnabled = hybridCtaEnabled(heightFields) && !shopLoading;
   const continueHeight = () =>
     tryAdvance(heightFields, async () => {
-      const heightCm = normalizeHeightDraft(state.heightUnit, heightDraft)!;
+      const heightCm = normalizeHeightDraft(state.heightUnit, heightDraft, heightEngineLimit)!;
       setState((s) => ({ ...s, heightCm }));
       setHeightDraft(displayHeight(state.heightUnit, heightCm));
       if (paired) {
@@ -2055,7 +2059,7 @@ export function MbolsterConfigClient({
                   value={heightDraft}
                   onChange={(e) => setHeightDraft(e.target.value)}
                   onBlur={() => {
-                    const heightCm = normalizeHeightDraft(state.heightUnit, heightDraft);
+                    const heightCm = normalizeHeightDraft(state.heightUnit, heightDraft, heightEngineLimit);
                     if (heightCm === null) return;
                     setState((s) => ({ ...s, heightCm }));
                     setHeightDraft(displayHeight(state.heightUnit, heightCm));
@@ -2081,7 +2085,7 @@ export function MbolsterConfigClient({
                   onValueChange={(v) => {
                     const heightUnit = v as HeightUnit;
                     const heightCm =
-                      normalizeHeightDraft(state.heightUnit, heightDraft) ?? state.heightCm;
+                      normalizeHeightDraft(state.heightUnit, heightDraft, heightEngineLimit) ?? state.heightCm;
                     setState((s) => ({
                       ...s,
                       heightUnit,

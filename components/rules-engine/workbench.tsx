@@ -83,7 +83,8 @@ import {
   type SizeOrLength,
   type ValidationError,
 } from "@/lib/rules-engine/types";
-import { cmToInches, inchesToCm, roundCm } from "@/lib/rules-engine/units";
+import { CM_PER_INCH, cmToInches, inchesToCm, roundCm } from "@/lib/rules-engine/units";
+import { limitText, rangeSpan } from "@/lib/rules-engine/input-limits";
 import { validateForPublish } from "@/lib/rules-engine/validate";
 import { DEFAULT_LOCALE, type Locale } from "@/lib/i18n/locales";
 import { getLocaleFromPathname, withLocale } from "@/lib/i18n/routing";
@@ -1256,7 +1257,11 @@ function SimulationResult({
       <div className={fresh ? undefined : "opacity-50"}>
         {"error" in r ? (
           <p className="text-xs text-destructive">
-            Missing: {r.missing.map(prettyKey).join(", ")}
+            {r.outOfRange?.length
+              ? `Outside what shoppers can enter: ${r.outOfRange
+                  .map((o) => `${prettyKey(o.key)} ${roundIn(cmToInches(o.valueCm))} in (${limitText(o.limit, CM_PER_INCH, 2, "in")})`)
+                  .join(", ")}`
+              : `Missing: ${r.missing.map(prettyKey).join(", ")}`}
           </p>
         ) : (
           <>
@@ -1311,6 +1316,7 @@ function BandsEditor({
       <p className="text-[10px] text-muted-foreground">
         Each band maps a {measurementLabel} range to a size.
       </p>
+      <ShopperLimitNote bands={bands} />
       {bands.length ? (
         <div className="grid grid-cols-[1fr_1fr_1.4fr_auto] gap-1 px-0.5 text-[9px] uppercase tracking-wide text-muted-foreground">
           <span>Min</span>
@@ -1393,6 +1399,17 @@ function BandsEditor({
         </Button>
       ) : null}
     </div>
+  );
+}
+
+function ShopperLimitNote({ bands }: { bands: RangeBand[] }) {
+  const text = bands.length ? limitText(rangeSpan(bands), CM_PER_INCH, 2, "in") : null;
+  return (
+    <p className="text-[10px] text-muted-foreground">
+      {text
+        ? `Shoppers can enter a value ${text}, both included. Anything else is refused on the configurator.`
+        : "Shoppers can enter any value. Set the lowest Min or the highest Max to limit what they can enter."}
+    </p>
   );
 }
 

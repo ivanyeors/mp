@@ -13,6 +13,7 @@ import {
   measurementPrefsToEngineInputs,
 } from "@/lib/rules-engine/legacy-inputs";
 import { HEAD_TO_BACK_MIN_CM } from "@/lib/rules-engine/units";
+import { EngineInputError } from "@/lib/rules-engine/recommend";
 
 export const runtime = "nodejs";
 
@@ -412,6 +413,12 @@ async function handleRecommend(req: Request) {
       composed_buildable,
     });
   } catch (err) {
+    if (err instanceof EngineInputError) {
+      return NextResponse.json(
+        { ok: false, error: err.message, missing: err.result.missing, outOfRange: err.result.outOfRange },
+        { status: 422 },
+      );
+    }
     const message = err instanceof Error ? err.message : "Failed to get recommendation";
     return NextResponse.json({ ok: false, error: message }, { status: 500 });
   }

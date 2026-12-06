@@ -24,6 +24,7 @@ import {
 } from "@/lib/pricing/service-prices";
 import { actingProfile, memberProfiles } from "@/lib/staff/working-as";
 import { supabaseAdmin } from "@/lib/supabase/server";
+import { publishedInputLimits } from "@/lib/rules-engine/recommend";
 import { MpConfigClient } from "./mp-config-client";
 
 const INTRO: Record<Locale, { h1: string; lede: string }> = {
@@ -98,10 +99,13 @@ export default async function MpConfigPage({ params, searchParams }: Props) {
   const pickMeasurer = measurerProfiles.length > 1 ? measurerProfiles : null;
   const customer = staffCtx ? null : await loadSignedInCustomer();
   const pillowOwner = !assistStaff && !staffEdit && !resumeFinish ? await loadSignedInPillowOwner(customer) : null;
-  const [readjustmentPolicy, pointsPerDollar] = await Promise.all([
+  const [readjustmentPolicy, pointsPerDollar, premiumLimits, basicLimits] = await Promise.all([
     loadReadjustmentPolicy(supabaseAdmin()).catch(() => DEFAULT_READJUSTMENT_POLICY),
     readEarnRateToPromise(supabaseAdmin(), customer?.id ?? null),
+    publishedInputLimits("premium-mpillow").catch(() => ({})),
+    publishedInputLimits("basic-mpillow").catch(() => ({})),
   ]);
+  const inputLimits = { "premium-mpillow": premiumLimits, "basic-mpillow": basicLimits };
 
   const info = {
     h1: intro.h1,
@@ -134,6 +138,7 @@ export default async function MpConfigPage({ params, searchParams }: Props) {
           servicePrices={servicePrices}
           measuredByStaff={measuredByStaff}
           discoverySourceOptions={discoverySourceOptions}
+          inputLimits={inputLimits}
         />
       ) : resumeFinish ? (
         <MpConfigClient
@@ -142,6 +147,7 @@ export default async function MpConfigPage({ params, searchParams }: Props) {
           servicePrices={servicePrices}
           measuredByStaff={measuredByStaff}
           discoverySourceOptions={discoverySourceOptions}
+          inputLimits={inputLimits}
         />
       ) : (
       <MpConfigClient
@@ -157,6 +163,7 @@ export default async function MpConfigPage({ params, searchParams }: Props) {
         servicePrices={servicePrices}
         measuredByStaff={measuredByStaff}
         discoverySourceOptions={discoverySourceOptions}
+        inputLimits={inputLimits}
         pickMeasurer={pickMeasurer}
         partner={
           partner
