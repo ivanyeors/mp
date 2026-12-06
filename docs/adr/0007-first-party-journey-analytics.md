@@ -72,7 +72,7 @@ Decision 3's merge existed but nothing called it, so no **Visit** reached a **Cu
 Rejected: storing first touch on the Customer (a later merge would leave it stale); a `visitor_id`
 column on Orders (the Customer or email already finds the Visitor, for Results as well as shop
 orders); reading ad platforms' APIs for spend (a separate, larger piece, not needed to map entry
-points).
+points; taken up for Google Ads by ADR 0062, 2026-12-06).
 
 ## Amendment (2026-12-02): a step Flow is the default view; the unique-node graph is the Page map
 

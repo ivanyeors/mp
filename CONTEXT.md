@@ -116,7 +116,7 @@ A **Visitor** who has not yet produced a paid **Order**.
 _Avoid_: lead; anonymous user (prefer **Visitor**); treating converters as the default Analytics cohort
 
 **Entry source**:
-Machine-captured traffic origin at **Visit** start: UTM when present, else referrer host, else Direct. Recorded beside it: the landing path, an ad click id, and the app whose built-in browser the Visit began in. Read back as a channel (how it came: Paid, Social, Organic search, …) and a **platform** (who sent it: Google, Instagram, TikTok, …). A **Customer**'s first entry point is the Entry source of the earliest Visit tied to them, derived, never stored (ADR 0007 amendment 2026-11-13).
+Machine-captured traffic origin at **Visit** start: UTM when present, else referrer host, else Direct. Recorded beside it: the landing path, an ad click id, and the app whose built-in browser the Visit began in. Read back as a channel (how it came: Paid, Social, Organic search, …) and a **platform** (who sent it: Google, Instagram, TikTok, …). A **Customer**'s first entry point is the Entry source of the earliest Visit tied to them, derived, never stored (ADR 0007 amendment 2026-11-13). A paid **Order** whose Visit carried a Google click id is a **Google Ads Order** (Marketing, ADR 0062).
 _Avoid_: **Discovery source** (self-reported on **Result**); referral source; campaign (when you mean the full Entry source)
 
 **Drop-off**:
@@ -1183,6 +1183,26 @@ _Avoid_: hard-coded section JSX inside slide-in files; one monolithic slide-in c
 Each product section template type defines a TypeScript content interface (e.g. `SplitHeroContent`, `FeatureCarouselContent`). Config uses `contentKey` pointing into `m.slides.{product}.{contentKey}`. i18n must satisfy the schema; renderer resolves at compile time. Media (images, video IDs) live in config, not i18n.
 _Avoid_: inline copy in config files; untyped i18n blobs wired to templates
 
+**Ad spend**:
+What an ad platform charged, per campaign per day, as the platform reported it (`ad_spend_daily`). Google Ads only for now, read daily from GA4 once Google Ads is linked to the property; the last 7 days are read again each run, because Google restates cost. Never estimated, never converted: it keeps the currency it was reported in, and a figure in another currency than SGD is labelled with its code. Campaign level only, no ad group or keyword cost (ADR 0062).
+_Avoid_: "cost" alone (Costings and `order_margins` cost is what goods cost us); budget (what the owner set, not what was charged); spend worked out from clicks × CPC or from Google's conversion columns
+
+**Google Ads Order**:
+A paid **Order** whose **Visit** that paid, or the person's first Visit under the *First visit* switch, carried `gclid`, `gbraid` or `wbraid` in its **Entry source**. Dated by Stripe like every **Sale** in Analytics (ADR 0036). Its campaign is that Visit's `entry_campaign` when it matches a campaign id in **Ad spend**, else *Campaign not tagged*. `fbclid` or a Meta, TikTok or Microsoft click id never makes one (ADR 0062).
+_Avoid_: "Google Ads conversions" or Google's conversion columns (modelled by Google, never our Orders figure); counting an Order because a *different* Visit carried the click (that widens the **Conversion upload**, not this count)
+
+**Return on ad spend**:
+Revenue of the period's **Google Ads Orders** ÷ the same period's **Ad spend**, per campaign and in total. Shown as "—" when there is no spend, never `Infinity` or `NaN` (ADR 0062).
+_Avoid_: ROAS from Google's conversion columns or GA4's `returnOnAdSpend`; mixing periods (spend of one month against Orders of another); dividing across currencies
+
+**Margin after ad spend**:
+Gross margin of the period's **Google Ads Orders** (from `order_margins`, by ADR 0036's rules: a sale with no cost is uncosted, never $0 cost) − the same period's **Ad spend**. Shown only to **Staff** who can see cost (ADR 0062).
+_Avoid_: revenue − Ad spend (that ignores what the goods cost); showing it to Staff who cannot see cost; calling it profit (no overheads are taken off)
+
+**Conversion upload**:
+Sending a paid **Order** to Google Ads as a conversion, daily through the Data Manager API (`ad_conversion_uploads` records each `sent`, `failed` or `skipped`). Sent when the Visit that paid, or any Visit of the same person (same **Customer** or email, never device signals) in the 90 days before `paid_at`, carried a Google click id; the latest such click goes, with the Order total in SGD, `paid_at`, the Order number as transaction id and, when there is an email, its SHA-256 hash (enhanced conversions). The readable email never leaves the server; the table keeps neither email nor hash. Refunds are not sent back (v1). It is the primary Google Ads conversion; a GA4 `purchase` import is secondary (ADR 0062).
+_Avoid_: "conversion tracking" or "the tag" (GTM and the browser `purchase` event, which Google hears separately); "offline conversion import" for a file upload in the Google Ads UI; treating the upload count as the **Google Ads Order** count (it also sends cross-device purchases)
+
 ## Learn-more slide-in section recipes (approved)
 
 **Basic Mpillow**: `split_hero` → `firmness_compare` → `feature_carousel` → `size_guide_split` → `video_section`
@@ -1332,3 +1352,4 @@ _Avoid_: changing `components/sections/landing/`, homepage page builder, or `lan
 - Landing "Publish" was overloaded — resolved: **Publish** (landing) applies **Section drafts** to the
   live landing page. It is not **Rule graph** publish, not storefront publishing of a **Sellable
   item**, and not **Promote** (fillings). Say which one in prose whenever the surface is ambiguous.
+- Google Ads Order vs Conversion upload — resolved (owner, 2026-12-06; ADR 0062): a **Google Ads Order** is attributed by the Visit that paid, or the first Visit under the switch, and is what Analytics counts. The **Conversion upload** is wider on purpose: it also sends an Order whose Google click was on an earlier Visit of the same person within 90 days, so Google bids on cross-device purchases. Google's figure can be higher than the card's; the card is the one Staff decide on.
