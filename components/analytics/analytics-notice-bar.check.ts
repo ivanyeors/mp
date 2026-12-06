@@ -20,10 +20,11 @@ assert.match(notice, /pointer-events-none/);
 assert.doesNotMatch(notice, />\s*Reject\s*</);
 assert.match(privacy, /visit analytics|pages you view|anonymous visitor/i);
 assert.match(notice, /to measure our ads/);
-assert.match(privacy, /Google Ads, to measure which of our ads led to purchases/);
-assert.match(privacy, /click identifier/);
-assert.match(privacy, /order's value and the time you paid/);
-assert.match(privacy, /one-way hashed form of your email address/);
-assert.match(privacy, /Google does not receive your email address in readable form/);
+assert.match(privacy, /Advertising platforms, to measure which of our ads led to purchases/);
+assert.match(
+  privacy,
+  /the ad's click identifier, your order number, your order's value and currency, the time you paid, and a one-way hashed form of your email address/,
+);
+assert.match(privacy, /They do not receive your email address in readable form/);
 
 console.log("analytics-notice-bar.check.ts: ok");

@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
   createDataManagerClient,
@@ -19,6 +20,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 export const LOOKBACK_DAYS = 30;
 export const CLICK_WINDOW_DAYS = 90;
 export const MAX_ATTEMPTS = 5;
+export const CLAIM_STALE_MS = 60 * 60 * 1000;
 
 export type PaidOrder = {
   id: string;
@@ -30,9 +32,9 @@ export type PaidOrder = {
   paid_at: string;
 };
 
-export type UploadStatus = "sent" | "failed" | "skipped";
+export type UploadStatus = "pending" | "sent" | "failed" | "skipped";
 
-export type UploadRow = { order_id: string; status: UploadStatus; attempts: number };
+export type UploadRow = { order_id: string; status: UploadStatus; attempts: number; claimed_at: string | null };
 
 export type ClickVisit = {
   id: string;
@@ -45,26 +47,35 @@ export type ClickVisit = {
 
 export type GoogleClick = { kind: GoogleClickKind; id: string; visitId: string; at: string };
 
-export type UploadRecord = {
-  order_id: string;
-  platform: "google";
-  click_id_kind: GoogleClickKind;
-  status: UploadStatus;
-  attempts: number;
-  last_error: string | null;
-  sent_at: string | null;
-};
-
-export type PlannedUpload = { order: PaidOrder; click: GoogleClick; attempts: number };
+export type PlannedUpload = { order: PaidOrder; click: GoogleClick; prior: UploadRow | null };
 
 export type UploadPlan = {
   send: PlannedUpload[];
   skip: (PlannedUpload & { reason: string })[];
 };
 
-export function retryable(row: UploadRow | undefined): boolean {
+export type UploadClaim = {
+  order_id: string;
+  click_id_kind: GoogleClickKind;
+  prior: UploadRow | null;
+  status: "pending" | "skipped";
+  attempts: number;
+  last_error: string | null;
+};
+
+export type UploadOutcome = {
+  order_id: string;
+  status: "sent" | "failed";
+  last_error: string | null;
+  sent_at: string | null;
+};
+
+export function retryable(row: UploadRow | null | undefined, now: Date): boolean {
   if (!row) return true;
-  return row.status === "failed" && row.attempts < MAX_ATTEMPTS;
+  if (row.attempts >= MAX_ATTEMPTS) return false;
+  if (row.status === "failed") return true;
+  if (row.status !== "pending") return false;
+  return !row.claimed_at || now.getTime() - Date.parse(row.claimed_at) > CLAIM_STALE_MS;
 }
 
 function googleClickOf(visit: ClickVisit): GoogleClick | null {
@@ -77,6 +88,21 @@ function orderNode(orderId: string): string {
   return `order:${orderId}`;
 }
 
+function tiedToSomeoneElse(visitor: VisitorPerson | undefined, order: PaidOrder): boolean {
+  if (!visitor) return false;
+  const email = visitor.email?.trim().toLowerCase();
+  return (
+    (!!visitor.customer_id && visitor.customer_id !== order.customer_id) ||
+    (!!email && email !== normalizeVisitorEmail(order.email))
+  );
+}
+
+function pushTo<T>(map: Map<string, T[]>, key: string, value: T) {
+  const list = map.get(key);
+  if (list) list.push(value);
+  else map.set(key, [value]);
+}
+
 export function planUploads(input: {
   orders: PaidOrder[];
   uploads: UploadRow[];
@@ -87,41 +113,43 @@ export function planUploads(input: {
 }): UploadPlan {
   const since = input.now.getTime() - LOOKBACK_DAYS * DAY_MS;
   const uploads = new Map(input.uploads.map((u) => [u.order_id, u]));
+  const visitorById = new Map(input.visitors.map((v) => [v.id, v]));
   const paying = new Map<string, ClickVisit[]>();
-  for (const v of input.payingVisits) {
-    if (!v.converted_order_id) continue;
-    paying.set(v.converted_order_id, [...(paying.get(v.converted_order_id) ?? []), v]);
-  }
+  for (const v of input.payingVisits) if (v.converted_order_id) pushTo(paying, v.converted_order_id, v);
 
   const group = groupVisitorsByPerson([
     ...input.visitors,
     ...input.orders.map((o) => ({ id: orderNode(o.id), email: o.email, customer_id: o.customer_id })),
   ]);
   const visitsByPerson = new Map<string, ClickVisit[]>();
+  const visitsByVisitor = new Map<string, ClickVisit[]>();
   for (const v of input.visits) {
+    pushTo(visitsByVisitor, v.visitor_id, v);
     const person = group.get(v.visitor_id);
-    if (!person) continue;
-    visitsByPerson.set(person, [...(visitsByPerson.get(person) ?? []), v]);
+    if (person) pushTo(visitsByPerson, person, v);
   }
 
   const plan: UploadPlan = { send: [], skip: [] };
   for (const order of input.orders) {
     const paidAt = Date.parse(order.paid_at);
     if (!Number.isFinite(paidAt) || paidAt < since || paidAt > input.now.getTime()) continue;
-    const prior = uploads.get(order.id);
-    if (!retryable(prior)) continue;
+    const prior = uploads.get(order.id) ?? null;
+    if (!retryable(prior, input.now)) continue;
     const payingVisits = paying.get(order.id) ?? [];
     if (payingVisits.length === 0) continue;
 
-    const person = group.get(orderNode(order.id))!;
-    const personClicks = (visitsByPerson.get(person) ?? []).filter((v) => Date.parse(v.started_at) <= paidAt);
-    const click = [...payingVisits, ...personClicks]
+    const personVisits = visitsByPerson.get(group.get(orderNode(order.id))!) ?? [];
+    const payingVisitorVisits = payingVisits.flatMap((pv) =>
+      tiedToSomeoneElse(visitorById.get(pv.visitor_id), order) ? [] : (visitsByVisitor.get(pv.visitor_id) ?? []),
+    );
+    const earlier = [...personVisits, ...payingVisitorVisits].filter((v) => Date.parse(v.started_at) <= paidAt);
+    const click = [...payingVisits, ...earlier]
       .map(googleClickOf)
       .filter((c): c is GoogleClick => c !== null)
       .sort((a, b) => Date.parse(b.at) - Date.parse(a.at))[0];
     if (!click) continue;
 
-    const planned = { order, click, attempts: prior?.attempts ?? 0 };
+    const planned = { order, click, prior };
     if (paidAt - Date.parse(click.at) > CLICK_WINDOW_DAYS * DAY_MS) {
       plan.skip.push({ ...planned, reason: `Paid more than ${CLICK_WINDOW_DAYS} days after the ad click` });
     } else if ((order.currency ?? "").toUpperCase() !== "SGD") {
@@ -149,14 +177,16 @@ export type ConversionUploadStore = {
   paidOrdersSince(sinceIso: string): Promise<PaidOrder[]>;
   uploadsFor(orderIds: string[]): Promise<UploadRow[]>;
   payingVisits(orderIds: string[]): Promise<ClickVisit[]>;
-  visitorsWhere(column: "customer_id" | "email", values: string[]): Promise<VisitorPerson[]>;
+  visitorsWhere(column: "id" | "customer_id" | "email", values: string[]): Promise<VisitorPerson[]>;
   googleClickVisits(visitorIds: string[]): Promise<ClickVisit[]>;
-  record(rows: UploadRecord[]): Promise<void>;
+  claim(claims: UploadClaim[], claim: { id: string; at: string }): Promise<Set<string>>;
+  finish(outcomes: UploadOutcome[], claimId: string): Promise<void>;
 };
 
 export type ConversionUploadSummary = {
   ok: true;
   considered: number;
+  claimedElsewhere: number;
   sent: number;
   failed: number;
   skipped: number;
@@ -168,7 +198,11 @@ function unique(values: (string | null | undefined)[]): string[] {
   return [...new Set(values.filter((v): v is string => !!v))];
 }
 
-async function loadPeople(store: ConversionUploadStore, orders: PaidOrder[]): Promise<VisitorPerson[]> {
+async function loadPeople(
+  store: ConversionUploadStore,
+  orders: PaidOrder[],
+  payingVisitorIds: string[],
+): Promise<VisitorPerson[]> {
   const asked = [
     ...(await store.visitorsWhere("customer_id", unique(orders.map((o) => o.customer_id)))),
     ...(await store.visitorsWhere("email", unique(orders.map((o) => normalizeVisitorEmail(o.email))))),
@@ -176,50 +210,43 @@ async function loadPeople(store: ConversionUploadStore, orders: PaidOrder[]): Pr
   const siblings = [
     ...(await store.visitorsWhere("customer_id", unique(asked.map((v) => v.customer_id)))),
     ...(await store.visitorsWhere("email", unique(asked.map((v) => v.email)))),
+    ...(await store.visitorsWhere("id", unique(payingVisitorIds))),
   ];
   return [...new Map([...asked, ...siblings].map((v) => [v.id, v])).values()];
-}
-
-function record(item: PlannedUpload, status: UploadStatus, at: string, error: string | null): UploadRecord {
-  return {
-    order_id: item.order.id,
-    platform: "google",
-    click_id_kind: item.click.kind,
-    status,
-    attempts: status === "skipped" ? item.attempts : item.attempts + 1,
-    last_error: error,
-    sent_at: status === "sent" ? at : null,
-  };
 }
 
 function messageOf(e: unknown): string {
   return scrubPersonalData(e instanceof Error ? e.message : "Data Manager upload failed");
 }
 
+function outcome(item: PlannedUpload, status: "sent" | "failed", at: string, error: string | null): UploadOutcome {
+  return { order_id: item.order.id, status, last_error: error, sent_at: status === "sent" ? at : null };
+}
+
 async function sendBatch(
   client: DataManagerClient,
   batch: PlannedUpload[],
   at: string,
-): Promise<{ records: UploadRecord[]; requests: number; errors: string[] }> {
+): Promise<{ outcomes: UploadOutcome[]; requests: number; errors: string[] }> {
   const ingest = (items: PlannedUpload[]) => client.ingestEvents(items.map((i) => toConversionEvent(i.order, i.click)));
   try {
     await ingest(batch);
-    return { records: batch.map((i) => record(i, "sent", at, null)), requests: 1, errors: [] };
+    return { outcomes: batch.map((i) => outcome(i, "sent", at, null)), requests: 1, errors: [] };
   } catch (e) {
     const message = messageOf(e);
     const named = e instanceof DataManagerError ? new Set(e.eventIndexes) : new Set<number>();
     const rest = batch.filter((_, index) => !named.has(index));
     if (named.size === 0 || rest.length === 0 || rest.length === batch.length) {
-      return { records: batch.map((i) => record(i, "failed", at, message)), requests: 1, errors: [message] };
+      return { outcomes: batch.map((i) => outcome(i, "failed", at, message)), requests: 1, errors: [message] };
     }
-    const rejected = batch.filter((_, index) => named.has(index)).map((i) => record(i, "failed", at, message));
+    const rejected = batch.filter((_, index) => named.has(index)).map((i) => outcome(i, "failed", at, message));
     try {
       await ingest(rest);
-      return { records: [...rejected, ...rest.map((i) => record(i, "sent", at, null))], requests: 2, errors: [message] };
+      return { outcomes: [...rejected, ...rest.map((i) => outcome(i, "sent", at, null))], requests: 2, errors: [message] };
     } catch (retryError) {
       const retryMessage = messageOf(retryError);
       return {
-        records: [...rejected, ...rest.map((i) => record(i, "failed", at, retryMessage))],
+        outcomes: [...rejected, ...rest.map((i) => outcome(i, "failed", at, retryMessage))],
         requests: 2,
         errors: [message, retryMessage],
       };
@@ -227,47 +254,67 @@ async function sendBatch(
   }
 }
 
+function claimOf(item: PlannedUpload, status: "pending" | "skipped", reason: string | null): UploadClaim {
+  const attempts = item.prior?.attempts ?? 0;
+  return {
+    order_id: item.order.id,
+    click_id_kind: item.click.kind,
+    prior: item.prior,
+    status,
+    attempts: status === "pending" ? attempts + 1 : attempts,
+    last_error: reason,
+  };
+}
+
 export async function runConversionUpload(
   store: ConversionUploadStore,
   client: DataManagerClient,
   now: Date,
+  claimId: string = randomUUID(),
 ): Promise<ConversionUploadSummary> {
   const nowIso = now.toISOString();
   const orders = await store.paidOrdersSince(new Date(now.getTime() - LOOKBACK_DAYS * DAY_MS).toISOString());
-  const ids = orders.map((o) => o.id);
-  const uploads = await store.uploadsFor(ids);
-  const open = orders.filter((o) => retryable(uploads.find((u) => u.order_id === o.id)));
+  const uploads = await store.uploadsFor(orders.map((o) => o.id));
+  const uploadOf = new Map(uploads.map((u) => [u.order_id, u]));
+  const open = orders.filter((o) => retryable(uploadOf.get(o.id), now));
   const payingVisits = await store.payingVisits(open.map((o) => o.id));
-  const linked = open.filter((o) => payingVisits.some((v) => v.converted_order_id === o.id));
-  const visitors = await loadPeople(store, linked);
-  const visits = await store.googleClickVisits(visitors.map((v) => v.id));
+  const paidThrough = new Set(payingVisits.map((v) => v.converted_order_id));
+  const linked = open.filter((o) => paidThrough.has(o.id));
+  const payingVisitorIds = unique(payingVisits.map((v) => v.visitor_id));
+  const visitors = await loadPeople(store, linked, payingVisitorIds);
+  const visits = await store.googleClickVisits(unique([...visitors.map((v) => v.id), ...payingVisitorIds]));
 
   const plan = planUploads({ orders: linked, uploads, payingVisits, visitors, visits, now });
+  const claims = [
+    ...plan.skip.map((s) => claimOf(s, "skipped", s.reason)),
+    ...plan.send.map((s) => claimOf(s, "pending", null)),
+  ];
+  const won = claims.length > 0 ? await store.claim(claims, { id: claimId, at: nowIso }) : new Set<string>();
+  const send = plan.send.filter((s) => won.has(s.order.id));
   const summary: ConversionUploadSummary = {
     ok: true,
-    considered: plan.send.length + plan.skip.length,
+    considered: claims.length,
+    claimedElsewhere: claims.filter((c) => !won.has(c.order_id)).length,
     sent: 0,
     failed: 0,
-    skipped: plan.skip.length,
+    skipped: plan.skip.filter((s) => won.has(s.order.id)).length,
     requests: 0,
     errors: [],
   };
 
-  const records = plan.skip.map((s) => record(s, "skipped", nowIso, s.reason));
-  for (let i = 0; i < plan.send.length; i += MAX_EVENTS_PER_REQUEST) {
-    const result = await sendBatch(client, plan.send.slice(i, i + MAX_EVENTS_PER_REQUEST), nowIso);
-    records.push(...result.records);
+  for (let i = 0; i < send.length; i += MAX_EVENTS_PER_REQUEST) {
+    const result = await sendBatch(client, send.slice(i, i + MAX_EVENTS_PER_REQUEST), nowIso);
+    await store.finish(result.outcomes, claimId);
     summary.requests += result.requests;
     summary.errors.push(...result.errors);
+    summary.sent += result.outcomes.filter((o) => o.status === "sent").length;
+    summary.failed += result.outcomes.filter((o) => o.status === "failed").length;
   }
-  summary.sent = records.filter((r) => r.status === "sent").length;
-  summary.failed = records.filter((r) => r.status === "failed").length;
-
-  if (records.length > 0) await store.record(records);
   return summary;
 }
 
 const CLICK_VISIT_COLUMNS = "id, visitor_id, started_at, entry_click_id_kind, entry_click_id, converted_order_id";
+const UPLOADS = "ad_conversion_uploads";
 
 export function createSupabaseConversionStore(admin: SupabaseClient): ConversionUploadStore {
   return {
@@ -283,7 +330,7 @@ export function createSupabaseConversionStore(admin: SupabaseClient): Conversion
     },
     uploadsFor(orderIds) {
       return selectAllIn<UploadRow, string>(orderIds, (chunk) =>
-        admin.from("ad_conversion_uploads").select("order_id, status, attempts").in("order_id", chunk).order("order_id"),
+        admin.from(UPLOADS).select("order_id, status, attempts, claimed_at").in("order_id", chunk).order("order_id"),
       );
     },
     payingVisits(orderIds) {
@@ -307,9 +354,59 @@ export function createSupabaseConversionStore(admin: SupabaseClient): Conversion
           .order("id"),
       );
     },
-    async record(rows) {
-      const { error } = await admin.from("ad_conversion_uploads").upsert(rows, { onConflict: "order_id" });
-      if (error) throw new Error(`ad_conversion_uploads upsert: ${error.message}`);
+    async claim(claims, claim) {
+      const won = new Set<string>();
+      const row = (c: UploadClaim) => ({
+        order_id: c.order_id,
+        platform: "google",
+        click_id_kind: c.click_id_kind,
+        status: c.status,
+        attempts: c.attempts,
+        last_error: c.last_error,
+        sent_at: null,
+        claim_id: claim.id,
+        claimed_at: claim.at,
+      });
+      const fresh = claims.filter((c) => !c.prior);
+      if (fresh.length > 0) {
+        const { data, error } = await admin
+          .from(UPLOADS)
+          .upsert(fresh.map(row), { onConflict: "order_id", ignoreDuplicates: true })
+          .select("order_id");
+        if (error) throw new Error(`${UPLOADS} claim: ${error.message}`);
+        for (const r of data ?? []) won.add(r.order_id as string);
+      }
+      for (const c of claims) {
+        if (!c.prior) continue;
+        const { data, error } = await admin
+          .from(UPLOADS)
+          .update(row(c))
+          .eq("order_id", c.order_id)
+          .eq("status", c.prior.status)
+          .eq("attempts", c.prior.attempts)
+          .select("order_id");
+        if (error) throw new Error(`${UPLOADS} claim: ${error.message}`);
+        if (data && data.length > 0) won.add(c.order_id);
+      }
+      return won;
+    },
+    async finish(outcomes, claimId) {
+      const groups = new Map<string, { patch: Omit<UploadOutcome, "order_id">; ids: string[] }>();
+      for (const { order_id, ...patch } of outcomes) {
+        const key = JSON.stringify(patch);
+        const held = groups.get(key);
+        if (held) held.ids.push(order_id);
+        else groups.set(key, { patch, ids: [order_id] });
+      }
+      for (const { patch, ids } of groups.values()) {
+        const { error } = await admin
+          .from(UPLOADS)
+          .update(patch)
+          .in("order_id", ids)
+          .eq("claim_id", claimId)
+          .eq("status", "pending");
+        if (error) throw new Error(`${UPLOADS} finish: ${error.message}`);
+      }
     },
   };
 }
@@ -343,7 +440,7 @@ export function summariseLastUpload(rows: LastUploadRow[], now: Date): LastUploa
 
 export async function loadLastUpload(admin: SupabaseClient, now: Date = new Date()): Promise<LastUpload> {
   const rows = await selectAll<LastUploadRow>(() =>
-    admin.from("ad_conversion_uploads").select("status, sent_at, created_at").order("order_id"),
+    admin.from(UPLOADS).select("status, sent_at, created_at").order("order_id"),
   );
   return summariseLastUpload(rows, now);
 }
