@@ -17,7 +17,6 @@ import { Ban, ChevronDown, RefreshCw, Save, SlidersHorizontal } from "lucide-rea
 import { cn } from "@/lib/utils";
 import { Input } from "@/components/ui/input";
 import { Card } from "@/components/ui/card";
-import { Separator } from "@/components/ui/separator";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
@@ -34,6 +33,7 @@ import { fillingMixMode } from "@/lib/results/filling-mix";
 import type { ResultFillingMixPayload } from "@/lib/results/admin/filling-mix";
 import { FillingMixWorkbench, WorkbenchTile } from "./filling-mix-workbench";
 import { ResultCustomerPanel } from "./result-customer-panel";
+import { ResultMeasurementsCard } from "./result-measurements-card";
 import { resultContactEditable, type ResultCustomerSummary } from "@/lib/results/result-customer";
 
 const XrayEditor = dynamic(
@@ -94,9 +94,9 @@ function formatOrderMoney(amount: number | null, currency: string | null): strin
   }
 }
 
-type YesNoEmpty = "yes" | "no" | "";
+export type YesNoEmpty = "yes" | "no" | "";
 
-type MeasurementData = {
+export type MeasurementData = {
   name: string;
   gender: string;
   ageGroup: string;
@@ -1898,103 +1898,17 @@ export default function ResultDetailPage({
         </Card>
       )}
 
-      <Card className="p-4">
-        <div className="flex flex-col gap-4">
-          <div className="grid grid-cols-2 gap-3 max-md:items-end sm:gap-4 lg:grid-cols-3">
-            <div className="col-span-2 sm:col-span-1">
-            <Field label="Name">
-              <Input value={draft.name} onChange={(e) => setDraft((p) => ({ ...p, name: e.target.value }))} />
-              {pillowForOf(row.data) === "other" ? (
-                <p className="text-xs text-muted-foreground">
-                  For someone else: this is their name and these are their answers, not the buyer&apos;s.
-                </p>
-              ) : null}
-            </Field>
-            </div>
-            <Field label="Gender">
-              <Input value={draft.gender} onChange={(e) => setDraft((p) => ({ ...p, gender: e.target.value }))} />
-            </Field>
-            <Field label="Age group">
-              <Input value={draft.ageGroup} onChange={(e) => setDraft((p) => ({ ...p, ageGroup: e.target.value }))} />
-            </Field>
-
-            <Field label="Shoulder length (cm)">
-              <Input
-                value={draft.shoulderLength}
-                onChange={(e) => setDraft((p) => ({ ...p, shoulderLength: e.target.value }))}
-              />
-            </Field>
-            <Field label="Neck to back (cm)">
-              <Input value={draft.neckToBack} onChange={(e) => setDraft((p) => ({ ...p, neckToBack: e.target.value }))} />
-            </Field>
-            <Field label="Head to back (cm)">
-              <Input value={draft.headToBack} onChange={(e) => setDraft((p) => ({ ...p, headToBack: e.target.value }))} />
-            </Field>
-
-            <Field label="Neck length (cm)">
-              <Input value={draft.neckLength} onChange={(e) => setDraft((p) => ({ ...p, neckLength: e.target.value }))} />
-            </Field>
-            <Field label="Blood pressure level">
-              <Input
-                value={draft.bloodPressureLevel}
-                onChange={(e) => setDraft((p) => ({ ...p, bloodPressureLevel: e.target.value }))}
-              />
-            </Field>
-            <Field label="Bed firmness">
-              <Input value={draft.bedFirmness} onChange={(e) => setDraft((p) => ({ ...p, bedFirmness: e.target.value }))} />
-            </Field>
-
-            <Field label="Ear discomfort (side sleep)">
-              <Select value={draft.earDiscomfortSideSleep} onValueChange={(v) => setDraft((p) => ({ ...p, earDiscomfortSideSleep: v as YesNoEmpty }))}>
-                <SelectTrigger className="max-md:w-full max-md:min-w-0">
-                  <SelectValue placeholder="Select…" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="">Unknown</SelectItem>
-                  <SelectItem value="yes">Yes</SelectItem>
-                  <SelectItem value="no">No</SelectItem>
-                </SelectContent>
-              </Select>
-            </Field>
-            <Field label="Acid reflux">
-              <Select value={draft.acidReflux} onValueChange={(v) => setDraft((p) => ({ ...p, acidReflux: v as YesNoEmpty }))}>
-                <SelectTrigger className="max-md:w-full max-md:min-w-0">
-                  <SelectValue placeholder="Select…" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="">Unknown</SelectItem>
-                  <SelectItem value="yes">Yes</SelectItem>
-                  <SelectItem value="no">No</SelectItem>
-                </SelectContent>
-              </Select>
-            </Field>
-            <Field label="Status">
-              <div className="text-sm text-muted-foreground">{row.is_final ? "Released" : "Active"}</div>
-            </Field>
-          </div>
-
-          <Separator />
-
-          <PageActions>
-            <Button
-              variant="secondary"
-              className={pageActionWideClassName}
-              onClick={refreshSuggestion}
-              disabled={suggestionLoading || deleting}
-            >
-              {suggestionLoading ? "Refreshing suggestion…" : "Refresh suggestion"}
-            </Button>
-            <Button
-              variant="destructive"
-              className={cn(pageActionClassName, "max-md:hidden")}
-              onClick={deleteRow}
-              disabled={deleting || saving}
-            >
-              {deleting ? "Deleting…" : "Delete"}
-            </Button>
-          </PageActions>
-        </div>
-      </Card>
+      <ResultMeasurementsCard
+        draft={draft}
+        setDraft={setDraft}
+        forSomeoneElse={pillowForOf(row.data) === "other"}
+        isFinal={row.is_final}
+        suggestionLoading={suggestionLoading}
+        deleting={deleting}
+        saving={saving}
+        onRefreshSuggestion={refreshSuggestion}
+        onDelete={deleteRow}
+      />
 
       <div className="space-y-3">
         <div className="flex items-center justify-between gap-2">
