@@ -3,6 +3,12 @@ import {
   resolveDiscoverySourceLabel,
 } from "@/lib/discovery-source";
 import { DEFAULT_LOCALE } from "@/lib/i18n/locales";
+import {
+  bolsterAnswersOf,
+  storedHeightCm,
+  type BolsterAnswers,
+  type PairedSummary,
+} from "@/lib/results/admin/detail-pair";
 import { pickPartner } from "@/lib/results/paired-build";
 import {
   inputsFromMpConfigData,
@@ -55,6 +61,8 @@ export interface MpConfigResponseDetailPayload {
     recommendation_record: unknown;
   } | null;
   suggestion_missing: string[];
+  bolster: BolsterAnswers | null;
+  paired: PairedSummary | null;
 }
 
 export interface OwnerResultPayload {
@@ -145,16 +153,28 @@ export async function loadMpConfigResponseDetail(
       : null;
   }
 
-  let paired_result_id: string | null = null;
-  if (responseRow.paired_build_id === responseRow.id) {
-    const { data: companions } = await admin
-      .from("mp_config_responses")
-      .select("id, status")
-      .eq("paired_build_id", responseRow.id)
-      .neq("id", responseRow.id);
-    paired_result_id = pickPartner(companions ?? [], responseRow.id)?.id ?? null;
-  } else if (responseRow.paired_build_id) {
-    paired_result_id = responseRow.paired_build_id;
+  const paired = await loadPairedSummary(admin, responseRow);
+  const paired_result_id = paired?.id ?? null;
+
+  if (responseRow.product_type === "bolster") {
+    return {
+      status: 200,
+      body: {
+        ok: true,
+        response: {
+          ...responseRow,
+          paired_result_id,
+          discovery_source_label,
+          recommendation_record: responseRow.recommendation_record ?? null,
+        },
+        order_number: orderNumber,
+        order,
+        suggestion: null,
+        suggestion_missing: [],
+        bolster: bolsterAnswersOf(responseRow),
+        paired,
+      },
+    };
   }
 
   const data = (responseRow.data ?? {}) as Record<string, unknown>;
@@ -175,6 +195,8 @@ export async function loadMpConfigResponseDetail(
         order,
         suggestion: null,
         suggestion_missing: engineResult.missing ?? [],
+        bolster: null,
+        paired,
       },
     };
   }
@@ -257,6 +279,78 @@ export async function loadMpConfigResponseDetail(
         recommendation_record: toPersistedRecommendationRecord(engineResult),
       },
       suggestion_missing: [],
+      bolster: null,
+      paired,
     },
+  };
+}
+
+type Admin = ReturnType<typeof supabaseAdmin>;
+
+async function loadPairedSummary(
+  admin: Admin,
+  row: { id: string; paired_build_id?: string | null },
+): Promise<PairedSummary | null> {
+  if (!row.paired_build_id) return null;
+  if (row.paired_build_id === row.id) {
+    const { data: companions } = await admin
+      .from("mp_config_responses")
+      .select("id,status,data,suggested_length,assigned_length,preference_lines,filling_template_id")
+      .eq("paired_build_id", row.id)
+      .neq("id", row.id);
+    const companion = pickPartner(companions ?? [], row.id);
+    return companion ? await mbolsterSummary(admin, companion) : null;
+  }
+  const { data: anchor } = await admin
+    .from("mp_config_responses")
+    .select("id,status,data,suggested_size,suggested_tier,assigned_size,assigned_tier")
+    .eq("id", row.paired_build_id)
+    .maybeSingle();
+  if (!anchor) return null;
+  return {
+    role: "anchor",
+    id: anchor.id,
+    status: anchor.status ?? null,
+    tier: anchor.assigned_tier ?? anchor.suggested_tier ?? null,
+    size: anchor.assigned_size ?? anchor.suggested_size ?? null,
+    answers: (anchor.data ?? {}) as Record<string, unknown>,
+  };
+}
+
+async function mbolsterSummary(
+  admin: Admin,
+  companion: {
+    id: string;
+    status: string | null;
+    data: unknown;
+    suggested_length: string | null;
+    assigned_length: string | null;
+    preference_lines: unknown;
+    filling_template_id: number | null;
+  },
+): Promise<PairedSummary> {
+  const lines = Array.isArray(companion.preference_lines)
+    ? (companion.preference_lines as Array<{ item_id?: unknown; category?: unknown }>)
+    : [];
+  const caseId = lines.find((l) => l.category === "case")?.item_id;
+  const [caseRes, templateRes, piecesRes] = await Promise.all([
+    caseId != null
+      ? admin.from("items").select("name").eq("id", Number(caseId)).maybeSingle()
+      : Promise.resolve({ data: null }),
+    companion.filling_template_id != null
+      ? admin.from("bom_templates").select("name").eq("id", companion.filling_template_id).maybeSingle()
+      : Promise.resolve({ data: null }),
+    admin.from("result_bolster_filling_placements").select("slot").eq("result_id", companion.id),
+  ]);
+  return {
+    role: "companion",
+    id: companion.id,
+    status: companion.status ?? null,
+    height_cm: storedHeightCm(companion.data),
+    length: companion.assigned_length ?? companion.suggested_length ?? null,
+    length_assigned: companion.assigned_length != null,
+    case_name: (caseRes.data as { name?: string } | null)?.name ?? null,
+    filling_template: (templateRes.data as { name?: string } | null)?.name ?? null,
+    pieces: Array.isArray(piecesRes.data) ? piecesRes.data.length : 0,
   };
 }

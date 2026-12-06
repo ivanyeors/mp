@@ -68,6 +68,26 @@ function LengthField({
   );
 }
 
+export function MeasurementUnitToggle({
+  unit,
+  onChange,
+}: {
+  unit: MeasurementUnit;
+  onChange: (unit: MeasurementUnit) => void;
+}) {
+  return (
+    <Tabs value={unit} onValueChange={(v) => (v === "cm" || v === "in" ? onChange(v) : undefined)} className="w-auto">
+      <TabsList aria-label="Measurement unit" collapsible={false} className="w-28">
+        {MEASUREMENT_UNITS.map((u) => (
+          <TabsTrigger key={u} value={u}>
+            {u}
+          </TabsTrigger>
+        ))}
+      </TabsList>
+    </Tabs>
+  );
+}
+
 export function ResultMeasurementsCard({
   draft,
   setDraft,
@@ -92,8 +112,7 @@ export function ResultMeasurementsCard({
   const [unit, setUnit] = useMeasurementUnit();
   const [typed, setTyped] = useState<Partial<Record<LengthKey, TypedInUnit>>>({});
 
-  const changeUnit = (next: string) => {
-    if (next !== "cm" && next !== "in") return;
+  const changeUnit = (next: MeasurementUnit) => {
     setTyped({});
     setUnit(next);
   };
@@ -113,15 +132,7 @@ export function ResultMeasurementsCard({
       <div className="flex flex-col gap-4">
         <div className="flex items-center justify-between gap-3">
           <div className="text-sm font-medium">Measurements</div>
-          <Tabs value={unit} onValueChange={changeUnit} className="w-auto">
-            <TabsList aria-label="Measurement unit" collapsible={false} className="w-28">
-              {MEASUREMENT_UNITS.map((u) => (
-                <TabsTrigger key={u} value={u}>
-                  {u}
-                </TabsTrigger>
-              ))}
-            </TabsList>
-          </Tabs>
+          <MeasurementUnitToggle unit={unit} onChange={changeUnit} />
         </div>
         <div className="grid grid-cols-2 gap-3 max-md:items-end sm:gap-4 lg:grid-cols-3">
           <div className="col-span-2 sm:col-span-1">
@@ -183,8 +194,8 @@ export function ResultMeasurementsCard({
               </SelectContent>
             </Select>
           </Field>
-          <Field label="Status">
-            <div className="text-sm text-muted-foreground">{isFinal ? "Released" : "Active"}</div>
+          <Field label="Answers">
+            <div className="text-sm text-muted-foreground">{isFinal ? "Submitted" : "Draft, not submitted yet"}</div>
           </Field>
         </div>
 
