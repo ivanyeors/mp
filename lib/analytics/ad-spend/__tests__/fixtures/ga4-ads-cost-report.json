@@ -1,0 +1,41 @@
+{
+  "dimensionHeaders": [
+    { "name": "date" },
+    { "name": "sessionGoogleAdsCampaignId" },
+    { "name": "sessionGoogleAdsCampaignName" }
+  ],
+  "metricHeaders": [
+    { "name": "advertiserAdCost", "type": "TYPE_CURRENCY" },
+    { "name": "advertiserAdClicks", "type": "TYPE_INTEGER" },
+    { "name": "advertiserAdImpressions", "type": "TYPE_INTEGER" }
+  ],
+  "rows": [
+    {
+      "dimensionValues": [{ "value": "20261201" }, { "value": "21012345678" }, { "value": "Pillows - Search" }],
+      "metricValues": [{ "value": "12.345678" }, { "value": "9" }, { "value": "310" }]
+    },
+    {
+      "dimensionValues": [{ "value": "20261201" }, { "value": "21012345678" }, { "value": "Mpillow - Search" }],
+      "metricValues": [{ "value": "0.5" }, { "value": "1" }, { "value": "20" }]
+    },
+    {
+      "dimensionValues": [{ "value": "20261201" }, { "value": "21098765432" }, { "value": "Bolsters - PMax" }],
+      "metricValues": [{ "value": "3.2" }, { "value": "2" }, { "value": "150" }]
+    },
+    {
+      "dimensionValues": [{ "value": "20261202" }, { "value": "21012345678" }, { "value": "Mpillow - Search" }],
+      "metricValues": [{ "value": "0" }, { "value": "0" }, { "value": "45" }]
+    },
+    {
+      "dimensionValues": [{ "value": "20261202" }, { "value": "(not set)" }, { "value": "(not set)" }],
+      "metricValues": [{ "value": "0" }, { "value": "3" }, { "value": "0" }]
+    },
+    {
+      "dimensionValues": [{ "value": "20261203" }, { "value": "(not set)" }, { "value": "(not set)" }],
+      "metricValues": [{ "value": "1.234" }, { "value": "0" }, { "value": "0" }]
+    }
+  ],
+  "rowCount": 6,
+  "metadata": { "currencyCode": "SGD", "timeZone": "Asia/Singapore" },
+  "kind": "analyticsData#runReport"
+}

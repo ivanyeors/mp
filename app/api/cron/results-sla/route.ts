@@ -26,6 +26,7 @@ import {
 } from "@/lib/sla-reminders";
 import { runGaSync } from "@/lib/analytics/journey/ga-sync";
 import { runGscIngestFromEnv } from "@/lib/seo-metrics/ingest-gsc";
+import { runAdSpendIngestFromEnv } from "@/lib/analytics/ad-spend/ingest";
 import { runUrlInspectionsFromEnv } from "@/lib/seo-metrics/inspect-urls";
 import { runAhrefsDrFromEnv } from "@/lib/seo-metrics/ahrefs-dr";
 import { runBingIngestFromEnv } from "@/lib/seo-metrics/ingest-bing";
@@ -408,6 +409,14 @@ export async function GET(req: Request) {
     console.error("results-sla: Search Console import failed:", gscIngest.error);
   }
 
+  let adSpendIngest: Awaited<ReturnType<typeof runAdSpendIngestFromEnv>> | { ok: false; error: string };
+  try {
+    adSpendIngest = await runAdSpendIngestFromEnv(admin, now);
+  } catch (e) {
+    adSpendIngest = { ok: false, error: e instanceof Error ? e.message : "ad spend ingest failed" };
+  }
+  if (!adSpendIngest.ok) console.error("results-sla: Google Ads spend import failed:", adSpendIngest.error);
+
   let preOrderRestock:
     | Awaited<ReturnType<typeof runPreOrderRestockNotices>>
     | { ok: false; error: string };
@@ -516,6 +525,7 @@ export async function GET(req: Request) {
     settings,
     gaSync,
     gscIngest,
+    adSpendIngest,
     urlInspections,
     ahrefsDr,
     bingWebmaster,
