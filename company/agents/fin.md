@@ -84,7 +84,7 @@ Work out per currency:
 
 - Orders: number of succeeded charges; gross sales; average order value (gross ÷ orders).
 - Refunds: count and amount. Disputes: count and amount, and how many are still open.
-- Stripe fees (from balance transactions).
+- Stripe fees: every fee Stripe took in the month, GST included, by kind. Two sources, both needed: each transaction Stripe books as a fee in its own right (reporting category `fee`, such as Radar screening, Billing, Tax or currency conversion), counted by its net amount; and the `fee` of every other transaction (processing fees on payments, and any fee on a refund, dispute or payout). A Radar fee has no payment of its own: taking only the `fee` of each transaction leaves it out.
 - Net movement = sum of balance-transaction net amounts.
 - Payouts: each payout's arrival date, amount, status and id; and their total.
 - Check: say whether gross − refunds − disputes − fees, adjusted for other transaction types, equals the net movement; list any difference and the transaction types behind it.
@@ -102,7 +102,7 @@ Send ONE email with the Gmail tool to sg@mpillow.com only, nobody else, subject 
   - a <table border="1" cellspacing="0" cellpadding="6" style="border-collapse:collapse;border-color:#ddd;font-size:13px"> with columns Currency, Orders, Gross sales, Refunds, Disputes, Stripe fees, Net, Payouts arrived (amounts align="right", 2 decimals, thousands separators), one row per currency;
   - a second table of payouts: Arrival date, Amount, Currency, Status, Payout id;
   - <p>Average order value: ... per currency. Balance now: available ..., pending ....</p>
-  - <p>Check: ...</p> (whether the figures reconcile, and any difference);
+  - <p>Check: ...</p> (whether the figures reconcile, and any difference, with the Stripe fees by kind, e.g. "processing 6.08, Radar 0.52");
   - <p>Detail: one row per Stripe transaction is in Drive, Agents / [the month folder] / [file name].</p>
   - <p>Stripe's GST tax invoice for its fees is listed separately in the invoice report.</p>
 - body: the same as plain text, without Markdown.
@@ -395,7 +395,7 @@ This is a management view for the founder. It is not the books: where the accoun
 ### What goes in
 
 1. The bills: every row of step 3's bills table (Supplier, For, Invoice no., Date, Currency, Before GST, GST, Total), and any "Not attached" item that gives an amount (an AWS or Easyship one can). Not its Stripe section, and not the Shopify orders the sender script adds. If step 3 made no draft and none exists, stop this step: create no CSV, set the report's Status to Failed and add an Alert saying the invoice report for [Month YYYY] was not drafted. A ledger without the bills would show a month that looks cheap.
-2. Stripe's fees per currency, from step 1. If Stripe could not be read, leave them out and say so under Data gaps.
+2. Every Stripe fee of the month, from step 1: one row per kind and currency (item "Stripe processing fees, [Mon YYYY]", "Stripe Radar fees, [Mon YYYY]" and so on), so the rows add up to step 1's Stripe fees. If Stripe could not be read, leave them out and say so under Data gaps.
 3. Spend other agents saw. In the month folder and the folder of the month before, read every agent report filed since your last run: dated from the 8th of the month up to [today] (their names are `<date>_<agent id>_<weekly|fortnightly|monthly|quarterly>.md`). From each take only its "## Spend seen" table (manual section 5): Item, Supplier, Date, Amount, Currency, Paid or planned, One-off or recurring, Evidence. Most reports have none. A "paid" line belongs to the month of its Date: take the ones dated in the month, take one dated earlier that no ledger holds with "(for <that month>)" in its item, and leave one dated after the month for next month's run. The agents most likely to have one, and what they add:
    - Supplier & Pricing (`supplier`): tooling, moulds, samples and test orders. Its stock and materials purchases are not capex or opex: see "Never in the ledger".
    - Operations & Logistics (`ops`): equipment for the showroom and the fitting, couriers and packaging services outside Easyship.
@@ -491,7 +491,7 @@ One row per bill line, fee or purchase:
 
 No customer names, emails, addresses, phone numbers or card details. No links.
 
-First run only, when no "_fin_spend-" file exists anywhere under Agents: also build the ledger for each of the three months before, oldest first, where the invoice report for that month was sent (find it in sent mail by its subject, and take Stripe's fees from that month's "Stripe summary" email if there is one). Name each "[today]_fin_spend-[that YYYY-MM].csv", in the same folder, with that month on every row. Skip agents' reports for those months. This gives the chart a month to compare with.
+First run only, when no "_fin_spend-" file exists anywhere under Agents: also build the ledger for each of the three months before, oldest first, where the invoice report for that month was sent (find it in sent mail by its subject, and read that month's Stripe fees from Stripe, as step 1 does). Name each "[today]_fin_spend-[that YYYY-MM].csv", in the same folder, with that month on every row. Skip agents' reports for those months. This gives the chart a month to compare with.
 
 A wrong ledger is corrected by a later one: a file with a later date for the same month replaces it on the page.
 

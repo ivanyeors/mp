@@ -239,9 +239,33 @@ line so it can be acted on without opening anything else.
   "<today>\_<id>\_draft\_<short-slug>.csv", contentMimeType "text/csv",
   disableConversionToGoogleType true.
 - Draft emails: Gmail drafts only (create_draft). Put "[DRAFT – <agent name>]"
-  at the start of the subject. Never send.
+  at the start of the subject. Never send. Follow section 6a.
 - The file name is how the Agents page knows the date, the agent and the kind
   of file. Keep it exactly to this pattern.
+
+## 6a. Email drafts
+
+The Gmail tool rewrites every web address in a draft into a long
+google.com/url?q=... redirect, including addresses typed as plain text, and
+removes every image. Write drafts so this does not show:
+
+- Links. Use htmlBody only and leave body empty. Never type a web address as
+  visible text. Every link is an <a> tag with a short clean label, e.g.
+  <a href="https://mpillow.com">mpillow.com</a> or
+  <a href="https://sgmark.org/winners/mpillow-modular-pillow/">SG Mark award page</a>.
+  If a link you found starts with https://www.google.com/url?q=, use the
+  address after q= (URL-decoded, cut at &source=) as the href.
+- Signature. No signature block and no "Mpillow | link" line. End with a short
+  sign-off and first name only, e.g. <p>Warm regards,<br>Ivan</p>. The founder
+  adds his Gmail signature (logo, banner, real links) when he opens the draft.
+  Under "Drafts awaiting approval", put "insert Gmail signature before sending"
+  in the brackets of every email draft.
+- Images. Drafts cannot carry images. If a draft needs photos, write
+  [NEEDS MPILLOW INPUT: which photos] in the email and name the photos to attach
+  in the draft's brackets.
+- Check. After saving each draft, read it back with get_draft (messageFormat
+  FULL_CONTENT). Its visible text must contain no "google.com/url" and no raw
+  web address; fix it with update_draft if it does.
 
 ## 7. The Agents page
 
