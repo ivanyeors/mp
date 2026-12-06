@@ -96,9 +96,11 @@ const uploadsAnswer = (body: unknown) => {
   vi.stubGlobal("fetch", send);
   return send;
 };
+const uploadFinished = () => until(() => (button("Uploading…") ? null : true));
 const chooseFile = async (input: HTMLInputElement, file: File) => {
   Object.defineProperty(input, "files", { value: [file], configurable: true });
   await act(async () => void input.dispatchEvent(new Event("change", { bubbles: true })));
+  await uploadFinished();
   await settle();
 };
 const chooseImage = async () => {
@@ -238,6 +240,7 @@ describe("an image block", () => {
     const drop = new Event("drop", { bubbles: true, cancelable: true });
     Object.assign(drop, { dataTransfer: { files: [new File(["x"], "poster.jpg", { type: "image/jpeg" })], types: ["Files"] } });
     await act(async () => void image.querySelector(".border-dashed")!.dispatchEvent(drop));
+    await uploadFinished();
     await settle();
     expect(actions.placeCampaignImage).toHaveBeenCalledWith(DROPPED);
     await until(() => image.querySelector<HTMLImageElement>("img"));
