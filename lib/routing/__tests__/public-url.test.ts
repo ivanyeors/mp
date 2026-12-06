@@ -124,6 +124,7 @@ describe("the language a payment returns in", () => {
     expect(localeFromRequestCookie(withCookie("mp_lang=en-US"))).toBe("en-US");
     expect(localeFromRequestCookie(withCookie("xmp_lang=zh-CN"))).toBe("en-US");
     expect(localeFromRequestCookie(withCookie("mp_lang=fr-FR"))).toBe("en-US");
+    expect(localeFromRequestCookie(withCookie("mp_lang=%E0%A4%A"))).toBe("en-US");
     expect(localeFromRequestCookie(withCookie())).toBe("en-US");
   });
 });

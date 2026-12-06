@@ -38,6 +38,6 @@ export function localeFromRequestCookie(req: Request): Locale {
   const match = (req.headers.get("cookie") ?? "").match(
     new RegExp(`(?:^|;\\s*)${LOCALE_COOKIE_NAME}=([^;]+)`),
   );
-  const value = match ? decodeURIComponent(match[1]) : "";
+  const value = match ? match[1] : "";
   return isSupportedLocale(value) ? value : DEFAULT_LOCALE;
 }
