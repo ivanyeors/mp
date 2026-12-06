@@ -85,6 +85,13 @@ describe("an address with no language", () => {
     expect([res.status, res.headers.get("location"), res.headers.get("cache-control")]).toEqual([307, `${WWW}/zh-sg/shop`, "no-store"]);
   });
 
+  it("lets no cache keep the English redirect either, since the next visit may have chosen Chinese", async () => {
+    const res = await hit(`${WWW}/shop`);
+    expect([res.status, res.headers.get("cache-control")]).toEqual([301, "no-store"]);
+    const prefixed = await hit(`${WWW}/en-US/shop`);
+    expect([prefixed.status, prefixed.headers.get("cache-control")]).toEqual([301, "max-age=3600"]);
+  });
+
   it("gives an unknown address to the 404 page, not to a redirect", async () => {
     for (const path of ["/this-page-does-not-exist-123", "/random-xyz", "/xx-YY/shop", "/products/not-a-product", "/pages/not-a-page", "/apps/reviews"]) {
       const res = await hit(`${WWW}${path}`);

@@ -151,7 +151,9 @@ export async function proxy(request: NextRequest, event: NextFetchEvent) {
       res.headers.set("Cache-Control", "no-store");
       return res;
     }
-    return redirectFor(dest, readOnly ? 301 : 308);
+    const res = redirectFor(dest, readOnly ? 301 : 308);
+    if (unprefixed) res.headers.set("Cache-Control", "no-store");
+    return res;
   }
 
   const internal = request.nextUrl.clone();
