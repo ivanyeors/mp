@@ -5,6 +5,7 @@ type Row = Record<string, unknown>;
 const h = vi.hoisted(() => ({
   tables: {} as Record<string, Row[]>,
   queried: [] as string[],
+  filters: [] as string[],
   update: vi.fn(),
   recommend: vi.fn(),
 }));
@@ -22,7 +23,7 @@ vi.mock("@/lib/supabase/server", () => ({
       const q = {
         select: () => q,
         order: () => q,
-        eq: (k: string, v: unknown) => (eqs.push([k, v]), q),
+        eq: (k: string, v: unknown) => (eqs.push([k, v]), h.filters.push(`${table}.${k}`), q),
         neq: (k: string, v: unknown) => (neqs.push([k, v]), q),
         update: (...args: unknown[]) => (h.update(table, ...args), q),
         maybeSingle: async () => ({ data: rows()[0] ?? null, error: null }),
@@ -47,6 +48,7 @@ const ANCHOR = "00000000-0000-4000-a000-000000000001";
 const BOLSTER = "00000000-0000-4000-a000-000000000002";
 const LONE_BOLSTER = "00000000-0000-4000-a000-000000000003";
 const LONE_PILLOW = "00000000-0000-4000-a000-000000000004";
+const ORDER_BOLSTER = "00000000-0000-4000-a000-000000000005";
 
 const mbolsterRecord = {
   graphVersionId: "g1",
@@ -74,6 +76,7 @@ const anchorAnswers = { name: "Mei Lin Tan", gender: "female", shoulderLength: "
 beforeEach(() => {
   vi.clearAllMocks();
   h.queried = [];
+  h.filters = [];
   h.tables = {
     mp_config_responses: [
       {
@@ -110,6 +113,16 @@ beforeEach(() => {
         recommendation_record: null,
       },
       {
+        id: ORDER_BOLSTER,
+        data: { name: "Kai Lim", shoulderLength: "", height: "165", sleep_position: "back", online_recommended_size: "M" },
+        status: null,
+        source: "online_bolster_customization",
+        product_type: null,
+        order_id: null,
+        paired_build_id: null,
+        recommendation_record: null,
+      },
+      {
         id: LONE_PILLOW,
         data: anchorAnswers,
         status: "held",
@@ -126,10 +139,7 @@ beforeEach(() => {
       { result_id: BOLSTER, slot: 3 },
     ],
   };
-  h.recommend.mockResolvedValue({
-    error: "Missing required inputs: shoulder_length_cm",
-    missing: ["shoulder_length_cm"],
-  });
+  h.recommend.mockResolvedValue({ ...mbolsterRecord, flow: "premium-mpillow", size: "M", soldTier: "premium" });
 });
 
 const load = async (id: string) => {
@@ -149,6 +159,21 @@ describe("a Result's detail for an Mbolster", () => {
   it("writes no recommendation_record for a bolster", async () => {
     await load(LONE_BOLSTER);
     expect(h.update).not.toHaveBeenCalled();
+  });
+
+  it("would have written one for an Mpillow, so the bolster case means something", async () => {
+    await load(LONE_PILLOW);
+    expect(h.recommend).toHaveBeenCalled();
+    expect(h.update).toHaveBeenCalledWith("mp_config_responses", expect.objectContaining({ recommendation_record: expect.anything() }));
+  });
+
+  it("treats a shop-order Mbolster (no product_type) as an Mbolster and reads its height", async () => {
+    const body = await load(ORDER_BOLSTER);
+    expect(h.recommend).not.toHaveBeenCalled();
+    expect(h.update).not.toHaveBeenCalled();
+    expect(body.suggestion).toBeNull();
+    expect(body.suggestion_missing).toEqual([]);
+    expect(body.bolster).toMatchObject({ height_cm: 165, sleep_position: "back", length: "medium" });
   });
 
   it("shows the stored height, its band and the length it led to", async () => {
@@ -195,7 +220,8 @@ describe("a Paired build's detail", () => {
   it("skips the pair queries for an unpaired Result", async () => {
     const body = await load(LONE_PILLOW);
     expect(body.paired).toBeNull();
-    expect(h.queried.filter((t) => t === "mp_config_responses")).toHaveLength(1);
+    expect(h.filters).not.toContain("mp_config_responses.paired_build_id");
+    expect(h.filters.filter((f) => f === "mp_config_responses.id")).toHaveLength(2);
     expect(h.queried).not.toContain("result_bolster_filling_placements");
   });
 });

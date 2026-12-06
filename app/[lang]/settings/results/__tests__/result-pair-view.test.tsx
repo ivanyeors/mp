@@ -6,7 +6,18 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ResultDetailInitialData } from "../[id]/result-detail-client";
 
-const h = vi.hoisted(() => ({ id: "b1" }));
+const h = vi.hoisted(() => ({ id: "b1", dock: [] as Array<{ id: string; onClick: () => void }> }));
+vi.mock("@/components/ui/page-dock-actions", () => ({
+  useMobileDockActions: (actions: Array<{ id: string; onClick: () => void }>) => {
+    h.dock = actions;
+  },
+}));
+vi.mock("@/lib/supabase/client", () => {
+  const q: Record<string, unknown> = {};
+  for (const m of ["from", "select", "or", "eq", "order"]) q[m] = () => q;
+  q.then = (resolve: (v: unknown) => unknown) => resolve({ data: [], error: null });
+  return { supabaseClient: q };
+});
 vi.mock("sonner", () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
 vi.mock("next/navigation", () => ({
   useParams: () => ({ lang: "en-US", id: h.id }),
@@ -28,16 +39,21 @@ const baseRow = {
   order_id: null,
 };
 
-function bolsterPage(heightCm: number | null, paired: boolean): ResultDetailInitialData {
+function bolsterPage(
+  heightCm: number | null,
+  paired: boolean,
+  opts: { status?: string | null; orderSynced?: boolean } = {},
+): ResultDetailInitialData {
   return {
     detail: {
       ok: true,
       response: {
         ...baseRow,
         id: BOLSTER,
-        data: (heightCm != null ? { height_cm: heightCm, sleep_position: "side" } : {}) as never,
-        status: "cancelled",
-        product_type: "bolster",
+        data: (heightCm != null ? { height_cm: heightCm, sleep_position: "side", notes: "Keep" } : { notes: "Keep" }) as never,
+        status: opts.status === undefined ? "cancelled" : opts.status,
+        product_type: opts.orderSynced ? null : "bolster",
+        source: opts.orderSynced ? "online_bolster_customization" : "online_purchase",
         suggested_length: "medium",
         paired_build_id: paired ? ANCHOR : null,
       },
@@ -105,6 +121,7 @@ let host: HTMLElement;
 
 beforeEach(() => {
   window.localStorage.clear();
+  h.dock = [];
   fetchMock = vi.fn(async () => ({ ok: true, status: 200, json: async () => ({}) }));
   vi.stubGlobal("fetch", fetchMock);
 });
@@ -151,7 +168,7 @@ describe("an Mbolster's page", () => {
 });
 
 describe("a Paired build's pages", () => {
-  it("shows the companion the anchor's answers read-only, and Save does not send them", async () => {
+  it("shows the companion the anchor's answers read-only, with a link to edit them there", async () => {
     await mount(BOLSTER, bolsterPage(170, true));
     expect(text()).toContain("These are the Mpillow's answers");
     expect(text()).toContain("Mei Lin Tan");
@@ -163,16 +180,7 @@ describe("a Paired build's pages", () => {
     const other = host.querySelector<HTMLAnchorElement>("nav[aria-label='Paired build'] a");
     expect(other?.textContent).toContain("Mpillow");
     expect(other?.getAttribute("href")).toContain(`/settings/results/${ANCHOR}`);
-
-    await act(async () => button("Save")!.click());
-    const post = fetchMock.mock.calls.find((c) => (c[1] as RequestInit | undefined)?.method === "POST");
-    expect(post).toBeDefined();
-    const body = String((post![1] as RequestInit).body);
-    expect(JSON.parse(body).id).toBe(BOLSTER);
-    expect(body).not.toContain("Mei Lin Tan");
-    expect(body).not.toContain("43.18");
   });
-
   it("shows the anchor its Mbolster's summary with height, without leaving the page", async () => {
     await mount(ANCHOR, anchorPage());
     expect(host.querySelector("[aria-current='page']")?.textContent).toContain("Mpillow");
@@ -181,5 +189,65 @@ describe("a Paired build's pages", () => {
       expect(text()).toContain(s);
     }
     expect(text()).not.toContain("Open the Mbolster");
+  });
+});
+
+const posts = () =>
+  fetchMock.mock.calls.filter(
+    (c) => String(c[0]) === "/api/mp-config/responses" && (c[1] as RequestInit | undefined)?.method === "POST",
+  );
+
+async function pressEverySave() {
+  for (const b of [...host.querySelectorAll("button")].filter((b) => b.textContent?.trim() === "Save")) {
+    await act(async () => b.click());
+  }
+  for (const action of h.dock.filter((a) => a.id === "save")) {
+    await act(async () => action.onClick());
+  }
+}
+
+describe("Save on an Mbolster's page", () => {
+  it.each([
+    ["an unpaired Mbolster", bolsterPage(170, false, { status: "held" })],
+    ["a paired Mbolster", bolsterPage(170, true, { status: "held" })],
+    ["a shop-order Mbolster", bolsterPage(165, false, { status: null, orderSynced: true })],
+  ])("offers no measurements Save on %s, on desktop or in the phone dock", async (_name, page) => {
+    await mount(BOLSTER, page);
+    expect(button("Save")).toBeUndefined();
+    expect(h.dock.map((a) => a.id)).not.toContain("save");
+    await pressEverySave();
+    expect(posts()).toHaveLength(0);
+  });
+
+  it("still saves an Mpillow's measurements, so the check above can see a Save", async () => {
+    await mount(ANCHOR, anchorPage());
+    expect(button("Save")).toBeDefined();
+    expect(h.dock.map((a) => a.id)).toContain("save");
+    await pressEverySave();
+    expect(posts().length).toBeGreaterThan(0);
+  });
+
+  it("keeps Save assignment on a held Mbolster", async () => {
+    await mount(BOLSTER, bolsterPage(170, false, { status: "held" }));
+    expect(button("Save assignment")).toBeDefined();
+  });
+});
+
+describe("Mbolster page layout", () => {
+  it("shows the Mbolster answers above the Assignment card", async () => {
+    await mount(BOLSTER, bolsterPage(170, true, { status: "held" }));
+    const all = text();
+    expect(all.indexOf("Mbolster answers")).toBeGreaterThan(-1);
+    expect(all.indexOf("Mbolster answers")).toBeLessThan(all.indexOf("Assignment"));
+    expect(all.indexOf("Mbolster answers")).toBeLessThan(all.indexOf("These are the Mpillow's answers"));
+  });
+
+  it("treats a shop-order Mbolster as an Mbolster: badge, answers and its own suggestion", async () => {
+    await mount(BOLSTER, bolsterPage(165, false, { status: null, orderSynced: true }));
+    expect(host.querySelector("h1")?.parentElement?.textContent).toContain("Mbolster");
+    expect(text()).toContain("Mbolster answers");
+    expect(text()).toContain("165 cm");
+    expect(text()).not.toContain("No suggestion");
+    expect(text()).not.toContain("Shoulder length");
   });
 });

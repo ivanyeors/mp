@@ -42,8 +42,8 @@ import {
   PairSwitcher,
   ProductBadge,
 } from "./result-pair-view";
+import { isMbolsterResult } from "@/lib/results/product-kind";
 import {
-  measurementsSaveBody,
   productBadge,
   type BolsterAnswers,
   type PairedSummary,
@@ -473,6 +473,7 @@ export default function ResultDetailPage({
   }, [id]);
 
   const productType = row?.product_type === "bolster" ? "bolster" : "pillow";
+  const isBolster = row ? isMbolsterResult(row) : false;
   const sizeKey = productType === "bolster" ? assignLength : assignSize;
   const mixMode = row ? fillingMixMode(row) : "view";
   const canEditMix = mixMode !== "view";
@@ -967,11 +968,10 @@ export default function ResultDetailPage({
       const res = await fetch("/api/mp-config/responses", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(
-          measurementsSaveBody({ ...(row ?? {}), id }, draft, (data) =>
-            normalizeMeasurement(data as Partial<MeasurementData> | null),
-          ),
-        ),
+        body: JSON.stringify({
+          id,
+          data: draft,
+        }),
       });
       const payload = await res.json().catch(() => null);
       if (!res.ok) throw new Error(payload?.error ?? "Couldn't save.");
@@ -982,7 +982,7 @@ export default function ResultDetailPage({
     } finally {
       setSaving(false);
     }
-  }, [draft, id, load, row]);
+  }, [draft, id, load]);
 
   const deleteRow = useCallback(async () => {
     if (!id) return;
@@ -1055,11 +1055,11 @@ export default function ResultDetailPage({
         active: cancelDialogOpen,
       });
     }
-    if (row) {
+    if (row && !isBolster) {
       actions.push({ id: "save", title: saving ? "Saving…" : "Save", icon: Save, onClick: () => void save() });
     }
     return actions;
-  }, [canCancel, canReconfigure, cancelDialogOpen, router, row, save, saving, to]);
+  }, [canCancel, canReconfigure, cancelDialogOpen, isBolster, router, row, save, saving, to]);
   useMobileDockActions(dockActions);
 
   if (loading) {
@@ -1447,19 +1447,21 @@ export default function ResultDetailPage({
               {cancelling ? "Cancelling…" : "Cancel result"}
             </Button>
           )}
-          <Button
-            className={cn(pageActionWideClassName, pageActionDockedClassName)}
-            onClick={save}
-            disabled={saving || deleting}
-          >
-            {saving ? "Saving…" : "Save"}
-          </Button>
+          {isBolster ? null : (
+            <Button
+              className={cn(pageActionWideClassName, pageActionDockedClassName)}
+              onClick={save}
+              disabled={saving || deleting}
+            >
+              {saving ? "Saving…" : "Save"}
+            </Button>
+          )}
         </PageActions>
       </div>
 
       {paired ? (
         <PairSwitcher
-          selfIsBolster={productType === "bolster"}
+          selfIsBolster={isBolster}
           selfStatus={row.status}
           partnerId={paired.id}
           partnerStatus={paired.status}
@@ -1478,6 +1480,24 @@ export default function ResultDetailPage({
         <MbolsterSummaryCard summary={paired} href={(rid) => to(`/settings/results/${rid}`)} />
       ) : paired?.role === "anchor" ? (
         <MpillowSummaryCard summary={paired} href={(rid) => to(`/settings/results/${rid}`)} />
+      ) : null}
+
+      {isBolster ? (
+        <BolsterAnswersCard
+          answers={bolsterAnswers ?? { height_cm: null, sleep_position: null, band: null, length: null, basis: null }}
+          actions={
+            <PageActions className="max-md:hidden">
+              <Button
+                variant="destructive"
+                className={pageActionClassName}
+                onClick={deleteRow}
+                disabled={deleting || saving}
+              >
+                {deleting ? "Deleting…" : "Delete"}
+              </Button>
+            </PageActions>
+          }
+        />
       ) : null}
 
       {cancelDialogOpen && (
@@ -1926,27 +1946,10 @@ export default function ResultDetailPage({
         </Card>
       )}
 
-      {productType === "bolster" ? (
-        <>
-          <BolsterAnswersCard
-            answers={bolsterAnswers ?? { height_cm: null, sleep_position: null, band: null, length: null, basis: null }}
-            actions={
-              <PageActions className="max-md:hidden">
-                <Button
-                  variant="destructive"
-                  className={pageActionClassName}
-                  onClick={deleteRow}
-                  disabled={deleting || saving}
-                >
-                  {deleting ? "Deleting…" : "Delete"}
-                </Button>
-              </PageActions>
-            }
-          />
-          {paired?.role === "anchor" ? (
-            <AnchorAnswersCard answers={paired.answers} anchorHref={to(`/settings/results/${paired.id}`)} />
-          ) : null}
-        </>
+      {isBolster ? (
+        paired?.role === "anchor" ? (
+          <AnchorAnswersCard answers={paired.answers} anchorHref={to(`/settings/results/${paired.id}`)} />
+        ) : null
       ) : (
         <ResultMeasurementsCard
           draft={draft}
@@ -1967,13 +1970,17 @@ export default function ResultDetailPage({
             <div className="flex items-center gap-1.5">
               <h2>Suggestion</h2>
               <InfoTip label="About the suggestion">
-                <p>Worked out from the current inventory and BOM.</p>
+                <p>
+                  {isBolster
+                    ? "Worked out from the customer's height when they chose their Mbolster."
+                    : "Worked out from the current inventory and BOM."}
+                </p>
               </InfoTip>
             </div>
           </div>
         </div>
 
-        {productType === "bolster" ? (
+        {isBolster ? (
           bolsterAnswers?.length ? (
             <Card className="p-4 space-y-3">
               <div className={valueTileClassName}>

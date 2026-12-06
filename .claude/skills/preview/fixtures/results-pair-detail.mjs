@@ -5,6 +5,8 @@
 const ANCHOR = "00000000-0000-4000-b2d3-000000000001";
 const COMPANION = "00000000-0000-4000-b2d3-000000000002";
 const LONE_BOLSTER = "00000000-0000-4000-b2d3-000000000003";
+const ORDER_BOLSTER = "00000000-0000-4000-b2d3-000000000004";
+const ORDER_BOLSTER_ORDER = "00000000-0000-4000-b2d3-0000000000a4";
 const BOLSTER_TEMPLATE = 9031;
 
 const mbolsterRecord = {
@@ -118,6 +120,48 @@ export default function resultsPairDetail({ now }) {
           currency: "SGD",
           created_at: at(30),
           updated_at: at(30),
+        },
+        {
+          // Synced from a shop order: no product_type, height kept as a cm string.
+          id: ORDER_BOLSTER,
+          data: {
+            name: "Farah Aziz",
+            gender: "",
+            ageGroup: "",
+            bloodPressureLevel: "",
+            earDiscomfortSideSleep: "",
+            bedFirmness: "",
+            acidReflux: "",
+            shoulderLength: "",
+            neckToBack: "",
+            headToBack: "",
+            neckLength: "",
+            height: "158",
+            sleep_position: "back",
+            online_recommended_size: "M",
+            bolster_variant: "medium",
+            cover_variant: "",
+            case_variant: "Camel",
+            component_summary: "",
+          },
+          is_final: true,
+          source: "online_bolster_customization",
+          order_id: ORDER_BOLSTER_ORDER,
+          created_at: at(24 * 8),
+          updated_at: at(24 * 8),
+        },
+      ],
+      orders: [
+        {
+          id: ORDER_BOLSTER_ORDER,
+          order_number: "MP-20261128-0031",
+          status: "paid",
+          total: 190,
+          currency: "SGD",
+          paid_at: at(24 * 8),
+          customer_email: "farah.aziz@example.com",
+          created_at: at(24 * 8),
+          updated_at: at(24 * 8),
         },
       ],
       result_bolster_filling_placements: [

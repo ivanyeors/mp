@@ -1,4 +1,5 @@
-import { parseRecommendationRecord, plainLanguageWhy } from "@/lib/rules-engine";
+import { bolsterSizeToLength, parseRecommendationRecord, plainLanguageWhy } from "@/lib/rules-engine";
+import { isMbolsterResult } from "@/lib/results/product-kind";
 
 export type BolsterAnswers = {
   height_cm: number | null;
@@ -32,8 +33,9 @@ export type PairedMpillowSummary = {
 export type PairedSummary = PairedMbolsterSummary | PairedMpillowSummary;
 
 export function storedHeightCm(data: unknown): number | null {
-  const raw = (data as { height_cm?: unknown } | null)?.height_cm;
-  if (raw == null || raw === "") return null;
+  const stored = data as { height_cm?: unknown; height?: unknown } | null;
+  const raw = stored?.height_cm ?? stored?.height;
+  if (raw == null || (typeof raw === "string" && raw.trim() === "")) return null;
   const n = Number(raw);
   return Number.isFinite(n) && n > 0 ? n : null;
 }
@@ -47,35 +49,28 @@ export function bolsterAnswersOf(row: {
   const sleep = typeof data.sleep_position === "string" && data.sleep_position.trim() ? data.sleep_position : null;
   const record = parseRecommendationRecord(row.recommendation_record ?? null);
   const bandStep = record?.trace?.find((s) => s.detail?.startsWith("band:"));
+  const orderedSize =
+    typeof data.online_recommended_size === "string" && data.online_recommended_size
+      ? String(bolsterSizeToLength(data.online_recommended_size))
+      : null;
   return {
     height_cm: storedHeightCm(data),
     sleep_position: sleep,
     band: bandStep?.detail ? bandStep.detail.slice("band:".length) : null,
-    length: row.suggested_length ?? (record?.size ? String(record.size) : null),
+    length: row.suggested_length ?? (record?.size ? String(record.size) : orderedSize),
     basis: record?.size ? plainLanguageWhy(record, { sleep_position: sleep }) : null,
   };
 }
 
 export function productBadge(row: {
   product_type?: string | null;
+  source?: string | null;
   assigned_tier?: string | null;
   suggested_tier?: string | null;
 }): string {
-  if (row.product_type === "bolster") return "Mbolster";
+  if (isMbolsterResult(row)) return "Mbolster";
   const tier = row.assigned_tier ?? row.suggested_tier;
   if (tier === "premium") return "Mpillow Premium";
   if (tier === "basic") return "Mpillow Basic";
   return "Mpillow";
-}
-
-export function isPairCompanion(row: { id: string; paired_build_id?: string | null }): boolean {
-  return row.paired_build_id != null && row.paired_build_id !== row.id;
-}
-
-export function measurementsSaveBody<D>(
-  row: { id: string; paired_build_id?: string | null; data?: unknown },
-  draft: D,
-  ownAnswers: (data: unknown) => D,
-): { id: string; data: D } {
-  return { id: row.id, data: isPairCompanion(row) ? ownAnswers(row.data ?? null) : draft };
 }

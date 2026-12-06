@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vitest";
 
-import { measurementsSaveBody, productBadge } from "../admin/detail-pair";
+import { bolsterAnswersOf, productBadge, storedHeightCm } from "../admin/detail-pair";
 import { formatHeight } from "../measurement-units";
+import { isMbolsterResult } from "../product-kind";
+import { productLabel } from "../queue-pairs";
+
+const orderSynced = { product_type: null, source: "online_bolster_customization" };
 
 describe("height in the unit toggle", () => {
   it("shows cm as stored and inches as feet and inches", () => {
@@ -12,9 +16,26 @@ describe("height in the unit toggle", () => {
   });
 });
 
+describe("is this Result an Mbolster", () => {
+  it("knows one held as a bolster and one synced from a shop order", () => {
+    expect(isMbolsterResult({ product_type: "bolster" })).toBe(true);
+    expect(isMbolsterResult(orderSynced)).toBe(true);
+    expect(isMbolsterResult({ product_type: "pillow", source: "online_customization" })).toBe(false);
+    expect(isMbolsterResult({ product_type: null, source: "manual" })).toBe(false);
+  });
+
+  it("gives the list and the detail page the same name", () => {
+    for (const row of [{ product_type: "bolster" }, orderSynced, { product_type: "pillow" }, { product_type: null }]) {
+      expect(productBadge(row).startsWith(productLabel(row))).toBe(true);
+    }
+    expect(productLabel(orderSynced)).toBe("Mbolster");
+  });
+});
+
 describe("product badge", () => {
   it("names the product, with the tier when known", () => {
     expect(productBadge({ product_type: "bolster", suggested_tier: "premium" })).toBe("Mbolster");
+    expect(productBadge(orderSynced)).toBe("Mbolster");
     expect(productBadge({ product_type: "pillow", suggested_tier: "premium" })).toBe("Mpillow Premium");
     expect(productBadge({ product_type: "pillow", suggested_tier: "premium", assigned_tier: "basic" })).toBe(
       "Mpillow Basic",
@@ -23,18 +44,26 @@ describe("product badge", () => {
   });
 });
 
-describe("saving a Result's customer details", () => {
-  const own = (data: unknown) => ({ name: String((data as { name?: string } | null)?.name ?? "") });
-
-  it("sends the draft for an Mpillow", () => {
-    const row = { id: "a", paired_build_id: "a", data: { name: "Old" } };
-    expect(measurementsSaveBody(row, { name: "New" }, own)).toEqual({ id: "a", data: { name: "New" } });
+describe("stored height", () => {
+  it("reads height_cm from hold and the cm string an order sync keeps as height", () => {
+    expect(storedHeightCm({ height_cm: 172 })).toBe(172);
+    expect(storedHeightCm({ height: "165" })).toBe(165);
+    expect(storedHeightCm({ height: " 158.5 " })).toBe(158.5);
+    expect(storedHeightCm({ height_cm: 172, height: "165" })).toBe(172);
   });
 
-  it("never sends the anchor's answers onto a companion", () => {
-    const row = { id: "b", paired_build_id: "a", data: { height_cm: 170 } };
-    const body = measurementsSaveBody(row, { name: "Mei Lin Tan" }, own);
-    expect(body).toEqual({ id: "b", data: { name: "" } });
-    expect(JSON.stringify(body)).not.toContain("Mei Lin Tan");
+  it("treats a blank, zero or non-numeric height as not recorded", () => {
+    for (const data of [{}, null, { height: "" }, { height: "0" }, { height: "5ft 7" }, { height_cm: "abc" }]) {
+      expect(storedHeightCm(data)).toBeNull();
+    }
+  });
+
+  it("takes an order-synced Mbolster's length from the size the order recommended", () => {
+    const answers = bolsterAnswersOf({
+      data: { height: "165", sleep_position: "side", online_recommended_size: "M" },
+      recommendation_record: null,
+      suggested_length: null,
+    });
+    expect(answers).toEqual({ height_cm: 165, sleep_position: "side", band: null, length: "medium", basis: null });
   });
 });

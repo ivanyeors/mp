@@ -10,6 +10,7 @@ import {
   type PairedSummary,
 } from "@/lib/results/admin/detail-pair";
 import { pickPartner } from "@/lib/results/paired-build";
+import { isMbolsterResult } from "@/lib/results/product-kind";
 import {
   inputsFromMpConfigData,
   recommendWithEngine,
@@ -156,7 +157,7 @@ export async function loadMpConfigResponseDetail(
   const paired = await loadPairedSummary(admin, responseRow);
   const paired_result_id = paired?.id ?? null;
 
-  if (responseRow.product_type === "bolster") {
+  if (isMbolsterResult(responseRow)) {
     return {
       status: 200,
       body: {
