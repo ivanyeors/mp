@@ -116,3 +116,61 @@ describe("POST /api/mp-config/responses keeps the sleep answers", () => {
     expect(writtenData()).toMatchObject({ sleepPositionType: [], usesBolster: "" });
   });
 });
+
+const STORED_DEFAULTED = {
+  name: "Ada",
+  gender: "female",
+  ageGroup: "30-39",
+  bloodPressureLevel: "normal",
+  earDiscomfortSideSleep: "yes",
+  bedFirmness: "firm",
+  acidReflux: "no",
+  shoulderLength: "40",
+  neckToBack: "10",
+  headToBack: "20",
+  neckLength: "8",
+  notes: "Wakes with a stiff neck; prefers a low loft.",
+};
+
+describe("POST /api/mp-config/responses keeps what a save does not send", () => {
+  it("keeps the customer's notes through a Staff measurements save without notes", async () => {
+    h.maybeSingle.mockResolvedValue({ data: { status: "held", data: { ...STORED_DEFAULTED } }, error: null });
+    const res = await post({ name: "Ada", shoulderLength: "41" });
+    expect(res.status).toBe(200);
+    expect(writtenData().notes).toBe(STORED_DEFAULTED.notes);
+  });
+
+  it.each(Object.keys(STORED_DEFAULTED).filter((k) => k !== "shoulderLength"))(
+    "keeps stored %s when the save does not send it",
+    async (key) => {
+      h.maybeSingle.mockResolvedValue({ data: { status: "held", data: { ...STORED_DEFAULTED } }, error: null });
+      expect((await post({ shoulderLength: "41" })).status).toBe(200);
+      expect(writtenData()[key]).toBe(STORED_DEFAULTED[key as keyof typeof STORED_DEFAULTED]);
+    },
+  );
+
+  it("clears the notes when the save sends them empty", async () => {
+    h.maybeSingle.mockResolvedValue({ data: { status: "held", data: { ...STORED_DEFAULTED } }, error: null });
+    expect((await post({ notes: "", gender: "" })).status).toBe(200);
+    expect(writtenData()).toMatchObject({ notes: "", gender: "", name: "Ada" });
+  });
+
+  it("creates a new Result with every default filled in, as before", async () => {
+    h.maybeSingle.mockResolvedValue({ data: null, error: null });
+    expect((await post({ name: "Robin" })).status).toBe(200);
+    expect(writtenData()).toEqual({
+      name: "Robin",
+      gender: "",
+      ageGroup: "",
+      bloodPressureLevel: "",
+      earDiscomfortSideSleep: "",
+      bedFirmness: "",
+      acidReflux: "",
+      shoulderLength: "",
+      neckToBack: "",
+      headToBack: "",
+      neckLength: "",
+      notes: "",
+    });
+  });
+});

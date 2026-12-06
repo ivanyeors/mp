@@ -210,6 +210,12 @@ const MeasurementSchema = z.object({
   pillowFor: z.enum(["self", "other"]).optional(),
 });
 
+function keysTheCallerSent<T extends object>(parsedData: T, sentData: object): Partial<T> {
+  return Object.fromEntries(
+    Object.entries(parsedData).filter(([key]) => Object.hasOwn(sentData, key)),
+  ) as Partial<T>;
+}
+
 const MeasuredBySchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("by_user") }),
   z.object({ type: z.literal("staff"), staffId: z.string().uuid() }),
@@ -319,7 +325,7 @@ export async function POST(req: Request) {
       ? (existing.data as Record<string, unknown>)
       : null;
   const data: Record<string, unknown> = storedData
-    ? { ...storedData, ...parsed.data.data }
+    ? { ...storedData, ...keysTheCallerSent(parsed.data.data, (body as { data: object }).data) }
     : parsed.data.data;
   row.data = data;
 
