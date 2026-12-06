@@ -104,7 +104,9 @@ export function createGa4Client(
       const total = first.rowCount ?? rows.length;
       while (rows.length < total) {
         const next = await page(query, rows.length);
-        if (!next.rows?.length) break;
+        if (!next.rows?.length) {
+          throw new Error(`GA4 Data API returned ${rows.length} of ${total} rows`);
+        }
         rows.push(...next.rows);
       }
       return { ...first, rows, rowCount: total };

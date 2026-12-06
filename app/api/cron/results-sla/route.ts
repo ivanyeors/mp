@@ -414,8 +414,8 @@ export async function GET(req: Request) {
     adSpendIngest = await runAdSpendIngestFromEnv(admin, now);
   } catch (e) {
     adSpendIngest = { ok: false, error: e instanceof Error ? e.message : "ad spend ingest failed" };
-    console.error("results-sla: Google Ads spend import failed:", adSpendIngest.error);
   }
+  if (!adSpendIngest.ok) console.error("results-sla: Google Ads spend import failed:", adSpendIngest.error);
 
   let preOrderRestock:
     | Awaited<ReturnType<typeof runPreOrderRestockNotices>>

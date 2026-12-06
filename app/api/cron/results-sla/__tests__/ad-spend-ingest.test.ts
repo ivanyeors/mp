@@ -67,6 +67,16 @@ describe("the Google Ads spend import in the daily cron", () => {
     expect(body.crmTelegram).toEqual({ ok: true });
   });
 
+  it("logs a failure it reports without throwing, such as a property not on Singapore time", async () => {
+    const refused = { ok: false, error: "GA4 property time zone is America/Los_Angeles; set it to Asia/Singapore" };
+    h.adSpend.mockResolvedValue(refused);
+    const { status, body } = await tick();
+    expect(status).toBe(200);
+    expect(body.adSpendIngest).toEqual(refused);
+    expect(console.error).toHaveBeenCalledWith("results-sla: Google Ads spend import failed:", refused.error);
+    expect(h.crmTelegram).toHaveBeenCalledOnce();
+  });
+
   it("still runs when the Search Console import before it fails", async () => {
     h.gsc.mockRejectedValue(new Error("Search Console 500"));
     h.adSpend.mockResolvedValue({ ok: true, rows: 4 });

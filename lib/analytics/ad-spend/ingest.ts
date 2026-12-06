@@ -40,8 +40,10 @@ export type AdSpendRow = {
 export type AdSpendStore = {
   latestDate(platform: AdPlatform): Promise<string | null>;
   upsert(rows: AdSpendRow[]): Promise<void>;
-  removeStale(platform: AdPlatform, dates: string[], fetchedBefore: string): Promise<void>;
+  removeStale(platform: AdPlatform, kept: Pick<AdSpendRow, "spend_date" | "campaign_id">[]): Promise<void>;
 };
+
+export const SG_TIME_ZONE = "Asia/Singapore";
 
 export type AdSpendIngestSummary = {
   ok: true;
@@ -74,6 +76,7 @@ function columnIndex(headers: { name: string }[] | undefined, name: string): num
 }
 
 export function parseAdSpendReport(report: Ga4Report, fetchedAt: string): AdSpendRow[] {
+  if (!report.rows?.length) return [];
   const currency = report.metadata?.currencyCode ?? "";
   if (!CURRENCY.test(currency)) throw new Error(`GA4 report currency "${currency}" is not an ISO 4217 code`);
 
@@ -133,16 +136,20 @@ export async function runAdSpendIngest(
   store: AdSpendStore,
   client: Ga4Client,
   opts: { today: string; now: string },
-): Promise<AdSpendIngestSummary> {
+): Promise<AdSpendIngestSummary | { ok: false; error: string }> {
   const window = planAdSpendWindow(await store.latestDate(GOOGLE_PLATFORM), opts.today);
   const report = await client.runReport({
     ...window,
     dimensions: AD_SPEND_DIMENSIONS,
     metrics: AD_SPEND_METRICS,
   });
+  const timeZone = report.metadata?.timeZone;
+  if (timeZone !== undefined ? timeZone !== SG_TIME_ZONE : (report.rows?.length ?? 0) > 0) {
+    return { ok: false, error: `GA4 property time zone is ${timeZone ?? "not reported"}; set it to ${SG_TIME_ZONE}` };
+  }
   const rows = parseAdSpendReport(report, opts.now);
   await store.upsert(rows);
-  await store.removeStale(GOOGLE_PLATFORM, [...new Set(rows.map((r) => r.spend_date))], opts.now);
+  await store.removeStale(GOOGLE_PLATFORM, rows);
   return {
     ok: true,
     ...window,
@@ -153,6 +160,10 @@ export async function runAdSpendIngest(
 }
 
 const UPSERT_BATCH = 1000;
+
+function postgrestList(values: string[]): string {
+  return `(${values.map((v) => `"${v.replace(/[\\"]/g, (c) => `\\${c}`)}"`).join(",")})`;
+}
 
 export function createSupabaseAdSpendStore(admin: SupabaseClient): AdSpendStore {
   return {
@@ -175,15 +186,18 @@ export function createSupabaseAdSpendStore(admin: SupabaseClient): AdSpendStore 
         if (error) throw new Error(`${AD_SPEND_TABLE} upsert: ${error.message}`);
       }
     },
-    async removeStale(platform, dates, fetchedBefore) {
-      if (dates.length === 0) return;
-      const { error } = await admin
-        .from(AD_SPEND_TABLE)
-        .delete()
-        .eq("platform", platform)
-        .in("spend_date", dates)
-        .lt("fetched_at", fetchedBefore);
-      if (error) throw new Error(`${AD_SPEND_TABLE} remove stale: ${error.message}`);
+    async removeStale(platform, kept) {
+      const keptByDay = new Map<string, string[]>();
+      for (const r of kept) keptByDay.set(r.spend_date, [...(keptByDay.get(r.spend_date) ?? []), r.campaign_id]);
+      for (const [day, ids] of keptByDay) {
+        const { error } = await admin
+          .from(AD_SPEND_TABLE)
+          .delete()
+          .eq("platform", platform)
+          .eq("spend_date", day)
+          .not("campaign_id", "in", postgrestList(ids));
+        if (error) throw new Error(`${AD_SPEND_TABLE} remove stale: ${error.message}`);
+      }
     },
   };
 }
@@ -191,7 +205,7 @@ export function createSupabaseAdSpendStore(admin: SupabaseClient): AdSpendStore 
 export async function runAdSpendIngestFromEnv(
   admin: SupabaseClient,
   now: Date = new Date(),
-): Promise<AdSpendIngestSummary | { ok: true; skipped: "not configured" }> {
+): Promise<AdSpendIngestSummary | { ok: false; error: string } | { ok: true; skipped: "not configured" }> {
   const config = getGa4Config();
   if (!config) return { ok: true, skipped: "not configured" };
   return runAdSpendIngest(createSupabaseAdSpendStore(admin), createGa4Client(config), {
