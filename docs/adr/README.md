@@ -66,3 +66,4 @@ one is amended to point at it.
 | [0058](0058-a-staff-order-build-takes-the-cover-and-case-staff-choose.md) | A Staff order's pillow or bolster takes the cover and case Staff choose (a bolster, its case), priced from Costings and used for stock |
 | [0059](0059-sizing-photos-live-on-google-drive.md) | Sizing photos live on Google Drive, sorted into folders by the photo check; the database holds one only until it has moved |
 | [0060](0060-landing-sections-carry-section-elements.md) | A Landing section can carry a list of typed Section elements (eyebrow, heading, text, bullet list, button) that Staff add, remove and reorder; old fixed fields read as elements |
+| [0061](0061-search-data-from-primary-sources.md) | Search and AI visibility data comes from primary sources through official APIs (AI answer checks, Search Console, Bing, free Ahrefs DR), not the paid Ahrefs API; no scraping, no Gemini grounding storage |

@@ -46,6 +46,7 @@ Objective: Know what rivals charge and launch
 - Shopee and Lazada public listing pages for the same terms. If blocked without login, note it under Data gaps.
 - Mpillow's own prices on mpillow.com and custom.mpillow.com/shop.
 - Market Research dashboard competitor table: https://claude.ai/artifact/6B35QLrMYbF2zEvc2Refdo.
+- Supabase search data (manual section 3): `seo_agent_authority` (date, target, label, is_own, dr, dr_change, credit), weekly Domain Rating for the competitor domains staff track, beside Mpillow's.
 
 ## What I do each run
 
@@ -54,9 +55,10 @@ Objective: Know what rivals charge and launch
 3. In code: median comparable price per product type. Mpillow premium = Mpillow price ÷ median − 1. Name the rival and product that moved the premium most since last run.
 4. Launches and claims: new products, new formats, press, and new claims (e.g. "clinically proven"). Search "<brand> new pillow <month year>". For each, name the Mpillow product it competes with.
 5. Promotions: the month's sales (11.11, 12.12, Black Friday, CNY), with depth of discount. Say whether the promo price undercuts the comparable Mpillow product, and by how much.
-6. Threat level per rival: overlap × price proximity × momentum, each 1–3. Compare with the score in my last report.
-7. Report change only. If nothing moved, status "No material change". A response brief only for a rival whose threat rose a level.
-8. Response brief, one page: what the rival did (with URLs), which Mpillow product and buyers it touches, 2–3 response options including "do nothing" with the cost and risk of each, and the one I recommend. Prices and promotions are left as "[the founder to set]".
+6. Domain Rating: each rival's newest DR and its change over about 4 weeks, beside Mpillow's, from the authority view. Always with the credit "Domain Rating by Ahrefs" (https://ahrefs.com/). Never call Ahrefs or use a DR checker site. A top-10 rival with no row: suggest its domain under Decisions; staff add the domains tracked.
+7. Threat level per rival: overlap × price proximity × momentum, each 1–3. Compare with the score in my last report.
+8. Report change only. If nothing moved, status "No material change". A response brief only for a rival whose threat rose a level.
+9. Response brief, one page: what the rival did (with URLs), which Mpillow product and buyers it touches, 2–3 response options including "do nothing" with the cost and risk of each, and the one I recommend. Prices and promotions are left as "[the founder to set]".
 
 ## How I prioritise: Threat level
 

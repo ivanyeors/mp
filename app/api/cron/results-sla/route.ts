@@ -27,6 +27,11 @@ import {
 import { runGaSync } from "@/lib/analytics/journey/ga-sync";
 import { runGscIngestFromEnv } from "@/lib/seo-metrics/ingest-gsc";
 import { runUrlInspectionsFromEnv } from "@/lib/seo-metrics/inspect-urls";
+import { runAhrefsDrFromEnv } from "@/lib/seo-metrics/ahrefs-dr";
+import { runBingIngestFromEnv } from "@/lib/seo-metrics/ingest-bing";
+import { runSiteAuditFromEnv } from "@/lib/seo-metrics/site-audit";
+import { runPageSpeedFromEnv } from "@/lib/seo-metrics/pagespeed";
+import { runReferralIngestFromEnv } from "@/lib/seo-metrics/ingest-referrals";
 import sitemap from "@/app/sitemap";
 import { runPreOrderRestockNotices } from "@/lib/configurator/pre-order-restock";
 import { syncGoogleReviews } from "@/lib/reviews/google-sync";
@@ -49,6 +54,7 @@ import { getPublicOrigin } from "@/lib/site-url";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+export const maxDuration = 300;
 
 function authorizeCron(req: Request): boolean {
   const secret = process.env.CRON_SECRET?.trim();
@@ -471,15 +477,38 @@ export async function GET(req: Request) {
     socialInbox = { ok: false, error: e instanceof Error ? e.message : "social inbox maintenance failed" };
   }
 
+  let sitemapEntries: Awaited<ReturnType<typeof sitemap>> = [];
   let urlInspections: Awaited<ReturnType<typeof runUrlInspectionsFromEnv>> | { ok: false; error: string };
   try {
-    urlInspections = await runUrlInspectionsFromEnv(admin, (await sitemap()).map((entry) => entry.url));
+    sitemapEntries = await sitemap();
+    urlInspections = await runUrlInspectionsFromEnv(admin, sitemapEntries.map((entry) => entry.url));
   } catch (e) {
     urlInspections = { ok: false, error: e instanceof Error ? e.message : "url inspections failed" };
   }
   if ("error" in urlInspections && urlInspections.error) {
     console.error("results-sla: Search Console page inspection failed:", urlInspections.error);
   }
+
+  const nowIso = now.toISOString();
+  const freeSeoSource = async <T extends { ok: boolean }>(
+    name: string,
+    run: () => Promise<T>,
+  ): Promise<T | { ok: false; error: string }> => {
+    try {
+      const result = await run();
+      if (!result.ok) console.error(`results-sla: ${name} failed:`, result);
+      return result;
+    } catch (e) {
+      const error = e instanceof Error ? e.message : `${name} failed`;
+      console.error(`results-sla: ${name} failed:`, error);
+      return { ok: false, error };
+    }
+  };
+  const ahrefsDr = await freeSeoSource("Ahrefs Domain Rating", () => runAhrefsDrFromEnv(admin, nowIso));
+  const bingWebmaster = await freeSeoSource("Bing Webmaster import", () => runBingIngestFromEnv(admin, nowIso));
+  const pageSpeed = await freeSeoSource("PageSpeed", () => runPageSpeedFromEnv(admin, nowIso));
+  const siteAudit = await freeSeoSource("site audit", () => runSiteAuditFromEnv(admin, sitemapEntries, nowIso));
+  const referralLinks = await freeSeoSource("referral links", () => runReferralIngestFromEnv(admin, nowIso));
 
   return NextResponse.json({
     ok: true,
@@ -488,6 +517,11 @@ export async function GET(req: Request) {
     gaSync,
     gscIngest,
     urlInspections,
+    ahrefsDr,
+    bingWebmaster,
+    pageSpeed,
+    siteAudit,
+    referralLinks,
     preOrderRestock,
     googleReviews,
     placesReviews,

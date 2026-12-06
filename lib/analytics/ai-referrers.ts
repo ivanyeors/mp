@@ -130,7 +130,7 @@ const APP_PLATFORM: Record<string, string> = {
   snapchat: "Snapchat",
 };
 
-const NOT_A_SOURCE = ["mpillow.com", "stripe.com", "paynow.com.sg", "vercel.app", "localhost"];
+export const NOT_A_SOURCE = ["mpillow.com", "stripe.com", "paynow.com.sg", "vercel.app", "localhost"];
 
 const PAID_MEDIUMS = /^(cpc|ppc|paid|paidsearch|paid_search|paid-social|paid_social|paidsocial|display|cpm|cpv|ads?)$/i;
 

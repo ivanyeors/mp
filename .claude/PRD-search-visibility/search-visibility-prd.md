@@ -227,7 +227,7 @@ Assert externally visible behaviour, not implementation.
 ## Out of Scope
 
 - Paid rank trackers / paid AI-visibility tools (Semrush, Ahrefs paid, Profound, Otterly)
-- Querying LLMs directly to measure "share of voice" (costly, non-deterministic; revisit later)
+- Querying LLMs directly to measure "share of voice" (costly, non-deterministic; revisit later). Revisited 2026-12-04: `PRD-own-search-data` slice 02 (AI answer checks through official APIs, capped spend)
 - Paid search / Shopping ads
 - Buying links, sponsored listicles without disclosure, or astroturfed Reddit posts
 - Rewriting all ~90 posts — only consolidation targets are rewritten
