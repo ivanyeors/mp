@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { bolsterAnswersOf, productBadge, storedHeightCm } from "../admin/detail-pair";
+import { bolsterAnswersOf, productBadge, resultBreadcrumbName, storedHeightCm } from "../admin/detail-pair";
 import { formatHeight } from "../measurement-units";
 import { isMbolsterResult } from "../product-kind";
 import { productLabel } from "../queue-pairs";
@@ -65,5 +65,23 @@ describe("stored height", () => {
       suggested_length: null,
     });
     expect(answers).toEqual({ height_cm: 165, sleep_position: "side", band: null, length: "medium", basis: null });
+  });
+});
+
+describe("resultBreadcrumbName", () => {
+  const anchor = (name: unknown) =>
+    ({ role: "anchor", id: "a", status: null, tier: null, size: null, answers: { name } }) as const;
+
+  it("names a paired Mbolster after the customer on its Mpillow", () => {
+    expect(resultBreadcrumbName("", anchor(" Eliza Nguyen "), "MP-1")).toBe("Eliza Nguyen");
+  });
+
+  it("prefers the Result's own name", () => {
+    expect(resultBreadcrumbName("Own Name", anchor("Eliza Nguyen"), null)).toBe("Own Name");
+  });
+
+  it("falls back to the order number, then nothing", () => {
+    expect(resultBreadcrumbName(" ", anchor(42), "MP-1")).toBe("MP-1");
+    expect(resultBreadcrumbName("", null, null)).toBeNull();
   });
 });

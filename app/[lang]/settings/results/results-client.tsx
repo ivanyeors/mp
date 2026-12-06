@@ -1044,7 +1044,7 @@ export default function ResultsPage({
                           <Link
                             key={s.row.id}
                             href={to(`/settings/results/${s.row.id}`)}
-                            className="inline-flex min-h-11 items-center"
+                            className="inline-flex min-h-8 items-center"
                           >
                             {memberBadge(s)}
                           </Link>

@@ -45,6 +45,7 @@ import {
 import { isMbolsterResult } from "@/lib/results/product-kind";
 import {
   productBadge,
+  resultBreadcrumbName,
   type BolsterAnswers,
   type PairedSummary,
 } from "@/lib/results/admin/detail-pair";
@@ -418,7 +419,7 @@ export default function ResultDetailPage({
   const [paymentLink, setPaymentLink] = useState<string | null>(null);
   const [paymentLinkCopied, setPaymentLinkCopied] = useState(false);
 
-  useSettingsBreadcrumbDetail(draft.name.trim() || orderNumber || null);
+  useSettingsBreadcrumbDetail(resultBreadcrumbName(draft.name, paired, orderNumber));
 
   const headerMeta = useMemo(() => {
     if (!row) return null;
@@ -1485,18 +1486,6 @@ export default function ResultDetailPage({
       {isBolster ? (
         <BolsterAnswersCard
           answers={bolsterAnswers ?? { height_cm: null, sleep_position: null, band: null, length: null, basis: null }}
-          actions={
-            <PageActions className="max-md:hidden">
-              <Button
-                variant="destructive"
-                className={pageActionClassName}
-                onClick={deleteRow}
-                disabled={deleting || saving}
-              >
-                {deleting ? "Deleting…" : "Delete"}
-              </Button>
-            </PageActions>
-          }
         />
       ) : null}
 
@@ -2075,7 +2064,10 @@ export default function ResultDetailPage({
 
       <Button
         variant="outline"
-        className="w-full border-destructive/40 text-destructive md:hidden"
+        className={cn(
+          "w-full border-destructive/40 text-destructive",
+          isBolster ? "md:ml-auto md:flex md:w-auto" : "md:hidden",
+        )}
         onClick={deleteRow}
         disabled={deleting || saving}
       >

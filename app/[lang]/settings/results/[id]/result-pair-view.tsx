@@ -166,7 +166,7 @@ export function MpillowSummaryCard({
   );
 }
 
-export function BolsterAnswersCard({ answers, actions }: { answers: BolsterAnswers; actions?: ReactNode }) {
+export function BolsterAnswersCard({ answers }: { answers: BolsterAnswers }) {
   const [unit, setUnit] = useMeasurementUnit();
   return (
     <Card className="space-y-3 p-4">
@@ -188,7 +188,6 @@ export function BolsterAnswersCard({ answers, actions }: { answers: BolsterAnswe
           )}
         </Tile>
       </div>
-      {actions}
     </Card>
   );
 }

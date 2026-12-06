@@ -74,3 +74,13 @@ export function productBadge(row: {
   if (tier === "basic") return "Mpillow Basic";
   return "Mpillow";
 }
+
+export function resultBreadcrumbName(
+  ownName: string,
+  paired: PairedSummary | null,
+  orderNumber: string | null,
+): string | null {
+  const anchorName = paired?.role === "anchor" ? paired.answers.name : null;
+  const pairedName = typeof anchorName === "string" ? anchorName.trim() : "";
+  return ownName.trim() || pairedName || orderNumber || null;
+}
