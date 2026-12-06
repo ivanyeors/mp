@@ -42,11 +42,17 @@ import {
 } from "@/lib/results/result-stage";
 import {
   countBuckets,
+  deleteEffect,
   entryBuckets,
+  entryMatches,
   entryMembers,
   groupPairs,
+  pairDeleteWarning,
   productLabel,
+  queueCsvRows,
+  rowsAfterDelete,
   standsAloneAsCompanion,
+  type OrderFilter,
   type QueueEntry,
 } from "@/lib/results/queue-pairs";
 import { draftProgress, resultSourceKey } from "@/lib/results/draft-progress";
@@ -134,8 +140,6 @@ type ResultsTab = StageBucket;
 type StagedRow = { row: MpConfigResponseRow; stage: ResultStage; stuckReason: StuckReason | null };
 
 type ResultsEntry = QueueEntry<MpConfigResponseRow, StagedRow>;
-
-type OrderFilter = "all" | "has_order" | "no_order" | "mismatch";
 
 const STAGE_BADGE_CLASS: Record<ResultStage, string> = {
   measurement_only: "bg-slate-100 text-slate-700 border-slate-200",
@@ -485,41 +489,21 @@ export default function ResultsPage({
     }));
   }, [rows]);
 
-  const stageById = useMemo(
-    () => new Map(staged.map((s) => [s.row.id, s])),
-    [staged],
-  );
-
   const entries = useMemo(() => groupPairs<MpConfigResponseRow, StagedRow>(staged), [staged]);
+
+  const entryById = useMemo(() => new Map(entries.map((e) => [e.lead.row.id, e])), [entries]);
 
   const bucketCounts = useMemo(() => countBuckets(entries), [entries]);
 
-  const filteredEntries = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    const matchesOrder = (s: StagedRow) => {
-      if (orderFilter === "all") return true;
-      if (orderFilter === "has_order") return Boolean(s.row.order_id);
-      if (orderFilter === "no_order") return !s.row.order_id;
-      return s.stuckReason === "order_mismatch";
-    };
-    const matchesSearch = (s: StagedRow) => {
-      if (!q) return true;
-      const d = s.row.data ?? {};
-      return (
-        s.row.id.toLowerCase().includes(q) ||
-        safeString(d.name).toLowerCase().includes(q) ||
-        safeString(s.row.customer_email).toLowerCase().includes(q) ||
-        safeString(s.row.order_number).toLowerCase().includes(q)
-      );
-    };
-    return entries
-      .filter((e) => entryBuckets(e).has(tab))
-      .filter((e) =>
-        entryMembers(e).some((s) => sourceFilter === "all" || resultSourceKey(s.row) === sourceFilter),
-      )
-      .filter((e) => entryMembers(e).some(matchesOrder))
-      .filter((e) => entryMembers(e).some(matchesSearch));
-  }, [entries, search, tab, sourceFilter, orderFilter]);
+  const filteredEntries = useMemo(
+    () =>
+      entries.filter(
+        (e) =>
+          entryBuckets(e).has(tab) &&
+          entryMatches(e, { search, source: sourceFilter, order: orderFilter }),
+      ),
+    [entries, search, tab, sourceFilter, orderFilter],
+  );
 
   const filtered = useMemo(() => filteredEntries.map((e) => e.lead.row), [filteredEntries]);
 
@@ -617,13 +601,14 @@ export default function ResultsPage({
   );
 
   const deleteRow = useCallback(async (row: MpConfigResponseRow) => {
+    const effect = deleteEffect(entryById.get(row.id) ?? { lead: { row, stage: "closed" }, companion: null });
     setDeleting((prev) => ({ ...prev, [row.id]: true }));
     try {
       const res = await fetch(`/api/mp-config/responses/${encodeURIComponent(row.id)}`, { method: "DELETE" });
       const payload = await res.json().catch(() => null);
       if (!res.ok) throw new Error(payload?.error ?? "Couldn't delete.");
 
-      setRows((prev) => prev.filter((r) => r.id !== row.id));
+      setRows((prev) => rowsAfterDelete(prev, effect));
       setTotalCount((prev) => (typeof prev === "number" ? Math.max(0, prev - 1) : prev));
       toast.success("Deleted");
       setDeleteDialogOpen(false);
@@ -637,12 +622,20 @@ export default function ResultsPage({
         return next;
       });
     }
-  }, []);
+  }, [entryById]);
 
-  const selectedRows = useMemo(
-    () => filtered.filter((r) => selected.has(r.id)),
-    [filtered, selected],
+  const selectedEntries = useMemo(
+    () => filteredEntries.filter((e) => selected.has(e.lead.row.id)),
+    [filteredEntries, selected],
   );
+  const selectedRows = useMemo(() => selectedEntries.map((e) => e.lead.row), [selectedEntries]);
+
+  const deleteWarning = useMemo(() => {
+    const targets = deleteTarget
+      ? [entryById.get(deleteTarget.id) ?? { lead: { row: deleteTarget, stage: "closed" as const }, companion: null }]
+      : selectedEntries;
+    return pairDeleteWarning(targets.map(deleteEffect));
+  }, [deleteTarget, entryById, selectedEntries]);
   const allSelected = filtered.length > 0 && selectedRows.length === filtered.length;
 
   const toggleAll = useCallback(
@@ -692,31 +685,14 @@ export default function ResultsPage({
   }, [selectedRows, deleteRow]);
 
   const exportCsv = useCallback(() => {
-    const csv = rowsToCsv(
-      selectedRows.map((r) => ({
-        id: r.id,
-        updated_at: r.updated_at,
-        name: safeString(r.data?.name) || null,
-        customer_email: r.customer_email,
-        status: r.status,
-        source: r.source,
-        location_id: r.location_id,
-        stage: stageById.get(r.id)?.stage ?? null,
-        order_number: r.order_number,
-        order_status: r.order?.status ?? null,
-        suggested_size: r.suggested_size,
-        suggested_tier: r.suggested_tier,
-        assigned_size: r.assigned_size,
-        assigned_tier: r.assigned_tier,
-      })),
-    );
+    const csv = rowsToCsv(queueCsvRows(selectedEntries));
     const url = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
     const a = document.createElement("a");
     a.href = url;
     a.download = `results-${new Date().toISOString().slice(0, 10)}.csv`;
     a.click();
     URL.revokeObjectURL(url);
-  }, [selectedRows, stageById]);
+  }, [selectedEntries]);
 
   const rowMenu = (row: MpConfigResponseRow, isDeleting: boolean) => (
     <DropdownMenu>
@@ -826,8 +802,13 @@ export default function ResultsPage({
       >
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>{deleteTarget ? "Delete result?" : `Delete ${selectedRows.length} result(s)?`}</DialogTitle>
+            <DialogTitle>{deleteTarget
+                ? deleteWarning
+                  ? "Delete the Mpillow and cancel its Mbolster?"
+                  : "Delete result?"
+                : `Delete ${selectedRows.length} result(s)?`}</DialogTitle>
             <DialogDescription>
+              {deleteWarning ? `${deleteWarning} ` : ""}
               {deleteTarget?.is_final
                 ? "This released result will be deleted. This can't be undone."
                 : "The selected result(s) will be deleted. This can't be undone."}

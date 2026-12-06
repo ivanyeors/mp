@@ -5,7 +5,7 @@ describe("rowsToCsv", () => {
   it("emits a header row with stable field order", () => {
     const [header] = rowsToCsv([]).split("\r\n");
     expect(header).toBe(
-      "id,updated_at,name,customer_email,status,source,location_id,stage,order_number,order_status,suggested_size,suggested_tier,assigned_size,assigned_tier",
+      "id,updated_at,name,product,customer_email,status,source,location_id,stage,order_number,order_status,suggested_size,suggested_tier,assigned_size,assigned_tier,length",
     );
   });
 
@@ -14,7 +14,7 @@ describe("rowsToCsv", () => {
       { customer_email: "a@b.com", id: "r1", name: "Ann" } as never,
     ]);
     const [, row] = csv.split("\r\n");
-    expect(row).toBe("r1,,Ann,a@b.com,,,,,,,,,,");
+    expect(row).toBe("r1,,Ann,,a@b.com,,,,,,,,,,,");
   });
 
   it("escapes commas, quotes, and newlines per RFC-4180", () => {
@@ -35,6 +35,6 @@ describe("rowsToCsv", () => {
   it("renders null/undefined fields as empty cells", () => {
     const csv = rowsToCsv([{ id: "r1", name: null, customer_email: undefined }]);
     const [, row] = csv.split("\r\n");
-    expect(row).toBe("r1,,,,,,,,,,,,,");
+    expect(row).toBe("r1,,,,,,,,,,,,,,,");
   });
 });
