@@ -119,6 +119,7 @@ function costColumnsInSchema(): string[] {
 }
 
 const COST_COLUMNS_CLOSED_BY: Record<string, "column grants" | "no grants" | "staff-only rows"> = {
+  "ad_spend_daily.cost": "no grants",
   "item_prices.cost_price": "staff-only rows",
   "order_items.total_cost": "column grants",
   "order_items.unit_cost": "column grants",
