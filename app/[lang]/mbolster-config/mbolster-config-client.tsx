@@ -60,6 +60,7 @@ import {
   pruneFieldErrors,
   type FieldCheck,
 } from "@/lib/configurator/step-validation";
+import { enterContinues } from "@/lib/configurator/continue-on-enter";
 import {
   PreviewContactFields,
   previewContactFieldChecks,
@@ -799,6 +800,23 @@ export function MbolsterConfigClient({
     setFieldErrors({});
     void onOk();
   };
+
+  const heightContinueEnabled = hybridCtaEnabled(heightFields) && !shopLoading;
+  const continueHeight = () =>
+    tryAdvance(heightFields, async () => {
+      const heightCm = normalizeHeightDraft(state.heightUnit, heightDraft)!;
+      setState((s) => ({ ...s, heightCm }));
+      setHeightDraft(displayHeight(state.heightUnit, heightCm));
+      if (paired) {
+        await fetchBolsterRecommendation({
+          heightCm: Number(heightCm),
+          preserveSelections: true,
+          nextStep: "preview",
+        });
+        return;
+      }
+      goNext();
+    });
 
   const progressValue = React.useMemo(() => {
     const idx = stepIndex(state.step);
@@ -2042,6 +2060,10 @@ export function MbolsterConfigClient({
                     setState((s) => ({ ...s, heightCm }));
                     setHeightDraft(displayHeight(state.heightUnit, heightCm));
                   }}
+                  onKeyDown={(e) => {
+                    if (enterContinues(e, heightContinueEnabled)) continueHeight();
+                  }}
+                  enterKeyHint="next"
                   inputMode="decimal"
                   placeholder={
                     state.heightUnit === "in"
@@ -2094,25 +2116,7 @@ export function MbolsterConfigClient({
               >
                 Back
               </Button>
-              <Button
-                onClick={() =>
-                  tryAdvance(heightFields, async () => {
-                    const heightCm = normalizeHeightDraft(state.heightUnit, heightDraft)!;
-                    setState((s) => ({ ...s, heightCm }));
-                    setHeightDraft(displayHeight(state.heightUnit, heightCm));
-                    if (paired) {
-                      await fetchBolsterRecommendation({
-                        heightCm: Number(heightCm),
-                        preserveSelections: true,
-                        nextStep: "preview",
-                      });
-                      return;
-                    }
-                    goNext();
-                  })
-                }
-                disabled={!hybridCtaEnabled(heightFields) || shopLoading}
-              >
+              <Button onClick={continueHeight} disabled={!heightContinueEnabled}>
                 {paired && shopLoading ? "Sizing…" : "Continue"}
               </Button>
             </ConfiguratorStepActions>

@@ -174,6 +174,7 @@ import {
   pruneFieldErrors,
   type FieldCheck,
 } from "@/lib/configurator/step-validation";
+import { enterContinues } from "@/lib/configurator/continue-on-enter";
 import {
   firstQuestionEmailCheck,
   withFirstQuestion,
@@ -1129,6 +1130,25 @@ export function MpConfigClient({
     setFieldErrors({});
     void onOk();
   };
+
+  const nameContinueEnabled = hybridCtaEnabled(nameFields) && !savingFirstEmail;
+  const continueName = () =>
+    tryAdvance(nameFields, emailFirst ? saveFirstEmailThenContinue : goToNextStep);
+
+  const afterNeckLength = () => {
+    if (upsoldToPremium && !stepOrder.includes("photos")) {
+      void finishPostUpsell();
+      return;
+    }
+    goToNextStep();
+  };
+  const continueMeasure = (key: MeasureKey) =>
+    tryAdvance(measureField(key), () => {
+      commitMeasureDraft(key);
+      if (key === "neckLength") afterNeckLength();
+      else goToNextStep();
+    });
+  const measureContinueEnabled = (key: MeasureKey) => hybridCtaEnabled(measureField(key));
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -3908,6 +3928,12 @@ export function MpConfigClient({
                     placeholder={forSomeoneElse ? "Enter their name" : "Enter your name"}
                     value={measurementData.name}
                     onChange={(e) => updateMeasurement("name", e.target.value)}
+                    onKeyDown={(e) => {
+                      if (!enterContinues(e, emailFirst || nameContinueEnabled)) return;
+                      if (emailFirst) document.getElementById("mp-email")?.focus();
+                      else continueName();
+                    }}
+                    enterKeyHint="next"
                     className="text-lg h-12"
                     autoFocus={!askPillowFor}
                     aria-invalid={!!fieldErrors.name}
@@ -3929,6 +3955,10 @@ export function MpConfigClient({
                       placeholder="you@example.com"
                       value={holdEmail}
                       onChange={(e) => setHoldEmail(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (enterContinues(e, nameContinueEnabled)) continueName();
+                      }}
+                      enterKeyHint="next"
                       className="text-lg h-12"
                       aria-invalid={!!fieldErrors.email}
                       aria-describedby="mp-email-why"
@@ -3963,12 +3993,7 @@ export function MpConfigClient({
                     <ArrowLeft className="mr-2 h-4 w-4" />
                     Back
                   </Button>
-                  <Button
-                    onClick={() =>
-                      tryAdvance(nameFields, emailFirst ? saveFirstEmailThenContinue : goToNextStep)
-                    }
-                    disabled={!hybridCtaEnabled(nameFields) || savingFirstEmail}
-                  >
+                  <Button onClick={continueName} disabled={!nameContinueEnabled}>
                     {savingFirstEmail ? "Saving…" : "Continue"}
                     <ArrowRight className="ml-2 h-4 w-4" />
                   </Button>
@@ -4278,6 +4303,10 @@ export function MpConfigClient({
                     value={measurementDrafts.shoulderLength}
                     onChange={(e) => setMeasureDraft("shoulderLength", e.target.value)}
                     onBlur={() => commitMeasureDraft("shoulderLength")}
+                    onKeyDown={(e) => {
+                      if (enterContinues(e, measureContinueEnabled("shoulderLength"))) continueMeasure("shoulderLength");
+                    }}
+                    enterKeyHint="next"
                     className="text-lg h-12"
                     autoFocus
                     aria-invalid={!!fieldErrors.shoulderLength}
@@ -4315,13 +4344,8 @@ export function MpConfigClient({
                     Back
                   </Button>
                   <Button
-                    onClick={() =>
-                      tryAdvance(measureField("shoulderLength"), () => {
-                        commitMeasureDraft("shoulderLength");
-                        goToNextStep();
-                      })
-                    }
-                    disabled={!hybridCtaEnabled(measureField("shoulderLength"))}
+                    onClick={() => continueMeasure("shoulderLength")}
+                    disabled={!measureContinueEnabled("shoulderLength")}
                   >
                     Continue
                     <ArrowRight className="ml-2 h-4 w-4" />
@@ -4365,6 +4389,10 @@ export function MpConfigClient({
                     value={measurementDrafts.neckToBack}
                     onChange={(e) => setMeasureDraft("neckToBack", e.target.value)}
                     onBlur={() => commitMeasureDraft("neckToBack")}
+                    onKeyDown={(e) => {
+                      if (enterContinues(e, measureContinueEnabled("neckToBack"))) continueMeasure("neckToBack");
+                    }}
+                    enterKeyHint="next"
                     className="text-lg h-12"
                     autoFocus
                     aria-invalid={!!fieldErrors.neckToBack}
@@ -4402,13 +4430,8 @@ export function MpConfigClient({
                     Back
                   </Button>
                   <Button
-                    onClick={() =>
-                      tryAdvance(measureField("neckToBack"), () => {
-                        commitMeasureDraft("neckToBack");
-                        goToNextStep();
-                      })
-                    }
-                    disabled={!hybridCtaEnabled(measureField("neckToBack"))}
+                    onClick={() => continueMeasure("neckToBack")}
+                    disabled={!measureContinueEnabled("neckToBack")}
                   >
                     Continue
                     <ArrowRight className="ml-2 h-4 w-4" />
@@ -4452,6 +4475,10 @@ export function MpConfigClient({
                     value={measurementDrafts.headToBack}
                     onChange={(e) => setMeasureDraft("headToBack", e.target.value)}
                     onBlur={() => commitMeasureDraft("headToBack")}
+                    onKeyDown={(e) => {
+                      if (enterContinues(e, measureContinueEnabled("headToBack"))) continueMeasure("headToBack");
+                    }}
+                    enterKeyHint="next"
                     className="text-lg h-12"
                     autoFocus
                     aria-invalid={!!fieldErrors.headToBack}
@@ -4489,13 +4516,8 @@ export function MpConfigClient({
                     Back
                   </Button>
                   <Button
-                    onClick={() =>
-                      tryAdvance(measureField("headToBack"), () => {
-                        commitMeasureDraft("headToBack");
-                        goToNextStep();
-                      })
-                    }
-                    disabled={!hybridCtaEnabled(measureField("headToBack"))}
+                    onClick={() => continueMeasure("headToBack")}
+                    disabled={!measureContinueEnabled("headToBack")}
                   >
                     Continue
                     <ArrowRight className="ml-2 h-4 w-4" />
@@ -4539,6 +4561,10 @@ export function MpConfigClient({
                     value={measurementDrafts.neckLength}
                     onChange={(e) => setMeasureDraft("neckLength", e.target.value)}
                     onBlur={() => commitMeasureDraft("neckLength")}
+                    onKeyDown={(e) => {
+                      if (enterContinues(e, measureContinueEnabled("neckLength"))) continueMeasure("neckLength");
+                    }}
+                    enterKeyHint="next"
                     className="text-lg h-12"
                     autoFocus
                     aria-invalid={!!fieldErrors.neckLength}
@@ -4576,17 +4602,8 @@ export function MpConfigClient({
                     Back
                   </Button>
                   <Button
-                    onClick={() =>
-                      tryAdvance(measureField("neckLength"), () => {
-                        commitMeasureDraft("neckLength");
-                        if (upsoldToPremium && !stepOrder.includes("photos")) {
-                          void finishPostUpsell();
-                          return;
-                        }
-                        goToNextStep();
-                      })
-                    }
-                    disabled={!hybridCtaEnabled(measureField("neckLength"))}
+                    onClick={() => continueMeasure("neckLength")}
+                    disabled={!measureContinueEnabled("neckLength")}
                   >
                     Continue
                     <ArrowRight className="ml-2 h-4 w-4" />
