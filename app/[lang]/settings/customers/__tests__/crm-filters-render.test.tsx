@@ -189,7 +189,7 @@ describe("Customers list: Lifecycle stage", () => {
     const html = listFor("", [
       row({ lifecycle_stage: "lost", lifecycle_detail: null, lifecycle_undated: true, last_purchase_at: null, marketing_email: "unsubscribed", marketing_email_updated_at: "2026-09-02T03:00:00Z" }),
     ]);
-    expect(html).toContain('title="Lost: Unsubscribed from marketing, with no purchase or attended booking since."');
+    expect(html).toContain('title="Lost: Unsubscribed from marketing, or unreachable (email bounced, no mobile), with no purchase or attended booking since."');
     expect(html).toContain("Unsubscribed 2 Sept 2026");
     expect(html).not.toContain("No dates yet");
     expect(html).not.toContain("Placed by their Shopify-era order count");
@@ -216,7 +216,7 @@ describe("Customers list: Lifecycle stage", () => {
     expect(html).toContain("Stage: At risk or Lost");
     expect(html).toMatch(/Filters<span[^>]*data-slot="badge"[^>]*>1</);
     const stage = groupForUrl("stage", "stage=at-risk,lost");
-    expect(stage).toContain("Unsubscribed from marketing, with no purchase or attended booking since");
+    expect(stage).toContain("Unsubscribed from marketing, or unreachable (email bounced, no mobile), with no purchase or attended booking since");
     expect(stage.match(/role="checkbox" aria-checked="true"/g)?.length).toBe(3);
     expect(stage).toMatch(/<button[^>]*role="checkbox"[^>]*aria-checked="true"[^>]*disabled=""[^>]*id="[^"]*-stage-lapsed"/);
   });

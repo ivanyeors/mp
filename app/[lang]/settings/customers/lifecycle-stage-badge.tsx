@@ -55,7 +55,8 @@ export function lifecycleNote(
 ): string | null {
     if (customer.lifecycle_stage === "lost") {
         if (emailBounced(customer)) {
-            return customer.marketing_email_updated_at ? `Email bounced ${formatAdminDateMY(customer.marketing_email_updated_at)}` : "Email bounced";
+            const on = customer.marketing_email_updated_at ? ` ${formatAdminDateMY(customer.marketing_email_updated_at)}` : "";
+            return `Email bounced${on} · No mobile`;
         }
         const parts = [
             customer.marketing_email_updated_at ? `Unsubscribed ${formatAdminDateMY(customer.marketing_email_updated_at)}` : null,

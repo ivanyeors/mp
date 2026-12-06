@@ -36,6 +36,8 @@ const PEOPLE = [
   { first: "Nadia", last: "Lim", stage: "lost", detail: null, purchases: 1, bought: ["basic"], sizes: ["S"], delivered: 400, consent: "unsubscribed", source: "unsubscribe_link", imported: false, ship: "SG" },
   // 20261206120000: imported with an address that no longer exists; a campaign email bounced, so marketing is off.
   { first: "Marcus", last: "Teo", stage: "lost", detail: null, purchases: 0, bought: [], sizes: [], delivered: null, consent: "unsubscribed", source: "bounce", imported: true, said: "yes", ship: null },
+  // Bounced too, but a valid mobile reaches her: marketing email is off, and she keeps the stage her purchase gives (owner, 2026-12-06).
+  { first: "Priya", last: "Das", stage: "at_risk", detail: null, purchases: 1, bought: ["premium"], sizes: ["M"], delivered: 420, consent: "unsubscribed", source: "bounce", imported: true, said: "yes", ship: "SG", phone: "+6591234567", lastBought: 425 },
 ];
 
 /**
@@ -625,7 +627,7 @@ export default function crm({ now }) {
     email: `${p.first.toLowerCase().replace(/\s/g, "")}.${p.last.toLowerCase()}@example.com`,
     first_name: p.first,
     last_name: p.last,
-    phone: null,
+    phone: p.phone ?? null,
     tags: p.tags ?? [],
     total_orders: p.purchases,
     total_spent: p.purchases * 189,
@@ -1200,8 +1202,8 @@ export default function crm({ now }) {
             shopify_orders_count: m?.shopify_orders_count ?? null,
             shopify_amount_spent: m?.shopify_amount_spent ?? null,
             account_providers: [],
-            has_phone: false,
-            phone_valid: false,
+            has_phone: Boolean(c.phone),
+            phone_valid: Boolean(c.phone),
             claim_link_first_clicked_at: null,
             points_available: p.points ?? 0,
             claim_bonus_at: null,

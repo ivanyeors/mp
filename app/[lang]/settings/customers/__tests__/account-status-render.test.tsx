@@ -112,7 +112,7 @@ describe("Customers list", () => {
     const html = list([row({ ...bounced, lifecycle_stage: "lost", lifecycle_statuses: ["lost"] })]);
     expect(html.match(/>Bounced</g)?.length).toBe(3);
     expect(html).toContain("An email to this address bounced on 3 Dec 2026, so marketing email is off.");
-    expect(html).toContain("Email bounced 3 Dec 2026");
+    expect(html).toContain("Email bounced 3 Dec 2026 · No mobile");
     expect(html).not.toContain("Unsubscribed 3 Dec 2026");
     expect(list([row({ ...bounced, lifecycle_stage: "new", lifecycle_statuses: ["new"] })])).toContain(">Bounced<");
   });
@@ -418,7 +418,7 @@ describe("Customer detail: Lifecycle stage", () => {
         marketing_email_updated_at: "2026-12-03T02:01:00Z",
       }),
     );
-    expect(html).toContain("Email bounced 3 Dec 2026");
+    expect(html).toContain("Email bounced 3 Dec 2026 · No mobile");
     expect(html).not.toContain("Unsubscribed 3 Dec 2026");
   });
 

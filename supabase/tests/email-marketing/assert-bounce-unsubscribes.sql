@@ -53,6 +53,14 @@ begin
 
   assert (select marketing_email_source = 'bounce' from admin_customer_overview where email = 'dead@bounce-backfill.test'),
     'the Customer overview says what set it';
+
+  -- Lost only when nothing else reaches them (owner, 2026-12-06).
+  assert (select lifecycle_stage from admin_customer_overview where email = 'dead@bounce-backfill.test') = 'lost',
+    'bounced, no mobile: Lost';
+  select o.marketing_email, o.marketing_email_source, o.lifecycle_stage into r
+    from admin_customer_overview o where o.email = 'mobile@bounce-backfill.test';
+  assert r.marketing_email = 'unsubscribed' and r.marketing_email_source = 'bounce', 'a mobile does not keep marketing email on';
+  assert r.lifecycle_stage = 'lead', format('bounced with a valid mobile: the stage their purchases give, not Lost: %s', r.lifecycle_stage);
 end $$;
 
 -- ── A bounce from the webhook ──────────────────────────────────────────────
@@ -91,6 +99,12 @@ begin
     'unsubscribed by the bounce, when it bounced';
   assert (select campaign_send_id from customer_consent_events where customer_id = ann and source = 'bounce') = s_ann,
     'the event names the send';
+  assert (select lifecycle_stage from admin_customer_overview where id = ann) = 'lost', 'bounced, no mobile: Lost';
+  update customers set phone = '+65 9123 4567' where id = ann;
+  assert (select lifecycle_stage from admin_customer_overview where id = ann) = 'lead', 'a valid mobile added: no longer Lost';
+  update customers set phone = '12' where id = ann;
+  assert (select lifecycle_stage from admin_customer_overview where id = ann) = 'lost', 'a number that is not valid reaches nobody: Lost';
+  update customers set phone = null where id = ann;
 
   -- Resend retries a webhook: the same bounce again changes nothing.
   select * into r from record_campaign_send_event('re_ab_ann', 'bounced');
@@ -110,6 +124,9 @@ begin
   select * into r from record_campaign_send_event('re_ab_bea', 'bounced');
   assert r.changed and not r.unsubscribed, 'already unsubscribed: the send bounces, consent is left';
   assert (select marketing_email_source = 'unsubscribe_link' from customers where id = bea), 'their own unsubscribe stays theirs';
+  update customers set phone = '+6591234567' where id = bea;
+  assert (select lifecycle_stage from admin_customer_overview where id = bea) = 'lost',
+    'someone who unsubscribed themselves is Lost, mobile or not';
 
   -- A bounce only ever unsubscribes.
   begin

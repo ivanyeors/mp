@@ -17,6 +17,12 @@ begin
   insert into customer_campaign_sends (customer_id, template, campaign_id, wave, status, provider_message_id, sent_at, bounced_at)
   values (c, 'campaign:' || v_camp, v_camp, 'w2', 'bounced', 're_bf_dead', '2026-12-03T02:00:00Z', '2026-12-03T02:01:00Z');
 
+  -- Bounced, but a valid mobile is on file: unsubscribed, not Lost.
+  insert into customers (email, phone, marketing_email, marketing_email_source, marketing_email_updated_at)
+  values ('mobile@bounce-backfill.test', '+6591234567', 'subscribed', 'import_default', '2026-10-21T00:00:00Z') returning id into c;
+  insert into customer_campaign_sends (customer_id, template, campaign_id, wave, status, provider_message_id, sent_at, bounced_at)
+  values (c, 'campaign:' || v_camp, v_camp, 'w2', 'bounced', 're_bf_mobile', '2026-12-03T02:00:00Z', '2026-12-03T02:01:00Z');
+
   -- Two bounces: the later one dates it.
   insert into customers (email, marketing_email, marketing_email_source, marketing_email_updated_at)
   values ('twice@bounce-backfill.test', 'subscribed', 'import_default', '2026-10-21T00:00:00Z') returning id into c;

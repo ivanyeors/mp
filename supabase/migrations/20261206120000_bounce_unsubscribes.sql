@@ -27,15 +27,21 @@
 --    their consent changed after it (a re-subscribe since stays).
 --
 -- 4. admin_customer_overview appends `marketing_email_source`, so the
---    Customers list can flag *Email bounced* and filter by it. Every other
---    column is as 20261108100000 left it. CUSTOMER_OVERVIEW_COLUMNS
---    (lib/crm/customer-overview.ts) lists the same columns.
+--    Customers list can flag *Email bounced* and filter by it. CUSTOMER_
+--    OVERVIEW_COLUMNS (lib/crm/customer-overview.ts) lists the same columns.
+--    The Lifecycle stage reads an unsubscribe from `un`: a bounce makes a
+--    Customer *Lost* only when there is no valid mobile on file to reach
+--    them either (owner, 2026-12-06: "If the email bounced and if there is
+--    no mobile or any other way to contact our users, then they are counted
+--    as lost"). Every other unsubscribe counts as before. The stage, its
+--    sub-status, `lifecycle_statuses` and Unengaged all read `un`, so the
+--    Stage filter, the lifecycle chart and the campaign blocker agree. Every
+--    other column is as 20261108100000 left it.
 --
 -- A bounce is not someone choosing to leave: the campaign's *Unsubscribed*
 -- count (email_campaign_stats, email_campaign_results) reads only
 -- `unsubscribe_link`, and record_unsubscribe_reason() answers `not_asked` for
--- it, as before. A bounced Customer reads as *Lost* (unsubscribed, with no
--- purchase since), as a complaint does.
+-- it, as before.
 --
 -- Idempotent.
 
@@ -294,13 +300,13 @@ select
     coalesce(pu.purchases, 0) + coalesce(m.shopify_orders_count, 0),
     lp.last_purchase_at,
     coalesce(rb.attended_bookings, 0), rb.last_readjusted_at,
-    case when c.marketing_email = 'unsubscribed' then c.marketing_email_updated_at end,
+    un.unsubscribed_at,
     now())                                                     as lifecycle_stage,
   public.customer_lifecycle_detail(
     coalesce(pu.purchases, 0) + coalesce(m.shopify_orders_count, 0),
     lp.last_purchase_at, lp.last_purchase_delivered_at,
     coalesce(rb.attended_bookings, 0), rb.last_readjusted_at,
-    case when c.marketing_email = 'unsubscribed' then c.marketing_email_updated_at end,
+    un.unsubscribed_at,
     now())                                                     as lifecycle_detail,
   coalesce(m.shopify_orders_count, 0) > 0
     and lp.last_purchase_at is null                            as lifecycle_undated,
@@ -315,13 +321,13 @@ select
       coalesce(pu.purchases, 0) + coalesce(m.shopify_orders_count, 0),
       lp.last_purchase_at,
       coalesce(rb.attended_bookings, 0), rb.last_readjusted_at,
-      case when c.marketing_email = 'unsubscribed' then c.marketing_email_updated_at end,
+      un.unsubscribed_at,
       now()),
     public.customer_lifecycle_detail(
       coalesce(pu.purchases, 0) + coalesce(m.shopify_orders_count, 0),
       lp.last_purchase_at, lp.last_purchase_delivered_at,
       coalesce(rb.attended_bookings, 0), rb.last_readjusted_at,
-      case when c.marketing_email = 'unsubscribed' then c.marketing_email_updated_at end,
+      un.unsubscribed_at,
       now())
   ], null)                                                     as lifecycle_statuses,
   -- Campaign audiences slice 05 (20261031152806): where they are, what they read,
@@ -341,13 +347,13 @@ select
       coalesce(pu.purchases, 0) + coalesce(m.shopify_orders_count, 0),
       lp.last_purchase_at,
       coalesce(rb.attended_bookings, 0), rb.last_readjusted_at,
-      case when c.marketing_email = 'unsubscribed' then c.marketing_email_updated_at end,
+      un.unsubscribed_at,
       now()),
     public.customer_lifecycle_detail(
       coalesce(pu.purchases, 0) + coalesce(m.shopify_orders_count, 0),
       lp.last_purchase_at, lp.last_purchase_delivered_at,
       coalesce(rb.attended_bookings, 0), rb.last_readjusted_at,
-      case when c.marketing_email = 'unsubscribed' then c.marketing_email_updated_at end,
+      un.unsubscribed_at,
       now()),
     c.created_at,
     coalesce(en.sent, 0),
@@ -538,7 +544,18 @@ left join lateral (
        order by s.sent_at desc, s.id desc
        limit 6
     ) l
-) en on true;
+) en on true
+-- 20261206120000: when they left marketing, for the stage and the sunset
+-- rule. An unsubscribe by a bounced email counts only while no valid mobile
+-- can reach them (owner, 2026-12-06): a bounced Customer with a mobile keeps
+-- the stage their purchases and bookings give.
+left join lateral (
+  select case when c.marketing_email = 'unsubscribed'
+               and not (c.marketing_email_source is not distinct from 'bounce'
+                        and public.is_valid_phone(c.phone))
+              then c.marketing_email_updated_at
+         end as unsubscribed_at
+) un on true;
 
 revoke all on public.admin_customer_overview from anon, authenticated;
 grant select on public.admin_customer_overview to service_role;

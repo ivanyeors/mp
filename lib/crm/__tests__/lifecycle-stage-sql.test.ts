@@ -101,7 +101,7 @@ describe("admin_customer_overview", () => {
   const facts =
     "coalesce(pu.purchases, 0) + coalesce(m.shopify_orders_count, 0), lp.last_purchase_at, " +
     "coalesce(rb.attended_bookings, 0), rb.last_readjusted_at, " +
-    "case when c.marketing_email = 'unsubscribed' then c.marketing_email_updated_at end, now())";
+    "un.unsubscribed_at, now())";
 
   it("reads the stage with now(), from purchases, attended bookings and the unsubscribe", () => {
     expect(view).toContain(`public.customer_lifecycle_stage( ${facts} as lifecycle_stage`);
@@ -110,6 +110,15 @@ describe("admin_customer_overview", () => {
     );
     expect(view).toContain("coalesce(m.shopify_orders_count, 0) > 0 and lp.last_purchase_at is null as lifecycle_undated");
     expect(view).toContain("coalesce(rb.attended_bookings, 0) as attended_bookings");
+  });
+
+  it("counts a bounce as leaving only when no valid mobile reaches them (owner, 2026-12-06)", () => {
+    expect(view).toContain(
+      "left join lateral ( select case when c.marketing_email = 'unsubscribed' " +
+        "and not (c.marketing_email_source is not distinct from 'bounce' and public.is_valid_phone(c.phone)) " +
+        "then c.marketing_email_updated_at end as unsubscribed_at ) un on true",
+    );
+    expect(view).not.toContain("case when c.marketing_email = 'unsubscribed' then c.marketing_email_updated_at end");
   });
 
   it("dates a Shopify-era purchase by the latest fitting, as latestPurchase does (ADR 0042 m)", () => {
