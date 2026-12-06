@@ -45,3 +45,26 @@ accept, hold, cancel, pricing or emails.
    Mpillow, its Mbolster.
 4. `pnpm lint` clean on touched files, suppressions not grown; existing
    results tests pass.
+
+## Added 2026-12-06 (owner): the Mbolster page shows the customer's height
+
+The Mbolster's page showed no height at all, though height is the one answer
+an Mbolster is built from (`measurements.height_cm` at hold, fed to
+`inputsFromBolsterHeight`; find where the Result keeps it, in `data` or
+`recommendation_record`, and read it from there).
+
+- Any Mbolster's page (paired or not) shows an "Mbolster answers" block of its
+  own: height (in the unit toggle from slice 01: cm, or ft/in when inches is
+  chosen), sleep position, and the height band → suggested length it led to.
+  This is the bolster's own data, shown above the Mpillow's read-only answers
+  on a companion.
+- On the Mpillow's page, the "Mbolster" summary card carries the height too.
+- If an existing Mbolster Result truly has no stored height, say "Height not
+  recorded" rather than a blank; and report whether hold stores it for new
+  ones. If it is not stored, storing it on the Result's `data` at hold is in
+  scope (no migration); say so in your reply because that file is on a money
+  path and will get the second review.
+
+Acceptance 5. Loader/component test: a bolster Result with a stored height
+shows it and its band and length; one without shows "Height not recorded".
+Preview fixture's Mbolster has a height, visible in the screenshots.
