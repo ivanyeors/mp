@@ -1,12 +1,12 @@
-import Link from "next/link";
 import { ArrowRight, CalendarClock, FileText, Siren, Vote } from "lucide-react";
 import { Markdown } from "@/components/ui/markdown";
 import { parseDraft } from "@/lib/company/items";
 import type { AlertView, DecisionView, DraftView, Health } from "@/lib/company/overview";
 import { cn } from "@/lib/utils";
+import { AgentLink } from "./agent-link";
 import { LABEL, PANEL, Pill, SectionHead } from "./bits";
 import { AgentFace } from "./faces";
-import { SEVERITY, agentHref, fmtDay } from "./format";
+import { SEVERITY, fmtDay } from "./format";
 import { Peek, SidePanel } from "./interactive";
 
 type Who = { names: Map<string, string>; health: Map<string, Health> };
@@ -38,9 +38,9 @@ function Detail({ agent, who, children, date }: { agent: string; who: Who; child
         <span className="font-mono text-[10.5px] text-muted-foreground">{fmtDay(date)}</span>
       </div>
       {children}
-      <Link href={agentHref(agent)} scroll={false} className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline">
+      <AgentLink agent={agent} className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline">
         Open the report <ArrowRight className="h-3 w-3" aria-hidden="true" />
-      </Link>
+      </AgentLink>
     </div>
   );
 }

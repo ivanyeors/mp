@@ -1,7 +1,6 @@
 "use client";
 
 import { useState, type ComponentProps, type ReactNode } from "react";
-import { usePathname, useRouter } from "next/navigation";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Sheet, SheetContent, SheetDescription, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
@@ -61,20 +60,6 @@ export function OrgFocus({ counts, head, children }: { counts: Record<Focus, num
       </div>
       {children}
     </div>
-  );
-}
-
-export function AgentSheet({ title, description, children }: { title: string; description: string; children: ReactNode }) {
-  const router = useRouter();
-  const pathname = usePathname();
-  return (
-    <Sheet open onOpenChange={(open) => (open ? null : router.push(pathname, { scroll: false }))}>
-      <SheetContent side="right" mobilePreset="full" className="w-full gap-0 p-0 sm:max-w-3xl">
-        <SheetTitle className="sr-only">{title}</SheetTitle>
-        <SheetDescription className="sr-only">{description}</SheetDescription>
-        {children}
-      </SheetContent>
-    </Sheet>
   );
 }
 

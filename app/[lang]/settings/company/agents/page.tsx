@@ -1,18 +1,19 @@
+import { redirect } from "next/navigation";
 import { requireAdminPage } from "@/lib/auth/admin";
 import { loadDone } from "@/lib/company/done";
 import { draftRef } from "@/lib/company/items";
-import { loadOutputs, loadSpend, readOutput } from "@/lib/company/load";
+import { loadOutputs, loadSpend } from "@/lib/company/load";
 import { fleetRatios, networkLayout, outcomeCounts, reportsByTeam, runLanes, teamsOf } from "@/lib/company/insights";
-import { buildOverview, okrTree, type Output } from "@/lib/company/overview";
+import { buildOverview, okrTree } from "@/lib/company/overview";
 import type { Report } from "@/lib/company/report";
 import { agentTree, readCompany } from "@/lib/company/roster";
 import { DEFAULT_LOCALE, isSupportedLocale, type Locale } from "@/lib/i18n/locales";
+import { withLocale } from "@/lib/i18n/routing";
 import { Activity } from "./activity";
-import { AgentDetail } from "./agent-detail";
+import { agentPath } from "./format";
 import { HarnessCopy, SetupNotice } from "./harness";
 import { Hero } from "./hero";
 import { NeedsYou } from "./inbox";
-import { AgentSheet } from "./interactive";
 import { Okrs } from "./okrs";
 import { OrgChart, type Flags } from "./org-chart";
 import { Pulse } from "./pulse";
@@ -33,6 +34,8 @@ export default async function AgentsPage({
   const locale: Locale = isSupportedLocale(lang) ? lang : DEFAULT_LOCALE;
   await requireAdminPage("company", locale);
   const query = await searchParams;
+  const legacyAgent = one(query.agent);
+  if (legacyAgent) redirect(withLocale(agentPath(legacyAgent, one(query.file)), locale));
 
   const company = readCompany();
   const root = agentTree(company.agents);
@@ -52,12 +55,7 @@ export default async function AgentsPage({
     quiet: new Set(overview.agents.filter((v) => v.agent.kind !== "dept" && (v.agent.status !== "Live" || v.health === "none")).map((v) => v.agent.id)),
   };
 
-  const selected = views.get(one(query.agent) ?? "") ?? null;
-  const fileId = one(query.file);
-  const shown: Output | null = selected ? (selected.outputs.find((o) => o.file.id === fileId) ?? selected.latest ?? null) : null;
-  const [content, spend] = await Promise.all([shown ? readOutput(shown.file) : null, ok ? loadSpend(outputs.files) : null]);
-  const chain: string[] = [];
-  for (let id = selected?.agent.parent ?? null; id; id = views.get(id)?.agent.parent ?? null) chain.unshift(names.get(id) ?? id);
+  const spend = ok ? await loadSpend(outputs.files) : null;
   const outputCount = ok ? outputs.files.filter((f) => !f.folder.startsWith("_company")).length : 0;
 
   const { teams, teamOf } = teamsOf(root);
@@ -86,16 +84,11 @@ export default async function AgentsPage({
             ratios={fleetRatios(overview.agents, drive ? overview.copies : null, company.okrs, overview.okrValues)}
           />
         ) : null}
-        <OrgChart root={root} views={views} selected={selected?.agent.id ?? null} flags={flags} outputCount={outputCount} copies={overview.copies} driveOk={drive} />
+        <OrgChart root={root} views={views} flags={flags} outputCount={outputCount} copies={overview.copies} driveOk={drive} />
         <NeedsYou decisions={overview.decisions} alerts={overview.alerts} drafts={overview.drafts.filter((d) => !done.has(draftRef(d.agent, d.text)))} who={{ names, health: new Map(overview.agents.map((v) => [v.agent.id, v.health])) }} />
         {ok ? <Spend spend={spend} month={one(query.spend)} names={names} /> : null}
         <Activity feed={overview.feed} names={names} charts={{ days, teams, lanes: runLanes(overview.agents, teamOf, now), outcomes: outcomeCounts(overview.agents, now), now }} />
       </div>
-      {selected ? (
-        <AgentSheet title={selected.agent.name} description={selected.agent.mission ?? "Agent details and its newest report"}>
-          <AgentDetail view={selected} chain={chain.length ? chain : ["Founder"]} shown={shown} content={content} okrs={company.okrs} values={overview.okrValues} done={done} />
-        </AgentSheet>
-      ) : null}
     </div>
   );
 }

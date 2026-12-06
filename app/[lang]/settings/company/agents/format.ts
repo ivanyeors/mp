@@ -50,8 +50,7 @@ export function okrTone(status: string | undefined): string {
   return "bg-muted text-muted-foreground";
 }
 
-export function agentHref(agent: string, file?: string): string {
-  const qs = new URLSearchParams({ agent });
-  if (file) qs.set("file", file);
-  return `?${qs}#agent`;
+export function agentPath(agent: string, file?: string): string {
+  const path = `/settings/company/agents/${encodeURIComponent(agent)}`;
+  return file ? `${path}?${new URLSearchParams({ file })}` : path;
 }

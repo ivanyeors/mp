@@ -1,12 +1,12 @@
-import Link from "next/link";
 import { ArrowUpRight, FileStack, FolderGit2 } from "lucide-react";
 import { AGENTS_FOLDER_URL } from "@/lib/company/drive";
 import type { AgentView, CopyState } from "@/lib/company/overview";
 import type { AgentNode } from "@/lib/company/roster";
 import { cn } from "@/lib/utils";
+import { AgentLink } from "./agent-link";
 import { Heartbeat, LABEL } from "./bits";
 import { AgentFace, BrandMark } from "./faces";
-import { HEALTH, agentHref, fmtDay, fmtWhen } from "./format";
+import { HEALTH, fmtDay, fmtWhen } from "./format";
 import { OrgFocus, Spotlight } from "./interactive";
 
 export type Flags = { attention: Set<string>; quiet: Set<string> };
@@ -28,16 +28,13 @@ function focusClasses(id: string, flags: Flags): string {
   );
 }
 
-function AgentRow({ view, selected, flags, lead = false }: { view: AgentView; selected: boolean; flags: Flags; lead?: boolean }) {
+function AgentRow({ view, flags, lead = false }: { view: AgentView; flags: Flags; lead?: boolean }) {
   return (
-    <Link
-      href={agentHref(view.agent.id)}
-      scroll={false}
-      aria-current={selected ? "true" : undefined}
+    <AgentLink
+      agent={view.agent.id}
       className={cn(
         "group/row flex items-center gap-2.5 rounded-xl border border-transparent p-2 transition hover:border-border hover:bg-background/80 hover:shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
         lead && "border-border/70 bg-background/60",
-        selected && "border-primary/40 bg-background shadow-sm ring-2 ring-primary/10",
         focusClasses(view.agent.id, flags),
       )}
     >
@@ -47,11 +44,11 @@ function AgentRow({ view, selected, flags, lead = false }: { view: AgentView; se
         <span className={cn("block truncate text-[11px] leading-4", HEALTH[view.health].text)}>{meta(view)}</span>
       </span>
       <Heartbeat beats={view.beats.slice(-8)} className="hidden shrink-0 opacity-80 group-hover/row:opacity-100 sm:inline-flex 2xl:hidden @[120rem]:inline-flex" />
-    </Link>
+    </AgentLink>
   );
 }
 
-function Branch({ node, views, selected, flags }: { node: AgentNode; views: Map<string, AgentView>; selected: string | null; flags: Flags }) {
+function Branch({ node, views, flags }: { node: AgentNode; views: Map<string, AgentView>; flags: Flags }) {
   const view = views.get(node.id)!;
   const crew = node.children.map((c) => views.get(c.id)!);
   const needs = crew.filter((c) => flags.attention.has(c.agent.id)).length + (node.kind === "dept" ? 0 : Number(flags.attention.has(node.id)));
@@ -73,13 +70,13 @@ function Branch({ node, views, selected, flags }: { node: AgentNode; views: Map<
       </div>
       {node.kind !== "dept" ? (
         <div className="mb-1.5">
-          <AgentRow view={view} selected={selected === node.id} flags={flags} lead />
+          <AgentRow view={view} flags={flags} lead />
         </div>
       ) : null}
       <ul className={cn("space-y-0.5", node.kind !== "dept" && "ml-3 border-l border-dashed pl-1.5")}>
         {crew.map((c) => (
           <li key={c.agent.id}>
-            <AgentRow view={c} selected={selected === c.agent.id} flags={flags} />
+            <AgentRow view={c} flags={flags} />
           </li>
         ))}
       </ul>
@@ -110,7 +107,6 @@ function SystemCard({ icon, title, value, href, warn, hint }: { icon: React.Reac
 export function OrgChart({
   root,
   views,
-  selected,
   flags,
   outputCount,
   copies,
@@ -118,7 +114,6 @@ export function OrgChart({
 }: {
   root: AgentNode;
   views: Map<string, AgentView>;
-  selected: string | null;
   flags: Flags;
   outputCount: number;
   copies: CopyState[];
@@ -153,9 +148,8 @@ export function OrgChart({
               <div className="order-2 lg:order-1">
                 <SystemCard icon={<FileStack className="h-4 w-4" aria-hidden="true" />} title="Outputs in Drive" value={`${outputCount} files`} hint="Reports, drafts and trackers in Drive, folder Agents" href={AGENTS_FOLDER_URL} />
               </div>
-              <Link
-                href={agentHref(root.id)}
-                scroll={false}
+              <AgentLink
+                agent={root.id}
                 className={cn("order-1 block rounded-[22px] bg-gradient-to-r from-emerald-400/70 via-sky-400/60 to-violet-400/70 p-px shadow-lg shadow-sky-500/10 transition hover:shadow-sky-500/25 lg:order-2", focusClasses(root.id, flags))}
               >
                 <span className="flex items-start gap-3 rounded-[21px] bg-background p-4">
@@ -170,7 +164,7 @@ export function OrgChart({
                     </span>
                   </span>
                 </span>
-              </Link>
+              </AgentLink>
               <div className="order-3">
                 <SystemCard
                   icon={<FolderGit2 className="h-4 w-4" aria-hidden="true" />}
@@ -192,7 +186,7 @@ export function OrgChart({
                 style={{ animationDelay: `${i * 60}ms` }}
                 className="relative min-w-0 animate-in fade-in-0 slide-in-from-bottom-2 fill-mode-both duration-500 before:absolute before:-left-4 before:top-7 before:h-px before:w-4 before:bg-border motion-reduce:animate-none lg:before:hidden 2xl:flex-1 2xl:before:block 2xl:before:-top-6 2xl:before:left-1/2 2xl:before:h-6 2xl:before:w-px"
               >
-                <Branch node={branch} views={views} selected={selected} flags={flags} />
+                <Branch node={branch} views={views} flags={flags} />
               </li>
             ))}
           </ol>

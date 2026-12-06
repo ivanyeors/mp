@@ -53,3 +53,8 @@ export function useSettingsBreadcrumbDetail(label: string | null | undefined) {
     return () => setDetailLabel(null);
   }, [setDetailLabel, label]);
 }
+
+export function SettingsBreadcrumbDetail({ label }: { label: string }) {
+  useSettingsBreadcrumbDetail(label);
+  return null;
+}
