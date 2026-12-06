@@ -16,7 +16,7 @@ const card = (activeStage: Parameters<typeof LifecycleCard>[0]["activeStage"] = 
     <LifecycleCard
       summary={summary}
       activeStage={activeStage}
-      stageHref={(s) => `/en-US/settings/customers?stage=${s.replace("_", "-")}`}
+      stageHref={(s) => `/en-sg/settings/customers?stage=${s.replace("_", "-")}`}
       onChooseStage={() => {}}
     />,
   );
@@ -27,7 +27,7 @@ describe("Customer lifecycle card", () => {
     const order = ["lead", "new", "loyal", "at_risk", "lost"].map((s) => html.indexOf(`data-stage="${s}"`));
     expect(order.every((i) => i >= 0)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
-    expect(html).toContain('href="/en-US/settings/customers?stage=at-risk"');
+    expect(html).toContain('href="/en-sg/settings/customers?stage=at-risk"');
     expect(html).toContain("Where each of your 1,845 customers is now. Choose a stage to list them.");
   });
 

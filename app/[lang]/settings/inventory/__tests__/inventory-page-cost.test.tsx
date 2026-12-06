@@ -23,7 +23,7 @@ const coverFamily = (name: string, size: FamilySize): InventoryFamily => ({
 const h = vi.hoisted(() => ({ costing: null as CostingState | null }));
 
 vi.mock("next/navigation", () => ({
-  usePathname: () => "/en-US/settings/inventory",
+  usePathname: () => "/en-sg/settings/inventory",
   useRouter: () => ({ push: vi.fn() }),
 }));
 vi.mock("sonner", () => ({

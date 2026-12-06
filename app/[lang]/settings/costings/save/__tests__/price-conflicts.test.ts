@@ -63,7 +63,7 @@ const { POST } = await import("@/app/[lang]/settings/costings/save/route");
 
 const post = async (body: unknown) => {
   const res = await POST(
-    new Request("https://x.test/en-US/settings/costings/save", {
+    new Request("https://x.test/en-sg/settings/costings/save", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),

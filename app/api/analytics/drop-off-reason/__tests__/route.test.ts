@@ -28,7 +28,7 @@ const post = (body: unknown, { from = `203.0.113.${++ip % 250}`, type = "applica
     }),
   );
 
-const answer = { step: "configurator", reason: "size_or_feel", path: "/en-US/mp-config", visitId: VISIT, visitorId: VISIT };
+const answer = { step: "configurator", reason: "size_or_feel", path: "/en-sg/mp-config", visitId: VISIT, visitorId: VISIT };
 
 beforeEach(() => {
   h.db = {};
@@ -64,8 +64,8 @@ describe("POST /api/analytics/drop-off-reason", () => {
     expect((await post({ ...answer, reason: "hate_it" })).status).toBe(400);
     expect((await post({ ...answer, step: "quote_decline", reason: "changed_mind" })).status).toBe(400);
     expect((await post({ ...answer, path: undefined })).status).toBe(400);
-    expect((await post({ ...answer, path: "/en-US/shop/checkout" })).status).toBe(400);
-    expect((await post({ ...answer, path: "/en-US/settings/customers" })).status).toBe(400);
+    expect((await post({ ...answer, path: "/en-sg/shop/checkout" })).status).toBe(400);
+    expect((await post({ ...answer, path: "/en-sg/settings/customers" })).status).toBe(400);
     expect(h.db.drop_off_reasons ?? []).toHaveLength(0);
   });
 

@@ -111,7 +111,7 @@ describe("tiktok_videos per language", () => {
       cover: COVER,
       alt: undefined,
       hook: "侧睡？",
-      buttonUrl: "/zh-CN/shop",
+      buttonUrl: "/zh-sg/shop",
       buttonLabel: "立即选购",
     });
 

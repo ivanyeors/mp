@@ -4,16 +4,20 @@ import { isCrossSiteWrite } from "@/lib/auth/cross-site";
 import { blogSlugFate } from "@/lib/blog-redirects";
 import { recordCampaignClick, stripClickToken } from "@/lib/email-campaigns/click";
 import { FONT_STACK } from "@/lib/font-stack";
-import { DEFAULT_LOCALE, isSupportedLocale, LOCALE_COOKIE_NAME, type Locale } from "@/lib/i18n/locales";
-import { getLocaleFromPathname, withLocale } from "@/lib/i18n/routing";
-import { INDEXNOW_KEY_PATH, indexNowKeyFilePath } from "@/lib/seo/indexnow";
 import {
-  EXPLORE_SEEN_COOKIE,
-  exploreEntryPath,
-  exploreSeenCookieDomain,
-  hasSignInCookie,
-  showsExplore,
-} from "@/lib/routing/explore-entry";
+  DEFAULT_LOCALE,
+  isSupportedLocale,
+  LOCALE_COOKIE_NAME,
+  LOCALE_HEADER_NAME,
+  localeFromAnySegment,
+  localeFromSegment,
+  localeLangTag,
+  localeSegment,
+  type Locale,
+} from "@/lib/i18n/locales";
+import { withLocale } from "@/lib/i18n/routing";
+import { INDEXNOW_KEY_PATH, indexNowKeyFilePath } from "@/lib/seo/indexnow";
+import { isSiteSection } from "@/lib/routing/site-pages";
 import { shopifyRedirect, shopifyRedirectUrl } from "@/lib/shopify-redirects";
 import { getSiteOrigin } from "@/lib/site-url";
 import { refreshSupabaseSession } from "@/lib/supabase/middleware";
@@ -35,15 +39,6 @@ function detectCurrencyFromAcceptLanguage(headerValue: string): string | null {
   return null;
 }
 
-function pickLocaleFromAcceptLanguage(headerValue: string | null): Locale {
-  if (!headerValue) return DEFAULT_LOCALE;
-
-  const lowered = headerValue.toLowerCase();
-  if (lowered.includes("zh")) return "zh-CN";
-  if (lowered.includes("en")) return "en-US";
-  return DEFAULT_LOCALE;
-}
-
 function safeDecode(segment: string): string {
   try {
     return decodeURIComponent(segment);
@@ -54,7 +49,7 @@ function safeDecode(segment: string): string {
 
 function blogGoneResponse(locale: Locale): NextResponse {
   const blog = withLocale("/blog", locale);
-  const html = `<!doctype html><html lang="${locale}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>This article has been removed | Mpillow</title></head><body style="font-family:${FONT_STACK};max-width:36rem;margin:15vh auto;padding:0 1rem;line-height:1.5"><h1>This article has been removed</h1><p>It is no longer part of the Mpillow blog.</p><p><a href="${blog}">Browse the blog</a></p></body></html>`;
+  const html = `<!doctype html><html lang="${localeLangTag(locale)}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>This article has been removed | Mpillow</title></head><body style="font-family:${FONT_STACK};max-width:36rem;margin:15vh auto;padding:0 1rem;line-height:1.5"><h1>This article has been removed</h1><p>It is no longer part of the Mpillow blog.</p><p><a href="${blog}">Browse the blog</a></p></body></html>`;
   return new NextResponse(html, { status: 410, headers: { "content-type": "text/html; charset=utf-8" } });
 }
 
@@ -107,31 +102,7 @@ export async function proxy(request: NextRequest, event: NextFetchEvent) {
     return redirectFor(shopifyRedirectUrl(legacy.to, origin, request.nextUrl.searchParams), legacy.status);
   }
 
-  const cookieLang = request.cookies.get(LOCALE_COOKIE_NAME)?.value ?? "";
-  const explorePath = exploreEntryPath({
-    host,
-    pathname,
-    method: request.method,
-    secFetchSite: request.headers.get("sec-fetch-site"),
-    referer: request.headers.get("referer"),
-    locale: isSupportedLocale(cookieLang) ? cookieLang : pickLocaleFromAcceptLanguage(request.headers.get("accept-language")),
-    nowMs: Date.now(),
-    seen: request.cookies.get(EXPLORE_SEEN_COOKIE)?.value === "1",
-    signedIn: hasSignInCookie(request.cookies.getAll().map((c) => c.name)),
-  });
-  if (explorePath) {
-    const exploreOrigin = ours && host !== "www.mpillow.com" ? canonical.origin : request.nextUrl.origin;
-    const res = NextResponse.redirect(new URL(explorePath + request.nextUrl.search, exploreOrigin), 307);
-    res.headers.set("Cache-Control", "no-store");
-    return res;
-  }
-
-  if (ours && MOVED_HOSTS.has(host) && host !== canonical.hostname) {
-    const dest = new URL(pathname + request.nextUrl.search, canonical.origin);
-    return redirectFor(dest, request.method === "GET" || request.method === "HEAD" ? 301 : 308);
-  }
-
-  if (
+  const passesThrough =
     pathname.startsWith("/_next") ||
     pathname.startsWith("/auth") ||
     pathname === "/dev" ||
@@ -139,8 +110,12 @@ export async function proxy(request: NextRequest, event: NextFetchEvent) {
     pathname.startsWith("/r/") ||
     pathname === "/favicon.ico" ||
     pathname === "/manifest.webmanifest" ||
-    pathname.includes(".")
-  ) {
+    pathname.includes(".");
+  const movedHost = ours && MOVED_HOSTS.has(host) && host !== canonical.hostname;
+  const readOnly = request.method === "GET" || request.method === "HEAD";
+
+  if (passesThrough) {
+    if (movedHost) return redirectFor(new URL(pathname + request.nextUrl.search, canonical.origin), readOnly ? 301 : 308);
     return NextResponse.next();
   }
 
@@ -155,7 +130,36 @@ export async function proxy(request: NextRequest, event: NextFetchEvent) {
     return res;
   }
 
-  const pathLocale = getLocaleFromPathname(pathname);
+  const [first = "", ...rest] = pathname.split("/").filter(Boolean);
+  const pathLocale = localeFromSegment(first);
+  const namedLocale = pathLocale ?? localeFromAnySegment(first);
+  const cookieLocale = request.cookies.get(LOCALE_COOKIE_NAME)?.value ?? "";
+  const unprefixed = namedLocale === null && (first === "" || isSiteSection(first));
+  const visitorLocale: Locale = isSupportedLocale(cookieLocale) ? cookieLocale : DEFAULT_LOCALE;
+
+  let publicPath = pathname;
+  if (namedLocale && !pathLocale) publicPath = `/${[localeSegment(namedLocale), ...rest].join("/")}`;
+  if (unprefixed) publicPath = withLocale(pathname, visitorLocale);
+  const blogFate = namedLocale && rest.length === 2 && rest[0] === "blog" ? blogSlugFate(safeDecode(rest[1])) : null;
+  if (namedLocale && blogFate?.kind === "gone") return blogGoneResponse(namedLocale);
+  if (namedLocale && blogFate?.kind === "merged") publicPath = withLocale(`/blog/${blogFate.into}`, namedLocale);
+
+  if (movedHost || publicPath !== pathname) {
+    const dest = new URL(publicPath + request.nextUrl.search, ours ? canonical.origin : request.nextUrl.origin);
+    if (unprefixed && visitorLocale !== DEFAULT_LOCALE) {
+      const res = NextResponse.redirect(dest, 307);
+      res.headers.set("Cache-Control", "no-store");
+      return res;
+    }
+    return redirectFor(dest, readOnly ? 301 : 308);
+  }
+
+  const internal = request.nextUrl.clone();
+  internal.pathname = `/${[pathLocale ?? DEFAULT_LOCALE, ...(pathLocale ? rest : [first, ...rest])].join("/")}`;
+  const headers = new Headers(request.headers);
+  headers.set(LOCALE_HEADER_NAME, pathLocale ?? DEFAULT_LOCALE);
+  const res = NextResponse.rewrite(internal, { request: { headers } });
+  if (host.endsWith(".vercel.app")) res.headers.set("X-Robots-Tag", "noindex");
 
   if (pathLocale) {
     // ponytail: proxy redirects beat stale static caches for moved settings routes
@@ -175,35 +179,7 @@ export async function proxy(request: NextRequest, event: NextFetchEvent) {
       return NextResponse.redirect(url, 308);
     }
 
-    const blogSlug = pathname.match(/^\/[^/]+\/blog\/([^/]+)\/?$/)?.[1];
-    const fate = blogSlug ? blogSlugFate(safeDecode(blogSlug)) : null;
-    if (fate?.kind === "merged") {
-      const url = request.nextUrl.clone();
-      url.pathname = withLocale(`/blog/${fate.into}`, pathLocale);
-      return NextResponse.redirect(url, 308);
-    }
-    if (fate?.kind === "gone") return blogGoneResponse(pathLocale);
-
-    const res = NextResponse.next();
     clearLegacySettingsSession(request, res);
-    if (
-      !request.cookies.get(EXPLORE_SEEN_COOKIE) &&
-      showsExplore({
-        pathname,
-        method: request.method,
-        prefetch:
-          request.headers.has("next-router-prefetch") ||
-          /prefetch/i.test(request.headers.get("sec-purpose") ?? request.headers.get("purpose") ?? ""),
-      })
-    ) {
-      res.cookies.set(EXPLORE_SEEN_COOKIE, "1", {
-        path: "/",
-        domain: exploreSeenCookieDomain(host),
-        sameSite: "lax",
-        secure: request.nextUrl.protocol === "https:",
-        httpOnly: true,
-      });
-    }
     const existing = request.cookies.get(LOCALE_COOKIE_NAME)?.value;
     if (existing !== pathLocale) {
       res.cookies.set(LOCALE_COOKIE_NAME, pathLocale, {
@@ -224,24 +200,8 @@ export async function proxy(request: NextRequest, event: NextFetchEvent) {
       }
     }
     await refreshSupabaseSession(request, res);
-    return res;
   }
 
-  const cookieLocale = request.cookies.get(LOCALE_COOKIE_NAME)?.value;
-  const preferredLocale = isSupportedLocale(cookieLocale ?? "")
-    ? (cookieLocale as Locale)
-    : pickLocaleFromAcceptLanguage(request.headers.get("accept-language"));
-
-  const url = request.nextUrl.clone();
-  url.pathname = withLocale(pathname, preferredLocale);
-
-  const res = NextResponse.redirect(url);
-  clearLegacySettingsSession(request, res);
-  res.cookies.set(LOCALE_COOKIE_NAME, preferredLocale, {
-    path: "/",
-    maxAge: 60 * 60 * 24 * 365,
-    sameSite: "lax",
-  });
   return res;
 }
 

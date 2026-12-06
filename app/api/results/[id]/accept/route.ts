@@ -1,4 +1,6 @@
 import { NextResponse } from "next/server";
+import { localeFromRequestCookie } from "@/lib/i18n/locales";
+import { withLocale } from "@/lib/i18n/routing";
 import { z } from "zod";
 import { supabaseAdmin } from "@/lib/supabase/server";
 import { getStripe } from "@/lib/stripe/client";
@@ -247,7 +249,7 @@ export async function POST(
           { status: 400 },
         );
       }
-      const statusPath = `/results/${id}?token=${row.access_token}`;
+      const statusPath = `${withLocale(`/results/${id}`, localeFromRequestCookie(req))}?token=${row.access_token}`;
       const checkout = await createTopUpCheckout({
         amount: plan.topUp,
         currency: row.currency ?? "SGD",

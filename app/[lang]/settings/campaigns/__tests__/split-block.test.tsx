@@ -34,7 +34,7 @@ const actions = vi.hoisted(() => ({
 }));
 vi.mock("../actions", () => actions);
 vi.mock("next/navigation", () => ({
-  usePathname: () => "/en-US/settings/campaigns/new",
+  usePathname: () => "/en-sg/settings/campaigns/new",
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
 }));
 

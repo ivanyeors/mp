@@ -36,8 +36,8 @@ describe("Google Ads setup guide in Documentation", () => {
   });
 
   it("links to the Traffic & search tab with the locale", () => {
-    const html = renderToStaticMarkup(createElement(DocArticle, { sections, to: (href: string) => `/en-US${href}` }));
+    const html = renderToStaticMarkup(createElement(DocArticle, { sections, to: (href: string) => `/en-sg${href}` }));
     expect(html).toContain('href="#suffix"');
-    expect(html).toContain('href="/en-US/settings/analytics?tab=traffic"');
+    expect(html).toContain('href="/en-sg/settings/analytics?tab=traffic"');
   });
 });

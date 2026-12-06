@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { CUSTOMER_FILTER_KEYS, DEFAULT_CUSTOMER_FILTERS, parseCustomerFilters } from "@/lib/crm/customer-filters";
 
 vi.mock("next/navigation", () => ({
-  usePathname: () => "/en-US/settings/customers",
+  usePathname: () => "/en-sg/settings/customers",
   useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
 }));
 

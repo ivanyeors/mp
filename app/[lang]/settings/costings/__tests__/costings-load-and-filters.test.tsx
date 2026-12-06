@@ -66,7 +66,7 @@ vi.mock("@/components/ui/page-dock-actions", () => ({
   },
 }));
 vi.mock("next/navigation", () => ({
-  usePathname: () => "/en-US/settings/costings",
+  usePathname: () => "/en-sg/settings/costings",
   useRouter: () => ({ push: () => {}, replace: () => {}, refresh: () => {} }),
 }));
 vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { error: vi.fn(), success: vi.fn(), message: vi.fn() }) }));

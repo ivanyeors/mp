@@ -13,7 +13,7 @@ import {
 } from "@/components/ui/breadcrumb";
 import { Button } from "@/components/ui/button";
 import { getFaqPageData, stripMarkdownForSchema } from "@/lib/faq";
-import { DEFAULT_LOCALE, isSupportedLocale, type Locale } from "@/lib/i18n/locales";
+import { DEFAULT_LOCALE, isSupportedLocale, type Locale, localeSegment } from "@/lib/i18n/locales";
 import { withLocale } from "@/lib/i18n/routing";
 
 import { getSiteOrigin } from "@/lib/site-url";
@@ -94,8 +94,8 @@ export async function MarketingFaqPage({ params, searchParams }: FaqPageProps) {
     "@context": "https://schema.org",
     "@type": "BreadcrumbList",
     itemListElement: [
-      { "@type": "ListItem", position: 1, name: "Home", item: `${siteOrigin}/${locale}` },
-      { "@type": "ListItem", position: 2, name: "FAQ", item: `${siteOrigin}/${locale}/faq` },
+      { "@type": "ListItem", position: 1, name: "Home", item: `${siteOrigin}/${localeSegment(locale)}` },
+      { "@type": "ListItem", position: 2, name: "FAQ", item: `${siteOrigin}/${localeSegment(locale)}/faq` },
     ],
   };
 

@@ -78,7 +78,7 @@ None of this changes what visitors see.
    (`docs/cutover/redirect-check-custom-2026-11-18.json`). All 214 old page addresses answered
    the approved status in one hop with ad tags kept, all 46 landing pages answered 200, the home
    page kept its language redirect and feeds answered 410. To repeat it:
-   `NODE_USE_ENV_PROXY=1 node scripts/check-shopify-redirects.mjs https://custom.mpillow.com`
+   `NODE_USE_ENV_PROXY=1 node scripts/seo/verify.mjs https://custom.mpillow.com`
    (the variable is only needed behind a proxy).
 4. **Add the two domains to the project: done 18 Nov 2026.** `www.mpillow.com` and
    `mpillow.com` are on mp-inv (Vercel → Settings → Domains), both verified, with no redirect
@@ -107,7 +107,7 @@ None of this changes what visitors see.
 5. **Delta import, then stop Shopify checkout** (steps 2 and 3 above). With www gone, the
    Shopify store still answers at its myshopify.com address until checkout is turned off.
 6. **Test both names:**
-   `NODE_USE_ENV_PROXY=1 node scripts/check-shopify-redirects.mjs https://www.mpillow.com`, then
+   `NODE_USE_ENV_PROXY=1 node scripts/seo/verify.mjs https://www.mpillow.com`, then
    the same with `https://mpillow.com`.
 7. **Search Console:** submit `https://www.mpillow.com/sitemap.xml` and remove Shopify's
    sitemaps. The import already reads `sc-domain:mpillow.com`, so Analytics follows www with no

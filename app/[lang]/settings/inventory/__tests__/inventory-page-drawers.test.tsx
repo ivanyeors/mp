@@ -12,7 +12,7 @@ const db = vi.hoisted(() => ({ tables: {} as Record<string, Row[]>, pending: [] 
 const { sellCart } = vi.hoisted(() => ({ sellCart: vi.fn() }));
 
 vi.mock("next/navigation", () => ({
-  usePathname: () => "/en-US/settings/inventory",
+  usePathname: () => "/en-sg/settings/inventory",
   useRouter: () => ({ push: vi.fn() }),
 }));
 vi.mock("sonner", () => ({

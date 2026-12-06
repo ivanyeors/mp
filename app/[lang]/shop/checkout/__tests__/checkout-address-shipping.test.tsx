@@ -9,7 +9,7 @@ import { settle, typeField } from "@/components/block-editor/__tests__/dom";
 vi.mock("next/navigation", () => ({
   useParams: () => ({ lang: "en-US" }),
   useRouter: () => ({ push: () => {}, replace: () => {}, refresh: () => {} }),
-  usePathname: () => "/en-US/shop/checkout",
+  usePathname: () => "/en-sg/shop/checkout",
 }));
 vi.mock("next/dynamic", () => ({ default: () => () => null }));
 vi.mock("@/lib/shop/currency-context", () => ({

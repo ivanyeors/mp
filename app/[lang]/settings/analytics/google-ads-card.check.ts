@@ -16,7 +16,7 @@ import { GoogleAdsView } from "./GoogleAdsView";
 const dir = dirname(fileURLToPath(import.meta.url));
 const CHART = "data-google-ads-chart";
 
-const GUIDE_HREF = `/en-US${GOOGLE_ADS_GUIDE_PATH}`;
+const GUIDE_HREF = `/en-sg${GOOGLE_ADS_GUIDE_PATH}`;
 
 function render(data: GoogleAdsResponse, opts: { canSeeCost?: boolean; lastUploadLine?: string; setupGuideHref?: string | null } = {}): string {
   return renderToStaticMarkup(

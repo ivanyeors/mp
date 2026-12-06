@@ -12,11 +12,9 @@ export default function robots(): MetadataRoute.Robots {
         disallow: [
           "/api/",
           "/*/settings/",
-          "/*/mp-basic",
           "/*/shop/checkout",
           "/*/shop/cart",
           "/*/account",
-          "/*/appointments?type=readjustment",
         ],
       },
     ],

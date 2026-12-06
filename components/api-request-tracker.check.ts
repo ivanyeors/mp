@@ -15,11 +15,11 @@ function assertSkip(url: string, method: string, msg: string) {
 }
 
 assertTrack("/api/foo", "GET", "same-origin /api GET");
-assertTrack("/en-US/settings/inventory", "POST", "server action POST");
-assertTrack("/en-US/settings/inventory/configure/save", "POST", "settings save route");
+assertTrack("/en-sg/settings/inventory", "POST", "server action POST");
+assertTrack("/en-sg/settings/inventory/configure/save", "POST", "settings save route");
 assertTrack("/shop/checkout", "PATCH", "same-origin mutation");
 
-assertSkip("/en-US/settings/inventory", "GET", "same-origin page GET");
+assertSkip("/en-sg/settings/inventory", "GET", "same-origin page GET");
 assertSkip("https://example.com/api/foo", "POST", "cross-origin POST");
 assertSkip("/api/foo", "HEAD", "HEAD on /api");
 assertSkip("/api/foo", "OPTIONS", "OPTIONS on /api");

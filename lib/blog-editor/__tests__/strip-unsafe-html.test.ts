@@ -31,14 +31,14 @@ describe("rehypeStripUnsafeHtml", () => {
       el("img", { src: "https://cdn.example/a.png", onError: "alert(1)" }),
       el("a", { href: " javascript:alert(1)" }),
       el("a", { href: "java\tscript:alert(1)" }),
-      el("a", { href: "/en-US/shop" }),
+      el("a", { href: "/en-sg/shop" }),
       el("a", { href: "data:text/html,<script>alert(1)</script>" }),
     ]);
     const [img, js, tabbed, local, data] = tree.children ?? [];
     expect(img.properties).toEqual({ src: "https://cdn.example/a.png" });
     expect(js.properties).toEqual({});
     expect(tabbed.properties).toEqual({});
-    expect(local.properties).toEqual({ href: "/en-US/shop" });
+    expect(local.properties).toEqual({ href: "/en-sg/shop" });
     expect(data.properties).toEqual({});
   });
 });

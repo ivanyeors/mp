@@ -155,7 +155,7 @@ describe("the fit checks", () => {
     });
 
     it("finds a typed link to the appointments page, in any language", () => {
-      const link: EmailBlock = { id: "l", type: "text", paragraphs: [{ kind: "p", runs: [{ text: "Come in", href: `${ORIGIN}/zh-CN/appointments` }] }] };
+      const link: EmailBlock = { id: "l", type: "text", paragraphs: [{ kind: "p", runs: [{ text: "Come in", href: `${ORIGIN}/zh-sg/appointments` }] }] };
       expect(only(campaignFitChecks(email(content(link)), abroad, facts), "fit_in_store").issues[0].blockId).toBe("l");
     });
 

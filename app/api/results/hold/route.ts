@@ -1,4 +1,6 @@
 import { NextResponse } from "next/server";
+import { localeFromRequestCookie } from "@/lib/i18n/locales";
+import { withLocale } from "@/lib/i18n/routing";
 import { clientIp, tooManyRequests } from "@/lib/rate-limit";
 import { z } from "zod";
 import { createHash, randomUUID } from "crypto";
@@ -849,6 +851,7 @@ export async function POST(req: Request) {
       : {}),
   };
 
+  const returnLocale = localeFromRequestCookie(req);
   const cancelPath =
     input.cancelPath ??
     (productType === "bolster" ? "/mbolster-config" : "/mp-config");
@@ -870,8 +873,8 @@ export async function POST(req: Request) {
         currency,
         customerEmail: input.email,
         resultId,
-        successUrl: `${origin}/results/${resultId}?token=${accessToken}&session_id={CHECKOUT_SESSION_ID}`,
-        cancelUrl: `${origin}${cancelPath}?hold_cancelled=1`,
+        successUrl: `${origin}${withLocale(`/results/${resultId}`, returnLocale)}?token=${accessToken}&session_id={CHECKOUT_SESSION_ID}`,
+        cancelUrl: `${origin}${withLocale(cancelPath, returnLocale)}?hold_cancelled=1`,
         description,
         metadata: {
           result_id: resultId,

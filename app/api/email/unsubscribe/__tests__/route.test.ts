@@ -51,7 +51,7 @@ describe("GET /api/email/unsubscribe", () => {
     const res = await route.GET(new Request(link()));
     expect(res.status).toBe(303);
     const to = new URL(res.headers.get("location")!);
-    expect(to.pathname).toBe("/en-US/unsubscribe");
+    expect(to.pathname).toBe("/en-sg/unsubscribe");
     expect(to.searchParams.get("u")).toBe(ID);
     expect(to.searchParams.get("t")).toBe(unsubscribeToken(ID, SECRET));
     expect(h.rpcCalls).toBe(0);
@@ -89,7 +89,7 @@ describe("POST /api/email/unsubscribe", () => {
     const res = await route.POST(form(BASE, { u: ID, t, lang: "zh-CN", via: "page" }));
     expect(res.status).toBe(303);
     const to = new URL(res.headers.get("location")!);
-    expect(to.pathname).toBe("/zh-CN/unsubscribe");
+    expect(to.pathname).toBe("/zh-sg/unsubscribe");
     expect(to.searchParams.get("u")).toBe(ID);
     expect(own().marketing_email).toBe("unsubscribed");
   });

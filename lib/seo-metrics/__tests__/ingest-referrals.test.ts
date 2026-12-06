@@ -19,7 +19,7 @@ const visit = (referrer_host: string | null, started_at: string, extra: Partial<
   entry_medium: null,
   entry_click_id_kind: null,
   entry_app: null,
-  landing_path: "/en-US/shop",
+  landing_path: "/en-sg/shop",
   ...extra,
 });
 
@@ -79,7 +79,7 @@ describe("referralBacklinks", () => {
       [
         visit("www.sleepreview.sg", "2026-11-20T17:30:00Z"),
         visit("www.sleepreview.sg", "2026-12-02T03:00:00Z"),
-        visit("www.sleepreview.sg", "2026-11-25T03:00:00Z", { landing_path: "/en-US/mp-config" }),
+        visit("www.sleepreview.sg", "2026-11-25T03:00:00Z", { landing_path: "/en-sg/mp-config" }),
         visit("www.google.com", "2026-12-01T03:00:00Z"),
         visit("l.instagram.com", "2026-12-01T03:00:00Z"),
         visit("chatgpt.com", "2026-12-01T03:00:00Z"),
@@ -95,7 +95,7 @@ describe("referralBacklinks", () => {
       {
         via: "referral",
         source_url: "https://www.sleepreview.sg/",
-        target_url: `${ORIGIN}/en-US/shop`,
+        target_url: `${ORIGIN}/en-sg/shop`,
         source_host: "www.sleepreview.sg",
         anchor: "",
         first_seen: "2026-11-21",
@@ -104,7 +104,7 @@ describe("referralBacklinks", () => {
       {
         via: "referral",
         source_url: "https://www.sleepreview.sg/",
-        target_url: `${ORIGIN}/en-US/mp-config`,
+        target_url: `${ORIGIN}/en-sg/mp-config`,
         source_host: "www.sleepreview.sg",
         anchor: "",
         first_seen: "2026-11-25",
@@ -159,7 +159,7 @@ describe("runReferralIngest", () => {
 
   it("after a failed run, reads again from the last good run, so a link a half-written run missed is still saved", async () => {
     const m = memoryStore([visit("forum.example.com", "2026-11-20T03:00:00Z"), visit("www.sleepreview.sg", "2026-11-30T03:00:00Z")], {
-      stored: [{ ...stored("referral", "www.sleepreview.sg", "2026-11-30"), source_url: "https://www.sleepreview.sg/", target_url: `${ORIGIN}/en-US/shop` }],
+      stored: [{ ...stored("referral", "www.sleepreview.sg", "2026-11-30"), source_url: "https://www.sleepreview.sg/", target_url: `${ORIGIN}/en-sg/shop` }],
       lastRun: { source: "referrals", ran_at: "2026-12-01T22:00:00.000Z", ok_at: "2026-11-10T22:00:00.000Z", note: "seo_backlinks upsert: timeout" },
     });
     await runReferralIngest(m.store, { origin: ORIGIN, now: "2026-12-02T22:00:00.000Z" });
@@ -204,7 +204,7 @@ describe("runReferralIngest", () => {
   it("moves last_seen forward and keeps first_seen when the site sends another visitor", async () => {
     const m = memoryStore([...visits, visit("www.sleepreview.sg", "2026-12-04T03:00:00Z")]);
     await runReferralIngest(m.store, { origin: ORIGIN, now: NOW });
-    expect(m.table.get(`referral\t${backlinkKey("https://www.sleepreview.sg/", `${ORIGIN}/en-US/shop`)}`)).toMatchObject({
+    expect(m.table.get(`referral\t${backlinkKey("https://www.sleepreview.sg/", `${ORIGIN}/en-sg/shop`)}`)).toMatchObject({
       first_seen: "2026-11-20",
       last_seen: "2026-12-04",
     });

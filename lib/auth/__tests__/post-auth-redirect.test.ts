@@ -1,8 +1,8 @@
 import { describe, it, expect } from "vitest";
 import { resolvePostAuthRedirect, safeNextPath } from "@/lib/auth/post-auth-redirect";
 
-const accountHome = "/en-US/account";
-const adminHome = "/en-US/settings";
+const accountHome = "/en-sg/account";
+const adminHome = "/en-sg/settings";
 
 function resolve(next: string | null | undefined, isStaff: boolean) {
   return resolvePostAuthRedirect({ next, isStaff, accountHome, adminHome });
@@ -11,26 +11,26 @@ function resolve(next: string | null | undefined, isStaff: boolean) {
 describe("resolvePostAuthRedirect", () => {
   it("sends staff with default account next to Admin Panel", () => {
     expect(resolve(accountHome, true)).toBe(adminHome);
-    expect(resolve("/en-US/account", true)).toBe(adminHome);
+    expect(resolve("/en-sg/account", true)).toBe(adminHome);
   });
 
   it("blocks non-staff from landing under /settings via next", () => {
-    expect(resolve("/en-US/settings", false)).toBe(accountHome);
-    expect(resolve("/en-US/settings/orders", false)).toBe(accountHome);
-    expect(resolve("/zh-CN/settings/results/abc", false)).toBe(accountHome);
+    expect(resolve("/en-sg/settings", false)).toBe(accountHome);
+    expect(resolve("/en-sg/settings/orders", false)).toBe(accountHome);
+    expect(resolve("/zh-sg/settings/results/abc", false)).toBe(accountHome);
   });
 
   it("honors staff next to a Result path", () => {
-    expect(resolve("/en-US/results/abc", true)).toBe("/en-US/results/abc");
+    expect(resolve("/en-sg/results/abc", true)).toBe("/en-sg/results/abc");
   });
 
   it("honors staff next under Admin Panel", () => {
-    expect(resolve("/en-US/settings/orders", true)).toBe("/en-US/settings/orders");
+    expect(resolve("/en-sg/settings/orders", true)).toBe("/en-sg/settings/orders");
   });
 
   it("honors non-staff safe next (account, results)", () => {
     expect(resolve(accountHome, false)).toBe(accountHome);
-    expect(resolve("/en-US/results/xyz", false)).toBe("/en-US/results/xyz");
+    expect(resolve("/en-sg/results/xyz", false)).toBe("/en-sg/results/xyz");
   });
 
   it("falls back to account home for unsafe next", () => {
@@ -49,7 +49,7 @@ describe("resolvePostAuthRedirect", () => {
 
 describe("safeNextPath", () => {
   it("keeps same-site paths, query strings included", () => {
-    expect(safeNextPath("/en-US/shop?category=pillows", "/")).toBe("/en-US/shop?category=pillows");
+    expect(safeNextPath("/en-sg/shop?category=pillows", "/")).toBe("/en-sg/shop?category=pillows");
   });
 
   it("falls back for anything that leaves the site", () => {

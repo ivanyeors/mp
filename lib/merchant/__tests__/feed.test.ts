@@ -33,7 +33,7 @@ const product = (o: Partial<FeedProduct> = {}): FeedProduct => ({
   ...o,
 });
 
-const productUrl = (slug: string) => `https://custom.mpillow.com/en-US/shop/${slug}`;
+const productUrl = (slug: string) => `https://custom.mpillow.com/en-sg/shop/${slug}`;
 
 describe("buildFeedItems", () => {
   it("lists one item per active variant, grouped, linking to the preselected variant", () => {
@@ -45,7 +45,7 @@ describe("buildFeedItems", () => {
       item_group_id: "p1",
       title: "Mpillow Custom Pillow – Medium / Basic",
       description: "A customisable cervical pillow, tuned to your neck.",
-      link: "https://custom.mpillow.com/en-US/shop/mpillow-custom-pillow?variant=v1",
+      link: "https://custom.mpillow.com/en-sg/shop/mpillow-custom-pillow?variant=v1",
       image_link: "https://cdn/x/1.jpg",
       availability: "in_stock",
       price: "189.00 SGD",

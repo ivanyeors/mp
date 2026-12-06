@@ -209,7 +209,7 @@ async function main() {
   console.log("\nSlice 01 — Settings nav routes");
   {
     const routes = [
-      ["/en-US/settings/products", "Products (categories merged)"],
+      ["/en-sg/settings/products", "Products (categories merged)"],
     ];
     for (const [path, label] of routes) {
       const res = await fetch(`${BASE}${path}`, { redirect: "manual" });

@@ -68,7 +68,7 @@ const reads = () => ({
 
 beforeEach(() => {
   window.localStorage.clear();
-  window.history.replaceState(null, "", "/en-US/settings/media");
+  window.history.replaceState(null, "", "/en-sg/settings/media");
   vi.mocked(toast.error).mockClear();
   server = {
     assets: ASSETS,

@@ -37,7 +37,7 @@ const actions = vi.hoisted(() => ({
 }));
 vi.mock("../actions", () => actions);
 vi.mock("next/navigation", () => ({
-  usePathname: () => "/en-US/settings/campaigns/new",
+  usePathname: () => "/en-sg/settings/campaigns/new",
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
 }));
 
@@ -192,7 +192,7 @@ describe("a new campaign's blocks", () => {
     await settle();
     expect(text.view.dom.getAttribute("aria-placeholder")).toBe(CONTENT_PLACEHOLDERS.text);
     expect(document.activeElement).toBe(text.view.dom);
-    pasteInto(text, 'Our <b>FibreCool</b> covers. Read <a href="https://custom.mpillow.com/en-US/faq">the care guide</a>.');
+    pasteInto(text, 'Our <b>FibreCool</b> covers. Read <a href="https://custom.mpillow.com/en-sg/faq">the care guide</a>.');
 
     await addBlock("Buttons");
     const label = () => cards()[2].querySelectorAll("input")[0];
@@ -238,7 +238,7 @@ describe("a new campaign's blocks", () => {
                 { text: "Our " },
                 { text: "FibreCool", bold: true },
                 { text: " covers. Read " },
-                { text: "the care guide", href: "https://custom.mpillow.com/en-US/faq" },
+                { text: "the care guide", href: "https://custom.mpillow.com/en-sg/faq" },
                 { text: "." },
               ],
             },

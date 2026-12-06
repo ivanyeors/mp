@@ -132,7 +132,7 @@ describe("the preview", () => {
     });
     expect(r.ok).toBe(true);
     if (!r.ok) return;
-    expect(r.text).toMatch(/FibreCool Cover\nfrom SGD.39\.00\nShop now: https:\/\/custom\.mpillow\.com\/en-US\/shop\/fibrecool-cover\?utm_source=email_campaign/);
+    expect(r.text).toMatch(/FibreCool Cover\nfrom SGD.39\.00\nShop now: https:\/\/custom\.mpillow\.com\/en-sg\/shop\/fibrecool-cover\?utm_source=email_campaign/);
     expect(r.html).toContain("This product is no longer in the shop: remove it or list it again.");
   });
 });

@@ -41,7 +41,7 @@ Objective: Answer the searches where Mpillow is missing
 ## What I read
 
 - SEO dashboard https://claude.ai/artifact/JoKp2j13oZ4S6ow7n5bCUV, newest month: ArtifactData list "datasets", then Artifact read of the queries, summary and prospects files. Tracked searches without Mpillow are gaps.
-- Live site: custom.mpillow.com/en-US/blog and FAQ (Vercel web_fetch_vercel_url first, then WebFetch). Avoid duplicates; copy claim wording.
+- Live site: www.mpillow.com/en-sg/blog and FAQ (Vercel web_fetch_vercel_url first, then WebFetch). Avoid duplicates; copy claim wording.
 - Supabase (read): blog_posts, faq_items, seo_target_queries.
 - Supabase search data (manual section 3): `seo_agent_striking_distance` (query, impressions, position, is_tracked), Google searches where Mpillow sits just off page one; `seo_agent_keyword_volumes` (keyword, week, bing_impressions), search volume for the tracked searches.
 - Social & Video doc https://claude.ai/code/artifact/2fed850d-22be-4384-afc1-4d15efeeb7b6 "Video queue" tab (Claude Docs tools), to avoid repeats.

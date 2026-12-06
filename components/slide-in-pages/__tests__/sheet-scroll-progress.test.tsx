@@ -8,7 +8,7 @@ import { settle } from "@/components/block-editor/__tests__/dom";
 const sectionRenders = vi.hoisted(() => ({ count: 0 }));
 
 vi.mock("next/navigation", () => ({
-  usePathname: () => "/en-US",
+  usePathname: () => "/en-sg",
   useRouter: () => ({ push: () => {}, replace: () => {}, refresh: () => {} }),
 }));
 vi.mock("@/components/slide-in-pages/slide-in-content", () => ({

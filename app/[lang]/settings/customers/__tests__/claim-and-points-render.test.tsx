@@ -5,7 +5,7 @@ import { DEFAULT_CUSTOMER_FILTERS, type CustomerListFilters } from "@/lib/crm/cu
 
 vi.mock("next/navigation", () => ({
   useParams: () => ({ id: "c1" }),
-  usePathname: () => "/en-US/settings/customers",
+  usePathname: () => "/en-sg/settings/customers",
   useRouter: () => ({ push: vi.fn() }),
 }));
 

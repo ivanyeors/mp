@@ -40,7 +40,7 @@ describe("the token", () => {
 describe("the link", () => {
   it("is the localised welcome page with the token, and the campaign's UTMs", () => {
     const url = new URL(claimLinkUrl("T".repeat(43), "migration_announcement", { origin: "https://mpillow.test" }));
-    expect(url.origin + url.pathname).toBe("https://mpillow.test/en-US/account/welcome");
+    expect(url.origin + url.pathname).toBe("https://mpillow.test/en-sg/account/welcome");
     expect(url.searchParams.get("c")).toBe("T".repeat(43));
     expect(url.searchParams.get("utm_source")).toBe(CAMPAIGN_UTM_SOURCE);
     expect(url.searchParams.get("utm_source")).toBe("new_website");
@@ -49,14 +49,14 @@ describe("the link", () => {
   });
 
   it("puts the UTMs on any campaign link, keeping its own parameters", () => {
-    const url = new URL(withCampaignUtm("https://mpillow.test/zh-CN/shop?sort=new", "migration_reminder"));
+    const url = new URL(withCampaignUtm("https://mpillow.test/zh-sg/shop?sort=new", "migration_reminder"));
     expect(url.searchParams.get("sort")).toBe("new");
     expect(url.searchParams.get("utm_campaign")).toBe("migration_reminder");
   });
 
   it("returns the sign-in form to the welcome page, without UTMs", () => {
-    expect(welcomePath("en-US", "T".repeat(43))).toBe(`/en-US/account/welcome?c=${"T".repeat(43)}`);
-    expect(welcomePath("zh-CN", null)).toBe("/zh-CN/account/welcome");
+    expect(welcomePath("en-US", "T".repeat(43))).toBe(`/en-sg/account/welcome?c=${"T".repeat(43)}`);
+    expect(welcomePath("zh-CN", null)).toBe("/zh-sg/account/welcome");
   });
 });
 

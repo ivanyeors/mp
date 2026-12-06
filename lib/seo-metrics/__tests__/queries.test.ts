@@ -35,7 +35,7 @@ describe("buildMovers", () => {
 
 describe("buildWatchlist", () => {
   const today = "2026-09-25";
-  const page = (p: string) => `https://custom.mpillow.com/en-US/${p}`;
+  const page = (p: string) => `https://custom.mpillow.com/en-sg/${p}`;
 
   it("reports totals, position change, ranking page and competing pages", () => {
     const [row, missing] = buildWatchlist({

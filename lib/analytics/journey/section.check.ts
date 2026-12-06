@@ -42,7 +42,7 @@ const sectionOk = parseIngestBody({
   events: [
     {
       type: "section_view",
-      path: "/en-US/",
+      path: "/en-sg/",
       sectionId: "hero",
       occurredAt: "2026-07-15T10:00:00.000Z",
     },

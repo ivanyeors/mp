@@ -39,16 +39,10 @@ describe("the approved redirect map, after the switch", () => {
     },
   );
 
-  it("leaves the home page to the language redirect, once Explore's launch has passed", async () => {
-    vi.useFakeTimers({ toFake: ["Date"] });
-    vi.setSystemTime(new Date("2027-01-01T00:00:00+08:00"));
-    try {
-      const res = await hit(`${WWW}/`, WWW);
-      expect(res.status).toBe(307);
-      expect(res.headers.get("location")).toBe(`${WWW}/en-US`);
-    } finally {
-      vi.useRealTimers();
-    }
+  it("sends the home address straight to the English home page, permanently", async () => {
+    const res = await hit(`${WWW}/`, WWW);
+    expect(res.status).toBe(301);
+    expect(res.headers.get("location")).toBe(`${WWW}/en-sg`);
   });
 });
 
@@ -61,32 +55,32 @@ describe("before the switch", () => {
   });
 
   it("keeps custom.mpillow.com where it is", async () => {
-    expect((await hit(`${CUSTOM}/en-US/shop`, CUSTOM)).status).toBe(200);
+    expect((await hit(`${CUSTOM}/en-sg/shop`, CUSTOM)).status).toBe(200);
   });
 
   it("never sends www.mpillow.com away, so the DNS can move first", async () => {
-    expect((await hit(`${WWW}/en-US/shop`, CUSTOM)).status).toBe(200);
+    expect((await hit(`${WWW}/en-sg/shop`, CUSTOM)).status).toBe(200);
   });
 
   it("stays on a preview's own host", async () => {
     const res = await hit("https://mp-inv-git-x.vercel.app/pages/contact", CUSTOM);
-    expect(res.headers.get("location")).toBe("https://mp-inv-git-x.vercel.app/en-US/support");
+    expect(res.headers.get("location")).toBe("https://mp-inv-git-x.vercel.app/en-sg/support");
   });
 });
 
 describe("the move to www.mpillow.com", () => {
   it("sends custom., work. and the bare domain to the same address on www, query and all", async () => {
     for (const from of [CUSTOM, "https://work.mpillow.com", "https://mpillow.com"]) {
-      const res = await hit(`${from}/en-US/shop/checkout/confirmation?session_id=cs_test_1`, WWW);
+      const res = await hit(`${from}/en-sg/shop/checkout/confirmation?session_id=cs_test_1`, WWW);
       expect(res.status).toBe(301);
-      expect(res.headers.get("location")).toBe(`${WWW}/en-US/shop/checkout/confirmation?session_id=cs_test_1`);
+      expect(res.headers.get("location")).toBe(`${WWW}/en-sg/shop/checkout/confirmation?session_id=cs_test_1`);
     }
   });
 
   it("goes straight to the new page from an old address on another host: one hop", async () => {
     const res = await hit("https://mpillow.com/products/linen-case?variant=123&utm_source=ig", WWW);
     expect(res.status).toBe(301);
-    expect(res.headers.get("location")).toBe(`${WWW}/en-US/shop/natural-white-linen-pillow-case?utm_source=ig`);
+    expect(res.headers.get("location")).toBe(`${WWW}/en-sg/shop/natural-white-linen-pillow-case?utm_source=ig`);
   });
 
   it("leaves the API on custom.mpillow.com, for webhooks", async () => {
@@ -95,11 +89,11 @@ describe("the move to www.mpillow.com", () => {
   });
 
   it("keeps a write's method", async () => {
-    expect((await hit(`${CUSTOM}/en-US/settings`, WWW, { method: "POST" })).status).toBe(308);
+    expect((await hit(`${CUSTOM}/en-sg/settings`, WWW, { method: "POST" })).status).toBe(308);
   });
 
   it("lets browsers re-check within the hour, in case the switch is rolled back", async () => {
-    expect((await hit(`${CUSTOM}/en-US`, WWW)).headers.get("cache-control")).toBe("max-age=3600");
+    expect((await hit(`${CUSTOM}/en-sg`, WWW)).headers.get("cache-control")).toBe("max-age=3600");
     expect((await hit(`${WWW}/pages/contact`, WWW)).headers.get("cache-control")).toBe("max-age=3600");
   });
 });
@@ -111,27 +105,35 @@ describe("pattern rules", () => {
   };
 
   it("matches trailing slashes and upper case in the same hop", () => {
-    expect(to("/Pages/Contact/")).toEqual([301, "/en-US/support"]);
+    expect(to("/Pages/Contact/")).toEqual([301, "/en-sg/support"]);
   });
 
   it("treats a product inside a collection as the product", () => {
-    expect(to("/collections/all/products/linen-case")).toEqual([301, "/en-US/shop/natural-white-linen-pillow-case"]);
+    expect(to("/collections/all/products/linen-case")).toEqual([301, "/en-sg/shop/natural-white-linen-pillow-case"]);
   });
 
-  it("sends an unknown product or collection to the shop, any other page home (owner, 13 Nov 2026)", () => {
-    expect(to("/products/discontinued-thing")).toEqual([301, "/en-US/shop"]);
-    expect(to("/collections/sale")).toEqual([301, "/en-US/shop"]);
-    expect(to("/pages/old-promo")).toEqual([301, "/en-US"]);
+  it("leaves an address nobody mapped to answer 404, never the shop or the home page (PRD-seo-post-launch C04)", () => {
+    for (const path of ["/products/discontinued-thing", "/collections/sale", "/pages/old-promo", "/policies/legal-notice", "/apps/reviews"]) {
+      expect([path, to(path)]).toEqual([path, null]);
+    }
+    expect(to("/collections")).toEqual([301, "/en-sg/shop"]);
+    expect(to("/collections/all")).toEqual([301, "/en-sg/shop"]);
+  });
+
+  it("reads an address under Shopify's own /en-sg market prefix as the same old address", () => {
+    expect(to("/en-sg/products/linen-case")).toEqual([301, "/en-sg/shop/natural-white-linen-pillow-case"]);
+    expect(to("/en-sg/blogs/news")).toEqual([301, "/en-sg/blog"]);
+    expect(to("/en-sg/blog")).toBeNull();
   });
 
   it("resolves a blog post's consolidation in the same hop, under any blog", () => {
-    expect(to("/blogs/news/is-a-memory-foam-pillow-ideal")).toEqual([301, "/en-US/blog/how-to-choose-the-best-pillow-in-singapore"]);
-    expect(to("/blogs/mpillow-blogs/why-are-you-yawning-so-much")).toEqual([301, "/en-US"]);
-    expect(to("/blogs/mpillow-blogs/tagged/neck-pillow")).toEqual([301, "/en-US/blog"]);
+    expect(to("/blogs/news/is-a-memory-foam-pillow-ideal")).toEqual([301, "/en-sg/blog/how-to-choose-the-best-pillow-in-singapore"]);
+    expect(to("/blogs/mpillow-blogs/why-are-you-yawning-so-much")).toEqual([301, "/en-sg"]);
+    expect(to("/blogs/mpillow-blogs/tagged/neck-pillow")).toEqual([301, "/en-sg/blog"]);
   });
 
-  it("answers 410 for feeds and Shopify's own sitemaps, and nothing for this site's own", () => {
-    expect(to("/sitemap_products_1.xml")).toBe(410);
+  it("sends Shopify's own sitemaps to this site's, answers 410 for feeds, and nothing for this site's own", () => {
+    expect(to("/sitemap_products_1.xml")).toEqual([301, "/sitemap.xml"]);
     expect(to("/products/linen-case.json")).toBe(410);
     expect(to("/blogs/mpillow-blogs.atom")).toBe(410);
     expect(to("/sitemap.xml")).toBeNull();
@@ -139,14 +141,14 @@ describe("pattern rules", () => {
   });
 
   it("sends a cart, checkout or order-status link to the account with a 302", () => {
-    expect(to("/8579743840/orders/abc123/authenticate")).toEqual([302, "/en-US/account"]);
-    expect(to("/checkouts/cn/abc")).toEqual([302, "/en-US/account"]);
-    expect(to("/account/register")).toEqual([302, "/en-US/account"]);
-    expect(to("/cart/add")).toEqual([302, "/en-US/shop/cart"]);
+    expect(to("/8579743840/orders/abc123/authenticate")).toEqual([302, "/en-sg/account"]);
+    expect(to("/checkouts/cn/abc")).toEqual([302, "/en-sg/account"]);
+    expect(to("/account/register")).toEqual([302, "/en-sg/account"]);
+    expect(to("/cart/add")).toEqual([302, "/en-sg/shop/cart"]);
   });
 
   it("leaves this site's own addresses alone", () => {
-    for (const path of ["/", "/en-US/shop", "/en-US/blog/x", "/account", "/account/orders", "/r/review", "/llms.txt"]) {
+    for (const path of ["/", "/en-sg/shop", "/en-sg/blog/x", "/account", "/account/orders", "/r/review", "/llms.txt"]) {
       expect(shopifyRedirect(path)).toBeNull();
     }
   });
@@ -157,7 +159,7 @@ describe("every destination exists", () => {
 
   it("is a live blog post, not one that redirects again", () => {
     for (const page of pages) {
-      const slug = page.match(/^\/en-US\/blog\/(.+)$/)?.[1];
+      const slug = page.match(/^\/en-sg\/blog\/(.+)$/)?.[1];
       if (!slug) continue;
       expect([slug, existsSync(`data/blogs/${slug}.mdx`), blogSlugFate(slug)]).toEqual([slug, true, null]);
     }
@@ -165,7 +167,7 @@ describe("every destination exists", () => {
 
   it("is a page of this site", () => {
     for (const page of pages) {
-      const first = page.match(/^\/en-US\/([^/]+)/)?.[1];
+      const first = page.match(/^\/en-sg\/([^/]+)/)?.[1];
       if (!first || first === "blog" || first === "shop") continue;
       expect([page, existsSync(`app/[lang]/${first}`)]).toEqual([page, true]);
     }
@@ -174,11 +176,11 @@ describe("every destination exists", () => {
 
 describe("addresses Search Console reported after the switch", () => {
   const REPORTED: [old: string, to: string][] = [
-    ["/products/basic-mpillow", "/en-US/mp-basic"],
-    ["/products/cervical-neck-support", "/en-US/shop/cervical-neck-support"],
-    ["/products/linen-natural-case", "/en-US/shop/natural-white-linen-pillow-case"],
-    ["/products/singapore-batik-covers", "/en-US/shop/deep-blue-batik-cover"],
-    ["/products/ultra-hygienic-bolster", "/en-US/mbolster-config"],
+    ["/products/basic-mpillow", "/en-sg/mp-basic"],
+    ["/products/cervical-neck-support", "/en-sg/shop/cervical-neck-support"],
+    ["/products/linen-natural-case", "/en-sg/shop/natural-white-linen-pillow-case"],
+    ["/products/singapore-batik-covers", "/en-sg/shop/deep-blue-batik-cover"],
+    ["/products/ultra-hygienic-bolster", "/en-sg/mbolster-config"],
   ];
   const handle = (old: string) => old.slice("/products/".length);
 
@@ -190,25 +192,24 @@ describe("addresses Search Console reported after the switch", () => {
   });
 
   it.each([
-    ["/products/ultra-hygienic-bolster?variant=42864571515058&country=SG&currency=SGD&utm_source=google", "/en-US/mbolster-config?utm_source=google"],
-    ["/products/singapore-batik-covers?pr_prod_strat=copurchase&pr_rec_pid=1&pr_seq=uniform", "/en-US/shop/deep-blue-batik-cover"],
-    ["/collections/all/products/basic-mpillow?variant=1&utm_source=gsc&utm_medium=organic", "/en-US/mp-basic?utm_source=gsc&utm_medium=organic"],
-    ["/products/mpillow-cover-sheet?variant=45543774355634&country=SG&currency=SGD", "/en-US/shop/satin-white-cover"],
+    ["/products/ultra-hygienic-bolster?variant=42864571515058&country=SG&currency=SGD&utm_source=google", "/en-sg/mbolster-config?utm_source=google"],
+    ["/products/singapore-batik-covers?pr_prod_strat=copurchase&pr_rec_pid=1&pr_seq=uniform", "/en-sg/shop/deep-blue-batik-cover"],
+    ["/collections/all/products/basic-mpillow?variant=1&utm_source=gsc&utm_medium=organic", "/en-sg/mp-basic?utm_source=gsc&utm_medium=organic"],
+    ["/products/mpillow-cover-sheet?variant=45543774355634&country=SG&currency=SGD", "/en-sg/shop/satin-white-cover"],
   ])("drops Shopify's parameters from %s and keeps the campaign's", async (old, to) => {
     const res = await hit(`${WWW}${old}`, WWW);
     expect(res.status).toBe(301);
     expect(res.headers.get("location")).toBe(`${WWW}${to}`);
   });
 
-  it("leaves the shop as the landing for what the owner sent there, and for unknown products", () => {
+  it("leaves the shop as the landing for what the owner sent there", () => {
     for (const old of [
       "/products/bolster-case-and-protector",
       "/products/mpillow-vacuum-storage-bag-travel-smart-sleep-better-anywhere",
       "/products/mpillow-gift-voucher",
       "/products/translucent-waterproof-bag",
-      "/products/services",
     ]) {
-      expect([old, shopifyRedirect(old)]).toEqual([old, { status: 301, to: "/en-US/shop" }]);
+      expect([old, shopifyRedirect(old)]).toEqual([old, { status: 301, to: "/en-sg/shop" }]);
     }
   });
 

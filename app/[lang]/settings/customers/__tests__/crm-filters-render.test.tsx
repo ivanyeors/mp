@@ -4,7 +4,7 @@ import type { CustomerOverviewRow } from "@/lib/crm/customer-overview";
 import { DEFAULT_CUSTOMER_FILTERS, parseCustomerFilters, type CustomerListFilters } from "@/lib/crm/customer-filters";
 
 vi.mock("next/navigation", () => ({
-  usePathname: () => "/en-US/settings/customers",
+  usePathname: () => "/en-sg/settings/customers",
   useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
 }));
 
@@ -103,7 +103,7 @@ const listFor = (url: string, rows: CustomerOverviewRow[] = [row({})]) => {
 describe("Customers list: CRM filters", () => {
   it("opens a link with its filters in the panel and the summary", () => {
     const html = listFor("bought=premium&last_order=over:12&readjusted=never");
-    expect(html).toContain('href="/en-US/settings/customers/filters?bought=premium&amp;last_order=over%3A12&amp;readjusted=never"');
+    expect(html).toContain('href="/en-sg/settings/customers/filters?bought=premium&amp;last_order=over%3A12&amp;readjusted=never"');
     const purchases = groupForUrl("purchases", "bought=premium&last_order=over:12&readjusted=never");
     expect(purchases).toContain('aria-label="Last order"');
     expect(purchases).toContain('aria-label="Re-adjusted"');
@@ -117,7 +117,7 @@ describe("Customers list: CRM filters", () => {
   it("keeps the panel closed, and shows no summary, for the plain list", () => {
     const html = listFor("");
     expect(html).toContain("Filters");
-    expect(html).toContain('href="/en-US/settings/customers/filters"');
+    expect(html).toContain('href="/en-sg/settings/customers/filters"');
     expect(html).not.toContain('id="customer-filters-panel"');
     expect(html).not.toContain("Clear all");
   });

@@ -65,7 +65,7 @@ describe("the 中文 email: English layout, 中文 words", () => {
     expect(hero).toMatchObject({ heading: "这个十二月，睡得更清凉", image: { asset: block<"hero">(content, "hero").image.asset }, button: { label: "选购枕套", target: "shop" } });
     expect(block<"buttons">(zh, "pair").buttons).toEqual([
       { label: "定制您的 Mpillow", target: "customise_mpillow", style: "primary" },
-      { label: "阅读保养指南", target: "url", url: "https://custom.mpillow.com/en-US/faq", style: "secondary" },
+      { label: "阅读保养指南", target: "url", url: "https://custom.mpillow.com/en-sg/faq", style: "secondary" },
     ]);
     expect(block<"products">(zh, "products")).toMatchObject({ products: block<"products">(content, "products").products, buttonLabel: "立即选购" });
     expect(block<"split">(zh, "split")).toMatchObject({ side: "right", heading: "按您的尺寸定制", image: { alt: "Mpillow Premium 侧面" } });
@@ -74,16 +74,16 @@ describe("the 中文 email: English layout, 中文 words", () => {
   it("links each 中文 link to its English address, by its place, and follows the English when it changes", () => {
     const runs = (c: CampaignContent) => (block<"text">(chineseContent(c), "intro").paragraphs[0] as { runs: { text?: string; href?: string }[] }).runs;
     expect(runs(content).filter((r) => r.href)).toEqual([
-      { text: "保养指南", href: "https://custom.mpillow.com/en-US/faq" },
-      { text: "预约量身", href: "https://custom.mpillow.com/en-US/appointments", bold: true },
+      { text: "保养指南", href: "https://custom.mpillow.com/en-sg/faq" },
+      { text: "预约量身", href: "https://custom.mpillow.com/en-sg/appointments", bold: true },
     ]);
     const moved = englishEdit(content, "intro", (b) => ({
       ...b,
       paragraphs: (b as Extract<EmailBlock, { type: "text" }>).paragraphs.map((p) =>
-        p.kind === "p" ? { ...p, runs: p.runs.map((r) => ("href" in r && r.href?.endsWith("/faq") ? { ...r, href: "https://custom.mpillow.com/en-US/care" } : r)) } : p,
+        p.kind === "p" ? { ...p, runs: p.runs.map((r) => ("href" in r && r.href?.endsWith("/faq") ? { ...r, href: "https://custom.mpillow.com/en-sg/care" } : r)) } : p,
       ),
     }));
-    expect(runs(moved).find((r) => r.text === "保养指南")?.href).toBe("https://custom.mpillow.com/en-US/care");
+    expect(runs(moved).find((r) => r.text === "保养指南")?.href).toBe("https://custom.mpillow.com/en-sg/care");
     expect(chineseBlockStatus(block(moved, "intro"), chineseVersionOf(moved))).toBe("current");
   });
 

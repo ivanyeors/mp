@@ -15,7 +15,7 @@ const PARAGRAPHS: Paragraph[] = [
       { text: " covers are " },
       { text: "back", italic: true },
       { text: ".\nRead " },
-      { text: "the care guide", href: "https://custom.mpillow.com/en-US/faq" },
+      { text: "the care guide", href: "https://custom.mpillow.com/en-sg/faq" },
     ],
   },
   { kind: "bullets", items: [[{ text: "Every size" }], [{ text: "Two colours", bold: true }]] },

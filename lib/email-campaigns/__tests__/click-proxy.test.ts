@@ -39,9 +39,9 @@ afterEach(() => {
 
 describe("proxy: a campaign click", () => {
   it("redirects to the same address without the token, before the page renders, and records the GET", async () => {
-    const res = await run(`/en-US/shop/fibrecool?utm_source=email_campaign&mc=${TOKEN}`);
+    const res = await run(`/en-sg/shop/fibrecool?utm_source=email_campaign&mc=${TOKEN}`);
     expect(res.status).toBe(302);
-    expect(res.headers.get("location")).toBe(`${ORIGIN}/en-US/shop/fibrecool?utm_source=email_campaign`);
+    expect(res.headers.get("location")).toBe(`${ORIGIN}/en-sg/shop/fibrecool?utm_source=email_campaign`);
     expect(res.headers.get("cache-control")).toBe("no-store");
     expect(res.headers.get("referrer-policy")).toBe("no-referrer");
     expect(h.record).toHaveBeenCalledTimes(1);
@@ -54,15 +54,15 @@ describe("proxy: a campaign click", () => {
   });
 
   it("does not count a HEAD or a known crawler, but still takes the token off", async () => {
-    const head = await run(`/en-US/shop?mc=${TOKEN}`, { method: "HEAD" });
-    const bot = await run(`/en-US/shop?mc=${TOKEN}`, { ua: "Mozilla/5.0 (compatible; GPTBot/1.0; +https://openai.com/gptbot)" });
-    expect(head.headers.get("location")).toBe(`${ORIGIN}/en-US/shop`);
-    expect(bot.headers.get("location")).toBe(`${ORIGIN}/en-US/shop`);
+    const head = await run(`/en-sg/shop?mc=${TOKEN}`, { method: "HEAD" });
+    const bot = await run(`/en-sg/shop?mc=${TOKEN}`, { ua: "Mozilla/5.0 (compatible; GPTBot/1.0; +https://openai.com/gptbot)" });
+    expect(head.headers.get("location")).toBe(`${ORIGIN}/en-sg/shop`);
+    expect(bot.headers.get("location")).toBe(`${ORIGIN}/en-sg/shop`);
     expect(h.record).not.toHaveBeenCalled();
   });
 
   it("leaves an address without a token to the usual handling", async () => {
-    const res = await run("/en-US/shop");
+    const res = await run("/en-sg/shop");
     expect(res.status).toBe(200);
     expect(h.record).not.toHaveBeenCalled();
   });

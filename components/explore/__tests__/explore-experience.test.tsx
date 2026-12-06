@@ -105,12 +105,12 @@ describe("ExploreExperience", () => {
   it("before launch, a button below the main action goes to the home page; after launch Enter Mpillow does", async () => {
     const homeButton = () => [...host.querySelectorAll("a")].find((a) => a.textContent === "Go to home page");
     await act(async () => root.render(<ExploreExperience {...props({ locale: "zh-CN" })} />));
-    expect(homeButton()?.getAttribute("href")).toBe("/zh-CN");
+    expect(homeButton()?.getAttribute("href")).toBe("/zh-sg");
     const main = [...host.querySelectorAll("button")].find((b) => b.textContent === "Sign in or create an account")!;
     expect(main.compareDocumentPosition(homeButton()!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 
     await act(async () => root.render(<ExploreExperience {...props({ locale: "zh-CN", serverNow: NOW, launchAt: NOW - 1000 })} />));
     expect(homeButton()).toBeUndefined();
-    expect([...host.querySelectorAll("a")].find((a) => a.textContent === "Enter Mpillow")?.getAttribute("href")).toBe("/zh-CN");
+    expect([...host.querySelectorAll("a")].find((a) => a.textContent === "Enter Mpillow")?.getAttribute("href")).toBe("/zh-sg");
   });
 });
