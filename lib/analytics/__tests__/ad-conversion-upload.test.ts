@@ -9,8 +9,12 @@ import {
   type ConversionEvent,
   type DataManagerClient,
 } from "@/lib/google/data-manager";
+import { IN_CHUNK } from "@/lib/supabase/select-all";
 import {
+  CLAIM_STALE_MS,
   createSupabaseConversionStore,
+  GAVE_UP,
+  MAX_ATTEMPTS,
   planUploads,
   runConversionUpload,
   runConversionUploadFromEnv,
@@ -122,6 +126,16 @@ function memoryStore(
         const held = db.get(order_id);
         if (held && held.claim_id === claimId && held.status === "pending") Object.assign(held, patch);
       }
+    },
+    async giveUpStaleClaims(staleBeforeIso) {
+      let count = 0;
+      for (const r of db.values()) {
+        if (r.status === "pending" && r.attempts >= MAX_ATTEMPTS && r.claimed_at && r.claimed_at < staleBeforeIso) {
+          Object.assign(r, { status: "failed", last_error: GAVE_UP });
+          count += 1;
+        }
+      }
+      return count;
     },
   };
   const rows = () =>
@@ -479,14 +493,35 @@ describe("two runs at once, and a run that stops part-way", () => {
     expect(db.get("o1")).toMatchObject({ status: "sent", attempts: 2 });
   });
 
-  it("gives up on an Order whose claims keep going stale once it reaches 5 attempts", async () => {
-    const { store } = memoryStore({
-      ...oneOrderFromAnAd(),
-      uploads: [{ order_id: "o1", status: "pending", attempts: 5, claimed_at: daysBefore(NOW.toISOString(), 1) }],
+  it("marks failed an Order whose 5th claim went stale, and leaves a live claim and a retryable one alone", async () => {
+    const stale = new Date(NOW.getTime() - CLAIM_STALE_MS - MINUTE).toISOString();
+    const live = new Date(NOW.getTime() - 10 * MINUTE).toISOString();
+    const data = {
+      orders: ["o1", "o2", "o3"].map((id) => order(id)),
+      visitors: ["o1", "o2", "o3"].map((id) => ({ id: `visitor-${id}`, email: `${id}@example.com`, customer_id: null })),
+      visits: ["o1", "o2", "o3"].map((id) =>
+        visit(`pay-${id}`, `visitor-${id}`, PAID, { converted_order_id: id, ...gclid(`g-${id}`) }),
+      ),
+    };
+    const { store, rows } = memoryStore({
+      ...data,
+      uploads: [
+        { order_id: "o1", status: "pending", attempts: 5, claimed_at: stale },
+        { order_id: "o2", status: "pending", attempts: 5, claimed_at: live },
+        { order_id: "o3", status: "pending", attempts: 2, claimed_at: stale },
+      ],
     });
     const { client, batches } = fakeClient();
-    await runConversionUpload(store, client, NOW);
-    expect(batches).toEqual([]);
+
+    const summary = await runConversionUpload(store, client, NOW);
+
+    expect(batches.map((b) => b.map((e) => e.transactionId))).toEqual([["MP-o3"]]);
+    expect(rows()).toEqual({
+      o1: { click_id_kind: "gclid", status: "failed", attempts: 5, last_error: "gave up: no confirmed result after 5 attempts", sent_at: null },
+      o2: { click_id_kind: "gclid", status: "pending", attempts: 5, last_error: null, sent_at: null },
+      o3: { click_id_kind: "gclid", status: "sent", attempts: 3, last_error: null, sent_at: NOW.toISOString() },
+    });
+    expect(summary).toMatchObject({ gaveUp: 1, sent: 1 });
   });
 
   it("records each batch as soon as Google answers it, before the next batch is sent", async () => {
@@ -722,6 +757,37 @@ describe("the Supabase store's claim and finish", () => {
     expect(ops[0]!.calls).toContainEqual(["in", ["order_id", ["a", "b"]]]);
     expect(ops[1]!.calls).toContainEqual(["update", [{ status: "failed", last_error: "Data Manager 500", sent_at: null }]]);
   });
+
+  it("writes a large batch's results in updates of at most IN_CHUNK ids, so the request URL stays short", async () => {
+    const { admin, ops } = recordingAdmin(() => ({ data: null, error: null }));
+    const ids = Array.from({ length: MAX_EVENTS_PER_REQUEST }, (_, i) => `00000000-0000-4000-8000-${String(i).padStart(12, "0")}`);
+    await createSupabaseConversionStore(admin).finish(
+      ids.map((order_id) => ({ order_id, status: "sent" as const, last_error: null, sent_at: NOW.toISOString() })),
+      "claim-1",
+    );
+
+    const chunks = ops.map((op) => op.calls.find(([m]) => m === "in")![1][1] as string[]);
+    expect(chunks.length).toBe(Math.ceil(MAX_EVENTS_PER_REQUEST / IN_CHUNK));
+    expect(chunks.every((chunk) => chunk.length <= IN_CHUNK)).toBe(true);
+    expect(chunks.flat()).toEqual(ids);
+    for (const op of ops) expect(op.calls).toContainEqual(["eq", ["claim_id", "claim-1"]]);
+  });
+
+  it("gives up only pending claims that are stale and at the attempt cap", async () => {
+    const { admin, ops } = recordingAdmin(() => ({ data: [{ order_id: "o1" }], error: null }));
+    const staleBefore = "2026-12-05T23:00:00.000Z";
+
+    await expect(createSupabaseConversionStore(admin).giveUpStaleClaims(staleBefore)).resolves.toBe(1);
+
+    expect(ops).toHaveLength(1);
+    expect(ops[0]!.calls).toEqual([
+      ["update", [{ status: "failed", last_error: GAVE_UP }]],
+      ["eq", ["status", "pending"]],
+      ["gte", ["attempts", MAX_ATTEMPTS]],
+      ["lt", ["claimed_at", staleBefore]],
+      ["select", ["order_id"]],
+    ]);
+  });
 });
 
 describe("runConversionUploadFromEnv", () => {
@@ -761,20 +827,22 @@ describe("runConversionUploadFromEnv", () => {
 });
 
 describe("summariseLastUpload", () => {
-  it("gives the latest send and the last 30 days' sent and failed counts", () => {
+  it("gives the latest send and the last 30 days' sent and failed counts, a stale claim counting as failed", () => {
+    const at = (iso: string) => ({ created_at: iso, claimed_at: iso });
     expect(
       summariseLastUpload(
         [
-          { status: "sent", sent_at: "2026-12-05T00:00:00.000Z", created_at: "2026-12-05T00:00:00.000Z" },
-          { status: "sent", sent_at: "2026-10-01T00:00:00.000Z", created_at: "2026-10-01T00:00:00.000Z" },
-          { status: "failed", sent_at: null, created_at: "2026-12-04T00:00:00.000Z" },
-          { status: "failed", sent_at: null, created_at: "2026-10-01T00:00:00.000Z" },
-          { status: "skipped", sent_at: null, created_at: "2026-12-04T00:00:00.000Z" },
-          { status: "pending", sent_at: null, created_at: "2026-12-05T00:00:00.000Z" },
+          { status: "sent", sent_at: "2026-12-05T00:00:00.000Z", ...at("2026-12-05T00:00:00.000Z") },
+          { status: "sent", sent_at: "2026-10-01T00:00:00.000Z", ...at("2026-10-01T00:00:00.000Z") },
+          { status: "failed", sent_at: null, ...at("2026-12-04T00:00:00.000Z") },
+          { status: "failed", sent_at: null, ...at("2026-10-01T00:00:00.000Z") },
+          { status: "skipped", sent_at: null, ...at("2026-12-04T00:00:00.000Z") },
+          { status: "pending", sent_at: null, ...at("2026-12-05T20:00:00.000Z") },
+          { status: "pending", sent_at: null, ...at("2026-12-05T23:50:00.000Z") },
         ],
         NOW,
       ),
-    ).toEqual({ lastSentAt: "2026-12-05T00:00:00.000Z", sent: 1, failed: 1 });
+    ).toEqual({ lastSentAt: "2026-12-05T00:00:00.000Z", sent: 1, failed: 2 });
     expect(summariseLastUpload([], NOW)).toEqual({ lastSentAt: null, sent: 0, failed: 0 });
   });
 });

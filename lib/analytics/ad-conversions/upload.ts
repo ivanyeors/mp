@@ -14,13 +14,14 @@ import {
 } from "@/lib/google/data-manager";
 import { groupVisitorsByPerson, type VisitorPerson } from "@/lib/analytics/journey/first-touch";
 import { normalizeVisitorEmail } from "@/lib/analytics/journey/identity";
-import { selectAll, selectAllIn } from "@/lib/supabase/select-all";
+import { IN_CHUNK, selectAll, selectAllIn } from "@/lib/supabase/select-all";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 export const LOOKBACK_DAYS = 30;
 export const CLICK_WINDOW_DAYS = 90;
 export const MAX_ATTEMPTS = 5;
 export const CLAIM_STALE_MS = 60 * 60 * 1000;
+export const GAVE_UP = `gave up: no confirmed result after ${MAX_ATTEMPTS} attempts`;
 
 export type PaidOrder = {
   id: string;
@@ -181,10 +182,12 @@ export type ConversionUploadStore = {
   googleClickVisits(visitorIds: string[]): Promise<ClickVisit[]>;
   claim(claims: UploadClaim[], claim: { id: string; at: string }): Promise<Set<string>>;
   finish(outcomes: UploadOutcome[], claimId: string): Promise<void>;
+  giveUpStaleClaims(staleBeforeIso: string): Promise<number>;
 };
 
 export type ConversionUploadSummary = {
   ok: true;
+  gaveUp: number;
   considered: number;
   claimedElsewhere: number;
   sent: number;
@@ -273,6 +276,7 @@ export async function runConversionUpload(
   claimId: string = randomUUID(),
 ): Promise<ConversionUploadSummary> {
   const nowIso = now.toISOString();
+  const gaveUp = await store.giveUpStaleClaims(new Date(now.getTime() - CLAIM_STALE_MS).toISOString());
   const orders = await store.paidOrdersSince(new Date(now.getTime() - LOOKBACK_DAYS * DAY_MS).toISOString());
   const uploads = await store.uploadsFor(orders.map((o) => o.id));
   const uploadOf = new Map(uploads.map((u) => [u.order_id, u]));
@@ -293,6 +297,7 @@ export async function runConversionUpload(
   const send = plan.send.filter((s) => won.has(s.order.id));
   const summary: ConversionUploadSummary = {
     ok: true,
+    gaveUp,
     considered: claims.length,
     claimedElsewhere: claims.filter((c) => !won.has(c.order_id)).length,
     sent: 0,
@@ -399,14 +404,27 @@ export function createSupabaseConversionStore(admin: SupabaseClient): Conversion
         else groups.set(key, { patch, ids: [order_id] });
       }
       for (const { patch, ids } of groups.values()) {
-        const { error } = await admin
-          .from(UPLOADS)
-          .update(patch)
-          .in("order_id", ids)
-          .eq("claim_id", claimId)
-          .eq("status", "pending");
-        if (error) throw new Error(`${UPLOADS} finish: ${error.message}`);
+        for (let i = 0; i < ids.length; i += IN_CHUNK) {
+          const { error } = await admin
+            .from(UPLOADS)
+            .update(patch)
+            .in("order_id", ids.slice(i, i + IN_CHUNK))
+            .eq("claim_id", claimId)
+            .eq("status", "pending");
+          if (error) throw new Error(`${UPLOADS} finish: ${error.message}`);
+        }
       }
+    },
+    async giveUpStaleClaims(staleBeforeIso) {
+      const { data, error } = await admin
+        .from(UPLOADS)
+        .update({ status: "failed", last_error: GAVE_UP })
+        .eq("status", "pending")
+        .gte("attempts", MAX_ATTEMPTS)
+        .lt("claimed_at", staleBeforeIso)
+        .select("order_id");
+      if (error) throw new Error(`${UPLOADS} give up: ${error.message}`);
+      return data?.length ?? 0;
     },
   };
 }
@@ -426,7 +444,12 @@ export async function runConversionUploadFromEnv(
 
 export type LastUpload = { lastSentAt: string | null; sent: number; failed: number };
 
-type LastUploadRow = { status: UploadStatus; sent_at: string | null; created_at: string };
+type LastUploadRow = { status: UploadStatus; sent_at: string | null; created_at: string; claimed_at: string | null };
+
+function unconfirmed(row: LastUploadRow, now: Date): boolean {
+  if (row.status === "failed") return true;
+  return row.status === "pending" && (!row.claimed_at || now.getTime() - Date.parse(row.claimed_at) > CLAIM_STALE_MS);
+}
 
 export function summariseLastUpload(rows: LastUploadRow[], now: Date): LastUpload {
   const since = now.getTime() - LOOKBACK_DAYS * DAY_MS;
@@ -434,13 +457,13 @@ export function summariseLastUpload(rows: LastUploadRow[], now: Date): LastUploa
   return {
     lastSentAt: sentAts.sort((a, b) => Date.parse(b) - Date.parse(a))[0] ?? null,
     sent: sentAts.filter((at) => Date.parse(at) >= since).length,
-    failed: rows.filter((r) => r.status === "failed" && Date.parse(r.created_at) >= since).length,
+    failed: rows.filter((r) => unconfirmed(r, now) && Date.parse(r.created_at) >= since).length,
   };
 }
 
 export async function loadLastUpload(admin: SupabaseClient, now: Date = new Date()): Promise<LastUpload> {
   const rows = await selectAll<LastUploadRow>(() =>
-    admin.from(UPLOADS).select("status, sent_at, created_at").order("order_id"),
+    admin.from(UPLOADS).select("status, sent_at, created_at, claimed_at").order("order_id"),
   );
   return summariseLastUpload(rows, now);
 }
