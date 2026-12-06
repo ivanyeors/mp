@@ -25,7 +25,7 @@ merged and the staged build promoted.
 
 Phase 2 (2026-12-05): the Analytics card "Links, authority & site health" (Domain Rating with competitors,
 referring domains, site health, page speed on phones, Bing search, searches close to page one) and
-`20261205100000_seo_agent_views.sql`, applied to the live database the same day. The rules both share are in the PRD's
+`20261205110000_seo_agent_views.sql`, applied to the live database the same day. The rules both share are in the PRD's
 "Calculation rules (phase 2)".
 
 ```mermaid

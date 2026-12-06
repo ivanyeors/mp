@@ -1,7 +1,7 @@
 # PRD: Our own search and AI visibility data (in place of paid Ahrefs)
 
 Status: Phase 1 built (2026-12-04); phase 2 built (2026-12-05). The agents' views migration
-(`20261205100000_seo_agent_views.sql`) is applied; `company-sync` runs after merge.
+(`20261205110000_seo_agent_views.sql`) is applied; `company-sync` runs after merge.
 Asked for by the owner, 2026-12-04: track what Ahrefs' paid API offers from our own sources, keep
 Ahrefs' free features, and line it up with the scheduled agents. Then (same day): **"everything free
 at the moment, only implement forever-free APIs, then an analytics calculation logic layer after."**
