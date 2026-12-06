@@ -15,6 +15,10 @@ function safeParsePx(value: string | null | undefined): number {
   return Number.isFinite(n) ? n : 0;
 }
 
+function sameOffsets(a: Offsets, b: Offsets): boolean {
+  return a.top === b.top && a.left === b.left;
+}
+
 function computeOffsets(): Offsets {
   if (typeof window === "undefined") return { top: 0, left: 0 };
 
@@ -26,7 +30,8 @@ function computeOffsets(): Offsets {
   const insetHeaderEl = document.querySelector('[data-slot="sidebar-inset"] > header') as HTMLElement | null;
   if (insetHeaderEl) {
     const rect = insetHeaderEl.getBoundingClientRect();
-    return { top: rect.bottom, left };
+    const belowHeaderOrScreenTop = Math.max(0, rect.bottom);
+    return { top: belowHeaderOrScreenTop, left };
   }
 
   // Fallback: use shared safe-area tokens from the root stylesheet.
@@ -68,14 +73,19 @@ export function TopLoadingBar() {
     }
   }, []);
 
+  const applyOffsets = React.useCallback(() => {
+    const next = computeOffsets();
+    setOffsets((prev) => (sameOffsets(prev, next) ? prev : next));
+  }, []);
+
   /** Measure now — used on the show transition, where position must land in the same commit. */
   const refreshOffsetsNow = React.useCallback(() => {
     if (offsetsFrameRef.current != null && typeof window !== "undefined") {
       window.cancelAnimationFrame(offsetsFrameRef.current);
       offsetsFrameRef.current = null;
     }
-    setOffsets(computeOffsets());
-  }, []);
+    applyOffsets();
+  }, [applyOffsets]);
 
   /**
    * computeOffsets does two querySelector lookups plus getBoundingClientRect /
@@ -85,15 +95,15 @@ export function TopLoadingBar() {
    */
   const scheduleRefreshOffsets = React.useCallback(() => {
     if (typeof window === "undefined" || typeof window.requestAnimationFrame !== "function") {
-      setOffsets(computeOffsets());
+      applyOffsets();
       return;
     }
     if (offsetsFrameRef.current != null) return;
     offsetsFrameRef.current = window.requestAnimationFrame(() => {
       offsetsFrameRef.current = null;
-      setOffsets(computeOffsets());
+      applyOffsets();
     });
-  }, []);
+  }, [applyOffsets]);
 
   React.useEffect(
     () => () => {
@@ -136,6 +146,13 @@ export function TopLoadingBar() {
       for (const ro of observers) ro.disconnect();
     };
   }, [pathname, scheduleRefreshOffsets]);
+
+  React.useEffect(() => {
+    if (!shouldRender) return;
+    const followHeaderOnAnyScroll = () => scheduleRefreshOffsets();
+    document.addEventListener("scroll", followHeaderOnAnyScroll, { capture: true, passive: true });
+    return () => document.removeEventListener("scroll", followHeaderOnAnyScroll, { capture: true });
+  }, [shouldRender, scheduleRefreshOffsets]);
 
   // Subscribe ONCE for the component's life. `shouldRender` lives in a ref here,
   // so toggling the bar no longer tears down and re-creates the subscription
@@ -204,7 +221,7 @@ export function TopLoadingBar() {
       className="mp-top-loading-container"
       style={{
         position: "fixed",
-        top: offsets.top,
+        top: `max(var(--safe-top), ${offsets.top}px)`,
         left: offsets.left,
         right: 0,
         zIndex: 60,

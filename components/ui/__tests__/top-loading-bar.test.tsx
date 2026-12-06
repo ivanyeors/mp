@@ -44,3 +44,50 @@ describe("TopLoadingBar offsets", () => {
     act(() => root.unmount());
   });
 });
+
+describe("TopLoadingBar while scrolled", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+    document.body.innerHTML = "";
+  });
+
+  it("sits under the header at the top of the page and pins to the screen top once the header scrolls away", async () => {
+    vi.useFakeTimers();
+    const frames: FrameRequestCallback[] = [];
+    vi.spyOn(window, "requestAnimationFrame").mockImplementation((cb) => {
+      frames.push(cb);
+      return frames.length;
+    });
+    const scrollTo = (bottom: number) => {
+      headerBottom = bottom;
+      act(() => document.dispatchEvent(new Event("scroll")));
+      act(() => frames.splice(0).forEach((cb) => cb(0)));
+    };
+    const { incrementActiveApiRequests, decrementActiveApiRequests } = await import("@/lib/request-progress");
+
+    document.body.innerHTML = '<main data-slot="sidebar-inset"><header></header></main>';
+    const header = document.querySelector("header")!;
+    let headerBottom = 56;
+    header.getBoundingClientRect = () => ({ bottom: headerBottom }) as DOMRect;
+
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+    act(() => root.render(<TopLoadingBar />));
+
+    act(() => incrementActiveApiRequests());
+    act(() => vi.advanceTimersByTime(200));
+    const bar = () => host.querySelector<HTMLElement>(".mp-top-loading-container")!;
+    expect(bar().style.top).toBe("max(var(--safe-top), 56px)");
+
+    scrollTo(-400);
+    expect(bar().style.top).toBe("max(var(--safe-top), 0px)");
+
+    scrollTo(56);
+    expect(bar().style.top).toBe("max(var(--safe-top), 56px)");
+
+    act(() => decrementActiveApiRequests());
+    act(() => root.unmount());
+  });
+});
