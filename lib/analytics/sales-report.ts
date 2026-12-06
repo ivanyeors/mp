@@ -76,7 +76,7 @@ type ChargeRow = {
 const charges = (admin: AdminClient) =>
   admin.from("order_payments").select("id,order_id,occurred_at,stripe_object_id,metadata").eq("type", "charge");
 
-async function loadSoldOrders(admin: AdminClient, range: SgMonthRange): Promise<SoldOrder[]> {
+export async function loadSoldOrdersById(admin: AdminClient, range: SgMonthRange): Promise<Map<string, SoldOrder>> {
   const inPeriod = (
     (await selectAll(() =>
       charges(admin)
@@ -85,7 +85,7 @@ async function loadSoldOrders(admin: AdminClient, range: SgMonthRange): Promise<
         .order("id"),
     )) as ChargeRow[]
   ).filter(isSaleCharge);
-  if (!inPeriod.length) return [];
+  if (!inPeriod.length) return new Map();
   const saleCharges = (
     (await selectAllIn(
       inPeriod.map((c) => String(c.order_id)),
@@ -101,12 +101,12 @@ async function loadSoldOrders(admin: AdminClient, range: SgMonthRange): Promise<
       return t >= from && t < to;
     })
     .map(([id]) => id);
-  if (!candidates.length) return [];
+  if (!candidates.length) return new Map();
 
   const orders = (await selectAllIn(candidates, (chunk) =>
     admin.from("orders").select("id").not("paid_at", "is", null).in("id", chunk).order("id"),
   )) as Array<{ id: string }>;
-  if (!orders.length) return [];
+  if (!orders.length) return new Map();
   const ids = orders.map((o) => String(o.id));
 
   const [margins, items] = await Promise.all([
@@ -202,15 +202,14 @@ async function loadSoldOrders(admin: AdminClient, range: SgMonthRange): Promise<
     linesByOrder.set(String(row.order_id), list);
   }
 
-  return orders.map((o) => {
-    const m = marginByOrder.get(String(o.id));
-    const productRevenue = m ? money(m.gross_margin) + money(m.cogs) : 0;
-    return {
-      soldAt: soldAtByOrder.get(String(o.id))!,
-      productRevenue,
-      lines: linesByOrder.get(String(o.id)) ?? [],
-    };
-  });
+  return new Map(
+    orders.map((o): [string, SoldOrder] => {
+      const id = String(o.id);
+      const m = marginByOrder.get(id);
+      const productRevenue = m ? money(m.gross_margin) + money(m.cogs) : 0;
+      return [id, { soldAt: soldAtByOrder.get(id)!, productRevenue, lines: linesByOrder.get(id) ?? [] }];
+    }),
+  );
 }
 
 export async function loadSalesReport(input: {
@@ -218,7 +217,7 @@ export async function loadSalesReport(input: {
   to: string;
 }): Promise<SalesReport & { fromMonth: string; toMonth: string }> {
   const range = sgMonthRange(input.from, input.to);
-  const orders = await loadSoldOrders(supabaseAdmin(), range);
+  const orders = [...(await loadSoldOrdersById(supabaseAdmin(), range)).values()];
   return {
     ...buildSalesReport({ orders, months: range.months }),
     fromMonth: range.fromMonth,

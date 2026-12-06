@@ -15,5 +15,11 @@ export default async function AnalyticsPage({
   const locale: Locale = isSupportedLocale(lang) ? lang : DEFAULT_LOCALE;
   const ctx = await requireAdminPage("analytics", locale);
   const { tab } = await searchParams;
-  return <AnalyticsClient initialTab={parseAnalyticsTab(tab)} canSeeCost={hasPermission(ctx, "costings")} />;
+  return (
+    <AnalyticsClient
+      initialTab={parseAnalyticsTab(tab)}
+      canSeeCost={hasPermission(ctx, "costings")}
+      canSeeDocs={hasPermission(ctx, "docs")}
+    />
+  );
 }
