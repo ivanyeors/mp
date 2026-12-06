@@ -67,7 +67,7 @@ Run Mpillow's monthly white-hat off-site SEO research.
   4. Open site issues and slow pages, oldest first. Table: Page | Issue | Since | Why it matters | Next step.
 - Next is one action with an owner: the founder decides a redirect row or sends a pitch from a draft; the Content agent's next run writes the page for a missing search; a redirect or site fix is a change to the platform.
 - Alerts: a tracked search lost since last month, a pitch deadline before my next run, or a redirect row undecided at cutover. Say what to do and who does it.
-- OKR progress: seo-1 Tracked searches showing Mpillow (3 of 10 → 5 of 10); seo-2 Best-of list inclusions (0 → 3); seo-3 Undecided redirect rows (71 → 0); seo-4 Weeks to recover organic clicks after cutover (To measure → 8 or fewer).
+- OKR progress: seo-1 Tracked searches showing Mpillow (To measure → 5 of 8; on the first run with last month's Google data in `seo_agent_tracked_queries_monthly`, report the count at position 10 or better as the baseline under Decisions); seo-2 Best-of list inclusions (0 → 3); seo-3 Undecided redirect rows (71 → 0); seo-4 Weeks to recover organic clicks after cutover (To measure → 8 or fewer).
 - Backlog: the three actions for the coming month, each tagged to one of those KR ids. Put the dashboard link under Drafts awaiting approval.
 
 ## Finish

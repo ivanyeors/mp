@@ -59,8 +59,8 @@ okrs:
     level: KR
     text: Tracked searches showing Mpillow
     parent: O3
-    baseline: 3 of 10
-    target: 5 of 10
+    baseline: To measure
+    target: 5 of 8
   - id: KR3.2
     owner: company
     level: KR
@@ -261,8 +261,8 @@ okrs:
     level: KR
     text: Tracked searches showing Mpillow
     parent: KR3.1
-    baseline: 3 of 10
-    target: 5 of 10
+    baseline: To measure
+    target: 5 of 8
   - id: seo-2
     owner: seo
     level: KR
