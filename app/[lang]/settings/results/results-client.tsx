@@ -1,6 +1,7 @@
 "use client";
 
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { MoreVertical, RefreshCw, Send, SquareArrowOutUpRight, Trash2, UserRound } from "lucide-react";
@@ -34,11 +35,20 @@ import {
   STAGE_BUCKETS,
   STAGE_LABELS,
   STUCK_REASON_LABELS,
-  bucketFor,
   resultStage,
   type ResultStage,
   type StageBucket,
+  type StuckReason,
 } from "@/lib/results/result-stage";
+import {
+  countBuckets,
+  entryBuckets,
+  entryMembers,
+  groupPairs,
+  productLabel,
+  standsAloneAsCompanion,
+  type QueueEntry,
+} from "@/lib/results/queue-pairs";
 import { draftProgress, resultSourceKey } from "@/lib/results/draft-progress";
 import { formatAdminDateMY, formatAdminDateTime } from "@/lib/format/admin-date";
 import { getLocaleFromPathname, withLocale } from "@/lib/i18n/routing";
@@ -94,10 +104,13 @@ type MpConfigResponseRow = {
   updated_at: string;
   status?: string | null;
   product_type?: string | null;
+  paired_build_id?: string | null;
   suggested_size?: string | null;
   suggested_tier?: string | null;
+  suggested_length?: string | null;
   assigned_size?: string | null;
   assigned_tier?: string | null;
+  assigned_length?: string | null;
   customer_email?: string | null;
   payment_reminder_count?: number | null;
   payment_reminder_last_at?: string | null;
@@ -117,6 +130,10 @@ type LocationOption = {
 };
 
 type ResultsTab = StageBucket;
+
+type StagedRow = { row: MpConfigResponseRow; stage: ResultStage; stuckReason: StuckReason | null };
+
+type ResultsEntry = QueueEntry<MpConfigResponseRow, StagedRow>;
 
 type OrderFilter = "all" | "has_order" | "no_order" | "mismatch";
 
@@ -170,6 +187,15 @@ function noOrderReason(stage: ResultStage): string {
     default:
       return "—";
   }
+}
+
+function buildSpec(row: MpConfigResponseRow): string | null {
+  if (row.product_type === "bolster") {
+    const length = row.assigned_length ?? row.suggested_length;
+    return length ? `${length} length` : null;
+  }
+  const size = row.assigned_size ?? row.suggested_size;
+  return size ? `${size} · ${(row.assigned_tier ?? row.suggested_tier) ?? "—"} tier` : null;
 }
 
 function sourceLabel(row: MpConfigResponseRow): string {
@@ -439,7 +465,7 @@ export default function ResultsPage({
     [],
   );
 
-  const staged = useMemo(() => {
+  const staged = useMemo((): StagedRow[] => {
     const now = new Date();
     return rows.map((row) => ({
       row,
@@ -464,38 +490,38 @@ export default function ResultsPage({
     [staged],
   );
 
-  const bucketCounts = useMemo(() => {
-    const counts = Object.fromEntries(STAGE_BUCKETS.map((b) => [b, 0])) as Record<
-      ResultsTab,
-      number
-    >;
-    for (const s of staged) counts[bucketFor(s.stage)] += 1;
-    return counts;
-  }, [staged]);
+  const entries = useMemo(() => groupPairs<MpConfigResponseRow, StagedRow>(staged), [staged]);
 
-  const filtered = useMemo(() => {
+  const bucketCounts = useMemo(() => countBuckets(entries), [entries]);
+
+  const filteredEntries = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return staged
-      .filter((s) => bucketFor(s.stage) === tab)
-      .filter((s) => sourceFilter === "all" || resultSourceKey(s.row) === sourceFilter)
-      .filter((s) => {
-        if (orderFilter === "all") return true;
-        if (orderFilter === "has_order") return Boolean(s.row.order_id);
-        if (orderFilter === "no_order") return !s.row.order_id;
-        return s.stuckReason === "order_mismatch";
-      })
-      .filter((s) => {
-        if (!q) return true;
-        const d = s.row.data ?? {};
-        return (
-          s.row.id.toLowerCase().includes(q) ||
-          safeString(d.name).toLowerCase().includes(q) ||
-          safeString(s.row.customer_email).toLowerCase().includes(q) ||
-          safeString(s.row.order_number).toLowerCase().includes(q)
-        );
-      })
-      .map((s) => s.row);
-  }, [staged, search, tab, sourceFilter, orderFilter]);
+    const matchesOrder = (s: StagedRow) => {
+      if (orderFilter === "all") return true;
+      if (orderFilter === "has_order") return Boolean(s.row.order_id);
+      if (orderFilter === "no_order") return !s.row.order_id;
+      return s.stuckReason === "order_mismatch";
+    };
+    const matchesSearch = (s: StagedRow) => {
+      if (!q) return true;
+      const d = s.row.data ?? {};
+      return (
+        s.row.id.toLowerCase().includes(q) ||
+        safeString(d.name).toLowerCase().includes(q) ||
+        safeString(s.row.customer_email).toLowerCase().includes(q) ||
+        safeString(s.row.order_number).toLowerCase().includes(q)
+      );
+    };
+    return entries
+      .filter((e) => entryBuckets(e).has(tab))
+      .filter((e) =>
+        entryMembers(e).some((s) => sourceFilter === "all" || resultSourceKey(s.row) === sourceFilter),
+      )
+      .filter((e) => entryMembers(e).some(matchesOrder))
+      .filter((e) => entryMembers(e).some(matchesSearch));
+  }, [entries, search, tab, sourceFilter, orderFilter]);
+
+  const filtered = useMemo(() => filteredEntries.map((e) => e.lead.row), [filteredEntries]);
 
   const requestPayment = useCallback(async (row: MpConfigResponseRow) => {
     if (!row.customer_email) {
@@ -759,6 +785,36 @@ export default function ResultsPage({
     </DropdownMenu>
   );
 
+  const memberBadge = (s: StagedRow, className?: string) => (
+    <Badge variant="outline" className={`${className ?? ""} ${STAGE_BADGE_CLASS[s.stage]}`}>
+      {productLabel(s.row)} · {STAGE_LABELS[s.stage]}
+    </Badge>
+  );
+
+  const memberNotes = (s: StagedRow, className: string) => (
+    <>
+      {s.stuckReason && <div className={`${className} text-red-700`}>{STUCK_REASON_LABELS[s.stuckReason]}</div>}
+      {s.stage === "measurement_only" ? (
+        <div className={`${className} text-muted-foreground`}>{draftProgress(s.row.data).label}</div>
+      ) : null}
+    </>
+  );
+
+  const pairedWithText = (entry: ResultsEntry, className: string) =>
+    standsAloneAsCompanion(entry) ? <div className={`${className} text-muted-foreground`}>Paired with an Mpillow</div> : null;
+
+  const specLines = (entry: ResultsEntry, className: string) =>
+    entryMembers(entry).map((s) => {
+      const spec = buildSpec(s.row);
+      if (!spec) return null;
+      return (
+        <div key={s.row.id} className={`${className} truncate capitalize`}>
+          {entry.companion ? `${productLabel(s.row)} ` : ""}
+          {spec}
+        </div>
+      );
+    });
+
   return (
     <div className="space-y-4 md:space-y-6">
       <Dialog
@@ -969,15 +1025,14 @@ export default function ResultsPage({
             </EmptyState>
           ) : (
             <MobileList>
-              {filtered.map((row) => {
+              {filteredEntries.map((entry) => {
+                const row = entry.lead.row;
                 const name = safeString(row.data?.name) || "—";
-                const size = row.assigned_size ?? row.suggested_size;
-                const stage = stageById.get(row.id)?.stage ?? "measurement_only";
-                const stuckReason = stageById.get(row.id)?.stuckReason ?? null;
+                const title = name !== "—" ? name : row.customer_email || name;
                 return (
                   <MobileListRow
                     key={row.id}
-                    href={to(`/settings/results/${row.id}`)}
+                    href={entry.companion ? undefined : to(`/settings/results/${row.id}`)}
                     actions={
                       <>
                         <Checkbox
@@ -990,19 +1045,33 @@ export default function ResultsPage({
                       </>
                     }
                   >
-                    <p className="truncate text-sm font-medium">{name !== "—" ? name : row.customer_email || name}</p>
+                    {entry.companion ? (
+                      <Link href={to(`/settings/results/${row.id}`)} className="block truncate text-sm font-medium">
+                        {title}
+                      </Link>
+                    ) : (
+                      <p className="truncate text-sm font-medium">{title}</p>
+                    )}
                     {name !== "—" && row.customer_email ? (
                       <p className="truncate text-xs text-muted-foreground">{row.customer_email}</p>
                     ) : null}
-                    {size && (
-                      <p className="truncate text-xs text-muted-foreground capitalize">
-                        {size} · {(row.assigned_tier ?? row.suggested_tier) ?? "—"} tier
-                      </p>
-                    )}
+                    {specLines(entry, "text-xs text-muted-foreground")}
+                    {pairedWithText(entry, "text-xs")}
+                    {entry.companion ? (
+                      <div className="mt-1 flex flex-wrap items-center gap-x-1.5">
+                        {entryMembers(entry).map((s) => (
+                          <Link
+                            key={s.row.id}
+                            href={to(`/settings/results/${s.row.id}`)}
+                            className="inline-flex min-h-11 items-center"
+                          >
+                            {memberBadge(s)}
+                          </Link>
+                        ))}
+                      </div>
+                    ) : null}
                     <div className="mt-1 flex flex-wrap items-center gap-1.5">
-                      <Badge variant="outline" className={STAGE_BADGE_CLASS[stage]}>
-                        {STAGE_LABELS[stage]}
-                      </Badge>
+                      {entry.companion ? null : memberBadge(entry.lead)}
                       <Badge
                         variant="outline"
                         className={
@@ -1017,12 +1086,9 @@ export default function ResultsPage({
                         {formatAdminDateMY(row.updated_at)}
                       </span>
                     </div>
-                    {stuckReason && (
-                      <p className="mt-0.5 text-xs text-red-700">{STUCK_REASON_LABELS[stuckReason]}</p>
-                    )}
-                    {stage === "measurement_only" ? (
-                      <p className="mt-0.5 text-xs text-muted-foreground">{draftProgress(row.data).label}</p>
-                    ) : null}
+                    {entryMembers(entry).map((s) => (
+                      <Fragment key={s.row.id}>{memberNotes(s, "mt-0.5 text-xs")}</Fragment>
+                    ))}
                   </MobileListRow>
                 );
               })}
@@ -1041,7 +1107,7 @@ export default function ResultsPage({
                 </TableHead>
                 <TableHead className="w-[120px]">Updated</TableHead>
                 <TableHead className="w-[220px]">Name</TableHead>
-                <TableHead className="w-[100px]">Status</TableHead>
+                <TableHead className="w-[180px]">Status</TableHead>
                 <TableHead className="w-[80px]">Source</TableHead>
                 <TableHead className="w-[200px]">Location</TableHead>
                 <TableHead className="w-[140px]">Order</TableHead>
@@ -1062,7 +1128,8 @@ export default function ResultsPage({
                   </TableCell>
                 </TableRow>
               ) : (
-                filtered.map((row) => {
+                filteredEntries.map((entry) => {
+                  const row = entry.lead.row;
                   const d = row.data ?? {};
                   const name = safeString(d.name) || "—";
                   const gender = safeString(d.gender) || "—";
@@ -1073,9 +1140,7 @@ export default function ResultsPage({
                   const isDeleting = Boolean(deleting[row.id]);
                   const measuredByText = measuredByLabel(row);
                   const measuredByOk = isMeasuredByValid(row);
-                  const staging = stageById.get(row.id);
-                  const stage = staging?.stage ?? "measurement_only";
-                  const stuckReason = staging?.stuckReason ?? null;
+                  const stage = entry.lead.stage;
 
                   return (
                     <TableRow
@@ -1104,30 +1169,24 @@ export default function ResultsPage({
                         {name !== "—" && row.customer_email ? (
                           <div className="truncate text-xs font-normal text-muted-foreground">{row.customer_email}</div>
                         ) : null}
-                        {(row.assigned_size ?? row.suggested_size) && (
-                          <div className="text-xs font-normal text-muted-foreground capitalize">
-                            {(row.assigned_size ?? row.suggested_size) ?? "—"} ·{" "}
-                            {(row.assigned_tier ?? row.suggested_tier) ?? "—"} tier
-                          </div>
-                        )}
+                        {specLines(entry, "text-xs font-normal text-muted-foreground")}
+                        {pairedWithText(entry, "text-xs font-normal")}
                       </TableCell>
-                      <TableCell>
-                        <Badge
-                          variant="outline"
-                          className={`text-[10px] px-1.5 py-0 ${STAGE_BADGE_CLASS[stage]}`}
-                        >
-                          {STAGE_LABELS[stage]}
-                        </Badge>
-                        {stuckReason && (
-                          <div className="mt-0.5 text-[10px] leading-tight text-red-700">
-                            {STUCK_REASON_LABELS[stuckReason]}
-                          </div>
-                        )}
-                        {stage === "measurement_only" ? (
-                          <div className="mt-0.5 text-[10px] leading-tight text-muted-foreground">
-                            {draftProgress(row.data).label}
-                          </div>
-                        ) : null}
+                      <TableCell onClick={entry.companion ? (e) => e.stopPropagation() : undefined}>
+                        <div className="flex flex-col items-start gap-1">
+                          {entryMembers(entry).map((s) => (
+                            <div key={s.row.id}>
+                              {entry.companion ? (
+                                <Link href={to(`/settings/results/${s.row.id}`)} className="hover:underline">
+                                  {memberBadge(s, "text-[10px] px-1.5 py-0 whitespace-nowrap")}
+                                </Link>
+                              ) : (
+                                memberBadge(s, "text-[10px] px-1.5 py-0 whitespace-nowrap")
+                              )}
+                              {memberNotes(s, "mt-0.5 text-[10px] leading-tight")}
+                            </div>
+                          ))}
+                        </div>
                       </TableCell>
                       <TableCell>
                         <Badge
