@@ -495,6 +495,7 @@ export function CustomerFilterGroup({
                                     <SelectItem value="subscribed">Subscribed</SelectItem>
                                     <SelectItem value="not-subscribed">Not subscribed</SelectItem>
                                     <SelectItem value="unsubscribed">Unsubscribed</SelectItem>
+                                    <SelectItem value="bounced">Email bounced</SelectItem>
                                 </SelectContent>
                             </Select>
                         </div>

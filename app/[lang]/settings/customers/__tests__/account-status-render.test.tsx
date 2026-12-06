@@ -88,6 +88,7 @@ const row = (over: Partial<CustomerOverviewRow>): CustomerOverviewRow => ({
   last_emailed_at: "-infinity",
   unengaged: false,
   last_purchase_dated_by_fitting: false,
+  marketing_email_source: null,
   ...over,
 });
 
@@ -104,6 +105,24 @@ describe("Customers list", () => {
     expect(html).toContain("Signed up");
     expect(html).toContain("2 Oct 2026");
     expect(html).toContain("No account");
+  });
+
+  it("flags an email that bounced beside the address, and says so under Lost", () => {
+    const bounced = { marketing_email: "unsubscribed", marketing_email_source: "bounce", marketing_email_updated_at: "2026-12-03T02:01:00Z" } as const;
+    const html = list([row({ ...bounced, lifecycle_stage: "lost", lifecycle_statuses: ["lost"] })]);
+    expect(html.match(/>Bounced</g)?.length).toBe(3);
+    expect(html).toContain("An email to this address bounced on 3 Dec 2026, so marketing email is off.");
+    expect(html).toContain("Email bounced 3 Dec 2026");
+    expect(html).not.toContain("Unsubscribed 3 Dec 2026");
+    expect(list([row({ ...bounced, lifecycle_stage: "new", lifecycle_statuses: ["new"] })])).toContain(">Bounced<");
+  });
+
+  it("flags no bounce for someone who unsubscribed themselves", () => {
+    const html = list([
+      row({ marketing_email: "unsubscribed", marketing_email_source: "unsubscribe_link", marketing_email_updated_at: "2026-12-03T02:01:00Z", lifecycle_stage: "lost" }),
+    ]);
+    expect(html).not.toContain(">Bounced<");
+    expect(html).toContain("Unsubscribed 3 Dec 2026");
   });
 
   it("puts a Shopify badge beside every Migrated customer's name, and only theirs", () => {
@@ -213,6 +232,13 @@ describe("Customer detail: Contact details and the Sign-in row (was the Account 
     expect(html).not.toContain("Last signed-in visit");
   });
 
+  it("says under the address when an email to it bounced, and not for an own unsubscribe", () => {
+    const at = { marketing_email: "unsubscribed", marketing_email_updated_at: "2026-12-03T02:01:00Z" } as const;
+    const html = detail(customer({ ...at, marketing_email_source: "bounce" }));
+    expect(html.replace(/<!-- -->/g, "")).toContain("Bounced 3 Dec 2026, so marketing email is off.");
+    expect(detail(customer({ ...at, marketing_email_source: "unsubscribe_link" }))).not.toContain("Bounced");
+  });
+
   it("shows their last signed-in visit in the Sign-in row", () => {
     const html = renderToString(<SignInFacts customer={member} />);
     expect(html).toContain("Last signed-in visit");
@@ -287,6 +313,8 @@ describe("Customer detail: Lifecycle stage", () => {
     lifecycle_stage: "new",
     lifecycle_detail: "delivered",
     lifecycle_undated: false,
+    marketing_email: "subscribed",
+    marketing_email_source: "checkout",
     marketing_email_updated_at: null,
     unengaged: false,
     last_purchase_dated_by_fitting: false,
@@ -378,6 +406,20 @@ describe("Customer detail: Lifecycle stage", () => {
     );
     expect(html.match(/>Lost</g)?.length).toBe(1);
     expect(html).toContain("Unsubscribed 12 Oct 2026");
+  });
+
+  it("says a Lost Customer's email bounced, not that they unsubscribed", () => {
+    const html = withStage(
+      lifecycle({
+        lifecycle_stage: "lost",
+        lifecycle_detail: null,
+        marketing_email: "unsubscribed",
+        marketing_email_source: "bounce",
+        marketing_email_updated_at: "2026-12-03T02:01:00Z",
+      }),
+    );
+    expect(html).toContain("Email bounced 3 Dec 2026");
+    expect(html).not.toContain("Unsubscribed 3 Dec 2026");
   });
 
   it("leaves the stage out when it could not be read", () => {

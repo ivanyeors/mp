@@ -127,8 +127,9 @@ type EventRow = { source: string };
 type AnswerRow = { reason: string; other_text: string | null; created_at: string };
 
 export function summariseUnsubscribes(events: readonly EventRow[], answers: readonly AnswerRow[], days: number): UnsubscribeSummary {
-  const unsubscribes = { total: events.length, link: 0, account: 0, support: 0, complaint: 0, other: 0 };
-  for (const e of events) {
+  const left = events.filter((e) => e.source !== "bounce");
+  const unsubscribes = { total: left.length, link: 0, account: 0, support: 0, complaint: 0, other: 0 };
+  for (const e of left) {
     if (e.source === "unsubscribe_link") unsubscribes.link++;
     else if (e.source === "account") unsubscribes.account++;
     else if (e.source === "support") unsubscribes.support++;

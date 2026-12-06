@@ -34,6 +34,8 @@ const PEOPLE = [
   { first: "Lina", last: "Koh", stage: "at_risk", detail: "lapsed", purchases: 1, bought: ["premium"], sizes: ["M"], delivered: 900, consent: "subscribed", source: "shopify_import", imported: true, said: "yes", ship: "SG", unengaged: true },
   // PRD-crm-retention-loop slice 11: left by the link a moment ago and not asked yet; her unsubscribe page asks why.
   { first: "Nadia", last: "Lim", stage: "lost", detail: null, purchases: 1, bought: ["basic"], sizes: ["S"], delivered: 400, consent: "unsubscribed", source: "unsubscribe_link", imported: false, ship: "SG" },
+  // 20261206120000: imported with an address that no longer exists; a campaign email bounced, so marketing is off.
+  { first: "Marcus", last: "Teo", stage: "lost", detail: null, purchases: 0, bought: [], sizes: [], delivered: null, consent: "unsubscribed", source: "bounce", imported: true, said: "yes", ship: null },
 ];
 
 /**

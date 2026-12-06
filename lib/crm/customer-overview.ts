@@ -1,5 +1,5 @@
 import type { LifecycleDetail, LifecycleStage } from "@/lib/crm/lifecycle-stage";
-import type { MarketingEmailState } from "@/lib/marketing-consent/state";
+import type { ConsentSource, MarketingEmailState } from "@/lib/marketing-consent/state";
 
 export const CUSTOMER_OVERVIEW_COLUMNS = [
   "id",
@@ -59,6 +59,7 @@ export const CUSTOMER_OVERVIEW_COLUMNS = [
   "last_emailed_at",
   "unengaged",
   "last_purchase_dated_by_fitting",
+  "marketing_email_source",
 ] as const;
 
 export type CustomerOverviewColumn = (typeof CUSTOMER_OVERVIEW_COLUMNS)[number];
@@ -129,6 +130,11 @@ export interface CustomerOverviewRow {
   last_emailed_at: string;
   unengaged: boolean;
   last_purchase_dated_by_fitting: boolean;
+  marketing_email_source: ConsentSource | null;
+}
+
+export function emailBounced(row: { marketing_email?: string | null; marketing_email_source?: string | null }): boolean {
+  return row.marketing_email === "unsubscribed" && row.marketing_email_source === "bounce";
 }
 
 export function customerDisplayName(row: Pick<CustomerOverviewRow, "first_name" | "last_name">): string | null {

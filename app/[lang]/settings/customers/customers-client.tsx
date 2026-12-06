@@ -30,7 +30,8 @@ import { EmptyState } from "@/components/settings/empty-state";
 import { getLocaleFromPathname, withLocale } from "@/lib/i18n/routing";
 import { DEFAULT_LOCALE } from "@/lib/i18n/locales";
 import { formatAdminDateMY } from "@/lib/format/admin-date";
-import { customerDisplayName, type CustomerOverviewRow } from "@/lib/crm/customer-overview";
+import { cn } from "@/lib/utils";
+import { customerDisplayName, emailBounced, type CustomerOverviewRow } from "@/lib/crm/customer-overview";
 import {
     CUSTOMER_FILTER_KEYS,
     CUSTOMER_FILTER_PARAMS,
@@ -106,6 +107,20 @@ function ReviewCell({ customer }: { customer: CustomerOverviewRow }) {
             {first}
             {rest.length > 0 && <span className="block text-xs text-muted-foreground">{rest.join(", ")}</span>}
         </span>
+    );
+}
+
+function BouncedBadge({ customer, className }: { customer: CustomerOverviewRow; className?: string }) {
+    if (!emailBounced(customer)) return null;
+    const on = customer.marketing_email_updated_at ? ` on ${formatAdminDateMY(customer.marketing_email_updated_at)}` : "";
+    return (
+        <Badge
+            variant="outline"
+            className={cn("text-xs font-normal border-rose-200 bg-rose-50 text-rose-900 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-200", className)}
+            title={`An email to this address bounced${on}, so marketing email is off.`}
+        >
+            Bounced
+        </Badge>
     );
 }
 
@@ -390,7 +405,10 @@ export function CustomersClient({
                                         </Badge>
                                     )}
                                 </div>
-                                <p className="truncate text-xs text-muted-foreground">{customer.email}</p>
+                                <p className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
+                                    <span className="truncate">{customer.email}</span>
+                                    <BouncedBadge customer={customer} className="shrink-0" />
+                                </p>
                                 <div className="mt-1 flex flex-wrap items-center gap-2">
                                     <LifecycleStageBadge
                                         stage={customer.lifecycle_stage}
@@ -452,6 +470,7 @@ export function CustomersClient({
                                             )}
                                             <span className="block text-xs text-muted-foreground mt-0.5 sm:hidden">
                                                 {customer.email}
+                                                <BouncedBadge customer={customer} className="ml-2" />
                                             </span>
                                             <span className="mt-1 flex flex-wrap items-center gap-2 md:hidden">
                                                 <LifecycleStageBadge
@@ -468,6 +487,7 @@ export function CustomersClient({
                                         </TableCell>
                                         <TableCell className="px-4 hidden sm:table-cell text-sm text-muted-foreground">
                                             {customer.email}
+                                            <BouncedBadge customer={customer} className="ml-2" />
                                         </TableCell>
                                         <TableCell className="px-4 hidden md:table-cell">
                                             <LifecycleStageCell customer={customer} />

@@ -322,6 +322,14 @@ describe("applyCustomerFilters", () => {
     expect(query(`consent=${param}`).calls).toEqual([["eq", "marketing_email", state], newest]);
   });
 
+  it("maps consent=bounced to unsubscribed by a bounce, not every unsubscribe", () => {
+    expect(query("consent=bounced").calls).toEqual([
+      ["eq", "marketing_email", "unsubscribed"],
+      ["eq", "marketing_email_source", "bounce"],
+      newest,
+    ]);
+  });
+
   it("drops an unknown consent, and never passes the database's own spelling through", () => {
     for (const bad of ["yes", "not_subscribed"]) {
       const { calls, ignored } = query(`consent=${bad}`);
@@ -631,6 +639,7 @@ describe("the active-filter summary", () => {
     expect(label("consent=subscribed")).toBe("Email subscribed");
     expect(label("consent=not-subscribed")).toBe("Email not subscribed");
     expect(label("consent=unsubscribed")).toBe("Email unsubscribed");
+    expect(label("consent=bounced")).toBe("Email bounced");
     const withConsent = parseCustomerFilters(new URLSearchParams("consent=unsubscribed&source=shopify")).filters;
     expect(describeCustomerFilters(withConsent).map((f) => f.key)).toEqual(["source", "consent"]);
     expect(clearCustomerFilter(withConsent, "consent")).toMatchObject({ consent: "all", source: "shopify" });
