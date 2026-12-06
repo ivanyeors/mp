@@ -27,8 +27,8 @@ export function displayMeasurement(cm: string, unit: MeasurementUnit): string {
   return unit === "in" ? cmToInches(cm) : cm;
 }
 
-export function storedMeasurement(typed: string, unit: MeasurementUnit, currentCm: string): string {
+export function storedMeasurement(typed: string, unit: MeasurementUnit, originalCm: string): string {
   if (unit === "cm") return typed;
-  if (typed === cmToInches(currentCm)) return currentCm;
+  if (typed === cmToInches(originalCm)) return originalCm;
   return inchesToCm(typed);
 }

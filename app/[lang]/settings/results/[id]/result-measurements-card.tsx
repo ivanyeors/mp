@@ -21,7 +21,11 @@ import type { MeasurementData, YesNoEmpty } from "./result-detail-client";
 
 type LengthKey = "shoulderLength" | "neckToBack" | "headToBack" | "neckLength";
 
-type TypedInUnit = { text: string; cm: string };
+type TypedInUnit = { text: string; cm: string; unit: MeasurementUnit; originalCm: string };
+
+function liveTyped(entry: TypedInUnit | undefined, unit: MeasurementUnit, cm: string): TypedInUnit | undefined {
+  return entry && entry.unit === unit && entry.cm === cm ? entry : undefined;
+}
 
 const LENGTH_LABELS: Record<LengthKey, string> = {
   shoulderLength: "Shoulder length",
@@ -60,7 +64,7 @@ function LengthField({
 }) {
   const id = useId();
   const cm = draft[field];
-  const value = typed && typed.cm === cm ? typed.text : displayMeasurement(cm, unit);
+  const value = liveTyped(typed, unit, cm)?.text ?? displayMeasurement(cm, unit);
   return (
     <Field label={`${LENGTH_LABELS[field]} (${unit})`} htmlFor={id}>
       <Input id={id} inputMode="decimal" value={value} onChange={(e) => onType(field, e.target.value)} />
@@ -99,8 +103,9 @@ export function ResultMeasurementsCard({
   };
 
   const typeLength = (field: LengthKey, text: string) => {
-    const cm = storedMeasurement(text, unit, draft[field]);
-    setTyped((p) => ({ ...p, [field]: { text, cm } }));
+    const originalCm = liveTyped(typed[field], unit, draft[field])?.originalCm ?? draft[field];
+    const cm = storedMeasurement(text, unit, originalCm);
+    setTyped((p) => ({ ...p, [field]: { text, cm, unit, originalCm } }));
     setDraft((p) => ({ ...p, [field]: cm }));
   };
 
