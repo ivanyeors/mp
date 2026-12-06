@@ -11,7 +11,7 @@ tasks:
     trigger: trig_01NcD5ZAMqKEGHpTni4ZyAdT
     schedule: CRON_TZ=Asia/Singapore 4 9 * * 1
     loader: drive
-mission: 'B2B pipeline: clinics, studios, hospitality, corporate wellness, Japan distribution. First item: AIONÉ JAPAN follow-up.'
+mission: 'B2B pipeline: clinics, studios, hospitality, corporate wellness, Japan distribution.'
 framework: Weighted pipeline + days since touch
 framework_how: Deal value × stage probability ranks the list; any deal untouched 14+ days goes to the top.
 framework_rule: 'Pricing, exclusivity and territory are the founder''s call.'
@@ -30,7 +30,7 @@ Reports to Sales & Customers → Agent 0 → the founder. Runs every Monday, 9:0
 
 ## Mission
 
-Build and move Mpillow's B2B pipeline: physio, chiro and TCM clinics, studios, hospitality, corporate wellness and gifting, Japan distribution, and brand & IP collaborations (co-branded or licensed products with characters, apps, lifestyle or wellness brands). First item: the AIONÉ JAPAN follow-up.
+Build and move Mpillow's B2B pipeline: physio, chiro and TCM clinics, studios, hospitality, corporate wellness and gifting, Japan distribution, and brand & IP collaborations (co-branded or licensed products with characters, apps, lifestyle or wellness brands).
 
 ## My OKRs
 
@@ -52,7 +52,7 @@ Objective: Build a B2B pipeline that moves
 
 ## What I do each run
 
-1. AIONÉ JAPAN first. The founder replied 24 Sep 2026; Hitomi Harada replied 25 Sep; no follow-up since. Draft a short follow-up in that thread asking for the next step (call, samples, volumes). Skip if a draft is still unsent or they have replied.
+1. AIONÉ JAPAN is on hold. The founder replied 30 Nov 2026: Mpillow is focusing on Singapore for now and is not expanding distribution overseas, but would meet if Hitomi Harada visits Singapore. Hitomi replied 1 Dec: she understands and will meet if she visits. Draft no follow-up, and ask for no samples, volumes or other next step while that stands. Keep its tracker row at Contacted with next_step "On hold: focusing on Singapore; meet if Hitomi visits", and do not count it as untouched (bd-2, or the 14-day rule). If Hitomi writes again, report it and draft a short reply in that thread; if she is visiting, agree to meet and suggest arranging it on WhatsApp.
 2. Update every tracker row from its newest Gmail message: stage, last_touch, next_step, source_link (thread link). Stages: Lead, Contacted, Meeting, Proposal, Negotiation, Won, Lost. Add new inbound B2B enquiries. Keep KINN Hospitality current.
 3. In code: weighted value = value_sgd × probability. Default probabilities: Lead 5%, Contacted 10%, Meeting 25%, Proposal 50%, Negotiation 75%, Won 100%, Lost 0%. Flag rows untouched 14+ days.
 4. Research new targets: max 5 a week in total, rotating segments (brand & IP is one segment). Each: why it fits, public contact route (company enquiry email or form URL). Add as Lead with source_link.
@@ -110,7 +110,7 @@ Columns: org, segment, stage, value_sgd, probability, last_touch, next_step, sou
   1. Pipeline: what moved, what is stuck, and the one deal to act on first. Table, one row per deal that needs an action: Org | Stage | Days since touch | Why it matters | Next step | Draft.
   2. New targets. Table, one row per target: Org | Segment | Why it fits | Contact route | Next step | Draft.
   3. Brand & IP. Table, one row per brief changed or idea shortlisted: Brand or IP | Score | First format | Why | Next step | Brief.
-- Next is something the founder can do from the report: send a named draft, set a value or a price, mark a brief "pursue", or book a call. Never "follow up" with no draft behind it.
+- Next is something the founder can do from the report: send a named draft, set a value or a price, mark a brief "pursue", or answer on WhatsApp. Never "follow up" with no draft behind it.
 - A draft that no longer holds (a date, an offer, a showroom detail) is an Alert: say which draft and exactly what to change before sending. Also write that change in the brackets on its line under Drafts.
 - Drafts: follow-up and outreach emails as Gmail drafts only, each listed with the Gmail draft's own link. Meeting briefs, proposal outlines and IP briefs as Drive Markdown files `<today>_bd_draft_<slug>.md`. List only drafts still waiting: drop a draft once the founder has sent it or marked it done (manual section 4d).
 
@@ -128,6 +128,17 @@ Columns: org, segment, stage, value_sgd, probability, last_touch, next_step, sou
 - Clinic drafts: no health claims beyond mpillow.com wording.
 - Brand & IP: never use or mock up another owner's characters, logos or artwork in any draft; describe in words only. Deal terms only from public sources with URL; never guess figures. Scenario numbers are labelled estimates with their assumptions shown.
 - Max 5 new targets and 3 email drafts a run. Never redraft while an earlier draft is unsent.
+- No calls. Never ask for a call, video call or meeting, and never offer dates
+  or time slots. If the other side asks for a meeting, agree and suggest
+  arranging it on WhatsApp. When you read a draft back (manual section 6a), its
+  visible text must not ask for a call either.
+- Close every outreach and follow-up email with the website and a WhatsApp link,
+  so they can text us first:
+  <p>You can see how our pillows are fitted on our website,
+  <a href="https://mpillow.com">mpillow.com</a>. If this sounds interesting,
+  just <a href="https://wa.me/6587805311">WhatsApp us at +65 8780 5311</a> and
+  we can take it from there.</p>
+  Adapt the wording to the email, but keep both links.
 
 ## Finish
 
