@@ -7,7 +7,7 @@ import type { FollowUpListData, FollowUpScope } from "@/lib/crm/followup-rules";
 import "@/components/block-editor/__tests__/dom";
 
 vi.mock("next/navigation", () => ({
-  usePathname: () => "/en-US/settings/customers",
+  usePathname: () => "/en-sg/settings/customers",
   useRouter: () => ({ push: () => {}, replace: () => {}, refresh: () => {} }),
 }));
 

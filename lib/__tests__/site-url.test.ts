@@ -8,7 +8,7 @@ import {
   getSiteOrigin,
 } from "../site-url";
 
-const FALLBACK = "https://custom.mpillow.com";
+const FALLBACK = "https://www.mpillow.com";
 const CONFIGURED = "https://configured.mpillow.com";
 const FORWARDED_HOST = "forwarded.mpillow.com";
 const HOSTILE_HOST = "attacker.example.com";

@@ -81,7 +81,7 @@ describe("the review request email", () => {
   it("ends with how to stop: the account, through Sign in, or a reply", () => {
     expect(email.text).toContain(AFTERCARE_EMAIL_FOOTER);
     expect(visible(email.html)).toContain(AFTERCARE_EMAIL_FOOTER);
-    expect(aftercareAccountUrl(ORIGIN)).toBe(`${ORIGIN}/en-US/account/login?next=%2Fen-US%2Faccount`);
+    expect(aftercareAccountUrl(ORIGIN)).toBe(`${ORIGIN}/en-sg/account/login?next=%2Fen-sg%2Faccount`);
     expect(email.html).toContain(`href="${aftercareAccountUrl(ORIGIN)}"`);
   });
 

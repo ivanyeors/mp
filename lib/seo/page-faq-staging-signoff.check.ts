@@ -191,7 +191,7 @@ async function main() {
 
   if (BASE) {
     await mark("live_home", async () => {
-      const html = await fetchHtml("/en-US");
+      const html = await fetchHtml("/en-sg");
       assert.match(
         html,
         new RegExp(enUS.home.hero.seoAnswer.slice(0, 40).replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
@@ -201,14 +201,14 @@ async function main() {
       return "FAQPage + answer lede in HTML";
     });
     await mark("live_pdp", async () => {
-      const html = await fetchHtml("/en-US/shop/mpillow-basic");
+      const html = await fetchHtml("/en-sg/shop/mpillow-basic");
       assert.match(html, /data-page-faq/);
       const ld = extractFaqPageJsonLd(html);
       assertGoogleFaqPageEligible("live-pdp", ld);
       return "FAQPage + data-page-faq in HTML";
     });
     await mark("live_configs", async () => {
-      for (const path of ["/en-US/mp-config", "/en-US/mbolster-config"]) {
+      for (const path of ["/en-sg/mp-config", "/en-sg/mbolster-config"]) {
         const html = await fetchHtml(path);
         assert.match(html, /data-page-faq/);
         assertGoogleFaqPageEligible(path, extractFaqPageJsonLd(html));
@@ -216,7 +216,7 @@ async function main() {
       return "both configs FAQPage in HTML";
     });
     await mark("live_global_faq", async () => {
-      const html = await fetchHtml("/en-US/faq");
+      const html = await fetchHtml("/en-sg/faq");
       assertGoogleFaqPageEligible("live-/faq", extractFaqPageJsonLd(html));
       return "Global /faq FAQPage in HTML";
     });

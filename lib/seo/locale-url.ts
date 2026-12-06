@@ -1,9 +1,9 @@
 import { getSiteOrigin } from "@/lib/site-url";
-import { DEFAULT_LOCALE, SUPPORTED_LOCALES, type Locale } from "@/lib/i18n/locales";
+import { DEFAULT_LOCALE, localeLangTag, localeSegment, SUPPORTED_LOCALES, type Locale } from "@/lib/i18n/locales";
 
 export function localeUrl(lang: string, path = ""): string {
   const normalized = path.startsWith("/") ? path : path ? `/${path}` : "";
-  return `${getSiteOrigin()}/${lang}${normalized}`;
+  return `${getSiteOrigin()}/${localeSegment(lang)}${normalized}`;
 }
 
 export function primaryLocale(locales: readonly string[] = SUPPORTED_LOCALES): string | undefined {
@@ -13,7 +13,7 @@ export function primaryLocale(locales: readonly string[] = SUPPORTED_LOCALES): s
 export function localeAlternates(path = "", locales: readonly string[] = SUPPORTED_LOCALES): Record<string, string> {
   const out: Record<string, string> = {};
   for (const locale of locales) {
-    out[locale] = localeUrl(locale, path);
+    out[localeLangTag(locale)] = localeUrl(locale, path);
   }
   const fallback = primaryLocale(locales);
   if (fallback) out["x-default"] = localeUrl(fallback, path);

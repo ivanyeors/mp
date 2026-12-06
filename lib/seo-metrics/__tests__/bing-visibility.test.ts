@@ -84,7 +84,7 @@ describe("Bing visibility", () => {
       gsc("2026-11-30", "", 50, "total"),
       gsc("2026-11-29", "pillow", 40),
       gsc("2026-11-30", "neck pillow", 30),
-      gsc("2026-11-30", "https://www.mpillow.com/en-US", 1000, "page"),
+      gsc("2026-11-30", "https://www.mpillow.com/en-sg", 1000, "page"),
       gsc("2026-10-30", "", 1000, "total"),
     ]);
     expect(v.searchConsoleClicks).toBe(120);
@@ -94,17 +94,17 @@ describe("Bing visibility", () => {
   it("never counts Search Console rows as Bing", async () => {
     const v = await load([
       bing("2026-11-30", "pillow", 3, 60, 6),
-      bing("2026-11-30", "https://www.mpillow.com/en-US/shop", 3, 60, 6, "page"),
+      bing("2026-11-30", "https://www.mpillow.com/en-sg/shop", 3, 60, 6, "page"),
       gsc("2026-11-30", "pillow", 400),
       gsc("2026-11-30", "custom pillow singapore", 90),
-      gsc("2026-11-30", "https://www.mpillow.com/en-US", 300, "page"),
+      gsc("2026-11-30", "https://www.mpillow.com/en-sg", 300, "page"),
       gsc("2026-11-30", "", 800, "total"),
       gsc("2026-11-01", "pillow", 70),
     ]);
     expect(v.totals).toMatchObject({ clicks: 3, impressions: 60 });
     expect(v.previousTotals).toMatchObject({ clicks: 0, impressions: 0 });
     expect(v.topQueries).toEqual([{ key: "pillow", clicks: 3, impressions: 60, position: 6 }]);
-    expect(v.topPages.map((p) => p.key)).toEqual(["https://www.mpillow.com/en-US/shop"]);
+    expect(v.topPages.map((p) => p.key)).toEqual(["https://www.mpillow.com/en-sg/shop"]);
   });
 
   it("has no data when only Search Console has rows, and no share when nobody clicked", async () => {

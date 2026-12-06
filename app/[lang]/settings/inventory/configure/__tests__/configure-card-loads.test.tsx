@@ -13,7 +13,7 @@ const route = vi.hoisted(() => ({ card: "bolster-short" }));
 
 vi.mock("next/navigation", () => ({
   useParams: () => ({ card: route.card }),
-  usePathname: () => `/en-US/settings/inventory/configure/${route.card}`,
+  usePathname: () => `/en-sg/settings/inventory/configure/${route.card}`,
   notFound: () => {
     throw new Error("notFound");
   },

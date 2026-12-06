@@ -66,7 +66,7 @@ describe("TemplateSelect: size M then L, answered out of order", () => {
     await heldFor("XL").answer(["XL latex"]);
 
     expect(held.map((h) => h.url)).toEqual([
-      "/en-US/settings/inventory/configure/templates?kind=pillow&key=XL&role=filling&activeOnly=true&pillowKind=premium",
+      "/en-sg/settings/inventory/configure/templates?kind=pillow&key=XL&role=filling&activeOnly=true&pillowKind=premium",
     ]);
     expect(optionNames()).toEqual(["Select…", "XL latex"]);
   });

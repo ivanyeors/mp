@@ -3,7 +3,7 @@ import { renderToString } from "react-dom/server";
 import { parseCustomerFilters } from "@/lib/crm/customer-filters";
 
 vi.mock("next/navigation", () => ({
-  usePathname: () => "/en-US/settings/customers/filters",
+  usePathname: () => "/en-sg/settings/customers/filters",
   useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
 }));
 
@@ -40,7 +40,7 @@ describe("the filters page", () => {
     const html = pageFor("stage=at-risk&ships_to=sg&emailed=over:30&sort=spend");
     expect(html).toContain("128 customers match");
     expect(html).toContain("Show 128 customers");
-    expect(html).toContain('href="/en-US/settings/customers?stage=at-risk&amp;ships_to=sg&amp;emailed=over%3A30&amp;sort=spend"');
+    expect(html).toContain('href="/en-sg/settings/customers?stage=at-risk&amp;ships_to=sg&amp;emailed=over%3A30&amp;sort=spend"');
     expect(html).toContain("Ships to Singapore");
     expect(html).toContain("Not emailed in 30 days");
     expect(html).toContain("2 set");
@@ -57,12 +57,12 @@ describe("the filters page", () => {
     const html = pageFor("bought=premium", null);
     expect(html).toContain("Counting…");
     expect(html).toContain("Show customers");
-    expect(html).toContain('href="/en-US/settings/customers?bought=premium"');
+    expect(html).toContain('href="/en-sg/settings/customers?bought=premium"');
   });
 
   it("keeps a link's search, which is not one of its groups", () => {
     const html = pageFor("search=tan&rating=5");
     expect(html).toContain("Search: “tan”");
-    expect(html).toContain('href="/en-US/settings/customers?search=tan&amp;rating=5"');
+    expect(html).toContain('href="/en-sg/settings/customers?search=tan&amp;rating=5"');
   });
 });

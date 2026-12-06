@@ -4,8 +4,16 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { getLocaleOrDefault, withLocale } from "@/lib/i18n/routing";
 
+const PLACES = [
+  ["/mp-config", "Customise a pillow"],
+  ["/shop", "Shop"],
+  ["/blog", "Blog"],
+  ["/support", "Support"],
+] as const;
+
 export default function NotFound() {
-  const homeHref = withLocale("/", getLocaleOrDefault(usePathname() ?? "/"));
+  const locale = getLocaleOrDefault(usePathname() ?? "/");
+  const homeHref = withLocale("/", locale);
   return (
     <div className="flex min-h-[60vh] flex-col items-center justify-center gap-4 px-4 text-center">
       <h1 className="text-6xl font-bold text-muted-foreground">404</h1>
@@ -19,6 +27,13 @@ export default function NotFound() {
       >
         Go Home
       </Link>
+      <nav aria-label="Other places to go" className="flex flex-wrap justify-center gap-x-6 gap-y-2 text-sm">
+        {PLACES.map(([path, label]) => (
+          <Link key={path} href={withLocale(path, locale)} className="underline underline-offset-4 hover:text-foreground">
+            {label}
+          </Link>
+        ))}
+      </nav>
     </div>
   );
 }

@@ -9,7 +9,7 @@ const nav = vi.hoisted(() => ({ query: "token=tok-a" }));
 vi.mock("next/navigation", () => ({
   useParams: () => ({ id: "r1", lang: "en-US" }),
   useSearchParams: () => new URLSearchParams(nav.query),
-  usePathname: () => "/en-US/results/r1",
+  usePathname: () => "/en-sg/results/r1",
   useRouter: () => ({ push: () => {}, replace: () => {}, refresh: () => {} }),
 }));
 vi.mock("@/lib/supabase/browser", () => ({

@@ -75,10 +75,10 @@ async function main() {
       record(`page ${path}`, res.status === 200 && !signedOut, `HTTP ${res.status}${signedOut ? " (signed out)" : ""}`);
       pages.push(path);
     };
-    await open("/en-US/account");
-    await open("/en-US/account/orders");
-    await open("/en-US/account/addresses");
-    await open("/en-US/appointments?type=readjustment");
+    await open("/en-sg/account");
+    await open("/en-sg/account/orders");
+    await open("/en-sg/account/addresses");
+    await open("/en-sg/appointments?type=readjustment");
   }
 
   await mustNotRead("customers.notes", "customers", "notes", "notes");
@@ -114,7 +114,7 @@ async function main() {
     );
     if (siteUrl && !pages.some((p) => p.includes("/account/orders/"))) {
       const cookie = [...jar].map(([n, v]) => `${n}=${v}`).join("; ");
-      const path = `/en-US/account/orders/${encodeURIComponent(o.order_number)}`;
+      const path = `/en-sg/account/orders/${encodeURIComponent(o.order_number)}`;
       const res = await fetch(`${siteUrl}${path}`, { headers: { cookie }, redirect: "manual" });
       record(`page ${path}`, res.status === 200, `HTTP ${res.status}`);
       pages.push(path);

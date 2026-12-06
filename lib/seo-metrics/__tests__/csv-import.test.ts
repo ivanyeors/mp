@@ -3,7 +3,7 @@ import { detectReport, parseCsv, parseReport, parseReportDate, siteMismatchWarni
 
 const GSC_CHART = "Date,Impressions\n2026-07-09,0\n2026-07-10,1\n2026-07-11,4\n";
 const GSC_PAGES =
-  "Top pages,Impressions\nhttps://custom.mpillow.com/en-US/blog/unlocking-better-sleep-the-benefits-of-a-frequency-bed,6\nhttps://custom.mpillow.com/en-US/blog/bolster-pillow-vs-regular-pillow-which-offers-better-support,3\n";
+  "Top pages,Impressions\nhttps://custom.mpillow.com/en-sg/blog/unlocking-better-sleep-the-benefits-of-a-frequency-bed,6\nhttps://custom.mpillow.com/en-sg/blog/bolster-pillow-vs-regular-pillow-which-offers-better-support,3\n";
 const GSC_DEVICES = "Device,Impressions\nMobile,17\nDesktop,14";
 const GSC_FILTERS = "Filter,Value\nSearch type,Web\nDate,Last 3 months\n";
 const BING =
@@ -63,7 +63,7 @@ describe("parseReport", () => {
     expect(pages.ok && pages.rows[0]).toMatchObject({
       date: "2026-10-02",
       dimension: "page_period",
-      key: "https://custom.mpillow.com/en-US/blog/unlocking-better-sleep-the-benefits-of-a-frequency-bed",
+      key: "https://custom.mpillow.com/en-sg/blog/unlocking-better-sleep-the-benefits-of-a-frequency-bed",
       impressions: 6,
       extra: { period: "Last 3 months" },
     });
@@ -102,7 +102,7 @@ describe("Search Console Links exports", () => {
     "﻿Linking page,Last crawled\r\n" +
     "https://www.sleepreview.sg/best-pillows,2026-11-28\r\n" +
     "https://blog.example.com/neck,2026-12-09\r\n" +
-    "https://www.mpillow.com/en-US/shop,2026-11-28\r\n" +
+    "https://www.mpillow.com/en-sg/shop,2026-11-28\r\n" +
     "https://checkout.stripe.com/c/pay,2026-11-28\r\n" +
     "not a url,2026-11-28\r\n" +
     "https://www.sleepreview.sg/best-pillows,2026-10-02\r\n";
@@ -147,7 +147,7 @@ describe("Search Console Links exports", () => {
   });
 
   it("explains the Top linked pages export instead of importing it, and names the Links exports for anything unknown", () => {
-    const linked = parseReport("Target page,Incoming links,Linking sites\nhttps://www.mpillow.com/en-US,10,4\n", opts);
+    const linked = parseReport("Target page,Incoming links,Linking sites\nhttps://www.mpillow.com/en-sg,10,4\n", opts);
     expect(!linked.ok && linked.error).toMatch(/Top linked pages.*Latest links/);
     const unknown = parseReport("Linking site,Links\nexample.com,3\n", opts);
     expect(!unknown.ok && unknown.error).toMatch(/Linking page, Last crawled.*Site, Linking pages, Target pages/);

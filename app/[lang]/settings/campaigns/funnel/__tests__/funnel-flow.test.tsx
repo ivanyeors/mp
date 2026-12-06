@@ -21,7 +21,7 @@ const arrange = vi.hoisted(() => ({
 }));
 vi.mock("../arrange-actions", () => arrange);
 const router = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }));
-vi.mock("next/navigation", () => ({ useRouter: () => router, usePathname: () => "/en-US/settings/campaigns/funnel" }));
+vi.mock("next/navigation", () => ({ useRouter: () => router, usePathname: () => "/en-sg/settings/campaigns/funnel" }));
 vi.mock("../../thumbnail-frame", () => ({ ThumbnailFrame: ({ html }: { html?: string | null }) => <div data-frame={html ?? "none"} /> }));
 
 const { FunnelClient, PREVIEWS_KEY } = await import("../funnel-client");
@@ -133,8 +133,8 @@ describe("arranging the flow", () => {
     expect(links.some((l) => l.textContent?.includes("Add an email here"))).toBe(false);
     expect(links.some((l) => l.getAttribute("href")?.includes("before="))).toBe(false);
     const followUps = links.filter((l) => l.textContent?.includes("Add a follow-up")).map((l) => l.getAttribute("href"));
-    expect(followUps).toContain(`/en-US/settings/campaigns/new?after=${id(13)}:sent`);
-    expect(followUps.every((h) => /^\/en-US\/settings\/campaigns\/new\?after=[0-9a-f-]{36}:sent$/.test(h ?? ""))).toBe(true);
+    expect(followUps).toContain(`/en-sg/settings/campaigns/new?after=${id(13)}:sent`);
+    expect(followUps.every((h) => /^\/en-sg\/settings\/campaigns\/new\?after=[0-9a-f-]{36}:sent$/.test(h ?? ""))).toBe(true);
     await settle();
     await act(async () => {
       button("Actions for “C”")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));

@@ -20,7 +20,7 @@ const ORIGIN = "https://www.mpillow.com";
 const link = (via: string, source_url: string, first_seen: string, last_seen: string): StoredBacklink => ({
   via,
   source_url,
-  target_url: `${ORIGIN}/en-US`,
+  target_url: `${ORIGIN}/en-sg`,
   source_host: new URL(source_url).hostname,
   first_seen,
   last_seen,
@@ -33,7 +33,7 @@ const visit = (referrer_host: string, started_at: string, extra: Partial<Referra
   entry_medium: null,
   entry_click_id_kind: null,
   entry_app: null,
-  landing_path: "/en-US/shop",
+  landing_path: "/en-sg/shop",
   ...extra,
 });
 
@@ -85,8 +85,8 @@ describe("buildReferringDomains", () => {
     put(
       toBacklinkRows(
         [
-          { source: "https://www.sleepreview.sg/best-pillows", target: `${ORIGIN}/en-US`, anchor: "Mpillow" },
-          { source: "https://www.sleepreview.sg/neck-guide", target: `${ORIGIN}/en-US/shop`, anchor: "" },
+          { source: "https://www.sleepreview.sg/best-pillows", target: `${ORIGIN}/en-sg`, anchor: "Mpillow" },
+          { source: "https://www.sleepreview.sg/neck-guide", target: `${ORIGIN}/en-sg/shop`, anchor: "" },
         ],
         new Map(),
         "2026-11-30",
@@ -158,8 +158,8 @@ describe("buildReferringDomains", () => {
     expect(buildReferringDomains(before, WINDOW).lostDomains.map((d) => d.domain)).toEqual(["comeback.sg"]);
 
     const returned = toBacklinkRows(
-      [{ source: "https://comeback.sg/a", target: `${ORIGIN}/en-US`, anchor: "" }],
-      new Map([[backlinkKey("https://comeback.sg/a", `${ORIGIN}/en-US`), "2026-09-01"]]),
+      [{ source: "https://comeback.sg/a", target: `${ORIGIN}/en-sg`, anchor: "" }],
+      new Map([[backlinkKey("https://comeback.sg/a", `${ORIGIN}/en-sg`), "2026-09-01"]]),
       PULL,
     )[0]!;
     expect(returned).toMatchObject({ first_seen: "2026-09-01", last_seen: PULL });

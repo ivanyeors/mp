@@ -4,7 +4,7 @@ import path from "node:path";
 
 import type { Browser, Page } from "playwright";
 
-const URL = process.env.EXPLORE_URL ?? "http://localhost:3100/en-US/explore";
+const URL = process.env.EXPLORE_URL ?? "http://localhost:3100/en-sg/explore";
 const { chromium } = createRequire(path.resolve("package.json"))("playwright") as typeof import("playwright");
 
 type Seen = { css: number; buffer: number; blank: boolean };

@@ -85,11 +85,11 @@ describe("the guides", () => {
 
   it("renders a contents list of anchors, and links with the locale", () => {
     const html = renderToStaticMarkup(
-      createElement(DocArticle, { sections: pointsGuideSections(seeded, now), to: (href: string) => `/en-US${href}` }),
+      createElement(DocArticle, { sections: pointsGuideSections(seeded, now), to: (href: string) => `/en-sg${href}` }),
     );
     expect(html).toContain('href="#milestones"');
     expect(html).toContain('id="milestones"');
-    expect(html).toContain('href="/en-US/settings/discounts"');
+    expect(html).toContain('href="/en-sg/settings/discounts"');
     expect(html).toContain("<table");
   });
 });

@@ -145,7 +145,7 @@ export function AiAnswersPanel({
                 <span className="min-w-0 flex-1 truncate" title={p.page}>
                   {shortPath(p.page)}
                 </span>
-                {/\/zh-CN(\/|$)/.test(p.page) ? (
+                {/\/zh-(sg|CN)(\/|$)/i.test(p.page) ? (
                   <span className="shrink-0 rounded bg-muted px-1 text-[10px] text-muted-foreground">中文</span>
                 ) : null}
                 <span className="shrink-0 tabular-nums">{int.format(p.impressions)}</span>
@@ -209,7 +209,7 @@ type MoverRow = Queries["queryMovers"]["gainers"][number];
 function shortPath(url: string): string {
   try {
     const u = new URL(url);
-    return decodeURIComponent(u.pathname.replace(/^\/(en-US|zh-CN)(?=\/|$)/, "")) || "/";
+    return decodeURIComponent(u.pathname.replace(/^\/(en-sg|zh-sg|en-US|zh-CN)(?=\/|$)/, "")) || "/";
   } catch {
     return url;
   }

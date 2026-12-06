@@ -7,7 +7,7 @@ import { byLabel, click, settle, typeField, until } from "@/components/block-edi
 import { holdCancelDraftKey } from "@/lib/configurator/hold-cancel-restore";
 
 vi.mock("next/navigation", () => ({
-  usePathname: () => "/en-US/mbolster-config",
+  usePathname: () => "/en-sg/mbolster-config",
   useRouter: () => ({ push: () => undefined, replace: () => undefined, refresh: () => undefined }),
 }));
 vi.mock("next/dynamic", () => ({
@@ -106,7 +106,7 @@ beforeEach(() => {
   holdShipping = false;
   window.localStorage.clear();
   window.sessionStorage.clear();
-  window.history.replaceState({}, "", "/en-US/mbolster-config");
+  window.history.replaceState({}, "", "/en-sg/mbolster-config");
   vi.stubGlobal(
     "fetch",
     vi.fn(async (input: string, init?: RequestInit) => {
@@ -263,7 +263,7 @@ describe("MbolsterConfigClient preview shipping", () => {
 
 describe("MbolsterConfigClient staff assist mix", () => {
   const pairedFromPillow = () => {
-    window.history.replaceState({}, "", "/en-US/mbolster-config?paired=1");
+    window.history.replaceState({}, "", "/en-sg/mbolster-config?paired=1");
     window.sessionStorage.setItem(
       PAIRED_HANDOFF_KEY,
       JSON.stringify({

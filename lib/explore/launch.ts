@@ -1,6 +1,6 @@
-export const EXPLORE_LAUNCH_AT = "2026-12-31T23:59:00+08:00";
+export const EXPLORE_LAUNCH_AT = "2026-12-15T23:59:00+08:00";
 
-export const EXPLORE_LAUNCH_LABEL = "31 December 2026, 23:59 Singapore time";
+export const EXPLORE_LAUNCH_LABEL = "15 December 2026, 23:59 Singapore time";
 
 export interface CountdownParts {
   days: number;

@@ -3,7 +3,7 @@ import { renderToString } from "react-dom/server";
 import type { ShownTimelineEntry } from "@/lib/crm/timeline/types";
 
 vi.mock("next/navigation", () => ({
-  usePathname: () => "/en-US/settings/customers/c1",
+  usePathname: () => "/en-sg/settings/customers/c1",
 }));
 
 const { ChapterCard, NowCard } = await import("../[id]/customer-journey");
@@ -65,7 +65,7 @@ describe("a chapter", () => {
     expect(html.indexOf("Google review: 1★")).toBeLessThan(html.indexOf("Order #1042 paid"));
     expect(html).toContain("Called about the review.");
     expect(html).toContain("Not replied yet");
-    expect(html).toContain('href="/en-US/settings/orders/o1"');
+    expect(html).toContain('href="/en-sg/settings/orders/o1"');
   });
 
   it("puts an entry's buttons under it, and what it is handed under the entries", () => {

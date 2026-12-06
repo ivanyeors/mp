@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation";
+import { localeSegment } from "@/lib/i18n/locales";
 
 export const dynamic = "force-dynamic";
 
@@ -8,5 +9,5 @@ export default async function EasyshipAdminRedirect({
   params: Promise<{ lang: string }>;
 }) {
   const { lang } = await params;
-  redirect(`/${lang}/settings/shipping/couriers`);
+  redirect(`/${localeSegment(lang)}/settings/shipping/couriers`);
 }

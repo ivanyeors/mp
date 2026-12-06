@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { FamilySize, InventoryFamily } from "@/lib/ecommerce/inventory-families";
 
 vi.mock("next/navigation", () => ({
-  usePathname: () => "/en-US/settings/inventory",
+  usePathname: () => "/en-sg/settings/inventory",
   useRouter: () => ({ push: vi.fn() }),
 }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn() } }));

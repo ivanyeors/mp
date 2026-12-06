@@ -178,7 +178,7 @@ describe("POST /api/readjustments/checkout", () => {
 
     const session = h.createSession.mock.calls[0][0];
     expect(session).toMatchObject({ amount: 30, orderId: "orders-1", bookingId: "readjustment_bookings-1" });
-    expect(session.successUrl).toMatch(/\/en-US\/appointments\/confirmed\?booking=readjustment_bookings-1$/);
+    expect(session.successUrl).toMatch(/\/en-sg\/appointments\/confirmed\?booking=readjustment_bookings-1$/);
     expect(session.expiresAt.getTime()).toBeGreaterThanOrEqual(Date.now() + 30 * 60 * 1000);
   });
 

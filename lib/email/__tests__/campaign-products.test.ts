@@ -22,7 +22,7 @@ import { CAMPAIGN_PLACEHOLDERS } from "@/lib/email-campaigns/rules";
 import { blockButtonHref } from "@/lib/email-campaigns/sender";
 
 const ORIGIN = "https://custom.mpillow.com";
-const UNSUB = `${ORIGIN}/en-US/unsubscribe?u=0f8fad5b-d9cb-469f-a165-70867728950e&t=abc`;
+const UNSUB = `${ORIGIN}/en-sg/unsubscribe?u=0f8fad5b-d9cb-469f-a165-70867728950e&t=abc`;
 const UTM = "utm_source=email_campaign&utm_medium=email&utm_campaign=december-cooling-launch";
 const one = (...blocks: EmailBlock[]): CampaignContent => ({ v: 1, blocks, fallbacks: {} });
 const send = (content: CampaignContent, over: Partial<CampaignBlocksEmailData> = {}) => {
@@ -48,7 +48,7 @@ const maxWidth = (el: HTMLElement) => Number(/max-width:(\d+)px/.exec(el.getAttr
 const outlook = (html: string) =>
   parse(html.replace(/<!--\[if !mso\]><!-- -->[\s\S]*?<!--<!\[endif\]-->/g, "").replace(/<!--\[if mso\]>|<!\[endif\]-->/g, ""));
 
-const href = (slug: string) => `${ORIGIN}/en-US/shop/${slug}?${UTM}`;
+const href = (slug: string) => `${ORIGIN}/en-sg/shop/${slug}?${UTM}`;
 const hrefAttr = (slug: string) => href(slug).replace(/&/g, "&amp;");
 const sgd = (n: number) => money(n, "SGD");
 

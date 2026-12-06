@@ -103,7 +103,7 @@ The research agent confirms dates: 11.11 Singles' Day (11 Nov), Black Friday (27
 
 ## Step 2 — Read the target page
 
-Fetch https://custom.mpillow.com/en-US<path> and the blog index https://custom.mpillow.com/en-US/blog with the Vercel connector's web_fetch_vercel_url first (this environment may block WebFetch), then WebFetch if that fails. Confirm which posts are live. Link only to live posts and real routes (/mp-config, /mbolster-config, /shop, /appointments, /our-partners). Every Mpillow fact in the video must come from the site's own copy or the plan doc; check facts in the starter list against the page before using them.
+Fetch https://www.mpillow.com/en-sg<path> and the blog index https://www.mpillow.com/en-sg/blog with the Vercel connector's web_fetch_vercel_url first (this environment may block WebFetch), then WebFetch if that fails. Confirm which posts are live. Link only to live posts and real routes (/mp-config, /mbolster-config, /shop, /appointments, /our-partners). Every Mpillow fact in the video must come from the site's own copy or the plan doc; check facts in the starter list against the page before using them.
 
 ## Step 3 — Topic research agent (online only)
 
@@ -137,7 +137,7 @@ Write the brief as that Drive Markdown file, containing in order:
 6. Instagram Reel: cover text, caption (under 80 words, ending "Link in bio"), 3–5 hashtags. Links in Reel captions and Shorts descriptions are generally not clickable, so the video names the page in words.
 7. YouTube Short: title phrased as the question people search (under 70 characters), description (2–3 sentences plus the target URL).
 8. Instagram Story sequence (3 frames): (a) reshare of the Reel; (b) a poll or question sticker on the topic; (c) a link sticker to the target page or configurator.
-9. Tracked links, built from the target path: Story link sticker https://custom.mpillow.com/en-US<path>?utm_source=instagram&utm_medium=story&utm_campaign=<campaign>; bio link the same with utm_medium=bio; YouTube description utm_source=youtube&utm_medium=shorts. <campaign> is <topic-slug>-<format-slug>, short and lowercase (for example pillow-height-couples), so the site's analytics can compare formats over time.
+9. Tracked links, built from the target path: Story link sticker https://www.mpillow.com/en-sg<path>?utm_source=instagram&utm_medium=story&utm_campaign=<campaign>; bio link the same with utm_medium=bio; YouTube description utm_source=youtube&utm_medium=shorts. <campaign> is <topic-slug>-<format-slug>, short and lowercase (for example pillow-height-couples), so the site's analytics can compare formats over time.
 10. Fast option, only when a confirmed trend is peaking: a 5–15 second version filmable the same day, with its hook, script and caption. Leave this section out when there is no trend.
 11. Customer UGC ask: one line staff can say to a happy customer after a fitting, inviting them to film something real (for example their first morning on the pillow), with how consent is recorded and a note that any reward offered must be disclosed in their post.
 12. Sources: every external source cited, the Mpillow page each fact came from, and both research agents' query lists.

@@ -6,7 +6,7 @@ import type { Browser, Page } from "playwright";
 
 const APP = process.env.PREVIEW_APP_URL ?? "http://localhost:3100";
 const DB = process.env.PREVIEW_SUPABASE_URL ?? "http://127.0.0.1:54329";
-const BUILDER = `${APP}/en-US/settings/page-builder`;
+const BUILDER = `${APP}/en-sg/settings/page-builder`;
 const CUSTOM_ROWS = ["text-image", "shop-cta", "tiktok"];
 const { chromium } = createRequire(path.resolve("package.json"))("playwright") as typeof import("playwright");
 

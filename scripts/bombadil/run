@@ -11,9 +11,9 @@
 #   scripts/bombadil/run [--as owner|visitor] [--time-limit 5m] [--start PATH] [--out DIR]
 #
 #   --as          owner (default): signed in as the fixture Owner, starting on
-#                 /en-US/settings. visitor: signed out, starting on /en-US.
+#                 /en-sg/settings. visitor: signed out, starting on /en-sg.
 #   --time-limit  how long to explore: 30s, 5m, 1h (default 5m)
-#   --start       the page to start on, e.g. /en-US/settings/orders
+#   --start       the page to start on, e.g. /en-sg/settings/orders
 #   --out         where the trace, log and screenshot go
 #                 (default .preview/bombadil/<time>)
 #
@@ -44,11 +44,11 @@ while [ $# -gt 0 ]; do
   esac
 done
 case "$as" in
-  owner) start="${start:-/en-US/settings}" ;;
-  visitor) start="${start:-/en-US}" ;;
+  owner) start="${start:-/en-sg/settings}" ;;
+  visitor) start="${start:-/en-sg}" ;;
   *) echo "--as must be owner or visitor, not '$as'." >&2; exit 64 ;;
 esac
-case "$start" in /*) ;; *) echo "--start must be a path on the app, like /en-US/settings." >&2; exit 64 ;; esac
+case "$start" in /*) ;; *) echo "--start must be a path on the app, like /en-sg/settings." >&2; exit 64 ;; esac
 out="${out:-$repo/.preview/bombadil/$(date -u +%Y%m%dT%H%M%SZ)}"
 mkdir -p "$out"
 

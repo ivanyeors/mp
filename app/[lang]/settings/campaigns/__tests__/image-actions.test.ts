@@ -148,7 +148,7 @@ describe("the preview", () => {
       unsubscribeSecret: "campaign-test-secret",
       sleep: async () => undefined,
     });
-    const unsigned = (s: string) => s.replace(/\/en-US\/unsubscribe\?[^"\s]*/g, "/en-US/unsubscribe");
+    const unsigned = (s: string) => s.replace(/\/en-sg\/unsubscribe\?[^"\s]*/g, "/en-sg/unsubscribe");
     const local = renderCampaignPreview(draft, { origin: "https://custom.mpillow.com", ...SAMPLE_RECIPIENT, images: { [PHOTO]: { ...RENDITION } } });
     expect(unsigned(sent[0].html)).toBe(local.html);
     expect(preview.ok && preview.html).toBe(local.html);

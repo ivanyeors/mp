@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { OrdersInitialData } from "../orders-client";
 
 vi.mock("next/navigation", () => ({
-  usePathname: () => "/en-US/settings/orders",
+  usePathname: () => "/en-sg/settings/orders",
   useRouter: () => ({ push: vi.fn() }),
 }));
 vi.mock("@/components/ui/select", () => ({

@@ -5,7 +5,7 @@ import { COMPOSED_CAMPAIGN_NOTE, parseCampaignBody, renderComposedCampaignEmail 
 import { getEmailCase } from "../registry";
 import { HOSTILE } from "../__fixtures__/samples";
 
-const UNSUB = "https://custom.mpillow.com/en-US/unsubscribe?u=0f8fad5b-d9cb-469f-a165-70867728950e&t=abc";
+const UNSUB = "https://custom.mpillow.com/en-sg/unsubscribe?u=0f8fad5b-d9cb-469f-a165-70867728950e&t=abc";
 const base = { subject: "News", preheader: null, greeting: true, firstName: "Ann", button: null, unsubscribeUrl: UNSUB };
 
 describe("parseCampaignBody", () => {
@@ -40,17 +40,17 @@ describe("renderComposedCampaignEmail", () => {
   });
 
   it("links https addresses, shown without the https://, and leaves anything else as text", () => {
-    const r = renderComposedCampaignEmail({ ...base, body: "See https://custom.mpillow.com/en-US/faq. Or javascript:alert(1) or http://old.example." });
-    expect(r.html).toContain('href="https://custom.mpillow.com/en-US/faq"');
-    expect(r.html).toContain(">custom.mpillow.com/en-US/faq</a>.");
+    const r = renderComposedCampaignEmail({ ...base, body: "See https://custom.mpillow.com/en-sg/faq. Or javascript:alert(1) or http://old.example." });
+    expect(r.html).toContain('href="https://custom.mpillow.com/en-sg/faq"');
+    expect(r.html).toContain(">custom.mpillow.com/en-sg/faq</a>.");
     expect(r.html).not.toContain('href="javascript');
     expect(r.html).not.toContain('href="http://old');
   });
 
   it("renders the button when there is one, and in the text version", () => {
-    const r = renderComposedCampaignEmail({ ...base, body: "Hi", button: { label: "Sign in", href: "https://custom.mpillow.com/en-US/account" } });
-    expect(r.html).toContain('href="https://custom.mpillow.com/en-US/account"');
-    expect(r.text).toContain("Sign in: https://custom.mpillow.com/en-US/account");
+    const r = renderComposedCampaignEmail({ ...base, body: "Hi", button: { label: "Sign in", href: "https://custom.mpillow.com/en-sg/account" } });
+    expect(r.html).toContain('href="https://custom.mpillow.com/en-sg/account"');
+    expect(r.text).toContain("Sign in: https://custom.mpillow.com/en-sg/account");
     expect(renderComposedCampaignEmail({ ...base, body: "Hi" }).html).not.toContain("en-US/account");
   });
 
@@ -63,12 +63,12 @@ describe("renderComposedCampaignEmail", () => {
 
   it("draws an empty field's placeholder, dashed and muted, only when the preview passes them", () => {
     const placeholders = { subject: "e.g. Sleep cooler", body: "Write your message.", buttonLabel: "e.g. Shop <the> covers" };
-    const empty = { ...base, subject: "", body: "", button: { label: "", href: "https://custom.mpillow.com/en-US/account" } };
+    const empty = { ...base, subject: "", body: "", button: { label: "", href: "https://custom.mpillow.com/en-sg/account" } };
     const preview = renderComposedCampaignEmail({ ...empty, placeholders }).html;
     for (const hint of ["e.g. Sleep cooler", "Write your message.", "e.g. Shop &lt;the&gt; covers"]) expect(preview).toContain(hint);
     expect(preview.match(/border:1px dashed/g)).toHaveLength(3);
     expect(preview).toMatch(/<h1 class="mp-muted"[^>]*>e\.g\. Sleep cooler<\/h1>/);
-    expect(preview).not.toContain('href="https://custom.mpillow.com/en-US/account"');
+    expect(preview).not.toContain('href="https://custom.mpillow.com/en-sg/account"');
 
     const sent = renderComposedCampaignEmail(empty);
     expect(sent.html).not.toContain("dashed");
@@ -79,7 +79,7 @@ describe("renderComposedCampaignEmail", () => {
 
   it("draws no placeholder over words: a typed field shows what was typed", () => {
     const placeholders = { subject: "e.g. Sleep cooler", body: "Write your message.", buttonLabel: "e.g. Shop" };
-    const r = renderComposedCampaignEmail({ ...base, body: "Hello", button: { label: "Sign in", href: "https://custom.mpillow.com/en-US/account" }, placeholders });
+    const r = renderComposedCampaignEmail({ ...base, body: "Hello", button: { label: "Sign in", href: "https://custom.mpillow.com/en-sg/account" }, placeholders });
     expect(r.html).not.toContain("dashed");
     for (const hint of Object.values(placeholders)) expect(r.html).not.toContain(hint);
     expect(r.html).toContain(">News</h1>");

@@ -5,7 +5,7 @@ import { parseCustomerFilters } from "@/lib/crm/customer-filters";
 import type { CustomerSegment, SegmentParams } from "@/lib/crm/segment-rules";
 
 vi.mock("next/navigation", () => ({
-  usePathname: () => "/en-US/settings/customers",
+  usePathname: () => "/en-sg/settings/customers",
   useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
 }));
 
@@ -55,7 +55,7 @@ const rowFor = (params: SegmentParams, activeId: string | null, canEdit = true) 
       canEdit={canEdit}
       params={params}
       activeId={activeId}
-      listPath="/en-US/settings/customers"
+      listPath="/en-sg/settings/customers"
       onChoose={() => {}}
       onSelect={() => {}}
     />,
@@ -67,7 +67,7 @@ describe("the Segments row", () => {
     expect(html).toContain('aria-label="Segments"');
     expect(html).toContain("Premium, lapsed");
     expect(html).toContain("1,204");
-    expect(html).toContain('href="/en-US/settings/customers?bought=premium&amp;last_order=over%3A12"');
+    expect(html).toContain('href="/en-sg/settings/customers?bought=premium&amp;last_order=over%3A12"');
   });
 
   it("shows Needs review instead of a count, naming what was ignored", () => {
@@ -124,7 +124,7 @@ describe("the Segments row", () => {
 
   it("offers Email this Segment as a button while the list shows a Segment as saved (PRD-campaign-audiences decision 5)", () => {
     const html = listFor("bought=premium&last_order=over:12", { canEmail: true });
-    expect(html).toMatch(/<a[^>]*href="\/en-US\/settings\/campaigns\/new\?segment=s1"[^>]*>[\s\S]*?Email this Segment<\/a>/);
+    expect(html).toMatch(/<a[^>]*href="\/en-sg\/settings\/campaigns\/new\?segment=s1"[^>]*>[\s\S]*?Email this Segment<\/a>/);
   });
 
   it("offers no Email this Segment button once the filters change, without campaigns, or for a Segment that needs review", () => {
@@ -134,10 +134,10 @@ describe("the Segments row", () => {
       <SegmentsRow
         initialSegments={SEGMENTS}
         canEdit
-        newCampaignPath="/en-US/settings/campaigns/new"
+        newCampaignPath="/en-sg/settings/campaigns/new"
         params={{ bought: "basic" }}
         activeId="s2"
-        listPath="/en-US/settings/customers"
+        listPath="/en-sg/settings/customers"
         onChoose={() => {}}
         onSelect={() => {}}
       />,

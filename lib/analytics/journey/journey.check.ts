@@ -19,18 +19,18 @@ assert.match(tracker, /\/api\/analytics\/ingest/);
 
 assert.equal(isAdminJourneyPath("/settings"), true);
 assert.equal(isAdminJourneyPath("/settings/analytics"), true);
-assert.equal(isAdminJourneyPath("/en-US/settings/orders"), true);
+assert.equal(isAdminJourneyPath("/en-sg/settings/orders"), true);
 assert.equal(isAdminJourneyPath("/shop"), false);
-assert.equal(isAdminJourneyPath("/en-US/mp-config"), false);
+assert.equal(isAdminJourneyPath("/en-sg/mp-config"), false);
 
-assert.equal(normalizeJourneyPath("/en-US/shop?x=1"), "/shop");
-assert.equal(normalizeJourneyPath("/zh-CN/"), "/");
-assert.equal(normalizeJourneyPath("/en-US/settings/analytics"), null);
+assert.equal(normalizeJourneyPath("/en-sg/shop?x=1"), "/shop");
+assert.equal(normalizeJourneyPath("/zh-sg/"), "/");
+assert.equal(normalizeJourneyPath("/en-sg/settings/analytics"), null);
 
 const adminReject = parseIngestBody({
   visitorId: "11111111-1111-4111-8111-111111111111",
   visitId: "22222222-2222-4222-8222-222222222222",
-  events: [{ type: "page_view", path: "/en-US/settings/analytics" }],
+  events: [{ type: "page_view", path: "/en-sg/settings/analytics" }],
 });
 assert.equal(adminReject.ok, false);
 if (!adminReject.ok) assert.match(adminReject.error, /admin/);
@@ -39,8 +39,8 @@ const ok = parseIngestBody({
   visitorId: "11111111-1111-4111-8111-111111111111",
   visitId: "22222222-2222-4222-8222-222222222222",
   events: [
-    { type: "page_view", path: "/en-US/", occurredAt: "2026-07-15T10:00:00.000Z" },
-    { type: "page_view", path: "/en-US/shop", occurredAt: "2026-07-15T10:01:00.000Z" },
+    { type: "page_view", path: "/en-sg/", occurredAt: "2026-07-15T10:00:00.000Z" },
+    { type: "page_view", path: "/en-sg/shop", occurredAt: "2026-07-15T10:01:00.000Z" },
   ],
   entry: { search: "?utm_source=ig", referrer: "https://t.co/x" },
 });

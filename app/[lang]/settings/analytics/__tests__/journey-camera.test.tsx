@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { JourneyTransitionNode } from "../actions";
 
 vi.mock("next/navigation", () => ({
-  usePathname: () => "/en-US/settings/analytics",
+  usePathname: () => "/en-sg/settings/analytics",
   useRouter: () => ({ push: () => {}, replace: () => {}, refresh: () => {} }),
 }));
 

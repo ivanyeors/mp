@@ -31,11 +31,11 @@ assert.deepEqual(panel.outbound.map((o) => o.to), ["/shop", "__drop_off__"]);
 
 assert.equal(
   exitSectionHref("en-US", "/", "pick-your-mpillow"),
-  "/en-US#pick-your-mpillow",
+  "/en-sg#pick-your-mpillow",
 );
 assert.equal(
   exitSectionHref("zh-CN", "/shop", "buy-box"),
-  "/zh-CN/shop#buy-box",
+  "/zh-sg/shop#buy-box",
 );
 assert.equal(isSectionChildPath("/#hero"), true);
 assert.equal(isSectionChildPath("/"), false);

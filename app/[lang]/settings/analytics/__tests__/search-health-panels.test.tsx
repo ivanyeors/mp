@@ -27,7 +27,7 @@ const text = (html: string) =>
 function speedRow(over: Partial<PageSpeedReportRow>): PageSpeedReportRow {
   return {
     date: "2026-12-01",
-    url: `${SITE}/en-US`,
+    url: `${SITE}/en-sg`,
     strategy: "mobile",
     lab_score: 0.95,
     lab_lcp_ms: 2000,
@@ -42,8 +42,8 @@ function speedRow(over: Partial<PageSpeedReportRow>): PageSpeedReportRow {
 describe("Page speed panel", () => {
   it("says there is not enough Chrome traffic instead of showing 0", () => {
     const report = buildPageSpeedReport([
-      speedRow({ url: `${SITE}/en-US/mbolster-config` }),
-      speedRow({ url: `${SITE}/en-US/shop`, field_lcp_ms: 2600, field_inp_ms: null, field_cls: 0.3 }),
+      speedRow({ url: `${SITE}/en-sg/mbolster-config` }),
+      speedRow({ url: `${SITE}/en-sg/shop`, field_lcp_ms: 2600, field_inp_ms: null, field_cls: 0.3 }),
     ]);
     const out = text(renderToString(<PageSpeedView report={{ ...report, run: null }} />));
     expect(out).toContain("Not enough Chrome traffic for Google to report real users' numbers on this page yet.");
@@ -93,7 +93,7 @@ describe("Site health panel", () => {
     const report = buildSiteHealth(
       [
         {
-          url: `${SITE}/en-US/shop`,
+          url: `${SITE}/en-sg/shop`,
           status_code: 200,
           title: "Shop | Mpillow",
           issues: [{ code: "h1_missing", detail: "", since: "2026-11-20T02:00:00Z" }],
@@ -102,7 +102,7 @@ describe("Site health panel", () => {
           error: null,
         },
         {
-          url: `${SITE}/zh-CN/shop`,
+          url: `${SITE}/zh-sg/shop`,
           status_code: 200,
           title: "shop | mpillow",
           issues: [],
@@ -111,7 +111,7 @@ describe("Site health panel", () => {
           error: null,
         },
         {
-          url: `${SITE}/en-US/faq`,
+          url: `${SITE}/en-sg/faq`,
           status_code: null,
           title: null,
           issues: [],
@@ -126,7 +126,7 @@ describe("Site health panel", () => {
     const out = text(renderToString(<SiteHealthView report={{ ...report, text: siteHealthAsText(report) }} />));
     expect(out).toContain("No main heading (H1) 1 page · first seen 20 Nov");
     expect(out).toContain("Same title on several pages");
-    expect(out).toContain("/zh-CN/shop");
+    expect(out).toContain("/zh-sg/shop");
     expect(out).toContain("1 page could not be checked");
     expect(out).toContain("Copy all issues");
     expect(out).toContain("No Bing crawl report yet");

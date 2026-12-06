@@ -12,7 +12,7 @@ import { renderCampaignPreview } from "@/lib/email-campaigns/sender";
 import { EMPTY_CAMPAIGN_DRAFT } from "@/lib/email-campaigns/rules";
 
 const ORIGIN = "https://custom.mpillow.com";
-const UNSUB = `${ORIGIN}/en-US/unsubscribe?u=0f8fad5b-d9cb-469f-a165-70867728950e&t=abc`;
+const UNSUB = `${ORIGIN}/en-sg/unsubscribe?u=0f8fad5b-d9cb-469f-a165-70867728950e&t=abc`;
 const one = (...blocks: EmailBlock[]): CampaignContent => ({ v: 1, blocks, fallbacks: {} });
 const send = (content: CampaignContent, images: CampaignBlockImages = EMAIL_BLOCK_SAMPLE_IMAGES, over: Partial<CampaignBlocksEmailData> = {}) =>
   renderCampaignBlocksEmail({
@@ -21,7 +21,7 @@ const send = (content: CampaignContent, images: CampaignBlockImages = EMAIL_BLOC
     content,
     greeting: false,
     values: { first_name: "Ann", last_name: "Tan", points_balance: "1,250", your_pillow: "Premium Mpillow, size M" },
-    buttonHref: (b) => (b.target === "url" ? b.url! : `${ORIGIN}/en-US/${b.target}`),
+    buttonHref: (b) => (b.target === "url" ? b.url! : `${ORIGIN}/en-sg/${b.target}`),
     unsubscribeUrl: UNSUB,
     images,
     ...over,
@@ -55,11 +55,11 @@ describe("an image block", () => {
   it("says what it shows, or nothing with role=presentation when decorative, and links where it was told", () => {
     const [photo, cutout, flourish] = imgs(send(EMAIL_BLOCK_SAMPLES.image).html);
     expect(photo.getAttribute("alt")).toBe("A FibreCool cover on a made bed, in white");
-    expect(photo.closest("a")?.getAttribute("href")).toBe(`${ORIGIN}/en-US/shop`);
+    expect(photo.closest("a")?.getAttribute("href")).toBe(`${ORIGIN}/en-sg/shop`);
     expect(cutout.closest("a")).toBeNull();
     expect(flourish.getAttribute("alt")).toBe("");
     expect(flourish.getAttribute("role")).toBe("presentation");
-    expect(send(EMAIL_BLOCK_SAMPLES.image).text).toContain(`A FibreCool cover on a made bed, in white: ${ORIGIN}/en-US/shop`);
+    expect(send(EMAIL_BLOCK_SAMPLES.image).text).toContain(`A FibreCool cover on a made bed, in white: ${ORIGIN}/en-sg/shop`);
   });
 
   it("puts a transparent PNG on the light plate, which keeps its light fill in dark, and a photo on none", () => {
@@ -93,9 +93,9 @@ describe("a hero", () => {
     expect(parts).toEqual(["img", "h1: Sleep cooler this December", "p: Our FibreCool covers are back, in every size.", "a: Shop the covers"]);
     const row = hero.querySelector("img")!.closest("td")!;
     expect(row.textContent?.trim()).toBe("");
-    expect(hero.querySelector("a.mp-btn")!.getAttribute("href")).toBe(`${ORIGIN}/en-US/shop`);
+    expect(hero.querySelector("a.mp-btn")!.getAttribute("href")).toBe(`${ORIGIN}/en-sg/shop`);
     expect(hero.innerHTML).toContain(`<!--[if mso]>\n<v:roundrect`);
-    expect(send(EMAIL_BLOCK_SAMPLES.hero).text).toContain("Sleep cooler this December\n\nOur FibreCool covers are back, in every size.\n\nShop the covers: https://custom.mpillow.com/en-US/shop");
+    expect(send(EMAIL_BLOCK_SAMPLES.hero).text).toContain("Sleep cooler this December\n\nOur FibreCool covers are back, in every size.\n\nShop the covers: https://custom.mpillow.com/en-sg/shop");
   });
 
   it("is the email's title when it opens it, and a part's heading further down", () => {

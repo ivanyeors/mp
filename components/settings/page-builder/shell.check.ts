@@ -53,7 +53,7 @@ assert.match(frameCode, /ResizeObserver/, "scale follows the pane width");
 assert.match(frameCode, /classList\.toggle\("dark", dark\)/, "theme is set on the frame document");
 assert.doesNotMatch(frameCode, /useTheme|next-themes/, "next-themes is not used — it shares this origin's storage");
 
-assert.match(frameCode, /\/\$\{locale\}\$\{previewPath\}/, "the frame loads the chosen locale");
+assert.match(frameCode, /\/\$\{localeSegment\(locale\)\}\$\{previewPath\}/, "the frame loads the chosen locale");
 assert.match(frameCode, /previewPath = PAGE_BUILDER_PREVIEW_PATH/, "the landing page is the default preview");
 
 assert.match(frameCode, /refreshKey/, "an edit re-renders the preview");
