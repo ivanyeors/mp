@@ -58,6 +58,100 @@ function savedMix(resultId) {
   ];
 }
 
+// PRD-results-pair-view: Paired builds (ADR 0026) and an Mbolster bought alone.
+// The anchor and its companion carry the anchor's id in paired_build_id; the
+// companion's own answers are only its height, as the configurator saves them.
+function pairedBuilds(at, answersBase) {
+  const anchorId = "00000000-0000-4000-b200-000000000101";
+  const mixedAnchorId = "00000000-0000-4000-b200-000000000103";
+  return [
+    {
+      // Held together: both builds wait on Staff.
+      id: anchorId,
+      data: {
+        ...answersBase,
+        name: "Hui Min Chua",
+        sleepPositionType: ["side-and-back"],
+        sleepPainAreas: ["neck"],
+        usesBolster: "yes",
+      },
+      is_final: true,
+      status: "held",
+      source: "online_purchase",
+      product_type: "pillow",
+      suggested_size: "M",
+      suggested_tier: "premium",
+      customer_email: "huimin.chua@example.com",
+      measured_by_type: "by_user",
+      paired_build_id: anchorId,
+      created_at: at(7),
+      updated_at: at(7),
+    },
+    {
+      id: "00000000-0000-4000-b200-000000000102",
+      data: { heightCm: "162" },
+      is_final: true,
+      status: "held",
+      source: "online_purchase",
+      product_type: "bolster",
+      suggested_length: "medium",
+      customer_email: "huimin.chua@example.com",
+      measured_by_type: "by_user",
+      paired_build_id: anchorId,
+      created_at: at(7),
+      updated_at: at(7),
+    },
+    {
+      // The Mpillow assigned, the Mbolster not yet: the pair shows in both tabs.
+      id: mixedAnchorId,
+      data: { ...answersBase, name: "Kenneth Yap", gender: "male", shoulderLength: "49.5" },
+      is_final: true,
+      status: "assigned",
+      source: "online_purchase",
+      product_type: "pillow",
+      suggested_size: "L",
+      suggested_tier: "premium",
+      assigned_size: "L",
+      assigned_tier: "premium",
+      final_amount: 340,
+      currency: "SGD",
+      customer_email: "kenneth.yap@example.com",
+      measured_by_type: "by_user",
+      paired_build_id: mixedAnchorId,
+      created_at: at(20),
+      updated_at: at(9),
+    },
+    {
+      id: "00000000-0000-4000-b200-000000000104",
+      data: { heightCm: "178" },
+      is_final: true,
+      status: "held",
+      source: "online_purchase",
+      product_type: "bolster",
+      suggested_length: "long",
+      customer_email: "kenneth.yap@example.com",
+      measured_by_type: "by_user",
+      paired_build_id: mixedAnchorId,
+      created_at: at(20),
+      updated_at: at(20),
+    },
+    {
+      // An Mbolster bought on its own.
+      id: "00000000-0000-4000-b200-000000000105",
+      data: { name: "Farah Aziz", heightCm: "158" },
+      is_final: true,
+      status: "held",
+      source: "online_purchase",
+      product_type: "bolster",
+      suggested_length: "short",
+      customer_email: "farah.aziz@example.com",
+      measured_by_type: "by_user",
+      created_at: at(8),
+      updated_at: at(8),
+    },
+  ];
+}
+
 export default function results({ now }) {
   const at = (hoursAgo) => new Date(now.getTime() - hoursAgo * 3_600_000).toISOString();
   const answersBase = {
@@ -258,6 +352,7 @@ export default function results({ now }) {
           created_at: at(50),
           updated_at: at(48),
         },
+        ...pairedBuilds(at, answersBase),
       ],
       result_filling_placements: [
         ...savedMix("00000000-0000-4000-b200-000000000004"),
