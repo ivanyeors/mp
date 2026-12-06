@@ -116,11 +116,30 @@ no fillings (ADR 0003), so the fillings were left out.
 | Sales (a role without Costings) | What did we sell, and what did it bring in? | Revenue, Sales over time. `getSalesReport` sends no COGS, margin, cost coverage, gaps or breakdown |
 | Stock & builds | How did stock move, and what goes into each build? | Inventory movement, Stock value link, Product configuration |
 | Customers | Who customises with us, and what stops people buying? | Results answers, Why people leave |
-| Traffic & search | How do people find the site, and where do they go next? | Search visibility, Prospect journey |
+| Traffic & search | How do people find the site, and where do they go next? | Search visibility, Google Ads, Links, authority & site health, Prospect journey |
 
 `?tab=` keeps a tab linkable. A tab mounts only while open, so it loads only
 its own cards. The period applies to every tab except Search visibility, which
 keeps its own range.
+
+## The Google Ads card
+
+`getGoogleAdsReport` (`app/[lang]/settings/analytics/google-ads-actions.ts`)
+reads the DB only, through the service role, after the Analytics permission
+check (ADR 0062):
+
+| Figure | Source |
+|---|---|
+| Ad spend, clicks, campaign names, Last synced | `ad_spend_daily` (written daily by the results-sla cron from GA4), `max(fetched_at)` |
+| Google Ads Orders | The Sales tab's sold Orders (`loadSoldOrdersById`, dated by their latest sale charge) whose Visit that paid, or the person's first Visit under the switch, carried `gclid`, `gbraid` or `wbraid` |
+| Revenue, gross margin | The same sold lines as the Sales tab: `order_margins` revenue spread over lines, cost frozen on each line; a line with no cost stays out of the margin |
+| Return on ad spend, cost per Order, Margin after ad spend | Worked out from the two above, "—" when there is nothing to divide by. Margin after ad spend goes only to a role with Costings |
+
+Spend is shown in the currency GA4 reports and never converted; spend in two
+currencies in one period is reported as such, not added up. The daily chart
+stops at today in Singapore. With `GA4_PROPERTY_ID` or the service account
+unset, the card says Google Ads is not connected and reads nothing. The owner's
+steps are in Documentation → Google Ads setup (`docs/google-ads-setup.md`).
 
 ## Known gaps
 

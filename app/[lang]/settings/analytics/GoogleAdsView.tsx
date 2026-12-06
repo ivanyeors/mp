@@ -1,6 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
+import Link from "next/link";
 import { format } from "date-fns";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { InfoTip } from "@/components/ui/info-tip";
@@ -17,9 +18,7 @@ import {
   type GoogleAdsResponse,
 } from "@/lib/analytics/google-ads-report";
 
-export const GOOGLE_ADS_SETUP_GUIDE_URL = "https://github.com/ivanyeors/mp/blob/main/docs/google-ads-setup.md";
-
-type Shown = Exclude<GoogleAdsResponse, { state: "not_configured" }>;
+type Shown = Extract<GoogleAdsResponse, { state: "spend" | "no_spend" }>;
 type CostFields = { grossMargin: number; uncostedRevenue: number; marginAfterAdSpend: number | null };
 
 const int = new Intl.NumberFormat("en-SG");
@@ -252,6 +251,7 @@ export function GoogleAdsView({
   attribution,
   onAttributionChange,
   renderChart,
+  setupGuideHref = null,
   lastUploadLine,
 }: {
   data: GoogleAdsResponse;
@@ -260,18 +260,33 @@ export function GoogleAdsView({
   attribution: AdsAttribution;
   onAttributionChange: (next: AdsAttribution) => void;
   renderChart: (days: AdsDay[]) => ReactNode;
+  setupGuideHref?: string | null;
   lastUploadLine?: string | null;
 }) {
   let body: ReactNode;
   if (data.state === "not_configured") {
     body = (
       <p className="text-sm text-muted-foreground">
-        Google Ads is not connected yet. Follow the{" "}
-        <a className="underline underline-offset-2" href={GOOGLE_ADS_SETUP_GUIDE_URL} target="_blank" rel="noreferrer">
-          Google Ads setup guide
-        </a>{" "}
-        to see what ads cost against the Orders they brought in.
+        Google Ads is not connected yet. The owner sets it up once, following the{" "}
+        {setupGuideHref ? (
+          <Link className="underline underline-offset-2" href={setupGuideHref}>
+            Google Ads setup guide
+          </Link>
+        ) : (
+          "Google Ads setup guide"
+        )}{" "}
+        in Documentation.
       </p>
+    );
+  } else if (data.state === "mixed_currency") {
+    body = (
+      <div className="space-y-2">
+        <div role="status" className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">
+          Google Ads spend in this period is in more than one currency ({data.currencies.join(", ")}), so it cannot be
+          added up or set against revenue. Pick a period that has spend in one currency only.
+        </div>
+        <LastSynced at={data.lastSyncedAt} lastUploadLine={lastUploadLine} />
+      </div>
     );
   } else if (data.state === "no_spend") {
     body = (

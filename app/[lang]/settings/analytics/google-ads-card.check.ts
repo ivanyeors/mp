@@ -10,12 +10,15 @@ import {
   googleAdsReportWithoutCost,
   type GoogleAdsResponse,
 } from "@/lib/analytics/google-ads-report";
-import { GOOGLE_ADS_SETUP_GUIDE_URL, GoogleAdsView } from "./GoogleAdsView";
+import { GOOGLE_ADS_GUIDE_PATH } from "@/lib/admin-docs/google-ads";
+import { GoogleAdsView } from "./GoogleAdsView";
 
 const dir = dirname(fileURLToPath(import.meta.url));
 const CHART = "data-google-ads-chart";
 
-function render(data: GoogleAdsResponse, opts: { canSeeCost?: boolean; lastUploadLine?: string } = {}): string {
+const GUIDE_HREF = `/en-US${GOOGLE_ADS_GUIDE_PATH}`;
+
+function render(data: GoogleAdsResponse, opts: { canSeeCost?: boolean; lastUploadLine?: string; setupGuideHref?: string | null } = {}): string {
   return renderToStaticMarkup(
     createElement(GoogleAdsView, {
       data,
@@ -23,6 +26,7 @@ function render(data: GoogleAdsResponse, opts: { canSeeCost?: boolean; lastUploa
       attribution: "last",
       onAttributionChange: () => {},
       renderChart: (days) => createElement("div", { [CHART]: String(days.length) }),
+      setupGuideHref: opts.setupGuideHref,
       lastUploadLine: opts.lastUploadLine,
     }),
   );
@@ -34,8 +38,14 @@ const PERIOD = { from: "2026-10-01", to: "2026-10-31" };
 const SYNCED = "2026-11-05T06:00:00.000Z";
 
 function report(currency = "SGD", spend = true) {
+  const sold = (soldAt: string, productRevenue: number, cost: number | null) => ({
+    soldAt,
+    productRevenue,
+    lines: [{ group: "part" as const, key: "k", label: "Line", units: 1, gross: productRevenue, cost }],
+  });
   return buildGoogleAdsReport({
     ...PERIOD,
+    today: "2026-11-15",
     attribution: "last",
     spend: spend
       ? [
@@ -43,28 +53,34 @@ function report(currency = "SGD", spend = true) {
           { spend_date: "2026-10-11", campaign_id: "222", campaign_name: "Bolsters", cost: 12.5, currency, clicks: 4 },
         ]
       : [],
-    orders: [
-      { id: "a", paid_at: "2026-10-10T04:00:00.000Z" },
-      { id: "b", paid_at: "2026-10-12T04:00:00.000Z" },
-    ],
+    sales: new Map([
+      ["a", sold("2026-10-10T04:00:00.000Z", 100, 30)],
+      ["b", sold("2026-10-12T04:00:00.000Z", 80, null)],
+    ]),
     visits: [
       { id: "va", visitor_id: "pa", converted_order_id: "a", entry_click_id_kind: "gclid", entry_campaign: "111" },
       { id: "vb", visitor_id: "pb", converted_order_id: "b", entry_click_id_kind: "gbraid", entry_campaign: null },
     ],
-    margins: new Map([
-      ["a", { productRevenue: 100, lines: [{ gross: 100, cost: 30 }] }],
-      ["b", { productRevenue: 80, lines: [{ gross: 80, cost: null }] }],
-    ]),
   });
 }
 
-const notConfigured = render({ ok: true, state: "not_configured" });
+const notConfigured = render({ ok: true, state: "not_configured" }, { setupGuideHref: GUIDE_HREF });
 assert.match(notConfigured, /Google Ads/);
-assert.match(text(notConfigured), /Google Ads is not connected yet/);
-assert.ok(notConfigured.includes(`href="${GOOGLE_ADS_SETUP_GUIDE_URL}"`), "not configured links to the setup guide");
+assert.match(text(notConfigured), /Google Ads is not connected yet\. The owner sets it up once, following the Google Ads setup guide in Documentation\./);
+assert.ok(notConfigured.includes(`href="${GUIDE_HREF}"`), "not configured links to the in-app setup guide");
+assert.equal(GOOGLE_ADS_GUIDE_PATH, "/settings/docs/google-ads");
+assert.doesNotMatch(notConfigured, /github\.com|https?:/);
 assert.equal(notConfigured.includes(CHART), false, "not configured draws no chart");
 assert.doesNotMatch(notConfigured, /By campaign|Last synced|Return on ad spend/);
-assert.match(GOOGLE_ADS_SETUP_GUIDE_URL, /docs\/google-ads-setup\.md$/);
+const notConfiguredNoDocs = render({ ok: true, state: "not_configured" }, { setupGuideHref: null });
+assert.match(text(notConfiguredNoDocs), /The owner sets it up once, following the Google Ads setup guide in Documentation\./);
+assert.doesNotMatch(notConfiguredNoDocs, /<a /, "no link for Staff without Documentation");
+
+const mixed = render({ ok: true, state: "mixed_currency", currencies: ["SGD", "USD"], lastSyncedAt: SYNCED });
+assert.match(text(mixed), /more than one currency \(SGD, USD\), so it cannot be added up/);
+assert.match(text(mixed), /Last synced 5 Nov 2026/);
+assert.equal(mixed.includes(CHART), false, "mixed currencies draw no chart");
+assert.doesNotMatch(mixed, /By campaign/);
 
 const noSpend = render({ ok: true, state: "no_spend", canSeeCost: true, lastSyncedAt: SYNCED, report: report("SGD", false) });
 assert.match(text(noSpend), /No Google Ads spend recorded between 1 Oct 2026 and 31 Oct 2026/);

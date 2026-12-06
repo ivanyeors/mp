@@ -16,6 +16,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { partCategoryLabel } from "@/lib/analytics/sold-lines";
 import { sgMonthRangeIso } from "@/lib/analytics/sg-calendar";
+import { GOOGLE_ADS_GUIDE_PATH } from "@/lib/admin-docs/google-ads";
 import { DEFAULT_LOCALE } from "@/lib/i18n/locales";
 import { getLocaleFromPathname, withLocale } from "@/lib/i18n/routing";
 import {
@@ -299,9 +300,11 @@ function CustomersTab({ period }: { period: Period }) {
 export default function AnalyticsClient({
   initialTab = "sales",
   canSeeCost,
+  canSeeDocs = false,
 }: {
   initialTab?: AnalyticsTab;
   canSeeCost: boolean;
+  canSeeDocs?: boolean;
 }) {
   const pathname = usePathname() ?? "/";
   const locale = getLocaleFromPathname(pathname) ?? DEFAULT_LOCALE;
@@ -354,7 +357,12 @@ export default function AnalyticsClient({
         </TabsContent>
         <TabsContent value="traffic" className="grid grid-cols-1 gap-6 pt-4">
           <SearchVisibilityCard />
-          <GoogleAdsCard from={period.from} to={period.to} canSeeCost={canSeeCost} />
+          <GoogleAdsCard
+            from={period.from}
+            to={period.to}
+            canSeeCost={canSeeCost}
+            setupGuideHref={canSeeDocs ? withLocale(GOOGLE_ADS_GUIDE_PATH, locale) : null}
+          />
           <SearchHealthCard />
           <ProspectJourney from={period.from} to={period.to} />
         </TabsContent>

@@ -19,11 +19,13 @@ export function GoogleAdsCard({
   from,
   to,
   canSeeCost,
+  setupGuideHref = null,
   lastUploadLine,
 }: {
   from: string;
   to: string;
   canSeeCost: boolean;
+  setupGuideHref?: string | null;
   lastUploadLine?: string | null;
 }) {
   const [attribution, setAttribution] = useState<AdsAttribution>("last");
@@ -46,6 +48,7 @@ export function GoogleAdsCard({
       attribution={attribution}
       onAttributionChange={setAttribution}
       renderChart={(days) => <GoogleAdsDailyVisx days={days} formatMoney={(v) => formatSgd(v)} />}
+      setupGuideHref={setupGuideHref}
       lastUploadLine={lastUploadLine}
     />
   );

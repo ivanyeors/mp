@@ -1,5 +1,6 @@
 import type { AdSpendRow } from "@/lib/analytics/ad-spend/ingest";
 import { singaporeDate } from "@/lib/analytics/channel-mix";
+import { allocateOrderRevenue, type SoldOrder } from "@/lib/analytics/sold-lines";
 import { addDays } from "@/lib/seo-metrics/dates";
 
 export const GOOGLE_CLICK_ID_KINDS = ["gclid", "gbraid", "wbraid"] as const;
@@ -18,12 +19,6 @@ export type AdsSpendInput = Pick<AdSpendRow, "spend_date" | "campaign_id" | "cam
 export type AdsTouch = { entry_click_id_kind?: string | null; entry_campaign: string | null };
 
 export type AdsVisit = AdsTouch & { id: string; visitor_id: string; converted_order_id: string | null };
-
-export type AdsOrder = { id: string; paid_at: string | null };
-
-export type AdsOrderLine = { gross: number; cost: number | null };
-
-export type AdsOrderMoney = { productRevenue: number; lines: AdsOrderLine[] };
 
 export type AdsFigures = {
   spend: number;
@@ -60,6 +55,7 @@ export type GoogleAdsReportWithoutCost = AdsReport<AdsFigures>;
 
 export type GoogleAdsResponse =
   | { ok: true; state: "not_configured" }
+  | { ok: true; state: "mixed_currency"; currencies: string[]; lastSyncedAt: string | null }
   | {
       ok: true;
       state: "no_spend" | "spend";
@@ -94,23 +90,20 @@ export function formatRoas(roas: number | null): string {
   return roas === null || !Number.isFinite(roas) ? NO_FIGURE : `${roas.toFixed(roas >= 10 ? 1 : 2)}×`;
 }
 
-export function inPeriod(paidAt: string | null, from: string, to: string): boolean {
-  if (!paidAt || Number.isNaN(Date.parse(paidAt))) return false;
-  const day = singaporeDate(paidAt);
+export function inPeriod(soldAt: string | null | undefined, from: string, to: string): boolean {
+  if (!soldAt || Number.isNaN(Date.parse(soldAt))) return false;
+  const day = singaporeDate(soldAt);
   return day >= from && day <= to;
 }
 
-export function orderMoney(money: AdsOrderMoney | undefined): { revenue: number; costedRevenue: number; cogs: number; uncostedRevenue: number } {
+export function orderMoney(sale: SoldOrder | undefined): { revenue: number; costedRevenue: number; cogs: number; uncostedRevenue: number } {
   const out = { revenue: 0, costedRevenue: 0, cogs: 0, uncostedRevenue: 0 };
-  if (!money) return out;
-  const gross = money.lines.reduce((sum, l) => sum + Math.max(0, l.gross), 0);
-  const revenue = Math.max(0, money.productRevenue);
-  for (const l of money.lines) {
-    const share = gross > 0 ? (revenue * Math.max(0, l.gross)) / gross : revenue / money.lines.length;
-    out.revenue += share;
-    if (l.cost == null) out.uncostedRevenue += share;
+  if (!sale) return out;
+  for (const l of allocateOrderRevenue(sale)) {
+    out.revenue += l.revenue;
+    if (l.cost == null) out.uncostedRevenue += l.revenue;
     else {
-      out.costedRevenue += share;
+      out.costedRevenue += l.revenue;
       out.cogs += l.cost;
     }
   }
@@ -120,7 +113,7 @@ export function orderMoney(money: AdsOrderMoney | undefined): { revenue: number;
 export function attributeGoogleAdsOrders(input: {
   from: string;
   to: string;
-  orders: AdsOrder[];
+  sales: Map<string, SoldOrder>;
   visits: AdsVisit[];
   firstVisits?: Map<string, AdsTouch>;
   attribution: AdsAttribution;
@@ -130,12 +123,12 @@ export function attributeGoogleAdsOrders(input: {
     if (v.converted_order_id && !payingVisit.has(v.converted_order_id)) payingVisit.set(v.converted_order_id, v);
   }
   const out = new Map<string, AdsTouch>();
-  for (const o of input.orders) {
-    if (!inPeriod(o.paid_at, input.from, input.to)) continue;
-    const paid = payingVisit.get(o.id);
+  for (const [orderId, sale] of input.sales) {
+    if (!inPeriod(sale.soldAt, input.from, input.to)) continue;
+    const paid = payingVisit.get(orderId);
     if (!paid) continue;
     const touch = input.attribution === "first" ? (input.firstVisits?.get(paid.visitor_id) ?? paid) : paid;
-    if (isGoogleClick(touch.entry_click_id_kind)) out.set(o.id, touch);
+    if (isGoogleClick(touch.entry_click_id_kind)) out.set(orderId, touch);
   }
   return out;
 }
@@ -162,35 +155,34 @@ function figures(t: Tally, comparable: boolean, splitSpend: boolean): AdsCostFig
   };
 }
 
-function spendCurrency(spend: AdsSpendInput[]): string | null {
-  const codes = [...new Set(spend.map((s) => s.currency))].sort();
-  if (codes.length > 1) {
-    throw new Error(`Google Ads spend in this period is in more than one currency (${codes.join(", ")}), so it cannot be added up.`);
-  }
-  return codes[0] ?? null;
+export function spendCurrencies(spend: AdsSpendInput[], from: string, to: string): string[] {
+  return [...new Set(spend.filter((s) => s.spend_date >= from && s.spend_date <= to).map((s) => s.currency))].sort();
 }
 
 export function buildGoogleAdsReport(input: {
   from: string;
   to: string;
+  today: string;
   spend: AdsSpendInput[];
   campaignNames?: Map<string, string>;
-  orders: AdsOrder[];
+  sales: Map<string, SoldOrder>;
   visits: AdsVisit[];
   firstVisits?: Map<string, AdsTouch>;
-  margins: Map<string, AdsOrderMoney>;
   attribution: AdsAttribution;
 }): GoogleAdsReport {
   const { from, to } = input;
   const spend = input.spend.filter((s) => s.spend_date >= from && s.spend_date <= to);
-  const currency = spendCurrency(spend);
+  const currencies = spendCurrencies(spend, from, to);
+  if (currencies.length > 1) throw new Error(`Spend in more than one currency (${currencies.join(", ")}) cannot be added up`);
+  const currency = currencies[0] ?? null;
   const comparable = currency === null || currency === REPORT_CURRENCY;
 
   const names = new Map(input.campaignNames ?? []);
   for (const s of spend) if (!names.has(s.campaign_id)) names.set(s.campaign_id, s.campaign_name);
 
+  const lastDay = input.today < to ? input.today : to;
   const days = new Map<string, AdsDay>();
-  for (let d = from; d <= to; d = addDays(d, 1)) days.set(d, { date: d, spend: 0, revenue: 0 });
+  for (let d = from; d <= lastDay; d = addDays(d, 1)) days.set(d, { date: d, spend: 0, revenue: 0 });
 
   const total = emptyTally();
   const byCampaign = new Map<string, Tally>();
@@ -215,9 +207,9 @@ export function buildGoogleAdsReport(input: {
   }
 
   const attributed = attributeGoogleAdsOrders(input);
-  const paidAt = new Map(input.orders.map((o) => [o.id, o.paid_at]));
   for (const [orderId, touch] of attributed) {
-    const money = orderMoney(input.margins.get(orderId));
+    const sale = input.sales.get(orderId)!;
+    const money = orderMoney(sale);
     const campaign = touch.entry_campaign?.trim() ?? "";
     const row = campaign && names.has(campaign) ? tallyFor(campaign) : untagged;
     for (const t of [total, row]) {
@@ -227,7 +219,7 @@ export function buildGoogleAdsReport(input: {
       t.cogs += money.cogs;
       t.uncostedRevenue += money.uncostedRevenue;
     }
-    const day = days.get(singaporeDate(paidAt.get(orderId)!));
+    const day = days.get(singaporeDate(sale.soldAt));
     if (day) day.revenue += money.revenue;
   }
 

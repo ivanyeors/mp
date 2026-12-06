@@ -16,7 +16,11 @@ export async function getGoogleAdsReport(input: { from: string; to: string; attr
   const ctx = await assertAdmin("analytics");
   const range = sgMonthRange(input.from, input.to);
   if (!getGa4Config()) return { ok: true, state: "not_configured" };
-  const { report, hasSpend, lastSyncedAt } = await loadGoogleAdsReport(supabaseAdmin(), range, parseAdsAttribution(input.attribution));
+  const loaded = await loadGoogleAdsReport(supabaseAdmin(), range, parseAdsAttribution(input.attribution));
+  if (loaded.kind === "mixed_currency") {
+    return { ok: true, state: "mixed_currency", currencies: loaded.currencies, lastSyncedAt: loaded.lastSyncedAt };
+  }
+  const { report, hasSpend, lastSyncedAt } = loaded;
   const state = hasSpend ? "spend" : "no_spend";
   if (hasPermission(ctx, "costings")) return { ok: true, state, canSeeCost: true, lastSyncedAt, report };
   return { ok: true, state, canSeeCost: false, lastSyncedAt, report: googleAdsReportWithoutCost(report) };
