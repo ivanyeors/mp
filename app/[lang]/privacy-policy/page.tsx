@@ -73,6 +73,7 @@ const SECTIONS: PolicySection[] = [
       "Send transactional messages such as order confirmations, payment receipts, shipping updates, and refund notices",
       "Prevent fraud, protect our services, and maintain security",
       "Measure storefront visits (first-party visit analytics) and improve our website, products, and customer experience",
+      "Measure our advertising: if you arrive from one of our ads and later buy, we send the advertising platforms we use the ad's click identifier, your order number, your order's value and currency, the time you paid, and a one-way hashed form of your email address, so they can tell which ads led to purchases. They do not receive your email address in readable form.",
       "Comply with legal, tax, accounting, and regulatory obligations",
       "Send marketing communications only where permitted by law and, where required, with your consent. You may opt out at any time.",
     ],
@@ -100,6 +101,7 @@ const SECTIONS: PolicySection[] = [
       "Email and messaging providers used to send transactional or support communications",
       "Delivery and logistics partners needed to ship your order",
       "Analytics, maps, or review providers where used to improve site functionality or display store information",
+      "Advertising platforms, to measure which of our ads led to purchases, as described in Section 4",
       "Professional advisers, insurers, or authorities where required by law or to protect our legal rights",
     ],
     outro: [
