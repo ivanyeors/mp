@@ -26,7 +26,10 @@ assert.match(client, /<TabsContent value="sales"[\s\S]*?<SalesTab/);
 assert.match(client, /<TabsContent value="stock"[\s\S]*?<StockTab/);
 assert.match(client, /function StockTab[\s\S]*?Inventory movement[\s\S]*?<ProductConfigurationCard/);
 assert.match(client, /function CustomersTab[\s\S]*?Results[\s\S]*?<DropOffReasonsCard/);
-assert.match(client, /<TabsContent value="traffic"[\s\S]*?<SearchVisibilityCard[\s\S]*?<SearchHealthCard[\s\S]*?<ProspectJourney /);
+assert.match(
+  client,
+  /<TabsContent value="traffic"[\s\S]*?<SearchVisibilityCard \/>\s*<GoogleAdsCard from=\{period\.from\} to=\{period\.to\} canSeeCost=\{canSeeCost\} \/>\s*<SearchHealthCard[\s\S]*?<ProspectJourney /,
+);
 const journey = readFileSync(join(dir, "ProspectJourney.tsx"), "utf8");
 assert.match(journey, /useState<JourneyView>\("flow"\)/);
 assert.match(journey, /<ProspectFlowCard/);
