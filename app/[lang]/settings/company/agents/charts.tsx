@@ -1,10 +1,10 @@
-import Link from "next/link";
 import type { ReactNode } from "react";
 import type { Lane, NetEdge, NetNode, Outcome, Ratio, Team, TeamDay } from "@/lib/company/insights";
 import type { AgentView } from "@/lib/company/overview";
 import { cn } from "@/lib/utils";
+import { AgentLink } from "./agent-link";
 import { AgentFace } from "./faces";
-import { HEALTH, agentHref, fmtDay } from "./format";
+import { HEALTH, fmtDay } from "./format";
 
 export const CARD = "relative overflow-hidden rounded-[22px] border border-border bg-card p-4 shadow-sm md:p-5";
 export const EYEBROW = "text-[10px] font-medium uppercase tracking-[0.24em] text-muted-foreground";
@@ -63,9 +63,8 @@ export function NetworkGraph({ nodes, edges, views, reports, hot }: { nodes: Net
             return (
               <li key={n.id} className="absolute -translate-x-1/2 -translate-y-1/2" style={{ left: pos(n.x), top: pos(n.y) }}>
                 <div className={UNSPIN}>
-                  <Link
-                    href={agentHref(n.id)}
-                    scroll={false}
+                  <AgentLink
+                    agent={n.id}
                     className="group/node relative grid place-items-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     style={{ width: Math.max(size, 22), height: Math.max(size, 22) }}
                   >
@@ -86,7 +85,7 @@ export function NetworkGraph({ nodes, edges, views, reports, hot }: { nodes: Net
                     <span className={cn("pointer-events-none absolute bottom-full left-1/2 z-20 mb-1.5 -translate-x-1/2 whitespace-nowrap rounded-full border border-border bg-popover/95 px-2 py-0.5 text-[11px] text-popover-foreground opacity-0 shadow-lg transition group-hover/node:opacity-100 group-focus-visible/node:opacity-100", n.ring === 1 && "sm:hidden")}>
                       {n.name} · {n.ring === 0 ? "Chief of Staff" : n.ring === 1 ? "Team" : `${HEALTH[health].label} · ${count} report${count === 1 ? "" : "s"}`}
                     </span>
-                  </Link>
+                  </AgentLink>
                 </div>
               </li>
             );
@@ -259,7 +258,7 @@ export function RunLanes({ lanes, teams, now }: { lanes: Lane[]; teams: Team[]; 
             <ul className="space-y-px">
               {g.lanes.map((l) => (
                 <li key={l.id} className="grid grid-cols-[6.5rem_minmax(0,1fr)] items-center gap-2 sm:grid-cols-[9.5rem_minmax(0,1fr)]">
-                  <Link href={agentHref(l.id)} scroll={false} className="truncate rounded px-1 text-[11.5px] text-muted-foreground transition hover:bg-muted hover:text-foreground">{l.name}</Link>
+                  <AgentLink agent={l.id} className="truncate rounded px-1 text-[11.5px] text-muted-foreground transition hover:bg-muted hover:text-foreground">{l.name}</AgentLink>
                   <div className="relative h-5 rounded-md bg-[repeating-linear-gradient(to_right,var(--border)_0_1px,transparent_1px_12.5%)]">
                     <span className="absolute inset-x-0 top-1/2 h-px bg-border/70" aria-hidden="true" />
                     {l.marks.map((m) => (

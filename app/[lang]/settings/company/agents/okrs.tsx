@@ -1,9 +1,9 @@
-import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import type { OkrBranch, OkrValue } from "@/lib/company/overview";
 import { cn } from "@/lib/utils";
+import { AgentLink } from "./agent-link";
 import { PANEL, Pill, Ring, SectionHead } from "./bits";
-import { agentHref, okrTone } from "./format";
+import { okrTone } from "./format";
 import { SidePanel } from "./interactive";
 
 function dotTone(status: string | undefined): string {
@@ -43,12 +43,12 @@ function Details({ branch, values }: { branch: OkrBranch; values: Record<string,
               <ul className="space-y-1">
                 {kr.aligned.map((a) => (
                   <li key={a.id}>
-                    <Link href={agentHref(a.owner)} scroll={false} className="flex items-center gap-2 rounded-md px-1.5 py-1 text-xs transition hover:bg-muted">
+                    <AgentLink agent={a.owner} className="flex items-center gap-2 rounded-md px-1.5 py-1 text-xs transition hover:bg-muted">
                       <span className={cn("h-1.5 w-1.5 shrink-0 rounded-full", dotTone(values[a.id]?.status))} aria-hidden="true" />
                       <span className="font-mono text-muted-foreground">{a.id}</span>
                       <span className="min-w-0 flex-1 truncate">{a.text}</span>
                       <span className="shrink-0 tabular-nums text-muted-foreground">{values[a.id]?.current ?? "—"}</span>
-                    </Link>
+                    </AgentLink>
                   </li>
                 ))}
               </ul>

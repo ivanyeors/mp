@@ -3,9 +3,10 @@ import { ArrowRight } from "lucide-react";
 import type { SpendView } from "@/lib/company/load";
 import { previousMonth, spendMonths, spendWaterfall, type SpendMonth, type SpendRow, type SpendStep } from "@/lib/company/spend";
 import { cn } from "@/lib/utils";
+import { AgentLink } from "./agent-link";
 import { Empty, SectionHead } from "./bits";
 import { CARD, CardHead } from "./charts";
-import { agentHref, fmtMonth, fmtSgd, fmtSgdShort } from "./format";
+import { fmtMonth, fmtSgd, fmtSgdShort } from "./format";
 import { SidePanel } from "./interactive";
 
 const FILL: Record<SpendStep["kind"], string> = {
@@ -226,9 +227,9 @@ export function Spend({ spend, month, names }: { spend: SpendView | null; month:
               <Lines rows={rows} names={names} />
             </SidePanel>
             {file ? (
-              <Link href={agentHref("fin", file)} scroll={false} className="inline-flex items-center gap-1 rounded-md px-2 py-1 font-medium text-foreground transition hover:bg-muted">
+              <AgentLink agent="fin" file={file} className="inline-flex items-center gap-1 rounded-md px-2 py-1 font-medium text-foreground transition hover:bg-muted">
                 Open the ledger <ArrowRight className="h-3 w-3" aria-hidden="true" />
-              </Link>
+              </AgentLink>
             ) : null}
           </div>
         </div>

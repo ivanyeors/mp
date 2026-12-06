@@ -1,25 +1,25 @@
-import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import type { Lane, Outcome, Team, TeamDay } from "@/lib/company/insights";
 import type { Overview } from "@/lib/company/overview";
 import { reportTone } from "@/lib/company/report";
 import { cn } from "@/lib/utils";
+import { AgentLink } from "./agent-link";
 import { Empty, SectionHead, StatusDot } from "./bits";
 import { CARD, CardHead, Donut, OutcomeKey, RunLanes, StackedBars, TeamLegend, outcomeParts, teamParts } from "./charts";
-import { agentHref, fmtDay } from "./format";
+import { fmtDay } from "./format";
 import { SidePanel } from "./interactive";
 
 function FeedRow({ f, names }: { f: Overview["feed"][number]; names: Map<string, string> }) {
   const tone = f.report ? reportTone(f.report.status) : "unknown";
   return (
-    <Link href={agentHref(f.name.agent, f.file.id)} scroll={false} className="flex items-center gap-3 rounded-xl px-2.5 py-2 transition hover:bg-muted/60">
+    <AgentLink agent={f.name.agent} file={f.file.id} className="flex items-center gap-3 rounded-xl px-2.5 py-2 transition hover:bg-muted/60">
       <StatusDot health={tone === "unknown" ? "none" : tone} />
       <span className="w-12 shrink-0 font-mono text-[11px] tabular-nums text-muted-foreground">{fmtDay(f.name.date)}</span>
       <span className="min-w-0 flex-1 truncate text-[13px]">
         <span className="font-medium">{names.get(f.name.agent) ?? f.name.agent}</span>
         {f.report?.headline ? <span className="text-muted-foreground"> · {f.report.headline}</span> : null}
       </span>
-    </Link>
+    </AgentLink>
   );
 }
 
