@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { joinTelegram, telegramLink, type TelegramText } from "@/lib/telegram/text";
 
 export const CRM_TELEGRAM_UPDATES_KEY = "crm_telegram_updates";
 
@@ -196,21 +197,22 @@ export function nextLastSent(
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 export const TELEGRAM_UPDATE_LINKS = {
-  google_reviews_to_match: "/settings/customers?view=reviews",
-  new_sign_ups: "/settings/customers",
-  weekly_summary: "/settings/customers",
-} as const satisfies Record<ScheduledTelegramUpdateType, string>;
+  google_reviews_to_match: { label: "🔗 Match them in Customers", path: "/settings/customers?view=reviews" },
+  new_sign_ups: { label: "🔗 Open Customers", path: "/settings/customers" },
+  weekly_summary: { label: "🔗 Open Customers", path: "/settings/customers" },
+} as const satisfies Record<ScheduledTelegramUpdateType, { label: string; path: string }>;
 
-function withLink(sentence: string, origin: string, path: string): string {
-  return `${sentence}\nOpen: ${origin}${path}`;
+function withLink(sentence: string, origin: string, type: ScheduledTelegramUpdateType): TelegramText {
+  const { label, path } = TELEGRAM_UPDATE_LINKS[type];
+  return joinTelegram([sentence, telegramLink(label, `${origin}${path}`)]);
 }
 
-export function renderGoogleReviewsToMatch(count: number, origin: string): string {
+export function renderGoogleReviewsToMatch(count: number, origin: string): TelegramText {
   const sentence =
     count === 1
       ? "1 Google review is waiting to be matched to a customer."
       : `${count} Google reviews are waiting to be matched to customers.`;
-  return withLink(sentence, origin, TELEGRAM_UPDATE_LINKS.google_reviews_to_match);
+  return withLink(sentence, origin, "google_reviews_to_match");
 }
 
 export type SignUpCounts = {
@@ -218,7 +220,7 @@ export type SignUpCounts = {
   migrated: number;
 };
 
-export function renderNewSignUps(counts: SignUpCounts, origin: string): string {
+export function renderNewSignUps(counts: SignUpCounts, origin: string): TelegramText {
   const { total, migrated } = counts;
   const head = `${plural(total, "customer")} signed up yesterday`;
   const shopify =
@@ -229,7 +231,7 @@ export function renderNewSignUps(counts: SignUpCounts, origin: string): string {
           ? ", from Shopify"
           : ", all of them from Shopify"
         : `, ${migrated} of them from Shopify`;
-  return withLink(`${head}${shopify}.`, origin, TELEGRAM_UPDATE_LINKS.new_sign_ups);
+  return withLink(`${head}${shopify}.`, origin, "new_sign_ups");
 }
 
 export type WeeklySummaryCounts = {
@@ -240,7 +242,7 @@ export type WeeklySummaryCounts = {
   followUps?: { done: number; overdue: number };
 };
 
-export function renderWeeklySummary(counts: WeeklySummaryCounts, origin: string): string {
+export function renderWeeklySummary(counts: WeeklySummaryCounts, origin: string): TelegramText {
   const parts = [plural(counts.newCustomers, "new customer")];
   if (counts.signUps !== undefined) parts.push(plural(counts.signUps, "sign-up"));
   if (counts.reviewRequests) {
@@ -252,7 +254,7 @@ export function renderWeeklySummary(counts: WeeklySummaryCounts, origin: string)
   if (counts.followUps) {
     parts.push(`${plural(counts.followUps.done, "follow-up")} done, ${counts.followUps.overdue} overdue`);
   }
-  return withLink(`This week: ${parts.join(", ")}.`, origin, TELEGRAM_UPDATE_LINKS.weekly_summary);
+  return withLink(`This week: ${parts.join(", ")}.`, origin, "weekly_summary");
 }
 
 export type OnlineResultHeldNotice = {
@@ -267,8 +269,8 @@ export type OnlineResultHeldNotice = {
   discount?: { code: string; amount: number; freeShipping: boolean } | null;
 };
 
-export function renderOnlineResultHeld(n: OnlineResultHeldNotice): string {
-  return [
+export function renderOnlineResultHeld(n: OnlineResultHeldNotice): TelegramText {
+  return joinTelegram([
     "💤 Held Result (online purchase) — review needed",
     n.label,
     `Email: ${n.email}`,
@@ -288,12 +290,12 @@ export function renderOnlineResultHeld(n: OnlineResultHeldNotice): string {
           "",
           `➕ Paired Mbolster ${n.paired.length} — same hold, ships with this pillow`,
           `Quoted: ${n.currency} ${n.paired.total.toFixed(2)}`,
-          `Platform: ${n.paired.platformUrl}`,
+          telegramLink("🔗 Open Mbolster Result", n.paired.platformUrl),
         ]
       : []),
     "",
-    `Platform: ${n.platformUrl}`,
-  ].join("\n");
+    telegramLink("🔗 Open Result", n.platformUrl),
+  ]);
 }
 
 export const TELEGRAM_TEST_MARK = "🧪 TEST — sample numbers, not real";
@@ -323,7 +325,7 @@ export function sampleOnlineResultHeld(origin: string): OnlineResultHeldNotice {
   };
 }
 
-export function renderTelegramUpdateTest(type: TelegramUpdateType, origin: string): string {
+export function renderTelegramUpdateTest(type: TelegramUpdateType, origin: string): TelegramText {
   const body =
     type === "online_result_held"
       ? renderOnlineResultHeld(sampleOnlineResultHeld(origin))
@@ -332,7 +334,7 @@ export function renderTelegramUpdateTest(type: TelegramUpdateType, origin: strin
         : type === "new_sign_ups"
           ? renderNewSignUps(SAMPLE_COUNTS.newSignUps, origin)
           : renderWeeklySummary(SAMPLE_COUNTS.weeklySummary, origin);
-  return `${TELEGRAM_TEST_MARK}\n${body}`;
+  return joinTelegram([TELEGRAM_TEST_MARK, body]);
 }
 
 export const TELEGRAM_UPDATE_DESCRIPTIONS: Record<
@@ -362,6 +364,6 @@ export const TELEGRAM_UPDATE_DESCRIPTIONS: Record<
   },
 };
 
-function firstLine(text: string): string {
-  return text.split("\n")[0];
+function firstLine(message: TelegramText): string {
+  return message.text.split("\n")[0];
 }

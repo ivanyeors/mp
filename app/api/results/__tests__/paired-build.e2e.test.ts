@@ -1,13 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { resetRateLimits } from "@/lib/rate-limit";
 import { NextResponse } from "next/server";
+import type { TelegramMessage } from "@/lib/telegram/text";
 
 type Row = Record<string, unknown>;
 
 const h = vi.hoisted(() => ({
   staff: null as null | Record<string, unknown>,
   emails: [] as Array<{ to: string; subject: string; text: string; html?: string }>,
-  telegrams: [] as string[],
+  telegrams: [] as TelegramMessage[],
   pillowBase: 300,
   bolsterBase: 150,
   commissions: [] as unknown[],
@@ -44,8 +45,8 @@ vi.mock("@/lib/email", async (orig) => ({
 }));
 vi.mock("@/lib/email/transport", () => ({ getDefaultFromAddress: () => "shop@x.test" }));
 vi.mock("@/lib/telegram/notify", () => ({
-  sendTelegram: async (text: string) => {
-    h.telegrams.push(text);
+  sendTelegram: async (message: TelegramMessage) => {
+    h.telegrams.push(message);
     return "sent";
   },
 }));
@@ -694,6 +695,9 @@ describe("Paired build — endings", () => {
     expect(f.stripe.calls.cancel).toEqual([pi]);
     expect(R(ANCHOR).status).toBe("declined");
     expect(R(COMP).status).toBe("declined");
+    const notice = h.telegrams.at(-1) as { text: string };
+    expect(notice.text).toContain(`Its paired Mbolster was declined with it.\n🔗 Open Mbolster Result: ${BASE}/settings/results/${COMP}`);
+    expect(notice.text.split("\n").at(-1)).toBe(`🔗 Open Result: ${BASE}/settings/results/${ANCHOR}`);
     const mail = h.emails.at(-1)!;
     expect(plain(mail.text)).toContain("500.50");
     expect((await decline(COMP)).status).toBe(400);

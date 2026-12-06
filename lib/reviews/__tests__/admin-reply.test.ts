@@ -45,7 +45,7 @@ function seed(over: Row = {}) {
 
 const deps = () => ({
   draft: vi.fn(async () => ({ ok: true as const, reply: "A new draft.", model: "m" })),
-  edit: vi.fn(async (_messageId: number, _text: string, _markup?: unknown) => undefined),
+  edit: vi.fn(async (_messageId: number, _card: { text: string }, _markup?: unknown) => undefined),
   matchLink: vi.fn(async () => null),
 });
 
@@ -61,7 +61,7 @@ describe("redraftReviewReply", () => {
     expect(review().draft_version).toBe(4);
     expect(d.edit).toHaveBeenCalledTimes(1);
     expect(d.edit.mock.calls[0]![0]).toBe(CARD);
-    expect(String(d.edit.mock.calls[0]![1])).toContain("A new draft.");
+    expect(d.edit.mock.calls[0]![1].text).toContain("A new draft.");
   });
 
   it("hands the draft back without a write once the review is settled", async () => {

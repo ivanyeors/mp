@@ -4,7 +4,8 @@ import Image from "next/image";
 import { LOGO_SRC } from "@/lib/brand-logo";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Facebook, Instagram, Linkedin, Youtube } from "lucide-react";
+import type { MouseEvent } from "react";
+import { Facebook, Instagram, Linkedin, MapPin, Youtube } from "lucide-react";
 
 import { FooterSignUp } from "@/components/auth/footer-sign-up";
 import { TikTokIcon } from "@/components/tiktok/tiktok-icon";
@@ -13,6 +14,7 @@ import { Separator } from "@/components/ui/separator";
 import { DEFAULT_LOCALE } from "@/lib/i18n/locales";
 import { getLocaleFromPathname, stripLocale, withLocale } from "@/lib/i18n/routing";
 import { isMarketingRoute } from "@/lib/routing/is-marketing-route";
+import { SHOWROOM_ADDRESS, mapPlatform, mapUrl } from "@/lib/showroom";
 
 const FOOTER_LINKS = [
   { label: "Our partners", href: "/our-partners" },
@@ -57,7 +59,14 @@ const SOCIAL_LINKS = [
   },
 ] as const;
 
-export function MarketingFooter() {
+function openShowroomInPhoneMaps(event: MouseEvent<HTMLAnchorElement>) {
+  const platform = mapPlatform(navigator.userAgent, navigator.maxTouchPoints);
+  if (platform === "desktop") return;
+  event.preventDefault();
+  window.location.href = mapUrl(platform);
+}
+
+export function MarketingFooter({ googlePlaceId }: { googlePlaceId?: string }) {
   const pathname = usePathname() ?? "/";
   const basePathname = stripLocale(pathname);
 
@@ -100,6 +109,19 @@ export function MarketingFooter() {
                   </li>
                 ))}
               </ul>
+              <address className="not-italic">
+                <a
+                  href={mapUrl("desktop", googlePlaceId)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={openShowroomInPhoneMaps}
+                  aria-label={`Open ${SHOWROOM_ADDRESS} in maps`}
+                  className="-mx-2 inline-flex min-h-11 items-start gap-2 rounded-md px-2 py-2.5 text-sm text-muted-foreground transition-colors outline-none hover:text-foreground hover:underline hover:underline-offset-4 focus-visible:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 md:min-h-0 md:py-1"
+                >
+                  <MapPin aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" />
+                  <span>{SHOWROOM_ADDRESS}</span>
+                </a>
+              </address>
             </div>
 
             {/* The sign-up is the Customer sign-in (PRD-campaign-audiences slice 03).

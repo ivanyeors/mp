@@ -3,7 +3,7 @@
 import { useState, useRef, useCallback, useMemo } from "react";
 import { Upload, Loader2, ImageIcon, Check, Search, HardDrive } from "lucide-react";
 import { getApiErrorMessage } from "@/lib/utils";
-import { uploadImage } from "@/lib/media-assets/upload-image";
+import { ALREADY_IN_LIBRARY, uploadImage } from "@/lib/media-assets/upload-image";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -156,7 +156,7 @@ export function ImagePicker({ onSelect, children, imageOnly = true }: ImagePicke
       toast.error(res.error);
       return;
     }
-    toast.success("Image uploaded");
+    toast.success(res.existing ? ALREADY_IN_LIBRARY : "Image uploaded");
     onSelect({ assetId: res.asset.id, url: res.asset.hosted_url, alt: res.asset.alt_text ?? null });
     setOpen(false);
   };

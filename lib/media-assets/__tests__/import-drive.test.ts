@@ -8,7 +8,9 @@ import {
 } from "@/lib/media-assets/import-drive";
 import type { MediaAsset } from "@/lib/media-assets/types";
 import { storagePathFromHostedUrl } from "@/lib/media-assets/ingest";
+import { sha256Hex } from "@/lib/media-assets/fingerprint";
 import { MediaAssetInUseError } from "@/lib/media-assets";
+import { emptyReplaceSummary } from "@/lib/media/replace";
 
 function meta(partial: Partial<DriveFileMetaLike> & Pick<DriveFileMetaLike, "id" | "mimeType">): DriveFileMetaLike {
   return {
@@ -16,6 +18,7 @@ function meta(partial: Partial<DriveFileMetaLike> & Pick<DriveFileMetaLike, "id"
     thumbnailLink: partial.thumbnailLink ?? null,
     size: partial.size ?? null,
     webViewLink: partial.webViewLink ?? `https://drive.google.com/file/d/${partial.id}/view`,
+    sha256Checksum: partial.sha256Checksum ?? null,
     isFolder: partial.isFolder ?? false,
     ...partial,
   };
@@ -33,6 +36,9 @@ function asset(partial: Partial<MediaAsset> & Pick<MediaAsset, "id" | "kind" | "
     height: null,
     folder_id: null,
     tags: [],
+    content_sha256: null,
+    dhash: null,
+    fingerprinted_at: null,
     imported_at: null,
     last_used_at: null,
     created_by: null,
@@ -49,11 +55,16 @@ function deps(overrides: Partial<ImportDriveDeps> = {}): ImportDriveDeps {
     downloadThumbnail: vi.fn().mockResolvedValue(null),
     ingestImageAsset: vi.fn(),
     hostPreviewImage: vi.fn(),
-    replaceHostedImage: vi.fn(),
+    storeImageAtNewPath: vi.fn(),
+    removeStoredObject: vi.fn().mockResolvedValue(undefined),
     createMediaAsset: vi.fn(),
     getMediaAssetByDriveFileId: vi.fn().mockResolvedValue(null),
+    findMediaAssetByContentSha256: vi.fn().mockResolvedValue(null),
+    recordDriveProvenance: vi.fn(),
     getMediaAsset: vi.fn().mockResolvedValue(null),
     patchMediaAssetHosted: vi.fn(),
+    repointUses: vi.fn().mockResolvedValue(emptyReplaceSummary()),
+    stillShownBy: vi.fn().mockResolvedValue(null),
     ...overrides,
   };
 }
@@ -269,53 +280,233 @@ describe("importFromDrive", () => {
   });
 });
 
-describe("reimportImageFromDrive", () => {
-  it("re-downloads, upserts same storage path, patches hosted metadata", async () => {
-    const existing = asset({
-      id: "a1",
-      kind: "image",
-      name: "hero.png",
-      drive_file_id: "img1",
-      hosted_url: "https://cdn.example/media/hero_1.webp",
-    });
-    const patched = asset({
-      ...existing,
-      byte_size: 99,
-      width: 10,
-      height: 8,
-      imported_at: "2026-07-10T12:00:00Z",
-    });
+describe("importFromDrive: a file already in the library", () => {
+  const SHA = "a".repeat(64);
+
+  it("returns the uploaded asset with the same content hash and records this Drive file on it", async () => {
+    const uploaded = asset({ id: "up1", kind: "image", name: "hero.png", hosted_url: "https://cdn.example/hero.webp" });
+    const withProvenance = asset({ ...uploaded, drive_file_id: "img9", drive_url: "https://drive.google.com/file/d/img9/view" });
     const d = deps({
+      resolveUrl: vi.fn().mockResolvedValue(meta({ id: "img9", mimeType: "image/jpeg", sha256Checksum: SHA })),
+      findMediaAssetByContentSha256: vi.fn().mockResolvedValue(uploaded),
+      recordDriveProvenance: vi.fn().mockResolvedValue(withProvenance),
+    });
+
+    const result = await importFromDrive({ fileId: "img9" }, d);
+
+    expect(result).toEqual({ asset: withProvenance, existing: true });
+    expect(d.findMediaAssetByContentSha256).toHaveBeenCalledWith(SHA);
+    expect(d.recordDriveProvenance).toHaveBeenCalledWith("up1", {
+      drive_file_id: "img9",
+      drive_url: "https://drive.google.com/file/d/img9/view",
+    });
+    expect(d.downloadFile).not.toHaveBeenCalled();
+    expect(d.ingestImageAsset).not.toHaveBeenCalled();
+  });
+
+  it("leaves another Drive file's provenance alone", async () => {
+    const fromOtherDriveFile = asset({ id: "a7", kind: "image", name: "hero.png", drive_file_id: "img1" });
+    const d = deps({
+      resolveUrl: vi.fn().mockResolvedValue(meta({ id: "img9", mimeType: "image/jpeg", sha256Checksum: SHA })),
+      findMediaAssetByContentSha256: vi.fn().mockResolvedValue(fromOtherDriveFile),
+    });
+
+    expect(await importFromDrive({ fileId: "img9" }, d)).toEqual({ asset: fromOtherDriveFile, existing: true });
+    expect(d.recordDriveProvenance).not.toHaveBeenCalled();
+    expect(d.downloadFile).not.toHaveBeenCalled();
+  });
+
+  it("stores Drive's checksum on a new import of any kind, and leaves it null when Drive has none", async () => {
+    const d = deps({
+      resolveUrl: vi
+        .fn()
+        .mockResolvedValueOnce(meta({ id: "img2", mimeType: "image/png", sha256Checksum: SHA }))
+        .mockResolvedValueOnce(meta({ id: "pdf9", mimeType: "application/pdf", sha256Checksum: "b".repeat(64) }))
+        .mockResolvedValueOnce(meta({ id: "vid9", mimeType: "video/mp4" })),
+      downloadFile: vi.fn().mockResolvedValue(Buffer.from("raw")),
+      ingestImageAsset: vi.fn().mockResolvedValue({ asset: asset({ id: "n1", kind: "image", name: "x" }), storagePath: "x.webp" }),
+      createMediaAsset: vi.fn().mockResolvedValue(asset({ id: "n2", kind: "pdf", name: "y" })),
+    });
+
+    await importFromDrive({ fileId: "img2" }, d);
+    await importFromDrive({ fileId: "pdf9" }, d);
+    await importFromDrive({ fileId: "vid9" }, d);
+
+    expect(d.ingestImageAsset).toHaveBeenCalledWith(expect.objectContaining({ contentSha256: SHA }));
+    expect(d.createMediaAsset).toHaveBeenNthCalledWith(1, expect.objectContaining({ kind: "pdf", content_sha256: "b".repeat(64) }));
+    expect(d.createMediaAsset).toHaveBeenNthCalledWith(2, expect.objectContaining({ kind: "video", content_sha256: null }));
+    expect(d.findMediaAssetByContentSha256).toHaveBeenCalledTimes(2);
+  });
+
+  it("removes the hosted preview when the video's row can't be inserted", async () => {
+    const d = deps({
+      resolveUrl: vi.fn().mockResolvedValue(meta({ id: "vid3", mimeType: "video/mp4", thumbnailLink: "https://example.com/t.jpg" })),
+      downloadThumbnail: vi.fn().mockResolvedValue(Buffer.from("thumb")),
+      hostPreviewImage: vi.fn().mockResolvedValue({ publicUrl: "https://cdn.example/p.webp", storagePath: "p.webp" }),
+      createMediaAsset: vi.fn().mockRejectedValue(new Error("duplicate key value violates unique constraint")),
+    });
+
+    await expect(importFromDrive({ fileId: "vid3" }, d)).rejects.toThrow("duplicate key");
+    expect(d.removeStoredObject).toHaveBeenCalledWith("p.webp");
+  });
+});
+
+describe("reimportImageFromDrive", () => {
+  const OLD_URL = "https://cdn.example/media/hero_1.webp";
+  const NEW_URL = "https://cdn.example/media/hero_2.webp";
+  const existing = asset({ id: "a1", kind: "image", name: "hero.png", drive_file_id: "img1", hosted_url: OLD_URL });
+  const stored = {
+    publicUrl: NEW_URL,
+    storagePath: "hero_2.webp",
+    mimeType: "image/webp",
+    byteSize: 99,
+    width: 10,
+    height: 8,
+    dhash: "0f0f0f0f0f0f0f0f",
+  };
+  const reimportDeps = (overrides: Partial<ImportDriveDeps> = {}) =>
+    deps({
       getMediaAsset: vi.fn().mockResolvedValue(existing),
       downloadFile: vi.fn().mockResolvedValue(Buffer.from("raw")),
-      replaceHostedImage: vi.fn().mockResolvedValue({
-        publicUrl: "https://cdn.example/media/hero_1.webp",
-        storagePath: "hero_1.webp",
-        mimeType: "image/webp",
-        byteSize: 99,
-        width: 10,
-        height: 8,
-      }),
-      patchMediaAssetHosted: vi.fn().mockResolvedValue(patched),
+      storeImageAtNewPath: vi.fn().mockResolvedValue(stored),
+      patchMediaAssetHosted: vi.fn().mockResolvedValue(asset({ ...existing, hosted_url: NEW_URL })),
+      ...overrides,
     });
+
+  const order = (fn: unknown) => (fn as { mock: { invocationCallOrder: number[] } }).mock.invocationCallOrder[0];
+
+  it("stores the new bytes at a new path, repoints uses, then records the new file on the row, then removes the old file", async () => {
+    const d = reimportDeps();
 
     const result = await reimportImageFromDrive("a1", d);
 
     expect(d.downloadFile).toHaveBeenCalledWith("img1");
-    expect(d.replaceHostedImage).toHaveBeenCalledWith({
-      bytes: Buffer.from("raw"),
-      storagePath: "hero_1.webp",
-    });
+    expect(d.storeImageAtNewPath).toHaveBeenCalledWith({ bytes: Buffer.from("raw"), originalName: "hero.png" });
     expect(d.patchMediaAssetHosted).toHaveBeenCalledWith(
       "a1",
       expect.objectContaining({
-        hosted_url: "https://cdn.example/media/hero_1.webp",
+        hosted_url: NEW_URL,
         mime_type: "image/webp",
         byte_size: 99,
         imported_at: expect.any(String),
+        content_sha256: sha256Hex(Buffer.from("raw")),
+        dhash: "0f0f0f0f0f0f0f0f",
+        fingerprinted_at: expect.any(String),
       }),
     );
-    expect(result).toEqual(patched);
+    expect(d.repointUses).toHaveBeenCalledWith({ oldUrl: OLD_URL, newUrl: NEW_URL, oldAssetId: null, newAssetId: null });
+    expect(d.stillShownBy).toHaveBeenCalledWith(OLD_URL);
+    expect(d.removeStoredObject).toHaveBeenCalledWith("hero_1.webp");
+    expect(d.removeStoredObject).not.toHaveBeenCalledWith("hero_2.webp");
+    expect(order(d.storeImageAtNewPath)).toBeLessThan(order(d.repointUses));
+    expect(order(d.repointUses)).toBeLessThan(order(d.patchMediaAssetHosted));
+    expect(order(d.patchMediaAssetHosted)).toBeLessThan(order(d.stillShownBy));
+    expect(order(d.stillShownBy)).toBeLessThan(order(d.removeStoredObject));
+    expect(result).toMatchObject({ oldFileKept: false, oldFileKeptReason: null });
+    expect(result.asset.id).toBe("a1");
+  });
+
+  it("keeps the old file, and says why, when something still shows its URL after the repoint", async () => {
+    const d = reimportDeps({ stillShownBy: vi.fn(async (url: string) => (url === OLD_URL ? "3 past orders show it" : null)) });
+
+    const result = await reimportImageFromDrive("a1", d);
+
+    expect(d.repointUses).toHaveBeenCalled();
+    expect(d.patchMediaAssetHosted).toHaveBeenCalled();
+    expect(d.removeStoredObject).not.toHaveBeenCalled();
+    expect(result).toMatchObject({ oldFileKept: true, oldFileKeptReason: "3 past orders show it" });
+  });
+
+  it("keeps the old file when where it is shown can't be checked", async () => {
+    const d = reimportDeps({ stillShownBy: vi.fn().mockRejectedValue(new Error("Could not read order_items.")) });
+
+    const result = await reimportImageFromDrive("a1", d);
+
+    expect(d.removeStoredObject).not.toHaveBeenCalled();
+    expect(result).toMatchObject({
+      oldFileKept: true,
+      oldFileKeptReason: "where it is shown couldn't be checked (Could not read order_items)",
+    });
+  });
+
+  it("reports the old file as kept, with the storage error, when removing it fails", async () => {
+    const d = reimportDeps({ removeStoredObject: vi.fn().mockRejectedValue(new Error("Object not found")) });
+
+    const result = await reimportImageFromDrive("a1", d);
+
+    expect(d.removeStoredObject).toHaveBeenCalledWith("hero_1.webp");
+    expect(result).toMatchObject({ oldFileKept: true, oldFileKeptReason: "it couldn't be removed (Object not found)" });
+  });
+
+  it("moves every use back and removes the new file when repointing fails part way", async () => {
+    const repointUses = vi
+      .fn()
+      .mockRejectedValueOnce(new Error("update blog_posts failed"))
+      .mockResolvedValueOnce(emptyReplaceSummary());
+    const d = reimportDeps({ repointUses });
+
+    await expect(reimportImageFromDrive("a1", d)).rejects.toThrow(
+      "Re-import failed: update blog_posts failed. Every use is back on the old file.",
+    );
+    expect(repointUses.mock.calls).toEqual([
+      [{ oldUrl: OLD_URL, newUrl: NEW_URL, oldAssetId: null, newAssetId: null }],
+      [{ oldUrl: NEW_URL, newUrl: OLD_URL, oldAssetId: null, newAssetId: null }],
+    ]);
+    expect(d.patchMediaAssetHosted).not.toHaveBeenCalled();
+    expect(d.stillShownBy).toHaveBeenCalledWith(NEW_URL);
+    expect(vi.mocked(d.removeStoredObject).mock.calls).toEqual([["hero_2.webp"]]);
+  });
+
+  it("moves every use back when the row can't be updated after the repoint", async () => {
+    const d = reimportDeps({ patchMediaAssetHosted: vi.fn().mockRejectedValue(new Error("row locked")) });
+
+    await expect(reimportImageFromDrive("a1", d)).rejects.toThrow("Re-import failed: row locked. Every use is back on the old file.");
+    expect(d.repointUses).toHaveBeenLastCalledWith({ oldUrl: NEW_URL, newUrl: OLD_URL, oldAssetId: null, newAssetId: null });
+    expect(vi.mocked(d.removeStoredObject).mock.calls).toEqual([["hero_2.webp"]]);
+  });
+
+  it("keeps the new file when something still shows it after moving uses back", async () => {
+    const repointUses = vi.fn().mockRejectedValueOnce(new Error("update blog_posts failed")).mockResolvedValueOnce(emptyReplaceSummary());
+    const d = reimportDeps({ repointUses, stillShownBy: vi.fn(async (url: string) => (url === NEW_URL ? "1 place still uses it" : null)) });
+
+    await expect(reimportImageFromDrive("a1", d)).rejects.toThrow(
+      "Re-import failed: update blog_posts failed. Uses were moved back to the old file, but the new file was kept because 1 place still uses it.",
+    );
+    expect(d.removeStoredObject).not.toHaveBeenCalled();
+  });
+
+  it("names the new file it couldn't remove after moving uses back", async () => {
+    const repointUses = vi.fn().mockRejectedValueOnce(new Error("update blog_posts failed")).mockResolvedValueOnce(emptyReplaceSummary());
+    const d = reimportDeps({ repointUses, removeStoredObject: vi.fn().mockRejectedValue(new Error("Object not found")) });
+
+    await expect(reimportImageFromDrive("a1", d)).rejects.toThrow(
+      "Re-import failed: update blog_posts failed. Every use is back on the old file; the new file couldn't be removed (Object not found).",
+    );
+    expect(d.removeStoredObject).toHaveBeenCalledWith("hero_2.webp");
+  });
+
+  it("keeps both files, and says so, when moving the uses back also fails", async () => {
+    const repointUses = vi
+      .fn()
+      .mockRejectedValueOnce(new Error("update blog_posts failed"))
+      .mockRejectedValueOnce(new Error("network down"));
+    const d = reimportDeps({ repointUses });
+
+    await expect(reimportImageFromDrive("a1", d)).rejects.toThrow(
+      "Re-import failed: update blog_posts failed. Moving its uses back to the old file also failed (network down), so both the old and the new file are kept.",
+    );
+    expect(d.patchMediaAssetHosted).not.toHaveBeenCalled();
+    expect(d.removeStoredObject).not.toHaveBeenCalled();
+  });
+
+  it("updates in place, with nothing to repoint or remove, when the asset had no hosted file", async () => {
+    const d = reimportDeps({ getMediaAsset: vi.fn().mockResolvedValue({ ...existing, hosted_url: null }) });
+
+    const result = await reimportImageFromDrive("a1", d);
+
+    expect(d.repointUses).not.toHaveBeenCalled();
+    expect(d.removeStoredObject).not.toHaveBeenCalled();
+    expect(result).toMatchObject({ repointed: null, oldFileKept: false, oldFileKeptReason: null });
   });
 
   it("rejects video/PDF and assets without Drive id", async () => {

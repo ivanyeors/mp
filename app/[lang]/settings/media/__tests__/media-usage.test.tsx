@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { settle, until } from "@/components/block-editor/__tests__/dom";
+import { badge, buttonByText, byLabel, card, cardButton, json, menuItem, mount, press, unmount } from "./harness";
 
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock("next/navigation", () => ({
@@ -10,7 +10,7 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
 }));
 
-const { default: MediaPage } = await import("@/app/[lang]/settings/media/media-client");
+const { default: MediaPage } = await import("@/app/[lang]/settings/media/media-page");
 
 const asset = (id: string, name: string) => ({
   id,
@@ -35,14 +35,10 @@ const replaced = {
   partnersPages: 0,
 };
 
-function json(body: unknown) {
-  return Promise.resolve(new Response(JSON.stringify(body), { headers: { "Content-Type": "application/json" } }));
-}
-
-function mockFetch() {
+function mockFetch(usageIndex: unknown = { ok: true, usages: {} }) {
   return vi.spyOn(globalThis, "fetch").mockImplementation((input, init) => {
     const url = String(input);
-    if (url === "/api/media/usage") return json({ ok: true, usages: {} });
+    if (url === "/api/media/usage") return json(usageIndex);
     if (url.startsWith("/api/site-settings")) return json({ ok: true, settings: [] });
     if (url === "/api/media-assets/a1/usage") return json({ ok: true, usages: [usage] });
     if (url.match(/^\/api\/media-assets\/[^/]+\/usage$/)) return json({ ok: true, usages: [] });
@@ -53,71 +49,89 @@ function mockFetch() {
   });
 }
 
-let root: Root | null = null;
-afterEach(() => {
-  if (root) act(() => root!.unmount());
-  root = null;
-  document.body.innerHTML = "";
+class UploadAnswersNewFile {
+  upload = { onprogress: null };
+  onload: (() => void) | null = null;
+  status = 200;
+  responseText = JSON.stringify({
+    ok: true,
+    asset: { id: "u1", name: "new.jpg", hosted_url: "https://cdn.test/new.webp", created_at: "2026-11-23T00:00:00Z" },
+  });
+  open() {}
+  send() {
+    setTimeout(() => this.onload?.(), 0);
+  }
+}
+
+afterEach(async () => {
+  await unmount();
+  vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
 
-const card = (name: string) =>
-  document.body.querySelector<HTMLImageElement>(`img[alt="${name}"]`)?.closest<HTMLElement>(".cursor-pointer") ?? null;
-const badge = (name: string) => card(name)?.querySelector(".absolute.top-2.left-2")?.textContent ?? null;
+const seeded = (list: unknown[] = assets) => ({ assets: { ok: true as const, assets: list as typeof assets }, folders: { ok: true as const, folders: [] } });
 
 describe("Media gallery usage badge", () => {
-  it("keeps a usage found by opening a file after the file list reloads", async () => {
+  it("keeps a usage found by opening a file after an upload adds to the file list", async () => {
     const fetchMock = mockFetch();
-    const host = document.createElement("div");
-    document.body.append(host);
-    root = createRoot(host);
-    act(() =>
-      root!.render(
-        <MediaPage initialData={{ assets: { ok: true, assets }, folders: { ok: true, folders: [] } }} />,
-      ),
-    );
+    vi.stubGlobal("XMLHttpRequest", UploadAnswersNewFile);
+    URL.createObjectURL = vi.fn(() => "blob:preview");
+    await mount(<MediaPage initialData={seeded()} />);
     await until(() => (badge("Hero shot") === "Unused" ? true : null));
 
-    act(() => card("Hero shot")!.click());
+    act(() => cardButton("Hero shot")!.click());
     await until(() => (badge("Hero shot") === "1 use" ? true : null));
 
     const input = document.body.querySelector<HTMLInputElement>('input[type="file"]')!;
     Object.defineProperty(input, "files", { value: [new File(["x"], "new.jpg", { type: "image/jpeg" })] });
     act(() => input.dispatchEvent(new Event("change", { bubbles: true })));
-    await until(() =>
-      fetchMock.mock.calls.filter(([u, i]) => String(u) === "/api/media-assets" && !i).length > 0 ? true : null,
-    );
+    await until(() => card("new.jpg"));
     await settle(50);
 
+    expect(fetchMock.mock.calls.some(([u, i]) => String(u) === "/api/media-assets" && !i)).toBe(false);
     expect(badge("Hero shot")).toBe("1 use");
     expect(badge("Side shot")).toBe("Unused");
   });
 
   it("drops that usage once the file is replaced everywhere", async () => {
     const fetchMock = mockFetch();
-    const host = document.createElement("div");
-    document.body.append(host);
-    root = createRoot(host);
-    act(() =>
-      root!.render(
-        <MediaPage initialData={{ assets: { ok: true, assets }, folders: { ok: true, folders: [] } }} />,
-      ),
-    );
+    await mount(<MediaPage initialData={seeded()} />);
     await until(() => (badge("Hero shot") === "Unused" ? true : null));
-    act(() => card("Hero shot")!.click());
+    act(() => cardButton("Hero shot")!.click());
     await until(() => (badge("Hero shot") === "1 use" ? true : null));
+    press(document.body, "Escape");
+    await until(() => (document.querySelector('[role="dialog"]') ? null : true));
 
-    act(() => card("Hero shot")!.querySelector<HTMLButtonElement>('button[title="Replace everywhere"]')!.click());
-    const replacement = await until(
-      () =>
-        document.body
-          .querySelector<HTMLImageElement>('button[type="button"] > img[alt="Side shot"]')
-          ?.closest<HTMLButtonElement>("button") ?? null,
+    press(byLabel("Actions for Hero shot")!, "Enter");
+    const replaceItem = await until(() => menuItem("Replace everywhere"));
+    act(() => replaceItem.click());
+    const replacement = await until(() =>
+      document.body.querySelector<HTMLButtonElement>('[role="dialog"] button[aria-label="Side shot"]'),
     );
     act(() => replacement.click());
+    act(() => buttonByText("Replace")!.click());
     await until(() => (fetchMock.mock.calls.some(([u]) => String(u) === "/api/media/replace") ? true : null));
     await settle(50);
 
     expect(badge("Hero shot")).toBe("Unused");
+  });
+
+  it("counts a Drive video with no hosted URL as used on first load, without opening it", async () => {
+    const video = {
+      id: "v1",
+      name: "Fitting walkthrough",
+      hosted_url: null,
+      drive_url: "https://drive.google.com/file/d/v1/view",
+      drive_file_id: "v1",
+      created_at: "2026-11-02T00:00:00Z",
+      kind: "video",
+      tags: [],
+    };
+    const fetchMock = mockFetch({ ok: true, usages: {}, byAssetId: { v1: [usage] } });
+    await mount(<MediaPage initialData={seeded([video, ...assets])} />);
+
+    await until(() => (badge("Fitting walkthrough") === "1 use" ? true : null));
+    expect(badge("Hero shot")).toBe("Unused");
+    expect(fetchMock.mock.calls.some(([u]) => String(u) === "/api/media-assets/v1/usage")).toBe(false);
   });
 });

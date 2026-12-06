@@ -124,7 +124,7 @@ export default async function RootLayout({
                 <TikTokPipProvider>
                   <HomeHeader />
                   <RouteScope>{children}</RouteScope>
-                  <MarketingFooter />
+                  <MarketingFooter googlePlaceId={process.env.GOOGLE_PLACE_ID} />
                   <BookAppointmentOverlay />
                   <AppDock />
                   <CartShell />

@@ -1067,6 +1067,18 @@ The original Google Drive file id/URL kept on an Asset after a one-time import �
 **Last used**:
 Timestamp of the last attach, replace, or save in a consumer that referenced the Asset — not storefront page views.
 
+**Content fingerprint**:
+The two hashes a **Media Asset** keeps so copies of one picture can be found. `content_sha256` is the SHA-256 of the original file when known, else of the stored file: an upload's bytes as received (the browser's hash of the original once it sends one), Drive's `sha256Checksum` for a Drive import, and for an image made before 2026-12 the hash of its stored file, filled by the fingerprint scan, which never overwrites one already there. So an older image matches a new upload of its original only as Looks alike. Unknown for Google Docs files, for Assets the scan has not reached, and for a stored file that did not read as a picture (an error page served in its place must not make two Assets Same file). `dhash` is a 64-bit difference hash of the stored image's orientation-corrected pixels, computed on the server for every image, older ones by the same resumable scan (`fingerprinted_at` marks an Asset the scan has looked at, even when its file could not be read). An upload whose `content_sha256` is already in the library uses the existing Asset rather than storing a second copy, unless **Staff** upload it anyway.
+_Avoid_: "checksum" or "hash" alone (say which one); the recipe fingerprint of an **Unpromoted configuration**, which is about fillings, not files
+
+**Duplicate group**:
+**Media Assets** of one kind that copy each other, found from their **Content fingerprints**. **Same file**: equal `content_sha256`, and nothing else. **Looks alike**: any other pair of images within `dhash` distance 5, distance 0 included, whatever their sizes (a resize, a re-encode, or the same shape in another colour). Pairs chain, so an Asset is in at most one group; the group is Same file only if every pair in it is. Each group suggests a keeper: most pixels, then most uses, then oldest. Looks alike is a suggestion only, since perceptual hashes ignore colour and the same pillow in two colours can look alike; nothing merges without a person.
+_Avoid_: "similar" for Same file; calling `dhash` distance 0 Same file; treating Looks alike as proof of a copy
+
+**Merge** (media):
+The **Staff** action that keeps one Asset of a **Duplicate group** and folds the others into it, one at a time: every use of the other Asset is pointed at the kept one (replace-everywhere, Item images and overlays included), its tags are added to the kept one except a `public:` tag (which marks the hosted copy of one file in `public/`, so the kept Asset never stands in for a file it is not), its alt text and folder fill the kept one's only where empty, and it is deleted once nothing uses it. One that an **Email campaign** uses, or a code-config slide, is kept and reported, because a sent email shows its **Email rendition** for good. Not one transaction: a failure part way leaves uses on one of two copies of the same picture, never on nothing.
+_Avoid_: **Publish** (landing) or **Promote** (fillings), which move drafts or recipes, not files; replace-everywhere alone, which repoints uses from one image to another and neither combines metadata nor deletes; "dedupe" or "delete duplicates" (nothing in use is deleted)
+
 **Media Asset Library**:
 The Settings → Media DAM and shared Asset picker. Separate from **Product slide section config** media props (code-config paths) until those configs are adopted onto Assets.
 

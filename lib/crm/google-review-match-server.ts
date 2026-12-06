@@ -172,7 +172,7 @@ export async function possibleCustomerMatchLink(
 ): Promise<string | null> {
   try {
     const suggestions = await suggestionsForReview(admin, reviewId);
-    return suggestions.length ? `${origin}${TELEGRAM_UPDATE_LINKS.google_reviews_to_match}` : null;
+    return suggestions.length ? `${origin}${TELEGRAM_UPDATE_LINKS.google_reviews_to_match.path}` : null;
   } catch {
     return null;
   }

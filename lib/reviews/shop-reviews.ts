@@ -56,7 +56,7 @@ export async function notifyNewShopReview(id: string): Promise<void> {
     const review = await loadShopReviewForCard(id);
     if (!review || review.status !== "pending") return;
     const card = renderShopReviewCard(review);
-    const sent = await sendGroupCard(card.text, card.replyMarkup);
+    const sent = await sendGroupCard(card, card.replyMarkup);
     if (!sent) return;
     await supabaseAdmin()
       .from("product_reviews")

@@ -1,6 +1,7 @@
 import { PREVIEW_CARD_PREFIX, TEAM_NOTE_PREFIX, formatCardDate } from "@/lib/reviews/cards";
 import { PLATFORM_APPS, PLATFORM_NAMES, type SocialPlatform } from "@/lib/social-inbox/platforms";
 import type { InboundAttachment } from "@/lib/social-inbox/types";
+import { clipTelegram, joinTelegram, telegramLink, type TelegramMessage, type TelegramText } from "@/lib/telegram/text";
 
 export const INBOX_CARD_HEADERS: Record<SocialPlatform, string> = {
   facebook: "💬 FACEBOOK MESSAGE",
@@ -36,9 +37,9 @@ export function customerLabel(
   return name ?? (platform === "instagram" ? "An Instagram user" : "A TikTok user");
 }
 
-function attachmentLine(a: InboundAttachment, platform: SocialPlatform, shownAsPhoto: boolean): string | null {
+function attachmentLine(a: InboundAttachment, platform: SocialPlatform, shownAsPhoto: boolean): TelegramMessage | null {
   const openIn = `open ${PLATFORM_APPS[platform]} to see it`;
-  const withUrl = (label: string) => (a.url ? `${label}: ${a.url}` : `${label} — ${openIn}`);
+  const withUrl = (label: string) => (a.url ? telegramLink(label, a.url) : `${label} — ${openIn}`);
   switch (a.kind) {
     case "image":
       return shownAsPhoto ? null : withUrl("📷 Photo");
@@ -72,28 +73,26 @@ export type InboxCardInput = {
   photoIndex?: number | null;
 };
 
-export function renderInboxCard(input: InboxCardInput, maxChars = TELEGRAM_MAX_CHARS): string {
+export function renderInboxCard(input: InboxCardInput, maxChars = TELEGRAM_MAX_CHARS): TelegramText {
   const head = [`${INBOX_CARD_HEADERS[input.platform]} · ${customerLabel(input.platform, input.customer)}`];
   const when = formatCardDate(input.sentAt);
   if (when) head.push(when);
 
   const extras = input.attachments
     .map((a, i) => attachmentLine(a, input.platform, i === input.photoIndex))
-    .filter((l): l is string => !!l);
+    .filter((l): l is TelegramMessage => !!l);
   const footer = `↩️ Reply to this message to answer on ${PLATFORM_NAMES[input.platform]}. Start with ${TEAM_NOTE_PREFIX} for a team-only note.`;
 
-  const build = (body: string | null, extraLines: string[]) =>
-    [...head, "", ...(body ? [body] : []), ...extraLines, "", footer].join("\n").replace(/\n{3,}/g, "\n\n");
+  const build = (body: string | null) => {
+    const middle = [...(body ? [body] : []), ...extras];
+    return joinTelegram([...head, "", ...middle, ...(middle.length ? [""] : []), footer]);
+  };
 
-  const text = input.text?.trim() ? input.text.trim() : null;
-  let card = build(text ? `“${text}”` : null, extras);
-  if (card.length <= maxChars) return card;
-
-  const extrasShort = extras.map((l) => l.split(": http")[0]);
-  card = build(text ? `“${text}”` : null, extrasShort);
-  if (card.length <= maxChars || !text) return card.slice(0, maxChars);
-  const room = maxChars - build("“”", extrasShort).length;
-  return build(`“${clip(text, Math.max(20, room))}”`, extrasShort).slice(0, maxChars);
+  const text = input.text?.trim() ? input.text.trim().replace(/\n{3,}/g, "\n\n") : null;
+  const card = build(text ? `“${text}”` : null);
+  if (card.text.length <= maxChars || !text) return clipTelegram(card, maxChars);
+  const room = maxChars - build("“”").text.length;
+  return clipTelegram(build(`“${clip(text, Math.max(20, room))}”`), maxChars);
 }
 
 export function renderSentNote(

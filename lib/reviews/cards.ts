@@ -2,6 +2,7 @@ import type { InlineKeyboardButton, InlineKeyboardMarkup } from "@/lib/telegram/
 import type { GoogleReviewRow } from "@/lib/reviews/google-reviews";
 import { MAX_REPLY_CHARS, replyWarnings } from "@/lib/reviews/reply-rules";
 import { REPLY_STYLE_NAMES, replyStyleFor } from "@/lib/reviews/reply-style";
+import { joinTelegram, telegramLink, type TelegramMessage, type TelegramText } from "@/lib/telegram/text";
 
 export const GOOGLE_CARD_HEADER = "⭐ GOOGLE MAPS REVIEW";
 export const SHOP_CARD_HEADER = "🛍 SHOP REVIEW · mpillow website";
@@ -10,7 +11,12 @@ const TELEGRAM_MAX_CHARS = 4096;
 const MAX_ERROR_CHARS = 300;
 const MAX_CURRENT_REPLY_CHARS = 600;
 
-export type Card = { text: string; replyMarkup?: InlineKeyboardMarkup };
+export type Card = TelegramText & { replyMarkup?: InlineKeyboardMarkup };
+
+function cardText(lines: TelegramMessage[]): TelegramText {
+  const joined = joinTelegram(lines);
+  return { ...joined, text: joined.text.trimEnd() };
+}
 
 export const TEAM_NOTE_PREFIX = "//";
 const TEAM_NOTE_LINE = `Start a reply with ${TEAM_NOTE_PREFIX} for a team-only note.`;
@@ -113,8 +119,8 @@ export type GoogleCardOptions = {
   possibleCustomerMatch?: string | null;
 };
 
-export function possibleCustomerMatchLine(url: string): string {
-  return `👤 Possible customer match: confirm in the Admin Panel: ${url}`;
+export function possibleCustomerMatchLine(url: string): TelegramText {
+  return joinTelegram(["👤 Possible customer match: ", telegramLink("confirm in the Admin Panel", url)], "");
 }
 
 export function renderGoogleReviewCard(row: GoogleReviewRow, opts: GoogleCardOptions = {}): Card {
@@ -129,7 +135,7 @@ export function renderGoogleReviewCard(row: GoogleReviewRow, opts: GoogleCardOpt
 function renderGoogleCardWithin(row: GoogleReviewRow, reviewChars: number, opts: GoogleCardOptions): Card {
   const style = replyStyleFor(row.star_rating);
   const open = !SETTLED.includes(row.status);
-  const lines: string[] = [
+  const lines: TelegramMessage[] = [
     GOOGLE_CARD_HEADER,
     `${starLine(row.star_rating)} · ${reviewerLabel(row)}`,
   ];
@@ -148,7 +154,7 @@ function renderGoogleCardWithin(row: GoogleReviewRow, reviewChars: number, opts:
   switch (row.status) {
     case "posting":
       lines.push("⏳ Posting the reply to Google Maps…");
-      return { text: lines.join("\n") };
+      return cardText(lines);
 
     case "posted": {
       const by = row.acted_by_name ? ` by ${row.acted_by_name}` : "";
@@ -156,17 +162,17 @@ function renderGoogleCardWithin(row: GoogleReviewRow, reviewChars: number, opts:
       const done = row.source === "places" ? "Marked replied on Google Maps" : "Replied on Google Maps";
       lines.push(`✅ ${done}${by}${at ? ` · ${at}` : ""}`, row.posted_reply ?? "");
       const url = row.maps_uri ?? googleReviewsUrl();
-      if (url) lines.push("", `🔗 Check it on Google Maps: ${url}`);
-      return { text: lines.join("\n").trimEnd() };
+      if (url) lines.push("", telegramLink("🔗 Check it on Google Maps", url));
+      return cardText(lines);
     }
 
     case "skipped":
       lines.push(`🙈 Skipped${row.acted_by_name ? ` by ${row.acted_by_name}` : ""} — no reply posted.`);
-      return { text: lines.join("\n") };
+      return cardText(lines);
 
     case "replied_elsewhere":
       lines.push("↪️ Already answered directly on Google:", row.google_reply ?? "");
-      return { text: lines.join("\n").trimEnd() };
+      return cardText(lines);
 
     default:
       break;
@@ -205,7 +211,7 @@ function renderGoogleCardWithin(row: GoogleReviewRow, reviewChars: number, opts:
       : []),
     { text: "🙈 Skip", callback_data: encodeReviewCallback({ source: "google", action: "skip", id: row.id }) },
   ];
-  return { text: lines.join("\n"), replyMarkup: { inline_keyboard: [buttons] } };
+  return { ...cardText(lines), replyMarkup: { inline_keyboard: [buttons] } };
 }
 
 function draftLines(row: GoogleReviewRow, style: ReturnType<typeof replyStyleFor>): string[] {
@@ -217,7 +223,7 @@ function draftLines(row: GoogleReviewRow, style: ReturnType<typeof replyStyleFor
   return [heading, row.draft_reply, ...replyWarnings(row.draft_reply, { style }).map((w) => `⚠️ ${w}`)];
 }
 
-function placesOpenCard(row: GoogleReviewRow, lines: string[]): Card {
+function placesOpenCard(row: GoogleReviewRow, lines: TelegramMessage[]): Card {
   const style = replyStyleFor(row.star_rating);
   const replacing = !!row.reopened_at && !!row.posted_reply;
   lines.push(...draftLines(row, style));
@@ -242,27 +248,27 @@ function placesOpenCard(row: GoogleReviewRow, lines: string[]): Card {
     },
     { text: "🙈 Skip", callback_data: encodeReviewCallback({ source: "google", action: "skip", id: row.id }) },
   ]);
-  return { text: lines.join("\n"), replyMarkup: { inline_keyboard: keyboard } };
+  return { ...cardText(lines), replyMarkup: { inline_keyboard: keyboard } };
 }
 
-export function renderExpiredPlacesCard(row: GoogleReviewRow): string {
+export function renderExpiredPlacesCard(row: GoogleReviewRow): TelegramText {
   const url = row.maps_uri ?? googleReviewsUrl();
-  return [
+  return joinTelegram([
     GOOGLE_CARD_HEADER,
     `${starLine(row.star_rating)} · ${reviewerLabel(row)}`,
     "",
     "⌛ This card closed after 30 days without being marked replied. If it still needs an answer, reply on Google Maps directly.",
-    ...(url ? [`🔗 ${url}`] : []),
-  ].join("\n");
+    ...(url ? [telegramLink("🔗 Open on Google Maps", url)] : []),
+  ]);
 }
 
-export function renderMissedReviewsNotice(count: number, placeUrl: string | null): string {
+export function renderMissedReviewsNotice(count: number, placeUrl: string | null): TelegramText {
   const url = placeUrl ?? googleReviewsUrl();
   const reviews = count === 1 ? "1 new Google review" : `${count} new Google reviews`;
-  return [
+  return joinTelegram([
     `⭐ ${reviews} didn't come through as a card: the Places API shows only five reviews, picked by relevance.`,
-    url ? `Read and answer on Google Maps: ${url}` : "Read and answer them on Google Maps.",
-  ].join("\n");
+    url ? telegramLink("🔗 Read and answer on Google Maps", url) : "Read and answer them on Google Maps.",
+  ]);
 }
 
 export type ShopReviewForCard = {

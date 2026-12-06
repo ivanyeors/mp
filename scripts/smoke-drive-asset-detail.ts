@@ -74,19 +74,19 @@ async function main() {
 
   const beforePath = storagePathFromHostedUrl(created.hosted_url);
   const beforeBytes = await downloadFile(img.id);
-  const reimported = await reimportImageFromDrive(created.id);
+  const { asset: reimported, oldFileKept } = await reimportImageFromDrive(created.id);
   console.log("reimported:", {
     hosted_url: reimported.hosted_url,
     imported_at: reimported.imported_at,
     byte_size: reimported.byte_size,
+    oldFileKept,
   });
-  if (reimported.hosted_url !== created.hosted_url) {
-    throw new Error("Re-import must keep hosted_url stable");
-  }
-  if (storagePathFromHostedUrl(reimported.hosted_url!) !== beforePath) {
-    throw new Error("Re-import must upsert same storage path");
+  if (reimported.id !== created.id) throw new Error("Re-import must keep the asset id");
+  if (storagePathFromHostedUrl(reimported.hosted_url!) === beforePath) {
+    throw new Error("Re-import must write a new storage path");
   }
   if (!reimported.imported_at) throw new Error("imported_at missing after re-import");
+  created.hosted_url = reimported.hosted_url;
   console.log("drive_source_bytes:", beforeBytes.byteLength);
 
   // Attach temporarily so delete must block

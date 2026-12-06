@@ -59,10 +59,14 @@ function igMessage(id: string, text: string | null, extra: Partial<Extract<Socia
   };
 }
 
+function textOf(m: unknown): string {
+  return typeof m === "string" ? m : String((m as { text?: string } | undefined)?.text ?? "");
+}
+
 function cardOf(externalMessageId: string) {
   const row = messages().find((m) => m.external_message_id === externalMessageId)!;
-  const call = h.sendGroupMessage.mock.calls.find((c) => String(c[0]).includes(String(row.body ?? "")));
-  return { id: row.telegram_message_id as number, text: String(call?.[0] ?? "") };
+  const call = h.sendGroupMessage.mock.calls.find((c) => textOf(c[0]).includes(String(row.body ?? "")));
+  return { id: row.telegram_message_id as number, text: textOf(call?.[0]) };
 }
 
 function reply(from: { id: number }, text: string, to: { id: number; text: string }, messageId = 500) {
@@ -128,9 +132,9 @@ describe("incoming messages", () => {
   it("cards a new message once, with the customer's name, and threads the next one under it", async () => {
     expect(await ingestSocialEvents([igMessage("in.1", "Do you open on Sundays?")])).toMatchObject({ carded: 1 });
     expect(h.sendGroupMessage).toHaveBeenCalledTimes(1);
-    const [text, markup, opts] = h.sendGroupMessage.mock.calls[0];
-    expect(String(text).split("\n")[0]).toBe("💬 INSTAGRAM DM · Jane Tan (@janetan)");
-    expect(text).toContain("“Do you open on Sundays?”");
+    const [card, markup, opts] = h.sendGroupMessage.mock.calls[0];
+    expect(textOf(card).split("\n")[0]).toBe("💬 INSTAGRAM DM · Jane Tan (@janetan)");
+    expect(textOf(card)).toContain("“Do you open on Sundays?”");
     expect(markup).toBeUndefined();
     expect(opts).toEqual({ replyToMessageId: null });
     expect(messages()[0]).toMatchObject({ status: "carded", telegram_chat_id: GROUP, telegram_message_id: 1001 });
@@ -148,15 +152,20 @@ describe("incoming messages", () => {
   it("posts a photo as the card, and falls back to text when Telegram can't fetch it", async () => {
     const photo = { attachments: [{ kind: "image" as const, url: "https://cdn.example/p.jpg" }] };
     await ingestSocialEvents([igMessage("in.1", "Is this the right height?", photo)]);
-    expect(h.sendGroupPhoto).toHaveBeenCalledWith("https://cdn.example/p.jpg", expect.stringMatching(/^💬 INSTAGRAM DM/), {
-      replyToMessageId: null,
-    });
+    expect(h.sendGroupPhoto).toHaveBeenCalledWith(
+      "https://cdn.example/p.jpg",
+      expect.objectContaining({ text: expect.stringMatching(/^💬 INSTAGRAM DM/) }),
+      { replyToMessageId: null },
+    );
     expect(h.sendGroupMessage).not.toHaveBeenCalled();
 
     h.sendGroupPhoto.mockResolvedValueOnce({ ok: false, error: "wrong file identifier/HTTP URL specified" });
     await ingestSocialEvents([igMessage("in.2", null, photo)]);
     expect(h.sendGroupMessage).toHaveBeenCalledOnce();
-    expect(String(h.sendGroupMessage.mock.calls[0][0])).toContain("📷 Photo: https://cdn.example/p.jpg");
+    expect(h.sendGroupMessage.mock.calls[0][0]).toMatchObject({
+      text: expect.stringContaining("📷 Photo"),
+      entities: [expect.objectContaining({ type: "text_link", url: "https://cdn.example/p.jpg" })],
+    });
     expect(messages().every((m) => m.status === "carded")).toBe(true);
   });
 

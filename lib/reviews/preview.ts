@@ -10,6 +10,7 @@ import { claudeConfigured, draftInputFor, draftReviewReply } from "@/lib/reviews
 import type { GoogleReviewRow } from "@/lib/reviews/google-reviews";
 import { inboxPreviewCard } from "@/lib/social-inbox/preview";
 import { sendGroupMessage } from "@/lib/telegram/bot-api";
+import { joinTelegram } from "@/lib/telegram/text";
 
 export const PREVIEW_INTRO = [
   "🧪 REVIEW & MESSAGE CARDS — PREVIEW",
@@ -141,7 +142,7 @@ function googleSamples(now: Date): GoogleSample[] {
 
 function marked(what: string, card: Card, note = ""): Card {
   return {
-    text: `${PREVIEW_CARD_PREFIX}${what}. Sample review, not real.${note}\n${card.text}`,
+    ...joinTelegram([`${PREVIEW_CARD_PREFIX}${what}. Sample review, not real.${note}`, card]),
     replyMarkup: card.replyMarkup,
   };
 }
@@ -234,7 +235,7 @@ export async function sendReviewCardPreview(
   ];
   let sent = 0;
   for (const message of messages) {
-    const res = await send(message.text, message.replyMarkup);
+    const res = await send(message, message.replyMarkup);
     if (!res.ok) return { ok: false, sent, total: messages.length, usedClaude, error: res.error };
     sent += 1;
   }

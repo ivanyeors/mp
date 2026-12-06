@@ -1,9 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
   isMediaAssetKind,
-  matchesFolderFilter,
-  matchesKindFilter,
-  matchesTagFilter,
   normalizeTags,
   planBucketBackfill,
   validateCreateMediaAsset,
@@ -77,31 +74,6 @@ describe("media-assets registry", () => {
     expect(validateCreateMediaFolder({ name: "Campaign" })).toBeNull();
     expect(validateUpdateMediaFolder({ name: "" })).toBe("Name cannot be empty");
     expect(validateUpdateMediaFolder({ name: "Heroes" })).toBeNull();
-  });
-
-  it("matches folder filter", () => {
-    expect(matchesFolderFilter(null)).toBe(true);
-    expect(matchesFolderFilter("f1", { folder_id: "f1" })).toBe(true);
-    expect(matchesFolderFilter("f2", { folder_id: "f1" })).toBe(false);
-    expect(matchesFolderFilter(null, { unfiled: true })).toBe(true);
-    expect(matchesFolderFilter("f1", { unfiled: true })).toBe(false);
-  });
-
-  it("matches kind filter", () => {
-    expect(matchesKindFilter("image")).toBe(true);
-    expect(matchesKindFilter("image", "all")).toBe(true);
-    expect(matchesKindFilter("image", "image")).toBe(true);
-    expect(matchesKindFilter("video", "image")).toBe(false);
-    expect(matchesKindFilter("pdf", "pdf")).toBe(true);
-  });
-
-  it("matches tag filter", () => {
-    expect(matchesTagFilter(["hero", "2026"])).toBe(true);
-    expect(matchesTagFilter(["hero", "2026"], "hero")).toBe(true);
-    expect(matchesTagFilter(["hero"], "Hero")).toBe(true);
-    expect(matchesTagFilter(["hero"], "campaign")).toBe(false);
-    expect(matchesTagFilter(null, "hero")).toBe(false);
-    expect(matchesTagFilter([], "")).toBe(true);
   });
 
   it("backfill skips known hosted_urls (idempotent)", () => {

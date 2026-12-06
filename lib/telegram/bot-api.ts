@@ -1,4 +1,10 @@
 import { MP_CONFIG_TELEGRAM_CHAT_ID } from "@/lib/telegram/notify";
+import {
+  NO_LINK_PREVIEW,
+  telegramCaptionFields,
+  telegramMessageFields,
+  type TelegramMessage,
+} from "@/lib/telegram/text";
 
 const TELEGRAM_TIMEOUT_MS = 5_000;
 
@@ -40,15 +46,15 @@ function replyTo(messageId: number | null | undefined) {
 }
 
 export async function sendGroupMessage(
-  text: string,
+  text: TelegramMessage,
   replyMarkup?: InlineKeyboardMarkup,
   opts: { replyToMessageId?: number | null } = {},
 ): Promise<{ ok: true; chatId: number; messageId: number } | { ok: false; error: string }> {
   const res = await callTelegram<{ message_id: number }>("sendMessage", {
     chat_id: MP_CONFIG_TELEGRAM_CHAT_ID,
-    text,
+    ...telegramMessageFields(text),
     reply_markup: replyMarkup,
-    link_preview_options: { is_disabled: true },
+    ...NO_LINK_PREVIEW,
     ...replyTo(opts.replyToMessageId),
   });
   if (!res.ok) return { ok: false, error: res.error };
@@ -59,12 +65,12 @@ const PHOTO_TIMEOUT_MS = 20_000;
 
 export async function sendGroupPhoto(
   photoUrl: string,
-  caption: string,
+  caption: TelegramMessage,
   opts: { replyToMessageId?: number | null } = {},
 ): Promise<{ ok: true; chatId: number; messageId: number } | { ok: false; error: string }> {
   const res = await callTelegram<{ message_id: number }>(
     "sendPhoto",
-    { chat_id: MP_CONFIG_TELEGRAM_CHAT_ID, photo: photoUrl, caption, ...replyTo(opts.replyToMessageId) },
+    { chat_id: MP_CONFIG_TELEGRAM_CHAT_ID, photo: photoUrl, ...telegramCaptionFields(caption), ...replyTo(opts.replyToMessageId) },
     PHOTO_TIMEOUT_MS,
   );
   if (!res.ok) return { ok: false, error: res.error };
@@ -72,7 +78,7 @@ export async function sendGroupPhoto(
 }
 
 export async function sendGroupCard(
-  text: string,
+  text: TelegramMessage,
   replyMarkup?: InlineKeyboardMarkup,
 ): Promise<{ chatId: number; messageId: number } | null> {
   const res = await sendGroupMessage(text, replyMarkup);
@@ -85,15 +91,15 @@ export async function sendGroupCard(
 
 export async function editGroupCard(
   messageId: number,
-  text: string,
+  text: TelegramMessage,
   replyMarkup?: InlineKeyboardMarkup,
 ): Promise<boolean> {
   const res = await callTelegram("editMessageText", {
     chat_id: MP_CONFIG_TELEGRAM_CHAT_ID,
     message_id: messageId,
-    text,
+    ...telegramMessageFields(text),
     reply_markup: replyMarkup ?? { inline_keyboard: [] },
-    link_preview_options: { is_disabled: true },
+    ...NO_LINK_PREVIEW,
   });
   if (!res.ok && !/message is not modified/i.test(res.error)) {
     console.error("[telegram] edit card failed", res.error);
@@ -108,18 +114,18 @@ export async function deleteGroupMessage(messageId: number): Promise<boolean> {
   return res.ok;
 }
 
-export async function replyInGroup(text: string, replyToMessageId?: number): Promise<number | null> {
+export async function replyInGroup(text: TelegramMessage, replyToMessageId?: number): Promise<number | null> {
   const res = await callTelegram<{ message_id: number }>("sendMessage", {
     chat_id: MP_CONFIG_TELEGRAM_CHAT_ID,
-    text,
-    link_preview_options: { is_disabled: true },
+    ...telegramMessageFields(text),
+    ...NO_LINK_PREVIEW,
     ...replyTo(replyToMessageId),
   });
   return res.ok ? res.result.message_id : null;
 }
 
 export async function replyInChat(chatId: number, text: string, replyToMessageId?: number): Promise<void> {
-  await callTelegram("sendMessage", { chat_id: chatId, text, ...replyTo(replyToMessageId) });
+  await callTelegram("sendMessage", { chat_id: chatId, text, ...NO_LINK_PREVIEW, ...replyTo(replyToMessageId) });
 }
 
 export async function reactInGroup(messageId: number, emoji: string): Promise<boolean> {

@@ -24,6 +24,15 @@ import { sizingPhotosForTelegram } from "@/lib/results/sizing-photos";
 import { getPublicOrigin } from "@/lib/site-url";
 import { stitchShopperVisitor } from "@/lib/analytics/journey/stitch-server";
 import { MP_CONFIG_TELEGRAM_CHAT_ID } from "@/lib/telegram/notify";
+import {
+  NO_LINK_PREVIEW,
+  clipTelegram,
+  joinTelegram,
+  telegramCaptionFields,
+  telegramLink,
+  telegramMessageFields,
+  type TelegramMessage,
+} from "@/lib/telegram/text";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -61,14 +70,14 @@ const ExistingMeasuredBySchema = z
   })
   .passthrough();
 
-async function sendTelegramMessage(chatId: number, text: string) {
+async function sendTelegramMessage(chatId: number, message: TelegramMessage) {
   const token = getOptionalEnv("TELEGRAM_BOT_TOKEN");
   if (!token) return { ok: false as const, reason: "missing_token" as const };
 
   const res = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ chat_id: chatId, text }),
+    body: JSON.stringify({ chat_id: chatId, ...telegramMessageFields(message), ...NO_LINK_PREVIEW }),
     cache: "no-store",
   });
 
@@ -90,11 +99,8 @@ function dataUrlToBlob(dataUrl: string): { blob: Blob; ext: string } | null {
   return { blob: new Blob([buf], { type: mime }), ext };
 }
 
-function toTelegramCaption(text: string): string {
-  const max = 1024;
-  if (text.length <= max) return text;
-  const trimmed = text.slice(0, Math.max(0, max - 2)).trimEnd();
-  return `${trimmed}…`;
+function toTelegramCaption(message: TelegramMessage) {
+  return telegramCaptionFields(clipTelegram(message, 1024, "…"));
 }
 
 // ponytail: split into ≤10-item chunks (Telegram media-group cap). Named so the loop is testable.
@@ -106,7 +112,7 @@ export function chunkItems<T>(items: T[], size = 10): T[][] {
 
 async function sendTelegramMediaGroup(
   chatId: number,
-  caption: string,
+  caption: TelegramMessage,
   photos: { front?: string | null; side?: string | null; referenceUrls?: string[] },
 ) {
   const token = getOptionalEnv("TELEGRAM_BOT_TOKEN");
@@ -133,7 +139,9 @@ async function sendTelegramMediaGroup(
     const item = items[0];
     const form = new FormData();
     form.append("chat_id", String(chatId));
-    form.append("caption", toTelegramCaption(caption));
+    const fields = toTelegramCaption(caption);
+    form.append("caption", fields.caption);
+    if (fields.caption_entities) form.append("caption_entities", JSON.stringify(fields.caption_entities));
     form.append("photo", item.blob, `${item.key}.${item.ext}`);
 
     const res = await fetch(`https://api.telegram.org/bot${token}/sendPhoto`, {
@@ -155,16 +163,14 @@ async function sendTelegramMediaGroup(
     form.append("chat_id", String(chatId));
 
     const media = chunk.map((it) => {
-      const entry: { type: "photo"; media: string; caption?: string } =
+      const entry: { type: "photo"; media: string } =
         it.kind === "file"
           ? { type: "photo", media: `attach://${it.key}` }
           : { type: "photo", media: it.url };
-      if (firstItem) {
-        entry.caption = toTelegramCaption(caption);
-        firstItem = false;
-      }
+      const captioned = firstItem ? { ...entry, ...toTelegramCaption(caption) } : entry;
+      firstItem = false;
       if (it.kind === "file") form.append(it.key, it.blob, `${it.key}.${it.ext}`);
-      return entry;
+      return captioned;
     });
 
     form.append("media", JSON.stringify(media));
@@ -482,7 +488,7 @@ export async function POST(req: Request) {
         `- Acid Reflux: ${yesNo(String(d.acidReflux ?? ""))}`,
         "",
       ];
-      const viewMore = `View more: ${origin}/settings/results/${id}`;
+      const openResult = telegramLink("🔗 Open Result", `${origin}/settings/results/${id}`);
 
       try {
         const { data: photos, error: pErr } = await admin
@@ -492,7 +498,7 @@ export async function POST(req: Request) {
         if (pErr) console.error("Failed to load mp-config photos", pErr.message);
 
         const { front, side, notes } = await sizingPhotosForTelegram(admin, id, photos ?? []);
-        const text = [...lines, ...(notes.length ? [...notes, ""] : []), viewMore].join("\n");
+        const text = joinTelegram([...lines, ...(notes.length ? [...notes, ""] : []), openResult]);
 
         const refs = await listConfigUploads(id).catch(() => []);
         const referenceUrls = refs.map((r) => r.hostedUrl);

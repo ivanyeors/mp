@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createFakeSupabase, GOOGLE_REVIEW_DEFAULTS, type Row } from "./fake-supabase";
 import type { PlaceReview, PlaceReviewsRead } from "@/lib/google/places-reviews";
+import type { TelegramMessage } from "@/lib/telegram/text";
 
 const h = vi.hoisted(() => ({
   db: null as unknown,
@@ -44,7 +45,7 @@ const draft = vi.fn(async () => ({ ok: true as const, reply: "Thank you, Jane!",
 let messageId = 100;
 const send = vi.fn(async () => ({ chatId: -1001279910218, messageId: (messageId += 1) }));
 type Markup = { inline_keyboard: { text: string; url?: string }[][] };
-const edit = vi.fn<(messageId: number, text: string, markup?: Markup) => Promise<boolean>>(async () => true);
+const edit = vi.fn<(messageId: number, text: TelegramMessage, markup?: Markup) => Promise<boolean>>(async () => true);
 const notify = vi.fn(async () => ({ ok: true as const, chatId: -1, messageId: 1 }));
 
 const reviews = () => (h.tables.google_reviews ?? []) as Row[];
@@ -150,7 +151,9 @@ describe("pollPlacesReviews", () => {
     h.tables.google_places_polls.push({ month: "2026-09-01", calls: 4, rating_count: 40 });
     const summary = await run(async () => ok([placeReview("r1")], 43));
     expect(summary).toMatchObject({ ok: true, missed: 2 });
-    expect(notify).toHaveBeenCalledWith(expect.stringMatching(/^⭐ 2 new Google reviews didn't come through as a card/));
+    expect(notify).toHaveBeenCalledWith(
+      expect.objectContaining({ text: expect.stringMatching(/^⭐ 2 new Google reviews didn't come through as a card/) }),
+    );
     expect(poll()?.rating_count).toBe(43);
   });
 
@@ -178,10 +181,10 @@ describe("pollPlacesReviews", () => {
     expect(summary).toMatchObject({ purged: 2 });
     expect(reviews().map((r) => r.id)).toEqual(["c", "d"]);
     expect(edit).toHaveBeenCalledOnce();
-    const [cardId, text] = edit.mock.calls[0];
+    const [cardId, card] = edit.mock.calls[0];
     expect(cardId).toBe(55);
-    expect(text).toContain("⌛ This card closed after 30 days");
-    expect(text).not.toContain("Secret");
+    expect(card).toMatchObject({ text: expect.stringContaining("⌛ This card closed after 30 days") });
+    expect(JSON.stringify(card)).not.toContain("Secret");
   });
 
   it("keys the budget by calendar month", () => {

@@ -26,7 +26,7 @@ const ASSET: AssetRef = {
 function asFetched(rows: UsageConsumerRows): UsageConsumerRows {
   return {
     ...rows,
-    variants: (rows.variants ?? []).map((v) => ({ id: v.id, image_url: v.image_url })),
+    variants: (rows.variants ?? []).map((v) => ({ id: v.id, product_id: v.product_id, image_url: v.image_url })),
     orderItems: undefined,
   };
 }
@@ -158,6 +158,20 @@ describe("single-asset usage equals the full scan", () => {
       expect(sections.some((q) => q.filters.some((f) => f.includes("content::text")))).toBe(true);
       expect(sections.some((q) => q.filters.length === 0)).toBe(true);
       expect(new Set(sections.map((q) => q.select))).toEqual(new Set(["id, slug, content, draft_content"]));
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  it("fails closed when the full-scan fallback cannot read the table either", async () => {
+    const { assets, tables } = makeUsageFixture(707, { assetCount: 8, rowsPerTable: 8 });
+    h.client = createFakeSupabase(tables, { failTables: ["item_overlay_mappings"] }).client;
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      await expect(listAssetUsages(assets[1])).rejects.toThrow(
+        "Could not read item_overlay_mappings to check where media is used",
+      );
+      expect(warn).toHaveBeenCalled();
     } finally {
       warn.mockRestore();
     }

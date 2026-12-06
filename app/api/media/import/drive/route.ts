@@ -1,13 +1,17 @@
 import { NextResponse } from "next/server";
-import { requireAdmin } from "@/lib/auth/admin";
+import { requireAdminContext } from "@/lib/auth/admin";
 import { DriveError, driveErrorStatus } from "@/lib/media-assets/drive";
 import { ImportDriveError, importFromDrive } from "@/lib/media-assets/import-drive";
 
 export const runtime = "nodejs";
 
 export async function POST(req: Request) {
-  const denied = await requireAdmin("media");
-  if (denied) return denied;
+  let memberId: string;
+  try {
+    memberId = (await requireAdminContext("media")).memberId;
+  } catch (denied) {
+    return denied as NextResponse;
+  }
 
   let body: { url?: string; fileId?: string; name?: string };
   try {
@@ -21,6 +25,7 @@ export async function POST(req: Request) {
       url: body.url,
       fileId: body.fileId,
       name: body.name,
+      createdBy: memberId,
     });
     return NextResponse.json({
       ok: true,

@@ -161,13 +161,13 @@ function actionFor(cb: ReviewCallback): TelegramAction {
 async function showGoogleCard(row: GoogleReviewRow | undefined, messageId: number): Promise<void> {
   if (!row) return;
   const card = renderGoogleReviewCard(row, { possibleCustomerMatch: await customerMatchLinkFor(row.id) });
-  await editGroupCard(messageId, card.text, card.replyMarkup);
+  await editGroupCard(messageId, card, card.replyMarkup);
 }
 
 async function showShopCard(review: ShopReviewForCard | null, messageId: number, actedBy?: string | null): Promise<void> {
   if (!review) return;
   const card = renderShopReviewCard(review, actedBy);
-  await editGroupCard(messageId, card.text, card.replyMarkup);
+  await editGroupCard(messageId, card, card.replyMarkup);
 }
 
 async function handleCallback(cq: NonNullable<ReviewTelegramUpdate["callback_query"]>): Promise<void> {
