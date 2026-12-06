@@ -36,6 +36,11 @@ describe("cm / inch conversion", () => {
     expect(inchesToCm(cmToInches("41.334"))).not.toBe("41.334");
   });
 
+  it("restores the original cm string when an edit is typed back to the shown value", () => {
+    expect(storedMeasurement("16.2", "in", "41.334")).toBe("41.15");
+    expect(storedMeasurement("16.27", "in", "41.334")).toBe("41.334");
+  });
+
   it("shows and stores cm unchanged in cm mode", () => {
     expect(displayMeasurement("41.334", "cm")).toBe("41.334");
     expect(storedMeasurement("41.", "cm", "41")).toBe("41.");

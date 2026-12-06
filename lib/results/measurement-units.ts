@@ -33,8 +33,8 @@ export function formatHeight(cm: number, unit: MeasurementUnit): string {
   return `${Math.floor(totalInches / 12)} ft ${totalInches % 12} in`;
 }
 
-export function storedMeasurement(typed: string, unit: MeasurementUnit, currentCm: string): string {
+export function storedMeasurement(typed: string, unit: MeasurementUnit, originalCm: string): string {
   if (unit === "cm") return typed;
-  if (typed === cmToInches(currentCm)) return currentCm;
+  if (typed === cmToInches(originalCm)) return originalCm;
   return inchesToCm(typed);
 }

@@ -121,4 +121,27 @@ describe("ResultMeasurementsCard unit toggle", () => {
     pick("cm");
     expect(input("Shoulder length").el.value).toBe("40.64");
   });
+
+  it("restores the loaded cm string when an inch edit is typed back to the shown value", () => {
+    pick("in");
+    const neck = input("Neck to back").el;
+    expect(neck.value).toBe("16.27");
+    type(neck, "16.2");
+    expect(latest().neckToBack).toBe("41.15");
+    type(neck, "16.27");
+    expect(latest().neckToBack).toBe("41.334");
+  });
+
+  it("reads typing as the new unit when another tab switches it", () => {
+    type(input("Shoulder length").el, "41.5");
+    expect(latest().shoulderLength).toBe("41.5");
+    act(() => {
+      window.localStorage.setItem(MEASUREMENT_UNIT_KEY, "in");
+      window.dispatchEvent(new StorageEvent("storage", { key: MEASUREMENT_UNIT_KEY, newValue: "in" }));
+    });
+    expect(input("Shoulder length").label).toBe("Shoulder length (in)");
+    expect(input("Shoulder length").el.value).toBe("16.34");
+    type(input("Shoulder length").el, "16");
+    expect(latest().shoulderLength).toBe("40.64");
+  });
 });
