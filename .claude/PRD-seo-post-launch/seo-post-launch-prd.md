@@ -894,8 +894,8 @@ Written 6 Dec 2026.
 - [ ] After this ships: run `NODE_USE_ENV_PROXY=1 node scripts/seo/verify.mjs https://www.mpillow.com --hosts` from a network Vercel does not challenge, and resubmit `/sitemap.xml` in Search Console.
 - [ ] Vercel's Security Checkpoint challenged plain requests to www.mpillow.com on 6 Dec. Check Firewall → Attack Challenge Mode / bot rules: verified crawlers pass, but SEO tools (Screaming Frog, Ahrefs) and link previews may not.
 - [ ] `NEXT_PUBLIC_SITE_URL` must be `https://www.mpillow.com` in Vercel Production.
-- [ ] About 25 approved rows of the redirect map send dead pages to the home page or the shop (12 retired blog posts, 7 old pages, 4 old products, among them `/products/mpillow-gift-voucher` → shop rather than `/shop/voucher`). Google may read those as soft 404s; say if they should answer 410 or point somewhere closer.
-- [ ] Explore's title still says "opens 15 December" after the launch; it needs post-launch copy.
+- [ ] About 25 approved rows of the redirect map send dead pages to the home page or the shop (12 retired blog posts, 7 old pages, 3 old products; the gift voucher now goes to `/shop/voucher`, owner 6 Dec). Google may read those as soft 404s; say if they should answer 410 or point somewhere closer.
+- [ ] Explore keeps its own page after the launch for later marketing (owner, 6 Dec). Its title still says "opens 15 December" after the launch; it needs post-launch copy.
 - [ ] After the merge, run the company-sync skill: `company/agents/content.md` and `social.md` now name www.mpillow.com/en-sg.
 - [ ] Search Console: make sure a **Domain property** for mpillow.com exists and the agency has access. Submit `/sitemap.xml`, and optionally `/sitemap-legacy.xml`. Watch **Pages → Not found (404)** and **Page with redirect** weekly for 8–12 weeks. **Don't** use Change of Address.
 - [ ] Bing Webmaster Tools: import from GSC and submit the sitemap.

@@ -206,11 +206,14 @@ describe("addresses Search Console reported after the switch", () => {
     for (const old of [
       "/products/bolster-case-and-protector",
       "/products/mpillow-vacuum-storage-bag-travel-smart-sleep-better-anywhere",
-      "/products/mpillow-gift-voucher",
       "/products/translucent-waterproof-bag",
     ]) {
       expect([old, shopifyRedirect(old)]).toEqual([old, { status: 301, to: "/en-sg/shop" }]);
     }
+  });
+
+  it("sends the old gift voucher to the voucher page", () => {
+    expect(shopifyRedirect("/products/mpillow-gift-voucher")).toEqual({ status: 301, to: "/en-sg/shop/voucher" });
   });
 
   it("adds only addresses the approved map leaves undecided", () => {

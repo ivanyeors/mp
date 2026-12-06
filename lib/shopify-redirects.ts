@@ -109,7 +109,7 @@ const MOVED: Readonly<Record<string, string>> = {
   "/products/mbolster": "/en-sg/mbolster-config",
   "/products/measurement-readjustment-services": "/en-sg/appointments?type=customisation",
   "/products/mpillow-cover-sheet": "/en-sg/shop/satin-white-cover",
-  "/products/mpillow-gift-voucher": "/en-sg/shop",
+  "/products/mpillow-gift-voucher": "/en-sg/shop/voucher",
   "/products/mpillow-slope-mattress-gentle-elevation-for-better-sleep-relief": "/en-sg/shop/slope-mattress",
   "/products/mpillow-vacuum-storage-bag-travel-smart-sleep-better-anywhere": "/en-sg/shop",
   "/products/natural-white-linen-pillow-case": "/en-sg/shop/natural-white-linen-pillow-case",
