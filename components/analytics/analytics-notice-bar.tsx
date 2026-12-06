@@ -69,7 +69,7 @@ export function AnalyticsNoticeBar() {
         className="pointer-events-auto flex w-full max-w-md items-center gap-3 rounded-lg border bg-background/95 px-4 py-3 text-sm shadow-sm backdrop-blur supports-[backdrop-filter]:bg-background/80"
       >
         <p className="min-w-0 flex-1 text-muted-foreground">
-          By using this site, we collect visit data to improve your experience.{" "}
+          By using this site, we collect visit data to improve your experience and to measure our ads.{" "}
           <Link href={privacyHref} className="underline underline-offset-4 hover:text-foreground">
             Privacy Policy
           </Link>

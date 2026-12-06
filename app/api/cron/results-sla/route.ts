@@ -32,6 +32,7 @@ import { runBingIngestFromEnv } from "@/lib/seo-metrics/ingest-bing";
 import { runSiteAuditFromEnv } from "@/lib/seo-metrics/site-audit";
 import { runPageSpeedFromEnv } from "@/lib/seo-metrics/pagespeed";
 import { runReferralIngestFromEnv } from "@/lib/seo-metrics/ingest-referrals";
+import { runConversionUploadFromEnv } from "@/lib/analytics/ad-conversions/upload";
 import sitemap from "@/app/sitemap";
 import { runPreOrderRestockNotices } from "@/lib/configurator/pre-order-restock";
 import { syncGoogleReviews } from "@/lib/reviews/google-sync";
@@ -400,6 +401,14 @@ export async function GET(req: Request) {
     gaSync = { ok: false, error: e instanceof Error ? e.message : "ga sync failed" };
   }
 
+  let adConversions: Awaited<ReturnType<typeof runConversionUploadFromEnv>> | { ok: false; error: string };
+  try {
+    adConversions = await runConversionUploadFromEnv(admin, now);
+  } catch (e) {
+    adConversions = { ok: false, error: e instanceof Error ? e.message : "conversion upload failed" };
+    console.error("results-sla: Google Ads conversion upload failed:", adConversions.error);
+  }
+
   let gscIngest: Awaited<ReturnType<typeof runGscIngestFromEnv>> | { ok: false; error: string };
   try {
     gscIngest = await runGscIngestFromEnv(admin);
@@ -535,6 +544,7 @@ export async function GET(req: Request) {
     crmTelegram,
     socialInbox,
     sizingPhotos,
+    adConversions,
   });
 }
 
