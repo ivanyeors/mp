@@ -12,7 +12,6 @@ import {
   runAdSpendIngest,
   runAdSpendIngestFromEnv,
   type AdSpendRow,
-  type AdSpendStore,
 } from "@/lib/analytics/ad-spend/ingest";
 
 const fixture = JSON.parse(
@@ -31,28 +30,103 @@ const LATER = "2026-12-07T01:00:00.000Z";
 
 const withoutFetchedAt = (rows: AdSpendRow[]) => rows.map((r) => ({ ...r, fetched_at: undefined }));
 
-function memoryStore() {
+type Result = { data: unknown; error: { message: string } | null };
+
+function postgrestValues(list: string): string[] {
+  return [...list.slice(1, -1).matchAll(/"((?:[^"\\]|\\.)*)"|([^,]+)/g)].map((m) =>
+    m[1] !== undefined ? m[1].replace(/\\(.)/g, "$1") : m[2]!,
+  );
+}
+
+function fakeDb() {
   const table = new Map<string, AdSpendRow>();
   const keyOf = (r: AdSpendRow) => AD_SPEND_KEY.map((k) => r[k]).join("|");
-  const store: AdSpendStore = {
-    async latestDate(platform) {
-      return [...table.values()].filter((r) => r.platform === platform).map((r) => r.spend_date).sort().at(-1) ?? null;
-    },
-    async upsert(rows) {
-      const keys = rows.map(keyOf);
-      if (new Set(keys).size !== keys.length) {
-        throw new Error("ON CONFLICT DO UPDATE command cannot affect row a second time");
+  const writes: string[] = [];
+  let afterNextUpsert: (() => Promise<unknown>) | null = null;
+
+  const from = (name: string) => {
+    if (name !== "ad_spend_daily") throw new Error(`unexpected table ${name}`);
+    const filters: ((r: AdSpendRow) => boolean)[] = [];
+    let deleting = false;
+    let descendingBy: keyof AdSpendRow | null = null;
+    let limit = Infinity;
+    const run = (): Result => {
+      const matched = [...table].filter(([, r]) => filters.every((f) => f(r)));
+      if (deleting) {
+        for (const [k] of matched) table.delete(k);
+        writes.push(`delete ${matched.length}`);
+        return { data: null, error: null };
       }
-      for (const r of rows) table.set(keyOf(r), { ...r });
-    },
-    async removeStale(platform, dates, fetchedBefore) {
-      for (const [k, r] of table) {
-        if (r.platform === platform && dates.includes(r.spend_date) && r.fetched_at < fetchedBefore) table.delete(k);
-      }
+      const rows = matched.map(([, r]) => r);
+      if (descendingBy) rows.sort((a, b) => String(b[descendingBy!]).localeCompare(String(a[descendingBy!])));
+      return { data: rows.slice(0, limit), error: null };
+    };
+    const q: Record<string, unknown> = {
+      select: () => q,
+      delete: () => {
+        deleting = true;
+        return q;
+      },
+      eq: (c: keyof AdSpendRow, v: unknown) => {
+        filters.push((r) => r[c] === v);
+        return q;
+      },
+      in: (c: keyof AdSpendRow, vs: unknown[]) => {
+        filters.push((r) => vs.includes(r[c]));
+        return q;
+      },
+      lt: (c: keyof AdSpendRow, v: unknown) => {
+        filters.push((r) => String(r[c]) < String(v));
+        return q;
+      },
+      not: (c: keyof AdSpendRow, op: string, list: string) => {
+        if (op !== "in") throw new Error(`unsupported not.${op}`);
+        const vs = postgrestValues(list);
+        filters.push((r) => !vs.includes(String(r[c])));
+        return q;
+      },
+      order: (c: keyof AdSpendRow, o: { ascending: boolean }) => {
+        if (o.ascending) throw new Error("only descending order is faked");
+        descendingBy = c;
+        return q;
+      },
+      limit: (n: number) => {
+        limit = n;
+        return q;
+      },
+      maybeSingle: async (): Promise<Result> => {
+        const { data } = run();
+        return { data: (data as AdSpendRow[])[0] ?? null, error: null };
+      },
+      upsert: async (rows: AdSpendRow[], o: { onConflict: string }): Promise<Result> => {
+        if (o.onConflict !== AD_SPEND_KEY.join(",")) return { data: null, error: { message: `no unique key on ${o.onConflict}` } };
+        if (new Set(rows.map(keyOf)).size !== rows.length) {
+          return { data: null, error: { message: "ON CONFLICT DO UPDATE command cannot affect row a second time" } };
+        }
+        for (const r of rows) table.set(keyOf(r), { ...r });
+        writes.push(`upsert ${rows.length}`);
+        const hook = afterNextUpsert;
+        afterNextUpsert = null;
+        if (hook) await hook();
+        return { data: null, error: null };
+      },
+      then: (resolve: (r: Result) => unknown, reject: (e: unknown) => unknown) =>
+        Promise.resolve().then(run).then(resolve, reject),
+    };
+    return q;
+  };
+
+  const admin = { from } as unknown as SupabaseClient;
+  return {
+    admin,
+    store: createSupabaseAdSpendStore(admin),
+    writes,
+    seed: (rows: AdSpendRow[]) => rows.forEach((r) => table.set(keyOf(r), { ...r })),
+    rows: () => [...table.values()].sort((a, b) => keyOf(a).localeCompare(keyOf(b))),
+    afterNextUpsert: (hook: () => Promise<unknown>) => {
+      afterNextUpsert = hook;
     },
   };
-  const rows = () => [...table.values()].sort((a, b) => keyOf(a).localeCompare(keyOf(b)));
-  return { store, rows };
 }
 
 function fakeGa4(report: Ga4Report) {
@@ -162,15 +236,17 @@ describe("planAdSpendWindow", () => {
   });
 });
 
+const TODAY = "2026-12-06";
+
 describe("runAdSpendIngest", () => {
   it("asks GA4 for the verified Google Ads cost fields over the planned window", async () => {
-    const { store } = memoryStore();
+    const { store } = fakeDb();
     const { client, queries } = fakeGa4(fixture);
-    await runAdSpendIngest(store, client, { today: "2026-12-06", now: NOW });
-    await runAdSpendIngest(store, client, { today: "2026-12-06", now: LATER });
+    await runAdSpendIngest(store, client, { today: TODAY, now: NOW });
+    await runAdSpendIngest(store, client, { today: TODAY, now: LATER });
     expect(queries).toEqual([
-      { startDate: "2026-09-08", endDate: "2026-12-06", dimensions: AD_SPEND_DIMENSIONS, metrics: AD_SPEND_METRICS },
-      { startDate: "2026-11-27", endDate: "2026-12-06", dimensions: AD_SPEND_DIMENSIONS, metrics: AD_SPEND_METRICS },
+      { startDate: "2026-09-08", endDate: TODAY, dimensions: AD_SPEND_DIMENSIONS, metrics: AD_SPEND_METRICS },
+      { startDate: "2026-11-27", endDate: TODAY, dimensions: AD_SPEND_DIMENSIONS, metrics: AD_SPEND_METRICS },
     ]);
     expect([...AD_SPEND_DIMENSIONS, ...AD_SPEND_METRICS]).toEqual([
       "date",
@@ -183,21 +259,21 @@ describe("runAdSpendIngest", () => {
   });
 
   it("is idempotent: running twice over the same window leaves the same rows", async () => {
-    const { store, rows } = memoryStore();
+    const db = fakeDb();
     const { client } = fakeGa4(fixture);
-    const first = await runAdSpendIngest(store, client, { today: "2026-12-06", now: NOW });
-    const once = withoutFetchedAt(rows());
-    const second = await runAdSpendIngest(store, client, { today: "2026-12-06", now: LATER });
-    expect(withoutFetchedAt(rows())).toEqual(once);
-    expect(once).toHaveLength(4);
-    expect(rows().every((r) => r.fetched_at === LATER)).toBe(true);
+    const first = await runAdSpendIngest(db.store, client, { today: TODAY, now: NOW });
+    const once = withoutFetchedAt(db.rows());
+    const second = await runAdSpendIngest(db.store, client, { today: TODAY, now: LATER });
+    expect(withoutFetchedAt(db.rows())).toEqual(once);
+    expect(once).toEqual(EXPECTED);
+    expect(db.rows().every((r) => r.fetched_at === LATER)).toBe(true);
     expect(first).toMatchObject({ ok: true, rows: 4, currency: "SGD", timeZone: "Asia/Singapore" });
     expect(second).toMatchObject({ ok: true, rows: 4 });
   });
 
   it("replaces a restated day's rows and leaves a day GA4 did not return alone", async () => {
-    const { store, rows } = memoryStore();
-    await runAdSpendIngest(store, fakeGa4(fixture).client, { today: "2026-12-06", now: NOW });
+    const db = fakeDb();
+    await runAdSpendIngest(db.store, fakeGa4(fixture).client, { today: TODAY, now: NOW });
     const restated: Ga4Report = {
       ...fixture,
       rows: [
@@ -208,11 +284,52 @@ describe("runAdSpendIngest", () => {
       ],
       rowCount: 1,
     };
-    await runAdSpendIngest(store, fakeGa4(restated).client, { today: "2026-12-06", now: LATER });
-    expect(rows().filter((r) => r.spend_date === "2026-12-03").map((r) => [r.campaign_id, r.cost])).toEqual([
+    await runAdSpendIngest(db.store, fakeGa4(restated).client, { today: TODAY, now: LATER });
+    expect(db.rows().filter((r) => r.spend_date === "2026-12-03").map((r) => [r.campaign_id, r.cost])).toEqual([
       ["21012345678", 1.23],
     ]);
-    expect(rows().filter((r) => r.spend_date < "2026-12-03")).toHaveLength(3);
+    expect(withoutFetchedAt(db.rows().filter((r) => r.spend_date < "2026-12-03"))).toEqual(EXPECTED.slice(0, 3));
+  });
+
+  it("keeps every row when an earlier run's write lands between a later run's write and its clean-up", async () => {
+    const db = fakeDb();
+    db.afterNextUpsert(() => runAdSpendIngest(db.store, fakeGa4(fixture).client, { today: TODAY, now: NOW }));
+    await runAdSpendIngest(db.store, fakeGa4(fixture).client, { today: TODAY, now: LATER });
+    expect(withoutFetchedAt(db.rows())).toEqual(EXPECTED);
+  });
+
+  it("writes nothing and says why when the GA4 property is not on Singapore time", async () => {
+    const db = fakeDb();
+    const elsewhere = { ...fixture, metadata: { currencyCode: "SGD", timeZone: "America/Los_Angeles" } };
+    await expect(runAdSpendIngest(db.store, fakeGa4(elsewhere).client, { today: TODAY, now: NOW })).resolves.toEqual({
+      ok: false,
+      error: "GA4 property time zone is America/Los_Angeles; set it to Asia/Singapore",
+    });
+    const unreported = { ...fixture, metadata: { currencyCode: "SGD" } };
+    await expect(runAdSpendIngest(db.store, fakeGa4(unreported).client, { today: TODAY, now: NOW })).resolves.toEqual({
+      ok: false,
+      error: "GA4 property time zone is not reported; set it to Asia/Singapore",
+    });
+    expect(db.writes).toEqual([]);
+    expect(db.rows()).toEqual([]);
+  });
+
+  it("with no rows and no currency (Ads not linked yet), succeeds with 0 rows and touches nothing stored", async () => {
+    const db = fakeDb();
+    await runAdSpendIngest(db.store, fakeGa4(fixture).client, { today: TODAY, now: NOW });
+    const before = db.rows();
+    db.writes.length = 0;
+    const empty: Ga4Report = { dimensionHeaders: fixture.dimensionHeaders, metricHeaders: fixture.metricHeaders, rowCount: 0 };
+    await expect(runAdSpendIngest(db.store, fakeGa4(empty).client, { today: TODAY, now: LATER })).resolves.toMatchObject({
+      ok: true,
+      rows: 0,
+    });
+    await expect(runAdSpendIngest(db.store, fakeGa4({}).client, { today: TODAY, now: LATER })).resolves.toMatchObject({
+      ok: true,
+      rows: 0,
+    });
+    expect(db.writes).toEqual([]);
+    expect(db.rows()).toEqual(before);
   });
 });
 
@@ -221,7 +338,7 @@ type Call = { method: string; args: unknown[] };
 function recordingAdmin(result: { data?: unknown; error?: { message: string } | null } = {}) {
   const calls: Call[] = [];
   const builder: Record<string, unknown> = {};
-  for (const method of ["select", "eq", "in", "lt", "order", "limit", "delete"]) {
+  for (const method of ["select", "eq", "in", "not", "order", "limit", "delete"]) {
     builder[method] = (...args: unknown[]) => {
       calls.push({ method, args });
       return builder;
@@ -243,6 +360,18 @@ function recordingAdmin(result: { data?: unknown; error?: { message: string } | 
   return { admin, calls };
 }
 
+const stored = (spend_date: string, campaign_id: string): AdSpendRow => ({
+  platform: "google",
+  spend_date,
+  campaign_id,
+  campaign_name: campaign_id,
+  cost: 1,
+  currency: "SGD",
+  clicks: 1,
+  impressions: 1,
+  fetched_at: NOW,
+});
+
 describe("createSupabaseAdSpendStore", () => {
   it("upserts on the migration's primary key", async () => {
     const pk = /primary key \(([^)]+)\)/.exec(migration)?.[1]?.split(",").map((c) => c.trim());
@@ -255,18 +384,28 @@ describe("createSupabaseAdSpendStore", () => {
     expect(upsert?.args[0]).toHaveLength(4);
   });
 
-  it("removes only rows of the returned days that this run did not write", async () => {
-    const { admin, calls } = recordingAdmin();
-    const store = createSupabaseAdSpendStore(admin);
-    await store.removeStale("google", [], NOW);
-    expect(calls).toEqual([]);
-    await store.removeStale("google", ["2026-12-01"], NOW);
-    expect(calls.map((c) => [c.method, ...c.args])).toEqual([
-      ["from", "ad_spend_daily"],
-      ["delete"],
-      ["eq", "platform", "google"],
-      ["in", "spend_date", ["2026-12-01"]],
-      ["lt", "fetched_at", NOW],
+  it("removes, per day this run wrote, only the campaign ids it did not write, whatever their fetched_at", async () => {
+    const db = fakeDb();
+    db.seed([
+      stored("2026-12-01", "111"),
+      stored("2026-12-01", "(not set)"),
+      stored("2026-12-01", 'odd "id", (x)'),
+      stored("2026-12-01", "999"),
+      { ...stored("2026-12-01", "888"), fetched_at: LATER },
+      stored("2026-12-02", "999"),
+    ]);
+    await db.store.removeStale("google", []);
+    expect(db.writes).toEqual([]);
+    await db.store.removeStale("google", [
+      { spend_date: "2026-12-01", campaign_id: "111" },
+      { spend_date: "2026-12-01", campaign_id: "(not set)" },
+      { spend_date: "2026-12-01", campaign_id: 'odd "id", (x)' },
+    ]);
+    expect(db.rows().map((r) => `${r.spend_date} ${r.campaign_id}`)).toEqual([
+      "2026-12-01 (not set)",
+      "2026-12-01 111",
+      '2026-12-01 odd "id", (x)',
+      "2026-12-02 999",
     ]);
   });
 
@@ -275,6 +414,9 @@ describe("createSupabaseAdSpendStore", () => {
     await expect(createSupabaseAdSpendStore(admin).upsert(parseAdSpendReport(fixture, NOW))).rejects.toThrow(
       /ad_spend_daily upsert: permission denied/,
     );
+    await expect(
+      createSupabaseAdSpendStore(admin).removeStale("google", [{ spend_date: "2026-12-01", campaign_id: "1" }]),
+    ).rejects.toThrow(/ad_spend_daily remove stale: permission denied/);
   });
 });
 

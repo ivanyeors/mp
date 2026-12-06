@@ -61,6 +61,18 @@ describe("createGa4Client.runReport", () => {
     expect(report.metadata?.currencyCode).toBe("SGD");
   });
 
+  it("throws rather than return a partial report when a later page comes back empty", async () => {
+    const firstPage = Array.from({ length: GA4_ROW_LIMIT }, (_, i) => row(i));
+    const { fetchImpl, requests } = recordingFetch([
+      json({ rows: firstPage, rowCount: GA4_ROW_LIMIT + 1, metadata: { currencyCode: "SGD" } }),
+      json({ rowCount: GA4_ROW_LIMIT + 1 }),
+    ]);
+    await expect(
+      createGa4Client(config, { fetchImpl, getToken: async () => "tok" }).runReport(query),
+    ).rejects.toThrow(`GA4 Data API returned ${GA4_ROW_LIMIT} of ${GA4_ROW_LIMIT + 1} rows`);
+    expect(requests).toHaveLength(2);
+  });
+
   it("throws on a refused request, with the status, and does not retry a 403", async () => {
     const { fetchImpl, requests } = recordingFetch([new Response("User does not have sufficient permissions", { status: 403 })]);
     await expect(
