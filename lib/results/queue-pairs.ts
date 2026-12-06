@@ -1,5 +1,6 @@
 import { endingPlan, isAnchor, isCompanion, pickPartner, type PairedRow } from "./paired-build";
 import { resultSourceKey } from "./draft-progress";
+import { isMbolsterResult } from "./product-kind";
 import { bucketFor, STAGE_BUCKETS, type ResultStage, type StageBucket, type StuckReason } from "./result-stage";
 import type { CsvRow } from "./rows-to-csv";
 
@@ -20,8 +21,11 @@ const ENDED = new Set(["declined", "expired", "cancelled"]);
 
 const hasEnded = (row: QueueRow) => ENDED.has(row.status ?? "");
 
-export function productLabel(row: { product_type?: string | null }): "Mpillow" | "Mbolster" {
-  return row.product_type === "bolster" ? "Mbolster" : "Mpillow";
+export function productLabel(row: {
+  product_type?: string | null;
+  source?: string | null;
+}): "Mpillow" | "Mbolster" {
+  return isMbolsterResult(row) ? "Mbolster" : "Mpillow";
 }
 
 export function groupPairs<R extends QueueRow, M extends QueueMember<R>>(

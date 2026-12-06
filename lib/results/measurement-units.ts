@@ -27,6 +27,12 @@ export function displayMeasurement(cm: string, unit: MeasurementUnit): string {
   return unit === "in" ? cmToInches(cm) : cm;
 }
 
+export function formatHeight(cm: number, unit: MeasurementUnit): string {
+  if (unit === "cm") return `${toTwoDecimals(cm)} cm`;
+  const totalInches = Math.round(cm / CM_PER_INCH);
+  return `${Math.floor(totalInches / 12)} ft ${totalInches % 12} in`;
+}
+
 export function storedMeasurement(typed: string, unit: MeasurementUnit, originalCm: string): string {
   if (unit === "cm") return typed;
   if (typed === cmToInches(originalCm)) return originalCm;

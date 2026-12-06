@@ -34,6 +34,20 @@ import type { ResultFillingMixPayload } from "@/lib/results/admin/filling-mix";
 import { FillingMixWorkbench, WorkbenchTile } from "./filling-mix-workbench";
 import { ResultCustomerPanel } from "./result-customer-panel";
 import { ResultMeasurementsCard } from "./result-measurements-card";
+import {
+  AnchorAnswersCard,
+  BolsterAnswersCard,
+  MbolsterSummaryCard,
+  MpillowSummaryCard,
+  PairSwitcher,
+  ProductBadge,
+} from "./result-pair-view";
+import { isMbolsterResult } from "@/lib/results/product-kind";
+import {
+  productBadge,
+  type BolsterAnswers,
+  type PairedSummary,
+} from "@/lib/results/admin/detail-pair";
 import { resultContactEditable, type ResultCustomerSummary } from "@/lib/results/result-customer";
 
 const XrayEditor = dynamic(
@@ -239,6 +253,8 @@ export type ResultDetailInitialData = {
     order: LinkedOrderDetail | null;
     suggestion: MpConfigSuggestion | null;
     suggestion_missing?: string[];
+    bolster?: BolsterAnswers | null;
+    paired?: PairedSummary | null;
   } | null;
   assignPrep: AssignPrepData | null;
   fillingItems: BolsterListItem[] | null;
@@ -281,6 +297,8 @@ function deriveSeed(initialData: ResultDetailInitialData | undefined) {
     order: detail?.order ?? null,
     suggestion,
     suggestionMissing: detail?.suggestion_missing ?? [],
+    bolster: detail?.bolster ?? null,
+    paired: detail?.paired ?? null,
     draft: normalizeMeasurement(response?.data ?? null),
     assignSize,
     assignTier,
@@ -361,6 +379,8 @@ export default function ResultDetailPage({
   const [suggestion, setSuggestion] = useState<MpConfigSuggestion | null>(seed.suggestion);
   const [suggestionMissing, setSuggestionMissing] = useState<string[]>(seed.suggestionMissing);
   const [suggestionLoading, setSuggestionLoading] = useState(false);
+  const [bolsterAnswers, setBolsterAnswers] = useState<BolsterAnswers | null>(seed.bolster);
+  const [paired, setPaired] = useState<PairedSummary | null>(seed.paired);
 
   const [draft, setDraft] = useState<MeasurementData>(seed.draft);
 
@@ -422,6 +442,8 @@ export default function ResultDetailPage({
       const sug = (payload?.suggestion ?? null) as MpConfigSuggestion | null;
       setSuggestion(sug);
       setSuggestionMissing(missingFromPayload(payload));
+      setBolsterAnswers((payload?.bolster ?? null) as BolsterAnswers | null);
+      setPaired((payload?.paired ?? null) as PairedSummary | null);
       setDraft(normalizeMeasurement(response?.data ?? null));
 
       const size =
@@ -451,6 +473,7 @@ export default function ResultDetailPage({
   }, [id]);
 
   const productType = row?.product_type === "bolster" ? "bolster" : "pillow";
+  const isBolster = row ? isMbolsterResult(row) : false;
   const sizeKey = productType === "bolster" ? assignLength : assignSize;
   const mixMode = row ? fillingMixMode(row) : "view";
   const canEditMix = mixMode !== "view";
@@ -1032,11 +1055,11 @@ export default function ResultDetailPage({
         active: cancelDialogOpen,
       });
     }
-    if (row) {
+    if (row && !isBolster) {
       actions.push({ id: "save", title: saving ? "Saving…" : "Save", icon: Save, onClick: () => void save() });
     }
     return actions;
-  }, [canCancel, canReconfigure, cancelDialogOpen, router, row, save, saving, to]);
+  }, [canCancel, canReconfigure, cancelDialogOpen, isBolster, router, row, save, saving, to]);
   useMobileDockActions(dockActions);
 
   if (loading) {
@@ -1360,7 +1383,10 @@ export default function ResultDetailPage({
       <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
         <div className="min-w-0">
           <div className="flex items-center justify-between gap-2">
-            <h1>Result details</h1>
+            <div className="flex min-w-0 flex-wrap items-center gap-2">
+              <h1>Result details</h1>
+              <ProductBadge label={productBadge(row)} />
+            </div>
             <Button
               variant="secondary"
               size="icon"
@@ -1421,15 +1447,58 @@ export default function ResultDetailPage({
               {cancelling ? "Cancelling…" : "Cancel result"}
             </Button>
           )}
-          <Button
-            className={cn(pageActionWideClassName, pageActionDockedClassName)}
-            onClick={save}
-            disabled={saving || deleting}
-          >
-            {saving ? "Saving…" : "Save"}
-          </Button>
+          {isBolster ? null : (
+            <Button
+              className={cn(pageActionWideClassName, pageActionDockedClassName)}
+              onClick={save}
+              disabled={saving || deleting}
+            >
+              {saving ? "Saving…" : "Save"}
+            </Button>
+          )}
         </PageActions>
       </div>
+
+      {paired ? (
+        <PairSwitcher
+          selfIsBolster={isBolster}
+          selfStatus={row.status}
+          partnerId={paired.id}
+          partnerStatus={paired.status}
+          href={(rid) => to(`/settings/results/${rid}`)}
+        >
+          <p className="text-sm text-muted-foreground">
+            <span className="font-medium text-foreground">Paired build.</span>{" "}
+            {paired.role === "companion"
+              ? "This Mpillow carries an Mbolster on the same hold. The customer accepts both together; cancelling this one cancels the Mbolster too."
+              : "This Mbolster rides with an Mpillow on the same hold and ships with it at no shipping charge. Cancelling it leaves the Mpillow."}
+          </p>
+        </PairSwitcher>
+      ) : null}
+
+      {paired?.role === "companion" ? (
+        <MbolsterSummaryCard summary={paired} href={(rid) => to(`/settings/results/${rid}`)} />
+      ) : paired?.role === "anchor" ? (
+        <MpillowSummaryCard summary={paired} href={(rid) => to(`/settings/results/${rid}`)} />
+      ) : null}
+
+      {isBolster ? (
+        <BolsterAnswersCard
+          answers={bolsterAnswers ?? { height_cm: null, sleep_position: null, band: null, length: null, basis: null }}
+          actions={
+            <PageActions className="max-md:hidden">
+              <Button
+                variant="destructive"
+                className={pageActionClassName}
+                onClick={deleteRow}
+                disabled={deleting || saving}
+              >
+                {deleting ? "Deleting…" : "Delete"}
+              </Button>
+            </PageActions>
+          }
+        />
+      ) : null}
 
       {cancelDialogOpen && (
         <Card className="border-destructive/40 p-4 space-y-3">
@@ -1671,27 +1740,6 @@ export default function ResultDetailPage({
             </div>
           )}
 
-          {row.paired_build_id ? (
-            <div className="rounded-md border bg-muted/40 p-2.5 text-sm">
-              <span className="font-medium">Paired build.</span>{" "}
-              {row.paired_build_id === row.id
-                ? "This Mpillow carries an Mbolster on the same hold. The customer accepts both together; cancelling this one cancels the Mbolster too."
-                : "This Mbolster rides with an Mpillow on the same hold and ships with it at no shipping charge. Cancelling it leaves the Mpillow."}
-              {row.paired_result_id ? (
-                <>
-                  {" "}
-                  <a
-                    className="font-medium underline underline-offset-2 active:opacity-60 max-md:inline-flex max-md:min-h-11 max-md:items-center"
-                    href={to(`/settings/results/${row.paired_result_id}`)}
-                  >
-                    Open the {row.paired_build_id === row.id ? "Mbolster" : "Mpillow"}
-                  </a>
-                </>
-              ) : null}
-            </div>
-          ) : null}
-
-
           {(row.authorized_amount != null ||
             row.customer_email ||
             row.customer_phone ||
@@ -1898,17 +1946,23 @@ export default function ResultDetailPage({
         </Card>
       )}
 
-      <ResultMeasurementsCard
-        draft={draft}
-        setDraft={setDraft}
-        forSomeoneElse={pillowForOf(row.data) === "other"}
-        isFinal={row.is_final}
-        suggestionLoading={suggestionLoading}
-        deleting={deleting}
-        saving={saving}
-        onRefreshSuggestion={refreshSuggestion}
-        onDelete={deleteRow}
-      />
+      {isBolster ? (
+        paired?.role === "anchor" ? (
+          <AnchorAnswersCard answers={paired.answers} anchorHref={to(`/settings/results/${paired.id}`)} />
+        ) : null
+      ) : (
+        <ResultMeasurementsCard
+          draft={draft}
+          setDraft={setDraft}
+          forSomeoneElse={pillowForOf(row.data) === "other"}
+          isFinal={row.is_final}
+          suggestionLoading={suggestionLoading}
+          deleting={deleting}
+          saving={saving}
+          onRefreshSuggestion={refreshSuggestion}
+          onDelete={deleteRow}
+        />
+      )}
 
       <div className="space-y-3">
         <div className="flex items-center justify-between gap-2">
@@ -1916,13 +1970,36 @@ export default function ResultDetailPage({
             <div className="flex items-center gap-1.5">
               <h2>Suggestion</h2>
               <InfoTip label="About the suggestion">
-                <p>Worked out from the current inventory and BOM.</p>
+                <p>
+                  {isBolster
+                    ? "Worked out from the customer's height when they chose their Mbolster."
+                    : "Worked out from the current inventory and BOM."}
+                </p>
               </InfoTip>
             </div>
           </div>
         </div>
 
-        {!suggestion ? (
+        {isBolster ? (
+          bolsterAnswers?.length ? (
+            <Card className="p-4 space-y-3">
+              <div className={valueTileClassName}>
+                <div className="text-xs text-muted-foreground">Suggested length</div>
+                <div className="text-lg font-semibold capitalize">{bolsterAnswers.length}</div>
+              </div>
+              <div className={valueTileClassName}>
+                <div className="text-xs text-muted-foreground">Why</div>
+                <div className="text-sm">
+                  {bolsterAnswers.basis ?? "Suggested when the customer chose their Mbolster."}
+                </div>
+              </div>
+            </Card>
+          ) : (
+            <div className="text-sm text-muted-foreground">
+              No length was suggested for this Mbolster when it was held.
+            </div>
+          )
+        ) : !suggestion ? (
           <div className="text-sm text-muted-foreground">
             {suggestionMissing.length > 0
               ? `No suggestion. The rules need answers this Result doesn't have: ${suggestionMissing
