@@ -18,6 +18,7 @@ import {
   type MeasurementUnit,
 } from "@/lib/results/measurement-units";
 import type { MeasurementData, YesNoEmpty } from "./result-detail-client";
+import { hasMeasurements } from "@/lib/results/draft-progress";
 
 type LengthKey = "shoulderLength" | "neckToBack" | "headToBack" | "neckLength";
 
@@ -211,7 +212,7 @@ export function ResultMeasurementsCard({
             variant="secondary"
             className={pageActionWideClassName}
             onClick={onRefreshSuggestion}
-            disabled={suggestionLoading || deleting}
+            disabled={suggestionLoading || deleting || !hasMeasurements(draft)}
           >
             {suggestionLoading ? "Refreshing suggestion…" : "Refresh suggestion"}
           </Button>
