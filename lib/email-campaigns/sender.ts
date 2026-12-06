@@ -86,6 +86,7 @@ export interface CampaignSenderSetup extends DeliverySetup {
   sleep?: (ms: number) => Promise<void>;
   now?: () => Date;
   linkRequest?: LinkRequest;
+  undeliverableDomains?: (emails: readonly string[]) => Promise<ReadonlySet<string>>;
 }
 
 export const EMAIL_CAMPAIGN_UTM_SOURCE = "email_campaign";
@@ -550,6 +551,8 @@ export async function planWave(
     readExclusions(exclusions),
   ]);
   const { candidates, leftOut } = excludeSegmentMembers(audience, leaveOut);
+  const unsent = candidates.filter((c) => c.marketingEmail === "subscribed" && !c.suppressed && (!c.own || c.own.status === "failed"));
+  const undeliverable = setup.undeliverableDomains ? await setup.undeliverableDomains(unsent.map((c) => c.email)) : undefined;
   const room = readiness.allowance?.remaining ?? 0;
   const { selection, ...plan } = planCampaignWave(campaign.audience, candidates, {
     size: Math.min(n, room),
@@ -557,6 +560,7 @@ export async function planWave(
     holdout: Boolean(campaign.keepSending?.holdoutAt),
     includeUnengaged: campaign.includeUnengaged,
     now: setup.now?.() ?? new Date(),
+    undeliverable,
   });
   const wanted = Math.min(n, plan.eligible);
   const customerIds = selection.map((c) => c.customerId);

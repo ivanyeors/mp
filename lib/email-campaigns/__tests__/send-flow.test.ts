@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { CampaignWaveStats, SendAllowance } from "@/lib/customer-migration/campaign-ledger";
 import { formatAdminWeekdayTime } from "@/lib/format/admin-date";
 import {
+  domainsLine,
   allowanceMeters,
   allowanceSummary,
   boardTally,
@@ -330,5 +331,14 @@ describe("rampUntil", () => {
     expect(rampUntil([first], at + RAMP_WAIT_MS)).toBeNull();
     expect(rampUntil([first, { ...first, wave: "w2" }], at + 3600_000)).toBeNull();
     expect(rampUntil([], at)).toBeNull();
+  });
+});
+
+describe("domainsLine", () => {
+  it("names up to five domains, then says how many more", () => {
+    expect(domainsLine([])).toBe("");
+    expect(domainsLine(["fhdj.com", "gg.con"])).toBe(": fhdj.com, gg.con");
+    expect(domainsLine(["a.test", "b.test", "c.test", "d.test", "e.test", "f.test"])).toBe(": a.test, b.test, c.test, d.test, e.test and 1 more domain");
+    expect(domainsLine(["a.test", "b.test", "c.test"], 1)).toBe(": a.test and 2 more domains");
   });
 });

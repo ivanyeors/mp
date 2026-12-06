@@ -3,6 +3,7 @@ import { getSupportInbox } from "@/lib/email/contact";
 import { getSiteOrigin } from "@/lib/site-url";
 import { supabaseAdmin } from "@/lib/supabase/server";
 import { publicLinkRequest } from "./link-check";
+import { undeliverableDomains } from "./mail-domains";
 import type { CampaignSenderSetup } from "./sender";
 
 export function campaignSenderSetup(): CampaignSenderSetup {
@@ -18,5 +19,6 @@ export function campaignSenderSetup(): CampaignSenderSetup {
     sendLimits: () => campaignSendLimits(),
     reportsConfigured: Boolean(process.env.CAMPAIGN_RESEND_WEBHOOK_SECRET?.trim()),
     linkRequest: publicLinkRequest,
+    undeliverableDomains: (emails) => undeliverableDomains(emails),
   };
 }

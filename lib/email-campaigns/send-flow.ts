@@ -447,6 +447,12 @@ export function languageSummary(p: { eligible: number; eligibleChinese: number; 
   return `${readers} and will get the 中文 version; everyone else gets English.${wave}`;
 }
 
+export function domainsLine(domains: readonly string[], shown = 5): string {
+  if (!domains.length) return "";
+  const more = domains.length - shown;
+  return `: ${domains.slice(0, shown).join(", ")}${more > 0 ? ` and ${plural(more, "more domain")}` : ""}`;
+}
+
 export function fitSummary(count: number): string | null {
   if (!count) return null;
   return `Recommended: ${count === 1 ? "one thing" : `${n(count)} things`} about who it goes to, listed under The email above. None holds the wave.`;

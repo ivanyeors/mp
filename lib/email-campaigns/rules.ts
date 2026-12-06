@@ -276,7 +276,7 @@ export type CampaignRuleBlocker = (typeof CAMPAIGN_RULE_BLOCKERS)[number];
 
 export type CampaignClaimBlocker = CampaignRuleBlocker | "unknown_campaign" | "campaign_archived" | "not_found";
 
-export const CAMPAIGN_BLOCKER_TEXT: Record<CampaignClaimBlocker | "not_failed", string> = {
+export const CAMPAIGN_BLOCKER_TEXT: Record<CampaignClaimBlocker | "not_failed" | "undeliverable", string> = {
   not_migrated: "not imported from Shopify",
   claimed: "already signed in to their account",
   unsubscribed: "unsubscribed",
@@ -288,6 +288,7 @@ export const CAMPAIGN_BLOCKER_TEXT: Record<CampaignClaimBlocker | "not_failed", 
   unengaged: `unengaged (clicked none of their last ${UNENGAGED_AFTER_CAMPAIGNS} campaigns, and Lapsed or a Lead for over ${LEAD_UNENGAGED_AFTER_MONTHS} months)`,
   resting: `resting (emailed in the last ${REST_DAYS} days, or ${REST_MAX_PER_30_DAYS} times in ${REST_WINDOW_DAYS} days)`,
   not_failed: "nothing of theirs failed",
+  undeliverable: "their email address cannot receive mail (its domain does not exist, has no mail server, or is misspelt)",
   unknown_campaign: "the campaign no longer exists",
   campaign_archived: "the campaign is archived",
   not_found: "the customer no longer exists",
@@ -343,7 +344,12 @@ export function compareSendOrder(a: CampaignCandidate, b: CampaignCandidate): nu
   return a.customerId < b.customerId ? -1 : a.customerId > b.customerId ? 1 : 0;
 }
 
-export type PlanExclusion = CampaignRuleBlocker | "not_failed";
+export type PlanExclusion = CampaignRuleBlocker | "not_failed" | "undeliverable";
+
+export function emailDomain(email: string): string {
+  const at = email.lastIndexOf("@");
+  return at < 0 ? "" : email.slice(at + 1).trim().toLowerCase().replace(/\.$/, "");
+}
 
 export interface CampaignPlan {
   considered: number;
@@ -357,6 +363,7 @@ export interface CampaignPlan {
   eligibleChinese: number;
   selectedChinese: number;
   restingUntil: string | null;
+  undeliverableDomains: string[];
 }
 
 export function planCampaignWave(
@@ -368,7 +375,8 @@ export function planCampaignWave(
     now = new Date(),
     holdout = false,
     includeUnengaged = false,
-  }: { size: number; retryFailed?: boolean; now?: Date; holdout?: boolean; includeUnengaged?: boolean },
+    undeliverable = new Set<string>(),
+  }: { size: number; retryFailed?: boolean; now?: Date; holdout?: boolean; includeUnengaged?: boolean; undeliverable?: ReadonlySet<string> },
 ): CampaignPlan {
   const excluded: Partial<Record<PlanExclusion, number>> = {};
   const exclude = (why: PlanExclusion) => {
@@ -378,6 +386,7 @@ export function planCampaignWave(
   let alreadySent = 0;
   let failed = 0;
   let restingUntil: string | null = null;
+  const undeliverableDomains = new Set<string>();
   for (const c of candidates) {
     if (c.own && c.own.status !== "failed" && c.own.status !== "pending" && c.own.status !== "held_out") alreadySent++;
     if (c.own?.status === "failed") failed++;
@@ -388,7 +397,10 @@ export function planCampaignWave(
     }
     if (blocker) exclude(blocker);
     else if (retryFailed && c.own?.status !== "failed") exclude("not_failed");
-    else eligible.push(c);
+    else if (undeliverable.has(emailDomain(c.email))) {
+      exclude("undeliverable");
+      undeliverableDomains.add(emailDomain(c.email));
+    } else eligible.push(c);
   }
   eligible.sort(compareSendOrder);
   const n = Math.max(0, Math.min(MAX_WAVE_SIZE, Math.floor(size)));
@@ -406,6 +418,7 @@ export function planCampaignWave(
     eligibleChinese: eligible.filter(readsChinese).length,
     selectedChinese: selection.filter(readsChinese).length,
     restingUntil,
+    undeliverableDomains: [...undeliverableDomains].sort(),
   };
 }
 

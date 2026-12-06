@@ -309,6 +309,25 @@ describe("planWave", () => {
     expect(p.readiness.checks.map((c) => c.key)).not.toContain("points");
   });
 
+  it("leaves out an address whose domain cannot receive mail, asking only about people it could still send to", async () => {
+    world.customers.find((c) => c.id === BEA)!.email = "bea@fhdj.com";
+    const asked: string[][] = [];
+    const { s } = setup({
+      undeliverableDomains: async (emails) => {
+        asked.push([...emails]);
+        return new Set(["fhdj.com"]);
+      },
+    });
+    const r = await planWave(campaign(), { size: 10 }, s);
+    expect(asked).toEqual([["ann@x.test", "bea@fhdj.com", "dan@x.test"]]);
+    expect(r.customerIds).toEqual([ANN, DAN]);
+    expect(r.plan.excluded).toEqual({ unsubscribed: 1, undeliverable: 1 });
+    expect(r.plan.undeliverableDomains).toEqual(["fhdj.com"]);
+
+    const unscreened = await planWave(campaign(), { size: 10 }, setup().s);
+    expect(unscreened.customerIds).toContain(BEA);
+  });
+
   it("refuses a wave size outside 1 to 1,000", async () => {
     const { s } = setup();
     await expect(planWave(campaign(), { size: 0 }, s)).rejects.toThrow(/1 to 1000/);

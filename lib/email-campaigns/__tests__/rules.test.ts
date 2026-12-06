@@ -317,6 +317,27 @@ describe("planCampaignWave", () => {
     expect(plan.excluded.not_failed).toBe(3);
   });
 
+  it("leaves out an address whose domain cannot receive mail, only when nothing else already would", () => {
+    const withDomains = [
+      ...list,
+      cand({ customerId: "m", email: "Mash@GG.con", ordersCount: 3 }),
+      cand({ customerId: "n", email: "n@fhdj.com" }),
+      cand({ customerId: "o", email: "o@fhdj.com", own: { status: "sent", wave: "w1", sentAt: "t" } }),
+      cand({ customerId: "p", email: "p@fhdj.com", marketingEmail: "unsubscribed" }),
+    ];
+    const plan = planCampaignWave("imported_not_signed_in", withDomains, { size: 100, undeliverable: new Set(["gg.con", "fhdj.com"]) });
+    expect(plan.selection.map((c) => c.customerId)).toEqual(["b", "c", "a"]);
+    expect(plan.excluded).toEqual({ unsubscribed: 2, claimed: 1, already_sent: 2, failed: 1, not_migrated: 1, undeliverable: 2 });
+    expect(plan.undeliverableDomains).toEqual(["fhdj.com", "gg.con"]);
+    expect(plan.eligible).toBe(3);
+  });
+
+  it("screens nobody without a list of undeliverable domains", () => {
+    const plan = planCampaignWave("subscribed", [cand({ customerId: "m", email: "m@gg.con" })], { size: 10 });
+    expect(plan.selection.map((c) => c.customerId)).toEqual(["m"]);
+    expect(plan.undeliverableDomains).toEqual([]);
+  });
+
   it("never plans more than the largest wave", () => {
     const many = Array.from({ length: 1500 }, (_, i) => cand({ customerId: `x${String(i).padStart(4, "0")}` }));
     expect(planCampaignWave("subscribed", many, { size: 5000 }).selection).toHaveLength(1000);
