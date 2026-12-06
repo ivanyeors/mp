@@ -103,7 +103,7 @@ import { PREVIEW_AS_LABEL, withSampleValues, type PreviewAs } from "@/lib/email-
 import type { CampaignStats } from "@/lib/email-campaigns/store";
 import type { CampaignResults } from "@/lib/email-campaigns/results";
 import type { CampaignReadiness } from "@/lib/email-campaigns/sender";
-import { checkBoard, defaultWaveSize, fitSummary, isEmailCheck, languageSummary, nextStepAfterWave, rampUntil, sendSteps, waitingSummary } from "@/lib/email-campaigns/send-flow";
+import { checkBoard, defaultWaveSize, domainsLine, fitSummary, isEmailCheck, languageSummary, nextStepAfterWave, rampUntil, sendSteps, waitingSummary } from "@/lib/email-campaigns/send-flow";
 import type { CampaignWaveStats } from "@/lib/customer-migration/campaign-ledger";
 import { formatAdminDateMY, formatAdminWeekdayTime } from "@/lib/format/admin-date";
 import { DEFAULT_LOCALE, type Locale } from "@/lib/i18n/locales";
@@ -1859,6 +1859,7 @@ export function CampaignEditor({
                                                         {why === "resting" && plan.plan.restingUntil
                                                             ? `; the first can get it from ${formatAdminDateMY(plan.plan.restingUntil)}`
                                                             : ""}
+                                                        {why === "undeliverable" ? domainsLine(plan.plan.undeliverableDomains) : ""}
                                                     </li>
                                                 ))}
                                             </ul>

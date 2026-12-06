@@ -164,6 +164,31 @@ describe("The email, in the Send card", () => {
     expect(document.body.textContent).toContain("A step above is not done, so it can't send yet.");
   });
 
+  it("says how many it leaves out for an address that cannot receive mail, and names the domains", async () => {
+    actions.planCampaignWave.mockResolvedValue({
+      ok: true,
+      started: false,
+      batchSize: 20,
+      readiness: READINESS,
+      wave: "w1",
+      plan: { considered: 5, eligible: 3, eligibleBuyers: 0, excluded: { undeliverable: 2 }, alreadySent: 0, failed: 0, undeliverableDomains: ["fhdj.com", "gg.con"] },
+      customerIds: [],
+      requested: 10,
+      limitedBy: null,
+      waiting: 0,
+      leftOutBySegment: [],
+      fit: [],
+    });
+    mount();
+    await openTab("Send");
+    await checked();
+    await click(button("Check who it goes to")!);
+    const line = await until(() => [...document.querySelectorAll("li")].find((li) => li.textContent?.startsWith("2 left out: their email address")));
+    expect(line.textContent).toBe(
+      "2 left out: their email address cannot receive mail (its domain does not exist, has no mail server, or is misspelt): fhdj.com, gg.con",
+    );
+  });
+
   it("lists the advice in Ready to send? as Recommended, never as a cross", async () => {
     mount();
     await openTab("Send");
