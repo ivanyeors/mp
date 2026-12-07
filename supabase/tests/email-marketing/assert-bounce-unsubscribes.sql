@@ -1,4 +1,4 @@
--- A bounced campaign email turns marketing email off (20261206120000;
+-- A bounced campaign email turns marketing email off (20261207100000;
 -- owner, 2026-12-06), asserted against real Postgres.
 --
 -- Run by scripts/check-bounce-unsubscribes-sql.sh, which loads

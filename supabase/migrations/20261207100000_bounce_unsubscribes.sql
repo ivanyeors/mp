@@ -362,7 +362,7 @@ select
   -- ADR 0042 (m): the latest purchase is a Shopify-era one, dated by their
   -- latest Fitting record, not an Order here.
   lp.dated_by_fitting                                          as last_purchase_dated_by_fitting,
-  -- 20261206120000: what set their Marketing consent, so a bounce can be told
+  -- 20261207100000: what set their Marketing consent, so a bounce can be told
   -- from an unsubscribe.
   c.marketing_email_source
 from public.customers c
@@ -545,7 +545,7 @@ left join lateral (
        limit 6
     ) l
 ) en on true
--- 20261206120000: when they left marketing, for the stage and the sunset
+-- 20261207100000: when they left marketing, for the stage and the sunset
 -- rule. An unsubscribe by a bounced email counts only while no valid mobile
 -- can reach them (owner, 2026-12-06): a bounced Customer with a mobile keeps
 -- the stage their purchases and bookings give.

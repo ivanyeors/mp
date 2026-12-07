@@ -1,4 +1,4 @@
--- Bounces recorded before 20261206120000_bounce_unsubscribes.sql, for its
+-- Bounces recorded before 20261207100000_bounce_unsubscribes.sql, for its
 -- backfill. scripts/check-bounce-unsubscribes-sql.sh loads this after every
 -- earlier migration and before that one; assert-bounce-unsubscribes.sql then
 -- reads what the backfill did, by email.

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# A bounced campaign email turns marketing email off (20261206120000; owner,
+# A bounced campaign email turns marketing email off (20261207100000; owner,
 # 2026-12-06). Applies every migration to a throwaway local Postgres holding
 # Supabase's stand-ins (supabase/tests/supabase-stand-in.sql), with bounces
 # recorded just before that migration (bounce-backfill-fixture.sql) so its
@@ -18,7 +18,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 BIN="${PG_BIN:-$(dirname "$(command -v initdb 2>/dev/null || ls /usr/lib/postgresql/*/bin/initdb | tail -1)")}"
-TARGET=supabase/migrations/20261206120000_bounce_unsubscribes.sql
+TARGET=supabase/migrations/20261207100000_bounce_unsubscribes.sql
 
 DIR="$(mktemp -d)"
 chmod 777 "$DIR"
