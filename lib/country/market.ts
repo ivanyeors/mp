@@ -79,3 +79,39 @@ export function dotPath(dots: readonly number[]): string {
   for (let i = 0; i < dots.length; i += 2) d += `M${dots[i]} ${dots[i + 1]}h0`;
   return d;
 }
+
+export type Placed = { code: string; x: number; y: number; fixed?: boolean };
+
+const SPREAD_PASSES = 40;
+
+export function spreadApart(points: readonly Placed[], gap: number): Placed[] {
+  const out = points.map((p) => ({ ...p }));
+  for (let pass = 0; pass < SPREAD_PASSES; pass++) {
+    let moved = false;
+    for (let i = 0; i < out.length; i++) {
+      for (let j = i + 1; j < out.length; j++) {
+        const dx = out[j].x - out[i].x;
+        const dy = out[j].y - out[i].y;
+        const distance = Math.hypot(dx, dy);
+        if (distance >= gap) continue;
+        if (out[i].fixed && out[j].fixed) continue;
+        const ux = distance === 0 ? 1 : dx / distance;
+        const uy = distance === 0 ? 0 : dy / distance;
+        const short = gap - distance;
+        const first = out[i].fixed ? 0 : out[j].fixed ? short : short / 2;
+        out[i].x -= ux * first;
+        out[i].y -= uy * first;
+        out[j].x += ux * (short - first);
+        out[j].y += uy * (short - first);
+        moved = true;
+      }
+    }
+    if (!moved) break;
+  }
+  return out;
+}
+
+export function nearestCopy(x: number, scale: number): number {
+  const world = WORLD_GRID.cols * scale;
+  return x - Math.round((x - WORLD_GRID.cols / 2) / world) * world;
+}

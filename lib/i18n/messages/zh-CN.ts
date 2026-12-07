@@ -686,7 +686,7 @@ export const zhCN: Messages = {
     regionOf: "第 {n} 个区域，共 {total} 个",
     zoomIn: "放大",
     zoomOut: "缩小",
-    dragHint: "拖动地图即可浏览",
+    dragHint: "点按旗帜，再选择语言。拖动地图即可浏览。",
     current: "已选择",
     language: "语言",
     back: "返回",

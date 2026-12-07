@@ -724,7 +724,7 @@ export const enUS: Messages = {
     regionOf: "Region {n} of {total}",
     zoomIn: "Zoom in",
     zoomOut: "Zoom out",
-    dragHint: "Drag the map to look around",
+    dragHint: "Tap a flag, then choose a language. Drag the map to look around.",
     current: "Selected",
     language: "Language",
     back: "Back",
