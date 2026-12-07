@@ -1,7 +1,10 @@
 import { missingRequiredInputs } from "./catalog";
+import { asNumber, outOfRangeInputs, rangeSpan } from "./input-limits";
 import type {
+  CmLimit,
   CombineNode,
   EngineInputs,
+  EvaluateError,
   EvaluateResult,
   FallbackNode,
   FiredTerminal,
@@ -19,16 +22,11 @@ import type {
   TraceStep,
 } from "./types";
 
-function bandMatches(band: RangeBand, value: number): boolean {
+function bandMatches(band: RangeBand, value: number, span: CmLimit | undefined): boolean {
   if (band.minCm != null && value < band.minCm) return false;
-  if (band.maxCm != null && value >= band.maxCm) return false;
-  return true;
-}
-
-function asNumber(v: unknown): number | null {
-  if (typeof v === "number" && Number.isFinite(v)) return v;
-  if (typeof v === "string" && v.trim() !== "" && Number.isFinite(Number(v))) return Number(v);
-  return null;
+  if (band.maxCm == null) return true;
+  const topEdge = span?.maxCm != null && band.maxCm === span.maxCm;
+  return topEdge ? value <= band.maxCm : value < band.maxCm;
 }
 
 function matchValue(input: unknown): string {
@@ -57,12 +55,20 @@ export function evaluate(
   flow: RuleFlow,
   graph: RuleGraphJson,
   inputs: EngineInputs,
-): EvaluateResult | { error: string; missing: string[] } {
+): EvaluateResult | EvaluateError {
   const missing = missingRequiredInputs(flow, inputs, graph);
   if (missing.length > 0) {
     return {
       error: `Missing required inputs: ${missing.join(", ")}`,
       missing,
+    };
+  }
+  const outOfRange = outOfRangeInputs(graph, inputs);
+  if (outOfRange.length > 0) {
+    return {
+      error: `Outside the Rules Engine limits: ${outOfRange.map((o) => `${o.key} ${o.valueCm}`).join(", ")}`,
+      missing: [],
+      outOfRange,
     };
   }
 
@@ -87,6 +93,7 @@ export function evaluate(
 
   const queue: string[] = [];
   const bandsById = new Map<string, Map<string, RangeBand>>();
+  const spans = new Map<string, CmLimit>();
   let fallbackNode: FallbackNode | null = null;
   for (const n of graph.nodes) {
     if (n.type === "input") {
@@ -99,6 +106,7 @@ export function evaluate(
       const byId = new Map<string, RangeBand>();
       for (const b of (n as RangeNode).bands) if (!byId.has(b.id)) byId.set(b.id, b);
       bandsById.set(n.id, byId);
+      spans.set(n.id, rangeSpan((n as RangeNode).bands));
       continue;
     }
     if (n.type === "fallback" && !fallbackNode) fallbackNode = n;
@@ -189,7 +197,7 @@ export function evaluate(
         const num = asNumber(inputs[(n as RangeNode).inputKey]);
         if (num == null) continue;
         const band = out.handle == null ? undefined : bandsById.get(id)?.get(out.handle);
-        if (!band || !bandMatches(band, num)) continue;
+        if (!band || !bandMatches(band, num, spans.get(id))) continue;
         visitedEdges.add(out.edgeId);
         tryActivateTarget(out.target, `band:${band.label}`);
         continue;

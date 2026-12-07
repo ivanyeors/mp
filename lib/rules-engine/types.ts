@@ -24,6 +24,14 @@ export type RangeBand = {
   label: string;
 };
 
+export type CmLimit = { minCm: number | null; maxCm: number | null };
+
+export type InputLimits = Record<string, CmLimit>;
+
+export type OutOfRangeInput = { key: string; valueCm: number; limit: CmLimit };
+
+export type EvaluateError = { error: string; missing: string[]; outOfRange?: OutOfRangeInput[] };
+
 export type NodeBase = {
   id: string;
   label?: string;

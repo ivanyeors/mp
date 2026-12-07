@@ -1,4 +1,5 @@
 import { catalogDef, catalogKeys } from "./catalog";
+import { graphInputLimits, limitIsEmpty } from "./input-limits";
 import { BOLSTER_LENGTHS, PILLOW_SIZES } from "./types";
 import type {
   RangeBand,
@@ -287,6 +288,18 @@ export function validateForPublish(
     if (!hasSizeOutput) {
       errors.push(err(n.id, "template-by-size-no-size", "No Size output in the graph to choose a template"));
     }
+  }
+
+  for (const [key, limit] of Object.entries(graphInputLimits(graph))) {
+    if (!limitIsEmpty(limit)) continue;
+    const first = graph.nodes.find((n) => n.type === "range" && n.inputKey === key);
+    errors.push(
+      err(
+        first?.id ?? null,
+        "range-limits-disjoint",
+        `The Range nodes on "${key}" share no value, so no shopper could enter one`,
+      ),
+    );
   }
 
   return errors;

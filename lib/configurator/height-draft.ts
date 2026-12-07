@@ -1,19 +1,38 @@
-import { cmToInches, inchesToCm, roundCm } from "@/lib/rules-engine/units";
+import { limitText, narrowLimit, withinLimit } from "@/lib/rules-engine/input-limits";
+import type { CmLimit } from "@/lib/rules-engine/types";
+import { CM_PER_INCH, cmToInches, inchesToCm, roundCm } from "@/lib/rules-engine/units";
 
 export type HeightUnit = "cm" | "m" | "in";
 
-const MIN_HEIGHT_CM = 80;
-const MAX_HEIGHT_CM = 250;
+const HUMAN_HEIGHT: CmLimit = { minCm: 80, maxCm: 250 };
 
-export function normalizeHeightDraft(unit: HeightUnit, draft: string): string | null {
+export function heightLimit(engineLimit?: CmLimit): CmLimit {
+  return engineLimit ? narrowLimit(HUMAN_HEIGHT, engineLimit) : HUMAN_HEIGHT;
+}
+
+export function normalizeHeightDraft(
+  unit: HeightUnit,
+  draft: string,
+  engineLimit?: CmLimit,
+): string | null {
   const trimmed = draft.trim();
   if (!trimmed || trimmed.endsWith(".") || trimmed.endsWith(",")) return null;
   const value = Number(trimmed);
   if (!Number.isFinite(value) || value <= 0) return null;
-  const cm =
-    unit === "cm" ? value : unit === "m" ? value * 100 : inchesToCm(value);
-  if (cm < MIN_HEIGHT_CM || cm > MAX_HEIGHT_CM) return null;
-  return String(Math.round(cm * 10) / 10);
+  const cm = roundCm(unit === "cm" ? value : unit === "m" ? value * 100 : inchesToCm(value));
+  if (!withinLimit(heightLimit(engineLimit), cm)) return null;
+  return String(cm);
+}
+
+const HEIGHT_UNIT_CM: Record<HeightUnit, { cmPerUnit: number; decimals: number }> = {
+  cm: { cmPerUnit: 1, decimals: 1 },
+  m: { cmPerUnit: 100, decimals: 2 },
+  in: { cmPerUnit: CM_PER_INCH, decimals: 2 },
+};
+
+export function heightLimitMessage(unit: HeightUnit, engineLimit?: CmLimit): string {
+  const { cmPerUnit, decimals } = HEIGHT_UNIT_CM[unit];
+  return `Enter a height ${limitText(heightLimit(engineLimit), cmPerUnit, decimals, unit)}`;
 }
 
 export function displayHeight(unit: HeightUnit, heightCm: string): string {

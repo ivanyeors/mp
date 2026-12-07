@@ -13,6 +13,8 @@ import { DEFAULT_LOCALE, isSupportedLocale, type Locale } from "@/lib/i18n/local
 import { loadServiceFees } from "@/lib/pricing/service-prices";
 import { actingProfile } from "@/lib/staff/working-as";
 import { supabaseAdmin } from "@/lib/supabase/server";
+import { publishedInputLimits } from "@/lib/rules-engine/recommend";
+import type { InputLimits } from "@/lib/rules-engine/types";
 import { MbolsterConfigClient } from "./mbolster-config-client";
 
 const INTRO: Record<Locale, { h1: string; lede: string }> = {
@@ -46,9 +48,10 @@ export default async function MbolsterConfigPage({ params, searchParams }: Props
     readDiscoverySourceCatalog().then((catalog) => discoverySourceChoices(catalog, locale)),
   ]);
 
-  const [servicePrices, measuringProfile] = await Promise.all([
+  const [servicePrices, measuringProfile, bolsterLimits] = await Promise.all([
     loadServiceFees(supabaseAdmin()).catch(() => null),
     staffCtx ? actingProfile(staffCtx.memberId) : Promise.resolve(null),
+    publishedInputLimits("mbolster").catch(() => ({}) as InputLimits),
   ]);
 
   const jsonLd = buildConfiguratorProductJsonLd({
@@ -77,6 +80,7 @@ export default async function MbolsterConfigPage({ params, searchParams }: Props
         servicePrices={servicePrices}
         measuredByStaff={Boolean(measuringProfile)}
         discoverySourceOptions={discoverySourceOptions}
+        heightEngineLimit={bolsterLimits.height_cm}
         partner={
           partner
             ? {
