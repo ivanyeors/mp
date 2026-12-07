@@ -5,7 +5,7 @@ import { ChevronDown } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { InfoTip } from "@/components/ui/info-tip";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import type { LifecycleStage } from "@/lib/crm/lifecycle-stage";
+import { LIFECYCLE_STAGE_SHORT_RULE, type LifecycleStage } from "@/lib/crm/lifecycle-stage";
 import {
     lifecycleStageOf,
     type LifecyclePart,
@@ -210,7 +210,9 @@ export function LifecycleChart({
                                         />
                                         {row.label}
                                     </p>
-                                    <p className="mt-0.5 hidden pl-[18px] text-xs text-muted-foreground @md:block">{row.rule}</p>
+                                    <p className="mt-0.5 pl-[18px] text-xs text-muted-foreground" title={`${row.rule}.`}>
+                                        {LIFECYCLE_STAGE_SHORT_RULE[row.stage]}
+                                    </p>
                                 </div>
                                 <div className="col-span-2 row-start-2 @4xl:col-span-1 @4xl:col-start-2 @4xl:row-start-1">
                                     <LifecycleBar row={row} total={summary.total} />
@@ -255,8 +257,8 @@ export function LifecycleCard({
     if (summary.total < 1) return null;
     const loyal = lifecycleStageOf(summary, "loyal");
     return (
-        <Card className="max-md:gap-1">
-            <CardHeader className="pb-3 max-md:pb-0">
+        <Card className={cn("max-md:gap-1", !open && "gap-1")}>
+            <CardHeader className={cn("pb-3 max-md:pb-0", !open && "pb-0")}>
                 <CardTitle className="text-base flex items-center gap-1.5">
                     Customer lifecycle
                     <InfoTip label="About the customer lifecycle">
@@ -272,7 +274,7 @@ export function LifecycleCard({
                         <p>Choose a stage to list its customers below; the count is what the list shows.</p>
                     </InfoTip>
                 </CardTitle>
-                <CardDescription className="max-md:hidden">
+                <CardDescription className={cn("max-md:hidden", !open && "hidden")}>
                     {`Where each of your ${n(summary.total)} customers is now. Choose a stage to list them.`}
                 </CardDescription>
             </CardHeader>
@@ -281,7 +283,7 @@ export function LifecycleCard({
                     type="button"
                     onClick={() => setOpen((o) => !o)}
                     aria-expanded={open}
-                    className="-mx-2 flex min-h-11 w-[calc(100%+1rem)] items-center justify-between gap-2 rounded-md px-2 text-left text-sm transition-colors active:bg-press md:hidden"
+                    className="-mx-2 flex min-h-11 w-[calc(100%+1rem)] items-center justify-between gap-2 rounded-md px-2 text-left text-sm outline-none transition-colors hover:bg-muted/60 active:bg-press focus-visible:ring-2 focus-visible:ring-ring"
                 >
                     <span className="min-w-0">
                         <span className="font-semibold tabular-nums">{n(summary.total)}</span>
@@ -294,7 +296,7 @@ export function LifecycleCard({
                         aria-hidden
                     />
                 </button>
-                <div className={cn("max-md:pt-2 max-md:pb-3", !open && "max-md:hidden")}>
+                <div className={cn("pt-2 max-md:pb-3", !open && "hidden")}>
                     <LifecycleChart
                         summary={summary}
                         activeStage={activeStage}

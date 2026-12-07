@@ -45,6 +45,14 @@ export const LIFECYCLE_STAGE_RULE: Record<LifecycleStage, string> = {
   lost: "Unsubscribed from marketing, or unreachable (email bounced, no mobile), with no purchase or attended booking since",
 };
 
+export const LIFECYCLE_STAGE_SHORT_RULE: Record<LifecycleStage, string> = {
+  lead: "Hasn't bought yet",
+  new: "Bought once",
+  loyal: "Bought twice, or came back for a re-adjustment",
+  at_risk: "No purchase or visit in over a year",
+  lost: "Unsubscribed or unreachable",
+};
+
 export const LIFECYCLE_DETAIL_LABEL: Record<LifecycleDetail, string> = {
   awaiting_delivery: "Awaiting delivery",
   delivered: "Delivered",
