@@ -16,6 +16,7 @@ import {
 import Image from "next/image";
 import { LOGO_SRC } from "@/lib/brand-logo";
 import { shrinkPhoto } from "@/lib/images/shrink-photo";
+import { photoTakenAt } from "@/lib/images/photo-taken-at";
 import { usePathname, useRouter } from "next/navigation";
 import { cn, getApiErrorMessage } from "@/lib/utils";
 import { RetroGrid } from "@/components/ui/shadcn-io/retro-grid";
@@ -1637,6 +1638,7 @@ export function MpConfigClient({
     setPhotoUploading((p) => ({ ...p, [view]: true }));
     setPhotoProblems((p) => ({ ...p, [view]: null }));
     try {
+      const takenAt = await photoTakenAt(file);
       let dataUrl: string;
       try {
         dataUrl = await shrinkPhoto(file);
@@ -1653,7 +1655,7 @@ export function MpConfigClient({
       const res = await fetch("/api/mp-config/photos", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ responseId, view, dataUrl, token: readToken(tokenStorageKey) }),
+        body: JSON.stringify({ responseId, view, dataUrl, takenAt, token: readToken(tokenStorageKey) }),
       });
       const payload = await res.json().catch(() => null);
       if (!res.ok) {

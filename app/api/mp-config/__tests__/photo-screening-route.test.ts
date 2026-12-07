@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextResponse } from "next/server";
 import type { PhotoScreening } from "@/lib/ai/photo-screening";
 
@@ -40,12 +40,12 @@ const { POST } = await import("@/app/api/mp-config/photos/route");
 const PNG = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC";
 const ID = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 
-const post = (dataUrl = PNG, view = "side") =>
+const post = (dataUrl = PNG, view = "side", extra: Record<string, unknown> = {}) =>
   POST(
     new Request("https://x.test/api/mp-config/photos", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ responseId: ID, view, dataUrl }),
+      body: JSON.stringify({ responseId: ID, view, dataUrl, ...extra }),
     }),
   );
 
@@ -156,5 +156,46 @@ describe("POST /api/mp-config/photos screening", () => {
       [expect.objectContaining({ bucket: "sizing-photo-screen", key: ID }), expect.objectContaining({ bucket: "sizing-photo-screen-ip" })],
       expect.any(String),
     );
+  });
+});
+
+describe("POST /api/mp-config/photos taken and uploaded times", () => {
+  const stored = () => h.upsert.mock.calls[0][0] as Record<string, unknown>;
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-07T02:00:00.000Z"));
+    screenAs({ status: "passed", model: "claude-haiku-5-5", view: "side" });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("keeps when the camera took the photo, and when it arrived", async () => {
+    expect((await post(PNG, "side", { takenAt: "2026-12-03T14:05:09+08:00" })).status).toBe(200);
+    expect(stored()).toMatchObject({ taken_at: "2026-12-03T06:05:09.000Z", uploaded_at: "2026-12-07T02:00:00.000Z" });
+  });
+
+  it("clears the capture time of the photo a retake replaces when the new one has none", async () => {
+    await post(PNG, "side");
+    expect(stored()).toHaveProperty("taken_at", null);
+    expect(stored()).toHaveProperty("uploaded_at", "2026-12-07T02:00:00.000Z");
+  });
+
+  it("drops a capture time from a phone with a wrong clock, and still keeps the photo", async () => {
+    expect((await post(PNG, "side", { takenAt: "2026-12-09T02:00:00.000Z" })).status).toBe(200);
+    expect(stored()).toHaveProperty("taken_at", null);
+    h.upsert.mockClear();
+    expect((await post(PNG, "side", { takenAt: "1970-01-01T00:00:00.000Z" })).status).toBe(200);
+    expect(stored()).toHaveProperty("taken_at", null);
+  });
+
+  it("never turns a photo away over a capture time it can't read", async () => {
+    for (const takenAt of ["Dec 3 2026", 42, { at: "now" }]) {
+      h.upsert.mockClear();
+      expect((await post(PNG, "side", { takenAt })).status).toBe(200);
+      expect(stored()).toHaveProperty("taken_at", null);
+    }
   });
 });
