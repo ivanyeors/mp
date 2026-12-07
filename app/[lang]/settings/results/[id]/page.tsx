@@ -11,6 +11,7 @@ import {
 import { loadResultFillingMix } from "@/lib/results/admin/filling-mix";
 import { loadMpConfigResponseDetail } from "@/lib/results/admin/response-detail";
 import { loadResultCustomerSummary } from "@/lib/results/admin/result-customer";
+import { loadResultSizingPhotos } from "@/lib/results/admin/sizing-photos";
 import ResultDetailPage, { type ResultDetailInitialData } from "./result-detail-client";
 
 export const runtime = "nodejs";
@@ -50,7 +51,15 @@ export default async function ResultDetailRoute({
     cid ? loadResultCustomerSummary(supabaseAdmin(), cid).catch(() => null) : null,
   );
 
-  const [[assignPrep, fillingItems], customerId, fillingMix, customer] = await Promise.all([
+  const sizingPhotosPromise =
+    response && response.product_type !== "bolster"
+      ? loadResultSizingPhotos(supabaseAdmin(), String(response.id)).catch((e: unknown) => {
+          console.error(`[sizing-photo] ${id} photos not listed on the Result page:`, e instanceof Error ? e.message : e);
+          return null;
+        })
+      : Promise.resolve([]);
+
+  const [[assignPrep, fillingItems], customerId, fillingMix, customer, sizingPhotos] = await Promise.all([
     response && canEditFillingMix(response)
       ? Promise.all([
           loadResultAssignPrep(
@@ -63,6 +72,7 @@ export default async function ResultDetailRoute({
     customerIdPromise,
     fillingMixPromise,
     customerPromise,
+    sizingPhotosPromise,
   ]);
 
   const initialData: ResultDetailInitialData = {
@@ -75,6 +85,7 @@ export default async function ResultDetailRoute({
     fillingMix,
     customerId,
     customer,
+    sizingPhotos,
     canViewCustomers: hasPermission(ctx, "customers"),
     canEditCustomer: hasPermission(ctx, "customers-edit"),
   };

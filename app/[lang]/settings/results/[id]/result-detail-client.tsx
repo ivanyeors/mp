@@ -34,6 +34,8 @@ import type { ResultFillingMixPayload } from "@/lib/results/admin/filling-mix";
 import { FillingMixWorkbench, WorkbenchTile } from "./filling-mix-workbench";
 import { ResultCustomerPanel } from "./result-customer-panel";
 import { ResultMeasurementsCard } from "./result-measurements-card";
+import { ResultSizingPhotosCard } from "./result-sizing-photos-card";
+import type { ResultSizingPhoto } from "@/lib/results/admin/sizing-photos";
 import {
   AnchorAnswersCard,
   BolsterAnswersCard,
@@ -263,6 +265,7 @@ export type ResultDetailInitialData = {
   fillingMix?: ResultFillingMixPayload | null;
   customerId?: string | null;
   customer?: ResultCustomerSummary | null;
+  sizingPhotos?: ResultSizingPhoto[] | null;
   canViewCustomers?: boolean;
   canEditCustomer?: boolean;
 };
@@ -1961,6 +1964,10 @@ export default function ResultDetailPage({
           onDelete={deleteRow}
         />
       )}
+
+      {!isBolster && initialData?.sizingPhotos !== undefined ? (
+        <ResultSizingPhotosCard resultId={row.id} photos={initialData.sizingPhotos} />
+      ) : null}
 
       <div className="space-y-3">
         <div className="flex items-center justify-between gap-2">

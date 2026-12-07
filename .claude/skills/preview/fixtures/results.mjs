@@ -152,6 +152,10 @@ function pairedBuilds(at, answersBase) {
   ];
 }
 
+// Drawn stand-ins for a customer's Sizing photos, labelled "Sample photo" (made up).
+const SAMPLE_BACK_PHOTO = "data:image/webp;base64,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";
+const SAMPLE_SIDE_PHOTO = "data:image/webp;base64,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";
+
 export default function results({ now }) {
   const at = (hoursAgo) => new Date(now.getTime() - hoursAgo * 3_600_000).toISOString();
   const answersBase = {
@@ -380,6 +384,48 @@ export default function results({ now }) {
           updated_at: at(40),
         },
         ...pairedBuilds(at, answersBase),
+      ],
+      // Arjun's photos: the front one picked from his gallery months before he
+      // uploaded it, the side one taken a minute before. Mei Lin's front photo is
+      // from before upload and capture times were kept, and Claude couldn't check it.
+      mp_config_response_photos: [
+        {
+          id: "00000000-0000-4000-b300-000000000001",
+          response_id: "00000000-0000-4000-b200-000000000002",
+          view: "front",
+          data_url: SAMPLE_BACK_PHOTO,
+          screening_status: "passed",
+          screening_model: "claude-haiku-5-5",
+          screened_at: at(2.1),
+          screened_view: "back",
+          taken_at: at(24 * 97 + 5),
+          uploaded_at: at(2.1),
+          created_at: at(2.1),
+          updated_at: at(2.1),
+        },
+        {
+          id: "00000000-0000-4000-b300-000000000002",
+          response_id: "00000000-0000-4000-b200-000000000002",
+          view: "side",
+          data_url: SAMPLE_SIDE_PHOTO,
+          screening_status: "passed",
+          screening_model: "claude-haiku-5-5",
+          screened_at: at(2.08),
+          screened_view: "side",
+          taken_at: at(2.1),
+          uploaded_at: at(2.08),
+          created_at: at(2.08),
+          updated_at: at(2.08),
+        },
+        {
+          id: "00000000-0000-4000-b300-000000000003",
+          response_id: "00000000-0000-4000-b200-000000000001",
+          view: "front",
+          data_url: SAMPLE_BACK_PHOTO,
+          screening_status: "unchecked",
+          created_at: at(1.2),
+          updated_at: at(1.2),
+        },
       ],
       result_filling_placements: [
         ...savedMix("00000000-0000-4000-b200-000000000004"),

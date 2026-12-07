@@ -6,6 +6,7 @@ import { clientIp, tooManyRequests } from "@/lib/rate-limit";
 import { screenSizingPhoto, screenableImage } from "@/lib/ai/photo-screening";
 import { sizingPhotoAsWebp } from "@/lib/results/sizing-photo-webp";
 import { moveSizingPhotosToDrive } from "@/lib/results/sizing-photo-drive";
+import { plausibleTakenAt } from "@/lib/results/sizing-photo-times";
 
 export const runtime = "nodejs";
 
@@ -23,10 +24,12 @@ const UpsertSchema = z.object({
   responseId: z.string().uuid(),
   view: ViewSchema,
   dataUrl: DataUrlSchema,
+  takenAt: z.iso.datetime({ offset: true }).nullish().catch(null),
   token: z.string().uuid().nullish(),
 });
 
 export async function POST(req: Request) {
+  const receivedAt = new Date();
   const body = await req.json().catch(() => null);
   const parsed = UpsertSchema.safeParse(body);
   if (!parsed.success) {
@@ -89,6 +92,8 @@ export async function POST(req: Request) {
         screening_model: passed ? screening.model : null,
         screened_at: passed ? new Date().toISOString() : null,
         screened_view: passed ? screening.view : null,
+        taken_at: plausibleTakenAt(parsed.data.takenAt, receivedAt),
+        uploaded_at: receivedAt.toISOString(),
       },
       { onConflict: "response_id,view" },
     );
