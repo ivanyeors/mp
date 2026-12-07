@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase/server";
 import { requireAdmin } from "@/lib/auth/admin";
 import { resultStage } from "@/lib/results/result-stage";
+import { isArchived } from "@/lib/results/archive";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -15,7 +16,7 @@ export async function GET() {
   const { data: rows, error } = await admin
     .from("mp_config_responses")
     .select(
-      "id, status, source, payment_intent_id, created_at, order_id, topup_paid_at, authorized_amount"
+      "id, status, source, payment_intent_id, created_at, order_id, topup_paid_at, authorized_amount, archived_at"
     )
     .in("status", ["held", "assigned", "accepted"]);
 
@@ -35,7 +36,7 @@ export async function GET() {
   let needsAssign = 0;
   let stuck = 0;
   for (const r of rows ?? []) {
-    const { stage } = resultStage(
+    const staged = resultStage(
       {
         status: r.status,
         source: r.source,
@@ -54,8 +55,9 @@ export async function GET() {
       },
       now,
     );
-    if (stage === "stuck") stuck += 1;
-    else if (stage === "needs_assign") needsAssign += 1;
+    if (isArchived({ row: r, ...staged })) continue;
+    if (staged.stage === "stuck") stuck += 1;
+    else if (staged.stage === "needs_assign") needsAssign += 1;
   }
 
   return NextResponse.json({ ok: true, needsAssign, stuck });
