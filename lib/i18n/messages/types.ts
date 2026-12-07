@@ -538,4 +538,30 @@ export type Messages = {
     contact: string;
     error: string;
   };
+  country: {
+    title: string;
+    subtitle: string;
+    openLabel: string;
+    previousRegion: string;
+    nextRegion: string;
+    regionOf: string;
+    zoomIn: string;
+    zoomOut: string;
+    dragHint: string;
+    current: string;
+    language: string;
+    back: string;
+    regions: {
+      southeast_asia: string;
+      east_asia: string;
+      south_asia: string;
+      oceania: string;
+      middle_east_central_asia: string;
+      europe: string;
+      north_america: string;
+      central_america_caribbean: string;
+      south_america: string;
+      africa: string;
+    };
+  };
 };
