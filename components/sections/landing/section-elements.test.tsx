@@ -39,9 +39,9 @@ describe("SectionElements", () => {
     expect(rows[1]).toContain("Read more");
   });
 
-  it("opens an outside link in a new tab without handing over the opener, and keeps site links in the tab", () => {
+  it("opens an outside link in a new tab without handing over the opener, and keeps site links in the tab, under the language prefix", () => {
     expect(html).toMatch(/<a href="https:\/\/example\.com\/studio" target="_blank" rel="noopener noreferrer"/);
-    expect(html).toMatch(/<a[^>]*href="\/shop"/);
+    expect(html).toMatch(/<a[^>]*href="\/en-sg\/shop"/);
     expect(html.match(/target="_blank"/g)).toHaveLength(1);
   });
 

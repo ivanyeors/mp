@@ -52,3 +52,9 @@ export function isSitePage(pathname: string): boolean {
   const parts = segments(stripLocale(pathname));
   return PATTERNS.some((p) => p.length === parts.length && p.every((s, i) => (s.startsWith("[") && s.endsWith("]")) || s === parts[i]));
 }
+
+const SITE_SECTIONS: ReadonlySet<string> = new Set([...SITE_PAGES, ...NOT_FOR_CUSTOMERS].map((path) => segments(path)[0]).filter(Boolean));
+
+export function isSiteSection(firstSegment: string): boolean {
+  return SITE_SECTIONS.has(firstSegment);
+}

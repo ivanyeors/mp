@@ -39,7 +39,7 @@ export function crawlerByName(bot: string): Crawler | null {
 }
 
 export function crawlerPathGroup(pathname: string): string {
-  const p = pathname.replace(/^\/(en-US|zh-CN)(?=\/|$)/, "") || "/";
+  const p = pathname.replace(/^\/(en-sg|zh-sg|en-US|zh-CN)(?=\/|$)/, "") || "/";
   if (p === "/") return "home";
   if (p === "/llms.txt" || p.startsWith("/llms")) return "llms.txt";
   if (p === "/robots.txt") return "robots.txt";

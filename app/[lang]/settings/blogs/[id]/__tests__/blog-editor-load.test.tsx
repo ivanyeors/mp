@@ -9,7 +9,7 @@ const toastError = vi.hoisted(() => vi.fn());
 vi.mock("sonner", () => ({ toast: { error: toastError, success: vi.fn() } }));
 vi.mock("next/navigation", () => ({
   useParams: () => ({ lang: "en-US", id: "b1" }),
-  usePathname: () => "/en-US/settings/blogs/b1",
+  usePathname: () => "/en-sg/settings/blogs/b1",
   useRouter: () => ({ push: () => {}, replace: () => {}, refresh: () => {} }),
 }));
 vi.mock("next/dynamic", () => ({ default: () => () => null }));

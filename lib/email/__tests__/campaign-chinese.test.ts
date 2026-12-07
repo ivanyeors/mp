@@ -7,14 +7,14 @@ import { money } from "../format";
 import { EMAIL_FONT_STACK } from "@/lib/font-stack";
 import { withoutChineseVersion } from "@/lib/email-campaigns/chinese-version";
 
-const UNSUBSCRIBE = "https://custom.mpillow.com/zh-CN/unsubscribe?u=x&t=y";
+const UNSUBSCRIBE = "https://custom.mpillow.com/zh-sg/unsubscribe?u=x&t=y";
 const data = (over: Partial<CampaignBlocksEmailData> = {}): CampaignBlocksEmailData => ({
   subject: CHINESE_SAMPLE_LINES.subject,
   preheader: CHINESE_SAMPLE_LINES.preheader,
   content: CHINESE_SAMPLE_CONTENT,
   greeting: true,
   values: { first_name: "美玲", last_name: "陈", points_balance: "", your_pillow: "Premium Mpillow, size M" },
-  buttonHref: (b) => ("target" in b && b.target === "url" ? (b.url ?? null) : `https://custom.mpillow.com/zh-CN/${b.target}`),
+  buttonHref: (b) => ("target" in b && b.target === "url" ? (b.url ?? null) : `https://custom.mpillow.com/zh-sg/${b.target}`),
   images: EMAIL_BLOCK_SAMPLE_IMAGES,
   products: CHINESE_SAMPLE_PRODUCTS,
   unsubscribeUrl: UNSUBSCRIBE,

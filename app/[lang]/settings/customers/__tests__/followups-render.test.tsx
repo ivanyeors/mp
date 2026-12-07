@@ -3,7 +3,7 @@ import { renderToString } from "react-dom/server";
 import type { CustomerFollowUp, CustomerFollowUpsData, FollowUpListData } from "@/lib/crm/followup-rules";
 
 vi.mock("next/navigation", () => ({
-  usePathname: () => "/en-US/settings/customers",
+  usePathname: () => "/en-sg/settings/customers",
 }));
 
 const { NowCard } = await import("../[id]/customer-journey");
@@ -120,7 +120,7 @@ describe("Follow-ups tab on the Customers page", () => {
     for (const label of [">Mine<", ">All<", ">Overdue<", "Mei Tan", "Call about her second pillow", "Due 23 Oct 2026", "Jess", "Assignee archived"]) {
       expect(html, label).toContain(label);
     }
-    expect(html).toContain('href="/en-US/settings/customers/c1"');
+    expect(html).toContain('href="/en-sg/settings/customers/c1"');
   });
 
   it("renders Done and Reassign only for customers-edit", () => {

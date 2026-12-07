@@ -44,7 +44,7 @@ vi.mock("@/lib/supabase/server", () => ({
   }),
 }));
 vi.mock("next/navigation", () => ({
-  usePathname: () => "/en-US/settings/email-templates/order.order_confirmation",
+  usePathname: () => "/en-sg/settings/email-templates/order.order_confirmation",
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
 }));
 

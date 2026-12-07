@@ -7,7 +7,7 @@ import "@/components/block-editor/__tests__/dom";
 
 vi.mock("next/navigation", () => ({
   useParams: () => ({ id: "r1" }),
-  usePathname: () => "/en-US/settings/results/r1",
+  usePathname: () => "/en-sg/settings/results/r1",
   useRouter: () => ({ push: () => {}, replace: () => {}, refresh: () => {} }),
 }));
 vi.mock("next/dynamic", () => ({ default: () => () => null }));
@@ -153,7 +153,7 @@ const choose = (el: HTMLSelectElement, value: string) =>
     Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value")!.set!.call(el, value);
     el.dispatchEvent(new Event("change", { bubbles: true }));
   });
-const preview = (id: number) => held.find((h) => h.url === `/en-US/settings/inventory/configure/templates/${id}`)!;
+const preview = (id: number) => held.find((h) => h.url === `/en-sg/settings/inventory/configure/templates/${id}`)!;
 const prepFor = (size: string) => [...held].reverse().find((h) => h.url.startsWith("/api/results/assign/prep?") && h.url.includes(`size=${size}&`))!;
 const packList = () => host.querySelector('[aria-label="Derived pack list"]')?.textContent;
 const hint = () => [...host.querySelectorAll("p")].find((p) => /Size default|No default template|Loading the recommendation/.test(p.textContent ?? ""))?.textContent;

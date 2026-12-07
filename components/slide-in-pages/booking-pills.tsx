@@ -5,6 +5,7 @@ import Link from "next/link";
 import { APPT_TYPES, type ApptType } from "@/lib/appointments/appt-type";
 import { useI18n } from "@/lib/i18n/use-i18n";
 import { cn } from "@/lib/utils";
+import { localeSegment } from "@/lib/i18n/locales";
 
 const BLUE_GRADIENT =
   "linear-gradient(rgb(0, 23, 54) 0%, rgb(43, 105, 188) 100%), linear-gradient(90deg, rgb(7, 55, 120) 0%, rgb(7, 55, 120) 100%)";
@@ -43,7 +44,7 @@ export function BookingPills({ lang, onSelect, className }: Props) {
             {label(type)}
           </button>
         ) : (
-          <Link key={type} href={`/${lang}/appointments?type=${type}`} className={cls} style={style}>
+          <Link key={type} href={`/${localeSegment(lang)}/appointments?type=${type}`} className={cls} style={style}>
             {label(type)}
           </Link>
         );

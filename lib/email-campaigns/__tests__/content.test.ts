@@ -40,7 +40,7 @@ const CONTENT: CampaignContent = {
       id: "intro",
       type: "text",
       paragraphs: [
-        { kind: "p", runs: [{ text: "Hi " }, { var: "first_name" }, { text: ", our " }, { text: "FibreCool", bold: true }, { text: " covers. " }, { text: "Care", href: "https://custom.mpillow.com/en-US/faq", italic: true }] },
+        { kind: "p", runs: [{ text: "Hi " }, { var: "first_name" }, { text: ", our " }, { text: "FibreCool", bold: true }, { text: " covers. " }, { text: "Care", href: "https://custom.mpillow.com/en-sg/faq", italic: true }] },
         { kind: "bullets", items: [[{ text: "Cool" }], [{ text: "Washable" }]] },
       ],
     },
@@ -49,14 +49,14 @@ const CONTENT: CampaignContent = {
       type: "buttons",
       buttons: [
         { label: "Shop the covers", target: "shop", style: "primary" },
-        { label: "Our story", target: "url", url: "https://custom.mpillow.com/en-US/our-story", style: "secondary" },
+        { label: "Our story", target: "url", url: "https://custom.mpillow.com/en-sg/our-story", style: "secondary" },
       ],
     },
     {
       id: "photo",
       type: "image",
       image: { asset: "6f1c2b9e-3d4a-4e8b-9c1d-2a3b4c5d6e7f", alt: "A FibreCool cover on a bed" },
-      link: { target: "url", url: "https://custom.mpillow.com/en-US/shop" },
+      link: { target: "url", url: "https://custom.mpillow.com/en-sg/shop" },
       width: "inset",
     },
     {
@@ -254,7 +254,7 @@ describe("contentFromLegacy (Convert to blocks)", () => {
   it("keeps a paragraph's lines apart and its links as links, reading as before", () => {
     const c = contentFromLegacy({
       subject: "",
-      body: "One line\nanother, see https://custom.mpillow.com/en-US/faq.\n\n- https://x.test/y stays words",
+      body: "One line\nanother, see https://custom.mpillow.com/en-sg/faq.\n\n- https://x.test/y stays words",
       button: { target: "url", label: "Shop", url: "https://custom.mpillow.com/shop" },
     }, id);
     expect(c.blocks[0]).toMatchObject({
@@ -264,7 +264,7 @@ describe("contentFromLegacy (Convert to blocks)", () => {
           kind: "p",
           runs: [
             { text: "One line\nanother, see " },
-            { text: "custom.mpillow.com/en-US/faq", href: "https://custom.mpillow.com/en-US/faq" },
+            { text: "custom.mpillow.com/en-sg/faq", href: "https://custom.mpillow.com/en-sg/faq" },
             { text: "." },
           ],
         },

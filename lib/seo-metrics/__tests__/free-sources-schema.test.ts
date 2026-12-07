@@ -33,8 +33,8 @@ async function siteAuditRows(): Promise<{ ok: SiteAuditRow; failed: FailedAudit 
     },
     {
       targets: [
-        { url: "https://www.mpillow.com/en-US", languages: {} },
-        { url: "https://www.mpillow.com/en-US/down", languages: {} },
+        { url: "https://www.mpillow.com/en-sg", languages: {} },
+        { url: "https://www.mpillow.com/en-sg/down", languages: {} },
       ],
       now: NOW,
       disallowed: () => false,
@@ -45,8 +45,8 @@ async function siteAuditRows(): Promise<{ ok: SiteAuditRow; failed: FailedAudit 
     },
   );
   return {
-    ok: written["https://www.mpillow.com/en-US"] as SiteAuditRow,
-    failed: written["https://www.mpillow.com/en-US/down"] as FailedAudit,
+    ok: written["https://www.mpillow.com/en-sg"] as SiteAuditRow,
+    failed: written["https://www.mpillow.com/en-sg/down"] as FailedAudit,
   };
 }
 
@@ -55,7 +55,7 @@ const referral: ReferralVisit = {
   referrer_host: "a.sg",
   entry_source: "a.sg",
   entry_medium: null,
-  landing_path: "/en-US",
+  landing_path: "/en-sg",
 };
 const gscLinks = parseReport("Linking page,Last crawled\nhttps://a.sg/x,2026-12-01\n", { importDate: "2026-12-07" });
 const competitor = validateCompetitor({ domain: "rival.sg", label: "Rival" }, []);
@@ -78,7 +78,7 @@ describe("every column the free-source jobs write exists in the migration", () =
       ],
       ["seo_site_audits", ok],
       ["seo_site_audits", failed],
-      ["seo_page_speed", toPageSpeedRow({}, "https://www.mpillow.com/en-US", "2026-12-07")],
+      ["seo_page_speed", toPageSpeedRow({}, "https://www.mpillow.com/en-sg", "2026-12-07")],
     ];
     for (const [table, row] of written) {
       expect({ table, missing: Object.keys(row).filter((k) => !columnsOf(table).includes(k)) }).toEqual({ table, missing: [] });

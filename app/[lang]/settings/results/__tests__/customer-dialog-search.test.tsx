@@ -51,7 +51,7 @@ const mountPanel = async () => {
         editable
         customer={null}
         canEdit
-        customerHref={(id) => `/en-US/settings/customers/${id}`}
+        customerHref={(id) => `/en-sg/settings/customers/${id}`}
         onChanged={() => {}}
       />,
     ),

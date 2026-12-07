@@ -14,7 +14,7 @@ vi.mock("../actions", () => ({
   sendCampaignTestAction: vi.fn(),
 }));
 vi.mock("next/navigation", () => ({
-  usePathname: () => "/en-US/settings/campaigns/x",
+  usePathname: () => "/en-sg/settings/campaigns/x",
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
 }));
 

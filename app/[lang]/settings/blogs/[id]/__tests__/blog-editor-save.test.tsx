@@ -10,7 +10,7 @@ const h = vi.hoisted(() => ({ id: "b1", toastError: vi.fn(), toastSuccess: vi.fn
 vi.mock("sonner", () => ({ toast: { error: h.toastError, success: h.toastSuccess } }));
 vi.mock("next/navigation", () => ({
   useParams: () => ({ lang: "en-US", id: h.id }),
-  usePathname: () => `/en-US/settings/blogs/${h.id}`,
+  usePathname: () => `/en-sg/settings/blogs/${h.id}`,
   useRouter: () => ({ push: h.push, replace: () => {}, refresh: () => {} }),
 }));
 vi.mock("next/dynamic", () => ({ default: () => () => null }));
@@ -89,7 +89,7 @@ describe("Blog editor save", () => {
     expect(body.status).toBe("published");
     expect(CreateBlogSchema.safeParse(body).success).toBe(true);
     expect(h.toastSuccess).toHaveBeenCalledWith("Post saved and published.");
-    expect(h.push).toHaveBeenCalledWith("/en-US/settings/blogs/b9");
+    expect(h.push).toHaveBeenCalledWith("/en-sg/settings/blogs/b9");
   });
 
   it("turns a title typed into the slug field into a web address", async () => {

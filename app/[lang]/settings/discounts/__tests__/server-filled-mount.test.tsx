@@ -8,7 +8,7 @@ import type { Coupon, DiscountEditorInitialData } from "../[id]/discount-editor-
 
 const route = vi.hoisted(() => ({ id: "c1" }));
 vi.mock("next/navigation", () => ({
-  usePathname: () => `/en-US/settings/discounts/${route.id}`,
+  usePathname: () => `/en-sg/settings/discounts/${route.id}`,
   useParams: () => ({ lang: "en-US", id: route.id }),
   useRouter: () => ({ push: () => {}, replace: () => {}, refresh: () => {} }),
 }));

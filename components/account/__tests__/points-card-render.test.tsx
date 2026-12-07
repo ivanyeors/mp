@@ -16,14 +16,14 @@ describe("Profile → Points (PRD-loyalty-points slice 02)", () => {
         { orderId: "o1", orderNumber: "MP-10428", points: 540, releaseAt: "2026-11-19T02:00:00Z" },
         { orderId: "o2", orderNumber: "MP-10431", points: 90, releaseAt: null },
       ]}
-      termsHref="/en-US/points"
-      shopHref="/en-US/shop"
+      termsHref="/en-sg/points"
+      shopHref="/en-sg/shop"
     />,
   );
 
   it("leads with the balance as one number and what it is worth, with the way to the shop", () => {
     expect(text(layer(html, "points-hero"))).toMatch(/^[^P]*PointsShop2,130 pointsWorth S\$21\.30 off shop orders/);
-    expect(html).toContain('href="/en-US/shop"');
+    expect(html).toContain('href="/en-sg/shop"');
     expect(html).toMatch(/<section[^>]*data-typography-scope="app"/);
     expect(alwaysShown(html)).not.toMatch(/\. /);
   });
@@ -40,14 +40,14 @@ describe("Profile → Points (PRD-loyalty-points slice 02)", () => {
     expect(text(facts)).toContain("100 points take S$1 off a shop order, in S$1 steps, at checkout.");
     expect(text(facts)).toContain("Points don't expire.");
     expect(text(facts)).toContain("can't be used on custom pillows, and points used are not refunded");
-    expect(facts).toContain('href="/en-US/points"');
+    expect(facts).toContain('href="/en-sg/points"');
     expect(html).not.toMatch(/expires on/i);
     expect(alwaysShown(html)).not.toContain("custom pillows");
   });
 
   it("says what points are for when there are none yet", () => {
     const empty = renderToStaticMarkup(
-      <PointsCard balance={{ available: 0, pending: 0 }} pending={[]} termsHref="/en-US/points" shopHref="/en-US/shop" />,
+      <PointsCard balance={{ available: 0, pending: 0 }} pending={[]} termsHref="/en-sg/points" shopHref="/en-sg/shop" />,
     );
     expect(text(layer(empty, "points-hero"))).toContain("0 pointsMoney off shop orders");
     expect(empty).not.toContain("Worth");
@@ -55,12 +55,12 @@ describe("Profile → Points (PRD-loyalty-points slice 02)", () => {
   });
 
   it("before the launch, says coming soon with the earn rate and no balance", () => {
-    const soon = renderToStaticMarkup(<PointsComingSoonCard earnPerDollar={3} termsHref="/en-US/points" />);
+    const soon = renderToStaticMarkup(<PointsComingSoonCard earnPerDollar={3} termsHref="/en-sg/points" />);
     expect(soon).toContain("Coming soon");
     expect(text(soon)).toContain("You'll earn 3 points for every S$1 you pay for products, before GST.");
     expect(text(soon)).toContain("100 points take S$1 off a later shop order.");
     expect(text(soon)).toContain("Points don't expire.");
-    expect(soon).toContain('href="/en-US/points"');
+    expect(soon).toContain('href="/en-sg/points"');
     expect(soon).not.toContain("Worth");
     expect(soon).not.toMatch(/shopify|migrat|moving/i);
   });
@@ -71,7 +71,7 @@ describe("Profile → Points → Bonus milestones (PRD-loyalty-points slice 09)"
   const balance = (pending: number) => ({ available: 1750, pending });
   const live = (earned: number, pending = 0, milestones: { ladder: typeof ladder; earned: number } | null = { ladder, earned }) =>
     renderToStaticMarkup(
-      <PointsCard balance={balance(pending)} pending={[]} milestones={milestones} termsHref="/en-US/points" shopHref="/en-US/shop" />,
+      <PointsCard balance={balance(pending)} pending={[]} milestones={milestones} termsHref="/en-sg/points" shopHref="/en-sg/shop" />,
     );
 
   it("names the next bonus and how far the points earned from orders have got, with points on their way shown lighter", () => {
@@ -110,7 +110,7 @@ describe("Profile → Points → Bonus milestones (PRD-loyalty-points slice 09)"
   });
 
   it("before the launch, shows the ladder with nothing filled", () => {
-    const html = renderToStaticMarkup(<PointsComingSoonCard earnPerDollar={3} milestones={ladder} termsHref="/en-US/points" />);
+    const html = renderToStaticMarkup(<PointsComingSoonCard earnPerDollar={3} milestones={ladder} termsHref="/en-sg/points" />);
     expect(text(html)).toContain("Bonus milestones");
     expect(text(html)).toContain("Bonus points as the points you earn from orders add up.");
     expect(html).toContain("+2,000");
@@ -119,6 +119,6 @@ describe("Profile → Points → Bonus milestones (PRD-loyalty-points slice 09)"
     expect(html).not.toMatch(/width:/);
     expect(html).not.toContain("reached");
     expect(html).not.toMatch(/shopify|migrat|moving/i);
-    expect(renderToStaticMarkup(<PointsComingSoonCard earnPerDollar={3} termsHref="/en-US/points" />)).not.toContain("milestone");
+    expect(renderToStaticMarkup(<PointsComingSoonCard earnPerDollar={3} termsHref="/en-sg/points" />)).not.toContain("milestone");
   });
 });

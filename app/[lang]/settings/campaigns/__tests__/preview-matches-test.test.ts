@@ -39,7 +39,7 @@ const CONTENT: CampaignContent = {
   blocks: [
     { id: "title", type: "heading", level: 1, text: "Sleep cooler this December" },
     { id: "intro", type: "text", paragraphs: [{ kind: "p", runs: [{ text: "Hello " }, { var: "first_name" }, { text: ", our " }, { text: "FibreCool", bold: true }, { text: " covers are back." }] }] },
-    { id: "list", type: "text", paragraphs: [{ kind: "bullets", items: [[{ text: "Every size" }], [{ text: "the care guide", href: "https://custom.mpillow.com/en-US/faq" }]] }] },
+    { id: "list", type: "text", paragraphs: [{ kind: "bullets", items: [[{ text: "Every size" }], [{ text: "the care guide", href: "https://custom.mpillow.com/en-sg/faq" }]] }] },
     { id: "line", type: "divider" },
     { id: "gap", type: "spacer", size: "m" },
     {
@@ -93,7 +93,7 @@ async function testSend(draft: ReturnType<typeof CampaignPreviewSchema.parse>, a
   return sent;
 }
 
-const unsigned = (s: string) => s.replace(/\/en-US\/unsubscribe\?[^"\s]*/g, "/en-US/unsubscribe");
+const unsigned = (s: string) => s.replace(/\/en-sg\/unsubscribe\?[^"\s]*/g, "/en-sg/unsubscribe");
 
 describe("the preview and the test send", () => {
   it("are the same HTML and words, but for the unsubscribe link", async () => {

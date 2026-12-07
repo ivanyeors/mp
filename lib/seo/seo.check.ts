@@ -24,7 +24,7 @@ const meta = buildPageMetadata({
   path: "/shop/foo",
   lang: "en-US",
 });
-assert.equal(String(meta.alternates?.canonical), "https://custom.mpillow.com/en-US/shop/foo");
+assert.equal(String(meta.alternates?.canonical), "https://custom.mpillow.com/en-sg/shop/foo");
 
 const llms = buildLlmsIndex([{ slug: "cervical-support", title: "Cervical Support" }]);
 assert.ok(llms.length < 10_000);

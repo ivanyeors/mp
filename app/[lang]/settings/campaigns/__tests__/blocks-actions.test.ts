@@ -143,7 +143,7 @@ describe("the preview", () => {
     expect(res.html).toMatch(/<h1 class="mp-fg"[^>]*>Sleep cooler this December<\/h1>/);
     expect(res.html).toContain(">Hi Mei Ling,</p>");
     expect(res.html).toContain("Our <strong>FibreCool</strong> covers are back.");
-    expect(res.html).toContain("https://custom.mpillow.com/en-US/shop?utm_source=email_campaign");
+    expect(res.html).toContain("https://custom.mpillow.com/en-sg/shop?utm_source=email_campaign");
     expect(h.inserts).toHaveLength(0);
     expect(recordAdminAction).not.toHaveBeenCalled();
   });

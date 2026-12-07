@@ -11,7 +11,7 @@ describe("pingIndexNow", () => {
   it("posts same-host URLs with the key file location", async () => {
     const calls: { url: string; body: Record<string, unknown> }[] = [];
     const r = await pingIndexNow(
-      [...blogPostUrls("how-to-choose"), "https://evil.example/x", "https://custom.mpillow.com/en-US/blog/how-to-choose"],
+      [...blogPostUrls("how-to-choose"), "https://evil.example/x", "https://custom.mpillow.com/en-sg/blog/how-to-choose"],
       {
         env: "production",
         fetchImpl: async (url, init) => (calls.push({ url, body: JSON.parse(String(init.body)) }), new Response(null, { status: 202 })),
@@ -23,15 +23,15 @@ describe("pingIndexNow", () => {
       host: "custom.mpillow.com",
       key: "a1b2c3d4e5f6a7b8",
       keyLocation: "https://custom.mpillow.com/indexnow-key.txt",
-      urlList: ["https://custom.mpillow.com/en-US/blog/how-to-choose", "https://custom.mpillow.com/zh-CN/blog/how-to-choose"],
+      urlList: ["https://custom.mpillow.com/en-sg/blog/how-to-choose", "https://custom.mpillow.com/zh-sg/blog/how-to-choose"],
     });
   });
 
   it("names a page in every locale", () => {
-    expect(localePageUrls("")).toEqual(["https://custom.mpillow.com/en-US", "https://custom.mpillow.com/zh-CN"]);
+    expect(localePageUrls("")).toEqual(["https://custom.mpillow.com/en-sg", "https://custom.mpillow.com/zh-sg"]);
     expect(productUrls("satin-white-cover")).toEqual([
-      "https://custom.mpillow.com/en-US/shop/satin-white-cover",
-      "https://custom.mpillow.com/zh-CN/shop/satin-white-cover",
+      "https://custom.mpillow.com/en-sg/shop/satin-white-cover",
+      "https://custom.mpillow.com/zh-sg/shop/satin-white-cover",
     ]);
   });
 

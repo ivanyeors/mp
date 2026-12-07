@@ -33,20 +33,20 @@ const issue = (code: string, since: string, detail = "") => ({ code, detail, sin
 describe("duplicate titles", () => {
   it("groups the same title on 200 pages, ignoring case, spaces at the ends, redirects and errors", () => {
     const groups = duplicateTitles([
-      audit("/en-US/shop", { title: "Shop pillows | Mpillow" }),
-      audit("/zh-CN/shop", { title: "  shop PILLOWS | mpillow " }),
+      audit("/en-sg/shop", { title: "Shop pillows | Mpillow" }),
+      audit("/zh-sg/shop", { title: "  shop PILLOWS | mpillow " }),
       audit("/shop", { status_code: 301, title: "Shop pillows | Mpillow" }),
-      audit("/en-US/old-shop", { status_code: 404, title: "Shop pillows | Mpillow" }),
-      audit("/en-US/shop-down", { status_code: 500, title: "Shop pillows | Mpillow" }),
-      audit("/en-US/never-answered", { status_code: null, title: "Shop pillows | Mpillow" }),
-      audit("/en-US/faq", { title: "FAQ | Mpillow" }),
-      audit("/en-US/a", { title: "" }),
-      audit("/en-US/b", { title: "   " }),
-      audit("/en-US/c", { title: null }),
-      audit("/en-US/d", { title: null }),
+      audit("/en-sg/old-shop", { status_code: 404, title: "Shop pillows | Mpillow" }),
+      audit("/en-sg/shop-down", { status_code: 500, title: "Shop pillows | Mpillow" }),
+      audit("/en-sg/never-answered", { status_code: null, title: "Shop pillows | Mpillow" }),
+      audit("/en-sg/faq", { title: "FAQ | Mpillow" }),
+      audit("/en-sg/a", { title: "" }),
+      audit("/en-sg/b", { title: "   " }),
+      audit("/en-sg/c", { title: null }),
+      audit("/en-sg/d", { title: null }),
     ]);
     expect(groups).toEqual([
-      { title: "Shop pillows | Mpillow", urls: [`${SITE}/en-US/shop`, `${SITE}/zh-CN/shop`] },
+      { title: "Shop pillows | Mpillow", urls: [`${SITE}/en-sg/shop`, `${SITE}/zh-sg/shop`] },
     ]);
   });
 
@@ -69,7 +69,7 @@ describe("site health report", () => {
   it("shows a page whose fetch failed as could-not-check, never as an issue", () => {
     const report = buildSiteHealth(
       [
-        audit("/en-US/guides/neck-pain", {
+        audit("/en-sg/guides/neck-pain", {
           status_code: null,
           title: null,
           audited_at: null,
@@ -85,13 +85,13 @@ describe("site health report", () => {
     expect(report.pagesChecked).toBe(0);
     expect(report.lastCrawled).toBeNull();
     expect(report.couldNotCheck).toEqual([
-      { url: `${SITE}/en-US/guides/neck-pain`, error: "fetch failed", attemptedAt: "2026-12-04T02:00:00.000Z" },
+      { url: `${SITE}/en-sg/guides/neck-pain`, error: "fetch failed", attemptedAt: "2026-12-04T02:00:00.000Z" },
     ]);
   });
 
   it("keeps the issues a page last had when this week's fetch failed", () => {
     const report = buildSiteHealth(
-      [audit("/en-US/faq", { issues: [issue("h1_missing", "2026-11-20T02:00:00.000Z")], error: "timeout" })],
+      [audit("/en-sg/faq", { issues: [issue("h1_missing", "2026-11-20T02:00:00.000Z")], error: "timeout" })],
       [],
       null,
     );
@@ -102,12 +102,12 @@ describe("site health report", () => {
   it("groups open issues by code with their pages, counts and first-seen date", () => {
     const report = buildSiteHealth(
       [
-        audit("/en-US/shop", {
+        audit("/en-sg/shop", {
           issues: [issue("img_alt_missing", "2026-11-27T02:00:00.000Z", "3 image(s)"), issue("h1_missing", "2026-12-03T02:00:00.000Z")],
         }),
-        audit("/en-US/faq", { issues: [issue("img_alt_missing", "2026-11-13T02:00:00.000Z", "1 image(s)")] }),
-        audit("/en-US/old", { status_code: 301, title: null, issues: [issue("redirect", "2026-12-03T02:00:00.000Z", "301 → /en-US")] }),
-        audit("/en-US", { audited_at: "2026-12-04T02:00:00.000Z" }),
+        audit("/en-sg/faq", { issues: [issue("img_alt_missing", "2026-11-13T02:00:00.000Z", "1 image(s)")] }),
+        audit("/en-sg/old", { status_code: 301, title: null, issues: [issue("redirect", "2026-12-03T02:00:00.000Z", "301 → /en-sg")] }),
+        audit("/en-sg", { audited_at: "2026-12-04T02:00:00.000Z" }),
       ],
       [],
       null,
@@ -123,8 +123,8 @@ describe("site health report", () => {
     const alt = report.groups.find((g) => g.code === "img_alt_missing")!;
     expect(alt.label).toBe("Images without alt text");
     expect(alt.pages).toEqual([
-      { url: `${SITE}/en-US/faq`, detail: "1 image(s)", since: "2026-11-13T02:00:00.000Z" },
-      { url: `${SITE}/en-US/shop`, detail: "3 image(s)", since: "2026-11-27T02:00:00.000Z" },
+      { url: `${SITE}/en-sg/faq`, detail: "1 image(s)", since: "2026-11-13T02:00:00.000Z" },
+      { url: `${SITE}/en-sg/shop`, detail: "3 image(s)", since: "2026-11-27T02:00:00.000Z" },
     ]);
   });
 
@@ -158,9 +158,9 @@ describe("Bing crawl issues", () => {
     const { bing } = buildSiteHealth(
       [],
       [
-        crawl("2026-11-23", "/en-US/fixed-last-week", ["Code4xx"], 404),
+        crawl("2026-11-23", "/en-sg/fixed-last-week", ["Code4xx"], 404),
         crawl("2026-11-30", "/products/old-pillow", ["Code4xx"], 404),
-        crawl("2026-11-30", "/en-US/shop/cart", ["BlockedByRobotsTxt", "Code301"], 301),
+        crawl("2026-11-30", "/en-sg/shop/cart", ["BlockedByRobotsTxt", "Code301"], 301),
         crawl("2026-11-30", "/blogs/news", ["Code301"], 301),
       ],
       "2026-11-30T02:00:00.000Z",
@@ -169,8 +169,8 @@ describe("Bing crawl issues", () => {
     expect(bing.pages).toBe(3);
     expect(bing.groups.map((g) => [g.issue, g.pages.map((p) => p.url.replace(SITE, ""))])).toEqual([
       ["Code4xx", ["/products/old-pillow"]],
-      ["BlockedByRobotsTxt", ["/en-US/shop/cart"]],
-      ["Code301", ["/blogs/news", "/en-US/shop/cart"]],
+      ["BlockedByRobotsTxt", ["/en-sg/shop/cart"]],
+      ["Code301", ["/blogs/news", "/en-sg/shop/cart"]],
     ]);
     expect(bing.groups[0]!.label).toBe("Page not found or refused (4xx)");
   });
@@ -199,19 +199,19 @@ describe("copy all", () => {
   it("writes one tab-separated line per page and issue", () => {
     const report = buildSiteHealth(
       [
-        audit("/en-US/shop", { title: "Mpillow", issues: [issue("title_too_long", "2026-12-01", "70 characters")] }),
-        audit("/zh-CN/shop", { title: "mpillow" }),
-        audit("/en-US/x", { status_code: null, audited_at: null, error: "fetch\nfailed" }),
+        audit("/en-sg/shop", { title: "Mpillow", issues: [issue("title_too_long", "2026-12-01", "70 characters")] }),
+        audit("/zh-sg/shop", { title: "mpillow" }),
+        audit("/en-sg/x", { status_code: null, audited_at: null, error: "fetch\nfailed" }),
       ],
       [{ seen_on: "2026-11-30", url: `${SITE}/old`, http_code: 404, issues: ["Code4xx"], in_links: 1 }],
       null,
     );
     expect(siteHealthAsText(report).split("\n")).toEqual([
-      `Title longer than 65 characters\t${SITE}/en-US/shop\t70 characters`,
-      `Same title as other pages\t${SITE}/en-US/shop\tMpillow`,
-      `Same title as other pages\t${SITE}/zh-CN/shop\tMpillow`,
+      `Title longer than 65 characters\t${SITE}/en-sg/shop\t70 characters`,
+      `Same title as other pages\t${SITE}/en-sg/shop\tMpillow`,
+      `Same title as other pages\t${SITE}/zh-sg/shop\tMpillow`,
       `Bing: Page not found or refused (4xx)\t${SITE}/old`,
-      `Could not check\t${SITE}/en-US/x\tfetch failed`,
+      `Could not check\t${SITE}/en-sg/x\tfetch failed`,
     ]);
   });
 });

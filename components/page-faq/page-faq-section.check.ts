@@ -47,7 +47,7 @@ assert.match(html, /mp-config/);
 assert.match(html, /cervical and an ergonomic/);
 assert.match(html, /tech neck strain/);
 
-assert.match(html, /href="\/en-US\/faq"/);
+assert.match(html, /href="\/en-sg\/faq"/);
 assert.match(html, /View all FAQs/);
 
 const zhItems = homeEn.items.map((item, i) => ({
@@ -65,7 +65,7 @@ const zhHtml = renderToStaticMarkup(
 );
 assert.match(zhHtml, /什么是 Mpillow？/);
 assert.match(zhHtml, /查看全部常见问题/);
-assert.match(zhHtml, /href="\/zh-CN\/faq"/);
+assert.match(zhHtml, /href="\/zh-sg\/faq"/);
 assert.doesNotMatch(zhHtml, /What is Mpillow\?/);
 
 async function main() {

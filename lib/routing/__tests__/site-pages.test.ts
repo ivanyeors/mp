@@ -17,17 +17,17 @@ function pagesOnDisk(dir = APP): string[] {
 
 describe("the site's pages", () => {
   const onDisk = pagesOnDisk();
-  const forCustomers = onDisk.filter((r) => !NOT_FOR_CUSTOMERS.some((n) => r === n || r.startsWith(`${n}/`)));
+  const forCustomers = onDisk.filter((r) => r !== "/[...rest]" && !NOT_FOR_CUSTOMERS.some((n) => r === n || r.startsWith(`${n}/`)));
 
   it("are every page under app/[lang] that is not the Admin Panel's", () => {
     expect([...SITE_PAGES].sort()).toEqual(forCustomers.sort());
   });
 
   it("match a path with or without its locale, a dynamic segment by any one segment", () => {
-    for (const p of ["/", "/en-US", "/zh-CN/shop", "/shop/", "/en-US/shop/fibrecool-cover", "/blog/sleep-tips", "/faq", "/account/orders/MP1042"]) {
+    for (const p of ["/", "/en-sg", "/zh-sg/shop", "/shop/", "/en-sg/shop/fibrecool-cover", "/blog/sleep-tips", "/faq", "/account/orders/MP1042"]) {
       expect(isSitePage(p), p).toBe(true);
     }
-    for (const p of ["/nope", "/shop/a/b", "/en-US/settings/campaigns", "/settings", "/page-builder-preview", "/r/review", "/api/email/unsubscribe", "/favicon.ico"]) {
+    for (const p of ["/nope", "/shop/a/b", "/en-sg/settings/campaigns", "/settings", "/page-builder-preview", "/r/review", "/api/email/unsubscribe", "/favicon.ico"]) {
       expect(isSitePage(p), p).toBe(false);
     }
   });

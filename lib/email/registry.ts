@@ -682,7 +682,7 @@ export const EMAIL_REGISTRY: readonly EmailCase[] = [
         inviterEmail: f === "hostile" ? HOSTILE : "sg@mpillow.com",
         invitedEmail: f === "hostile" ? HOSTILE : "jess@example.com",
         roleName: f === "hostile" ? HOSTILE : "Fulfilment",
-        signInUrl: `${getSiteOrigin()}/en-US/account/login?next=%2Fen-US%2Fsettings`,
+        signInUrl: `${getSiteOrigin()}/en-sg/account/login?next=%2Fen-sg%2Fsettings`,
       }),
   },
 

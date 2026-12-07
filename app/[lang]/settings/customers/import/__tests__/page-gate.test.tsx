@@ -25,7 +25,7 @@ vi.mock("@/lib/ecommerce/admin/customers", () => ({
   listAdminCustomers: vi.fn(async () => ({ ok: true, rows: [], total: 0, page: 1, limit: 20 })),
 }));
 vi.mock("next/navigation", () => ({
-  usePathname: () => "/en-US/settings/customers",
+  usePathname: () => "/en-sg/settings/customers",
   useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }),
 }));
 

@@ -20,9 +20,9 @@ describe("Meta testers guide", () => {
 
   it("links to the Telegram tab with the locale", () => {
     const html = renderToStaticMarkup(
-      createElement(DocArticle, { sections, to: (href: string) => `/en-US${href}` }),
+      createElement(DocArticle, { sections, to: (href: string) => `/en-sg${href}` }),
     );
     expect(html).toContain('href="#accept"');
-    expect(html).toContain('href="/en-US/settings/users?tab=telegram"');
+    expect(html).toContain('href="/en-sg/settings/users?tab=telegram"');
   });
 });

@@ -16,11 +16,11 @@ import {
 } from "@/components/ui/dialog";
 import { OverlayDismissButton } from "@/components/ui/overlay-dismiss";
 import { OPEN_BOOK_APPOINTMENT_EVENT } from "@/lib/book-appointment";
-import { DEFAULT_LOCALE, isSupportedLocale } from "@/lib/i18n/locales";
+import { localeSegment } from "@/lib/i18n/locales";
 import { useI18n } from "@/lib/i18n/use-i18n";
 
 export function BookAppointmentOverlay() {
-  const { m } = useI18n();
+  const { m, locale: lang } = useI18n();
   const router = useRouter();
   const pathname = usePathname();
   const [open, setOpen] = React.useState(false);
@@ -31,8 +31,6 @@ export function BookAppointmentOverlay() {
     return () => window.removeEventListener(OPEN_BOOK_APPOINTMENT_EVENT, onOpen);
   }, []);
 
-  const seg = pathname?.split("/")[1] ?? "";
-  const lang = isSupportedLocale(seg) ? seg : DEFAULT_LOCALE;
   const t = m.slides.bookAppointment;
 
   if (isPageBuilderPreviewRoute(stripLocale(pathname ?? "/"))) return null;
@@ -48,7 +46,7 @@ export function BookAppointmentOverlay() {
           lang={lang}
           onSelect={(type) => {
             setOpen(false);
-            router.push(`/${lang}/appointments?type=${type}`);
+            router.push(`/${localeSegment(lang)}/appointments?type=${type}`);
           }}
         />
         <DialogClose asChild>

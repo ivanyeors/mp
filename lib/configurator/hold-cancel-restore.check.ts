@@ -113,6 +113,6 @@ assert.match(bolster, /if \(holdCancelled && draft\.responseId\)/);
 assert.match(bolster, /removeItem\(CONFIG_SESSION_KEY\)/);
 assert.doesNotMatch(bolster, /setConfigSessionId\(null\)/);
 
-assert.match(holdRoute, /cancelUrl:\s*`\$\{origin\}\$\{cancelPath\}\?hold_cancelled=1`/);
+assert.match(holdRoute, /cancelUrl:\s*`\$\{origin\}\$\{withLocale\(cancelPath, returnLocale\)\}\?hold_cancelled=1`/);
 
 console.log("hold-cancel-restore.check.ts: ok");

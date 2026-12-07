@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-let pathname = "/en-US";
+let pathname = "/en-sg";
 vi.mock("next/navigation", () => ({ usePathname: () => pathname }));
 vi.mock("next/link", () => ({
   default: ({ href, children, ...rest }: { href: string; children: React.ReactNode }) => (
@@ -21,7 +21,7 @@ const { AnalyticsNoticeBar } = await import("../analytics-notice-bar");
 let root: Root | null = null;
 let host: HTMLDivElement;
 beforeEach(() => {
-  pathname = "/en-US";
+  pathname = "/en-sg";
   localStorage.clear();
   host = document.createElement("div");
   document.body.append(host);
@@ -68,7 +68,7 @@ describe("AnalyticsNoticeBar", () => {
     gotIt();
     expect(bar()).toBeNull();
     expect(localStorage.getItem("mp_analytics_notice_ok")).toBe("1");
-    pathname = "/en-US/shop";
+    pathname = "/en-sg/shop";
     render();
     expect(bar()).toBeNull();
   });
@@ -80,10 +80,10 @@ describe("AnalyticsNoticeBar", () => {
   });
 
   it("is never shown on admin pages", () => {
-    pathname = "/en-US/settings/orders";
+    pathname = "/en-sg/settings/orders";
     render();
     expect(bar()).toBeNull();
-    pathname = "/en-US";
+    pathname = "/en-sg";
     render();
     expect(bar()).not.toBeNull();
   });
@@ -94,7 +94,7 @@ describe("AnalyticsNoticeBar", () => {
     expect(bar()).not.toBeNull();
     gotIt();
     expect(bar()).toBeNull();
-    pathname = "/en-US/shop";
+    pathname = "/en-sg/shop";
     render();
     expect(bar()).toBeNull();
   });

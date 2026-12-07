@@ -5,7 +5,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CategoryRow, FaqInitialData, ItemRow } from "../faq-client";
 
-vi.mock("next/navigation", () => ({ usePathname: () => "/en-US/settings/faq" }));
+vi.mock("next/navigation", () => ({ usePathname: () => "/en-sg/settings/faq" }));
 vi.mock("@/components/settings/page-faqs-panel", () => ({ PageFaqsPanel: () => null }));
 
 const { default: SettingsFaqPage } = await import("../faq-client");

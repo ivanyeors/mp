@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import "@/components/block-editor/__tests__/dom";
 
 vi.mock("next/navigation", () => ({
-  usePathname: () => "/en-US/settings/customers/c1",
+  usePathname: () => "/en-sg/settings/customers/c1",
 }));
 
 const { JourneyComposer } = await import("../[id]/journey-composer");

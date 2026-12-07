@@ -34,7 +34,7 @@ vi.mock("@/lib/points/order", () => ({ readOrderPoints: async () => null }));
 vi.mock("@/lib/staff-orders/link", () => ({ loadPayLinkRow: async () => null }));
 vi.mock("next/navigation", () => ({
   useParams: () => ({ id: ORDER_ID }),
-  usePathname: () => "/en-US/settings/orders",
+  usePathname: () => "/en-sg/settings/orders",
   useRouter: () => ({ push: vi.fn() }),
 }));
 vi.mock("@/app/[lang]/settings/orders/[id]/easyship-fulfilment", () => ({ EasyshipFulfilment: () => null }));

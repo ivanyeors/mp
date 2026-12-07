@@ -4,7 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const nav = vi.hoisted(() => {
-  let entries = ["/en-US/blog"];
+  let entries = ["/en-sg/blog"];
   const listeners = new Set<() => void>();
   const notify = () => listeners.forEach((l) => l());
   return {
@@ -47,7 +47,7 @@ import { BlogFilters } from "../blog-filters";
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 let root: Root | null = null;
-function mount(url = "/en-US/blog") {
+function mount(url = "/en-sg/blog") {
   nav.reset(url);
   const host = document.createElement("div");
   document.body.append(host);
@@ -85,36 +85,36 @@ describe("BlogFilters", () => {
     expect(nav.push).not.toHaveBeenCalled();
     wait(1);
     expect(nav.push).toHaveBeenCalledTimes(1);
-    expect(nav.current()).toBe("/en-US/blog?q=neck");
+    expect(nav.current()).toBe("/en-sg/blog?q=neck");
   });
 
   it("does not push on load when the URL already holds the search", () => {
-    mount("/en-US/blog?q=neck");
+    mount("/en-sg/blog?q=neck");
     expect(input().value).toBe("neck");
     wait(1000);
     expect(nav.push).not.toHaveBeenCalled();
   });
 
   it("drops ?q= when the box is cleared", () => {
-    mount("/en-US/blog?label=Sleep&q=neck");
+    mount("/en-sg/blog?label=Sleep&q=neck");
     type("");
     wait(300);
-    expect(nav.current()).toBe("/en-US/blog?label=Sleep");
+    expect(nav.current()).toBe("/en-sg/blog?label=Sleep");
   });
 
   it("lets browser Back leave a search, and the box follows the URL", () => {
     mount();
     type("neck");
     wait(300);
-    expect(nav.current()).toBe("/en-US/blog?q=neck");
+    expect(nav.current()).toBe("/en-sg/blog?q=neck");
 
     act(() => nav.back());
     wait(1000);
-    expect(nav.current()).toBe("/en-US/blog");
+    expect(nav.current()).toBe("/en-sg/blog");
     expect(nav.push).toHaveBeenCalledTimes(1);
     expect(input().value).toBe("");
 
-    act(() => nav.push("/en-US/blog?q=neck"));
+    act(() => nav.push("/en-sg/blog?q=neck"));
     expect(input().value).toBe("neck");
   });
 
@@ -128,7 +128,7 @@ describe("BlogFilters", () => {
     act(() => nav.push(held[0]));
     expect(input().value).toBe("necks");
     wait(300);
-    expect(nav.current()).toBe("/en-US/blog?q=necks");
+    expect(nav.current()).toBe("/en-sg/blog?q=necks");
   });
 
   function holdPushes() {
@@ -158,7 +158,7 @@ describe("BlogFilters", () => {
   });
 
   it("keeps an edit back to the URL's own search when the longer search it pushed earlier lands late", () => {
-    mount("/en-US/blog?q=sleep");
+    mount("/en-sg/blog?q=sleep");
     const slow = holdPushes();
     type("sleepy");
     wait(300);
@@ -177,7 +177,7 @@ describe("BlogFilters", () => {
     type("neck");
     wait(300);
     nav.push.mockRestore();
-    act(() => nav.push("/en-US/blog?q=pillow"));
+    act(() => nav.push("/en-sg/blog?q=pillow"));
     expect(input().value).toBe("pillow");
   });
 
@@ -190,7 +190,7 @@ describe("BlogFilters", () => {
     expect(input().value).toBe("");
     wait(1000);
     expect(nav.push).toHaveBeenCalledTimes(1);
-    expect(nav.current()).toBe("/en-US/blog");
+    expect(nav.current()).toBe("/en-sg/blog");
     expect(input().value).toBe("");
   });
 
@@ -204,6 +204,6 @@ describe("BlogFilters", () => {
 
     act(() => label("Sleep").click());
     wait(1000);
-    expect(nav.current()).toBe("/en-US/blog?q=neck");
+    expect(nav.current()).toBe("/en-sg/blog?q=neck");
   });
 });

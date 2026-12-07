@@ -1,7 +1,7 @@
-import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 
 import type { ButtonStyle, RenderElement } from "@/lib/page-builder/elements";
+import { SiteLink } from "@/components/ui/site-link";
 import { cn } from "@/lib/utils";
 
 export type ElementLook = "banner" | "column";
@@ -92,9 +92,9 @@ function ElementButton({ button, look }: { button: RenderButton; look: ElementLo
   );
   if (button.url.startsWith("/")) {
     return (
-      <Link href={button.url} className={className} data-section-element="button">
+      <SiteLink href={button.url} className={className} data-section-element="button">
         {body}
-      </Link>
+      </SiteLink>
     );
   }
   return (

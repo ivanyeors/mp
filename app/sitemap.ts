@@ -3,6 +3,7 @@ import { getBlogPostsFromDb } from "@/lib/blogs";
 import { DEFAULT_LOCALE, SUPPORTED_LOCALES } from "@/lib/i18n/locales";
 import { localeAlternates, localeUrl } from "@/lib/seo/locale-url";
 import { ENGLISH_ONLY_PAGE_META } from "@/lib/seo/page-meta";
+import { EXPLORE_PATH } from "@/lib/routing/explore-route";
 import type { MetadataRoute } from "next";
 
 export const revalidate = 3600;
@@ -56,7 +57,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     ...entries("/appointments?type=customisation", { changeFrequency: "monthly", priority: 0.6 }),
     ...entries("/our-partners", { changeFrequency: "monthly", priority: 0.3 }),
     ...entries("/faq", { changeFrequency: "monthly", priority: 0.3 }),
-    ...Object.values(ENGLISH_ONLY_PAGE_META).flatMap(({ path }) =>
+    ...Object.values(ENGLISH_ONLY_PAGE_META).filter(({ path }) => path !== EXPLORE_PATH).flatMap(({ path }) =>
       entries(path, { changeFrequency: "monthly", priority: 0.3, locales: [DEFAULT_LOCALE] }),
     ),
   ];

@@ -7,7 +7,7 @@ import type { LoadedProduct } from "../product-editor-client";
 
 vi.mock("next/navigation", () => ({
   useParams: () => ({ lang: "en-US", id: "p1" }),
-  usePathname: () => "/en-US/settings/products/p1",
+  usePathname: () => "/en-sg/settings/products/p1",
   useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: () => {} }),
 }));
 vi.mock("sonner", () => ({ toast: { message: vi.fn(), error: vi.fn(), success: vi.fn() } }));

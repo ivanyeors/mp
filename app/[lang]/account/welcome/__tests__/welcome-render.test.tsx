@@ -6,7 +6,7 @@ import { selectWelcomeState, type WelcomeInput } from "@/lib/customer-migration/
 import type { WelcomePageData } from "@/lib/customer-migration/welcome-page";
 
 vi.mock("next/navigation", () => ({
-  usePathname: () => "/en-US/account/welcome",
+  usePathname: () => "/en-sg/account/welcome",
   useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
 }));
 
@@ -55,7 +55,7 @@ describe("signed in as another Customer", () => {
     expect(html).not.toMatch(/voucher/i);
     expect(html).toContain("Use another account");
     expect(html).toContain(
-      `action="/auth/signout?next=${encodeURIComponent(`/en-US/account/welcome?c=${TOKEN}`)}"`,
+      `action="/auth/signout?next=${encodeURIComponent(`/en-sg/account/welcome?c=${TOKEN}`)}"`,
     );
     expect(html).toContain('method="post"');
   });
@@ -79,9 +79,9 @@ describe("signed in", () => {
     const html = page({ session: { customerId: "c-jane", email: "jane@x.test" } }, account);
     expect(html).toContain("S$10 in points is in your account");
     expect(html).toContain("We&#x27;ve added 1,000 points. Use them on any shop order, up to half the price.");
-    expect(html).toContain('href="/en-US/shop"');
+    expect(html).toContain('href="/en-sg/shop"');
     expect(html).toContain("can&#x27;t be used on custom pillows, and points used are not refunded");
-    expect(html).toContain('href="/en-US/points"');
+    expect(html).toContain('href="/en-sg/points"');
     expect(html).not.toMatch(/voucher|shopify/i);
   });
 
@@ -97,7 +97,7 @@ describe("signed in", () => {
   it("says what the account does, the imported address first", () => {
     const html = page({ session: { customerId: "c-jane", email: "jane@x.test" } }, account);
     expect(html).toContain("Your delivery address is already saved.");
-    for (const href of ["/en-US/account/addresses", "/en-US/account/orders", "/en-US/appointments?type=readjustment", "/en-US/results"]) {
+    for (const href of ["/en-sg/account/addresses", "/en-sg/account/orders", "/en-sg/appointments?type=readjustment", "/en-sg/results"]) {
       expect(html).toContain(`href="${href}"`);
     }
     expect(html).toContain("Returns");

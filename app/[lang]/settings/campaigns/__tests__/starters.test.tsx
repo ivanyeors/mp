@@ -52,7 +52,7 @@ const actions = vi.hoisted(() => ({
 }));
 vi.mock("../actions", () => actions);
 vi.mock("next/navigation", () => ({
-  usePathname: () => "/en-US/settings/campaigns/new",
+  usePathname: () => "/en-sg/settings/campaigns/new",
   useRouter: () => router,
 }));
 
@@ -319,7 +319,7 @@ describe("the Start panel", () => {
     ]);
     await click(list.querySelectorAll("button")[1]);
     expect(actions.duplicateCampaign).toHaveBeenCalledWith("c1");
-    expect(router.push).toHaveBeenCalledWith("/en-US/settings/campaigns/c-new");
+    expect(router.push).toHaveBeenCalledWith("/en-sg/settings/campaigns/c-new");
     expect(actions.saveCampaign).not.toHaveBeenCalled();
   });
 

@@ -20,12 +20,12 @@ export const PAGE_META = {
   },
   shop: {
     "en-US": {
-      title: "Shop | Mpillow Singapore",
+      title: "Shop pillow cases, covers and accessories",
       description:
         "Shop Mpillow pillow cases, covers and sleep accessories, made to fit your custom cervical pillow and Mbolster. Order online with delivery from Singapore.",
     },
     "zh-CN": {
-      title: "商店 | Mpillow Singapore",
+      title: "商店",
       description:
         "选购 Mpillow 枕套、枕头外套与睡眠配件，专为搭配您的定制颈椎枕和 Mbolster 支撑抱枕而设计。多种面料与尺寸可选，可在线下单并从新加坡配送到家，让整套睡眠配置更舒适，也更容易清洗和打理。新加坡本地与海外顾客均可下单。",
     },
@@ -113,9 +113,9 @@ export const ENGLISH_ONLY_PAGE_META = {
   },
   explore: {
     path: "/explore",
-    title: "Our new home opens 31 December",
+    title: "Our new home opens 15 December",
     description:
-      "Mpillow's new website opens at 23:59 on 31 December 2026, Singapore time. Sign in or create your account early and claim welcome points while they last.",
+      "Mpillow's new website opens at 23:59 on 15 December 2026, Singapore time. Sign in or create your account early and claim welcome points while they last.",
   },
   points: {
     path: "/points",

@@ -140,8 +140,8 @@ function fakeBing(links: Record<string, { Url: string; AnchorText: string }[][]>
   return { client, calls };
 }
 
-const GUIDE = "https://www.mpillow.com/en-US/guides/neck-pain";
-const SHOP = "https://www.mpillow.com/en-US/shop";
+const GUIDE = "https://www.mpillow.com/en-sg/guides/neck-pain";
+const SHOP = "https://www.mpillow.com/en-sg/shop";
 
 describe("the weekly Bing pull", () => {
   it("follows every page of linked pages and of each page's links, and stores each link once", async () => {
@@ -187,7 +187,7 @@ describe("the weekly Bing pull", () => {
     const { client } = fakeBing({
       [GUIDE]: [
         [
-          { Url: "https://www.mpillow.com/en-US/shop", AnchorText: "shop" },
+          { Url: "https://www.mpillow.com/en-sg/shop", AnchorText: "shop" },
           { Url: "https://checkout.stripe.com/c/pay/x", AnchorText: "" },
           { Url: "https://chatgpt.com/share/abc", AnchorText: "" },
           { Url: "https://blog.example.sg/sleep", AnchorText: "guide" },

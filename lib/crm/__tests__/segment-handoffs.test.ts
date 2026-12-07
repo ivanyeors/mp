@@ -7,23 +7,23 @@ const REVIEW = { id: "5e000000-0000-4000-8000-000000000002", name: "Old region",
 
 describe("segmentCampaignHref", () => {
   it("opens a new campaign sent to the Segment", () => {
-    expect(segmentCampaignHref("/en-US/settings/campaigns/new", LIVE)).toBe(
-      `/en-US/settings/campaigns/new?segment=${LIVE.id}`,
+    expect(segmentCampaignHref("/en-sg/settings/campaigns/new", LIVE)).toBe(
+      `/en-sg/settings/campaigns/new?segment=${LIVE.id}`,
     );
   });
 
   it("offers nothing without campaigns, or for a Segment that needs review", () => {
     expect(segmentCampaignHref(undefined, LIVE)).toBeNull();
-    expect(segmentCampaignHref("/en-US/settings/campaigns/new", REVIEW)).toBeNull();
+    expect(segmentCampaignHref("/en-sg/settings/campaigns/new", REVIEW)).toBeNull();
   });
 });
 
 describe("segmentHref", () => {
   it("is the list with the Segment's filters, or the bare list without any", () => {
-    expect(segmentHref("/en-US/settings/customers", { bought: "premium", last_order: "over:12" })).toBe(
-      "/en-US/settings/customers?bought=premium&last_order=over%3A12",
+    expect(segmentHref("/en-sg/settings/customers", { bought: "premium", last_order: "over:12" })).toBe(
+      "/en-sg/settings/customers?bought=premium&last_order=over%3A12",
     );
-    expect(segmentHref("/en-US/settings/customers", {})).toBe("/en-US/settings/customers");
+    expect(segmentHref("/en-sg/settings/customers", {})).toBe("/en-sg/settings/customers");
   });
 });
 

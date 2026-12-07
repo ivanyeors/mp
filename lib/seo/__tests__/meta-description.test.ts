@@ -10,7 +10,7 @@ describe("meta description", () => {
 
   it("falls back to the answer lede, then the body, as plain text within the limit", () => {
     expect(resolveMetaDescription({ description: "", seo_answer: "A **direct** answer.", body: "Body" })).toBe("A direct answer.");
-    const body = "## Why it matters\n\nA [bolster](/en-US/shop/mbolster) keeps your *hips* level.\n\n![hero](x.jpg)\n\n- Supports the knee\n- Stops rolling";
+    const body = "## Why it matters\n\nA [bolster](/en-sg/shop/mbolster) keeps your *hips* level.\n\n![hero](x.jpg)\n\n- Supports the knee\n- Stops rolling";
     expect(resolveMetaDescription({ description: "", body })).toBe("A bolster keeps your hips level. Supports the knee Stops rolling");
   });
 

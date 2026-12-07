@@ -73,22 +73,22 @@ describe("proxy", () => {
   };
   const [from, into] = merged[0];
 
-  it("308s a merged post to the post that absorbed it, in the same locale", async () => {
-    for (const lang of ["en-US", "zh-CN"]) {
-      const res = await run(`/${lang}/blog/${from}`);
-      expect(res.status).toBe(308);
-      expect(new URL(res.headers.get("location")!).pathname).toBe(`/${lang}/blog/${into}`);
+  it("301s a merged post to the post that absorbed it, in the same locale and in one hop from an old prefix", async () => {
+    for (const [prefix, segment] of [["en-sg", "en-sg"], ["zh-sg", "zh-sg"], ["en-US", "en-sg"], ["zh-CN", "zh-sg"]]) {
+      const res = await run(`/${prefix}/blog/${from}`);
+      expect(res.status).toBe(301);
+      expect(new URL(res.headers.get("location")!).pathname).toBe(`/${segment}/blog/${into}`);
     }
   });
 
   it("answers a retired post with 410 Gone", async () => {
-    const res = await run(`/en-US/blog/${[...RETIRED_BLOG_SLUGS][0]}`);
+    const res = await run(`/en-sg/blog/${[...RETIRED_BLOG_SLUGS][0]}`);
     expect(res.status).toBe(410);
-    expect(await res.text()).toContain('href="/en-US/blog"');
+    expect(await res.text()).toContain('href="/en-sg/blog"');
   });
 
   it("lets live posts and malformed slugs through", async () => {
-    expect((await run("/en-US/blog/the-complete-guide-to-choosing-the-right-bolster-in-singapore")).status).toBe(200);
-    expect((await run("/en-US/blog/%E0%A4%A")).status).toBe(200);
+    expect((await run("/en-sg/blog/the-complete-guide-to-choosing-the-right-bolster-in-singapore")).status).toBe(200);
+    expect((await run("/en-sg/blog/%E0%A4%A")).status).toBe(200);
   });
 });

@@ -67,11 +67,11 @@ describe("createGscClient.inspectUrl", () => {
       },
     );
 
-    expect(await client.inspectUrl("https://www.mpillow.com/en-US/shop")).toEqual(indexed);
+    expect(await client.inspectUrl("https://www.mpillow.com/en-sg/shop")).toEqual(indexed);
     expect(calls).toEqual([
       {
         url: "https://searchconsole.googleapis.com/v1/urlInspection/index:inspect",
-        body: { inspectionUrl: "https://www.mpillow.com/en-US/shop", siteUrl: SITE },
+        body: { inspectionUrl: "https://www.mpillow.com/en-sg/shop", siteUrl: SITE },
         auth: "Bearer token",
       },
     ]);

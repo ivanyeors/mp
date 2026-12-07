@@ -11,8 +11,8 @@ const as = (...keys: Permission[]) => ({ permissions: new Set<Permission>(keys) 
 describe("segmentOptions", () => {
   it("links each Segment to the Customers list with its filters", () => {
     expect(segmentOptions(SEGMENTS, as("campaigns", "customers"), "en-US")).toEqual([
-      { id: "s1", name: "Premium, lapsed", customersHref: "/en-US/settings/customers?bought=premium&last_order=over%3A12" },
-      { id: "s2", name: "Everyone", customersHref: "/en-US/settings/customers" },
+      { id: "s1", name: "Premium, lapsed", customersHref: "/en-sg/settings/customers?bought=premium&last_order=over%3A12" },
+      { id: "s2", name: "Everyone", customersHref: "/en-sg/settings/customers" },
     ]);
   });
 

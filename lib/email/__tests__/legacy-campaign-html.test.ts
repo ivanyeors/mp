@@ -9,7 +9,7 @@ import { EMPTY_CAMPAIGN_DRAFT, FIRST_CAMPAIGN_DRAFT, type CampaignDraft } from "
 import type { RenderedEmail } from "../types";
 
 const ORIGIN = "https://custom.mpillow.com";
-const UNSUB = `${ORIGIN}/en-US/unsubscribe?u=0f8fad5b-d9cb-469f-a165-70867728950e&t=abc`;
+const UNSUB = `${ORIGIN}/en-sg/unsubscribe?u=0f8fad5b-d9cb-469f-a165-70867728950e&t=abc`;
 
 const legacy = (over: Partial<CampaignDraft> = {}): CampaignDraft => ({ ...FIRST_CAMPAIGN_DRAFT, ...over });
 
@@ -18,7 +18,7 @@ const send = (c: CampaignDraft, p: { firstName: string | null; locale?: "en-US" 
 
 const CASES: [name: string, render: () => RenderedEmail][] = [
   ["first-campaign.preview", () => renderCampaignPreview(legacy(), { origin: ORIGIN, firstName: "Ivan" })],
-  ["first-campaign.send-claim-link", () => send(legacy(), { firstName: "Ann", locale: "zh-CN", claimUrl: `${ORIGIN}/zh-CN/account/welcome?c=abc` })],
+  ["first-campaign.send-claim-link", () => send(legacy(), { firstName: "Ann", locale: "zh-CN", claimUrl: `${ORIGIN}/zh-sg/account/welcome?c=abc` })],
   ["first-campaign.send-account", () => send(legacy(), { firstName: null })],
   [
     "link-button.no-greeting",
@@ -28,8 +28,8 @@ const CASES: [name: string, render: () => RenderedEmail][] = [
           subject: "December & the covers",
           preheader: null,
           greeting: false,
-          body: "Our covers are back.\nIn every size.\n\n## Care\n- Wash cold\n- Dry flat\n\nRead https://custom.mpillow.com/en-US/faq, or https://instagram.com/mpillow.",
-          button: { target: "url", label: "Shop the covers", url: "https://custom.mpillow.com/en-US/shop" },
+          body: "Our covers are back.\nIn every size.\n\n## Care\n- Wash cold\n- Dry flat\n\nRead https://custom.mpillow.com/en-sg/faq, or https://instagram.com/mpillow.",
+          button: { target: "url", label: "Shop the covers", url: "https://custom.mpillow.com/en-sg/shop" },
         }),
         { firstName: "Bea" },
       ),
