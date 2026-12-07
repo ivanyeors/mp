@@ -39,23 +39,39 @@ export function regionGroups(codes: readonly string[]): RegionGroup[] {
   })).filter((g) => g.codes.length > 0);
 }
 
-export type Frame = { x: number; y: number; scale: number };
+export type Frame = { cx: number; cy: number; scale: number };
 
 const PADDING = 9;
 const MAX_SCALE = 2.4;
+const WORLD: Frame = { cx: WORLD_GRID.cols / 2, cy: WORLD_GRID.rows / 2, scale: 1 };
 
 export function frameFor(codes: readonly string[]): Frame {
   const points = codes.map((c) => COUNTRY_POINT[c]).filter((p): p is readonly [number, number] => Boolean(p));
-  if (points.length === 0) return { x: 0, y: 0, scale: 1 };
+  if (points.length === 0) return WORLD;
   const xs = points.map((p) => p[0]);
   const ys = points.map((p) => p[1]);
   const width = Math.max(...xs) - Math.min(...xs) + PADDING * 2;
   const height = Math.max(...ys) - Math.min(...ys) + PADDING * 2;
-  const scale = Math.max(1, Math.min(MAX_SCALE, WORLD_GRID.cols / width, WORLD_GRID.rows / height));
-  const cx = (Math.max(...xs) + Math.min(...xs)) / 2;
-  const cy = (Math.max(...ys) + Math.min(...ys)) / 2;
-  const clamp = (v: number, size: number) => Math.min(0, Math.max(size - size * scale, size / 2 - v * scale));
-  return { x: clamp(cx, WORLD_GRID.cols), y: clamp(cy, WORLD_GRID.rows), scale };
+  return {
+    cx: (Math.max(...xs) + Math.min(...xs)) / 2,
+    cy: (Math.max(...ys) + Math.min(...ys)) / 2,
+    scale: Math.max(1, Math.min(MAX_SCALE, WORLD_GRID.cols / width, WORLD_GRID.rows / height)),
+  };
+}
+
+export const ZOOM_STEPS = [0.6, 1, 1.6, 2.5, 4] as const;
+export const ZOOM_HOME = 1;
+
+export type View = { x: number; y: number; scale: number };
+
+export function viewOf(frame: Frame, zoom: number, pan: { x: number; y: number }): View {
+  const scale = frame.scale * zoom;
+  return { x: WORLD_GRID.cols / 2 - frame.cx * scale + pan.x, y: WORLD_GRID.rows / 2 - frame.cy * scale + pan.y, scale };
+}
+
+export function wrapPan(x: number, scale: number): number {
+  const world = WORLD_GRID.cols * scale;
+  return x - Math.round(x / world) * world;
 }
 
 export function dotPath(dots: readonly number[]): string {

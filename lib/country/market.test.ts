@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { WORLD_GRID } from "@/lib/geo/world-dots";
-import { dotPath, flagEmoji, frameFor, isCountryCode, marketFor, regionGroups } from "./market";
+import { dotPath, flagEmoji, frameFor, isCountryCode, marketFor, regionGroups, viewOf, wrapPan } from "./market";
 
 describe("what choosing a country sets", () => {
   it("gives China Chinese and yuan, Malaysia ringgit, Singapore its own dollar, and everyone else English and US dollars", () => {
@@ -32,18 +32,33 @@ describe("the regions a visitor steps through", () => {
 });
 
 describe("the part of the map a region shows", () => {
-  it("zooms in on its countries and never slides past the map's edge", () => {
-    for (const codes of [["SG", "MY"], ["US", "CA"], ["NZ"], ["SG", "US", "GB", "AU"]]) {
-      const { x, y, scale } = frameFor(codes);
-      expect(scale).toBeGreaterThanOrEqual(1);
-      expect(scale).toBeLessThanOrEqual(2.4);
-      expect(x).toBeLessThanOrEqual(0);
-      expect(y).toBeLessThanOrEqual(0);
-      expect(x).toBeGreaterThanOrEqual(WORLD_GRID.cols * (1 - scale));
-      expect(y).toBeGreaterThanOrEqual(WORLD_GRID.rows * (1 - scale));
+  it("centres on its countries and zooms in further when they sit closer together", () => {
+    const near = frameFor(["SG", "MY"]);
+    const far = frameFor(["SG", "US", "GB", "AU"]);
+    expect(near.scale).toBeGreaterThan(far.scale);
+    expect(near.scale).toBeLessThanOrEqual(2.4);
+    expect(far.scale).toBeGreaterThanOrEqual(1);
+    expect(frameFor(["ZZ"])).toEqual({ cx: WORLD_GRID.cols / 2, cy: WORLD_GRID.rows / 2, scale: 1 });
+  });
+
+  it("puts the region's centre in the middle of the canvas at any zoom, moved by the visitor's drag", () => {
+    const frame = frameFor(["SG", "MY"]);
+    for (const zoom of [0.6, 1, 4]) {
+      const view = viewOf(frame, zoom, { x: 0, y: 0 });
+      expect(view.x + frame.cx * view.scale).toBeCloseTo(WORLD_GRID.cols / 2);
+      expect(view.y + frame.cy * view.scale).toBeCloseTo(WORLD_GRID.rows / 2);
     }
-    expect(frameFor(["SG", "MY"]).scale).toBeGreaterThan(frameFor(["SG", "US", "GB", "AU"]).scale);
-    expect(frameFor(["ZZ"])).toEqual({ x: 0, y: 0, scale: 1 });
+    const dragged = viewOf(frame, 1, { x: 10, y: -4 });
+    const still = viewOf(frame, 1, { x: 0, y: 0 });
+    expect([dragged.x - still.x, dragged.y - still.y]).toEqual([10, -4]);
+  });
+
+  it("lets a drag go round the world for ever by bringing it back within one world", () => {
+    const world = WORLD_GRID.cols * 2;
+    expect(wrapPan(world + 5, 2)).toBeCloseTo(5);
+    expect(wrapPan(-world * 3 - 7, 2)).toBeCloseTo(-7);
+    expect(Math.abs(wrapPan(12345.6, 2))).toBeLessThanOrEqual(world / 2);
+    expect(wrapPan(3, 2)).toBe(3);
   });
 
   it("draws each dot as a zero-length stroke", () => {

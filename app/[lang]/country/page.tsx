@@ -40,12 +40,10 @@ export default async function CountryPage({ params, searchParams }: Props) {
   const names = Object.fromEntries(groups.flatMap((g) => g.codes).map((code) => [code, regionNames.of(code) ?? code]));
 
   return (
-    <main className="px-4 py-8 sm:py-12">
-      <header className="mx-auto mb-6 max-w-2xl text-center">
-        <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">{copy.title}</h1>
-        <p className="mt-3 text-muted-foreground">{copy.subtitle}</p>
-      </header>
+    <main>
       <CountryPicker
+        title={copy.title}
+        subtitle={copy.subtitle}
         groups={groups}
         names={names}
         current={isCountryCode(remembered) ? remembered.toUpperCase() : HOME_COUNTRY}

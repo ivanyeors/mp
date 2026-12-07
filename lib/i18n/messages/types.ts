@@ -545,6 +545,9 @@ export type Messages = {
     previousRegion: string;
     nextRegion: string;
     regionOf: string;
+    zoomIn: string;
+    zoomOut: string;
+    dragHint: string;
     current: string;
     language: string;
     back: string;
