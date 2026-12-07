@@ -16,13 +16,13 @@ const VISIT = "7a000000-0000-4000-8000-000000000001";
 describe("dropOffStepForPath", () => {
   it("asks on the configurators and checkout, in any locale", () => {
     expect(dropOffStepForPath("/mp-config")).toBe("configurator");
-    expect(dropOffStepForPath("/en-US/mp-basic")).toBe("configurator");
-    expect(dropOffStepForPath("/zh-CN/mbolster-config/")).toBe("configurator");
-    expect(dropOffStepForPath("/en-US/shop/checkout?step=2")).toBe("checkout");
+    expect(dropOffStepForPath("/en-sg/mp-basic")).toBe("configurator");
+    expect(dropOffStepForPath("/zh-sg/mbolster-config/")).toBe("configurator");
+    expect(dropOffStepForPath("/en-sg/shop/checkout?step=2")).toBe("checkout");
   });
 
   it("asks nowhere else: not the confirmation, not the Admin Panel", () => {
-    for (const path of ["/", "/en-US", "/en-US/shop", "/en-US/shop/checkout/confirmation", "/en-US/results/abc", "/en-US/settings/customers", "/en-US/mp-config-other"]) {
+    for (const path of ["/", "/en-sg", "/en-sg/shop", "/en-sg/shop/checkout/confirmation", "/en-sg/results/abc", "/en-sg/settings/customers", "/en-sg/mp-config-other"]) {
       expect(dropOffStepForPath(path), path).toBeNull();
     }
   });
@@ -71,7 +71,7 @@ describe("shuffledReasons", () => {
 });
 
 describe("SiteDropOffAnswerSchema", () => {
-  const ok = { step: "configurator", reason: "price", visitId: VISIT, visitorId: VISIT, path: "/en-US/mp-config" };
+  const ok = { step: "configurator", reason: "price", visitId: VISIT, visitorId: VISIT, path: "/en-sg/mp-config" };
 
   it("accepts an answer and drops text the answer does not take", () => {
     expect(SiteDropOffAnswerSchema.parse({ ...ok, text: "too much" }).text).toBeNull();

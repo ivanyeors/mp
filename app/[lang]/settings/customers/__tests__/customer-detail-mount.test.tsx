@@ -9,7 +9,7 @@ import "@/components/block-editor/__tests__/dom";
 
 vi.mock("next/navigation", () => ({
   useParams: () => ({ id: "c1" }),
-  usePathname: () => "/en-US/settings/customers/c1",
+  usePathname: () => "/en-sg/settings/customers/c1",
   useRouter: () => ({ push: () => {}, replace: () => {}, refresh: () => {} }),
 }));
 

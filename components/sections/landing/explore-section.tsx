@@ -6,6 +6,7 @@ import type { Messages } from "@/lib/i18n/messages/types";
 import type { Locale } from "@/lib/i18n/locales";
 import type { ExploreContent, LandingSection } from "@/lib/types/landing-sections";
 import { EXPLORE_PATH } from "@/lib/routing/explore-route";
+import { localeSegment } from "@/lib/i18n/locales";
 
 const EXPLORE_SCENERY = "/images/landing/explore-scenery.webp";
 
@@ -27,7 +28,7 @@ export function ExploreSection({ section, messages: m, locale }: ExploreSectionP
     <section className="relative">
       <div className="mx-auto w-full max-w-6xl px-4 py-6 md:py-8 lg:py-10">
         <Link
-          href={`/${locale}${EXPLORE_PATH}`}
+          href={`/${localeSegment(locale)}${EXPLORE_PATH}`}
           className="group relative block overflow-hidden rounded-2xl border bg-[#1b1d45] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
         >
           <div className="relative aspect-[16/10] overflow-hidden sm:absolute sm:inset-0 sm:aspect-auto">

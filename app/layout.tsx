@@ -24,8 +24,8 @@ import { GoogleAnalytics } from "@/components/seo/google-analytics";
 import { Haptics } from "@/components/haptics";
 import { RegisterSW } from "@/components/register-sw";
 import { SpeedInsights } from "@vercel/speed-insights/next";
-import { cookies } from "next/headers";
-import { DEFAULT_LOCALE, isSupportedLocale, LOCALE_COOKIE_NAME } from "@/lib/i18n/locales";
+import { cookies, headers } from "next/headers";
+import { DEFAULT_LOCALE, isSupportedLocale, LOCALE_COOKIE_NAME, LOCALE_HEADER_NAME, localeLangTag } from "@/lib/i18n/locales";
 import { APPLE_SPLASH_IMAGES } from "@/lib/apple-splash";
 import { getSiteOrigin } from "@/lib/site-url";
 import { DEFAULT_OG_IMAGE } from "@/lib/seo/metadata";
@@ -91,7 +91,8 @@ export default async function RootLayout({
 }>) {
   const cookieStore = await cookies();
   const cookieLocale = cookieStore.get(LOCALE_COOKIE_NAME)?.value;
-  const lang = isSupportedLocale(cookieLocale ?? "") ? cookieLocale : DEFAULT_LOCALE;
+  const pageLocale = (await headers()).get(LOCALE_HEADER_NAME) ?? cookieLocale ?? "";
+  const lang = localeLangTag(isSupportedLocale(pageLocale) ? pageLocale : DEFAULT_LOCALE);
   const isProd = process.env.NODE_ENV === "production";
   const slideInRows = await getPublishedSlideInRows();
 

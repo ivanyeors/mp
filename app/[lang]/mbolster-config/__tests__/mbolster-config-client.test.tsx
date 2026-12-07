@@ -7,7 +7,7 @@ import { byLabel, click, settle, typeField, until } from "@/components/block-edi
 import { holdCancelDraftKey } from "@/lib/configurator/hold-cancel-restore";
 
 vi.mock("next/navigation", () => ({
-  usePathname: () => "/en-US/mbolster-config",
+  usePathname: () => "/en-sg/mbolster-config",
   useRouter: () => ({ push: () => undefined, replace: () => undefined, refresh: () => undefined }),
 }));
 vi.mock("next/dynamic", () => ({
@@ -106,7 +106,7 @@ beforeEach(() => {
   holdShipping = false;
   window.localStorage.clear();
   window.sessionStorage.clear();
-  window.history.replaceState({}, "", "/en-US/mbolster-config");
+  window.history.replaceState({}, "", "/en-sg/mbolster-config");
   vi.stubGlobal(
     "fetch",
     vi.fn(async (input: string, init?: RequestInit) => {
@@ -190,7 +190,7 @@ const chooseCountry = async (code: string) => {
 
 const heightInput = () => host.querySelector<HTMLInputElement>('input[inputmode="decimal"]')!;
 const heightError = () =>
-  [...host.querySelectorAll("p.text-destructive")].find((p) => p.textContent === "Enter a height between 80 and 250 cm") ?? null;
+  [...host.querySelectorAll("p.text-destructive")].find((p) => p.textContent === "Enter a height between 31.5 and 98.42 in") ?? null;
 
 describe("MbolsterConfigClient preview shipping", () => {
   it("lists the methods for the country picked last when an earlier country's answer lands after it", async () => {
@@ -263,7 +263,7 @@ describe("MbolsterConfigClient preview shipping", () => {
 
 describe("MbolsterConfigClient staff assist mix", () => {
   const pairedFromPillow = () => {
-    window.history.replaceState({}, "", "/en-US/mbolster-config?paired=1");
+    window.history.replaceState({}, "", "/en-sg/mbolster-config?paired=1");
     window.sessionStorage.setItem(
       PAIRED_HANDOFF_KEY,
       JSON.stringify({

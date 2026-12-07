@@ -17,7 +17,7 @@ describe("post body", () => {
     expect(html).toContain('<h2 id="what-is-a-bolster" class="scroll-mt-24">');
     expect(html).toContain("{ 2 } bolsters &lt; 1 m apart");
     expect(html).toContain("<table>");
-    expect(html).toContain('href="/zh-CN/blog/x"');
+    expect(html).toContain('href="/zh-sg/blog/x"');
   });
 
   it("leaves external links alone", async () => {

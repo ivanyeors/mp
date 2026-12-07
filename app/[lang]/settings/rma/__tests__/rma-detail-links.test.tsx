@@ -60,18 +60,18 @@ beforeEach(() => {
 describe("Return detail hand-offs", () => {
   it("links the Customer and the Order for a role holding both", async () => {
     const html = await render("customers", "orders");
-    expect(html).toContain('href="/en-US/settings/customers/c-456"');
-    expect(html).toContain('href="/en-US/settings/orders/o-123"');
+    expect(html).toContain('href="/en-sg/settings/customers/c-456"');
+    expect(html).toContain('href="/en-sg/settings/orders/o-123"');
     expect(html).toContain("mei@example.com");
   });
 
   it("links only what the role can open", async () => {
     const ordersOnly = await render("orders");
     expect(ordersOnly).not.toContain("/settings/customers/");
-    expect(ordersOnly).toContain('href="/en-US/settings/orders/o-123"');
+    expect(ordersOnly).toContain('href="/en-sg/settings/orders/o-123"');
 
     const customersOnly = await render("customers");
-    expect(customersOnly).toContain('href="/en-US/settings/customers/c-456"');
+    expect(customersOnly).toContain('href="/en-sg/settings/customers/c-456"');
     expect(customersOnly).not.toContain("/settings/orders/o-123");
   });
 

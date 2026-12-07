@@ -9,7 +9,7 @@ import { buildCartMessages } from "@/lib/shop/cart-messages";
 import { settle } from "@/components/block-editor/__tests__/dom";
 
 vi.mock("next/navigation", () => ({
-  usePathname: () => "/en-US/shop/cart",
+  usePathname: () => "/en-sg/shop/cart",
   useRouter: () => ({ push: () => {}, replace: () => {}, refresh: () => {}, prefetch: () => {} }),
 }));
 vi.mock("@/lib/shop/currency-context", () => ({
@@ -102,8 +102,8 @@ function Popover() {
       applyCoupon={async () => {}}
       updateQuantity={cart.updateQuantity}
       removeItem={cart.removeItem}
-      shopHref="/en-US/shop"
-      checkoutHref="/en-US/shop/checkout"
+      shopHref="/en-sg/shop"
+      checkoutHref="/en-sg/shop/checkout"
     />
   );
 }

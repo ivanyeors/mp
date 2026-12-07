@@ -62,7 +62,7 @@ const { GET, POST, DELETE } = await import("@/app/[lang]/settings/product-builde
 
 const post = (body: unknown) =>
   POST(
-    new NextRequest("https://x.test/en-US/settings/product-builder/soft-body", {
+    new NextRequest("https://x.test/en-sg/settings/product-builder/soft-body", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),

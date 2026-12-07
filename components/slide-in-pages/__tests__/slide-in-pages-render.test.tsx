@@ -7,7 +7,7 @@ import { zhCN } from "@/lib/i18n/messages/zh-CN";
 import { SLIDE_IN_PAGE_KEYS, SLIDE_IN_PAGES } from "@/lib/slide-in-pages/pages";
 import { slideInSectionViews, type SlideInSectionRow } from "@/lib/slide-in-pages/sections";
 
-const nav = vi.hoisted(() => ({ pathname: "/en-US/page-builder-preview/basic-mpillow" }));
+const nav = vi.hoisted(() => ({ pathname: "/en-sg/page-builder-preview/basic-mpillow" }));
 vi.mock("next/navigation", () => ({
   usePathname: () => nav.pathname,
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
@@ -23,7 +23,7 @@ function row(partial: Partial<SlideInSectionRow> & Pick<SlideInSectionRow, "page
 
 describe("Preview mode for each sub page", () => {
   it.each(SLIDE_IN_PAGE_KEYS)("%s renders every section, selectable", (page) => {
-    nav.pathname = `/en-US/page-builder-preview/${page}`;
+    nav.pathname = `/en-sg/page-builder-preview/${page}`;
     const html = renderToString(<SlideInPagePreview page={page} views={slideInSectionViews(page, [], "draft")} />);
     expect(html).toContain('data-builder-section="header"');
     for (const section of SLIDE_IN_PAGES[page].sections) {
@@ -46,12 +46,12 @@ describe("Preview mode for each sub page", () => {
     ];
     const views = slideInSectionViews("premium-mpillow", rows, "draft");
 
-    nav.pathname = "/en-US/page-builder-preview/premium-mpillow";
+    nav.pathname = "/en-sg/page-builder-preview/premium-mpillow";
     const en = renderToString(<SlideInPagePreview page="premium-mpillow" views={views} />);
     expect(en).toContain(">Two-year warranty<");
     expect(en).toContain(">Premium, fitted<");
 
-    nav.pathname = "/zh-CN/page-builder-preview/premium-mpillow";
+    nav.pathname = "/zh-sg/page-builder-preview/premium-mpillow";
     const zh = renderToString(
       <I18nMessagesProvider locale="zh-CN" messages={zhCN}>
         <SlideInPagePreview page="premium-mpillow" views={views} />
@@ -63,7 +63,7 @@ describe("Preview mode for each sub page", () => {
   });
 
   it("marks a hidden section instead of dropping it", () => {
-    nav.pathname = "/en-US/page-builder-preview/basic-mpillow";
+    nav.pathname = "/en-sg/page-builder-preview/basic-mpillow";
     const views = slideInSectionViews(
       "basic-mpillow",
       [row({ page: "basic-mpillow", slug: "sizing-video", section_type: "video_section", position: 4, draft_visible: false })],
@@ -76,7 +76,7 @@ describe("Preview mode for each sub page", () => {
 
 describe("live sub pages", () => {
   it("leave out a hidden section and use a replaced image", () => {
-    nav.pathname = "/en-US";
+    nav.pathname = "/en-sg";
     const rows = [
       row({ page: "basic-mpillow", slug: "sizing-video", section_type: "video_section", visible: false, position: 4 }),
       row({ page: "basic-mpillow", slug: "hero", content: { media: { image: { src: "/replaced-hero.webp" } } } }),

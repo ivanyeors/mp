@@ -12,10 +12,10 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { DEFAULT_LOCALE, LOCALE_COOKIE_NAME, type Locale } from "@/lib/i18n/locales";
-import { getLocaleFromPathname, stripLocale } from "@/lib/i18n/routing";
+import { getLocaleFromPathname, withLocale } from "@/lib/i18n/routing";
 
 const LOCALE_LABELS: Record<Locale, string> = {
-  "en-US": "English (US)",
+  "en-US": "English",
   "zh-CN": "中文(简体)",
 };
 
@@ -41,8 +41,7 @@ export function LanguageToggle() {
     (nextLocale: Locale) => {
       setLocaleCookie(nextLocale);
 
-      const basePath = stripLocale(pathname);
-      const nextPath = basePath === "/" ? `/${nextLocale}` : `/${nextLocale}${basePath}`;
+      const nextPath = withLocale(pathname, nextLocale);
       const qs = searchParams.toString();
       router.push(qs ? `${nextPath}?${qs}` : nextPath);
     },

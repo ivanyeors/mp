@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Category, ProductRow, ProductsInitialData } from "../products-client";
 
 vi.mock("next/navigation", () => ({
-  usePathname: () => "/en-US/settings/products",
+  usePathname: () => "/en-sg/settings/products",
   useRouter: () => ({ push: vi.fn() }),
 }));
 vi.mock("@/components/settings/shop-listing-toggles", () => ({ ShopListingToggles: () => null }));

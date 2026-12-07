@@ -12,7 +12,7 @@ import {
   Tablet,
   Hand,
 } from "lucide-react";
-import { SUPPORTED_LOCALES, type Locale } from "@/lib/i18n/locales";
+import { SUPPORTED_LOCALES, type Locale, localeSegment } from "@/lib/i18n/locales";
 import { PAGE_BUILDER_PREVIEW_PATH } from "@/lib/routing/preview-route";
 
 export type PreviewDevice = "mobile" | "tablet" | "desktop";
@@ -70,7 +70,7 @@ export function PreviewFrame({
   const [loadedAt, setLoadedAt] = useState(0);
 
   const width = DEVICE_WIDTH[device];
-  const src = `/${locale}${previewPath}`;
+  const src = `/${localeSegment(locale)}${previewPath}`;
 
   useEffect(() => {
     const pane = paneRef.current;

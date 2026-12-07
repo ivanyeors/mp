@@ -25,9 +25,9 @@ describe("registered for the preview tooling, as campaign mail", () => {
     const entry = EMAIL_REGISTRY.find((e) => e.id === id)!;
     expect(entry).toMatchObject({ group: "migration", audience: "customer", campaign: true });
     const { html, text } = entry.render("happy");
-    expect(html).toContain("https://custom.mpillow.com/en-US/unsubscribe?u=");
+    expect(html).toContain("https://custom.mpillow.com/en-sg/unsubscribe?u=");
     expect(html).toMatch(/>Unsubscribe<\/a>/);
-    expect(text).toMatch(/^Unsubscribe: https:\/\/custom\.mpillow\.com\/en-US\/unsubscribe\?u=/m);
+    expect(text).toMatch(/^Unsubscribe: https:\/\/custom\.mpillow\.com\/en-sg\/unsubscribe\?u=/m);
     expect(buttons(html)).toBe(1);
   });
 

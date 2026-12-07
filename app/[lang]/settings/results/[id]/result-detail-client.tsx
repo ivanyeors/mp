@@ -96,6 +96,7 @@ import {
   selectAssignHintSource,
 } from "@/lib/rules-engine";
 import { InfoTip } from "@/components/ui/info-tip";
+import { hasMeasurements } from "@/lib/results/draft-progress";
 
 function formatOrderMoney(amount: number | null, currency: string | null): string {
   if (amount == null) return "—";
@@ -475,6 +476,7 @@ export default function ResultDetailPage({
 
   const productType = row?.product_type === "bolster" ? "bolster" : "pillow";
   const isBolster = row ? isMbolsterResult(row) : false;
+  const measured = hasMeasurements(row?.data);
   const sizeKey = productType === "bolster" ? assignLength : assignSize;
   const mixMode = row ? fillingMixMode(row) : "view";
   const canEditMix = mixMode !== "view";
@@ -1805,8 +1807,15 @@ export default function ResultDetailPage({
             </p>
           </div>
           {mixMode === "draft" && (
-            <div className="grid grid-cols-2 gap-3 sm:max-w-md sm:gap-4">
-              {sizeTierFields}
+            <div className="space-y-1.5">
+              <div className="grid grid-cols-2 gap-3 sm:max-w-md sm:gap-4">
+                {sizeTierFields}
+              </div>
+              {!measured && productType === "pillow" ? (
+                <p className="text-xs text-muted-foreground">
+                  Not measured yet, so this size and tier are not a suggestion. Pick them yourself.
+                </p>
+              ) : null}
             </div>
           )}
           {renderFillingMix()}
@@ -1988,12 +1997,14 @@ export default function ResultDetailPage({
               No length was suggested for this Mbolster when it was held.
             </div>
           )
+        ) : !measured ? (
+          <div className="text-sm text-muted-foreground">
+            Not measured yet, so there is no suggestion. A size and tier show here once a shoulder length is saved.
+          </div>
         ) : !suggestion ? (
           <div className="text-sm text-muted-foreground">
             {suggestionMissing.length > 0
-              ? `No suggestion. The rules need answers this Result doesn't have: ${suggestionMissing
-                  .map(engineInputLabel)
-                  .join(", ")}.`
+              ? `No suggestion yet. Still missing: ${suggestionMissing.map(engineInputLabel).join(", ")}.`
               : "No suggestion available."}
           </div>
         ) : (

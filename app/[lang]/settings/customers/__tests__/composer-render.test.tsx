@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { renderToString } from "react-dom/server";
 
 vi.mock("next/navigation", () => ({
-  usePathname: () => "/en-US/settings/customers/c1",
+  usePathname: () => "/en-sg/settings/customers/c1",
 }));
 
 const fetchSpy = vi.fn();

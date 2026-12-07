@@ -1,4 +1,4 @@
-import { DEFAULT_LOCALE } from "@/lib/i18n/locales";
+import { DEFAULT_LOCALE, localeSegment } from "@/lib/i18n/locales";
 import { getPublicOrigin } from "@/lib/site-url";
 
 export const TIKTOK_STATE_COOKIE = "tiktok_oauth_state";
@@ -13,7 +13,7 @@ export function tiktokWebhookUrl(req: Request): string {
 }
 
 export function settingsReturnUrl(req: Request, params: Record<string, string>): URL {
-  const url = new URL(`/${DEFAULT_LOCALE}/settings/users`, req.url);
+  const url = new URL(`/${localeSegment(DEFAULT_LOCALE)}/settings/users`, req.url);
   url.searchParams.set("tab", "telegram");
   for (const [k, v] of Object.entries(params)) url.searchParams.set(k, v.slice(0, 300));
   return url;

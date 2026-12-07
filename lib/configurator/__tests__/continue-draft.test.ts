@@ -102,10 +102,10 @@ describe("continueDraftUrl", () => {
   it("opens the configurator the Draft was started in, in English by default", () => {
     expect(
       continueDraftUrl({ origin: "https://custom.mpillow.com/", id: "d-1", token: "t 1", variant: "full" }),
-    ).toBe("https://custom.mpillow.com/en-US/mp-config?draft=d-1&token=t+1");
+    ).toBe("https://custom.mpillow.com/en-sg/mp-config?draft=d-1&token=t+1");
     expect(
       continueDraftUrl({ origin: "https://custom.mpillow.com", id: "d-1", token: "t", variant: "basic", locale: "zh-CN" }),
-    ).toBe("https://custom.mpillow.com/zh-CN/mp-basic?draft=d-1&token=t");
+    ).toBe("https://custom.mpillow.com/zh-sg/mp-basic?draft=d-1&token=t");
   });
 });
 

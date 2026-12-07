@@ -11,8 +11,8 @@ const text = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/&#x27;|&ap
 
 const base = {
   tabFixed: false,
-  customer: { nextPath: "/en-US/account", initialEmail: "", initialSent: false },
-  staff: { nextPath: "/en-US/settings", initialEmail: "" },
+  customer: { nextPath: "/en-sg/account", initialEmail: "", initialSent: false },
+  staff: { nextPath: "/en-sg/settings", initialEmail: "" },
   error: null,
 };
 
@@ -49,17 +49,17 @@ describe("SignInTabs", () => {
 
 describe("LoginForm", () => {
   it("has no box for the Partner Hub, nor where the footer already asked", () => {
-    expect(text(renderToStaticMarkup(<LoginForm nextPath="/en-US/partner" />))).not.toContain(MARKETING_BOX_LABEL);
+    expect(text(renderToStaticMarkup(<LoginForm nextPath="/en-sg/partner" />))).not.toContain(MARKETING_BOX_LABEL);
     expect(
-      text(renderToStaticMarkup(<LoginForm nextPath="/en-US/shop" consent="newsletter" />)),
+      text(renderToStaticMarkup(<LoginForm nextPath="/en-sg/shop" consent="newsletter" />)),
     ).not.toContain(MARKETING_BOX_LABEL);
-    expect(text(renderToStaticMarkup(<LoginForm nextPath="/en-US/shop" />))).toContain(MARKETING_BOX_LABEL);
+    expect(text(renderToStaticMarkup(<LoginForm nextPath="/en-sg/shop" />))).toContain(MARKETING_BOX_LABEL);
   });
 
   it("opens on the code step when the footer already sent the link", () => {
     const t = text(
       renderToStaticMarkup(
-        <LoginForm nextPath="/en-US/blog" consent="newsletter" initialEmail="ann@example.com" initialSent />,
+        <LoginForm nextPath="/en-sg/blog" consent="newsletter" initialEmail="ann@example.com" initialSent />,
       ),
     );
     expect(t).toContain("We sent a sign-in link and a 6-digit code to ann@example.com");

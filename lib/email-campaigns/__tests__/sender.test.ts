@@ -137,7 +137,7 @@ describe("sendCampaignBatch", () => {
     expect(ann.headers?.["List-Unsubscribe"]).toContain(`${ORIGIN}/api/email/unsubscribe?u=${ANN}&t=${token}&s=${annSend}`);
     expect(ann.headers?.["List-Unsubscribe"]).toContain("mailto:support@mpillow.com");
     expect(ann.headers?.["List-Unsubscribe-Post"]).toBe("List-Unsubscribe=One-Click");
-    expect(ann.html).toContain(`/zh-CN/unsubscribe?u=${ANN}`);
+    expect(ann.html).toContain(`/zh-sg/unsubscribe?u=${ANN}`);
 
     const rows = world.sends.filter((x) => x.template === campaignLedgerKey(CAMPAIGN));
     expect(rows.map((x) => [x.customer_id, x.status, x.wave, x.provider_message_id])).toEqual([
@@ -150,8 +150,8 @@ describe("sendCampaignBatch", () => {
     const { s, sent } = setup();
     await sendCampaignBatch(campaign(), { wave: "w1", customerIds: [ANN, BEA, DAN] }, s);
     expect(world.claimLinks).toEqual([expect.objectContaining({ customer_id: ANN, template: `campaign:${CAMPAIGN}` })]);
-    expect(sent[0].html).toMatch(/\/zh-CN\/account\/welcome\?c=[A-Za-z0-9_-]{43}/);
-    expect(sent[1].html).toContain(`${ORIGIN}/en-US/account?utm_source=email_campaign`);
+    expect(sent[0].html).toMatch(/\/zh-sg\/account\/welcome\?c=[A-Za-z0-9_-]{43}/);
+    expect(sent[1].html).toContain(`${ORIGIN}/en-sg/account?utm_source=email_campaign`);
     expect(sent[1].html).not.toContain("welcome?c=");
     expect(sent[2].html).not.toContain("welcome?c=");
   });
@@ -412,7 +412,7 @@ describe("sendCampaignTest", () => {
     expect(sent[0].subject).toBe(`[Test] ${FIRST_CAMPAIGN_DRAFT.subject}`);
     expect(sent[0].html).toContain("Hi Ivan,");
     expect(sent[0].headers?.["List-Unsubscribe"]).toContain(`u=${PROBE_CUSTOMER_ID}`);
-    expect(sent[0].html).toContain(`${ORIGIN}/en-US/account?utm_source=email_campaign`);
+    expect(sent[0].html).toContain(`${ORIGIN}/en-sg/account?utm_source=email_campaign`);
     expect(admin.rpcCalls).toHaveLength(0);
     expect(world.sends).toHaveLength(0);
   });
@@ -434,8 +434,8 @@ describe("sendCampaignTest", () => {
 
 describe("links", () => {
   it("adds the campaign's UTMs to the site's links only", () => {
-    expect(withEmailCampaignUtm(`${ORIGIN}/en-US/shop?x=1`, "October news!", ORIGIN)).toBe(
-      `${ORIGIN}/en-US/shop?x=1&utm_source=email_campaign&utm_medium=email&utm_campaign=october-news`,
+    expect(withEmailCampaignUtm(`${ORIGIN}/en-sg/shop?x=1`, "October news!", ORIGIN)).toBe(
+      `${ORIGIN}/en-sg/shop?x=1&utm_source=email_campaign&utm_medium=email&utm_campaign=october-news`,
     );
     expect(withEmailCampaignUtm("https://instagram.com/mpillow", "October", ORIGIN)).toBe("https://instagram.com/mpillow");
     expect(campaignSlug("¡¡¡")).toBe("campaign");
@@ -443,8 +443,8 @@ describe("links", () => {
 
   it("resolves the button per recipient", () => {
     const c = campaign();
-    expect(campaignButton(c, { origin: ORIGIN, locale: "en-US", claimUrl: "https://custom.mpillow.com/en-US/account/welcome?c=t" })?.href).toBe(
-      "https://custom.mpillow.com/en-US/account/welcome?c=t",
+    expect(campaignButton(c, { origin: ORIGIN, locale: "en-US", claimUrl: "https://custom.mpillow.com/en-sg/account/welcome?c=t" })?.href).toBe(
+      "https://custom.mpillow.com/en-sg/account/welcome?c=t",
     );
     expect(campaignButton({ ...c, button: null }, { origin: ORIGIN, locale: "en-US", claimUrl: null })).toBeNull();
     expect(
@@ -454,7 +454,7 @@ describe("links", () => {
 
   it("previews with an unsubscribe link that unsubscribes nobody", () => {
     const html = renderCampaignPreview(campaign(), { origin: ORIGIN, firstName: "Ivan" }).html;
-    expect(html).toContain(`${ORIGIN}/en-US/unsubscribe"`);
+    expect(html).toContain(`${ORIGIN}/en-sg/unsubscribe"`);
     expect(html).toContain("Hi Ivan,");
   });
 });
@@ -494,7 +494,7 @@ describe("placeholders (PRD-campaign-email-editor slice 01)", () => {
     }
     expect(sent[0].html).not.toContain("dashed");
     expect(sent[0].html).toContain(">Sleep cooler</h1>");
-    expect(sent[0].html).not.toContain("/en-US/account");
+    expect(sent[0].html).not.toContain("/en-sg/account");
   });
 
   it("are never in a wave", async () => {
@@ -558,7 +558,7 @@ describe("a block campaign (PRD-campaign-email-editor slice 03)", () => {
               { text: ", our " },
               { text: "FibreCool", bold: true },
               { text: " covers are back. Read " },
-              { text: "the care guide", href: `${ORIGIN}/en-US/faq` },
+              { text: "the care guide", href: `${ORIGIN}/en-sg/faq` },
               { text: "." },
             ],
           },
@@ -601,14 +601,14 @@ describe("a block campaign (PRD-campaign-email-editor slice 03)", () => {
     expect(ann.html).toContain(">Sleep cooler this December</h1>");
     expect(ann.html).toContain("Hi Ann,");
     expect(ann.html).toContain("Hello Ann, our <strong>FibreCool</strong> covers are back.");
-    expect(ann.html).toMatch(/<a class="mp-fg" href="https:\/\/custom\.mpillow\.com\/en-US\/faq\?mc=[A-Za-z0-9_-]{43}"[^>]*>the care guide<\/a>/);
+    expect(ann.html).toMatch(/<a class="mp-fg" href="https:\/\/custom\.mpillow\.com\/en-sg\/faq\?mc=[A-Za-z0-9_-]{43}"[^>]*>the care guide<\/a>/);
     expect(ann.headers?.["List-Unsubscribe-Post"]).toBe("List-Unsubscribe=One-Click");
     expect(world.claimLinks).toEqual([expect.objectContaining({ customer_id: ANN, template: `campaign:${CAMPAIGN}` })]);
-    expect(ann.html).toMatch(/\/zh-CN\/account\/welcome\?c=[A-Za-z0-9_-]{43}/);
-    expect(ann.html).toContain(`${ORIGIN}/zh-CN/mp-config?utm_source=email_campaign&amp;utm_medium=email&amp;utm_campaign=december-cooling`);
-    expect(ann.text).toMatch(/^Sign in: https:\/\/custom\.mpillow\.com\/zh-CN\/account\/welcome\?c=/m);
-    expect(ann.text).toMatch(/the care guide: https:\/\/custom\.mpillow\.com\/en-US\/faq\?mc=[A-Za-z0-9_-]{43}/);
-    expect(bea.html).toContain(`${ORIGIN}/en-US/account?utm_source=email_campaign`);
+    expect(ann.html).toMatch(/\/zh-sg\/account\/welcome\?c=[A-Za-z0-9_-]{43}/);
+    expect(ann.html).toContain(`${ORIGIN}/zh-sg/mp-config?utm_source=email_campaign&amp;utm_medium=email&amp;utm_campaign=december-cooling`);
+    expect(ann.text).toMatch(/^Sign in: https:\/\/custom\.mpillow\.com\/zh-sg\/account\/welcome\?c=/m);
+    expect(ann.text).toMatch(/the care guide: https:\/\/custom\.mpillow\.com\/en-sg\/faq\?mc=[A-Za-z0-9_-]{43}/);
+    expect(bea.html).toContain(`${ORIGIN}/en-sg/account?utm_source=email_campaign`);
     expect(bea.html).not.toContain("welcome?c=");
     expect(bea.html).toContain("max-width:240px");
   });
@@ -699,7 +699,7 @@ describe("a block campaign (PRD-campaign-email-editor slice 03)", () => {
     const { s, sent } = setup();
     await sendCampaignBatch(blocks({ content: shop }), { wave: "w1", customerIds: [ANN] }, s);
     expect(world.claimLinks).toEqual([]);
-    expect(sent[0].html).toContain(`${ORIGIN}/zh-CN/shop?utm_source=email_campaign`);
+    expect(sent[0].html).toContain(`${ORIGIN}/zh-sg/shop?utm_source=email_campaign`);
   });
 
   it("sends a test with [Test] before the subject, writing nothing to the ledger", async () => {
@@ -707,7 +707,7 @@ describe("a block campaign (PRD-campaign-email-editor slice 03)", () => {
     expect(await sendCampaignTest(blocks(), { to: ["me@mpillow.com"], firstName: "Ivan" }, s)).toEqual({ sent: ["me@mpillow.com"], failed: [] });
     expect(sent[0].subject).toBe("[Test] Ivan, sleep cooler");
     expect(sent[0].html).toContain("Hello Ivan, our");
-    expect(sent[0].html).toContain(`${ORIGIN}/en-US/account?utm_source=email_campaign`);
+    expect(sent[0].html).toContain(`${ORIGIN}/en-sg/account?utm_source=email_campaign`);
     expect(admin.rpcCalls).toHaveLength(0);
     expect(world.sends).toHaveLength(0);
   });
@@ -733,7 +733,7 @@ describe("a block campaign (PRD-campaign-email-editor slice 03)", () => {
         expect(e.html).not.toContain(escaped(hint));
         expect(e.text).not.toContain(hint);
       }
-      expect(e.html).not.toContain("/en-US/shop");
+      expect(e.html).not.toContain("/en-sg/shop");
     }
   });
 

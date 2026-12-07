@@ -35,7 +35,7 @@ const row = (lockedAt: string | null) => ({
     blocks: [
       { id: "title", text: "A New Home for Better Sleep!", type: "heading", level: 2 },
       { id: "words", type: "text", paragraphs: [{ kind: "p", runs: [{ text: "Find us at our new studio." }] }] },
-      { id: "book", type: "buttons", buttons: [{ url: "https://www.mpillow.com/en-US/appointments", label: "Book My Appointment Now", style: "primary", target: "url" }] },
+      { id: "book", type: "buttons", buttons: [{ url: "https://www.mpillow.com/en-sg/appointments", label: "Book My Appointment Now", style: "primary", target: "url" }] },
       { id: "door", type: "image", image: { alt: "", asset: SHOWN, decorative: true }, width: "full" },
     ],
     fallbacks: {},
@@ -125,7 +125,7 @@ describe("saving a campaign that has started sending", () => {
 
   it.each([
     ["a plain-text campaign with a sign-in button", () => legacy({ target: "sign_in", label: "Sign in and collect your points", url: null })],
-    ["a plain-text campaign with a link button", () => legacy({ target: "url", label: "Book now", url: "https://www.mpillow.com/en-US/appointments" })],
+    ["a plain-text campaign with a link button", () => legacy({ target: "url", label: "Book now", url: "https://www.mpillow.com/en-sg/appointments" })],
     ["a campaign with a Chinese version", translated],
   ])("still saves a rename alone of %s", async (_what, stored) => {
     h.campaign = campaignFromRow(stored())!;

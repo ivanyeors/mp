@@ -177,14 +177,14 @@ describe("the list", () => {
     const { renderToStaticMarkup } = await import("react-dom/server");
     const html = renderToStaticMarkup(await ListPage({ params: Promise.resolve({ lang: "en-US" }) }));
     expect(html).toContain("Order confirmed");
-    expect(html).toContain('href="/en-US/settings/email-templates/order.refund"');
+    expect(html).toContain('href="/en-sg/settings/email-templates/order.refund"');
     expect((html.match(/>Edited</g) ?? []).length).toBe(1);
     expect(html).toContain("Sign-in code emails");
   });
 });
 
 vi.mock("next/navigation", () => ({
-  usePathname: () => "/en-US/settings/email-templates/order.shipping",
+  usePathname: () => "/en-sg/settings/email-templates/order.shipping",
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
   notFound: () => {
     throw new Error("NOT_FOUND");

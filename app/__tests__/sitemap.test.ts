@@ -23,12 +23,12 @@ describe("sitemap", () => {
 
   it("lists each locale of a page as its own URL, naming every locale and x-default", async () => {
     const shop = (await sitemap()).filter((e) => e.url.endsWith("/shop"));
-    expect(shop.map((e) => e.url)).toEqual([`${ORIGIN}/en-US/shop`, `${ORIGIN}/zh-CN/shop`]);
+    expect(shop.map((e) => e.url)).toEqual([`${ORIGIN}/en-sg/shop`, `${ORIGIN}/zh-sg/shop`]);
     for (const e of shop) {
       expect(e.alternates?.languages).toEqual({
-        "en-US": `${ORIGIN}/en-US/shop`,
-        "zh-CN": `${ORIGIN}/zh-CN/shop`,
-        "x-default": `${ORIGIN}/en-US/shop`,
+        "en-SG": `${ORIGIN}/en-sg/shop`,
+        "zh-SG": `${ORIGIN}/zh-sg/shop`,
+        "x-default": `${ORIGIN}/en-sg/shop`,
       });
     }
   });
@@ -36,15 +36,15 @@ describe("sitemap", () => {
   it("lists English-only pages and untranslated posts in English alone", async () => {
     const urls = (await sitemap()).map((e) => e.url);
     for (const path of ["/privacy-policy", "/points", "/support", "/blog/english-only"]) {
-      expect(urls).toContain(`${ORIGIN}/en-US${path}`);
-      expect(urls).not.toContain(`${ORIGIN}/zh-CN${path}`);
+      expect(urls).toContain(`${ORIGIN}/en-sg${path}`);
+      expect(urls).not.toContain(`${ORIGIN}/zh-sg${path}`);
     }
   });
 
   it("lists shop products in every locale, and leaves the legacy builder out", async () => {
     const urls = (await sitemap()).map((e) => e.url);
-    expect(urls).toContain(`${ORIGIN}/en-US/shop/satin-white-cover`);
-    expect(urls).toContain(`${ORIGIN}/zh-CN/shop/satin-white-cover`);
+    expect(urls).toContain(`${ORIGIN}/en-sg/shop/satin-white-cover`);
+    expect(urls).toContain(`${ORIGIN}/zh-sg/shop/satin-white-cover`);
     expect(urls.some((u) => u.includes("/mp-maker"))).toBe(false);
   });
 });

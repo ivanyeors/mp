@@ -294,18 +294,18 @@ describe("--apply", () => {
       "List-Unsubscribe": `<${ORIGIN}/api/email/unsubscribe?u=${BEA}&t=${token}>, <mailto:support@mpillow.com?subject=unsubscribe>`,
       "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
     });
-    expect(bea.html).toContain(`${ORIGIN}/zh-CN/unsubscribe?u=${BEA}&amp;t=${token}`);
-    expect(bea.text).toContain(`Unsubscribe: ${ORIGIN}/zh-CN/unsubscribe?u=${BEA}&t=${token}`);
+    expect(bea.html).toContain(`${ORIGIN}/zh-sg/unsubscribe?u=${BEA}&amp;t=${token}`);
+    expect(bea.text).toContain(`Unsubscribe: ${ORIGIN}/zh-sg/unsubscribe?u=${BEA}&t=${token}`);
 
     expect(world.claimLinks).toHaveLength(3);
-    const link = /https:\/\/custom\.mpillow\.com\/zh-CN\/account\/welcome\?c=([A-Za-z0-9_-]{43})&utm_source=new_website&utm_medium=email&utm_campaign=migration_announcement/.exec(bea.text);
+    const link = /https:\/\/custom\.mpillow\.com\/zh-sg\/account\/welcome\?c=([A-Za-z0-9_-]{43})&utm_source=new_website&utm_medium=email&utm_campaign=migration_announcement/.exec(bea.text);
     expect(link).not.toBeNull();
     const stored = world.claimLinks.find((l) => l.customer_id === BEA)!;
     expect(stored).toEqual({ customer_id: BEA, token_hash: await hashClaimToken(link![1]), template: "migration_announcement" });
     expect(JSON.stringify(world.claimLinks)).not.toContain(link![1]);
 
     expect(bea.text).toContain("Sign in within 3 months of this email and we'll add 1,000 points, S$10 off your next shop order.");
-    expect(bea.text).toContain(`How points work: ${ORIGIN}/zh-CN/points`);
+    expect(bea.text).toContain(`How points work: ${ORIGIN}/zh-sg/points`);
     expect(`${bea.subject}\n${bea.text}\n${bea.html}`).not.toMatch(/shopify|moved|voucher/i);
     expect(bea.subject).toBe("Your Mpillow account is ready");
   });
@@ -432,10 +432,10 @@ describe("--apply", () => {
     const notice = s.sent[0];
     expect(notice.subject).toBe("Mpillow has a new website");
     const withoutRandomTokens = `${notice.text}\n${notice.html}`.replace(/\b([ctu]=)[\w-]+/g, "$1");
-    expect(withoutRandomTokens).toContain("/en-US/account/welcome?c=&");
+    expect(withoutRandomTokens).toContain("/en-sg/account/welcome?c=&");
     expect(withoutRandomTokens).not.toMatch(/voucher|discount|SGD|S\$|points?\b|% off|offer|promo|free shipping|shopify|moved/i);
     expect(notice.headers?.["List-Unsubscribe-Post"]).toBe("List-Unsubscribe=One-Click");
-    expect(notice.text).toContain(`${ORIGIN}/en-US/appointments?type=readjustment`);
+    expect(notice.text).toContain(`${ORIGIN}/en-sg/appointments?type=readjustment`);
     expect(report.preflight.checks.map((c) => c.key)).not.toContain("bonus");
   });
 });

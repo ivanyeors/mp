@@ -4,7 +4,7 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "rea
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { MoreVertical, RefreshCw, Send, SquareArrowOutUpRight, Trash2, UserRound } from "lucide-react";
+import { Archive, ArchiveRestore, MoreVertical, RefreshCw, Send, SquareArrowOutUpRight, Trash2, UserRound } from "lucide-react";
 import { AssistLinkCard } from "@/components/admin/assist-link-card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -55,7 +55,8 @@ import {
   type OrderFilter,
   type QueueEntry,
 } from "@/lib/results/queue-pairs";
-import { draftProgress, resultSourceKey } from "@/lib/results/draft-progress";
+import { entryArchiveRefusal, isArchivedEntry } from "@/lib/results/archive";
+import { draftProgress, isOnlineResult, resultSourceKey } from "@/lib/results/draft-progress";
 import { formatAdminDateMY, formatAdminDateTime } from "@/lib/format/admin-date";
 import { getLocaleFromPathname, withLocale } from "@/lib/i18n/routing";
 import { DEFAULT_LOCALE } from "@/lib/i18n/locales";
@@ -120,6 +121,7 @@ type MpConfigResponseRow = {
   customer_email?: string | null;
   payment_reminder_count?: number | null;
   payment_reminder_last_at?: string | null;
+  archived_at?: string | null;
 };
 
 type StaffRow = {
@@ -135,7 +137,9 @@ type LocationOption = {
   name: string;
 };
 
-type ResultsTab = StageBucket;
+type ResultsTab = StageBucket | "archived";
+
+const RESULTS_TABS: readonly ResultsTab[] = [...STAGE_BUCKETS, "archived"];
 
 type StagedRow = { row: MpConfigResponseRow; stage: ResultStage; stuckReason: StuckReason | null };
 
@@ -161,11 +165,13 @@ const TAB_LABELS: Record<ResultsTab, string> = {
   stuck: "Stuck",
   unfinished: "Unfinished",
   closed: "Closed",
+  archived: "Archived",
 };
 
 function emptyText(tab: ResultsTab): string {
   if (tab === "stuck") return "Nothing is stuck. Every result is moving.";
   if (tab === "unfinished") return "No unfinished customisations. Everyone who started has sent, held or paid.";
+  if (tab === "archived") return "Nothing archived. Archive a result from its menu to file it away without deleting it.";
   return `Nothing in ${TAB_LABELS[tab].toLowerCase()}.`;
 }
 
@@ -277,6 +283,7 @@ export default function ResultsPage({
   const [sending, setSending] = useState<Record<string, boolean>>({});
   const [requestingPayment, setRequestingPayment] = useState<Record<string, boolean>>({});
   const [deleting, setDeleting] = useState<Record<string, boolean>>({});
+  const [archiving, setArchiving] = useState<Record<string, boolean>>({});
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<MpConfigResponseRow | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -493,16 +500,29 @@ export default function ResultsPage({
 
   const entryById = useMemo(() => new Map(entries.map((e) => [e.lead.row.id, e])), [entries]);
 
-  const bucketCounts = useMemo(() => countBuckets(entries), [entries]);
+  const archivedIds = useMemo(
+    () => new Set(entries.filter(isArchivedEntry).map((e) => e.lead.row.id)),
+    [entries],
+  );
+
+  const tabCounts = useMemo(
+    (): Record<ResultsTab, number> => ({
+      ...countBuckets(entries.filter((e) => !archivedIds.has(e.lead.row.id))),
+      archived: archivedIds.size,
+    }),
+    [entries, archivedIds],
+  );
 
   const filteredEntries = useMemo(
     () =>
       entries.filter(
         (e) =>
-          entryBuckets(e).has(tab) &&
+          (tab === "archived"
+            ? archivedIds.has(e.lead.row.id)
+            : !archivedIds.has(e.lead.row.id) && entryBuckets(e).has(tab)) &&
           entryMatches(e, { search, source: sourceFilter, order: orderFilter }),
       ),
-    [entries, search, tab, sourceFilter, orderFilter],
+    [entries, archivedIds, search, tab, sourceFilter, orderFilter],
   );
 
   const filtered = useMemo(() => filteredEntries.map((e) => e.lead.row), [filteredEntries]);
@@ -657,8 +677,12 @@ export default function ResultsPage({
   const bulkSetLocation = useCallback(async () => {
     setBulkBusy(true);
     try {
-      for (const row of selectedRows) await updateLocation(row, bulkLocation);
-      toast.success(`Location set on ${selectedRows.length} result(s)`);
+      const settable = selectedRows.filter((row) => !isOnlineResult(row));
+      for (const row of settable) await updateLocation(row, bulkLocation);
+      const skipped = selectedRows.length - settable.length;
+      toast.success(
+        `Location set on ${settable.length} result(s)${skipped ? `; ${skipped} done online have no Location` : ""}`,
+      );
     } finally {
       setBulkBusy(false);
     }
@@ -684,6 +708,54 @@ export default function ResultsPage({
     }
   }, [selectedRows, deleteRow]);
 
+  async function setArchived(targets: ResultsEntry[], archived: boolean) {
+    const ids = targets.flatMap((e) => entryMembers(e).map((m) => m.row.id));
+    const leads = targets.map((e) => e.lead.row.id);
+    if (ids.length === 0) return;
+    setArchiving((prev) => ({ ...prev, ...Object.fromEntries(leads.map((id) => [id, true])) }));
+    try {
+      const res = await fetch("/api/results/archive", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ids, archived }),
+      });
+      const payload = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(payload?.error ?? (archived ? "Couldn't archive." : "Couldn't unarchive."));
+      const archivedAt = (payload?.archivedAt ?? null) as string | null;
+      const changed = new Set(ids);
+      setRows((prev) => prev.map((r) => (changed.has(r.id) ? { ...r, archived_at: archivedAt } : r)));
+      setSelected((prev) => new Set([...prev].filter((id) => !leads.includes(id))));
+      const what = targets.length === 1 ? "Result" : `${targets.length} results`;
+      toast.success(`${what} ${archived ? "archived" : "back in the queue"}`, {
+        action: { label: "Undo", onClick: () => void setArchived(targets, !archived) },
+      });
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : archived ? "Couldn't archive." : "Couldn't unarchive.");
+    } finally {
+      setArchiving((prev) => {
+        const next = { ...prev };
+        for (const id of leads) delete next[id];
+        return next;
+      });
+    }
+  }
+
+  async function bulkArchive(archived: boolean) {
+    const targets = archived ? selectedEntries.filter((e) => !entryArchiveRefusal(e)) : selectedEntries;
+    const left = selectedEntries.length - targets.length;
+    if (targets.length === 0) {
+      toast.error("None of these can be archived: each still needs someone to act on it.");
+      return;
+    }
+    setBulkBusy(true);
+    try {
+      await setArchived(targets, archived);
+      if (left > 0) toast.info(`${left} left in the queue: still waiting on a card hold, a payment or an order.`);
+    } finally {
+      setBulkBusy(false);
+    }
+  }
+
   const exportCsv = useCallback(() => {
     const csv = rowsToCsv(queueCsvRows(selectedEntries));
     const url = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
@@ -694,72 +766,89 @@ export default function ResultsPage({
     URL.revokeObjectURL(url);
   }, [selectedEntries]);
 
-  const rowMenu = (row: MpConfigResponseRow, isDeleting: boolean) => (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button
-          type="button"
-          size="icon"
-          variant="ghost"
-          className="min-h-11 min-w-11"
-          aria-label="Result actions"
-        >
-          <MoreVertical className="h-4 w-4" />
-        </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-56">
-        <DropdownMenuItem
-          onSelect={() => router.push(to(`/settings/results/${row.id}`))}
-        >
-          <SquareArrowOutUpRight className="h-4 w-4" />
-          Open result
-        </DropdownMenuItem>
-        <DropdownMenuItem
-          onSelect={() => router.push(`${to(`/settings/results/${row.id}`)}#customer`)}
-        >
-          <UserRound className="h-4 w-4" />
-          Customer…
-        </DropdownMenuItem>
-        <DropdownMenuItem
-          disabled={
-            Boolean(requestingPayment[row.id]) ||
-            row.status !== "assigned" ||
-            !row.customer_email
-          }
-          onSelect={() => void requestPayment(row)}
-        >
-          <Send className="h-4 w-4" />
-          Request payment
-        </DropdownMenuItem>
-        {row.status !== "assigned" ? (
-          <DropdownMenuLabel className="pt-0 text-[11px] font-normal text-muted-foreground">
-            Only an assigned build can be paid for
-          </DropdownMenuLabel>
-        ) : !row.customer_email ? (
-          <DropdownMenuLabel className="pt-0 text-[11px] font-normal text-muted-foreground">
-            No customer email on file
-          </DropdownMenuLabel>
-        ) : (row.payment_reminder_count ?? 0) > 0 ? (
-          <DropdownMenuLabel className="pt-0 text-[11px] font-normal text-muted-foreground">
-            {row.payment_reminder_count} auto reminder
-            {row.payment_reminder_count === 1 ? "" : "s"} sent
-          </DropdownMenuLabel>
-        ) : null}
-        <DropdownMenuSeparator />
-        <DropdownMenuItem
-          variant="destructive"
-          disabled={isDeleting}
-          onSelect={() => {
-            setDeleteTarget(row);
-            setDeleteDialogOpen(true);
-          }}
-        >
-          <Trash2 className="h-4 w-4" />
-          Delete result
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
-  );
+  const rowMenu = (entry: ResultsEntry, isDeleting: boolean) => {
+    const row = entry.lead.row;
+    const archived = archivedIds.has(row.id);
+    const archiveBlocked = archived ? null : entryArchiveRefusal(entry);
+    return (
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button
+            type="button"
+            size="icon"
+            variant="ghost"
+            className="min-h-11 min-w-11"
+            aria-label="Result actions"
+          >
+            <MoreVertical className="h-4 w-4" />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="w-56">
+          <DropdownMenuItem
+            onSelect={() => router.push(to(`/settings/results/${row.id}`))}
+          >
+            <SquareArrowOutUpRight className="h-4 w-4" />
+            Open result
+          </DropdownMenuItem>
+          <DropdownMenuItem
+            onSelect={() => router.push(`${to(`/settings/results/${row.id}`)}#customer`)}
+          >
+            <UserRound className="h-4 w-4" />
+            Customer…
+          </DropdownMenuItem>
+          <DropdownMenuItem
+            disabled={
+              Boolean(requestingPayment[row.id]) ||
+              row.status !== "assigned" ||
+              !row.customer_email
+            }
+            onSelect={() => void requestPayment(row)}
+          >
+            <Send className="h-4 w-4" />
+            Request payment
+          </DropdownMenuItem>
+          {row.status !== "assigned" ? (
+            <DropdownMenuLabel className="pt-0 text-[11px] font-normal text-muted-foreground">
+              Only an assigned build can be paid for
+            </DropdownMenuLabel>
+          ) : !row.customer_email ? (
+            <DropdownMenuLabel className="pt-0 text-[11px] font-normal text-muted-foreground">
+              No customer email on file
+            </DropdownMenuLabel>
+          ) : (row.payment_reminder_count ?? 0) > 0 ? (
+            <DropdownMenuLabel className="pt-0 text-[11px] font-normal text-muted-foreground">
+              {row.payment_reminder_count} auto reminder
+              {row.payment_reminder_count === 1 ? "" : "s"} sent
+            </DropdownMenuLabel>
+          ) : null}
+          <DropdownMenuItem
+            disabled={Boolean(archiving[row.id]) || Boolean(archiveBlocked)}
+            onSelect={() => void setArchived([entry], !archived)}
+          >
+            {archived ? <ArchiveRestore className="h-4 w-4" /> : <Archive className="h-4 w-4" />}
+            {archived ? "Unarchive result" : "Archive result"}
+          </DropdownMenuItem>
+          {archiveBlocked ? (
+            <DropdownMenuLabel className="pt-0 text-[11px] font-normal text-muted-foreground">
+              {archiveBlocked}
+            </DropdownMenuLabel>
+          ) : null}
+          <DropdownMenuSeparator />
+          <DropdownMenuItem
+            variant="destructive"
+            disabled={isDeleting}
+            onSelect={() => {
+              setDeleteTarget(row);
+              setDeleteDialogOpen(true);
+            }}
+          >
+            <Trash2 className="h-4 w-4" />
+            Delete result
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+    );
+  };
 
   const memberBadge = (s: StagedRow, className?: string) => (
     <Badge variant="outline" className={`${className ?? ""} ${STAGE_BADGE_CLASS[s.stage]}`}>
@@ -867,10 +956,10 @@ export default function ResultsPage({
       <div className="flex flex-col gap-2 md:gap-3">
         <Tabs value={tab} onValueChange={(v) => setTab(v as ResultsTab)}>
           <TabsList>
-            {STAGE_BUCKETS.map((bucket) => (
+            {RESULTS_TABS.map((bucket) => (
               <TabsTrigger key={bucket} value={bucket}>
                 {TAB_LABELS[bucket]}
-                {bucketCounts[bucket] > 0 && (
+                {tabCounts[bucket] > 0 && (
                   <span
                     className={
                       bucket === "stuck"
@@ -878,7 +967,7 @@ export default function ResultsPage({
                         : "ml-1.5 rounded-full bg-muted px-1.5 text-[11px] font-semibold text-muted-foreground"
                     }
                   >
-                    {bucketCounts[bucket]}
+                    {tabCounts[bucket]}
                   </span>
                 )}
               </TabsTrigger>
@@ -987,6 +1076,15 @@ export default function ResultsPage({
                 </Button>
                 <Button
                   size="sm"
+                  variant="secondary"
+                  className={pageActionClassName}
+                  disabled={bulkBusy}
+                  onClick={() => void bulkArchive(tab !== "archived")}
+                >
+                  {tab === "archived" ? "Unarchive" : "Archive"}
+                </Button>
+                <Button
+                  size="sm"
                   variant="destructive"
                   className={pageActionClassName}
                   disabled={bulkBusy}
@@ -1022,7 +1120,7 @@ export default function ResultsPage({
                           aria-label={`Select ${row.customer_email || name}`}
                           className="ml-3.5 mr-[18px]"
                         />
-                        {rowMenu(row, Boolean(deleting[row.id]))}
+                        {rowMenu(entry, Boolean(deleting[row.id]))}
                       </>
                     }
                   >
@@ -1184,9 +1282,16 @@ export default function ResultsPage({
                       <TableCell onClick={(e) => e.stopPropagation()}>
                         <Select
                           value={row.location_id ?? "none"}
-                          onValueChange={(v) => void updateLocation(row, v)}
+                          onValueChange={(v) => {
+                            if (isOnlineResult(row)) return;
+                            void updateLocation(row, v);
+                          }}
                         >
-                          <SelectTrigger>
+                          <SelectTrigger
+                            aria-label="Location"
+                            disabled={isOnlineResult(row)}
+                            title={isOnlineResult(row) ? "Done online, so there is no Location" : undefined}
+                          >
                             <SelectValue placeholder="Select…" />
                           </SelectTrigger>
                           <SelectContent>
@@ -1305,7 +1410,7 @@ export default function ResultsPage({
                           e.stopPropagation();
                         }}
                       >
-                        {rowMenu(row, isDeleting)}
+                        {rowMenu(entry, isDeleting)}
                       </TableCell>
                     </TableRow>
                   );

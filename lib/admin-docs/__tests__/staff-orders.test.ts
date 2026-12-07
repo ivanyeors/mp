@@ -28,7 +28,7 @@ describe("Staff orders guide", () => {
   });
 
   it("links to Customers with the locale", () => {
-    const html = renderToStaticMarkup(createElement(DocArticle, { sections, to: (href: string) => `/en-US${href}` }));
-    expect(html).toContain('href="/en-US/settings/customers"');
+    const html = renderToStaticMarkup(createElement(DocArticle, { sections, to: (href: string) => `/en-sg${href}` }));
+    expect(html).toContain('href="/en-sg/settings/customers"');
   });
 });

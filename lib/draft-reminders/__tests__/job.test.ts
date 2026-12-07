@@ -78,7 +78,7 @@ describe("runDraftReminders", () => {
     expect(email.to).toBe("wei@example.com");
     expect(email.replyTo).toBe("Mpillow <support@mpillow.test>");
     expect(email.subject).toBe("Your Mpillow answers are saved");
-    expect(email.text).toContain(`${ORIGIN}/en-US/mp-config?draft=${DRAFT}&token=${TOKEN}`);
+    expect(email.text).toContain(`${ORIGIN}/en-sg/mp-config?draft=${DRAFT}&token=${TOKEN}`);
     expect(email.text).toContain("Hi Wei Ling,");
     expect(email.html).toMatch(/\/unsubscribe\?u=/);
     expect(email.headers?.["List-Unsubscribe"]).toMatch(/^<https:\/\/custom\.mpillow\.test\/api\/email\/unsubscribe\?u=.+>, <mailto:support@mpillow\.test\?subject=unsubscribe>$/);
@@ -117,7 +117,7 @@ describe("runDraftReminders", () => {
     seed({ data: { name: "Wei Ling", configurator: "basic" } });
     await run();
     expect(emails[0].subject).toBe("Your Basic Mpillow answers are saved");
-    expect(emails[0].text).toContain(`${ORIGIN}/en-US/mp-basic?draft=${DRAFT}`);
+    expect(emails[0].text).toContain(`${ORIGIN}/en-sg/mp-basic?draft=${DRAFT}`);
   });
 
   it("sends nothing to a guest who did not agree to marketing emails", async () => {

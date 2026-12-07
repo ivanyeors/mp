@@ -5,7 +5,7 @@ import { DEFAULT_CUSTOMER_FILTERS, parseCustomerFilters, type CustomerListFilter
 import type { CustomerReviewsData } from "@/lib/crm/reviews";
 
 vi.mock("next/navigation", () => ({
-  usePathname: () => "/en-US/settings/customers",
+  usePathname: () => "/en-sg/settings/customers",
   useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
 }));
 

@@ -63,7 +63,7 @@ const POLICY_BASE = { freeVisits: 1, freeWindowDays: 60 };
 
 const post = (body: unknown) =>
   POST(
-    new Request("https://x.test/en-US/settings/costings/save", {
+    new Request("https://x.test/en-sg/settings/costings/save", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),

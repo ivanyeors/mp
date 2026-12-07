@@ -9,7 +9,7 @@ const ME = "6b1f0c4e-2d3a-4b5c-8d9e-0f1a2b3c4d5e";
 const OTHER_USER = "0c9d8e7f-6a5b-4c3d-9e2f-1a0b9c8d7e6f";
 const SOME_PARTNER = "3f6c1d2e-8a4b-4c5d-9e7f-0a1b2c3d4e5f";
 const MY_EMAIL = "jane@acme.example";
-const WITHDRAWN = "/en-US/partner/apply?withdrawn=1";
+const WITHDRAWN = "/en-sg/partner/apply?withdrawn=1";
 
 type Row = Record<string, unknown>;
 
@@ -111,7 +111,7 @@ describe("withdrawApplication: success", () => {
   it("redirects within the user's language", async () => {
     h.db.partner_users = [application()];
 
-    expect(await settle(withdrawApplication("zh-CN"))).toEqual({ redirect: "/zh-CN/partner/apply?withdrawn=1" });
+    expect(await settle(withdrawApplication("zh-CN"))).toEqual({ redirect: "/zh-sg/partner/apply?withdrawn=1" });
 
     expect(ids()).toEqual([]);
   });

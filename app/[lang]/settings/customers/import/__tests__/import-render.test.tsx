@@ -4,7 +4,7 @@ import type { ImportBatchView } from "@/lib/customer-migration/batches";
 import type { PreviewSummary } from "@/lib/customer-migration/preview";
 
 vi.mock("next/navigation", () => ({
-  usePathname: () => "/en-US/settings/customers/import",
+  usePathname: () => "/en-sg/settings/customers/import",
   useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }),
 }));
 vi.mock("../actions", () => ({

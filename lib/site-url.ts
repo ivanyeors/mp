@@ -1,7 +1,7 @@
 import type { NextRequest } from "next/server";
 
 const LOCAL_DEV_ORIGIN = "http://localhost:3000";
-const PROD_FALLBACK_ORIGIN = "https://custom.mpillow.com";
+const PROD_FALLBACK_ORIGIN = "https://www.mpillow.com";
 const PUBLIC_DOMAIN = "mpillow.com";
 
 function normalizeOrigin(url: string | undefined | null): string | null {

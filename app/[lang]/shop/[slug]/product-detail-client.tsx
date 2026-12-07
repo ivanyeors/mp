@@ -28,7 +28,7 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 
 import { PriceDisplay } from "@/components/shop/price-display";
 import { DeliveryEstimator } from "@/components/shop/delivery-estimator";
-import { DEFAULT_LOCALE, isSupportedLocale } from "@/lib/i18n/locales";
+import { DEFAULT_LOCALE, isSupportedLocale, localeSegment } from "@/lib/i18n/locales";
 import { VariantSelector } from "@/components/shop/variant-selector";
 import { QuantitySelector } from "@/components/shop/quantity-selector";
 import { ProductGrid } from "@/components/shop/product-grid";
@@ -303,13 +303,13 @@ export function ProductDetailClient({
               <BreadcrumbList>
                 <BreadcrumbItem>
                   <BreadcrumbLink asChild>
-                    <Link href={`/${lang}`}>Home</Link>
+                    <Link href={`/${localeSegment(lang)}`}>Home</Link>
                   </BreadcrumbLink>
                 </BreadcrumbItem>
                 <BreadcrumbSeparator />
                 <BreadcrumbItem>
                   <BreadcrumbLink asChild>
-                    <Link href={`/${lang}/shop`}>Shop</Link>
+                    <Link href={`/${localeSegment(lang)}/shop`}>Shop</Link>
                   </BreadcrumbLink>
                 </BreadcrumbItem>
                 {product.category ? (
@@ -317,7 +317,7 @@ export function ProductDetailClient({
                     <BreadcrumbSeparator />
                     <BreadcrumbItem>
                       <BreadcrumbLink asChild>
-                        <Link href={`/${lang}/shop?category=${product.category.slug}`}>
+                        <Link href={`/${localeSegment(lang)}/shop?category=${product.category.slug}`}>
                           {categoryName}
                         </Link>
                       </BreadcrumbLink>

@@ -304,15 +304,15 @@ describe("sendPaymentRequest — the Payment request email", () => {
       ok: true,
       sentTo: "ada@example.com",
       expiresAt: "2026-11-17T04:00:00.000Z",
-      url: `${ORIGIN}/en-US/pay/${created.token}`,
+      url: `${ORIGIN}/en-sg/pay/${created.token}`,
     });
     expect(h.sent).toHaveLength(1);
     expect(h.sent[0].subject).toBe(`Your Mpillow order ${created.orderNumber} is ready to pay`);
-    expect(h.sent[0].text).toContain(`${ORIGIN}/en-US/pay/${created.token}`);
+    expect(h.sent[0].text).toContain(`${ORIGIN}/en-sg/pay/${created.token}`);
     expect(h.sent[0].text).toContain("Hi Ada,");
     expect(h.sent[0].text).toContain("Collect from Mpillow Studio:");
     expect(h.sent[0].text).toContain("Your spare pad.");
-    expect(h.sent[0].html).toContain(`href="${ORIGIN}/en-US/pay/${created.token}"`);
+    expect(h.sent[0].html).toContain(`href="${ORIGIN}/en-sg/pay/${created.token}"`);
     expect(link(created.orderId)).toMatchObject({ last_sent_to: "ada@example.com", send_count: 1 });
   });
 
@@ -359,7 +359,7 @@ describe("openStaffOrderCheckout — Pay on the link", () => {
     const params = h.created[0];
     expect(params.metadata).toEqual({ order_id: created.orderId, order_number: created.orderNumber, purpose: "staff_order" });
     expect(params.customer_email).toBe("ada@example.com");
-    expect(params.success_url).toBe(`${ORIGIN}/en-US/pay/${created.token}?paid=1`);
+    expect(params.success_url).toBe(`${ORIGIN}/en-sg/pay/${created.token}?paid=1`);
     expect(params).not.toHaveProperty("payment_method_types");
     expect(cents(params)).toBe(Math.round(total * 100));
     expect(order(created.orderId).stripe_session_id).toBe("cs_1");

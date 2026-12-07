@@ -205,6 +205,8 @@ describe("POST /api/results/hold — re-submitting an existing Result", () => {
     expect((await res.json()).accessToken).toBe(TOKEN);
     expect(h.rows.get(ID)?.access_token).toBe(TOKEN);
     expect(h.createHoldCheckout.mock.calls[0][0].successUrl).toContain(`token=${TOKEN}`);
+    expect(new URL(h.createHoldCheckout.mock.calls[0][0].successUrl).pathname).toMatch(/^\/en-sg\/results\//);
+    expect(new URL(h.createHoldCheckout.mock.calls[0][0].cancelUrl).pathname).toMatch(/^\/en-sg\//);
   });
 
   it("never deletes an existing Result when Stripe fails on a re-submit", async () => {

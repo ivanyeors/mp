@@ -4,7 +4,7 @@ import { MARKETING_BOX_LABEL } from "@/lib/marketing-consent/state";
 import { I18nMessagesProvider } from "@/lib/i18n/messages/provider";
 import { zhCN } from "@/lib/i18n/messages/zh-CN";
 
-const nav = vi.hoisted(() => ({ pathname: "/en-US/appointments" }));
+const nav = vi.hoisted(() => ({ pathname: "/en-sg/appointments" }));
 vi.mock("next/navigation", () => ({
   usePathname: () => nav.pathname,
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
@@ -17,7 +17,7 @@ const box = (html: string, id: string) => html.match(new RegExp(`<button[^>]*id=
 
 describe("the booking form's box", () => {
   it("is ticked by default, says what the emails are, and is not required", () => {
-    nav.pathname = "/en-US/appointments";
+    nav.pathname = "/en-sg/appointments";
     const html = renderToString(<BookingFlow type="customisation" locations={[]} />);
     const tag = box(html, "booking-marketing-email");
     expect(tag).toContain('aria-checked="true"');
@@ -26,7 +26,7 @@ describe("the booking form's box", () => {
   });
 
   it("speaks Chinese on the Chinese page", () => {
-    nav.pathname = "/zh-CN/appointments";
+    nav.pathname = "/zh-sg/appointments";
     const html = renderToString(
       <I18nMessagesProvider locale="zh-CN" messages={zhCN}>
         <BookingFlow type="customisation" locations={[]} />

@@ -81,7 +81,7 @@ const arrange = vi.hoisted(() => ({
 }));
 vi.mock("../funnel/arrange-actions", () => arrange);
 const router = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }));
-vi.mock("next/navigation", () => ({ usePathname: () => "/en-US/settings/campaigns/new", useRouter: () => router }));
+vi.mock("next/navigation", () => ({ usePathname: () => "/en-sg/settings/campaigns/new", useRouter: () => router }));
 
 const { CampaignEditor } = await import("../campaign-editor");
 
@@ -127,7 +127,7 @@ describe("New campaign with ?before=", () => {
     await settle(20);
     expect(actions.saveCampaign).toHaveBeenCalledTimes(1);
     expect(arrange.moveFunnelEmail).toHaveBeenCalledWith({ campaignId: id(12), stage: "lead", after: { campaignId: id(10), did: "clicked" }, before: id(11) });
-    expect(router.replace).toHaveBeenCalledWith(`/en-US/settings/campaigns/${id(12)}`);
+    expect(router.replace).toHaveBeenCalledWith(`/en-sg/settings/campaigns/${id(12)}`);
     expect(document.body.textContent).toContain("“C” now follows this email.");
   });
 
@@ -137,7 +137,7 @@ describe("New campaign with ?before=", () => {
     await click((await until(() => button("Save draft")))!);
     await settle(20);
     expect(actions.saveCampaign).toHaveBeenCalledTimes(1);
-    expect(router.replace).toHaveBeenCalledWith(`/en-US/settings/campaigns/${id(12)}`);
+    expect(router.replace).toHaveBeenCalledWith(`/en-sg/settings/campaigns/${id(12)}`);
     expect(document.body.textContent).toContain("Saved. “C” did not move after it: “C” stays where it is. Started.");
   });
 });

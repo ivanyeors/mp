@@ -1,9 +1,13 @@
-import { DEFAULT_LOCALE, isSupportedLocale, type Locale } from "@/lib/i18n/locales";
+import { DEFAULT_LOCALE, isSupportedLocale, localeFromSegment, localeSegment, type Locale } from "@/lib/i18n/locales";
+
+function segmentLocale(segment: string | undefined): Locale | null {
+  if (!segment) return null;
+  return localeFromSegment(segment) ?? (isSupportedLocale(segment) ? segment : null);
+}
 
 export function getLocaleFromPathname(pathname: string): Locale | null {
   const seg = pathname.split("/").filter(Boolean)[0];
-  if (!seg) return null;
-  return isSupportedLocale(seg) ? seg : null;
+  return segmentLocale(seg);
 }
 
 export function hasLocalePrefix(pathname: string): boolean {
@@ -13,7 +17,7 @@ export function hasLocalePrefix(pathname: string): boolean {
 export function stripLocale(pathname: string): string {
   const parts = pathname.split("/").filter(Boolean);
   if (parts.length === 0) return "/";
-  if (isSupportedLocale(parts[0] ?? "")) {
+  if (segmentLocale(parts[0])) {
     const rest = parts.slice(1);
     return rest.length ? `/${rest.join("/")}` : "/";
   }
@@ -23,7 +27,8 @@ export function stripLocale(pathname: string): string {
 export function withLocale(pathname: string, locale: Locale): string {
   const path = pathname.startsWith("/") ? pathname : `/${pathname}`;
   const stripped = stripLocale(path);
-  return stripped === "/" ? `/${locale}` : `/${locale}${stripped}`;
+  const segment = localeSegment(locale);
+  return stripped === "/" ? `/${segment}` : `/${segment}${stripped}`;
 }
 
 export function getLocaleOrDefault(pathname: string): Locale {

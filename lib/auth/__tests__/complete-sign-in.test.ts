@@ -6,7 +6,7 @@ import type { SignInIntent } from "../sign-in-intent";
 const user = { id: "auth-1", email: "ann@example.com", email_confirmed_at: "2026-11-01T00:00:00Z" } as User;
 const intent = (over: Partial<SignInIntent>): SignInIntent => ({
   audience: "customer",
-  next: "/en-US/shop",
+  next: "/en-sg/shop",
   consent: null,
   locale: "en-US",
   ...over,
@@ -37,15 +37,15 @@ afterEach(() => vi.restoreAllMocks());
 describe("the Staff tab", () => {
   it("opens the Admin Panel for the team, and never makes a Customer or records consent", async () => {
     const { d, calls } = deps({ isStaff: async () => true });
-    const out = await completeSignIn(user, intent({ audience: "staff", next: "/en-US/settings/orders" }), d);
-    expect(out).toEqual({ ok: true, destination: "/en-US/settings/orders", notice: null });
+    const out = await completeSignIn(user, intent({ audience: "staff", next: "/en-sg/settings/orders" }), d);
+    expect(out).toEqual({ ok: true, destination: "/en-sg/settings/orders", notice: null });
     expect(calls).toEqual({ signOut: 0, linked: [], subscribed: [] });
   });
 
   it("signs anyone else out again and says why, on the Staff tab", async () => {
     const { d, calls } = deps();
-    const out = await completeSignIn(user, intent({ audience: "staff", next: "/en-US/settings" }), d);
-    expect(out).toEqual({ ok: false, destination: "/en-US/account/login?as=staff&error=not_staff&next=%2Fen-US%2Fsettings" });
+    const out = await completeSignIn(user, intent({ audience: "staff", next: "/en-sg/settings" }), d);
+    expect(out).toEqual({ ok: false, destination: "/en-sg/account/login?as=staff&error=not_staff&next=%2Fen-sg%2Fsettings" });
     expect(calls).toEqual({ signOut: 1, linked: [], subscribed: [] });
   });
 });
@@ -53,8 +53,8 @@ describe("the Staff tab", () => {
 describe("the Partner Hub", () => {
   it("goes straight on, as before", async () => {
     const { d, calls } = deps();
-    const out = await completeSignIn(user, intent({ audience: "partner", next: "/en-US/partner" }), d);
-    expect(out).toEqual({ ok: true, destination: "/en-US/partner", notice: null });
+    const out = await completeSignIn(user, intent({ audience: "partner", next: "/en-sg/partner" }), d);
+    expect(out).toEqual({ ok: true, destination: "/en-sg/partner", notice: null });
     expect(calls.linked).toEqual([]);
   });
 });
@@ -62,8 +62,8 @@ describe("the Partner Hub", () => {
 describe("the Customer tab and the footer", () => {
   it("makes their Customer now, in the language they signed up in", async () => {
     const { d, calls } = deps();
-    const out = await completeSignIn(user, intent({ next: "/zh-CN/shop", locale: "zh-CN" }), d);
-    expect(out).toEqual({ ok: true, destination: "/zh-CN/shop", notice: null });
+    const out = await completeSignIn(user, intent({ next: "/zh-sg/shop", locale: "zh-CN" }), d);
+    expect(out).toEqual({ ok: true, destination: "/zh-sg/shop", notice: null });
     expect(calls.linked).toEqual(["zh-CN"]);
     expect(calls.subscribed).toEqual([]);
   });
@@ -100,7 +100,7 @@ describe("the Customer tab and the footer", () => {
     });
     expect(await completeSignIn(user, intent({ consent: "sign_in" }), broken.d)).toEqual({
       ok: true,
-      destination: "/en-US/shop",
+      destination: "/en-sg/shop",
       notice: null,
     });
     const refused = deps({ subscribe: async () => ({ ok: false, error: "Unknown consent source sign_in" }) });

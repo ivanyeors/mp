@@ -92,7 +92,7 @@ describe("links actions", () => {
         {
           via: "bing",
           source_url: "https://faded.sg/a",
-          target_url: "https://www.mpillow.com/en-US",
+          target_url: "https://www.mpillow.com/en-sg",
           source_host: "faded.sg",
           first_seen: "2026-06-01",
           last_seen: "2026-11-20",

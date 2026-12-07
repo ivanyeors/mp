@@ -46,7 +46,7 @@ import { useDeliveryCountries } from "@/lib/shop/use-delivery-countries";
 import { countryName, findCountry, usesPostalCode } from "@/lib/shipping/countries";
 import { shownDeliveryTime } from "@/lib/shipping/delivery-time";
 import { trackGaEvent, trackGaEventThen } from "@/lib/analytics/ga-events";
-import { DEFAULT_LOCALE, isSupportedLocale } from "@/lib/i18n/locales";
+import { DEFAULT_LOCALE, isSupportedLocale, localeSegment } from "@/lib/i18n/locales";
 import { withLocale } from "@/lib/i18n/routing";
 import { POINTS_ACCOUNT_ERROR, POINTS_CHECKOUT_COPY } from "@/lib/points/spend";
 import { MARKETING_BOX_LABEL } from "@/lib/marketing-consent/state";
@@ -220,7 +220,7 @@ export default function CheckoutPage() {
 
   useEffect(() => {
     if (hydrated && items.length === 0) {
-      router.replace(`/${lang}/shop`);
+      router.replace(`/${localeSegment(lang)}/shop`);
     }
   }, [hydrated, items.length, lang, router]);
 

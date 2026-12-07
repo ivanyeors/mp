@@ -62,6 +62,10 @@ _Avoid_: finish link (an assigned Assisted customisation's, ADR 0017); status pa
 One of up to three emails to a guest who gave their email on the first question and stopped: 1 day, 1 week and 1 month after their **Draft Result** was last saved, each with its **Continue link**, then no more. Only to a **Customer** with **Marketing consent**, sent like a campaign (an Unsubscribe link), never for a Draft **Staff** measured or sent an **Assist link** for, and over once the shopper holds or pays for a pillow (ADR 0050).
 _Avoid_: abandoned cart (there is no cart); payment reminder (an assigned build's balance)
 
+**Archived Result**:
+A **Result** Staff filed out of the Results queue without deleting it: `mp_config_responses.archived_at`, set from the row's menu or in bulk, listed under *Archived*, and brought back with *Unarchive*. Only a Result nobody needs to act on can be archived: a **Draft Result**, a closed or handed-over build, a measurement or abandoned checkout with no **Authorization hold**, or a build waiting to be assigned with no hold; anything with a live hold, a balance the customer can still pay, an Order not yet delivered, or another Stuck reason is refused with why. A **Paired build** is archived as one, both builds or neither. Archiving moves no money and sends nothing. Anything that moves the Result (its status, a hold, an Order) clears `archived_at` in the database, and an archived Result that needs acting on again shows in its queue whatever the column says, so a customer who comes back is never filed away (2026-12-06).
+_Avoid_: deleted, hidden, closed (Closed is a stage; an archived Result keeps its stage)
+
 **Paired build**:
 An **Mpillow** **Result** (the *anchor*) and an **Mbolster** **Result** (the *companion*) bought together when the Rule graph's **Flow route** to Mbolster fires: the configurator's stepper, where step 2 is the Mbolster configurator in paired mode (height only, then its own customisation page, Staff x-ray included) and can be skipped, and only once both builds are customised does the Mpillow page ask for contact and shipping (step 3) and show the summary the pair is paid from (step 4). Linked by `paired_build_id`, the anchor's id on both rows. The two share one **Authorization hold** and one checkout. Each **Result** is assigned on its own, but the shopper accepts them together into one **Order**, and may drop the Mbolster at that point. Shipping is charged once, on the anchor. Ending the anchor ends the pair; ending the companion leaves the anchor and its hold alone — until money has moved for the pair (a Balance payment paid, or the hold captured), after which the companion can no longer be dropped on its own (ADR 0026).
 _Avoid_: "bundle" (a storefront `product_type`, and a marketing claim the glossary forbids); two **Orders** for one hold; a companion accepted, released or charged shipping on its own
@@ -470,7 +474,11 @@ Emits one typed answer from the flow's code-defined input catalog (measurements,
 _Avoid_: referencing inputs the flow does not collect; silent client defaults for skipped measurements
 
 **Range node**:
-Maps a numeric input to a named band via ordered ranges that must be contiguous and non-overlapping. Authored in **inches** (canonical storage stays cm).
+Maps a numeric input to a named band via ordered ranges that must be contiguous and non-overlapping. Authored in **inches** (canonical storage stays cm). A band runs from its Min up to, not including, its Max, except the top band, which includes its Max. The lowest Min and the highest Max are the **Measurement limits** for that input.
+
+**Measurement limits**:
+What a shopper may enter for a measurement: from the lowest Min to the highest Max of every **Range node** that reads it, both included; where several Range nodes read one measurement, only the values all of them accept (`lib/rules-engine/input-limits.ts`). A blank edge sets no limit on that side. Read from the published **Rule graph**: the configurator (`/mp-config`, `/mp-basic`, `/mbolster-config`) refuses a value outside them with the range in the shopper's unit, and the evaluation refuses it too (422 from the recommendation endpoints), so no out-of-range value is quietly answered by the **Fallback**. Mbolster height also stays within 80–250 cm whatever the graph says (owner, 2026-12-06).
+_Avoid_: hardcoding a measurement range in the configurator; a separate min/max setting beside the bands
 
 **Match node**:
 Branches on an enum/boolean input, one edge per value.

@@ -8,7 +8,7 @@ import { DEFAULT_CUSTOMER_FILTERS, type CustomerListFilters } from "@/lib/crm/cu
 
 vi.mock("next/navigation", () => ({
   useParams: () => ({ id: "c1" }),
-  usePathname: () => "/en-US/settings/customers",
+  usePathname: () => "/en-sg/settings/customers",
   useRouter: () => ({ push: vi.fn() }),
 }));
 
@@ -213,7 +213,7 @@ const { FromShopifyCard, SignInFacts } = await import("../[id]/customer-account-
 
 const shopify = (migration?: { ok: true; facts: MigratedCustomerFacts | null } | { ok: false }, canImport = false) =>
   renderToString(
-    <FromShopifyCard migration={migration} importHistoryHref={canImport ? "/en-US/settings/customers/import" : null} bare />,
+    <FromShopifyCard migration={migration} importHistoryHref={canImport ? "/en-sg/settings/customers/import" : null} bare />,
   );
 
 describe("Customer detail: Contact details and the Sign-in row (was the Account card)", () => {
@@ -286,7 +286,7 @@ describe("Customer detail: From Shopify facts", () => {
   });
 
   it("link the batch in the import history only for customer-import", () => {
-    expect(shopify({ ok: true, facts }, true)).toContain('href="/en-US/settings/customers/import#batch-b1"');
+    expect(shopify({ ok: true, facts }, true)).toContain('href="/en-sg/settings/customers/import#batch-b1"');
     expect(shopify({ ok: true, facts }, false)).not.toContain("#batch-b1");
   });
 

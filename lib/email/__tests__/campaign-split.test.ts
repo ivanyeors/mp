@@ -12,8 +12,8 @@ import { CONTENT_PLACEHOLDERS, emptyBlock, type CampaignContent, type EmailBlock
 import { CAMPAIGN_PLACEHOLDERS } from "@/lib/email-campaigns/rules";
 
 const ORIGIN = "https://custom.mpillow.com";
-const UNSUB = `${ORIGIN}/en-US/unsubscribe?u=0f8fad5b-d9cb-469f-a165-70867728950e&t=abc`;
-const SHOP = `${ORIGIN}/en-US/shop?utm_source=email_campaign&utm_medium=email&utm_campaign=december-cooling-launch`;
+const UNSUB = `${ORIGIN}/en-sg/unsubscribe?u=0f8fad5b-d9cb-469f-a165-70867728950e&t=abc`;
+const SHOP = `${ORIGIN}/en-sg/shop?utm_source=email_campaign&utm_medium=email&utm_campaign=december-cooling-launch`;
 const one = (...blocks: EmailBlock[]): CampaignContent => ({ v: 1, blocks, fallbacks: {} });
 const send = (content: CampaignContent, over: Partial<CampaignBlocksEmailData> = {}) =>
   renderCampaignBlocksEmail({
@@ -113,7 +113,7 @@ describe("the column primitive", () => {
   it("is what two buttons side by side are built on, byte for byte (their snapshots are unchanged)", () => {
     const pair: [ButtonOptions, ButtonOptions] = [
       { href: SHOP, label: "Shop the covers" },
-      { href: `${ORIGIN}/en-US/faq`, label: "Read the care guide", variant: "secondary" },
+      { href: `${ORIGIN}/en-sg/faq`, label: "Read the care guide", variant: "secondary" },
     ];
     expect(buttonPair(pair)).toBe(columns(pair.map((b) => button({ ...b, maxWidth: STACK_BELOW / 2 })), { stackBelow: STACK_BELOW }));
   });
@@ -182,7 +182,7 @@ describe("an image + text block", () => {
       heading: "Why FibreCool",
       paragraphs: [
         { kind: "p", runs: [{ text: "Cool to the touch, all night, in every size we make." }] },
-        { kind: "p", runs: [{ text: "Machine washable: read the " }, { text: "care guide", href: `${ORIGIN}/en-US/faq` }, { text: "." }] },
+        { kind: "p", runs: [{ text: "Machine washable: read the " }, { text: "care guide", href: `${ORIGIN}/en-sg/faq` }, { text: "." }] },
       ],
     };
     expect(bytes(sentRow(send(one(goal)).html, "row"))).toBeLessThan(3 * 1024);
@@ -212,7 +212,7 @@ describe("an image + text block", () => {
         "Why FibreCool",
         "",
         "Cool to the touch, all night. Read the care guide.",
-        `care guide: ${ORIGIN}/en-US/faq`,
+        `care guide: ${ORIGIN}/en-sg/faq`,
         "",
         `Shop the covers: ${SHOP}`,
         "",

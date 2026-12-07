@@ -29,7 +29,7 @@ async function main() {
   for (const s of dig.detail!.exitSections) {
     assert.ok(typeof s.sharePct === "number");
     const href = exitSectionHref("en-US", "/", s.sectionId);
-    assert.match(href, new RegExp(`^/en-US#${s.sectionId}$`));
+    assert.match(href, new RegExp(`^/en-sg#${s.sectionId}$`));
   }
 
   console.log("slice-14.smoke.ts: ok", {

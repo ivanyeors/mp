@@ -4,8 +4,8 @@ import { countdownParts, EXPLORE_LAUNCH_AT } from "@/lib/explore/launch";
 const LAUNCH = Date.parse(EXPLORE_LAUNCH_AT);
 
 describe("the launch", () => {
-  it("is 23:59 on 31 December 2026 in Singapore", () => {
-    expect(LAUNCH).toBe(Date.UTC(2026, 11, 31, 15, 59, 0));
+  it("is 23:59 on 15 December 2026 in Singapore", () => {
+    expect(LAUNCH).toBe(Date.UTC(2026, 11, 15, 15, 59, 0));
   });
 });
 

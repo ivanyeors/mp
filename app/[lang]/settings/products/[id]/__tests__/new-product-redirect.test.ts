@@ -48,8 +48,8 @@ beforeEach(() => {
 
 describe("/settings/products/new", () => {
   it("redirects to the Products list in the visitor's language before any editor code runs", async () => {
-    expect(await open("zh-CN", "new")).toBe("/zh-CN/settings/products");
-    expect(await open("en-US", "new")).toBe("/en-US/settings/products");
+    expect(await open("zh-CN", "new")).toBe("/zh-sg/settings/products");
+    expect(await open("en-US", "new")).toBe("/en-sg/settings/products");
     expect(calls.editorCode).toEqual([]);
   });
 

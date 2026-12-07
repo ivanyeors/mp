@@ -11,32 +11,32 @@ describe("page metadata", () => {
 
   it("lists every locale plus x-default on the default locale", () => {
     expect(buildPageMetadata({ ...base, lang: "zh-CN" }).alternates?.languages).toEqual({
-      "en-US": "https://custom.mpillow.com/en-US/blog/x",
-      "zh-CN": "https://custom.mpillow.com/zh-CN/blog/x",
-      "x-default": "https://custom.mpillow.com/en-US/blog/x",
+      "en-SG": "https://custom.mpillow.com/en-sg/blog/x",
+      "zh-SG": "https://custom.mpillow.com/zh-sg/blog/x",
+      "x-default": "https://custom.mpillow.com/en-sg/blog/x",
     });
   });
 
   it("lists only the locales a page really has", () => {
     const meta = buildPageMetadata({ ...base, lang: "en-US", alternateLocales: ["en-US"] });
-    expect(meta.alternates?.canonical).toBe("https://custom.mpillow.com/en-US/blog/x");
+    expect(meta.alternates?.canonical).toBe("https://custom.mpillow.com/en-sg/blog/x");
     expect(meta.alternates?.languages).toEqual({
-      "en-US": "https://custom.mpillow.com/en-US/blog/x",
-      "x-default": "https://custom.mpillow.com/en-US/blog/x",
+      "en-SG": "https://custom.mpillow.com/en-sg/blog/x",
+      "x-default": "https://custom.mpillow.com/en-sg/blog/x",
     });
   });
 
   it("canonicalises a locale the page has no text in, and declares no hreflang there", () => {
     const meta = buildPageMetadata({ ...base, lang: "zh-CN", alternateLocales: ["en-US"] });
-    expect(meta.alternates?.canonical).toBe("https://custom.mpillow.com/en-US/blog/x");
-    expect(meta.openGraph?.url).toBe("https://custom.mpillow.com/en-US/blog/x");
+    expect(meta.alternates?.canonical).toBe("https://custom.mpillow.com/en-sg/blog/x");
+    expect(meta.openGraph?.url).toBe("https://custom.mpillow.com/en-sg/blog/x");
     expect(meta.alternates?.languages).toBeUndefined();
   });
 
   it("canonicalises a copy of another page there, with no hreflang", () => {
     const meta = buildPageMetadata({ ...base, path: "/shop/mbolster", lang: "zh-CN", copyOf: "/mbolster-config" });
-    expect(meta.alternates?.canonical).toBe("https://custom.mpillow.com/zh-CN/mbolster-config");
-    expect(meta.openGraph?.url).toBe("https://custom.mpillow.com/zh-CN/mbolster-config");
+    expect(meta.alternates?.canonical).toBe("https://custom.mpillow.com/zh-sg/mbolster-config");
+    expect(meta.openGraph?.url).toBe("https://custom.mpillow.com/zh-sg/mbolster-config");
     expect(meta.alternates?.languages).toBeUndefined();
   });
 

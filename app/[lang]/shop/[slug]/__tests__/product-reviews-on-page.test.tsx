@@ -7,7 +7,7 @@ import type { Product, PublicProductReview } from "@/lib/types/ecommerce";
 import { settle } from "@/components/block-editor/__tests__/dom";
 
 vi.mock("next/navigation", () => ({
-  usePathname: () => "/en-US/shop/mpillow-basic",
+  usePathname: () => "/en-sg/shop/mpillow-basic",
   useRouter: () => ({ push: () => {}, replace: () => {}, refresh: () => {}, prefetch: () => {} }),
   useSearchParams: () => new URLSearchParams(),
 }));

@@ -43,7 +43,7 @@ on:
         type: string
         default: 10m
       start:
-        description: Page to start on, e.g. /en-US/settings/orders (blank starts on /en-US/settings as owner, /en-US as visitor)
+        description: Page to start on, e.g. /en-sg/settings/orders (blank starts on /en-sg/settings as owner, /en-sg as visitor)
         type: string
         default: ""
 

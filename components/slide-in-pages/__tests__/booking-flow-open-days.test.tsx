@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { settle, until } from "@/components/block-editor/__tests__/dom";
 
 vi.mock("next/navigation", () => ({
-  usePathname: () => "/en-US/appointments",
+  usePathname: () => "/en-sg/appointments",
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
 }));
 

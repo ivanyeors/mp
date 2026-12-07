@@ -20,7 +20,7 @@ const arrange = vi.hoisted(() => ({
 }));
 vi.mock("../arrange-actions", () => arrange);
 const router = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }));
-vi.mock("next/navigation", () => ({ useRouter: () => router, usePathname: () => "/en-US/settings/campaigns/funnel" }));
+vi.mock("next/navigation", () => ({ useRouter: () => router, usePathname: () => "/en-sg/settings/campaigns/funnel" }));
 vi.mock("../../thumbnail-frame", () => ({
   ThumbnailFrame: ({ html }: { html?: string | null }) => <div data-frame={html ?? "none"} />,
 }));
@@ -78,14 +78,14 @@ describe("creating from the funnel", () => {
   it("adds an email to the stage at exactly /settings/campaigns/new?stage=<param>, with the locale", async () => {
     await show(buildFunnel(facts), "at_risk");
     const add = [...host.querySelectorAll("a")].find((a) => a.textContent?.includes("Add an email"));
-    expect(add?.getAttribute("href")).toBe("/en-US/settings/campaigns/new?stage=at-risk");
+    expect(add?.getAttribute("href")).toBe("/en-sg/settings/campaigns/new?stage=at-risk");
   });
 
   it("offers a follow-up after each campaign at exactly /settings/campaigns/new?after=<id>:sent", async () => {
     await show(buildFunnel(facts), "at_risk");
     const links = [...host.querySelectorAll("a")].map((a) => a.getAttribute("href"));
-    expect(links).toContain(`/en-US/settings/campaigns/new?after=${id(11)}:sent`);
-    expect(links).toContain(`/en-US/settings/campaigns/new?after=${id(12)}:sent`);
+    expect(links).toContain(`/en-sg/settings/campaigns/new?after=${id(11)}:sent`);
+    expect(links).toContain(`/en-sg/settings/campaigns/new?after=${id(12)}:sent`);
     expect(links.some((h) => h?.includes("before="))).toBe(false);
   });
 
@@ -94,7 +94,7 @@ describe("creating from the funnel", () => {
     await show(view, "at_risk");
     const suggested = card("starter:playbook_welcome_back");
     expect(suggested?.textContent).toContain("Suggested");
-    expect(hrefs(suggested)).toEqual(["/en-US/settings/campaigns/new?starter=playbook_welcome_back"]);
+    expect(hrefs(suggested)).toEqual(["/en-sg/settings/campaigns/new?starter=playbook_welcome_back"]);
     expect(suggested?.textContent).toContain("Add as a draft");
     act(() => root?.unmount());
     root = null;
@@ -173,7 +173,7 @@ describe("the review of slice 03", () => {
     expect(host.textContent).toContain("Review request");
     unmount();
     await show(buildFunnel(withAutomatic), "new");
-    expect([...host.querySelectorAll("a")].some((a) => a.getAttribute("href") === "/en-US/settings/customers?view=settings")).toBe(true);
+    expect([...host.querySelectorAll("a")].some((a) => a.getAttribute("href") === "/en-sg/settings/customers?view=settings")).toBe(true);
   });
 
   it("asks for a long stage's renders in chunks of the action's limit, so all 45 cards get theirs", async () => {
@@ -210,7 +210,7 @@ describe("the review of slice 03", () => {
     expect(item.textContent).not.toContain("Email this Segment");
     expect(item.textContent).not.toContain("Open in Customers");
     expect(item.querySelector("[data-segment-review]")?.textContent).toContain("needs review");
-    expect(hrefs(item)).toEqual(["/en-US/settings/customers"]);
+    expect(hrefs(item)).toEqual(["/en-sg/settings/customers"]);
     unmount();
     await show(buildFunnel(flagged), "at_risk", ["campaigns"]);
     const plain = [...host.querySelectorAll("li")].find((li) => li.querySelector("p")?.textContent === "Old At risk")!;
@@ -298,7 +298,7 @@ describe("the second review of slice 03", () => {
     await show(buildFunnel(withAutomatic), "new");
     await press("Preview Review request");
     const links = [...(dialog()?.querySelectorAll("a") ?? [])].map((a) => a.getAttribute("href") ?? "");
-    expect(links).toContain("/en-US/settings/customers?view=settings");
+    expect(links).toContain("/en-sg/settings/customers?view=settings");
     unmount();
   });
 
@@ -311,11 +311,11 @@ describe("the second review of slice 03", () => {
     const item = [...host.querySelectorAll("li")].find((li) => li.querySelector("p")?.textContent === "At risk named Tan")!;
     expect(item).toBeTruthy();
     expect(item.textContent).not.toContain("Open in Customers");
-    expect(hrefs(item).some((h) => h?.startsWith("/en-US/settings/customers?"))).toBe(false);
-    expect(hrefs(item)).toContain("/en-US/settings/customers");
+    expect(hrefs(item).some((h) => h?.startsWith("/en-sg/settings/customers?"))).toBe(false);
+    expect(hrefs(item)).toContain("/en-sg/settings/customers");
     expect(item.querySelector("[data-segment-search]")).not.toBeNull();
     expect(host.innerHTML).not.toMatch(/\btan\b/);
-    expect(hrefs(item)).toContain(`/en-US/settings/campaigns/new?segment=${id(4)}`);
+    expect(hrefs(item)).toContain(`/en-sg/settings/campaigns/new?segment=${id(4)}`);
     unmount();
   });
 

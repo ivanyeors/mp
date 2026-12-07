@@ -1,1 +1,1 @@
-export { default } from "../mp-config/layout";
+export { default, generateMetadata } from "../mp-config/layout";

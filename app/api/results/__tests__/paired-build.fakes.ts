@@ -143,6 +143,7 @@ class Query {
   private filterDesc: string[] = [];
   private orderBy: Array<{ col: string; asc: boolean }> = [];
   private lim: number | null = null;
+  private skip = 0;
   private countMode: string | null = null;
   private head = false;
   private onConflict: string | null = null;
@@ -232,6 +233,11 @@ class Query {
     this.lim = n;
     return this;
   }
+  range(from: number, to: number) {
+    this.skip = from;
+    this.lim = to - from + 1;
+    return this;
+  }
 
   private matched(): Row[] {
     return rows(this.table).filter((r) => this.filters.every((f) => f(r)));
@@ -278,6 +284,7 @@ class Query {
           return (x < y ? -1 : 1) * (o.asc ? 1 : -1);
         });
       }
+      list = list.slice(this.skip);
       if (this.lim != null) list = list.slice(0, this.lim);
       const count = this.countMode ? list.length : null;
       return { data: this.head ? null : out(list), error: null, count };

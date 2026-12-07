@@ -57,7 +57,7 @@ export async function POST(req: Request) {
     );
     if ("error" in engineResult) {
       return NextResponse.json(
-        { error: engineResult.error, missing: engineResult.missing },
+        { error: engineResult.error, missing: engineResult.missing, outOfRange: engineResult.outOfRange },
         { status: 422 },
       );
     }

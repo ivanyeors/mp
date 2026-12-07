@@ -124,7 +124,7 @@ describe("POST /api/staff-orders", () => {
     expect(await res.json()).toEqual({
       ok: true,
       order: { id: "order-1", order_number: "MP-20261107-0001", total: 39 },
-      link: { url: `https://custom.mpillow.com/en-US/pay/${TOKEN}`, expires_at: "2026-11-14T04:00:00.000Z" },
+      link: { url: `https://custom.mpillow.com/en-sg/pay/${TOKEN}`, expires_at: "2026-11-14T04:00:00.000Z" },
       emailed: { ok: true, sentTo: "ada@example.com" },
       paid: null,
     });

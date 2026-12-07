@@ -57,7 +57,7 @@ const ingest = parseIngestBody({
   visitorId: "11111111-1111-4111-8111-111111111111",
   visitId: "22222222-2222-4222-8222-222222222222",
   gaClientId: "1234567890.0987654321",
-  events: [{ type: "page_view", path: "/en-US/shop" }],
+  events: [{ type: "page_view", path: "/en-sg/shop" }],
 });
 assert.equal(ingest.ok, true);
 if (ingest.ok) assert.equal(ingest.body.gaClientId, "1234567890.0987654321");

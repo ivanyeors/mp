@@ -2,7 +2,7 @@
 
 import { figtree } from "./fonts";
 
-const SITE_HOST = (process.env.NEXT_PUBLIC_SITE_URL || "https://custom.mpillow.com")
+const SITE_HOST = (process.env.NEXT_PUBLIC_SITE_URL || "https://www.mpillow.com")
   .replace(/^https?:\/\//, "")
   .replace(/\/$/, "");
 

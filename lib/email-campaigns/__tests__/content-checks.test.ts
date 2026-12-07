@@ -59,7 +59,7 @@ const GOOD: CampaignContent = {
       id: "intro",
       type: "text",
       paragraphs: [
-        { kind: "p", runs: [run("Hello "), { var: "first_name" }, run(`, ${WORDS} Read `), run("the care guide", { href: `${ORIGIN}/en-US/faq` }), run(" or "), run("the review", { href: PRESS }), run(".")] },
+        { kind: "p", runs: [run("Hello "), { var: "first_name" }, run(`, ${WORDS} Read `), run("the care guide", { href: `${ORIGIN}/en-sg/faq` }), run(" or "), run("the review", { href: PRESS }), run(".")] },
       ],
     },
     { id: "grid", type: "products", products: [COVER], layout: "rows", buttonLabel: "Shop now" },
@@ -185,7 +185,7 @@ describe("every link is a full https:// address that answers", () => {
           type: "buttons",
           buttons: [
             { label: "Read it", target: "url", url: "http://mpillow.com/care", style: "primary" },
-            { label: "Our story", target: "url", url: `${ORIGIN}/en-US/our-story`, style: "secondary" },
+            { label: "Our story", target: "url", url: `${ORIGIN}/en-sg/our-story`, style: "secondary" },
           ],
         },
       ],
@@ -195,7 +195,7 @@ describe("every link is a full https:// address that answers", () => {
     expect(texts(links)).toEqual([
       'Block 2, Text: the link "the old review" to old.example.com/review answered 404',
       "Block 3, Buttons: button 1 goes to http://mpillow.com/care, which is not a full https:// address",
-      "Block 3, Buttons: button 2 goes to custom.mpillow.com/en-US/our-story, which is not a page of the site",
+      "Block 3, Buttons: button 2 goes to custom.mpillow.com/en-sg/our-story, which is not a page of the site",
     ]);
     expect(links.issues.map((i) => i.blockId)).toEqual(["words", "cta", "cta"]);
     expect(links.issues[0].what).toBe('the link "the old review" to old.example.com/review answered 404');
@@ -208,7 +208,7 @@ describe("every link is a full https:// address that answers", () => {
     const unlinked = withBlock("cta", { buttons: [{ label: "Read it", target: "url", url: "", style: "primary" }] } as Partial<EmailBlock>);
     expect(texts(row("links", { content: unlinked }))).toEqual(["Block 5, Buttons: the button has no link yet"]);
     const local = withBlock("intro", { paragraphs: [{ kind: "p", runs: [run(WORDS)] }] } as Partial<EmailBlock>);
-    expect(emailLinks(local, "http://localhost:3000").map((l) => l.url)).toEqual(["http://localhost:3000/en-US/shop"]);
+    expect(emailLinks(local, "http://localhost:3000").map((l) => l.url)).toEqual(["http://localhost:3000/en-sg/shop"]);
     expect(row("links", { content: local }, { origin: "http://localhost:3000" })).toMatchObject({ ok: true, detail: "the link answers" });
   });
 
@@ -225,7 +225,7 @@ describe("every link is a full https:// address that answers", () => {
     };
     expect(emailLinks(content, ORIGIN).map((l) => [l.blockId, l.url, l.typed])).toEqual([
       ["pic", "https://a.example.com/", true],
-      ["hero", `${ORIGIN}/en-US/account`, false],
+      ["hero", `${ORIGIN}/en-sg/account`, false],
       ["split", "https://b.example.com/", true],
     ]);
   });

@@ -131,9 +131,9 @@ describe("one wave, two languages", () => {
     expect(mei.html).toContain("FibreCool 枕套回来了，各种尺寸都有。");
     expect(mei.text).toContain("美玲，您好！");
     expect(mei.text).toContain(`FibreCool 凉感枕套\n${money(39, "SGD")}`);
-    expect(mei.text).toContain("/zh-CN/shop/fibrecool-cover?utm_source=email_campaign");
+    expect(mei.text).toContain("/zh-sg/shop/fibrecool-cover?utm_source=email_campaign");
     expect(mei.text).toContain("您收到这封邮件，是因为您同意接收 Mpillow 的电子邮件。");
-    expect(mei.text).toMatch(/取消订阅：https:\/\/custom\.mpillow\.com\/zh-CN\/unsubscribe\?/);
+    expect(mei.text).toMatch(/取消订阅：https:\/\/custom\.mpillow\.com\/zh-sg\/unsubscribe\?/);
     expect(mei.html).toContain("取消订阅</a>");
     expect(mei.headers?.["List-Unsubscribe"]).toContain(MEI);
 

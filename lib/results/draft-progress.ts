@@ -59,3 +59,19 @@ export function resultSourceKey(row: DraftRowFacts): string {
   if (isOnlineDraft(row)) return "online_customization";
   return row.source ?? "manual";
 }
+
+export function isOnlineResult(row: DraftRowFacts): boolean {
+  const source = resultSourceKey(row);
+  return source === "online_customization" || source === "online_purchase";
+}
+
+const MEASUREMENT_KEYS = ["shoulderLength", "neckToBack", "headToBack", "neckLength"] as const;
+
+export function hasMeasurements(stored: unknown): boolean {
+  const data = record(stored);
+  return MEASUREMENT_KEYS.some((key) => {
+    const v = data[key];
+    if (typeof v === "number") return Number.isFinite(v);
+    return typeof v === "string" && v.trim() !== "" && Number.isFinite(Number(v));
+  });
+}

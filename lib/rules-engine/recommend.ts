@@ -10,18 +10,25 @@ import {
 } from "@/lib/shop/recommendation/rules";
 import type { MeasurementBasedPreferences } from "@/lib/types/customization";
 import { evaluate } from "./evaluate";
+import { graphInputLimits } from "./input-limits";
 import { getLatestPublished } from "./persist";
 import {
   legacyBootstrapRecord,
   recordFromEvaluate,
   type RecommendationRecord,
 } from "./recommendation-record";
-import type { EngineInputs, RuleFlow, SizeOrLength } from "./types";
+import type { EngineInputs, InputLimits, OutOfRangeInput, RuleFlow, SizeOrLength } from "./types";
 
 export type { RecommendationRecord };
 
 export type RecommendOk = RecommendationRecord;
-export type RecommendErr = { error: string; missing?: string[] };
+export type RecommendErr = { error: string; missing?: string[]; outOfRange?: OutOfRangeInput[] };
+
+export class EngineInputError extends Error {
+  constructor(readonly result: RecommendErr) {
+    super(result.error);
+  }
+}
 
 const FLOW_SOLD_TIER: Record<RuleFlow, "basic" | "premium" | null> = {
   "premium-mpillow": "premium",
@@ -108,6 +115,14 @@ export function lengthToBolsterLetter(length: SizeOrLength): "S" | "M" | "L" {
 }
 
 type LatestFn = typeof getLatestPublished;
+
+export async function publishedInputLimits(
+  flow: RuleFlow,
+  opts?: { getLatestPublished?: LatestFn },
+): Promise<InputLimits> {
+  const published = await (opts?.getLatestPublished ?? getLatestPublished)(flow);
+  return published ? graphInputLimits(published.graph) : {};
+}
 
 // ponytail: bootstrap guard — delete once all three seeds are published in every env
 export async function recommendWithEngine(
