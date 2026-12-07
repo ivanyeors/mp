@@ -15,6 +15,7 @@ export const SITE_PAGES = [
   "/articles",
   "/blog",
   "/blog/[slug]",
+  "/country",
   "/explore",
   "/faq",
   "/guides/[topic]",

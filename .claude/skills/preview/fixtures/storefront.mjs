@@ -62,7 +62,7 @@ const SHOP_PRODUCTS = [
   },
 ];
 
-export default function storefront({ now }) {
+export default function storefront({ scenario, now }) {
   const created = (daysAgo) => new Date(now.getTime() - daysAgo * 86_400_000).toISOString();
   return {
     tables: {
@@ -175,6 +175,25 @@ export default function storefront({ now }) {
           created_at: created(30),
           updated_at: created(30),
         },
+        // --scenario worldwide-delivery: delivery abroad too, so the country page has regions to step through.
+        ...(scenario === "worldwide-delivery"
+          ? [
+              {
+                id: "ship-international",
+                slug: "international",
+                content: { "en-US": { name: "International delivery", description: "", estimated_days: "1 to 2 weeks" } },
+                base_rate: 35,
+                free_above: null,
+                currency: "SGD",
+                countries: ["MY", "ID", "TH", "PH", "VN", "BN", "HK", "TW", "CN", "JP", "KR", "AU", "NZ", "GB", "DE", "FR", "US", "CA"],
+                is_active: true,
+                position: 2,
+                rate_source: "flat",
+                created_at: created(30),
+                updated_at: created(30),
+              },
+            ]
+          : []),
       ],
     },
     views: {

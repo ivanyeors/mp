@@ -46,8 +46,14 @@ describe("header right-hand cluster on a phone", () => {
   it("keeps the language toggle icon-only below sm so the cart clears the logo", () => {
     const toggle = read("components/ui/language-toggle.tsx");
     expect(toggle).toMatch(/max-sm:min-w-11/);
-    expect(toggle).toMatch(/<span className="hidden [^"]*sm:inline">\{LOCALE_SHORT_LABELS\[currentLocale\]\}<\/span>/);
+    expect(toggle).toMatch(/<span className="hidden [^"]*sm:inline">\{LOCALE_SHORT_LABELS\[locale\]\}<\/span>/);
     expect(toggle).not.toMatch(/className="mr-2/);
+  });
+
+  it("opens the country page and comes back to the page the visitor was on", () => {
+    const toggle = read("components/ui/language-toggle.tsx");
+    expect(toggle).toMatch(/href=\{`\$\{withLocale\(COUNTRY_PATH, locale\)\}\?from=\$\{encodeURIComponent\(from\)\}`\}/);
+    expect(toggle).not.toMatch(/DropdownMenu/);
   });
 });
 
