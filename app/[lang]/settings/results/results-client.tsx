@@ -56,7 +56,7 @@ import {
   type QueueEntry,
 } from "@/lib/results/queue-pairs";
 import { entryArchiveRefusal, isArchivedEntry } from "@/lib/results/archive";
-import { draftProgress, resultSourceKey } from "@/lib/results/draft-progress";
+import { draftProgress, isOnlineResult, resultSourceKey } from "@/lib/results/draft-progress";
 import { formatAdminDateMY, formatAdminDateTime } from "@/lib/format/admin-date";
 import { getLocaleFromPathname, withLocale } from "@/lib/i18n/routing";
 import { DEFAULT_LOCALE } from "@/lib/i18n/locales";
@@ -677,8 +677,12 @@ export default function ResultsPage({
   const bulkSetLocation = useCallback(async () => {
     setBulkBusy(true);
     try {
-      for (const row of selectedRows) await updateLocation(row, bulkLocation);
-      toast.success(`Location set on ${selectedRows.length} result(s)`);
+      const settable = selectedRows.filter((row) => !isOnlineResult(row));
+      for (const row of settable) await updateLocation(row, bulkLocation);
+      const skipped = selectedRows.length - settable.length;
+      toast.success(
+        `Location set on ${settable.length} result(s)${skipped ? `; ${skipped} done online have no Location` : ""}`,
+      );
     } finally {
       setBulkBusy(false);
     }
@@ -1278,9 +1282,16 @@ export default function ResultsPage({
                       <TableCell onClick={(e) => e.stopPropagation()}>
                         <Select
                           value={row.location_id ?? "none"}
-                          onValueChange={(v) => void updateLocation(row, v)}
+                          onValueChange={(v) => {
+                            if (isOnlineResult(row)) return;
+                            void updateLocation(row, v);
+                          }}
                         >
-                          <SelectTrigger>
+                          <SelectTrigger
+                            aria-label="Location"
+                            disabled={isOnlineResult(row)}
+                            title={isOnlineResult(row) ? "Done online, so there is no Location" : undefined}
+                          >
                             <SelectValue placeholder="Select…" />
                           </SelectTrigger>
                           <SelectContent>

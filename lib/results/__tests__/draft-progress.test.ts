@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { draftProgress, isOnlineDraft, resultSourceKey } from "@/lib/results/draft-progress";
+import { draftProgress, hasMeasurements, isOnlineDraft, isOnlineResult, resultSourceKey } from "@/lib/results/draft-progress";
 
 const health = {
   bloodPressureLevel: "normal",
@@ -60,5 +60,43 @@ describe("isOnlineDraft and resultSourceKey", () => {
 
   it("no source at all is In-store, as before", () => {
     expect(resultSourceKey({ status: null, source: null, data: {} })).toBe("manual");
+  });
+});
+
+describe("isOnlineResult", () => {
+  it("an Online draft and an online Purchase have no Location to pick", () => {
+    expect(isOnlineResult({ status: null, source: "manual", data: { configurator: "full" } })).toBe(true);
+    expect(isOnlineResult({ status: "held", source: "online_purchase", data: { configurator: "full" } })).toBe(true);
+  });
+
+  it("In-store and Assisted results keep their Location", () => {
+    expect(isOnlineResult({ status: null, source: "manual", data: { name: "Anna" } })).toBe(false);
+    expect(isOnlineResult({ status: "held", source: "manual", data: {} })).toBe(false);
+    expect(isOnlineResult({ status: null, source: "staff_assisted", data: { configurator: "full" } })).toBe(false);
+  });
+});
+
+describe("hasMeasurements", () => {
+  it("answers and blank measurement fields are not measurements", () => {
+    const flo = {
+      name: "flo",
+      gender: "female",
+      ageGroup: "55-64",
+      ...health,
+      shoulderLength: "",
+      neckToBack: " ",
+      headToBack: "",
+      neckLength: "",
+      configurator: "full",
+    };
+    expect(hasMeasurements(flo)).toBe(false);
+    expect(hasMeasurements(null)).toBe(false);
+    expect(hasMeasurements({ shoulderLength: "abc" })).toBe(false);
+  });
+
+  it("any one measurement counts, a negative head-to-back included", () => {
+    expect(hasMeasurements({ shoulderLength: "43.18" })).toBe(true);
+    expect(hasMeasurements({ neckLength: 8 })).toBe(true);
+    expect(hasMeasurements({ headToBack: "-1" })).toBe(true);
   });
 });
