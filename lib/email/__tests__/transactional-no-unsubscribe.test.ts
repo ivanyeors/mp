@@ -10,7 +10,7 @@ import { ResendTransport, buildRawMessage, extraHeaders } from "../transport";
 import type { EmailTransport, OutgoingEmail } from "../types";
 import { sampleOrder } from "../__fixtures__/samples";
 
-const UNSUB_URL = "https://custom.mpillow.com/en-US/unsubscribe?u=0f8fad5b-d9cb-469f-a165-70867728950e&t=abc";
+const UNSUB_URL = "https://custom.mpillow.com/en-sg/unsubscribe?u=0f8fad5b-d9cb-469f-a165-70867728950e&t=abc";
 const ONE_CLICK = {
   "List-Unsubscribe": "<https://custom.mpillow.com/api/email/unsubscribe?u=x&t=y>",
   "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",

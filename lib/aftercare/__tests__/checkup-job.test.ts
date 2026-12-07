@@ -217,7 +217,7 @@ describe("who gets a check-up, and how", () => {
     const reached = new Set([...(db.customer_emails ?? []), ...(db.customer_whatsapp ?? [])].map((r) => r.customer_id));
     for (const id of ["cat", "dan", "eve", "lee", "kim"]) expect(reached.has(id), id).toBe(false);
     const ann = emails.find((e) => e.to === "ann@order.test")!;
-    expect(ann.text).toContain(`${ORIGIN}/en-US/appointments?type=readjustment&item=ann-premium`);
+    expect(ann.text).toContain(`${ORIGIN}/en-sg/appointments?type=readjustment&item=ann-premium`);
     expect(ann.text).not.toMatch(/Basic Mpillow|Mbolster/);
     expect(emails.filter((e) => e.to === "jo@order.test")).toHaveLength(1);
     expect(emails.find((e) => e.to === "jo@order.test")!.text).toContain("item=jo-pillow");

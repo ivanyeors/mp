@@ -3,8 +3,8 @@ import { PAGESPEED_ENDPOINT, runPageSpeed, toPageSpeedRow, type PageSpeedRow, ty
 import type { SourceRun } from "@/lib/seo-metrics/source-runs";
 
 const NOW = "2026-12-07T02:00:00.000Z";
-const HOME = "https://www.mpillow.com/en-US";
-const SHOP = "https://www.mpillow.com/en-US/shop";
+const HOME = "https://www.mpillow.com/en-sg";
+const SHOP = "https://www.mpillow.com/en-sg/shop";
 
 const psi = {
   loadingExperience: {

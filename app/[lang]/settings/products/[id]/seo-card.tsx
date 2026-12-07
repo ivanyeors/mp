@@ -29,7 +29,7 @@ function clampWidth(text: string, max: number): string {
   return `${out.trimEnd()}…`;
 }
 
-const siteHost = () => (process.env.NEXT_PUBLIC_SITE_URL || "https://custom.mpillow.com").replace(/^https?:\/\//, "").replace(/\/$/, "");
+const siteHost = () => (process.env.NEXT_PUBLIC_SITE_URL || "https://www.mpillow.com").replace(/^https?:\/\//, "").replace(/\/$/, "");
 
 function SearchPreview({ locale, slug, c }: { locale: Locale; slug: string; c: LocalizedProductContent }) {
   const name = c.seo_title?.trim() || c.title?.trim() || slug;

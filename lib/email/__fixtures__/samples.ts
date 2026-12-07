@@ -194,7 +194,7 @@ export function samplePaymentRequest(fixture: EmailFixture = "happy") {
     deliveryHeading: "Delivering to",
     deliveryLines: [pick(fixture, "Ada Tan"), pick(fixture, "1 Orchard Road #02-01"), "Singapore 238824", "SG"],
     note: pick(fixture, "Your spare ear pad, and the re-adjustment we did today."),
-    payUrl: "https://custom.mpillow.com/en-US/pay/5a1e5a1e-0000-4000-8000-0000000f0009",
+    payUrl: "https://custom.mpillow.com/en-sg/pay/5a1e5a1e-0000-4000-8000-0000000f0009",
     expires: "Fri, 14 Nov 2026",
   };
 }
@@ -315,14 +315,14 @@ export function sampleChatTranscript(fixture: EmailFixture = "happy"): ChatTrans
 export function samplePartnerListing(fixture: EmailFixture = "happy") {
   return {
     partnerName: pick(fixture, "Bright Spine Physiotherapy"),
-    hideUrl: `${ORIGIN}/en-US/settings/partners/hide?partner=abc123`,
+    hideUrl: `${ORIGIN}/en-sg/settings/partners/hide?partner=abc123`,
   };
 }
 
 export function sampleHeldReminder(fixture: EmailFixture = "happy") {
   return {
     resultId: "8f2c1d54-77a1-4a0e-9d55-2f1c4bb9a001",
-    platformUrl: `${ORIGIN}/en-US/settings/results/8f2c1d54`,
+    platformUrl: `${ORIGIN}/en-sg/settings/results/8f2c1d54`,
     customerEmail: pick(fixture, "wei.ling@example.com"),
     heldAt: "2026-08-05 14:22 SGT",
   };
@@ -337,7 +337,7 @@ export function sampleApplication(fixture: EmailFixture = "happy") {
 }
 
 export function sampleClaimBonus(fixture: EmailFixture = "happy") {
-  return { firstName: pick(fixture, "Wei Ling"), points: 1000, shopUrl: `${ORIGIN}/en-US/shop`, termsUrl: `${ORIGIN}/en-US/points` };
+  return { firstName: pick(fixture, "Wei Ling"), points: 1000, shopUrl: `${ORIGIN}/en-sg/shop`, termsUrl: `${ORIGIN}/en-sg/points` };
 }
 
 export function sampleReviewRequest(fixture: EmailFixture = "happy") {
@@ -347,7 +347,7 @@ export function sampleReviewRequest(fixture: EmailFixture = "happy") {
     orderNumber: pick(fixture, "MP-20261020-0042"),
     deliveredOn: pick(fixture, "3 Nov 2026"),
     reviewUrl: `${ORIGIN}/r/review?t=Zx81kQpL0aVb3nRt7yUe2w`,
-    accountUrl: `${ORIGIN}/en-US/account/login?next=%2Fen-US%2Faccount`,
+    accountUrl: `${ORIGIN}/en-sg/account/login?next=%2Fen-sg%2Faccount`,
     supportWhatsAppDisplay: "+65 8780 5311",
     supportWhatsAppUrl: "https://wa.me/6587805311",
   };
@@ -364,8 +364,8 @@ export function sampleCheckup(fixture: EmailFixture = "happy") {
     orderNumber: pick(fixture, "MP-20251103-0042"),
     deliveredOn: pick(fixture, "3 Nov 2025"),
     fee: pick(fixture, "S$30"),
-    bookingUrl: `${ORIGIN}/en-US/appointments?type=readjustment&item=6f1d2c3b-4a5e-4f60-8a7b-9c0d1e2f3a4b`,
-    accountUrl: `${ORIGIN}/en-US/account/login?next=%2Fen-US%2Faccount`,
+    bookingUrl: `${ORIGIN}/en-sg/appointments?type=readjustment&item=6f1d2c3b-4a5e-4f60-8a7b-9c0d1e2f3a4b`,
+    accountUrl: `${ORIGIN}/en-sg/account/login?next=%2Fen-sg%2Faccount`,
     supportWhatsAppDisplay: "+65 8780 5311",
     supportWhatsAppUrl: "https://wa.me/6587805311",
   };
@@ -376,17 +376,17 @@ export function sampleDraftReminder(fixture: EmailFixture = "happy", step: "1d" 
     step,
     name: pick(fixture, "Wei Ling"),
     product: pick(fixture, "Mpillow"),
-    continueUrl: `${ORIGIN}/en-US/mp-config?draft=3f2b8c1e-7d4a-4e9b-a1c2-5d6e7f8a9b0c&token=7d7d7d7d-0000-4000-8000-000000000050`,
-    unsubscribeUrl: `${ORIGIN}/en-US/unsubscribe?u=0f8fad5b-d9cb-469f-a165-70867728950e&t=Qm9vbGVhbi1zZWNyZXQtcHJldmlldy10b2tlbg`,
+    continueUrl: `${ORIGIN}/en-sg/mp-config?draft=3f2b8c1e-7d4a-4e9b-a1c2-5d6e7f8a9b0c&token=7d7d7d7d-0000-4000-8000-000000000050`,
+    unsubscribeUrl: `${ORIGIN}/en-sg/unsubscribe?u=0f8fad5b-d9cb-469f-a165-70867728950e&t=Qm9vbGVhbi1zZWNyZXQtcHJldmlldy10b2tlbg`,
     supportWhatsAppDisplay: "+65 8780 5311",
     supportWhatsAppUrl: "https://wa.me/6587805311",
   };
 }
 
 const CAMPAIGN_CUSTOMER = "0f8fad5b-d9cb-469f-a165-70867728950e";
-const sampleUnsubscribeUrl = `${ORIGIN}/en-US/unsubscribe?u=${CAMPAIGN_CUSTOMER}&t=Qm9vbGVhbi1zZWNyZXQtcHJldmlldy10b2tlbg`;
+const sampleUnsubscribeUrl = `${ORIGIN}/en-sg/unsubscribe?u=${CAMPAIGN_CUSTOMER}&t=Qm9vbGVhbi1zZWNyZXQtcHJldmlldy10b2tlbg`;
 const sampleClaimUrl = (template: string) =>
-  `${ORIGIN}/en-US/account/welcome?c=k3V9xQe2LmP0aRt7yUb4wZc8nDf1hJg6sKo5vXi2qEw&utm_source=new_website&utm_medium=email&utm_campaign=${template}`;
+  `${ORIGIN}/en-sg/account/welcome?c=k3V9xQe2LmP0aRt7yUb4wZc8nDf1hJg6sKo5vXi2qEw&utm_source=new_website&utm_medium=email&utm_campaign=${template}`;
 
 function sampleCampaignBonus(fixture: EmailFixture) {
   return { points: pick(fixture, "1,000 points"), amount: pick(fixture, "S$10"), months: 3 };
@@ -398,7 +398,7 @@ export function sampleMigrationAnnouncement(fixture: EmailFixture = "happy") {
     email: pick(fixture, "wei.ling@example.com"),
     claimUrl: sampleClaimUrl("migration_announcement"),
     bonus: sampleCampaignBonus(fixture),
-    termsUrl: `${ORIGIN}/en-US/points`,
+    termsUrl: `${ORIGIN}/en-sg/points`,
     unsubscribeUrl: sampleUnsubscribeUrl,
   };
 }
@@ -413,7 +413,7 @@ export function sampleMigrationReminder(fixture: EmailFixture = "happy") {
     email: pick(fixture, "wei.ling@example.com"),
     claimUrl: sampleClaimUrl("migration_reminder"),
     bonus: sampleCampaignBonus(fixture),
-    termsUrl: `${ORIGIN}/en-US/points`,
+    termsUrl: `${ORIGIN}/en-sg/points`,
     unsubscribeUrl: sampleUnsubscribeUrl,
   };
 }
@@ -424,7 +424,7 @@ export function sampleMigrationServiceNotice(fixture: EmailFixture = "happy") {
     email: pick(fixture, "wei.ling@example.com"),
     signInUrl: sampleClaimUrl("migration_service_notice"),
     siteHost: "custom.mpillow.com",
-    readjustmentUrl: `${ORIGIN}/en-US/appointments?type=readjustment`,
+    readjustmentUrl: `${ORIGIN}/en-sg/appointments?type=readjustment`,
     supportWhatsAppDisplay: "+65 8780 5311",
     supportWhatsAppUrl: "https://wa.me/6587805311",
     unsubscribeUrl: sampleUnsubscribeUrl,
@@ -443,7 +443,7 @@ export function sampleComposedCampaign(fixture: EmailFixture = "happy") {
       `- ${pick(fixture, "Saves your delivery addresses")}`,
       "- Books a re-adjustment for your pillow",
       "",
-      `Questions? Read more at ${ORIGIN}/en-US/faq or just reply to this email.`,
+      `Questions? Read more at ${ORIGIN}/en-sg/faq or just reply to this email.`,
     ].join("\n"),
     greeting: true,
     button: { label: "Sign in and collect your points", href: sampleClaimUrl("campaign:3f2b6c1e-8d4a-4f0b-9c7e-1a2b3c4d5e6f") },
@@ -470,7 +470,7 @@ export function sampleCampaignBlocksContent(fixture: EmailFixture = "happy"): Ca
               { text: " covers are back, " },
               { var: "first_name" },
               { text: ", in every size. Read " },
-              { text: "the care guide", href: `${ORIGIN}/en-US/faq` },
+              { text: "the care guide", href: `${ORIGIN}/en-sg/faq` },
               { text: fixture === "hostile" ? ` ${WORDS_PROBE}.` : " before you wash yours." },
             ],
           },
@@ -496,14 +496,14 @@ export function sampleCampaignBlocksContent(fixture: EmailFixture = "happy"): Ca
 export function sampleCampaignBlocks(fixture: EmailFixture = "happy"): CampaignBlocksEmailData {
   const firstName = pick(fixture, "Wei Ling");
   const utm = "utm_source=email_campaign&utm_medium=email&utm_campaign=december-cooling-launch";
-  const pages: Record<string, string> = { shop: "/en-US/shop", book_fitting: "/en-US/appointments" };
+  const pages: Record<string, string> = { shop: "/en-sg/shop", book_fitting: "/en-sg/appointments" };
   return {
     subject: pick(fixture, "{first_name}, sleep cooler this December"),
     preheader: pick(fixture, "Our FibreCool covers are back, in every size."),
     content: sampleCampaignBlocksContent(fixture),
     greeting: true,
     values: { first_name: firstName, last_name: pick(fixture, "Tan"), points_balance: "1,250", your_pillow: "Premium Mpillow, size M" },
-    buttonHref: (b) => `${ORIGIN}${pages[b.target] ?? "/en-US"}?${utm}`,
+    buttonHref: (b) => `${ORIGIN}${pages[b.target] ?? "/en-sg"}?${utm}`,
     unsubscribeUrl: sampleUnsubscribeUrl,
   };
 }
@@ -585,14 +585,14 @@ export const EMAIL_BLOCK_SAMPLES: Record<EmailBlockType, CampaignContent> = {
           { text: " covers are " },
           { text: "back", italic: true },
           { text: ".\nRead " },
-          { text: "the ", href: `${ORIGIN}/en-US/faq` },
-          { text: "care guide", href: `${ORIGIN}/en-US/faq`, bold: true },
+          { text: "the ", href: `${ORIGIN}/en-sg/faq` },
+          { text: "care guide", href: `${ORIGIN}/en-sg/faq`, bold: true },
           { text: " before you wash yours." },
         ],
       },
       {
         kind: "bullets",
-        items: [[{ text: "Cool to the touch" }], [{ text: "Machine washable: " }, { text: "how", href: `${ORIGIN}/en-US/faq` }]],
+        items: [[{ text: "Cool to the touch" }], [{ text: "Machine washable: " }, { text: "how", href: `${ORIGIN}/en-sg/faq` }]],
       },
     ],
   }),
@@ -604,7 +604,7 @@ export const EMAIL_BLOCK_SAMPLES: Record<EmailBlockType, CampaignContent> = {
       type: "buttons",
       buttons: [
         { label: "Shop the covers", target: "shop", style: "primary" },
-        { label: "Read the care guide", target: "url", url: `${ORIGIN}/en-US/faq`, style: "secondary" },
+        { label: "Read the care guide", target: "url", url: `${ORIGIN}/en-sg/faq`, style: "secondary" },
       ],
     },
   ),
@@ -643,7 +643,7 @@ export const EMAIL_BLOCK_SAMPLES: Record<EmailBlockType, CampaignContent> = {
       paragraphs: [
         {
           kind: "p",
-          runs: [{ text: "Cool to the touch, " }, { text: "all night", bold: true }, { text: ". Read the " }, { text: "care guide", href: `${ORIGIN}/en-US/faq` }, { text: "." }],
+          runs: [{ text: "Cool to the touch, " }, { text: "all night", bold: true }, { text: ". Read the " }, { text: "care guide", href: `${ORIGIN}/en-sg/faq` }, { text: "." }],
         },
       ],
       button: { label: "Shop the covers", target: "shop", style: "primary" },
@@ -712,9 +712,9 @@ const CHINESE_SAMPLE_ENGLISH: CampaignContent = blockEmail(
         runs: [
           { var: "first_name" },
           { text: ", warm nights are back. Read the " },
-          { text: "care guide", href: `${ORIGIN}/en-US/faq` },
+          { text: "care guide", href: `${ORIGIN}/en-sg/faq` },
           { text: ", or " },
-          { text: "book a fitting", href: `${ORIGIN}/en-US/appointments`, bold: true },
+          { text: "book a fitting", href: `${ORIGIN}/en-sg/appointments`, bold: true },
           { text: "." },
         ],
       },
@@ -739,7 +739,7 @@ const CHINESE_SAMPLE_ENGLISH: CampaignContent = blockEmail(
     type: "buttons",
     buttons: [
       { label: "Customise yours", target: "customise_mpillow", style: "primary" },
-      { label: "Read the care guide", target: "url", url: `${ORIGIN}/en-US/faq`, style: "secondary" },
+      { label: "Read the care guide", target: "url", url: `${ORIGIN}/en-sg/faq`, style: "secondary" },
     ],
   },
 );

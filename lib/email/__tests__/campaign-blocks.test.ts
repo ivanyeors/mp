@@ -11,7 +11,7 @@ import { renderCampaignFor } from "@/lib/email-campaigns/sender";
 import { FIRST_CAMPAIGN_DRAFT, type CampaignDraft } from "@/lib/email-campaigns/rules";
 
 const ORIGIN = "https://custom.mpillow.com";
-const UNSUB = `${ORIGIN}/en-US/unsubscribe?u=0f8fad5b-d9cb-469f-a165-70867728950e&t=abc`;
+const UNSUB = `${ORIGIN}/en-sg/unsubscribe?u=0f8fad5b-d9cb-469f-a165-70867728950e&t=abc`;
 const HINTS = {
   heading: "e.g. A heading",
   text: "Write a few lines.",
@@ -31,7 +31,7 @@ const data = (content: CampaignContent, over: Partial<CampaignBlocksEmailData> =
   content,
   greeting: false,
   values: VALUES,
-  buttonHref: (b) => (b.target === "url" ? b.url! : `${ORIGIN}/en-US/${b.target}`),
+  buttonHref: (b) => (b.target === "url" ? b.url! : `${ORIGIN}/en-sg/${b.target}`),
   unsubscribeUrl: UNSUB,
   ...over,
 });
@@ -50,7 +50,7 @@ describe("renderCampaignBlocksEmail", () => {
     expect(r.html).toContain("<title>Wei Ling, sleep cooler this December</title>");
     expect(r.html).toMatch(/<h1 class="mp-fg"[^>]*>Sleep cooler this December<\/h1>/);
     expect(r.html).toContain("Our <strong>FibreCool</strong> covers are back, Wei Ling, in every size.");
-    expect(r.html).toMatch(/<a class="mp-fg" href="https:\/\/custom\.mpillow\.com\/en-US\/faq"[^>]*>the care guide<\/a>/);
+    expect(r.html).toMatch(/<a class="mp-fg" href="https:\/\/custom\.mpillow\.com\/en-sg\/faq"[^>]*>the care guide<\/a>/);
     expect(r.html).toContain("&bull;&nbsp;&nbsp;<em>Machine </em>washable");
     expect(r.html.match(/max-width:240px/g)).toHaveLength(2);
     expect(r.html).toContain('<!--[if mso]></td><td width="50%" valign="top"><![endif]-->');
@@ -65,13 +65,13 @@ describe("renderCampaignBlocksEmail", () => {
         "Hi Wei Ling,",
         "",
         "Our FibreCool covers are back, Wei Ling, in every size. Read the care guide before you wash yours.",
-        "the care guide: https://custom.mpillow.com/en-US/faq",
+        "the care guide: https://custom.mpillow.com/en-sg/faq",
         "",
         "- Cool to the touch",
         "- Machine washable",
         "",
-        "Shop the covers: https://custom.mpillow.com/en-US/shop?utm_source=email_campaign&utm_medium=email&utm_campaign=december-cooling-launch",
-        "Book a fitting: https://custom.mpillow.com/en-US/appointments?utm_source=email_campaign&utm_medium=email&utm_campaign=december-cooling-launch",
+        "Shop the covers: https://custom.mpillow.com/en-sg/shop?utm_source=email_campaign&utm_medium=email&utm_campaign=december-cooling-launch",
+        "Book a fitting: https://custom.mpillow.com/en-sg/appointments?utm_source=email_campaign&utm_medium=email&utm_campaign=december-cooling-launch",
         "",
         "---",
         "",
@@ -178,13 +178,13 @@ describe("renderCampaignBlocksEmail", () => {
     expect(preview).toContain(">Write a few lines.</p>");
     expect(preview).toContain(">e.g. Shop</span>");
     expect(preview.match(/border:1px dashed/g)).toHaveLength(3);
-    expect(preview).not.toContain(`${ORIGIN}/en-US/shop`);
+    expect(preview).not.toContain(`${ORIGIN}/en-sg/shop`);
     expect(renderCampaignBlocksEmail(data(one(), { placeholders: HINTS })).html).toContain(">Add a block.</p>");
 
     const sent = renderCampaignBlocksEmail(data(empty));
     expect(sent.html).not.toContain("dashed");
     for (const hint of Object.values(HINTS)) expect(sent.html + sent.text).not.toContain(hint);
-    expect(sent.html).not.toContain(`${ORIGIN}/en-US/shop`);
+    expect(sent.html).not.toContain(`${ORIGIN}/en-sg/shop`);
   });
 
   it("is registered as campaign mail", () => {
@@ -264,8 +264,8 @@ describe("Variables, filled for each recipient (PRD-campaign-email-editor slice 
       content: {
         ...CONTENT,
         blocks: [
-          { id: "t", type: "text", paragraphs: [{ kind: "p", runs: [{ text: "Read", href: `${ORIGIN}/en-US/faq?for={first_name}` }] }] },
-          { id: "b", type: "buttons", buttons: [{ label: "Shop, {first_name}", target: "url", url: `${ORIGIN}/en-US/shop?for={first_name}`, style: "primary" }] },
+          { id: "t", type: "text", paragraphs: [{ kind: "p", runs: [{ text: "Read", href: `${ORIGIN}/en-sg/faq?for={first_name}` }] }] },
+          { id: "b", type: "buttons", buttons: [{ label: "Shop, {first_name}", target: "url", url: `${ORIGIN}/en-sg/shop?for={first_name}`, style: "primary" }] },
         ],
       },
     };
@@ -286,7 +286,7 @@ describe("a legacy draft converted to blocks", () => {
     const drafts: CampaignDraft[] = [
       FIRST_CAMPAIGN_DRAFT,
       { ...FIRST_CAMPAIGN_DRAFT, subject: composed.subject, preheader: composed.preheader, body: composed.body },
-      { ...FIRST_CAMPAIGN_DRAFT, greeting: false, preheader: null, button: { target: "url", label: "Shop", url: `${ORIGIN}/en-US/shop` } },
+      { ...FIRST_CAMPAIGN_DRAFT, greeting: false, preheader: null, button: { target: "url", label: "Shop", url: `${ORIGIN}/en-sg/shop` } },
     ];
     for (const d of drafts) {
       const before = send(d);
@@ -311,7 +311,7 @@ describe("a legacy draft converted to blocks", () => {
         body: FIRST_CAMPAIGN_DRAFT.body,
         greeting: true,
         firstName: "Ann",
-        button: { label: FIRST_CAMPAIGN_DRAFT.button!.label, href: `${ORIGIN}/en-US/account?utm_source=email_campaign&utm_medium=email&utm_campaign=new-website-sign-in-for-points` },
+        button: { label: FIRST_CAMPAIGN_DRAFT.button!.label, href: `${ORIGIN}/en-sg/account?utm_source=email_campaign&utm_medium=email&utm_campaign=new-website-sign-in-for-points` },
         unsubscribeUrl: UNSUB,
       }).html,
     );

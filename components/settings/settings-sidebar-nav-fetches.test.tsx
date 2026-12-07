@@ -4,7 +4,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-let pathname = "/en-US/settings";
+let pathname = "/en-sg/settings";
 const replace = vi.fn();
 vi.mock("next/navigation", () => ({
   usePathname: () => pathname,
@@ -16,7 +16,7 @@ const { SettingsSidebarNav } = await import("./settings-sidebar-nav");
 const permissions = ["results", "customers", "orders"] as const;
 let fetchMock: ReturnType<typeof vi.fn>;
 beforeEach(() => {
-  pathname = "/en-US/settings";
+  pathname = "/en-sg/settings";
   replace.mockClear();
   fetchMock = vi.fn(async (url: string) => ({
     ok: true,
@@ -58,7 +58,7 @@ describe("badge reads per navigation", () => {
     expect(count("queue-counts")).toBe(1);
     expect(count("followup-counts")).toBe(1);
 
-    pathname = "/en-US/settings/orders";
+    pathname = "/en-sg/settings/orders";
     await act(async () => render());
     await settle();
     expect(count("/api/admin/context")).toBe(1);
@@ -76,11 +76,11 @@ describe("badge reads per navigation", () => {
       json: async () =>
         String(url).includes("/api/admin/context") ? { signedIn: true, permissions: ["orders"] } : { counts: null },
     }));
-    pathname = "/en-US/settings/orders";
+    pathname = "/en-sg/settings/orders";
     await act(async () => render());
     await settle();
     expect(count("queue-counts")).toBe(2);
-    pathname = "/en-US/settings/inventory";
+    pathname = "/en-sg/settings/inventory";
     await act(async () => render());
     await settle();
     expect(count("queue-counts")).toBe(2);
@@ -89,7 +89,7 @@ describe("badge reads per navigation", () => {
 
 describe("session changes", () => {
   const host = () => document.body.lastElementChild as HTMLElement;
-  const link = (href: string) => host().querySelector(`a[href="/en-US${href}"]`);
+  const link = (href: string) => host().querySelector(`a[href="/en-sg${href}"]`);
   const renderAuth = (auth: { signedIn: boolean; permissions: string[] }) =>
     root!.render(
       <SettingsSidebarNav initialAuth={auth as never}>
@@ -119,7 +119,7 @@ describe("session changes", () => {
     await act(async () => renderAuth({ signedIn: false, permissions: [] }));
     await settle();
     expect(host().textContent).not.toContain("page");
-    expect(replace).toHaveBeenLastCalledWith(`/en-US/account/login?next=${encodeURIComponent("/en-US/settings")}`);
+    expect(replace).toHaveBeenLastCalledWith(`/en-sg/account/login?next=${encodeURIComponent("/en-sg/settings")}`);
   });
 
   it("sends Staff to the Admin Panel home when the refetch after a navigation drops that page", async () => {
@@ -130,20 +130,20 @@ describe("session changes", () => {
       json: async () =>
         String(url).includes("/api/admin/context") ? { signedIn: true, permissions: ["results"] } : { counts: null },
     }));
-    pathname = "/en-US/settings/orders";
+    pathname = "/en-sg/settings/orders";
     await act(async () => render());
     await settle();
-    expect(replace.mock.calls).toEqual([["/en-US/settings?denied=orders"]]);
+    expect(replace.mock.calls).toEqual([["/en-sg/settings?denied=orders"]]);
   });
 
   it("sends Staff away from the first page loaded when the server's session lacks it", async () => {
-    pathname = "/en-US/settings/costings";
+    pathname = "/en-sg/settings/costings";
     await mountHere();
-    expect(replace.mock.calls).toEqual([["/en-US/settings?denied=costings"]]);
+    expect(replace.mock.calls).toEqual([["/en-sg/settings?denied=costings"]]);
   });
 
   it("sends Staff away when the server layout drops the current page's permission", async () => {
-    pathname = "/en-US/settings/costings";
+    pathname = "/en-sg/settings/costings";
     const el = document.createElement("div");
     document.body.append(el);
     root = createRoot(el);
@@ -153,12 +153,12 @@ describe("session changes", () => {
 
     await act(async () => renderAuth({ signedIn: true, permissions: ["orders"] }));
     await settle();
-    expect(replace.mock.calls).toEqual([["/en-US/settings?denied=costings"]]);
+    expect(replace.mock.calls).toEqual([["/en-sg/settings?denied=costings"]]);
   });
 
   it("stays on the page when the refetch after a navigation still grants it", async () => {
     await mountHere();
-    pathname = "/en-US/settings/orders";
+    pathname = "/en-sg/settings/orders";
     await act(async () => render());
     await settle();
     expect(count("/api/admin/context")).toBe(1);

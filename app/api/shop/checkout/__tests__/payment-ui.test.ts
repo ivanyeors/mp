@@ -128,7 +128,7 @@ describe("shop checkout: where the shopper pays", () => {
 
     const params = sessionParams();
     expect(params.ui_mode).toBe("elements");
-    expect(params.return_url).toMatch(/\/shop\/checkout\/confirmation\?order_number=.+&session_id=\{CHECKOUT_SESSION_ID\}$/);
+    expect(params.return_url).toMatch(/\/en-sg\/shop\/checkout\/confirmation\?order_number=.+&session_id=\{CHECKOUT_SESSION_ID\}$/);
     expect(params).not.toHaveProperty("success_url");
     expect(params).not.toHaveProperty("cancel_url");
     expect(params.metadata).toMatchObject({ order_id: expect.any(String) });

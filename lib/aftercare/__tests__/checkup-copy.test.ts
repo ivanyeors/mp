@@ -85,7 +85,7 @@ describe("the check-up email", () => {
     expect(email.text).toContain(
       "Your Premium Mpillow from order MP-20251103-0042 is due for its yearly re-adjustment, which keeps it fitted to you.",
     );
-    const booking = `${ORIGIN}/en-US/appointments?type=readjustment&item=${ITEM}`;
+    const booking = `${ORIGIN}/en-sg/appointments?type=readjustment&item=${ITEM}`;
     expect(checkupBookingUrl(ORIGIN, ITEM)).toBe(booking);
     expect(email.text).toContain(`Book a re-adjustment: ${booking}`);
     expect(email.html.replace(/&amp;/g, "&")).toContain(`href="${booking}"`);

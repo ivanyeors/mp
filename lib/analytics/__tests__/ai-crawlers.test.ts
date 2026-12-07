@@ -28,19 +28,19 @@ describe("classifyCrawler", () => {
 describe("crawlerPathGroup", () => {
   it.each([
     ["/", "home"],
-    ["/en-US", "home"],
-    ["/zh-CN/", "home"],
+    ["/en-sg", "home"],
+    ["/zh-sg/", "home"],
     ["/llms.txt", "llms.txt"],
     ["/robots.txt", "robots.txt"],
     ["/sitemap.xml", "sitemap"],
-    ["/en-US/mp-config", "mp-config"],
-    ["/en-US/mbolster-config", "mbolster-config"],
-    ["/en-US/guides/neck-pain-pillow-singapore", "guides"],
-    ["/en-US/blog/how-to-choose-the-best-pillow-in-singapore", "blog"],
-    ["/en-US/shop", "shop"],
-    ["/en-US/faq", "faq"],
-    ["/en-US/our-partners", "other"],
-    ["/en-US/blogger", "other"],
+    ["/en-sg/mp-config", "mp-config"],
+    ["/en-sg/mbolster-config", "mbolster-config"],
+    ["/en-sg/guides/neck-pain-pillow-singapore", "guides"],
+    ["/en-sg/blog/how-to-choose-the-best-pillow-in-singapore", "blog"],
+    ["/en-sg/shop", "shop"],
+    ["/en-sg/faq", "faq"],
+    ["/en-sg/our-partners", "other"],
+    ["/en-sg/blogger", "other"],
   ])("%s → %s", (path, group) => {
     expect(crawlerPathGroup(path)).toBe(group);
   });
@@ -51,7 +51,7 @@ describe("recordCrawlerHit", () => {
 
   it("increments the rollup for the page group", async () => {
     const calls: unknown[] = [];
-    await recordCrawlerHit({ rpc: async (fn, args) => (calls.push([fn, args]), { error: null }) }, crawler, "/en-US/blog/x");
+    await recordCrawlerHit({ rpc: async (fn, args) => (calls.push([fn, args]), { error: null }) }, crawler, "/en-sg/blog/x");
     expect(calls).toHaveLength(1);
     expect(calls[0]).toEqual(["record_ai_crawler_hit", expect.objectContaining({ p_bot: "GPTBot", p_path_group: "blog" })]);
   });

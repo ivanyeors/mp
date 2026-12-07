@@ -63,13 +63,13 @@ describe("unsubscribeLinks and listUnsubscribeHeaders", () => {
   const token = unsubscribeToken(ID, SECRET)!;
 
   it("points a person at the confirm page and a mail client at the route", () => {
-    expect(links.pageUrl).toBe(`https://custom.mpillow.com/en-US/unsubscribe?u=${ID}&t=${token}`);
+    expect(links.pageUrl).toBe(`https://custom.mpillow.com/en-sg/unsubscribe?u=${ID}&t=${token}`);
     expect(links.oneClickUrl).toBe(`https://custom.mpillow.com${UNSUBSCRIBE_ROUTE}?u=${ID}&t=${token}`);
   });
 
   it("keeps the locale the email was written in", () => {
     expect(unsubscribeLinks(ID, { origin: "https://x.test", locale: "zh-CN", secret: SECRET })!.pageUrl).toMatch(
-      /^https:\/\/x\.test\/zh-CN\/unsubscribe\?/,
+      /^https:\/\/x\.test\/zh-sg\/unsubscribe\?/,
     );
   });
 

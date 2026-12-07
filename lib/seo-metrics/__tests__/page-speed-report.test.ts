@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { buildPageSpeedReport, rateSpeed, type PageSpeedReportRow } from "@/lib/seo-metrics/page-speed-report";
 
-const HOME = "https://www.mpillow.com/en-US";
-const SHOP = "https://www.mpillow.com/en-US/shop";
+const HOME = "https://www.mpillow.com/en-sg";
+const SHOP = "https://www.mpillow.com/en-sg/shop";
 
 function row(date: string, url: string, over: Partial<PageSpeedReportRow> = {}): PageSpeedReportRow {
   return {
@@ -91,10 +91,10 @@ describe("PageSpeed report", () => {
 
   it("drops a page that has not been measured for five weeks", () => {
     const report = buildPageSpeedReport([
-      row("2026-10-19", "https://www.mpillow.com/en-US/retired"),
-      row("2026-10-26", "https://www.mpillow.com/en-US/guides/neck-pain"),
+      row("2026-10-19", "https://www.mpillow.com/en-sg/retired"),
+      row("2026-10-26", "https://www.mpillow.com/en-sg/guides/neck-pain"),
       row("2026-11-30", HOME),
     ]);
-    expect(report.pages.map((p) => p.url)).toEqual([HOME, "https://www.mpillow.com/en-US/guides/neck-pain"]);
+    expect(report.pages.map((p) => p.url)).toEqual([HOME, "https://www.mpillow.com/en-sg/guides/neck-pain"]);
   });
 });

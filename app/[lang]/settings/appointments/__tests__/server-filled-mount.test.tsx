@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_APPOINTMENT_SETTINGS } from "@/lib/appointments/settings";
 import type { ResolvedLocation } from "@/lib/locations";
 
-vi.mock("next/navigation", () => ({ usePathname: () => "/en-US/settings/appointments" }));
+vi.mock("next/navigation", () => ({ usePathname: () => "/en-sg/settings/appointments" }));
 vi.mock("next/dynamic", () => ({ default: () => () => null }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 

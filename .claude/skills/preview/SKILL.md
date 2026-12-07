@@ -22,7 +22,7 @@ per screenshot, `ok` or `PROBLEM` with what went wrong.
 
 1. **Pick the pages your change shows up on.** The page you edited, plus any
    other page using a component you changed. A path is enough: `/settings/orders`
-   becomes `/en-US/settings/orders`. Keep query strings in quotes. When someone
+   becomes `/en-sg/settings/orders`. Keep query strings in quotes. When someone
    names a page the way they see it ("the orders page", "Service fees in the
    sidebar"), `preview map <words>` finds it: one line per page with its name
    (from the sidebars, dock and footer, else its title), route and shoot

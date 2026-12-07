@@ -9,7 +9,7 @@ vi.mock("@/lib/auth/sign-in-actions", () => ({ finishSignIn: vi.fn(), resubscrib
 const { LoginForm } = await import("../login-form");
 
 let root: Root | null = null;
-const render = (initialEmail: string) => act(() => root!.render(<LoginForm nextPath="/en-US/account" initialEmail={initialEmail} />));
+const render = (initialEmail: string) => act(() => root!.render(<LoginForm nextPath="/en-sg/account" initialEmail={initialEmail} />));
 const field = () => document.querySelector<HTMLInputElement>('input[type="email"]')!;
 
 afterEach(async () => {

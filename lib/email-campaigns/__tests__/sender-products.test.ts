@@ -227,7 +227,7 @@ describe("a product's price in what is sent", () => {
     expect(r).toMatchObject({ sent: 2, stopped: null });
     for (const email of sent.slice(1)) {
       expect(email.text).toContain(`FibreCool Cover\nfrom ${sgd(35)}`);
-      expect(email.html).toContain("/en-US/shop/fibrecool-cover?utm_source=email_campaign&amp;utm_medium=email&amp;utm_campaign=december-launch");
+      expect(email.html).toContain("/en-sg/shop/fibrecool-cover?utm_source=email_campaign&amp;utm_medium=email&amp;utm_campaign=december-launch");
     }
     expect(JSON.stringify(c)).toBe(before);
     expect(world.reads).not.toContain("email_campaigns");

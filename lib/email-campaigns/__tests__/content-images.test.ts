@@ -21,7 +21,7 @@ describe("an image block", () => {
   it("takes a Media Asset, its alt text, a link and a width", () => {
     const ok = image({ link: { target: "shop" }, width: "inset" });
     expect(CampaignContentSchema.parse(one(ok))).toEqual(one(ok));
-    expect(CampaignContentSchema.safeParse(one(image({ link: { target: "url", url: "https://custom.mpillow.com/en-US/faq" } }))).success).toBe(true);
+    expect(CampaignContentSchema.safeParse(one(image({ link: { target: "url", url: "https://custom.mpillow.com/en-sg/faq" } }))).success).toBe(true);
     expect(CampaignContentSchema.safeParse(one(image({ image: { asset: PHOTO, alt: "", decorative: true } }))).success).toBe(true);
   });
 
@@ -49,7 +49,7 @@ describe("an image block", () => {
   });
 
   it("never offers decorative to a linked image with no alt text, since that would be refused next", () => {
-    const linked = { target: "url", url: "https://www.mpillow.com/en-US/appointments?type=fitting" };
+    const linked = { target: "url", url: "https://www.mpillow.com/en-sg/appointments?type=fitting" };
     expect(issues(one(image({ image: { asset: PHOTO, alt: "" }, link: linked })))).toEqual([
       ["blocks.0.image.alt", "A linked image needs alt text: it is what the link says."],
     ]);

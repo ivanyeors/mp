@@ -24,7 +24,7 @@ function Page({ base = "v1", saved = "saved", onSave }: { base?: string; saved?:
 let root: Root | null = null;
 function mount(props: Parameters<typeof Page>[0] = {}) {
   const host = document.createElement("div");
-  const away = Object.assign(document.createElement("a"), { id: "away", href: "/en-US/settings/other", textContent: "Away" });
+  const away = Object.assign(document.createElement("a"), { id: "away", href: "/en-sg/settings/other", textContent: "Away" });
   document.body.append(host, away);
   root = createRoot(host);
   act(() => root!.render(<Page {...props} />));

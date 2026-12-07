@@ -68,7 +68,7 @@ const { POST: resyncPrices } = await import("@/app/api/shop/products/resync-pric
 
 const save = async () => {
   const res = await saveCostings(
-    new Request("https://x.test/en-US/settings/costings/save", {
+    new Request("https://x.test/en-sg/settings/costings/save", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({

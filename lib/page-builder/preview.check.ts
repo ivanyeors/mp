@@ -21,7 +21,7 @@ assert.equal(
   true,
   "journey analytics excludes Preview mode — otherwise editing pollutes the landing funnel",
 );
-assert.equal(isAdminJourneyPath("/en-US" + PAGE_BUILDER_PREVIEW_PATH), true, "locale-prefixed too");
+assert.equal(isAdminJourneyPath("/en-sg" + PAGE_BUILDER_PREVIEW_PATH), true, "locale-prefixed too");
 assert.equal(isAdminJourneyPath("/"), false, "the real landing page is still tracked");
 
 assert.equal(isMarketingRoute(PAGE_BUILDER_PREVIEW_PATH), false, "header/footer suppressed");

@@ -10,7 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
  * sheet must not leave the drawer stacked over the next page.
  */
 
-const nav = vi.hoisted(() => ({ pathname: "/en-US/shop" }));
+const nav = vi.hoisted(() => ({ pathname: "/en-sg/shop" }));
 /** Each render of a learn-more sheet: the page it rendered on and whether it was open. */
 const sheetRenders = vi.hoisted(() => [] as { pathname: string; name: string; open: boolean }[]);
 
@@ -59,7 +59,7 @@ const { AppDock } = await import("../app-dock");
 
 let root: Root | null = null;
 beforeEach(() => {
-  nav.pathname = "/en-US/shop";
+  nav.pathname = "/en-sg/shop";
   sheetRenders.length = 0;
   vi.stubGlobal("fetch", vi.fn(async () => ({ json: async () => ({}) })));
   const host = document.createElement("div");
@@ -90,19 +90,19 @@ describe("AppDock learn-more sheets", () => {
   it("closes an open sheet when the page changes", async () => {
     await openFromMenu("Basic");
     expect(sheetOpen("Basic")).toBe("true");
-    await navigate("/en-US/appointments");
+    await navigate("/en-sg/appointments");
     expect(sheetOpen("Basic")).toBe("false");
   });
 
   it("keeps a sheet open while the page stays the same", async () => {
     await openFromMenu("Premium");
-    await navigate("/en-US/shop");
+    await navigate("/en-sg/shop");
     expect(sheetOpen("Premium")).toBe("true");
   });
 
   it("never renders the new page with the sheet still open", async () => {
     await openFromMenu("Mbolster");
-    await navigate("/en-US/appointments");
-    expect(sheetRenders.filter((r) => r.pathname === "/en-US/appointments" && r.open)).toEqual([]);
+    await navigate("/en-sg/appointments");
+    expect(sheetRenders.filter((r) => r.pathname === "/en-sg/appointments" && r.open)).toEqual([]);
   });
 });

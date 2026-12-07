@@ -37,7 +37,7 @@ describe("the token", () => {
 
 describe("withClickToken", () => {
   it("adds the token to a link to this site, keeping its UTMs", () => {
-    const url = withClickToken(`${ORIGIN}/en-US/shop/fibrecool?utm_source=x&utm_medium=email`, TOKEN, ORIGIN);
+    const url = withClickToken(`${ORIGIN}/en-sg/shop/fibrecool?utm_source=x&utm_medium=email`, TOKEN, ORIGIN);
     const u = new URL(url);
     expect(u.searchParams.get(CLICK_PARAM)).toBe(TOKEN);
     expect(u.searchParams.get("utm_source")).toBe("x");
@@ -46,8 +46,8 @@ describe("withClickToken", () => {
   it("leaves another site's link, the unsubscribe page and route, and a broken link alone", () => {
     for (const url of [
       "https://instagram.com/mpillow",
-      `${ORIGIN}/en-US/unsubscribe?u=a&t=b`,
-      `${ORIGIN}/zh-CN/unsubscribe?u=a&t=b`,
+      `${ORIGIN}/en-sg/unsubscribe?u=a&t=b`,
+      `${ORIGIN}/zh-sg/unsubscribe?u=a&t=b`,
       `${ORIGIN}/unsubscribe`,
       `${ORIGIN}/api/email/unsubscribe?u=a&t=b`,
       "not a url",
@@ -66,36 +66,36 @@ describe("addClickToken", () => {
     const email = {
       subject: "Sleep cooler",
       html: [
-        `<a href="${ORIGIN}/en-US/shop/a?utm_source=e&amp;utm_medium=email">Shop</a>`,
+        `<a href="${ORIGIN}/en-sg/shop/a?utm_source=e&amp;utm_medium=email">Shop</a>`,
         `<a href="https://instagram.com/mpillow">IG</a>`,
         `<img src="${ORIGIN}/images/x.jpg">`,
-        `<a href="${ORIGIN}/en-US/unsubscribe?u=1&amp;t=2">Unsubscribe</a>`,
+        `<a href="${ORIGIN}/en-sg/unsubscribe?u=1&amp;t=2">Unsubscribe</a>`,
       ].join(""),
-      text: `Shop: ${ORIGIN}/en-US/shop/a?utm_source=e\nUnsubscribe: ${ORIGIN}/en-US/unsubscribe?u=1&t=2\nhttps://instagram.com/mpillow`,
+      text: `Shop: ${ORIGIN}/en-sg/shop/a?utm_source=e\nUnsubscribe: ${ORIGIN}/en-sg/unsubscribe?u=1&t=2\nhttps://instagram.com/mpillow`,
     };
     const out = addClickToken(email, TOKEN, ORIGIN);
     expect(out.subject).toBe("Sleep cooler");
-    expect(out.html).toContain(`href="${ORIGIN}/en-US/shop/a?utm_source=e&amp;utm_medium=email&amp;mc=${TOKEN}"`);
+    expect(out.html).toContain(`href="${ORIGIN}/en-sg/shop/a?utm_source=e&amp;utm_medium=email&amp;mc=${TOKEN}"`);
     expect(out.html).toContain('href="https://instagram.com/mpillow"');
     expect(out.html).toContain(`src="${ORIGIN}/images/x.jpg"`);
-    expect(out.html).toContain(`href="${ORIGIN}/en-US/unsubscribe?u=1&amp;t=2"`);
+    expect(out.html).toContain(`href="${ORIGIN}/en-sg/unsubscribe?u=1&amp;t=2"`);
     expect(out.html.match(/mc=/g)).toHaveLength(1);
-    expect(out.text).toContain(`${ORIGIN}/en-US/shop/a?utm_source=e&mc=${TOKEN}`);
-    expect(out.text).toContain(`${ORIGIN}/en-US/unsubscribe?u=1&t=2\n`);
+    expect(out.text).toContain(`${ORIGIN}/en-sg/shop/a?utm_source=e&mc=${TOKEN}`);
+    expect(out.text).toContain(`${ORIGIN}/en-sg/unsubscribe?u=1&t=2\n`);
     expect(out.text.match(/mc=/g)).toHaveLength(1);
   });
 });
 
 describe("stripClickToken", () => {
   it("takes the token off and keeps everything else", () => {
-    const r = stripClickToken(new URL(`${ORIGIN}/en-US/shop/a?utm_source=e&mc=${TOKEN}&x=1#top`));
+    const r = stripClickToken(new URL(`${ORIGIN}/en-sg/shop/a?utm_source=e&mc=${TOKEN}&x=1#top`));
     expect(r?.token).toBe(TOKEN);
-    expect(r?.cleanUrl.toString()).toBe(`${ORIGIN}/en-US/shop/a?utm_source=e&x=1#top`);
+    expect(r?.cleanUrl.toString()).toBe(`${ORIGIN}/en-sg/shop/a?utm_source=e&x=1#top`);
   });
 
   it("cleans a malformed token too, and is null without one", () => {
     expect(stripClickToken(new URL(`${ORIGIN}/?mc=bad`))?.cleanUrl.toString()).toBe(`${ORIGIN}/`);
-    expect(stripClickToken(new URL(`${ORIGIN}/en-US/shop`))).toBeNull();
+    expect(stripClickToken(new URL(`${ORIGIN}/en-sg/shop`))).toBeNull();
   });
 });
 

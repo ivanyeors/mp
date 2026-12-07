@@ -5,7 +5,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_APPOINTMENT_SETTINGS, type AppointmentSettings } from "@/lib/appointments/settings";
 
-vi.mock("next/navigation", () => ({ usePathname: () => "/en-US/settings/appointments" }));
+vi.mock("next/navigation", () => ({ usePathname: () => "/en-sg/settings/appointments" }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
 const { AppointmentsSettingsSheet } = await import("../appointments-settings-sheet");

@@ -151,13 +151,13 @@ describe("getAdminContext (no non-RBAC path)", () => {
 describe("requireAdminPage (page guard)", () => {
   it("sends a Member without the page to the Admin Panel home naming the page", async () => {
     signedInAs("r-viewer");
-    await expect(requireAdminPage("faq", "en-US")).rejects.toThrow("REDIRECT /en-US/settings?denied=faq");
+    await expect(requireAdminPage("faq", "en-US")).rejects.toThrow("REDIRECT /en-sg/settings?denied=faq");
   });
 
   it("sends a signed-out visitor to Sign in, with no denied key", async () => {
     signedOut();
     await expect(requireAdminPage("faq", "en-US")).rejects.toThrow(
-      `REDIRECT /en-US/account/login?next=${encodeURIComponent("/en-US/settings")}`,
+      `REDIRECT /en-sg/account/login?next=${encodeURIComponent("/en-sg/settings")}`,
     );
   });
 

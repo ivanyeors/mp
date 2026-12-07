@@ -36,7 +36,7 @@ describe("an image + text block", () => {
     expect(CampaignContentSchema.parse(one(plain))).toEqual(one(plain));
     const rich = split({
       paragraphs: [
-        { kind: "p", runs: [{ text: "Hi " }, { var: "first_name" }, { text: ", read the " }, { text: "care guide", href: "https://custom.mpillow.com/en-US/faq", bold: true }] },
+        { kind: "p", runs: [{ text: "Hi " }, { var: "first_name" }, { text: ", read the " }, { text: "care guide", href: "https://custom.mpillow.com/en-sg/faq", bold: true }] },
         { kind: "bullets", items: [[{ text: "Cool" }], [{ text: "Washable" }]] },
       ],
     });

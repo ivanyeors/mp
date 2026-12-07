@@ -8,7 +8,7 @@ describe("renderAdminInviteEmail", () => {
     inviterEmail: "sg@mpillow.com",
     invitedEmail: "jess@example.com",
     roleName: "Fulfilment",
-    signInUrl: "https://custom.mpillow.com/en-US/account/login?next=%2Fen-US%2Fsettings",
+    signInUrl: "https://custom.mpillow.com/en-sg/account/login?next=%2Fen-sg%2Fsettings",
   });
 
   it("names the inviter, the role and the address to sign in with", () => {
@@ -21,9 +21,9 @@ describe("renderAdminInviteEmail", () => {
   });
 
   it("links to Sign in with the Admin Panel as the next page", () => {
-    expect(email.html).toContain('href="https://custom.mpillow.com/en-US/account/login?next=%2Fen-US%2Fsettings"');
+    expect(email.html).toContain('href="https://custom.mpillow.com/en-sg/account/login?next=%2Fen-sg%2Fsettings"');
     expect(email.html).toContain("Sign in with jess@example.com");
-    expect(email.text).toContain("https://custom.mpillow.com/en-US/account/login?next=%2Fen-US%2Fsettings");
+    expect(email.text).toContain("https://custom.mpillow.com/en-sg/account/login?next=%2Fen-sg%2Fsettings");
   });
 
   it("escapes what it is given", () => {

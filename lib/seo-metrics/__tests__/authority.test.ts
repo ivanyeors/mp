@@ -114,7 +114,7 @@ describe("validateCompetitor", () => {
       "rival..sg",
       "javascript:alert(1)",
       "mpillow.com",
-      "https://www.mpillow.com/en-US",
+      "https://www.mpillow.com/en-sg",
       "custom.mpillow.com",
       `${"a".repeat(250)}.com`,
     ]) {

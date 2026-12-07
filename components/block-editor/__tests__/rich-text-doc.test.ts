@@ -37,7 +37,7 @@ const SAMPLE: RichTextValue = [
       { text: " covers are " },
       { text: "back", bold: true, italic: true },
       { text: ".\nRead " },
-      { text: "the care guide", href: "https://custom.mpillow.com/en-US/faq" },
+      { text: "the care guide", href: "https://custom.mpillow.com/en-sg/faq" },
       { text: "." },
     ],
   },
@@ -99,7 +99,7 @@ describe("pasting", () => {
         kind: "p",
         runs: [
           { text: "Read " },
-          { text: "the care guide", href: "https://custom.mpillow.com/en-US/faq" },
+          { text: "the care guide", href: "https://custom.mpillow.com/en-sg/faq" },
           { text: ", not an http page or a script." },
         ],
       },

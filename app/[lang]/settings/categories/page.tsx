@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation";
+import { localeSegment } from "@/lib/i18n/locales";
 
 export default async function CategoriesRedirect({
   params,
@@ -6,5 +7,5 @@ export default async function CategoriesRedirect({
   params: Promise<{ lang: string }>;
 }) {
   const { lang } = await params;
-  redirect(`/${lang}/settings/products`);
+  redirect(`/${localeSegment(lang)}/settings/products`);
 }

@@ -24,7 +24,7 @@ const actions = vi.hoisted(() => ({
 vi.mock("../actions", () => actions);
 vi.mock("../ai-actions", () => ({ keepAiDraft: vi.fn(async () => ({ ok: true as const })) }));
 vi.mock("next/navigation", () => ({
-  usePathname: () => "/en-US/settings/campaigns/x",
+  usePathname: () => "/en-sg/settings/campaigns/x",
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
 }));
 

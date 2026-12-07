@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } fr
 import { settle, until } from "@/components/block-editor/__tests__/dom";
 import { accessibleName, buttonByText, byLabel, card, cardButton, json, menuItem, mount, press, type, unmount } from "./harness";
 
-const nav = vi.hoisted(() => ({ pathname: "/en-US/settings/media" }));
+const nav = vi.hoisted(() => ({ pathname: "/en-sg/settings/media" }));
 
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock("next/navigation", () => ({
@@ -82,7 +82,7 @@ const calls = (method: string, url: string | RegExp) =>
   );
 
 beforeEach(() => {
-  nav.pathname = "/en-US/settings/media";
+  nav.pathname = "/en-sg/settings/media";
   heroUses = [blogUse];
   reimported = { oldFileKept: false, oldFileKeptReason: null };
   vi.mocked(toast.success).mockClear();
@@ -410,14 +410,14 @@ describe("re-import from Drive", () => {
 
 describe("used in", () => {
   it("links each use to where it is, in the current locale", async () => {
-    nav.pathname = "/zh-CN/settings/media";
+    nav.pathname = "/zh-sg/settings/media";
     await mount(<MediaPage initialData={seeded()} />);
     await openSheet("Hero shot");
 
     const link = await until(() =>
       [...sheet()!.querySelectorAll<HTMLAnchorElement>("a[href]")].find((a) => a.textContent?.includes("Sleep guide")),
     );
-    expect(link.getAttribute("href")).toBe("/zh-CN/settings/blogs/post-1");
+    expect(link.getAttribute("href")).toBe("/zh-sg/settings/blogs/post-1");
   });
 });
 

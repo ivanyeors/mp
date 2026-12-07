@@ -25,13 +25,6 @@ const SECURITY_HEADERS = [
   },
 ];
 
-/**
- * The site's own address (lib/site-url.ts), fixed at build. The old work. host
- * sends everything there, /api and /auth included, so after the move to
- * www.mpillow.com it is still one hop.
- */
-const SITE_ORIGIN = process.env.NEXT_PUBLIC_SITE_URL?.trim().replace(/\/$/, "") || "https://custom.mpillow.com";
-
 const nextConfig: NextConfig = {
   outputFileTracingIncludes: {
     "/[lang]/settings/company/agents": ["./company/**/*.md"],
@@ -60,16 +53,6 @@ const nextConfig: NextConfig = {
         pathname: "/storage/v1/object/public/**",
       },
     ],
-  },
-  async redirects() {
-    return [
-      {
-        source: "/:path*",
-        has: [{ type: "host", value: "work.mpillow.com" }],
-        destination: `${SITE_ORIGIN}/:path*`,
-        permanent: true,
-      },
-    ];
   },
 };
 

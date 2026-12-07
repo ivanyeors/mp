@@ -8,7 +8,7 @@ import type { DraftAnswers } from "@/lib/configurator/continue-draft";
 import { holdCancelDraftKey } from "@/lib/configurator/hold-cancel-restore";
 
 vi.mock("next/navigation", () => ({
-  usePathname: () => "/en-US/mp-config",
+  usePathname: () => "/en-sg/mp-config",
   useRouter: () => ({ push: () => undefined, replace: () => undefined, refresh: () => undefined }),
 }));
 vi.mock("next/image", () => ({ default: ({ alt }: { alt: string }) => <span data-image={alt} /> }));
@@ -123,7 +123,7 @@ beforeEach(() => {
   recommendationRecord = null;
   window.localStorage.clear();
   window.sessionStorage.clear();
-  window.history.replaceState({}, "", "/en-US/mp-config");
+  window.history.replaceState({}, "", "/en-sg/mp-config");
   vi.stubGlobal(
     "fetch",
     vi.fn(async (input: string) => {

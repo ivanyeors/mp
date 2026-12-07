@@ -11,13 +11,13 @@ process.env.NEXT_PUBLIC_SITE_URL = "https://custom.mpillow.com/";
 delete process.env.VERCEL_URL;
 assert.equal(getSiteOrigin(), "https://custom.mpillow.com");
 assert.equal(
-  authCallbackUrl("/en-US/settings"),
-  "https://custom.mpillow.com/auth/callback?next=%2Fen-US%2Fsettings",
+  authCallbackUrl("/en-sg/settings"),
+  "https://custom.mpillow.com/auth/callback?next=%2Fen-sg%2Fsettings",
 );
 
 process.env.NEXT_PUBLIC_SITE_URL = "https://custom.mpillow.com";
 const localCallback = new Request(
-  "http://localhost:3000/auth/callback?code=x&next=%2Fen-US%2Fsettings",
+  "http://localhost:3000/auth/callback?code=x&next=%2Fen-sg%2Fsettings",
 );
 assert.equal(getRequestOrigin(localCallback), "http://localhost:3000");
 
@@ -31,7 +31,7 @@ delete process.env.VERCEL_ENV;
 assert.equal(getPublicOrigin(new Request(CRON_URL)), "https://custom.mpillow.com");
 
 delete process.env.NEXT_PUBLIC_SITE_URL;
-assert.equal(getPublicOrigin(new Request(CRON_URL)), "https://custom.mpillow.com");
+assert.equal(getPublicOrigin(new Request(CRON_URL)), "https://www.mpillow.com");
 
 assert.equal(
   getPublicOrigin(
@@ -46,7 +46,7 @@ assert.equal(
       headers: { "x-forwarded-host": "mp-15j5vdlfc-ivanyeors-projects.vercel.app" },
     }),
   ),
-  "https://custom.mpillow.com",
+  "https://www.mpillow.com",
 );
 
 process.env.VERCEL_ENV = "preview";

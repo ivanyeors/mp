@@ -37,7 +37,7 @@ import { orderLinesCosts } from "@/lib/ecommerce/order-line-cost";
 import { validateCustomizationConfig } from "@/lib/shop/customization-inventory";
 import { quoteCustomization } from "@/lib/shop/customization-quote";
 import type { ComposedSellableKey } from "@/lib/results/composed-sellable";
-import { DEFAULT_LOCALE, isSupportedLocale, LOCALE_COOKIE_NAME } from "@/lib/i18n/locales";
+import { DEFAULT_LOCALE, isSupportedLocale, LOCALE_COOKIE_NAME, localeSegment } from "@/lib/i18n/locales";
 import { readPointsBalance, readPointsSettings } from "@/lib/points/server";
 import type { PointsSettings } from "@/lib/points/settings";
 import {
@@ -738,10 +738,10 @@ export async function POST(req: Request) {
       customerEmail: email,
       orderId: orderRow.id,
       orderNumber: orderRow.order_number,
-      successUrl: `${siteUrl}/${locale}/shop/checkout/confirmation?order_number=${encodeURIComponent(
+      successUrl: `${siteUrl}/${localeSegment(locale)}/shop/checkout/confirmation?order_number=${encodeURIComponent(
         orderRow.order_number
       )}&session_id={CHECKOUT_SESSION_ID}`,
-      cancelUrl: `${siteUrl}/${locale}/shop/checkout`,
+      cancelUrl: `${siteUrl}/${localeSegment(locale)}/shop/checkout`,
       ui: paymentUi,
       shippingAmount,
       shippingLabel,
