@@ -51,6 +51,11 @@ describe("UnsubscribeAnswerSchema", () => {
 });
 
 describe("summariseUnsubscribes", () => {
+  it("leaves out an address that bounced: nobody chose to leave", () => {
+    const s = summariseUnsubscribes([{ source: "bounce" }, { source: "bounce" }, { source: "unsubscribe_link" }], [], 30);
+    expect(s.unsubscribes).toEqual({ total: 1, link: 1, account: 0, support: 0, complaint: 0, other: 0 });
+  });
+
   it("counts every unsubscribe by how, and the answers by reason, most given first", () => {
     const s = summariseUnsubscribes(
       [{ source: "unsubscribe_link" }, { source: "unsubscribe_link" }, { source: "account" }, { source: "complaint" }, { source: "support" }],

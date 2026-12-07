@@ -1,5 +1,5 @@
 import { Badge } from "@/components/ui/badge";
-import type { CustomerOverviewRow } from "@/lib/crm/customer-overview";
+import { emailBounced, type CustomerOverviewRow } from "@/lib/crm/customer-overview";
 import {
     LIFECYCLE_DETAIL_LABEL,
     LIFECYCLE_STAGE_LABEL,
@@ -44,7 +44,7 @@ export function LifecycleStageBadge({
 }
 
 type NoteFacts = Pick<CustomerOverviewRow, "lifecycle_stage" | "lifecycle_detail" | "lifecycle_undated" | "marketing_email_updated_at"> &
-    Partial<Pick<CustomerOverviewRow, "unengaged">>;
+    Partial<Pick<CustomerOverviewRow, "unengaged" | "marketing_email" | "marketing_email_source">>;
 
 export const UNENGAGED_NOTE = "Unengaged";
 export const UNENGAGED_TITLE = `${UNENGAGED_RULE}. Campaigns leave them out unless one includes the Unengaged; they stay subscribed.`;
@@ -54,6 +54,10 @@ export function lifecycleNote(
     { unsubscribeReason = null }: { unsubscribeReason?: UnsubscribeReason | null } = {},
 ): string | null {
     if (customer.lifecycle_stage === "lost") {
+        if (emailBounced(customer)) {
+            const on = customer.marketing_email_updated_at ? ` ${formatAdminDateMY(customer.marketing_email_updated_at)}` : "";
+            return `Email bounced${on} · No mobile`;
+        }
         const parts = [
             customer.marketing_email_updated_at ? `Unsubscribed ${formatAdminDateMY(customer.marketing_email_updated_at)}` : null,
             unsubscribeReason ? UNSUBSCRIBE_REASON_LABEL[unsubscribeReason] : null,

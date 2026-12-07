@@ -224,6 +224,7 @@ const row = (over: Partial<CustomerOverviewRow>): CustomerOverviewRow => ({
   last_emailed_at: "-infinity",
   unengaged: false,
   last_purchase_dated_by_fitting: false,
+  marketing_email_source: null,
   ...over,
 });
 

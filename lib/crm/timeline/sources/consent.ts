@@ -45,7 +45,9 @@ export const consentAdapter: TimelineAdapter = {
             ? `${what} by the unsubscribe link in ${campaign}`
             : campaign && e.source === "complaint"
               ? `${what} by a spam complaint about ${campaign}`
-              : null;
+              : campaign && e.source === "bounce"
+                ? `${what}: ${campaign} bounced`
+                : null;
         return {
           id: `${kind}:${e.id}`,
           at: e.created_at,

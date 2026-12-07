@@ -42,7 +42,15 @@ export const LIFECYCLE_STAGE_RULE: Record<LifecycleStage, string> = {
   new: "1 purchase",
   loyal: `${LOYAL_FROM_PURCHASES} or more purchases, or an attended re-adjustment booking`,
   at_risk: `No purchase or attended booking for over ${AT_RISK_AFTER_MONTHS} months (Lapsed over ${LAPSED_AFTER_MONTHS})`,
-  lost: "Unsubscribed from marketing, with no purchase or attended booking since",
+  lost: "Unsubscribed from marketing, or unreachable (email bounced, no mobile), with no purchase or attended booking since",
+};
+
+export const LIFECYCLE_STAGE_SHORT_RULE: Record<LifecycleStage, string> = {
+  lead: "Hasn't bought yet",
+  new: "Bought once",
+  loyal: "Bought twice, or came back for a re-adjustment",
+  at_risk: "No purchase or visit in over a year",
+  lost: "Unsubscribed or unreachable",
 };
 
 export const LIFECYCLE_DETAIL_LABEL: Record<LifecycleDetail, string> = {

@@ -51,9 +51,27 @@ describe("Customer lifecycle card", () => {
     expect(html).toContain("Showing them in the list; choose again to show everyone.");
   });
 
-  it("opens on phones as a one-line summary", () => {
-    expect(card()).toContain("Loyal");
-    expect(card()).toMatch(/1,845<\/span> customers, <span[^>]*>300 \(16%\)<\/span> Loyal/);
+  it("starts collapsed to a one-line summary at every width", () => {
+    const html = card();
+    expect(html).toMatch(/1,845<\/span> customers, <span[^>]*>300 \(16%\)<\/span> Loyal/);
+    const toggle = html.match(/<button[^>]*aria-expanded="false"[^>]*>/)?.[0];
+    expect(toggle).toBeDefined();
+    expect(toggle).not.toContain("md:hidden");
+    expect(html).toMatch(/<div class="pt-2 max-md:pb-3 hidden">/);
+    expect(html).not.toContain("max-md:hidden\">");
+  });
+
+  it("says each stage in a few words at every width, with the full rule on hover", () => {
+    const html = card();
+    for (const [short, rule] of [
+      ["Hasn&#x27;t bought yet", "No purchase or attended booking yet"],
+      ["Bought once", "1 purchase"],
+      ["Bought twice, or came back for a re-adjustment", "2 or more purchases, or an attended re-adjustment booking"],
+      ["No purchase or visit in over a year", "No purchase or attended booking for over 12 months (Lapsed over 24)"],
+      ["Unsubscribed or unreachable", "Unsubscribed from marketing, or unreachable (email bounced, no mobile), with no purchase or attended booking since"],
+    ]) {
+      expect(html).toContain(`<p class="mt-0.5 pl-[18px] text-xs text-muted-foreground" title="${rule}.">${short}</p>`);
+    }
   });
 
   it("is left out with no Customers", () => {

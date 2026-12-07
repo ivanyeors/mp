@@ -91,6 +91,8 @@ export const CUSTOMER_LIFECYCLE_COLUMNS = [
   "lifecycle_stage",
   "lifecycle_detail",
   "lifecycle_undated",
+  "marketing_email",
+  "marketing_email_source",
   "marketing_email_updated_at",
   "unengaged",
   "last_purchase_dated_by_fitting",

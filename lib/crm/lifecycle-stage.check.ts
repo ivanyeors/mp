@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { applyCustomerFilters, parseCustomerFilters, stageFilterParam } from "@/lib/crm/customer-filters";
 import { isCountedOrder } from "@/lib/crm/purchase-lines";
+import { isValidPhone } from "@/lib/appointments/phone";
 import {
   LIFECYCLE_DETAILS,
   LIFECYCLE_STAGES,
@@ -48,7 +49,8 @@ interface FixtureCustomer {
   fittingsDaysAgo?: number[];
   orders: FixtureOrder[];
   bookings?: FixtureBooking[];
-  unsubscribed?: { daysAgo: number; source?: "unsubscribe_link" | "complaint" | "account" | "support" };
+  unsubscribed?: { daysAgo: number; source?: "unsubscribe_link" | "complaint" | "account" | "support" | "bounce" };
+  phone?: string;
   resubscribedDaysAgo?: number;
   stage: LifecycleStage;
   detail: LifecycleDetail | null;
@@ -114,6 +116,10 @@ const FIXTURE: FixtureCustomer[] = [
   { why: "unsubscribed, then turned email back on", orders: [paid(60, { deliveredDaysAgo: 50 })], unsubscribed: { daysAgo: 40 }, resubscribedDaysAgo: 30, stage: "new", detail: "settled", undated: false },
   { why: "Shopify-era orders only, unsubscribed by Staff", shopifyOrders: 2, orders: [], unsubscribed: { daysAgo: 15, source: "support" }, stage: "lost", detail: null, undated: true },
   { why: "a spam complaint", orders: [paid(200, { deliveredDaysAgo: 190 })], unsubscribed: { daysAgo: 7, source: "complaint" }, stage: "lost", detail: null, undated: false },
+  { why: "an email bounced, no mobile", orders: [paid(200, { deliveredDaysAgo: 190 })], unsubscribed: { daysAgo: 7, source: "bounce" }, stage: "lost", detail: null, undated: false },
+  { why: "an email bounced, a number that is not valid", orders: [paid(200, { deliveredDaysAgo: 190 })], unsubscribed: { daysAgo: 7, source: "bounce" }, phone: "12", stage: "lost", detail: null, undated: false },
+  { why: "an email bounced, a valid mobile on file", orders: [paid(200, { deliveredDaysAgo: 190 })], unsubscribed: { daysAgo: 7, source: "bounce" }, phone: "+6591234567", stage: "new", detail: "settled", undated: false },
+  { why: "unsubscribed by the link, a valid mobile on file", orders: [paid(200, { deliveredDaysAgo: 190 })], unsubscribed: { daysAgo: 7 }, phone: "+6591234567", stage: "lost", detail: null, undated: false },
 ];
 
 const BATCH = "b0300000-0000-4000-8000-000000000001";
@@ -134,7 +140,7 @@ function fixtureSql(): string {
   FIXTURE.forEach((c, i) => {
     const id = cid(i + 1);
     const email = `crm03-${i + 1}@example.com`;
-    out.push(`insert into public.customers (id, email, first_name, last_name) values (${lit(id)}, ${lit(email)}, 'Stage', ${lit(`Fixture ${i + 1}`)});`);
+    out.push(`insert into public.customers (id, email, first_name, last_name, phone) values (${lit(id)}, ${lit(email)}, 'Stage', ${lit(`Fixture ${i + 1}`)}, ${lit(c.phone ?? null)});`);
     if (c.shopifyOrders != null) {
       out.push(
         `insert into public.migrated_customers (customer_id, batch_id, created_by_import, email_marketing_at_export, exported_at, shopify_orders_count) values (${lit(id)}, ${lit(BATCH)}, true, 'no', current_date, ${c.shopifyOrders});`,
@@ -236,7 +242,10 @@ function factsOf(c: FixtureCustomer) {
     deliveredHereAt: latest?.deliveredDaysAgo != null ? daysAgo(latest.deliveredDaysAgo) : null,
     bookings: done.length,
     lastBookingAt: done[0] ? daysAgo(done[0].daysAgo) : null,
-    unsubscribedAt: c.unsubscribed && c.resubscribedDaysAgo == null ? daysAgo(c.unsubscribed.daysAgo) : null,
+    unsubscribedAt:
+      c.unsubscribed && c.resubscribedDaysAgo == null && !(c.unsubscribed.source === "bounce" && isValidPhone(c.phone))
+        ? daysAgo(c.unsubscribed.daysAgo)
+        : null,
   };
 }
 

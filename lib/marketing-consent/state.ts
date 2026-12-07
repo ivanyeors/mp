@@ -18,6 +18,7 @@ export const CONSENT_SOURCES = [
   "unsubscribe_link",
   "complaint",
   "support",
+  "bounce",
 ] as const;
 export type ConsentSource = (typeof CONSENT_SOURCES)[number];
 
@@ -48,6 +49,7 @@ export const CONSENT_SOURCE_LABEL: Record<ConsentSource, string> = {
   unsubscribe_link: "the unsubscribe link in an email",
   complaint: "a spam complaint",
   support: "Staff, at the customer's request",
+  bounce: "a bounced email",
 };
 
 export function isMarketingEmailState(value: unknown): value is MarketingEmailState {

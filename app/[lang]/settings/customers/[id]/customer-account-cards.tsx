@@ -8,6 +8,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { InfoTip } from "@/components/ui/info-tip";
 import { formatAdminDateMY, formatAdminDateTimeMY } from "@/lib/format/admin-date";
 import type { Customer } from "@/lib/types/ecommerce";
+import { emailBounced } from "@/lib/crm/customer-overview";
 import type { MigratedCustomerFacts, MigratedCustomerResult } from "@/lib/customer-migration/overview";
 import {
     describeMobile,
@@ -45,7 +46,7 @@ export function ContactCard({
     editForm,
     children,
 }: {
-    customer: Pick<Customer, "email" | "phone" | "auth_user_id" | "account_linked_at">;
+    customer: Pick<Customer, "email" | "phone" | "auth_user_id" | "account_linked_at" | "marketing_email" | "marketing_email_source" | "marketing_email_updated_at">;
     createdByImport?: boolean | null;
     contact?: ContactFactsResult;
     headerAction?: ReactNode;
@@ -98,6 +99,13 @@ export function ContactCard({
                                     {email.source === "shopify-import" ? "from the Shopify import" : "from checkout"}
                                 </span>
                             )}
+                            {emailBounced(customer) ? (
+                                <span className="block text-xs text-rose-700 dark:text-rose-400">
+                                    Bounced
+                                    {customer.marketing_email_updated_at ? ` ${formatAdminDateMY(customer.marketing_email_updated_at)}` : ""}, so
+                                    marketing email is off.
+                                </span>
+                            ) : null}
                             {emailActions ? <span className="mt-2 flex flex-wrap gap-2">{emailActions}</span> : null}
                         </Row>
 

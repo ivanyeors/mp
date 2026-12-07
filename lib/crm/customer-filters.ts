@@ -39,10 +39,10 @@ export type ShopReviewFilter = (typeof SHOP_REVIEW_FILTERS)[number];
 
 export const RATING_FILTERS = ["5", "4-up", "3-down"] as const;
 export type RatingFilter = (typeof RATING_FILTERS)[number];
-export const CONSENT_FILTERS = ["all", "subscribed", "not-subscribed", "unsubscribed"] as const;
+export const CONSENT_FILTERS = ["all", "subscribed", "not-subscribed", "unsubscribed", "bounced"] as const;
 export type ConsentFilter = (typeof CONSENT_FILTERS)[number];
 
-const CONSENT_STATE: Record<Exclude<ConsentFilter, "all">, MarketingEmailState> = {
+const CONSENT_STATE: Record<Exclude<ConsentFilter, "all" | "bounced">, MarketingEmailState> = {
   subscribed: "subscribed",
   "not-subscribed": "not_subscribed",
   unsubscribed: "unsubscribed",
@@ -457,6 +457,7 @@ export const CONSENT_LABELS: Record<ConsentFilter, string> = {
   subscribed: "subscribed",
   "not-subscribed": "not subscribed",
   unsubscribed: "unsubscribed",
+  bounced: "bounced",
 };
 
 const spend = new Intl.NumberFormat("en-SG", { style: "currency", currency: "SGD" });
@@ -573,7 +574,8 @@ export function applyCustomerFilters<Q extends CustomerListQuery>(
   if (filters.mobile === "invalid") q = q.eq("has_phone", true).eq("phone_valid", false);
 
   if (filters.followups === "open") q = q.gt("open_followups", 0);
-  if (filters.consent !== "all") q = q.eq("marketing_email", CONSENT_STATE[filters.consent]);
+  if (filters.consent === "bounced") q = q.eq("marketing_email", "unsubscribed").eq("marketing_email_source", "bounce");
+  else if (filters.consent !== "all") q = q.eq("marketing_email", CONSENT_STATE[filters.consent]);
   if (filters.stage.length) {
     q = filters.stage.every(isMainStage)
       ? q.in("lifecycle_stage", filters.stage)

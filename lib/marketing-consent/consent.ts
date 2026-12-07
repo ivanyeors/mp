@@ -22,7 +22,7 @@ export async function setMarketingEmail(
   input: {
     customerId: string;
     to: Exclude<MarketingEmailState, "not_subscribed">;
-    source: Exclude<ConsentSource, "shopify_import" | "import_default" | "shopify_unsubscribed">;
+    source: Exclude<ConsentSource, "shopify_import" | "import_default" | "shopify_unsubscribed" | "bounce">;
     campaignSendId?: string | null;
   },
 ): Promise<SetMarketingEmailResult> {

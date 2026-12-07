@@ -316,8 +316,8 @@ export function CustomerFilterGroup({
                     <p className="mt-2.5 text-xs text-muted-foreground">
                         Any of those ticked. A purchase is a paid order with a product on it; a re-adjustment fee is not one,
                         but the re-adjustment it pays for counts as a booking once attended. Shopify-era orders count,
-                        without dates until their history is imported. Lost means unsubscribed from marketing email, with no
-                        purchase or attended booking since.
+                        without dates until their history is imported. Lost means unsubscribed from marketing email, or
+                        unreachable (email bounced, no mobile), with no purchase or attended booking since.
                     </p>
                 </fieldset>
             );
@@ -495,6 +495,7 @@ export function CustomerFilterGroup({
                                     <SelectItem value="subscribed">Subscribed</SelectItem>
                                     <SelectItem value="not-subscribed">Not subscribed</SelectItem>
                                     <SelectItem value="unsubscribed">Unsubscribed</SelectItem>
+                                    <SelectItem value="bounced">Email bounced</SelectItem>
                                 </SelectContent>
                             </Select>
                         </div>
