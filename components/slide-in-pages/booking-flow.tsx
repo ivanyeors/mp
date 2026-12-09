@@ -15,6 +15,8 @@ import { useRouter } from "next/navigation";
 import { useI18n } from "@/lib/i18n/use-i18n";
 import { monthKey, useOpenBookingDays } from "@/hooks/use-open-booking-days";
 import { type ApptType } from "@/lib/appointments/appt-type";
+import { MAX_PARTY_SIZE } from "@/lib/appointments/slots";
+import { SUPPORT_WHATSAPP_URL } from "@/lib/contact";
 import { LANGUAGE_PREFERENCES, type LanguagePreference } from "@/lib/appointments/language";
 import { isFreeVisit } from "@/lib/readjustment/eligibility";
 import { formatSgd } from "@/lib/readjustment/format";
@@ -72,13 +74,24 @@ function slotLabel(startIso: string): string {
   }).format(new Date(startIso));
 }
 
-function icsHref(loc: Location, slot: Slot, summaryType: string, eventId: string | null): string {
+function slotRangeLabel(slot: Slot): string {
+  return new Intl.DateTimeFormat("en-SG", {
+    timeZone: "Asia/Singapore",
+    hour: "numeric",
+    minute: "2-digit",
+    hour12: true,
+  }).formatRange(new Date(slot.startIso), new Date(slot.endIso));
+}
+
+const PARTY_SIZES = Array.from({ length: MAX_PARTY_SIZE }, (_, i) => i + 1);
+
+function icsHref(loc: Location, slot: Slot, summary: string, description: string, eventId: string | null): string {
   const params = new URLSearchParams({
-    summary: `Mpillow ${summaryType}`,
+    summary: `Mpillow ${summary}`,
     start: slot.startIso,
     end: slot.endIso,
     location: [loc.name, loc.address].filter(Boolean).join(", "),
-    description: summaryType,
+    description,
     uid: eventId ?? `${slot.id}@mpillow`,
   });
   return `/api/appointments/ics?${params.toString()}`;
@@ -95,16 +108,25 @@ export function BookingFlow({
   type,
   readjustment,
   locations,
+  slotCapacity = 2,
+  slotMinutes = 60,
 }: {
   type: ApptType;
   readjustment?: ReadjustmentBooking;
   locations: Location[];
+  slotCapacity?: number;
+  slotMinutes?: number;
 }) {
   const { m, locale } = useI18n();
   const router = useRouter();
   const t = m.slides.bookAppointment.flow;
   const rt = m.slides.bookAppointment.readjust;
   const typeLabel = type === "customisation" ? t.customisation : t.readjustment;
+  const peopleLabel = (n: number) => (n === 1 ? t.personOne : t.peopleMany.replace("{n}", String(n)));
+  const spanLabel = (minutes: number) =>
+    minutes % 60 === 0 && minutes > 60
+      ? t.hoursMany.replace("{n}", String(minutes / 60))
+      : t.minutesMany.replace("{n}", String(minutes));
   const languageLabel: Record<LanguagePreference, string> = {
     english: t.languageEnglish,
     mandarin: t.languageMandarin,
@@ -130,11 +152,13 @@ export function BookingFlow({
     : null;
   const purchaseReady = !readjustment || (selection === UNLISTED ? unlistedWhere !== "" : !!selectedPurchase);
 
+  const [party, setParty] = React.useState(1);
+  const slotsNeeded = Math.ceil(party / Math.max(1, slotCapacity));
   const [locationId, setLocationId] = React.useState<string>("");
   const [date, setDate] = React.useState<string>("");
   const [dateOpen, setDateOpen] = React.useState(false);
   const [shownMonth, setShownMonth] = React.useState(() => parseYmdLocal(sgtToday()));
-  const openDays = useOpenBookingDays();
+  const openDays = useOpenBookingDays(party);
   const [slots, setSlots] = React.useState<Slot[]>([]);
   const [suggestions, setSuggestions] = React.useState<DaySuggestion[]>([]);
   const [refreshKey, setRefreshKey] = React.useState(0);
@@ -155,18 +179,20 @@ export function BookingFlow({
     if (!date) return;
     let alive = true;
     setSlotsLoading(true);
-    setSlot(null);
-    fetch(`/api/appointments/slots?date=${date}`)
+    fetch(`/api/appointments/slots?date=${date}&party=${party}`)
       .then((r) => r.json())
       .then((d) => {
         if (!alive) return;
-        setSlots(d?.ok ? d.slots : []);
+        const next: Slot[] = d?.ok ? d.slots : [];
+        setSlots(next);
         setSuggestions(d?.ok ? (d.suggestions ?? []) : []);
+        setSlot((picked) => (picked ? (next.find((s) => s.startIso === picked.startIso) ?? null) : null));
       })
       .catch(() => {
         if (alive) {
           setSlots([]);
           setSuggestions([]);
+          setSlot(null);
         }
       })
       .finally(() => {
@@ -175,13 +201,14 @@ export function BookingFlow({
     return () => {
       alive = false;
     };
-  }, [date, refreshKey]);
+  }, [date, refreshKey, party]);
 
   const location = locations.find((l) => l.id === locationId) ?? null;
   const emailValid = /^\S+@\S+\.\S+$/.test(email.trim());
   const canSubmit =
     !!locationId &&
     !!slot &&
+    !slotsLoading &&
     name.trim().length > 0 &&
     phone.trim().length > 0 &&
     emailValid &&
@@ -276,7 +303,7 @@ export function BookingFlow({
         body: JSON.stringify({
           location_id: locationId,
           start_iso: slot.startIso,
-          end_iso: slot.endIso,
+          party_size: party,
           guest_name: name.trim(),
           phone: phone.trim(),
           email: email.trim(),
@@ -319,8 +346,10 @@ export function BookingFlow({
         </div>
         <p className="text-lg font-medium">{t.confirmedTitle}</p>
         <p className="text-sm text-muted-foreground">
-          {slot ? slotLabel(slot.startIso) : ""} {t.confirmedAt} {confirmed.name}
+          {slot ? (type === "customisation" ? slotRangeLabel(slot) : slotLabel(slot.startIso)) : ""} {t.confirmedAt}{" "}
+          {confirmed.name}
         </p>
+        {type === "customisation" ? <p className="text-sm font-medium">{peopleLabel(party)}</p> : null}
         {readjustment ? (
           <p className="text-sm font-medium text-primary">{rt.confirmedFree}</p>
         ) : null}
@@ -332,7 +361,13 @@ export function BookingFlow({
         ) : null}
         {slot ? (
           <a
-            href={icsHref(confirmed, slot, typeLabel, confirmedEventId)}
+            href={icsHref(
+              confirmed,
+              slot,
+              typeLabel,
+              type === "customisation" ? `${typeLabel} · ${peopleLabel(party)}` : typeLabel,
+              confirmedEventId,
+            )}
             download="appointment.ics"
             className={cn(buttonVariants({ variant: "default" }), "mt-2")}
           >
@@ -348,6 +383,7 @@ export function BookingFlow({
             setSlots([]);
             setSuggestions([]);
             setDate("");
+            setParty(1);
             openDays.forget();
             setName(readjustment?.prefill.name ?? "");
             setPhone(readjustment?.prefill.phone ?? "");
@@ -377,6 +413,58 @@ export function BookingFlow({
           t={rt}
           locale={locale}
         />
+      ) : null}
+
+      {type === "customisation" ? (
+        <fieldset className="flex flex-col gap-2" aria-describedby="booking-party-hint">
+          <legend className="mb-2 text-sm leading-none font-medium">{t.partyLabel}</legend>
+          <p id="booking-party-hint" className="text-sm text-muted-foreground">
+            {t.partyHint}
+          </p>
+          <div className="grid grid-cols-4 gap-2">
+            {PARTY_SIZES.map((n) => (
+              <label key={n} className="relative">
+                <input
+                  type="radio"
+                  name="booking-party"
+                  value={n}
+                  checked={party === n}
+                  onChange={() => {
+                    setParty(n);
+                    void openDays.load(shownMonth, n);
+                  }}
+                  aria-label={peopleLabel(n)}
+                  className="peer sr-only"
+                />
+                <span
+                  aria-hidden
+                  className={cn(
+                    buttonVariants({ variant: party === n ? "default" : "outline" }),
+                    "w-full cursor-pointer tabular-nums max-md:min-h-11",
+                    "peer-focus-visible:ring-[3px] peer-focus-visible:ring-ring/50",
+                    party === n && "ring-2 ring-ring",
+                  )}
+                >
+                  {n}
+                </span>
+              </label>
+            ))}
+          </div>
+          {slotsNeeded > 1 ? (
+            <p className="text-sm text-muted-foreground">
+              {t.partySpanNote
+                .replace("{capacity}", peopleLabel(slotCapacity))
+                .replace("{party}", peopleLabel(party))
+                .replace("{span}", spanLabel(slotsNeeded * slotMinutes))}
+            </p>
+          ) : null}
+          <p className="text-xs text-muted-foreground">
+            {t.partyMore}{" "}
+            <a href={SUPPORT_WHATSAPP_URL} target="_blank" rel="noreferrer" className="underline underline-offset-2">
+              {t.partyMoreLink}
+            </a>
+          </p>
+        </fieldset>
       ) : null}
 
       <div className="flex flex-col gap-2">
@@ -473,7 +561,7 @@ export function BookingFlow({
             ) : null}
           </div>
         ) : (
-          <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
+          <div className={cn("grid gap-2", slotsNeeded > 1 ? "grid-cols-2 sm:grid-cols-3" : "grid-cols-3 sm:grid-cols-4")}>
             {slots.map((s) => (
               <Button
                 key={s.id}
@@ -482,7 +570,7 @@ export function BookingFlow({
                 className={cn("h-9 max-md:min-h-11", slot?.id === s.id && "ring-2 ring-ring")}
                 onClick={() => setSlot(s)}
               >
-                {slotLabel(s.startIso)}
+                {slotsNeeded > 1 ? slotRangeLabel(s) : slotLabel(s.startIso)}
               </Button>
             ))}
           </div>

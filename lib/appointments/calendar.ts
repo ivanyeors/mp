@@ -2,10 +2,11 @@ import { getGoogleAccessToken } from "./google-auth";
 import { normalizePhone } from "./phone";
 import { matchAppointmentType, resolveAppointmentType } from "./type";
 import type { AppointmentSettings, AppointmentType } from "./settings";
-import type { BusyInterval, EventGuest } from "./slots";
+import type { BusyInterval, EventGuest, Occupancy } from "./slots";
 import {
   LOCATION_ID_PROP,
   READJUSTMENT_BOOKING_PROP,
+  partySizeOf,
   addSgtDays,
   buildEventInsertBody,
   sgtLocalToUtcMs,
@@ -50,9 +51,13 @@ export type CalendarRangeEvent = {
   rsvp: "accepted" | "declined" | "tentative" | "needsAction" | null;
   cancelled: boolean;
   readjustmentBookingId: string | null;
+  partySize: number | null;
+  siteBlock: boolean;
 };
 
-type GCalEvent = {
+export const SITE_BLOCK_PROP = "mpSiteBlock";
+
+export type GCalEvent = {
   id?: string;
   status?: string;
   updated?: string;
@@ -180,6 +185,8 @@ export function mapGCalItemToRangeEvent(
     readjustmentBookingId: busy
       ? null
       : (ev.extendedProperties?.private?.[READJUSTMENT_BOOKING_PROP] ?? null),
+    partySize: busy ? null : partySizeOf(ev.extendedProperties?.private),
+    siteBlock: ev.extendedProperties?.private?.[SITE_BLOCK_PROP] === "1",
   };
 }
 
@@ -385,29 +392,66 @@ export async function listRangeEvents(
   return out;
 }
 
-export async function freeBusy(
+function sgtDateMs(ymd: string): number | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(ymd);
+  return m ? sgtLocalToUtcMs(Number(m[1]), Number(m[2]), Number(m[3]), 0, 0) : null;
+}
+
+function eventSpanMs(ev: GCalEvent): BusyInterval | null {
+  const startMs = ev.start?.dateTime ? Date.parse(ev.start.dateTime) : sgtDateMs(ev.start?.date ?? "");
+  const endMs = ev.end?.dateTime ? Date.parse(ev.end.dateTime) : sgtDateMs(ev.end?.date ?? "");
+  if (startMs == null || endMs == null || !Number.isFinite(startMs) || !Number.isFinite(endMs)) return null;
+  return startMs < endMs ? { startMs, endMs } : null;
+}
+
+export function occupancyFromEvents(
+  items: readonly GCalEvent[],
+  settings: AppointmentSettings,
+  opts: { excludeEventId?: string } = {},
+): Occupancy {
+  const occ: Occupancy = { blocks: [], seats: [] };
+  for (const ev of items) {
+    if (ev.id && ev.id === opts.excludeEventId) continue;
+    if (ev.status === "cancelled" || ev.transparency === "transparent") continue;
+    const eventType = (ev.eventType ?? "default").toLowerCase();
+    if (eventType === "workinglocation" || eventType === "birthday") continue;
+    if ((ev.attendees ?? []).some((a) => a.self && a.responseStatus === "declined")) continue;
+    const span = eventSpanMs(ev);
+    if (!span) continue;
+    const timed = Boolean(ev.start?.dateTime);
+    const appointment = timed && eventType === "default" && matchAppointmentType(ev.summary, settings) != null;
+    if (appointment) occ.seats.push({ ...span, party: partySizeOf(ev.extendedProperties?.private) });
+    else occ.blocks.push(span);
+  }
+  return occ;
+}
+
+export async function listOccupancy(
   timeMinIso: string,
   timeMaxIso: string,
-): Promise<BusyInterval[]> {
-  const res = await calFetch("/freeBusy", {
-    method: "POST",
-    body: JSON.stringify({
+  settings: AppointmentSettings,
+  opts: { excludeEventId?: string } = {},
+): Promise<Occupancy> {
+  const id = encodeURIComponent(calendarId());
+  const items: GCalEvent[] = [];
+  let pageToken: string | undefined;
+  do {
+    const qs = new URLSearchParams({
       timeMin: toGCalRfc3339(timeMinIso),
       timeMax: toGCalRfc3339(timeMaxIso),
-      items: [{ id: calendarId() }],
-    }),
-  });
-  if (!res.ok) {
-    throw new Error(formatGoogleCalendarError(res.status, await res.text()));
-  }
-  const json = (await res.json()) as {
-    calendars?: Record<string, { busy?: Array<{ start: string; end: string }> }>;
-  };
-  const busy = json.calendars?.[calendarId()]?.busy ?? json.calendars?.primary?.busy ?? [];
-  return busy.map((b) => ({
-    startMs: Date.parse(b.start),
-    endMs: Date.parse(b.end),
-  }));
+      singleEvents: "true",
+      maxResults: "2500",
+    });
+    if (pageToken) qs.set("pageToken", pageToken);
+    const res = await calFetch(`/calendars/${id}/events?${qs}`);
+    if (!res.ok) {
+      throw new Error(formatGoogleCalendarError(res.status, await res.text()));
+    }
+    const json = (await res.json()) as { items?: GCalEvent[]; nextPageToken?: string };
+    items.push(...(json.items ?? []));
+    pageToken = json.nextPageToken;
+  } while (pageToken);
+  return occupancyFromEvents(items, settings, opts);
 }
 
 export async function patchEventTimes(
@@ -445,6 +489,41 @@ export async function createEvent(guest: EventGuest): Promise<string> {
   const json = (await res.json()) as { id?: string };
   if (!json.id) throw new Error("events.insert returned no event id");
   return json.id;
+}
+
+export function buildBlockInsertBody(startIso: string, endIso: string) {
+  return {
+    summary: "Blocked",
+    description: "Blocked from the Mpillow Admin Panel. Customers can't book this time.",
+    start: { dateTime: startIso, timeZone: "Asia/Singapore" as const },
+    end: { dateTime: endIso, timeZone: "Asia/Singapore" as const },
+    extendedProperties: { private: { [SITE_BLOCK_PROP]: "1" } },
+  };
+}
+
+export async function createBlockEvent(startIso: string, endIso: string): Promise<string> {
+  const id = encodeURIComponent(calendarId());
+  const res = await calFetch(`/calendars/${id}/events`, {
+    method: "POST",
+    body: JSON.stringify(buildBlockInsertBody(startIso, endIso)),
+  });
+  if (!res.ok) {
+    throw new Error(formatGoogleCalendarError(res.status, await res.text()));
+  }
+  const json = (await res.json()) as { id?: string };
+  if (!json.id) throw new Error("events.insert returned no event id");
+  return json.id;
+}
+
+export async function deleteBlockEvent(eventId: string): Promise<"deleted" | "not_a_block"> {
+  const id = encodeURIComponent(calendarId());
+  const res = await calFetch(`/calendars/${id}/events/${encodeURIComponent(eventId)}`);
+  if (res.status === 404 || res.status === 410) return "deleted";
+  if (!res.ok) throw new Error(formatGoogleCalendarError(res.status, await res.text()));
+  const ev = (await res.json()) as GCalEvent;
+  if (ev.extendedProperties?.private?.[SITE_BLOCK_PROP] !== "1") return "not_a_block";
+  await deleteEvent(eventId);
+  return "deleted";
 }
 
 export async function deleteEvent(eventId: string): Promise<void> {
@@ -493,6 +572,7 @@ export type GuestBooking = {
   location: string | null;
   locationId: string | null;
   readjustmentBookingId: string | null;
+  partySize: number;
   privateProps: Record<string, string>;
 };
 
@@ -509,6 +589,7 @@ export function toGuestBooking(ev: GCalEvent): GuestBooking | null {
     location: ev.location?.trim() || null,
     locationId: priv[LOCATION_ID_PROP] ?? null,
     readjustmentBookingId: priv[READJUSTMENT_BOOKING_PROP] ?? null,
+    partySize: partySizeOf(priv),
     privateProps: priv,
   };
 }

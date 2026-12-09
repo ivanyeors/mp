@@ -21,7 +21,7 @@ const h = vi.hoisted(() => ({
 }));
 
 vi.mock("@/lib/appointments/calendar", () => ({ getGuestBooking: async () => h.event, moveEvent: h.move }));
-vi.mock("@/lib/appointments/book-slot", () => ({ isSlotFree: h.free }));
+vi.mock("@/lib/appointments/book-slot", () => ({ hasRoomFor: h.free }));
 vi.mock("@/lib/appointments/slots", async (real) => ({
   ...(await real<typeof import("@/lib/appointments/slots")>()),
   isOfferableSlot: h.offerable,
@@ -89,6 +89,7 @@ const customisation = (extra: Row = {}): Row => ({
   location: "Old address",
   locationId: "loc-1",
   readjustmentBookingId: null,
+  partySize: 1,
   privateProps: { mpLocationId: "loc-1" },
   ...extra,
 });
@@ -123,7 +124,7 @@ describe("changeWindowOpen", () => {
 describe("rescheduleOwnBooking", () => {
   it("moves the customer's own visit: new time and location in Google, the reminder re-armed", async () => {
     const out = await rescheduleOwnBooking(REQ, ME, DAY_BEFORE, admin);
-    expect(out).toEqual({ ok: true, startsAt: REQ.startIso, endsAt: REQ.endIso, locationName: "Mpillow Studio" });
+    expect(out).toEqual({ ok: true, startsAt: REQ.startIso, endsAt: REQ.endIso, locationName: "Mpillow Studio", partySize: 1 });
     expect(h.move).toHaveBeenCalledWith(
       "ev-1",
       REQ.startIso,
@@ -138,11 +139,29 @@ describe("rescheduleOwnBooking", () => {
     );
   });
 
-  it("checks the new slot is free while ignoring the visit's own current slot", async () => {
+  it("checks the new slot has room while leaving the visit's own seats out", async () => {
     await rescheduleOwnBooking(REQ, ME, DAY_BEFORE, admin);
-    expect(h.free).toHaveBeenCalledWith(REQ.startIso, REQ.endIso, {
-      ignore: { startMs: Date.parse(VISIT_START), endMs: Date.parse(VISIT_END) },
+    expect(h.free).toHaveBeenCalledWith(REQ.startIso, 1, expect.any(Object), { excludeEventId: "ev-1" });
+  });
+
+  it("keeps a party's size and its whole span: 3 people move as two back-to-back hours", async () => {
+    h.event = customisation({
+      endsAt: "2026-11-25T04:00:00.000Z",
+      partySize: 3,
+      privateProps: { mpLocationId: "loc-1", mpPartySize: "3" },
     });
+    const out = await rescheduleOwnBooking({ ...REQ, endIso: REQ.startIso } as typeof REQ, ME, DAY_BEFORE, admin);
+    const twoHoursLater = "2026-11-27T08:00:00.000Z";
+    expect(out).toEqual({ ok: true, startsAt: REQ.startIso, endsAt: twoHoursLater, locationName: "Mpillow Studio", partySize: 3 });
+    expect(h.offerable).toHaveBeenCalledWith(REQ.startIso, twoHoursLater, expect.any(Object), DAY_BEFORE, 3);
+    expect(h.free).toHaveBeenCalledWith(REQ.startIso, 3, expect.any(Object), { excludeEventId: "ev-1" });
+    expect(h.move).toHaveBeenCalledWith(
+      "ev-1",
+      REQ.startIso,
+      twoHoursLater,
+      { id: "loc-2", address: "1 Studio Rd" },
+      { mpLocationId: "loc-1", mpPartySize: "3" },
+    );
   });
 
   it("refuses someone else's visit, and a cancelled or declined one", async () => {

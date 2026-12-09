@@ -5,6 +5,7 @@ import { requireAdmin } from "@/lib/auth/admin";
 import { supabaseAdmin } from "@/lib/supabase/server";
 import {
   APPOINTMENT_SETTING_KEYS,
+  MAX_SLOT_CAPACITY,
   appointmentSettingsToStored,
   availabilityFromLegacy,
   normalizeAvailability,
@@ -22,6 +23,7 @@ const PutSchema = z.object({
   whatsappEnabled: z.boolean().optional(),
   venue: z.string().min(1).max(500).optional(),
   durationMinutes: z.number().int().min(15).max(240).optional(),
+  slotCapacity: z.number().int().min(1).max(MAX_SLOT_CAPACITY).optional(),
   openHour: z.number().int().min(0).max(23).optional(),
   closeHour: z.number().int().min(0).max(23).optional(),
   bookableDays: z.array(z.number().int().min(0).max(6)).min(1).max(7).optional(),
@@ -95,6 +97,7 @@ export async function PUT(req: Request) {
         whatsappEnabled: input.whatsappEnabled,
         venue: input.venue,
         durationMinutes: input.durationMinutes,
+        slotCapacity: input.slotCapacity,
         openHour: input.openHour,
         closeHour: input.closeHour,
         bookableDays: input.bookableDays,

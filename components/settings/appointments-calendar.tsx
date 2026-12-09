@@ -59,7 +59,9 @@ import { locationColorMap, type LocationColorMap } from "@/lib/appointments/loca
 import type { ResolvedLocation } from "@/lib/locations";
 import {
   addSgtDays,
+  calendarWallToInstant,
   formatSlotLabelSgt,
+  instantToCalendarWall,
   sgtLocalToUtcMs,
   sgtParts,
 } from "@/lib/appointments/slots";
@@ -303,8 +305,8 @@ export function AppointmentsCalendar({
     () =>
       settings.blockedRanges.map((r) => ({
         id: `blocked:${r.start}:${r.end}`,
-        start: r.start,
-        end: r.end,
+        start: instantToCalendarWall(r.start),
+        end: instantToCalendarWall(r.end),
         title: "Blocked",
         display: "block",
         backgroundColor: "rgba(220, 38, 38, 0.35)",
@@ -435,8 +437,8 @@ export function AppointmentsCalendar({
   const selectAllow = useCallback(
     (span: { start: Date; end: Date }) => {
       const bookable = new Set(settings.bookableDays);
-      let ms = span.start.getTime();
-      const endMs = span.end.getTime() - 1;
+      let ms = calendarWallToInstant(span.start).getTime();
+      const endMs = calendarWallToInstant(span.end).getTime() - 1;
       while (ms <= endMs) {
         const p = sgtParts(ms);
         if (!bookable.has(p.dow)) return false;
@@ -471,16 +473,48 @@ export function AppointmentsCalendar({
     api.select(next.start, next.end);
   };
 
+  const selection = pendingSelect
+    ? {
+        start: calendarWallToInstant(pendingSelect.start),
+        end: calendarWallToInstant(pendingSelect.end),
+      }
+    : null;
+
+  const changeBlock = async (init: RequestInit, query = "") => {
+    setBusy(true);
+    try {
+      const res = await fetch(`/api/settings/appointments/blocks${query}`, init);
+      const json = (await res.json().catch(() => ({}))) as { error?: string };
+      if (!res.ok) throw new Error(json.error ?? "Couldn't update Google Calendar.");
+      calendarRef.current?.getApi().refetchEvents();
+      return true;
+    } catch (e) {
+      toast.error((e instanceof Error ? e.message : "Couldn't update Google Calendar.").slice(0, 280));
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const handleBlockSelection = async () => {
-    if (!pendingSelect) return;
-    const next = {
-      start: pendingSelect.start.toISOString(),
-      end: pendingSelect.end.toISOString(),
-    };
-    const ok = await applyPatch({
-      blockedRanges: [...settingsRef.current.blockedRanges, next],
+    if (!selection) return;
+    const ok = await changeBlock({
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        start: selection.start.toISOString(),
+        end: selection.end.toISOString(),
+      }),
     });
-    if (ok) clearSelection();
+    if (ok) {
+      toast.success("Blocked here and in Google Calendar.");
+      clearSelection();
+    }
+  };
+
+  const handleRemoveGoogleBlock = async (eventId: string) => {
+    const ok = await changeBlock({ method: "DELETE" }, `?id=${encodeURIComponent(eventId)}`);
+    if (ok) setDetail(null);
   };
 
   const selectionDows = (sel: PendingSelect): number[] => {
@@ -497,9 +531,9 @@ export function AppointmentsCalendar({
   };
 
   const handleSetHoursFromSelection = async () => {
-    if (!pendingSelect) return;
-    const startP = sgtParts(pendingSelect.start.getTime());
-    const endP = sgtParts(pendingSelect.end.getTime());
+    if (!selection) return;
+    const startP = sgtParts(selection.start.getTime());
+    const endP = sgtParts(selection.end.getTime());
     const startMin = startP.hour * 60 + startP.minute;
     const endMin = endP.hour === 0 && endP.minute === 0 ? 1440 : endP.hour * 60 + endP.minute;
     if (endMin <= startMin) {
@@ -508,7 +542,7 @@ export function AppointmentsCalendar({
     }
     const window = { start: hhmm(startMin), end: hhmm(endMin) };
     let availability = settingsRef.current.availability;
-    for (const dow of selectionDows(pendingSelect)) {
+    for (const dow of selectionDows(selection)) {
       availability = withDay(availability, dow, [window]);
     }
     const ok = await applyPatch({ availability });
@@ -590,9 +624,9 @@ export function AppointmentsCalendar({
 
   const detailEvent = detail?.kind === "event" ? detail.event : null;
   const hoursSummary = summarizeAvailability(settings.availability);
-  const selectionDayLabel = pendingSelect
+  const selectionDayLabel = selection
     ? (() => {
-        const dows = selectionDows(pendingSelect);
+        const dows = selectionDows(selection);
         return dows.length === 1 ? `Set ${WEEKDAY_LABELS[dows[0]!]} hours` : "Set hours for these days";
       })()
     : "";
@@ -719,7 +753,7 @@ export function AppointmentsCalendar({
               </span>
               <span className="inline-flex items-center gap-1.5">
                 <LegendSwatch className="bg-red-500/40 ring-1 ring-red-500/60" />
-                Blocked (local)
+                Blocked (this site only)
               </span>
               <span className="inline-flex items-center gap-1.5">
                 <LegendSwatch className="bg-slate-400/50 ring-1 ring-slate-500/50" />
@@ -925,18 +959,18 @@ export function AppointmentsCalendar({
         />
       </div>
 
-      {pendingSelect ? (
+      {selection ? (
         <div
           className={cn(
             "z-40 rounded-lg border bg-background/95 p-3 shadow-lg backdrop-blur",
             "max-md:fixed max-md:inset-x-3 max-md:bottom-[calc(var(--app-dock-clearance)+0.25rem)]",
-            "md:fixed md:bottom-6 md:left-1/2 md:w-max md:max-w-[calc(100vw-3rem)] md:-translate-x-1/2",
+            "md:fixed md:bottom-[calc(var(--mobile-dock-height)+var(--mobile-dock-offset)+var(--safe-bottom)+0.75rem)] md:left-1/2 md:w-max md:max-w-[calc(100vw-3rem)] md:-translate-x-1/2",
           )}
         >
           <div className="flex flex-col gap-2 md:flex-row md:items-center">
             <div className="flex items-center justify-between gap-2 md:contents">
               <span className="text-sm text-muted-foreground tabular-nums">
-                {formatRangeLabel(pendingSelect.start, pendingSelect.end)}
+                {formatRangeLabel(selection.start, selection.end)}
               </span>
               <Button
                 type="button"
@@ -987,9 +1021,11 @@ export function AppointmentsCalendar({
             </SheetTitle>
             <SheetDescription>
               {detail?.kind === "blocked"
-                ? "Local block. Customers can't book this time."
-                : detailEvent?.kind === "busy"
-                  ? "Busy or blocked in Google Calendar (read-only)"
+                ? "Older block kept on this site only, not in Google Calendar. Customers can't book this time."
+                : detailEvent?.siteBlock
+                  ? "Blocked from this page. It is on Google Calendar too, and customers can't book this time."
+                  : detailEvent?.kind === "busy"
+                    ? "Busy or blocked in Google Calendar (read-only)"
                   : detailEvent?.cancelled
                     ? "Cancelled Google Calendar event (read-only)"
                     : "Google Calendar event (read-only)"}
@@ -1047,6 +1083,12 @@ export function AppointmentsCalendar({
                     <dd>{detailEvent.typeLabel}</dd>
                   </div>
                 ) : null}
+                {detailEvent.typeLabel && detailEvent.partySize ? (
+                  <div>
+                    <dt className="text-muted-foreground">Party size</dt>
+                    <dd>{detailEvent.partySize === 1 ? "1 person" : `${detailEvent.partySize} people`}</dd>
+                  </div>
+                ) : null}
                 {chipStatus(detailEvent) ? (
                   <div>
                     <dt className="text-muted-foreground">Status</dt>
@@ -1097,6 +1139,20 @@ export function AppointmentsCalendar({
                 variant="destructive"
                 disabled={busy}
                 onClick={() => void handleRemoveBlock()}
+              >
+                {busy ? "Removing…" : "Remove block"}
+              </Button>
+            </SheetFooter>
+          ) : detailEvent?.siteBlock ? (
+            <SheetFooter className="sm:flex-row sm:justify-end">
+              <Button type="button" variant="ghost" onClick={() => setDetail(null)}>
+                Keep block
+              </Button>
+              <Button
+                type="button"
+                variant="destructive"
+                disabled={busy}
+                onClick={() => void handleRemoveGoogleBlock(detailEvent.id)}
               >
                 {busy ? "Removing…" : "Remove block"}
               </Button>

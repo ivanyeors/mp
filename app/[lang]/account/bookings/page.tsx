@@ -66,6 +66,7 @@ export default async function AccountBookingsPage({ params }: { params: Promise<
             endsAt: b.endsAt,
             locationId: b.locationId,
             locationName: b.locationName,
+            partySize: b.partySize,
             changeable: b.changeable,
           }))}
           places={places}

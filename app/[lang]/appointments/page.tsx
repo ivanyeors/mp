@@ -5,6 +5,7 @@ import { BookingFlow, type ReadjustmentBooking } from "@/components/slide-in-pag
 import { BookingPills } from "@/components/slide-in-pages/booking-pills";
 import { Button } from "@/components/ui/button";
 import { parseApptType } from "@/lib/appointments/appt-type";
+import { getAppointmentSettings } from "@/lib/appointments/settings-store";
 import { linkCustomerToAuthUser } from "@/lib/auth/customer-identity";
 import { getAuthUser } from "@/lib/auth/user";
 import { DEFAULT_LOCALE, isSupportedLocale } from "@/lib/i18n/locales";
@@ -94,6 +95,7 @@ export default async function AppointmentsPage({
   }
 
   const locations = appt && !signInHref ? await readBookingLocations().catch(() => []) : [];
+  const slotSettings = appt === "customisation" ? await getAppointmentSettings().catch(() => null) : null;
 
   return (
     <main className="mx-auto flex min-h-[100dvh] w-full max-w-xl flex-col px-4 py-10">
@@ -114,7 +116,13 @@ export default async function AppointmentsPage({
           </Button>
         </div>
       ) : appt ? (
-        <BookingFlow type={appt} readjustment={readjustment ?? undefined} locations={locations} />
+        <BookingFlow
+          type={appt}
+          readjustment={readjustment ?? undefined}
+          locations={locations}
+          slotCapacity={slotSettings?.slotCapacity}
+          slotMinutes={slotSettings?.durationMinutes}
+        />
       ) : (
         <div className="flex flex-1 flex-col gap-6">
           <p className="text-muted-foreground">{t.flow.typeLabel}</p>

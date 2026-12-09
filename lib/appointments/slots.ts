@@ -39,6 +39,16 @@ export function sgtLocalToUtcMs(
   return Date.UTC(y, m - 1, d, hour, minute, 0) - SGT_OFFSET_MS;
 }
 
+export function calendarWallToInstant(wall: Date): Date {
+  return new Date(wall.getTime() - SGT_OFFSET_MS);
+}
+
+export function instantToCalendarWall(iso: string): string {
+  const ms = Date.parse(iso);
+  if (!Number.isFinite(ms)) return iso;
+  return new Date(ms + SGT_OFFSET_MS).toISOString().slice(0, 19);
+}
+
 function overlaps(
   startMs: number,
   endMs: number,
@@ -48,6 +58,62 @@ function overlaps(
     if (startMs < b.endMs && endMs > b.startMs) return true;
   }
   return false;
+}
+
+export const MAX_PARTY_SIZE = 4;
+
+export type SeatedBooking = BusyInterval & { party: number };
+
+export type Occupancy = { blocks: BusyInterval[]; seats: SeatedBooking[] };
+
+export type BusyOrOccupancy = BusyInterval[] | Occupancy;
+
+function toOccupancy(taken: BusyOrOccupancy): Occupancy {
+  return Array.isArray(taken) ? { blocks: taken, seats: [] } : taken;
+}
+
+export function partySeatsPerSlot(party: number, capacity: number): number[] {
+  const per = Math.max(1, capacity);
+  const out: number[] = [];
+  for (let left = Math.max(1, party); left > 0; left -= per) out.push(Math.min(per, left));
+  return out;
+}
+
+export function partySpanMs(party: number, settings: AppointmentSettings): number {
+  return partySeatsPerSlot(party, settings.slotCapacity).length * Math.max(1, settings.durationMinutes) * 60_000;
+}
+
+export function seatsTaken(
+  seats: readonly SeatedBooking[],
+  startMs: number,
+  endMs: number,
+  settings: AppointmentSettings,
+): number {
+  const slotMs = Math.max(1, settings.durationMinutes) * 60_000;
+  const per = Math.max(1, settings.slotCapacity);
+  let used = 0;
+  for (const b of seats) {
+    if (!(startMs < b.endMs && endMs > b.startMs)) continue;
+    const firstSegment = Math.floor((Math.max(startMs, b.startMs) - b.startMs) / slotMs);
+    used += Math.max(1, Math.min(per, b.party - firstSegment * per));
+  }
+  return used;
+}
+
+export function partyFits(
+  taken: BusyOrOccupancy,
+  settings: AppointmentSettings,
+  startMs: number,
+  party: number,
+): boolean {
+  const { blocks, seats } = toOccupancy(taken);
+  const slotMs = Math.max(1, settings.durationMinutes) * 60_000;
+  return partySeatsPerSlot(party, settings.slotCapacity).every((need, i) => {
+    const from = startMs + i * slotMs;
+    const to = from + slotMs;
+    if (overlaps(from, to, blocks)) return false;
+    return seatsTaken(seats, from, to, settings) + need <= settings.slotCapacity;
+  });
 }
 
 export function addSgtDays(y: number, m: number, d: number, days: number): {
@@ -76,35 +142,39 @@ export function blockedRangesToBusy(
 export type SgtDay = { y: number; m: number; d: number };
 
 export function listDaySlots(
-  busy: BusyInterval[],
+  taken: BusyOrOccupancy,
   settings: AppointmentSettings,
   day: SgtDay,
   now: Date = new Date(),
+  party = 1,
 ): SlotOffer[] {
   const dow = new Date(Date.UTC(day.y, day.m - 1, day.d)).getUTCDay();
   const windows = settings.availability[dow] ?? [];
   if (!windows.length) return [];
 
   const duration = Math.max(1, settings.durationMinutes);
-  const durationMs = duration * 60 * 1000;
+  const span = partySeatsPerSlot(party, settings.slotCapacity).length * duration;
   const nowMs = now.getTime();
-  const allBusy = [...busy, ...blockedRangesToBusy(settings.blockedRanges)];
+  const occ = toOccupancy(taken);
+  const all: Occupancy = {
+    blocks: [...occ.blocks, ...blockedRangesToBusy(settings.blockedRanges)],
+    seats: occ.seats,
+  };
   const out: SlotOffer[] = [];
 
   for (const w of windows) {
     const from = minutesOf(w.start);
     const to = minutesOf(w.end);
     if (from == null || to == null) continue;
-    for (let t = from; t + duration <= to; t += duration) {
+    for (let t = from; t + span <= to; t += duration) {
       const startMs = sgtLocalToUtcMs(day.y, day.m, day.d, Math.floor(t / 60), t % 60);
-      const endMs = startMs + durationMs;
       if (startMs <= nowMs) continue;
-      if (overlaps(startMs, endMs, allBusy)) continue;
+      if (!partyFits(all, settings, startMs, party)) continue;
 
       const startIso = new Date(startMs).toISOString();
       out.push({
         startIso,
-        endIso: new Date(endMs).toISOString(),
+        endIso: new Date(startMs + span * 60_000).toISOString(),
         id: `slot_${startIso}`,
       });
     }
@@ -119,13 +189,14 @@ export function isOfferableSlot(
   endIso: string,
   settings: AppointmentSettings,
   now: Date = new Date(),
+  party = 1,
 ): boolean {
   const startMs = Date.parse(startIso);
   const endMs = Date.parse(endIso);
   if (!Number.isFinite(startMs) || !Number.isFinite(endMs)) return false;
   if (startMs - now.getTime() > MAX_BOOKING_AHEAD_MS) return false;
   const p = sgtParts(startMs);
-  return listDaySlots([], settings, { y: p.y, m: p.m, d: p.d }, now).some(
+  return listDaySlots([], settings, { y: p.y, m: p.m, d: p.d }, now, party).some(
     (s) => Date.parse(s.startIso) === startMs && Date.parse(s.endIso) === endMs,
   );
 }
@@ -143,9 +214,9 @@ export function daysThroughNextMonth(now: Date = new Date()): number {
 }
 
 export function suggestNextDays(
-  busy: BusyInterval[],
+  busy: BusyOrOccupancy,
   settings: AppointmentSettings,
-  { minSlots = 3, maxDays = 3 }: { minSlots?: number; maxDays?: number } = {},
+  { minSlots = 3, maxDays = 3, party = 1 }: { minSlots?: number; maxDays?: number; party?: number } = {},
   now: Date = new Date(),
 ): DaySuggestion[] {
   const today = sgtParts(now.getTime());
@@ -154,7 +225,7 @@ export function suggestNextDays(
   const any: DaySuggestion[] = [];
   for (let i = 0; i < span && roomy.length < maxDays; i++) {
     const day = addSgtDays(today.y, today.m, today.d, i);
-    const count = listDaySlots(busy, settings, day, now).length;
+    const count = listDaySlots(busy, settings, day, now, party).length;
     if (!count) continue;
     const hit = { date: formatSgtDay(day), count };
     if (any.length < maxDays) any.push(hit);
@@ -166,17 +237,18 @@ export function suggestNextDays(
 export type SgtMonth = { y: number; m: number };
 
 export function monthOpenDays(
-  busy: BusyInterval[],
+  busy: BusyOrOccupancy,
   settings: AppointmentSettings,
   month: SgtMonth,
   now: Date = new Date(),
+  party = 1,
 ): DaySuggestion[] {
   const daysInMonth = new Date(Date.UTC(month.y, month.m, 0)).getUTCDate();
   const latestMs = now.getTime() + MAX_BOOKING_AHEAD_MS;
   const out: DaySuggestion[] = [];
   for (let d = 1; d <= daysInMonth; d++) {
     const day = { y: month.y, m: month.m, d };
-    const count = listDaySlots(busy, settings, day, now).filter(
+    const count = listDaySlots(busy, settings, day, now, party).filter(
       (s) => Date.parse(s.startIso) <= latestMs,
     ).length;
     if (count) out.push({ date: formatSgtDay(day), count });
@@ -185,9 +257,10 @@ export function monthOpenDays(
 }
 
 export function offerSlots(
-  busy: BusyInterval[],
+  busy: BusyOrOccupancy,
   settings: AppointmentSettings,
   now: Date = new Date(),
+  party = 1,
 ): SlotOffer[] {
   const parts = sgtParts(now.getTime());
   const cursor = { y: parts.y, m: parts.m, d: parts.d };
@@ -195,7 +268,7 @@ export function offerSlots(
 
   for (let day = 0; day <= settings.slotLookaheadDays && out.length < settings.slotOfferCount; day++) {
     const sgtDay = day === 0 ? cursor : addSgtDays(cursor.y, cursor.m, cursor.d, day);
-    for (const slot of listDaySlots(busy, settings, sgtDay, now)) {
+    for (const slot of listDaySlots(busy, settings, sgtDay, now, party)) {
       out.push(slot);
       if (out.length >= settings.slotOfferCount) return out;
     }
@@ -214,11 +287,23 @@ export type EventGuest = {
   email?: string;
   notes?: string[];
   readjustmentBookingId?: string;
+  partySize?: number;
 };
 
 export const LOCATION_ID_PROP = "mpLocationId";
 
 export const READJUSTMENT_BOOKING_PROP = "mpReadjustmentBookingId";
+
+export const PARTY_SIZE_PROP = "mpPartySize";
+
+export function partySizeOf(privateProps: Record<string, string> | undefined): number {
+  const n = Number(privateProps?.[PARTY_SIZE_PROP]);
+  return Number.isInteger(n) && n >= 1 ? n : 1;
+}
+
+export function partySizeLine(party: number): string {
+  return `Party size: ${party} ${party === 1 ? "person" : "people"}`;
+}
 
 export type EventInsertBody = {
   summary: string;
@@ -233,6 +318,7 @@ export type EventInsertBody = {
 export function buildEventInsertBody(guest: EventGuest): EventInsertBody {
   const lines = [`Name: ${guest.guestName}`, `Phone: ${guest.phone}`];
   if (guest.email) lines.push(`Email: ${guest.email}`);
+  if (guest.partySize) lines.push(partySizeLine(guest.partySize));
   if (guest.notes?.length) lines.push("", ...guest.notes);
 
   const body: EventInsertBody = {
@@ -248,6 +334,7 @@ export function buildEventInsertBody(guest: EventGuest): EventInsertBody {
   const priv: Record<string, string> = {};
   if (guest.locationId) priv[LOCATION_ID_PROP] = guest.locationId;
   if (guest.readjustmentBookingId) priv[READJUSTMENT_BOOKING_PROP] = guest.readjustmentBookingId;
+  if (guest.partySize) priv[PARTY_SIZE_PROP] = String(guest.partySize);
   if (Object.keys(priv).length > 0) body.extendedProperties = { private: priv };
   return body;
 }
