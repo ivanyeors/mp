@@ -39,6 +39,16 @@ export function sgtLocalToUtcMs(
   return Date.UTC(y, m - 1, d, hour, minute, 0) - SGT_OFFSET_MS;
 }
 
+export function calendarWallToInstant(wall: Date): Date {
+  return new Date(wall.getTime() - SGT_OFFSET_MS);
+}
+
+export function instantToCalendarWall(iso: string): string {
+  const ms = Date.parse(iso);
+  if (!Number.isFinite(ms)) return iso;
+  return new Date(ms + SGT_OFFSET_MS).toISOString().slice(0, 19);
+}
+
 function overlaps(
   startMs: number,
   endMs: number,

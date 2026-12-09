@@ -205,3 +205,12 @@ describe("the booked event carries its party", () => {
     expect(partySizeOf({ mpPartySize: "zero" })).toBe(1);
   });
 });
+
+describe("Admin calendar selections", () => {
+  it("reads the calendar's Singapore wall time as the real instant, eight hours earlier in UTC", async () => {
+    const { calendarWallToInstant, instantToCalendarWall } = await import("../slots");
+    const dragged = new Date("2026-12-11T11:30:00.000Z");
+    expect(calendarWallToInstant(dragged).toISOString()).toBe("2026-12-11T03:30:00.000Z");
+    expect(instantToCalendarWall("2026-12-11T03:30:00.000Z")).toBe("2026-12-11T11:30:00");
+  });
+});

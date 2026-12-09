@@ -52,7 +52,10 @@ export type CalendarRangeEvent = {
   cancelled: boolean;
   readjustmentBookingId: string | null;
   partySize: number | null;
+  siteBlock: boolean;
 };
+
+export const SITE_BLOCK_PROP = "mpSiteBlock";
 
 export type GCalEvent = {
   id?: string;
@@ -183,6 +186,7 @@ export function mapGCalItemToRangeEvent(
       ? null
       : (ev.extendedProperties?.private?.[READJUSTMENT_BOOKING_PROP] ?? null),
     partySize: busy ? null : partySizeOf(ev.extendedProperties?.private),
+    siteBlock: ev.extendedProperties?.private?.[SITE_BLOCK_PROP] === "1",
   };
 }
 
@@ -485,6 +489,41 @@ export async function createEvent(guest: EventGuest): Promise<string> {
   const json = (await res.json()) as { id?: string };
   if (!json.id) throw new Error("events.insert returned no event id");
   return json.id;
+}
+
+export function buildBlockInsertBody(startIso: string, endIso: string) {
+  return {
+    summary: "Blocked",
+    description: "Blocked from the Mpillow Admin Panel. Customers can't book this time.",
+    start: { dateTime: startIso, timeZone: "Asia/Singapore" as const },
+    end: { dateTime: endIso, timeZone: "Asia/Singapore" as const },
+    extendedProperties: { private: { [SITE_BLOCK_PROP]: "1" } },
+  };
+}
+
+export async function createBlockEvent(startIso: string, endIso: string): Promise<string> {
+  const id = encodeURIComponent(calendarId());
+  const res = await calFetch(`/calendars/${id}/events`, {
+    method: "POST",
+    body: JSON.stringify(buildBlockInsertBody(startIso, endIso)),
+  });
+  if (!res.ok) {
+    throw new Error(formatGoogleCalendarError(res.status, await res.text()));
+  }
+  const json = (await res.json()) as { id?: string };
+  if (!json.id) throw new Error("events.insert returned no event id");
+  return json.id;
+}
+
+export async function deleteBlockEvent(eventId: string): Promise<"deleted" | "not_a_block"> {
+  const id = encodeURIComponent(calendarId());
+  const res = await calFetch(`/calendars/${id}/events/${encodeURIComponent(eventId)}`);
+  if (res.status === 404 || res.status === 410) return "deleted";
+  if (!res.ok) throw new Error(formatGoogleCalendarError(res.status, await res.text()));
+  const ev = (await res.json()) as GCalEvent;
+  if (ev.extendedProperties?.private?.[SITE_BLOCK_PROP] !== "1") return "not_a_block";
+  await deleteEvent(eventId);
+  return "deleted";
 }
 
 export async function deleteEvent(eventId: string): Promise<void> {
