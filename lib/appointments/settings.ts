@@ -13,6 +13,7 @@ export type AppointmentSettings = {
   whatsappEnabled: boolean;
   venue: string;
   durationMinutes: number;
+  slotCapacity: number;
   availability: WeeklyAvailability;
   openHour: number;
   closeHour: number;
@@ -34,6 +35,7 @@ export const DEFAULT_APPOINTMENT_SETTINGS: AppointmentSettings = {
   whatsappEnabled: true,
   venue: SHOWROOM_ADDRESS,
   durationMinutes: 60,
+  slotCapacity: 2,
   availability: [0, 2, 3, 4, 5, 6].reduce<WeeklyAvailability>(
     (av, dow) => {
       av[dow] = [{ ...DEFAULT_WINDOW }];
@@ -70,7 +72,15 @@ export const APPOINTMENT_SETTING_KEYS = [
   "appointments_blocked_ranges",
   "appointments_show_cancelled",
   "appointments_availability",
+  "appointments_slot_capacity",
 ] as const;
+
+export const MAX_SLOT_CAPACITY = 4;
+
+function parseSlotCapacity(v: string | undefined, fallback: number): number {
+  const n = Number(v);
+  return Number.isInteger(n) && n >= 1 && n <= MAX_SLOT_CAPACITY ? n : fallback;
+}
 
 export function minutesOf(hhmm: string): number | null {
   const m = /^(\d{2}):(\d{2})$/.exec(hhmm.trim());
@@ -245,6 +255,7 @@ export function parseAppointmentSettings(
   return {
     venue: stored.appointments_venue?.trim() || d.venue,
     durationMinutes,
+    slotCapacity: parseSlotCapacity(stored.appointments_slot_capacity, d.slotCapacity),
     availability,
     ...derived,
     customisationBookingUrl:
@@ -286,6 +297,7 @@ export function appointmentSettingsToStored(
     appointments_whatsapp_enabled: String(s.whatsappEnabled),
     appointments_venue: s.venue,
     appointments_duration_minutes: String(s.durationMinutes),
+    appointments_slot_capacity: String(s.slotCapacity),
     appointments_open_hour: String(s.openHour),
     appointments_close_hour: String(s.closeHour),
     appointments_bookable_days: s.bookableDays.join(","),

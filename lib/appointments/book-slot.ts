@@ -1,10 +1,12 @@
-import { createEvent, freeBusy } from "@/lib/appointments/calendar";
+import { createEvent, listOccupancy } from "@/lib/appointments/calendar";
 import { syncGuestContact, type ContactSyncResult } from "@/lib/appointments/contacts";
 import { formatDateSgt, formatTimeSgt } from "@/lib/appointments/format";
 import { isPhoneAllowed } from "@/lib/appointments/phone";
 import { upsertPendingReminder } from "@/lib/appointments/reminders-db";
 import { sendDayBeforeReminder, sendMorningOfReminder } from "@/lib/appointments/remind";
 import type { AppointmentSettings } from "@/lib/appointments/settings";
+import { getAppointmentSettings } from "@/lib/appointments/settings-store";
+import { partyFits, partySpanMs, type Occupancy } from "@/lib/appointments/slots";
 import { missedReminder } from "@/lib/appointments/state";
 import { resolveAppointmentType } from "@/lib/appointments/type";
 import { sendTemplateMessage } from "@/lib/appointments/whatsapp";
@@ -31,32 +33,45 @@ export async function liveSlotHolds(fromIso: string, toIso: string, excludeBooki
   }));
 }
 
-export function withoutInterval(busy: readonly SlotInterval[], gap: SlotInterval): SlotInterval[] {
-  const out: SlotInterval[] = [];
-  for (const b of busy) {
-    if (b.endMs <= gap.startMs || b.startMs >= gap.endMs) {
-      out.push(b);
-      continue;
-    }
-    if (b.startMs < gap.startMs) out.push({ startMs: b.startMs, endMs: gap.startMs });
-    if (b.endMs > gap.endMs) out.push({ startMs: gap.endMs, endMs: b.endMs });
-  }
-  return out;
+export type OccupancyOptions = { excludeBookingId?: string; excludeEventId?: string };
+
+export async function loadOccupancy(
+  fromIso: string,
+  toIso: string,
+  settings: AppointmentSettings,
+  opts: OccupancyOptions = {},
+): Promise<Occupancy> {
+  const [calendar, holds] = await Promise.all([
+    listOccupancy(fromIso, toIso, settings, { excludeEventId: opts.excludeEventId }),
+    liveSlotHolds(fromIso, toIso, opts.excludeBookingId),
+  ]);
+  return { blocks: calendar.blocks, seats: [...calendar.seats, ...holds.map((h) => ({ ...h, party: 1 }))] };
+}
+
+export async function hasRoomFor(
+  startIso: string,
+  party: number,
+  settings: AppointmentSettings,
+  opts: OccupancyOptions = {},
+): Promise<boolean> {
+  const startMs = Date.parse(startIso);
+  const endIso = new Date(startMs + partySpanMs(party, settings)).toISOString();
+  const occ = await loadOccupancy(new Date(startMs).toISOString(), endIso, settings, opts);
+  return partyFits(occ, settings, startMs, party);
 }
 
 export async function isSlotFree(
   startIso: string,
   endIso: string,
-  opts?: { excludeBookingId?: string; ignore?: SlotInterval },
+  opts?: { excludeBookingId?: string },
 ): Promise<boolean> {
-  const startMs = Date.parse(startIso);
-  const endMs = Date.parse(endIso);
-  const [calendarBusy, holds] = await Promise.all([
-    freeBusy(startIso, endIso),
-    liveSlotHolds(startIso, endIso, opts?.excludeBookingId),
-  ]);
-  const busy = opts?.ignore ? withoutInterval(calendarBusy, opts.ignore) : calendarBusy;
-  return ![...busy, ...holds].some((b) => startMs < b.endMs && endMs > b.startMs);
+  const settings = await getAppointmentSettings();
+  const occ = await loadOccupancy(startIso, endIso, settings, opts);
+  const slotMs = Math.max(1, settings.durationMinutes) * 60_000;
+  for (let t = Date.parse(startIso); t < Date.parse(endIso); t += slotMs) {
+    if (!partyFits(occ, settings, t, 1)) return false;
+  }
+  return true;
 }
 
 export type BookSlotInput = {
@@ -70,6 +85,7 @@ export type BookSlotInput = {
   settings: AppointmentSettings;
   notes?: string[];
   readjustmentBookingId?: string;
+  partySize?: number;
   onEventCreated?: (eventId: string) => Promise<void>;
 };
 
@@ -93,6 +109,7 @@ export async function bookCalendarSlot(input: BookSlotInput): Promise<BookSlotRe
     email: input.email,
     notes: [...(input.notes ?? []), "", `Change your booking: ${getSiteOrigin()}/account/bookings`],
     readjustmentBookingId: input.readjustmentBookingId,
+    partySize: input.partySize,
   });
   await input.onEventCreated?.(eventId);
 

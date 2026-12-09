@@ -20,6 +20,7 @@ import {
 } from "@/components/ui/sheet";
 import {
   DEFAULT_AVAILABILITY_WINDOW,
+  MAX_SLOT_CAPACITY,
   WEEKDAY_LABELS,
   validateAvailability,
   type AppointmentSettings,
@@ -255,6 +256,7 @@ export function AppointmentsSettingsSheet({
           whatsappEnabled: draft.whatsappEnabled,
           venue: draft.venue,
           durationMinutes: draft.durationMinutes,
+          slotCapacity: draft.slotCapacity,
           customisationBookingUrl: draft.customisationBookingUrl,
           readjustmentBookingUrl: draft.readjustmentBookingUrl,
           customisationSummaryMatch: draft.customisationSummaryMatch,
@@ -419,6 +421,27 @@ export function AppointmentsSettingsSheet({
                 />
                 <p className="text-xs text-muted-foreground">
                   Slots step by this length inside each window; a slot must end within its window.
+                </p>
+              </div>
+              <div className="grid gap-1.5">
+                <Label htmlFor="slot-capacity">People per time slot</Label>
+                <Input
+                  id="slot-capacity"
+                  type="number"
+                  min={1}
+                  max={MAX_SLOT_CAPACITY}
+                  value={draft.slotCapacity}
+                  onChange={(e) =>
+                    setDraft((p) => ({
+                      ...p,
+                      slotCapacity: Math.min(MAX_SLOT_CAPACITY, Math.max(1, Math.round(Number(e.target.value)) || 1)),
+                    }))
+                  }
+                  aria-describedby="slot-capacity-hint"
+                />
+                <p id="slot-capacity-hint" className="text-xs text-muted-foreground">
+                  How many people the team measures at the same time. A bigger party books the next slot too:
+                  with 2, a party of 3 takes two slots back to back.
                 </p>
               </div>
             </TabsContent>

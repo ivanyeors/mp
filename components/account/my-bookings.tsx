@@ -18,6 +18,7 @@ export type MyBookingView = {
   endsAt: string;
   locationId: string | null;
   locationName: string | null;
+  partySize: number;
   changeable: boolean;
 };
 
@@ -41,6 +42,9 @@ const whenLabel = (iso: string) =>
 
 const timeLabel = (iso: string) =>
   new Intl.DateTimeFormat("en-SG", { timeZone: SGT, hour: "numeric", minute: "2-digit" }).format(new Date(iso));
+
+const slotTimes = (s: Slot, partySize: number) =>
+  partySize > 1 ? `${timeLabel(s.startIso)} – ${timeLabel(s.endIso)}` : timeLabel(s.startIso);
 
 const dayLabel = (ymd: string) =>
   new Intl.DateTimeFormat("en-SG", { timeZone: "UTC", weekday: "short", day: "numeric", month: "short" }).format(
@@ -93,7 +97,10 @@ export function MyBookings({
           <div className="space-y-1">
             <p className="font-medium">{b.title}</p>
             {b.detail ? <p className="text-sm text-muted-foreground">{b.detail}</p> : null}
-            <p className="text-sm">{whenLabel(b.startsAt)}</p>
+            <p className="text-sm">
+              {whenLabel(b.startsAt)} – {timeLabel(b.endsAt)}
+            </p>
+            {b.partySize > 1 ? <p className="text-sm text-muted-foreground">{b.partySize} people</p> : null}
             {b.locationName ? (
               <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
                 <MapPin className="size-4 shrink-0" />
@@ -173,7 +180,7 @@ function ChangeBookingForm({
     setError(null);
     setLoading(true);
     try {
-      const res = await fetch(`/api/appointments/slots?date=${ymd}`);
+      const res = await fetch(`/api/appointments/slots?date=${ymd}&exclude=${encodeURIComponent(booking.eventId)}`);
       const body = await res.json().catch(() => null);
       if (asked.current !== ymd) return;
       setSlots(body?.ok ? withCurrentSlot(body.slots, booking, ymd) : []);
@@ -300,7 +307,7 @@ function ChangeBookingForm({
             ) : null}
           </div>
         ) : (
-          <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
+          <div className={cn("grid gap-2", booking.partySize > 1 ? "grid-cols-2 sm:grid-cols-3" : "grid-cols-3 sm:grid-cols-4")}>
             {slots.map((s) => (
               <Button
                 key={s.id}
@@ -309,7 +316,7 @@ function ChangeBookingForm({
                 className={cn("h-9 max-md:min-h-11", slot?.id === s.id && "ring-2 ring-ring")}
                 onClick={() => setSlot(s)}
               >
-                {s.id === CURRENT ? `${timeLabel(s.startIso)} (now)` : timeLabel(s.startIso)}
+                {s.id === CURRENT ? `${slotTimes(s, booking.partySize)} (now)` : slotTimes(s, booking.partySize)}
               </Button>
             ))}
           </div>

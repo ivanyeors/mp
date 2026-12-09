@@ -314,6 +314,15 @@ export type Messages = {
         languageHint: string;
         marketingEmail: string;
         measurementFeeNote: string;
+        partyLabel: string;
+        partyHint: string;
+        partySpanNote: string;
+        partyMore: string;
+        partyMoreLink: string;
+        personOne: string;
+        peopleMany: string;
+        hoursMany: string;
+        minutesMany: string;
       };
       readjust: {
         signInTitle: string;

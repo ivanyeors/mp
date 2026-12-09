@@ -16,9 +16,9 @@ function dayKey(d: Date): string {
   return `${monthKey(d)}-${pad(d.getDate())}`;
 }
 
-async function fetchOpenDays(month: string): Promise<OpenDays | null> {
+async function fetchOpenDays(month: string, party: number): Promise<OpenDays | null> {
   try {
-    const res = await fetch(`/api/appointments/slots?month=${month}`);
+    const res = await fetch(`/api/appointments/slots?month=${month}&party=${party}`);
     const body = await res.json().catch(() => null);
     if (!res.ok || !body?.ok || !Array.isArray(body.days)) return null;
     return new Set(body.days.map((d: { date: string }) => d.date));
@@ -27,15 +27,15 @@ async function fetchOpenDays(month: string): Promise<OpenDays | null> {
   }
 }
 
-export function useOpenBookingDays() {
+export function useOpenBookingDays(party = 1) {
   const asked = useRef(new Map<string, Promise<OpenDays | null>>());
   const [open, setOpen] = useState<Record<string, OpenDays>>({});
 
-  function load(month: Date): Promise<OpenDays | null> {
-    const key = monthKey(month);
+  function load(month: Date, forParty = party): Promise<OpenDays | null> {
+    const key = `${forParty}:${monthKey(month)}`;
     const known = asked.current.get(key);
     if (known) return known;
-    const pending = fetchOpenDays(key).then((days) => {
+    const pending = fetchOpenDays(monthKey(month), forParty).then((days) => {
       if (asked.current.get(key) !== pending) return days;
       if (days) setOpen((prev) => ({ ...prev, [key]: days }));
       else asked.current.delete(key);
@@ -51,7 +51,7 @@ export function useOpenBookingDays() {
   }
 
   function noOpenTime(day: Date): boolean {
-    const days = open[monthKey(day)];
+    const days = open[`${party}:${monthKey(day)}`];
     return days ? !days.has(dayKey(day)) : false;
   }
 

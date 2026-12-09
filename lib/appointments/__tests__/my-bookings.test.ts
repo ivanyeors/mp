@@ -28,6 +28,7 @@ const event = (extra: Record<string, unknown> = {}) => ({
   location: "1 Studio Rd",
   locationId: "loc-1",
   readjustmentBookingId: null as string | null,
+  partySize: 1,
   privateProps: {},
   ...extra,
 });
@@ -58,6 +59,7 @@ describe("mergeMyBookings", () => {
     ]);
     expect(out[0].detail).toBe("Premium Mpillow · Size M");
     expect(out[1].locationName).toBe("Mpillow Studio");
+    expect(out.map((b) => b.partySize)).toEqual([1, 1]);
   });
 
   it("shows a re-adjustment at its live calendar time and place, listed once", () => {
@@ -149,5 +151,18 @@ describe("listMyBookings", () => {
     expect(queries).toEqual(["bk-7"]);
     expect(bookings).toHaveLength(1);
     expect(bookings[0]).toMatchObject({ kind: "readjustment", startsAt: "2026-12-02T02:00:00.000Z", changeable: true });
+  });
+});
+
+describe("mergeMyBookings party size", () => {
+  it("carries a customisation party's size and true end time from its calendar event", () => {
+    const out = mergeMyBookings({
+      readjustments: [],
+      events: [event({ partySize: 3, endsAt: "2026-11-28T04:00:00.000Z" })],
+      locationNames: names,
+      settings,
+      now: NOW,
+    });
+    expect(out.map((b) => [b.partySize, b.endsAt])).toEqual([[3, "2026-11-28T04:00:00.000Z"]]);
   });
 });

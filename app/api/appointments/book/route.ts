@@ -1,9 +1,9 @@
 import { NextResponse } from "next/server";
 import { z } from "zod/v4";
-import { bookCalendarSlot, isSlotFree } from "@/lib/appointments/book-slot";
+import { bookCalendarSlot, hasRoomFor } from "@/lib/appointments/book-slot";
 import { LANGUAGE_PREFERENCES, languagePreferenceNotes } from "@/lib/appointments/language";
 import { normalizePhone } from "@/lib/appointments/phone";
-import { isOfferableSlot } from "@/lib/appointments/slots";
+import { MAX_PARTY_SIZE, isOfferableSlot, partySpanMs } from "@/lib/appointments/slots";
 import {
   APPOINTMENT_SETTING_KEYS,
   parseAppointmentSettings,
@@ -19,7 +19,7 @@ export const dynamic = "force-dynamic";
 const BookSchema = z.object({
   location_id: z.string().min(1),
   start_iso: z.string().min(1),
-  end_iso: z.string().min(1),
+  party_size: z.number().int().min(1).max(MAX_PARTY_SIZE).default(1),
   guest_name: z.string().min(1).max(200),
   phone: z.string().min(1),
   email: z.string().email(),
@@ -47,9 +47,8 @@ export async function POST(req: Request) {
   }
 
   const startMs = Date.parse(parsed.start_iso);
-  const endMs = Date.parse(parsed.end_iso);
-  if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || startMs >= endMs) {
-    return NextResponse.json({ error: "Invalid start_iso/end_iso" }, { status: 400 });
+  if (!Number.isFinite(startMs)) {
+    return NextResponse.json({ error: "Invalid start_iso" }, { status: 400 });
   }
   const phone = normalizePhone(parsed.phone);
   if (!phone) return NextResponse.json({ error: "Invalid phone" }, { status: 400 });
@@ -85,22 +84,25 @@ export async function POST(req: Request) {
   const stored: Record<string, string> = {};
   for (const row of data ?? []) stored[row.key] = row.value;
   const settings = parseAppointmentSettings(stored);
-  if (!isOfferableSlot(parsed.start_iso, parsed.end_iso, settings)) {
+  const party = parsed.party_size;
+  const startIso = new Date(startMs).toISOString();
+  const endIso = new Date(startMs + partySpanMs(party, settings)).toISOString();
+  if (!isOfferableSlot(startIso, endIso, settings, new Date(), party)) {
     return NextResponse.json({ error: "That time is not a bookable slot" }, { status: 400 });
   }
 
   try {
     // ponytail: last-writer-wins re-check — no per-slot lock. Two submits racing
-    // the same free slot can both pass freeBusy and double-book; acceptable for
-    // low booking volume. Add a per-slot advisory lock if contention shows up.
-    // A re-adjustment slot a customer is paying for (ADR 0024) counts as taken.
-    if (!(await isSlotFree(parsed.start_iso, parsed.end_iso))) {
+    // the last free seats of a slot can both pass the seat count and overbook it;
+    // acceptable for low booking volume. Add a per-slot advisory lock if contention shows up.
+    // A re-adjustment slot a customer is paying for (ADR 0024) takes a seat.
+    if (!(await hasRoomFor(startIso, party, settings))) {
       return NextResponse.json({ error: "Slot no longer available" }, { status: 409 });
     }
 
     const { eventId, contact } = await bookCalendarSlot({
-      startIso: parsed.start_iso,
-      endIso: parsed.end_iso,
+      startIso,
+      endIso,
       location: { id: location.id, address: location.address },
       guestName: parsed.guest_name,
       phone,
@@ -108,11 +110,12 @@ export async function POST(req: Request) {
       appointmentType: parsed.appointment_type,
       settings,
       notes: languagePreferenceNotes(parsed.language_preference),
+      partySize: party,
     });
 
     await recordBoxConsentByEmail(admin, parsed.email, parsed.marketing_email === true, "appointment");
 
-    return NextResponse.json({ ok: true, eventId, contact });
+    return NextResponse.json({ ok: true, eventId, contact, startIso, endIso, partySize: party });
   } catch (e) {
     return NextResponse.json(
       { error: e instanceof Error ? e.message : "Booking failed" },

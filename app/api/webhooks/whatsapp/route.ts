@@ -6,12 +6,13 @@ import {
   parseAppointmentSettings,
   type AppointmentSettings,
 } from "@/lib/appointments/settings";
-import { isSlotFree, liveSlotHolds } from "@/lib/appointments/book-slot";
-import { freeBusy, getEventTiming, patchEventTimes } from "@/lib/appointments/calendar";
+import { hasRoomFor, loadOccupancy } from "@/lib/appointments/book-slot";
+import { getEventTiming, getGuestBooking, patchEventTimes } from "@/lib/appointments/calendar";
 import { cancelAppointment } from "@/lib/appointments/cancel";
 import {
   addSgtDays,
   offerSlots,
+  partySpanMs,
   sgtLocalToUtcMs,
   sgtParts,
   type SlotOffer,
@@ -221,11 +222,9 @@ async function offerNewTimes(row: ReminderRow, settings: AppointmentSettings): P
     sgtLocalToUtcMs(endDay.y, endDay.m, endDay.d, 0, 0),
   ).toISOString();
 
-  const [calendarBusy, holds] = await Promise.all([
-    freeBusy(timeMin, timeMax),
-    liveSlotHolds(timeMin, timeMax),
-  ]);
-  const slots = offerSlots([...calendarBusy, ...holds], settings, now);
+  const party = await partyOfEvent(row.calendar_event_id);
+  const occupancy = await loadOccupancy(timeMin, timeMax, settings, { excludeEventId: row.calendar_event_id });
+  const slots = offerSlots(occupancy, settings, now, party);
 
   if (slots.length === 0) {
     await sendText(row.phone, guestText.noSlots(row.starts_at));
@@ -259,11 +258,11 @@ async function pickSlot(
     return `slot: ${t.error ?? "already rescheduled"}`;
   }
 
-  const offered = (row.offered_slots ?? []) as SlotOffer[];
-  const picked =
-    offered.find((s) => s.id === slotId) ??
-    parseSlotId(slotId, settings.durationMinutes);
-  if (!picked || !(await isSlotFree(picked.startIso, picked.endIso))) {
+  const party = await partyOfEvent(row.calendar_event_id);
+  const picked = parseSlotId(slotId, partySpanMs(party, settings));
+  const room =
+    picked && (await hasRoomFor(picked.startIso, party, settings, { excludeEventId: row.calendar_event_id }));
+  if (!picked || !room) {
     await sendText(row.phone, guestText.slotTaken());
     return "slot: taken";
   }
@@ -323,14 +322,15 @@ async function cancelByGuest(
   }
 }
 
-function parseSlotId(
-  slotId: string,
-  durationMinutes: number,
-): SlotOffer | null {
+async function partyOfEvent(eventId: string): Promise<number> {
+  return (await getGuestBooking(eventId))?.partySize ?? 1;
+}
+
+function parseSlotId(slotId: string, spanMs: number): SlotOffer | null {
   if (!slotId.startsWith("slot_")) return null;
   const startIso = slotId.slice("slot_".length);
   const startMs = Date.parse(startIso);
   if (!Number.isFinite(startMs)) return null;
-  const endIso = new Date(startMs + durationMinutes * 60 * 1000).toISOString();
+  const endIso = new Date(startMs + spanMs).toISOString();
   return { id: slotId, startIso, endIso };
 }

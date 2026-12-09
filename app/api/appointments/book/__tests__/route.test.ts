@@ -31,7 +31,7 @@ vi.mock("@/lib/appointments/slots", async (orig) => ({
   isOfferableSlot: () => true,
 }));
 vi.mock("@/lib/appointments/book-slot", () => ({
-  isSlotFree: vi.fn(async () => true),
+  hasRoomFor: vi.fn(async () => true),
   bookCalendarSlot: h.bookCalendarSlot,
 }));
 

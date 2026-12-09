@@ -96,3 +96,27 @@ availability). Two calendar-side changes ride along:
 > ponytail: `.ics` is a ~15-line VEVENT string builder + one `text/calendar`
 > route — no add-to-calendar dependency. RSVP rides the existing live GCal read
 > (add `responseStatus` to the attendee type); no new table.
+
+## Amendment (2026-12-09): seat-based availability and party size
+
+A customer asked whether three people could come to one customisation visit.
+The studio measures two people at the same time, so a slot now has seats rather
+than being simply free or busy.
+
+- **Counting replaces the `freeBusy` merge.** `freeBusy` returns merged busy
+  intervals and cannot say how many bookings overlap, so availability now reads
+  the calendar's events (`listOccupancy`, paginated `events.list`) and sorts them:
+  our appointment events (summary matches a type) take seats, and everything
+  else Google would call busy takes the whole slot, as before. Transparent,
+  cancelled, self-declined and working-location events still count for nothing.
+  Live re-adjustment payment holds take one seat.
+- **People per time slot** (`appointments_slot_capacity`, 1–4, default 2) sets
+  the seats. Set to 1 it reproduces one booking per slot.
+- **Party size** (1–4) on a customisation booking fills each slot up to the
+  capacity before taking the next one back to back; the server works out the
+  span itself and books one event over it, stamped `mpPartySize`. Reschedules
+  (account and WhatsApp) keep the party and its span and leave the booking's own
+  seats out of the count.
+- Still last-writer-wins: two submits racing for the last seats of a slot can
+  both pass the count (the existing `ponytail:` note in the book route).
+
