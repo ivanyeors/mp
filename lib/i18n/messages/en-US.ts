@@ -487,6 +487,15 @@ export const enUS: Messages = {
         marketingEmail: "Email me important updates, event invites and offers. No spam, unsubscribe anytime.",
         measurementFeeNote:
           "Measurement service: {premium} for Premium Mpillow, {basic} for Basic Mpillow, none for Mbolster — get it customised, adjusted and bring home immediately.",
+        partyLabel: "How many people are coming?",
+        partyHint: "Coming with family? Book everyone in one visit and we'll measure each person for their own pillow.",
+        partySpanNote: "We measure {capacity} at a time, so {party} need {span} back to back.",
+        partyMore: "More than 4 people?",
+        partyMoreLink: "Message us on WhatsApp and we'll plan your visit.",
+        personOne: "1 person",
+        peopleMany: "{n} people",
+        hoursMany: "{n} hours",
+        minutesMany: "{n} minutes",
       },
       readjust: {
         signInTitle: "Sign in to book a re-adjustment",

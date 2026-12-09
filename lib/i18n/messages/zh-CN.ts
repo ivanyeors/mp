@@ -452,6 +452,15 @@ export const zhCN: Messages = {
         marketingEmail: "通过电子邮件接收重要通知、活动邀请和优惠。绝无垃圾邮件，可随时退订。",
         measurementFeeNote:
           "测量服务费：高级款 Mpillow {premium}，基础款 Mpillow {basic}，Mbolster 不收取——现场为你定制、调整，当天即可带回家。",
+        partyLabel: "共有几位前来？",
+        partyHint: "和家人一起来？一次预约即可，我们会为每一位分别测量，定制各自的枕头。",
+        partySpanNote: "我们每次可同时为 {capacity} 测量，所以 {party} 需要连续 {span}。",
+        partyMore: "超过 4 位？",
+        partyMoreLink: "请通过 WhatsApp 联系我们，我们为您安排。",
+        personOne: "1 位",
+        peopleMany: "{n} 位",
+        hoursMany: "{n} 小时",
+        minutesMany: "{n} 分钟",
       },
       readjust: {
         signInTitle: "登录以预约复调",

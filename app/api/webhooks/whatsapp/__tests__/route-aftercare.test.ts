@@ -22,9 +22,9 @@ vi.mock("@/lib/readjustment/lifecycle", () => ({
   moveReadjustmentByEvent: vi.fn(),
   visitDayFeeByEvent: m.visitDayFeeByEvent,
 }));
-vi.mock("@/lib/appointments/book-slot", () => ({ isSlotFree: vi.fn(), liveSlotHolds: vi.fn() }));
+vi.mock("@/lib/appointments/book-slot", () => ({ hasRoomFor: vi.fn(), loadOccupancy: vi.fn() }));
 vi.mock("@/lib/appointments/calendar", () => ({
-  freeBusy: vi.fn(),
+  getGuestBooking: vi.fn(),
   patchEventTimes: vi.fn(),
   getEventTiming: m.getEventTiming,
 }));

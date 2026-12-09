@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { resetRateLimits } from "@/lib/rate-limit";
 
 const h = vi.hoisted(() => ({
-  isSlotFree: vi.fn(),
+  hasRoomFor: vi.fn(),
   bookCalendarSlot: vi.fn(),
   recordBoxConsentByEmail: vi.fn(),
 }));
@@ -15,9 +15,12 @@ vi.mock("@/lib/supabase/server", () => ({
 vi.mock("@/lib/locations", () => ({
   getLocation: vi.fn(async () => ({ id: "loc-1", name: "Studio", address: "1 Road", bookable: true })),
 }));
-vi.mock("@/lib/appointments/slots", () => ({ isOfferableSlot: () => true }));
+vi.mock("@/lib/appointments/slots", async (orig) => ({
+  ...(await orig<typeof import("@/lib/appointments/slots")>()),
+  isOfferableSlot: () => true,
+}));
 vi.mock("@/lib/appointments/book-slot", () => ({
-  isSlotFree: h.isSlotFree,
+  hasRoomFor: h.hasRoomFor,
   bookCalendarSlot: h.bookCalendarSlot,
 }));
 vi.mock("@/lib/marketing-consent/consent", () => ({ recordBoxConsentByEmail: h.recordBoxConsentByEmail }));
@@ -46,7 +49,7 @@ const consent = () => h.recordBoxConsentByEmail.mock.calls.map(([, email, ticked
 beforeEach(() => {
   resetRateLimits();
   vi.clearAllMocks();
-  h.isSlotFree.mockResolvedValue(true);
+  h.hasRoomFor.mockResolvedValue(true);
   h.bookCalendarSlot.mockResolvedValue({ eventId: "evt-1", contact: "created" });
   h.recordBoxConsentByEmail.mockResolvedValue(undefined);
 });
@@ -69,9 +72,9 @@ describe("POST /api/appointments/book — the marketing email box", () => {
   });
 
   it("records nothing when the visit was not booked", async () => {
-    h.isSlotFree.mockResolvedValue(false);
+    h.hasRoomFor.mockResolvedValue(false);
     expect((await post({ marketing_email: true })).status).toBe(409);
-    h.isSlotFree.mockResolvedValue(true);
+    h.hasRoomFor.mockResolvedValue(true);
     h.bookCalendarSlot.mockRejectedValue(new Error("calendar down"));
     expect((await post({ marketing_email: true })).status).toBe(502);
     expect(h.recordBoxConsentByEmail).not.toHaveBeenCalled();

@@ -1,13 +1,13 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
-import { isSlotFree } from "@/lib/appointments/book-slot";
+import { hasRoomFor } from "@/lib/appointments/book-slot";
 import { getGuestBooking, moveEvent, type GuestBooking } from "@/lib/appointments/calendar";
 import { isPhoneAllowed } from "@/lib/appointments/phone";
 import { getReminderByEventId, updateReminder } from "@/lib/appointments/reminders-db";
 import { sendDayBeforeReminder, sendMorningOfReminder } from "@/lib/appointments/remind";
 import type { AppointmentSettings } from "@/lib/appointments/settings";
 import { getAppointmentSettings } from "@/lib/appointments/settings-store";
-import { isOfferableSlot } from "@/lib/appointments/slots";
+import { isOfferableSlot, partySpanMs } from "@/lib/appointments/slots";
 import { LIVE_STATUSES, missedReminder } from "@/lib/appointments/state";
 import { matchAppointmentType } from "@/lib/appointments/type";
 import { getLocation } from "@/lib/locations";
@@ -17,12 +17,12 @@ import { sendTelegram } from "@/lib/telegram/notify";
 
 export type BookingOwner = { customerId: string; email: string };
 
-export type RescheduleRequest = { eventId: string; startIso: string; endIso: string; locationId: string };
+export type RescheduleRequest = { eventId: string; startIso: string; locationId: string };
 
 export type RescheduleRefusal = "not_found" | "closed" | "not_bookable" | "location" | "taken";
 
 export type RescheduleOutcome =
-  | { ok: true; startsAt: string; endsAt: string; locationName: string }
+  | { ok: true; startsAt: string; endsAt: string; locationName: string; partySize: number }
   | { ok: false; reason: RescheduleRefusal };
 
 export function changeWindowOpen(startsAt: string, now: Date): boolean {
@@ -73,19 +73,23 @@ export async function rescheduleOwnBooking(
   const { event } = owned;
   if (!changeWindowOpen(event.startsAt, now)) return { ok: false, reason: "closed" };
 
-  const startMs = Date.parse(req.startIso);
-  const endMs = Date.parse(req.endIso);
+  const party = event.partySize;
   const own = { startMs: Date.parse(event.startsAt), endMs: Date.parse(event.endsAt) };
-  const sameTime = startMs === own.startMs && endMs === own.endMs;
-  if (!sameTime && !isOfferableSlot(req.startIso, req.endIso, settings, now)) {
+  const startMs = Date.parse(req.startIso);
+  if (!Number.isFinite(startMs)) return { ok: false, reason: "not_bookable" };
+  const sameTime = startMs === own.startMs;
+  const endMs = sameTime ? own.endMs : startMs + partySpanMs(party, settings);
+  const startIso = new Date(startMs).toISOString();
+  const endIso = new Date(endMs).toISOString();
+  if (!sameTime && !isOfferableSlot(startIso, endIso, settings, now, party)) {
     return { ok: false, reason: "not_bookable" };
   }
   const location = await getLocation(req.locationId);
   if (!location?.address || !location.bookable) return { ok: false, reason: "location" };
 
-  const startIso = new Date(startMs).toISOString();
-  const endIso = new Date(endMs).toISOString();
-  if (!(await isSlotFree(startIso, endIso, { ignore: own }))) return { ok: false, reason: "taken" };
+  if (!(await hasRoomFor(startIso, party, settings, { excludeEventId: event.id }))) {
+    return { ok: false, reason: "taken" };
+  }
 
   await moveEvent(event.id, startIso, endIso, { id: location.id, address: location.address }, event.privateProps);
 
@@ -116,7 +120,7 @@ export async function rescheduleOwnBooking(
 
   if (!sameTime) await rearmReminder(event, { startIso, venue: location.address }, settings, now);
 
-  return { ok: true, startsAt: startIso, endsAt: endIso, locationName: location.name };
+  return { ok: true, startsAt: startIso, endsAt: endIso, locationName: location.name, partySize: party };
 }
 
 async function rearmReminder(

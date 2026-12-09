@@ -14,6 +14,7 @@ export type MyBooking = {
   endsAt: string;
   locationId: string | null;
   locationName: string | null;
+  partySize: number;
   changeable: boolean;
 };
 
@@ -57,6 +58,7 @@ export function mergeMyBookings(input: {
       endsAt: ev?.endsAt ?? r.end_at,
       locationId,
       locationName: nameOf(locationId, r.location_name),
+      partySize: 1,
       changeable: changeWindowOpen(startsAt, now),
     });
   }
@@ -73,6 +75,7 @@ export function mergeMyBookings(input: {
       endsAt: ev.endsAt,
       locationId: ev.locationId,
       locationName: nameOf(ev.locationId, ev.location),
+      partySize: ev.partySize,
       changeable: changeWindowOpen(ev.startsAt, now),
     });
   }

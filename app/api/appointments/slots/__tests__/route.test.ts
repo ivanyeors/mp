@@ -2,12 +2,26 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GET } from "@/app/api/appointments/slots/route";
 import { sgtLocalToUtcMs } from "@/lib/appointments/slots";
 
+type Interval = { startMs: number; endMs: number };
+
 const h = vi.hoisted(() => ({
-  freeBusy: vi.fn<(fromIso: string, toIso: string) => Promise<{ startMs: number; endMs: number }[]>>(),
+  freeBusy: vi.fn<(fromIso: string, toIso: string, settings?: unknown, opts?: unknown) => Promise<Interval[]>>(),
+  seats: [] as (Interval & { party: number })[],
+  owned: null as { event: { id: string; partySize: number } } | null,
+  user: null as { email: string } | null,
 }));
 
-vi.mock("@/lib/appointments/calendar", () => ({ freeBusy: h.freeBusy }));
-vi.mock("@/lib/appointments/book-slot", () => ({ liveSlotHolds: async () => [] }));
+vi.mock("@/lib/appointments/book-slot", () => ({
+  loadOccupancy: async (fromIso: string, toIso: string, settings: unknown, opts: unknown) => ({
+    blocks: await h.freeBusy(fromIso, toIso, settings, opts),
+    seats: h.seats,
+  }),
+}));
+vi.mock("@/lib/appointments/reschedule", () => ({ findOwnedBooking: async () => h.owned }));
+vi.mock("@/lib/auth/user", () => ({ getAuthUser: async () => h.user }));
+vi.mock("@/lib/auth/customer-identity", () => ({
+  linkCustomerToAuthUser: async () => ({ id: "cust-1", email: "ada@example.com" }),
+}));
 vi.mock("@/lib/supabase/server", () => ({
   supabaseAdmin: () => ({
     from: () => ({ select: () => ({ in: async () => ({ data: [], error: null }) }) }),
@@ -22,6 +36,9 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date(sgtLocalToUtcMs(2026, 11, 24, 9, 0)));
   h.freeBusy.mockReset();
+  h.seats = [];
+  h.owned = null;
+  h.user = null;
   h.freeBusy.mockResolvedValue([
     { startMs: sgtLocalToUtcMs(2026, 11, 25, 0, 0), endMs: sgtLocalToUtcMs(2026, 11, 26, 0, 0) },
   ]);
@@ -45,7 +62,12 @@ describe("GET /api/appointments/slots?month=", () => {
 
   it("asks the calendar about the whole month, Singapore time", async () => {
     await get("month=2026-11");
-    expect(h.freeBusy).toHaveBeenCalledWith("2026-10-31T16:00:00.000Z", "2026-11-30T16:00:00.000Z");
+    expect(h.freeBusy).toHaveBeenCalledWith(
+      "2026-10-31T16:00:00.000Z",
+      "2026-11-30T16:00:00.000Z",
+      expect.any(Object),
+      { excludeEventId: undefined },
+    );
   });
 
   it("refuses a month that does not exist", async () => {
@@ -78,6 +100,46 @@ describe("GET /api/appointments/slots?date=", () => {
       "2026-12-02",
       "2026-12-03",
     ]);
-    expect(h.freeBusy).toHaveBeenLastCalledWith("2026-11-23T16:00:00.000Z", "2026-12-31T16:00:00.000Z");
+    expect(h.freeBusy).toHaveBeenLastCalledWith(
+      "2026-11-23T16:00:00.000Z",
+      "2026-12-31T16:00:00.000Z",
+      expect.any(Object),
+      { excludeEventId: undefined },
+    );
+  });
+});
+
+describe("GET /api/appointments/slots — party", () => {
+  const at = (hour: number) => sgtLocalToUtcMs(2026, 11, 26, hour);
+
+  it("lists a party of 3's start times as two-hour spans", async () => {
+    const body = await (await get("date=2026-11-26&party=3")).json();
+    expect(body.slots).toHaveLength(8);
+    expect(Date.parse(body.slots[0].endIso) - Date.parse(body.slots[0].startIso)).toBe(2 * 60 * 60_000);
+  });
+
+  it("leaves a day out of the month for a party that no longer fits", async () => {
+    h.seats = [{ startMs: at(0), endMs: at(24), party: 1 }];
+    const open = async (party: number) =>
+      (await (await get(`month=2026-11&party=${party}`)).json()).days.map((d: { date: string }) => d.date);
+    expect(await open(1)).toContain("2026-11-26");
+    expect(await open(2)).not.toContain("2026-11-26");
+  });
+
+  it("refuses a party outside 1 to 4", async () => {
+    expect((await get("date=2026-11-26&party=0")).status).toBe(400);
+    expect((await get("date=2026-11-26&party=5")).status).toBe(400);
+    expect((await get("date=2026-11-26&party=two")).status).toBe(400);
+  });
+
+  it("for a change, uses the booking's own party and leaves its seats out, only for its owner", async () => {
+    expect((await get("date=2026-11-26&exclude=ev-1")).status).toBe(404);
+    h.user = { email: "ada@example.com" };
+    h.owned = { event: { id: "ev-1", partySize: 3 } };
+    const body = await (await get("date=2026-11-26&exclude=ev-1")).json();
+    expect(Date.parse(body.slots[0].endIso) - Date.parse(body.slots[0].startIso)).toBe(2 * 60 * 60_000);
+    expect(h.freeBusy).toHaveBeenLastCalledWith(expect.any(String), expect.any(String), expect.any(Object), {
+      excludeEventId: "ev-1",
+    });
   });
 });

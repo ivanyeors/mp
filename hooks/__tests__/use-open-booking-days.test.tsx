@@ -44,12 +44,23 @@ describe("useOpenBookingDays", () => {
       reply({ ok: true, days: [{ date: "2026-11-24", count: 9 }, { date: "2026-11-26", count: 2 }] }),
     );
     await act(() => api.load(nov));
-    expect(fetchMock).toHaveBeenCalledWith("/api/appointments/slots?month=2026-11");
+    expect(fetchMock).toHaveBeenCalledWith("/api/appointments/slots?month=2026-11&party=1");
     expect(api.noOpenTime(day(24))).toBe(false);
     expect(api.noOpenTime(day(25))).toBe(true);
     expect(api.noOpenTime(day(26))).toBe(false);
     expect(api.noOpenTime(day(27))).toBe(true);
     expect(api.noOpenTime(new Date(2026, 11, 25))).toBe(false);
+  });
+
+  it("asks again for another party size, and greys days by the party's own answer", async () => {
+    fetchMock.mockImplementation((url) =>
+      reply({ ok: true, days: url.includes("party=3") ? [] : [{ date: "2026-11-24", count: 9 }] }),
+    );
+    await act(() => api.load(nov));
+    await act(() => api.load(nov, 3));
+    expect(fetchMock).toHaveBeenLastCalledWith("/api/appointments/slots?month=2026-11&party=3");
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(api.noOpenTime(day(24))).toBe(false);
   });
 
   it("asks once per month", async () => {

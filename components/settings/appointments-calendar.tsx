@@ -1047,6 +1047,12 @@ export function AppointmentsCalendar({
                     <dd>{detailEvent.typeLabel}</dd>
                   </div>
                 ) : null}
+                {detailEvent.typeLabel && detailEvent.partySize ? (
+                  <div>
+                    <dt className="text-muted-foreground">Party size</dt>
+                    <dd>{detailEvent.partySize === 1 ? "1 person" : `${detailEvent.partySize} people`}</dd>
+                  </div>
+                ) : null}
                 {chipStatus(detailEvent) ? (
                   <div>
                     <dt className="text-muted-foreground">Status</dt>

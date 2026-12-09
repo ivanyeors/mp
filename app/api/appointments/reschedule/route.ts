@@ -12,7 +12,6 @@ export const dynamic = "force-dynamic";
 const RescheduleSchema = z.object({
   event_id: z.string().min(1).max(1024),
   start_iso: z.string().min(1).max(64),
-  end_iso: z.string().min(1).max(64),
   location_id: z.string().min(1).max(64),
 });
 
@@ -46,7 +45,6 @@ export async function POST(req: Request) {
       {
         eventId: parsed.data.event_id,
         startIso: parsed.data.start_iso,
-        endIso: parsed.data.end_iso,
         locationId: parsed.data.location_id,
       },
       { customerId: customer.id, email: customer.email || user.email },
@@ -55,7 +53,13 @@ export async function POST(req: Request) {
       const r = REFUSED[out.reason];
       return NextResponse.json({ error: r.error, code: out.reason }, { status: r.status });
     }
-    return NextResponse.json({ ok: true, starts_at: out.startsAt, ends_at: out.endsAt, location_name: out.locationName });
+    return NextResponse.json({
+      ok: true,
+      starts_at: out.startsAt,
+      ends_at: out.endsAt,
+      location_name: out.locationName,
+      party_size: out.partySize,
+    });
   } catch (e) {
     console.error("[appointments/reschedule]", e instanceof Error ? e.message : e);
     return NextResponse.json({ error: "We couldn't change your booking. Please try again." }, { status: 502 });

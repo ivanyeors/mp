@@ -55,7 +55,7 @@ describe("BookingFlow date picker", () => {
   it("greys out the days with no open time, so the first open one is the earliest bookable day", async () => {
     openDays = { "2026-11": ["2026-11-26", "2026-11-28"] };
     await openCalendar();
-    expect(fetchMock).toHaveBeenCalledWith("/api/appointments/slots?month=2026-11");
+    expect(fetchMock).toHaveBeenCalledWith("/api/appointments/slots?month=2026-11&party=1");
     expect(greyed("2026-11-23")).toBe(true);
     expect(greyed("2026-11-24")).toBe(true);
     expect(greyed("2026-11-25")).toBe(true);
@@ -76,7 +76,7 @@ describe("BookingFlow date picker", () => {
     openDays = { "2026-11": [], "2026-12": ["2026-12-03"] };
     await openCalendar();
     await settle(20);
-    expect(fetchMock).toHaveBeenCalledWith("/api/appointments/slots?month=2026-12");
+    expect(fetchMock).toHaveBeenCalledWith("/api/appointments/slots?month=2026-12&party=1");
     expect(document.querySelector('td[data-day="2026-11-15"]')).toBeNull();
     expect(greyed("2026-12-02")).toBe(true);
     expect(greyed("2026-12-03")).toBe(false);
