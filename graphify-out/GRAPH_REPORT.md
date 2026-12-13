@@ -1,17 +1,17 @@
-# Graph Report - mp  (2026-11-24)
+# Graph Report - mp  (2026-12-13)
 
 ## Corpus Check
-- 2957 files · ~7,094,570 words
+- 2967 files · ~7,100,096 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 26 file(s) not represented in the graph (top: .glb 12, (none) 6, .obj 3)
 
 ## Summary
-- 22768 nodes · 51023 edges · 1206 communities (922 shown, 284 thin omitted)
-- Extraction: 96% EXTRACTED · 4% INFERRED · 0% AMBIGUOUS · INFERRED: 2140 edges (avg confidence: 0.93)
+- 22829 nodes · 51093 edges · 1192 communities (916 shown, 276 thin omitted)
+- Extraction: 96% EXTRACTED · 4% INFERRED · 0% AMBIGUOUS · INFERRED: 2142 edges (avg confidence: 0.93)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `bfecdeab`
+- Built from commit: `34fd1756`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -21,24 +21,24 @@
 - inventory-deduction.ts
 - checkup-server.ts
 - image-usages.ts
-- staff-orders/quote.ts
-- product-seo.ts
-- dock-chrome.ts
+- staff-orders/shared.ts
 - permissions.ts
+- dock-chrome.ts
+- link-admin.ts
 - showroom-scene.ts
 - campaign-blocks.ts
-- contact-sheet.ts
+- base.ts
 - reviews/telegram-handler.ts
 - price-sync.ts
 - social-inbox/telegram-handler.ts
-- members.ts
+- auth/roles.ts
 - google-form-csv.ts
 - account/actions.ts
-- auth/admin.ts
+- page-faq/items/[id]/route.ts
 - responses/route.ts
 - preview.check.ts
 - sqlLiteral
-- detail-prep.ts
+- membership.check.ts
 - paired-mbolster.ts
 - purchase-lines.check.ts
 - photo-screening-eval.ts
@@ -47,20 +47,20 @@
 - carry-over.test.ts
 - journey/ingest.ts
 - freeBusy
-- customer/route.ts
+- payment-reminders/index.ts
 - timeline/registry.ts
 - segment-rules.ts
 - stripe/sync.ts
 - staff-assist.ts
 - mp_glb_parts/__init__.py
 - conform.ts
-- chrome.ts
+- dig-in-viz.check.ts
 - meta.ts
 - draft-publish.check.ts
 - customers-write-guard.test.ts
 - review-request-server.ts
 - sign-in-intent.ts
-- refund/route.ts
+- campaign.ts
 - plan-to-3d/tools/build_massing.py
 - mp_blocking/__init__.py
 - PRD-customer-page-journey/issues/README.md
@@ -68,30 +68,30 @@
 - addons.ts
 - ai-refine-shape.ts
 - usage-fixtures.ts
-- escapeHtml
+- migration.ts
 - telegram/webhook/route.ts
 - PRD-shopify-customer-migration/issues/README.md
 - copy.ts
 - email/results.ts
 - plan3d.py
-- monthsBefore
+- converted-sink.check.ts
 - paired-build.e2e.test.ts
-- read.ts
+- merge.test.ts
 - draft-reminders/server.ts
 - Slice 04 — Users & permissions page + Members tab + redirects
 - section-config.ts
 - whatsapp.ts
 - customer-filters.ts
-- business-profile.ts
+- google-sync.ts
 - configurator-staff-reference-photos-prd.md
-- err
+- referral-discount.test.ts
 - box-consent.test.ts
+- chinese-version.ts
 - eval-campaign-drafts.ts
-- content-checks.ts
 - order-shipment.ts
 - PRD-campaign-audiences/issues/README.md
 - seed-rule-graphs.ts
-- admin-docs/__tests__/points.test.ts
+- points.ts
 - dependencies
 - ai-draft.ts
 - cross-section.ts
@@ -101,35 +101,35 @@
 - claim.ts
 - code/__tests__/route.test.ts
 - drive.ts
-- pointsCheck
+- appointment-reminders/route.ts
 - Mobile UI and Interaction Optimization Plan
 - sender.ts
 - continue-draft.ts
 - chapters.ts
 - devDependencies
 - page-faq-staging-signoff.check.ts
-- entry-nodes.check.ts
+- ai-translate.test.ts
 - soft-body-settings.ts
 - postgrest.mjs
-- plan-to-3d/tools/plan_read.py
+- os
 - mpillow-office/tools/build_massing.py
 - sections.ts
 - PRD — Campaign audiences: the CRM decides who gets which email
 - slots.ts
 - ga-sync.check.ts
 - secretMatches
-- identity.ts
+- Slice 16 — A customer's first entry point
 - Slice 04 — Booking page route `/[lang]/appointments` + inline pills
 - shoot.mjs
-- referrals/index.ts
+- commissions/ledger.ts
 - fake-supabase.mjs
 - PRD: Marketing Copy Rewrite (Science of Sleep)
-- order-mirror-catchup.ts
+- shopify/sync.ts
 - Shopify export (active products)
 - easyship/schema.ts
-- telegram-handler.test.ts
-- backup-email/route.ts
-- aftercare-notify.ts
+- places-poll.test.ts
+- renderEmailShell
+- whatsapp-preflight.ts
 - deformable_transformer_v2.py
 - normalizePhone
 - easyship.ts
@@ -138,16 +138,16 @@
 - purchases.ts
 - compilerOptions
 - records.ts
-- orders-list.ts
+- orders-dashboard.ts
 - qr-matrix.ts
 - media-assets/index.ts
 - graphify-dataflow.py
 - 20260706120000_faq.sql
 - morphs.ts
 - PRD: Mobile UX/UI Optimization — Round 2 (Jul 2026)
-- service-prices.ts
+- costings/save/route.ts
 - chat.ts
-- easyship/sync.ts
+- shipping/types.ts
 - email/registry.ts
 - staff-assist-draft.ts
 - items
@@ -155,26 +155,26 @@
 - eval-photo-screening.ts
 - google-status.ts
 - migrate-public-apply.ts
-- applyCustomerFilters
+- admin/customers.ts
 - PRD: Page FAQ Embeds + Answer Lede Coverage
-- vitest
+- slice-01.check.ts
 - resolve-slide-content.ts
 - public.admin_customer_overview
 - flow.test.ts
 - points/server.ts
 - step-validation.check.ts
 - build_workflow_design.py
-- filling-groups.ts
+- ear-pad.test.ts
 - reasons.ts
 - shopify-apply-from-doc.mjs
 - calendar.ts
-- email/aftercare.ts
-- email-renditions.ts
-- PillowPlacement
+- checkup-copy.test.ts
+- import-drive.ts
+- rules-engine/validate.ts
 - layout.md
-- mp-config-link/route.ts
+- fit-checks.ts
 - Shipping › Couriers — PRD
-- xray-layout.ts
+- core.ts
 - PRD: Landing Slide-In Safe-Area Fix
 - customer-migration/preview.ts
 - copy-bands.ts
@@ -183,9 +183,9 @@
 - PRD: Rules Engine — node-based measurement → recommendation authority
 - product-markdown.ts
 - PRD: Staff assist mode, spatial fillings & x-ray editor
-- supabase/server.ts
+- zod
 - slide-in-pages/content.ts
-- linkCustomerToAuthUser
+- supabase/server.ts
 - customisation-binding.test.ts
 - drop-off/store.ts
 - 20261004130000_telegram_links.sql
@@ -193,30 +193,30 @@
 - User Stories
 - components.json
 - rma.ts
-- country.check.ts
+- tiktok.ts
 - ga-events.ts
 - scripts
 - refundPayment
 - email-campaigns/rules.ts
 - Slice 02 — Shopify order mirror schema + sync cursor
 - page-faq/index.ts
-- readjustment/checkout.ts
+- send-flow.ts
 - topic-reviews-loader.ts
 - bundle-budget.mjs
-- lifecycle-stage.check.ts
-- raster2seq.py
+- lifecycle-stage.ts
+- email/partner.ts
 - slice-04.check.ts
-- requireAdminContext
+- transport.ts
 - customer-privacy.check.ts
 - Slice 01 — GSC snapshot ingest
 - PRD-loyalty-points/issues/README.md
 - ergonomic-pillow-vs-regular-pillow-is-it-worth-the-investment.mdx
 - PRD: Configurator Mobile UX
-- PRD: Users & permissions (Admin Panel RBAC)
+- ai-drafted.ts
 - sla-reminders/index.ts
-- mpillow-office/tools/plan_read.py
+- email-campaigns/results.ts
 - ai-product-writing.ts
-- faq/index.ts
+- faq/seed.ts
 - Page: Basic Ergonomic Pillow
 - supabaseAdmin
 - signout/route.ts
@@ -226,7 +226,7 @@
 - Page: Compare Mpillows
 - ics.ts
 - review-match.ts
-- Scope
+- application.ts
 - easyship/webhook/route.ts
 - marketing-consent/state.ts
 - 0028_ecommerce.sql
@@ -243,7 +243,7 @@
 - Staging checklist (HITL)
 - Media Asset Library — Vertical Slices
 - easyship/store.ts
-- rma/actions.ts
+- ecommerce/orders.ts
 - plan-to-3d/tools/electrical.py
 - public-request.ts
 - Shopify inventory sync (buildable → Shopify)
@@ -258,12 +258,12 @@
 - Slice 01 — Domain glossary: Landing section, Section draft, Publish, Publish snapshot, Preview mode
 - telegram-updates.ts
 - PRD — Campaign email editor: proper EDMs, built from blocks, drafted with Claude
-- photos/route.ts
+- sizing-photo-webp.ts
 - PRD — Appointments UX: calendar RSVP, guest calendar save, booking page redesign
 - customer-emails.ts
 - Slice 05 — Mpillow hold path (mp-config → auth hold → Result held)
 - Slice 18 — Staging E2E signoff: full library QA checklist
-- Mpillow (mp)
+- .kind
 - Domain Migration OPS Checklist — work → custom.mpillow.com
 - default-consent.ts
 - rbac/fixture.sql
@@ -276,10 +276,10 @@
 - phase.md
 - public.admin_customer_overview
 - layer-drag.test.ts
-- os
-- staff/admin.ts
+- plan-to-3d/tools/plan_check.py
+- members.ts
 - contacts.ts
-- slice-02.check.ts
+- applyCustomerFilters
 - PRD — Loyalty points
 - config-upload/index.ts
 - aggregates.ts
@@ -288,35 +288,35 @@
 - csv-import.ts
 - overlays.ts
 - Checklist
-- campaign-sends.ts
+- campaign-clicks.test.ts
 - Template-Linked Customisation — Vertical Slices (Issues)
 - Slice 15 — Full Admin Panel mobile UX pass
-- deformable_transformer.py
+- suggest/route.ts
 - product_prices
 - 20261020114000_aftercare_preferences.sql
 - 20260719180000_rule_graphs.sql
-- journey-aggregates.test.ts
+- journey/layout.ts
 - 0004_mp_maker_configs.sql
 - Marketing personas (canonical)
 - sources/results.ts
 - Slice 03 — Bilingual overrides: locale resolver + section language switch
 - 0025_staff_management.sql
-- welcome-page.ts
+- @supabase/supabase-js
 - SetCriterion
-- Product slide-in section templates
-- partners/index.ts
+- Slice 17 — Adopt product slide section configs onto Assets (or defer)
+- chat-http.ts
 - 20260925090000_dimension_overrides.sql
 - 0036_tax_rates.sql
 - returning-customers.ts
 - Page: Work With Us
-- reviews/status.ts
+- followup-rules.ts
 - Slice 01 — Glossary: Discovery source in CONTEXT.md
 - Configurator Contact + Discovery Source — Vertical Slices (Issues)
 - 20260719210000_filling_color_overrides.sql
 - public.admin_customer_overview
 - soft-body.ts
 - 02 — The points ledger, the balance, the settings, and Staff adjustments
-- fine-drag.ts
+- 14: Linked views — one position in both views, each following the other's drag live
 - Admin Panel mobile audit: spacing, tap targets and tap states — October 2026
 - 20261020110000_customer_import_apply.sql
 - text-contrast.ts
@@ -327,10 +327,10 @@
 - analytics/actions.ts
 - Users & permissions (RBAC) — Vertical Slices (Issues)
 - customize/route.ts
-- points/settings.ts
+- points/__tests__/points.test.ts
 - 20261024120000_support_chats.sql
 - rma/create.ts
-- authorization-hold/index.ts
+- readjustment/checkout.ts
 - editor-drafts.ts
 - Staging device QA — Mobile UX/UI Optimization R2 (Jul 2026)
 - Landing Slide-In Safe-Area Fix — Vertical Slices
@@ -338,7 +338,7 @@
 - Money-Flow Traceability — Vertical Slices (Issues)
 - Slice 09 — Staging signoff: Rich Results + Settings E2E
 - render_views.py
-- costings/save/route.ts
+- costings
 - Slice 01 — Domain glossary + ADR 0007
 - Preflight (AFK) — 2026-07-12
 - full-slidein-layout.md
@@ -349,23 +349,23 @@
 - Slice 09 — Country: IP→ISO + multi-select color-by-country
 - Slice 10 — Converted sink + Include converted + last-touch
 - Slice 11 — Section tags: PDP, configurators, checkout/Result
-- sources/orders.ts
+- currencies.ts
 - Slice 01 — Rule graph schema + evaluation & validation core
 - Slice 04 — Configurator inputs: inches default, all required, no silent defaults
 - Slice 05 — Preview recommendation display + assign hint upgrade
 - sold-lines.ts
-- returns.check.ts
+- commissions/index.ts
 - Technical SEO, AEO, and GEO — Vertical Slices
 - 20261021100000_email_campaigns.sql
 - Slice 02 — Filling Templates in Configure
 - Slice 04 — Result model + lifecycle + pricing modules
-- post-delivery-refund.ts
+- evaluateEligibility
 - Slice 08 — Telegram under RBAC
 - Slice 16 — Migrate `/public` marketing images into Asset library
-- journey/transitions.ts
+- section-surfaces.check.ts
 - Slice 10 — Order build snapshot + fulfill wiring
 - public.admin_customer_overview
-- partner
+- partner-terms.test.ts
 - seo-actions.ts
 - 20261024130000_social_inbox.sql
 - Slice 13 — Site-wide pinch-zoom lock
@@ -382,7 +382,7 @@
 - surface-parity.check.ts
 - public.admin_customer_overview
 - Product: Bolsters
-- finish/route.ts
+- shopify/webhook/route.ts
 - fitting-import/apply.ts
 - Scope
 - Slice 06 — Immediate re-resolve on mapping + Costings save
@@ -403,13 +403,13 @@
 - 20261031162653_campaign_results.sql
 - review-request-job.test.ts
 - Slice 01 — Domain glossary: Sign in / Admin Panel / Profile / Staff / Customer
-- channel-mix.ts
-- test_electrical.py
+- flow-variant.ts
+- mpillow-office/tools/spec.py
 - Slice 01 — Hero + Affluent Pain home stack
 - Blog content standard
 - Slice 03 — Mbolster Families weave
 - Slice 04 — Premium/Basic slide-in + mp-config polish
-- tax.ts
+- contact-links.ts
 - Slice 06 — Page FAQ + Partners Local Ambassador copy
 - check-rbac-migrations.sh
 - public.migrated_customers
@@ -433,8 +433,8 @@
 - Slice 02 — Stripe API correctness (version + refund idempotency + keys)
 - Slice 05 — Stock-out gating end to end + multi-SKU/BOM availability
 - Slice 06 — Fix discount leak + adopt Stripe Tax
-- timeline/types.ts
-- withLocale
+- createShowroomScene
+- isSupportedLocale
 - Slice 09 — Cost-to-sale traceability (realized margin)
 - Slice 10 — Discounts & shipping hardening + order display fixes
 - Slice 01 — Domain glossary: Page FAQ, FAQ surface, TL;DR → Answer lede
@@ -469,7 +469,7 @@
 - Slice 05 — Mbolster learn-more refactor
 - Slice 13 — Staging E2E signoff
 - Prospect journey analytics — Vertical Slices (Issues)
-- points/__tests__/points.test.ts
+- spend.ts
 - idx_admin_audit_log_actor_profile_id
 - lifecycle-summary.ts
 - PRD: Unified Spatial Filling Editor — one x-ray everywhere, and templates that use all three Sections
@@ -519,7 +519,7 @@
 - Slice 08 — Staging E2E signoff checklist (cron + Confirm/Reschedule/Cancel)
 - Slice 04 — Copy-fit gate: wire the existing validator to the write path + live meters
 - public.admin_customer_overview
-- hold/route.ts
+- shop/checkout/route.ts
 - 20261031152709_campaign_clicks_and_unsubscribes.sql
 - Shopify export (active products)
 - Article: Half Of Singapore S Population Is Sleep Deprived Are You One Of Them
@@ -528,7 +528,7 @@
 - Staging device QA — UX polish + Pre-order
 - types/landing-sections.ts
 - public.customer_import_undo_plan
-- admin-refund.ts
+- refund/route.ts
 - google-review-links-guard.test.ts
 - Task Master Rule
 - Design Agent Skills Router
@@ -542,14 +542,14 @@
 - Supabase auth email templates
 - Article: Which Thief Steals More Than Just Your Wealth
 - Blog: 3 Min Neck Pain Relief Stretches
-- 17 — ✨ Translate to Chinese: a 中文 version for customers who use the site in Chinese
+- pages.ts
 - 04 — The editor: drag blocks into the email, see the real email beside it, one shared component
 - schema.mjs
 - The parts
-- @supabase/ssr
+- chat-telegram.ts
 - customers
-- coupons/[id]/route.ts
-- plan-to-3d/tools/plan_check.py
+- referrals/index.ts
+- fine-drag.ts
 - package.json
 - countries.ts
 - 20261020121000_customer_claim_links.sql
@@ -580,7 +580,7 @@
 - Slice 07 — Three-pane shell: tree, live preview, inspector, device and theme toolbars
 - Slice 08 — Publish history: snapshot list, restore into draft, retention
 - Workflow
-- crawler-activity.ts
+- sizing-photos.ts
 - Slice 10 — Sign-off: real device, both locales, production publish
 - pricing-surface.check.ts
 - ref_node_fs
@@ -618,18 +618,18 @@
 - build-costs.ts
 - 20260902000000_rls_hardening_and_hot_path_indexes.sql
 - scrape-blogs.mjs
-- customer-pillow/view.ts
+- lifecycle-stage.check.ts
 - mpillow-office/tools/electrical.py
 - part-category-low-stock.check.ts
 - 20261020111000_customer_account_status_and_overview.sql
 - 20261031144935_campaign_rest_period.sql
 - public.customer_purchase_lines
-- partner-upload/index.ts
-- ref_node_path
+- reviews/__tests__/route.test.ts
+- gen-silhouette-master.mjs
 - GA4 setup runbook — custom.mpillow.com
 - inventory/actions.ts
-- 20261021120000_points_ledger.sql
-- match.ts
+- site_settings
+- PRD — Photo measurements: the four measurements read from Sizing photos, tested against Staff's tape first
 - Customer lifecycle and success metrics
 - forms-preview-contact.check.ts
 - timeline-route.test.ts
@@ -641,8 +641,8 @@
 - states.ts
 - 14 — Variables in Email templates: the shared text input, `{order_number}` dragged in as a chip
 - Easyship setup
-- units.ts
-- resend-webhook/route.ts
+- Mpillow (mp)
+- variant-labels.ts
 - staff
 - 20261019152211_appointment_reminder_errors.sql
 - 12 — Reviews on every Customer: shop reviews, review requests, and Google reviews matched by Staff
@@ -651,12 +651,12 @@
 - 05 — A QR that expires in an hour, and a session that does not strand anything
 - check-customer-import-sql.sh
 - 20261021170000_points_expiry.sql
-- engine.ts
+- next-step.ts
 - postcss.config.mjs
 - Slice 07 — CSV imports (GSC Gen-AI, Bing AI Performance) + Ahrefs DR
 - vercel.json
 - 10-unique-gifts-for-tired-parents.mdx
-- response-detail.ts
+- PRD: In-store Counter Payments — take the card at the fitting, not by email
 - analytics/tabs.ts
 - Paired build — issue index
 - public.admin_customer_overview
@@ -669,12 +669,12 @@
 - Page: Our Story
 - Page: Contact
 - Page: Configuration Guide
-- overview.ts
+- Build notes
 - public.admin_customer_overview
 - exchange-rates.ts
 - status.test.ts
 - pillow-readjust-route.test.ts
-- staff-orders/quote/route.ts
+- item-image-sync.ts
 - how-a-customised-pillow-can-help-with-sleep-apnea-for-cpap-users.mdx
 - idx_customer_addresses_one_default
 - how-adjustable-pillow-firmness-can-help-kids-sleep-better-the-key-to-restful-nights.mdx
@@ -704,7 +704,7 @@
 - blogs.ts
 - Implementation Decisions
 - storefront.mjs
-- customer-overview-view.test.ts
+- landing-page-data.ts
 - checkout/__tests__/points.test.ts
 - 01: Ops: set `CRON_SECRET` and `SHOPIFY_SYNC_TOKEN` in prod, then check what the dead crons missed
 - partner_users
@@ -722,10 +722,10 @@
 - idx_admin_audit_log_entity
 - members-routes.test.ts
 - zoom-session-with-kh-poon-physiotherapist.mdx
-- restock-order.ts
+- chat-notices.ts
 - bom_templates
 - settings/customers/__tests__/aftercare-route.test.ts
-- 20261105000000_slide_in_sections.sql
+- 13 — Aftercare by email and WhatsApp, with a manual switch to turn them off
 - places-poll.ts
 - rules-engine/recommend.ts
 - points-release.test.ts
@@ -738,10 +738,10 @@
 - shopify_variant_mappings
 - public.admin_orders_revenue_summary
 - 20260715090000_analytics_journey_schema.sql
-- getPartners
+- 03 — The charge: a card_present PaymentIntent that settles through accept unchanged
 - Slice 02 — Neck Pains + Cervical Tech Neck section
-- customer-account-providers.test.ts
-- checkout-code/shared.ts
+- vitest
+- run-refine.ts
 - 20260715013000_shopify_order_mirror_schema.sql
 - Slice 01 — Domain glossary: Media Asset terms in CONTEXT
 - Article: Which Mpillow Configuration Is For You
@@ -762,22 +762,21 @@
 - shopify_sales_queue
 - Slice 03 — Unified Sign in page + redirects + light polish
 - Slice 07 — Unique-node loops + custom node chrome + side panel
-- Slice 17 — Adopt product slide section configs onto Assets (or defer)
 - webhook/__tests__/route.test.ts
 - Slice 03 — Premium Mpillow learn-more refactor
 - Slice 05 — Proof surfaces
-- telegram-update-sources.ts
+- google-review-match-server.test.ts
 - 06 — Prod sign-off
-- card-server.ts
+- aftercare-notify.ts
 - commissions
 - Slice 12 — Roll Asset picker to blogs, categories, partners, page builder
-- @supabase/supabase-js
+- earn.ts
 - Slice 02 — Mbolster FAQ close below accordion
 - Slice 04 — Cervical Neck Support learn-more refactor
 - slice-11.smoke.ts
 - 20260728030000_milestones.sql
 - Slice 02 — Basic Mpillow learn-more refactor
-- PRD: Prospect journey analytics
+- rma/eligibility.ts
 - Slice 06 — Section tracer: home tags + expand/collapse
 - PRD: Paired build — add an Mbolster to an Mpillow, pay once
 - move-keys.ts
@@ -790,7 +789,7 @@
 - crm.mjs
 - Slice 01 — Exit dialog: hide overlapping X
 - Slice 10 — Science of Sleep MeasureTile stack
-- marketing-copy-slice-04.check.ts
+- marketing-copy-slice-07.check.ts
 - slab-drag.ts
 - 20261021150000_points_claim_bonus.sql
 - delivery-time.ts
@@ -805,11 +804,11 @@
 - OPS checklist: Google review replies
 - book-appointment.ts
 - entry-source.ts
-- expanded-node.check.ts
+- exactly-once.test.ts
 - sg-calendar.ts
 - 10-payouts.md
 - 06 — Image + text: two columns that stack on a phone, in every inbox
-- A guest's Draft reopens from a continue link, and a guest who stopped is reminded 1 day, 1 week and 1 month later
+- status
 - fallback-testimonials.ts
 - 20260909000000_landing_section_drafts.sql
 - Unified filling editor 01: glossary — Spatially authored, X-ray editor
@@ -822,25 +821,25 @@
 - Assisted customisation 08 (HITL): Sign-off — one real link, one real card, one real order
 - 08 — Sign-off: one real reader, one real card, one real Singapore dollar
 - 10: Move to Vercel Pro and add Firewall rate-limit rules on the endpoints that spend money
-- TransformerDecoder
+- chat/route.ts
 - Prod hardening: vertical slices (issues)
 - slice-05.check.ts
 - Slice 03 — Seeding + single-engine cutover
 - 12 — Engaged and unengaged: a simple rule, read from the Lifecycle stage
 - B. GA4 MCP server in Claude Code on your laptop (~15 min)
-- staff-refund.test.ts
-- [index]/route.ts
-- template-sale-lines.ts
-- 02: Lock the Shopify admin routes: fail closed, Staff session or token, constant-time compare
+- getInventoryMovementWaterfall
+- 07 — Review request: one message after delivery, asking for a Google review
+- PRD: End-to-End Money-Flow Traceability
+- Scope
 - Slice 08 — Sign-off runbook: one real reader, one real card, one real Singapore dollar
 - 17: Sign-off: prove every hole is closed in prod
 - shopify-sales-queue-group.ts
-- refunds-pinned.test.ts
+- Script
 - Page Builder Redesign — Vertical Slices (Issues)
-- page.test.ts
+- Product slide-in section templates
 - 10: Physical calibration sign-off — real builds against the x-ray, tune compression, device pass
 - overrides
-- main
+- order.ts
 - Slice 03 — AI referral channel + channel mix + conversion join
 - Slice 04 — AI crawler hit logging
 - reviews/cards.ts
@@ -850,7 +849,7 @@
 - Slice 08 — Sign-off runbook: one real link, one real card, one real order
 - User Stories
 - pillow-route.test.ts
-- PRD — CRM retention loop: one menu, one loop, and the hand-offs between its pages
+- reorder.ts
 - 15-spec-tests-identity.md
 - base.mjs
 - 14-whatsapp-opt-in.md
@@ -862,7 +861,7 @@
 - 02: True-scale rendering — pouches drawn at their footprint relative to the pillow Size, on every surface
 - Article: Zoom Session With Kh Poon Physiotherapist
 - Article: Macquarie Chiropractic X Mpillow Collaboration
-- locale.ts
+- product-specifications.ts
 - A Location is the partners table extended with a type, not a new table
 - public.admin_returning_customer_cohorts
 - Homepage
@@ -886,144 +885,137 @@
 - Article: What Is The Best Pillow For Neck Pain In Singapore
 - 20261031144834_email_campaign_exclusions.sql
 - User Stories
-- validateCoupon
+- buildGrid
 - partner-locations.mjs
 - idx_inventory_transactions_sale_line_item
 - whatsapp/route.ts
 - idx_mp_config_responses_coupon
 - 08 — Starters: ready-made layouts built from the same blocks, to start from or drag in
-- 11 — Ask why they unsubscribe, and keep it on the Lost Customer
+- chat.test.ts
 - First-party journey analytics: DB source of truth, Prospect-default transition graph
-- PRD — Campaign send flow: send within Resend's plan, from a page built for it
+- PRD — Appointments: bookable Locations, Location legend, chip redesign, weekly availability
 - Article: Why Are You Yawning So Much
-- Signoff notes (2026-07-15 agent walk)
+- 05 — *"Have us measure you"*: configurator entry and the fee on the customisation booking page
 - 01 — Domain glossary and ADR 0017: Counter payment, Card reader, Terminal Location
-- suggest/route.ts
+- pricing.ts
 - public.drop_off_reasons
 - Article: Guest Blog How To Improve Your Posture At Home By Porch
 - Article: What Led To The Creation Of The World S Best Pillow
 - Page: Our Partners
 - public.admin_customer_overview
 - Slice 02 — Search & AI visibility section — KPI row + trend charts
-- live-shipping.test.ts
-- PRD: A guest's email first, so every Draft Result can be followed up
+- 02 — Import tables, and an Admin Panel upload that previews and never writes
+- recordBoxConsentByEmail
 - 20261002020000_ai_crawler_hits.sql
 - 20261002030000_seo_annotations.sql
 - PRD-crm-retention-loop/issues/README.md
 - public.customer_unsubscribe_reasons
 - stock.ts
-- Slice 06 — Roles tab: permission matrix editor + custom roles
+- FakeStream
 - utils.ts
-- page-availability.ts
-- core.ts
-- Slice 05 — Staging mobile QA signoff
-- The label is made when the order is paid, and the order ships when the courier collects it
+- claude.ts
+- hold/route.ts
+- sold-lines.test.ts
+- kinds-sql.test.ts
 - 20260710150000_faq_page.sql
 - 0029_ecommerce_inventory_bridge.sql
 - public.customer_pillows
-- PRD: Returns/RMA workflow
+- 03 — The sign-up is the Customer sign-in
 - brand-logo.ts
 - idx_product_reviews_card
-- service-fees.test.ts
+- PRD: From a Result to a Customer, so a drop-off enters the CRM funnel
 - public.order_payment_links
 - shop.mjs
-- PRD: Customer messages from Facebook, Instagram and TikTok through Telegram
-- 07 — Ops: a kill switch, fleet health, and a name against every charge
+- filling-preview/index.ts
+- staff-order.test.ts
 - verify-money-flow-e2e.mjs
-- first-question-email.ts
+- 15 — Light and dark, automatically: the shell, legacy campaigns and every block
 - roles-routes.test.ts
-- 02 — The words and the decision: glossary entries and ADR 0036
+- Configure Product / Filling Config Tabs — Vertical Slices
 - PRD-shipping-couriers/issues/README.md
 - confirm-once.test.ts
-- 01 — Placeholders, not prefilled words: New campaign opens empty, and Clear all gets back there
+- Guest email first — vertical slices
 - customer-pillows.mjs
 - replace.ts
 - products
 - appointments/settings.ts
-- locales.ts
-- 07 — Playbooks: a ready-written campaign for each stage
+- seo/index.ts
+- 02 — Handle `refund.updated`, so an async refund reaches the money ledger
 - 06 — PayNow at the counter, and a receipt for a sale with no shipping email
 - 06 — "Who is STRIPE PAYMENTS SINGAPORE?", and telling PayNow orders apart
-- Results to Customer — vertical slices
+- 04: Bind a customised checkout line to its build: product match, price recomputed on the server, stock per Variant
 - result-access.test.ts
 - customer-lifecycle.mjs
 - 20260723120000_rma_returns_schema.sql
 - 20261020134000_customer_google_reviews.sql
 - assert-09-milestones.sql
-- assign/route.ts
-- keep-sending-run.test.ts
+- build-assembly/index.ts
+- sender.test.ts
 - NestedTensor
 - public.admin_customer_lifecycle_counts
 - customer_notes
-- TransformerDecoderLayer
-- sync-blog-mdx-bodies.mjs
-- draft-email.test.ts
+- 09: Money rules that can't be typed around: tax country, self-referral, Add-on quantity, coupon cap
+- Slice 03 — Product PDP full JSON-LD + review aggregate + seo_answer field
+- Slice 08 — Top 10 Singapore blog retrofit
 - staff-orders.mjs
-- routes-guarded.test.ts
-- 15 — Imported customers start subscribed
-- Slice 04 — Stripe cancel → preview restore
+- User Stories
+- Slice 13 — In-store measurement-only Results (no Stripe hold)
+- Slice 03 — Mbolster height decimal draft input
 - Slice 09 — Mbolster hold path (mbolster-config)
 - filling-templates.mjs
 - getSiteOrigin
 - 11 — Content checks before send: links, images, size, words
-- 01 — One CRM group in the sidebar, in loop order
-- 05 — The next step on the Customer
+- 03 — Typed blocks end to end: saved, previewed, tested and sent
+- Slice 05 — Default Filling Template picker on Product tab
 - 04 — One box list
 - 05 — Drop dead columns
 - Slice 06 — Operator assign + customer notify (platform only)
-- Slice 11 — Post-delivery refund request + operator approve
+- 03 — Reply to a Google review from the Reviews tab
 - customer-tabs.ts
 - Authorize-then-capture for customised goods
 - Fillings live only in Filling Templates
-- customer-last-seen.test.ts
+- 16-spec-tests-money.md
 - asset-picker-rollout.test.ts
-- mobile-bottom-bar-height.test.ts
-- input-zoom-safe.test.ts
+- 01 — Export the labelled set of fittings
+- 08 — The comparison on the Result page
 - results-sla/route.ts
-- profiles-routes.test.ts
-- rates.ts
-- chinese-context.ts
+- 16: Low cleanup: escaped search, no raw DB errors, one lockfile, Reference photos private
+- Slice 05 — Admin approve / reject + instructions-sent (+ emails)
+- Slice 02 — Root metadataBase + Organization/WebSite JSON-LD
 - fit.ts
-- 01 — Glossary and ADR
+- appt-type.ts
 - 02 — Ask for consent where people give their email
-- 09 — The right version: fit checks and a Variable
-- 11 — Results per campaign: clicks, unsubscribes, purchases after
-- dark-mode.test.ts
+- delete-guard.test.ts
+- Slice 09 — Rate limit the open create path; structural guard against regressions
+- starters.ts
 - 12 — Sign-off: the owner builds a real EDM and checks it in every inbox
-- Slice 02 — Mobile chrome: Close, bg, padding
-- Configurator Mobile UX — Vertical Slices (Issues)
+- 02 — Guessing baselines and the shared report
+- 03 — Approach 1: Claude reads the four numbers
 - Slice 06 — Assign preview + confirm UX
-- Slice 05 — Drive connector: resolve URL + browse Shared Drives/folders
-- Slice 07 — Money ledger + partial/idempotent refunds + disputes
-- 03-self-serve-application.md
+- 04 — Approach 2: Claude marks points, a fitted formula converts
+- 05 — Approach 3: an open-source body model marks points
+- 06 — The verdict: one report, the owner's go or no-go
 - Slice 04 — llms.txt curated index + robots disallow cleanup
 - 03 — One sender address
 - Pre-order on authorization hold when inventory cannot fulfill now
 - public.claim_migrated_customer
 - Spatial filling placements; pack list derived
-- Staff reference photos live in the media bucket but bypass the DAM, keyed by a shared session id
-- The x-ray has a physical fit model: measurements in millimetres, fit derived on read
+- 07 — Measure the Sizing photos when a Result is submitted
+- Assisted customisation 03: Submit without a card, and read as work rather than as stuck
 - A live shipping method with no courier quote is hidden, never charged a fallback
 - One checkout code field, and discount codes on customisations
 - unsubscribe-reasons-server.ts
-- Partner commission follows the agreement's Schedule: a flat pool per qualifying order, the partner's share, and a customer discount Staff turn on
+- voidCommissionsForRma
 - Google reviews reach Telegram through the Places API until the Business Profile API is approved
 - Staff refund an Order in full, by its lines, or by an amount, and a charge correction needs no return
 - The sign-up is the Customer sign-in, and Staff sign in on their own tab
-- location-colors.ts
-- points/partner.ts
-- FrozenBatchNorm2d
+- eslint.config.mjs
+- FakeQuery
+- Photo measurements: vertical slices (issues)
 - gmail-env-write.ts
-- public.publish_landing_draft
 - callback/__tests__/route.test.ts
-- 01-partner-identity-hub-shell.md
-- 04-admin-application-queue.md
-- Slice 01 — Glossary + RMA lifecycle/model ADR
-- Assisted customisation 04: Tell the customer what happens next, and give them a way back
 - Slice 04 — Mbolster case-only preference + auto-select
-- Costings is the single source of sell price; products are an inventory projection
 - Analytics reads DB channel facts; Shopify Admin API is ingest-only
-- X-ray filling visuals: clipped fluid SVG, legible piece count
 - Rules Engine is the single recommendation authority
 - Partner referrals: single-credit closer-wins attribution, delivery-aligned commission release, clinic-margin framing
 - The finish of an Assisted customisation comes after assignment
@@ -1033,14 +1025,7 @@
 - Imported customers start subscribed, and the checkout box is ticked by default
 - Campaign audiences read the CRM, and one claim rule decides who receives
 - The landing page's sub pages are edited as overrides over code-defined sections
-- from
 - assert-10-past-purchases.sql
-- error-message.ts
-- no-inline-email-html.test.ts
-- masking.test.ts
-- legacy-filling-migration.test.ts
-- MLP
-- settings-routes-guarded.test.ts
 
 ## God Nodes (most connected - your core abstractions)
 1. `supabaseAdmin()` - 967 edges
@@ -1057,202 +1042,202 @@
 ## Surprising Connections (you probably didn't know these)
 - `Decisions` --references--> `results()`  [INFERRED]
   docs/adr/0051-every-customisation-email-is-a-customer.md → .claude/skills/preview/fixtures/results.mjs
+- `As built (2026-11-01)` --references--> `answerMyUnsubscribeReason()`  [INFERRED]
+  .claude/PRD-crm-retention-loop/issues/11-why-they-unsubscribe.md → app/[lang]/account/actions.ts
 - `Notes` --references--> `getProspectJourneyTransitions()`  [INFERRED]
   .claude/PRD-prospect-journey-analytics/issues/06-section-tracer.md → app/[lang]/settings/analytics/actions.ts
 - `Implementation notes` --references--> `updateBlogStatus()`  [INFERRED]
   .claude/PRD-search-visibility/issues/15-bing-indexnow.md → app/[lang]/settings/blogs/actions.ts
 - `Gaps / follow-ups` --references--> `status()`  [INFERRED]
   .claude/PRD-analytics-db-channel-facts/issues/10-staging-e2e-signoff.md → app/api/results/__tests__/paired-build.e2e.test.ts
-- `Implementation decisions` --references--> `status()`  [INFERRED]
-  .claude/PRD-google-review-replies/google-review-replies-prd.md → app/api/results/__tests__/paired-build.e2e.test.ts
 
 ## Import Cycles
 - None detected.
 
-## Communities (1206 total, 284 thin omitted)
+## Communities (1192 total, 276 thin omitted)
 
 ### Community 0 - "requireAdmin"
-Cohesion: 0.02
-Nodes (230): BodySchema, GET(), POST(), runtime, GET(), POST(), runtime, dynamic (+222 more)
+Cohesion: 0.01
+Nodes (350): GET(), runtime, BodySchema, GET(), POST(), runtime, dynamic, maxDuration (+342 more)
 
 ### Community 1 - "main"
 Cohesion: 0.25
 Nodes (25): concat(), main(), pick_from(), folder_loader(), grid(), image_batch(), inp(), load_image() (+17 more)
 
 ### Community 2 - "inventory-deduction.ts"
-Cohesion: 0.05
-Nodes (55): sellCart(), templateBuildSaleRows(), Analytics tracks this site's sales as Stripe took them, and margin is over costed sales, Consequences, Considered options, Context, Decision, Every channel, one ledger (+47 more)
+Cohesion: 0.04
+Nodes (67): POST(), runtime, Analytics tracks this site's sales as Stripe took them, and margin is over costed sales, Consequences, Considered options, Context, Decision, How a sale is costed (+59 more)
 
 ### Community 3 - "checkup-server.ts"
 Cohesion: 0.05
-Nodes (73): Build notes, addMonths(), byMilestone(), CHECKUP_EMAIL_ID, CHECKUP_EMAIL_SKIP_LABELS, CHECKUP_ORDER_SELECT, CHECKUP_SKIP_LABELS, CHECKUP_TEMPLATE_PREFIX (+65 more)
+Nodes (76): Build notes, Scope, addMonths(), byMilestone(), CHECKUP_EMAIL_ID, CHECKUP_EMAIL_SKIP_LABELS, CHECKUP_ORDER_SELECT, CHECKUP_SKIP_LABELS (+68 more)
 
 ### Community 4 - "image-usages.ts"
-Cohesion: 0.08
-Nodes (43): GET(), runtime, ASSET, BLOG, CAMPAIGN, h, addAll(), addExactId() (+35 more)
+Cohesion: 0.05
+Nodes (72): DELETE(), GET(), PATCH(), runtime, GET(), runtime, DELETE(), runtime (+64 more)
 
-### Community 5 - "staff-orders/quote.ts"
-Cohesion: 0.04
-Nodes (88): Build notes (2026-11-07), Later, not in these slices, Slices, Staff orders and payment links: vertical slices, How a sale is costed, Staff orders (ADR 0048), StockVariant, CostableOrderLine (+80 more)
+### Community 5 - "staff-orders/shared.ts"
+Cohesion: 0.05
+Nodes (66): Build notes (2026-11-07), Later, not in these slices, Slices, Staff orders and payment links: vertical slices, PAYMENT_REQUEST_EMAIL_COPY, collectLocationOf(), cents(), checkoutAmounts() (+58 more)
 
-### Community 6 - "product-seo.ts"
-Cohesion: 0.27
-Nodes (10): seoProblems(), countWords(), displayWidth(), Fit, fitOf(), PRODUCT_SEO_TARGETS, PRODUCT_TITLE_BRAND, PRODUCT_TITLE_SUFFIX (+2 more)
+### Community 6 - "permissions.ts"
+Cohesion: 0.06
+Nodes (46): h, params, h, params, Acceptance criteria, Blocked by, Decisions made while building, Slice 09 — Access-denied notice + audit coverage (+38 more)
 
 ### Community 7 - "dock-chrome.ts"
 Cohesion: 0.23
 Nodes (9): Acceptance criteria, Blocked by, Proof (2026-07-12), Slice 04 — Landing Menu pill: Sign in / Profile / Admin Panel, What to build, DockSessionRole, isAdminPanelDockPath(), landingAuthPill() (+1 more)
 
-### Community 8 - "permissions.ts"
-Cohesion: 0.03
-Nodes (106): h, params, h, params, Ctx, DELETE(), dynamic, IdSchema (+98 more)
+### Community 8 - "link-admin.ts"
+Cohesion: 0.08
+Nodes (51): Ctx, DELETE(), dynamic, IdSchema, PATCH(), PatchSchema, runtime, CreateSchema (+43 more)
 
 ### Community 9 - "showroom-scene.ts"
-Cohesion: 0.07
-Nodes (39): createShowroomScene(), apply(), frame(), glow(), homePose(), info(), mesh(), resetView() (+31 more)
+Cohesion: 0.14
+Nodes (20): PickInfo, SceneOptions, ShowroomScene, THEME, blockLabel(), bounds(), fitDistance(), legendSwatches() (+12 more)
 
 ### Community 10 - "campaign-blocks.ts"
-Cohesion: 0.04
-Nodes (98): darkCss(), darkRules(), defaultFooterLinks(), EmailAudience, EmailShellOptions, logoHtml(), renderEmail(), styleBlock() (+90 more)
+Cohesion: 0.05
+Nodes (91): What to build, A campaign's email is typed blocks, rendered by our own components and written in one shared editor, Consequences, Context, Decision, logoHtml(), CAMPAIGN_OWN_WORDS, CampaignBlockImage (+83 more)
 
-### Community 11 - "contact-sheet.ts"
-Cohesion: 0.10
-Nodes (22): dynamic, GET(), dynamic, GET(), parseFixture(), get(), FORCED_DARK_STYLE_ID, forceDarkMode() (+14 more)
+### Community 11 - "base.ts"
+Cohesion: 0.04
+Nodes (79): dynamic, GET(), dynamic, GET(), parseFixture(), get(), darkCss(), darkRules() (+71 more)
 
 ### Community 12 - "reviews/telegram-handler.ts"
-Cohesion: 0.08
-Nodes (52): customerMatchLinkFor(), GOOGLE_CARD_HEADER, parseReviewCallback(), PREVIEW_REVIEW_ID, REVIEW_CALLBACK_PREFIX, SHOP_CARD_HEADER, ShopReviewForCard, ActionFailure (+44 more)
+Cohesion: 0.07
+Nodes (61): customerMatchLinkFor(), Deps, MarkRepliedResult, RedraftResult, ShopReviewForCard, DraftResult, ReviewForDraft, ActionFailure (+53 more)
 
 ### Community 13 - "price-sync.ts"
-Cohesion: 0.11
-Nodes (26): Acceptance criteria, Apply note, Blocked by, Slice 04 — Single price source: Costings MSRP -> storefront price (locked), What to build, BomLine, loadCostingsPriceMaps(), PriceRow (+18 more)
+Cohesion: 0.10
+Nodes (33): Acceptance criteria, Apply note, Blocked by, Slice 04 — Single price source: Costings MSRP -> storefront price (locked), What to build, adoptManualProducts(), archiveUnsellableItemProducts(), syncAllProducts() (+25 more)
 
 ### Community 14 - "social-inbox/telegram-handler.ts"
-Cohesion: 0.06
-Nodes (66): PREVIEW_CARD_PREFIX, TEAM_NOTE_PREFIX, attachmentLine(), clip(), customerLabel(), ECHO_NOTE_PREFIX, ECHO_SOURCES, INBOX_CARD_HEADERS (+58 more)
+Cohesion: 0.07
+Nodes (60): TEAM_NOTE_PREFIX, attachmentLine(), clip(), customerLabel(), ECHO_NOTE_PREFIX, ECHO_SOURCES, INBOX_CARD_HEADERS, InboxCardInput (+52 more)
 
-### Community 15 - "members.ts"
-Cohesion: 0.04
-Nodes (85): DELETE(), PATCH(), runtime, UpdateSchema, CreateSchema, GET(), POST(), runtime (+77 more)
+### Community 15 - "auth/roles.ts"
+Cohesion: 0.06
+Nodes (50): DELETE(), PATCH(), runtime, UpdateSchema, Acceptance criteria, Blocked by, Decisions made while building, Slice 06 — Roles tab: permission matrix editor + custom roles (+42 more)
 
 ### Community 16 - "google-form-csv.ts"
 Cohesion: 0.06
-Nodes (56): runFittingImport(), cleanCell(), ColumnSpec, DateOrderReading, DriveField, driveFileIds(), DriveFileRef, EARLIEST_FITTING (+48 more)
+Nodes (57): cleanCell(), ColumnSpec, DateOrderReading, DriveField, driveFileIds(), DriveFileRef, EARLIEST_FITTING, FORM_FIELDS (+49 more)
 
 ### Community 17 - "account/actions.ts"
-Cohesion: 0.09
-Nodes (36): AftercareActionResult, InputSchema, MarketingEmailActionResult, MarketingEmailSchema, setMyAftercarePreference(), h, Build notes, EventRow (+28 more)
+Cohesion: 0.10
+Nodes (34): AftercareActionResult, InputSchema, MarketingEmailActionResult, MarketingEmailSchema, setMyAftercarePreference(), h, Build notes, EventRow (+26 more)
 
-### Community 18 - "auth/admin.ts"
-Cohesion: 0.03
-Nodes (59): GET(), runtime, CreateItemSchema, GET(), LocaleContentSchema, POST(), runtime, runtime (+51 more)
+### Community 18 - "page-faq/items/[id]/route.ts"
+Cohesion: 0.28
+Nodes (8): DELETE(), LocaleContentSchema, PATCH(), PatchItemSchema, RouteContext, runtime, deletePageFaqItem(), updatePageFaqItem()
 
 ### Community 19 - "responses/route.ts"
-Cohesion: 0.02
-Nodes (99): POST(), GET(), chunkItems(), dataUrlToBlob(), dynamic, ExistingMeasuredBySchema, formatTelegramTimestamp(), getOptionalEnv() (+91 more)
+Cohesion: 0.03
+Nodes (85): GET(), chunkItems(), dataUrlToBlob(), dynamic, ExistingMeasuredBySchema, formatTelegramTimestamp(), GET(), getOptionalEnv() (+77 more)
 
 ### Community 20 - "preview.check.ts"
-Cohesion: 0.09
-Nodes (28): Acceptance criteria, Blocked by, Slice 04 — Analytics notice bar, Status / proof, What to build, isAdminJourneyPath(), normalizeJourneyPath(), stripLocale() (+20 more)
+Cohesion: 0.18
+Nodes (13): data, dock, list, overlay, previewPage, publicPage, read(), readCode() (+5 more)
 
 ### Community 21 - "sqlLiteral"
 Cohesion: 0.08
 Nodes (30): 09 — Staging E2E sign-off, Acceptance criteria, Blocked by, Parent, Sign-off, What to build, A partner's other clinics are branch Location rows under its main row, Consequences (+22 more)
 
-### Community 22 - "detail-prep.ts"
-Cohesion: 0.05
-Nodes (43): Acceptance criteria, Blocked by, Slice 05 — Default Filling Template picker on Product tab, What to build, Configure Product / Filling Config Tabs — Vertical Slices, Dependency graph, Parent PRD context, Recommended build order (+35 more)
+### Community 22 - "membership.check.ts"
+Cohesion: 0.13
+Nodes (11): files(), PAGES, ADR-0023, keys(), only(), configurePage, deleteAt, forkRoute (+3 more)
 
 ### Community 23 - "paired-mbolster.ts"
-Cohesion: 0.07
-Nodes (38): bolsterSleepPosition, answered, base, bolster, handoff, mb, measured, moved (+30 more)
+Cohesion: 0.06
+Nodes (41): bolsterSleepPosition, answered, base, bolster, handoff, mb, measured, moved (+33 more)
 
 ### Community 24 - "purchase-lines.check.ts"
-Cohesion: 0.05
-Nodes (59): Build notes, viewRow(), PILLOW_SIZES, PillowSize, PURCHASE_CLASSES, PurchaseClass, ADR-0029, ADR-0042 (+51 more)
+Cohesion: 0.06
+Nodes (51): Build notes, PURCHASE_CLASSES, PurchaseClass, boughtClasses(), DbOrder, filterQuery(), fixtureCustomerIds, lineOf() (+43 more)
 
 ### Community 25 - "photo-screening-eval.ts"
 Cohesion: 0.09
-Nodes (40): ANSWER_FIELDS, AnswerField, ApiUsage, callCostUsd(), describeAnswer(), EVAL_PRICES_PER_MTOK, formatComparison(), formatRate() (+32 more)
+Nodes (39): ANSWER_FIELDS, AnswerField, ApiUsage, callCostUsd(), describeAnswer(), EVAL_PRICES_PER_MTOK, formatComparison(), formatRate() (+31 more)
 
 ### Community 26 - "rules-engine/types.ts"
 Cohesion: 0.04
-Nodes (78): BASIC_CATALOG, catalogDef(), CATALOGS, CUSTOMIZE_INPUTS, inputCatalog(), MBOLSTER_CATALOG, missingRequiredInputs(), PREMIUM_CATALOG (+70 more)
+Nodes (56): basic, h, Row, ADR-0024, Adj, asNumber(), bandMatches(), buildAdj() (+48 more)
 
 ### Community 27 - "rules-engine/index.ts"
-Cohesion: 0.07
-Nodes (48): BodySchema, Ctx, dynamic, POST(), runtime, Ctx, dynamic, POST() (+40 more)
+Cohesion: 0.08
+Nodes (35): BodySchema, Ctx, dynamic, POST(), runtime, Ctx, dynamic, POST() (+27 more)
 
 ### Community 28 - "carry-over.test.ts"
-Cohesion: 0.08
-Nodes (32): Acceptance criteria, Blocked by, Proof (2026-07-19), Slice 06 — Flow route: upsell/cross-sell card, answer carry-over, journey record, What to build, pairedHoldBody(), AGE_KEYS, carryOverAnswers() (+24 more)
+Cohesion: 0.11
+Nodes (23): AGE_KEYS, carryOverAnswers(), EXPECTED_MISSING, FLOW_ROUTE_EXPECTATION, HEALTH_KEYS, inputPresent(), missingStepsAfterCarryOver(), pairKey() (+15 more)
 
 ### Community 29 - "journey/ingest.ts"
-Cohesion: 0.05
-Nodes (49): POST(), runtime, Acceptance criteria, Blocked by, Slice 03 — Visit lifecycle + Drop-off sink + tests, Status, What to build, Acceptance criteria (+41 more)
+Cohesion: 0.03
+Nodes (94): Acceptance criteria, Blocked by, Slice 03 — Visit lifecycle + Drop-off sink + tests, Status, What to build, Acceptance criteria, Blocked by, Slice 04 — Analytics notice bar (+86 more)
 
 ### Community 30 - "freeBusy"
-Cohesion: 0.06
-Nodes (32): 11: BotID on booking, Result hold and checkout; a booking must be a real slot, Acceptance criteria, Goal, Scope, The gap, precisely, Confirmation page — `app/[lang]/appointments/confirmed/page.tsx`, Emails, `POST /api/readjustments/checkout` (+24 more)
+Cohesion: 0.05
+Nodes (38): 11: BotID on booking, Result hold and checkout; a booking must be a real slot, Acceptance criteria, Goal, Scope, The gap, precisely, Lifecycle sync, Scope, The flow — extend `components/slide-in-pages/booking-flow.tsx` (+30 more)
 
-### Community 32 - "customer/route.ts"
-Cohesion: 0.06
-Nodes (46): authorize(), authorizeCron(), dynamic, GET(), POST(), runtime, BodySchema, CustomerRow (+38 more)
+### Community 32 - "payment-reminders/index.ts"
+Cohesion: 0.20
+Nodes (14): DEFAULT_PAYMENT_REMINDER_SETTINGS, nextReminderDue(), parseBool(), parseCount(), parseDays(), parsePaymentReminderSettings(), PAYMENT_REMINDER_SETTING_KEYS, PaymentReminderSettings (+6 more)
 
 ### Community 33 - "timeline/registry.ts"
-Cohesion: 0.06
-Nodes (38): ACCOUNT_GROUP, AFTERCARE_GROUP, FITTINGS_GROUP, FOLLOW_UPS_GROUP, NOTES_GROUP, RESULTS_GROUP, RETURNS_GROUP, REVIEWS_GROUP (+30 more)
+Cohesion: 0.05
+Nodes (67): ACCOUNT_GROUP, AFTERCARE_GROUP, FITTINGS_GROUP, FOLLOW_UPS_GROUP, MARKETING_GROUP, NOTES_GROUP, ORDERS_GROUP, READJUSTMENTS_GROUP (+59 more)
 
 ### Community 34 - "segment-rules.ts"
 Cohesion: 0.04
-Nodes (80): Change, notFound(), Params, parseChange(), PATCH(), runtime, filtersFor(), 05 — Saved Segments, shared by Staff, counted live (+72 more)
+Nodes (75): Change, notFound(), Params, parseChange(), PATCH(), runtime, segmentOptions(), SEGMENTS (+67 more)
 
 ### Community 35 - "stripe/sync.ts"
 Cohesion: 0.04
-Nodes (77): DELETE(), GET(), PATCH(), RouteParams, runtime, UpdateBlogSchema, CreateBlogSchema, GET() (+69 more)
+Nodes (69): DELETE(), GET(), PATCH(), RouteParams, runtime, UpdateBlogSchema, CreateBlogSchema, GET() (+61 more)
 
 ### Community 36 - "staff-assist.ts"
-Cohesion: 0.03
-Nodes (100): 06: Move pieces on the canvas — select a pouch, then keyboard or move-pad moves between cells, Layers and positions, with Undo, Acceptance criteria, Build notes (2026-09-25), Goal, Scope, The gap, precisely, 07: Drag a pouch onto another cell or Layer — pointer and touch, Acceptance criteria (+92 more)
+Cohesion: 0.04
+Nodes (99): 06: Move pieces on the canvas — select a pouch, then keyboard or move-pad moves between cells, Layers and positions, with Undo, Acceptance criteria, Build notes (2026-09-25), Goal, Scope, The gap, precisely, 07: Drag a pouch onto another cell or Layer — pointer and touch, Acceptance criteria (+91 more)
 
 ### Community 37 - "mp_glb_parts/__init__.py"
-Cohesion: 0.09
+Cohesion: 0.07
 Nodes (13): base_name(), comfy_entrypoint(), _list_models(), matches(), MPGLBPartFilter, MPGLBPartsExtension, parse_patterns(), _source_key() (+5 more)
 
 ### Community 38 - "conform.ts"
-Cohesion: 0.08
-Nodes (45): Faster, bolsterShellPolygon(), chaikin(), chord(), clipToConvex(), conformed, conformPouchPath(), ConformRegion (+37 more)
+Cohesion: 0.07
+Nodes (49): Acceptance criteria, Faster, Live in both views, What it does, Amendment: the top-down x-ray settles too (1-11-2026), bolsterShellPolygon(), chaikin(), chord() (+41 more)
 
-### Community 39 - "chrome.ts"
-Cohesion: 0.06
-Nodes (42): binDwellHistogram(), buildNodeChrome(), buildNodeSidePanel(), collectPageDwells(), DwellHistogramBin, edgeStrokeWidth(), edgeTrafficMixPct(), edgeTrafficOpacity() (+34 more)
+### Community 39 - "dig-in-viz.check.ts"
+Cohesion: 0.12
+Nodes (16): binDwellHistogram(), mean(), edge, empty, hist, messy, overflow, routeEvents (+8 more)
 
 ### Community 40 - "meta.ts"
-Cohesion: 0.04
-Nodes (82): dynamic, GET(), runtime, dynamic, GET(), runtime, dynamic, GET() (+74 more)
+Cohesion: 0.07
+Nodes (47): dynamic, GET(), maxDuration, POST(), runtime, AppWebhook, authQuery(), checkMetaSetup() (+39 more)
 
 ### Community 41 - "draft-publish.check.ts"
 Cohesion: 0.06
-Nodes (46): DEFAULT_SECTIONS, DEFAULT_SECTIONS_COUNT, getLandingSections(), listLandingSections(), listLandingSectionsWithDrafts(), selectRenderableSections(), describePending(), describeSnapshotDiff() (+38 more)
+Nodes (44): DEFAULT_SECTIONS, getLandingSections(), listLandingSections(), listLandingSectionsWithDrafts(), selectRenderableSections(), describePending(), describeSnapshotDiff(), diffSnapshot() (+36 more)
 
 ### Community 42 - "customers-write-guard.test.ts"
-Cohesion: 0.14
-Nodes (19): Rules, ANY_KEY_GUARDS, checksCustomersEdit(), exported(), FnBody, grantsEdit(), Guard, isDefault() (+11 more)
+Cohesion: 0.09
+Nodes (26): Acceptance criteria, Implementation Decisions, Out of Scope, PRD: Configurator preview layout, Problem Statement, Solution, Rules, ANY_KEY_GUARDS (+18 more)
 
 ### Community 43 - "review-request-server.ts"
-Cohesion: 0.04
-Nodes (84): dynamic, GET(), runtime, h, Row, Build notes, AftercareEmailDecision, AftercareEmailSkip (+76 more)
+Cohesion: 0.05
+Nodes (80): dynamic, GET(), runtime, h, Row, Build notes, AftercareEmailDecision, AftercareEmailSkip (+72 more)
 
 ### Community 44 - "sign-in-intent.ts"
-Cohesion: 0.09
-Nodes (41): GET(), runtime, completeSignIn(), CompleteSignInDeps, defaultDeps, errorText(), SignInOutcome, confirmEmailLink() (+33 more)
+Cohesion: 0.07
+Nodes (50): GET(), runtime, Every writer, Marketing consent: where it is written, Tests, The boxes, Who receives a campaign, Who receives a Draft reminder (+42 more)
 
-### Community 45 - "refund/route.ts"
-Cohesion: 0.11
-Nodes (19): money(), OrderLine, paymentIntentsOf(), POST(), RefundSchema, runtime, ADR-0016, ADR-0034 (+11 more)
+### Community 45 - "campaign.ts"
+Cohesion: 0.06
+Nodes (44): AudienceExclusion, AudienceFilters, CampaignCandidate, CANDIDATE_COLUMNS, candidateFromRow(), compareSendOrder(), isBuyer(), planCampaignAudience() (+36 more)
 
 ### Community 46 - "plan-to-3d/tools/build_massing.py"
-Cohesion: 0.10
+Cohesion: 0.11
 Nodes (19): bar(), box(), build(), colour(), emit(), add(), clip_box(), ev2() (+11 more)
 
 ### Community 47 - "mp_blocking/__init__.py"
@@ -1261,159 +1246,159 @@ Nodes (25): _blocks_from_json(), comfy_entrypoint(), _electrical(), _export(), _
 
 ### Community 48 - "PRD-customer-page-journey/issues/README.md"
 Cohesion: 0.04
-Nodes (38): Chapters, Heights, Owner decisions (2026-11-15, all settled), PRD — Customer page: sections in reach, a journey map, and shortcuts to the customer, Problem statement, Research, Slices, Solution (+30 more)
+Nodes (37): Chapters, Heights, Owner decisions (2026-11-15, all settled), PRD — Customer page: sections in reach, a journey map, and shortcuts to the customer, Problem statement, Research, Slices, Solution (+29 more)
 
 ### Community 49 - "PRD-campaign-send-flow/issues/README.md"
 Cohesion: 0.06
 Nodes (25): 01 — Send within Resend's plan: the allowance, a wave cut to today's room, a 429 stops at once, Acceptance criteria, Goal, Verify, 02 — The Sending card on Email campaigns: connected, From, Reply-To, reports, today and this month, Acceptance criteria, Goal, Verify (+17 more)
 
 ### Community 50 - "addons.ts"
-Cohesion: 0.08
-Nodes (32): dynamic, GET(), runtime, AddonItemMediaRef, AddonMediaAsset, cards, route, urls (+24 more)
+Cohesion: 0.10
+Nodes (30): dynamic, GET(), runtime, familyKey(), AddonItemMediaRef, AddonMediaAsset, resolveAddonImageUrls(), accessoryFitsProduct() (+22 more)
 
 ### Community 51 - "ai-refine-shape.ts"
-Cohesion: 0.03
-Nodes (132): h, Row, CampaignAi, CampaignAiContext, CampaignRewrite, EMPTY_REFINE, IDEAS_KIND, IdeasField (+124 more)
+Cohesion: 0.05
+Nodes (73): useClaude(), h, Row, useClaude(), useClaude(), CONTENT, GOOD_SEO, h (+65 more)
 
 ### Community 52 - "usage-fixtures.ts"
-Cohesion: 0.06
-Nodes (35): As built, AssetRef, jsonRefsAsset(), usageBlocksDeletion(), UsageConsumerRows, CAMPAIGNS, h, HERO (+27 more)
+Cohesion: 0.08
+Nodes (25): As built, 05 — Reach filters: ships to, language, campaign history, last emailed, Acceptance criteria, As built, Goal, What to build, columnValue(), dequote() (+17 more)
 
-### Community 53 - "escapeHtml"
-Cohesion: 0.06
-Nodes (54): What to build, Scope, A campaign's email is typed blocks, rendered by our own components and written in one shared editor, Consequences, Context, Decision, renderCampaignEmail(), withSupportLink() (+46 more)
+### Community 53 - "migration.ts"
+Cohesion: 0.12
+Nodes (24): Scope, Acceptance criteria, Blocked by, Slice 12 — Mobile overflow / no side-scroll, What to build, renderCampaignEmail(), html(), ACCOUNT_FEATURES (+16 more)
 
 ### Community 54 - "telegram/webhook/route.ts"
-Cohesion: 0.11
+Cohesion: 0.12
 Nodes (24): answerCallback(), editTelegramMessage(), getEnv(), handleCallback(), handleCommand(), helpText(), InlineKeyboardButton, InlineKeyboardMarkup (+16 more)
 
 ### Community 55 - "PRD-shopify-customer-migration/issues/README.md"
-Cohesion: 0.06
-Nodes (24): 01 — Glossary and ADR 0029: what moves, what never moves, and what a Claim is, Acceptance criteria, ADR 0029 — decisions to record, Build notes, Goal, 04 — Export from Shopify, rehearse, then import into production from the Admin Panel, Acceptance criteria, Goal (+16 more)
+Cohesion: 0.04
+Nodes (38): 01 — Glossary and ADR 0029: what moves, what never moves, and what a Claim is, Acceptance criteria, ADR 0029 — decisions to record, Build notes, CONTEXT.md entries, Goal, 04 — Export from Shopify, rehearse, then import into production from the Admin Panel, Acceptance criteria (+30 more)
 
 ### Community 56 - "copy.ts"
-Cohesion: 0.07
-Nodes (52): checkWords(), Failure, message(), NOT_FOUND, previewEmailCopy(), resetEmailCopy(), saveEmailCopy(), sendEmailCopyTest() (+44 more)
+Cohesion: 0.10
+Nodes (40): checkWords(), Failure, message(), NOT_FOUND, previewEmailCopy(), resetEmailCopy(), saveEmailCopy(), sendEmailCopyTest() (+32 more)
 
 ### Community 57 - "email/results.ts"
-Cohesion: 0.04
-Nodes (147): What to build, Acceptance criteria, What to build, Acceptance criteria, Assisted customisation 05: Save assignment notifies a customer who left no card, and Staff can copy the payment link, Blocked by, What to build, Acceptance criteria (+139 more)
+Cohesion: 0.06
+Nodes (65): h, staffDraft, ADR-0024, Acceptance criteria, Assisted customisation 04: Tell the customer what happens next, and give them a way back, Blocked by, What to build, Acceptance criteria (+57 more)
 
 ### Community 58 - "plan3d.py"
 Cohesion: 0.07
 Nodes (22): build(), cameras(), _close_lines(), detect_rooms(), detect_walls_cv(), _disk(), _drop_specks(), export() (+14 more)
 
-### Community 59 - "monthsBefore"
-Cohesion: 0.18
-Nodes (13): EngagementFacts, isUnengaged(), latestCampaignEngagement(), LEAD_UNENGAGED_AFTER_MONTHS, UNENGAGED_AFTER_CAMPAIGNS, UNENGAGED_RULE, UNENGAGED_WHO, monthsBefore() (+5 more)
+### Community 59 - "converted-sink.check.ts"
+Cohesion: 0.05
+Nodes (45): buildConvertedFromRows(), attachConvertedSink(), buildConvertedRecords(), buildConvertedSinkDetail(), actions, aggregates, card, detail (+37 more)
 
 ### Community 60 - "paired-build.e2e.test.ts"
 Cohesion: 0.11
 Nodes (31): accept(), assign(), assignBolster(), assignPillow(), asStaff(), Body, bolster(), call() (+23 more)
 
-### Community 61 - "read.ts"
-Cohesion: 0.12
-Nodes (31): Build notes, decodeCursor(), encodeCursor(), READJUSTMENTS_GROUP, canonicalAt(), compareEntries(), compareKeys(), cursorOf() (+23 more)
+### Community 61 - "merge.test.ts"
+Cohesion: 0.11
+Nodes (27): permissionForHref(), decodeCursor(), encodeCursor(), linkFor(), loadTimeline(), TIMELINE_PAGE_SIZE, TimelinePageResult, canonicalAt() (+19 more)
 
 ### Community 62 - "draft-reminders/server.ts"
 Cohesion: 0.10
-Nodes (30): DRAFT_REMINDER_HORIZON_DAYS, DRAFT_REMINDER_SELECT, DRAFT_REMINDERS, DRAFT_REMINDERS_ENABLED_KEY, DraftReminder, DraftReminderRow, DraftReminderSkip, DraftReminderStep (+22 more)
+Nodes (31): DRAFT_REMINDER_HORIZON_DAYS, DRAFT_REMINDER_SELECT, DRAFT_REMINDERS, DRAFT_REMINDERS_ENABLED_KEY, DraftReminder, DraftReminderRow, DraftReminderSkip, DraftReminderStep (+23 more)
 
 ### Community 63 - "Slice 04 — Users & permissions page + Members tab + redirects"
 Cohesion: 0.33
 Nodes (5): Acceptance criteria, Blocked by, Decisions made while building, Slice 04 — Users & permissions page + Members tab + redirects, What to build
 
 ### Community 64 - "section-config.ts"
-Cohesion: 0.05
-Nodes (56): ADR-0004, getSlideMediaMap(), normalizePublicPath(), PlannedSlideAsset, planSlideMigration(), resolveSlideMedia(), SLIDE_PUBLIC_PATHS, slideImage() (+48 more)
+Cohesion: 0.06
+Nodes (38): buildFeatureCarouselItems(), FeatureCarouselItem, BaseSectionConfig, CommitmentCardsSectionConfig, FeatureCardGridSectionConfig, FeatureCarouselSectionConfig, FirmnessCompareSectionConfig, FirmnessScaleConfig (+30 more)
 
 ### Community 65 - "whatsapp.ts"
-Cohesion: 0.07
-Nodes (53): inbound(), m, reminder, APPT_TYPES, ApptType, parseApptType(), bookCalendarSlot(), BookSlotInput (+45 more)
+Cohesion: 0.08
+Nodes (49): inbound(), m, reminder, bookCalendarSlot(), BookSlotInput, BookSlotResult, SlotInterval, ADR-0024 (+41 more)
 
 ### Community 66 - "customer-filters.ts"
 Cohesion: 0.02
 Nodes (87): ACCOUNT_FILTERS, AccountFilter, BOUGHT_FILTERS, BoughtFilter, CAMPAIGN_FILTER_STATES, CampaignFilter, CampaignFilterState, ChosenFilters (+79 more)
 
-### Community 67 - "business-profile.ts"
+### Community 67 - "google-sync.ts"
 Cohesion: 0.07
-Nodes (40): authorizeCron(), dynamic, GET(), maxDuration, POST(), runtime, BUSINESS_MANAGE_SCOPE, BusinessProfileClient (+32 more)
+Nodes (46): BUSINESS_MANAGE_SCOPE, businessProfileClientFromConfig(), BusinessProfileConfig, BusinessProfileError, createBusinessProfileClient(), call(), env(), errorMessage() (+38 more)
 
 ### Community 68 - "configurator-staff-reference-photos-prd.md"
 Cohesion: 0.05
 Nodes (31): 01 — Glossary + ADR: Reference photo, Sizing photo, Customisation session, Acceptance criteria, Blocked by, Parent, What to build, 03 — Pillow reference-photo upload UI, Acceptance criteria, Blocked by (+23 more)
 
-### Community 69 - "err"
-Cohesion: 0.23
-Nodes (18): DELETE(), GET(), PATCH(), runtime, GET(), createMediaAsset(), deleteMediaAssetGuarded(), getMediaAsset() (+10 more)
+### Community 69 - "referral-discount.test.ts"
+Cohesion: 0.04
+Nodes (22): h, ADR-0039, h, ADR-0034, h, charged, free, h (+14 more)
 
 ### Community 70 - "box-consent.test.ts"
 Cohesion: 0.05
-Nodes (34): h, form(), h, oneClick(), RFC-8058, h, ctx, h (+26 more)
+Nodes (30): h, h, ctx, h, ctx, h, h, h (+22 more)
 
-### Community 71 - "eval-campaign-drafts.ts"
-Cohesion: 0.04
-Nodes (121): richTextOf(), runTranslate(), translateRequest(), useAiTranslate(), Learn-more slide-in section recipes (approved), AiWritingEffort, CAMPAIGN_OWN_WORDS, DraftOutcome (+113 more)
+### Community 71 - "chinese-version.ts"
+Cohesion: 0.09
+Nodes (52): ChineseEditing, ChineseEditingContext, runTranslate(), translateRequest(), useAiTranslate(), asChineseRuns(), asRuns(), blockLinkList() (+44 more)
 
-### Community 72 - "content-checks.ts"
-Cohesion: 0.07
-Nodes (51): linkLabel(), addressesToAsk(), advice(), at(), buttonLink(), campaignContentChecks(), check(), ContentIssue (+43 more)
+### Community 72 - "eval-campaign-drafts.ts"
+Cohesion: 0.06
+Nodes (58): AiWritingEffort, DraftOutcome, runCampaignDraft(), staffTextOf(), addressesIn(), allowedText(), ANY_OFFER, asAddress() (+50 more)
 
 ### Community 73 - "order-shipment.ts"
-Cohesion: 0.13
-Nodes (31): POST(), runtime, Decision, getActiveShippingMethods(), getAllShippingMethods(), resolveShippingContent(), autoCreateOrderLabel(), autoCreateOrderLabelSafely() (+23 more)
+Cohesion: 0.14
+Nodes (31): POST(), runtime, Decision, readSenderAddress(), readTypeBoxes, resolveShippingContent(), autoCreateOrderLabel(), autoCreateOrderLabelSafely() (+23 more)
 
 ### Community 74 - "PRD-campaign-audiences/issues/README.md"
-Cohesion: 0.07
-Nodes (21): 03 — The sign-up is the Customer sign-in, Acceptance criteria, As built, Goal, Owner to-do, What was researched, 10 — Keep sending: a campaign that reaches people as they join its Audience, Acceptance criteria (+13 more)
+Cohesion: 0.05
+Nodes (33): 01 — Glossary and ADR, Acceptance criteria, As built, Goal, What to build, 09 — The right version: fit checks and a Variable, Acceptance criteria, Goal (+25 more)
 
 ### Community 75 - "seed-rule-graphs.ts"
 Cohesion: 0.09
-Nodes (25): getDefaultFillingTemplateId(), legacyShoulderSize(), ANY_BAND, basicSeedGraph(), BolsterTemplateIds, HEIGHT_BANDS_LEGACY, mbolsterSeedGraph(), PillowTemplateIds (+17 more)
+Nodes (26): listVersions(), publishDraft(), ANY_BAND, basicSeedGraph(), BolsterTemplateIds, HEIGHT_BANDS_LEGACY, mbolsterSeedGraph(), PillowTemplateIds (+18 more)
 
-### Community 76 - "admin-docs/__tests__/points.test.ts"
+### Community 76 - "points.ts"
 Cohesion: 0.09
-Nodes (25): GAP_PX, MIN_PX, ADMIN_GUIDES, META_TESTERS_GUIDE, metaTestersGuideSections(), TELEGRAM_TAB, POINTS_GUIDE, COSTINGS (+17 more)
+Nodes (30): ADMIN_GUIDES, META_TESTERS_GUIDE, metaTestersGuideSections(), TELEGRAM_TAB, DISCOUNTS, months(), percent(), POINTS_GUIDE (+22 more)
 
 ### Community 77 - "dependencies"
 Cohesion: 0.02
 Nodes (89): dependencies, @anthropic-ai/sdk, class-variance-authority, clsx, d3-hierarchy, date-fns, @dnd-kit/dom, @dnd-kit/react (+81 more)
 
 ### Community 78 - "ai-draft.ts"
-Cohesion: 0.02
-Nodes (131): h, Row, useClaude(), useClaude(), h, Row, useClaude(), CONTENT (+123 more)
+Cohesion: 0.05
+Nodes (56): h, Row, Testing Decisions, isClaudeAbort(), JsonPiece, streamedJson, ANSWER, feed() (+48 more)
 
 ### Community 79 - "cross-section.ts"
 Cohesion: 0.08
-Nodes (25): 05: Cross-section view — a live across / along cut of the pillow beside every x-ray, Acceptance criteria, Build notes (2026-09-25), Goal, Scope, The gap, precisely, Heights audit (16-10-2026, against production), columnOf() (+17 more)
+Nodes (27): Build notes (2026-09-25), 13: Edit on the cross-section — drag pouches between columns, Layers and Sections; puffy pouches; heights audited, Acceptance criteria, Fixed on the way: a same-cell move landed one Layer too high, Goal, Heights audit (16-10-2026, against production), Puffy pouches, Round 2 (Ivan, 17-10-2026): inside the pillow, never squashed, no rubber band (+19 more)
 
 ### Community 80 - "paired-build.fakes.ts"
-Cohesion: 0.09
-Nodes (23): clone(), completeCheckout(), db, defaultsFor(), fakeAdmin, FakeIntent, FakeSession, fakeStripeClient (+15 more)
+Cohesion: 0.08
+Nodes (27): clone(), completeCheckout(), db, defaultsFor(), fakeAdmin, FakeIntent, FakeSession, fakeStripeClient (+19 more)
 
 ### Community 81 - "ingest-gsc.ts"
 Cohesion: 0.10
-Nodes (30): createGscClient(), env(), FetchLike, getGscConfig(), GSC_ROW_LIMIT, GscClient, GscConfig, GscDimension (+22 more)
+Nodes (32): createGscClient(), env(), FetchLike, getGscConfig(), GSC_ROW_LIMIT, GscClient, GscConfig, GscDimension (+24 more)
 
 ### Community 82 - "writing-settings.ts"
-Cohesion: 0.05
-Nodes (67): h, aiWritingLimited(), aiWritingLimitMessage(), aiWritingRetryAt(), sgDay(), AI_EFFORTS, AI_MODELS, AiEffort (+59 more)
+Cohesion: 0.06
+Nodes (56): h, aiWritingLimited(), aiWritingLimitMessage(), aiWritingRetryAt(), sgDay(), AI_EFFORTS, AI_MODELS, AiEffort (+48 more)
 
 ### Community 83 - "claim.ts"
-Cohesion: 0.13
-Nodes (13): CLAIM_BONUS_EMAIL, ClaimingCustomer, claimMigratedCustomer(), ClaimOutcome, NOTHING, readClaimRow(), ADR-0029, ADR-0030 (+5 more)
+Cohesion: 0.07
+Nodes (34): AI guardrails (in code as well as in the prompt), What to build, What to build, 13 — Variables: drag a customer's first name, last name or points into any text, Acceptance criteria, Goal, Verify, What to build (+26 more)
 
 ### Community 84 - "code/__tests__/route.test.ts"
 Cohesion: 0.06
 Nodes (28): coupon, h, pillow(), ADR-0033, ADR, Audit baseline, Catalog, Configure / templates (+20 more)
 
 ### Community 85 - "drive.ts"
-Cohesion: 0.07
-Nodes (58): POST(), runtime, GET(), runtime, GET(), runtime, POST(), runtime (+50 more)
+Cohesion: 0.09
+Nodes (48): GET(), runtime, GET(), runtime, dynamic, fail(), GET(), image() (+40 more)
 
-### Community 86 - "pointsCheck"
-Cohesion: 0.16
-Nodes (15): What to build, 13 — Variables: drag a customer's first name, last name or points into any text, Acceptance criteria, Goal, Verify, What to build, Before the first send (ops, HITL), How it is built (+7 more)
+### Community 86 - "appointment-reminders/route.ts"
+Cohesion: 0.08
+Nodes (42): authorizeCron(), dynamic, GET(), POST(), prepareRow(), runtime, ActionSchema, dynamic (+34 more)
 
 ### Community 87 - "Mobile UI and Interaction Optimization Plan"
 Cohesion: 0.06
@@ -1421,67 +1406,67 @@ Nodes (35): 1) Standardize CSS variables in `app/globals.css`, 2) Top anchored e
 
 ### Community 88 - "sender.ts"
 Cohesion: 0.03
-Nodes (118): checkCampaignReadiness(), Failure, imageProblems(), KeepSendingAnswer, KeepSendingChange, NOT_FOUND, parseDraft(), PlacedCampaignImage (+110 more)
+Nodes (135): archiveCampaignAction(), audienceRefusal(), auditSnapshot(), duplicateCampaign(), Failure, findCampaignProducts(), imageProblems(), KeepSendingAnswer (+127 more)
 
 ### Community 89 - "continue-draft.ts"
-Cohesion: 0.07
-Nodes (41): Acceptance criteria, Blocked by, Slice 05 — Configurator carries the token and starts a fresh session when refused, What to build, CONTINUE_DRAFT_PARAM, continueDraftPath(), continueDraftUrl(), DraftAnswers (+33 more)
+Cohesion: 0.10
+Nodes (31): New deep module — `lib/spatial-fillings/dimensions.ts`, answered(), CONTINUE_DRAFT_PARAM, continueDraftPath(), continueDraftUrl(), DraftAnswers, draftAnswersFrom(), draftConfiguratorOf() (+23 more)
 
 ### Community 90 - "chapters.ts"
 Cohesion: 0.09
-Nodes (33): As built (2026-11-15), at(), buildChapters(), CARE_FACTS, chapterEntries(), chapterTitle(), chapterTone(), Draft (+25 more)
+Nodes (34): As built (2026-11-15), at(), buildChapters(), CARE_FACTS, chapterEntries(), chapterTitle(), chapterTone(), Draft (+26 more)
 
 ### Community 91 - "devDependencies"
 Cohesion: 0.11
 Nodes (19): devDependencies, cheerio, eslint, eslint-config-next, @eslint/eslintrc, jsdom, shadcn, tailwindcss (+11 more)
 
 ### Community 92 - "page-faq-staging-signoff.check.ts"
-Cohesion: 0.10
-Nodes (20): assertConfiguratorWiring(), assertSurface(), introHtml, main(), read(), ROOT, clientSrc, layoutSrc (+12 more)
-
-### Community 93 - "entry-nodes.check.ts"
 Cohesion: 0.09
-Nodes (33): attachEntrySources(), actions, aggregates, aggregatesSrc, all, breakdown, byCountry, card (+25 more)
+Nodes (23): GET(), runtime, assertConfiguratorWiring(), assertSurface(), introHtml, main(), read(), ROOT (+15 more)
+
+### Community 93 - "ai-translate.test.ts"
+Cohesion: 0.09
+Nodes (36): h, Row, streamedOutput(), MPILLOW_ABOUT, MPILLOW_CHINESE_GLOSSARY, MPILLOW_CHINESE_GLOSSARY_LINES, MPILLOW_FACT_LINES, MPILLOW_FACTS (+28 more)
 
 ### Community 94 - "soft-body-settings.ts"
 Cohesion: 0.09
-Nodes (27): h, Row, storedRow(), ADR-0025, tuned, LOFT_ALLOWANCE_SETTING_KEY, clampTo(), DRAFT_STEPS (+19 more)
+Nodes (26): h, Row, storedRow(), ADR-0025, tuned, LOFT_ALLOWANCE_SETTING_KEY, clampTo(), DRAFT_STEPS (+18 more)
 
 ### Community 95 - "postgrest.mjs"
-Cohesion: 0.15
-Nodes (31): aggregate(), AGGREGATES, applyLevel(), cast(), compare(), contains(), deleteRows(), embedValue() (+23 more)
+Cohesion: 0.14
+Nodes (33): aggregate(), AGGREGATES, applyLevel(), cast(), compare(), contains(), deleteRows(), embedValue() (+25 more)
 
-### Community 96 - "plan-to-3d/tools/plan_read.py"
-Cohesion: 0.06
-Nodes (22): main(), _natural(), pdftoppm(), poppler_install(), require_pdftoppm(), smoke(), cmd_grid(), cmd_lines() (+14 more)
+### Community 96 - "os"
+Cohesion: 0.05
+Nodes (32): main(), _natural(), pdftoppm(), poppler_install(), require_pdftoppm(), smoke(), group(), inp() (+24 more)
 
 ### Community 97 - "mpillow-office/tools/build_massing.py"
-Cohesion: 0.10
-Nodes (20): bar(), box(), build(), colour(), emit(), add(), clip_box(), ev2() (+12 more)
+Cohesion: 0.08
+Nodes (23): bar(), box(), build(), colour(), emit(), add(), clip_box(), ev2() (+15 more)
 
 ### Community 98 - "sections.ts"
-Cohesion: 0.09
-Nodes (46): GET(), Params, POST(), RestoreSchema, runtime, DELETE(), GET(), guard() (+38 more)
+Cohesion: 0.12
+Nodes (28): canonical(), PATCH(), PatchSchema, runtime, DraftChangeKind, PendingSummary, ALLOWED_IMAGE_HOSTS, SlideInSectionContent (+20 more)
 
 ### Community 99 - "PRD — Campaign audiences: the CRM decides who gets which email"
-Cohesion: 0.08
-Nodes (24): 1. Consent is only collected from the Shopify import and the Profile toggle, 2. The Customers list cannot describe several audiences, 3. Nothing spaces one person's emails, 4. Results stop at "sent", 5. Timing needs a person, Decisions, Glossary (slice 01), Hazards (+16 more)
+Cohesion: 0.11
+Nodes (18): 1. Consent is only collected from the Shopify import and the Profile toggle, 2. The Customers list cannot describe several audiences, 3. Nothing spaces one person's emails, 4. Results stop at "sent", 5. Timing needs a person, Decisions, Glossary (slice 01), Hazards (+10 more)
 
 ### Community 100 - "slots.ts"
-Cohesion: 0.05
-Nodes (59): busyFrom(), dynamic, GET(), runtime, suggestions(), ADR-0024, Acceptance criteria, Blocked by (+51 more)
+Cohesion: 0.06
+Nodes (56): busyFrom(), dynamic, GET(), runtime, suggestions(), ADR-0024, offerNewTimes(), Acceptance criteria (+48 more)
 
 ### Community 101 - "ga-sync.check.ts"
 Cohesion: 0.08
 Nodes (33): Acceptance criteria, Blocked by, Notes (shipped), Proof matrix, Slice 12 — GA→DB BigQuery sync + ga_client_id stitch, What to build, actions, aggregates (+25 more)
 
 ### Community 102 - "secretMatches"
-Cohesion: 0.07
-Nodes (44): authorizeCron(), dynamic, GET(), POST(), prepareRow(), runtime, authorize(), authorizeCron() (+36 more)
+Cohesion: 0.05
+Nodes (52): authorize(), authorizeCron(), dynamic, GET(), runtime, authorizeCron(), dynamic, GET() (+44 more)
 
-### Community 103 - "identity.ts"
-Cohesion: 0.09
-Nodes (27): Acceptance criteria, Known limits, Proof, Slice 16 — A customer's first entry point, What was built, Why, 6. Email sends one message at a time, with no consent, unsubscribe or suppression, Considered options (+19 more)
+### Community 103 - "Slice 16 — A customer's first entry point"
+Cohesion: 0.33
+Nodes (5): Acceptance criteria, Known limits, Proof, Slice 16 — A customer's first entry point, What was built
 
 ### Community 104 - "Slice 04 — Booking page route `/[lang]/appointments` + inline pills"
 Cohesion: 0.40
@@ -1491,65 +1476,65 @@ Nodes (4): Acceptance criteria, Blocked by, Slice 04 — Booking page route `/[l
 Cohesion: 0.07
 Nodes (21): argv, { chromium }, fileBase(), here, loadPlaywright(), LOCALES, notes, opt (+13 more)
 
-### Community 106 - "referrals/index.ts"
-Cohesion: 0.04
-Nodes (79): h, ADR-0034, The gap, precisely, Acceptance criteria, Assisted customisation 02: The Assist link — generate it, copy it, recognise it, Blocked by, What to build, Implementation Decisions (+71 more)
+### Community 106 - "commissions/ledger.ts"
+Cohesion: 0.14
+Nodes (28): createHeldCommissionsForOrder(), RecordPayoutInput, ADR-0015, ADR-0034, choiceChangeStartsOn(), choiceInEffect(), ChoiceUpdate, commissionInEffect() (+20 more)
 
 ### Community 107 - "fake-supabase.mjs"
-Cohesion: 0.13
-Nodes (30): answer(), args, auth(), b64url(), bearer(), context(), CORS, FAR (+22 more)
+Cohesion: 0.14
+Nodes (29): answer(), args, auth(), b64url(), bearer(), context(), CORS, FAR (+21 more)
 
 ### Community 108 - "PRD: Marketing Copy Rewrite (Science of Sleep)"
 Cohesion: 0.10
 Nodes (19): Affluent Wellness / Pain Sufferer (home + Premium path), Cross-cutting FAQ, Partners, chrome, Explicit non-goals in implementation, Further Notes, Implementation Decisions, Interfaces / contracts, Locked decisions (from audit grilling), Mobile copy visibility (+11 more)
 
-### Community 109 - "order-mirror-catchup.ts"
-Cohesion: 0.07
-Nodes (35): authorizeCron(), dynamic, GET(), POST(), runtime, Acceptance criteria, Blocked by, Slice 05 — Chained daily catch-up / backfill (+27 more)
+### Community 109 - "shopify/sync.ts"
+Cohesion: 0.09
+Nodes (34): BuildableRow, GET(), runtime, Acceptance criteria, Blocked by, Slice 07 — Channel analytics queries (All/Orders/Shopify) + tests, Status, What to build (+26 more)
 
 ### Community 110 - "Shopify export (active products)"
 Cohesion: 0.06
 Nodes (32): Basic Mpillow (ID 4311778492512) — `basic-ergonomic-pillow`, Cervical Neck Support (ID 4544437289056) — `cervical-neck-support`, Cover Sheets (ID 4257115013216) — `mpillow-cover-sheet`, (Currrent product / accessories), (Currrent product / accessories), (Currrent product / accessories), (Currrent product / accessories), (Currrent product / accessories) (+24 more)
 
 ### Community 111 - "easyship/schema.ts"
+Cohesion: 0.04
+Nodes (66): Agent recipe, Easyship settings, Endpoint, Gotchas, AD_TITLES, AddressSchema, Advertising, asBool() (+58 more)
+
+### Community 112 - "places-poll.test.ts"
 Cohesion: 0.05
-Nodes (44): Agent recipe, Easyship settings, Endpoint, Gotchas, AD_TITLES, AddressSchema, Advertising, asBool() (+36 more)
+Nodes (41): BusinessProfileClient, GbpReview, h, seed(), row(), createFakeSupabase(), GOOGLE_REVIEW_DEFAULTS, Op (+33 more)
 
-### Community 112 - "telegram-handler.test.ts"
-Cohesion: 0.05
-Nodes (35): h, seed(), row(), createFakeSupabase(), GOOGLE_REVIEW_DEFAULTS, Op, Row, byName() (+27 more)
+### Community 113 - "renderEmailShell"
+Cohesion: 0.07
+Nodes (68): ClaimBonusEmailData, renderClaimBonusEmail(), ADR-0030, AFTERCARE_PLACEHOLDERS, aftercareFooterHtml(), aftercareValues(), asSentence(), CheckupEmailData (+60 more)
 
-### Community 113 - "backup-email/route.ts"
-Cohesion: 0.18
-Nodes (17): bodySchema, runtime, AUTH_EMAIL_COPY, generateOtpCode(), hashOtp(), isOtpExpired(), OTP_TTL_MS, otpExpiry() (+9 more)
-
-### Community 114 - "aftercare-notify.ts"
-Cohesion: 0.09
-Nodes (37): waParams(), t(), AftercareWaResult, AftercareWaTemplate, templateDefFor(), ADR-0028, AFTERCARE_CHECKUP_TEMPLATE, AFTERCARE_REVIEW_TEMPLATE (+29 more)
+### Community 114 - "whatsapp-preflight.ts"
+Cohesion: 0.24
+Nodes (16): templateParamCount(), bodyParamCount(), Check, checks, fail(), get(), getNode(), main() (+8 more)
 
 ### Community 115 - "deformable_transformer_v2.py"
-Cohesion: 0.11
-Nodes (8): DeformableTransformerEncoder, DeformableTransformerEncoderLayer, DeformableTransformer, Embedding(), get_1d_sincos_pos_embed_from_grid(), _get_clones(), KVCache, VCache
+Cohesion: 0.03
+Nodes (35): build_deforamble_transformer(), DeformableTransformer, DeformableTransformerDecoder, DeformableTransformerDecoderLayer, DeformableTransformerEncoder, DeformableTransformerEncoderLayer, _get_activation_fn(), _get_clones() (+27 more)
 
 ### Community 116 - "normalizePhone"
-Cohesion: 0.05
-Nodes (75): 11 — Contact and sign-in status: is the email verified, how do they sign in, is the mobile reachable, Acceptance criteria, Build notes, Customers list, Goal, Schema, The Contact and sign-in card (Customer detail), What can be known today (+67 more)
+Cohesion: 0.07
+Nodes (53): 11 — Contact and sign-in status: is the email verified, how do they sign in, is the mobile reachable, Acceptance criteria, Build notes, Customers list, Goal, Schema, The Contact and sign-in card (Customer detail), What can be known today (+45 more)
 
 ### Community 117 - "easyship.ts"
-Cohesion: 0.14
-Nodes (25): GET(), runtime, cancelShipment(), clean(), createShipment(), DEFAULT_EASYSHIP_API_VERSION, destinationAddressBody(), destinationCity() (+17 more)
+Cohesion: 0.16
+Nodes (24): GET(), runtime, easyship(), cancelShipment(), clean(), createShipment(), DEFAULT_EASYSHIP_API_VERSION, destinationAddressBody() (+16 more)
 
 ### Community 118 - "01 — Couriers page, nav, redirect, brand copy"
 Cohesion: 0.33
 Nodes (5): 01 — Couriers page, nav, redirect, brand copy, Acceptance criteria, Blocked by, Parent, What to build
 
 ### Community 119 - "transition.ts"
-Cohesion: 0.11
-Nodes (24): Acceptance criteria, Blocked by, Slice 05 — Admin approve / reject + instructions-sent (+ emails), What to build, RmaEmailData, RmaEmailTemplateName, humanizeToken(), parseStatusFilter() (+16 more)
+Cohesion: 0.16
+Nodes (19): RmaEmailTemplateName, humanizeToken(), parseStatusFilter(), RMA_STATUSES, emailTemplateForStatus(), ADR-0011, ApplyRmaTransitionOpts, ApplyRmaTransitionResult (+11 more)
 
 ### Community 120 - "purchases.ts"
 Cohesion: 0.05
-Nodes (38): 04 — CRM columns on the Customer overview, the filters that use them, and safe search, Acceptance criteria, Customers list, Goal, Not in this slice, Purchase classes, in SQL, in step with the TypeScript, The WhatsApp message, 08 — Check-up reminder: the yearly "time for a re-adjustment" for Premium Mpillow, which says it is paid (+30 more)
+Nodes (32): Purchase classes, in SQL, in step with the TypeScript, The WhatsApp message, 08 — Check-up reminder: the yearly "time for a re-adjustment" for Premium Mpillow, which says it is paid, Acceptance criteria, Consent: what the research changed (2026-10-20), Decided, Goal, Settings (+24 more)
 
 ### Community 121 - "compilerOptions"
 Cohesion: 0.11
@@ -1557,11 +1542,11 @@ Nodes (18): compilerOptions, allowJs, esModuleInterop, incremental, isolatedModu
 
 ### Community 122 - "records.ts"
 Cohesion: 0.09
-Nodes (23): DRIVE_FIELDS, DRIVE_SLOTS, DriveSlot, FORM_COLUMNS, DRIVE_HEADERS, toOwnFittingView(), ADR-0042, driveFilesOf() (+15 more)
+Nodes (22): DRIVE_FIELDS, DRIVE_SLOTS, DriveSlot, FORM_COLUMNS, DRIVE_HEADERS, toOwnFittingView(), ADR-0042, driveFilesOf() (+14 more)
 
-### Community 123 - "orders-list.ts"
-Cohesion: 0.07
-Nodes (31): GET(), runtime, GET(), runtime, ADR-0001, ADR-0048, Acceptance criteria, Proof (2026-07-13) (+23 more)
+### Community 123 - "orders-dashboard.ts"
+Cohesion: 0.11
+Nodes (21): GET(), runtime, Acceptance criteria, Proof (2026-07-13), Slice 14 — Orders sales report by paid_at, What to build, aggNumber(), AggregateRow (+13 more)
 
 ### Community 124 - "qr-matrix.ts"
 Cohesion: 0.11
@@ -1569,7 +1554,7 @@ Nodes (23): data, ecc, { exp, log }, full, gen, m, work, chooseVersion() (+15 mo
 
 ### Community 125 - "media-assets/index.ts"
 Cohesion: 0.10
-Nodes (44): GET(), POST(), runtime, DELETE(), PATCH(), runtime, GET(), POST() (+36 more)
+Nodes (46): GET(), POST(), runtime, DELETE(), PATCH(), runtime, GET(), POST() (+38 more)
 
 ### Community 126 - "graphify-dataflow.py"
 Cohesion: 0.07
@@ -1587,25 +1572,25 @@ Nodes (24): 11: Natural settle — fill spreads into an empty neighbouring sub-s
 Cohesion: 0.22
 Nodes (8): Further Notes, Implementation Decisions, Out of Scope, PRD: Mobile UX/UI Optimization — Round 2 (Jul 2026), Problem Statement, Solution, Testing Decisions, User Stories
 
-### Community 130 - "service-prices.ts"
-Cohesion: 0.06
-Nodes (45): GET(), runtime, Reader — `lib/pricing/service-prices.ts`, 03 — Measurement fee priced through one helper on every Result surface, plus the hold attribution fix, Acceptance criteria, Goal, Guard — extend `lib/pricing/pricing-surface.check.ts`, One charge-line helper for all five surfaces (+37 more)
+### Community 130 - "costings/save/route.ts"
+Cohesion: 0.05
+Nodes (67): GET(), runtime, dynamic, GET(), runtime, dynamic, GET(), runtime (+59 more)
 
 ### Community 131 - "chat.ts"
-Cohesion: 0.05
-Nodes (86): CodeSchema, POST(), runtime, POST(), runtime, maxDuration, POST(), runtime (+78 more)
+Cohesion: 0.10
+Nodes (27): maxDuration, POST(), runtime, addCustomerMessage(), AddMessageResult, canAccessChat(), CHAT_MAX_MESSAGES, ChatAccess (+19 more)
 
-### Community 132 - "easyship/sync.ts"
-Cohesion: 0.08
-Nodes (35): GET(), maxDuration, readReference, runtime, Consequences, Context, Decision, Shipping is priced live through Easyship, re-priced on the server, and labelled from the order (+27 more)
+### Community 132 - "shipping/types.ts"
+Cohesion: 0.11
+Nodes (27): Shipping (ADR 0020, ADR 0022, ADR 0031, ADR 0043, ADR 0044), Consequences, Context, Decision, Shipping is priced live through Easyship, re-priced on the server, and labelled from the order, ProductFacts, ProductRow, buildParcels() (+19 more)
 
 ### Community 133 - "email/registry.ts"
-Cohesion: 0.05
-Nodes (72): CHINESE_SAMPLE_ENGLISH, EmailFixture, HOSTILE, pick(), sampleApplication(), sampleBalanceDue(), sampleBalanceDueFinish(), sampleCampaignBlocks() (+64 more)
+Cohesion: 0.04
+Nodes (90): CONTENT_PLACEHOLDERS, CHINESE_SAMPLE_ENGLISH, EMAIL_BLOCK_SAMPLE_IMAGES, EMAIL_BLOCK_SAMPLE_PRODUCTS, EMAIL_BLOCK_SAMPLES, HOSTILE, pick(), SAMPLE_CASE_PRODUCT (+82 more)
 
 ### Community 134 - "staff-assist-draft.ts"
 Cohesion: 0.08
-Nodes (44): bolster, draft, flowVariant, holdRoute, mem, mp, ROOT, roundTrip (+36 more)
+Nodes (45): bolster, draft, flowVariant, holdRoute, mem, mp, ROOT, roundTrip (+37 more)
 
 ### Community 135 - "items"
 Cohesion: 0.11
@@ -1616,92 +1601,92 @@ Cohesion: 0.10
 Nodes (19): Domain and glossary, Further Notes, Modules to test, Operator — Forms settings, Operator — Results, Out of Scope, Persistence and APIs, PRD: Configurator Contact + Discovery Source (+11 more)
 
 ### Community 137 - "eval-photo-screening.ts"
-Cohesion: 0.10
-Nodes (32): driveProblem(), EvalPhotoFile, PhotoEvalConfig, args, ask(), CallFailed, DIR, Entry (+24 more)
+Cohesion: 0.09
+Nodes (33): driveProblem(), EvalPhotoFile, oracleAnswer(), PhotoEvalConfig, args, ask(), CallFailed, DIR (+25 more)
 
 ### Community 138 - "google-status.ts"
 Cohesion: 0.20
 Nodes (14): dynamic, GET(), runtime, ApiProbe, CALENDAR_SCOPE, checkGoogleStatus(), CONTACTS_SCOPE, googleErrorMessage() (+6 more)
 
 ### Community 139 - "migrate-public-apply.ts"
-Cohesion: 0.11
-Nodes (35): applyPublicMigration(), ApplyPublicMigrationResult, ensureAssetForPath(), formatPlanReport(), loadPublicMigrationContext(), repoPublicFilePath(), scopePlan(), DEFERRED_PUBLIC_PATHS (+27 more)
+Cohesion: 0.09
+Nodes (47): ADR-0004, applyPublicMigration(), ApplyPublicMigrationResult, ensureAssetForPath(), formatPlanReport(), loadPublicMigrationContext(), repoPublicFilePath(), scopePlan() (+39 more)
 
-### Community 140 - "applyCustomerFilters"
-Cohesion: 0.08
-Nodes (19): applyCustomerFilters(), CustomerListQuery, CUSTOMER_OVERVIEW_SELECT, CustomerOverviewColumn, CustomerOverviewRow, AdminCustomerLifecycle, AdminCustomerPayload, AdminCustomerResult (+11 more)
+### Community 140 - "admin/customers.ts"
+Cohesion: 0.06
+Nodes (34): CustomerFilters, CUSTOMER_OVERVIEW_COLUMNS, CUSTOMER_OVERVIEW_SELECT, CustomerOverviewColumn, CustomerOverviewRow, PILLOW_SIZES, PillowSize, ADR-0029 (+26 more)
 
 ### Community 141 - "PRD: Page FAQ Embeds + Answer Lede Coverage"
 Cohesion: 0.08
-Nodes (23): Build order, Dependency graph, Page FAQ Embeds — Vertical Slices (Issues), Slices, Answer lede (TL;DR), API contracts (conceptual), APIs, permissions, and integrity, Approved design decisions (grill session) (+15 more)
+Nodes (22): Build order, Dependency graph, Page FAQ Embeds — Vertical Slices (Issues), Slices, Answer lede (TL;DR), API contracts (conceptual), APIs, permissions, and integrity, Approved design decisions (grill session) (+14 more)
 
-### Community 142 - "vitest"
-Cohesion: 0.03
-Nodes (59): h, h, staffDraft, ADR-0024, h, PREVIEW, ADR-0030, h (+51 more)
+### Community 142 - "slice-01.check.ts"
+Cohesion: 0.06
+Nodes (42): Acceptance criteria, Blocked by, Proof (2026-07-19), Slice 06 — Flow route: upsell/cross-sell card, answer carry-over, journey record, What to build, cleanup(), FLOW, main() (+34 more)
 
 ### Community 143 - "resolve-slide-content.ts"
-Cohesion: 0.07
-Nodes (59): buildFeatureCarouselItems(), FeatureCarouselItem, MessagesSlice, optionalString(), optionalStringArray(), requireString(), requireStringArray(), resolveCommitmentCards() (+51 more)
+Cohesion: 0.08
+Nodes (56): MessagesSlice, optionalString(), optionalStringArray(), requireString(), requireStringArray(), resolveCommitmentCards(), resolveFeatureCardGrid(), resolveFeatureCarousel() (+48 more)
 
 ### Community 145 - "flow.test.ts"
 Cohesion: 0.13
 Nodes (23): ACTOR, admin(), draft(), h, made(), NOW, quoted(), Row (+15 more)
 
 ### Community 146 - "points/server.ts"
-Cohesion: 0.06
-Nodes (50): dynamic, GET(), POST(), RunSchema, runtime, ADR-0030, dynamic, GET() (+42 more)
+Cohesion: 0.05
+Nodes (57): BodySchema, CustomerRow, dynamic, json(), PhoneSchema, POST(), ResultRow, runtime (+49 more)
 
 ### Community 147 - "step-validation.check.ts"
-Cohesion: 0.16
-Nodes (15): Code-audit wiring (AFK proxy — not a device pass), buildFieldErrorMap(), afterGender, badMeasure, bolster, complete, emptyName, mp (+7 more)
+Cohesion: 0.13
+Nodes (21): Code-audit wiring (AFK proxy — not a device pass), FIRST_QUESTION_STEP, firstQuestionEmailCheck(), isPlausibleEmail(), ADR-0049, withFirstQuestion(), buildFieldErrorMap(), afterGender (+13 more)
 
 ### Community 148 - "build_workflow_design.py"
 Cohesion: 0.11
 Nodes (26): _bind(), embed_trellis(), load_plan(), main(), chain(), port(), preview(), prim() (+18 more)
 
-### Community 149 - "filling-groups.ts"
-Cohesion: 0.06
-Nodes (49): 01: Dimension registry, glossary and ADR 0019 — real pillow, pouch and Neck support measurements in code, Acceptance criteria, Goal, Scope, The gap, precisely, New deep module — `lib/spatial-fillings/dimensions.ts`, answered(), filled() (+41 more)
+### Community 149 - "ear-pad.test.ts"
+Cohesion: 0.05
+Nodes (50): 01: Dimension registry, glossary and ADR 0019 — real pillow, pouch and Neck support measurements in code, Acceptance criteria, Goal, Scope, The gap, precisely, The gap, precisely, Language, Amendment: the Ear Comfort Pad (4-11-2026) (+42 more)
 
 ### Community 150 - "reasons.ts"
-Cohesion: 0.11
-Nodes (27): POST(), runtime, ASK_COOLDOWN_MS, CONFIGURATOR_PATHS, DROP_OFF_REASON_AREA, DROP_OFF_REASON_LABEL, DROP_OFF_REASONS, DROP_OFF_STEP_LABEL (+19 more)
+Cohesion: 0.12
+Nodes (23): ASK_COOLDOWN_MS, CONFIGURATOR_PATHS, DROP_OFF_REASON_AREA, DROP_OFF_REASON_LABEL, DROP_OFF_STEP_LABEL, DROP_OFF_TEXT_MAX, ENGAGED_AFTER_MS, IDLE_MS (+15 more)
 
 ### Community 151 - "shopify-apply-from-doc.mjs"
 Cohesion: 0.18
 Nodes (24): applyPlan(), buildPlan(), extractDocLocationId(), extractHeaderInfo(), extractSectionLines(), extractVariantIdFromLabel(), formatPlanSummary(), getEnv() (+16 more)
 
 ### Community 152 - "calendar.ts"
-Cohesion: 0.12
-Nodes (35): Acceptance criteria, Blocked by, Slice 02 — Appointment RSVP status in admin calendar, What to build, RFC-3339, calendarId(), CalendarRangeEvent, calFetch() (+27 more)
+Cohesion: 0.09
+Nodes (46): dynamic, POST(), runtime, Acceptance criteria, Blocked by, Slice 02 — Appointment RSVP status in admin calendar, What to build, RFC-3339 (+38 more)
 
-### Community 153 - "email/aftercare.ts"
+### Community 153 - "checkup-copy.test.ts"
 Cohesion: 0.08
-Nodes (31): CHECKUP_PRODUCT, reviewLinkUrl(), email, FORBIDDEN, wa, waText, email, FORBIDDEN (+23 more)
+Nodes (36): CHECKUP_PRODUCT, checkupBookingUrl(), renderFor(), reviewLinkUrl(), aftercareAccountUrl(), email, FORBIDDEN, render() (+28 more)
 
-### Community 154 - "email-renditions.ts"
-Cohesion: 0.13
-Nodes (21): EMAIL_RENDITION_FOLDER, EMAIL_RENDITION_KIND, emailRenditionPath(), ensureEmailRenditions(), EnsureEmailRenditionsOptions, fromRow(), reasonOf(), RenditionRow (+13 more)
+### Community 154 - "import-drive.ts"
+Cohesion: 0.06
+Nodes (44): POST(), runtime, POST(), runtime, Consequences, Considered options, Staff reference photos live in the media bucket but bypass the DAM, keyed by a shared session id, Why (+36 more)
 
-### Community 155 - "PillowPlacement"
+### Community 155 - "rules-engine/validate.ts"
 Cohesion: 0.08
-Nodes (34): Revision (2026-09-27): the drag replaces the move pad, Cell, sectionInsertOrder(), setSectionInsertOrder(), dropIndex(), dropTargetFromElement(), planPouchDrop(), pouchDropDestination (+26 more)
+Nodes (39): catalogDef(), catalogKeys(), inputCatalog(), ancestors(), bandValue(), baseInputs(), byMin(), equivalenceInputs() (+31 more)
 
 ### Community 156 - "layout.md"
 Cohesion: 0.08
 Nodes (23): Common responsive layout recipes, Container + sections, Container + spacing defaults, CTA placement rules, Dock-safe bottom padding, Golden rules (follow these first), Grid/flex decision guide, Homepage recipe (marketing landing) (+15 more)
 
-### Community 157 - "mp-config-link/route.ts"
+### Community 157 - "fit-checks.ts"
 Cohesion: 0.07
-Nodes (32): FulfillSchema, POST(), runtime, DELETE(), DeleteBodySchema, GET(), ParamsSchema, POST() (+24 more)
+Nodes (38): BOUGHT_LABELS, LANGUAGE_LABELS, POINTS_LABELS, SHIPS_TO_LABELS, buttonsOf(), ContentIssue, advice(), blockName() (+30 more)
 
 ### Community 158 - "Shipping › Couriers — PRD"
 Cohesion: 0.25
 Nodes (7): Decisions, Out of scope, Problem, Risks, Shipping › Couriers — PRD, Slices, Target IA
 
-### Community 159 - "xray-layout.ts"
-Cohesion: 0.05
-Nodes (51): Round 6 (Ivan, 9-11-2026): true size — a pouch at the width × length it was measured, alongSlabs(), BOLSTER_DIMENSIONS, BolsterDimensions, PillowSize, BolsterFit, authoredStartMm(), extentAlong() (+43 more)
+### Community 159 - "core.ts"
+Cohesion: 0.03
+Nodes (99): Revision (2026-09-27): the drag replaces the move pad, Round 6 (Ivan, 9-11-2026): true size — a pouch at the width × length it was measured, Round 8 (Ivan, 9-11-2026): stuffed, not layered, sectionInsertOrder(), setSectionInsertOrder(), authored, dropIndex(), dropTargetFromElement() (+91 more)
 
 ### Community 160 - "PRD: Landing Slide-In Safe-Area Fix"
 Cohesion: 0.09
@@ -1709,11 +1694,11 @@ Nodes (22): Agent template correction, Expected diff size, Further Notes, Implem
 
 ### Community 161 - "customer-migration/preview.ts"
 Cohesion: 0.04
-Nodes (102): applyShopifyImportChunk(), previewShopifyImport(), EVERY_ACTION, FINISHED, fiveRows(), h, START, UNDONE (+94 more)
+Nodes (101): previewShopifyImport(), EVERY_ACTION, FINISHED, fiveRows(), h, START, UNDONE, fiveRows() (+93 more)
 
 ### Community 162 - "copy-bands.ts"
 Cohesion: 0.06
-Nodes (51): Acceptance criteria, Blocked by, Slice 07 — Stories chrome → i18n + claim/SEO self-check, What to build, assertMarketingCopySafe(), GatedString, BandUnit, BANNED_CLINICAL (+43 more)
+Nodes (55): Acceptance criteria, Blocked by, Slice 07 — Stories chrome → i18n + claim/SEO self-check, What to build, assertMarketingCopySafe(), GatedString, BandUnit, BANNED_CLINICAL (+47 more)
 
 ### Community 163 - "20261101100000_customer_fittings.sql"
 Cohesion: 0.18
@@ -1728,32 +1713,32 @@ Cohesion: 0.09
 Nodes (21): Basic & Mbolster, Domain & data model, Evaluation & single authority, Further Notes, Implementation Decisions, Out of Scope, PRD: Rules Engine — node-based measurement → recommendation authority, Preview & configurator changes (+13 more)
 
 ### Community 166 - "product-markdown.ts"
-Cohesion: 0.10
-Nodes (25): fixEmphasisFlanking(), BODY_HEADING_LEVELS, listInWords(), markdown(), markdownReadable(), productMarkdownExtensions(), roundTripMarkdown(), SUPPORTED (+17 more)
+Cohesion: 0.11
+Nodes (22): fixEmphasisFlanking(), BODY_HEADING_LEVELS, markdown(), productMarkdownExtensions(), roundTripMarkdown(), SUPPORTED, tidyMarkdown(), Token (+14 more)
 
 ### Community 167 - "PRD: Staff assist mode, spatial fillings & x-ray editor"
 Cohesion: 0.09
 Nodes (21): Add-ons, Analytics & Promote, Configure & Product Builder, Configure & Product Builder, Domain & data model, Filling analytics & Promote, Further Notes, Implementation Decisions (+13 more)
 
-### Community 168 - "supabase/server.ts"
-Cohesion: 0.02
-Nodes (167): PUT(), ReorderSchema, runtime, PUT(), ReorderSchema, runtime, POST(), runtime (+159 more)
+### Community 168 - "zod"
+Cohesion: 0.03
+Nodes (115): LabelsSchema, PATCH(), PatchSetSchema, RouteContext, runtime, DELETE(), PUT(), ReorderSchema (+107 more)
 
 ### Community 169 - "slide-in-pages/content.ts"
-Cohesion: 0.08
-Nodes (42): getMessages(), applyCopyOverride(), applyField(), applyMediaOverride(), asRecord(), copyOverrideFor(), headerDefaults(), MediaOverride (+34 more)
+Cohesion: 0.10
+Nodes (32): applyCopyOverride(), applyField(), applyMediaOverride(), asRecord(), copyOverrideFor(), HEADER_SLUG, headerDefaults(), MediaOverride (+24 more)
 
-### Community 170 - "linkCustomerToAuthUser"
+### Community 170 - "supabase/server.ts"
 Cohesion: 0.02
-Nodes (118): GET(), POST(), runtime, POST(), runtime, BodySchema, POST(), runtime (+110 more)
+Nodes (158): GET(), POST(), runtime, POST(), runtime, BodySchema, POST(), runtime (+150 more)
 
 ### Community 171 - "customisation-binding.test.ts"
 Cohesion: 0.10
 Nodes (16): basicXs, bolsterConfig(), caseLine(), cheapRoleLines, fibrecoolLines, h, honestRoundTrip(), items (+8 more)
 
 ### Community 172 - "drop-off/store.ts"
-Cohesion: 0.17
-Nodes (20): getDropOffReasons(), DROP_OFF_STEPS, DropOffReason, DropOffStep, DropOffInsert, DropOffRow, DropOffSummary, isUniqueViolation() (+12 more)
+Cohesion: 0.16
+Nodes (21): getDropOffReasons(), DROP_OFF_REASONS, DROP_OFF_STEPS, DropOffReason, DropOffStep, DropOffInsert, DropOffRow, DropOffSummary (+13 more)
 
 ### Community 173 - "20261004130000_telegram_links.sql"
 Cohesion: 0.11
@@ -1772,12 +1757,12 @@ Cohesion: 0.10
 Nodes (19): aliases, components, hooks, lib, ui, utils, iconLibrary, registries (+11 more)
 
 ### Community 177 - "rma.ts"
-Cohesion: 0.10
-Nodes (23): Acceptance criteria, Blocked by, Slice 03 — Customer request flow (+ received email, RMA email ledger), What to build, BUTTON, CopyOf, filled(), itemLabels() (+15 more)
+Cohesion: 0.08
+Nodes (26): Acceptance criteria, Blocked by, Slice 03 — Customer request flow (+ received email, RMA email ledger), What to build, setEmailTransport(), BUTTON, CopyOf, filled() (+18 more)
 
-### Community 178 - "country.check.ts"
-Cohesion: 0.11
-Nodes (23): buildCountryLegend(), actions, aggregates, card, countrySrc, ingest, ingestRoute, legend (+15 more)
+### Community 178 - "tiktok.ts"
+Cohesion: 0.10
+Nodes (34): dynamic, GET(), runtime, dynamic, GET(), runtime, dynamic, maxDuration (+26 more)
 
 ### Community 179 - "ga-events.ts"
 Cohesion: 0.18
@@ -1788,60 +1773,60 @@ Cohesion: 0.08
 Nodes (26): scripts, ai:eval-drafts, ai:eval-photos, build, bundle:check, ci, costings:sync, db:gen-types (+18 more)
 
 ### Community 181 - "refundPayment"
-Cohesion: 0.11
-Nodes (24): completed(), h, refunded(), What to build, Acceptance criteria, Blocked by, Slice 06 — Resolution outcomes (refund / exchange / replacement + email), What to build (+16 more)
+Cohesion: 0.05
+Nodes (43): completed(), h, refunded(), Acceptance criteria, Blocked by, Slice 07 — Money ledger + partial/idempotent refunds + disputes, What to build, Acceptance criteria (+35 more)
 
 ### Community 182 - "email-campaigns/rules.ts"
-Cohesion: 0.02
-Nodes (134): h, CAMPAIGN, h, h, 07 — A rest period between one person's emails, Acceptance criteria, As built (2026-10-31), Goal (+126 more)
+Cohesion: 0.03
+Nodes (100): EditorEmail, KeptSchema, h, h, 07 — A rest period between one person's emails, Acceptance criteria, As built (2026-10-31), Goal (+92 more)
 
 ### Community 183 - "Slice 02 — Shopify order mirror schema + sync cursor"
 Cohesion: 0.33
 Nodes (5): Acceptance criteria, Blocked by, Slice 02 — Shopify order mirror schema + sync cursor, Status, What to build
 
 ### Community 184 - "page-faq/index.ts"
-Cohesion: 0.09
-Nodes (39): CreateItemSchema, GET(), LocaleContentSchema, POST(), runtime, EnsureSetSchema, GET(), LabelsSchema (+31 more)
+Cohesion: 0.06
+Nodes (60): CreateItemSchema, GET(), LocaleContentSchema, POST(), runtime, EnsureSetSchema, GET(), LabelsSchema (+52 more)
 
-### Community 185 - "readjustment/checkout.ts"
-Cohesion: 0.08
-Nodes (30): BookSchema, dynamic, POST(), runtime, ADR-0024, ADR-0039, h, post() (+22 more)
+### Community 185 - "send-flow.ts"
+Cohesion: 0.10
+Nodes (36): What to build, PAUSE_BOUNCE_RATE, PAUSE_COMPLAINT_RATE, AllowanceMeter, allowanceMeters(), allowanceSummary(), defaultWaveSize(), languageSummary() (+28 more)
 
 ### Community 186 - "topic-reviews-loader.ts"
-Cohesion: 0.13
-Nodes (17): Acceptance criteria, Blocked by, Implementation notes, Slice 12 — Review-backed sections on guides and consolidated posts, What to build, getGuideContent(), GuideContent, GUIDES (+9 more)
+Cohesion: 0.12
+Nodes (18): Acceptance criteria, Blocked by, Implementation notes, Slice 12 — Review-backed sections on guides and consolidated posts, What to build, getGuideContent(), GuideContent, GUIDES (+10 more)
 
 ### Community 187 - "bundle-budget.mjs"
 Cohesion: 0.12
 Nodes (17): APP_DIR, args, AS_JSON, BUDGET_FILE, budgetFor(), budgets, collectRoutes(), findManifests() (+9 more)
 
-### Community 188 - "lifecycle-stage.check.ts"
-Cohesion: 0.05
-Nodes (65): AT_RISK_AFTER_MONTHS, cid(), daysAgo(), deliveredDaysAgo(), factsOf(), filterQuery(), FIXTURE, FixtureBooking (+57 more)
+### Community 188 - "lifecycle-stage.ts"
+Cohesion: 0.06
+Nodes (47): EngagementFacts, isUnengaged(), latestCampaignEngagement(), LEAD_UNENGAGED_AFTER_MONTHS, UNENGAGED_AFTER_CAMPAIGNS, UNENGAGED_RULE, UNENGAGED_WHO, AT_RISK_AFTER_MONTHS (+39 more)
 
-### Community 189 - "raster2seq.py"
-Cohesion: 0.08
-Nodes (10): build_backbone(), build_deforamble_transformer(), _max_by_axis(), nested_tensor_from_tensor_list(), TokenType, build(), _get_clones(), MLP (+2 more)
+### Community 189 - "email/partner.ts"
+Cohesion: 0.12
+Nodes (31): amountPanel(), formatSgDate(), delivered, ms, noTitle, payout, shell, undelivered (+23 more)
 
 ### Community 190 - "slice-04.check.ts"
-Cohesion: 0.14
-Nodes (17): basicBodyToEngineInputs(), headToBackCm(), positiveCm(), WizardMeasurementData, wizardToEngineInputs(), yesNo(), basicApi, bolster (+9 more)
+Cohesion: 0.08
+Nodes (41): client, displayHeight(), heightInchesRoundTrip(), HeightUnit, normalizeHeightDraft(), mp, displayMeasurement(), MeasurementUnit (+33 more)
 
-### Community 191 - "requireAdminContext"
-Cohesion: 0.04
-Nodes (84): dynamic, maxDuration, POST(), runtime, dynamic, maxDuration, POST(), runtime (+76 more)
+### Community 191 - "transport.ts"
+Cohesion: 0.09
+Nodes (25): The email, Transport, Sender, Acceptance criteria, Blocked by, Slice 05 — Invites: email, Invited state, resend, revoke, What to build, RFC-2047 (+17 more)
 
 ### Community 192 - "customer-privacy.check.ts"
-Cohesion: 0.09
-Nodes (24): GET(), runtime, cases, dir, sql, ADR-0028, CUSTOMER_ORDER_COLUMNS, CUSTOMER_ORDER_ITEM_COLUMNS (+16 more)
+Cohesion: 0.12
+Nodes (17): Cookie, db, jar, main(), mustNotRead(), mustRead(), record(), results (+9 more)
 
 ### Community 193 - "Slice 01 — GSC snapshot ingest"
 Cohesion: 0.40
 Nodes (4): Acceptance criteria, Blocked by, Slice 01 — GSC snapshot ingest, What to build
 
 ### Community 194 - "PRD-loyalty-points/issues/README.md"
-Cohesion: 0.06
-Nodes (28): 04 — Spending at shop checkout, reserved so it can never be spent twice, Acceptance criteria, Build notes, Goal, Scope, 08 — Sign-off: the terms, counsel, the accountant, a live test, then launch, Acceptance criteria, Build notes (+20 more)
+Cohesion: 0.05
+Nodes (30): 04 — Spending at shop checkout, reserved so it can never be spent twice, Acceptance criteria, Goal, Scope, 05 — The Claim bonus replaces the voucher, for every customer-facing surface, Acceptance criteria, Goal, The window (rules f, g) (+22 more)
 
 ### Community 195 - "ergonomic-pillow-vs-regular-pillow-is-it-worth-the-investment.mdx"
 Cohesion: 0.11
@@ -1851,25 +1836,25 @@ Nodes (17): Do ergonomic pillows come in different sizes?, Do you need a neck su
 Cohesion: 0.13
 Nodes (14): Further Notes, Implementation Decisions, Modules, Modules to test, Out of Scope, PRD: Configurator Mobile UX, Prior art, Problem Statement (+6 more)
 
-### Community 197 - "PRD: Users & permissions (Admin Panel RBAC)"
+### Community 197 - "ai-drafted.ts"
 Cohesion: 0.12
-Nodes (16): Accountability, Decisions (confirmed 2026-10-04), Domain language (lands in `CONTEXT.md` with slice 01), Entry point, Further Notes, Members and invites, Out of Scope, PRD: Users & permissions (Admin Panel RBAC) (+8 more)
+Nodes (29): DRAFT_CUT_OFF, draftRequest(), DraftRunHooks, readDraft(), runDraft(), AiBrief, AiDraft, AiDraftRun (+21 more)
 
 ### Community 198 - "sla-reminders/index.ts"
-Cohesion: 0.11
-Nodes (22): Acceptance criteria, Blocked by, Slice 08 — SLA reminders, settings, and auto-expiry, Status, What to build, v(), abandoned, base (+14 more)
+Cohesion: 0.10
+Nodes (23): 07 — Ops: a kill switch, fleet health, and a name against every charge, Attribution (story 16), Fleet health, Goal, Kill switch (story 15), Notes, Acceptance criteria, Blocked by (+15 more)
 
-### Community 199 - "mpillow-office/tools/plan_read.py"
-Cohesion: 0.09
-Nodes (17): DiscreteTokenizer, _args(), letterbox(), load(), predict(), preset_of(), group(), cmd_grid() (+9 more)
+### Community 199 - "email-campaigns/results.ts"
+Cohesion: 0.11
+Nodes (27): As built (2026-10-31), add(), CampaignResults, compareHoldout(), formatRate(), formatSgd(), HOLDOUT_MIN_SENT, HOLDOUT_PERCENT (+19 more)
 
 ### Community 200 - "ai-product-writing.ts"
 Cohesion: 0.05
-Nodes (70): aiWritingRequest(), BODY_LENGTH, contentIn(), ContentSchema, DESCRIPTION_LENGTH_LABEL, DESCRIPTION_LENGTHS, DESCRIPTION_MODE_LABEL, DESCRIPTION_MODES (+62 more)
+Nodes (84): aiWritingRequest(), BODY_LENGTH, contentIn(), ContentSchema, DESCRIPTION_LENGTH_LABEL, DESCRIPTION_LENGTHS, DESCRIPTION_MODE_LABEL, DESCRIPTION_MODES (+76 more)
 
-### Community 201 - "faq/index.ts"
-Cohesion: 0.13
-Nodes (24): GET(), runtime, FAQ_DEFAULTS, ensureFaqSeeded(), getFaqCategories(), getFaqItems(), getFaqPageData(), mapCategory() (+16 more)
+### Community 201 - "faq/seed.ts"
+Cohesion: 0.33
+Nodes (5): FAQ_DEFAULTS, seedFaqDatabase(), SeedFaqOptions, FaqDefaultCategory, main()
 
 ### Community 202 - "Page: Basic Ergonomic Pillow"
 Cohesion: 0.13
@@ -1877,19 +1862,23 @@ Nodes (15): $170.00 SGD, Extracted Text Content, Key Images and Descriptions, L,
 
 ### Community 203 - "supabaseAdmin"
 Cohesion: 0.02
-Nodes (141): DELETE(), LabelsSchema, PATCH(), PatchCategorySchema, RouteContext, runtime, CreateCategorySchema, GET() (+133 more)
+Nodes (159): DELETE(), LabelsSchema, PATCH(), PatchCategorySchema, RouteContext, runtime, CreateCategorySchema, GET() (+151 more)
 
 ### Community 204 - "signout/route.ts"
 Cohesion: 0.14
 Nodes (14): POST(), runtime, Acceptance criteria, Blocked by, Slice 02 — Post-auth redirect helper + callback + login already-signed-in, What to build, 12: Web hardening: safe post-login redirect, escaped JSON-LD, security headers, Acceptance criteria (+6 more)
+
+### Community 205 - "adr/README.md"
+Cohesion: 0.10
+Nodes (14): Consequences, Considered options, Costings is the single source of sell price; products are an inventory projection, Considered options, Guardrails (implementation must-holds), X-ray filling visuals: clipped fluid SVG, legible piece count, Consequences, Considered options (+6 more)
 
 ### Community 206 - "mpillow_final_report.md"
 Cohesion: 0.14
 Nodes (13): Article: Flat Neck Syndrome In Children, Blog: A Word From The Founder, Extracted Text Content, Extracted Text Content, Extracted Text Content, Extracted Text Content, Key Images and Descriptions, Key Images and Descriptions (+5 more)
 
 ### Community 207 - "analytics"
-Cohesion: 0.09
-Nodes (24): Further Notes, Implementation Decisions, Modules (agreed), Out of Scope, PRD: Analytics DB channel facts, Problem Statement, Schema sketch (conceptual), Solution (+16 more)
+Cohesion: 0.04
+Nodes (49): Further Notes, Implementation Decisions, Modules (agreed), Out of Scope, PRD: Analytics DB channel facts, Problem Statement, Schema sketch (conceptual), Solution (+41 more)
 
 ### Community 208 - "Page: Compare Mpillows"
 Cohesion: 0.15
@@ -1901,31 +1890,31 @@ Nodes (12): GET(), runtime, call(), Acceptance criteria, Blocked by, Slice 03 �
 
 ### Community 210 - "review-match.ts"
 Cohesion: 0.14
-Nodes (19): Build notes, readReviewTab(), daysBefore(), dayWord(), GoogleReviewSuggestion, MatchCandidate, MatchReview, NAME_MATCH_LABELS (+11 more)
+Nodes (19): Build notes, possibleCustomerMatchLink(), daysBefore(), dayWord(), GoogleReviewSuggestion, MatchCandidate, MatchReview, NAME_MATCH_LABELS (+11 more)
 
-### Community 211 - "Scope"
-Cohesion: 0.15
-Nodes (12): 04 — The counter control: one button, and the async truth rendered honestly, Acceptance criteria, Client state machine, Decline copy — the part that gets read out loud, `GET /api/results/[id]/counter-charge`, Goal, Mobile, Notes (+4 more)
+### Community 211 - "application.ts"
+Cohesion: 0.06
+Nodes (38): 04 — The counter control: one button, and the async truth rendered honestly, Acceptance criteria, Client state machine, Decline copy — the part that gets read out loud, `GET /api/results/[id]/counter-charge`, Goal, Mobile, Notes (+30 more)
 
 ### Community 212 - "easyship/webhook/route.ts"
-Cohesion: 0.15
-Nodes (21): COLLECTED, DETAIL_KEYS, emailStatus(), POST(), runtime, ADR-0044, FulfilmentResult, markOrderDeliveredByCourier() (+13 more)
+Cohesion: 0.13
+Nodes (23): COLLECTED, DETAIL_KEYS, emailStatus(), POST(), runtime, ADR-0044, FulfilmentResult, markOrderDeliveredByCourier() (+15 more)
 
 ### Community 213 - "marketing-consent/state.ts"
-Cohesion: 0.07
-Nodes (37): setMyMarketingEmail(), Consequences, Considered options, Context, Decisions, Every email given in a customisation is a Customer, and Staff link or create one from a Result, Related, Every writer (+29 more)
+Cohesion: 0.11
+Nodes (25): setMyMarketingEmail(), EventRow, readMarketingConsentView(), readMarketingEmailState(), SetMarketingEmailResult, toEvent(), ADR-0039, ADR-0051 (+17 more)
 
 ### Community 214 - "0028_ecommerce.sql"
 Cohesion: 0.06
 Nodes (67): cart_items, carts, collection_products, collections, coupons, customer_addresses, customers, idx_cart_items_cart (+59 more)
 
 ### Community 215 - "PRD: Service fees — measurement and re-adjustment, priced in Costings and charged where the work happens"
-Cohesion: 0.06
-Nodes (35): 03 — A lifecycle stage on every Customer: Lead, New, Loyal, At risk, Lost, Acceptance criteria, Goal, Known limits, The funnel, What each rule reads, What to build, 09 — Staff at the visit, and the customer's way in from their order (+27 more)
+Cohesion: 0.11
+Nodes (17): At the visit, Being measured, Constraints and risks, Decisions taken before drafting, Non-goals, Open questions, PRD: Service fees — measurement and re-adjustment, priced in Costings and charged where the work happens, Problem Statement (+9 more)
 
 ### Community 216 - "dimensions.ts"
-Cohesion: 0.03
-Nodes (113): AllowanceSchema, DeleteSchema, GET(), loadPayload(), mm, NeckSchema, optionalMm, PouchSchema (+105 more)
+Cohesion: 0.04
+Nodes (106): AllowanceSchema, DeleteSchema, GET(), loadPayload(), mm, NeckSchema, optionalMm, PouchSchema (+98 more)
 
 ### Community 217 - "Ops checklist — WhatsApp appointment confirm"
 Cohesion: 0.05
@@ -1936,8 +1925,8 @@ Cohesion: 0.04
 Nodes (33): apply_model_transform(), asset_path(), Block, block_from_points(), block_mesh(), box_mesh(), camera_from_info(), classify() (+25 more)
 
 ### Community 219 - "PRD: Search & AI Visibility — Measurement and Discovery"
-Cohesion: 0.09
-Nodes (21): Content audit baseline (Sep 2026), Content effectiveness, Deep modules, Design decisions, Env, Further Notes, Implementation Decisions, Measurement — AEO (+13 more)
+Cohesion: 0.10
+Nodes (20): Content audit baseline (Sep 2026), Content effectiveness, Deep modules, Design decisions, Env, Further Notes, Implementation Decisions, Measurement — AEO (+12 more)
 
 ### Community 220 - "Padding guardrails (AI must follow)"
 Cohesion: 0.18
@@ -1948,44 +1937,48 @@ Cohesion: 0.18
 Nodes (13): breakdown(), calibration(), check(), draw_poly(), footprint(), load_drawing(), main(), overlay() (+5 more)
 
 ### Community 222 - "ecommerce/products.ts"
-Cohesion: 0.09
-Nodes (32): Acceptance criteria, Blocked by, Slice 03 — Accessories-only shop catalog, Status, Verified (2026-07-04), What to build, AdminProductPayload, AdminProductResult (+24 more)
+Cohesion: 0.08
+Nodes (31): GET(), POST(), runtime, The gap, precisely, Acceptance criteria, Blocked by, Slice 03 — Accessories-only shop catalog, Status (+23 more)
 
 ### Community 223 - "order-mirror-ingest.ts"
 Cohesion: 0.04
-Nodes (80): POST(), isShopifyOrder(), POST(), runtime, Acceptance criteria, Acceptance criteria, Blocked by, Slice 04 — Webhook writes mirror (paid + refunds) (+72 more)
+Nodes (80): authorizeCron(), dynamic, GET(), POST(), runtime, Acceptance criteria, Acceptance criteria, Blocked by (+72 more)
 
 ### Community 224 - "first-touch.ts"
-Cohesion: 0.13
-Nodes (21): CHANNEL_LABELS, VisitSourceFields, chunks(), CustomerEntry, describeEntry(), ENTRY_VISIT_COLUMNS, EntryPoint, EntryVisit (+13 more)
+Cohesion: 0.08
+Nodes (35): AI_ASSISTANTS, AI_UTM_NAMES, aiAssistantForHost(), APP_PLATFORM, Channel, CHANNEL_LABELS, ChannelResult, classifyVisit() (+27 more)
 
 ### Community 225 - "Staging checklist (HITL)"
-Cohesion: 0.20
-Nodes (10): A. Mpillow full (mobile), B. Mpillow basic (mobile), C. Mbolster (mobile), D. Desktop spot-check (any browser), Device matrix, E. Stripe Checkout scope, Environment, Paths (+2 more)
+Cohesion: 0.11
+Nodes (18): A. Mpillow full (mobile), Acceptance criteria, Automated checks (all ok), B. Mpillow basic (mobile), Blocked by, C. Mbolster (mobile), D. Desktop spot-check (any browser), Deploy gate — **closed** (+10 more)
 
 ### Community 226 - "Media Asset Library — Vertical Slices"
 Cohesion: 0.20
 Nodes (9): Dependency graph, Media Asset Library — Vertical Slices, Parent PRD context, Recommended build order, Scope 1 — Library core (slices 01–12), Scope 2 — Organization (slices 13–14), Scope 3 — Full DAM (slices 15–17), Signoff (+1 more)
 
 ### Community 227 - "easyship/store.ts"
-Cohesion: 0.17
-Nodes (21): GET(), guard(), maxDuration, POST(), PUT(), runSync(), runtime, view() (+13 more)
+Cohesion: 0.13
+Nodes (26): GET(), maxDuration, readReference, runtime, GET(), guard(), maxDuration, POST() (+18 more)
 
-### Community 228 - "rma/actions.ts"
-Cohesion: 0.06
-Nodes (46): ActionSchema, dynamic, GET(), load(), POST(), runtime, ADR-0024, POST() (+38 more)
+### Community 228 - "ecommerce/orders.ts"
+Cohesion: 0.11
+Nodes (20): GET(), runtime, ADR-0001, ADR-0048, raw(), AdminOrderRow, AdminOrdersListParams, AdminOrdersListPayload (+12 more)
 
 ### Community 229 - "plan-to-3d/tools/electrical.py"
 Cohesion: 0.05
 Nodes (28): check(), circuit_colors(), _dims(), draw_sheets(), finish(), plan_sheet(), ElectricalError, Layer (+20 more)
 
 ### Community 230 - "public-request.ts"
-Cohesion: 0.08
-Nodes (31): Acceptance criteria, Implementation Decisions, Out of Scope, PRD: Configurator preview layout, Problem Statement, Solution, lookup(), answers() (+23 more)
+Cohesion: 0.09
+Nodes (25): CAMPAIGN, h, LinkAnswer, answers(), ask(), KEPT, LINK_ANSWER_KEPT_MS, LINK_CHECK_MAX (+17 more)
 
 ### Community 231 - "Shopify inventory sync (buildable → Shopify)"
 Cohesion: 0.20
 Nodes (9): Deploy on Vercel, Getting Started, Learn More, Manual sync endpoint, Mapping (no SKU dependency), Optional helper endpoints, Required environment variables, Shopify inventory sync (buildable → Shopify) (+1 more)
+
+### Community 232 - "Query"
+Cohesion: 0.08
+Nodes (11): field(), Query, sqlEq(), h, ADR-0024, What is real and what is not, A Paired build is two Results under one Authorization hold, accepted together into one Order, Consequences (+3 more)
 
 ### Community 233 - "Implementation Decisions"
 Cohesion: 0.13
@@ -2000,16 +1993,16 @@ Cohesion: 0.22
 Nodes (8): 1. Google Cloud — Drive API, 2. Consent Drive as `sg@` (separate refresh token), 3. Shared Drives, 4. Smoke test (after Drive consent), 5. Env reference, 6. Signoff (slice 02 — Drive ops), 7. Staging E2E signoff (slice 18), Ops checklist — Media Asset Library (Drive)
 
 ### Community 236 - "wave-sender.ts"
-Cohesion: 0.02
-Nodes (148): What to build, Build notes, AudienceExclusion, AudienceFilters, CampaignAudience, CampaignCandidate, CANDIDATE_COLUMNS, candidateFromRow() (+140 more)
+Cohesion: 0.03
+Nodes (101): dynamic, field(), GET(), pageUrl(), POST(), readForm(), runtime, ADR-0029 (+93 more)
 
 ### Community 237 - "pre-order-restock.ts"
-Cohesion: 0.06
-Nodes (44): Stock out to the storefront, configurator and Shopify, CLIENT, guardAt, labelAt, sendAt, sendBody, src, ADR-0017 (+36 more)
+Cohesion: 0.07
+Nodes (37): Stock out to the storefront, configurator and Shopify, HoldPreOrderLookup, loadPreOrderTriggerAtHold(), preOrderFlagForResult(), ADR-0005, copy, cronRoute, migration (+29 more)
 
 ### Community 238 - "User Stories"
 Cohesion: 0.05
-Nodes (35): Acceptance criteria, Blocked by, Implementation notes, OPS, Slice 13 — Merchant Center feed + free listings, What to build, Acceptance criteria, Blocked by (+27 more)
+Nodes (36): Acceptance criteria, Blocked by, Implementation notes, OPS, Slice 13 — Merchant Center feed + free listings, What to build, Acceptance criteria, Blocked by (+28 more)
 
 ### Community 239 - "merchant-feed/route.ts"
 Cohesion: 0.17
@@ -2021,15 +2014,15 @@ Nodes (4): Acceptance criteria, Blocked by, Slice 01 — Domain glossary: Landin
 
 ### Community 241 - "telegram-updates.ts"
 Cohesion: 0.08
-Nodes (55): Build notes, countFollowUps(), addDays(), applyTelegramUpdatesPatch(), changesOnlineResultSwitch(), DEFAULT_TELEGRAM_UPDATES, isoWeekKey(), nextLastSent() (+47 more)
+Nodes (52): Build notes, addDays(), applyTelegramUpdatesPatch(), DEFAULT_TELEGRAM_UPDATES, isoWeekKey(), nextLastSent(), OnlineResultHeldNotice, parseLastSent() (+44 more)
 
 ### Community 242 - "PRD — Campaign email editor: proper EDMs, built from blocks, drafted with Claude"
-Cohesion: 0.11
-Nodes (18): AI guardrails (in code as well as in the prompt), Build or embed, Decisions, How editors are built, How email tools ship AI writing, Marketer UX worth copying, Not in this plan, Open: questions for the owner (+10 more)
-
-### Community 243 - "photos/route.ts"
 Cohesion: 0.12
-Nodes (20): DataUrlSchema, runtime, ADR-0047, UpsertSchema, ViewSchema, screenableImage, sniffMediaType(), fitWithin() (+12 more)
+Nodes (17): Build or embed, Decisions, How editors are built, How email tools ship AI writing, Marketer UX worth copying, Not in this plan, Open: questions for the owner, PRD — Campaign email editor: proper EDMs, built from blocks, drafted with Claude (+9 more)
+
+### Community 243 - "sizing-photo-webp.ts"
+Cohesion: 0.16
+Nodes (15): screenableImage, sniffMediaType(), fitWithin(), shrinkPhoto(), SIZING_PHOTO_MAX_EDGE, ADR-0047, SIZING_PHOTO_WEBP_QUALITY, sizingPhotoAsWebp() (+7 more)
 
 ### Community 244 - "PRD — Appointments UX: calendar RSVP, guest calendar save, booking page redesign"
 Cohesion: 0.25
@@ -2047,25 +2040,25 @@ Nodes (5): Acceptance criteria, Blocked by, Slice 05 — Mpillow hold path (mp-c
 Cohesion: 0.25
 Nodes (7): Acceptance criteria, Blocked by, Follow-ups (non-blocking), How it works, Proof, Slice 18 — Staging E2E signoff: full library QA checklist, What to build
 
-### Community 248 - "Mpillow (mp)"
-Cohesion: 0.05
-Nodes (40): Schema, Acceptance criteria, Blocked by, Slice 01 — ADR + default filling schema + validation module, What to build, Shape, 02 — Service fees in Costings: table, reader, *Costings → Service fees* page, complimentary rule, Acceptance criteria (+32 more)
+### Community 248 - ".kind"
+Cohesion: 0.10
+Nodes (17): Schema, Acceptance criteria, Blocked by, Slice 01 — ADR + default filling schema + validation module, What to build, Shape, Acceptance criteria, Blocked by (+9 more)
 
 ### Community 249 - "Domain Migration OPS Checklist — work → custom.mpillow.com"
 Cohesion: 0.22
 Nodes (8): Ahrefs Site Audit (Oct 2026 report), Analytics (Slice 11), Domain Migration OPS Checklist — work → custom.mpillow.com, Google Search Console (Slice 11 — manual), Post-deploy verification, Pre-deploy (code — done in repo), Supabase Auth (manual dashboard), Vercel / DNS
 
 ### Community 250 - "default-consent.ts"
-Cohesion: 0.20
-Nodes (14): previewDefaultConsent(), loadDefaultConsentCounts(), ADR-0039, count(), DefaultConsentCounts, isEmail(), MAX_UNSUBSCRIBED_LIST, readDefaultConsentCounts() (+6 more)
+Cohesion: 0.21
+Nodes (13): loadDefaultConsentCounts(), ADR-0039, count(), DefaultConsentCounts, isEmail(), MAX_UNSUBSCRIBED_LIST, readDefaultConsentCounts(), readEmailList() (+5 more)
 
 ### Community 251 - "rbac/fixture.sql"
 Cohesion: 0.23
 Nodes (10): admin_audit_log, admin_users, auth.users, idx_admin_users_email, idx_mp_staff_name_unique, idx_mp_staff_updated_at, mp_config_responses, mp_staff (+2 more)
 
 ### Community 252 - "PRD — Shopify customer migration and account onboarding"
-Cohesion: 0.08
-Nodes (24): 1. There is no password to migrate, 3. Five traps in the customer schema, 4. The platform holds no Shopify customer data, and needs no API to get it, 5. A coupon engine exists, but every code is a bearer code, and only the shop cart takes one, 7. The Admin Panel can host the import, within two limits, and shows no account state, Consent and sending, Decisions (ADR 0029 records these), Legal points for the owner to confirm (not legal advice) (+16 more)
+Cohesion: 0.05
+Nodes (36): 06 — Retire the Welcome-back voucher, Acceptance criteria, Goal, Scope, 05 — Claim on first sign-in, and an account-bound welcome-back voucher, Acceptance criteria, Claim, Goal (+28 more)
 
 ### Community 253 - "how-to-choose-the-best-pillow-in-singapore.mdx"
 Cohesion: 0.08
@@ -2081,7 +2074,7 @@ Nodes (14): Can a pillow help with tech neck?, Can children get tech neck?, Can 
 
 ### Community 256 - "fake-admin.ts"
 Cohesion: 0.04
-Nodes (40): answer, h, from(), h, h, ADR-0033, h, h (+32 more)
+Nodes (42): answer, h, from(), h, h, PNG, ADR-0042, h (+34 more)
 
 ### Community 257 - "XS: $340-$360"
 Cohesion: 0.25
@@ -2093,47 +2086,47 @@ Nodes (7): Goal (what we’re building), Phase A — Decide which parts are “s
 
 ### Community 260 - "layer-drag.test.ts"
 Cohesion: 0.08
-Nodes (24): 08: Fine nudge — persisted millimetre offsets, visual-only, out of the fingerprint (optional, gated), Acceptance criteria, Goal, The gap, precisely, Changed module — `lib/spatial-fillings/xray-layout.ts`, Fine nudge (slice 08, gated), Glossary and ADR (slice 01), Implementation Decisions (+16 more)
+Nodes (25): Checklist, Found during sign-off, OPS — Page Builder redesign sign-off (Slice 10), Production state at sign-off, Residual, Changed module — `lib/spatial-fillings/xray-layout.ts`, Fine nudge (slice 08, gated), Glossary and ADR (slice 01) (+17 more)
 
-### Community 261 - "os"
+### Community 261 - "plan-to-3d/tools/plan_check.py"
+Cohesion: 0.07
+Nodes (31): breakdown(), calibration(), check(), draw_poly(), footprint(), load_drawing(), main(), overlay() (+23 more)
+
+### Community 262 - "members.ts"
 Cohesion: 0.05
-Nodes (20): bind(), ev(), expand(), walk(), load(), resolve_path(), _Scope, SpecError (+12 more)
-
-### Community 262 - "staff/admin.ts"
-Cohesion: 0.11
-Nodes (28): ChangeSchema, PATCH(), runtime, CreateSchema, GET(), POST(), runtime, Decisions made while building (+20 more)
+Nodes (66): CreateSchema, GET(), POST(), runtime, POST(), runtime, DELETE(), PATCH() (+58 more)
 
 ### Community 263 - "contacts.ts"
-Cohesion: 0.12
-Nodes (27): buildCreateBody(), buildName(), ContactDiff, ContactSweepSummary, ContactSyncResult, diffContact(), findGuestContact(), findMatchingPerson() (+19 more)
+Cohesion: 0.10
+Nodes (31): Acceptance criteria, Blocked by, Slice 05 — Drive connector: resolve URL + browse Shared Drives/folders, What to build, buildCreateBody(), buildName(), ContactDiff, ContactSweepSummary (+23 more)
 
-### Community 264 - "slice-02.check.ts"
-Cohesion: 0.09
-Nodes (21): basic, h, Row, ADR-0024, FLOW_LABELS, FLOW_OPTIONS, canConnect(), inputValuePort() (+13 more)
+### Community 264 - "applyCustomerFilters"
+Cohesion: 0.10
+Nodes (16): 04 — CRM columns on the Customer overview, the filters that use them, and safe search, Acceptance criteria, Customers list, Filters, Goal, Not in this slice, 05 — Saved Segments, shared by Staff, counted live, Acceptance criteria (+8 more)
 
 ### Community 265 - "PRD — Loyalty points"
 Cohesion: 0.10
-Nodes (19): 1. Shop checkout already folds several discounts into one, 3. Refunds already follow decision 7, so they don't change, 4. A return window and a release pattern already exist, 5. A Result Order may have no Customer, 6. Partners are recognised by their login or email, and their own purchases are marked, 7. The daily job and the email ledger exist, 8. The campaign records when each customer was first emailed, 9. The voucher is off and does nothing (+11 more)
+Nodes (19): 1. Shop checkout already folds several discounts into one, 2. Custom pillows cannot take a discount, and should not in v1, 3. Refunds already follow decision 7, so they don't change, 4. A return window and a release pattern already exist, 5. A Result Order may have no Customer, 6. Partners are recognised by their login or email, and their own purchases are marked, 7. The daily job and the email ledger exist, 8. The campaign records when each customer was first emailed (+11 more)
 
 ### Community 266 - "config-upload/index.ts"
 Cohesion: 0.10
 Nodes (31): DELETE(), GET(), POST(), runtime, unauthorized(), uuid, Further Notes, Implementation Decisions (+23 more)
 
 ### Community 267 - "aggregates.ts"
-Cohesion: 0.05
-Nodes (71): attachReentryEdges(), buildConvertedFromRows(), buildJourney(), byOccurredAt(), emptyGraph, fetchConvertedRows(), fetchJourneyRows(), HistoryRow (+63 more)
+Cohesion: 0.02
+Nodes (141): attachReentryEdges(), buildJourney(), buildSectionGraph(), byOccurredAt(), emptyGraph, fetchConvertedRows(), fetchJourneyRows(), HistoryRow (+133 more)
 
 ### Community 268 - "name"
-Cohesion: 0.10
-Nodes (19): Commit author, graphify knowledge graph, mp — agent guide, Acceptance criteria, Blocked by, Decisions made while building, Slice 07 — Staff profiles under logins, What to build (+11 more)
+Cohesion: 0.11
+Nodes (18): Commit author, graphify knowledge graph, mp — agent guide, Acceptance criteria, Blocked by, Decisions made while building, Slice 07 — Staff profiles under logins, What to build (+10 more)
 
 ### Community 269 - "Slice 14 — Expanded node dig-in (replace side panel)"
 Cohesion: 0.29
 Nodes (6): Acceptance criteria, Blocked by, Notes, Proof, Slice 14 — Expanded node dig-in (replace side panel), What to build
 
 ### Community 270 - "csv-import.ts"
-Cohesion: 0.26
-Nodes (10): count(), detectReport(), norm(), ParsedReport, parseReport(), parseReportDate(), PERIOD_DIMENSION, REPORT_LABELS (+2 more)
+Cohesion: 0.24
+Nodes (12): importAiReports(), parseCsv(), count(), detectReport(), norm(), ParsedReport, parseReport(), parseReportDate() (+4 more)
 
 ### Community 271 - "overlays.ts"
 Cohesion: 0.09
@@ -2143,9 +2136,9 @@ Nodes (25): MappingRow, OVERLAY_CATEGORIES, api, bench, configureClient, configu
 Cohesion: 0.18
 Nodes (10): Audit, Checklist, Entry and redirects, Members and invites, Roles matrix, Setup, Slice 12 — Staging QA signoff, Staff profiles (+2 more)
 
-### Community 273 - "campaign-sends.ts"
-Cohesion: 0.12
-Nodes (12): MARKETING_GROUP, campaignSendsAdapter, label(), SendRow, consentAdapter, EventRow, One, customer (+4 more)
+### Community 273 - "campaign-clicks.test.ts"
+Cohesion: 0.33
+Nodes (3): customer, h, Row
 
 ### Community 274 - "Template-Linked Customisation — Vertical Slices (Issues)"
 Cohesion: 0.29
@@ -2155,9 +2148,9 @@ Nodes (6): Dependency graph, HITL notes, Recommended build order, Slices, Templa
 Cohesion: 0.29
 Nodes (6): Acceptance criteria, Blocked by, Mini-audit (page → issue → fix), Proof, Slice 15 — Full Admin Panel mobile UX pass, What to build
 
-### Community 276 - "deformable_transformer.py"
+### Community 276 - "suggest/route.ts"
 Cohesion: 0.11
-Nodes (7): build_deforamble_transformer(), DeformableTransformer, DeformableTransformerDecoderLayer, _get_activation_fn(), _is_power_of_2(), ms_deform_attn_core_pytorch(), MSDeformAttn
+Nodes (26): BOLSTER_SIZES, BolsterSize, bolsterSizeToVariant(), BolsterVariant, detectBolsterSize(), detectPillowKind(), detectPillowSize(), GET() (+18 more)
 
 ### Community 277 - "product_prices"
 Cohesion: 0.60
@@ -2171,9 +2164,9 @@ Nodes (7): customer_preference_events_customer_idx, customer_whatsapp_phone_sent
 Cohesion: 0.60
 Nodes (5): idx_rule_graphs_flow_status, rule_graphs, trg_rule_graphs_updated_at, uq_rule_graphs_draft, uq_rule_graphs_published_version
 
-### Community 280 - "journey-aggregates.test.ts"
-Cohesion: 0.06
-Nodes (31): buildDiveGraph(), dive, edges, empty, laid, nodes, DIVE_ENTRY, DIVE_EXIT (+23 more)
+### Community 280 - "journey/layout.ts"
+Cohesion: 0.11
+Nodes (22): buildDiveGraph(), dive, edges, empty, laid, nodes, DIVE_ENTRY, DIVE_EXIT (+14 more)
 
 ### Community 281 - "0004_mp_maker_configs.sql"
 Cohesion: 0.60
@@ -2184,8 +2177,8 @@ Cohesion: 0.29
 Nodes (6): 1. Affluent Wellness / Pain Sufferers (home hero lead), 2. Tech Neck professionals, 3. Multi-generational families, Copy rules, Marketing personas (canonical), Shared pain pattern: Elusive Sleeper
 
 ### Community 283 - "sources/results.ts"
-Cohesion: 0.13
-Nodes (20): BoundedQuery, newestRows(), AuditRow, Build, buildEntries(), capitalise(), extreme(), labelOf() (+12 more)
+Cohesion: 0.12
+Nodes (21): Build notes, BoundedQuery, newestRows(), AuditRow, Build, buildEntries(), capitalise(), extreme() (+13 more)
 
 ### Community 284 - "Slice 03 — Bilingual overrides: locale resolver + section language switch"
 Cohesion: 0.40
@@ -2195,17 +2188,17 @@ Nodes (4): Acceptance criteria, Blocked by, Slice 03 — Bilingual overrides: lo
 Cohesion: 0.70
 Nodes (4): idx_mp_staff_name_unique, idx_mp_staff_updated_at, mp_staff, trg_mp_staff_updated_at
 
-### Community 286 - "welcome-page.ts"
-Cohesion: 0.16
-Nodes (14): ClaimLinkCustomer, jane, state(), TOKEN, loadWelcomePage(), WelcomeAccount, WelcomeDeps, WelcomePageData (+6 more)
+### Community 286 - "@supabase/supabase-js"
+Cohesion: 0.08
+Nodes (37): checkCampaignReadiness(), What to build, Build notes, token(), CAMPAIGN_UTM_MEDIUM, CAMPAIGN_UTM_SOURCE, CLAIM_TOKEN_BYTES, CLAIM_TOKEN_PARAM (+29 more)
 
-### Community 288 - "Product slide-in section templates"
+### Community 288 - "Slice 17 — Adopt product slide section configs onto Assets (or defer)"
 Cohesion: 0.11
-Nodes (17): What to build, Content preservation checklist (per slide-in), Adding a section, Approved recipes (section order), Content preservation checklist (before merge), Example config row, Hard rules, Page Builder (sub pages) (+9 more)
+Nodes (16): Acceptance criteria, Blocked by, Content parity checklist, Decision, How it works, Proof, Slice 17 — Adopt product slide section configs onto Assets (or defer), What to build (+8 more)
 
-### Community 289 - "partners/index.ts"
-Cohesion: 0.12
-Nodes (21): bySlug, home, html, sampleItems, getAgreementMarkdown(), getPartnersPageContent(), resolveWorkWithUs(), toPlace() (+13 more)
+### Community 289 - "chat-http.ts"
+Cohesion: 0.16
+Nodes (23): CodeSchema, POST(), runtime, POST(), runtime, MessageSchema, POST(), runtime (+15 more)
 
 ### Community 290 - "20260925090000_dimension_overrides.sql"
 Cohesion: 0.60
@@ -2223,9 +2216,9 @@ Nodes (13): Cohort, CohortRow, dayLabel(), MIN_RATE_BASE, monthLabel(), MONTHS, 
 Cohesion: 0.67
 Nodes (3): Extracted Text Content, Key Images and Descriptions, Page: Work With Us
 
-### Community 294 - "reviews/status.ts"
-Cohesion: 0.17
-Nodes (16): dynamic, GET(), runtime, PlacesPollStatus, BUSINESS_PROFILE_ENV, BusinessProfileSetup, checkBusinessProfileSetup(), clip() (+8 more)
+### Community 294 - "followup-rules.ts"
+Cohesion: 0.12
+Nodes (22): FOLLOW_UPS_CHANGED_EVENT, followUpBadge(), FollowUpCounts, calendarDate, CustomerFollowUp, CustomerFollowUpsData, defaultDueOn(), describeDue() (+14 more)
 
 ### Community 295 - "Slice 01 — Glossary: Discovery source in CONTEXT.md"
 Cohesion: 0.33
@@ -2240,16 +2233,16 @@ Cohesion: 0.12
 Nodes (3): public.admin_customer_migration_summary, public.admin_customer_overview, retired_voucher_view_acl
 
 ### Community 299 - "soft-body.ts"
-Cohesion: 0.17
-Nodes (17): Body, distanceToPolygon(), HELD_TETHER, labelSpot(), pointInPolygon(), Pt, ringLength(), sdfCache (+9 more)
+Cohesion: 0.14
+Nodes (21): Body, push(), distanceToPolygon(), HELD_TETHER, labelSpot(), pointInPolygon(), Pt, resample() (+13 more)
 
 ### Community 300 - "02 — The points ledger, the balance, the settings, and Staff adjustments"
 Cohesion: 0.12
-Nodes (14): Acceptance criteria, Blocked by, Slice 02 — Revoke public access to the body-photo table; delete the dead read endpoint, What to build, Acceptance criteria, Blocked by, Slice 10 (HITL) — Sign-off: the whole guest journey, both locales, second-browser refusal, What to build (+6 more)
+Nodes (13): Acceptance criteria, Blocked by, Slice 02 — Revoke public access to the body-photo table; delete the dead read endpoint, What to build, Acceptance criteria, Blocked by, Slice 10 (HITL) — Sign-off: the whole guest journey, both locales, second-browser refusal, What to build (+5 more)
 
-### Community 301 - "fine-drag.ts"
-Cohesion: 0.09
-Nodes (28): 14: Linked views — one position in both views, each following the other's drag live, Acceptance criteria, Goal, Round 3 (Ivan, 8-11-2026): a Neck support nudged to the centre stuck on the side, Round 4 (Ivan, 9-11-2026): autosave, tap the cut to add, fine moves on the top view, Round 5 (Ivan, 9-11-2026): one hold for both views, and a mouse like a finger, Round 7 (Ivan, 9-11-2026): the Neck support inside its own Section, What the audit found (before this slice) (+20 more)
+### Community 301 - "14: Linked views — one position in both views, each following the other's drag live"
+Cohesion: 0.12
+Nodes (13): 14: Linked views — one position in both views, each following the other's drag live, Goal, Round 3 (Ivan, 8-11-2026): a Neck support nudged to the centre stuck on the side, Round 4 (Ivan, 9-11-2026): autosave, tap the cut to add, fine moves on the top view, Round 5 (Ivan, 9-11-2026): one hold for both views, and a mouse like a finger, Round 7 (Ivan, 9-11-2026): the Neck support inside its own Section, What the audit found (before this slice), Dependency graph (+5 more)
 
 ### Community 302 - "Admin Panel mobile audit: spacing, tap targets and tap states — October 2026"
 Cohesion: 0.10
@@ -2264,16 +2257,16 @@ Cohesion: 0.18
 Nodes (14): AA_LARGE_TEXT, AA_NORMAL_TEXT, clampByte(), contrastRatio(), ContrastRegion, decideTextTone(), DEFAULT_COVERAGE, legiblePixels() (+6 more)
 
 ### Community 305 - "milestones/ledger.ts"
-Cohesion: 0.14
-Nodes (30): 09: Money rules that can't be typed around: tax country, self-referral, Add-on quantity, coupon cap, Acceptance criteria, Goal, Scope, The gap, precisely, cumulativeRateBump(), currentTierFor(), ENDOWED_REASON (+22 more)
+Cohesion: 0.19
+Nodes (25): cumulativeRateBump(), currentTierFor(), ENDOWED_REASON, ENDOWED_UNITS, MilestoneRung, milestoneState, nextRungFor(), perksUpTo() (+17 more)
 
 ### Community 306 - "result-stage.ts"
 Cohesion: 0.09
-Nodes (20): 03 — Results queue, Hazards, Out of scope, Owner decisions (2026-11-15), PRD: From a Result to a Customer, so a drop-off enters the CRM funnel, Problem statement, Slices, User stories (+12 more)
+Nodes (20): 01 — Every email finds or creates its Customer, 02 — The Result's Customer panel, 03 — Results queue, 04 — Drafts in the CRM, 05 — Staff follow a Draft up, 06 — Ask the email first on a Staff device, Results to Customer — vertical slices, Problem statement (+12 more)
 
 ### Community 307 - "fulfilment-gate.check.ts"
-Cohesion: 0.12
-Nodes (13): 01 — Glossary and ADR 0018: what PayNow is, and the one flow it cannot serve, Acceptance criteria, ADR 0018 — decisions to record, CONTEXT.md entries, Goal, branchBody, gate, holdStamp (+5 more)
+Cohesion: 0.20
+Nodes (8): branchBody, gate, holdStamp, holdWriter, ROOT, unpaidBranch, webhook, shouldFulfilOrder()
 
 ### Community 308 - "Slice 05 — Admin Panel dock: Home + Logout only on `/settings/*`"
 Cohesion: 0.33
@@ -2289,23 +2282,23 @@ Nodes (7): Dependency graph, Deploying (read before merging), HITL notes, PR gro
 
 ### Community 311 - "customize/route.ts"
 Cohesion: 0.03
-Nodes (96): dynamic, POST(), RecommendSchema, runtime, ApplyRequestSchema, BolsterRecommendRequestSchema, handleApply(), handleApplyBolster() (+88 more)
+Nodes (113): dynamic, POST(), RecommendSchema, runtime, ApplyRequestSchema, BolsterRecommendRequestSchema, handleApply(), handleApplyBolster() (+105 more)
 
-### Community 312 - "points/settings.ts"
-Cohesion: 0.11
-Nodes (23): h, clamp01(), formatMilestones(), MAX_MILESTONES, MilestoneCostRow, milestoneProgress, MilestoneStep, parseMilestones() (+15 more)
+### Community 312 - "points/__tests__/points.test.ts"
+Cohesion: 0.07
+Nodes (39): h, Surfaces, Acceptance criteria, clamp01(), formatMilestones(), MAX_MILESTONES, MilestoneCostRow, milestoneProgress (+31 more)
 
 ### Community 313 - "20261024120000_support_chats.sql"
 Cohesion: 0.26
 Nodes (10): public.support_chat_codes, public.support_chat_messages, public.support_chats, support_chat_codes_created_idx, support_chat_codes_email_idx, support_chat_messages_chat_idx, support_chat_messages_telegram_idx, support_chats_auth_user_idx (+2 more)
 
 ### Community 314 - "rma/create.ts"
-Cohesion: 0.09
-Nodes (24): Acceptance criteria, Blocked by, Slice 02 — RMA schema + eligibility & transition core, What to build, CreatedRma, CreateRmaInput, PlanItemInput, PlannedRmaRows (+16 more)
+Cohesion: 0.18
+Nodes (12): CreatedRma, CreateRmaInput, PlanItemInput, PlannedRmaRows, PlanOrderItem, PlanRmaInput, PlanRmaResult, ADR-0011 (+4 more)
 
-### Community 315 - "authorization-hold/index.ts"
-Cohesion: 0.02
-Nodes (88): h, query(), Row, tick(), Constraints and risks, Knowing it will work before the customer is there, Non-goals, PRD: In-store Counter Payments — take the card at the fitting, not by email (+80 more)
+### Community 315 - "readjustment/checkout.ts"
+Cohesion: 0.03
+Nodes (88): 01 — Glossary and ADR 0018: what PayNow is, and the one flow it cannot serve, Acceptance criteria, ADR 0018 — decisions to record, CONTEXT.md entries, Goal, 03 — Keep PayNow eligible: an SGD guard and a check that protects the two good paths, Acceptance criteria, Already proven — observed 2026-09-12 (+80 more)
 
 ### Community 316 - "editor-drafts.ts"
 Cohesion: 0.21
@@ -2335,9 +2328,9 @@ Nodes (5): Acceptance criteria, Blocked by, Proof, Slice 09 — Staging signoff:
 Cohesion: 0.20
 Nodes (9): basis(), clip_box(), depth_image(), id_image(), main(), rasterize(), section_box_glb(), zone_ids() (+1 more)
 
-### Community 323 - "costings/save/route.ts"
-Cohesion: 0.12
-Nodes (22): POST(), runtime, BOLSTER_VARIANTS, bolsterKey(), BolsterVariant, fetchProductSummaries(), PayloadSchema, pillowKey() (+14 more)
+### Community 323 - "costings"
+Cohesion: 0.18
+Nodes (11): 02 — Service fees in Costings: table, reader, *Costings → Service fees* page, complimentary rule, Acceptance criteria, Goal, Migration — `supabase/migrations/<ts>_service_prices.sql`, Notes, Page — `app/[lang]/settings/costings/services/page.tsx`, Save — extend `app/[lang]/settings/costings/save/route.ts`, Scope (+3 more)
 
 ### Community 324 - "Slice 01 — Domain glossary + ADR 0007"
 Cohesion: 0.33
@@ -2352,16 +2345,16 @@ Cohesion: 0.20
 Nodes (9): Copy/paste template (recommended), Full-screen “page chrome” requirements (use these defaults), Gotchas (things that will bite you), If embedding an external page (iframe), Notes on outer padding / sticky UI, Required component support (already added), Slide-in “full-page” drawer layout (right side), What we implemented (baseline) (+1 more)
 
 ### Community 327 - "import/actions.ts"
-Cohesion: 0.07
-Nodes (51): auditCounts(), DefaultConsentResponse, finishShopifyImport(), NO_BATCH, previewShopifyImportUndo(), StartImportResponse, startShopifyImport(), ADR-0029 (+43 more)
+Cohesion: 0.06
+Nodes (55): applyShopifyImportChunk(), auditCounts(), DefaultConsentResponse, NO_BATCH, StartImportResponse, ADR-0029, ADR-0039, UndoResponse (+47 more)
 
 ### Community 328 - "customer-import/fixture.sql"
 Cohesion: 0.23
 Nodes (13): auth.users, carts, customer_addresses, customers, idx_customers_email, mp_config_responses, mp_staff, orders (+5 more)
 
 ### Community 329 - "answer-lede-coverage.check.ts"
-Cohesion: 0.09
-Nodes (24): Acceptance criteria, Blocked by, Slice 01 — SEO foundation module + URL sweep, What to build, Acceptance criteria, Blocked by, Slice 03 — Product PDP full JSON-LD + review aggregate + seo_answer field, What to build (+16 more)
+Cohesion: 0.18
+Nodes (14): assertEnLede(), assertZhLede(), cjkChars(), componentFiles, enWords(), fillAndAssertProducts(), introHtml, isWeakEn() (+6 more)
 
 ### Community 330 - "Slice 08 — Returns: dashed re-entry + return metrics"
 Cohesion: 0.33
@@ -2379,9 +2372,9 @@ Nodes (5): Acceptance criteria, Blocked by, Done, Slice 10 — Converted sink + 
 Cohesion: 0.33
 Nodes (5): Acceptance criteria, Blocked by, Proof, Slice 11 — Section tags: PDP, configurators, checkout/Result, What to build
 
-### Community 334 - "sources/orders.ts"
-Cohesion: 0.05
-Nodes (29): Acceptance criteria, Apply note, Blocked by, Decision: relabel, not FX, Slice 03 — Unify currency on SGD, What to build, Further Notes, Implementation Decisions (+21 more)
+### Community 334 - "currencies.ts"
+Cohesion: 0.11
+Nodes (14): Acceptance criteria, Apply note, Blocked by, Decision: relabel, not FX, Slice 03 — Unify currency on SGD, What to build, BASE_CURRENCY, CURRENCY_CONFIG (+6 more)
 
 ### Community 335 - "Slice 01 — Rule graph schema + evaluation & validation core"
 Cohesion: 0.33
@@ -2396,12 +2389,12 @@ Cohesion: 0.33
 Nodes (5): Acceptance criteria, Blocked by, Proof (2026-07-19), Slice 05 — Preview recommendation display + assign hint upgrade, What to build
 
 ### Community 338 - "sold-lines.ts"
-Cohesion: 0.11
-Nodes (28): MonthKey, add(), AllocatedLine, allocateOrderRevenue(), breakdown(), BreakdownRow, buildSalesReport(), CostGap (+20 more)
+Cohesion: 0.16
+Nodes (20): MonthKey, add(), AllocatedLine, breakdown(), BreakdownRow, buildSalesReport(), CostGap, emptyTotals() (+12 more)
 
-### Community 339 - "returns.check.ts"
-Cohesion: 0.10
-Nodes (27): buildReentryEdges(), actions, aggregates, card, chrome, cohortNew, cohortRet, { edges: solid } (+19 more)
+### Community 339 - "commissions/index.ts"
+Cohesion: 0.17
+Nodes (21): Build notes, COMMISSION_RELEASE_WINDOW_DAYS, CommissionProductType, CommissionStatus, CommissionTotals, CommissionTotalsRow, effectiveCommissionStatus(), releaseAt() (+13 more)
 
 ### Community 340 - "Technical SEO, AEO, and GEO — Vertical Slices"
 Cohesion: 0.33
@@ -2419,9 +2412,9 @@ Nodes (5): Acceptance criteria, Blocked by, Slice 02 — Filling Templates in Co
 Cohesion: 0.33
 Nodes (5): Acceptance criteria, Blocked by, Slice 04 — Result model + lifecycle + pricing modules, Status, What to build
 
-### Community 344 - "post-delivery-refund.ts"
-Cohesion: 0.29
-Nodes (13): isResultOrderBuildSnapshot(), customerCancelDeniedReason(), customerRefundRequestDeniedReason(), isPostDelivery(), isResultCustomisedOrder(), operatorApproveDeniedReason(), operatorRejectDeniedReason(), OrderItemLike (+5 more)
+### Community 344 - "evaluateEligibility"
+Cohesion: 0.09
+Nodes (21): Overview columns, Acceptance criteria, Blocked by, Slice 02 — RMA schema + eligibility & transition core, What to build, Everything that assumes "line = parcel" learns otherwise, 09 — Staff at the visit, and the customer's way in from their order, Acceptance criteria (+13 more)
 
 ### Community 346 - "Slice 08 — Telegram under RBAC"
 Cohesion: 0.33
@@ -2431,21 +2424,21 @@ Nodes (5): Acceptance criteria, Blocked by, Decisions made while building, Slice
 Cohesion: 0.17
 Nodes (11): Acceptance criteria, Blocked by, How it works, Intentionally left static (slice 17), Migrated — blog featured images (75), Migrated — landing slots (9), Migration log, Proof (+3 more)
 
-### Community 348 - "journey/transitions.ts"
+### Community 348 - "section-surfaces.check.ts"
 Cohesion: 0.05
-Nodes (46): buildSectionGraph(), adminReject, layout, { nodes, edges }, ok, root, tracker, aggregates (+38 more)
+Nodes (37): actions, client, dir, page, sales, salesReport, tabs, ADR-0006 (+29 more)
 
 ### Community 349 - "Slice 10 — Order build snapshot + fulfill wiring"
 Cohesion: 0.33
 Nodes (5): Acceptance criteria, Blocked by, Slice 10 — Order build snapshot + fulfill wiring, Status, What to build
 
-### Community 351 - "partner"
-Cohesion: 0.14
-Nodes (13): partner(), typedPartner(), 01 — Glossary + ADRs: Location, Source clarification, custom booking, Acceptance criteria, Blocked by, Parent, What to build, 03 — Locations admin page (type / address / postal, own studios) (+5 more)
+### Community 351 - "partner-terms.test.ts"
+Cohesion: 0.10
+Nodes (20): draft, FLAT, fullPrice(), h, hold(), partner(), post(), ADR-0034 (+12 more)
 
 ### Community 352 - "seo-actions.ts"
-Cohesion: 0.12
-Nodes (41): addTargetQuery(), fetchAllPages(), getAiAnswers(), getChannelMix(), getCrawlerActivity(), getSearchQueries(), getSearchVisibility(), getSeoAnnotations() (+33 more)
+Cohesion: 0.08
+Nodes (56): addTargetQuery(), fetchAllPages(), getAiAnswers(), getChannelMix(), getCrawlerActivity(), getSearchQueries(), getSearchVisibility(), getSeoAnnotations() (+48 more)
 
 ### Community 353 - "20261024130000_social_inbox.sql"
 Cohesion: 0.36
@@ -2492,8 +2485,8 @@ Cohesion: 0.09
 Nodes (21): Back sleepers: the risk is too much height, Can a pillow cause shoulder pain?, Can the wrong pillow cause neck pain?, Does the pillow filling matter for neck pain?, Frequently asked questions, How can you stop shoulder pain when you sleep?, How do I know if my pillow is too high?, How does Mpillow fit a pillow to your neck? (+13 more)
 
 ### Community 364 - "page-meta.ts"
-Cohesion: 0.13
-Nodes (22): blogSlugFate, MERGED_BLOG_SLUGS, RETIRED_BLOG_SLUGS, BlogHeading, extractFaq(), extractHeadings(), headingId(), clampAtWord() (+14 more)
+Cohesion: 0.17
+Nodes (17): BlogHeading, extractFaq(), extractHeadings(), headingId(), clampAtWord(), dropLeadingLabels(), ENTITIES, markdownToPlainText() (+9 more)
 
 ### Community 365 - "surface-parity.check.ts"
 Cohesion: 0.11
@@ -2503,13 +2496,13 @@ Nodes (18): adr8, banner, BOLSTER_EDITORS, BOLSTER_SURFACES, cells, configurator
 Cohesion: 0.33
 Nodes (6): $135.00 SGD, Extracted Text Content, Key Images and Descriptions, Product: Bolsters, S, SL
 
-### Community 368 - "finish/route.ts"
-Cohesion: 0.06
-Nodes (48): dynamic, FinishSchema, runtime, ADR-0017, ADR-0032, h, params, POST() (+40 more)
+### Community 368 - "shopify/webhook/route.ts"
+Cohesion: 0.17
+Nodes (18): isShopifyOrder(), POST(), runtime, Acceptance criteria, Blocked by, Slice 04 — Webhook writes mirror (paid + refunds), Status, What to build (+10 more)
 
 ### Community 369 - "fitting-import/apply.ts"
-Cohesion: 0.05
-Nodes (82): auditCounts(), NO_BATCH, previewFittingImport(), StartImportResponse, ADR-0042, UndoResponse, loadFittingImportHistory(), ADR-0042 (+74 more)
+Cohesion: 0.04
+Nodes (87): applyFittingImportChunk(), auditCounts(), NO_BATCH, previewFittingImport(), StartImportResponse, ADR-0042, UndoResponse, loadFittingImportHistory() (+79 more)
 
 ### Community 370 - "Scope"
 Cohesion: 0.18
@@ -2521,7 +2514,7 @@ Nodes (4): Acceptance criteria, Slice 06 — Immediate re-resolve on mapping + C
 
 ### Community 372 - "results"
 Cohesion: 0.03
-Nodes (61): Decisions, Links, Non-goals, PRD — Appointments: bookable Locations, Location legend, chip redesign, weekly availability, Problem / user stories, PRD — Appointments: bookable Locations, Location legend, chip redesign, weekly availability, 03 — One timeline on the Customer detail, merged when it is read, Acceptance criteria (+53 more)
+Nodes (63): 03 — One timeline on the Customer detail, merged when it is read, Acceptance criteria, Adapters in this slice, Admin Panel, Goal, 14 — Telegram updates: four types, each with its own switch, Acceptance criteria, Admin Panel (+55 more)
 
 ### Community 373 - "Analytics DB channel facts — Vertical Slices (Issues)"
 Cohesion: 0.40
@@ -2532,8 +2525,8 @@ Cohesion: 0.12
 Nodes (14): CRM_TELEGRAM_LAST_SENT_KEY, CRM_TELEGRAM_UPDATES_KEY, CUSTOMERS, Db, FOLLOW_UPS, h, MONDAY, NEXT_MONDAY (+6 more)
 
 ### Community 377 - "Preview: see what you changed"
-Cohesion: 0.12
-Nodes (13): Adding sample data, Every time, Options, Preview: see what you changed, The reminder at the end of a turn, What is real and what is not, When something goes wrong, When the fake database has nothing (+5 more)
+Cohesion: 0.25
+Nodes (7): Adding sample data, Every time, Options, Preview: see what you changed, The reminder at the end of a turn, When something goes wrong, When the fake database has nothing
 
 ### Community 378 - "Slice 05 — Pill overlay on entries + retire Sheet (kills the "dupe")"
 Cohesion: 0.40
@@ -2544,8 +2537,8 @@ Cohesion: 0.40
 Nodes (4): Acceptance criteria, Blocked by, Slice 06 — Redesign visual + real-device sign-off, What to review
 
 ### Community 380 - "csv.ts"
-Cohesion: 0.10
-Nodes (19): 02 — Import tables, and an Admin Panel upload that previews and never writes, Acceptance criteria, Build notes, Goal, Normalisation rules, Permission, Plan rules (`planCustomerRow`), Pure modules (`lib/customer-migration/`) (+11 more)
+Cohesion: 0.22
+Nodes (6): csvCell(), RFC-4180, FORM_HEADER, formCsv(), Header, SAMPLE_ROW
 
 ### Community 381 - "Blog content audit — consolidation map"
 Cohesion: 0.29
@@ -2565,27 +2558,27 @@ Nodes (4): Acceptance criteria, Blocked by, Slice 03 — Migrate legacy BOM fill
 
 ### Community 385 - "discovery-source/index.ts"
 Cohesion: 0.10
-Nodes (42): dynamic, GET(), runtime, activeDiscoverySourceOptions(), archiveDiscoverySourceOption(), assertCatalogAllowsSave(), findDiscoverySourceOption(), isPlainObject() (+34 more)
+Nodes (41): dynamic, GET(), runtime, activeDiscoverySourceOptions(), archiveDiscoverySourceOption(), assertCatalogAllowsSave(), findDiscoverySourceOption(), isPlainObject() (+33 more)
 
 ### Community 386 - "20261031162653_campaign_results.sql"
 Cohesion: 0.14
 Nodes (7): public.claim_marketing_campaign_send(), public.customer_campaign_wave_stats, public.email_campaign_send_outcomes, public.email_campaign_stage_results, public.email_campaign_stats, public.marketing_campaign_blocker(), public.marketing_campaign_candidates
 
 ### Community 387 - "review-request-job.test.ts"
-Cohesion: 0.06
-Nodes (30): CHECKUP_TEMPLATE_LIKE, BOOKED, CheckupWindow, countCheckupSends(), SentRow, summariseCheckupSends(), run(), admin() (+22 more)
+Cohesion: 0.13
+Nodes (11): run(), admin(), ENV_KEYS, h, NOW, order(), premiumLine(), Row (+3 more)
 
 ### Community 388 - "Slice 01 — Domain glossary: Sign in / Admin Panel / Profile / Staff / Customer"
 Cohesion: 0.40
 Nodes (4): Acceptance criteria, Blocked by, Slice 01 — Domain glossary: Sign in / Admin Panel / Profile / Staff / Customer, What to build
 
-### Community 389 - "channel-mix.ts"
-Cohesion: 0.09
-Nodes (24): AI_ASSISTANTS, AI_UTM_NAMES, aiAssistantForHost(), APP_PLATFORM, Channel, ChannelResult, classifyVisit(), hostMatches() (+16 more)
+### Community 389 - "flow-variant.ts"
+Cohesion: 0.11
+Nodes (15): Acceptance criteria, Blocked by, Slice 05 — Configurator carries the token and starts a fresh session when refused, What to build, BASIC_STEPS, FULL_STEPS, MpConfigVariant, NECK_STEPS (+7 more)
 
-### Community 390 - "test_electrical.py"
-Cohesion: 0.42
-Nodes (8): assert_routes(), check(), fake_spec(), test_checks(), test_plan(), test_projection(), test_routes(), test_text()
+### Community 390 - "mpillow-office/tools/spec.py"
+Cohesion: 0.12
+Nodes (16): bind(), ev(), expand(), walk(), load(), resolve_path(), _Scope, SpecError (+8 more)
 
 ### Community 391 - "Slice 01 — Hero + Affluent Pain home stack"
 Cohesion: 0.40
@@ -2603,9 +2596,9 @@ Nodes (4): Acceptance criteria, Blocked by, Slice 03 — Mbolster Families weave
 Cohesion: 0.40
 Nodes (4): Acceptance criteria, Blocked by, Slice 04 — Premium/Basic slide-in + mp-config polish, What to build
 
-### Community 395 - "tax.ts"
-Cohesion: 0.16
-Nodes (16): computeOrderTotal(), DEFAULT_TAX_RULES, getActiveTaxRules(), resolveTaxRule(), round2(), rowToRule(), SG_GST_RULE, TaxInput (+8 more)
+### Community 395 - "contact-links.ts"
+Cohesion: 0.22
+Nodes (16): STAFF_MAIL_CC, STAFF_MAILBOX, CONTACT_DEVICE_NAMES, contactDevice, emailLink, EmailMessage, LINK_TEXT_MAX, linkText() (+8 more)
 
 ### Community 396 - "Slice 06 — Page FAQ + Partners Local Ambassador copy"
 Cohesion: 0.40
@@ -2677,7 +2670,7 @@ Nodes (3): idx_mp_config_responses_customer_email, idx_mp_config_responses_custo
 
 ### Community 413 - "readjustment/eligibility.ts"
 Cohesion: 0.11
-Nodes (21): 06 — Re-adjustment core: `readjustment_bookings`, `evaluateReadjustment()`, the purchase loader, Acceptance criteria, Goal, 11 — *(optional)* One complimentary re-adjustment for Migrated customers, Acceptance criteria, Goal, Scope, Why it needs its own grant (+13 more)
+Nodes (19): 06 — Re-adjustment core: `readjustment_bookings`, `evaluateReadjustment()`, the purchase loader, Acceptance criteria, Goal, 11 — *(optional)* One complimentary re-adjustment for Migrated customers, Acceptance criteria, Goal, Why it needs its own grant, addDays() (+11 more)
 
 ### Community 414 - "Slice 03 — Manual device QA sign-off"
 Cohesion: 0.40
@@ -2699,13 +2692,13 @@ Nodes (4): Acceptance criteria, Blocked by, Slice 05 — Stock-out gating end to
 Cohesion: 0.40
 Nodes (4): Acceptance criteria, Blocked by, Slice 06 — Fix discount leak + adopt Stripe Tax, What to build
 
-### Community 419 - "timeline/types.ts"
-Cohesion: 0.16
-Nodes (13): permissionForHref(), linkFor(), TIMELINE_PAGE_SIZE, TimelinePageResult, customer, ShownTimelineEntry, TimelineCursor, TimelineCustomer (+5 more)
+### Community 419 - "createShowroomScene"
+Cohesion: 0.17
+Nodes (14): createShowroomScene(), apply(), frame(), glow(), homePose(), info(), mesh(), resetView() (+6 more)
 
-### Community 420 - "withLocale"
-Cohesion: 0.04
-Nodes (91): BodySchema, POST(), runtime, h, dynamic, field(), GET(), pageUrl() (+83 more)
+### Community 420 - "isSupportedLocale"
+Cohesion: 0.05
+Nodes (54): 08 — Clicks and unsubscribes, tied to the campaign that caused them, Acceptance criteria, As built (2026-10-31), Goal, What to build, BY_BOT, classifyCrawler(), Crawler (+46 more)
 
 ### Community 421 - "Slice 09 — Cost-to-sale traceability (realized margin)"
 Cohesion: 0.40
@@ -2749,7 +2742,7 @@ Nodes (4): Audit (2026-07-10), Demo (view source), OPS — Answer lede coverage 
 
 ### Community 432 - "email-campaigns/content.ts"
 Cohesion: 0.02
-Nodes (131): draftRequest(), campaignVariables(), contentRuns(), paragraphsOf(), push(), TEXT_VARIABLES, PARAGRAPHS, h (+123 more)
+Nodes (142): campaignVariables(), contentRuns(), paragraphsOf(), push(), richTextOf(), TEXT_VARIABLES, PARAGRAPHS, bodyLineParts() (+134 more)
 
 ### Community 433 - "02-otp-code-signin.md"
 Cohesion: 0.40
@@ -2768,8 +2761,8 @@ Cohesion: 0.40
 Nodes (4): Acceptance criteria, Blocked by, Parent, What to build
 
 ### Community 437 - "stripe/webhook/route.ts"
-Cohesion: 0.05
-Nodes (56): abandonPendingOrder(), clawbackRefundPoints(), CONFIRMABLE_STATUSES, CriticalWebhookError, flagOrder(), orderIdForIntent(), pointsWereReleased(), POST() (+48 more)
+Cohesion: 0.04
+Nodes (78): ACCEPT_COLUMNS, BodySchema, customerEmailOf(), dynamic, POST(), runtime, ADR-0007, ADR-0016 (+70 more)
 
 ### Community 438 - "07-partner-assisted-customisation.md"
 Cohesion: 0.40
@@ -2785,7 +2778,7 @@ Nodes (4): Acceptance criteria, Blocked by, Parent, What to build
 
 ### Community 441 - "ledger.test.ts"
 Cohesion: 0.17
-Nodes (14): Partner portal, CommissionItemInput, adminFor(), basicPillow(), bolster(), create(), DEFAULTS, legacyPremium() (+6 more)
+Nodes (14): CommissionItemInput, adminFor(), basicPillow(), bolster(), create(), DEFAULTS, legacyPremium(), partnerRow() (+6 more)
 
 ### Community 443 - "12-partner-self-purchase.md"
 Cohesion: 0.40
@@ -2796,16 +2789,16 @@ Cohesion: 0.40
 Nodes (4): Acceptance criteria, Blocked by, Parent, What to build
 
 ### Community 446 - "locations/index.ts"
-Cohesion: 0.11
-Nodes (25): dynamic, GET(), runtime, branchesByParent(), BranchFields, BranchInput, BranchSavePlan, formatLocationAddress() (+17 more)
+Cohesion: 0.04
+Nodes (68): dynamic, GET(), runtime, BenefitCardSchema, GET(), PATCH(), PatchSchema, runtime (+60 more)
 
 ### Community 447 - "17-launch-hitl.md"
 Cohesion: 0.40
 Nodes (4): Acceptance criteria, Blocked by, Parent, What to build
 
 ### Community 448 - "customer-pillow/load.ts"
-Cohesion: 0.16
-Nodes (23): BoughtPillow, boughtPillows(), num(), PillowOrderItem, pillowOwnership, PillowPurchaseLine, placementRow(), placementRows() (+15 more)
+Cohesion: 0.07
+Nodes (54): BoughtPillow, boughtPillows(), num(), PillowOrderItem, pillowOwnership, PillowPurchaseLine, placementRow(), placementRows() (+46 more)
 
 ### Community 449 - "0023_mp_config_responses.sql"
 Cohesion: 0.83
@@ -2827,9 +2820,9 @@ Nodes (4): Acceptance criteria, Blocked by, Slice 13 — Staging E2E signoff, Wh
 Cohesion: 0.40
 Nodes (4): Dependency graph, How to work a slice, Prospect journey analytics — Vertical Slices (Issues), Slices
 
-### Community 455 - "points/__tests__/points.test.ts"
-Cohesion: 0.11
-Nodes (38): DISCOUNTS, months(), percent(), pointsGuideSections(), pointsStatusLine(), sgDateTime(), ADR-0030, worth() (+30 more)
+### Community 455 - "spend.ts"
+Cohesion: 0.09
+Nodes (35): worth(), claimBonusOffer, ADR-0030, orderEarnLine(), sgDate(), AllowanceInput, formatPointsUsed(), POINTS_ACCOUNT_ERROR (+27 more)
 
 ### Community 458 - "lifecycle-summary.ts"
 Cohesion: 0.12
@@ -2924,8 +2917,8 @@ Cohesion: 0.40
 Nodes (4): Acceptance criteria, Blocked by, Slice 13 — Mbolster: own spatial schema + assist + x-ray, What to build
 
 ### Community 486 - "sales-report.ts"
-Cohesion: 0.13
-Nodes (23): AdminClient, ChargeRow, itemLabel(), ItemRow, lengthLabel(), LENGTHS, loadItems(), loadSoldOrders() (+15 more)
+Cohesion: 0.16
+Nodes (17): AdminClient, ChargeRow, itemLabel(), ItemRow, lengthLabel(), LENGTHS, loadItems(), loadSoldOrders() (+9 more)
 
 ### Community 488 - "10 — ✨ Refine: subject-line ideas, a preview line, and rewriting one block"
 Cohesion: 0.33
@@ -2991,9 +2984,9 @@ Nodes (4): Acceptance criteria, Blocked by, Slice 08 — Staging E2E signoff che
 Cohesion: 0.40
 Nodes (4): Acceptance criteria, Blocked by, Slice 04 — Copy-fit gate: wire the existing validator to the write path + live meters, What to build
 
-### Community 513 - "hold/route.ts"
+### Community 513 - "shop/checkout/route.ts"
 Cohesion: 0.02
-Nodes (150): CheckCodeSchema, CustomisationContextSchema, NoOrderContextSchema, POST(), runtime, ShopContextSchema, ADR-0033, ADR-0034 (+142 more)
+Nodes (180): CheckCodeSchema, CustomisationContextSchema, NoOrderContextSchema, POST(), runtime, ShopContextSchema, ADR-0033, ADR-0034 (+172 more)
 
 ### Community 514 - "20261031152709_campaign_clicks_and_unsubscribes.sql"
 Cohesion: 0.18
@@ -3021,15 +3014,15 @@ Nodes (3): How to sign off, Slice 16 status, Staging device QA — UX polish + P
 
 ### Community 524 - "types/landing-sections.ts"
 Cohesion: 0.05
-Nodes (44): badImage, editor, idRoute, listRoute, reorder, reorderCode, richText, ROOT (+36 more)
+Nodes (44): DEFAULT_SECTIONS_COUNT, badImage, editor, idRoute, listRoute, reorder, reorderCode, richText (+36 more)
 
 ### Community 525 - "public.customer_import_undo_plan"
 Cohesion: 0.17
 Nodes (3): public.customer_import_undo_plan(), public.set_marketing_email(), public.subscribe_migrated_customers()
 
-### Community 526 - "admin-refund.ts"
-Cohesion: 0.14
-Nodes (20): BodySchema, POST(), runtime, IntentBalance, lineRefundAmount(), refundableAmount(), refundIdempotencyKey(), RefundLine (+12 more)
+### Community 526 - "refund/route.ts"
+Cohesion: 0.06
+Nodes (49): POST(), runtime, POST(), money(), OrderLine, paymentIntentsOf(), POST(), RefundSchema (+41 more)
 
 ### Community 527 - "google-review-links-guard.test.ts"
 Cohesion: 0.33
@@ -3056,8 +3049,8 @@ Cohesion: 0.14
 Nodes (12): Acceptance criteria, Blocked by, Slice 09 — Costings as-of-now on-hand KPI cards, Status, What to build, empty, fixture, underwater (+4 more)
 
 ### Community 533 - "email/index.ts"
-Cohesion: 0.03
-Nodes (85): 07 — Marketing consent with provenance, and one-click unsubscribe, Acceptance criteria, Admin Panel, Build notes, Goal, Privacy policy, Schema, Transport (+77 more)
+Cohesion: 0.06
+Nodes (47): CONTACT_CC, getSupportInbox(), uniqueAddresses(), sampleOrder(), sampleOrderWithPoints(), buildOrderEmailData(), confirmationPoints(), dispatchOrderEmail() (+39 more)
 
 ### Community 534 - "google-reviews-routes.test.ts"
 Cohesion: 0.18
@@ -3069,7 +3062,7 @@ Nodes (8): create(), h, Json, list(), patch(), remove(), req(), valid
 
 ### Community 536 - "PRD-campaign-email-editor/issues/README.md"
 Cohesion: 0.09
-Nodes (17): 03 — Typed blocks end to end: saved, previewed, tested and sent, Acceptance criteria, Goal, Verify, 09 — ✨ Generate: Claude writes the email from its subject, inside the editor, Acceptance criteria, Goal, Verify (+9 more)
+Nodes (17): 02 — The words and the decision: glossary entries and ADR 0036, Acceptance criteria, Goal, What to write, 09 — ✨ Generate: Claude writes the email from its subject, inside the editor, Acceptance criteria, Goal, Verify (+9 more)
 
 ### Community 537 - "Supabase auth email templates"
 Cohesion: 0.18
@@ -3083,45 +3076,45 @@ Nodes (4): Article: Which Thief Steals More Than Just Your Wealth, Extracted Tex
 Cohesion: 0.50
 Nodes (4): Blog: 3 Min Neck Pain Relief Stretches, C, Extracted Text Content, Key Images and Descriptions
 
-### Community 540 - "17 — ✨ Translate to Chinese: a 中文 version for customers who use the site in Chinese"
-Cohesion: 0.33
-Nodes (5): 17 — ✨ Translate to Chinese: a 中文 version for customers who use the site in Chinese, Acceptance criteria, Goal, Verify, What to build
+### Community 540 - "pages.ts"
+Cohesion: 0.18
+Nodes (11): ambassadorsSlideSections, MBOLSTER_GALLERY, mbolsterSlideSections, premiumMpillowSlideSections, sizeMattersSlideSections, ProductSlideSectionConfig, SLIDE_IN_PAGE_KEYS, SLIDE_IN_PAGES (+3 more)
 
 ### Community 541 - "04 — The editor: drag blocks into the email, see the real email beside it, one shared component"
 Cohesion: 0.25
 Nodes (7): 04 — The editor: drag blocks into the email, see the real email beside it, one shared component, Acceptance criteria, Goal, Shared parts, in `components/block-editor/` (PRD decision 1), The campaign page, Verify, What to build
 
 ### Community 542 - "schema.mjs"
-Cohesion: 0.26
-Nodes (11): parseCondition(), parseLogic(), parseQuery(), unquote(), balanced(), defaultOf(), emptyReturn(), NAME (+3 more)
+Cohesion: 0.29
+Nodes (10): parseCondition(), parseLogic(), parseQuery(), balanced(), defaultOf(), emptyReturn(), NAME, readSchema() (+2 more)
 
 ### Community 543 - "The parts"
 Cohesion: 0.09
 Nodes (22): 10. Aftercare switches and WhatsApp (slice 13), 11. Telegram updates (slice 14), 1. Staff notes customers cannot read (slice 02), 2. One timeline (slice 03), 3. Aftercare messages (slices 07, 08), by email and WhatsApp, 4. Saved segments (slices 04, 05), 5. Email marketing: a hand-off, not a build here, 6. Follow-ups (slice 06) (+14 more)
 
-### Community 544 - "@supabase/ssr"
-Cohesion: 0.22
-Nodes (6): supabaseAnonKey, supabaseUrl, supabaseAnonKey, supabaseClient, supabaseUrl, @supabase/ssr
+### Community 544 - "chat-telegram.ts"
+Cohesion: 0.23
+Nodes (15): chatIdForTelegramMessage(), emailTranscriptIfNew(), isCustomerPresent(), isLatestStaffMessage(), loadChat(), renderStaffReplyOutcome(), readMessages(), recordStaffReply() (+7 more)
 
 ### Community 545 - "customers"
 Cohesion: 0.03
-Nodes (69): 06 — The scorecard: is the loop working?, Acceptance criteria, As built so far (2026-11-01): the headline, Goal, What to build, 10 — A view-only Customers permission, Acceptance criteria, Goal (+61 more)
+Nodes (71): 06 — The scorecard: is the loop working?, Acceptance criteria, As built so far (2026-11-01): the headline, Goal, What to build, 10 — A view-only Customers permission, Acceptance criteria, Goal (+63 more)
 
-### Community 546 - "coupons/[id]/route.ts"
-Cohesion: 0.13
-Nodes (18): DELETE(), GET(), PATCH(), runtime, ADR-0033, UpdateCouponSchema, CreateCouponSchema, GET() (+10 more)
+### Community 546 - "referrals/index.ts"
+Cohesion: 0.06
+Nodes (46): draft, FLAT, h, partnerTerms, ADR-0033, DELETE(), GET(), PATCH() (+38 more)
 
-### Community 547 - "plan-to-3d/tools/plan_check.py"
-Cohesion: 0.18
-Nodes (13): breakdown(), calibration(), check(), draw_poly(), footprint(), load_drawing(), main(), overlay() (+5 more)
+### Community 547 - "fine-drag.ts"
+Cohesion: 0.24
+Nodes (14): BRISK_SPEED, CATCH_UP, CREEP_SPEED, drawingScale(), FINE_GAIN, FineDrag, fineGain(), holdSnap() (+6 more)
 
 ### Community 548 - "package.json"
 Cohesion: 0.03
-Nodes (78): eslintConfig, name, packageManager, private, version, class-variance-authority, d3-hierarchy, date-fns (+70 more)
+Nodes (76): name, packageManager, private, version, class-variance-authority, d3-hierarchy, date-fns, @dnd-kit/dom (+68 more)
 
 ### Community 549 - "countries.ts"
-Cohesion: 0.06
-Nodes (43): ShippingAddressSchema, GET(), runtime, Consequences, Decision, The store delivers to the countries its shipping methods list, checked against live courier coverage, BY_CODE, Country (+35 more)
+Cohesion: 0.07
+Nodes (42): ShippingAddressSchema, Consequences, Decision, The store delivers to the countries its shipping methods list, checked against live courier coverage, BY_CODE, COUNTRIES, Country, countryName() (+34 more)
 
 ### Community 550 - "20261020121000_customer_claim_links.sql"
 Cohesion: 0.28
@@ -3231,9 +3224,9 @@ Nodes (4): Acceptance criteria, Blocked by, Slice 08 — Publish history: snapsh
 Cohesion: 0.17
 Nodes (11): 0. Check the machine, 2. Calibrate from the dimension chains, 3. Read the walls, 4. Zones, 5. Check, and fix until clean, 5b. Electrical: the DB first, then the points, 6. Grill the user, 7. Build and report (+3 more)
 
-### Community 578 - "crawler-activity.ts"
-Cohesion: 0.15
-Nodes (17): BY_BOT, classifyCrawler(), Crawler, crawlerByName(), crawlerPathGroup(), CrawlerPurpose, CRAWLERS, recordCrawlerHit() (+9 more)
+### Community 578 - "sizing-photos.ts"
+Cohesion: 0.14
+Nodes (8): h, PhotoScreening, LABEL, RETRY, SizingPhotoRow, TelegramSizingPhotos, ADR-0047, ADR-0047
 
 ### Community 579 - "Slice 10 — Sign-off: real device, both locales, production publish"
 Cohesion: 0.40
@@ -3244,8 +3237,8 @@ Cohesion: 0.06
 Nodes (26): callers, goodsRuleFiles, MUST_PRICE_SERVICES_THROUGH, MUST_PRICE_THROUGH, PRICE_TABLE_READERS, quoteCallers, readers, ROOT (+18 more)
 
 ### Community 581 - "ref_node_fs"
-Cohesion: 0.03
-Nodes (59): h, POINTS_ON, ADR-0030, dialog, source, actions, client, dir (+51 more)
+Cohesion: 0.02
+Nodes (88): h, POINTS_ON, ADR-0030, OPEN_BY_DESIGN, ROOT, routeFiles(), dialog, source (+80 more)
 
 ### Community 583 - "UI Debug Agent (Senior Frontend Manager + Senior QA Designer Manager)"
 Cohesion: 0.25
@@ -3268,16 +3261,16 @@ Cohesion: 0.67
 Nodes (3): Extracted Text Content, Key Images and Descriptions, Page: Pillow Assembly Guide
 
 ### Community 588 - "createSettle"
-Cohesion: 0.23
-Nodes (18): createSettle(), aabb(), area(), areaOf(), buildGrid(), collide(), consider(), dist() (+10 more)
+Cohesion: 0.26
+Nodes (16): createSettle(), aabb(), area(), areaOf(), buildGrid(), collide(), consider(), dist() (+8 more)
 
 ### Community 590 - "Page: About Mellow Life Pte Ltd"
 Cohesion: 0.67
 Nodes (3): Extracted Text Content, Key Images and Descriptions, Page: About Mellow Life Pte Ltd
 
 ### Community 591 - "PRD-customer-crm/issues/README.md"
-Cohesion: 0.04
-Nodes (37): 01 — Glossary and ADR 0028: what the CRM is made of, Acceptance criteria, ADR 0028 — decisions to record, Build notes, CONTEXT.md entries, Goal, 02 — Staff notes customers cannot read, and closing the live exposure, Acceptance criteria (+29 more)
+Cohesion: 0.05
+Nodes (28): 01 — Glossary and ADR 0028: what the CRM is made of, Acceptance criteria, ADR 0028 — decisions to record, Build notes, CONTEXT.md entries, Goal, 02 — Staff notes customers cannot read, and closing the live exposure, Acceptance criteria (+20 more)
 
 ### Community 600 - "PRD: Dock + Unified Sign In"
 Cohesion: 0.13
@@ -3296,12 +3289,12 @@ Cohesion: 0.29
 Nodes (6): Checklist, Fixes found during signoff, How to re-run, Matrix (2026-07-10), Notes, OPS — Staging signoff (Slice 09)
 
 ### Community 605 - "money-ledger.ts"
-Cohesion: 0.11
-Nodes (22): addEntry(), LedgerEntry, ledgerReconciles(), LedgerType, MoneyState, MoneyStatus, RecordOpts, round2() (+14 more)
+Cohesion: 0.14
+Nodes (18): addEntry(), LedgerEntry, ledgerReconciles(), LedgerType, MoneyState, MoneyStatus, RecordOpts, round2() (+10 more)
 
 ### Community 607 - "locations-booking-prd.md"
-Cohesion: 0.09
-Nodes (17): 04 — Result Location column, Acceptance criteria, Blocked by, Parent, What to build, 06 — Review SLA relocation to /settings/general, Acceptance criteria, Blocked by (+9 more)
+Cohesion: 0.07
+Nodes (21): 02 — Additive `locations` columns on `partners` + lib, Acceptance criteria, Blocked by, Parent, 04 — Result Location column, Acceptance criteria, Blocked by, Parent (+13 more)
 
 ### Community 608 - "PRD — PayNow at checkout"
 Cohesion: 0.17
@@ -3328,12 +3321,12 @@ Cohesion: 0.09
 Nodes (14): idx_bolster_bom_lines_item, idx_bom_lines_item, idx_bom_template_lines_item, idx_customers_created_at, idx_customers_email_trgm, idx_inventory_transactions_item, idx_media_assets_name_trgm, idx_orders_order_number_trgm (+6 more)
 
 ### Community 617 - "scrape-blogs.mjs"
-Cohesion: 0.27
+Cohesion: 0.24
 Nodes (9): cheerio, turndown, downloadImage(), extractBlogData(), IMAGE_DIR, main(), OUTPUT_DIR, scrapePage() (+1 more)
 
-### Community 618 - "customer-pillow/view.ts"
-Cohesion: 0.14
-Nodes (17): Decisions, PillowFittingAnswers, loadOwnPillow(), ownPillowView(), ADR-0042, CustomerPillowLinkInput, CustomerPillowReadjustInput, CustomerPillowResult (+9 more)
+### Community 618 - "lifecycle-stage.check.ts"
+Cohesion: 0.12
+Nodes (24): Decisions, cid(), daysAgo(), deliveredDaysAgo(), factsOf(), filterQuery(), FIXTURE, FixtureBooking (+16 more)
 
 ### Community 619 - "mpillow-office/tools/electrical.py"
 Cohesion: 0.05
@@ -3351,13 +3344,13 @@ Nodes (3): public.admin_customer_migration_summary, public.admin_customer_overvi
 Cohesion: 0.18
 Nodes (4): public.claim_marketing_campaign_send(), public.marketing_campaign_blocker(), public.marketing_campaign_candidates, public.marketing_recent()
 
-### Community 624 - "partner-upload/index.ts"
-Cohesion: 0.26
-Nodes (9): POST(), runtime, assertLogoAllowed(), LogoRefusedError, savePartnerLogo(), LOGO_ALLOWED_MIME, LOGO_GUIDELINES, LOGO_MAX_BYTES (+1 more)
+### Community 624 - "reviews/__tests__/route.test.ts"
+Cohesion: 0.13
+Nodes (5): h, h, Row, h, h
 
-### Community 625 - "ref_node_path"
-Cohesion: 0.10
-Nodes (17): DIR, nameKey(), buildCases(), CASES_PATH, NAMES, ADR-0042, body, half1 (+9 more)
+### Community 625 - "gen-silhouette-master.mjs"
+Cohesion: 0.18
+Nodes (11): body, half1, half2, length, OUT, pts, ring, segDist() (+3 more)
 
 ### Community 626 - "GA4 setup runbook — custom.mpillow.com"
 Cohesion: 0.25
@@ -3365,15 +3358,15 @@ Nodes (7): 1. Create the property (Google Analytics UI, ~10 min), 2. Property se
 
 ### Community 627 - "inventory/actions.ts"
 Cohesion: 0.05
-Nodes (57): addInventoryItem(), AddItemSchema, buildShopifyUnmappedVariants(), CategoryEnum, COMPOSED_PRODUCT_SLUGS, ComposedImageSchema, ComposedProductSlug, DeleteItemSchema (+49 more)
+Nodes (50): addInventoryItem(), AddItemSchema, buildShopifyUnmappedVariants(), CategoryEnum, COMPOSED_PRODUCT_SLUGS, ComposedImageSchema, ComposedProductSlug, DeleteItemSchema (+42 more)
 
-### Community 628 - "20261021120000_points_ledger.sql"
-Cohesion: 0.08
-Nodes (22): site_settings, public.campaign_service_notice_enabled(), points_ledger_customer_idx, points_ledger_one_claim_bonus, points_ledger_one_per_order, points_ledger_one_per_refund, public.is_partner_customer(), public.points_balance() (+14 more)
+### Community 628 - "site_settings"
+Cohesion: 0.12
+Nodes (13): site_settings, public.campaign_service_notice_enabled(), public.points_settings(), points_ledger_one_per_milestone, public.admin_points_summary, public.grant_milestone_bonuses_for(), public.points_milestone_progress, public.points_milestones() (+5 more)
 
-### Community 629 - "match.ts"
-Cohesion: 0.18
-Nodes (16): fittingNeck(), FittingPillowAnswers, fittingSize(), FittingTemplateMatch, fittingTypeCode(), MatchableTemplate, matchFittingTemplate(), sizeDistance() (+8 more)
+### Community 629 - "PRD — Photo measurements: the four measurements read from Sizing photos, tested against Staff's tape first"
+Cohesion: 0.14
+Nodes (14): Cost, How a photo becomes four measurements, Not in scope, Open question for the owner, Owner decisions, PRD — Photo measurements: the four measurements read from Sizing photos, tested against Staff's tape first, Problem statement, Risks (+6 more)
 
 ### Community 630 - "Customer lifecycle and success metrics"
 Cohesion: 0.14
@@ -3401,11 +3394,11 @@ Nodes (6): Build order, Dependency graph, Guest Result Ownership — Vertical Sl
 
 ### Community 637 - "orders"
 Cohesion: 0.04
-Nodes (47): orders(), Acceptance criteria, Blocked by, Slice 01 — Domain glossary + ADR 0006, Status, What to build, 02 — Hand-offs: every page in the loop links to the next, Acceptance criteria (+39 more)
+Nodes (48): orders(), Acceptance criteria, Blocked by, Slice 01 — Domain glossary + ADR 0006, Status, What to build, 1. Staff notes, tags and order notes are readable by the customer, 2. The history exists, spread across tables, and the detail page shows a fraction of it (+40 more)
 
 ### Community 638 - "states.ts"
 Cohesion: 0.12
-Nodes (15): COUNTRIES, needsState(), STATE_COUNTRIES, AU, CA_LETTER, CN, MX, MY (+7 more)
+Nodes (15): needsState(), STATE_COUNTRIES, AU, CA_LETTER, CN, destinationState(), MX, MY (+7 more)
 
 ### Community 640 - "14 — Variables in Email templates: the shared text input, `{order_number}` dragged in as a chip"
 Cohesion: 0.29
@@ -3415,29 +3408,29 @@ Nodes (6): isLong(), 14 — Variables in Email templates: the shared text input,
 Cohesion: 0.18
 Nodes (10): 1. Apply the migration, 2. Create the Easyship account and tokens, 3. Set the environment variables (Vercel → Project → Settings → Environment Variables), 4. Register the webhook, 5. Fill in Settings → Shipping → Couriers, 6. Turn methods live, 7. Ship worldwide (ADR 0031), 8. Labels (sandbox first) (+2 more)
 
-### Community 642 - "units.ts"
-Cohesion: 0.26
-Nodes (14): client, displayHeight(), heightInchesRoundTrip(), HeightUnit, normalizeHeightDraft(), mp, displayMeasurement(), MeasurementUnit (+6 more)
+### Community 642 - "Mpillow (mp)"
+Cohesion: 0.14
+Nodes (13): Configure (settings), Customer CRM (ADR 0028), Customer messages (PRD-social-inbox), Email marketing (PRD-email-marketing, PRD-campaign-email-editor, ADR 0036), Example dialogue, Google Form fittings (ADR 0042), Loyalty points (ADR 0030), Mpillow (mp) (+5 more)
 
-### Community 643 - "resend-webhook/route.ts"
-Cohesion: 0.28
-Nodes (11): dynamic, POST(), runtime, recordCampaignSendEvent(), CampaignWebhookEvent, readWebhookEvent(), secretKey(), signWebhook() (+3 more)
+### Community 643 - "variant-labels.ts"
+Cohesion: 0.19
+Nodes (12): admin, from(), S, table(), XS, CASE_CATEGORIES, loadVariantLabels(), SIZE_ORDER (+4 more)
 
 ### Community 644 - "staff"
-Cohesion: 0.11
-Nodes (24): isOwnLogoUrl(), Design, 13: Authorization tightening: owner-only role grants, Reference photo permission, cart ownership, partner logo host, Acceptance criteria, Goal, Scope, The gap, precisely, 1. Pre-flight (stop if any of these fail) (+16 more)
+Cohesion: 0.06
+Nodes (42): isOwnLogoUrl(), Build notes, Build notes, Design, 13: Authorization tightening: owner-only role grants, Reference photo permission, cart ownership, partner logo host, Acceptance criteria, Goal, Scope (+34 more)
 
 ### Community 647 - "12 — Reviews on every Customer: shop reviews, review requests, and Google reviews matched by Staff"
 Cohesion: 0.18
 Nodes (10): 12 — Reviews on every Customer: shop reviews, review requests, and Google reviews matched by Staff, Acceptance criteria, Goal, Matching Google reviews, Overview columns and filters, Suggestions, computed when read, The Google side depends on the review sync being live, The Reviews card (Customer detail) (+2 more)
 
 ### Community 648 - "getCurrentCustomerId"
-Cohesion: 0.25
-Nodes (15): AddressActionResult, clearDefaults(), createAddress(), deleteAddress(), revalidate(), setDefaultAddress(), updateAddress(), AddressInput (+7 more)
+Cohesion: 0.12
+Nodes (24): AddressActionResult, clearDefaults(), createAddress(), deleteAddress(), revalidate(), setDefaultAddress(), updateAddress(), cases (+16 more)
 
 ### Community 649 - "rate-limit.ts"
 Cohesion: 0.03
-Nodes (71): h, ADR-0039, dynamic, POST(), runtime, ADR-0048, dynamic, POST() (+63 more)
+Nodes (102): POST(), runtime, POST(), runtime, BookSchema, dynamic, POST(), runtime (+94 more)
 
 ### Community 650 - "05 — A QR that expires in an hour, and a session that does not strand anything"
 Cohesion: 0.29
@@ -3451,9 +3444,9 @@ Nodes (4): cleanup(), pg(), PGOPTIONS, check-customer-import-sql.sh script
 Cohesion: 0.31
 Nodes (4): public.expire_due_points(), public.points_balance(), public.points_clock(), public.points_expiry_reminder_candidates()
 
-### Community 653 - "engine.ts"
-Cohesion: 0.18
-Nodes (11): EngineDeps, callModelEndpoint(), getModelConfig(), ModelEndpointConfig, customizationResultSchema, fillingLineSchema, parseModelResult(), ACTIVE_CONFIG (+3 more)
+### Community 653 - "next-step.ts"
+Cohesion: 0.26
+Nodes (11): formatStepDate(), minusMonths(), nextStep, NextStepFacts, NextStepKind, plusDays(), sgtDate(), ADR-0030 (+3 more)
 
 ### Community 655 - "Slice 07 — CSV imports (GSC Gen-AI, Bing AI Performance) + Ahrefs DR"
 Cohesion: 0.33
@@ -3463,9 +3456,9 @@ Nodes (5): Acceptance criteria, Blocked by, Implementation notes (CSV imports do
 Cohesion: 0.08
 Nodes (23): 10. A massage, with childcare arranged, 1. A night of babysitting, 2. A week of meals, 3. A home cleaning session, 4. Blackout curtains or blinds, 5. A contoured sleep mask, 6. Earplugs or a white-noise machine, 7. A dimmable bedside light (+15 more)
 
-### Community 668 - "response-detail.ts"
-Cohesion: 0.12
-Nodes (12): h, liveRow, params, ADR-0047, BomLineRow, LinkedOrderDetail, MpConfigResponseDetailPayload, MpConfigResponseDetailResult (+4 more)
+### Community 668 - "PRD: In-store Counter Payments — take the card at the fitting, not by email"
+Cohesion: 0.17
+Nodes (11): Constraints and risks, Constraints found while researching, which decide the build, Knowing it will work before the customer is there, Non-goals, PRD: In-store Counter Payments — take the card at the fitting, not by email, Problem Statement, Setting it up and keeping it honest, Solution (+3 more)
 
 ### Community 669 - "analytics/tabs.ts"
 Cohesion: 0.33
@@ -3499,9 +3492,9 @@ Nodes (3): Extracted Text Content, Key Images and Descriptions, Page: Contact
 Cohesion: 0.67
 Nodes (3): Extracted Text Content, Key Images and Descriptions, Page: Configuration Guide
 
-### Community 681 - "overview.ts"
-Cohesion: 0.24
-Nodes (10): count(), getMigratedCustomer(), MigratedCustomerExtras, MigratedCustomerFacts, MigratedCustomerResult, migratedExtrasFromRow(), migratedFactsFromRow(), MigratedRow (+2 more)
+### Community 681 - "Build notes"
+Cohesion: 0.17
+Nodes (14): Build notes, lastSeenIsStale(), touchCustomerLastSeen(), countSignUps(), count(), getMigratedCustomer(), MigratedCustomerExtras, MigratedCustomerFacts (+6 more)
 
 ### Community 683 - "exchange-rates.ts"
 Cohesion: 0.31
@@ -3515,9 +3508,9 @@ Nodes (7): Acceptance criteria, Blocked by, Slice 04 — Mint the Result access 
 Cohesion: 0.20
 Nodes (4): ctx, h, MIX, ADR-0042
 
-### Community 686 - "staff-orders/quote/route.ts"
-Cohesion: 0.13
-Nodes (13): dynamic, GET(), runtime, ADR-0048, dynamic, POST(), runtime, ADR-0048 (+5 more)
+### Community 686 - "item-image-sync.ts"
+Cohesion: 0.27
+Nodes (8): applyGalleryImage(), GalleryOp, GalleryRow, loadImage(), NewImage, planGalleryOp(), setProductBaseImage(), syncItemImageToProducts()
 
 ### Community 687 - "how-a-customised-pillow-can-help-with-sleep-apnea-for-cpap-users.mdx"
 Cohesion: 0.13
@@ -3556,16 +3549,16 @@ Cohesion: 0.33
 Nodes (3): public.media_asset_renditions, public.media_assets_keep_campaign_images(), trg_media_assets_keep_campaign_images
 
 ### Community 708 - "20261002090000_easyship_shipping.sql"
-Cohesion: 0.29
-Nodes (8): idx_shipping_rate_quotes_cache_key, idx_shipping_rate_quotes_expires_at, order_shipments, public.restore_landing_snapshot(), shipping_rate_quotes, shipping_settings, trg_order_shipments_updated_at, trg_shipping_settings_updated_at
+Cohesion: 0.12
+Nodes (17): entries(), public.publish_landing_draft(), public.restore_landing_snapshot(), idx_shipping_rate_quotes_cache_key, idx_shipping_rate_quotes_expires_at, order_shipments, public.restore_landing_snapshot(), shipping_rate_quotes (+9 more)
 
 ### Community 710 - "Slice 04 — Configure drawer tabs (Product / Filling Config)"
 Cohesion: 0.40
 Nodes (4): Acceptance criteria, Blocked by, Slice 04 — Configure drawer tabs (Product / Filling Config), What to build
 
 ### Community 711 - "PRD-service-fees-readjustment/issues/README.md"
-Cohesion: 0.04
-Nodes (41): 01 — Glossary and ADR 0024: a service is a price without a part, Acceptance criteria, `CONTEXT.md` — edits, `CONTEXT.md` — new terms, `docs/adr/0001-costings-single-price-source.md`, `docs/adr/0024-services-priced-in-costings.md`, Goal, Scope (+33 more)
+Cohesion: 0.08
+Nodes (21): 03 — Measurement fee priced through one helper on every Result surface, plus the hold attribution fix, Acceptance criteria, Goal, 07 — Signed-in re-adjustment booking: sign-in gate, purchase picker, complimentary visit end to end, Acceptance criteria, Goal, 08 — Paid re-adjustment: service Order, Stripe Checkout, slot hold, webhook settlement, expiry, Acceptance criteria (+13 more)
 
 ### Community 712 - "PRD: Prod hardening"
 Cohesion: 0.12
@@ -3580,8 +3573,8 @@ Cohesion: 0.09
 Nodes (22): Am I charged when I submit the configurator?, Can I be measured if I live outside Singapore?, Can you be measured in person instead?, Do I need to visit a studio for a Premium Mpillow?, Frequently asked questions, How does Mpillow make a custom pillow, step by step?, How many measurements does the configurator ask for?, Is a custom pillow worth it? (+14 more)
 
 ### Community 715 - "photo-screening.ts"
-Cohesion: 0.06
-Nodes (33): h, Consequences, Decision, Sizing photos are screened by Claude before they are kept, ACCEPTED_VIEWS, PHOTO_NOT_USABLE, PHOTO_SCREENING_MODEL, PHOTO_SCREENING_SYSTEM_PROMPT (+25 more)
+Cohesion: 0.10
+Nodes (24): Consequences, Decision, Sizing photos are screened by Claude before they are kept, ACCEPTED_VIEWS, PHOTO_NOT_USABLE, PHOTO_SCREENING_MODEL, PHOTO_SCREENING_SYSTEM_PROMPT, PhotoScreeningAnswerSchema (+16 more)
 
 ### Community 716 - "assert-08-campaign-sends.sql"
 Cohesion: 0.50
@@ -3592,8 +3585,8 @@ Cohesion: 0.27
 Nodes (8): clean(), DROPPED_ELEMENTS, HastNode, isSafeUrl(), rehypeStripUnsafeHtml(), URL_PROPERTIES, Node, run()
 
 ### Community 718 - "keep-sending-run.ts"
-Cohesion: 0.06
-Nodes (58): changeKeepSending(), 06 — Exclude Segments from an Audience, Acceptance criteria, As built, Goal, What to build, As built (2026-10-31), What to build (+50 more)
+Cohesion: 0.07
+Nodes (56): changeKeepSending(), 06 — Exclude Segments from an Audience, Acceptance criteria, As built, Goal, What to build, getSegment(), resolveSegment() (+48 more)
 
 ### Community 719 - "Product Slide-In Section Templates — Vertical Slices"
 Cohesion: 0.33
@@ -3608,16 +3601,16 @@ Cohesion: 0.22
 Nodes (6): h, ids(), LAST_SECOND_OF_21, ListBody, MIDNIGHT_INTO_22, scope()
 
 ### Community 722 - "blogs.ts"
-Cohesion: 0.23
-Nodes (11): GENERIC, overlap(), pickRelatedPosts(), topicWords(), AdminBlogListRow, BlogPost, BlogPostRow, getAllBlogPostsRaw() (+3 more)
+Cohesion: 0.15
+Nodes (16): ChangeFrequency, getAllActiveProductSlugs(), revalidate, sitemap(), h, GENERIC, overlap(), pickRelatedPosts() (+8 more)
 
 ### Community 724 - "Implementation Decisions"
 Cohesion: 0.12
 Nodes (15): ADR, Assign UI (`settings/results/[id]`), Configure UI, Deep modules (small surface, testable), Domain language, Further Notes, Implementation Decisions, Migration (C then A) (+7 more)
 
-### Community 726 - "customer-overview-view.test.ts"
-Cohesion: 0.16
-Nodes (12): CUSTOMER_OVERVIEW_COLUMNS, definitions(), dir, dropsBefore(), files, renamesBefore(), selectList(), ADR-0029 (+4 more)
+### Community 726 - "landing-page-data.ts"
+Cohesion: 0.30
+Nodes (11): formatPriceLabel(), getBolsterFromPriceLabel(), getLandingRatings(), getPillowXsFromPriceLabel(), IMAGE_DEFAULTS, LandingPageData, loadLandingPageData(), parsePrice() (+3 more)
 
 ### Community 727 - "checkout/__tests__/points.test.ts"
 Cohesion: 0.22
@@ -3636,12 +3629,12 @@ Cohesion: 0.33
 Nodes (5): Acceptance criteria, Blocked by, Parent, Unified filling editor 05: embeddable x-ray frame + Configure page authors templates in the X-ray editor, What to build
 
 ### Community 731 - "05-staging-mobile-qa-signoff.md"
-Cohesion: 0.22
-Nodes (5): Acceptance criteria, Blocked by, Proof, Slice 03 — Step validation + field errors, What to build
+Cohesion: 0.08
+Nodes (20): Acceptance criteria, Blocked by, Proof, Slice 02 — Mobile chrome: Close, bg, padding, What to build, Acceptance criteria, Blocked by, Proof (+12 more)
 
 ### Community 732 - "customers-edit-routes.test.ts"
-Cohesion: 0.10
-Nodes (11): h, PNG, ADR-0042, ADDRESS, ctx, h, READS, WRITES (+3 more)
+Cohesion: 0.22
+Nodes (5): ADDRESS, ctx, h, READS, WRITES
 
 ### Community 735 - "what-led-to-the-creation-of-the-world-s-best-pillow.mdx"
 Cohesion: 0.18
@@ -3667,25 +3660,29 @@ Nodes (16): Can a bolster help with pelvic girdle pain?, Can I keep using my bol
 Cohesion: 0.18
 Nodes (10): Can you wash every part of the Mpillow?, Does a pillow's fabric matter for sleep?, Does this article quote Mr Poon?, Frequently asked questions, How do I know which Mpillow size suits me?, How do modular fillings fit the Mpillow to your body?, How do you keep the Mpillow clean?, Next step (+2 more)
 
-### Community 749 - "restock-order.ts"
-Cohesion: 0.11
-Nodes (20): A sale is what Stripe took, A sale with no cost is never $0 cost, Analytics: how a sale becomes a margin figure, Known gaps, Months, paging and stock, The tabs, Inventory: how stock is recorded, added and shown, The ledger is the only stock record (+12 more)
+### Community 749 - "chat-notices.ts"
+Cohesion: 0.27
+Nodes (10): CHAT_NOTICE_HEADER, ChatNoticeSubject, chatRef(), renderChatEndedNote(), renderChatFollowUp(), renderChatRootNotice(), StaffReplyDelivery, who() (+2 more)
 
 ### Community 750 - "bom_templates"
 Cohesion: 0.10
 Nodes (24): bom_template_lines, bom_templates, idx_bom_template_lines_template, idx_bom_templates_kind_key, trg_bom_templates_updated_at, idx_bom_templates_kind_key_pillow_kind, uq_bom_templates_bolster, uq_bom_templates_pillow (+16 more)
 
-### Community 752 - "20261105000000_slide_in_sections.sql"
-Cohesion: 0.43
-Nodes (6): idx_slide_in_page_publishes_page, idx_slide_in_sections_page, public.publish_slide_in_draft(), public.restore_slide_in_snapshot(), public.slide_in_page_publishes, public.slide_in_sections
+### Community 752 - "13 — Aftercare by email and WhatsApp, with a manual switch to turn them off"
+Cohesion: 0.20
+Nodes (10): 13 — Aftercare by email and WhatsApp, with a manual switch to turn them off, 1. Staff: the manual switch, Decided, Goal, How each message says how to stop, Schema, The two templates, The WhatsApp channel (used by slices 07 and 08) (+2 more)
 
 ### Community 753 - "places-poll.ts"
 Cohesion: 0.06
-Nodes (47): DEFAULT_MIN_REVIEW_RATING, getGooglePlaceTestimonials(), getOptionalReferrerHeaders(), getRequiredEnv(), GooglePlaceTestimonial, hasGooglePlaceReviewsConfig(), isPlacesReviewName(), isTestimonialVisible() (+39 more)
+Nodes (50): dynamic, GET(), runtime, DEFAULT_MIN_REVIEW_RATING, getGooglePlaceTestimonials(), getOptionalReferrerHeaders(), getRequiredEnv(), GooglePlaceTestimonial (+42 more)
 
 ### Community 754 - "rules-engine/recommend.ts"
 Cohesion: 0.08
-Nodes (41): Acceptance criteria, Blocked by, Slice 12 — Retire hardcoded fillings; LLM proposal field hooks, Status, What to build, BasicMpillowInput, BasicMpillowRecommendation, recommendBasicMpillow() (+33 more)
+Nodes (42): Acceptance criteria, Blocked by, Slice 12 — Retire hardcoded fillings; LLM proposal field hooks, Status, What to build, BasicMpillowInput, BasicMpillowRecommendation, recommendBasicMpillow() (+34 more)
+
+### Community 755 - "points-release.test.ts"
+Cohesion: 0.15
+Nodes (5): h, patch(), req(), h, ADR-0030
 
 ### Community 756 - "landing-slide-ins-compliance.test.ts"
 Cohesion: 0.15
@@ -3696,8 +3693,8 @@ Cohesion: 0.16
 Nodes (14): idx_media_assets_created_at, idx_media_assets_drive_file_id, idx_media_assets_hosted_url, idx_media_assets_kind, idx_media_assets_name, media_assets, trg_media_assets_updated_at, idx_media_assets_folder_id (+6 more)
 
 ### Community 758 - "google-review-match-server.ts"
-Cohesion: 0.07
-Nodes (47): CandidateRow, chunks(), countGoogleReviewsLinked(), displayName(), googleReviewAnswer(), LinkRow, listReviewsToMatch(), loadCandidates() (+39 more)
+Cohesion: 0.06
+Nodes (50): dynamic, GET(), runtime, CandidateRow, chunks(), displayName(), googleReviewAnswer(), LinkRow (+42 more)
 
 ### Community 760 - "public.customer_segments"
 Cohesion: 0.60
@@ -3715,21 +3712,21 @@ Nodes (8): idx_shopify_processed_orders_processed_at, idx_shopify_variant_mappin
 Cohesion: 0.20
 Nodes (15): analytics_events, analytics_visitors, analytics_visits, idx_analytics_events_type_occurred, idx_analytics_events_visit_occurred, idx_analytics_visitors_ga_client_id, idx_analytics_visits_started_at, idx_analytics_visits_visitor_id (+7 more)
 
-### Community 766 - "getPartners"
-Cohesion: 0.25
-Nodes (8): 02 — Additive `locations` columns on `partners` + lib, Acceptance criteria, Blocked by, Parent, What to build, ResolvedLocation, getPartners(), MpConfigResponsesListPayload
+### Community 766 - "03 — The charge: a card_present PaymentIntent that settles through accept unchanged"
+Cohesion: 0.20
+Nodes (9): 03 — The charge: a card_present PaymentIntent that settles through accept unchanged, Acceptance criteria, `app/api/results/[id]/counter-charge/route.ts`, Goal, `lib/counter-payment/index.ts`, Notes, Scope, The idea this slice implements (+1 more)
 
 ### Community 767 - "Slice 02 — Neck Pains + Cervical Tech Neck section"
 Cohesion: 0.40
 Nodes (4): Acceptance criteria, Blocked by, Slice 02 — Neck Pains + Cervical Tech Neck section, What to build
 
-### Community 768 - "customer-account-providers.test.ts"
-Cohesion: 0.33
-Nodes (4): h, identity(), Update, user()
+### Community 768 - "vitest"
+Cohesion: 0.03
+Nodes (43): h, ADR-0049, ADR-0051, h, PREVIEW, ADR-0030, h, params (+35 more)
 
-### Community 769 - "checkout-code/shared.ts"
-Cohesion: 0.16
-Nodes (7): CheckoutCodeContext, CheckoutCodeStatus, ADR-0033, ADR-0034, CHECKING, IDLE, ADR-0033
+### Community 769 - "run-refine.ts"
+Cohesion: 0.07
+Nodes (42): CampaignAi, CampaignAiContext, CampaignRewrite, EMPTY_REFINE, IDEAS_KIND, IdeasField, IdeasOffer, RefineState (+34 more)
 
 ### Community 771 - "20260715013000_shopify_order_mirror_schema.sql"
 Cohesion: 0.39
@@ -3791,10 +3788,6 @@ Nodes (4): Acceptance criteria, Blocked by, Slice 03 — Unified Sign in page + 
 Cohesion: 0.33
 Nodes (5): Acceptance criteria, Blocked by, Proof, Slice 07 — Unique-node loops + custom node chrome + side panel, What to build
 
-### Community 803 - "Slice 17 — Adopt product slide section configs onto Assets (or defer)"
-Cohesion: 0.25
-Nodes (7): Acceptance criteria, Blocked by, Content parity checklist, Decision, How it works, Proof, Slice 17 — Adopt product slide section configs onto Assets (or defer)
-
 ### Community 804 - "webhook/__tests__/route.test.ts"
 Cohesion: 0.25
 Nodes (5): b64(), h, labelCreated, signature(), ADR-0044
@@ -3807,17 +3800,17 @@ Nodes (4): Acceptance criteria, Blocked by, Slice 03 — Premium Mpillow learn-m
 Cohesion: 0.40
 Nodes (4): Acceptance criteria, Blocked by, Slice 05 — Proof surfaces, What to build
 
-### Community 807 - "telegram-update-sources.ts"
-Cohesion: 0.20
-Nodes (9): countReviewsToMatch(), countGoogleReviewsToMatch(), countSignUps(), loadWeeklySummaryCounts(), WEEKLY_SUMMARY_SOURCES, WeeklySummarySource, CountWindow, SignUpCounts (+1 more)
+### Community 807 - "google-review-match-server.test.ts"
+Cohesion: 0.11
+Nodes (21): count(), isMissingReference(), linkGoogleReview(), LinkHow, LinkResult, LinkRow, rejectGoogleReviewMatch(), RejectResult (+13 more)
 
 ### Community 808 - "06 — Prod sign-off"
 Cohesion: 0.33
 Nodes (5): 06 — Prod sign-off, Acceptance criteria, Blocked by, Parent, What to build
 
-### Community 810 - "card-server.ts"
-Cohesion: 0.12
-Nodes (27): 13 — Aftercare by email and WhatsApp, with a manual switch to turn them off, 1. Staff: the manual switch, Acceptance criteria, Decided, Goal, How each message says how to stop, Schema, The two templates (+19 more)
+### Community 810 - "aftercare-notify.ts"
+Cohesion: 0.10
+Nodes (29): Acceptance criteria, readAftercareCard(), readAftercareSettings(), CHECKUP_TEMPLATE_LIKE, checkupTemplate, BOOKED, CheckupWindow, countCheckupSends() (+21 more)
 
 ### Community 812 - "commissions"
 Cohesion: 0.27
@@ -3827,9 +3820,9 @@ Nodes (10): commission_schemes, commissions, idx_commission_schemes_key, idx_com
 Cohesion: 0.40
 Nodes (4): Acceptance criteria, Blocked by, Slice 12 — Roll Asset picker to blogs, categories, partners, page builder, What to build
 
-### Community 818 - "@supabase/supabase-js"
-Cohesion: 0.06
-Nodes (37): POST(), 03 — Earning: points written when an Order's return window closes, Acceptance criteria, Build notes, Goal, Scope, Scope, findOrCreateCustomer() (+29 more)
+### Community 818 - "earn.ts"
+Cohesion: 0.17
+Nodes (15): 03 — Earning: points written when an Order's return window closes, Acceptance criteria, Build notes, Goal, Scope, Scope, cents(), EarnBase (+7 more)
 
 ### Community 819 - "Slice 02 — Mbolster FAQ close below accordion"
 Cohesion: 0.40
@@ -3851,9 +3844,9 @@ Nodes (8): idx_milestone_bonuses_key, idx_milestone_bonuses_partner, idx_milesto
 Cohesion: 0.40
 Nodes (4): Acceptance criteria, Blocked by, Slice 02 — Basic Mpillow learn-more refactor, What to build
 
-### Community 831 - "PRD: Prospect journey analytics"
-Cohesion: 0.15
-Nodes (12): API / UI contracts (conceptual), Further Notes, Implementation Decisions, Modules (agreed), Out of Scope, PRD: Prospect journey analytics, Problem Statement, Schema sketch (conceptual) (+4 more)
+### Community 831 - "rma/eligibility.ts"
+Cohesion: 0.22
+Nodes (7): DEFAULT_RETURN_WINDOW_DAYS, EligibilityInput, EligibilityItem, EligibilityResult, ADR-0011, ADR-0024, NOW
 
 ### Community 833 - "Slice 06 — Section tracer: home tags + expand/collapse"
 Cohesion: 0.29
@@ -3864,8 +3857,8 @@ Cohesion: 0.25
 Nodes (7): Implementation Decisions, Out of Scope, PRD: Paired build — add an Mbolster to an Mpillow, pay once, Problem Statement, Solution, Testing Decisions, User Stories
 
 ### Community 839 - "move-keys.ts"
-Cohesion: 0.36
-Nodes (7): FINE_STEP_MM, MOVE_ACTIONS, MoveAction, moveKeyFor(), MoveKind, NUDGE_STEP_MM, nudgeKeyFor()
+Cohesion: 0.33
+Nodes (8): FINE_STEP_MM, isTypingTarget(), MOVE_ACTIONS, MoveAction, moveKeyFor(), MoveKind, NUDGE_STEP_MM, nudgeKeyFor()
 
 ### Community 840 - "20261108100100_past_purchase_points.sql"
 Cohesion: 0.36
@@ -3903,13 +3896,13 @@ Nodes (5): Acceptance criteria, Blocked by, Proof (2026-07-13), Slice 01 — Exi
 Cohesion: 0.40
 Nodes (4): Acceptance criteria, Proof (2026-07-13), Slice 10 — Science of Sleep MeasureTile stack, What to build
 
-### Community 851 - "marketing-copy-slice-04.check.ts"
-Cohesion: 0.05
-Nodes (43): h1, heroSrc, ROOT, hero, neckSrc, resolved, ROOT, sheetSrc (+35 more)
+### Community 851 - "marketing-copy-slice-07.check.ts"
+Cohesion: 0.03
+Nodes (63): functionPaths(), h1, heroSrc, ROOT, hero, neckSrc, resolved, ROOT (+55 more)
 
 ### Community 852 - "slab-drag.ts"
-Cohesion: 0.07
-Nodes (51): Build notes (2026-09-28), 13: Edit on the cross-section — drag pouches between columns, Layers and Sections; puffy pouches; heights audited, Acceptance criteria, Fixed on the way: a same-cell move landed one Layer too high, Goal, Puffy pouches, Round 2 (Ivan, 17-10-2026): inside the pillow, never squashed, no rubber band, What it does (+43 more)
+Cohesion: 0.09
+Nodes (42): 08: Fine nudge — persisted millimetre offsets, visual-only, out of the fingerprint (optional, gated), Acceptance criteria, Build notes (2026-09-28), Goal, The gap, precisely, What it does, One position, one writer, Round 2 (Ivan, 8-11-2026): precise by default, no keys, fluid Layers (+34 more)
 
 ### Community 853 - "20261021150000_points_claim_bonus.sql"
 Cohesion: 0.33
@@ -3924,20 +3917,20 @@ Cohesion: 0.33
 Nodes (5): 0. Where to run it, 1. Prerequisites, 2. Result table, 3. Sign-off, Slice 07 — Sign-off runbook: a real bank app, a real QR, a real Singapore dollar
 
 ### Community 856 - "shipping/quote.ts"
-Cohesion: 0.08
-Nodes (43): What to build, EasyshipAddress, requestRates(), buildParcels(), itemOf(), kg(), MAX_PARCELS, packageTypeOf() (+35 more)
+Cohesion: 0.06
+Nodes (39): draft, h, LIVE, ADR-0032, 02 — No fallback; live is the default, Acceptance criteria, Blocked by, Parent (+31 more)
 
 ### Community 858 - "Scope"
-Cohesion: 0.25
-Nodes (7): 04 — The fee on the Order as its own line, kept out of shipping, RMA and commission, and shown wherever money is shown, Acceptance criteria, Everything that assumes "line = parcel" learns otherwise, Everywhere money is shown, Goal, Migration — `supabase/migrations/<ts>_order_items_kind.sql`, Scope
+Cohesion: 0.29
+Nodes (6): 04 — The fee on the Order as its own line, kept out of shipping, RMA and commission, and shown wherever money is shown, Acceptance criteria, Everywhere money is shown, Goal, Migration — `supabase/migrations/<ts>_order_items_kind.sql`, Scope
 
 ### Community 859 - "Easyship settings sync — PRD"
 Cohesion: 0.33
 Nodes (5): Decision, Easyship settings sync — PRD, Out of scope, Problem, Scope (v1, all built)
 
 ### Community 860 - "review-requests.ts"
-Cohesion: 0.23
-Nodes (10): CHANNEL_LABEL, ms(), REVIEW_REQUEST_TIMELINE_KINDS, reviewRequestTimelineEntries(), ReviewRequestTimelineRows, ADR-0028, h, request (+2 more)
+Cohesion: 0.10
+Nodes (23): CHANNEL_LABEL, ms(), REVIEW_REQUEST_TIMELINE_KINDS, reviewRequestTimelineEntries(), ReviewRequestTimelineRows, ADR-0028, reviewFakeDb, Row (+15 more)
 
 ### Community 861 - "Assisted customisation 01: Domain glossary and ADR — Assist link, Assisted customisation, Balance payment"
 Cohesion: 0.33
@@ -3955,13 +3948,13 @@ Nodes (12): 0. Until Google approves: the Places API, 1. Business Profile API ac
 Cohesion: 0.26
 Nodes (11): card, root, CLICK_ID_KINDS, ClickIdKind, EntrySourceInput, parseSearchParams(), referrerHost(), resolveClickId() (+3 more)
 
-### Community 868 - "expanded-node.check.ts"
-Cohesion: 0.15
-Nodes (12): actions, aggregates, card, checkout, digIn, home, mbolster, mpConfig (+4 more)
+### Community 868 - "exactly-once.test.ts"
+Cohesion: 0.25
+Nodes (4): h, query(), Row, tick()
 
 ### Community 870 - "sg-calendar.ts"
-Cohesion: 0.51
-Nodes (9): getInventoryMovementWaterfall(), parseMonthKey(), sgDate(), sgMonthEndExclusive(), sgMonthKey(), sgMonthKeysBetween(), sgMonthRange, sgMonthRangeIso() (+1 more)
+Cohesion: 0.58
+Nodes (8): parseMonthKey(), sgDate(), sgMonthEndExclusive(), sgMonthKey(), sgMonthKeysBetween(), sgMonthRange, sgMonthRangeIso(), sgMonthStart()
 
 ### Community 872 - "10-payouts.md"
 Cohesion: 0.40
@@ -3971,9 +3964,9 @@ Nodes (4): Acceptance criteria, Blocked by, Parent, What to build
 Cohesion: 0.33
 Nodes (5): 06 — Image + text: two columns that stack on a phone, in every inbox, Acceptance criteria, Goal, Verify, What to build
 
-### Community 874 - "A guest's Draft reopens from a continue link, and a guest who stopped is reminded 1 day, 1 week and 1 month later"
-Cohesion: 0.25
-Nodes (7): A guest's Draft reopens from a continue link, and a guest who stopped is reminded 1 day, 1 week and 1 month later, Consequences, Considered options, Context, Decision, The continue link, The reminders
+### Community 874 - "status"
+Cohesion: 0.10
+Nodes (17): status(), h, params, Acceptance criteria, Blocked by, Slice 01 — Domain glossary: Draft Result, Result access token, Owner, Acceptance criteria, Blocked by (+9 more)
 
 ### Community 877 - "20260909000000_landing_section_drafts.sql"
 Cohesion: 0.43
@@ -4019,9 +4012,9 @@ Nodes (9): 08 — Sign-off: one real reader, one real card, one real Singapore d
 Cohesion: 0.33
 Nodes (5): 10: Move to Vercel Pro and add Firewall rate-limit rules on the endpoints that spend money, Acceptance criteria, Goal, Scope, The gap, precisely
 
-### Community 905 - "TransformerDecoder"
-Cohesion: 0.22
-Nodes (4): DeformableTransformerDecoder, _get_clones(), TransformerDecoder, inverse_sigmoid()
+### Community 905 - "chat/route.ts"
+Cohesion: 0.36
+Nodes (8): codeRefused(), GET(), needsCode(), POST(), runtime, StartSchema, signedInCustomer(), listCustomerChats()
 
 ### Community 913 - "Prod hardening: vertical slices (issues)"
 Cohesion: 0.33
@@ -4029,35 +4022,35 @@ Nodes (5): Dependency graph, Migrations, Prod hardening: vertical slices (issues
 
 ### Community 918 - "slice-05.check.ts"
 Cohesion: 0.11
-Nodes (23): loadResultAssignPrep(), resolveAssignPrepRequest(), AssignHintInput, AssignHintSource, numericTemplateId(), resolveAssignHintTemplateId(), selectAssignHintSource(), parseRecommendationRecord() (+15 more)
+Nodes (22): resolveAssignPrepRequest(), AssignHintInput, AssignHintSource, numericTemplateId(), resolveAssignHintTemplateId(), selectAssignHintSource(), RevealGateInput, shouldRevealRecommendation() (+14 more)
 
 ### Community 919 - "Slice 03 — Seeding + single-engine cutover"
 Cohesion: 0.29
 Nodes (6): Acceptance criteria, Blocked by, Proof (2026-07-19), Re-seed, Slice 03 — Seeding + single-engine cutover, What to build
 
 ### Community 920 - "12 — Engaged and unengaged: a simple rule, read from the Lifecycle stage"
-Cohesion: 0.15
-Nodes (10): 05 — Reach filters: ships to, language, campaign history, last emailed, Acceptance criteria, Goal, What to build, 12 — Engaged and unengaged: a simple rule, read from the Lifecycle stage, Acceptance criteria, As built (2026-11-01), Goal (+2 more)
+Cohesion: 0.29
+Nodes (6): 12 — Engaged and unengaged: a simple rule, read from the Lifecycle stage, Acceptance criteria, As built (2026-11-01), Goal, The rule (owner decision 4), What to build
 
 ### Community 923 - "B. GA4 MCP server in Claude Code on your laptop (~15 min)"
 Cohesion: 0.33
 Nodes (5): A. Service account for the Search Console ingest (~10 min), B. GA4 MCP server in Claude Code on your laptop (~15 min), Google access setup: Search Console ingest + GA4 MCP for Claude Code, Revoking, Search Console from chat
 
-### Community 924 - "staff-refund.test.ts"
+### Community 924 - "getInventoryMovementWaterfall"
 Cohesion: 0.25
-Nodes (4): h, RefundArgs, resultSnapshot, ADR-0016
+Nodes (8): getInventoryMovementWaterfall(), partCategoryLabel(), partParent(), PAGE_ROWS, Pageable, Rows, rowsOrThrow(), selectAll()
 
-### Community 925 - "[index]/route.ts"
-Cohesion: 0.27
-Nodes (10): dynamic, fail(), GET(), image(), PRIVATE, runtime, sizedThumbnail(), ADR-0042 (+2 more)
+### Community 925 - "07 — Review request: one message after delivery, asking for a Google review"
+Cohesion: 0.22
+Nodes (9): 07 — Review request: one message after delivery, asking for a Google review, Acceptance criteria, Admin Panel, Decided, Goal, Rules from Google that this slice must keep, Schema, The redirect (+1 more)
 
-### Community 926 - "template-sale-lines.ts"
-Cohesion: 0.38
-Nodes (5): aggregateSignedQuantities(), combined, merged, combineTemplateSaleLines(), TemplateLine
+### Community 926 - "PRD: End-to-End Money-Flow Traceability"
+Cohesion: 0.22
+Nodes (8): Further Notes, Implementation Decisions, Out of Scope, PRD: End-to-End Money-Flow Traceability, Problem Statement, Solution, Testing Decisions, User Stories
 
-### Community 927 - "02: Lock the Shopify admin routes: fail closed, Staff session or token, constant-time compare"
-Cohesion: 0.29
-Nodes (6): as(), 02: Lock the Shopify admin routes: fail closed, Staff session or token, constant-time compare, Acceptance criteria, Goal, Scope, The gap, precisely
+### Community 927 - "Scope"
+Cohesion: 0.22
+Nodes (8): 01 — Glossary and ADR 0024: a service is a price without a part, Acceptance criteria, `CONTEXT.md` — edits, `CONTEXT.md` — new terms, `docs/adr/0001-costings-single-price-source.md`, `docs/adr/0024-services-priced-in-costings.md`, Goal, Scope
 
 ### Community 928 - "Slice 08 — Sign-off runbook: one real reader, one real card, one real Singapore dollar"
 Cohesion: 0.33
@@ -4067,13 +4060,17 @@ Nodes (5): 0. Where to run it — decide this first, 1. Prerequisites, 2. Result
 Cohesion: 0.40
 Nodes (4): 17: Sign-off: prove every hole is closed in prod, Checklist (run against `https://custom.mpillow.com` unless noted), Done when, Why this can't be AFK
 
+### Community 931 - "Script"
+Cohesion: 0.22
+Nodes (8): 11 — Sign-off: staging, real test cards, both locales, a handset, Acceptance criteria, Goal, Measurement fee, Operator, Platform, Re-adjustment, Script
+
 ### Community 932 - "Page Builder Redesign — Vertical Slices (Issues)"
 Cohesion: 0.29
 Nodes (5): Build order, Dependency graph, HITL notes, Page Builder Redesign — Vertical Slices (Issues), Slices
 
-### Community 933 - "page.test.ts"
-Cohesion: 0.20
-Nodes (3): functionPaths(), buildCartMessages(), CartDictionary
+### Community 933 - "Product slide-in section templates"
+Cohesion: 0.22
+Nodes (8): Adding a section, Approved recipes (section order), Example config row, Hard rules, Page Builder (sub pages), Product slide-in section templates, Settings, v1 template catalog
 
 ### Community 937 - "10: Physical calibration sign-off — real builds against the x-ray, tune compression, device pass"
 Cohesion: 0.29
@@ -4083,9 +4080,9 @@ Nodes (6): 10: Physical calibration sign-off — real builds against the x-ray, 
 Cohesion: 0.40
 Nodes (5): gray-matter>js-yaml, lodash, @vercel/cli-config>zod, pnpm, overrides
 
-### Community 941 - "main"
-Cohesion: 0.42
-Nodes (9): inp(), main(), group(), link(), preview(), render(), save(), node() (+1 more)
+### Community 941 - "order.ts"
+Cohesion: 0.28
+Nodes (5): OrderEarn, OrderPoints, OrderPointsRow, LIVE, ORDER
 
 ### Community 942 - "Slice 03 — AI referral channel + channel mix + conversion join"
 Cohesion: 0.33
@@ -4096,8 +4093,8 @@ Cohesion: 0.33
 Nodes (5): Acceptance criteria, Blocked by, Implementation notes, Slice 04 — AI crawler hit logging, What to build
 
 ### Community 944 - "reviews/cards.ts"
-Cohesion: 0.04
-Nodes (84): 03 — Reply to a Google review from the Reviews tab, Acceptance criteria, As built (2026-11-15), Goal, HITL, What to build, CLAUDE_NOT_CONFIGURED, claudeClient() (+76 more)
+Cohesion: 0.06
+Nodes (60): Card, clip(), draftLines(), editedLine(), encodeReviewCallback(), formatCardDate(), GOOGLE_CARD_HEADER, GoogleCardOptions (+52 more)
 
 ### Community 945 - "Slice 05 — SEO annotations on charts"
 Cohesion: 0.33
@@ -4123,13 +4120,13 @@ Nodes (9): Closing what needs no endpoint, Domain and glossary, Giving guests so
 Cohesion: 0.20
 Nodes (3): ctx, h, ADR-0042
 
-### Community 954 - "PRD — CRM retention loop: one menu, one loop, and the hand-offs between its pages"
-Cohesion: 0.20
-Nodes (9): Decisions, Hazards, Out of scope, Owner decisions, PRD — CRM retention loop: one menu, one loop, and the hand-offs between its pages, Problem statement, Research, Solution (+1 more)
+### Community 954 - "reorder.ts"
+Cohesion: 0.28
+Nodes (6): REORDER_CARRIED_COLUMNS, REORDERABLE_STATUSES, rollback(), SourceRow, MUST_NEVER_CARRY, ADR-0033
 
 ### Community 955 - "15-spec-tests-identity.md"
-Cohesion: 0.18
-Nodes (8): Acceptance criteria, Blocked by, Parent, What to build, Acceptance criteria, Blocked by, Parent, What to build
+Cohesion: 0.40
+Nodes (4): Acceptance criteria, Blocked by, Parent, What to build
 
 ### Community 958 - "14-whatsapp-opt-in.md"
 Cohesion: 0.33
@@ -4163,9 +4160,9 @@ Nodes (3): Article: Zoom Session With Kh Poon Physiotherapist, Extracted Text Co
 Cohesion: 0.67
 Nodes (3): Article: Macquarie Chiropractic X Mpillow Collaboration, Extracted Text Content, Key Images and Descriptions
 
-### Community 969 - "locale.ts"
-Cohesion: 0.10
-Nodes (25): Checklist, Found during sign-off, OPS — Page Builder redesign sign-off (Slice 10), Production state at sign-off, Residual, bilingual, dispatcher, editor (+17 more)
+### Community 969 - "product-specifications.ts"
+Cohesion: 0.33
+Nodes (7): buildProductSpecifications(), findOptionValue(), firstTag(), formatWeight(), parseTagAttributes(), ProductSpecifications, SPEC_FIELDS
 
 ### Community 970 - "A Location is the partners table extended with a type, not a new table"
 Cohesion: 0.33
@@ -4192,8 +4189,8 @@ Cohesion: 0.40
 Nodes (4): Acceptance criteria, Blocked by, Slice 11 — Singapore pillow fit report (first-party data), What to build
 
 ### Community 979 - "Graph"
-Cohesion: 0.06
-Nodes (12): Implementation decisions, Out of scope (v1), Places API stopgap (2026-10-27), PRD: Google review replies through Telegram, Problem Statement, Reopening, Solution, States (`google_reviews.status`) (+4 more)
+Cohesion: 0.05
+Nodes (20): Implementation decisions, Out of scope (v1), Places API stopgap (2026-10-27), PRD: Google review replies through Telegram, Problem Statement, Reopening, Solution, States (`google_reviews.status`) (+12 more)
 
 ### Community 980 - "FeatureCarouselContent"
 Cohesion: 0.27
@@ -4231,49 +4228,49 @@ Nodes (3): Article: What Is The Best Pillow For Neck Pain In Singapore, Extracte
 Cohesion: 0.20
 Nodes (10): Cross-section, Error handling, Fine nudge (optional, gated), Fit and compression, Mbolster, Moving pieces, Natural settle (display physics), Product scale (+2 more)
 
-### Community 1006 - "validateCoupon"
-Cohesion: 0.10
-Nodes (19): 05 — The Claim bonus replaces the voucher, for every customer-facing surface, Acceptance criteria, Build notes, Goal, The window (rules f, g), 06 — Retire the Welcome-back voucher, Acceptance criteria, Build notes (+11 more)
+### Community 1006 - "buildGrid"
+Cohesion: 0.47
+Nodes (9): build(), buildGrid(), cellPts(), hEdge(), sectionPts(), vEdge(), poly(), r1() (+1 more)
 
 ### Community 1007 - "partner-locations.mjs"
 Cohesion: 0.40
 Nodes (3): ADR-0037, P, PARTNER
 
 ### Community 1009 - "whatsapp/route.ts"
-Cohesion: 0.07
-Nodes (53): cancelByGuest(), confirm(), dynamic, GET(), handleAction(), offerNewTimes(), parseSlotId(), pickSlot() (+45 more)
+Cohesion: 0.08
+Nodes (35): cancelByGuest(), confirm(), dynamic, GET(), handleAction(), parseSlotId(), pickSlot(), POST() (+27 more)
 
 ### Community 1011 - "08 — Starters: ready-made layouts built from the same blocks, to start from or drag in"
 Cohesion: 0.33
 Nodes (5): 08 — Starters: ready-made layouts built from the same blocks, to start from or drag in, Acceptance criteria, Goal, Verify, What to build
 
-### Community 1012 - "11 — Ask why they unsubscribe, and keep it on the Lost Customer"
+### Community 1012 - "chat.test.ts"
 Cohesion: 0.22
-Nodes (8): answerMyUnsubscribeReason(), 11 — Ask why they unsubscribe, and keep it on the Lost Customer, Acceptance criteria, Answers (draft for the owner), As built (2026-11-01), Goal, The rules, What to build
+Nodes (3): h, noWait, T0
 
 ### Community 1013 - "First-party journey analytics: DB source of truth, Prospect-default transition graph"
 Cohesion: 0.33
 Nodes (6): Amendment (2026-10-27): Drop-off reasons, asked, Amendment (2026-11-13): the Visitor is tied to the Customer, and an Entry source names a platform, Consequences, Considered options, Decision, First-party journey analytics: DB source of truth, Prospect-default transition graph
 
-### Community 1014 - "PRD — Campaign send flow: send within Resend's plan, from a page built for it"
+### Community 1014 - "PRD — Appointments: bookable Locations, Location legend, chip redesign, weekly availability"
 Cohesion: 0.25
-Nodes (7): Decisions, Not in this plan, PRD — Campaign send flow: send within Resend's plan, from a page built for it, Problem statement, Research, Solution: what the owner sees, Testing
+Nodes (6): Decisions, Links, Non-goals, PRD — Appointments: bookable Locations, Location legend, chip redesign, weekly availability, Problem / user stories, PRD — Appointments: bookable Locations, Location legend, chip redesign, weekly availability
 
 ### Community 1016 - "Article: Why Are You Yawning So Much"
 Cohesion: 0.67
 Nodes (3): Article: Why Are You Yawning So Much, Extracted Text Content, Key Images and Descriptions
 
-### Community 1019 - "Signoff notes (2026-07-15 agent walk)"
-Cohesion: 0.22
-Nodes (8): Acceptance criteria, Blocked by, Checklist, Gaps / follow-ups, Signoff notes (2026-07-15 agent walk), Slice 10 — Staging E2E signoff, What to build, TimelinePoint
+### Community 1019 - "05 — *"Have us measure you"*: configurator entry and the fee on the customisation booking page"
+Cohesion: 0.25
+Nodes (7): 05 — *"Have us measure you"*: configurator entry and the fee on the customisation booking page, Acceptance criteria, Booking page — customisation type, Configurator, Goal, i18n, Scope
 
 ### Community 1020 - "01 — Domain glossary and ADR 0017: Counter payment, Card reader, Terminal Location"
 Cohesion: 0.25
 Nodes (7): 01 — Domain glossary and ADR 0017: Counter payment, Card reader, Terminal Location, Acceptance criteria, `CONTEXT.md` additions, Deliverable, `docs/adr/0017-in-store-counter-payments.md`, Notes, Why this is first
 
-### Community 1021 - "suggest/route.ts"
-Cohesion: 0.04
-Nodes (70): bolsterSizeToInternalVariant(), POST(), runtime, BuildableRow, GET(), runtime, ApplyBody, runtime (+62 more)
+### Community 1021 - "pricing.ts"
+Cohesion: 0.09
+Nodes (27): bolsterSizeToInternalVariant(), POST(), runtime, ApplyBody, POST(), runtime, variantId, POST() (+19 more)
 
 ### Community 1022 - "public.drop_off_reasons"
 Cohesion: 0.53
@@ -4295,17 +4292,17 @@ Nodes (3): Extracted Text Content, Key Images and Descriptions, Page: Our Partne
 Cohesion: 0.40
 Nodes (4): Acceptance criteria, Blocked by, Slice 02 — Search & AI visibility section — KPI row + trend charts, What to build
 
-### Community 1029 - "live-shipping.test.ts"
-Cohesion: 0.33
-Nodes (4): draft, h, LIVE, ADR-0032
+### Community 1029 - "02 — Import tables, and an Admin Panel upload that previews and never writes"
+Cohesion: 0.25
+Nodes (7): 02 — Import tables, and an Admin Panel upload that previews and never writes, Acceptance criteria, Goal, Permission, Schema (one migration, `YYYYMMDDHHMMSS_customer_import.sql`), The page, Why chunks, and why not raise the limit
 
-### Community 1030 - "PRD: A guest's email first, so every Draft Result can be followed up"
-Cohesion: 0.22
-Nodes (8): Decision (slice 01, ADR 0049), Out of scope for slice 01, PRD: A guest's email first, so every Draft Result can be followed up, Problem statement, Research: where to ask, Slices, Sources, User stories
+### Community 1030 - "recordBoxConsentByEmail"
+Cohesion: 0.13
+Nodes (15): Decision (slice 01, ADR 0049), Out of scope for slice 01, PRD: A guest's email first, so every Draft Result can be followed up, Problem statement, Research: where to ask, Slices, Sources, User stories (+7 more)
 
 ### Community 1038 - "PRD-crm-retention-loop/issues/README.md"
-Cohesion: 0.07
-Nodes (22): 04 — Stage chips above the Customers list, counted live, Acceptance criteria, Goal, What to build, 08 — Sign-off: the owner walks the loop on production, Goal, Walk, 09 — Shopify-era order history, settled once, for the same lifecycle (+14 more)
+Cohesion: 0.03
+Nodes (57): Decisions, Hazards, Out of scope, Owner decisions, PRD — CRM retention loop: one menu, one loop, and the hand-offs between its pages, Problem statement, Research, Solution (+49 more)
 
 ### Community 1042 - "public.customer_unsubscribe_reasons"
 Cohesion: 0.36
@@ -4315,29 +4312,25 @@ Nodes (5): customer_unsubscribe_reasons_created_at_idx, customer_unsubscribe_rea
 Cohesion: 0.47
 Nodes (4): resolveStockAvailable(), StockResolutionInput, StockSources, UNTRACKED_STOCK
 
-### Community 1045 - "Slice 06 — Roles tab: permission matrix editor + custom roles"
-Cohesion: 0.40
-Nodes (4): Acceptance criteria, Blocked by, Slice 06 — Roles tab: permission matrix editor + custom roles, What to build
-
 ### Community 1046 - "utils.ts"
 Cohesion: 0.40
 Nodes (3): getApiErrorMessage(), clsx, tailwind-merge
 
-### Community 1047 - "page-availability.ts"
-Cohesion: 0.43
-Nodes (5): campaignAiWriting(), AI_WRITING_NO_CREDENTIALS, AI_WRITING_SWITCHED_OFF, AiWritingAvailability, readAiWritingAvailability()
+### Community 1047 - "claude.ts"
+Cohesion: 0.07
+Nodes (41): h, campaignAiWriting(), As built (2026-11-15), AI_WRITING_NO_CREDENTIALS, AI_WRITING_SWITCHED_OFF, AiWritingAvailability, CLAUDE_NOT_CONFIGURED, claudeCallError() (+33 more)
 
-### Community 1048 - "core.ts"
-Cohesion: 0.03
-Nodes (148): dynamic, GET(), PlacementRowSchema, POST(), resolveScope(), runtime, SaveSchema, Scope (+140 more)
+### Community 1048 - "hold/route.ts"
+Cohesion: 0.01
+Nodes (363): dynamic, GET(), runtime, dynamic, GET(), PlacementRowSchema, POST(), resolveScope() (+355 more)
 
-### Community 1049 - "Slice 05 — Staging mobile QA signoff"
+### Community 1049 - "sold-lines.test.ts"
 Cohesion: 0.25
-Nodes (8): Acceptance criteria, Automated checks (all ok), Blocked by, Deploy gate — **closed**, HITL status, Preflight (AFK) — 2026-07-11, Slice 05 — Staging mobile QA signoff, What to build
+Nodes (7): allocateOrderRevenue(), latestChargeAt(), SoldOrder, months, neckSupport, pillowM, uncostedCase
 
-### Community 1050 - "The label is made when the order is paid, and the order ships when the courier collects it"
-Cohesion: 0.50
-Nodes (3): Consequences, Context, The label is made when the order is paid, and the order ships when the courier collects it
+### Community 1050 - "kinds-sql.test.ts"
+Cohesion: 0.32
+Nodes (5): POINTS_KIND_LABEL, POINTS_LEDGER_KINDS, ADR-0030, dir, sql
 
 ### Community 1051 - "20260710150000_faq_page.sql"
 Cohesion: 0.46
@@ -4347,13 +4340,13 @@ Nodes (7): faq_page_items, faq_page_sets, idx_faq_page_items_set_position, idx_f
 Cohesion: 0.28
 Nodes (6): api_configs, customization_configs, idx_customization_configs_pillow, trg_api_configs_updated_at, variant_stock, idx_customization_configs_bolster
 
-### Community 1055 - "PRD: Returns/RMA workflow"
-Cohesion: 0.25
-Nodes (7): Acceptance Criteria, Decisions, Out of Scope, PRD: Returns/RMA workflow, Problem Statement, Scope, Slices
+### Community 1055 - "03 — The sign-up is the Customer sign-in"
+Cohesion: 0.29
+Nodes (6): 03 — The sign-up is the Customer sign-in, Acceptance criteria, As built, Goal, Owner to-do, What was researched
 
-### Community 1058 - "service-fees.test.ts"
-Cohesion: 0.33
-Nodes (3): field(), h, ADR-0024
+### Community 1058 - "PRD: From a Result to a Customer, so a drop-off enters the CRM funnel"
+Cohesion: 0.29
+Nodes (6): Hazards, Out of scope, Owner decisions (2026-11-15), PRD: From a Result to a Customer, so a drop-off enters the CRM funnel, Slices, User stories
 
 ### Community 1059 - "public.order_payment_links"
 Cohesion: 0.53
@@ -4363,57 +4356,53 @@ Nodes (4): idx_order_payment_links_expires, idx_order_payment_links_token, publi
 Cohesion: 0.40
 Nodes (5): BUILD_INPUT_COST, COST_BY_ITEM, MSRP_BY_ITEM, pushedProduct(), shop()
 
-### Community 1061 - "PRD: Customer messages from Facebook, Instagram and TikTok through Telegram"
-Cohesion: 0.25
-Nodes (7): Implementation decisions, Out of scope (v1), PRD: Customer messages from Facebook, Instagram and TikTok through Telegram, Problem Statement, Solution, States (`social_messages.status`), User stories
-
-### Community 1062 - "07 — Ops: a kill switch, fleet health, and a name against every charge"
-Cohesion: 0.29
-Nodes (7): 07 — Ops: a kill switch, fleet health, and a name against every charge, Attribution (story 16), Fleet health, Goal, Kill switch (story 15), Notes, SlaSettings
+### Community 1061 - "filling-preview/index.ts"
+Cohesion: 0.48
+Nodes (5): FillingItemMeta, FillingPreviewLine, fillingVariantLabel(), formatFillingPreview(), humanize()
 
 ### Community 1063 - "verify-money-flow-e2e.mjs"
 Cohesion: 0.36
 Nodes (6): admin, fail(), http(), main(), pass(), results
 
-### Community 1065 - "first-question-email.ts"
-Cohesion: 0.43
-Nodes (6): FIRST_QUESTION_STEP, firstQuestionEmailCheck(), isPlausibleEmail(), ADR-0049, withFirstQuestion(), isNonEmptyString()
+### Community 1065 - "15 — Light and dark, automatically: the shell, legacy campaigns and every block"
+Cohesion: 0.33
+Nodes (5): 15 — Light and dark, automatically: the shell, legacy campaigns and every block, Acceptance criteria, Goal, Verify, What to build
 
-### Community 1071 - "02 — The words and the decision: glossary entries and ADR 0036"
-Cohesion: 0.40
-Nodes (4): 02 — The words and the decision: glossary entries and ADR 0036, Acceptance criteria, Goal, What to write
+### Community 1071 - "Configure Product / Filling Config Tabs — Vertical Slices"
+Cohesion: 0.33
+Nodes (5): Configure Product / Filling Config Tabs — Vertical Slices, Dependency graph, Parent PRD context, Recommended build order, Slices
 
 ### Community 1073 - "confirm-once.test.ts"
 Cohesion: 0.29
 Nodes (3): h, paidSession, ADR-0044
 
-### Community 1074 - "01 — Placeholders, not prefilled words: New campaign opens empty, and Clear all gets back there"
+### Community 1074 - "Guest email first — vertical slices"
 Cohesion: 0.33
-Nodes (6): 01 — Placeholders, not prefilled words: New campaign opens empty, and Clear all gets back there, Acceptance criteria, Goal, Verify, What to build, newCampaignDraft()
+Nodes (5): 02 — *Continue your pillow* link, 03 — Staff send the link from Results, 04 — Automatic reminder, 05 — Measure the cost of asking first, Guest email first — vertical slices
 
 ### Community 1075 - "customer-pillows.mjs"
 Cohesion: 0.53
 Nodes (5): builtPillow(), cell(), customerPillows(), ADR-0042, pillowOrder()
 
 ### Community 1076 - "replace.ts"
-Cohesion: 0.12
-Nodes (20): Acceptance criteria, Blocked by, Dual-write shape (landing slots), Proof, Slice 15 — Replace-everywhere + dual-write Asset ids on landing slots, What to build, emptyReplaceSummary(), isLandingAssetIdKey() (+12 more)
+Cohesion: 0.11
+Nodes (24): POST(), runtime, Acceptance criteria, Blocked by, Dual-write shape (landing slots), Proof, Slice 15 — Replace-everywhere + dual-write Asset ids on landing slots, What to build (+16 more)
 
 ### Community 1077 - "products"
-Cohesion: 0.13
-Nodes (13): 07 — Product block: up to three Listed products, priced from Costings at send, Acceptance criteria, Goal, Verify, What to build, 07: Remove dead endpoints, fix the reviews route, lock the product and blog GETs, Acceptance criteria, Goal (+5 more)
+Cohesion: 0.10
+Nodes (18): 07 — Product block: up to three Listed products, priced from Costings at send, Acceptance criteria, Goal, Verify, What to build, 07: Remove dead endpoints, fix the reviews route, lock the product and blog GETs, Acceptance criteria, Goal (+10 more)
 
 ### Community 1078 - "appointments/settings.ts"
-Cohesion: 0.11
-Nodes (34): dynamic, GET(), PUT(), PutSchema, runtime, dynamic, POST(), runtime (+26 more)
+Cohesion: 0.16
+Nodes (24): dynamic, PUT(), PutSchema, runtime, appointmentSettingsToStored(), availabilityFromLegacy(), AvailabilityWindow, BlockedRange (+16 more)
 
-### Community 1079 - "locales.ts"
-Cohesion: 0.08
-Nodes (42): GET(), GET(), ChangeFrequency, entries(), getAllActiveProductSlugs(), revalidate, sitemap(), h (+34 more)
+### Community 1079 - "seo/index.ts"
+Cohesion: 0.09
+Nodes (36): GET(), Acceptance criteria, Blocked by, Slice 01 — SEO foundation module + URL sweep, What to build, AnswerLedeFields, resolveAnswerLede(), buildArticleBreadcrumbJsonLd() (+28 more)
 
-### Community 1080 - "07 — Playbooks: a ready-written campaign for each stage"
-Cohesion: 0.29
-Nodes (6): 07 — Playbooks: a ready-written campaign for each stage, Acceptance criteria, As built (2026-11-01), Goal, Playbooks, What to build
+### Community 1080 - "02 — Handle `refund.updated`, so an async refund reaches the money ledger"
+Cohesion: 0.33
+Nodes (5): 02 — Handle `refund.updated`, so an async refund reaches the money ledger, Acceptance criteria, Goal, Notes, The gap, precisely
 
 ### Community 1081 - "06 — PayNow at the counter, and a receipt for a sale with no shipping email"
 Cohesion: 0.29
@@ -4423,9 +4412,9 @@ Nodes (6): 06 — PayNow at the counter, and a receipt for a sale with no shippi
 Cohesion: 0.29
 Nodes (6): 06 — "Who is STRIPE PAYMENTS SINGAPORE?", and telling PayNow orders apart, Acceptance criteria, Goal, Instrument on the record, Revenue by instrument, The descriptor cannot be fixed, so it must be pre-empted
 
-### Community 1083 - "Results to Customer — vertical slices"
-Cohesion: 0.29
-Nodes (6): 01 — Every email finds or creates its Customer, 02 — The Result's Customer panel, 04 — Drafts in the CRM, 05 — Staff follow a Draft up, 06 — Ask the email first on a Staff device, Results to Customer — vertical slices
+### Community 1083 - "04: Bind a customised checkout line to its build: product match, price recomputed on the server, stock per Variant"
+Cohesion: 0.33
+Nodes (5): 04: Bind a customised checkout line to its build: product match, price recomputed on the server, stock per Variant, Acceptance criteria, Goal, Scope, The gap, precisely
 
 ### Community 1084 - "result-access.test.ts"
 Cohesion: 0.29
@@ -4447,61 +4436,65 @@ Nodes (18): google_reviews, idx_google_reviews_card, idx_google_reviews_status, 
 Cohesion: 0.29
 Nodes (5): race_a, race_b, t_bonus, t_milestone_cases, t_settings
 
-### Community 1091 - "assign/route.ts"
-Cohesion: 0.02
-Nodes (177): POST(), ACCEPT_COLUMNS, BodySchema, customerEmailOf(), dynamic, POST(), runtime, ADR-0007 (+169 more)
+### Community 1091 - "build-assembly/index.ts"
+Cohesion: 0.05
+Nodes (38): fullShopifySync(), A sale is what Stripe took, A sale with no cost is never $0 cost, Analytics: how a sale becomes a margin figure, Known gaps, Months, paging and stock, The tabs, Every channel, one ledger (+30 more)
 
-### Community 1092 - "keep-sending-run.test.ts"
-Cohesion: 0.04
-Nodes (62): h, RENDITION, CONTENT, h, INPUT, h, TOKEN, user() (+54 more)
+### Community 1092 - "sender.test.ts"
+Cohesion: 0.03
+Nodes (90): keptDraft, h, RENDITION, CONTENT, h, INPUT, h, world() (+82 more)
 
 ### Community 1093 - "NestedTensor"
-Cohesion: 0.09
-Nodes (7): Backbone, BackboneBase, Joiner, NestedTensor, build_position_encoding(), PositionEmbeddingLearned, PositionEmbeddingSine
+Cohesion: 0.05
+Nodes (12): Backbone, BackboneBase, build_backbone(), FrozenBatchNorm2d, Joiner, NestedTensor, build_position_encoding(), PositionEmbeddingLearned (+4 more)
 
-### Community 1098 - "sync-blog-mdx-bodies.mjs"
-Cohesion: 0.29
-Nodes (5): gray-matter, admin, dir, dryRun, files
-
-### Community 1100 - "draft-email.test.ts"
+### Community 1097 - "09: Money rules that can't be typed around: tax country, self-referral, Add-on quantity, coupon cap"
 Cohesion: 0.33
-Nodes (3): h, ADR-0049, ADR-0051
+Nodes (5): 09: Money rules that can't be typed around: tax country, self-referral, Add-on quantity, coupon cap, Acceptance criteria, Goal, Scope, The gap, precisely
+
+### Community 1098 - "Slice 03 — Product PDP full JSON-LD + review aggregate + seo_answer field"
+Cohesion: 0.33
+Nodes (5): Acceptance criteria, Blocked by, Slice 03 — Product PDP full JSON-LD + review aggregate + seo_answer field, What to build, LocalizedProductContent
+
+### Community 1100 - "Slice 08 — Top 10 Singapore blog retrofit"
+Cohesion: 0.33
+Nodes (5): Acceptance criteria, Blocked by, Slice 08 — Top 10 Singapore blog retrofit, Target slugs, What to build
 
 ### Community 1101 - "staff-orders.mjs"
 Cohesion: 0.40
 Nodes (3): ADR-0048, ORDER, TOKEN
 
-### Community 1103 - "routes-guarded.test.ts"
+### Community 1103 - "User Stories"
 Cohesion: 0.33
-Nodes (3): OPEN_BY_DESIGN, ROOT, routeFiles()
+Nodes (6): Ops, Staff completing the build, The customer's journey, The link, The money, User Stories
 
-### Community 1105 - "15 — Imported customers start subscribed"
+### Community 1105 - "Slice 13 — In-store measurement-only Results (no Stripe hold)"
 Cohesion: 0.33
-Nodes (5): 15 — Imported customers start subscribed, Acceptance criteria, Goal, How the owner runs it, What was built
+Nodes (5): Acceptance criteria, Blocked by, Slice 13 — In-store measurement-only Results (no Stripe hold), Status, What to build
 
-### Community 1107 - "Slice 04 — Stripe cancel → preview restore"
+### Community 1107 - "Slice 03 — Mbolster height decimal draft input"
 Cohesion: 0.33
-Nodes (5): Acceptance criteria, Blocked by, Proof, Slice 04 — Stripe cancel → preview restore, What to build
+Nodes (5): Acceptance criteria, Proof (2026-07-13), Slice 03 — Mbolster height decimal draft input, What to build, m()
 
 ### Community 1109 - "Slice 09 — Mbolster hold path (mbolster-config)"
 Cohesion: 0.33
 Nodes (5): Acceptance criteria, Blocked by, Slice 09 — Mbolster hold path (mbolster-config), Status, What to build
 
 ### Community 1111 - "getSiteOrigin"
-Cohesion: 0.07
-Nodes (38): robots(), Acceptance criteria, Blocked by, Slice 00 — Domain migration work.mpillow.com → custom.mpillow.com, What to build, Acceptance criteria, Blocked by, Slice 02 — Root metadataBase + Organization/WebSite JSON-LD (+30 more)
+Cohesion: 0.10
+Nodes (30): robots(), Acceptance criteria, Blocked by, Slice 00 — Domain migration work.mpillow.com → custom.mpillow.com, What to build, Acceptance criteria, Assisted customisation 02: The Assist link — generate it, copy it, recognise it, Blocked by (+22 more)
 
 ### Community 1112 - "11 — Content checks before send: links, images, size, words"
-Cohesion: 0.33
-Nodes (5): 11 — Content checks before send: links, images, size, words, Acceptance criteria, Goal, Verify, What to build
+Cohesion: 0.40
+Nodes (4): 11 — Content checks before send: links, images, size, words, Acceptance criteria, Goal, Verify
 
-### Community 1113 - "01 — One CRM group in the sidebar, in loop order"
-Cohesion: 0.33
-Nodes (5): 01 — One CRM group in the sidebar, in loop order, Acceptance criteria, Goal, Verify, What was built
+### Community 1113 - "03 — Typed blocks end to end: saved, previewed, tested and sent"
+Cohesion: 0.40
+Nodes (4): 03 — Typed blocks end to end: saved, previewed, tested and sent, Acceptance criteria, Goal, Verify
 
-### Community 1114 - "05 — The next step on the Customer"
-Cohesion: 0.33
-Nodes (5): 05 — The next step on the Customer, Acceptance criteria, As built (2026-11-01), Goal, What to build
+### Community 1114 - "Slice 05 — Default Filling Template picker on Product tab"
+Cohesion: 0.40
+Nodes (4): Acceptance criteria, Blocked by, Slice 05 — Default Filling Template picker on Product tab, What to build
 
 ### Community 1115 - "04 — One box list"
 Cohesion: 0.33
@@ -4515,9 +4508,9 @@ Nodes (5): 05 — Drop dead columns, Acceptance criteria, Blocked by, Parent, Wh
 Cohesion: 0.33
 Nodes (5): Acceptance criteria, Blocked by, Slice 06 — Operator assign + customer notify (platform only), Status, What to build
 
-### Community 1133 - "Slice 11 — Post-delivery refund request + operator approve"
-Cohesion: 0.33
-Nodes (5): Acceptance criteria, Blocked by, Slice 11 — Post-delivery refund request + operator approve, Status, What to build
+### Community 1133 - "03 — Reply to a Google review from the Reviews tab"
+Cohesion: 0.40
+Nodes (5): 03 — Reply to a Google review from the Reviews tab, Acceptance criteria, Goal, HITL, What to build
 
 ### Community 1135 - "Authorize-then-capture for customised goods"
 Cohesion: 0.33
@@ -4527,97 +4520,97 @@ Nodes (5): Amended by ADR 0016 (2026-09-12), Authorize-then-capture for customis
 Cohesion: 0.33
 Nodes (5): Consequences, Considered options, Context, Decision, Fillings live only in Filling Templates
 
-### Community 1137 - "customer-last-seen.test.ts"
-Cohesion: 0.33
-Nodes (3): h, NOW, Update
+### Community 1137 - "16-spec-tests-money.md"
+Cohesion: 0.40
+Nodes (4): Acceptance criteria, Blocked by, Parent, What to build
 
 ### Community 1138 - "asset-picker-rollout.test.ts"
 Cohesion: 0.33
 Nodes (5): BlogImageSchema, CategoryImageSchema, LandingImageContentSchema, PartnerLogoSchema, PartnersHeroSchema
 
-### Community 1139 - "mobile-bottom-bar-height.test.ts"
-Cohesion: 0.47
-Nodes (3): MOBILE_BOTTOM_BAR_HEIGHT_VAR, publishMobileBottomBarHeight(), Observer
-
-### Community 1140 - "input-zoom-safe.test.ts"
+### Community 1139 - "01 — Export the labelled set of fittings"
 Cohesion: 0.40
-Nodes (4): collectFiles(), ROOT, SCAN_DIRS, walkTsx()
+Nodes (5): 01 — Export the labelled set of fittings, Acceptance criteria, Goal, The owner's question (before the export), What to build
+
+### Community 1140 - "08 — The comparison on the Result page"
+Cohesion: 0.40
+Nodes (5): 08 — The comparison on the Result page, Acceptance criteria, Goal, The owner's check (HITL), What to build
 
 ### Community 1141 - "results-sla/route.ts"
-Cohesion: 0.05
-Nodes (74): authorizeCron(), dynamic, GET(), POST(), runtime, sendCustomerExpiredEmail(), sendOpsReminderEmail(), ADR-0016 (+66 more)
+Cohesion: 0.04
+Nodes (87): authorizeCron(), dynamic, GET(), POST(), runtime, sendCustomerExpiredEmail(), sendOpsReminderEmail(), ADR-0016 (+79 more)
 
-### Community 1142 - "profiles-routes.test.ts"
-Cohesion: 0.50
-Nodes (3): h, patch(), req()
+### Community 1142 - "16: Low cleanup: escaped search, no raw DB errors, one lockfile, Reference photos private"
+Cohesion: 0.40
+Nodes (4): 16: Low cleanup: escaped search, no raw DB errors, one lockfile, Reference photos private, Acceptance criteria, Goal, The gap, precisely
 
-### Community 1143 - "rates.ts"
-Cohesion: 0.12
-Nodes (18): 02 — No fallback; live is the default, Acceptance criteria, Blocked by, Parent, What to build, flatOption(), freeAbove(), priceMethod() (+10 more)
+### Community 1143 - "Slice 05 — Admin approve / reject + instructions-sent (+ emails)"
+Cohesion: 0.40
+Nodes (4): Acceptance criteria, Blocked by, Slice 05 — Admin approve / reject + instructions-sent (+ emails), What to build
 
-### Community 1144 - "chinese-context.ts"
-Cohesion: 0.50
-Nodes (3): ChineseEditing, ChineseEditingContext, ChineseStatus
+### Community 1144 - "Slice 02 — Root metadataBase + Organization/WebSite JSON-LD"
+Cohesion: 0.40
+Nodes (4): Acceptance criteria, Blocked by, Slice 02 — Root metadataBase + Organization/WebSite JSON-LD, What to build
 
 ### Community 1145 - "fit.ts"
 Cohesion: 0.04
-Nodes (93): Revision (2026-09-28): fillings scale with the pillow Size, 03: Fit model — per-Layer width and per-cell loft budgets, compression limits, fit status, Acceptance criteria, Build notes (2026-09-25), Goal, Scope, The gap, precisely, 04: Compression feedback and error handling in the X-ray editor — status rings, loft gauge, refused adds, save-time confirm (+85 more)
+Nodes (87): Revision (2026-09-28): fillings scale with the pillow Size, 03: Fit model — per-Layer width and per-cell loft budgets, compression limits, fit status, Acceptance criteria, Build notes (2026-09-25), Goal, Scope, The gap, precisely, 04: Compression feedback and error handling in the X-ray editor — status rings, loft gauge, refused adds, save-time confirm (+79 more)
 
-### Community 1146 - "01 — Glossary and ADR"
-Cohesion: 0.40
-Nodes (5): 01 — Glossary and ADR, Acceptance criteria, As built, Goal, What to build
+### Community 1146 - "appt-type.ts"
+Cohesion: 0.50
+Nodes (3): APPT_TYPES, ApptType, parseApptType()
 
 ### Community 1147 - "02 — Ask for consent where people give their email"
 Cohesion: 0.40
 Nodes (5): 02 — Ask for consent where people give their email, Acceptance criteria, As built (2026-10-31), Goal, What to build
 
-### Community 1148 - "09 — The right version: fit checks and a Variable"
+### Community 1148 - "delete-guard.test.ts"
 Cohesion: 0.40
-Nodes (4): 09 — The right version: fit checks and a Variable, Acceptance criteria, Goal, What to build
+Nodes (4): ASSET, BLOG, CAMPAIGN, h
 
-### Community 1149 - "11 — Results per campaign: clicks, unsubscribes, purchases after"
-Cohesion: 0.40
-Nodes (4): 11 — Results per campaign: clicks, unsubscribes, purchases after, Acceptance criteria, Goal, What to build
+### Community 1149 - "Slice 09 — Rate limit the open create path; structural guard against regressions"
+Cohesion: 0.50
+Nodes (3): Acceptance criteria, Blocked by, Slice 09 — Rate limit the open create path; structural guard against regressions
 
-### Community 1151 - "dark-mode.test.ts"
-Cohesion: 0.05
-Nodes (55): Acceptance criteria, Blocked by, Slice 12 — Mobile overflow / no side-scroll, What to build, productPriceText(), CONTENT_PLACEHOLDERS, EMAIL_BLOCK_TYPES, emptyBlock() (+47 more)
+### Community 1151 - "starters.ts"
+Cohesion: 0.11
+Nodes (26): previewStarters(), h, CONTENT_VERSION, EmailBlockType, emptyBlock(), newBlockId(), APPROVED_PLAYBOOKS, BLANK_PREVIEW (+18 more)
 
 ### Community 1152 - "12 — Sign-off: the owner builds a real EDM and checks it in every inbox"
 Cohesion: 0.40
 Nodes (4): 12 — Sign-off: the owner builds a real EDM and checks it in every inbox, Done when, Goal, Steps
 
-### Community 1153 - "Slice 02 — Mobile chrome: Close, bg, padding"
-Cohesion: 0.40
-Nodes (5): Acceptance criteria, Blocked by, Proof, Slice 02 — Mobile chrome: Close, bg, padding, What to build
+### Community 1153 - "02 — Guessing baselines and the shared report"
+Cohesion: 0.50
+Nodes (4): 02 — Guessing baselines and the shared report, Acceptance criteria, Goal, What to build
 
-### Community 1154 - "Configurator Mobile UX — Vertical Slices (Issues)"
-Cohesion: 0.40
-Nodes (5): Configurator Mobile UX — Vertical Slices (Issues), Dependency graph, HITL notes, Recommended build order, Slices
+### Community 1154 - "03 — Approach 1: Claude reads the four numbers"
+Cohesion: 0.50
+Nodes (4): 03 — Approach 1: Claude reads the four numbers, Acceptance criteria, Goal, What to build
 
 ### Community 1155 - "Slice 06 — Assign preview + confirm UX"
 Cohesion: 0.40
 Nodes (4): Acceptance criteria, Blocked by, Slice 06 — Assign preview + confirm UX, What to build
 
-### Community 1156 - "Slice 05 — Drive connector: resolve URL + browse Shared Drives/folders"
-Cohesion: 0.40
-Nodes (4): Acceptance criteria, Blocked by, Slice 05 — Drive connector: resolve URL + browse Shared Drives/folders, What to build
+### Community 1156 - "04 — Approach 2: Claude marks points, a fitted formula converts"
+Cohesion: 0.50
+Nodes (4): 04 — Approach 2: Claude marks points, a fitted formula converts, Acceptance criteria, Goal, What to build
 
-### Community 1157 - "Slice 07 — Money ledger + partial/idempotent refunds + disputes"
-Cohesion: 0.40
-Nodes (4): Acceptance criteria, Blocked by, Slice 07 — Money ledger + partial/idempotent refunds + disputes, What to build
+### Community 1157 - "05 — Approach 3: an open-source body model marks points"
+Cohesion: 0.50
+Nodes (4): 05 — Approach 3: an open-source body model marks points, Acceptance criteria, Goal, What to build
 
-### Community 1158 - "03-self-serve-application.md"
-Cohesion: 0.40
-Nodes (4): Acceptance criteria, Blocked by, Parent, What to build
+### Community 1158 - "06 — The verdict: one report, the owner's go or no-go"
+Cohesion: 0.50
+Nodes (4): 06 — The verdict: one report, the owner's go or no-go, Acceptance criteria, Goal, What to do
 
 ### Community 1159 - "Slice 04 — llms.txt curated index + robots disallow cleanup"
 Cohesion: 0.40
 Nodes (4): Acceptance criteria, Blocked by, Slice 04 — llms.txt curated index + robots disallow cleanup, What to build
 
 ### Community 1160 - "03 — One sender address"
-Cohesion: 0.40
-Nodes (4): 03 — One sender address, Acceptance criteria, Blocked by, Parent
+Cohesion: 0.33
+Nodes (5): 03 — One sender address, Acceptance criteria, Blocked by, Parent, What to build
 
 ### Community 1163 - "Pre-order on authorization hold when inventory cannot fulfill now"
 Cohesion: 0.40
@@ -4631,13 +4624,13 @@ Nodes (3): coupons_one_per_customer_purpose, idx_coupons_customer, public.claim_
 Cohesion: 0.40
 Nodes (4): Amendment (2026-09-25, X-ray pillow UX slice 09), Consequences, Considered options, Spatial filling placements; pack list derived
 
-### Community 1166 - "Staff reference photos live in the media bucket but bypass the DAM, keyed by a shared session id"
-Cohesion: 0.40
-Nodes (4): Consequences, Considered options, Staff reference photos live in the media bucket but bypass the DAM, keyed by a shared session id, Why
+### Community 1166 - "07 — Measure the Sizing photos when a Result is submitted"
+Cohesion: 0.50
+Nodes (4): 07 — Measure the Sizing photos when a Result is submitted, Acceptance criteria, Goal, What to build
 
-### Community 1167 - "The x-ray has a physical fit model: measurements in millimetres, fit derived on read"
-Cohesion: 0.40
-Nodes (4): Consequences, Considered options, Decisions, The x-ray has a physical fit model: measurements in millimetres, fit derived on read
+### Community 1167 - "Assisted customisation 03: Submit without a card, and read as work rather than as stuck"
+Cohesion: 0.50
+Nodes (3): Acceptance criteria, Assisted customisation 03: Submit without a card, and read as work rather than as stuck, Blocked by
 
 ### Community 1168 - "A live shipping method with no courier quote is hidden, never charged a fallback"
 Cohesion: 0.40
@@ -4648,12 +4641,12 @@ Cohesion: 0.40
 Nodes (4): Amendment (2026-10-25): per-customer limits are per account, Consequences, Context, One checkout code field, and discount codes on customisations
 
 ### Community 1170 - "unsubscribe-reasons-server.ts"
-Cohesion: 0.10
-Nodes (32): getUnsubscribeReasons(), ConsentEvent, MIGRATION, isUnsubscribeReason(), AnswerRow, ASKED_SOURCES, CustomerUnsubscribeReason, EventRow (+24 more)
+Cohesion: 0.11
+Nodes (27): getUnsubscribeReasons(), MIGRATION, isUnsubscribeReason(), AnswerRow, ASKED_SOURCES, EventRow, LatestUnsubscribe, readCustomerUnsubscribeReason() (+19 more)
 
-### Community 1171 - "Partner commission follows the agreement's Schedule: a flat pool per qualifying order, the partner's share, and a customer discount Staff turn on"
-Cohesion: 0.40
-Nodes (4): Consequences, Considered options, Context, Partner commission follows the agreement's Schedule: a flat pool per qualifying order, the partner's share, and a customer discount Staff turn on
+### Community 1171 - "voidCommissionsForRma"
+Cohesion: 0.14
+Nodes (12): 06: Accept a Result exactly once: a conditional claim before any side effect, Acceptance criteria, Goal, Scope, The gap, precisely, Consequences, Considered options, Context (+4 more)
 
 ### Community 1172 - "Google reviews reach Telegram through the Places API until the Business Profile API is approved"
 Cohesion: 0.40
@@ -4667,49 +4660,25 @@ Nodes (4): Consequences, Context, Decision, Staff refund an Order in full, by it
 Cohesion: 0.40
 Nodes (4): Consequences, Context, Decision, The sign-up is the Customer sign-in, and Staff sign in on their own tab
 
-### Community 1175 - "location-colors.ts"
-Cohesion: 0.60
-Nodes (3): LOCATION_PALETTE, locationColorMap, OTHER_LOCATION_COLOR
-
-### Community 1176 - "points/partner.ts"
+### Community 1175 - "eslint.config.mjs"
 Cohesion: 0.50
-Nodes (4): isPartnerMatch(), norm(), PartnerMatchRow, ADR-0030
+Nodes (3): eslintConfig, eslint, eslint-config-next
+
+### Community 1177 - "Photo measurements: vertical slices (issues)"
+Cohesion: 0.67
+Nodes (3): Dependency graph, Photo measurements: vertical slices (issues), Slices
 
 ### Community 1178 - "gmail-env-write.ts"
 Cohesion: 0.40
 Nodes (4): d, keyPath, out, pk
 
-### Community 1181 - "01-partner-identity-hub-shell.md"
-Cohesion: 0.50
-Nodes (3): Acceptance criteria, Blocked by, Parent
-
-### Community 1182 - "04-admin-application-queue.md"
-Cohesion: 0.50
-Nodes (3): Blocked by, Parent, What to build
-
-### Community 1183 - "Slice 01 — Glossary + RMA lifecycle/model ADR"
-Cohesion: 0.50
-Nodes (3): Acceptance criteria, Blocked by, Slice 01 — Glossary + RMA lifecycle/model ADR
-
-### Community 1184 - "Assisted customisation 04: Tell the customer what happens next, and give them a way back"
-Cohesion: 0.50
-Nodes (3): Acceptance criteria, Assisted customisation 04: Tell the customer what happens next, and give them a way back, Blocked by
-
 ### Community 1185 - "Slice 04 — Mbolster case-only preference + auto-select"
-Cohesion: 0.50
-Nodes (3): Acceptance criteria, Slice 04 — Mbolster case-only preference + auto-select, What to build
-
-### Community 1186 - "Costings is the single source of sell price; products are an inventory projection"
-Cohesion: 0.50
-Nodes (3): Consequences, Considered options, Costings is the single source of sell price; products are an inventory projection
+Cohesion: 0.33
+Nodes (5): Acceptance criteria, Proof (2026-07-13), Slice 04 — Mbolster case-only preference + auto-select, What to build, soleCaseId()
 
 ### Community 1187 - "Analytics reads DB channel facts; Shopify Admin API is ingest-only"
 Cohesion: 0.50
 Nodes (4): Analytics reads DB channel facts; Shopify Admin API is ingest-only, Consequences, Considered options, Decision
-
-### Community 1188 - "X-ray filling visuals: clipped fluid SVG, legible piece count"
-Cohesion: 0.50
-Nodes (3): Considered options, Guardrails (implementation must-holds), X-ray filling visuals: clipped fluid SVG, legible piece count
 
 ### Community 1189 - "Rules Engine is the single recommendation authority"
 Cohesion: 0.50
@@ -4720,8 +4689,8 @@ Cohesion: 0.50
 Nodes (3): Consequences, Considered options, Partner referrals: single-credit closer-wins attribution, delivery-aligned commission release, clinic-margin framing
 
 ### Community 1191 - "The finish of an Assisted customisation comes after assignment"
-Cohesion: 0.50
-Nodes (3): Consequences, Context, The finish of an Assisted customisation comes after assignment
+Cohesion: 0.40
+Nodes (4): Consequences, Context, Decision, The finish of an Assisted customisation comes after assignment
 
 ### Community 1192 - "Filling Templates are scoped by size membership, not one size key"
 Cohesion: 0.50
@@ -4747,32 +4716,24 @@ Nodes (4): Campaign audiences read the CRM, and one claim rule decides who recei
 Cohesion: 0.50
 Nodes (3): Consequences, Decision, The landing page's sub pages are edited as overrides over code-defined sections
 
-### Community 1198 - "from"
-Cohesion: 0.67
-Nodes (4): matches(), from(), execute(), run()
-
 ### Community 1199 - "assert-10-past-purchases.sql"
 Cohesion: 0.50
 Nodes (3): t_grant, t_preview, t_settings
 
-### Community 1201 - "no-inline-email-html.test.ts"
-Cohesion: 0.50
-Nodes (3): APP_DIR, EMAIL_DIR, walk()
-
 ## Knowledge Gaps
-- **7935 isolated node(s):** `STAFF`, `PEOPLE`, `OFF`, `ADR-0039`, `ADR-0042` (+7930 more)
-  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 10195 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
-- **284 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+- **7973 isolated node(s):** `STAFF`, `PEOPLE`, `OFF`, `ADR-0039`, `ADR-0042` (+7968 more)
+  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 10233 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
+- **276 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `vitest` connect `vitest` to `requireAdmin`, `hold/route.ts`, `inventory-deduction.ts`, `checkup-server.ts`, `image-usages.ts`, `live-shipping.test.ts`, `product-seo.ts`, `dock-chrome.ts`, `permissions.ts`, `showroom-scene.ts`, `campaign-blocks.ts`, `contact-sheet.ts`, `types/landing-sections.ts`, `reviews/telegram-handler.ts`, `admin-refund.ts`, `members.ts`, `google-review-links-guard.test.ts`, `account/actions.ts`, `auth/admin.ts`, `responses/route.ts`, `stock.ts`, `email/index.ts`, `google-reviews-routes.test.ts`, `followups-routes.test.ts`, `core.ts`, `photo-screening-eval.ts`, `paired-mbolster.ts`, `purchase-lines.check.ts`, `detail-prep.ts`, `preview.check.ts`, `carry-over.test.ts`, `rules-engine/types.ts`, `staff-orders/quote.ts`, `service-fees.test.ts`, `segment-rules.ts`, `staff-assist.ts`, `stripe/sync.ts`, `countries.ts`, `conform.ts`, `meta.ts`, `first-question-email.ts`, `roles-routes.test.ts`, `review-request-server.ts`, `sign-in-intent.ts`, `customers-write-guard.test.ts`, `refund/route.ts`, `draft-publish.check.ts`, `confirm-once.test.ts`, `addons.ts`, `ai-refine-shape.ts`, `replace.ts`, `escapeHtml`, `telegram/webhook/route.ts`, `locales.ts`, `copy.ts`, `email/results.ts`, `usage-fixtures.ts`, `monthsBefore`, `paired-build.e2e.test.ts`, `read.ts`, `draft-reminders/server.ts`, `result-access.test.ts`, `section-config.ts`, `whatsapp.ts`, `crawler-activity.ts`, `assign/route.ts`, `keep-sending-run.test.ts`, `ref_node_fs`, `box-consent.test.ts`, `customer-filters.ts`, `eval-campaign-drafts.ts`, `content-checks.ts`, `business-profile.ts`, `err`, `draft-email.test.ts`, `telegram-updates-route.test.ts`, `ai-draft.ts`, `routes-guarded.test.ts`, `admin-docs/__tests__/points.test.ts`, `google-form-csv.ts`, `writing-settings.ts`, `claim.ts`, `code/__tests__/route.test.ts`, `drive.ts`, `ingest-gsc.ts`, `getSiteOrigin`, `sender.ts`, `continue-draft.ts`, `chapters.ts`, `money-ledger.ts`, `soft-body-settings.ts`, `mobile-bottom-bar-height.test.ts`, `slots.ts`, `secretMatches`, `identity.ts`, `build-costs.ts`, `input-zoom-safe.test.ts`, `referrals/index.ts`, `easyship/schema.ts`, `telegram-handler.test.ts`, `ref_node_path`, `customer-last-seen.test.ts`, `inventory/actions.ts`, `normalizePhone`, `match.ts`, `profiles-routes.test.ts`, `asset-picker-rollout.test.ts`, `purchases.ts`, `timeline-route.test.ts`, `records.ts`, `results-sla/route.ts`, `transition.ts`, `media-assets/index.ts`, `easyship.ts`, `dark-mode.test.ts`, `rates.ts`, `states.ts`, `service-prices.ts`, `fit.ts`, `easyship/sync.ts`, `email/registry.ts`, `staff-assist-draft.ts`, `morphs.ts`, `chat.ts`, `rate-limit.ts`, `google-status.ts`, `migrate-public-apply.ts`, `applyCustomerFilters`, `engine.ts`, `flow.test.ts`, `unsubscribe-reasons-server.ts`, `points/server.ts`, `filling-groups.ts`, `reasons.ts`, `location-colors.ts`, `calendar.ts`, `email/aftercare.ts`, `email-renditions.ts`, `PillowPlacement`, `response-detail.ts`, `callback/__tests__/route.test.ts`, `xray-layout.ts`, `customer-migration/preview.ts`, `copy-bands.ts`, `product-markdown.ts`, `supabase/server.ts`, `overview.ts`, `linkCustomerToAuthUser`, `customisation-binding.test.ts`, `drop-off/store.ts`, `pillow-readjust-route.test.ts`, `staff-orders/quote/route.ts`, `status.test.ts`, `error-message.ts`, `no-inline-email-html.test.ts`, `rma.ts`, `ga-events.ts`, `masking.test.ts`, `refundPayment`, `email-campaigns/rules.ts`, `settings-routes-guarded.test.ts`, `legacy-filling-migration.test.ts`, `readjustment/checkout.ts`, `topic-reviews-loader.ts`, `lifecycle-stage.check.ts`, `requireAdminContext`, `customer-privacy.check.ts`, `sla-reminders/index.ts`, `package.json`, `ai-product-writing.ts`, `faq/index.ts`, `photo-screening.ts`, `signout/route.ts`, `strip-unsafe-html.ts`, `keep-sending-run.ts`, `ics.ts`, `followups-list-route.test.ts`, `review-match.ts`, `easyship/webhook/route.ts`, `blogs.ts`, `customer-overview-view.test.ts`, `checkout/__tests__/points.test.ts`, `dimensions.ts`, `customers-edit-routes.test.ts`, `ecommerce/products.ts`, `first-touch.ts`, `segments-routes.test.ts`, `easyship/store.ts`, `notes-routes.test.ts`, `rma/actions.ts`, `public-request.ts`, `members-routes.test.ts`, `rows-to-csv.ts`, `wave-sender.ts`, `restock-order.ts`, `settings/customers/__tests__/aftercare-route.test.ts`, `merchant-feed/route.ts`, `telegram-updates.ts`, `places-poll.ts`, `points-release.test.ts`, `photos/route.ts`, `customer-emails.ts`, `google-review-match-server.ts`, `rules-engine/recommend.ts`, `landing-slide-ins-compliance.test.ts`, `default-consent.ts`, `fake-admin.ts`, `customer-account-providers.test.ts`, `layer-drag.test.ts`, `contacts.ts`, `slice-02.check.ts`, `admin-guard.test.ts`, `config-upload/index.ts`, `csv-import.ts`, `overlays.ts`, `order-shipment.test.ts`, `campaign-sends.ts`, `journey-aggregates.test.ts`, `annotations.ts`, `welcome-page.ts`, `webhook/__tests__/route.test.ts`, `returning-customers.ts`, `soft-body.ts`, `fine-drag.ts`, `text-contrast.ts`, `milestones/ledger.ts`, `@supabase/supabase-js`, `result-stage.ts`, `customize/route.ts`, `points/settings.ts`, `aftercare-notify.ts`, `rma/create.ts`, `authorization-hold/index.ts`, `editor-drafts.ts`, `move-keys.ts`, `import/actions.ts`, `price-sync.ts`, `sources/orders.ts`, `sold-lines.ts`, `slide-in-pages/content.ts`, `slab-drag.ts`, `delivery-time.ts`, `post-delivery-refund.ts`, `shipping/quote.ts`, `journey/transitions.ts`, `review-requests.ts`, `auto-label.test.ts`, `seo-actions.ts`, `social-inbox/telegram-handler.ts`, `checkups.ts`, `sg-calendar.ts`, `pricing-surface.check.ts`, `layout.test.ts`, `page-meta.ts`, `finish/route.ts`, `fitting-import/apply.ts`, `telegram-updates-job.test.ts`, `seed-rule-graphs.ts`, `csv.ts`, `review-request-job.test.ts`, `channel-mix.ts`, `tax.ts`, `cross-section.ts`, `shop-listings.ts`, `slice-05.check.ts`, `staff-refund.test.ts`, `readjustment/eligibility.ts`, `timeline/types.ts`, `withLocale`, `page.test.ts`, `refunds-pinned.test.ts`, `email-campaigns/content.ts`, `reviews/cards.ts`, `stripe/webhook/route.ts`, `pillow-route.test.ts`, `ledger.test.ts`, `locations/index.ts`, `customer-pillow/load.ts`, `points/__tests__/points.test.ts`, `locale.ts`, `lifecycle-summary.ts`, `start-route.test.ts`, `suggest/route.ts`?**
-  _High betweenness centrality (0.260) - this node is a cross-community bridge._
-- **Why does `supabaseAdmin()` connect `supabaseAdmin` to `requireAdmin`, `hold/route.ts`, `inventory-deduction.ts`, `permissions.ts`, `reviews/telegram-handler.ts`, `price-sync.ts`, `admin-refund.ts`, `members.ts`, `social-inbox/telegram-handler.ts`, `account/actions.ts`, `auth/admin.ts`, `responses/route.ts`, `email/index.ts`, `detail-prep.ts`, `core.ts`, `purchase-lines.check.ts`, `rules-engine/index.ts`, `journey/ingest.ts`, `customer/route.ts`, `timeline/registry.ts`, `coupons/[id]/route.ts`, `stripe/sync.ts`, `segment-rules.ts`, `meta.ts`, `draft-publish.check.ts`, `review-request-server.ts`, `sign-in-intent.ts`, `refund/route.ts`, `addons.ts`, `appointments/settings.ts`, `telegram/webhook/route.ts`, `copy.ts`, `locales.ts`, `read.ts`, `whatsapp.ts`, `assign/route.ts`, `business-profile.ts`, `err`, `order-shipment.ts`, `seed-rule-graphs.ts`, `writing-settings.ts`, `claim.ts`, `drive.ts`, `sender.ts`, `continue-draft.ts`, `sections.ts`, `slots.ts`, `secretMatches`, `referrals/index.ts`, `order-mirror-catchup.ts`, `partner-upload/index.ts`, `backup-email/route.ts`, `aftercare-notify.ts`, `inventory/actions.ts`, `results-sla/route.ts`, `easyship.ts`, `records.ts`, `orders-list.ts`, `media-assets/index.ts`, `service-prices.ts`, `resend-webhook/route.ts`, `chat.ts`, `rate-limit.ts`, `migrate-public-apply.ts`, `applyCustomerFilters`, `engine.ts`, `points/server.ts`, `unsubscribe-reasons-server.ts`, `filling-groups.ts`, `reasons.ts`, `response-detail.ts`, `mp-config-link/route.ts`, `customer-migration/preview.ts`, `supabase/server.ts`, `overview.ts`, `linkCustomerToAuthUser`, `exchange-rates.ts`, `drop-off/store.ts`, `staff-orders/quote/route.ts`, `rma.ts`, `page-faq/index.ts`, `readjustment/checkout.ts`, `topic-reviews-loader.ts`, `requireAdminContext`, `customer-privacy.check.ts`, `faq/index.ts`, `keep-sending-run.ts`, `blogs.ts`, `easyship/webhook/route.ts`, `marketing-consent/state.ts`, `dimensions.ts`, `ecommerce/products.ts`, `order-mirror-ingest.ts`, `easyship/store.ts`, `rma/actions.ts`, `wave-sender.ts`, `restock-order.ts`, `telegram-updates.ts`, `places-poll.ts`, `photos/route.ts`, `customer-emails.ts`, `google-review-match-server.ts`, `default-consent.ts`, `staff/admin.ts`, `config-upload/index.ts`, `overlays.ts`, `campaign-sends.ts`, `annotations.ts`, `sources/results.ts`, `partners/index.ts`, `returning-customers.ts`, `reviews/status.ts`, `02 — The points ledger, the balance, the settings, and Staff adjustments`, `@supabase/supabase-js`, `analytics/actions.ts`, `customize/route.ts`, `costings/save/route.ts`, `import/actions.ts`, `answer-lede-coverage.check.ts`, `sources/orders.ts`, `shipping/quote.ts`, `review-requests.ts`, `seo-actions.ts`, `sg-calendar.ts`, `checkups.ts`, `finish/route.ts`, `fitting-import/apply.ts`, `discovery-source/index.ts`, `tax.ts`, `shop-listings.ts`, `slice-05.check.ts`, `[index]/route.ts`, `withLocale`, `reviews/cards.ts`, `stripe/webhook/route.ts`, `locations/index.ts`, `lifecycle-summary.ts`, `soft-body/route.ts`, `sales-report.ts`, `whatsapp/route.ts`, `11 — Ask why they unsubscribe, and keep it on the Lost Customer`, `suggest/route.ts`?**
-  _High betweenness centrality (0.124) - this node is a cross-community bridge._
-- **Why does `Block` connect `blocks.py` to `Mpillow (mp)`?**
-  _High betweenness centrality (0.050) - this node is a cross-community bridge._
+- **Why does `vitest` connect `vitest` to `requireAdmin`, `shop/checkout/route.ts`, `inventory-deduction.ts`, `checkup-server.ts`, `image-usages.ts`, `staff-orders/shared.ts`, `permissions.ts`, `dock-chrome.ts`, `link-admin.ts`, `showroom-scene.ts`, `campaign-blocks.ts`, `base.ts`, `types/landing-sections.ts`, `price-sync.ts`, `refund/route.ts`, `auth/roles.ts`, `google-review-links-guard.test.ts`, `account/actions.ts`, `google-form-csv.ts`, `responses/route.ts`, `stock.ts`, `email/index.ts`, `google-reviews-routes.test.ts`, `claude.ts`, `hold/route.ts`, `followups-routes.test.ts`, `rules-engine/types.ts`, `photo-screening-eval.ts`, `sold-lines.test.ts`, `membership.check.ts`, `paired-mbolster.ts`, `purchase-lines.check.ts`, `payment-reminders/index.ts`, `kinds-sql.test.ts`, `referrals/index.ts`, `segment-rules.ts`, `staff-assist.ts`, `fine-drag.ts`, `staff-order.test.ts`, `filling-preview/index.ts`, `stripe/sync.ts`, `draft-publish.check.ts`, `roles-routes.test.ts`, `review-request-server.ts`, `sign-in-intent.ts`, `customers-write-guard.test.ts`, `campaign.ts`, `meta.ts`, `confirm-once.test.ts`, `addons.ts`, `ai-refine-shape.ts`, `replace.ts`, `migration.ts`, `telegram/webhook/route.ts`, `copy.ts`, `email/results.ts`, `paired-build.e2e.test.ts`, `merge.test.ts`, `draft-reminders/server.ts`, `result-access.test.ts`, `section-config.ts`, `whatsapp.ts`, `sizing-photos.ts`, `build-assembly/index.ts`, `sender.test.ts`, `referral-discount.test.ts`, `ref_node_fs`, `box-consent.test.ts`, `customer-filters.ts`, `eval-campaign-drafts.ts`, `chinese-version.ts`, `google-sync.ts`, `points.ts`, `telegram-updates-route.test.ts`, `ai-draft.ts`, `seed-rule-graphs.ts`, `social-inbox/telegram-handler.ts`, `ingest-gsc.ts`, `writing-settings.ts`, `claim.ts`, `code/__tests__/route.test.ts`, `drive.ts`, `cross-section.ts`, `getSiteOrigin`, `sender.ts`, `continue-draft.ts`, `chapters.ts`, `ai-translate.test.ts`, `soft-body-settings.ts`, `money-ledger.ts`, `slots.ts`, `secretMatches`, `build-costs.ts`, `commissions/ledger.ts`, `easyship/schema.ts`, `reviews/__tests__/route.test.ts`, `renderEmailShell`, `asset-picker-rollout.test.ts`, `inventory/actions.ts`, `normalizePhone`, `results-sla/route.ts`, `places-poll.test.ts`, `transition.ts`, `timeline-route.test.ts`, `purchases.ts`, `appt-type.ts`, `records.ts`, `delete-guard.test.ts`, `media-assets/index.ts`, `states.ts`, `starters.ts`, `fit.ts`, `morphs.ts`, `costings/save/route.ts`, `variant-labels.ts`, `staff`, `email/registry.ts`, `staff-assist-draft.ts`, `shipping/types.ts`, `getCurrentCustomerId`, `rate-limit.ts`, `google-status.ts`, `migrate-public-apply.ts`, `admin/customers.ts`, `next-step.ts`, `rules-engine/index.ts`, `carry-over.test.ts`, `slice-01.check.ts`, `flow.test.ts`, `unsubscribe-reasons-server.ts`, `step-validation.check.ts`, `journey/ingest.ts`, `ear-pad.test.ts`, `reasons.ts`, `calendar.ts`, `checkup-copy.test.ts`, `import-drive.ts`, `rules-engine/validate.ts`, `callback/__tests__/route.test.ts`, `fit-checks.ts`, `core.ts`, `customer-migration/preview.ts`, `copy-bands.ts`, `product-markdown.ts`, `zod`, `Build notes`, `supabase/server.ts`, `customisation-binding.test.ts`, `drop-off/store.ts`, `pillow-readjust-route.test.ts`, `item-image-sync.ts`, `status.test.ts`, `slide-in-pages/content.ts`, `rma.ts`, `ga-events.ts`, `refundPayment`, `email-campaigns/rules.ts`, `send-flow.ts`, `topic-reviews-loader.ts`, `lifecycle-stage.ts`, `email/partner.ts`, `slice-04.check.ts`, `conform.ts`, `ai-drafted.ts`, `sla-reminders/index.ts`, `email-campaigns/results.ts`, `ai-product-writing.ts`, `faq/seed.ts`, `package.json`, `supabaseAdmin`, `photo-screening.ts`, `signout/route.ts`, `strip-unsafe-html.ts`, `keep-sending-run.ts`, `countries.ts`, `ics.ts`, `followups-list-route.test.ts`, `blogs.ts`, `review-match.ts`, `easyship/webhook/route.ts`, `checkout/__tests__/points.test.ts`, `dimensions.ts`, `customers-edit-routes.test.ts`, `ecommerce/products.ts`, `first-touch.ts`, `segments-routes.test.ts`, `easyship/store.ts`, `notes-routes.test.ts`, `ecommerce/orders.ts`, `public-request.ts`, `Query`, `members-routes.test.ts`, `rows-to-csv.ts`, `wave-sender.ts`, `settings/customers/__tests__/aftercare-route.test.ts`, `merchant-feed/route.ts`, `telegram-updates.ts`, `places-poll.ts`, `points-release.test.ts`, `sizing-photo-webp.ts`, `customer-emails.ts`, `rules-engine/recommend.ts`, `landing-slide-ins-compliance.test.ts`, `default-consent.ts`, `fake-admin.ts`, `layer-drag.test.ts`, `contacts.ts`, `admin-guard.test.ts`, `aggregates.ts`, `config-upload/index.ts`, `csv-import.ts`, `overlays.ts`, `order-shipment.test.ts`, `campaign-clicks.test.ts`, `annotations.ts`, `@supabase/supabase-js`, `webhook/__tests__/route.test.ts`, `returning-customers.ts`, `followup-rules.ts`, `google-review-match-server.test.ts`, `aftercare-notify.ts`, `soft-body.ts`, `text-contrast.ts`, `milestones/ledger.ts`, `earn.ts`, `result-stage.ts`, `customize/route.ts`, `points/__tests__/points.test.ts`, `rma/create.ts`, `readjustment/checkout.ts`, `editor-drafts.ts`, `rma/eligibility.ts`, `move-keys.ts`, `import/actions.ts`, `currencies.ts`, `marketing-copy-slice-07.check.ts`, `commissions/index.ts`, `slab-drag.ts`, `delivery-time.ts`, `shipping/quote.ts`, `section-surfaces.check.ts`, `review-requests.ts`, `auto-label.test.ts`, `partner-terms.test.ts`, `seo-actions.ts`, `exactly-once.test.ts`, `checkups.ts`, `sg-calendar.ts`, `pricing-surface.check.ts`, `layout.test.ts`, `status`, `page-meta.ts`, `fitting-import/apply.ts`, `telegram-updates-job.test.ts`, `review-request-job.test.ts`, `flow-variant.ts`, `contact-links.ts`, `shop-listings.ts`, `slice-05.check.ts`, `readjustment/eligibility.ts`, `isSupportedLocale`, `order.ts`, `email-campaigns/content.ts`, `reviews/cards.ts`, `stripe/webhook/route.ts`, `pillow-route.test.ts`, `ledger.test.ts`, `reorder.ts`, `locations/index.ts`, `customer-pillow/load.ts`, `spend.ts`, `lifecycle-summary.ts`, `start-route.test.ts`, `chat.test.ts`, `pricing.ts`?**
+  _High betweenness centrality (0.252) - this node is a cross-community bridge._
+- **Why does `supabaseAdmin()` connect `supabaseAdmin` to `requireAdmin`, `shop/checkout/route.ts`, `inventory-deduction.ts`, `image-usages.ts`, `link-admin.ts`, `reviews/telegram-handler.ts`, `price-sync.ts`, `refund/route.ts`, `auth/roles.ts`, `social-inbox/telegram-handler.ts`, `account/actions.ts`, `page-faq/items/[id]/route.ts`, `responses/route.ts`, `email/index.ts`, `hold/route.ts`, `purchase-lines.check.ts`, `rules-engine/index.ts`, `chat-telegram.ts`, `timeline/registry.ts`, `referrals/index.ts`, `stripe/sync.ts`, `segment-rules.ts`, `meta.ts`, `draft-publish.check.ts`, `review-request-server.ts`, `sign-in-intent.ts`, `addons.ts`, `replace.ts`, `appointments/settings.ts`, `telegram/webhook/route.ts`, `copy.ts`, `seo/index.ts`, `whatsapp.ts`, `google-sync.ts`, `order-shipment.ts`, `seed-rule-graphs.ts`, `writing-settings.ts`, `claim.ts`, `drive.ts`, `appointment-reminders/route.ts`, `sender.ts`, `continue-draft.ts`, `sections.ts`, `slots.ts`, `secretMatches`, `shopify/sync.ts`, `inventory/actions.ts`, `results-sla/route.ts`, `easyship.ts`, `records.ts`, `orders-dashboard.ts`, `media-assets/index.ts`, `costings/save/route.ts`, `chat.ts`, `rate-limit.ts`, `migrate-public-apply.ts`, `admin/customers.ts`, `slice-01.check.ts`, `points/server.ts`, `unsubscribe-reasons-server.ts`, `calendar.ts`, `import-drive.ts`, `customer-migration/preview.ts`, `zod`, `Build notes`, `supabase/server.ts`, `exchange-rates.ts`, `drop-off/store.ts`, `rma.ts`, `tiktok.ts`, `page-faq/index.ts`, `topic-reviews-loader.ts`, `faq/seed.ts`, `keep-sending-run.ts`, `blogs.ts`, `easyship/webhook/route.ts`, `marketing-consent/state.ts`, `landing-page-data.ts`, `dimensions.ts`, `ecommerce/products.ts`, `order-mirror-ingest.ts`, `easyship/store.ts`, `ecommerce/orders.ts`, `public-request.ts`, `wave-sender.ts`, `chat-notices.ts`, `telegram-updates.ts`, `places-poll.ts`, `sizing-photo-webp.ts`, `customer-emails.ts`, `google-review-match-server.ts`, `default-consent.ts`, `members.ts`, `applyCustomerFilters`, `config-upload/index.ts`, `csv-import.ts`, `overlays.ts`, `annotations.ts`, `sources/results.ts`, `chat-http.ts`, `returning-customers.ts`, `aftercare-notify.ts`, `02 — The points ledger, the balance, the settings, and Staff adjustments`, `analytics/actions.ts`, `customize/route.ts`, `import/actions.ts`, `answer-lede-coverage.check.ts`, `review-requests.ts`, `seo-actions.ts`, `checkups.ts`, `shopify/webhook/route.ts`, `fitting-import/apply.ts`, `discovery-source/index.ts`, `flow-variant.ts`, `chat/route.ts`, `shop-listings.ts`, `getInventoryMovementWaterfall`, `isSupportedLocale`, `stripe/webhook/route.ts`, `locations/index.ts`, `lifecycle-summary.ts`, `soft-body/route.ts`, `sales-report.ts`, `whatsapp/route.ts`, `pricing.ts`?**
+  _High betweenness centrality (0.127) - this node is a cross-community bridge._
+- **Why does `Block` connect `blocks.py` to `.kind`?**
+  _High betweenness centrality (0.049) - this node is a cross-community bridge._
 - **Are the 3 inferred relationships involving `supabaseAdmin()` (e.g. with `Build notes` and `What to build`) actually correct?**
   _`supabaseAdmin()` has 3 INFERRED edges - model-reasoned connections that need verification._
 - **Are the 8 inferred relationships involving `requireAdmin()` (e.g. with `Build notes` and `PRD: Guest Result Ownership — the Result id stops being a password`) actually correct?**
@@ -4780,4 +4741,4 @@ _Questions this graph is uniquely positioned to answer:_
 - **Are the 24 inferred relationships involving `recordAdminAction()` (e.g. with `Admin Panel` and `Admin Panel`) actually correct?**
   _`recordAdminAction()` has 24 INFERRED edges - model-reasoned connections that need verification._
 - **What connects `STAFF`, `PEOPLE`, `OFF` to the rest of the system?**
-  _7935 weakly-connected nodes found - possible documentation gaps or missing edges._
+  _7973 weakly-connected nodes found - possible documentation gaps or missing edges._
