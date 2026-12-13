@@ -3,7 +3,7 @@
 **Status:** planned, not started. The owner asked for the plan and its issues only (2026-12-13:
 "Don't build now but create PRD and issues for measurement trial"). Nothing here is built until
 they say so.
-**Issue:** not filed. Each slice is a file under [`issues/`](issues/README.md).
+**Issue:** [#565](https://github.com/ivanyeors/mp/issues/565), labelled `backlog`. Each slice is a file under [`issues/`](issues/README.md) and a sub-issue of [#565](https://github.com/ivanyeors/mp/issues/565).
 **Owner request (2026-11-24):** "can each uploaded photo from a customer able to have a
 measurement output that will give us 4 results, which is the shoulder length, head to back, neck
 to back, and neck length measurements. Then we can use eval measurements and user input
@@ -174,14 +174,14 @@ are caught and how many right numbers are wrongly flagged.
 
 | # | Title | Type | Stage | Blocked by |
 |---|-------|------|-------|------------|
-| [01](issues/01-labelled-set.md) | Export the labelled set of fittings | HITL, then AFK | trial | none |
-| [02](issues/02-guessing-and-the-report.md) | Guessing baselines and the shared report | AFK | trial | 01 |
-| [03](issues/03-claude-reads-the-numbers.md) | Approach 1: Claude reads the four numbers | AFK | trial | 02 |
-| [04](issues/04-claude-marks-points.md) | Approach 2: Claude marks points, a fitted formula converts | AFK | trial | 02 |
-| [05](issues/05-body-model-marks-points.md) | Approach 3: an open-source body model marks points | AFK | trial | 02, 04 |
-| [06](issues/06-trial-verdict.md) | The verdict: one report, the owner's go or no-go | HITL | trial | 03, 04, 05 |
-| [07](issues/07-measure-at-submit.md) | Measure the Sizing photos when a Result is submitted | AFK | stage 2 | 06 (passed) |
-| [08](issues/08-result-page-comparison.md) | The comparison on the Result page | AFK, then HITL | stage 2 | 07 |
+| [01](issues/01-labelled-set.md) · [#566](https://github.com/ivanyeors/mp/issues/566) | Export the labelled set of fittings | HITL, then AFK | trial | none |
+| [02](issues/02-guessing-and-the-report.md) · [#567](https://github.com/ivanyeors/mp/issues/567) | Guessing baselines and the shared report | AFK | trial | 01 |
+| [03](issues/03-claude-reads-the-numbers.md) · [#568](https://github.com/ivanyeors/mp/issues/568) | Approach 1: Claude reads the four numbers | AFK | trial | 02 |
+| [04](issues/04-claude-marks-points.md) · [#569](https://github.com/ivanyeors/mp/issues/569) | Approach 2: Claude marks points, a fitted formula converts | AFK | trial | 02 |
+| [05](issues/05-body-model-marks-points.md) · [#570](https://github.com/ivanyeors/mp/issues/570) | Approach 3: an open-source body model marks points | AFK | trial | 02, 04 |
+| [06](issues/06-trial-verdict.md) · [#571](https://github.com/ivanyeors/mp/issues/571) | The verdict: one report, the owner's go or no-go | HITL | trial | 03, 04, 05 |
+| [07](issues/07-measure-at-submit.md) · [#572](https://github.com/ivanyeors/mp/issues/572) | Measure the Sizing photos when a Result is submitted | AFK | stage 2 | 06 (passed) |
+| [08](issues/08-result-page-comparison.md) · [#573](https://github.com/ivanyeors/mp/issues/573) | The comparison on the Result page | AFK, then HITL | stage 2 | 07 |
 
 ## Cost
 

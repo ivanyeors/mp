@@ -1,10 +1,10 @@
 # 04 — Approach 2: Claude marks points, a fitted formula converts
 
-**Issue:** not filed
+**Issue:** [#569](https://github.com/ivanyeors/mp/issues/569) · **Parent:** [#565](https://github.com/ivanyeors/mp/issues/565)
 **Type:** AFK
 **Status:** not started
 **Blocked by:** 02
-**Labels:** `enhancement`, `needs-triage`, `P3`, `area:admin`
+**Labels:** `enhancement`, `backlog`, `area:admin`
 
 ## Goal
 

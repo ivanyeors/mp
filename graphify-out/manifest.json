@@ -18918,63 +18918,63 @@
     "semantic_hash": ""
   },
   ".claude/PRD-photo-measurements/issues/01-labelled-set.md": {
-    "mtime": 1797135602.4217215,
-    "seen": 1797135668.6162336,
-    "ast_hash": "2a461f0d3b64f51b2d2f713954e2e8f0",
+    "mtime": 1797137398.0342395,
+    "seen": 1797137456.648768,
+    "ast_hash": "5be6990eafb3b60ca909a9d0ee40ae03",
     "semantic_hash": ""
   },
   ".claude/PRD-photo-measurements/issues/02-guessing-and-the-report.md": {
-    "mtime": 1797135602.4457214,
-    "seen": 1797135668.6162376,
-    "ast_hash": "65eb1e01629624983f187c06673626ed",
+    "mtime": 1797137398.035095,
+    "seen": 1797137456.648774,
+    "ast_hash": "7acb322a9a1950698720cc530463ee0e",
     "semantic_hash": ""
   },
   ".claude/PRD-photo-measurements/issues/03-claude-reads-the-numbers.md": {
-    "mtime": 1797135602.4617214,
-    "seen": 1797135668.6162393,
-    "ast_hash": "20765d127c8b53ba218cc65c7e5ebbf8",
+    "mtime": 1797137398.0339456,
+    "seen": 1797137456.6487772,
+    "ast_hash": "c3e17da4bff3c30c2b6dd1b564d96a69",
     "semantic_hash": ""
   },
   ".claude/PRD-photo-measurements/issues/04-claude-marks-points.md": {
-    "mtime": 1797135602.4737215,
-    "seen": 1797135668.6162415,
-    "ast_hash": "204ed691fcbbd8924cb9594eee29a9c4",
+    "mtime": 1797137398.0348933,
+    "seen": 1797137456.6487803,
+    "ast_hash": "638051ba4e69d9f596a23306e9c16d62",
     "semantic_hash": ""
   },
   ".claude/PRD-photo-measurements/issues/05-body-model-marks-points.md": {
-    "mtime": 1797135602.4857213,
-    "seen": 1797135668.6162434,
-    "ast_hash": "7b01368173f06b3e28f628a73ea5cd0a",
+    "mtime": 1797137398.0333388,
+    "seen": 1797137456.6487825,
+    "ast_hash": "d625ebc19ad9a44a30e3a0bec7e11eb3",
     "semantic_hash": ""
   },
   ".claude/PRD-photo-measurements/issues/06-trial-verdict.md": {
-    "mtime": 1797135602.4977214,
-    "seen": 1797135668.6162453,
-    "ast_hash": "d30e2ce55d0edcb8c615e6430d5c6412",
+    "mtime": 1797137398.0352743,
+    "seen": 1797137456.648785,
+    "ast_hash": "0485c1b60ebdd43d443bdd0e61e20d18",
     "semantic_hash": ""
   },
   ".claude/PRD-photo-measurements/issues/07-measure-at-submit.md": {
-    "mtime": 1797135602.5097215,
-    "seen": 1797135668.616247,
-    "ast_hash": "0890563e4f6999f5095322aa0f16fc68",
+    "mtime": 1797137398.034704,
+    "seen": 1797137456.6487875,
+    "ast_hash": "3250ece62de6f222d2a50549b3c8cbb6",
     "semantic_hash": ""
   },
   ".claude/PRD-photo-measurements/issues/08-result-page-comparison.md": {
-    "mtime": 1797135602.5257213,
-    "seen": 1797135668.6162488,
-    "ast_hash": "d5b4a38a19ef32d47c3ed6a10858e618",
+    "mtime": 1797137398.0344658,
+    "seen": 1797137456.6487894,
+    "ast_hash": "3593713df6f35066a47dc4b7b183cbdf",
     "semantic_hash": ""
   },
   ".claude/PRD-photo-measurements/issues/README.md": {
-    "mtime": 1797135515.4890232,
-    "seen": 1797135668.6162503,
-    "ast_hash": "8fcce4b82257d450e78c090bbf914f68",
+    "mtime": 1797137398.0367198,
+    "seen": 1797137456.6487913,
+    "ast_hash": "5a99365ee03d656e25f25824f7dc10a7",
     "semantic_hash": ""
   },
   ".claude/PRD-photo-measurements/photo-measurements-prd.md": {
-    "mtime": 1797135515.4737163,
-    "seen": 1797135668.6162527,
-    "ast_hash": "d01f08f22dc619cd307bec7149edf44e",
+    "mtime": 1797137398.0362895,
+    "seen": 1797137456.6487937,
+    "ast_hash": "5d2ce4dca2d16ca6fe1711ee096dec39",
     "semantic_hash": ""
   }
 }

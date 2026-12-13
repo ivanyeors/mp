@@ -1,10 +1,10 @@
 # 07 — Measure the Sizing photos when a Result is submitted
 
-**Issue:** not filed
+**Issue:** [#572](https://github.com/ivanyeors/mp/issues/572) · **Parent:** [#565](https://github.com/ivanyeors/mp/issues/565)
 **Type:** AFK
 **Status:** built only if slice 06 passes
 **Blocked by:** 06
-**Labels:** `enhancement`, `needs-triage`, `P2`, `area:admin`
+**Labels:** `enhancement`, `backlog`, `area:admin`
 
 ## Goal
 

@@ -1,10 +1,10 @@
 # 01 — Export the labelled set of fittings
 
-**Issue:** not filed
+**Issue:** [#566](https://github.com/ivanyeors/mp/issues/566) · **Parent:** [#565](https://github.com/ivanyeors/mp/issues/565)
 **Type:** HITL (one question for the owner), then AFK
 **Status:** not started
 **Blocked by:** none
-**Labels:** `enhancement`, `needs-triage`, `P3`, `area:admin`
+**Labels:** `enhancement`, `backlog`, `area:admin`
 
 ## Goal
 

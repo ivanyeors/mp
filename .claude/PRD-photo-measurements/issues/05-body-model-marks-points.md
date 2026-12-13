@@ -1,10 +1,10 @@
 # 05 — Approach 3: an open-source body model marks points
 
-**Issue:** not filed
+**Issue:** [#570](https://github.com/ivanyeors/mp/issues/570) · **Parent:** [#565](https://github.com/ivanyeors/mp/issues/565)
 **Type:** AFK
 **Status:** not started
 **Blocked by:** 02, 04 (the geometry and the formula)
-**Labels:** `enhancement`, `needs-triage`, `P3`, `area:admin`
+**Labels:** `enhancement`, `backlog`, `area:admin`
 
 ## Goal
 

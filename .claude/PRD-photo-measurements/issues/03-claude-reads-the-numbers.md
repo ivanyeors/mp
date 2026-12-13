@@ -1,10 +1,10 @@
 # 03 — Approach 1: Claude reads the four numbers
 
-**Issue:** not filed
+**Issue:** [#568](https://github.com/ivanyeors/mp/issues/568) · **Parent:** [#565](https://github.com/ivanyeors/mp/issues/565)
 **Type:** AFK
 **Status:** not started
 **Blocked by:** 02
-**Labels:** `enhancement`, `needs-triage`, `P3`, `area:admin`
+**Labels:** `enhancement`, `backlog`, `area:admin`
 
 ## Goal
 

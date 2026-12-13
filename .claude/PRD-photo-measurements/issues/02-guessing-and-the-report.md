@@ -1,10 +1,10 @@
 # 02 — Guessing baselines and the shared report
 
-**Issue:** not filed
+**Issue:** [#567](https://github.com/ivanyeors/mp/issues/567) · **Parent:** [#565](https://github.com/ivanyeors/mp/issues/565)
 **Type:** AFK
 **Status:** not started
 **Blocked by:** 01
-**Labels:** `enhancement`, `needs-triage`, `P3`, `area:admin`
+**Labels:** `enhancement`, `backlog`, `area:admin`
 
 ## Goal
 

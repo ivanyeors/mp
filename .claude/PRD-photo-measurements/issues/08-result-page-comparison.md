@@ -1,10 +1,10 @@
 # 08 — The comparison on the Result page
 
-**Issue:** not filed
+**Issue:** [#573](https://github.com/ivanyeors/mp/issues/573) · **Parent:** [#565](https://github.com/ivanyeors/mp/issues/565)
 **Type:** AFK, then HITL
 **Status:** built only if slice 06 passes
 **Blocked by:** 07
-**Labels:** `enhancement`, `needs-triage`, `P2`, `area:admin`
+**Labels:** `enhancement`, `backlog`, `area:admin`
 
 ## Goal
 

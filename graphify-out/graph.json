@@ -136227,7 +136227,7 @@
       "node_kind": "heading",
       "norm_label": "dependency graph",
       "source_file": ".claude/PRD-photo-measurements/issues/README.md",
-      "source_location": "L25"
+      "source_location": "L26"
     },
     {
       "id": "claude_prd_photo_measurements_issues_readme_photo_measurements_vertical_slices_issues",
@@ -136251,7 +136251,7 @@
       "node_kind": "heading",
       "norm_label": "slices",
       "source_file": ".claude/PRD-photo-measurements/issues/README.md",
-      "source_location": "L12"
+      "source_location": "L13"
     },
     {
       "id": "scripts_gmail_env_write",
@@ -669505,7 +669505,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": ".claude/PRD-photo-measurements/issues/README.md",
-      "source_location": "L12",
+      "source_location": "L13",
       "weight": 1.0
     },
     {
@@ -669516,7 +669516,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": ".claude/PRD-photo-measurements/issues/README.md",
-      "source_location": "L25",
+      "source_location": "L26",
       "weight": 1.0
     },
     {
@@ -836638,7 +836638,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": ".claude/PRD-photo-measurements/issues/README.md",
-      "source_location": "L16",
+      "source_location": "L17",
       "weight": 1.0
     },
     {
@@ -836649,7 +836649,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": ".claude/PRD-photo-measurements/issues/README.md",
-      "source_location": "L17",
+      "source_location": "L18",
       "weight": 1.0
     },
     {
@@ -836660,7 +836660,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": ".claude/PRD-photo-measurements/issues/README.md",
-      "source_location": "L18",
+      "source_location": "L19",
       "weight": 1.0
     },
     {
@@ -836671,7 +836671,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": ".claude/PRD-photo-measurements/issues/README.md",
-      "source_location": "L19",
+      "source_location": "L20",
       "weight": 1.0
     },
     {
@@ -836682,7 +836682,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": ".claude/PRD-photo-measurements/issues/README.md",
-      "source_location": "L20",
+      "source_location": "L21",
       "weight": 1.0
     },
     {
@@ -836693,7 +836693,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": ".claude/PRD-photo-measurements/issues/README.md",
-      "source_location": "L21",
+      "source_location": "L22",
       "weight": 1.0
     },
     {
@@ -836704,7 +836704,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": ".claude/PRD-photo-measurements/issues/README.md",
-      "source_location": "L22",
+      "source_location": "L23",
       "weight": 1.0
     },
     {
@@ -836715,7 +836715,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": ".claude/PRD-photo-measurements/issues/README.md",
-      "source_location": "L23",
+      "source_location": "L24",
       "weight": 1.0
     },
     {
@@ -896267,5 +896267,5 @@
     }
   ],
   "hyperedges": [],
-  "built_at_commit": "34fd1756776e5ab25ee8f7e3c11d8e8838b37a7b"
+  "built_at_commit": "65a00128d872bf82221b8408029d98cc5620c00b"
 }

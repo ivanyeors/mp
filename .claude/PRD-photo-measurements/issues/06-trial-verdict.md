@@ -1,10 +1,10 @@
 # 06 — The verdict: one report, the owner's go or no-go
 
-**Issue:** not filed
+**Issue:** [#571](https://github.com/ivanyeors/mp/issues/571) · **Parent:** [#565](https://github.com/ivanyeors/mp/issues/565)
 **Type:** HITL
 **Status:** not started
 **Blocked by:** 03, 04, 05
-**Labels:** `needs-triage`, `P3`, `area:admin`
+**Labels:** `backlog`, `area:admin`
 
 ## Goal
 
