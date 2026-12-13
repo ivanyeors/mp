@@ -1,6 +1,6 @@
 # 01 — Apple Developer enrolment, the Pass Type ID and its certificate
 
-**Issue:** not filed
+**Issue:** [#575](https://github.com/ivanyeors/mp/issues/575)
 **Type:** HITL (the owner; only the account holder can do this)
 **Status:** not started
 **Blocked by:** none

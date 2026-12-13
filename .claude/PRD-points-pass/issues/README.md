@@ -2,7 +2,7 @@
 
 A breakdown of the PRD (`../points-pass-prd.md`). Each slice is a thin, demoable path.
 
-- **Tracker:** not filed yet.
+- **Tracker:** [#574](https://github.com/ivanyeors/mp/issues/574) is the PRD issue. Each slice is a sub-issue (#575–#581), and its row below links it. Project **mp**: add #574 to the board by hand and its sub-issues follow.
 - **Status:** backlog. Plan only (owner, 2026-12-13).
 - **Labels:** `enhancement`, `area:customer-accounts`, `backlog`.
 
@@ -10,13 +10,13 @@ A breakdown of the PRD (`../points-pass-prd.md`). Each slice is a thin, demoable
 
 | # | Title | Type | Status | Blocked by |
 |---|-------|------|--------|------------|
-| [01](01-apple-developer-account.md) | Apple Developer enrolment, the Pass Type ID and its certificate | HITL | not started | none |
-| [02](02-points-pass.md) | The Points pass: a signed pass a Customer adds from the Profile | AFK | not started | none to build; 01 to try on a phone |
-| [03](03-live-balance.md) | The balance on the pass follows the ledger | AFK | not started | 02 |
-| [04](04-certificate-expiry.md) | Certificate expiry warning and the renewal runbook | AFK | not started | 02 |
-| [05](05-iphone-test-and-switch-on.md) | The owner's iPhone test, then switch on | HITL | not started | 01, 03, 04 |
-| [06](06-google-issuer-account.md) | Google Wallet issuer account and publishing access | HITL | not started | none |
-| [07](07-google-wallet.md) | Add to Google Wallet | AFK | not started | 03, 05; 06 to go public |
+| [01](01-apple-developer-account.md) [#575](https://github.com/ivanyeors/mp/issues/575) | Apple Developer enrolment, the Pass Type ID and its certificate | HITL | not started | none |
+| [02](02-points-pass.md) [#576](https://github.com/ivanyeors/mp/issues/576) | The Points pass: a signed pass a Customer adds from the Profile | AFK | not started | none to build; 01 to try on a phone |
+| [03](03-live-balance.md) [#577](https://github.com/ivanyeors/mp/issues/577) | The balance on the pass follows the ledger | AFK | not started | 02 |
+| [04](04-certificate-expiry.md) [#578](https://github.com/ivanyeors/mp/issues/578) | Certificate expiry warning and the renewal runbook | AFK | not started | 02 |
+| [05](05-iphone-test-and-switch-on.md) [#579](https://github.com/ivanyeors/mp/issues/579) | The owner's iPhone test, then switch on | HITL | not started | 01, 03, 04 |
+| [06](06-google-issuer-account.md) [#580](https://github.com/ivanyeors/mp/issues/580) | Google Wallet issuer account and publishing access | HITL | not started | none |
+| [07](07-google-wallet.md) [#581](https://github.com/ivanyeors/mp/issues/581) | Add to Google Wallet | AFK | not started | 03, 05; 06 to go public |
 
 ## Build order
 

@@ -1,6 +1,6 @@
 # 05 — The owner's iPhone test, then switch on
 
-**Issue:** not filed
+**Issue:** [#579](https://github.com/ivanyeors/mp/issues/579)
 **Type:** HITL
 **Status:** not started
 **Blocked by:** 01, 03, 04

@@ -1,6 +1,6 @@
 # 03 — The balance on the pass follows the ledger
 
-**Issue:** not filed
+**Issue:** [#577](https://github.com/ivanyeors/mp/issues/577)
 **Type:** AFK
 **Status:** not started
 **Blocked by:** 02

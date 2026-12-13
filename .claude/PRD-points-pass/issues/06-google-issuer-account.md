@@ -1,6 +1,6 @@
 # 06 — Google Wallet issuer account and publishing access
 
-**Issue:** not filed
+**Issue:** [#580](https://github.com/ivanyeors/mp/issues/580)
 **Type:** HITL (the owner)
 **Status:** not started
 **Blocked by:** none

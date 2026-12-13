@@ -1,6 +1,6 @@
 # 02 — The Points pass: a signed pass a Customer adds from the Profile
 
-**Issue:** not filed
+**Issue:** [#576](https://github.com/ivanyeors/mp/issues/576)
 **Type:** AFK
 **Status:** not started
 **Blocked by:** none to build and check; 01 to try on a phone

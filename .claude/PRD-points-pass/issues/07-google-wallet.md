@@ -1,6 +1,6 @@
 # 07 — Add to Google Wallet
 
-**Issue:** not filed
+**Issue:** [#581](https://github.com/ivanyeors/mp/issues/581)
 **Type:** AFK, then HITL (the owner's Android test)
 **Status:** not started
 **Blocked by:** 03, 05; 06 to go public

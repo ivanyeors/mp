@@ -1,6 +1,6 @@
 # 04 — Certificate expiry warning and the renewal runbook
 
-**Issue:** not filed
+**Issue:** [#578](https://github.com/ivanyeors/mp/issues/578)
 **Type:** AFK
 **Status:** not started
 **Blocked by:** 02
