@@ -127,14 +127,13 @@ describe("buildPurchaseList", () => {
     today: "2026-09-10",
   });
 
-  it("lists only paid pillows and bolsters, newest first", () => {
-    expect(list.map((p) => p.orderItemId)).toEqual(["p1", "b1"]);
+  it("lists only paid pillows, never an Mbolster, newest first", () => {
+    expect(list.map((p) => p.orderItemId)).toEqual(["p1"]);
     expect(list[0]).toMatchObject({ orderNumber: "1042", label: "Premium Mpillow · Size M" });
   });
 
-  it("quotes each line: the recent Premium is free, the bolster pays", () => {
+  it("quotes the recent Premium as free", () => {
     expect(list[0].quote).toMatchObject({ complimentary: true, freeUntil: "2026-11-02" });
-    expect(list[1].quote).toMatchObject({ complimentary: false, fee: 30, reason: "not_premium" });
   });
 
   it("drops a line whose every unit was returned", () => {

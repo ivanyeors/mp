@@ -519,7 +519,7 @@ export const enUS: Messages = {
           other: "Somewhere else",
         },
         referenceLabel: "Order or receipt number (optional)",
-        emptyTitle: "We couldn't find a pillow or bolster on this account.",
+        emptyTitle: "We couldn't find a pillow on this account.",
         switchAccount: "Signed in with a different email? Switch account",
         priceLabel: "Re-adjustment",
         complimentary: "Complimentary",

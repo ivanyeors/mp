@@ -482,7 +482,7 @@ export const zhCN: Messages = {
           other: "其他",
         },
         referenceLabel: "订单号或收据号（选填）",
-        emptyTitle: "此账户下没有找到枕头或抱枕。",
+        emptyTitle: "此账户下没有找到枕头。",
         switchAccount: "使用了其他邮箱？切换账户",
         priceLabel: "复调",
         complimentary: "免费",

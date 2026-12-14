@@ -14,8 +14,11 @@ describe("no-refund alternatives", () => {
     expect(options[1].detail).toMatch(/current fillings, free of charge/);
   });
 
-  it("offers Mbolster and an unknown tier a re-adjustment only", () => {
-    expect(noRefundAlternatives({ productType: "bolster", tier: null }).map((o) => o.action)).toEqual(["readjust"]);
+  it("offers Mbolster nothing, since it needs no re-adjustment", () => {
+    expect(noRefundAlternatives({ productType: "bolster", tier: null })).toEqual([]);
+  });
+
+  it("offers a pillow of unknown tier a re-adjustment only", () => {
     expect(noRefundAlternatives({ productType: "pillow", tier: null }).map((o) => o.action)).toEqual(["readjust"]);
   });
 

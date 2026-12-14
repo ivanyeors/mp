@@ -14,7 +14,7 @@ export function noRefundAlternatives(product: {
   productType: "pillow" | "bolster";
   tier: "basic" | "premium" | null;
 }): NoRefundAlternative[] {
-  if (product.productType === "bolster") return [READJUST];
+  if (product.productType === "bolster") return [];
   if (product.tier === "premium") {
     return [
       READJUST,

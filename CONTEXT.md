@@ -283,12 +283,12 @@ _Avoid_: mp-config **Result** (digital submission flow)
 An **Appointment** for post-purchase fitting/adjustment; type inferred from calendar event summary match strings.
 
 **Re-adjustment**:
-A post-purchase visit to re-tune one purchased pillow or bolster — booked as a **Re-adjustment appointment** by a signed-in **Customer** against one purchase, recorded as a **Re-adjustment booking**. Costs the Re-adjustment **Service fee** unless it is a **Complimentary re-adjustment**. One booking re-adjusts one pillow.
+A post-purchase visit to re-tune one purchased pillow (never an **Mbolster**, which needs no re-adjustment and is never charged for one: owner, 2026-12-14; `buildPurchaseList` leaves it out, so it cannot be booked) — booked as a **Re-adjustment appointment** by a signed-in **Customer** against one purchase, recorded as a **Re-adjustment booking**. Costs the Re-adjustment **Service fee** unless it is a **Complimentary re-adjustment**. One booking re-adjusts one pillow.
 _Avoid_: an anonymous **Appointment** (the pre-ADR-0024 state); "readjust" in UI copy
 
 **Complimentary re-adjustment**:
 A **Re-adjustment** charged nothing. **Premium Mpillow only**; `readjustment_free_visits` (default 1) per unit, while the booking date is within `readjustment_free_window_days` (default 60) of the purchase's `orders.paid_at`, counted in Singapore calendar days with the purchase day as day 0. A booking that is booked, attended or a no-show uses one; one that is cancelled or expired gives it back. Decided server-side by `evaluateReadjustment` (`lib/readjustment/eligibility.ts`).
-_Avoid_: "warranty" (the 10-year fillings warranty is separate and still charges the fee); computing it on the client; Basic Mpillow or **Mbolster** (always charged)
+_Avoid_: "warranty" (the 10-year fillings warranty is separate and still charges the fee); computing it on the client; Basic Mpillow (always charged); **Mbolster** (not re-adjustable at all)
 
 **Re-adjustment booking**:
 The `readjustment_bookings` row linking a **Customer**, one purchase (an `order_item`, or "not listed"), a slot, a **Location**, and either *complimentary* or a paid service **Order**. What **Staff** read at the visit; its id rides on the calendar event as a private extended property.

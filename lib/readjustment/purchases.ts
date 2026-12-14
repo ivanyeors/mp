@@ -129,7 +129,7 @@ export function buildPurchaseList(input: {
   for (const order of orders) {
     for (const line of order.order_items ?? []) {
       const c = classifyOrderLine(line, input.pillowById);
-      if (!c) continue;
+      if (!c || c.productType === "bolster") continue;
       const units = Math.max(0, line.quantity - (line.returned_quantity ?? 0));
       if (units === 0) continue;
       const purchase: ReadjustablePurchase = {
