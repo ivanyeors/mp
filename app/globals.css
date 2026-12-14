@@ -116,8 +116,8 @@
   /* The brand blue for text and outlines: its bright end, readable on white and on near-black. */
   --brand-ink-gradient: linear-gradient(90deg, rgb(43, 105, 188) 0%, rgb(72, 142, 236) 100%);
   --brand-ink: rgb(56, 122, 210);
-  --brand-noise-a: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='480' height='480'%3E%3Cfilter id='n' x='0' y='0' width='100%25' height='100%25' color-interpolation-filters='sRGB'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.006 0.011' numOctaves='2' seed='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='3.4 0 0 0 -1.2  3.4 0 0 0 -1.2  3.4 0 0 0 -1.2  0 0 0 0 1'/%3E%3CfeComponentTransfer%3E%3CfeFuncR type='table' tableValues='0 0.02 0.08 0.17 0.3'/%3E%3CfeFuncG type='table' tableValues='0.09 0.17 0.28 0.41 0.58'/%3E%3CfeFuncB type='table' tableValues='0.21 0.38 0.56 0.74 0.93'/%3E%3C/feComponentTransfer%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url%28%23n%29'/%3E%3C/svg%3E");
-  --brand-noise-b: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='480' height='480'%3E%3Cfilter id='n' x='0' y='0' width='100%25' height='100%25' color-interpolation-filters='sRGB'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.012 0.007' numOctaves='2' seed='11' stitchTiles='stitch'/%3E%3CfeColorMatrix values='3.4 0 0 0 -1.2  3.4 0 0 0 -1.2  3.4 0 0 0 -1.2  0 0 0 0 1'/%3E%3CfeComponentTransfer%3E%3CfeFuncR type='table' tableValues='0 0.02 0.08 0.17 0.3'/%3E%3CfeFuncG type='table' tableValues='0.09 0.17 0.28 0.41 0.58'/%3E%3CfeFuncB type='table' tableValues='0.21 0.38 0.56 0.74 0.93'/%3E%3C/feComponentTransfer%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url%28%23n%29'/%3E%3C/svg%3E");
+  --brand-noise-a: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='480' height='480'%3E%3Cfilter id='n' x='0' y='0' width='100%25' height='100%25' color-interpolation-filters='sRGB'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.0042 0.0063' numOctaves='1' seed='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='2.6 0 0 0 -0.8  2.6 0 0 0 -0.8  2.6 0 0 0 -0.8  0 0 0 0 1'/%3E%3CfeComponentTransfer%3E%3CfeFuncR type='table' tableValues='0 0.02 0.08 0.17 0.3'/%3E%3CfeFuncG type='table' tableValues='0.09 0.17 0.28 0.41 0.58'/%3E%3CfeFuncB type='table' tableValues='0.21 0.38 0.56 0.74 0.93'/%3E%3C/feComponentTransfer%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url%28%23n%29'/%3E%3C/svg%3E");
+  --brand-noise-b: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='480' height='480'%3E%3Cfilter id='n' x='0' y='0' width='100%25' height='100%25' color-interpolation-filters='sRGB'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.0063 0.0042' numOctaves='1' seed='11' stitchTiles='stitch'/%3E%3CfeColorMatrix values='2.6 0 0 0 -0.8  2.6 0 0 0 -0.8  2.6 0 0 0 -0.8  0 0 0 0 1'/%3E%3CfeComponentTransfer%3E%3CfeFuncR type='table' tableValues='0 0.02 0.08 0.17 0.3'/%3E%3CfeFuncG type='table' tableValues='0.09 0.17 0.28 0.41 0.58'/%3E%3CfeFuncB type='table' tableValues='0.21 0.38 0.56 0.74 0.93'/%3E%3C/feComponentTransfer%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url%28%23n%29'/%3E%3C/svg%3E");
   --glass-warp: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='g' x='0' y='0' width='100%25' height='100%25' color-interpolation-filters='sRGB'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.012 0.03' numOctaves='2' seed='4' result='n'/%3E%3CfeDisplacementMap in='SourceGraphic' in2='n' scale='22' xChannelSelector='R' yChannelSelector='G'/%3E%3CfeGaussianBlur stdDeviation='1.6'/%3E%3C/filter%3E%3C/svg%3E#g");
 }
 
@@ -555,7 +555,7 @@ svg :is(text, tspan) {
     z-index: -1;
     border-radius: inherit;
     background-image: var(--brand-noise-a), var(--brand-noise-b);
-    background-size: 480px 480px, 340px 340px;
+    background-size: 720px 720px, 520px 520px;
     background-blend-mode: lighten;
     box-shadow: var(--brand-sheen);
     opacity: 0;
@@ -586,7 +586,7 @@ svg :is(text, tspan) {
     background-position: 0 0, 0 0;
   }
   to {
-    background-position: -960px 480px, 680px -340px;
+    background-position: -1440px 720px, 1040px -520px;
   }
 }
 
