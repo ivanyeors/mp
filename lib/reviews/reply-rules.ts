@@ -38,7 +38,7 @@ const CHECKS: { test: (text: string) => boolean; warning: string }[] = [
   },
   {
     test: (t) => /\b(refund(s|ed)?|reimburs\w*|compensat\w*|complimentary|free of charge|on the house)\b/i.test(t),
-    warning: "Promises a refund or compensation in public — settle that privately instead.",
+    warning: "Promises a refund or compensation in public. Mpillow gives no refunds: offer to talk it through privately instead.",
   },
 ];
 
