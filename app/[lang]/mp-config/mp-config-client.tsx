@@ -63,6 +63,7 @@ import { WhoIsMeasuring, type MeasurerProfile } from "@/components/configurator/
 import { toast } from "sonner";
 import {
   ArrowRight,
+  Smartphone,
   ArrowLeft,
   User,
   Cake,
@@ -169,6 +170,8 @@ import {
   writeHoldCancelDraft,
   type HoldCancelSurface,
 } from "@/lib/configurator/hold-cancel-restore";
+import { configuratorKeepsResult } from "@/lib/results/awaiting-card";
+import { CardHandoverDialog, type CardHandover } from "@/components/results/card-handover-dialog";
 import {
   buildFieldErrorMap,
   hybridCtaEnabled,
@@ -570,6 +573,7 @@ export function MpConfigClient({
   const [suggestion, setSuggestion] = useState<MpConfigSuggestion | null>(null);
   const [suggestionLoading, setSuggestionLoading] = useState(false);
   const lastSavedRef = useRef<string>("");
+  const heldUnpaidRef = useRef(false);
   const transitionTimeoutRef = useRef<number | null>(null);
   const gridResetTimeoutRef = useRef<number | null>(null);
 
@@ -739,6 +743,7 @@ export function MpConfigClient({
   const [pairedChoice, setPairedChoice] = useState<PairedChoice | null>(null);
   const [pairedRestored, setPairedRestored] = useState(false);
   const [holdSubmitting, setHoldSubmitting] = useState(false);
+  const [cardHandover, setCardHandover] = useState<CardHandover | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [upsoldToPremium, setUpsoldToPremium] = useState(false);
   const [postUpsellSteps, setPostUpsellSteps] = useState<Step[] | null>(null);
@@ -1202,8 +1207,10 @@ export function MpConfigClient({
         }
         const payload = await res.json().catch(() => null);
         if (!res.ok) return;
-        const isFinal = Boolean(payload?.response?.is_final);
-        if (!isFinal) return;
+        if (configuratorKeepsResult(payload?.response ?? {})) {
+          heldUnpaidRef.current = payload?.response?.awaiting_card === true;
+          return;
+        }
         rotate();
       } catch {}
     })();
@@ -1444,6 +1451,7 @@ export function MpConfigClient({
     } else {
       setResponseId(null);
     }
+    heldUnpaidRef.current = false;
     resetMeasurementState();
   };
 
@@ -1454,6 +1462,7 @@ export function MpConfigClient({
       clearHoldCancelDraft(window.localStorage, holdSurface);
     }
     setResponseId(null);
+    heldUnpaidRef.current = false;
     resetMeasurementState();
   };
 
@@ -1511,7 +1520,7 @@ export function MpConfigClient({
   ): Promise<{ id: string; telegramStatus?: "sent" | "skipped" | "failed" } | null> => {
     if (!responseId || resumeFinish || staffEdit) return null;
     if (emailFirst && !firstEmailSaved && !opts?.firstEmail) return null;
-    if (!hasAnyInput) return { id: responseId };
+    if (!hasAnyInput || heldUnpaidRef.current) return { id: responseId };
 
     const snapshot = JSON.stringify({
       responseId,
@@ -2307,6 +2316,7 @@ export function MpConfigClient({
 
   const handleAuthorizeHold = useCallback(async (opts?: {
     paired?: PairedChoice;
+    handover?: boolean;
   }) => {
     const size =
       shopRecommendation?.pillow_product?.size ??
@@ -2387,6 +2397,7 @@ export function MpConfigClient({
         ...(journeyRecord
           ? { recommendationRecord: journeyRecord }
           : {}),
+        ...(opts?.handover ? { handover: true } : {}),
       };
       let body: Record<string, unknown> = holdBody;
       if (opts?.paired) {
@@ -2411,6 +2422,23 @@ export function MpConfigClient({
       }
       const next = data.checkoutUrl ?? data.statusUrl;
       if (!next) throw new Error("Missing checkout URL");
+      if (typeof data.accessToken === "string") writeToken(tokenStorageKey, data.accessToken);
+      heldUnpaidRef.current = typeof data.authorizedAmount === "number";
+      if (opts?.handover) {
+        if (typeof data.cardRequestUrl !== "string") throw new Error("Missing card request link");
+        setCardHandover({
+          resultId: String(data.resultId),
+          token: String(data.accessToken),
+          url: data.cardRequestUrl,
+          email: holdEmail.trim() || null,
+          amountLabel:
+            typeof data.authorizedAmount === "number"
+              ? `${data.currency ?? "SGD"} ${data.authorizedAmount.toFixed(2)}`
+              : null,
+        });
+        setHoldSubmitting(false);
+        return;
+      }
       if (!opts?.paired) {
         try {
           clearPairedHandoff(window.sessionStorage);
@@ -2984,6 +3012,12 @@ export function MpConfigClient({
       (!staffEditing && flowRouteBlocksHold) ||
       (phase === "review" && shippingStatus === "quoting");
     const waitingCopy = preOrder ? preOrderWaitingCopy(locale) : null;
+    const offersHandover =
+      canViewResults &&
+      !staffEdit &&
+      !resumeFinish &&
+      !assisted &&
+      (phase === null || phase === "review");
 
     return (
       <>
@@ -3627,6 +3661,34 @@ export function MpConfigClient({
                     <ArrowRight className="size-4" />
                   </Button>
                 </ConfiguratorStepActions>
+                {offersHandover ? (
+                  <Button
+                    variant="outline"
+                    onClick={() =>
+                      void handleAuthorizeHold({
+                        ...(phase === "review" ? { paired: pairedChoice ?? { bolster: null } } : {}),
+                        handover: true,
+                      })
+                    }
+                    disabled={continueBlocked}
+                    className="mt-2 min-h-11 w-full"
+                  >
+                    <Smartphone className="size-4" />
+                    Send to customer&rsquo;s phone
+                  </Button>
+                ) : null}
+                <CardHandoverDialog
+                  handover={cardHandover}
+                  onClose={() => {
+                    if (!cardHandover) return;
+                    try {
+                      window.localStorage.removeItem(sessionStorageKey);
+                      clearHoldCancelDraft(window.localStorage, holdSurface);
+                    } catch {}
+                    writeToken(tokenStorageKey, null);
+                    window.location.href = to(`/settings/results/${cardHandover.resultId}`);
+                  }}
+                />
                 {phase === "customize" && !pairedChoice ? (
                   <Button
                     variant="ghost"

@@ -16,6 +16,7 @@ import {
   toOwnerResultPayload,
 } from "@/lib/results/admin/response-detail";
 import { requireResultAccess } from "@/lib/results/access";
+import { isAwaitingCard } from "@/lib/results/awaiting-card";
 
 export const runtime = "nodejs";
 
@@ -42,8 +43,18 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
   const result = await loadMpConfigResponseDetail(parsedParams.data.id);
   if (result.status !== 200) return NextResponse.json(result.body, { status: result.status });
 
+  const payload = access.mode === "staff" ? result.body : toOwnerResultPayload(result.body);
+  const stored = result.body.response;
+  const awaiting_card = isAwaitingCard({
+    status: typeof stored.status === "string" ? stored.status : null,
+    payment_intent_id: typeof stored.payment_intent_id === "string" ? stored.payment_intent_id : null,
+    authorized_amount:
+      typeof stored.authorized_amount === "number" || typeof stored.authorized_amount === "string"
+        ? stored.authorized_amount
+        : null,
+  });
   return NextResponse.json(
-    access.mode === "staff" ? result.body : toOwnerResultPayload(result.body),
+    { ...payload, response: { ...payload.response, awaiting_card } },
     { status: 200 },
   );
 }

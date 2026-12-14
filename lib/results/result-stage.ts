@@ -122,7 +122,7 @@ export const STAGE_LABELS: Record<ResultStage, string> = {
 };
 
 export const STUCK_REASON_LABELS: Record<StuckReason, string> = {
-  abandoned_checkout: "Checkout abandoned — no hold attached",
+  abandoned_checkout: "Awaiting card — customer has not authorised yet",
   measurement_residue: "Measurement only — never purchased",
   hold_rotting: "Hold expiring — customer has not accepted",
   topup_unsettled: "Top-up paid — not settled into an Order",

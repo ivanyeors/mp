@@ -7,7 +7,7 @@ import {
   MbolsterLearnMoreSheet,
   MbolsterLearnMoreSlideIn,
 } from "@/components/slide-in-pages/mbolster-learn-more-slide-in";
-import { ArrowLeft, ArrowRight, Clock, Info, ShieldCheck, Truck, UserCheck, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, Clock, Info, ShieldCheck, Smartphone, Truck, UserCheck, X } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 
@@ -53,6 +53,8 @@ import {
   stripHoldCancelledFromSearch,
   writeHoldCancelDraft,
 } from "@/lib/configurator/hold-cancel-restore";
+import { configuratorKeepsResult } from "@/lib/results/awaiting-card";
+import { CardHandoverDialog, type CardHandover } from "@/components/results/card-handover-dialog";
 import {
   buildFieldErrorMap,
   hybridCtaEnabled,
@@ -213,6 +215,15 @@ type State = {
 
 const STORAGE_KEY = "mbolster_config_v4";
 const CONFIG_SESSION_KEY = "mbolster_config_session_id";
+const CONFIG_TOKEN_KEY = "mbolster_config_session_token";
+
+function storedConfigToken(): string | undefined {
+  try {
+    return window.localStorage.getItem(CONFIG_TOKEN_KEY) ?? undefined;
+  } catch {
+    return undefined;
+  }
+}
 const FLOW_ROUTE_HANDOFF_KEY = "mp_flow_route_handoff";
 
 const FLOW_UI_LABEL: Record<RuleFlow, string> = {
@@ -371,12 +382,35 @@ export function MbolsterConfigClient({
   const selfCollect = isSelfCollectMethod(selectedShippingOption?.method);
   const shippingStatus = selectedShippingOption?.status;
   const [holdSubmitting, setHoldSubmitting] = React.useState(false);
+  const [cardHandover, setCardHandover] = React.useState<CardHandover | null>(null);
   const [routeBusy, setRouteBusy] = React.useState(false);
   const [configSessionId, setConfigSessionId] = React.useState<string | null>(null);
   React.useEffect(() => {
+    let id: string | null = null;
+    let token: string | null = null;
     try {
-      setConfigSessionId(window.localStorage.getItem(CONFIG_SESSION_KEY));
+      id = window.localStorage.getItem(CONFIG_SESSION_KEY);
+      token = window.localStorage.getItem(CONFIG_TOKEN_KEY);
     } catch {}
+    setConfigSessionId(id);
+    if (!id) return;
+    const held = id;
+    const forget = () => {
+      try {
+        window.localStorage.removeItem(CONFIG_SESSION_KEY);
+        window.localStorage.removeItem(CONFIG_TOKEN_KEY);
+      } catch {}
+      setConfigSessionId((current) => (current === held ? null : current));
+    };
+    const qs = token ? `?token=${encodeURIComponent(token)}` : "";
+    fetch(`/api/mp-config/responses/${encodeURIComponent(held)}${qs}`, { cache: "no-store" })
+      .then(async (res) => {
+        if (res.status === 401 || res.status === 403) return forget();
+        if (!res.ok) return;
+        const payload = await res.json().catch(() => null);
+        if (!configuratorKeepsResult(payload?.response ?? {})) forget();
+      })
+      .catch(() => {});
   }, []);
   const ensureConfigSessionId = React.useCallback(() => {
     if (configSessionId) return configSessionId;
@@ -1119,7 +1153,7 @@ export function MbolsterConfigClient({
     router.push(to(pairedDetailsPath(paired.configPath)));
   };
 
-  const handleAuthorizeHold = React.useCallback(async () => {
+  const handleAuthorizeHold = React.useCallback(async (opts?: { handover?: boolean }) => {
     if (!suggestedLength) {
       toast.error("Missing length recommendation");
       return;
@@ -1149,7 +1183,7 @@ export function MbolsterConfigClient({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          ...(configSessionId ? { responseId: configSessionId } : {}),
+          ...(configSessionId ? { responseId: configSessionId, token: storedConfigToken() } : {}),
           email: holdEmail.trim(),
           marketingEmail: !paired && marketingEmail,
           phone: holdPhone.trim(),
@@ -1181,6 +1215,7 @@ export function MbolsterConfigClient({
           shippingAddress: holdAddress,
           cancelPath: "/mbolster-config",
           ...(journeyRecord ? { recommendationRecord: journeyRecord } : {}),
+          ...(opts?.handover ? { handover: true } : {}),
         }),
       });
       const data = await res.json().catch(() => ({}));
@@ -1190,8 +1225,24 @@ export function MbolsterConfigClient({
       const next = data.checkoutUrl ?? data.statusUrl;
       if (!next) throw new Error("Missing checkout URL");
       try {
-        window.localStorage.removeItem(CONFIG_SESSION_KEY);
+        if (typeof data.resultId === "string") window.localStorage.setItem(CONFIG_SESSION_KEY, data.resultId);
+        if (typeof data.accessToken === "string") window.localStorage.setItem(CONFIG_TOKEN_KEY, data.accessToken);
       } catch {}
+      if (opts?.handover) {
+        if (typeof data.cardRequestUrl !== "string") throw new Error("Missing card request link");
+        setCardHandover({
+          resultId: String(data.resultId),
+          token: String(data.accessToken),
+          url: data.cardRequestUrl,
+          email: holdEmail.trim() || null,
+          amountLabel:
+            typeof data.authorizedAmount === "number"
+              ? `${data.currency ?? "SGD"} ${data.authorizedAmount.toFixed(2)}`
+              : null,
+        });
+        setHoldSubmitting(false);
+        return;
+      }
       trackGaEventThen(
         {
           name: "generate_lead",
@@ -1889,6 +1940,29 @@ export function MbolsterConfigClient({
                 </Button>
               </ConfiguratorStepActions>
               )}
+              {staffAssist && !paired ? (
+                <Button
+                  variant="outline"
+                  onClick={() => void handleAuthorizeHold({ handover: true })}
+                  disabled={holdSubmitting || shopLoading || !shopRecommendation || flowRouteBlocksHold}
+                  className="mt-2 min-h-11 w-full"
+                >
+                  <Smartphone className="size-4" />
+                  Send to customer&rsquo;s phone
+                </Button>
+              ) : null}
+              <CardHandoverDialog
+                handover={cardHandover}
+                onClose={() => {
+                  if (!cardHandover) return;
+                  try {
+                    window.localStorage.removeItem(CONFIG_SESSION_KEY);
+                    window.localStorage.removeItem(CONFIG_TOKEN_KEY);
+                    clearHoldCancelDraft(window.localStorage, "mbolster");
+                  } catch {}
+                  window.location.href = withLocale(`/settings/results/${cardHandover.resultId}`, locale);
+                }}
+              />
             </div>
           </div>
         </div>

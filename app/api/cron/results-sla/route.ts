@@ -45,6 +45,8 @@ import { runKeptSendingFromEnv } from "@/lib/email-campaigns/keep-sending-server
 import { runPointsEarn, runPointsMilestones } from "@/lib/points/earn";
 import { releaseStalePointReservations } from "@/lib/points/spend";
 import { expireStaffOrderLinks } from "@/lib/staff-orders/expire";
+import { expireCardRequests } from "@/lib/results/card-request-expire";
+import { holdClockStart, loadCardAuthorisedAt } from "@/lib/results/hold-clock";
 import { runSocialInboxMaintenance } from "@/lib/social-inbox/status";
 import { runSizingPhotoMoves } from "@/lib/results/sizing-photo-drive";
 import {
@@ -141,12 +143,13 @@ export async function GET(req: Request) {
     if (r.topup_paid_at && r.paired_build_id === r.id) anchorPaid.add(r.id);
   }
   const endedThisRun = new Set<string>();
+  const cardAuthorisedAt = await loadCardAuthorisedAt(admin, (rows ?? []).filter((r) => r.payment_intent_id).map((r) => r.id));
 
   for (const row of rows ?? []) {
     if (endedThisRun.has(row.id)) continue;
     const hasHold = Boolean(row.payment_intent_id);
     const assisted = row.source === "staff_assisted";
-    const heldAt = new Date(row.created_at);
+    const heldAt = new Date(holdClockStart(row.created_at, cardAuthorisedAt.get(row.id)));
     const lastReminderAt = row.last_reminder_at ? new Date(row.last_reminder_at) : null;
 
     if (row.status === "assigned") {
@@ -480,6 +483,7 @@ export async function GET(req: Request) {
   const pointsReservations = await releaseStalePointReservations(admin, now);
 
   const staffOrderLinks = await expireStaffOrderLinks(admin, now);
+  const cardRequests = await expireCardRequests(admin, now);
 
   let crmTelegram: Awaited<ReturnType<typeof runCrmTelegramUpdates>> | { ok: false; error: string };
   try {
@@ -551,6 +555,7 @@ export async function GET(req: Request) {
     pointsMilestones,
     pointsReservations,
     staffOrderLinks,
+    cardRequests,
     crmTelegram,
     socialInbox,
     sizingPhotos,

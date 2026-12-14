@@ -22,6 +22,7 @@ import {
 import {
   RESULT_EMAIL_COPY,
   renderBalanceDueReminderEmail,
+  renderCardRequestEmail,
   renderHoldExpiredEmail,
   renderPairedMbolsterRemovedEmail,
   renderRestockEmail,
@@ -222,6 +223,18 @@ export const EMAIL_REGISTRY: readonly EmailCase[] = [
     audience: "customer",
     copy: RESULT_EMAIL_COPY.held,
     render: (f, copy) => renderResultHeldEmail(sampleResultHeld(f), copyFor(RESULT_EMAIL_COPY.held, copy)),
+  },
+  {
+    id: "results.card_request",
+    label: "Card request",
+    group: "results",
+    audience: "customer",
+    copy: RESULT_EMAIL_COPY.card_request,
+    render: (f, copy) =>
+      renderCardRequestEmail(
+        { ...sampleResultHeld(f), amount: sampleResultHeld(f).amount ?? 0, expiresOn: "21 December 2026" },
+        copyFor(RESULT_EMAIL_COPY.card_request, copy),
+      ),
   },
   {
     id: "results.held_no_hold",

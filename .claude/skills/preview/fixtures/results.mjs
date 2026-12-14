@@ -64,7 +64,46 @@ function savedMix(resultId) {
 function pairedBuilds(at, answersBase) {
   const anchorId = "00000000-0000-4000-b200-000000000101";
   const mixedAnchorId = "00000000-0000-4000-b200-000000000103";
+  const awaitingCardId = "00000000-0000-4000-b200-000000000201";
   return [
+    {
+      // Awaiting card: Staff set it up in store and sent the customer the link.
+      id: awaitingCardId,
+      data: { ...answersBase, name: "Siew Ling Koh", usesBolster: "yes" },
+      is_final: true,
+      status: "held",
+      source: "online_purchase",
+      product_type: "pillow",
+      suggested_size: "M",
+      suggested_tier: "premium",
+      authorized_amount: 450,
+      currency: "SGD",
+      payment_intent_id: null,
+      access_token: "00000000-0000-4000-b2aa-000000000201",
+      customer_email: "siewling.koh@example.com",
+      measured_by_type: "staff",
+      paired_build_id: awaitingCardId,
+      created_at: at(7),
+      updated_at: at(7),
+    },
+    {
+      id: "00000000-0000-4000-b200-000000000202",
+      data: { heightCm: "158" },
+      is_final: true,
+      status: "held",
+      source: "online_purchase",
+      product_type: "bolster",
+      suggested_length: "short",
+      authorized_amount: 130,
+      currency: "SGD",
+      payment_intent_id: null,
+      access_token: "00000000-0000-4000-b2aa-000000000201",
+      customer_email: "siewling.koh@example.com",
+      measured_by_type: "staff",
+      paired_build_id: awaitingCardId,
+      created_at: at(7),
+      updated_at: at(7),
+    },
     {
       // Held together: both builds wait on Staff.
       id: anchorId,

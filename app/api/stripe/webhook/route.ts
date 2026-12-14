@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { getStripe } from "@/lib/stripe/client";
 import { attachHoldPaymentIntent, releaseHold } from "@/lib/authorization-hold";
+import { announceHoldAuthorised } from "@/lib/results/hold-authorised";
+import { getSiteOrigin } from "@/lib/site-url";
 import { supabaseAdmin } from "@/lib/supabase/server";
 import { addOrderTimelineEvent } from "@/lib/ecommerce/orders";
 import { deductInventoryForOrder } from "@/lib/ecommerce/inventory-deduction";
@@ -296,6 +298,7 @@ export async function POST(req: Request) {
           }
 
           const attached = await attachHoldPaymentIntent(admin, session);
+          if (attached.ok || attached.alreadyAttached) await announceHoldAuthorised(admin, resultId, getSiteOrigin());
           if (!attached.ok && attached.mismatch) {
             console.error(`[stripe/webhook] ${attached.mismatch}`);
             await recordWebhookFailure(admin, event, attached.mismatch);

@@ -111,11 +111,20 @@ describe("Stripe webhook — Result authorization hold", () => {
     expect(h.cancel).toHaveBeenCalledWith("pi_1");
   });
 
-  it("never replaces a card already attached (the status page may have synced it first)", async () => {
+  it("leaves a card alone when the status page already attached this same one", async () => {
+    h.rows.set(ID, { ...h.rows.get(ID), payment_intent_id: "pi_1" });
+    await completed(20000);
+    expect(h.rows.get(ID)?.payment_intent_id).toBe("pi_1");
+    expect(h.failures).toEqual([]);
+    expect(h.cancel).not.toHaveBeenCalled();
+  });
+
+  it("never replaces a card already attached, and releases the second card instead of leaving it held", async () => {
     h.rows.set(ID, { ...h.rows.get(ID), payment_intent_id: "pi_first" });
     await completed(20000);
     expect(h.rows.get(ID)?.payment_intent_id).toBe("pi_first");
-    expect(h.cancel).not.toHaveBeenCalled();
+    expect(h.failures).toHaveLength(1);
+    expect(h.cancel).toHaveBeenCalledWith("pi_1");
   });
 
   it("does not attach a session in a different currency", async () => {

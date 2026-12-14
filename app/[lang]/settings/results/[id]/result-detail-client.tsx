@@ -1,5 +1,7 @@
 "use client";
 
+import { isAwaitingCard } from "@/lib/results/awaiting-card";
+import { CardRequestPanel } from "@/components/results/card-request-panel";
 import { pillowForOf } from "@/lib/customer-pillow/pillow-for";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useParams, usePathname, useRouter } from "next/navigation";
@@ -858,6 +860,22 @@ export default function ResultDetailPage({
     loadFillingMix,
   ]);
 
+  const [cardLink, setCardLink] = useState<{ url: string; email: string | null } | null>(null);
+  const [cardLinkLoading, setCardLinkLoading] = useState(false);
+  const showCardLink = async () => {
+    setCardLinkLoading(true);
+    try {
+      const res = await fetch(`/api/results/${encodeURIComponent(id)}/card-request`, { cache: "no-store" });
+      const json = await res.json().catch(() => null);
+      if (!res.ok || !json?.ok) throw new Error(json?.error ?? "Could not load the link");
+      setCardLink({ url: json.url as string, email: (json.email as string | null) ?? null });
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Could not load the link");
+    } finally {
+      setCardLinkLoading(false);
+    }
+  };
+
   const requestPayment = useCallback(async () => {
     if (!id) return;
     setRequestingPayment(true);
@@ -1493,6 +1511,32 @@ export default function ResultDetailPage({
           answers={bolsterAnswers ?? { height_cm: null, sleep_position: null, band: null, length: null, basis: null }}
         />
       ) : null}
+
+      {isAwaitingCard({
+        status: row.status ?? null,
+        payment_intent_id: row.payment_intent_id ?? null,
+        authorized_amount: row.authorized_amount ?? null,
+      }) && (
+        <Card className="space-y-3 border-amber-500/40 p-4">
+          <div>
+            <div className="text-sm font-medium">Awaiting card</div>
+            <p className="text-sm text-muted-foreground">
+              The customer has not authorised their card yet, so this is not with the build team. Send them the
+              link to do it on their own phone. Nothing is charged when they do. It closes by itself 7 days after
+              the link was last shown, sent or opened.
+            </p>
+          </div>
+          {cardLink ? (
+            <div className="max-w-sm">
+              <CardRequestPanel resultId={id} url={cardLink.url} email={cardLink.email} />
+            </div>
+          ) : (
+            <Button variant="secondary" disabled={cardLinkLoading} onClick={() => void showCardLink()}>
+              {cardLinkLoading ? "Loading…" : "Show link and QR code"}
+            </Button>
+          )}
+        </Card>
+      )}
 
       {cancelDialogOpen && (
         <Card className="border-destructive/40 p-4 space-y-3">
