@@ -1,6 +1,6 @@
 /**
  * Slices 08–09: landing header Profile left + hero CTAs lower on mobile;
- * compact pill is logo-only, with booking and chat in the dock.
+ * compact pill is logo-only, with booking in the dock and chat in the corner.
  * Run: npx tsx components/ui/landing-header-hero.check.ts
  */
 import assert from "node:assert/strict";
@@ -8,8 +8,9 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 const ROOT = process.cwd();
-const header = readFileSync(join(ROOT, "components/ui/home-header.tsx"), "utf8");
-const dock = readFileSync(join(ROOT, "components/ui/app-dock.tsx"), "utf8");
+const read = (rel: string) => readFileSync(join(ROOT, rel), "utf8");
+const header = read("components/ui/home-header.tsx");
+const dock = read("components/ui/app-dock.tsx");
 const hero = readFileSync(
   join(ROOT, "components/sections/landing/hero-section.tsx"),
   "utf8",
@@ -37,7 +38,7 @@ const right = expanded.slice(expanded.indexOf("justify-end"));
 assert.match(right, /LanguageToggle/);
 assert.match(right, /ModeToggle/);
 assert.doesNotMatch(right, /ProfileMenu/);
-// The compact pill is just the logo; booking and chat moved to the dock.
+// The compact pill is just the logo; booking moved to the dock.
 const compact = header.slice(0, expandedStart);
 // The same dark-blue logo as the expanded header, on a white pill: the site has
 // no light-blue logo for dark backgrounds.
@@ -46,9 +47,8 @@ assert.match(compact, /bg-white/);
 assert.doesNotMatch(header, /LOGO_INV_SRC/);
 assert.doesNotMatch(header, /openBookAppointment|SUPPORT_WHATSAPP_URL/);
 assert.match(dock, /openBookAppointment/);
-assert.match(dock, /openSupportChat/);
-// Marketing pages go home via that logo, so only other pages get a dock Home.
-assert.match(dock, /marketing \? productItems : \[homeItem, \.\.\.productItems\]/);
+assert.doesNotMatch(dock, /openSupportChat/, "chat is its own corner button, not a dock item");
+assert.match(read("components/support/support-chat-root.tsx"), /SupportChatLaunchButton/);
 
 assert.match(hero, /mt-auto/);
 assert.match(hero, /pb-\[var\(--mobile-bottom-clearance/);

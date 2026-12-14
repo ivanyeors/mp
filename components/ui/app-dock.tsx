@@ -2,21 +2,13 @@
 
 import * as React from "react";
 import { Dock, DockIcon, DockItem, DockLabel } from "@/components/ui/shadcn-io/dock";
-import {
-  CalendarCheck,
-  Home,
-  LogOut,
-  Menu,
-  MessageCircleMore,
-} from "lucide-react";
-import { BolsterIcon, PillowIcon } from "@/components/icons/product-icons";
+import { Home, LogOut, Menu } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { isExploreRoute } from "@/lib/routing/explore-route";
 import { isPageBuilderPreviewRoute } from "@/lib/routing/preview-route";
 import { isMarketingRoute } from "@/lib/routing/is-marketing-route";
 import { openBookAppointment } from "@/lib/book-appointment";
-import { openSupportChat } from "@/components/support/support-chat-root";
 import dynamic from "next/dynamic";
 import type { BubbleMenuItem } from "@/components/ui/bubble-menu";
 import { openAdminPanelMenu } from "@/lib/auth/admin-panel-menu";
@@ -68,18 +60,13 @@ const CervicalNeckSupportSheet = dynamic(
   { ssr: false },
 );
 
-type DockNavItem = {
-  title: string;
-  icon: React.ComponentType<{ className?: string }>;
-  href: string;
-};
-
-const homeItem: DockNavItem = { title: "Home", icon: Home, href: "/" };
-
-const productItems: DockNavItem[] = [
-  { title: "Customise Mpillow", icon: PillowIcon, href: "/mp-config" },
-  { title: "Customise Mbolster", icon: BolsterIcon, href: "/mbolster-config" },
+const customiseChoices = [
+  { label: "Basic", ariaLabel: "Customise Mpillow Basic", href: "/mp-basic" },
+  { label: "Premium", ariaLabel: "Customise Mpillow Premium", href: "/mp-config" },
+  { label: "Mbolster", ariaLabel: "Customise Mbolster", href: "/mbolster-config" },
 ];
+
+type DockMenuKind = "main" | "customise";
 
 const ROTATIONS = [-8, 8, 8, -8, 8, -8, 8, -8];
 
@@ -98,6 +85,15 @@ const dockToolMotion = {
 const dockTouchWrapClassName =
   "flex flex-col items-center max-md:min-h-11 max-md:min-w-11 max-md:justify-center";
 
+const dockTextButtonClassName =
+  "inline-flex h-10 shrink-0 items-center rounded-full border-none px-4 text-sm font-medium backdrop-blur-sm transition-colors max-md:min-h-11";
+
+function dockTextButtonTone(isActive: boolean) {
+  return isActive
+    ? "bg-blue-600 text-white"
+    : "bg-neutral-800/50 text-neutral-200 hover:bg-neutral-800/70 hover:text-white";
+}
+
 export function AppDock() {
   const pathname = usePathname() ?? "/";
   const locale = getLocaleFromPathname(pathname) ?? DEFAULT_LOCALE;
@@ -105,16 +101,21 @@ export function AppDock() {
   const to = (href: string) => withLocale(href, locale);
   const adminDock = isAdminPanelDockPath(basePathname);
   // Marketing pages float the logo up top (HomeHeader), which is the way home,
-  // so the dock drops Home there and takes over booking and chat instead.
+  // so the dock drops Home there and takes over booking instead.
   // Account, configurator and Results pages have no logo, so they keep Home.
   const marketing = isMarketingRoute(basePathname);
-  const navItems = marketing ? productItems : [homeItem, ...productItems];
   const isMobile = useIsMobile();
   const pageActions = toolsFor(useDockTools(), basePathname);
   const toolTransition = useReducedMotion() ? { duration: 0 } : dockToolMotion.transition;
 
   const [isHidden, setIsHidden] = React.useState(false);
   const [menuOpen, setMenuOpen] = React.useState(false);
+  const [menuKind, setMenuKind] = React.useState<DockMenuKind>("main");
+  const toggleMenu = (kind: DockMenuKind) => {
+    if (menuOpen && menuKind === kind) return setMenuOpen(false);
+    setMenuKind(kind);
+    setMenuOpen(true);
+  };
   const [role, setRole] = React.useState<DockSessionRole>("guest");
 
   const [basicOpen, setBasicOpen] = React.useState(false);
@@ -274,6 +275,16 @@ export function AppDock() {
     [locale, openBasic, openPremium, openMbolster, authPill.label, authPill.href],
   );
 
+  const customiseMenuItems: BubbleMenuItem[] = customiseChoices.map((choice, i) => ({
+    label: choice.label,
+    ariaLabel: choice.ariaLabel,
+    href: withLocale(choice.href, locale),
+    rotation: ROTATIONS[i],
+  }));
+  const customiseOpen = menuOpen && menuKind === "customise";
+  const mainMenuOpen = menuOpen && menuKind === "main";
+  const isCustomiseActive = customiseChoices.some((choice) => choice.href === basePathname);
+
   const signOutAction = `/auth/signout?next=${encodeURIComponent(to("/"))}`;
 
   // Preview mode is the landing page inside the Page Builder: a fixed dock would cover
@@ -385,76 +396,37 @@ export function AppDock() {
             </>
           ) : (
             <>
-              {navItems.map((item) => {
-                const isActive = basePathname === item.href;
-                const IconComponent = item.icon;
-                return (
-                  <Link
-                    key={item.href}
-                    href={to(item.href)}
-                    aria-label={item.title}
-                    className={dockTouchWrapClassName}
-                  >
-                    <DockItem
-                      className="aspect-square rounded-full bg-neutral-800/50 backdrop-blur-sm"
-                      isActive={isActive}
-                    >
-                      <DockLabel>{item.title}</DockLabel>
-                      <DockIcon>
-                        <IconComponent className={`h-full w-full ${isActive ? 'text-white' : 'text-neutral-300'}`} />
-                      </DockIcon>
-                    </DockItem>
-                  </Link>
-                );
-              })}
-
-              {marketing && (
-                <>
-                  <button
-                    type="button"
-                    onClick={openBookAppointment}
-                    aria-label="Book in-person"
-                    className={`border-none bg-transparent p-0 ${dockTouchWrapClassName}`}
-                  >
-                    <DockItem className="aspect-square rounded-full bg-neutral-800/50 backdrop-blur-sm">
-                      <DockLabel>Book in-person</DockLabel>
-                      <DockIcon>
-                        <CalendarCheck className="h-full w-full text-neutral-300" />
-                      </DockIcon>
-                    </DockItem>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={openSupportChat}
-                    aria-label="Chat with us"
-                    className={`border-none bg-transparent p-0 ${dockTouchWrapClassName}`}
-                  >
-                    <DockItem className="aspect-square rounded-full bg-neutral-800/50 backdrop-blur-sm">
-                      <DockLabel>Chat with us</DockLabel>
-                      <DockIcon>
-                        <MessageCircleMore className="h-full w-full text-neutral-300" />
-                      </DockIcon>
-                    </DockItem>
-                  </button>
-                </>
+              {marketing ? null : (
+                <Link href={to("/")} className={`${dockTextButtonClassName} ${dockTextButtonTone(false)}`}>
+                  Home
+                </Link>
               )}
-
               <button
                 type="button"
-                onClick={() => setMenuOpen((v) => !v)}
-                aria-label="Menu"
-                aria-expanded={menuOpen}
-                className={`border-none bg-transparent p-0 ${dockTouchWrapClassName}`}
+                onClick={() => toggleMenu("customise")}
+                aria-haspopup="menu"
+                aria-expanded={customiseOpen}
+                className={`${dockTextButtonClassName} ${dockTextButtonTone(isCustomiseActive || customiseOpen)}`}
               >
-                <DockItem
-                  className="aspect-square rounded-full bg-neutral-800/50 backdrop-blur-sm"
-                  isActive={isMenuActive || menuOpen}
+                Customise
+              </button>
+              {marketing ? (
+                <button
+                  type="button"
+                  onClick={openBookAppointment}
+                  className={`${dockTextButtonClassName} ${dockTextButtonTone(false)}`}
                 >
-                  <DockLabel>Menu</DockLabel>
-                  <DockIcon>
-                    <Menu className={`h-full w-full ${isMenuActive || menuOpen ? "text-white" : "text-neutral-300"}`} />
-                  </DockIcon>
-                </DockItem>
+                  Schedule
+                </button>
+              ) : null}
+              <button
+                type="button"
+                onClick={() => toggleMenu("main")}
+                aria-haspopup="menu"
+                aria-expanded={mainMenuOpen}
+                className={`${dockTextButtonClassName} ${dockTextButtonTone(isMenuActive || mainMenuOpen)}`}
+              >
+                Menu
               </button>
             </>
           )}
@@ -472,11 +444,12 @@ export function AppDock() {
 
       {!adminDock && (
         <BubbleMenu
+          key={menuKind}
           open={menuOpen}
           onOpenChange={setMenuOpen}
           hideChrome
           useFixedPosition
-          items={bubbleMenuItems}
+          items={menuKind === "customise" ? customiseMenuItems : bubbleMenuItems}
           menuBg="var(--card)"
           menuContentColor="var(--foreground)"
         />
