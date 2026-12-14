@@ -136,8 +136,8 @@ export default async function TermsOfServicePage({
             <Link href={policiesHref} className="underline underline-offset-4">
               Returns &amp; Warranty
             </Link>
-            , which are incorporated into these Terms by reference. Customised or personalised
-            products may be subject to additional restrictions.
+            , which are incorporated into these Terms by reference. We do not offer refunds on any
+            product; that policy sets out the alternatives we offer instead.
           </p>
         </section>
 

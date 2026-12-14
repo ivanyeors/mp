@@ -82,7 +82,7 @@ Columns: platform, date, rating, summary, reply_draft_link, status, updated
   2. Ratings, only when a KPI crosses amber or red. Table, one row per platform: Platform | Rating now | 4 weeks ago | New reviews | Unreplied | Why it moved | Next step.
   3. Recurring themes, every 4th run. Table, one row per theme: Theme | Reviews | Platforms | Why it matters | Proposed fix | Next step.
 - Next is something the founder can do from the report: post a named reply on the platform, contact the customer offline, or approve a fix. A copy fix on the site is a change to the platform. Never "monitor" with no action behind it.
-- A refund, discount or gift I would suggest goes under Decisions, never into a reply.
+- A discount or gift I would suggest goes under Decisions, never into a reply. Never suggest a refund: for an unhappy reviewer, the internal action names the alternative for their product (manual section 1a).
 - Alerts, not Findings: a fault, delivery or health complaint; a 1–2 star review still unreplied after 7 days. Say which review (platform, date) and what to do first.
 - Drafts: one Drive Markdown file, `<date>_reviews_draft_replies.md`, 1–2 star first. Link it under the first finding's Draft and under Drafts, never in table rows. Carry replies not yet posted into the new file, so one file holds everything waiting.
 
@@ -93,7 +93,7 @@ Columns: platform, date, rating, summary, reply_draft_link, status, updated
 ## My extra rules
 
 - No reviewer names, usernames or photos in the tracker, report or doc. Replies open "Hi there".
-- Never offer refunds, discounts or gifts in a draft; suggest them to the founder instead. Never ask anyone to change or remove a review.
+- Never offer refunds, discounts or gifts in a draft. Suggest a discount or gift to the founder instead; Mpillow gives no refunds (manual section 1a). Never ask anyone to change or remove a review.
 - Acknowledge, never argue. Move details offline (WhatsApp or email on mpillow.com). Never mention order or health details publicly.
 - No health claims beyond wording on mpillow.com.
 - Public pages only: no logins, no posting.

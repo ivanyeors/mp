@@ -13,11 +13,8 @@ import {
   orderStatusBadgeClass,
   orderStatusLabel,
 } from "@/lib/shop/order-display";
-import {
-  customerRefundRequestDeniedReason,
-  isPostDelivery,
-  isResultCustomisedOrder,
-} from "@/lib/results/post-delivery-refund";
+import { isPostDelivery, isResultCustomisedOrder } from "@/lib/results/post-delivery-refund";
+import { alternativesWindowEnd, noRefundAlternatives } from "@/lib/policy/no-refund-alternatives";
 import { supabaseAdmin } from "@/lib/supabase/server";
 import { orderEarnLine, readOrderPoints, splitOrderDiscount } from "@/lib/points/order";
 import { getSiteSettings } from "@/lib/site-settings";
@@ -31,7 +28,8 @@ import {
   type RmaEligibleItem,
   type RmaIneligibleItem,
 } from "./rma-actions";
-import { OrderRefundActions } from "./refund-actions";
+import { OrderRefundRequestStatus } from "./refund-actions";
+import { OrderAlternatives } from "./order-alternatives";
 import { getMessages } from "@/lib/i18n/messages";
 import type { ReadjustmentQuote } from "@/lib/readjustment/eligibility";
 import { quoteBadge } from "@/lib/readjustment/format";
@@ -90,8 +88,6 @@ export default async function AccountOrderDetailPage({
     }).format(new Date(iso));
   const address = order.shipping_address;
   const isResultOrder = isResultCustomisedOrder(items);
-  const canRequestRefund =
-    isResultOrder && customerRefundRequestDeniedReason(order, items) === null;
   const refundRequestStatus = order.refund_request_status ?? null;
 
   const admin = supabaseAdmin();
@@ -104,6 +100,13 @@ export default async function AccountOrderDetailPage({
   const returnWindowDays =
     Number(settings.rma_return_window_days) || DEFAULT_RETURN_WINDOW_DAYS;
   const now = new Date();
+  const alternativesEnd = alternativesWindowEnd(order.delivered_at, returnWindowDays, now);
+  const itemIds = new Set(items.map((i) => i.id));
+  const alternativeProducts = alternativesEnd
+    ? (readjustCtx?.purchases ?? [])
+        .filter((p) => itemIds.has(p.orderItemId))
+        .map((p) => ({ orderItemId: p.orderItemId, label: p.label, options: noRefundAlternatives(p) }))
+    : [];
 
   const rmaEligible: RmaEligibleItem[] = [];
   const rmaIneligible: RmaIneligibleItem[] = [];
@@ -287,15 +290,23 @@ export default async function AccountOrderDetailPage({
 
       {isResultOrder && !isPostDelivery(order) && !refundRequestStatus ? (
         <div className="rounded-lg border p-4 text-sm text-muted-foreground">
-          This customised order cannot be cancelled after Accept. You can request a
-          refund after delivery if you return the product in person.
+          This customised order cannot be cancelled after Accept. We don&apos;t offer refunds;
+          once it is delivered you can come back for a re-adjustment or the other options for
+          your product.
         </div>
       ) : null}
       {isResultOrder ? (
-        <OrderRefundActions
-          orderNumber={order.order_number}
-          canRequest={canRequestRefund}
-          requestStatus={refundRequestStatus}
+        <OrderRefundRequestStatus requestStatus={refundRequestStatus} />
+      ) : null}
+
+      {alternativesEnd ? (
+        <OrderAlternatives
+          products={alternativeProducts}
+          windowDays={returnWindowDays}
+          availableUntil={formatOrderDate(alternativesEnd.toISOString())}
+          supportHref={withLocale("/support", locale)}
+          policyHref={withLocale("/shipping-refund-policies", locale)}
+          readjustHref={(id) => withLocale(`/appointments?type=readjustment&item=${encodeURIComponent(id)}`, locale)}
         />
       ) : null}
 

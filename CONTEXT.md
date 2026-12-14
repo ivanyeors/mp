@@ -534,6 +534,10 @@ _Avoid_: mutating `rma_requests.status` without appending an event (status is a 
 The eligibility period, `site_settings.rma_return_window_days` (default **30**), measured from `orders.delivered_at`. Only delivered orders within the window are returnable.
 _Avoid_: measuring the window from order/ship date
 
+**No-refund policy** (owner, 2026-12-14):
+What customers are told: no refunds on any product. The alternatives instead: a Basic Mpillow is upgraded to a Premium Mpillow, the customer paying the price difference (in person, in its original vacuum bag and laundry bag) or brought back for a re-adjustment; a Premium Mpillow is re-adjusted on the existing terms or converted into an Mbolster with its current fillings, free of charge; an Mbolster is re-adjusted. The 2-week in-person size exchange stays. In code: a customer can no longer ask for a refund. The account order page shows these alternatives while the Order is inside the **Return window**, with the date it ends, and a customer's **Return** may ask only for `exchange` or `replacement` (`CUSTOMER_RETURN_RESOLUTIONS`). The `refund` **Resolution** stays for rows made before this and for Staff; **Staff refund** is unchanged.
+_Avoid_: "money-back", "guarantee", "returns accepted" in customer copy; stating an amount, or a time limit other than the **Return window** on the account order page; calling a cancelled visit's fee refund a product refund
+
 ## Reviews (PRD-google-review-replies)
 
 **Google review**:

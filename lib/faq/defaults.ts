@@ -350,12 +350,14 @@ export const FAQ_DEFAULTS: FaqDefaultCategory[] = [
         slug: "refund-duration",
         content: {
           "en-US": {
-            question: "What is the refund duration?",
-            answer: "There is currently no refund for our premium customisable pillows.",
+            question: "Do you offer refunds?",
+            answer:
+              "We don't offer refunds on any product, for hygiene and customisation reasons. Instead, you can choose one of these:\n\n- **Basic Mpillow:** upgrade it to a Premium Mpillow by paying the price difference, or come back for a re-adjustment. Upgrades are done in person: bring your pillow in its original vacuum bag and laundry bag to our service centre.\n- **Premium Mpillow:** come back for a re-adjustment on our usual re-adjustment terms, or have it converted into an Mbolster using its current fillings, free of charge.\n- **Mbolster:** come back for a re-adjustment.\n\n[Contact us](/support) to arrange any of these.",
           },
           "zh-CN": {
-            question: "退款期限是多久？",
-            answer: "目前高级定制枕头不支持退款。",
+            question: "可以退款吗？",
+            answer:
+              "出于卫生和定制原因，所有产品均不支持退款。您可以选择以下方式：\n\n- **基础款 Mpillow：**补差价升级为高级款 Mpillow，或回来复调。升级需亲自办理：请将枕头装在原装真空袋和洗衣袋中带到我们的服务中心。\n- **高级款 Mpillow：**按现有复调条款回来复调，或免费用其现有填充物改制成 Mbolster。\n- **Mbolster：**回来复调。\n\n如需办理，请[联系我们](/support)。",
           },
         },
       },
@@ -365,12 +367,12 @@ export const FAQ_DEFAULTS: FaqDefaultCategory[] = [
           "en-US": {
             question: "Could I return the product after 1 month of trying?",
             answer:
-              "Not at the moment. However we really committed that you can have a good rest and a good pillow to support your rest that we will be willing to understand your reasons for return and also to go all out to help you with your request and issues.",
+              "No. We don't give refunds on any product, however long you have used it. If the fit isn't right, a re-adjustment is usually the answer. A Basic Mpillow can also be upgraded to a Premium Mpillow by paying the price difference, and a Premium Mpillow can be converted into an Mbolster using its current fillings, free of charge. [Contact us](/support) and we will help you choose.",
           },
           "zh-CN": {
             question: "试用一个月后可以退货吗？",
             answer:
-              "目前暂不支持。但我们致力于帮您获得优质睡眠，会尽力了解您的情况并协助处理。",
+              "不可以。无论使用多久，所有产品均不支持退款。若贴合度不理想，通常复调即可解决。基础款 Mpillow 也可补差价升级为高级款 Mpillow；高级款 Mpillow 可免费用其现有填充物改制成 Mbolster。请[联系我们](/support)，我们会协助您选择。",
           },
         },
       },
@@ -378,14 +380,14 @@ export const FAQ_DEFAULTS: FaqDefaultCategory[] = [
         slug: "how-to-create-return-request",
         content: {
           "en-US": {
-            question: "How can I create a return request?",
+            question: "How can I request an exchange, upgrade or re-adjustment?",
             answer:
-              "Give us a call regarding your reasons of return. We will do our best to help with that request. You can also reach us via our [support page](/support).",
+              "Give us a call and tell us what isn't working. We don't give refunds, but we will do our best to help with a re-adjustment or the other options for your product. You can also reach us via our [support page](/support).",
           },
           "zh-CN": {
-            question: "如何申请退货？",
+            question: "如何申请换货、升级或复调？",
             answer:
-              "请致电说明退货原因，我们会尽力协助。您也可通过[客服页面](/support)联系我们。",
+              "请致电告诉我们遇到的问题。我们不提供退款，但会尽力通过复调或适用于您产品的其他方式协助您。您也可通过[客服页面](/support)联系我们。",
           },
         },
       },
@@ -393,13 +395,13 @@ export const FAQ_DEFAULTS: FaqDefaultCategory[] = [
         slug: "product-collected-for-refund",
         content: {
           "en-US": {
-            question: "Can I have the product collected for refund/exchange?",
+            question: "Can I have the product collected for an exchange?",
             answer:
-              "There wont be any collection by us for refunds, or exchange. You will have to drop by for us to assist you with your issues personally.",
+              "We don't collect products, and there are no refunds. For an exchange, upgrade, conversion or re-adjustment, you will have to drop by for us to assist you personally.",
           },
           "zh-CN": {
-            question: "可以上门取件办理退款/换货吗？",
-            answer: "我们不提供上门取件服务。需您亲自到店，以便我们当面协助处理。",
+            question: "可以上门取件办理换货吗？",
+            answer: "我们不提供上门取件服务，也不提供退款。如需换货、升级、改制或复调，需您亲自到店，以便我们当面协助处理。",
           },
         },
       },
@@ -407,12 +409,12 @@ export const FAQ_DEFAULTS: FaqDefaultCategory[] = [
         slug: "pack-everything-when-returning",
         content: {
           "en-US": {
-            question: "Do I need to pack everything in the package or box when returning?",
+            question: "Do I need to pack everything in the package or box when bringing it in?",
             answer:
               "Yes, please do. If there is no box, you could pack it up in the dry bag with the pillow vacuum properly. It would help in our exchange process.",
           },
           "zh-CN": {
-            question: "退货时需要原包装装回所有物品吗？",
+            question: "带回到店时需要原包装装回所有物品吗？",
             answer:
               "是的。若无原包装盒，可用干燥袋将枕头真空压缩后妥善包装，这有助于换货流程。",
           },
@@ -422,13 +424,13 @@ export const FAQ_DEFAULTS: FaqDefaultCategory[] = [
         slug: "refund-after-shipment",
         content: {
           "en-US": {
-            question: "Could I refund immediately after the shipment is out?",
+            question: "Could I get a refund once the shipment is out?",
             answer:
-              "Not at the moment, you will need to have the product arrive to you. After which you will be able to do your refund.",
+              "No. We don't give refunds on any product, before or after delivery. Once it arrives, if something isn't right, contact us about a re-adjustment or the other options for your product.",
           },
           "zh-CN": {
-            question: "发货后可以立即退款吗？",
-            answer: "目前不可以。需先收到商品后，方可按政策申请退款（如适用）。",
+            question: "发货后可以退款吗？",
+            answer: "不可以。无论发货前后，所有产品均不支持退款。收到商品后如有问题，请联系我们安排复调或适用于您产品的其他方式。",
           },
         },
       },

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { toWebUrl } from "@/lib/format/web-url";
 import { z } from "zod";
+import { CUSTOMER_RETURN_RESOLUTIONS } from "@/lib/policy/no-refund-alternatives";
 import { getAuthUser } from "@/lib/auth/user";
 import { linkCustomerToAuthUser } from "@/lib/auth/customer-identity";
 import { supabaseAdmin } from "@/lib/supabase/server";
@@ -24,7 +25,7 @@ const BodySchema = z.object({
       }),
     )
     .min(1),
-  resolution: z.enum(["refund", "exchange", "replacement"]),
+  resolution: z.enum(CUSTOMER_RETURN_RESOLUTIONS),
   reason: z.string().max(1000).optional(),
   customer_note: z.string().max(2000).optional(),
   photo_urls: z.array(z.string().url().refine((url) => toWebUrl(url) !== null, "Photo links must start with https://")).max(10).optional(),

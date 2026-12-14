@@ -34,9 +34,7 @@ export function OrderRmaActions({ orderNumber, eligibleItems, ineligibleItems }:
       eligibleItems.map((i) => [i.id, { checked: false, quantity: 1 }]),
     ),
   );
-  const [resolution, setResolution] = useState<"refund" | "exchange" | "replacement">(
-    "refund",
-  );
+  const [resolution, setResolution] = useState<"exchange" | "replacement">("exchange");
   const [reason, setReason] = useState("");
   const [note, setNote] = useState("");
   const [photoUrls, setPhotoUrls] = useState("");
@@ -113,9 +111,9 @@ export function OrderRmaActions({ orderNumber, eligibleItems, ineligibleItems }:
   return (
     <section className="rounded-lg border p-4 space-y-4">
       <div>
-        <p className="text-sm font-medium">Request a return</p>
+        <p className="text-sm font-medium">Request an exchange or replacement</p>
         <p className="mt-1 text-sm text-muted-foreground">
-          Pick the item(s) you&apos;d like to return and how you&apos;d like it resolved.
+          Pick the item(s) and whether you&apos;d like an exchange or a replacement. We don&apos;t offer refunds.
         </p>
       </div>
 
@@ -190,7 +188,6 @@ export function OrderRmaActions({ orderNumber, eligibleItems, ineligibleItems }:
               }
               className={`${selectClass} w-full`}
             >
-              <option value="refund">Refund</option>
               <option value="exchange">Exchange</option>
               <option value="replacement">Replacement</option>
             </select>
@@ -237,7 +234,7 @@ export function OrderRmaActions({ orderNumber, eligibleItems, ineligibleItems }:
             disabled={busy || chosen.length === 0}
           >
             {busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
-            Submit return request
+            Submit request
           </Button>
         </>
       ) : null}

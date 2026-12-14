@@ -1,7 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
   customerCancelDeniedReason,
-  customerRefundRequestDeniedReason,
   isPostDelivery,
   isResultCustomisedOrder,
   operatorApproveDeniedReason,
@@ -26,43 +25,8 @@ const accessoryItems = [
 describe("slice 11 — post-delivery refund policy", () => {
   it("AC1: customer cancel is denied for Result orders before delivery", () => {
     expect(customerCancelDeniedReason(resultItems)).toMatch(/cannot be cancelled/i);
+    expect(customerCancelDeniedReason(resultItems)).not.toMatch(/refund/i);
     expect(customerCancelDeniedReason(accessoryItems)).toMatch(/cannot cancel/i);
-  });
-
-  it("AC2: refund request only after shipped/delivered", () => {
-    expect(
-      customerRefundRequestDeniedReason(
-        { status: "confirmed", refund_request_status: null },
-        resultItems,
-      ),
-    ).toMatch(/after the order has shipped/i);
-
-    expect(
-      customerRefundRequestDeniedReason(
-        { status: "shipped", shipped_at: "2026-07-01", refund_request_status: null },
-        resultItems,
-      ),
-    ).toBeNull();
-
-    expect(
-      customerRefundRequestDeniedReason(
-        { status: "delivered", delivered_at: "2026-07-02", refund_request_status: null },
-        resultItems,
-      ),
-    ).toBeNull();
-  });
-
-  it("blocks duplicate refund requests and non-Result orders", () => {
-    expect(
-      customerRefundRequestDeniedReason(
-        { status: "shipped", refund_request_status: "requested" },
-        resultItems,
-      ),
-    ).toMatch(/already pending/i);
-
-    expect(
-      customerRefundRequestDeniedReason({ status: "shipped" }, accessoryItems),
-    ).toMatch(/customised orders only/i);
   });
 
   it("AC3/AC4: approve requires pending request + in-person return ack", () => {

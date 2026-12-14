@@ -788,8 +788,9 @@ function ResultStatusPage() {
 
       {(status === "accepted" || status === "captured") && (
         <p className="border-t pt-3 text-xs text-muted-foreground">
-          After Accept you cannot cancel before delivery. Refunds require an in-person
-          return and operator approval.
+          After Accept you cannot cancel, and we don&apos;t offer refunds. If the fit isn&apos;t
+          right once it arrives, come back for a re-adjustment or the other options for your
+          product.
         </p>
       )}
 

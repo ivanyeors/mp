@@ -97,6 +97,7 @@ Columns: theme, period, contacts, severity, pareto_score, median_frt_hours, exam
 - Paraphrase customer messages. No names, emails, phones or measurements in reports. WhatsApp exports hold phone numbers: never copy them.
 - If a thread suggests a data breach (wrong customer's data sent), raise a critical alert. PDPA: notify within 3 days of assessing it notifiable.
 - Templates: no health claims beyond mpillow.com wording; no prices, point to /shop.
+- A template for an unhappy customer offers the alternative for their product, never a refund (manual section 1a).
 
 ## Finish
 

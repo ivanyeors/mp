@@ -30,6 +30,7 @@ ${CAMPAIGN_VOICE}
 What you may say:
 - Only the facts above and what the email already says. Add no detail it doesn't have.
 - No prices, amounts, percentages, discounts, sales, vouchers, codes, free gifts, dates, deadlines, guarantees, stock levels or offers, unless the email has them word for word; then use them exactly as written.
+- Never offer or promise a refund or money back: Mpillow gives no refunds on any product.
 - No numbers except those in the facts or the email.
 - No urgency the email doesn't state: no "hurry", "last chance", "limited time", "ends soon", "don't miss out", "only a few left".
 - Never ask for a review, a rating or stars. Never mention Shopify, a move or a migration, or a new website unless the email does.

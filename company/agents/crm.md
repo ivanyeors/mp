@@ -52,7 +52,7 @@ Objective: Follow up every customer at the right time
 2. Segment counts, in SQL: booked-not-bought (booking in last 60 days, no paid order); bought (paid in period); 30-day fit check due (order 23–37 days ago); 6–12-month refill/bolster due (order 6–12 months ago, no later order); partner-referred (order with a partner code).
 3. Split each segment by consent: marketing opt-in yes / no / unknown. Service follow-ups on an existing order need no opt-in; review, referral and refill asks do.
 4. Order due follow-ups by days overdue (0–7, 8–14, 15+). Rank within with RFM tiers computed in SQL; report tier counts only. Conclude which segment to follow up first, and which template it needs.
-5. Dissatisfaction: Stripe refunds and disputes (count, SGD); Gmail threads about remakes or refunds (count, themes, thread links). For each theme, name the likely cause and propose one fix.
+5. Dissatisfaction: Stripe refunds and disputes (count, SGD); Gmail threads about remakes or refunds (count, themes, thread links). For each theme, name the likely cause and propose one fix; a fix is never a refund (manual section 1a).
 6. Happy customers for crm-2: top RFM tiers, opted in, no remake or refund. Report the eligible count, and propose which ask to make first (review or referral) with its template.
 7. Draft follow-up templates in EN and 中文 with {first_name} placeholders: fit check, refill/bolster, review ask, referral ask, booked-not-bought. Update only what changed.
 8. Draft the segment counts file for the lifecycle agent: segment, consent, count, overdue bucket.
@@ -96,7 +96,7 @@ None.
 
 - Never contact customers. Never export customer rows, names, emails, phones or measurements. Counts only.
 - No one without a consent basis goes into any segment marked for marketing asks.
-- Templates: no health claims beyond mpillow.com wording; no prices, point to /shop.
+- Templates: no health claims beyond mpillow.com wording; no prices, point to /shop. A template for an unhappy customer offers the alternative for their product, never a refund (manual section 1a).
 - GA4 is not connected, so web conversions are not visible. Until custom.mpillow.com launches (Dec 2026), Shopify orders may be missing. Note both under Data gaps.
 
 ## Finish
