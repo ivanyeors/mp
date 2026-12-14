@@ -39,13 +39,13 @@ describe("brand buttons", () => {
     expect(readFileSync(join(process.cwd(), "components/ui/select.tsx"), "utf8")).toContain('variant="field"');
   });
 
-  it("primary wears the dock's sheen and its hover shine stops for reduced motion", () => {
+  it("primary wears the dock's sheen and its hover noise stops for reduced motion", () => {
     const dock = readFileSync(join(process.cwd(), "components/ui/shadcn-io/dock/index.tsx"), "utf8");
     const sheen = /--brand-sheen: (.+);/.exec(css)?.[1] ?? "";
     expect(dock).toContain(sheen);
     const start = css.indexOf("@utility btn-brand {");
-    const primary = css.slice(start, css.indexOf("@keyframes brand-shine", start));
-    expect(primary).toContain("animation: brand-shine");
+    const primary = css.slice(start, css.indexOf("@keyframes brand-noise-drift", start));
+    expect(primary).toContain("animation: brand-noise-drift");
     expect(primary).toMatch(/prefers-reduced-motion: reduce\) \{\s+&:hover::after \{\s+animation: none/);
   });
 
