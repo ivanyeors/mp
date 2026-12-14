@@ -28,7 +28,7 @@ export function OrderAlternatives({
   return (
     <section className="space-y-3 rounded-lg border p-4">
       <div>
-        <h2 className="text-sm font-medium">Not the right fit?</h2>
+        <p className="text-sm font-medium">Not the right fit?</p>
         <p className="mt-1 text-sm text-muted-foreground">
           We don&apos;t offer refunds, but you have options. They are open to you for {windowDays}{" "}
           days from delivery, until <strong className="text-foreground">{availableUntil}</strong>.

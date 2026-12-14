@@ -46,7 +46,7 @@ const PRODUCT_WARRANTIES: ProductWarranty[] = [
     refundPolicy: "No refunds",
     adjustmentPolicy: "{readjustmentFee} per adjustment at our service centre",
     highlights: [
-      "Instead of a refund: upgrade to Premium Mpillow, or come back for a readjustment",
+      "Instead of a refund: upgrade to Premium Mpillow by paying the price difference, or come back for a readjustment",
       "Upgrades are verified in person: bring your pillow in its original vacuum and laundry bags",
       "Size exchanges within 2 weeks, in person (see Exchange policy)",
     ],
@@ -231,8 +231,8 @@ export async function ReturnsWarrantyPage({ params }: ReturnsWarrantyPageProps) 
                   Instead, you can:
                 </p>
                 <p>
-                  <strong className="text-foreground">Upgrade to a Premium Mpillow.</strong>{" "}
-                  Schedule an appointment via our{" "}
+                  <strong className="text-foreground">Upgrade to a Premium Mpillow</strong> by paying
+                  the price difference. Schedule an appointment via our{" "}
                   <Link href={supportHref} className="underline underline-offset-4">
                     Contact Us
                   </Link>{" "}
