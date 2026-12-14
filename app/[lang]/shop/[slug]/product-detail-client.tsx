@@ -484,11 +484,20 @@ export function ProductDetailClient({
               />
               <div className="flex items-center gap-2">
                 <ShieldCheck className="size-4 shrink-0" />
-                <span>30-day satisfaction guarantee</span>
+                <span>
+                  {product.product_type === "accessory"
+                    ? "One-week manufacturer defect warranty"
+                    : "Readjustments at our service centre"}
+                </span>
               </div>
               <div className="flex items-center gap-2">
                 <RotateCcw className="size-4 shrink-0" />
-                <span>Easy returns &amp; exchanges</span>
+                <Link
+                  href={`/${localeSegment(lang)}/shipping-refund-policies#refunds`}
+                  className="underline underline-offset-4"
+                >
+                  No refunds: see what we offer instead
+                </Link>
               </div>
             </div>
           </div>

@@ -25,7 +25,7 @@ import { withLocale } from "@/lib/i18n/routing";
 import { interpolateServiceCopyDeep, loadServiceCopyValues } from "@/lib/pricing/service-copy";
 import { supabaseAdmin } from "@/lib/supabase/server";
 
-const LAST_UPDATED = "22 November 2026";
+const LAST_UPDATED = "14 December 2026";
 
 type ProductWarranty = {
   id: string;
@@ -46,9 +46,9 @@ const PRODUCT_WARRANTIES: ProductWarranty[] = [
     refundPolicy: "No refunds",
     adjustmentPolicy: "{readjustmentFee} per adjustment at our service centre",
     highlights: [
-      "30-day fit support window for size exchanges (see Exchange policy)",
-      "Upgrade to Premium Mpillow available via in-person verification",
-      "Bring your pillow in its original vacuum and laundry bags",
+      "Instead of a refund: upgrade to Premium Mpillow, or come back for a readjustment",
+      "Upgrades are verified in person: bring your pillow in its original vacuum and laundry bags",
+      "Size exchanges within 2 weeks, in person (see Exchange policy)",
     ],
   },
   {
@@ -59,8 +59,8 @@ const PRODUCT_WARRANTIES: ProductWarranty[] = [
     refundPolicy: "No refunds",
     adjustmentPolicy: "1 free adjustment within {freeWindowDays} days, then {readjustmentFee} per visit",
     highlights: [
+      "Instead of a refund: a readjustment, or a free conversion into an Mbolster using its current fillings",
       "Complimentary stuffing during re-adjustments (accessories excluded)",
-      "Sign in when you book — your order is your proof of purchase",
       "Within the 10-year warranty: {readjustmentFee} per adjustment, including filling changes",
     ],
   },
@@ -110,8 +110,9 @@ export async function ReturnsWarrantyPage({ params }: ReturnsWarrantyPageProps) 
         <h1 className="text-3xl font-semibold tracking-tight md:text-4xl">Returns &amp; Warranty</h1>
         <p className="text-sm text-muted-foreground">Last updated: {LAST_UPDATED}</p>
         <p className="w-full leading-relaxed text-muted-foreground">
-          Everything you need to know about shipping timelines, returns, exchanges, adjustments, and
-          product warranties for Basic Mpillow, Premium Mpillow, and Mbolster.
+          Everything you need to know about shipping timelines, our no-refund policy and what we
+          offer instead, exchanges, adjustments, and product warranties for Basic Mpillow, Premium
+          Mpillow, and Mbolster.
         </p>
       </div>
 
@@ -213,8 +214,10 @@ export async function ReturnsWarrantyPage({ params }: ReturnsWarrantyPageProps) 
             <h2 className="text-xl font-semibold tracking-tight">Refund policy</h2>
           </div>
           <p className="text-sm leading-relaxed text-muted-foreground">
-            Because our pillows and bolsters are personal sleep products, refund eligibility differs by
-            product line.
+            We <strong className="text-foreground">do not offer refunds on any product</strong>.
+            Pillows and bolsters are personal sleep products, fitted and customised to you, so we
+            can&apos;t take them back for money. If yours isn&apos;t right, here is what we can do
+            instead.
           </p>
 
           <div className="grid w-full grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
@@ -224,16 +227,25 @@ export async function ReturnsWarrantyPage({ params }: ReturnsWarrantyPageProps) 
               </CardHeader>
               <CardContent className="flex flex-1 flex-col space-y-3 px-5 text-sm leading-relaxed text-muted-foreground">
                 <p>
-                  We <strong className="text-foreground">do not accept refunds</strong> for Basic
-                  Mpillow due to hygiene reasons.
+                  <strong className="text-foreground">No refunds</strong>, for hygiene reasons.
+                  Instead, you can:
                 </p>
                 <p>
-                  To upgrade to a customisable Premium Mpillow, schedule an appointment via our{" "}
+                  <strong className="text-foreground">Upgrade to a Premium Mpillow.</strong>{" "}
+                  Schedule an appointment via our{" "}
                   <Link href={supportHref} className="underline underline-offset-4">
                     Contact Us
                   </Link>{" "}
-                  page and bring your pillow in its original vacuum bag and laundry bag to our service
-                  centre for verification.
+                  page and bring your pillow in its original vacuum bag and laundry bag to our
+                  service centre for verification.
+                </p>
+                <p>
+                  <strong className="text-foreground">Or come back for a readjustment</strong>,{" "}
+                  {copy.readjustmentFee} per session.{" "}
+                  <Link href={readjustHref} className="underline underline-offset-4">
+                    Book a readjustment
+                  </Link>
+                  .
                 </p>
               </CardContent>
             </Card>
@@ -244,12 +256,26 @@ export async function ReturnsWarrantyPage({ params }: ReturnsWarrantyPageProps) 
               </CardHeader>
               <CardContent className="flex flex-1 flex-col space-y-3 px-5 text-sm leading-relaxed text-muted-foreground">
                 <p>
-                  Due to the customisation of Premium Mpillow, we{" "}
-                  <strong className="text-foreground">do not accept refunds</strong>.
+                  <strong className="text-foreground">No refunds</strong>, because each Premium
+                  Mpillow is customised to you. Instead, you can:
                 </p>
                 <p>
-                  We are committed to helping you sleep well. If your experience is not satisfactory,
-                  reach out and we will work with you on adjustments or other support options.
+                  <strong className="text-foreground">Come back for a readjustment.</strong> One
+                  free adjustment within {copy.freeWindowDays} days, then {copy.readjustmentFee} per
+                  visit.{" "}
+                  <Link href={readjustHref} className="underline underline-offset-4">
+                    Book a readjustment
+                  </Link>
+                  .
+                </p>
+                <p>
+                  <strong className="text-foreground">Or convert it into an Mbolster</strong> using
+                  its current fillings, free of charge.{" "}
+                  <OpenChatButton>Chat with us</OpenChatButton> or{" "}
+                  <Link href={supportHref} className="underline underline-offset-4">
+                    contact us
+                  </Link>{" "}
+                  to arrange it.
                 </p>
               </CardContent>
             </Card>
@@ -260,20 +286,23 @@ export async function ReturnsWarrantyPage({ params }: ReturnsWarrantyPageProps) 
               </CardHeader>
               <CardContent className="flex flex-1 flex-col space-y-3 px-5 text-sm leading-relaxed text-muted-foreground">
                 <p>
-                  Mbolster is a customised, washable sleep product. We{" "}
-                  <strong className="text-foreground">do not accept refunds</strong> for hygiene and
+                  <strong className="text-foreground">No refunds</strong>, for hygiene and
                   customisation reasons.
                 </p>
                 <p>
-                  Firmness and fit concerns can be addressed through an in-person adjustment
-                  appointment at our service centre.
+                  Firmness and fit can be tuned at an in-person readjustment at our service centre,{" "}
+                  {copy.readjustmentFee} per re-adjustment.{" "}
+                  <Link href={readjustHref} className="underline underline-offset-4">
+                    Book a readjustment
+                  </Link>
+                  .
                 </p>
               </CardContent>
             </Card>
           </div>
 
           <p className="text-sm leading-relaxed text-muted-foreground">
-            For refund-related questions, <OpenChatButton>chat with us</OpenChatButton> or email{" "}
+            Not sure which option suits you? <OpenChatButton>Chat with us</OpenChatButton> or email{" "}
             <a href="mailto:sleep@mpillow.com" className="underline underline-offset-4">
               sleep@mpillow.com
             </a>
@@ -331,7 +360,7 @@ export async function ReturnsWarrantyPage({ params }: ReturnsWarrantyPageProps) 
               unavailable, pack it in the dry bag with the pillow vacuum-sealed properly to help our
               exchange process.
             </li>
-            <li>We do not collect products for refunds or exchanges — please visit us in person.</li>
+            <li>We do not collect products for exchanges — please visit us in person.</li>
           </ul>
           <p className="text-sm leading-relaxed text-muted-foreground">
             For exchange enquiries, contact us at{" "}

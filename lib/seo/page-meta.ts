@@ -109,7 +109,7 @@ export const ENGLISH_ONLY_PAGE_META = {
     path: "/shipping-refund-policies",
     title: "Shipping, returns and warranty",
     description:
-      "Mpillow shipping timelines, returns, refunds, exchanges, adjustments and warranties for Basic Mpillow, Premium Mpillow and Mbolster, all in one place.",
+      "Mpillow shipping times, no-refund policy and what we offer instead, exchanges, adjustments and warranties for Basic Mpillow, Premium Mpillow and Mbolster.",
   },
   explore: {
     path: "/explore",
