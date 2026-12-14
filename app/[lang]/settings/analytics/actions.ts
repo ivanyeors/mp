@@ -94,7 +94,7 @@ export async function getMpConfigMetricsBreakdown(input: { from: string; to: str
         { key: "35-44", label: "35–44" },
         { key: "45-54", label: "45–54" },
         { key: "55-64", label: "55–64" },
-        { key: "65-plus", label: "65+" },
+        { key: "65-plus", label: "65 above" },
       ],
     },
     {

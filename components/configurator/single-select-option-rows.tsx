@@ -58,7 +58,7 @@ export const AGE_GROUP_OPTIONS: SingleSelectOption[] = [
   { value: "35-44", label: "35–44" },
   { value: "45-54", label: "45–54" },
   { value: "55-64", label: "55–64" },
-  { value: "65-plus", label: "65+" },
+  { value: "65-plus", label: "65 above" },
 ];
 
 export const BLOOD_PRESSURE_OPTIONS: SingleSelectOption[] = [
