@@ -104,7 +104,7 @@ export function PartnersWorkWithUsSection({ content, locale }: PartnersWorkWithU
             {content.ctaButtonLabel ? (
               <Link
                 href={ctaHref}
-                className="mt-8 inline-flex h-12 items-center rounded-full bg-white px-8 text-base font-semibold text-black transition-colors hover:bg-white/90"
+                className="btn-brand mt-8 inline-flex h-12 items-center rounded-full px-8 text-base font-semibold"
               >
                 {content.ctaButtonLabel}
               </Link>

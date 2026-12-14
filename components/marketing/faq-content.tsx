@@ -30,7 +30,7 @@ export function FaqAnswer({ answer, locale }: { answer: string; locale: Locale }
           const isInternal = href?.startsWith("/");
           if (isInternal && href) {
             return (
-              <Link href={withLocale(href, locale)} className="underline underline-offset-4">
+              <Link href={withLocale(href, locale)} className="link-brand link-brand-inline">
                 {children}
               </Link>
             );
@@ -38,7 +38,7 @@ export function FaqAnswer({ answer, locale }: { answer: string; locale: Locale }
           return (
             <a
               href={href}
-              className="underline underline-offset-4"
+              className="link-brand link-brand-inline"
               rel="noopener noreferrer"
               target="_blank"
             >

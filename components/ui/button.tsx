@@ -12,17 +12,16 @@ const buttonVariants = cva(
   {
     variants: {
       variant: {
-        default:
-          "bg-primary text-primary-foreground shadow-xs hover:bg-primary/90 active:bg-primary/80 hover:cursor-pointer",
+        default: "btn-brand shadow-xs hover:cursor-pointer",
+        onColor: "btn-on-color shadow-xs hover:cursor-pointer",
         destructive:
           "bg-destructive text-white shadow-xs hover:bg-destructive/90 active:bg-destructive/80 hover:cursor-pointer focus-visible:ring-destructive/20 dark:focus-visible:ring-destructive/40 dark:bg-destructive/60",
         outline:
-          "border bg-background shadow-xs hover:bg-accent hover:text-accent-foreground active:bg-press hover:cursor-pointer dark:bg-input/30 dark:border-input dark:hover:bg-input/50 dark:active:bg-press",
-        secondary:
-          "bg-secondary text-secondary-foreground shadow-xs hover:bg-secondary/80 active:bg-press hover:cursor-pointer",
+          "btn-brand-outline bg-background shadow-xs hover:bg-accent hover:text-accent-foreground active:bg-press hover:cursor-pointer dark:bg-input/30 dark:hover:bg-input/50 dark:active:bg-press",
+        secondary: "btn-brand-soft text-brand-ink shadow-xs hover:cursor-pointer",
         ghost:
           "hover:bg-accent hover:text-accent-foreground active:bg-press hover:cursor-pointer dark:hover:bg-accent/50",
-        link: "text-primary underline-offset-4 hover:underline active:opacity-60 hover:cursor-pointer",
+        link: "link-brand link-brand-button hover:cursor-pointer",
       },
       size: {
         default: "h-9 max-md:min-h-11 px-4 py-2 has-[>svg]:px-3",
@@ -41,12 +40,13 @@ const buttonVariants = cva(
 const rippleVariants = cva('absolute rounded-full size-5 pointer-events-none', {
   variants: {
     variant: {
-      default: 'bg-primary-foreground',
+      default: 'bg-white',
+      onColor: 'bg-[rgb(43,105,188)]',
       destructive: 'bg-destructive',
       outline: 'bg-input',
       secondary: 'bg-secondary',
       ghost: 'bg-accent',
-      link: 'bg-primary',
+      link: 'bg-[rgb(56,122,210)]',
     },
   },
   defaultVariants: {

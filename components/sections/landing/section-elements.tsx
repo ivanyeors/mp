@@ -36,7 +36,7 @@ const LOOKS: Record<ElementLook, LookClasses> = {
     gapBeforeButtons: "mt-8",
     button: {
       primary: cn(
-        "inline-flex h-12 items-center rounded-full bg-white px-8 text-base font-semibold text-black transition-colors hover:bg-white/90",
+        "btn-brand inline-flex h-12 items-center rounded-full px-8 text-base font-semibold",
         FOCUS,
         "focus-visible:ring-white focus-visible:ring-offset-black",
       ),
@@ -64,17 +64,17 @@ const LOOKS: Record<ElementLook, LookClasses> = {
     gapBeforeButtons: "mt-6",
     button: {
       primary: cn(
-        "inline-flex min-h-11 items-center justify-center rounded-button bg-primary px-6 py-3 text-base font-medium text-primary-foreground transition-colors hover:bg-primary/90",
+        "inline-flex min-h-11 items-center justify-center rounded-button btn-brand px-6 py-3 text-base font-medium",
         FOCUS,
         "focus-visible:ring-ring",
       ),
       secondary: cn(
-        "inline-flex min-h-11 items-center justify-center rounded-button border bg-background px-6 py-3 text-base font-medium transition-colors hover:bg-accent hover:text-accent-foreground",
+        "inline-flex min-h-11 items-center justify-center rounded-button btn-brand-outline bg-background px-6 py-3 text-base font-medium transition-colors hover:bg-accent hover:text-accent-foreground",
         FOCUS,
         "focus-visible:ring-ring",
       ),
       link: cn(
-        "inline-flex min-h-11 items-center gap-1.5 rounded-button text-base font-medium text-primary underline-offset-4 hover:underline",
+        "link-brand link-brand-button inline-flex min-h-11 items-center gap-1.5 rounded-button text-base font-medium",
         FOCUS,
         "focus-visible:ring-ring",
       ),

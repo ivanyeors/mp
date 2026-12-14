@@ -56,7 +56,7 @@
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
   --radius-xl: calc(var(--radius) + 4px);
-  --radius-button: calc(var(--radius-md) * 2);
+  --radius-button: 9999px;
 }
 
 :root {
@@ -109,6 +109,12 @@
   --app-dock-clearance: 0rem;
   /* Shared glow color (matches SpotlightCard palette) */
   --mp-glow-rgb: 148, 163, 184;
+  /* Brand blue, the app dock's. The same in light and dark mode. */
+  --brand-gradient: linear-gradient(rgb(0, 23, 54) 0%, rgb(43, 105, 188) 100%);
+  --brand-sheen: inset 0 1px 1px 0 rgba(194, 220, 255, 0.5), inset 0 6px 12px 0 rgba(102, 167, 255, 0.4);
+  /* The brand blue for text and outlines: its bright end, readable on white and on near-black. */
+  --brand-ink-gradient: linear-gradient(90deg, rgb(43, 105, 188) 0%, rgb(72, 142, 236) 100%);
+  --brand-ink: rgb(56, 122, 210);
 }
 
 .dark {
@@ -526,4 +532,96 @@ body.dock-hidden .app-dock {
    rule outranks an SVG presentation attribute. */
 svg :is(text, tspan) {
   font-family: var(--font-sans);
+}
+
+/* Brand buttons and links. Primary: filled brand gradient. Secondary: brand
+   outline. Tertiary: grey fill, brand text. Link: brand text and underline.
+   White primary (btn-on-color) is for coloured backgrounds only. */
+@utility btn-brand {
+  background-image: var(--brand-gradient);
+  box-shadow: var(--brand-sheen);
+  color: #fff;
+  &:hover {
+    filter: brightness(1.15);
+  }
+  &:active {
+    filter: brightness(0.92);
+  }
+}
+
+@utility btn-on-color {
+  background-color: #fff;
+  color: rgb(0, 23, 54);
+  &:hover {
+    background-color: rgb(255 255 255 / 0.9);
+  }
+  &:active {
+    background-color: rgb(255 255 255 / 0.8);
+  }
+}
+
+@utility btn-brand-outline {
+  position: relative;
+  &::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    padding: 1.5px;
+    background: var(--brand-ink-gradient);
+    mask:
+      linear-gradient(#000 0 0) content-box,
+      linear-gradient(#000 0 0);
+    mask-composite: exclude;
+    pointer-events: none;
+  }
+}
+
+@utility text-brand-ink {
+  color: var(--brand-ink);
+  -webkit-text-fill-color: transparent;
+  background-image: var(--brand-ink-gradient), linear-gradient(var(--btn-fill, transparent), var(--btn-fill, transparent));
+  background-clip: text, padding-box;
+  -webkit-background-clip: text, padding-box;
+}
+
+@utility btn-brand-soft {
+  --btn-fill: var(--secondary);
+  &:hover {
+    --btn-fill: color-mix(in oklab, var(--secondary) 80%, transparent);
+  }
+  &:active {
+    --btn-fill: var(--press);
+  }
+}
+
+@utility link-brand {
+  color: var(--brand-ink);
+  -webkit-text-fill-color: transparent;
+  text-decoration: none;
+  background-image: var(--brand-ink-gradient), var(--brand-ink-gradient);
+  background-clip: text, content-box;
+  -webkit-background-clip: text, content-box;
+  background-origin: padding-box, content-box;
+  background-repeat: no-repeat;
+  background-size: 100% 100%, var(--link-underline-width, 100%) 1px;
+  background-position: 0 0, 0 var(--link-underline-y, 100%);
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+  transition: background-size 0.2s ease-out;
+}
+
+@utility link-brand-inline {
+  padding-bottom: 2px;
+}
+
+@utility link-brand-button {
+  --link-underline-y: calc(50% + 0.75em);
+  --link-underline-width: 0%;
+  &:hover {
+    --link-underline-width: 100%;
+  }
+  &:active {
+    opacity: 0.6;
+  }
 }
