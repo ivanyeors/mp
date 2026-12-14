@@ -29,13 +29,13 @@ assert.equal((css.match(/--press: oklch\(/g) ?? []).length, 2);
 
 // Every Button variant presses; `asChild` (Slot drops Motion's whileTap) scales in CSS.
 assert.ok(button.includes("active:bg-destructive/80"), "button: destructive press");
-assert.ok((button.match(/active:bg-press/g) ?? []).length >= 2, "button: outline/ghost press");
+assert.ok((button.match(/active:bg-press/g) ?? []).length >= 1, "button: ghost press");
 const utility = (name: string) => {
   const start = css.indexOf(`@utility ${name} {`);
   assert.ok(start >= 0, `globals.css: @utility ${name}`);
   return css.slice(start, css.indexOf("\n}\n", start));
 };
-for (const name of ["btn-brand", "btn-on-color", "btn-brand-soft", "link-brand-button"]) {
+for (const name of ["btn-brand", "btn-on-color", "btn-brand-outline", "btn-brand-soft", "link-brand-button"]) {
   assert.ok(button.includes(name), `button uses ${name}`);
   assert.match(utility(name), /&:active \{/, `${name} presses`);
 }

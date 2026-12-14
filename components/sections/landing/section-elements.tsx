@@ -69,7 +69,7 @@ const LOOKS: Record<ElementLook, LookClasses> = {
         "focus-visible:ring-ring",
       ),
       secondary: cn(
-        "inline-flex min-h-11 items-center justify-center rounded-button btn-brand-outline bg-background px-6 py-3 text-base font-medium transition-colors hover:bg-accent hover:text-accent-foreground",
+        "inline-flex min-h-11 items-center justify-center rounded-button btn-brand-outline px-6 py-3 text-base font-medium",
         FOCUS,
         "focus-visible:ring-ring",
       ),

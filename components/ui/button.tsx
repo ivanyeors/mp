@@ -17,7 +17,9 @@ const buttonVariants = cva(
         destructive:
           "bg-destructive text-white shadow-xs hover:bg-destructive/90 active:bg-destructive/80 hover:cursor-pointer focus-visible:ring-destructive/20 dark:focus-visible:ring-destructive/40 dark:bg-destructive/60",
         outline:
-          "btn-brand-outline bg-background shadow-xs hover:bg-accent hover:text-accent-foreground active:bg-press hover:cursor-pointer dark:bg-input/30 dark:hover:bg-input/50 dark:active:bg-press",
+          "btn-brand-outline hover:cursor-pointer",
+        field:
+          "rounded-field border bg-background shadow-xs hover:bg-accent hover:text-accent-foreground active:bg-press hover:cursor-pointer dark:bg-input/30 dark:border-input dark:hover:bg-input/50 dark:active:bg-press",
         secondary: "btn-brand-soft text-brand-ink shadow-xs hover:cursor-pointer",
         ghost:
           "hover:bg-accent hover:text-accent-foreground active:bg-press hover:cursor-pointer dark:hover:bg-accent/50",
@@ -25,8 +27,8 @@ const buttonVariants = cva(
       },
       size: {
         default: "h-9 max-md:min-h-11 px-4 py-2 has-[>svg]:px-3",
-        sm: "h-8 max-md:min-h-11 rounded-button gap-1.5 px-3 has-[>svg]:px-2.5",
-        lg: "h-10 max-md:min-h-11 rounded-button px-6 has-[>svg]:px-4",
+        sm: "h-8 max-md:min-h-11 gap-1.5 px-3 has-[>svg]:px-2.5",
+        lg: "h-10 max-md:min-h-11 px-6 has-[>svg]:px-4",
         icon: "size-9 max-md:min-h-11 max-md:min-w-11",
       },
     },
@@ -44,6 +46,7 @@ const rippleVariants = cva('absolute rounded-full size-5 pointer-events-none', {
       onColor: 'bg-[rgb(43,105,188)]',
       destructive: 'bg-destructive',
       outline: 'bg-input',
+      field: 'bg-input',
       secondary: 'bg-secondary',
       ghost: 'bg-accent',
       link: 'bg-[rgb(56,122,210)]',

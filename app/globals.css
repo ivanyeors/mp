@@ -57,6 +57,7 @@
   --radius-lg: var(--radius);
   --radius-xl: calc(var(--radius) + 4px);
   --radius-button: 9999px;
+  --radius-field: calc(var(--radius-md) * 2);
 }
 
 :root {
@@ -115,9 +116,11 @@
   /* The brand blue for text and outlines: its bright end, readable on white and on near-black. */
   --brand-ink-gradient: linear-gradient(90deg, rgb(43, 105, 188) 0%, rgb(72, 142, 236) 100%);
   --brand-ink: rgb(56, 122, 210);
+  --glass-alpha: 0.55;
 }
 
 .dark {
+  --glass-alpha: 0.08;
   --background: oklch(0.145 0 0);
   --foreground: oklch(0.985 0 0);
   --card: oklch(0.205 0 0);
@@ -562,18 +565,28 @@ svg :is(text, tspan) {
 
 @utility btn-brand-outline {
   position: relative;
+  background-color: rgb(255 255 255 / var(--glass-alpha));
+  backdrop-filter: blur(14px) saturate(1.5);
+  -webkit-backdrop-filter: blur(14px) saturate(1.5);
+  box-shadow: inset 0 1px 0 0 rgb(255 255 255 / 0.25);
   &::before {
     content: "";
     position: absolute;
     inset: 0;
     border-radius: inherit;
-    padding: 1.5px;
-    background: var(--brand-ink-gradient);
+    border: 1.5px solid transparent;
+    background: var(--brand-ink-gradient) border-box;
     mask:
-      linear-gradient(#000 0 0) content-box,
+      linear-gradient(#000 0 0) padding-box,
       linear-gradient(#000 0 0);
     mask-composite: exclude;
     pointer-events: none;
+  }
+  &:hover {
+    background-color: rgb(255 255 255 / calc(var(--glass-alpha) + 0.1));
+  }
+  &:active {
+    background-color: rgb(255 255 255 / calc(var(--glass-alpha) + 0.2));
   }
 }
 

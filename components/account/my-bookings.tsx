@@ -255,7 +255,7 @@ function ChangeBookingForm({
             <Button
               id={`date-${booking.eventId}`}
               type="button"
-              variant="outline"
+              variant="field"
               className={cn("w-full justify-start font-normal", !date && "text-muted-foreground")}
             >
               <CalendarIcon className="mr-2 size-4 shrink-0" />

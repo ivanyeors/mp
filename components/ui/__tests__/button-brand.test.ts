@@ -31,6 +31,14 @@ describe("brand buttons", () => {
     expect(buttonVariants({ variant: "onColor" })).toContain("btn-on-color");
   });
 
+  it("a dropdown field is not a brand button: plain border, field radius", () => {
+    const field = buttonVariants({ variant: "field" });
+    expect(field).toContain("rounded-field");
+    expect(field).toContain("border");
+    expect(field).not.toMatch(/btn-brand|brand-ink/);
+    expect(readFileSync(join(process.cwd(), "components/ui/select.tsx"), "utf8")).toContain('variant="field"');
+  });
+
   it("brand colours are the same in light and dark mode", () => {
     expect(css).toContain("--brand-gradient:");
     expect(darkBlock).not.toContain("--brand-");
