@@ -23,12 +23,8 @@ export function pillowPromises(tier: string | null | undefined, terms: ReviewPro
   return [FILLINGS_WARRANTY, free, "Filling changes at a re-adjustment are included (accessories excluded)"];
 }
 
-export function bolsterPromises(terms: ReviewPromiseTerms): string[] {
-  return [
-    FILLINGS_WARRANTY,
-    `Re-adjustments at ${copyMoney(terms.readjustmentFee)} per visit, at our service centre`,
-    "Every component is washable",
-  ];
+export function bolsterPromises(): string[] {
+  return [FILLINGS_WARRANTY, "Change the firmness yourself at home, no re-adjustment visit needed", "Every component is washable"];
 }
 
 export function pointsPromise(base: number | null, earnPerDollar: number | null): { points: string; worth: string } | null {

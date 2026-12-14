@@ -2900,7 +2900,7 @@ export function MpConfigClient({
             <ReviewNote
               icon={<ShieldCheck />}
               title="Comes with your Mbolster"
-              lines={bolsterPromises(promiseTerms)}
+              lines={bolsterPromises()}
             />
           ) : null}
           </>

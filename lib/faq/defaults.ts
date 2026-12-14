@@ -352,12 +352,12 @@ export const FAQ_DEFAULTS: FaqDefaultCategory[] = [
           "en-US": {
             question: "Do you offer refunds?",
             answer:
-              "We don't offer refunds on any product, for hygiene and customisation reasons. Instead, you can choose one of these:\n\n- **Basic Mpillow:** upgrade it to a Premium Mpillow by paying the price difference, or come back for a re-adjustment. Upgrades are done in person: bring your pillow in its original vacuum bag and laundry bag to our service centre.\n- **Premium Mpillow:** come back for a re-adjustment on our usual re-adjustment terms, or have it converted into an Mbolster using its current fillings, free of charge.\n- **Mbolster:** come back for a re-adjustment.\n\n[Contact us](/support) to arrange any of these.",
+              "We don't offer refunds on any product, for hygiene and customisation reasons. Instead, you can choose one of these:\n\n- **Basic Mpillow:** upgrade it to a Premium Mpillow by paying the price difference, or come back for a re-adjustment. Upgrades are done in person: bring your pillow in its original vacuum bag and laundry bag to our service centre.\n- **Premium Mpillow:** come back for a re-adjustment on our usual re-adjustment terms, or have it converted into an Mbolster using its current fillings, free of charge.\n\n[Contact us](/support) to arrange any of these.",
           },
           "zh-CN": {
             question: "可以退款吗？",
             answer:
-              "出于卫生和定制原因，所有产品均不支持退款。您可以选择以下方式：\n\n- **基础款 Mpillow：**补差价升级为高级款 Mpillow，或回来复调。升级需亲自办理：请将枕头装在原装真空袋和洗衣袋中带到我们的服务中心。\n- **高级款 Mpillow：**按现有复调条款回来复调，或免费用其现有填充物改制成 Mbolster。\n- **Mbolster：**回来复调。\n\n如需办理，请[联系我们](/support)。",
+              "出于卫生和定制原因，所有产品均不支持退款。您可以选择以下方式：\n\n- **基础款 Mpillow：**补差价升级为高级款 Mpillow，或回来复调。升级需亲自办理：请将枕头装在原装真空袋和洗衣袋中带到我们的服务中心。\n- **高级款 Mpillow：**按现有复调条款回来复调，或免费用其现有填充物改制成 Mbolster。\n\n如需办理，请[联系我们](/support)。",
           },
         },
       },

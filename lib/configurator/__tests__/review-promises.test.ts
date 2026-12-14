@@ -25,7 +25,11 @@ describe("what the review promises", () => {
   });
 
   it("Mbolster carries the fillings warranty", () => {
-    expect(bolsterPromises(terms)[0]).toBe("10-year warranty on the fillings");
+    expect(bolsterPromises()[0]).toBe("10-year warranty on the fillings");
+  });
+
+  it("Mbolster never promises or prices a re-adjustment visit", () => {
+    expect(bolsterPromises().join(" ")).not.toMatch(/\$|per visit|service centre/);
   });
 
   it("points: on what is paid for products, in points and dollars", () => {
