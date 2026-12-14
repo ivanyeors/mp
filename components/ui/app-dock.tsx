@@ -279,7 +279,7 @@ export function AppDock() {
     label: choice.label,
     ariaLabel: choice.ariaLabel,
     href: withLocale(choice.href, locale),
-    rotation: ROTATIONS[i],
+    rotation: i % 2 === 0 ? -8 : 8,
   }));
   const customiseOpen = menuOpen && menuKind === "customise";
   const mainMenuOpen = menuOpen && menuKind === "main";
