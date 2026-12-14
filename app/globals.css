@@ -112,7 +112,7 @@
   --mp-glow-rgb: 148, 163, 184;
   /* Brand blue, the app dock's. The same in light and dark mode. */
   --brand-gradient: linear-gradient(rgb(0, 23, 54) 0%, rgb(43, 105, 188) 100%);
-  --brand-sheen: inset 0 1px 1px 0 rgba(194, 220, 255, 0.5), inset 0 6px 12px 0 rgba(102, 167, 255, 0.4);
+  --brand-sheen: inset 1px 1px 1.8px 0px rgba(194, 220, 255, 0.5), inset -4px 13px 28.4px 0px rgba(102, 167, 255, 0.5);
   /* The brand blue for text and outlines: its bright end, readable on white and on near-black. */
   --brand-ink-gradient: linear-gradient(90deg, rgb(43, 105, 188) 0%, rgb(72, 142, 236) 100%);
   --brand-ink: rgb(56, 122, 210);
@@ -541,14 +541,53 @@ svg :is(text, tspan) {
    outline. Tertiary: grey fill, brand text. Link: brand text and underline.
    White primary (btn-on-color) is for coloured backgrounds only. */
 @utility btn-brand {
+  position: relative;
+  overflow: hidden;
   background-image: var(--brand-gradient);
   box-shadow: var(--brand-sheen);
   color: #fff;
+  &::after {
+    content: "";
+    position: absolute;
+    inset: -1px;
+    background: linear-gradient(
+      105deg,
+      transparent 30%,
+      rgb(194 220 255 / 0.18) 42%,
+      rgb(255 255 255 / 0.6) 50%,
+      rgb(194 220 255 / 0.18) 58%,
+      transparent 70%
+    );
+    transform: translateX(-110%);
+    pointer-events: none;
+  }
   &:hover {
-    filter: brightness(1.15);
+    box-shadow:
+      var(--brand-sheen),
+      0 8px 22px -8px rgb(43 105 188 / 0.75);
+  }
+  &:hover::after {
+    animation: brand-shine 0.85s cubic-bezier(0.3, 0, 0.2, 1);
   }
   &:active {
     filter: brightness(0.92);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    &:hover::after {
+      animation: none;
+    }
+    &:hover {
+      filter: brightness(1.12);
+    }
+  }
+}
+
+@keyframes brand-shine {
+  from {
+    transform: translateX(-110%);
+  }
+  to {
+    transform: translateX(110%);
   }
 }
 

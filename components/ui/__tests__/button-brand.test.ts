@@ -39,6 +39,16 @@ describe("brand buttons", () => {
     expect(readFileSync(join(process.cwd(), "components/ui/select.tsx"), "utf8")).toContain('variant="field"');
   });
 
+  it("primary wears the dock's sheen and its hover shine stops for reduced motion", () => {
+    const dock = readFileSync(join(process.cwd(), "components/ui/shadcn-io/dock/index.tsx"), "utf8");
+    const sheen = /--brand-sheen: (.+);/.exec(css)?.[1] ?? "";
+    expect(dock).toContain(sheen);
+    const start = css.indexOf("@utility btn-brand {");
+    const primary = css.slice(start, css.indexOf("@keyframes brand-shine", start));
+    expect(primary).toContain("animation: brand-shine");
+    expect(primary).toMatch(/prefers-reduced-motion: reduce\) \{\s+&:hover::after \{\s+animation: none/);
+  });
+
   it("brand colours are the same in light and dark mode", () => {
     expect(css).toContain("--brand-gradient:");
     expect(darkBlock).not.toContain("--brand-");
