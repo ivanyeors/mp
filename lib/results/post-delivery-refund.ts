@@ -29,31 +29,9 @@ export function customerCancelDeniedReason(
   items: OrderItemLike[],
 ): string | null {
   if (isResultCustomisedOrder(items)) {
-    return "Customised orders cannot be cancelled after Accept. Request a refund after delivery if you return the product in person.";
+    return "Customised orders cannot be cancelled after Accept.";
   }
   return "Customers cannot cancel orders from the account area.";
-}
-
-export function customerRefundRequestDeniedReason(
-  order: OrderRefundFields,
-  items: OrderItemLike[],
-): string | null {
-  if (!isResultCustomisedOrder(items)) {
-    return "Refund requests apply to customised orders only.";
-  }
-  if (order.status === "refunded" || Number(order.amount_refunded ?? 0) > 0) {
-    return "Order already has a refund.";
-  }
-  if (order.refund_request_status === "requested") {
-    return "A refund request is already pending.";
-  }
-  if (order.refund_request_status === "approved") {
-    return "Refund request was already approved.";
-  }
-  if (!isPostDelivery(order)) {
-    return "Refund can only be requested after the order has shipped.";
-  }
-  return null;
 }
 
 export function operatorApproveDeniedReason(

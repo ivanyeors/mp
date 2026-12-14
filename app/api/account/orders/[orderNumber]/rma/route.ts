@@ -24,7 +24,7 @@ const BodySchema = z.object({
       }),
     )
     .min(1),
-  resolution: z.enum(["refund", "exchange", "replacement"]),
+  resolution: z.enum(["exchange", "replacement"]),
   reason: z.string().max(1000).optional(),
   customer_note: z.string().max(2000).optional(),
   photo_urls: z.array(z.string().url().refine((url) => toWebUrl(url) !== null, "Photo links must start with https://")).max(10).optional(),

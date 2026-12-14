@@ -30,14 +30,14 @@ reply template, post or flow offers, suggests or hints at a refund, money back,
 a guarantee or free returns. When a customer is unhappy, offer the alternative
 for their product:
 
-- Mpillow Basic: upgrade it to an Mpillow Premium, or come back for a
-  re-adjustment.
+- Mpillow Basic: upgrade it to an Mpillow Premium by paying the price
+  difference, or come back for a re-adjustment.
 - Mpillow Premium: a re-adjustment on the existing terms, or turn it into an
   Mbolster with its current fillings, free of charge.
 - Mbolster: a re-adjustment.
 
-State no price, time limit or condition for these beyond what mpillow.com
-says; the upgrade price is the founder's to give. Unchanged: the 2-week
+State no amount, time limit or condition for these beyond what mpillow.com
+says. Unchanged: the 2-week
 in-person size exchange, and the refund of a paid visit fee when an
 appointment is cancelled. Refunds you still see in Stripe or Gmail are data to
 report, not a policy to repeat.

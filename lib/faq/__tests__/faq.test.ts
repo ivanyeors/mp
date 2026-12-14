@@ -29,10 +29,10 @@ describe("faq seed + schema helpers", () => {
     const refund = items.find((i) => i.slug === "refund-duration");
     const en = refund?.content["en-US"]?.answer ?? "";
     const zh = refund?.content["zh-CN"]?.answer ?? "";
-    for (const words of [/don't offer refunds on any product/, /upgrade it to a Premium Mpillow/, /converted into an Mbolster/, /free of charge/, /re-adjustment/]) {
+    for (const words of [/don't offer refunds on any product/, /upgrade it to a Premium Mpillow by paying the price difference/, /converted into an Mbolster/, /free of charge/, /re-adjustment/]) {
       assert.match(en, words);
     }
-    for (const words of ["不支持退款", "升级为高级款 Mpillow", "改制成 Mbolster", "免费", "复调"]) {
+    for (const words of ["不支持退款", "补差价升级为高级款 Mpillow", "改制成 Mbolster", "免费", "复调"]) {
       assert.ok(zh.includes(words), `zh-CN refund answer is missing ${words}`);
     }
     for (const item of items) {

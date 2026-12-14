@@ -535,8 +535,8 @@ The eligibility period, `site_settings.rma_return_window_days` (default **30**),
 _Avoid_: measuring the window from order/ship date
 
 **No-refund policy** (owner, 2026-12-14):
-What customers are told: no refunds on any product. The alternatives instead: a Basic Mpillow is upgraded to a Premium Mpillow (in person, in its original vacuum bag and laundry bag) or brought back for a re-adjustment; a Premium Mpillow is re-adjusted on the existing terms or converted into an Mbolster with its current fillings, free of charge; an Mbolster is re-adjusted. The 2-week in-person size exchange stays. The **Return** `refund` **Resolution** and **Staff refund** still exist in code; the policy is copy, not a code change.
-_Avoid_: "money-back", "guarantee", "returns accepted" in customer copy; stating an upgrade price or time limit the owner has not set; calling a cancelled visit's fee refund a product refund
+What customers are told: no refunds on any product. The alternatives instead: a Basic Mpillow is upgraded to a Premium Mpillow, the customer paying the price difference (in person, in its original vacuum bag and laundry bag) or brought back for a re-adjustment; a Premium Mpillow is re-adjusted on the existing terms or converted into an Mbolster with its current fillings, free of charge; an Mbolster is re-adjusted. The 2-week in-person size exchange stays. The **Return** `refund` **Resolution** and **Staff refund** still exist in code; the policy is copy, not a code change.
+_Avoid_: "money-back", "guarantee", "returns accepted" in customer copy; stating an amount or time limit the owner has not set; calling a cancelled visit's fee refund a product refund
 
 ## Reviews (PRD-google-review-replies)
 
