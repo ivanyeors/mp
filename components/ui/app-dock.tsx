@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { Dock, DockIcon, DockItem, DockLabel } from "@/components/ui/shadcn-io/dock";
+import { Button } from "@/components/ui/button";
 import { Home, LogOut, Menu } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -85,13 +86,8 @@ const dockToolMotion = {
 const dockTouchWrapClassName =
   "flex flex-col items-center max-md:min-h-11 max-md:min-w-11 max-md:justify-center";
 
-const dockTextButtonClassName =
-  "inline-flex h-10 shrink-0 items-center rounded-full border-none px-4 text-sm font-medium backdrop-blur-sm transition-colors max-md:min-h-11";
-
 function dockTextButtonTone(isActive: boolean) {
-  return isActive
-    ? "bg-blue-600 text-white"
-    : "bg-neutral-800/50 text-neutral-200 hover:bg-neutral-800/70 hover:text-white";
+  return isActive ? "ring-2 ring-inset ring-white/70" : undefined;
 }
 
 export function AppDock() {
@@ -303,9 +299,8 @@ export function AppDock() {
             "calc(var(--mobile-dock-offset) + var(--safe-bottom) - var(--screen-pin-offset, 0px))",
         }}
       >
-        <Dock className="items-end pb-3">
-          {adminDock ? (
-            <>
+        {adminDock ? (
+          <Dock className="items-end pb-3">
               <Link href={to("/")} className={dockTouchWrapClassName}>
                 <DockItem
                   className="aspect-square rounded-full bg-neutral-800/50 backdrop-blur-sm"
@@ -393,44 +388,41 @@ export function AppDock() {
                   </DockItem>
                 </button>
               </form>
-            </>
-          ) : (
-            <>
-              {marketing ? null : (
-                <Link href={to("/")} className={`${dockTextButtonClassName} ${dockTextButtonTone(false)}`}>
-                  Home
-                </Link>
-              )}
-              <button
-                type="button"
-                onClick={() => toggleMenu("customise")}
-                aria-haspopup="menu"
-                aria-expanded={customiseOpen}
-                className={`${dockTextButtonClassName} ${dockTextButtonTone(isCustomiseActive || customiseOpen)}`}
-              >
-                Customise
-              </button>
-              {marketing ? (
-                <button
-                  type="button"
-                  onClick={openBookAppointment}
-                  className={`${dockTextButtonClassName} ${dockTextButtonTone(false)}`}
-                >
-                  Schedule
-                </button>
-              ) : null}
-              <button
-                type="button"
-                onClick={() => toggleMenu("main")}
-                aria-haspopup="menu"
-                aria-expanded={mainMenuOpen}
-                className={`${dockTextButtonClassName} ${dockTextButtonTone(isMenuActive || mainMenuOpen)}`}
-              >
-                Menu
-              </button>
-            </>
-          )}
-        </Dock>
+          </Dock>
+        ) : (
+          <div role="toolbar" aria-label="Application dock" className="mx-2 flex items-center pb-3">
+            {marketing ? null : (
+              <Button asChild size="lg">
+                <Link href={to("/")}>Home</Link>
+              </Button>
+            )}
+            <Button
+              type="button"
+              size="lg"
+              onClick={() => toggleMenu("customise")}
+              aria-haspopup="menu"
+              aria-expanded={customiseOpen}
+              className={dockTextButtonTone(isCustomiseActive || customiseOpen)}
+            >
+              Customise
+            </Button>
+            {marketing ? (
+              <Button type="button" size="lg" onClick={openBookAppointment}>
+                Schedule
+              </Button>
+            ) : null}
+            <Button
+              type="button"
+              size="lg"
+              onClick={() => toggleMenu("main")}
+              aria-haspopup="menu"
+              aria-expanded={mainMenuOpen}
+              className={dockTextButtonTone(isMenuActive || mainMenuOpen)}
+            >
+              Menu
+            </Button>
+          </div>
+        )}
 
         {!adminDock && (
           <>
