@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { alternativesWindowEnd, noRefundAlternatives } from "./no-refund-alternatives";
+import { alternativesWindowEnd, CUSTOMER_RETURN_RESOLUTIONS, noRefundAlternatives } from "./no-refund-alternatives";
 
 describe("no-refund alternatives", () => {
   it("offers Mpillow Basic an upgrade at the price difference or a re-adjustment", () => {
@@ -25,6 +25,10 @@ describe("no-refund alternatives", () => {
         expect(`${o.title} ${o.detail}`).not.toMatch(/refund|money back/i);
       }
     }
+  });
+
+  it("lets a customer ask for an exchange or a replacement, never a refund", () => {
+    expect([...CUSTOMER_RETURN_RESOLUTIONS]).toEqual(["exchange", "replacement"]);
   });
 
   it("is open from delivery until the window ends, and closed otherwise", () => {

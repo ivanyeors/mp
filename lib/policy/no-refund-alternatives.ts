@@ -1,3 +1,5 @@
+export const CUSTOMER_RETURN_RESOLUTIONS = ["exchange", "replacement"] as const;
+
 export type AlternativeAction = "upgrade" | "readjust" | "convert";
 
 export type NoRefundAlternative = { action: AlternativeAction; title: string; detail: string };

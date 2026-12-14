@@ -234,7 +234,7 @@ export function OrderRmaActions({ orderNumber, eligibleItems, ineligibleItems }:
             disabled={busy || chosen.length === 0}
           >
             {busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
-            Submit return request
+            Submit request
           </Button>
         </>
       ) : null}
