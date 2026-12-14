@@ -331,11 +331,11 @@ function DropOffHelp({
     },
     delivery: {
       title: "Thanks for telling us.",
-      body: "Here's how delivery and returns work.",
+      body: "Here's how delivery works, and what we offer instead of refunds.",
       actions: (
         <Button asChild>
           <Link href={to("/shipping-refund-policies")} onClick={onDone}>
-            Delivery and returns
+            Delivery and exchanges
           </Link>
         </Button>
       ),
