@@ -107,7 +107,7 @@ const SelectTrigger = React.forwardRef<HTMLButtonElement, SelectTriggerProps>(
       <Trigger asChild>
         <Button
           ref={ref}
-          variant="outline"
+          variant="field"
           role="combobox"
           aria-expanded={open}
           data-state={open ? "open" : "closed"}

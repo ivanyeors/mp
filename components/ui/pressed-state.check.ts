@@ -28,10 +28,17 @@ assert.match(css, /--color-press: var\(--press\)/);
 assert.equal((css.match(/--press: oklch\(/g) ?? []).length, 2);
 
 // Every Button variant presses; `asChild` (Slot drops Motion's whileTap) scales in CSS.
-for (const token of ["active:bg-primary/80", "active:bg-destructive/80", "active:opacity-60"]) {
-  assert.ok(button.includes(token), `button: ${token}`);
+assert.ok(button.includes("active:bg-destructive/80"), "button: destructive press");
+assert.ok((button.match(/active:bg-press/g) ?? []).length >= 1, "button: ghost press");
+const utility = (name: string) => {
+  const start = css.indexOf(`@utility ${name} {`);
+  assert.ok(start >= 0, `globals.css: @utility ${name}`);
+  return css.slice(start, css.indexOf("\n}\n", start));
+};
+for (const name of ["btn-brand", "btn-on-color", "btn-brand-outline", "btn-brand-soft", "link-brand-button"]) {
+  assert.ok(button.includes(name), `button uses ${name}`);
+  assert.match(utility(name), /&:active \{/, `${name} presses`);
 }
-assert.ok((button.match(/active:bg-press/g) ?? []).length >= 3, "button: outline/secondary/ghost press");
 assert.match(button, /"active:scale-\[0\.97\] motion-reduce:active:scale-100"/);
 
 // Tabs: the trigger's hit area covers the list padding; an inactive trigger tints.

@@ -91,7 +91,7 @@ export function HeroSection({ section, messages: m, locale, images }: HeroSectio
                   premiumLabel={m.home.pickYourMpillow.products.premium.title}
                   triggerLabel={ctaCustomise}
                 />
-                <BookAppointmentButton variant="outline" className="h-auto px-6 py-4 text-base">
+                <BookAppointmentButton variant="outline" measuredForContrast className={`h-auto px-6 py-4 text-base ${TONE_INK}`}>
                   {ctaBook}
                 </BookAppointmentButton>
               </div>
