@@ -15,10 +15,11 @@ const READJUST = /re-?adjust|复调|重新调校|调整/i;
 const FEE_NAMED = /\{(copy\.)?readjustmentFee\}|re-?adjustment fees?|复调费/i;
 const FEE_NEAR_READJUST =
   /\{fee\}|\{\{4\}\}|(?:S\$|SGD\s?|\$)\s?\d|\bfees?\b|\bcharged?\b|\bcosts?\b|\bper (visit|session|adjustment)\b|收费|(?<!免)费用|每次/i;
-const NO_FEE = /no extra charge|free of charge|at no charge|no (re-?adjustment )?fee|nothing to pay|不收取|免费提供/i;
+const NO_FEE = /nothing is charged|no extra charge|free of charge|at no charge|no (re-?adjustment )?fee|nothing to pay|不收取(任何)?费用|不收取|免费提供/gi;
 const IN_PERSON = /paid in person|现场支付/i;
 const ONLINE =
-  /pay(ing)? online|paid online|pay and book|at checkout|(paid|pay) when you book|pay now|在线支付|网上支付|线上支付|结账时|预约时支付/i;
+  /pay(ing)? online|paid online|pay and book|at checkout|\b(pay|paid|charged?|payable|due)\s+(when|while|on)\s+(you\s+)?book(ing)?\b|\bor when (you )?book(ing)?\b|pay now|在线支付|网上支付|线上支付|结账时|预约时(支付|付款|付费)/i;
+const NOTHING_AT_BOOKING = /nothing is charged when (you )?book(ing)?\b|no charge when (you )?book(ing)?\b|预约时不收取任何费用/gi;
 
 export function sentences(text: string): string[] {
   return text
@@ -32,9 +33,12 @@ export function feeCopyProblems(text: string): string[] {
   const all = sentences(text);
   all.forEach((s, i) => {
     const nearReadjust = all.slice(Math.max(0, i - 1), i + 2).some((n) => READJUST.test(n));
-    const mentionsFee = !NO_FEE.test(s) && (FEE_NAMED.test(s) || (READJUST.test(s) && FEE_NEAR_READJUST.test(s)));
+    const charged = s.replace(NO_FEE, " ");
+    const mentionsFee = FEE_NAMED.test(charged) || (READJUST.test(charged) && FEE_NEAR_READJUST.test(charged));
     if (mentionsFee && !IN_PERSON.test(s)) out.push(`fee without "paid in person": ${s}`);
-    if (nearReadjust && ONLINE.test(s)) out.push(`online payment beside a re-adjustment: ${s}`);
+    if (nearReadjust && ONLINE.test(s.replace(NOTHING_AT_BOOKING, " "))) {
+      out.push(`online payment beside a re-adjustment: ${s}`);
+    }
   });
   return out;
 }
@@ -55,6 +59,13 @@ const MUST_FLAG = [
   "Book your re-adjustment and pay online in a minute.",
   "Pay and book your re-adjustment.",
   "Your re-adjustment is paid at checkout.",
+  "Stuffing is provided at no extra charge during re-adjustments, which cost {readjustmentFee} per visit.",
+  "将收取 {readjustmentFee} 复调费用，复调时填充物免费提供。",
+  "复调需在预约时付款。",
+  "预约时付费即可完成复调。",
+  "Re-adjustments are charged when you book.",
+  "Pay when booking your re-adjustment.",
+  "Your re-adjustment fee is paid in person or when you book.",
 ];
 const MUST_PASS = [
   "Beyond this period, or for additional adjustments, the re-adjustment fee of {readjustmentFee} applies, paid in person at your visit.",
@@ -64,6 +75,9 @@ const MUST_PASS = [
   "Book a re-adjustment for your pillow.",
   "Customers can book a re-adjustment visit to have their pillow's fit retuned.",
   "Upgrade to Mpillow Premium by paying the price difference.",
+  "Nothing is charged when you book your re-adjustment; the {readjustmentFee} fee is paid in person at your visit.",
+  "A re-adjustment that is not complimentary costs the re-adjustment fee, paid in person at the visit. Nothing is charged when booking it.",
+  "复调预约时不收取任何费用。{fee} 的费用于到店时现场支付。",
 ];
 for (const text of MUST_FLAG) assert.ok(feeCopyProblems(text).length > 0, `fee-copy rule misses: ${text}`);
 for (const text of MUST_PASS) assert.deepEqual(feeCopyProblems(text), [], `fee-copy rule over-matches: ${text}`);
