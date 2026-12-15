@@ -202,6 +202,17 @@ export const PARITY_SCENARIOS: ParityScenario[] = [
     fittings: [fitting],
   },
   {
+    name: "a pillow for someone else with no answer row",
+    db: () => {
+      const db = baseDb();
+      buyHere(db, "1001", "2026-10-20T04:00:00.000Z");
+      buyHere(db, "1002", "2026-11-10T04:00:00.000Z");
+      db.mp_config_responses!.push({ id: resultId("1002"), data: { name: "", pillowFor: "other" } });
+      return db;
+    },
+    fittings: [fitting],
+  },
+  {
     name: "a Result id that is not a uuid",
     db: () => {
       const db = baseDb();

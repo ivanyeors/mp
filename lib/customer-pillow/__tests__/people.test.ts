@@ -124,6 +124,30 @@ describe("pillowsByPerson", () => {
   });
 });
 
+describe("a unit whose Result says it is for someone else, with no answer yet", () => {
+  const input = { lines: [line("1", "2026-10-01T00:00:00Z")], items: [item("1", 2)] };
+
+  it("is still listed as held, so Who is this for? can be asked about it", () => {
+    expect(boughtPillows(input.lines, input.items).map((b) => `${b.orderItemId}#${b.unit}`)).toEqual(["i-1#1", "i-1#2"]);
+  });
+
+  it("is on nobody's card until answered, for Staff and for the Customer", () => {
+    for (const audience of ["staff", "customer"] as const) {
+      const all = pillowsByPerson({
+        audience,
+        sleepers: [MUM],
+        bought: boughtPillows(input.lines, input.items),
+        answers: [answer("1", 2, MUM.id)],
+        links: [],
+        fittings: [],
+        fittingSleepers: new Map(),
+        forOthers: new Set(["r-1"]),
+      });
+      expect(all.map(units)).toEqual([[], ["i-1#2"]]);
+    }
+  });
+});
+
 describe("answeredSleeperId", () => {
   it("is nobody (the buyer) for no answer and for me, in either view", () => {
     for (const audience of ["staff", "customer"] as const) {

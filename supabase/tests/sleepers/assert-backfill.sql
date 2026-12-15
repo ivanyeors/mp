@@ -1,7 +1,8 @@
 -- The backfill (ADR 0064): a paid pillow line's Pillow for answer becomes who
 -- each unit is for. 'other' with a name ties to that Customer's Sleeper of that
 -- name, made once without regard to case or spaces; 'self' is a row with no
--- Sleeper; no answer, an unpaid order, a bolster and a guest's order get nothing.
+-- Sleeper; no answer, an unpaid order, a bolster, a guest's order and a
+-- returned unit get nothing.
 
 do $$
 declare
@@ -38,7 +39,14 @@ begin
 
   assert not exists (select 1 from public.order_item_sleepers where answered_by <> 'result' or removed_at is not null),
     'every backfilled row is answered by the Result, not removed';
-  assert (select count(*) from public.order_item_sleepers) = 6, 'six units answered in all';
+  assert not exists (select 1 from public.order_item_sleepers where order_item_id = '00000000-0000-4000-8000-0000000d0010'),
+    'a fully returned line gets nothing';
+  assert not exists (select 1 from public.customer_sleepers where name = 'Gran'),
+    'and makes no Sleeper that owns nothing';
+  assert (select array_agg(unit order by unit) from public.order_item_sleepers
+           where order_item_id = '00000000-0000-4000-8000-0000000d0011' and sleeper_id = mum) = array[1],
+    'a line of two with one returned answers unit 1 only';
+  assert (select count(*) from public.order_item_sleepers) = 7, 'seven units answered in all';
 
   assert (select count(*) from public.customer_pillows where customer_id = jamie and sleeper_id is null) = 1,
     'the link from before is still the buyer''s';

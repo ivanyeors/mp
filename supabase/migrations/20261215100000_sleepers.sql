@@ -27,7 +27,7 @@
 -- Staff-only, as customer_pillows: RLS on with no policy, and no grant to the
 -- client roles. The service role bypasses RLS.
 --
--- Backfill: a paid pillow line from a Result whose Pillow for answer is
+-- Backfill: a paid pillow line still held, from a Result whose Pillow for answer is
 -- 'other' with a name gets that Customer's Sleeper of that name (created once)
 -- on each unit; 'self' gets units with no Sleeper; no answer gets nothing. Only
 -- lines with no answer yet are filled, so a second run writes nothing and never
@@ -224,7 +224,9 @@ create index if not exists customer_fittings_sleeper_idx
   where sleeper_id is not null;
 
 -- Backfill from the Results' Pillow for answers. Both statements read the same
--- unanswered lines: the Sleepers first, then a row per unit.
+-- unanswered lines: the Sleepers first, then a row per unit still held (units
+-- past quantity less returned are the ones a return took). A fully returned
+-- line gets nothing, so no Sleeper is made that owns nothing.
 insert into public.customer_sleepers (customer_id, name, created_by)
 select distinct on (o.customer_id, lower(left(btrim(r.data ->> 'name'), 80)))
        o.customer_id, btrim(left(btrim(r.data ->> 'name'), 80)), 'customer'
@@ -237,6 +239,7 @@ select distinct on (o.customer_id, lower(left(btrim(r.data ->> 'name'), 80)))
    and o.customer_id is not null
    and o.paid_at is not null
    and o.status not in ('pending', 'cancelled', 'refunded', 'payment_failed')
+   and i.quantity - i.returned_quantity > 0
    and r.data ->> 'pillowFor' = 'other'
    and btrim(coalesce(r.data ->> 'name', '')) <> ''
    and not exists (select 1 from public.order_item_sleepers a where a.order_item_id = i.id)
@@ -247,7 +250,7 @@ select i.id, u.unit, s.id, 'result'
   from public.order_items i
   join public.orders o on o.id = i.order_id
   join public.mp_config_responses r on r.id::text = i.customization_snapshot ->> 'result_id'
-  cross join lateral generate_series(1, i.quantity) as u(unit)
+  cross join lateral generate_series(1, i.quantity - i.returned_quantity) as u(unit)
   left join public.customer_sleepers s
     on r.data ->> 'pillowFor' = 'other'
    and s.customer_id = o.customer_id
