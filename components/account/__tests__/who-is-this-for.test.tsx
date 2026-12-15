@@ -93,4 +93,30 @@ describe("WhoIsThisFor", () => {
     expect(open).toContain("Who is this for?");
     expect(open.toLowerCase()).not.toContain("sleeper");
   });
+
+  it("offers the points beside Who is this for? on a unit not yet paid for, and says what the Save earned", async () => {
+    const { save, remove, host } = mount({ earn: 10 });
+    expect(host.textContent).toContain("Earn 10 points");
+    save.mockResolvedValue({ ok: true, points: 10 });
+    act(() => radio(host, "Me").click());
+    await act(async () => button(host, "Save").click());
+    act(() =>
+      root!.render(
+        <WhoIsThisFor orderItemId="i1" unit={1} of={1} people={people} saved={{ sleeperId: null, name: null }} suggested={null} save={save} remove={remove} earn={10} />,
+      ),
+    );
+    expect(host.textContent).toContain("For you");
+    expect(host.textContent).toContain("+10 points");
+    await act(async () => button(host, "Change").click());
+    expect(host.textContent).not.toContain("Earn 10 points");
+  });
+
+  it("shows no points when there is nothing to earn, or the Save paid nothing", async () => {
+    const { save, host } = mount({ earn: null });
+    expect(host.textContent).not.toMatch(/points/i);
+    act(() => radio(host, "Me").click());
+    await act(async () => button(host, "Save").click());
+    expect(save).toHaveBeenCalled();
+    expect(host.textContent).not.toMatch(/points/i);
+  });
 });

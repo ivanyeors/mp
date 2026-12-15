@@ -12,14 +12,14 @@ import {
 } from "@/lib/sleepers/customer-answer";
 import { supabaseAdmin } from "@/lib/supabase/server";
 
-export type WhoIsThisForResult = { ok: true } | { ok: false; error: string };
+export type WhoIsThisForResult = { ok: true; points?: number } | { ok: false; error: string };
 
 const SIGNED_OUT = { ok: false, error: "Please sign in again." } as const;
 
 function answer(result: AnswerResult | Awaited<ReturnType<typeof removeCustomerAnswer>>): WhoIsThisForResult {
   if (!result.ok) return { ok: false, error: result.error };
   revalidatePath("/[lang]/account", "layout");
-  return { ok: true };
+  return "points" in result && result.points > 0 ? { ok: true, points: result.points } : { ok: true };
 }
 
 export async function saveWhoIsThisFor(input: unknown): Promise<WhoIsThisForResult> {

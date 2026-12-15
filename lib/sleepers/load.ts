@@ -40,7 +40,7 @@ export async function loadCustomerUnits(
     admin.from("orders").select("id, order_number, paid_at").in("id", orderIds),
     admin
       .from("order_item_sleepers")
-      .select("order_item_id, unit, sleeper_id, answered_by, removed_at")
+      .select("order_item_id, unit, sleeper_id, answered_by, removed_at, points_ledger_id")
       .in("order_item_id", itemIds),
   ]);
   if (itemsRes.error) throw new Error(itemsRes.error.message);

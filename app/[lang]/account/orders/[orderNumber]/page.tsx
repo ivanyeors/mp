@@ -36,6 +36,7 @@ import { quoteBadge } from "@/lib/readjustment/format";
 import { loadReadjustmentContext } from "@/lib/readjustment/purchases";
 import { collectLocationOf } from "@/lib/shipping/self-collect";
 import { loadCustomerUnits } from "@/lib/sleepers/load";
+import { readNamePillowEarn } from "@/lib/points/name-pillow";
 import { WhoIsThisFor } from "@/components/account/who-is-this-for";
 import { removeWhoIsThisFor, saveWhoIsThisFor } from "../../who-is-this-for-actions";
 
@@ -94,11 +95,12 @@ export default async function AccountOrderDetailPage({
   const refundRequestStatus = order.refund_request_status ?? null;
 
   const admin = supabaseAdmin();
-  const [alreadyReturned, settings, points, named] = await Promise.all([
+  const [alreadyReturned, settings, points, named, nameEarn] = await Promise.all([
     openReturnedQtyByOrder(admin, order.id),
     getSiteSettings(["rma_return_window_days"]),
     readOrderPoints(admin, order).catch(() => null),
     loadCustomerUnits(admin, customer.id, order.id).catch(() => null),
+    readNamePillowEarn(admin, customer.id, order.id).catch(() => null),
   ]);
   const { discount: couponDiscount, pointsUsed } = splitOrderDiscount(order.discount_amount, order.points_spent);
   const returnWindowDays =
@@ -257,7 +259,7 @@ export default async function AccountOrderDetailPage({
               .filter((u) => u.orderItemId === item.id)
               .map((u) => (
                 <WhoIsThisFor
-                  key={`${u.unit}:${u.saved?.sleeperId ?? (u.saved ? "me" : "open")}`}
+                  key={u.unit}
                   orderItemId={u.orderItemId}
                   unit={u.unit}
                   of={u.of}
@@ -266,6 +268,7 @@ export default async function AccountOrderDetailPage({
                   suggested={u.suggested}
                   save={saveWhoIsThisFor}
                   remove={removeWhoIsThisFor}
+                  earn={u.pointsPaid ? null : nameEarn}
                 />
               ))}
             </div>

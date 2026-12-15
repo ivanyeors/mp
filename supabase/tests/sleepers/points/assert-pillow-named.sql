@@ -4,11 +4,11 @@
 -- A throwaway local database only, never a real project. Prints one line,
 -- `pillow named points ok`.
 --
--- t_save() stands in for the Customer's Save of "Who is this for?": in one
--- transaction it writes the answer as the Customer's (answered_by 'customer',
--- not removed) and calls grant_pillow_named_points(). The race runs two real
--- sessions over dblink, the second blocked behind the first's uncommitted
--- Save.
+-- t_save() is the Customer's Save of "Who is this for?" end to end: it calls
+-- save_customer_answer(), which the account's Save action calls, and returns
+-- -1 when that refuses the line (not the Customer's held pillow or bolster on
+-- a counted Order). The races run two real sessions over dblink, the second
+-- blocked behind the first's uncommitted Save.
 
 \set ON_ERROR_STOP 1
 set client_min_messages = error;
@@ -34,7 +34,8 @@ insert into customer_sleepers (id, customer_id, name, created_by) values
 
 -- O1 Ann paid; O2 Ann paid, a second order; O3 Ann unpaid; O4 Ann paid, one
 -- of two returned; O5 Pat (a partner) paid; O6 Bo paid; O7 Ann paid then
--- fully refunded.
+-- fully refunded; O8 Ann paid, a partner's self-purchase (ADR 0030 e).
+insert into partners (id, name) values ('05050505-9000-4000-8000-000000000001', 'Assert Clinic');
 insert into orders (id, order_number, customer_id, email, status, currency, subtotal, discount_amount, total, shipping_address, paid_at, amount_refunded) values
   ('05050505-1000-4000-8000-000000000001', 'NAMED-1', '05050505-0000-4000-8000-000000000001', 'ann@assertnamed.test', 'confirmed', 'SGD', 400, 0, 400, '{}', now(), 0),
   ('05050505-1000-4000-8000-000000000002', 'NAMED-2', '05050505-0000-4000-8000-000000000001', 'ann@assertnamed.test', 'delivered', 'SGD', 200, 0, 200, '{}', now(), 0),
@@ -42,7 +43,9 @@ insert into orders (id, order_number, customer_id, email, status, currency, subt
   ('05050505-1000-4000-8000-000000000004', 'NAMED-4', '05050505-0000-4000-8000-000000000001', 'ann@assertnamed.test', 'partially_refunded', 'SGD', 400, 0, 400, '{}', now(), 200),
   ('05050505-1000-4000-8000-000000000005', 'NAMED-5', '05050505-0000-4000-8000-000000000003', 'pat@assertnamed.test', 'confirmed', 'SGD', 200, 0, 200, '{}', now(), 0),
   ('05050505-1000-4000-8000-000000000006', 'NAMED-6', '05050505-0000-4000-8000-000000000002', 'bo@assertnamed.test', 'confirmed', 'SGD', 200, 0, 200, '{}', now(), 0),
-  ('05050505-1000-4000-8000-000000000007', 'NAMED-7', '05050505-0000-4000-8000-000000000001', 'ann@assertnamed.test', 'refunded', 'SGD', 200, 0, 200, '{}', now(), 200);
+  ('05050505-1000-4000-8000-000000000007', 'NAMED-7', '05050505-0000-4000-8000-000000000001', 'ann@assertnamed.test', 'refunded', 'SGD', 200, 0, 200, '{}', now(), 200),
+  ('05050505-1000-4000-8000-000000000008', 'NAMED-8', '05050505-0000-4000-8000-000000000001', 'ann@assertnamed.test', 'confirmed', 'SGD', 200, 0, 200, '{}', now(), 0);
+update orders set self_purchase_partner_id = '05050505-9000-4000-8000-000000000001' where id = '05050505-1000-4000-8000-000000000008';
 
 insert into order_items (id, order_id, sku, product_title, quantity, returned_quantity, unit_price, total_price, kind) values
   ('05050505-2000-4000-8000-000000000001', '05050505-1000-4000-8000-000000000001', 'P', 'Mpillow Premium', 2, 0, 100, 200, 'goods'),
@@ -55,7 +58,21 @@ insert into order_items (id, order_id, sku, product_title, quantity, returned_qu
   ('05050505-2000-4000-8000-000000000005', '05050505-1000-4000-8000-000000000004', 'P', 'Mpillow Basic', 2, 1, 200, 400, 'goods'),
   ('05050505-2000-4000-8000-000000000006', '05050505-1000-4000-8000-000000000005', 'P', 'Mpillow Basic', 1, 0, 200, 200, 'goods'),
   ('05050505-2000-4000-8000-000000000007', '05050505-1000-4000-8000-000000000006', 'P', 'Mpillow Basic', 1, 0, 200, 200, 'goods'),
-  ('05050505-2000-4000-8000-000000000010', '05050505-1000-4000-8000-000000000007', 'P', 'Mpillow Basic', 1, 0, 200, 200, 'goods');
+  ('05050505-2000-4000-8000-000000000010', '05050505-1000-4000-8000-000000000007', 'P', 'Mpillow Basic', 1, 0, 200, 200, 'goods'),
+  ('05050505-2000-4000-8000-000000000012', '05050505-1000-4000-8000-000000000001', 'A', 'Pillow case', 5, 0, 20, 100, 'goods'),
+  ('05050505-2000-4000-8000-000000000014', '05050505-1000-4000-8000-000000000008', 'P', 'Mpillow Basic', 1, 0, 200, 200, 'goods');
+
+insert into order_items (id, order_id, sku, product_title, quantity, returned_quantity, unit_price, total_price, kind, service_key)
+select '05050505-2000-4000-8000-000000000013', '05050505-1000-4000-8000-000000000001', 'S', 'Measurement service', 1, 0, 40, 40, 'service', key
+  from service_prices order by key limit 1;
+
+-- Pillows and bolsters are Result lines (customer_purchase_lines reads the
+-- snapshot); the case and the service are what they say.
+update order_items
+   set customization_snapshot = jsonb_build_object(
+         'result_id', 'res-' || id::text,
+         'product_type', case sku when 'P' then 'pillow' else 'bolster' end)
+ where id::text like '05050505-2000-%' and sku in ('P', 'B');
 
 -- 100 earned on an order before any of this: the Milestone bonus bar.
 insert into points_ledger (customer_id, kind, points) values ('05050505-0000-4000-8000-000000000001', 'earn', 100);
@@ -65,11 +82,9 @@ returns integer
 language plpgsql
 as $$
 begin
-  insert into order_item_sleepers (order_item_id, unit, sleeper_id, answered_by)
-  values (p_item, p_unit, p_sleeper, 'customer')
-  on conflict (order_item_id, unit) do update
-     set sleeper_id = excluded.sleeper_id, answered_by = 'customer', answered_at = now(), removed_at = null;
-  return grant_pillow_named_points(p_customer, p_item, p_unit);
+  return save_customer_answer(p_customer, p_item, p_unit, p_sleeper);
+exception when check_violation then
+  return -1;
 end;
 $$;
 
@@ -87,10 +102,14 @@ begin
   assert not has_function_privilege('authenticated', f, 'execute'), 'authenticated executes the grant';
   assert has_function_privilege('service_role', f, 'execute'), 'service_role cannot execute the grant';
   assert not has_function_privilege('anon', 'public.points_settings()', 'execute'), 'anon reads the settings function';
+  f := 'public.save_customer_answer(uuid, uuid, integer, uuid)';
+  assert not has_function_privilege('anon', f, 'execute'), 'anon executes the Save';
+  assert not has_function_privilege('authenticated', f, 'execute'), 'authenticated executes the Save';
+  assert has_function_privilege('service_role', f, 'execute'), 'service_role cannot execute the Save';
 
   -- Nothing else grants this kind: one function in the database names it.
   assert (select array_agg(p.proname::text) from pg_proc p
-           where p.pronamespace = 'public'::regnamespace and p.prosrc like '%pillow_named%')
+           where p.pronamespace = 'public'::regnamespace and p.prosrc like '%''pillow_named''%')
          = array['grant_pillow_named_points'], 'another function writes pillow_named';
 
   -- The amount: default 10, missing or malformed reads 10, a saved one is read.
@@ -125,6 +144,9 @@ declare
   l7  constant uuid := '05050505-2000-4000-8000-000000000007';
   l8  constant uuid := '05050505-2000-4000-8000-000000000008';
   l10 constant uuid := '05050505-2000-4000-8000-000000000010';
+  l12 constant uuid := '05050505-2000-4000-8000-000000000012';
+  l13 constant uuid := '05050505-2000-4000-8000-000000000013';
+  l14 constant uuid := '05050505-2000-4000-8000-000000000014';
   v   integer;
 begin
   -- Points off: the Save writes no entry.
@@ -179,14 +201,38 @@ begin
   v := pg_temp.t_save(ann, l3, 1, mum);
   assert v = 10 and (select count(*) from t_named where note = 'Order NAMED-2') = 1, 'a second order pays, ' || v;
 
-  -- An unpaid order, a returned unit, a fully refunded order, a partner, and
-  -- a line that is not the caller's write nothing.
-  assert pg_temp.t_save(ann, l4, 1, mum) = 0, 'unpaid: nothing';
-  assert pg_temp.t_save(ann, l5, 2, mum) = 0, 'returned unit 2 of 2: nothing';
-  assert pg_temp.t_save(ann, l10, 1, mum) = 0, 'refunded order: nothing';
+  -- The Save refuses, and writes no answer for: an unpaid order, a returned
+  -- unit, a fully refunded order, another Customer's line, a pillow case
+  -- (quantity 5) and a service.
+  assert pg_temp.t_save(ann, l4, 1, mum) = -1, 'unpaid: refused';
+  assert pg_temp.t_save(ann, l5, 2, mum) = -1, 'returned unit 2 of 2: refused';
+  assert pg_temp.t_save(ann, l10, 1, mum) = -1, 'refunded order: refused';
+  assert pg_temp.t_save(ann, l7, 1, null) = -1, 'Bo''s line, Ann''s Save: refused';
+  assert pg_temp.t_save(ann, l12, 1, null) = -1 and pg_temp.t_save(ann, l12, 5, null) = -1, 'a pillow case: refused';
+  assert pg_temp.t_save(ann, l13, 1, null) = -1, 'a service: refused';
+  assert pg_temp.t_save(null, l1, 1, null) = -1, 'no Customer: refused';
+  assert not exists (
+    select 1 from order_item_sleepers
+     where order_item_id in (l4, l10, l7, l12, l13) or (order_item_id = l5 and unit = 2)
+  ), 'a refused Save writes no answer';
+
+  -- The grant pays none of them either, even with a Customer's answer row in
+  -- place, however it got there.
+  insert into order_item_sleepers (order_item_id, unit, sleeper_id, answered_by) values
+    (l4, 1, null, 'customer'), (l5, 2, null, 'customer'), (l10, 1, null, 'customer'),
+    (l7, 1, null, 'customer'), (l12, 1, null, 'customer'), (l12, 5, null, 'customer'), (l13, 1, null, 'customer');
+  assert grant_pillow_named_points(ann, l4, 1) = 0, 'grant: unpaid';
+  assert grant_pillow_named_points(ann, l5, 2) = 0, 'grant: returned unit';
+  assert grant_pillow_named_points(ann, l10, 1) = 0, 'grant: refunded order';
+  assert grant_pillow_named_points(ann, l7, 1) = 0, 'grant: Bo''s line';
+  assert grant_pillow_named_points(ann, l12, 1) = 0 and grant_pillow_named_points(ann, l12, 5) = 0, 'grant: a pillow case';
+  assert grant_pillow_named_points(ann, l13, 1) = 0, 'grant: a service';
+  assert grant_pillow_named_points(ann, '05050505-2000-4000-8000-0000000000ff', 1) = 0, 'grant: no such line';
+
+  -- A partner's Save and a partner's self-purchase are saved, and pay nothing.
   assert pg_temp.t_save(pat, l6, 1, null) = 0, 'a partner: nothing';
-  assert pg_temp.t_save(ann, l7, 1, null) = 0, 'Bo''s line, Ann''s call: nothing';
-  assert grant_pillow_named_points(ann, '05050505-2000-4000-8000-0000000000ff', 1) = 0, 'no such line: nothing';
+  assert pg_temp.t_save(ann, l14, 1, null) = 0, 'a partner self-purchase: nothing';
+  assert (select count(*) from order_item_sleepers where order_item_id in (l6, l14)) = 2, 'their answers are saved';
   assert (select count(*) from t_named) = 4, 'none of those wrote an entry';
   assert not exists (select 1 from t_named where who = 'Pat'), 'Pat earned none';
 
@@ -227,10 +273,7 @@ values ('05050505-2000-4000-8000-000000000011', 1, null, 'customer');
 create temp table race_sql (name text primary key, q text);
 insert into race_sql values
   ('save', $q$
-    insert into order_item_sleepers (order_item_id, unit, sleeper_id, answered_by)
-    values ('05050505-2000-4000-8000-000000000009', 1, null, 'customer')
-    on conflict (order_item_id, unit) do update set answered_by = 'customer', removed_at = null
-    returning grant_pillow_named_points('05050505-0000-4000-8000-000000000001', '05050505-2000-4000-8000-000000000009', 1)
+    select save_customer_answer('05050505-0000-4000-8000-000000000001', '05050505-2000-4000-8000-000000000009', 1, null)
   $q$),
   ('grant', $q$
     select grant_pillow_named_points('05050505-0000-4000-8000-000000000001', '05050505-2000-4000-8000-000000000011', 1)

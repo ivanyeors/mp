@@ -19,11 +19,18 @@
 --    the kind. The caller is the Customer's Save, in the same transaction as
 --    the answer it writes (answered_by 'customer', removed_at null). It pays
 --    only when the unit has no entry yet, its answer is the Customer's own and
---    not removed, the Order is that Customer's and paid, the unit is not
---    returned (unit <= quantity - returned_quantity), Points are enabled, the
---    amount is above 0 and the Customer is not a partner. The unit's row is
---    locked, so two Saves at once write one entry. Returns the points granted,
---    0 when none.
+--    not removed, the line is a pillow or bolster (customer_purchase_lines),
+--    the Order is that Customer's, paid and not a partner's self-purchase
+--    (ADR 0030 e), the unit is not returned (unit <= quantity -
+--    returned_quantity), Points are enabled, the amount is above 0 and the
+--    Customer is not a partner. The unit's row is locked, so two Saves at once
+--    write one entry. Returns the points granted, 0 when none.
+-- 5. save_customer_answer(customer, order line, unit, sleeper): the Customer's
+--    Save of "Who is this for?" (lib/sleepers/customer-answer.ts), in one
+--    transaction: refuses a line that is not that Customer's held pillow or
+--    bolster on a counted Order, upserts the unit's answer as the Customer's
+--    (sleeper null: for me), then calls the grant. Returns the points granted.
+--    Remove is not here: it never grants and never clears points_ledger_id.
 --
 -- Not counted towards a Milestone bonus: points_milestone_progress counts only
 -- `earn` less `clawback` (rule t). Not taken back on a return.
@@ -226,7 +233,7 @@ begin
   end if;
 
   select o.id as order_id, o.order_number, o.customer_id, o.paid_at, o.status::text as status,
-         i.quantity, coalesce(i.returned_quantity, 0) as returned_quantity
+         o.self_purchase_partner_id, i.quantity, coalesce(i.returned_quantity, 0) as returned_quantity
     into v_line
     from order_items i
     join orders o on o.id = i.order_id
@@ -235,7 +242,12 @@ begin
      or v_line.customer_id is distinct from p_customer_id
      or v_line.paid_at is null
      or v_line.status in ('pending', 'cancelled', 'refunded', 'payment_failed', 'disputed')
-     or p_unit > v_line.quantity - v_line.returned_quantity then
+     or v_line.self_purchase_partner_id is not null
+     or p_unit > v_line.quantity - v_line.returned_quantity
+     or not exists (
+       select 1 from customer_purchase_lines c
+        where c.order_item_id = p_order_item_id and c.product_type in ('pillow', 'bolster')
+     ) then
     return 0;
   end if;
 
@@ -261,3 +273,47 @@ $$;
 
 revoke execute on function public.grant_pillow_named_points(uuid, uuid, integer) from public, anon, authenticated;
 grant execute on function public.grant_pillow_named_points(uuid, uuid, integer) to service_role;
+
+-- ---------------------------------------------------------------------
+-- 5. The Customer's Save
+-- ---------------------------------------------------------------------
+create or replace function public.save_customer_answer(
+  p_customer_id   uuid,
+  p_order_item_id uuid,
+  p_unit          integer,
+  p_sleeper_id    uuid
+)
+returns integer
+language plpgsql
+volatile
+security definer
+set search_path = public
+as $$
+begin
+  if p_customer_id is null or not exists (
+    select 1
+      from customer_purchase_lines c
+      join order_items i on i.id = c.order_item_id
+     where c.order_item_id = p_order_item_id
+       and c.customer_id = p_customer_id
+       and c.product_type in ('pillow', 'bolster')
+       and p_unit between 1 and i.quantity - coalesce(i.returned_quantity, 0)
+  ) then
+    raise exception 'unit % of order line % is not a pillow or bolster Customer % holds', p_unit, p_order_item_id, p_customer_id
+      using errcode = 'check_violation';
+  end if;
+
+  insert into order_item_sleepers (order_item_id, unit, sleeper_id, answered_by, answered_at, removed_at)
+  values (p_order_item_id, p_unit, p_sleeper_id, 'customer', now(), null)
+  on conflict (order_item_id, unit) do update
+     set sleeper_id = excluded.sleeper_id,
+         answered_by = 'customer',
+         answered_at = now(),
+         removed_at = null;
+
+  return grant_pillow_named_points(p_customer_id, p_order_item_id, p_unit);
+end;
+$$;
+
+revoke execute on function public.save_customer_answer(uuid, uuid, integer, uuid) from public, anon, authenticated;
+grant execute on function public.save_customer_answer(uuid, uuid, integer, uuid) to service_role;

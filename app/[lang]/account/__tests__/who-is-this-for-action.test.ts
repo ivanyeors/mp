@@ -2,13 +2,22 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { FakeDb } from "@/lib/supabase/__tests__/fake-admin";
 
-const h = vi.hoisted(() => ({ db: {} as FakeDb, sessionCustomerId: null as string | null, admin: null as null | (() => unknown) }));
+const h = vi.hoisted(() => ({
+  db: {} as FakeDb,
+  sessionCustomerId: null as string | null,
+  admin: null as null | (() => object),
+  partners: new Set<string>(),
+  rpc: null as null | (() => Promise<{ data: unknown; error: { code: string; message: string } | null }>),
+}));
 
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/lib/shop/customer-addresses", () => ({ getCurrentCustomerId: () => Promise.resolve(h.sessionCustomerId) }));
 vi.mock("@/lib/supabase/server", async () => {
   const { fakeSupabaseAdmin } = await import("@/lib/supabase/__tests__/fake-admin");
-  return { supabaseAdmin: () => (h.admin ? h.admin() : fakeSupabaseAdmin(h.db)) };
+  const { saveAnswerRpc } = await import("@/lib/sleepers/__tests__/save-answer-rpc");
+  return {
+    supabaseAdmin: () => ({ ...(h.admin ? h.admin() : fakeSupabaseAdmin(h.db)), rpc: h.rpc ?? saveAnswerRpc(h.db, h.partners) }),
+  };
 });
 
 const { saveWhoIsThisFor, removeWhoIsThisFor } = await import("../who-is-this-for-actions");
@@ -60,6 +69,8 @@ const admin = () => fakeSupabaseAdmin(h.db) as unknown as SupabaseClient;
 
 beforeEach(() => {
   h.admin = null;
+  h.partners = new Set();
+  h.rpc = null;
   h.sessionCustomerId = ME;
   h.db = {
     customers: [{ id: ME }, { id: OTHER }],
@@ -75,6 +86,8 @@ beforeEach(() => {
     bom_template_keys: [{ template_id: 57, key: "L" }],
     filling_template_placements: [],
     items: [{ id: 67, name: "6D S", subtype: "6D", size: "S", category: "filling" }],
+    site_settings: [],
+    points_ledger: [],
   };
   order("o1", ME);
   line("i1", "o1", ME);
@@ -317,5 +330,63 @@ describe("two Saves at once", () => {
       ok: true,
     });
     expect(answers()).toEqual([expect.objectContaining({ sleeper_id: "s-mum", answered_by: "customer", removed_at: null })]);
+  });
+});
+
+describe("points for naming a pillow or bolster (PRD-sleepers 05)", () => {
+  const named = () => h.db.points_ledger!.filter((l) => l.kind === "pillow_named");
+  const on = (amount?: string) => {
+    h.db.site_settings!.push({ key: "points_enabled", value: "true" });
+    if (amount !== undefined) h.db.site_settings!.push({ key: "points_name_pillow", value: amount });
+  };
+
+  it("the first Save of a unit pays 10 and says so; saving it again, changing it, or removing and saving pays nothing", async () => {
+    on();
+    expect(await saveWhoIsThisFor({ orderItemId: "i1", unit: 1, choice: { kind: "name", name: "Mum" } })).toEqual({ ok: true, points: 10 });
+    expect(await saveWhoIsThisFor({ orderItemId: "i1", unit: 1, choice: { kind: "name", name: "Mum" } })).toEqual({ ok: true });
+    expect(await saveWhoIsThisFor({ orderItemId: "i1", unit: 1, choice: { kind: "me" } })).toEqual({ ok: true });
+    await removeWhoIsThisFor({ orderItemId: "i1", unit: 1 });
+    expect(answers()[0]).toMatchObject({ points_ledger_id: expect.any(String), removed_at: expect.any(String) });
+    expect(await saveWhoIsThisFor({ orderItemId: "i1", unit: 1, choice: { kind: "me" } })).toEqual({ ok: true });
+    expect(named()).toEqual([expect.objectContaining({ customer_id: ME, points: 10, note: "Order MP-o1" })]);
+  });
+
+  it("Me earns the same as a name, at the saved amount", async () => {
+    on("25");
+    expect(await saveWhoIsThisFor({ orderItemId: "i1", unit: 1, choice: { kind: "me" } })).toEqual({ ok: true, points: 25 });
+  });
+
+  it("a unit Staff named first pays on the Customer's first Save, once", async () => {
+    on();
+    sleepers().push({ id: "s-mum", customer_id: ME, name: "Mum", created_at: PAID });
+    answers().push({ order_item_id: "i1", unit: 1, sleeper_id: "s-mum", answered_by: "staff", answered_at: PAID, removed_at: null });
+    expect(await saveWhoIsThisFor({ orderItemId: "i1", unit: 1, choice: { kind: "person", sleeperId: "s-mum" } })).toEqual({
+      ok: true,
+      points: 10,
+    });
+    expect(await saveWhoIsThisFor({ orderItemId: "i1", unit: 1, choice: { kind: "person", sleeperId: "s-mum" } })).toEqual({ ok: true });
+    expect(named()).toHaveLength(1);
+  });
+
+  it("pays nothing while Points are off, to a partner, or on a partner's self-purchase, but still saves", async () => {
+    expect(await saveWhoIsThisFor({ orderItemId: "i1", unit: 1, choice: { kind: "me" } })).toEqual({ ok: true });
+    h.partners = new Set([ME]);
+    on();
+    order("o2", ME);
+    line("i2", "o2", ME);
+    expect(await saveWhoIsThisFor({ orderItemId: "i2", unit: 1, choice: { kind: "me" } })).toEqual({ ok: true });
+    h.partners = new Set();
+    order("o3", ME, { self_purchase_partner_id: "p1" });
+    line("i3", "o3", ME);
+    expect(await saveWhoIsThisFor({ orderItemId: "i3", unit: 1, choice: { kind: "me" } })).toEqual({ ok: true });
+    expect(named()).toEqual([]);
+    expect(answers()).toHaveLength(3);
+  });
+
+  it("an RPC refusal is a failed Save, not a silent one", async () => {
+    on();
+    h.rpc = () => Promise.resolve({ data: null, error: { code: "23514", message: "check_violation" } });
+    expect(await saveWhoIsThisFor({ orderItemId: "i1", unit: 1, choice: { kind: "me" } })).toMatchObject({ ok: false });
+    expect(named()).toEqual([]);
   });
 });

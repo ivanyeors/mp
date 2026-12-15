@@ -8,6 +8,7 @@ export type AnswerRow = {
   sleeper_id: string | null;
   answered_by: "customer" | "staff" | "result";
   removed_at: string | null;
+  points_ledger_id?: string | null;
 };
 
 export type HeldLine = {
@@ -31,6 +32,7 @@ export type AskedUnit = {
   saved: Choice | null;
   suggested: Choice | null;
   heldBy: string | null;
+  pointsPaid: boolean;
 };
 
 const count = (v: unknown): number => {
@@ -68,6 +70,7 @@ export function askedUnits(lines: readonly HeldLine[], rows: readonly AnswerRow[
           row ? { orderItemId: line.orderItemId, unit, sleeperId: row.sleeper_id, removedAt: row.removed_at } : undefined,
           "customer",
         ),
+        pointsPaid: Boolean(row?.points_ledger_id),
       };
     });
   });
