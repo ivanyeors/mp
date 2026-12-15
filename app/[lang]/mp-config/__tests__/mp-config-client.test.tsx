@@ -28,8 +28,6 @@ vi.mock("next/dynamic", () => ({
     };
   },
 }));
-vi.mock("@/components/ui/particles", () => ({ Particles: () => null }));
-vi.mock("@/components/ui/shadcn-io/dot-pattern", () => ({ DotPattern: () => null }));
 vi.mock("@/components/ui/shadcn-io/retro-grid", () => ({ RetroGrid: () => null }));
 vi.mock("@/components/spatial/xray-pillow", () => ({ XrayPillow: () => null }));
 vi.mock("@/components/spatial/xray-pack-list", () => ({ XrayPackList: () => null }));

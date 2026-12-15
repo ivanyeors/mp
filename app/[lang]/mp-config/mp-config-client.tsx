@@ -20,8 +20,6 @@ import { photoTakenAt } from "@/lib/images/photo-taken-at";
 import { usePathname, useRouter } from "next/navigation";
 import { cn, getApiErrorMessage } from "@/lib/utils";
 import { RetroGrid } from "@/components/ui/shadcn-io/retro-grid";
-import { DotPattern } from "@/components/ui/shadcn-io/dot-pattern";
-import { Particles } from "@/components/ui/particles";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card } from "@/components/ui/card";
@@ -3115,32 +3113,11 @@ export function MpConfigClient({
           >
             <div
               className={cn(
-                "dark relative bg-background text-foreground lg:sticky lg:overflow-hidden",
+                "relative bg-background text-foreground lg:sticky lg:overflow-hidden",
                 phase ? "lg:top-[100px] lg:h-[calc(100dvh-100px)]" : "lg:top-[56px] lg:h-[calc(100dvh-56px)]",
                 (phase === "details" || phase === "review") && "max-lg:hidden",
               )}
             >
-              {!isMobile && (
-                <>
-                  <Particles
-                    className="absolute inset-0 z-[1]"
-                    quantity={100}
-                    ease={80}
-                    staticity={50}
-                    color="#ffffff"
-                    size={0.8}
-                  />
-                  <DotPattern
-                    dotSize={3}
-                    gap={32}
-                    baseColor="#3992C3"
-                    activeColor="#3992C3"
-                    proximity={80}
-                    shockRadius={250}
-                    className="absolute inset-0 z-[2] opacity-60"
-                  />
-                </>
-              )}
               <div className="relative z-10 flex flex-col p-4 max-md:px-3 lg:absolute lg:inset-0 lg:overflow-y-auto lg:overscroll-contain">
                 <div
                   className={cn(
@@ -3214,7 +3191,7 @@ export function MpConfigClient({
                         <path
                           d={pillowPath(size)}
                           fill="none"
-                          stroke="white"
+                          stroke="currentColor"
                           strokeWidth="3"
                           vectorEffect="non-scaling-stroke"
                         />
@@ -3238,7 +3215,7 @@ export function MpConfigClient({
                       )}
                       {(shopLoading || suggestionLoading) && (
                         <div className="absolute inset-0 flex items-center justify-center">
-                          <div className="size-12 animate-spin rounded-full border-2 border-white/40 border-t-white" />
+                          <div className="size-12 animate-spin rounded-full border-2 border-foreground/40 border-t-foreground" />
                         </div>
                       )}
                     </div>
@@ -3293,7 +3270,7 @@ export function MpConfigClient({
                         record.tierSuggestion !== (record.soldTier ?? soldTier);
                       return (
                         <>
-                          <Badge variant="outline" className="text-xs capitalize text-white">
+                          <Badge variant="outline" className="text-xs capitalize text-foreground">
                             {soldTier} tier
                           </Badge>
                           {showTierAdvice && record?.tierSuggestion ? (
@@ -3326,7 +3303,7 @@ export function MpConfigClient({
                     })()}
                     <SelectedAddonPreviews addons={addons} selectedIds={selectedAddons} />
                     {!staffAssist && !shopRecommendation ? (
-                      <p className="max-w-xs text-center text-xs text-white/80">
+                      <p className="max-w-xs text-center text-xs text-foreground/80">
                         Fillings and protector are chosen by our team after review.
                       </p>
                     ) : null}
