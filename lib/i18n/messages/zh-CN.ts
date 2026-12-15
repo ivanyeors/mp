@@ -312,7 +312,7 @@ export const zhCN: Messages = {
       commitmentTitle: "我们的承诺",
       commitmentReadjustmentTitle: "{freeWindowDays} 天内免费复调一次",
       commitmentReadjustmentDescription:
-        "购买后 {freeWindowDays} 天内提供一次免费到店调整。超过 {freeWindowDays} 天或需要额外调整，复调费用为 {readjustmentFee}，于到店时现场支付。预约时不收取任何费用。复调时填充物免费提供（不含其他配件/组件）。预约时请登录并选择您的枕头——您的订单即为购买凭证。此前预约时已付款？在预约日之前取消，我们会在当天全额退款，款项通常在 5–10 个工作日内到账。预约当天取消的，仅可由我们人工处理退款；以 PayNow 支付的，仅由我们的团队处理：人工退款，或以等值积分存入您的 Mpillow 账户。",
+        "购买后 {freeWindowDays} 天内提供一次免费到店调整。超过 {freeWindowDays} 天或需要额外调整，复调费用为 {readjustmentFee}，于到店时现场支付。预约时不收取任何费用。复调时填充物免费提供（不含其他配件/组件）。预约时请登录并选择您的枕头——您的订单即为购买凭证。",
       commitmentWarrantyTitle: "10 年保固说明",
       commitmentWarrantyDescription:
         "所有产品填充物均享有 10 年保固。若需保固服务，请预约并将枕头带到服务点进行复调与填充更换（复调费用于到店时现场支付）。",

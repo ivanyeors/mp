@@ -10,6 +10,7 @@ import { enUS } from "@/lib/i18n/messages/en-US";
 import { zhCN } from "@/lib/i18n/messages/zh-CN";
 import { PAGE_FAQ_DEFAULTS } from "@/lib/page-faq/defaults";
 import { noRefundAlternatives } from "@/lib/policy/no-refund-alternatives";
+import { AFTERCARE_CHECKUP_TEMPLATE } from "@/lib/whatsapp/aftercare-templates";
 
 const READJUST = /re-?adjust|复调|重新调校|调整/i;
 const FEE_NAMED = /\{(copy\.)?readjustmentFee\}|re-?adjustment fees?|复调费/i;
@@ -20,6 +21,12 @@ const IN_PERSON = /paid in person|paid in store|现场支付|到店支付/i;
 const ONLINE =
   /pay(ing)? online|paid online|pay and book|at checkout|\b(pay|paid|charged?|payable|due)\s+(when|while|on)\s+(you\s+)?book(ing)?\b|\bor when (you )?book(ing)?\b|pay now|在线支付|网上支付|线上支付|结账时|预约时(支付|付款|付费)/i;
 const NOTHING_AT_BOOKING = /nothing is charged when (you )?book(ing)?\b|no charge when (you )?book(ing)?\b|预约时不收取任何费用/gi;
+const VISIT = /re-?adjust|\bvisits?\b|appointment|复调|预约|到店/i;
+const REFUND = /refund|退款|退还/i;
+const PAID_OR_CANCEL = /\bpaid\b|PayNow|cancel|取消|已付|支付/i;
+const NO_REFUND = /nothing to refund|no refunds?\b|don't (offer|give) refunds|不支持退款|不提供退款|无需退款|没有(需要)?退款/gi;
+const REFUND_TERMS =
+  /already paid for a visit|refund(ed)? (it )?in full|manual refunds?|refunded (manually|by our team)|\b5\s?(–|-|to)\s?10 business days|as points (of the same value|added)|此前预约时已付款|全额退款|人工(处理)?退款|工作日内到账|等值积分/i;
 
 export function sentences(text: string): string[] {
   return text
@@ -38,6 +45,11 @@ export function feeCopyProblems(text: string): string[] {
     if (mentionsFee && !IN_PERSON.test(s)) out.push(`fee without "paid in person": ${s}`);
     if (nearReadjust && ONLINE.test(s.replace(NOTHING_AT_BOOKING, " "))) {
       out.push(`online payment beside a re-adjustment: ${s}`);
+    }
+    const nearVisit = all.slice(Math.max(0, i - 1), i + 2).some((n) => VISIT.test(n));
+    const refundWords = s.replace(NO_REFUND, " ");
+    if (REFUND_TERMS.test(refundWords) || (nearVisit && REFUND.test(refundWords) && PAID_OR_CANCEL.test(refundWords))) {
+      out.push(`refund terms for a visit paid online (owner, 2026-12-15: dropped from public copy): ${s}`);
     }
   });
   return out;
@@ -66,6 +78,14 @@ const MUST_FLAG = [
   "Re-adjustments are charged when you book.",
   "Pay when booking your re-adjustment.",
   "Your re-adjustment fee is paid in person or when you book.",
+  "Already paid for a visit you booked earlier? Cancel it before the day of your appointment and we'll refund it in full the same day; it usually reaches your account within 5–10 business days.",
+  "Cancellations on the day of the visit are subject to manual refunds only, and visits paid by PayNow are refunded by our team only, either manually or as points added to your Mpillow account.",
+  "Refunds usually reach your account within 5 to 10 business days, depending on your bank.",
+  "For a visit already paid, cancellations on the day of the visit are subject to manual refunds only: our team reviews each one.",
+  "Visits paid by PayNow are refunded by our team only, either manually or as points of the same value added to your Mpillow account.",
+  "Cancel your paid re-adjustment and we will refund you.",
+  "此前预约时已付款？在预约日之前取消，我们会在当天全额退款，款项通常在 5–10 个工作日内到账。",
+  "预约当天取消的，仅可由我们人工处理退款；以 PayNow 支付的，仅由我们的团队处理：人工退款，或以等值积分存入您的 Mpillow 账户。",
 ];
 const MUST_PASS = [
   "Beyond this period, or for additional adjustments, the re-adjustment fee of {readjustmentFee} applies, paid in person at your visit.",
@@ -78,6 +98,11 @@ const MUST_PASS = [
   "Nothing is charged when you book your re-adjustment; the {readjustmentFee} fee is paid in person at your visit.",
   "A re-adjustment that is not complimentary costs the re-adjustment fee, paid in person at the visit. Nothing is charged when booking it.",
   "复调预约时不收取任何费用。{fee} 的费用于到店时现场支付。",
+  "Nothing is charged when you book a re-adjustment: the fee is paid in person at your visit, so there is nothing to refund if you cancel.",
+  "We don't offer refunds on any product, for hygiene and customisation reasons. Instead, come back for a re-adjustment.",
+  "We don't collect products, and there are no refunds. For an exchange, upgrade, conversion or re-adjustment, you will have to drop by.",
+  "不可以。无论发货前后，所有产品均不支持退款。收到商品后如有问题，请联系我们安排复调。",
+  "Points can't be used on custom pillows, and points used are not refunded.",
 ];
 for (const text of MUST_FLAG) assert.ok(feeCopyProblems(text).length > 0, `fee-copy rule misses: ${text}`);
 for (const text of MUST_PASS) assert.deepEqual(feeCopyProblems(text), [], `fee-copy rule over-matches: ${text}`);
@@ -103,6 +128,7 @@ const sources: Array<[string, unknown]> = [
     (["basic", "premium", null] as const).map((tier) => noRefundAlternatives({ productType: "pillow", tier })),
   ],
   ["CHECKUP_EMAIL_COPY.fee_line", CHECKUP_EMAIL_COPY.fields.fee_line.default],
+  ["AFTERCARE_CHECKUP_TEMPLATE", AFTERCARE_CHECKUP_TEMPLATE.text],
   [
     "pillowPromises",
     ["basic", "premium"].map((tier) =>
@@ -140,6 +166,6 @@ for (const rel of JSX_COPY) {
 assert.deepEqual(
   problems,
   [],
-  `customer copy that states the re-adjustment fee must say it is paid in person at the visit (ADR 0064):\n${problems.join("\n")}\n`,
+  `customer copy that states the re-adjustment fee must say it is paid in person at the visit, and carries no refund terms for visits paid online (ADR 0064):\n${problems.join("\n")}\n`,
 );
 console.log("service-copy.check.ts: ok");

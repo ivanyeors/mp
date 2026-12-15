@@ -432,19 +432,6 @@ export async function ReturnsWarrantyPage({ params }: ReturnsWarrantyPageProps) 
                 Nothing is charged when you book a re-adjustment: the fee is paid in person at your visit,
                 so there is nothing to refund if you cancel.
               </p>
-              <p className="text-sm leading-relaxed text-muted-foreground">
-                Already paid for a visit you booked earlier? Cancel it before the day of your appointment
-                and we&apos;ll refund it in full the same day. Refunds usually reach your account within{" "}
-                <strong className="text-foreground">5 to 10 business days</strong>, depending on your bank.
-              </p>
-              <p className="text-sm leading-relaxed text-muted-foreground">
-                For a visit already paid, cancellations on the day of the visit are subject to manual
-                refunds only: our team reviews each one.
-              </p>
-              <p className="text-sm leading-relaxed text-muted-foreground">
-                Visits paid by PayNow are refunded by our team only, either manually or as points of the same
-                value added to your Mpillow account.
-              </p>
             </div>
           </div>
         </section>
