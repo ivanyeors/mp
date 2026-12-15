@@ -45,7 +45,7 @@ export function CustomerBolsterCard({
     if (!link && !canFit) return null;
 
     return (
-        <Card data-section="bolster">
+        <Card>
             <CardHeader className="pb-3">
                 <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
                     <CardTitle className="text-base">Mbolster</CardTitle>

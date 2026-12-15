@@ -59,7 +59,7 @@ export function CustomerFittingsCard({
     return (
         <>
             {fittings.length === 0 ? (
-                <Card data-section="fittings">
+                <Card>
                     <CardHeader className="pb-3">
                         <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
                             <CardTitle className="text-base flex items-center gap-2">
