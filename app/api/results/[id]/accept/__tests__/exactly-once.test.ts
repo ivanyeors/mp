@@ -13,6 +13,8 @@ const h = vi.hoisted(() => ({
   sessionsRetrieve: vi.fn(),
   incrementCouponUsage: vi.fn(),
   failCustomers: false,
+  failSleepers: false,
+  atSleeperWrite: null as null | { stockRows: number; resultOrderId: unknown },
 }));
 
 const tick = () => new Promise((r) => setTimeout(r, 0));
@@ -20,12 +22,27 @@ const tick = () => new Promise((r) => setTimeout(r, 0));
 function query(table: string) {
   let op = "select";
   let patch: Row | Row[] = {};
+  let conflictCols: string[] = [];
   const filters: Array<(r: Row) => boolean> = [];
   const run = async (): Promise<Row[]> => {
     await tick();
     if (table === "customers" && h.failCustomers) throw new Error("connection reset");
+    if (table === "customer_sleepers") {
+      h.atSleeperWrite ??= {
+        stockRows: h.db.inventory_transactions?.length ?? 0,
+        resultOrderId: h.db.mp_config_responses?.[0]?.order_id,
+      };
+      if (h.failSleepers) throw new Error("connection reset");
+    }
     const rows = (h.db[table] ??= []);
     if (op !== "select") h.writes.push({ table, op });
+    if (op === "upsert") {
+      const key = (r: Row) => conflictCols.map((c) => String(r[c])).join("#");
+      const taken = new Set(rows.map(key));
+      const fresh = (Array.isArray(patch) ? patch : [patch]).filter((r) => !taken.has(key(r)));
+      rows.push(...fresh);
+      return fresh;
+    }
     if (op === "insert") {
       const inserted = (Array.isArray(patch) ? patch : [patch]).map((r) => ({
         id: `${table}-${rows.length + 1}`,
@@ -44,6 +61,9 @@ function query(table: string) {
     update: (p: Row) => ((op = "update"), (patch = p), b),
     insert: (p: Row | Row[]) => ((op = "insert"), (patch = p), b),
     delete: () => ((op = "delete"), b),
+    upsert: (p: Row | Row[], o: { onConflict: string; ignoreDuplicates?: boolean }) => (
+      (op = "upsert"), (patch = p), (conflictCols = o.ignoreDuplicates ? o.onConflict.split(",") : []), b
+    ),
     eq: (c: string, v: unknown) => (filters.push((r) => r[c] === v), b),
     neq: (c: string, v: unknown) => (filters.push((r) => r[c] !== v), b),
     is: (c: string, v: unknown) => (filters.push((r) => (r[c] ?? null) === v), b),
@@ -141,6 +161,8 @@ beforeEach(() => {
   h.db = { mp_config_responses: [assignedRow()] };
   h.writes = [];
   h.failCustomers = false;
+  h.failSleepers = false;
+  h.atSleeperWrite = null;
   h.piStatus = "requires_capture";
   h.incrementCouponUsage.mockResolvedValue(true);
   h.captureHold.mockImplementation(async () => {
@@ -551,5 +573,106 @@ describe("POST /api/results/[id]/accept — the Order's Customer (PRD-loyalty-po
     expect(count("orders")).toBe(1);
     expect(h.db.customers).toHaveLength(1);
     expect(h.db.orders[0]).toMatchObject({ customer_id: h.db.customers[0].id });
+  });
+});
+
+describe("POST /api/results/[id]/accept — Pillow for becomes who the pillow is for (ADR 0064)", () => {
+  const CUSTOMER = "cust-1";
+  const answered = () => h.db.order_item_sleepers ?? [];
+  const withData = (data: Row, extra: Row = {}) => {
+    h.db.mp_config_responses = [assignedRow({ customer_id: CUSTOMER, data, ...extra })];
+  };
+
+  it("ties a paid Result for someone else named Mum to the account's existing mum, and adds no name", async () => {
+    withData({ name: "Mum", pillowFor: "other" });
+    h.db.customer_sleepers = [{ id: "s-mum", customer_id: CUSTOMER, name: "mum" }];
+    expect((await accept()).status).toBe(200);
+    expect(h.db.customer_sleepers).toHaveLength(1);
+    expect(answered()).toEqual([
+      { order_item_id: h.db.order_items[0].id, unit: 1, sleeper_id: "s-mum", answered_by: "result" },
+    ]);
+  });
+
+  it("writes no row for a Result with no answer", async () => {
+    withData({ name: "Ada" });
+    h.db.customer_sleepers = [{ id: "s-mum", customer_id: CUSTOMER, name: "Mum" }];
+    expect((await accept()).status).toBe(200);
+    expect(answered()).toHaveLength(0);
+    expect(h.writes.filter((w) => w.table === "order_item_sleepers" || w.table === "customer_sleepers")).toEqual([]);
+  });
+
+  it("writes For me as a row with no name", async () => {
+    withData({ name: "Ada", pillowFor: "self" });
+    expect((await accept()).status).toBe(200);
+    expect(answered()).toEqual([
+      { order_item_id: h.db.order_items[0].id, unit: 1, sleeper_id: null, answered_by: "result" },
+    ]);
+  });
+
+  it("adds a new name once and ties the pillow to it", async () => {
+    withData({ name: "  Robin ", pillowFor: "other" });
+    expect((await accept()).status).toBe(200);
+    expect(h.db.customer_sleepers).toEqual([
+      expect.objectContaining({ customer_id: CUSTOMER, name: "Robin", created_by: "customer" }),
+    ]);
+    expect(answered()[0]).toMatchObject({ sleeper_id: h.db.customer_sleepers[0].id, answered_by: "result" });
+  });
+
+  it("ties a picked name to that person", async () => {
+    withData({ name: "Grandma", pillowFor: "other", sleeperId: "s-nana" });
+    h.db.customer_sleepers = [
+      { id: "s-mum", customer_id: CUSTOMER, name: "Mum" },
+      { id: "s-nana", customer_id: CUSTOMER, name: "Nana" },
+    ];
+    expect((await accept()).status).toBe(200);
+    expect(answered()[0]).toMatchObject({ sleeper_id: "s-nana" });
+    expect(h.db.customer_sleepers).toHaveLength(2);
+  });
+
+  it("never ties the pillow to another Customer's person, even when the Result names their id", async () => {
+    withData({ name: "Mum", pillowFor: "other", sleeperId: "s-theirs" });
+    h.db.customer_sleepers = [{ id: "s-theirs", customer_id: "cust-2", name: "Mum" }];
+    expect((await accept()).status).toBe(200);
+    const ours = h.db.customer_sleepers.filter((s) => s.customer_id === CUSTOMER);
+    expect(ours).toHaveLength(1);
+    expect(answered()[0]).toMatchObject({ sleeper_id: ours[0].id });
+    expect(answered()[0].sleeper_id).not.toBe("s-theirs");
+  });
+
+  it("never overwrites an answer the unit already has", async () => {
+    withData({ name: "Mum", pillowFor: "other" });
+    h.db.customer_sleepers = [{ id: "s-mum", customer_id: CUSTOMER, name: "Mum" }];
+    const staffAnswer = { order_item_id: "order_items-1", unit: 1, sleeper_id: null, answered_by: "staff" };
+    h.db.order_item_sleepers = [{ ...staffAnswer }];
+    expect((await accept()).status).toBe(200);
+    expect(h.db.order_items[0].id).toBe("order_items-1");
+    expect(answered()).toEqual([staffAnswer]);
+  });
+
+  it("writes the answer only after stock is deducted and the Result has its Order", async () => {
+    withData({ name: "Mum", pillowFor: "other" });
+    h.db.customer_sleepers = [{ id: "s-mum", customer_id: CUSTOMER, name: "Mum" }];
+    expect((await accept()).status).toBe(200);
+    expect(h.atSleeperWrite).toEqual({ stockRows: 2, resultOrderId: "orders-1" });
+    expect(answered()).toHaveLength(1);
+  });
+
+  it("ignores a Pillow for answer on a staff_assisted Result", async () => {
+    withData({ name: "Mum", pillowFor: "other" }, { source: "staff_assisted" });
+    h.db.customer_sleepers = [{ id: "s-mum", customer_id: CUSTOMER, name: "Mum" }];
+    expect((await accept()).status).toBe(200);
+    expect(answered()).toHaveLength(0);
+    expect(h.db.customer_sleepers).toHaveLength(1);
+  });
+
+  it("a failure to write the answer never fails the paid Order", async () => {
+    withData({ name: "Mum", pillowFor: "other" });
+    h.failSleepers = true;
+    const res = await accept();
+    expect(res.status).toBe(200);
+    expect(count("orders")).toBe(1);
+    expect(count("inventory_transactions")).toBe(2);
+    expect(result()).toMatchObject({ status: "captured", order_id: "orders-1" });
+    expect(answered()).toHaveLength(0);
   });
 });

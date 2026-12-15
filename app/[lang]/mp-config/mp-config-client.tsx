@@ -153,7 +153,9 @@ import {
   variantFromPathname,
   type MpConfigVariant,
 } from "@/lib/mp-config/flow-variant";
-import { PILLOW_FOR_OPTIONS, nameForPillowFor, type PillowFor } from "@/lib/customer-pillow/pillow-for";
+import type { PillowFor } from "@/lib/customer-pillow/pillow-for";
+import type { PillowForAsker } from "@/lib/customer-pillow/pillow-for-asker";
+import { pickPillowFor, pillowForChoiceOf, pillowForChoices, sleeperAfterTyping } from "@/lib/configurator/pillow-for-picker";
 
 const FLOW_UI_LABEL: Record<RuleFlow, string> = {
   "basic-mpillow": "Basic Mpillow",
@@ -351,6 +353,7 @@ interface MeasurementData {
   sleepPositionType: string[];
   usesBolster: "yes" | "no" | "";
   pillowFor?: PillowFor;
+  sleeperId?: string | null;
 }
 
 type SuggestedBomLine = {
@@ -473,7 +476,7 @@ export function MpConfigClient({
   inputLimits?: Partial<Record<RuleFlow, InputLimits>>;
   readjustmentPolicy?: ReadjustmentPolicy;
   pointsPerDollar?: number | null;
-  pillowOwner?: { name: string } | null;
+  pillowOwner?: PillowForAsker | null;
   info: MpConfigInfo;
   askEmailFirst?: boolean;
   resumeDraft?: ResumeDraft | null;
@@ -900,12 +903,34 @@ export function MpConfigClient({
 
   const askPillowFor = Boolean(pillowOwner) && !resumeFinish && !staffEdit;
   const forSomeoneElse = measurementData.pillowFor === "other";
-  const choosePillowFor = (answer: PillowFor) =>
+  const pillowForSleepers = pillowOwner?.sleepers ?? [];
+  const pickedSleeper = pillowForSleepers.find((s) => s.id === measurementData.sleeperId) ?? null;
+  const [earlierUsedFor, setEarlierUsedFor] = useState<string | null>(null);
+  const choosePillowFor = (choice: string) =>
     setMeasurementData((prev) => ({
       ...prev,
-      pillowFor: answer,
-      name: nameForPillowFor(answer, prev.name, pillowOwner?.name ?? ""),
+      ...pickPillowFor(choice, prev, pillowOwner?.name ?? "", pillowForSleepers),
     }));
+  const typeName = (name: string) =>
+    setMeasurementData((prev) => ({
+      ...prev,
+      name,
+      ...(prev.sleeperId ? { sleeperId: sleeperAfterTyping(name, prev.sleeperId, pillowForSleepers) } : {}),
+    }));
+  const fillEarlierAnswers = () => {
+    const earlier = pickedSleeper?.earlier;
+    if (!pickedSleeper || !earlier) return;
+    setMeasurementData((prev) => ({ ...prev, ...earlier.answers }));
+    setMeasurementDrafts((prev) => {
+      const next = { ...prev };
+      for (const key of Object.keys(EMPTY_MEASURE_DRAFTS) as MeasureKey[]) {
+        const cm = earlier.answers[key];
+        if (cm) next[key] = displayMeasurement(measurementUnit, cm);
+      }
+      return next;
+    });
+    setEarlierUsedFor(pickedSleeper.id);
+  };
 
   const nameFields = useMemo((): FieldCheck[] => [
     ...(askPillowFor
@@ -3981,16 +4006,25 @@ export function MpConfigClient({
               <div className="space-y-4">
                 {askPillowFor ? (
                   <div className="space-y-2">
-                    <div className="text-sm font-medium">
-                      You already have an Mpillow. Who is this one for?
-                    </div>
+                    <div className="text-sm font-medium">Who is this pillow for?</div>
                     <SingleSelectOptionRows
-                      options={PILLOW_FOR_OPTIONS}
-                      value={measurementData.pillowFor ?? ""}
-                      onChange={(v) => choosePillowFor(v as PillowFor)}
+                      options={pillowForChoices(pillowForSleepers)}
+                      value={pillowForChoiceOf(measurementData, pillowForSleepers)}
+                      onChange={choosePillowFor}
                       invalid={!!fieldErrors.pillowFor}
                       error={fieldErrors.pillowFor}
                     />
+                    {pickedSleeper?.earlier ? (
+                      earlierUsedFor === pickedSleeper.id ? (
+                        <p className="text-sm text-muted-foreground" role="status">
+                          We filled in {pickedSleeper.name}&apos;s answers from {pickedSleeper.earlier.on}. Check each one as you go.
+                        </p>
+                      ) : (
+                        <Button type="button" variant="outline" className="w-full" onClick={fillEarlierAnswers}>
+                          Use {pickedSleeper.name}&apos;s answers from {pickedSleeper.earlier.on}
+                        </Button>
+                      )
+                    ) : null}
                   </div>
                 ) : null}
                 <div className="space-y-2">
@@ -4001,7 +4035,7 @@ export function MpConfigClient({
                     id="mp-name"
                     placeholder={forSomeoneElse ? "Enter their name" : "Enter your name"}
                     value={measurementData.name}
-                    onChange={(e) => updateMeasurement("name", e.target.value)}
+                    onChange={(e) => typeName(e.target.value)}
                     onKeyDown={(e) => {
                       if (!enterContinues(e, emailFirst || nameContinueEnabled)) return;
                       if (emailFirst) document.getElementById("mp-email")?.focus();
