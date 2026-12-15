@@ -14,6 +14,7 @@ import { placedChargeLines, priceComposedBuild, resolvePreferences } from "@/lib
 import { loadResultServiceLines, sumServiceLines } from "@/lib/pricing/service-lines";
 import { actingProfile } from "@/lib/staff/working-as";
 import { createHoldCheckout } from "@/lib/authorization-hold";
+import { holdCheckoutWindow } from "@/lib/authorization-hold/checkout-window";
 import { computeTax, resolveTaxRuleForRegion } from "@/lib/ecommerce/tax";
 import { getEmailTransport } from "@/lib/email";
 import { customerForCustomisation } from "@/lib/crm/customisation-customer";
@@ -76,7 +77,7 @@ import {
 } from "@/lib/configurator/pre-order-persist";
 import { getAdminContext, requireAdmin } from "@/lib/auth/admin";
 import { getPublicOrigin } from "@/lib/site-url";
-import { cardRequestPath } from "@/lib/results/awaiting-card";
+import { cardRequestPath, savedWithoutCard } from "@/lib/results/awaiting-card";
 import { errorTextWithoutStripeRequestId } from "@/lib/stripe/error-text";
 import {
   derivePackList,
@@ -292,7 +293,7 @@ export async function POST(req: Request) {
     ? await admin
         .from("mp_config_responses")
         .select(
-          "source, status, access_token, customer_id, customer_email, order_id, payment_intent_id, measured_by_type, measured_by_staff_id, paired_build_id",
+          "source, status, access_token, customer_id, customer_email, order_id, payment_intent_id, measured_by_type, measured_by_staff_id, paired_build_id, authorized_amount",
         )
         .eq("id", input.responseId)
         .maybeSingle()
@@ -308,7 +309,7 @@ export async function POST(req: Request) {
   }
   if (
     (assisted?.status && ["assigned", "accepted", "captured"].includes(assisted.status)) ||
-    (assisted?.status === "held" && assisted.payment_intent_id)
+    (assisted?.status === "held" && (assisted.payment_intent_id || savedWithoutCard(assisted)))
   ) {
     return NextResponse.json(
       { error: "This Result has already been submitted" },
@@ -907,9 +908,11 @@ export async function POST(req: Request) {
           : {}),
       };
       const paramsHash = createHash("sha256").update(JSON.stringify(hold)).digest("hex");
+      const page = holdCheckoutWindow(Date.now());
       checkout = await createHoldCheckout({
         ...hold,
-        idempotencyKey: `result_hold_${resultId}_${paramsHash}`,
+        expiresAt: page.expiresAt,
+        idempotencyKey: `result_hold_${resultId}_${paramsHash}_${page.slot}`,
       });
     } catch (e) {
       console.error("Hold checkout failed", e);

@@ -263,6 +263,23 @@ describe("POST /api/results/hold — re-submitting an existing Result", () => {
     expect(h.sendEmail).not.toHaveBeenCalled();
   });
 
+  it("refuses to re-submit, as a card order, a Result Staff saved without a card", async () => {
+    const saved = { ...heldRow, source: "staff_assisted", authorized_amount: null };
+    h.rows.set(ID, { ...saved });
+    const res = await post({ token: TOKEN });
+    expect(res.status).toBe(409);
+    expect(h.rows.get(ID)).toEqual(saved);
+    expect(h.createHoldCheckout).not.toHaveBeenCalled();
+  });
+
+  it("gives the card page an expiry, so a stale tab cannot be paid a day later", async () => {
+    const before = Date.now();
+    await post({ token: TOKEN });
+    const life = h.createHoldCheckout.mock.calls[0][0].expiresAt.getTime() - before;
+    expect(life).toBeGreaterThan(60 * 60_000 - 1000);
+    expect(life).toBeLessThanOrEqual(90 * 60_000);
+  });
+
   it("mints a fresh token when Staff re-submit without the Owner's token", async () => {
     signInAdmin(["results", "orders"]);
     const res = await post({ email: "next-customer@x.test" });

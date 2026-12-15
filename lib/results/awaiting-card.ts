@@ -42,3 +42,17 @@ export function cardRequestTarget(search: URLSearchParams): string | null {
   const token = expandUuid(search.get("t"));
   return id && token ? `/results/${id}?token=${token}` : null;
 }
+
+export function savedWithoutCard(row: {
+  status: string | null;
+  source: string | null;
+  payment_intent_id: string | null;
+  authorized_amount: number | string | null;
+}): boolean {
+  return (
+    row.status === "held" &&
+    row.source === "staff_assisted" &&
+    row.payment_intent_id == null &&
+    row.authorized_amount == null
+  );
+}
