@@ -4,8 +4,10 @@ import type { DimensionOverridesPayload } from "@/lib/spatial-fillings/dimension
 import type { FillingMixItem } from "@/lib/results/admin/filling-mix";
 import type { PillowOwnership } from "./bought";
 import type { FittingTemplateMatch, MatchableTemplate, PillowSizeKey } from "./match";
+import type { Sleeper } from "./people";
 
 export type CustomerPillowView = {
+  sleeper: Sleeper | null;
   source: "linked" | "order" | "fitting" | "none";
   size: PillowSizeKey | null;
   template: MatchableTemplate | null;
@@ -40,6 +42,8 @@ export type OwnPillowView = {
   colorOverrides: ColorOverrideRow[];
   dimensionOverrides: DimensionOverridesPayload | undefined;
 };
+
+export type PillowsOnRecord = [CustomerPillowView, ...CustomerPillowView[]];
 
 export type CustomerPillowResult = CustomerPillowView | null;
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { ExternalLink, FileText, ImageOff, Loader2, Pencil, Plus, Ruler, Trash2 } from "lucide-react";
@@ -28,10 +28,12 @@ export function CustomerFittingsCard({
     customerId,
     fittings,
     canFit,
+    whose,
 }: {
     customerId: string;
     fittings: CustomerFittingsResult | undefined;
     canFit: boolean;
+    whose?: (f: FittingRecordView) => ReactNode;
 }) {
     const [dialog, setDialog] = useState<{ session: number; fitting: FittingRecordView | null } | null>(null);
     const [removing, setRemoving] = useState<FittingRecordView | null>(null);
@@ -95,13 +97,16 @@ export function CustomerFittingsCard({
                             <Photos customerId={customerId} fitting={f} />
                         ) : null
                     }
-                    footer={(f) =>
-                        f.source === "staff" ? (
-                            <RecordedHere fitting={f} canFit={canFit} onEdit={() => open(f)} onRemove={() => setRemoving(f)} />
-                        ) : (
-                            <OnTheForm fitting={f} />
-                        )
-                    }
+                    footer={(f) => (
+                        <>
+                            {whose?.(f)}
+                            {f.source === "staff" ? (
+                                <RecordedHere fitting={f} canFit={canFit} onEdit={() => open(f)} onRemove={() => setRemoving(f)} />
+                            ) : (
+                                <OnTheForm fitting={f} />
+                            )}
+                        </>
+                    )}
                 />
             )}
             {canFit && dialog && (

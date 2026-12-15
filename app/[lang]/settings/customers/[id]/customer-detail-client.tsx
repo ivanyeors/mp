@@ -51,7 +51,7 @@ import { CustomerEntryCard } from "./customer-entry-card";
 import type { CustomerEntryResult } from "@/lib/crm/customer-entry";
 import { CustomerReviewsCard, reviewsOnRecord } from "./customer-reviews-card";
 import type { CustomerReviewsData } from "@/lib/crm/reviews";
-import { CustomerFittingsCard, type CustomerFittingsResult } from "./customer-fittings-card";
+import type { CustomerFittingsResult } from "./customer-fittings-card";
 import { CustomerPillowCard } from "./customer-pillow-card";
 import { CustomerBolsterCard } from "./customer-bolster-card";
 import type { CustomerBolsterResult } from "@/lib/customer-pillow/bolster";
@@ -60,7 +60,7 @@ import { CustomerJourney, type JourneyViewer } from "./customer-journey";
 import type { ComposerMode } from "./journey-composer";
 import { CallButton, CopyButton, CustomerShortcutsProvider, EmailButton, WhatsAppButton } from "./customer-shortcuts";
 import { RailRow, RailRows } from "./rail-rows";
-import type { CustomerPillowResult } from "@/lib/customer-pillow/view";
+import type { StaffPeopleResult } from "@/lib/customer-pillow/staff";
 import type { AdminCustomerLifecycle } from "@/lib/ecommerce/admin/customers";
 import type { CustomerUnsubscribeReason } from "@/lib/marketing-consent/unsubscribe-reasons-server";
 import type { NextStep } from "@/lib/crm/next-step";
@@ -102,7 +102,7 @@ export type CustomerDetailInitialData = {
     unsubscribeReason?: CustomerUnsubscribeReason | null;
     nextStep?: NextStep | null;
     fittings?: CustomerFittingsResult;
-    pillow?: CustomerPillowResult;
+    pillow?: StaffPeopleResult;
     bolster?: CustomerBolsterResult;
     entry?: CustomerEntryResult;
     addresses?: CustomerAddress[];
@@ -711,13 +711,12 @@ export function CustomerDetailClient({
                         </TabsContent>
 
                         <TabsContent value="pillow" forceMount className="space-y-4 data-[state=inactive]:hidden md:space-y-6">
-                            <CustomerFittingsCard customerId={customer.id} fittings={initialData?.fittings} canFit={canFit} />
                             <CustomerPillowCard
                                 customerId={customer.id}
-                                pillow={initialData?.pillow}
+                                people={initialData?.pillow}
                                 canEdit={canFit}
                                 customer={customer}
-                                fittings={initialData?.fittings ?? []}
+                                fittings={initialData?.fittings}
                             />
                             <CustomerBolsterCard customerId={customer.id} bolster={initialData?.bolster} canFit={canFit} />
                             {!hasPillowSection ? (

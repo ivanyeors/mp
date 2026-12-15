@@ -89,6 +89,14 @@ describe("boughtPillows", () => {
     ).toEqual([]);
   });
 
+  it("lists each unit of a line, and a return takes the highest-numbered", () => {
+    const bought = boughtPillows([line("a", "2026-09-01T00:00:00Z")], [item("a", { quantity: 3, returned_quantity: 1 })]);
+    expect(bought.map((b) => [b.orderItemId, b.unit])).toEqual([
+      ["i-a", 1],
+      ["i-a", 2],
+    ]);
+  });
+
   it("still counts a pillow whose line froze no build", () => {
     const [b] = boughtPillows([line("a", "2026-09-01T00:00:00Z")], [item("a", { customization_snapshot: { pillow_product_id: 4 } })]);
     expect(b).toMatchObject({ orderId: "o-a", templateId: null, placements: [] });

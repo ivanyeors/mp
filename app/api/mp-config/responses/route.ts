@@ -16,6 +16,7 @@ import {
 import { getAdminContext, requireAnyAdmin } from "@/lib/auth/admin";
 import { getStaffByAssistCode } from "@/lib/assist-link";
 import { customerForCustomisation } from "@/lib/crm/customisation-customer";
+import { loadSignedInCustomer } from "@/lib/customer-pillow/own";
 import { requireResultAccess } from "@/lib/results/access";
 import { clientIp, rateLimitExceeded } from "@/lib/rate-limit";
 import { listMpConfigResponses } from "@/lib/results/admin/responses-list";
@@ -208,6 +209,7 @@ const MeasurementSchema = z.object({
   sleepPositionType: z.array(z.string().max(64)).max(12).optional(),
   usesBolster: YesNoEmptySchema.optional(),
   pillowFor: z.enum(["self", "other"]).optional(),
+  sleeperId: z.string().uuid().nullable().optional(),
 });
 
 function keysTheCallerSent<T extends object>(parsedData: T, sentData: object): Partial<T> {
@@ -327,7 +329,19 @@ export async function POST(req: Request) {
   const data: Record<string, unknown> = storedData
     ? { ...storedData, ...keysTheCallerSent(parsed.data.data, (body as { data: object }).data) }
     : parsed.data.data;
+  if (data.sleeperId === null || data.pillowFor !== "other") delete data.sleeperId;
   row.data = data;
+
+  const sleeperId = typeof data.sleeperId === "string" ? data.sleeperId : null;
+  if (sleeperId && sleeperId !== storedData?.sleeperId) {
+    const assisted = Boolean(parsed.data.assistCode) || existing?.source === "staff_assisted";
+    const caller = assisted ? null : await loadSignedInCustomer();
+    const { data: own, error: ownErr } = caller
+      ? await admin.from("customer_sleepers").select("id").eq("id", sleeperId).eq("customer_id", caller.id).maybeSingle()
+      : { data: null, error: null };
+    if (ownErr) return NextResponse.json({ error: ownErr.message }, { status: 500 });
+    if (!own) return NextResponse.json({ error: "Pick who this pillow is for again." }, { status: 403 });
+  }
 
   if (existing) {
     const access = await requireResultAccess(existing, parsed.data.token ?? null, {

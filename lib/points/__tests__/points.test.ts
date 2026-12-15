@@ -62,6 +62,23 @@ describe("settings", () => {
     expect(EARN_ONE).toMatch(/key = 'points_earn_per_dollar'\), 1\),/);
   });
 
+  it("pays 10 points per pillow or bolster named by default, read alike in SQL and TypeScript (ADR 0065)", () => {
+    const named = readFileSync(join(process.cwd(), "supabase/migrations/20261215120000_points_pillow_named.sql"), "utf8");
+    expect(POINTS_DEFAULTS.namePillow).toBe(10);
+    expect(named).toContain("values ('points_name_pillow', '10')");
+    expect(named).toMatch(/key = 'points_name_pillow'\), 10\);/);
+    expect(pointsSettingsFromRows([{ key: "points_name_pillow", value: " 25 " }]).namePillow).toBe(25);
+    for (const bad of ["ten", "-5", "2.5", ""]) {
+      expect(pointsSettingsFromRows([{ key: "points_name_pillow", value: bad }]).namePillow, bad).toBe(10);
+    }
+    expect(pointsSettingsToRows({ ...POINTS_DEFAULTS, namePillow: 0 }).upsert).toContainEqual({ key: "points_name_pillow", value: "0" });
+    const base = { ...POINTS_DEFAULTS, launchAt: "2026-11-01T00:00:00+08:00" };
+    expect(PointsSettingsSchema.safeParse({ ...base, namePillow: 0 }).success).toBe(true);
+    expect(PointsSettingsSchema.safeParse({ ...base, namePillow: 2.5 }).success).toBe(false);
+    expect(PointsSettingsSchema.safeParse({ ...base, namePillow: -1 }).success).toBe(false);
+    expect(PointsSettingsSchema.safeParse({ ...base, namePillow: 1001 }).success).toBe(false);
+  });
+
   it("has no expiry: no setting, and the row is deleted", () => {
     expect(Object.keys(POINTS_DEFAULTS)).not.toContain("expiryMonths");
     expect(pointsSettingsToRows({ ...POINTS_DEFAULTS, launchAt: null }).upsert.map((r) => r.key)).not.toContain("points_expiry_months");

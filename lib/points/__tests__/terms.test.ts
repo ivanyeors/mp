@@ -42,7 +42,7 @@ describe("pointsTermsSections", () => {
     for (const rule of [
       "at 1,000 points earned, 100 points (S$1); at 2,500 points earned, 300 points (S$3); at 5,000 points earned, 800 points (S$8); at 10,000 points earned, 2,000 points (S$20).",
       "Only points earned on orders count towards a milestone",
-      "points for past purchases and points we add for any other reason don't count",
+      "points for past purchases, points for saying who a pillow is for and points we add for any other reason don't count",
       "Using points doesn't set you back",
       "the points we take back come off your total",
       "A bonus you've received is yours to keep",
@@ -58,6 +58,20 @@ describe("pointsTermsSections", () => {
     expect(t).toContain("Points don't expire");
     expect(t.match(/expir/gi)).toHaveLength(1);
     expect(t).not.toMatch(/remind/i);
+  });
+
+  it("pays for saying who each pillow or bolster is for, once, at the saved amount, and leaves it out at 0", () => {
+    const t = text();
+    for (const rule of [
+      "When you tell us in your account who a pillow or bolster you bought is for, we add 10 points (S$0.10) for each one, once.",
+      "Saying it's for you counts too.",
+      "The order must be paid, and it must be a pillow or bolster you still have.",
+      "Changing or removing your answer later doesn't add more.",
+    ]) {
+      expect(t).toContain(rule);
+    }
+    expect(text({ ...POINTS_DEFAULTS, namePillow: 50 })).toContain("we add 50 points (S$0.50) for each one, once");
+    expect(text({ ...POINTS_DEFAULTS, namePillow: 0 })).not.toContain("who a pillow or bolster you bought is for");
   });
 
   it("leaves the signing-in bonus out when there is none", () => {

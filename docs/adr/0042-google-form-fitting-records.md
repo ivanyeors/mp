@@ -9,7 +9,9 @@ drawn as it was built (k). Amended (2026-11-07): Staff change the fillings in th
 Re-adjustment visit, and it is drawn as they left it (l). Amended (owner, 2026-11-08): a fitting
 dates a Migrated customer's Shopify-era purchases for the Lifecycle stage (m). Amended (owner,
 2026-12-15): Staff add a Fitting record by hand, with photos, and link an Mbolster, under their
-own permission (n).
+own permission (n). Amended by [ADR 0065](0065-sleepers.md) (owner, 2026-12-15): a Customer's
+pillows, Staff links and Fitting records can each be a Sleeper's, and the Pillow on record is
+worked out per person (j, k).
 
 Before this platform, every in-store fitting was typed into a Google Form: the customer's name,
 mobile and email, the four measurements (A to D, in inches), the recommended pillow size, the
@@ -112,7 +114,9 @@ Panel. The file stays in the browser, as the Shopify import's does ([ADR 0029](0
   fitting included; the link is one row in `customer_pillows`, service-role only like
   `customer_fittings`, and removing it goes back to the fitting's. The template is drawn as it
   is now: this describes the pillow they have, it is not a Result, and it reaches no price,
-  stock or analytics. The Profile shows it only as (k) says.
+  stock or analytics. The Profile shows it only as (k) says. *Amended by ADR 0065
+  (2026-12-15): the link is one row per Customer and **Sleeper**, and the Pillow on record is
+  worked out once per person, the buyer first, with this precedence inside each.*
 - **(k) The customer sees their pillow on their Profile once they bought it** (owner,
   2026-11-05). Something must say they bought one (`pillowOwnership`,
   `lib/customer-pillow/bought.ts`):
@@ -252,7 +256,9 @@ Panel. The file stays in the browser, as the Shopify import's does ([ADR 0029](0
   Customer who has a Fitting record is kept on that undo, as it should be.
 - A row with no email attaches by mobile (c). When a family shares one number and only one of
   them is a Customer, the account holder sees the other person's fitting on their Profile. Today
-  Staff can only undo the whole import.
+  Staff can only undo the whole import. *Amended by ADR 0065 (2026-12-15): Staff assign such a
+  fitting to a **Sleeper** on the Customer page, so it is drawn as that person's pillow and not the
+  account holder's; it still attaches to the account holder's Customer.*
 - A visit under another email, the same mobile and the same name is that person's (c). Two
   people with one name and one number would share a Customer; the form row's own email stays on
   the Fitting record for Staff to see. A name written differently (`Mei` and `Mei Tan`) is not

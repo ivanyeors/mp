@@ -51,3 +51,17 @@ describe("Select trigger on a phone", () => {
     expect(value).toMatch(/max-md:grid-cols-\[minmax\(0,max-content\)\]/);
   });
 });
+
+describe("Select item on a phone", () => {
+  it("keeps textValue, a label for the trigger, off the option's button", () => {
+    const html = renderToString(
+      <Select value="a">
+        <SelectItem value="a" textValue="Ana">
+          Ana <span>· account holder</span>
+        </SelectItem>
+      </Select>,
+    );
+    expect(html).toContain('role="option"');
+    expect(html.toLowerCase()).not.toContain("textvalue");
+  });
+});

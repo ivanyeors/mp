@@ -275,6 +275,13 @@ export function PointsSettingsCard() {
                                 value={settings.claimBonusMonths}
                                 onChange={(n) => set("claimBonusMonths", n)}
                             />
+                            <NumberField
+                                id="points-name-pillow"
+                                label="Points for naming a pillow or bolster"
+                                hint={`${formatPoints(settings.namePillow)} per pillow or bolster, once, when the customer saves who it is for in their account. 0 pays none.`}
+                                value={settings.namePillow}
+                                onChange={(n) => set("namePillow", n)}
+                            />
                         </div>
 
                         <MilestonesField

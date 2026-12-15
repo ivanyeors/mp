@@ -17,9 +17,7 @@ export function nameForPillowFor(answer: PillowFor, name: string, ownerName: str
   return own && typed === own ? "" : name;
 }
 
-export function ownBoughtPillows<T extends { resultId: string | null }>(
-  bought: readonly T[],
-  forOthers: ReadonlySet<string>,
-): T[] {
-  return bought.filter((b) => b.resultId === null || !forOthers.has(b.resultId));
+export function sleeperIdOf(data: unknown): string | null {
+  const v = data && typeof data === "object" ? (data as Record<string, unknown>).sleeperId : null;
+  return typeof v === "string" && v ? v : null;
 }

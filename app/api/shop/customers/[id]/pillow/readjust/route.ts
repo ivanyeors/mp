@@ -5,7 +5,7 @@ import { getAdminContext, requireAdmin } from "@/lib/auth/admin";
 import { recordAdminAction } from "@/lib/auth/audit";
 import { lookupPlacementKinds } from "@/lib/bom-sanitizer";
 import { placementRows } from "@/lib/customer-pillow/bought";
-import { reloadCustomerPillow } from "@/lib/customer-pillow/reload";
+import { customerExists, ownSleeper, staffPeopleResponse } from "@/lib/customer-pillow/staff-server";
 import { PILLOW_TEMPLATE_KEYS } from "@/lib/filling-templates/keys";
 import {
   MAX_LAYERS_PER_CELL,
@@ -26,9 +26,8 @@ import { supabaseAdmin } from "@/lib/supabase/server";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
 const ReadjustSchema = z.object({
+  sleeperId: z.string().nullable().optional(),
   size: z.enum(PILLOW_TEMPLATE_KEYS),
   fillingTemplateId: z.number().int().positive().nullable(),
   placements: z
@@ -46,11 +45,6 @@ const ReadjustSchema = z.object({
     )
     .max(SECTIONS.length * SUB_SECTIONS.length * MAX_PIECES_PER_CELL),
 });
-
-async function customerExists(id: string): Promise<boolean> {
-  const { data } = await supabaseAdmin().from("customers").select("id").eq("id", id).maybeSingle();
-  return Boolean(data);
-}
 
 export async function GET() {
   const denied = await requireAdmin("customer-fittings");
@@ -81,7 +75,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   if (!ctx) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   const { id } = await params;
-  if (!UUID.test(id) || !(await customerExists(id))) {
+  const admin = supabaseAdmin();
+  if (!(await customerExists(admin, id))) {
     return NextResponse.json({ error: "Customer not found" }, { status: 404 });
   }
 
@@ -94,7 +89,13 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     return NextResponse.json({ error: "Leave at least one filling in the pillow." }, { status: 400 });
   }
 
-  const admin = supabaseAdmin();
+  let sleeperId: string | null = null;
+  if (parsed.data.sleeperId) {
+    const own = await ownSleeper(admin, id, parsed.data.sleeperId);
+    if (!own.ok) return NextResponse.json({ error: own.error }, { status: own.status });
+    sleeperId = own.sleeper.id;
+  }
+
   const kinds = await lookupPlacementKinds(admin, [...new Set(placements.map((p) => p.itemId))]);
   if (!kinds.ok) return NextResponse.json({ error: kinds.error }, { status: 400 });
   const valid = validatePillowPlacements(placements, kinds.byId);
@@ -111,17 +112,17 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     if (tpl && tpl.role === "filling" && tpl.kind === "pillow") fillingTemplateId = Number(tpl.id);
   }
 
-  const { data: before, error: beforeErr } = await admin
-    .from("customer_pillows")
-    .select("pillow_size, filling_template_id, filling_placements")
-    .eq("customer_id", id)
-    .maybeSingle();
+  const existing = admin.from("customer_pillows").select("pillow_size, filling_template_id, filling_placements").eq("customer_id", id);
+  const { data: before, error: beforeErr } = await (
+    sleeperId === null ? existing.is("sleeper_id", null) : existing.eq("sleeper_id", sleeperId)
+  ).maybeSingle();
   if (beforeErr) return NextResponse.json({ error: beforeErr.message }, { status: 500 });
 
   const rows = pillowPlacementsToRows(placements);
   const { error } = await admin.from("customer_pillows").upsert(
     {
       customer_id: id,
+      sleeper_id: sleeperId,
       pillow_size: size,
       filling_template_id: fillingTemplateId,
       filling_placements: rows,
@@ -129,7 +130,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       linked_by_profile_id: (await actingProfile(ctx.memberId))?.id ?? null,
       linked_at: new Date().toISOString(),
     },
-    { onConflict: "customer_id" },
+    { onConflict: "customer_id,sleeper_id" },
   );
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
 
@@ -146,6 +147,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
         }
       : null,
     after: {
+      sleeper_id: sleeperId,
       pillow_size: size,
       filling_template_id: fillingTemplateId,
       pieces: rows.length,
@@ -154,7 +156,5 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     },
   });
 
-  const loaded = await reloadCustomerPillow(id);
-  if (!loaded.ok) return NextResponse.json({ error: loaded.error }, { status: 500 });
-  return NextResponse.json({ ok: true, pillow: loaded.pillow });
+  return staffPeopleResponse(id, sleeperId);
 }

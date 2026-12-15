@@ -73,9 +73,11 @@ export function ReadjustDialog({
     onSaved,
     catalog,
     onCatalog,
+    personName = null,
 }: {
     customerId: string;
     draftKey: string;
+    personName?: string | null;
     pillow: CustomerPillowView;
     open: boolean;
     onOpenChange: (open: boolean) => void;
@@ -197,7 +199,7 @@ export function ReadjustDialog({
             const res = await fetch(`/api/shop/customers/${customerId}/pillow/readjust`, {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify(body),
+                body: JSON.stringify({ ...body, sleeperId: pillow.sleeper?.id ?? null }),
             });
             const json = await res.json().catch(() => null);
             if (!res.ok || !json?.ok) {
@@ -223,7 +225,7 @@ export function ReadjustDialog({
                 }}
             >
                 <DialogHeader>
-                    <DialogTitle>Re-adjust the pillow</DialogTitle>
+                    <DialogTitle>{personName ? `Re-adjust ${personName}'s pillow` : "Re-adjust the pillow"}</DialogTitle>
                     <DialogDescription>
                         Change the fillings in this customer&apos;s pillow at a Re-adjustment visit: click a section to add or swap
                         pieces, and take one out with its bin (on the x-ray once you click it, or in the insert order) or by

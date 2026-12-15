@@ -35,6 +35,10 @@ import type { ReadjustmentQuote } from "@/lib/readjustment/eligibility";
 import { bookedFeeLine, quoteBadge } from "@/lib/readjustment/format";
 import { loadReadjustmentContext } from "@/lib/readjustment/purchases";
 import { collectLocationOf } from "@/lib/shipping/self-collect";
+import { loadCustomerUnits } from "@/lib/sleepers/load";
+import { readNamePillowEarn } from "@/lib/points/name-pillow";
+import { WhoIsThisForSection } from "@/components/account/who-is-this-for-section";
+import { removeWhoIsThisFor, saveWhoIsThisFor } from "../../who-is-this-for-actions";
 
 export default async function AccountOrderDetailPage({
   params,
@@ -103,10 +107,12 @@ export default async function AccountOrderDetailPage({
   const refundRequestStatus = order.refund_request_status ?? null;
 
   const admin = supabaseAdmin();
-  const [alreadyReturned, settings, points] = await Promise.all([
+  const [alreadyReturned, settings, points, named, nameEarn] = await Promise.all([
     openReturnedQtyByOrder(admin, order.id),
     getSiteSettings(["rma_return_window_days"]),
     readOrderPoints(admin, order).catch(() => null),
+    loadCustomerUnits(admin, customer.id, order.id).catch(() => null),
+    readNamePillowEarn(admin, customer.id, order.id).catch(() => null),
   ]);
   const { discount: couponDiscount, pointsUsed } = splitOrderDiscount(order.discount_amount, order.points_spent);
   const returnWindowDays =
@@ -206,7 +212,8 @@ export default async function AccountOrderDetailPage({
       <section className="rounded-lg border">
         <div className="divide-y">
           {items.map((item) => (
-            <div key={item.id} className="flex gap-4 p-4">
+            <div key={item.id} className="space-y-3 p-4">
+            <div className="flex gap-4">
               <div className="relative h-16 w-16 shrink-0 overflow-hidden rounded-md border bg-muted">
                 {item.image_url ? (
                   <Image
@@ -259,6 +266,14 @@ export default async function AccountOrderDetailPage({
                   {formatOrderPrice(item.total_price, order.currency)}
                 </p>
               </div>
+            </div>
+            <WhoIsThisForSection
+              units={(named?.units ?? []).filter((u) => u.orderItemId === item.id)}
+              people={named?.sleepers ?? []}
+              earn={nameEarn}
+              save={saveWhoIsThisFor}
+              remove={removeWhoIsThisFor}
+            />
             </div>
           ))}
         </div>

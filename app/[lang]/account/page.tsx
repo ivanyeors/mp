@@ -11,7 +11,10 @@ import { OwnFittingsCard } from "@/components/account/fittings-card";
 import { OwnPillowCard } from "@/components/account/pillow-card";
 import { listOwnFittings } from "@/lib/fitting-import/records";
 import type { FittingAnswersView } from "@/lib/fitting-import/view";
-import { loadOwnPillow } from "@/lib/customer-pillow/own";
+import { loadOwnPillows } from "@/lib/customer-pillow/own";
+import { loadCustomerUnits } from "@/lib/sleepers/load";
+import { settleProfile } from "@/lib/sleepers/profile";
+import { UnnamedUnitsNote } from "@/components/account/unnamed-units-note";
 import { isPartnerCustomer, readMilestoneStanding, readPendingOrders, readPointsBalance, readPointsSettings } from "@/lib/points/server";
 import { profilePointsView } from "@/lib/points/settings";
 import { AftercarePreferences } from "./aftercare-preferences";
@@ -50,16 +53,12 @@ async function readOwnPoints(admin: ReturnType<typeof supabaseAdmin>, customerId
   }
 }
 
-async function readOwnPillow(
+function readOwnPillows(
   admin: ReturnType<typeof supabaseAdmin>,
   customerId: string,
   fittings: FittingAnswersView[] | null,
 ) {
-  try {
-    return await loadOwnPillow(admin, customerId, fittings ?? []);
-  } catch {
-    return null;
-  }
+  return settleProfile(loadOwnPillows(admin, customerId, fittings ?? []), loadCustomerUnits(admin, customerId));
 }
 
 export default async function AccountProfilePage({
@@ -82,12 +81,12 @@ export default async function AccountProfilePage({
   const initials = initialsFrom(displayName, email);
   const admin = supabaseAdmin();
   const ownFittings = listOwnFittings(customer.id).catch(() => null);
-  const [aftercare, marketingEmail, points, fittings, pillow] = await Promise.all([
+  const [aftercare, marketingEmail, points, fittings, pillows] = await Promise.all([
     readProfileAftercare(admin, customer.id).catch(() => null),
     readMarketingEmailState(admin, customer.id).catch(() => null),
     readOwnPoints(admin, customer.id),
     ownFittings,
-    ownFittings.then((f) => readOwnPillow(admin, customer.id, f)),
+    ownFittings.then((f) => readOwnPillows(admin, customer.id, f)),
   ]);
 
   return (
@@ -130,7 +129,17 @@ export default async function AccountProfilePage({
         />
       ) : null}
 
-      {pillow ? <OwnPillowCard pillow={pillow} /> : null}
+      {pillows?.unnamed ? (
+        <UnnamedUnitsNote
+          pillows={pillows.unnamed.pillows}
+          bolsters={pillows.unnamed.bolsters}
+          href={withLocale(`/account/orders/${encodeURIComponent(pillows.unnamed.firstOrderNumber)}`, locale)}
+        />
+      ) : null}
+
+      {pillows?.cards.map((card) => (
+        <OwnPillowCard key={card.key} pillow={card.pillow} name={card.name} bolsters={card.bolsters} />
+      ))}
 
       {fittings?.length ? <OwnFittingsCard fittings={fittings} /> : null}
 

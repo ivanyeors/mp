@@ -81,7 +81,8 @@ beforeEach(() => {
     order_items: [],
     orders: [],
     migrated_customers: [],
-    mp_config_responses: [],
+    customer_sleepers: [{ id: "s-robin", customer_id: CUSTOMER, name: "Robin", created_at: "2026-11-10T04:00:00.000Z" }],
+    order_item_sleepers: [],
   };
 });
 
@@ -89,9 +90,9 @@ describe("a pillow bought here", () => {
   it("is not theirs when they said it was for someone else: the one before it stays on record", async () => {
     buyHere("1001", "2026-10-20T04:00:00.000Z");
     buyHere("1002", "2026-11-10T04:00:00.000Z");
-    db.mp_config_responses.push(
-      { id: resultId("1001"), data: { name: "Jamie", pillowFor: "self" } },
-      { id: resultId("1002"), data: { name: "Robin", pillowFor: "other" } },
+    db.order_item_sleepers.push(
+      { order_item_id: "i-1001", unit: 1, sleeper_id: null, removed_at: null },
+      { order_item_id: "i-1002", unit: 1, sleeper_id: "s-robin", removed_at: null },
     );
     const own = await loadOwnPillow(admin(), CUSTOMER, []);
     expect(own?.orderNumber).toBe("MP-1001");
@@ -101,15 +102,15 @@ describe("a pillow bought here", () => {
     buyHere("1001", "2026-10-20T04:00:00.000Z", {
       customization_snapshot: { result_id: "not-a-uuid", product_type: "pillow", filling_placements: [] },
     });
-    const read = await loadCustomerPillow(admin(), CUSTOMER, []);
-    expect(read.ok && read.pillow.ownership).toBe("bought_here");
+    const read = await loadCustomerPillow(admin(), CUSTOMER, [], "staff");
+    expect(read.ok && read.pillows[0].ownership).toBe("bought_here");
   });
 
   it("bought only for someone else says nothing about a pillow of their own", async () => {
     buyHere("1002", "2026-11-10T04:00:00.000Z");
-    db.mp_config_responses.push({ id: resultId("1002"), data: { pillowFor: "other" } });
-    const read = await loadCustomerPillow(admin(), CUSTOMER, []);
-    expect(read.ok && read.pillow).toMatchObject({ source: "none", ownership: null, onProfile: false });
+    db.mp_config_responses = [{ id: resultId("1002"), data: { pillowFor: "other" } }];
+    const read = await loadCustomerPillow(admin(), CUSTOMER, [], "staff");
+    expect(read.ok && read.pillows[0]).toMatchObject({ source: "none", ownership: null, onProfile: false });
   });
 
   it("is drawn as its line froze it, by the name it had, for the order it was built for", async () => {
@@ -133,8 +134,8 @@ describe("a pillow bought here", () => {
 
   it("wins over the fitting, on the Customer page too", async () => {
     buyHere("1001", "2026-10-20T04:00:00.000Z");
-    const read = await loadCustomerPillow(admin(), CUSTOMER, [fitting]);
-    expect(read.ok && read.pillow).toMatchObject({
+    const read = await loadCustomerPillow(admin(), CUSTOMER, [fitting], "staff");
+    expect(read.ok && read.pillows[0]).toMatchObject({
       source: "order",
       template: { id: 57, name: "Type-12 (as built)", keys: ["L", "XL"] },
       order: { orderNumber: "MP-1001", size: "M", templateName: "Type-12 (as built)" },
@@ -147,8 +148,8 @@ describe("a pillow bought here", () => {
   it("is not theirs once returned, and the fitting alone shows nothing on the Profile", async () => {
     buyHere("1001", "2026-10-20T04:00:00.000Z", { returned_quantity: 1 });
     expect(await loadOwnPillow(admin(), CUSTOMER, [fitting])).toBeNull();
-    const read = await loadCustomerPillow(admin(), CUSTOMER, [fitting]);
-    expect(read.ok && read.pillow).toMatchObject({ source: "fitting", ownership: null, onProfile: false });
+    const read = await loadCustomerPillow(admin(), CUSTOMER, [fitting], "staff");
+    expect(read.ok && read.pillows[0]).toMatchObject({ source: "fitting", ownership: null, onProfile: false });
   });
 });
 
@@ -195,8 +196,8 @@ describe("a Staff link", () => {
 
   it("still wins over a pillow bought after it, which the Customer page names", async () => {
     buyHere("1002", "2026-11-03T00:00:00.000Z");
-    const read = await loadCustomerPillow(admin(), CUSTOMER, [fitting]);
-    expect(read.ok && read.pillow).toMatchObject({
+    const read = await loadCustomerPillow(admin(), CUSTOMER, [fitting], "staff");
+    expect(read.ok && read.pillows[0]).toMatchObject({
       source: "linked",
       size: "XL",
       order: { orderNumber: "MP-1002", paidAt: "2026-11-03T00:00:00.000Z" },
@@ -228,8 +229,8 @@ describe("a Re-adjustment (ADR 0042 l)", () => {
   });
 
   it("is drawn from the mix Staff left in the pillow, naming the template it came from", async () => {
-    const read = await loadCustomerPillow(admin(), CUSTOMER, [fitting]);
-    expect(read.ok && read.pillow).toMatchObject({
+    const read = await loadCustomerPillow(admin(), CUSTOMER, [fitting], "staff");
+    expect(read.ok && read.pillows[0]).toMatchObject({
       source: "linked",
       size: "L",
       template: { id: 57, name: "Type-12" },
@@ -238,13 +239,13 @@ describe("a Re-adjustment (ADR 0042 l)", () => {
       ownership: "linked",
       onProfile: true,
     });
-    expect(read.ok && read.pillow.items.map((i) => i.id).sort()).toEqual([67, 69]);
+    expect(read.ok && read.pillows[0].items.map((i) => i.id).sort()).toEqual([67, 69]);
   });
 
   it("wins over a pillow bought before it, and the template as it is now", async () => {
     buyHere("1001", "2026-10-20T04:00:00.000Z");
-    const read = await loadCustomerPillow(admin(), CUSTOMER, [fitting]);
-    expect(read.ok && read.pillow.placements).toEqual(mix);
+    const read = await loadCustomerPillow(admin(), CUSTOMER, [fitting], "staff");
+    expect(read.ok && read.pillows[0].placements).toEqual(mix);
   });
 
   it("shows on their Profile as re-adjusted, on the day it was", async () => {
@@ -262,7 +263,7 @@ describe("a Re-adjustment (ADR 0042 l)", () => {
 
   it("a plain link is not one", async () => {
     db.customer_pillows[0].filling_placements = null;
-    const read = await loadCustomerPillow(admin(), CUSTOMER, [fitting]);
-    expect(read.ok && read.pillow).toMatchObject({ link: { readjusted: false }, placements: [{ item_id: 67 }, { item_id: 68 }] });
+    const read = await loadCustomerPillow(admin(), CUSTOMER, [fitting], "staff");
+    expect(read.ok && read.pillows[0]).toMatchObject({ link: { readjusted: false }, placements: [{ item_id: 67 }, { item_id: 68 }] });
   });
 });
