@@ -16,7 +16,7 @@ const FEE_NAMED = /\{(copy\.)?readjustmentFee\}|re-?adjustment fees?|复调费/i
 const FEE_NEAR_READJUST =
   /\{fee\}|\{\{4\}\}|(?:S\$|SGD\s?|\$)\s?\d|\bfees?\b|\bcharged?\b|\bcosts?\b|\bper (visit|session|adjustment)\b|收费|(?<!免)费用|每次/i;
 const NO_FEE = /nothing is charged|no extra charge|free of charge|at no charge|no (re-?adjustment )?fee|nothing to pay|不收取(任何)?费用|不收取|免费提供/gi;
-const IN_PERSON = /paid in person|现场支付/i;
+const IN_PERSON = /paid in person|paid in store|现场支付|到店支付/i;
 const ONLINE =
   /pay(ing)? online|paid online|pay and book|at checkout|\b(pay|paid|charged?|payable|due)\s+(when|while|on)\s+(you\s+)?book(ing)?\b|\bor when (you )?book(ing)?\b|pay now|在线支付|网上支付|线上支付|结账时|预约时(支付|付款|付费)/i;
 const NOTHING_AT_BOOKING = /nothing is charged when (you )?book(ing)?\b|no charge when (you )?book(ing)?\b|预约时不收取任何费用/gi;

@@ -30,7 +30,7 @@ customers who already paid online keep their paid booking.
   re-adjustment says the amount and that it is paid in person at the visit: the purchase picker
   badge, the booking summary, the submit button (it books, it does not pay), the confirmed page,
   the Google Calendar event the customer is invited to, and My bookings where it lists the visit.
-  Wording: "paid in person at your visit", never "pay now", "pay online" or "pay and book".
+  Wording: "paid in person at your visit" in sentences and "{fee} paid in store" on the short fee badges (owner, 2026-12-15), never "pay now", "pay online" or "pay and book".
 - **Every dollar we take is still an Order (ADR 0024).** **Staff** collect the fee with a
   **Staff order** carrying one Re-adjustment service line (ADR 0048, ADR 0056). The booking is not
   linked to that Order.

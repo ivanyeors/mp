@@ -6,8 +6,8 @@ import type { ReadjustmentQuote } from "@/lib/readjustment/eligibility";
 import { bookedFeeLine, quoteBadge } from "@/lib/readjustment/format";
 
 const LOCALES = [
-  { locale: "en-US", rt: enUS.slides.bookAppointment.readjust, inPerson: "paid in person at your visit" },
-  { locale: "zh-CN", rt: zhCN.slides.bookAppointment.readjust, inPerson: "到店时现场支付" },
+  { locale: "en-US", rt: enUS.slides.bookAppointment.readjust, inStore: "paid in store", inPerson: "paid in person at your visit" },
+  { locale: "zh-CN", rt: zhCN.slides.bookAppointment.readjust, inStore: "到店支付", inPerson: "到店时现场支付" },
 ] as const;
 
 const FEE_QUOTES: ReadjustmentQuote[] = [
@@ -20,24 +20,24 @@ const FEE_QUOTES: ReadjustmentQuote[] = [
 
 const PAY_ONLINE = /pay now|pay online|pay and book|pay \S+ and book|支付 \S+ 并预约|立即支付|在线支付/i;
 
-describe.each(LOCALES)("re-adjustment fee wording, $locale", ({ locale, rt, inPerson }) => {
+describe.each(LOCALES)("re-adjustment fee wording, $locale", ({ locale, rt, inStore, inPerson }) => {
   it.each(FEE_QUOTES.map((q) => [q.complimentary ? "" : q.reason, q] as const))(
-    "a %s fee badge names the fee and says it is paid in person",
+    "a %s fee badge names the fee and says it is paid in store",
     (_reason, quote) => {
       const badge = quoteBadge(quote, rt, locale);
       expect(badge).toContain("SGD 30.00");
-      expect(badge).toContain(inPerson);
+      expect(badge).toContain(inStore);
       expect(badge).not.toMatch(PAY_ONLINE);
     },
   );
 
-  it("the not-listed badge says it is paid in person", () => {
-    expect(rt.badgeFee.replace("{fee}", "SGD 30.00")).toContain(inPerson);
+  it("the not-listed badge says it is paid in store", () => {
+    expect(rt.badgeFee.replace("{fee}", "SGD 30.00")).toBe(`SGD 30.00 ${inStore}`);
   });
 
   it("a complimentary badge mentions no fee", () => {
     const badge = quoteBadge({ complimentary: true, fee: 0, seq: 1, freeUntil: "2026-12-30" }, rt, locale);
-    expect(badge).not.toContain(inPerson);
+    expect(badge).not.toContain(inStore);
     expect(badge).not.toContain("SGD");
   });
 
@@ -54,11 +54,11 @@ describe.each(LOCALES)("re-adjustment fee wording, $locale", ({ locale, rt, inPe
     }
   });
 
-  it("the confirmed line: fee due in person, paid online for an old booking, complimentary otherwise", () => {
+  it("the confirmed line: fee due in store, paid online for an old booking, complimentary otherwise", () => {
     const email = "ada@x.test";
     const due = bookedFeeLine({ complimentary: false, fee_amount: "30.00", fee_order_id: null, email }, rt);
     expect(due).toContain("SGD 30.00");
-    expect(due).toContain(inPerson);
+    expect(due).toBe(`SGD 30.00 ${inStore}`);
     const paid = bookedFeeLine({ complimentary: false, fee_amount: 30, fee_order_id: "ord-1", email }, rt);
     expect(paid).toBe(rt.confirmedPaid.replace("{fee}", "SGD 30.00").replace("{email}", email));
     expect(bookedFeeLine({ complimentary: true, fee_amount: 0, fee_order_id: null, email }, rt)).toBe(rt.confirmedFree);

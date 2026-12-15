@@ -284,7 +284,7 @@ An **Appointment** for post-purchase fitting/adjustment; type inferred from cale
 
 **Re-adjustment**:
 A post-purchase visit to re-tune one purchased pillow (never an **Mbolster**, which needs no re-adjustment and is never charged for one: owner, 2026-12-14; `buildPurchaseList` leaves it out, so it cannot be booked) — booked as a **Re-adjustment appointment** by a signed-in **Customer** against one purchase, recorded as a **Re-adjustment booking**. Costs the Re-adjustment **Service fee** unless it is a **Complimentary re-adjustment**; that fee is paid in person at the visit, taken by **Staff** with a **Staff order**, never online (ADR 0064, 2026-12-15). Booking it is free: the customer is told the amount and that it is paid in person at the visit. One booking re-adjusts one pillow.
-_Avoid_: an anonymous **Appointment** (the pre-ADR-0024 state); "readjust" in UI copy; "pay now", "pay online" or "pay and book" for its fee (say "paid in person at your visit")
+_Avoid_: an anonymous **Appointment** (the pre-ADR-0024 state); "readjust" in UI copy; "pay now", "pay online" or "pay and book" for its fee (say "paid in person at your visit", or "paid in store" on a fee badge)
 
 **Complimentary re-adjustment**:
 A **Re-adjustment** charged nothing. **Premium Mpillow only**; `readjustment_free_visits` (default 1) per unit, while the booking date is within `readjustment_free_window_days` (default 60) of the purchase's `orders.paid_at`, counted in Singapore calendar days with the purchase day as day 0. A booking that is booked, attended or a no-show uses one; one that is cancelled or expired gives it back. Decided server-side by `evaluateReadjustment` (`lib/readjustment/eligibility.ts`).
