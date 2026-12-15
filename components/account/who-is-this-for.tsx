@@ -10,15 +10,12 @@ type Result = { ok: true; points?: number } | { ok: false; error: string };
 export type WhoIsThisForSave = (input: {
   orderItemId: string;
   unit: number;
-  choice: { kind: "me" } | { kind: "person"; sleeperId: string } | { kind: "name"; name: string };
+  choice: { kind: "name"; name: string };
 }) => Promise<Result>;
 
 export type WhoIsThisForRemove = (input: { orderItemId: string; unit: number }) => Promise<Result>;
 
-const NEW = "new";
-const ME = "me";
-
-const keyOf = (choice: Choice | null): string => (choice === null ? "" : choice.sleeperId === null ? ME : choice.sleeperId);
+const textOf = (choice: Choice | null): string => (choice === null ? "" : choice.sleeperId === null ? "Me" : (choice.name ?? ""));
 
 export function WhoIsThisFor({
   orderItemId,
@@ -41,16 +38,14 @@ export function WhoIsThisFor({
   remove: WhoIsThisForRemove;
   earn?: number | null;
 }) {
-  const [editing, setEditing] = useState(saved === null);
-  const [picked, setPicked] = useState(keyOf(saved ?? suggested));
-  const [newName, setNewName] = useState("");
+  const [name, setName] = useState(textOf(saved ?? suggested));
+  const [stored, setStored] = useState(saved ? textOf(saved) : null);
   const [error, setError] = useState<string | null>(null);
   const [earned, setEarned] = useState<number | null>(null);
-  const [paid, setPaid] = useState(false);
-  const offer = paid ? null : earn;
   const [pending, startTransition] = useTransition();
-  const group = `who-${orderItemId}-${unit}`;
-  const which = of > 1 ? ` (${unit} of ${of})` : "";
+  const names = `who-${orderItemId}-${unit}`;
+  const label = of > 1 ? `Who is this for? (${unit} of ${of})` : "Who is this for?";
+  const typed = name.trim();
 
   const run = (call: () => Promise<Result>, after: (result: Extract<Result, { ok: true }>) => void) =>
     startTransition(async () => {
@@ -60,128 +55,69 @@ export function WhoIsThisFor({
       else setError(result.error);
     });
 
-  const onSave = () => {
-    if (!picked) return;
-    const choice =
-      picked === ME
-        ? ({ kind: "me" } as const)
-        : picked === NEW
-          ? ({ kind: "name", name: newName } as const)
-          : ({ kind: "person", sleeperId: picked } as const);
+  const onSave = () =>
     run(
-      () => save({ orderItemId, unit, choice }),
+      () => save({ orderItemId, unit, choice: { kind: "name", name: typed } }),
       (result) => {
-        setEditing(false);
-        setNewName("");
-        if (result.points) {
-          setEarned(result.points);
-          setPaid(true);
-        }
+        setStored(typed);
+        if (result.points) setEarned(result.points);
       },
     );
-  };
 
   const onRemove = () =>
     run(
       () => remove({ orderItemId, unit }),
       () => {
-        setPicked("");
-        setEditing(true);
+        setName("");
+        setStored(null);
         setEarned(null);
       },
     );
 
-  if (saved && !editing) {
-    return (
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border bg-muted/30 px-3 py-2 text-sm" data-unit={unit}>
-        <p>
-          For <span className="font-medium">{saved.sleeperId === null ? "you" : (saved.name ?? "someone else")}</span>
-          {which ? <span className="text-muted-foreground">{which}</span> : null}
-          {earned ? <span className="ml-2 text-xs font-medium text-primary">+{earned.toLocaleString("en-SG")} points</span> : null}
-        </p>
-        <div className="flex gap-1">
-          <Button type="button" variant="ghost" size="sm" disabled={pending} onClick={() => setEditing(true)}>
-            Change
-          </Button>
+  return (
+    <div className="space-y-1.5 text-sm" data-unit={unit}>
+      <div className="flex flex-wrap items-center gap-2">
+        {of > 1 ? (
+          <span aria-hidden className="text-xs text-muted-foreground">
+            {unit} of {of}
+          </span>
+        ) : null}
+        <Input
+          aria-label={label}
+          placeholder="Me, Mum…"
+          maxLength={80}
+          list={names}
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          className="min-w-24 flex-1 bg-background sm:max-w-xs"
+        />
+        <datalist id={names}>
+          <option value="Me" />
+          {people.map((p) => (
+            <option key={p.id} value={p.name} />
+          ))}
+        </datalist>
+        <Button type="button" size="sm" disabled={!typed || pending || typed === stored} onClick={onSave}>
+          Save
+        </Button>
+        {stored !== null ? (
           <Button type="button" variant="ghost" size="sm" disabled={pending} onClick={onRemove}>
             Remove
           </Button>
-        </div>
-        {error ? (
-          <p role="alert" className="w-full text-xs text-destructive">
-            {error}
-          </p>
         ) : null}
       </div>
-    );
-  }
-
-  const options = [{ key: ME, label: "Me" }, ...people.map((p) => ({ key: p.id, label: p.name })), { key: NEW, label: "Someone else" }];
-
-  return (
-    <fieldset className="space-y-3 rounded-md border bg-muted/30 p-3 text-sm" data-unit={unit}>
-      <legend className="sr-only">Who is this for?{which}</legend>
-      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-        <p aria-hidden className="font-medium">
-          Who is this for?{which ? <span className="font-normal text-muted-foreground">{which}</span> : null}
+      {earned ? (
+        <p role="status" className="text-xs font-medium text-primary">
+          +{earned.toLocaleString("en-SG")} points
         </p>
-        {offer ? <p className="text-xs font-medium text-primary">Earn {offer.toLocaleString("en-SG")} points</p> : null}
-      </div>
-      {!saved && suggested ? (
-        <p className="text-xs text-muted-foreground">We filled this in for you. Save to confirm it.</p>
+      ) : earn && stored === null ? (
+        <p className="text-xs text-muted-foreground">Save a name to earn {earn.toLocaleString("en-SG")} points.</p>
       ) : null}
-      <div className="flex flex-wrap gap-2">
-        {options.map((o) => (
-          <label
-            key={o.key}
-            className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-full border bg-background px-3 py-1.5 has-[:checked]:border-primary has-[:checked]:bg-primary/10 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring/50 md:min-h-9"
-          >
-            <input
-              type="radio"
-              name={group}
-              value={o.key}
-              checked={picked === o.key}
-              onChange={() => setPicked(o.key)}
-              className="accent-primary"
-            />
-            <span className="max-w-48 truncate">{o.label}</span>
-          </label>
-        ))}
-      </div>
-      {picked === NEW ? (
-        <Input
-          aria-label="Name or nickname"
-          placeholder="Name or nickname"
-          maxLength={80}
-          value={newName}
-          onChange={(e) => setNewName(e.target.value)}
-          className="max-w-xs bg-background"
-        />
-      ) : null}
-      <div className="flex flex-wrap items-center gap-2">
-        <Button type="button" size="sm" disabled={!picked || pending || (picked === NEW && !newName.trim())} onClick={onSave}>
-          Save
-        </Button>
-        {saved ? (
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            disabled={pending}
-            onClick={() => {
-              setPicked(keyOf(saved));
-              setEditing(false);
-            }}
-          >
-            Cancel
-          </Button>
-        ) : null}
-      </div>
       {error ? (
         <p role="alert" className="text-xs text-destructive">
           {error}
         </p>
       ) : null}
-    </fieldset>
+    </div>
   );
 }

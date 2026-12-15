@@ -37,7 +37,7 @@ import { loadReadjustmentContext } from "@/lib/readjustment/purchases";
 import { collectLocationOf } from "@/lib/shipping/self-collect";
 import { loadCustomerUnits } from "@/lib/sleepers/load";
 import { readNamePillowEarn } from "@/lib/points/name-pillow";
-import { WhoIsThisFor } from "@/components/account/who-is-this-for";
+import { WhoIsThisForSection } from "@/components/account/who-is-this-for-section";
 import { removeWhoIsThisFor, saveWhoIsThisFor } from "../../who-is-this-for-actions";
 
 export default async function AccountOrderDetailPage({
@@ -255,22 +255,13 @@ export default async function AccountOrderDetailPage({
                 </p>
               </div>
             </div>
-            {named?.units
-              .filter((u) => u.orderItemId === item.id)
-              .map((u) => (
-                <WhoIsThisFor
-                  key={u.unit}
-                  orderItemId={u.orderItemId}
-                  unit={u.unit}
-                  of={u.of}
-                  people={named.sleepers}
-                  saved={u.saved}
-                  suggested={u.suggested}
-                  save={saveWhoIsThisFor}
-                  remove={removeWhoIsThisFor}
-                  earn={u.pointsPaid ? null : nameEarn}
-                />
-              ))}
+            <WhoIsThisForSection
+              units={(named?.units ?? []).filter((u) => u.orderItemId === item.id)}
+              people={named?.sleepers ?? []}
+              earn={nameEarn}
+              save={saveWhoIsThisFor}
+              remove={removeWhoIsThisFor}
+            />
             </div>
           ))}
         </div>

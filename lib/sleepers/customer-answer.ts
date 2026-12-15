@@ -40,6 +40,9 @@ export function sleeperName(raw: string): string | null {
 
 const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
+const BUYER_WORDS = new Set(["me", "myself", "mine", "self"]);
+export const meansTheBuyer = (name: string) => BUYER_WORDS.has(name.trim().toLowerCase());
+
 async function heldUnit(admin: SupabaseClient, customerId: string, ref: UnitRef): Promise<AnswerResult | null> {
   const { data: item, error } = await admin
     .from("order_items")
@@ -87,6 +90,7 @@ async function resolvePerson(
   }
   const name = sleeperName(choice.name);
   if (!name) return { ok: false, reason: "bad_name", error: `Enter a name or nickname, up to ${SLEEPER_NAME_MAX} characters.` };
+  if (meansTheBuyer(name)) return { ok: true, sleeperId: null };
   const existing = known.find((s) => sameName(s.name, name));
   if (existing) return { ok: true, sleeperId: existing.id };
   const { data, error } = await admin

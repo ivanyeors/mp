@@ -122,6 +122,14 @@ describe("saveWhoIsThisFor: what it refuses", () => {
     expect(answers()).toEqual([expect.objectContaining({ order_item_id: "i3", unit: 1 })]);
   });
 
+  it("the name Me, in any case, means the buyer and adds no person", async () => {
+    for (const name of ["Me", " me ", "MYSELF"]) {
+      expect(await saveWhoIsThisFor({ orderItemId: "i1", unit: 1, choice: { kind: "name", name } })).toMatchObject({ ok: true });
+    }
+    expect(sleepers()).toEqual([]);
+    expect(answers()).toEqual([expect.objectContaining({ order_item_id: "i1", unit: 1, sleeper_id: null })]);
+  });
+
   it("refuses an empty name, and one of 81 characters", async () => {
     expect(await saveWhoIsThisFor({ orderItemId: "i1", unit: 1, choice: { kind: "name", name: "   " } })).toMatchObject({ ok: false });
     expect(await saveWhoIsThisFor({ orderItemId: "i1", unit: 1, choice: { kind: "name", name: "x".repeat(81) } })).toMatchObject({
