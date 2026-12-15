@@ -99,7 +99,7 @@ export function PointsCard({
       <PointsHero>
         <div className="flex items-start justify-between gap-3">
           <HeroTitle>Points</HeroTitle>
-          <Button asChild size="sm" className="shrink-0 rounded-full bg-white text-blue-950 shadow-none hover:bg-white/90 active:bg-white/80">
+          <Button asChild size="sm" variant="onColor" className="shrink-0 shadow-none">
             <Link href={shopHref}>
               Shop
               <ArrowRight aria-hidden="true" />
