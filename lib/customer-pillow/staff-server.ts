@@ -14,6 +14,8 @@ export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{1
 
 type Fail = { ok: false; status: number; error: string };
 
+export const UNIQUE_VIOLATION = "23505";
+
 const toInt = (v: unknown) => {
   const n = Number(v);
   return Number.isFinite(n) ? n : 0;
@@ -47,30 +49,37 @@ export async function resolvePerson(
   customerId: string,
   pick: PersonPick | undefined,
   actor: AdminContext,
-): Promise<{ ok: true; sleeperId: string | null } | Fail> {
-  if (pick === undefined) return { ok: true, sleeperId: null };
+): Promise<{ ok: true; sleeperId: string | null; created: boolean } | Fail> {
+  if (pick === undefined) return { ok: true, sleeperId: null, created: false };
   const parsed = PersonPick.safeParse(pick);
   if (!parsed.success) return { ok: false, status: 400, error: parsed.error.issues[0]?.message ?? "Choose a name." };
   const value = parsed.data;
   if ("sleeperId" in value) {
-    if (value.sleeperId === null) return { ok: true, sleeperId: null };
+    if (value.sleeperId === null) return { ok: true, sleeperId: null, created: false };
     const own = await ownSleeper(admin, customerId, value.sleeperId);
-    return own.ok ? { ok: true, sleeperId: own.sleeper.id } : own;
+    return own.ok ? { ok: true, sleeperId: own.sleeper.id, created: false } : own;
   }
-  const { data: existing, error: readErr } = await admin
-    .from("customer_sleepers")
-    .select("id, name")
-    .eq("customer_id", customerId);
-  if (readErr) return { ok: false, status: 500, error: readErr.message };
-  const same = ((existing ?? []) as { id: string; name: string }[]).find(
-    (s) => s.name.trim().toLowerCase() === value.newName.toLowerCase(),
-  );
-  if (same) return { ok: true, sleeperId: String(same.id) };
+  const sameName = async (): Promise<{ ok: true; id: string | null } | Fail> => {
+    const { data, error } = await admin.from("customer_sleepers").select("id, name").eq("customer_id", customerId);
+    if (error) return { ok: false, status: 500, error: error.message };
+    const same = ((data ?? []) as { id: string; name: string }[]).find(
+      (s) => s.name.trim().toLowerCase() === value.newName.toLowerCase(),
+    );
+    return { ok: true, id: same ? String(same.id) : null };
+  };
+  const before = await sameName();
+  if (!before.ok) return before;
+  if (before.id) return { ok: true, sleeperId: before.id, created: false };
   const { data: created, error } = await admin
     .from("customer_sleepers")
     .insert({ customer_id: customerId, name: value.newName, created_by: "staff" })
     .select("id, name")
     .single();
+  if (error?.code === UNIQUE_VIOLATION) {
+    const raced = await sameName();
+    if (!raced.ok) return raced;
+    if (raced.id) return { ok: true, sleeperId: raced.id, created: false };
+  }
   if (error || !created) return { ok: false, status: 500, error: error?.message ?? "Could not add the name." };
   await recordAdminAction({
     actor,
@@ -79,23 +88,71 @@ export async function resolvePerson(
     entityId: customerId,
     after: { sleeper_id: created.id, name: created.name },
   });
-  return { ok: true, sleeperId: String(created.id) };
+  return { ok: true, sleeperId: String(created.id), created: true };
 }
+
+export async function dropCreatedSleeper(
+  admin: SupabaseClient,
+  customerId: string,
+  person: { sleeperId: string | null; created: boolean },
+  actor: AdminContext,
+): Promise<void> {
+  if (!person.created || person.sleeperId === null) return;
+  const { error } = await admin.from("customer_sleepers").delete().eq("id", person.sleeperId).eq("customer_id", customerId);
+  if (error) return;
+  await recordAdminAction({
+    actor,
+    action: "customer_sleeper.remove",
+    entityType: "customer",
+    entityId: customerId,
+    before: { sleeper_id: person.sleeperId },
+    after: { reason: "the write it was added for failed" },
+  });
+}
+
+type AnswerRow = { order_item_id: string; unit: number; points_ledger_id?: string | null };
 
 export async function sleeperTies(
   admin: SupabaseClient,
   customerId: string,
   sleeperId: string,
-): Promise<{ ok: true; ties: SleeperTies } | Fail> {
-  const [units, links, fittings] = await Promise.all([
-    admin.from("order_item_sleepers").select("order_item_id, unit").eq("sleeper_id", sleeperId),
+): Promise<{ ok: true; ties: SleeperTies; returned: AnswerRow[]; pointsColumn: boolean } | Fail> {
+  const read = (columns: string) => admin.from("order_item_sleepers").select(columns).eq("sleeper_id", sleeperId);
+  let pointsColumn = true;
+  let answers = await read("order_item_id, unit, points_ledger_id");
+  if (answers.error && /points_ledger_id/.test(answers.error.message)) {
+    pointsColumn = false;
+    answers = await read("order_item_id, unit");
+  }
+  if (answers.error) return { ok: false, status: 500, error: answers.error.message };
+  const rows = ((answers.data ?? []) as unknown as AnswerRow[]).map((r) => ({ ...r, unit: toInt(r.unit) }));
+  const itemIds = [...new Set(rows.map((r) => String(r.order_item_id)))];
+  const [items, links, fittings] = await Promise.all([
+    itemIds.length
+      ? admin.from("order_items").select("id, quantity, returned_quantity").in("id", itemIds)
+      : Promise.resolve({ data: [], error: null }),
     admin.from("customer_pillows").select("customer_id").eq("customer_id", customerId).eq("sleeper_id", sleeperId),
     admin.from("customer_fittings").select("id").eq("customer_id", customerId).eq("sleeper_id", sleeperId),
   ]);
-  for (const r of [units, links, fittings]) if (r.error) return { ok: false, status: 500, error: r.error.message };
+  for (const r of [items, links, fittings]) if (r.error) return { ok: false, status: 500, error: r.error.message };
+  const kept = new Map(
+    ((items.data ?? []) as { id: string; quantity: unknown; returned_quantity: unknown }[]).map((i) => [
+      String(i.id),
+      toInt(i.quantity) - toInt(i.returned_quantity),
+    ]),
+  );
+  const held = rows.filter((r) => r.unit <= (kept.get(String(r.order_item_id)) ?? 0));
+  const returned = rows.filter((r) => r.unit > (kept.get(String(r.order_item_id)) ?? 0));
   return {
     ok: true,
-    ties: { units: (units.data ?? []).length, link: (links.data ?? []).length > 0, fittings: (fittings.data ?? []).length },
+    pointsColumn,
+    returned,
+    ties: {
+      units: held.length,
+      link: (links.data ?? []).length > 0,
+      fittings: (fittings.data ?? []).length,
+      pointsOnReturned: returned.some((r) => r.points_ledger_id != null),
+    },
   };
 }
 

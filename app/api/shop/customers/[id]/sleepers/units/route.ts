@@ -4,7 +4,7 @@ import { z } from "zod";
 import { getAdminContext, requireAdmin } from "@/lib/auth/admin";
 import { recordAdminAction } from "@/lib/auth/audit";
 import { PersonPick } from "@/lib/customer-pillow/staff";
-import { customerExists, resolvePerson, staffPeopleResponse } from "@/lib/customer-pillow/staff-server";
+import { customerExists, dropCreatedSleeper, resolvePerson, staffPeopleResponse } from "@/lib/customer-pillow/staff-server";
 import { supabaseAdmin } from "@/lib/supabase/server";
 
 export const runtime = "nodejs";
@@ -12,7 +12,7 @@ export const dynamic = "force-dynamic";
 
 const UnitSchema = z
   .object({
-    orderItemId: z.string().min(1).max(64),
+    orderItemId: z.guid(),
     unit: z.number().int().min(1),
     person: PersonPick,
   })
@@ -72,7 +72,10 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
     },
     { onConflict: "order_item_id,unit" },
   );
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+  if (error) {
+    await dropCreatedSleeper(admin, id, person, ctx);
+    return NextResponse.json({ error: error.message }, { status: 500 });
+  }
 
   await recordAdminAction({
     actor: ctx,

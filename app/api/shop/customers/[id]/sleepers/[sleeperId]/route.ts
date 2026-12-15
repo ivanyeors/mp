@@ -4,13 +4,15 @@ import { z } from "zod";
 import { getAdminContext, requireAdmin } from "@/lib/auth/admin";
 import { recordAdminAction } from "@/lib/auth/audit";
 import { SleeperName, sleeperRemovalRefusal } from "@/lib/customer-pillow/staff";
-import { customerExists, ownSleeper, sleeperTies, staffPeopleResponse } from "@/lib/customer-pillow/staff-server";
+import { customerExists, ownSleeper, sleeperTies, staffPeopleResponse, UNIQUE_VIOLATION } from "@/lib/customer-pillow/staff-server";
 import { supabaseAdmin } from "@/lib/supabase/server";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const RenameSchema = z.object({ name: SleeperName }).strict();
+
+const FOREIGN_KEY_VIOLATION = "23503";
 
 type Params = { params: Promise<{ id: string; sleeperId: string }> };
 
@@ -38,6 +40,9 @@ export async function PATCH(req: Request, { params }: Params) {
   if (taken) return NextResponse.json({ error: `${name} is already a name on this account.` }, { status: 409 });
 
   const { error } = await admin.from("customer_sleepers").update({ name }).eq("id", own.sleeper.id).eq("customer_id", id);
+  if (error?.code === UNIQUE_VIOLATION) {
+    return NextResponse.json({ error: `${name} is already a name on this account.` }, { status: 409 });
+  }
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
 
   await recordAdminAction({
@@ -68,7 +73,24 @@ export async function DELETE(_req: Request, { params }: Params) {
   const refusal = sleeperRemovalRefusal(own.sleeper.name, tied.ties);
   if (refusal) return NextResponse.json({ error: refusal, ties: tied.ties }, { status: 409 });
 
+  for (const r of tied.returned) {
+    const clearing = admin
+      .from("order_item_sleepers")
+      .delete()
+      .eq("order_item_id", r.order_item_id)
+      .eq("unit", r.unit)
+      .eq("sleeper_id", own.sleeper.id);
+    const { error: clearErr } = await (tied.pointsColumn ? clearing.is("points_ledger_id", null) : clearing);
+    if (clearErr) return NextResponse.json({ error: clearErr.message }, { status: 500 });
+  }
+
   const { error } = await admin.from("customer_sleepers").delete().eq("id", own.sleeper.id).eq("customer_id", id);
+  if (error?.code === FOREIGN_KEY_VIOLATION) {
+    return NextResponse.json(
+      { error: `${own.sleeper.name} is still on record against a pillow or bolster, so the name cannot be removed. Rename it instead.` },
+      { status: 409 },
+    );
+  }
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
 
   await recordAdminAction({
@@ -76,7 +98,11 @@ export async function DELETE(_req: Request, { params }: Params) {
     action: "customer_sleeper.remove",
     entityType: "customer",
     entityId: id,
-    before: { sleeper_id: own.sleeper.id, name: own.sleeper.name },
+    before: {
+      sleeper_id: own.sleeper.id,
+      name: own.sleeper.name,
+      returned_units_cleared: tied.returned.map((r) => ({ order_item_id: r.order_item_id, unit: r.unit })),
+    },
   });
   return staffPeopleResponse(id, null);
 }

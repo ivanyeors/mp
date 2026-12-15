@@ -1,7 +1,8 @@
 import { z } from "zod";
 
 import type { Sleeper } from "./people";
-import type { PillowsOnRecord } from "./view";
+import type { PillowSizeKey } from "./match";
+import type { CustomerPillowView, PillowsOnRecord } from "./view";
 
 export const SLEEPER_NAME_MAX = 80;
 
@@ -47,6 +48,10 @@ export function readjustDraftKey(customerId: string, sleeperId: string | null): 
   return sleeperId === null ? `readjust:${customerId}` : `readjust:${customerId}:${sleeperId}`;
 }
 
+export function reopensDraft(draftKey: string, earlierKeys: readonly string[], hasDraft: (key: string) => boolean): boolean {
+  return hasDraft(draftKey) && !earlierKeys.some((k) => k !== "" && hasDraft(k));
+}
+
 export function unitsFor(units: readonly StaffUnit[], sleeperId: string | null): StaffUnit[] {
   return units.filter((u) => !u.forSomeoneUnnamed && u.sleeperId === sleeperId);
 }
@@ -86,15 +91,39 @@ export function guideFor<F extends { id: string }>(
   customer: { first_name: string | null; last_name: string | null },
   fittings: readonly F[],
   fittingSleepers: Readonly<Record<string, string | null>>,
-): { customer: { first_name: string | null; last_name: string | null }; fittings: F[] } {
+  position = 0,
+): { customer: { first_name: string | null; last_name: string | null }; fittings: F[]; fileTag: string | undefined } {
   const id = sleeper?.id ?? null;
   return {
     customer: sleeper ? { first_name: sleeper.name, last_name: null } : customer,
     fittings: fittings.filter((f) => (fittingSleepers[f.id] ?? null) === id),
+    fileTag: sleeper ? `person-${position + 1}` : undefined,
   };
 }
 
-export type SleeperTies = { units: number; link: boolean; fittings: number };
+export type LinkDialogView = {
+  pillow: CustomerPillowView | null;
+  title: "Link a pillow" | "Change the pillow";
+  readjusted: boolean;
+  unlinkLabel: string | null;
+  size: PillowSizeKey;
+  templateId: number | null;
+};
+
+export function linkDialogView(pillows: readonly CustomerPillowView[], sleeperId: string | null | undefined): LinkDialogView {
+  const pillow = sleeperId === undefined ? null : (pillows.find((p) => (p.sleeper?.id ?? null) === sleeperId) ?? null);
+  return {
+    pillow,
+    title: !pillow || pillow.source === "none" ? "Link a pillow" : "Change the pillow",
+    readjusted: pillow?.link?.readjusted === true,
+    unlinkLabel:
+      pillow?.source === "linked" ? (pillow.order ? "Use the order's" : pillow.fitting ? "Use the fitting's" : "Remove link") : null,
+    size: pillow?.size ?? "M",
+    templateId: pillow?.template?.id ?? null,
+  };
+}
+
+export type SleeperTies = { units: number; link: boolean; fittings: number; pointsOnReturned?: boolean };
 
 export function sleeperRemovalRefusal(name: string, ties: SleeperTies): string | null {
   const parts = [
@@ -102,7 +131,11 @@ export function sleeperRemovalRefusal(name: string, ties: SleeperTies): string |
     ties.link ? "a linked pillow" : null,
     ties.fittings > 0 ? `${ties.fittings} fitting${ties.fittings === 1 ? "" : "s"}` : null,
   ].filter((p): p is string => p !== null);
-  if (parts.length === 0) return null;
+  if (parts.length === 0) {
+    return ties.pointsOnReturned
+      ? `${name} earned points on a pillow or bolster since returned, so the name stays on record. Rename it instead.`
+      : null;
+  }
   const list = parts.length === 1 ? parts[0] : `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}`;
   return `${name} has ${list} on record, so the name cannot be removed. Rename it, or move those to someone else first.`;
 }

@@ -31,9 +31,11 @@ import { pillowGuideOffered } from "@/lib/customer-pillow/sheet";
 import {
     guideFor,
     holderName,
+    linkDialogView,
     personName,
     personOptions,
     readjustDraftKey,
+    reopensDraft,
     sleepersOf,
     unitsFor,
     unnamedUnits,
@@ -107,9 +109,9 @@ export function CustomerPillowCard({
 
     return (
         <>
-            {people.pillows.map((pillow) => {
+            {people.pillows.map((pillow, position) => {
                 const sleeper = pillow.sleeper;
-                const guide = guideFor(sleeper, customer, fittingList, people.fittingSleepers);
+                const guide = guideFor(sleeper, customer, fittingList, people.fittingSleepers, position);
                 return (
                     <PersonPillowCard
                         key={sleeper?.id ?? HOLDER}
@@ -119,6 +121,12 @@ export function CustomerPillowCard({
                         canEdit={canEdit}
                         guideCustomer={guide.customer}
                         guideFittings={guide.fittings}
+                        guideFileTag={guide.fileTag}
+                        pillows={people.pillows}
+                        earlierDraftKeys={people.pillows
+                            .slice(0, position)
+                            .map((p) => readjustDraftKey(customerId, p.sleeper?.id ?? null))
+                            .join("\n")}
                         holder={holder}
                         sleepers={sleepers}
                         units={unitsFor(people.units, sleeper?.id ?? null)}
@@ -196,6 +204,9 @@ function PersonPillowCard({
     canEdit,
     guideCustomer,
     guideFittings,
+    guideFileTag,
+    pillows,
+    earlierDraftKeys,
     holder,
     sleepers,
     units,
@@ -211,6 +222,9 @@ function PersonPillowCard({
     canEdit: boolean;
     guideCustomer: { first_name: string | null; last_name: string | null };
     guideFittings: FittingRecordView[];
+    guideFileTag: string | undefined;
+    pillows: readonly CustomerPillowView[];
+    earlierDraftKeys: string;
     holder: string;
     sleepers: Sleeper[];
     units: StaffUnit[];
@@ -233,11 +247,11 @@ function PersonPillowCard({
     const draftAt = useDraftSavedAt(canReadjust ? draftKey : null);
     const reopened = useRef(false);
     useEffect(() => {
-        if (!canReadjust || reopened.current || !readDraft(draftKey)) return;
+        if (!canReadjust || reopened.current || !reopensDraft(draftKey, earlierDraftKeys.split("\n"), (k) => readDraft(k) !== null)) return;
         reopened.current = true;
         setSession((n) => n + 1);
         setOpen("readjust");
-    }, [canReadjust, draftKey]);
+    }, [canReadjust, draftKey, earlierDraftKeys]);
 
     const canDownload = forCustomer !== null && pillowGuideOffered(pillow);
     const sleeper = pillow.sleeper;
@@ -276,7 +290,7 @@ function PersonPillowCard({
                                 </Button>
                             )}
                             {forCustomer && canDownload && (
-                                <PillowSheetButton pillow={forCustomer} customer={guideCustomer} fittings={guideFittings} />
+                                <PillowSheetButton pillow={forCustomer} customer={guideCustomer} fittings={guideFittings} fileTag={guideFileTag} />
                             )}
                         </div>
                     )}
@@ -312,6 +326,7 @@ function PersonPillowCard({
                     key={`link-${session}`}
                     customerId={customerId}
                     pillow={pillow}
+                    pillows={pillows}
                     holder={holder}
                     sleepers={sleepers}
                     open={open === "link"}
@@ -328,6 +343,7 @@ function PersonPillowCard({
                     customerId={customerId}
                     draftKey={draftKey}
                     pillow={pillow}
+                    personName={title}
                     open
                     onOpenChange={(next) => setOpen(next ? "readjust" : null)}
                     onSaved={(next) => {
@@ -723,9 +739,15 @@ function templateOption(t: MatchableTemplate) {
     );
 }
 
+function choiceSleeperId(choice: string): string | null | undefined {
+    if (choice === SOMEONE_NEW) return undefined;
+    return choice === HOLDER ? null : choice;
+}
+
 function LinkDialog({
     customerId,
-    pillow,
+    pillow: opener,
+    pillows,
     holder,
     sleepers,
     open,
@@ -734,22 +756,32 @@ function LinkDialog({
 }: {
     customerId: string;
     pillow: CustomerPillowView;
+    pillows: readonly CustomerPillowView[];
     holder: string;
     sleepers: Sleeper[];
     open: boolean;
     onOpenChange: (open: boolean) => void;
     onSaved: (next: StaffPeople) => void;
 }) {
-    const [choice, setChoice] = useState<string>(pillow.sleeper?.id ?? HOLDER);
+    const [choice, setChoice] = useState<string>(opener.sleeper?.id ?? HOLDER);
     const [newName, setNewName] = useState("");
-    const [size, setSize] = useState<PillowSizeKey>(pillow.size ?? "M");
-    const [templateId, setTemplateId] = useState<string>(pillow.template ? String(pillow.template.id) : NO_TEMPLATE);
+    const view = linkDialogView(pillows, choiceSleeperId(choice));
+    const [size, setSize] = useState<PillowSizeKey>(view.size);
+    const [templateId, setTemplateId] = useState<string>(view.templateId === null ? NO_TEMPLATE : String(view.templateId));
     const [saving, setSaving] = useState<"link" | "unlink" | null>(null);
     const [error, setError] = useState<string | null>(null);
 
-    const serving = pillow.templates.filter((t) => t.keys.includes(size));
-    const others = pillow.templates.filter((t) => !t.keys.includes(size));
-    const picked = pillow.templates.find((t) => String(t.id) === templateId) ?? null;
+    const templates = opener.templates;
+    const serving = templates.filter((t) => t.keys.includes(size));
+    const others = templates.filter((t) => !t.keys.includes(size));
+    const picked = templates.find((t) => String(t.id) === templateId) ?? null;
+
+    const choose = (next: string) => {
+        const nextView = linkDialogView(pillows, choiceSleeperId(next));
+        setChoice(next);
+        setSize(nextView.size);
+        setTemplateId(nextView.templateId === null ? NO_TEMPLATE : String(nextView.templateId));
+    };
 
     const close = (next: boolean) => {
         if (!saving) onOpenChange(next);
@@ -759,6 +791,7 @@ function LinkDialog({
         setSaving(kind);
         setError(null);
         const url = `/api/shop/customers/${customerId}/pillow`;
+        const target = view.pillow?.sleeper ?? null;
         const done =
             kind === "link"
                 ? await sendPeople(url, "PUT", {
@@ -766,7 +799,7 @@ function LinkDialog({
                       fillingTemplateId: templateId === NO_TEMPLATE ? null : Number(templateId),
                       person: toPick(choice, newName),
                   })
-                : await sendPeople(pillow.sleeper ? `${url}?sleeper=${encodeURIComponent(pillow.sleeper.id)}` : url, "DELETE");
+                : await sendPeople(target ? `${url}?sleeper=${encodeURIComponent(target.id)}` : url, "DELETE");
         setSaving(null);
         if (done.ok) onSaved(done.people);
         else setError(done.error === "Could not save." ? "Could not save the pillow." : done.error);
@@ -776,10 +809,10 @@ function LinkDialog({
         <Dialog open={open} onOpenChange={close}>
             <DialogContent>
                 <DialogHeader>
-                    <DialogTitle>{pillow.source === "none" ? "Link a pillow" : "Change the pillow"}</DialogTitle>
+                    <DialogTitle>{view.title}</DialogTitle>
                     <DialogDescription>
                         The size and Filling Template this person has. It replaces what their order or fitting records on this
-                        page{pillow.link?.readjusted ? ", and the fillings their last re-adjustment left in it" : ""}, shows on the
+                        page{view.readjusted ? ", and the fillings their last re-adjustment left in it" : ""}, shows on the
                         account holder&apos;s Profile too, and changes no Result, order or stock.
                     </DialogDescription>
                 </DialogHeader>
@@ -789,7 +822,7 @@ function LinkDialog({
                         holder={holder}
                         sleepers={sleepers}
                         choice={choice}
-                        onChoice={setChoice}
+                        onChoice={choose}
                         newName={newName}
                         onNewName={setNewName}
                     />
@@ -833,10 +866,10 @@ function LinkDialog({
                     {error && <p className="text-sm text-destructive">{error}</p>}
                 </div>
                 <DialogFooter className="gap-2 sm:justify-between">
-                    {pillow.source === "linked" ? (
+                    {view.unlinkLabel ? (
                         <Button variant="ghost" onClick={() => void send("unlink")} disabled={saving !== null}>
                             {saving === "unlink" && <Loader2 className="mr-1 h-4 w-4 animate-spin" />}
-                            {pillow.order ? "Use the order's" : pillow.fitting ? "Use the fitting's" : "Remove link"}
+                            {view.unlinkLabel}
                         </Button>
                     ) : (
                         <span className="max-sm:hidden" />

@@ -4,15 +4,17 @@ import { buildPillowSheet } from "../sheet";
 import {
   guideFor,
   holderName,
+  linkDialogView,
   personOptions,
   PersonPick,
   readjustDraftKey,
+  reopensDraft,
   sleeperRemovalRefusal,
   unitsFor,
   unnamedUnits,
   type StaffUnit,
 } from "../staff";
-import type { OwnPillowView } from "../view";
+import type { CustomerPillowView, OwnPillowView } from "../view";
 
 const ana = { id: "a", name: "Ana" };
 const ben = { id: "b", name: "Ben" };
@@ -147,5 +149,91 @@ describe("The Pillow guide of a person", () => {
     const s = sheet(null);
     expect(s.customerName).toBe("Jamie Lim");
     expect(s.fitting?.facts).toContainEqual(["Recommended size", "L"]);
+  });
+});
+
+describe("The Link dialog follows the person chosen in Name", () => {
+  const view = (over: Partial<CustomerPillowView>): CustomerPillowView =>
+    ({
+      sleeper: null,
+      source: "none",
+      size: null,
+      template: null,
+      link: null,
+      order: null,
+      fitting: null,
+      match: null,
+      placements: [],
+      items: [],
+      colorOverrides: [],
+      dimensionOverrides: undefined,
+      templates: [],
+      ownership: null,
+      onProfile: false,
+      ...over,
+    }) as CustomerPillowView;
+  const buyer = view({ source: "order", size: "L", order: { orderId: "o", orderNumber: "MP-1", paidAt: "2026-11-01", size: "L", templateName: null } });
+  const mum = view({
+    sleeper: { id: "m", name: "Mum" },
+    source: "linked",
+    size: "S",
+    template: { id: 514, name: "Type-8a", keys: ["S"] },
+    link: { linkedAt: "2026-12-01", linkedBy: "Sophie", readjusted: true },
+  });
+  const ethan = view({ sleeper: { id: "e", name: "Ethan" } });
+  const pillows = [buyer, mum, ethan];
+
+  it("opened on the buyer's card, choosing Mum warns about her re-adjustment and offers her Remove link", () => {
+    expect(linkDialogView(pillows, null)).toMatchObject({ title: "Change the pillow", readjusted: false, unlinkLabel: null, size: "L" });
+    expect(linkDialogView(pillows, "m")).toMatchObject({
+      title: "Change the pillow",
+      readjusted: true,
+      unlinkLabel: "Remove link",
+      size: "S",
+      templateId: 514,
+    });
+  });
+
+  it("choosing someone with nothing, or someone new, is a fresh link", () => {
+    expect(linkDialogView(pillows, "e")).toMatchObject({ title: "Link a pillow", readjusted: false, unlinkLabel: null, size: "M", templateId: null });
+    expect(linkDialogView(pillows, undefined)).toMatchObject({ pillow: null, title: "Link a pillow", readjusted: false, unlinkLabel: null });
+  });
+});
+
+describe("reopensDraft", () => {
+  it("reopens only the first person with a waiting re-adjustment", () => {
+    const drafts = new Set(["readjust:c", "readjust:c:m"]);
+    const has = (k: string) => drafts.has(k);
+    expect(reopensDraft("readjust:c", [], has)).toBe(true);
+    expect(reopensDraft("readjust:c:m", ["readjust:c"], has)).toBe(false);
+    expect(reopensDraft("readjust:c:e", ["readjust:c", "readjust:c:m"], has)).toBe(false);
+    drafts.delete("readjust:c");
+    expect(reopensDraft("readjust:c:m", ["readjust:c"], has)).toBe(true);
+  });
+});
+
+describe("A guide for a name the PDF cannot print", () => {
+  it("prints no name, and the file names still tell two people's guides apart", () => {
+    const own: OwnPillowView = {
+      source: "linked",
+      size: "S",
+      name: "Type-8a",
+      orderNumber: null,
+      date: null,
+      readjusted: false,
+      placements: [],
+      items: [],
+      colorOverrides: [],
+      dimensionOverrides: undefined,
+    };
+    const people = [{ id: "m", name: "妈妈" }, { id: "g", name: "婆婆" }];
+    const sheets = people.map((p, i) => {
+      const g = guideFor(p, { first_name: "Jamie", last_name: "Lim" }, [], {}, i + 1);
+      return buildPillowSheet({ pillow: own, customer: g.customer, fittings: g.fittings, fileTag: g.fileTag, origin: "https://mpillow.com", now: new Date() });
+    });
+    expect(sheets.map((s) => s.customerName)).toEqual([null, null]);
+    expect(sheets.map((s) => s.fileName)).toEqual(["mpillow-guide-person-2.pdf", "mpillow-guide-person-3.pdf"]);
+    const latin = guideFor({ id: "a", name: "Ana" }, { first_name: "Jamie", last_name: "Lim" }, [], {}, 1);
+    expect(buildPillowSheet({ pillow: own, ...latin, origin: "https://mpillow.com", now: new Date() }).fileName).toBe("mpillow-guide-ana.pdf");
   });
 });

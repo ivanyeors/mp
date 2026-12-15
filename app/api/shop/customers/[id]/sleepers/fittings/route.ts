@@ -4,7 +4,7 @@ import { z } from "zod";
 import { getAdminContext, requireAdmin } from "@/lib/auth/admin";
 import { recordAdminAction } from "@/lib/auth/audit";
 import { PersonPick } from "@/lib/customer-pillow/staff";
-import { customerExists, resolvePerson, staffPeopleResponse } from "@/lib/customer-pillow/staff-server";
+import { customerExists, dropCreatedSleeper, resolvePerson, staffPeopleResponse } from "@/lib/customer-pillow/staff-server";
 import { supabaseAdmin } from "@/lib/supabase/server";
 
 export const runtime = "nodejs";
@@ -42,7 +42,10 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
     .update({ sleeper_id: person.sleeperId })
     .eq("id", parsed.data.fittingId)
     .eq("customer_id", id);
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+  if (error) {
+    await dropCreatedSleeper(admin, id, person, ctx);
+    return NextResponse.json({ error: error.message }, { status: 500 });
+  }
 
   await recordAdminAction({
     actor: ctx,

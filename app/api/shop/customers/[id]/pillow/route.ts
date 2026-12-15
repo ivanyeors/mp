@@ -4,7 +4,7 @@ import { z } from "zod";
 import { getAdminContext, requireAdmin } from "@/lib/auth/admin";
 import { recordAdminAction } from "@/lib/auth/audit";
 import { PersonPick } from "@/lib/customer-pillow/staff";
-import { customerExists, ownSleeper, staffPeopleResponse, resolvePerson } from "@/lib/customer-pillow/staff-server";
+import { customerExists, dropCreatedSleeper, ownSleeper, resolvePerson, staffPeopleResponse } from "@/lib/customer-pillow/staff-server";
 import { PILLOW_TEMPLATE_KEYS } from "@/lib/filling-templates/keys";
 import { actingProfile } from "@/lib/staff/working-as";
 import { supabaseAdmin } from "@/lib/supabase/server";
@@ -69,7 +69,10 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
     },
     { onConflict: "customer_id,sleeper_id" },
   );
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+  if (error) {
+    await dropCreatedSleeper(admin, id, person, ctx);
+    return NextResponse.json({ error: error.message }, { status: 500 });
+  }
 
   await recordAdminAction({
     actor: ctx,

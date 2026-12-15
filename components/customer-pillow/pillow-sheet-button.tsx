@@ -17,17 +17,19 @@ export function PillowSheetButton({
     pillow,
     customer,
     fittings,
+    fileTag,
 }: {
     pillow: OwnPillowView;
     customer: { first_name: string | null; last_name: string | null };
     fittings: readonly FittingAnswersView[];
+    fileTag?: string;
 }) {
     const [making, setMaking] = useState(false);
 
     const make = async () => {
         setMaking(true);
         try {
-            const sheet = buildPillowSheet({ pillow, customer, fittings, origin: getClientSiteOrigin(), now: new Date() });
+            const sheet = buildPillowSheet({ pillow, customer, fittings, fileTag, origin: getClientSiteOrigin(), now: new Date() });
             const { capturePillowArt, downloadPillowSheet } = await import("./pillow-sheet-download");
             const art = await capturePillowArt(SHEET_ART_BACKGROUND);
             await downloadPillowSheet(sheet, art);

@@ -220,3 +220,112 @@ describe("Rename and remove a name", () => {
     expect((await sleeperRoute.DELETE(json("DELETE"), sleeperParams(STRANGER))).status).toBe(404);
   });
 });
+
+describe("Removing a name with only returned units", () => {
+  const answer = (unit: number, extra: Record<string, unknown> = {}) => ({
+    order_item_id: LINE,
+    unit,
+    sleeper_id: ANA,
+    answered_by: "customer",
+    removed_at: null,
+    ...extra,
+  });
+
+  it("does not count a returned unit, and clears its answer before removing the name", async () => {
+    h.db.tables.order_items[0].returned_quantity = 1;
+    h.db.tables.order_item_sleepers.push(answer(2, { points_ledger_id: null }));
+    const res = await sleeperRoute.DELETE(json("DELETE"), sleeperParams(ANA));
+    expect(res.status).toBe(200);
+    expect(h.db.tables.order_item_sleepers).toEqual([]);
+    expect(h.db.tables.customer_sleepers.some((s) => s.id === ANA)).toBe(false);
+    expect(h.audit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: "customer_sleeper.remove",
+        before: expect.objectContaining({ returned_units_cleared: [{ order_item_id: LINE, unit: 2 }] }),
+      }),
+    );
+  });
+
+  it("still counts a unit held alongside a returned one", async () => {
+    h.db.tables.order_items[0].returned_quantity = 1;
+    h.db.tables.order_item_sleepers.push(answer(1), answer(2));
+    const res = await sleeperRoute.DELETE(json("DELETE"), sleeperParams(ANA));
+    expect(res.status).toBe(409);
+    expect((await res.json()).error).toMatch(/^Ana has 1 pillow or bolster bought on record/);
+    expect(h.db.tables.order_item_sleepers).toHaveLength(2);
+  });
+
+  it("keeps refusing, in plain words, when a returned unit earned points", async () => {
+    h.db.tables.order_items[0].returned_quantity = 2;
+    h.db.tables.order_item_sleepers.push(answer(2, { points_ledger_id: "ledger-1" }));
+    const res = await sleeperRoute.DELETE(json("DELETE"), sleeperParams(ANA));
+    expect(res.status).toBe(409);
+    expect((await res.json()).error).toBe(
+      "Ana earned points on a pillow or bolster since returned, so the name stays on record. Rename it instead.",
+    );
+    expect(h.db.tables.order_item_sleepers).toHaveLength(1);
+    expect(h.db.tables.customer_sleepers.some((s) => s.id === ANA)).toBe(true);
+  });
+
+  it("works where the points column does not exist yet", async () => {
+    h.db.onSelect = (table, columns) =>
+      table === "order_item_sleepers" && columns.includes("points_ledger_id")
+        ? { message: "column order_item_sleepers.points_ledger_id does not exist", code: "42703" }
+        : undefined;
+    h.db.tables.order_items[0].returned_quantity = 1;
+    h.db.tables.order_item_sleepers.push(answer(2));
+    expect((await sleeperRoute.DELETE(json("DELETE"), sleeperParams(ANA))).status).toBe(200);
+    expect(h.db.tables.order_item_sleepers).toEqual([]);
+  });
+});
+
+describe("Races and failed writes", () => {
+  it("Someone new reuses a name another request added a moment before", async () => {
+    let raced = false;
+    h.db.before = (op, table) => {
+      if (op === "insert" && table === "customer_sleepers" && !raced) {
+        raced = true;
+        h.db.tables.customer_sleepers.push({ id: "99999999-9999-4999-8999-999999999999", customer_id: CUSTOMER, name: "Mei" });
+      }
+    };
+    const res = await pillowRoute.PUT(json("PUT", { size: "S", fillingTemplateId: null, person: { newName: "mei" } }), customerParams);
+    expect(res.status).toBe(200);
+    expect(h.db.tables.customer_sleepers.filter((s) => String(s.name).toLowerCase() === "mei")).toHaveLength(1);
+    expect(links().find((l) => l.sleeper_id === "99999999-9999-4999-8999-999999999999")).toBeTruthy();
+  });
+
+  it("a rename that loses the race to the same name is a 409, not a 500", async () => {
+    h.db.before = (op, table) => {
+      if (op === "update" && table === "customer_sleepers") h.db.tables.customer_sleepers.push({ id: "x", customer_id: CUSTOMER, name: "Anna" });
+    };
+    const res = await sleeperRoute.PATCH(json("PATCH", { name: "Anna" }), sleeperParams(ANA));
+    expect(res.status).toBe(409);
+    expect((await res.json()).error).toBe("Anna is already a name on this account.");
+  });
+
+  it("removes a name it just added when the link it was for fails", async () => {
+    h.db.before = (op, table) => (op === "upsert" && table === "customer_pillows" ? { message: "boom" } : undefined);
+    const res = await pillowRoute.PUT(json("PUT", { size: "S", fillingTemplateId: null, person: { newName: "Mei" } }), customerParams);
+    expect(res.status).toBe(500);
+    expect(h.db.tables.customer_sleepers.some((s) => s.name === "Mei")).toBe(false);
+  });
+
+  it("removes a name it just added when the unit's answer fails, and keeps a name that was already there", async () => {
+    h.db.before = (op, table) => (op === "upsert" && table === "order_item_sleepers" ? { message: "boom" } : undefined);
+    expect((await unitsRoute.PUT(json("PUT", { orderItemId: LINE, unit: 1, person: { newName: "Mei" } }), customerParams)).status).toBe(500);
+    expect(h.db.tables.customer_sleepers.some((s) => s.name === "Mei")).toBe(false);
+    expect((await unitsRoute.PUT(json("PUT", { orderItemId: LINE, unit: 1, person: { sleeperId: ANA } }), customerParams)).status).toBe(500);
+    expect(h.db.tables.customer_sleepers.some((s) => s.id === ANA)).toBe(true);
+  });
+
+  it("removes a name it just added when the fitting's assignment fails", async () => {
+    h.db.before = (op, table) => (op === "update" && table === "customer_fittings" ? { message: "boom" } : undefined);
+    expect((await fittingsRoute.PUT(json("PUT", { fittingId: FITTING, person: { newName: "Mei" } }), customerParams)).status).toBe(500);
+    expect(h.db.tables.customer_sleepers.some((s) => s.name === "Mei")).toBe(false);
+  });
+
+  it("answers 400 for an order line id that is not one", async () => {
+    const res = await unitsRoute.PUT(json("PUT", { orderItemId: "nope'; drop", unit: 1, person: { sleeperId: ANA } }), customerParams);
+    expect(res.status).toBe(400);
+  });
+});

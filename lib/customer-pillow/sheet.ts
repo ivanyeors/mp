@@ -34,6 +34,7 @@ export type PillowSheetInput = {
   pillow: OwnPillowView;
   customer: { first_name: string | null; last_name: string | null };
   fittings: readonly FittingAnswersView[];
+  fileTag?: string;
   origin: string;
   now: Date;
 };
@@ -101,16 +102,18 @@ function latestFitting(fittings: readonly FittingAnswersView[]): PillowSheet["fi
   return null;
 }
 
-function fileSlug(name: string | null): string {
-  const slug = (name ?? "")
-    .toLowerCase()
-    .normalize("NFKD")
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "");
+function fileSlug(name: string | null, fileTag: string | undefined): string {
+  const slugOf = (s: string | null | undefined) =>
+    (s ?? "")
+      .toLowerCase()
+      .normalize("NFKD")
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "");
+  const slug = slugOf(name) || slugOf(fileTag);
   return slug ? `mpillow-guide-${slug}.pdf` : "mpillow-guide.pdf";
 }
 
-export function buildPillowSheet({ pillow, customer, fittings, origin, now }: PillowSheetInput): PillowSheet {
+export function buildPillowSheet({ pillow, customer, fittings, fileTag, origin, now }: PillowSheetInput): PillowSheet {
   const placements = rowsToPillowPlacements(pillow.placements);
   const items = new Map(pillow.items.map((i) => [i.id, i]));
   const describe = (itemId: number) => {
@@ -119,13 +122,14 @@ export function buildPillowSheet({ pillow, customer, fittings, origin, now }: Pi
     return { label: fillingLabel(item), color: colorFor(fillingDescriptor(item), pillow.colorOverrides) };
   };
   const fullName = [customer.first_name, customer.last_name].map((s) => s?.trim()).filter(Boolean).join(" ");
-  // ponytail: the PDF embeds Figtree's Latin subset only, so a name in another script is left off
-  // rather than printed as empty boxes; register a Noto Sans SC fallback font to print it.
+  // ponytail: the PDF embeds Figtree's Latin subset only, so a name in another script (the account
+  // holder's or a Sleeper's, such as 妈妈) is not printed and the file falls back to fileTag; upgrade
+  // path: embed a CJK font (Noto Sans SC) as a fallback and print it.
   const customerName = PRINTABLE.test(fullName) ? fullName : null;
   const site = origin.replace(/\/$/, "");
   const host = new URL(site).host.replace(/^www\./, "");
   return {
-    fileName: fileSlug(customerName),
+    fileName: fileSlug(customerName, fileTag),
     customerName,
     preparedOn: longDate(now),
     pillowName: pillow.name ?? "Custom mix",
