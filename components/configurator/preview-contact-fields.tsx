@@ -6,6 +6,7 @@ import { CheckoutCodeField } from "@/components/shop/checkout-code-field";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { MobileInput } from "@/components/ui/mobile-input";
 import {
   Select,
   SelectContent,
@@ -130,11 +131,8 @@ export function PreviewContactFields({
         </div>
         <div className="space-y-2">
           <Label htmlFor="hold-phone">Mobile</Label>
-          <Input
+          <MobileInput
             id="hold-phone"
-            type="tel"
-            autoComplete="tel"
-            inputMode="tel"
             value={values.phone}
             onChange={(e) => onChange({ phone: e.target.value })}
             placeholder="8780 5311 or +65…"

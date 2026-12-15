@@ -43,8 +43,11 @@ What they mean in the code:
   it is (ignoring case), or create one with no login, ticked or not
   (`lib/crm/customisation-customer.ts`). One created this way who has bought nothing is a
   *Lead*. It never fails the save, the hold or the request.
-- **(b) A Customer found by the email is never changed by it.** Not their name, not their
-  mobile. A Customer who has bought before and starts another customisation may be measuring
+- **(b) A Customer found by the email keeps their name, and a mobile they already have.** The
+  one thing the email's save may write is a mobile onto a Customer who has none (owner,
+  2026-12-15): the first question creates the Customer from the email alone, so the mobile typed
+  on the contact step otherwise reached only the Result and Customers showed none
+  (`fillEmptyMobile`). A mobile on file is never replaced. A Customer who has bought before and starts another customisation may be measuring
   someone they are with, so the Result's name is not theirs to take. Their **Lifecycle stage**
   stays what their purchases make it: a new Draft never moves anyone back to *Lead*. A Customer
   created here takes the name and mobile given with the email, the whole name in `first_name`,
@@ -75,9 +78,9 @@ What they mean in the code:
 - **A Customer per Result**, even when the email is already known. Rejected by decision 1: one
   person, one Customer, as the fitting import decided (ADR 0042 c).
 - **Fill the found Customer's name and mobile from the Result** (ADR 0042 c fills a null name or
-  mobile). Rejected for the customer's own saves by decision 1: the Result may be for someone
-  else, and an unsigned guest save should change no one's record. Kept for Staff, mobile only,
-  where a person confirms who it is.
+  mobile). The name is rejected for the customer's own saves by decision 1: the Result may be for
+  someone else. The mobile was rejected with it, then allowed on 2026-12-15 for an empty mobile
+  only, as for Staff: it is the contact number given with that email, not the measured person's.
 - **A phone-only Customer** for the studio Drafts with a mobile and no email. Rejected by
   decision 2; `customers.email` stays required.
 - **A new consent source for Staff** (`staff_entry`). Not needed: it is the customisation's own

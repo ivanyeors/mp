@@ -34,6 +34,17 @@ export const findOrCreateCustomerId: FindOrCreateCustomerId = async (email, fiel
   }
 };
 
+export async function fillEmptyMobile(
+  admin: SupabaseClient,
+  customerId: string,
+  phone: string | null | undefined,
+): Promise<void> {
+  const mobile = phone?.trim();
+  if (!mobile) return;
+  const { error } = await admin.from("customers").update({ phone: mobile }).eq("id", customerId).is("phone", null);
+  if (error) console.error("[customisation] mobile not recorded:", error.message);
+}
+
 export async function customerForCustomisation(
   admin: SupabaseClient,
   contact: CustomisationContact,
@@ -49,6 +60,7 @@ export async function customerForCustomisation(
     console.error("[customisation] customer not recorded:", e instanceof Error ? e.message : e);
     return null;
   }
+  await fillEmptyMobile(admin, customerId, contact.phone);
   await recordBoxConsent(admin, customerId, ticked, "customisation");
   return customerId;
 }
