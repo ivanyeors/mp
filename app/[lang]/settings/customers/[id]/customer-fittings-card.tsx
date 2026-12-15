@@ -1,23 +1,42 @@
 "use client";
 
 import { useState } from "react";
-import { ExternalLink, FileText, ImageOff } from "lucide-react";
-import { Card, CardContent } from "@/components/ui/card";
+import Image from "next/image";
+import { useRouter } from "next/navigation";
+import { ExternalLink, FileText, ImageOff, Loader2, Pencil, Plus, Ruler, Trash2 } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { FittingHistory } from "@/components/fittings/fitting-history";
 import { formatAdminDateTimeMY } from "@/lib/format/admin-date";
 import {
     DRIVE_SLOT_LABELS,
     driveFileUrl,
     fittingFileSrc,
+    fittingPhotoSrc,
     type FittingFileView,
     type FittingRecordView,
 } from "@/lib/fitting-import/view";
 
+import { STAFF_FITTING_PHOTO_LABELS, type StaffFittingPhotoView } from "@/lib/fitting-import/staff-fitting";
+import { StaffFittingDialog } from "./staff-fitting-dialog";
+
 export type CustomerFittingsResult = FittingRecordView[] | null;
 
-export function CustomerFittingsCard({ customerId, fittings }: { customerId: string; fittings: CustomerFittingsResult | undefined }) {
+export function CustomerFittingsCard({
+    customerId,
+    fittings,
+    canFit,
+}: {
+    customerId: string;
+    fittings: CustomerFittingsResult | undefined;
+    canFit: boolean;
+}) {
+    const [dialog, setDialog] = useState<{ session: number; fitting: FittingRecordView | null } | null>(null);
+    const [removing, setRemoving] = useState<FittingRecordView | null>(null);
+    const open = (fitting: FittingRecordView | null) => setDialog((d) => ({ session: (d?.session ?? 0) + 1, fitting }));
+
     if (fittings === undefined) return null;
     if (fittings === null) {
         return (
@@ -26,22 +45,212 @@ export function CustomerFittingsCard({ customerId, fittings }: { customerId: str
             </Card>
         );
     }
-    if (fittings.length === 0) return null;
+    if (fittings.length === 0 && !canFit) return null;
+
+    const add = canFit ? (
+        <Button variant="outline" size="sm" onClick={() => open(null)}>
+            <Plus className="mr-1.5 h-4 w-4" aria-hidden />
+            Add fitting
+        </Button>
+    ) : null;
+    const imported = fittings.filter((f) => f.source === "google_form").length;
+    const recorded = fittings.length - imported;
+
     return (
-        <FittingHistory
-            fittings={fittings}
-            formatDate={formatAdminDateTimeMY}
-            description={
-                <>
-                    {fittings.length === 1 ? "One in-store fitting" : `${fittings.length} in-store fittings`} from the
-                    fitting form. Measurements are in inches, as recorded
-                    {fittings.length > 1 ? ", with what each was at the visit before when it changed" : ""}. The
-                    customer sees the same on their Profile, without the photos.
-                </>
+        <>
+            {fittings.length === 0 ? (
+                <Card data-section="fittings">
+                    <CardHeader className="pb-3">
+                        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+                            <CardTitle className="text-base flex items-center gap-2">
+                                <Ruler className="h-4 w-4" aria-hidden />
+                                Fitting
+                            </CardTitle>
+                            {add}
+                        </div>
+                        <CardDescription>
+                            No fitting on record. Add their measurements, answers and photos to keep them here.
+                        </CardDescription>
+                    </CardHeader>
+                </Card>
+            ) : (
+                <FittingHistory
+                    fittings={fittings}
+                    formatDate={formatAdminDateTimeMY}
+                    action={add}
+                    title="Fitting"
+                    description={
+                        <>
+                            {fittings.length === 1 ? "One fitting" : `${fittings.length} fittings`}
+                            {recorded === 0 ? " from the fitting form" : imported === 0 ? " recorded by Staff" : `, ${imported} from the fitting form and ${recorded} recorded by Staff`}
+                            . Measurements are in inches
+                            {fittings.length > 1 ? ", with what each was at the visit before when it changed" : ""}. The
+                            customer sees the same on their Profile, without the photos.
+                        </>
+                    }
+                    media={(f) =>
+                        f.source === "staff" ? (
+                            <StaffPhotos customerId={customerId} fitting={f} />
+                        ) : f.files.length > 0 ? (
+                            <Photos customerId={customerId} fitting={f} />
+                        ) : null
+                    }
+                    footer={(f) =>
+                        f.source === "staff" ? (
+                            <RecordedHere fitting={f} canFit={canFit} onEdit={() => open(f)} onRemove={() => setRemoving(f)} />
+                        ) : (
+                            <OnTheForm fitting={f} />
+                        )
+                    }
+                />
+            )}
+            {canFit && dialog && (
+                <StaffFittingDialog
+                    key={dialog.session}
+                    customerId={customerId}
+                    fitting={dialog.fitting}
+                    open
+                    onOpenChange={(next) => !next && setDialog(null)}
+                />
+            )}
+            {canFit && removing && (
+                <RemoveFittingDialog customerId={customerId} fitting={removing} onClose={() => setRemoving(null)} />
+            )}
+        </>
+    );
+}
+
+function RecordedHere({
+    fitting,
+    canFit,
+    onEdit,
+    onRemove,
+}: {
+    fitting: FittingRecordView;
+    canFit: boolean;
+    onEdit: () => void;
+    onRemove: () => void;
+}) {
+    return (
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+            <Badge variant="outline" className="font-normal">
+                Recorded by Staff on {formatAdminDateTimeMY(fitting.importedAt)}
+            </Badge>
+            {canFit && (
+                <div className="flex gap-2">
+                    <Button variant="outline" size="sm" onClick={onEdit}>
+                        <Pencil className="mr-1.5 h-4 w-4" aria-hidden />
+                        Edit
+                    </Button>
+                    <Button variant="ghost" size="sm" onClick={onRemove}>
+                        <Trash2 className="mr-1.5 h-4 w-4" aria-hidden />
+                        Remove
+                    </Button>
+                </div>
+            )}
+        </div>
+    );
+}
+
+function RemoveFittingDialog({ customerId, fitting, onClose }: { customerId: string; fitting: FittingRecordView; onClose: () => void }) {
+    const router = useRouter();
+    const [busy, setBusy] = useState(false);
+    const [error, setError] = useState<string | null>(null);
+    const remove = async () => {
+        setBusy(true);
+        setError(null);
+        try {
+            const res = await fetch(`/api/settings/customers/${customerId}/fittings/${fitting.id}`, { method: "DELETE" });
+            const json = await res.json().catch(() => null);
+            if (!res.ok || !json?.ok) {
+                setError(json?.error ?? "Could not remove the fitting.");
+                return;
             }
-            media={(f) => (f.files.length > 0 ? <Photos customerId={customerId} fitting={f} /> : null)}
-            footer={(f) => <OnTheForm fitting={f} />}
-        />
+            router.refresh();
+            onClose();
+        } catch {
+            setError("Could not remove the fitting.");
+        } finally {
+            setBusy(false);
+        }
+    };
+    return (
+        <Dialog open onOpenChange={(next) => !next && !busy && onClose()}>
+            <DialogContent>
+                <DialogHeader>
+                    <DialogTitle>Remove this fitting?</DialogTitle>
+                    <DialogDescription>
+                        The fitting of {formatAdminDateTimeMY(fitting.fittedAt)}, its answers and its photos are removed from
+                        this page and from the customer&apos;s Profile. This cannot be undone.
+                    </DialogDescription>
+                </DialogHeader>
+                {error && (
+                    <p role="alert" className="text-sm text-destructive">
+                        {error}
+                    </p>
+                )}
+                <DialogFooter>
+                    <Button variant="outline" onClick={onClose} disabled={busy}>
+                        Cancel
+                    </Button>
+                    <Button variant="destructive" onClick={() => void remove()} disabled={busy}>
+                        {busy && <Loader2 className="mr-1 h-4 w-4 animate-spin" />}
+                        Remove fitting
+                    </Button>
+                </DialogFooter>
+            </DialogContent>
+        </Dialog>
+    );
+}
+
+function StaffPhotos({ customerId, fitting }: { customerId: string; fitting: FittingRecordView }) {
+    const [shown, setShown] = useState<StaffFittingPhotoView | null>(null);
+    if (fitting.photos.length === 0) return null;
+    return (
+        <div className="space-y-2">
+            <p className="text-xs text-muted-foreground">Photos</p>
+            <ul className="grid grid-cols-2 gap-3 @md:grid-cols-3">
+                {fitting.photos.map((view) => (
+                    <li key={view}>
+                        <button type="button" onClick={() => setShown(view)} className="group block w-full space-y-1 text-left">
+                            <span className="relative block aspect-[4/3] overflow-hidden rounded-md border bg-muted">
+                                <Image
+                                    src={fittingPhotoSrc(customerId, fitting.id, view)}
+                                    alt={STAFF_FITTING_PHOTO_LABELS[view]}
+                                    fill
+                                    unoptimized
+                                    sizes="240px"
+                                    className="object-cover transition-transform group-hover:scale-[1.02]"
+                                />
+                            </span>
+                            <span className="block text-xs text-muted-foreground">{STAFF_FITTING_PHOTO_LABELS[view]}</span>
+                        </button>
+                    </li>
+                ))}
+            </ul>
+            <Dialog open={shown !== null} onOpenChange={(o) => !o && setShown(null)}>
+                <DialogContent className="sm:max-w-3xl">
+                    {shown && (
+                        <>
+                            <DialogHeader>
+                                <DialogTitle>{STAFF_FITTING_PHOTO_LABELS[shown]}</DialogTitle>
+                                <DialogDescription>{formatAdminDateTimeMY(fitting.fittedAt)}</DialogDescription>
+                            </DialogHeader>
+                            <div className="relative h-[70vh] overflow-hidden rounded-md bg-muted">
+                                <Image
+                                    src={fittingPhotoSrc(customerId, fitting.id, shown)}
+                                    alt={STAFF_FITTING_PHOTO_LABELS[shown]}
+                                    fill
+                                    unoptimized
+                                    sizes="768px"
+                                    className="object-contain"
+                                />
+                            </div>
+                        </>
+                    )}
+                </DialogContent>
+            </Dialog>
+        </div>
     );
 }
 
