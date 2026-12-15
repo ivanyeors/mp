@@ -24,6 +24,9 @@ describe("Profile → Points (PRD-loyalty-points slice 02)", () => {
   it("leads with the balance as one number and what it is worth, with the way to the shop", () => {
     expect(text(layer(html, "points-hero"))).toMatch(/^[^P]*PointsShop2,130 pointsWorth S\$21\.30 off shop orders/);
     expect(html).toContain('href="/en-sg/shop"');
+    const shopLink = html.match(/<a[^>]*href="\/en-sg\/shop"[^>]*>/)?.[0] ?? "";
+    expect(shopLink).toContain("btn-on-color");
+    expect(shopLink).not.toMatch(/btn-brand(?!-)/);
     expect(html).toMatch(/<section[^>]*data-typography-scope="app"/);
     expect(alwaysShown(html)).not.toMatch(/\. /);
   });
