@@ -44,13 +44,8 @@ export async function POST(req: Request) {
   if (!resolved) return NextResponse.json({ error: "Purchase not found" }, { status: 404 });
   const { target } = resolved;
   const { quote } = target;
-  if (!isFreeVisit(quote)) {
-    return NextResponse.json(
-      { error: "This visit isn't complimentary", code: "not_complimentary", quote },
-      { status: 409 },
-    );
-  }
   const seq = quote.complimentary ? quote.seq : null;
+  const feeAmount = isFreeVisit(quote) ? 0 : quote.fee;
   const recordConsent = () => recordBoxConsent(admin, customer.id, body.marketing_email === true, "appointment");
 
   try {
@@ -66,7 +61,8 @@ export async function POST(req: Request) {
         ...purchaseColumns(target),
         complimentary: quote.complimentary,
         complimentary_seq: seq,
-        fee_amount: 0,
+        fee_amount: feeAmount,
+        fee_order_id: null,
         location_id: slot.location.id,
         location_name: slot.location.name,
         start_at: slot.startIso,
@@ -100,7 +96,14 @@ export async function POST(req: Request) {
         appointmentType: "readjustment",
         settings,
         notes: [
-          ...bookingNotes(target, quote.complimentary ? { kind: "complimentary" } : { kind: "no_fee" }),
+          ...bookingNotes(
+            target,
+            quote.complimentary
+              ? { kind: "complimentary" }
+              : feeAmount > 0
+                ? { kind: "fee_due", amount: feeAmount }
+                : { kind: "no_fee" },
+          ),
           ...languagePreferenceNotes(body.language_preference),
         ],
         readjustmentBookingId: booking.id,
@@ -120,7 +123,7 @@ export async function POST(req: Request) {
           e instanceof Error ? e.message : e,
         );
         await recordConsent();
-        return NextResponse.json({ ok: true, bookingId: booking.id, eventId });
+        return NextResponse.json({ ok: true, bookingId: booking.id, eventId, feeAmount });
       }
       await admin
         .from("readjustment_bookings")
@@ -130,7 +133,7 @@ export async function POST(req: Request) {
     }
 
     await recordConsent();
-    return NextResponse.json({ ok: true, bookingId: booking.id, eventId });
+    return NextResponse.json({ ok: true, bookingId: booking.id, eventId, feeAmount });
   } catch (e) {
     return NextResponse.json({ error: e instanceof Error ? e.message : "Booking failed" }, { status: 502 });
   }

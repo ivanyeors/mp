@@ -27,6 +27,9 @@
 //  - `--scenario pillow-from-shopify`: no order here, but a Migrated customer with
 //    Shopify orders, so the fitting's Type-12 at L shows;
 //  - `--scenario pillow-not-bought`: neither, so the Profile shows no pillow.
+// Jamie also bought a Basic Mpillow here long ago, MP-20311, so the re-adjustment
+// picker (/appointments?type=readjustment) shows a complimentary purchase and one
+// whose fee is paid in person at the visit.
 //
 // Made-up recipes; the Items are the catalog's (fixtures/analytics.mjs): 55 6D L,
 // 57 6D+ L, 60 6D+ S, 63 Cervical Neck Support L, 67 6D S, 68 6D M, 69 3D S, 73 6D Fold S.
@@ -160,6 +163,15 @@ export default function customerPillows({ scenario, now }) {
         ago,
         snapshot: builtPillow("res-preview-jamie", "L", jamieBuild),
       }),
+      pillowOrder({
+        id: "00000000-0000-4000-8000-00000000b003",
+        number: "MP-20311",
+        customerId: JAMIE,
+        email: "owner@preview.local",
+        days: 200,
+        ago,
+        snapshot: { ...builtPillow("res-preview-jamie-basic", "M", jamieBuild), assigned_tier: "basic" },
+      }),
     );
   }
   const template = (id, name, key) => ({
@@ -181,7 +193,8 @@ export default function customerPillows({ scenario, now }) {
     // `preview shoot --as ben.ong@example.com /mp-config`.
     users: [{ id: "00000000-0000-4000-8000-000000000005", email: "ben.ong@example.com", user_metadata: { full_name: "Ben Ong" } }],
     tables: {
-      // The owner's own upcoming paid re-adjustment, for Account > Bookings.
+      // The owner's own upcoming re-adjustments, fee due in person at the visit, for
+      // Account > Bookings and /appointments/confirmed?booking=00000000-0000-4000-8000-0000000aab01.
       readjustment_bookings: [
         {
           id: "00000000-0000-4000-8000-0000000aab01",

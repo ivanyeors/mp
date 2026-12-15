@@ -7,7 +7,6 @@ const CUSTOMER_ROUTES_AFTER_A_STRIPE_CALL = [
   "app/api/results/hold/route.ts",
   "app/api/results/[id]/accept/route.ts",
   "app/api/results/[id]/decline/route.ts",
-  "app/api/readjustments/checkout/route.ts",
 ];
 
 const RAW_ERROR_MESSAGE = /instanceof Error \? \w+\.message/;

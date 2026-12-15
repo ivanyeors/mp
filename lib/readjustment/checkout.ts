@@ -1,86 +1,17 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { bookCalendarSlot, isSlotFree } from "@/lib/appointments/book-slot";
-import {
-  languagePreferenceNotes,
-  parseLanguagePreference,
-  type LanguagePreference,
-} from "@/lib/appointments/language";
+import { languagePreferenceNotes, parseLanguagePreference } from "@/lib/appointments/language";
 import { upsertPendingReminder } from "@/lib/appointments/reminders-db";
 import { getAppointmentSettings } from "@/lib/appointments/settings-store";
-import { toStripeAmountCents } from "@/lib/authorization-hold";
 import { getEmailTransport } from "@/lib/email";
 import { loadEmailCopy } from "@/lib/email/copy-store";
 import { READJUSTMENT_RESCHEDULE_EMAIL_COPY, renderReadjustmentRescheduleEmail } from "@/lib/email/readjustment";
 import { getDefaultFromAddress } from "@/lib/email/transport";
 import { getLocation } from "@/lib/locations";
-import { getStripe } from "@/lib/stripe/client";
 import { sendTelegram } from "@/lib/telegram/notify";
 
-export const CHECKOUT_LIFETIME_MS = 30 * 60 * 1000;
-export const HOLD_LIFETIME_MS = CHECKOUT_LIFETIME_MS + 2 * 60 * 1000;
-
 export const READJUSTMENT_PURPOSE = "readjustment";
-
-export async function createReadjustmentCheckoutSession(input: {
-  amount: number;
-  tax: number;
-  currency: string;
-  customerEmail: string;
-  orderId: string;
-  orderNumber: string;
-  bookingId: string;
-  label: string;
-  languagePreference: LanguagePreference;
-  successUrl: string;
-  cancelUrl: string;
-  expiresAt: Date;
-}): Promise<{ sessionId: string; url: string }> {
-  const currency = input.currency.toLowerCase();
-  const metadata = {
-    order_id: input.orderId,
-    order_number: input.orderNumber,
-    purpose: READJUSTMENT_PURPOSE,
-    readjustment_booking_id: input.bookingId,
-    language_preference: input.languagePreference,
-  };
-  const session = await getStripe().checkout.sessions.create(
-    {
-      mode: "payment",
-      customer_email: input.customerEmail,
-      line_items: [
-        {
-          quantity: 1,
-          price_data: {
-            currency,
-            unit_amount: toStripeAmountCents(input.amount),
-            product_data: { name: "Re-adjustment service", description: input.label },
-          },
-        },
-        ...(input.tax > 0
-          ? [
-              {
-                quantity: 1,
-                price_data: {
-                  currency,
-                  unit_amount: toStripeAmountCents(input.tax),
-                  product_data: { name: "Tax" },
-                },
-              },
-            ]
-          : []),
-      ],
-      metadata,
-      payment_intent_data: { metadata },
-      expires_at: Math.ceil(input.expiresAt.getTime() / 1000),
-      success_url: input.successUrl,
-      cancel_url: input.cancelUrl,
-    },
-    { idempotencyKey: `readjustment-checkout-${input.bookingId}` },
-  );
-  if (!session.url) throw new Error("Checkout session missing url");
-  return { sessionId: session.id, url: session.url };
-}
 
 type BookingRow = {
   id: string;

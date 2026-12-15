@@ -348,13 +348,12 @@ export type Messages = {
         switchAccount: string;
         priceLabel: string;
         complimentary: string;
-        payAndBook: string;
-        refundTerms: string;
-        redirecting: string;
+        feeInPersonNote: string;
         emailLocked: string;
         errorRequote: string;
         pickFirst: string;
         confirmedFree: string;
+        confirmedFeeDue: string;
         confirmingTitle: string;
         confirmingSlow: string;
         confirmedPaid: string;
