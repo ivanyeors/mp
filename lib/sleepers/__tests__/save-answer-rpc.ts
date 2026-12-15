@@ -1,9 +1,10 @@
+import { NAME_PILLOW_REFUSED_STATUSES } from "@/lib/points/name-pillow";
 import type { FakeDb } from "@/lib/supabase/__tests__/fake-admin";
 
 type Row = Record<string, unknown>;
 type RpcResult = { data: unknown; error: { code: string; message: string } | null };
 
-const NOT_PAID = ["pending", "cancelled", "refunded", "payment_failed", "disputed"];
+const NOT_PAID: readonly string[] = NAME_PILLOW_REFUSED_STATUSES;
 
 const held = (item: Row) => Number(item.quantity ?? 0) - Number(item.returned_quantity ?? 0);
 

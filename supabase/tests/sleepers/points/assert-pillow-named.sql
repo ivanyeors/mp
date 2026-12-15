@@ -34,7 +34,8 @@ insert into customer_sleepers (id, customer_id, name, created_by) values
 
 -- O1 Ann paid; O2 Ann paid, a second order; O3 Ann unpaid; O4 Ann paid, one
 -- of two returned; O5 Pat (a partner) paid; O6 Bo paid; O7 Ann paid then
--- fully refunded; O8 Ann paid, a partner's self-purchase (ADR 0030 e).
+-- fully refunded; O8 Ann paid, a partner's self-purchase (ADR 0030 e); O9
+-- Ann paid, then disputed (a chargeback).
 insert into partners (id, name) values ('05050505-9000-4000-8000-000000000001', 'Assert Clinic');
 insert into orders (id, order_number, customer_id, email, status, currency, subtotal, discount_amount, total, shipping_address, paid_at, amount_refunded) values
   ('05050505-1000-4000-8000-000000000001', 'NAMED-1', '05050505-0000-4000-8000-000000000001', 'ann@assertnamed.test', 'confirmed', 'SGD', 400, 0, 400, '{}', now(), 0),
@@ -44,7 +45,8 @@ insert into orders (id, order_number, customer_id, email, status, currency, subt
   ('05050505-1000-4000-8000-000000000005', 'NAMED-5', '05050505-0000-4000-8000-000000000003', 'pat@assertnamed.test', 'confirmed', 'SGD', 200, 0, 200, '{}', now(), 0),
   ('05050505-1000-4000-8000-000000000006', 'NAMED-6', '05050505-0000-4000-8000-000000000002', 'bo@assertnamed.test', 'confirmed', 'SGD', 200, 0, 200, '{}', now(), 0),
   ('05050505-1000-4000-8000-000000000007', 'NAMED-7', '05050505-0000-4000-8000-000000000001', 'ann@assertnamed.test', 'refunded', 'SGD', 200, 0, 200, '{}', now(), 200),
-  ('05050505-1000-4000-8000-000000000008', 'NAMED-8', '05050505-0000-4000-8000-000000000001', 'ann@assertnamed.test', 'confirmed', 'SGD', 200, 0, 200, '{}', now(), 0);
+  ('05050505-1000-4000-8000-000000000008', 'NAMED-8', '05050505-0000-4000-8000-000000000001', 'ann@assertnamed.test', 'confirmed', 'SGD', 200, 0, 200, '{}', now(), 0),
+  ('05050505-1000-4000-8000-000000000009', 'NAMED-9', '05050505-0000-4000-8000-000000000001', 'ann@assertnamed.test', 'disputed', 'SGD', 200, 0, 200, '{}', now(), 0);
 update orders set self_purchase_partner_id = '05050505-9000-4000-8000-000000000001' where id = '05050505-1000-4000-8000-000000000008';
 
 insert into order_items (id, order_id, sku, product_title, quantity, returned_quantity, unit_price, total_price, kind) values
@@ -60,7 +62,8 @@ insert into order_items (id, order_id, sku, product_title, quantity, returned_qu
   ('05050505-2000-4000-8000-000000000007', '05050505-1000-4000-8000-000000000006', 'P', 'Mpillow Basic', 1, 0, 200, 200, 'goods'),
   ('05050505-2000-4000-8000-000000000010', '05050505-1000-4000-8000-000000000007', 'P', 'Mpillow Basic', 1, 0, 200, 200, 'goods'),
   ('05050505-2000-4000-8000-000000000012', '05050505-1000-4000-8000-000000000001', 'A', 'Pillow case', 5, 0, 20, 100, 'goods'),
-  ('05050505-2000-4000-8000-000000000014', '05050505-1000-4000-8000-000000000008', 'P', 'Mpillow Basic', 1, 0, 200, 200, 'goods');
+  ('05050505-2000-4000-8000-000000000014', '05050505-1000-4000-8000-000000000008', 'P', 'Mpillow Basic', 1, 0, 200, 200, 'goods'),
+  ('05050505-2000-4000-8000-000000000015', '05050505-1000-4000-8000-000000000009', 'P', 'Mpillow Basic', 1, 0, 200, 200, 'goods');
 
 insert into order_items (id, order_id, sku, product_title, quantity, returned_quantity, unit_price, total_price, kind, service_key)
 select '05050505-2000-4000-8000-000000000013', '05050505-1000-4000-8000-000000000001', 'S', 'Measurement service', 1, 0, 40, 40, 'service', key
@@ -147,6 +150,7 @@ declare
   l12 constant uuid := '05050505-2000-4000-8000-000000000012';
   l13 constant uuid := '05050505-2000-4000-8000-000000000013';
   l14 constant uuid := '05050505-2000-4000-8000-000000000014';
+  l15 constant uuid := '05050505-2000-4000-8000-000000000015';
   v   integer;
 begin
   -- Points off: the Save writes no entry.
@@ -232,7 +236,10 @@ begin
   -- A partner's Save and a partner's self-purchase are saved, and pay nothing.
   assert pg_temp.t_save(pat, l6, 1, null) = 0, 'a partner: nothing';
   assert pg_temp.t_save(ann, l14, 1, null) = 0, 'a partner self-purchase: nothing';
-  assert (select count(*) from order_item_sleepers where order_item_id in (l6, l14)) = 2, 'their answers are saved';
+  -- A disputed Order is still listed as bought, so the Save is kept; it pays nothing.
+  assert exists (select 1 from customer_purchase_lines where order_item_id = l15), 'a disputed Order is still a purchase line';
+  assert pg_temp.t_save(ann, l15, 1, null) = 0, 'a disputed Order: nothing';
+  assert (select count(*) from order_item_sleepers where order_item_id in (l6, l14, l15)) = 3, 'their answers are saved';
   assert (select count(*) from t_named) = 4, 'none of those wrote an entry';
   assert not exists (select 1 from t_named where who = 'Pat'), 'Pat earned none';
 
