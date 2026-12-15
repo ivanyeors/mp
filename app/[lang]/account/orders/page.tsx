@@ -12,6 +12,10 @@ import {
   orderStatusBadgeClass,
   orderStatusLabel,
 } from "@/lib/shop/order-display";
+import { supabaseAdmin } from "@/lib/supabase/server";
+import { loadCustomerUnits } from "@/lib/sleepers/load";
+import { unnamedSummary } from "@/lib/sleepers/units";
+import { UnnamedUnitsNote } from "@/components/account/unnamed-units-note";
 
 export const metadata = {
   title: "Order history",
@@ -28,8 +32,12 @@ export default async function AccountOrdersPage({
   const user = await getAuthUser();
   if (!user) redirect(withLocale("/account/login", locale));
 
-  await linkCustomerToAuthUser(user);
-  const orders = await getCustomerOrders();
+  const customer = await linkCustomerToAuthUser(user);
+  const [orders, named] = await Promise.all([
+    getCustomerOrders(),
+    loadCustomerUnits(supabaseAdmin(), customer.id).catch(() => null),
+  ]);
+  const unnamed = named ? unnamedSummary(named.units, named.orders) : null;
 
   return (
     <div className="space-y-6 max-w-3xl">
@@ -39,6 +47,14 @@ export default async function AccountOrdersPage({
           Order history, status, and tracking.
         </p>
       </div>
+
+      {unnamed ? (
+        <UnnamedUnitsNote
+          pillows={unnamed.pillows}
+          bolsters={unnamed.bolsters}
+          href={withLocale(`/account/orders/${encodeURIComponent(unnamed.firstOrderNumber)}`, locale)}
+        />
+      ) : null}
 
       {orders.length === 0 ? (
         <div className="flex flex-col items-center gap-3 rounded-lg border border-dashed py-16 text-center">

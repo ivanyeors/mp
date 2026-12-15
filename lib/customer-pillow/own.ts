@@ -7,6 +7,7 @@ import { supabaseAdmin } from "@/lib/supabase/server";
 import type { Customer } from "@/lib/types/ecommerce";
 
 import { loadCustomerPillow, type PillowFittingAnswers } from "./load";
+import type { Sleeper } from "./people";
 import { ownPillowView, type OwnPillowView } from "./view";
 
 export async function loadOwnPillow(
@@ -37,4 +38,14 @@ export async function loadSignedInCustomer(): Promise<Customer | null> {
   } catch {
     return null;
   }
+}
+
+export async function loadOwnPillows(
+  admin: SupabaseClient,
+  customerId: string,
+  fittings: readonly PillowFittingAnswers[],
+): Promise<{ sleeper: Sleeper | null; pillow: OwnPillowView | null }[]> {
+  const read = await loadCustomerPillow(admin, customerId, fittings, "customer");
+  if (!read.ok) throw new Error(read.error);
+  return read.pillows.map((p) => ({ sleeper: p.sleeper, pillow: ownPillowView(p) }));
 }
