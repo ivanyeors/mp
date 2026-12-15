@@ -298,7 +298,7 @@ export async function POST(req: Request) {
           }
 
           const attached = await attachHoldPaymentIntent(admin, session);
-          if (attached.ok || attached.alreadyAttached) await announceHoldAuthorised(admin, resultId, getSiteOrigin());
+          if (attached.ok) await announceHoldAuthorised(admin, resultId, getSiteOrigin());
           if (!attached.ok && attached.mismatch) {
             console.error(`[stripe/webhook] ${attached.mismatch}`);
             await recordWebhookFailure(admin, event, attached.mismatch);

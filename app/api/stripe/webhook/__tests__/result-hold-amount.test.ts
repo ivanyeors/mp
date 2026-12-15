@@ -50,8 +50,10 @@ vi.mock("@/lib/commissions/ledger", () => ({
 vi.mock("@/lib/milestones/ledger", () => ({ applyMilestoneProgress: vi.fn() }));
 vi.mock("@/lib/email", () => ({ sendOrderConfirmedEmails: vi.fn(), sendRefundEmail: vi.fn() }));
 vi.mock("@/lib/email/partner", () => ({ sendReferralEarnedEmail: vi.fn() }));
+vi.mock("@/lib/results/hold-authorised", () => ({ announceHoldAuthorised: vi.fn() }));
 
 const { POST } = await import("@/app/api/stripe/webhook/route");
+const { announceHoldAuthorised } = await import("@/lib/results/hold-authorised");
 
 const ID = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 
@@ -85,6 +87,7 @@ beforeEach(() => {
   h.failures.length = 0;
   h.cancel.mockReset().mockResolvedValue({});
   h.rows.clear();
+  vi.mocked(announceHoldAuthorised).mockClear();
   h.rows.set(ID, {
     id: ID,
     status: "held",
@@ -109,6 +112,12 @@ describe("Stripe webhook — Result authorization hold", () => {
     expect(h.rows.get(ID)?.payment_intent_id).toBeNull();
     expect(h.failures).toHaveLength(1);
     expect(h.cancel).toHaveBeenCalledWith("pi_1");
+  });
+
+  it("sends the card-authorised notice once when Stripe delivers the same event twice", async () => {
+    await completed(20000);
+    await completed(20000);
+    expect(announceHoldAuthorised).toHaveBeenCalledTimes(1);
   });
 
   it("leaves a card alone when the status page already attached this same one", async () => {

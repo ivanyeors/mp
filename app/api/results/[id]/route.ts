@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase/server";
 import { getStripe } from "@/lib/stripe/client";
 import { attachHoldPaymentIntent } from "@/lib/authorization-hold";
+import { announceHoldAuthorised } from "@/lib/results/hold-authorised";
+import { getSiteOrigin } from "@/lib/site-url";
 import { priceResult } from "@/lib/result-pricing";
 import { placedChargeLines, priceComposedBuild, resolvePreferences } from "@/lib/pricing/composed-price";
 import { loadResultServiceLines, quotedServiceLines, sumServiceLines } from "@/lib/pricing/service-lines";
@@ -301,7 +303,10 @@ export async function GET(
       const session = await stripe.checkout.sessions.retrieve(sessionId);
       if (session.metadata?.result_id === id) {
         const attached = await attachHoldPaymentIntent(admin, session);
-        if (attached.ok) row.payment_intent_id = attached.paymentIntentId;
+        if (attached.ok) {
+          row.payment_intent_id = attached.paymentIntentId;
+          await announceHoldAuthorised(admin, id, getSiteOrigin());
+        }
       }
     } catch (e) {
       console.error("Failed to sync payment intent from session", e);
