@@ -2,7 +2,7 @@
 
 import dynamic from "next/dynamic";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { BedDouble, Eye, EyeOff, Link2, Loader2, RefreshCw, TriangleAlert } from "lucide-react";
+import { BedDouble, Eye, EyeOff, Link2, Loader2, Pencil, RefreshCw, TriangleAlert, UserRound } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -14,6 +14,7 @@ import {
     DialogHeader,
     DialogTitle,
 } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectGroupLabel, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { PillowContents, PillowXray } from "@/components/customer-pillow/pillow-drawing";
@@ -25,73 +26,254 @@ import { formatTemplateKeys, PILLOW_TEMPLATE_KEYS } from "@/lib/filling-template
 import { rowsToPillowPlacements } from "@/lib/spatial-fillings/core";
 import type { MatchableTemplate, PillowSizeKey } from "@/lib/customer-pillow/match";
 import { matchNotices } from "@/lib/customer-pillow/notices";
+import type { Sleeper } from "@/lib/customer-pillow/people";
 import { pillowGuideOffered } from "@/lib/customer-pillow/sheet";
-import { customerFacingPillow, type CustomerPillowResult, type CustomerPillowView } from "@/lib/customer-pillow/view";
-import type { FittingAnswersView } from "@/lib/fitting-import/view";
+import {
+    guideFor,
+    holderName,
+    linkDialogView,
+    personName,
+    personOptions,
+    readjustDraftKey,
+    reopensDraft,
+    sleepersOf,
+    unitsFor,
+    unnamedUnits,
+    type PersonPick,
+    type StaffPeople,
+    type StaffPeopleResult,
+    type StaffUnit,
+} from "@/lib/customer-pillow/staff";
+import { customerFacingPillow, type CustomerPillowView } from "@/lib/customer-pillow/view";
+import type { FittingRecordView } from "@/lib/fitting-import/view";
 import { PillowSheetButton } from "@/components/customer-pillow/pillow-sheet-button";
 import type { FillingItem } from "@/components/configurator/staff-assist-panel";
+import { CustomerFittingsCard, type CustomerFittingsResult } from "./customer-fittings-card";
 
 const ReadjustDialog = dynamic(() => import("./customer-pillow-readjust").then((m) => m.ReadjustDialog), { ssr: false });
 
-const readjustDraftKey = (customerId: string) => `readjust:${customerId}`;
-
 const NO_TEMPLATE = "none";
+const HOLDER = "holder";
+const SOMEONE_NEW = "new";
+
+type CustomerNames = { first_name: string | null; last_name: string | null; email?: string | null };
+
+type Whose =
+    | { kind: "unit"; unit: StaffUnit }
+    | { kind: "fitting"; fitting: FittingRecordView }
+    | { kind: "name"; sleeper: Sleeper };
 
 export function CustomerPillowCard({
     customerId,
-    pillow: initial,
+    people: initial,
     canEdit,
     customer,
     fittings,
 }: {
     customerId: string;
-    pillow: CustomerPillowResult | undefined;
+    people: StaffPeopleResult | undefined;
     canEdit: boolean;
-    customer: { first_name: string | null; last_name: string | null };
-    fittings: readonly FittingAnswersView[];
+    customer: CustomerNames;
+    fittings: CustomerFittingsResult | undefined;
 }) {
-    const [pillow, setPillow] = useState<CustomerPillowView | null>(initial ?? null);
-    const forCustomer = useMemo(() => (pillow ? customerFacingPillow(pillow) : null), [pillow]);
+    const [people, setPeople] = useState<StaffPeople | null>(initial ?? null);
+    const [whose, setWhose] = useState<Whose | null>(null);
+    const [catalog, setCatalog] = useState<FillingItem[] | null>(null);
+    const holder = holderName(customer);
+    const sleepers = people ? sleepersOf(people) : [];
+    const fittingList = fittings ?? [];
+
+    if (initial === undefined) return <CustomerFittingsCard customerId={customerId} fittings={fittings} />;
+    if (people === null) {
+        return (
+            <>
+                <Card>
+                    <CardContent className="py-4 text-sm text-muted-foreground">Could not load this customer&apos;s pillow.</CardContent>
+                </Card>
+                <CustomerFittingsCard customerId={customerId} fittings={fittings} />
+            </>
+        );
+    }
+
+    const replacePillow = (next: CustomerPillowView) =>
+        setPeople((prev) =>
+            prev
+                ? {
+                      ...prev,
+                      pillows: prev.pillows.map((p) => ((p.sleeper?.id ?? null) === (next.sleeper?.id ?? null) ? next : p)) as StaffPeople["pillows"],
+                  }
+                : prev,
+        );
+    const unnamed = unnamedUnits(people.units);
+    const named = sleepers.length > 0;
+
+    return (
+        <>
+            {people.pillows.map((pillow, position) => {
+                const sleeper = pillow.sleeper;
+                const guide = guideFor(sleeper, customer, fittingList, people.fittingSleepers, position);
+                return (
+                    <PersonPillowCard
+                        key={sleeper?.id ?? HOLDER}
+                        customerId={customerId}
+                        title={named ? (sleeper?.name ?? holder) : null}
+                        pillow={pillow}
+                        canEdit={canEdit}
+                        guideCustomer={guide.customer}
+                        guideFittings={guide.fittings}
+                        guideFileTag={guide.fileTag}
+                        pillows={people.pillows}
+                        earlierDraftKeys={people.pillows
+                            .slice(0, position)
+                            .map((p) => readjustDraftKey(customerId, p.sleeper?.id ?? null))
+                            .join("\n")}
+                        holder={holder}
+                        sleepers={sleepers}
+                        units={unitsFor(people.units, sleeper?.id ?? null)}
+                        onPeople={setPeople}
+                        onPillow={replacePillow}
+                        onWhose={setWhose}
+                        catalog={catalog}
+                        onCatalog={setCatalog}
+                    />
+                );
+            })}
+            {unnamed.length > 0 && (
+                <Card>
+                    <CardHeader className="pb-3">
+                        <CardTitle className="text-base flex items-center gap-2">
+                            <UserRound className="h-4 w-4" aria-hidden />
+                            Not yet named
+                        </CardTitle>
+                        <CardDescription>
+                            Bought for someone else, and nobody has said who yet. Each shows under that person once named.
+                        </CardDescription>
+                    </CardHeader>
+                    <CardContent>
+                        <UnitList units={unnamed} holder={holder} sleepers={sleepers} canEdit={canEdit} onWhose={setWhose} />
+                    </CardContent>
+                </Card>
+            )}
+            <CustomerFittingsCard
+                customerId={customerId}
+                fittings={fittings}
+                whose={(f) => (
+                    <div className="flex flex-wrap items-center gap-2 text-sm">
+                        <span>
+                            For <span className="font-medium">{personName(holder, sleepers, people.fittingSleepers[f.id] ?? null)}</span>
+                        </span>
+                        {canEdit && (
+                            <Button variant="outline" size="sm" className="h-7" onClick={() => setWhose({ kind: "fitting", fitting: f })}>
+                                Change
+                            </Button>
+                        )}
+                    </div>
+                )}
+            />
+            {canEdit && whose && (
+                <WhoseDialog
+                    key={whose.kind === "unit" ? `${whose.unit.orderItemId}#${whose.unit.unit}` : whose.kind === "fitting" ? whose.fitting.id : whose.sleeper.id}
+                    customerId={customerId}
+                    whose={whose}
+                    holder={holder}
+                    sleepers={sleepers}
+                    current={
+                        whose.kind === "unit"
+                            ? whose.unit.forSomeoneUnnamed
+                                ? undefined
+                                : whose.unit.sleeperId
+                            : whose.kind === "fitting"
+                              ? (people.fittingSleepers[whose.fitting.id] ?? null)
+                              : whose.sleeper.id
+                    }
+                    onClose={() => setWhose(null)}
+                    onSaved={(next) => {
+                        setPeople(next);
+                        setWhose(null);
+                    }}
+                />
+            )}
+        </>
+    );
+}
+
+function PersonPillowCard({
+    customerId,
+    title,
+    pillow: initialPillow,
+    canEdit,
+    guideCustomer,
+    guideFittings,
+    guideFileTag,
+    pillows,
+    earlierDraftKeys,
+    holder,
+    sleepers,
+    units,
+    onPeople,
+    onPillow,
+    onWhose,
+    catalog,
+    onCatalog,
+}: {
+    customerId: string;
+    title: string | null;
+    pillow: CustomerPillowView;
+    canEdit: boolean;
+    guideCustomer: { first_name: string | null; last_name: string | null };
+    guideFittings: FittingRecordView[];
+    guideFileTag: string | undefined;
+    pillows: readonly CustomerPillowView[];
+    earlierDraftKeys: string;
+    holder: string;
+    sleepers: Sleeper[];
+    units: StaffUnit[];
+    onPeople: (next: StaffPeople) => void;
+    onPillow: (next: CustomerPillowView) => void;
+    onWhose: (whose: Whose) => void;
+    catalog: FillingItem[] | null;
+    onCatalog: (items: FillingItem[]) => void;
+}) {
+    const pillow = initialPillow;
+    const forCustomer = useMemo(() => customerFacingPillow(pillow), [pillow]);
     const [open, setOpen] = useState<"link" | "readjust" | null>(null);
     const [session, setSession] = useState(0);
     const openDialog = (kind: "link" | "readjust") => {
         setSession((n) => n + 1);
         setOpen(kind);
     };
-    const canReadjust = canEdit && pillow !== null && pillow.source !== "none";
-    const draftKey = readjustDraftKey(customerId);
+    const canReadjust = canEdit && pillow.source !== "none";
+    const draftKey = readjustDraftKey(customerId, pillow.sleeper?.id ?? null);
     const draftAt = useDraftSavedAt(canReadjust ? draftKey : null);
     const reopened = useRef(false);
     useEffect(() => {
-        if (!canReadjust || reopened.current || !readDraft(draftKey)) return;
+        if (!canReadjust || reopened.current || !reopensDraft(draftKey, earlierDraftKeys.split("\n"), (k) => readDraft(k) !== null)) return;
         reopened.current = true;
         setSession((n) => n + 1);
         setOpen("readjust");
-    }, [canReadjust, draftKey]);
-    const [catalog, setCatalog] = useState<FillingItem[] | null>(null);
-    const saved = (next: CustomerPillowView) => {
-        setPillow(next);
-        setOpen(null);
-    };
+    }, [canReadjust, draftKey, earlierDraftKeys]);
 
-    const canDownload = forCustomer !== null && pillow !== null && pillowGuideOffered(pillow);
-
-    if (initial === undefined) return null;
-    if (pillow === null) {
-        return (
-            <Card>
-                <CardContent className="py-4 text-sm text-muted-foreground">Could not load this customer&apos;s pillow.</CardContent>
-            </Card>
-        );
-    }
+    const canDownload = forCustomer !== null && pillowGuideOffered(pillow);
+    const sleeper = pillow.sleeper;
 
     return (
         <Card>
             <CardHeader className="pb-3">
                 <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
-                    <CardTitle className="text-base flex items-center gap-2">
-                        <BedDouble className="h-4 w-4" aria-hidden />
-                        Pillow
+                    <CardTitle className="text-base flex min-w-0 items-center gap-2">
+                        <BedDouble className="h-4 w-4 shrink-0" aria-hidden />
+                        <span className="[overflow-wrap:anywhere]">{title ?? "Pillow"}</span>
+                        {canEdit && sleeper && (
+                            <Button
+                                variant="ghost"
+                                size="icon"
+                                className="h-7 w-7 shrink-0"
+                                aria-label={`Rename or remove ${sleeper.name}`}
+                                onClick={() => onWhose({ kind: "name", sleeper })}
+                            >
+                                <Pencil className="h-3.5 w-3.5" aria-hidden />
+                            </Button>
+                        )}
                     </CardTitle>
                     {(canEdit || canDownload) && (
                         <div className="flex flex-wrap gap-2">
@@ -108,7 +290,7 @@ export function CustomerPillowCard({
                                 </Button>
                             )}
                             {forCustomer && canDownload && (
-                                <PillowSheetButton pillow={forCustomer} customer={customer} fittings={fittings} />
+                                <PillowSheetButton pillow={forCustomer} customer={guideCustomer} fittings={guideFittings} fileTag={guideFileTag} />
                             )}
                         </div>
                     )}
@@ -119,7 +301,7 @@ export function CustomerPillowCard({
                 </CardDescription>
                 <ProfileLine pillow={pillow} />
             </CardHeader>
-            {pillow.source !== "none" && (
+            {(pillow.source !== "none" || units.length > 0) && (
                 <CardContent className="space-y-4">
                     {canReadjust && draftAt !== null && open !== "readjust" && (
                         <DraftNotice
@@ -130,7 +312,13 @@ export function CustomerPillowCard({
                             onDiscard={() => clearDraft(draftKey)}
                         />
                     )}
-                    <Drawing pillow={pillow} />
+                    {pillow.source !== "none" && <Drawing pillow={pillow} />}
+                    {units.length > 0 && (
+                        <div className="space-y-2">
+                            <p className="text-sm font-medium">Bought here</p>
+                            <UnitList units={units} holder={holder} sleepers={sleepers} canEdit={canEdit} onWhose={onWhose} />
+                        </div>
+                    )}
                 </CardContent>
             )}
             {canEdit && (
@@ -138,9 +326,15 @@ export function CustomerPillowCard({
                     key={`link-${session}`}
                     customerId={customerId}
                     pillow={pillow}
+                    pillows={pillows}
+                    holder={holder}
+                    sleepers={sleepers}
                     open={open === "link"}
                     onOpenChange={(next) => setOpen(next ? "link" : null)}
-                    onSaved={saved}
+                    onSaved={(next) => {
+                        onPeople(next);
+                        setOpen(null);
+                    }}
                 />
             )}
             {canEdit && pillow.source !== "none" && open === "readjust" && (
@@ -149,14 +343,254 @@ export function CustomerPillowCard({
                     customerId={customerId}
                     draftKey={draftKey}
                     pillow={pillow}
+                    personName={title}
                     open
                     onOpenChange={(next) => setOpen(next ? "readjust" : null)}
-                    onSaved={saved}
+                    onSaved={(next) => {
+                        onPillow(next);
+                        setOpen(null);
+                    }}
                     catalog={catalog}
-                    onCatalog={setCatalog}
+                    onCatalog={onCatalog}
                 />
             )}
         </Card>
+    );
+}
+
+function UnitList({
+    units,
+    holder,
+    sleepers,
+    canEdit,
+    onWhose,
+}: {
+    units: StaffUnit[];
+    holder: string;
+    sleepers: Sleeper[];
+    canEdit: boolean;
+    onWhose: (whose: Whose) => void;
+}) {
+    return (
+        <ul className="divide-y rounded-md border">
+            {units.map((u) => (
+                <li key={`${u.orderItemId}#${u.unit}`} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 px-3 py-2 text-sm">
+                    <div className="min-w-0 space-y-0.5">
+                        <p className="[overflow-wrap:anywhere]">
+                            <span className="font-medium">{u.name}</span>
+                            {u.size ? ` · ${u.size}` : ""}
+                            <span className="text-muted-foreground"> · {u.orderNumber ? `order ${u.orderNumber}` : formatAdminDateMY(u.paidAt)}</span>
+                        </p>
+                        <p className="text-xs text-muted-foreground">
+                            {u.forSomeoneUnnamed ? (
+                                "For someone else, not named yet"
+                            ) : (
+                                <>
+                                    For <span className="text-foreground">{personName(holder, sleepers, u.sleeperId)}</span>
+                                    {u.removedByCustomer ? " · removed by the customer" : !u.answered ? " · not answered yet" : ""}
+                                </>
+                            )}
+                        </p>
+                    </div>
+                    {canEdit && (
+                        <Button variant="outline" size="sm" className="h-7" onClick={() => onWhose({ kind: "unit", unit: u })}>
+                            Change
+                        </Button>
+                    )}
+                </li>
+            ))}
+        </ul>
+    );
+}
+
+function toPick(choice: string, newName: string): PersonPick {
+    if (choice === SOMEONE_NEW) return { newName };
+    return { sleeperId: choice === HOLDER ? null : choice };
+}
+
+function PersonField({
+    id,
+    holder,
+    sleepers,
+    nameOnForm,
+    choice,
+    onChoice,
+    newName,
+    onNewName,
+}: {
+    id: string;
+    holder: string;
+    sleepers: Sleeper[];
+    nameOnForm?: string | null;
+    choice: string;
+    onChoice: (v: string) => void;
+    newName: string;
+    onNewName: (v: string) => void;
+}) {
+    const options = personOptions(holder, sleepers, nameOnForm ?? null);
+    return (
+        <div className="space-y-1.5">
+            <Label htmlFor={id}>Name</Label>
+            <Select value={choice} onValueChange={onChoice}>
+                <SelectTrigger id={id} className="w-full">
+                    <SelectValue placeholder="Choose who" />
+                </SelectTrigger>
+                <SelectContent className="max-h-80">
+                    {options.map((o) => (
+                        <SelectItem key={o.sleeperId ?? HOLDER} value={o.sleeperId ?? HOLDER} textValue={o.name}>
+                            {o.name}
+                            {o.sleeperId === null ? <span className="text-xs text-muted-foreground"> · account holder</span> : null}
+                        </SelectItem>
+                    ))}
+                    <SelectItem value={SOMEONE_NEW} textValue="Someone new">
+                        Someone new
+                    </SelectItem>
+                </SelectContent>
+            </Select>
+            {choice === SOMEONE_NEW && (
+                <Input
+                    aria-label="Name or nickname"
+                    placeholder="Name or nickname"
+                    maxLength={80}
+                    value={newName}
+                    onChange={(e) => onNewName(e.target.value)}
+                    autoFocus
+                />
+            )}
+        </div>
+    );
+}
+
+async function sendPeople(
+    url: string,
+    method: "PUT" | "PATCH" | "DELETE",
+    body?: unknown,
+): Promise<{ ok: true; people: StaffPeople } | { ok: false; error: string }> {
+    try {
+        const res = await fetch(url, {
+            method,
+            headers: body === undefined ? undefined : { "Content-Type": "application/json" },
+            body: body === undefined ? undefined : JSON.stringify(body),
+        });
+        const json = await res.json().catch(() => null);
+        if (!res.ok || !json?.ok) return { ok: false, error: json?.error ?? "Could not save." };
+        return { ok: true, people: json.people as StaffPeople };
+    } catch {
+        return { ok: false, error: "Could not save." };
+    }
+}
+
+function WhoseDialog({
+    customerId,
+    whose,
+    holder,
+    sleepers,
+    current,
+    onClose,
+    onSaved,
+}: {
+    customerId: string;
+    whose: Whose;
+    holder: string;
+    sleepers: Sleeper[];
+    current: string | null | undefined;
+    onClose: () => void;
+    onSaved: (next: StaffPeople) => void;
+}) {
+    const nameOnForm = whose.kind === "fitting" ? whose.fitting.nameOnForm : null;
+    const [choice, setChoice] = useState<string>(current === undefined ? SOMEONE_NEW : (current ?? HOLDER));
+    const [newName, setNewName] = useState(whose.kind === "name" ? whose.sleeper.name : "");
+    const [saving, setSaving] = useState<"save" | "remove" | null>(null);
+    const [error, setError] = useState<string | null>(null);
+    const base = `/api/shop/customers/${customerId}/sleepers`;
+
+    const run = async (kind: "save" | "remove") => {
+        setSaving(kind);
+        setError(null);
+        const done =
+            whose.kind === "name"
+                ? kind === "remove"
+                    ? await sendPeople(`${base}/${whose.sleeper.id}`, "DELETE")
+                    : await sendPeople(`${base}/${whose.sleeper.id}`, "PATCH", { name: newName })
+                : whose.kind === "unit"
+                  ? await sendPeople(`${base}/units`, "PUT", {
+                        orderItemId: whose.unit.orderItemId,
+                        unit: whose.unit.unit,
+                        person: toPick(choice, newName),
+                    })
+                  : await sendPeople(`${base}/fittings`, "PUT", { fittingId: whose.fitting.id, person: toPick(choice, newName) });
+        setSaving(null);
+        if (done.ok) onSaved(done.people);
+        else setError(done.error);
+    };
+
+    const title =
+        whose.kind === "name"
+            ? `Rename ${whose.sleeper.name}`
+            : whose.kind === "fitting"
+              ? "Whose fitting is this?"
+              : whose.unit.productType === "bolster"
+                ? "Whose bolster is this?"
+                : "Whose pillow is this?";
+    const description =
+        whose.kind === "name"
+            ? "The name or nickname shows on their pillows, bolsters and fittings here and on the account holder's Profile. A name with nothing on record can be removed."
+            : whose.kind === "fitting"
+              ? `The fitting on ${formatAdminDateMY(whose.fitting.fittedAt)}${whose.fitting.nameOnForm ? `, under ${whose.fitting.nameOnForm} on the form` : ""}. It then draws that person's pillow, not the account holder's.`
+              : `${whose.unit.name}${whose.unit.size ? ` · ${whose.unit.size}` : ""}${whose.unit.orderNumber ? `, order ${whose.unit.orderNumber}` : ""}. The customer sees this filled in on their account. It changes no order or stock.`;
+
+    return (
+        <Dialog open onOpenChange={(o) => !o && !saving && onClose()}>
+            <DialogContent>
+                <DialogHeader>
+                    <DialogTitle className="[overflow-wrap:anywhere]">{title}</DialogTitle>
+                    <DialogDescription>{description}</DialogDescription>
+                </DialogHeader>
+                {whose.kind === "name" ? (
+                    <div className="space-y-1.5">
+                        <Label htmlFor="sleeper-name">Name</Label>
+                        <Input
+                            id="sleeper-name"
+                            placeholder="Name or nickname"
+                            maxLength={80}
+                            value={newName}
+                            onChange={(e) => setNewName(e.target.value)}
+                        />
+                    </div>
+                ) : (
+                    <PersonField
+                        id="whose-name"
+                        holder={holder}
+                        sleepers={sleepers}
+                        nameOnForm={nameOnForm}
+                        choice={choice}
+                        onChoice={setChoice}
+                        newName={newName}
+                        onNewName={setNewName}
+                    />
+                )}
+                {error && <p className="text-sm text-destructive">{error}</p>}
+                <DialogFooter className="gap-2 sm:justify-between">
+                    {whose.kind === "name" ? (
+                        <Button variant="ghost" onClick={() => void run("remove")} disabled={saving !== null}>
+                            {saving === "remove" && <Loader2 className="mr-1 h-4 w-4 animate-spin" />}
+                            Remove name
+                        </Button>
+                    ) : (
+                        <span className="max-sm:hidden" />
+                    )}
+                    <div className="flex flex-col-reverse gap-2 sm:flex-row">
+                        <Button variant="outline" onClick={onClose} disabled={saving !== null}>
+                            Cancel
+                        </Button>
+                        <Button onClick={() => void run("save")} disabled={saving !== null || (choice === SOMEONE_NEW || whose.kind === "name" ? !newName.trim() : false)}>
+                            {saving === "save" && <Loader2 className="mr-1 h-4 w-4 animate-spin" />}
+                            Save
+                        </Button>
+                    </div>
+                </DialogFooter>
+            </DialogContent>
+        </Dialog>
     );
 }
 
@@ -305,27 +739,49 @@ function templateOption(t: MatchableTemplate) {
     );
 }
 
+function choiceSleeperId(choice: string): string | null | undefined {
+    if (choice === SOMEONE_NEW) return undefined;
+    return choice === HOLDER ? null : choice;
+}
+
 function LinkDialog({
     customerId,
-    pillow,
+    pillow: opener,
+    pillows,
+    holder,
+    sleepers,
     open,
     onOpenChange,
     onSaved,
 }: {
     customerId: string;
     pillow: CustomerPillowView;
+    pillows: readonly CustomerPillowView[];
+    holder: string;
+    sleepers: Sleeper[];
     open: boolean;
     onOpenChange: (open: boolean) => void;
-    onSaved: (next: CustomerPillowView) => void;
+    onSaved: (next: StaffPeople) => void;
 }) {
-    const [size, setSize] = useState<PillowSizeKey>(pillow.size ?? "M");
-    const [templateId, setTemplateId] = useState<string>(pillow.template ? String(pillow.template.id) : NO_TEMPLATE);
+    const [choice, setChoice] = useState<string>(opener.sleeper?.id ?? HOLDER);
+    const [newName, setNewName] = useState("");
+    const view = linkDialogView(pillows, choiceSleeperId(choice));
+    const [size, setSize] = useState<PillowSizeKey>(view.size);
+    const [templateId, setTemplateId] = useState<string>(view.templateId === null ? NO_TEMPLATE : String(view.templateId));
     const [saving, setSaving] = useState<"link" | "unlink" | null>(null);
     const [error, setError] = useState<string | null>(null);
 
-    const serving = pillow.templates.filter((t) => t.keys.includes(size));
-    const others = pillow.templates.filter((t) => !t.keys.includes(size));
-    const picked = pillow.templates.find((t) => String(t.id) === templateId) ?? null;
+    const templates = opener.templates;
+    const serving = templates.filter((t) => t.keys.includes(size));
+    const others = templates.filter((t) => !t.keys.includes(size));
+    const picked = templates.find((t) => String(t.id) === templateId) ?? null;
+
+    const choose = (next: string) => {
+        const nextView = linkDialogView(pillows, choiceSleeperId(next));
+        setChoice(next);
+        setSize(nextView.size);
+        setTemplateId(nextView.templateId === null ? NO_TEMPLATE : String(nextView.templateId));
+    };
 
     const close = (next: boolean) => {
         if (!saving) onOpenChange(next);
@@ -334,40 +790,42 @@ function LinkDialog({
     const send = async (kind: "link" | "unlink") => {
         setSaving(kind);
         setError(null);
-        try {
-            const res = await fetch(`/api/shop/customers/${customerId}/pillow`, {
-                method: kind === "link" ? "PUT" : "DELETE",
-                headers: kind === "link" ? { "Content-Type": "application/json" } : undefined,
-                body:
-                    kind === "link"
-                        ? JSON.stringify({ size, fillingTemplateId: templateId === NO_TEMPLATE ? null : Number(templateId) })
-                        : undefined,
-            });
-            const json = await res.json().catch(() => null);
-            if (!res.ok || !json?.ok) {
-                setError(json?.error ?? "Could not save the pillow.");
-                return;
-            }
-            onSaved(json.pillow as CustomerPillowView);
-        } catch {
-            setError("Could not save the pillow.");
-        } finally {
-            setSaving(null);
-        }
+        const url = `/api/shop/customers/${customerId}/pillow`;
+        const target = view.pillow?.sleeper ?? null;
+        const done =
+            kind === "link"
+                ? await sendPeople(url, "PUT", {
+                      size,
+                      fillingTemplateId: templateId === NO_TEMPLATE ? null : Number(templateId),
+                      person: toPick(choice, newName),
+                  })
+                : await sendPeople(target ? `${url}?sleeper=${encodeURIComponent(target.id)}` : url, "DELETE");
+        setSaving(null);
+        if (done.ok) onSaved(done.people);
+        else setError(done.error === "Could not save." ? "Could not save the pillow." : done.error);
     };
 
     return (
         <Dialog open={open} onOpenChange={close}>
             <DialogContent>
                 <DialogHeader>
-                    <DialogTitle>{pillow.source === "none" ? "Link a pillow" : "Change the pillow"}</DialogTitle>
+                    <DialogTitle>{view.title}</DialogTitle>
                     <DialogDescription>
-                        The size and Filling Template this customer has. It replaces what their order or fitting records on this
-                        page{pillow.link?.readjusted ? ", and the fillings their last re-adjustment left in it" : ""}, shows on their
-                        Profile too, and changes no Result, order or stock.
+                        The size and Filling Template this person has. It replaces what their order or fitting records on this
+                        page{view.readjusted ? ", and the fillings their last re-adjustment left in it" : ""}, shows on the
+                        account holder&apos;s Profile too, and changes no Result, order or stock.
                     </DialogDescription>
                 </DialogHeader>
                 <div className="space-y-4">
+                    <PersonField
+                        id="pillow-person"
+                        holder={holder}
+                        sleepers={sleepers}
+                        choice={choice}
+                        onChoice={choose}
+                        newName={newName}
+                        onNewName={setNewName}
+                    />
                     <div className="space-y-1.5">
                         <Label htmlFor="pillow-size">Size</Label>
                         <Select value={size} onValueChange={(v) => setSize(v as PillowSizeKey)}>
@@ -408,10 +866,10 @@ function LinkDialog({
                     {error && <p className="text-sm text-destructive">{error}</p>}
                 </div>
                 <DialogFooter className="gap-2 sm:justify-between">
-                    {pillow.source === "linked" ? (
+                    {view.unlinkLabel ? (
                         <Button variant="ghost" onClick={() => void send("unlink")} disabled={saving !== null}>
                             {saving === "unlink" && <Loader2 className="mr-1 h-4 w-4 animate-spin" />}
-                            {pillow.order ? "Use the order's" : pillow.fitting ? "Use the fitting's" : "Remove link"}
+                            {view.unlinkLabel}
                         </Button>
                     ) : (
                         <span className="max-sm:hidden" />
@@ -420,7 +878,7 @@ function LinkDialog({
                         <Button variant="outline" onClick={() => close(false)} disabled={saving !== null}>
                             Cancel
                         </Button>
-                        <Button onClick={() => void send("link")} disabled={saving !== null}>
+                        <Button onClick={() => void send("link")} disabled={saving !== null || (choice === SOMEONE_NEW && !newName.trim())}>
                             {saving === "link" && <Loader2 className="mr-1 h-4 w-4 animate-spin" />}
                             Save pillow
                         </Button>

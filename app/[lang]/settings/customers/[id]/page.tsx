@@ -8,8 +8,8 @@ import { getAdminCustomer, getAdminCustomerLifecycle } from "@/lib/ecommerce/adm
 import { listCustomerNotes } from "@/lib/crm/notes";
 import { getMigratedCustomer } from "@/lib/customer-migration/overview";
 import { listCustomerFittings } from "@/lib/fitting-import/records";
-import { loadCustomerPillow } from "@/lib/customer-pillow/load";
-import type { CustomerPillowResult } from "@/lib/customer-pillow/view";
+import type { StaffPeopleResult } from "@/lib/customer-pillow/staff";
+import { loadStaffPeople } from "@/lib/customer-pillow/staff-server";
 import { readContactFacts } from "@/lib/crm/contact-facts";
 import type { ContactFactsResult } from "@/lib/crm/contact-status";
 import { readCustomerEntry } from "@/lib/crm/customer-entry";
@@ -90,10 +90,10 @@ export default async function CustomerDetailPage({
 async function readPillow(
     customerId: string,
     fittings: Awaited<ReturnType<typeof listCustomerFittings>> | null,
-): Promise<CustomerPillowResult> {
+): Promise<StaffPeopleResult> {
     try {
-        const loaded = await loadCustomerPillow(supabaseAdmin(), customerId, fittings ?? [], "staff");
-        return loaded.ok ? loaded.pillows[0] : null;
+        const loaded = await loadStaffPeople(customerId, fittings ?? []);
+        return loaded.ok ? loaded.people : null;
     } catch {
         return null;
     }

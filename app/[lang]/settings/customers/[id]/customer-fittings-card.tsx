@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { ExternalLink, FileText, ImageOff } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -17,7 +17,15 @@ import {
 
 export type CustomerFittingsResult = FittingRecordView[] | null;
 
-export function CustomerFittingsCard({ customerId, fittings }: { customerId: string; fittings: CustomerFittingsResult | undefined }) {
+export function CustomerFittingsCard({
+    customerId,
+    fittings,
+    whose,
+}: {
+    customerId: string;
+    fittings: CustomerFittingsResult | undefined;
+    whose?: (f: FittingRecordView) => ReactNode;
+}) {
     if (fittings === undefined) return null;
     if (fittings === null) {
         return (
@@ -40,7 +48,12 @@ export function CustomerFittingsCard({ customerId, fittings }: { customerId: str
                 </>
             }
             media={(f) => (f.files.length > 0 ? <Photos customerId={customerId} fitting={f} /> : null)}
-            footer={(f) => <OnTheForm fitting={f} />}
+            footer={(f) => (
+                <>
+                    {whose?.(f)}
+                    <OnTheForm fitting={f} />
+                </>
+            )}
         />
     );
 }

@@ -226,6 +226,7 @@ const SelectItem = React.forwardRef<React.ElementRef<typeof DropdownMenuItem>, S
       asChild,
       onSelect,
       onClick,
+      textValue,
       ...props
     },
     ref,
@@ -281,6 +282,7 @@ const SelectItem = React.forwardRef<React.ElementRef<typeof DropdownMenuItem>, S
       <DropdownMenuItem
         ref={ref}
         data-value={value}
+        textValue={textValue}
         disabled={disabled}
         className={cn("cursor-pointer items-start gap-2", className)}
         onSelect={(event) => {
