@@ -162,7 +162,7 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
-const restoreToPreview = (country: string) =>
+const restoreToPreview = (country: string, picked: Record<string, unknown> = {}) =>
   window.localStorage.setItem(
     holdCancelDraftKey("mp-full"),
     JSON.stringify({
@@ -183,6 +183,7 @@ const restoreToPreview = (country: string) =>
         discoverySourceOther: "",
         notes: "",
         holdAddress: { recipient: "", line1: "", line2: "", city: "", postal_code: "", country },
+        ...picked,
       },
     }),
   );
@@ -352,5 +353,46 @@ describe("MpConfigClient field errors", () => {
     await afterTransition();
     expect(host.querySelector<HTMLInputElement>("#mp-email")!.value).toBe("mei");
     expect(emailError()).toBeNull();
+  });
+});
+
+describe("MpConfigClient Proceed with missing details", () => {
+  const holdRequests = () =>
+    (fetch as unknown as { mock: { calls: string[][] } }).mock.calls.filter(([url]) => String(url) === "/api/results/hold");
+  const proceed = async () => {
+    const button = await until(() => (byLabel("Proceed") ?? byLabel("Pre-order")) as HTMLButtonElement | null);
+    expect(button.disabled).toBe(false);
+    await click(button);
+    await settle(50);
+  };
+
+  it("takes the visitor to the cover and case choice first when it is missing, and does not hold", async () => {
+    restoreToPreview("SG");
+    await mount(<MpConfigClient info={INFO} discoverySourceOptions={[]} />);
+    await until(() => shippingNames().length > 0);
+
+    await proceed();
+
+    const focused = document.activeElement as HTMLElement;
+    expect(focused.getAttribute("data-field-error-key")).toBe("cover case");
+    const message = document.getElementById(focused.getAttribute("aria-describedby") ?? "");
+    expect(message?.textContent).toContain("Choose a cover");
+    expect(holdRequests()).toHaveLength(0);
+  });
+
+  it("focuses the first missing contact field below the finish, flagged and described by its message", async () => {
+    restoreToPreview("SG", { selectedCover: 3, selectedCase: 4, holdEmail: "mei@example.com" });
+    await mount(<MpConfigClient info={INFO} discoverySourceOptions={[]} />);
+    await until(() => shippingNames().length > 0);
+
+    await proceed();
+
+    const focused = document.activeElement as HTMLElement;
+    expect(focused.id).toBe("hold-phone");
+    expect(focused.getAttribute("aria-invalid")).toBe("true");
+    const message = document.getElementById(focused.getAttribute("aria-describedby") ?? "");
+    expect(message?.textContent).toBe("Enter a valid mobile number");
+    expect(message?.classList.contains("text-destructive")).toBe(true);
+    expect(holdRequests()).toHaveLength(0);
   });
 });

@@ -173,6 +173,7 @@ import {
 } from "@/lib/configurator/hold-cancel-restore";
 import { configuratorKeepsResult } from "@/lib/results/awaiting-card";
 import { CardHandoverDialog, type CardHandover } from "@/components/results/card-handover-dialog";
+import { fieldErrorId, focusFirstFieldErrorAfterRender } from "@/lib/configurator/focus-first-field-error";
 import {
   buildFieldErrorMap,
   hybridCtaEnabled,
@@ -809,6 +810,10 @@ export function MpConfigClient({
   const selfCollect = isSelfCollectMethod(selectedShippingOption?.method);
   const shippingStatus = selectedShippingOption?.status;
   const previewPanelRef = useRef<HTMLDivElement | null>(null);
+  const flagPreviewErrors = useCallback((errors: Record<string, string>) => {
+    setFieldErrors(errors);
+    focusFirstFieldErrorAfterRender(() => previewPanelRef.current, errors);
+  }, []);
   const shownPairedPhaseRef = useRef(pairedPhase);
   useEffect(() => {
     if (shownPairedPhaseRef.current === pairedPhase) return;
@@ -2229,7 +2234,7 @@ export function MpConfigClient({
     const contactKeys = new Set(["email", "phone", "discoverySource", "discoverySourceOther"]);
     const errors = buildFieldErrorMap(holdFields.filter((f) => !contactKeys.has(f.key)));
     if (Object.keys(errors).length > 0) {
-      setFieldErrors(errors);
+      flagPreviewErrors(errors);
       return;
     }
     const { id, token } = resumeFinish;
@@ -2285,7 +2290,7 @@ export function MpConfigClient({
       holdFields.filter((f) => f.key === "cover" || f.key === "case"),
     );
     if (Object.keys(coverCaseErrors).length > 0 || selectedCover == null || selectedCase == null) {
-      setFieldErrors(coverCaseErrors);
+      flagPreviewErrors(coverCaseErrors);
       toast.error("Choose a cover and a case");
       return;
     }
@@ -2372,7 +2377,7 @@ export function MpConfigClient({
 
     const errors = buildFieldErrorMap(holdFields);
     if (Object.keys(errors).length > 0) {
-      setFieldErrors(errors);
+      flagPreviewErrors(errors);
       if (opts?.paired) setPairedPhase(errors.cover || errors.case ? "customize" : "details");
       return;
     }
@@ -2507,6 +2512,7 @@ export function MpConfigClient({
     soldTier,
     configPath,
     holdFields,
+    flagPreviewErrors,
     staffAssist,
     assistPlacements,
     assistFit,
@@ -2520,7 +2526,7 @@ export function MpConfigClient({
       holdFields.filter((f) => f.key === "cover" || f.key === "case"),
     );
     if (Object.keys(errors).length > 0) {
-      setFieldErrors(errors);
+      flagPreviewErrors(errors);
       return false;
     }
     return true;
@@ -2586,7 +2592,7 @@ export function MpConfigClient({
   const handlePairedReview = () => {
     const errors = buildFieldErrorMap(holdFields);
     if (Object.keys(errors).length > 0) {
-      setFieldErrors(errors);
+      flagPreviewErrors(errors);
       return;
     }
     setPairedPhase("review");
@@ -3359,9 +3365,16 @@ export function MpConfigClient({
                 </div>
 
                 {!customizing ? null : shopRecommendation ? (
-                  <div className="space-y-2">
+                  <div
+                    role="group"
+                    aria-label="Cover and case"
+                    tabIndex={-1}
+                    data-field-error-key="cover case"
+                    aria-describedby={fieldErrors.cover || fieldErrors.case ? fieldErrorId("cover") : undefined}
+                    className="space-y-2 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+                  >
                     {(fieldErrors.cover || fieldErrors.case) && (
-                      <p className="text-sm text-destructive">
+                      <p id={fieldErrorId("cover")} className="text-sm text-destructive">
                         {[fieldErrors.cover, fieldErrors.case].filter(Boolean).join(" · ")}
                       </p>
                     )}
@@ -3499,6 +3512,7 @@ export function MpConfigClient({
                       );
                       if (Object.keys(contactErrors).length > 0) {
                         setFieldErrors((prev) => ({ ...prev, ...contactErrors }));
+                        focusFirstFieldErrorAfterRender(() => previewPanelRef.current, contactErrors);
                         return;
                       }
                       if (!responseId) return;

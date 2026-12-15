@@ -25,6 +25,7 @@ import {
 } from "@/lib/configurator/step-validation";
 import type { CheckoutCodeContext, CheckoutCodeStatus } from "@/lib/checkout-code/shared";
 import { useCheckoutCode } from "@/lib/checkout-code/use-checkout-code";
+import { fieldErrorId, fieldErrorProps } from "@/lib/configurator/focus-first-field-error";
 import { MARKETING_BOX_LABEL } from "@/lib/marketing-consent/state";
 
 export type PreviewContactValues = {
@@ -113,10 +114,10 @@ export function PreviewContactFields({
             value={values.email}
             onChange={(e) => onChange({ email: e.target.value })}
             placeholder="you@example.com"
-            aria-invalid={!!fieldErrors.email}
+            {...fieldErrorProps("email", fieldErrors)}
           />
           {fieldErrors.email ? (
-            <p className="text-sm text-destructive">{fieldErrors.email}</p>
+            <p id={fieldErrorId("email")} className="text-sm text-destructive">{fieldErrors.email}</p>
           ) : null}
           <label className="flex items-start gap-2 pt-1 text-sm text-muted-foreground">
             <Checkbox
@@ -138,10 +139,10 @@ export function PreviewContactFields({
             value={values.phone}
             onChange={(e) => onChange({ phone: e.target.value })}
             placeholder="8780 5311 or +65…"
-            aria-invalid={!!fieldErrors.phone}
+            {...fieldErrorProps("phone", fieldErrors)}
           />
           {fieldErrors.phone ? (
-            <p className="text-sm text-destructive">{fieldErrors.phone}</p>
+            <p id={fieldErrorId("phone")} className="text-sm text-destructive">{fieldErrors.phone}</p>
           ) : null}
         </div>
       </div>
@@ -164,7 +165,7 @@ export function PreviewContactFields({
             <SelectTrigger
               id="hold-discovery"
               className="w-full"
-              aria-invalid={!!fieldErrors.discoverySource}
+              {...fieldErrorProps("discoverySource", fieldErrors)}
             >
               <SelectValue placeholder="Select one" />
             </SelectTrigger>
@@ -177,7 +178,7 @@ export function PreviewContactFields({
             </SelectContent>
           </Select>
           {fieldErrors.discoverySource ? (
-            <p className="text-sm text-destructive">{fieldErrors.discoverySource}</p>
+            <p id={fieldErrorId("discoverySource")} className="text-sm text-destructive">{fieldErrors.discoverySource}</p>
           ) : null}
         </div>
         {showOther ? (
@@ -188,10 +189,10 @@ export function PreviewContactFields({
               value={values.discoverySourceOther}
               onChange={(e) => onChange({ discoverySourceOther: e.target.value })}
               placeholder="e.g. Reddit, podcast…"
-              aria-invalid={!!fieldErrors.discoverySourceOther}
+              {...fieldErrorProps("discoverySourceOther", fieldErrors)}
             />
             {fieldErrors.discoverySourceOther ? (
-              <p className="text-sm text-destructive">{fieldErrors.discoverySourceOther}</p>
+              <p id={fieldErrorId("discoverySourceOther")} className="text-sm text-destructive">{fieldErrors.discoverySourceOther}</p>
             ) : null}
           </div>
         ) : null}
