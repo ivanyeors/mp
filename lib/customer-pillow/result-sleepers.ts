@@ -59,10 +59,14 @@ export async function writeResultSleepers(
   const customerId = input.customerId;
   const { data, error } = await admin
     .from("mp_config_responses")
-    .select("id, data")
+    .select("id, data, source")
     .in("id", input.lines.map((l) => l.resultId));
   if (error) throw new Error(error.message);
-  const answers = new Map(((data ?? []) as { id: string; data: unknown }[]).map((r) => [String(r.id), r.data]));
+  const answers = new Map(
+    ((data ?? []) as { id: string; data: unknown; source: string | null }[])
+      .filter((r) => r.source !== "staff_assisted")
+      .map((r) => [String(r.id), r.data]),
+  );
   if (![...answers.values()].some((d) => pillowForOf(d) !== null)) return 0;
 
   const sleepers = await customerSleepers(admin, customerId);
@@ -81,4 +85,20 @@ export async function writeResultSleepers(
     .upsert(rows, { onConflict: "order_item_id,unit", ignoreDuplicates: true });
   if (writeErr) throw new Error(writeErr.message);
   return rows.length;
+}
+
+export async function keepOnlyStoredSleeperId<M extends Record<string, unknown> | undefined>(
+  admin: SupabaseClient,
+  resultId: string | undefined,
+  measurements: M,
+): Promise<M> {
+  const sent = sleeperIdOf(measurements);
+  if (!measurements || !sent) return measurements;
+  const { data, error } = resultId
+    ? await admin.from("mp_config_responses").select("data").eq("id", resultId).maybeSingle()
+    : { data: null, error: null };
+  if (!error && sleeperIdOf(data?.data) === sent) return measurements;
+  const kept: Record<string, unknown> = { ...measurements };
+  delete kept.sleeperId;
+  return kept as M;
 }

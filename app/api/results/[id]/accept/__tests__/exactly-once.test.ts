@@ -14,6 +14,7 @@ const h = vi.hoisted(() => ({
   incrementCouponUsage: vi.fn(),
   failCustomers: false,
   failSleepers: false,
+  atSleeperWrite: null as null | { stockRows: number; resultOrderId: unknown },
 }));
 
 const tick = () => new Promise((r) => setTimeout(r, 0));
@@ -26,7 +27,13 @@ function query(table: string) {
   const run = async (): Promise<Row[]> => {
     await tick();
     if (table === "customers" && h.failCustomers) throw new Error("connection reset");
-    if (table === "customer_sleepers" && h.failSleepers) throw new Error("connection reset");
+    if (table === "customer_sleepers") {
+      h.atSleeperWrite ??= {
+        stockRows: h.db.inventory_transactions?.length ?? 0,
+        resultOrderId: h.db.mp_config_responses?.[0]?.order_id,
+      };
+      if (h.failSleepers) throw new Error("connection reset");
+    }
     const rows = (h.db[table] ??= []);
     if (op !== "select") h.writes.push({ table, op });
     if (op === "upsert") {
@@ -155,6 +162,7 @@ beforeEach(() => {
   h.writes = [];
   h.failCustomers = false;
   h.failSleepers = false;
+  h.atSleeperWrite = null;
   h.piStatus = "requires_capture";
   h.incrementCouponUsage.mockResolvedValue(true);
   h.captureHold.mockImplementation(async () => {
@@ -639,6 +647,22 @@ describe("POST /api/results/[id]/accept — Pillow for becomes who the pillow is
     expect((await accept()).status).toBe(200);
     expect(h.db.order_items[0].id).toBe("order_items-1");
     expect(answered()).toEqual([staffAnswer]);
+  });
+
+  it("writes the answer only after stock is deducted and the Result has its Order", async () => {
+    withData({ name: "Mum", pillowFor: "other" });
+    h.db.customer_sleepers = [{ id: "s-mum", customer_id: CUSTOMER, name: "Mum" }];
+    expect((await accept()).status).toBe(200);
+    expect(h.atSleeperWrite).toEqual({ stockRows: 2, resultOrderId: "orders-1" });
+    expect(answered()).toHaveLength(1);
+  });
+
+  it("ignores a Pillow for answer on a staff_assisted Result", async () => {
+    withData({ name: "Mum", pillowFor: "other" }, { source: "staff_assisted" });
+    h.db.customer_sleepers = [{ id: "s-mum", customer_id: CUSTOMER, name: "Mum" }];
+    expect((await accept()).status).toBe(200);
+    expect(answered()).toHaveLength(0);
+    expect(h.db.customer_sleepers).toHaveLength(1);
   });
 
   it("a failure to write the answer never fails the paid Order", async () => {

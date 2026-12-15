@@ -23,6 +23,7 @@ import {
   type PillowPlacementRow,
 } from "@/lib/spatial-fillings";
 import { supabaseAdmin } from "@/lib/supabase/server";
+import { keepOnlyStoredSleeperId } from "@/lib/customer-pillow/result-sleepers";
 import type { ShippingMethod } from "@/lib/types/ecommerce";
 
 export const runtime = "nodejs";
@@ -217,7 +218,7 @@ export async function POST(
     addon_lines: input.addonLines.map((l) => ({ item_id: l.item_id, quantity: l.quantity })),
     filling_template_id: persistedTemplateId,
     ...(shippingPatch ?? {}),
-    ...(input.measurements ? { data: input.measurements } : {}),
+    ...(input.measurements ? { data: await keepOnlyStoredSleeperId(admin, id, input.measurements) } : {}),
     ...(fingerprint !== undefined ? { filling_fingerprint: fingerprint } : {}),
   };
 

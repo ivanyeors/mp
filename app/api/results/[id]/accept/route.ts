@@ -660,15 +660,6 @@ export async function POST(
     }
   }
 
-  try {
-    await writeResultSleepers(admin, {
-      customerId,
-      lines: members.map((m, i) => ({ orderItemId: orderItemIds[i], resultId: m.row.id as string, quantity: 1 })),
-    });
-  } catch (e) {
-    console.error("Pillow for answer not written after capture", order.id, e);
-  }
-
   await deductOrderStockOrFlag(admin, order.id, 3);
 
   await admin.from("order_timeline").insert({
@@ -694,6 +685,15 @@ export async function POST(
     if (updateErr) {
       return NextResponse.json({ error: updateErr.message }, { status: 500 });
     }
+  }
+
+  try {
+    await writeResultSleepers(admin, {
+      customerId,
+      lines: members.map((m, i) => ({ orderItemId: orderItemIds[i], resultId: m.row.id as string, quantity: 1 })),
+    });
+  } catch (e) {
+    console.error("Pillow for answer not written after capture", order.id, e);
   }
 
   if (!inStoreHandover) scheduleAutoLabel(admin, order.id as string);

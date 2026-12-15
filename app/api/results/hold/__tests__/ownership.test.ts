@@ -346,3 +346,22 @@ describe("POST /api/results/hold — Assisted customisation (deferred)", () => {
     expect(h.rows.get(ID)).toMatchObject({ status: "held", source: "staff_assisted", access_token: TOKEN });
   });
 });
+
+describe("POST /api/results/hold — who the pillow is for", () => {
+  const MUM = "22222222-2222-4222-8222-222222222222";
+  const THEIR_MUM = "33333333-3333-4333-8333-333333333333";
+
+  it("does not store another Customer's person sent with the hold", async () => {
+    h.rows.set(ID, { ...heldRow, data: { name: "Mum", pillowFor: "other", sleeperId: MUM } });
+    const res = await post({ token: TOKEN, measurements: { name: "Mum", pillowFor: "other", sleeperId: THEIR_MUM } });
+    expect(res.status).toBe(200);
+    expect(h.rows.get(ID)?.data).toEqual({ name: "Mum", pillowFor: "other" });
+  });
+
+  it("keeps the person the configurator already saved on the Result", async () => {
+    h.rows.set(ID, { ...heldRow, data: { name: "Mum", pillowFor: "other", sleeperId: MUM } });
+    const res = await post({ token: TOKEN, measurements: { name: "Mum", pillowFor: "other", sleeperId: MUM } });
+    expect(res.status).toBe(200);
+    expect(h.rows.get(ID)?.data).toEqual({ name: "Mum", pillowFor: "other", sleeperId: MUM });
+  });
+});
