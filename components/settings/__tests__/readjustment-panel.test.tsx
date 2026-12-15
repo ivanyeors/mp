@@ -92,6 +92,18 @@ describe("ReadjustmentPanel money", () => {
     expect(text).toContain("Nothing was paid");
   });
 
+  it("shows a no-show with a fee due as nothing paid, not as a fee to collect", async () => {
+    const text = await render({ ...base, status: "no_show" });
+    expect(text).toContain("SGD 30.00 was due at the visit. Nothing was paid.");
+    expect(text).not.toMatch(/Collect|Paid SGD/);
+    expect(links().map((l) => l.text)).not.toContain("Create a Staff order");
+  });
+
+  it("keeps Collect for an attended visit with a fee due", async () => {
+    const text = await render({ ...base, status: "attended" });
+    expect(text).toContain("Collect SGD 30.00 at the visit");
+  });
+
   it("still points Staff to the Order to refund a cancelled paid-online visit", async () => {
     const text = await render({
       ...base,
