@@ -60,11 +60,11 @@ const FORBIDDEN: Array<[string, RegExp]> = [
 
 describe("the check-up email", () => {
   it("says plainly that the visit is paid, with the fee as Costings gives it", () => {
-    expect(checkupFeeLine("S$30")).toBe("A re-adjustment is a paid visit: S$30, paid when you book.");
+    expect(checkupFeeLine("S$30")).toBe("A re-adjustment is a paid visit: S$30, paid in person at your visit. Nothing is charged when you book.");
     expect(email.text).toContain(checkupFeeLine("S$30"));
     expect(visible(email.html)).toContain(checkupFeeLine("S$30"));
     const dearer = render(formatCheckupFee({ msrp: 32.5, currency: "SGD" })!);
-    expect(dearer.text).toContain("A re-adjustment is a paid visit: S$32.50, paid when you book.");
+    expect(dearer.text).toContain("A re-adjustment is a paid visit: S$32.50, paid in person at your visit. Nothing is charged when you book.");
     expect(dearer.text).not.toContain("S$30");
   });
 

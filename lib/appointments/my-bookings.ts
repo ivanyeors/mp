@@ -2,6 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { listGuestBookings, type GuestBooking } from "@/lib/appointments/calendar";
 import { changeWindowOpen, isCustomisationEvent, type BookingOwner } from "@/lib/appointments/reschedule";
+import { feeDueAtVisit } from "@/lib/readjustment/eligibility";
 import type { AppointmentSettings } from "@/lib/appointments/settings";
 import { supabaseAdmin } from "@/lib/supabase/server";
 
@@ -16,6 +17,7 @@ export type MyBooking = {
   locationName: string | null;
   partySize: number;
   changeable: boolean;
+  feeDueAtVisit: number | null;
 };
 
 type ReadjustmentRow = {
@@ -26,6 +28,9 @@ type ReadjustmentRow = {
   location_id: string | null;
   location_name: string;
   product_label: string;
+  complimentary: boolean;
+  fee_amount: number | string | null;
+  fee_order_id: string | null;
 };
 
 const LOOKAHEAD_MS = 366 * 24 * 60 * 60 * 1000;
@@ -60,6 +65,7 @@ export function mergeMyBookings(input: {
       locationName: nameOf(locationId, r.location_name),
       partySize: 1,
       changeable: changeWindowOpen(startsAt, now),
+      feeDueAtVisit: feeDueAtVisit(r) ? Number(r.fee_amount) : null,
     });
   }
   const listed = new Set(out.map((b) => b.eventId));
@@ -77,6 +83,7 @@ export function mergeMyBookings(input: {
       locationName: nameOf(ev.locationId, ev.location),
       partySize: ev.partySize,
       changeable: changeWindowOpen(ev.startsAt, now),
+      feeDueAtVisit: null,
     });
   }
   return out.sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt));
@@ -93,7 +100,8 @@ export async function listMyBookings(
 ): Promise<{ bookings: MyBooking[]; calendarUnavailable: boolean }> {
   const now = deps.now ?? new Date();
   const admin = deps.admin ?? supabaseAdmin();
-  const columns = "id, calendar_event_id, start_at, end_at, location_id, location_name, product_label";
+  const columns =
+    "id, calendar_event_id, start_at, end_at, location_id, location_name, product_label, complimentary, fee_amount, fee_order_id";
   const [{ data, error }, events] = await Promise.all([
     admin
       .from("readjustment_bookings")

@@ -13,13 +13,13 @@ const FILLINGS_WARRANTY = "10-year warranty on the fillings";
 export function pillowPromises(tier: string | null | undefined, terms: ReviewPromiseTerms): string[] {
   const fee = copyMoney(terms.readjustmentFee);
   if (tier !== "premium") {
-    return [`Re-adjustments at ${fee} per visit, at our service centre`, "30-day fit support window for size exchanges"];
+    return [`Re-adjustments at ${fee} per visit, paid in person at our service centre`, "30-day fit support window for size exchanges"];
   }
   const { freeVisits, freeWindowDays } = terms.policy;
   const free =
     freeVisits > 0 && freeWindowDays > 0
-      ? `${freeVisits} free re-adjustment${freeVisits === 1 ? "" : "s"} within ${freeWindowDays} days of your purchase, then ${fee} per visit`
-      : `Re-adjustments at ${fee} per visit`;
+      ? `${freeVisits} free re-adjustment${freeVisits === 1 ? "" : "s"} within ${freeWindowDays} days of your purchase, then ${fee} per visit, paid in person`
+      : `Re-adjustments at ${fee} per visit, paid in person`;
   return [FILLINGS_WARRANTY, free, "Filling changes at a re-adjustment are included (accessories excluded)"];
 }
 
