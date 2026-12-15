@@ -9,9 +9,11 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { DEFAULT_LOCALE } from "@/lib/i18n/locales";
 import { getLocaleFromPathname, withLocale } from "@/lib/i18n/routing";
+import { feeDueAtVisit } from "@/lib/readjustment/eligibility";
 
 type Booking = {
   id: string;
+  customer_id: string | null;
   status: string;
   purchase_source: "platform" | "unlisted";
   order_number: string | null;
@@ -98,6 +100,8 @@ export function ReadjustmentPanel({ bookingId, onChanged }: { bookingId: string;
   if (!booking) return <p className="text-sm text-muted-foreground">Loading re-adjustment…</p>;
 
   const fee = Number(booking.fee_amount);
+  const feeDue = feeDueAtVisit(booking);
+  const settled = booking.status === "cancelled" || booking.status === "expired";
   const open = booking.status === "booked" || booking.status === "no_show" || booking.status === "attended";
 
   return (
@@ -132,21 +136,38 @@ export function ReadjustmentPanel({ bookingId, onChanged }: { bookingId: string;
       <div>
         {booking.complimentary ? (
           <Badge>Complimentary</Badge>
-        ) : (
+        ) : booking.fee_order_id ? (
           <span>
             Paid SGD {fee.toFixed(2)}
-            {booking.fee_order_id ? (
-              <>
-                {" · "}
-                <Link
-                  href={withLocale(`/settings/orders/${booking.fee_order_id}`, locale)}
-                  className="underline underline-offset-2"
-                >
-                  Order #{booking.fee_order_number}
-                </Link>
-              </>
-            ) : null}
+            {" · "}
+            <Link
+              href={withLocale(`/settings/orders/${booking.fee_order_id}`, locale)}
+              className="underline underline-offset-2"
+            >
+              Order #{booking.fee_order_number}
+            </Link>
           </span>
+        ) : feeDue && settled ? (
+          <span className="text-muted-foreground">SGD {fee.toFixed(2)} was due at the visit. Nothing was paid.</span>
+        ) : feeDue ? (
+          <div className="space-y-1 rounded-md border border-amber-300 bg-amber-50 p-2 dark:border-amber-700 dark:bg-amber-950/40">
+            <div className="font-semibold">Collect SGD {fee.toFixed(2)} at the visit</div>
+            <p className="text-xs">
+              Not paid online.{" "}
+              <Link
+                href={withLocale(
+                  booking.customer_id ? `/settings/customers/${booking.customer_id}` : "/settings/orders",
+                  locale,
+                )}
+                className="underline underline-offset-2"
+              >
+                Create a Staff order
+              </Link>{" "}
+              and add the Re-adjustment service to it.
+            </p>
+          </div>
+        ) : (
+          <span className="text-muted-foreground">No fee</span>
         )}
       </div>
       {booking.status === "no_show" && booking.complimentary ? (

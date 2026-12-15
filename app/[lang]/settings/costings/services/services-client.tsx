@@ -33,7 +33,8 @@ type Initial = { services: ServicePrices; readjustmentPolicy: ReadjustmentPolicy
 const CHARGED_WHEN: Record<ServiceKey, string> = {
   measurement_premium: "staff measure a Premium Mpillow customer.",
   measurement_basic: "staff measure a Basic Mpillow customer. Mbolster has no measurement fee.",
-  readjustment: "a re-adjustment is booked and isn't complimentary.",
+  readjustment:
+    "a re-adjustment isn't complimentary. It is the amount quoted to the customer when they book, and Staff collect it in person at the visit with a Staff order. It is never charged online.",
 };
 
 type Draft = {

@@ -131,6 +131,7 @@ describe("feeDueAtVisit", () => {
     expect(feeDueAtVisit({ complimentary: false, fee_amount: 30, fee_order_id: null })).toBe(true);
     expect(feeDueAtVisit({ complimentary: false, fee_amount: "30.00", fee_order_id: null })).toBe(true);
     expect(feeDueAtVisit({ complimentary: true, fee_amount: 0, fee_order_id: null })).toBe(false);
+    expect(feeDueAtVisit({ complimentary: true, fee_amount: 30, fee_order_id: null })).toBe(false);
     expect(feeDueAtVisit({ complimentary: false, fee_amount: 0, fee_order_id: null })).toBe(false);
     expect(feeDueAtVisit({ complimentary: false, fee_amount: 30, fee_order_id: "ord-1" })).toBe(false);
   });

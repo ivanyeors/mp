@@ -514,7 +514,7 @@ export function AppointmentsSettingsSheet({
                   {serviceFees.freeVisits > 0
                     ? `, with ${serviceFees.freeVisits} free visit${serviceFees.freeVisits === 1 ? "" : "s"} within ${serviceFees.freeWindowDays} days of purchase for Premium Mpillow`
                     : ", with no complimentary visits"}
-                  .{" "}
+                  . Collected in person at the visit, not online.{" "}
                   <Link
                     href={withLocale("/settings/costings/services", locale)}
                     className="underline underline-offset-4"
