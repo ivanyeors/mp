@@ -27,6 +27,16 @@ export function isFreeVisit(quote: Pick<ReadjustmentQuote, "complimentary" | "fe
   return quote.complimentary || quote.fee <= 0;
 }
 
+export type BookingMoney = {
+  complimentary: boolean;
+  fee_amount: number | string | null;
+  fee_order_id: string | null;
+};
+
+export function feeDueAtVisit(b: BookingMoney): boolean {
+  return !b.complimentary && Number(b.fee_amount ?? 0) > 0 && !b.fee_order_id;
+}
+
 const SGT = "Asia/Singapore";
 
 export function sgtDate(at: string | Date): string {

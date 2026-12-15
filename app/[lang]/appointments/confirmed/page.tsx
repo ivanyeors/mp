@@ -10,6 +10,7 @@ import { getAuthUser } from "@/lib/auth/user";
 import { DEFAULT_LOCALE, isSupportedLocale } from "@/lib/i18n/locales";
 import { getMessages } from "@/lib/i18n/messages";
 import { withLocale } from "@/lib/i18n/routing";
+import { bookedFeeLine } from "@/lib/readjustment/format";
 import { supabaseAdmin } from "@/lib/supabase/server";
 
 export const metadata: Metadata = { title: "Re-adjustment booking", robots: { index: false } };
@@ -40,7 +41,9 @@ export default async function ReadjustmentConfirmedPage({
     bookingId && /^[0-9a-f-]{36}$/i.test(bookingId)
       ? await supabaseAdmin()
           .from("readjustment_bookings")
-          .select("id, status, start_at, end_at, location_name, product_label, fee_amount, email, calendar_event_id")
+          .select(
+            "id, status, start_at, end_at, location_name, product_label, complimentary, fee_amount, fee_order_id, email, calendar_event_id",
+          )
           .eq("id", bookingId)
           .eq("customer_id", customer.id)
           .maybeSingle()
@@ -66,7 +69,7 @@ export default async function ReadjustmentConfirmedPage({
             <Link href={bookAgainHref}>{rt.bookAgain}</Link>
           </Button>
         </>
-      ) : booking.status === "awaiting_payment" ? (
+      ) : booking.status === "awaiting_payment" && booking.fee_order_id ? (
         <>
           <CalendarClock className="size-10 text-muted-foreground" />
           <p className="text-lg font-medium">{rt.confirmingTitle}</p>
@@ -78,7 +81,7 @@ export default async function ReadjustmentConfirmedPage({
           <p className="text-lg font-medium">{rt.rescheduleTitle}</p>
           <p className="text-sm text-muted-foreground">{rt.rescheduleBody}</p>
         </>
-      ) : booking.status === "expired" || booking.status === "cancelled" ? (
+      ) : booking.status === "expired" || booking.status === "cancelled" || booking.status === "awaiting_payment" ? (
         <>
           <p className="text-lg font-medium">{rt.expiredTitle}</p>
           <p className="text-sm text-muted-foreground">{rt.expiredBody}</p>
@@ -98,9 +101,15 @@ export default async function ReadjustmentConfirmedPage({
             {when} {t.flow.confirmedAt} {booking.location_name as string}
           </p>
           <p className="text-sm font-medium text-primary">
-            {rt.confirmedPaid
-              .replace("{fee}", `SGD ${Number(booking.fee_amount).toFixed(2)}`)
-              .replace("{email}", booking.email as string)}
+            {bookedFeeLine(
+              {
+                complimentary: booking.complimentary as boolean,
+                fee_amount: booking.fee_amount as number | string,
+                fee_order_id: booking.fee_order_id as string | null,
+                email: booking.email as string,
+              },
+              rt,
+            )}
           </p>
           <Button asChild className="mt-2">
             <a
