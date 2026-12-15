@@ -1,4 +1,4 @@
-import { pillowForOf, type PillowFor } from "@/lib/customer-pillow/pillow-for";
+import { pillowForOf, sleeperIdOf, type PillowFor } from "@/lib/customer-pillow/pillow-for";
 import { withLocale } from "@/lib/i18n/routing";
 import { DEFAULT_LOCALE, type Locale } from "@/lib/i18n/locales";
 import { stepOrderFor, type MpConfigStep, type MpConfigVariant } from "@/lib/mp-config/flow-variant";
@@ -21,6 +21,7 @@ export type DraftAnswers = {
   sleepPositionType: string[];
   usesBolster: "yes" | "no" | "";
   pillowFor?: PillowFor;
+  sleeperId?: string;
 };
 
 const TEXT_KEYS = [
@@ -60,6 +61,8 @@ export function draftAnswersFrom(stored: unknown): Partial<DraftAnswers> {
   }
   const pillowFor = pillowForOf(data);
   if (pillowFor) out.pillowFor = pillowFor;
+  const sleeperId = pillowFor === "other" ? sleeperIdOf(data) : null;
+  if (sleeperId) out.sleeperId = sleeperId;
   return out;
 }
 

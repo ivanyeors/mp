@@ -36,6 +36,7 @@ import { findOrCreateCustomer } from "@/lib/ecommerce/customers";
 import { incrementCouponUsage } from "@/lib/ecommerce/discounts";
 import { addOrderTimelineEvent } from "@/lib/ecommerce/orders";
 import { deductOrderStockOrFlag } from "@/lib/ecommerce/order-stock";
+import { writeResultSleepers } from "@/lib/customer-pillow/result-sleepers";
 import { getPublicOrigin } from "@/lib/site-url";
 import { recordPaidOrderVisit } from "@/lib/analytics/journey/identity";
 import { scheduleAutoLabel } from "@/lib/shipping/schedule-labels";
@@ -657,6 +658,15 @@ export async function POST(
         console.error("Referral-earned email failed after capture", e);
       }
     }
+  }
+
+  try {
+    await writeResultSleepers(admin, {
+      customerId,
+      lines: members.map((m, i) => ({ orderItemId: orderItemIds[i], resultId: m.row.id as string, quantity: 1 })),
+    });
+  } catch (e) {
+    console.error("Pillow for answer not written after capture", order.id, e);
   }
 
   await deductOrderStockOrFlag(admin, order.id, 3);

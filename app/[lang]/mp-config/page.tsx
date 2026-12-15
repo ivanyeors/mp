@@ -10,7 +10,8 @@ import { readDiscoverySourceCatalog } from "@/lib/discovery-source/cached";
 import { hasPermission } from "@/lib/auth/permissions";
 import { getPartnerByCode } from "@/lib/referrals";
 import { getStaffByAssistCode } from "@/lib/assist-link";
-import { loadSignedInCustomer, loadSignedInPillowOwner } from "@/lib/customer-pillow/own";
+import { loadSignedInCustomer } from "@/lib/customer-pillow/own";
+import { loadPillowForAsker } from "@/lib/customer-pillow/pillow-for-asker";
 import { readEarnRateToPromise } from "@/lib/points/server";
 import { loadResumeFinish } from "@/lib/results/resume-finish";
 import { loadResumeDraft } from "@/lib/results/resume-draft";
@@ -98,7 +99,7 @@ export default async function MpConfigPage({ params, searchParams }: Props) {
       : [];
   const pickMeasurer = measurerProfiles.length > 1 ? measurerProfiles : null;
   const customer = staffCtx ? null : await loadSignedInCustomer();
-  const pillowOwner = !assistStaff && !staffEdit && !resumeFinish ? await loadSignedInPillowOwner(customer) : null;
+  const pillowOwner = !assistStaff && !staffEdit && !resumeFinish ? await loadPillowForAsker(supabaseAdmin(), customer) : null;
   const [readjustmentPolicy, pointsPerDollar, premiumLimits, basicLimits] = await Promise.all([
     loadReadjustmentPolicy(supabaseAdmin()).catch(() => DEFAULT_READJUSTMENT_POLICY),
     readEarnRateToPromise(supabaseAdmin(), customer?.id ?? null),

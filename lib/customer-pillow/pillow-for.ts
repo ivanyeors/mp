@@ -16,3 +16,8 @@ export function nameForPillowFor(answer: PillowFor, name: string, ownerName: str
   if (answer === "self") return typed ? name : own;
   return own && typed === own ? "" : name;
 }
+
+export function sleeperIdOf(data: unknown): string | null {
+  const v = data && typeof data === "object" ? (data as Record<string, unknown>).sleeperId : null;
+  return typeof v === "string" && v ? v : null;
+}
