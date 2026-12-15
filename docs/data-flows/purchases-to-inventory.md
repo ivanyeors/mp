@@ -296,7 +296,8 @@ button is disabled while a sale runs.
 
 ## Purchases that take no stock
 
-- **Services**: re-adjustment fee Orders and measurement fees are
+- **Services**: re-adjustment fees (a Staff order's service line since
+  2026-12-15, ADR 0064; a fee Order paid online before then) and measurement fees are
   `kind 'service'` with no Variant.
 - **Orders that never become sold**: `pending`, `cancelled`, `refunded`.
 - **Shopify sales**: not recorded here; not counted anywhere.

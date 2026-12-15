@@ -25,7 +25,8 @@ flowchart TD
 
 Every customer-started payment goes through Stripe: shop Checkout, a Result's
 Authorization hold and its capture, a Balance payment by link or at the
-counter reader, and a re-adjustment fee. The money ledger (`order_payments`) is
+counter reader, and a re-adjustment fee paid online before 2026-12-15 (since then
+that fee is paid in person at the visit, on a Staff order: ADR 0064). The money ledger (`order_payments`) is
 written from those (the Stripe webhook and Result Accept) and from one more
 place: Staff marking a Staff order paid (ADR 0056), by a Stripe payment they
 pick, or as paid outside Stripe (cash, a transfer), which writes a `charge`
@@ -42,7 +43,7 @@ with no Stripe id and `metadata.source = 'outside_stripe'`.
 
   | Ledger row | Written by | `occurred_at` |
   |---|---|---|
-  | Shop / re-adjustment charge | `checkout.session.completed` / `async_payment_succeeded` | the event's `created` (for PayNow, when the money settled) |
+  | Shop / re-adjustment charge (re-adjustment: paid online before 2026-12-15) | `checkout.session.completed` / `async_payment_succeeded` | the event's `created` (for PayNow, when the money settled) |
   | Result hold capture | Accept | the capture's balance transaction (`paymentIntentCapturedAt`) |
   | Result Balance payment | Accept | the same, for the Balance payment's intent |
   | Refund | `charge.refunded`, or `refund.updated` for one that settles later (PayNow) | the refund's `created` |
@@ -85,7 +86,7 @@ fees, and none (counted as $0) when that is blank.
 | Shop | `POST /api/shop/checkout` | The Items `stockLinesForOrderItem` deducts for it: the chosen cover and case, the recipe and the fillings (`orderLinesCosts`) |
 | Staff-made Order | `POST /api/shop/orders` | The same, per Variant line. A line with no Variant has no cost |
 | Result | `POST /api/results/[id]/accept` | `assembleBuild`'s COGS for the build frozen on the line |
-| Service | Result accept, `POST /api/readjustments/checkout` | `service_prices.cost_price` |
+| Service | Result accept, `POST /api/shop/orders` (a Staff order's service line, how the re-adjustment fee is taken since 2026-12-15) | `service_prices.cost_price` |
 
 An Item with no cost price counts as $0, as Result accept and the Costings
 build cost count it. Until 2026-10-28 shop checkout costed a customised pillow
