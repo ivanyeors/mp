@@ -74,8 +74,9 @@ import {
   loadPreOrderTriggerAtHold,
   preOrderFlagForResult,
 } from "@/lib/configurator/pre-order-persist";
-import { getAdminContext } from "@/lib/auth/admin";
+import { getAdminContext, requireAdmin } from "@/lib/auth/admin";
 import { getPublicOrigin } from "@/lib/site-url";
+import { cardRequestPath } from "@/lib/results/awaiting-card";
 import { errorTextWithoutStripeRequestId } from "@/lib/stripe/error-text";
 import {
   derivePackList,
@@ -166,8 +167,12 @@ const HoldSchema = z
     recommendationRecord: z.record(z.string(), z.unknown()).optional(),
     pairedBolster: PairedBolsterSchema.optional(),
     marketingEmail: z.boolean().optional(),
+    handover: z.boolean().optional(),
   })
   .superRefine((v, ctx) => {
+    if (v.handover && v.deferred) {
+      ctx.addIssue({ code: "custom", message: "A deferred submit takes no card to hand over", path: ["handover"] });
+    }
     if (v.pairedBolster) {
       if (v.productType !== "pillow" || v.deferred || !v.responseId) {
         ctx.addIssue({
@@ -731,6 +736,16 @@ export async function POST(req: Request) {
     await getSiteSettings([...SLA_SETTING_KEYS]),
   );
   const takeCard = !input.deferred && authHoldEnabled;
+  const handover = input.handover === true;
+  if (handover && !takeCard) {
+    return NextResponse.json(
+      { error: "Card holds are switched off, so there is no card request to send." },
+      { status: 409 },
+    );
+  }
+  if (handover && (await requireAdmin("results"))) {
+    return NextResponse.json({ error: "Only Staff can send a card request" }, { status: 403 });
+  }
 
   const currency = composed.sellable.currency;
   const accessToken =
@@ -866,7 +881,7 @@ export async function POST(req: Request) {
   const companionDescription = paired ? `Mbolster ${paired.suggestedLength} hold` : null;
 
   let checkout: { sessionId: string; url: string } | null = null;
-  if (takeCard) {
+  if (takeCard && !handover) {
     try {
       const hold = {
         amount: holdTotal,
@@ -1045,7 +1060,7 @@ export async function POST(req: Request) {
   }
 
   const platformLink = `${origin}/settings/results/${resultId}`;
-  const telegramStatus: TelegramStatus = (await isOnlineResultNoticeOn())
+  const telegramStatus: TelegramStatus = !takeCard && (await isOnlineResultNoticeOn())
     ? await sendTelegram(
         renderOnlineResultHeld({
           label: suggestLabel,
@@ -1070,16 +1085,18 @@ export async function POST(req: Request) {
       )
     : "skipped";
 
-  const emailStatus = await sendHeldEmail({
-    to: input.email,
-    resultId,
-    accessToken,
-    origin,
-    productType,
-    label: paired ? `${suggestLabel} + Mbolster ${paired.suggestedLength}` : suggestLabel,
-    amount: takeCard ? holdTotal : null,
-    currency,
-  });
+  const emailStatus = takeCard
+    ? ("skipped" as const)
+    : await sendHeldEmail({
+        to: input.email,
+        resultId,
+        accessToken,
+        origin,
+        productType,
+        label: paired ? `${suggestLabel} + Mbolster ${paired.suggestedLength}` : suggestLabel,
+        amount: null,
+        currency,
+      });
 
   const statusPath = `/results/${resultId}?token=${accessToken}`;
 
@@ -1092,6 +1109,7 @@ export async function POST(req: Request) {
     currency,
     checkoutUrl: checkout?.url ?? null,
     statusUrl: `${origin}${statusPath}`,
+    cardRequestUrl: takeCard ? `${origin}${cardRequestPath(resultId, accessToken)}` : null,
     telegramStatus,
     emailStatus,
   });

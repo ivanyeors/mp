@@ -148,6 +148,32 @@ export const RESULT_EMAIL_COPY = {
       button_no_card: { label: "Button", default: "Track your build", group: NO_CARD },
     },
   }),
+  card_request: defineEmailCopy({
+    id: "results.card_request",
+    name: "Card request",
+    description:
+      "Sent when Staff set up a customisation with a customer and send the link for them to authorise the card hold on their own phone.",
+    placeholders: { ...PRODUCT_NAME, expires_on: "The date the link stops working" },
+    fields: {
+      subject: { label: "Subject", default: "Reserve your custom {product_name}", hint: SUBJECT_HINT },
+      preheader: {
+        label: "Inbox preview line",
+        default: "One step left: authorise your card. Nothing is charged today.",
+        hint: factHint("that nothing is charged today"),
+      },
+      intro: {
+        label: "Message",
+        default: "Your custom {product_name} is saved. Authorise your card to send it to our team.",
+      },
+      hold_note: {
+        label: "Under the amount",
+        default: "This only reserves the amount. We charge it once you accept the final build.",
+        hint: factHint("that nothing is charged until they accept"),
+      },
+      expiry_line: { label: "When the link stops working", default: "This link works until {expires_on}." },
+      button: { label: "Button", default: "Authorise my card" },
+    },
+  }),
   assigned: defineEmailCopy({
     id: "results.assigned",
     name: "Final build ready",
@@ -533,6 +559,47 @@ ${closing ? paragraph(closing, { muted: true }) : ""}`,
   });
 
   return { subject, text, html };
+}
+
+export function renderCardRequestEmail(p: {
+  origin: string;
+  resultId: string;
+  accessToken: string;
+  productType: "pillow" | "bolster";
+  label: string;
+  amount: number;
+  currency: string;
+  expiresOn: string;
+}, copy: CopyOf<"card_request"> = defaultEmailCopy(RESULT_EMAIL_COPY.card_request)): RenderedEmail {
+  const url = statusUrl(p.origin, p.resultId, p.accessToken);
+  const amount = money(p.amount, p.currency);
+  const t = filled(copy, { product_name: productName(p.productType), expires_on: p.expiresOn });
+
+  const text = [
+    t.intro,
+    "",
+    p.label,
+    `Amount to reserve: ${amount}`,
+    t.hold_note,
+    "",
+    `${t.button}:`,
+    url,
+    "",
+    t.expiry_line,
+  ].join("\n");
+
+  const html = renderEmailShell({
+    title: t.subject,
+    preheader: t.preheader,
+    bodyHtml: `${statusPill("Awaiting your card", "warning")}
+${paragraph(t.intro, { top: 16 })}
+${infoList([{ label: "Configuration", value: p.label }])}
+${amountPanel({ label: "Amount to reserve", amount, caption: t.hold_note })}
+${paragraph(t.expiry_line, { muted: true })}`,
+    cta: { href: url, label: t.button },
+  });
+
+  return { subject: t.subject, text, html };
 }
 
 export interface ResultPricing {

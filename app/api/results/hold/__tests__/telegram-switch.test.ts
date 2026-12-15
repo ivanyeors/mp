@@ -7,6 +7,7 @@ const h = vi.hoisted(() => ({
   telegramUpdates: null as string | null,
   settingsFail: false,
   requireAnyAdmin: vi.fn(),
+  requireAdmin: vi.fn(),
   getAuthUser: vi.fn(),
   createHoldCheckout: vi.fn(),
   sendEmail: vi.fn(),
@@ -73,6 +74,7 @@ vi.mock("@/lib/supabase/server", () => ({
 vi.mock("@/lib/auth/user", () => ({ getAuthUser: h.getAuthUser }));
 vi.mock("@/lib/auth/admin", () => ({
   requireAnyAdmin: h.requireAnyAdmin,
+  requireAdmin: h.requireAdmin,
   getAdminContext: vi.fn().mockResolvedValue(null),
 }));
 vi.mock("@/lib/authorization-hold", () => ({ createHoldCheckout: h.createHoldCheckout }));
@@ -133,6 +135,13 @@ vi.mock("@/lib/rules-engine", () => ({
 }));
 
 const { POST } = await import("@/app/api/results/hold/route");
+const { announceHoldAuthorised } = await import("@/lib/results/hold-authorised");
+const { supabaseAdmin } = await import("@/lib/supabase/server");
+
+const cardAuthorised = async (body: { statusUrl: string }) => {
+  for (const row of [...h.rows.values()]) h.rows.set(row.id as string, { ...row, payment_intent_id: "pi_1" });
+  await announceHoldAuthorised(supabaseAdmin() as never, ID, new URL(body.statusUrl).origin);
+};
 
 const ID = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const COMPANION = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
@@ -227,6 +236,7 @@ beforeEach(() => {
   h.settingsFail = false;
   h.getAuthUser.mockResolvedValue(null);
   h.requireAnyAdmin.mockResolvedValue(NextResponse.json({ error: "Unauthorized" }, { status: 401 }));
+  h.requireAdmin.mockResolvedValue(NextResponse.json({ error: "Unauthorized" }, { status: 401 }));
   h.createHoldCheckout.mockResolvedValue({ sessionId: "cs_1", url: "https://stripe.test/cs_1" });
   h.sendEmail.mockResolvedValue(undefined);
   h.fetch.mockResolvedValue(new Response("{}"));
@@ -234,15 +244,17 @@ beforeEach(() => {
   process.env.TELEGRAM_BOT_TOKEN = "bot";
 });
 
-describe("POST /api/results/hold — the online Result switch", () => {
+describe("POST /api/results/hold — the online Result switch, posted once the card is authorised", () => {
   it("with online_result_held off, the hold succeeds and posts nothing", async () => {
     h.telegramUpdates = JSON.stringify({ online_result_held: { enabled: false } });
     const res = await post({ pairedBolster });
     expect(res.status).toBe(200);
     const body = await res.json();
     expect(body).toMatchObject({ ok: true, telegramStatus: "skipped", authorizedAmount: 400 });
-    expect(telegrams()).toEqual([]);
     expect(h.createHoldCheckout).toHaveBeenCalledTimes(1);
+    expect(h.sendEmail).not.toHaveBeenCalled();
+    await cardAuthorised(body);
+    expect(telegrams()).toEqual([]);
     expect(h.sendEmail).toHaveBeenCalledTimes(1);
     expect(h.rows.get(ID)).toMatchObject({ status: "held", authorized_amount: 200 });
   });
@@ -250,7 +262,7 @@ describe("POST /api/results/hold — the online Result switch", () => {
   it("switching off another type leaves the notice on", async () => {
     h.telegramUpdates = JSON.stringify({ new_sign_ups: { enabled: false }, weekly_summary: { enabled: false, day: "mon" } });
     const body = await (await post()).json();
-    expect(body.telegramStatus).toBe("sent");
+    await cardAuthorised(body);
     expect(telegrams()).toEqual([todaysMessage(originOf(body), false)]);
   });
 
@@ -259,17 +271,65 @@ describe("POST /api/results/hold — the online Result switch", () => {
     ["missing (the default)", () => (h.telegramUpdates = null)],
     ["unreadable", () => (h.settingsFail = true)],
     ["malformed", () => (h.telegramUpdates = "{oops")],
-  ])("when the setting is %s, posts exactly today's text with the Paired build lines", async (_label, arrange) => {
+  ])("when the setting is %s, posts nothing on Proceed, then exactly today's text with the Paired build lines", async (_label, arrange) => {
     arrange();
     const res = await post({ pairedBolster });
     expect(res.status).toBe(200);
     const body = await res.json();
-    expect(body.telegramStatus).toBe("sent");
+    expect(body.telegramStatus).toBe("skipped");
+    expect(telegrams()).toEqual([]);
+    expect(h.sendEmail).not.toHaveBeenCalled();
+    await cardAuthorised(body);
     expect(telegrams()).toEqual([todaysMessage(originOf(body), true)]);
+    expect(h.sendEmail).toHaveBeenCalledTimes(1);
   });
 
   it("posts the single-build form when there is no Mbolster", async () => {
     const body = await (await post()).json();
+    await cardAuthorised(body);
     expect(telegrams()).toEqual([todaysMessage(originOf(body), false)]);
+  });
+});
+
+describe("POST /api/results/hold — Back on the card page, then Proceed again", () => {
+  it("updates the same Result instead of making a second one", async () => {
+    expect((await post()).status).toBe(200);
+    const second = await post({ suggestedSize: "L" });
+    expect(second.status).toBe(200);
+    expect((await second.json()).resultId).toBe(ID);
+    expect(h.rows.size).toBe(1);
+    expect(h.rows.get(ID)).toMatchObject({ status: "held", suggested_size: "L", payment_intent_id: null });
+    expect(telegrams()).toEqual([]);
+    expect(h.sendEmail).not.toHaveBeenCalled();
+  });
+
+  it("refuses once the card is authorised", async () => {
+    await post();
+    h.rows.set(ID, { ...h.rows.get(ID)!, payment_intent_id: "pi_1" });
+    expect((await post()).status).toBe(409);
+    expect(h.rows.size).toBe(1);
+  });
+});
+
+describe("POST /api/results/hold — Send to customer's phone", () => {
+  it("is for Staff only", async () => {
+    const res = await post({ handover: true });
+    expect(res.status).toBe(403);
+    expect(h.createHoldCheckout).not.toHaveBeenCalled();
+    expect(h.rows.get(ID)).not.toHaveProperty("authorized_amount");
+  });
+
+  it("saves the Result awaiting a card, opens no card page and returns the link", async () => {
+    h.requireAdmin.mockResolvedValue(null);
+    h.requireAnyAdmin.mockResolvedValue(null);
+    const res = await post({ handover: true });
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(h.createHoldCheckout).not.toHaveBeenCalled();
+    expect(body.checkoutUrl).toBeNull();
+    expect(new URL(body.cardRequestUrl).pathname).toBe("/r/card");
+    expect(h.rows.get(ID)).toMatchObject({ status: "held", authorized_amount: 200, payment_intent_id: null });
+    expect(telegrams()).toEqual([]);
+    expect(h.sendEmail).not.toHaveBeenCalled();
   });
 });

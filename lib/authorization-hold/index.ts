@@ -10,7 +10,9 @@ export function toStripeAmountCents(amountMajor: number): number {
 export async function attachHoldPaymentIntent(
   admin: SupabaseClient,
   session: Stripe.Checkout.Session,
-): Promise<{ ok: true; paymentIntentId: string } | { ok: false; mismatch: string | null }> {
+): Promise<
+  { ok: true; paymentIntentId: string } | { ok: false; mismatch: string | null; alreadyAttached?: boolean }
+> {
   const resultId = session.metadata?.result_id;
   const paymentIntentId =
     typeof session.payment_intent === "string"
@@ -28,7 +30,7 @@ export async function attachHoldPaymentIntent(
     .is("payment_intent_id", null)
     .maybeSingle();
   if (heldError) throw new Error(`Hold attach read failed for ${resultId}: ${heldError.message}`);
-  if (!held) return { ok: false, mismatch: null };
+  if (!held) return notWaiting(admin, resultId, paymentIntentId, session.id);
 
   let memberIds = [resultId];
   let quoted = held.authorized_amount == null ? null : Number(held.authorized_amount);
@@ -85,7 +87,29 @@ export async function attachHoldPaymentIntent(
   if (writeError) throw new Error(`Hold attach write failed for ${resultId}: ${writeError.message}`);
   return written?.some((w) => w.id === resultId)
     ? { ok: true, paymentIntentId }
-    : { ok: false, mismatch: null };
+    : notWaiting(admin, resultId, paymentIntentId, session.id);
+}
+
+async function notWaiting(
+  admin: SupabaseClient,
+  resultId: string,
+  paymentIntentId: string,
+  sessionId: string,
+): Promise<{ ok: false; mismatch: string | null; alreadyAttached: boolean }> {
+  const { data: current, error } = await admin
+    .from("mp_config_responses")
+    .select("payment_intent_id")
+    .eq("id", resultId)
+    .maybeSingle();
+  if (error) throw new Error(`Hold attach re-read failed for ${resultId}: ${error.message}`);
+  if (current?.payment_intent_id === paymentIntentId) return { ok: false, mismatch: null, alreadyAttached: true };
+  return {
+    ok: false,
+    alreadyAttached: false,
+    mismatch:
+      `Result ${resultId} hold session ${sessionId} authorised a card, but the Result is no ` +
+      `longer waiting for one. Card not attached.`,
+  };
 }
 
 export type CreateHoldInput = {
@@ -125,7 +149,11 @@ export type CreateHoldCheckoutInput = CreateHoldInput & {
   successUrl: string;
   cancelUrl: string;
   lines?: Array<{ name: string; amount: number }>;
+  expiresAt?: Date;
 };
+
+export const HOLD_SUBMIT_NOTE =
+  "This only reserves the amount on your card. Nothing is charged today.";
 
 const HOLD_LINE_NOTE =
   "Card authorization only — you are not charged until you accept the final build.";
@@ -164,6 +192,8 @@ export async function createHoldCheckout(
       metadata: { ...(input.metadata ?? {}), result_id: input.resultId },
       success_url: input.successUrl,
       cancel_url: input.cancelUrl,
+      custom_text: { submit: { message: HOLD_SUBMIT_NOTE } },
+      ...(input.expiresAt ? { expires_at: Math.floor(input.expiresAt.getTime() / 1000) } : {}),
     },
     input.idempotencyKey ? { idempotencyKey: input.idempotencyKey } : undefined,
   );

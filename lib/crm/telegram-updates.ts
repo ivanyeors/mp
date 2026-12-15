@@ -266,7 +266,7 @@ export type OnlineResultHeldNotice = {
   cardTaken: boolean;
   paired: { length: string; total: number; platformUrl: string } | null;
   platformUrl: string;
-  discount?: { code: string; amount: number; freeShipping: boolean } | null;
+  discount?: { code: string; amount: number | null; freeShipping: boolean } | null;
 };
 
 export function renderOnlineResultHeld(n: OnlineResultHeldNotice): TelegramText {
@@ -277,9 +277,11 @@ export function renderOnlineResultHeld(n: OnlineResultHeldNotice): TelegramText 
     ...n.serviceLines.map((l) => `${l.label}: ${n.currency} ${l.msrp.toFixed(2)}`),
     ...(n.discount
       ? [
-          n.discount.freeShipping && n.discount.amount <= 0
-            ? `Discount code ${n.discount.code}: free shipping`
-            : `Discount code ${n.discount.code}: −${n.currency} ${n.discount.amount.toFixed(2)}`,
+          n.discount.amount == null
+            ? `Discount code ${n.discount.code}`
+            : n.discount.freeShipping && n.discount.amount <= 0
+              ? `Discount code ${n.discount.code}: free shipping`
+              : `Discount code ${n.discount.code}: −${n.currency} ${n.discount.amount.toFixed(2)}`,
         ]
       : []),
     n.cardTaken

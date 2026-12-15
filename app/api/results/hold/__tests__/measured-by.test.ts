@@ -217,6 +217,11 @@ describe("POST /api/results/hold — who measured, and the fee it decides", () =
   it("names the fee in the Telegram review message", async () => {
     h.rows.set(ID, { ...staffDraft });
     await post();
+    expect(h.fetch).not.toHaveBeenCalled();
+    h.rows.set(ID, { ...h.rows.get(ID)!, payment_intent_id: "pi_1" });
+    const { announceHoldAuthorised } = await import("@/lib/results/hold-authorised");
+    const { supabaseAdmin } = await import("@/lib/supabase/server");
+    await announceHoldAuthorised(supabaseAdmin() as never, ID, "https://x.test");
     const body = JSON.parse(String(h.fetch.mock.calls[0]?.[1]?.body ?? "{}"));
     expect(String(body.text)).toContain("Measurement service (Premium): SGD 50.00");
   });

@@ -53,7 +53,8 @@ assert.match(
   "the switch must not restamp source — only `deferred` may",
 );
 assert.match(route, /authorized_amount: takeCard \? priced\.total : null/);
-assert.match(route, /if \(takeCard\) \{/, "Checkout creation must be gated on takeCard");
+assert.match(route, /if \(takeCard && !handover\) \{/, "Checkout creation must be gated on takeCard");
+assert.match(route, /if \(handover && !takeCard\) \{/, "a card request cannot be sent while holds are off");
 assert.match(route, /customer_id: input\.deferred \? null : customerId/, "the customer link skips a Staff device");
 assert.match(route, /if \(!input\.deferred\) \{\s*await stitchShopperVisitor\(/, "the visitor stitch skips a Staff device");
 assert.equal(

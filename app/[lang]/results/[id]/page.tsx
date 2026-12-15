@@ -24,6 +24,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { isAwaitingCard } from "@/lib/results/awaiting-card";
 import { DEFAULT_LOCALE } from "@/lib/i18n/locales";
 import { getLocaleFromPathname, withLocale } from "@/lib/i18n/routing";
 import { createSupabaseBrowserClient } from "@/lib/supabase/browser";
@@ -160,10 +161,19 @@ const NO_HOLD_COPY: Record<string, { title: string; body: string }> = {
     title: "Measurements received",
     body: "Thanks — your measurements are with our team and we’re making your build now. We’ll email you when it’s ready, with the final price.",
   },
+  expired: {
+    title: "Expired",
+    body: "This customisation was not completed in time, and nothing was charged. Start a new one anytime.",
+  },
   assigned: {
     title: "Ready — payment due",
     body: "Your final build is ready. Review it below and pay to confirm your order. Nothing is charged until you do.",
   },
+};
+
+const AWAITING_CARD_COPY = {
+  title: "One step left: reserve with your card",
+  body: "Your customisation is saved. Authorise your card to send it to our team. This only reserves the amount, and nothing is charged until you accept the final build.",
 };
 
 const NEEDS_FINISH_COPY = {
@@ -269,6 +279,24 @@ function ResultStatusPage() {
       cancelled = true;
     };
   }, [id, token, sessionId]);
+
+  const authoriseCard = async () => {
+    setActing(true);
+    setError(null);
+    try {
+      const res = await fetch(`/api/results/${id}/card-hold`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(token ? { token } : {}),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.checkoutUrl) throw new Error(data.error ?? "We couldn't open the card page. Please try again.");
+      window.location.href = data.checkoutUrl as string;
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "We couldn't open the card page. Please try again.");
+      setActing(false);
+    }
+  };
 
   const accept = async (topupSession?: string | null) => {
     setActing(true);
@@ -450,7 +478,9 @@ function ResultStatusPage() {
   const status = result?.status ?? "held";
   const hasPaymentHold = Boolean(result?.payment_intent_id);
   const needsFinish = status === "assigned" && Boolean(result?.needs_finish);
+  const awaitingCard = result != null && isAwaitingCard(result);
   const copy =
+    (awaitingCard ? AWAITING_CARD_COPY : undefined) ??
     (needsFinish ? NEEDS_FINISH_COPY : undefined) ??
     (result && !hasPaymentHold ? NO_HOLD_COPY[status] : undefined) ??
     STATUS_COPY[status] ??
@@ -462,7 +492,7 @@ function ResultStatusPage() {
   const showFinalBuild = status === "assigned" || status === "accepted" || status === "captured";
   const canDecide = status === "assigned" && pairedRole !== "companion";
   const repriced = searchParams.get("repriced") === "1";
-  const activeStep = journeyIndex(status);
+  const activeStep = awaitingCard ? 0 : journeyIndex(status);
   const progressValue = ((activeStep + 1) / JOURNEY_STEPS.length) * 100;
   const isTerminalFail = status === "declined" || status === "expired";
   const showTable = signedIn && myResults.length > 1;
@@ -635,7 +665,7 @@ function ResultStatusPage() {
           <div className="flex items-center justify-between gap-4">
             <span className="font-medium">Your Mbolster</span>
             <Badge variant="outline">
-              {PARTNER_STATUS[result.paired.partner.status ?? "held"] ?? "—"}
+              {awaitingCard ? "Awaiting card" : (PARTNER_STATUS[result.paired.partner.status ?? "held"] ?? "—")}
             </Badge>
           </div>
           <div className="flex justify-between gap-4">
@@ -660,7 +690,11 @@ function ResultStatusPage() {
           {companion && (companion.final_amount ?? companion.authorized_amount) != null ? (
             <div className="flex justify-between gap-4">
               <span className="text-muted-foreground">
-                {companion.final_amount != null ? "Total (ships with your Mpillow)" : "Authorized (not charged)"}
+                {companion.final_amount != null
+                  ? "Total (ships with your Mpillow)"
+                  : awaitingCard
+                    ? "To reserve (not charged today)"
+                    : "Authorized (not charged)"}
               </span>
               <span className="tabular-nums">
                 {currency} {Number(companion.final_amount ?? companion.authorized_amount).toFixed(2)}
@@ -691,10 +725,23 @@ function ResultStatusPage() {
 
       {!showFinalBuild && (
         <div className="flex justify-between gap-4">
-          <span className="text-muted-foreground">Authorized (not charged)</span>
+          <span className="text-muted-foreground">
+            {awaitingCard ? "To reserve (not charged today)" : "Authorized (not charged)"}
+          </span>
           <span className="font-medium tabular-nums">
             {amount != null ? `${currency} ${Number(amount).toFixed(2)}` : "—"}
           </span>
+        </div>
+      )}
+
+      {awaitingCard && (
+        <div className="flex flex-col gap-2 border-t pt-3" id="authorise-card" data-section="authorise-card">
+          <Button className="min-h-11 w-full sm:w-auto sm:self-start" disabled={acting} onClick={() => void authoriseCard()}>
+            {acting ? "Opening…" : "Authorise my card"}
+          </Button>
+          <p className="text-xs text-muted-foreground">
+            You will enter your card on Stripe&rsquo;s secure page. Nothing is charged today.
+          </p>
         </div>
       )}
 
