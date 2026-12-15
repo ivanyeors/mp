@@ -35,7 +35,6 @@ paths:
   - "lib/ecommerce/outside-stripe.ts"
   - "app/api/results/*/request-payment/**"
   - "lib/email/payment-request.ts"
-  - "app/api/readjustments/checkout/**"
   - "lib/readjustment/checkout.ts"
   - "lib/readjustment/refund.ts"
   - "app/api/results/hold/**"
