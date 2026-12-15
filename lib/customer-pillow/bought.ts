@@ -19,6 +19,7 @@ export type PillowOrderItem = {
 export type BoughtPillow = {
   orderId: string;
   orderItemId: string;
+  unit: number;
   paidAt: string;
   size: PillowSizeKey | null;
   resultId: string | null;
@@ -75,25 +76,29 @@ export function boughtPillows(lines: readonly PillowPurchaseLine[], items: reado
   return lines
     .flatMap((line) => {
       const item = byId.get(String(line.order_item_id));
-      if (!item || !line.paid_at) return [];
+      const paidAt = line.paid_at;
+      if (!item || !paidAt) return [];
       const units = (num(item.quantity) ?? 0) - (num(item.returned_quantity) ?? 0);
       if (units <= 0) return [];
       const build = snapshotPillowBuild(item.customization_snapshot);
-      return [
-        {
-          orderId: String(line.order_id),
-          orderItemId: String(line.order_item_id),
-          paidAt: line.paid_at,
-          size: pillowSizeKey(line.size),
-          resultId: build?.resultId ?? null,
-          templateId: build?.templateId ?? null,
-          templateName: build?.templateName ?? null,
-          placements: build?.placements ?? [],
-        },
-      ];
+      return Array.from({ length: units }, (_, i) => ({
+        orderId: String(line.order_id),
+        orderItemId: String(line.order_item_id),
+        unit: i + 1,
+        paidAt,
+        size: pillowSizeKey(line.size),
+        resultId: build?.resultId ?? null,
+        templateId: build?.templateId ?? null,
+        templateName: build?.templateName ?? null,
+        placements: build?.placements ?? [],
+      }));
     })
     .sort((a, b) =>
-      a.paidAt === b.paidAt ? (a.orderItemId < b.orderItemId ? 1 : -1) : Date.parse(b.paidAt) - Date.parse(a.paidAt),
+      a.paidAt !== b.paidAt
+        ? Date.parse(b.paidAt) - Date.parse(a.paidAt)
+        : a.orderItemId !== b.orderItemId
+          ? (a.orderItemId < b.orderItemId ? 1 : -1)
+          : a.unit - b.unit,
     );
 }
 

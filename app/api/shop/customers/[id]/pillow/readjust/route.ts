@@ -26,6 +26,9 @@ import { supabaseAdmin } from "@/lib/supabase/server";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
+// ponytail: writes the buyer's link only; slice 03 of PRD-sleepers takes a Sleeper of this Customer from the request.
+const BUYER = null;
+
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const ReadjustSchema = z.object({
@@ -115,6 +118,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     .from("customer_pillows")
     .select("pillow_size, filling_template_id, filling_placements")
     .eq("customer_id", id)
+    .is("sleeper_id", BUYER)
     .maybeSingle();
   if (beforeErr) return NextResponse.json({ error: beforeErr.message }, { status: 500 });
 
@@ -122,6 +126,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   const { error } = await admin.from("customer_pillows").upsert(
     {
       customer_id: id,
+      sleeper_id: BUYER,
       pillow_size: size,
       filling_template_id: fillingTemplateId,
       filling_placements: rows,
@@ -129,7 +134,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       linked_by_profile_id: (await actingProfile(ctx.memberId))?.id ?? null,
       linked_at: new Date().toISOString(),
     },
-    { onConflict: "customer_id" },
+    { onConflict: "customer_id,sleeper_id" },
   );
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
 
@@ -156,5 +161,5 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
 
   const loaded = await reloadCustomerPillow(id);
   if (!loaded.ok) return NextResponse.json({ error: loaded.error }, { status: 500 });
-  return NextResponse.json({ ok: true, pillow: loaded.pillow });
+  return NextResponse.json({ ok: true, pillow: loaded.pillows[0] });
 }

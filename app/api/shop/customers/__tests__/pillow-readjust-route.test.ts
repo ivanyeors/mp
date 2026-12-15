@@ -21,7 +21,7 @@ vi.mock("@/lib/supabase/server", async () => {
           const q = fake.from(table) as ReturnType<typeof fake.from> & { upsert?: unknown; or?: unknown };
           q.upsert = async (row: Record<string, unknown>) => {
             const list = (h.db[table] ??= []);
-            const at = list.findIndex((r) => r.customer_id === row.customer_id);
+            const at = list.findIndex((r) => r.customer_id === row.customer_id && (r.sleeper_id ?? null) === (row.sleeper_id ?? null));
             if (at >= 0) list[at] = { ...list[at], ...row };
             else list.push({ ...row });
             return { error: null };

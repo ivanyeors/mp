@@ -16,10 +16,3 @@ export function nameForPillowFor(answer: PillowFor, name: string, ownerName: str
   if (answer === "self") return typed ? name : own;
   return own && typed === own ? "" : name;
 }
-
-export function ownBoughtPillows<T extends { resultId: string | null }>(
-  bought: readonly T[],
-  forOthers: ReadonlySet<string>,
-): T[] {
-  return bought.filter((b) => b.resultId === null || !forOthers.has(b.resultId));
-}

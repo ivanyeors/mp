@@ -92,8 +92,8 @@ async function readPillow(
     fittings: Awaited<ReturnType<typeof listCustomerFittings>> | null,
 ): Promise<CustomerPillowResult> {
     try {
-        const loaded = await loadCustomerPillow(supabaseAdmin(), customerId, fittings ?? []);
-        return loaded.ok ? loaded.pillow : null;
+        const loaded = await loadCustomerPillow(supabaseAdmin(), customerId, fittings ?? [], "staff");
+        return loaded.ok ? loaded.pillows[0] : null;
     } catch {
         return null;
     }

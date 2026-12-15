@@ -11,6 +11,9 @@ import { supabaseAdmin } from "@/lib/supabase/server";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
+// ponytail: writes the buyer's link only; slice 03 of PRD-sleepers takes a Sleeper of this Customer from the request.
+const BUYER = null;
+
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const LinkSchema = z.object({
@@ -21,7 +24,7 @@ const LinkSchema = z.object({
 async function pillowResponse(customerId: string) {
   const loaded = await reloadCustomerPillow(customerId);
   if (!loaded.ok) return NextResponse.json({ error: loaded.error }, { status: 500 });
-  return NextResponse.json({ ok: true, pillow: loaded.pillow });
+  return NextResponse.json({ ok: true, pillow: loaded.pillows[0] });
 }
 
 async function customerExists(id: string): Promise<boolean> {
@@ -61,11 +64,13 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
     .from("customer_pillows")
     .select("pillow_size, filling_template_id, filling_placements")
     .eq("customer_id", id)
+    .is("sleeper_id", BUYER)
     .maybeSingle();
 
   const { error } = await admin.from("customer_pillows").upsert(
     {
       customer_id: id,
+      sleeper_id: BUYER,
       pillow_size: size,
       filling_template_id: fillingTemplateId,
       filling_placements: null,
@@ -73,7 +78,7 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
       linked_by_profile_id: (await actingProfile(ctx.memberId))?.id ?? null,
       linked_at: new Date().toISOString(),
     },
-    { onConflict: "customer_id" },
+    { onConflict: "customer_id,sleeper_id" },
   );
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
 
@@ -105,6 +110,7 @@ export async function DELETE(_req: Request, { params }: { params: Promise<{ id: 
     .from("customer_pillows")
     .delete()
     .eq("customer_id", id)
+    .is("sleeper_id", BUYER)
     .select("pillow_size, filling_template_id, filling_placements")
     .maybeSingle();
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });

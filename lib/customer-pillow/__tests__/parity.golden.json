@@ -1,0 +1,1132 @@
+{
+  "nothing on record": {
+    "staff": {
+      "source": "none",
+      "size": null,
+      "template": null,
+      "link": null,
+      "order": null,
+      "fitting": null,
+      "match": null,
+      "placements": [],
+      "items": [],
+      "colorOverrides": [],
+      "dimensionOverrides": {
+        "pouches": [],
+        "neck": [],
+        "loftAllowance": null,
+        "softBody": null
+      },
+      "templates": [
+        {
+          "id": 57,
+          "name": "Type-12",
+          "keys": [
+            "L",
+            "XL"
+          ]
+        },
+        {
+          "id": 74,
+          "name": "Type-8a",
+          "keys": [
+            "S"
+          ]
+        }
+      ],
+      "ownership": null,
+      "onProfile": false
+    },
+    "own": null
+  },
+  "a fitting alone": {
+    "staff": {
+      "source": "fitting",
+      "size": "L",
+      "template": {
+        "id": 57,
+        "name": "Type-12",
+        "keys": [
+          "L",
+          "XL"
+        ]
+      },
+      "link": null,
+      "order": null,
+      "fitting": {
+        "id": "f-1",
+        "fittedAt": "2025-06-01T02:00:00.000Z",
+        "label": "Mpillow L · T12 · L-LN"
+      },
+      "match": {
+        "size": "L",
+        "code": "12",
+        "neck": "long",
+        "template": {
+          "id": 57,
+          "name": "Type-12",
+          "keys": [
+            "L",
+            "XL"
+          ]
+        },
+        "otherSize": false,
+        "otherNeck": false
+      },
+      "placements": [
+        {
+          "template_id": 57,
+          "section": "center",
+          "sub_section": "middle",
+          "slot": 1,
+          "item_id": 67,
+          "row_index": null,
+          "insert_order": null,
+          "offset_x_mm": null,
+          "offset_y_mm": null
+        },
+        {
+          "template_id": 57,
+          "section": "center",
+          "sub_section": "middle",
+          "slot": 2,
+          "item_id": 68,
+          "row_index": null,
+          "insert_order": null,
+          "offset_x_mm": null,
+          "offset_y_mm": null
+        }
+      ],
+      "items": [
+        {
+          "id": 67,
+          "name": "6D S",
+          "subtype": "6D",
+          "size": "S",
+          "category": "filling"
+        },
+        {
+          "id": 68,
+          "name": "6D M",
+          "subtype": "6D",
+          "size": "M",
+          "category": "filling"
+        }
+      ],
+      "colorOverrides": [],
+      "dimensionOverrides": {
+        "pouches": [],
+        "neck": [],
+        "loftAllowance": null,
+        "softBody": null
+      },
+      "templates": [
+        {
+          "id": 57,
+          "name": "Type-12",
+          "keys": [
+            "L",
+            "XL"
+          ]
+        },
+        {
+          "id": 74,
+          "name": "Type-8a",
+          "keys": [
+            "S"
+          ]
+        }
+      ],
+      "ownership": null,
+      "onProfile": false
+    },
+    "own": null
+  },
+  "a fitting and a Shopify order": {
+    "staff": {
+      "source": "fitting",
+      "size": "L",
+      "template": {
+        "id": 57,
+        "name": "Type-12",
+        "keys": [
+          "L",
+          "XL"
+        ]
+      },
+      "link": null,
+      "order": null,
+      "fitting": {
+        "id": "f-1",
+        "fittedAt": "2025-06-01T02:00:00.000Z",
+        "label": "Mpillow L · T12 · L-LN"
+      },
+      "match": {
+        "size": "L",
+        "code": "12",
+        "neck": "long",
+        "template": {
+          "id": 57,
+          "name": "Type-12",
+          "keys": [
+            "L",
+            "XL"
+          ]
+        },
+        "otherSize": false,
+        "otherNeck": false
+      },
+      "placements": [
+        {
+          "template_id": 57,
+          "section": "center",
+          "sub_section": "middle",
+          "slot": 1,
+          "item_id": 67,
+          "row_index": null,
+          "insert_order": null,
+          "offset_x_mm": null,
+          "offset_y_mm": null
+        },
+        {
+          "template_id": 57,
+          "section": "center",
+          "sub_section": "middle",
+          "slot": 2,
+          "item_id": 68,
+          "row_index": null,
+          "insert_order": null,
+          "offset_x_mm": null,
+          "offset_y_mm": null
+        }
+      ],
+      "items": [
+        {
+          "id": 67,
+          "name": "6D S",
+          "subtype": "6D",
+          "size": "S",
+          "category": "filling"
+        },
+        {
+          "id": 68,
+          "name": "6D M",
+          "subtype": "6D",
+          "size": "M",
+          "category": "filling"
+        }
+      ],
+      "colorOverrides": [],
+      "dimensionOverrides": {
+        "pouches": [],
+        "neck": [],
+        "loftAllowance": null,
+        "softBody": null
+      },
+      "templates": [
+        {
+          "id": 57,
+          "name": "Type-12",
+          "keys": [
+            "L",
+            "XL"
+          ]
+        },
+        {
+          "id": 74,
+          "name": "Type-8a",
+          "keys": [
+            "S"
+          ]
+        }
+      ],
+      "ownership": "shopify_fitting",
+      "onProfile": true
+    },
+    "own": {
+      "source": "fitting",
+      "size": "L",
+      "name": "Type-12",
+      "orderNumber": null,
+      "date": "2025-06-01T02:00:00.000Z",
+      "readjusted": false,
+      "placements": [
+        {
+          "section": "center",
+          "sub_section": "middle",
+          "slot": 1,
+          "item_id": 67,
+          "row_index": null,
+          "insert_order": null,
+          "offset_x_mm": null,
+          "offset_y_mm": null
+        },
+        {
+          "section": "center",
+          "sub_section": "middle",
+          "slot": 2,
+          "item_id": 68,
+          "row_index": null,
+          "insert_order": null,
+          "offset_x_mm": null,
+          "offset_y_mm": null
+        }
+      ],
+      "items": [
+        {
+          "id": 67,
+          "name": "6D S",
+          "subtype": "6D",
+          "size": "S",
+          "category": "filling"
+        },
+        {
+          "id": 68,
+          "name": "6D M",
+          "subtype": "6D",
+          "size": "M",
+          "category": "filling"
+        }
+      ],
+      "colorOverrides": [],
+      "dimensionOverrides": {
+        "pouches": [],
+        "neck": [],
+        "loftAllowance": null,
+        "softBody": null
+      }
+    }
+  },
+  "two pillows bought, the latest drawn": {
+    "staff": {
+      "source": "order",
+      "size": "M",
+      "template": {
+        "id": 57,
+        "name": "Type-12 (as built)",
+        "keys": [
+          "L",
+          "XL"
+        ]
+      },
+      "link": null,
+      "order": {
+        "orderId": "o-1001",
+        "orderNumber": "MP-1001",
+        "paidAt": "2026-10-20T04:00:00.000Z",
+        "size": "M",
+        "templateName": "Type-12 (as built)"
+      },
+      "fitting": {
+        "id": "f-1",
+        "fittedAt": "2025-06-01T02:00:00.000Z",
+        "label": "Mpillow L · T12 · L-LN"
+      },
+      "match": {
+        "size": "L",
+        "code": "12",
+        "neck": "long",
+        "template": {
+          "id": 57,
+          "name": "Type-12",
+          "keys": [
+            "L",
+            "XL"
+          ]
+        },
+        "otherSize": false,
+        "otherNeck": false
+      },
+      "placements": [
+        {
+          "section": "left",
+          "sub_section": "front",
+          "slot": 1,
+          "item_id": 69,
+          "row_index": null,
+          "insert_order": 1,
+          "offset_x_mm": null,
+          "offset_y_mm": null
+        }
+      ],
+      "items": [
+        {
+          "id": 69,
+          "name": "3D S",
+          "subtype": "3D",
+          "size": "S",
+          "category": "filling"
+        }
+      ],
+      "colorOverrides": [],
+      "dimensionOverrides": {
+        "pouches": [],
+        "neck": [],
+        "loftAllowance": null,
+        "softBody": null
+      },
+      "templates": [
+        {
+          "id": 57,
+          "name": "Type-12",
+          "keys": [
+            "L",
+            "XL"
+          ]
+        },
+        {
+          "id": 74,
+          "name": "Type-8a",
+          "keys": [
+            "S"
+          ]
+        }
+      ],
+      "ownership": "bought_here",
+      "onProfile": true
+    },
+    "own": {
+      "source": "order",
+      "size": "M",
+      "name": "Type-12 (as built)",
+      "orderNumber": "MP-1001",
+      "date": "2026-10-20T04:00:00.000Z",
+      "readjusted": false,
+      "placements": [
+        {
+          "section": "left",
+          "sub_section": "front",
+          "slot": 1,
+          "item_id": 69,
+          "row_index": null,
+          "insert_order": 1,
+          "offset_x_mm": null,
+          "offset_y_mm": null
+        }
+      ],
+      "items": [
+        {
+          "id": 69,
+          "name": "3D S",
+          "subtype": "3D",
+          "size": "S",
+          "category": "filling"
+        }
+      ],
+      "colorOverrides": [],
+      "dimensionOverrides": {
+        "pouches": [],
+        "neck": [],
+        "loftAllowance": null,
+        "softBody": null
+      }
+    }
+  },
+  "a line of two, one returned": {
+    "staff": {
+      "source": "order",
+      "size": "M",
+      "template": {
+        "id": 57,
+        "name": "Type-12 (as built)",
+        "keys": [
+          "L",
+          "XL"
+        ]
+      },
+      "link": null,
+      "order": {
+        "orderId": "o-1001",
+        "orderNumber": "MP-1001",
+        "paidAt": "2026-10-20T04:00:00.000Z",
+        "size": "M",
+        "templateName": "Type-12 (as built)"
+      },
+      "fitting": null,
+      "match": null,
+      "placements": [
+        {
+          "section": "left",
+          "sub_section": "front",
+          "slot": 1,
+          "item_id": 69,
+          "row_index": null,
+          "insert_order": 1,
+          "offset_x_mm": null,
+          "offset_y_mm": null
+        }
+      ],
+      "items": [
+        {
+          "id": 69,
+          "name": "3D S",
+          "subtype": "3D",
+          "size": "S",
+          "category": "filling"
+        }
+      ],
+      "colorOverrides": [],
+      "dimensionOverrides": {
+        "pouches": [],
+        "neck": [],
+        "loftAllowance": null,
+        "softBody": null
+      },
+      "templates": [
+        {
+          "id": 57,
+          "name": "Type-12",
+          "keys": [
+            "L",
+            "XL"
+          ]
+        },
+        {
+          "id": 74,
+          "name": "Type-8a",
+          "keys": [
+            "S"
+          ]
+        }
+      ],
+      "ownership": "bought_here",
+      "onProfile": true
+    },
+    "own": {
+      "source": "order",
+      "size": "M",
+      "name": "Type-12 (as built)",
+      "orderNumber": "MP-1001",
+      "date": "2026-10-20T04:00:00.000Z",
+      "readjusted": false,
+      "placements": [
+        {
+          "section": "left",
+          "sub_section": "front",
+          "slot": 1,
+          "item_id": 69,
+          "row_index": null,
+          "insert_order": 1,
+          "offset_x_mm": null,
+          "offset_y_mm": null
+        }
+      ],
+      "items": [
+        {
+          "id": 69,
+          "name": "3D S",
+          "subtype": "3D",
+          "size": "S",
+          "category": "filling"
+        }
+      ],
+      "colorOverrides": [],
+      "dimensionOverrides": {
+        "pouches": [],
+        "neck": [],
+        "loftAllowance": null,
+        "softBody": null
+      }
+    }
+  },
+  "a returned pillow and a fitting": {
+    "staff": {
+      "source": "fitting",
+      "size": "L",
+      "template": {
+        "id": 57,
+        "name": "Type-12",
+        "keys": [
+          "L",
+          "XL"
+        ]
+      },
+      "link": null,
+      "order": null,
+      "fitting": {
+        "id": "f-1",
+        "fittedAt": "2025-06-01T02:00:00.000Z",
+        "label": "Mpillow L · T12 · L-LN"
+      },
+      "match": {
+        "size": "L",
+        "code": "12",
+        "neck": "long",
+        "template": {
+          "id": 57,
+          "name": "Type-12",
+          "keys": [
+            "L",
+            "XL"
+          ]
+        },
+        "otherSize": false,
+        "otherNeck": false
+      },
+      "placements": [
+        {
+          "template_id": 57,
+          "section": "center",
+          "sub_section": "middle",
+          "slot": 1,
+          "item_id": 67,
+          "row_index": null,
+          "insert_order": null,
+          "offset_x_mm": null,
+          "offset_y_mm": null
+        },
+        {
+          "template_id": 57,
+          "section": "center",
+          "sub_section": "middle",
+          "slot": 2,
+          "item_id": 68,
+          "row_index": null,
+          "insert_order": null,
+          "offset_x_mm": null,
+          "offset_y_mm": null
+        }
+      ],
+      "items": [
+        {
+          "id": 67,
+          "name": "6D S",
+          "subtype": "6D",
+          "size": "S",
+          "category": "filling"
+        },
+        {
+          "id": 68,
+          "name": "6D M",
+          "subtype": "6D",
+          "size": "M",
+          "category": "filling"
+        }
+      ],
+      "colorOverrides": [],
+      "dimensionOverrides": {
+        "pouches": [],
+        "neck": [],
+        "loftAllowance": null,
+        "softBody": null
+      },
+      "templates": [
+        {
+          "id": 57,
+          "name": "Type-12",
+          "keys": [
+            "L",
+            "XL"
+          ]
+        },
+        {
+          "id": 74,
+          "name": "Type-8a",
+          "keys": [
+            "S"
+          ]
+        }
+      ],
+      "ownership": null,
+      "onProfile": false
+    },
+    "own": null
+  },
+  "a Staff link over a pillow bought after it": {
+    "staff": {
+      "source": "linked",
+      "size": "XL",
+      "template": {
+        "id": 57,
+        "name": "Type-12",
+        "keys": [
+          "L",
+          "XL"
+        ]
+      },
+      "link": {
+        "linkedAt": "2026-11-01T00:00:00.000Z",
+        "linkedBy": "Sophie",
+        "readjusted": false
+      },
+      "order": {
+        "orderId": "o-1002",
+        "orderNumber": "MP-1002",
+        "paidAt": "2026-11-03T00:00:00.000Z",
+        "size": "M",
+        "templateName": "Type-12 (as built)"
+      },
+      "fitting": {
+        "id": "f-1",
+        "fittedAt": "2025-06-01T02:00:00.000Z",
+        "label": "Mpillow L · T12 · L-LN"
+      },
+      "match": {
+        "size": "L",
+        "code": "12",
+        "neck": "long",
+        "template": {
+          "id": 57,
+          "name": "Type-12",
+          "keys": [
+            "L",
+            "XL"
+          ]
+        },
+        "otherSize": false,
+        "otherNeck": false
+      },
+      "placements": [
+        {
+          "template_id": 57,
+          "section": "center",
+          "sub_section": "middle",
+          "slot": 1,
+          "item_id": 67,
+          "row_index": null,
+          "insert_order": null,
+          "offset_x_mm": null,
+          "offset_y_mm": null
+        },
+        {
+          "template_id": 57,
+          "section": "center",
+          "sub_section": "middle",
+          "slot": 2,
+          "item_id": 68,
+          "row_index": null,
+          "insert_order": null,
+          "offset_x_mm": null,
+          "offset_y_mm": null
+        }
+      ],
+      "items": [
+        {
+          "id": 67,
+          "name": "6D S",
+          "subtype": "6D",
+          "size": "S",
+          "category": "filling"
+        },
+        {
+          "id": 68,
+          "name": "6D M",
+          "subtype": "6D",
+          "size": "M",
+          "category": "filling"
+        }
+      ],
+      "colorOverrides": [],
+      "dimensionOverrides": {
+        "pouches": [],
+        "neck": [],
+        "loftAllowance": null,
+        "softBody": null
+      },
+      "templates": [
+        {
+          "id": 57,
+          "name": "Type-12",
+          "keys": [
+            "L",
+            "XL"
+          ]
+        },
+        {
+          "id": 74,
+          "name": "Type-8a",
+          "keys": [
+            "S"
+          ]
+        }
+      ],
+      "ownership": "bought_here",
+      "onProfile": true
+    },
+    "own": {
+      "source": "linked",
+      "size": "XL",
+      "name": "Type-12",
+      "orderNumber": null,
+      "date": null,
+      "readjusted": false,
+      "placements": [
+        {
+          "section": "center",
+          "sub_section": "middle",
+          "slot": 1,
+          "item_id": 67,
+          "row_index": null,
+          "insert_order": null,
+          "offset_x_mm": null,
+          "offset_y_mm": null
+        },
+        {
+          "section": "center",
+          "sub_section": "middle",
+          "slot": 2,
+          "item_id": 68,
+          "row_index": null,
+          "insert_order": null,
+          "offset_x_mm": null,
+          "offset_y_mm": null
+        }
+      ],
+      "items": [
+        {
+          "id": 67,
+          "name": "6D S",
+          "subtype": "6D",
+          "size": "S",
+          "category": "filling"
+        },
+        {
+          "id": 68,
+          "name": "6D M",
+          "subtype": "6D",
+          "size": "M",
+          "category": "filling"
+        }
+      ],
+      "colorOverrides": [],
+      "dimensionOverrides": {
+        "pouches": [],
+        "neck": [],
+        "loftAllowance": null,
+        "softBody": null
+      }
+    }
+  },
+  "a Re-adjustment": {
+    "staff": {
+      "source": "linked",
+      "size": "L",
+      "template": {
+        "id": 57,
+        "name": "Type-12",
+        "keys": [
+          "L",
+          "XL"
+        ]
+      },
+      "link": {
+        "linkedAt": "2026-11-06T03:00:00.000Z",
+        "linkedBy": "Sophie",
+        "readjusted": true
+      },
+      "order": null,
+      "fitting": {
+        "id": "f-1",
+        "fittedAt": "2025-06-01T02:00:00.000Z",
+        "label": "Mpillow L · T12 · L-LN"
+      },
+      "match": {
+        "size": "L",
+        "code": "12",
+        "neck": "long",
+        "template": {
+          "id": 57,
+          "name": "Type-12",
+          "keys": [
+            "L",
+            "XL"
+          ]
+        },
+        "otherSize": false,
+        "otherNeck": false
+      },
+      "placements": [
+        {
+          "section": "center",
+          "sub_section": "middle",
+          "slot": 1,
+          "item_id": 67,
+          "row_index": null,
+          "insert_order": null,
+          "offset_x_mm": null,
+          "offset_y_mm": null
+        }
+      ],
+      "items": [
+        {
+          "id": 67,
+          "name": "6D S",
+          "subtype": "6D",
+          "size": "S",
+          "category": "filling"
+        }
+      ],
+      "colorOverrides": [],
+      "dimensionOverrides": {
+        "pouches": [],
+        "neck": [],
+        "loftAllowance": null,
+        "softBody": null
+      },
+      "templates": [
+        {
+          "id": 57,
+          "name": "Type-12",
+          "keys": [
+            "L",
+            "XL"
+          ]
+        },
+        {
+          "id": 74,
+          "name": "Type-8a",
+          "keys": [
+            "S"
+          ]
+        }
+      ],
+      "ownership": "linked",
+      "onProfile": true
+    },
+    "own": {
+      "source": "linked",
+      "size": "L",
+      "name": "Type-12",
+      "orderNumber": null,
+      "date": "2026-11-06T03:00:00.000Z",
+      "readjusted": true,
+      "placements": [
+        {
+          "section": "center",
+          "sub_section": "middle",
+          "slot": 1,
+          "item_id": 67,
+          "row_index": null,
+          "insert_order": null,
+          "offset_x_mm": null,
+          "offset_y_mm": null
+        }
+      ],
+      "items": [
+        {
+          "id": 67,
+          "name": "6D S",
+          "subtype": "6D",
+          "size": "S",
+          "category": "filling"
+        }
+      ],
+      "colorOverrides": [],
+      "dimensionOverrides": {
+        "pouches": [],
+        "neck": [],
+        "loftAllowance": null,
+        "softBody": null
+      }
+    }
+  },
+  "a link of a size alone": {
+    "staff": {
+      "source": "linked",
+      "size": "XL",
+      "template": null,
+      "link": {
+        "linkedAt": "2026-11-01T00:00:00.000Z",
+        "linkedBy": "Sophie",
+        "readjusted": false
+      },
+      "order": null,
+      "fitting": null,
+      "match": null,
+      "placements": [],
+      "items": [],
+      "colorOverrides": [],
+      "dimensionOverrides": {
+        "pouches": [],
+        "neck": [],
+        "loftAllowance": null,
+        "softBody": null
+      },
+      "templates": [
+        {
+          "id": 57,
+          "name": "Type-12",
+          "keys": [
+            "L",
+            "XL"
+          ]
+        },
+        {
+          "id": 74,
+          "name": "Type-8a",
+          "keys": [
+            "S"
+          ]
+        }
+      ],
+      "ownership": "linked",
+      "onProfile": false
+    },
+    "own": null
+  },
+  "a pillow for me and a later one for someone else": {
+    "staff": {
+      "source": "order",
+      "size": "M",
+      "template": {
+        "id": 57,
+        "name": "Type-12 (as built)",
+        "keys": [
+          "L",
+          "XL"
+        ]
+      },
+      "link": null,
+      "order": {
+        "orderId": "o-1001",
+        "orderNumber": "MP-1001",
+        "paidAt": "2026-10-20T04:00:00.000Z",
+        "size": "M",
+        "templateName": "Type-12 (as built)"
+      },
+      "fitting": {
+        "id": "f-1",
+        "fittedAt": "2025-06-01T02:00:00.000Z",
+        "label": "Mpillow L · T12 · L-LN"
+      },
+      "match": {
+        "size": "L",
+        "code": "12",
+        "neck": "long",
+        "template": {
+          "id": 57,
+          "name": "Type-12",
+          "keys": [
+            "L",
+            "XL"
+          ]
+        },
+        "otherSize": false,
+        "otherNeck": false
+      },
+      "placements": [
+        {
+          "section": "left",
+          "sub_section": "front",
+          "slot": 1,
+          "item_id": 69,
+          "row_index": null,
+          "insert_order": 1,
+          "offset_x_mm": null,
+          "offset_y_mm": null
+        }
+      ],
+      "items": [
+        {
+          "id": 69,
+          "name": "3D S",
+          "subtype": "3D",
+          "size": "S",
+          "category": "filling"
+        }
+      ],
+      "colorOverrides": [],
+      "dimensionOverrides": {
+        "pouches": [],
+        "neck": [],
+        "loftAllowance": null,
+        "softBody": null
+      },
+      "templates": [
+        {
+          "id": 57,
+          "name": "Type-12",
+          "keys": [
+            "L",
+            "XL"
+          ]
+        },
+        {
+          "id": 74,
+          "name": "Type-8a",
+          "keys": [
+            "S"
+          ]
+        }
+      ],
+      "ownership": "bought_here",
+      "onProfile": true
+    },
+    "own": {
+      "source": "order",
+      "size": "M",
+      "name": "Type-12 (as built)",
+      "orderNumber": "MP-1001",
+      "date": "2026-10-20T04:00:00.000Z",
+      "readjusted": false,
+      "placements": [
+        {
+          "section": "left",
+          "sub_section": "front",
+          "slot": 1,
+          "item_id": 69,
+          "row_index": null,
+          "insert_order": 1,
+          "offset_x_mm": null,
+          "offset_y_mm": null
+        }
+      ],
+      "items": [
+        {
+          "id": 69,
+          "name": "3D S",
+          "subtype": "3D",
+          "size": "S",
+          "category": "filling"
+        }
+      ],
+      "colorOverrides": [],
+      "dimensionOverrides": {
+        "pouches": [],
+        "neck": [],
+        "loftAllowance": null,
+        "softBody": null
+      }
+    }
+  },
+  "a Result id that is not a uuid": {
+    "staff": {
+      "source": "none",
+      "size": null,
+      "template": null,
+      "link": null,
+      "order": null,
+      "fitting": null,
+      "match": null,
+      "placements": [],
+      "items": [],
+      "colorOverrides": [],
+      "dimensionOverrides": {
+        "pouches": [],
+        "neck": [],
+        "loftAllowance": null,
+        "softBody": null
+      },
+      "templates": [
+        {
+          "id": 57,
+          "name": "Type-12",
+          "keys": [
+            "L",
+            "XL"
+          ]
+        },
+        {
+          "id": 74,
+          "name": "Type-8a",
+          "keys": [
+            "S"
+          ]
+        }
+      ],
+      "ownership": "bought_here",
+      "onProfile": false
+    },
+    "own": null
+  }
+}

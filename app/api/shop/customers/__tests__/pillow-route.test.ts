@@ -21,7 +21,7 @@ vi.mock("@/lib/supabase/server", async () => {
           const q = fake.from(table) as ReturnType<typeof fake.from> & { upsert?: unknown };
           q.upsert = async (row: Record<string, unknown>) => {
             const list = (h.db[table] ??= []);
-            const at = list.findIndex((r) => r.customer_id === row.customer_id);
+            const at = list.findIndex((r) => r.customer_id === row.customer_id && (r.sleeper_id ?? null) === (row.sleeper_id ?? null));
             if (at >= 0) list[at] = { ...list[at], ...row };
             else list.push({ ...row });
             return { error: null };
@@ -208,6 +208,18 @@ describe.each(["crm-editor", "owner"])("a role with customers-edit (%s)", (roleI
     expect(pillow.placements).toHaveLength(2);
     expect(h.db.customer_pillows).toHaveLength(0);
     expect(h.audit).toHaveBeenCalledWith(expect.objectContaining({ action: "customer_pillow.unlink", entityId: CUSTOMER }));
+  });
+
+  it("links and unlinks the buyer's pillow only, leaving a Sleeper's link as it was", async () => {
+    const mums = { customer_id: CUSTOMER, sleeper_id: "s-mum", pillow_size: "XS", filling_template_id: 74, linked_at: "2026-11-01T00:00:00Z" };
+    h.db.customer_sleepers = [{ id: "s-mum", customer_id: CUSTOMER, name: "Mum", created_at: "2026-11-01T00:00:00Z" }];
+    h.db.customer_pillows = [{ ...mums }];
+    const { pillow } = await (await put({ size: "L", fillingTemplateId: 57 })).json();
+    expect(pillow).toMatchObject({ sleeper: null, source: "linked", size: "L" });
+    expect(h.db.customer_pillows).toHaveLength(2);
+    expect(h.db.customer_pillows).toContainEqual(mums);
+    await del();
+    expect(h.db.customer_pillows).toEqual([mums]);
   });
 
   it("answers 404 for a Customer that does not exist", async () => {

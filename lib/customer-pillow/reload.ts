@@ -4,5 +4,5 @@ import { loadCustomerPillow } from "./load";
 
 export async function reloadCustomerPillow(customerId: string) {
   const fittings = await listCustomerFittings(customerId).catch(() => []);
-  return loadCustomerPillow(supabaseAdmin(), customerId, fittings);
+  return loadCustomerPillow(supabaseAdmin(), customerId, fittings, "staff");
 }

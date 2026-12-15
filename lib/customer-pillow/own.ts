@@ -14,16 +14,16 @@ export async function loadOwnPillow(
   customerId: string,
   fittings: readonly PillowFittingAnswers[],
 ): Promise<OwnPillowView | null> {
-  const read = await loadCustomerPillow(admin, customerId, fittings);
+  const read = await loadCustomerPillow(admin, customerId, fittings, "customer");
   if (!read.ok) throw new Error(read.error);
-  return ownPillowView(read.pillow);
+  return ownPillowView(read.pillows[0]);
 }
 
 export async function loadSignedInPillowOwner(customer: Customer | null): Promise<{ name: string } | null> {
   if (!customer) return null;
   try {
-    const read = await loadCustomerPillow(supabaseAdmin(), customer.id, await listOwnFittings(customer.id));
-    if (!read.ok || read.pillow.ownership === null) return null;
+    const read = await loadCustomerPillow(supabaseAdmin(), customer.id, await listOwnFittings(customer.id), "customer");
+    if (!read.ok || read.pillows[0].ownership === null) return null;
     return { name: [customer.first_name, customer.last_name].filter(Boolean).join(" ") };
   } catch {
     return null;
