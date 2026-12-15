@@ -20,10 +20,14 @@ type BookingRow = {
 
 export const BOOKINGS_CAP = 100;
 
-export function moneyNote(b: Pick<BookingRow, "complimentary" | "fee_amount" | "fee_order_id">): string {
+const PAID_ONLINE_STATUSES = new Set(["booked", "attended", "no_show", "needs_reschedule", "cancelled"]);
+const FEE_DUE_STATUSES = new Set(["booked", "attended", "no_show"]);
+
+export function moneyNote(b: Pick<BookingRow, "status" | "complimentary" | "fee_amount" | "fee_order_id">): string {
   if (b.complimentary) return " (complimentary)";
-  if (feeDueAtVisit(b)) return ` (SGD ${Number(b.fee_amount).toFixed(2)} due at the visit)`;
-  if (b.fee_order_id) return ` (SGD ${Number(b.fee_amount).toFixed(2)} paid online)`;
+  const fee = `SGD ${Number(b.fee_amount).toFixed(2)}`;
+  if (b.fee_order_id) return PAID_ONLINE_STATUSES.has(b.status) ? ` (${fee} paid online)` : "";
+  if (feeDueAtVisit(b) && FEE_DUE_STATUSES.has(b.status)) return ` (${fee} due at the visit)`;
   return "";
 }
 

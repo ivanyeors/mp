@@ -101,7 +101,7 @@ export function ReadjustmentPanel({ bookingId, onChanged }: { bookingId: string;
 
   const fee = Number(booking.fee_amount);
   const feeDue = feeDueAtVisit(booking);
-  const settled = booking.status === "cancelled" || booking.status === "expired";
+  const settled = booking.status === "cancelled" || booking.status === "expired" || booking.status === "no_show";
   const open = booking.status === "booked" || booking.status === "no_show" || booking.status === "attended";
 
   return (
