@@ -11,7 +11,9 @@ import { linkCustomerToAuthUser } from "@/lib/auth/customer-identity";
 import { getAuthUser } from "@/lib/auth/user";
 import { DEFAULT_LOCALE, isSupportedLocale, type Locale } from "@/lib/i18n/locales";
 import { withLocale } from "@/lib/i18n/routing";
+import { getMessages } from "@/lib/i18n/messages";
 import { readBookingLocations } from "@/lib/locations";
+import { formatSgd } from "@/lib/readjustment/format";
 
 export const metadata = {
   title: "Bookings",
@@ -26,6 +28,7 @@ export default async function AccountBookingsPage({ params }: { params: Promise<
     redirect(withLocale(`/account/login?next=${encodeURIComponent(withLocale("/account/bookings", locale))}`, locale));
   }
 
+  const feeDueText = getMessages(locale).slides.bookAppointment.readjust.confirmedFeeDue;
   const customer = await linkCustomerToAuthUser(user);
   const [settings, places] = await Promise.all([getAppointmentSettings(), readBookingLocations().catch(() => [])]);
   const { bookings, calendarUnavailable } = await listMyBookings(
@@ -68,6 +71,7 @@ export default async function AccountBookingsPage({ params }: { params: Promise<
             locationName: b.locationName,
             partySize: b.partySize,
             changeable: b.changeable,
+            feeLine: b.feeDueAtVisit == null ? null : feeDueText.replace("{fee}", formatSgd(b.feeDueAtVisit)),
           }))}
           places={places}
           closedNote={`Changes close the day before your visit. To change it now, please ${TALK_TO_TEAM}.`}

@@ -284,7 +284,7 @@ export const enUS: Messages = {
       pricingTable: { sizeHeader: "Size", priceHeader: "Price range (SGD)" },
       pricingNotes: [
         "Measurement service: {measurementPremium} (Premium) · {measurementBasic} (Basic) — only when our team measures you; none for Mbolster",
-        "Re-adjustment: one free visit within {freeWindowDays} days of purchase for Premium Mpillow, then {readjustmentFee} per visit",
+        "Re-adjustment: one free visit within {freeWindowDays} days of purchase for Premium Mpillow, then {readjustmentFee} per visit, paid in person",
         "Doorstep surcharge: $250 (includes transportation and one hour customisation)",
       ],
       featuresTitle: "Features of our Premium neck and shoulder pillow",
@@ -327,10 +327,10 @@ export const enUS: Messages = {
       commitmentTitle: "Our commitment",
       commitmentReadjustmentTitle: "Complimentary {freeWindowDays}-day re-adjustment",
       commitmentReadjustmentDescription:
-        "We offer a one-time complimentary visit within the initial {freeWindowDays} days post-purchase. Beyond this period or for additional adjustments, a re-adjustment fee of {readjustmentFee} applies. Stuffing is provided for free during re-adjustments (excluding other accessories/components). Sign in and pick your pillow when you book — your order is your proof of purchase. Cancel a paid visit before the day of your appointment and we'll refund the fee in full the same day; it usually reaches your account within 5–10 business days. Cancellations on the day of the visit are subject to manual refunds only. Fees paid by PayNow are refunded by our team only, either manually or as points added to your Mpillow account.",
+        "We offer a one-time complimentary visit within the initial {freeWindowDays} days post-purchase. Beyond this period, or for additional adjustments, the re-adjustment fee of {readjustmentFee} applies, paid in person at your visit. Nothing is charged when you book. Stuffing is provided for free during re-adjustments (excluding other accessories/components). Sign in and pick your pillow when you book — your order is your proof of purchase. Already paid for a visit you booked earlier? Cancel it before the day of your appointment and we'll refund it in full the same day; it usually reaches your account within 5–10 business days. Cancellations on the day of the visit are subject to manual refunds only, and visits paid by PayNow are refunded by our team only, either manually or as points added to your Mpillow account.",
       commitmentWarrantyTitle: "10-year warranty inclusion",
       commitmentWarrantyDescription:
-        "All products are backed by a 10-year warranty on stuffing. To avail, schedule an appointment and bring your pillow to our service center for re-adjustment and stuffing replacement (readjustment fees apply).",
+        "All products are backed by a 10-year warranty on stuffing. To avail, schedule an appointment and bring your pillow to our service center for re-adjustment and stuffing replacement (the re-adjustment fee applies, paid in person at your visit).",
       helpTitle: "Need help?",
       helpDescription: "Feel free to chat with us anytime from the dock below.",
       bottomBookBespoke: "Book bespoke",

@@ -64,7 +64,7 @@ export const REVIEW_REQUEST_EMAIL_COPY = defineEmailCopy({
 export const CHECKUP_EMAIL_COPY = defineEmailCopy({
   id: "aftercare.checkup",
   name: "Check-up reminder",
-  description: "Sent yearly for a Premium Mpillow, to customers with Marketing consent: it is due for a re-adjustment, a paid visit.",
+  description: "Sent yearly for a Premium Mpillow, to customers with Marketing consent: it is due for a re-adjustment, whose fee is paid in person at the visit.",
   placeholders: { ...AFTERCARE_PLACEHOLDERS, fee: "The re-adjustment fee from Costings when it is sent, e.g. S$30" },
   fields: {
     subject: { label: "Subject", default: "Your {product} is due for its yearly re-adjustment", hint: NO_OFFER_HINT },
@@ -82,8 +82,8 @@ export const CHECKUP_EMAIL_COPY = defineEmailCopy({
     },
     fee_line: {
       label: "The fee",
-      default: "A re-adjustment is a paid visit: {fee}, paid when you book.",
-      hint: "Must stay, and must keep {fee}: the email says plainly that the visit is paid, at the fee Costings has when it is sent. Never type a price here.",
+      default: "A re-adjustment is a paid visit: {fee}, paid in person at your visit. Nothing is charged when you book.",
+      hint: "Must stay, and must keep {fee}: the email says plainly that the visit is paid, at the fee Costings has when it is sent, and that it is paid in person at the visit, never online. Never type a price here.",
     },
     button: { label: "Button", default: "Book a re-adjustment" },
     contact: {

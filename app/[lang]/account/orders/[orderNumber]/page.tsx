@@ -32,7 +32,7 @@ import { OrderRefundRequestStatus } from "./refund-actions";
 import { OrderAlternatives } from "./order-alternatives";
 import { getMessages } from "@/lib/i18n/messages";
 import type { ReadjustmentQuote } from "@/lib/readjustment/eligibility";
-import { quoteBadge } from "@/lib/readjustment/format";
+import { bookedFeeLine, quoteBadge } from "@/lib/readjustment/format";
 import { loadReadjustmentContext } from "@/lib/readjustment/purchases";
 import { collectLocationOf } from "@/lib/shipping/self-collect";
 
@@ -59,7 +59,7 @@ export default async function AccountOrderDetailPage({
     (async () => {
       const { data } = await supabaseAdmin()
         .from("readjustment_bookings")
-        .select("order_item_id, start_at, location_name")
+        .select("order_item_id, start_at, location_name, complimentary, fee_amount, fee_order_id, email")
         .eq("customer_id", customer.id)
         .eq("status", "booked")
         .gt("start_at", new Date().toISOString())
@@ -71,10 +71,22 @@ export default async function AccountOrderDetailPage({
   const quoteByItem = new Map<string, ReadjustmentQuote>(
     (readjustCtx?.purchases ?? []).map((p) => [p.orderItemId, p.quote] as const),
   );
-  const upcomingByItem = new Map<string, { start_at: string; location_name: string }>();
+  const upcomingByItem = new Map<string, { start_at: string; location_name: string; fee: string }>();
   for (const b of upcoming) {
     if (b.order_item_id && !upcomingByItem.has(b.order_item_id as string)) {
-      upcomingByItem.set(b.order_item_id as string, { start_at: b.start_at as string, location_name: b.location_name as string });
+      upcomingByItem.set(b.order_item_id as string, {
+        start_at: b.start_at as string,
+        location_name: b.location_name as string,
+        fee: bookedFeeLine(
+          {
+            complimentary: Boolean(b.complimentary),
+            fee_amount: b.fee_amount as number | string | null,
+            fee_order_id: (b.fee_order_id as string | null) ?? null,
+            email: (b.email as string | null) ?? "",
+          },
+          readjustT,
+        ),
+      });
     }
   }
   const visitLabel = (iso: string) =>
@@ -226,7 +238,7 @@ export default async function AccountOrderDetailPage({
                   {upcomingByItem.has(item.id) ? (
                     <p className="mt-2 text-xs font-medium text-primary">
                       Re-adjustment booked · {visitLabel(upcomingByItem.get(item.id)!.start_at)} ·{" "}
-                      {upcomingByItem.get(item.id)!.location_name}
+                      {upcomingByItem.get(item.id)!.location_name} · {upcomingByItem.get(item.id)!.fee}
                     </p>
                   ) : quoteByItem.has(item.id) ? (
                     <Link

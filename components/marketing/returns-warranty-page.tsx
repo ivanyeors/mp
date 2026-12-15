@@ -44,7 +44,7 @@ const PRODUCT_WARRANTIES: ProductWarranty[] = [
     tagline: "Ergonomic support with modular care",
     fillingsWarranty: "No long-term fillings warranty",
     refundPolicy: "No refunds",
-    adjustmentPolicy: "{readjustmentFee} per adjustment at our service centre",
+    adjustmentPolicy: "{readjustmentFee} per adjustment, paid in person at your visit",
     highlights: [
       "Instead of a refund: upgrade to Premium Mpillow by paying the price difference, or come back for a readjustment",
       "Upgrades are verified in person: bring your pillow in its original vacuum and laundry bags",
@@ -57,11 +57,11 @@ const PRODUCT_WARRANTIES: ProductWarranty[] = [
     tagline: "Fully customised to your measurements",
     fillingsWarranty: "10-year fillings warranty",
     refundPolicy: "No refunds",
-    adjustmentPolicy: "1 free adjustment within {freeWindowDays} days, then {readjustmentFee} per visit",
+    adjustmentPolicy: "1 free adjustment within {freeWindowDays} days, then {readjustmentFee} per visit, paid in person",
     highlights: [
       "Instead of a refund: a readjustment, or a free conversion into an Mbolster using its current fillings",
       "Complimentary stuffing during re-adjustments (accessories excluded)",
-      "Within the 10-year warranty: {readjustmentFee} per adjustment, including filling changes",
+      "Within the 10-year warranty: {readjustmentFee} per adjustment, including filling changes, paid in person at your visit",
     ],
   },
   {
@@ -241,7 +241,7 @@ export async function ReturnsWarrantyPage({ params }: ReturnsWarrantyPageProps) 
                 </p>
                 <p>
                   <strong className="text-foreground">Or come back for a readjustment</strong>,{" "}
-                  {copy.readjustmentFee} per session.{" "}
+                  {copy.readjustmentFee} per session, paid in person at your visit.{" "}
                   <Link href={readjustHref} className="underline underline-offset-4">
                     Book a readjustment
                   </Link>
@@ -262,7 +262,7 @@ export async function ReturnsWarrantyPage({ params }: ReturnsWarrantyPageProps) 
                 <p>
                   <strong className="text-foreground">Come back for a readjustment.</strong> One
                   free adjustment within {copy.freeWindowDays} days, then {copy.readjustmentFee} per
-                  visit.{" "}
+                  visit, paid in person at your visit.{" "}
                   <Link href={readjustHref} className="underline underline-offset-4">
                     Book a readjustment
                   </Link>
@@ -390,11 +390,11 @@ export async function ReturnsWarrantyPage({ params }: ReturnsWarrantyPageProps) 
                 </li>
                 <li>
                   After the complimentary visit, or for additional adjustments: {copy.readjustmentFee}{" "}
-                  per adjustment.
+                  per adjustment, paid in person at your visit. Nothing is charged when you book.
                 </li>
                 <li>
                   Within the 10-year Premium Mpillow warranty, adjustments cost {copy.readjustmentFee}{" "}
-                  per visit, including filling changes. Stuffing is provided at no extra charge during
+                  per visit, paid in person, including filling changes. Stuffing is provided at no extra charge during
                   re-adjustments (accessories and other components excluded).
                 </li>
               </ul>
@@ -404,7 +404,8 @@ export async function ReturnsWarrantyPage({ params }: ReturnsWarrantyPageProps) 
               <h3 className="text-base font-semibold">Basic Mpillow</h3>
               <p className="text-sm leading-relaxed text-muted-foreground">
                 Basic Mpillow adjustments are available at our service centre for{" "}
-                <strong className="text-foreground">{copy.readjustmentFee} per session</strong>.{" "}
+                <strong className="text-foreground">{copy.readjustmentFee} per session</strong>, paid in person
+                at your visit.{" "}
                 <Link href={readjustHref} className="underline underline-offset-4">
                   Book a re-adjustment
                 </Link>{" "}
@@ -426,18 +427,22 @@ export async function ReturnsWarrantyPage({ params }: ReturnsWarrantyPageProps) 
             </div>
 
             <div className="space-y-3">
-              <h3 className="text-base font-semibold">Cancelling a paid visit</h3>
+              <h3 className="text-base font-semibold">Cancelling a visit</h3>
               <p className="text-sm leading-relaxed text-muted-foreground">
-                Cancel a paid visit before the day of your appointment and we&apos;ll refund the fee in
-                full the same day. Refunds usually reach your account within{" "}
+                Nothing is charged when you book a re-adjustment: the fee is paid in person at your visit,
+                so there is nothing to refund if you cancel.
+              </p>
+              <p className="text-sm leading-relaxed text-muted-foreground">
+                Already paid for a visit you booked earlier? Cancel it before the day of your appointment
+                and we&apos;ll refund it in full the same day. Refunds usually reach your account within{" "}
                 <strong className="text-foreground">5 to 10 business days</strong>, depending on your bank.
               </p>
               <p className="text-sm leading-relaxed text-muted-foreground">
-                Cancellations on the day of the visit are subject to manual refunds only: our team reviews
-                each one.
+                For a visit already paid, cancellations on the day of the visit are subject to manual
+                refunds only: our team reviews each one.
               </p>
               <p className="text-sm leading-relaxed text-muted-foreground">
-                Fees paid by PayNow are refunded by our team only, either manually or as points of the same
+                Visits paid by PayNow are refunded by our team only, either manually or as points of the same
                 value added to your Mpillow account.
               </p>
             </div>
