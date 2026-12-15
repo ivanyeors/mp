@@ -24,7 +24,7 @@ export async function expireCardRequests(admin: SupabaseClient, now: Date = new 
         .eq("status", "held")
         .is("payment_intent_id", null)
         .not("authorized_amount", "is", null);
-    const own = await unpaid().in("id", leads).select("id");
+    const own = await unpaid().in("id", leads).lt("updated_at", cutoff).select("id");
     if (own.error) return { ok: false, error: own.error.message };
     const closed = (own.data ?? []).map((r) => String(r.id));
     if (closed.length === 0) return { ok: true, expired: 0 };

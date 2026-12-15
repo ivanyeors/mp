@@ -46,7 +46,7 @@ import { runPointsEarn, runPointsMilestones } from "@/lib/points/earn";
 import { releaseStalePointReservations } from "@/lib/points/spend";
 import { expireStaffOrderLinks } from "@/lib/staff-orders/expire";
 import { expireCardRequests } from "@/lib/results/card-request-expire";
-import { holdClockStart, loadCardAuthorisedAt } from "@/lib/results/hold-clock";
+import { holdClockStart } from "@/lib/results/hold-clock";
 import { runSocialInboxMaintenance } from "@/lib/social-inbox/status";
 import { runSizingPhotoMoves } from "@/lib/results/sizing-photo-drive";
 import {
@@ -118,7 +118,7 @@ export async function GET(req: Request) {
   const { data: rows, error } = await admin
     .from("mp_config_responses")
     .select(
-      "id, status, source, created_at, last_reminder_at, payment_intent_id, filling_template_id, customer_email, access_token, product_type, final_amount, currency, shipping_address, assigned_at, payment_reminder_last_at, payment_reminder_count, topup_paid_at, paired_build_id, authorized_amount",
+      "id, status, source, created_at, last_reminder_at, payment_intent_id, filling_template_id, customer_email, access_token, product_type, final_amount, currency, shipping_address, assigned_at, payment_reminder_last_at, payment_reminder_count, topup_paid_at, paired_build_id, authorized_amount, card_authorized_at",
     )
     .in("status", ["held", "assigned"]);
 
@@ -143,13 +143,12 @@ export async function GET(req: Request) {
     if (r.topup_paid_at && r.paired_build_id === r.id) anchorPaid.add(r.id);
   }
   const endedThisRun = new Set<string>();
-  const cardAuthorisedAt = await loadCardAuthorisedAt(admin, (rows ?? []).filter((r) => r.payment_intent_id).map((r) => r.id));
 
   for (const row of rows ?? []) {
     if (endedThisRun.has(row.id)) continue;
     const hasHold = Boolean(row.payment_intent_id);
     const assisted = row.source === "staff_assisted";
-    const heldAt = new Date(holdClockStart(row.created_at, cardAuthorisedAt.get(row.id)));
+    const heldAt = new Date(holdClockStart(row.created_at, row.card_authorized_at));
     const lastReminderAt = row.last_reminder_at ? new Date(row.last_reminder_at) : null;
 
     if (row.status === "assigned") {
