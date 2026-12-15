@@ -22,7 +22,8 @@ account under the person it is for, and can say whose a pillow or a fitting is.
 - The Re-adjust draft key carries the Sleeper, so two people's drafts do not overwrite each
   other.
 - Each bought pillow and bolster shows *For <name>* with a control to change it
-  (`answered_by = 'staff'`). Bolsters are a plain list under the person: name, size, order.
+  (`answered_by = 'staff'`). One the Customer removed says
+  "removed by the customer" beside the name. Bolsters are a plain list under the person: name, size, order.
 - Fittings card: each Fitting record shows who it is for and can be assigned to a person. The
   form's `name_on_form` is offered first when it matches a Sleeper.
 - Rename a Sleeper; remove one with nothing tied to it.

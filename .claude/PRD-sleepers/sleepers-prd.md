@@ -10,6 +10,7 @@ and also if they add names (we can show that they earn 10 points for doing so)."
 **Builds on:** ADR 0042 (Fitting records; j, k, l: Pillow on record, its ownership rule,
 Re-adjustment), **Pillow for** (owner, 2026-11-19), ADR 0030 (Points), `PRD-customer-page-journey`
 (the Pillow and fittings tab).
+**Later the same day:** the owner settled Save, removal and repeat points; see Rules.
 **New ADR:** 0064, written in slice 01.
 
 ## Problem statement
@@ -39,7 +40,7 @@ record that exists today keeps its meaning.
 
 | Thing | Tie |
 |---|---|
-| A bought pillow or bolster | `order_item_sleepers`: one row per unit of an order line, written when someone answers *who is this for*. No row: not answered, read as the buyer's. The order's snapshot is never changed. |
+| A bought pillow or bolster | `order_item_sleepers`: one row per unit of an order line, written when the Customer saves *who is this for*, Staff set it, or a paid Result carries a **Pillow for** answer. No row: not answered, read as the buyer's. The order's snapshot is never changed. |
 | Staff link and Re-adjustment | `customer_pillows` becomes one per Customer and Sleeper. |
 | Fitting record | `customer_fittings.sleeper_id`, set by Staff. |
 | Pillow on record | Worked out once per person (the buyer, then each Sleeper) with today's precedence inside each: Staff link, else latest pillow bought here, else latest Fitting record. |
@@ -71,15 +72,22 @@ one pillow card per person on their Profile.
   as a name. Otherwise the points pay people to invent names.
 - **The points** (`kind = 'pillow_named'`, amount from `site_settings` key
   `points_name_pillow`, default 10):
-  - Paid once per unit, to the Customer's own first answer for it, on a paid Order, for a unit
-    they still have (quantity less returned).
-  - A **Pillow for** answer given in the configurator is the Customer's answer for that unit once
-    its Order is paid, and earns the same.
-  - A Staff answer earns nothing, and neither does changing an answer.
+  - Paid once per unit, the first time the Customer presses **Save** on *Who is this for?* in
+    their account, on a paid Order, for a unit they still have (quantity less returned). Nothing
+    but that Save pays, and nothing is written for the Customer until they press it (owner,
+    2026-12-15).
+  - A name Staff set, or a **Pillow for** answer carried from the configurator, is shown to the
+    Customer filled in. It earns nothing by itself; their first Save of that unit still earns.
+  - Changing or removing an answer afterwards earns nothing, ever, for that unit. Only another
+    pillow or bolster bought earns again.
   - Partners earn none, and nothing is paid while `points_enabled` is off (ADR 0030).
   - They do not count towards a **Milestone bonus** (only `earn` does) and are not taken back on
     a return. `ponytail:` no clawback at S$0.10 a unit; add one if a pattern of buy, name, return
     shows in the ledger.
+- **Removing keeps the name with us.** A Customer may remove their answer: their account shows
+  the unit unanswered again, and the row keeps the last saved name with `removed_at` set. Staff
+  still see *For <name>* marked "removed by the customer", and the pillow stays that person's on
+  the Customer page (owner, 2026-12-15).
 - **Units.** A line of quantity 2 asks twice. Which unit a partial return took is not known, so
   the highest-numbered answers stop being shown.
 - **Profile.** A person's pillow shows on the Profile by ADR 0042 k's rule, unchanged, applied

@@ -15,7 +15,11 @@ Profile and on the Customer page.
 
 - `/account/orders/[orderNumber]`: under each pillow and bolster unit of a paid Order that they
   still have, *Who is this for?* with *Me*, each Sleeper already on the account, and *Someone
-  else* (a "Name or nickname" field). An answered unit shows *For <name>* and *Change*.
+  else* (a "Name or nickname" field), and a **Save** button. Choosing an option writes nothing;
+  only Save does. A unit Staff or the configurator already named opens filled in and still needs
+  Save. A saved unit shows *For <name>*, *Change* and *Remove*.
+- *Remove* shows the unit unanswered again to the Customer and sets `removed_at`; the Sleeper on
+  the row is kept for Staff. Saving again clears `removed_at`.
 - `/account/orders` and `/account`: a line saying how many pillows and bolsters still need a
   name, linking to the first such order.
 - One server action, the only writer for the Customer: it checks the Order is the caller's and
@@ -30,6 +34,9 @@ Profile and on the Customer page.
 
 - [ ] Action tests: another Customer's order is refused; an unpaid order is refused; a returned
       unit is refused; "mum" and "Mum " are one Sleeper; an empty name is refused.
+- [ ] Test: choosing an option without Save writes nothing.
+- [ ] Test: after Remove, the row still holds the last saved Sleeper and the Customer page still
+      shows it.
 - [ ] A line of quantity 2 asks twice, and after one unit is returned asks once.
 - [ ] The answer shows on the Customer page (slice 03's card) without a Staff step.
 - [ ] `preview shoot /account /account/orders` and one order, desktop and phone, read and sent

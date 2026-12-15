@@ -19,7 +19,8 @@ the name again, and the pillow arrives on the account already tied to them.
 - The Result keeps `data.pillowFor` as now and gains `data.sleeperId` when a Sleeper was picked.
   The API route checks the Sleeper is the caller's.
 - When the Result's Order is paid, the unit's `order_item_sleepers` row is written from the
-  answer (creating the Sleeper for a new name), `answered_by = 'customer'`.
+  answer (creating the Sleeper for a new name), `answered_by = 'result'`. It earns no points: the
+  Customer's Save in their account does (slice 05).
 - A guest, a Staff device and an **Assist link** are still not asked.
 
 ## Owner decision to confirm
