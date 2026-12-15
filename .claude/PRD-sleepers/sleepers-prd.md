@@ -90,6 +90,8 @@ one pillow card per person on their Profile.
   the unit unanswered again, and the row keeps the last saved name with `removed_at` set. Staff
   still see *For <name>* marked "removed by the customer", and the pillow stays that person's on
   the Customer page (owner, 2026-12-15).
+  On the Customer's own Profile a removed unit reads as unanswered, so that pillow shows on
+  their own card, not the named person's (owner, 2026-12-15).
 - **Units.** A line of quantity 2 asks twice. Which unit a partial return took is not known, so
   the highest-numbered answers stop being shown.
 - **Profile.** A person's pillow shows on the Profile by ADR 0042 k's rule, unchanged, applied

@@ -43,6 +43,7 @@ reads exactly as before.
 - [ ] Test: a Staff link for a Sleeper does not replace the buyer's pillow, and the reverse.
 - [ ] Test: a Customer with no Sleepers and no answers reads the same view as before the change.
 - [ ] Test: a fully returned line is nobody's pillow.
-- [ ] Test: a row with `removed_at` set is still that Sleeper's pillow for Staff.
+- [ ] Test: a row with `removed_at` set is still that Sleeper's pillow for Staff, and is the
+      buyer's pillow in the Customer's own view (owner, 2026-12-15).
 - [ ] The migration runs twice without error, and a second run backfills nothing.
 - [ ] A Sleeper cannot be tied to another Customer's order line.

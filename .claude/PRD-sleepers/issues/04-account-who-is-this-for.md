@@ -19,7 +19,8 @@ Profile and on the Customer page.
   only Save does. A unit Staff or the configurator already named opens filled in and still needs
   Save. A saved unit shows *For <name>*, *Change* and *Remove*.
 - *Remove* shows the unit unanswered again to the Customer and sets `removed_at`; the Sleeper on
-  the row is kept for Staff. Saving again clears `removed_at`.
+  the row is kept for Staff. Saving again clears `removed_at`. On the Profile a removed unit's
+  pillow shows on the Customer's own card (owner, 2026-12-15).
 - `/account/orders` and `/account`: a line saying how many pillows and bolsters still need a
   name, linking to the first such order.
 - One server action, the only writer for the Customer: it checks the Order is the caller's and
