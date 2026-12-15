@@ -20,7 +20,7 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const COLUMNS =
-  "id, status, purchase_source, order_item_id, order_number, product_label, product_type, tier, purchase_paid_at, unlisted_where, unlisted_reference, complimentary, fee_amount, fee_order_id, location_name, start_at, end_at, guest_name, phone, email, calendar_event_id, created_at";
+  "id, customer_id, status, purchase_source, order_item_id, order_number, product_label, product_type, tier, purchase_paid_at, unlisted_where, unlisted_reference, complimentary, fee_amount, fee_order_id, location_name, start_at, end_at, guest_name, phone, email, calendar_event_id, created_at";
 
 async function load(id: string) {
   const admin = supabaseAdmin();
