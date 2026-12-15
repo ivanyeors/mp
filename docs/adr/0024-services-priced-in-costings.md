@@ -70,3 +70,6 @@ booked by a signed-in **Customer** against one purchase and charged unless it is
   abandoned checkout.
 - Narrowed by ADR 0029: Shopify customers are imported once, from the owner's CSV export, as
   **Customer** rows. Their Shopify orders stay unlinked, and the rest of "No Shopify" stands.
+- Narrowed by ADR 0064 (2026-12-15): the re-adjustment fee is paid in person at the visit, taken
+  by **Staff** with a **Staff order**, and no longer charged online. A booking paid online before
+  then keeps its Order and its cancellation refund.
