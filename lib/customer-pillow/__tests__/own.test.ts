@@ -108,7 +108,7 @@ describe("a pillow bought here", () => {
 
   it("bought only for someone else says nothing about a pillow of their own", async () => {
     buyHere("1002", "2026-11-10T04:00:00.000Z");
-    db.order_item_sleepers.push({ order_item_id: "i-1002", unit: 1, sleeper_id: "s-robin", removed_at: null });
+    db.mp_config_responses = [{ id: resultId("1002"), data: { pillowFor: "other" } }];
     const read = await loadCustomerPillow(admin(), CUSTOMER, [], "staff");
     expect(read.ok && read.pillows[0]).toMatchObject({ source: "none", ownership: null, onProfile: false });
   });

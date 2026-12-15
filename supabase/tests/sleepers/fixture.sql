@@ -76,7 +76,9 @@ insert into mp_config_responses (id, data) values
   ('00000000-0000-4000-8000-0000000b0005', '{"name": "Kai", "pillowFor": "other"}'),
   ('00000000-0000-4000-8000-0000000b0006', '{"name": "Mum", "pillowFor": "other"}'),
   ('00000000-0000-4000-8000-0000000b0007', '{"name": "Guest kid", "pillowFor": "other"}'),
-  ('00000000-0000-4000-8000-0000000b0008', '{"name": "Mum", "pillowFor": "self"}');
+  ('00000000-0000-4000-8000-0000000b0008', '{"name": "Mum", "pillowFor": "self"}'),
+  ('00000000-0000-4000-8000-0000000b0009', '{"name": "Gran", "pillowFor": "other"}'),
+  ('00000000-0000-4000-8000-0000000b0010', '{"name": "Mum", "pillowFor": "other"}');
 
 -- Jamie's paid order: for me; Mum (a line of two); mum again; no answer; a bolster for Kai.
 -- Jamie's unpaid order: for Kai. Ben's paid order: for his own Mum, and for me
@@ -100,6 +102,13 @@ insert into order_items (id, order_id, quantity, customization_snapshot) values
    '{"product_type": "pillow", "result_id": "00000000-0000-4000-8000-0000000b0007"}'),
   ('00000000-0000-4000-8000-0000000d0009', '00000000-0000-4000-8000-0000000a0003', 1,
    '{"product_type": "pillow", "result_id": "00000000-0000-4000-8000-0000000b0008"}');
+
+-- Jamie returned the pillow for Gran, and one of two for Mum.
+insert into order_items (id, order_id, quantity, returned_quantity, customization_snapshot) values
+  ('00000000-0000-4000-8000-0000000d0010', '00000000-0000-4000-8000-0000000a0001', 1, 1,
+   '{"product_type": "pillow", "result_id": "00000000-0000-4000-8000-0000000b0009"}'),
+  ('00000000-0000-4000-8000-0000000d0011', '00000000-0000-4000-8000-0000000a0001', 2, 1,
+   '{"product_type": "pillow", "result_id": "00000000-0000-4000-8000-0000000b0010"}');
 
 insert into customer_fittings (id, customer_id) values
   ('00000000-0000-4000-8000-0000000f0001', 'c0000000-0000-4000-8000-000000000001');

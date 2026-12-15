@@ -4,7 +4,7 @@ import { fakeSupabaseAdmin, type FakeDb } from "@/lib/supabase/__tests__/fake-ad
 import { loadCustomerPillow } from "../load";
 import { loadOwnPillow } from "../own";
 import golden from "./parity.golden.json";
-import { baseDb, buyHere, CUSTOMER, fitting, link, PARITY_SCENARIOS } from "./parity-fixture";
+import { baseDb, buyHere, CUSTOMER, fitting, link, PARITY_SCENARIOS, resultId } from "./parity-fixture";
 
 let db: FakeDb;
 const admin = () => fakeSupabaseAdmin(db) as unknown as SupabaseClient;
@@ -110,6 +110,25 @@ describe("an answer the Customer removed (owner, 2026-12-15)", () => {
     expect(buyer).toMatchObject({ source: "order", order: { orderNumber: "MP-1002" } });
     expect(mum).toMatchObject({ source: "none", order: null });
     expect((await loadOwnPillow(admin(), CUSTOMER, []))?.orderNumber).toBe("MP-1002");
+  });
+});
+
+describe("a pillow whose Result says it is for someone else, with no answer row", () => {
+  beforeEach(() => {
+    buyHere(db, "1001", "2026-10-20T04:00:00.000Z");
+    buyHere(db, "1002", "2026-11-10T04:00:00.000Z");
+    db.mp_config_responses!.push({ id: resultId("1002"), data: { name: "", pillowFor: "other" } });
+  });
+
+  it.each(["staff", "customer"] as const)("is on nobody's card (%s)", async (audience) => {
+    const pillows = await read(audience, []);
+    expect(pillows.map((p) => p.order?.orderNumber ?? null)).toEqual(["MP-1001", null]);
+  });
+
+  it("follows its row once answered", async () => {
+    db.order_item_sleepers!.push(answer("i-1002", 1, MUM.id));
+    const pillows = await read("staff", []);
+    expect(pillows.map((p) => p.order?.orderNumber ?? null)).toEqual(["MP-1001", "MP-1002"]);
   });
 });
 

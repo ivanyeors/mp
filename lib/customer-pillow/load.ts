@@ -14,6 +14,7 @@ import {
   type PillowPurchaseLine,
 } from "./bought";
 import { fittingTypeCode, matchFittingTemplate, pillowSizeKey, type MatchableTemplate } from "./match";
+import { pillowForOf } from "./pillow-for";
 import { pillowsByPerson, type PillowAudience, type Sleeper, type UnitAnswer } from "./people";
 import type { CustomerPillowView, PillowsOnRecord } from "./view";
 
@@ -70,11 +71,14 @@ async function linkedByName(admin: SupabaseClient, link: LinkRow): Promise<strin
   return null;
 }
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 async function loadBoughtPillows(
   admin: SupabaseClient,
   customerId: string,
 ): Promise<
-  { ok: true; bought: BoughtPillow[]; answers: UnitAnswer[]; orderNumbers: Map<string, string> } | { ok: false; error: string }
+  | { ok: true; bought: BoughtPillow[]; answers: UnitAnswer[]; forOthers: Set<string>; orderNumbers: Map<string, string> }
+  | { ok: false; error: string }
 > {
   const { data, error } = await admin
     .from("customer_purchase_lines")
@@ -83,7 +87,7 @@ async function loadBoughtPillows(
     .eq("product_type", "pillow");
   if (error) return { ok: false, error: error.message };
   const lines = (data ?? []) as PillowPurchaseLine[];
-  if (!lines.length) return { ok: true, bought: [], answers: [], orderNumbers: new Map() };
+  if (!lines.length) return { ok: true, bought: [], answers: [], forOthers: new Set(), orderNumbers: new Map() };
   const itemIds = [...new Set(lines.map((l) => l.order_item_id))];
   const [itemsRes, ordersRes, answersRes] = await Promise.all([
     admin.from("order_items").select("id, quantity, returned_quantity, customization_snapshot").in("id", itemIds),
@@ -109,7 +113,17 @@ async function loadBoughtPillows(
     sleeperId: a.sleeper_id === null ? null : String(a.sleeper_id),
     removedAt: a.removed_at ?? null,
   }));
-  return { ok: true, bought: boughtPillows(lines, (itemsRes.data ?? []) as PillowOrderItem[]), answers, orderNumbers };
+  const bought = boughtPillows(lines, (itemsRes.data ?? []) as PillowOrderItem[]);
+  const resultIds = [...new Set(bought.flatMap((b) => (b.resultId && UUID.test(b.resultId) ? [b.resultId] : [])))];
+  if (!resultIds.length) return { ok: true, bought, answers, forOthers: new Set(), orderNumbers };
+  const resultsRes = await admin.from("mp_config_responses").select("id, data").in("id", resultIds);
+  if (resultsRes.error) return { ok: false, error: resultsRes.error.message };
+  const forOthers = new Set(
+    ((resultsRes.data ?? []) as { id: string; data: unknown }[])
+      .filter((r) => pillowForOf(r.data) === "other")
+      .map((r) => String(r.id)),
+  );
+  return { ok: true, bought, answers, forOthers, orderNumbers };
 }
 
 type Shared = {
@@ -239,6 +253,7 @@ export async function loadCustomerPillow(
     sleepers: ((sleepersRes.data ?? []) as { id: string; name: string }[]).map((s) => ({ id: String(s.id), name: String(s.name) })),
     bought: bought.bought,
     answers: bought.answers,
+    forOthers: bought.forOthers,
     links: (linksRes.data ?? []) as LinkRow[],
     fittings,
     fittingSleepers: new Map(

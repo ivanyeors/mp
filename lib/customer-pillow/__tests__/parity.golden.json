@@ -1089,6 +1089,131 @@
       }
     }
   },
+  "a pillow for someone else with no answer row": {
+    "staff": {
+      "source": "order",
+      "size": "M",
+      "template": {
+        "id": 57,
+        "name": "Type-12 (as built)",
+        "keys": [
+          "L",
+          "XL"
+        ]
+      },
+      "link": null,
+      "order": {
+        "orderId": "o-1001",
+        "orderNumber": "MP-1001",
+        "paidAt": "2026-10-20T04:00:00.000Z",
+        "size": "M",
+        "templateName": "Type-12 (as built)"
+      },
+      "fitting": {
+        "id": "f-1",
+        "fittedAt": "2025-06-01T02:00:00.000Z",
+        "label": "Mpillow L · T12 · L-LN"
+      },
+      "match": {
+        "size": "L",
+        "code": "12",
+        "neck": "long",
+        "template": {
+          "id": 57,
+          "name": "Type-12",
+          "keys": [
+            "L",
+            "XL"
+          ]
+        },
+        "otherSize": false,
+        "otherNeck": false
+      },
+      "placements": [
+        {
+          "section": "left",
+          "sub_section": "front",
+          "slot": 1,
+          "item_id": 69,
+          "row_index": null,
+          "insert_order": 1,
+          "offset_x_mm": null,
+          "offset_y_mm": null
+        }
+      ],
+      "items": [
+        {
+          "id": 69,
+          "name": "3D S",
+          "subtype": "3D",
+          "size": "S",
+          "category": "filling"
+        }
+      ],
+      "colorOverrides": [],
+      "dimensionOverrides": {
+        "pouches": [],
+        "neck": [],
+        "loftAllowance": null,
+        "softBody": null
+      },
+      "templates": [
+        {
+          "id": 57,
+          "name": "Type-12",
+          "keys": [
+            "L",
+            "XL"
+          ]
+        },
+        {
+          "id": 74,
+          "name": "Type-8a",
+          "keys": [
+            "S"
+          ]
+        }
+      ],
+      "ownership": "bought_here",
+      "onProfile": true
+    },
+    "own": {
+      "source": "order",
+      "size": "M",
+      "name": "Type-12 (as built)",
+      "orderNumber": "MP-1001",
+      "date": "2026-10-20T04:00:00.000Z",
+      "readjusted": false,
+      "placements": [
+        {
+          "section": "left",
+          "sub_section": "front",
+          "slot": 1,
+          "item_id": 69,
+          "row_index": null,
+          "insert_order": 1,
+          "offset_x_mm": null,
+          "offset_y_mm": null
+        }
+      ],
+      "items": [
+        {
+          "id": 69,
+          "name": "3D S",
+          "subtype": "3D",
+          "size": "S",
+          "category": "filling"
+        }
+      ],
+      "colorOverrides": [],
+      "dimensionOverrides": {
+        "pouches": [],
+        "neck": [],
+        "loftAllowance": null,
+        "softBody": null
+      }
+    }
+  },
   "a Result id that is not a uuid": {
     "staff": {
       "source": "none",
