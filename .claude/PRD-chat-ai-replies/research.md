@@ -1,0 +1,86 @@
+# Research: AI reply layers in support chat (2026-12-15)
+
+Claims marked _secondary_ came from third-party coverage or a search summary, not the primary
+page. Claims marked _not verified_ could not be confirmed.
+
+## How large companies do it
+
+**Vercel**
+- Support agent answers from the website, docs and help articles. A "Create Case" option stays
+  visible at every step; if the AI cannot resolve it, the human form is pre-filled from the
+  conversation. Rolled out internally, then 50%, then 100%. 31% of tickets resolved by AI, 42%
+  faster first response.
+  https://vercel.com/blog/transforming-customer-support-with-ai-how-vercel-decreased-tickets
+- Community agents triage and route, but "every substantial answer still comes from our team".
+  https://vercel.com/blog/keeping-community-human-while-scaling-with-agents
+- Five guardrails: validate untrusted input (tool results included), scope tool permissions
+  outside the model, gate irreversible actions on approval, enforce loop and cost ceilings,
+  validate output before it reaches the user.
+  https://vercel.com/i/five-ai-agent-guardrails-production
+- _Not verified_: v0 and docs assistant internals.
+
+**Supabase**
+- The AI assistant uses database structure and metadata, not database contents; consent can be
+  withdrawn in settings. https://supabase.com/privacy
+- _Secondary_: opt-in tiers of disabled, schema only (default), schema + logs, schema + logs +
+  data.
+- _Not verified_: how the docs "Ask AI" search works.
+
+**Google (Conversational Agents / Dialogflow CX)**
+- Each grounded answer gets a confidence level; below a chosen floor the agent returns nothing
+  and a no-match event fires.
+  https://docs.cloud.google.com/dialogflow/cx/docs/concept/data-store/settings
+- Banned phrases, safety filters, and a prompt security check that rejects malicious queries.
+  https://docs.cloud.google.com/dialogflow/cx/docs/concept/agent-settings
+- Asking for a human fires a built-in escalation event.
+  https://docs.cloud.google.com/agent-assist/docs/handoff-cx
+
+**Reference points**
+- Intercom Fin (_secondary_): retrieval over your content, a pre-answer scope filter, a
+  post-generation groundedness check. https://www.intercom.com/help/en/articles/9929230-the-fin-ai-engine
+- Klarna (_secondary_): claimed two-thirds of chats handled by AI in 2024; in 2025 its CEO said
+  quality had dropped and a human must always be available.
+- Moffatt v. Air Canada, 2024 BCCRT 149 (_secondary_): the airline was liable for its chatbot's
+  misstatement of policy. Bot statements are the company's statements.
+
+## Singapore PDPA
+
+- PDPC Advisory Guidelines on Use of Personal Data in Generative AI, 20 Jul 2026 (_secondary_,
+  law-firm summary): the deployer bears primary responsibility; a provider processing on its
+  behalf is a data intermediary.
+  https://www.allenandgledhill.com/mm/publication/articles/33390/pdpc-issues-advisory-guidelines-on-use-of-personal-data-in-generative-ai
+- IMDA Transparency Guidelines for Generative AI Chatbots, 20 Jul 2026: voluntary; cover
+  customer-service chatbots; ask for a "chatbot info card" (what it can and cannot do,
+  reliability, data handling, how to report issues), linked at first use and reachable in chat.
+  https://www.imda.gov.sg/-/media/imda/file/emerging-technologies-and-research/artificial-intelligence/transparency-guidelines-for-generative-ai-chatbots.pdf
+- Transfer limitation (_secondary_): the overseas recipient must be bound by legally enforceable
+  obligations giving protection comparable to the PDPA; this stays the organisation's duty.
+- Retention (_secondary_): no fixed period; stop retaining when the purpose ends (s 25).
+- Breach (_secondary_): notifiable if significant harm is likely or 500+ individuals are
+  affected; notify PDPC within 3 calendar days of assessing it as notifiable.
+- _Not verified_: the access-request response period; current official wording of the purpose
+  limitation and notification obligations.
+
+## Anthropic Claude API
+
+- Inputs and outputs deleted within 30 days.
+  https://privacy.claude.com/en/articles/7996866-how-long-do-you-store-my-organization-s-data
+- Not used for training without express permission.
+  https://platform.claude.com/docs/en/manage-claude/api-and-data-retention
+- No Singapore or APAC processing option; `inference_geo` is `global` or `us`.
+  https://platform.claude.com/docs/en/manage-claude/data-residency
+- Data Processing Addendum with Standard Contractual Clauses is part of the Commercial Terms
+  (_secondary_). https://www.anthropic.com/legal/data-processing-addendum
+- Support-agent guide: sample interactions, a guardrails block, tools; targets of 95% on-topic
+  and 95% escalation accuracy.
+  https://platform.claude.com/docs/en/about-claude/use-case-guides/customer-support-chat
+- Injection: untrusted content only in tool results, least-privilege tools, red-team.
+  https://platform.claude.com/docs/en/test-and-evaluate/strengthen-guardrails/mitigate-jailbreaks
+
+## Labelling AI and people
+
+- Intercom: per-message "AI Agent" label and an intro message; its test found the intro did not
+  lower resolution rate and raised satisfaction.
+  https://fin.ai/help/en/articles/11847955-ai-agent-disclosure
+- Zendesk: check business hours before escalating; when closed, say so and give follow-up
+  options. https://support.zendesk.com/hc/en-us/articles/8357749686554-Setting-operating-hours-for-advanced-AI-agents
