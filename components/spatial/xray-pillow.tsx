@@ -2006,7 +2006,7 @@ export function XrayPillow({
 
       {editable && isMobile && !dived && (
         <p
-          className="pointer-events-none absolute inset-x-0 top-full text-center text-[11px] leading-4 text-white/70"
+          className="pointer-events-none absolute inset-x-0 top-full text-center text-[11px] leading-4 text-muted-foreground"
           aria-hidden
         >
           Tap a section to edit · drag a pouch to move it, slowly to place it exactly, or off the x-ray to remove it

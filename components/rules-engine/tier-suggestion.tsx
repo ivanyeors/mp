@@ -23,7 +23,7 @@ export function tierSuggestionCopy(
 
 export function TierSuggestion({ tier, because }: TierSuggestionProps) {
   return (
-    <p className="max-w-sm text-center text-[11px] italic leading-snug text-white/70">
+    <p className="max-w-sm text-center text-[11px] italic leading-snug text-muted-foreground">
       {tierSuggestionCopy(tier, because)}
     </p>
   );
