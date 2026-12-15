@@ -1,7 +1,7 @@
 # 06 — Configurator: Pillow for picks a Sleeper
 
 **Issue:** not filed
-**Type:** AFK, then HITL (the owner confirms who is asked)
+**Type:** AFK
 **Status:** specified, not started
 **Blocked by:** 02
 **Labels:** `enhancement`, `area:configurator`
@@ -23,12 +23,11 @@ the name again, and the pillow arrives on the account already tied to them.
   Customer's Save in their account does (slice 05).
 - A guest, a Staff device and an **Assist link** are still not asked.
 
-## Owner decision to confirm
+## Owner decision (2026-12-15)
 
-**Who is asked.** Today only a signed-in Customer who already has a pillow (owner, 2026-11-19).
-This slice asks every signed-in Customer, so a first order for a family is tied from the start.
-The alternative is to leave it, since slice 04 asks everyone after they buy. Build the alternative
-if the owner has not confirmed.
+**Every signed-in Customer is asked**, whether or not they already have a pillow: "the first
+pillow a customer buys might not be for themselves". This replaces the 2026-11-19 rule (only a
+Customer who already has a pillow). `loadSignedInPillowOwner` no longer gates the question.
 
 ## Acceptance criteria
 
@@ -36,8 +35,5 @@ if the owner has not confirmed.
 - [ ] Test: a paid Result *for someone else* named "Mum", on an account that has "mum", ties to
       the existing Sleeper and creates none.
 - [ ] Test: a Result with no answer writes no row.
+- [ ] Test: a signed-in Customer with no pillow is asked; a guest is not.
 - [ ] `preview shoot` of the first question with two Sleepers on the account, desktop and phone.
-
-## HITL
-
-- [ ] The owner confirms who is asked.

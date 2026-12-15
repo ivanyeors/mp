@@ -4,7 +4,7 @@ A breakdown of the PRD (`../sleepers-prd.md`). Each slice is a path through the 
 and can be shown working by itself.
 
 - **Tracker:** not filed on GitHub.
-- **Owner decisions:** four settled on 2026-12-15; see the PRD. One to confirm in slice 06.
+- **Owner decisions:** all settled on 2026-12-15; see the PRD and slice 06.
 
 ## Slices
 
@@ -15,7 +15,7 @@ and can be shown working by itself.
 | [03](03-customer-page.md) | Customer page: a Pillow card per person, Name on the link, fittings assigned | AFK | specified | 02 |
 | [04](04-account-who-is-this-for.md) | Account: *Who is this for?* on orders, a pillow card per person | AFK | specified | 02 |
 | [05](05-points.md) | 10 points per pillow or bolster named | AFK, owner review | specified | 04 |
-| [06](06-configurator-picker.md) | Configurator: Pillow for picks a Sleeper | AFK, then HITL | specified | 02 |
+| [06](06-configurator-picker.md) | Configurator: Pillow for picks a Sleeper | AFK | specified | 02 |
 
 ## Dependency graph
 

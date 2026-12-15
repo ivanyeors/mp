@@ -60,6 +60,8 @@ one pillow card per person on their Profile.
 3. **Staff screens say "Name".**
 4. **Aftercare stays with the account holder.** Check-up reminders and the Pillow guide go to the
    Customer as now, and say the Sleeper's name.
+5. **Pillow for is asked of every signed-in Customer**, since a first pillow may not be for the
+   buyer. This replaces the 2026-11-19 rule.
 
 ## Rules
 
