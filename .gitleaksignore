@@ -23,3 +23,8 @@ c10f42d2cdd1c82a2fe4baa7c14798ce546ce40b:app/api/staff-orders/__tests__/routes.t
 # test, flagged as a generic API key. Replaced with a low-entropy value in the
 # next commit; the original stays listed for the same reason as above.
 dbf113b38af7f761c3fe9f3fdebd279a17ba1796:app/api/stripe/webhook/__tests__/signature-failure.test.ts:generic-api-key:4
+
+# PR #588: a made-up Result access token (a uuid) in the card request link
+# test, flagged as a generic API key. Replaced with a low-entropy uuid in the
+# next commit; the original stays listed for the same reason as above.
+73a8bcba19fb5016d54aa0470da1155e38ccfc0e:lib/results/__tests__/awaiting-card.test.ts:generic-api-key:52

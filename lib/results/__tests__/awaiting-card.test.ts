@@ -48,8 +48,8 @@ describe("cardRequestLapsed", () => {
 });
 
 describe("the card request link", () => {
-  const id = "388c8d71-55d8-48c8-9944-378fbe5de450";
-  const token = "89af4810-c3cc-43d4-a4d3-cf1e59c85612";
+  const id = "00000000-0000-4000-a000-000000000001";
+  const token = "00000000-0000-4000-a000-000000000002";
   const path = cardRequestPath(id, token);
 
   it("fits the QR code on the production address", () => {
