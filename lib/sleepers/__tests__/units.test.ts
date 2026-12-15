@@ -23,6 +23,21 @@ const row = (id: string, unit: number, over: Partial<AnswerRow> = {}): AnswerRow
 const MUM = { id: "s-mum", name: "Mum" };
 
 describe("askedUnits", () => {
+  it("marks a unit paid only when its answer row holds a ledger entry, removed or not", () => {
+    const [paid, open, removed] = askedUnits(
+      [line("a", { quantity: 3 })],
+      [
+        row("a", 1, { points_ledger_id: "pts-1" }),
+        row("a", 2),
+        row("a", 3, { points_ledger_id: "pts-3", removed_at: "2026-12-10T00:00:00Z" }),
+      ],
+      [],
+    );
+    expect([paid!.pointsPaid, open!.pointsPaid, removed!.pointsPaid]).toEqual([true, false, true]);
+    expect(askedUnits([line("b")], [], [])[0]!.pointsPaid).toBe(false);
+  });
+
+
   it("asks once per unit still held", () => {
     expect(askedUnits([line("a", { quantity: 2 })], [], []).map((u) => [u.unit, u.of])).toEqual([
       [1, 2],
@@ -54,7 +69,7 @@ describe("askedUnits", () => {
 
   it("a removed answer is unanswered to the Customer, neither saved nor suggested, and held by the buyer", () => {
     const [u] = askedUnits([line("a")], [row("a", 1, { sleeper_id: "s-mum", removed_at: "2026-12-10T00:00:00Z" })], [MUM]);
-    expect(u).toMatchObject({ saved: null, suggested: null, heldBy: null });
+    expect(u).toMatchObject({ saved: null, suggested: null, heldBy: null, pointsPaid: false });
   });
 });
 

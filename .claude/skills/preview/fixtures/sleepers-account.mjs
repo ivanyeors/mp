@@ -10,6 +10,11 @@
 // With MP-20488 (customer-pillows.mjs), also unanswered, /account and
 // /account/orders say 2 pillows and 1 bolster still need a name.
 //
+// Points (PRD-sleepers 05): Mum's unit was paid 10 points when Jamie saved it,
+// so it offers nothing more; pillow unit 2 and the bolster show "Earn 10
+// points". save_customer_answer below stands in for the SQL of
+// 20261215120000_points_pillow_named.sql, so a Save in the preview pays once.
+//
 //   preview shoot /account /account/orders /account/orders/MP-20495
 //
 // Made-up names and orders; the Items are the catalog's (fixtures/analytics.mjs).
@@ -21,6 +26,7 @@ const PILLOWS = `${ORDER}-pillows`;
 const BOLSTER = `${ORDER}-bolster`;
 const MUM = "00000000-0000-4000-8000-0000005e0001";
 const DAD = "00000000-0000-4000-8000-0000005e0002";
+const NAMED_ENTRY = "00000000-0000-4000-8000-0000005e00a1";
 
 const placement = (section, subSection, itemId, order) => ({
   section,
@@ -131,9 +137,72 @@ export default function sleepersAccount({ scenario, now }) {
         { id: DAD, customer_id: JAMIE, name: "Dad", created_by: "staff", created_at: ago(2) },
       ],
       order_item_sleepers: [
-        { order_item_id: PILLOWS, unit: 1, sleeper_id: MUM, answered_by: "customer", answered_at: ago(3), removed_at: null },
-        { order_item_id: BOLSTER, unit: 1, sleeper_id: DAD, answered_by: "staff", answered_at: ago(2), removed_at: null },
+        {
+          order_item_id: PILLOWS,
+          unit: 1,
+          sleeper_id: MUM,
+          answered_by: "customer",
+          answered_at: ago(3),
+          removed_at: null,
+          points_ledger_id: NAMED_ENTRY,
+        },
+        { order_item_id: BOLSTER, unit: 1, sleeper_id: DAD, answered_by: "staff", answered_at: ago(2), removed_at: null, points_ledger_id: null },
       ],
+      points_ledger: [
+        {
+          id: NAMED_ENTRY,
+          customer_id: JAMIE,
+          kind: "pillow_named",
+          points: 10,
+          order_id: ORDER,
+          refund_id: null,
+          note: "Order MP-20495, unit 1",
+          created_by_profile_id: null,
+          milestone: null,
+          created_at: ago(3),
+        },
+      ],
+    },
+    rpc: {
+      save_customer_answer: async ({ p_customer_id, p_order_item_id, p_unit, p_sleeper_id }, { tables, rows }) => {
+        const unit = Number(p_unit);
+        const lines = await rows("customer_purchase_lines");
+        const line = lines.find((l) => l.order_item_id === p_order_item_id && l.customer_id === p_customer_id);
+        const item = (tables.order_items ?? []).find((i) => i.id === p_order_item_id);
+        const held = item ? Number(item.quantity) - Number(item.returned_quantity ?? 0) : 0;
+        if (!line || !["pillow", "bolster"].includes(line.product_type) || unit < 1 || unit > held) {
+          throw new Error("not a pillow or bolster this Customer holds");
+        }
+        tables.order_item_sleepers ??= [];
+        const at = new Date().toISOString();
+        let row = tables.order_item_sleepers.find((a) => a.order_item_id === p_order_item_id && Number(a.unit) === unit);
+        if (!row) {
+          row = { order_item_id: p_order_item_id, unit, points_ledger_id: null };
+          tables.order_item_sleepers.push(row);
+        }
+        Object.assign(row, { sleeper_id: p_sleeper_id ?? null, answered_by: "customer", answered_at: at, removed_at: null });
+        if (row.points_ledger_id) return 0;
+        const order = (tables.orders ?? []).find((o) => o.id === item.order_id);
+        const setting = (k) => (tables.site_settings ?? []).find((r) => r.key === k)?.value?.trim();
+        const amount = /^\d{1,6}$/.test(setting("points_name_pillow") ?? "") ? Number(setting("points_name_pillow")) : 10;
+        if (setting("points_enabled") !== "true" || amount <= 0 || order?.self_purchase_partner_id) return 0;
+        const id = `pts-named-${p_order_item_id}-${unit}`;
+        tables.points_ledger ??= [];
+        tables.points_ledger.push({
+          id,
+          customer_id: p_customer_id,
+          kind: "pillow_named",
+          points: amount,
+          order_id: order?.id ?? null,
+          refund_id: null,
+          note: `Order ${order?.order_number}${Number(item.quantity) > 1 ? `, unit ${unit}` : ""}`,
+          created_by_profile_id: null,
+          milestone: null,
+          created_at: at,
+        });
+        row.points_ledger_id = id;
+        return amount;
+      },
     },
   };
 }

@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { Choice } from "@/lib/sleepers/units";
 
-type Result = { ok: true } | { ok: false; error: string };
+type Result = { ok: true; points?: number } | { ok: false; error: string };
 
 export type WhoIsThisForSave = (input: {
   orderItemId: string;
@@ -29,6 +29,7 @@ export function WhoIsThisFor({
   suggested,
   save,
   remove,
+  earn = null,
 }: {
   orderItemId: string;
   unit: number;
@@ -38,20 +39,24 @@ export function WhoIsThisFor({
   suggested: Choice | null;
   save: WhoIsThisForSave;
   remove: WhoIsThisForRemove;
+  earn?: number | null;
 }) {
   const [editing, setEditing] = useState(saved === null);
   const [picked, setPicked] = useState(keyOf(saved ?? suggested));
   const [newName, setNewName] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [earned, setEarned] = useState<number | null>(null);
+  const [paid, setPaid] = useState(false);
+  const offer = paid ? null : earn;
   const [pending, startTransition] = useTransition();
   const group = `who-${orderItemId}-${unit}`;
   const which = of > 1 ? ` (${unit} of ${of})` : "";
 
-  const run = (call: () => Promise<Result>, after: () => void) =>
+  const run = (call: () => Promise<Result>, after: (result: Extract<Result, { ok: true }>) => void) =>
     startTransition(async () => {
       setError(null);
       const result = await call();
-      if (result.ok) after();
+      if (result.ok) after(result);
       else setError(result.error);
     });
 
@@ -65,9 +70,13 @@ export function WhoIsThisFor({
           : ({ kind: "person", sleeperId: picked } as const);
     run(
       () => save({ orderItemId, unit, choice }),
-      () => {
+      (result) => {
         setEditing(false);
         setNewName("");
+        if (result.points) {
+          setEarned(result.points);
+          setPaid(true);
+        }
       },
     );
   };
@@ -78,6 +87,7 @@ export function WhoIsThisFor({
       () => {
         setPicked("");
         setEditing(true);
+        setEarned(null);
       },
     );
 
@@ -87,6 +97,7 @@ export function WhoIsThisFor({
         <p>
           For <span className="font-medium">{saved.sleeperId === null ? "you" : (saved.name ?? "someone else")}</span>
           {which ? <span className="text-muted-foreground">{which}</span> : null}
+          {earned ? <span className="ml-2 text-xs font-medium text-primary">+{earned.toLocaleString("en-SG")} points</span> : null}
         </p>
         <div className="flex gap-1">
           <Button type="button" variant="ghost" size="sm" disabled={pending} onClick={() => setEditing(true)}>
@@ -110,9 +121,12 @@ export function WhoIsThisFor({
   return (
     <fieldset className="space-y-3 rounded-md border bg-muted/30 p-3 text-sm" data-unit={unit}>
       <legend className="sr-only">Who is this for?{which}</legend>
-      <p aria-hidden className="font-medium">
-        Who is this for?{which ? <span className="font-normal text-muted-foreground">{which}</span> : null}
-      </p>
+      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+        <p aria-hidden className="font-medium">
+          Who is this for?{which ? <span className="font-normal text-muted-foreground">{which}</span> : null}
+        </p>
+        {offer ? <p className="text-xs font-medium text-primary">Earn {offer.toLocaleString("en-SG")} points</p> : null}
+      </div>
       {!saved && suggested ? (
         <p className="text-xs text-muted-foreground">We filled this in for you. Save to confirm it.</p>
       ) : null}

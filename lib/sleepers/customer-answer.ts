@@ -25,7 +25,9 @@ export type SaveInput = z.infer<typeof SaveInput>;
 
 export type AnswerRefusal = "not_yours" | "not_paid" | "not_named" | "returned" | "bad_name" | "unknown_person" | "failed";
 
-export type AnswerResult = { ok: true; sleeperId: string | null } | { ok: false; reason: AnswerRefusal; error: string };
+export type AnswerResult =
+  | { ok: true; sleeperId: string | null; points: number }
+  | { ok: false; reason: AnswerRefusal; error: string };
 
 const refuse = (reason: AnswerRefusal, error: string): AnswerResult => ({ ok: false, reason, error });
 
@@ -99,24 +101,19 @@ async function resolvePerson(
 
 async function writeCustomerAnswer(
   admin: SupabaseClient,
+  customerId: string,
   ref: UnitRef,
   sleeperId: string | null,
-): Promise<{ ok: true } | { ok: false; error: string }> {
-  const answer = { sleeper_id: sleeperId, answered_by: "customer", answered_at: new Date().toISOString(), removed_at: null };
-  const update = () =>
-    admin
-      .from("order_item_sleepers")
-      .update(answer)
-      .eq("order_item_id", ref.orderItemId)
-      .eq("unit", ref.unit)
-      .select("order_item_id");
-  const updated = await update();
-  if (updated.error) return { ok: false, error: updated.error.message };
-  if (updated.data?.length) return { ok: true };
-  const inserted = await admin.from("order_item_sleepers").insert({ order_item_id: ref.orderItemId, unit: ref.unit, ...answer });
-  if (!inserted.error) return { ok: true };
-  const retried = await update();
-  return retried.error || !retried.data?.length ? { ok: false, error: inserted.error.message } : { ok: true };
+): Promise<{ ok: true; points: number } | { ok: false; error: string }> {
+  const { data, error } = await admin.rpc("save_customer_answer", {
+    p_customer_id: customerId,
+    p_order_item_id: ref.orderItemId,
+    p_unit: ref.unit,
+    p_sleeper_id: sleeperId,
+  });
+  if (error) return { ok: false, error: error.message };
+  const points = Number(data);
+  return { ok: true, points: Number.isInteger(points) && points > 0 ? points : 0 };
 }
 
 export async function saveCustomerAnswer(admin: SupabaseClient, customerId: string, input: SaveInput): Promise<AnswerResult> {
@@ -124,9 +121,9 @@ export async function saveCustomerAnswer(admin: SupabaseClient, customerId: stri
   if (refused) return refused;
   const person = await resolvePerson(admin, customerId, input.choice);
   if (!person.ok) return person;
-  const written = await writeCustomerAnswer(admin, input, person.sleeperId);
+  const written = await writeCustomerAnswer(admin, customerId, input, person.sleeperId);
   if (!written.ok) return refuse("failed", "Could not save. Please try again.");
-  return { ok: true, sleeperId: person.sleeperId };
+  return { ok: true, sleeperId: person.sleeperId, points: written.points };
 }
 
 export async function removeCustomerAnswer(

@@ -8,7 +8,7 @@ export interface PointsTermsSection {
   paragraphs: string[];
 }
 
-export const POINTS_TERMS_UPDATED = "17 November 2026";
+export const POINTS_TERMS_UPDATED = "15 December 2026";
 
 const share = (s: number) => (s === 0.5 ? "half" : `${Math.round(s * 100)}%`);
 const months = (n: number) => `${n} ${n === 1 ? "month" : "months"}`;
@@ -49,8 +49,19 @@ export function pointsTermsSections(s: PointsSettings, welcome: readonly Pick<We
               `When the points you've earned from orders add up to a milestone, we add bonus points to your account, once for each milestone: ${s.milestones
                 .map((m) => `at ${m.at.toLocaleString("en-SG")} points earned, ${worth(m.bonus)}`)
                 .join("; ")}.`,
-              "Only points earned on orders count towards a milestone, from the day they become usable. Bonus points, points for signing in, points for past purchases and points we add for any other reason don't count. Using points doesn't set you back. If you return something after its points became usable, the points we take back come off your total.",
+              "Only points earned on orders count towards a milestone, from the day they become usable. Bonus points, points for signing in, points for past purchases, points for saying who a pillow is for and points we add for any other reason don't count. Using points doesn't set you back. If you return something after its points became usable, the points we take back come off your total.",
               "A bonus you've received is yours to keep, even if a return later takes your total below its milestone. Each milestone gives its bonus once.",
+            ],
+          },
+        ]
+      : []),
+    ...(s.namePillow > 0
+      ? [
+          {
+            heading: "Points for saying who a pillow is for",
+            paragraphs: [
+              `When you tell us in your account who a pillow or bolster you bought is for, we add ${worth(s.namePillow)} for each one, once. Saying it's for you counts too. The order must be paid, and it must be a pillow or bolster you still have.`,
+              "Changing or removing your answer later doesn't add more. Only another pillow or bolster you buy does.",
             ],
           },
         ]
