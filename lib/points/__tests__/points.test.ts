@@ -62,7 +62,7 @@ describe("settings", () => {
     expect(EARN_ONE).toMatch(/key = 'points_earn_per_dollar'\), 1\),/);
   });
 
-  it("pays 10 points per pillow or bolster named by default, read alike in SQL and TypeScript (ADR 0064)", () => {
+  it("pays 10 points per pillow or bolster named by default, read alike in SQL and TypeScript (ADR 0065)", () => {
     const named = readFileSync(join(process.cwd(), "supabase/migrations/20261215120000_points_pillow_named.sql"), "utf8");
     expect(POINTS_DEFAULTS.namePillow).toBe(10);
     expect(named).toContain("values ('points_name_pillow', '10')");

@@ -70,7 +70,7 @@ const links = () => h.db.tables.customer_pillows;
 
 beforeEach(() => {
   vi.clearAllMocks();
-  h.permissions = new Set(["customers", "customers-edit"]);
+  h.permissions = new Set(["customers", "customers-edit", "customer-fittings"]);
   seed();
 });
 
@@ -135,9 +135,9 @@ describe("Link a pillow to a person", () => {
   });
 });
 
-describe("customers-edit", () => {
-  it("refuses every write without it, and writes nothing", async () => {
-    h.permissions = new Set(["customers"]);
+describe("customer-fittings", () => {
+  it("refuses every write without it, even with customers-edit, and writes nothing", async () => {
+    h.permissions = new Set(["customers", "customers-edit"]);
     const before = structuredClone(h.db.tables);
     const answers = [
       await pillowRoute.PUT(json("PUT", { size: "S", fillingTemplateId: null, person: { sleeperId: ANA } }), customerParams),

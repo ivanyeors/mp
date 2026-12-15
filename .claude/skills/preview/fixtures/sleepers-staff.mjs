@@ -1,4 +1,4 @@
-// Sleepers on the Staff Customer page (ADR 0064, PRD-sleepers slice 03).
+// Sleepers on the Staff Customer page (ADR 0065, PRD-sleepers slice 03).
 // Grace Teo bought for her family on one account, and has two names on it:
 // /settings/customers/00000000-0000-4000-8000-0000000c0a01?tab=pillow
 //
@@ -11,6 +11,8 @@
 //    else, with no name yet, so it sits under "Not yet named".
 //  - Two fittings: Ethan's, assigned to him, and one under Grace's name that
 //    nobody assigned (the account holder's).
+//  - A fitting Sophie recorded by hand two days ago (Add fitting), which
+//    starts as the account holder's, and the Mbolster Sophie linked: Medium.
 //
 // Every name, order and measurement is made up.
 
@@ -21,6 +23,8 @@ const SOPHIE = "00000000-0000-4000-8000-0000000000a5";
 const BATCH = "00000000-0000-4000-8000-0000000000b9";
 const TYPE_12 = 512;
 const TYPE_8A = 514;
+const BOLSTER_TEMPLATE = 601;
+const RECORDED = "00000000-0000-4000-8000-0000000c0f03";
 const ORDER_1 = "00000000-0000-4000-8000-0000000c0b01";
 const ORDER_2 = "00000000-0000-4000-8000-0000000c0b02";
 const PILLOWS_LINE = "00000000-0000-4000-8000-0000000c0c01";
@@ -203,6 +207,31 @@ export default function sleepersStaff({ now }) {
       customer_fittings: [
         fitting("00000000-0000-4000-8000-0000000c0f01", 7, 60, ETHAN, "Ethan Teo", "M", "T12", "M-LN"),
         fitting("00000000-0000-4000-8000-0000000c0f02", 8, 90, null, "Grace Teo", "M", "T8", "M-SN"),
+        {
+          ...fitting(RECORDED, 9, 2, null, null, null, null, null),
+          batch_id: null,
+          source: "staff",
+          source_key: null,
+          matched_by: null,
+          imported_at: ago(2),
+          mobile_on_form: null,
+          head_to_back_in: -0.5,
+          serviced_by: "Sophie",
+          serviced_by_staff_id: SOPHIE,
+          recorded_by_user_id: null,
+          notes: "Re-measured at her re-adjustment visit.",
+          drive_files: [],
+        },
+      ],
+      customer_bolsters: [
+        {
+          customer_id: GRACE,
+          bolster_length: "medium",
+          filling_template_id: BOLSTER_TEMPLATE,
+          linked_by_user_id: null,
+          linked_by_profile_id: SOPHIE,
+          linked_at: ago(2),
+        },
       ],
     },
   };

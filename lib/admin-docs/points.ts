@@ -107,7 +107,7 @@ export function pointsGuideSections(s: PointsSettings, now: Date = new Date()): 
         {
           kind: "steps",
           items: [
-            "A customer pays for an order: a shop order, a custom pillow, or a paid re-adjustment.",
+            "A customer pays for an order: a shop order, a custom pillow, or a re-adjustment fee paid online on an older booking.",
             "Its points are pending. The customer sees them on their Profile and on the order page, with the day they become usable.",
             `${DEFAULT_RETURN_WINDOW_DAYS} days after the order is delivered (after payment, for an order of services only), its return window has closed. The daily job adds the points to the balance on its next run, every morning at 10am Singapore time.`,
             "The same run adds any milestone bonus those points reach.",

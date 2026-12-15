@@ -312,7 +312,7 @@ describe("the fee, from Costings at send time", () => {
   it("is stated in the email and the WhatsApp parameters", async () => {
     await run();
     const ann = emails.find((e) => e.to === "ann@order.test")!;
-    expect(ann.text).toContain("A re-adjustment is a paid visit: S$30, paid when you book.");
+    expect(ann.text).toContain("A re-adjustment is a paid visit: S$30, paid in person at your visit. Nothing is charged when you book.");
     expect(ann.replyTo).toBe(SUPPORT);
     expect(h.whatsapp[0]).toEqual({
       to: "+6591234567",

@@ -1,4 +1,4 @@
-import type { ReadjustmentQuote } from "@/lib/readjustment/eligibility";
+import { feeDueAtVisit, type BookingMoney, type ReadjustmentQuote } from "@/lib/readjustment/eligibility";
 
 export type QuoteBadgeStrings = {
   badgeFree: string;
@@ -29,4 +29,13 @@ export function quoteBadge(quote: ReadjustmentQuote, t: QuoteBadgeStrings, local
     return t.badgeWindowEnded.replace("{fee}", fee).replace("{date}", shortDate(quote.windowEndedOn, locale));
   }
   return t.badgeFee.replace("{fee}", fee);
+}
+
+export type BookedFeeStrings = { confirmedFree: string; confirmedFeeDue: string; confirmedPaid: string };
+
+export function bookedFeeLine(b: BookingMoney & { email: string }, t: BookedFeeStrings): string {
+  const fee = formatSgd(Number(b.fee_amount ?? 0));
+  if (b.fee_order_id) return t.confirmedPaid.replace("{fee}", fee).replace("{email}", b.email);
+  if (feeDueAtVisit(b)) return t.confirmedFeeDue.replace("{fee}", fee);
+  return t.confirmedFree;
 }

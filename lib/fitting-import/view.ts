@@ -1,4 +1,5 @@
 import type { DriveSlot } from "./google-form-csv";
+import type { StaffFittingPhotoView } from "./staff-fitting";
 
 export type FittingFileView = {
   index: number;
@@ -33,13 +34,15 @@ export type FittingAnswersView = {
 };
 
 export type FittingRecordView = FittingAnswersView & {
+  source: "google_form" | "staff";
   importedAt: string;
   createdCustomer: boolean;
-  matchedBy: "email" | "phone";
+  matchedBy: "email" | "phone" | null;
   nameOnForm: string | null;
   emailOnForm: string | null;
   mobileOnForm: string | null;
   files: FittingFileView[];
+  photos: StaffFittingPhotoView[];
 };
 
 export const DRIVE_SLOT_LABELS: Record<DriveSlot, string> = {
@@ -77,3 +80,6 @@ export const driveFileUrl = (fileId: string) => `https://drive.google.com/file/d
 export const fittingFileSrc = (customerId: string, fittingId: string, index: number, size: "thumb" | "full") =>
   `/api/settings/customers/${customerId}/fittings/${fittingId}/files/${index}?size=${size}`;
 
+
+export const fittingPhotoSrc = (customerId: string, fittingId: string, view: StaffFittingPhotoView) =>
+  `/api/settings/customers/${customerId}/fittings/${fittingId}/photos/${view}`;

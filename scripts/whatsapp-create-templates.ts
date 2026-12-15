@@ -22,15 +22,21 @@
  * app/api/appointments/book/route.ts (it stays dormant until then).
  *
  * The two aftercare templates (CRM slice 13), `aftercare_review_request` and
- * `aftercare_checkup`, are 5 body params each plus a URL button whose one
+ * `aftercare_checkup_v2`, are 5 body params each plus a URL button whose one
  * variable ends the URL. Their copy is approved by the owner word for word and
  * lives in lib/whatsapp/aftercare-templates.ts, where a test pins it. Once each
  * shows Approved, set WHATSAPP_TEMPLATE_AFTERCARE_REVIEW / _CHECKUP to its name;
  * until then aftercare goes by email only. Meta may file either as Marketing
  * instead of Utility: run scripts/whatsapp-preflight.ts to see the category.
  *
+ * `aftercare_checkup_v2` is the check-up with the fee "paid in person at your
+ * visit" (ADR 0064). The approved `aftercare_checkup` said "paid when you book";
+ * editing it would send it back to review, so a new name keeps the old one
+ * sending until v2 is approved and WHATSAPP_TEMPLATE_AFTERCARE_CHECKUP is
+ * switched to aftercare_checkup_v2. Then delete `aftercare_checkup` on Meta.
+ *
  *   npx tsx --env-file=.env.local scripts/whatsapp-create-templates.ts <WABA_ID>
- *   npx tsx --env-file=.env.local scripts/whatsapp-create-templates.ts <WABA_ID> aftercare_review_request,aftercare_checkup
+ *   npx tsx --env-file=.env.local scripts/whatsapp-create-templates.ts <WABA_ID> aftercare_checkup_v2
  */
 import { AFTERCARE_WA_TEMPLATES } from "@/lib/whatsapp/aftercare-templates";
 
@@ -77,7 +83,7 @@ const TEMPLATES: Def[] = [
     text: "Hi {{1}}, your {{4}} appointment is booked for {{2}} at {{3}}. We'll remind you the day before — see you then!",
     example: ["Ivan", "6 Aug", "3:00 PM", "Chiropractic"],
   },
-  // aftercare_review_request, aftercare_checkup (CRM slice 13).
+  // aftercare_review_request, aftercare_checkup_v2 (CRM slice 13, ADR 0064).
   ...AFTERCARE_WA_TEMPLATES.map(({ name, text, example, urlButton }) => ({ name, text, example, urlButton })),
 ];
 

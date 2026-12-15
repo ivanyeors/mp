@@ -1,7 +1,7 @@
 -- Minimal stand-in for the live schema the Sleepers migration touches
--- (ADR 0064), with rows from before it: Customers, paid and unpaid pillow lines
--- with Pillow for answers, and Staff links. The customer_pillows migrations
--- themselves run on top of this (scripts/check-sleepers-sql.sh). Used against a
+-- (ADR 0065), with rows from before it: Customers, paid and unpaid pillow lines
+-- with Pillow for answers, and Staff links. The customer_pillows and Staff
+-- Fitting record migrations themselves run on top of this (scripts/check-sleepers-sql.sh). Used against a
 -- throwaway local Postgres only; never run against a real project.
 
 create extension if not exists pgcrypto;
@@ -48,11 +48,20 @@ create table mp_config_responses (
   data        jsonb not null default '{}'
 );
 
--- 20261101100000_customer_fittings.sql, the columns this migration reads.
+create table admin_roles (key text primary key, permissions text[] not null default '{}');
+
+-- 20261101100000_customer_fittings.sql, the columns this migration and
+-- 20261215100000_staff_fitting_records.sql read.
 create table customer_fittings (
-  id          uuid primary key default gen_random_uuid(),
-  customer_id uuid not null references customers(id) on delete cascade,
-  fitted_at   timestamptz not null default now()
+  id               uuid primary key default gen_random_uuid(),
+  customer_id      uuid not null references customers(id) on delete cascade,
+  fitted_at        timestamptz not null default now(),
+  batch_id         uuid not null default gen_random_uuid(),
+  source           text not null default 'google_form' check (source in ('google_form')),
+  source_key       text not null default md5(random()::text),
+  created_customer boolean not null default false,
+  matched_by       text not null default 'email' check (matched_by in ('email', 'phone')),
+  head_to_back_in  numeric(5,2) null check (head_to_back_in between 0 and 99)
 );
 alter table customer_fittings enable row level security;
 revoke all on customer_fittings from anon, authenticated;

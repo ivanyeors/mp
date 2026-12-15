@@ -10,7 +10,7 @@ and can be shown working by itself.
 
 | # | Title | Type | Status | Blocked by |
 |---|-------|------|--------|------------|
-| [01](01-glossary-and-adr.md) | Glossary and ADR 0064 | AFK | specified | none |
+| [01](01-glossary-and-adr.md) | Glossary and ADR 0065 | AFK | specified | none |
 | [02](02-schema-and-read-model.md) | Schema, backfill, and the Pillow on record per person | AFK, owner review | specified | 01 |
 | [03](03-customer-page.md) | Customer page: a Pillow card per person, Name on the link, fittings assigned | AFK | specified | 02 |
 | [04](04-account-who-is-this-for.md) | Account: *Who is this for?* on orders, a pillow card per person | AFK | specified | 02 |

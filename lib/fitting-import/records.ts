@@ -1,18 +1,20 @@
 import { supabaseAdmin } from "@/lib/supabase/server";
 import { DRIVE_SLOTS, type DriveSlot } from "./google-form-csv";
 import { toOwnFittingView } from "./own-view";
+import { STAFF_FITTING_PHOTO_VIEWS, type StaffFittingPhotoView } from "./staff-fitting";
 import type { FittingAnswersView, FittingFileView, FittingRecordView } from "./view";
 
 const COLUMNS =
-  "id, customer_id, fitted_at, imported_at, created_customer, matched_by, name_on_form, email_on_form, mobile_on_form, shoulder_length_in, neck_to_back_in, head_to_back_in, neck_length_in, recommended_size, configuration_type, profile_side, sleeper_type, sleep_symptoms, blood_pressure, acid_reflux, ear_discomfort_side_sleep, bed_firmness, uses_bolster, age_group, gender, discovery_source, referred_by, serviced_by, serviced_by_staff_id, notes, drive_files, other_answers";
+  "id, customer_id, source, fitted_at, imported_at, created_customer, matched_by, name_on_form, email_on_form, mobile_on_form, shoulder_length_in, neck_to_back_in, head_to_back_in, neck_length_in, recommended_size, configuration_type, profile_side, sleeper_type, sleep_symptoms, blood_pressure, acid_reflux, ear_discomfort_side_sleep, bed_firmness, uses_bolster, age_group, gender, discovery_source, referred_by, serviced_by, serviced_by_staff_id, notes, drive_files, other_answers";
 
 export type FittingRow = {
   id: string;
   customer_id: string;
+  source?: string | null;
   fitted_at: string;
   imported_at: string;
   created_customer: boolean;
-  matched_by: "email" | "phone";
+  matched_by: "email" | "phone" | null;
   name_on_form: string | null;
   email_on_form: string | null;
   mobile_on_form: string | null;
@@ -62,7 +64,11 @@ const num = (v: number | string | null): number | null => {
   return Number.isFinite(n) ? n : null;
 };
 
-export function toFittingView(row: FittingRow, staffNames: ReadonlyMap<string, string>): FittingRecordView {
+export function toFittingView(
+  row: FittingRow,
+  staffNames: ReadonlyMap<string, string>,
+  photos: readonly StaffFittingPhotoView[] = [],
+): FittingRecordView {
   const other =
     row.other_answers && typeof row.other_answers === "object" && !Array.isArray(row.other_answers)
       ? Object.entries(row.other_answers as Record<string, unknown>).flatMap(([k, v]) =>
@@ -71,6 +77,7 @@ export function toFittingView(row: FittingRow, staffNames: ReadonlyMap<string, s
       : [];
   return {
     id: row.id,
+    source: row.source === "staff" ? "staff" : "google_form",
     fittedAt: row.fitted_at,
     importedAt: row.imported_at,
     createdCustomer: row.created_customer,
@@ -99,6 +106,7 @@ export function toFittingView(row: FittingRow, staffNames: ReadonlyMap<string, s
     servicedBy: (row.serviced_by_staff_id && staffNames.get(row.serviced_by_staff_id)) || row.serviced_by,
     notes: row.notes,
     files: driveFilesOf(row.drive_files),
+    photos: STAFF_FITTING_PHOTO_VIEWS.filter((v) => photos.includes(v)),
     otherAnswers: other,
   };
 }
@@ -121,7 +129,16 @@ export async function listCustomerFittings(customerId: string): Promise<FittingR
     ? await db.from("mp_staff").select("id, name").in("id", staffIds)
     : { data: [] as { id: string; name: string }[] };
   const names = new Map(((staff.data ?? []) as { id: string; name: string }[]).map((s) => [s.id, s.name]));
-  return rows.map((r) => toFittingView(r, names));
+  const staffRecorded = rows.filter((r) => r.source === "staff").map((r) => r.id);
+  const photoRes = staffRecorded.length
+    ? await db.from("customer_fitting_photos").select("fitting_id, view").in("fitting_id", staffRecorded)
+    : { data: [], error: null };
+  if (photoRes.error) throw new Error(photoRes.error.message);
+  const photos = new Map<string, StaffFittingPhotoView[]>();
+  for (const p of (photoRes.data ?? []) as { fitting_id: string; view: StaffFittingPhotoView }[]) {
+    photos.set(p.fitting_id, [...(photos.get(p.fitting_id) ?? []), p.view]);
+  }
+  return rows.map((r) => toFittingView(r, names, photos.get(r.id)));
 }
 
 export async function listOwnFittings(customerId: string): Promise<FittingAnswersView[]> {
@@ -138,4 +155,16 @@ export async function fittingDriveFileId(customerId: string, fittingId: string, 
   if (error) throw new Error(error.message);
   if (!data) return null;
   return driveFilesOf(data.drive_files).find((f) => f.index === index)?.fileId ?? null;
+}
+
+export async function staffFittingOf(customerId: string, fittingId: string): Promise<{ id: string } | null> {
+  const { data, error } = await supabaseAdmin()
+    .from("customer_fittings")
+    .select("id")
+    .eq("id", fittingId)
+    .eq("customer_id", customerId)
+    .eq("source", "staff")
+    .maybeSingle<{ id: string }>();
+  if (error) throw new Error(error.message);
+  return data ?? null;
 }

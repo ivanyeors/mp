@@ -17,7 +17,7 @@ const FOREIGN_KEY_VIOLATION = "23503";
 type Params = { params: Promise<{ id: string; sleeperId: string }> };
 
 export async function PATCH(req: Request, { params }: Params) {
-  const denied = await requireAdmin("customers-edit");
+  const denied = await requireAdmin("customer-fittings");
   if (denied) return denied;
   const ctx = await getAdminContext();
   if (!ctx) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -57,7 +57,7 @@ export async function PATCH(req: Request, { params }: Params) {
 }
 
 export async function DELETE(_req: Request, { params }: Params) {
-  const denied = await requireAdmin("customers-edit");
+  const denied = await requireAdmin("customer-fittings");
   if (denied) return denied;
   const ctx = await getAdminContext();
   if (!ctx) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });

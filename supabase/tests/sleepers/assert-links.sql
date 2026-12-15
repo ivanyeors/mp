@@ -66,7 +66,14 @@ begin
   insert into public.customer_sleepers (customer_id, name, created_by) values (jamie, 'Kid', 'staff') returning id into kid;
   insert into public.customer_pillows (customer_id, sleeper_id, pillow_size) values (jamie, kid, 'XS');
   update public.customer_fittings set sleeper_id = kid where customer_id = jamie;
+  insert into public.customer_fittings (id, customer_id, source, batch_id, source_key, matched_by, head_to_back_in)
+  values ('00000000-0000-4000-8000-0000000f0002', jamie, 'staff', null, null, null, -2);
+  assert (select sleeper_id is null from public.customer_fittings where id = '00000000-0000-4000-8000-0000000f0002'),
+    'a Staff-recorded Fitting record starts as the buyer''s';
+  update public.customer_fittings set sleeper_id = kid where id = '00000000-0000-4000-8000-0000000f0002';
   delete from public.customer_sleepers where id = kid;
+  assert (select sleeper_id is null from public.customer_fittings where id = '00000000-0000-4000-8000-0000000f0002'),
+    'a Staff-recorded Fitting record of a deleted Sleeper goes back to the buyer';
   assert (select count(*) from public.customer_pillows where customer_id = jamie) = 2, 'a deleted Sleeper''s link goes';
   assert (select sleeper_id is null and customer_id = jamie from public.customer_fittings where id = '00000000-0000-4000-8000-0000000f0001'),
     'its fitting goes back to the buyer, still the Customer''s';

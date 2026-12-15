@@ -7,7 +7,7 @@ describe("what the review promises", () => {
   it("Premium: the warranty and the free re-adjustment, from the live fee and window", () => {
     expect(pillowPromises("premium", { readjustmentFee: 35, policy: { freeVisits: 1, freeWindowDays: 45 } })).toEqual([
       "10-year warranty on the fillings",
-      "1 free re-adjustment within 45 days of your purchase, then $35 per visit",
+      "1 free re-adjustment within 45 days of your purchase, then $35 per visit, paid in person",
       "Filling changes at a re-adjustment are included (accessories excluded)",
     ]);
   });
@@ -15,7 +15,7 @@ describe("what the review promises", () => {
   it("Premium with no free visit promises none", () => {
     const lines = pillowPromises("premium", { readjustmentFee: 30, policy: { freeVisits: 0, freeWindowDays: 60 } });
     expect(lines.join(" ")).not.toMatch(/free/);
-    expect(lines).toContain("Re-adjustments at $30 per visit");
+    expect(lines).toContain("Re-adjustments at $30 per visit, paid in person");
   });
 
   it("Basic never promises the warranty or a free visit", () => {

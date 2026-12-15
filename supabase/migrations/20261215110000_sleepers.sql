@@ -1,4 +1,4 @@
--- Sleepers: whose pillow or bolster each one is (ADR 0064,
+-- Sleepers: whose pillow or bolster each one is (ADR 0065,
 -- .claude/PRD-sleepers/issues/02-schema-and-read-model.md).
 --
 -- A Sleeper is a person a Customer's pillows and bolsters are for, known only
@@ -202,7 +202,7 @@ begin
 end $$;
 
 comment on column public.customer_pillows.sleeper_id is
-  'The Sleeper this Staff link is for (ADR 0064). Null: the buyer, as every link before Sleepers.';
+  'The Sleeper this Staff link is for (ADR 0065). Null: the buyer, as every link before Sleepers.';
 
 -- customer_fittings: a Fitting record Staff assigned to a Sleeper.
 alter table public.customer_fittings add column if not exists sleeper_id uuid null;

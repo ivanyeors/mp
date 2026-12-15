@@ -1,4 +1,4 @@
-# 01 — Glossary and ADR 0064
+# 01 — Glossary and ADR 0065
 
 **Issue:** not filed
 **Type:** AFK
@@ -12,7 +12,7 @@ The words exist before the schema does, so no slice invents its own.
 
 ## What to build
 
-- `docs/adr/0064-sleepers.md`: the decision (a Sleeper is a name under a Customer; no Sleeper
+- `docs/adr/0065-sleepers.md`: the decision (a Sleeper is a name under a Customer; no Sleeper
   means the buyer), the options rejected (a Customer per family member: needs an email and a
   sign-in; a free-text name on each order line: three spellings of one child, and nothing to hang
   a Staff link or a fitting on; a row for the buyer too: every existing record would need
@@ -33,4 +33,4 @@ The words exist before the schema does, so no slice invents its own.
 
 - [ ] `grep -n '^\*\*Sleeper' CONTEXT.md` finds the term.
 - [ ] No glossary entry still says a pillow for someone else "is not counted".
-- [ ] ADR 0064 is listed in `docs/adr/README.md`.
+- [ ] ADR 0065 is listed in `docs/adr/README.md`.
