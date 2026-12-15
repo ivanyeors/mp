@@ -110,7 +110,9 @@ describe("the check-up on WhatsApp", () => {
     expect(wa.bodyParams).toEqual(["Wei Ling", "Premium Mpillow", "#MP-20251103-0042", "S$30", SUPPORT_WHATSAPP_DISPLAY]);
     expect(waParams("S$35").bodyParams[3]).toBe("S$35");
     expect(AFTERCARE_CHECKUP_TEMPLATE.text).not.toMatch(PRICE);
-    expect(waText).toContain("A re-adjustment is a paid visit: S$30, paid when you book.");
+    expect(waText).toContain("A re-adjustment is a paid visit: S$30, paid in person at your visit. Nothing is charged when you book.");
+    expect(waText).not.toMatch(/paid when you book/);
+    expect(waText).toContain(checkupFeeLine("S$30"));
     expect(() => waParams("")).toThrow(/fee/);
   });
 

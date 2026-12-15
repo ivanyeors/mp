@@ -488,6 +488,15 @@ async function main() {
         continue;
       }
       pass(`template ${name}`, `APPROVED [${envLang}] · ${params} params · URL "${url.text}" · category ${category}`);
+      if (name !== def.name) {
+        // An older version still sends: its wording is not the code's (e.g.
+        // aftercare_checkup said the fee is paid when you book; v2 says in person).
+        fail(
+          `template ${name}`,
+          `${def.env} names ${name}, but the code's copy is ${def.name} — submit ${def.name}, and switch ${def.env} once it is APPROVED`,
+          false,
+        );
+      }
       if (category === "MARKETING") {
         // Not a failure: Meta decides. It costs more, and skips people who turned
         // marketing messages off in WhatsApp (131050, recorded as whatsapp_marketing_off).
