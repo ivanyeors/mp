@@ -1,6 +1,8 @@
 # Points are a dollar offset kept in an append-only ledger, earned on what was kept and spent only on shop orders
 
-Status: Accepted (PRD `loyalty-points`, 2026-10-21)
+Status: Accepted (PRD `loyalty-points`, 2026-10-21). Amended by [ADR 0064](0064-sleepers.md)
+(2026-12-15): a new kind, `pillow_named`, paid once per unit on the Customer's first Save of *Who
+is this for?* in their account; it does not count toward the Milestone bonus (t).
 
 Customers buy a pillow every two to four years and accessories in between. The Shopify migration
 needed a reason to sign in, and the Welcome-back voucher (ADR 0029 (g)) gave one only at the
@@ -119,7 +121,8 @@ earning or spending changes after it, nothing is taken away, and the bonus is th
   saved.
 - **(t) What counts.** Every `earn` less every `clawback`. Counting the balance would set a
   customer back for using points, so spending and expiry don't. The Claim bonus, Staff
-  adjustments and milestone bonuses don't move the bar.
+  adjustments and milestone bonuses don't move the bar. *Amended by ADR 0064 (2026-12-15):
+  neither does `pillow_named`, the points for saying who a pillow or bolster is for.*
 - **(u) One bonus per milestone reached,** numbered from 1, held unique per Customer, so changing
   the ladder never pays a milestone twice.
 - **(v) A bonus is never taken back,** even if a refund later takes the customer below its

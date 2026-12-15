@@ -59,7 +59,8 @@ person.
   new one. A guest, a Staff device and an **Assist link** are still not asked. This replaces the
   2026-11-19 rule.
 - **Aftercare stays with the account holder** (owner, 2026-12-15). Check-up reminders and the
-  Pillow guide go to the Customer, as now, and say the Sleeper's name.
+  Pillow guide go to the Customer, as now, and say the Sleeper's name. A Sleeper's Pillow guide
+  prints the Fitting record Staff assigned to that Sleeper, never the account holder's.
 - **10 points per pillow or bolster named** (owner, 2026-12-15; `points_ledger.kind =
   'pillow_named'`, amount from `site_settings` key `points_name_pillow`, default 10). Paid once
   per unit, on the Customer's first **Save** of *Who is this for?* in their account, on a paid
