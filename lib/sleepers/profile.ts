@@ -1,7 +1,7 @@
 import type { Sleeper } from "@/lib/customer-pillow/people";
 import type { OwnPillowView } from "@/lib/customer-pillow/view";
 import type { AskedOrder } from "./load";
-import type { AskedUnit } from "./units";
+import { unnamedSummary, type AskedUnit } from "./units";
 
 export type OwnBolster = { key: string; title: string; orderNumber: string | null };
 
@@ -21,4 +21,15 @@ export function profileCards(
     if (!pillow && !bolsters.length) return [];
     return [{ key: id ?? "buyer", name: sleeper?.name ?? null, pillow, bolsters }];
   });
+}
+
+export async function settleProfile(
+  people: Promise<readonly { sleeper: Sleeper | null; pillow: OwnPillowView | null }[]>,
+  named: Promise<{ units: AskedUnit[]; orders: AskedOrder[] }>,
+): Promise<{ cards: ProfilePersonCard[]; unnamed: ReturnType<typeof unnamedSummary> }> {
+  const [own, asked] = await Promise.all([people.catch(() => null), named.catch(() => null)]);
+  return {
+    cards: own ? profileCards(own, asked?.units ?? [], asked?.orders ?? []) : [],
+    unnamed: asked ? unnamedSummary(asked.units, asked.orders) : null,
+  };
 }

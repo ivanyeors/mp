@@ -2,13 +2,13 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { FakeDb } from "@/lib/supabase/__tests__/fake-admin";
 
-const h = vi.hoisted(() => ({ db: {} as FakeDb, sessionCustomerId: null as string | null }));
+const h = vi.hoisted(() => ({ db: {} as FakeDb, sessionCustomerId: null as string | null, admin: null as null | (() => unknown) }));
 
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/lib/shop/customer-addresses", () => ({ getCurrentCustomerId: () => Promise.resolve(h.sessionCustomerId) }));
 vi.mock("@/lib/supabase/server", async () => {
   const { fakeSupabaseAdmin } = await import("@/lib/supabase/__tests__/fake-admin");
-  return { supabaseAdmin: () => fakeSupabaseAdmin(h.db) };
+  return { supabaseAdmin: () => (h.admin ? h.admin() : fakeSupabaseAdmin(h.db)) };
 });
 
 const { saveWhoIsThisFor, removeWhoIsThisFor } = await import("../who-is-this-for-actions");
@@ -59,6 +59,7 @@ const sleepers = () => h.db.customer_sleepers!;
 const admin = () => fakeSupabaseAdmin(h.db) as unknown as SupabaseClient;
 
 beforeEach(() => {
+  h.admin = null;
   h.sessionCustomerId = ME;
   h.db = {
     customers: [{ id: ME }, { id: OTHER }],
@@ -231,5 +232,90 @@ describe("a line of quantity 2", () => {
     ]);
     h.db.order_items!.find((i) => i.id === "i5")!.returned_quantity = 1;
     expect(await asked()).toEqual([[1, 1]]);
+  });
+});
+
+describe("more refusals", () => {
+  it.each([
+    ["paid then cancelled", { status: "cancelled" }],
+    ["refunded", { status: "refunded" }],
+  ])("refuses an order %s, though it was paid", async (_, over) => {
+    order("o6", ME);
+    line("i6", "o6", ME);
+    Object.assign(h.db.orders!.find((o) => o.id === "o6")!, over);
+    expect(await saveWhoIsThisFor({ orderItemId: "i6", unit: 1, choice: { kind: "me" } })).toEqual({
+      ok: false,
+      error: "You can say who it is for once the order is paid.",
+    });
+    expect(answers()).toEqual([]);
+  });
+
+  it("refuses a unit above the quantity with nothing returned, and unit 0", async () => {
+    order("o7", ME);
+    line("i7", "o7", ME, { quantity: 2 });
+    expect(await saveWhoIsThisFor({ orderItemId: "i7", unit: 3, choice: { kind: "me" } })).toEqual({
+      ok: false,
+      error: "That one has been returned.",
+    });
+    expect(await saveWhoIsThisFor({ orderItemId: "i7", unit: 0, choice: { kind: "me" } })).toMatchObject({ ok: false });
+    expect(await removeWhoIsThisFor({ orderItemId: "i7", unit: 0 })).toMatchObject({ ok: false });
+    expect(answers()).toEqual([]);
+  });
+
+  it("Remove leaves an answer Staff wrote that the Customer never saved", async () => {
+    sleepers().push({ id: "s-dad", customer_id: ME, name: "Dad", created_at: PAID });
+    answers().push({ order_item_id: "i1", unit: 1, sleeper_id: "s-dad", answered_by: "staff", answered_at: PAID, removed_at: null });
+    const before = { ...answers()[0] };
+    expect(await removeWhoIsThisFor({ orderItemId: "i1", unit: 1 })).toEqual({ ok: true });
+    expect(answers()).toEqual([before]);
+  });
+});
+
+function raceOnFirstInsert(table: string, other: () => void) {
+  let raced = false;
+  return () => {
+    const real = fakeSupabaseAdmin(h.db);
+    return {
+      from(t: string) {
+        const q = real.from(t);
+        if (t !== table || raced) return q;
+        return {
+          ...q,
+          insert: () => {
+            raced = true;
+            other();
+            const fail = { data: null, error: { code: "23505", message: "duplicate key value violates unique constraint" } };
+            const chain = {
+              select: () => chain,
+              single: () => Promise.resolve(fail),
+              then: (res: (v: unknown) => unknown, rej?: (e: unknown) => unknown) => Promise.resolve(fail).then(res, rej),
+            };
+            return chain;
+          },
+        };
+      },
+    };
+  };
+}
+
+describe("two Saves at once", () => {
+  it("a new name another request just created is reused, not created twice", async () => {
+    h.admin = raceOnFirstInsert("customer_sleepers", () =>
+      sleepers().push({ id: "s-raced", customer_id: ME, name: "Mum", created_by: "customer", created_at: PAID }),
+    );
+    expect(await saveWhoIsThisFor({ orderItemId: "i1", unit: 1, choice: { kind: "name", name: "mum" } })).toEqual({ ok: true });
+    expect(sleepers().map((s) => s.id)).toEqual(["s-raced"]);
+    expect(answers()).toEqual([expect.objectContaining({ sleeper_id: "s-raced", answered_by: "customer" })]);
+  });
+
+  it("an answer row another request just inserted is updated, not left as theirs", async () => {
+    h.admin = raceOnFirstInsert("order_item_sleepers", () =>
+      answers().push({ order_item_id: "i1", unit: 1, sleeper_id: null, answered_by: "customer", answered_at: PAID, removed_at: null }),
+    );
+    sleepers().push({ id: "s-mum", customer_id: ME, name: "Mum", created_at: PAID });
+    expect(await saveWhoIsThisFor({ orderItemId: "i1", unit: 1, choice: { kind: "person", sleeperId: "s-mum" } })).toEqual({
+      ok: true,
+    });
+    expect(answers()).toEqual([expect.objectContaining({ sleeper_id: "s-mum", answered_by: "customer", removed_at: null })]);
   });
 });

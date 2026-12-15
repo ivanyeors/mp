@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { askedUnits, unnamedLine, unnamedSummary, type AnswerRow, type HeldLine } from "../units";
-import { profileCards } from "../profile";
+import { profileCards, settleProfile } from "../profile";
+import type { OwnPillowView } from "@/lib/customer-pillow/view";
 
 const line = (id: string, over: Partial<HeldLine> = {}): HeldLine => ({
   orderId: `o-${id}`,
@@ -100,5 +101,21 @@ describe("profileCards", () => {
       { key: "buyer", name: null, pillow: null, bolsters: [{ key: "b2#1", title: "Mbolster", orderNumber: null }] },
       { key: "s-mum", name: "Mum", pillow: null, bolsters: [{ key: "b1#1", title: "Mbolster", orderNumber: "MP-9" }] },
     ]);
+  });
+});
+
+describe("settleProfile", () => {
+  const pillow = { source: "order", size: "M" } as unknown as OwnPillowView;
+  it("keeps the pillow cards when the units read fails, with no note", async () => {
+    const read = await settleProfile(Promise.resolve([{ sleeper: null, pillow }]), Promise.reject(new Error("db down")));
+    expect(read).toEqual({ cards: [{ key: "buyer", name: null, pillow, bolsters: [] }], unnamed: null });
+  });
+  it("keeps the note when the pillow read fails", async () => {
+    const units = askedUnits([line("a")], [], []);
+    const read = await settleProfile(Promise.reject(new Error("db down")), Promise.resolve({
+      units,
+      orders: [{ id: "o-a", orderNumber: "MP-1", paidAt: "2026-10-01T00:00:00Z" }],
+    }));
+    expect(read).toEqual({ cards: [], unnamed: { pillows: 1, bolsters: 0, firstOrderNumber: "MP-1" } });
   });
 });

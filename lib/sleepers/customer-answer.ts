@@ -97,7 +97,7 @@ async function resolvePerson(
   return raced ? { ok: true, sleeperId: raced.id } : { ok: false, reason: "failed", error: "Could not save that name. Please try again." };
 }
 
-export async function writeCustomerAnswer(
+async function writeCustomerAnswer(
   admin: SupabaseClient,
   ref: UnitRef,
   sleeperId: string | null,
@@ -141,6 +141,7 @@ export async function removeCustomerAnswer(
     .update({ removed_at: new Date().toISOString() })
     .eq("order_item_id", ref.orderItemId)
     .eq("unit", ref.unit)
+    .eq("answered_by", "customer")
     .is("removed_at", null);
   return error ? { ok: false, reason: "failed", error: "Could not remove. Please try again." } : { ok: true };
 }

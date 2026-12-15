@@ -13,8 +13,7 @@ import { listOwnFittings } from "@/lib/fitting-import/records";
 import type { FittingAnswersView } from "@/lib/fitting-import/view";
 import { loadOwnPillows } from "@/lib/customer-pillow/own";
 import { loadCustomerUnits } from "@/lib/sleepers/load";
-import { profileCards } from "@/lib/sleepers/profile";
-import { unnamedSummary } from "@/lib/sleepers/units";
+import { settleProfile } from "@/lib/sleepers/profile";
 import { UnnamedUnitsNote } from "@/components/account/unnamed-units-note";
 import { isPartnerCustomer, readMilestoneStanding, readPendingOrders, readPointsBalance, readPointsSettings } from "@/lib/points/server";
 import { profilePointsView } from "@/lib/points/settings";
@@ -54,20 +53,12 @@ async function readOwnPoints(admin: ReturnType<typeof supabaseAdmin>, customerId
   }
 }
 
-async function readOwnPillows(
+function readOwnPillows(
   admin: ReturnType<typeof supabaseAdmin>,
   customerId: string,
   fittings: FittingAnswersView[] | null,
 ) {
-  try {
-    const [people, named] = await Promise.all([
-      loadOwnPillows(admin, customerId, fittings ?? []),
-      loadCustomerUnits(admin, customerId),
-    ]);
-    return { cards: profileCards(people, named.units, named.orders), unnamed: unnamedSummary(named.units, named.orders) };
-  } catch {
-    return null;
-  }
+  return settleProfile(loadOwnPillows(admin, customerId, fittings ?? []), loadCustomerUnits(admin, customerId));
 }
 
 export default async function AccountProfilePage({
