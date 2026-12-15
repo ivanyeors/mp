@@ -153,6 +153,7 @@ import {
   variantFromPathname,
   type MpConfigVariant,
 } from "@/lib/mp-config/flow-variant";
+import { SLEEP_POSITION_OPTIONS } from "@/lib/configurator/answer-options";
 import { PILLOW_FOR_OPTIONS, nameForPillowFor, type PillowFor } from "@/lib/customer-pillow/pillow-for";
 
 const FLOW_UI_LABEL: Record<RuleFlow, string> = {
@@ -4264,12 +4265,7 @@ export function MpConfigClient({
                 <div className="space-y-2">
                   <h3 className="text-sm font-medium">I&apos;m a</h3>
                   <div className="flex flex-wrap gap-2">
-                    {[
-                      { value: "side-and-back", label: "Side & Back sleeper" },
-                      { value: "side", label: "Side Sleeper" },
-                      { value: "back", label: "Back Sleeper" },
-                      { value: "stomach", label: "Stomach Sleeper" },
-                    ].map((opt) => {
+                    {SLEEP_POSITION_OPTIONS.map((opt) => {
                       const isSelected = measurementData.sleepPositionType.includes(opt.value);
                       return (
                         <button

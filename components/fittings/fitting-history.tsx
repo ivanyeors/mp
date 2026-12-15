@@ -14,6 +14,8 @@ export function FittingHistory<F extends FittingAnswersView>({
     formatDate,
     media,
     footer,
+    action,
+    title = "Fitting history",
     className,
 }: {
     fittings: F[];
@@ -21,15 +23,20 @@ export function FittingHistory<F extends FittingAnswersView>({
     formatDate: (iso: string) => string;
     media?: (f: F) => ReactNode;
     footer?: (f: F) => ReactNode;
+    action?: ReactNode;
+    title?: string;
     className?: string;
 }) {
     return (
         <Card className={className} data-section="fittings">
             <CardHeader className="pb-3">
-                <CardTitle className="text-base flex items-center gap-2">
-                    <Ruler className="h-4 w-4" aria-hidden />
-                    Fitting history
-                </CardTitle>
+                <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+                    <CardTitle className="text-base flex items-center gap-2">
+                        <Ruler className="h-4 w-4" aria-hidden />
+                        {title}
+                    </CardTitle>
+                    {action}
+                </div>
                 <CardDescription>{description}</CardDescription>
             </CardHeader>
             <CardContent className="space-y-3">

@@ -53,7 +53,7 @@ async function customerExists(id: string): Promise<boolean> {
 }
 
 export async function GET() {
-  const denied = await requireAdmin("customers-edit");
+  const denied = await requireAdmin("customer-fittings");
   if (denied) return denied;
   const { data, error } = await supabaseAdmin()
     .from("items")
@@ -75,7 +75,7 @@ export async function GET() {
 }
 
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
-  const denied = await requireAdmin("customers-edit");
+  const denied = await requireAdmin("customer-fittings");
   if (denied) return denied;
   const ctx = await getAdminContext();
   if (!ctx) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });

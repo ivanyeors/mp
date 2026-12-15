@@ -53,6 +53,8 @@ import { CustomerReviewsCard, reviewsOnRecord } from "./customer-reviews-card";
 import type { CustomerReviewsData } from "@/lib/crm/reviews";
 import { CustomerFittingsCard, type CustomerFittingsResult } from "./customer-fittings-card";
 import { CustomerPillowCard } from "./customer-pillow-card";
+import { CustomerBolsterCard } from "./customer-bolster-card";
+import type { CustomerBolsterResult } from "@/lib/customer-pillow/bolster";
 import { CreateOrderDialog } from "./create-order-dialog";
 import { CustomerJourney, type JourneyViewer } from "./customer-journey";
 import type { ComposerMode } from "./journey-composer";
@@ -101,6 +103,7 @@ export type CustomerDetailInitialData = {
     nextStep?: NextStep | null;
     fittings?: CustomerFittingsResult;
     pillow?: CustomerPillowResult;
+    bolster?: CustomerBolsterResult;
     entry?: CustomerEntryResult;
     addresses?: CustomerAddress[];
     reviews?: CustomerReviewsData | null;
@@ -124,6 +127,7 @@ const emptyAddress: AddressFormState = {
 export function CustomerDetailClient({
     initialData,
     canEdit,
+    canFit = false,
     canImport = false,
     canCreateOrder = false,
     viewer,
@@ -131,6 +135,7 @@ export function CustomerDetailClient({
 }: {
     initialData: CustomerDetailInitialData;
     canEdit: boolean;
+    canFit?: boolean;
     canImport?: boolean;
     canCreateOrder?: boolean;
     viewer: JourneyViewer;
@@ -305,7 +310,7 @@ export function CustomerDetailClient({
 
     const fittings = initialData?.fittings;
     const hasPillowSection =
-        initialData?.pillow !== undefined || fittings === null || (Array.isArray(fittings) && fittings.length > 0);
+        canFit || initialData?.pillow !== undefined || fittings === null || (Array.isArray(fittings) && fittings.length > 0);
 
     const editForm = (
         <div className="space-y-3">
@@ -706,14 +711,15 @@ export function CustomerDetailClient({
                         </TabsContent>
 
                         <TabsContent value="pillow" forceMount className="space-y-4 data-[state=inactive]:hidden md:space-y-6">
+                            <CustomerFittingsCard customerId={customer.id} fittings={initialData?.fittings} canFit={canFit} />
                             <CustomerPillowCard
                                 customerId={customer.id}
                                 pillow={initialData?.pillow}
-                                canEdit={canEdit}
+                                canEdit={canFit}
                                 customer={customer}
                                 fittings={initialData?.fittings ?? []}
                             />
-                            <CustomerFittingsCard customerId={customer.id} fittings={initialData?.fittings} />
+                            <CustomerBolsterCard customerId={customer.id} bolster={initialData?.bolster} canFit={canFit} />
                             {!hasPillowSection ? (
                                 <p className="rounded-lg border border-dashed px-4 py-6 text-center text-sm text-muted-foreground">
                                     No pillow or fitting is on record for this customer yet.
