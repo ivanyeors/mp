@@ -10,6 +10,7 @@ import { getMigratedCustomer } from "@/lib/customer-migration/overview";
 import { listCustomerFittings } from "@/lib/fitting-import/records";
 import type { StaffPeopleResult } from "@/lib/customer-pillow/staff";
 import { loadStaffPeople } from "@/lib/customer-pillow/staff-server";
+import { loadCustomerBolster, type CustomerBolsterResult } from "@/lib/customer-pillow/bolster";
 import { readContactFacts } from "@/lib/crm/contact-facts";
 import type { ContactFactsResult } from "@/lib/crm/contact-status";
 import { readCustomerEntry } from "@/lib/crm/customer-entry";
@@ -50,13 +51,14 @@ export default async function CustomerDetailPage({
         readCustomerReviews(supabaseAdmin(), id).catch(() => null),
     ]);
 
-    const [pillow, contact, entry] = customer.ok
+    const [pillow, bolster, contact, entry] = customer.ok
         ? await Promise.all([
               readPillow(id, fittings),
+              readBolster(id),
               readContact(customer.row as Customer, ctx),
               readCustomerEntry(supabaseAdmin(), customer.row as Customer, { results: hasPermission(ctx, "results") }),
           ])
-        : [undefined, undefined, undefined];
+        : [undefined, undefined, undefined, undefined];
 
     const initialData: CustomerDetailInitialData = {
         customer: customer.ok
@@ -69,6 +71,7 @@ export default async function CustomerDetailPage({
         nextStep: next,
         fittings,
         pillow,
+        bolster,
         contact,
         entry,
         addresses: customer.ok ? ((customer.row as { customer_addresses?: CustomerAddress[] }).customer_addresses ?? []) : [],
@@ -79,6 +82,7 @@ export default async function CustomerDetailPage({
         <CustomerDetailClient
             initialData={initialData}
             canEdit={hasPermission(ctx, "customers-edit")}
+            canFit={hasPermission(ctx, "customer-fittings")}
             canImport={hasPermission(ctx, "customer-import")}
             canCreateOrder={hasPermission(ctx, "orders")}
             viewer={{ userId: ctx.userId, grantsAll: ctx.grantsAll }}
@@ -94,6 +98,15 @@ async function readPillow(
     try {
         const loaded = await loadStaffPeople(customerId, fittings ?? []);
         return loaded.ok ? loaded.people : null;
+    } catch {
+        return null;
+    }
+}
+
+async function readBolster(customerId: string): Promise<CustomerBolsterResult> {
+    try {
+        const loaded = await loadCustomerBolster(supabaseAdmin(), customerId);
+        return loaded.ok ? loaded.bolster : null;
     } catch {
         return null;
     }

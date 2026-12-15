@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   addDays,
   evaluateReadjustment,
+  feeDueAtVisit,
   isFreeVisit,
   sgtDate,
   type ReadjustablePurchase,
@@ -122,5 +123,16 @@ describe("isFreeVisit — booked without a payment", () => {
     expect(isFreeVisit({ complimentary: true, fee: 0 })).toBe(true);
     expect(isFreeVisit({ complimentary: false, fee: 0 })).toBe(true);
     expect(isFreeVisit({ complimentary: false, fee: 30 })).toBe(false);
+  });
+});
+
+describe("feeDueAtVisit", () => {
+  it("is true only for a fee visit with nothing paid online", () => {
+    expect(feeDueAtVisit({ complimentary: false, fee_amount: 30, fee_order_id: null })).toBe(true);
+    expect(feeDueAtVisit({ complimentary: false, fee_amount: "30.00", fee_order_id: null })).toBe(true);
+    expect(feeDueAtVisit({ complimentary: true, fee_amount: 0, fee_order_id: null })).toBe(false);
+    expect(feeDueAtVisit({ complimentary: true, fee_amount: 30, fee_order_id: null })).toBe(false);
+    expect(feeDueAtVisit({ complimentary: false, fee_amount: 0, fee_order_id: null })).toBe(false);
+    expect(feeDueAtVisit({ complimentary: false, fee_amount: 30, fee_order_id: "ord-1" })).toBe(false);
   });
 });

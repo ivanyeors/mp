@@ -13,7 +13,7 @@ export const dynamic = "force-dynamic";
 const FittingSchema = z.object({ fittingId: z.guid(), person: PersonPick }).strict();
 
 export async function PUT(req: Request, { params }: { params: Promise<{ id: string }> }) {
-  const denied = await requireAdmin("customers-edit");
+  const denied = await requireAdmin("customer-fittings");
   if (denied) return denied;
   const ctx = await getAdminContext();
   if (!ctx) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 10 points per pillow or bolster named (ADR 0064;
+# 10 points per pillow or bolster named (ADR 0065;
 # .claude/PRD-sleepers/issues/05-points.md). Applies every migration to a
 # throwaway local Postgres holding Supabase's stand-ins
 # (supabase/tests/supabase-stand-in.sql), the points migration twice (it must

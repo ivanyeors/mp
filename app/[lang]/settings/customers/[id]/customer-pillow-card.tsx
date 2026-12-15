@@ -83,14 +83,14 @@ export function CustomerPillowCard({
     const sleepers = people ? sleepersOf(people) : [];
     const fittingList = fittings ?? [];
 
-    if (initial === undefined) return <CustomerFittingsCard customerId={customerId} fittings={fittings} />;
+    if (initial === undefined) return <CustomerFittingsCard customerId={customerId} fittings={fittings} canFit={canEdit} />;
     if (people === null) {
         return (
             <>
+                <CustomerFittingsCard customerId={customerId} fittings={fittings} canFit={canEdit} />
                 <Card>
                     <CardContent className="py-4 text-sm text-muted-foreground">Could not load this customer&apos;s pillow.</CardContent>
                 </Card>
-                <CustomerFittingsCard customerId={customerId} fittings={fittings} />
             </>
         );
     }
@@ -109,6 +109,23 @@ export function CustomerPillowCard({
 
     return (
         <>
+            <CustomerFittingsCard
+                customerId={customerId}
+                fittings={fittings}
+                canFit={canEdit}
+                whose={(f) => (
+                    <div className="flex flex-wrap items-center gap-2 text-sm">
+                        <span>
+                            For <span className="font-medium">{personName(holder, sleepers, people.fittingSleepers[f.id] ?? null)}</span>
+                        </span>
+                        {canEdit && (
+                            <Button variant="outline" size="sm" className="h-7" onClick={() => setWhose({ kind: "fitting", fitting: f })}>
+                                Change
+                            </Button>
+                        )}
+                    </div>
+                )}
+            />
             {people.pillows.map((pillow, position) => {
                 const sleeper = pillow.sleeper;
                 const guide = guideFor(sleeper, customer, fittingList, people.fittingSleepers, position);
@@ -154,22 +171,6 @@ export function CustomerPillowCard({
                     </CardContent>
                 </Card>
             )}
-            <CustomerFittingsCard
-                customerId={customerId}
-                fittings={fittings}
-                whose={(f) => (
-                    <div className="flex flex-wrap items-center gap-2 text-sm">
-                        <span>
-                            For <span className="font-medium">{personName(holder, sleepers, people.fittingSleepers[f.id] ?? null)}</span>
-                        </span>
-                        {canEdit && (
-                            <Button variant="outline" size="sm" className="h-7" onClick={() => setWhose({ kind: "fitting", fitting: f })}>
-                                Change
-                            </Button>
-                        )}
-                    </div>
-                )}
-            />
             {canEdit && whose && (
                 <WhoseDialog
                     key={whose.kind === "unit" ? `${whose.unit.orderItemId}#${whose.unit.unit}` : whose.kind === "fitting" ? whose.fitting.id : whose.sleeper.id}

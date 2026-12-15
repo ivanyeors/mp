@@ -92,6 +92,7 @@ beforeEach(() => {
     admin_roles: [
       role("owner", [], true),
       role("crm-editor", ["customers", "customers-edit"]),
+      role("crm-fitter", ["customers", "customers-edit", "customer-fittings"]),
       role("crm-viewer", ["customers"]),
     ],
     admin_users: [],
@@ -135,8 +136,8 @@ beforeEach(() => {
   };
 });
 
-describe("a view-only role (customers, no customers-edit)", () => {
-  beforeEach(() => signIn("crm-viewer"));
+describe.each(["crm-viewer", "crm-editor"])("a role without customer-fittings (%s)", (roleId) => {
+  beforeEach(() => signIn(roleId));
 
   it("cannot read the editor's fillings or save a re-adjustment, and nothing is written", async () => {
     expect((await readjust.GET()).status).toBe(403);
@@ -146,7 +147,7 @@ describe("a view-only role (customers, no customers-edit)", () => {
   });
 });
 
-describe.each(["crm-editor", "owner"])("a role with customers-edit (%s)", (roleId) => {
+describe.each(["crm-fitter", "owner"])("a role with customer-fittings (%s)", (roleId) => {
   beforeEach(() => signIn(roleId));
 
   it("reads the active Items the editor may place", async () => {

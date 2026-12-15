@@ -172,7 +172,7 @@ export function BookingFlow({
   const [submitting, setSubmitting] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const [confirmed, setConfirmed] = React.useState<Location | null>(null);
-  const [redirecting, setRedirecting] = React.useState(false);
+  const [confirmedFee, setConfirmedFee] = React.useState(0);
   const [confirmedEventId, setConfirmedEventId] = React.useState<string | null>(null);
 
   React.useEffect(() => {
@@ -235,7 +235,7 @@ export function BookingFlow({
       selection === UNLISTED
         ? { unlisted: { where: unlistedWhere, reference: unlistedReference.trim() || undefined } }
         : { order_item_id: selection };
-    const res = await fetch(isFreeVisit(quote) ? "/api/readjustments/book" : "/api/readjustments/checkout", {
+    const res = await fetch("/api/readjustments/book", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -247,17 +247,12 @@ export function BookingFlow({
         phone: phone.trim(),
         language_preference: language,
         marketing_email: marketingEmail,
-        locale,
       }),
     });
     const body = await res.json().catch(() => null);
-    if (res.ok && body?.url) {
-      setRedirecting(true);
-      window.location.assign(body.url);
-      return;
-    }
     if (res.ok) {
       setConfirmedEventId(body?.eventId ?? null);
+      setConfirmedFee(typeof body?.feeAmount === "number" ? body.feeAmount : 0);
       setConfirmed(location);
       trackGaEvent({
         name: "book_appointment",
@@ -266,7 +261,7 @@ export function BookingFlow({
       router.refresh();
       return;
     }
-    if (res.status === 409 && ["not_complimentary", "complimentary", "free_visit_taken"].includes(body?.code)) {
+    if (res.status === 409 && body?.code === "free_visit_taken") {
       setError(rt.errorRequote);
       router.refresh();
       return;
@@ -351,7 +346,9 @@ export function BookingFlow({
         </p>
         {type === "customisation" ? <p className="text-sm font-medium">{peopleLabel(party)}</p> : null}
         {readjustment ? (
-          <p className="text-sm font-medium text-primary">{rt.confirmedFree}</p>
+          <p className="text-sm font-medium text-primary">
+            {confirmedFee > 0 ? rt.confirmedFeeDue.replace("{fee}", formatSgd(confirmedFee)) : rt.confirmedFree}
+          </p>
         ) : null}
         {confirmed.address ? (
           <p className="flex items-center justify-center gap-1.5 text-sm text-muted-foreground">
@@ -666,7 +663,7 @@ export function BookingFlow({
       ) : null}
 
       {readjustment && quote && !isFreeVisit(quote) ? (
-        <p className="text-xs text-muted-foreground">{rt.refundTerms}</p>
+        <p className="text-xs text-muted-foreground">{rt.feeInPersonNote.replace("{fee}", formatSgd(quote.fee))}</p>
       ) : null}
 
       {error ? <p className="text-sm text-destructive">{error}</p> : null}
@@ -674,14 +671,8 @@ export function BookingFlow({
         <p className="text-sm text-muted-foreground">{rt.pickFirst}</p>
       ) : null}
 
-      <Button type="submit" disabled={!canSubmit || redirecting} className="mt-1 h-12 text-base">
-        {redirecting
-          ? rt.redirecting
-          : submitting
-            ? t.submitting
-            : readjustment && quote && !isFreeVisit(quote)
-              ? rt.payAndBook.replace("{fee}", formatSgd(quote.fee))
-              : t.submit}
+      <Button type="submit" disabled={!canSubmit} className="mt-1 h-12 text-base">
+        {submitting ? t.submitting : t.submit}
       </Button>
     </form>
   );

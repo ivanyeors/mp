@@ -5,6 +5,8 @@ type Row = Record<string, unknown>;
 
 const h = vi.hoisted(() => ({
   bookings: [] as Row[],
+  tablesWritten: [] as string[],
+  getStripe: vi.fn(),
   customer: { id: "cust-1", email: "ada@x.test" } as null | { id: string; email: string },
   target: null as unknown,
   insertError: null as null | { code: string; message: string },
@@ -15,13 +17,13 @@ const h = vi.hoisted(() => ({
 
 vi.mock("@/lib/supabase/server", () => ({
   supabaseAdmin: () => ({
-    from: () => {
+    from: (table: string) => {
       let op = "select";
       let payload: Row = {};
       const filters: Array<[string, unknown]> = [];
       const b = {
-        insert: (p: Row) => ((op = "insert"), (payload = p), b),
-        update: (p: Row) => ((op = "update"), (payload = p), b),
+        insert: (p: Row) => (h.tablesWritten.push(table), (op = "insert"), (payload = p), b),
+        update: (p: Row) => (h.tablesWritten.push(table), (op = "update"), (payload = p), b),
         select: () => b,
         eq: (c: string, v: unknown) => (filters.push([c, v]), b),
         single: async () => {
@@ -69,6 +71,7 @@ vi.mock("@/lib/appointments/settings-store", () => ({
 }));
 
 vi.mock("@/lib/marketing-consent/consent", () => ({ recordBoxConsent: h.recordBoxConsent }));
+vi.mock("@/lib/stripe/client", () => ({ getStripe: h.getStripe }));
 
 const { POST } = await import("@/app/api/readjustments/book/route");
 
@@ -85,6 +88,11 @@ const purchase = {
   units: 1,
 };
 const free = { kind: "platform", purchase, quote: { complimentary: true, fee: 0, seq: 1, freeUntil: "2026-11-02" } };
+const basic = {
+  kind: "platform",
+  purchase: { ...purchase, label: "Basic Mpillow · Size M", tier: "basic" },
+  quote: { complimentary: false, fee: 30, reason: "not_premium" },
+};
 const charged = {
   kind: "platform",
   purchase,
@@ -112,6 +120,7 @@ beforeEach(() => {
   resetRateLimits();
   vi.clearAllMocks();
   h.bookings = [];
+  h.tablesWritten = [];
   h.customer = { id: "cust-1", email: "ada@x.test" };
   h.target = free;
   h.insertError = null;
@@ -134,13 +143,87 @@ describe("POST /api/readjustments/book", () => {
     expect((await post()).status).toBe(404);
   });
 
-  it("refuses a visit the server quotes as charged, returning the quote", async () => {
-    h.target = charged;
+  it("books a Basic Mpillow at once with the fee due in person: no Order, no Stripe", async () => {
+    h.target = basic;
     const res = await post();
-    expect(res.status).toBe(409);
-    expect((await res.json()).code).toBe("not_complimentary");
-    expect(h.bookings).toEqual([]);
-    expect(h.bookCalendarSlot).not.toHaveBeenCalled();
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ ok: true, bookingId: "booking-1", eventId: "evt-1", feeAmount: 30 });
+    expect(h.bookings).toHaveLength(1);
+    expect(h.bookings[0]).toMatchObject({
+      purchase_source: "platform",
+      order_item_id: ITEM,
+      tier: "basic",
+      complimentary: false,
+      complimentary_seq: null,
+      fee_amount: 30,
+      fee_order_id: null,
+      status: "booked",
+      calendar_event_id: "evt-1",
+    });
+    expect(h.bookings[0]).not.toHaveProperty("hold_expires_at");
+    expect(h.tablesWritten.every((t) => t === "readjustment_bookings")).toBe(true);
+    expect(h.getStripe).not.toHaveBeenCalled();
+    expect(h.bookCalendarSlot.mock.calls[0][0].notes).toEqual([
+      "Re-adjustment: Basic Mpillow · Size M",
+      expect.stringMatching(/^Order #1042 · bought 3 Sept? 2026$/),
+      "Fee SGD 30.00, to be paid in person at the visit",
+    ]);
+  });
+
+  it("books a Premium outside the free window the same way, at the server's fee", async () => {
+    h.target = charged;
+    expect((await post()).status).toBe(200);
+    expect(h.bookings[0]).toMatchObject({ complimentary: false, fee_amount: 30, fee_order_id: null, status: "booked" });
+    expect(h.bookCalendarSlot.mock.calls[0][0].notes.at(-1)).toBe("Fee SGD 30.00, to be paid in person at the visit");
+  });
+
+  it("books a pillow not listed with the fee due in person", async () => {
+    h.target = {
+      kind: "unlisted",
+      where: "gift",
+      reference: "R-77",
+      quote: { complimentary: false, fee: 30, reason: "unlisted" },
+    };
+    const res = await post({ order_item_id: undefined, unlisted: { where: "gift", reference: "R-77" } });
+    expect(res.status).toBe(200);
+    expect(h.bookings[0]).toMatchObject({
+      purchase_source: "unlisted",
+      order_item_id: null,
+      unlisted_where: "gift",
+      unlisted_reference: "R-77",
+      complimentary: false,
+      complimentary_seq: null,
+      fee_amount: 30,
+      fee_order_id: null,
+      status: "booked",
+    });
+    expect(h.tablesWritten.every((t) => t === "readjustment_bookings")).toBe(true);
+    expect(h.getStripe).not.toHaveBeenCalled();
+    expect(h.bookCalendarSlot.mock.calls[0][0].notes).toEqual([
+      "Re-adjustment: pillow not listed on the customer's account",
+      "Bought: A gift · ref R-77",
+      "Check proof of purchase at the visit.",
+      "Fee SGD 30.00, to be paid in person at the visit",
+    ]);
+  });
+
+  it("ignores any amount the request carries: the fee is the server's quote", async () => {
+    h.target = basic;
+    expect((await post({ fee_amount: 0, amount: 1 })).status).toBe(200);
+    expect(h.bookings[0]).toMatchObject({ fee_amount: 30, complimentary: false, fee_order_id: null });
+  });
+
+  it("does not let a request claim a fee visit is complimentary", async () => {
+    h.target = basic;
+    expect((await post({ complimentary: true, complimentary_seq: 1 })).status).toBe(200);
+    expect(h.bookings[0]).toMatchObject({ complimentary: false, complimentary_seq: null, fee_amount: 30 });
+  });
+
+  it("gives the slot back when the calendar write fails for a fee visit", async () => {
+    h.target = basic;
+    h.bookCalendarSlot.mockRejectedValue(new Error("calendar down"));
+    expect((await post()).status).toBe(502);
+    expect(h.bookings[0].status).toBe("cancelled");
   });
 
   it("books a complimentary visit: claim first, then the calendar, with the pillow in the event", async () => {
@@ -154,6 +237,7 @@ describe("POST /api/readjustments/book", () => {
       complimentary: true,
       complimentary_seq: 1,
       fee_amount: 0,
+      fee_order_id: null,
       status: "booked",
       email: "ada@x.test",
       calendar_event_id: "evt-1",
@@ -203,7 +287,7 @@ describe("POST /api/readjustments/book", () => {
     expect(h.bookings[0]).toMatchObject({ status: "booked", calendar_event_id: "evt-1" });
   });
 
-  it("books without payment while the fee is $0 — Stripe can't take it — claiming no free visit", async () => {
+  it("books a $0 fee visit with no fee due, claiming no free visit", async () => {
     h.target = {
       kind: "unlisted",
       where: "in_store",

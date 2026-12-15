@@ -137,7 +137,7 @@ describe("one key per page: the split changed no one's access", () => {
 
   const SPLIT: Record<string, Permission[]> = {
     staff: ["users"],
-    customers: ["customers", "customers-edit"],
+    customers: ["customers", "customers-edit", "customer-fittings"],
     results: ["results", "appointments"],
     inventory: ["inventory", "configure"],
     orders: ["orders", "returns"],
@@ -284,8 +284,11 @@ describe("admin_roles seed (slice 03)", () => {
   const CUSTOMERS_EDIT = migration("20261020102000_customers_edit_permission.sql");
   const RETIRED_PAGES = migration("20261202100000_retire_showroom_and_shopify_link_keys.sql");
   const RETIRED_KEYS = ["showroom", "shopify-link"];
+  const STAFF_FITTINGS = migration("20261215100000_staff_fitting_records.sql");
+  const withKey = (keys: string[], holding: string, gains: string) =>
+    keys.includes(holding) && !keys.includes(gains) ? [...keys, gains] : keys;
   const afterDataMigrations = (keys: string[]) =>
-    (keys.includes("customers") && !keys.includes("customers-edit") ? [...keys, "customers-edit"] : keys).filter(
+    withKey(withKey(keys, "customers", "customers-edit"), "customers-edit", "customer-fittings").filter(
       (k) => !RETIRED_KEYS.includes(k),
     );
 
@@ -302,6 +305,14 @@ describe("admin_roles seed (slice 03)", () => {
     expect(sql).toBe(
       "update admin_roles set permissions = array_append(permissions, 'customers-edit') " +
         "where not grants_all and 'customers' = any(permissions) and not 'customers-edit' = any(permissions);",
+    );
+  });
+
+  it("the customer-fittings migration gives the key to every role holding customers-edit, once", () => {
+    const sql = STAFF_FITTINGS.replace(/--.*$/gm, "").replace(/\s+/g, " ");
+    expect(sql).toContain(
+      "update admin_roles set permissions = array_append(permissions, 'customer-fittings') " +
+        "where 'customers-edit' = any (permissions) and not ('customer-fittings' = any (permissions));",
     );
   });
 

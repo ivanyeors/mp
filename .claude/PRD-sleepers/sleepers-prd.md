@@ -11,7 +11,7 @@ and also if they add names (we can show that they earn 10 points for doing so)."
 Re-adjustment), **Pillow for** (owner, 2026-11-19), ADR 0030 (Points), `PRD-customer-page-journey`
 (the Pillow and fittings tab).
 **Later the same day:** the owner settled Save, removal and repeat points; see Rules.
-**New ADR:** 0064, written in slice 01.
+**New ADR:** 0065, written in slice 01.
 
 ## Problem statement
 

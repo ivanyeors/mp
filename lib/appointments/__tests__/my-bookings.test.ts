@@ -41,10 +41,24 @@ const row = (extra: Record<string, unknown> = {}) => ({
   location_id: "loc-1",
   location_name: "Mpillow Studio",
   product_label: "Premium Mpillow · Size M",
+  complimentary: true,
+  fee_amount: 0,
+  fee_order_id: null as string | null,
   ...extra,
 });
 
 describe("mergeMyBookings", () => {
+  it("shows the fee due in person only for a re-adjustment with a fee and nothing paid online", () => {
+    const merge = (r: Record<string, unknown>) =>
+      mergeMyBookings({ readjustments: [row(r)], events: [], locationNames: names, settings, now: NOW })[0].feeDueAtVisit;
+    expect(merge({ complimentary: false, fee_amount: "30.00" })).toBe(30);
+    expect(merge({})).toBeNull();
+    expect(merge({ complimentary: false, fee_amount: 30, fee_order_id: "ord-1" })).toBeNull();
+    expect(merge({ complimentary: false, fee_amount: 0 })).toBeNull();
+    const custom = mergeMyBookings({ readjustments: [], events: [event()], locationNames: names, settings, now: NOW });
+    expect(custom[0].feeDueAtVisit).toBeNull();
+  });
+
   it("lists re-adjustments and customisation visits, soonest first, with who can still change them", () => {
     const out = mergeMyBookings({
       readjustments: [row({ start_at: "2026-11-24T08:00:00.000Z", end_at: "2026-11-24T09:00:00.000Z" })],

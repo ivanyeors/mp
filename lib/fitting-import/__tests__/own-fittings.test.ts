@@ -18,6 +18,8 @@ const DRIVE_ID = "1meibackphotoxxxxxxxxx";
 
 const record = (over: Partial<FittingRecordView> = {}): FittingRecordView => ({
   id: "0e000000-0000-4000-8000-0000000000c1",
+  source: "google_form",
+  photos: [],
   fittedAt: "2025-11-03T06:15:00.000Z",
   importedAt: "2026-10-31T02:00:00.000Z",
   createdCustomer: false,

@@ -1,4 +1,4 @@
-// Pillow for on the configurator's first question (ADR 0064,
+// Pillow for on the configurator's first question (ADR 0065,
 // .claude/PRD-sleepers/issues/06-configurator-picker.md). Priya Nair signs in
 // as a Customer, has bought no pillow, and has two names on her account: Mum,
 // whom Staff tied to an in-store fitting, and Kai, with nothing yet. She is

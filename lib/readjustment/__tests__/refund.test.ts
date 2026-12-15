@@ -191,6 +191,18 @@ describe("refundCancelledReadjustment", () => {
     expect(h.send).not.toHaveBeenCalled();
   });
 
+  it("refunds nothing, alerts nobody and emails nothing for a fee due in person at the visit, early or on the day", async () => {
+    const feeDue = booking({ fee_amount: 30, fee_order_id: null });
+    for (const when of [early, visitDay]) {
+      for (const by of ["customer", "staff"] as const) {
+        expect(await refundCancelledReadjustment(admin, feeDue, "booked", by, when)).toEqual({ kind: "nothing" });
+      }
+    }
+    expect(h.refund).not.toHaveBeenCalled();
+    expect(h.telegram).not.toHaveBeenCalled();
+    expect(h.send).not.toHaveBeenCalled();
+  });
+
   it("does not refund a customer's visit-day cancel, tells Staff, and tells the customer it is refunded by hand only", async () => {
     const out = await refundCancelledReadjustment(admin, booking(), "booked", "customer", visitDay);
     expect(out).toEqual({ kind: "visit_day", fee: FEE });

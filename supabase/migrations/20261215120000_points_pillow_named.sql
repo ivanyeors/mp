@@ -1,4 +1,4 @@
--- 10 points per pillow or bolster named (ADR 0064; ADR 0030 amended the same
+-- 10 points per pillow or bolster named (ADR 0065; ADR 0030 amended the same
 -- day; .claude/PRD-sleepers/issues/05-points.md).
 --
 -- The Customer earns points the first time they press Save on "Who is this
@@ -69,7 +69,7 @@ create unique index if not exists order_item_sleepers_points_ledger_idx
   where points_ledger_id is not null;
 
 comment on column public.order_item_sleepers.points_ledger_id is
-  'The pillow_named entry that paid this unit (ADR 0064). Set once, by grant_pillow_named_points(); never cleared by a change or removal.';
+  'The pillow_named entry that paid this unit (ADR 0065). Set once, by grant_pillow_named_points(); never cleared by a change or removal.';
 
 -- ---------------------------------------------------------------------
 -- 3. The setting

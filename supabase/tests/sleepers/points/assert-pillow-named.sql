@@ -1,4 +1,4 @@
--- 10 points per pillow or bolster named (ADR 0064; issue
+-- 10 points per pillow or bolster named (ADR 0065; issue
 -- .claude/PRD-sleepers/issues/05-points.md), asserted against real Postgres
 -- with every migration applied (scripts/check-points-pillow-named-sql.sh).
 -- A throwaway local database only, never a real project. Prints one line,

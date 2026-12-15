@@ -7,9 +7,11 @@ Customer page draws the pillow a fitting names in the x-ray, and Staff can link 
 customer sees it on their Profile once something says they bought it, and a pillow bought here is
 drawn as it was built (k). Amended (2026-11-07): Staff change the fillings in that pillow at a
 Re-adjustment visit, and it is drawn as they left it (l). Amended (owner, 2026-11-08): a fitting
-dates a Migrated customer's Shopify-era purchases for the Lifecycle stage (m). Amended by
-[ADR 0064](0064-sleepers.md) (owner, 2026-12-15): a Customer's pillows, Staff links and Fitting
-records can each be a Sleeper's, and the Pillow on record is worked out per person (j, k).
+dates a Migrated customer's Shopify-era purchases for the Lifecycle stage (m). Amended (owner,
+2026-12-15): Staff add a Fitting record by hand, with photos, and link an Mbolster, under their
+own permission (n). Amended by [ADR 0065](0065-sleepers.md) (owner, 2026-12-15): a Customer's
+pillows, Staff links and Fitting records can each be a Sleeper's, and the Pillow on record is
+worked out per person (j, k).
 
 Before this platform, every in-store fitting was typed into a Google Form: the customer's name,
 mobile and email, the four measurements (A to D, in inches), the recommended pillow size, the
@@ -112,7 +114,7 @@ Panel. The file stays in the browser, as the Shopify import's does ([ADR 0029](0
   fitting included; the link is one row in `customer_pillows`, service-role only like
   `customer_fittings`, and removing it goes back to the fitting's. The template is drawn as it
   is now: this describes the pillow they have, it is not a Result, and it reaches no price,
-  stock or analytics. The Profile shows it only as (k) says. *Amended by ADR 0064
+  stock or analytics. The Profile shows it only as (k) says. *Amended by ADR 0065
   (2026-12-15): the link is one row per Customer and **Sleeper**, and the Pillow on record is
   worked out once per person, the buyer first, with this precedence inside each.*
 - **(k) The customer sees their pillow on their Profile once they bought it** (owner,
@@ -183,6 +185,33 @@ Panel. The file stays in the browser, as the Shopify import's does ([ADR 0029](0
   (698 of them *Lapsed*, over 24 months). The 375 with no fitting stay placed by count. This is
   the lighter half of PRD-crm-retention-loop slice 09: it gives dates, not what was bought.
 
+- **(n) Staff add a Fitting record by hand, and link an Mbolster** (owner, 2026-12-15: "allow a
+  way for me to manually add in my customer's measurement details / upload their photos, and
+  configure their pillow / bolster size & filling template", the details being "the same input
+  fields as the customisation questions"). The import is no longer the only way in.
+  - *Add fitting* on the Customer page writes a `customer_fittings` row with `source = 'staff'`,
+    no batch, no row key and no match, and the login that recorded it. It asks what the
+    customisation questionnaire asks: the four measurements, gender, age group, blood pressure,
+    bed firmness, ear discomfort, acid reflux, bolsters, pain areas and sleeper, with a date and
+    notes. Nothing is required but one answer. Measurements are typed in inches or centimetres
+    and kept in inches, as every Fitting record's are; head to back may be below zero, as the
+    questionnaire allows. The answers are stored by the questionnaire's labels, so the Fitting
+    history card and the Profile (h) read them as they read an imported record.
+  - It is still not a Result (b): no hold, no build, no price, and no recommendation is run. It
+    has no recommended size or configuration type, so it never names a pillow for (j); the pillow
+    is the Staff link's. With a Shopify-era order it dates one, as any fitting does (m).
+  - A front and a side photo are uploaded with it and kept by the platform as WebP
+    (`customer_fitting_photos`, server-only), not on Drive: there is no Drive file to point at.
+    Staff holding `customers` see them through a Staff-only route; the customer does not (h).
+  - Only a Staff-recorded record can be edited or removed. An imported one changes only by its
+    import and Undo (e).
+  - The **Mbolster on record** is one row in `customer_bolsters`: a length and a bolster Filling
+    Template, or a length alone, shown to Staff with the template's contents as they are now.
+  - One permission, `customer-fittings` (requires `customers-edit`), covers adding and changing
+    Fitting records and their photos, and linking or re-adjusting the pillow and the Mbolster.
+    Linking and Re-adjust (j, l) move to it from `customers-edit`, and the migration gives it to
+    every role holding `customers-edit`, so nobody loses what they could do.
+
 ## Considered options
 
 - **Import each row as a Result** — rejected; see Context. It would need a status no Result has,
@@ -227,7 +256,7 @@ Panel. The file stays in the browser, as the Shopify import's does ([ADR 0029](0
   Customer who has a Fitting record is kept on that undo, as it should be.
 - A row with no email attaches by mobile (c). When a family shares one number and only one of
   them is a Customer, the account holder sees the other person's fitting on their Profile. Today
-  Staff can only undo the whole import. *Amended by ADR 0064 (2026-12-15): Staff assign such a
+  Staff can only undo the whole import. *Amended by ADR 0065 (2026-12-15): Staff assign such a
   fitting to a **Sleeper** on the Customer page, so it is drawn as that person's pillow and not the
   account holder's; it still attaches to the account holder's Customer.*
 - A visit under another email, the same mobile and the same name is that person's (c). Two

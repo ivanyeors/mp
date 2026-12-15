@@ -20,6 +20,7 @@ export type MyBookingView = {
   locationName: string | null;
   partySize: number;
   changeable: boolean;
+  feeLine: string | null;
 };
 
 export type BookingPlace = { id: string; name: string; address: string };
@@ -101,6 +102,7 @@ export function MyBookings({
               {whenLabel(b.startsAt)} – {timeLabel(b.endsAt)}
             </p>
             {b.partySize > 1 ? <p className="text-sm text-muted-foreground">{b.partySize} people</p> : null}
+            {b.feeLine ? <p className="text-sm font-medium">{b.feeLine}</p> : null}
             {b.locationName ? (
               <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
                 <MapPin className="size-4 shrink-0" />

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Runs the Sleepers migration (ADR 0064) against a throwaway local Postgres
+# Runs the Sleepers migration (ADR 0065) against a throwaway local Postgres
 # holding a stand-in for the live schema with rows from before it, twice: the
 # second run must change nothing and backfill nothing. Then the assertions in
 # supabase/tests/sleepers/: the backfill, a Sleeper tied only to its own
@@ -16,8 +16,9 @@ BIN="${PG_BIN:-$(dirname "$(command -v initdb 2>/dev/null || ls /usr/lib/postgre
 BEFORE=(
   supabase/migrations/20261105155549_customer_pillows.sql
   supabase/migrations/20261107090000_customer_pillow_readjustment.sql
+  supabase/migrations/20261215100000_staff_fitting_records.sql
 )
-MIGRATION=supabase/migrations/20261215100000_sleepers.sql
+MIGRATION=supabase/migrations/20261215110000_sleepers.sql
 ASSERTS=(supabase/tests/sleepers/assert-*.sql)
 
 DIR="$(mktemp -d)"

@@ -576,7 +576,7 @@ describe("POST /api/results/[id]/accept — the Order's Customer (PRD-loyalty-po
   });
 });
 
-describe("POST /api/results/[id]/accept — Pillow for becomes who the pillow is for (ADR 0064)", () => {
+describe("POST /api/results/[id]/accept — Pillow for becomes who the pillow is for (ADR 0065)", () => {
   const CUSTOMER = "cust-1";
   const answered = () => h.db.order_item_sleepers ?? [];
   const withData = (data: Row, extra: Row = {}) => {

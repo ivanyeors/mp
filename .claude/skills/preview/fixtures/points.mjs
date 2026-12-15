@@ -64,7 +64,7 @@ export default function points({ scenario, now }) {
     entry("pts-m-4", POINTS_CUSTOMER, "spend", -1000, 9, { order_id: "pts-order-m2" }),
     entry("pts-m-5", POINTS_CUSTOMER, "spend_release", 1000, 8, { order_id: "pts-order-m2" }),
     entry("pts-m-6", POINTS_CUSTOMER, "spend", -1000, 1, { order_id: POINTS_ORDER }),
-    // ADR 0064: Mei said who a pillow on an earlier order is for.
+    // ADR 0065: Mei said who a pillow on an earlier order is for.
     entry("pts-m-7", POINTS_CUSTOMER, "pillow_named", 10, 0, { order_id: "pts-order-m1", note: "Order MP-20388, unit 2" }),
   ];
 

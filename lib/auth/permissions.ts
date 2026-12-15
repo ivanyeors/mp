@@ -27,6 +27,7 @@ export const PERMISSION_CATALOG = [
 
   { key: "customers", label: "Customers", group: "CRM", href: "/settings/customers", surface: "admin-panel" },
   { key: "customers-edit", label: "Customers: make changes (Customers page)", group: "CRM", surface: "admin-panel", requires: ["customers"] },
+  { key: "customer-fittings", label: "Customers: fittings, pillow and Mbolster on record (Customers page)", group: "CRM", surface: "admin-panel", requires: ["customers", "customers-edit"] },
   { key: "customer-import", label: "Customer import (Customers page)", group: "CRM", surface: "admin-panel", requires: ["customers", "customers-edit"] },
   { key: "results", label: "Results", group: "CRM", href: "/settings/results", surface: "admin-panel" },
   { key: "orders", label: "Orders", group: "CRM", href: "/settings/orders", surface: "admin-panel" },
@@ -156,6 +157,7 @@ export const ROLE_PERMISSIONS: Record<AdminRole, Permission[]> = {
     "rules-engine",
     "customers",
     "customers-edit",
+    "customer-fittings",
     "results",
     "appointments",
     "orders",
@@ -174,7 +176,7 @@ export const ROLE_PERMISSIONS: Record<AdminRole, Permission[]> = {
     "forms",
     "media",
   ],
-  staff: ["orders", "returns", "results", "appointments", "customers", "customers-edit", "inventory", "configure"],
+  staff: ["orders", "returns", "results", "appointments", "customers", "customers-edit", "customer-fittings", "inventory", "configure"],
   viewer: ["orders", "returns", "analytics"],
 };
 

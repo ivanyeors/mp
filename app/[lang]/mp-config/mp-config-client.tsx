@@ -156,6 +156,7 @@ import {
 import type { PillowFor } from "@/lib/customer-pillow/pillow-for";
 import type { PillowForAsker } from "@/lib/customer-pillow/pillow-for-asker";
 import { pickPillowFor, pillowForChoiceOf, pillowForChoices, sleeperAfterTyping } from "@/lib/configurator/pillow-for-picker";
+import { SLEEP_POSITION_OPTIONS } from "@/lib/configurator/answer-options";
 
 const FLOW_UI_LABEL: Record<RuleFlow, string> = {
   "basic-mpillow": "Basic Mpillow",
@@ -4298,12 +4299,7 @@ export function MpConfigClient({
                 <div className="space-y-2">
                   <h3 className="text-sm font-medium">I&apos;m a</h3>
                   <div className="flex flex-wrap gap-2">
-                    {[
-                      { value: "side-and-back", label: "Side & Back sleeper" },
-                      { value: "side", label: "Side Sleeper" },
-                      { value: "back", label: "Back Sleeper" },
-                      { value: "stomach", label: "Stomach Sleeper" },
-                    ].map((opt) => {
+                    {SLEEP_POSITION_OPTIONS.map((opt) => {
                       const isSelected = measurementData.sleepPositionType.includes(opt.value);
                       return (
                         <button
