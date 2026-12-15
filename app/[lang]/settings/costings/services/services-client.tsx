@@ -253,7 +253,7 @@ export default function ServiceFeesClient({
               <div className="flex items-center gap-1.5">
                 <CardTitle className="text-base">Complimentary re-adjustment</CardTitle>
                 <InfoTip label="About Complimentary re-adjustment">
-                  Premium Mpillow only. Basic Mpillow and Mbolster always pay the re-adjustment fee. Counted per pillow,
+                  Premium Mpillow only. Basic Mpillow always pays the re-adjustment fee. Mbolster needs no re-adjustment and cannot book one. Counted per pillow,
                   from the purchase date, in Singapore calendar days.
                 </InfoTip>
               </div>

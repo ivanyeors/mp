@@ -34,7 +34,8 @@ for their product:
   difference, or come back for a re-adjustment.
 - Mpillow Premium: a re-adjustment on the existing terms, or turn it into an
   Mbolster with its current fillings, free of charge.
-- Mbolster: a re-adjustment.
+- Mbolster: no re-adjustment. It does not need one and is never charged for
+  one; the customer changes the firmness at home with the fillings.
 
 State no amount, time limit or condition for these beyond what mpillow.com
 says. Unchanged: the 2-week

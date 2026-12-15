@@ -70,7 +70,7 @@ const PRODUCT_WARRANTIES: ProductWarranty[] = [
     tagline: "Modular, washable bolster for side sleepers",
     fillingsWarranty: "10-year fillings warranty",
     refundPolicy: "No refunds",
-    adjustmentPolicy: "{readjustmentFee} per re-adjustment at our service centre",
+    adjustmentPolicy: "No readjustment needed: change the firmness yourself at home",
     highlights: [
       "Same modular fillings technology as Mpillow",
       "100% washable components for long-term hygiene",
@@ -290,12 +290,8 @@ export async function ReturnsWarrantyPage({ params }: ReturnsWarrantyPageProps) 
                   customisation reasons.
                 </p>
                 <p>
-                  Firmness and fit can be tuned at an in-person readjustment at our service centre,{" "}
-                  {copy.readjustmentFee} per re-adjustment.{" "}
-                  <Link href={readjustHref} className="underline underline-offset-4">
-                    Book a readjustment
-                  </Link>
-                  .
+                  An Mbolster needs no readjustment visit and there is no readjustment fee. You can
+                  change its firmness yourself at home by adding or removing fillings.
                 </p>
               </CardContent>
             </Card>
@@ -423,12 +419,9 @@ export async function ReturnsWarrantyPage({ params }: ReturnsWarrantyPageProps) 
             <div className="space-y-3">
               <h3 className="text-base font-semibold">Mbolster</h3>
               <p className="text-sm leading-relaxed text-muted-foreground">
-                Mbolster firmness can be adjusted using the same modular fillings as Mpillow, for{" "}
-                <strong className="text-foreground">{copy.readjustmentFee} per re-adjustment</strong>.{" "}
-                <Link href={readjustHref} className="underline underline-offset-4">
-                  Book a re-adjustment
-                </Link>{" "}
-                and we will help you tune firmness for your side-sleeping preference.
+                An Mbolster needs <strong className="text-foreground">no re-adjustment visit</strong>,
+                and there is nothing to pay. It uses the same modular fillings as Mpillow, so you can
+                change its firmness yourself at home by adding or removing fillings.
               </p>
             </div>
 
