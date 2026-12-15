@@ -173,7 +173,7 @@ describe.each(["crm-editor", "owner"])("a role with customers-edit (%s)", (roleI
         action: "customer_pillow.link",
         entityType: "customer",
         entityId: CUSTOMER,
-        after: { pillow_size: "S", filling_template_id: 74 },
+        after: { sleeper_id: null, pillow_size: "S", filling_template_id: 74 },
       }),
     );
   });

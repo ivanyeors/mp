@@ -197,7 +197,7 @@ export function ReadjustDialog({
             const res = await fetch(`/api/shop/customers/${customerId}/pillow/readjust`, {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify(body),
+                body: JSON.stringify({ ...body, sleeperId: pillow.sleeper?.id ?? null }),
             });
             const json = await res.json().catch(() => null);
             if (!res.ok || !json?.ok) {
