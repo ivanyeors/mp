@@ -1,3 +1,4 @@
+import { feeDueAtVisit } from "@/lib/readjustment/eligibility";
 import { supabaseAdmin } from "@/lib/supabase/server";
 import { formatAdminDateMY, formatAdminDateTimeMY } from "@/lib/format/admin-date";
 import { READJUSTMENTS_GROUP } from "@/lib/crm/timeline/groups";
@@ -12,10 +13,23 @@ type BookingRow = {
   location_name: string;
   start_at: string;
   complimentary: boolean;
+  fee_amount: number | string | null;
+  fee_order_id: string | null;
   created_at: string;
 };
 
 export const BOOKINGS_CAP = 100;
+
+const PAID_ONLINE_STATUSES = new Set(["booked", "attended", "no_show", "needs_reschedule", "cancelled"]);
+const FEE_DUE_STATUSES = new Set(["booked", "attended", "no_show"]);
+
+export function moneyNote(b: Pick<BookingRow, "status" | "complimentary" | "fee_amount" | "fee_order_id">): string {
+  if (b.complimentary) return " (complimentary)";
+  const fee = `SGD ${Number(b.fee_amount).toFixed(2)}`;
+  if (b.fee_order_id) return PAID_ONLINE_STATUSES.has(b.status) ? ` (${fee} paid online)` : "";
+  if (feeDueAtVisit(b) && FEE_DUE_STATUSES.has(b.status)) return ` (${fee} due at the visit)`;
+  return "";
+}
 
 const STAFF_ACTIONS: Record<string, { kind: string; line: (date: string) => string }> = {
   "readjustment.attended": { kind: "readjustment.attended", line: (d) => `Re-adjustment on ${d} attended` },
@@ -37,7 +51,7 @@ export const readjustmentsAdapter: TimelineAdapter = {
     const bookings = await newestRows<BookingRow>(
       db
         .from("readjustment_bookings")
-        .select("id, status, product_label, location_name, start_at, complimentary, created_at")
+        .select("id, status, product_label, location_name, start_at, complimentary, fee_amount, fee_order_id, created_at")
         .eq("customer_id", customer.id),
       "created_at",
       before,
@@ -49,9 +63,7 @@ export const readjustmentsAdapter: TimelineAdapter = {
       at: b.created_at,
       kind: "readjustment.booked",
       ref: refOf(b.id),
-      summary: `Re-adjustment booked: ${b.product_label} at ${b.location_name}, ${formatAdminDateTimeMY(b.start_at)}${
-        b.complimentary ? " (complimentary)" : ""
-      }`,
+      summary: `Re-adjustment booked: ${b.product_label} at ${b.location_name}, ${formatAdminDateTimeMY(b.start_at)}${moneyNote(b)}`,
       status: b.status,
     }));
     const capped = bookings.length >= BOOKINGS_CAP ? canonicalAt(bookings[bookings.length - 1]!.created_at) : null;

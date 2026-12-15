@@ -111,7 +111,7 @@ If Stripe cannot be read, still send the email with the subject above, saying th
 
 ## Step 2: Website orders
 
-The accountant gets every order on Admin Panel → Orders that was paid in the month. That means orders paid on our own website (shop checkout, customisations, re-adjustment fees) and orders Staff made in the Admin Panel, however they were paid. Most are paid through Stripe. Some are marked paid by Staff outside Stripe: cash, PayNow or bank transfer straight to our bank account, or another way. Those are in no Stripe report and no Stripe payout, so this step is the accountant's only record of them.
+The accountant gets every order on Admin Panel → Orders that was paid in the month. That means orders paid on our own website (shop checkout, customisations, and re-adjustment fees paid online on older bookings) and orders Staff made in the Admin Panel, however they were paid. A re-adjustment fee is now collected in person at the visit with a Staff order, so it is one of those Staff orders. Most are paid through Stripe. Some are marked paid by Staff outside Stripe: cash, PayNow or bank transfer straight to our bank account, or another way. Those are in no Stripe report and no Stripe payout, so this step is the accountant's only record of them.
 
 Shopify orders are not in these queries: the sender script adds those (step 3).
 

@@ -7,6 +7,7 @@ export const MPILLOW_FACTS: readonly string[] = [
   "The height is adjustable, and one pillow supports both back and side sleeping.",
   "Covers and components are washable, and layers can be replaced without replacing the whole pillow.",
   "Customers can book a re-adjustment visit to have their pillow's fit retuned, and the stuffing is covered by a 10-year warranty.",
+  "A re-adjustment that is not complimentary costs the re-adjustment fee, paid in person at the visit. Nothing is charged when booking it.",
   "Mpillow won the Singapore Good Design award in 2022, and the modular design is patented.",
   "On our website people can customise a pillow or book an appointment for a fitting.",
   `Customers reach our support team on WhatsApp at ${SUPPORT_WHATSAPP_DISPLAY}, or through the Support page on our website.`,

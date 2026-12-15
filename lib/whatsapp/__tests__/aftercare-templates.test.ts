@@ -30,15 +30,15 @@ describe("the approved copy", () => {
     });
   });
 
-  it("aftercare_checkup", () => {
+  it("aftercare_checkup_v2: the fee is paid in person at the visit, under a new name so the approved aftercare_checkup keeps sending until v2 is approved", () => {
     expect(AFTERCARE_CHECKUP_TEMPLATE).toMatchObject({
-      name: "aftercare_checkup",
+      name: "aftercare_checkup_v2",
       env: "WHATSAPP_TEMPLATE_AFTERCARE_CHECKUP",
       category: "UTILITY",
       language: "en",
       text: [
         "Hi {{1}}, your {{2}} from order {{3}} is due for its yearly re-adjustment, which keeps it fitted to you.",
-        "A re-adjustment is a paid visit: {{4}}, paid when you book. Use the button below to pick a time, or message our team on WhatsApp at {{5}}.",
+        "A re-adjustment is a paid visit: {{4}}, paid in person at your visit. Nothing is charged when you book. Use the button below to pick a time, or message our team on WhatsApp at {{5}}.",
         "To stop these reminders, turn them off in your Mpillow account, or tell our team.",
       ].join("\n\n"),
       example: ["Ivan", "Premium Mpillow", "#1042", "S$30", "+65 8780 5311"],
@@ -51,6 +51,10 @@ describe.each(AFTERCARE_WA_TEMPLATES.map((t) => [t.name, t] as const))("%s follo
   it("takes five body params, one sample each", () => {
     expect(templateParamCount(t.text)).toBe(5);
     expect(t.example).toHaveLength(5);
+  });
+
+  it("keeps the body within Meta's 1,024 characters", () => {
+    expect(t.text.length).toBeLessThanOrEqual(1024);
   });
 
   it("starts and ends with fixed text, with no two variables side by side", () => {

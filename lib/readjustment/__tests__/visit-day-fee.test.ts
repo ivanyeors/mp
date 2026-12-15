@@ -72,6 +72,12 @@ describe("visitDayFeeByEvent: the fee a customer cancelling now would not get ba
     expect(await feeAt(VISIT_DAY_MORNING)).toBeNull();
   });
 
+  it("is nothing for a booking whose fee is due in person at the visit, since nothing was paid online", async () => {
+    db.readjustment_bookings = [booking({ fee_amount: 30, fee_order_id: null })];
+    expect(await feeAt(VISIT_DAY_MORNING)).toBeNull();
+    expect(await feeAt(JUST_AFTER_SGT_MIDNIGHT)).toBeNull();
+  });
+
   it("is what is left of the fee, and nothing once it is refunded", async () => {
     db.orders = [order({ status: "partially_refunded", amount_refunded: 12.7 })];
     expect(await feeAt(VISIT_DAY_MORNING)).toMatchObject({ amount: 20 });

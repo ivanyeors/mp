@@ -29,13 +29,13 @@ export const AFTERCARE_REVIEW_TEMPLATE: AftercareTemplateDef = {
 };
 
 export const AFTERCARE_CHECKUP_TEMPLATE: AftercareTemplateDef = {
-  name: "aftercare_checkup",
+  name: "aftercare_checkup_v2",
   env: "WHATSAPP_TEMPLATE_AFTERCARE_CHECKUP",
   category: "UTILITY",
   language: "en",
   text:
     "Hi {{1}}, your {{2}} from order {{3}} is due for its yearly re-adjustment, which keeps it fitted to you.\n\n" +
-    "A re-adjustment is a paid visit: {{4}}, paid when you book. Use the button below to pick a time, or message our team on WhatsApp at {{5}}.\n\n" +
+    "A re-adjustment is a paid visit: {{4}}, paid in person at your visit. Nothing is charged when you book. Use the button below to pick a time, or message our team on WhatsApp at {{5}}.\n\n" +
     "To stop these reminders, turn them off in your Mpillow account, or tell our team.",
   example: ["Ivan", "Premium Mpillow", "#1042", "S$30", "+65 8780 5311"],
   urlButton: {

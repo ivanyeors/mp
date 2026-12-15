@@ -93,7 +93,7 @@ export function bookingNotes(
   payment:
     | { kind: "complimentary" }
     | { kind: "no_fee" }
-    | { kind: "paid"; amount: number; orderNumber: string | null },
+    | { kind: "fee_due"; amount: number },
 ): string[] {
   const lines =
     target.kind === "platform"
@@ -113,7 +113,7 @@ export function bookingNotes(
       ? "Complimentary visit"
       : payment.kind === "no_fee"
         ? "No fee (re-adjustment fee is $0)"
-        : `Paid SGD ${payment.amount.toFixed(2)}${payment.orderNumber ? ` · Order #${payment.orderNumber}` : ""}`,
+        : `Fee SGD ${payment.amount.toFixed(2)}, to be paid in person at the visit`,
   );
   return lines;
 }
