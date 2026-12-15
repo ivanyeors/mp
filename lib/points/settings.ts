@@ -9,6 +9,7 @@ export const POINTS_SETTING_KEYS = {
   maxShare: "points_max_share",
   claimBonus: "points_claim_bonus",
   claimBonusMonths: "points_claim_bonus_months",
+  namePillow: "points_name_pillow",
   milestones: "points_milestones",
 } as const;
 
@@ -20,6 +21,7 @@ export interface PointsSettings {
   maxShare: number;
   claimBonus: number;
   claimBonusMonths: number;
+  namePillow: number;
   milestones: PointsMilestone[];
 }
 
@@ -31,6 +33,7 @@ export const POINTS_DEFAULTS: PointsSettings = {
   maxShare: 0.5,
   claimBonus: 1000,
   claimBonusMonths: 3,
+  namePillow: 10,
   milestones: [],
 };
 
@@ -50,6 +53,7 @@ export function pointsSettingsFromRows(rows: readonly { key: string; value: stri
     maxShare: num(get(POINTS_SETTING_KEYS.maxShare), (n) => n >= 0 && n <= 1, POINTS_DEFAULTS.maxShare),
     claimBonus: num(get(POINTS_SETTING_KEYS.claimBonus), (n) => Number.isInteger(n) && n >= 0, POINTS_DEFAULTS.claimBonus),
     claimBonusMonths: num(get(POINTS_SETTING_KEYS.claimBonusMonths), (n) => Number.isInteger(n) && n >= 0, POINTS_DEFAULTS.claimBonusMonths),
+    namePillow: num(get(POINTS_SETTING_KEYS.namePillow), (n) => Number.isInteger(n) && n >= 0 && n <= 999_999, POINTS_DEFAULTS.namePillow),
     milestones: parseMilestones(get(POINTS_SETTING_KEYS.milestones)),
   };
 }
@@ -77,6 +81,7 @@ export const PointsSettingsSchema = z
     maxShare: z.number().gt(0, "Above 0%.").max(1, "At most 100%."),
     claimBonus: z.number().int().min(0).max(100000).refine((n) => n % 100 === 0, "Use whole dollars: a multiple of 100."),
     claimBonusMonths: z.number().int().min(1, "At least 1 month.").max(24, "At most 24 months."),
+    namePillow: z.number().int("Whole points.").min(0, "At least 0.").max(1000, "At most 1,000 points (S$10)."),
     milestones: z
       .array(
         z.object({
@@ -103,6 +108,7 @@ export function pointsSettingsToRows(s: PointsSettings): { upsert: { key: string
     { key: POINTS_SETTING_KEYS.maxShare, value: String(s.maxShare) },
     { key: POINTS_SETTING_KEYS.claimBonus, value: String(s.claimBonus) },
     { key: POINTS_SETTING_KEYS.claimBonusMonths, value: String(s.claimBonusMonths) },
+    { key: POINTS_SETTING_KEYS.namePillow, value: String(s.namePillow) },
     { key: POINTS_SETTING_KEYS.milestones, value: formatMilestones(s.milestones) },
   ];
   if (s.launchAt) upsert.push({ key: POINTS_SETTING_KEYS.launchAt, value: new Date(s.launchAt).toISOString() });
