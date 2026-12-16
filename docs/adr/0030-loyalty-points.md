@@ -2,7 +2,9 @@
 
 Status: Accepted (PRD `loyalty-points`, 2026-10-21). Amended by [ADR 0065](0065-sleepers.md)
 (2026-12-15): a new kind, `pillow_named`, paid once per unit on the Customer's first Save of *Who
-is this for?* in their account; it does not count toward the Milestone bonus (t).
+is this for?* in their account; it does not count toward the Milestone bonus (t). Amended by
+[ADR 0066](0066-in-person-customisation-paid-at-the-counter.md) (2026-12-16): points may be spent
+on an in-person customisation's Order, on its pay page after sign-in, never by *Pay in-store*.
 
 Customers buy a pillow every two to four years and accessories in between. The Shopify migration
 needed a reason to sign in, and the Welcome-back voucher (ADR 0029 (g)) gave one only at the
@@ -41,7 +43,8 @@ The owner's decisions of 2026-10-21, as the PRD lists them:
    No tiers, no catalogue, no cashing out, transferring or buying.
 2. They are earned on purchases, plus a one-time Claim bonus for Migrated customers.
 3. The earn rate is ~~3~~ 1 point per S$1 (amended 2026-11-08, below).
-4. They are spent on shop orders only. Results earn but cannot take them.
+4. They are spent on shop orders only. Results earn but cannot take them. *Amended by ADR 0066
+   (2026-12-16): an in-person customisation's Order may take them on its pay page.*
 5. GST does not count.
 6. Only Orders paid from launch earn.
 7. Points used are never refunded; a partial return treats them as spent on what was kept.
