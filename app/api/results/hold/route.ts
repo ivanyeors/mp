@@ -1058,7 +1058,7 @@ export async function POST(req: Request) {
   }
 
   const typedCustomerId = await customerForCustomisation(admin, typedCustomer, input.marketingEmail === true);
-  if (onStaffDevice && !input.deferred && typedCustomerId) {
+  if (onStaffDevice && row.source === "online_purchase" && typedCustomerId) {
     customerId = typedCustomerId;
     const heldIds = paired && companion?.ok ? [resultId, paired.responseId] : [resultId];
     const { error: buyerErr } = await admin
