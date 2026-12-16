@@ -239,6 +239,7 @@ const UpsertSchema = z.object({
   configurator: z.enum(["full", "basic"]).optional(),
   token: z.string().uuid().nullish(),
   assistCode: z.string().min(1).max(32).optional(),
+  autosave: z.literal(true).optional(),
 });
 
 export async function GET(req: Request) {
@@ -258,6 +259,20 @@ export async function GET(req: Request) {
     },
   });
 }
+
+function canonical(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(canonical);
+  if (value && typeof value === "object") {
+    return Object.fromEntries(
+      Object.entries(value as Record<string, unknown>)
+        .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+        .map(([k, v]) => [k, canonical(v)]),
+    );
+  }
+  return value;
+}
+
+const sameAnswers = (a: unknown, b: unknown) => JSON.stringify(canonical(a)) === JSON.stringify(canonical(b));
 
 export async function POST(req: Request) {
   const body = await req.json().catch(() => null);
@@ -349,6 +364,30 @@ export async function POST(req: Request) {
       staffPermissions: ["results"],
     });
     if (!access.ok) return access.response;
+    if (parsed.data.autosave && existing.status != null) {
+      return NextResponse.json(
+        {
+          error: "This customisation was already submitted, so the configurator can't save to it. Start a new customisation.",
+          ...(existing.order_id ? { orderId: existing.order_id } : {}),
+        },
+        { status: 409 },
+      );
+    }
+    if (
+      existing.status === "awaiting_payment" &&
+      (persistContact ||
+        parsed.data.draftEmail ||
+        typeof parsed.data.isFinal === "boolean" ||
+        !sameAnswers(row.data, storedData ?? {}))
+    ) {
+      return NextResponse.json(
+        {
+          error: "This customisation has an order waiting for payment, so its answers can't change. Open the order, or start a new customisation.",
+          orderId: existing.order_id,
+        },
+        { status: 409 },
+      );
+    }
   } else if (
     (await rateLimitExceeded({
       bucket: "mp-config-create",

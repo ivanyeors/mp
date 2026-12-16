@@ -193,7 +193,9 @@ export function reanchorPairedHandoff(
   const choice = handoff.choice?.bolster
     ? { ...handoff.choice, bolster: { ...handoff.choice.bolster, responseId: companionId } }
     : handoff.choice;
-  return { ...handoff, anchorId, companionId, ...(choice ? { choice } : {}) };
+  const moved: PairedHandoff = { ...handoff, anchorId, companionId, ...(choice ? { choice } : {}) };
+  delete moved.bolster;
+  return moved;
 }
 
 export function pairedHoldBody(

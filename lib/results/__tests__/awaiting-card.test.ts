@@ -31,9 +31,13 @@ describe("configuratorKeepsResult", () => {
   it("keeps a Result the shopper backed out of paying, so Proceed reuses it", () => {
     expect(configuratorKeepsResult({ is_final: true, awaiting_card: true })).toBe(true);
   });
+  it("keeps a Result paid at the counter whose Order waits for payment, so Pay again opens that Order", () => {
+    expect(configuratorKeepsResult({ is_final: true, awaiting_card: false, awaiting_payment: true })).toBe(true);
+  });
   it("starts fresh after a submitted Result", () => {
     expect(configuratorKeepsResult({ is_final: true, awaiting_card: false })).toBe(false);
     expect(configuratorKeepsResult({ is_final: true })).toBe(false);
+    expect(configuratorKeepsResult({ is_final: true, awaiting_payment: false })).toBe(false);
   });
 });
 

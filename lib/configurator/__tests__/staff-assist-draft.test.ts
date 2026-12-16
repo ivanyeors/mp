@@ -138,7 +138,8 @@ describe("the Paired build hand-off carries the Mbolster's Staff session", () =>
   it("across the trip to the Mpillow page and back", () => {
     const parsed = parsePairedHandoff(stored(handoff));
     expect(parsed?.bolster).toEqual(handoff.bolster);
-    expect(reanchorPairedHandoff(parsed!, "a2", () => "c2").bolster).toEqual(handoff.bolster);
+    expect(reanchorPairedHandoff(parsed!, parsed!.anchorId, () => "c2").bolster).toEqual(handoff.bolster);
+    expect(reanchorPairedHandoff(parsed!, "a2", () => "c2").bolster).toBeUndefined();
   });
 
   it("drops a broken session and keeps step 2's other answers", () => {

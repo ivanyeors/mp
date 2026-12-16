@@ -96,3 +96,9 @@ export async function getLocation(id: string): Promise<ResolvedLocation | null> 
 
   return data ? toResolvedLocation(data as LocationRow) : null;
 }
+
+export async function readCollectStudios(): Promise<{ id: string; name: string; address: string }[]> {
+  return (await getLocations({ type: "own" }))
+    .filter((l) => l.address?.trim())
+    .map(({ id, name, address }) => ({ id, name, address: address ?? "" }));
+}

@@ -66,6 +66,26 @@ export async function saveConfigUpload(opts: {
   return mapRow(data);
 }
 
+export async function sessionWaitsForPayment(sessionId: string): Promise<boolean> {
+  const { data, error } = await supabaseAdmin()
+    .from("mp_config_responses")
+    .select("status")
+    .eq("id", sessionId)
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  return data?.status === "awaiting_payment";
+}
+
+export async function configUploadSession(id: string): Promise<string | null> {
+  const { data, error } = await supabaseAdmin()
+    .from("config_upload")
+    .select("session_id")
+    .eq("id", id)
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  return typeof data?.session_id === "string" ? data.session_id : null;
+}
+
 export async function listConfigUploads(sessionId: string): Promise<ConfigUpload[]> {
   const admin = supabaseAdmin();
   const { data, error } = await admin

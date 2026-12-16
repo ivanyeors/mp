@@ -3,15 +3,23 @@ import { z } from "zod";
 import { getAdminContext } from "@/lib/auth/admin";
 import {
   assertUploadAllowed,
+  configUploadSession,
   deleteConfigUpload,
   listConfigUploads,
   saveConfigUpload,
+  sessionWaitsForPayment,
   UploadRefusedError,
 } from "@/lib/config-upload";
 
 export const runtime = "nodejs";
 
 const uuid = z.string().uuid();
+
+const waitingForPayment = () =>
+  NextResponse.json(
+    { error: "This customisation has an order waiting for payment, so its photos can't change. Start a new customisation." },
+    { status: 409 },
+  );
 
 function unauthorized() {
   return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -35,6 +43,7 @@ export async function POST(req: Request) {
   if (!(file instanceof File)) return NextResponse.json({ error: "Missing file" }, { status: 400 });
 
   try {
+    if (await sessionWaitsForPayment(parsed.data)) return waitingForPayment();
     const existing = await listConfigUploads(parsed.data);
     assertUploadAllowed(existing.length, file.size, file.type);
     const bytes = Buffer.from(await file.arrayBuffer());
@@ -52,6 +61,8 @@ export async function DELETE(req: Request) {
   if (!(await getAdminContext())) return unauthorized();
   const parsed = uuid.safeParse(new URL(req.url).searchParams.get("id") ?? "");
   if (!parsed.success) return NextResponse.json({ error: "Invalid id" }, { status: 400 });
+  const sessionId = await configUploadSession(parsed.data);
+  if (sessionId && (await sessionWaitsForPayment(sessionId))) return waitingForPayment();
   await deleteConfigUpload(parsed.data);
   return NextResponse.json({ ok: true });
 }

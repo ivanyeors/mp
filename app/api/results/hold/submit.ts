@@ -76,7 +76,7 @@ import {
 } from "@/lib/configurator/pre-order-persist";
 import { getAdminContext, requireAdmin } from "@/lib/auth/admin";
 import { getPublicOrigin } from "@/lib/site-url";
-import { savedWithoutCard } from "@/lib/results/awaiting-card";
+import { isAwaitingCard, savedWithoutCard } from "@/lib/results/awaiting-card";
 import { MIN_CHARGE } from "@/lib/staff-orders/shared";
 import { errorTextWithoutStripeRequestId } from "@/lib/stripe/error-text";
 import {
@@ -311,6 +311,12 @@ export async function submitResult(
   if (mode === "in_person" && (assisted?.source === "staff_assisted" || assisted?.attribution_source === "assist")) {
     return NextResponse.json(
       { error: "An Assisted or Partner-assisted customisation is paid its own way, not at the counter." },
+      { status: 409 },
+    );
+  }
+  if (mode === "in_person" && assisted && isAwaitingCard(assisted)) {
+    return NextResponse.json(
+      { error: "A card hold was started for this customisation. Wait for it, or cancel it first." },
       { status: 409 },
     );
   }

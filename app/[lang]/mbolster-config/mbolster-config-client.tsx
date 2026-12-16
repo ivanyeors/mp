@@ -7,7 +7,7 @@ import {
   MbolsterLearnMoreSheet,
   MbolsterLearnMoreSlideIn,
 } from "@/components/slide-in-pages/mbolster-learn-more-slide-in";
-import { ArrowLeft, ArrowRight, Clock, Info, ShieldCheck, Smartphone, Truck, UserCheck, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, Clock, Info, ShieldCheck, Truck, UserCheck, X } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 
@@ -33,6 +33,7 @@ import { LOGO_SRC } from "@/lib/brand-logo";
 import { RetroGrid } from "@/components/ui/shadcn-io/retro-grid";
 import { DotPattern } from "@/components/ui/shadcn-io/dot-pattern";
 import { useIsMobile } from "@/hooks/use-mobile";
+import { useReloadOnBackCache } from "@/hooks/use-reload-on-back-cache";
 import {
   ConfiguratorExitDialog,
   ConfiguratorMobileCloseBar,
@@ -50,11 +51,25 @@ import {
   isHoldCancelledQuery,
   readHoldCancelDraft,
   shouldRestorePreview,
+  type SessionCheck,
   stripHoldCancelledFromSearch,
   writeHoldCancelDraft,
 } from "@/lib/configurator/hold-cancel-restore";
 import { configuratorKeepsResult } from "@/lib/results/awaiting-card";
-import { CardHandoverDialog, type CardHandover } from "@/components/results/card-handover-dialog";
+import { CounterPayDialog } from "@/components/results/counter-pay-dialog";
+import { WaitingOrderPanel } from "@/components/results/waiting-order-panel";
+import { newResponseId } from "@/lib/mp-config/flow-variant";
+import { FulfilmentChoice } from "@/components/configurator/fulfilment-choice";
+import {
+  DEFAULT_FULFILMENT,
+  counterShippingAmount,
+  paysAtTheCounter,
+  requestCounterPay,
+  shippedMethodsOnly,
+  type CounterPay,
+  type Fulfilment,
+  type Studio,
+} from "@/lib/configurator/counter-pay";
 import { BuyerEmailNote } from "@/components/configurator/review-card";
 import {
   buildFieldErrorMap,
@@ -297,18 +312,22 @@ const FAQ_VIEW_ALL: Record<Locale, string> = {
 export function MbolsterConfigClient({
   info,
   staffAssist = false,
+  canTakePayment = false,
   partner = null,
   servicePrices = null,
   measuredByStaff = false,
   discoverySourceOptions,
   heightEngineLimit,
+  studios = [],
 }: {
   info: MbolsterConfigInfo;
+  studios?: Studio[];
   discoverySourceOptions: DiscoverySourceChoice[];
   heightEngineLimit?: CmLimit;
   servicePrices?: ServiceFees | null;
   measuredByStaff?: boolean;
   staffAssist?: boolean;
+  canTakePayment?: boolean;
   partner?: {
     code: string;
     name: string;
@@ -323,6 +342,7 @@ export function MbolsterConfigClient({
   const homeHref = withLocale("/", locale);
   const to = (href: string) => withLocale(href, locale);
   const isMobile = useIsMobile();
+  useReloadOnBackCache();
   const [compartmentSlot, setCompartmentSlot] = React.useState<HTMLElement | null>(null);
   const [mobileActionsSlot, setMobileActionsSlot] = React.useState<HTMLDivElement | null>(null);
   const [exitDialogOpen, setExitDialogOpen] = React.useState(false);
@@ -375,56 +395,76 @@ export function MbolsterConfigClient({
   } = useSavedShippingPrefill(setHoldEmail, setHoldAddress);
   const [shippingMethods, setShippingMethods] = React.useState<HoldShippingMethods>({ country: "", rows: [] });
   const [selectedShippingId, setSelectedShippingId] = React.useState("");
+  const paysAtCounter =
+    !paired && paysAtTheCounter({ staff: staffAssist, takesPayment: canTakePayment, reopened: false, assistLink: false, partner: partnerAssisted });
+  const [fulfilment, setFulfilment] = React.useState<Fulfilment>(DEFAULT_FULFILMENT);
+  const [studioId, setStudioId] = React.useState<string | null>(studios[0]?.id ?? null);
+  const collecting = paysAtCounter && fulfilment === "self_collect";
   const {
     options: shippingOptions,
     selected: selectedShippingOption,
     loading: shippingLoading,
   } = useHoldShippingQuote({
-    methods: shippingMethods,
+    methods: paysAtCounter ? shippedMethodsOnly(shippingMethods) : shippingMethods,
     address: holdAddress,
     parcelTypes: SHIPS_AS_MBOLSTER,
     selectedId: selectedShippingId,
     onSelect: setSelectedShippingId,
   });
-  const selfCollect = isSelfCollectMethod(selectedShippingOption?.method);
+  const selfCollect = collecting || isSelfCollectMethod(selectedShippingOption?.method);
   const shippingStatus = selectedShippingOption?.status;
   const [holdSubmitting, setHoldSubmitting] = React.useState(false);
-  const [cardHandover, setCardHandover] = React.useState<CardHandover | null>(null);
+  const [counterPay, setCounterPay] = React.useState<CounterPay | null>(null);
+  const [waitingOrderId, setWaitingOrderId] = React.useState<string | null>(null);
   const [routeBusy, setRouteBusy] = React.useState(false);
   const [configSessionId, setConfigSessionId] = React.useState<string | null>(null);
+  const [sessionCheck, setSessionCheck] = React.useState<SessionCheck | null>(null);
+  const sessionCheckedRef = React.useRef(false);
+  const restoreDecidedRef = React.useRef(false);
   React.useEffect(() => {
+    if (pairedHandoffOnPage()) {
+      sessionCheckedRef.current = true;
+      return;
+    }
     let id: string | null = null;
     let token: string | null = null;
     try {
       id = window.localStorage.getItem(CONFIG_SESSION_KEY);
       token = window.localStorage.getItem(CONFIG_TOKEN_KEY);
     } catch {}
-    setConfigSessionId(id);
-    if (!id) return;
-    const held = id;
-    const forget = () => {
+    const resolved = (check: SessionCheck) => {
+      sessionCheckedRef.current = true;
+      setSessionCheck(check);
+    };
+    const startFresh = (previous: string | null) => {
+      const fresh = newResponseId();
       try {
-        window.localStorage.removeItem(CONFIG_SESSION_KEY);
+        window.localStorage.setItem(CONFIG_SESSION_KEY, fresh);
         window.localStorage.removeItem(CONFIG_TOKEN_KEY);
       } catch {}
-      setConfigSessionId((current) => (current === held ? null : current));
+      setConfigSessionId((current) => (current === previous ? fresh : current));
+      resolved({ id: fresh, kept: previous == null });
     };
+    if (!id) return startFresh(null);
+    setConfigSessionId(id);
+    const held = id;
     const qs = token ? `?token=${encodeURIComponent(token)}` : "";
     fetch(`/api/mp-config/responses/${encodeURIComponent(held)}${qs}`, { cache: "no-store" })
       .then(async (res) => {
-        if (res.status === 401 || res.status === 403) return forget();
-        if (!res.ok) return;
+        if (res.status === 404) return resolved({ id: held, kept: true });
+        if (!res.ok) return startFresh(held);
         const payload = await res.json().catch(() => null);
-        if (!configuratorKeepsResult(payload?.response ?? {})) forget();
+        if (!configuratorKeepsResult(payload?.response ?? {})) return startFresh(held);
+        const waiting = payload?.response?.awaiting_payment === true && typeof payload.response.waiting_order_id === "string";
+        if (waiting) setWaitingOrderId(payload.response.waiting_order_id);
+        resolved({ id: held, kept: !waiting });
       })
-      .catch(() => {});
+      .catch(() => startFresh(held));
   }, []);
   const ensureConfigSessionId = React.useCallback(() => {
     if (configSessionId) return configSessionId;
     if (typeof window === "undefined") return null;
-    const id = window.crypto?.randomUUID
-      ? window.crypto.randomUUID()
-      : `${Date.now()}-${Math.random()}`;
+    const id = newResponseId();
     try {
       window.localStorage.setItem(CONFIG_SESSION_KEY, id);
     } catch {}
@@ -544,8 +584,10 @@ export function MbolsterConfigClient({
   }, [measuredByStaff, servicePrices]);
 
   React.useEffect(() => {
+    if (restoreDecidedRef.current) return;
     const handoff = pairedHandoffOnPage();
     if (handoff) {
+      restoreDecidedRef.current = true;
       const heightUnit = (handoff.bolster?.heightUnit as HeightUnit | undefined) ?? "in";
       const heightCm = handoff.bolster?.heightCm ?? "";
       const { choice, ...open } = handoff;
@@ -562,7 +604,26 @@ export function MbolsterConfigClient({
       if (handoff.bolster?.addonIds) setSelectedAddons(new Set(handoff.bolster.addonIds));
       return;
     }
-    let hydratedStep: Step | null = null;
+    const holdCancelled = isHoldCancelledQuery(window.location.search);
+    if (!holdCancelled && !sessionCheck) return;
+    restoreDecidedRef.current = true;
+    const check = sessionCheck ?? { id: null, kept: false };
+    const draft = readHoldCancelDraft(window.localStorage, "mbolster");
+    let savedStep: Step | null = null;
+    try {
+      const raw = window.localStorage.getItem(STORAGE_KEY) ?? window.localStorage.getItem("mbolster_config_v3");
+      savedStep = raw ? normalizeStep((JSON.parse(raw) as Partial<State> | null)?.step) : null;
+    } catch {}
+    const restores = shouldRestorePreview({ holdCancelled, draftStep: draft?.step, draftResponseId: draft?.responseId, session: check });
+    if (!holdCancelled && !restores && (!check.kept || draft != null || savedStep === "preview")) {
+      try {
+        clearHoldCancelDraft(window.localStorage, "mbolster");
+        window.localStorage.removeItem(STORAGE_KEY);
+        window.localStorage.removeItem("mbolster_config_v3");
+        clearPairedHandoff(window.sessionStorage);
+      } catch {}
+      return;
+    }
     try {
       const raw =
         window.localStorage.getItem(STORAGE_KEY) ??
@@ -573,7 +634,6 @@ export function MbolsterConfigClient({
           const step = normalizeStep(parsed.step);
           const heightUnit = (parsed.heightUnit as HeightUnit) ?? "in";
           const heightCm = typeof parsed.heightCm === "string" ? parsed.heightCm : "";
-          hydratedStep = step;
           setState((prev) => ({
             ...prev,
             step: step ?? prev.step,
@@ -586,10 +646,7 @@ export function MbolsterConfigClient({
       }
     } catch {}
 
-    const holdCancelled = isHoldCancelledQuery(window.location.search);
-    const draft = readHoldCancelDraft(window.localStorage, "mbolster");
-    const draftStep = draft?.step ?? (hydratedStep === "preview" ? "preview" : null);
-    if (shouldRestorePreview({ holdCancelled, draftStep })) {
+    if (restores) {
       if (draft) {
         setState((s) => ({
           ...s,
@@ -633,10 +690,11 @@ export function MbolsterConfigClient({
         `${window.location.pathname}${stripHoldCancelledFromSearch(window.location.search)}`,
       );
     }
-  }, []);
+    // ponytail: runs once, when the mount check has decided whether this device keeps its Result
+  }, [sessionCheck]);
 
   React.useEffect(() => {
-    if (pairedHandoffOnPage()) return;
+    if (pairedHandoffOnPage() || !restoreDecidedRef.current) return;
     try {
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
     } catch {}
@@ -761,12 +819,16 @@ export function MbolsterConfigClient({
       notes: holdNotes,
       code: checkoutCode,
     }),
-    {
-      key: "recipient",
-      touched: isNonEmptyString(holdAddress.recipient),
-      valid: isNonEmptyString(holdAddress.recipient),
-      message: "Recipient is required",
-    },
+    ...(collecting
+      ? []
+      : [
+          {
+            key: "recipient",
+            touched: isNonEmptyString(holdAddress.recipient),
+            valid: isNonEmptyString(holdAddress.recipient),
+            message: "Recipient is required",
+          },
+        ]),
     ...(selfCollect
       ? []
       : [
@@ -789,7 +851,7 @@ export function MbolsterConfigClient({
             message: "Postal code is required",
           },
         ]),
-    holdShippingCheck(shippingStatus),
+    ...(collecting ? [] : [holdShippingCheck(shippingStatus)]),
   ], [
     checkoutCode,
     selectedCase,
@@ -805,6 +867,7 @@ export function MbolsterConfigClient({
     holdAddress.country,
     shippingStatus,
     selfCollect,
+    collecting,
   ]);
 
   const pairedFields = React.useMemo(
@@ -1160,7 +1223,11 @@ export function MbolsterConfigClient({
     router.push(to(pairedDetailsPath(paired.configPath)));
   };
 
-  const handleAuthorizeHold = React.useCallback(async (opts?: { handover?: boolean }) => {
+  const handleAuthorizeHold = React.useCallback(async () => {
+    if (!sessionCheckedRef.current) {
+      toast.message("Still checking this device's customisation. Try again in a moment.");
+      return;
+    }
     if (!suggestedLength) {
       toast.error("Missing length recommendation");
       return;
@@ -1182,48 +1249,63 @@ export function MbolsterConfigClient({
       flagPreviewErrors(errors);
       return;
     }
-    if (staffAssist && !confirmSaveWithBolsterFit(assistBolsterFit, "Hold")) return;
+    if (staffAssist && !confirmSaveWithBolsterFit(assistBolsterFit, paysAtCounter ? "Pay" : "Hold")) return;
+    if (paysAtCounter && fulfilment === "self_collect" && !studioId) {
+      toast.error("No studio to collect from. Choose Ship to an address.");
+      return;
+    }
 
     setHoldSubmitting(true);
+    const sessionId = paysAtCounter ? ensureConfigSessionId() : configSessionId;
     try {
+      const holdBody: Record<string, unknown> = {
+      ...(sessionId ? { responseId: sessionId, token: storedConfigToken() } : {}),
+      email: holdEmail.trim(),
+      marketingEmail: !paired && marketingEmail,
+      phone: holdPhone.trim(),
+      discoverySource,
+      discoverySourceOther:
+        discoverySource === "other" ? discoverySourceOther.trim() : undefined,
+      code: checkoutCodeToSend(checkoutCode, codeStatus),
+      ...(partner ? { partnerAssistCode: partner.code } : {}),
+      productType: "bolster",
+      suggestedLength,
+      measurements: {
+        height_cm: heightNum,
+        sleep_position: state.sleepPosition,
+        ...(holdNotes.trim() ? { notes: holdNotes.trim() } : {}),
+      },
+      preferenceLines: [
+        { item_id: selectedCase!, quantity: 1, category: "case" },
+      ],
+      addonLines: [...selectedAddons].map((item_id) => ({ item_id, quantity: 1 })),
+      ...(staffAssist && assistPlacements.length > 0
+        ? {
+            assistFilling: {
+              placements: bolsterPlacementsToRows(assistPlacements),
+              templateId: sessionFillingTemplateId,
+            },
+          }
+        : {}),
+      shippingMethodId: selectedShippingId,
+      shippingAddress: holdAddress,
+      cancelPath: "/mbolster-config",
+      ...(journeyRecord ? { recommendationRecord: journeyRecord } : {}),
+      };
+      if (paysAtCounter) {
+        const made = await requestCounterPay(holdBody, { fulfilment, studioId }, shopRecommendation?.variant?.currency ?? "SGD");
+        if ("waitingOrderId" in made) {
+          window.location.href = withLocale(`/settings/orders/${made.waitingOrderId}`, locale);
+          return;
+        }
+        setCounterPay(made.pay);
+        setHoldSubmitting(false);
+        return;
+      }
       const res = await fetch("/api/results/hold", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          ...(configSessionId ? { responseId: configSessionId, token: storedConfigToken() } : {}),
-          email: holdEmail.trim(),
-          marketingEmail: !paired && marketingEmail,
-          phone: holdPhone.trim(),
-          discoverySource,
-          discoverySourceOther:
-            discoverySource === "other" ? discoverySourceOther.trim() : undefined,
-          code: checkoutCodeToSend(checkoutCode, codeStatus),
-          ...(partner ? { partnerAssistCode: partner.code } : {}),
-          productType: "bolster",
-          suggestedLength,
-          measurements: {
-            height_cm: heightNum,
-            sleep_position: state.sleepPosition,
-            ...(holdNotes.trim() ? { notes: holdNotes.trim() } : {}),
-          },
-          preferenceLines: [
-            { item_id: selectedCase!, quantity: 1, category: "case" },
-          ],
-          addonLines: [...selectedAddons].map((item_id) => ({ item_id, quantity: 1 })),
-          ...(staffAssist && assistPlacements.length > 0
-            ? {
-                assistFilling: {
-                  placements: bolsterPlacementsToRows(assistPlacements),
-                  templateId: sessionFillingTemplateId,
-                },
-              }
-            : {}),
-          shippingMethodId: selectedShippingId,
-          shippingAddress: holdAddress,
-          cancelPath: "/mbolster-config",
-          ...(journeyRecord ? { recommendationRecord: journeyRecord } : {}),
-          ...(opts?.handover ? { handover: true } : {}),
-        }),
+        body: JSON.stringify(holdBody),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
@@ -1235,21 +1317,6 @@ export function MbolsterConfigClient({
         if (typeof data.resultId === "string") window.localStorage.setItem(CONFIG_SESSION_KEY, data.resultId);
         if (typeof data.accessToken === "string") window.localStorage.setItem(CONFIG_TOKEN_KEY, data.accessToken);
       } catch {}
-      if (opts?.handover) {
-        if (typeof data.cardRequestUrl !== "string") throw new Error("Missing card request link");
-        setCardHandover({
-          resultId: String(data.resultId),
-          token: String(data.accessToken),
-          url: data.cardRequestUrl,
-          email: holdEmail.trim() || null,
-          amountLabel:
-            typeof data.authorizedAmount === "number"
-              ? `${data.currency ?? "SGD"} ${data.authorizedAmount.toFixed(2)}`
-              : null,
-        });
-        setHoldSubmitting(false);
-        return;
-      }
       trackGaEventThen(
         {
           name: "generate_lead",
@@ -1291,6 +1358,12 @@ export function MbolsterConfigClient({
     sessionFillingTemplateId,
     partner,
     configSessionId,
+    ensureConfigSessionId,
+    paysAtCounter,
+    fulfilment,
+    studioId,
+    locale,
+    shopRecommendation?.variant?.currency,
   ]);
 
   const flowRouteBlocksHold = (() => {
@@ -1299,6 +1372,20 @@ export function MbolsterConfigClient({
     );
     return Boolean(r && isFlowRoutePending(r));
   })();
+
+  const waitingPanel = (
+    <WaitingOrderPanel
+      orderHref={waitingOrderId ? withLocale(`/settings/orders/${waitingOrderId}`, locale) : null}
+      onStartNew={() => {
+        try {
+          window.localStorage.removeItem(CONFIG_SESSION_KEY);
+          window.localStorage.removeItem(CONFIG_TOKEN_KEY);
+          clearHoldCancelDraft(window.localStorage, "mbolster");
+        } catch {}
+        window.location.assign(window.location.pathname);
+      }}
+    />
+  );
 
   if (state.step === "preview") {
     const backFromPreview = paired ? () => setState((s) => ({ ...s, step: "height" })) : goBack;
@@ -1317,7 +1404,13 @@ export function MbolsterConfigClient({
           composedBuildable: shopRecommendation.composed_buildable ?? 0,
         }).isPreOrder
       : false;
-    const holdCta = holdSubmitting ? "Redirecting…" : holdCtaLabel(preOrder);
+    const holdCta = holdSubmitting
+      ? paysAtCounter
+        ? "Making the order…"
+        : "Redirecting…"
+      : paysAtCounter
+        ? "Pay"
+        : holdCtaLabel(preOrder);
     const waitingCopy = preOrder ? preOrderWaitingCopy(locale) : null;
     const goodsSubtotal = shopBasePrice + addonTotal;
     const bolsterBallpark = serviceLines ? goodsSubtotal + sumServiceLines(serviceLines) : null;
@@ -1327,9 +1420,10 @@ export function MbolsterConfigClient({
         : { flow: "customisation", build: { product_type: "bolster", length: suggestedLength }, goods: goodsSubtotal };
     const codeDiscount = paired ? 0 : checkoutCodeDiscount(codeStatus);
     const codeFreeShipping = !paired && checkoutCodeFreeShipping(codeStatus);
-    const shippingAmount = paired
+    const shippedAmount = paired
       ? null
       : holdShippingAmount(selectedShippingOption, goodsSubtotal, codeFreeShipping);
+    const shippingAmount = paysAtCounter ? counterShippingAmount(fulfilment, shippedAmount) : shippedAmount;
     const oneTotal =
       bolsterBallpark == null
         ? null
@@ -1352,7 +1446,9 @@ export function MbolsterConfigClient({
         <p className="text-sm leading-relaxed text-muted-foreground">
           {paired
             ? "Choose a case and any add-ons. It ships with your Mpillow, on the same card authorisation. Your details and a review of both come next, before you pay."
-            : "Choose a case, optional add-ons, then authorize payment. You are not charged until you accept the final build."}
+            : paysAtCounter
+              ? "Choose a case, optional add-ons and how the customer gets it, then press Pay. The customer pays the full price on their own phone."
+              : "Choose a case, optional add-ons, then authorize payment. You are not charged until you accept the final build."}
         </p>
       </div>
     );
@@ -1371,6 +1467,7 @@ export function MbolsterConfigClient({
           className="pointer-events-none absolute left-0 top-0 z-30 h-4 w-full"
           aria-hidden
         />
+        {waitingPanel}
         <ConfiguratorExitDialog
           open={exitDialogOpen}
           onOpenChange={setExitDialogOpen}
@@ -1768,6 +1865,16 @@ export function MbolsterConfigClient({
               </BuyFlowSection>
 
               <BuyFlowSection id="delivery" lead="Delivery." rest="Where should it go?">
+              {paysAtCounter ? (
+                <FulfilmentChoice
+                  value={fulfilment}
+                  onChange={setFulfilment}
+                  studios={studios}
+                  studioId={studioId}
+                  onStudioChange={setStudioId}
+                />
+              ) : null}
+              {collecting ? null : (
               <HoldShippingFields
                 hideTitle
                 options={shippingOptions}
@@ -1786,6 +1893,7 @@ export function MbolsterConfigClient({
                 }}
                 recipientPlaceholder="Name"
               />
+              )}
               </BuyFlowSection>
               </>
               )}
@@ -1844,7 +1952,9 @@ export function MbolsterConfigClient({
                         value={codeDiscount > 0 ? `−${money(codeDiscount)}` : "Free shipping"}
                       />
                     ) : null}
-                    {paired ? null : (
+                    {paired ? null : collecting ? (
+                      <BuyFlowSummaryRow label="Self-collect" value="Free" />
+                    ) : (
                       <HoldShippingTotalRow
                         option={selectedShippingOption}
                         goodsSubtotal={goodsSubtotal}
@@ -1867,7 +1977,11 @@ export function MbolsterConfigClient({
                   </BuyFlowNote>
                 ) : (
                   <BuyFlowNote icon={<ShieldCheck className="size-4" aria-hidden />}>
-                    <p>You are not charged until you accept the final build.</p>
+                    <p>
+                      {paysAtCounter
+                        ? "Paid in full now, on the customer's own phone. No card is typed on this device."
+                        : "You are not charged until you accept the final build."}
+                    </p>
                   </BuyFlowNote>
                 )}
               </BuyFlowSection>
@@ -1959,27 +2073,16 @@ export function MbolsterConfigClient({
                 </Button>
               </ConfiguratorStepActions>
               )}
-              {staffAssist && !paired ? (
-                <Button
-                  variant="outline"
-                  onClick={() => void handleAuthorizeHold({ handover: true })}
-                  disabled={holdSubmitting || shopLoading || !shopRecommendation || flowRouteBlocksHold}
-                  className="mt-2 min-h-11 w-full"
-                >
-                  <Smartphone className="size-4" />
-                  Send to customer&rsquo;s phone
-                </Button>
-              ) : null}
-              <CardHandoverDialog
-                handover={cardHandover}
+              <CounterPayDialog
+                pay={counterPay}
                 onClose={() => {
-                  if (!cardHandover) return;
+                  if (!counterPay) return;
                   try {
                     window.localStorage.removeItem(CONFIG_SESSION_KEY);
                     window.localStorage.removeItem(CONFIG_TOKEN_KEY);
                     clearHoldCancelDraft(window.localStorage, "mbolster");
                   } catch {}
-                  window.location.href = withLocale(`/settings/results/${cardHandover.resultId}`, locale);
+                  window.location.href = withLocale(`/settings/orders/${counterPay.orderId}`, locale);
                 }}
               />
             </div>
@@ -2003,6 +2106,7 @@ export function MbolsterConfigClient({
         className="pointer-events-none absolute left-0 top-0 z-30 h-4 w-full"
         aria-hidden
       />
+      {waitingPanel}
       <ConfiguratorExitDialog
         open={exitDialogOpen}
         onOpenChange={setExitDialogOpen}

@@ -162,14 +162,16 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
-const restoreToPreview = (country: string, picked: Record<string, unknown> = {}) =>
+const KEPT_RESULT = "0aaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+const restoreToPreview = (country: string, picked: Record<string, unknown> = {}, responseId = KEPT_RESULT) => {
+  window.localStorage.setItem("mp_config_response_id", responseId);
   window.localStorage.setItem(
     holdCancelDraftKey("mp-full"),
     JSON.stringify({
       v: 1,
       surface: "mp-full",
       step: "preview",
-      responseId: null,
+      responseId,
       measurementUnit: "cm",
       measurementData: MEASURED,
       selections: {
@@ -187,6 +189,7 @@ const restoreToPreview = (country: string, picked: Record<string, unknown> = {})
       },
     }),
   );
+};
 
 const shippingButtons = () =>
   [...host.querySelectorAll("button")].filter((b) => b.querySelector("span.block.break-words"));
@@ -394,5 +397,252 @@ describe("MpConfigClient Proceed with missing details", () => {
     expect(message?.textContent).toBe("Enter a valid mobile number");
     expect(message?.classList.contains("text-destructive")).toBe(true);
     expect(holdRequests()).toHaveLength(0);
+  });
+});
+
+describe("MpConfigClient review step: Staff pay at the counter, guests and partners take the hold", () => {
+  const STUDIO = { id: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee", name: "Mpillow Studio", address: "1 Studio Rd" };
+  const PARTNER = { code: "CLINIC1", name: "Clinic", logoUrl: null, description: null };
+  const filled = {
+    selectedCover: 3,
+    selectedCase: 4,
+    holdEmail: "ada@example.com",
+    holdPhone: "+65 9123 4567",
+    discoverySource: "instagram",
+    holdAddress: { recipient: "Ada", line1: "1 Road", line2: "", city: "Singapore", postal_code: "123456", country: "SG" },
+  };
+  const posted = (path: string) =>
+    (fetch as unknown as { mock: { calls: [string, RequestInit?][] } }).mock.calls
+      .filter(([url]) => String(url) === path)
+      .map(([, init]) => JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>);
+  let orderRow: Record<string, unknown>;
+
+  beforeEach(() => {
+    recommendationRecord = { flow: "premium-mpillow", size: "M", templateId: "21", flowRoute: null };
+    orderRow = { status: "pending", paid_at: null, hand_over_on_payment: true, shipping_address: { collect_location: { id: STUDIO.id, name: STUDIO.name } } };
+    const earlier = fetch as unknown as (input: string, init?: RequestInit) => Promise<unknown>;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: string, init?: RequestInit) => {
+        const url = String(input);
+        if (url === "/api/staff-orders/from-result") {
+          return answered({
+            ok: true,
+            resultId: "r-1",
+            order: { id: "o-1", order_number: "MP-1001", total: 436 },
+            fulfilment: "self_collect",
+            handOverOnPayment: true,
+            link: { url: "https://mpillow.test/pay/t-1", expires_at: "2026-12-23T00:00:00Z" },
+            emailed: { ok: true, sentTo: "ada@example.com" },
+          });
+        }
+        if (url === "/api/shop/orders/o-1") return answered({ ok: true, row: { id: "o-1", ...orderRow } });
+        if (url === "/api/results/hold") {
+          return answered({ ok: true, resultId: "r-1", accessToken: "tok", checkoutUrl: "#held", authorizedAmount: 436, currency: "SGD" });
+        }
+        return earlier(input, init);
+      }),
+    );
+  });
+
+  const toReview = async (props: Record<string, unknown>) => {
+    restoreToPreview("SG", filled);
+    await mount(<MpConfigClient info={INFO} discoverySourceOptions={[]} {...props} />);
+    await until(() => byLabel("Pay") ?? byLabel("Pre-order"));
+    await settle(50);
+  };
+  const press = async (label: string) => {
+    const button = await until(() => {
+      const b = byLabel(label) as HTMLButtonElement | null;
+      return b && !b.disabled ? b : null;
+    });
+    await click(button);
+    await settle(50);
+  };
+  const totalShown = () => {
+    const label = [...host.querySelectorAll("span")].find((s) => /^(Total \(before tax\)|Ballpark)/.test(s.textContent ?? ""));
+    return Number((label?.nextElementSibling?.textContent ?? "").replace(/[^0-9.]/g, ""));
+  };
+
+  it("Staff: the button is Pay, Self-collect is preselected with no address form, and Pay makes the Order, never a hold", async () => {
+    await toReview({ staffAssist: true, canViewResults: true, canTakePayment: true, studios: [STUDIO] });
+    expect(byLabel("Pre-order")).toBeNull();
+    expect(byLabel("Send to customer’s phone")).toBeNull();
+    expect(host.querySelector('[data-fulfilment="self_collect"]')?.getAttribute("aria-checked")).toBe("true");
+    expect(host.querySelector("#hold-country")).toBeNull();
+    await until(() => host.querySelector('[data-assist-template="21"]'));
+
+    await press("Pay");
+
+    expect(posted("/api/results/hold")).toHaveLength(0);
+    const [body] = posted("/api/staff-orders/from-result");
+    expect(body).toMatchObject({ pay: "link", fulfilment: "self_collect", collectLocationId: STUDIO.id, email: "ada@example.com" });
+    expect(body).not.toHaveProperty("shippingAddress");
+    expect(body).not.toHaveProperty("shippingMethodId");
+    expect(body).not.toHaveProperty("handover");
+    expect(body.assistFilling).toMatchObject({ placements: [{ item_id: 901 }], templateId: 21 });
+    await until(() => document.querySelector('svg[aria-label="Payment link QR code"]'));
+  });
+
+  it("Staff: the dialog turns to Paid from the Order, not from the create call", async () => {
+    await toReview({ staffAssist: true, canViewResults: true, canTakePayment: true, studios: [STUDIO] });
+    await until(() => host.querySelector('[data-assist-template="21"]'));
+    await press("Pay");
+    const dialog = () => document.querySelector('[role="dialog"]')?.textContent ?? "";
+    await until(() => dialog().includes("Waiting for payment"));
+    expect(dialog()).not.toContain("Paid.");
+
+    orderRow = { ...orderRow, status: "delivered", paid_at: "2026-12-16T10:00:00Z" };
+    await until(() => dialog().includes("Paid. Hand over the pillow."), 400);
+  });
+
+  it("Staff: Ship shows the address form, adds shipping to the total and sends the address", async () => {
+    await toReview({ staffAssist: true, canViewResults: true, canTakePayment: true, studios: [STUDIO] });
+    const collected = totalShown();
+    await click(host.querySelector<HTMLElement>('[data-fulfilment="ship"]')!);
+    await until(() => shippingNames().length > 0);
+    expect(totalShown()).toBe(collected + 10);
+    await until(() => host.querySelector('[data-assist-template="21"]'));
+
+    await press("Pay");
+
+    const [body] = posted("/api/staff-orders/from-result");
+    expect(body).toMatchObject({ fulfilment: "ship", shippingMethodId: "sg-courier", shippingAddress: { line1: "1 Road" } });
+    expect(body).not.toHaveProperty("collectLocationId");
+  });
+
+  it.each([
+    ["a guest", {}],
+    ["a partner", { partner: PARTNER }],
+    ["Staff who can see Results but not take payment (no orders permission)", { staffAssist: true, canViewResults: true, canTakePayment: false, studios: [] }],
+  ])("%s keeps the card hold: Pre-order (the sample build is short), a shipping choice, and no Order", async (_who, props) => {
+    await toReview(props);
+    expect(byLabel("Pay")).toBeNull();
+    expect(host.querySelector("[data-fulfilment]")).toBeNull();
+    await until(() => shippingNames().length > 0);
+
+    await press("Pre-order");
+
+    expect(posted("/api/staff-orders/from-result")).toHaveLength(0);
+    const [body] = posted("/api/results/hold");
+    expect(body).toMatchObject({ shippingMethodId: "sg-courier" });
+    expect(body).not.toHaveProperty("pay");
+  });
+
+  describe("a reload while the previous customer's Order waits for payment", () => {
+    const R1 = "11111111-1111-4111-8111-111111111111";
+    const SESSION_KEY = "mp_config_response_id";
+    const waitingOn = () => {
+      window.localStorage.setItem(SESSION_KEY, R1);
+      const earlier = fetch as unknown as (input: string, init?: RequestInit) => Promise<unknown>;
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async (input: string, init?: RequestInit) =>
+          String(input).startsWith(`/api/mp-config/responses/${R1}`)
+            ? answered({ response: { id: R1, is_final: true, awaiting_card: false, awaiting_payment: true, waiting_order_id: "o-1" } })
+            : earlier(input, init),
+        ),
+      );
+    };
+    const staff = { staffAssist: true, canViewResults: true, canTakePayment: true, studios: [STUDIO] };
+    const panel = () => document.querySelector("[data-waiting-order]");
+    const autosavesTo = (id: string) => posted("/api/mp-config/responses").filter((b) => b.id === id);
+
+    it("shows the waiting Order instead of an editable review step, and saves nothing to it", async () => {
+      waitingOn();
+      restoreToPreview("SG", filled, R1);
+      await mount(<MpConfigClient info={INFO} discoverySourceOptions={[]} {...staff} />);
+      await until(() => panel());
+      expect(panel()?.textContent).toContain("An order is waiting for payment");
+      expect(panel()?.querySelector("a")?.getAttribute("href")).toBe("/en-sg/settings/orders/o-1");
+      expect(document.body.style.pointerEvents).toBe("none");
+      await settle(100);
+      expect(autosavesTo(R1)).toHaveLength(0);
+    });
+
+    it("Start a new customisation forgets the waiting Result and its draft, so the next Pay is a new Result", async () => {
+      waitingOn();
+      restoreToPreview("SG", filled, R1);
+      await mount(<MpConfigClient info={INFO} discoverySourceOptions={[]} {...staff} />);
+      const startNew = await until(() =>
+        [...(panel()?.querySelectorAll("button") ?? [])].find((b) => b.textContent === "Start a new customisation") ?? null,
+      );
+      await click(startNew);
+      expect(window.localStorage.getItem(SESSION_KEY)).toBeNull();
+      expect(window.localStorage.getItem(holdCancelDraftKey("mp-full"))).toBeNull();
+
+      act(() => root?.unmount());
+      host.remove();
+      await mount(<MpConfigClient info={INFO} discoverySourceOptions={[]} {...staff} />);
+      const fresh = window.localStorage.getItem(SESSION_KEY);
+      expect(fresh).toMatch(/^[0-9a-f-]{36}$/);
+      expect(fresh).not.toBe(R1);
+      expect(panel()).toBeNull();
+
+      act(() => root?.unmount());
+      host.remove();
+      restoreToPreview("SG", { ...filled, holdEmail: "bea@example.com" }, fresh!);
+      await mount(<MpConfigClient info={INFO} discoverySourceOptions={[]} {...staff} />);
+      await until(() => byLabel("Pay"));
+      await until(() => host.querySelector('[data-assist-template="21"]'));
+      await press("Pay");
+
+      const [body] = posted("/api/staff-orders/from-result");
+      expect(body.email).toBe("bea@example.com");
+      expect(body.responseId).toBe(fresh);
+    });
+  });
+
+  describe("the next customer on the same device", () => {
+    const A = "22222222-2222-4222-8222-222222222222";
+    const SESSION_KEY = "mp_config_response_id";
+    const staff = { staffAssist: true, canViewResults: true, canTakePayment: true, studios: [STUDIO] };
+    const answerCheck = (answer: () => unknown) => {
+      const earlier = fetch as unknown as (input: string, init?: RequestInit) => Promise<unknown>;
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async (input: string, init?: RequestInit) =>
+          String(input).startsWith(`/api/mp-config/responses/${A}`) ? answer() : earlier(input, init),
+        ),
+      );
+    };
+    const step = () => host.querySelector("[data-step]")?.getAttribute("data-step");
+    const showsPrevious = () => [...document.querySelectorAll("input")].some((i) => i.value === "ada@example.com");
+
+    it("starts at Welcome with nothing of the previous customer once their Result was submitted", async () => {
+      restoreToPreview("SG", filled, A);
+      window.sessionStorage.setItem("mp_paired_build_handoff", JSON.stringify({ v: 2, anchorId: A, companionId: "c", bolster: { heightCm: "170" } }));
+      answerCheck(() => answered({ response: { id: A, is_final: true, awaiting_card: false, awaiting_payment: false } }));
+      await mount(<MpConfigClient info={INFO} discoverySourceOptions={[]} {...staff} />);
+      await until(() => (window.localStorage.getItem(SESSION_KEY) !== A ? true : null));
+      await settle(50);
+      expect(step()).toBe("welcome");
+      expect(showsPrevious()).toBe(false);
+      expect(window.localStorage.getItem(holdCancelDraftKey("mp-full"))).toBeNull();
+      expect(window.sessionStorage.getItem("mp_paired_build_handoff")).toBeNull();
+    });
+
+    it("a mount check that fails starts a new Result instead of keeping the stored one", async () => {
+      restoreToPreview("SG", filled, A);
+      answerCheck(() => ({ ok: false, status: 500, json: async () => ({ error: "down" }) }));
+      await mount(<MpConfigClient info={INFO} discoverySourceOptions={[]} {...staff} />);
+      const fresh = await until(() => {
+        const id = window.localStorage.getItem(SESSION_KEY);
+        return id && id !== A ? id : null;
+      });
+      expect(fresh).toMatch(/^[0-9a-f-]{36}$/);
+      await settle(50);
+      expect(step()).toBe("welcome");
+      expect(window.localStorage.getItem(holdCancelDraftKey("mp-full"))).toBeNull();
+    });
+
+    it("still restores the review step after a reload while the Result is a draft", async () => {
+      restoreToPreview("SG", filled, A);
+      answerCheck(() => answered({ response: { id: A, is_final: false } }));
+      await mount(<MpConfigClient info={INFO} discoverySourceOptions={[]} {...staff} />);
+      await until(() => byLabel("Pay"));
+      expect(window.localStorage.getItem(SESSION_KEY)).toBe(A);
+      expect(showsPrevious()).toBe(true);
+    });
   });
 });
