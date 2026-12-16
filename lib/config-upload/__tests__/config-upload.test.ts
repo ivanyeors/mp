@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import {
   assertUploadAllowed,
+  listConfigUploads,
   saveConfigUpload,
   UploadRefusedError,
   MAX_FILE_BYTES,
@@ -9,8 +10,10 @@ import {
 
 const h = vi.hoisted(() => ({
   upload: vi.fn(),
-  getPublicUrl: vi.fn(),
+  bucket: vi.fn(),
+  createSignedUrls: vi.fn(),
   insert: vi.fn(),
+  rows: vi.fn(),
   optimize: vi.fn(),
 }));
 
@@ -22,8 +25,16 @@ vi.mock("@/lib/media-assets/optimize", () => ({
 
 vi.mock("@/lib/supabase/server", () => ({
   supabaseAdmin: () => ({
-    storage: { from: () => ({ upload: h.upload, getPublicUrl: h.getPublicUrl }) },
-    from: () => ({ insert: h.insert }),
+    storage: {
+      from: (bucket: string) => {
+        h.bucket(bucket);
+        return { upload: h.upload, createSignedUrls: h.createSignedUrls };
+      },
+    },
+    from: () => ({
+      insert: h.insert,
+      select: () => ({ eq: () => ({ order: h.rows }) }),
+    }),
   }),
 }));
 
@@ -64,9 +75,10 @@ describe("saveConfigUpload", () => {
       byteSize: 9,
     });
     h.upload.mockResolvedValue({ error: null });
-    h.getPublicUrl.mockReturnValue({
-      data: { publicUrl: `https://cdn/media/config-uploads/${SID}/photo_123.webp` },
-    });
+    h.createSignedUrls.mockImplementation(async (paths: string[]) => ({
+      data: paths.map((path) => ({ path, signedUrl: `https://signed/${path}?token=t`, error: null })),
+      error: null,
+    }));
     h.insert.mockImplementation((row: Record<string, unknown>) => ({
       select: () => ({
         single: async () => ({
@@ -104,8 +116,15 @@ describe("saveConfigUpload", () => {
     );
 
     expect(result.sessionId).toBe(SID);
-    expect(result.hostedUrl).toBe(`https://cdn/media/config-uploads/${SID}/photo_123.webp`);
+    expect(result.signedUrl).toBe(`https://signed/config-uploads/${SID}/photo_123.webp?token=t`);
     expect(result.storagePath).toBe(`config-uploads/${SID}/photo_123.webp`);
+  });
+
+  it("keeps the photo in the private bucket and stores no permanent link", async () => {
+    await saveConfigUpload({ sessionId: SID, bytes: Buffer.from("raw-bytes"), originalName: "photo.jpg" });
+
+    expect(h.bucket.mock.calls.map(([bucket]) => bucket)).toEqual(["config-private", "config-private"]);
+    expect(h.insert.mock.calls[0][0]).not.toHaveProperty("hosted_url");
   });
 
   it("throws when storage upload fails", async () => {
@@ -113,5 +132,51 @@ describe("saveConfigUpload", () => {
     await expect(
       saveConfigUpload({ sessionId: SID, bytes: Buffer.from("x"), originalName: "a.png" }),
     ).rejects.toThrow(/boom/);
+  });
+});
+
+describe("listConfigUploads", () => {
+  const row = (name: string) => ({
+    id: name,
+    session_id: SID,
+    storage_path: `config-uploads/${SID}/${name}.webp`,
+    hosted_url: `https://cdn/storage/v1/object/public/media/config-uploads/${SID}/${name}.webp`,
+    mime_type: "image/webp",
+    byte_size: 9,
+    width: null,
+    height: null,
+    created_at: "2026-12-14T00:00:00Z",
+  });
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("hands out a signed link per photo, never the stored public one", async () => {
+    h.rows.mockResolvedValue({ data: [row("a")], error: null });
+    h.createSignedUrls.mockResolvedValue({
+      data: [{ path: row("a").storage_path, signedUrl: "https://signed/a?token=t", error: null }],
+      error: null,
+    });
+
+    const images = await listConfigUploads(SID);
+
+    expect(h.bucket).toHaveBeenCalledWith("config-private");
+    expect(h.createSignedUrls).toHaveBeenCalledWith([row("a").storage_path], 600);
+    expect(images.map((i) => i.signedUrl)).toEqual(["https://signed/a?token=t"]);
+    expect(JSON.stringify(images)).not.toContain("/object/public/");
+  });
+
+  it("leaves out a photo that is not in the private bucket yet", async () => {
+    h.rows.mockResolvedValue({ data: [row("a"), row("b")], error: null });
+    h.createSignedUrls.mockResolvedValue({
+      data: [
+        { path: row("a").storage_path, signedUrl: "https://signed/a?token=t", error: null },
+        { path: row("b").storage_path, signedUrl: null, error: "Object not found" },
+      ],
+      error: null,
+    });
+
+    expect((await listConfigUploads(SID)).map((i) => i.id)).toEqual(["a"]);
   });
 });
