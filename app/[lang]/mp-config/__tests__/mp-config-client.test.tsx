@@ -511,6 +511,63 @@ describe("MpConfigClient review step: Staff pay at the counter, guests and partn
     expect(body).not.toHaveProperty("collectLocationId");
   });
 
+  describe("Pay in-store", () => {
+    const staff = { staffAssist: true, canViewResults: true, canTakePayment: true, studios: [STUDIO] };
+    const pressBoth = async (first: string, second: string) => {
+      const a = await until(() => {
+        const b = byLabel(first) as HTMLButtonElement | null;
+        return b && !b.disabled ? b : null;
+      });
+      const b = byLabel(second) as HTMLButtonElement;
+      await act(async () => {
+        a.click();
+        b.click();
+      });
+      await settle(50);
+    };
+
+    it("sits beside Pay and makes the Order with pay in_store and the same fulfilment, with no QR dialog", async () => {
+      await toReview(staff);
+      expect(byLabel("Pay in-store")).not.toBeNull();
+      await until(() => host.querySelector('[data-assist-template="21"]'));
+
+      await press("Pay in-store");
+
+      expect(posted("/api/results/hold")).toHaveLength(0);
+      const sent = posted("/api/staff-orders/from-result");
+      expect(sent).toHaveLength(1);
+      expect(sent[0]).toMatchObject({ pay: "in_store", fulfilment: "self_collect", collectLocationId: STUDIO.id });
+      expect(sent[0]).not.toHaveProperty("shippingAddress");
+      expect(document.querySelector('svg[aria-label="Payment link QR code"]')).toBeNull();
+      expect(window.localStorage.getItem("mp_config_response_id")).toBeNull();
+      expect(window.localStorage.getItem(holdCancelDraftKey("mp-full"))).toBeNull();
+      expect((byLabel("Pay") as HTMLButtonElement).disabled).toBe(true);
+    });
+
+    it("Ship applies to Pay in-store too", async () => {
+      await toReview(staff);
+      await click(host.querySelector<HTMLElement>('[data-fulfilment="ship"]')!);
+      await until(() => shippingNames().length > 0);
+      await until(() => host.querySelector('[data-assist-template="21"]'));
+      await press("Pay in-store");
+      const [body] = posted("/api/staff-orders/from-result");
+      expect(body).toMatchObject({ pay: "in_store", fulfilment: "ship", shippingMethodId: "sg-courier" });
+    });
+
+    it.each([
+      ["a double press of Pay in-store", "Pay in-store", "Pay in-store"],
+      ["Pay then Pay in-store", "Pay", "Pay in-store"],
+      ["Pay in-store then Pay", "Pay in-store", "Pay"],
+    ])("%s sends one request: the review step is closed once either is pressed", async (_name, first, second) => {
+      await toReview(staff);
+      await until(() => host.querySelector('[data-assist-template="21"]'));
+      await pressBoth(first, second);
+      const sent = posted("/api/staff-orders/from-result");
+      expect(sent).toHaveLength(1);
+      expect(sent[0].pay).toBe(first === "Pay" ? "link" : "in_store");
+    });
+  });
+
   it.each([
     ["a guest", {}],
     ["a partner", { partner: PARTNER }],
@@ -518,6 +575,7 @@ describe("MpConfigClient review step: Staff pay at the counter, guests and partn
   ])("%s keeps the card hold: Pre-order (the sample build is short), a shipping choice, and no Order", async (_who, props) => {
     await toReview(props);
     expect(byLabel("Pay")).toBeNull();
+    expect(byLabel("Pay in-store")).toBeNull();
     expect(host.querySelector("[data-fulfilment]")).toBeNull();
     await until(() => shippingNames().length > 0);
 
@@ -634,6 +692,46 @@ describe("MpConfigClient review step: Staff pay at the counter, guests and partn
       await settle(50);
       expect(step()).toBe("welcome");
       expect(window.localStorage.getItem(holdCancelDraftKey("mp-full"))).toBeNull();
+    });
+
+    it("a mount check that fails once is tried again, and keeps the Result and its review step", async () => {
+      restoreToPreview("SG", filled, A);
+      let calls = 0;
+      answerCheck(() =>
+        ++calls === 1 ? Promise.reject(new TypeError("Failed to fetch")) : answered({ response: { id: A, is_final: false } }),
+      );
+      await mount(<MpConfigClient info={INFO} discoverySourceOptions={[]} {...staff} />);
+      await until(() => byLabel("Pay"), 100);
+      expect(calls).toBeGreaterThanOrEqual(2);
+      expect(window.localStorage.getItem(SESSION_KEY)).toBe(A);
+      expect(showsPrevious()).toBe(true);
+    });
+
+    it("back from a cancelled hold with the check down keeps the stored Result, so it is not orphaned", async () => {
+      window.history.replaceState({}, "", "/en-sg/mp-config?hold_cancelled=1&partner=CLINIC1");
+      restoreToPreview("SG", filled, A);
+      answerCheck(() => ({ ok: false, status: 503, json: async () => ({ error: "down" }) }));
+      await mount(<MpConfigClient info={INFO} discoverySourceOptions={[]} />);
+      await until(() => byLabel("Pre-order"), 100);
+      expect(window.localStorage.getItem(SESSION_KEY)).toBe(A);
+      expect(showsPrevious()).toBe(true);
+    });
+
+    it("the first email is not taken as saved while the device's Result is still being checked", async () => {
+      window.localStorage.setItem(SESSION_KEY, A);
+      answerCheck(() => new Promise(() => undefined));
+      await mount(<MpConfigClient info={INFO} discoverySourceOptions={[]} askEmailFirst />);
+      await click(byLabel("Get Started")!);
+      await settle(400);
+      await click(byLabel("Continue")!);
+      await settle(400);
+      typeField(await until(() => host.querySelector<HTMLInputElement>("#mp-name")), "Mei");
+      typeField(host.querySelector<HTMLInputElement>("#mp-email")!, "mei@example.com");
+      await settle();
+      await click(byLabel("Continue")!);
+      await settle(350);
+      expect(step()).toBe("name");
+      expect(posted("/api/mp-config/responses").filter((b) => b.draftEmail)).toHaveLength(0);
     });
 
     it("still restores the review step after a reload while the Result is a draft", async () => {

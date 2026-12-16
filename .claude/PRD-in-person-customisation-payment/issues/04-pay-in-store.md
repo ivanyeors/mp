@@ -13,3 +13,10 @@ Type: AFK. Blocked by: 03. Money path: reviewer required.
 - Test: double press, or Pay then Pay in-store, yields one Order.
 - Test: mark paid outside Stripe settles once, stamps a handover delivered, sends the receipt with invoice; a late link payment does not settle again.
 - Preview screenshots: review step with both buttons, the Order page, the Result page.
+
+## Built (branch `prd/in-person-customisation-payment/04-pay-in-store`)
+- **Pay in-store** sits beside **Pay** on the Staff review step of both configurators. It posts `pay: "in_store"` to `/api/staff-orders/from-result` with the same fulfilment choice, then forgets the device's Result and goes to `/settings/orders/[id]`. The server already told the two apart: `in_store` sends no Payment request and returns no link. The `order_payment_links` row is still made, unsent, so the Order page can email the link later and Mark as paid accepts the Order.
+- One Order per Result: a ref on the page lets only the first press through (either button), and the route answers a press that loses the claim to a concurrent press, or that a save refuses, with `409` and the winning Order's `orderId`, so the device goes to that Order. Before, a concurrent loser got a 409 with no Order to go to.
+- The Result detail page's Order card shows *Awaiting payment*, a note that nothing is charged, deducted or emailed until the Order is paid, and a link to the Order (`components/results/awaiting-payment-note.tsx`).
+- Slice 03's review notes: the mount check retries (3 tries, 5 s timeout each) before rotating, and keeps the stored Result when it is unreachable on a `hold_cancelled=1` return (`lib/configurator/stored-result-check.ts`); a skipped first-email save is no longer taken as saved; *Start a new customisation* keeps `partner` and `assist`; after an Order fails on a submitted Result the configurator stops autosaving to it (`CounterPayError.resultSubmitted`).
+- Left: the Order page's Linked result card labels an `awaiting_payment` Result "Released" (it reads `is_final`), and shows *Mark as shipped* on an unpaid Order (refused by the server). Both predate this slice.

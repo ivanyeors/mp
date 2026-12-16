@@ -56,6 +56,7 @@ import {
   writeHoldCancelDraft,
 } from "@/lib/configurator/hold-cancel-restore";
 import { configuratorKeepsResult } from "@/lib/results/awaiting-card";
+import { checkStoredResult, storedResultCheckUrl } from "@/lib/configurator/stored-result-check";
 import { CounterPayDialog } from "@/components/results/counter-pay-dialog";
 import { WaitingOrderPanel } from "@/components/results/waiting-order-panel";
 import { newResponseId } from "@/lib/mp-config/flow-variant";
@@ -63,10 +64,12 @@ import { FulfilmentChoice } from "@/components/configurator/fulfilment-choice";
 import {
   DEFAULT_FULFILMENT,
   counterShippingAmount,
+  freshCustomisationUrl,
   paysAtTheCounter,
   requestCounterPay,
   shippedMethodsOnly,
   type CounterPay,
+  type CounterPayMethod,
   type Fulfilment,
   type Studio,
 } from "@/lib/configurator/counter-pay";
@@ -415,6 +418,8 @@ export function MbolsterConfigClient({
   const shippingStatus = selectedShippingOption?.status;
   const [holdSubmitting, setHoldSubmitting] = React.useState(false);
   const [counterPay, setCounterPay] = React.useState<CounterPay | null>(null);
+  const [counterMethod, setCounterMethod] = React.useState<CounterPayMethod | null>(null);
+  const counterPressedRef = React.useRef(false);
   const [waitingOrderId, setWaitingOrderId] = React.useState<string | null>(null);
   const [routeBusy, setRouteBusy] = React.useState(false);
   const [configSessionId, setConfigSessionId] = React.useState<string | null>(null);
@@ -448,18 +453,17 @@ export function MbolsterConfigClient({
     if (!id) return startFresh(null);
     setConfigSessionId(id);
     const held = id;
-    const qs = token ? `?token=${encodeURIComponent(token)}` : "";
-    fetch(`/api/mp-config/responses/${encodeURIComponent(held)}${qs}`, { cache: "no-store" })
-      .then(async (res) => {
-        if (res.status === 404) return resolved({ id: held, kept: true });
-        if (!res.ok) return startFresh(held);
-        const payload = await res.json().catch(() => null);
-        if (!configuratorKeepsResult(payload?.response ?? {})) return startFresh(held);
-        const waiting = payload?.response?.awaiting_payment === true && typeof payload.response.waiting_order_id === "string";
-        if (waiting) setWaitingOrderId(payload.response.waiting_order_id);
-        resolved({ id: held, kept: !waiting });
-      })
-      .catch(() => startFresh(held));
+    void checkStoredResult(storedResultCheckUrl(held, token)).then((check) => {
+      if (check.kind === "missing") return resolved({ id: held, kept: true });
+      if (check.kind === "unreachable" && isHoldCancelledQuery(window.location.search)) {
+        return resolved({ id: held, kept: true });
+      }
+      if (check.kind !== "found" || !configuratorKeepsResult(check.response)) return startFresh(held);
+      const waitingOrder = check.response.waiting_order_id;
+      const waiting = check.response.awaiting_payment === true && typeof waitingOrder === "string";
+      if (waiting) setWaitingOrderId(waitingOrder);
+      resolved({ id: held, kept: !waiting });
+    });
   }, []);
   const ensureConfigSessionId = React.useCallback(() => {
     if (configSessionId) return configSessionId;
@@ -1223,7 +1227,7 @@ export function MbolsterConfigClient({
     router.push(to(pairedDetailsPath(paired.configPath)));
   };
 
-  const handleAuthorizeHold = React.useCallback(async () => {
+  const handleAuthorizeHold = React.useCallback(async (pay: CounterPayMethod = "link") => {
     if (!sessionCheckedRef.current) {
       toast.message("Still checking this device's customisation. Try again in a moment.");
       return;
@@ -1253,6 +1257,11 @@ export function MbolsterConfigClient({
     if (paysAtCounter && fulfilment === "self_collect" && !studioId) {
       toast.error("No studio to collect from. Choose Ship to an address.");
       return;
+    }
+    if (paysAtCounter) {
+      if (counterPressedRef.current) return;
+      counterPressedRef.current = true;
+      setCounterMethod(pay);
     }
 
     setHoldSubmitting(true);
@@ -1293,9 +1302,22 @@ export function MbolsterConfigClient({
       ...(journeyRecord ? { recommendationRecord: journeyRecord } : {}),
       };
       if (paysAtCounter) {
-        const made = await requestCounterPay(holdBody, { fulfilment, studioId }, shopRecommendation?.variant?.currency ?? "SGD");
-        if ("waitingOrderId" in made) {
-          window.location.href = withLocale(`/settings/orders/${made.waitingOrderId}`, locale);
+        const made = await requestCounterPay(
+          holdBody,
+          { fulfilment, studioId },
+          shopRecommendation?.variant?.currency ?? "SGD",
+          pay,
+        );
+        if (!("pay" in made)) {
+          if ("inStoreOrderId" in made) {
+            try {
+              window.localStorage.removeItem(CONFIG_SESSION_KEY);
+              window.localStorage.removeItem(CONFIG_TOKEN_KEY);
+              clearHoldCancelDraft(window.localStorage, "mbolster");
+            } catch {}
+          }
+          const orderId = "inStoreOrderId" in made ? made.inStoreOrderId : made.waitingOrderId;
+          window.location.href = withLocale(`/settings/orders/${orderId}`, locale);
           return;
         }
         setCounterPay(made.pay);
@@ -1332,6 +1354,8 @@ export function MbolsterConfigClient({
       );
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to authorize");
+      counterPressedRef.current = false;
+      setCounterMethod(null);
       setHoldSubmitting(false);
     }
   }, [
@@ -1382,7 +1406,7 @@ export function MbolsterConfigClient({
           window.localStorage.removeItem(CONFIG_TOKEN_KEY);
           clearHoldCancelDraft(window.localStorage, "mbolster");
         } catch {}
-        window.location.assign(window.location.pathname);
+        window.location.assign(freshCustomisationUrl(window.location.pathname, window.location.search));
       }}
     />
   );
@@ -1406,7 +1430,9 @@ export function MbolsterConfigClient({
       : false;
     const holdCta = holdSubmitting
       ? paysAtCounter
-        ? "Making the order…"
+        ? counterMethod === "in_store"
+          ? "Pay"
+          : "Making the order…"
         : "Redirecting…"
       : paysAtCounter
         ? "Pay"
@@ -1447,7 +1473,7 @@ export function MbolsterConfigClient({
           {paired
             ? "Choose a case and any add-ons. It ships with your Mpillow, on the same card authorisation. Your details and a review of both come next, before you pay."
             : paysAtCounter
-              ? "Choose a case, optional add-ons and how the customer gets it, then press Pay. The customer pays the full price on their own phone."
+              ? "Choose a case, optional add-ons and how the customer gets it, then press Pay for the customer to pay on their own phone, or Pay in-store for the shop's QR."
               : "Choose a case, optional add-ons, then authorize payment. You are not charged until you accept the final build."}
         </p>
       </div>
@@ -2057,6 +2083,18 @@ export function MbolsterConfigClient({
                   <ArrowLeft className="size-4" />
                   Back
                 </Button>
+                {paysAtCounter ? (
+                  <Button
+                    variant="outline"
+                    size="lg"
+                    className="flex-1"
+                    onClick={() => void handleAuthorizeHold("in_store")}
+                    disabled={holdSubmitting || shopLoading || !shopRecommendation || flowRouteBlocksHold || counterPay != null}
+                    data-pay-in-store
+                  >
+                    {holdSubmitting && counterMethod === "in_store" ? "Making the order…" : "Pay in-store"}
+                  </Button>
+                ) : null}
                 <Button
                   className="flex-[2]"
                   size="lg"
@@ -2065,7 +2103,8 @@ export function MbolsterConfigClient({
                     holdSubmitting ||
                     shopLoading ||
                     !shopRecommendation ||
-                    flowRouteBlocksHold
+                    flowRouteBlocksHold ||
+                    counterPay != null
                   }
                 >
                   {holdCta}

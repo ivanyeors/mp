@@ -1,6 +1,7 @@
 "use client";
 
 import { isAwaitingCard } from "@/lib/results/awaiting-card";
+import { AwaitingPaymentBadge, AwaitingPaymentNote, resultAwaitsPayment } from "@/components/results/awaiting-payment-note";
 import { CardRequestPanel } from "@/components/results/card-request-panel";
 import { pillowForOf } from "@/lib/customer-pillow/pillow-for";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -1879,10 +1880,14 @@ export default function ResultDetailPage({
             >
               #{orderNumber ?? "view"}
             </a>
-            {linkedOrder?.status && (
-              <span className="rounded-full border px-2.5 py-0.5 text-xs font-medium capitalize">
-                {linkedOrder.status.replace(/_/g, " ")}
-              </span>
+            {resultAwaitsPayment(row) ? (
+              <AwaitingPaymentBadge />
+            ) : (
+              linkedOrder?.status && (
+                <span className="rounded-full border px-2.5 py-0.5 text-xs font-medium capitalize">
+                  {linkedOrder.status.replace(/_/g, " ")}
+                </span>
+              )
             )}
             {row.source === "online_customization" && (
               <span className="ml-auto rounded-full bg-blue-100 dark:bg-blue-900/40 px-2.5 py-0.5 text-xs font-medium text-blue-700 dark:text-blue-300">
@@ -1890,6 +1895,10 @@ export default function ResultDetailPage({
               </span>
             )}
           </div>
+
+          {resultAwaitsPayment(row) && (
+            <AwaitingPaymentNote orderHref={to(`/settings/orders/${row.order_id}`)} orderNumber={orderNumber} />
+          )}
 
           {linkedOrder?.needs_attention && (
             <div className="mt-3 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-800 dark:border-red-800 dark:bg-red-950/30 dark:text-red-200">
@@ -1937,6 +1946,7 @@ export default function ResultDetailPage({
                   )}
                 </div>
               )}
+              {!resultAwaitsPayment(row) && (
               <div>
                 <span className="text-muted-foreground">Delivered: </span>
                 {linkedOrder.delivered_at ? (
@@ -1947,10 +1957,11 @@ export default function ResultDetailPage({
                   </span>
                 )}
               </div>
+              )}
             </div>
           )}
 
-          {!linkedOrder?.delivered_at && (
+          {!linkedOrder?.delivered_at && !resultAwaitsPayment(row) && (
             <p className="mt-3 text-xs text-muted-foreground">
               The return window and any partner commission are dated from delivery, so
               this order stays open until someone marks it delivered.

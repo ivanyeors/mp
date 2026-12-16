@@ -41,20 +41,23 @@ export async function POST(req: Request) {
   const input = parsed.data;
   const admin = supabaseAdmin();
 
-  if (input.responseId) {
+  const waitingOrder = async (resultId: string | undefined): Promise<Response | null> => {
+    if (!resultId) return null;
     const { data: current, error } = await admin
       .from("mp_config_responses")
       .select("status, order_id")
-      .eq("id", input.responseId)
+      .eq("id", resultId)
       .maybeSingle();
     if (error) return NextResponse.json({ error: error.message }, { status: 500 });
-    if (current?.status === "awaiting_payment" && current.order_id) {
-      return NextResponse.json(
-        { error: "This customisation already has an order waiting for payment.", orderId: current.order_id },
-        { status: 409 },
-      );
-    }
-  }
+    if (current?.status !== "awaiting_payment" || !current.order_id) return null;
+    return NextResponse.json(
+      { error: "This customisation already has an order waiting for payment.", orderId: current.order_id },
+      { status: 409 },
+    );
+  };
+
+  const alreadyOrdered = await waitingOrder(input.responseId);
+  if (alreadyOrdered) return alreadyOrdered;
 
   let collectAt: CollectAt | null = null;
   if (input.collectLocationId) {
@@ -66,7 +69,10 @@ export async function POST(req: Request) {
   }
 
   const submitted = await submitResult(req, input, "in_person", collectAt);
-  if (submitted instanceof Response) return submitted;
+  if (submitted instanceof Response) {
+    const lostTheRace = submitted.status === 409 ? await waitingOrder(input.responseId) : null;
+    return lostTheRace?.status === 409 ? lostTheRace : submitted;
+  }
 
   const actor = { userId: ctx.userId, email: ctx.email };
   const created = await createOrderFromResult(admin, submitted.resultId, actor).catch((err: unknown) => ({
@@ -75,6 +81,8 @@ export async function POST(req: Request) {
     error: err instanceof Error ? err.message : "Could not make the order",
   }));
   if (!created.ok) {
+    const lostTheRace = created.status === 409 && !("orderId" in created) ? await waitingOrder(submitted.resultId) : null;
+    if (lostTheRace?.status === 409) return lostTheRace;
     return NextResponse.json(
       { error: created.error, resultId: submitted.resultId, ...("orderId" in created ? { orderId: created.orderId } : {}) },
       { status: created.status },
