@@ -6,6 +6,7 @@ import { loadEmailCopy } from "./copy-store";
 import { ORDER_EMAIL_COPY, renderOrderEmail } from "./templates";
 import { getDefaultFromAddress, getDefaultTransport } from "./transport";
 import type {
+  EmailAttachment,
   EmailTemplateName,
   EmailTransport,
   OrderEmailData,
@@ -13,6 +14,7 @@ import type {
 } from "./types";
 
 export type {
+  EmailAttachment,
   EmailTemplateName,
   EmailTransport,
   OrderEmailData,
@@ -36,7 +38,7 @@ export async function sendOrderEmail(
   template: EmailTemplateName,
   to: string,
   data: OrderEmailData,
-  options?: { transport?: EmailTransport; from?: string }
+  options?: { transport?: EmailTransport; from?: string; attachments?: EmailAttachment[] }
 ): Promise<SendOutcome> {
   const transport = options?.transport ?? getEmailTransport();
   const copy = await loadEmailCopy(ORDER_EMAIL_COPY[template] as EmailCopySpec);
@@ -45,6 +47,7 @@ export async function sendOrderEmail(
     ...rendered,
     to,
     from: options?.from ?? getDefaultFromAddress(),
+    ...(options?.attachments?.length ? { attachments: options.attachments } : {}),
   });
   return { sent: true, transport: transport.name, id: result.id };
 }
@@ -149,6 +152,7 @@ export async function dispatchOrderEmail(params: {
   to: string;
   data: OrderEmailData;
   admin?: SupabaseClient;
+  attachments?: () => Promise<EmailAttachment[]>;
 }): Promise<SendOutcome> {
   const admin = params.admin ?? supabaseAdmin();
   const { orderId, template, to, data } = params;
@@ -176,7 +180,13 @@ export async function dispatchOrderEmail(params: {
   const claimId = claim[0].id as string;
 
   try {
-    const outcome = await sendOrderEmail(template, to, data);
+    const attachments = params.attachments
+      ? await params.attachments().catch((err: unknown) => {
+          console.error(`[email] ${template} for order ${orderId} goes without its attachment:`, err);
+          return [];
+        })
+      : undefined;
+    const outcome = await sendOrderEmail(template, to, data, { attachments });
     await admin
       .from("order_emails")
       .update({
@@ -248,7 +258,8 @@ export async function sendOrderConfirmedEmails(
   const client = admin ?? supabaseAdmin();
   const pointsEarn = await confirmationPoints(client, orderId, order);
   for (const plan of planOrderConfirmedEmails(order, pointsEarn)) {
-    await dispatchOrderEmail({ orderId, ...plan, admin: client });
+    const attachments = plan.template === "payment_receipt" ? () => import("@/lib/invoice").then((m) => m.invoiceAttachment(client, orderId)) : undefined;
+    await dispatchOrderEmail({ orderId, ...plan, admin: client, attachments });
   }
 }
 

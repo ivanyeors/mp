@@ -693,6 +693,7 @@ export function CustomerDetailClient({
                             <CustomerJourney
                                 customerId={customer.id}
                                 canEdit={canEdit}
+                                canSendInvoice={canCreateOrder}
                                 viewer={viewer}
                                 initialNotes={initialData ? initialData.notes : null}
                                 migration={initialData?.migration}
