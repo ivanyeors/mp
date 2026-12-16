@@ -147,14 +147,16 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
-const restoreToPreview = (country = "SG") =>
+const KEPT_RESULT = "0aaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+const restoreToPreview = (country = "SG") => {
+  window.localStorage.setItem("mbolster_config_session_id", KEPT_RESULT);
   window.localStorage.setItem(
     holdCancelDraftKey("mbolster"),
     JSON.stringify({
       v: 1,
       surface: "mbolster",
       step: "preview",
-      responseId: null,
+      responseId: KEPT_RESULT,
       heightUnit: "cm",
       heightCm: "170",
       sleepPosition: "side",
@@ -172,6 +174,7 @@ const restoreToPreview = (country = "SG") =>
       },
     }),
   );
+};
 
 const shippingButtons = () =>
   [...host.querySelectorAll("button")].filter((b) => b.querySelector("span.block.break-words"));
@@ -354,14 +357,15 @@ describe("MbolsterConfigClient review step: Staff pay at the counter, guests and
       .filter(([url]) => String(url) === path)
       .map(([, init]) => JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>);
 
-  beforeEach(() => {
+  const seedDraft = (id: string, email = "ada@example.com") => {
+    window.localStorage.setItem("mbolster_config_session_id", id);
     window.localStorage.setItem(
       holdCancelDraftKey("mbolster"),
       JSON.stringify({
         v: 1,
         surface: "mbolster",
         step: "preview",
-        responseId: null,
+        responseId: id,
         heightUnit: "cm",
         heightCm: "170",
         sleepPosition: "side",
@@ -370,7 +374,7 @@ describe("MbolsterConfigClient review step: Staff pay at the counter, guests and
           selectedCase: 7,
           selectedAddons: [],
           selectedShippingId: "",
-          holdEmail: "ada@example.com",
+          holdEmail: email,
           holdPhone: "+65 9123 4567",
           discoverySource: "instagram",
           discoverySourceOther: "",
@@ -379,6 +383,10 @@ describe("MbolsterConfigClient review step: Staff pay at the counter, guests and
         },
       }),
     );
+  };
+
+  beforeEach(() => {
+    seedDraft(KEPT_RESULT);
     const earlier = fetch as unknown as (input: string, init?: RequestInit) => Promise<unknown>;
     vi.stubGlobal(
       "fetch",
@@ -462,11 +470,10 @@ describe("MbolsterConfigClient review step: Staff pay at the counter, guests and
       <MbolsterConfigClient info={INFO} discoverySourceOptions={[]} staffAssist canTakePayment studios={[STUDIO]} />
     );
 
-    it("a fresh customisation sends a Result id it keeps, and a retry after a failed Order sends the same id", async () => {
+    it("a retry after a failed Order sends the same Result id, and the device keeps it", async () => {
       answerFromResult([{ status: 500, body: { error: "Stripe is down", resultId: "server-made" } }]);
       await mount(staffPays());
       await until(() => host.querySelector('[data-assist-template="11"]'));
-      expect(window.localStorage.getItem(SESSION_KEY)).toBeNull();
 
       await press("Pay");
       await press("Pay");
@@ -479,7 +486,7 @@ describe("MbolsterConfigClient review step: Staff pay at the counter, guests and
 
     const R1 = "11111111-1111-4111-8111-111111111111";
     const waitingOn = () => {
-      window.localStorage.setItem(SESSION_KEY, R1);
+      seedDraft(R1);
       const earlier = fetch as unknown as (input: string, init?: RequestInit) => Promise<unknown>;
       vi.stubGlobal(
         "fetch",
@@ -491,6 +498,11 @@ describe("MbolsterConfigClient review step: Staff pay at the counter, guests and
       );
     };
     const panel = () => document.querySelector("[data-waiting-order]");
+    const remount = async () => {
+      act(() => root?.unmount());
+      host.remove();
+      await mount(staffPays());
+    };
 
     it("after a reload, a Result whose Order waits for payment shows that Order, not an editable review step", async () => {
       waitingOn();
@@ -500,10 +512,10 @@ describe("MbolsterConfigClient review step: Staff pay at the counter, guests and
       expect(panel()?.querySelector("a")?.getAttribute("href")).toBe("/en-sg/settings/orders/o-1");
       expect(document.body.style.pointerEvents).toBe("none");
       expect(window.localStorage.getItem(SESSION_KEY)).toBe(R1);
+      expect(byLabel("Pay")).toBeNull();
     });
 
     it("Start a new customisation forgets the waiting Result and its draft, so the next Pay is a new Result", async () => {
-      const nextCustomer = window.localStorage.getItem(holdCancelDraftKey("mbolster"))!.replace("ada@example.com", "bea@example.com");
       waitingOn();
       await mount(staffPays());
       const startNew = await until(() =>
@@ -513,28 +525,80 @@ describe("MbolsterConfigClient review step: Staff pay at the counter, guests and
       expect(window.localStorage.getItem(SESSION_KEY)).toBeNull();
       expect(window.localStorage.getItem(holdCancelDraftKey("mbolster"))).toBeNull();
 
-      act(() => root?.unmount());
-      host.remove();
-      window.localStorage.setItem(holdCancelDraftKey("mbolster"), nextCustomer);
-      await mount(staffPays());
-      await until(() => host.querySelector('[data-assist-template="11"]'));
+      await remount();
+      const fresh = window.localStorage.getItem(SESSION_KEY);
+      expect(fresh).toMatch(UUID);
+      expect(fresh).not.toBe(R1);
       expect(panel()).toBeNull();
+
+      seedDraft(fresh!, "bea@example.com");
+      await remount();
+      await until(() => host.querySelector('[data-assist-template="11"]'));
       await press("Pay");
 
       const [body] = posted("/api/staff-orders/from-result");
       expect(body.email).toBe("bea@example.com");
-      expect(body.responseId).toMatch(UUID);
-      expect(body.responseId).not.toBe(R1);
+      expect(body.responseId).toBe(fresh);
     });
 
-    it("a browser without crypto.randomUUID still sends a valid Result id", async () => {
+    it("a browser without crypto.randomUUID still gets a valid Result id", async () => {
+      window.localStorage.clear();
       const real = globalThis.crypto;
       vi.stubGlobal("crypto", { getRandomValues: (b: Uint8Array) => real.getRandomValues(b) });
       await mount(staffPays());
-      await until(() => host.querySelector('[data-assist-template="11"]'));
-      await press("Pay");
-      const [body] = posted("/api/staff-orders/from-result");
-      expect(body.responseId).toMatch(UUID);
+      expect(window.localStorage.getItem(SESSION_KEY)).toMatch(UUID);
+    });
+  });
+
+  describe("the next customer on the same device", () => {
+    const A = "22222222-2222-4222-8222-222222222222";
+    const SESSION_KEY = "mbolster_config_session_id";
+    const answerCheck = (answer: () => unknown) => {
+      const earlier = fetch as unknown as (input: string, init?: RequestInit) => Promise<unknown>;
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async (input: string, init?: RequestInit) =>
+          String(input).startsWith(`/api/mp-config/responses/${A}`) ? answer() : earlier(input, init),
+        ),
+      );
+    };
+    const step = () => host.querySelector("[data-step]")?.getAttribute("data-step");
+    const showsPrevious = () => [...document.querySelectorAll("input")].some((i) => i.value === "ada@example.com");
+    const staff = () => <MbolsterConfigClient info={INFO} discoverySourceOptions={[]} staffAssist canTakePayment studios={[STUDIO]} />;
+
+    it("starts at Welcome with nothing of the previous customer once their Result was submitted", async () => {
+      seedDraft(A);
+      window.localStorage.setItem("mbolster_config_v4", JSON.stringify({ step: "preview", heightUnit: "cm", heightCm: "170", sleepPosition: "side" }));
+      answerCheck(() => answered({ response: { id: A, is_final: true, awaiting_card: false, awaiting_payment: false } }));
+      await mount(staff());
+      await until(() => (window.localStorage.getItem(SESSION_KEY) !== A ? true : null));
+      await settle(50);
+      expect(step()).toBe("welcome");
+      expect(showsPrevious()).toBe(false);
+      expect(window.localStorage.getItem(holdCancelDraftKey("mbolster"))).toBeNull();
+      expect(JSON.parse(window.localStorage.getItem("mbolster_config_v4") ?? "{}").heightCm ?? "").toBe("");
+    });
+
+    it("a mount check that fails starts a new Result instead of keeping the stored one", async () => {
+      seedDraft(A);
+      answerCheck(() => ({ ok: false, status: 500, json: async () => ({ error: "down" }) }));
+      await mount(staff());
+      const fresh = await until(() => {
+        const id = window.localStorage.getItem(SESSION_KEY);
+        return id && id !== A ? id : null;
+      });
+      expect(fresh).toMatch(/^[0-9a-f-]{36}$/);
+      await settle(50);
+      expect(step()).toBe("welcome");
+    });
+
+    it("still restores the review step after a reload while the Result is a draft", async () => {
+      seedDraft(A);
+      answerCheck(() => answered({ response: { id: A, is_final: false } }));
+      await mount(staff());
+      await until(() => byLabel("Pay"));
+      expect(window.localStorage.getItem(SESSION_KEY)).toBe(A);
+      expect(showsPrevious()).toBe(true);
     });
   });
 });

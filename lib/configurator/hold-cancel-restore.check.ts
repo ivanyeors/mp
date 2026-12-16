@@ -34,9 +34,16 @@ assert.equal(isHoldCancelledQuery("?foo=1"), false);
 assert.equal(stripHoldCancelledFromSearch("?hold_cancelled=1&x=2"), "?x=2");
 assert.equal(stripHoldCancelledFromSearch("?hold_cancelled=1"), "");
 
-assert.equal(shouldRestorePreview({ holdCancelled: true, draftStep: null }), true);
-assert.equal(shouldRestorePreview({ holdCancelled: false, draftStep: "preview" }), true);
-assert.equal(shouldRestorePreview({ holdCancelled: false, draftStep: "welcome" }), false);
+const keptA = { id: "A", kept: true };
+const restores = (o: Partial<Parameters<typeof shouldRestorePreview>[0]>) =>
+  shouldRestorePreview({ holdCancelled: false, draftStep: "preview", draftResponseId: "A", session: keptA, ...o });
+assert.equal(restores({ holdCancelled: true, draftStep: null, draftResponseId: null, session: { id: null, kept: false } }), true, "back from a cancelled hold");
+assert.equal(restores({}), true, "a reload on the review step of the Result this device still keeps");
+assert.equal(restores({ session: { id: "A", kept: false } }), false, "the previous customer's Result is finished: start at Welcome");
+assert.equal(restores({ session: { id: "B", kept: true } }), false, "the id was rotated: the draft is someone else's");
+assert.equal(restores({ draftResponseId: null, session: { id: null, kept: true } }), false, "no Result on either side is not a match");
+assert.equal(restores({ draftResponseId: undefined }), false, "a draft with no Result id");
+assert.equal(restores({ draftStep: "welcome" }), false);
 
 const draft: HoldCancelDraft = {
   v: 1,

@@ -119,6 +119,13 @@ assert.equal(moved.companionId, "b2");
 assert.equal(moved.choice?.bolster?.responseId, "b2", "the held Mbolster follows the new companion id");
 assert.deepEqual(moved.choice?.bolster?.preferenceLines, bolster.preferenceLines, "and keeps its answers");
 assert.deepEqual(reanchorPairedHandoff({ ...handoff, choice: { bolster: null } }, "a2", () => "b2").choice, { bolster: null });
+const stepAnswers = { heightUnit: "cm" as const, heightCm: "170", caseId: 7, addonIds: [] };
+assert.equal(
+  reanchorPairedHandoff({ ...handoff, bolster: stepAnswers }, "a2", () => "b2").bolster,
+  undefined,
+  "a new anchor drops the Mbolster step's answers, so the next customer's Mbolster step starts empty",
+);
+assert.deepEqual(reanchorPairedHandoff({ ...handoff, bolster: stepAnswers }, "a", () => "x").bolster, stepAnswers, "same anchor keeps them");
 
 const pendingRecord = {
   flow: "premium-mpillow",
@@ -172,7 +179,7 @@ assert.match(
 );
 assert.doesNotMatch(mb, /<PairedStepper\s/, "and only there");
 assert.match(mb, /nextStep: "preview"/, "paired: height goes straight to the customisation page");
-assert.match(mb, /if \(pairedHandoffOnPage\(\)\) return;/, "a paired run never overwrites the standalone draft");
+assert.match(mb, /if \(pairedHandoffOnPage\(\)( \|\| !restoreDecidedRef\.current)?\) return;/, "a paired run never overwrites the standalone draft");
 assert.match(mb, /router\.push\(to\(pairedDetailsPath\(paired\.configPath\)\)\)/, "its answer goes back to the Mpillow's step 3");
 assert.match(mb, /handlePairedChoice\(false\)/, "Skip goes on without the Mbolster");
 assert.doesNotMatch(mb, /\/api\/results\/hold[\s\S]*pairedHoldBody|pairedHoldBody\(/, "step 2 never pays");

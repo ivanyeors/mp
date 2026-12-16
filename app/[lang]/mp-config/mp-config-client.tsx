@@ -26,6 +26,7 @@ import { Card } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { useIsMobile } from "@/hooks/use-mobile";
+import { useReloadOnBackCache } from "@/hooks/use-reload-on-back-cache";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import {
   Dialog,
@@ -166,6 +167,7 @@ import {
   isHoldCancelledQuery,
   readHoldCancelDraft,
   shouldRestorePreview,
+  type SessionCheck,
   stripHoldCancelledFromSearch,
   writeHoldCancelDraft,
   type HoldCancelSurface,
@@ -537,6 +539,7 @@ export function MpConfigClient({
   const studioMeasureHref = to("/appointments?type=customisation");
 
   const isMobile = useIsMobile();
+  useReloadOnBackCache();
   const [mobileActionsSlot, setMobileActionsSlot] = useState<HTMLDivElement | null>(null);
   const [currentStep, setCurrentStep] = useState<Step>(() =>
     resumeFinish || staffEdit
@@ -599,6 +602,9 @@ export function MpConfigClient({
   const [suggestionLoading, setSuggestionLoading] = useState(false);
   const lastSavedRef = useRef<string>("");
   const heldUnpaidRef = useRef(false);
+  const sessionCheckedRef = useRef(false);
+  const restoreDecidedRef = useRef(false);
+  const [sessionCheck, setSessionCheck] = useState<SessionCheck | null>(null);
   const transitionTimeoutRef = useRef<number | null>(null);
   const gridResetTimeoutRef = useRef<number | null>(null);
 
@@ -1229,8 +1235,12 @@ export function MpConfigClient({
 
   useEffect(() => {
     if (typeof window === "undefined") return;
-    if (staffEdit) return;
+    if (staffEdit) {
+      sessionCheckedRef.current = true;
+      return;
+    }
     if (resumeDraft) {
+      sessionCheckedRef.current = true;
       window.localStorage.setItem(sessionStorageKey, resumeDraft.id);
       writeToken(tokenStorageKey, resumeDraft.token);
       setResponseId(resumeDraft.id);
@@ -1241,12 +1251,20 @@ export function MpConfigClient({
       );
       return;
     }
-    let id = window.localStorage.getItem(sessionStorageKey);
-    if (!id) {
-      id = newResponseId();
-      window.localStorage.setItem(sessionStorageKey, id);
+    const resolved = (check: SessionCheck) => {
+      sessionCheckedRef.current = true;
+      setSessionCheck(check);
+    };
+    const stored = window.localStorage.getItem(sessionStorageKey);
+    if (!stored) {
+      const fresh = newResponseId();
+      window.localStorage.setItem(sessionStorageKey, fresh);
       writeToken(tokenStorageKey, null);
+      setResponseId(fresh);
+      resolved({ id: fresh, kept: true });
+      return;
     }
+    const id = stored;
     setResponseId(id);
 
     (async () => {
@@ -1257,36 +1275,47 @@ export function MpConfigClient({
         setResponseId(newId);
         lastSavedRef.current = "";
         setSaveStatus("idle");
+        resolved({ id: newId, kept: false });
       };
       try {
         const token = readToken(tokenStorageKey);
         const qs = token ? `?token=${encodeURIComponent(token)}` : "";
-        const res = await fetch(`/api/mp-config/responses/${encodeURIComponent(id!)}${qs}`, { method: "GET", cache: "no-store" });
-        if (res.status === 401 || res.status === 403) {
-          rotate();
-          return;
-        }
+        const res = await fetch(`/api/mp-config/responses/${encodeURIComponent(id)}${qs}`, { method: "GET", cache: "no-store" });
+        if (res.status === 404) return resolved({ id, kept: true });
+        if (!res.ok) return rotate();
         const payload = await res.json().catch(() => null);
-        if (!res.ok) return;
-        if (configuratorKeepsResult(payload?.response ?? {})) {
-          const waiting = payload?.response?.awaiting_payment === true;
-          heldUnpaidRef.current = payload?.response?.awaiting_card === true || waiting;
-          if (waiting && typeof payload?.response?.waiting_order_id === "string") {
-            setWaitingOrderId(payload.response.waiting_order_id);
-          }
-          return;
+        if (!configuratorKeepsResult(payload?.response ?? {})) return rotate();
+        const waiting = payload?.response?.awaiting_payment === true;
+        heldUnpaidRef.current = payload?.response?.awaiting_card === true || waiting;
+        if (waiting && typeof payload?.response?.waiting_order_id === "string") {
+          setWaitingOrderId(payload.response.waiting_order_id);
         }
+        resolved({ id, kept: !waiting });
+      } catch {
         rotate();
-      } catch {}
+      }
     })();
   }, [sessionStorageKey, tokenStorageKey, staffEdit, resumeDraft]);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
-    if (staffEdit || resumeDraft) return;
+    if (staffEdit || resumeDraft || restoreDecidedRef.current) return;
     const holdCancelled = isHoldCancelledQuery(window.location.search);
+    if (!holdCancelled && !sessionCheck) return;
+    restoreDecidedRef.current = true;
     const draft = readHoldCancelDraft(window.localStorage, holdSurface);
-    if (!shouldRestorePreview({ holdCancelled, draftStep: draft?.step })) {
+    if (
+      !shouldRestorePreview({
+        holdCancelled,
+        draftStep: draft?.step,
+        draftResponseId: draft?.responseId,
+        session: sessionCheck ?? { id: null, kept: false },
+      })
+    ) {
+      try {
+        clearHoldCancelDraft(window.localStorage, holdSurface);
+        clearPairedHandoff(window.sessionStorage);
+      } catch {}
       if (holdCancelled) {
         toast.message(HOLD_CANCELLED_NOTICE.title, {
           description: HOLD_CANCELLED_NOTICE.description,
@@ -1369,8 +1398,8 @@ export function MpConfigClient({
         `${window.location.pathname}${stripHoldCancelledFromSearch(window.location.search)}`,
       );
     }
-    // ponytail: mount-only restore; holdSurface/sessionStorageKey stable per page
-  }, []);
+    // ponytail: runs once, when the mount check has decided whether this device keeps its Result; holdSurface/sessionStorageKey stable per page
+  }, [sessionCheck]);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -1585,7 +1614,7 @@ export function MpConfigClient({
   ): Promise<{ id: string; telegramStatus?: "sent" | "skipped" | "failed" } | null> => {
     if (!responseId || resumeFinish || staffEdit) return null;
     if (emailFirst && !firstEmailSaved && !opts?.firstEmail) return null;
-    if (!hasAnyInput || heldUnpaidRef.current) return { id: responseId };
+    if (!hasAnyInput || heldUnpaidRef.current || !sessionCheckedRef.current) return { id: responseId };
 
     const snapshot = JSON.stringify({
       responseId,
@@ -1603,6 +1632,7 @@ export function MpConfigClient({
         body: JSON.stringify({
           id: responseId,
           data: measurementData,
+          autosave: true,
           ...(readToken(tokenStorageKey) ? { token: readToken(tokenStorageKey) } : {}),
           ...(typeof opts?.isFinal === "boolean" ? { isFinal: opts.isFinal } : {}),
           ...(assistCode ? { assistCode } : {}),
@@ -2382,6 +2412,10 @@ export function MpConfigClient({
   const handleAuthorizeHold = useCallback(async (opts?: {
     paired?: PairedChoice;
   }) => {
+    if (!sessionCheckedRef.current) {
+      toast.message("Still checking this device's customisation. Try again in a moment.");
+      return;
+    }
     const size =
       shopRecommendation?.pillow_product?.size ??
       suggestion?.recommended?.size ??
@@ -2487,6 +2521,9 @@ export function MpConfigClient({
           );
           return;
         }
+        try {
+          clearPairedHandoff(window.sessionStorage);
+        } catch {}
         setCounterPay(made.pay);
         setHoldSubmitting(false);
         return;

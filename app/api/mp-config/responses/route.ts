@@ -239,6 +239,7 @@ const UpsertSchema = z.object({
   configurator: z.enum(["full", "basic"]).optional(),
   token: z.string().uuid().nullish(),
   assistCode: z.string().min(1).max(32).optional(),
+  autosave: z.literal(true).optional(),
 });
 
 export async function GET(req: Request) {
@@ -363,6 +364,15 @@ export async function POST(req: Request) {
       staffPermissions: ["results"],
     });
     if (!access.ok) return access.response;
+    if (parsed.data.autosave && existing.status != null) {
+      return NextResponse.json(
+        {
+          error: "This customisation was already submitted, so the configurator can't save to it. Start a new customisation.",
+          ...(existing.order_id ? { orderId: existing.order_id } : {}),
+        },
+        { status: 409 },
+      );
+    }
     if (
       existing.status === "awaiting_payment" &&
       (persistContact ||

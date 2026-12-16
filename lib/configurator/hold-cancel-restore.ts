@@ -58,11 +58,21 @@ export function stripHoldCancelledFromSearch(search: string): string {
   return next ? `?${next}` : "";
 }
 
+export type SessionCheck = { id: string | null; kept: boolean };
+
 export function shouldRestorePreview(opts: {
   holdCancelled: boolean;
   draftStep: string | null | undefined;
+  draftResponseId: string | null | undefined;
+  session: SessionCheck;
 }): boolean {
-  return opts.holdCancelled || opts.draftStep === "preview";
+  if (opts.holdCancelled) return true;
+  return (
+    opts.draftStep === "preview" &&
+    opts.session.kept &&
+    opts.session.id != null &&
+    opts.draftResponseId === opts.session.id
+  );
 }
 
 export function parseHoldPrepSelections(raw: unknown): HoldPrepSelections | null {

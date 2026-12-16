@@ -211,3 +211,37 @@ describe("POST /api/mp-config/responses on a Result whose Order waits for paymen
     expect(h.upsert).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("POST /api/mp-config/responses from the configurator's autosave", () => {
+  const send = (body: Record<string, unknown>) =>
+    POST(
+      new Request("https://x.test/api/mp-config/responses", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: ID, ...body }),
+      }),
+    );
+
+  it.each([
+    ["held with a card hold", { status: "held", payment_intent_id: "pi_1" }],
+    ["captured", { status: "captured", order_id: "o-1" }],
+    ["held awaiting a card", { status: "held", authorized_amount: 200 }],
+  ])("refuses a Result already submitted (%s) and writes nothing", async (_what, stored) => {
+    h.maybeSingle.mockResolvedValue({ data: { ...stored, data: { ...STORED_DEFAULTED } }, error: null });
+    const res = await send({ data: { name: "Bea", shoulderLength: "44" }, autosave: true });
+    expect(res.status).toBe(409);
+    expect(h.upsert).not.toHaveBeenCalled();
+  });
+
+  it("still saves a draft Result", async () => {
+    h.maybeSingle.mockResolvedValue({ data: { status: null, data: { ...STORED_DEFAULTED } }, error: null });
+    expect((await send({ data: { name: "Bea" }, autosave: true })).status).toBe(200);
+    expect(h.upsert).toHaveBeenCalledTimes(1);
+  });
+
+  it("leaves a Staff edit of a submitted Result from the Results pages alone", async () => {
+    h.maybeSingle.mockResolvedValue({ data: { status: "held", payment_intent_id: "pi_1", data: { ...STORED_DEFAULTED } }, error: null });
+    expect((await send({ data: { ...STORED_DEFAULTED, shoulderLength: "42" } })).status).toBe(200);
+    expect(h.upsert).toHaveBeenCalledTimes(1);
+  });
+});

@@ -33,6 +33,7 @@ import { LOGO_SRC } from "@/lib/brand-logo";
 import { RetroGrid } from "@/components/ui/shadcn-io/retro-grid";
 import { DotPattern } from "@/components/ui/shadcn-io/dot-pattern";
 import { useIsMobile } from "@/hooks/use-mobile";
+import { useReloadOnBackCache } from "@/hooks/use-reload-on-back-cache";
 import {
   ConfiguratorExitDialog,
   ConfiguratorMobileCloseBar,
@@ -50,6 +51,7 @@ import {
   isHoldCancelledQuery,
   readHoldCancelDraft,
   shouldRestorePreview,
+  type SessionCheck,
   stripHoldCancelledFromSearch,
   writeHoldCancelDraft,
 } from "@/lib/configurator/hold-cancel-restore";
@@ -340,6 +342,7 @@ export function MbolsterConfigClient({
   const homeHref = withLocale("/", locale);
   const to = (href: string) => withLocale(href, locale);
   const isMobile = useIsMobile();
+  useReloadOnBackCache();
   const [compartmentSlot, setCompartmentSlot] = React.useState<HTMLElement | null>(null);
   const [mobileActionsSlot, setMobileActionsSlot] = React.useState<HTMLDivElement | null>(null);
   const [exitDialogOpen, setExitDialogOpen] = React.useState(false);
@@ -415,35 +418,48 @@ export function MbolsterConfigClient({
   const [waitingOrderId, setWaitingOrderId] = React.useState<string | null>(null);
   const [routeBusy, setRouteBusy] = React.useState(false);
   const [configSessionId, setConfigSessionId] = React.useState<string | null>(null);
+  const [sessionCheck, setSessionCheck] = React.useState<SessionCheck | null>(null);
+  const sessionCheckedRef = React.useRef(false);
+  const restoreDecidedRef = React.useRef(false);
   React.useEffect(() => {
+    if (pairedHandoffOnPage()) {
+      sessionCheckedRef.current = true;
+      return;
+    }
     let id: string | null = null;
     let token: string | null = null;
     try {
       id = window.localStorage.getItem(CONFIG_SESSION_KEY);
       token = window.localStorage.getItem(CONFIG_TOKEN_KEY);
     } catch {}
-    setConfigSessionId(id);
-    if (!id) return;
-    const held = id;
-    const forget = () => {
+    const resolved = (check: SessionCheck) => {
+      sessionCheckedRef.current = true;
+      setSessionCheck(check);
+    };
+    const startFresh = (previous: string | null) => {
+      const fresh = newResponseId();
       try {
-        window.localStorage.removeItem(CONFIG_SESSION_KEY);
+        window.localStorage.setItem(CONFIG_SESSION_KEY, fresh);
         window.localStorage.removeItem(CONFIG_TOKEN_KEY);
       } catch {}
-      setConfigSessionId((current) => (current === held ? null : current));
+      setConfigSessionId((current) => (current === previous ? fresh : current));
+      resolved({ id: fresh, kept: previous == null });
     };
+    if (!id) return startFresh(null);
+    setConfigSessionId(id);
+    const held = id;
     const qs = token ? `?token=${encodeURIComponent(token)}` : "";
     fetch(`/api/mp-config/responses/${encodeURIComponent(held)}${qs}`, { cache: "no-store" })
       .then(async (res) => {
-        if (res.status === 401 || res.status === 403) return forget();
-        if (!res.ok) return;
+        if (res.status === 404) return resolved({ id: held, kept: true });
+        if (!res.ok) return startFresh(held);
         const payload = await res.json().catch(() => null);
-        if (!configuratorKeepsResult(payload?.response ?? {})) return forget();
-        if (payload?.response?.awaiting_payment === true && typeof payload.response.waiting_order_id === "string") {
-          setWaitingOrderId(payload.response.waiting_order_id);
-        }
+        if (!configuratorKeepsResult(payload?.response ?? {})) return startFresh(held);
+        const waiting = payload?.response?.awaiting_payment === true && typeof payload.response.waiting_order_id === "string";
+        if (waiting) setWaitingOrderId(payload.response.waiting_order_id);
+        resolved({ id: held, kept: !waiting });
       })
-      .catch(() => {});
+      .catch(() => startFresh(held));
   }, []);
   const ensureConfigSessionId = React.useCallback(() => {
     if (configSessionId) return configSessionId;
@@ -568,8 +584,10 @@ export function MbolsterConfigClient({
   }, [measuredByStaff, servicePrices]);
 
   React.useEffect(() => {
+    if (restoreDecidedRef.current) return;
     const handoff = pairedHandoffOnPage();
     if (handoff) {
+      restoreDecidedRef.current = true;
       const heightUnit = (handoff.bolster?.heightUnit as HeightUnit | undefined) ?? "in";
       const heightCm = handoff.bolster?.heightCm ?? "";
       const { choice, ...open } = handoff;
@@ -586,7 +604,26 @@ export function MbolsterConfigClient({
       if (handoff.bolster?.addonIds) setSelectedAddons(new Set(handoff.bolster.addonIds));
       return;
     }
-    let hydratedStep: Step | null = null;
+    const holdCancelled = isHoldCancelledQuery(window.location.search);
+    if (!holdCancelled && !sessionCheck) return;
+    restoreDecidedRef.current = true;
+    const check = sessionCheck ?? { id: null, kept: false };
+    const draft = readHoldCancelDraft(window.localStorage, "mbolster");
+    let savedStep: Step | null = null;
+    try {
+      const raw = window.localStorage.getItem(STORAGE_KEY) ?? window.localStorage.getItem("mbolster_config_v3");
+      savedStep = raw ? normalizeStep((JSON.parse(raw) as Partial<State> | null)?.step) : null;
+    } catch {}
+    const restores = shouldRestorePreview({ holdCancelled, draftStep: draft?.step, draftResponseId: draft?.responseId, session: check });
+    if (!holdCancelled && !restores && (!check.kept || draft != null || savedStep === "preview")) {
+      try {
+        clearHoldCancelDraft(window.localStorage, "mbolster");
+        window.localStorage.removeItem(STORAGE_KEY);
+        window.localStorage.removeItem("mbolster_config_v3");
+        clearPairedHandoff(window.sessionStorage);
+      } catch {}
+      return;
+    }
     try {
       const raw =
         window.localStorage.getItem(STORAGE_KEY) ??
@@ -597,7 +634,6 @@ export function MbolsterConfigClient({
           const step = normalizeStep(parsed.step);
           const heightUnit = (parsed.heightUnit as HeightUnit) ?? "in";
           const heightCm = typeof parsed.heightCm === "string" ? parsed.heightCm : "";
-          hydratedStep = step;
           setState((prev) => ({
             ...prev,
             step: step ?? prev.step,
@@ -610,10 +646,7 @@ export function MbolsterConfigClient({
       }
     } catch {}
 
-    const holdCancelled = isHoldCancelledQuery(window.location.search);
-    const draft = readHoldCancelDraft(window.localStorage, "mbolster");
-    const draftStep = draft?.step ?? (hydratedStep === "preview" ? "preview" : null);
-    if (shouldRestorePreview({ holdCancelled, draftStep })) {
+    if (restores) {
       if (draft) {
         setState((s) => ({
           ...s,
@@ -657,10 +690,11 @@ export function MbolsterConfigClient({
         `${window.location.pathname}${stripHoldCancelledFromSearch(window.location.search)}`,
       );
     }
-  }, []);
+    // ponytail: runs once, when the mount check has decided whether this device keeps its Result
+  }, [sessionCheck]);
 
   React.useEffect(() => {
-    if (pairedHandoffOnPage()) return;
+    if (pairedHandoffOnPage() || !restoreDecidedRef.current) return;
     try {
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
     } catch {}
@@ -1190,6 +1224,10 @@ export function MbolsterConfigClient({
   };
 
   const handleAuthorizeHold = React.useCallback(async () => {
+    if (!sessionCheckedRef.current) {
+      toast.message("Still checking this device's customisation. Try again in a moment.");
+      return;
+    }
     if (!suggestedLength) {
       toast.error("Missing length recommendation");
       return;

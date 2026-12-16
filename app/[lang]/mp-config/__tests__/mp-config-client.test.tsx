@@ -162,14 +162,16 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
-const restoreToPreview = (country: string, picked: Record<string, unknown> = {}) =>
+const KEPT_RESULT = "0aaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+const restoreToPreview = (country: string, picked: Record<string, unknown> = {}, responseId = KEPT_RESULT) => {
+  window.localStorage.setItem("mp_config_response_id", responseId);
   window.localStorage.setItem(
     holdCancelDraftKey("mp-full"),
     JSON.stringify({
       v: 1,
       surface: "mp-full",
       step: "preview",
-      responseId: null,
+      responseId,
       measurementUnit: "cm",
       measurementData: MEASURED,
       selections: {
@@ -187,6 +189,7 @@ const restoreToPreview = (country: string, picked: Record<string, unknown> = {})
       },
     }),
   );
+};
 
 const shippingButtons = () =>
   [...host.querySelectorAll("button")].filter((b) => b.querySelector("span.block.break-words"));
@@ -547,7 +550,7 @@ describe("MpConfigClient review step: Staff pay at the counter, guests and partn
 
     it("shows the waiting Order instead of an editable review step, and saves nothing to it", async () => {
       waitingOn();
-      restoreToPreview("SG", filled);
+      restoreToPreview("SG", filled, R1);
       await mount(<MpConfigClient info={INFO} discoverySourceOptions={[]} {...staff} />);
       await until(() => panel());
       expect(panel()?.textContent).toContain("An order is waiting for payment");
@@ -559,7 +562,7 @@ describe("MpConfigClient review step: Staff pay at the counter, guests and partn
 
     it("Start a new customisation forgets the waiting Result and its draft, so the next Pay is a new Result", async () => {
       waitingOn();
-      restoreToPreview("SG", filled);
+      restoreToPreview("SG", filled, R1);
       await mount(<MpConfigClient info={INFO} discoverySourceOptions={[]} {...staff} />);
       const startNew = await until(() =>
         [...(panel()?.querySelectorAll("button") ?? [])].find((b) => b.textContent === "Start a new customisation") ?? null,
@@ -570,17 +573,76 @@ describe("MpConfigClient review step: Staff pay at the counter, guests and partn
 
       act(() => root?.unmount());
       host.remove();
-      restoreToPreview("SG", { ...filled, holdEmail: "bea@example.com" });
+      await mount(<MpConfigClient info={INFO} discoverySourceOptions={[]} {...staff} />);
+      const fresh = window.localStorage.getItem(SESSION_KEY);
+      expect(fresh).toMatch(/^[0-9a-f-]{36}$/);
+      expect(fresh).not.toBe(R1);
+      expect(panel()).toBeNull();
+
+      act(() => root?.unmount());
+      host.remove();
+      restoreToPreview("SG", { ...filled, holdEmail: "bea@example.com" }, fresh!);
       await mount(<MpConfigClient info={INFO} discoverySourceOptions={[]} {...staff} />);
       await until(() => byLabel("Pay"));
-      expect(panel()).toBeNull();
       await until(() => host.querySelector('[data-assist-template="21"]'));
       await press("Pay");
 
       const [body] = posted("/api/staff-orders/from-result");
       expect(body.email).toBe("bea@example.com");
-      expect(typeof body.responseId).toBe("string");
-      expect(body.responseId).not.toBe(R1);
+      expect(body.responseId).toBe(fresh);
+    });
+  });
+
+  describe("the next customer on the same device", () => {
+    const A = "22222222-2222-4222-8222-222222222222";
+    const SESSION_KEY = "mp_config_response_id";
+    const staff = { staffAssist: true, canViewResults: true, canTakePayment: true, studios: [STUDIO] };
+    const answerCheck = (answer: () => unknown) => {
+      const earlier = fetch as unknown as (input: string, init?: RequestInit) => Promise<unknown>;
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async (input: string, init?: RequestInit) =>
+          String(input).startsWith(`/api/mp-config/responses/${A}`) ? answer() : earlier(input, init),
+        ),
+      );
+    };
+    const step = () => host.querySelector("[data-step]")?.getAttribute("data-step");
+    const showsPrevious = () => [...document.querySelectorAll("input")].some((i) => i.value === "ada@example.com");
+
+    it("starts at Welcome with nothing of the previous customer once their Result was submitted", async () => {
+      restoreToPreview("SG", filled, A);
+      window.sessionStorage.setItem("mp_paired_build_handoff", JSON.stringify({ v: 2, anchorId: A, companionId: "c", bolster: { heightCm: "170" } }));
+      answerCheck(() => answered({ response: { id: A, is_final: true, awaiting_card: false, awaiting_payment: false } }));
+      await mount(<MpConfigClient info={INFO} discoverySourceOptions={[]} {...staff} />);
+      await until(() => (window.localStorage.getItem(SESSION_KEY) !== A ? true : null));
+      await settle(50);
+      expect(step()).toBe("welcome");
+      expect(showsPrevious()).toBe(false);
+      expect(window.localStorage.getItem(holdCancelDraftKey("mp-full"))).toBeNull();
+      expect(window.sessionStorage.getItem("mp_paired_build_handoff")).toBeNull();
+    });
+
+    it("a mount check that fails starts a new Result instead of keeping the stored one", async () => {
+      restoreToPreview("SG", filled, A);
+      answerCheck(() => ({ ok: false, status: 500, json: async () => ({ error: "down" }) }));
+      await mount(<MpConfigClient info={INFO} discoverySourceOptions={[]} {...staff} />);
+      const fresh = await until(() => {
+        const id = window.localStorage.getItem(SESSION_KEY);
+        return id && id !== A ? id : null;
+      });
+      expect(fresh).toMatch(/^[0-9a-f-]{36}$/);
+      await settle(50);
+      expect(step()).toBe("welcome");
+      expect(window.localStorage.getItem(holdCancelDraftKey("mp-full"))).toBeNull();
+    });
+
+    it("still restores the review step after a reload while the Result is a draft", async () => {
+      restoreToPreview("SG", filled, A);
+      answerCheck(() => answered({ response: { id: A, is_final: false } }));
+      await mount(<MpConfigClient info={INFO} discoverySourceOptions={[]} {...staff} />);
+      await until(() => byLabel("Pay"));
+      expect(window.localStorage.getItem(SESSION_KEY)).toBe(A);
+      expect(showsPrevious()).toBe(true);
     });
   });
 });
