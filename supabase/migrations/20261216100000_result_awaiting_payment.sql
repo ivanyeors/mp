@@ -62,3 +62,11 @@ drop trigger if exists trg_reopen_results_of_deleted_order on public.orders;
 create trigger trg_reopen_results_of_deleted_order
 before delete on public.orders
 for each row execute function public.reopen_results_of_unpaid_order();
+
+-- Self-collect at the counter (owner, 2026-12-16): decided when the Order is
+-- made, from the stock on hand then, so settlement never re-derives it. True
+-- only for a self-collect Order whose builds can be made now: paying it marks
+-- it delivered at the paid time. A Pre-order self-collect stays false and is
+-- marked delivered from the Order page when collected.
+alter table orders
+  add column if not exists hand_over_on_payment boolean not null default false;

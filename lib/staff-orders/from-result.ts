@@ -7,6 +7,7 @@ import { transitionResult } from "@/lib/result-lifecycle";
 import { ASSIGNED_BUILD_COLUMNS, loadAssignedBuild, type AssignedBuildOk } from "@/lib/results/assigned-build";
 import { normaliseResultEmail } from "@/lib/results/owner";
 import { isCompanion } from "@/lib/results/paired-build";
+import { isSelfCollectAddress } from "@/lib/shipping/self-collect";
 import { MIN_CHARGE, PAYABLE_STATUSES, payLinkExpiry } from "@/lib/staff-orders/shared";
 import { insertResultOrderItems, type ResultOrderMember } from "@/lib/staff-orders/result-lines";
 
@@ -20,6 +21,7 @@ export type OrderFromResult = {
   total: number;
   locale: Locale;
   resultIds: string[];
+  handOverOnPayment: boolean;
 };
 
 export type FromResultOutcome =
@@ -27,7 +29,7 @@ export type FromResultOutcome =
   | { ok: false; status: number; error: string; orderId?: string };
 
 export const FROM_RESULT_COLUMNS =
-  `${ASSIGNED_BUILD_COLUMNS}, status, source, suggested_size, suggested_tier, suggested_length, payment_intent_id, authorized_amount, order_id, customer_id, customer_email, customer_phone, coupon_id, coupon_code, attribution_source, data` as const;
+  `${ASSIGNED_BUILD_COLUMNS}, status, source, suggested_size, suggested_tier, suggested_length, payment_intent_id, authorized_amount, order_id, customer_id, customer_email, customer_phone, coupon_id, coupon_code, attribution_source, is_pre_order, data` as const;
 
 export type FromResultRow = {
   id: string;
@@ -59,6 +61,7 @@ export type FromResultRow = {
   coupon_id: string | null;
   coupon_code: string | null;
   attribution_source: string | null;
+  is_pre_order: boolean | null;
   data: unknown;
 };
 
@@ -181,13 +184,8 @@ export async function createOrderFromResult(
     if (!build.ok) return refuse(400, build.error);
     members.push({ row, build, serviceLines: build.serviceLines });
   }
-  const shortages = members.flatMap((m) => m.build.shortages);
-  if (shortages.length > 0) {
-    return refuse(
-      409,
-      `Not enough stock to build this: ${shortages.map((s) => `${s.name}: need ${s.needed}, have ${s.available}`).join("; ")}`,
-    );
-  }
+  const buildableNow = members.every((m) => m.build.shortages.length === 0 && !m.row.is_pre_order);
+  const handOverOnPayment = isSelfCollectAddress(anchorRow.shipping_address) && buildableNow;
   const totals = resultOrderTotals(members);
   if (totals.total < MIN_CHARGE) return refuse(409, `The total is below the S$${MIN_CHARGE.toFixed(2)} Stripe can take.`);
 
@@ -216,6 +214,7 @@ export async function createOrderFromResult(
       coupon_code: anchorRow.coupon_code,
       total: totals.total,
       shipping_address: anchorRow.shipping_address,
+      hand_over_on_payment: handOverOnPayment,
       payment_method: "stripe",
       locale: buyer.locale,
     })
@@ -302,5 +301,6 @@ export async function createOrderFromResult(
     total: totals.total,
     locale: buyer.locale,
     resultIds: memberIds,
+    handOverOnPayment,
   };
 }

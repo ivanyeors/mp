@@ -9,14 +9,12 @@ import { applyMilestoneProgress } from "@/lib/milestones/ledger";
 import { transitionResult } from "@/lib/result-lifecycle";
 import { isResultOrderBuildSnapshot } from "@/lib/results/order-build-snapshot";
 import { isCompanion } from "@/lib/results/paired-build";
-import { isInStoreHandover } from "@/lib/staff-orders/result-lines";
 
 export type ResultSettlement = { settled: boolean; inStoreHandover: boolean; warnings: string[] };
 
 type WaitingResult = {
   id: string;
   source: string | null;
-  shipping_address: unknown;
   paired_build_id: string | null;
   filling_template_id: number | null;
   customer_email: string | null;
@@ -29,6 +27,7 @@ type WaitingResult = {
 type SettledOrder = {
   id: string;
   paid_at: string | null;
+  hand_over_on_payment: boolean | null;
   customer_id: string | null;
   email: string | null;
   currency: string | null;
@@ -43,12 +42,11 @@ const errorText = (err: unknown) => (err instanceof Error ? err.message : String
 export async function settleResultOrder(
   admin: SupabaseClient,
   orderId: string,
-  now: Date = new Date(),
 ): Promise<ResultSettlement> {
   const { data: waiting, error: waitingErr } = await admin
     .from("mp_config_responses")
     .select(
-      "id, source, shipping_address, paired_build_id, filling_template_id, customer_email, partner_id, ref_code, attribution_source, partner_commission",
+      "id, source, paired_build_id, filling_template_id, customer_email, partner_id, ref_code, attribution_source, partner_commission",
     )
     .eq("order_id", orderId)
     .eq("status", "awaiting_payment");
@@ -58,7 +56,7 @@ export async function settleResultOrder(
 
   const { data: orderRow, error: orderErr } = await admin
     .from("orders")
-    .select("id, paid_at, customer_id, email, currency")
+    .select("id, paid_at, hand_over_on_payment, customer_id, email, currency")
     .eq("id", orderId)
     .maybeSingle();
   if (orderErr) throw new Error(`Order ${orderId} could not be read: ${orderErr.message}`);
@@ -86,8 +84,8 @@ export async function settleResultOrder(
   if (!claimed?.length) return NOT_SETTLED;
 
   const warnings: string[] = [];
-  const nowIso = now.toISOString();
-  const handover = isInStoreHandover(anchor);
+  const handedAt = order.paid_at;
+  const handover = order.hand_over_on_payment === true;
   const buildItems = ((itemRows ?? []) as SettledItem[]).filter(
     (i) => i.kind !== "service" && isResultOrderBuildSnapshot(i.customization_snapshot),
   );
@@ -95,7 +93,7 @@ export async function settleResultOrder(
   if (handover) {
     const { error } = await admin
       .from("orders")
-      .update({ status: "delivered", delivered_at: nowIso })
+      .update({ status: "delivered", delivered_at: handedAt })
       .eq("id", orderId)
       .eq("status", "confirmed");
     if (error) warnings.push(`Paid, but not marked handed over: ${error.message}`);
@@ -112,7 +110,7 @@ export async function settleResultOrder(
       qualifies = await createHeldCommissionsForOrder(admin, {
         orderId,
         partnerId: anchor.partner_id,
-        deliveredAt: handover ? nowIso : null,
+        deliveredAt: handover ? handedAt : null,
         amount: anchor.partner_commission == null ? null : Number(anchor.partner_commission),
         items: buildItems.map((i) => {
           const s = i.customization_snapshot as { result_id: string; product_type: "pillow" | "bolster"; assigned_tier: string | null };

@@ -553,9 +553,9 @@ export async function POST(req: Request) {
           console.error(`[stripe/webhook] MP config creation failed for order ${orderId}:`, err);
         }
 
-        if (session.metadata?.purpose === STAFF_ORDER_PURPOSE) {
-          await settleResultOrder(admin, orderId);
-        }
+        const handedOver =
+          session.metadata?.purpose === STAFF_ORDER_PURPOSE &&
+          (await settleResultOrder(admin, orderId)).inStoreHandover;
 
         if (justConfirmed && order.coupon_id) {
           const { incrementCouponUsage } = await import("@/lib/ecommerce/discounts");
@@ -611,7 +611,7 @@ export async function POST(req: Request) {
           console.error(`[stripe/webhook] Order emails failed for ${orderId}:`, err);
         }
 
-        scheduleAutoLabel(admin, orderId);
+        if (!handedOver) scheduleAutoLabel(admin, orderId);
 
         const readjustmentBookingId = session.metadata?.readjustment_booking_id;
         if (session.metadata?.purpose === READJUSTMENT_PURPOSE && readjustmentBookingId) {

@@ -136,6 +136,17 @@ const PILLOW_PLACEMENTS = [
 ];
 
 const ADDRESS = { recipient: "Ada", line1: "1 Road", city: "Singapore", postal_code: "123456", country: "SG" };
+const STUDIO_ADDRESS = {
+  recipient: "Ada",
+  line1: "1 Studio Rd",
+  line2: null,
+  city: "Singapore",
+  state: null,
+  postal_code: "111111",
+  country: "SG",
+  collect_location: { id: "studio-1", name: "Mpillow Studio" },
+};
+const SELF_COLLECT = { shipping_method: null, shipping_address: STUDIO_ADDRESS, shipping_rate: null };
 
 function pillowResult(extra: Row = {}): Row {
   return {
@@ -384,13 +395,40 @@ describe("createOrderFromResult: what it makes and refuses", () => {
     expect(result(PILLOW)).toMatchObject({ status: "held", order_id: null });
   });
 
-  it("refuses when stock is short, as Accept does", async () => {
+  it("Self-collect charges no shipping, and is handed over at payment when it can be built from stock now", async () => {
+    seed([pillowResult(SELF_COLLECT)]);
+    const made = await make();
+    expect(orderOf(made.orderId)).toMatchObject({ shipping_amount: 0, total: 436, tax_amount: 36, hand_over_on_payment: true });
+    expect(await stripeCharges(made.orderId)).toBe(436);
+    expect(made.handOverOnPayment).toBe(true);
+  });
+
+  it.each([
+    ["stock is short", () => (h.db.inventory_balances = ITEMS.map((i) => ({ item_id: i.id, on_hand: i.id === 55 ? 1 : 50 }))), {}],
+    ["the Result is a Pre-order", () => undefined, { is_pre_order: true }],
+  ])("Self-collect when %s: the Order is made, but not to be handed over at payment", async (_why, short, extra) => {
+    seed([pillowResult({ ...SELF_COLLECT, ...extra })]);
+    short();
+    const made = await make();
+    expect(made.handOverOnPayment).toBe(false);
+    expect(orderOf(made.orderId).hand_over_on_payment).toBe(false);
+    expect(result(PILLOW).status).toBe("awaiting_payment");
+  });
+
+  it("a Paired build with a Pre-order Mbolster is not handed over at payment", async () => {
+    seed([
+      pillowResult({ ...SELF_COLLECT, paired_build_id: PILLOW }),
+      bolsterResult(COMPANION, { ...SELF_COLLECT, paired_build_id: PILLOW, is_pre_order: true }),
+    ]);
+    const made = await make();
+    expect(made.handOverOnPayment).toBe(false);
+  });
+
+  it("Ship is never handed over at payment", async () => {
     seed([pillowResult()]);
-    h.db.inventory_balances = ITEMS.map((i) => ({ item_id: i.id, on_hand: i.id === 55 ? 1 : 50 }));
-    const made = await createOrderFromResult(supabaseAdmin() as never, PILLOW, STAFF);
-    expect(made).toMatchObject({ ok: false, status: 409 });
-    expect(h.db.orders).toEqual([]);
-    expect(result(PILLOW).status).toBe("held");
+    const made = await make();
+    expect(made.handOverOnPayment).toBe(false);
+    expect(orderOf(made.orderId).hand_over_on_payment).toBe(false);
   });
 });
 
@@ -492,21 +530,63 @@ describe.each(settlements)("settled by %s, every step Accept runs after capture 
     for (const id of [PILLOW, COMPANION]) expect(result(id)).toMatchObject({ status: "captured", order_id: made.orderId });
   });
 
-  it("a shipped build stays confirmed and gets its label scheduled", async () => {
+  const soldOf = (id: number) =>
+    h.db.inventory_transactions.filter((r) => r.item_id === id).reduce((t, r) => t + Number(r.quantity_signed), 0);
+
+  it("Ship: confirmed into normal fulfilment, label scheduled, stock taken once", async () => {
     seed([pillowResult()]);
     const made = await make();
     await settle(made.orderId);
     expect(orderOf(made.orderId)).toMatchObject({ status: "confirmed" });
     expect(orderOf(made.orderId).delivered_at).toBeFalsy();
+    expect(h.labels).toHaveBeenCalledTimes(1);
     expect(h.labels).toHaveBeenCalledWith(expect.anything(), made.orderId);
+    expect(soldOf(55)).toBe(-2);
+    expect(soldOf(22)).toBe(-1);
   });
 
-  it("an in-store handover is stamped delivered when paid", async () => {
-    seed([pillowResult({ shipping_address: null, shipping_method: null })]);
+  it("Self-collect, built from stock: delivered at the paid time, stock taken once, no label", async () => {
+    seed([pillowResult(SELF_COLLECT)]);
     const made = await make();
     await settle(made.orderId);
+    const order = orderOf(made.orderId);
+    expect(order).toMatchObject({ status: "delivered" });
+    expect(order.delivered_at).toBe(order.paid_at);
+    expect(h.labels).not.toHaveBeenCalled();
+    expect(soldOf(55)).toBe(-2);
+    expect(soldOf(22)).toBe(-1);
+    expect(order.inventory_deducted_at).toBeTruthy();
+    expect(h.db.order_timeline.filter((t) => t.event_type === "result_captured")).toHaveLength(1);
+  });
+
+  it("Self-collect Paired build: both builds handed over with the one Order", async () => {
+    seed([
+      pillowResult({ ...SELF_COLLECT, paired_build_id: PILLOW }),
+      bolsterResult(COMPANION, { ...SELF_COLLECT, paired_build_id: PILLOW }),
+    ]);
+    const made = await make();
+    await settle(made.orderId);
+    expect(orderOf(made.orderId)).toMatchObject({ status: "delivered", shipping_amount: 0 });
+    for (const id of [PILLOW, COMPANION]) expect(result(id).status).toBe("captured");
+    expect(h.labels).not.toHaveBeenCalled();
+  });
+
+  it("Self-collect Pre-order: confirmed, not delivered, waits to be collected", async () => {
+    seed([pillowResult({ ...SELF_COLLECT, is_pre_order: true })]);
+    const made = await make();
+    await settle(made.orderId);
+    expect(orderOf(made.orderId)).toMatchObject({ status: "confirmed" });
+    expect(orderOf(made.orderId).delivered_at).toBeFalsy();
+    expect(result(PILLOW).status).toBe("captured");
+  });
+
+  it("the hand-over decision is the one made with the Order, not re-derived at payment", async () => {
+    seed([pillowResult(SELF_COLLECT)]);
+    const made = await make();
+    h.db.inventory_balances = ITEMS.map((i) => ({ item_id: i.id, on_hand: i.id === 55 ? 2 : 50 }));
+    result(PILLOW).is_pre_order = true;
+    await settle(made.orderId);
     expect(orderOf(made.orderId)).toMatchObject({ status: "delivered" });
-    expect(orderOf(made.orderId).delivered_at).toBeTruthy();
   });
 
   it("links the paid Order to the shopper's visit", async () => {

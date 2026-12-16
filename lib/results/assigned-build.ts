@@ -8,6 +8,7 @@ import {
 } from "@/lib/pricing/service-lines";
 import { shipsWithAnchor } from "@/lib/results/paired-build";
 import { resultShippingAmount } from "@/lib/results/shipping";
+import { isSelfCollectAddress } from "@/lib/shipping/self-collect";
 import { resultCouponPricing } from "@/lib/results/discount";
 import { computeTax, resolveTaxRuleForRegion } from "@/lib/ecommerce/tax";
 import {
@@ -254,6 +255,7 @@ export async function loadAssignedBuild(
 
   let shippingAmount = 0;
   let taxAmount = 0;
+  let shippingRowFound = false;
   const address = row.shipping_address as { country?: string } | null;
   if (row.shipping_method) {
     const { data: shippingRow } = await admin
@@ -262,16 +264,19 @@ export async function loadAssignedBuild(
       .eq("slug", row.shipping_method)
       .maybeSingle();
     if (shippingRow) {
+      shippingRowFound = true;
       shippingAmount =
         shipsWithAnchor(row) || coupon.freeShipping
           ? 0
           : resultShippingAmount(shippingRow as ShippingMethod, row.shipping_rate, goods.subtotal);
-      const taxRule = await resolveTaxRuleForRegion(address?.country ?? "SG");
-      taxAmount = computeTax(
-        { subtotal: goods.subtotal + services, shippingAmount, discountAmount: coupon.discount },
-        taxRule,
-      ).taxAmount;
     }
+  }
+  if (shippingRowFound || isSelfCollectAddress(address)) {
+    const taxRule = await resolveTaxRuleForRegion(address?.country ?? "SG");
+    taxAmount = computeTax(
+      { subtotal: goods.subtotal + services, shippingAmount, discountAmount: coupon.discount },
+      taxRule,
+    ).taxAmount;
   }
 
   const pricing = priceResult({

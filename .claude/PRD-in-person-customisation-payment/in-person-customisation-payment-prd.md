@@ -58,8 +58,17 @@ the confirmation email. Nothing new is built for taking money.
 - The price is the **Result**'s **Costings** price, including add-ons, service lines, a
   **Discount code** and shipping. Staff never type it.
 - A **Paired build** (Mpillow + Mbolster) is one Order with two build lines and one payment.
-- An in-store handover is marked delivered when paid, as a Result's Order is today; a shipped
-  one goes to normal fulfilment.
+- How the customer gets it is chosen on the review step (owner, 2026-12-16). One choice
+  covers both builds of a **Paired build**:
+
+  | Choice | What it means | At payment (link or *Mark as paid*) |
+  |---|---|---|
+  | **Self-collect** (default) | The customer takes it at the counter. No address form, no shipping charge. Saved as a **Self-collect** address at the Staff member's studio, with the customer as recipient. | Stock is taken. If the build could be made from stock when the Order was made, the Order is *delivered* at the paid time, with no label. A **Pre-order** (short stock then) is *confirmed* and waits; Staff mark it delivered from the Order page when the customer collects it. |
+  | **Ship to an address** | Address and shipping option as today. | Stock is taken. The Order is *confirmed* and goes to normal fulfilment. |
+
+  Whether a Self-collect Order is handed over at payment is decided when the Order is made and
+  stored on it (`hand_over_on_payment`), so a later stock change does not move it. Short stock
+  never stops the Order being made, whichever choice.
 - **Pay** opens the Order's Payment link as a dialog on the Staff device and sends the
   **Payment request** email. **Pay in-store**
   makes the Order with no link and redirects to the Order page.
@@ -100,8 +109,8 @@ the confirmation email. Nothing new is built for taking money.
   - Online customisations (the hold) still take no points.
   - The customer terms ("Points can't be used on custom pillows") are updated, with the 30
     days' notice the terms promise.
-- **Earning is unchanged.** An in-store handover is delivered when paid, so its points start
-  their 30 days at once.
+- **Earning is unchanged.** A Self-collect Order handed over at payment is delivered when
+  paid, so its points start their 30 days at once.
 - **The customer's confirmation page** is the pay page's paid state. It shows payment
   confirmed, the order summary without sign-in, and that the invoice was emailed.
 - **Invoice (new).** A styled PDF invoice per Order (`@react-pdf/renderer`, already a

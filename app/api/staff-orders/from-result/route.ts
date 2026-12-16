@@ -1,9 +1,10 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
-import { HoldSchema, submitResult } from "@/app/api/results/hold/submit";
+import { type CollectAt, InPersonSchema, submitResult } from "@/app/api/results/hold/submit";
 import { getAdminContext, requireAdmin } from "@/lib/auth/admin";
 import { recordAdminAction } from "@/lib/auth/audit";
+import { getLocation } from "@/lib/locations";
 import { getPublicOrigin } from "@/lib/site-url";
 import { createOrderFromResult } from "@/lib/staff-orders/from-result";
 import { payLinkUrl } from "@/lib/staff-orders/link";
@@ -35,7 +36,7 @@ export async function POST(req: Request) {
       { status: 400 },
     );
   }
-  const parsed = HoldSchema.safeParse(body);
+  const parsed = InPersonSchema.safeParse(body);
   if (!parsed.success) return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 });
   const input = parsed.data;
   const admin = supabaseAdmin();
@@ -55,7 +56,16 @@ export async function POST(req: Request) {
     }
   }
 
-  const submitted = await submitResult(req, input, "in_person");
+  let collectAt: CollectAt | null = null;
+  if (input.collectLocationId) {
+    const studio = await getLocation(input.collectLocationId);
+    if (!studio || studio.type !== "own" || !studio.address?.trim()) {
+      return NextResponse.json({ error: "Pick one of our studios with an address." }, { status: 400 });
+    }
+    collectAt = { id: studio.id, name: studio.name, address: studio.address, postal_code: studio.postalCode };
+  }
+
+  const submitted = await submitResult(req, input, "in_person", collectAt);
   if (submitted instanceof Response) return submitted;
 
   const actor = { userId: ctx.userId, email: ctx.email };
@@ -94,6 +104,8 @@ export async function POST(req: Request) {
       ok: true,
       resultId: submitted.resultId,
       order: { id: created.orderId, order_number: created.orderNumber, total: created.total },
+      fulfilment: input.fulfilment,
+      handOverOnPayment: created.handOverOnPayment,
       link:
         how.data.pay === "link"
           ? { url: payLinkUrl(origin, created.token, created.locale), expires_at: created.expiresAt }

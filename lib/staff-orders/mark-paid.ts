@@ -267,8 +267,11 @@ export async function markStaffOrderPaid(
     }
   }
 
+  let handedOver = false;
   try {
-    warnings.push(...(await settleResultOrder(admin, orderId, now)).warnings);
+    const settlement = await settleResultOrder(admin, orderId);
+    handedOver = settlement.inStoreHandover;
+    warnings.push(...settlement.warnings);
   } catch (err) {
     await flag(admin, orderId, "result_not_captured", `Marked paid, but its customisation was not settled: ${errorText(err)}`, warnings);
   }
@@ -303,7 +306,7 @@ export async function markStaffOrderPaid(
     warnings.push("Marked paid, but the confirmation email could not be sent.");
   }
 
-  scheduleAutoLabel(admin, orderId);
+  if (!handedOver) scheduleAutoLabel(admin, orderId);
 
   return { ok: true, paidAt: payment.paidAt, method: payment.method, warnings };
 }

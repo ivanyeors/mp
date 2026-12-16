@@ -49,9 +49,18 @@ same thing: an unpaid Order carrying the Result's build, settled by the Staff or
   its link expires unpaid, the Result is payable again.
 - **Nothing a sale does is skipped, whichever button.** On a link payment or on *Mark as paid*
   alike: the Discount code is applied and counted, points are earned, stock is taken, the
-  **Customer** is updated, and the confirmation email is sent with the Invoice. An in-store
-  handover is delivered when paid, as a Result's Order is today, so its points start their 30
-  days at once; a shipped one goes to normal fulfilment.
+  **Customer** is updated, and the confirmation email is sent with the Invoice.
+- **Two ways to get it, Self-collect by default (owner, 2026-12-16).** *Self-collect*: the
+  customer takes it at the counter; no address and no shipping charge, stored as the existing
+  **Self-collect** address at the studio (so the Order page, the emails, Singapore as its
+  country and the skipped label all work as for any Self-collect Order). *Ship to an address*:
+  as today. One choice for both builds of a Paired build. When the Order is made it records
+  whether it is handed over at payment (`orders.hand_over_on_payment`): Self-collect and
+  buildable from stock then. Paying such an Order marks it delivered at the paid time, so its
+  points start their 30 days at once, and no label is made. A Self-collect **Pre-order** is
+  confirmed at payment and marked delivered from the Order page when collected. A shipped one
+  goes to normal fulfilment. Stock is taken at payment in every case, and short stock never
+  stops the Order being made.
 - **The buyer is the email typed in the customisation, never the device's login.** A Staff
   member may be the buyer only by typing their own email. The review step shows the email for
   the customer to check before *Pay* is pressed.

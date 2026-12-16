@@ -269,17 +269,22 @@ request body, was retired with this change.
 
 A customisation on a **Staff** device takes no hold and no Accept.
 **`POST /api/staff-orders/from-result`** (permission `orders`, body: the hold
-route's payload plus `pay: "link" | "in_store"`) does it in one request:
+route's payload plus `pay: "link" | "in_store"` and `fulfilment:
+"self_collect" | "ship"`, Self-collect by default with the studio as
+`collectLocationId`) does it in one request:
 
 1. `submitResult(req, input, "in_person")` (`app/api/results/hold/submit.ts`,
    the hold route's own validation, pricing and snapshot code) saves the
    Result `held` with no card: `authorized_amount` and `payment_intent_id`
    null, Staff's fillings in `result_filling_placements`, cover, case,
    add-ons, contact and shipping on the row, and `customer_id` from the email
-   typed.
+   typed. Self-collect saves the studio's Self-collect address with no
+   shipping method and no shipping charge (tax still applies); Ship saves the
+   address and option as the hold does.
 2. `createOrderFromResult` (`lib/staff-orders/from-result.ts`) prices each
    build with `loadAssignedBuild` on the Result's suggested size, tier or
-   length, refuses a shortage as Accept does, and inserts a `pending` Order
+   length (never refusing a shortage), records `hand_over_on_payment` (Self-collect
+   and buildable from stock now: no shortage, not a Pre-order), and inserts a `pending` Order
    for the Result's Customer (its `customer_id`, else its typed email's),
    the build lines (`insertResultOrderItems`, shared with Accept), and an
    `order_payment_links` row, always: that row is what makes it a Staff order
@@ -293,12 +298,18 @@ Settled by the link (webhook) or Mark as paid, as any Staff order: ledger,
 stock (the frozen build lines, `resultSaleRows`), coupon count, Customer
 stats, confirmation email, label. Both then call `settleResultOrder`
 (`lib/staff-orders/result-settlement.ts`), which claims the Results
-`awaiting_payment → captured` once and does what only Accept did: an in-store
-handover's `delivered` stamp, the partner's held commission at the Result's
+`awaiting_payment → captured` once and does what only Accept did: for an
+Order with `hand_over_on_payment`, `delivered` with `delivered_at` = `paid_at`
+and no label scheduled (a Pre-order Self-collect stays `confirmed` until Staff
+set it delivered on the Order page, which stamps `delivered_at`), the partner's held commission at the Result's
 `partner_commission` (the Order gets `partner_id` only now), the paid-order
 visit, and the Sleepers. Cancelling or deleting the unpaid Order puts its
 Results back to `held` with no `order_id` (database trigger
 `reopen_results_of_unpaid_order`).
+
+A Pre-order (short stock) in-person Order still takes its stock at payment
+(owner, 2026-12-16), so the short items' `on_hand` goes below zero until the
+restock arrives; nothing refuses it.
 
 ## Staff status changes
 

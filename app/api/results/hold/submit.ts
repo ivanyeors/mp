@@ -32,7 +32,12 @@ import { priceCompanionBolster } from "@/lib/results/paired-hold";
 import { quoteResultShipping, resultShippingAmount } from "@/lib/results/shipping";
 import type { ShippingMethod } from "@/lib/types/ecommerce";
 import { AddonLineSchema, PreferenceLineSchema } from "@/lib/results/finish-schemas";
-import { ShippingAddressInputSchema, resolveShippingAddress } from "@/lib/shipping/self-collect";
+import {
+  ShippingAddressInputSchema,
+  collectionAddress,
+  isSelfCollect,
+  resolveShippingAddress,
+} from "@/lib/shipping/self-collect";
 import { normalizePhone } from "@/lib/appointments/phone";
 import {
   getDiscoverySourceCatalog,
@@ -133,7 +138,7 @@ const PairedBolsterSchema = z.object({
   assistFilling: AssistFillingSchema.optional(),
 });
 
-export const HoldSchema = z
+const HoldFields = z
   .object({
     responseId: z.string().uuid().optional(),
     token: z.string().uuid().nullish(),
@@ -160,74 +165,96 @@ export const HoldSchema = z
     pairedBolster: PairedBolsterSchema.optional(),
     marketingEmail: z.boolean().optional(),
     handover: z.boolean().optional(),
-  })
-  .superRefine((v, ctx) => {
-    if (v.handover && v.deferred) {
-      ctx.addIssue({ code: "custom", message: "A deferred submit takes no card to hand over", path: ["handover"] });
-    }
-    if (v.pairedBolster) {
-      if (v.productType !== "pillow" || v.deferred || !v.responseId) {
-        ctx.addIssue({
-          code: "custom",
-          message: "Only an Mpillow hold with a session can carry a paired Mbolster",
-          path: ["pairedBolster"],
-        });
-      }
-      if (v.pairedBolster.responseId === v.responseId) {
-        ctx.addIssue({ code: "custom", message: "The paired Mbolster needs its own id", path: ["pairedBolster", "responseId"] });
-      }
-      v.pairedBolster.preferenceLines.forEach((line, index) => {
-        if (!preferenceCategoryAllowed("bolster", line.category)) {
-          ctx.addIssue({
-            code: "custom",
-            message: "Bolster preferences may only include a case",
-            path: ["pairedBolster", "preferenceLines", index, "category"],
-          });
-        }
-      });
-    }
-    if (v.productType === "pillow") {
-      if (!v.suggestedSize) {
-        ctx.addIssue({ code: "custom", message: "suggestedSize required for pillow", path: ["suggestedSize"] });
-      }
-      if (!v.suggestedTier) {
-        ctx.addIssue({ code: "custom", message: "suggestedTier required for pillow", path: ["suggestedTier"] });
-      }
-    } else if (!v.suggestedLength) {
+  });
+
+function checkHold(v: z.infer<typeof HoldFields>, ctx: z.RefinementCtx, needsShipping: boolean) {
+  if (v.handover && v.deferred) {
+    ctx.addIssue({ code: "custom", message: "A deferred submit takes no card to hand over", path: ["handover"] });
+  }
+  if (v.pairedBolster) {
+    if (v.productType !== "pillow" || v.deferred || !v.responseId) {
       ctx.addIssue({
         code: "custom",
-        message: "suggestedLength required for bolster",
-        path: ["suggestedLength"],
+        message: "Only an Mpillow hold with a session can carry a paired Mbolster",
+        path: ["pairedBolster"],
       });
     }
-    if (!v.deferred) {
-      if (v.preferenceLines.length === 0) {
-        ctx.addIssue({ code: "custom", message: "Choose a cover and case", path: ["preferenceLines"] });
-      }
-      if (!v.shippingMethodId) {
-        ctx.addIssue({ code: "custom", message: "Choose a shipping method", path: ["shippingMethodId"] });
-      }
-      if (!v.shippingAddress) {
-        ctx.addIssue({ code: "custom", message: "Shipping address required", path: ["shippingAddress"] });
-      }
+    if (v.pairedBolster.responseId === v.responseId) {
+      ctx.addIssue({ code: "custom", message: "The paired Mbolster needs its own id", path: ["pairedBolster", "responseId"] });
     }
-    if (Boolean(v.shippingMethodId) !== Boolean(v.shippingAddress)) {
-      ctx.addIssue({
-        code: "custom",
-        message: "Shipping method and address go together",
-        path: ["shippingAddress"],
-      });
-    }
-    v.preferenceLines.forEach((line, index) => {
-      if (!preferenceCategoryAllowed(v.productType, line.category)) {
+    v.pairedBolster.preferenceLines.forEach((line, index) => {
+      if (!preferenceCategoryAllowed("bolster", line.category)) {
         ctx.addIssue({
           code: "custom",
           message: "Bolster preferences may only include a case",
-          path: ["preferenceLines", index, "category"],
+          path: ["pairedBolster", "preferenceLines", index, "category"],
         });
       }
     });
+  }
+  if (v.productType === "pillow") {
+    if (!v.suggestedSize) {
+      ctx.addIssue({ code: "custom", message: "suggestedSize required for pillow", path: ["suggestedSize"] });
+    }
+    if (!v.suggestedTier) {
+      ctx.addIssue({ code: "custom", message: "suggestedTier required for pillow", path: ["suggestedTier"] });
+    }
+  } else if (!v.suggestedLength) {
+    ctx.addIssue({
+      code: "custom",
+      message: "suggestedLength required for bolster",
+      path: ["suggestedLength"],
+    });
+  }
+  if (!v.deferred) {
+    if (v.preferenceLines.length === 0) {
+      ctx.addIssue({ code: "custom", message: "Choose a cover and case", path: ["preferenceLines"] });
+    }
+    if (needsShipping && !v.shippingMethodId) {
+      ctx.addIssue({ code: "custom", message: "Choose a shipping method", path: ["shippingMethodId"] });
+    }
+    if (needsShipping && !v.shippingAddress) {
+      ctx.addIssue({ code: "custom", message: "Shipping address required", path: ["shippingAddress"] });
+    }
+  }
+  if (Boolean(v.shippingMethodId) !== Boolean(v.shippingAddress)) {
+    ctx.addIssue({
+      code: "custom",
+      message: "Shipping method and address go together",
+      path: ["shippingAddress"],
+    });
+  }
+  v.preferenceLines.forEach((line, index) => {
+    if (!preferenceCategoryAllowed(v.productType, line.category)) {
+      ctx.addIssue({
+        code: "custom",
+        message: "Bolster preferences may only include a case",
+        path: ["preferenceLines", index, "category"],
+      });
+    }
   });
+}
+
+export const HoldSchema = HoldFields.superRefine((v, ctx) => checkHold(v, ctx, true));
+
+export const InPersonSchema = HoldFields.extend({
+  fulfilment: z.enum(["self_collect", "ship"]).default("self_collect"),
+  collectLocationId: z.string().uuid().optional(),
+}).superRefine((v, ctx) => {
+  const selfCollect = v.fulfilment === "self_collect";
+  checkHold(v, ctx, !selfCollect);
+  if (selfCollect && (v.shippingMethodId || v.shippingAddress)) {
+    ctx.addIssue({ code: "custom", message: "Self-collect needs no shipping option or address", path: ["fulfilment"] });
+  }
+  if (selfCollect && !v.collectLocationId) {
+    ctx.addIssue({ code: "custom", message: "Say which studio the customer collects from", path: ["collectLocationId"] });
+  }
+  if (!selfCollect && v.collectLocationId) {
+    ctx.addIssue({ code: "custom", message: "A shipped order is not collected", path: ["collectLocationId"] });
+  }
+});
+
+export type CollectAt = { id: string; name: string; address: string | null; postal_code: string | null };
 
 
 function readCookie(req: Request, name: string): string | null {
@@ -241,7 +268,12 @@ export type HoldInput = z.infer<typeof HoldSchema>;
 
 export type SubmitMode = "hold" | "in_person";
 
-export async function submitResult(req: Request, input: HoldInput, mode: SubmitMode) {
+export async function submitResult(
+  req: Request,
+  input: HoldInput,
+  mode: SubmitMode,
+  collectAt: CollectAt | null = null,
+) {
   if (mode === "in_person" && !(await getAdminContext())) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
@@ -475,8 +507,16 @@ export async function submitResult(req: Request, input: HoldInput, mode: SubmitM
   if (input.shippingMethodId && !shippingRow) {
     return NextResponse.json({ error: "Invalid shipping method" }, { status: 400 });
   }
-  const shippingAddress =
-    shippingRow && input.shippingAddress
+  if (mode === "in_person" && shippingRow && isSelfCollect(shippingRow)) {
+    return NextResponse.json({ error: "Choose Self-collect instead of a self-collect shipping option" }, { status: 400 });
+  }
+  const recipient =
+    typeof input.measurements?.name === "string" && input.measurements.name.trim()
+      ? input.measurements.name.trim()
+      : input.email;
+  const shippingAddress = collectAt
+    ? { ok: true as const, address: collectionAddress(collectAt, recipient) }
+    : shippingRow && input.shippingAddress
       ? await resolveShippingAddress(admin, shippingRow, input.shippingAddress)
       : null;
   if (shippingAddress && !shippingAddress.ok) {
