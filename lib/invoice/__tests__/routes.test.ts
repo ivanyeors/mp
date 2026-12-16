@@ -141,6 +141,25 @@ describe("Send invoice twice in a row", () => {
     expect(sent).toHaveLength(2);
   }, 30_000);
 
+  it("sends one email when two presses arrive at the same moment", async () => {
+    h.tables = tablesFor(shopOrder, shopItems);
+    const both = await Promise.all([press(shopOrder.id), press(shopOrder.id)]);
+    expect(both.map((r) => r.status).sort()).toEqual([200, 429]);
+    expect(sent).toHaveLength(1);
+    expect(audits()).toHaveLength(1);
+    expect(h.tables.rate_limit_hits).toEqual([]);
+  }, 30_000);
+
+  it("still refuses the next press when the Audit Log could not be written after a send", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    h.tables = { ...tablesFor(shopOrder, shopItems), failInsertsInto: ["admin_audit_log"] };
+    at("2026-12-16T03:04:59.600Z");
+    expect((await press(shopOrder.id)).status).toBe(200);
+    at("2026-12-16T03:05:00.600Z");
+    expect((await press(shopOrder.id)).status).toBe(429);
+    expect(sent).toHaveLength(1);
+  }, 30_000);
+
   it("lets a retry go after a send that failed", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     h.tables = tablesFor(shopOrder, shopItems);
@@ -148,6 +167,7 @@ describe("Send invoice twice in a row", () => {
     const failed = await press(shopOrder.id);
     expect(failed.status).toBe(500);
     expect(audits()).toHaveLength(0);
+    expect(h.tables.rate_limit_hits).toEqual([]);
     transportFails = false;
     expect((await press(shopOrder.id)).status).toBe(200);
     expect(sent).toHaveLength(1);

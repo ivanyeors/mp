@@ -85,23 +85,28 @@ export type Tables = {
   order_emails?: Array<Record<string, unknown>>;
   order_payment_links?: Array<Record<string, unknown>>;
   admin_audit_log?: Array<Record<string, unknown>>;
+  rate_limit_hits?: Array<Record<string, unknown>>;
+  failInsertsInto?: string[];
 };
 
+const RATE_LIMIT_KEY = ["bucket", "key", "window_start"];
+
 export function fakeAdmin(tables: Tables): SupabaseClient {
-  const from = (table: keyof Tables) => {
+  const from = (table: Exclude<keyof Tables, "failInsertsInto">) => {
     const filters: Array<[string, unknown]> = [];
+    const within: Array<[string, unknown[]]> = [];
     let sort: { column: string; ascending: boolean } | null = null;
     let cap = Infinity;
     const list = () => ((tables[table] ??= []) as Array<Record<string, unknown>>);
     let rows = () => {
-      const found = list().filter((r) => filters.every(([k, v]) => r[k] === v));
+      const found = list().filter((r) => filters.every(([k, v]) => r[k] === v) && within.every(([k, vs]) => vs.includes(r[k])));
       if (sort) {
         const { column, ascending } = sort;
         found.sort((x, y) => (String(x[column]) < String(y[column]) ? -1 : 1) * (ascending ? 1 : -1));
       }
       return found.slice(0, cap);
     };
-    let write: "update" | null = null;
+    let write: "update" | "delete" | null = null;
     const q = {
       select: () => q,
       eq: (k: string, v: unknown) => {
@@ -118,9 +123,21 @@ export function fakeAdmin(tables: Tables): SupabaseClient {
       },
       maybeSingle: async () => ({ data: rows()[0] ?? null, error: null }),
       single: async () => ({ data: rows()[0] ?? null, error: rows()[0] ? null : { message: "not found" } }),
-      insert: async (row: Record<string, unknown>) => {
-        list().push({ id: `${table}-${list().length + 1}`, created_at: new Date().toISOString(), ...row });
+      in: (k: string, vs: unknown[]) => {
+        within.push([k, vs]);
+        return q;
+      },
+      insert: async (input: Record<string, unknown> | Array<Record<string, unknown>>) => {
+        if (tables.failInsertsInto?.includes(table)) return { error: { code: "XX000", message: `${table} is down` } };
+        const added = Array.isArray(input) ? input : [input];
+        const clash = table === "rate_limit_hits" && added.some((row) => list().some((r) => RATE_LIMIT_KEY.every((k) => r[k] === row[k])));
+        if (clash) return { error: { code: "23505", message: "duplicate key value violates unique constraint" } };
+        for (const row of added) list().push({ id: `${table}-${list().length + 1}`, created_at: new Date().toISOString(), ...row });
         return { error: null };
+      },
+      delete: () => {
+        write = "delete";
+        return q;
       },
       upsert: (row: Record<string, unknown>) => {
         const exists = list().some((r) => r.order_id === row.order_id && r.template === row.template);
@@ -138,7 +155,14 @@ export function fakeAdmin(tables: Tables): SupabaseClient {
           },
         };
       },
-      then: (resolve: (v: unknown) => unknown) => resolve(write === "update" ? { error: null } : { data: rows(), error: null }),
+      then: (resolve: (v: unknown) => unknown) => {
+        if (write === "delete") {
+          const gone = new Set(rows());
+          tables[table] = list().filter((r) => !gone.has(r)) as never;
+          return resolve({ error: null });
+        }
+        return resolve(write === "update" ? { error: null } : { data: rows(), error: null });
+      },
     };
     return q;
   };
@@ -152,6 +176,7 @@ export function tablesFor(order: FakeOrder, items: InvoiceOrderItem[]): Tables {
     customers: [{ id: "cust-1", first_name: "Mei Ling", last_name: "Tan" }],
     order_emails: [],
     admin_audit_log: [],
+    rate_limit_hits: [],
   };
 }
 

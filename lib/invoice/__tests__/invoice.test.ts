@@ -1,4 +1,4 @@
-import { statSync, writeFileSync } from "node:fs";
+import { readFileSync, statSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -273,6 +273,16 @@ describe("Chinese on the invoice", () => {
 });
 
 describe("the logo on the invoice", () => {
+  it("is a small export of the brand logo, still over 300 dpi at the size it is drawn, so the emailed PDF stays light", async () => {
+    const png = readFileSync(INVOICE_LOGO_PATH);
+    const [width, height] = [png.readUInt32BE(16), png.readUInt32BE(20)];
+    const brand = readFileSync(join(process.cwd(), "public", "mpillow_logo_2026.png"));
+    expect(width / height).toBeCloseTo(brand.readUInt32BE(16) / brand.readUInt32BE(20), 2);
+    expect((width / 64) * 72).toBeGreaterThan(300);
+    expect(png.length).toBeLessThan(150 * 1024);
+    expect((await renderInvoicePdf(invoiceOf(shopOrder, shopItems, null)!)).length).toBeLessThan(200 * 1024);
+  }, 30_000);
+
   it("draws the brand logo image, not the name as text", async () => {
     const pdf = await renderInvoicePdf(invoiceOf(shopOrder, shopItems, null)!);
     expect(pdf.toString("latin1")).toContain("/Subtype /Image");

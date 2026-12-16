@@ -23,7 +23,7 @@ const LOGO_SIZE = 64;
 const s = StyleSheet.create({
   page: { fontSize: 9.5, color: LIGHT.fg, paddingTop: 48, paddingBottom: 72, paddingHorizontal: 52 },
   header: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start" },
-  logo: { width: LOGO_SIZE, height: LOGO_SIZE * (1301 / 1318) },
+  logo: { width: LOGO_SIZE, height: LOGO_SIZE * (474 / 480) },
   wordmark: { fontFamily: "Helvetica-Bold", fontSize: 26, color: NAVY, letterSpacing: -0.5 },
   heading: { alignItems: "flex-end" },
   title: { fontFamily: "Helvetica-Bold", fontSize: 26, color: NAVY, letterSpacing: -0.5, marginBottom: 10 },
