@@ -72,12 +72,44 @@ the confirmation email. Nothing new is built for taking money.
   code** is applied and counted, loyalty points are earned, stock is taken, the Customer is
   updated and the confirmation email with the invoice is sent, on *Mark as paid* exactly as on a
   link payment.
-- **Spending loyalty points on a customisation is new.** Today points are spent only at the
-  shop checkout (`lib/points/spend.ts`); a Result's hold and a Staff order take a Discount code
-  but not points. Slice 06 adds *Use points* to the Staff review step, with the shop checkout's
-  allowance rules, taken when the Order is paid and released if it is cancelled or expires.
-- **The customer's confirmation page** is the pay page's paid state (`/pay/[token]`), which
-  exists. Slice 03 adds the line that the invoice was sent to their email and a link to view it.
+- **The buyer is the email typed in the customisation, never the device's login.** Today a
+  Staff-device hold takes `customer_id` from whoever is signed in on the device. A Staff member
+  may be a buyer too, but only by typing their own email. A different email typed means the
+  Order, its history and its points go to that email's **Customer**. The review step shows the
+  email for the customer to check before *Pay* is pressed.
+- **Points are used on the customer's own phone, after sign-in (owner, 2026-12-16).** This
+  reverses "no points on a customisation or a Staff order" (ADR 0030, ADR 0048) for in-person
+  Orders only; ADR 0066 records it. On the pay page (`/pay/[token]`):
+  - *Sign in to use your points* shows only when the Order's Customer could spend some (a
+    balance at or above the minimum, or a **Migrated customer** who has not claimed yet). A
+    customer with nothing to spend sees no prompt.
+  - Sign-in is the inline form (Google, or the emailed 6-digit code) and returns to the pay
+    page. *Skip and pay* is always there: sign-in never blocks payment.
+  - Only the Order's own Customer may spend (`mayUseAccountValue`). Another account is told the
+    points belong to a different email and may pay without them.
+  - The shop checkout's rules apply unchanged: 100 points = S$1, 500 minimum, at most 50% of
+    the products' price after a Discount code, never shipping, at least S$1 paid. Service
+    lines are left out of the cap here.
+  - Applying points recomputes the Order's discount, tax and total, expires an open Checkout,
+    and the Staff device's pop-up shows the new total.
+  - Points are reserved when applied and returned if the Order is cancelled or its link
+    expires. The 48-hour stale-reservation sweep skips an Order whose Payment link is still
+    live; in-person payment takes minutes, so this only matters for a link taken home.
+  - **Pay in-store has no points**: there is no page on the customer's phone to sign in on. A
+    customer who wants to use points pays by *Pay*.
+  - Online customisations (the hold) still take no points.
+  - The customer terms ("Points can't be used on custom pillows") are updated, with the 30
+    days' notice the terms promise.
+- **Earning is unchanged.** An in-store handover is delivered when paid, so its points start
+  their 30 days at once.
+- **The customer's confirmation page** is the pay page's paid state. It shows payment
+  confirmed, the order summary without sign-in, and that the invoice was emailed.
+- **Invoice (new).** A styled PDF invoice per Order (`@react-pdf/renderer`, already a
+  dependency): Mpillow header, invoice number (the order number), date, Customer, lines,
+  Discount code, points used, shipping, total, how it was paid. Not a tax invoice while GST
+  registration is off. It is attached to the payment receipt email for every Order, viewable
+  from the paid pay page, and Staff can *Send invoice* for any paid Order from the Customer
+  detail page.
 - Permission to mark paid: `orders`, as on any Staff order.
 
 ## Non-goals
@@ -104,6 +136,9 @@ the confirmation email. Nothing new is built for taking money.
 - From **Pay in-store**, Staff land on the Order page and *Mark as paid* settles it once.
 - A guest or partner on the same configurator still gets the hold.
 - After paying, the customer's phone shows payment confirmed and that the invoice was emailed.
-- An in-person Order with a Discount code and points spent charges the same total the shop
-  checkout would, by either button.
+- A signed-in customer spends points on the pay page and pays the reduced total; the shop
+  checkout would charge the same for that basket. A different account cannot spend them.
+- A Staff member signed in on the device who types another email is not the Order's Customer.
+- A paid Order's receipt email carries the PDF invoice, and Staff can send it again from the
+  Customer page.
 - No path settles one customisation twice.
