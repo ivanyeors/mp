@@ -3,10 +3,13 @@ import { getAdminContext, requireAdmin } from "@/lib/auth/admin";
 import { recordAdminAction } from "@/lib/auth/audit";
 import { invoicePdfResponse, loadInvoice, renderInvoicePdf } from "@/lib/invoice";
 import { sendInvoiceEmail } from "@/lib/invoice/send";
+import { tooManyRequests } from "@/lib/rate-limit";
 import { supabaseAdmin } from "@/lib/supabase/server";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+
+const RESEND_AFTER_MS = 60_000;
 
 const errorText = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
@@ -32,6 +35,12 @@ export async function POST(_req: Request, { params }: { params: Promise<{ id: st
   if (!ctx) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   const { id } = await params;
+  const limited = await tooManyRequests(
+    [{ bucket: "invoice-send", key: id, windowMs: RESEND_AFTER_MS, max: 1 }],
+    "This invoice was just sent. Wait a minute before sending it again.",
+  );
+  if (limited) return limited;
+
   const outcome = await sendInvoiceEmail(supabaseAdmin(), id).catch((err: unknown) => {
     console.error(`[invoice] Could not send the invoice for order ${id}:`, err);
     return { ok: false as const, status: 500, error: `Could not send the invoice: ${errorText(err)}` };

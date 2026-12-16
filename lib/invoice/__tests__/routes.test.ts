@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 import type { OutgoingEmail } from "@/lib/email";
 import { setEmailTransport } from "@/lib/email";
 import { resetRateLimits } from "@/lib/rate-limit";
-import { shopItems, shopOrder, staffItems, tablesFor, unpaidOrder, type Tables } from "./fixtures";
+import { partlyRefundedOrder, shopItems, shopOrder, staffItems, tablesFor, unpaidOrder, type Tables } from "./fixtures";
 
 const h = vi.hoisted(() => ({
   denied: false,
@@ -107,4 +107,30 @@ describe("pay page invoice route", () => {
     expect((await tokenRoute.GET(new Request("https://x.test"), tokenOf("5a1e5a1e-0000-4000-8000-0000000f0000"))).status).toBe(404);
     expect((await tokenRoute.GET(new Request("https://x.test"), tokenOf("not-a-token"))).status).toBe(404);
   });
+});
+
+describe("Send invoice twice in a row", () => {
+  it("sends one email and refuses the second press", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    h.tables = tablesFor(shopOrder, shopItems);
+    const press = () => staffRoute.POST(new Request("https://x.test", { method: "POST" }), idOf(shopOrder.id));
+    const first = await press();
+    const second = await press();
+    expect(first.status).toBe(200);
+    expect(second.status).toBe(429);
+    expect(await second.json()).toEqual({ error: "This invoice was just sent. Wait a minute before sending it again." });
+    expect(sent).toHaveLength(1);
+    expect(h.audit).toHaveBeenCalledTimes(1);
+  }, 30_000);
+
+  it("does not hold back another Order", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const a = tablesFor(shopOrder, shopItems);
+    const b = tablesFor(partlyRefundedOrder, shopItems);
+    h.tables = { ...a, orders: [...a.orders, ...b.orders], order_items: [...a.order_items, ...b.order_items] };
+    await staffRoute.POST(new Request("https://x.test", { method: "POST" }), idOf(shopOrder.id));
+    const other = await staffRoute.POST(new Request("https://x.test", { method: "POST" }), idOf(partlyRefundedOrder.id));
+    expect(other.status).toBe(200);
+    expect(sent).toHaveLength(2);
+  }, 30_000);
 });

@@ -17,6 +17,8 @@ export const shopOrder: FakeOrder = {
   points_discount: "15.00",
   coupon_code: "WELCOME10",
   total: "253.10",
+  amount_refunded: "0",
+  status: "confirmed",
   paid_at: "2026-12-12T06:41:00.000Z",
   payment_method: "stripe",
   shipping_address: { recipient: "Mei Ling Tan" },
@@ -65,6 +67,16 @@ export const outsideOrder: FakeOrder = {
 };
 
 export const unpaidOrder: FakeOrder = { ...staffOrder, id: "order-unpaid", order_number: "MP-20261216-0003", paid_at: null, payment_method: null };
+
+export const partlyRefundedOrder: FakeOrder = { ...shopOrder, id: "order-part", amount_refunded: "40.00", status: "partially_refunded" };
+
+export const refundedOrder: FakeOrder = { ...shopOrder, id: "order-full", amount_refunded: "253.10", status: "refunded" };
+
+export const chineseOrder: FakeOrder = { ...staffOrder, id: "order-zh", subtotal: 329, total: 329, shipping_address: { recipient: "陈美玲" } };
+
+export const chineseItems: InvoiceOrderItem[] = [
+  { product_title: "Mpillow Premium 定制枕头", variant_title: "陈美玲的枕套", quantity: 1, unit_price: 329, total_price: 329 },
+];
 
 export type Tables = {
   orders: Array<Record<string, unknown>>;
@@ -123,27 +135,48 @@ export function tablesFor(order: FakeOrder, items: InvoiceOrderItem[]): Tables {
   };
 }
 
-export function pdfText(pdf: Buffer): string {
+function streams(pdf: Buffer): string[] {
   const raw = pdf.toString("latin1");
   const chunks: string[] = [];
   const re = /stream\r?\n/g;
   let m: RegExpExecArray | null;
   while ((m = re.exec(raw))) {
     const start = m.index + m[0].length;
-    const end = raw.indexOf("endstream", start);
-    const body = pdf.subarray(start, end);
+    const body = pdf.subarray(start, raw.indexOf("endstream", start));
     try {
       chunks.push(inflateSync(body).toString("latin1"));
     } catch {
       chunks.push(body.toString("latin1"));
     }
   }
-  const lines: string[] = [];
-  for (const content of chunks) {
-    for (const tj of content.matchAll(/\[((?:<[0-9a-fA-F]*>|[^\]])*)\]\s*TJ/g)) {
-      const hex = [...tj[1].matchAll(/<([0-9a-fA-F]*)>/g)].map((h) => Buffer.from(h[1], "hex").toString("latin1")).join("");
-      lines.push(hex);
+  return chunks;
+}
+
+const runs = (content: string) =>
+  [...content.matchAll(/\[((?:<[0-9a-fA-F]*>|[^\]])*)\]\s*TJ/g)].map((tj) => [...tj[1].matchAll(/<([0-9a-fA-F]*)>/g)].map((h) => h[1]).join(""));
+
+export function pdfText(pdf: Buffer): string {
+  return streams(pdf)
+    .flatMap(runs)
+    .map((hex) => Buffer.from(hex, "hex").toString("latin1"))
+    .join("\n");
+}
+
+export function pdfUnicodeText(pdf: Buffer): string[] {
+  const all = streams(pdf);
+  const map = new Map<string, string>();
+  for (const cmap of all.filter((c) => c.includes("beginbfchar") || c.includes("beginbfrange"))) {
+    for (const [, gid, uni] of cmap.matchAll(/<([0-9a-fA-F]{4})>\s*<([0-9a-fA-F]+)>/g)) {
+      map.set(gid.toLowerCase(), Buffer.from(uni, "hex").swap16().toString("utf16le"));
+    }
+    for (const [, lo, hi, body] of cmap.matchAll(/<([0-9a-fA-F]{4})>\s*<([0-9a-fA-F]{4})>\s*\[([^\]]*)\]/g)) {
+      const values = [...body.matchAll(/<([0-9a-fA-F]+)>/g)].map((v) => Buffer.from(v[1], "hex").swap16().toString("utf16le"));
+      for (let g = parseInt(lo, 16), i = 0; g <= parseInt(hi, 16); g++, i++) map.set(g.toString(16).padStart(4, "0"), values[i] ?? "");
     }
   }
-  return lines.join("\n");
+  return all.flatMap(runs).flatMap((hex) => {
+    if (hex.length % 4) return [];
+    const codes = hex.toLowerCase().match(/.{4}/g) ?? [];
+    return codes.every((c) => map.has(c)) ? [codes.map((c) => map.get(c)).join("")] : [];
+  });
 }

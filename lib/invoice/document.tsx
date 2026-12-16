@@ -1,13 +1,18 @@
-import { Document, Page, StyleSheet, Text, View } from "@react-pdf/renderer";
+import { join } from "node:path";
+import { Document, Font, Page, StyleSheet, Text, View } from "@react-pdf/renderer";
 import { BRAND, LIGHT } from "@/lib/email/theme";
 import { money as formatMoney } from "@/lib/email/format";
+import { INVOICE_FONT_FILE } from "./font";
 import type { Invoice } from "./model";
+
+const CJK = "Noto Sans SC";
+Font.register({ family: CJK, src: join(process.cwd(), INVOICE_FONT_FILE) });
 
 const NAVY = "#1d3f75";
 const TINT = "#eef3fa";
 
 const s = StyleSheet.create({
-  page: { fontFamily: "Helvetica", fontSize: 9.5, color: LIGHT.fg, paddingTop: 40, paddingBottom: 56, paddingHorizontal: 44 },
+  page: { fontFamily: ["Helvetica", CJK], fontSize: 9.5, color: LIGHT.fg, paddingTop: 40, paddingBottom: 56, paddingHorizontal: 44 },
   header: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start" },
   wordmark: { fontFamily: "Helvetica-Bold", fontSize: 24, color: NAVY, letterSpacing: -0.5 },
   legal: { fontSize: 8.5, color: LIGHT.mutedFg, marginTop: 3 },
@@ -16,7 +21,7 @@ const s = StyleSheet.create({
   meta: { flexDirection: "row", marginTop: 28, backgroundColor: TINT, borderRadius: 8, padding: 12 },
   metaCol: { flex: 1 },
   label: { fontSize: 7.5, fontFamily: "Helvetica-Bold", color: NAVY, letterSpacing: 1, textTransform: "uppercase", marginBottom: 4 },
-  strong: { fontFamily: "Helvetica-Bold" },
+  strong: { fontFamily: ["Helvetica-Bold", CJK] },
   table: { marginTop: 24 },
   headRow: { flexDirection: "row", borderBottomWidth: 1, borderBottomColor: LIGHT.fg, paddingBottom: 5 },
   row: { flexDirection: "row", borderBottomWidth: 0.75, borderBottomColor: LIGHT.border, paddingVertical: 7 },
@@ -55,7 +60,7 @@ export function invoiceDocument(invoice: Invoice) {
       <Page size="A4" style={s.page}>
         <View style={s.header}>
           <View>
-            {/* ponytail: a Helvetica wordmark, not the logo PNG or Figtree, so a serverless render reads no file from public/. Upgrade: add those files to outputFileTracingIncludes and register them. */}
+            {/* ponytail: a Helvetica wordmark, not the logo PNG, and Chinese in one regular weight only. Upgrade: trace the logo and a bold Chinese weight in lib/invoice/font.ts like the regular one, and draw them. */}
             <Text style={s.wordmark}>{BRAND.name}</Text>
             <Text style={s.legal}>{BRAND.legalName}</Text>
             <Text style={s.legal}>mpillow.com</Text>
@@ -116,6 +121,12 @@ export function invoiceDocument(invoice: Invoice) {
             <Text style={s.grandText}>Total</Text>
             <Text style={s.grandText}>{money(invoice.total)}</Text>
           </View>
+          {invoice.refund ? (
+            <>
+              <TotalRow label={invoice.refund.full ? "Refunded in full" : "Refunded"} value={less(invoice.refund.amount)} />
+              <TotalRow label="Balance after refund" value={money(invoice.refund.balance)} />
+            </>
+          ) : null}
         </View>
 
         <View style={s.paid} wrap={false}>

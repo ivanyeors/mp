@@ -6,9 +6,14 @@ import { buildRawMessage } from "@/lib/email/transport";
 import { invoiceAttachment, invoiceOf, loadInvoice, renderInvoicePdf } from "@/lib/invoice";
 import type { InvoiceOrderItem } from "../model";
 import {
+  chineseItems,
+  chineseOrder,
   fakeAdmin,
   outsideOrder,
+  partlyRefundedOrder,
   pdfText,
+  pdfUnicodeText,
+  refundedOrder,
   shopItems,
   shopOrder,
   staffItems,
@@ -173,5 +178,45 @@ describe("Gmail's raw message", () => {
     const mime = Buffer.from(buildRawMessage(email), "base64url").toString();
     expect(mime).not.toContain("multipart/mixed");
     expect(mime).toContain("multipart/alternative");
+  });
+});
+
+describe("a refunded Order's invoice", () => {
+  it("prints the part refunded and the balance after it", async () => {
+    const invoice = invoiceOf(partlyRefundedOrder, shopItems, null)!;
+    expect(invoice.total).toBe(253.1);
+    expect(invoice.refund).toEqual({ amount: 40, balance: 213.1, full: false });
+    const text = pdfText(await renderInvoicePdf(invoice)).replace(/\n/g, "");
+    expect(text).toContain(`Total${money(253.1, "SGD")}`);
+    expect(text).toContain(`Refunded- ${money(40, "SGD")}`);
+    expect(text).toContain(`Balance after refund${money(213.1, "SGD")}`);
+  }, 30_000);
+
+  it("says a full refund is in full and leaves nothing", async () => {
+    const invoice = invoiceOf(refundedOrder, shopItems, null)!;
+    expect(invoice.refund).toEqual({ amount: 253.1, balance: 0, full: true });
+    const text = pdfText(await renderInvoicePdf(invoice)).replace(/\n/g, "");
+    expect(text).toContain(`Refunded in full- ${money(253.1, "SGD")}`);
+    expect(text).toContain(`Balance after refund${money(0, "SGD")}`);
+  }, 30_000);
+
+  it("prints no refund lines when nothing was refunded", async () => {
+    expect(invoiceOf(shopOrder, shopItems, null)!.refund).toBeNull();
+    expect(pdfText(await renderInvoicePdf(invoiceOf(shopOrder, shopItems, null)!))).not.toContain("Refunded");
+  }, 30_000);
+});
+
+describe("Chinese on the invoice", () => {
+  it("embeds the Chinese font and keeps the characters", async () => {
+    const invoice = invoiceOf(chineseOrder, chineseItems, { first_name: "美玲", last_name: "陈" })!;
+    expect(invoice.customerName).toBe("陈美玲");
+    const pdf = await renderInvoicePdf(invoice);
+    if (process.env.INVOICE_ZH_OUT) writeFileSync(process.env.INVOICE_ZH_OUT, pdf);
+    expect(pdf.toString("latin1")).toMatch(/\/BaseFont \/[A-Z]{6}\+NotoSansSC-Regular/);
+    expect(pdfUnicodeText(pdf)).toEqual(expect.arrayContaining(["陈美玲", "定制枕头", "陈美玲的枕套"]));
+  }, 30_000);
+
+  it("uses the recipient when there is no Customer name", () => {
+    expect(invoiceOf(chineseOrder, chineseItems, null)!.customerName).toBe("陈美玲");
   });
 });
