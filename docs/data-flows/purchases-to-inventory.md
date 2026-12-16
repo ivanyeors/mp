@@ -387,7 +387,9 @@ the offer for the owner, and *Skip and pay* always.
   `expireStaffOrderLinks` reads only unpaid, uncancelled Orders with an
   expired link, sorted by expiry then Order, and pages past the ones it must
   skip (a payment still confirming) up to five pages, so neither fills its
-  batch; an Order that left the list mid-run does not move the page.
+  batch; an Order that left the list mid-run does not move the page. It
+  cancels only if the link is still expired and the Order still has the
+  Checkout it closed, re-read at write time.
 - A Checkout that is `complete` still holds the Order while its money is paid
   or a delayed payment (PayNow, bank debit) is processing. It counts as closed
   (`checkoutState`, `lib/stripe/close-checkout.ts`) only once its own payment

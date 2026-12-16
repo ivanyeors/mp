@@ -18,9 +18,11 @@ vi.mock("@/lib/stripe/client", () => ({
   getStripe: () => ({
     checkout: {
       sessions: {
-        retrieve: async (id: string) => {
+        retrieve: async (id: string, params?: { expand?: string[] }) => {
           if (id === "cs_gone") throw Object.assign(new Error(`No such checkout.session: ${id}`), { code: "resource_missing" });
-          return h.sessions.get(id) ?? { id, status: "expired" };
+          const s = h.sessions.get(id) ?? { id, status: "expired" };
+          const expanded = params?.expand?.includes("payment_intent");
+          return typeof s.payment_intent === "object" && !expanded ? { ...s, payment_intent: s.payment_intent.id } : s;
         },
         expire: async (id: string) => {
           h.sessions.get(id)!.status = "expired";

@@ -31,19 +31,42 @@ export async function expireStaffOrderLinks(admin: SupabaseClient, now: Date = n
       const orders = (links ?? []).map((l) => (l as unknown as { orders: Expired }).orders);
 
       for (const order of orders) {
-        const closed = await closeOpenCheckout(order.stripe_session_id);
+        const sessionRead = order.stripe_session_id;
+        const closed = await closeOpenCheckout(sessionRead);
         if (closed !== "closed") {
           stillWaiting++;
           continue;
         }
         attempted++;
-        const { data: done } = await admin
+        const { data: link, error: linkError } = await admin
+          .from("order_payment_links")
+          .select("expires_at")
+          .eq("order_id", order.id)
+          .maybeSingle();
+        if (linkError) {
+          console.error(`[staff-order] Could not re-read the link of ${order.id}:`, linkError.message);
+          stillWaiting++;
+          continue;
+        }
+        if (!link || Date.parse(link.expires_at as string) >= now.getTime()) {
+          lostRace++;
+          continue;
+        }
+        const write = admin
           .from("orders")
           .update({ status: "cancelled", cancelled_at: now.toISOString() })
           .eq("id", order.id)
           .is("paid_at", null)
-          .in("status", ["pending", "payment_failed"])
-          .select("id");
+          .in("status", ["pending", "payment_failed"]);
+        const { data: done, error: writeError } = await (sessionRead
+          ? write.eq("stripe_session_id", sessionRead)
+          : write.is("stripe_session_id", null)
+        ).select("id");
+        if (writeError) {
+          console.error(`[staff-order] Could not cancel ${order.id} after its link expired:`, writeError.message);
+          stillWaiting++;
+          continue;
+        }
         if (!done?.length) {
           lostRace++;
           continue;

@@ -41,7 +41,11 @@ vi.mock("@/lib/stripe/client", () => ({
           h.sessions.set(id, session);
           return session;
         },
-        retrieve: async (id: string) => h.sessions.get(id) ?? { id, status: "expired", url: null },
+        retrieve: async (id: string, params?: { expand?: string[] }) => {
+          const s = h.sessions.get(id) ?? { id, status: "expired", url: null };
+          const expanded = params?.expand?.includes("payment_intent");
+          return s.payment_intent && !expanded ? { ...s, payment_intent: s.payment_intent.id } : s;
+        },
         expire: async (id: string) => {
           h.expired.push(id);
           const s = h.sessions.get(id);
@@ -601,6 +605,36 @@ describe("an expiry run's pages", () => {
 
     expect(await expireStaffOrderLinks(admin(), NOW)).toMatchObject({ ok: true, cancelled: 1, skipped: 200 });
     expect(order(due.id).status).toBe("cancelled");
+  });
+});
+
+describe("an expiry run racing Staff and the customer", () => {
+  function expiredWithOpenCheckout() {
+    const { id, token } = inPersonOrder({ goods: 389, linkLive: false });
+    h.sessions.set("cs_open", { id: "cs_open", status: "open", url: "https://checkout.stripe.com/x" });
+    order(id).stripe_session_id = "cs_open";
+    return { id, token };
+  }
+
+  it("does not cancel an Order whose link Staff renewed while the run was closing its Checkout", async () => {
+    const { id } = expiredWithOpenCheckout();
+    h.onExpire = () => {
+      h.db.order_payment_links.find((l) => l.order_id === id)!.expires_at = "2099-01-01T00:00:00Z";
+    };
+    expect(await expireStaffOrderLinks(admin(), NOW)).toMatchObject({ ok: true, cancelled: 0 });
+    expect(order(id).status).toBe("pending");
+    expect(h.rpcCalls.filter((c) => c.fn === "release_points")).toHaveLength(0);
+  });
+
+  it("does not cancel an Order on which a new Checkout was claimed while the run was closing the old one", async () => {
+    const { id } = expiredWithOpenCheckout();
+    h.onExpire = () => {
+      h.sessions.set("cs_new", { id: "cs_new", status: "open", url: "https://checkout.stripe.com/y" });
+      order(id).stripe_session_id = "cs_new";
+    };
+    expect(await expireStaffOrderLinks(admin(), NOW)).toMatchObject({ ok: true, cancelled: 0 });
+    expect(order(id).status).toBe("pending");
+    expect(h.rpcCalls.filter((c) => c.fn === "release_points")).toHaveLength(0);
   });
 });
 
