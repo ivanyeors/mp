@@ -84,6 +84,16 @@ export async function DELETE(req: NextRequest, ctx: { params: Promise<{ id: stri
     )
     .eq("id", parsedParams.data.id)
     .maybeSingle();
+  if (row?.status === "awaiting_payment") {
+    return NextResponse.json(
+      {
+        error:
+          "This Result is awaiting payment on its Order, so it can't be deleted. Cancel the Order first, or take the payment.",
+        code: "awaiting_payment",
+      },
+      { status: 409 },
+    );
+  }
   const locked = row ? await companionLockReason(admin, row) : null;
   if (locked) return NextResponse.json({ error: locked, code: "pair_paid" }, { status: 409 });
   const plan = row ? await loadEndingPlan(admin, row) : null;

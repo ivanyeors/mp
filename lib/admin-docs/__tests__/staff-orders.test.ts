@@ -42,6 +42,9 @@ describe("Staff orders guide", () => {
     expect(words).toContain(OUTSIDE_STRIPE_METHOD_LABELS.bank_transfer);
     expect(words).toContain("Pay in-store takes no points");
     expect(words).toContain("never gets two orders");
+    expect(words).toContain("reads Email the link again only after it has been sent");
+    expect(words).toContain("Mark as shipped appears on the Order page only once the order is paid");
+    expect(words).toContain("A Result awaiting payment can't be deleted");
   });
 
   it("links to Customers with the locale", () => {

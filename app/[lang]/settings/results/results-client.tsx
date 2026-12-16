@@ -63,6 +63,7 @@ import { DEFAULT_LOCALE } from "@/lib/i18n/locales";
 import { InfoTip } from "@/components/ui/info-tip";
 import { MobileList, MobileListRow } from "@/components/settings/mobile-list";
 import { EmptyState } from "@/components/settings/empty-state";
+import { resultAwaitsPayment } from "@/components/results/awaiting-payment-note";
 
 type YesNoEmpty = "yes" | "no" | "";
 
@@ -834,18 +835,22 @@ export default function ResultsPage({
               {archiveBlocked}
             </DropdownMenuLabel>
           ) : null}
-          <DropdownMenuSeparator />
-          <DropdownMenuItem
-            variant="destructive"
-            disabled={isDeleting}
-            onSelect={() => {
-              setDeleteTarget(row);
-              setDeleteDialogOpen(true);
-            }}
-          >
-            <Trash2 className="h-4 w-4" />
-            Delete result
-          </DropdownMenuItem>
+          {resultAwaitsPayment(row) ? null : (
+            <>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem
+                variant="destructive"
+                disabled={isDeleting}
+                onSelect={() => {
+                  setDeleteTarget(row);
+                  setDeleteDialogOpen(true);
+                }}
+              >
+                <Trash2 className="h-4 w-4" />
+                Delete result
+              </DropdownMenuItem>
+            </>
+          )}
         </DropdownMenuContent>
       </DropdownMenu>
     );

@@ -1,8 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+import { isUnpaidOrderStatus } from "@/lib/ecommerce/sold-status";
 import { isResultOrderBuildSnapshot } from "@/lib/results/order-build-snapshot";
-
-const UNPAID = new Set(["pending", "payment_failed"]);
 
 export async function whyStatusChangeRefused(
   admin: SupabaseClient,
@@ -21,7 +20,7 @@ export async function whyStatusChangeRefused(
     .filter(isResultOrderBuildSnapshot)
     .map((snap) => snap.result_id);
   if (resultIds.length === 0) return null;
-  if (UNPAID.has(from) && to !== "cancelled") {
+  if (isUnpaidOrderStatus(from) && to !== "cancelled") {
     return "This order is paid by its Payment link or Mark as paid, not by changing its status. Cancel it to free the customisation.";
   }
   if (from !== "cancelled") return null;

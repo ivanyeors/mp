@@ -71,11 +71,12 @@ import { PlacementBreakdown } from "./placement-breakdown";
 import { isResultCustomisedOrder } from "@/lib/results/post-delivery-refund";
 import { orderEarnLine, splitOrderDiscount, type OrderEarn } from "@/lib/points/order-lines";
 import { collectLocationOf } from "@/lib/shipping/self-collect";
-import { isSoldOrderStatus } from "@/lib/ecommerce/sold-status";
+import { isSoldOrderStatus, isUnpaidOrderStatus } from "@/lib/ecommerce/sold-status";
 import { orderStatusLabel } from "@/lib/shop/order-display";
 import { cn } from "@/lib/utils";
 import { refundableAmount } from "@/lib/ecommerce/admin-refund";
 import { EasyshipFulfilment } from "./easyship-fulfilment";
+import { AWAITING_PAYMENT, resultAwaitsPayment } from "@/components/results/awaiting-payment-note";
 import { RefundDialog, type RefundIssued } from "./refund-dialog";
 import { PaymentLinkCard, type PaymentLinkCardData } from "./payment-link-card";
 import { RecordRefundDialog } from "./record-refund-dialog";
@@ -167,6 +168,8 @@ export type OrderDetailInitialData = {
             id: string;
             data: Record<string, unknown> | null;
             is_final: boolean;
+            status?: string | null;
+            order_id?: string | null;
             source: string;
             order_item_id: string | null;
             created_at: string;
@@ -229,7 +232,15 @@ export default function OrderDetailPage({
     const [trackingUrl, setTrackingUrl] = useState("");
     const [fulfilling, setFulfilling] = useState(false);
 
-    type MpConfigLinked = { id: string; data: Record<string, unknown> | null; is_final: boolean; source: string; created_at: string };
+    type MpConfigLinked = {
+        id: string;
+        data: Record<string, unknown> | null;
+        is_final: boolean;
+        status?: string | null;
+        order_id?: string | null;
+        source: string;
+        created_at: string;
+    };
     const [mpConfigResponses, setMpConfigResponses] = useState<MpConfigLinked[]>(
         initialData?.mpConfigLinks?.responses ?? [],
     );
@@ -1261,8 +1272,11 @@ export default function OrderDetailPage({
                                                                 {kind}, {size}
                                                             </span>
                                                         )}
-                                                        <Badge variant={r.is_final ? "default" : "secondary"} className="text-[10px] px-1.5 py-0">
-                                                            {r.is_final ? "Released" : "Active"}
+                                                        <Badge
+                                                            variant={r.is_final && !resultAwaitsPayment(r) ? "default" : "secondary"}
+                                                            className="text-[10px] px-1.5 py-0"
+                                                        >
+                                                            {resultAwaitsPayment(r) ? AWAITING_PAYMENT : r.is_final ? "Released" : "Active"}
                                                         </Badge>
                                                     </div>
                                                 </div>
@@ -1440,6 +1454,11 @@ export default function OrderDetailPage({
                                 order={order}
                                 onChanged={() => Promise.all([fetchOrder(), fetchTimeline()])}
                             />
+                            {isUnpaidOrderStatus(order.status) ? (
+                                <p className="text-sm text-muted-foreground">
+                                    Ship it once the order is paid.
+                                </p>
+                            ) : (
                             <Dialog open={fulfillOpen} onOpenChange={setFulfillOpen}>
                                 <DialogTrigger asChild>
                                     <Button size="sm" variant="outline" className="w-full">
@@ -1499,6 +1518,7 @@ export default function OrderDetailPage({
                                     </DialogFooter>
                                 </DialogContent>
                             </Dialog>
+                            )}
                         </CardContent>
                     </Card>
 

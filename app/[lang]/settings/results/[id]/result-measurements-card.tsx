@@ -112,7 +112,7 @@ export function ResultMeasurementsCard({
   deleting: boolean;
   saving: boolean;
   onRefreshSuggestion: () => void;
-  onDelete: () => void;
+  onDelete?: () => void;
 }) {
   const [unit, setUnit] = useMeasurementUnit();
   const [typed, setTyped] = useState<Partial<Record<LengthKey, TypedInUnit>>>({});
@@ -216,14 +216,16 @@ export function ResultMeasurementsCard({
           >
             {suggestionLoading ? "Refreshing suggestion…" : "Refresh suggestion"}
           </Button>
-          <Button
-            variant="destructive"
-            className={cn(pageActionClassName, "max-md:hidden")}
-            onClick={onDelete}
-            disabled={deleting || saving}
-          >
-            {deleting ? "Deleting…" : "Delete"}
-          </Button>
+          {onDelete ? (
+            <Button
+              variant="destructive"
+              className={cn(pageActionClassName, "max-md:hidden")}
+              onClick={onDelete}
+              disabled={deleting || saving}
+            >
+              {deleting ? "Deleting…" : "Delete"}
+            </Button>
+          ) : null}
         </PageActions>
       </div>
     </Card>
