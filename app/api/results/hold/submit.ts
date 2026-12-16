@@ -294,7 +294,7 @@ export async function submitResult(
     ? await admin
         .from("mp_config_responses")
         .select(
-          "source, attribution_source, status, access_token, customer_id, customer_email, order_id, payment_intent_id, measured_by_type, measured_by_staff_id, paired_build_id, authorized_amount, filling_template_id",
+          "source, attribution_source, status, access_token, customer_id, customer_email, order_id, payment_intent_id, measured_by_type, measured_by_staff_id, paired_build_id, authorized_amount, filling_template_id, product_type, suggested_size, suggested_tier, suggested_length",
         )
         .eq("id", input.responseId)
         .maybeSingle()
@@ -349,11 +349,12 @@ export async function submitResult(
     status: string | null;
     filling_fingerprint: string | null;
     filling_template_id: number | null;
+    suggested_length: string | null;
   } | null = null;
   if (paired) {
     const { data, error } = await admin
       .from("mp_config_responses")
-      .select("status, paired_build_id, payment_intent_id, filling_fingerprint, filling_template_id")
+      .select("status, paired_build_id, payment_intent_id, filling_fingerprint, filling_template_id, suggested_length")
       .eq("id", paired.responseId)
       .maybeSingle();
     if (error) return NextResponse.json({ error: error.message }, { status: 500 });
@@ -754,15 +755,22 @@ export async function submitResult(
   if (mode === "in_person") {
     const savedMix = async (table: string, id: string | undefined) =>
       id ? ((await admin.from(table).select("result_id").eq("result_id", id)).data?.length ?? 0) > 0 : false;
+    const anchorBuildUnchanged =
+      assisted?.product_type === productType &&
+      (assisted.suggested_size ?? null) === (input.suggestedSize ?? null) &&
+      (assisted.suggested_tier ?? null) === (input.suggestedTier ?? null) &&
+      (assisted.suggested_length ?? null) === (input.suggestedLength ?? null);
     const anchorHasMix =
       fillingSnapshot != null ||
-      assisted?.filling_template_id != null ||
-      (await savedMix(productType === "bolster" ? "result_bolster_filling_placements" : "result_filling_placements", input.responseId));
+      (anchorBuildUnchanged &&
+        (assisted?.filling_template_id != null ||
+          (await savedMix(snapshotTable, input.responseId))));
     const companionHasMix =
       !paired ||
       companionSnapshot != null ||
-      companionPrior?.filling_template_id != null ||
-      (await savedMix("result_bolster_filling_placements", paired.responseId));
+      (companionPrior?.suggested_length === paired.suggestedLength &&
+        (companionPrior.filling_template_id != null ||
+          (await savedMix("result_bolster_filling_placements", paired.responseId))));
     if (!anchorHasMix || !companionHasMix) {
       return NextResponse.json({ error: "Lay out the fillings before paying." }, { status: 400 });
     }

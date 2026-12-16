@@ -202,6 +202,10 @@ beforeEach(() => {
     order_id: null,
     paired_build_id: null,
     filling_template_id: 7,
+    product_type: "pillow",
+    suggested_size: "M",
+    suggested_tier: "premium",
+    suggested_length: null,
   });
   h.total = 200;
   h.bolsterMix = [];
@@ -265,7 +269,7 @@ describe("submitResult in person", () => {
   });
 
   it("a Paired build takes the one choice for both builds", async () => {
-    h.rows.set(COMPANION, { id: COMPANION, status: "held", paired_build_id: ID, payment_intent_id: null });
+    h.rows.set(COMPANION, { id: COMPANION, status: "held", paired_build_id: ID, payment_intent_id: null, suggested_length: "medium" });
     h.bolsterMix = [{ result_id: COMPANION, slot: 1, item_id: 9 }];
     const input = InPersonSchema.parse({
       ...base,
@@ -286,6 +290,7 @@ describe("submitResult in person", () => {
       payment_intent_id: null,
       filling_fingerprint: "fp-bolster",
       filling_template_id: 12,
+      suggested_length: "medium",
     });
     h.bolsterMix = [{ result_id: COMPANION, slot: 1, item_id: 9 }];
     const input = InPersonSchema.parse({
@@ -376,5 +381,53 @@ describe("POST /api/staff-orders/from-result refuses before anything is written"
     expect(res.status).toBe(500);
     expect(h.rows.get(ID)?.status).toBe("held");
     expect(h.createOrder).toHaveBeenCalledTimes(1);
+  });
+
+  describe("a saved mix counts only for the build it was laid out for", () => {
+    const paired = (length: string) => ({
+      pairedBolster: { responseId: COMPANION, suggestedLength: length, preferenceLines: [{ item_id: 2, quantity: 1, category: "case" }] },
+    });
+    const savedCompanion = () => {
+      h.rows.set(COMPANION, { id: COMPANION, status: "held", paired_build_id: ID, payment_intent_id: null, suggested_length: "medium", filling_template_id: null });
+      h.bolsterMix = [{ result_id: COMPANION, slot: 1, item_id: 9 }];
+    };
+
+    it.each([
+      ["tier", { suggested_tier: "basic" }],
+      ["size", { suggested_size: "L" }],
+      ["product", { product_type: "bolster", suggested_size: null, suggested_tier: null, suggested_length: "medium" }],
+    ])("the Mpillow's %s changed since its mix was saved: refused, nothing written", async (_what, stored) => {
+      h.rows.set(ID, { ...h.rows.get(ID)!, ...stored, status: "held" });
+      const before = structuredClone(h.rows.get(ID));
+      const res = await pay();
+      expect(res.status).toBe(400);
+      expect(await res.json()).toMatchObject({ error: "Lay out the fillings before paying." });
+      expect(h.rows.get(ID)).toEqual(before);
+      expect(h.customerForCustomisation).not.toHaveBeenCalled();
+      expect(h.createOrder).not.toHaveBeenCalled();
+    });
+
+    it("the Mbolster's length changed since its mix was saved: refused, nothing written, its mix untouched", async () => {
+      savedCompanion();
+      const before = structuredClone(h.rows.get(COMPANION));
+      const res = await pay(paired("long"));
+      expect(res.status).toBe(400);
+      expect(await res.json()).toMatchObject({ error: "Lay out the fillings before paying." });
+      expect(h.rows.get(COMPANION)).toEqual(before);
+      expect(h.bolsterMix).toEqual([{ result_id: COMPANION, slot: 1, item_id: 9 }]);
+      expect(h.rows.get(ID)?.status).toBeNull();
+      expect(h.customerForCustomisation).not.toHaveBeenCalled();
+      expect(h.createOrder).not.toHaveBeenCalled();
+    });
+
+    it("the same build pressed again with no mix re-sent goes through and keeps both mixes", async () => {
+      savedCompanion();
+      const res = await pay(paired("medium"));
+      expect(res.status).toBe(500);
+      expect(h.createOrder).toHaveBeenCalledTimes(1);
+      expect(h.rows.get(ID)?.status).toBe("held");
+      expect(h.rows.get(COMPANION)?.suggested_length).toBe("medium");
+      expect(h.bolsterMix).toEqual([{ result_id: COMPANION, slot: 1, item_id: 9 }]);
+    });
   });
 });
