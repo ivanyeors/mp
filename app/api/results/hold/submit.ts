@@ -269,6 +269,22 @@ export type HoldInput = z.infer<typeof HoldSchema>;
 
 export type SubmitMode = "hold" | "in_person";
 
+export const RESULT_CHANGED_WHILE_SUBMITTING =
+  "This Result changed while it was being submitted. Please refresh and try again.";
+
+export function resultWriteRefusal(write: {
+  data: unknown[] | null;
+  error: { code?: string; message: string } | null;
+}): Response | null {
+  if (write.error && write.error.code !== "23505") {
+    return NextResponse.json({ error: write.error.message }, { status: 500 });
+  }
+  if (write.error || !write.data?.length) {
+    return NextResponse.json({ error: RESULT_CHANGED_WHILE_SUBMITTING }, { status: 409 });
+  }
+  return null;
+}
+
 export async function submitResult(
   req: Request,
   input: HoldInput,
@@ -995,15 +1011,8 @@ export async function submitResult(
   } else {
     write = await admin.from("mp_config_responses").insert(row).select("id");
   }
-  if (write.error) {
-    return NextResponse.json({ error: write.error.message }, { status: 500 });
-  }
-  if (!write.data?.length) {
-    return NextResponse.json(
-      { error: "This Result changed while it was being submitted. Please refresh and try again." },
-      { status: 409 },
-    );
-  }
+  const notWritten = resultWriteRefusal(write);
+  if (notWritten) return notWritten;
 
   if (assisted?.paired_build_id === resultId) {
     const keep = paired?.responseId ?? resultId;

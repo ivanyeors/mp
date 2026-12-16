@@ -32,11 +32,14 @@ export function counterShippingAmount(fulfilment: Fulfilment, shipped: number | 
 const NO_CARD_OR_PARTNER = ["handover", "deferred", "partnerAssistCode"] as const;
 const NO_SHIPPING = ["shippingMethodId", "shippingAddress"] as const;
 
+export type CounterPayMethod = "link" | "in_store";
+
 export function counterPayBody(
   holdBody: Record<string, unknown>,
   choice: { fulfilment: Fulfilment; studioId: string | null },
+  pay: CounterPayMethod,
 ): Record<string, unknown> {
-  const body: Record<string, unknown> = { ...holdBody, pay: "link", fulfilment: choice.fulfilment };
+  const body: Record<string, unknown> = { ...holdBody, pay, fulfilment: choice.fulfilment };
   for (const key of NO_CARD_OR_PARTNER) delete body[key];
   if (choice.fulfilment === "ship") return body;
   for (const key of NO_SHIPPING) delete body[key];
@@ -52,22 +55,39 @@ export type CounterPay = {
   emailError: string | null;
 };
 
+export class CounterPayError extends Error {
+  constructor(
+    message: string,
+    readonly resultSubmitted: boolean,
+  ) {
+    super(message);
+  }
+}
+
+export type CounterPayOutcome =
+  | { pay: CounterPay }
+  | { inStoreOrderId: string }
+  | { waitingOrderId: string };
+
 export async function requestCounterPay(
   holdBody: Record<string, unknown>,
   choice: { fulfilment: Fulfilment; studioId: string | null },
   currency: string,
-): Promise<{ pay: CounterPay } | { waitingOrderId: string }> {
+  method: CounterPayMethod,
+): Promise<CounterPayOutcome> {
   const res = await fetch(COUNTER_PAY_PATH, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(counterPayBody(holdBody, choice)),
+    body: JSON.stringify(counterPayBody(holdBody, choice, method)),
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     if (res.status === 409 && typeof data.orderId === "string") return { waitingOrderId: data.orderId };
-    throw new Error(getApiErrorMessage(data.error, "Could not make the order"));
+    throw new CounterPayError(getApiErrorMessage(data.error, "Could not make the order"), typeof data.resultId === "string");
   }
-  if (typeof data.link?.url !== "string" || !data.order?.id) throw new Error("The order has no payment link");
+  if (!data.order?.id) throw new Error("The order was not made");
+  if (method === "in_store") return { inStoreOrderId: String(data.order.id) };
+  if (typeof data.link?.url !== "string") throw new Error("The order has no payment link");
   return {
     pay: {
       orderId: String(data.order.id),
@@ -78,6 +98,19 @@ export async function requestCounterPay(
       emailError: data.emailed && !data.emailed.ok ? String(data.emailed.error) : null,
     },
   };
+}
+
+const KEPT_FOR_THE_NEXT_CUSTOMER = ["partner", "assist"] as const;
+
+export function freshCustomisationUrl(pathname: string, search: string): string {
+  const current = new URLSearchParams(search.startsWith("?") ? search.slice(1) : search);
+  const kept = new URLSearchParams();
+  for (const key of KEPT_FOR_THE_NEXT_CUSTOMER) {
+    const value = current.get(key);
+    if (value) kept.set(key, value);
+  }
+  const query = kept.toString();
+  return query ? `${pathname}?${query}` : pathname;
 }
 
 export type CounterOrder = {

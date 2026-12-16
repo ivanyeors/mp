@@ -226,5 +226,35 @@ export function staffOrdersGuideSections(): DocSection[] {
         { kind: "links", items: [ORDERS] },
       ],
     },
+    {
+      id: "in-store",
+      heading: "Pay in-store, by the shop's QR",
+      blocks: [
+        {
+          kind: "p",
+          text: "Pay in-store sits beside Pay on the same review step. Use it when the customer pays by the shop's printed QR, which pays straight into the company bank account. The platform can't see that payment, so you confirm it yourself.",
+        },
+        {
+          kind: "steps",
+          items: [
+            "Choose Self-collect or Ship to an address, as for Pay.",
+            "Press Pay in-store. The order is made from the customisation at its Costings price and you are taken to its Order page. No payment link is emailed and no QR opens.",
+            "Check that the money has arrived in the bank account.",
+            "Press Mark as paid on the Order page and choose PayNow or bank transfer to our account. Only then is the order paid: its stock is taken, the Discount code is counted, and the customer is emailed the receipt with the invoice. A Self-collect order built from stock is delivered at once.",
+          ],
+        },
+        {
+          kind: "list",
+          items: [
+            "Nothing is charged, taken from stock or emailed before you press Mark as paid.",
+            "Pay in-store takes no points: there is no page on the customer's phone to sign in on. A customer who wants to use points pays by Pay.",
+            "Once Pay or Pay in-store is pressed the review step is closed. Pressing either again, on this device or another, opens the same order: a customisation never gets two orders.",
+            "To change how it is paid, use the Order page: the payment link card can still email the link, and the link and Mark as paid can never both settle the order. A payment on the link after you marked it paid is flagged on the order for you to refund in Stripe.",
+            "The customisation's Result page shows Awaiting payment, with a link to its order, until the order is paid. If the order is cancelled or its link expires unpaid, the customisation can be paid again.",
+          ],
+        },
+        { kind: "links", items: [ORDERS] },
+      ],
+    },
   ];
 }

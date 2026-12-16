@@ -292,7 +292,19 @@ route's payload plus `pay: "link" | "in_store"` and `fulfilment:
    each Result `held → awaiting_payment` with `order_id`; a press that loses
    the claim deletes its own Order. Nothing is deducted or counted yet.
 3. `pay: "link"` sends the Payment request and returns the link; `in_store`
-   sends nothing and returns no link.
+   sends nothing and returns no link (the `order_payment_links` row still
+   exists, unsent, so the Order page can email it later).
+
+A press on a Result that already has its Order gets `409` with that Order's
+`orderId` instead of a second Order. So does a press that loses to one made at
+the same moment (either button), wherever it loses: the save of the Result
+(the other press changed or inserted it first: `submitResult` answers `409`,
+a primary-key conflict included), or the `held → awaiting_payment` claim.
+While the Result is `held` with no Order yet, the loser re-reads it up to 8
+times, 250 ms apart, for the winner's Order (`findWaitingOrder`,
+`lib/staff-orders/waiting-order.ts`); if none appears it keeps its own error.
+Once the Result is no longer a draft, every refusal also carries `resultId`,
+so the configurator stops autosaving over a submitted Result.
 
 Who calls it: the review step of `/mp-config` and `/mbolster-config`, for a
 signed-in **Staff** member (permission `results`) on a new customisation that
@@ -300,7 +312,10 @@ is not an Assist link or a partner's (`paysAtTheCounter`,
 `lib/configurator/counter-pay.ts`). Its one primary button, **Pay**, sends
 `pay: "link"` with the fulfilment chosen on the step (Self-collect, the
 default, with the studio; or Ship to an address with the shipping option) and
-the fillings shown on the x-ray as `assistFilling`. It then shows the link's
+the fillings shown on the x-ray as `assistFilling`. Beside it, **Pay
+in-store** sends `pay: "in_store"` with the same choice and takes the Staff
+device to `/settings/orders/[id]`, where Mark as paid settles it. Either
+button closes the step for that page. Pay then shows the link's
 QR in a dialog that asks `GET /api/shop/orders/[id]` every few seconds and
 turns to *Paid* from the Order's `paid_at`, worded from its
 `hand_over_on_payment` and address. Guests, partners and Assist-link
