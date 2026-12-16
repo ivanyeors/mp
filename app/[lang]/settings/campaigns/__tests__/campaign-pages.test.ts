@@ -73,7 +73,7 @@ const savedPage = async () => ((await CampaignPage({ params: Promise.resolve({ l
 beforeEach(() => {
   h.permissions = ["campaigns", "customers", "customers-edit"];
   h.segments = [
-    segment("seg-tan", "Mrs Tan", { search: "tan@example.com", tags: "vip" }),
+    segment("seg-tan", "Mrs Tan", { search: "tan@example.com", tags: "vip-only" }),
     segment("seg-lapsed", "At risk · Lapsed", { stage: "at-risk:lapsed" }),
     segment("seg-risk", "At risk", { stage: "at-risk" }),
   ];
@@ -104,7 +104,7 @@ describe("a Segment's filters", () => {
       const sent = JSON.stringify({ ...props, segments: props.segments.map((s) => ({ ...(s as object), customersHref: undefined })) });
       expect(sent).not.toContain("tan@example.com");
       expect(sent).not.toContain("tan%40example.com");
-      expect(sent).not.toContain("vip");
+      expect(sent).not.toContain("vip-only");
       for (const s of props.segments) expect(Object.keys(s as object).sort()).toEqual(["customersHref", "id", "name"]);
     }
   });
