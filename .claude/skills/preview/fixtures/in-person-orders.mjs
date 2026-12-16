@@ -6,14 +6,38 @@
 //
 //   Order  MP-20261216-0005  /settings/orders/00000000-0000-4000-8000-0000005e0001
 //   Result                   /settings/results/00000000-0000-4000-8000-0000005e9001
+//   Pay page                 /pay/5a1e5a1e-0000-4000-8000-0000005e0f01
+//
+// Points on the pay page (slice 06): customers were told 40 days ago, so the
+// change is in force, and Mei holds 1,500 points. Mei signs in with
+// `--as mei.tan@example.com`; any other login sees "This order isn't yours".
+//  - `--scenario pay-points-applied`: Mei already used 1,000 points (S$10), so
+//    the Order total is S$386 and the page offers to take them off.
 
 const MEI = "00000000-0000-4000-8000-0000005e0c01";
 const STUDIO = "00000000-0000-4000-8000-0000000a0006";
 const ORDER = "00000000-0000-4000-8000-0000005e0001";
 const RESULT = "00000000-0000-4000-8000-0000005e9001";
 
-export default function inPersonOrders({ now }) {
+const MEI_USER = { id: "00000000-0000-4000-8000-0000005e0a01", email: "mei.tan@example.com" };
+
+export default function inPersonOrders({ scenario, now }) {
   const at = (minutes) => new Date(now.getTime() - minutes * 60_000).toISOString();
+  const applied = scenario === "pay-points-applied";
+  const told = new Date(now.getTime() - 40 * 86_400_000).toISOString().slice(0, 10);
+  const pointsEntry = (id, kind, points, minutes, extra = {}) => ({
+    id,
+    customer_id: MEI,
+    kind,
+    points,
+    order_id: null,
+    refund_id: null,
+    note: null,
+    created_by_profile_id: null,
+    milestone: null,
+    created_at: at(minutes),
+    ...extra,
+  });
   const collect = {
     recipient: "Mei Tan",
     line1: "5 Fernbrook Road\n#03-01\nSingapore",
@@ -41,14 +65,32 @@ export default function inPersonOrders({ now }) {
       { item_id: 68, subtype: "", name: "6D M", quantity: 4 },
     ],
     total_addon_price: 0,
+    assigned_size: "M",
+    assigned_tier: "premium",
+    assigned_length: null,
+    preference_lines: [],
+    addon_lines: [],
+    build_lines: [
+      { item_id: 3, quantity: 1, role: "composed", category: "cover", name: "Satin White" },
+      { item_id: 8, quantity: 1, role: "composed", category: "case", name: "Natural White Linen" },
+      { item_id: 67, quantity: 2, role: "filling", name: "6D S" },
+      { item_id: 68, quantity: 4, role: "filling", name: "6D M" },
+    ],
     summary: "Fillings: laid out by Staff · 6 pieces · Cover: Satin White · Case: Natural White Linen",
   };
 
   return {
+    users: [{ ...MEI_USER, user_metadata: { full_name: "Mei Tan" } }],
     tables: {
+      site_settings: [{ key: "points_in_person_notice_at", value: told }],
+      points_ledger: [
+        pointsEntry("pts-ip-1", "earn", 1500, 60 * 24 * 30, { order_id: "pts-order-ip-earlier" }),
+        ...(applied ? [pointsEntry("pts-ip-2", "spend", -1000, 2, { order_id: ORDER })] : []),
+      ],
       customers: [
         {
           id: MEI,
+          auth_user_id: MEI_USER.id,
           email: "mei.tan@example.com",
           first_name: "Mei",
           last_name: "Tan",
@@ -108,10 +150,12 @@ export default function inPersonOrders({ now }) {
           subtotal: 396,
           shipping_amount: 0,
           tax_amount: 0,
-          discount_amount: 0,
+          discount_amount: applied ? 10 : 0,
+          points_spent: applied ? 1000 : 0,
+          points_discount: applied ? 10 : 0,
           coupon_id: null,
           coupon_code: null,
-          total: 396,
+          total: applied ? 386 : 396,
           shipping_address: collect,
           shipping_method_id: null,
           hand_over_on_payment: true,

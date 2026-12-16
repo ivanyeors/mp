@@ -42,10 +42,10 @@ describe("Profile → Points (PRD-loyalty-points slice 02)", () => {
     expect(text(facts)).toContain("How points work");
     expect(text(facts)).toContain("100 points take S$1 off a shop order, in S$1 steps, at checkout.");
     expect(text(facts)).toContain("Points don't expire.");
-    expect(text(facts)).toContain("can't be used on custom pillows, and points used are not refunded");
+    expect(text(facts)).toContain("can't be used on a pillow customised online, and points used are not refunded");
     expect(facts).toContain('href="/en-sg/points"');
     expect(html).not.toMatch(/expires on/i);
-    expect(alwaysShown(html)).not.toContain("custom pillows");
+    expect(alwaysShown(html)).not.toContain("customised online");
   });
 
   it("says what points are for when there are none yet", () => {

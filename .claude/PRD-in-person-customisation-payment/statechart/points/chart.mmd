@@ -1,0 +1,53 @@
+---
+title: "Points on the pay page of an in-person Order"
+---
+stateDiagram-v2
+  state "Legend" as legend {
+    lg0: unpaid
+    lg1: paid
+    lg2: closed
+  }
+  class lg0 orange
+  class lg1 teal
+  class lg2 blue
+  s0: Unpaid, awaiting payment, no points
+  s1: Cancelled
+  s2: Unpaid, link expired, no points
+  s3: Paid at the full total
+  s4: Unpaid, awaiting payment, points on
+  s5: Cancelled, points still held
+  s6: Unpaid, link expired, points on
+  s7: Unpaid, awaiting payment, points taken off
+  s8: Cancelled, points back
+  s9: Paid at the lower total
+  s10: Unpaid, link expired, points taken off
+  [*] --> s0
+  s0 --> s1: Staff cancel it
+  s0 --> s2: the link expires
+  s2 --> s1: the expiry sweep cancels it or Staff cancel it
+  s0 --> s3: Staff mark it paid or the customer pays on Stripe
+  s0 --> s4: the customer applies points
+  s2 --> s3: Staff mark it paid or the customer pays on Stripe
+  s4 --> s5: Staff cancel it
+  s4 --> s6: the link expires
+  s4 --> s7: the customer takes the points off
+  s5 --> s8: the points are returned
+  s6 --> s5: the expiry sweep cancels it or Staff cancel it
+  s7 --> s8: Staff cancel it
+  s7 --> s10: the link expires
+  s4 --> s9: Staff mark it paid or the customer pays on Stripe
+  s10 --> s8: the expiry sweep cancels it or Staff cancel it
+  s7 --> s3: Staff mark it paid or the customer pays on Stripe
+  s6 --> s9: Staff mark it paid or the customer pays on Stripe
+  s10 --> s3: Staff mark it paid or the customer pays on Stripe
+  class s0 orange
+  class s1 blue
+  class s2 orange
+  class s3 teal
+  class s4 orange
+  class s5 blue
+  class s6 orange
+  class s7 orange
+  class s8 blue
+  class s9 teal
+  class s10 orange

@@ -11,7 +11,7 @@ re-open on the Order page and Mark as shipped on an unpaid Order.
   same model without the Order-page status guard, the database trigger, or the
   claim guard. Each breaks a rule, which shows the guard is needed.
 
-Not modelled: points, partner details, a crash in the middle of settlement, a
+Not modelled here: points (see `points/`), partner details, a crash in the middle of settlement, a
 link paid on an already-cancelled Order (flagged `paid_while_closed`), more
 than two presses.
 

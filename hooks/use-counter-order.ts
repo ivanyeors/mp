@@ -29,6 +29,9 @@ export function useCounterOrder(orderId: string | null): CounterOrder | null {
             paid_at: typeof row.paid_at === "string" ? row.paid_at : null,
             hand_over_on_payment: row.hand_over_on_payment === true,
             shipping_address: row.shipping_address ?? null,
+            total: row.total == null ? null : Number(row.total),
+            currency: typeof row.currency === "string" ? row.currency : null,
+            points_spent: Number(row.points_spent ?? 0),
           },
         });
       } catch {}

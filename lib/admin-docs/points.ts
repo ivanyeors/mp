@@ -63,7 +63,7 @@ export function pointsGuideSections(s: PointsSettings, now: Date = new Date()): 
           kind: "list",
           items: [
             "Points are not money: they can't be cashed out, given to someone else, or bought.",
-            "They can't be used on custom pillows, re-adjustment fees or orders Staff make, only on shop orders.",
+            "They can't be used on a pillow customised online, re-adjustment fees or orders Staff make, only on shop orders, with one exception: the Order that Pay makes for a customisation on a Staff device (see below).",
             "Points used are never refunded. A refund is money only, up to the money paid.",
             "Points never expire. A balance stays however long it is between orders, and no reminder is sent about it.",
             "Partners neither earn nor use points. Their reward is the partner milestone tiers.",
@@ -80,6 +80,13 @@ export function pointsGuideSections(s: PointsSettings, now: Date = new Date()): 
           head: ["Setting", "Now", "What it means"],
           rows: [
             ["Launch", s.launchAt ? sgDateTime(s.launchAt) : "Not set", "Only orders paid from then earn."],
+            [
+              "In-person points notice",
+              s.inPersonNoticeAt ?? "Not set",
+              s.inPersonNoticeAt
+                ? `Points can be used on an in-person Order's pay page from 30 days after this day.`
+                : "Not set: no points on an in-person Order's pay page.",
+            ],
             ["Points are on", s.enabled ? "Yes" : "No", "Off: nothing earns and nothing can be used."],
             ["Earn rate", `${perDollar} per S$1`, `${rate}% back on products, before GST. Shipping doesn't earn.`],
             ["Value", `${POINTS_PER_DOLLAR} points = S$1`, "Fixed in code."],
@@ -245,6 +252,31 @@ export function pointsGuideSections(s: PointsSettings, now: Date = new Date()): 
       ],
     },
     {
+      id: "in-person",
+      heading: "Points on an in-person customisation",
+      blocks: [
+        {
+          kind: "p",
+          text: "When Staff press Pay on a Staff device, the customer opens the Order's Payment link on their own phone. If the Order's Customer has points to spend, or is an imported customer who has not claimed their account yet, the pay page asks them to sign in to use their points. Skip and pay is always there. Pay in-store takes no points: there is no page on the customer's phone.",
+        },
+        {
+          kind: "list",
+          items: [
+            "Only the Order's own Customer can use them. Someone signed in with another account is told the points belong to a different email and pays without them.",
+            "The shop checkout's rules: 100 points = S$1, the minimum, at most the share of the build's price after any discount code. Service fee lines and shipping are left out.",
+            "Using points lowers the Order's discount, tax and total at once, and closes any Stripe page the customer had open, so the old amount can't be paid. The pop-up on the Staff device shows the new total by itself.",
+            "The customer can take the points off before paying; then they can't be added to that Order again.",
+            "The points come back if the Order is cancelled or its link expires. While the link is live they stay used, even if a payment fails, because the Order can still be paid at its lower total.",
+            "Mark as paid settles at the lower total and keeps the points used. An Order whose points went back can't be marked paid or re-opened: make a new one.",
+          ],
+        },
+        {
+          kind: "note",
+          text: "Off until the notice date is set on Discounts, Points (Customers told about points in the shop on), and 30 days have passed since. The terms page shows the change from that day.",
+        },
+      ],
+    },
+    {
       id: "customers-see",
       heading: "What customers see",
       blocks: [
@@ -255,7 +287,8 @@ export function pointsGuideSections(s: PointsSettings, now: Date = new Date()): 
             ["Profile, before the launch", '"Mpillow Points: Coming soon", the earn rate, the milestones as an empty bar, and a link to the terms.'],
             ["Profile, once live", "The balance in points and dollars, that they don't expire, points on their way with the day each becomes usable, and the milestone bar."],
             ["Profile, switched off after the launch", "Nothing: customers may hold points then, so it doesn't say coming soon."],
-            ["Checkout", "A Points section to use them, with the two exclusions beside it (no custom pillows, no refund of points used)."],
+            ["Checkout", "A Points section to use them, with the two exclusions beside it (no pillow customised online, no refund of points used)."],
+            ["Pay page of an in-person Order", "Sign in to use your points, Skip and pay, then the points used and Take points off. Only once the notice date's 30 days have run."],
             ["Order page", '"Earns N points, usable from <date>" while pending, then "Earned N points".'],
             ["Order confirmation email", '"This order will earn N points once it has been delivered and kept for 30 days."'],
             ["The terms page", "Every rule, with today's numbers. Linked from the footer, checkout, the Profile and every points email."],

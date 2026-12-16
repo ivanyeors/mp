@@ -1,5 +1,5 @@
 import { DEFAULT_RETURN_WINDOW_DAYS } from "@/lib/rma/eligibility";
-import type { PointsSettings } from "./settings";
+import { inPersonPointsFrom, type PointsSettings } from "./settings";
 import { stepEndLabel, type WelcomeStep } from "./welcome";
 import { POINTS_PER_DOLLAR, formatDollarsShort, formatEarnRate, formatPointsCount, pointsToDollars } from "./value";
 
@@ -13,7 +13,31 @@ export const POINTS_TERMS_UPDATED = "15 December 2026";
 const share = (s: number) => (s === 0.5 ? "half" : `${Math.round(s * 100)}%`);
 const months = (n: number) => `${n} ${n === 1 ? "month" : "months"}`;
 
-export function pointsTermsSections(s: PointsSettings, welcome: readonly Pick<WelcomeStep, "until" | "points" | "allocation">[] = []): PointsTermsSection[] {
+const sgDay = (d: Date) =>
+  new Intl.DateTimeFormat("en-SG", { day: "numeric", month: "long", year: "numeric", timeZone: "Asia/Singapore" }).format(d);
+
+export const IN_PERSON_POINTS_TERMS =
+  "Points can't be used on a pillow you customise online. They can be used on a pillow you customise with us in person, when you pay for it on your own phone through the payment link we give you, signed in to your account, by the same rules as at checkout; the price of a fitting or re-adjustment service on that order doesn't count towards the half. Only the account the order was made for can use its points. Paying with our shop's QR code at the counter takes no points. If that order is cancelled, or its payment link expires before you pay, the points you used come back to your account.";
+
+export function pointsTermsUpdated(s: Pick<PointsSettings, "inPersonNoticeAt">): string {
+  return s.inPersonNoticeAt ? sgDay(new Date(`${s.inPersonNoticeAt}T00:00:00+08:00`)) : POINTS_TERMS_UPDATED;
+}
+
+export function customPillowPointsTerms(s: Pick<PointsSettings, "inPersonNoticeAt">, now: Date = new Date()): string[] {
+  const from = inPersonPointsFrom(s);
+  if (!from) return ["Points can't be used on custom pillows."];
+  if (from.getTime() <= now.getTime()) return [IN_PERSON_POINTS_TERMS];
+  return [
+    "Points can't be used on custom pillows.",
+    `From ${sgDay(from)}, this changes: ${IN_PERSON_POINTS_TERMS}`,
+  ];
+}
+
+export function pointsTermsSections(
+  s: PointsSettings,
+  welcome: readonly Pick<WelcomeStep, "until" | "points" | "allocation">[] = [],
+  now: Date = new Date(),
+): PointsTermsSection[] {
   const min = formatDollarsShort(pointsToDollars(s.minRedeem));
   const bonus = s.claimBonus > 0 ? `${formatPointsCount(s.claimBonus)} (${formatDollarsShort(pointsToDollars(s.claimBonus))})` : null;
   const worth = (points: number) => `${formatPointsCount(points)} (${formatDollarsShort(pointsToDollars(points))})`;
@@ -36,7 +60,7 @@ export function pointsTermsSections(s: PointsSettings, welcome: readonly Pick<We
       heading: "Using points",
       paragraphs: [
         `Use points at checkout on any shop order when you're signed in, in steps of S$1, from ${min}, up to ${share(s.maxShare)} of the products' price after any discount code.`,
-        "Points can't be used on custom pillows.",
+        ...customPillowPointsTerms(s, now),
         "Points used are not refunded. A return refunds money only, up to the money you paid on that order.",
         "If you leave checkout without paying, the points you chose come back to your account.",
       ],

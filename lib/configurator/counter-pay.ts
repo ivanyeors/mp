@@ -118,7 +118,21 @@ export type CounterOrder = {
   paid_at: string | null;
   hand_over_on_payment: boolean | null;
   shipping_address: unknown;
+  total?: number | null;
+  currency?: string | null;
+  points_spent?: number | null;
 };
+
+export function counterPayTitle(pay: Pick<CounterPay, "totalLabel">, order: CounterOrder | null): string {
+  const total = order?.total;
+  if (total == null || !Number.isFinite(total)) return `Pay ${pay.totalLabel}`;
+  return `Pay ${order?.currency || "SGD"} ${total.toFixed(2)}`;
+}
+
+export function counterPointsNote(order: CounterOrder | null): string | null {
+  const spent = Number(order?.points_spent ?? 0);
+  return spent > 0 ? `The customer used ${spent.toLocaleString("en-SG")} points, so the total went down.` : null;
+}
 
 export type CounterOrderState =
   | { kind: "waiting" }

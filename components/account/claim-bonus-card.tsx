@@ -38,7 +38,7 @@ export function ClaimBonusCard({ bonus, shopHref, termsHref }: { bonus: ClaimBon
             </Link>
           </p>
           <p className="text-xs text-muted-foreground">
-            Points can&apos;t be used on custom pillows, and points used are not refunded.{" "}
+            Points can&apos;t be used on a pillow customised online, and points used are not refunded.{" "}
             <Link href={termsHref} className="underline">
               How points work
             </Link>

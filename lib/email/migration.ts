@@ -51,7 +51,7 @@ export function claimBonusPhrase(b: Pick<CampaignBonusTerms, "points" | "amount"
 }
 
 export const BONUS_TERMS =
-  "Use them at checkout on any shop order, up to half the products' price. They can't be used on custom pillows, and points used are not refunded.";
+  "Use them at checkout on any shop order, up to half the products' price. They can't be used on a pillow customised online, and points used are not refunded.";
 
 const TERMS_LINK = "How points work";
 const termsHtml = (termsUrl: string) => paragraphHtml(link({ href: termsUrl, label: TERMS_LINK }), { muted: true });

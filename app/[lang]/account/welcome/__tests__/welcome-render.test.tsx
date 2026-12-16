@@ -80,7 +80,7 @@ describe("signed in", () => {
     expect(html).toContain("S$10 in points is in your account");
     expect(html).toContain("We&#x27;ve added 1,000 points. Use them on any shop order, up to half the price.");
     expect(html).toContain('href="/en-sg/shop"');
-    expect(html).toContain("can&#x27;t be used on custom pillows, and points used are not refunded");
+    expect(html).toContain("can&#x27;t be used on a pillow customised online, and points used are not refunded");
     expect(html).toContain('href="/en-sg/points"');
     expect(html).not.toMatch(/voucher|shopify/i);
   });

@@ -1,7 +1,9 @@
 import type Stripe from "stripe";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+import { withPointsLabel } from "@/lib/points/spend";
 import { getStripe } from "@/lib/stripe/client";
+import { checkoutState, retrieveCheckout } from "@/lib/stripe/close-checkout";
 import { SHOP_CHECKOUT_LIFETIME_MS } from "@/lib/stripe/checkout-lifetime";
 import { DEFAULT_LOCALE, isSupportedLocale } from "@/lib/i18n/locales";
 import { isStaffBuildSnapshot } from "@/lib/staff-orders/build-snapshot";
@@ -60,9 +62,13 @@ export async function openStaffOrderCheckout(
   const stripe = getStripe();
   const previous = order.stripe_session_id;
   if (previous) {
-    const session = await stripe.checkout.sessions.retrieve(previous);
-    if (session.status === "open" && session.url) return { ok: true, url: session.url };
-    if (session.status === "complete") {
+    const session = await retrieveCheckout(stripe, previous);
+    const was = session ? checkoutState(session) : "closed";
+    if (was === "open" && session?.url) {
+      if (session.amount_total === cents(order.total)) return { ok: true, url: session.url };
+      await stripe.checkout.sessions.expire(previous);
+    }
+    if (was === "taking_money") {
       return { ok: false, status: 409, error: "We're confirming your payment.", state: "confirming" };
     }
   }
@@ -114,7 +120,7 @@ export async function openStaffOrderCheckout(
       amount_off: cents(discount),
       currency,
       duration: "once",
-      name: order.coupon_code ? `Discount (${order.coupon_code})` : "Discount",
+      name: discountName(order),
     });
     params.discounts = [{ coupon: coupon.id }];
   }
@@ -127,7 +133,8 @@ export async function openStaffOrderCheckout(
     .update({ stripe_session_id: session.id })
     .eq("id", order.id)
     .is("paid_at", null)
-    .in("status", ["pending", "payment_failed"]);
+    .in("status", ["pending", "payment_failed"])
+    .eq("total", order.total);
   claim = previous ? claim.eq("stripe_session_id", previous) : claim.is("stripe_session_id", null);
   const { data: claimed, error: claimError } = await claim.select("id");
   if (claimError) throw new Error(claimError.message);
@@ -144,6 +151,11 @@ export async function openStaffOrderCheckout(
   }
 
   return { ok: true, url: session.url };
+}
+
+function discountName(order: Pick<LoadedPayLink["order"], "coupon_code" | "points_spent">): string {
+  if (order.points_spent > 0) return `Discount (${withPointsLabel(order.coupon_code)})`;
+  return order.coupon_code ? `Discount (${order.coupon_code})` : "Discount";
 }
 
 function stateMessage(state: PayLinkState): string {
