@@ -18,7 +18,7 @@ const client = readFileSync(
 assert.match(client, /\bcaseOnly\b/);
 assert.doesNotMatch(client, /\{ item_id: selectedCover!, quantity: 1, category: "cover" \}/);
 
-const holdRoute = readFileSync("app/api/results/hold/route.ts", "utf8");
+const holdRoute = readFileSync("app/api/results/hold/submit.ts", "utf8");
 assert.match(holdRoute, /preferenceCategoryAllowed\(v\.productType, line\.category\)/);
 
 console.log("preference-policy self-check ok: bolster is case-only; sole case auto-selects");

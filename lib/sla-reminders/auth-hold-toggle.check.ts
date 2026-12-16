@@ -45,8 +45,8 @@ const abandoned = resultStage({ ...base, authorized_amount: 120 }, NOW);
 assert.equal(abandoned.stage, "stuck");
 assert.equal(abandoned.stuckReason, "abandoned_checkout");
 
-const route = readFileSync("app/api/results/hold/route.ts", "utf8");
-assert.match(route, /const takeCard = !input\.deferred && authHoldEnabled;/);
+const route = readFileSync("app/api/results/hold/submit.ts", "utf8");
+assert.match(route, /const takeCard = mode === "hold" && !input\.deferred && authHoldEnabled;/);
 assert.match(
   route,
   /source: input\.deferred \? "staff_assisted" : "online_purchase"/,

@@ -30,6 +30,7 @@ import { releasePoints } from "@/lib/points/spend";
 import { sendTelegram } from "@/lib/telegram/notify";
 import { scheduleAutoLabel, scheduleLabelCancel } from "@/lib/shipping/schedule-labels";
 import { STAFF_ORDER_PURPOSE } from "@/lib/staff-orders/shared";
+import { settleResultOrder } from "@/lib/staff-orders/result-settlement";
 import { recordPaidOrderVisit } from "@/lib/analytics/journey/identity";
 import type Stripe from "stripe";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -552,6 +553,22 @@ export async function POST(req: Request) {
           console.error(`[stripe/webhook] MP config creation failed for order ${orderId}:`, err);
         }
 
+        let handedOver = false;
+        if (session.metadata?.purpose === STAFF_ORDER_PURPOSE) {
+          try {
+            handedOver = (await settleResultOrder(admin, orderId)).inStoreHandover;
+          } catch (err) {
+            const message = err instanceof Error ? err.message : String(err);
+            await flagOrder(
+              admin,
+              orderId,
+              "result_not_captured",
+              `Paid, but its customisation was not settled: ${message}`,
+              { reason: message },
+            );
+          }
+        }
+
         if (justConfirmed && order.coupon_id) {
           const { incrementCouponUsage } = await import("@/lib/ecommerce/discounts");
           let counted = true;
@@ -606,7 +623,7 @@ export async function POST(req: Request) {
           console.error(`[stripe/webhook] Order emails failed for ${orderId}:`, err);
         }
 
-        scheduleAutoLabel(admin, orderId);
+        if (!handedOver) scheduleAutoLabel(admin, orderId);
 
         const readjustmentBookingId = session.metadata?.readjustment_booking_id;
         if (session.metadata?.purpose === READJUSTMENT_PURPOSE && readjustmentBookingId) {

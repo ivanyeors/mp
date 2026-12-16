@@ -85,7 +85,7 @@ assert.match(bolster, /PreviewContactFields/);
 assert.match(bolster, /phone:\s*holdPhone\.trim\(\)/);
 assert.match(bolster, /discoverySource/);
 
-const hold = read("app/api/results/hold/route.ts");
+const hold = read("app/api/results/hold/submit.ts");
 assert.match(hold, /customer_phone/);
 assert.match(hold, /discovery_source/);
 assert.match(hold, /normalizePhone/);

@@ -14,10 +14,9 @@ import {
 import { authorizeResultAccess } from "@/lib/results/access";
 import { ASSIGNED_BUILD_COLUMNS, loadAssignedBuild } from "@/lib/results/assigned-build";
 import { needsCustomerFinish } from "@/lib/results/needs-customer-finish";
-import { buildResultOrderSnapshot } from "@/lib/results/order-build-snapshot";
-import { SERVICE_SKUS } from "@/lib/pricing/service-prices";
 import { quotedServiceLines, sumServiceLines } from "@/lib/pricing/service-lines";
 import { settleResult } from "@/lib/results/settlement";
+import { insertResultOrderItems, isInStoreHandover } from "@/lib/staff-orders/result-lines";
 import {
   companionAtAccept,
   isAnchor,
@@ -436,7 +435,7 @@ export async function POST(
   }) as Record<string, unknown>;
 
   const now = nowIso;
-  const inStoreHandover = row.source === "manual" || row.shipping_address == null;
+  const inStoreHandover = isInStoreHandover(row);
 
   let customerId: string | null = (row.customer_id as string | null) ?? null;
   const customerEmail = customerId ? null : customerEmailOf(row.customer_email);
@@ -484,93 +483,9 @@ export async function POST(
     );
   }
 
-  const orderItemIds: string[] = [];
-  let itemsErr: string | null = null;
-  for (const m of members) {
-    const productType = productTypeOf(m.row);
-    const { data: fillingTpl } = m.row.filling_template_id
-      ? await admin
-          .from("bom_templates")
-          .select("name")
-          .eq("id", m.row.filling_template_id)
-          .maybeSingle()
-      : { data: null };
-
-    const memberSubtotal = m.build.pricing.goods + sumServiceLines(m.serviceLines);
-    const snapshot = buildResultOrderSnapshot({
-      resultId: m.row.id as string,
-      productType,
-      assignedSize: m.row.assigned_size,
-      assignedTier: m.row.assigned_tier,
-      assignedLength: m.row.assigned_length,
-      fillingTemplateId: m.row.filling_template_id,
-      fillingTemplateName: fillingTpl?.name ?? null,
-      fillingPlacements: m.build.fillingPlacements,
-      buildLines: m.build.lines,
-      nameByItem: m.build.nameByItem,
-      pricing: {
-        ...m.build.pricing,
-        services: memberSubtotal - m.build.pricing.goods,
-        subtotal: memberSubtotal,
-      },
-      serviceLines: m.serviceLines,
-    });
-
-    const { data: orderItem, error: itemErr } = await admin
-      .from("order_items")
-      .insert({
-        order_id: order.id,
-        variant_id: null,
-        sku:
-          productType === "bolster"
-            ? `RESULT-BOLSTER-${m.row.assigned_length ?? "X"}`
-            : `RESULT-${m.row.assigned_size ?? "X"}-${m.row.assigned_tier ?? "basic"}`,
-        product_title:
-          productType === "bolster"
-            ? `Custom Mbolster ${m.row.assigned_length ?? ""}`.trim()
-            : `Custom Mpillow ${m.row.assigned_size ?? ""} ${m.row.assigned_tier ?? "tier"}`.trim(),
-        variant_title:
-          productType === "pillow"
-            ? `${m.row.assigned_size} · ${m.row.assigned_tier} tier`
-            : m.row.assigned_length,
-        quantity: 1,
-        unit_price: m.build.pricing.goods,
-        total_price: m.build.pricing.goods,
-        unit_cost: m.build.cogs,
-        total_cost: m.build.cogs,
-        customization_snapshot: snapshot,
-      })
-      .select("id")
-      .single();
-    if (itemErr || !orderItem) {
-      itemsErr = itemErr?.message ?? "Failed to create order item";
-      break;
-    }
-    orderItemIds.push(orderItem.id as string);
-
-    if (m.serviceLines.length > 0) {
-      const { error: serviceErr } = await admin.from("order_items").insert(
-        m.serviceLines.map((l) => ({
-          order_id: order.id,
-          variant_id: null,
-          kind: "service",
-          service_key: l.key,
-          sku: SERVICE_SKUS[l.key],
-          product_title: l.label,
-          variant_title: null,
-          quantity: 1,
-          unit_price: l.msrp,
-          total_price: l.msrp,
-          unit_cost: l.costPrice,
-          total_cost: l.costPrice,
-        })),
-      );
-      if (serviceErr) {
-        itemsErr = serviceErr.message;
-        break;
-      }
-    }
-  }
+  const inserted = await insertResultOrderItems(admin, order.id as string, members);
+  const itemsErr = inserted.ok ? null : inserted.error;
+  const orderItemIds = inserted.ok ? inserted.orderItemIds : [];
 
   if (itemsErr) {
     const { error: rollbackErr } = await admin.from("orders").delete().eq("id", order.id);

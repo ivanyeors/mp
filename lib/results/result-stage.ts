@@ -2,6 +2,7 @@ export type ResultStage =
   | "measurement_only"
   | "needs_assign"
   | "awaiting_customer"
+  | "awaiting_payment"
   | "to_build"
   | "building"
   | "shipped"
@@ -56,7 +57,7 @@ function stuckReason(input: StageInput, now: Date): StuckReason | null {
 
   if (order?.needs_attention) return "needs_attention";
 
-  if (order_id && status !== "captured") return "order_mismatch";
+  if (order_id && status !== "captured" && status !== "awaiting_payment") return "order_mismatch";
 
   // ponytail: a live accept also matches for its few seconds, which is harmless.
   if (status === "accepted" && !order_id) return "accept_interrupted";
@@ -99,6 +100,8 @@ export function resultStage(input: StageInput, now: Date = new Date()): StageRes
 
   if (status === "assigned") return { stage: "awaiting_customer", stuckReason: null };
 
+  if (status === "awaiting_payment") return { stage: "awaiting_payment", stuckReason: null };
+
   if (status === "held") {
     if (payment_intent_id || QUEUE_SOURCES.has(input.source ?? "")) {
       return { stage: "needs_assign", stuckReason: null };
@@ -113,6 +116,7 @@ export const STAGE_LABELS: Record<ResultStage, string> = {
   measurement_only: "Unfinished",
   needs_assign: "Needs assign",
   awaiting_customer: "Awaiting customer",
+  awaiting_payment: "Awaiting payment",
   to_build: "To build",
   building: "Building",
   shipped: "Shipped",
@@ -145,6 +149,7 @@ export type StageBucket = (typeof STAGE_BUCKETS)[number];
 
 export function bucketFor(stage: ResultStage): StageBucket {
   if (stage === "building") return "to_build";
+  if (stage === "awaiting_payment") return "awaiting_customer";
   if (stage === "handed_over") return "closed";
   if (stage === "measurement_only") return "unfinished";
   return stage;

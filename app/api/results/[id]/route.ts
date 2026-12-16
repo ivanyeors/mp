@@ -8,16 +8,14 @@ import { priceResult } from "@/lib/result-pricing";
 import { placedChargeLines, priceComposedBuild, resolvePreferences } from "@/lib/pricing/composed-price";
 import { loadResultServiceLines, quotedServiceLines, sumServiceLines } from "@/lib/pricing/service-lines";
 import { isBolsterLength, loadComposedSellable } from "@/lib/results/composed-sellable";
-import { pickPartner, shipsWithAnchor } from "@/lib/results/paired-build";
-import { resultShippingAmount } from "@/lib/results/shipping";
+import { pickPartner } from "@/lib/results/paired-build";
+import { resultShippingAndTax } from "@/lib/results/shipping";
 import { discountRowOf, resultCouponPricing } from "@/lib/results/discount";
 import { collectLocationOf } from "@/lib/shipping/self-collect";
-import { computeTax, resolveTaxRuleForRegion } from "@/lib/ecommerce/tax";
 import { authorizeResultAccess } from "@/lib/results/access";
 import { needsCustomerFinish } from "@/lib/results/needs-customer-finish";
 import { derivePackList } from "@/lib/spatial-fillings";
 import { listConfigUploads } from "@/lib/config-upload";
-import type { ShippingMethod } from "@/lib/types/ecommerce";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -200,27 +198,12 @@ async function buildPublicSummary(row: {
         if (goods.ok && serviceLines) {
           const services = sumServiceLines(serviceLines);
           const coupon = resultCouponPricing(row.coupon_terms, goods.subtotal);
-          let shippingAmount = 0;
-          let taxAmount = 0;
-          const address = row.shipping_address as { country?: string } | null;
-          if (row.shipping_method) {
-            const { data: shippingRow } = await admin
-              .from("shipping_methods")
-              .select("*")
-              .eq("slug", row.shipping_method)
-              .maybeSingle();
-            if (shippingRow) {
-              shippingAmount =
-                shipsWithAnchor(row) || coupon.freeShipping
-                  ? 0
-                  : resultShippingAmount(shippingRow as ShippingMethod, row.shipping_rate, goods.subtotal);
-              const taxRule = await resolveTaxRuleForRegion(address?.country ?? "SG");
-              taxAmount = computeTax(
-                { subtotal: goods.subtotal + services, shippingAmount, discountAmount: coupon.discount },
-                taxRule,
-              ).taxAmount;
-            }
-          }
+          const { shippingAmount, taxAmount } = await resultShippingAndTax(admin, row, {
+            goods: goods.subtotal,
+            services,
+            discount: coupon.discount,
+            freeShipping: coupon.freeShipping,
+          });
           const repriced = priceResult({
             goods: goods.subtotal,
             services,

@@ -1,8 +1,10 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { calculateShippingRate } from "@/lib/ecommerce/shipping";
+import { computeTax, resolveTaxRuleForRegion } from "@/lib/ecommerce/tax";
 import { isAnchor, shipsWithAnchor, type PairedRow } from "@/lib/results/paired-build";
 import { estimateLines } from "@/lib/shipping/lines";
 import { normalizePostalCode, quoteShippingMethods } from "@/lib/shipping/quote";
+import { isSelfCollectAddress } from "@/lib/shipping/self-collect";
 import { readShippingSettings } from "@/lib/shipping/settings";
 import type { PackageType } from "@/lib/shipping/types";
 import type { ShippingMethod } from "@/lib/types/ecommerce";
@@ -67,4 +69,32 @@ export async function quoteResultShipping(
   const option = options[0];
   if (!option) return { ok: false, error: RESULT_SHIPPING_UNAVAILABLE };
   return { ok: true, rate: option.amount };
+}
+
+export type ResultChargesRow = PairedRow & {
+  shipping_method?: string | null;
+  shipping_address?: unknown;
+  shipping_rate?: number | string | null;
+};
+
+export async function resultShippingAndTax(
+  admin: SupabaseClient,
+  row: ResultChargesRow,
+  amounts: { goods: number; services: number; discount: number; freeShipping: boolean },
+): Promise<{ shippingAmount: number; taxAmount: number }> {
+  const address = row.shipping_address as { country?: string } | null;
+  const { data: method } = row.shipping_method
+    ? await admin.from("shipping_methods").select("*").eq("slug", row.shipping_method).maybeSingle()
+    : { data: null };
+  if (!method && !isSelfCollectAddress(address)) return { shippingAmount: 0, taxAmount: 0 };
+  const shippingAmount =
+    !method || shipsWithAnchor(row) || amounts.freeShipping
+      ? 0
+      : resultShippingAmount(method as ShippingMethod, row.shipping_rate, amounts.goods);
+  const taxRule = await resolveTaxRuleForRegion(address?.country ?? "SG");
+  const { taxAmount } = computeTax(
+    { subtotal: amounts.goods + amounts.services, shippingAmount, discountAmount: amounts.discount },
+    taxRule,
+  );
+  return { shippingAmount, taxAmount };
 }

@@ -4,6 +4,7 @@ import { loadAdminOrderDetail } from "@/lib/ecommerce/admin/order-detail";
 import { supabaseAdmin } from "@/lib/supabase/server";
 import { adminCanSeeCost, requireAdmin } from "@/lib/auth/admin";
 import { deductStockWhenSold } from "@/lib/ecommerce/order-stock";
+import { whyStatusChangeRefused } from "@/lib/staff-orders/result-status-guard";
 
 export const runtime = "nodejs";
 
@@ -62,6 +63,12 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
   }
 
   const { data: before } = await admin.from("orders").select("status").eq("id", id).maybeSingle();
+  if (parsed.data.status) {
+    const refused = await whyStatusChangeRefused(admin, id, before?.status, parsed.data.status).catch((err: unknown) =>
+      err instanceof Error ? err.message : "Could not check the order's customisation",
+    );
+    if (refused) return NextResponse.json({ error: refused }, { status: 409 });
+  }
 
   const { data, error } = await admin
     .from("orders")

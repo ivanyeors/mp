@@ -5,13 +5,15 @@ export type ResultStatus =
   | "declined"
   | "expired"
   | "captured"
-  | "cancelled";
+  | "cancelled"
+  | "awaiting_payment";
 
 export type ResultState = {
   status: ResultStatus;
   filling_template_id: number | null;
   payment_intent_id: string | null;
   balance_paid?: boolean;
+  order_paid?: boolean;
 };
 
 export type Transition =
@@ -20,7 +22,9 @@ export type Transition =
   | { action: "decline" }
   | { action: "expire" }
   | { action: "capture" }
-  | { action: "cancel" };
+  | { action: "cancel" }
+  | { action: "order" }
+  | { action: "reopen" };
 
 export type TransitionResult =
   | { ok: true; status: ResultStatus; releaseHold: boolean }
@@ -66,7 +70,23 @@ export function transitionResult(
         releaseHold: state.payment_intent_id != null,
       };
     }
+    case "order": {
+      if (state.status !== "held" || state.payment_intent_id) {
+        return { ok: false, error: `Cannot make an unpaid Order from status ${state.status}${state.payment_intent_id ? " with a hold" : ""}` };
+      }
+      return { ok: true, status: "awaiting_payment", releaseHold: false };
+    }
+    case "reopen": {
+      if (state.status !== "awaiting_payment") {
+        return { ok: false, error: `Cannot reopen from status ${state.status}` };
+      }
+      return { ok: true, status: "held", releaseHold: false };
+    }
     case "capture": {
+      if (state.status === "awaiting_payment") {
+        if (!state.order_paid) return { ok: false, error: "Capture requires the Result's Order to be paid" };
+        return { ok: true, status: "captured", releaseHold: false };
+      }
       if (state.status !== "accepted") {
         return { ok: false, error: `Cannot capture from status ${state.status}` };
       }
