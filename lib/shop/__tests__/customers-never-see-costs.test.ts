@@ -56,7 +56,10 @@ vi.mock("@/lib/shipping/quote", async (orig) => ({
     rates: { ok: true, rates: [{ courier_service_id: "cs-1", total_charge: 18.4, currency: "SGD" }], quoteId: null, cached: false },
   }),
 }));
-vi.mock("@/lib/results/access", () => ({ authorizeResultAccess: async () => true }));
+vi.mock("@/lib/results/access", () => ({
+  authorizeResultAccess: async () => true,
+  signedInWithResultEmail: async () => true,
+}));
 vi.mock("@/lib/config-upload", () => ({ listConfigUploads: async () => [] }));
 
 const { buildResultOrderSnapshot } = await import("@/lib/results/order-build-snapshot");
