@@ -245,6 +245,7 @@ function orderConfirmation(
     amount: earn ? formatDollars(pointsToDollars(earn.points)) : null,
   });
   const pointsLine = earn && t.points_earn ? [t.points_earn, earn.guest ? t.points_guest : ""].filter(Boolean).join(" ") : "";
+  const closing = data.shippingAddress && !data.shippingAddress.collectAt ? t.closing : "";
   const url = orderUrl(data.orderNumber);
   const text = [
     t.intro,
@@ -256,7 +257,7 @@ function orderConfirmation(
     ...(pointsLine ? ["", pointsLine] : []),
     "",
     `${t.button}: ${url}`,
-    ...(t.closing ? ["", t.closing] : []),
+    ...(closing ? ["", closing] : []),
   ].join("\n");
 
   const html = renderEmailShell({
@@ -266,7 +267,7 @@ function orderConfirmation(
 ${itemsTableHtml(data)}
 ${addressBlockHtml(data)}
 ${pointsLine ? paragraph(pointsLine) : ""}
-${t.closing ? paragraph(t.closing, { muted: true }) : ""}`,
+${closing ? paragraph(closing, { muted: true }) : ""}`,
     cta: { href: url, label: t.button },
   });
 

@@ -20,7 +20,7 @@ export class ConsoleTransport implements EmailTransport {
 
   async send(email: OutgoingEmail): Promise<TransportResult> {
     console.info(
-      `[email:console] to=${email.to}${email.cc?.length ? ` cc=${email.cc.join(",")}` : ""} from=${email.from} subject="${email.subject}"`
+      `[email:console] to=${email.to}${email.cc?.length ? ` cc=${email.cc.join(",")}` : ""} from=${email.from} subject="${email.subject}"${email.attachments?.length ? ` attachments=${email.attachments.map((a) => a.filename).join(",")}` : ""}`
     );
     return { id: `console_${Date.now()}` };
   }
@@ -47,6 +47,9 @@ export class ResendTransport implements EmailTransport {
         html: email.html,
         text: email.text,
         ...(email.headers ? { headers: Object.fromEntries(extraHeaders(email.headers)) } : {}),
+        ...(email.attachments?.length
+          ? { attachments: email.attachments.map((a) => ({ filename: a.filename, content: a.content.toString("base64") })) }
+          : {}),
       }),
     });
 
@@ -155,8 +158,20 @@ function addressHeader(value: string | string[]): string {
   return list.join(", ");
 }
 
+function base64Lines(content: Buffer): string {
+  return content.toString("base64").replace(/.{1,76}/g, "$&\r\n").trimEnd();
+}
+
+function attachmentFileName(name: string): string {
+  if (/[\r\n"]/.test(name)) throw new Error("Attachment file name has a quote or line break in it");
+  return name;
+}
+
 export function buildRawMessage(email: OutgoingEmail): string {
-  const boundary = `b_${Date.now().toString(36)}_${Math.random().toString(36).slice(2)}`;
+  const stamp = `${Date.now().toString(36)}_${Math.random().toString(36).slice(2)}`;
+  const boundary = `b_${stamp}`;
+  const mixed = `m_${stamp}`;
+  const attachments = email.attachments ?? [];
   const headers = [
     `From: ${email.from}`,
     `To: ${email.to}`,
@@ -165,10 +180,9 @@ export function buildRawMessage(email: OutgoingEmail): string {
     `Subject: ${encodeHeaderValue(email.subject)}`,
     ...extraHeaders(email.headers).map(([name, value]) => `${name}: ${encodeHeaderValue(value)}`),
     "MIME-Version: 1.0",
-    `Content-Type: multipart/alternative; boundary="${boundary}"`,
   ];
 
-  const body = [
+  const alternative = [
     `--${boundary}`,
     "Content-Type: text/plain; charset=UTF-8",
     "Content-Transfer-Encoding: base64",
@@ -183,7 +197,31 @@ export function buildRawMessage(email: OutgoingEmail): string {
     "",
   ];
 
-  const mime = `${headers.join("\r\n")}\r\n\r\n${body.join("\r\n")}`;
+  const parts = attachments.length
+    ? [
+        `Content-Type: multipart/mixed; boundary="${mixed}"`,
+        "",
+        `--${mixed}`,
+        `Content-Type: multipart/alternative; boundary="${boundary}"`,
+        "",
+        ...alternative,
+        ...attachments.flatMap((a) => {
+          const name = attachmentFileName(a.filename);
+          return [
+            `--${mixed}`,
+            `Content-Type: ${name.toLowerCase().endsWith(".pdf") ? "application/pdf" : "application/octet-stream"}; name="${name}"`,
+            `Content-Disposition: attachment; filename="${name}"`,
+            "Content-Transfer-Encoding: base64",
+            "",
+            base64Lines(a.content),
+          ];
+        }),
+        `--${mixed}--`,
+        "",
+      ]
+    : [`Content-Type: multipart/alternative; boundary="${boundary}"`, "", ...alternative];
+
+  const mime = `${headers.join("\r\n")}\r\n${parts.join("\r\n")}`;
   return Buffer.from(mime, "utf8").toString("base64url");
 }
 

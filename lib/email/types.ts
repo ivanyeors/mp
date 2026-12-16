@@ -14,8 +14,14 @@ export interface RenderedEmail {
   text: string;
 }
 
+export interface EmailAttachment {
+  filename: string;
+  content: Buffer;
+}
+
 export interface OutgoingEmail extends RenderedEmail {
   to: string;
+  attachments?: EmailAttachment[];
   from: string;
   replyTo?: string | string[];
   cc?: string[];

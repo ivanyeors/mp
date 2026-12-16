@@ -1,0 +1,68 @@
+---
+title: "In-person customisation: Pay / Pay in-store against the card hold"
+---
+stateDiagram-v2
+  state "Legend" as legend {
+    lg0: draft
+    lg1: saved
+    lg2: awaiting
+    lg3: settled
+  }
+  class lg0 blue
+  class lg1 yellow
+  class lg2 orange
+  class lg3 teal
+  s0: Draft
+  s1: Saved, payable
+  s2: Saved, card hold started
+  s3: Saved, card held
+  s4: Saved, payable, an Order being made
+  s5: Paid by Accept
+  s6: Awaiting payment, being checked (Order unpaid)
+  s7: Saved, card hold started, an Order being made
+  s8: Awaiting payment, being checked (Order cancelled)
+  s9: Awaiting payment (Order unpaid)
+  s10: Saved, card held, an Order being made
+  s11: Awaiting payment (Order paid)
+  s12: Paid (Order paid)
+  [*] --> s0
+  s0 --> s1: Staff press Pay or Pay in-store
+  s0 --> s2: a card hold checkout is started
+  s1 --> s2: a card hold checkout is started
+  s1 --> s4: its Order is made
+  s2 --> s1: Staff press Pay or Pay in-store
+  s2 --> s3: the card hold attaches
+  s3 --> s5: the customer accepts
+  s2 --> s7: its Order is made
+  s4 --> s6: the Order takes the customisation, or is removed if another press won
+  s4 --> s7: a card hold checkout is started
+  s4 --> s8: the Order takes the customisation, or is removed if another press won
+  s3 --> s10: its Order is made
+  s6 --> s1: the Order is cancelled or its link expires
+  s6 --> s9: the Order is checked: its link is shown if still open, else the customisation is handed back
+  s7 --> s4: Staff press Pay or Pay in-store
+  s7 --> s2: the Order takes the customisation, or is removed if another press won
+  s7 --> s10: the card hold attaches
+  s8 --> s6: Staff re-open the cancelled Order
+  s8 --> s1: the Order is checked: its link is shown if still open, else the customisation is handed back
+  s9 --> s1: the Order is cancelled or its link expires
+  s9 --> s11: the customer pays the link or Staff mark it paid
+  s10 --> s3: the Order takes the customisation, or is removed if another press won
+  s10 --> s5: the customer accepts
+  s11 --> s12: the payment settles the customisation
+  s6 --> s4: the Order is cancelled or its link expires
+  s8 --> s4: the Order is checked: its link is shown if still open, else the customisation is handed back
+  s9 --> s4: the Order is cancelled or its link expires
+  class s0 blue
+  class s1 yellow
+  class s2 yellow
+  class s3 yellow
+  class s4 yellow
+  class s5 teal
+  class s6 orange
+  class s7 yellow
+  class s8 orange
+  class s9 orange
+  class s10 yellow
+  class s11 orange
+  class s12 teal

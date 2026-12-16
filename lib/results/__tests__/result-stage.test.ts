@@ -229,3 +229,14 @@ describe("bucketFor", () => {
     expect(bucketFor("stuck")).toBe("stuck");
   });
 });
+
+describe("resultStage — an in-person customisation's unpaid Order (ADR 0066)", () => {
+  it("shows Awaiting payment with its Order, not a stuck mismatch", () => {
+    const s = resultStage(
+      row({ status: "awaiting_payment", payment_intent_id: null, authorized_amount: null, order_id: "o1", order: { status: "pending", delivered_at: null } }),
+      NOW,
+    );
+    expect(s).toEqual({ stage: "awaiting_payment", stuckReason: null });
+    expect(bucketFor(s.stage)).toBe("awaiting_customer");
+  });
+});

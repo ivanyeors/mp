@@ -26,6 +26,8 @@ export function archiveRefusal(m: ArchiveMember): string | null {
         : null;
     case "awaiting_customer":
       return "The customer can still pay. Cancel it first.";
+    case "awaiting_payment":
+      return "Its order is waiting to be paid. Cancel the order first.";
     case "to_build":
     case "building":
     case "shipped":

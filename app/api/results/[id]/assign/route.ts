@@ -25,10 +25,9 @@ import {
 import { priceResult } from "@/lib/result-pricing";
 import { placedChargeLines, priceComposedBuild, resolvePreferences } from "@/lib/pricing/composed-price";
 import { loadResultServiceLines, sumServiceLines } from "@/lib/pricing/service-lines";
-import { pairAuthorized, pickPartner, shipsWithAnchor } from "@/lib/results/paired-build";
-import { resultShippingAmount } from "@/lib/results/shipping";
+import { pairAuthorized, pickPartner } from "@/lib/results/paired-build";
+import { resultShippingAndTax } from "@/lib/results/shipping";
 import { discountRowOf, resultCouponPricing } from "@/lib/results/discount";
-import { computeTax, resolveTaxRuleForRegion } from "@/lib/ecommerce/tax";
 import { getEmailTransport } from "@/lib/email";
 import { getDefaultFromAddress } from "@/lib/email/transport";
 import { getPublicOrigin } from "@/lib/site-url";
@@ -43,7 +42,6 @@ import {
   isBolsterLength,
   loadComposedSellable,
 } from "@/lib/results/composed-sellable";
-import type { ShippingMethod } from "@/lib/types/ecommerce";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -390,27 +388,12 @@ export async function POST(
   const services = sumServiceLines(serviceLines);
   const coupon = resultCouponPricing(row.coupon_terms, goods.subtotal);
 
-  let shippingAmount = 0;
-  let taxAmount = 0;
-  const address = row.shipping_address as { country?: string } | null;
-  if (row.shipping_method) {
-    const { data: shippingRow } = await admin
-      .from("shipping_methods")
-      .select("*")
-      .eq("slug", row.shipping_method)
-      .maybeSingle();
-    if (shippingRow) {
-      shippingAmount =
-        shipsWithAnchor(row) || coupon.freeShipping
-          ? 0
-          : resultShippingAmount(shippingRow as ShippingMethod, row.shipping_rate, goods.subtotal);
-      const taxRule = await resolveTaxRuleForRegion(address?.country ?? "SG");
-      taxAmount = computeTax(
-        { subtotal: goods.subtotal + services, shippingAmount, discountAmount: coupon.discount },
-        taxRule,
-      ).taxAmount;
-    }
-  }
+  const { shippingAmount, taxAmount } = await resultShippingAndTax(admin, row, {
+    goods: goods.subtotal,
+    services,
+    discount: coupon.discount,
+    freeShipping: coupon.freeShipping,
+  });
 
   const priced = priceResult({
     goods: goods.subtotal,

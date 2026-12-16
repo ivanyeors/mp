@@ -91,7 +91,7 @@ assert.ok(
 );
 
 const MUST_PRICE_THROUGH = [
-  "app/api/results/hold/route.ts",
+  "app/api/results/hold/submit.ts",
   "app/api/results/[id]/assign/route.ts",
   "app/api/results/[id]/route.ts",
   "lib/results/assigned-build.ts",
@@ -108,7 +108,7 @@ for (const f of MUST_PRICE_THROUGH) {
 }
 
 const MUST_PRICE_SERVICES_THROUGH = [
-  "app/api/results/hold/route.ts",
+  "app/api/results/hold/submit.ts",
   "app/api/results/[id]/assign/route.ts",
   "app/api/results/[id]/route.ts",
   "lib/results/assigned-build.ts",

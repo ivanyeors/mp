@@ -1,6 +1,8 @@
 # A Staff order can be marked paid: by a Stripe payment Staff pick, or as paid outside Stripe
 
-Status: Accepted (owner, 2026-11-23).
+Status: Accepted (owner, 2026-11-23). Amended by
+[ADR 0066](0066-in-person-customisation-paid-at-the-counter.md) (2026-12-16): the Order made for a
+Staff-device customisation may be marked paid, which settles its **Result**.
 
 Amends ADR 0048 (a Staff order is paid only through its Payment link) and ADR 0036 (a Sale is an
 Order Stripe has charged).
@@ -66,7 +68,9 @@ ways. Either way it is settled once, by the same steps the webhook runs for a li
   `returns`, as issuing one does. Every mark and every recorded refund is in the Audit Log with
   who, how, and which Stripe payment.
 - **Still not possible:** typing an amount (ADR 0001: the total is the order's), marking a shop
-  Order or a **Result** paid this way, or changing how a paid Order was paid.
+  Order or a **Result** paid this way, or changing how a paid Order was paid. *Amended by ADR 0066
+  (2026-12-16): a Result is still never marked paid itself, but the Order made for a Staff-device
+  customisation is, and that settles the Result.*
 
 ## Considered options
 

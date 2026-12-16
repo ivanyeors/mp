@@ -46,6 +46,7 @@ flowchart TD
 | Result | `POST /api/results/[id]/accept` | After capture, once the Order exists | The build frozen on the Order line | Claim `orders.inventory_deducted_at` |
 | Staff order | `POST /api/stripe/webhook`, as Shop | After the webhook stamps `paid_at` | As Shop: a Variant's Item or build, and for a pillow or bolster the recipe with the fillings, cover and case Staff chose (case 1 or 2); Service lines take nothing | Claim `orders.inventory_deducted_at` |
 | Staff order, marked paid | `markStaffOrderPaid` (`POST /api/staff-orders`, `…/[id]/mark-paid`) | After it stamps `paid_at` | As Shop | The same claim |
+| In-person customisation (ADR 0066) | As Staff order: the webhook or `markStaffOrderPaid` | After `paid_at` | The Result build frozen on the Order line (case 6) | Claim `orders.inventory_deducted_at` |
 | Staff status change | `PATCH /api/shop/orders/[id]`, `markOrderShipped` | When the Order becomes sold | As Shop | Claim `orders.inventory_deducted_at` |
 | In-store | Inventory page Stock out | Immediately | Warehouse + Filling Template, or parts | Unique `sale_id` × `sale_line` × Item |
 
@@ -264,6 +265,60 @@ stock exactly as a shop Order does, because it is settled the same way:
 `POST /api/shop/orders`, which wrote an Order already sold at prices from the
 request body, was retired with this change.
 
+### In-person customisation (ADR 0066)
+
+A customisation on a **Staff** device takes no hold and no Accept.
+**`POST /api/staff-orders/from-result`** (permission `orders`, body: the hold
+route's payload plus `pay: "link" | "in_store"` and `fulfilment:
+"self_collect" | "ship"`, Self-collect by default with the studio as
+`collectLocationId`) does it in one request:
+
+1. `submitResult(req, input, "in_person")` (`app/api/results/hold/submit.ts`,
+   the hold route's own validation, pricing and snapshot code) saves the
+   Result `held` with no card: `authorized_amount` and `payment_intent_id`
+   null, Staff's fillings in `result_filling_placements`, cover, case,
+   add-ons, contact and shipping on the row, and `customer_id` from the email
+   typed. Self-collect saves the studio's Self-collect address with no
+   shipping method and no shipping charge (tax still applies); Ship saves the
+   address and option as the hold does.
+2. `createOrderFromResult` (`lib/staff-orders/from-result.ts`) prices each
+   build with `loadAssignedBuild` on the Result's suggested size, tier or
+   length (never refusing a shortage), records `hand_over_on_payment` (Self-collect
+   and buildable from stock now: no shortage, not a Pre-order), and inserts a `pending` Order
+   for the Result's Customer (its `customer_id`, else its typed email's),
+   the build lines (`insertResultOrderItems`, shared with Accept), and an
+   `order_payment_links` row, always: that row is what makes it a Staff order
+   Mark as paid accepts, and it expires the Order after 7 days. Then it claims
+   each Result `held → awaiting_payment` with `order_id`; a press that loses
+   the claim deletes its own Order. Nothing is deducted or counted yet.
+3. `pay: "link"` sends the Payment request and returns the link; `in_store`
+   sends nothing and returns no link.
+
+Settled by the link (webhook) or Mark as paid, as any Staff order: ledger,
+stock (the frozen build lines, `resultSaleRows`), coupon count, Customer
+stats, confirmation email, label. Both then call `settleResultOrder`
+(`lib/staff-orders/result-settlement.ts`), which claims the Results
+`awaiting_payment → captured` once and does what only Accept did: for an
+Order with `hand_over_on_payment`, `delivered` with `delivered_at` = `paid_at`
+and no label scheduled (a Pre-order Self-collect stays `confirmed` until Staff
+set it delivered on the Order page, which stamps `delivered_at`), the partner's held commission at the Result's
+`partner_commission` (the Order gets `partner_id` only now), the paid-order
+visit, and the Sleepers. Cancelling or deleting the unpaid Order puts its
+Results back to `held` with no `order_id` (database trigger
+`reopen_results_of_unpaid_order`).
+
+On the Order page, a manual status change cannot move an unpaid in-person
+Order (one with a Result build line, `pending` or `payment_failed`) to
+anything but `cancelled`, so stock is never taken without a payment, and a
+cancelled one cannot be re-opened once its Result has moved on
+(`lib/staff-orders/result-status-guard.ts`). If `settleResultOrder` fails in
+the webhook, the Order is flagged `result_not_captured` and the rest of the
+payment (Discount code count, `payment_confirmed`) still runs.
+
+A Pre-order (short stock) in-person Order still takes its stock at payment
+(owner, 2026-12-16), so the short items' `on_hand` goes below zero until the
+restock arrives; nothing refuses it.
+
 ## Staff status changes
 
 `deductStockWhenSold(admin, orderId, before, after)` deducts when an Order
@@ -272,8 +327,12 @@ moves from a status that is not sold to one that is (`confirmed`,
 Order already sold before the change is not deducted again. It runs from:
 
 - `PATCH /api/shop/orders/[id]`, the Order page's status change;
-- `updateOrderStatus` and `fulfillOrder` in `app/[lang]/settings/orders/actions.ts`;
-- `markOrderShipped`, when an Order nobody confirmed is shipped.
+- `markOrderShipped` (Mark as shipped, and the courier's shipped event), when
+  an Order nobody confirmed is shipped.
+
+Both first ask `whyStatusChangeRefused`
+(`lib/staff-orders/result-status-guard.ts`), so an unpaid in-person Order is
+never moved to a sold status by hand.
 
 A failure flags the Order, as above.
 

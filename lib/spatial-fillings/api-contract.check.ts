@@ -122,7 +122,7 @@ assert.ok(
 const PILLOW_PLACEMENT_TABLES = ["filling_template_placements", "result_filling_placements"];
 
 const DEPTH_IRRELEVANT: Record<string, string> = {
-  "app/api/results/hold/route.ts":
+  "app/api/results/hold/submit.ts":
     "template rows feed placementsExactMatch only; canonicalizePlacements drops row",
   "app/api/results/[id]/assign/route.ts":
     "template rows feed decideFillingAssign only; canonicalizePlacements drops row",
@@ -175,7 +175,7 @@ assert.ok(scanned >= 6, `expected to scan the known pillow placement readers, sc
 for (const path of [
   "app/[lang]/settings/inventory/configure/templates/[templateId]/route.ts",
   "app/api/results/[id]/assign/route.ts",
-  "app/api/results/hold/route.ts",
+  "app/api/results/hold/submit.ts",
 ]) {
   const src = readFileSync(path, "utf8");
   const bounds = src.match(/row_index:\s*z\.number\(\)\.int\(\)\.min\(0\)\.max\(([^)]*)\)/g) ?? [];
@@ -199,7 +199,7 @@ for (const path of [
   "app/api/mp-config/assist/route.ts",
   "app/api/results/[id]/assign/route.ts",
   "app/api/results/[id]/reconfigure/route.ts",
-  "app/api/results/hold/route.ts",
+  "app/api/results/hold/submit.ts",
 ]) {
   const src = readFileSync(path, "utf8");
   for (const col of ["offset_x_mm", "offset_y_mm"]) {

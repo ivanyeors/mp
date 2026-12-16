@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import { INVOICE_ASSET_FILES, INVOICE_ROUTE_GLOBS } from "./lib/invoice/font";
 
 /**
  * Baseline response headers for every route.
@@ -28,6 +29,7 @@ const SECURITY_HEADERS = [
 const nextConfig: NextConfig = {
   outputFileTracingIncludes: {
     "/[lang]/settings/company/agents": ["./company/**/*.md"],
+    ...Object.fromEntries(INVOICE_ROUTE_GLOBS.map((route) => [route, INVOICE_ASSET_FILES.map((file) => `./${file}`)])),
   },
   async headers() {
     return [{ source: "/:path*", headers: SECURITY_HEADERS }];

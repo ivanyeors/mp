@@ -252,6 +252,10 @@ export function payLinkPath(token: string): string {
   return `/pay/${token}`;
 }
 
+export function payLinkInvoicePath(token: string): string {
+  return `/api/pay/${token}/invoice`;
+}
+
 const TOKEN_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export function isPayLinkToken(value: unknown): value is string {
