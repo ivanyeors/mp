@@ -172,6 +172,7 @@ import {
 } from "@/lib/configurator/hold-cancel-restore";
 import { configuratorKeepsResult } from "@/lib/results/awaiting-card";
 import { CounterPayDialog } from "@/components/results/counter-pay-dialog";
+import { WaitingOrderPanel } from "@/components/results/waiting-order-panel";
 import { FulfilmentChoice } from "@/components/configurator/fulfilment-choice";
 import {
   DEFAULT_FULFILMENT,
@@ -768,6 +769,7 @@ export function MpConfigClient({
   const [pairedRestored, setPairedRestored] = useState(false);
   const [holdSubmitting, setHoldSubmitting] = useState(false);
   const [counterPay, setCounterPay] = useState<CounterPay | null>(null);
+  const [waitingOrderId, setWaitingOrderId] = useState<string | null>(null);
   const [fulfilment, setFulfilment] = useState<Fulfilment>(DEFAULT_FULFILMENT);
   const [studioId, setStudioId] = useState<string | null>(studios[0]?.id ?? null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
@@ -1267,7 +1269,11 @@ export function MpConfigClient({
         const payload = await res.json().catch(() => null);
         if (!res.ok) return;
         if (configuratorKeepsResult(payload?.response ?? {})) {
-          heldUnpaidRef.current = payload?.response?.awaiting_card === true;
+          const waiting = payload?.response?.awaiting_payment === true;
+          heldUnpaidRef.current = payload?.response?.awaiting_card === true || waiting;
+          if (waiting && typeof payload?.response?.waiting_order_id === "string") {
+            setWaitingOrderId(payload.response.waiting_order_id);
+          }
           return;
         }
         rotate();
@@ -2664,6 +2670,19 @@ export function MpConfigClient({
             }
           : null;
 
+  const waitingPanel = (
+    <WaitingOrderPanel
+      orderHref={waitingOrderId ? to(`/settings/orders/${waitingOrderId}`) : null}
+      onStartNew={() => {
+        try {
+          window.localStorage.removeItem(sessionStorageKey);
+          clearHoldCancelDraft(window.localStorage, holdSurface);
+        } catch {}
+        writeToken(tokenStorageKey, null);
+        window.location.assign(window.location.pathname);
+      }}
+    />
+  );
   const completionDialog = (
     <Dialog open={completionDialogOpen} onOpenChange={setCompletionDialogOpen}>
       <DialogContent>
@@ -3107,6 +3126,7 @@ export function MpConfigClient({
     return (
       <>
         {completionDialog}
+        {waitingPanel}
         <ConfiguratorExitDialog
           open={exitDialogOpen}
           onOpenChange={setExitDialogOpen}
@@ -3782,6 +3802,7 @@ export function MpConfigClient({
         aria-hidden
       />
       {completionDialog}
+      {waitingPanel}
       <ConfiguratorExitDialog
         open={exitDialogOpen}
         onOpenChange={setExitDialogOpen}

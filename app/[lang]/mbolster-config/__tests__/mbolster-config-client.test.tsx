@@ -477,26 +477,64 @@ describe("MbolsterConfigClient review step: Staff pay at the counter, guests and
       expect(window.localStorage.getItem(SESSION_KEY)).toBe(first.responseId);
     });
 
-    it("after a reload, a Result whose Order waits for payment keeps its id, so Pay again reaches that Order", async () => {
-      window.localStorage.setItem(SESSION_KEY, "11111111-1111-4111-8111-111111111111");
+    const R1 = "11111111-1111-4111-8111-111111111111";
+    const waitingOn = () => {
+      window.localStorage.setItem(SESSION_KEY, R1);
       const earlier = fetch as unknown as (input: string, init?: RequestInit) => Promise<unknown>;
       vi.stubGlobal(
         "fetch",
         vi.fn(async (input: string, init?: RequestInit) =>
-          String(input).startsWith("/api/mp-config/responses/11111111-1111-4111-8111-111111111111")
-            ? answered({ response: { id: "11111111-1111-4111-8111-111111111111", is_final: true, awaiting_card: false, awaiting_payment: true } })
+          String(input).startsWith(`/api/mp-config/responses/${R1}`)
+            ? answered({ response: { id: R1, is_final: true, awaiting_card: false, awaiting_payment: true, waiting_order_id: "o-1" } })
             : earlier(input, init),
         ),
       );
+    };
+    const panel = () => document.querySelector("[data-waiting-order]");
+
+    it("after a reload, a Result whose Order waits for payment shows that Order, not an editable review step", async () => {
+      waitingOn();
+      await mount(staffPays());
+      await until(() => panel());
+      expect(panel()?.textContent).toContain("An order is waiting for payment");
+      expect(panel()?.querySelector("a")?.getAttribute("href")).toBe("/en-sg/settings/orders/o-1");
+      expect(document.body.style.pointerEvents).toBe("none");
+      expect(window.localStorage.getItem(SESSION_KEY)).toBe(R1);
+    });
+
+    it("Start a new customisation forgets the waiting Result and its draft, so the next Pay is a new Result", async () => {
+      const nextCustomer = window.localStorage.getItem(holdCancelDraftKey("mbolster"))!.replace("ada@example.com", "bea@example.com");
+      waitingOn();
+      await mount(staffPays());
+      const startNew = await until(() =>
+        [...(panel()?.querySelectorAll("button") ?? [])].find((b) => b.textContent === "Start a new customisation") ?? null,
+      );
+      await click(startNew);
+      expect(window.localStorage.getItem(SESSION_KEY)).toBeNull();
+      expect(window.localStorage.getItem(holdCancelDraftKey("mbolster"))).toBeNull();
+
+      act(() => root?.unmount());
+      host.remove();
+      window.localStorage.setItem(holdCancelDraftKey("mbolster"), nextCustomer);
       await mount(staffPays());
       await until(() => host.querySelector('[data-assist-template="11"]'));
-      await settle(50);
-      expect(window.localStorage.getItem(SESSION_KEY)).toBe("11111111-1111-4111-8111-111111111111");
-
+      expect(panel()).toBeNull();
       await press("Pay");
 
       const [body] = posted("/api/staff-orders/from-result");
-      expect(body.responseId).toBe("11111111-1111-4111-8111-111111111111");
+      expect(body.email).toBe("bea@example.com");
+      expect(body.responseId).toMatch(UUID);
+      expect(body.responseId).not.toBe(R1);
+    });
+
+    it("a browser without crypto.randomUUID still sends a valid Result id", async () => {
+      const real = globalThis.crypto;
+      vi.stubGlobal("crypto", { getRandomValues: (b: Uint8Array) => real.getRandomValues(b) });
+      await mount(staffPays());
+      await until(() => host.querySelector('[data-assist-template="11"]'));
+      await press("Pay");
+      const [body] = posted("/api/staff-orders/from-result");
+      expect(body.responseId).toMatch(UUID);
     });
   });
 });

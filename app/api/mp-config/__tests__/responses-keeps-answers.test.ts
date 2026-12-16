@@ -10,6 +10,11 @@ vi.mock("@/lib/auth/admin", () => ({
   requireAdmin: vi.fn().mockResolvedValue(null),
   getAdminContext: vi.fn().mockResolvedValue(null),
 }));
+vi.mock("@/lib/discovery-source", () => ({
+  getDiscoverySourceCatalog: vi.fn().mockResolvedValue([]),
+  validateDiscoverySource: () => null,
+  normalizeDiscoverySourceOther: () => null,
+}));
 vi.mock("@/lib/auth/user", () => ({ getAuthUser: vi.fn().mockResolvedValue(null) }));
 vi.mock("@/lib/rate-limit", () => ({
   clientIp: () => "127.0.0.1",
@@ -172,5 +177,37 @@ describe("POST /api/mp-config/responses keeps what a save does not send", () => 
       neckLength: "",
       notes: "",
     });
+  });
+});
+
+describe("POST /api/mp-config/responses on a Result whose Order waits for payment", () => {
+  const waiting = { status: "awaiting_payment", order_id: "o-1", data: { ...STORED_DEFAULTED } };
+  const send = (body: Record<string, unknown>) =>
+    POST(
+      new Request("https://x.test/api/mp-config/responses", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: ID, ...body }),
+      }),
+    );
+
+  it.each([
+    ["the next customer's answers from a Staff device", { data: { name: "Bea", shoulderLength: "44" } }],
+    ["a new contact", { data: { ...STORED_DEFAULTED }, persistContact: true, email: "bea@x.test", phone: "+65 9123 4567", discoverySource: "instagram" }],
+    ["a first email", { data: { ...STORED_DEFAULTED }, draftEmail: "bea@x.test" }],
+    ["a final save", { data: { ...STORED_DEFAULTED }, isFinal: true }],
+  ])("refuses %s and writes nothing", async (_what, body) => {
+    h.maybeSingle.mockResolvedValue({ data: structuredClone(waiting), error: null });
+    const res = await send(body);
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({ orderId: "o-1" });
+    expect(h.upsert).not.toHaveBeenCalled();
+  });
+
+  it("still takes a location change that leaves the answers as they are (the Results list)", async () => {
+    h.maybeSingle.mockResolvedValue({ data: structuredClone(waiting), error: null });
+    const res = await send({ data: { ...STORED_DEFAULTED }, locationId: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee" });
+    expect(res.status).toBe(200);
+    expect(h.upsert).toHaveBeenCalledTimes(1);
   });
 });

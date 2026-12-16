@@ -55,6 +55,8 @@ import {
 } from "@/lib/configurator/hold-cancel-restore";
 import { configuratorKeepsResult } from "@/lib/results/awaiting-card";
 import { CounterPayDialog } from "@/components/results/counter-pay-dialog";
+import { WaitingOrderPanel } from "@/components/results/waiting-order-panel";
+import { newResponseId } from "@/lib/mp-config/flow-variant";
 import { FulfilmentChoice } from "@/components/configurator/fulfilment-choice";
 import {
   DEFAULT_FULFILMENT,
@@ -410,6 +412,7 @@ export function MbolsterConfigClient({
   const shippingStatus = selectedShippingOption?.status;
   const [holdSubmitting, setHoldSubmitting] = React.useState(false);
   const [counterPay, setCounterPay] = React.useState<CounterPay | null>(null);
+  const [waitingOrderId, setWaitingOrderId] = React.useState<string | null>(null);
   const [routeBusy, setRouteBusy] = React.useState(false);
   const [configSessionId, setConfigSessionId] = React.useState<string | null>(null);
   React.useEffect(() => {
@@ -435,16 +438,17 @@ export function MbolsterConfigClient({
         if (res.status === 401 || res.status === 403) return forget();
         if (!res.ok) return;
         const payload = await res.json().catch(() => null);
-        if (!configuratorKeepsResult(payload?.response ?? {})) forget();
+        if (!configuratorKeepsResult(payload?.response ?? {})) return forget();
+        if (payload?.response?.awaiting_payment === true && typeof payload.response.waiting_order_id === "string") {
+          setWaitingOrderId(payload.response.waiting_order_id);
+        }
       })
       .catch(() => {});
   }, []);
   const ensureConfigSessionId = React.useCallback(() => {
     if (configSessionId) return configSessionId;
     if (typeof window === "undefined") return null;
-    const id = window.crypto?.randomUUID
-      ? window.crypto.randomUUID()
-      : `${Date.now()}-${Math.random()}`;
+    const id = newResponseId();
     try {
       window.localStorage.setItem(CONFIG_SESSION_KEY, id);
     } catch {}
@@ -1331,6 +1335,20 @@ export function MbolsterConfigClient({
     return Boolean(r && isFlowRoutePending(r));
   })();
 
+  const waitingPanel = (
+    <WaitingOrderPanel
+      orderHref={waitingOrderId ? withLocale(`/settings/orders/${waitingOrderId}`, locale) : null}
+      onStartNew={() => {
+        try {
+          window.localStorage.removeItem(CONFIG_SESSION_KEY);
+          window.localStorage.removeItem(CONFIG_TOKEN_KEY);
+          clearHoldCancelDraft(window.localStorage, "mbolster");
+        } catch {}
+        window.location.assign(window.location.pathname);
+      }}
+    />
+  );
+
   if (state.step === "preview") {
     const backFromPreview = paired ? () => setState((s) => ({ ...s, step: "height" })) : goBack;
     const caseStock = preferenceStockFor(
@@ -1411,6 +1429,7 @@ export function MbolsterConfigClient({
           className="pointer-events-none absolute left-0 top-0 z-30 h-4 w-full"
           aria-hidden
         />
+        {waitingPanel}
         <ConfiguratorExitDialog
           open={exitDialogOpen}
           onOpenChange={setExitDialogOpen}
@@ -2049,6 +2068,7 @@ export function MbolsterConfigClient({
         className="pointer-events-none absolute left-0 top-0 z-30 h-4 w-full"
         aria-hidden
       />
+      {waitingPanel}
       <ConfiguratorExitDialog
         open={exitDialogOpen}
         onOpenChange={setExitDialogOpen}

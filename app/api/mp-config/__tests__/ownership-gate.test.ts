@@ -106,7 +106,7 @@ describe("GET /api/mp-config/responses/[id]", () => {
       params,
     );
     const payload = await res.json();
-    expect(payload.response).toEqual({ id: ID, data: { name: "Ada" }, is_final: false, awaiting_card: false, awaiting_payment: false });
+    expect(payload.response).toEqual({ id: ID, data: { name: "Ada" }, is_final: false, awaiting_card: false, awaiting_payment: false, waiting_order_id: null });
     expect(JSON.stringify(payload)).not.toContain("ada@x.test");
     expect(payload.suggestion).not.toHaveProperty("bom");
     expect(payload.suggestion).not.toHaveProperty("reasons");

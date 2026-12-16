@@ -216,7 +216,8 @@ export function staffOrdersGuideSections(): DocSection[] {
           kind: "list",
           items: [
             "Online customers, partners and Assist-link customisations keep the card hold and Accept, as before.",
-            "Pressing Pay again on a customisation that already has an order waiting opens that order instead of making a second one, also after the page is reloaded or a Pay that failed is retried.",
+            "Pressing Pay again after a Pay that failed or never answered opens the order it made instead of making a second one.",
+            "If the page is reloaded while its order waits for payment, the customisation can't be changed: the screen offers Open order, or Start a new customisation, which clears it for the next customer.",
             "Pay is refused while the customer has been sent to enter a card for a hold on the same customisation. Wait for that card, or cancel the hold first.",
             "If the customer leaves without paying, the order waits like any other: the link works until it expires, and cancelling the order makes the customisation payable again.",
           ],

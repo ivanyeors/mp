@@ -259,6 +259,20 @@ export async function GET(req: Request) {
   });
 }
 
+function canonical(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(canonical);
+  if (value && typeof value === "object") {
+    return Object.fromEntries(
+      Object.entries(value as Record<string, unknown>)
+        .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+        .map(([k, v]) => [k, canonical(v)]),
+    );
+  }
+  return value;
+}
+
+const sameAnswers = (a: unknown, b: unknown) => JSON.stringify(canonical(a)) === JSON.stringify(canonical(b));
+
 export async function POST(req: Request) {
   const body = await req.json().catch(() => null);
   const parsed = UpsertSchema.safeParse(body);
@@ -349,6 +363,21 @@ export async function POST(req: Request) {
       staffPermissions: ["results"],
     });
     if (!access.ok) return access.response;
+    if (
+      existing.status === "awaiting_payment" &&
+      (persistContact ||
+        parsed.data.draftEmail ||
+        typeof parsed.data.isFinal === "boolean" ||
+        !sameAnswers(row.data, storedData ?? {}))
+    ) {
+      return NextResponse.json(
+        {
+          error: "This customisation has an order waiting for payment, so its answers can't change. Open the order, or start a new customisation.",
+          orderId: existing.order_id,
+        },
+        { status: 409 },
+      );
+    }
   } else if (
     (await rateLimitExceeded({
       bucket: "mp-config-create",
