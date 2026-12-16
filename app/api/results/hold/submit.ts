@@ -242,16 +242,8 @@ export type HoldInput = z.infer<typeof HoldSchema>;
 export type SubmitMode = "hold" | "in_person";
 
 export async function submitResult(req: Request, input: HoldInput, mode: SubmitMode) {
-  if (mode === "in_person") {
-    if (input.deferred || input.handover || input.partnerAssistCode) {
-      return NextResponse.json(
-        { error: "An in-person customisation is paid at the counter: no deferred submit, card request or partner assist" },
-        { status: 400 },
-      );
-    }
-    if (!(await getAdminContext())) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+  if (mode === "in_person" && !(await getAdminContext())) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
   const limited = await tooManyRequests([
     { bucket: "hold-ip", key: clientIp(req), windowMs: 60 * 60_000, max: 20 },
@@ -1033,7 +1025,7 @@ export async function submitResult(req: Request, input: HoldInput, mode: SubmitM
   }
 
   const typedCustomerId = await customerForCustomisation(admin, typedCustomer, input.marketingEmail === true);
-  if (onStaffDevice && !input.deferred && typedCustomerId) {
+  if (onStaffDevice && row.source === "online_purchase" && typedCustomerId) {
     customerId = typedCustomerId;
     const heldIds = paired && companion?.ok ? [resultId, paired.responseId] : [resultId];
     const { error: buyerErr } = await admin

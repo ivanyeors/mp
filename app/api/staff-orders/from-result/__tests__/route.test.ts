@@ -75,9 +75,26 @@ describe("POST /api/staff-orders/from-result", () => {
     expect(h.submit).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ["a deferred submit", { deferred: true }],
+    ["a card request", { handover: true }],
+    ["a partner assist", { partnerAssistCode: "ADA10" }],
+  ])("refuses %s before anything is saved", async (_name, extra) => {
+    const res = await POST(
+      new Request("https://x.test/api/staff-orders/from-result", {
+        method: "POST",
+        body: JSON.stringify({ ...body("link"), ...extra }),
+      }),
+    );
+    expect(res.status).toBe(400);
+    expect(h.submit).not.toHaveBeenCalled();
+    expect(h.create).not.toHaveBeenCalled();
+  });
+
   it("Pay: saves the Result in person, makes the Order, sends the Payment request and returns the link", async () => {
     const res = await post("link");
     expect(res.status).toBe(201);
+    expect(h.submit.mock.invocationCallOrder[0]).toBeLessThan(h.create.mock.invocationCallOrder[0]);
     expect(h.submit).toHaveBeenCalledWith(expect.any(Request), expect.objectContaining({ responseId: RESULT }), "in_person");
     expect(h.create).toHaveBeenCalledWith(expect.anything(), RESULT, { userId: "staff-user", email: "staff@mpillow.test" });
     expect(h.send).toHaveBeenCalledWith(expect.anything(), "order-1", expect.objectContaining({ actorEmail: "staff@mpillow.test" }));

@@ -14,6 +14,11 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const PaySchema = z.object({ pay: z.enum(["link", "in_store"]) });
+const PaidAtTheCounter = z.object({
+  deferred: z.literal(false).optional(),
+  handover: z.literal(false).optional(),
+  partnerAssistCode: z.string().trim().max(0).optional(),
+});
 
 export async function POST(req: Request) {
   const denied = await requireAdmin("orders");
@@ -24,6 +29,12 @@ export async function POST(req: Request) {
   const body = await req.json().catch(() => null);
   const how = PaySchema.safeParse(body);
   if (!how.success) return NextResponse.json({ error: "Say how it is paid: link or in_store" }, { status: 400 });
+  if (!PaidAtTheCounter.safeParse(body).success) {
+    return NextResponse.json(
+      { error: "An in-person customisation is paid at the counter: no deferred submit, card request or partner assist" },
+      { status: 400 },
+    );
+  }
   const parsed = HoldSchema.safeParse(body);
   if (!parsed.success) return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 });
   const input = parsed.data;

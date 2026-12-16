@@ -57,15 +57,9 @@ assert.match(route, /if \(takeCard && !handover\) \{/, "Checkout creation must b
 assert.match(route, /if \(handover && !takeCard\) \{/, "a card request cannot be sent while holds are off");
 assert.match(route, /customer_id: input\.deferred \? null : customerId/, "the customer link skips a Staff device");
 assert.match(route, /if \(!input\.deferred\) \{\s*await stitchShopperVisitor\(/, "the visitor stitch skips a Staff device");
-assert.match(route, /if \(onStaffDevice && !input\.deferred && typedCustomerId\) \{/, "only a paid submit stamps the typed buyer");
-assert.match(
-  route,
-  /if \(mode === "in_person"\) \{\s*if \(input\.deferred \|\| input\.handover \|\| input\.partnerAssistCode\) \{/,
-  "an in-person submit refuses a deferred one",
-);
 assert.equal(
   (route.match(/input\.deferred/g) ?? []).length,
-  7,
+  5,
   "a money/messaging site still reads input.deferred instead of takeCard",
 );
 

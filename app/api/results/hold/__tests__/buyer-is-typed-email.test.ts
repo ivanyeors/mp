@@ -278,4 +278,19 @@ describe("POST /api/results/hold — the buyer is the email typed", () => {
     expect(h.customerForCustomisation).not.toHaveBeenCalled();
     expect(held().customer_id).toBeNull();
   });
+
+  it("on a Staff device, a deferred hold stays unlinked, as before", async () => {
+    staffSignedIn();
+    h.rows.set(ID, { ...heldRow, status: null, source: "staff_assisted", customer_email: null });
+    const res = await post({
+      deferred: true,
+      email: "shopper@x.test",
+      preferenceLines: [],
+      shippingMethodId: undefined,
+      shippingAddress: undefined,
+    });
+    expect(res.status).toBe(200);
+    expect(held().customer_id).toBeNull();
+    expect(h.customerForCustomisation).toHaveBeenCalledTimes(1);
+  });
 });
