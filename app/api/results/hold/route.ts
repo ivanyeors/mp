@@ -754,15 +754,23 @@ export async function POST(req: Request) {
     input.token && secretMatches(assisted?.access_token ?? undefined, input.token) ? input.token : randomUUID();
   const resultId = input.responseId ?? randomUUID();
 
-  const user = await getAuthUser();
+  const typedCustomer = {
+    email: input.email,
+    name: typeof input.measurements?.name === "string" ? input.measurements.name : null,
+    phone: phoneNormalized,
+  };
+  const onStaffDevice = (await getAdminContext()) !== null;
   let customerId: string | null = null;
-  if (user) {
-    const { data: customer } = await admin
-      .from("customers")
-      .select("id")
-      .eq("auth_user_id", user.id)
-      .maybeSingle();
-    customerId = customer?.id ?? null;
+  if (!onStaffDevice) {
+    const user = await getAuthUser();
+    if (user) {
+      const { data: customer } = await admin
+        .from("customers")
+        .select("id")
+        .eq("auth_user_id", user.id)
+        .maybeSingle();
+      customerId = customer?.id ?? null;
+    }
   }
 
   const preferenceLines = input.preferenceLines.map((l) => ({
@@ -1049,15 +1057,16 @@ export async function POST(req: Request) {
     }
   }
 
-  await customerForCustomisation(
-    admin,
-    {
-      email: input.email,
-      name: typeof input.measurements?.name === "string" ? input.measurements.name : null,
-      phone: phoneNormalized,
-    },
-    input.marketingEmail === true,
-  );
+  const typedCustomerId = await customerForCustomisation(admin, typedCustomer, input.marketingEmail === true);
+  if (onStaffDevice && row.source === "online_purchase" && typedCustomerId) {
+    customerId = typedCustomerId;
+    const heldIds = paired && companion?.ok ? [resultId, paired.responseId] : [resultId];
+    const { error: buyerErr } = await admin
+      .from("mp_config_responses")
+      .update({ customer_id: typedCustomerId })
+      .in("id", heldIds);
+    if (buyerErr) console.error(`[results/hold] buyer not stamped on ${resultId}: ${buyerErr.message}`);
+  }
 
   if (!input.deferred) {
     await stitchShopperVisitor(admin, req, { email: input.email, customerId });
