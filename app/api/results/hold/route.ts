@@ -761,9 +761,7 @@ export async function POST(req: Request) {
   };
   const onStaffDevice = (await getAdminContext()) !== null;
   let customerId: string | null = null;
-  if (onStaffDevice) {
-    customerId = await customerForCustomisation(admin, typedCustomer, input.marketingEmail === true);
-  } else {
+  if (!onStaffDevice) {
     const user = await getAuthUser();
     if (user) {
       const { data: customer } = await admin
@@ -1059,8 +1057,15 @@ export async function POST(req: Request) {
     }
   }
 
-  if (!onStaffDevice) {
-    await customerForCustomisation(admin, typedCustomer, input.marketingEmail === true);
+  const typedCustomerId = await customerForCustomisation(admin, typedCustomer, input.marketingEmail === true);
+  if (onStaffDevice && !input.deferred && typedCustomerId) {
+    customerId = typedCustomerId;
+    const heldIds = paired && companion?.ok ? [resultId, paired.responseId] : [resultId];
+    const { error: buyerErr } = await admin
+      .from("mp_config_responses")
+      .update({ customer_id: typedCustomerId })
+      .in("id", heldIds);
+    if (buyerErr) console.error(`[results/hold] buyer not stamped on ${resultId}: ${buyerErr.message}`);
   }
 
   if (!input.deferred) {

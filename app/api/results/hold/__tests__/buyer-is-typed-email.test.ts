@@ -14,6 +14,7 @@ const h = vi.hoisted(() => ({
   fetch: vi.fn(),
   customerForCustomisation: vi.fn(),
   adminCtx: null as { memberId: string } | null,
+  loseRace: false,
 }));
 
 vi.mock("@/lib/supabase/server", () => ({
@@ -41,6 +42,7 @@ vi.mock("@/lib/supabase/server", () => ({
           h.rows.set(payload.id as string, { ...payload });
           return [{ ...payload }];
         }
+        if (op === "update" && h.loseRace) return [];
         const hit = [...h.rows.values()].filter((r) => filters.every((f) => f(r)));
         for (const r of hit) {
           if (op === "delete") h.rows.delete(r.id as string);
@@ -54,7 +56,7 @@ vi.mock("@/lib/supabase/server", () => ({
         eq: (c: string, v: unknown) => (filters.push((r) => (r[c] ?? null) === v), b),
         neq: (c: string, v: unknown) => (filters.push((r) => (r[c] ?? null) !== v), b),
         is: (c: string, v: unknown) => (filters.push((r) => (r[c] ?? null) === v), b),
-        in: () => b,
+        in: (c: string, vs: unknown[]) => (filters.push((r) => vs.includes(r[c] ?? null)), b),
         delete: () => ((op = "delete"), b),
         update: (p: Record<string, unknown>) => ((op = "update"), (payload = p), b),
         insert: (p: Record<string, unknown>) => ((op = "insert"), (payload = p), b),
@@ -206,6 +208,7 @@ beforeEach(() => {
   h.createHoldCheckout.mockResolvedValue({ sessionId: "cs_1", url: "https://stripe.test/cs_1" });
   h.sendEmail.mockResolvedValue(undefined);
   h.adminCtx = null;
+  h.loseRace = false;
   h.customerForCustomisation.mockImplementation(async (_admin: unknown, contact: { email: string }) =>
     contact.email === "staff@mpillow.test" ? "c-staff" : "c-typed",
   );
@@ -255,6 +258,24 @@ describe("POST /api/results/hold — the buyer is the email typed", () => {
   it("a guest who is not Staff gets no Customer stamped, as before", async () => {
     const res = await post({ email: "typed@x.test" });
     expect(res.status).toBe(200);
+    expect(held().customer_id).toBeNull();
+  });
+
+  it("on a Staff device, a hold refused at card checkout records no Customer and no consent", async () => {
+    staffSignedIn();
+    h.createHoldCheckout.mockRejectedValue(new Error("card network down"));
+    const res = await post({ email: "new.shopper@x.test", marketingEmail: true });
+    expect(res.status).toBe(500);
+    expect(h.customerForCustomisation).not.toHaveBeenCalled();
+    expect(held().customer_id).toBeNull();
+  });
+
+  it("on a Staff device, a hold that loses the race records no Customer and no consent", async () => {
+    staffSignedIn();
+    h.loseRace = true;
+    const res = await post({ email: "new.shopper@x.test", marketingEmail: true });
+    expect(res.status).toBe(409);
+    expect(h.customerForCustomisation).not.toHaveBeenCalled();
     expect(held().customer_id).toBeNull();
   });
 });
