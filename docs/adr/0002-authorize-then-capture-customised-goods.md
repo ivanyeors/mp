@@ -2,6 +2,8 @@
 
 Customised mpillow / mbolster purchases authorize the card at submission and capture only after the customer accepts the operator-assigned final build.
 
+*Amended by [ADR 0066](0066-in-person-customisation-paid-at-the-counter.md) (2026-12-16): a customisation on a Staff device takes no hold; it is paid in full at the counter by **Pay** or **Pay in-store**. The hold is for a customer buying alone online and for a Partner-assisted customisation.*
+
 ## Context
 
 Main products are not plain shop SKUs. An operator must assign size×tier (or length) and a Filling Template before production. Charging at submission would bill the customer for an unreviewed configuration and make declines/refunds the common path. Soft-reserving stock on hold was rejected for v1 complexity.

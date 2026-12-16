@@ -1,6 +1,9 @@
 # A Staff order is priced on the server and paid through our own payment link, which opens a fresh Stripe Checkout each time
 
-Status: Accepted (PRD `staff-orders-payment-links`, 2026-11-07).
+Status: Accepted (PRD `staff-orders-payment-links`, 2026-11-07). Amended by
+[ADR 0066](0066-in-person-customisation-paid-at-the-counter.md) (2026-12-16): a Staff-device
+customisation is paid as an Order carrying its Result, and that Order's Customer may spend points
+on its pay page after sign-in.
 Amended 2026-11-22: the rejection of Stripe Payment Links now covers products too. See
 **Product payment links retired** below.
 Amended 2026-11-23 by ADR 0056: Staff may also mark a Staff order paid, by a Stripe payment they

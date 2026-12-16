@@ -1,6 +1,8 @@
 # A Staff order can carry a pillow or bolster, built with the fillings Staff choose
 
-Status: Accepted (owner, 2026-11-23).
+Status: Accepted (owner, 2026-11-23). Amended by
+[ADR 0066](0066-in-person-customisation-paid-at-the-counter.md) (2026-12-16): the Order made for a
+Staff-device customisation carries the Result's build and keeps its `result_id`.
 
 Amends ADR 0048 (*Which goods*: "except a pillow or bolster") and PRD
 `staff-orders-payment-links` (non-goal *Customised pillows and bolsters on a Staff order*).
@@ -30,7 +32,9 @@ carries the build.**
   the stock code reads and the spatial `filling_placements` the workshop builds from. So the
   Order is counted, costed, deducted, restocked and shown in the CRM by the code that already
   handles a customised shop line (`stockLinesForOrderItem`, `customer_purchase_lines`). There is
-  no `result_id`: no measurements were taken, and nothing in Results is made for it.
+  no `result_id`: no measurements were taken, and nothing in Results is made for it. *Amended by
+  ADR 0066 (2026-12-16): the Order made for a Staff-device customisation keeps the Result's
+  `result_id`.*
 - **Price: Costings, never the mix (ADR 0001).** The unit price is the Composed sellable's shelf
   MSRP (`loadComposedSellable`): the size × tier row for the recipe's default case, or the
   length's row. Fillings and a placed Neck support do not move it. Each **Ear Comfort Pad**
