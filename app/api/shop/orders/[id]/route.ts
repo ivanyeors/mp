@@ -66,14 +66,16 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
 
   const { data: before } = await admin.from("orders").select("status, paid_at, stripe_session_id").eq("id", id).maybeSingle();
   const statusBefore = before?.status as string | undefined;
+  const sessionBefore = (before?.stripe_session_id as string | null | undefined) ?? null;
+  const cancellingUnpaid = parsed.data.status === "cancelled" && !!before && statusBefore !== "cancelled" && !before.paid_at;
   if (parsed.data.status) {
     const refused = await whyStatusChangeRefused(admin, id, statusBefore, parsed.data.status).catch((err: unknown) =>
       err instanceof Error ? err.message : "Could not check the order's customisation",
     );
     if (refused) return NextResponse.json({ error: refused }, { status: 409 });
   }
-  if (parsed.data.status === "cancelled" && before && statusBefore !== "cancelled" && !before.paid_at) {
-    const closed = await closeOpenCheckout(before.stripe_session_id as string | null);
+  if (cancellingUnpaid) {
+    const closed = await closeOpenCheckout({ stripe_session_id: sessionBefore, status: statusBefore ?? "" });
     if (closed === "complete") {
       return NextResponse.json(
         { error: "This order was just paid. Refresh the page; cancelling it now means a refund." },
@@ -88,18 +90,22 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
     }
   }
 
-  const { data, error } = await admin
-    .from("orders")
-    .update(update)
-    .eq("id", id)
-    .select("*")
-    .single();
+  let write = admin.from("orders").update(update).eq("id", id);
+  if (cancellingUnpaid) {
+    write = write.is("paid_at", null);
+    write = sessionBefore ? write.eq("stripe_session_id", sessionBefore) : write.is("stripe_session_id", null);
+  }
+  const { data, error } = await write.select("*").maybeSingle();
 
-  if (error) {
-    if (/not found|no rows/i.test(error.message)) {
-      return NextResponse.json({ error: "Order not found" }, { status: 404 });
+  if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+  if (!data) {
+    if (cancellingUnpaid) {
+      return NextResponse.json(
+        { error: "This order's payment changed while it was being cancelled. Refresh the page and try again." },
+        { status: 409 },
+      );
     }
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    return NextResponse.json({ error: "Order not found" }, { status: 404 });
   }
 
   if (data.status === "cancelled" && statusBefore !== "cancelled" && !data.paid_at) {

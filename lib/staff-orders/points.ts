@@ -105,8 +105,8 @@ function fromSql(outcome: string): PointsOutcome {
   return refuse(r.status, outcome in SQL_REFUSALS ? outcome : "error", r.error);
 }
 
-async function closeCheckoutFirst(stripe: () => Stripe, sessionId: string | null): Promise<PointsOutcome | null> {
-  const closed = await closeOpenCheckout(sessionId, stripe);
+async function closeCheckoutFirst(stripe: () => Stripe, order: PayLinkOrder): Promise<PointsOutcome | null> {
+  const closed = await closeOpenCheckout(order, stripe);
   if (closed === "complete") return refuse(409, "confirming", "We're confirming your payment.");
   if (closed === "failed") return refuse(502, "checkout", "We couldn't update the payment page. Please try again.");
   return null;
@@ -161,7 +161,7 @@ export async function applyPayLinkPoints(
   });
   if (!check.ok) return refuse(400, "invalid", check.error);
 
-  const closed = await closeCheckoutFirst(deps.stripe ?? getStripe, order.stripe_session_id);
+  const closed = await closeCheckoutFirst(deps.stripe ?? getStripe, order);
   if (closed) return closed;
 
   const rule = await (deps.taxRule ?? resolveTaxRuleForRegion)(countryOf(order));
@@ -204,7 +204,7 @@ export async function removePayLinkPoints(
   const order = g.loaded.order;
   if (order.points_spent <= 0) return fromSql("none");
 
-  const closed = await closeCheckoutFirst(deps.stripe ?? getStripe, order.stripe_session_id);
+  const closed = await closeCheckoutFirst(deps.stripe ?? getStripe, order);
   if (closed) return closed;
 
   const rule = await (deps.taxRule ?? resolveTaxRuleForRegion)(countryOf(order));

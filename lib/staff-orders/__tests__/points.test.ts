@@ -7,7 +7,7 @@ import { reconcileOrderTotal, sessionTotals } from "@/lib/stripe/reconcile";
 import { staffOrderAdmin } from "./harness";
 
 type Row = Record<string, unknown>;
-type Session = { id: string; status: string; url: string | null; amount_total?: number };
+type Session = { id: string; status: string; url: string | null; amount_total?: number; payment_status?: string };
 
 const h = vi.hoisted(() => ({
   db: {} as FakeDb,
@@ -465,6 +465,70 @@ describe("points come back on cancel and expiry, once", () => {
     await releaseCancelledOrderPoints(admin(), id);
     expect(ledger(id, "spend_release")).toHaveLength(1);
     expect(balance(ANN)).toBe(5000);
+  });
+});
+
+describe("a delayed payment that failed (Checkout complete, unpaid)", () => {
+  function failedDelayedPayment(id: string, sessionId = "cs_delayed") {
+    h.sessions.set(sessionId, { id: sessionId, status: "complete", payment_status: "unpaid", url: null, amount_total: 37900 });
+    Object.assign(order(id), { status: "payment_failed", stripe_session_id: sessionId });
+  }
+
+  it("lets the customer open a fresh Checkout and pay again", async () => {
+    const { id, token } = inPersonOrder({ goods: 389 });
+    await apply(token, 1000);
+    failedDelayedPayment(id);
+    const out = await openStaffOrderCheckout(admin(), token, { origin: ORIGIN, now: NOW });
+    expect(out).toMatchObject({ ok: true });
+    expect(order(id).stripe_session_id).toBe("cs_1");
+  });
+
+  it("still says confirming while that payment is processing on a pending Order", async () => {
+    const { id, token } = inPersonOrder({ goods: 389 });
+    failedDelayedPayment(id);
+    order(id).status = "pending";
+    const out = await openStaffOrderCheckout(admin(), token, { origin: ORIGIN, now: NOW });
+    expect(out).toMatchObject({ ok: false, status: 409, state: "confirming" });
+  });
+
+  it("lets the customer put points on", async () => {
+    const first = inPersonOrder({ goods: 389 });
+    failedDelayedPayment(first.id);
+    expect(await apply(first.token, 1000)).toMatchObject({ ok: true });
+  });
+
+  it("lets the customer take points off", async () => {
+    const second = inPersonOrder({ goods: 389, customer: BO });
+    await apply(second.token, 1000, BO);
+    failedDelayedPayment(second.id, "cs_delayed_2");
+    expect(await removePayLinkPoints(admin(), second.token, { sessionCustomerId: BO, now: NOW }, deps())).toMatchObject({
+      ok: true,
+    });
+  });
+
+  it("is cancelled when its link expires, and its points come back once", async () => {
+    const { id, token } = inPersonOrder({ goods: 389 });
+    await apply(token, 1000);
+    failedDelayedPayment(id);
+    h.db.order_payment_links.find((l) => l.order_id === id)!.expires_at = "2027-01-01T00:00:00Z";
+    expect(await expireStaffOrderLinks(admin(), NOW)).toMatchObject({ ok: true, cancelled: 1 });
+    expect(order(id).status).toBe("cancelled");
+    expect(ledger(id, "spend_release")).toHaveLength(1);
+  });
+
+  it("an expiry run reaches an Order behind more than a batch of Orders it must skip every run", async () => {
+    for (let i = 0; i < 205; i++) {
+      const waiting = `0d0d0d0d-0000-4000-8000-${String(i).padStart(12, "0")}`;
+      h.sessions.set(`cs_wait_${i}`, { id: `cs_wait_${i}`, status: "complete", payment_status: "unpaid", url: null });
+      h.db.orders.push({ id: waiting, status: "pending", paid_at: null, stripe_session_id: `cs_wait_${i}` });
+      h.db.order_payment_links.push({ order_id: waiting, token: `wait-${i}`, expires_at: "2026-11-08T00:00:00Z" });
+    }
+    const { id, token } = inPersonOrder({ goods: 389 });
+    await apply(token, 1000);
+    h.db.order_payment_links.find((l) => l.order_id === id)!.expires_at = "2027-01-01T00:00:00Z";
+    expect(await expireStaffOrderLinks(admin(), NOW)).toMatchObject({ ok: true, cancelled: 1, skipped: 205 });
+    expect(order(id).status).toBe("cancelled");
+    expect(ledger(id, "spend_release")).toHaveLength(1);
   });
 });
 

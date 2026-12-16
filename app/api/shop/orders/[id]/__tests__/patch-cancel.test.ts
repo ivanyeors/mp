@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { FakeDb } from "@/lib/supabase/__tests__/fake-admin";
 
-type Session = { id: string; status: string };
+type Session = { id: string; status: string; payment_status?: string };
 
 const h = vi.hoisted(() => ({
   db: {} as FakeDb,
@@ -9,6 +9,7 @@ const h = vi.hoisted(() => ({
   expired: [] as string[],
   release: vi.fn(async () => undefined),
   stripeDown: false,
+  onExpire: null as null | (() => void),
 }));
 
 vi.mock("@/lib/auth/admin", () => ({ requireAdmin: async () => null, adminCanSeeCost: async () => true }));
@@ -21,11 +22,13 @@ vi.mock("@/lib/stripe/client", () => ({
       sessions: {
         retrieve: async (id: string) => {
           if (h.stripeDown) throw new Error("stripe down");
+          if (id === "cs_gone") throw Object.assign(new Error(`No such checkout.session: ${id}`), { code: "resource_missing" });
           return h.sessions.get(id) ?? { id, status: "expired" };
         },
         expire: async (id: string) => {
           h.expired.push(id);
           h.sessions.get(id)!.status = "expired";
+          h.onExpire?.();
         },
       },
     },
@@ -47,6 +50,7 @@ beforeEach(() => {
   h.sessions = new Map([["cs_1", { id: "cs_1", status: "open" }]]);
   h.expired = [];
   h.stripeDown = false;
+  h.onExpire = null;
   h.release.mockClear();
   h.db = {
     orders: [{ id: "o1", status: "pending", paid_at: null, stripe_session_id: "cs_1", points_spent: 1000, total: 386 }],
@@ -75,6 +79,40 @@ describe("a status change to cancelled on an unpaid Order", () => {
     h.stripeDown = true;
     const res = await cancel();
     expect(res.status).toBe(502);
+    expect(order().status).toBe("pending");
+    expect(h.release).not.toHaveBeenCalled();
+  });
+
+  it("cancels when the customer's delayed payment failed on that Checkout", async () => {
+    h.sessions.set("cs_1", { id: "cs_1", status: "complete", payment_status: "unpaid" });
+    order().status = "payment_failed";
+    const res = await cancel();
+    expect(res.status).toBe(200);
+    expect(order().status).toBe("cancelled");
+    expect(h.release).toHaveBeenCalledTimes(1);
+  });
+
+  it("refuses while a delayed payment on that Checkout is still processing", async () => {
+    h.sessions.set("cs_1", { id: "cs_1", status: "complete", payment_status: "unpaid" });
+    const res = await cancel();
+    expect(res.status).toBe(409);
+    expect(order().status).toBe("pending");
+  });
+
+  it("cancels when its Checkout is one this Stripe key cannot see", async () => {
+    order().stripe_session_id = "cs_gone";
+    const res = await cancel();
+    expect(res.status).toBe(200);
+    expect(order().status).toBe("cancelled");
+  });
+
+  it("refuses, and keeps the Order, when a new Checkout was opened meanwhile", async () => {
+    h.onExpire = () => {
+      h.sessions.set("cs_2", { id: "cs_2", status: "open" });
+      order().stripe_session_id = "cs_2";
+    };
+    const res = await cancel();
+    expect(res.status).toBe(409);
     expect(order().status).toBe("pending");
     expect(h.release).not.toHaveBeenCalled();
   });

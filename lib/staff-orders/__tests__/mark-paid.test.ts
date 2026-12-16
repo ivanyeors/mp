@@ -9,7 +9,7 @@ const h = vi.hoisted(() => ({
   db: {} as FakeDb,
   emails: vi.fn(),
   intents: new Map<string, Row>(),
-  sessions: new Map<string, { id: string; status: string; payment_intent?: string }>(),
+  sessions: new Map<string, { id: string; status: string; payment_intent?: string; payment_status?: string }>(),
   expired: [] as string[],
   stripeDown: false,
   deduct: vi.fn(),
@@ -81,7 +81,10 @@ vi.mock("@/lib/stripe/client", () => ({
       },
       checkout: {
         sessions: {
-          retrieve: async (id: string) => h.sessions.get(id) ?? { id, status: "expired" },
+          retrieve: async (id: string) => {
+            if (id === "cs_other_mode") throw Object.assign(new Error(`No such checkout.session: ${id}`), { code: "resource_missing" });
+            return h.sessions.get(id) ?? { id, status: "expired" };
+          },
           expire: async (id: string) => {
             h.expired.push(id);
             const s = h.sessions.get(id);
@@ -372,6 +375,20 @@ describe("the payment link while Staff mark the order paid", () => {
     const out = await markStaffOrderPaid(admin(), id, CASH, ACTOR, NOW);
     expect(out).toEqual({ ok: false, status: 409, error: "This order was just paid through its payment link. Refresh the page." });
     untouched(id);
+  });
+
+  it("marks it paid when the customer's delayed payment failed on its Checkout", async () => {
+    const id = await made();
+    Object.assign(order(id), { status: "payment_failed", stripe_session_id: "cs_failed" });
+    h.sessions.set("cs_failed", { id: "cs_failed", status: "complete", payment_status: "unpaid", payment_intent: "pi_failed" });
+    expect(await markStaffOrderPaid(admin(), id, CASH, ACTOR, NOW)).toMatchObject({ ok: true });
+    expect(order(id).paid_at).not.toBeNull();
+  });
+
+  it("marks it paid when its Checkout is one this Stripe key cannot see", async () => {
+    const id = await made();
+    order(id).stripe_session_id = "cs_other_mode";
+    expect(await markStaffOrderPaid(admin(), id, CASH, ACTOR, NOW)).toMatchObject({ ok: true });
   });
 
   it("does not mark it paid when the open Checkout cannot be closed", async () => {

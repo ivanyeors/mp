@@ -385,7 +385,16 @@ the offer for the owner, and *Skip and pay* always.
   (`closeOpenCheckout`, `lib/stripe/close-checkout.ts`; a completed one
   refuses the cancel), then call `releaseCancelledOrderPoints`.
   `expireStaffOrderLinks` reads only unpaid, uncancelled Orders with an
-  expired link, so settled Orders' old links never fill its batch.
+  expired link, and pages past the ones it must skip (a payment still
+  confirming) up to five pages, so neither fills its batch.
+- A Checkout that is `complete` still holds the Order while its money is paid
+  or a delayed payment (PayNow, bank debit) is processing. Once that delayed
+  payment fails (`payment_status: unpaid` on an Order the webhook moved to
+  `payment_failed`), the Checkout counts as closed (`checkoutState`): the
+  customer can open a new one and pay, points can go on or off, Staff can mark
+  it paid or cancel it, and expiry cancels it. A Checkout Stripe says does not
+  exist for this key (`resource_missing`) counts as closed too. Cancelling
+  writes only if the Order still has the Checkout it closed.
   `release_points` and the daily `release_stale_point_reservations` never
   release an Order with a Payment link before it is cancelled (a live link,
   a failed payment and a Checkout opened before expiry can all still pay

@@ -3,6 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { withPointsLabel } from "@/lib/points/spend";
 import { getStripe } from "@/lib/stripe/client";
+import { checkoutState, retrieveCheckout } from "@/lib/stripe/close-checkout";
 import { SHOP_CHECKOUT_LIFETIME_MS } from "@/lib/stripe/checkout-lifetime";
 import { DEFAULT_LOCALE, isSupportedLocale } from "@/lib/i18n/locales";
 import { isStaffBuildSnapshot } from "@/lib/staff-orders/build-snapshot";
@@ -61,12 +62,13 @@ export async function openStaffOrderCheckout(
   const stripe = getStripe();
   const previous = order.stripe_session_id;
   if (previous) {
-    const session = await stripe.checkout.sessions.retrieve(previous);
-    if (session.status === "open" && session.url) {
+    const session = await retrieveCheckout(stripe, previous);
+    const was = session ? checkoutState(session, order.status) : "closed";
+    if (was === "open" && session?.url) {
       if (session.amount_total === cents(order.total)) return { ok: true, url: session.url };
       await stripe.checkout.sessions.expire(previous);
     }
-    if (session.status === "complete") {
+    if (was === "taking_money") {
       return { ok: false, status: 409, error: "We're confirming your payment.", state: "confirming" };
     }
   }

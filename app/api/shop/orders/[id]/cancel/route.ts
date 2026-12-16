@@ -33,6 +33,7 @@ export async function POST(_req: Request, { params }: { params: Promise<{ id: st
     return NextResponse.json({ error: "Order not found" }, { status: 404 });
   }
 
+  const sessionRead = order.stripe_session_id as string | null;
   if (order.status === "cancelled") {
     return NextResponse.json({ error: "Order is already cancelled" }, { status: 400 });
   }
@@ -80,7 +81,7 @@ export async function POST(_req: Request, { params }: { params: Promise<{ id: st
     });
   }
 
-  const closed = await closeOpenCheckout(order.stripe_session_id);
+  const closed = await closeOpenCheckout({ stripe_session_id: sessionRead, status: order.status });
   if (closed === "complete") {
     return NextResponse.json(
       { error: "This order was just paid. Refresh the page; cancelling it now refunds it." },
@@ -95,15 +96,26 @@ export async function POST(_req: Request, { params }: { params: Promise<{ id: st
   }
 
   const now = new Date().toISOString();
-  const { data: updated, error: updErr } = await admin
+  const write = admin
     .from("orders")
     .update({ status: "cancelled", cancelled_at: now })
     .eq("id", orderId)
+    .is("paid_at", null);
+  const { data: updated, error: updErr } = await (sessionRead
+    ? write.eq("stripe_session_id", sessionRead)
+    : write.is("stripe_session_id", null)
+  )
     .select("*")
-    .single();
+    .maybeSingle();
 
   if (updErr) {
     return NextResponse.json({ error: updErr.message }, { status: 500 });
+  }
+  if (!updated) {
+    return NextResponse.json(
+      { error: "This order's payment changed while it was being cancelled. Refresh the page and try again." },
+      { status: 409 },
+    );
   }
   await releaseCancelledOrderPoints(admin, orderId);
 

@@ -16,6 +16,7 @@ import { settleResultOrder } from "@/lib/staff-orders/result-settlement";
 import { OUTSIDE_STRIPE_METHOD_LABELS, OUTSIDE_STRIPE_SOURCE } from "@/lib/ecommerce/outside-stripe";
 import { PAYABLE_STATUSES, type PaidHow } from "@/lib/staff-orders/shared";
 import { ledgerOwners, takenElsewhere, unfitReason } from "@/lib/staff-orders/stripe-payments";
+import { checkoutState, retrieveCheckout } from "@/lib/stripe/close-checkout";
 
 export type MarkPaidActor = { userId: string; email: string };
 
@@ -127,13 +128,14 @@ async function closeOpenCheckout(
 ): Promise<MarkPaidOutcome | null> {
   if (!order.stripe_session_id) return null;
   try {
-    const session = await stripe().checkout.sessions.retrieve(order.stripe_session_id);
-    if (session.status === "complete") {
+    const session = await retrieveCheckout(stripe(), order.stripe_session_id);
+    const was = session ? checkoutState(session, order.status) : "closed";
+    if (session && was === "taking_money") {
       const paidWith = typeof session.payment_intent === "string" ? session.payment_intent : session.payment_intent?.id;
       if (how.kind === "stripe" && paidWith === how.payment_intent_id) return null;
       return refuse(409, "This order was just paid through its payment link. Refresh the page.");
     }
-    if (session.status === "open") await stripe().checkout.sessions.expire(order.stripe_session_id);
+    if (was === "open") await stripe().checkout.sessions.expire(order.stripe_session_id);
     return null;
   } catch (err) {
     console.error(`[staff-order] Could not close the Checkout for ${order.id}:`, err);

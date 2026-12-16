@@ -26,7 +26,10 @@ discount keeps its points spent, settled once.
 Not modelled: the shop checkout's own points, a partner, the minimum and cap
 (`supabase/tests/in-person-points/`), a crash between Stripe expire and the
 database write. The Staff status PATCH to cancelled closes the Checkout first,
-as the cancel route does, so it is the model's cancel.
+as the cancel route does, so it is the model's cancel. A delayed payment
+(PayNow) that fails leaves its Checkout complete but unpaid; the code treats
+it as closed (`lib/stripe/close-checkout.ts`), so it is the model's closed
+Checkout.
 
 Run again, from this folder:
 
