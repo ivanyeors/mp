@@ -25,8 +25,8 @@ discount keeps its points spent, settled once.
 
 Not modelled: the shop checkout's own points, a partner, the minimum and cap
 (`supabase/tests/in-person-points/`), a crash between Stripe expire and the
-database write, the Staff status PATCH to cancelled (which does not close the
-Checkout; a later payment is then `paid_while_closed`, flagged, not settled).
+database write. The Staff status PATCH to cancelled closes the Checkout first,
+as the cancel route does, so it is the model's cancel.
 
 Run again, from this folder:
 

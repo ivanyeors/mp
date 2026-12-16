@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase/server";
 import { requireAdmin } from "@/lib/auth/admin";
 import { refundPayment } from "@/lib/stripe/refunds";
-import { getStripe } from "@/lib/stripe/client";
+import { closeOpenCheckout } from "@/lib/stripe/close-checkout";
 import { addOrderTimelineEvent } from "@/lib/ecommerce/orders";
 import {
   refundableAmount,
@@ -80,24 +80,18 @@ export async function POST(_req: Request, { params }: { params: Promise<{ id: st
     });
   }
 
-  if (order.stripe_session_id) {
-    try {
-      const stripe = getStripe();
-      const session = await stripe.checkout.sessions.retrieve(order.stripe_session_id);
-      if (session.status === "complete") {
-        return NextResponse.json(
-          { error: "This order was just paid. Refresh the page; cancelling it now refunds it." },
-          { status: 409 },
-        );
-      }
-      if (session.status === "open") await stripe.checkout.sessions.expire(order.stripe_session_id);
-    } catch (err) {
-      console.error(`[orders/cancel] Could not close the Checkout for ${orderId}:`, err);
-      return NextResponse.json(
-        { error: "Could not close this order's Stripe Checkout. Try again in a moment." },
-        { status: 502 },
-      );
-    }
+  const closed = await closeOpenCheckout(order.stripe_session_id);
+  if (closed === "complete") {
+    return NextResponse.json(
+      { error: "This order was just paid. Refresh the page; cancelling it now refunds it." },
+      { status: 409 },
+    );
+  }
+  if (closed === "failed") {
+    return NextResponse.json(
+      { error: "Could not close this order's Stripe Checkout. Try again in a moment." },
+      { status: 502 },
+    );
   }
 
   const now = new Date().toISOString();

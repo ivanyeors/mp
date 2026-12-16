@@ -437,6 +437,24 @@ describe("points come back on cancel and expiry, once", () => {
     expect(balance(ANN)).toBe(5000);
   });
 
+  it("reaches an expired unpaid Order behind more than a batch of settled Orders with expired links", async () => {
+    for (let i = 0; i < 205; i++) {
+      const settledId = `0f0f0f0f-0000-4000-8000-${String(i).padStart(12, "0")}`;
+      h.db.orders.push({ id: settledId, status: i % 2 ? "cancelled" : "delivered", paid_at: i % 2 ? null : "2026-11-01T00:00:00Z" });
+      h.db.order_payment_links.push({ order_id: settledId, token: `old-${i}`, expires_at: "2026-11-08T00:00:00Z" });
+    }
+    const { id, token } = inPersonOrder({ goods: 389 });
+    await apply(token, 1000);
+    h.db.order_payment_links.find((l) => l.order_id === id)!.expires_at = "2027-01-01T00:00:00Z";
+
+    expect(await expireStaffOrderLinks(admin(), NOW)).toMatchObject({ ok: true, cancelled: 1 });
+    expect(order(id).status).toBe("cancelled");
+    expect(ledger(id, "spend_release")).toHaveLength(1);
+    expect(balance(ANN)).toBe(5000);
+    expect(await expireStaffOrderLinks(admin(), NOW)).toMatchObject({ ok: true, cancelled: 0 });
+    expect(ledger(id, "spend_release")).toHaveLength(1);
+  });
+
   it("a cancel returns them once", async () => {
     const { id, token } = inPersonOrder({ goods: 389 });
     await apply(token, 1000);

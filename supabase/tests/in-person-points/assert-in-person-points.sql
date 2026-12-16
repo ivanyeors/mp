@@ -77,6 +77,16 @@ do $$ begin
   assert pg_temp.apply('IPP-A', '06060606-0000-4000-8000-000000000001', 1000, 0, 290) = 'not_yet',
     'refused before 30 days from the notice';
 end $$;
+update site_settings set value = '2026-02-31' where key = 'points_in_person_notice_at';
+do $$ begin
+  assert in_person_points_from() is null, 'an impossible day reads as off, not an error';
+  assert pg_temp.apply('IPP-A', '06060606-0000-4000-8000-000000000001', 1000, 0, 290) = 'not_yet',
+    'refused, not raised, while the notice is an impossible day';
+end $$;
+update site_settings set value = '2026-1-5' where key = 'points_in_person_notice_at';
+do $$ begin
+  assert in_person_points_from() is null, 'a malformed day reads as off';
+end $$;
 update site_settings set value = (now() - interval '31 days')::date::text where key = 'points_in_person_notice_at';
 
 do $$ begin

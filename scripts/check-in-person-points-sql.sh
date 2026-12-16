@@ -14,8 +14,8 @@
 #   TARGET=/path/to/variant.sql ./scripts/check-in-person-points-sql.sh
 #
 # TARGET runs a variant of the migration in its place (to watch a broken one
-# fail). Needs a local Postgres 15+ (initdb, pg_ctl, psql) with dblink. Not
-# part of CI.
+# fail). Needs a local Postgres 15+ (initdb, pg_ctl, psql) with dblink. CI
+# runs it (.github/workflows/ci.yml, the sql job) when supabase/ changes.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 

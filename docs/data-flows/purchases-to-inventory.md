@@ -381,7 +381,11 @@ the offer for the owner, and *Skip and pay* always.
   refuses an Order whose points went back. The Staff device's Pay dialog
   reads the total from the polled Order.
 - Points go back once the Order is cancelled: the cancel route, the status
-  PATCH and `expireStaffOrderLinks` call `releaseCancelledOrderPoints`.
+  PATCH and `expireStaffOrderLinks` each close the open Checkout first
+  (`closeOpenCheckout`, `lib/stripe/close-checkout.ts`; a completed one
+  refuses the cancel), then call `releaseCancelledOrderPoints`.
+  `expireStaffOrderLinks` reads only unpaid, uncancelled Orders with an
+  expired link, so settled Orders' old links never fill its batch.
   `release_points` and the daily `release_stale_point_reservations` never
   release an Order with a Payment link before it is cancelled (a live link,
   a failed payment and a Checkout opened before expiry can all still pay

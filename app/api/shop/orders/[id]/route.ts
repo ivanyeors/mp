@@ -6,6 +6,7 @@ import { adminCanSeeCost, requireAdmin } from "@/lib/auth/admin";
 import { deductStockWhenSold } from "@/lib/ecommerce/order-stock";
 import { whyStatusChangeRefused } from "@/lib/staff-orders/result-status-guard";
 import { releaseCancelledOrderPoints } from "@/lib/staff-orders/points";
+import { closeOpenCheckout } from "@/lib/stripe/close-checkout";
 
 export const runtime = "nodejs";
 
@@ -63,12 +64,28 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
     update.delivered_at = new Date().toISOString();
   }
 
-  const { data: before } = await admin.from("orders").select("status").eq("id", id).maybeSingle();
+  const { data: before } = await admin.from("orders").select("status, paid_at, stripe_session_id").eq("id", id).maybeSingle();
+  const statusBefore = before?.status as string | undefined;
   if (parsed.data.status) {
-    const refused = await whyStatusChangeRefused(admin, id, before?.status, parsed.data.status).catch((err: unknown) =>
+    const refused = await whyStatusChangeRefused(admin, id, statusBefore, parsed.data.status).catch((err: unknown) =>
       err instanceof Error ? err.message : "Could not check the order's customisation",
     );
     if (refused) return NextResponse.json({ error: refused }, { status: 409 });
+  }
+  if (parsed.data.status === "cancelled" && before && statusBefore !== "cancelled" && !before.paid_at) {
+    const closed = await closeOpenCheckout(before.stripe_session_id as string | null);
+    if (closed === "complete") {
+      return NextResponse.json(
+        { error: "This order was just paid. Refresh the page; cancelling it now means a refund." },
+        { status: 409 },
+      );
+    }
+    if (closed === "failed") {
+      return NextResponse.json(
+        { error: "Could not close this order's Stripe Checkout. Try again in a moment." },
+        { status: 502 },
+      );
+    }
   }
 
   const { data, error } = await admin
@@ -85,11 +102,11 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
 
-  if (data.status === "cancelled" && before?.status !== "cancelled" && !data.paid_at) {
+  if (data.status === "cancelled" && statusBefore !== "cancelled" && !data.paid_at) {
     await releaseCancelledOrderPoints(admin, id);
   }
 
-  const stock = await deductStockWhenSold(admin, id, before?.status, data.status);
+  const stock = await deductStockWhenSold(admin, id, statusBefore, data.status);
   if (stock && !stock.ok) {
     return NextResponse.json({ ok: true, row: { ...data, needs_attention: true }, stock_error: stock.error });
   }

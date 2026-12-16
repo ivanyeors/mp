@@ -129,6 +129,20 @@ describe("settings", () => {
     expect(profilePointsView({ enabled: false, launchAt: past }, now)).toBe("off");
   });
 
+  it("takes the in-person notice only as a real calendar day, when saved and when read", () => {
+    const save = (day: string) => PointsSettingsSchema.safeParse({ ...POINTS_DEFAULTS, inPersonNoticeAt: day }).success;
+    expect(save("2026-11-06")).toBe(true);
+    expect(save("2028-02-29")).toBe(true);
+    expect(save("2026-02-31")).toBe(false);
+    expect(save("2027-02-29")).toBe(false);
+    expect(save("2026-13-01")).toBe(false);
+    expect(save("2026-11-06T00:00")).toBe(false);
+    const read = (value: string) => pointsSettingsFromRows([{ key: "points_in_person_notice_at", value }]).inPersonNoticeAt;
+    expect(read(" 2026-11-06 ")).toBe("2026-11-06");
+    expect(read("2026-02-31")).toBeNull();
+    expect(read("2026-11-06junk")).toBeNull();
+  });
+
   it("writes every key, and deletes the launch date when it is cleared", () => {
     const withLaunch = pointsSettingsToRows({ ...POINTS_DEFAULTS, launchAt: "2026-11-01T00:00:00+08:00" });
     expect(withLaunch.upsert.map((r) => r.key)).toContain("points_launch_at");

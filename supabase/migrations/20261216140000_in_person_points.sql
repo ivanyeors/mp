@@ -31,7 +31,8 @@
 -- changes for it.
 --
 -- The gate: site_settings key `points_in_person_notice_at`, the day the
--- customers were told (YYYY-MM-DD, Singapore). Unset means off. Points are
+-- customers were told (YYYY-MM-DD, Singapore). Unset, or not a real day
+-- (2026-02-31), means off. Points are
 -- taken here only from midnight Singapore time 30 days after it.
 --
 -- Safe before the code ships: no Order has in-person points until the code
@@ -41,14 +42,23 @@
 
 create or replace function public.in_person_points_from()
 returns timestamptz
-language sql
+language plpgsql
 stable
 security definer
 set search_path = public
 as $$
-  select case when btrim(value) ~ '^\d{4}-\d{2}-\d{2}$'
-              then (btrim(value) || 'T00:00:00+08:00')::timestamptz + interval '30 days' end
-    from site_settings where key = 'points_in_person_notice_at';
+declare
+  v_day text;
+begin
+  select btrim(value) into v_day from site_settings where key = 'points_in_person_notice_at';
+  if v_day is null or v_day !~ '^\d{4}-\d{2}-\d{2}$' then
+    return null;
+  end if;
+  return (v_day || 'T00:00:00+08:00')::timestamptz + interval '30 days';
+exception
+  when datetime_field_overflow or invalid_datetime_format then
+    return null;
+end;
 $$;
 
 revoke execute on function public.in_person_points_from() from public, anon, authenticated;

@@ -64,9 +64,15 @@ export function pointsSettingsFromRows(rows: readonly { key: string; value: stri
   };
 }
 
+export function isCalendarDay(v: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) return false;
+  const d = new Date(`${v}T00:00:00Z`);
+  return Number.isFinite(d.getTime()) && d.toISOString().slice(0, 10) === v;
+}
+
 function dayOrNull(value: string | undefined): string | null {
   const v = value?.trim();
-  return v && /^\d{4}-\d{2}-\d{2}/.test(v) && Number.isFinite(Date.parse(v)) ? v.slice(0, 10) : null;
+  return v && isCalendarDay(v) ? v : null;
 }
 
 export function inPersonPointsFrom(s: Pick<PointsSettings, "inPersonNoticeAt">): Date | null {
@@ -117,7 +123,7 @@ export const PointsSettingsSchema = z
       .nullable()
       .default(null)
       .transform((v) => (v ? v : null))
-      .refine((v) => v === null || (/^\d{4}-\d{2}-\d{2}$/.test(v) && Number.isFinite(Date.parse(v))), "Pick the day the customers were told."),
+      .refine((v) => v === null || isCalendarDay(v), "Pick the day the customers were told."),
   })
   .superRefine((s, ctx) => {
     if (s.enabled && !s.launchAt) ctx.addIssue({ code: "custom", path: ["launchAt"], message: "Set the launch date before turning points on." });

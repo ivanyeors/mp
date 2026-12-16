@@ -1,0 +1,81 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { FakeDb } from "@/lib/supabase/__tests__/fake-admin";
+
+type Session = { id: string; status: string };
+
+const h = vi.hoisted(() => ({
+  db: {} as FakeDb,
+  sessions: new Map<string, Session>(),
+  expired: [] as string[],
+  release: vi.fn(async () => undefined),
+  stripeDown: false,
+}));
+
+vi.mock("@/lib/auth/admin", () => ({ requireAdmin: async () => null, adminCanSeeCost: async () => true }));
+vi.mock("@/lib/ecommerce/order-stock", () => ({ deductStockWhenSold: async () => null }));
+vi.mock("@/lib/staff-orders/result-status-guard", () => ({ whyStatusChangeRefused: async () => null }));
+vi.mock("@/lib/staff-orders/points", () => ({ releaseCancelledOrderPoints: h.release }));
+vi.mock("@/lib/stripe/client", () => ({
+  getStripe: () => ({
+    checkout: {
+      sessions: {
+        retrieve: async (id: string) => {
+          if (h.stripeDown) throw new Error("stripe down");
+          return h.sessions.get(id) ?? { id, status: "expired" };
+        },
+        expire: async (id: string) => {
+          h.expired.push(id);
+          h.sessions.get(id)!.status = "expired";
+        },
+      },
+    },
+  }),
+}));
+vi.mock("@/lib/supabase/server", async () => {
+  const { fakeSupabaseAdmin } = await import("@/lib/supabase/__tests__/fake-admin");
+  return { supabaseAdmin: () => fakeSupabaseAdmin(h.db) };
+});
+
+const { PATCH } = await import("@/app/api/shop/orders/[id]/route");
+
+const ctx = { params: Promise.resolve({ id: "o1" }) };
+const cancel = () =>
+  PATCH(new Request("https://x.test/api/shop/orders/o1", { method: "PATCH", body: JSON.stringify({ status: "cancelled" }) }), ctx);
+const order = () => h.db.orders[0];
+
+beforeEach(() => {
+  h.sessions = new Map([["cs_1", { id: "cs_1", status: "open" }]]);
+  h.expired = [];
+  h.stripeDown = false;
+  h.release.mockClear();
+  h.db = {
+    orders: [{ id: "o1", status: "pending", paid_at: null, stripe_session_id: "cs_1", points_spent: 1000, total: 386 }],
+    order_payment_links: [{ order_id: "o1", token: "t", expires_at: "2099-01-01T00:00:00Z" }],
+  };
+});
+
+describe("a status change to cancelled on an unpaid Order", () => {
+  it("closes its open Checkout before it cancels and returns the points", async () => {
+    const res = await cancel();
+    expect(res.status).toBe(200);
+    expect(h.expired).toEqual(["cs_1"]);
+    expect(order().status).toBe("cancelled");
+    expect(h.release).toHaveBeenCalledTimes(1);
+  });
+
+  it("refuses, and changes nothing, when the Checkout was just paid", async () => {
+    h.sessions.get("cs_1")!.status = "complete";
+    const res = await cancel();
+    expect(res.status).toBe(409);
+    expect(order().status).toBe("pending");
+    expect(h.release).not.toHaveBeenCalled();
+  });
+
+  it("refuses, and changes nothing, when Stripe can't be reached", async () => {
+    h.stripeDown = true;
+    const res = await cancel();
+    expect(res.status).toBe(502);
+    expect(order().status).toBe("pending");
+    expect(h.release).not.toHaveBeenCalled();
+  });
+});
