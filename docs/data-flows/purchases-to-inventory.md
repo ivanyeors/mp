@@ -327,8 +327,12 @@ moves from a status that is not sold to one that is (`confirmed`,
 Order already sold before the change is not deducted again. It runs from:
 
 - `PATCH /api/shop/orders/[id]`, the Order page's status change;
-- `updateOrderStatus` and `fulfillOrder` in `app/[lang]/settings/orders/actions.ts`;
-- `markOrderShipped`, when an Order nobody confirmed is shipped.
+- `markOrderShipped` (Mark as shipped, and the courier's shipped event), when
+  an Order nobody confirmed is shipped.
+
+Both first ask `whyStatusChangeRefused`
+(`lib/staff-orders/result-status-guard.ts`), so an unpaid in-person Order is
+never moved to a sold status by hand.
 
 A failure flags the Order, as above.
 

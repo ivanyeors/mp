@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { sendShippingEmail } from "@/lib/email";
+import { whyStatusChangeRefused } from "@/lib/staff-orders/result-status-guard";
 import { deductStockWhenSold } from "./order-stock";
 
 export interface MarkShippedInput {
@@ -25,6 +26,10 @@ export async function markOrderShipped(
   if (input.trackingUrl) update.tracking_url = input.trackingUrl;
 
   const { data: before } = await admin.from("orders").select("status").eq("id", orderId).maybeSingle();
+  const refused = await whyStatusChangeRefused(admin, orderId, before?.status, "shipped").catch((err: unknown) =>
+    err instanceof Error ? err.message : "Could not check the order's customisation",
+  );
+  if (refused) return { ok: false, status: 409, error: refused };
   const { data, error } = await admin.from("orders").update(update).eq("id", orderId).select("*").single();
   if (error || !data) {
     const notFound = !data || /not found|no rows/i.test(error?.message ?? "");

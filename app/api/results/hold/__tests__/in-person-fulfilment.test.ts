@@ -39,7 +39,12 @@ vi.mock("@/lib/supabase/server", () => ({
             { id: "c-shopper-login", auth_user_id: "shopper-user" },
           ].filter((r) => filters.every((f) => f(r)));
         }
-        if (table === "result_bolster_filling_placements") return h.bolsterMix;
+        if (table === "result_bolster_filling_placements") {
+          const hit = h.bolsterMix.filter((r) => filters.every((f) => f(r)));
+          if (op === "delete") h.bolsterMix = h.bolsterMix.filter((r) => !hit.includes(r));
+          if (op === "insert") h.bolsterMix.push(...(Array.isArray(payload) ? payload : [payload]));
+          return hit;
+        }
         if (table !== "mp_config_responses") return [];
         if (op === "insert") {
           h.rows.set(payload.id as string, { ...payload });
@@ -271,6 +276,40 @@ describe("submitResult in person", () => {
     expect(saved).not.toBeInstanceOf(Response);
     expect(h.rows.get(COMPANION)?.shipping_address).toEqual(h.rows.get(ID)?.shipping_address);
     expect(h.rows.get(COMPANION)?.shipping_method).toBeNull();
+  });
+
+  it("pressing Pay again without re-sending the Mbolster's mix keeps the mix it saved, and its template", async () => {
+    h.rows.set(COMPANION, {
+      id: COMPANION,
+      status: "held",
+      paired_build_id: ID,
+      payment_intent_id: null,
+      filling_fingerprint: "fp-bolster",
+      filling_template_id: 12,
+    });
+    h.bolsterMix = [{ result_id: COMPANION, slot: 1, item_id: 9 }];
+    const input = InPersonSchema.parse({
+      ...base,
+      collectLocationId: STUDIO.id,
+      pairedBolster: { responseId: COMPANION, suggestedLength: "medium", preferenceLines: [{ item_id: 2, quantity: 1, category: "case" }] },
+    });
+    const saved = await submitResult(new Request("https://x.test/api/staff-orders/from-result"), input, "in_person", STUDIO);
+    expect(saved).not.toBeInstanceOf(Response);
+    expect(h.bolsterMix).toEqual([{ result_id: COMPANION, slot: 1, item_id: 9 }]);
+    expect(h.rows.get(COMPANION)).toMatchObject({ filling_fingerprint: "fp-bolster", filling_template_id: 12 });
+  });
+
+  it("the guest hold still replaces the Mbolster's saved mix as before", async () => {
+    h.rows.set(COMPANION, { id: COMPANION, status: "held", paired_build_id: ID, payment_intent_id: null });
+    h.bolsterMix = [{ result_id: COMPANION, slot: 1, item_id: 9 }];
+    const input = HoldSchema.parse({
+      ...base,
+      ...SHIP,
+      pairedBolster: { responseId: COMPANION, suggestedLength: "medium", preferenceLines: [{ item_id: 2, quantity: 1, category: "case" }] },
+    });
+    const saved = await submitResult(new Request("https://x.test/api/results/hold"), input, "hold");
+    expect(saved).not.toBeInstanceOf(Response);
+    expect(h.bolsterMix).toEqual([]);
   });
 
   it("Ship cannot use the self-collect shipping option: Self-collect is its own choice", async () => {

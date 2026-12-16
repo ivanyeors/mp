@@ -137,6 +137,7 @@ const { loadPayLinkForOrder } = await import("@/lib/staff-orders/link");
 const { POST: webhook } = await import("@/app/api/stripe/webhook/route");
 const { supabaseAdmin } = await import("@/lib/supabase/server");
 const { PATCH: patchOrder } = await import("@/app/api/shop/orders/[id]/route");
+const { POST: fulfil } = await import("@/app/api/shop/orders/[id]/fulfill/route");
 
 const PILLOW = "a1a1a1a1-0000-4000-8000-000000000001";
 const BOLSTER = "b2b2b2b2-0000-4000-8000-000000000002";
@@ -700,6 +701,11 @@ const setStatus = (orderId: string, status: string) =>
     { params: Promise.resolve({ id: orderId }) },
   );
 
+const shipOrder = (orderId: string) =>
+  fulfil(new Request(`https://x.test/api/shop/orders/${orderId}/fulfill`, { method: "POST", body: "{}" }), {
+    params: Promise.resolve({ id: orderId }),
+  });
+
 const cancelLikeTheDatabase = (orderId: string) => {
   orderOf(orderId).status = "cancelled";
   for (const r of h.db.mp_config_responses) {
@@ -751,6 +757,33 @@ describe("a manual status change on an in-person Order", () => {
     const made = await make();
     cancelLikeTheDatabase(made.orderId);
     expect((await setStatus(made.orderId, "pending")).status).toBe(409);
+  });
+
+  it("cannot re-open a cancelled Order whose customisation was deleted", async () => {
+    seed([pillowResult()]);
+    const made = await make();
+    cancelLikeTheDatabase(made.orderId);
+    h.db.mp_config_responses = [];
+    expect((await setStatus(made.orderId, "pending")).status).toBe(409);
+  });
+
+  it("Mark as shipped cannot ship an unpaid Order", async () => {
+    seed([pillowResult()]);
+    const made = await make();
+    const res = await shipOrder(made.orderId);
+    expect(res.status).toBe(409);
+    expect(orderOf(made.orderId).status).toBe("pending");
+    expect(h.db.inventory_transactions).toEqual([]);
+    await markPaid(made.orderId);
+    expect(result(PILLOW).status).toBe("captured");
+  });
+
+  it("Mark as shipped ships a paid in-person Order", async () => {
+    seed([pillowResult()]);
+    const made = await make();
+    await markPaid(made.orderId);
+    expect((await shipOrder(made.orderId)).status).toBe(200);
+    expect(orderOf(made.orderId).status).toBe("shipped");
   });
 
   it("a paid in-person Order moves through fulfilment as any Order", async () => {

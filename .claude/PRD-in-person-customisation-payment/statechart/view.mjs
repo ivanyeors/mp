@@ -1,7 +1,7 @@
 export const title = "In-person customisation: Pay / Pay in-store against the card hold";
 
 const orderWord = (s) =>
-  ({ pending: "Order unpaid", paid: "Order paid", cancelled: "Order cancelled", deleted: "Order removed", confirmedUnpaid: "Order set confirmed by hand, unpaid" })[s] ?? null;
+  ({ pending: "Order unpaid", paid: "Order paid", cancelled: "Order cancelled", deleted: "Order removed", confirmedUnpaid: "Order set confirmed by hand, unpaid", shippedUnpaid: "Order marked shipped, unpaid" })[s] ?? null;
 
 export const state = (v) => {
   const card = v.hold ? "card held" : v.quoted ? "card hold started" : null;
@@ -32,6 +32,7 @@ const STEPS = {
   ResultSettled: "the payment settles the customisation",
   OrderCancelled: "the Order is cancelled or its link expires",
   StaffSetsConfirmed: "Staff set the unpaid Order to confirmed by hand",
+  StaffMarksShipped: "Staff press Mark as shipped on the unpaid Order",
   StaffReopens: "Staff re-open the cancelled Order",
   Done: "nothing more happens",
 };

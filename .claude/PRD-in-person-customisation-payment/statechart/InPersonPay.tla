@@ -107,6 +107,14 @@ StaffSetsConfirmed(o) ==
   /\ ord' = [ord EXCEPT ![o] = "confirmedUnpaid"] /\ stock' = stock + 1
   /\ UNCHANGED <<r, hold, quoted, rOrder, shown, req, settles>>
 
+\* Mark as shipped (markOrderShipped, lib/ecommerce/fulfilment.ts, via the fulfill route) on an
+\* unpaid Order: shipped, stock taken, no paid_at. It asks the same guard, which refuses it.
+StaffMarksShipped(o) ==
+  /\ ord[o] = "pending"
+  /\ ~StatusGuard
+  /\ ord' = [ord EXCEPT ![o] = "shippedUnpaid"] /\ stock' = stock + 1
+  /\ UNCHANGED <<r, hold, quoted, rOrder, shown, req, settles>>
+
 \* PATCH /api/shop/orders/[id] status pending on a cancelled Order.
 \* result-status-guard.ts allows it only while the Result still points at this Order.
 StaffReopens(o) ==
@@ -135,7 +143,7 @@ Done ==
 Next ==
   \/ \E o \in Orders : StaffPressesPay(o) \/ OrderMade(o) \/ ResultClaimed(o) \/ OrderRechecked(o)
                        \/ CustomerPaysLink(o) \/ StaffMarksPaid(o) \/ ResultSettled(o) \/ OrderCancelled(o)
-                       \/ StaffSetsConfirmed(o) \/ StaffReopens(o)
+                       \/ StaffSetsConfirmed(o) \/ StaffMarksShipped(o) \/ StaffReopens(o)
   \/ CardHoldStarted \/ CardHoldAttached \/ CustomerAccepts
   \/ Done
 

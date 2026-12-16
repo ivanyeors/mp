@@ -3,7 +3,7 @@
 TLA+ model of a Staff-device customisation paid at the counter (ADR 0066)
 against the card-hold path it replaces, with two racing Pay presses, link
 payment, Mark as paid, cancel or expiry, and the manual status change and
-re-open on the Order page.
+re-open on the Order page and Mark as shipped on an unpaid Order.
 
 - `InPersonPay.tla`: the model; each action names the code it stands for.
 - `Fixed.cfg` and `report.md`, `chart.mmd`: the code as built. Every rule holds.

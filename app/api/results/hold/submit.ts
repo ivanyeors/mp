@@ -345,11 +345,15 @@ export async function submitResult(
   }
 
   const paired = input.pairedBolster ?? null;
-  let companionPrior: { status: string | null } | null = null;
+  let companionPrior: {
+    status: string | null;
+    filling_fingerprint: string | null;
+    filling_template_id: number | null;
+  } | null = null;
   if (paired) {
     const { data, error } = await admin
       .from("mp_config_responses")
-      .select("status, paired_build_id, payment_intent_id")
+      .select("status, paired_build_id, payment_intent_id, filling_fingerprint, filling_template_id")
       .eq("id", paired.responseId)
       .maybeSingle();
     if (error) return NextResponse.json({ error: error.message }, { status: 500 });
@@ -755,7 +759,10 @@ export async function submitResult(
       assisted?.filling_template_id != null ||
       (await savedMix(productType === "bolster" ? "result_bolster_filling_placements" : "result_filling_placements", input.responseId));
     const companionHasMix =
-      !paired || companionSnapshot != null || (await savedMix("result_bolster_filling_placements", paired.responseId));
+      !paired ||
+      companionSnapshot != null ||
+      companionPrior?.filling_template_id != null ||
+      (await savedMix("result_bolster_filling_placements", paired.responseId));
     if (!anchorHasMix || !companionHasMix) {
       return NextResponse.json({ error: "Lay out the fillings before paying." }, { status: 400 });
     }
@@ -1006,6 +1013,7 @@ export async function submitResult(
   }
 
   if (paired && companion?.ok) {
+    const keepsCompanionMix = mode === "in_person" && !companionSnapshot;
     const companionRow = {
       ...row,
       id: paired.responseId,
@@ -1035,8 +1043,16 @@ export async function submitResult(
         }),
       ),
       recommendation_record: paired.recommendationRecord ?? null,
-      filling_fingerprint: companionSnapshot?.fingerprint ?? null,
-      filling_template_id: companionSnapshot?.fillingTemplateId ?? null,
+      filling_fingerprint: companionSnapshot
+        ? companionSnapshot.fingerprint
+        : keepsCompanionMix
+          ? (companionPrior?.filling_fingerprint ?? null)
+          : null,
+      filling_template_id: companionSnapshot
+        ? companionSnapshot.fillingTemplateId
+        : keepsCompanionMix
+          ? (companionPrior?.filling_template_id ?? null)
+          : null,
       paired_build_id: resultId,
     };
     const companionWrite = companionPrior
@@ -1058,10 +1074,9 @@ export async function submitResult(
         { status: 409 },
       );
     }
-    const { error: snapDelErr } = await admin
-      .from("result_bolster_filling_placements")
-      .delete()
-      .eq("result_id", paired.responseId);
+    const { error: snapDelErr } = keepsCompanionMix
+      ? { error: null }
+      : await admin.from("result_bolster_filling_placements").delete().eq("result_id", paired.responseId);
     if (snapDelErr) return NextResponse.json({ error: snapDelErr.message }, { status: 500 });
     if (companionSnapshot) {
       const { error: snapInsErr } = await admin

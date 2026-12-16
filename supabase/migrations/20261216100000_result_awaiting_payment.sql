@@ -70,3 +70,4 @@ for each row execute function public.reopen_results_of_unpaid_order();
 -- marked delivered from the Order page when collected.
 alter table orders
   add column if not exists hand_over_on_payment boolean not null default false;
+grant select (hand_over_on_payment) on public.orders to authenticated;

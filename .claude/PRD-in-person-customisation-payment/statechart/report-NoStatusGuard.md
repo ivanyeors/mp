@@ -1,6 +1,6 @@
 # InPersonPay
 
-TLC reached 1,383 states, more than the chart budget of 500, so the chart draws only the bug paths: 9 states and 11 arrows.
+TLC reached 2,131 states, more than the chart budget of 500, so the chart draws only the bug paths: 9 states and 11 arrows.
 
 ## CancelledFreesResult breaks
 The shortest path has 5 steps:

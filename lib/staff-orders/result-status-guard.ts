@@ -33,7 +33,7 @@ export async function whyStatusChangeRefused(
   if (error) throw new Error(error.message);
   const rows = (results ?? []) as Array<{ order_id: string | null }>;
 
-  if (rows.some((r) => r.order_id !== orderId)) {
+  if (rows.length !== new Set(resultIds).size || rows.some((r) => r.order_id !== orderId)) {
     return "This order's customisation has moved on since it was cancelled, so the order can't be re-opened.";
   }
   return null;
