@@ -137,3 +137,37 @@ describe("POST /api/results/[id]/finish — who counts as Staff", () => {
     expect(h.loadAssignedBuild).not.toHaveBeenCalled();
   });
 });
+
+describe("GET /api/results/[id] — Reference photos go to the Result's owner only", () => {
+  const photo = { id: "p1", signedUrl: "https://signed/p1?token=t" };
+
+  beforeEach(async () => {
+    const { listConfigUploads } = await import("@/lib/config-upload");
+    vi.mocked(listConfigUploads).mockResolvedValue([photo] as never);
+    h.rows.set(ID, {
+      id: ID,
+      status: "held",
+      access_token: TOKEN,
+      customer_id: null,
+      customer_email: "owner@x.test",
+    });
+  });
+
+  it("refuses a visitor who holds the Result id but not its link, and signs nothing", async () => {
+    const { listConfigUploads } = await import("@/lib/config-upload");
+    const wrong = "22222222-2222-4222-8222-222222222222";
+
+    for (const query of ["", `?token=${wrong}`]) {
+      const res = await GET(new Request(`https://x.test/api/results/${ID}${query}`), params);
+      expect(res.status).toBe(403);
+      expect(await res.text()).not.toContain("signed");
+    }
+    expect(listConfigUploads).not.toHaveBeenCalled();
+  });
+
+  it("gives the owner the signed links", async () => {
+    const res = await GET(new Request(`https://x.test/api/results/${ID}?token=${TOKEN}`), params);
+    expect(res.status).toBe(200);
+    expect((await res.json()).result.referenceImages).toEqual([photo]);
+  });
+});

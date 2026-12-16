@@ -5,7 +5,7 @@ export type ConfigUpload = {
   id: string;
   sessionId: string;
   storagePath: string;
-  hostedUrl: string;
+  signedUrl: string;
   mimeType: string;
   byteSize: number;
   width: number | null;
