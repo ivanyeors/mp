@@ -754,15 +754,25 @@ export async function POST(req: Request) {
     input.token && secretMatches(assisted?.access_token ?? undefined, input.token) ? input.token : randomUUID();
   const resultId = input.responseId ?? randomUUID();
 
-  const user = await getAuthUser();
+  const typedCustomer = {
+    email: input.email,
+    name: typeof input.measurements?.name === "string" ? input.measurements.name : null,
+    phone: phoneNormalized,
+  };
+  const onStaffDevice = (await getAdminContext()) !== null;
   let customerId: string | null = null;
-  if (user) {
-    const { data: customer } = await admin
-      .from("customers")
-      .select("id")
-      .eq("auth_user_id", user.id)
-      .maybeSingle();
-    customerId = customer?.id ?? null;
+  if (onStaffDevice) {
+    customerId = await customerForCustomisation(admin, typedCustomer, input.marketingEmail === true);
+  } else {
+    const user = await getAuthUser();
+    if (user) {
+      const { data: customer } = await admin
+        .from("customers")
+        .select("id")
+        .eq("auth_user_id", user.id)
+        .maybeSingle();
+      customerId = customer?.id ?? null;
+    }
   }
 
   const preferenceLines = input.preferenceLines.map((l) => ({
@@ -1049,15 +1059,9 @@ export async function POST(req: Request) {
     }
   }
 
-  await customerForCustomisation(
-    admin,
-    {
-      email: input.email,
-      name: typeof input.measurements?.name === "string" ? input.measurements.name : null,
-      phone: phoneNormalized,
-    },
-    input.marketingEmail === true,
-  );
+  if (!onStaffDevice) {
+    await customerForCustomisation(admin, typedCustomer, input.marketingEmail === true);
+  }
 
   if (!input.deferred) {
     await stitchShopperVisitor(admin, req, { email: input.email, customerId });

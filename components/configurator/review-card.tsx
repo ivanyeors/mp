@@ -76,3 +76,16 @@ export function ReviewNote({
     </aside>
   );
 }
+
+export function BuyerEmailNote({ email }: { email: string }) {
+  const typed = email.trim();
+  return (
+    <aside className="space-y-1 rounded-lg border-2 border-primary/40 p-3" data-typography-scope="app">
+      <h3 className="text-sm text-muted-foreground">This order goes to</h3>
+      <p className="break-all text-lg font-semibold">{typed || "No email typed yet"}</p>
+      <p className="text-sm text-muted-foreground">
+        The order, its history and its points go to this email. Ask the customer to check it before paying.
+      </p>
+    </aside>
+  );
+}
