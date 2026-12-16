@@ -51,7 +51,7 @@ describe("customerForCustomisation", () => {
     expect(db.customer_consent_events).toEqual([]);
   });
 
-  it("an email that matches a Customer creates nobody, and changes nothing on them", async () => {
+  it("an email that matches a Customer creates nobody, keeps their name, and fills their empty mobile", async () => {
     const id = await customerForCustomisation(
       client(),
       { email: "BOUGHT@x.test", name: "Anna (his mother)", phone: "+6598765432" },
@@ -60,7 +60,21 @@ describe("customerForCustomisation", () => {
     );
     expect(id).toBe("c-bought");
     expect(db.customers).toHaveLength(2);
-    expect(customer("bought@x.test")).toMatchObject({ first_name: "Jorge", phone: null });
+    expect(customer("bought@x.test")).toMatchObject({ first_name: "Jorge", phone: "+6598765432" });
+  });
+
+  it("the first question makes the Customer with no mobile, and the contact step then fills it", async () => {
+    await customerForCustomisation(client(), { email: "ada@x.test", name: "Ada" }, false, findOrCreate);
+    expect(customer("ada@x.test")?.phone ?? null).toBeNull();
+    await customerForCustomisation(client(), { email: "ada@x.test", name: "Ada", phone: "+6591234567" }, false, findOrCreate);
+    expect(db.customers).toHaveLength(3);
+    expect(customer("ada@x.test")).toMatchObject({ phone: "+6591234567" });
+  });
+
+  it("never replaces a mobile the Customer already has", async () => {
+    customer("bought@x.test")!.phone = "+6581112222";
+    await customerForCustomisation(client(), { email: "bought@x.test", phone: "+6598765432" }, false, findOrCreate);
+    expect(customer("bought@x.test")).toMatchObject({ phone: "+6581112222" });
   });
 
   it("ticked: subscribes someone nobody has asked, as customisation", async () => {
