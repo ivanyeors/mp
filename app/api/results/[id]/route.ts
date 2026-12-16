@@ -12,7 +12,7 @@ import { pickPartner } from "@/lib/results/paired-build";
 import { resultShippingAndTax } from "@/lib/results/shipping";
 import { discountRowOf, resultCouponPricing } from "@/lib/results/discount";
 import { collectLocationOf } from "@/lib/shipping/self-collect";
-import { authorizeResultAccess } from "@/lib/results/access";
+import { authorizeResultAccess, signedInWithResultEmail } from "@/lib/results/access";
 import { needsCustomerFinish } from "@/lib/results/needs-customer-finish";
 import { derivePackList } from "@/lib/spatial-fillings";
 import { listConfigUploads } from "@/lib/config-upload";
@@ -333,7 +333,9 @@ export async function GET(
   delete (publicRow as { source?: string | null }).source;
   delete (publicRow as { measured_by_type?: string | null }).measured_by_type;
   delete (publicRow as { coupon_terms?: unknown }).coupon_terms;
-  const referenceImages = await listConfigUploads(id).catch(() => []); // ponytail: tolerate empty/error
+  const referenceImages = (await signedInWithResultEmail(row))
+    ? await listConfigUploads(id).catch(() => []) // ponytail: tolerate empty/error
+    : [];
   return NextResponse.json({
     result: { ...publicRow, needs_finish, collect_at, build, referenceImages, paired },
   });
