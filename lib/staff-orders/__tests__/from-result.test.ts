@@ -17,17 +17,43 @@ const h = vi.hoisted(() => ({
   referral: vi.fn(),
   labels: vi.fn(),
   findOrCreate: vi.fn(),
+  broken: null as null | ((table: string, op: "read" | "update", patch?: Record<string, unknown>) => boolean),
 }));
 
 vi.mock("@/lib/supabase/server", async () => {
   const { staffOrderAdmin } = await import("./harness");
+  const failing = (): Record<string, unknown> => {
+    const q: Record<string, unknown> = {};
+    for (const m of ["select", "eq", "neq", "is", "in", "order", "limit"]) q[m] = () => q;
+    q.maybeSingle = async () => ({ data: null, error: { message: "connection reset" } });
+    q.single = q.maybeSingle;
+    q.then = (resolve: (v: unknown) => unknown) => Promise.resolve({ data: null, error: { message: "connection reset" } }).then(resolve);
+    return q;
+  };
   return {
-    supabaseAdmin: () => ({
-      ...staffOrderAdmin(h.db as FakeDb),
-      rpc: async () => ({ data: false, error: null }),
-    }),
+    supabaseAdmin: () => {
+      const base = staffOrderAdmin(h.db as FakeDb) as unknown as { from: (t: string) => Record<string, (...a: unknown[]) => unknown> };
+      return {
+        ...base,
+        rpc: async () => ({ data: false, error: null }),
+        from(table: string) {
+          const q = base.from(table);
+          const select = q.select.bind(q);
+          const update = q.update.bind(q);
+          q.select = (...a: unknown[]) => (h.broken?.(table, "read") ? failing() : select(...a));
+          q.update = (patch: unknown) =>
+            h.broken?.(table, "update", patch as Record<string, unknown>) ? failing() : update(patch);
+          return q;
+        },
+      };
+    },
   };
 });
+vi.mock("@/lib/auth/admin", () => ({
+  requireAdmin: async () => null,
+  adminCanSeeCost: async () => false,
+  getAdminContext: async () => ({ userId: STAFF_ID, email: "staff@mpillow.test" }),
+}));
 vi.mock("@/lib/stripe/client", () => ({
   getStripe: () => ({
     webhooks: { constructEvent: () => h.event },
@@ -110,12 +136,14 @@ const { checkoutAmounts } = await import("@/lib/staff-orders/checkout");
 const { loadPayLinkForOrder } = await import("@/lib/staff-orders/link");
 const { POST: webhook } = await import("@/app/api/stripe/webhook/route");
 const { supabaseAdmin } = await import("@/lib/supabase/server");
+const { PATCH: patchOrder } = await import("@/app/api/shop/orders/[id]/route");
 
 const PILLOW = "a1a1a1a1-0000-4000-8000-000000000001";
 const BOLSTER = "b2b2b2b2-0000-4000-8000-000000000002";
 const COMPANION = "c3c3c3c3-0000-4000-8000-000000000003";
 const BUYER = "d4d4d4d4-0000-4000-8000-000000000004";
-const STAFF = { userId: "staff-user", email: "staff@mpillow.test" };
+const STAFF_ID = "staff-user";
+const STAFF = { userId: STAFF_ID, email: "staff@mpillow.test" };
 
 const ITEMS = [
   { id: 11, name: "Waterproof Inner", subtype: null, category: "pillow_protector", price_family: null },
@@ -251,6 +279,7 @@ async function stripeCharges(orderId: string): Promise<number> {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  h.broken = null;
   process.env.STRIPE_WEBHOOK_SECRET = "whsec";
   h.coupon.mockResolvedValue(true);
   h.stats.mockResolvedValue(undefined);
@@ -662,5 +691,130 @@ describe("one settlement only", () => {
     const { settleResultOrder } = await import("@/lib/staff-orders/result-settlement");
     expect(await settleResultOrder(supabaseAdmin() as never, made.orderId)).toMatchObject({ settled: false });
     expect(result(PILLOW).status).toBe("awaiting_payment");
+  });
+});
+
+const setStatus = (orderId: string, status: string) =>
+  patchOrder(
+    new Request(`https://x.test/api/shop/orders/${orderId}`, { method: "PATCH", body: JSON.stringify({ status }) }),
+    { params: Promise.resolve({ id: orderId }) },
+  );
+
+const cancelLikeTheDatabase = (orderId: string) => {
+  orderOf(orderId).status = "cancelled";
+  for (const r of h.db.mp_config_responses) {
+    if (r.order_id === orderId && r.status === "awaiting_payment") Object.assign(r, { status: "held", order_id: null, final_amount: null });
+  }
+};
+
+describe("a manual status change on an in-person Order", () => {
+  it.each(["confirmed", "processing", "delivered"])("cannot move an unpaid Order to %s: it is paid by link or Mark as paid", async (to) => {
+    seed([pillowResult()]);
+    const made = await make();
+    const res = await setStatus(made.orderId, to);
+    expect(res.status).toBe(409);
+    expect(orderOf(made.orderId).status).toBe("pending");
+    expect(h.db.inventory_transactions).toEqual([]);
+    expect(result(PILLOW).status).toBe("awaiting_payment");
+    await markPaid(made.orderId);
+    expect(result(PILLOW).status).toBe("captured");
+  });
+
+  it("cannot confirm an unpaid Order by hand even before it has taken its customisation", async () => {
+    seed([pillowResult()]);
+    const made = await make();
+    Object.assign(result(PILLOW), { status: "held", order_id: null });
+    expect((await setStatus(made.orderId, "confirmed")).status).toBe(409);
+    expect(h.db.inventory_transactions).toEqual([]);
+  });
+
+  it("can still cancel an unpaid Order", async () => {
+    seed([pillowResult()]);
+    const made = await make();
+    expect((await setStatus(made.orderId, "cancelled")).status).toBe(200);
+    expect(orderOf(made.orderId).status).toBe("cancelled");
+  });
+
+  it("cannot re-open a cancelled Order once its customisation has a new Order", async () => {
+    seed([pillowResult()]);
+    const first = await make();
+    cancelLikeTheDatabase(first.orderId);
+    const second = await make();
+    const res = await setStatus(first.orderId, "pending");
+    expect(res.status).toBe(409);
+    expect(orderOf(first.orderId).status).toBe("cancelled");
+    expect(result(PILLOW).order_id).toBe(second.orderId);
+  });
+
+  it("cannot re-open a cancelled Order whose customisation was freed", async () => {
+    seed([pillowResult()]);
+    const made = await make();
+    cancelLikeTheDatabase(made.orderId);
+    expect((await setStatus(made.orderId, "pending")).status).toBe(409);
+  });
+
+  it("a paid in-person Order moves through fulfilment as any Order", async () => {
+    seed([pillowResult()]);
+    const made = await make();
+    await markPaid(made.orderId);
+    expect((await setStatus(made.orderId, "shipped")).status).toBe(200);
+    expect(orderOf(made.orderId).status).toBe("shipped");
+  });
+
+  it("an Order with no customisation is unchanged", async () => {
+    seed([]);
+    h.db.orders.push({ id: "shop-1", status: "pending", order_number: "1001", total: 30 });
+    expect((await setStatus("shop-1", "confirmed")).status).toBe(200);
+    expect(orderOf("shop-1").status).toBe("confirmed");
+  });
+});
+
+describe("settlement that goes wrong is flagged, never retried into a lost count", () => {
+  it("the webhook flags the Order and still counts the Discount code and confirms the payment when the customisation can't be settled", async () => {
+    seed([pillowResult()]);
+    const made = await make();
+    h.broken = (table, op) => table === "mp_config_responses" && op === "read";
+    await payByLink(made.orderId);
+    h.broken = null;
+    const order = orderOf(made.orderId);
+    expect(order.needs_attention).toBe(true);
+    expect(h.db.order_timeline.some((t) => t.event_type === "result_not_captured")).toBe(true);
+    expect(h.db.order_timeline.some((t) => t.event_type === "payment_confirmed")).toBe(true);
+    expect(h.coupon).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(settlements)("by %s, a hand-over that can't be recorded is flagged and not reported handed over", async (_how, settle) => {
+    seed([pillowResult(SELF_COLLECT)]);
+    const made = await make();
+    h.broken = (table, op, patch) => table === "orders" && op === "update" && patch?.status === "delivered";
+    await settle(made.orderId);
+    h.broken = null;
+    const order = orderOf(made.orderId);
+    expect(order.status).toBe("confirmed");
+    expect(order.needs_attention).toBe(true);
+    expect(h.db.order_timeline.some((t) => t.event_type === "handover_not_recorded")).toBe(true);
+    expect(h.labels).toHaveBeenCalledWith(expect.anything(), made.orderId);
+    expect(h.commissions).not.toHaveBeenCalled();
+  });
+});
+
+describe("a Paired build is handed over only if stock covers both builds together", () => {
+  it("2 fillings on hand, the Mpillow needs 2 and the Mbolster 1: not handed over", async () => {
+    seed([
+      pillowResult({ ...SELF_COLLECT, paired_build_id: PILLOW }),
+      bolsterResult(COMPANION, { ...SELF_COLLECT, paired_build_id: PILLOW }),
+    ]);
+    h.db.inventory_balances = ITEMS.map((i) => ({ item_id: i.id, on_hand: i.id === 55 ? 2 : 50 }));
+    const made = await make();
+    expect(made.handOverOnPayment).toBe(false);
+  });
+
+  it("3 on hand covers both: handed over", async () => {
+    seed([
+      pillowResult({ ...SELF_COLLECT, paired_build_id: PILLOW }),
+      bolsterResult(COMPANION, { ...SELF_COLLECT, paired_build_id: PILLOW }),
+    ]);
+    h.db.inventory_balances = ITEMS.map((i) => ({ item_id: i.id, on_hand: i.id === 55 ? 3 : 50 }));
+    expect((await make()).handOverOnPayment).toBe(true);
   });
 });

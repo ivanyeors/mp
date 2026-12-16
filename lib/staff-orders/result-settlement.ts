@@ -85,18 +85,27 @@ export async function settleResultOrder(
 
   const warnings: string[] = [];
   const handedAt = order.paid_at;
-  const handover = order.hand_over_on_payment === true;
+  let handover = order.hand_over_on_payment === true;
   const buildItems = ((itemRows ?? []) as SettledItem[]).filter(
     (i) => i.kind !== "service" && isResultOrderBuildSnapshot(i.customization_snapshot),
   );
 
   if (handover) {
-    const { error } = await admin
+    const { data: delivered, error } = await admin
       .from("orders")
       .update({ status: "delivered", delivered_at: handedAt })
       .eq("id", orderId)
-      .eq("status", "confirmed");
-    if (error) warnings.push(`Paid, but not marked handed over: ${error.message}`);
+      .eq("status", "confirmed")
+      .select("id");
+    if (error || !delivered?.length) {
+      handover = false;
+      const detail = `Paid, but not marked handed over: ${error?.message ?? "the order was not confirmed"}`;
+      warnings.push(detail);
+      await admin.from("orders").update({ needs_attention: true }).eq("id", orderId);
+      await addOrderTimelineEvent(orderId, "handover_not_recorded", detail, {}).catch((err) =>
+        console.error(`[result-order] Could not note the missed handover on ${orderId}:`, err),
+      );
+    }
   }
 
   if (anchor.partner_id) {

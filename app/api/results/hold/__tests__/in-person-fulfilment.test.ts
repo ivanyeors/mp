@@ -15,6 +15,8 @@ const h = vi.hoisted(() => ({
   adminCtx: null as { memberId: string } | null,
   loseRace: false,
   shippingRow: { slug: "standard" } as Record<string, unknown>,
+  createOrder: vi.fn(),
+  bolsterMix: [] as Array<Record<string, unknown>>,
 }));
 
 vi.mock("@/lib/supabase/server", () => ({
@@ -37,6 +39,7 @@ vi.mock("@/lib/supabase/server", () => ({
             { id: "c-shopper-login", auth_user_id: "shopper-user" },
           ].filter((r) => filters.every((f) => f(r)));
         }
+        if (table === "result_bolster_filling_placements") return h.bolsterMix;
         if (table !== "mp_config_responses") return [];
         if (op === "insert") {
           h.rows.set(payload.id as string, { ...payload });
@@ -83,7 +86,14 @@ vi.mock("@/lib/supabase/server", () => ({
 vi.mock("@/lib/auth/user", () => ({ getAuthUser: h.getAuthUser }));
 vi.mock("@/lib/auth/admin", () => ({
   requireAnyAdmin: h.requireAnyAdmin,
-  getAdminContext: vi.fn(async () => h.adminCtx),
+  requireAdmin: vi.fn(async () => null),
+  getAdminContext: vi.fn(async () => (h.adminCtx ? { ...h.adminCtx, userId: "staff-user", email: "staff@mpillow.test" } : null)),
+}));
+vi.mock("@/lib/auth/audit", () => ({ recordAdminAction: vi.fn() }));
+vi.mock("@/lib/staff-orders/from-result", () => ({ createOrderFromResult: h.createOrder }));
+vi.mock("@/lib/staff-orders/send", () => ({ sendPaymentRequest: vi.fn() }));
+vi.mock("@/lib/locations", () => ({
+  getLocation: vi.fn(async () => ({ id: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee", name: "Mpillow Studio", type: "own", address: "1 Studio Rd", postalCode: "111111" })),
 }));
 vi.mock("@/lib/staff/working-as", () => ({ actingProfile: vi.fn(async () => ({ id: "profile-1" })) }));
 vi.mock("@/lib/authorization-hold", () => ({ createHoldCheckout: h.createHoldCheckout }));
@@ -145,6 +155,7 @@ vi.mock("@/lib/rules-engine", () => ({
 
 vi.mock("@/lib/crm/customisation-customer", () => ({ customerForCustomisation: h.customerForCustomisation }));
 const { InPersonSchema, HoldSchema, submitResult } = await import("@/app/api/results/hold/submit");
+const { POST: payInPerson } = await import("@/app/api/staff-orders/from-result/route");
 
 const ID = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const COMPANION = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
@@ -175,7 +186,21 @@ beforeEach(() => {
   resetRateLimits();
   vi.clearAllMocks();
   h.rows.clear();
-  h.rows.set(ID, { id: ID, status: null, source: "online_purchase", customer_id: null, customer_email: null, payment_intent_id: null, order_id: null, paired_build_id: null });
+  h.rows.set(ID, {
+    id: ID,
+    status: null,
+    source: "online_purchase",
+    attribution_source: null,
+    customer_id: null,
+    customer_email: null,
+    payment_intent_id: null,
+    order_id: null,
+    paired_build_id: null,
+    filling_template_id: 7,
+  });
+  h.total = 200;
+  h.bolsterMix = [];
+  h.createOrder.mockResolvedValue({ ok: false, status: 500, error: "not under test" });
   h.adminCtx = { memberId: "m-1" };
   h.getAuthUser.mockResolvedValue({ id: "staff-user", email: "staff@mpillow.test" });
   h.requireAnyAdmin.mockResolvedValue(null);
@@ -235,6 +260,8 @@ describe("submitResult in person", () => {
   });
 
   it("a Paired build takes the one choice for both builds", async () => {
+    h.rows.set(COMPANION, { id: COMPANION, status: "held", paired_build_id: ID, payment_intent_id: null });
+    h.bolsterMix = [{ result_id: COMPANION, slot: 1, item_id: 9 }];
     const input = InPersonSchema.parse({
       ...base,
       collectLocationId: STUDIO.id,
@@ -254,5 +281,61 @@ describe("submitResult in person", () => {
     expect((saved as Response).status).toBe(400);
     expect(h.rows.get(ID)?.status).toBeNull();
     expect(h.customerForCustomisation).not.toHaveBeenCalled();
+  });
+});
+
+describe("POST /api/staff-orders/from-result refuses before anything is written", () => {
+  const pay = (extra: Record<string, unknown> = {}) =>
+    payInPerson(
+      new Request("https://x.test/api/staff-orders/from-result", {
+        method: "POST",
+        body: JSON.stringify({ ...base, collectLocationId: STUDIO.id, pay: "link", ...extra }),
+      }),
+    );
+  const untouched = () => {
+    expect(h.rows.get(ID)?.status).toBeNull();
+    expect(h.customerForCustomisation).not.toHaveBeenCalled();
+    expect(h.createOrder).not.toHaveBeenCalled();
+  };
+
+  it.each([
+    ["an Assist-link draft", { source: "staff_assisted" }],
+    ["a Partner-assisted customisation", { attribution_source: "assist" }],
+  ])("%s keeps its own way of paying: no Order, source and attribution kept", async (_why, stored) => {
+    h.rows.set(ID, { ...h.rows.get(ID)!, ...stored });
+    const res = await pay();
+    expect(res.status).toBe(409);
+    expect(h.rows.get(ID)).toMatchObject(stored);
+    untouched();
+  });
+
+  it("no fillings laid out and none saved", async () => {
+    h.rows.set(ID, { ...h.rows.get(ID)!, filling_template_id: null });
+    const res = await pay();
+    expect(res.status).toBe(400);
+    untouched();
+  });
+
+  it("a Paired build whose Mbolster has no fillings", async () => {
+    const res = await pay({
+      pairedBolster: { responseId: COMPANION, suggestedLength: "medium", preferenceLines: [{ item_id: 2, quantity: 1, category: "case" }] },
+    });
+    expect(res.status).toBe(400);
+    expect(h.rows.has(COMPANION)).toBe(false);
+    untouched();
+  });
+
+  it("a total below what Stripe can take", async () => {
+    h.total = 0.2;
+    const res = await pay();
+    expect(res.status).toBe(409);
+    untouched();
+  });
+
+  it("an ordinary Staff-device draft goes through to the Order", async () => {
+    const res = await pay();
+    expect(res.status).toBe(500);
+    expect(h.rows.get(ID)?.status).toBe("held");
+    expect(h.createOrder).toHaveBeenCalledTimes(1);
   });
 });

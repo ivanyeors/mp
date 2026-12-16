@@ -77,6 +77,7 @@ import {
 import { getAdminContext, requireAdmin } from "@/lib/auth/admin";
 import { getPublicOrigin } from "@/lib/site-url";
 import { savedWithoutCard } from "@/lib/results/awaiting-card";
+import { MIN_CHARGE } from "@/lib/staff-orders/shared";
 import { errorTextWithoutStripeRequestId } from "@/lib/stripe/error-text";
 import {
   derivePackList,
@@ -293,7 +294,7 @@ export async function submitResult(
     ? await admin
         .from("mp_config_responses")
         .select(
-          "source, status, access_token, customer_id, customer_email, order_id, payment_intent_id, measured_by_type, measured_by_staff_id, paired_build_id, authorized_amount",
+          "source, attribution_source, status, access_token, customer_id, customer_email, order_id, payment_intent_id, measured_by_type, measured_by_staff_id, paired_build_id, authorized_amount, filling_template_id",
         )
         .eq("id", input.responseId)
         .maybeSingle()
@@ -306,6 +307,12 @@ export async function submitResult(
       staffPermissions: ["results"],
     });
     if (!access.ok) return access.response;
+  }
+  if (mode === "in_person" && (assisted?.source === "staff_assisted" || assisted?.attribution_source === "assist")) {
+    return NextResponse.json(
+      { error: "An Assisted or Partner-assisted customisation is paid its own way, not at the counter." },
+      { status: 409 },
+    );
   }
   if (
     (assisted?.status && ["assigned", "accepted", "captured", "awaiting_payment"].includes(assisted.status)) ||
@@ -740,6 +747,22 @@ export async function submitResult(
     return NextResponse.json({ error: PRICING_UNAVAILABLE_MESSAGE, code: "pricing_unavailable" }, { status: 409 });
   }
   const holdTotal = companion ? round2(priced.total + companion.total) : priced.total;
+  if (mode === "in_person") {
+    const savedMix = async (table: string, id: string | undefined) =>
+      id ? ((await admin.from(table).select("result_id").eq("result_id", id)).data?.length ?? 0) > 0 : false;
+    const anchorHasMix =
+      fillingSnapshot != null ||
+      assisted?.filling_template_id != null ||
+      (await savedMix(productType === "bolster" ? "result_bolster_filling_placements" : "result_filling_placements", input.responseId));
+    const companionHasMix =
+      !paired || companionSnapshot != null || (await savedMix("result_bolster_filling_placements", paired.responseId));
+    if (!anchorHasMix || !companionHasMix) {
+      return NextResponse.json({ error: "Lay out the fillings before paying." }, { status: 400 });
+    }
+    if (holdTotal < MIN_CHARGE) {
+      return NextResponse.json({ error: `The total is below the S$${MIN_CHARGE.toFixed(2)} Stripe can take.` }, { status: 409 });
+    }
+  }
 
   const { authHoldEnabled } = parseSlaSettings(
     await getSiteSettings([...SLA_SETTING_KEYS]),

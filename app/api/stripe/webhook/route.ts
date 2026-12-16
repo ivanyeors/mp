@@ -553,9 +553,21 @@ export async function POST(req: Request) {
           console.error(`[stripe/webhook] MP config creation failed for order ${orderId}:`, err);
         }
 
-        const handedOver =
-          session.metadata?.purpose === STAFF_ORDER_PURPOSE &&
-          (await settleResultOrder(admin, orderId)).inStoreHandover;
+        let handedOver = false;
+        if (session.metadata?.purpose === STAFF_ORDER_PURPOSE) {
+          try {
+            handedOver = (await settleResultOrder(admin, orderId)).inStoreHandover;
+          } catch (err) {
+            const message = err instanceof Error ? err.message : String(err);
+            await flagOrder(
+              admin,
+              orderId,
+              "result_not_captured",
+              `Paid, but its customisation was not settled: ${message}`,
+              { reason: message },
+            );
+          }
+        }
 
         if (justConfirmed && order.coupon_id) {
           const { incrementCouponUsage } = await import("@/lib/ecommerce/discounts");

@@ -307,6 +307,14 @@ visit, and the Sleepers. Cancelling or deleting the unpaid Order puts its
 Results back to `held` with no `order_id` (database trigger
 `reopen_results_of_unpaid_order`).
 
+On the Order page, a manual status change cannot move an unpaid in-person
+Order (one with a Result build line, `pending` or `payment_failed`) to
+anything but `cancelled`, so stock is never taken without a payment, and a
+cancelled one cannot be re-opened once its Result has moved on
+(`lib/staff-orders/result-status-guard.ts`). If `settleResultOrder` fails in
+the webhook, the Order is flagged `result_not_captured` and the rest of the
+payment (Discount code count, `payment_confirmed`) still runs.
+
 A Pre-order (short stock) in-person Order still takes its stock at payment
 (owner, 2026-12-16), so the short items' `on_hand` goes below zero until the
 restock arrives; nothing refuses it.
