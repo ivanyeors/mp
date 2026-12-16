@@ -11,11 +11,11 @@ export interface AdminActionInput {
   after?: unknown;
 }
 
-export async function recordAdminAction(input: AdminActionInput): Promise<void> {
+export async function adminActionRecorded(input: AdminActionInput): Promise<boolean> {
   try {
     const admin = supabaseAdmin();
     const workingAs = input.actor?.memberId ? await getWorkingAs(input.actor.memberId) : null;
-    await admin.from("admin_audit_log").insert({
+    const { error } = await admin.from("admin_audit_log").insert({
       ...(workingAs ? { actor_profile_id: workingAs.id } : {}),
       actor_id: input.actor?.userId ?? null,
       actor_email: input.actor?.email ?? null,
@@ -25,5 +25,12 @@ export async function recordAdminAction(input: AdminActionInput): Promise<void> 
       before: (input.before ?? null) as never,
       after: (input.after ?? null) as never,
     });
-  } catch {}
+    return !error;
+  } catch {
+    return false;
+  }
+}
+
+export async function recordAdminAction(input: AdminActionInput): Promise<void> {
+  await adminActionRecorded(input);
 }

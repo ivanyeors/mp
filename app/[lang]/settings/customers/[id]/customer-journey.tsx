@@ -50,6 +50,7 @@ import type { MigratedCustomerResult } from "@/lib/customer-migration/overview";
 import { cn } from "@/lib/utils";
 import { FollowUpActions, FollowUpAssignee, FollowUpDue } from "../followup-parts";
 import { FromShopifyCard } from "./customer-account-cards";
+import { InvoiceActions } from "./invoice-actions";
 import { JourneyComposer, type ComposerMode } from "./journey-composer";
 import { JourneyMap, type MapStop } from "./journey-map";
 
@@ -114,6 +115,7 @@ export type JourneyViewer = { userId: string; grantsAll: boolean };
 export function CustomerJourney({
     customerId,
     canEdit,
+    canSendInvoice = false,
     viewer,
     initialNotes,
     migration,
@@ -128,6 +130,7 @@ export function CustomerJourney({
 }: {
     customerId: string;
     canEdit: boolean;
+    canSendInvoice?: boolean;
     viewer: JourneyViewer;
     initialNotes: CustomerNote[] | null;
     migration: MigratedCustomerResult | undefined;
@@ -304,6 +307,7 @@ export function CustomerJourney({
     };
 
     const entryActions = (entry: ShownTimelineEntry): ReactNode => {
+        if (entry.kind === "order.paid") return canSendInvoice ? <InvoiceActions orderId={entry.ref.id} /> : null;
         if (!canEdit) return null;
         if (entry.kind === "note.added") {
             const note = notes.find((n) => n.id === entry.ref.id);

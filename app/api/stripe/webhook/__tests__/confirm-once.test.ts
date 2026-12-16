@@ -11,6 +11,7 @@ const h = vi.hoisted(() => ({
   emails: vi.fn(),
   deduct: vi.fn(),
   autoLabel: vi.fn(),
+  pdfTries: 0,
 }));
 
 vi.mock("@/lib/stripe/client", () => ({ getStripe: () => ({ webhooks: { constructEvent: () => h.event } }) }));
@@ -45,6 +46,13 @@ vi.mock("@/lib/commissions/ledger", () => ({
 }));
 vi.mock("@/lib/milestones/ledger", () => ({ applyMilestoneProgress: vi.fn() }));
 vi.mock("@/lib/email", () => ({ sendOrderConfirmedEmails: h.emails, sendRefundEmail: vi.fn() }));
+vi.mock("@/lib/invoice/document", async (orig) => ({
+  ...(await orig<typeof import("@/lib/invoice/document")>()),
+  invoiceDocument: () => {
+    h.pdfTries += 1;
+    throw new Error("the invoice font is unreadable");
+  },
+}));
 vi.mock("@/lib/email/partner", () => ({ sendReferralEarnedEmail: vi.fn() }));
 vi.mock("@/lib/telegram/notify", () => ({ sendTelegram: vi.fn().mockResolvedValue("sent") }));
 vi.mock("@/lib/shipping/schedule-labels", () => ({ scheduleAutoLabel: h.autoLabel, scheduleLabelCancel: vi.fn() }));
@@ -76,6 +84,7 @@ beforeEach(() => {
   process.env.STRIPE_WEBHOOK_SECRET = "whsec";
   for (const fn of [h.timeline, h.ledger, h.emails, h.deduct, h.autoLabel]) fn.mockReset();
   h.ledger.mockResolvedValue({ recorded: true });
+  h.pdfTries = 0;
   h.db = {
     orders: [
       {
@@ -170,6 +179,32 @@ describe("Stripe webhook — confirm once, honestly", () => {
     expect((await deliver("checkout.session.completed", paidSession)).status).toBe(200);
     expect(h.deduct).toHaveBeenCalledTimes(1);
     expect(h.emails).toHaveBeenCalled();
+  });
+});
+
+describe("Stripe webhook — the invoice PDF never stands in the payment's way", () => {
+  it("confirms and keeps the payment when the PDF cannot be made, and the receipt goes without it", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    h.db.order_items = [{ order_id: ORDER, product_title: "Mpillow Basic", variant_title: null, quantity: 1, unit_price: 80, total_price: 80 }];
+    const attached: unknown[] = [];
+    h.emails.mockImplementation(async (_id, _order, admin, receiptAttachments) => {
+      attached.push(await receiptAttachments(admin));
+    });
+    expect((await deliver("checkout.session.completed", paidSession)).status).toBe(200);
+    expect(h.pdfTries).toBeGreaterThan(0);
+    expect(attached).toEqual([[]]);
+    expect(order().status).toBe("confirmed");
+    expect(order().paid_at).toBeTruthy();
+    expect(h.ledger).toHaveBeenCalledWith(expect.anything(), ORDER, expect.objectContaining({ type: "charge" }));
+    expect(h.db.stripe_webhook_failures).toHaveLength(0);
+  });
+
+  it("answers 200 and keeps the Order confirmed even when the receipt send itself throws", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    h.emails.mockRejectedValue(new Error("the invoice could not be attached"));
+    expect((await deliver("checkout.session.completed", paidSession)).status).toBe(200);
+    expect(order().status).toBe("confirmed");
+    expect(h.db.stripe_webhook_failures).toHaveLength(0);
   });
 });
 

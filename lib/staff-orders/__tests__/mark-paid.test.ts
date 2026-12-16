@@ -16,6 +16,7 @@ const h = vi.hoisted(() => ({
   couponCounted: true,
   ledgerFails: false,
   beforeLedger: null as null | (() => void),
+  pdfTries: 0,
 }));
 
 vi.mock("@/lib/supabase/server", async () => {
@@ -42,6 +43,13 @@ vi.mock("@/lib/ecommerce/order-line-cost", () => ({
     lines.map((l) => ({ unit_cost: 10, total_cost: 10 * l.quantity })),
 }));
 vi.mock("@/lib/email", () => ({ sendOrderConfirmedEmails: h.emails }));
+vi.mock("@/lib/invoice/document", async (orig) => ({
+  ...(await orig<typeof import("@/lib/invoice/document")>()),
+  invoiceDocument: () => {
+    h.pdfTries += 1;
+    throw new Error("the invoice font is unreadable");
+  },
+}));
 vi.mock("@/lib/ecommerce/inventory-deduction", () => ({ deductInventoryForOrder: h.deduct }));
 vi.mock("@/lib/ecommerce/money-ledger", async (orig) => {
   const real = await orig<typeof import("@/lib/ecommerce/money-ledger")>();
@@ -164,6 +172,7 @@ beforeEach(() => {
   h.couponCounted = true;
   h.ledgerFails = false;
   h.beforeLedger = null;
+  h.pdfTries = 0;
 });
 
 describe("marking a Staff order paid outside Stripe", () => {
@@ -389,6 +398,31 @@ describe("when a step after the payment fails", () => {
     expect(out).toMatchObject({ ok: true, warnings: [expect.stringContaining("Ear Comfort Pad: 0 left")] });
     expect(order(id)).toMatchObject({ status: "confirmed", needs_attention: true, inventory_deducted_at: null });
     expect(timeline(id)).toContain("oversold");
+  });
+
+  it("keeps it paid, with no warning, when the invoice PDF cannot be made; the receipt goes without it", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const id = await made();
+    const attached: unknown[] = [];
+    h.emails.mockImplementation(async (_id, _order, client, receiptAttachments) => {
+      attached.push(await receiptAttachments(client));
+    });
+    const out = await markStaffOrderPaid(admin(), id, CASH, ACTOR, NOW);
+    expect(out).toEqual({ ok: true, paidAt: NOW.toISOString(), method: "cash", warnings: [] });
+    expect(h.pdfTries).toBeGreaterThan(0);
+    expect(attached).toEqual([[]]);
+    expect(order(id)).toMatchObject({ status: "confirmed", paid_at: NOW.toISOString() });
+    expect(ledger(id)).toHaveLength(1);
+  });
+
+  it("keeps it paid when the receipt send itself throws, and says the email did not go", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const id = await made();
+    h.emails.mockRejectedValueOnce(new Error("the invoice could not be attached"));
+    const out = await markStaffOrderPaid(admin(), id, CASH, ACTOR, NOW);
+    expect(out).toMatchObject({ ok: true, warnings: ["Marked paid, but the confirmation email could not be sent."] });
+    expect(order(id)).toMatchObject({ status: "confirmed", paid_at: NOW.toISOString() });
+    expect(ledger(id)).toHaveLength(1);
   });
 
   it("flags a coupon that had reached its limit", async () => {
