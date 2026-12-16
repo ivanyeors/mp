@@ -75,7 +75,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
     if (refused) return NextResponse.json({ error: refused }, { status: 409 });
   }
   if (cancellingUnpaid) {
-    const closed = await closeOpenCheckout({ stripe_session_id: sessionBefore, status: statusBefore ?? "" });
+    const closed = await closeOpenCheckout(sessionBefore);
     if (closed === "complete") {
       return NextResponse.json(
         { error: "This order was just paid. Refresh the page; cancelling it now means a refund." },

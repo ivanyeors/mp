@@ -63,7 +63,7 @@ export async function openStaffOrderCheckout(
   const previous = order.stripe_session_id;
   if (previous) {
     const session = await retrieveCheckout(stripe, previous);
-    const was = session ? checkoutState(session, order.status) : "closed";
+    const was = session ? checkoutState(session) : "closed";
     if (was === "open" && session?.url) {
       if (session.amount_total === cents(order.total)) return { ok: true, url: session.url };
       await stripe.checkout.sessions.expire(previous);

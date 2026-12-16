@@ -106,7 +106,7 @@ function fromSql(outcome: string): PointsOutcome {
 }
 
 async function closeCheckoutFirst(stripe: () => Stripe, order: PayLinkOrder): Promise<PointsOutcome | null> {
-  const closed = await closeOpenCheckout(order, stripe);
+  const closed = await closeOpenCheckout(order.stripe_session_id, stripe);
   if (closed === "complete") return refuse(409, "confirming", "We're confirming your payment.");
   if (closed === "failed") return refuse(502, "checkout", "We couldn't update the payment page. Please try again.");
   return null;

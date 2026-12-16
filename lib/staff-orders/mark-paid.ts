@@ -129,7 +129,7 @@ async function closeOpenCheckout(
   if (!order.stripe_session_id) return null;
   try {
     const session = await retrieveCheckout(stripe(), order.stripe_session_id);
-    const was = session ? checkoutState(session, order.status) : "closed";
+    const was = session ? checkoutState(session) : "closed";
     if (session && was === "taking_money") {
       const paidWith = typeof session.payment_intent === "string" ? session.payment_intent : session.payment_intent?.id;
       if (how.kind === "stripe" && paidWith === how.payment_intent_id) return null;

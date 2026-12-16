@@ -2,16 +2,21 @@ import { describe, expect, it } from "vitest";
 
 import { checkoutState } from "@/lib/stripe/close-checkout";
 
-describe("what a Checkout means for its Order", () => {
+const intent = (status: string) => ({ id: "pi_1", status }) as never;
+
+describe("what a Checkout means for its Order, from its own payment", () => {
   it.each([
-    ["open", "unpaid", "pending", "open"],
-    ["expired", "unpaid", "pending", "closed"],
-    ["complete", "paid", "pending", "taking_money"],
-    ["complete", "paid", "payment_failed", "taking_money"],
-    ["complete", "no_payment_required", "payment_failed", "taking_money"],
-    ["complete", "unpaid", "pending", "taking_money"],
-    ["complete", "unpaid", "payment_failed", "closed"],
-  ] as const)("%s and %s on a %s Order is %s", (status, payment_status, orderStatus, expected) => {
-    expect(checkoutState({ status, payment_status }, orderStatus)).toBe(expected);
+    ["open", "unpaid", null, "open"],
+    ["expired", "unpaid", null, "closed"],
+    ["complete", "paid", intent("succeeded"), "taking_money"],
+    ["complete", "no_payment_required", null, "taking_money"],
+    ["complete", "unpaid", intent("processing"), "taking_money"],
+    ["complete", "unpaid", intent("requires_action"), "taking_money"],
+    ["complete", "unpaid", "pi_not_expanded", "taking_money"],
+    ["complete", "unpaid", null, "taking_money"],
+    ["complete", "unpaid", intent("requires_payment_method"), "closed"],
+    ["complete", "unpaid", intent("canceled"), "closed"],
+  ] as const)("%s, %s, intent %o is %s", (status, payment_status, payment_intent, expected) => {
+    expect(checkoutState({ status, payment_status, payment_intent })).toBe(expected);
   });
 });

@@ -9,7 +9,7 @@ const h = vi.hoisted(() => ({
   db: {} as FakeDb,
   emails: vi.fn(),
   intents: new Map<string, Row>(),
-  sessions: new Map<string, { id: string; status: string; payment_intent?: string; payment_status?: string }>(),
+  sessions: new Map<string, { id: string; status: string; payment_intent?: string | { id: string; status: string }; payment_status?: string }>(),
   expired: [] as string[],
   stripeDown: false,
   deduct: vi.fn(),
@@ -380,9 +380,28 @@ describe("the payment link while Staff mark the order paid", () => {
   it("marks it paid when the customer's delayed payment failed on its Checkout", async () => {
     const id = await made();
     Object.assign(order(id), { status: "payment_failed", stripe_session_id: "cs_failed" });
-    h.sessions.set("cs_failed", { id: "cs_failed", status: "complete", payment_status: "unpaid", payment_intent: "pi_failed" });
+    h.sessions.set("cs_failed", {
+      id: "cs_failed",
+      status: "complete",
+      payment_status: "unpaid",
+      payment_intent: { id: "pi_failed", status: "requires_payment_method" },
+    });
     expect(await markStaffOrderPaid(admin(), id, CASH, ACTOR, NOW)).toMatchObject({ ok: true });
     expect(order(id).paid_at).not.toBeNull();
+  });
+
+  it("refuses while a later delayed payment is processing on an Order an earlier one left failed", async () => {
+    const id = await made();
+    Object.assign(order(id), { status: "payment_failed", stripe_session_id: "cs_again" });
+    h.sessions.set("cs_again", {
+      id: "cs_again",
+      status: "complete",
+      payment_status: "unpaid",
+      payment_intent: { id: "pi_again", status: "processing" },
+    });
+    expect(await markStaffOrderPaid(admin(), id, CASH, ACTOR, NOW)).toMatchObject({ ok: false, status: 409 });
+    expect(order(id).paid_at ?? null).toBeNull();
+    expect(ledger(id)).toEqual([]);
   });
 
   it("marks it paid when its Checkout is one this Stripe key cannot see", async () => {

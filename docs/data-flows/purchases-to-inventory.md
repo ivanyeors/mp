@@ -385,15 +385,20 @@ the offer for the owner, and *Skip and pay* always.
   (`closeOpenCheckout`, `lib/stripe/close-checkout.ts`; a completed one
   refuses the cancel), then call `releaseCancelledOrderPoints`.
   `expireStaffOrderLinks` reads only unpaid, uncancelled Orders with an
-  expired link, and pages past the ones it must skip (a payment still
-  confirming) up to five pages, so neither fills its batch.
+  expired link, sorted by expiry then Order, and pages past the ones it must
+  skip (a payment still confirming) up to five pages, so neither fills its
+  batch; an Order that left the list mid-run does not move the page.
 - A Checkout that is `complete` still holds the Order while its money is paid
-  or a delayed payment (PayNow, bank debit) is processing. Once that delayed
-  payment fails (`payment_status: unpaid` on an Order the webhook moved to
-  `payment_failed`), the Checkout counts as closed (`checkoutState`): the
-  customer can open a new one and pay, points can go on or off, Staff can mark
-  it paid or cancel it, and expiry cancels it. A Checkout Stripe says does not
-  exist for this key (`resource_missing`) counts as closed too. Cancelling
+  or a delayed payment (PayNow, bank debit) is processing. It counts as closed
+  (`checkoutState`, `lib/stripe/close-checkout.ts`) only once its own payment
+  intent can no longer succeed (`requires_payment_method` or `canceled`), read
+  from the session with the intent expanded. The Order's status is not the
+  proof: `payment_failed` stays on the Order after an earlier failure, while a
+  later Checkout may be processing. Once closed, the customer can open a new
+  Checkout and pay, points can go on or off, Staff can mark it paid or cancel
+  it, and expiry cancels it. A Checkout Stripe says does not exist for this key
+  (`resource_missing`) counts as closed too; that assumes every deployment
+  writing to this database uses the same Stripe account and mode. Cancelling
   writes only if the Order still has the Checkout it closed.
   `release_points` and the daily `release_stale_point_reservations` never
   release an Order with a Payment link before it is cancelled (a live link,

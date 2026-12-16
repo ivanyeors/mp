@@ -81,7 +81,7 @@ export async function POST(_req: Request, { params }: { params: Promise<{ id: st
     });
   }
 
-  const closed = await closeOpenCheckout({ stripe_session_id: sessionRead, status: order.status });
+  const closed = await closeOpenCheckout(sessionRead);
   if (closed === "complete") {
     return NextResponse.json(
       { error: "This order was just paid. Refresh the page; cancelling it now refunds it." },

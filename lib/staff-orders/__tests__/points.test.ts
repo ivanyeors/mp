@@ -7,7 +7,7 @@ import { reconcileOrderTotal, sessionTotals } from "@/lib/stripe/reconcile";
 import { staffOrderAdmin } from "./harness";
 
 type Row = Record<string, unknown>;
-type Session = { id: string; status: string; url: string | null; amount_total?: number; payment_status?: string };
+type Session = { id: string; status: string; url: string | null; amount_total?: number; payment_status?: string; payment_intent?: { id: string; status: string } };
 
 const h = vi.hoisted(() => ({
   db: {} as FakeDb,
@@ -15,6 +15,7 @@ const h = vi.hoisted(() => ({
   created: [] as Row[],
   expired: [] as string[],
   rpcCalls: [] as Array<{ fn: string; args: Row }>,
+  onExpire: null as null | ((id: string) => void),
 }));
 
 vi.mock("@/lib/supabase/server", async () => {
@@ -45,6 +46,7 @@ vi.mock("@/lib/stripe/client", () => ({
           h.expired.push(id);
           const s = h.sessions.get(id);
           if (s) s.status = "expired";
+          h.onExpire?.(id);
           return s;
         },
       },
@@ -255,6 +257,7 @@ beforeEach(() => {
   h.created = [];
   h.expired = [];
   h.rpcCalls = [];
+  h.onExpire = null;
   seq = 0;
 });
 
@@ -470,8 +473,28 @@ describe("points come back on cancel and expiry, once", () => {
 
 describe("a delayed payment that failed (Checkout complete, unpaid)", () => {
   function failedDelayedPayment(id: string, sessionId = "cs_delayed") {
-    h.sessions.set(sessionId, { id: sessionId, status: "complete", payment_status: "unpaid", url: null, amount_total: 37900 });
+    h.sessions.set(sessionId, {
+      id: sessionId,
+      status: "complete",
+      payment_status: "unpaid",
+      payment_intent: { id: `pi_${sessionId}`, status: "requires_payment_method" },
+      url: null,
+      amount_total: 37900,
+    });
     Object.assign(order(id), { status: "payment_failed", stripe_session_id: sessionId });
+  }
+
+  function processingAfterAnEarlierFailure(id: string, sessionId = "cs_again") {
+    failedDelayedPayment(id, `${sessionId}_first`);
+    h.sessions.set(sessionId, {
+      id: sessionId,
+      status: "complete",
+      payment_status: "unpaid",
+      payment_intent: { id: `pi_${sessionId}`, status: "processing" },
+      url: null,
+      amount_total: 37900,
+    });
+    order(id).stripe_session_id = sessionId;
   }
 
   it("lets the customer open a fresh Checkout and pay again", async () => {
@@ -483,12 +506,40 @@ describe("a delayed payment that failed (Checkout complete, unpaid)", () => {
     expect(order(id).stripe_session_id).toBe("cs_1");
   });
 
-  it("still says confirming while that payment is processing on a pending Order", async () => {
+  it("says confirming, and makes no new Checkout, while a later delayed payment is processing", async () => {
     const { id, token } = inPersonOrder({ goods: 389 });
-    failedDelayedPayment(id);
-    order(id).status = "pending";
+    processingAfterAnEarlierFailure(id);
     const out = await openStaffOrderCheckout(admin(), token, { origin: ORIGIN, now: NOW });
     expect(out).toMatchObject({ ok: false, status: 409, state: "confirming" });
+    expect(h.created).toHaveLength(0);
+  });
+
+  it("refuses points on while a later delayed payment is processing", async () => {
+    const on = inPersonOrder({ goods: 389 });
+    processingAfterAnEarlierFailure(on.id);
+    expect(await apply(on.token, 1000)).toMatchObject({ ok: false, code: "confirming" });
+    expect(order(on.id).stripe_session_id).toBe("cs_again");
+  });
+
+  it("refuses points off while a later delayed payment is processing", async () => {
+    const off = inPersonOrder({ goods: 389, customer: BO });
+    await apply(off.token, 1000, BO);
+    processingAfterAnEarlierFailure(off.id, "cs_again_2");
+    expect(await removePayLinkPoints(admin(), off.token, { sessionCustomerId: BO, now: NOW }, deps())).toMatchObject({
+      ok: false,
+      code: "confirming",
+    });
+    expect(order(off.id).points_spent).toBe(1000);
+  });
+
+  it("does not cancel on expiry, or return the points, while a later delayed payment is processing", async () => {
+    const { id, token } = inPersonOrder({ goods: 389 });
+    await apply(token, 1000);
+    processingAfterAnEarlierFailure(id);
+    h.db.order_payment_links.find((l) => l.order_id === id)!.expires_at = "2027-01-01T00:00:00Z";
+    expect(await expireStaffOrderLinks(admin(), NOW)).toMatchObject({ ok: true, cancelled: 0, skipped: 1 });
+    expect(order(id).status).toBe("payment_failed");
+    expect(ledger(id, "spend_release")).toHaveLength(0);
   });
 
   it("lets the customer put points on", async () => {
@@ -529,6 +580,27 @@ describe("a delayed payment that failed (Checkout complete, unpaid)", () => {
     expect(await expireStaffOrderLinks(admin(), NOW)).toMatchObject({ ok: true, cancelled: 1, skipped: 205 });
     expect(order(id).status).toBe("cancelled");
     expect(ledger(id, "spend_release")).toHaveLength(1);
+  });
+});
+
+describe("an expiry run's pages", () => {
+  it("does not step past an Order because one ahead of it left the list mid-run", async () => {
+    for (let i = 0; i < 199; i++) {
+      const waiting = `0d0d0d0d-0000-4000-8000-${String(i).padStart(12, "0")}`;
+      h.sessions.set(`cs_wait_${i}`, { id: `cs_wait_${i}`, status: "complete", payment_status: "paid", url: null });
+      h.db.orders.push({ id: waiting, status: "pending", paid_at: null, stripe_session_id: `cs_wait_${i}` });
+      h.db.order_payment_links.push({ order_id: waiting, token: `wait-${i}`, expires_at: "2027-01-01T00:00:00Z" });
+    }
+    const paidMeanwhile = inPersonOrder({ goods: 389, linkLive: false });
+    h.sessions.set("cs_meanwhile", { id: "cs_meanwhile", status: "open", url: "https://checkout.stripe.com/x" });
+    order(paidMeanwhile.id).stripe_session_id = "cs_meanwhile";
+    h.onExpire = (id) => {
+      if (id === "cs_meanwhile") order(paidMeanwhile.id).paid_at = "2027-02-01T03:59:00Z";
+    };
+    const due = inPersonOrder({ goods: 389, linkLive: false });
+
+    expect(await expireStaffOrderLinks(admin(), NOW)).toMatchObject({ ok: true, cancelled: 1, skipped: 200 });
+    expect(order(due.id).status).toBe("cancelled");
   });
 });
 

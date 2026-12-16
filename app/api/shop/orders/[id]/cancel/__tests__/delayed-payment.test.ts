@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { FakeDb } from "@/lib/supabase/__tests__/fake-admin";
 
-type Session = { id: string; status: string; payment_status?: string };
+type Session = { id: string; status: string; payment_status?: string; payment_intent?: { id: string; status: string } };
 
 const h = vi.hoisted(() => ({
   db: {} as FakeDb,
@@ -41,7 +41,12 @@ const post = () => cancel(new Request("https://x.test/api/shop/orders/o1/cancel"
 const order = () => h.db.orders[0];
 
 beforeEach(() => {
-  h.sessions = new Map([["cs_1", { id: "cs_1", status: "complete", payment_status: "unpaid" }]]);
+  h.sessions = new Map([
+    [
+      "cs_1",
+      { id: "cs_1", status: "complete", payment_status: "unpaid", payment_intent: { id: "pi_1", status: "requires_payment_method" } },
+    ],
+  ]);
   h.release.mockClear();
   h.onExpire = null;
   h.db = {
@@ -71,7 +76,16 @@ describe("cancelling an unpaid Order whose Checkout is complete", () => {
     expect(h.release).toHaveBeenCalledTimes(1);
   });
 
+  it("refuses while a later delayed payment is processing on an Order an earlier one left failed", async () => {
+    h.sessions.set("cs_1", { id: "cs_1", status: "complete", payment_status: "unpaid", payment_intent: { id: "pi_1", status: "processing" } });
+    const res = await post();
+    expect(res.status).toBe(409);
+    expect(order().status).toBe("payment_failed");
+    expect(h.release).not.toHaveBeenCalled();
+  });
+
   it("refuses while that payment is still processing", async () => {
+    h.sessions.set("cs_1", { id: "cs_1", status: "complete", payment_status: "unpaid", payment_intent: { id: "pi_1", status: "processing" } });
     order().status = "pending";
     const res = await post();
     expect(res.status).toBe(409);

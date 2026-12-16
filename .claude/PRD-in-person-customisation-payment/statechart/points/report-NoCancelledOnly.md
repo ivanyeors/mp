@@ -16,5 +16,5 @@ The shortest path has 9 steps:
 9. the customer pays on Stripe: Paid at the lower total
 
 ## Rules not checked
-NoDoubleSpend, NoDoubleRelease, SettledAtTheTotal, NoStaleCheckoutPaid, SettledOnce, NoDeadlock
+NoDoubleSpend, NoDoubleRelease, SettledAtTheTotal, NoStaleCheckoutPaid, SettledOnce, NoStrayMoney, NoDeadlock
 After the first break, each TLC run stops at 100,000 distinct states. A run reached that bound before it checked these rules in every state.

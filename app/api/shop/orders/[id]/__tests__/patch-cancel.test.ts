@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { FakeDb } from "@/lib/supabase/__tests__/fake-admin";
 
-type Session = { id: string; status: string; payment_status?: string };
+type Session = { id: string; status: string; payment_status?: string; payment_intent?: { id: string; status: string } };
 
 const h = vi.hoisted(() => ({
   db: {} as FakeDb,
@@ -84,12 +84,26 @@ describe("a status change to cancelled on an unpaid Order", () => {
   });
 
   it("cancels when the customer's delayed payment failed on that Checkout", async () => {
-    h.sessions.set("cs_1", { id: "cs_1", status: "complete", payment_status: "unpaid" });
+    h.sessions.set("cs_1", {
+      id: "cs_1",
+      status: "complete",
+      payment_status: "unpaid",
+      payment_intent: { id: "pi_1", status: "requires_payment_method" },
+    });
     order().status = "payment_failed";
     const res = await cancel();
     expect(res.status).toBe(200);
     expect(order().status).toBe("cancelled");
     expect(h.release).toHaveBeenCalledTimes(1);
+  });
+
+  it("refuses while a later delayed payment is processing on an Order an earlier one left failed", async () => {
+    h.sessions.set("cs_1", { id: "cs_1", status: "complete", payment_status: "unpaid", payment_intent: { id: "pi_1", status: "processing" } });
+    order().status = "payment_failed";
+    const res = await cancel();
+    expect(res.status).toBe(409);
+    expect(order().status).toBe("payment_failed");
+    expect(h.release).not.toHaveBeenCalled();
   });
 
   it("refuses while a delayed payment on that Checkout is still processing", async () => {
