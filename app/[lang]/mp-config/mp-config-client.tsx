@@ -20,8 +20,6 @@ import { photoTakenAt } from "@/lib/images/photo-taken-at";
 import { usePathname, useRouter } from "next/navigation";
 import { cn, getApiErrorMessage } from "@/lib/utils";
 import { RetroGrid } from "@/components/ui/shadcn-io/retro-grid";
-import { DotPattern } from "@/components/ui/shadcn-io/dot-pattern";
-import { Particles } from "@/components/ui/particles";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card } from "@/components/ui/card";
@@ -175,6 +173,7 @@ import {
 } from "@/lib/configurator/hold-cancel-restore";
 import { configuratorKeepsResult } from "@/lib/results/awaiting-card";
 import { CardHandoverDialog, type CardHandover } from "@/components/results/card-handover-dialog";
+import { fieldErrorId, focusFirstFieldErrorAfterRender } from "@/lib/configurator/focus-first-field-error";
 import {
   buildFieldErrorMap,
   hybridCtaEnabled,
@@ -811,6 +810,10 @@ export function MpConfigClient({
   const selfCollect = isSelfCollectMethod(selectedShippingOption?.method);
   const shippingStatus = selectedShippingOption?.status;
   const previewPanelRef = useRef<HTMLDivElement | null>(null);
+  const flagPreviewErrors = useCallback((errors: Record<string, string>) => {
+    setFieldErrors(errors);
+    focusFirstFieldErrorAfterRender(() => previewPanelRef.current, errors);
+  }, []);
   const shownPairedPhaseRef = useRef(pairedPhase);
   useEffect(() => {
     if (shownPairedPhaseRef.current === pairedPhase) return;
@@ -2231,7 +2234,7 @@ export function MpConfigClient({
     const contactKeys = new Set(["email", "phone", "discoverySource", "discoverySourceOther"]);
     const errors = buildFieldErrorMap(holdFields.filter((f) => !contactKeys.has(f.key)));
     if (Object.keys(errors).length > 0) {
-      setFieldErrors(errors);
+      flagPreviewErrors(errors);
       return;
     }
     const { id, token } = resumeFinish;
@@ -2287,7 +2290,7 @@ export function MpConfigClient({
       holdFields.filter((f) => f.key === "cover" || f.key === "case"),
     );
     if (Object.keys(coverCaseErrors).length > 0 || selectedCover == null || selectedCase == null) {
-      setFieldErrors(coverCaseErrors);
+      flagPreviewErrors(coverCaseErrors);
       toast.error("Choose a cover and a case");
       return;
     }
@@ -2374,7 +2377,7 @@ export function MpConfigClient({
 
     const errors = buildFieldErrorMap(holdFields);
     if (Object.keys(errors).length > 0) {
-      setFieldErrors(errors);
+      flagPreviewErrors(errors);
       if (opts?.paired) setPairedPhase(errors.cover || errors.case ? "customize" : "details");
       return;
     }
@@ -2509,6 +2512,7 @@ export function MpConfigClient({
     soldTier,
     configPath,
     holdFields,
+    flagPreviewErrors,
     staffAssist,
     assistPlacements,
     assistFit,
@@ -2522,7 +2526,7 @@ export function MpConfigClient({
       holdFields.filter((f) => f.key === "cover" || f.key === "case"),
     );
     if (Object.keys(errors).length > 0) {
-      setFieldErrors(errors);
+      flagPreviewErrors(errors);
       return false;
     }
     return true;
@@ -2588,7 +2592,7 @@ export function MpConfigClient({
   const handlePairedReview = () => {
     const errors = buildFieldErrorMap(holdFields);
     if (Object.keys(errors).length > 0) {
-      setFieldErrors(errors);
+      flagPreviewErrors(errors);
       return;
     }
     setPairedPhase("review");
@@ -3115,32 +3119,11 @@ export function MpConfigClient({
           >
             <div
               className={cn(
-                "dark relative bg-background text-foreground lg:sticky lg:overflow-hidden",
+                "relative bg-background text-foreground lg:sticky lg:overflow-hidden",
                 phase ? "lg:top-[100px] lg:h-[calc(100dvh-100px)]" : "lg:top-[56px] lg:h-[calc(100dvh-56px)]",
                 (phase === "details" || phase === "review") && "max-lg:hidden",
               )}
             >
-              {!isMobile && (
-                <>
-                  <Particles
-                    className="absolute inset-0 z-[1]"
-                    quantity={100}
-                    ease={80}
-                    staticity={50}
-                    color="#ffffff"
-                    size={0.8}
-                  />
-                  <DotPattern
-                    dotSize={3}
-                    gap={32}
-                    baseColor="#3992C3"
-                    activeColor="#3992C3"
-                    proximity={80}
-                    shockRadius={250}
-                    className="absolute inset-0 z-[2] opacity-60"
-                  />
-                </>
-              )}
               <div className="relative z-10 flex flex-col p-4 max-md:px-3 lg:absolute lg:inset-0 lg:overflow-y-auto lg:overscroll-contain">
                 <div
                   className={cn(
@@ -3214,7 +3197,7 @@ export function MpConfigClient({
                         <path
                           d={pillowPath(size)}
                           fill="none"
-                          stroke="white"
+                          stroke="currentColor"
                           strokeWidth="3"
                           vectorEffect="non-scaling-stroke"
                         />
@@ -3238,7 +3221,7 @@ export function MpConfigClient({
                       )}
                       {(shopLoading || suggestionLoading) && (
                         <div className="absolute inset-0 flex items-center justify-center">
-                          <div className="size-12 animate-spin rounded-full border-2 border-white/40 border-t-white" />
+                          <div className="size-12 animate-spin rounded-full border-2 border-foreground/40 border-t-foreground" />
                         </div>
                       )}
                     </div>
@@ -3293,7 +3276,7 @@ export function MpConfigClient({
                         record.tierSuggestion !== (record.soldTier ?? soldTier);
                       return (
                         <>
-                          <Badge variant="outline" className="text-xs capitalize text-white">
+                          <Badge variant="outline" className="text-xs capitalize text-foreground">
                             {soldTier} tier
                           </Badge>
                           {showTierAdvice && record?.tierSuggestion ? (
@@ -3326,7 +3309,7 @@ export function MpConfigClient({
                     })()}
                     <SelectedAddonPreviews addons={addons} selectedIds={selectedAddons} />
                     {!staffAssist && !shopRecommendation ? (
-                      <p className="max-w-xs text-center text-xs text-white/80">
+                      <p className="max-w-xs text-center text-xs text-foreground/80">
                         Fillings and protector are chosen by our team after review.
                       </p>
                     ) : null}
@@ -3382,9 +3365,16 @@ export function MpConfigClient({
                 </div>
 
                 {!customizing ? null : shopRecommendation ? (
-                  <div className="space-y-2">
+                  <div
+                    role="group"
+                    aria-label="Cover and case"
+                    tabIndex={-1}
+                    data-field-error-key="cover case"
+                    aria-describedby={fieldErrors.cover || fieldErrors.case ? fieldErrorId("cover") : undefined}
+                    className="space-y-2 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+                  >
                     {(fieldErrors.cover || fieldErrors.case) && (
-                      <p className="text-sm text-destructive">
+                      <p id={fieldErrorId("cover")} className="text-sm text-destructive">
                         {[fieldErrors.cover, fieldErrors.case].filter(Boolean).join(" · ")}
                       </p>
                     )}
@@ -3522,6 +3512,7 @@ export function MpConfigClient({
                       );
                       if (Object.keys(contactErrors).length > 0) {
                         setFieldErrors((prev) => ({ ...prev, ...contactErrors }));
+                        focusFirstFieldErrorAfterRender(() => previewPanelRef.current, contactErrors);
                         return;
                       }
                       if (!responseId) return;

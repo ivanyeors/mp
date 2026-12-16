@@ -16,6 +16,7 @@ import { needsState } from "@/lib/shipping/state-countries";
 import { shownDeliveryTime } from "@/lib/shipping/delivery-time";
 import type { PackageType } from "@/lib/shipping/types";
 import type { CustomerAddress } from "@/lib/types/ecommerce";
+import { fieldErrorId, fieldErrorProps } from "@/lib/configurator/focus-first-field-error";
 
 const CountryPicker = dynamic(() => import("@/components/shop/country-picker").then((m) => m.CountryPicker), {
   loading: () => <div className="h-9 w-full rounded-md border border-input max-md:min-h-11" />,
@@ -234,8 +235,14 @@ export function HoldShippingFields({
           onChange={(code) => setAddress((a) => ({ ...a, country: code, state: "" }))}
         />
       </div>
-      <div className="space-y-2">
-        <Label>Shipping method</Label>
+      <div
+        role="group"
+        aria-labelledby="hold-shipping-method-label"
+        tabIndex={-1}
+        className="space-y-2 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+        {...fieldErrorProps("shipping", errors)}
+      >
+        <Label id="hold-shipping-method-label">Shipping method</Label>
         {loading ? (
           <p role="status" className="text-sm text-muted-foreground">
             Loading shipping methods…
@@ -288,7 +295,11 @@ export function HoldShippingFields({
             Delivery is priced by courier for your address. Enter your postal code below to see the rate.
           </p>
         ) : null}
-        {errors.shipping ? <p className="text-sm text-destructive">{errors.shipping}</p> : null}
+        {errors.shipping ? (
+          <p id={fieldErrorId("shipping")} className="text-sm text-destructive">
+            {errors.shipping}
+          </p>
+        ) : null}
       </div>
 
       {collect ? (
@@ -307,9 +318,9 @@ export function HoldShippingFields({
           value={address.recipient}
           onChange={(e) => setAddress((a) => ({ ...a, recipient: e.target.value }))}
           placeholder={recipientPlaceholder}
-          aria-invalid={!!errors.recipient}
+          {...fieldErrorProps("recipient", errors)}
         />
-        {errors.recipient ? <p className="text-sm text-destructive">{errors.recipient}</p> : null}
+        {errors.recipient ? <p id={fieldErrorId("recipient")} className="text-sm text-destructive">{errors.recipient}</p> : null}
       </div>
 
       {collect ? null : (
@@ -321,9 +332,9 @@ export function HoldShippingFields({
               value={address.line1}
               onChange={(e) => setAddress((a) => ({ ...a, line1: e.target.value }))}
               placeholder="Street address"
-              aria-invalid={!!errors.line1}
+              {...fieldErrorProps("line1", errors)}
             />
-            {errors.line1 ? <p className="text-sm text-destructive">{errors.line1}</p> : null}
+            {errors.line1 ? <p id={fieldErrorId("line1")} className="text-sm text-destructive">{errors.line1}</p> : null}
           </div>
           <div className="grid grid-cols-1 gap-2 min-[380px]:grid-cols-2">
             <div className="space-y-2">
@@ -332,9 +343,9 @@ export function HoldShippingFields({
                 id="hold-city"
                 value={address.city}
                 onChange={(e) => setAddress((a) => ({ ...a, city: e.target.value }))}
-                aria-invalid={!!errors.city}
+                {...fieldErrorProps("city", errors)}
               />
-              {errors.city ? <p className="text-sm text-destructive">{errors.city}</p> : null}
+              {errors.city ? <p id={fieldErrorId("city")} className="text-sm text-destructive">{errors.city}</p> : null}
             </div>
             <div className="space-y-2">
               <Label htmlFor="hold-postal">
@@ -347,10 +358,10 @@ export function HoldShippingFields({
                 onChange={(e) => setAddress((a) => ({ ...a, postal_code: e.target.value }))}
                 placeholder={findCountry(country)?.postal ?? ""}
                 autoComplete="postal-code"
-                aria-invalid={!!errors.postal_code}
+                {...fieldErrorProps("postal_code", errors)}
               />
               {errors.postal_code ? (
-                <p className="text-sm text-destructive">{errors.postal_code}</p>
+                <p id={fieldErrorId("postal_code")} className="text-sm text-destructive">{errors.postal_code}</p>
               ) : null}
             </div>
           </div>

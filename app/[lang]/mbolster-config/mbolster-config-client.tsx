@@ -62,6 +62,7 @@ import {
   pruneFieldErrors,
   type FieldCheck,
 } from "@/lib/configurator/step-validation";
+import { fieldErrorId, focusFirstFieldErrorAfterRender } from "@/lib/configurator/focus-first-field-error";
 import { enterContinues } from "@/lib/configurator/continue-on-enter";
 import {
   PreviewContactFields,
@@ -337,6 +338,11 @@ export function MbolsterConfigClient({
   const [heightDraft, setHeightDraft] = React.useState("");
   const [paired, setPaired] = React.useState<PairedHandoff | null>(null);
   const reopenPairedPreviewRef = React.useRef(false);
+  const previewPanelRef = React.useRef<HTMLDivElement | null>(null);
+  const flagPreviewErrors = React.useCallback((errors: Record<string, string>) => {
+    setFieldErrors(errors);
+    focusFirstFieldErrorAfterRender(() => previewPanelRef.current, errors);
+  }, []);
 
   const [shopRecommendation, setShopRecommendation] =
     React.useState<ShopRecommendationData | null>(null);
@@ -1105,7 +1111,7 @@ export function MbolsterConfigClient({
       }
       const errors = buildFieldErrorMap(pairedFields);
       if (Object.keys(errors).length > 0) {
-        setFieldErrors(errors);
+        flagPreviewErrors(errors);
         return;
       }
       if (staffAssist && !confirmSaveWithBolsterFit(assistBolsterFit, "Hold")) return;
@@ -1172,7 +1178,7 @@ export function MbolsterConfigClient({
 
     const errors = buildFieldErrorMap(holdFields);
     if (Object.keys(errors).length > 0) {
-      setFieldErrors(errors);
+      flagPreviewErrors(errors);
       return;
     }
     if (staffAssist && !confirmSaveWithBolsterFit(assistBolsterFit, "Hold")) return;
@@ -1276,6 +1282,7 @@ export function MbolsterConfigClient({
     heightNum,
     state.sleepPosition,
     holdFields,
+    flagPreviewErrors,
     shopRecommendation?.recommendation_record,
     staffAssist,
     assistPlacements,
@@ -1594,6 +1601,7 @@ export function MbolsterConfigClient({
             )}
           >
             <div
+              ref={previewPanelRef}
               className={cn(
                 "flex-1 space-y-10 overflow-y-auto max-lg:pt-8",
                 configuratorPreviewPadClassName,
@@ -1655,8 +1663,16 @@ export function MbolsterConfigClient({
 
               {shopRecommendation ? (
                 <BuyFlowSection id="case" lead="Case." rest="Pick your favourite.">
+                  <div
+                    role="group"
+                    aria-label="Case"
+                    tabIndex={-1}
+                    data-field-error-key="case"
+                    aria-describedby={fieldErrors.case ? fieldErrorId("case") : undefined}
+                    className="space-y-4 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+                  >
                   {fieldErrors.case && (
-                    <p className="text-sm text-destructive">
+                    <p id={fieldErrorId("case")} className="text-sm text-destructive">
                       {fieldErrors.case}
                     </p>
                   )}
@@ -1679,6 +1695,7 @@ export function MbolsterConfigClient({
                     hideCaseTitle
                     caseSwatches
                   />
+                  </div>
                 </BuyFlowSection>
               ) : null}
 

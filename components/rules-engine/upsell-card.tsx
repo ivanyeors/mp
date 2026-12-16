@@ -36,21 +36,21 @@ export function UpsellCard({
   busy = false,
 }: UpsellCardProps) {
   return (
-    <div className="max-w-sm space-y-3 rounded-lg border border-white/20 bg-black/25 px-4 py-3 text-center text-white backdrop-blur-sm">
-      <p className="text-sm leading-snug text-white/95">{reason}</p>
-      <div className="rounded-md border border-white/15 bg-black/20 px-3 py-2 text-xs text-white/90">
+    <div className="max-w-sm space-y-3 rounded-lg border bg-muted px-4 py-3 text-center text-foreground">
+      <p className="text-sm leading-snug text-foreground">{reason}</p>
+      <div className="rounded-md border bg-background/60 px-3 py-2 text-xs text-foreground/90">
         <div className="flex items-center justify-center gap-2">
           <span className="text-left">
-            <span className="block text-[11px] text-white/65">{fromLabel}</span>
+            <span className="block text-[11px] text-muted-foreground">{fromLabel}</span>
             <span className="font-medium tabular-nums">
               {priceOrDash(fromPrice, currency)}
             </span>
           </span>
-          <span aria-hidden className="text-white/50">
+          <span aria-hidden className="text-muted-foreground">
             →
           </span>
           <span className="text-left">
-            <span className="block text-[11px] text-white/65">{toLabel}</span>
+            <span className="block text-[11px] text-muted-foreground">{toLabel}</span>
             <span className="font-medium tabular-nums">
               {priceOrDash(toPrice, currency)}
             </span>
@@ -58,7 +58,7 @@ export function UpsellCard({
         </div>
       </div>
       {expectation ? (
-        <p className="text-[11px] leading-snug text-white/70">{expectation}</p>
+        <p className="text-[11px] leading-snug text-muted-foreground">{expectation}</p>
       ) : null}
       <div className="flex flex-wrap items-center justify-center gap-2">
         <Button
@@ -76,7 +76,7 @@ export function UpsellCard({
           variant="outline"
           disabled={busy}
           onClick={onKeep}
-          className="min-w-[6.5rem] border-white/30 bg-white/10 text-white hover:bg-white/20 hover:text-white"
+          className="min-w-[6.5rem] border-border bg-background/60 text-foreground hover:bg-background"
         >
           {KEEP_LABEL}
         </Button>
