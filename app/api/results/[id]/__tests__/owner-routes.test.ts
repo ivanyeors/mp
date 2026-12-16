@@ -6,6 +6,7 @@ const h = vi.hoisted(() => ({
   requireAnyAdmin: vi.fn(),
   retrieve: vi.fn(),
   loadAssignedBuild: vi.fn(),
+  getAuthUser: vi.fn(),
 }));
 
 vi.mock("@/lib/supabase/server", () => ({
@@ -33,7 +34,7 @@ vi.mock("@/lib/supabase/server", () => ({
     },
   }),
 }));
-vi.mock("@/lib/auth/user", () => ({ getAuthUser: vi.fn().mockResolvedValue(null) }));
+vi.mock("@/lib/auth/user", () => ({ getAuthUser: h.getAuthUser }));
 vi.mock("@/lib/auth/admin", () => ({ requireAnyAdmin: h.requireAnyAdmin }));
 vi.mock("@/lib/stripe/client", () => ({
   getStripe: () => ({ checkout: { sessions: { retrieve: h.retrieve } } }),
@@ -55,6 +56,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   h.rows.clear();
   h.requireAnyAdmin.mockResolvedValue(NextResponse.json({ error: "Unauthorized" }, { status: 401 }));
+  h.getAuthUser.mockResolvedValue(null);
 });
 
 describe("GET /api/results/[id] — return from a hold Checkout", () => {
@@ -138,23 +140,28 @@ describe("POST /api/results/[id]/finish — who counts as Staff", () => {
   });
 });
 
-describe("GET /api/results/[id] — Reference photos go to the Result's owner only", () => {
+describe("GET /api/results/[id] — Reference photos need an account with the buyer's email", () => {
   const photo = { id: "p1", signedUrl: "https://signed/p1?token=t" };
+  const withLink = () => GET(new Request(`https://x.test/api/results/${ID}?token=${TOKEN}`), params);
+  const account = (email: string, confirmed = true) => ({
+    id: "user-1",
+    email,
+    email_confirmed_at: confirmed ? "2026-12-16T00:00:00Z" : null,
+  });
+  const listed = async () => vi.mocked((await import("@/lib/config-upload")).listConfigUploads);
 
   beforeEach(async () => {
-    const { listConfigUploads } = await import("@/lib/config-upload");
-    vi.mocked(listConfigUploads).mockResolvedValue([photo] as never);
+    (await listed()).mockResolvedValue([photo] as never);
     h.rows.set(ID, {
       id: ID,
       status: "held",
       access_token: TOKEN,
       customer_id: null,
-      customer_email: "owner@x.test",
+      customer_email: "Owner@x.test",
     });
   });
 
   it("refuses a visitor who holds the Result id but not its link, and signs nothing", async () => {
-    const { listConfigUploads } = await import("@/lib/config-upload");
     const wrong = "22222222-2222-4222-8222-222222222222";
 
     for (const query of ["", `?token=${wrong}`]) {
@@ -162,11 +169,36 @@ describe("GET /api/results/[id] — Reference photos go to the Result's owner on
       expect(res.status).toBe(403);
       expect(await res.text()).not.toContain("signed");
     }
-    expect(listConfigUploads).not.toHaveBeenCalled();
+    expect(await listed()).not.toHaveBeenCalled();
   });
 
-  it("gives the owner the signed links", async () => {
-    const res = await GET(new Request(`https://x.test/api/results/${ID}?token=${TOKEN}`), params);
+  it("shows a guest with the Result's link the Result but no photos", async () => {
+    const res = await withLink();
+
+    expect(res.status).toBe(200);
+    expect((await res.json()).result.referenceImages).toEqual([]);
+    expect(await listed()).not.toHaveBeenCalled();
+  });
+
+  it("shows no photos to an account under another email, even with the link", async () => {
+    h.getAuthUser.mockResolvedValue(account("someone-else@x.test"));
+
+    expect((await (await withLink()).json()).result.referenceImages).toEqual([]);
+    expect(await listed()).not.toHaveBeenCalled();
+  });
+
+  it("shows no photos to an account whose email is not confirmed yet", async () => {
+    h.getAuthUser.mockResolvedValue(account("owner@x.test", false));
+
+    expect((await (await withLink()).json()).result.referenceImages).toEqual([]);
+    expect(await listed()).not.toHaveBeenCalled();
+  });
+
+  it("shows the photos to the account signed up with the buyer's email", async () => {
+    h.getAuthUser.mockResolvedValue(account(" owner@X.test "));
+
+    const res = await withLink();
+
     expect(res.status).toBe(200);
     expect((await res.json()).result.referenceImages).toEqual([photo]);
   });
