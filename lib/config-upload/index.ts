@@ -2,7 +2,8 @@ import { supabaseAdmin } from "@/lib/supabase/server";
 import { optimizeImageForWeb, optimizedStorageName } from "@/lib/media-assets/optimize";
 import { MAX_IMAGES_PER_SESSION, MAX_FILE_BYTES, type ConfigUpload } from "./limits";
 
-const BUCKET = "media";
+const BUCKET = "config-private";
+const SIGNED_URL_SECONDS = 10 * 60;
 
 export { MAX_IMAGES_PER_SESSION, MAX_FILE_BYTES, type ConfigUpload };
 
@@ -47,14 +48,11 @@ export async function saveConfigUpload(opts: {
   });
   if (uploadError) throw new Error(uploadError.message);
 
-  const { data: pub } = admin.storage.from(BUCKET).getPublicUrl(storagePath);
-
   const { data, error } = await admin
     .from("config_upload")
     .insert({
       session_id: opts.sessionId,
       storage_path: storagePath,
-      hosted_url: pub.publicUrl,
       mime_type: optimized.mimeType,
       byte_size: optimized.byteSize,
       width: optimized.width,
@@ -63,7 +61,9 @@ export async function saveConfigUpload(opts: {
     .select()
     .single();
   if (error) throw new Error(error.message);
-  return mapRow(data);
+  const [saved] = await withSignedUrls([data as Row]);
+  if (!saved) throw new Error("Could not sign the reference photo link.");
+  return saved;
 }
 
 export async function listConfigUploads(sessionId: string): Promise<ConfigUpload[]> {
@@ -74,7 +74,23 @@ export async function listConfigUploads(sessionId: string): Promise<ConfigUpload
     .eq("session_id", sessionId)
     .order("created_at", { ascending: true });
   if (error) throw new Error(error.message);
-  return (data ?? []).map(mapRow);
+  return withSignedUrls((data ?? []) as Row[]);
+}
+
+async function withSignedUrls(rows: Row[]): Promise<ConfigUpload[]> {
+  if (rows.length === 0) return [];
+  const { data, error } = await supabaseAdmin()
+    .storage.from(BUCKET)
+    .createSignedUrls(
+      rows.map((r) => r.storage_path),
+      SIGNED_URL_SECONDS,
+    );
+  if (error) throw new Error(error.message);
+  const signedByPath = new Map((data ?? []).map((d) => [d.path, d.signedUrl]));
+  return rows.flatMap((r) => {
+    const signedUrl = signedByPath.get(r.storage_path);
+    return signedUrl ? [mapRow(r, signedUrl)] : [];
+  });
 }
 
 export async function deleteConfigUpload(id: string): Promise<void> {
@@ -96,7 +112,6 @@ type Row = {
   id: string;
   session_id: string;
   storage_path: string;
-  hosted_url: string;
   mime_type: string;
   byte_size: number | string;
   width: number | null;
@@ -104,12 +119,12 @@ type Row = {
   created_at: string;
 };
 
-function mapRow(r: Row): ConfigUpload {
+function mapRow(r: Row, signedUrl: string): ConfigUpload {
   return {
     id: r.id,
     sessionId: r.session_id,
     storagePath: r.storage_path,
-    hostedUrl: r.hosted_url,
+    signedUrl,
     mimeType: r.mime_type,
     byteSize: Number(r.byte_size),
     width: r.width ?? null,

@@ -1,5 +1,13 @@
 # Staff reference photos live in the media bucket but bypass the DAM, keyed by a shared session id
 
+> **Storage changed 2026-12-16.** Reference photos now live in the private
+> `config-private` bucket and are read through signed links made on the server
+> (`lib/config-upload`), valid for ten minutes. The "public bucket, unguessable URL"
+> choice below was made on the view that these were low-sensitivity build
+> references; in use they are photos of a customer, which is the case this
+> record said to revisit. Telegram is sent the signed link, which it fetches
+> at once. Everything else here (no DAM, one shared session id) stands.
+
 Staff assisting a custom **Mpillow** or **Mbolster** build can attach **Reference
 photos** to the **Customisation session**. They are compressed server-side (reusing
 `optimizeImageForWeb` → WebP q80, ≤2400px) and uploaded to the existing public `media`

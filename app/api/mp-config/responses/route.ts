@@ -521,7 +521,7 @@ export async function POST(req: Request) {
         const text = joinTelegram([...lines, ...(notes.length ? [...notes, ""] : []), openResult]);
 
         const refs = await listConfigUploads(id).catch(() => []);
-        const referenceUrls = refs.map((r) => r.hostedUrl);
+        const referenceUrls = refs.map((r) => r.signedUrl);
 
         const sent =
           front || side || referenceUrls.length

@@ -77,7 +77,7 @@ type ResultPublic = {
   needs_finish?: boolean;
   collect_at?: string | null;
   build: BuildSummary | null;
-  referenceImages?: { id: string; hostedUrl: string }[];
+  referenceImages?: { id: string; signedUrl: string }[];
   paired?: { role: "anchor" | "companion"; partner: PairedPartner } | null;
 };
 
@@ -851,9 +851,9 @@ function ResultStatusPage() {
           <div className="mt-2 grid grid-cols-3 gap-2">
             {result.referenceImages.map((img) => (
               // ponytail: native anchor opens full size, no lightbox lib
-              <a key={img.id} href={img.hostedUrl} target="_blank" rel="noreferrer">
+              <a key={img.id} href={img.signedUrl} target="_blank" rel="noreferrer">
                 <img
-                  src={img.hostedUrl}
+                  src={img.signedUrl}
                   alt="Reference photo"
                   className="aspect-square w-full rounded-md border object-cover"
                 />

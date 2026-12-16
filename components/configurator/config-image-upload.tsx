@@ -166,7 +166,7 @@ export function ConfigImageUpload({
               className="group relative aspect-square overflow-hidden rounded-md border bg-muted"
             >
               <img
-                src={image.hostedUrl}
+                src={image.signedUrl}
                 alt="Reference photo"
                 className="h-full w-full object-cover"
                 loading="lazy"
