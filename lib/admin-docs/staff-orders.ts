@@ -252,7 +252,7 @@ export function staffOrdersGuideSections(): DocSection[] {
             "To change how it is paid, use the Order page: Email the link on the payment link card sends the link for the first time (it reads Email the link again only after it has been sent), and the link and Mark as paid can never both settle the order. A payment on the link after you marked it paid is flagged on the order for you to refund in Stripe.",
             "Mark as shipped appears on the Order page only once the order is paid.",
             "The customisation's Result page, and the Linked result card on the order, show Awaiting payment until the order is paid. If the order is cancelled or its link expires unpaid, the customisation can be paid again.",
-            "A Result awaiting payment can't be deleted: its order points at it. Cancel the order first.",
+            "A Result awaiting payment can't be deleted or unlinked from its order, and a bulk Delete on the Results page leaves it out. Cancel the order first to free it.",
           ],
         },
         { kind: "links", items: [ORDERS] },

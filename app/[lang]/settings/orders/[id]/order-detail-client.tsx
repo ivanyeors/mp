@@ -403,7 +403,7 @@ export default function OrderDetailPage({
             const all = (json.rows ?? []) as MpConfigLinked[];
             const q = query.trim().toLowerCase();
             const candidates = all.filter((r) => {
-                if ((r as Record<string, unknown>).order_id) return false;
+                if (r.order_id || r.status === "awaiting_payment") return false;
                 if (!q) return true;
                 const name = String((r.data as Record<string, unknown>)?.name ?? "").toLowerCase();
                 return name.includes(q) || r.id.toLowerCase().includes(q);
@@ -1200,7 +1200,7 @@ export default function OrderDetailPage({
                                 total: order.total,
                             }}
                             link={initialData.paymentLink}
-                            onPaid={() => void Promise.all([fetchOrder(), fetchTimeline()])}
+                            onPaid={() => void Promise.all([fetchOrder(), fetchTimeline(), fetchMpConfigLinks()])}
                         />
                     ) : null}
 
@@ -1291,14 +1291,17 @@ export default function OrderDetailPage({
                                                             <ExternalLink className="h-3.5 w-3.5" />
                                                         </Link>
                                                     </Button>
-                                                    <Button
-                                                        size="icon"
-                                                        variant="ghost"
-                                                        className="min-h-11 min-w-11 text-muted-foreground hover:text-destructive"
-                                                        onClick={() => handleUnlinkResult(r.id)}
-                                                    >
-                                                        <Unlink className="h-3.5 w-3.5" />
-                                                    </Button>
+                                                    {resultAwaitsPayment(r) ? null : (
+                                                        <Button
+                                                            size="icon"
+                                                            variant="ghost"
+                                                            className="min-h-11 min-w-11 text-muted-foreground hover:text-destructive"
+                                                            onClick={() => handleUnlinkResult(r.id)}
+                                                            aria-label="Unlink result"
+                                                        >
+                                                            <Unlink className="h-3.5 w-3.5" />
+                                                        </Button>
+                                                    )}
                                                 </div>
                                             </div>
                                         );

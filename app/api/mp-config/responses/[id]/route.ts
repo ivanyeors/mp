@@ -84,7 +84,7 @@ export async function DELETE(req: NextRequest, ctx: { params: Promise<{ id: stri
     )
     .eq("id", parsedParams.data.id)
     .maybeSingle();
-  if (row?.status === "awaiting_payment") {
+  if (row?.status === "awaiting_payment" && row.order_id) {
     return NextResponse.json(
       {
         error:

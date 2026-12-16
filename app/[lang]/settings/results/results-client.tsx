@@ -651,13 +651,18 @@ export default function ResultsPage({
     [filteredEntries, selected],
   );
   const selectedRows = useMemo(() => selectedEntries.map((e) => e.lead.row), [selectedEntries]);
+  const deletableEntries = useMemo(
+    () => selectedEntries.filter((e) => !resultAwaitsPayment(e.lead.row)),
+    [selectedEntries],
+  );
+  const keptAwaitingPayment = selectedEntries.length - deletableEntries.length;
 
   const deleteWarning = useMemo(() => {
     const targets = deleteTarget
       ? [entryById.get(deleteTarget.id) ?? { lead: { row: deleteTarget, stage: "closed" as const }, companion: null }]
-      : selectedEntries;
+      : deletableEntries;
     return pairDeleteWarning(targets.map(deleteEffect));
-  }, [deleteTarget, entryById, selectedEntries]);
+  }, [deleteTarget, entryById, deletableEntries]);
   const allSelected = filtered.length > 0 && selectedRows.length === filtered.length;
 
   const toggleAll = useCallback(
@@ -702,13 +707,13 @@ export default function ResultsPage({
   const bulkDelete = useCallback(async () => {
     setBulkBusy(true);
     try {
-      for (const row of selectedRows) await deleteRow(row);
+      for (const entry of deletableEntries) await deleteRow(entry.lead.row);
       setSelected(new Set());
     } finally {
       setBulkBusy(false);
       setDeleteDialogOpen(false);
     }
-  }, [selectedRows, deleteRow]);
+  }, [deletableEntries, deleteRow]);
 
   async function setArchived(targets: ResultsEntry[], archived: boolean) {
     const ids = targets.flatMap((e) => entryMembers(e).map((m) => m.row.id));
@@ -901,12 +906,15 @@ export default function ResultsPage({
                 ? deleteWarning
                   ? "Delete the Mpillow and cancel its Mbolster?"
                   : "Delete result?"
-                : `Delete ${selectedRows.length} result(s)?`}</DialogTitle>
+                : `Delete ${deletableEntries.length} result(s)?`}</DialogTitle>
             <DialogDescription>
               {deleteWarning ? `${deleteWarning} ` : ""}
               {deleteTarget?.is_final
                 ? "This released result will be deleted. This can't be undone."
                 : "The selected result(s) will be deleted. This can't be undone."}
+              {!deleteTarget && keptAwaitingPayment > 0
+                ? ` ${keptAwaitingPayment} awaiting payment on an Order will be kept: cancel the Order to free them.`
+                : ""}
             </DialogDescription>
           </DialogHeader>
 
@@ -926,7 +934,7 @@ export default function ResultsPage({
                 if (deleteTarget) void deleteRow(deleteTarget);
                 else void bulkDelete();
               }}
-              disabled={deleteTarget ? Boolean(deleting[deleteTarget.id]) : bulkBusy || selectedRows.length === 0}
+              disabled={deleteTarget ? Boolean(deleting[deleteTarget.id]) : bulkBusy || deletableEntries.length === 0}
             >
               {(deleteTarget && deleting[deleteTarget.id]) || bulkBusy ? "Deleting…" : "Delete"}
             </Button>
@@ -1093,7 +1101,7 @@ export default function ResultsPage({
                   size="sm"
                   variant="destructive"
                   className={pageActionClassName}
-                  disabled={bulkBusy}
+                  disabled={bulkBusy || deletableEntries.length === 0}
                   onClick={() => {
                     setDeleteTarget(null);
                     setDeleteDialogOpen(true);

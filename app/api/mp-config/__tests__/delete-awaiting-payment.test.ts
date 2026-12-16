@@ -52,12 +52,11 @@ describe("Deleting a Result that is awaiting payment on its Order", () => {
     expect(db.mp_config_responses).toHaveLength(1);
   });
 
-  it("is refused on the status alone, even if the Order link is missing", async () => {
-    seed({ status: "awaiting_payment", order_id: null, payment_intent_id: "pi_1" });
+  it("is allowed once no Order points at it, so a stranded Result is not stuck", async () => {
+    seed({ status: "awaiting_payment", order_id: null });
     const res = await del();
-    expect(res.status).toBe(409);
-    expect(db.mp_config_responses).toHaveLength(1);
-    expect(releaseHold).not.toHaveBeenCalled();
+    expect(res.status).toBe(200);
+    expect(db.mp_config_responses).toHaveLength(0);
   });
 
   it("still deletes a draft Result with no Order", async () => {
