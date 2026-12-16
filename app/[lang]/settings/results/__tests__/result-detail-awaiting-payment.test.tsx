@@ -138,4 +138,17 @@ describe("Result detail: a Result whose Order waits for payment", () => {
     expect(orderCard().querySelector("[data-awaiting-payment]")).toBeNull();
     expect(orderCard().textContent).toContain("Delivered:");
   });
+
+  it("offers no Delete while the Result is awaiting payment, and Delete again once it is not", async () => {
+    const deleteButtons = () =>
+      [...host.querySelectorAll("button")].filter((b) => /^Delete( result)?$/.test(b.textContent?.trim() ?? ""));
+
+    await mount({ status: "awaiting_payment", order_id: "o1" }, { status: "pending", paid_at: null });
+    expect(deleteButtons()).toHaveLength(0);
+
+    act(() => root?.unmount());
+    host.remove();
+    await mount({ status: "draft", order_id: null }, {});
+    expect(deleteButtons().length).toBeGreaterThan(0);
+  });
 });

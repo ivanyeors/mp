@@ -12,7 +12,7 @@ import { QrSvg } from "@/components/ui/qr-svg";
 import { DEFAULT_LOCALE, isSupportedLocale } from "@/lib/i18n/locales";
 import { withLocale } from "@/lib/i18n/routing";
 import { getClientPublicOrigin } from "@/lib/site-url";
-import { payLinkPath, payLinkState, type PayLinkState } from "@/lib/staff-orders/shared";
+import { PAY_LINK_LIFETIME_DAYS, payLinkPath, payLinkState, type PayLinkState } from "@/lib/staff-orders/shared";
 import { MarkPaidDialog } from "./mark-paid-dialog";
 
 export type PaymentLinkCardData = {
@@ -31,6 +31,11 @@ const STATE_LABEL: Record<PayLinkState, string> = {
     expired: "Expired",
     closed: "Closed",
 };
+
+function emailButtonLabel(state: PayLinkState, everSent: boolean): string {
+    if (state === "expired") return everSent ? "Renew and email again" : "Renew and email it";
+    return everSent ? "Email the link again" : "Email the link";
+}
 
 const date = (iso: string) =>
     new Intl.DateTimeFormat("en-SG", {
@@ -62,6 +67,7 @@ export function PaymentLinkCard({
     const locale = isSupportedLocale(data.locale) ? data.locale : DEFAULT_LOCALE;
     const url = `${getClientPublicOrigin()}${withLocale(payLinkPath(data.token), locale)}`;
     const usable = state === "payable" || state === "expired";
+    const everSent = data.sendCount > 0 || Boolean(data.lastSentAt);
 
     const copy = async () => {
         try {
@@ -156,9 +162,11 @@ export function PaymentLinkCard({
                         ) : null}
                         <Button type="button" variant="secondary" className="w-full" onClick={() => void resend()} disabled={sending}>
                             {sending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
-                            {state === "expired" ? "Renew and email again" : "Email the link again"}
+                            {emailButtonLabel(state, everSent)}
                         </Button>
-                        <p className="text-xs text-muted-foreground">Sending it again gives it another 7 days.</p>
+                        <p className="text-xs text-muted-foreground">
+                            {everSent ? "Sending it again" : "Sending it"} gives it another {PAY_LINK_LIFETIME_DAYS} days.
+                        </p>
                         <div className="space-y-2 border-t pt-3">
                             <MarkPaidDialog
                                 orderId={orderId}
