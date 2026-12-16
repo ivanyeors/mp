@@ -294,6 +294,20 @@ route's payload plus `pay: "link" | "in_store"` and `fulfilment:
 3. `pay: "link"` sends the Payment request and returns the link; `in_store`
    sends nothing and returns no link.
 
+Who calls it: the review step of `/mp-config` and `/mbolster-config`, for a
+signed-in **Staff** member (permission `results`) on a new customisation that
+is not an Assist link or a partner's (`paysAtTheCounter`,
+`lib/configurator/counter-pay.ts`). Its one primary button, **Pay**, sends
+`pay: "link"` with the fulfilment chosen on the step (Self-collect, the
+default, with the studio; or Ship to an address with the shipping option) and
+the fillings shown on the x-ray as `assistFilling`. It then shows the link's
+QR in a dialog that asks `GET /api/shop/orders/[id]` every few seconds and
+turns to *Paid* from the Order's `paid_at`, worded from its
+`hand_over_on_payment` and address. Guests, partners and Assist-link
+customers on the same pages still call `POST /api/results/hold`.
+The customer's `/pay/[token]` page, once paid, shows the order, that the
+receipt and invoice were emailed, and a link to `/api/pay/[token]/invoice`.
+
 Settled by the link (webhook) or Mark as paid, as any Staff order: ledger,
 stock (the frozen build lines, `resultSaleRows`), coupon count, Customer
 stats, confirmation email, label. Both then call `settleResultOrder`

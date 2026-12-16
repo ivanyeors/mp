@@ -61,7 +61,6 @@ import { WhoIsMeasuring, type MeasurerProfile } from "@/components/configurator/
 import { toast } from "sonner";
 import {
   ArrowRight,
-  Smartphone,
   ArrowLeft,
   User,
   Cake,
@@ -172,7 +171,18 @@ import {
   type HoldCancelSurface,
 } from "@/lib/configurator/hold-cancel-restore";
 import { configuratorKeepsResult } from "@/lib/results/awaiting-card";
-import { CardHandoverDialog, type CardHandover } from "@/components/results/card-handover-dialog";
+import { CounterPayDialog } from "@/components/results/counter-pay-dialog";
+import { FulfilmentChoice } from "@/components/configurator/fulfilment-choice";
+import {
+  DEFAULT_FULFILMENT,
+  counterShippingAmount,
+  paysAtTheCounter,
+  requestCounterPay,
+  shippedMethodsOnly,
+  type CounterPay,
+  type Fulfilment,
+  type Studio,
+} from "@/lib/configurator/counter-pay";
 import { fieldErrorId, focusFirstFieldErrorAfterRender } from "@/lib/configurator/focus-first-field-error";
 import {
   buildFieldErrorMap,
@@ -471,8 +481,10 @@ export function MpConfigClient({
   pointsPerDollar = null,
   discoverySourceOptions,
   inputLimits = {},
+  studios = [],
 }: {
   discoverySourceOptions: DiscoverySourceChoice[];
+  studios?: Studio[];
   inputLimits?: Partial<Record<RuleFlow, InputLimits>>;
   readjustmentPolicy?: ReadjustmentPolicy;
   pointsPerDollar?: number | null;
@@ -568,6 +580,12 @@ export function MpConfigClient({
   }));
 
   const assisted = Boolean(assistCode);
+  const paysAtCounter = paysAtTheCounter({
+    staff: canViewResults,
+    reopened: Boolean(staffEdit || resumeFinish),
+    assistLink: assisted,
+    partner: partnerAssisted,
+  });
   const staffEditing = Boolean(staffEdit);
   const [responseId, setResponseId] = useState<string | null>(
     staffEdit?.id ?? resumeDraft?.id ?? null,
@@ -746,7 +764,9 @@ export function MpConfigClient({
   const [pairedChoice, setPairedChoice] = useState<PairedChoice | null>(null);
   const [pairedRestored, setPairedRestored] = useState(false);
   const [holdSubmitting, setHoldSubmitting] = useState(false);
-  const [cardHandover, setCardHandover] = useState<CardHandover | null>(null);
+  const [counterPay, setCounterPay] = useState<CounterPay | null>(null);
+  const [fulfilment, setFulfilment] = useState<Fulfilment>(DEFAULT_FULFILMENT);
+  const [studioId, setStudioId] = useState<string | null>(studios[0]?.id ?? null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [upsoldToPremium, setUpsoldToPremium] = useState(false);
   const [postUpsellSteps, setPostUpsellSteps] = useState<Step[] | null>(null);
@@ -801,13 +821,15 @@ export function MpConfigClient({
     selected: selectedShippingOption,
     loading: shippingLoading,
   } = useHoldShippingQuote({
-    methods: shippingMethods,
+    methods: paysAtCounter ? shippedMethodsOnly(shippingMethods) : shippingMethods,
     address: holdAddress,
     parcelTypes: pairedFlow && pairedChoice?.bolster ? SHIPS_AS_PAIR : SHIPS_AS_MPILLOW,
     selectedId: selectedShippingId,
     onSelect: setSelectedShippingId,
   });
-  const selfCollect = isSelfCollectMethod(selectedShippingOption?.method);
+  const collecting = paysAtCounter && fulfilment === "self_collect";
+  const counterCurrency = shopRecommendation?.variant?.currency ?? "SGD";
+  const selfCollect = collecting || isSelfCollectMethod(selectedShippingOption?.method);
   const shippingStatus = selectedShippingOption?.status;
   const previewPanelRef = useRef<HTMLDivElement | null>(null);
   const flagPreviewErrors = useCallback((errors: Record<string, string>) => {
@@ -1085,12 +1107,16 @@ export function MpConfigClient({
       notes: holdNotes,
       code: checkoutCode,
     }),
-    {
-      key: "recipient",
-      touched: isNonEmptyString(holdAddress.recipient),
-      valid: isNonEmptyString(holdAddress.recipient),
-      message: "Recipient is required",
-    },
+    ...(collecting
+      ? []
+      : [
+          {
+            key: "recipient",
+            touched: isNonEmptyString(holdAddress.recipient),
+            valid: isNonEmptyString(holdAddress.recipient),
+            message: "Recipient is required",
+          },
+        ]),
     ...(selfCollect
       ? []
       : [
@@ -1113,7 +1139,7 @@ export function MpConfigClient({
             message: "Postal code is required",
           },
         ]),
-    holdShippingCheck(shippingStatus),
+    ...(collecting ? [] : [holdShippingCheck(shippingStatus)]),
   ], [
     checkoutCode,
     selectedCover,
@@ -1130,6 +1156,7 @@ export function MpConfigClient({
     holdAddress.country,
     shippingStatus,
     selfCollect,
+    collecting,
   ]);
 
   const activeFields = useMemo((): FieldCheck[] => {
@@ -2345,7 +2372,6 @@ export function MpConfigClient({
 
   const handleAuthorizeHold = useCallback(async (opts?: {
     paired?: PairedChoice;
-    handover?: boolean;
   }) => {
     const size =
       shopRecommendation?.pillow_product?.size ??
@@ -2381,7 +2407,11 @@ export function MpConfigClient({
       if (opts?.paired) setPairedPhase(errors.cover || errors.case ? "customize" : "details");
       return;
     }
-    if (staffAssist && !confirmSaveWithOverCells(assistFit, "Hold")) return;
+    if (staffAssist && !confirmSaveWithOverCells(assistFit, paysAtCounter ? "Pay" : "Hold")) return;
+    if (paysAtCounter && fulfilment === "self_collect" && !studioId) {
+      toast.error("No studio to collect from. Choose Ship to an address.");
+      return;
+    }
 
     setHoldSubmitting(true);
     try {
@@ -2426,7 +2456,6 @@ export function MpConfigClient({
         ...(journeyRecord
           ? { recommendationRecord: journeyRecord }
           : {}),
-        ...(opts?.handover ? { handover: true } : {}),
       };
       let body: Record<string, unknown> = holdBody;
       if (opts?.paired) {
@@ -2439,6 +2468,19 @@ export function MpConfigClient({
           throw new Error("Your Mbolster was not saved on this device. Go back and add it again.");
         }
         body = pairedHoldBody(holdBody, bolster);
+      }
+      if (paysAtCounter) {
+        const made = await requestCounterPay(body, { fulfilment, studioId }, counterCurrency);
+        if ("waitingOrderId" in made) {
+          window.location.href = withLocale(
+            `/settings/orders/${made.waitingOrderId}`,
+            getLocaleFromPathname(window.location.pathname) ?? DEFAULT_LOCALE,
+          );
+          return;
+        }
+        setCounterPay(made.pay);
+        setHoldSubmitting(false);
+        return;
       }
       const res = await fetch("/api/results/hold", {
         method: "POST",
@@ -2453,21 +2495,6 @@ export function MpConfigClient({
       if (!next) throw new Error("Missing checkout URL");
       if (typeof data.accessToken === "string") writeToken(tokenStorageKey, data.accessToken);
       heldUnpaidRef.current = typeof data.authorizedAmount === "number";
-      if (opts?.handover) {
-        if (typeof data.cardRequestUrl !== "string") throw new Error("Missing card request link");
-        setCardHandover({
-          resultId: String(data.resultId),
-          token: String(data.accessToken),
-          url: data.cardRequestUrl,
-          email: holdEmail.trim() || null,
-          amountLabel:
-            typeof data.authorizedAmount === "number"
-              ? `${data.currency ?? "SGD"} ${data.authorizedAmount.toFixed(2)}`
-              : null,
-        });
-        setHoldSubmitting(false);
-        return;
-      }
       if (!opts?.paired) {
         try {
           clearPairedHandoff(window.sessionStorage);
@@ -2519,6 +2546,10 @@ export function MpConfigClient({
     sessionFillingTemplateId,
     partner,
     tokenStorageKey,
+    paysAtCounter,
+    fulfilment,
+    studioId,
+    counterCurrency,
   ]);
 
   const pairedFinishReady = () => {
@@ -2802,9 +2833,25 @@ export function MpConfigClient({
     const codeDiscount = storedCouponPricing?.discount ?? checkoutCodeDiscount(codeStatus);
     const codeFreeShipping = storedCouponPricing?.freeShipping ?? checkoutCodeFreeShipping(codeStatus);
     const discountCode = storedCoupon?.code ?? checkoutCodeDiscountLabel(codeStatus);
-    const shippingAmount = quoteBlocked
+    const shippedAmount = quoteBlocked
       ? null
       : holdShippingAmount(selectedShippingOption, basePrice + addonTotal, codeFreeShipping);
+    const shippingAmount = paysAtCounter && !quoteBlocked
+      ? counterShippingAmount(fulfilment, shippedAmount)
+      : shippedAmount;
+    const counterStudio = collecting ? (studios.find((st) => st.id === studioId) ?? null) : null;
+    const shippingTotalRow = collecting ? (
+      <div className="mb-1 flex justify-between gap-4 text-sm">
+        <span className="min-w-0 text-muted-foreground">Self-collect</span>
+        <span className="shrink-0 whitespace-nowrap tabular-nums">Free</span>
+      </div>
+    ) : (
+      <HoldShippingTotalRow
+        option={selectedShippingOption}
+        goodsSubtotal={basePrice + addonTotal}
+        freeShipping={codeFreeShipping}
+      />
+    );
     const coverStock = preferenceStockFor(
       selectedCover,
       shopRecommendation?.components.covers ?? [],
@@ -2858,11 +2905,16 @@ export function MpConfigClient({
           </span>
         </div>
       ) : null;
+    const counterStep = paysAtCounter && (phase === null || phase === "review");
     const holdCta = holdSubmitting
       ? staffEdit
         ? "Saving…"
-        : "Redirecting…"
-      : staffEdit
+        : counterStep
+          ? "Making the order…"
+          : "Redirecting…"
+      : counterStep
+        ? "Pay"
+        : staffEdit
         ? "Save configuration"
         : resumeFinish
           ? "Pay"
@@ -2971,14 +3023,18 @@ export function MpConfigClient({
           />
         )}
         <ReviewCard
-          title={collect ? "Collection" : "Delivery"}
+          title={collect || collecting ? "Collection" : "Delivery"}
           detail={
-            shippingMethod
+            collecting
+              ? "Self-collect"
+              : shippingMethod
               ? [holdShippingName(shippingMethod), selectedShippingOption?.window].filter(Boolean).join(" · ")
               : null
           }
           lines={
-            collect
+            collecting
+              ? [counterStudio ? `Collect from ${counterStudio.name}` : "No studio chosen", counterStudio?.address ?? ""].filter(Boolean)
+              : collect
               ? [`Collect from ${collect.name}`, collect.address, `Collected by ${holdAddress.recipient}`]
               : [
                   holdAddress.recipient,
@@ -3019,7 +3075,9 @@ export function MpConfigClient({
           icon={<ShieldCheck />}
           title="Our promise"
           lines={[
-            `You are not charged until you accept the final ${pairedBolster ? "builds" : "build"}.`,
+            paysAtCounter
+              ? "Paid in full now, on the customer's own phone. No card is typed on this device."
+              : `You are not charged until you accept the final ${pairedBolster ? "builds" : "build"}.`,
             "Made to your measurements, so it can't be refunded. If the fit isn't right, we adjust it.",
           ]}
           footer={
@@ -3042,12 +3100,6 @@ export function MpConfigClient({
       (!staffEditing && flowRouteBlocksHold) ||
       (phase === "review" && shippingStatus === "quoting");
     const waitingCopy = preOrder ? preOrderWaitingCopy(locale) : null;
-    const offersHandover =
-      canViewResults &&
-      !staffEdit &&
-      !resumeFinish &&
-      !assisted &&
-      (phase === null || phase === "review");
 
     return (
       <>
@@ -3350,7 +3402,11 @@ export function MpConfigClient({
                             : "Choose cover and case, and any add-ons. A matching Mbolster is next, then your details and a review of your order before you pay."
                           : phase === "details"
                             ? "How to reach you, and where your order goes. You will see a summary of everything before you pay."
-                            : phase === "review"
+                            : paysAtCounter
+                              ? phase === "review"
+                                ? "Check everything with the customer, then press Pay. They pay the full price on their own phone."
+                                : "Choose cover and case, optional add-ons and how the customer gets it, then press Pay. The customer pays the full price on their own phone."
+                              : phase === "review"
                               ? `Check everything before you pay. You are not charged until you accept the final ${pairedBolster ? "builds" : "build"}.`
                               : "Choose cover and case, optional add-ons, then authorize payment. You are not charged until you accept the final build."}
                   </p>
@@ -3472,7 +3528,17 @@ export function MpConfigClient({
                   />
                 )}
 
-                {askingDetails && (
+                {askingDetails && paysAtCounter ? (
+                  <FulfilmentChoice
+                    value={fulfilment}
+                    onChange={setFulfilment}
+                    studios={studios}
+                    studioId={studioId}
+                    onStudioChange={setStudioId}
+                  />
+                ) : null}
+
+                {askingDetails && !collecting && (
                 <HoldShippingFields
                   options={shippingOptions}
                   loading={shippingLoading}
@@ -3492,7 +3558,7 @@ export function MpConfigClient({
                 />
                 )}
 
-                {offersHandover ? <BuyerEmailNote email={holdEmail} /> : null}
+                {counterStep ? <BuyerEmailNote email={holdEmail} /> : null}
                 {phase === "review" ? pairedReview : null}
 
                 {!assisted && !resumeFinish && askingDetails && (
@@ -3609,13 +3675,7 @@ export function MpConfigClient({
                       </div>
                     ) : null}
                     {discountRow}
-                    {pillowTotal != null && (
-                      <HoldShippingTotalRow
-                        option={selectedShippingOption}
-                        goodsSubtotal={basePrice + addonTotal}
-                        freeShipping={codeFreeShipping}
-                      />
-                    )}
+                    {pillowTotal != null && shippingTotalRow}
                     <div className="mb-3 flex justify-between text-sm">
                       <span className="text-muted-foreground">
                         {shippingAmount == null ? "Ballpark (before shipping/tax)" : "Total (before tax)"}
@@ -3639,13 +3699,7 @@ export function MpConfigClient({
                         </div>
                       ))}
                     {phase !== "customize" && discountRow}
-                    {!quoteBlocked && phase !== "customize" && (
-                      <HoldShippingTotalRow
-                        option={selectedShippingOption}
-                        goodsSubtotal={basePrice + addonTotal}
-                        freeShipping={codeFreeShipping}
-                      />
-                    )}
+                    {!quoteBlocked && phase !== "customize" && shippingTotalRow}
                     <div className="mb-3 flex justify-between text-sm">
                       <span className="text-muted-foreground">
                         {shippingAmount == null || phase === "customize"
@@ -3679,32 +3733,16 @@ export function MpConfigClient({
                     <ArrowRight className="size-4" />
                   </Button>
                 </ConfiguratorStepActions>
-                {offersHandover ? (
-                  <Button
-                    variant="outline"
-                    onClick={() =>
-                      void handleAuthorizeHold({
-                        ...(phase === "review" ? { paired: pairedChoice ?? { bolster: null } } : {}),
-                        handover: true,
-                      })
-                    }
-                    disabled={continueBlocked}
-                    className="mt-2 min-h-11 w-full"
-                  >
-                    <Smartphone className="size-4" />
-                    Send to customer&rsquo;s phone
-                  </Button>
-                ) : null}
-                <CardHandoverDialog
-                  handover={cardHandover}
+                <CounterPayDialog
+                  pay={counterPay}
                   onClose={() => {
-                    if (!cardHandover) return;
+                    if (!counterPay) return;
                     try {
                       window.localStorage.removeItem(sessionStorageKey);
                       clearHoldCancelDraft(window.localStorage, holdSurface);
                     } catch {}
                     writeToken(tokenStorageKey, null);
-                    window.location.href = to(`/settings/results/${cardHandover.resultId}`);
+                    window.location.href = to(`/settings/orders/${counterPay.orderId}`);
                   }}
                 />
                 {phase === "customize" && !pairedChoice ? (

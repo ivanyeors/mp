@@ -396,3 +396,132 @@ describe("MpConfigClient Proceed with missing details", () => {
     expect(holdRequests()).toHaveLength(0);
   });
 });
+
+describe("MpConfigClient review step: Staff pay at the counter, guests and partners take the hold", () => {
+  const STUDIO = { id: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee", name: "Mpillow Studio", address: "1 Studio Rd" };
+  const PARTNER = { code: "CLINIC1", name: "Clinic", logoUrl: null, description: null };
+  const filled = {
+    selectedCover: 3,
+    selectedCase: 4,
+    holdEmail: "ada@example.com",
+    holdPhone: "+65 9123 4567",
+    discoverySource: "instagram",
+    holdAddress: { recipient: "Ada", line1: "1 Road", line2: "", city: "Singapore", postal_code: "123456", country: "SG" },
+  };
+  const posted = (path: string) =>
+    (fetch as unknown as { mock: { calls: [string, RequestInit?][] } }).mock.calls
+      .filter(([url]) => String(url) === path)
+      .map(([, init]) => JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>);
+  let orderRow: Record<string, unknown>;
+
+  beforeEach(() => {
+    recommendationRecord = { flow: "premium-mpillow", size: "M", templateId: "21", flowRoute: null };
+    orderRow = { status: "pending", paid_at: null, hand_over_on_payment: true, shipping_address: { collect_location: { id: STUDIO.id, name: STUDIO.name } } };
+    const earlier = fetch as unknown as (input: string, init?: RequestInit) => Promise<unknown>;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: string, init?: RequestInit) => {
+        const url = String(input);
+        if (url === "/api/staff-orders/from-result") {
+          return answered({
+            ok: true,
+            resultId: "r-1",
+            order: { id: "o-1", order_number: "MP-1001", total: 436 },
+            fulfilment: "self_collect",
+            handOverOnPayment: true,
+            link: { url: "https://mpillow.test/pay/t-1", expires_at: "2026-12-23T00:00:00Z" },
+            emailed: { ok: true, sentTo: "ada@example.com" },
+          });
+        }
+        if (url === "/api/shop/orders/o-1") return answered({ ok: true, row: { id: "o-1", ...orderRow } });
+        if (url === "/api/results/hold") {
+          return answered({ ok: true, resultId: "r-1", accessToken: "tok", checkoutUrl: "#held", authorizedAmount: 436, currency: "SGD" });
+        }
+        return earlier(input, init);
+      }),
+    );
+  });
+
+  const toReview = async (props: Record<string, unknown>) => {
+    restoreToPreview("SG", filled);
+    await mount(<MpConfigClient info={INFO} discoverySourceOptions={[]} {...props} />);
+    await until(() => byLabel("Pay") ?? byLabel("Pre-order"));
+    await settle(50);
+  };
+  const press = async (label: string) => {
+    const button = await until(() => {
+      const b = byLabel(label) as HTMLButtonElement | null;
+      return b && !b.disabled ? b : null;
+    });
+    await click(button);
+    await settle(50);
+  };
+  const totalShown = () => {
+    const label = [...host.querySelectorAll("span")].find((s) => /^(Total \(before tax\)|Ballpark)/.test(s.textContent ?? ""));
+    return Number((label?.nextElementSibling?.textContent ?? "").replace(/[^0-9.]/g, ""));
+  };
+
+  it("Staff: the button is Pay, Self-collect is preselected with no address form, and Pay makes the Order, never a hold", async () => {
+    await toReview({ staffAssist: true, canViewResults: true, studios: [STUDIO] });
+    expect(byLabel("Pre-order")).toBeNull();
+    expect(byLabel("Send to customer’s phone")).toBeNull();
+    expect(host.querySelector('[data-fulfilment="self_collect"]')?.getAttribute("aria-checked")).toBe("true");
+    expect(host.querySelector("#hold-country")).toBeNull();
+    await until(() => host.querySelector('[data-assist-template="21"]'));
+
+    await press("Pay");
+
+    expect(posted("/api/results/hold")).toHaveLength(0);
+    const [body] = posted("/api/staff-orders/from-result");
+    expect(body).toMatchObject({ pay: "link", fulfilment: "self_collect", collectLocationId: STUDIO.id, email: "ada@example.com" });
+    expect(body).not.toHaveProperty("shippingAddress");
+    expect(body).not.toHaveProperty("shippingMethodId");
+    expect(body).not.toHaveProperty("handover");
+    expect(body.assistFilling).toMatchObject({ placements: [{ item_id: 901 }], templateId: 21 });
+    await until(() => document.querySelector('svg[aria-label="Payment link QR code"]'));
+  });
+
+  it("Staff: the dialog turns to Paid from the Order, not from the create call", async () => {
+    await toReview({ staffAssist: true, canViewResults: true, studios: [STUDIO] });
+    await until(() => host.querySelector('[data-assist-template="21"]'));
+    await press("Pay");
+    const dialog = () => document.querySelector('[role="dialog"]')?.textContent ?? "";
+    await until(() => dialog().includes("Waiting for payment"));
+    expect(dialog()).not.toContain("Paid.");
+
+    orderRow = { ...orderRow, status: "delivered", paid_at: "2026-12-16T10:00:00Z" };
+    await until(() => dialog().includes("Paid. Hand over the pillow."), 400);
+  });
+
+  it("Staff: Ship shows the address form, adds shipping to the total and sends the address", async () => {
+    await toReview({ staffAssist: true, canViewResults: true, studios: [STUDIO] });
+    const collected = totalShown();
+    await click(host.querySelector<HTMLElement>('[data-fulfilment="ship"]')!);
+    await until(() => shippingNames().length > 0);
+    expect(totalShown()).toBe(collected + 10);
+    await until(() => host.querySelector('[data-assist-template="21"]'));
+
+    await press("Pay");
+
+    const [body] = posted("/api/staff-orders/from-result");
+    expect(body).toMatchObject({ fulfilment: "ship", shippingMethodId: "sg-courier", shippingAddress: { line1: "1 Road" } });
+    expect(body).not.toHaveProperty("collectLocationId");
+  });
+
+  it.each([
+    ["a guest", {}],
+    ["a partner", { partner: PARTNER }],
+  ])("%s keeps the card hold: Pre-order (the sample build is short), a shipping choice, and no Order", async (_who, props) => {
+    await toReview(props);
+    expect(byLabel("Pay")).toBeNull();
+    expect(host.querySelector("[data-fulfilment]")).toBeNull();
+    await until(() => shippingNames().length > 0);
+
+    await press("Pre-order");
+
+    expect(posted("/api/staff-orders/from-result")).toHaveLength(0);
+    const [body] = posted("/api/results/hold");
+    expect(body).toMatchObject({ shippingMethodId: "sg-courier" });
+    expect(body).not.toHaveProperty("pay");
+  });
+});

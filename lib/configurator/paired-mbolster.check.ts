@@ -154,7 +154,7 @@ assert.doesNotMatch(mp, /<PairedStepper\s/, "and only there");
 assert.match(mp, /writePairedHandoff\(window\.sessionStorage/, "Next: Mbolster writes the hand-off");
 assert.match(mp, /router\.push\(withLocale\(PAIRED_MBOLSTER_PATH, locale\)\)/, "and goes to the Mbolster page");
 assert.match(mp, /askingDetails && !resumeFinish && !staffEdit && \(/, "contact waits for step 3");
-assert.match(mp, /\{askingDetails && \(\s*<HoldShippingFields/, "and so does shipping");
+assert.match(mp, /\{askingDetails && !collecting && \(\s*<HoldShippingFields/, "and so does shipping, unless Staff chose Self-collect");
 assert.match(mp, /\{phase === "review" \? pairedReview : null\}/, "step 4 is the summary");
 assert.match(mp, /handleAuthorizeHold\(\{ paired: pairedChoice/, "and the hold is sent from it");
 assert.match(mp, /phase === "review" && !preOrder\s*\? "Pay"/, "its button says Pay");

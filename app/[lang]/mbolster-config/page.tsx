@@ -13,6 +13,7 @@ import { DEFAULT_LOCALE, isSupportedLocale, type Locale } from "@/lib/i18n/local
 import { loadServiceFees } from "@/lib/pricing/service-prices";
 import { actingProfile } from "@/lib/staff/working-as";
 import { supabaseAdmin } from "@/lib/supabase/server";
+import { readCollectStudios } from "@/lib/locations";
 import { publishedInputLimits } from "@/lib/rules-engine/recommend";
 import type { InputLimits } from "@/lib/rules-engine/types";
 import { MbolsterConfigClient } from "./mbolster-config-client";
@@ -48,10 +49,11 @@ export default async function MbolsterConfigPage({ params, searchParams }: Props
     readDiscoverySourceCatalog().then((catalog) => discoverySourceChoices(catalog, locale)),
   ]);
 
-  const [servicePrices, measuringProfile, bolsterLimits] = await Promise.all([
+  const [servicePrices, measuringProfile, bolsterLimits, studios] = await Promise.all([
     loadServiceFees(supabaseAdmin()).catch(() => null),
     staffCtx ? actingProfile(staffCtx.memberId) : Promise.resolve(null),
     publishedInputLimits("mbolster").catch(() => ({}) as InputLimits),
+    staffCtx && hasPermission(staffCtx, "results") ? readCollectStudios() : Promise.resolve([]),
   ]);
 
   const jsonLd = buildConfiguratorProductJsonLd({
@@ -77,6 +79,7 @@ export default async function MbolsterConfigPage({ params, searchParams }: Props
           faqItems: faq?.items ?? [],
         }}
         staffAssist={Boolean(staffCtx && hasPermission(staffCtx, "results"))}
+        studios={studios}
         servicePrices={servicePrices}
         measuredByStaff={Boolean(measuringProfile)}
         discoverySourceOptions={discoverySourceOptions}

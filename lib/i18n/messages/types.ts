@@ -535,6 +535,8 @@ export type Messages = {
     validUntil: string;
     paidTitle: string;
     paidBody: string;
+    paidInvoice: string;
+    invoiceLink: string;
     confirmingTitle: string;
     confirmingSlow: string;
     expiredTitle: string;

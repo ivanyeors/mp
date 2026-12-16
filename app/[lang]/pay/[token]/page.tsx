@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { CheckCircle2, Clock, MapPin, Truck } from "lucide-react";
+import { CheckCircle2, Clock, FileText, MapPin, Truck } from "lucide-react";
 
 import { ConfirmingRefresh } from "@/components/slide-in-pages/confirming-refresh";
 import { Button } from "@/components/ui/button";
@@ -9,7 +9,7 @@ import { getMessages } from "@/lib/i18n/messages";
 import { withLocale } from "@/lib/i18n/routing";
 import { collectLocationOf } from "@/lib/shipping/self-collect";
 import { loadPayLinkByToken, type LoadedPayLink } from "@/lib/staff-orders/link";
-import { isPayLinkToken, payLinkState } from "@/lib/staff-orders/shared";
+import { isPayLinkToken, payLinkInvoicePath, payLinkState } from "@/lib/staff-orders/shared";
 import { supabaseAdmin } from "@/lib/supabase/server";
 import { PayButton } from "./pay-button";
 
@@ -84,9 +84,20 @@ export default async function PayPage({
       </div>
 
       {state === "paid" ? (
-        <div className="flex gap-3 rounded-lg border border-green-200 bg-green-50 p-4 text-sm text-green-900 dark:border-green-900 dark:bg-green-950/40 dark:text-green-200">
-          <CheckCircle2 className="h-5 w-5 shrink-0" />
-          <p>{fill(t.paidBody, { number: loaded.order.order_number })}</p>
+        <div className="space-y-3">
+          <div className="flex gap-3 rounded-lg border border-green-200 bg-green-50 p-4 text-sm text-green-900 dark:border-green-900 dark:bg-green-950/40 dark:text-green-200">
+            <CheckCircle2 className="h-5 w-5 shrink-0" />
+            <div className="space-y-1">
+              <p className="font-medium">{fill(t.paidBody, { number: loaded.order.order_number })}</p>
+              <p>{t.paidInvoice}</p>
+            </div>
+          </div>
+          <Button asChild variant="outline" className="min-h-11 w-full">
+            <a href={payLinkInvoicePath(loaded.link.token)} target="_blank" rel="noopener">
+              <FileText className="h-4 w-4" aria-hidden />
+              {t.invoiceLink}
+            </a>
+          </Button>
         </div>
       ) : confirming ? (
         <div className="flex gap-3 rounded-lg border p-4 text-sm">

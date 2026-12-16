@@ -16,3 +16,11 @@ Type: AFK. Blocked by: 02, 08. Money path: reviewer required.
 - Test: the dialog's paid state comes from the Order, not from the create call.
 - Test: Self-collect is preselected and sends no address; the total changes when Ship is chosen.
 - Preview screenshots: review step (both choices), dialog, the three end-screen wordings, customer's paid page, desktop and phone.
+
+## Built (branch `prd/in-person-customisation-payment/03-pay-button`)
+- Who pays at the counter: `paysAtTheCounter` in `lib/configurator/counter-pay.ts` (Staff with `results`, not reopened, not an Assist link, not a partner). The Pay request needs `orders` (server).
+- The studio for Self-collect: the owner's own studios with an address (`readCollectStudios`), the only one preselected, a choice when there are several. Nothing records a Staff member's own studio yet.
+- The dialog polls `GET /api/shop/orders/[id]` (`hooks/use-counter-order.ts`); it never trusts the create response for *Paid*.
+- `/api/results/hold` itself still accepts a card hold from a signed-in Staff device; only the review step stopped sending one. A server refusal would break the slice 07 tests that use that route with a Staff login, so it is left for the owner to decide.
+- For 04: the Pay button sits in `ConfiguratorStepActions` in both configurators; Pay in-store can reuse `requestCounterPay` once `counterPayBody` takes `pay: "in_store"`, and a redirect to `/settings/orders/[id]`. A 409 with `orderId` already redirects there.
+- For 06: the dialog shows the total from the create call (`totalLabel`); when points change the Order's total, read it from the polled Order instead.

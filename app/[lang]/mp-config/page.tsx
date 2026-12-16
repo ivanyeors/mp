@@ -25,6 +25,7 @@ import {
 } from "@/lib/pricing/service-prices";
 import { actingProfile, memberProfiles } from "@/lib/staff/working-as";
 import { supabaseAdmin } from "@/lib/supabase/server";
+import { readCollectStudios } from "@/lib/locations";
 import { publishedInputLimits } from "@/lib/rules-engine/recommend";
 import { MpConfigClient } from "./mp-config-client";
 
@@ -107,6 +108,7 @@ export default async function MpConfigPage({ params, searchParams }: Props) {
     publishedInputLimits("basic-mpillow").catch(() => ({})),
   ]);
   const inputLimits = { "premium-mpillow": premiumLimits, "basic-mpillow": basicLimits };
+  const studios = staffCtx && hasPermission(staffCtx, "results") ? await readCollectStudios() : [];
 
   const info = {
     h1: intro.h1,
@@ -166,6 +168,7 @@ export default async function MpConfigPage({ params, searchParams }: Props) {
         discoverySourceOptions={discoverySourceOptions}
         inputLimits={inputLimits}
         pickMeasurer={pickMeasurer}
+        studios={studios}
         partner={
           partner
             ? {

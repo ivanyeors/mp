@@ -161,6 +161,8 @@ vi.mock("@/lib/rules-engine", () => ({
 vi.mock("@/lib/crm/customisation-customer", () => ({ customerForCustomisation: h.customerForCustomisation }));
 const { InPersonSchema, HoldSchema, submitResult } = await import("@/app/api/results/hold/submit");
 const { POST: payInPerson } = await import("@/app/api/staff-orders/from-result/route");
+const { POST: holdRoute } = await import("@/app/api/results/hold/route");
+const { counterPayBody } = await import("@/lib/configurator/counter-pay");
 
 const ID = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const COMPANION = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
@@ -429,5 +431,37 @@ describe("POST /api/staff-orders/from-result refuses before anything is written"
       expect(h.rows.get(COMPANION)?.suggested_length).toBe("medium");
       expect(h.bolsterMix).toEqual([{ result_id: COMPANION, slot: 1, item_id: 9 }]);
     });
+  });
+});
+
+describe("what the review step sends: Staff pay at the counter, guests take the hold", () => {
+  const reviewStepBody = { ...base, ...SHIP, cancelPath: "/mp-config" };
+  const staffBody = { ...reviewStepBody, handover: true };
+  const post = (route: (req: Request) => Promise<Response>, body: Record<string, unknown>) =>
+    route(new Request("https://x.test/api", { method: "POST", body: JSON.stringify(body) }));
+
+  it("Pay on a Staff device, Self-collect: no hold checkout, the Order is made", async () => {
+    const res = await post(payInPerson, counterPayBody(staffBody, { fulfilment: "self_collect", studioId: STUDIO.id }));
+    expect(res.status).toBe(500);
+    expect(h.createHoldCheckout).not.toHaveBeenCalled();
+    expect(h.createOrder).toHaveBeenCalledTimes(1);
+    expect(h.rows.get(ID)).toMatchObject({ authorized_amount: null, payment_intent_id: null });
+  });
+
+  it("Pay on a Staff device, Ship: no hold checkout, the Order is made", async () => {
+    const res = await post(payInPerson, counterPayBody(staffBody, { fulfilment: "ship", studioId: STUDIO.id }));
+    expect(res.status).toBe(500);
+    expect(h.createHoldCheckout).not.toHaveBeenCalled();
+    expect(h.createOrder).toHaveBeenCalledTimes(1);
+  });
+
+  it("the same review step for a guest still takes the card hold", async () => {
+    h.adminCtx = null;
+    h.getAuthUser.mockResolvedValue(null);
+    h.createHoldCheckout.mockResolvedValue({ sessionId: "cs_1", url: "https://stripe.test/cs_1" });
+    const res = await post(holdRoute, reviewStepBody);
+    expect(res.status).toBe(200);
+    expect(h.createHoldCheckout).toHaveBeenCalledTimes(1);
+    expect(h.createOrder).not.toHaveBeenCalled();
   });
 });

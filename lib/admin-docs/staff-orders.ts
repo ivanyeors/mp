@@ -6,7 +6,7 @@ export const STAFF_ORDERS_GUIDE: DocGuide = {
   title: "Selling from the Customer or Orders page",
   summary:
     "Make an order for a customer with pillows, bolsters, products and services, send them a link to pay on their own phone, and see it through to paid.",
-  updated: "23 November 2026",
+  updated: "16 December 2026",
 };
 
 const CUSTOMERS = { label: "Customers", href: "/settings/customers" };
@@ -189,6 +189,36 @@ export function staffOrdersGuideSections(): DocSection[] {
         {
           kind: "note",
           text: "To change an order that has not been paid, cancel it and make a new one. The link always charges the total the order was made with.",
+        },
+        { kind: "links", items: [ORDERS] },
+      ],
+    },
+    {
+      id: "counter",
+      heading: "Pay at the end of a customisation in the shop",
+      blocks: [
+        {
+          kind: "p",
+          text: "When you customise a pillow or bolster with the customer beside you on this device, signed in, the customer pays the full price there and then. There is no card hold and no Accept, and no card is ever typed on your device. You need the Orders permission.",
+        },
+        {
+          kind: "steps",
+          items: [
+            "On the review step, check the customer's email with them: the order, its points and its receipt go to that email, not to whoever is signed in.",
+            "Choose how they get it. Self-collect is chosen for you: they take it at the counter, with no address and no shipping charge. Ship to an address asks for the address and a shipping option, and the total adds the shipping.",
+            "Press Pay. The order is made from the customisation at its Costings price, the payment link is emailed to the customer, and a QR code opens on your screen.",
+            "The customer scans the QR with their phone camera and pays on Stripe's page. Their phone then shows that the payment is confirmed, the order, and that the receipt and invoice were emailed.",
+            "Your screen changes to Paid by itself. Paid. Hand over the pillow. means the build was in stock and the order is already delivered. Paid. We'll tell the customer when it's ready to collect. means it is a pre-order: mark it delivered from the Order page when they collect it. Paid. This order will be shipped. means it goes to normal fulfilment.",
+            "Open order takes you to the order's page, where the payment link card and Mark as paid are, as on any order made here.",
+          ],
+        },
+        {
+          kind: "list",
+          items: [
+            "Online customers, partners and Assist-link customisations keep the card hold and Accept, as before.",
+            "Pressing Pay again on a customisation that already has an order waiting opens that order instead of making a second one.",
+            "If the customer leaves without paying, the order waits like any other: the link works until it expires, and cancelling the order makes the customisation payable again.",
+          ],
         },
         { kind: "links", items: [ORDERS] },
       ],

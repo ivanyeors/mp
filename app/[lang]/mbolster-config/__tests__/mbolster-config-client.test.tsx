@@ -345,3 +345,101 @@ describe("MbolsterConfigClient field errors", () => {
     expect(heightError()).toBeNull();
   });
 });
+
+describe("MbolsterConfigClient review step: Staff pay at the counter, guests and partners take the hold", () => {
+  const STUDIO = { id: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee", name: "Mpillow Studio", address: "1 Studio Rd" };
+  const PARTNER = { code: "CLINIC1", name: "Clinic", logoUrl: null, description: null };
+  const posted = (path: string) =>
+    (fetch as unknown as { mock: { calls: [string, RequestInit?][] } }).mock.calls
+      .filter(([url]) => String(url) === path)
+      .map(([, init]) => JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>);
+
+  beforeEach(() => {
+    window.localStorage.setItem(
+      holdCancelDraftKey("mbolster"),
+      JSON.stringify({
+        v: 1,
+        surface: "mbolster",
+        step: "preview",
+        responseId: null,
+        heightUnit: "cm",
+        heightCm: "170",
+        sleepPosition: "side",
+        selections: {
+          selectedCover: null,
+          selectedCase: 7,
+          selectedAddons: [],
+          selectedShippingId: "",
+          holdEmail: "ada@example.com",
+          holdPhone: "+65 9123 4567",
+          discoverySource: "instagram",
+          discoverySourceOther: "",
+          notes: "",
+          holdAddress: { recipient: "Ada", line1: "1 Road", line2: "", city: "Singapore", postal_code: "123456", country: "SG" },
+        },
+      }),
+    );
+    const earlier = fetch as unknown as (input: string, init?: RequestInit) => Promise<unknown>;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: string, init?: RequestInit) => {
+        const url = String(input);
+        if (url === "/api/staff-orders/from-result") {
+          return answered({
+            ok: true,
+            resultId: "r-1",
+            order: { id: "o-1", order_number: "MP-1001", total: 90 },
+            fulfilment: "self_collect",
+            handOverOnPayment: true,
+            link: { url: "https://mpillow.test/pay/t-1", expires_at: "2026-12-23T00:00:00Z" },
+            emailed: { ok: true, sentTo: "ada@example.com" },
+          });
+        }
+        if (url === "/api/shop/orders/o-1") return answered({ ok: true, row: { id: "o-1", status: "pending", paid_at: null } });
+        if (url === "/api/results/hold") return answered({ ok: true, resultId: "r-1", accessToken: "tok", checkoutUrl: "#held" });
+        return earlier(input, init);
+      }),
+    );
+  });
+
+  const press = async (label: string) => {
+    const button = await until(() => {
+      const b = byLabel(label) as HTMLButtonElement | null;
+      return b && !b.disabled ? b : null;
+    });
+    await click(button);
+    await settle(50);
+  };
+
+  it("Staff: Pay, Self-collect preselected with no address form, makes the Order with the mix, never a hold", async () => {
+    await mount(<MbolsterConfigClient info={INFO} discoverySourceOptions={[]} staffAssist studios={[STUDIO]} />);
+    await until(() => host.querySelector('[data-assist-template="11"]'));
+    expect(host.querySelector('[data-fulfilment="self_collect"]')?.getAttribute("aria-checked")).toBe("true");
+    expect(host.querySelector("#hold-country")).toBeNull();
+    expect(byLabel("Send to customer’s phone")).toBeNull();
+
+    await press("Pay");
+
+    expect(posted("/api/results/hold")).toHaveLength(0);
+    const [body] = posted("/api/staff-orders/from-result");
+    expect(body).toMatchObject({ pay: "link", fulfilment: "self_collect", collectLocationId: STUDIO.id, productType: "bolster" });
+    expect(body).not.toHaveProperty("shippingAddress");
+    expect(body.assistFilling).toMatchObject({ placements: [{ item_id: 501 }] });
+    await until(() => document.querySelector('svg[aria-label="Payment link QR code"]'));
+  });
+
+  it.each([
+    ["a guest", {}],
+    ["a partner", { partner: PARTNER }],
+  ])("%s keeps the card hold and no fulfilment choice", async (_who, props) => {
+    await mount(<MbolsterConfigClient info={INFO} discoverySourceOptions={[]} {...props} />);
+    await until(() => shippingNames().length > 0);
+    expect(byLabel("Pay")).toBeNull();
+    expect(host.querySelector("[data-fulfilment]")).toBeNull();
+
+    await press(byLabel("Pre-order") ? "Pre-order" : "Proceed");
+
+    expect(posted("/api/staff-orders/from-result")).toHaveLength(0);
+    expect(posted("/api/results/hold")).toHaveLength(1);
+  });
+});
