@@ -568,6 +568,33 @@ describe("MpConfigClient review step: Staff pay at the counter, guests and partn
     });
   });
 
+  it("a refused Pay after the Result was submitted stops saving the draft over it, so a second press writes nothing", async () => {
+    const earlier = fetch as unknown as (input: string, init?: RequestInit) => Promise<unknown>;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: string, init?: RequestInit) => {
+        const url = String(input);
+        if (url === "/api/mp-config/responses" && init?.method === "POST") {
+          return { ok: false, status: 500, json: async () => ({ error: "down" }) };
+        }
+        if (url === "/api/staff-orders/from-result") {
+          return { ok: false, status: 409, json: async () => ({ error: "Another press won", resultId: "r-1" }) };
+        }
+        return earlier(input, init);
+      }),
+    );
+    await toReview({ staffAssist: true, canViewResults: true, canTakePayment: true, studios: [STUDIO] });
+    await until(() => host.querySelector('[data-assist-template="21"]'));
+
+    await press("Pay");
+    expect(posted("/api/staff-orders/from-result")).toHaveLength(1);
+    const savesAfterRefusal = posted("/api/mp-config/responses").length;
+
+    await press("Pay");
+    expect(posted("/api/staff-orders/from-result")).toHaveLength(2);
+    expect(posted("/api/mp-config/responses")).toHaveLength(savesAfterRefusal);
+  });
+
   it.each([
     ["a guest", {}],
     ["a partner", { partner: PARTNER }],

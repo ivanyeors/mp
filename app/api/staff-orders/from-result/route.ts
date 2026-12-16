@@ -8,6 +8,7 @@ import { getLocation } from "@/lib/locations";
 import { getPublicOrigin } from "@/lib/site-url";
 import { createOrderFromResult } from "@/lib/staff-orders/from-result";
 import { payLinkUrl } from "@/lib/staff-orders/link";
+import { findWaitingOrder } from "@/lib/staff-orders/waiting-order";
 import { sendPaymentRequest } from "@/lib/staff-orders/send";
 import { supabaseAdmin } from "@/lib/supabase/server";
 
@@ -41,23 +42,17 @@ export async function POST(req: Request) {
   const input = parsed.data;
   const admin = supabaseAdmin();
 
-  const waitingOrder = async (resultId: string | undefined): Promise<Response | null> => {
-    if (!resultId) return null;
-    const { data: current, error } = await admin
-      .from("mp_config_responses")
-      .select("status, order_id")
-      .eq("id", resultId)
-      .maybeSingle();
-    if (error) return NextResponse.json({ error: error.message }, { status: 500 });
-    if (current?.status !== "awaiting_payment" || !current.order_id) return null;
-    return NextResponse.json(
-      { error: "This customisation already has an order waiting for payment.", orderId: current.order_id },
+  const alreadyWaiting = (orderId: string) =>
+    NextResponse.json(
+      { error: "This customisation already has an order waiting for payment.", orderId },
       { status: 409 },
     );
-  };
 
-  const alreadyOrdered = await waitingOrder(input.responseId);
-  if (alreadyOrdered) return alreadyOrdered;
+  if (input.responseId) {
+    const current = await findWaitingOrder(admin, input.responseId, { waitForWinner: false });
+    if (current.kind === "error") return NextResponse.json({ error: current.message }, { status: 500 });
+    if (current.kind === "waiting") return alreadyWaiting(current.orderId);
+  }
 
   let collectAt: CollectAt | null = null;
   if (input.collectLocationId) {
@@ -70,8 +65,12 @@ export async function POST(req: Request) {
 
   const submitted = await submitResult(req, input, "in_person", collectAt);
   if (submitted instanceof Response) {
-    const lostTheRace = submitted.status === 409 ? await waitingOrder(input.responseId) : null;
-    return lostTheRace?.status === 409 ? lostTheRace : submitted;
+    if (!input.responseId) return submitted;
+    const after = await findWaitingOrder(admin, input.responseId, { waitForWinner: submitted.status === 409 });
+    if (after.kind === "waiting") return alreadyWaiting(after.orderId);
+    if (after.kind !== "none" || !after.submitted) return submitted;
+    const refused = await submitted.json().catch(() => ({}));
+    return NextResponse.json({ ...refused, resultId: input.responseId }, { status: submitted.status });
   }
 
   const actor = { userId: ctx.userId, email: ctx.email };
@@ -81,8 +80,10 @@ export async function POST(req: Request) {
     error: err instanceof Error ? err.message : "Could not make the order",
   }));
   if (!created.ok) {
-    const lostTheRace = created.status === 409 && !("orderId" in created) ? await waitingOrder(submitted.resultId) : null;
-    if (lostTheRace?.status === 409) return lostTheRace;
+    if (created.status === 409 && !("orderId" in created)) {
+      const after = await findWaitingOrder(admin, submitted.resultId, { waitForWinner: true });
+      if (after.kind === "waiting") return alreadyWaiting(after.orderId);
+    }
     return NextResponse.json(
       { error: created.error, resultId: submitted.resultId, ...("orderId" in created ? { orderId: created.orderId } : {}) },
       { status: created.status },

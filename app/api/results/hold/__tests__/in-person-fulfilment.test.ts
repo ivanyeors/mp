@@ -82,7 +82,9 @@ vi.mock("@/lib/supabase/server", () => ({
         },
         then: (resolve: (v: unknown) => unknown) =>
           Promise.resolve(
-            failed() ? { data: null, error: { message: "connection reset" } } : { data: run(), error: null },
+            failed()
+              ? { data: null, error: { message: "connection reset" } }
+              : { data: run(), error: null },
           ).then(resolve),
       };
       return b;
@@ -194,6 +196,7 @@ beforeEach(() => {
   resetRateLimits();
   vi.clearAllMocks();
   h.rows.clear();
+  h.loseRace = false;
   h.rows.set(ID, {
     id: ID,
     status: null,
@@ -491,6 +494,17 @@ describe("what the review step sends: Staff pay at the counter, guests take the 
     expect(h.createOrder).toHaveBeenCalledWith(expect.anything(), ID, expect.anything());
     expect(h.sendPaymentRequest).not.toHaveBeenCalled();
     expect(h.rows.get(ID)).toMatchObject({ authorized_amount: null, payment_intent_id: null });
+  });
+
+  it.each([
+    ["the other press saved the draft first", () => (h.loseRace = true)],
+  ])("a press that loses the save to a concurrent one (%s) is a 409 and makes no Order", async (_why, lose) => {
+    madeOrder(true);
+    lose();
+    const res = await post(payInPerson, counterPayBody(staffBody, { fulfilment: "self_collect", studioId: STUDIO.id }, "in_store"));
+    expect(res.status).toBe(409);
+    expect((await res.json()).error).toBe("This Result changed while it was being submitted. Please refresh and try again.");
+    expect(h.createOrder).not.toHaveBeenCalled();
   });
 
   it("Pay on a Result still waiting for its card hold is refused before anything is overwritten", async () => {
