@@ -32,8 +32,8 @@ The review step on a Staff device offers two ways to pay, and only one can be in
 
 | Button | What happens |
 |---|---|
-| **Proceed** (primary) | Replaces today's *Send to customer's phone*. The Staff device shows a QR and link. The customer opens it on their own phone and pays the full price through Stripe (card, Apple Pay, Google Pay, PayNow). The customer sees the payment and its confirmation on their phone. The Staff device shows *Waiting for payment* and changes to *Paid* by itself. |
-| **Pay in-store** | For the shop's printed PayNow QR. An unpaid **Order** is made and Staff are taken to its Order page. Staff look at the customer's phone, see the payment went through, then press **Mark as paid** there. |
+| **Pay** (primary; today's *Proceed*, renamed) | Replaces today's *Send to customer's phone* and shows the same pop-up: a QR and the **Payment link**, which is also emailed to the customer. The customer opens it on their own phone and pays the full price through Stripe (card, Apple Pay, Google Pay, PayNow). Their phone then shows a confirmation page: payment confirmed, the order number, and that the invoice has been sent to their email. The Staff device shows *Waiting for payment* and changes to *Paid* by itself. |
+| **Pay in-store** | For the shop's printed QR, which pays straight into the company bank account and is not a Stripe QR, so the platform cannot see the payment. The **Order** is made and Staff are taken to its Order page. Staff check that the money has arrived, then press **Mark as paid** there. Nothing is settled, deducted or emailed before that press. |
 
 No card is typed into the Staff device any more.
 
@@ -60,13 +60,24 @@ the confirmation email. Nothing new is built for taking money.
 - A **Paired build** (Mpillow + Mbolster) is one Order with two build lines and one payment.
 - An in-store handover is marked delivered when paid, as a Result's Order is today; a shipped
   one goes to normal fulfilment.
-- **Proceed** opens the Order's Payment link as a dialog on the Staff device. **Pay in-store**
+- **Pay** opens the Order's Payment link as a dialog on the Staff device and sends the
+  **Payment request** email. **Pay in-store**
   makes the Order with no link and redirects to the Order page.
 - "Only one button": once one is pressed the Order exists and the review step is closed. To
   change method, Staff use the Order page, where the link and the mark already cannot both
   settle (ADR 0056).
 - The **Result** shows *Awaiting payment* with a link to its Order. If the Order is cancelled or
   expires unpaid, the Result is payable again.
+- **Nothing a sale normally does is skipped, whichever button is pressed.** The **Discount
+  code** is applied and counted, loyalty points are earned, stock is taken, the Customer is
+  updated and the confirmation email with the invoice is sent, on *Mark as paid* exactly as on a
+  link payment.
+- **Spending loyalty points on a customisation is new.** Today points are spent only at the
+  shop checkout (`lib/points/spend.ts`); a Result's hold and a Staff order take a Discount code
+  but not points. Slice 06 adds *Use points* to the Staff review step, with the shop checkout's
+  allowance rules, taken when the Order is paid and released if it is cancelled or expires.
+- **The customer's confirmation page** is the pay page's paid state (`/pay/[token]`), which
+  exists. Slice 03 adds the line that the invoice was sent to their email and a link to view it.
 - Permission to mark paid: `orders`, as on any Staff order.
 
 ## Non-goals
@@ -88,8 +99,11 @@ the confirmation email. Nothing new is built for taking money.
 
 ## Success criteria
 
-- From the Staff review step, a sample customisation reaches a paid Order by **Proceed** with no
+- From the Staff review step, a sample customisation reaches a paid Order by **Pay** with no
   hold, no assignment step and no Accept, and the Staff device shows *Paid* without a refresh.
 - From **Pay in-store**, Staff land on the Order page and *Mark as paid* settles it once.
 - A guest or partner on the same configurator still gets the hold.
+- After paying, the customer's phone shows payment confirmed and that the invoice was emailed.
+- An in-person Order with a Discount code and points spent charges the same total the shop
+  checkout would, by either button.
 - No path settles one customisation twice.
