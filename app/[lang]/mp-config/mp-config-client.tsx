@@ -86,7 +86,7 @@ import {
 } from "@/components/shop/customization-steps";
 import { RecommendationReveal } from "@/components/rules-engine/recommendation-reveal";
 import { PairedStepperBar } from "@/components/configurator/paired-stepper";
-import { ReviewCard, ReviewNote } from "@/components/configurator/review-card";
+import { BuyerEmailNote, ReviewCard, ReviewNote } from "@/components/configurator/review-card";
 import { bolsterPromises, pillowPromises, pointsPromise } from "@/lib/configurator/review-promises";
 import { DEFAULT_READJUSTMENT_POLICY, type ReadjustmentPolicy } from "@/lib/pricing/service-prices";
 import {
@@ -3492,6 +3492,7 @@ export function MpConfigClient({
                 />
                 )}
 
+                {offersHandover ? <BuyerEmailNote email={holdEmail} /> : null}
                 {phase === "review" ? pairedReview : null}
 
                 {!assisted && !resumeFinish && askingDetails && (

@@ -55,6 +55,7 @@ import {
 } from "@/lib/configurator/hold-cancel-restore";
 import { configuratorKeepsResult } from "@/lib/results/awaiting-card";
 import { CardHandoverDialog, type CardHandover } from "@/components/results/card-handover-dialog";
+import { BuyerEmailNote } from "@/components/configurator/review-card";
 import {
   buildFieldErrorMap,
   hybridCtaEnabled,
@@ -1853,6 +1854,7 @@ export function MbolsterConfigClient({
                   </div>
                   <BuyFlowSummaryRow tone="total" label={totalLabel} value={totalText} />
                 </BuyFlowSummary>
+                {staffAssist && !paired ? <BuyerEmailNote email={holdEmail} /> : null}
                 {waitingCopy ? (
                   <BuyFlowNote icon={<Clock className="size-4" aria-hidden />}>
                     <p className="font-medium text-foreground">{waitingCopy.title}</p>
