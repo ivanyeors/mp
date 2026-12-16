@@ -89,7 +89,7 @@ const bolster = readFileSync(
   join(ROOT, "app/[lang]/mbolster-config/mbolster-config-client.tsx"),
   "utf8",
 );
-const holdRoute = readFileSync(join(ROOT, "app/api/results/hold/route.ts"), "utf8");
+const holdRoute = readFileSync(join(ROOT, "app/api/results/hold/submit.ts"), "utf8");
 const flowVariant = readFileSync(join(ROOT, "lib/mp-config/flow-variant.ts"), "utf8");
 
 for (const src of [mp, bolster]) {

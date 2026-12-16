@@ -30,6 +30,7 @@ import { releasePoints } from "@/lib/points/spend";
 import { sendTelegram } from "@/lib/telegram/notify";
 import { scheduleAutoLabel, scheduleLabelCancel } from "@/lib/shipping/schedule-labels";
 import { STAFF_ORDER_PURPOSE } from "@/lib/staff-orders/shared";
+import { settleResultOrder } from "@/lib/staff-orders/result-settlement";
 import { recordPaidOrderVisit } from "@/lib/analytics/journey/identity";
 import type Stripe from "stripe";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -550,6 +551,10 @@ export async function POST(req: Request) {
           await createMpConfigFromCustomization(orderId, orderItemsForSync, shippingAddr);
         } catch (err) {
           console.error(`[stripe/webhook] MP config creation failed for order ${orderId}:`, err);
+        }
+
+        if (session.metadata?.purpose === STAFF_ORDER_PURPOSE) {
+          await settleResultOrder(admin, orderId);
         }
 
         if (justConfirmed && order.coupon_id) {

@@ -29,7 +29,7 @@ const migration = read("supabase/migrations/20260715150000_result_is_pre_order.s
 assert.match(migration, /is_pre_order\s+boolean\s+not\s+null\s+default\s+false/i);
 assert.match(migration, /mp_config_responses/);
 
-const hold = read("app/api/results/hold/route.ts");
+const hold = read("app/api/results/hold/submit.ts");
 assert.match(hold, /isPreOrder|preOrderFlagForResult|loadPreOrderTriggerAtHold/);
 assert.match(hold, /is_pre_order/);
 assert.match(hold, /loadPreOrderTriggerAtHold/);

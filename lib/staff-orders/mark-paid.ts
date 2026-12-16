@@ -11,6 +11,7 @@ import { scheduleAutoLabel } from "@/lib/shipping/schedule-labels";
 import { getStripe } from "@/lib/stripe/client";
 import { paymentIntentCapturedAt, stripeTime } from "@/lib/stripe/money-time";
 import { loadPayLinkRow } from "@/lib/staff-orders/link";
+import { settleResultOrder } from "@/lib/staff-orders/result-settlement";
 import { OUTSIDE_STRIPE_METHOD_LABELS, OUTSIDE_STRIPE_SOURCE } from "@/lib/ecommerce/outside-stripe";
 import { PAYABLE_STATUSES, type PaidHow } from "@/lib/staff-orders/shared";
 import { ledgerOwners, takenElsewhere, unfitReason } from "@/lib/staff-orders/stripe-payments";
@@ -264,6 +265,12 @@ export async function markStaffOrderPaid(
       await admin.from("orders").update({ inventory_deducted_at: null }).eq("id", orderId);
       await flag(admin, orderId, "oversold", `Marked paid, but it could not be fulfilled from stock: ${errorText(err)}`, warnings);
     }
+  }
+
+  try {
+    warnings.push(...(await settleResultOrder(admin, orderId, now)).warnings);
+  } catch (err) {
+    await flag(admin, orderId, "result_not_captured", `Marked paid, but its customisation was not settled: ${errorText(err)}`, warnings);
   }
 
   if (order.coupon_id) {

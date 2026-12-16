@@ -19,7 +19,7 @@ assert.match(src(mig), /recommendation_record/);
 assert.match(src("app/api/shop/customize/route.ts"), /getSizeBallparkFromMeasurements/);
 assert.match(src("app/api/mp-basic/recommend/route.ts"), /recommendWithEngine/);
 assert.match(src("lib/results/admin/response-detail.ts"), /recommendWithEngine/);
-assert.match(src("app/api/results/hold/route.ts"), /recommendation_record/);
+assert.match(src("app/api/results/hold/submit.ts"), /recommendation_record/);
 assert.match(
   src("lib/rules-engine/recommend.ts"),
   /if \(!published\) \{\s*return legacyRecommend\(flow, inputs, soldTier\);\s*\}/,

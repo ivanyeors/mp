@@ -34,7 +34,7 @@ describe("guards keyed on it", () => {
   });
 
   it("the hold submit links no signed-in account to an assisted Result", () => {
-    const src = readFileSync("app/api/results/hold/route.ts", "utf8");
+    const src = readFileSync("app/api/results/hold/submit.ts", "utf8");
     expect(src).toMatch(/customer_id: input\.deferred \? null : customerId/);
   });
 });

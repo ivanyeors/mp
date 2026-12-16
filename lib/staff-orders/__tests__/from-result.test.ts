@@ -1,0 +1,586 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import type { FakeDb } from "@/lib/supabase/__tests__/fake-admin";
+
+type Row = Record<string, unknown>;
+
+const h = vi.hoisted(() => ({
+  db: {} as Record<string, Array<Record<string, unknown>>>,
+  event: null as unknown,
+  emails: vi.fn(),
+  stats: vi.fn(),
+  coupon: vi.fn(),
+  visit: vi.fn(),
+  sleepers: vi.fn(),
+  commissions: vi.fn(),
+  milestones: vi.fn(),
+  referral: vi.fn(),
+  labels: vi.fn(),
+  findOrCreate: vi.fn(),
+}));
+
+vi.mock("@/lib/supabase/server", async () => {
+  const { staffOrderAdmin } = await import("./harness");
+  return {
+    supabaseAdmin: () => ({
+      ...staffOrderAdmin(h.db as FakeDb),
+      rpc: async () => ({ data: false, error: null }),
+    }),
+  };
+});
+vi.mock("@/lib/stripe/client", () => ({
+  getStripe: () => ({
+    webhooks: { constructEvent: () => h.event },
+    checkout: { sessions: { retrieve: async (id: string) => ({ id, status: "expired" }), expire: async () => ({}) } },
+  }),
+}));
+vi.mock("@/lib/results/composed-sellable", async (orig) => ({
+  ...(await orig<typeof import("@/lib/results/composed-sellable")>()),
+  loadComposedSellable: async (_admin: unknown, key: { productType: string }) =>
+    key.productType === "pillow"
+      ? {
+          ok: true,
+          sellable: {
+            bomLines: [
+              { item_id: 11, quantity: 1, category: "pillow_protector" },
+              { item_id: 21, quantity: 1, category: "cover" },
+              { item_id: 31, quantity: 1, category: "case" },
+            ],
+            msrpByFamily: { "": 300 },
+            defaultCover: { item_id: 21, msrp: 20 },
+            defaultCase: { item_id: 31, msrp: 30 },
+            caseOptions: [],
+            coverOptions: [],
+            currency: "SGD",
+          },
+        }
+      : {
+          ok: true,
+          sellable: {
+            bomLines: [{ item_id: 33, quantity: 1, category: "bolster_case" }],
+            msrpByFamily: { "": 120 },
+            defaultCover: null,
+            defaultCase: { item_id: 33, msrp: 15 },
+            caseOptions: [],
+            coverOptions: [],
+            currency: "SGD",
+          },
+        },
+}));
+vi.mock("@/lib/pricing/service-lines", async (orig) => ({
+  ...(await orig<typeof import("@/lib/pricing/service-lines")>()),
+  loadResultServiceLines: async (_admin: unknown, row: { product_type: string; measured_by_type: string | null }) =>
+    row.product_type === "pillow" && row.measured_by_type === "staff"
+      ? [{ key: "measurement_premium", label: "Measurement", msrp: 40, costPrice: 5 }]
+      : [],
+}));
+vi.mock("@/lib/ecommerce/tax", async (orig) => {
+  const real = await orig<typeof import("@/lib/ecommerce/tax")>();
+  return { ...real, resolveTaxRuleForRegion: async () => real.SG_GST_RULE };
+});
+vi.mock("@/lib/crm/customisation-customer", async (orig) => ({
+  ...(await orig<typeof import("@/lib/crm/customisation-customer")>()),
+  findOrCreateCustomerId: h.findOrCreate,
+}));
+vi.mock("@/lib/ecommerce/customers", async (orig) => ({
+  ...(await orig<typeof import("@/lib/ecommerce/customers")>()),
+  updateCustomerStats: h.stats,
+}));
+vi.mock("@/lib/ecommerce/discounts", async (orig) => ({
+  ...(await orig<typeof import("@/lib/ecommerce/discounts")>()),
+  incrementCouponUsage: h.coupon,
+}));
+vi.mock("@/lib/analytics/journey/identity", async (orig) => ({
+  ...(await orig<typeof import("@/lib/analytics/journey/identity")>()),
+  recordPaidOrderVisit: h.visit,
+}));
+vi.mock("@/lib/customer-pillow/result-sleepers", async (orig) => ({
+  ...(await orig<typeof import("@/lib/customer-pillow/result-sleepers")>()),
+  writeResultSleepers: h.sleepers,
+}));
+vi.mock("@/lib/commissions/ledger", () => ({ createHeldCommissionsForOrder: h.commissions, voidCommissionsForOrder: vi.fn() }));
+vi.mock("@/lib/milestones/ledger", () => ({ applyMilestoneProgress: h.milestones }));
+vi.mock("@/lib/email/partner", () => ({ sendReferralEarnedEmail: h.referral }));
+vi.mock("@/lib/email", () => ({ sendOrderConfirmedEmails: h.emails, sendRefundEmail: vi.fn(), getEmailTransport: vi.fn() }));
+vi.mock("@/lib/shipping/schedule-labels", () => ({ scheduleAutoLabel: h.labels, scheduleLabelCancel: vi.fn() }));
+
+const { createOrderFromResult } = await import("@/lib/staff-orders/from-result");
+const { markStaffOrderPaid } = await import("@/lib/staff-orders/mark-paid");
+const { checkoutAmounts } = await import("@/lib/staff-orders/checkout");
+const { loadPayLinkForOrder } = await import("@/lib/staff-orders/link");
+const { POST: webhook } = await import("@/app/api/stripe/webhook/route");
+const { supabaseAdmin } = await import("@/lib/supabase/server");
+
+const PILLOW = "a1a1a1a1-0000-4000-8000-000000000001";
+const BOLSTER = "b2b2b2b2-0000-4000-8000-000000000002";
+const COMPANION = "c3c3c3c3-0000-4000-8000-000000000003";
+const BUYER = "d4d4d4d4-0000-4000-8000-000000000004";
+const STAFF = { userId: "staff-user", email: "staff@mpillow.test" };
+
+const ITEMS = [
+  { id: 11, name: "Waterproof Inner", subtype: null, category: "pillow_protector", price_family: null },
+  { id: 21, name: "Cotton Cover", subtype: null, category: "cover", price_family: null },
+  { id: 22, name: "Silk Cover", subtype: null, category: "cover", price_family: null },
+  { id: 31, name: "Pillow Case", subtype: null, category: "case", price_family: null },
+  { id: 33, name: "Bolster Case", subtype: null, category: "bolster_case", price_family: null },
+  { id: 41, name: "Travel Pouch", subtype: null, category: "accessories", price_family: null },
+  { id: 55, name: "6D", subtype: null, category: "filling", price_family: null },
+  { id: 61, name: "Ear Comfort Pad", subtype: null, category: "accessories", price_family: null },
+];
+const MSRP: Record<number, number> = { 11: 40, 21: 20, 22: 35, 31: 30, 33: 15, 41: 25, 55: 12, 61: 60 };
+
+const PILLOW_PLACEMENTS = [
+  { result_id: PILLOW, section: "center", sub_section: "front", slot: 1, item_id: 55, row_index: null, offset_x_mm: null, offset_y_mm: null },
+  { result_id: PILLOW, section: "center", sub_section: "front", slot: 2, item_id: 55, row_index: null, offset_x_mm: null, offset_y_mm: null },
+  { result_id: PILLOW, section: "left", sub_section: "front", slot: 1, item_id: 61, row_index: null, offset_x_mm: null, offset_y_mm: null },
+];
+
+const ADDRESS = { recipient: "Ada", line1: "1 Road", city: "Singapore", postal_code: "123456", country: "SG" };
+
+function pillowResult(extra: Row = {}): Row {
+  return {
+    id: PILLOW,
+    status: "held",
+    source: "online_purchase",
+    product_type: "pillow",
+    suggested_size: "M",
+    suggested_tier: "premium",
+    suggested_length: null,
+    assigned_size: null,
+    assigned_tier: null,
+    assigned_length: null,
+    filling_template_id: null,
+    preference_lines: [
+      { item_id: 22, quantity: 1, category: "cover" },
+      { item_id: 31, quantity: 1, category: "case" },
+    ],
+    addon_lines: [{ item_id: 41, quantity: 1 }],
+    shipping_method: "standard",
+    shipping_address: ADDRESS,
+    shipping_rate: null,
+    currency: "SGD",
+    measured_by_type: "staff",
+    coupon_terms: { discount_type: "percentage", discount_value: 10, max_discount: null },
+    coupon_id: "coupon-10",
+    coupon_code: "TEN",
+    paired_build_id: null,
+    payment_intent_id: null,
+    authorized_amount: null,
+    order_id: null,
+    customer_id: BUYER,
+    customer_email: "ada@example.com",
+    customer_phone: "+6591234567",
+    attribution_source: null,
+    partner_id: null,
+    ref_code: null,
+    partner_commission: null,
+    data: { name: "Ada" },
+    ...extra,
+  };
+}
+
+function bolsterResult(id: string, extra: Row = {}): Row {
+  return {
+    ...pillowResult(),
+    id,
+    product_type: "bolster",
+    suggested_size: null,
+    suggested_tier: null,
+    suggested_length: "medium",
+    preference_lines: [{ item_id: 33, quantity: 1, category: "case" }],
+    addon_lines: [],
+    coupon_terms: null,
+    coupon_id: null,
+    coupon_code: null,
+    measured_by_type: "by_user",
+    ...extra,
+  };
+}
+
+function seed(results: Row[]) {
+  h.db = {
+    mp_config_responses: results,
+    result_filling_placements: PILLOW_PLACEMENTS,
+    result_bolster_filling_placements: results
+      .filter((r) => r.product_type === "bolster")
+      .map((r) => ({ result_id: r.id, slot: 1, item_id: 55 })),
+    items: ITEMS,
+    item_prices: ITEMS.map((i) => ({ item_id: i.id, msrp: MSRP[i.id], cost_price: 2 })),
+    inventory_balances: ITEMS.map((i) => ({ item_id: i.id, on_hand: 50 })),
+    shipping_methods: [{ id: "ship-1", slug: "standard", base_rate: 8, free_above: null, is_active: true }],
+    customers: [{ id: BUYER, email: "ada@example.com", phone: null, locale: "en-SG" }],
+    orders: [],
+    order_items: [],
+    order_payment_links: [],
+    order_payments: [],
+    order_timeline: [],
+    inventory_transactions: [],
+    stripe_webhook_failures: [],
+    carts: [],
+    bom_templates: [],
+  };
+}
+
+const result = (id: string) => h.db.mp_config_responses.find((r) => r.id === id)!;
+const orderOf = (id: string) => h.db.orders.find((o) => o.id === id)!;
+const itemsOf = (id: string) => h.db.order_items.filter((i) => i.order_id === id);
+
+async function make(id = PILLOW) {
+  const made = await createOrderFromResult(supabaseAdmin() as never, id, STAFF);
+  if (!made.ok) throw new Error(made.error);
+  return made;
+}
+
+async function stripeCharges(orderId: string): Promise<number> {
+  const loaded = await loadPayLinkForOrder(supabaseAdmin() as never, orderId);
+  const { lineItems, shipping, discount } = checkoutAmounts(loaded!);
+  const lines = lineItems.reduce((t, l) => t + (l.price_data!.unit_amount as number) * (l.quantity ?? 1), 0);
+  return (lines + Math.round(shipping * 100) - Math.round(discount * 100)) / 100;
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  process.env.STRIPE_WEBHOOK_SECRET = "whsec";
+  h.coupon.mockResolvedValue(true);
+  h.stats.mockResolvedValue(undefined);
+  h.commissions.mockResolvedValue(false);
+  h.findOrCreate.mockImplementation(async (email: string) => {
+    const found = h.db.customers.find((c) => c.email === email);
+    if (found) return found.id;
+    const id = `cust-${h.db.customers.length + 1}`;
+    h.db.customers.push({ id, email, phone: null, locale: null });
+    return id;
+  });
+});
+
+describe("createOrderFromResult: the Order's price is the Result's own price", () => {
+  it("an Mpillow with a Discount code, add-ons, a placed ear pad, a measurement fee and shipping", async () => {
+    seed([pillowResult()]);
+    const made = await make();
+    const order = orderOf(made.orderId);
+    expect(order).toMatchObject({
+      status: "pending",
+      subtotal: 440,
+      discount_amount: 40,
+      shipping_amount: 8,
+      tax_amount: 36,
+      total: 444,
+      coupon_id: "coupon-10",
+      coupon_code: "TEN",
+    });
+    expect(order.paid_at ?? null).toBeNull();
+    expect(made.total).toBe(444);
+    expect(await stripeCharges(made.orderId)).toBe(444);
+    const [build, fee] = itemsOf(made.orderId);
+    expect(build).toMatchObject({ variant_id: null, unit_price: 400, quantity: 1 });
+    expect(build.customization_snapshot).toMatchObject({
+      result_id: PILLOW,
+      product_type: "pillow",
+      assigned_size: "M",
+      assigned_tier: "premium",
+    });
+    expect((build.customization_snapshot as { filling_placements: unknown[] }).filling_placements).toHaveLength(3);
+    expect(fee).toMatchObject({ kind: "service", service_key: "measurement_premium", unit_price: 40 });
+  });
+
+  it("an Mbolster", async () => {
+    seed([bolsterResult(BOLSTER)]);
+    const made = await make(BOLSTER);
+    expect(orderOf(made.orderId)).toMatchObject({ subtotal: 120, discount_amount: 0, shipping_amount: 8, tax_amount: 10.8, total: 138.8 });
+    expect(await stripeCharges(made.orderId)).toBe(138.8);
+    expect(itemsOf(made.orderId)).toHaveLength(1);
+  });
+
+  it("a Paired build is one Order with two build lines, shipping charged once", async () => {
+    seed([pillowResult({ paired_build_id: PILLOW }), bolsterResult(COMPANION, { paired_build_id: PILLOW })]);
+    const made = await make(COMPANION);
+    const order = orderOf(made.orderId);
+    expect(order).toMatchObject({ subtotal: 560, discount_amount: 40, shipping_amount: 8, tax_amount: 46.8, total: 574.8 });
+    expect(await stripeCharges(made.orderId)).toBe(574.8);
+    const builds = itemsOf(made.orderId).filter((i) => i.kind !== "service");
+    expect(builds.map((b) => (b.customization_snapshot as { result_id: string }).result_id)).toEqual([PILLOW, COMPANION]);
+    expect(h.db.orders).toHaveLength(1);
+    for (const id of [PILLOW, COMPANION]) {
+      expect(result(id)).toMatchObject({ status: "awaiting_payment", order_id: made.orderId });
+    }
+    expect(result(PILLOW).final_amount).toBe(444);
+    expect(result(COMPANION).final_amount).toBe(130.8);
+  });
+});
+
+describe("createOrderFromResult: what it makes and refuses", () => {
+  it("marks the Result awaiting payment with its Order, and mints the Staff order's Payment link row", async () => {
+    seed([pillowResult()]);
+    const made = await make();
+    expect(result(PILLOW)).toMatchObject({ status: "awaiting_payment", order_id: made.orderId, assigned_size: "M", assigned_tier: "premium" });
+    expect(h.db.order_payment_links).toEqual([
+      expect.objectContaining({ order_id: made.orderId, created_by_email: STAFF.email }),
+    ]);
+    expect(h.db.inventory_transactions).toEqual([]);
+    expect(h.emails).not.toHaveBeenCalled();
+  });
+
+  it("the buyer is the Result's Customer, never the Staff member signed in", async () => {
+    seed([pillowResult()]);
+    const made = await make();
+    expect(orderOf(made.orderId)).toMatchObject({ customer_id: BUYER, email: "ada@example.com" });
+    expect(h.findOrCreate).not.toHaveBeenCalled();
+  });
+
+  it("a Result with only the typed email finds or makes that email's Customer", async () => {
+    seed([pillowResult({ customer_id: null, customer_email: " New@Example.com " })]);
+    const made = await make();
+    expect(h.findOrCreate).toHaveBeenCalledWith("new@example.com", expect.objectContaining({ first_name: "Ada" }));
+    expect(h.findOrCreate).not.toHaveBeenCalledWith(STAFF.email, expect.anything());
+    expect(orderOf(made.orderId)).toMatchObject({ customer_id: "cust-2", email: "new@example.com" });
+  });
+
+  it.each([
+    ["a card hold", { payment_intent_id: "pi_hold" }],
+    ["a card hold being taken", { authorized_amount: 444 }],
+    ["an Order already", { order_id: "order-x", status: "awaiting_payment" }],
+    ["an Assisted customisation", { source: "staff_assisted" }],
+    ["a Partner-assisted customisation", { attribution_source: "assist" }],
+    ["a Draft", { status: null }],
+    ["an assigned Result", { status: "assigned" }],
+  ])("refuses %s, and makes nothing", async (_why, extra) => {
+    seed([pillowResult(extra)]);
+    const made = await createOrderFromResult(supabaseAdmin() as never, PILLOW, STAFF);
+    expect(made.ok).toBe(false);
+    expect(h.db.orders).toEqual([]);
+    expect(h.db.order_payment_links).toEqual([]);
+  });
+
+  it("two presses at once make one Order: the loser's Order is removed", async () => {
+    seed([pillowResult()]);
+    const [a, b] = await Promise.all([
+      createOrderFromResult(supabaseAdmin() as never, PILLOW, STAFF),
+      createOrderFromResult(supabaseAdmin() as never, PILLOW, STAFF),
+    ]);
+    expect([a.ok, b.ok].filter(Boolean)).toHaveLength(1);
+    const winner = (a.ok ? a : b) as { orderId: string };
+    expect(h.db.orders.map((o) => o.id)).toEqual([winner.orderId]);
+    expect(result(PILLOW).order_id).toBe(winner.orderId);
+  });
+
+  it("an Order cancelled before it takes the customisation leaves the customisation payable", async () => {
+    seed([pillowResult()]);
+    const base = supabaseAdmin() as unknown as { from: (t: string) => Record<string, (...a: unknown[]) => unknown> };
+    const racing = {
+      ...base,
+      from(table: string) {
+        const q = base.from(table);
+        if (table !== "mp_config_responses") return q;
+        const update = q.update.bind(q);
+        q.update = (patch: unknown) => {
+          if ((patch as Row).status === "awaiting_payment") for (const o of h.db.orders) o.status = "cancelled";
+          return update(patch);
+        };
+        return q;
+      },
+    };
+    const made = await createOrderFromResult(racing as never, PILLOW, STAFF);
+    expect(made).toMatchObject({ ok: false, status: 409 });
+    expect(result(PILLOW)).toMatchObject({ status: "held", order_id: null });
+  });
+
+  it("refuses when stock is short, as Accept does", async () => {
+    seed([pillowResult()]);
+    h.db.inventory_balances = ITEMS.map((i) => ({ item_id: i.id, on_hand: i.id === 55 ? 1 : 50 }));
+    const made = await createOrderFromResult(supabaseAdmin() as never, PILLOW, STAFF);
+    expect(made).toMatchObject({ ok: false, status: 409 });
+    expect(h.db.orders).toEqual([]);
+    expect(result(PILLOW).status).toBe("held");
+  });
+});
+
+async function payByLink(orderId: string, pi = "pi_link") {
+  const order = orderOf(orderId);
+  order.order_items = itemsOf(orderId);
+  h.event = {
+    id: `evt_${pi}`,
+    created: 1_797_000_000,
+    type: "checkout.session.completed",
+    data: {
+      object: {
+        id: `cs_${pi}`,
+        metadata: { order_id: orderId, purpose: "staff_order" },
+        payment_status: "paid",
+        payment_intent: pi,
+        amount_total: Math.round(Number(order.total) * 100),
+        total_details: { amount_tax: 0 },
+      },
+    },
+  };
+  const res = await webhook(
+    new Request("https://x.test/api/stripe/webhook", { method: "POST", headers: { "stripe-signature": "sig" }, body: "{}" }),
+  );
+  expect(res.status).toBe(200);
+}
+
+async function markPaid(orderId: string) {
+  orderOf(orderId).order_items = itemsOf(orderId);
+  const marked = await markStaffOrderPaid(supabaseAdmin() as never, orderId, { kind: "outside", method: "bank_transfer" }, STAFF);
+  if (!marked.ok) throw new Error(marked.error);
+  return marked;
+}
+
+const settlements = [
+  ["link payment", payByLink],
+  ["Mark as paid", markPaid],
+] as const;
+
+describe.each(settlements)("settled by %s, every step Accept runs after capture runs once", (_how, settle) => {
+  it("records the charge in the money ledger", async () => {
+    seed([pillowResult()]);
+    const made = await make();
+    await settle(made.orderId);
+    const charges = h.db.order_payments.filter((p) => p.order_id === made.orderId && p.type === "charge");
+    expect(charges).toHaveLength(1);
+    expect(charges[0].amount).toBe(444);
+    expect(orderOf(made.orderId).paid_at).toBeTruthy();
+  });
+
+  it("takes the build's stock: one sale row per frozen build line, tagged with the Result", async () => {
+    seed([pillowResult({ paired_build_id: PILLOW }), bolsterResult(COMPANION, { paired_build_id: PILLOW })]);
+    const made = await make();
+    await settle(made.orderId);
+    const rows = h.db.inventory_transactions;
+    expect(rows.length).toBeGreaterThan(0);
+    expect(rows.every((r) => r.reason === "sale" && (r.metadata as Row).order_id === made.orderId)).toBe(true);
+    expect(new Set(rows.map((r) => (r.metadata as Row).result_id))).toEqual(new Set([PILLOW, COMPANION]));
+    const sold = (id: number) => rows.filter((r) => r.item_id === id).reduce((t, r) => t + Number(r.quantity_signed), 0);
+    expect(sold(55)).toBe(-3);
+    expect(sold(61)).toBe(-1);
+    expect(sold(22)).toBe(-1);
+    expect(sold(21)).toBe(0);
+    expect(sold(41)).toBe(-1);
+    expect(orderOf(made.orderId).inventory_deducted_at).toBeTruthy();
+  });
+
+  it("counts the Discount code once", async () => {
+    seed([pillowResult()]);
+    const made = await make();
+    await settle(made.orderId);
+    expect(h.coupon).toHaveBeenCalledTimes(1);
+    expect(h.coupon).toHaveBeenCalledWith("coupon-10");
+  });
+
+  it("updates the Result's Customer", async () => {
+    seed([pillowResult()]);
+    const made = await make();
+    await settle(made.orderId);
+    expect(h.stats).toHaveBeenCalledWith(BUYER);
+  });
+
+  it("writes the Sleepers for each build line against the Result's Customer", async () => {
+    seed([pillowResult({ paired_build_id: PILLOW }), bolsterResult(COMPANION, { paired_build_id: PILLOW })]);
+    const made = await make();
+    await settle(made.orderId);
+    expect(h.sleepers).toHaveBeenCalledTimes(1);
+    const builds = itemsOf(made.orderId).filter((i) => i.kind !== "service");
+    expect(h.sleepers).toHaveBeenCalledWith(expect.anything(), {
+      customerId: BUYER,
+      lines: builds.map((b) => ({ orderItemId: b.id, resultId: (b.customization_snapshot as Row).result_id, quantity: 1 })),
+    });
+  });
+
+  it("captures the Result(s) on their Order", async () => {
+    seed([pillowResult({ paired_build_id: PILLOW }), bolsterResult(COMPANION, { paired_build_id: PILLOW })]);
+    const made = await make();
+    await settle(made.orderId);
+    for (const id of [PILLOW, COMPANION]) expect(result(id)).toMatchObject({ status: "captured", order_id: made.orderId });
+  });
+
+  it("a shipped build stays confirmed and gets its label scheduled", async () => {
+    seed([pillowResult()]);
+    const made = await make();
+    await settle(made.orderId);
+    expect(orderOf(made.orderId)).toMatchObject({ status: "confirmed" });
+    expect(orderOf(made.orderId).delivered_at).toBeFalsy();
+    expect(h.labels).toHaveBeenCalledWith(expect.anything(), made.orderId);
+  });
+
+  it("an in-store handover is stamped delivered when paid", async () => {
+    seed([pillowResult({ shipping_address: null, shipping_method: null })]);
+    const made = await make();
+    await settle(made.orderId);
+    expect(orderOf(made.orderId)).toMatchObject({ status: "delivered" });
+    expect(orderOf(made.orderId).delivered_at).toBeTruthy();
+  });
+
+  it("links the paid Order to the shopper's visit", async () => {
+    seed([pillowResult()]);
+    const made = await make();
+    await settle(made.orderId);
+    expect(h.visit).toHaveBeenCalledTimes(1);
+    expect(h.visit).toHaveBeenCalledWith(expect.anything(), { orderId: made.orderId, customerId: BUYER, email: "ada@example.com" });
+  });
+
+  it("sends the confirmation email once", async () => {
+    seed([pillowResult()]);
+    const made = await make();
+    await settle(made.orderId);
+    expect(h.emails).toHaveBeenCalledTimes(1);
+    expect(h.emails.mock.calls[0][0]).toBe(made.orderId);
+  });
+
+  it("a referred sale gets its partner's commission at the rate fixed on the Result", async () => {
+    seed([pillowResult({ partner_id: "partner-1", ref_code: "DRLIM", attribution_source: "typed", partner_commission: 55 })]);
+    h.commissions.mockResolvedValue(true);
+    const made = await make();
+    expect(orderOf(made.orderId).partner_id).toBeUndefined();
+    await settle(made.orderId);
+    expect(h.commissions).toHaveBeenCalledTimes(1);
+    expect(h.commissions).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ orderId: made.orderId, partnerId: "partner-1", amount: 55 }),
+    );
+    expect(h.milestones).toHaveBeenCalledWith(expect.anything(), "partner-1");
+    expect(h.referral).toHaveBeenCalledTimes(1);
+    expect(orderOf(made.orderId)).toMatchObject({ partner_id: "partner-1", ref_code: "DRLIM", attribution_source: "typed" });
+  });
+});
+
+describe("one settlement only", () => {
+  it("a link payment after Mark as paid is flagged paid twice and settles nothing again", async () => {
+    seed([pillowResult()]);
+    const made = await make();
+    await markPaid(made.orderId);
+    const stockRows = h.db.inventory_transactions.length;
+    await payByLink(made.orderId, "pi_late");
+    expect(h.db.inventory_transactions).toHaveLength(stockRows);
+    expect(h.sleepers).toHaveBeenCalledTimes(1);
+    expect(h.coupon).toHaveBeenCalledTimes(1);
+    expect(h.emails).toHaveBeenCalledTimes(1);
+    expect(orderOf(made.orderId).needs_attention).toBe(true);
+    expect(h.db.order_timeline.some((t) => t.event_type === "paid_twice")).toBe(true);
+  });
+
+  it("Mark as paid after a link payment is refused", async () => {
+    seed([pillowResult()]);
+    const made = await make();
+    await payByLink(made.orderId);
+    const marked = await markStaffOrderPaid(supabaseAdmin() as never, made.orderId, { kind: "outside", method: "cash" }, STAFF);
+    expect(marked).toMatchObject({ ok: false, status: 409 });
+    expect(h.sleepers).toHaveBeenCalledTimes(1);
+  });
+
+  it("the webhook delivered twice captures and writes Sleepers once", async () => {
+    seed([pillowResult()]);
+    const made = await make();
+    await payByLink(made.orderId);
+    await payByLink(made.orderId);
+    expect(h.sleepers).toHaveBeenCalledTimes(1);
+    expect(h.db.order_payments.filter((p) => p.type === "charge")).toHaveLength(1);
+    expect(h.db.order_timeline.filter((t) => t.event_type === "result_captured")).toHaveLength(1);
+  });
+
+  it("an unpaid Order captures nothing", async () => {
+    seed([pillowResult()]);
+    const made = await make();
+    const { settleResultOrder } = await import("@/lib/staff-orders/result-settlement");
+    expect(await settleResultOrder(supabaseAdmin() as never, made.orderId)).toMatchObject({ settled: false });
+    expect(result(PILLOW).status).toBe("awaiting_payment");
+  });
+});

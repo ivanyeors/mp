@@ -78,7 +78,7 @@ assert.match(mp, /assertPreStripeRouteResolved/);
 assert.match(mp, /withJourneyOnAccept/);
 assert.match(mp, /mp_flow_route_handoff/);
 
-const hold = read("app/api/results/hold/route.ts");
+const hold = read("app/api/results/hold/submit.ts");
 assert.match(hold, /assertPreStripeRouteResolved/);
 assert.match(hold, /recommendationRecord/);
 

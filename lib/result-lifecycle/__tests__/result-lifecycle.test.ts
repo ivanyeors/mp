@@ -185,3 +185,31 @@ describe("transitionResult", () => {
     });
   });
 });
+
+describe("an in-person customisation's Order (ADR 0066)", () => {
+  const awaiting: ResultState = { status: "awaiting_payment", filling_template_id: null, payment_intent_id: null };
+
+  it("only a held Result with no card hold gets an unpaid Order", () => {
+    expect(transitionResult(heldReviewOnly, { action: "order" })).toEqual({ ok: true, status: "awaiting_payment", releaseHold: false });
+    expect(transitionResult(heldWithHold, { action: "order" }).ok).toBe(false);
+    expect(transitionResult({ ...heldReviewOnly, status: "assigned" }, { action: "order" }).ok).toBe(false);
+    expect(transitionResult(awaiting, { action: "order" }).ok).toBe(false);
+  });
+
+  it("is captured only once its Order is paid", () => {
+    expect(transitionResult(awaiting, { action: "capture" }).ok).toBe(false);
+    expect(transitionResult({ ...awaiting, order_paid: true }, { action: "capture" })).toEqual({
+      ok: true,
+      status: "captured",
+      releaseHold: false,
+    });
+  });
+
+  it("is payable again when its Order closes unpaid, and can't be accepted, declined or cancelled meanwhile", () => {
+    expect(transitionResult(awaiting, { action: "reopen" })).toEqual({ ok: true, status: "held", releaseHold: false });
+    expect(transitionResult(heldReviewOnly, { action: "reopen" }).ok).toBe(false);
+    for (const action of ["accept", "decline", "cancel", "expire"] as const) {
+      expect(transitionResult(awaiting, { action }).ok).toBe(false);
+    }
+  });
+});

@@ -4,7 +4,7 @@ import path from "node:path";
 
 const CUSTOMER_ROUTES_AFTER_A_STRIPE_CALL = [
   "app/api/shop/checkout/route.ts",
-  "app/api/results/hold/route.ts",
+  "app/api/results/hold/submit.ts",
   "app/api/results/[id]/accept/route.ts",
   "app/api/results/[id]/decline/route.ts",
 ];
