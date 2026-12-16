@@ -23,7 +23,7 @@ const h = vi.hoisted(() => ({
   coupon: null as null | Row,
   checkCoupon: vi.fn(),
   sent: [] as Array<{ to: string; subject: string; text: string; html: string }>,
-  sessions: new Map<string, { id: string; status: string; url: string | null }>(),
+  sessions: new Map<string, { id: string; status: string; url: string | null; amount_total?: number }>(),
   created: [] as Row[],
   expired: [] as string[],
   coupons: [] as Row[],
@@ -64,7 +64,18 @@ vi.mock("@/lib/stripe/client", () => ({
         create: async (params: Row) => {
           const id = `cs_${h.created.length + 1}`;
           h.created.push(params);
-          const session = { id, status: "open", url: `https://checkout.stripe.com/c/pay/${id}` };
+          const lines = (params.line_items as Array<{ quantity: number; price_data: { unit_amount: number } }>).reduce(
+            (t, l) => t + l.quantity * l.price_data.unit_amount,
+            0,
+          );
+          const shipping =
+            (params.shipping_options as Array<{ shipping_rate_data: { fixed_amount: { amount: number } } }> | undefined)?.[0]
+              ?.shipping_rate_data.fixed_amount.amount ?? 0;
+          const off = ((params.discounts as Array<{ coupon: string }> | undefined) ?? []).reduce(
+            (t, d) => t + Number(h.coupons.find((c) => c.id === d.coupon)?.amount_off ?? 0),
+            0,
+          );
+          const session = { id, status: "open", url: `https://checkout.stripe.com/c/pay/${id}`, amount_total: lines + shipping - off };
           h.sessions.set(id, session);
           h.onCreate?.();
           return session;

@@ -132,8 +132,12 @@ describe("settings", () => {
   it("writes every key, and deletes the launch date when it is cleared", () => {
     const withLaunch = pointsSettingsToRows({ ...POINTS_DEFAULTS, launchAt: "2026-11-01T00:00:00+08:00" });
     expect(withLaunch.upsert.map((r) => r.key)).toContain("points_launch_at");
-    expect(withLaunch.remove).toEqual([]);
-    expect(pointsSettingsToRows(POINTS_DEFAULTS).remove).toEqual(["points_launch_at"]);
+    expect(withLaunch.remove).toEqual(["points_in_person_notice_at"]);
+    expect(pointsSettingsToRows(POINTS_DEFAULTS).remove).toEqual(["points_launch_at", "points_in_person_notice_at"]);
+    expect(pointsSettingsToRows({ ...POINTS_DEFAULTS, inPersonNoticeAt: "2027-01-05" }).upsert).toContainEqual({
+      key: "points_in_person_notice_at",
+      value: "2027-01-05",
+    });
     expect(withLaunch.upsert).toContainEqual({ key: "points_milestones", value: "" });
     expect(pointsSettingsToRows({ ...POINTS_DEFAULTS, milestones: [...SEEDED_MILESTONES] }).upsert).toContainEqual({
       key: "points_milestones",

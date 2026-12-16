@@ -59,3 +59,5 @@ create or replace function cron.schedule(a text, b text, c text) returns bigint 
 create or replace function cron.unschedule(a text) returns boolean language sql as $f$ select true $f$;
 
 create table if not exists public.customers_data (id uuid primary key default gen_random_uuid(), user_id uuid);
+drop policy if exists "Allow users to view their own data" on public.customers_data;
+create policy "Allow users to view their own data" on public.customers_data for select using (true);

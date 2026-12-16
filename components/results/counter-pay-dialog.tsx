@@ -15,10 +15,12 @@ import {
 import { Input } from "@/components/ui/input";
 import { QrSvg } from "@/components/ui/qr-svg";
 import { useCounterOrder } from "@/hooks/use-counter-order";
-import { counterOrderState, type CounterPay } from "@/lib/configurator/counter-pay";
+import { counterOrderState, counterPayTitle, counterPointsNote, type CounterPay } from "@/lib/configurator/counter-pay";
 
 export function CounterPayDialog({ pay, onClose }: { pay: CounterPay | null; onClose: () => void }) {
-  const state = counterOrderState(useCounterOrder(pay?.orderId ?? null));
+  const order = useCounterOrder(pay?.orderId ?? null);
+  const state = counterOrderState(order);
+  const pointsNote = counterPointsNote(order);
   const [copied, setCopied] = useState(false);
 
   const copy = async () => {
@@ -39,7 +41,7 @@ export function CounterPayDialog({ pay, onClose }: { pay: CounterPay | null; onC
             className={state.kind === "paid" ? "flex items-start gap-2 text-emerald-700 dark:text-emerald-400" : undefined}
           >
             {state.kind === "paid" ? <CheckCircle2 className="mt-0.5 h-6 w-6 shrink-0" aria-hidden /> : null}
-            {state.kind === "waiting" ? `Pay ${pay?.totalLabel ?? ""}`.trim() : state.wording}
+            {state.kind === "waiting" ? (pay ? counterPayTitle(pay, order) : "Pay") : state.wording}
           </DialogTitle>
           <DialogDescription>
             {pay ? `Order ${pay.orderNumber}. ` : ""}
@@ -67,6 +69,7 @@ export function CounterPayDialog({ pay, onClose }: { pay: CounterPay | null; onC
                 {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
               </Button>
             </div>
+            {pointsNote ? <p className="text-center font-medium">{pointsNote}</p> : null}
             <p className="text-center text-muted-foreground">
               {pay.emailedTo
                 ? `The link was also emailed to ${pay.emailedTo}.`

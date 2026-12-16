@@ -474,3 +474,51 @@ describe("the Stripe payments offered for an order", () => {
     expect(unfitReason(pi, { amount: 107.99, currency: "SGD" })).toMatch(/107\.99/);
   });
 });
+
+describe("Mark as paid on an Order with points used on its pay page", () => {
+  const withPoints = async () => {
+    const id = await made();
+    Object.assign(order(id), { points_spent: 1000, points_discount: 10, discount_amount: 10, total: 98 });
+    h.db.points_ledger = [{ id: "pl-1", customer_id: CUSTOMER, kind: "spend", points: -1000, order_id: id }];
+    return id;
+  };
+
+  it("settles at the reduced total and keeps the points spent", async () => {
+    const id = await withPoints();
+    const out = await markStaffOrderPaid(admin(), id, CASH, ACTOR, NOW);
+    expect(out).toMatchObject({ ok: true });
+    expect(ledger(id)).toEqual([expect.objectContaining({ type: "charge", amount: 98 })]);
+    expect(h.db.points_ledger.filter((l) => l.kind === "spend_release")).toEqual([]);
+  });
+
+  it("refuses an Order whose points already went back", async () => {
+    const id = await withPoints();
+    h.db.points_ledger.push({ id: "pl-2", customer_id: CUSTOMER, kind: "spend_release", points: 1000, order_id: id });
+    const out = await markStaffOrderPaid(admin(), id, CASH, ACTOR, NOW);
+    expect(out).toMatchObject({ ok: false, status: 409 });
+    expect(order(id).paid_at).toBeFalsy();
+    expect(ledger(id)).toEqual([]);
+  });
+
+  it("does not settle at the old amount when points go on while it is being marked", async () => {
+    const id = await made();
+    h.db.points_ledger = [];
+    order(id).stripe_session_id = "cs_open";
+    let status = "open";
+    h.sessions.set("cs_open", {
+      id: "cs_open",
+      get status() {
+        const at = h.db.orders.findIndex((o) => o.id === id);
+        h.db.orders[at] = { ...h.db.orders[at], points_spent: 1000, points_discount: 10, discount_amount: 10, total: 98 };
+        return status;
+      },
+      set status(next: string) {
+        status = next;
+      },
+    });
+    const out = await markStaffOrderPaid(admin(), id, CASH, ACTOR, NOW);
+    expect(out).toMatchObject({ ok: false, status: 409 });
+    expect(order(id).paid_at).toBeFalsy();
+    expect(ledger(id)).toEqual([]);
+  });
+});

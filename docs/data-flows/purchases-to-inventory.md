@@ -348,6 +348,49 @@ A Pre-order (short stock) in-person Order still takes its stock at payment
 (owner, 2026-12-16), so the short items' `on_hand` goes below zero until the
 restock arrives; nothing refuses it.
 
+#### Points on the pay page (slice 06)
+
+The in-person Order's `/pay/[token]` page may take points, by its own
+Customer only, once `site_settings` `points_in_person_notice_at` (set on
+Discounts, Points) is 30 days past (`inPersonPointsLive`,
+`lib/points/settings.ts`; the database checks it again,
+`in_person_points_from()`). `readPayPointsView` (`lib/staff-orders/points.ts`)
+decides the prompt: *Sign in to use your points* only when the Order's
+Customer could spend some (`pointsAllowance` on the build's price after the
+Discount code, Service fee lines left out, or an unclaimed Migrated
+customer), *these points belong to a different email* for another account,
+the offer for the owner, and *Skip and pay* always.
+
+- `POST /api/pay/[token]/points` (`applyPayLinkPoints`): checks the session
+  Customer is the Order's (`mayUseAccountValue`), validates as the shop does
+  (`validatePointsRequest`), expires the Order's open Checkout (refuses while
+  one is completing), reprices (`repriceForPoints`: the discount, the tax by
+  the same `computeTax`, the total), then `apply_order_points` (migration
+  `20261216140000_in_person_points.sql`) under the Customer and Order locks
+  writes the `spend` and `orders.points_spent`, `points_discount`,
+  `discount_amount`, `tax_amount`, `total`, and clears `stripe_session_id`,
+  only if the total and Checkout are what the request read. A second press
+  answers `already` and writes nothing.
+- `DELETE /api/pay/[token]/points` (`removePayLinkPoints`,
+  `remove_order_points`): writes the `spend_release` and puts the figures
+  back. The ledger keeps one spend and one release per Order, so points taken
+  off can't go on that Order again.
+- `openStaffOrderCheckout` reuses an open Checkout only when its amount is
+  the Order's total, and claims a new one only if the total is still the one
+  it priced. `markStaffOrderPaid` confirms only at the total it read, and
+  refuses an Order whose points went back. The Staff device's Pay dialog
+  reads the total from the polled Order.
+- Points go back once the Order is cancelled: the cancel route, the status
+  PATCH and `expireStaffOrderLinks` call `releaseCancelledOrderPoints`.
+  `release_points` and the daily `release_stale_point_reservations` never
+  release an Order with a Payment link before it is cancelled (a live link,
+  a failed payment and a Checkout opened before expiry can all still pay
+  the lower total). A cancelled Order whose points went back cannot be
+  re-opened (`whyStatusChangeRefused`).
+- Pay in-store has no prompt: Staff never see the pay page.
+
+Statechart: `.claude/PRD-in-person-customisation-payment/statechart/points/`.
+
 ## Staff status changes
 
 `deductStockWhenSold(admin, orderId, before, after)` deducts when an Order

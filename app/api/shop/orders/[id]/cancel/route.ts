@@ -10,6 +10,7 @@ import {
   isPaidOrder,
 } from "@/lib/ecommerce/admin-refund";
 import { paidOutsideStripe } from "@/lib/ecommerce/outside-stripe";
+import { releaseCancelledOrderPoints } from "@/lib/staff-orders/points";
 
 export const runtime = "nodejs";
 
@@ -110,6 +111,7 @@ export async function POST(_req: Request, { params }: { params: Promise<{ id: st
   if (updErr) {
     return NextResponse.json({ error: updErr.message }, { status: 500 });
   }
+  await releaseCancelledOrderPoints(admin, orderId);
 
   await addOrderTimelineEvent(
     orderId,

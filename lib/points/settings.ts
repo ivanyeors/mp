@@ -11,7 +11,10 @@ export const POINTS_SETTING_KEYS = {
   claimBonusMonths: "points_claim_bonus_months",
   namePillow: "points_name_pillow",
   milestones: "points_milestones",
+  inPersonNoticeAt: "points_in_person_notice_at",
 } as const;
+
+export const IN_PERSON_NOTICE_DAYS = 30;
 
 export interface PointsSettings {
   enabled: boolean;
@@ -23,6 +26,7 @@ export interface PointsSettings {
   claimBonusMonths: number;
   namePillow: number;
   milestones: PointsMilestone[];
+  inPersonNoticeAt: string | null;
 }
 
 export const POINTS_DEFAULTS: PointsSettings = {
@@ -35,6 +39,7 @@ export const POINTS_DEFAULTS: PointsSettings = {
   claimBonusMonths: 3,
   namePillow: 10,
   milestones: [],
+  inPersonNoticeAt: null,
 };
 
 const num = (v: string | undefined, ok: (n: number) => boolean, fallback: number) => {
@@ -55,7 +60,23 @@ export function pointsSettingsFromRows(rows: readonly { key: string; value: stri
     claimBonusMonths: num(get(POINTS_SETTING_KEYS.claimBonusMonths), (n) => Number.isInteger(n) && n >= 0, POINTS_DEFAULTS.claimBonusMonths),
     namePillow: num(get(POINTS_SETTING_KEYS.namePillow), (n) => Number.isInteger(n) && n >= 0 && n <= 999_999, POINTS_DEFAULTS.namePillow),
     milestones: parseMilestones(get(POINTS_SETTING_KEYS.milestones)),
+    inPersonNoticeAt: dayOrNull(get(POINTS_SETTING_KEYS.inPersonNoticeAt)),
   };
+}
+
+function dayOrNull(value: string | undefined): string | null {
+  const v = value?.trim();
+  return v && /^\d{4}-\d{2}-\d{2}/.test(v) && Number.isFinite(Date.parse(v)) ? v.slice(0, 10) : null;
+}
+
+export function inPersonPointsFrom(s: Pick<PointsSettings, "inPersonNoticeAt">): Date | null {
+  if (!s.inPersonNoticeAt) return null;
+  return new Date(Date.parse(`${s.inPersonNoticeAt}T00:00:00+08:00`) + IN_PERSON_NOTICE_DAYS * 24 * 60 * 60 * 1000);
+}
+
+export function inPersonPointsLive(s: Pick<PointsSettings, "enabled" | "launchAt" | "inPersonNoticeAt">, now: Date = new Date()): boolean {
+  const from = inPersonPointsFrom(s);
+  return pointsLive(s, now) && from !== null && from.getTime() <= now.getTime();
 }
 
 export function pointsLive(s: Pick<PointsSettings, "enabled" | "launchAt">, now: Date = new Date()): boolean {
@@ -90,6 +111,13 @@ export const PointsSettingsSchema = z
         }),
       )
       .max(MAX_MILESTONES, `At most ${MAX_MILESTONES} milestones.`),
+    inPersonNoticeAt: z
+      .string()
+      .trim()
+      .nullable()
+      .default(null)
+      .transform((v) => (v ? v : null))
+      .refine((v) => v === null || (/^\d{4}-\d{2}-\d{2}$/.test(v) && Number.isFinite(Date.parse(v))), "Pick the day the customers were told."),
   })
   .superRefine((s, ctx) => {
     if (s.enabled && !s.launchAt) ctx.addIssue({ code: "custom", path: ["launchAt"], message: "Set the launch date before turning points on." });
@@ -111,6 +139,10 @@ export function pointsSettingsToRows(s: PointsSettings): { upsert: { key: string
     { key: POINTS_SETTING_KEYS.namePillow, value: String(s.namePillow) },
     { key: POINTS_SETTING_KEYS.milestones, value: formatMilestones(s.milestones) },
   ];
+  const remove: string[] = [];
   if (s.launchAt) upsert.push({ key: POINTS_SETTING_KEYS.launchAt, value: new Date(s.launchAt).toISOString() });
-  return { upsert, remove: s.launchAt ? [] : [POINTS_SETTING_KEYS.launchAt] };
+  else remove.push(POINTS_SETTING_KEYS.launchAt);
+  if (s.inPersonNoticeAt) upsert.push({ key: POINTS_SETTING_KEYS.inPersonNoticeAt, value: s.inPersonNoticeAt });
+  else remove.push(POINTS_SETTING_KEYS.inPersonNoticeAt);
+  return { upsert, remove };
 }

@@ -26,6 +26,8 @@ export type PayLinkOrder = {
   subtotal: number;
   shipping_amount: number;
   discount_amount: number;
+  points_spent: number;
+  points_discount: number;
   coupon_code: string | null;
   tax_amount: number;
   total: number;
@@ -57,7 +59,7 @@ export type LoadedPayLink = { link: PayLinkRow; order: PayLinkOrder; items: PayL
 const LINK_COLUMNS =
   "order_id, token, expires_at, created_by_email, last_sent_at, last_sent_to, send_count, created_at";
 const ORDER_COLUMNS =
-  "id, order_number, customer_id, email, status, paid_at, currency, subtotal, shipping_amount, discount_amount, coupon_code, tax_amount, total, shipping_address, shipping_courier, notes, locale, stripe_session_id, created_at";
+  "id, order_number, customer_id, email, status, paid_at, currency, subtotal, shipping_amount, discount_amount, points_spent, points_discount, coupon_code, tax_amount, total, shipping_address, shipping_courier, notes, locale, stripe_session_id, created_at";
 const ITEM_COLUMNS =
   "id, variant_id, kind, service_key, sku, product_title, variant_title, image_url, quantity, unit_price, total_price, customization_snapshot";
 
@@ -69,6 +71,8 @@ function toOrder(row: Record<string, unknown>): PayLinkOrder {
     subtotal: num(row.subtotal),
     shipping_amount: num(row.shipping_amount),
     discount_amount: num(row.discount_amount),
+    points_spent: num(row.points_spent),
+    points_discount: num(row.points_discount),
     tax_amount: num(row.tax_amount),
     total: num(row.total),
   };

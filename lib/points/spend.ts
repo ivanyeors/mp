@@ -1,7 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { POINTS_PER_DOLLAR, formatDollars, formatPoints, pointsToDollars } from "./value";
 
-export const POINTS_CHECKOUT_COPY = "Points can't be used on custom pillows. Points used are not refunded.";
+export const POINTS_CHECKOUT_COPY = "Points can't be used on a pillow customised online. Points used are not refunded.";
 
 export const POINTS_ACCOUNT_ERROR = "Sign in with your account email to use points.";
 

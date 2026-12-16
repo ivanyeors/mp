@@ -11,6 +11,7 @@ import { scheduleAutoLabel } from "@/lib/shipping/schedule-labels";
 import { getStripe } from "@/lib/stripe/client";
 import { paymentIntentCapturedAt, stripeTime } from "@/lib/stripe/money-time";
 import { loadPayLinkRow } from "@/lib/staff-orders/link";
+import { pointsWereReturned } from "@/lib/staff-orders/points";
 import { settleResultOrder } from "@/lib/staff-orders/result-settlement";
 import { OUTSIDE_STRIPE_METHOD_LABELS, OUTSIDE_STRIPE_SOURCE } from "@/lib/ecommerce/outside-stripe";
 import { PAYABLE_STATUSES, type PaidHow } from "@/lib/staff-orders/shared";
@@ -34,6 +35,7 @@ type OrderRow = {
   shipping_amount: number;
   tax_amount: number;
   discount_amount: number;
+  points_spent: number | null;
   total: number;
   status: string;
   paid_at: string | null;
@@ -173,6 +175,9 @@ export async function markStaffOrderPaid(
   if (!PAYABLE_STATUSES.has(order.status)) {
     return refuse(409, `This order is ${order.status.replace(/_/g, " ")}, so it can't be marked paid.`);
   }
+  if (Number(order.points_spent ?? 0) > 0 && (await pointsWereReturned(admin, orderId))) {
+    return refuse(409, "The points used on this order went back to the customer, so it can't be paid at this total. Make a new order.");
+  }
 
   let stripeClient: Stripe | null = null;
   const stripe = () => (stripeClient ??= getStripe());
@@ -212,6 +217,7 @@ export async function markStaffOrderPaid(
     .eq("id", orderId)
     .is("paid_at", null)
     .in("status", [...PAYABLE_STATUSES])
+    .eq("total", order.total)
     .select("id");
   if (confirmError) return refuse(500, confirmError.message);
   if (!confirmed?.length) return refuse(409, "This order changed while you were marking it paid. Refresh the page.");

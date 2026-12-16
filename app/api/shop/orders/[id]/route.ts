@@ -5,6 +5,7 @@ import { supabaseAdmin } from "@/lib/supabase/server";
 import { adminCanSeeCost, requireAdmin } from "@/lib/auth/admin";
 import { deductStockWhenSold } from "@/lib/ecommerce/order-stock";
 import { whyStatusChangeRefused } from "@/lib/staff-orders/result-status-guard";
+import { releaseCancelledOrderPoints } from "@/lib/staff-orders/points";
 
 export const runtime = "nodejs";
 
@@ -82,6 +83,10 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
       return NextResponse.json({ error: "Order not found" }, { status: 404 });
     }
     return NextResponse.json({ error: error.message }, { status: 500 });
+  }
+
+  if (data.status === "cancelled" && before?.status !== "cancelled" && !data.paid_at) {
+    await releaseCancelledOrderPoints(admin, id);
   }
 
   const stock = await deductStockWhenSold(admin, id, before?.status, data.status);

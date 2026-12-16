@@ -5,7 +5,7 @@ import { DEFAULT_LOCALE, isSupportedLocale, type Locale } from "@/lib/i18n/local
 import { withLocale } from "@/lib/i18n/routing";
 import { readPointsSettings } from "@/lib/points/server";
 import { POINTS_DEFAULTS, pointsLive } from "@/lib/points/settings";
-import { POINTS_TERMS_UPDATED, pointsTermsSections } from "@/lib/points/terms";
+import { pointsTermsSections, pointsTermsUpdated } from "@/lib/points/terms";
 import { readWelcomeSteps } from "@/lib/points/welcome";
 import { englishOnlyPageMetadata } from "@/lib/seo/page-meta";
 import { supabaseAdmin } from "@/lib/supabase/server";
@@ -33,7 +33,7 @@ export default async function PointsTermsPage({
     <main className="mx-auto w-full max-w-3xl px-4 py-12 md:py-16">
       <div className="space-y-3">
         <h1 className="text-3xl font-semibold tracking-tight md:text-4xl">Mpillow Points</h1>
-        <p className="text-sm text-muted-foreground">Last updated: {POINTS_TERMS_UPDATED}</p>
+        <p className="text-sm text-muted-foreground">Last updated: {pointsTermsUpdated(settings)}</p>
         <p className="leading-relaxed text-muted-foreground">
           Points are our thank-you for shopping with us: you earn them on what you pay, and use them as
           money off a later shop order. These are the rules.

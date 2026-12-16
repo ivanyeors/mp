@@ -154,7 +154,7 @@ export function PointsCard({
         facts={[
           `${formatPointsCount(POINTS_PER_DOLLAR)} take S$1 off a shop order, in S$1 steps, at checkout.`,
           "Points don't expire.",
-          "Points can't be used on custom pillows, and points used are not refunded.",
+          "Points can't be used on a pillow customised online, and points used are not refunded.",
           ...(hasMilestones
             ? ["Only points earned from orders count towards a bonus. Points on their way count once they're usable."]
             : []),

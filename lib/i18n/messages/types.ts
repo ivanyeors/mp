@@ -547,6 +547,25 @@ export type Messages = {
     notFoundBody: string;
     contact: string;
     error: string;
+    pointsUsed: string;
+    points: {
+      signInTitle: string;
+      signInBody: string;
+      signIn: string;
+      skip: string;
+      otherAccountTitle: string;
+      otherAccountBody: string;
+      offerTitle: string;
+      offerBody: string;
+      apply: string;
+      applying: string;
+      appliedBody: string;
+      remove: string;
+      removing: string;
+      removedBody: string;
+      notRefunded: string;
+      error: string;
+    };
   };
   country: {
     title: string;

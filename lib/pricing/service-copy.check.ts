@@ -103,6 +103,7 @@ const MUST_PASS = [
   "We don't collect products, and there are no refunds. For an exchange, upgrade, conversion or re-adjustment, you will have to drop by.",
   "不可以。无论发货前后，所有产品均不支持退款。收到商品后如有问题，请联系我们安排复调。",
   "Points can't be used on custom pillows, and points used are not refunded.",
+  "Points can't be used on a pillow customised online, and points used are not refunded.",
 ];
 for (const text of MUST_FLAG) assert.ok(feeCopyProblems(text).length > 0, `fee-copy rule misses: ${text}`);
 for (const text of MUST_PASS) assert.deepEqual(feeCopyProblems(text), [], `fee-copy rule over-matches: ${text}`);

@@ -26,8 +26,8 @@ export const CLAIM_BONUS_EMAIL_COPY = defineEmailCopy({
     terms: {
       label: "How to use them",
       default:
-        "Use them at checkout on any shop order, up to half the products' price. They can't be used on custom pillows, and points used are not refunded.",
-      hint: "Keep the two limits (no custom pillows; points used are not refunded): the terms promise them.",
+        "Use them at checkout on any shop order, up to half the products' price. They can't be used on a pillow customised online, and points used are not refunded.",
+      hint: "Keep the two limits (no pillow customised online; points used are not refunded): the terms promise them.",
     },
     button: { label: "Button", default: "Shop now" },
     terms_link: { label: "Link to the terms", default: "How points work", hint: "Opens the points terms." },

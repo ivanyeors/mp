@@ -11,7 +11,7 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { MAX_MILESTONES, milestoneCostRows, type PointsMilestone } from "@/lib/points/milestones";
 import type { PointsSummary } from "@/lib/points/server";
-import type { PointsSettings } from "@/lib/points/settings";
+import { inPersonPointsFrom, type PointsSettings } from "@/lib/points/settings";
 import { formatDollarsShort, formatEarnRate, formatPoints } from "@/lib/points/value";
 import { PastPurchasePoints } from "./past-purchase-points";
 
@@ -23,6 +23,13 @@ function toSgInput(iso: string | null): string {
 
 function fromSgInput(value: string): string | null {
     return value ? new Date(`${value}:00+08:00`).toISOString() : null;
+}
+
+function inPersonNoticeHint(noticeAt: string | null): string {
+    const from = inPersonPointsFrom({ inPersonNoticeAt: noticeAt });
+    if (!from) return "Empty: no points on an in-person Order's pay page. Set the day the updated terms were sent.";
+    const day = new Intl.DateTimeFormat("en-SG", { day: "numeric", month: "long", year: "numeric", timeZone: "Asia/Singapore" }).format(from);
+    return `Customers can use points on an in-person Order's pay page from ${day}, 30 days after this.`;
 }
 
 function NumberField({
@@ -204,8 +211,9 @@ export function PointsSettingsCard() {
                     <InfoTip label="About points">
                         <p>
                             Customers earn points on what they pay and spend them as money off a shop order. 100 points
-                            are S$1, always, and they never expire. Custom pillows earn points but can&apos;t take them,
-                            and points used are never refunded.
+                            are S$1, always, and they never expire. A pillow customised online earns points but
+                            can&apos;t take them; an in-person Order paid by Pay can, on its pay page, from 30 days after
+                            the notice date below. Points used are never refunded.
                         </p>
                         <p>Partners neither earn nor spend points: they have their own milestone tiers.</p>
                     </InfoTip>
@@ -282,6 +290,18 @@ export function PointsSettingsCard() {
                                 value={settings.namePillow}
                                 onChange={(n) => set("namePillow", n)}
                             />
+                            <div className="space-y-1.5">
+                                <Label htmlFor="points-in-person-notice">Customers told about points in the shop on</Label>
+                                <Input
+                                    id="points-in-person-notice"
+                                    type="date"
+                                    value={settings.inPersonNoticeAt ?? ""}
+                                    onChange={(e) => set("inPersonNoticeAt", e.target.value || null)}
+                                />
+                                <p className="text-xs text-muted-foreground">
+                                    {inPersonNoticeHint(settings.inPersonNoticeAt)}
+                                </p>
+                            </div>
                         </div>
 
                         <MilestonesField

@@ -2,6 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { addOrderTimelineEvent } from "@/lib/ecommerce/orders";
 import { getStripe } from "@/lib/stripe/client";
+import { releaseCancelledOrderPoints } from "@/lib/staff-orders/points";
 
 export type ExpireSummary = { ok: true; cancelled: number; skipped: number } | { ok: false; error: string };
 
@@ -58,6 +59,7 @@ export async function expireStaffOrderLinks(admin: SupabaseClient, now: Date = n
         continue;
       }
       cancelled++;
+      await releaseCancelledOrderPoints(admin, order.id as string);
       await addOrderTimelineEvent(
         order.id as string,
         "payment_link_expired",
