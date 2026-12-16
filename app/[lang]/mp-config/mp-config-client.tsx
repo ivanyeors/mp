@@ -467,6 +467,7 @@ export function MpConfigClient({
   info,
   staffAssist = false,
   canViewResults = false,
+  canTakePayment = false,
   partner = null,
   assistCode = null,
   resumeFinish = null,
@@ -497,6 +498,7 @@ export function MpConfigClient({
   pickMeasurer?: MeasurerProfile[] | null;
   staffAssist?: boolean;
   canViewResults?: boolean;
+  canTakePayment?: boolean;
   partner?: {
     code: string;
     name: string;
@@ -582,6 +584,7 @@ export function MpConfigClient({
   const assisted = Boolean(assistCode);
   const paysAtCounter = paysAtTheCounter({
     staff: canViewResults,
+    takesPayment: canTakePayment,
     reopened: Boolean(staffEdit || resumeFinish),
     assistLink: assisted,
     partner: partnerAssisted,

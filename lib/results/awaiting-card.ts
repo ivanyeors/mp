@@ -21,8 +21,9 @@ export function cardRequestLapsed(lastTouchedIso: string, now: Date): boolean {
 export function configuratorKeepsResult(response: {
   is_final?: boolean | null;
   awaiting_card?: boolean | null;
+  awaiting_payment?: boolean | null;
 }): boolean {
-  return !response.is_final || response.awaiting_card === true;
+  return !response.is_final || response.awaiting_card === true || response.awaiting_payment === true;
 }
 
 const compact = (uuid: string) => uuid.replace(/-/g, "");

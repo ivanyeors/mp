@@ -108,7 +108,8 @@ export default async function MpConfigPage({ params, searchParams }: Props) {
     publishedInputLimits("basic-mpillow").catch(() => ({})),
   ]);
   const inputLimits = { "premium-mpillow": premiumLimits, "basic-mpillow": basicLimits };
-  const studios = staffCtx && hasPermission(staffCtx, "results") ? await readCollectStudios() : [];
+  const canTakePayment = Boolean(staffCtx && hasPermission(staffCtx, "results") && hasPermission(staffCtx, "orders"));
+  const studios = canTakePayment ? await readCollectStudios() : [];
 
   const info = {
     h1: intro.h1,
@@ -168,6 +169,7 @@ export default async function MpConfigPage({ params, searchParams }: Props) {
         discoverySourceOptions={discoverySourceOptions}
         inputLimits={inputLimits}
         pickMeasurer={pickMeasurer}
+        canTakePayment={canTakePayment}
         studios={studios}
         partner={
           partner

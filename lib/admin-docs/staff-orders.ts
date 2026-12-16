@@ -199,7 +199,7 @@ export function staffOrdersGuideSections(): DocSection[] {
       blocks: [
         {
           kind: "p",
-          text: "When you customise a pillow or bolster with the customer beside you on this device, signed in, the customer pays the full price there and then. There is no card hold and no Accept, and no card is ever typed on your device. You need the Orders permission.",
+          text: "When you customise a pillow or bolster with the customer beside you on this device, signed in, the customer pays the full price there and then. There is no card hold and no Accept, and no card is ever typed on your device. You need both the Results and the Orders permission: with Results only, the review step keeps the card hold, as for an online customer.",
         },
         {
           kind: "steps",
@@ -216,7 +216,8 @@ export function staffOrdersGuideSections(): DocSection[] {
           kind: "list",
           items: [
             "Online customers, partners and Assist-link customisations keep the card hold and Accept, as before.",
-            "Pressing Pay again on a customisation that already has an order waiting opens that order instead of making a second one.",
+            "Pressing Pay again on a customisation that already has an order waiting opens that order instead of making a second one, also after the page is reloaded or a Pay that failed is retried.",
+            "Pay is refused while the customer has been sent to enter a card for a hold on the same customisation. Wait for that card, or cancel the hold first.",
             "If the customer leaves without paying, the order waits like any other: the link works until it expires, and cancelling the order makes the customisation payable again.",
           ],
         },

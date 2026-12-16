@@ -18,7 +18,9 @@ Type: AFK. Blocked by: 02, 08. Money path: reviewer required.
 - Preview screenshots: review step (both choices), dialog, the three end-screen wordings, customer's paid page, desktop and phone.
 
 ## Built (branch `prd/in-person-customisation-payment/03-pay-button`)
-- Who pays at the counter: `paysAtTheCounter` in `lib/configurator/counter-pay.ts` (Staff with `results`, not reopened, not an Assist link, not a partner). The Pay request needs `orders` (server).
+- Who pays at the counter: `paysAtTheCounter` in `lib/configurator/counter-pay.ts` (Staff with `results` and `orders`, not reopened, not an Assist link, not a partner). Staff with `results` only keep the card hold flow.
+- One customisation, one Result: Mbolster Pay mints the Result id on the device (`ensureConfigSessionId`) before the request, so a retry or a lost response reuses it; a Result whose Order waits for payment (`awaiting_payment` from `GET /api/mp-config/responses/[id]`) is kept across a reload, and Pay again gets the 409 with `orderId`.
+- Pay on a Result awaiting its card hold is refused in `submitResult` before anything is written. A late hold would also be refused and released by the webhook (`attachHoldPaymentIntent` finds no held row with a quote), but refusing first keeps the customer's card from being authorised and released.
 - The studio for Self-collect: the owner's own studios with an address (`readCollectStudios`), the only one preselected, a choice when there are several. Nothing records a Staff member's own studio yet.
 - The dialog polls `GET /api/shop/orders/[id]` (`hooks/use-counter-order.ts`); it never trusts the create response for *Paid*.
 - `/api/results/hold` itself still accepts a card hold from a signed-in Staff device; only the review step stopped sending one. A server refusal would break the slice 07 tests that use that route with a Staff login, so it is left for the owner to decide.

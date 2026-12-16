@@ -10,11 +10,12 @@ export type Studio = { id: string; name: string; address: string };
 
 export function paysAtTheCounter(who: {
   staff: boolean;
+  takesPayment: boolean;
   reopened: boolean;
   assistLink: boolean;
   partner: boolean;
 }): boolean {
-  return who.staff && !who.reopened && !who.assistLink && !who.partner;
+  return who.staff && who.takesPayment && !who.reopened && !who.assistLink && !who.partner;
 }
 
 export function shippedMethodsOnly<M extends { collect_location?: unknown }>(methods: {

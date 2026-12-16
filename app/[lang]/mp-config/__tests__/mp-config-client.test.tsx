@@ -462,7 +462,7 @@ describe("MpConfigClient review step: Staff pay at the counter, guests and partn
   };
 
   it("Staff: the button is Pay, Self-collect is preselected with no address form, and Pay makes the Order, never a hold", async () => {
-    await toReview({ staffAssist: true, canViewResults: true, studios: [STUDIO] });
+    await toReview({ staffAssist: true, canViewResults: true, canTakePayment: true, studios: [STUDIO] });
     expect(byLabel("Pre-order")).toBeNull();
     expect(byLabel("Send to customer’s phone")).toBeNull();
     expect(host.querySelector('[data-fulfilment="self_collect"]')?.getAttribute("aria-checked")).toBe("true");
@@ -482,7 +482,7 @@ describe("MpConfigClient review step: Staff pay at the counter, guests and partn
   });
 
   it("Staff: the dialog turns to Paid from the Order, not from the create call", async () => {
-    await toReview({ staffAssist: true, canViewResults: true, studios: [STUDIO] });
+    await toReview({ staffAssist: true, canViewResults: true, canTakePayment: true, studios: [STUDIO] });
     await until(() => host.querySelector('[data-assist-template="21"]'));
     await press("Pay");
     const dialog = () => document.querySelector('[role="dialog"]')?.textContent ?? "";
@@ -494,7 +494,7 @@ describe("MpConfigClient review step: Staff pay at the counter, guests and partn
   });
 
   it("Staff: Ship shows the address form, adds shipping to the total and sends the address", async () => {
-    await toReview({ staffAssist: true, canViewResults: true, studios: [STUDIO] });
+    await toReview({ staffAssist: true, canViewResults: true, canTakePayment: true, studios: [STUDIO] });
     const collected = totalShown();
     await click(host.querySelector<HTMLElement>('[data-fulfilment="ship"]')!);
     await until(() => shippingNames().length > 0);
@@ -511,6 +511,7 @@ describe("MpConfigClient review step: Staff pay at the counter, guests and partn
   it.each([
     ["a guest", {}],
     ["a partner", { partner: PARTNER }],
+    ["Staff who can see Results but not take payment (no orders permission)", { staffAssist: true, canViewResults: true, canTakePayment: false, studios: [] }],
   ])("%s keeps the card hold: Pre-order (the sample build is short), a shipping choice, and no Order", async (_who, props) => {
     await toReview(props);
     expect(byLabel("Pay")).toBeNull();

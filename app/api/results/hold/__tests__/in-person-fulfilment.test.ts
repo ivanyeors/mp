@@ -16,6 +16,7 @@ const h = vi.hoisted(() => ({
   loseRace: false,
   shippingRow: { slug: "standard" } as Record<string, unknown>,
   createOrder: vi.fn(),
+  sendPaymentRequest: vi.fn(),
   bolsterMix: [] as Array<Record<string, unknown>>,
 }));
 
@@ -96,7 +97,7 @@ vi.mock("@/lib/auth/admin", () => ({
 }));
 vi.mock("@/lib/auth/audit", () => ({ recordAdminAction: vi.fn() }));
 vi.mock("@/lib/staff-orders/from-result", () => ({ createOrderFromResult: h.createOrder }));
-vi.mock("@/lib/staff-orders/send", () => ({ sendPaymentRequest: vi.fn() }));
+vi.mock("@/lib/staff-orders/send", () => ({ sendPaymentRequest: h.sendPaymentRequest }));
 vi.mock("@/lib/locations", () => ({
   getLocation: vi.fn(async () => ({ id: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee", name: "Mpillow Studio", type: "own", address: "1 Studio Rd", postalCode: "111111" })),
 }));
@@ -440,19 +441,54 @@ describe("what the review step sends: Staff pay at the counter, guests take the 
   const post = (route: (req: Request) => Promise<Response>, body: Record<string, unknown>) =>
     route(new Request("https://x.test/api", { method: "POST", body: JSON.stringify(body) }));
 
-  it("Pay on a Staff device, Self-collect: no hold checkout, the Order is made", async () => {
-    const res = await post(payInPerson, counterPayBody(staffBody, { fulfilment: "self_collect", studioId: STUDIO.id }));
-    expect(res.status).toBe(500);
+  const madeOrder = (handOverOnPayment: boolean) => {
+    h.createOrder.mockResolvedValue({
+      ok: true,
+      orderId: "order-1",
+      orderNumber: "MP-1001",
+      token: "tok-1",
+      expiresAt: "2026-12-23T00:00:00.000Z",
+      total: 200,
+      locale: "en-US",
+      resultIds: [ID],
+      handOverOnPayment,
+    });
+    h.sendPaymentRequest.mockResolvedValue({ ok: true, sentTo: "shopper@x.test" });
+  };
+
+  it.each([
+    ["Self-collect", "self_collect", true],
+    ["Ship", "ship", false],
+  ] as const)("Pay on a Staff device, %s: no hold checkout, the Order and its Payment link come back", async (_label, fulfilment, handOver) => {
+    madeOrder(handOver);
+    const res = await post(payInPerson, counterPayBody(staffBody, { fulfilment, studioId: STUDIO.id }));
+    expect(res.status).toBe(201);
+    const body = await res.json();
+    expect(body).toMatchObject({
+      ok: true,
+      resultId: ID,
+      fulfilment,
+      handOverOnPayment: handOver,
+      order: { id: "order-1", order_number: "MP-1001", total: 200 },
+      emailed: { ok: true, sentTo: "shopper@x.test" },
+    });
+    expect(body.link.url).toContain("tok-1");
     expect(h.createHoldCheckout).not.toHaveBeenCalled();
-    expect(h.createOrder).toHaveBeenCalledTimes(1);
+    expect(h.createOrder).toHaveBeenCalledWith(expect.anything(), ID, expect.anything());
+    expect(h.sendPaymentRequest).toHaveBeenCalledWith(expect.anything(), "order-1", expect.anything());
     expect(h.rows.get(ID)).toMatchObject({ authorized_amount: null, payment_intent_id: null });
   });
 
-  it("Pay on a Staff device, Ship: no hold checkout, the Order is made", async () => {
-    const res = await post(payInPerson, counterPayBody(staffBody, { fulfilment: "ship", studioId: STUDIO.id }));
-    expect(res.status).toBe(500);
-    expect(h.createHoldCheckout).not.toHaveBeenCalled();
-    expect(h.createOrder).toHaveBeenCalledTimes(1);
+  it("Pay on a Result still waiting for its card hold is refused before anything is overwritten", async () => {
+    madeOrder(true);
+    h.rows.set(ID, { ...h.rows.get(ID)!, status: "held", authorized_amount: 200, payment_intent_id: null });
+    const before = structuredClone(h.rows.get(ID));
+    const res = await post(payInPerson, counterPayBody(staffBody, { fulfilment: "self_collect", studioId: STUDIO.id }));
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({ error: "A card hold was started for this customisation. Wait for it, or cancel it first." });
+    expect(h.rows.get(ID)).toEqual(before);
+    expect(h.createOrder).not.toHaveBeenCalled();
+    expect(h.sendPaymentRequest).not.toHaveBeenCalled();
   });
 
   it("the same review step for a guest still takes the card hold", async () => {

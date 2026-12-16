@@ -308,6 +308,7 @@ const FAQ_VIEW_ALL: Record<Locale, string> = {
 export function MbolsterConfigClient({
   info,
   staffAssist = false,
+  canTakePayment = false,
   partner = null,
   servicePrices = null,
   measuredByStaff = false,
@@ -322,6 +323,7 @@ export function MbolsterConfigClient({
   servicePrices?: ServiceFees | null;
   measuredByStaff?: boolean;
   staffAssist?: boolean;
+  canTakePayment?: boolean;
   partner?: {
     code: string;
     name: string;
@@ -389,7 +391,7 @@ export function MbolsterConfigClient({
   const [shippingMethods, setShippingMethods] = React.useState<HoldShippingMethods>({ country: "", rows: [] });
   const [selectedShippingId, setSelectedShippingId] = React.useState("");
   const paysAtCounter =
-    !paired && paysAtTheCounter({ staff: staffAssist, reopened: false, assistLink: false, partner: partnerAssisted });
+    !paired && paysAtTheCounter({ staff: staffAssist, takesPayment: canTakePayment, reopened: false, assistLink: false, partner: partnerAssisted });
   const [fulfilment, setFulfilment] = React.useState<Fulfilment>(DEFAULT_FULFILMENT);
   const [studioId, setStudioId] = React.useState<string | null>(studios[0]?.id ?? null);
   const collecting = paysAtCounter && fulfilment === "self_collect";
@@ -1212,9 +1214,10 @@ export function MbolsterConfigClient({
     }
 
     setHoldSubmitting(true);
+    const sessionId = paysAtCounter ? ensureConfigSessionId() : configSessionId;
     try {
       const holdBody: Record<string, unknown> = {
-      ...(configSessionId ? { responseId: configSessionId, token: storedConfigToken() } : {}),
+      ...(sessionId ? { responseId: sessionId, token: storedConfigToken() } : {}),
       email: holdEmail.trim(),
       marketingEmail: !paired && marketingEmail,
       phone: holdPhone.trim(),
@@ -1313,6 +1316,7 @@ export function MbolsterConfigClient({
     sessionFillingTemplateId,
     partner,
     configSessionId,
+    ensureConfigSessionId,
     paysAtCounter,
     fulfilment,
     studioId,

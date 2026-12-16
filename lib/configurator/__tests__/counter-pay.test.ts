@@ -11,7 +11,7 @@ import {
   shippedMethodsOnly,
 } from "../counter-pay";
 
-const STAFF = { staff: true, reopened: false, assistLink: false, partner: false };
+const STAFF = { staff: true, takesPayment: true, reopened: false, assistLink: false, partner: false };
 
 describe("who pays at the counter", () => {
   it("a signed-in Staff member on a new customisation", () => {
@@ -20,6 +20,7 @@ describe("who pays at the counter", () => {
 
   it.each([
     ["a guest", { staff: false }],
+    ["Staff who can see Results but not take payment (no orders permission)", { takesPayment: false }],
     ["a partner", { partner: true }],
     ["an Assist-link customisation", { assistLink: true }],
     ["a reopened Result (Staff edit or customer finish)", { reopened: true }],

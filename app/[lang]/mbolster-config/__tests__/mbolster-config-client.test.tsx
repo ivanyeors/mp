@@ -412,7 +412,7 @@ describe("MbolsterConfigClient review step: Staff pay at the counter, guests and
   };
 
   it("Staff: Pay, Self-collect preselected with no address form, makes the Order with the mix, never a hold", async () => {
-    await mount(<MbolsterConfigClient info={INFO} discoverySourceOptions={[]} staffAssist studios={[STUDIO]} />);
+    await mount(<MbolsterConfigClient info={INFO} discoverySourceOptions={[]} staffAssist canTakePayment studios={[STUDIO]} />);
     await until(() => host.querySelector('[data-assist-template="11"]'));
     expect(host.querySelector('[data-fulfilment="self_collect"]')?.getAttribute("aria-checked")).toBe("true");
     expect(host.querySelector("#hold-country")).toBeNull();
@@ -431,6 +431,7 @@ describe("MbolsterConfigClient review step: Staff pay at the counter, guests and
   it.each([
     ["a guest", {}],
     ["a partner", { partner: PARTNER }],
+    ["Staff who can see Results but not take payment (no orders permission)", { staffAssist: true, canTakePayment: false, studios: [] }],
   ])("%s keeps the card hold and no fulfilment choice", async (_who, props) => {
     await mount(<MbolsterConfigClient info={INFO} discoverySourceOptions={[]} {...props} />);
     await until(() => shippingNames().length > 0);
@@ -441,5 +442,61 @@ describe("MbolsterConfigClient review step: Staff pay at the counter, guests and
 
     expect(posted("/api/staff-orders/from-result")).toHaveLength(0);
     expect(posted("/api/results/hold")).toHaveLength(1);
+  });
+
+  describe("one customisation is one Result however often Pay is pressed", () => {
+    const SESSION_KEY = "mbolster_config_session_id";
+    const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+    const answerFromResult = (answers: Array<{ status: number; body: unknown }>) => {
+      const earlier = fetch as unknown as (input: string, init?: RequestInit) => Promise<unknown>;
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async (input: string, init?: RequestInit) => {
+          if (String(input) !== "/api/staff-orders/from-result" || answers.length === 0) return earlier(input, init);
+          const { status, body } = answers.shift()!;
+          return { ok: status < 300, status, json: async () => body };
+        }),
+      );
+    };
+    const staffPays = () => (
+      <MbolsterConfigClient info={INFO} discoverySourceOptions={[]} staffAssist canTakePayment studios={[STUDIO]} />
+    );
+
+    it("a fresh customisation sends a Result id it keeps, and a retry after a failed Order sends the same id", async () => {
+      answerFromResult([{ status: 500, body: { error: "Stripe is down", resultId: "server-made" } }]);
+      await mount(staffPays());
+      await until(() => host.querySelector('[data-assist-template="11"]'));
+      expect(window.localStorage.getItem(SESSION_KEY)).toBeNull();
+
+      await press("Pay");
+      await press("Pay");
+
+      const [first, second] = posted("/api/staff-orders/from-result");
+      expect(first.responseId).toMatch(UUID);
+      expect(second.responseId).toBe(first.responseId);
+      expect(window.localStorage.getItem(SESSION_KEY)).toBe(first.responseId);
+    });
+
+    it("after a reload, a Result whose Order waits for payment keeps its id, so Pay again reaches that Order", async () => {
+      window.localStorage.setItem(SESSION_KEY, "11111111-1111-4111-8111-111111111111");
+      const earlier = fetch as unknown as (input: string, init?: RequestInit) => Promise<unknown>;
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async (input: string, init?: RequestInit) =>
+          String(input).startsWith("/api/mp-config/responses/11111111-1111-4111-8111-111111111111")
+            ? answered({ response: { id: "11111111-1111-4111-8111-111111111111", is_final: true, awaiting_card: false, awaiting_payment: true } })
+            : earlier(input, init),
+        ),
+      );
+      await mount(staffPays());
+      await until(() => host.querySelector('[data-assist-template="11"]'));
+      await settle(50);
+      expect(window.localStorage.getItem(SESSION_KEY)).toBe("11111111-1111-4111-8111-111111111111");
+
+      await press("Pay");
+
+      const [body] = posted("/api/staff-orders/from-result");
+      expect(body.responseId).toBe("11111111-1111-4111-8111-111111111111");
+    });
   });
 });

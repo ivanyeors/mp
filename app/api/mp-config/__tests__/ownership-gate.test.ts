@@ -106,10 +106,17 @@ describe("GET /api/mp-config/responses/[id]", () => {
       params,
     );
     const payload = await res.json();
-    expect(payload.response).toEqual({ id: ID, data: { name: "Ada" }, is_final: false, awaiting_card: false });
+    expect(payload.response).toEqual({ id: ID, data: { name: "Ada" }, is_final: false, awaiting_card: false, awaiting_payment: false });
     expect(JSON.stringify(payload)).not.toContain("ada@x.test");
     expect(payload.suggestion).not.toHaveProperty("bom");
     expect(payload.suggestion).not.toHaveProperty("reasons");
+  });
+
+  it("says when the Result's Order waits for payment, so the configurator keeps its id", async () => {
+    h.requireAnyAdmin.mockResolvedValue(null);
+    h.maybeSingle.mockResolvedValue({ data: { ...liveRow, status: "awaiting_payment", order_id: "o-1" }, error: null });
+    const res = await GET(new Request(`https://x.test/api/mp-config/responses/${ID}`) as never, params);
+    expect((await res.json()).response).toMatchObject({ awaiting_payment: true, awaiting_card: false });
   });
 
   it("hands Staff the payload unchanged", async () => {

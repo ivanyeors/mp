@@ -54,7 +54,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
         : null,
   });
   return NextResponse.json(
-    { ...payload, response: { ...payload.response, awaiting_card } },
+    { ...payload, response: { ...payload.response, awaiting_card, awaiting_payment: authRow.status === "awaiting_payment" } },
     { status: 200 },
   );
 }
