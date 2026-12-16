@@ -84,3 +84,22 @@ page. Claims marked _not verified_ could not be confirmed.
   https://fin.ai/help/en/articles/11847955-ai-agent-disclosure
 - Zendesk: check business hours before escalating; when closed, say so and give follow-up
   options. https://support.zendesk.com/hc/en-us/articles/8357749686554-Setting-operating-hours-for-advanced-AI-agents
+
+## Claude API details this build relies on (checked 2026-12-16)
+
+From the Claude API reference bundled with Claude Code, not from a web page; recheck against the
+live docs if a call is refused.
+
+- Claude Opus 5.5 (`claude-opus-5-5`, the only model in `lib/ai/models.ts`): $4 / $20 per million
+  input / output tokens, cache reads $0.20. Thinking cannot be turned off; `output_config.effort`
+  defaults to `medium`, so the chat sets `low` explicitly.
+- Opus 5.5 returns a 400 for forced `tool_choice` (`any` or `tool`). Use `auto`, `strict: true`
+  tools (`additionalProperties: false`, `required`), and say in the prompt when to call a tool.
+- `stop_reason: "refusal"` arrives as HTTP 200; check `stop_reason` before reading `content`. The
+  platform's existing calls opt into server-side fallbacks with
+  `betas: ["server-side-fallback-2026-07-01"]` and `fallbacks: "default"`.
+- Per-request `{ timeout, maxRetries }` options override the client's; a timeout is retried, so
+  wall-clock can reach `timeout × (maxRetries + 1)`.
+- Prompt caching is a prefix match (tools, then system, then messages); a prefix below the model's
+  minimum cacheable length silently does not cache. Verify with `usage.cache_read_input_tokens`.
+- Parallel tool calls: return every `tool_result` of a turn in one user message.
