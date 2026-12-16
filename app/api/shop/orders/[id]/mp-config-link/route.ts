@@ -8,6 +8,9 @@ export const runtime = "nodejs";
 
 const ParamsSchema = z.object({ id: z.string().uuid() });
 
+const AWAITING_PAYMENT_LOCKED =
+  "This Result is awaiting payment on its Order, so it stays linked to that Order. Take the payment, or cancel the Order to free it.";
+
 export async function GET(_req: NextRequest, ctx: { params: Promise<{ id: string }> }) {
   const denied = await requireAdmin("orders");
   if (denied) return denied;
@@ -49,6 +52,15 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
   if (!order) return NextResponse.json({ error: "Order not found" }, { status: 404 });
 
   if ("response_id" in parsed.data) {
+    const { data: target, error: readErr } = await admin
+      .from("mp_config_responses")
+      .select("status")
+      .eq("id", parsed.data.response_id)
+      .maybeSingle();
+    if (readErr) return NextResponse.json({ error: readErr.message }, { status: 500 });
+    if (target?.status === "awaiting_payment") {
+      return NextResponse.json({ error: AWAITING_PAYMENT_LOCKED, code: "awaiting_payment" }, { status: 409 });
+    }
     const { error } = await admin
       .from("mp_config_responses")
       .update({ order_id: order.id })
@@ -103,6 +115,16 @@ export async function DELETE(req: NextRequest, ctx: { params: Promise<{ id: stri
   if (!parsed.success) return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 });
 
   const admin = supabaseAdmin();
+  const { data: target, error: readErr } = await admin
+    .from("mp_config_responses")
+    .select("status")
+    .eq("id", parsed.data.response_id)
+    .eq("order_id", paramsParsed.data.id)
+    .maybeSingle();
+  if (readErr) return NextResponse.json({ error: readErr.message }, { status: 500 });
+  if (target?.status === "awaiting_payment") {
+    return NextResponse.json({ error: AWAITING_PAYMENT_LOCKED, code: "awaiting_payment" }, { status: 409 });
+  }
   const { error } = await admin
     .from("mp_config_responses")
     .update({ order_id: null, order_item_id: null })

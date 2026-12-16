@@ -2016,7 +2016,7 @@ export default function ResultDetailPage({
           deleting={deleting}
           saving={saving}
           onRefreshSuggestion={refreshSuggestion}
-          onDelete={deleteRow}
+          onDelete={resultAwaitsPayment(row) ? undefined : deleteRow}
         />
       )}
 
@@ -2135,17 +2135,19 @@ export default function ResultDetailPage({
         )}
       </div>
 
-      <Button
-        variant="outline"
-        className={cn(
-          "w-full border-destructive/40 text-destructive",
-          isBolster ? "md:ml-auto md:flex md:w-auto" : "md:hidden",
-        )}
-        onClick={deleteRow}
-        disabled={deleting || saving}
-      >
-        {deleting ? "Deleting…" : "Delete result"}
-      </Button>
+      {resultAwaitsPayment(row) ? null : (
+        <Button
+          variant="outline"
+          className={cn(
+            "w-full border-destructive/40 text-destructive",
+            isBolster ? "md:ml-auto md:flex md:w-auto" : "md:hidden",
+          )}
+          onClick={deleteRow}
+          disabled={deleting || saving}
+        >
+          {deleting ? "Deleting…" : "Delete result"}
+        </Button>
+      )}
     </div>
   );
 }

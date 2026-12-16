@@ -88,6 +88,8 @@ export interface AdminOrderMpConfigLink {
   id: string;
   data: Record<string, unknown> | null;
   is_final: boolean;
+  status: string | null;
+  order_id: string | null;
   source: string;
   order_item_id: string | null;
   created_at: string;
@@ -103,7 +105,7 @@ export async function loadAdminOrderMpConfigLinks(
   const admin = supabaseAdmin();
   const { data, error } = await admin
     .from("mp_config_responses")
-    .select("id, data, is_final, source, order_item_id, created_at")
+    .select("id, data, is_final, status, order_id, source, order_item_id, created_at")
     .eq("order_id", id)
     .order("created_at", { ascending: true });
 
