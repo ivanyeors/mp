@@ -1,9 +1,13 @@
-export const INVOICE_FONT_FILE = "public/fonts/noto-sans-sc/NotoSansSC-Regular-GB2312.otf";
+import { join } from "node:path";
 
-export const INVOICE_ROUTES = [
-  "/api/shop/orders/[id]/invoice",
-  "/api/pay/[token]/invoice",
+export const INVOICE_FONT_FILE = "public/fonts/noto-sans-sc/NotoSansSC-Regular-common.otf";
+
+export const INVOICE_FONT_PATH = join(process.cwd(), "public", "fonts", "noto-sans-sc", "NotoSansSC-Regular-common.otf");
+
+export const INVOICE_ROUTE_GLOBS = [
+  "/api/shop/orders/*/invoice",
+  "/api/pay/*/invoice",
   "/api/stripe/webhook",
   "/api/staff-orders",
-  "/api/staff-orders/[id]/mark-paid",
+  "/api/staff-orders/*/mark-paid",
 ];

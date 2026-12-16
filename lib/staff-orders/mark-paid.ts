@@ -6,7 +6,7 @@ import { incrementCouponUsage } from "@/lib/ecommerce/discounts";
 import { deductInventoryForOrder } from "@/lib/ecommerce/inventory-deduction";
 import { recordLedgerEntry, rollupOrderMoney } from "@/lib/ecommerce/money-ledger";
 import { addOrderTimelineEvent } from "@/lib/ecommerce/orders";
-import { sendOrderConfirmedEmails } from "@/lib/email";
+import { sendPaidOrderEmails } from "@/lib/invoice/receipt";
 import { scheduleAutoLabel } from "@/lib/shipping/schedule-labels";
 import { getStripe } from "@/lib/stripe/client";
 import { paymentIntentCapturedAt, stripeTime } from "@/lib/stripe/money-time";
@@ -290,7 +290,7 @@ export async function markStaffOrderPaid(
   }).catch((err) => console.error(`[staff-order] Could not note the payment on ${orderId}:`, err));
 
   try {
-    await sendOrderConfirmedEmails(orderId, { ...order, currency: order.currency ?? "SGD", paid_at: payment.paidAt }, admin);
+    await sendPaidOrderEmails(orderId, { ...order, currency: order.currency ?? "SGD", paid_at: payment.paidAt }, admin);
   } catch (err) {
     console.error(`[staff-order] Order emails failed for ${orderId}:`, err);
     warnings.push("Marked paid, but the confirmation email could not be sent.");

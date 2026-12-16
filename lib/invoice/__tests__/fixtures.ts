@@ -84,29 +84,48 @@ export type Tables = {
   customers: Array<Record<string, unknown>>;
   order_emails?: Array<Record<string, unknown>>;
   order_payment_links?: Array<Record<string, unknown>>;
+  admin_audit_log?: Array<Record<string, unknown>>;
 };
 
 export function fakeAdmin(tables: Tables): SupabaseClient {
   const from = (table: keyof Tables) => {
     const filters: Array<[string, unknown]> = [];
-    let rows = () => ((tables[table] ?? []) as Array<Record<string, unknown>>).filter((r) => filters.every(([k, v]) => r[k] === v));
-    let write: "upsert" | "update" | null = null;
-    const result = () => ({ data: rows(), error: null });
+    let sort: { column: string; ascending: boolean } | null = null;
+    let cap = Infinity;
+    const list = () => ((tables[table] ??= []) as Array<Record<string, unknown>>);
+    let rows = () => {
+      const found = list().filter((r) => filters.every(([k, v]) => r[k] === v));
+      if (sort) {
+        const { column, ascending } = sort;
+        found.sort((x, y) => (String(x[column]) < String(y[column]) ? -1 : 1) * (ascending ? 1 : -1));
+      }
+      return found.slice(0, cap);
+    };
+    let write: "update" | null = null;
     const q = {
       select: () => q,
       eq: (k: string, v: unknown) => {
         filters.push([k, v]);
         return q;
       },
-      order: () => q,
+      order: (column: string, opts?: { ascending?: boolean }) => {
+        if (column !== "created_at" || table === "admin_audit_log") sort = { column, ascending: opts?.ascending ?? true };
+        return q;
+      },
+      limit: (n: number) => {
+        cap = n;
+        return q;
+      },
       maybeSingle: async () => ({ data: rows()[0] ?? null, error: null }),
       single: async () => ({ data: rows()[0] ?? null, error: rows()[0] ? null : { message: "not found" } }),
+      insert: async (row: Record<string, unknown>) => {
+        list().push({ id: `${table}-${list().length + 1}`, created_at: new Date().toISOString(), ...row });
+        return { error: null };
+      },
       upsert: (row: Record<string, unknown>) => {
-        write = "upsert";
-        const list = (tables[table] ??= []) as Array<Record<string, unknown>>;
-        const exists = list.some((r) => r.order_id === row.order_id && r.template === row.template);
-        const added = exists ? [] : [{ ...row, id: `claim-${list.length + 1}` }];
-        list.push(...added);
+        const exists = list().some((r) => r.order_id === row.order_id && r.template === row.template);
+        const added = exists ? [] : [{ ...row, id: `claim-${list().length + 1}` }];
+        list().push(...added);
         rows = () => added;
         return q;
       },
@@ -114,12 +133,12 @@ export function fakeAdmin(tables: Tables): SupabaseClient {
         write = "update";
         return {
           eq: async (k: string, v: unknown) => {
-            for (const r of (tables[table] ?? []) as Array<Record<string, unknown>>) if (r[k] === v) Object.assign(r, patch);
+            for (const r of list()) if (r[k] === v) Object.assign(r, patch);
             return { error: null };
           },
         };
       },
-      then: (resolve: (v: unknown) => unknown) => resolve(write === "update" ? { error: null } : result()),
+      then: (resolve: (v: unknown) => unknown) => resolve(write === "update" ? { error: null } : { data: rows(), error: null }),
     };
     return q;
   };
@@ -132,6 +151,7 @@ export function tablesFor(order: FakeOrder, items: InvoiceOrderItem[]): Tables {
     order_items: items.map((i) => ({ ...i, order_id: order.id })),
     customers: [{ id: "cust-1", first_name: "Mei Ling", last_name: "Tan" }],
     order_emails: [],
+    admin_audit_log: [],
   };
 }
 

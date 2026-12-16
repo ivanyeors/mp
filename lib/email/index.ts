@@ -253,12 +253,14 @@ async function confirmationPoints(
 export async function sendOrderConfirmedEmails(
   orderId: string,
   order: OrderRow,
-  admin?: SupabaseClient
+  admin?: SupabaseClient,
+  receiptAttachments?: (admin: SupabaseClient) => Promise<EmailAttachment[]>
 ): Promise<void> {
   const client = admin ?? supabaseAdmin();
   const pointsEarn = await confirmationPoints(client, orderId, order);
   for (const plan of planOrderConfirmedEmails(order, pointsEarn)) {
-    const attachments = plan.template === "payment_receipt" ? () => import("@/lib/invoice").then((m) => m.invoiceAttachment(client, orderId)) : undefined;
+    const attachments =
+      plan.template === "payment_receipt" && receiptAttachments ? () => receiptAttachments(client) : undefined;
     await dispatchOrderEmail({ orderId, ...plan, admin: client, attachments });
   }
 }

@@ -1,6 +1,8 @@
 import { writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { setEmailTransport, sendOrderConfirmedEmails, type OutgoingEmail } from "@/lib/email";
+import { setEmailTransport, type OutgoingEmail } from "@/lib/email";
+import { sendPaidOrderEmails } from "@/lib/invoice/receipt";
 import { money } from "@/lib/email/format";
 import { buildRawMessage } from "@/lib/email/transport";
 import { invoiceAttachment, invoiceOf, loadInvoice, renderInvoicePdf } from "@/lib/invoice";
@@ -129,7 +131,7 @@ describe("the payment receipt email", () => {
 
   it("carries the invoice PDF; the order confirmation does not", async () => {
     setEmailTransport(capture);
-    await sendOrderConfirmedEmails(shopOrder.id, receiptOrder, fakeAdmin(tablesFor(shopOrder, shopItems)));
+    await sendPaidOrderEmails(shopOrder.id, receiptOrder, fakeAdmin(tablesFor(shopOrder, shopItems)));
     expect(sent.map((e) => [e.subject.includes("eceipt"), e.attachments?.map((a) => a.filename) ?? []])).toEqual([
       [false, []],
       [true, ["Mpillow-invoice-MP-20261212-0007.pdf"]],
@@ -148,7 +150,7 @@ describe("the payment receipt email", () => {
         return admin.from(t);
       },
     } as unknown as typeof admin;
-    await sendOrderConfirmedEmails(shopOrder.id, receiptOrder, broken);
+    await sendPaidOrderEmails(shopOrder.id, receiptOrder, broken);
     expect(sent).toHaveLength(2);
     expect(sent[1]!.attachments).toBeUndefined();
     expect(tables.order_emails!.map((e) => e.status)).toEqual(["sent", "sent"]);
@@ -214,6 +216,35 @@ describe("Chinese on the invoice", () => {
     if (process.env.INVOICE_ZH_OUT) writeFileSync(process.env.INVOICE_ZH_OUT, pdf);
     expect(pdf.toString("latin1")).toMatch(/\/BaseFont \/[A-Z]{6}\+NotoSansSC-Regular/);
     expect(pdfUnicodeText(pdf)).toEqual(expect.arrayContaining(["陈美玲", "定制枕头", "陈美玲的枕套"]));
+  }, 30_000);
+
+  it("prints a Traditional name too", async () => {
+    const invoice = invoiceOf(chineseOrder, [{ ...chineseItems[0]!, product_title: "國際訂製", variant_title: "麗" }], {
+      first_name: "美玲",
+      last_name: "陳",
+    })!;
+    expect(invoice.customerName).toBe("陳美玲");
+    const pdf = await renderInvoicePdf(invoice);
+    if (process.env.INVOICE_ZH_HANT_OUT) writeFileSync(process.env.INVOICE_ZH_HANT_OUT, pdf);
+    expect(pdfUnicodeText(pdf)).toEqual(expect.arrayContaining(["陳美玲", "國際訂製", "麗"]));
+  }, 30_000);
+
+  it("still renders a Latin invoice when the Chinese font file is missing, and says so", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const pdf = await renderInvoicePdf(invoiceOf(shopOrder, shopItems, null)!, "/nowhere/NotoSansSC.otf");
+    expect(pdf.subarray(0, 5).toString()).toBe("%PDF-");
+    expect(pdfText(pdf).replace(/\n/g, "")).toContain(`Total${money(253.1, "SGD")}`);
+    expect(pdf.toString("latin1")).not.toContain("NotoSansSC");
+    expect(log.mock.calls.some((c) => String(c[0]).includes("Chinese font is missing"))).toBe(true);
+    log.mockRestore();
+  }, 30_000);
+
+  it("still renders when the Chinese font file cannot be read as a font", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const pdf = await renderInvoicePdf(invoiceOf(shopOrder, shopItems, null)!, join(process.cwd(), "package.json"));
+    expect(pdf.subarray(0, 5).toString()).toBe("%PDF-");
+    expect(log.mock.calls.some((c) => String(c[0]).includes("trying without it"))).toBe(true);
+    log.mockRestore();
   }, 30_000);
 
   it("uses the recipient when there is no Customer name", () => {

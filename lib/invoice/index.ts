@@ -1,6 +1,8 @@
+import { existsSync } from "node:fs";
 import { renderToBuffer } from "@react-pdf/renderer";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { invoiceDocument } from "./document";
+import { INVOICE_FONT_PATH } from "./font";
 import {
   INVOICE_ITEM_COLUMNS,
   INVOICE_ORDER_COLUMNS,
@@ -36,8 +38,17 @@ export async function loadInvoice(admin: SupabaseClient, orderId: string): Promi
   return { ok: true, invoice, email: row.email };
 }
 
-export function renderInvoicePdf(invoice: Invoice): Promise<Buffer> {
-  return renderToBuffer(invoiceDocument(invoice));
+export async function renderInvoicePdf(invoice: Invoice, chineseFont: string = INVOICE_FONT_PATH): Promise<Buffer> {
+  if (!existsSync(chineseFont)) {
+    console.error(`[invoice] The Chinese font is missing at ${chineseFont}; Chinese text will not print.`);
+    return renderToBuffer(invoiceDocument(invoice, null));
+  }
+  try {
+    return await renderToBuffer(invoiceDocument(invoice, chineseFont));
+  } catch (err) {
+    console.error("[invoice] Rendering with the Chinese font failed; trying without it:", err);
+    return renderToBuffer(invoiceDocument(invoice, null));
+  }
 }
 
 export function invoicePdfResponse(invoice: Invoice, pdf: Buffer, disposition: "inline" | "attachment" = "inline"): Response {

@@ -1,18 +1,24 @@
-import { join } from "node:path";
 import { Document, Font, Page, StyleSheet, Text, View } from "@react-pdf/renderer";
 import { BRAND, LIGHT } from "@/lib/email/theme";
 import { money as formatMoney } from "@/lib/email/format";
-import { INVOICE_FONT_FILE } from "./font";
 import type { Invoice } from "./model";
 
-const CJK = "Noto Sans SC";
-Font.register({ family: CJK, src: join(process.cwd(), INVOICE_FONT_FILE) });
+const registered = new Map<string, string>();
+
+function chineseFamily(file: string): string {
+  const known = registered.get(file);
+  if (known) return known;
+  const family = `Noto Sans SC ${registered.size + 1}`;
+  Font.register({ family, src: file });
+  registered.set(file, family);
+  return family;
+}
 
 const NAVY = "#1d3f75";
 const TINT = "#eef3fa";
 
 const s = StyleSheet.create({
-  page: { fontFamily: ["Helvetica", CJK], fontSize: 9.5, color: LIGHT.fg, paddingTop: 40, paddingBottom: 56, paddingHorizontal: 44 },
+  page: { fontSize: 9.5, color: LIGHT.fg, paddingTop: 40, paddingBottom: 56, paddingHorizontal: 44 },
   header: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start" },
   wordmark: { fontFamily: "Helvetica-Bold", fontSize: 24, color: NAVY, letterSpacing: -0.5 },
   legal: { fontSize: 8.5, color: LIGHT.mutedFg, marginTop: 3 },
@@ -21,7 +27,6 @@ const s = StyleSheet.create({
   meta: { flexDirection: "row", marginTop: 28, backgroundColor: TINT, borderRadius: 8, padding: 12 },
   metaCol: { flex: 1 },
   label: { fontSize: 7.5, fontFamily: "Helvetica-Bold", color: NAVY, letterSpacing: 1, textTransform: "uppercase", marginBottom: 4 },
-  strong: { fontFamily: ["Helvetica-Bold", CJK] },
   table: { marginTop: 24 },
   headRow: { flexDirection: "row", borderBottomWidth: 1, borderBottomColor: LIGHT.fg, paddingBottom: 5 },
   row: { flexDirection: "row", borderBottomWidth: 0.75, borderBottomColor: LIGHT.border, paddingVertical: 7 },
@@ -52,15 +57,19 @@ function TotalRow({ label, value }: { label: string; value: string }) {
   );
 }
 
-export function invoiceDocument(invoice: Invoice) {
+export function invoiceDocument(invoice: Invoice, chineseFont: string | null) {
+  const cjk = chineseFont ? chineseFamily(chineseFont) : null;
+  const family = (base: string) => (cjk ? [base, cjk] : base);
+  const page = [s.page, { fontFamily: family("Helvetica") }];
+  const strong = { fontFamily: family("Helvetica-Bold") };
   const money = (n: number) => formatMoney(n, invoice.currency);
   const less = (n: number) => `- ${money(n)}`;
   return (
     <Document title={`Invoice ${invoice.number}`} author={BRAND.name}>
-      <Page size="A4" style={s.page}>
+      <Page size="A4" style={page}>
         <View style={s.header}>
           <View>
-            {/* ponytail: a Helvetica wordmark, not the logo PNG, and Chinese in one regular weight only. Upgrade: trace the logo and a bold Chinese weight in lib/invoice/font.ts like the regular one, and draw them. */}
+            {/* ponytail: a Helvetica wordmark, not the logo PNG; Chinese in one regular weight, subset to GB2312 and Big5 level 1 (about 10,000 characters, 2.2 MB), so a rarer character prints blank. Upgrade: a fuller subset or a bold weight traced in lib/invoice/font.ts like this one, and the logo drawn as an Image. */}
             <Text style={s.wordmark}>{BRAND.name}</Text>
             <Text style={s.legal}>{BRAND.legalName}</Text>
             <Text style={s.legal}>mpillow.com</Text>
@@ -71,7 +80,7 @@ export function invoiceDocument(invoice: Invoice) {
         <View style={s.meta}>
           <View style={s.metaCol}>
             <Text style={s.label}>Billed to</Text>
-            {invoice.customerName ? <Text style={s.strong}>{invoice.customerName}</Text> : null}
+            {invoice.customerName ? <Text style={strong}>{invoice.customerName}</Text> : null}
             <Text>{invoice.customerEmail}</Text>
           </View>
           <View style={s.metaCol}>
@@ -86,10 +95,10 @@ export function invoiceDocument(invoice: Invoice) {
 
         <View style={s.table}>
           <View style={s.headRow}>
-            <Text style={[s.item, s.strong]}>Item</Text>
-            <Text style={[s.qty, s.strong]}>Qty</Text>
-            <Text style={[s.price, s.strong]}>Unit price</Text>
-            <Text style={[s.price, s.strong]}>Amount</Text>
+            <Text style={[s.item, strong]}>Item</Text>
+            <Text style={[s.qty, strong]}>Qty</Text>
+            <Text style={[s.price, strong]}>Unit price</Text>
+            <Text style={[s.price, strong]}>Amount</Text>
           </View>
           {invoice.lines.map((line, i) => (
             <View key={i} style={s.row} wrap={false}>
