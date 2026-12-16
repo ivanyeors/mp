@@ -1,39 +1,65 @@
-import { join } from "node:path";
-import { Document, Font, Page, StyleSheet, Text, View } from "@react-pdf/renderer";
+import { Document, Font, Image as PdfImage, Page, StyleSheet, Text, View } from "@react-pdf/renderer";
 import { BRAND, LIGHT } from "@/lib/email/theme";
 import { money as formatMoney } from "@/lib/email/format";
-import { INVOICE_FONT_FILE } from "./font";
-import type { Invoice } from "./model";
+import type { Invoice, InvoiceLine } from "./model";
 
-const CJK = "Noto Sans SC";
-Font.register({ family: CJK, src: join(process.cwd(), INVOICE_FONT_FILE) });
+export type InvoiceAssets = { chineseFont: string | null; logo: string | null };
+
+const registered = new Map<string, string>();
+
+function chineseFamily(file: string): string {
+  const known = registered.get(file);
+  if (known) return known;
+  const family = `Noto Sans SC ${registered.size + 1}`;
+  Font.register({ family, src: file });
+  registered.set(file, family);
+  return family;
+}
 
 const NAVY = "#1d3f75";
-const TINT = "#eef3fa";
+const TINT = "#f3f6fb";
+const LOGO_SIZE = 64;
 
 const s = StyleSheet.create({
-  page: { fontFamily: ["Helvetica", CJK], fontSize: 9.5, color: LIGHT.fg, paddingTop: 40, paddingBottom: 56, paddingHorizontal: 44 },
+  page: { fontSize: 9.5, color: LIGHT.fg, paddingTop: 48, paddingBottom: 72, paddingHorizontal: 52 },
   header: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start" },
-  wordmark: { fontFamily: "Helvetica-Bold", fontSize: 24, color: NAVY, letterSpacing: -0.5 },
-  legal: { fontSize: 8.5, color: LIGHT.mutedFg, marginTop: 3 },
-  title: { fontFamily: "Helvetica-Bold", fontSize: 20, textAlign: "right" },
+  logo: { width: LOGO_SIZE, height: LOGO_SIZE * (1301 / 1318) },
+  wordmark: { fontFamily: "Helvetica-Bold", fontSize: 26, color: NAVY, letterSpacing: -0.5 },
+  heading: { alignItems: "flex-end" },
+  title: { fontFamily: "Helvetica-Bold", fontSize: 26, color: NAVY, letterSpacing: -0.5, marginBottom: 10 },
+  headingRow: { flexDirection: "row", marginTop: 2 },
+  headingLabel: { color: LIGHT.mutedFg, width: 70, textAlign: "right", marginRight: 10 },
+  headingValue: { minWidth: 110, textAlign: "right" },
   muted: { color: LIGHT.mutedFg },
-  meta: { flexDirection: "row", marginTop: 28, backgroundColor: TINT, borderRadius: 8, padding: 12 },
-  metaCol: { flex: 1 },
-  label: { fontSize: 7.5, fontFamily: "Helvetica-Bold", color: NAVY, letterSpacing: 1, textTransform: "uppercase", marginBottom: 4 },
-  strong: { fontFamily: ["Helvetica-Bold", CJK] },
-  table: { marginTop: 24 },
-  headRow: { flexDirection: "row", borderBottomWidth: 1, borderBottomColor: LIGHT.fg, paddingBottom: 5 },
-  row: { flexDirection: "row", borderBottomWidth: 0.75, borderBottomColor: LIGHT.border, paddingVertical: 7 },
-  item: { flex: 1, paddingRight: 8 },
-  qty: { width: 40, textAlign: "right" },
-  price: { width: 80, textAlign: "right" },
-  totals: { marginTop: 12, marginLeft: "auto", width: 240 },
+  meta: { flexDirection: "row", marginTop: 32, backgroundColor: TINT, borderRadius: 10, paddingVertical: 14, paddingHorizontal: 16 },
+  metaCol: { flex: 1, paddingRight: 12 },
+  label: { fontSize: 7, fontFamily: "Helvetica-Bold", color: NAVY, letterSpacing: 1.2, textTransform: "uppercase", marginBottom: 5 },
+  table: { marginTop: 30 },
+  headRow: { flexDirection: "row", borderBottomWidth: 0.75, borderBottomColor: LIGHT.mutedFg, paddingBottom: 6, marginBottom: 2 },
+  headCell: { fontSize: 7, fontFamily: "Helvetica-Bold", color: LIGHT.mutedFg, letterSpacing: 1.2, textTransform: "uppercase" },
+  row: { flexDirection: "row", borderBottomWidth: 0.5, borderBottomColor: LIGHT.border, paddingVertical: 8 },
+  item: { flex: 1, paddingRight: 12 },
+  detail: { color: LIGHT.mutedFg, fontSize: 8.5, marginTop: 2 },
+  qty: { width: 36, textAlign: "right" },
+  price: { width: 86, textAlign: "right" },
+  totals: { marginTop: 18, marginLeft: "auto", width: 250 },
   totalRow: { flexDirection: "row", justifyContent: "space-between", paddingVertical: 3 },
-  grand: { flexDirection: "row", justifyContent: "space-between", marginTop: 4, paddingTop: 7, borderTopWidth: 1, borderTopColor: LIGHT.fg },
-  grandText: { fontFamily: "Helvetica-Bold", fontSize: 12 },
-  paid: { marginTop: 28, borderWidth: 1, borderColor: NAVY, borderRadius: 8, padding: 12 },
-  footer: { position: "absolute", left: 44, right: 44, bottom: 28, flexDirection: "row", justifyContent: "space-between", fontSize: 7.5, color: LIGHT.mutedFg },
+  grand: { flexDirection: "row", justifyContent: "space-between", marginTop: 6, paddingTop: 8, paddingBottom: 4, borderTopWidth: 1, borderTopColor: NAVY },
+  grandText: { fontFamily: "Helvetica-Bold", fontSize: 13, color: NAVY },
+  refund: { marginTop: 6, paddingTop: 4, borderTopWidth: 0.5, borderTopColor: LIGHT.border },
+  footer: {
+    position: "absolute",
+    left: 52,
+    right: 52,
+    bottom: 32,
+    flexDirection: "row",
+    justifyContent: "space-between",
+    paddingTop: 8,
+    borderTopWidth: 0.5,
+    borderTopColor: LIGHT.border,
+    fontSize: 7.5,
+    color: LIGHT.mutedFg,
+  },
 });
 
 const SG = "Asia/Singapore";
@@ -52,61 +78,77 @@ function TotalRow({ label, value }: { label: string; value: string }) {
   );
 }
 
-export function invoiceDocument(invoice: Invoice) {
+function LineRow({ line, money }: { line: InvoiceLine; money: (n: number) => string }) {
+  return (
+    <View style={s.row} wrap={false}>
+      <View style={s.item}>
+        <Text>{line.title}</Text>
+        {line.detail ? <Text style={s.detail}>{line.detail}</Text> : null}
+      </View>
+      <Text style={s.qty}>{line.quantity}</Text>
+      <Text style={s.price}>{money(line.unitPrice)}</Text>
+      <Text style={s.price}>{money(line.total)}</Text>
+    </View>
+  );
+}
+
+function HeadingRow({ label, value }: { label: string; value: string }) {
+  return (
+    <View style={s.headingRow}>
+      <Text style={s.headingLabel}>{label}</Text>
+      <Text style={s.headingValue}>{value}</Text>
+    </View>
+  );
+}
+
+export function invoiceDocument(invoice: Invoice, assets: InvoiceAssets) {
+  const cjk = assets.chineseFont ? chineseFamily(assets.chineseFont) : null;
+  const family = (base: string) => (cjk ? [base, cjk] : base);
+  const page = [s.page, { fontFamily: family("Helvetica") }];
+  const strong = { fontFamily: family("Helvetica-Bold") };
   const money = (n: number) => formatMoney(n, invoice.currency);
   const less = (n: number) => `- ${money(n)}`;
+  const lastLine = invoice.lines.at(-1);
   return (
     <Document title={`Invoice ${invoice.number}`} author={BRAND.name}>
-      <Page size="A4" style={s.page}>
+      <Page size="A4" style={page}>
         <View style={s.header}>
-          <View>
-            {/* ponytail: a Helvetica wordmark, not the logo PNG, and Chinese in one regular weight only. Upgrade: trace the logo and a bold Chinese weight in lib/invoice/font.ts like the regular one, and draw them. */}
-            <Text style={s.wordmark}>{BRAND.name}</Text>
-            <Text style={s.legal}>{BRAND.legalName}</Text>
-            <Text style={s.legal}>mpillow.com</Text>
+          {/* ponytail: Chinese in one regular weight, subset to GB2312 and Big5 level 1 (about 9,900 characters, 2.2 MB), so a rarer character prints blank. Upgrade: a fuller subset or a bold weight traced in lib/invoice/font.ts like this one. */}
+          {assets.logo ? <PdfImage src={assets.logo} style={s.logo} /> : <Text style={s.wordmark}>{BRAND.name}</Text>}
+          <View style={s.heading}>
+            <Text style={s.title}>Invoice</Text>
+            <HeadingRow label="Invoice no." value={invoice.number} />
+            <HeadingRow label="Date" value={day(invoice.issuedOn)} />
           </View>
-          <Text style={s.title}>Invoice</Text>
         </View>
 
         <View style={s.meta}>
           <View style={s.metaCol}>
             <Text style={s.label}>Billed to</Text>
-            {invoice.customerName ? <Text style={s.strong}>{invoice.customerName}</Text> : null}
+            {invoice.customerName ? <Text style={strong}>{invoice.customerName}</Text> : null}
             <Text>{invoice.customerEmail}</Text>
           </View>
           <View style={s.metaCol}>
-            <Text style={s.label}>Invoice number</Text>
-            <Text>{invoice.number}</Text>
-          </View>
-          <View style={s.metaCol}>
-            <Text style={s.label}>Date</Text>
-            <Text>{day(invoice.issuedOn)}</Text>
+            <Text style={s.label}>Paid</Text>
+            <Text>{invoice.paidHow}</Text>
+            <Text style={s.muted}>{dayAndTime(invoice.paidAt)}</Text>
           </View>
         </View>
 
         <View style={s.table}>
-          <View style={s.headRow}>
-            <Text style={[s.item, s.strong]}>Item</Text>
-            <Text style={[s.qty, s.strong]}>Qty</Text>
-            <Text style={[s.price, s.strong]}>Unit price</Text>
-            <Text style={[s.price, s.strong]}>Amount</Text>
+          <View style={s.headRow} fixed>
+            <Text style={[s.item, s.headCell]}>Item</Text>
+            <Text style={[s.qty, s.headCell]}>Qty</Text>
+            <Text style={[s.price, s.headCell]}>Unit price</Text>
+            <Text style={[s.price, s.headCell]}>Amount</Text>
           </View>
-          {invoice.lines.map((line, i) => (
-            <View key={i} style={s.row} wrap={false}>
-              <View style={s.item}>
-                <Text>{line.title}</Text>
-                {line.detail ? <Text style={[s.muted, { fontSize: 8.5, marginTop: 2 }]}>{line.detail}</Text> : null}
-              </View>
-              <Text style={s.qty}>{line.quantity}</Text>
-              <Text style={s.price}>{money(line.unitPrice)}</Text>
-              <Text style={s.price}>{money(line.total)}</Text>
-            </View>
+          {invoice.lines.slice(0, -1).map((line, i) => (
+            <LineRow key={i} line={line} money={money} />
           ))}
-        </View>
-
-        <View style={s.totals} wrap={false}>
+          <View wrap={false}>
+          {lastLine ? <LineRow line={lastLine} money={money} /> : null}
+          <View style={s.totals}>
           <TotalRow label="Subtotal" value={money(invoice.subtotal)} />
-          <TotalRow label="Shipping" value={invoice.shipping > 0 ? money(invoice.shipping) : "Free"} />
           {invoice.discount ? (
             <TotalRow
               label={invoice.discount.code ? `Discount (${invoice.discount.code})` : "Discount"}
@@ -116,29 +158,25 @@ export function invoiceDocument(invoice: Invoice) {
           {invoice.points ? (
             <TotalRow label={`Points used (${invoice.points.count.toLocaleString("en-SG")})`} value={less(invoice.points.amount)} />
           ) : null}
+          <TotalRow label="Shipping" value={invoice.shipping > 0 ? money(invoice.shipping) : "Free"} />
           {invoice.tax > 0 ? <TotalRow label="Tax" value={money(invoice.tax)} /> : null}
           <View style={s.grand}>
             <Text style={s.grandText}>Total</Text>
             <Text style={s.grandText}>{money(invoice.total)}</Text>
           </View>
           {invoice.refund ? (
-            <>
+            <View style={s.refund}>
               <TotalRow label={invoice.refund.full ? "Refunded in full" : "Refunded"} value={less(invoice.refund.amount)} />
               <TotalRow label="Balance after refund" value={money(invoice.refund.balance)} />
-            </>
+            </View>
           ) : null}
-        </View>
-
-        <View style={s.paid} wrap={false}>
-          <Text style={s.label}>Paid</Text>
-          <Text>
-            {invoice.paidHow}, {dayAndTime(invoice.paidAt)}
-          </Text>
+          </View>
+          </View>
         </View>
 
         <View style={s.footer} fixed>
           <Text>
-            {BRAND.legalName} · {BRAND.name}
+            {BRAND.name} · {BRAND.legalName} · mpillow.com
           </Text>
           <Text render={({ pageNumber, totalPages }) => `Invoice ${invoice.number} · Page ${pageNumber} of ${totalPages}`} />
         </View>

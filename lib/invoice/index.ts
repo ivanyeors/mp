@@ -1,6 +1,8 @@
+import { existsSync } from "node:fs";
 import { renderToBuffer } from "@react-pdf/renderer";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { invoiceDocument } from "./document";
+import { invoiceDocument, type InvoiceAssets } from "./document";
+import { INVOICE_FONT_PATH, INVOICE_LOGO_PATH } from "./font";
 import {
   INVOICE_ITEM_COLUMNS,
   INVOICE_ORDER_COLUMNS,
@@ -36,8 +38,26 @@ export async function loadInvoice(admin: SupabaseClient, orderId: string): Promi
   return { ok: true, invoice, email: row.email };
 }
 
-export function renderInvoicePdf(invoice: Invoice): Promise<Buffer> {
-  return renderToBuffer(invoiceDocument(invoice));
+const NO_ASSETS: InvoiceAssets = { chineseFont: null, logo: null };
+
+function present(file: string | null, what: string): string | null {
+  if (file && existsSync(file)) return file;
+  console.error(`[invoice] The ${what} is missing at ${file}; the invoice prints without it.`);
+  return null;
+}
+
+export async function renderInvoicePdf(
+  invoice: Invoice,
+  files: InvoiceAssets = { chineseFont: INVOICE_FONT_PATH, logo: INVOICE_LOGO_PATH },
+): Promise<Buffer> {
+  const assets = { chineseFont: present(files.chineseFont, "Chinese font"), logo: present(files.logo, "logo") };
+  try {
+    return await renderToBuffer(invoiceDocument(invoice, assets));
+  } catch (err) {
+    if (!assets.chineseFont && !assets.logo) throw err;
+    console.error("[invoice] Rendering with the Chinese font and logo failed; trying without them:", err);
+    return renderToBuffer(invoiceDocument(invoice, NO_ASSETS));
+  }
 }
 
 export function invoicePdfResponse(invoice: Invoice, pdf: Buffer, disposition: "inline" | "attachment" = "inline"): Response {

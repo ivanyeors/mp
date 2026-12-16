@@ -2,14 +2,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextResponse } from "next/server";
 import type { OutgoingEmail } from "@/lib/email";
 import { setEmailTransport } from "@/lib/email";
-import { resetRateLimits } from "@/lib/rate-limit";
 import { partlyRefundedOrder, shopItems, shopOrder, staffItems, tablesFor, unpaidOrder, type Tables } from "./fixtures";
 
 const h = vi.hoisted(() => ({
   denied: false,
   permission: "",
   tables: null as unknown as Tables,
-  audit: vi.fn(),
 }));
 
 vi.mock("@/lib/auth/admin", () => ({
@@ -17,9 +15,8 @@ vi.mock("@/lib/auth/admin", () => ({
     h.permission = permission;
     return h.denied ? NextResponse.json({ error: "Forbidden" }, { status: 403 }) : null;
   },
-  getAdminContext: async () => ({ userId: "user-1", email: "staff@mpillow.test", memberId: "m-1" }),
+  getAdminContext: async () => ({ userId: "user-1", email: "staff@mpillow.test", memberId: null }),
 }));
-vi.mock("@/lib/auth/audit", () => ({ recordAdminAction: h.audit }));
 vi.mock("@/lib/supabase/server", async () => {
   const { fakeAdmin: make } = await import("./fixtures");
   return { supabaseAdmin: () => make(h.tables) };
@@ -35,13 +32,23 @@ const idOf = (id: string) => ({ params: Promise.resolve({ id }) });
 const tokenOf = (token: string) => ({ params: Promise.resolve({ token }) });
 
 const sent: OutgoingEmail[] = [];
+let transportFails = false;
+const audits = () => (h.tables.admin_audit_log ?? []).filter((r) => r.action === "order.invoice_send");
+const press = (id: string) => staffRoute.POST(new Request("https://x.test", { method: "POST" }), idOf(id));
 
 beforeEach(() => {
-  resetRateLimits();
+  vi.useRealTimers();
   h.denied = false;
-  h.audit.mockReset();
   sent.length = 0;
-  setEmailTransport({ name: "test", send: async (e: OutgoingEmail) => (sent.push(e), { id: "t1" }) });
+  transportFails = false;
+  setEmailTransport({
+    name: "test",
+    send: async (e: OutgoingEmail) => {
+      if (transportFails) throw new Error("the mail provider is down");
+      sent.push(e);
+      return { id: "t1" };
+    },
+  });
 });
 
 describe("Staff invoice route", () => {
@@ -75,9 +82,9 @@ describe("Staff invoice route", () => {
     expect(sent).toHaveLength(1);
     expect(sent[0]!.to).toBe(shopOrder.email);
     expect(sent[0]!.attachments?.map((a) => a.filename)).toEqual(["Mpillow-invoice-MP-20261212-0007.pdf"]);
-    expect(h.audit).toHaveBeenCalledWith(
-      expect.objectContaining({ action: "order.invoice_send", entityType: "order", entityId: shopOrder.id, after: { sent_to: shopOrder.email } }),
-    );
+    expect(audits()).toEqual([
+      expect.objectContaining({ entity_type: "order", entity_id: shopOrder.id, actor_email: "staff@mpillow.test", after: { sent_to: shopOrder.email } }),
+    ]);
   }, 30_000);
 
   it("Send invoice refuses an unpaid Order and sends nothing", async () => {
@@ -85,7 +92,7 @@ describe("Staff invoice route", () => {
     const res = await staffRoute.POST(new Request("https://x.test", { method: "POST" }), idOf(unpaidOrder.id));
     expect(res.status).toBe(409);
     expect(sent).toHaveLength(0);
-    expect(h.audit).not.toHaveBeenCalled();
+    expect(audits()).toHaveLength(0);
   });
 });
 
@@ -110,27 +117,54 @@ describe("pay page invoice route", () => {
 });
 
 describe("Send invoice twice in a row", () => {
-  it("sends one email and refuses the second press", async () => {
-    vi.spyOn(console, "error").mockImplementation(() => {});
+  const at = (iso: string) => vi.useFakeTimers({ toFake: ["Date"], now: new Date(iso) });
+
+  it("sends one email for two presses a second apart across a minute boundary", async () => {
     h.tables = tablesFor(shopOrder, shopItems);
-    const press = () => staffRoute.POST(new Request("https://x.test", { method: "POST" }), idOf(shopOrder.id));
-    const first = await press();
-    const second = await press();
+    at("2026-12-16T03:04:59.600Z");
+    const first = await press(shopOrder.id);
+    at("2026-12-16T03:05:00.600Z");
+    const second = await press(shopOrder.id);
     expect(first.status).toBe(200);
     expect(second.status).toBe(429);
     expect(await second.json()).toEqual({ error: "This invoice was just sent. Wait a minute before sending it again." });
     expect(sent).toHaveLength(1);
-    expect(h.audit).toHaveBeenCalledTimes(1);
+    expect(audits()).toHaveLength(1);
   }, 30_000);
 
-  it("does not hold back another Order", async () => {
+  it("sends again once the last send is a minute old", async () => {
+    h.tables = tablesFor(shopOrder, shopItems);
+    at("2026-12-16T03:04:59.600Z");
+    await press(shopOrder.id);
+    at("2026-12-16T03:05:59.600Z");
+    expect((await press(shopOrder.id)).status).toBe(200);
+    expect(sent).toHaveLength(2);
+  }, 30_000);
+
+  it("lets a retry go after a send that failed", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
+    h.tables = tablesFor(shopOrder, shopItems);
+    transportFails = true;
+    const failed = await press(shopOrder.id);
+    expect(failed.status).toBe(500);
+    expect(audits()).toHaveLength(0);
+    transportFails = false;
+    expect((await press(shopOrder.id)).status).toBe(200);
+    expect(sent).toHaveLength(1);
+  }, 30_000);
+
+  it("answers an unpaid Order with 409, not 429, however often it is pressed", async () => {
+    h.tables = tablesFor(unpaidOrder, staffItems);
+    expect((await press(unpaidOrder.id)).status).toBe(409);
+    expect((await press(unpaidOrder.id)).status).toBe(409);
+  });
+
+  it("does not hold back another Order", async () => {
     const a = tablesFor(shopOrder, shopItems);
     const b = tablesFor(partlyRefundedOrder, shopItems);
     h.tables = { ...a, orders: [...a.orders, ...b.orders], order_items: [...a.order_items, ...b.order_items] };
-    await staffRoute.POST(new Request("https://x.test", { method: "POST" }), idOf(shopOrder.id));
-    const other = await staffRoute.POST(new Request("https://x.test", { method: "POST" }), idOf(partlyRefundedOrder.id));
-    expect(other.status).toBe(200);
+    await press(shopOrder.id);
+    expect((await press(partlyRefundedOrder.id)).status).toBe(200);
     expect(sent).toHaveLength(2);
   }, 30_000);
 });

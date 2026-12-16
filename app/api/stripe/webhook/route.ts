@@ -18,7 +18,8 @@ import {
 } from "@/lib/commissions/ledger";
 import { applyMilestoneProgress } from "@/lib/milestones/ledger";
 import { reconcileOrderTotal, sessionTotals } from "@/lib/stripe/reconcile";
-import { sendOrderConfirmedEmails, sendRefundEmail } from "@/lib/email";
+import { sendRefundEmail } from "@/lib/email";
+import { sendPaidOrderEmails } from "@/lib/invoice/receipt";
 import {
   READJUSTMENT_PURPOSE,
   expireReadjustmentBooking,
@@ -601,7 +602,7 @@ export async function POST(req: Request) {
         }
 
         try {
-          await sendOrderConfirmedEmails(orderId, order, admin);
+          await sendPaidOrderEmails(orderId, order, admin);
         } catch (err) {
           console.error(`[stripe/webhook] Order emails failed for ${orderId}:`, err);
         }

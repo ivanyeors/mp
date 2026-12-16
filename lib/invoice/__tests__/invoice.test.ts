@@ -1,16 +1,22 @@
-import { writeFileSync } from "node:fs";
+import { statSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { setEmailTransport, sendOrderConfirmedEmails, type OutgoingEmail } from "@/lib/email";
+import { setEmailTransport, type OutgoingEmail } from "@/lib/email";
+import { sendPaidOrderEmails } from "@/lib/invoice/receipt";
 import { money } from "@/lib/email/format";
 import { buildRawMessage } from "@/lib/email/transport";
 import { invoiceAttachment, invoiceOf, loadInvoice, renderInvoicePdf } from "@/lib/invoice";
+import { INVOICE_FONT_PATH, INVOICE_LOGO_PATH } from "../font";
 import type { InvoiceOrderItem } from "../model";
 import {
   chineseItems,
   chineseOrder,
   fakeAdmin,
+  manyItems,
   outsideOrder,
   partlyRefundedOrder,
+  pdfPages,
   pdfText,
   pdfUnicodeText,
   refundedOrder,
@@ -30,6 +36,11 @@ const CASES: Array<[string, FakeOrder, InvoiceOrderItem[]]> = [
 ];
 
 const n = Number;
+
+const fromRenderer = createRequire(createRequire(import.meta.url).resolve("@react-pdf/renderer"));
+const fontkit = createRequire(fromRenderer.resolve("@react-pdf/font"))("fontkit") as {
+  openSync: (path: string) => { hasGlyphForCodePoint: (c: number) => boolean };
+};
 
 describe("invoiceOf", () => {
   it.each(CASES)("takes the lines, discount, points and total from %s", (_, order, items) => {
@@ -129,7 +140,7 @@ describe("the payment receipt email", () => {
 
   it("carries the invoice PDF; the order confirmation does not", async () => {
     setEmailTransport(capture);
-    await sendOrderConfirmedEmails(shopOrder.id, receiptOrder, fakeAdmin(tablesFor(shopOrder, shopItems)));
+    await sendPaidOrderEmails(shopOrder.id, receiptOrder, fakeAdmin(tablesFor(shopOrder, shopItems)));
     expect(sent.map((e) => [e.subject.includes("eceipt"), e.attachments?.map((a) => a.filename) ?? []])).toEqual([
       [false, []],
       [true, ["Mpillow-invoice-MP-20261212-0007.pdf"]],
@@ -148,7 +159,7 @@ describe("the payment receipt email", () => {
         return admin.from(t);
       },
     } as unknown as typeof admin;
-    await sendOrderConfirmedEmails(shopOrder.id, receiptOrder, broken);
+    await sendPaidOrderEmails(shopOrder.id, receiptOrder, broken);
     expect(sent).toHaveLength(2);
     expect(sent[1]!.attachments).toBeUndefined();
     expect(tables.order_emails!.map((e) => e.status)).toEqual(["sent", "sent"]);
@@ -216,7 +227,90 @@ describe("Chinese on the invoice", () => {
     expect(pdfUnicodeText(pdf)).toEqual(expect.arrayContaining(["陈美玲", "定制枕头", "陈美玲的枕套"]));
   }, 30_000);
 
+  it("prints a Traditional name too", async () => {
+    const invoice = invoiceOf(chineseOrder, [{ ...chineseItems[0]!, product_title: "國際訂製", variant_title: "麗" }], {
+      first_name: "美玲",
+      last_name: "陳",
+    })!;
+    expect(invoice.customerName).toBe("陳美玲");
+    const pdf = await renderInvoicePdf(invoice);
+    if (process.env.INVOICE_ZH_HANT_OUT) writeFileSync(process.env.INVOICE_ZH_HANT_OUT, pdf);
+    expect(pdfUnicodeText(pdf)).toEqual(expect.arrayContaining(["陳美玲", "國際訂製", "麗"]));
+  }, 30_000);
+
+  it("has a glyph for each common Traditional and Simplified surname in the committed font", () => {
+    const font = fontkit.openSync(INVOICE_FONT_PATH);
+    const names = "陳張劉黃鄭吳謝楊蔡許鍾葉蘇羅陸馮盧韓趙譚鄧馬梁林王李何郭曾陈张刘黄郑吴谢杨";
+    expect([...names].filter((c) => !font.hasGlyphForCodePoint(c.codePointAt(0)!))).toEqual([]);
+    expect(statSync(INVOICE_FONT_PATH).size).toBeLessThan(3 * 1024 * 1024);
+  });
+
+  it("still renders a Latin invoice when the Chinese font file is missing, and says so", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const pdf = await renderInvoicePdf(invoiceOf(shopOrder, shopItems, null)!, { chineseFont: "/nowhere/NotoSansSC.otf", logo: INVOICE_LOGO_PATH });
+    expect(pdf.subarray(0, 5).toString()).toBe("%PDF-");
+    expect(pdfText(pdf).replace(/\n/g, "")).toContain(`Total${money(253.1, "SGD")}`);
+    expect(pdf.toString("latin1")).not.toContain("NotoSansSC");
+    expect(pdf.toString("latin1")).toContain("/Subtype /Image");
+    expect(log.mock.calls.some((c) => String(c[0]).includes("Chinese font is missing"))).toBe(true);
+    log.mockRestore();
+  }, 30_000);
+
+  it("still renders when the Chinese font file cannot be read as a font", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const pdf = await renderInvoicePdf(invoiceOf(chineseOrder, chineseItems, null)!, {
+      chineseFont: join(process.cwd(), "package.json"),
+      logo: INVOICE_LOGO_PATH,
+    });
+    expect(pdf.subarray(0, 5).toString()).toBe("%PDF-");
+    expect(pdfText(pdf).replace(/\n/g, "")).toContain(`Total${money(329, "SGD")}`);
+    expect(log.mock.calls.some((c) => String(c[0]).includes("trying without them"))).toBe(true);
+    log.mockRestore();
+  }, 30_000);
   it("uses the recipient when there is no Customer name", () => {
     expect(invoiceOf(chineseOrder, chineseItems, null)!.customerName).toBe("陈美玲");
   });
+});
+
+describe("the logo on the invoice", () => {
+  it("draws the brand logo image, not the name as text", async () => {
+    const pdf = await renderInvoicePdf(invoiceOf(shopOrder, shopItems, null)!);
+    expect(pdf.toString("latin1")).toContain("/Subtype /Image");
+    expect(pdfText(pdf).replace(/\n/g, "")).not.toMatch(/^MpillowInvoice/);
+  }, 30_000);
+
+  it("prints the brand name instead when the logo file is missing, and says so", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const pdf = await renderInvoicePdf(invoiceOf(shopOrder, shopItems, null)!, { chineseFont: INVOICE_FONT_PATH, logo: "/nowhere/logo.png" });
+    expect(pdf.toString("latin1")).not.toContain("/Subtype /Image");
+    expect(pdfText(pdf).replace(/\n/g, "")).toMatch(/^MpillowInvoice/);
+    expect(log.mock.calls.some((c) => String(c[0]).includes("logo is missing"))).toBe(true);
+    log.mockRestore();
+  }, 30_000);
+
+  it("still renders, with the name as text, when the logo file is not an image", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const pdf = await renderInvoicePdf(invoiceOf(shopOrder, shopItems, null)!, {
+      chineseFont: INVOICE_FONT_PATH,
+      logo: join(process.cwd(), "package.json"),
+    });
+    expect(pdf.subarray(0, 5).toString()).toBe("%PDF-");
+    expect(pdfText(pdf).replace(/\n/g, "")).toContain(`Total${money(253.1, "SGD")}`);
+    log.mockRestore();
+  }, 30_000);
+});
+
+describe("a long invoice", () => {
+  it.each([14, 15, 46])("with %i lines runs over pages with the table header and page count on each, and keeps the totals with the last line", async (count) => {
+    const pages = pdfPages(await renderInvoicePdf(invoiceOf(shopOrder, manyItems(count), null)!));
+    expect(pages.length).toBeGreaterThan(1);
+    pages.forEach((page, i) => {
+      expect(page).toContain("ITEMQTYUNIT PRICEAMOUNT");
+      expect(page).toContain(`Page ${i + 1} of ${pages.length}`);
+    });
+    const lastPage = pages.at(-1)!;
+    expect(lastPage).toContain(`Line ${count}`);
+    expect(lastPage).toContain(`Total${money(253.1, "SGD")}`);
+    expect(pages.slice(0, -1).some((p) => p.includes("Subtotal"))).toBe(false);
+  }, 30_000);
 });
