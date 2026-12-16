@@ -136,7 +136,7 @@ describe("buildBolsterFillingSnapshot (slice 13: own schema, no cap, never pillo
 });
 
 describe("hold route wiring (slices 05/13)", () => {
-  const src = readFileSync("app/api/results/hold/route.ts", "utf8");
+  const src = readFileSync("app/api/results/hold/submit.ts", "utf8");
 
   it("staff-gates assist payloads and validates per kind before any write", () => {
     expect(src).toContain("input.assistFilling");

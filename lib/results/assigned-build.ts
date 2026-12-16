@@ -6,10 +6,8 @@ import {
   sumServiceLines,
   type ServiceLine,
 } from "@/lib/pricing/service-lines";
-import { shipsWithAnchor } from "@/lib/results/paired-build";
-import { resultShippingAmount } from "@/lib/results/shipping";
+import { resultShippingAndTax } from "@/lib/results/shipping";
 import { resultCouponPricing } from "@/lib/results/discount";
-import { computeTax, resolveTaxRuleForRegion } from "@/lib/ecommerce/tax";
 import {
   isBolsterLength,
   loadComposedSellable,
@@ -21,7 +19,6 @@ import {
   type BolsterPlacementRow,
   type PillowPlacementRow,
 } from "@/lib/spatial-fillings";
-import type { ShippingMethod } from "@/lib/types/ecommerce";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 type PrefLine = { item_id: number; quantity: number; category: string };
@@ -252,27 +249,12 @@ export async function loadAssignedBuild(
   const services = sumServiceLines(serviceLines);
   const coupon = resultCouponPricing(row.coupon_terms, goods.subtotal);
 
-  let shippingAmount = 0;
-  let taxAmount = 0;
-  const address = row.shipping_address as { country?: string } | null;
-  if (row.shipping_method) {
-    const { data: shippingRow } = await admin
-      .from("shipping_methods")
-      .select("*")
-      .eq("slug", row.shipping_method)
-      .maybeSingle();
-    if (shippingRow) {
-      shippingAmount =
-        shipsWithAnchor(row) || coupon.freeShipping
-          ? 0
-          : resultShippingAmount(shippingRow as ShippingMethod, row.shipping_rate, goods.subtotal);
-      const taxRule = await resolveTaxRuleForRegion(address?.country ?? "SG");
-      taxAmount = computeTax(
-        { subtotal: goods.subtotal + services, shippingAmount, discountAmount: coupon.discount },
-        taxRule,
-      ).taxAmount;
-    }
-  }
+  const { shippingAmount, taxAmount } = await resultShippingAndTax(admin, row, {
+    goods: goods.subtotal,
+    services,
+    discount: coupon.discount,
+    freeShipping: coupon.freeShipping,
+  });
 
   const pricing = priceResult({
     goods: goods.subtotal,

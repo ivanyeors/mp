@@ -99,7 +99,7 @@ describe("the draft mix route", () => {
 });
 
 describe("the customer's submit keeps a mix Staff saved on the draft", () => {
-  const hold = readFileSync("app/api/results/hold/route.ts", "utf8");
+  const hold = readFileSync("app/api/results/hold/submit.ts", "utf8");
 
   it("writes the snapshot columns only when the configurator sent a mix", () => {
     expect(hold).toMatch(/\.\.\.\(fillingSnapshot\s*\?\s*\{\s*filling_fingerprint:/);

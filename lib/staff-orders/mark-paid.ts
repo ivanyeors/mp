@@ -11,6 +11,7 @@ import { scheduleAutoLabel } from "@/lib/shipping/schedule-labels";
 import { getStripe } from "@/lib/stripe/client";
 import { paymentIntentCapturedAt, stripeTime } from "@/lib/stripe/money-time";
 import { loadPayLinkRow } from "@/lib/staff-orders/link";
+import { settleResultOrder } from "@/lib/staff-orders/result-settlement";
 import { OUTSIDE_STRIPE_METHOD_LABELS, OUTSIDE_STRIPE_SOURCE } from "@/lib/ecommerce/outside-stripe";
 import { PAYABLE_STATUSES, type PaidHow } from "@/lib/staff-orders/shared";
 import { ledgerOwners, takenElsewhere, unfitReason } from "@/lib/staff-orders/stripe-payments";
@@ -266,6 +267,15 @@ export async function markStaffOrderPaid(
     }
   }
 
+  let handedOver = false;
+  try {
+    const settlement = await settleResultOrder(admin, orderId);
+    handedOver = settlement.inStoreHandover;
+    warnings.push(...settlement.warnings);
+  } catch (err) {
+    await flag(admin, orderId, "result_not_captured", `Marked paid, but its customisation was not settled: ${errorText(err)}`, warnings);
+  }
+
   if (order.coupon_id) {
     const counted = await incrementCouponUsage(order.coupon_id).catch((err) => {
       console.error(`[staff-order] Coupon usage increment failed for ${orderId}:`, err);
@@ -296,7 +306,7 @@ export async function markStaffOrderPaid(
     warnings.push("Marked paid, but the confirmation email could not be sent.");
   }
 
-  scheduleAutoLabel(admin, orderId);
+  if (!handedOver) scheduleAutoLabel(admin, orderId);
 
   return { ok: true, paidAt: payment.paidAt, method: payment.method, warnings };
 }
