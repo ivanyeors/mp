@@ -10,7 +10,7 @@ import { getStripe } from "@/lib/stripe/client";
 import { paymentIntentCapturedAt } from "@/lib/stripe/money-time";
 import { applyMilestoneProgress } from "@/lib/milestones/ledger";
 import { sendReferralEarnedEmail } from "@/lib/email/partner";
-import { findOrCreateCustomer } from "@/lib/ecommerce/customers";
+import { findOrCreateCustomer, updateCustomerStats } from "@/lib/ecommerce/customers";
 import { incrementCouponUsage } from "@/lib/ecommerce/discounts";
 import { addOrderTimelineEvent } from "@/lib/ecommerce/orders";
 import { deductOrderStockOrFlag } from "@/lib/ecommerce/order-stock";
@@ -219,6 +219,12 @@ export async function completeResultOrder(
     } catch (e) {
       await admin.from("orders").update({ needs_attention: true }).eq("id", orderId);
       console.error("Ledger write failed after capture", e);
+    }
+
+    if (customerId) {
+      await updateCustomerStats(customerId).catch((e) =>
+        console.error("Customer stats update failed after capture", e),
+      );
     }
 
     const hasCommission =
