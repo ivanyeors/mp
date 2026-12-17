@@ -269,6 +269,17 @@
     height: 100dvh;
     max-height: 100dvh;
     padding-bottom: calc(var(--mobile-bottom-clearance) + 1rem);
+    /* iOS Safari will not touch-scroll a container that has pointer-events:
+       none, even from a child that takes touches, nor from a position: fixed
+       child. So on a phone the scroller takes touches itself and is its own
+       backdrop; a tap on it (not on a pill) closes the menu. */
+    pointer-events: auto;
+    background: oklch(from var(--background) l c h / 0.72);
+    cursor: pointer;
+  }
+
+  .bubble-menu-backdrop {
+    display: none;
   }
 
   .bubble-menu-items .pill-list {

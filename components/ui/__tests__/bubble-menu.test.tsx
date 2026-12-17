@@ -2,6 +2,8 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { renderToString } from "react-dom/server";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { settle, until } from "@/components/block-editor/__tests__/dom";
 import { BubbleMenu, type BubbleMenuItem } from "@/components/ui/bubble-menu";
@@ -64,6 +66,27 @@ describe("BubbleMenu", () => {
     expect(overlay()).not.toBeNull();
     expect(overlay()!.getAttribute("aria-hidden")).toBe("true");
     await until(() => (overlay() === null ? true : null), 100);
+  });
+
+  it("closes on a tap on the overlay itself, which is the backdrop on a phone, but not on a pill", () => {
+    const calls: boolean[] = [];
+    const host = document.createElement("div");
+    document.body.append(host);
+    root = createRoot(host);
+    act(() => root!.render(<BubbleMenu open hideChrome items={items} onOpenChange={(o) => calls.push(o)} />));
+    act(() => overlay()!.querySelector<HTMLElement>(".pill-list")!.click());
+    expect(calls).toEqual([]);
+    act(() => overlay()!.click());
+    expect(calls).toEqual([false]);
+  });
+
+  it("keeps the phone menu touch-scrollable on iOS: the scroller takes touches and has no fixed backdrop", () => {
+    const css = readFileSync(join(process.cwd(), "components/ui/bubble-menu.css"), "utf8");
+    const phone = css.slice(css.indexOf("@media (max-width: 899px)"));
+    const scroller = phone.match(/\.bubble-menu-items \{[^}]*\}/)![0];
+    expect(scroller).toMatch(/overflow-y: auto/);
+    expect(scroller).toMatch(/pointer-events: auto/);
+    expect(phone).toMatch(/\.bubble-menu-backdrop \{\s*display: none;\s*\}/);
   });
 
   it("mounts the overlay on the first render when the parent starts it open", () => {

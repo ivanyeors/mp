@@ -269,6 +269,9 @@ export function BubbleMenu({
             ref={overlayRef}
             className="bubble-menu-items"
             aria-hidden={!isMenuOpen}
+            onClick={(e) => {
+              if (e.target === e.currentTarget) handleClose();
+            }}
           >
             <div
               className="bubble-menu-backdrop"
