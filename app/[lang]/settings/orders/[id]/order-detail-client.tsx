@@ -26,6 +26,7 @@ import {
     RotateCcw,
     Ban,
     TrendingUp,
+    PackageCheck,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -52,6 +53,7 @@ import {
 import {
     Dialog,
     DialogContent,
+    DialogDescription,
     DialogFooter,
     DialogHeader,
     DialogTitle,
@@ -72,11 +74,12 @@ import { PlacementBreakdown } from "./placement-breakdown";
 import { isResultCustomisedOrder } from "@/lib/results/post-delivery-refund";
 import { orderEarnLine, splitOrderDiscount, type OrderEarn } from "@/lib/points/order-lines";
 import { collectLocationOf } from "@/lib/shipping/self-collect";
-import { isSoldOrderStatus, isUnpaidOrderStatus } from "@/lib/ecommerce/sold-status";
+import { isSoldOrderStatus } from "@/lib/ecommerce/sold-status";
 import { orderStatusLabel } from "@/lib/shop/order-display";
 import { cn } from "@/lib/utils";
 import { refundableAmount } from "@/lib/ecommerce/admin-refund";
 import { EasyshipFulfilment } from "./easyship-fulfilment";
+import { fulfilmentAction } from "@/lib/ecommerce/fulfilment-action";
 import { AWAITING_PAYMENT, resultAwaitsPayment } from "@/components/results/awaiting-payment-note";
 import { RefundDialog, type RefundIssued } from "./refund-dialog";
 import { PaymentLinkCard, type PaymentLinkCardData } from "./payment-link-card";
@@ -232,6 +235,9 @@ export default function OrderDetailPage({
     const [trackingNumber, setTrackingNumber] = useState("");
     const [trackingUrl, setTrackingUrl] = useState("");
     const [fulfilling, setFulfilling] = useState(false);
+    const [collectOpen, setCollectOpen] = useState(false);
+    const [collecting, setCollecting] = useState(false);
+    const [collectError, setCollectError] = useState<string | null>(null);
 
     type MpConfigLinked = {
         id: string;
@@ -372,6 +378,28 @@ export default function OrderDetailPage({
             await fetchTimeline();
         } finally {
             setFulfilling(false);
+        }
+    };
+
+    const handleCollect = async () => {
+        setCollecting(true);
+        setCollectError(null);
+        try {
+            const res = await fetch(`/api/shop/orders/${orderId}/collect`, { method: "POST" }).catch(() => null);
+            if (!res) {
+                setCollectError("Could not reach the server. Check the connection and try again.");
+                return;
+            }
+            if (!res.ok) {
+                const body = await res.json().catch(() => null);
+                setCollectError(typeof body?.error === "string" ? body.error : "Could not mark this order as collected.");
+                return;
+            }
+            setCollectOpen(false);
+            await fetchOrder();
+            await fetchTimeline();
+        } finally {
+            setCollecting(false);
         }
     };
 
@@ -637,6 +665,8 @@ export default function OrderDetailPage({
     }
 
     const customClass = orderStatusBadgeClass(order.status);
+    const fulfilment = fulfilmentAction(order);
+    const collectLocation = collectLocationOf(order.shipping_address);
     const badgeVariant = orderStatusBadgeVariant(order.status);
     const { discount: couponDiscount, pointsUsed } = splitOrderDiscount(order.discount_amount, order.points_spent);
     const hasUnitCost = (order.items ?? []).some(
@@ -1466,11 +1496,55 @@ export default function OrderDetailPage({
                                 order={order}
                                 onChanged={() => Promise.all([fetchOrder(), fetchTimeline()])}
                             />
-                            {isUnpaidOrderStatus(order.status) ? (
+                            {fulfilment === "await_payment" ? (
                                 <p className="text-sm text-muted-foreground">
-                                    Ship it once the order is paid.
+                                    {collectLocation
+                                        ? "Mark it as collected once the order is paid."
+                                        : "Ship it once the order is paid."}
                                 </p>
-                            ) : (
+                            ) : fulfilment === "collect" ? (
+                            <Dialog
+                                open={collectOpen}
+                                onOpenChange={(open) => {
+                                    setCollectOpen(open);
+                                    setCollectError(null);
+                                }}
+                            >
+                                <DialogTrigger asChild>
+                                    <Button size="sm" variant="outline" className="w-full max-md:min-h-11">
+                                        <PackageCheck className="mr-2 h-4 w-4" />
+                                        Mark as collected
+                                    </Button>
+                                </DialogTrigger>
+                                <DialogContent>
+                                    <DialogHeader>
+                                        <DialogTitle>Mark as collected</DialogTitle>
+                                        <DialogDescription>
+                                            The customer has the order in hand at {collectLocation?.name ?? "the studio"}.
+                                            It becomes Delivered now. No email is sent.
+                                        </DialogDescription>
+                                    </DialogHeader>
+                                    {collectError && (
+                                        <p role="alert" className="text-sm text-destructive">
+                                            {collectError}
+                                        </p>
+                                    )}
+                                    <DialogFooter>
+                                        <Button variant="outline" onClick={() => setCollectOpen(false)}>
+                                            Cancel
+                                        </Button>
+                                        <Button onClick={handleCollect} disabled={collecting}>
+                                            {collecting ? (
+                                                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                                            ) : (
+                                                <PackageCheck className="mr-2 h-4 w-4" />
+                                            )}
+                                            Confirm collected
+                                        </Button>
+                                    </DialogFooter>
+                                </DialogContent>
+                            </Dialog>
+                            ) : fulfilment === "ship" ? (
                             <Dialog open={fulfillOpen} onOpenChange={setFulfillOpen}>
                                 <DialogTrigger asChild>
                                     <Button size="sm" variant="outline" className="w-full">
@@ -1530,6 +1604,10 @@ export default function OrderDetailPage({
                                     </DialogFooter>
                                 </DialogContent>
                             </Dialog>
+                            ) : (
+                                <p className="text-sm text-muted-foreground">
+                                    {order.status === "delivered" ? "Collected by the customer." : "Nothing to hand over."}
+                                </p>
                             )}
                         </CardContent>
                     </Card>
