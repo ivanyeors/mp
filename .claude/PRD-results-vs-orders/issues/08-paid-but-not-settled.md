@@ -2,7 +2,7 @@
 
 Parent: `../results-vs-orders-prd.md`. Found 2026-12-17 while checking where paid Results land
 (slice 03). Not caused by this PRD: the same code is on `main`.
-Type: HITL first (two owner decisions below), then AFK. Blocked by: 03.
+Type: AFK (owner chose the proposed answers to A and B, 2026-12-17). Blocked by: 03.
 Money path (`app/api/results/[id]/accept/route.ts`, `app/api/cron/results-sla/route.ts`):
 owner review and the `reviewer` subagent. Slices 01 to 07 changed no Result or Order status;
 this one does.
@@ -27,7 +27,7 @@ leave money taken and the Result wrong:
 3. **Nothing reconciles.** The webhook handles no `payment_intent.succeeded` for a Result
    hold, and the cron reads only `held` and `assigned`.
 
-## Owner decisions needed
+## Owner decisions (2026-12-17: the proposed answer to each)
 - **A. After a capture, never hand the Result back to the customer.** Proposed: once
   `captureHold` has succeeded, a later failure leaves the Result `accepted` (no release), so it
   shows in *To do* and the cron never expires, reminds or emails it. Cost: the customer's own
@@ -46,6 +46,8 @@ leave money taken and the Result wrong:
     (`captured`, `order_id`, `final_amount`) and create nothing.
   - otherwise: create the Order from the Result, the same code path as accept, without a
     second capture.
+  When it creates or links a paid Order, the customer gets the same order confirmation the
+  accept step sends, once (not again on a second press, and not if accept already sent it).
   It is safe to press twice and writes one line on the Order timeline naming the Staff member.
 - Cron, defence in depth: before expiring an `assigned` Result that has a hold, read the
   intent. If it is `succeeded`, do not expire, release or email; set it `accepted` so it shows
