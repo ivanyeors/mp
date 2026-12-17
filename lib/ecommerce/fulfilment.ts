@@ -1,7 +1,10 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { sendShippingEmail } from "@/lib/email";
 import { whyStatusChangeRefused } from "@/lib/staff-orders/result-status-guard";
-import { deductStockWhenSold } from "./order-stock";
+import { collectLocationOf, isSelfCollectAddress } from "@/lib/shipping/self-collect";
+import { deductOrderStockOrFlag, deductStockWhenSold } from "./order-stock";
+import { COLLECTABLE_ORDER_STATUSES, PARTIALLY_REFUNDED, isCollectable } from "./fulfilment-action";
+import { isUnpaidOrderStatus } from "./sold-status";
 
 export interface MarkShippedInput {
   trackingNumber?: string | null;
@@ -64,6 +67,54 @@ export async function markOrderShipped(
   }
 
   return { ok: true, row: data as Record<string, unknown> };
+}
+
+export async function markOrderCollected(admin: SupabaseClient, orderId: string): Promise<FulfilmentResult> {
+  const { data: before, error: readError } = await admin
+    .from("orders")
+    .select("status, shipping_address, delivered_at")
+    .eq("id", orderId)
+    .maybeSingle();
+  if (readError) return { ok: false, status: 500, error: readError.message };
+  if (!before) return { ok: false, status: 404, error: "Order not found" };
+
+  const status = before.status as string | null;
+  if (!isSelfCollectAddress(before.shipping_address)) {
+    return { ok: false, status: 409, error: "Only a Self-collect order is marked as collected. Use Mark as shipped." };
+  }
+  if (isUnpaidOrderStatus(status)) {
+    return { ok: false, status: 409, error: "This order is not paid yet. It can be marked as collected once it is paid." };
+  }
+  if (!isCollectable({ status, delivered_at: before.delivered_at as string | null })) {
+    const why = status === PARTIALLY_REFUNDED ? "already delivered" : (status ?? "unknown");
+    return { ok: false, status: 409, error: `This order is ${why}, so it can't be marked as collected.` };
+  }
+  const now = new Date().toISOString();
+  const claim = admin.from("orders").update({ status: "delivered", delivered_at: now }).eq("id", orderId);
+  const { data: claimed, error } = await (status === PARTIALLY_REFUNDED
+    ? claim.eq("status", PARTIALLY_REFUNDED).is("delivered_at", null)
+    : claim.in("status", COLLECTABLE_ORDER_STATUSES as string[])
+  ).select("*");
+  if (error) return { ok: false, status: 500, error: error.message };
+  const row = claimed?.[0] as Record<string, unknown> | undefined;
+  if (!row) return { ok: false, status: 409, error: "This order was already marked as collected." };
+
+  await deductOrderStockOrFlag(admin, orderId);
+
+  const location = collectLocationOf(before.shipping_address);
+  const { error: timelineError } = await admin.from("order_timeline").insert({
+    order_id: orderId,
+    event_type: "order_collected",
+    message: `Collected by the customer at ${location?.name ?? "the studio"}.`,
+    metadata: { delivered_at: now, collect_location_id: location?.id ?? null },
+  });
+  if (timelineError) {
+    console.error(`[fulfilment] Could not note the collection on ${orderId}:`, timelineError.message);
+    await admin.from("orders").update({ needs_attention: true }).eq("id", orderId);
+    return { ok: true, row: { ...row, needs_attention: true } };
+  }
+
+  return { ok: true, row };
 }
 
 export async function markOrderShippedByCourier(
