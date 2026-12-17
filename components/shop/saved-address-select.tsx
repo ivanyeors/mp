@@ -44,12 +44,14 @@ export function toHoldShippingAddress(a: CustomerAddress): HoldShippingAddress {
 export function useSavedShippingPrefill(
   setEmail: Dispatch<SetStateAction<string>>,
   setAddress: Dispatch<SetStateAction<HoldShippingAddress>>,
+  deviceBelongsToShopper: boolean,
 ) {
   const [signedIn, setSignedIn] = useState(false);
   const [savedAddresses, setSavedAddresses] = useState<CustomerAddress[]>([]);
   const [selectedAddressId, setSelectedAddressId] = useState(NEW_ADDRESS);
 
   useEffect(() => {
+    if (!deviceBelongsToShopper) return;
     let cancelled = false;
     fetch("/api/account/addresses")
       .then((res) => res.json())
@@ -75,7 +77,7 @@ export function useSavedShippingPrefill(
     return () => {
       cancelled = true;
     };
-  }, [setEmail, setAddress]);
+  }, [setEmail, setAddress, deviceBelongsToShopper]);
 
   const handleSelectAddress = useCallback(
     (id: string) => {

@@ -160,6 +160,7 @@ export default async function MpConfigPage({ params, searchParams }: Props) {
         canViewResults={Boolean(staffCtx && hasPermission(staffCtx, "results"))}
         assistCode={assistStaff?.code ?? null}
         askEmailFirst={!staffCtx}
+        staffDevice={Boolean(staffCtx)}
         resumeDraft={resumeDraft}
         pillowOwner={pillowOwner}
         readjustmentPolicy={readjustmentPolicy}

@@ -10,8 +10,6 @@ import {
   useRef,
   useState,
   useCallback,
-  type Dispatch,
-  type SetStateAction,
 } from "react";
 import Image from "next/image";
 import { LOGO_SRC } from "@/lib/brand-logo";
@@ -125,6 +123,7 @@ import {
 import { previewMixMode } from "@/lib/rules-engine/preview-xray";
 import { overlayFrame } from "@/lib/product-builder/overlays";
 import {
+  NEW_ADDRESS,
   useSavedShippingPrefill,
   type HoldShippingAddress,
 } from "@/components/shop/saved-address-select";
@@ -336,8 +335,6 @@ function pickDefaultComponent(
   return (inStock ?? options[0]).item_id;
 }
 
-const KEEP_EMAIL: Dispatch<SetStateAction<string>> = () => {};
-const KEEP_ADDRESS: Dispatch<SetStateAction<HoldShippingAddress>> = () => {};
 const SHIPS_AS_MPILLOW: PackageType[] = ["pillow"];
 const SHIPS_AS_PAIR: PackageType[] = ["pillow", "bolster"];
 
@@ -491,6 +488,7 @@ export function MpConfigClient({
   measuredByStaff: measuredByStaffProp = false,
   pickMeasurer = null,
   askEmailFirst = false,
+  staffDevice = false,
   resumeDraft = null,
   pillowOwner = null,
   readjustmentPolicy = DEFAULT_READJUSTMENT_POLICY,
@@ -507,6 +505,7 @@ export function MpConfigClient({
   pillowOwner?: PillowForAsker | null;
   info: MpConfigInfo;
   askEmailFirst?: boolean;
+  staffDevice?: boolean;
   resumeDraft?: ResumeDraft | null;
   servicePrices?: ServiceFees | null;
   measuredByStaff?: boolean;
@@ -789,10 +788,7 @@ export function MpConfigClient({
     savedAddresses,
     selectedAddressId,
     handleSelectAddress,
-  } = useSavedShippingPrefill(
-    assisted || staffAssist ? KEEP_EMAIL : setHoldEmail,
-    assisted || staffAssist ? KEEP_ADDRESS : setHoldAddress,
-  );
+  } = useSavedShippingPrefill(setHoldEmail, setHoldAddress, !(assisted || staffDevice));
   const [shippingMethods, setShippingMethods] = useState<HoldShippingMethods>({ country: "", rows: [] });
   const [selectedShippingId, setSelectedShippingId] = useState("");
   const [pairedPhase, setPairedPhase] = useState<PairedPhase>("customize");
@@ -1548,6 +1544,15 @@ export function MpConfigClient({
     setPairedRestored(false);
     setHoldSubmitting(false);
     setFirstEmailSaved(false);
+    setHoldEmail("");
+    setHoldPhone("");
+    setDiscoverySource("");
+    setDiscoverySourceOther("");
+    setCheckoutCode("");
+    setCodeStatus({ state: "idle" });
+    setHoldNotes("");
+    setMarketingEmail(true);
+    handleSelectAddress(NEW_ADDRESS);
   };
 
   const ensureResponseId = () => {
