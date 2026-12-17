@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import { describe, expect, it } from "vitest";
 import { DEFAULT_AI_MODEL_ID } from "@/lib/ai/models";
 import {
@@ -7,6 +8,7 @@ import {
   ChatAiSettingsSchema,
   chatAiSettingsFromRows,
   chatAiSettingsToRows,
+  type ChatAiSettings,
 } from "@/lib/ai/chat-settings";
 
 const K = CHAT_AI_SETTING_KEYS;
@@ -26,11 +28,10 @@ describe("the defaults", () => {
     expect(chatAiSettingsFromRows([])).toEqual(CHAT_AI_DEFAULTS);
   });
 
-  it("store under the support_chat_ai_* keys", () => {
+  it("store all but the testing emails under the support_chat_ai_* keys", () => {
     expect(Object.values(K)).toEqual([
       "support_chat_ai_enabled",
       "support_chat_ai_share",
-      "support_chat_ai_test_emails",
       "support_chat_ai_replies_per_chat",
       "support_chat_ai_attempts_per_day",
       "support_chat_ai_attempts_per_email",
@@ -52,7 +53,13 @@ describe("chatAiSettingsFromRows", () => {
       attemptsPerDay: 1000,
       attemptsPerEmailPerDay: 12,
     };
-    expect(chatAiSettingsFromRows(chatAiSettingsToRows(saved))).toEqual(saved);
+    expect(chatAiSettingsFromRows(chatAiSettingsToRows(saved), saved.testEmails)).toEqual(saved);
+  });
+
+  it("never puts the testing emails in a site_settings row", () => {
+    const written = chatAiSettingsToRows({ ...CHAT_AI_DEFAULTS, testEmails: ["owner@example.com"] } as ChatAiSettings);
+    expect(written.map((r) => r.key)).not.toContain("support_chat_ai_test_emails");
+    expect(written.map((r) => r.value).join("\n")).not.toContain("owner@example.com");
   });
 
   it("falls back on each out-of-range or non-numeric value", () => {
@@ -80,13 +87,13 @@ describe("chatAiSettingsFromRows", () => {
   });
 
   it("trims, lowercases and de-duplicates the test emails, and drops one that is not an email", () => {
-    const s = chatAiSettingsFromRows(rows({ testEmails: "  Owner@Example.com \nowner@example.com\n\nnot-an-email\nTester@example.COM" }));
+    const s = chatAiSettingsFromRows([], ["  Owner@Example.com ", "owner@example.com", "", "not-an-email", "Tester@example.COM"]);
     expect(s.testEmails).toEqual(["owner@example.com", "tester@example.com"]);
   });
 
   it("keeps at most 20 test emails", () => {
-    const many = Array.from({ length: 25 }, (_, i) => `t${i}@example.com`).join("\n");
-    expect(chatAiSettingsFromRows(rows({ testEmails: many })).testEmails).toHaveLength(20);
+    const many = Array.from({ length: 25 }, (_, i) => `t${i}@example.com`);
+    expect(chatAiSettingsFromRows([], many).testEmails).toHaveLength(20);
   });
 });
 
@@ -117,12 +124,24 @@ describe("ChatAiSettingsSchema", () => {
     expect(fieldOf({ ...ok, testEmails: many })).toBe("testEmails");
   });
 
-  it("refuses a per-email ceiling above the all-chats one", () => {
-    expect(fieldOf({ ...ok, attemptsPerDay: 10, attemptsPerEmailPerDay: 11 })).toBe("attemptsPerEmailPerDay");
+  it("takes an all-chats ceiling below the per-email one, for a cautious first day", () => {
+    expect(ChatAiSettingsSchema.safeParse({ ...ok, attemptsPerDay: 10, attemptsPerEmailPerDay: 40 }).success).toBe(true);
   });
 
   it("stores the test emails trimmed, lowercased and once each", () => {
     const r = ChatAiSettingsSchema.parse({ ...ok, testEmails: [" Owner@Example.com", "owner@example.com", "B@example.com "] });
     expect(r.testEmails).toEqual(["owner@example.com", "b@example.com"]);
+  });
+});
+
+describe("where the testing emails are written", () => {
+  it("no product code or script names a site_settings key for them", () => {
+    const r = spawnSync(
+      "git",
+      ["grep", "-l", "support_chat_ai_test_emails", "--", "lib", "app", "components", "hooks", "scripts", ":!**/__tests__/**"],
+      { encoding: "utf8" },
+    );
+    expect(r.status, r.stderr).toBe(1);
+    expect(r.stdout).toBe("");
   });
 });

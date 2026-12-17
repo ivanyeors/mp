@@ -25,20 +25,25 @@ export async function PUT(req: Request) {
   const admin = supabaseAdmin();
   const before = await readChatAiSettings(admin);
   if (!before.ok) return NextResponse.json({ error: before.error }, { status: 500 });
+  let saveError: string | null = null;
   try {
     await saveChatAiSettings(admin, parsed.data);
   } catch (err) {
-    return NextResponse.json({ error: err instanceof Error ? err.message : "Unknown error" }, { status: 500 });
+    saveError = err instanceof Error ? err.message : "Unknown error";
   }
   const after = await readChatAiSettings(admin);
+  const stored = after.ok ? after.settings : saveError ? null : parsed.data;
   invalidateTag("site-settings");
-  await recordAdminAction({
-    actor: ctx,
-    action: "settings.chat_ai",
-    entityType: "site_setting",
-    entityId: "chat_ai",
-    before: before.settings,
-    after: after.ok ? after.settings : parsed.data,
-  });
-  return NextResponse.json({ ok: true, settings: after.ok ? after.settings : parsed.data });
+  if (stored && (!saveError || JSON.stringify(stored) !== JSON.stringify(before.settings))) {
+    await recordAdminAction({
+      actor: ctx,
+      action: "settings.chat_ai",
+      entityType: "site_setting",
+      entityId: "chat_ai",
+      before: before.settings,
+      after: stored,
+    });
+  }
+  if (saveError) return NextResponse.json({ error: saveError, settings: stored }, { status: 500 });
+  return NextResponse.json({ ok: true, settings: stored });
 }

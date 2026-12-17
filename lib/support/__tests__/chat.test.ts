@@ -12,13 +12,23 @@ const h = vi.hoisted(() => ({
   nextTelegramId: 100,
   claudeConfigured: true,
   settingsReadFails: false,
+  testersReadFails: false,
 }));
 
 vi.mock("@/lib/supabase/server", () => ({
   supabaseAdmin: () => {
     const admin = fakeSupabaseAdmin(h.db);
     const failing = { select: () => ({ in: async () => ({ data: null, error: { message: "connection reset" } }) }) };
-    return { ...admin, from: (t: string) => (t === "site_settings" && h.settingsReadFails ? failing : admin.from(t)) };
+    const failingTesters = { select: async () => ({ data: null, error: { message: "connection reset" } }) };
+    return {
+      ...admin,
+      from: (t: string) =>
+        t === "site_settings" && h.settingsReadFails
+          ? failing
+          : t === "support_chat_ai_testers" && h.testersReadFails
+            ? failingTesters
+            : admin.from(t),
+    };
   },
 }));
 vi.mock("@/lib/ai/claude", async (importOriginal) => ({
@@ -57,10 +67,11 @@ const at = (seconds: number) => new Date(T0.getTime() + seconds * 1000);
 let savedSupport: string | undefined;
 
 beforeEach(() => {
-  h.db = { support_chats: [], support_chat_messages: [], support_chat_codes: [], site_settings: [] };
+  h.db = { support_chats: [], support_chat_messages: [], support_chat_codes: [], site_settings: [], support_chat_ai_testers: [] };
   h.nextTelegramId = 100;
   h.claudeConfigured = true;
   h.settingsReadFails = false;
+  h.testersReadFails = false;
   h.sendGroupMessage.mockReset();
   h.sendGroupMessage.mockImplementation(async () => ({ ok: true, chatId: -1, messageId: h.nextTelegramId++ }));
   h.replyInGroup.mockReset();
@@ -136,7 +147,9 @@ describe("starting a chat", () => {
 
 describe("the handler a chat starts with", () => {
   const settingsOn = (patch: Partial<ChatAiSettings> = {}) => {
-    h.db.site_settings = chatAiSettingsToRows({ ...CHAT_AI_DEFAULTS, enabled: true, testEmails: ["jane@example.com"], ...patch });
+    const s = { ...CHAT_AI_DEFAULTS, enabled: true, testEmails: ["jane@example.com"], ...patch };
+    h.db.site_settings = chatAiSettingsToRows(s);
+    h.db.support_chat_ai_testers = s.testEmails.map((email) => ({ email }));
   };
   const teamChatFrom = (email: string, daysAgo: number, handler: "ai" | "team" = "team") => {
     const t = new Date(T0.getTime() - daysAgo * 86_400_000).toISOString();
@@ -178,6 +191,29 @@ describe("the handler a chat starts with", () => {
     h.db.support_chats = [];
     teamChatFrom("JANE@example.com", 8);
     expect(chatRow((await start("Hi")).chat.id).handler).toBe("ai");
+  });
+
+  it("is the team for an address with * (a LIKE pattern can't match its own row), without looking it up", async () => {
+    settingsOn({ sharePercent: 100 });
+    teamChatFrom("a*b@example.com", 1);
+    const { chat: c } = await chat.startChat({ body: "Hi", verifiedEmail: "a*b@example.com", now: T0 });
+    expect(chatRow(c.id).handler).toBe("team");
+  });
+
+  it("matches an address with _ to its own team chat only", async () => {
+    settingsOn({ sharePercent: 100 });
+    teamChatFrom("a_b@example.com", 1);
+    expect(chatRow((await chat.startChat({ body: "Hi", verifiedEmail: "A_B@example.com", now: T0 })).chat.id).handler).toBe("team");
+
+    h.db.support_chats = [];
+    teamChatFrom("axb@example.com", 1);
+    expect(chatRow((await chat.startChat({ body: "Hi", verifiedEmail: "a_b@example.com", now: T0 })).chat.id).handler).toBe("ai");
+  });
+
+  it("is the team when the testing emails can't be read", async () => {
+    settingsOn({ sharePercent: 100 });
+    h.testersReadFails = true;
+    expect(chatRow((await start("Hi")).chat.id).handler).toBe("team");
   });
 
   it("ignores a recent chat the AI handled, and one from another email", async () => {

@@ -5,6 +5,7 @@ const h = vi.hoisted(() => ({
   permissions: new Set<string>(),
   stored: null as ChatAiSettings | null,
   readFails: false,
+  saveFailsAfterSwitchingOff: false,
   save: vi.fn(),
   audit: vi.fn(),
   invalidate: vi.fn(),
@@ -27,6 +28,10 @@ vi.mock("@/lib/ai/settings", () => ({
   ),
   saveChatAiSettings: vi.fn(async (_admin: unknown, s: ChatAiSettings) => {
     h.save(s);
+    if (h.saveFailsAfterSwitchingOff) {
+      h.stored = { ...(h.stored ?? CHAT_AI_DEFAULTS), enabled: false };
+      throw new Error("Couldn't save the testing emails, so AI replies to new website chats are now off. Try saving again.");
+    }
     h.stored = s;
   }),
 }));
@@ -40,6 +45,7 @@ beforeEach(() => {
   h.permissions = new Set(["api-configs"]);
   h.stored = null;
   h.readFails = false;
+  h.saveFailsAfterSwitchingOff = false;
 });
 
 describe("website chat AI settings route", () => {
@@ -91,5 +97,18 @@ describe("website chat AI settings route", () => {
     expect(res.status).toBe(500);
     expect(h.save).not.toHaveBeenCalled();
     expect(h.audit).not.toHaveBeenCalled();
+  });
+
+  it("says so when the testing emails fail to save, and audits the switch going off", async () => {
+    const on = { ...CHAT_AI_DEFAULTS, enabled: true, sharePercent: 10 };
+    h.stored = on;
+    h.saveFailsAfterSwitchingOff = true;
+    const res = await put({ ...on, testEmails: ["new@example.com"] });
+    expect(res.status).toBe(500);
+    const body = await res.json();
+    expect(body.error).toMatch(/testing emails.*now off/);
+    expect(body.settings).toEqual({ ...on, enabled: false });
+    expect(h.audit).toHaveBeenCalledTimes(1);
+    expect(h.audit).toHaveBeenCalledWith(expect.objectContaining({ before: on, after: { ...on, enabled: false } }));
   });
 });

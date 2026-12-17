@@ -234,7 +234,11 @@ async function handlerAtStart(chatId: string, email: string, now: string): Promi
   const read = await readChatAiSettings();
   if (!read.ok || !read.settings.enabled) return "team";
   try {
-    const [configured, recentTeamChat] = await Promise.all([claudeConfigured(), hadRecentTeamChat(email, now)]);
+    const likeCannotMatchOwnRow = email.includes("*");
+    const [configured, recentTeamChat] = await Promise.all([
+      claudeConfigured(),
+      likeCannotMatchOwnRow || hadRecentTeamChat(email, now),
+    ]);
     return chatHandlerAtStart(read.settings, { chatId, email, claudeConfigured: configured, recentTeamChat });
   } catch (e) {
     console.error("[support/chat] deciding the handler failed:", e instanceof Error ? e.message : e);

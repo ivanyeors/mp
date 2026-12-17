@@ -153,7 +153,10 @@ export function ChatAiSection({ configured, initial }: { configured: boolean; in
         body: JSON.stringify(chatAiSettingsFromForm(form)),
       });
       const payload = await res.json().catch(() => null);
-      if (!res.ok) throw new Error(payload?.error ?? "Couldn't save the website chat AI settings.");
+      if (!res.ok) {
+        if (payload?.settings) setForm(chatAiFormFrom(payload.settings as ChatAiSettings));
+        throw new Error(payload?.error ?? "Couldn't save the website chat AI settings.");
+      }
       setForm(chatAiFormFrom(payload.settings as ChatAiSettings));
       toast.success("Website chat AI saved");
     } catch (e) {

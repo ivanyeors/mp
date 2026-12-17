@@ -4,7 +4,6 @@ import { DEFAULT_AI_MODEL_ID, type AiEffort, type AiModelId } from "./models";
 export const CHAT_AI_SETTING_KEYS = {
   enabled: "support_chat_ai_enabled",
   sharePercent: "support_chat_ai_share",
-  testEmails: "support_chat_ai_test_emails",
   repliesPerChat: "support_chat_ai_replies_per_chat",
   attemptsPerDay: "support_chat_ai_attempts_per_day",
   attemptsPerEmailPerDay: "support_chat_ai_attempts_per_email",
@@ -37,6 +36,8 @@ export const CHAT_AI_RANGE = {
 
 export const CHAT_AI_TEST_EMAILS_MAX = 20;
 
+export const CHAT_AI_TESTERS_TABLE = "support_chat_ai_testers";
+
 // ponytail: one model at Low effort, as AI_MODELS lists one; add a model and effort setting here when it lists two.
 export const CHAT_AI_REQUEST: { model: AiModelId; effort: AiEffort } = { model: DEFAULT_AI_MODEL_ID, effort: "low" };
 
@@ -49,8 +50,8 @@ export function testEmailsFromText(text: string): string[] {
     .filter((e) => e !== "");
 }
 
-function storedTestEmails(stored: string | undefined): string[] {
-  const valid = testEmailsFromText(stored ?? "").flatMap((e) => {
+export function storedTestEmails(stored: readonly string[]): string[] {
+  const valid = stored.flatMap((e) => {
     const parsed = emailField.safeParse(e);
     return parsed.success ? [parsed.data] : [];
   });
@@ -62,7 +63,10 @@ function whole(stored: string | undefined, range: { min: number; max: number }, 
   return Number.isInteger(n) && n >= range.min && n <= range.max ? n : fallback;
 }
 
-export function chatAiSettingsFromRows(rows: readonly { key: string; value: string | null }[]): ChatAiSettings {
+export function chatAiSettingsFromRows(
+  rows: readonly { key: string; value: string | null }[],
+  testEmails: readonly string[] = [],
+): ChatAiSettings {
   const get = (k: string) => rows.find((r) => r.key === k)?.value ?? undefined;
   const d = CHAT_AI_DEFAULTS;
   const K = CHAT_AI_SETTING_KEYS;
@@ -70,19 +74,18 @@ export function chatAiSettingsFromRows(rows: readonly { key: string; value: stri
   return {
     enabled: enabled === "true" ? true : enabled === "false" ? false : d.enabled,
     sharePercent: whole(get(K.sharePercent), CHAT_AI_RANGE.sharePercent, d.sharePercent),
-    testEmails: storedTestEmails(get(K.testEmails)),
+    testEmails: storedTestEmails(testEmails),
     repliesPerChat: whole(get(K.repliesPerChat), CHAT_AI_RANGE.repliesPerChat, d.repliesPerChat),
     attemptsPerDay: whole(get(K.attemptsPerDay), CHAT_AI_RANGE.attemptsPerDay, d.attemptsPerDay),
     attemptsPerEmailPerDay: whole(get(K.attemptsPerEmailPerDay), CHAT_AI_RANGE.attemptsPerEmailPerDay, d.attemptsPerEmailPerDay),
   };
 }
 
-export function chatAiSettingsToRows(s: ChatAiSettings): { key: string; value: string }[] {
+export function chatAiSettingsToRows(s: Omit<ChatAiSettings, "testEmails">): { key: string; value: string }[] {
   const K = CHAT_AI_SETTING_KEYS;
   return [
     { key: K.enabled, value: s.enabled ? "true" : "false" },
     { key: K.sharePercent, value: String(s.sharePercent) },
-    { key: K.testEmails, value: s.testEmails.join("\n") },
     { key: K.repliesPerChat, value: String(s.repliesPerChat) },
     { key: K.attemptsPerDay, value: String(s.attemptsPerDay) },
     { key: K.attemptsPerEmailPerDay, value: String(s.attemptsPerEmailPerDay) },
@@ -96,24 +99,14 @@ const wholeField = (range: { min: number; max: number }) =>
     .min(range.min, `At least ${range.min}.`)
     .max(range.max, `At most ${range.max}.`);
 
-export const ChatAiSettingsSchema = z
-  .object({
-    enabled: z.boolean(),
-    sharePercent: wholeField(CHAT_AI_RANGE.sharePercent),
-    testEmails: z
-      .array(emailField)
-      .transform((emails) => [...new Set(emails)])
-      .pipe(z.array(z.string()).max(CHAT_AI_TEST_EMAILS_MAX, `At most ${CHAT_AI_TEST_EMAILS_MAX} emails.`)),
-    repliesPerChat: wholeField(CHAT_AI_RANGE.repliesPerChat),
-    attemptsPerDay: wholeField(CHAT_AI_RANGE.attemptsPerDay),
-    attemptsPerEmailPerDay: wholeField(CHAT_AI_RANGE.attemptsPerEmailPerDay),
-  })
-  .superRefine((s, ctx) => {
-    if (s.attemptsPerEmailPerDay > s.attemptsPerDay) {
-      ctx.addIssue({
-        code: "custom",
-        path: ["attemptsPerEmailPerDay"],
-        message: "One email's daily attempts can't be more than all chats' together.",
-      });
-    }
-  });
+export const ChatAiSettingsSchema = z.object({
+  enabled: z.boolean(),
+  sharePercent: wholeField(CHAT_AI_RANGE.sharePercent),
+  testEmails: z
+    .array(emailField)
+    .transform((emails) => [...new Set(emails)])
+    .pipe(z.array(z.string()).max(CHAT_AI_TEST_EMAILS_MAX, `At most ${CHAT_AI_TEST_EMAILS_MAX} emails.`)),
+  repliesPerChat: wholeField(CHAT_AI_RANGE.repliesPerChat),
+  attemptsPerDay: wholeField(CHAT_AI_RANGE.attemptsPerDay),
+  attemptsPerEmailPerDay: wholeField(CHAT_AI_RANGE.attemptsPerEmailPerDay),
+});

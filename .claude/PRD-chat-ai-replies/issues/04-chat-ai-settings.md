@@ -18,19 +18,28 @@ team until slice 06.
 
 **Settings module** `lib/ai/chat-settings.ts`, the same shape as `lib/ai/writing-settings.ts`:
 
-| Field | `site_settings` key | Default | Range |
+| Field | Stored in | Default | Range |
 |---|---|---|---|
 | `enabled` | `support_chat_ai_enabled` | `false` | — |
 | `sharePercent` | `support_chat_ai_share` | `0` | 0–100, integer |
-| `testEmails` | `support_chat_ai_test_emails` | `[]` | up to 20 addresses, one per line, stored lowercased |
+| `testEmails` | table `support_chat_ai_testers` (server-only, see below) | `[]` | up to 20 addresses, one per line, stored lowercased |
 | `repliesPerChat` | `support_chat_ai_replies_per_chat` | `20` | 1–50 |
 | `attemptsPerDay` | `support_chat_ai_attempts_per_day` | `300` | 1–5000 |
 | `attemptsPerEmailPerDay` | `support_chat_ai_attempts_per_email` | `40` | 1–500 |
 
+The other five fields are `site_settings` keys. The testing emails are people's addresses, and
+`site_settings` is readable by anyone with the public key (`public_read` policy, anon SELECT), so
+they live in their own table with RLS on, no policy and nothing granted to anon or authenticated,
+as `customer_segments` does (migration `20261217170000_support_chat_ai_testers.sql`).
+
 - `chatAiSettingsFromRows` / `chatAiSettingsToRows` / `ChatAiSettingsSchema` (zod), defaults on
   any unreadable value, as `aiWritingSettingsFromRows` does.
 - Reader `readChatAiSettings(admin?)` in `lib/ai/settings.ts` beside `readAiWritingSettings`: on a
-  read error it returns `{ ok: false, settings: { ...defaults, enabled: false } }` (fails closed).
+  read error of either the keys or the testing emails it returns
+  `{ ok: false, settings: { ...defaults, enabled: false } }` (fails closed).
+- Saving writes the keys with the switch off, then the testing emails, then the switch on if
+  chosen, so a failure part-way leaves AI replies off, never on for more people than chosen; the
+  route says which part failed.
 - No model or effort setting: the chat uses `DEFAULT_AI_MODEL_ID` at effort `low`
   (`ponytail:` comment naming the ceiling: one model; add a setting when `AI_MODELS` has two).
 
@@ -82,4 +91,9 @@ never was the AI's).
 - The General page is `requireAdminPage("api-configs")`; the chat switch takes the same permission
   as AI writing. If the owner wants it Owner-only, that is a new permission key in
   `lib/auth/permissions.ts`; ask before adding one.
-- No migration in this slice (`site_settings` rows only; `handler` came in slice 03).
+- One migration, `20261217170000_support_chat_ai_testers.sql`, for the testing emails only: they
+  are personal data and `site_settings` is public (`handler` came in slice 03).
+  `scripts/check-chat-ai-testers-sql.sh` proves RLS is on and nothing is granted to anon or
+  authenticated.
+- An email containing `*` cannot match its own row through `escapeLikePattern`, so it goes to the
+  team without the recent-team-chat lookup.
