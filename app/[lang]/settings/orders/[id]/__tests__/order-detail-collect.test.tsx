@@ -163,6 +163,17 @@ describe("Order page: Fulfillment card on a Self-collect Order", () => {
     expect(buttons()).not.toContain("Mark as collected");
   });
 
+  it("offers Mark as collected on an undelivered partially refunded Order, and neither button once it was delivered", async () => {
+    await mount({ ...paidSelfCollect, order: { ...paidSelfCollect.order, status: "partially_refunded", delivered_at: null } });
+    expect(buttons()).toContain("Mark as collected");
+
+    act(() => root?.unmount());
+    host.remove();
+    await mount({ ...paidSelfCollect, order: { ...paidSelfCollect.order, status: "partially_refunded", delivered_at: "2026-12-16T03:00:00Z" } });
+    expect(buttons()).not.toContain("Mark as collected");
+    expect(buttons().some((b) => b.includes("Mark as shipped"))).toBe(false);
+  });
+
   for (const status of ["pending", "delivered", "cancelled"]) {
     it(`offers neither button on a ${status} Self-collect Order`, async () => {
       await mount({ ...paidSelfCollect, order: { ...paidSelfCollect.order, status } });

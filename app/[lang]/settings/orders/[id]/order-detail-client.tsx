@@ -1606,7 +1606,7 @@ export default function OrderDetailPage({
                             </Dialog>
                             ) : (
                                 <p className="text-sm text-muted-foreground">
-                                    {order.status === "delivered" ? "Collected by the customer." : "Nothing to hand over."}
+                                    {order.status === "delivered" || order.delivered_at ? "Collected by the customer." : "Nothing to hand over."}
                                 </p>
                             )}
                         </CardContent>

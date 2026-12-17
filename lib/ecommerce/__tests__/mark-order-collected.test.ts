@@ -27,15 +27,16 @@ const SELF_COLLECT = {
 };
 const COURIER = { recipient: "Mei Tan", line1: "5 Fernbrook Road", city: "Singapore", postal_code: "534999", country: "SG" };
 const TAKEN_AT = "2026-12-17T03:00:00.000Z";
+const DELIVERED_AT = "2026-12-16T03:00:00.000Z";
 
-function seed(status: string, opts: { address?: unknown; deductedAt?: string | null } = {}) {
+function seed(status: string, opts: { address?: unknown; deductedAt?: string | null; deliveredAt?: string | null } = {}) {
   f.resetDb({
     orders: [
       {
         id: ORDER,
         status,
         shipping_address: opts.address ?? SELF_COLLECT,
-        delivered_at: null,
+        delivered_at: opts.deliveredAt ?? null,
         needs_attention: false,
         inventory_deducted_at: opts.deductedAt === undefined ? TAKEN_AT : opts.deductedAt,
       },
@@ -72,6 +73,7 @@ describe("which fulfilment button an Order shows", () => {
       expect(fulfilmentAction({ status: "pending", shipping_address: address })).toBe("await_payment");
       expect(fulfilmentAction({ status: "payment_failed", shipping_address: address })).toBe("await_payment");
     }
+    expect(fulfilmentAction({ status: "partially_refunded", delivered_at: DELIVERED_AT, shipping_address: SELF_COLLECT })).toBeNull();
     for (const status of ["delivered", "cancelled", "refunded", "disputed"]) {
       expect(fulfilmentAction({ status, shipping_address: SELF_COLLECT })).toBeNull();
       expect(fulfilmentAction({ status, shipping_address: COURIER })).not.toBe("collect");
@@ -108,6 +110,36 @@ describe("markOrderCollected", () => {
     expect(res.ok).toBe(true);
     expect(order().status).toBe("delivered");
     expect(timeline()).toHaveLength(1);
+  });
+
+  it("keeps confirmed collectable even with an old delivered_at, as after a dropdown move back", () => {
+    expect(fulfilmentAction({ status: "confirmed", delivered_at: DELIVERED_AT, shipping_address: SELF_COLLECT })).toBe("collect");
+  });
+
+  it("refuses a partially refunded Order that was already delivered, and changes nothing", async () => {
+    seed("partially_refunded", { deliveredAt: DELIVERED_AT, deductedAt: null });
+    const res = await run();
+    expect(res).toMatchObject({ ok: false, status: 409 });
+    expect(order()).toMatchObject({ status: "partially_refunded", delivered_at: DELIVERED_AT });
+    expect(timeline()).toHaveLength(0);
+    expect(sales()).toHaveLength(0);
+  });
+
+  it("writes nothing when a partially refunded Order is delivered between the read and the update", async () => {
+    seed("partially_refunded", { deductedAt: null });
+    const racing = {
+      from(table: string) {
+        if (table === "orders" && !order().delivered_at && f.db.log.some((l) => l.table === "orders")) {
+          order().delivered_at = DELIVERED_AT;
+        }
+        return f.fakeAdmin.from(table);
+      },
+    };
+    const res = await markOrderCollected(racing as unknown as SupabaseClient, ORDER);
+    expect(res).toMatchObject({ ok: false, status: 409 });
+    expect(order().delivered_at).toBe(DELIVERED_AT);
+    expect(timeline()).toHaveLength(0);
+    expect(sales()).toHaveLength(0);
   });
 
   it("takes the stock when it was not taken at payment", async () => {
