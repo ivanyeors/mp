@@ -44,6 +44,7 @@ export interface MpConfigResponseListRow extends Record<string, unknown> {
   order_number: string | null;
   order: LinkedOrderSummary | null;
   reminders: PaymentReminderView | null;
+  has_payment_link: boolean;
   created_at: string;
   updated_at: string;
 }
@@ -153,6 +154,7 @@ export async function listMpConfigResponses(params: {
       order,
       order_number: order?.order_number ?? null,
       reminders,
+      has_payment_link: Boolean(r.order_id && linkByOrder.has(r.order_id as string)),
     };
   }) as MpConfigResponseListRow[];
 

@@ -54,3 +54,21 @@ export function staffGroupsOf(staff: ReadonlyArray<MeasuringStaff>): StaffGroup[
     .map(([key, g]) => ({ key, ...g }))
     .sort((a, b) => (a.label ?? a.profiles[0]!.name).localeCompare(b.label ?? b.profiles[0]!.name));
 }
+
+export type MeasuredByField = { editable: true } | { editable: false; text: string; note: string };
+
+export function measuredByField(row: MeasuredByRow, staff: ReadonlyArray<MeasuringStaff> | null): MeasuredByField {
+  if (!staff) {
+    const text =
+      row.measured_by_type === "by_user" ? "by user" : hasMeasuredBy(row) ? "A staff member" : "Nobody chosen";
+    return { editable: false, text, note: "The staff list did not load, so this cannot be changed here. Reload the page to try again." };
+  }
+  if (row.measured_by_type === "staff" && row.measured_by_staff_id && !staff.some((s) => s.id === row.measured_by_staff_id)) {
+    return {
+      editable: false,
+      text: "A staff profile that no longer exists",
+      note: "Kept as recorded, so it cannot be changed here.",
+    };
+  }
+  return { editable: true };
+}

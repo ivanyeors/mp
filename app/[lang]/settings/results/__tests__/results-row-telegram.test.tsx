@@ -103,15 +103,22 @@ const row = (n: number, extra: Record<string, unknown> = {}) => ({
 
 type Post = { id: string; isFinal?: boolean; measuredBy?: { type: string; staffId?: string } };
 let posts: Post[] = [];
+let holdSends = false;
+let heldSends: Array<() => void> = [];
+const okResponse = { ok: true, status: 200, json: async () => ({ ok: true, telegramStatus: "sent" }) };
 
 beforeEach(() => {
   posts = [];
+  holdSends = false;
+  heldSends = [];
   vi.stubGlobal(
     "fetch",
     vi.fn((url: string, init?: RequestInit) => {
       if (init?.method === "POST" && String(url) === "/api/mp-config/responses") {
-        posts.push(JSON.parse(String(init.body)) as Post);
-        return Promise.resolve({ ok: true, status: 200, json: async () => ({ ok: true, telegramStatus: "sent" }) });
+        const body = JSON.parse(String(init.body)) as Post;
+        posts.push(body);
+        if (holdSends && body.isFinal) return new Promise((resolve) => heldSends.push(() => resolve(okResponse)));
+        return Promise.resolve(okResponse);
       }
       return new Promise(() => {});
     }),
@@ -127,6 +134,8 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+const LOCATION = "00000000-0000-4000-8000-00000000c001";
+
 const mount = async (rows: unknown[], tab = "to_do") => {
   host = document.createElement("div");
   document.body.append(host);
@@ -135,7 +144,7 @@ const mount = async (rows: unknown[], tab = "to_do") => {
     root!.render(
       <ResultsPage
         initialData={{
-          responses: { ok: true, rows: rows as never, locations: [], count: rows.length, limit: 200, offset: 0 },
+          responses: { ok: true, rows: rows as never, locations: [{ id: LOCATION, name: "Mpillow Studio" }], count: rows.length, limit: 200, offset: 0 },
           staff: { ok: true, rows: [{ id: STAFF_ID, name: "Wei", memberId: "m1" }] },
         }}
       />,
@@ -260,5 +269,47 @@ describe("Send to Telegram from the Results list", () => {
     expect(host.querySelectorAll('tr [aria-label="Select row"]')).toHaveLength(1);
     await press(rowButton(anchor, "Send to Telegram"));
     expect(posts.map((p) => [p.id, p.isFinal])).toEqual([[anchor, true]]);
+  });
+
+  it("a second press while the asked-for sends are still going sends nothing more", async () => {
+    await mount([row(12), row(13)]);
+    await act(async () => (host.querySelector('[aria-label="Select all rows"]') as HTMLInputElement).click());
+    holdSends = true;
+    const bulkSend = () => outsideMenus("Send to Telegram").find((b) => !b.closest("tr"))!;
+    await press(bulkSend());
+    await pick("by_user");
+    await saveAndSend();
+    expect(posts.filter((p) => p.isFinal).map((p) => p.id)).toEqual([id(12)]);
+
+    expect(bulkSend().disabled).toBe(true);
+    expect(rowButton(id(13), "Send to Telegram")?.disabled).toBe(true);
+    for (const item of menuItems("Send to Telegram")) expect(item.disabled).toBe(true);
+    await act(async () => bulkSend().click());
+    await act(async () => rowButton(id(13), "Send to Telegram")!.click());
+
+    while (heldSends.length > 0) await act(async () => heldSends.shift()!());
+    const sends = posts.filter((p) => p.isFinal).map((p) => p.id);
+    expect(sends.sort()).toEqual([id(12), id(13)]);
+    expect(dialog()).toBeNull();
+  });
+});
+
+describe("bulk Set location", () => {
+  it("sets the Location on a Staff-device Result paid by Pay, and skips one done online", async () => {
+    const inStore = row(20, {
+      status: "awaiting_payment",
+      payment_intent_id: null,
+      authorized_amount: null,
+      order_id: "00000000-0000-4000-8000-00000000d001",
+      has_payment_link: true,
+      order: { status: "pending", paid_at: null, payment_link_sent_at: "2026-12-16T02:01:00Z", payment_link_expires_at: "2099-01-01T00:00:00Z" },
+    });
+    await mount([inStore, row(21, { status: "assigned" })], "waiting");
+    expect(host.querySelector("tbody")?.textContent).toContain("In store");
+    await act(async () => (host.querySelector('[aria-label="Select all rows"]') as HTMLInputElement).click());
+    const bar = [...host.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Set location")!.parentElement!.parentElement!;
+    await act(async () => (bar.querySelector(`[data-option="${LOCATION}"]`) as HTMLElement).click());
+    await act(async () => ([...bar.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Set location") as HTMLElement).click());
+    expect(posts.map((p) => [p.id, (p as { locationId?: string }).locationId])).toEqual([[id(20), LOCATION]]);
   });
 });

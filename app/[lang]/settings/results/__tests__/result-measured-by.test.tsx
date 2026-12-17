@@ -5,8 +5,9 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import "@/components/block-editor/__tests__/dom";
 
-import { MeasuredBySelect } from "@/components/results/measured-by-select";
-import { measuredByValue } from "@/lib/results/measured-by";
+import { MeasuredByField } from "@/components/results/measured-by-select";
+import type { MeasuringStaff } from "@/lib/results/measured-by";
+import { ResultMeasuredByCard } from "../[id]/result-measured-by-card";
 import { ResultMeasurementsCard } from "../[id]/result-measurements-card";
 import type { MeasurementData } from "../[id]/result-detail-client";
 
@@ -24,7 +25,7 @@ const DRAFT: MeasurementData = {
   neckLength: "",
 };
 
-const STAFF = [
+const STAFF: MeasuringStaff[] = [
   { id: "00000000-0000-4000-8000-00000000a001", name: "Wei", memberId: "m1" },
   { id: "00000000-0000-4000-8000-00000000a002", name: "Old hand", memberId: "m1", archivedAt: "2026-01-01T00:00:00Z" },
 ];
@@ -36,7 +37,27 @@ afterEach(() => {
   host.remove();
 });
 
-const mount = (row: { measured_by_type: string | null; measured_by_staff_id: string | null }, isFinal: boolean) => {
+type Row = { measured_by_type: string | null; measured_by_staff_id: string | null };
+
+const field = (row: Row, isFinal: boolean, staff: MeasuringStaff[] | null) => (
+  <MeasuredByField id="measured-by" row={row} staff={staff} disabled={isFinal} onChange={() => {}} />
+);
+
+const found = () => {
+  const label = [...host.querySelectorAll("label")].find((l) => l.textContent === "Measured by");
+  const trigger = host.querySelector<HTMLButtonElement>("button#measured-by");
+  return { label, trigger };
+};
+
+const render = (node: React.ReactNode) => {
+  host = document.createElement("div");
+  document.body.appendChild(host);
+  root = createRoot(host);
+  act(() => root.render(node));
+  return found();
+};
+
+const mount = (row: Row, isFinal: boolean, staff: MeasuringStaff[] | null = STAFF) => {
   host = document.createElement("div");
   document.body.appendChild(host);
   root = createRoot(host);
@@ -51,16 +72,12 @@ const mount = (row: { measured_by_type: string | null; measured_by_staff_id: str
         deleting={false}
         saving={false}
         onRefreshSuggestion={() => {}}
-        measuredBy={
-          <MeasuredBySelect id="measured-by" value={measuredByValue(row)} staff={STAFF} disabled={isFinal} onChange={() => {}} />
-        }
+        measuredBy={field(row, isFinal, staff)}
         measuredByLocked={isFinal}
       />,
     ),
   );
-  const label = [...host.querySelectorAll("label")].find((l) => l.textContent === "Measured by");
-  const trigger = host.querySelector<HTMLButtonElement>("#measured-by");
-  return { label, trigger };
+  return found();
 };
 
 describe("Measured by on the Result page", () => {
@@ -81,5 +98,28 @@ describe("Measured by on the Result page", () => {
   it("reads by user", () => {
     const { trigger } = mount({ measured_by_type: "by_user", measured_by_staff_id: null }, false);
     expect(trigger?.textContent).toContain("by user");
+  });
+
+  it("is on an Mbolster's Result page too, which has no Measurements card", () => {
+    const { label, trigger } = render(
+      <ResultMeasuredByCard locked={false}>{field({ measured_by_type: null, measured_by_staff_id: null }, false, STAFF)}</ResultMeasuredByCard>,
+    );
+    expect(label?.htmlFor).toBe("measured-by");
+    expect(trigger?.textContent).toContain("Who measured?");
+  });
+
+  it("shows the stored value read-only when the staff list did not load, rather than a select reading by user", () => {
+    const { trigger } = mount({ measured_by_type: "staff", measured_by_staff_id: STAFF[0]!.id }, false, null);
+    expect(trigger).toBeNull();
+    const shown = host.querySelector("#measured-by")?.textContent ?? "";
+    expect(shown).toContain("A staff member");
+    expect(shown).toContain("The staff list did not load");
+    expect(shown).not.toContain("by user");
+  });
+
+  it("shows the stored value read-only when the measurer's profile is gone", () => {
+    const { trigger } = mount({ measured_by_type: "staff", measured_by_staff_id: "00000000-0000-4000-8000-00000000dead" }, false);
+    expect(trigger).toBeNull();
+    expect(host.querySelector("#measured-by")?.textContent).toContain("A staff profile that no longer exists");
   });
 });

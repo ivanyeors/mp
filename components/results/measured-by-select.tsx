@@ -2,7 +2,13 @@
 
 import { Fragment } from "react";
 import { Select, SelectContent, SelectGroupLabel, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { staffGroupsOf, type MeasuringStaff } from "@/lib/results/measured-by";
+import {
+  measuredByField,
+  measuredByValue,
+  staffGroupsOf,
+  type MeasuredByRow,
+  type MeasuringStaff,
+} from "@/lib/results/measured-by";
 
 export function MeasuredBySelect({
   id,
@@ -55,5 +61,39 @@ export function MeasuredBySelect({
         ) : null}
       </SelectContent>
     </Select>
+  );
+}
+
+export function MeasuredByField({
+  id,
+  row,
+  staff,
+  disabled,
+  onChange,
+}: {
+  id: string;
+  row: MeasuredByRow;
+  staff: ReadonlyArray<MeasuringStaff> | null;
+  disabled?: boolean;
+  onChange: (value: string) => void;
+}) {
+  const field = measuredByField(row, staff);
+  if (!field.editable) {
+    return (
+      <div id={id} className="space-y-1">
+        <div className="text-sm">{field.text}</div>
+        <p className="text-xs text-muted-foreground">{field.note}</p>
+      </div>
+    );
+  }
+  return (
+    <MeasuredBySelect
+      id={id}
+      value={measuredByValue(row)}
+      staff={staff ?? []}
+      disabled={disabled}
+      onChange={onChange}
+      className="w-full"
+    />
   );
 }

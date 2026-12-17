@@ -2,8 +2,14 @@
 // fixtures do not show. Ids carry an `e4` segment so they meet no other
 // fixture. All made up.
 //
-// To do:    a held build nobody has said who measured (Nora Chua), so Send to
-//           Telegram asks "Who measured?".
+// Submitted Results are is_final (submitResult writes it), so their Send to
+// Telegram reads "Sent to group".
+// To do:    a held build (Nora Chua), already sent.
+// Dropped:  a measurement Staff took in store and never sent, with nobody
+//           chosen as Measured by (Ivy Tan, the newest row), so Send to
+//           Telegram in its row menu asks "Who measured?". This is the real
+//           path: a Staff-device draft whose Staff member has no acting
+//           profile gets no measured_by.
 // Waiting:  an Assist link build with one reminder sent and the next in 2 days
 //           (Farah Aziz); a hold ending within the day after its last-day
 //           reminder (Daniel Ong); an assigned build with no email, so no
@@ -16,7 +22,7 @@ export default function resultsRow({ now }) {
   const result = (n, name, row) => ({
     id: id(100 + n),
     data: { name, gender: "male", ageGroup: "45-54", shoulderLength: "46" },
-    is_final: false,
+    is_final: true,
     source: "online_purchase",
     product_type: "pillow",
     suggested_size: "L",
@@ -35,7 +41,21 @@ export default function resultsRow({ now }) {
   return {
     tables: {
       mp_config_responses: [
-        result(1, "Nora Chua", { status: "held", measured_by_type: null, created_at: at(26), updated_at: at(26) }),
+        result(1, "Nora Chua", { status: "held", created_at: at(26), updated_at: at(26) }),
+        result(5, "Ivy Tan", {
+          status: null,
+          source: null,
+          is_final: false,
+          measured_by_type: null,
+          payment_intent_id: null,
+          authorized_amount: null,
+          suggested_size: null,
+          suggested_tier: null,
+          customer_email: null,
+          location_id: "00000000-0000-4000-8000-0000000a0006",
+          created_at: at(0.5),
+          updated_at: at(0.2),
+        }),
         result(2, "Farah Aziz", {
           status: "assigned",
           source: "staff_assisted",

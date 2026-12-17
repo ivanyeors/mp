@@ -73,7 +73,6 @@ import {
   type QueueEntry,
 } from "@/lib/results/queue-pairs";
 import { entryArchiveRefusal, isArchivedEntry } from "@/lib/results/archive";
-import { isOnlineResult } from "@/lib/results/draft-progress";
 import { getLocaleFromPathname, withLocale } from "@/lib/i18n/routing";
 import { DEFAULT_LOCALE } from "@/lib/i18n/locales";
 import { InfoTip } from "@/components/ui/info-tip";
@@ -147,6 +146,7 @@ type MpConfigResponseRow = {
   assigned_at?: string | null;
   card_authorized_at?: string | null;
   reminders?: PaymentReminderView | null;
+  has_payment_link?: boolean | null;
 };
 
 type StaffRow = {
@@ -188,7 +188,7 @@ const TONE_CLASS: Record<Tone, string> = {
   urgent: "font-medium text-red-700",
 };
 
-const AMOUNT_KIND_LABEL = { paid: "Paid", quoted: "Quoted", held: "Held" } as const;
+const AMOUNT_KIND_LABEL = { paid: "Paid", quoted: "Quoted", held: "Held", refunded: "Refunded", cancelled: "Cancelled" } as const;
 
 function buildSpec(row: MpConfigResponseRow): string | null {
   if (row.product_type === "bolster") {
@@ -271,6 +271,8 @@ export default function ResultsPage({
   const [askMeasuredBy, setAskMeasuredBy] = useState<AskMeasuredBy | null>(null);
   const [askedValue, setAskedValue] = useState("");
   const [askBusy, setAskBusy] = useState(false);
+  const [telegramBusy, setTelegramBusy] = useState(false);
+  const sendLoop = useRef(false);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [bulkLocation, setBulkLocation] = useState<string>("none");
   const [bulkBusy, setBulkBusy] = useState(false);
@@ -539,20 +541,30 @@ export default function ResultsPage({
         toast.info(targets.length === 1 ? "Already sent to the group." : "All of these were already sent to the group.");
         return;
       }
+      if (sendLoop.current) return;
       const missing = unsent.filter((r) => !hasMeasuredBy(r));
       if (missing.length > 0) {
         setAskedValue("");
         setAskMeasuredBy({ targets: unsent, missing: new Set(missing.map((r) => r.id)) });
         return;
       }
-      for (const row of unsent) await sendToTelegram(row);
+      sendLoop.current = true;
+      setTelegramBusy(true);
+      try {
+        for (const row of unsent) await sendToTelegram(row);
+      } finally {
+        sendLoop.current = false;
+        setTelegramBusy(false);
+      }
     },
     [sendToTelegram],
   );
 
   const confirmMeasuredBy = useCallback(async () => {
     const measuredBy = parseMeasuredBy(askedValue);
-    if (!askMeasuredBy || !measuredBy) return;
+    if (!askMeasuredBy || !measuredBy || sendLoop.current) return;
+    sendLoop.current = true;
+    setTelegramBusy(true);
     setAskBusy(true);
     try {
       const ready: MpConfigResponseRow[] = [];
@@ -563,6 +575,8 @@ export default function ResultsPage({
       setAskMeasuredBy(null);
       for (const row of ready) await sendToTelegram(row);
     } finally {
+      sendLoop.current = false;
+      setTelegramBusy(false);
       setAskBusy(false);
     }
   }, [askMeasuredBy, askedValue, saveMeasuredBy, sendToTelegram]);
@@ -629,7 +643,7 @@ export default function ResultsPage({
   const bulkSetLocation = useCallback(async () => {
     setBulkBusy(true);
     try {
-      const settable = selectedRows.filter((row) => !isOnlineResult(row));
+      const settable = selectedRows.filter((row) => rowChannel(row) !== "Online");
       for (const row of settable) await updateLocation(row, bulkLocation);
       const skipped = selectedRows.length - settable.length;
       toast.success(
@@ -753,7 +767,7 @@ export default function ResultsPage({
           </DropdownMenuItem>
           {withTelegram ? (
             <DropdownMenuItem
-              disabled={row.is_final || Boolean(sending[row.id])}
+              disabled={row.is_final || Boolean(sending[row.id]) || telegramBusy}
               onSelect={() => void pressSend([row])}
             >
               <Send className="h-4 w-4" />
@@ -851,7 +865,7 @@ export default function ResultsPage({
       size="sm"
       variant="outline"
       className="px-3"
-      disabled={row.is_final || Boolean(sending[row.id])}
+      disabled={row.is_final || Boolean(sending[row.id]) || telegramBusy}
       onClick={(e) => {
         e.stopPropagation();
         void pressSend([row]);
@@ -869,7 +883,7 @@ export default function ResultsPage({
           <Link
             href={to(`/settings/orders/${member.row.order_id}`)}
             onClick={(e) => e.stopPropagation()}
-            className="text-primary hover:underline"
+            className={`hover:underline ${status.tone === "urgent" ? "text-red-700" : "text-primary"}`}
           >
             {status.text}
           </Link>
@@ -926,7 +940,7 @@ export default function ResultsPage({
   };
 
   const amountCell = (entry: ResultsEntry) => {
-    const amount = rowAmount(entryMembers(entry).map((m) => m.row));
+    const amount = rowAmount(entryMembers(entry).map(memberInput));
     if (!amount) return <span className="text-xs text-muted-foreground">—</span>;
     return (
       <div className="flex flex-col items-end">
@@ -1089,7 +1103,7 @@ export default function ResultsPage({
                 <SelectItem value="all">All sources</SelectItem>
                 <SelectItem value="online_purchase">Purchase</SelectItem>
                 <SelectItem value="online_customization">Online</SelectItem>
-                <SelectItem value="staff_assisted">Assisted</SelectItem>
+                <SelectItem value="staff_assisted">Assist link</SelectItem>
                 <SelectItem value="manual">In-store</SelectItem>
               </SelectContent>
             </Select>
@@ -1149,7 +1163,7 @@ export default function ResultsPage({
                   size="sm"
                   variant="secondary"
                   className={pageActionClassName}
-                  disabled={bulkBusy}
+                  disabled={bulkBusy || telegramBusy}
                   onClick={() => void bulkSetLocation()}
                 >
                   Set location
@@ -1158,7 +1172,7 @@ export default function ResultsPage({
                   size="sm"
                   variant="secondary"
                   className={pageActionClassName}
-                  disabled={bulkBusy}
+                  disabled={bulkBusy || telegramBusy}
                   onClick={() => void bulkSend()}
                 >
                   Send to Telegram
@@ -1167,7 +1181,7 @@ export default function ResultsPage({
                   size="sm"
                   variant="secondary"
                   className={pageActionClassName}
-                  disabled={bulkBusy}
+                  disabled={bulkBusy || telegramBusy}
                   onClick={exportCsv}
                 >
                   Export CSV
@@ -1176,7 +1190,7 @@ export default function ResultsPage({
                   size="sm"
                   variant="secondary"
                   className={pageActionClassName}
-                  disabled={bulkBusy}
+                  disabled={bulkBusy || telegramBusy}
                   onClick={() => void bulkArchive(tab !== "archived")}
                 >
                   {tab === "archived" ? "Unarchive" : "Archive"}
@@ -1185,7 +1199,7 @@ export default function ResultsPage({
                   size="sm"
                   variant="destructive"
                   className={pageActionClassName}
-                  disabled={bulkBusy || deletableEntries.length === 0}
+                  disabled={bulkBusy || telegramBusy || deletableEntries.length === 0}
                   onClick={() => {
                     setDeleteTarget(null);
                     setDeleteDialogOpen(true);

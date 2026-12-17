@@ -133,4 +133,25 @@ describe("listMpConfigResponses tells Pay from Pay in-store", () => {
     expect(tab("r-pay")).toBe("waiting");
     expect(tab("r-store")).toBe("to_do");
   });
+
+  it("marks a Result whose Order carries a Payment link, so a paid Staff-device Result still reads In store", async () => {
+    h.failing = null;
+    h.tables = {
+      mp_config_responses: [
+        { ...result("r-instore", "o-instore"), status: "captured", source: "online_purchase" },
+        { ...result("r-online", "o-online"), status: "captured", source: "online_purchase", payment_intent_id: "pi_1" },
+      ],
+      orders: [{ ...order("o-instore"), status: "delivered", paid_at: "2026-12-17T07:00:00Z" }, { ...order("o-online"), status: "confirmed", paid_at: "2026-12-17T07:00:00Z" }],
+      order_payment_links: [{ order_id: "o-instore", last_sent_at: "2026-12-17T06:01:00Z", expires_at: "2099-01-01T00:00:00Z" }],
+    };
+    const { rowChannel } = await import("@/lib/results/queue-row");
+    const res = await listMpConfigResponses();
+    expect(res.status).toBe(200);
+    if (res.status !== 200) return;
+    const byId = new Map(res.body.rows.map((r) => [r.id, r]));
+    expect(byId.get("r-instore")?.has_payment_link).toBe(true);
+    expect(byId.get("r-online")?.has_payment_link).toBe(false);
+    expect(rowChannel(byId.get("r-instore") as never)).toBe("In store");
+    expect(rowChannel(byId.get("r-online") as never)).toBe("Online");
+  });
 });

@@ -26,6 +26,7 @@ const staged = (facts: Partial<QueueRowFacts>): QueueRowInput => {
     created_at: ago(2 * DAY),
     order_id: null,
     authorized_amount: 320,
+    customer_email: "c@example.com",
     order: null,
     ...facts,
   };
@@ -82,7 +83,7 @@ describe("a row's status text and action, per tab", () => {
   it("To do: a Pay in-store Order waiting for Mark as paid opens the Order", () => {
     const input = staged({
       status: "awaiting_payment",
-      source: "manual",
+      source: "online_purchase",
       payment_intent_id: null,
       authorized_amount: null,
       order_id: "o1",
@@ -149,7 +150,7 @@ describe("a row's status text and action, per tab", () => {
   it("Waiting on customer: a live Payment link counts down to its end and opens the Order", () => {
     const input = staged({
       status: "awaiting_payment",
-      source: "manual",
+      source: "online_purchase",
       payment_intent_id: null,
       authorized_amount: null,
       order_id: "o1",
@@ -199,7 +200,7 @@ describe("a row's status text and action, per tab", () => {
     expect(view(staged({ status: "declined" }))).toMatchObject({ bucket: "dropped", text: "Declined", tone: "muted", action: "open" });
     expect(view(staged({ status: "expired" })).text).toBe("Hold expired");
     expect(view(staged({ payment_intent_id: null })).text).toBe("Left at the card step");
-    expect(view(staged({ source: "manual", payment_intent_id: null, authorized_amount: null })).text).toBe("Saved, not bought");
+    expect(view(staged({ source: null, payment_intent_id: null, authorized_amount: null })).text).toBe("Saved, not bought");
     expect(view(staged({ status: null, source: null, payment_intent_id: null, authorized_amount: null, data: {} })).text).toMatch(
       /^Stopped at |^Saw their recommendation$/,
     );
@@ -222,25 +223,80 @@ describe("reminder text", () => {
   });
 });
 
-describe("channel and amount", () => {
-  it("reads Online, Assist link or In store", () => {
-    expect(rowChannel({ source: "online_purchase" })).toBe("Online");
-    expect(rowChannel({ source: "staff_assisted" })).toBe("Assist link");
-    expect(rowChannel({ source: "manual" })).toBe("In store");
+describe("channel", () => {
+  it("reads Online for a customer's own customisation and Assist link for an Assist link one", () => {
+    expect(rowChannel(staged({}))).toBe("Online");
+    expect(rowChannel(staged({ status: "captured", order_id: "o1", has_payment_link: false }))).toBe("Online");
+    expect(rowChannel(staged({ source: "staff_assisted", payment_intent_id: null }))).toBe("Assist link");
+    expect(rowChannel(staged({ source: "staff_assisted", status: "awaiting_payment", order_id: "o1" }))).toBe("Assist link");
   });
 
-  it("is the Order total once there is an Order, else the held amount of both builds of a pair", () => {
-    const base = { created_at: ago(DAY) };
+  it("reads In store for a Staff-device Result, which submit writes as online_purchase with no hold", () => {
+    const staffDevice = { source: "online_purchase", payment_intent_id: null, authorized_amount: null };
+    expect(rowChannel(staged({ ...staffDevice, status: "awaiting_payment", order_id: "o1", has_payment_link: true }))).toBe("In store");
+    expect(rowChannel(staged({ ...staffDevice, status: "captured", order_id: "o1", has_payment_link: true }))).toBe("In store");
+    expect(rowChannel(staged({ ...staffDevice, status: "held", order_id: null, assigned_at: ago(5 * DAY) }))).toBe("In store");
+  });
+
+  it("reads In store for a Staff measurement that never went online", () => {
+    expect(rowChannel(staged({ source: null, payment_intent_id: null, authorized_amount: null }))).toBe("In store");
+  });
+});
+
+describe("amount", () => {
+  const order = (over: Partial<NonNullable<QueueRowFacts["order"]>>) => ({
+    status: "confirmed",
+    paid_at: ago(DAY),
+    total: 410,
+    currency: "SGD",
+    ...over,
+  });
+
+  it("is the Order total, Paid, once the Order is paid", () => {
+    expect(rowAmount([staged({ status: "captured", order_id: "o1", order: order({}) })], NOW)).toEqual({
+      amount: 410,
+      currency: "SGD",
+      kind: "paid",
+    });
+  });
+
+  it("reads Refunded or Cancelled, not Paid, when the paid Order was refunded or cancelled, and the status line is red", () => {
+    const refunded = staged({ status: "captured", order_id: "o1", order: order({ status: "refunded", order_number: "MP-9" }) });
+    expect(rowAmount([refunded], NOW)?.kind).toBe("refunded");
+    expect(rowStatus(refunded, NOW)).toMatchObject({ text: "Order MP-9 · Refunded", tone: "urgent" });
+    const cancelled = staged({ status: "captured", order_id: "o1", order: order({ status: "cancelled", order_number: "MP-9" }) });
+    expect(rowAmount([cancelled], NOW)?.kind).toBe("cancelled");
+    expect(rowStatus(cancelled, NOW).tone).toBe("urgent");
+    expect(rowStatus(staged({ status: "captured", order_id: "o1", order: order({ status: "shipped" }) }), NOW).tone).toBe("plain");
+  });
+
+  it("adds both builds of a pair, held", () => {
     expect(
-      rowAmount([{ ...base, order_id: "o1", order: { status: "confirmed", paid_at: ago(DAY), total: 410, currency: "SGD" } }]),
-    ).toEqual({ amount: 410, currency: "SGD", kind: "paid" });
-    expect(
-      rowAmount([
-        { ...base, payment_intent_id: "pi_1", authorized_amount: 320, currency: "SGD" },
-        { ...base, payment_intent_id: "pi_1", authorized_amount: "90", currency: "SGD" },
-      ]),
+      rowAmount([staged({ authorized_amount: 320, currency: "SGD" }), staged({ authorized_amount: "90", currency: "SGD" })], NOW),
     ).toEqual({ amount: 410, currency: "SGD", kind: "held" });
-    expect(rowAmount([{ ...base, payment_intent_id: null, authorized_amount: 320 }])?.kind).toBe("quoted");
-    expect(rowAmount([{ ...base }])).toBeNull();
+  });
+
+  it("adds a half-assigned pair: the Mpillow's quote and the Mbolster's held amount", () => {
+    const mpillow = staged({ status: "assigned", final_amount: 300, authorized_amount: 320, currency: "SGD" });
+    const mbolster = staged({ status: "held", final_amount: null, authorized_amount: 90, currency: "SGD" });
+    expect(rowAmount([mpillow, mbolster], NOW)).toEqual({ amount: 390, currency: "SGD", kind: "quoted" });
+  });
+
+  it("never reads Held on a Dropped row, even one still carrying its payment intent", () => {
+    for (const status of ["declined", "expired", "cancelled"]) {
+      expect(rowAmount([staged({ status, authorized_amount: 320 })], NOW)?.kind).toBe("quoted");
+    }
+    expect(rowAmount([staged({ payment_intent_id: null, authorized_amount: 320 })], NOW)?.kind).toBe("quoted");
+  });
+
+  it("is none when nothing was priced", () => {
+    expect(rowAmount([staged({ authorized_amount: null })], NOW)).toBeNull();
+  });
+});
+
+describe("Waiting on customer with no email", () => {
+  it("opens the Result, where the link can be copied, instead of a disabled Request payment", () => {
+    expect(view(staged({ status: "assigned", customer_email: null }))).toMatchObject({ bucket: "waiting", action: "open" });
+    expect(view(staged({ status: "assigned", customer_email: "a@example.com" })).action).toBe("request_payment");
   });
 });

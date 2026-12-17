@@ -4,11 +4,11 @@ import { authExpiresAt } from "@/lib/sla-reminders";
 import type { OrderStatus } from "@/lib/types/ecommerce";
 import { dropReason } from "./drop-reason";
 import { holdClockStart } from "./hold-clock";
-import { pairAuthorized } from "./paired-build";
 import { resultSourceKey } from "./draft-progress";
 import {
   bucketFor,
   STUCK_REASON_LABELS,
+  unpaidOrderReopened,
   unpaidOrderWait,
   UNPAID_ORDER_NOTE,
   type BucketOrder,
@@ -39,6 +39,7 @@ export type QueueRowFacts = {
   currency?: string | null;
   order?: QueueRowOrder | null;
   reminders?: PaymentReminderView | null;
+  has_payment_link?: boolean | null;
 };
 
 export type QueueRowInput = QueueRowFacts & { stage: ResultStage; stuckReason: StuckReason | null };
@@ -60,6 +61,8 @@ export const ROW_ACTION_LABELS: Record<RowActionKind, string> = {
   request_payment: "Request payment",
   open: "Open",
 };
+
+const ORDER_ENDED = new Set(["refunded", "cancelled"]);
 
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
@@ -141,7 +144,8 @@ export function rowStatus(input: QueueRowInput, now: Date = new Date()): RowStat
     const attention = input.order?.needs_attention
       ? { text: STUCK_REASON_LABELS.needs_attention, tone: "urgent" as const }
       : null;
-    return status(orderLineText(input.order), "plain", attention, Boolean(input.order_id && input.order));
+    const ended = ORDER_ENDED.has(input.order?.status ?? "");
+    return status(orderLineText(input.order), ended ? "urgent" : "plain", attention, Boolean(input.order_id && input.order));
   }
   if (bucket === "dropped") {
     return status(dropReason(input)?.label ?? "Not paid", "muted");
@@ -174,35 +178,59 @@ export function rowAction(input: QueueRowInput, now: Date = new Date()): RowActi
     if (input.stage === "needs_assign") return "assign_build";
     return input.order_id ? "open_order" : "open";
   }
-  return input.status === "assigned" ? "request_payment" : "open";
+  return input.status === "assigned" && input.customer_email ? "request_payment" : "open";
 }
 
 export type Channel = "Online" | "Assist link" | "In store";
 
-export function rowChannel(row: Pick<QueueRowFacts, "source" | "status" | "data">): Channel {
+type ChannelFacts = Pick<
+  QueueRowFacts,
+  "source" | "status" | "data" | "order_id" | "payment_intent_id" | "assigned_at" | "has_payment_link"
+>;
+
+export function paidOnStaffDevice(row: ChannelFacts): boolean {
+  if (row.status === "awaiting_payment") return true;
+  if (Boolean(row.order_id) && Boolean(row.has_payment_link)) return true;
+  return unpaidOrderReopened({
+    stage: "measurement_only",
+    status: row.status ?? null,
+    order_id: row.order_id ?? null,
+    payment_intent_id: row.payment_intent_id ?? null,
+    assigned_at: row.assigned_at ?? null,
+  });
+}
+
+export function rowChannel(row: ChannelFacts): Channel {
   const source = resultSourceKey(row);
   if (source === "staff_assisted") return "Assist link";
+  if (paidOnStaffDevice(row)) return "In store";
   if (source === "online_purchase" || source === "online_customization") return "Online";
   return "In store";
 }
 
-export type RowAmount = { amount: number; currency: string | null; kind: "paid" | "quoted" | "held" };
+export type RowAmount = {
+  amount: number;
+  currency: string | null;
+  kind: "paid" | "quoted" | "held" | "refunded" | "cancelled";
+};
 
 const num = (v: number | string | null | undefined): number | null =>
   v == null || v === "" || !Number.isFinite(Number(v)) ? null : Number(v);
 
-export function rowAmount(members: ReadonlyArray<QueueRowFacts>): RowAmount | null {
+export function rowAmount(members: ReadonlyArray<QueueRowInput>, now: Date = new Date()): RowAmount | null {
   const lead = members[0];
   if (!lead) return null;
+  const currency = lead.order?.currency ?? lead.currency ?? null;
   const orderTotal = num(lead.order?.total);
   if (lead.order_id && orderTotal != null) {
-    return { amount: orderTotal, currency: lead.order?.currency ?? lead.currency ?? null, kind: lead.order?.paid_at ? "paid" : "quoted" };
+    const orderStatus = lead.order?.status ?? "";
+    const kind = orderStatus === "refunded" ? "refunded" : orderStatus === "cancelled" ? "cancelled" : lead.order?.paid_at ? "paid" : "quoted";
+    return { amount: orderTotal, currency, kind };
   }
-  const quoted = members.map((m) => num(m.final_amount)).filter((v): v is number => v != null);
-  if (quoted.length > 0) {
-    return { amount: Math.round(quoted.reduce((a, b) => a + b, 0) * 100) / 100, currency: lead.currency ?? null, kind: "quoted" };
-  }
-  const held = pairAuthorized(members);
-  if (held == null) return null;
-  return { amount: held, currency: lead.currency ?? null, kind: lead.payment_intent_id ? "held" : "quoted" };
+  const each = members.map((m) => num(m.final_amount) ?? num(m.authorized_amount));
+  if (each.every((v) => v == null)) return null;
+  const amount = Math.round(each.reduce<number>((a, v) => a + (v ?? 0), 0) * 100) / 100;
+  const quoted = members.some((m) => num(m.final_amount) != null);
+  const held = !quoted && Boolean(lead.payment_intent_id) && rowBucket(lead, now) !== "dropped";
+  return { amount, currency: lead.currency ?? null, kind: held ? "held" : "quoted" };
 }
