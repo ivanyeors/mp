@@ -31,6 +31,8 @@ import {
   DATE,
   GradientButton,
   HistoryPanel,
+  JoinBanner,
+  joinBannerIndex,
   MessageBubble,
   NAVY_GLOW,
   NAVY_GRADIENT,
@@ -126,7 +128,7 @@ export default function SupportChatWindow({ state }: { state: SupportChatState }
         <motion.section
           key="window"
           ref={panelRef}
-          aria-label="Your chat with the mpillow team"
+          aria-label="Your chat with mpillow"
           data-typography-scope="app"
           initial={reduceMotion ? false : offscreen}
           animate={{ opacity: 1, x: 0, y: 0 }}
@@ -328,6 +330,7 @@ function Session({
   const creating = !chat.id;
   const open = chat.status === "open";
   const firstCustomer = active.messages.findIndex((m) => m.sender === "customer");
+  const joinAt = joinBannerIndex(active.messages);
 
   const tail = `${active.messages.length}:${active.awaitingCode}:${chat.id}:${chat.status}`;
   useEffect(() => {
@@ -426,6 +429,7 @@ function Session({
                   transition={{ duration: 0.25, ease: EASE }}
                   className="space-y-4"
                 >
+                  {i === joinAt ? <JoinBanner name={m.staffName} /> : null}
                   <MessageBubble message={m} showMeta={!next || next.sender !== m.sender} onRetry={controller.retry} />
                   {i === firstCustomer && !creating ? (
                     active.delivered || active.messages.length > 1 ? (

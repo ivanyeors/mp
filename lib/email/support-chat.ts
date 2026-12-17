@@ -50,7 +50,7 @@ export async function sendChatCodeEmail(email: string, code: string, minutes?: n
 export type TranscriptReason = "ended" | "left" | "staff_reply";
 
 export interface TranscriptMessage {
-  sender: "customer" | "staff";
+  sender: "customer" | "staff" | "ai";
   body: string;
   staffName?: string | null;
   createdAt: string;
@@ -86,7 +86,9 @@ function when(iso: string): string {
 }
 
 function speaker(m: TranscriptMessage): string {
-  return m.sender === "customer" ? "You" : `${m.staffName?.trim() || "mpillow"} (mpillow team)`;
+  if (m.sender === "customer") return "You";
+  if (m.sender === "ai") return "AI assistant (mpillow)";
+  return `${m.staffName?.trim() || "mpillow"} (mpillow team)`;
 }
 
 const OPENING: Record<TranscriptReason, string> = {

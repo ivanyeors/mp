@@ -34,6 +34,10 @@ export function renderChatFollowUp(chat: ChatNoticeSubject, body: string): strin
   return `💬 #${chatRef(chat.id)} · ${chat.name?.trim() || "Visitor"}\n${body.trim()}`;
 }
 
+export function renderAiReply(chat: ChatNoticeSubject, body: string): string {
+  return `🤖 #${chatRef(chat.id)} · AI assistant\n${body.trim()}`;
+}
+
 export function renderChatEndedNote(chat: ChatNoticeSubject, emailed: boolean): string {
   const ref = `#${chatRef(chat.id)}`;
   if (emailed) return `✅ ${ref}: the customer ended the chat. The transcript went to ${chat.email}.`;

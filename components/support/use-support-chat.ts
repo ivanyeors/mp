@@ -69,7 +69,7 @@ export class ChatRequestError extends Error {
 type Started = { chat: ChatView; token: string; messages: ChatMessageView[]; delivered: boolean };
 
 function placeholderChat(signedIn: boolean, createdAt: string): ChatView {
-  return { id: "", ref: "", status: "open", name: null, email: "", hasAccount: signedIn, createdAt, endedAt: null };
+  return { id: "", ref: "", status: "open", name: null, email: "", hasAccount: signedIn, createdAt, endedAt: null, handler: "team" };
 }
 
 async function call<T>(url: string, init: RequestInit & { token?: string | null } = {}): Promise<T> {

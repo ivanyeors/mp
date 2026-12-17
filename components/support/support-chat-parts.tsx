@@ -2,8 +2,8 @@
 
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { motion } from "motion/react";
-import { ArrowUp, ChevronRight, History, Loader2, Plus, RotateCcw, Sparkles, X } from "lucide-react";
-import type { ChatSummary } from "@/lib/support/chat";
+import { ArrowUp, Bot, ChevronRight, History, Loader2, Plus, RotateCcw, Sparkles, X } from "lucide-react";
+import type { ChatMessageView, ChatSummary } from "@/lib/support/chat";
 import { LOGO_SRC } from "@/lib/brand-logo";
 import { cn } from "@/lib/utils";
 import type { ActiveChat, PendingMessage } from "./use-support-chat";
@@ -27,7 +27,17 @@ export function chatStatusLine(active: ActiveChat): string {
   if (active.chat.status === "ended") return `Chat #${active.chat.ref} · ended`;
   const last = active.messages.at(-1);
   if (last?.sender === "staff") return `${last.staffName?.trim() || "The team"} replied · Chat #${active.chat.ref}`;
+  if (last?.sender === "ai") return `AI assistant replied · Chat #${active.chat.ref}`;
   return `Sent · we usually reply within a few hours`;
+}
+
+export function countReplies(messages: Pick<ChatMessageView, "sender">[]): number {
+  return messages.filter((m) => m.sender !== "customer").length;
+}
+
+export function joinBannerIndex(messages: Pick<ChatMessageView, "sender">[]): number {
+  const firstStaff = messages.findIndex((m) => m.sender === "staff");
+  return firstStaff > 0 && messages.slice(0, firstStaff).some((m) => m.sender === "ai") ? firstStaff : -1;
 }
 
 export function Aurora() {
@@ -80,6 +90,25 @@ function StaffAvatar({ name }: { name: string }) {
   );
 }
 
+function AiAvatar() {
+  return (
+    <span
+      className="mt-5 inline-flex size-8 shrink-0 items-center justify-center rounded-full border border-[#cfe3ff] bg-white text-[#1f74e0] dark:border-white/10 dark:bg-[#0b2550] dark:text-[#7cc2ff]"
+      aria-hidden="true"
+    >
+      <Bot className="size-4" />
+    </span>
+  );
+}
+
+export function JoinBanner({ name }: { name: string | null }) {
+  return (
+    <p role="status" aria-live="polite" className="text-center text-xs font-medium text-slate-500 dark:text-slate-400">
+      {`${name?.trim() || "Someone"} from the mpillow team joined`}
+    </p>
+  );
+}
+
 export function AssistantNote({ children, className }: { children: ReactNode; className?: string }) {
   return (
     <div className={cn("flex items-start gap-2.5", className)}>
@@ -100,14 +129,15 @@ export function MessageBubble({
   showMeta: boolean;
   onRetry?: (id: string) => void;
 }) {
-  if (message.sender === "staff") {
-    const name = message.staffName?.trim() || "mpillow";
+  if (message.sender === "staff" || message.sender === "ai") {
+    const ai = message.sender === "ai";
+    const name = ai ? "AI assistant" : message.staffName?.trim() || "mpillow";
     return (
       <div className="flex items-start gap-2.5">
-        <StaffAvatar name={name} />
+        {ai ? <AiAvatar /> : <StaffAvatar name={name} />}
         <div className="min-w-0 max-w-[80%]">
           <p className="mb-1 pl-1 text-xs font-medium text-slate-500 dark:text-slate-400">
-            {name} <span className="text-slate-400 dark:text-slate-500">· mpillow team</span>
+            {name} <span className="text-slate-400 dark:text-slate-500">{ai ? "· mpillow" : "· mpillow team"}</span>
           </p>
           <div className="whitespace-pre-wrap break-words rounded-2xl rounded-tl-md border border-slate-200/80 bg-white px-4 py-2.5 text-[15px] leading-relaxed text-slate-800 shadow-[0_6px_20px_-14px_rgba(0,23,54,0.45)] dark:border-white/10 dark:bg-white/[0.06] dark:text-slate-100">
             {message.body}

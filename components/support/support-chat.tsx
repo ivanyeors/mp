@@ -8,7 +8,7 @@ import { Launcher } from "./support-chat-launcher";
 import { Aurora, BrandAvatar, chatStatusLine, GradientButton, HistoryPanel, NAVY_GLOW, NAVY_GRADIENT } from "./support-chat-parts";
 import type { ChatView, SupportChatState } from "./support-chat-engine";
 import { enableSupportChat, useSupportChatState } from "./support-chat-root";
-import type { ActiveChat } from "./use-support-chat";
+import type { ActiveChat, PendingMessage } from "./use-support-chat";
 
 export function SupportChat() {
   const state = useSupportChatState();
@@ -105,6 +105,12 @@ function Ready({ state }: { state: SupportChatState }) {
   );
 }
 
+function lastSpeaker(m: PendingMessage): string {
+  if (m.sender === "staff") return `${m.staffName?.trim() || "mpillow"}: `;
+  if (m.sender === "ai") return "AI assistant: ";
+  return "You: ";
+}
+
 const WHERE_IT_IS: Record<ChatView, string> = {
   open: "It's open beside the page.",
   minimised: "It's in the corner of every page you visit.",
@@ -140,7 +146,7 @@ function Ongoing({
       {last ? (
         <p className="mt-3 line-clamp-2 rounded-2xl border border-white/15 bg-white/[0.07] px-4 py-3 text-[15px] leading-relaxed text-[#e2f1ff] backdrop-blur">
           <span className="font-medium text-white">
-            {last.sender === "staff" ? `${last.staffName?.trim() || "mpillow"}: ` : "You: "}
+            {lastSpeaker(last)}
           </span>
           {last.body}
         </p>

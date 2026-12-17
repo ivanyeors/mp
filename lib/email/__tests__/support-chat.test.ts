@@ -102,6 +102,20 @@ describe("renderChatTranscriptEmail", () => {
     expect(withAccount.html).toContain("Open your chat");
   });
 
+  it("names an AI reply AI assistant (mpillow), never the team, in both parts", () => {
+    const aiBody = "Most people choose Mpillow Premium.";
+    const { text, html } = renderChatTranscriptEmail({
+      ...TRANSCRIPT,
+      messages: [TRANSCRIPT.messages[0], { sender: "ai", body: aiBody, createdAt: "2026-10-24T02:15:00Z" }],
+    });
+    expect(text).toContain(`AI assistant (mpillow) · `);
+    expect(text).not.toContain("(mpillow team)");
+    expect(html).toContain("AI assistant (mpillow)");
+    expect(html).not.toContain("(mpillow team)");
+    const aiLine = text.split("\n").findIndex((l) => l.startsWith("AI assistant (mpillow)"));
+    expect(text.split("\n")[aiLine + 1]).toBe(aiBody);
+  });
+
   it("greets without a name when there is none", () => {
     expect(renderChatTranscriptEmail({ ...TRANSCRIPT, name: null }).text.startsWith("Hi,\n")).toBe(true);
   });

@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { stripLocale } from "@/lib/i18n/routing";
 import { isMarketingRoute } from "@/lib/routing/is-marketing-route";
 import { clearOpenOnLoad, publishSupportChat, shouldOpenOnLoad } from "./support-chat-root";
+import { countReplies } from "./support-chat-parts";
 import SupportChatWindow from "./support-chat-window";
 import { useSupportChat } from "./use-support-chat";
 
@@ -36,7 +37,7 @@ export default function SupportChatEngine() {
   }, [settled]);
 
   const chatId = chat.active?.chat.id ?? "";
-  const staffReplies = chat.active?.messages.filter((m) => m.sender === "staff").length ?? 0;
+  const staffReplies = countReplies(chat.active?.messages ?? []);
   const [seen, setSeen] = useState({ chatId: "", count: 0 });
   if (seen.chatId !== chatId || (view === "open" && seen.count !== staffReplies)) {
     setSeen({ chatId, count: staffReplies });

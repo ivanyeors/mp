@@ -28,15 +28,19 @@ export type SupportChatRow = {
   ended_at: string | null;
   transcript_emailed_at: string | null;
   transcript_message_count: number;
+  handler: ChatHandler;
 };
 
 const CHAT_COLUMNS =
-  "id,token_hash,customer_id,auth_user_id,name,email,status,preview,telegram_root_message_id,created_at,last_message_at,last_seen_at,left_at,ended_at,transcript_emailed_at,transcript_message_count";
+  "id,token_hash,customer_id,auth_user_id,name,email,status,preview,telegram_root_message_id,created_at,last_message_at,last_seen_at,left_at,ended_at,transcript_emailed_at,transcript_message_count,handler";
 const MESSAGE_COLUMNS = "id,chat_id,sender,body,staff_name,telegram_message_id,created_at";
+
+export type ChatSender = "customer" | "staff" | "ai";
+export type ChatHandler = "ai" | "team";
 
 export type ChatMessageView = {
   id: string;
-  sender: "customer" | "staff";
+  sender: ChatSender;
   body: string;
   staffName: string | null;
   createdAt: string;
@@ -51,6 +55,7 @@ export type ChatView = {
   hasAccount: boolean;
   createdAt: string;
   endedAt: string | null;
+  handler: ChatHandler;
 };
 
 export type ChatSummary = ChatView & { preview: string; lastMessageAt: string };
@@ -60,7 +65,7 @@ export type ChatCustomer = { customerId: string; authUserId: string; email: stri
 type MessageRow = {
   id: number | string;
   chat_id: string;
-  sender: "customer" | "staff";
+  sender: ChatSender;
   body: string;
   staff_name: string | null;
   telegram_message_id: number | null;
@@ -98,6 +103,7 @@ export function toChatView(chat: SupportChatRow): ChatView {
     hasAccount: chat.auth_user_id !== null,
     createdAt: chat.created_at,
     endedAt: chat.ended_at,
+    handler: chat.handler,
   };
 }
 
