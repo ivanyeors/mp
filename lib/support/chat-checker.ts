@@ -10,12 +10,12 @@ export const CHECKER_RULES = [
   {
     id: "price",
     description:
-      "Every amount of money ($99, S$99, SGD 99, 99 dollars, $129k) is one the Chat knowledge or a lookup of this turn gives, and an amount next to off, discount, voucher, rebate or free only as the knowledge words it.",
+      "Every amount of money ($99, S$99, SGD 99, 99 dollars, $129k) is one the Chat knowledge or a lookup of this turn gives, and a deal ($20 off, a discount of $20, a $20 voucher, 10% off) only as the knowledge states it.",
   },
   {
     id: "link",
     description:
-      "Every link is named, [words](target), and goes to exactly a page the Chat knowledge links to or a tracking link from a lookup of this turn. No reference-style link, no bare web address, and a domain or email address only as the Chat knowledge writes it.",
+      "Every link is named, [words](target), and goes to exactly a page the Chat knowledge links to or a tracking link from a lookup of this turn. No reference-style link, no bare web address, and a domain or email address other than mpillow.com only as the Chat knowledge writes it.",
   },
 ] as const;
 
@@ -35,16 +35,29 @@ type MdNode = { type: string; value?: string; url?: string; children?: MdNode[] 
 
 const NAMED_LINK = /\[([^\]]*)\]\(([^)\s]*)\)/g;
 const WEB_ADDRESS = /\b[a-z][a-z0-9+.-]*:\/\/|\bwww\./i;
+const SITE_DOMAIN = /(?<![\w.@-])(?:www\.)?mpillow\.com(?![\w/@-]|\.\w)/gi;
+const SITE_DOMAIN_ANYWHERE = new RegExp(SITE_DOMAIN.source, "i");
 const EMAIL = /[\w.+-]+@[a-z0-9-]+(?:\.[a-z0-9-]+)+/gi;
-const DOMAIN = /(?<![\w@.-])(?:[a-z0-9-]+\.)+[a-z]{2,}(?![\w-])(?:\/[^\s)\]]*)?/gi;
+const DOMAIN = /(?<![\w@.-])(?:[A-Za-z0-9-]+\.)+(?:[a-z]{2,}|[A-Z]{2,})(?![\w-])(?:\/[^\s)\]]*)?/g;
 const TRAILING_PUNCTUATION = /[.,;:!?'"]+$/;
 const FORMAT_NODES = new Set(["heading", "code", "html", "image", "imageReference"]);
 const LINK_NODES = new Set(["definition", "linkReference", "footnoteReference", "footnoteDefinition"]);
+const BLOCK_NODES = new Set(["paragraph", "heading", "tableCell"]);
 
 const MONEY_BEFORE = /(?:\bUS\$|\bS\$|\bSGD|\$|＄)\s?(\d[\d,]*(?:\.\d+)?)(\s?k\b)?/gi;
 const MONEY_AFTER = /(?<![\d.,$＄])(\d[\d,]*(?:\.\d+)?)(\s?k)?\s?(?:dollars?\b|SGD\b|bucks\b)/gi;
-const DEAL_AFTER = /^[^.!?\n]{0,25}?\b(off|discount|voucher|rebate|free)/i;
-const DEAL_BEFORE = /\b(off|discount|voucher|rebate|free)[a-z]*\b[^.!?\n]{0,25}$/i;
+const DEAL_AFTER = /^\s*(off|discount|voucher|rebate|credit)s?\b/i;
+const DEAL_BEFORE = /\b(discount|voucher|rebate|credit)s?\s+of\s+$/i;
+const PERCENT_DEAL = /(?<![\d.])(\d+(?:\.\d+)?)\s?%\s*(off|discount)\b/gi;
+
+const textOf = (node: MdNode): string => node.value ?? (node.children ?? []).map(textOf).join("");
+
+function blockTexts(markdown: string): string[] {
+  const out: string[] = [];
+  const walk = (n: MdNode) => (BLOCK_NODES.has(n.type) ? out.push(textOf(n)) : (n.children ?? []).forEach(walk));
+  walk(fromMarkdown(markdown) as MdNode);
+  return out;
+}
 
 type Money = { amount: number; deal: string | null };
 
@@ -53,33 +66,35 @@ function moneyIn(text: string): Money[] {
   for (const re of [MONEY_BEFORE, MONEY_AFTER]) {
     for (const m of text.matchAll(re)) {
       const amount = Number(m[1].replace(/,/g, "")) * (m[2] ? 1000 : 1);
-      const end = (m.index ?? 0) + m[0].length;
-      const deal = DEAL_AFTER.exec(text.slice(end, end + 40))?.[1] ?? DEAL_BEFORE.exec(text.slice(Math.max(0, (m.index ?? 0) - 40), m.index))?.[1];
+      const at = m.index ?? 0;
+      const deal = DEAL_AFTER.exec(text.slice(at + m[0].length))?.[1] ?? DEAL_BEFORE.exec(text.slice(0, at))?.[1];
       found.push({ amount, deal: deal ? deal.toLowerCase() : null });
     }
   }
   return found;
 }
 
-const moneyKey = (m: Money) => `${m.amount}|${m.deal ?? ""}`;
-
-function breaksPrice(text: string, input: CheckInput): boolean {
-  const sources = [input.knowledge.text, ...input.toolResults].flatMap(moneyIn);
-  const amounts = new Set(sources.map((m) => m.amount));
-  const deals = new Set(sources.filter((m) => m.deal).map(moneyKey));
-  return moneyIn(text).some((m) => !amounts.has(m.amount) || (m.deal !== null && !deals.has(moneyKey(m))));
+function dealsIn(text: string): string[] {
+  const money = moneyIn(text).flatMap((m) => (m.deal ? [`${m.amount}|${m.deal}`] : []));
+  const percent = [...text.matchAll(PERCENT_DEAL)].map((m) => `${Number(m[1])}%|${m[2].toLowerCase()}`);
+  return [...money, ...percent];
 }
 
-const textOf = (node: MdNode): string => node.value ?? (node.children ?? []).map(textOf).join("");
+function breaksPrice(blocks: string[], input: CheckInput): boolean {
+  const sources = [...blockTexts(input.knowledge.text), ...input.toolResults];
+  const amounts = new Set(sources.flatMap(moneyIn).map((m) => m.amount));
+  const deals = new Set(sources.flatMap(dealsIn));
+  return blocks.some((b) => moneyIn(b).some((m) => !amounts.has(m.amount)) || dealsIn(b).some((d) => !deals.has(d)));
+}
 
 function addressesIn(text: string): string[] {
-  const emails = [...text.matchAll(EMAIL)].map((m) => m[0]);
-  const rest = text.replace(EMAIL, " ");
-  return [...emails, ...[...rest.matchAll(DOMAIN)].map((m) => m[0].replace(TRAILING_PUNCTUATION, ""))];
+  const rest = text.replace(SITE_DOMAIN, " ");
+  const emails = [...rest.matchAll(EMAIL)].map((m) => m[0]);
+  return [...emails, ...[...rest.replace(EMAIL, " ").matchAll(DOMAIN)].map((m) => m[0].replace(TRAILING_PUNCTUATION, ""))];
 }
 
 function looksLikeAddress(words: string): boolean {
-  return WEB_ADDRESS.test(words) || addressesIn(words).length > 0 || /^\/\S*$/.test(words.trim());
+  return WEB_ADDRESS.test(words) || SITE_DOMAIN_ANYWHERE.test(words) || addressesIn(words).length > 0 || /^\/\S*$/.test(words.trim());
 }
 
 function breaksFormat(text: string, tree: MdNode): boolean {
@@ -91,20 +106,19 @@ function breaksFormat(text: string, tree: MdNode): boolean {
   return lines || /<\/?[a-z!][^>]*>/i.test(text) || /```/.test(text) || nodes(tree);
 }
 
-function breaksLinks(tree: MdNode, input: CheckInput): boolean {
+function breaksLinks(tree: MdNode, blocks: string[], input: CheckInput): boolean {
   const known = input.knowledge.text.toLowerCase();
   const loose = (value: string) =>
-    WEB_ADDRESS.test(value) || value.includes("](") || addressesIn(value).some((a) => !known.includes(a.toLowerCase()));
+    WEB_ADDRESS.test(value.replace(SITE_DOMAIN, " ")) || value.includes("](") || addressesIn(value).some((a) => !known.includes(a.toLowerCase()));
   const walk = (n: MdNode): boolean => {
     if (LINK_NODES.has(n.type)) return true;
     if (n.type === "link") {
       const words = textOf(n);
       return !words.trim() || words.includes("[") || looksLikeAddress(words) || !aiLinkAllowed(n.url ?? "", input.knowledge.links, input.toolResults);
     }
-    if ((n.type === "text" || n.type === "inlineCode") && loose(n.value ?? "")) return true;
     return (n.children ?? []).some(walk);
   };
-  return walk(tree);
+  return walk(tree) || blocks.some((b) => loose(b) || loose(b.replace(/[*_~]/g, "")));
 }
 
 export function checkAiReply(text: string, input: CheckInput): CheckResult {
@@ -114,7 +128,8 @@ export function checkAiReply(text: string, input: CheckInput): CheckResult {
   if (breaksFormat(text, tree)) return { ok: false, rule: "format" };
   const visible = text.replace(NAMED_LINK, "$1").trim();
   if (visible.length < 1 || visible.length > AI_REPLY_MAX_CHARS) return { ok: false, rule: "length" };
-  if (breaksPrice(text, input)) return { ok: false, rule: "price" };
-  if (breaksLinks(tree, input)) return { ok: false, rule: "link" };
+  const blocks = blockTexts(text);
+  if (breaksPrice(blocks, input)) return { ok: false, rule: "price" };
+  if (breaksLinks(tree, blocks, input)) return { ok: false, rule: "link" };
   return { ok: true };
 }

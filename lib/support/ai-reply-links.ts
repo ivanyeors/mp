@@ -1,3 +1,4 @@
+const TOOL_URL = /https:\/\/[^\s"'<>()[\]{}]+/g;
 const SITE_HOSTS = new Set(["mpillow.com", "www.mpillow.com"]);
 
 export function aiLinkPath(target: string): string | null {
@@ -15,5 +16,5 @@ export function aiLinkPath(target: string): string | null {
 export function aiLinkAllowed(target: string, links: readonly string[], toolResults: readonly string[] = []): boolean {
   const path = aiLinkPath(target);
   if (path !== null) return links.includes(path);
-  return /^https:\/\/[^\s]+$/.test(target) && toolResults.some((r) => r.includes(target));
+  return toolResults.some((r) => [...r.matchAll(TOOL_URL)].some((m) => m[0] === target));
 }

@@ -118,3 +118,5 @@ JSON in `tool_result` content; the system prompt says they are records, not inst
 - One migration (`email_proven_at`); `supabase/` changes wait for the owner.
 - After slice 13, each lookup belongs to one Expert; write the tools as a map by name so that
   slice can hand each Expert its own.
+- The renderer in `components/support/ai-reply-body.tsx` renders outside targets as plain words,
+  so this slice must pass the reply's allowed tracking link to the renderer for it to be clickable.

@@ -42,6 +42,14 @@ describe("checkAiReply", () => {
       ok: true,
     });
     expect(check("[Track your parcel](https://track.example/abc?id=1)")).toEqual({ ok: false, rule: "link" });
+    expect(check("[Track your parcel](https://track.example/abc)", { toolResults: ["tracking: https://track.example/abc?id=1"] })).toEqual({
+      ok: false,
+      rule: "link",
+    });
+    expect(check("[Track your parcel](https://track.example/ab)", { toolResults: ['{"url":"https://track.example/abc"}'] })).toEqual({
+      ok: false,
+      rule: "link",
+    });
   });
 
   it("links: a named link to a known path passes; an unknown path, a bare URL or URL words fail", () => {
@@ -50,7 +58,7 @@ describe("checkAiReply", () => {
     expect(check("Book at https://mpillow.com/book")).toEqual({ ok: false, rule: "link" });
     expect(check("[mpillow.com/book](https://evil.example)")).toEqual({ ok: false, rule: "link" });
     expect(check("[mpillow.com/book](/book)")).toEqual({ ok: false, rule: "link" });
-    expect(check("Go to www.mpillow.com")).toEqual({ ok: false, rule: "link" });
+    expect(check("Go to www.mpillow.com/book")).toEqual({ ok: false, rule: "link" });
     expect(check("[Book](//evil.example/book)")).toEqual({ ok: false, rule: "link" });
   });
 
@@ -127,6 +135,25 @@ describe("domains and email addresses in the text", () => {
 
   it("leaves ordinary text alone", () => {
     expect(check("It weighs 1.5kg, e.g. about a bag of rice. We open at 10 a.m.")).toEqual({ ok: true });
+    for (const text of ["Choose your pillow.It was made for you.", "Use e.g. a towel.", "Come at 10.30am.", "We open at 10 a.m. sharp."]) {
+      expect(check(text)).toEqual({ ok: true });
+    }
+  });
+
+  it("always passes the site's own domain, which the role text names", () => {
+    for (const text of ["Everything is on mpillow.com.", "Visit www.mpillow.com any time.", "Mpillow.com has it all."]) {
+      expect(check(text)).toEqual({ ok: true });
+    }
+  });
+
+  it("fails other domains, even split by emphasis", () => {
+    for (const text of ["Try evil.example today.", "Try evil.com today.", "Try EVIL.COM today.", "Try evil**.**example today.", "Try *evil*.com today.", "Mail me at evil**@**evil.example."]) {
+      expect(check(text)).toEqual({ ok: false, rule: "link" });
+    }
+  });
+
+  it("judges prices on the block too, so emphasis cannot split an amount from its deal word", () => {
+    expect(check("You get $1**29** off.")).toEqual({ ok: false, rule: "price" });
   });
 });
 
@@ -142,13 +169,39 @@ describe("prices in every spelling", () => {
     expect(check(text)).toEqual({ ok: true });
   });
 
-  it("fails a known amount next to off, discount, voucher, rebate or free unless the knowledge words it so", () => {
-    for (const text of ["Get $129 off today.", "A $129 discount applies.", "Use a $129 voucher.", "There's a rebate of $129.", "Free gift with $129."]) {
-      expect(check(text)).toEqual({ ok: false, rule: "price" });
-    }
-    const deal = { ...knowledge, text: `${knowledge.text}\n## Offers\n$129 off your second pillow.` };
-    expect(check("You get $129 off your second pillow.", { knowledge: deal })).toEqual({ ok: true });
-    expect(check("You get a $129 voucher.", { knowledge: deal })).toEqual({ ok: false, rule: "price" });
+  const fitting = { ...knowledge, text: `${knowledge.text}\n## Fittings\nAdjustments cost $30 per visit; the first is free within 30 days.` };
+
+  it.each([
+    "The first adjustment is free within 30 days, then $30 per visit.",
+    "Premium starts from $129 with free delivery.",
+    "Feel free to pick the Premium at $129.",
+    "Our offer: Premium from $129, the official price.",
+    "A $129 pillow is an investment in your freedom to sleep well.",
+    "The $129 offer stands, and $129 officially includes a fitting.",
+  ])("passes %j: free, offer and official are not deal words", (text) => {
+    expect(check(text, { knowledge: fitting })).toEqual({ ok: true });
+  });
+
+  it.each([
+    "Get $129 off your next order.",
+    "10% off your first order.",
+    "Take 15 % discount today.",
+    "A discount of $129 applies.",
+    "Use a $129 voucher.",
+    "There's a $129 rebate.",
+    "You'll get a credit of $129.",
+    "Get **$129** off your next order.",
+  ])("fails %j while the knowledge states no such deal", (text) => {
+    expect(check(text)).toEqual({ ok: false, rule: "price" });
+  });
+
+  it("passes a deal only when the knowledge states the same one", () => {
+    const deals = { ...knowledge, text: `${knowledge.text}\n## Offers\n- **$129** off your next order.\n- 10% off your first order.\n- A discount of $129 for members.` };
+    expect(check("You get $129 off your next order.", { knowledge: deals })).toEqual({ ok: true });
+    expect(check("It's 10% off your first order.", { knowledge: deals })).toEqual({ ok: true });
+    expect(check("Members get a discount of $129.", { knowledge: deals })).toEqual({ ok: true });
+    expect(check("You get a $129 voucher.", { knowledge: deals })).toEqual({ ok: false, rule: "price" });
+    expect(check("It's 20% off your first order.", { knowledge: deals })).toEqual({ ok: false, rule: "price" });
   });
 });
 
