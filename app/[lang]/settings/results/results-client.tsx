@@ -251,8 +251,10 @@ export type ResultsInitialData = {
 
 export default function ResultsPage({
   initialData,
+  canOpenCustomers = false,
 }: {
   initialData?: ResultsInitialData;
+  canOpenCustomers?: boolean;
 }) {
   const router = useRouter();
   const pathname = usePathname() ?? "/";
@@ -1135,7 +1137,7 @@ export default function ResultsPage({
               </SelectContent>
             </Select>
           </div>
-          {tab === "dropped" ? (
+          {tab === "dropped" && canOpenCustomers ? (
             <Button asChild variant="outline" className="max-sm:min-h-11 sm:shrink-0">
               <Link href={to(droppedCustomersHref())}>Email these customers</Link>
             </Button>

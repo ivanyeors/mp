@@ -5,8 +5,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import "@/components/block-editor/__tests__/dom";
 
+const nav = vi.hoisted(() => ({ query: "" }));
 vi.mock("next/navigation", () => ({
   usePathname: () => "/en-sg/settings/results",
+  useSearchParams: () => new URLSearchParams(nav.query),
   useRouter: () => ({ push: () => {}, replace: () => {}, refresh: () => {} }),
 }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn(), info: vi.fn() } }));
@@ -114,7 +116,8 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const mount = async (rows: unknown[]) => {
+const mount = async (rows: unknown[], opts: { canOpenCustomers?: boolean; query?: string } = {}) => {
+  nav.query = opts.query ?? "";
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
@@ -125,6 +128,7 @@ const mount = async (rows: unknown[]) => {
           responses: { ok: true, rows: rows as never, locations: [], count: rows.length, limit: 200, offset: 0 },
           staff: { ok: true, rows: [] },
         }}
+        canOpenCustomers={opts.canOpenCustomers ?? true}
       />,
     ),
   );
@@ -152,6 +156,22 @@ describe("the Dropped tab hands its customers to marketing", () => {
     const { filters, ignored } = parseCustomerFilters(href.searchParams);
     expect(ignored).toEqual([]);
     expect(filters.dropped).toEqual({ reason: "any", age: null });
+  });
+
+  it("is not shown to Staff who may not open Customers", async () => {
+    await mount(rows, { canOpenCustomers: false });
+    await openTab("dropped");
+    expect(host.textContent).toContain("Reminder 2 of 3 sent");
+    expect(emailLinks()).toEqual([]);
+  });
+
+  it("carries none of the Results view's URL state when the page was opened with a tab and filters", async () => {
+    await mount(rows, { query: "tab=dropped&q=lim&source=manual&order=no_order" });
+    const [link] = emailLinks();
+    expect(link).toBeTruthy();
+    const href = new URL(link!.getAttribute("href")!, "https://mpillow.test");
+    expect(href.pathname).toBe("/en-sg/settings/customers");
+    expect(href.search).toBe("?dropped=any");
   });
 
   it("says under each Dropped row's status what marketing can do with it", async () => {

@@ -33,5 +33,5 @@ export default async function ResultsRoute({
     staff: staff ? { ok: true, rows: hasPermission(ctx, "users") ? staff : withoutLoginEmails(staff) } : null,
   };
 
-  return <ResultsPage initialData={initialData} />;
+  return <ResultsPage initialData={initialData} canOpenCustomers={hasPermission(ctx, "customers")} />;
 }
