@@ -57,7 +57,7 @@ the job's JSON answer. No third cron (ADR 0030).
 - The guard blocks SQL that deletes without a `WHERE`; this slice writes no such SQL. If you write
   a SQL assert that cleans up fixtures, use `delete … where id in (…)`.
 - Deleting a chat removes the row the emailed transcript came from; the email is the customer's
-  copy. Telegram and the support inbox keep theirs (PRD Question 3).
+  copy. Telegram and the support inbox keep theirs (owner accepted, 2026-12-17; the privacy policy says so).
 - `supabase/` changes wait for the owner.
 - A customer who opens an old transcript's "Open your chat" link after deletion sees the chat
   list's normal "not found" state; check that it reads sensibly in `preview` (sample data).

@@ -27,9 +27,9 @@ teamHours(availability: WeeklyAvailability, now: Date): { open: boolean; nextOpe
 - `nextOpening` is the next window start within 7 days, as an ISO string, or `null` when the week
   has no windows. Formatting is the caller's ("today at 10am", "tomorrow at 10am",
   "Tue at 10am"), in a second pure function `nextOpeningLabel(iso, now)`.
-- Ignores `blockedRanges` until the owner answers PRD Question 4 (the second review recommends
-  treating a blocked range as closed); take `blockedRanges` as an optional argument now so the
-  answer is a one-line change.
+- Takes `blockedRanges` (`appointments_blocked_ranges`) too: a time inside a blocked range is
+  closed, and `nextOpening` skips windows inside one (owner, 2026-12-17). Test: a Tuesday window
+  on a blocked Tuesday is closed and the next opening is Wednesday's.
 
 **Where the page gets it.** `GET /api/support/chat` (`app/api/support/chat/route.ts:9`) already
 runs on load for every visitor (`loadMe`, `components/support/use-support-chat.ts:105`). Add

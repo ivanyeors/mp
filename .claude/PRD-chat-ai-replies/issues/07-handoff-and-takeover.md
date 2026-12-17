@@ -83,11 +83,11 @@ will follow up. `chatIdForTelegramMessage`
 **Takeover** (`recordStaffReply`, `lib/support/chat.ts:398`): the `handOffChat(chat.id, 'staff_replied')`
 from slice 06, before the insert. From then on `replyToCustomer` never claims the chat.
 
-**Permission for Team replies** (PRD Question 2; build only if the owner says yes):
+**Permission for Team replies** (owner said yes, 2026-12-17):
 `handleChatReplyUpdate` (`lib/support/chat-telegram.ts:91`) calls
 `authorizeTelegramAction(from.id, "telegram.social-inbox-reply")` (as
 `lib/social-inbox/telegram-handler.ts:65`) before `recordStaffReply`, and on a denial replies in the
-group with the same wording the social inbox uses. If the owner says no, leave the check out.
+group with the same wording the social inbox uses.
 
 **What the customer sees** — the handed-off note from slice 06, now reason-aware: `customer_asked`
 "I've asked the team to join."; any other reason "I've passed this to the team."; followed by the
@@ -127,7 +127,7 @@ every reason in the PRD's list.
       the notice; one 5 hours after does not; in an `ai` chat never.
 - [ ] The `left` transcript of a handed-off chat with no Team reply contains "passed this to our
       team"; with a Team reply it does not.
-- [ ] If the permission is built: a reply from a Telegram user without
+- [ ] A reply from a Telegram user without
       `telegram.social-inbox-reply` is not recorded and gets the denial reply; one with it is.
 - [ ] `preview` screenshots, desktop and phone: the "Talk to the team" control, the WhatsApp
       note for an unposted notice, the note after

@@ -3,7 +3,7 @@
 **Issue:** not filed
 **Type:** AFK, then HITL (the transfer check)
 **Status:** not started
-**Blocked by:** 07 (the card describes the assistant and its "Talk to the team" control); the retention wording waits on PRD Question 3
+**Blocked by:** 07 (the card describes the assistant and its "Talk to the team" control)
 **User stories:** 10
 **Labels:** `enhancement`, `needs-triage`, `privacy`
 
@@ -25,8 +25,9 @@ array; `EFFECTIVE_DATE` at line 12):
   text, and for a signed-in or matched customer their order status, appointment times, Return
   status and points balance, are sent to Anthropic, processed outside Singapore, kept by Anthropic
   for up to 30 days and not used to train its models; ask for a person at any time.
-- Section 8 (retention): chats are deleted 12 months after their last message; plus whatever the
-  owner decides about Telegram and support-inbox copies (Question 3).
+- Section 8 (retention): chats are deleted 12 months after their last message. Copies of chat
+  messages in the team's internal messaging group and of transcripts in the support inbox are
+  kept longer; say so plainly (owner, 2026-12-17).
 - Section 9 (cross-border): name Anthropic and the contractual safeguard once the transfer check
   is recorded.
 - Section on your rights (access, correction, withdrawal): say that a request typed into the
@@ -66,4 +67,4 @@ answer and date in the ADR from slice 01.
 - Docs-and-copy rules: the privacy page is copy, but the info card is a component; the pull request
   is not docs-only and waits for the owner.
 - Do not claim deletion of copies the code does not delete (Telegram, support inbox) unless the
-  owner's answer to Question 3 makes it true.
+  owner has accepted that they stay (2026-12-17).

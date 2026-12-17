@@ -58,6 +58,45 @@ to the faster one.
 4. The AI uses the platform's existing Claude credentials and client (`claudeClient()`,
    `lib/ai/claude.ts:68`).
 
+## Owner decisions (2026-12-17)
+
+Answers to "Questions for the owner" below.
+
+1. **Yes.** A code-verified email that matches a `customers` row links the chat to that Customer
+   (slice 08), with the 24-hour proof rule (guardrail 19).
+2. **Yes.** A Telegram reply to a Website chat needs "Answer customer messages"
+   (`telegram.social-inbox-reply`); slice 07 builds the check.
+3. **Yes, read as: accept and state it.** Copies in the Telegram group and the support inbox
+   outlive the 12-month deletion, and the privacy policy says so (slice 09). The question offered
+   two options and the answer was "yes for all"; confirm if a separate rule was meant.
+4. **Yes.** An Appointments blocked range counts as the team being closed (slice 02).
+5. **Yes.** Recorded as the owner's go-ahead on the overseas transfer to Anthropic. Slice 09 still
+   records in the ADR which document it rests on (Anthropic's Data Processing Addendum) and the
+   date.
+6. **Wording shown to the owner on 2026-12-17, not yet approved.** The drafts are under "Fixed
+   replies (drafts)".
+7. **Yes.** The owner writes the FAQ entries; until each exists its topic is a Handoff (slice 05).
+
+## Fixed replies (drafts, awaiting approval)
+
+Sent word for word with the "AI assistant" label. None may trip `findClaims()` (so none says
+"pain", "treatment" or "relief"). Slice 12 moves them to `company/chat/flags.md`.
+
+| Flag | Draft |
+|---|---|
+| Health | "I'm an AI assistant, so I can't advise on anything to do with your health. I've asked our team to join. They can help you with size and fit, and for a medical concern your doctor is the right person to ask." |
+| Privacy request | "I'm an AI assistant and I can't act on requests about your personal data. I've passed this to our team, who will reply to you by email." |
+| Distress | "I'm an AI assistant and I can't help with this, but please don't wait. If you are in danger or need urgent medical help, call 995. If you are struggling and want to talk to someone, the Samaritans of Singapore are on 1767 at any hour. I've also let our team know." |
+| Another language | "Sorry, I can only reply in English. I've asked our team to join and help you." |
+| Wants a person | "Of course. I've asked the team to join." |
+| Two topics | "That covers a couple of things, so I've asked the team to join and answer it all in one go." |
+| An order the chat cannot see | "I can't see an order under this email here. It may be under a different email, or from before our new website. I've asked the team to check." |
+
+Each is followed by the Team-hours line the page already adds ("They usually reply within a few
+minutes." or "They're back tomorrow at 10am and will reply here, and by email if you've left.").
+The distress numbers (995, and 1767 for the Samaritans of Singapore) must be checked against the
+official pages before approval.
+
 ## Who can ask what
 
 Everyone in the chat has a verified email. A **Customer** here means the chat has a
@@ -319,7 +358,8 @@ shipments; a household sharing one email; gift recipients asking about the giver
 
 ## Questions for the owner
 
-These change the design and could not be settled from the code.
+All seven are answered under "Owner decisions (2026-12-17)"; only the Fixed reply wording (6)
+still needs the owner's approval. The questions are kept as asked.
 
 1. **Is a code-verified email that matches a `customers` row enough to show that customer's
    orders?** The chat's code (`lib/support/chat-codes.ts`) proves the address the same way the

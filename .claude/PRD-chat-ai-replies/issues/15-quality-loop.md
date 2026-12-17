@@ -27,7 +27,7 @@ take a look?" with the "Talk to the team" control (slice 07). The mark itself do
 **Staff mark.** In Telegram, a reply of exactly `/wrong` (or `wrong`) to an AI reply's post sets
 `ai_staff_mark` on that row and is not sent to the customer. `isChatReplyCandidate`
 (`lib/support/chat-telegram.ts:82`) must recognise it before `recordStaffReply`, and it takes the
-same permission as a Team reply if Question 2 is yes. It does not take the chat over. The root
+same permission as a Team reply. It does not take the chat over. The root
 notice's hint line (slice 06) gains: "Reply /wrong to an AI answer to mark it."
 
 **Figures.** `chatExpertFigures` (slice 13) gains `unhelpful` and `wrong` per Expert; the General

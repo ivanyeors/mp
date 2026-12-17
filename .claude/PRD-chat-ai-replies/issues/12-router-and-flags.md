@@ -33,7 +33,8 @@ gets a model-written answer and never gets silence.
 | `two_topics` | needs two Experts at once | `other` | 🙋 |
 
   Each entry also has `reply` (the Fixed reply) and `meaning` (plain words for the Agents page).
-  Draft the replies short and kind; no medical words in any of them. The owner approves each
+  Start from the drafts in the PRD ("Fixed replies (drafts)"), shown to the owner on 2026-12-17;
+  no medical words in any of them. The owner approves each
   (PRD Question 6); until approved an entry has `approved: false` and the loader refuses to start
   AI replies outside the Test emails list.
 

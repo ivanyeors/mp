@@ -3,7 +3,7 @@
 **Issue:** not filed
 **Type:** AFK
 **Status:** not started
-**Blocked by:** 07; the email match waits on PRD Question 1
+**Blocked by:** 07
 **User stories:** 4, 5
 **Labels:** `enhancement`, `needs-triage`, `area:storefront`, `privacy`
 
@@ -14,11 +14,11 @@ reach another person's record through the chat, whatever they type.
 
 ## Scope
 
-**Linking the chat to the Customer** (only if the owner answers yes to Question 1):
+**Linking the chat to the Customer** (owner said yes, 2026-12-17):
 `startChat` (`lib/support/chat.ts:211`), on the `verifiedEmail` branch, sets `customer_id` from
 `findCustomerByEmail(email)` (`lib/ecommerce/customers.ts:6`; `customers.email` is unique on
 `lower(email)`, `0028_ecommerce.sql:227`). `auth_user_id` stays null, so access rules do not
-change. If the owner says no, skip this and only signed-in chats get lookups.
+change.
 
 **Recent proof of the email** (guardrail 19). Migration `<ts>_support_chat_email_proof.sql`:
 `support_chats.email_proven_at timestamptz null`, set by `startChat` to `now()` when the start came
@@ -105,7 +105,7 @@ JSON in `tool_result` content; the system prompt says they are records, not inst
       have no orders with us" is never stored.
 - [ ] **Recent proof.** A chat started with a code 23 hours ago offers `my_orders`; 25 hours ago,
       or started from an older chat's token, the request's `tools` has only `hand_off`.
-- [ ] **Email match** (if built): a verified-email start whose email matches a customer (any case)
+- [ ] **Email match:** a verified-email start whose email matches a customer (any case)
       stores that `customer_id`; no match stores null.
 
 ## Build notes
