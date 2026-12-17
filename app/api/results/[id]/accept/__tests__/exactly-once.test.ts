@@ -500,12 +500,26 @@ describe("POST /api/results/[id]/accept — the Order's Customer (PRD-loyalty-po
     expect(h.db.orders[0]).toMatchObject({ customer_id: "cust-ada" });
   });
 
-  it("keeps the Customer a signed-in Result already names, and looks nothing up", async () => {
+  it("keeps the Customer a signed-in Result already names, and counts the Order on that Customer only", async () => {
+    h.db.customers = [{ id: "cust-signed-in", email: "other@x.test" }, { id: "cust-ada", email: "ada@x.test" }];
     h.db.mp_config_responses = [assignedRow({ customer_id: "cust-signed-in" })];
     expect((await accept()).status).toBe(200);
     expect(h.db.orders[0]).toMatchObject({ customer_id: "cust-signed-in" });
     expect(h.writes.some((w) => w.table === "customers" && w.op !== "update")).toBe(false);
-    expect(h.db.customers ?? []).toEqual([]);
+    expect(h.db.customers).toEqual([
+      { id: "cust-signed-in", email: "other@x.test", total_orders: 1, total_spent: Number(h.db.orders[0].total) },
+      { id: "cust-ada", email: "ada@x.test" },
+    ]);
+  });
+
+  it("never fails the sale when the Customer's totals cannot be refreshed", async () => {
+    const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
+    h.failCustomers = true;
+    h.db.mp_config_responses = [assignedRow({ customer_id: "cust-signed-in" })];
+    expect((await accept()).status).toBe(200);
+    expect(count("orders")).toBe(1);
+    expect(result()).toMatchObject({ status: "captured", order_id: "orders-1" });
+    quiet.mockRestore();
   });
 
   it.each([
