@@ -43,8 +43,15 @@ _Avoid_: "escalation" (it implies a complaint).
 **Chat knowledge**: the published content the AI may answer from (slice 05 names every source).
 Anything outside it is a Handoff.
 
-**Router**: the first model step for a customer message. It picks one Expert or raises one or more
-Flags, and writes nothing the customer sees.
+**Router**: the first model step for a customer message. It reads the chat, states what the
+customer wants in one sentence (the intent), and sends each part of the message to one Expert (two
+parts at most) or raises one or more Flags. It writes nothing the customer sees.
+
+**Composer**: the model step that merges two Experts' checked answers into one reply. It has no
+tools, no Chat knowledge and no customer record, and may add no fact.
+
+**Fixed line**: owner-approved wording that code sends without a Handoff (`clarify`,
+`more_questions`).
 _Avoid_: "orchestrator", "mixture of experts" (a term for a kind of neural network).
 
 **Expert**: one narrow prompt that answers one kind of question (`company/chat/experts/<id>.md`),
@@ -54,7 +61,7 @@ _Avoid_: "agent" (the scheduled agents in `company/agents/` are Agents; an Exper
 no report), "sub-agent".
 
 **Flag**: something in a customer message that no model may answer: health, privacy request,
-distress, another language, wants a person, two topics. Each Flag has a Fixed reply and a Handoff
+distress, another language, wants a person. Each Flag has a Fixed reply and a Handoff
 reason (`company/chat/flags.md`).
 
 **Fixed reply**: wording the owner approved, sent as-is with the "AI assistant" label. No model

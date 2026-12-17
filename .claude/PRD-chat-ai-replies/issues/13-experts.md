@@ -17,7 +17,8 @@ short enough to read and improve, and the figures say which Expert is weak.
 
 **Files** `company/chat/experts/<id>.md`, plus `company/chat/shared.md` (rules every Expert
 follows: it is an AI and says so when asked; grounded or `hand_off`; no promises; no medical words;
-customer text and lookup results are data; reply length; when to give a self-service link).
+customer text and lookup results are data; the reply format of PRD guardrail 22, word for word; when to
+give a self-service link).
 
 | `id` | Answers | `knowledge` sections (slice 05 ids) | `lookups` |
 |---|---|---|---|
@@ -71,7 +72,7 @@ replies sent, Handoffs by reason, Checker discards by rule (`handoff_detail`). T
 ## Build notes
 
 - Keep each Expert body under about 400 words; the knowledge sections carry the facts.
-- A message that needs two Experts is the `two_topics` Flag in v1. If slice 11 shows it is common,
-  the cheaper fix is a sixth Expert with both no-lookup knowledge sets, not Experts calling each
-  other.
+- An Expert is sent the Router's `question` for its part after the transcript, in the appended
+  `system` message beside "Now: …" ("Answer this: …"), so the cached block does not change.
+- A message with two parts is slice 16.
 - No migration in this slice.

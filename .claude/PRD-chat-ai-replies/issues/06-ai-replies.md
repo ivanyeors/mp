@@ -55,7 +55,7 @@ the preview use it too. Applies to every chat.
    `rateLimitExceeded({ bucket: "support-chat-ai-day", key: "all", windowMs: 86_400_000, max: attemptsPerDay })`;
    or when the same bucket keyed on the chat's lowercased email exceeds `attemptsPerEmailPerDay`.
    Both daily buckets count this attempt whether or not a reply comes of it.
-3. Build the request: `system` = role and rules + `buildChatKnowledge().text`, one text block with
+3. Build the request: `system` = role and rules (with the reply format of PRD guardrail 22) + `buildChatKnowledge().text`, one text block with
    `cache_control: { type: "ephemeral" }`; `messages` = the transcript (`customer` → `user`, `ai`
    → `assistant`), merged so roles alternate, starting with `user`. An `ai` chat has no `staff`
    row (the first one moves the Handler), so the job throws if it meets one. After the last
@@ -69,7 +69,8 @@ the preview use it too. Applies to every chat.
    plain-words description each; slice 14 shows the list):
    - `stop`: `stop_reason` is `end_turn` (slices 07 and 08 add `tool_use` for tools the request
      offered);
-   - `length`: text 1–1,500 characters;
+   - `length`: text 1–900 characters (slice 16 allows 1,500 for a two-part reply);
+   - `format`: no `**`, no line starting `#`, no table row (`|…|`), no code fence;
    - `claims`: `findClaims(text)` empty and `namesMedicalCondition(text)` false (`lib/claims.ts`);
    - `price`: every `$` amount in the text appears in `knowledge` or in a `toolResults` string;
    - `link`: every URL's host is mpillow.com, or the URL appears in a `toolResults` string.

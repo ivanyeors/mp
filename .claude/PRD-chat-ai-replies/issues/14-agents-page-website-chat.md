@@ -23,7 +23,7 @@ are not added to that roster. Instead:
 **A "Website chat" section** on the Agents page, under the org chart, from `readChatHarness()`
 (slices 12 and 13) and `chatExpertFigures()` (slice 13):
 
-- A row of cards in pipeline order: Gate, Router, each Expert, Checker, Flags. The chart
+- A row of cards in pipeline order: Gate, Router, each Expert, Composer (slice 16), Checker, Flags. The chart
   `../chat-ai-pipeline.svg` is the layout to follow.
 - **Expert card:** name, status, "Answers" and "Hands off" lists, "Can see" (its knowledge sections
   and lookups in words: "the customer's own orders: number, progress, items, courier, tracking"),

@@ -12,12 +12,15 @@ with its own pass/fail checks.
 - **Second review** on 2026-12-17: its edge cases and the Router-and-Experts design are folded into
   slices 02 to 11 and added as slices 12 to 15 (PRD, "Second review"). The pipeline chart is
   `../chat-ai-pipeline.svg`.
+- **Intent, two Experts, format** (owner, 2026-12-17): the Router reads the whole chat and returns
+  up to two parts (slice 12), two-part messages are answered through a Composer (slice 16), and
+  every reply follows one format (slices 06 and 13).
 - **Reviewed against the code** on 2026-12-16; corrections are listed in the PRD under "Verified
   against code".
 - Slice 02 ships on its own and is worth shipping first: it changes what the chat says without any
   AI.
-- **Owner review.** Slices 03, 06, 07, 08, 10, 12 and 15 change `supabase/` and wait for the
-  owner. Slices 12 and 13 add `company/chat/`, the guardrails themselves: those wait for the owner
+- **Owner review.** Slices 03, 06, 07, 08, 10, 12, 15 and 16 change `supabase/` and wait for the
+  owner. Slices 12, 13 and 16 add `company/chat/`, the guardrails themselves: those wait for the owner
   too. No slice
   touches a money path (`.claude/rules/money.md`); slice 05 touches
   `components/marketing/` (`.claude/rules/storefront-copy.md`). Only 01 is docs-only.
@@ -36,11 +39,12 @@ with its own pass/fail checks.
 | [08](08-customer-lookups.md) | A Customer's own orders, appointments, Returns and points | AFK | not started | 07 | 4, 5 |
 | [09](09-privacy-policy-and-info-card.md) | Privacy policy and the assistant info card | AFK, then HITL | not started | 07 | 10 |
 | [10](10-twelve-month-deletion.md) | Delete chats 12 months after their last message | AFK | not started | 01 | 10 |
-| [11](11-guardrail-test-set-and-rollout.md) | Guardrail test set, then staged rollout | AFK, then HITL | not started | 07, 08, 12, 13; public steps 09, 10, 15 (Q5, Q6) | all |
+| [11](11-guardrail-test-set-and-rollout.md) | Guardrail test set, then staged rollout | AFK, then HITL | not started | 07, 08, 12, 13, 16; public steps 09, 10, 15 (Q5, Q6) | all |
 | [12](12-router-and-flags.md) | The Router, Flags and Fixed replies | AFK, then HITL | not started | 07 (wording: Q6) | 1, 3, 13 |
 | [13](13-experts.md) | Experts: one narrow prompt per kind of question | AFK | not started | 08, 12 | 1, 4, 5, 11 |
 | [14](14-agents-page-website-chat.md) | The Agents page shows the Experts and guardrails | AFK | not started | 13 | 11 |
 | [15](15-quality-loop.md) | Quality loop: unhelpful marks, "AI was wrong", weekly sample | AFK, then HITL | not started | 07, 13 | 9, 11, 12 |
+| [16](16-two-part-replies-and-composer.md) | Two-part questions: two Experts and the Composer | AFK | not started | 13 | 1, 4, 14 |
 
 ## Dependency graph
 
@@ -61,6 +65,7 @@ graph TD
   s13[13 Experts]
   s14[14 Agents page section]
   s15[15 Quality loop]
+  s16[16 Two-part replies + Composer]
   s01 --> s02
   s01 --> s03
   s01 --> s05
@@ -82,6 +87,8 @@ graph TD
   s13 --> s15
   s12 --> s11
   s13 --> s11
+  s13 --> s16
+  s16 --> s11
   s15 -.->|public steps| s11
   s09 -.->|public steps| s11
   s10 -.->|public steps| s11

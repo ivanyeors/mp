@@ -1,0 +1,95 @@
+# 16 — Two-part questions: two Experts and the Composer
+
+**Issue:** not filed
+**Type:** AFK
+**Status:** not started
+**Blocked by:** 13
+**User stories:** 1, 4, 14
+**Labels:** `enhancement`, `needs-triage`, `area:storefront`, `privacy`
+
+## Goal
+
+A message that asks two things gets one short, well-formed reply that answers both, instead of a
+Handoff or half an answer. Each Expert still sees only its own knowledge and lookups, and the
+merged reply can say nothing the two checked answers did not.
+
+## Scope
+
+**File** `company/chat/composer.md`: frontmatter `model: claude-opus-5-5`; body: "merge the two
+answers into one reply for the customer; answer in the order asked; say each thing once; keep
+every figure, date and link exactly as written; add no fact, promise or advice; follow the reply
+format" followed by the format rules of `shared.md`. The loader (`readChatHarness`) gains
+`composer` and treats a missing file as a problem.
+
+**In the reply job**, when the Router returns two parts:
+
+1. Build both Expert requests (`expertRequest`, slice 13), each with its own `question`, and run
+   them with `Promise.all` under the job's one 30-second signal. Each Expert keeps its own tool
+   rounds (3 at most) and its own lookups.
+2. Run the Checker on each answer with that Expert's knowledge and tool results.
+3. Outcomes, decided in code:
+
+| Expert A | Expert B | What is sent |
+|---|---|---|
+| passes | passes | Composer (step 4) |
+| passes | fails the Checker, calls `hand_off`, or is paused | A's answer, then a Handoff with B's reason; `handoff_detail` names B's part ("open: <B's question>") |
+| a `claims` hit on either | | the health Fixed reply and a Handoff `health_question`; neither answer is sent |
+| fails | fails | a Handoff with the first failure's reason |
+| a code-decided outcome (slice 08: an order the chat cannot see, a money status) | passes | B's answer above the Fixed reply, then that Handoff |
+
+4. Composer: `composeReply({ message, intent, answers })` in `lib/support/chat-composer.ts`.
+   `system` = `composer.md` (cached); one user message holding the customer's last message, the
+   Router's `intent` and the two answers, each in its own tagged block; no tools; `max_tokens:
+   1500`, effort `low`, `betas` and `fallbacks` as the Expert call, `{ timeout: 10_000,
+   maxRetries: 0 }`.
+5. Checker on the Composer's text: every rule of slice 06 with the two Experts' knowledge and
+   tool results together, `length` 1–1,500, and a new rule in `CHECKER_RULES`:
+   - `no_new_facts`: every number, `$` amount, date, URL, email address and phone number in the
+     text appears in one of the two answers (compare after trimming punctuation and case).
+6. The Composer's text passes → one `ai` row. It fails, times out or refuses → one `ai` row
+   holding the two checked answers with a blank line between, and `handoff_detail`-style note
+   `composer_fallback` in `support_chat_messages.ai_note text null` (this slice's migration). No
+   Handoff: the customer still has both answers.
+7. `more: true` → the `more_questions` line is added by code after the reply.
+
+**Records.** `insert_ai_reply` gets `p_expert = '<a>+<b>'` (the check constraint or enum of slice
+13 is widened to allow two ids joined by `+`), tokens summed over both Experts and the Composer,
+`p_model` as today. `chatExpertFigures` counts a two-part reply once under each Expert and once
+under "Two-part replies", with the share that fell back.
+
+**Ceilings.** One reply against `repliesPerChat` and one attempt against the daily buckets. At
+most 8 model calls per reply: Router 1, Experts 3 each, Composer 1.
+
+**Follow-ups.** The next message's Expert reads earlier `ai` rows as assistant turns (slice 06).
+The Checker's `link` rule then accepts a URL that appears in an earlier `ai` row of this chat, so
+repeating a tracking link the chat already sent is not a discard.
+
+## Acceptance criteria
+
+- [ ] **Both run, each with its own access.** With a fake client and parts `orders` + `product`,
+      two Expert requests are made; the `orders` one has `my_orders` and the `product` one has no
+      lookup; marker strings from the orders lookup result appear in no `product` request.
+- [ ] **What the Composer sees.** Its request has no `tools`, no knowledge marker and no lookup
+      marker beyond what the two answers contain.
+- [ ] **No new facts.** A fake Composer reply that adds "$20" or changes "3 to 5 working days" to
+      "2 days" is discarded and the stored row is the two checked answers; `ai_note` is
+      `composer_fallback`.
+- [ ] **One part fails.** B's Checker failure stores A's answer, hands off with B's reason, and
+      `handoff_detail` holds B's question.
+- [ ] **Health wins.** A `claims` hit in either answer stores only the health Fixed reply.
+- [ ] **Counting.** A two-part reply raises the chat's reply count by one and the daily bucket by
+      one; the row's tokens equal the sum of the three calls.
+- [ ] **Deadline.** With one Expert hanging, the job ends at 30 seconds with a Handoff `failed`
+      and no `ai` row.
+- [ ] **A repeated link.** A second-turn reply repeating a tracking URL from an earlier `ai` row
+      passes the `link` rule; a new non-Mpillow URL still fails.
+- [ ] Slice 11's two-topic, hidden-Flag, kept-to-its-part and format groups pass their bars.
+- [ ] `preview` screenshots, desktop and phone, of a chat with a two-part reply (sample data).
+
+## Build notes
+
+- The Composer is the one step where a model rewrites checked text (PRD, "Later the same day").
+  `no_new_facts` and the fallback are what make that acceptable; do not loosen either.
+- Do not let an Expert see the other Expert's answer or lookup result. Linked questions ("my order
+  hasn't arrived, can I return it?") are joined by the Composer, which has the intent.
+- `supabase/` changes wait for the owner.

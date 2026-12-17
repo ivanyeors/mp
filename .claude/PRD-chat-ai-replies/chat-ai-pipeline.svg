@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 1010" width="1200" height="1010" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" role="img" aria-labelledby="t d">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 1120" width="1200" height="1120" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" role="img" aria-labelledby="t d">
   <title id="t">Website chat AI pipeline</title>
-  <desc id="d">A customer message passes a gate, a router, one of five experts and a checker before an AI reply is sent. Flagged or failed messages go to the team.</desc>
+  <desc id="d">A customer message passes a gate, a router that understands the question, one or two of five experts, a composer when two answered, and a checker before an AI reply is sent. Flagged or failed messages go to the team.</desc>
   <defs>
     <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
       <path d="M0 0L10 5L0 10z" fill="#495057"/>
@@ -18,7 +18,7 @@
       .w{fill:none;stroke:#495057;stroke-width:1.5}
     </style>
   </defs>
-  <rect width="1200" height="1010" fill="#FFFFFF" stroke="none"/>
+  <rect width="1200" height="1120" fill="#FFFFFF" stroke="none"/>
 
   <rect class="io" x="410" y="24" width="300" height="50" rx="25"/>
   <text class="h" x="560" y="54" text-anchor="middle">Customer sends a message</text>
@@ -39,12 +39,12 @@
 
   <rect class="ai" x="360" y="240" width="400" height="72" rx="8"/>
   <text class="h" x="560" y="266" text-anchor="middle">2. Router</text>
-  <text class="s" x="560" y="285" text-anchor="middle">Small, fast model. Sees the last few messages,</text>
-  <text class="s" x="560" y="301" text-anchor="middle">no customer record. Picks one expert or raises a flag</text>
+  <text class="s" x="560" y="285" text-anchor="middle">Reads the whole chat and works out what is being asked.</text>
+  <text class="s" x="560" y="301" text-anchor="middle">No customer record. Sends each part to an expert, or raises a flag</text>
 
   <path class="w" d="M760 276H1055V398" marker-end="url(#a)"/>
   <text class="l" x="772" y="266">Flag: health, privacy request, distress,</text>
-  <text class="l" x="772" y="294">non-English, wants a person, two topics</text>
+  <text class="l" x="772" y="294">non-English, wants a person</text>
 
   <path class="w" d="M560 312V360"/>
   <path class="w" d="M292 360H828"/>
@@ -53,7 +53,7 @@
   <path class="w" d="M560 360V398" marker-end="url(#a)"/>
   <path class="w" d="M694 360V398" marker-end="url(#a)"/>
   <path class="w" d="M828 360V398" marker-end="url(#a)"/>
-  <text class="l" x="236" y="352">3. One expert answers</text>
+  <text class="l" x="236" y="352">3. One or two experts answer</text>
 
   <g>
     <rect class="ai" x="230" y="400" width="124" height="122" rx="8"/>
@@ -96,8 +96,15 @@
   <path class="w" d="M292 562H828"/>
   <path class="w" d="M560 522V598" marker-end="url(#a)"/>
 
+  <rect class="ai" x="360" y="600" width="400" height="72" rx="8"/>
+  <text class="h" x="560" y="626" text-anchor="middle">4. Composer</text>
+  <text class="s" x="560" y="645" text-anchor="middle">Only when two experts answered: merges both into one short,</text>
+  <text class="s" x="560" y="661" text-anchor="middle">clear reply. Sees only the two answers. Adds no new fact</text>
+  <path class="w" d="M560 672V708" marker-end="url(#a)"/>
+  <g transform="translate(0,110)">
+
   <rect class="code" x="360" y="600" width="400" height="72" rx="8"/>
-  <text class="h" x="560" y="626" text-anchor="middle">4. Checker</text>
+  <text class="h" x="560" y="626" text-anchor="middle">5. Checker</text>
   <text class="s" x="560" y="645" text-anchor="middle">Fixed rules, no AI. Discards a reply with a price or link</text>
   <text class="s" x="560" y="661" text-anchor="middle">not in the published content, a promise, or health advice</text>
 
@@ -108,6 +115,7 @@
   <text class="h" x="560" y="757" text-anchor="middle">AI reply to the customer</text>
   <text class="s" x="560" y="777" text-anchor="middle">Labelled “AI” · arrives within seconds</text>
 
+  </g>
   <rect class="code" x="940" y="400" width="230" height="122" rx="8"/>
   <text class="h" x="1055" y="430" text-anchor="middle">Fixed reply</text>
   <text class="s" x="1055" y="452" text-anchor="middle">Wording you approved.</text>
@@ -115,7 +123,8 @@
   <text class="s" x="1055" y="492" text-anchor="middle">e.g. “I can’t advise on pain;</text>
   <text class="s" x="1055" y="508" text-anchor="middle">the team will help you.”</text>
 
-  <path class="w" d="M1055 522V598" marker-end="url(#a)"/>
+  <path class="w" d="M1055 522V708" marker-end="url(#a)"/>
+  <g transform="translate(0,110)">
   <path class="w" d="M760 636H938" marker-end="url(#a)"/>
   <text class="l" x="772" y="626">fails, or the expert</text>
   <text class="l" x="772" y="654">is not sure</text>
@@ -132,13 +141,15 @@
   <text class="s" x="1055" y="777" text-anchor="middle">Labelled with a person’s name ·</text>
   <text class="s" x="1055" y="793" text-anchor="middle">a few minutes in Team hours</text>
 
-  <path d="M230 461H120V848" fill="none" stroke="#868E96" stroke-width="1.5" stroke-dasharray="5 4" marker-end="url(#a)"/>
+  </g>
+  <path d="M230 461H120V958" fill="none" stroke="#868E96" stroke-width="1.5" stroke-dasharray="5 4" marker-end="url(#a)"/>
   <text class="l" x="132" y="640">one file</text>
   <text class="l" x="132" y="656">per expert</text>
 
+  <g transform="translate(0,110)">
   <rect x="30" y="850" width="1140" height="84" rx="8" fill="#FAFAFA" stroke="#868E96" stroke-dasharray="5 4"/>
   <text class="h" x="50" y="878">Agents page (Company → Agents): “Website chat” group</text>
-  <text class="s" x="50" y="900">For each expert: what it answers and must hand off · the lookups it may use · its guardrails and fixed replies ·</text>
+  <text class="s" x="50" y="900">For the router, each expert and the composer: what it answers and must hand off · the lookups it may use · its guardrails and fixed replies ·</text>
   <text class="s" x="50" y="918">its numbers (replies sent, handoffs, discarded replies, thumbs-down). The chat reads these same files when it runs.</text>
 
   <rect class="ai" x="30" y="962" width="18" height="18" rx="3"/>
@@ -148,4 +159,5 @@
   <rect class="ppl" x="290" y="962" width="18" height="18" rx="3"/>
   <text class="s" x="316" y="976">People</text>
   <text class="s" x="1170" y="976" text-anchor="end">Proposed design. Nothing is built yet.</text>
+  </g>
 </svg>

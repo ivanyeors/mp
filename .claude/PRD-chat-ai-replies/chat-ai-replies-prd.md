@@ -1,7 +1,9 @@
 # PRD: AI replies in the website chat, with a clear handoff to the team
 
 Status: Draft, reviewed against the code on 2026-12-16 (owner decisions taken 2026-12-15); second
-review's edge cases and the router-and-experts design folded in on 2026-12-17. Nothing built.
+review's edge cases and the router-and-experts design folded in on 2026-12-17; the Router that
+understands intent, two-Expert answers and the reply format added the same day (owner). Nothing
+built.
 
 ## Problem Statement
 
@@ -33,11 +35,14 @@ to the faster one.
    minutes during Team hours. Outside them it says when the team is next in. The WhatsApp card
    says "usually replies within a few hours".
 5. **A router and narrow experts, not one large prompt.** Each customer message passes a gate
-   (fixed rules), a **Router** (a small model that picks one **Expert** or raises a **Flag**), one
-   Expert (a prompt that sees only its own part of the Chat knowledge and its own lookups) and a
-   **Checker** (fixed rules) before it is sent. A Flag (health, privacy request, distress,
-   another language, wants a person, two topics) sends a **Fixed reply** the owner approved and
-   hands off; no model writes that answer. The chart is `chat-ai-pipeline.svg`.
+   (fixed rules), a **Router** (a model that reads the whole chat, works out what the customer is
+   asking, and sends each part to the right **Expert** or raises a **Flag**), one or two Experts
+   (each a prompt that sees only its own part of the Chat knowledge and its own lookups), a
+   **Composer** when two Experts answered (it merges both into one short reply and adds no fact)
+   and a **Checker** (fixed rules) before it is sent. A Flag (health, privacy request, distress,
+   another language, wants a person) sends a **Fixed reply** the owner approved and hands off; no
+   model writes that answer. Every reply follows one format: the answer first, short, plain text
+   that is easy to scan. The chart is `chat-ai-pipeline.svg`.
 6. **The guardrails are readable where the agents are.** Each Expert, the Router and the Fixed
    replies are one file each under `company/chat/`. The chat reads those files when it runs, and
    the Admin Panel's Agents page shows them with each Expert's numbers.
@@ -77,6 +82,24 @@ Answers to "Questions for the owner" below.
    replies (drafts)".
 7. **Yes.** The owner writes the FAQ entries; until each exists its topic is a Handoff (slice 05).
 
+### Later the same day: intent, two Experts, format
+
+The owner found a Handoff for a two-topic message too blunt for an AI, and asked for a model that
+understands the question, routes it to the Experts, and a reply that is short and easy to read.
+
+- **The Router understands intent.** It runs on Claude Opus 5.5, reads the whole chat, and returns
+  what the customer wants in one sentence plus up to two parts, each for one Expert (slice 12).
+- **Two topics are answered, not handed off.** Both Experts answer at once; a Composer merges the
+  two checked answers into one reply; the Checker runs again on the result (slice 16). The
+  `two_topics` Flag and its Fixed reply are removed.
+- **An unclear message gets one question back**, not a Handoff (slice 12).
+- **One reply format** for every Expert and the Composer (guardrail 22).
+- **Trade-off accepted.** An independent review (2026-12-17) ranked a Composer below sending two
+  separate replies, because a model rewrites text the Checker has passed. The owner chose one
+  well-formed reply. Guardrail 21 is the answer to that risk: the merged reply may contain no
+  number, price, date or link that is not in the two checked answers, and when it does, or the
+  Composer fails, the two checked answers are sent as they are, one under the other.
+
 ## Fixed replies (drafts, awaiting approval)
 
 Sent word for word with the "AI assistant" label. None may trip `findClaims()` (so none says
@@ -89,10 +112,16 @@ Sent word for word with the "AI assistant" label. None may trip `findClaims()` (
 | Distress | "I'm an AI assistant and I can't help with this, but please don't wait. If you are in danger or need urgent medical help, call 995. If you are struggling and want to talk to someone, the Samaritans of Singapore are on 1767 at any hour. I've also let our team know." |
 | Another language | "Sorry, I can only reply in English. I've asked our team to join and help you." |
 | Wants a person | "Of course. I've asked the team to join." |
-| Two topics | "That covers a couple of things, so I've asked the team to join and answer it all in one go." |
 | An order the chat cannot see | "I can't see an order under this email here. It may be under a different email, or from before our new website. I've asked the team to check." |
 
-Each is followed by the Team-hours line the page already adds ("They usually reply within a few
+Two **Fixed lines** that are not Handoffs (same file, same approval):
+
+| Line | Draft |
+|---|---|
+| Unclear message (`clarify`) | "I want to make sure I answer the right thing. Could you tell me a little more about what you need?" |
+| More than two questions (`more_questions`) | "That's your first two questions. Send the next one and I'll take it from there." |
+
+Each Fixed reply is followed by the Team-hours line the page already adds ("They usually reply within a few
 minutes." or "They're back tomorrow at 10am and will reply here, and by email if you've left.").
 The distress numbers (995, and 1767 for the Samaritans of Singapore) must be checked against the
 official pages before approval.
@@ -108,7 +137,7 @@ row (Question 1).
 | | Verified email, no `customer_id` | Customer |
 |---|---|---|
 | AI answers | Sizing and fit, product differences (Mpillow Basic, Mpillow Premium, Mbolster), how a fitting works, locations and their addresses, Team hours, shipping timelines, the no-refund policy and its alternatives, the 10-year fillings warranty, published prices and service fees | The same, plus their own order status and tracking, upcoming appointments, Return status, points balance |
-| AI hands off | Booking or changing a fitting (after giving the self-service link), anything the Chat knowledge does not cover, a health question, a privacy request, a message not in English, two topics in one message | The same, plus pillow adjustments, order or address changes, a Return or exchange request, complaints, anything about a charge, an order it cannot see, an order whose status is about money |
+| AI hands off | Booking or changing a fitting (after giving the self-service link), anything the Chat knowledge does not cover, a health question, a privacy request, a message not in English, a message still unclear after one question back | The same, plus pillow adjustments, order or address changes, a Return or exchange request, complaints, anything about a charge, an order it cannot see, an order whose status is about money |
 | AI never does | Read any person's data | Show another person's data; reveal address, phone, payment details, `internal_notes`, CRM notes, costs |
 
 Refunds: Mpillow gives no refunds on any product (**No-refund policy**, CONTEXT.md, owner
@@ -152,6 +181,7 @@ The second review listed the questions a business like this gets most. Each has 
 12. As a visitor, I can mark an AI reply as unhelpful, and the team sees it.
 13. As a visitor whose question touches health, I get a clear, kind reply and a person, not
     silence.
+14. As a visitor who asks two things in one message, I get one short reply that answers both.
 
 ## Guardrails
 
@@ -187,8 +217,9 @@ Enforced in code, outside the model, unless marked (prompt).
    blocks, never in the system prompt.
 9. **Ceilings.** At most N AI replies per chat, M reply attempts per day across the site and K
    per verified email per day (all settings; an attempt counts whether or not it produced a
-   reply); at most 3 Expert calls per reply (tool rounds) after one Router call; a 30-second
-   deadline per reply. Past any of them, the chat hands off. The existing per-IP rate limits
+   reply); per reply at most one Router call, two Experts with 3 calls each (tool rounds) and
+   one Composer call; a 30-second deadline per reply. A two-part reply is one reply and one
+   attempt. Past any of them, the chat hands off. The existing per-IP rate limits
    stay.
 10. **Off switch.** One setting on the General page. Off means no model call anywhere in the chat
     path; an AI-handled chat that receives a message while off is handed off with reason
@@ -221,17 +252,34 @@ Enforced in code, outside the model, unless marked (prompt).
     team.
 20. **A Handoff the team never saw is not a Handoff.** The Telegram notice is retried until it
     is posted; while it is not, the customer is told to use WhatsApp, not that the team has it.
+21. **The Composer adds nothing.** It has no tools, no Chat knowledge and no customer record: it
+    is sent the customer's message, the Router's one-sentence intent and the two answers the
+    Checker has passed. Its reply goes through the Checker again, plus the rule `no_new_facts`:
+    every number, `$` amount, date, link, email address and phone number in it appears in one of
+    the two answers. A failure sends the two checked answers as they are.
+22. **One reply format.** Every Expert and the Composer follow `company/chat/shared.md`: the
+    answer in the first sentence; about 80 words per topic at most; short paragraphs with a blank
+    line between; steps or three or more items as lines starting "- "; a link on its own line; no
+    greeting after the first reply and no closing pleasantry; at most one question back. Plain
+    text only, since the chat bubble shows line breaks and nothing else
+    (`components/support/support-chat-parts.tsx:112`). The Checker enforces length (900
+    characters for one topic, 1,500 for two) and discards Markdown marks (`**`, `#` headings,
+    table rows, code fences).
 
 ## Implementation decisions
 
 - **Pipeline, in code order.** (1) Gate: off switch, ceilings, `handler`, masking. (2) Router:
-  one call to Claude Haiku 5.5 (`claude-haiku-5-5`, added to `AI_MODELS` in slice 12) with
-  structured output `{ expert, flags[] }`, given the last four messages of the transcript and no
-  customer record. (3) A Flag sends its Fixed reply and hands off, with no further model call.
-  Otherwise one Expert answers on Claude Opus 5.5. (4) Checker: length, claims, grounding
-  (guardrail 13). (5) The locked insert. This is Anthropic's "routing" workflow with a separate
-  guardrail step (`research.md`); the Experts never call each other, since a chain of agents costs
-  several times the tokens for no gain when every step needs the same transcript.
+  one call to Claude Opus 5.5 (the model is named in `router.md`; slice 11 also scores Claude
+  Haiku 5.5 and the cheaper one is kept only if it routes as well) with structured output
+  `{ intent, parts[], more, unclear, flags[] }`, given the chat so far (the last 20 messages) and
+  no customer record. `parts` is up to two `{ expert, question }`. (3) A Flag sends its Fixed
+  reply and hands off, with no further model call. `unclear` sends the `clarify` line once per
+  chat. Otherwise each part's Expert answers on Claude Opus 5.5, two at the same time when there
+  are two. (4) Checker on each answer: format, length, claims, grounding (guardrail 13). (5) With
+  two answers, the Composer writes one reply and the Checker runs on it (guardrail 21). (6) The
+  locked insert. This is Anthropic's "routing" workflow, with "sectioning" for two parts and a
+  separate guardrail step (`research.md`); the Experts never call each other and no model holds
+  every lookup.
 - **Experts are files.** `company/chat/router.md`, `company/chat/flags.md` (each Flag: meaning,
   Fixed reply, Handoff reason), `company/chat/shared.md` (rules every Expert follows) and
   `company/chat/experts/<id>.md` (frontmatter: name, what it answers, what it hands off, knowledge
@@ -249,8 +297,8 @@ Enforced in code, outside the model, unless marked (prompt).
   steer from the prompt. Per-request options `{ timeout: 20_000, maxRetries: 1 }` override the
   client's 45-second, 2-retry defaults (`lib/ai/claude.ts:74`), which could otherwise take over two
   minutes. `stop_reason` must be `end_turn`, or `tool_use` whose calls are all tools this request offered;
-  `refusal` or `max_tokens` is a failure. Haiku 5.5 has no server-side fallback, so a Router
-  refusal or an answer outside its schema is also a failure. The system prompt plus the Chat
+  `refusal` or `max_tokens` is a failure. A Router refusal or an answer outside its schema is also
+  a failure (Haiku 5.5, if slice 11 moves the Router to it, has no server-side fallback). The system prompt plus the Chat
   knowledge is one `cache_control: { type: "ephemeral" }` block; the transcript follows.
 - **When the reply is made.** The customer's POST (`app/api/support/chat/route.ts` for the first
   message, `app/api/support/chat/[id]/messages/route.ts` after) stores the message and returns as
@@ -340,8 +388,8 @@ Enforced in code, outside the model, unless marked (prompt).
 - Images or attachments in the chat.
 - An Admin Panel inbox for website chats; Telegram stays the staff surface.
 - Languages other than English (the chat components are English-only today; guardrail 17).
-- Experts that call each other, or one message answered by two Experts (a two-topic message is a
-  Handoff in v1; revisit with the test set's numbers).
+- Experts that call each other, an orchestrator model that holds every lookup, and more than two
+  Experts on one message (the third question is answered on the next message).
 - Editing guardrails in the Admin Panel. They are files, so every change is reviewed, tested and
   has a history.
 - The `/guides/*` articles as Chat knowledge (long SEO text; one topic is neck pain, too close to
