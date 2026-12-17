@@ -78,7 +78,7 @@ The numbers are the PRD's.
 | 9 | Ceilings: AI replies per chat, attempts per day site-wide and per email, calls per reply, a 30-second deadline. Past any, a Handoff. | Code |
 | 10 | One off switch on the General page; off means no model call, and an AI-handled chat is handed off `switched_off`. | Code |
 | 11 | The AI never claims to be a person and says it is an AI when asked. | Prompt |
-| 12 | Each Expert gets only its own knowledge sections and lookups; Product and sizing has none; the Router has no tools. | Code |
+| 12 | Each Expert gets only its own knowledge sections and lookups; Product and sizing has no lookups; the Router has no tools. | Code |
 | 13 | The Checker discards a reply with a `$` amount or a link that is not in what that Expert was sent. | Code |
 | 14 | Privacy requests raise a Flag: Fixed reply and Handoff `privacy_request`. | Code (Router decides, code sends) |
 | 15 | An empty order lookup is never "you have no orders": a Fixed reply and Handoff `order_check`. | Code |
@@ -88,7 +88,7 @@ The numbers are the PRD's.
 | 19 | Lookups only when the email was proven in the last 24 hours. | Code |
 | 20 | A Handoff notice is retried until Telegram accepts it; until then the customer is pointed to WhatsApp. | Code |
 | 21 | The Composer has no tools, knowledge or record; its reply passes the Checker plus `no_new_facts`, else the two checked answers are sent as they are. | Code |
-| 22 | One reply format: answer first, short, lists and bold only where they help, no headings or tables. | Prompt, length checked in code |
+| 22 | One reply format: answer first, short, lists and bold only where they help, no headings or tables. | Code (Checker: format and length); prompt for answer-first and when to use lists and bold |
 | 23 | Internal links are named links to pages the Chat knowledge sent; the Checker discards any other. | Code |
 | 24 | Only `ai` rows are rendered as formatted text; customer and Team text stays plain. | Code |
 
