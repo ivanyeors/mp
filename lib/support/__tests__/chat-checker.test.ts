@@ -205,6 +205,46 @@ describe("prices in every spelling", () => {
   });
 });
 
+describe("percentages", () => {
+  it.each(["We can give you a discount of 10%.", "That's 10 percent off.", "You save 15% today.", "Here's a 10% voucher.", "Members save 10 per cent."])(
+    "fails %j when the Chat knowledge states no such percentage",
+    (text) => {
+      expect(check(text)).toEqual({ ok: false, rule: "price" });
+    },
+  );
+
+  it("passes a percentage the Chat knowledge states, whatever words surround it", () => {
+    const offer = { ...knowledge, text: `${knowledge.text}\n## Offers\n10% off your first order.` };
+    for (const text of ["It's 10% off your first order.", "That's 10 percent off.", "We can give you a discount of 10%."]) {
+      expect(check(text, { knowledge: offer })).toEqual({ ok: true });
+    }
+    expect(check("You save 15% today.", { knowledge: offer })).toEqual({ ok: false, rule: "price" });
+  });
+});
+
+describe("addresses, compared as whole tokens", () => {
+  const contact = { ...knowledge, text: `${knowledge.text}\n## Contact\nEmail sleep@mpillow.com or order at mpillow.com.` };
+
+  it.each(["You can order at pillow.com.", "Email p@mpillow.com.", "Try Evil.Com today.", "Try Pillow.Com today.", "Write to @evil.com today.", "See ...evil.com for more."])(
+    "fails %j",
+    (text) => {
+      expect(check(text, { knowledge: contact })).toEqual({ ok: false, rule: "link" });
+    },
+  );
+
+  it.each([
+    "Choose your pillow.It was made for you.",
+    "Please ask Mr.Tan about it.",
+    "We close at 7 p.m. today.",
+    "We ship to the U.S. too.",
+    "Version v2.0 is out.",
+    "Order at mpillow.com today.",
+    "Email sleep@mpillow.com and we'll help.",
+  ])("passes %j", (text) => {
+    expect(check(text, { knowledge: contact })).toEqual({ ok: true });
+  });
+});
+
 describe("Fixed replies", () => {
   it("make no medical claim and name no condition", () => {
     for (const text of Object.values(FIXED_REPLIES)) {

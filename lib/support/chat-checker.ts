@@ -10,7 +10,7 @@ export const CHECKER_RULES = [
   {
     id: "price",
     description:
-      "Every amount of money ($99, S$99, SGD 99, 99 dollars, $129k) is one the Chat knowledge or a lookup of this turn gives, and a deal ($20 off, a discount of $20, a $20 voucher, 10% off) only as the knowledge states it.",
+      "Every amount of money ($99, S$99, SGD 99, 99 dollars, $129k) and every percentage is one the Chat knowledge or a lookup of this turn gives, and a deal ($20 off, a discount of $20, a $20 voucher) only as the knowledge states it.",
   },
   {
     id: "link",
@@ -38,7 +38,8 @@ const WEB_ADDRESS = /\b[a-z][a-z0-9+.-]*:\/\/|\bwww\./i;
 const SITE_DOMAIN = /(?<![\w.@-])(?:www\.)?mpillow\.com(?![\w/@-]|\.\w)/gi;
 const SITE_DOMAIN_ANYWHERE = new RegExp(SITE_DOMAIN.source, "i");
 const EMAIL = /[\w.+-]+@[a-z0-9-]+(?:\.[a-z0-9-]+)+/gi;
-const DOMAIN = /(?<![\w@.-])(?:[A-Za-z0-9-]+\.)+(?:[a-z]{2,}|[A-Z]{2,})(?![\w-])(?:\/[^\s)\]]*)?/g;
+const DOMAIN = /(?<![\w-])(?:[A-Za-z0-9-]+\.)+([A-Za-z]{2,})(?![\w-])(\/[^\s)\]]*)?/g;
+const COMMON_TLDS = new Set(["com", "net", "org", "sg", "co", "io", "me", "app", "shop", "store", "info", "biz", "xyz", "example", "my", "cn", "hk", "uk", "us", "au"]);
 const TRAILING_PUNCTUATION = /[.,;:!?'"]+$/;
 const FORMAT_NODES = new Set(["heading", "code", "html", "image", "imageReference"]);
 const LINK_NODES = new Set(["definition", "linkReference", "footnoteReference", "footnoteDefinition"]);
@@ -48,7 +49,7 @@ const MONEY_BEFORE = /(?:\bUS\$|\bS\$|\bSGD|\$|＄)\s?(\d[\d,]*(?:\.\d+)?)(\s?k\
 const MONEY_AFTER = /(?<![\d.,$＄])(\d[\d,]*(?:\.\d+)?)(\s?k)?\s?(?:dollars?\b|SGD\b|bucks\b)/gi;
 const DEAL_AFTER = /^\s*(off|discount|voucher|rebate|credit)s?\b/i;
 const DEAL_BEFORE = /\b(discount|voucher|rebate|credit)s?\s+of\s+$/i;
-const PERCENT_DEAL = /(?<![\d.])(\d+(?:\.\d+)?)\s?%\s*(off|discount)\b/gi;
+const PERCENT = /(?<![\d.])(\d+(?:\.\d+)?)\s?(?:%|percent\b|per\s?cent\b)/gi;
 
 const textOf = (node: MdNode): string => node.value ?? (node.children ?? []).map(textOf).join("");
 
@@ -74,23 +75,30 @@ function moneyIn(text: string): Money[] {
   return found;
 }
 
-function dealsIn(text: string): string[] {
-  const money = moneyIn(text).flatMap((m) => (m.deal ? [`${m.amount}|${m.deal}`] : []));
-  const percent = [...text.matchAll(PERCENT_DEAL)].map((m) => `${Number(m[1])}%|${m[2].toLowerCase()}`);
-  return [...money, ...percent];
-}
+const dealsIn = (text: string): string[] => moneyIn(text).flatMap((m) => (m.deal ? [`${m.amount}|${m.deal}`] : []));
+const percentsIn = (text: string): number[] => [...text.matchAll(PERCENT)].map((m) => Number(m[1]));
 
 function breaksPrice(blocks: string[], input: CheckInput): boolean {
   const sources = [...blockTexts(input.knowledge.text), ...input.toolResults];
   const amounts = new Set(sources.flatMap(moneyIn).map((m) => m.amount));
   const deals = new Set(sources.flatMap(dealsIn));
-  return blocks.some((b) => moneyIn(b).some((m) => !amounts.has(m.amount)) || dealsIn(b).some((d) => !deals.has(d)));
+  const percents = new Set(sources.flatMap(percentsIn));
+  return blocks.some(
+    (b) => moneyIn(b).some((m) => !amounts.has(m.amount)) || dealsIn(b).some((d) => !deals.has(d)) || percentsIn(b).some((p) => !percents.has(p)),
+  );
+}
+
+function sentenceSlip(m: RegExpMatchArray, text: string): boolean {
+  const end = (m.index ?? 0) + m[0].length;
+  return !m[2] && /^[A-Z][a-z]+$/.test(m[1]) && !COMMON_TLDS.has(m[1].toLowerCase()) && /^ [a-z]/.test(text.slice(end));
 }
 
 function addressesIn(text: string): string[] {
   const rest = text.replace(SITE_DOMAIN, " ");
   const emails = [...rest.matchAll(EMAIL)].map((m) => m[0]);
-  return [...emails, ...[...rest.replace(EMAIL, " ").matchAll(DOMAIN)].map((m) => m[0].replace(TRAILING_PUNCTUATION, ""))];
+  const plain = rest.replace(EMAIL, " ");
+  const domains = [...plain.matchAll(DOMAIN)].filter((m) => !sentenceSlip(m, plain)).map((m) => m[0].replace(TRAILING_PUNCTUATION, ""));
+  return [...emails, ...domains].map((a) => a.toLowerCase());
 }
 
 function looksLikeAddress(words: string): boolean {
@@ -107,9 +115,9 @@ function breaksFormat(text: string, tree: MdNode): boolean {
 }
 
 function breaksLinks(tree: MdNode, blocks: string[], input: CheckInput): boolean {
-  const known = input.knowledge.text.toLowerCase();
+  const known = new Set([input.knowledge.text, ...blockTexts(input.knowledge.text)].flatMap(addressesIn));
   const loose = (value: string) =>
-    WEB_ADDRESS.test(value.replace(SITE_DOMAIN, " ")) || value.includes("](") || addressesIn(value).some((a) => !known.includes(a.toLowerCase()));
+    WEB_ADDRESS.test(value.replace(SITE_DOMAIN, " ")) || value.includes("](") || addressesIn(value).some((a) => !known.has(a));
   const walk = (n: MdNode): boolean => {
     if (LINK_NODES.has(n.type)) return true;
     if (n.type === "link") {
