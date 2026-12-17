@@ -14,6 +14,7 @@ const h = vi.hoisted(() => ({
   session: null as string | null,
   partner: null as null | { status: string; partnerId: string | null; agreedVersion: string | null },
   balance: 5000,
+  pending: 0,
   log: [] as string[],
   rpcCalls: [] as Array<{ fn: string; args: Record<string, unknown> }>,
   reserve: null as unknown as Rpc,
@@ -46,7 +47,7 @@ vi.mock("@/lib/supabase/server", async () => {
           h.log.push(`rpc:${fn}`);
           h.rpcCalls.push({ fn, args });
           if (fn === "points_balance") {
-            return { data: [{ available: h.balance, pending: 0, last_purchase_at: null, expires_on: null }], error: null };
+            return { data: [{ available: h.balance, pending: h.pending, last_purchase_at: null, expires_on: null }], error: null };
           }
           if (fn === "reserve_points") return h.reserve(args);
           if (fn === "release_points") return h.release(args);
@@ -83,6 +84,7 @@ beforeEach(() => {
   h.session = null;
   h.partner = null;
   h.balance = 5000;
+  h.pending = 0;
   h.log = [];
   h.rpcCalls = [];
   h.reserve = () => ({ data: "reserved", error: null });
@@ -349,6 +351,18 @@ describe("forged amounts (rule i)", () => {
       body: { error: "You have 3,000 points (S$30.00) to use." },
     });
     expect(h.db.orders).toEqual([]);
+  });
+
+  it("refuses more than the usable points, however many are not usable yet", async () => {
+    h.session = OWNER;
+    h.balance = 3000;
+    h.pending = 50000;
+    expect(await pay("wei.ling@example.com", { coupon: "SAVE10", points: 4000 })).toEqual({
+      status: 400,
+      body: { error: "You have 3,000 points (S$30.00) to use." },
+    });
+    expect(h.db.orders).toEqual([]);
+    expect(reserveCalls()).toEqual([]);
   });
 
   it("refuses a schema-breaking value outright", async () => {

@@ -115,7 +115,7 @@ export default async function AccountProfilePage({
 
       {points?.view === "live" ? (
         <PointsCard
-          balance={points.balance}
+          available={points.balance.available}
           pending={points.pending}
           milestones={points.milestones}
           termsHref={withLocale("/points", locale)}
