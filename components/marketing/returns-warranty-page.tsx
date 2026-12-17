@@ -166,8 +166,8 @@ export async function ReturnsWarrantyPage({ params }: ReturnsWarrantyPageProps) 
           </div>
           <ul className="space-y-2 text-sm leading-relaxed text-muted-foreground">
             {SHIPPING_POLICY.map((line) => (
-              <li key={line}>
-                <PolicyText text={line} locale={locale} copy={copy} />
+              <li key={line.text}>
+                <PolicyText text={line.text} locale={locale} copy={copy} />
               </li>
             ))}
           </ul>

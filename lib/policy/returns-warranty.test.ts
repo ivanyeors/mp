@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { findClaims } from "@/lib/claims";
 import { feeCopyProblems } from "@/lib/pricing/service-copy.check";
 import {
   ACCESSORIES_WARRANTY,
@@ -17,7 +18,7 @@ const VALUES = { measurementPremium: "$55", measurementBasic: "$35", readjustmen
 describe("the returns and warranty policy data", () => {
   it("says the re-adjustment fee is paid in person wherever it names it, as the page's copy must (ADR 0064)", () => {
     const all = [
-      ...SHIPPING_POLICY,
+      ...SHIPPING_POLICY.flatMap((l) => [l.text, l.chat ?? ""]),
       NO_REFUND_POLICY,
       ...REFUND_ALTERNATIVES.flatMap((a) => a.paragraphs),
       REFUND_HELP,
@@ -43,5 +44,14 @@ describe("the returns and warranty policy data", () => {
     expect(policyTextForChat(REFUND_ALTERNATIVES[0].paragraphs[2], VALUES)).toBe(
       "Or come back for a readjustment, $42 per session, paid in person at your visit. [Book a readjustment](/appointments?type=readjustment).",
     );
+  });
+
+  it("sends the chat to the page's delivery checker by name, not to one below", () => {
+    const chat = returnsWarrantyForChat(VALUES);
+    expect(chat).not.toMatch(/\bbelow\b/i);
+    expect(chat).toContain("[delivery checker](/shipping-refund-policies)");
+    expect(feeCopyProblems(chat)).toEqual([]);
+    expect(findClaims(chat)).toEqual([]);
+    expect(SHIPPING_POLICY.some((l) => l.text.includes("the delivery checker below"))).toBe(true);
   });
 });

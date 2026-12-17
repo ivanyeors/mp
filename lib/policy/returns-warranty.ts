@@ -57,13 +57,18 @@ export const PRODUCT_WARRANTIES: ProductWarranty[] = [
 export const CHAT_LINK = "chat:";
 
 
-export const SHIPPING_POLICY: string[] = [
-  "Orders are processed within **3 to 5 business days** (excluding weekends and public holidays) after your order confirmation email.",
-  "If you need us to configure your pillow more accurately, please check your order against the measurement form you submitted.",
-  "You will receive a notification with a tracking number once your shipment is on the way.",
-  "Customised and configured Mpillows require an **extra day** for fulfilment.",
-  "You will receive another notification when your order has shipped.",
-  "We ship from Singapore through our courier partners to every country in the delivery checker below. Delivery rates depend on your address and are shown at checkout — or check yours below.",
+export type ShippingLine = { text: string; chat?: string };
+
+export const SHIPPING_POLICY: ShippingLine[] = [
+  { text: "Orders are processed within **3 to 5 business days** (excluding weekends and public holidays) after your order confirmation email." },
+  { text: "If you need us to configure your pillow more accurately, please check your order against the measurement form you submitted." },
+  { text: "You will receive a notification with a tracking number once your shipment is on the way." },
+  { text: "Customised and configured Mpillows require an **extra day** for fulfilment." },
+  { text: "You will receive another notification when your order has shipped." },
+  {
+    text: "We ship from Singapore through our courier partners to every country in the delivery checker below. Delivery rates depend on your address and are shown at checkout — or check yours below.",
+    chat: "We ship from Singapore through our courier partners to every country in our [delivery checker](/shipping-refund-policies). Delivery rates depend on your address and are shown at checkout, or check yours in the [delivery checker](/shipping-refund-policies).",
+  },
 ];
 
 export const NO_REFUND_POLICY =
@@ -133,7 +138,7 @@ export function returnsWarrantyForChat(values: ServiceCopyValues): string {
   const t = (s: string) => policyTextForChat(s, values);
   const lines = [
     "Shipping:",
-    ...SHIPPING_POLICY.map((s) => `- ${t(s)}`),
+    ...SHIPPING_POLICY.map((line) => `- ${t(line.chat ?? line.text)}`),
     "",
     `No-refund policy: ${t(NO_REFUND_POLICY)}`,
     ...REFUND_ALTERNATIVES.flatMap((a) => [`${a.name}:`, ...a.paragraphs.map((p) => `- ${t(p)}`)]),
