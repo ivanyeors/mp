@@ -60,6 +60,7 @@ export async function readUnlinkedDropped(admin: SupabaseClient): Promise<Unlink
       .select(UNLINKED_RESULT_SELECT)
       .is("customer_id", null)
       .is("order_id", null)
+      .is("archived_at", null)
       .not("customer_email", "is", null);
     if (after) query = query.gt("id", after);
     const { data, error } = await query.order("id", { ascending: true }).limit(PAGE);
@@ -96,6 +97,7 @@ export async function linkDroppedResults(
         .update({ customer_id: customerId })
         .eq("id", r.id)
         .is("customer_id", null)
+        .is("archived_at", null)
         .select("id");
       if (error) throw new Error(error.message);
       if (data?.length) report.linked += 1;

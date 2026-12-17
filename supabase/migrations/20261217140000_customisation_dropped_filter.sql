@@ -6,22 +6,37 @@
 --    lib/results/drop-reason.ts: resultStage, bucketFor, dropReason), written
 --    out for the columns it depends on. A Result linked to an Order is never
 --    dropped; nor is one held with a card hold, assigned, accepted, captured
---    or awaiting payment. lib/results/drop-reason.check.ts runs both on every
---    combination of those columns and fails on any row where they differ.
+--    or awaiting payment. lib/crm/dropped-filter.check.ts runs both on every
+--    combination of those columns and fails on any row where they differ
+--    (CI's sql job, scripts/check-dropped-filter-sql.sh).
 --
--- 2. admin_customer_overview appends when the Customer's latest open drop
---    was, overall and per reason. A drop is open when the Result is not
---    archived (Archive files it off the *Dropped* tab) and no paid Order of
---    theirs came after it: paid_at later than the Result's created_at, the
---    same counted Orders as `paid_orders`. A drop is dated by when its
---    Result was started, which no later save, Staff edit, archive or link
---    moves (the updated_at trigger would). A Result is theirs by
+-- 2. mp_config_responses.last_moved_at: when the customisation or its
+--    payment state last moved. No column said so: updated_at also moves on
+--    a Staff edit, an archive, a reminder stamp or a link to a Customer, and
+--    created_at stays put while a guest resumes the same Draft from its
+--    Continue link. A trigger sets it on insert (to created_at) and on an
+--    update that changes the status, the payment columns (payment_intent_id,
+--    authorized_amount, order_id, assigned_at, card_authorized_at,
+--    topup_paid_at), or a Draft's answers (`data` while status is null).
+--    Nothing else moves it. Backfilled once from the stamps there are: the
+--    latest of created_at, card_authorized_at, assigned_at and topup_paid_at,
+--    and updated_at for a Draft or an ended Result, whose last save or end
+--    nothing else records.
+--
+-- 3. admin_customer_overview appends when the Customer's latest open drop
+--    was, overall and per reason, dated by last_moved_at. A drop is open
+--    when the Result is not archived (Archive files it off the *Dropped*
+--    tab) and they bought nothing since: no counted paid Order holding a
+--    product line (`pu`, the purchases the Lifecycle stage counts) paid
+--    after it. A re-adjustment fee Order, service lines only, is not a
+--    purchase and does not close a drop. A Result is theirs by
 --    `customer_id`, or, with none, by its email equal to theirs (ignoring
 --    case), as customerIdForResult (lib/crm/customer-link.ts) reads it: a
 --    customisation's email finds or makes its Customer (ADR 0051 a) but the
 --    Draft save does not write `customer_id`, so most Drafts carry only the
---    email. A Result with no email and no Customer has no one to list. CUSTOMER_OVERVIEW_COLUMNS (lib/crm/customer-overview.ts)
---    lists the same columns. Every other column is as 20261207100000 left it.
+--    email. A Result with no email and no Customer has no one to list.
+--    CUSTOMER_OVERVIEW_COLUMNS (lib/crm/customer-overview.ts) lists the same
+--    columns. Every other column is as 20261207100000 left it.
 --
 -- No Marketing consent is read or written here: the filter lists people, and
 -- every send narrows them by consent and suppression as for any Audience.
@@ -66,12 +81,62 @@ comment on function public.result_drop_reason(text, text, text, uuid, numeric, t
 revoke execute on function public.result_drop_reason(text, text, text, uuid, numeric, timestamptz) from public, anon, authenticated;
 grant execute on function public.result_drop_reason(text, text, text, uuid, numeric, timestamptz) to service_role;
 
+-- ---------------------------------------------------------------------
+-- 2. When the customisation last moved
+-- ---------------------------------------------------------------------
+alter table public.mp_config_responses
+  add column if not exists last_moved_at timestamptz;
+
+comment on column public.mp_config_responses.last_moved_at is
+  'When the customisation or its payment state last moved: set on insert, and on a change of status, payment columns, or a Draft''s answers. Not on Staff edits of a live Result, archive, reminders or linking a Customer. Dates a Dropped Result.';
+
+-- The backfill is not a change to the Result: updated_at, which orders the
+-- Results list, keeps its value.
+alter table public.mp_config_responses disable trigger trg_mp_config_responses_updated_at;
+
+update public.mp_config_responses
+   set last_moved_at = greatest(
+         created_at, card_authorized_at, assigned_at, topup_paid_at,
+         case when status is null or status in ('declined', 'expired', 'cancelled') then updated_at end)
+ where last_moved_at is null;
+
+alter table public.mp_config_responses enable trigger trg_mp_config_responses_updated_at;
+
+create or replace function public.stamp_result_moved()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  if tg_op = 'INSERT' then
+    new.last_moved_at := coalesce(new.last_moved_at, new.created_at, now());
+  elsif new.status is distinct from old.status
+     or new.payment_intent_id is distinct from old.payment_intent_id
+     or new.authorized_amount is distinct from old.authorized_amount
+     or new.order_id is distinct from old.order_id
+     or new.assigned_at is distinct from old.assigned_at
+     or new.card_authorized_at is distinct from old.card_authorized_at
+     or new.topup_paid_at is distinct from old.topup_paid_at
+     or (new.status is null and new.data is distinct from old.data) then
+    new.last_moved_at := now();
+  end if;
+  return new;
+end
+$$;
+
+revoke execute on function public.stamp_result_moved() from public, anon, authenticated;
+
+drop trigger if exists trg_stamp_result_moved on public.mp_config_responses;
+create trigger trg_stamp_result_moved
+  before insert or update on public.mp_config_responses
+  for each row execute function public.stamp_result_moved();
+
 create index if not exists idx_mp_config_responses_unlinked_email
   on public.mp_config_responses (lower(btrim(customer_email)))
   where customer_id is null;
 
 -- ---------------------------------------------------------------------
--- 2. The Customer overview, with their open drops
+-- 3. The Customer overview, with their open drops
 -- ---------------------------------------------------------------------
 create or replace view public.admin_customer_overview with (security_invoker = true) as
 select
@@ -405,7 +470,7 @@ left join lateral (
          end as unsubscribed_at
 ) un on true
 -- 20261217140000: Dropped Results that are theirs, not archived, with no
--- paid Order after.
+-- purchase after.
 left join lateral (
   select max(d.at)                                                  as last_dropped_at,
          max(d.at) filter (where d.reason = 'stopped')              as dropped_stopped_at,
@@ -416,14 +481,14 @@ left join lateral (
          max(d.at) filter (where d.reason = 'cancelled')            as dropped_cancelled_at,
          max(d.at) filter (where d.reason = 'did_not_pay')          as dropped_did_not_pay_at
     from (
-      select r.created_at as at,
+      select r.last_moved_at as at,
              public.result_drop_reason(r.status, r.source, r.payment_intent_id, r.order_id,
                                        r.authorized_amount, r.assigned_at) as reason
         from public.mp_config_responses r
        where r.customer_id = c.id
          and r.archived_at is null
       union all
-      select r.created_at,
+      select r.last_moved_at,
              public.result_drop_reason(r.status, r.source, r.payment_intent_id, r.order_id,
                                        r.authorized_amount, r.assigned_at)
         from public.mp_config_responses r
@@ -432,7 +497,7 @@ left join lateral (
          and r.archived_at is null
     ) d
    where d.reason is not null
-     and d.at > coalesce(po.last_paid_at, '-infinity'::timestamptz)
+     and d.at > coalesce(pu.last_purchase_at, '-infinity'::timestamptz)
 ) dr on true;
 
 revoke all on public.admin_customer_overview from anon, authenticated;

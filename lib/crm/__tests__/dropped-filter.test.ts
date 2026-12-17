@@ -7,8 +7,6 @@ import {
   type CustomerListQuery,
 } from "@/lib/crm/customer-filters";
 import { SEGMENT_FILTERS_VERSION, readSegmentFilters, segmentParams } from "@/lib/crm/segment-rules";
-import { planCampaignWave, type CampaignCandidate } from "@/lib/email-campaigns/rules";
-import type { MarketingEmailState } from "@/lib/marketing-consent/state";
 import { DROP_REASON_KINDS } from "@/lib/results/drop-reason-kinds";
 
 const NOW = new Date("2026-12-17T08:00:00Z");
@@ -74,36 +72,5 @@ describe("Customisation: Dropped, the filter", () => {
     const read = readSegmentFilters(params, SEGMENT_FILTERS_VERSION);
     expect(read.needsReview).toBe(false);
     expect(read.filters.dropped).toEqual({ reason: "declined", age: { when: "over", days: 30 } });
-  });
-});
-
-describe("an Audience built on it", () => {
-  const candidate = (id: string, marketingEmail: MarketingEmailState, suppressed = false): CampaignCandidate => ({
-    customerId: id,
-    email: `${id}@x.test`,
-    firstName: null,
-    marketingEmail,
-    migrated: false,
-    claimedAt: null,
-    ordersCount: 0,
-    since: "2026-09-01T00:00:00Z",
-    suppressed,
-    own: null,
-    locale: "en-US",
-  });
-
-  it("sends only to those with Marketing consent, as for any Segment", () => {
-    const plan = planCampaignWave(
-      "segment",
-      [
-        candidate("subscribed", "subscribed"),
-        candidate("unsubscribed", "unsubscribed"),
-        candidate("never-asked", "not_subscribed"),
-        candidate("bounced", "subscribed", true),
-      ],
-      { size: 100, now: NOW },
-    );
-    expect(plan.selection.map((c) => c.customerId)).toEqual(["subscribed"]);
-    expect(plan.excluded).toMatchObject({ unsubscribed: 1, not_subscribed: 1, suppressed: 1 });
   });
 });

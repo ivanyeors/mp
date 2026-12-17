@@ -33,6 +33,7 @@ function db(): FakeDb {
       result("r6-captured", { status: "captured", payment_intent_id: "pi_6" }),
       result("r7-held-card", { status: "held", payment_intent_id: "pi_7", source: "online_purchase" }),
       result("r8-ordered", { status: "awaiting_payment", order_id: "o-8" }),
+      result("r9-archived", { archived_at: "2026-12-01T00:00:00Z" }),
     ],
     customers: [{ id: "c-known", email: "known@x.test", marketing_email: "not_subscribed", marketing_email_source: null }],
     marketing_consent_events: [],
@@ -78,6 +79,7 @@ describe("linking older Dropped Results to their Customer", () => {
       "r6-captured": null,
       "r7-held-card": null,
       "r8-ordered": null,
+      "r9-archived": null,
     });
     expect(store.customers!.find((c) => c.id === "c-3")).toMatchObject({ first_name: "Walk In", phone: "+6591234567" });
     expect(store.customers!.every((c) => c.marketing_email === "not_subscribed" && c.marketing_email_source === null)).toBe(true);

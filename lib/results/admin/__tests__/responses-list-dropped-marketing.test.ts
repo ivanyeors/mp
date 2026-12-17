@@ -1,11 +1,36 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { droppedMarketingLabel } from "@/lib/results/dropped-marketing";
 
-const h = vi.hoisted(() => ({ db: {} as Record<string, Array<Record<string, unknown>>> }));
+const h = vi.hoisted(() => ({
+  db: {} as Record<string, Array<Record<string, unknown>>>,
+  inReads: [] as { table: string; column: string; size: number }[],
+}));
 
 vi.mock("@/lib/supabase/server", async () => {
   const { fakeSupabaseAdmin } = await import("@/lib/supabase/__tests__/fake-admin");
-  return { supabaseAdmin: () => fakeSupabaseAdmin(h.db) };
+  return {
+    supabaseAdmin: () => {
+      const admin = fakeSupabaseAdmin(h.db);
+      return {
+        ...admin,
+        from(table: string) {
+          const builder = admin.from(table) as unknown as Record<string, unknown>;
+          const spied: Record<string, unknown> = new Proxy(builder, {
+            get(target, key) {
+              const v = target[key as string];
+              if (typeof v !== "function") return v;
+              return (...args: unknown[]) => {
+                if (key === "in") h.inReads.push({ table, column: args[0] as string, size: (args[1] as unknown[]).length });
+                const r = (v as (...a: unknown[]) => unknown).apply(target, args);
+                return r === target ? spied : r;
+              };
+            },
+          });
+          return spied;
+        },
+      };
+    },
+  };
 });
 vi.mock("@/lib/locations", () => ({ getLocations: async () => [] }));
 vi.mock("@/lib/site-settings", () => ({ getSiteSettings: async () => ({}) }));
@@ -37,6 +62,7 @@ const sent = (entity_id: string, step: string, status = "sent") => ({
 });
 
 beforeEach(() => {
+  h.inReads = [];
   h.db = {
     mp_config_responses: [
       result("guest-reminded"),
@@ -85,5 +111,27 @@ describe("the Results list says what marketing can do with each Dropped row", ()
     expect(droppedMarketingLabel(byId["guest-reminded"]!)).toBe("Reminder 2 of 3 sent");
     expect(droppedMarketingLabel(byId["unsubscribed"]!)).toBe("No consent");
     expect(droppedMarketingLabel(byId["staff-no-email"]!)).toBe("No email");
+  });
+});
+
+describe("a full page of Dropped rows", () => {
+  it("reads consent and the reminder ledger 150 ids at a time and still labels all 1000", async () => {
+    const ids = Array.from({ length: 1000 }, (_, i) => `draft-${String(i).padStart(4, "0")}`);
+    h.db.mp_config_responses = ids.map((id, i) => result(id, i % 2 ? { customer_id: `c-${id}`, customer_email: null } : {}));
+    h.db.customers = ids.map((id, i) => ({ id: `c-${id}`, email: `${id}@x.test`, marketing_email: i % 3 ? "subscribed" : "unsubscribed" }));
+    h.db.customer_emails = ids.map((id) => sent(id, "1d"));
+
+    const res = await listMpConfigResponses({ limit: "1000" });
+    if (res.status !== 200) throw new Error(JSON.stringify(res.body));
+    expect(res.body.rows).toHaveLength(1000);
+    res.body.rows.forEach((r, i) => {
+      expect(r.dropped_marketing, r.id).toEqual(i % 3 ? { state: "reminders_sent", sent: 1, of: 3 } : { state: "no_consent" });
+    });
+
+    const marketingReads = h.inReads.filter(
+      (r) => (r.table === "customer_emails" && r.column === "entity_id") || (r.table === "customers" && (r.column === "id" || r.column === "email")),
+    );
+    expect(marketingReads.filter((r) => r.table === "customer_emails")).toHaveLength(7);
+    expect(Math.max(...marketingReads.map((r) => r.size))).toBe(150);
   });
 });

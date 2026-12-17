@@ -192,6 +192,21 @@ type MarketingSourceRow = Omit<DropRowFacts, "order"> & {
   customer_email: string | null;
 };
 
+const DROPPED_MARKETING_CHUNK = 150;
+
+async function readInChunks<T>(
+  values: readonly string[],
+  build: (chunk: string[]) => PromiseLike<{ data: unknown[] | null; error: { message: string } | null }>,
+): Promise<{ rows: T[]; error: string | null }> {
+  const rows: T[] = [];
+  for (let i = 0; i < values.length; i += DROPPED_MARKETING_CHUNK) {
+    const { data, error } = await build(values.slice(i, i + DROPPED_MARKETING_CHUNK));
+    if (error) return { rows, error: error.message };
+    rows.push(...((data ?? []) as T[]));
+  }
+  return { rows, error: null };
+}
+
 async function readDroppedMarketing(
   admin: ReturnType<typeof supabaseAdmin>,
   rows: readonly MarketingSourceRow[],
@@ -205,30 +220,28 @@ async function readDroppedMarketing(
   const emails = [
     ...new Set(dropped.filter((r) => !r.customer_id).map((r) => normaliseResultEmail(r.customer_email)).filter((v): v is string => Boolean(v))),
   ];
+  type ConsentRow = { id: string; email: string; marketing_email: MarketingEmailState | null };
   const [byIdRead, byEmailRead, ledgerRead] = await Promise.all([
-    ids.length
-      ? admin.from("customers").select("id, email, marketing_email").in("id", ids)
-      : Promise.resolve({ data: [], error: null }),
-    emails.length
-      ? admin.from("customers").select("id, email, marketing_email").in("email", emails)
-      : Promise.resolve({ data: [], error: null }),
-    admin
-      .from("customer_emails")
-      .select("entity_id, template")
-      .in("entity_id", dropped.map((r) => r.id))
-      .in("template", DRAFT_REMINDERS.map((r) => r.template))
-      .eq("status", "sent"),
+    readInChunks<ConsentRow>(ids, (chunk) => admin.from("customers").select("id, email, marketing_email").in("id", chunk)),
+    readInChunks<ConsentRow>(emails, (chunk) => admin.from("customers").select("id, email, marketing_email").in("email", chunk)),
+    readInChunks<{ entity_id: string; template: string }>(
+      dropped.map((r) => r.id),
+      (chunk) =>
+        admin
+          .from("customer_emails")
+          .select("entity_id, template")
+          .in("entity_id", chunk)
+          .in("template", DRAFT_REMINDERS.map((r) => r.template))
+          .eq("status", "sent"),
+    ),
   ]);
   const error = byIdRead.error ?? byEmailRead.error ?? ledgerRead.error;
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error };
 
-  type ConsentRow = { id: string; email: string; marketing_email: MarketingEmailState | null };
-  const consentById = new Map(((byIdRead.data ?? []) as ConsentRow[]).map((c) => [c.id, c.marketing_email]));
-  const consentByEmail = new Map(
-    ((byEmailRead.data ?? []) as ConsentRow[]).map((c) => [c.email.trim().toLowerCase(), c.marketing_email]),
-  );
+  const consentById = new Map(byIdRead.rows.map((c) => [c.id, c.marketing_email]));
+  const consentByEmail = new Map(byEmailRead.rows.map((c) => [c.email.trim().toLowerCase(), c.marketing_email]));
   const sentTemplates = new Map<string, Set<string>>();
-  for (const l of (ledgerRead.data ?? []) as { entity_id: string; template: string }[]) {
+  for (const l of ledgerRead.rows) {
     const set = sentTemplates.get(l.entity_id) ?? new Set<string>();
     set.add(l.template);
     sentTemplates.set(l.entity_id, set);

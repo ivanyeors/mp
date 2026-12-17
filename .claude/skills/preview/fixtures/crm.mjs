@@ -18,8 +18,9 @@
 // `points` is their balance.
 // 20261217140000: result_drop_reason(), the rule Results' Dropped tab reads,
 // and the overview's columns from it: Results that are theirs by customer_id or
-// by email, not archived, started after their last paid Order.
-function dropReason(r) {
+// by email, not archived, last moved (last_moved_at) after their last Order
+// with a goods line. crm-drop-rule.test.ts pins dropReason to the TypeScript rule.
+export function dropReason(r) {
   if (r.order_id) return null;
   const held = r.status === "held" && !r.payment_intent_id;
   if (held && r.assigned_at) return "did_not_pay";
@@ -37,7 +38,7 @@ function droppedColumns(t, c, lastPaidAt) {
   const drops = (t.mp_config_responses ?? [])
     .filter((r) => !r.archived_at)
     .filter((r) => (r.customer_id ? r.customer_id === c.id : (r.customer_email ?? "").trim().toLowerCase() === email))
-    .map((r) => ({ at: r.created_at, reason: dropReason(r) }))
+    .map((r) => ({ at: r.last_moved_at ?? r.created_at, reason: dropReason(r) }))
     .filter((d) => d.reason && (!lastPaidAt || d.at > lastPaidAt));
   const latest = (list) => list.map((d) => d.at).sort().at(-1) ?? null;
   return {

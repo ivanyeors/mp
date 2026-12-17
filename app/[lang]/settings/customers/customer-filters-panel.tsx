@@ -407,9 +407,10 @@ export function CustomerFilterGroup({
                             </Select>
                         </div>
                         <p id={`${id}-dropped-hint`} className="text-xs text-muted-foreground @lg:col-span-2">
-                            Customers with a customisation listed under Dropped on Results, not archived, and no paid
-                            order since they started it. How long ago is when they started their latest one for that
-                            reason. Marketing consent still decides who a campaign reaches.
+                            Customers with a customisation listed under Dropped on Results, not archived, and no
+                            purchase since they last worked on it. How long ago is when their latest one for that reason
+                            last moved: saved, reached the card step, or changed payment state. Marketing consent still
+                            decides who a campaign reaches.
                         </p>
                     </div>
                 </fieldset>
