@@ -38,7 +38,7 @@ function formatPriceLabel(value: number | null): string {
   return `$${isInteger ? Math.round(value) : value.toFixed(2)}`;
 }
 
-async function getPillowXsFromPriceLabel(kind: PillowKind): Promise<string> {
+export async function getPillowXsFromPriceLabel(kind: PillowKind): Promise<string> {
   try {
     const admin = supabaseAdmin();
     const { data: pillowProduct, error: pillowError } = await admin
@@ -81,7 +81,7 @@ async function getPillowXsFromPriceLabel(kind: PillowKind): Promise<string> {
   }
 }
 
-async function getBolsterFromPriceLabel(): Promise<string> {
+export async function getBolsterFromPriceLabel(): Promise<string> {
   try {
     const admin = supabaseAdmin();
     const keys = ["product:bolster:short", "product:bolster:medium", "product:bolster:long"];

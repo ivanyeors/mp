@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_APPOINTMENT_SETTINGS, type WeeklyAvailability } from "@/lib/appointments/settings";
-import { nextOpeningLabel, teamHours } from "../team-hours";
+import { nextOpeningLabel, teamHours, weeklyHoursLines } from "../team-hours";
 
 const week = DEFAULT_APPOINTMENT_SETTINGS.availability;
 const at = (iso: string) => new Date(iso);
@@ -158,5 +158,32 @@ describe("nextOpeningLabel", () => {
     const t = teamHours(week, now, blocked);
     expect(t).toEqual({ open: false, closesAt: null, nextOpening: "2026-12-22T02:00:00.000Z" });
     expect(nextOpeningLabel(t.nextOpening!, now)).toBe("Tue 22 Dec at 10am");
+  });
+});
+
+describe("weeklyHoursLines", () => {
+  it("joins consecutive days with the same hours and leaves closed days out", () => {
+    expect(weeklyHoursLines(week)).toEqual(["Sun, 10am to 7pm", "Tue to Sat, 10am to 7pm"]);
+  });
+
+  it("starts a new line where the hours change or a closed day breaks the run", () => {
+    const w: WeeklyAvailability = [
+      [],
+      [{ start: "09:30", end: "13:00" }, { start: "14:00", end: "18:00" }],
+      [{ start: "09:30", end: "13:00" }, { start: "14:00", end: "18:00" }],
+      [],
+      [{ start: "09:30", end: "13:00" }, { start: "14:00", end: "18:00" }],
+      [{ start: "12:00", end: "20:00" }],
+      [],
+    ];
+    expect(weeklyHoursLines(w)).toEqual([
+      "Mon to Tue, 9:30am to 1pm and 2pm to 6pm",
+      "Thu, 9:30am to 1pm and 2pm to 6pm",
+      "Fri, 12pm to 8pm",
+    ]);
+  });
+
+  it("is empty for a week with no windows", () => {
+    expect(weeklyHoursLines([[], [], [], [], [], [], []])).toEqual([]);
   });
 });
