@@ -103,3 +103,31 @@ live docs if a call is refused.
 - Prompt caching is a prefix match (tools, then system, then messages); a prefix below the model's
   minimum cacheable length silently does not cache. Verify with `usage.cache_read_input_tokens`.
 - Parallel tool calls: return every `tool_result` of a turn in one user message.
+
+## Routing and narrow experts (2026-12-17)
+
+Fetched and read:
+
+- Anthropic, "Building effective agents" (anthropic.com/engineering/building-effective-agents).
+  Routing "classifies an input and directs it to a specialized followup task", with customer
+  service queries as its example. On guardrails: one model instance handles the query while another
+  screens it, which "tends to perform better than having the same LLM call handle both guardrails
+  and the core response." It also recommends "finding the simplest solution possible".
+- Anthropic, "How we built our multi-agent research system"
+  (anthropic.com/engineering/multi-agent-research-system). Agents use about 4x the tokens of a
+  chat and multi-agent systems about 15x; a poor fit when every agent needs the same context. This
+  is why the Experts here never call each other.
+- Intercom, "The Fin AI Engine" (intercom.com/help/en/articles/9929230). Three phases: refine the
+  query and run safety filters; retrieve and generate; validate the answer against the knowledge
+  sources before sending. The pipeline here has the same three, with the validation done by fixed
+  rules.
+- Anthropic's customer support guide (platform.claude.com, use-case guides) points to separate
+  input and output guardrails for a support chat.
+
+Not loaded: Fin's own documentation on how admins edit its guidance (the URL tried returned 404),
+so nothing here rests on it.
+
+Model prices used (from the `claude-api` skill's table, cached 2026-11-03): Claude Haiku 5.5 $0.10
+input and $0.50 output per million tokens; Claude Opus 5.5 $4 and $20. Check the live pricing page
+before slice 12 adds Haiku to `AI_MODELS`.
+

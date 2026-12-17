@@ -24,7 +24,8 @@ team until slice 06.
 | `sharePercent` | `support_chat_ai_share` | `0` | 0–100, integer |
 | `testEmails` | `support_chat_ai_test_emails` | `[]` | up to 20 addresses, one per line, stored lowercased |
 | `repliesPerChat` | `support_chat_ai_replies_per_chat` | `20` | 1–50 |
-| `repliesPerDay` | `support_chat_ai_replies_per_day` | `300` | 1–5000 |
+| `attemptsPerDay` | `support_chat_ai_attempts_per_day` | `300` | 1–5000 |
+| `attemptsPerEmailPerDay` | `support_chat_ai_attempts_per_email` | `40` | 1–500 |
 
 - `chatAiSettingsFromRows` / `chatAiSettingsToRows` / `ChatAiSettingsSchema` (zod), defaults on
   any unreadable value, as `aiWritingSettingsFromRows` does.
@@ -38,35 +39,41 @@ team until slice 06.
 `recordAdminAction({ action: "settings.chat_ai", … })`.
 
 **Panel** on `app/[lang]/settings/general/page.tsx` under the AI writing panel, titled "Website chat
-AI": the switch, the share, the test emails, the two ceilings, and this month's figures (slice 06
+AI": the switch, the share, the test emails, the three ceilings, and this month's figures (slice 06
 fills them; until then "No AI replies yet this month."). Plain words: "AI replies to new website
-chats", "Share of new chats", "Always on for these emails (for testing)".
+chats", "Share of new chats", "Always on for these emails (for testing)", "AI replies in one
+chat", "AI reply attempts a day, all chats", "AI reply attempts a day, one email". An attempt
+counts whether or not it produced a reply, so the daily ceilings also bound spend on failures.
 
 **Deciding the Handler at start** — pure function in `lib/support/chat-ai-rollout.ts`:
 
 ```ts
-chatHandlerAtStart(s: ChatAiSettings, input: { chatId: string; email: string; claudeConfigured: boolean }): "ai" | "team"
+chatHandlerAtStart(s: ChatAiSettings, input: { chatId: string; email: string; claudeConfigured: boolean; recentTeamChat: boolean }): "ai" | "team"
 ```
 
-`ai` only when `enabled` and `claudeConfigured`, and either the lowercased email is in `testEmails`
+`ai` only when `enabled`, `claudeConfigured` and not `recentTeamChat`, and either the lowercased email is in `testEmails`
 or `bucket(chatId) < sharePercent`, where `bucket` is the first 8 hex digits of
 `sha256(chatId)` as an integer mod 100. `startChat` (`lib/support/chat.ts:211`) reads the settings
 and `claudeConfigured()` (`lib/ai/claude.ts:39`) and writes `handler` on insert; a settings read
-failure gives `team`.
+failure gives `team`. `recentTeamChat` is true when another chat with the same lowercased email has
+`handler = 'team'` and `last_message_at` within the last 7 days: the AI would start without what
+the team said and could contradict it, so the new chat goes to the team (no Handoff reason; it
+never was the AI's).
 
 ## Acceptance criteria
 
 - [ ] `lib/ai/__tests__/chat-settings.test.ts`: defaults from no rows; out-of-range and non-numeric
       values fall back; `testEmails` are trimmed, lowercased and de-duplicated; the schema refuses
-      `sharePercent: 101`, `repliesPerChat: 0` and a malformed email.
+      `sharePercent: 101`, `repliesPerChat: 0`, `attemptsPerEmailPerDay: 0` and a malformed email.
 - [ ] `readChatAiSettings` with a failing database returns `enabled: false`.
 - [ ] `chatHandlerAtStart` table test: switch off → `team` even for a test email; Claude not
       configured → `team`; share 0 with a test email (any case) → `ai`; share 100 → `ai`; share 0
-      without → `team`; and over 1,000 random UUIDs at share 30, between 25% and 35% are `ai` (fails
+      without → `team`; `recentTeamChat` → `team` even for a test email at share 100; and over 1,000 random UUIDs at share 30, between 25% and 35% are `ai` (fails
       a version that ignores the share or uses `Math.random`, since the same id must always give the
       same answer: assert that too).
 - [ ] A `startChat` test with settings on and a test email stores `handler = 'ai'`; with the
-      settings read failing it stores `team`.
+      settings read failing it stores `team`; with a team-handled chat from the same email 6 days
+      ago it stores `team`, and 8 days ago `ai`.
 - [ ] Route test: a user without `api-configs` gets 403; a valid body is saved and audited once.
 - [ ] `preview` screenshots of the General page panel, desktop and phone (sample data).
 

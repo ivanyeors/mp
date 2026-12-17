@@ -43,6 +43,26 @@ _Avoid_: "escalation" (it implies a complaint).
 **Chat knowledge**: the published content the AI may answer from (slice 05 names every source).
 Anything outside it is a Handoff.
 
+**Router**: the first model step for a customer message. It picks one Expert or raises one or more
+Flags, and writes nothing the customer sees.
+_Avoid_: "orchestrator", "mixture of experts" (a term for a kind of neural network).
+
+**Expert**: one narrow prompt that answers one kind of question (`company/chat/experts/<id>.md`),
+with only its own sections of the Chat knowledge and its own lookups. Five in v1: Product and
+sizing, Fittings and showroom, Orders and delivery, Returns and warranty, Points and account.
+_Avoid_: "agent" (the scheduled agents in `company/agents/` are Agents; an Expert has no task and
+no report), "sub-agent".
+
+**Flag**: something in a customer message that no model may answer: health, privacy request,
+distress, another language, wants a person, two topics. Each Flag has a Fixed reply and a Handoff
+reason (`company/chat/flags.md`).
+
+**Fixed reply**: wording the owner approved, sent as-is with the "AI assistant" label. No model
+writes it.
+
+**Checker**: the fixed rules every model-written reply passes before it is stored (length, claims,
+grounding). Code, not a model.
+
 **Team hours**: the Appointments weekly availability (`appointments_availability`), read in
 Singapore time. There is no separate chat schedule.
 

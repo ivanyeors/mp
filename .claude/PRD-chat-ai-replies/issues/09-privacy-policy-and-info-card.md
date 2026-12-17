@@ -29,13 +29,18 @@ array; `EFFECTIVE_DATE` at line 12):
   owner decides about Telegram and support-inbox copies (Question 3).
 - Section 9 (cross-border): name Anthropic and the contractual safeguard once the transfer check
   is recorded.
+- Section on your rights (access, correction, withdrawal): say that a request typed into the
+  chat is passed to the team, who answer it; the AI assistant does not act on it.
+- The first names of team members who reply are part of the chat text. Once the team has a chat
+  the AI is no longer sent it, so name this only if slice 06's rule (no `staff` line in a request)
+  ever changes.
 - Update `EFFECTIVE_DATE` to the day it ships.
 
 **Info card** — following IMDA's chatbot info card (`research.md`): a panel opened from an
 "About this assistant" link in the chat header of an `ai` chat and from the intro bubble. It says:
 what the assistant can do (answer from published Mpillow information; for a customer, read their
 own orders, appointments, Returns and points); what it cannot do (change anything, book, give
-medical advice); that it can be wrong and the team can be asked at any time with "Talk to the
+medical advice, handle a privacy request, answer in a language other than English); that it can be wrong and the team can be asked at any time with "Talk to the
 team"; how messages are handled (one line and a link to the privacy policy section); how to report
 a problem (WhatsApp line, `SUPPORT_WHATSAPP_DISPLAY`). Plain, short, no claims (`lib/claims.ts`).
 

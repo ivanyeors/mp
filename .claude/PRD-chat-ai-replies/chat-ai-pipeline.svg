@@ -39,8 +39,8 @@
 
   <rect class="ai" x="360" y="240" width="400" height="72" rx="8"/>
   <text class="h" x="560" y="266" text-anchor="middle">2. Router</text>
-  <text class="s" x="560" y="285" text-anchor="middle">Small, fast model. Sees the message only.</text>
-  <text class="s" x="560" y="301" text-anchor="middle">Picks one expert, or raises a flag</text>
+  <text class="s" x="560" y="285" text-anchor="middle">Small, fast model. Sees the last few messages,</text>
+  <text class="s" x="560" y="301" text-anchor="middle">no customer record. Picks one expert or raises a flag</text>
 
   <path class="w" d="M760 276H1055V398" marker-end="url(#a)"/>
   <text class="l" x="772" y="266">Flag: health, privacy request, distress,</text>

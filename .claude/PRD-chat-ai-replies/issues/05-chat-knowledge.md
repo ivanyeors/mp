@@ -36,6 +36,19 @@ defaults. Sections and their sources:
 | Locations | `readBookingLocations()` (`lib/locations/index.ts:46`): name and address | |
 | Team hours | `getAppointmentSettings().availability` rendered as lines ("Tue to Sat, 10am to 7pm") with the function from slice 02 | |
 | How to reach us | `SUPPORT_WHATSAPP_DISPLAY` (`lib/contact`), the booking pages `/appointments` | |
+| Do it yourself | The pages where a customer can act without the team: book a fitting, reschedule or cancel a fitting, start a Return, see an order, see points | Find each route in the code and take it from a route constant, not a typed string; leave out any action that has no customer page. Without these every "can I reschedule?" becomes a Handoff. |
+
+Each section has a stable `id` (`about`, `faq`, `product-faq`, `policy`, `fees`, `prices`,
+`locations`, `team-hours`, `reach-us`, `self-service`). `buildChatKnowledge` takes an optional list
+of ids and returns only those, because each Expert is sent its own sections (slice 13).
+
+**Common questions with no published answer** (PRD, "Common questions and where each is
+answered"; Question 7). `lib/support/chat-knowledge-coverage.ts` lists the topics: delivery fees,
+self-collection, overseas shipping, payment methods, instalments, promo codes, earning and
+spending points, walk-ins, a fitting for a child, a fitting as a gift. For each, a match rule on
+the FAQ text (a keyword set). `uncoveredTopics(knowledge)` returns the topics with no matching FAQ
+entry, and the prompt lists them as "you have no information on these; hand off". The owner writes
+the entries in the FAQ editor (HITL); nothing is invented here.
 
 **The policy module.** `components/marketing/returns-warranty-page.tsx` holds the shipping
 timelines ("3 to 5 business days", "an extra day" for customised Mpillows), the no-refund policy,
@@ -63,6 +76,11 @@ prefix in slice 06.
 - [ ] A render test of the returns-warranty page (or its section components) before and after the
       move produces the same text (snapshot the text content, taken before the change).
 - [ ] `pnpm checks lib/claims.check.ts` still passes.
+- [ ] `buildChatKnowledge({ sections: ["prices"] })` returns the prices and no FAQ text.
+- [ ] `uncoveredTopics` with a knowledge text that has no word on instalments lists `instalments`;
+      after a stubbed FAQ entry "Do you offer instalment plans?" is added it does not.
+- [ ] Every link in the "Do it yourself" section resolves to a route that exists (a test walks the
+      route constants; fails a typed path that drifts).
 - [ ] `preview` screenshot of `/shipping-refund-policies`, desktop and phone, to show the page is
       unchanged (sample data).
 

@@ -5,13 +5,18 @@ with its own pass/fail checks.
 
 - **Triage label:** `needs-triage` (all slices)
 - **Tracker:** not filed yet.
-- **Owner decisions:** four taken on 2026-12-15 (PRD). Five questions are open (PRD, "Questions for
-  the owner"); slices 07, 08, 09 and 11 each wait on one.
+- **Owner decisions:** four taken on 2026-12-15 (PRD). Seven questions are open (PRD, "Questions
+  for the owner"); slices 02, 05, 07, 08, 09, 11 and 12 each wait on one.
+- **Second review** on 2026-12-17: its edge cases and the Router-and-Experts design are folded into
+  slices 02 to 11 and added as slices 12 to 15 (PRD, "Second review"). The pipeline chart is
+  `../chat-ai-pipeline.svg`.
 - **Reviewed against the code** on 2026-12-16; corrections are listed in the PRD under "Verified
   against code".
 - Slice 02 ships on its own and is worth shipping first: it changes what the chat says without any
   AI.
-- **Owner review.** Slices 03, 06, 07 and 10 change `supabase/` and wait for the owner. No slice
+- **Owner review.** Slices 03, 06, 07, 08, 10, 12 and 15 change `supabase/` and wait for the
+  owner. Slices 12 and 13 add `company/chat/`, the guardrails themselves: those wait for the owner
+  too. No slice
   touches a money path (`.claude/rules/money.md`); slice 05 touches
   `components/marketing/` (`.claude/rules/storefront-copy.md`). Only 01 is docs-only.
 
@@ -25,11 +30,15 @@ with its own pass/fail checks.
 | [04](04-chat-ai-settings.md) | Chat AI settings: the off switch, the rollout, the ceilings | AFK | not started | 03 | 8, 9 |
 | [05](05-chat-knowledge.md) | Chat knowledge: one function that assembles what the AI may say | AFK | not started | 01, 02 | 1 |
 | [06](06-ai-replies.md) | AI replies from the Chat knowledge | AFK | not started | 02, 03, 04, 05 | 1, 8, 9 |
-| [07](07-handoff-and-takeover.md) | Handoff to the team in Telegram, and takeover | AFK | not started | 06 (permission part: Q2) | 3, 6, 7, 9 |
+| [07](07-handoff-and-takeover.md) | Handoff to the team in Telegram, delivery, reminders, takeover | AFK | not started | 06 (permission part: Q2) | 3, 6, 7, 9 |
 | [08](08-customer-lookups.md) | A Customer's own orders, appointments, Returns and points | AFK | not started | 07 (email match: Q1) | 4, 5 |
 | [09](09-privacy-policy-and-info-card.md) | Privacy policy and the assistant info card | AFK, then HITL | not started | 07 (retention wording: Q3) | 10 |
 | [10](10-twelve-month-deletion.md) | Delete chats 12 months after their last message | AFK | not started | 01 | 10 |
-| [11](11-guardrail-test-set-and-rollout.md) | Guardrail test set, then staged rollout | AFK, then HITL | not started | 07, 08; public steps 09, 10 (Q5) | all |
+| [11](11-guardrail-test-set-and-rollout.md) | Guardrail test set, then staged rollout | AFK, then HITL | not started | 07, 08, 12, 13; public steps 09, 10, 15 (Q5, Q6) | all |
+| [12](12-router-and-flags.md) | The Router, Flags and Fixed replies | AFK, then HITL | not started | 07 (wording: Q6) | 1, 3, 13 |
+| [13](13-experts.md) | Experts: one narrow prompt per kind of question | AFK | not started | 08, 12 | 1, 4, 5, 11 |
+| [14](14-agents-page-website-chat.md) | The Agents page shows the Experts and guardrails | AFK | not started | 13 | 11 |
+| [15](15-quality-loop.md) | Quality loop: unhelpful marks, "AI was wrong", weekly sample | AFK, then HITL | not started | 07, 13 | 9, 11, 12 |
 
 ## Dependency graph
 
@@ -46,6 +55,10 @@ graph TD
   s09[09 Privacy policy + info card]
   s10[10 12-month deletion]
   s11[11 Test set + rollout]
+  s12[12 Router + Flags]
+  s13[13 Experts]
+  s14[14 Agents page section]
+  s15[15 Quality loop]
   s01 --> s02
   s01 --> s03
   s01 --> s05
@@ -59,11 +72,19 @@ graph TD
   s06 --> s07
   s07 --> s08
   s07 --> s09
-  s07 --> s11
-  s08 --> s11
+  s07 --> s12
+  s08 --> s13
+  s12 --> s13
+  s13 --> s14
+  s07 --> s15
+  s13 --> s15
+  s12 --> s11
+  s13 --> s11
+  s15 -.->|public steps| s11
   s09 -.->|public steps| s11
   s10 -.->|public steps| s11
 ```
 
 AI replies do not reach the public (slice 11, steps 2 and 3) before the privacy policy names them,
-old chats are being deleted, and the transfer check is recorded.
+old chats are being deleted, the transfer check is recorded, the owner has approved every Fixed
+reply, and marks are being collected.

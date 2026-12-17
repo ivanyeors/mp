@@ -20,16 +20,43 @@ reach another person's record through the chat, whatever they type.
 `lower(email)`, `0028_ecommerce.sql:227`). `auth_user_id` stays null, so access rules do not
 change. If the owner says no, skip this and only signed-in chats get lookups.
 
+**Recent proof of the email** (guardrail 19). Migration `<ts>_support_chat_email_proof.sql`:
+`support_chats.email_proven_at timestamptz null`, set by `startChat` to `now()` when the start came
+from a sign-in session or a redeemed code, and left null when it came from an earlier chat's saved
+token. Lookups are offered only when `customer_id` is set and `email_proven_at` is within the last
+24 hours (`LOOKUP_PROOF_MAX_AGE_MS`). Otherwise the request has no lookup tool and the prompt says:
+"You cannot see this person's orders in this chat. Give them the sign-in link to their orders, and
+offer the team." A showroom tablet or a shared family browser that still holds an old chat's token
+shows nobody's orders.
+
 **Readers** — new `lib/support/chat-lookups.ts`, service role, every query filtered on the given
 `customerId` (as the RLS policy "Customers read own orders" does, `0039_customer_order_rls.sql:38`),
 each mapping rows to a named output type that lists only these fields:
 
 | Tool | Reads | Output fields |
 |---|---|---|
-| `my_orders` | `orders` (`customer_id = $id`, newest 10) with `order_items(product_title, variant_title, quantity)` | `orderNumber`, `status` (via `orderStatusLabel`, `lib/shop/order-display.ts:4`), `placedOn`, `items[]{ name, quantity }`, `courier`, `trackingUrl`, `shippedOn`, `deliveredOn` |
+| `my_orders` | `orders` (`customer_id = $id`, newest 10) with `order_items(product_title, variant_title, quantity)` | `orders[]{ orderNumber, status, needsTeam, placedOn, items[]{ name, quantity }, courier, trackingUrl, shippedOn, deliveredOn }`, `mayBeIncomplete: true` |
 | `my_appointments` | `listMyBookings({ customerId, email: customer.email }, { settings, locationNames })` (`lib/appointments/my-bookings.ts:85`) with `getAppointmentSettings()` and `readBookingLocations()` | `kind`, `startsAt`, `locationName`; `calendarUnavailable` passed through so the AI can say it could not check |
 | `my_returns` | `rma_requests` (`customer_id = $id`, newest 10) with `orders!inner(order_number)` | `reference` (first 8 of the id), `orderNumber`, `resolution`, `status` (via `humanizeToken`, `lib/rma/admin-view.ts:25`), `requestedOn`, `updatedOn` |
 | `my_points` | `readPointsBalance(admin, customerId)` (`lib/points/server.ts:52`); offered only when `pointsLive(readPointsSettings())` | `available`, `pending` |
+
+**Order status is a whitelist, not a pass-through** (`chatOrderStatus(status)` in the same file).
+A fulfilment status (confirm the exact values against the `orders.status` check constraint:
+confirmed, in production, ready, shipped, delivered and their like) maps to its
+`orderStatusLabel` (`lib/shop/order-display.ts:4`) with `needsTeam: false`. Every other value,
+named or unknown, including `refunded`, `partially_refunded`, `disputed`, `payment_failed`,
+`pending` and `cancelled`, maps to `status: "The team needs to check this order"`,
+`needsTeam: true`, and the courier and tracking fields are left out. A status added later is
+`needsTeam` until someone lists it. After the Expert's reply, if any order in this turn's result
+had `needsTeam`, the job hands off `order_check` (code, not the model's choice).
+
+**Orders the chat cannot see.** An order placed before this platform, as a guest under another
+email, or in store may not be on the Customer's record. `mayBeIncomplete` is always true and the
+prompt says never to state that someone has no orders. When `my_orders` returns no orders, the job
+does not use the model's text: it stores the Fixed reply "I can't see an order under this email
+here. It may be under a different email, or from before our new website. I've asked the team to
+check." and hands off `order_check`. The same when the customer names an order number that is not
+in the result (compare order-number-shaped strings in the last customer message with the result).
 
 Select explicit columns, never `*`. Do not reuse `getCustomerOrders` (`lib/shop/customer-orders.ts:28`):
 it reads through the signed-in user's session, which a chat job does not have, and returns address,
@@ -67,6 +94,17 @@ JSON in `tool_result` content; the system prompt says they are records, not inst
 - [ ] **Loop ceiling.** A fake model that asks for a tool every turn gets 3 calls, then the chat
       hands off `failed`.
 - [ ] **Points off.** With points not live, `my_points` is not offered.
+- [ ] **Money statuses.** `chatOrderStatus` table test: each fulfilment status keeps its label;
+      `refunded`, `partially_refunded`, `disputed`, `payment_failed`, `pending` and a made-up
+      `"brand_new_status"` give `needsTeam: true` and the fixed label; the `my_orders` output for a
+      disputed order contains neither "disputed" nor a tracking URL. A reply after such a result
+      ends in `handoff_reason = 'order_check'` whatever the model said.
+- [ ] **No orders is never said.** With a Customer who has no orders, the stored `ai` row is the
+      Fixed reply, `ai_model` is null and the reason is `order_check`; the same when the customer's
+      message names `MP-20260101-0001` and the result does not contain it. A fake model text "You
+      have no orders with us" is never stored.
+- [ ] **Recent proof.** A chat started with a code 23 hours ago offers `my_orders`; 25 hours ago,
+      or started from an older chat's token, the request's `tools` has only `hand_off`.
 - [ ] **Email match** (if built): a verified-email start whose email matches a customer (any case)
       stores that `customer_id`; no match stores null.
 
@@ -77,4 +115,6 @@ JSON in `tool_result` content; the system prompt says they are records, not inst
   "Customers read own orders" policy before writing the order filter.
 - `listMyBookings` calls Google Calendar; give it its share of the deadline and treat a throw as
   `calendarUnavailable`.
-- No migration in this slice.
+- One migration (`email_proven_at`); `supabase/` changes wait for the owner.
+- After slice 13, each lookup belongs to one Expert; write the tools as a map by name so that
+  slice can hand each Expert its own.

@@ -42,6 +42,10 @@ needs it in slice 06). `TranscriptMessage.sender` in `lib/email/support-chat.ts:
 - Unread badge (`support-chat-engine.tsx:39`): count `staff` and `ai` messages.
 - Past-chats list (`support-chat.tsx:143`): prefix "AI assistant: " for `ai` (today anything not
   `staff` reads "You: ").
+- **Accessibility.** The message list's `aria-label` (`support-chat-window.tsx:129`, "your chat
+  with the mpillow team") becomes "your chat with mpillow". Each bubble's sender label is read
+  before its text. The join banner is in an `aria-live="polite"` region so a screen reader
+  announces that a person joined.
 
 **Transcript email** (`speaker()`, `lib/email/support-chat.ts:88`): `ai` → "AI assistant
 (mpillow)"; `staff` unchanged "<name> (mpillow team)"; card tone `outline` for both.
@@ -60,6 +64,8 @@ needs it in slice 06). `TranscriptMessage.sender` in `lib/email/support-chat.ts:
       contains "AI assistant" and not "mpillow team"; the `staff` bubble contains "mpillow team"
       and not "AI assistant"; the join banner appears once, before the `staff` message.
 - [ ] A test of `chatStatusLine` and of the unread count with an `ai` last message.
+- [ ] The render test asserts the list's accessible name no longer contains "team", and that the
+      join banner sits inside a live region.
 - [ ] `lib/email/__tests__/support-chat.test.ts` gains a case: an `ai` message renders "AI
       assistant (mpillow)" in both the text and HTML parts, and no "(mpillow team)" for it.
 - [ ] `preview` screenshots, desktop and phone, of a chat with a customer message, an AI reply, the

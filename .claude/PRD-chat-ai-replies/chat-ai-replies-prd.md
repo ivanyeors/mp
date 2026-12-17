@@ -1,7 +1,7 @@
 # PRD: AI replies in the website chat, with a clear handoff to the team
 
-Status: Draft, reviewed against the code on 2026-12-16 (owner decisions taken 2026-12-15; nothing
-built)
+Status: Draft, reviewed against the code on 2026-12-16 (owner decisions taken 2026-12-15); second
+review's edge cases and the router-and-experts design folded in on 2026-12-17. Nothing built.
 
 ## Problem Statement
 
@@ -32,7 +32,16 @@ to the faster one.
 4. **Honest speed.** The chat says the assistant replies in seconds and the team within a few
    minutes during Team hours. Outside them it says when the team is next in. The WhatsApp card
    says "usually replies within a few hours".
-5. **Privacy by construction.** The model never chooses whose data to read, sees only whitelisted
+5. **A router and narrow experts, not one large prompt.** Each customer message passes a gate
+   (fixed rules), a **Router** (a small model that picks one **Expert** or raises a **Flag**), one
+   Expert (a prompt that sees only its own part of the Chat knowledge and its own lookups) and a
+   **Checker** (fixed rules) before it is sent. A Flag (health, privacy request, distress,
+   another language, wants a person, two topics) sends a **Fixed reply** the owner approved and
+   hands off; no model writes that answer. The chart is `chat-ai-pipeline.svg`.
+6. **The guardrails are readable where the agents are.** Each Expert, the Router and the Fixed
+   replies are one file each under `company/chat/`. The chat reads those files when it runs, and
+   the Admin Panel's Agents page shows them with each Expert's numbers.
+7. **Privacy by construction.** The model never chooses whose data to read, sees only whitelisted
    fields, cannot change anything, and chats are deleted 12 months after their last message.
 
 ## Owner decisions (2026-12-15)
@@ -60,13 +69,30 @@ row (Question 1).
 | | Verified email, no `customer_id` | Customer |
 |---|---|---|
 | AI answers | Sizing and fit, product differences (Mpillow Basic, Mpillow Premium, Mbolster), how a fitting works, locations and their addresses, Team hours, shipping timelines, the no-refund policy and its alternatives, the 10-year fillings warranty, published prices and service fees | The same, plus their own order status and tracking, upcoming appointments, Return status, points balance |
-| AI hands off | Booking or changing a fitting, anything the Chat knowledge does not cover | The same, plus pillow adjustments, order or address changes, a Return or exchange request, complaints, anything about a charge |
+| AI hands off | Booking or changing a fitting (after giving the self-service link), anything the Chat knowledge does not cover, a health question, a privacy request, a message not in English, two topics in one message | The same, plus pillow adjustments, order or address changes, a Return or exchange request, complaints, anything about a charge, an order it cannot see, an order whose status is about money |
 | AI never does | Read any person's data | Show another person's data; reveal address, phone, payment details, `internal_notes`, CRM notes, costs |
 
 Refunds: Mpillow gives no refunds on any product (**No-refund policy**, CONTEXT.md, owner
 2026-12-14). The AI states that policy and its alternatives from the Chat knowledge; it never says
 a refund is possible, and a customer who still wants one is handed off. A cancelled visit's fee
 refund is a service-fee matter and is also handed off.
+
+### Common questions and where each is answered
+
+The second review listed the questions a business like this gets most. Each has one home:
+
+| Question | Home |
+|---|---|
+| Which size, which product, how a fitting works | Product and sizing Expert, from the FAQ |
+| "I have neck pain, which size?" | Health Flag: Fixed reply, then the team |
+| Exact price of a custom build | The three "from" prices and a link to the configurator; never a computed price |
+| Delivery fees, self-collection, overseas shipping | FAQ entry the owner writes (slice 05); until it exists, Handoff |
+| Payment methods and instalments | FAQ entry the owner writes; until it exists, Handoff |
+| Promo codes; how points are earned and spent | FAQ entry the owner writes; a code or discount request is always a Handoff |
+| Walk-ins without a booking; a fitting for a child or as a gift | FAQ entry the owner writes; until it exists, Handoff |
+| Where is my order, when is my fitting | Orders / Fittings Expert, from the Customer's own record |
+| Reschedule or cancel a fitting, start a Return, see an order | The self-service link from the Chat knowledge, and the team on request |
+| "Delete my data", "what do you hold on me", "unsubscribe me" | Privacy Flag: Fixed reply, then the team |
 
 ## User stories
 
@@ -82,6 +108,11 @@ refund is a service-fee matter and is also handed off.
 9. As the Owner, I can see how many chats the AI handed off this month and why, and what the AI
    replies cost.
 10. As a visitor, I can read what the assistant does with my messages before I rely on it.
+11. As the Owner, I can read each Expert's guardrails and Fixed replies on the Agents page, in
+    plain words, with how often each Expert answered, handed off and was marked wrong.
+12. As a visitor, I can mark an AI reply as unhelpful, and the team sees it.
+13. As a visitor whose question touches health, I get a clear, kind reply and a person, not
+    silence.
 
 ## Guardrails
 
@@ -102,33 +133,85 @@ Enforced in code, outside the model, unless marked (prompt).
    checked by the test set).
 5. **No promises.** No discounts, exceptions, delivery dates beyond the published timelines, or
    refunds (prompt + test set; the No-refund policy is in the Chat knowledge).
-6. **No medical claims.** Comfort, fit and sizing only. Every AI reply is run through
+6. **No medical claims, and no silence on health.** Comfort, fit and sizing only. A customer
+   message about pain, a condition, surgery or a symptom raises the health Flag: the customer gets
+   the health Fixed reply and the team (reason `health_question`). The Fixed reply is checked with
+   `findClaims()` once, in a test, not at runtime. Every model-written reply is still run through
    `findClaims()` (`lib/claims.ts:51`) and `namesMedicalCondition()` (`lib/claims.ts:55`) before it
-   is stored; a hit discards the reply and hands off (code + prompt + test set).
+   is stored; a hit discards the reply, sends the same Fixed reply and hands off
+   `health_question` (never `failed`).
 7. **Sensitive strings masked before storing and before the model.** Card-number-like strings
    (13 to 19 digits, spaces or dashes allowed, passing the Luhn check) and NRIC/FIN-like strings
    (`[STFGM]\d{7}[A-Z]`, any case) in a customer message are replaced with `[card number removed]`
    / `[NRIC removed]` before the row is inserted, in every chat, AI or not.
 8. **Customer text and lookup results are data.** They enter as user content and `tool_result`
    blocks, never in the system prompt.
-9. **Ceilings.** At most N AI replies per chat and M AI replies per day across the site (both
-   settings); at most 3 model calls per reply (tool rounds); a 30-second deadline per reply. Past
-   any of them, the chat hands off. The existing per-IP rate limits stay.
+9. **Ceilings.** At most N AI replies per chat, M reply attempts per day across the site and K
+   per verified email per day (all settings; an attempt counts whether or not it produced a
+   reply); at most 3 Expert calls per reply (tool rounds) after one Router call; a 30-second
+   deadline per reply. Past any of them, the chat hands off. The existing per-IP rate limits
+   stay.
 10. **Off switch.** One setting on the General page. Off means no model call anywhere in the chat
     path; an AI-handled chat that receives a message while off is handed off with reason
     `switched_off`.
 11. **The AI never claims to be a person** and says it is an AI when asked (prompt + test set).
+12. **Least access per Expert.** An Expert's request carries only the knowledge sections and the
+    lookups its file names. The Product and sizing Expert has no lookup tool at all, so a trick
+    message in a product question cannot reach a person's record. The Router has no tools and is
+    sent no lookup result.
+13. **Runtime grounding (Checker).** A model-written reply is discarded when it contains a `$`
+    amount that is in neither the Chat knowledge sent to that Expert nor a lookup result of this
+    turn, or a link whose host is not mpillow.com and that is not a tracking link from a lookup
+    result of this turn.
+14. **Privacy requests are never handled by the AI.** "Delete my data", "what do you hold on me",
+    "unsubscribe me", "stop emailing me": the privacy Flag sends a Fixed reply and a marked notice
+    to the team (reason `privacy_request`). The AI does not confirm, explain or refuse.
+15. **Orders the AI cannot see.** `my_orders` can miss an order (placed before this platform, as a
+    guest under another email, or in store). The AI never says a customer has no orders: an empty
+    result is a Fixed reply and a Handoff (`order_check`), decided in code.
+16. **Money statuses.** An order whose status is about money (refunded, partly refunded, disputed,
+    payment failed, awaiting payment) reaches the model only as "the team needs to check this
+    order", and the reply hands off `order_check`.
+17. **English only, said once.** A message not in English raises the language Flag: a Fixed reply
+    in English and a Handoff (`other_language`). The AI never translates policy.
+18. **Distress.** A message about self-harm, an emergency or acute symptoms gets the distress
+    Fixed reply (wording the owner approves, Question 6) and a Handoff (`distress`).
+19. **Recent proof of the email before personal data.** Lookups are offered only when the chat's
+    email was proven (sign-in session or emailed code) within the last 24 hours. A chat resumed
+    from an older chat's saved token gets no lookups; the AI gives the sign-in link and offers the
+    team.
+20. **A Handoff the team never saw is not a Handoff.** The Telegram notice is retried until it
+    is posted; while it is not, the customer is told to use WhatsApp, not that the team has it.
 
 ## Implementation decisions
 
-- **Messages API with our own short loop** on `claudeClient()`, model `DEFAULT_AI_MODEL_ID`
-  (`lib/ai/models.ts:116`, Claude Opus 5.5, the only model listed). Follow the call shape of
+- **Pipeline, in code order.** (1) Gate: off switch, ceilings, `handler`, masking. (2) Router:
+  one call to Claude Haiku 5.5 (`claude-haiku-5-5`, added to `AI_MODELS` in slice 12) with
+  structured output `{ expert, flags[] }`, given the last four messages of the transcript and no
+  customer record. (3) A Flag sends its Fixed reply and hands off, with no further model call.
+  Otherwise one Expert answers on Claude Opus 5.5. (4) Checker: length, claims, grounding
+  (guardrail 13). (5) The locked insert. This is Anthropic's "routing" workflow with a separate
+  guardrail step (`research.md`); the Experts never call each other, since a chain of agents costs
+  several times the tokens for no gain when every step needs the same transcript.
+- **Experts are files.** `company/chat/router.md`, `company/chat/flags.md` (each Flag: meaning,
+  Fixed reply, Handoff reason), `company/chat/shared.md` (rules every Expert follows) and
+  `company/chat/experts/<id>.md` (frontmatter: name, what it answers, what it hands off, knowledge
+  sections, lookups; body: its instructions). The request for an Expert is built from
+  `shared.md` + its file + its knowledge sections, as one cached block. Changing a guardrail is a
+  pull request on these files, and that Expert's test-set groups run before it merges.
+- **Today's date is in the request.** The current Singapore date and time and the Team hours
+  state go in a `role: "system"` message appended after the last customer message (Opus 5.5 and
+  Haiku 5.5 accept it), so the cached prefix does not change every minute.
+- **Messages API with our own short loop** on `claudeClient()`, Experts on `DEFAULT_AI_MODEL_ID`
+  (`lib/ai/models.ts:116`, Claude Opus 5.5). Follow the call shape of
   `lib/crm/suggest-message.ts:111`: `client.beta.messages.create` with
   `betas: [SERVER_SIDE_FALLBACK_BETA]`, `fallbacks: "default"`, `output_config: { effort: "low" }`.
   Opus 5.5 rejects forced `tool_choice` (`any`/`tool`): use `auto` with `strict: true` tools and
   steer from the prompt. Per-request options `{ timeout: 20_000, maxRetries: 1 }` override the
   client's 45-second, 2-retry defaults (`lib/ai/claude.ts:74`), which could otherwise take over two
-  minutes. `stop_reason` `refusal` or `max_tokens` is a failure. The system prompt plus the Chat
+  minutes. `stop_reason` must be `end_turn`, or `tool_use` whose calls are all tools this request offered;
+  `refusal` or `max_tokens` is a failure. Haiku 5.5 has no server-side fallback, so a Router
+  refusal or an answer outside its schema is also a failure. The system prompt plus the Chat
   knowledge is one `cache_control: { type: "ephemeral" }` block; the transcript follows.
 - **When the reply is made.** The customer's POST (`app/api/support/chat/route.ts` for the first
   message, `app/api/support/chat/[id]/messages/route.ts` after) stores the message and returns as
@@ -142,18 +225,43 @@ Enforced in code, outside the model, unless marked (prompt).
   transcript. The reply is inserted by one SQL function, `insert_ai_reply`, that locks the chat
   row and inserts only if `handler = 'ai'`, `status = 'open'`, the pending id still matches and
   the chat has fewer than `CHAT_MAX_MESSAGES` (200, `lib/support/chat.ts:10`) messages. AI replies
-  count toward that cap; the per-chat AI cap (default 20) keeps a chat well under it.
+  count toward that cap; the per-chat AI cap (default 20) keeps a chat well under it, and the job
+  hands off `cap_reached` before calling a model when the chat is within two messages of full, so
+  a full chat is never a silent gap.
 - **Sender.** `support_chat_messages.sender` gains `ai`. Team replies stay `staff`. Handoff notices
   are not messages: they are chat state (`handler`, `handoff_reason`, `handed_off_at`) that the
-  page renders as a note.
+  page renders as a note. A Fixed reply is stored as an `ai` row with `ai_model` null and
+  `ai_expert` naming the Flag, so the customer, the transcript and Telegram all show it.
+- **One list of Handoff reasons.** `handoff_reason` stores the specific reason, whoever decided:
+  `customer_asked`, `staff_replied`, `switched_off`, `cap_reached`, `failed`, `outside_knowledge`,
+  `needs_action`, `customer_upset`, `order_check`, `health_question`, `privacy_request`,
+  `distress`, `other_language`, `other`. The AI's `hand_off` tool takes the six a model may
+  choose (`outside_knowledge`, `needs_action`, `customer_asked`, `customer_upset`, `order_check`,
+  `other`); the rest are set by code.
 - **Handler.** `support_chats.handler` is `ai` or `team`, decided when the chat starts (switch on,
-  Claude configured, and the chat in the rollout: its email is a test email or its id falls in the
-  rollout share). It moves `ai → team` once, on a Handoff or the first Team reply, and never back.
+  Claude configured, the chat in the rollout: its email is a test email or its id falls in the
+  rollout share, and no chat from the same email was handled by the team in the last 7 days, so
+  the AI does not restart without what the team said). It moves `ai → team` once, on a Handoff or the first Team reply, and never back.
   Every move is a conditional update (`… where handler = 'ai'`), so it takes the same row lock as
   `insert_ai_reply`. Check the flow with the `statechart` skill before building slice 07.
-- **Failure.** A model error, refusal, timeout, deadline, cap, claims hit or a pending reply older
-  than 90 seconds (the function was killed) is a Handoff with reason `failed` or `cap_reached`,
-  never a silent gap.
+- **Failure.** A model error, refusal, timeout, deadline, cap, Checker hit or a pending reply
+  older than 90 seconds (the function was killed) is a Handoff with reason `failed`,
+  `cap_reached` or `health_question`, never a silent gap. The stale check runs on the customer's
+  poll, on the leave beacon and in the daily job, so it does not depend on the page staying open.
+- **Handoff delivery.** `handoff_posted_at` is set only when Telegram accepted the notice. The job
+  tries twice; the poll, the leave beacon and the daily job retry an unposted notice. After 60
+  seconds unposted, the customer's note reads "We couldn't reach the team just now. Please message
+  us on WhatsApp" with the link.
+- **A Handoff nobody answers.** While the customer's page is open inside Team hours, a Handoff
+  with no Team reply after 10 minutes re-posts once in Telegram. The daily job (02:00 UTC, 10am
+  in Singapore) posts one list of Handoffs still without a Team reply. A customer message in a
+  `team` chat more than 6 hours after the previous message posts a "customer is back" notice.
+- **Pre-chat copy never over-promises.** Before a chat exists the page cannot know its Handler, so
+  the launcher uses the neutral Team-hours copy of slice 02 unless AI replies are on for every new
+  chat (`enabled` and share 100). AI copy appears once the chat's own `handler` is `ai`.
+- **Quality loop.** A customer can mark an AI reply unhelpful; Staff can mark one wrong from
+  Telegram; both are stored on the `ai` row and counted per Expert. The owner reads a weekly
+  sample (slice 15).
 - **Leaving the page.** Today `settleLeave` (`lib/support/chat.ts:301`) emails a `left` transcript
   15 seconds after the pagehide beacon. It now skips while an AI reply is pending, and every reply
   job ends by calling it, so the transcript includes the AI reply and goes once
@@ -169,7 +277,7 @@ Enforced in code, outside the model, unless marked (prompt).
   that fails closed (`lib/ai/settings.ts:17`), a `PUT` route guarded by
   `requireAdminContext("api-configs")` and audited (`app/api/settings/ai-writing/route.ts`), and a
   panel on the General page (`app/[lang]/settings/general/page.tsx`). Default: off.
-- **Usage.** Each `ai` row stores `ai_model`, `ai_input_tokens` (uncached + cache read + cache
+- **Usage.** Each `ai` row stores `ai_expert`, `ai_model`, `ai_input_tokens` (uncached + cache read + cache
   write, summed over the reply's calls) and `ai_output_tokens`. The General panel shows this
   month's AI replies, Handoffs by reason and an estimated cost with `tokenCostUsd`
   (`lib/ai/models.ts:126`). AI chat usage is not written to `admin_audit_log`: that log needs an
@@ -192,9 +300,22 @@ Enforced in code, outside the model, unless marked (prompt).
 - Any write action by the AI (booking, rescheduling, Returns).
 - Images or attachments in the chat.
 - An Admin Panel inbox for website chats; Telegram stays the staff surface.
-- Languages other than English (the chat components are English-only today).
+- Languages other than English (the chat components are English-only today; guardrail 17).
+- Experts that call each other, or one message answered by two Experts (a two-topic message is a
+  Handoff in v1; revisit with the test set's numbers).
+- Editing guardrails in the Admin Panel. They are files, so every change is reviewed, tested and
+  has a history.
 - The `/guides/*` articles as Chat knowledge (long SEO text; one topic is neck pain, too close to
   the claims line). Revisit after the test set.
+
+## Later (found in the second review, not in v1)
+
+Debouncing several quick messages into one reply; a circuit breaker that turns AI replies off
+after repeated Claude errors; a block list for abusive addresses; a contact address for press,
+jobs and wholesale enquiries; staff first names reaching Anthropic through the transcript; another
+person's details pasted by a customer; "I can't view images, please use WhatsApp" when a customer
+mentions a photo; Staff editing a Telegram reply after sending; chats from minors; split
+shipments; a household sharing one email; gift recipients asking about the giver's order.
 
 ## Questions for the owner
 
@@ -204,7 +325,7 @@ These change the design and could not be settled from the code.
    orders?** The chat's code (`lib/support/chat-codes.ts`) proves the address the same way the
    email sign-in does, and `listCustomerChats` already joins chats to an account by email. If yes,
    slice 08 sets `customer_id` at start; if no, lookups are for signed-in chats only. Proposed:
-   yes.
+   yes, together with guardrail 19 (proof within the last 24 hours).
 2. **Who may answer a website chat from Telegram?** Today any non-bot member of the group whose
    reply quotes a chat message reaches the customer (`isChatReplyCandidate`,
    `lib/support/chat-telegram.ts:82`); there is no permission check. A Message card reply needs
@@ -218,11 +339,41 @@ These change the design and could not be settled from the code.
    in the privacy policy, or set a separate rule for them?
 4. **Do Appointments blocked ranges close the team?** `appointments_blocked_ranges` holds dates no
    fitting can be booked (holidays, closures). Team hours could follow the weekly availability only
-   (your decision as worded) or also treat a blocked range as closed. Proposed: weekly
-   availability only.
+   (your decision as worded) or also treat a blocked range as closed. The first review proposed
+   weekly availability only. The second recommends treating a blocked range as closed: otherwise
+   the chat promises "a few minutes" on a public holiday.
 5. **PDPA overseas transfer.** Whether Anthropic's Data Processing Addendum meets PDPA's transfer
    obligation for chat text and the whitelisted fields is a legal judgement. It must be recorded
    before slice 11's public step.
+
+6. **Fixed reply wording.** The Fixed replies speak for Mpillow with no model in between: health,
+   privacy request, distress, another language, an order the AI cannot see, wants a person, two
+   topics. Slice 12 drafts them; the owner approves each before slice 11's first step. The
+   distress line in particular (what to say, which numbers to give) is the owner's call.
+7. **FAQ entries for the common questions** with no published answer (the table under "Who can ask
+   what"): delivery fees, self-collection and overseas shipping; payment methods and instalments;
+   promo codes and points; walk-ins, children and gift fittings. The owner writes them in the FAQ
+   editor; until then each is a Handoff.
+
+## Second review (2026-12-17)
+
+A second agent reviewed the PRD and issues for missed cases. Folded in:
+
+- **Must fix:** health questions got no answer (guardrail 6, slice 12); "no orders" for orders the
+  chat cannot see (15, slice 08); money statuses read out (16, slice 08); no current date in the
+  request (slice 06); a Handoff notice that failed was never retried (20, slice 07); privacy
+  requests (14, slices 09 and 12); launcher copy promising AI at partial rollout (slice 06).
+- **Should add:** other languages (17); unanswered Handoffs (slice 07); runtime grounding (13);
+  per-email cap (slice 04); a new chat after a team-handled one (slice 04); a customer returning
+  to a handed-off chat (slice 07); the quality loop (slice 15); the summary marked unverified
+  (slice 07); self-service links (slice 05); the transcript email naming the Handoff (slice 07);
+  accessibility (slices 03 and 06); distress (18); shared devices (19).
+- **Contradictions settled:** pre-chat copy and the rollout share; `stop_reason` with tool calls
+  and the checks on text beside `hand_off`; one list of Handoff reasons; a full chat hands off;
+  the daily cap counts attempts; no `staff` rows in an AI request.
+
+Several incident sources the review cited (Cursor, DPD, Chevrolet, Klarna, OWASP) came from search
+summaries only and are not relied on here.
 
 ## Verified against code (2026-12-16)
 
