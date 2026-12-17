@@ -19,12 +19,30 @@ const h = vi.hoisted(() => ({
   rate: vi.fn(),
   nextTelegramId: 100,
   team: null as TeamNow | null,
+  fail: null as null | ((table: string, op: "read" | "update", patch: Row | null) => boolean),
 }));
+
+function failing() {
+  const result = { data: null, error: { message: "database down" } };
+  const q: Record<string, unknown> = {};
+  for (const k of ["select", "eq", "in", "is", "lte", "gte", "order", "limit", "update", "insert"]) q[k] = () => q;
+  q.single = async () => result;
+  q.maybeSingle = async () => result;
+  q.then = (resolve: (v: unknown) => unknown) => Promise.resolve(result).then(resolve);
+  return q;
+}
+
+function markAiPending(message: Row) {
+  if (message.sender !== "customer") return;
+  const c = h.db.support_chats.find((x) => x.id === message.chat_id);
+  if (c && c.handler === "ai" && c.status === "open") Object.assign(c, { ai_pending_message_id: message.id, ai_pending_at: new Date().toISOString() });
+}
 
 function insertAiReply(args: Row) {
   const chat = h.db.support_chats.find((c) => c.id === args.p_chat_id);
   const count = h.db.support_chat_messages.filter((m) => m.chat_id === args.p_chat_id).length;
-  if (!chat || chat.handler !== "ai" || chat.status !== "open" || chat.ai_pending_message_id !== args.p_answers || count >= 200) {
+  const staffed = h.db.support_chat_messages.some((m) => m.chat_id === args.p_chat_id && m.sender === "staff");
+  if (!chat || chat.handler !== "ai" || chat.status !== "open" || chat.ai_pending_message_id !== args.p_answers || staffed || count >= 200) {
     return null;
   }
   const id = `support_chat_messages-${h.db.support_chat_messages.length + 1}`;
@@ -51,7 +69,18 @@ vi.mock("@/lib/supabase/server", () => ({
     return {
       from: (t: string) => {
         h.tables.push(t);
-        return admin.from(t);
+        const q = admin.from(t);
+        const { insert, update, select } = q;
+        q.insert = (row: Row) => {
+          const out = insert(row);
+          if (t === "support_chat_messages") markAiPending(h.db.support_chat_messages.at(-1)!);
+          return out;
+        };
+        Object.assign(q, {
+          update: (patch: Row) => (h.fail?.(t, "update", patch) ? failing() : update(patch)),
+          select: (...a: Parameters<typeof select>) => (h.fail?.(t, "read", null) ? failing() : select(...a)),
+        });
+        return q;
       },
       rpc: async (fn: string, args: Row) => {
         h.tables.push(`rpc:${fn}`);
@@ -90,6 +119,7 @@ const { setEmailTransport } = await import("@/lib/email");
 const chat = await import("@/lib/support/chat");
 const { replyToCustomer, transcriptMessages, AI_DAY_BUCKET } = await import("@/lib/support/chat-ai");
 const { FIXED_REPLIES } = await import("@/lib/support/chat-fixed-replies");
+const { handoffNoteIndex } = await import("@/components/support/support-chat-parts");
 const { handleChatReplyUpdate } = await import("@/lib/support/chat-telegram");
 const { MP_CONFIG_TELEGRAM_CHAT_ID } = await import("@/lib/telegram/notify");
 
@@ -118,6 +148,7 @@ beforeEach(() => {
   h.db = { support_chats: [], support_chat_messages: [], support_chat_codes: [], site_settings: [], support_chat_ai_testers: [] };
   h.tables = [];
   h.nextTelegramId = 100;
+  h.fail = null;
   h.team = { open: true, closesAt: "2026-12-17T11:00:00.000Z", nextOpening: "2026-12-18T02:00:00.000Z" };
   h.sendGroupMessage.mockReset();
   h.sendGroupMessage.mockImplementation(async () => ({ ok: true, chatId: -1, messageId: h.nextTelegramId++ }));
@@ -257,9 +288,19 @@ describe("failure is a Handoff", () => {
 
   it("a database error mid-job still hands off failed", async () => {
     const { c, messageId } = await aiChat();
+    h.fail = (t, op) => t === "support_chat_messages" && op === "read";
+    const { fake, run } = reply(c.id, messageId, [{ text: "Yes, we do." }]);
+    await expect(run).resolves.toMatchObject({ kind: "handed_off", reason: "failed", detail: "job_error" });
+    expect(fake.calls).toHaveLength(0);
+    expect(row(c.id)).toMatchObject({ handler: "team", handoff_reason: "failed", ai_pending_message_id: null });
+  });
+
+  it("a Telegram failure after the reply is stored keeps the reply and the AI", async () => {
+    const { c, messageId } = await aiChat();
     h.replyInGroup.mockRejectedValueOnce(new Error("telegram exploded"));
-    await expect(reply(c.id, messageId, [{ text: "Yes, we do." }]).run).resolves.toMatchObject({ kind: "handed_off", reason: "failed" });
-    expect(row(c.id)).toMatchObject({ handler: "team", handoff_reason: "failed" });
+    await expect(reply(c.id, messageId, [{ text: "Yes, we do." }]).run).resolves.toMatchObject({ kind: "replied" });
+    expect(aiRows(c.id)).toHaveLength(1);
+    expect(row(c.id)).toMatchObject({ handler: "ai", ai_pending_message_id: null });
   });
 });
 
@@ -329,13 +370,15 @@ describe("the request", () => {
   });
 
   it("turns the transcript into alternating turns that start with the customer, and refuses a Team reply", () => {
-    const m = (sender: "customer" | "ai" | "staff", body: string) => ({ sender, body });
-    expect(transcriptMessages([m("ai", "stray"), m("customer", "a"), m("customer", "b"), m("ai", "c"), m("customer", "d")])).toEqual([
+    const m = (id: string, sender: "customer" | "ai" | "staff", body: string) => ({ id, sender, body });
+    expect(
+      transcriptMessages([m("1", "ai", "stray"), m("2", "customer", "a"), m("3", "customer", "b"), m("4", "ai", "c"), m("5", "customer", "d")], "5"),
+    ).toEqual([
       { role: "user", content: "a\n\nb" },
       { role: "assistant", content: "c" },
       { role: "user", content: "d" },
     ]);
-    expect(() => transcriptMessages([m("customer", "a"), m("staff", "b")])).toThrow(/Team reply/);
+    expect(() => transcriptMessages([m("1", "customer", "a"), m("2", "staff", "b"), m("3", "customer", "c")], "3")).toThrow(/Team reply/);
   });
 });
 
@@ -391,7 +434,7 @@ describe("ceilings", () => {
   });
 });
 
-function gatedClient() {
+function gatedClient(failing: number[] = [], texts: Record<number, string> = {}) {
   const gates: (() => void)[] = [];
   const calls: MessageCreateParamsBase[] = [];
   const client = {
@@ -401,7 +444,8 @@ function gatedClient() {
           calls.push(params);
           const n = calls.length;
           await new Promise<void>((resolve) => gates.push(resolve));
-          return { model: "claude-opus-5-5", stop_reason: "end_turn", usage: { input_tokens: 1, output_tokens: 1 }, content: [{ type: "text", text: `Answer ${n}` }] };
+          if (failing.includes(n)) throw new Error(`model call ${n} failed`);
+          return { model: "claude-opus-5-5", stop_reason: "end_turn", usage: { input_tokens: 1, output_tokens: 1 }, content: [{ type: "text", text: texts[n] ?? `Answer ${n}` }] };
         },
       },
     },
@@ -443,6 +487,140 @@ describe("the newer message wins", () => {
     await expect(job).resolves.toEqual({ kind: "discarded" });
     expect(aiRows(c.id)).toHaveLength(0);
     expect(h.replyInGroup).not.toHaveBeenCalled();
+  });
+});
+
+describe("an older job and a newer message", () => {
+  const at = (s: number) => new Date(T0.getTime() + s * 1000);
+  const lastTurn = (params: MessageCreateParamsBase) => params.messages.filter((m) => (m.role as string) !== "system").at(-1);
+
+  it("\"Hi\" then the question two seconds later: the older job's model failure does not hand off the chat the newer job answers", async () => {
+    const { c, messageId: hi } = await aiChat("Hi");
+    const g = gatedClient([1]);
+    const job1 = replyToCustomer(c.id, hi, { client: g.client, now: () => T0 });
+    await g.waitForCall(1);
+    const { message: question } = (await chat.addCustomerMessage(row(c.id), "Which size fits a side sleeper?", at(2))) as { message: { id: string } };
+    expect(row(c.id).ai_pending_message_id).toBe(question.id);
+    const job2 = replyToCustomer(c.id, question.id, { client: g.client, now: () => at(2) });
+    await g.waitForCall(2);
+
+    g.gates[0]();
+    await expect(job1).resolves.toEqual({ kind: "discarded" });
+    expect(row(c.id)).toMatchObject({ handler: "ai", handoff_reason: null, ai_pending_message_id: question.id });
+
+    g.gates[1]();
+    await expect(job2).resolves.toMatchObject({ kind: "replied" });
+    expect(aiRows(c.id).map((r) => r.body)).toEqual(["Answer 2"]);
+    expect(lastTurn(g.calls[1])).toEqual({ role: "user", content: "Hi\n\nWhich size fits a side sleeper?" });
+  });
+
+  it("\"Hi\" then the question two seconds later: the older job's Checker failure does not hand off either", async () => {
+    const { c, messageId: hi } = await aiChat("Hi");
+    const g = gatedClient([], { 1: "See https://evil.example" });
+    const job1 = replyToCustomer(c.id, hi, { client: g.client, now: () => T0 });
+    await g.waitForCall(1);
+    const { message: question } = (await chat.addCustomerMessage(row(c.id), "Which size fits a side sleeper?", at(2))) as { message: { id: string } };
+    const job2 = replyToCustomer(c.id, question.id, { client: g.client, now: () => at(2) });
+    await g.waitForCall(2);
+    g.gates[0]();
+    await expect(job1).resolves.toEqual({ kind: "discarded" });
+    expect(row(c.id)).toMatchObject({ handler: "ai", handoff_reason: null });
+    g.gates[1]();
+    await expect(job2).resolves.toMatchObject({ kind: "replied" });
+  });
+
+  it("ends the transcript with the customer message being answered, even when an AI row landed after it", () => {
+    const m = (id: string, sender: "customer" | "ai", body: string) => ({ id, sender, body });
+    expect(transcriptMessages([m("1", "customer", "Hi"), m("2", "customer", "Which size?"), m("3", "ai", "Hello!")], "2")).toEqual([
+      { role: "user", content: "Hi\n\nWhich size?" },
+    ]);
+  });
+});
+
+describe("never silent", () => {
+  it("a customer message in an AI chat sets the pending pair before any job runs", async () => {
+    const { c, messageId } = await aiChat();
+    expect(row(c.id)).toMatchObject({ ai_pending_message_id: messageId });
+    expect(row(c.id).ai_pending_at).toEqual(expect.any(String));
+  });
+
+  it("hands off failed when the claim itself errors", async () => {
+    const { c, messageId } = await aiChat();
+    let n = 0;
+    h.fail = (t) => t === "support_chats" && n++ === 0;
+    const { fake, run } = reply(c.id, messageId, [{ text: "Hi" }]);
+    await expect(run).resolves.toMatchObject({ kind: "handed_off", reason: "failed", detail: "job_error" });
+    expect(fake.calls).toHaveLength(0);
+    expect(row(c.id)).toMatchObject({ handler: "team", handoff_reason: "failed" });
+  });
+
+  it("a job that never runs leaves a pending pair the next poll hands off", async () => {
+    const { c } = await aiChat();
+    await chat.addCustomerMessage(row(c.id), "Hello?", T0);
+    expect(row(c.id).ai_pending_message_id).not.toBeNull();
+    const later = new Date(Date.now() + 91_000);
+    await expect(chat.touchChat(row(c.id), later)).resolves.toMatchObject({ handler: "team", handoff_reason: "failed" });
+  });
+
+  it("keeps the pending pair when the Handoff write fails, so the stale sweep hands it off later", async () => {
+    const { c, messageId } = await aiChat();
+    h.fail = (t, op, patch) => t === "support_chats" && op === "update" && patch?.handler === "team";
+    const { run } = reply(c.id, messageId, [{ text: "", error: new Anthropic.APIError(500, undefined, "boom", undefined) }]);
+    await expect(run).resolves.toEqual({ kind: "left_for_the_stale_sweep" });
+    expect(row(c.id)).toMatchObject({ handler: "ai", ai_pending_message_id: messageId });
+    h.fail = null;
+    await expect(chat.sweepStaleAiReplies(new Date(Date.now() + 91_000))).resolves.toEqual({ handedOff: 1 });
+    expect(row(c.id)).toMatchObject({ handler: "team", handoff_reason: "failed", handoff_detail: "stale" });
+  });
+
+  it("emails the left transcript when a stale sweep hands off a chat the customer already left", async () => {
+    const sent = transport();
+    const { c } = await aiChat("Do you ship to Malaysia?");
+    await chat.markChatLeft(row(c.id), T0);
+    await expect(chat.sweepStaleAiReplies(new Date(Date.now() + 91_000))).resolves.toEqual({ handedOff: 1 });
+    expect(sent).toHaveLength(1);
+    expect(sent[0].text).toContain("Do you ship to Malaysia?");
+  });
+
+  it("stores and returns a Team reply even when its Handoff write fails", async () => {
+    const { c } = await aiChat();
+    h.fail = (t, op, patch) => t === "support_chats" && op === "update" && patch?.handler === "team";
+    const replyTo = h.db.support_chat_messages[0].telegram_message_id as number;
+    await expect(
+      chat.recordStaffReply({ replyToTelegramId: replyTo, telegramMessageId: 9001, staffName: "Darren", body: "Darren here, happy to help." }),
+    ).resolves.toMatchObject({ kind: "recorded" });
+    expect(h.db.support_chat_messages.filter((m) => m.chat_id === c.id && m.sender === "staff").map((m) => m.body)).toEqual([
+      "Darren here, happy to help.",
+    ]);
+  });
+});
+
+describe("the health Handoff time", () => {
+  it("is taken when the Handoff is made, so the note sits after the Fixed reply", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(T0);
+    try {
+      const { c, messageId } = await aiChat();
+      const fake = fakeClaude([{ text: "Mpillow Premium relieves neck pain for most people." }]);
+      const slow = {
+        beta: {
+          messages: {
+            create: (...args: Parameters<typeof fake.client.beta.messages.create>) => {
+              vi.setSystemTime(Date.now() + 2000);
+              return fake.client.beta.messages.create(...args);
+            },
+          },
+        },
+      } as unknown as Anthropic;
+      await expect(replyToCustomer(c.id, messageId, { client: slow })).resolves.toMatchObject({ reason: "health_question" });
+      const fixed = aiRows(c.id)[0];
+      expect(Date.parse(row(c.id).handed_off_at as string)).toBeGreaterThanOrEqual(Date.parse(fixed.created_at as string));
+      const view = chat.toChatView(row(c.id));
+      const messages = (await chat.readMessages(c.id)).map((m) => ({ createdAt: m.createdAt }));
+      expect(handoffNoteIndex(messages, view)).toBe(messages.length - 1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

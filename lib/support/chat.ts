@@ -368,9 +368,9 @@ export async function addCustomerMessage(chat: SupportChatRow, text: string, now
 export async function handOffChat(
   chatId: string,
   reason: HandoffReason,
-  opts: { detail?: string | null; now?: Date } = {},
+  opts: { detail?: string | null; now?: Date; ifPending?: number | string } = {},
 ): Promise<boolean> {
-  const { data, error } = await supabaseAdmin()
+  let update = supabaseAdmin()
     .from("support_chats")
     .update({
       handler: "team",
@@ -381,8 +381,9 @@ export async function handOffChat(
       ai_pending_at: null,
     })
     .eq("id", chatId)
-    .eq("handler", "ai")
-    .select("id");
+    .eq("handler", "ai");
+  if (opts.ifPending !== undefined) update = update.eq("ai_pending_message_id", opts.ifPending);
+  const { data, error } = await update.select("id");
   if (error) throw new Error(`support chat handoff failed: ${error.message}`);
   return (data ?? []).length > 0;
 }
@@ -405,8 +406,9 @@ export async function sweepStaleAiReply(chat: SupportChatRow, now: Date = new Da
     .select(CHAT_COLUMNS);
   if (error) throw new Error(`support chat stale sweep failed: ${error.message}`);
   const swept = (data ?? []) as SupportChatRow[];
-  if (swept.length) return swept[0];
-  return (await loadChat(chat.id)) ?? chat;
+  if (!swept.length) return (await loadChat(chat.id)) ?? chat;
+  if (swept[0].left_at) await settleLeave(chat.id, now);
+  return swept[0];
 }
 
 export async function sweepStaleAiReplies(now: Date = new Date()): Promise<{ handedOff: number }> {
@@ -551,7 +553,11 @@ export async function recordStaffReply(input: {
   if (!chat) return { kind: "not_a_chat" };
 
   const at = now.toISOString();
-  await handOffChat(chat.id, "staff_replied", { now });
+  try {
+    await handOffChat(chat.id, "staff_replied", { now });
+  } catch (err) {
+    console.error("[support/chat] the Handoff on a Team reply failed; storing the reply anyway:", err instanceof Error ? err.message : err);
+  }
   let message: MessageRow;
   try {
     message = await insertMessage({

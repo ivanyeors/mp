@@ -76,9 +76,14 @@ export function nowLine(now: Date, team: TeamNow | null): string {
   return `Now: ${NOW_FORMAT.format(now)}, Singapore time. Team: ${teamState}.`;
 }
 
-export function transcriptMessages(messages: Pick<ChatMessageView, "sender" | "body">[]): BetaMessageParam[] {
+export function transcriptMessages(
+  messages: Pick<ChatMessageView, "id" | "sender" | "body">[],
+  answering: number | string,
+): BetaMessageParam[] {
+  const end = messages.findIndex((m) => m.sender === "customer" && String(m.id) === String(answering));
+  if (end < 0) throw new Error("the customer message being answered is not in the chat");
   const out: { role: "user" | "assistant"; content: string }[] = [];
-  for (const m of messages) {
+  for (const m of messages.slice(0, end + 1)) {
     if (m.sender === "staff") throw new Error("an AI chat has a Team reply: the Handler should have moved to the team");
     const role = m.sender === "customer" ? "user" : "assistant";
     const last = out.at(-1);
@@ -97,6 +102,7 @@ export type ReplyOutcome =
   | { kind: "not_claimed" }
   | { kind: "replied"; messageId: number | string }
   | { kind: "discarded" }
+  | { kind: "left_for_the_stale_sweep" }
   | { kind: "handed_off"; reason: HandoffReason; detail: string | null };
 
 export type ReplyDeps = {
@@ -105,16 +111,14 @@ export type ReplyDeps = {
   deadlineMs?: number;
 };
 
-async function claim(chatId: string, messageId: number | string, at: Date): Promise<boolean> {
-  const { data, error } = await supabaseAdmin()
-    .from("support_chats")
-    .update({ ai_pending_message_id: messageId, ai_pending_at: at.toISOString() })
-    .eq("id", chatId)
-    .eq("handler", "ai")
-    .eq("status", "open")
-    .select("id");
-  if (error) throw new Error(`support chat AI claim failed: ${error.message}`);
-  return (data ?? []).length > 0;
+function isMine(chat: SupportChatRow | null, messageId: number | string): chat is SupportChatRow {
+  return (
+    chat !== null &&
+    chat.handler === "ai" &&
+    chat.status === "open" &&
+    chat.ai_pending_message_id !== null &&
+    String(chat.ai_pending_message_id) === String(messageId)
+  );
 }
 
 async function releaseIfMine(chatId: string, messageId: number | string): Promise<void> {
@@ -163,29 +167,43 @@ async function telegramIdOf(messageId: number | string): Promise<number | null> 
 }
 
 async function postToTelegram(chat: SupportChatRow, answers: number | string, aiId: number | string, body: string) {
-  const replyTo = (await telegramIdOf(answers)) ?? chat.telegram_root_message_id ?? undefined;
-  const sent = await replyInGroup(renderAiReply(chat, aiReplyAsPlainText(body, getSiteOrigin())), replyTo);
-  if (sent) await setTelegramId(aiId, sent);
-  else console.error("[support/chat-ai] posting the AI reply to Telegram failed");
+  try {
+    const replyTo = (await telegramIdOf(answers)) ?? chat.telegram_root_message_id ?? undefined;
+    const sent = await replyInGroup(renderAiReply(chat, aiReplyAsPlainText(body, getSiteOrigin())), replyTo);
+    if (sent) await setTelegramId(aiId, sent);
+    else console.error("[support/chat-ai] posting the AI reply to Telegram failed");
+  } catch (err) {
+    console.error("[support/chat-ai] posting the AI reply to Telegram failed:", err instanceof Error ? err.message : err);
+  }
 }
 
-async function handOff(chatId: string, reason: HandoffReason, detail: string | null, now: Date): Promise<ReplyOutcome> {
-  await handOffChat(chatId, reason, { detail, now });
+type Job = { chatId: string; messageId: number | string; deps: ReplyDeps; started: number };
+
+const freshNow = (deps: ReplyDeps) => deps.now?.() ?? new Date();
+
+async function handOff(job: Job, reason: HandoffReason, detail: string | null): Promise<ReplyOutcome> {
+  await handOffChat(job.chatId, reason, { detail, now: freshNow(job.deps) });
   return { kind: "handed_off", reason, detail };
 }
 
-async function answer(chatId: string, messageId: number | string, deps: ReplyDeps, started: number): Promise<ReplyOutcome> {
-  const now = deps.now?.() ?? new Date();
+async function handOffOwnFailure(job: Job, detail: string): Promise<ReplyOutcome> {
+  const moved = await handOffChat(job.chatId, "failed", { detail, now: freshNow(job.deps), ifPending: job.messageId });
+  return moved ? { kind: "handed_off", reason: "failed", detail } : { kind: "discarded" };
+}
+
+async function answer(job: Job): Promise<ReplyOutcome> {
+  const { chatId, messageId, deps } = job;
   const chat = await loadChat(chatId);
-  if (!chat || chat.handler !== "ai" || chat.status !== "open") return { kind: "discarded" };
+  if (!isMine(chat, messageId)) return { kind: "not_claimed" };
+  const now = freshNow(deps);
 
   const read = await readChatAiSettings();
-  if (!read.ok || !read.settings.enabled) return handOff(chatId, "switched_off", read.ok ? null : "settings_unread", now);
+  if (!read.ok || !read.settings.enabled) return handOff(job, "switched_off", read.ok ? null : "settings_unread");
   const settings = read.settings;
 
   const counts = await aiRowCount(chatId);
-  if (counts.ai >= settings.repliesPerChat) return handOff(chatId, "cap_reached", "replies_per_chat", now);
-  if (counts.all >= CHAT_MAX_MESSAGES - 2) return handOff(chatId, "cap_reached", "chat_full", now);
+  if (counts.ai >= settings.repliesPerChat) return handOff(job, "cap_reached", "replies_per_chat");
+  if (counts.all >= CHAT_MAX_MESSAGES - 2) return handOff(job, "cap_reached", "chat_full");
 
   const [siteOver, emailOver] = await Promise.all([
     rateLimitExceeded({ bucket: AI_DAY_BUCKET, key: "all", windowMs: DAY_MS, max: settings.attemptsPerDay }),
@@ -196,19 +214,19 @@ async function answer(chatId: string, messageId: number | string, deps: ReplyDep
       max: settings.attemptsPerEmailPerDay,
     }),
   ]);
-  if (siteOver) return handOff(chatId, "cap_reached", "attempts_per_day", now);
-  if (emailOver) return handOff(chatId, "cap_reached", "attempts_per_email", now);
+  if (siteOver) return handOff(job, "cap_reached", "attempts_per_day");
+  if (emailOver) return handOff(job, "cap_reached", "attempts_per_email");
 
   const client = deps.client !== undefined ? deps.client : await claudeClient();
-  if (!client) return handOff(chatId, "failed", "not_configured", now);
+  if (!client) return handOff(job, "failed", "not_configured");
 
   const messages = await readMessages(chatId);
-  const transcript = transcriptMessages(messages);
+  const transcript = transcriptMessages(messages, messageId);
   const [knowledge, team] = await Promise.all([buildChatKnowledge(), teamNow(now)]);
   const system: BetaTextBlockParam[] = [{ type: "text", text: chatAiSystemText(knowledge), cache_control: { type: "ephemeral" } }];
 
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), Math.max(0, started + (deps.deadlineMs ?? AI_REPLY_DEADLINE_MS) - Date.now()));
+  const timer = setTimeout(() => controller.abort(), Math.max(0, job.started + (deps.deadlineMs ?? AI_REPLY_DEADLINE_MS) - Date.now()));
   let response: Awaited<ReturnType<Anthropic["beta"]["messages"]["create"]>>;
   try {
     response = await client.beta.messages.create(
@@ -226,7 +244,7 @@ async function answer(chatId: string, messageId: number | string, deps: ReplyDep
     );
   } catch (err) {
     console.error("[support/chat-ai] the model call failed:", err instanceof Error ? err.message : err);
-    return handOff(chatId, "failed", controller.signal.aborted ? "deadline" : "model_error", now);
+    return handOffOwnFailure(job, controller.signal.aborted ? "deadline" : "model_error");
   } finally {
     clearTimeout(timer);
   }
@@ -242,9 +260,9 @@ async function answer(chatId: string, messageId: number | string, deps: ReplyDep
     const id = await insertAiReply(chatId, messageId, fixed, { expert: fixedReplyExpert("health"), model: null, input: null, output: null });
     if (id === null) return { kind: "discarded" };
     await postToTelegram(chat, messageId, id, fixed);
-    return handOff(chatId, "health_question", "claims", now);
+    return handOff(job, "health_question", "claims");
   }
-  if (!checked.ok) return handOff(chatId, "failed", checked.rule satisfies CheckerRuleId, now);
+  if (!checked.ok) return handOffOwnFailure(job, checked.rule satisfies CheckerRuleId);
 
   const usage = response.usage as Usage;
   const id = await insertAiReply(chatId, messageId, text, {
@@ -259,18 +277,21 @@ async function answer(chatId: string, messageId: number | string, deps: ReplyDep
 }
 
 export async function replyToCustomer(chatId: string, messageId: number | string, deps: ReplyDeps = {}): Promise<ReplyOutcome> {
-  const started = Date.now();
-  if (!(await claim(chatId, messageId, deps.now?.() ?? new Date()))) return { kind: "not_claimed" };
+  const job: Job = { chatId, messageId, deps, started: Date.now() };
+  let pendingKept = false;
   try {
-    return await answer(chatId, messageId, deps, started);
+    return await answer(job);
   } catch (err) {
     console.error("[support/chat-ai] the reply job failed:", err instanceof Error ? err.message : err);
-    await handOffChat(chatId, "failed", { detail: "job_error" }).catch((e) =>
-      console.error("[support/chat-ai] handing off after a failure failed:", e instanceof Error ? e.message : e),
-    );
-    return { kind: "handed_off", reason: "failed", detail: "job_error" };
+    try {
+      return await handOffOwnFailure(job, "job_error");
+    } catch (e) {
+      console.error("[support/chat-ai] handing off after a failure failed; the stale sweep will:", e instanceof Error ? e.message : e);
+      pendingKept = true;
+      return { kind: "left_for_the_stale_sweep" };
+    }
   } finally {
-    await releaseIfMine(chatId, messageId);
+    if (!pendingKept) await releaseIfMine(chatId, messageId);
     await settleLeave(chatId).catch((e) => console.error("[support/chat-ai] settling the leave failed:", e instanceof Error ? e.message : e));
   }
 }

@@ -6,13 +6,14 @@ import { chatError, openChat, rateLimited, signedInCustomer } from "@/lib/suppor
 import { teamNow } from "@/lib/support/team-now";
 import { replyToCustomer } from "@/lib/support/chat-ai";
 import { readChatAiSettings } from "@/lib/ai/settings";
+import { claudeConfigured } from "@/lib/ai/claude";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
 
 async function everyNewChatGetsAi(): Promise<boolean> {
   const read = await readChatAiSettings();
-  return read.ok && read.settings.enabled && read.settings.sharePercent === 100;
+  return read.ok && read.settings.enabled && read.settings.sharePercent === 100 && (await claudeConfigured());
 }
 
 export async function GET() {

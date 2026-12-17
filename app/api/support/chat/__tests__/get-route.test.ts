@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeSupabaseAdmin, type FakeDb } from "@/lib/supabase/__tests__/fake-admin";
 import { CHAT_AI_DEFAULTS, chatAiSettingsToRows } from "@/lib/ai/chat-settings";
 
-const h = vi.hoisted(() => ({ db: {} as FakeDb, settingsDown: false }));
+const h = vi.hoisted(() => ({ db: {} as FakeDb, settingsDown: false, configured: true }));
 
 vi.mock("next/cache", () => ({ unstable_cache: <T>(fn: T) => fn }));
 vi.mock("@/lib/supabase/server", () => ({
@@ -10,6 +10,10 @@ vi.mock("@/lib/supabase/server", () => ({
     h.settingsDown
       ? { from: () => ({ select: () => ({ in: async () => ({ data: null, error: { message: "settings down" } }) }) }) }
       : fakeSupabaseAdmin(h.db),
+}));
+vi.mock("@/lib/ai/claude", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/ai/claude")>()),
+  claudeConfigured: async () => h.configured,
 }));
 vi.mock("@/lib/auth/user", () => ({ getAuthUser: async () => null, getAuthIdentity: async () => null }));
 
@@ -19,6 +23,7 @@ const tuesdayOnly = JSON.stringify([[], [], [{ start: "10:00", end: "19:00" }], 
 
 beforeEach(() => {
   h.settingsDown = false;
+  h.configured = true;
   h.db = { site_settings: [{ key: "appointments_availability", value: tuesdayOnly }] };
   vi.useFakeTimers({ toFake: ["Date"] });
 });
@@ -68,6 +73,12 @@ describe("GET /api/support/chat, whether every new chat gets the AI", () => {
     expect(await (await GET()).json()).toMatchObject({ ai: true });
     h.db.site_settings = [{ key: "appointments_availability", value: tuesdayOnly }];
     withShare(false, 100);
+    expect(await (await GET()).json()).toMatchObject({ ai: false });
+  });
+
+  it("says no at 100% with the switch on while Claude is not configured, since every chat would go to the team", async () => {
+    withShare(true, 100);
+    h.configured = false;
     expect(await (await GET()).json()).toMatchObject({ ai: false });
   });
 });

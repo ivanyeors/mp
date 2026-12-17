@@ -18,10 +18,17 @@
 -- (input = uncached + cache read + cache write). Null on every other sender.
 -- A Fixed reply has ai_expert and null model and tokens.
 --
+-- support_chat_mark_ai_pending: a customer message stored in an open `ai`
+-- chat sets the pending pair in the same statement, so a chat whose reply job
+-- never starts (the function died, after() never ran, the claim errored)
+-- still has a pending pair the stale sweep finds. The reply job only checks
+-- it.
+--
 -- insert_ai_reply is the only way an AI reply is stored. It locks the chat
 -- row and inserts only while the chat is still the AI's, open, still waiting
--- for this message's answer and not full, so no AI reply lands after the team
--- took the chat or the chat ended. Every Handoff is a conditional update of
+-- for this message's answer, holds no Team reply and is not full, so no AI
+-- reply lands after the team took the chat or replied in it (even when that
+-- reply's Handoff write failed), or after the chat ended. Every Handoff is a conditional update of
 -- the same row (`… where handler = 'ai'`), so it waits for, or is waited on
 -- by, this lock. Server-only: execute for service_role alone.
 --
@@ -86,6 +93,31 @@ create index if not exists support_chat_messages_ai_created_idx
   on public.support_chat_messages (created_at)
   where sender = 'ai';
 
+create or replace function public.support_chat_mark_ai_pending()
+returns trigger
+language plpgsql
+set search_path = public
+as $$
+begin
+  update support_chats
+     set ai_pending_message_id = new.id, ai_pending_at = now()
+   where id = new.chat_id
+     and handler = 'ai'
+     and status = 'open';
+  return new;
+end;
+$$;
+
+revoke all on function public.support_chat_mark_ai_pending() from public;
+revoke all on function public.support_chat_mark_ai_pending() from anon, authenticated;
+
+drop trigger if exists support_chat_messages_mark_ai_pending on public.support_chat_messages;
+create trigger support_chat_messages_mark_ai_pending
+  after insert on public.support_chat_messages
+  for each row
+  when (new.sender = 'customer')
+  execute function public.support_chat_mark_ai_pending();
+
 create or replace function public.insert_ai_reply(
   p_chat_id uuid,
   p_answers bigint,
@@ -108,6 +140,7 @@ begin
      or v_chat.handler <> 'ai'
      or v_chat.status <> 'open'
      or v_chat.ai_pending_message_id is distinct from p_answers
+     or exists (select 1 from support_chat_messages where chat_id = p_chat_id and sender = 'staff')
      or (select count(*) from support_chat_messages where chat_id = p_chat_id) >= 200 then
     return null;
   end if;

@@ -59,6 +59,12 @@ select pg_temp.new_chat('newer', 'ai');
 select pg_temp.new_chat('full', 'ai');
 select pg_temp.new_chat('nearly', 'ai');
 select pg_temp.new_chat('handed', 'ai');
+select pg_temp.new_chat('staffed', 'ai');
+
+-- 'staffed': a Team reply was stored but its Handoff write failed, so the
+-- chat is still the AI's and still waiting for this answer.
+insert into support_chat_messages (chat_id, sender, body, staff_name)
+select chat, 'staff', 'Darren here', 'Darren' from t where name = 'staffed';
 
 -- 'newer': a second customer message replaced the pending answer.
 with m as (
@@ -73,6 +79,7 @@ insert into support_chat_messages (chat_id, sender, body)
 select (select chat from t where name = 'full'), 'customer', 'more' from generate_series(1, 199);
 insert into support_chat_messages (chat_id, sender, body)
 select (select chat from t where name = 'nearly'), 'customer', 'more' from generate_series(1, 198);
+update support_chats s set ai_pending_message_id = t.msg from t where s.id = t.chat and t.name in ('full', 'nearly');
 
 -- Every chat keeps a pending id that matches its message, so only the
 -- handler or status check can refuse 'team', 'ended' and 'handed'.
@@ -97,6 +104,7 @@ begin
   assert (select id from r where name = 'nearly') is not null, 'a chat at 199 messages still takes the reply';
   assert (select id from r where name = 'team') is null, 'no reply when handler = team';
   assert (select id from r where name = 'handed') is null, 'no reply after a Handoff';
+  assert (select id from r where name = 'staffed') is null, 'no reply once the chat holds a Team reply';
   assert (select id from r where name = 'ended') is null, 'no reply when the chat ended';
   assert (select id from r where name = 'newer') is null, 'no reply for an answer a newer message replaced';
   assert (select id from r where name = 'full') is null, 'no reply at 200 messages';
@@ -154,6 +162,55 @@ begin
     raise exception 'an unknown Handoff reason was accepted';
   exception when check_violation then null;
   end;
+end $$;
+
+-- A customer message stored in an open AI chat sets the pending pair in the
+-- same statement; no other message, and no other chat, does.
+do $$
+begin
+  assert exists (select 1 from pg_trigger where tgname = 'support_chat_messages_mark_ai_pending'
+                   and tgrelid = 'public.support_chat_messages'::regclass and tgenabled = 'O'),
+    'the pending trigger is on support_chat_messages';
+  assert not has_function_privilege('anon', 'public.support_chat_mark_ai_pending()', 'execute'), 'anon cannot run the trigger function';
+  assert not has_function_privilege('authenticated', 'public.support_chat_mark_ai_pending()', 'execute'),
+    'authenticated cannot run the trigger function';
+end $$;
+
+create temp table p (name text primary key, chat uuid);
+grant all on p to service_role;
+insert into p values ('ai', gen_random_uuid()), ('team', gen_random_uuid()), ('ended', gen_random_uuid());
+insert into support_chats (id, token_hash, email, status, preview, handler, ended_at)
+select chat, repeat('0', 64), name || '@assertchat06p.test', case when name = 'ended' then 'ended' else 'open' end, 'Hi',
+       case when name = 'team' then 'team' else 'ai' end, case when name = 'ended' then now() end
+  from p;
+
+set local role service_role;
+create temp table pm as
+with ins as (
+  insert into support_chat_messages (chat_id, sender, body) select chat, 'customer', 'Hi' from p returning chat_id, id
+)
+select p.name, ins.id from ins join p on p.chat = ins.chat_id;
+reset role;
+
+do $$
+declare
+  ai uuid := (select chat from p where name = 'ai');
+  first_id bigint := (select id from pm where name = 'ai');
+  second_id bigint;
+begin
+  assert (select ai_pending_message_id = first_id and ai_pending_at is not null from support_chats where id = ai),
+    'a customer message in an open AI chat sets the pending pair';
+  assert (select ai_pending_message_id is null from support_chats where id = (select chat from p where name = 'team')),
+    'no pending pair in a team chat';
+  assert (select ai_pending_message_id is null from support_chats where id = (select chat from p where name = 'ended')),
+    'no pending pair in an ended chat';
+
+  insert into support_chat_messages (chat_id, sender, body) values (ai, 'customer', 'And the price?') returning id into second_id;
+  assert (select ai_pending_message_id from support_chats where id = ai) = second_id, 'a newer customer message takes the pending pair';
+
+  insert into support_chat_messages (chat_id, sender, body, staff_name) values (ai, 'staff', 'Darren here', 'Darren');
+  insert into support_chat_messages (chat_id, sender, body, ai_expert) values (ai, 'ai', 'Hello', 'general');
+  assert (select ai_pending_message_id from support_chats where id = ai) = second_id, 'staff and ai rows leave the pending pair alone';
 end $$;
 
 rollback;
