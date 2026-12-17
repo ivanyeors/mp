@@ -15,13 +15,24 @@ export type QueueRow = PairedRow & {
   status?: string | null;
   product_type?: string | null;
   payment_intent_id?: string | null;
+  order_id?: string | null;
+  assigned_at?: string | null;
   order?: BucketOrder | null;
 };
 
 export type QueueMember<R extends QueueRow> = { row: R; stage: ResultStage; stuckReason?: StuckReason | null };
 
 export function memberBucket<R extends QueueRow>(m: QueueMember<R>): StageBucket {
-  return bucketFor({ stage: m.stage, stuckReason: m.stuckReason ?? null, status: m.row.status ?? null, order: m.row.order ?? null });
+  const { row } = m;
+  return bucketFor({
+    stage: m.stage,
+    stuckReason: m.stuckReason ?? null,
+    status: row.status ?? null,
+    order_id: row.order_id ?? null,
+    payment_intent_id: row.payment_intent_id ?? null,
+    assigned_at: row.assigned_at ?? null,
+    order: row.order ?? null,
+  });
 }
 
 export type QueueEntry<R extends QueueRow, M extends QueueMember<R> = QueueMember<R>> = {

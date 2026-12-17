@@ -2,21 +2,30 @@ import { describe, expect, it, vi } from "vitest";
 
 type Row = Record<string, unknown>;
 
-const h = vi.hoisted(() => ({ tables: {} as Record<string, Row[]>, writes: [] as string[] }));
+const h = vi.hoisted(() => ({ tables: {} as Record<string, Row[]>, failing: null as string | null, writes: [] as string[] }));
 
 vi.mock("@/lib/supabase/server", () => ({
   supabaseAdmin: () => ({
     from: (table: string) => {
       const ins: Array<[string, unknown[]]> = [];
-      const rows = () => (h.tables[table] ?? []).filter((r) => ins.every(([k, vs]) => vs.includes(r[k])));
+      let columns: string[] = [];
+      const rows = () =>
+        (h.tables[table] ?? [])
+          .filter((r) => ins.every(([k, vs]) => vs.includes(r[k])))
+          .map((r) => Object.fromEntries(columns.filter((c) => c in r).map((c) => [c, r[c]])));
       const q = {
-        select: () => q,
+        select: (cols: string) => ((columns = cols.split(",").map((c) => c.trim())), q),
         order: () => q,
         range: () => q,
         in: (k: string, vs: unknown[]) => (ins.push([k, vs]), q),
         update: () => (h.writes.push(table), q),
         insert: () => (h.writes.push(table), q),
-        then: (resolve: (v: unknown) => unknown) => resolve({ data: rows(), error: null, count: rows().length }),
+        then: (resolve: (v: unknown) => unknown) =>
+          resolve(
+            h.failing === table
+              ? { data: null, error: { message: `${table} read failed` }, count: null }
+              : { data: rows(), error: null, count: rows().length },
+          ),
       };
       return q;
     },
@@ -49,10 +58,42 @@ const result = (id: string, orderId: string) => ({
   authorized_amount: null,
   created_at: "2026-12-17T06:00:00Z",
   updated_at: "2026-12-17T06:00:00Z",
+  assigned_at: "2026-12-17T06:00:00Z",
+});
+
+const tables = () => ({
+  mp_config_responses: [result("r-pay", "o-pay"), result("r-store", "o-store"), result("r-late", "o-late")],
+  orders: [order("o-pay"), order("o-store"), order("o-late")],
+  order_payment_links: [
+    { order_id: "o-pay", last_sent_at: "2026-12-17T06:01:00Z", expires_at: "2099-01-01T00:00:00Z" },
+    { order_id: "o-store", last_sent_at: null, expires_at: "2099-01-01T00:00:00Z" },
+    { order_id: "o-late", last_sent_at: "2026-12-01T06:01:00Z", expires_at: "2026-12-08T06:01:00Z" },
+  ],
 });
 
 describe("listMpConfigResponses tells Pay from Pay in-store", () => {
+  it("returns when the link was sent and when it expires, and the Result's assigned_at", async () => {
+    h.failing = null;
+    h.tables = tables();
+    const res = await listMpConfigResponses();
+    expect(res.status).toBe(200);
+    if (res.status !== 200) return;
+    const late = res.body.rows.find((r) => r.id === "r-late")!;
+    expect(late.order?.payment_link_expires_at).toBe("2026-12-08T06:01:00Z");
+    expect(late.assigned_at).toBe("2026-12-17T06:00:00Z");
+  });
+
+  it("fails the list when the Payment link read fails, rather than moving every Pay Result to To do", async () => {
+    h.tables = tables();
+    h.failing = "order_payment_links";
+    const res = await listMpConfigResponses();
+    h.failing = null;
+    expect(res.status).toBe(500);
+    expect(res.body).toEqual({ error: "order_payment_links read failed" });
+  });
+
   it("returns when the Order's Payment link was sent, and only reads", async () => {
+    h.failing = null;
     h.tables = {
       mp_config_responses: [result("r-pay", "o-pay"), result("r-store", "o-store")],
       orders: [order("o-pay"), order("o-store")],

@@ -1850,7 +1850,7 @@ export default function ResultDetailPage({
             </div>
             <p className="text-sm text-muted-foreground">
               {mixMode === "draft"
-                ? "The customer hasn't submitted yet. Lay their fillings out now: the mix is saved on this result and is ready to confirm when it arrives in Needs assign. Saving it emails no one and doesn't change the price."
+                ? "The customer hasn't submitted yet. Lay their fillings out now: the mix is saved on this result and is ready to confirm when it arrives in To do. Saving it emails no one and doesn't change the price."
                 : "The fillings this build was made with."}
             </p>
           </div>

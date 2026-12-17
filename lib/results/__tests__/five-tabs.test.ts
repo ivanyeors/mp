@@ -10,14 +10,18 @@ import {
   type StageBucket,
   type StageInput,
   type StuckReason,
+  UNPAID_ORDER_NOTE,
+  unpaidOrderWait,
 } from "../result-stage";
 
 const NOW = new Date("2026-12-17T08:00:00Z");
 const TODAY = "2026-12-17T06:00:00Z";
 const LAST_WEEK = "2026-12-09T06:00:00Z";
+const LIVE_UNTIL = "2099-01-01T00:00:00Z";
+const EXPIRED_AT = "2026-12-10T06:00:00Z";
 
 type Order = NonNullable<StageInput["order"]> & BucketOrder;
-type Case = Omit<StageInput, "order"> & { order: Order | null; data?: unknown };
+type Case = Omit<StageInput, "order"> & { order: Order | null; assigned_at?: string | null; data?: unknown };
 
 const base: Case = {
   status: "held",
@@ -56,15 +60,22 @@ const staffDevice = (over: Partial<Case>): Case => ({
   authorized_amount: null,
   ...over,
 });
+const counter = (over: Partial<Case>): Case => ({
+  ...base,
+  payment_intent_id: null,
+  authorized_amount: null,
+  ...over,
+});
 const captured = (o: Order) => ({ status: "captured", order_id: "o1", order: o });
-const inPerson = (o: Order) => ({ status: "awaiting_payment", order_id: "o1", order: o });
+const inPerson = (o: Order) => ({ status: "awaiting_payment", order_id: "o1", assigned_at: TODAY, order: o });
+const reopened = { status: "held", order_id: null, order: null, assigned_at: TODAY };
 
 function staged(c: Case) {
   return resultStage(c, NOW);
 }
 
 function tabOf(c: Case): StageBucket {
-  return bucketFor({ ...staged(c), status: c.status, order: c.order });
+  return bucketFor({ ...c, ...staged(c) }, NOW);
 }
 
 type Row = [channel: string, label: string, tab: StageBucket, c: Case];
@@ -94,15 +105,17 @@ const ROWS: Row[] = [
   ["Assist link", "cancelled before paying", "dropped", assistLink({ status: "cancelled" })],
   ["Staff device", "measured and left", "dropped", staffDevice({ status: null })],
   ["Staff device", "Save without purchasing", "dropped", staffDevice({})],
-  ["Staff device", "Pay: link sent, not paid", "waiting", staffDevice(inPerson(unpaidOrder({ payment_link_sent_at: TODAY })))],
-  ["Staff device", "Pay in-store: waiting for Mark as paid", "to_do", staffDevice(inPerson(unpaidOrder()))],
-  ["Staff device", "Pay in-store, its Order flagged before payment", "to_do", staffDevice(inPerson(unpaidOrder({ needs_attention: true })))],
-  ["Staff device", "Pay: link payment failed, retrying", "waiting", staffDevice(inPerson(unpaidOrder({ status: "payment_failed", payment_link_sent_at: TODAY })))],
-  ["Staff device", "paid, before the Result settles", "done", staffDevice(inPerson(order()))],
-  ["Staff device", "Order cancelled unpaid", "dropped", staffDevice(inPerson(unpaidOrder({ status: "cancelled", payment_link_sent_at: TODAY })))],
-  ["Staff device", "Pay in-store Order cancelled unpaid", "dropped", staffDevice(inPerson(unpaidOrder({ status: "cancelled" })))],
-  ["Staff device", "paid Self-collect, handed over at payment", "done", staffDevice(captured(order({ status: "delivered", delivered_at: TODAY })))],
-  ["Staff device", "paid, shipped to an address", "done", staffDevice(captured(order({ status: "shipped" })))],
+  ["Staff device", "submitted at the counter, its Order not made yet", "to_do", counter({})],
+  ["Staff device", "Pay: link emailed and live, not paid", "waiting", counter(inPerson(unpaidOrder({ payment_link_sent_at: TODAY, payment_link_expires_at: LIVE_UNTIL })))],
+  ["Staff device", "Pay: link emailed, payment failed, link still live", "waiting", counter(inPerson(unpaidOrder({ status: "payment_failed", payment_link_sent_at: TODAY, payment_link_expires_at: LIVE_UNTIL })))],
+  ["Staff device", "Pay: link emailed, expired, Order not yet cancelled", "to_do", counter(inPerson(unpaidOrder({ payment_link_sent_at: LAST_WEEK, payment_link_expires_at: EXPIRED_AT })))],
+  ["Staff device", "Pay: the email failed, link never sent", "to_do", counter(inPerson(unpaidOrder({ payment_link_expires_at: LIVE_UNTIL })))],
+  ["Staff device", "Pay in-store: waiting for Mark as paid", "to_do", counter(inPerson(unpaidOrder({ payment_link_expires_at: LIVE_UNTIL })))],
+  ["Staff device", "Pay in-store, its Order flagged before payment", "to_do", counter(inPerson(unpaidOrder({ needs_attention: true })))],
+  ["Staff device", "paid, before the Result settles", "done", counter(inPerson(order()))],
+  ["Staff device", "its unpaid Order cancelled or its link expired (reopened as held)", "dropped", counter(reopened)],
+  ["Staff device", "paid Self-collect, handed over at payment", "done", counter(captured(order({ status: "delivered", delivered_at: TODAY })))],
+  ["Staff device", "paid, shipped to an address", "done", counter(captured(order({ status: "shipped" })))],
 ];
 
 describe("five tabs: each Result lands in exactly one tab", () => {
@@ -152,19 +165,51 @@ describe("the money problems", () => {
   });
 
   it("an unpaid Result whose Order needs attention stays To do", () => {
-    const c = staffDevice(inPerson(unpaidOrder({ needs_attention: true, payment_link_sent_at: TODAY })));
+    const c = counter(inPerson(unpaidOrder({ needs_attention: true, payment_link_sent_at: TODAY, payment_link_expires_at: LIVE_UNTIL })));
     expect(staged(c).stuckReason).toBe("needs_attention");
     expect(tabOf(c)).toBe("to_do");
   });
 });
 
-describe("Pay is told from Pay in-store", () => {
-  it("an Order whose Payment link was sent waits on the customer", () => {
-    expect(tabOf(staffDevice(inPerson(unpaidOrder({ payment_link_sent_at: TODAY }))))).toBe("waiting");
+describe("Pay is told from Pay in-store by the Payment link", () => {
+  const sent = { payment_link_sent_at: TODAY, payment_link_expires_at: LIVE_UNTIL };
+
+  it("a link emailed and still live waits on the customer", () => {
+    const o = unpaidOrder(sent);
+    expect(unpaidOrderWait(o, NOW)).toBe("link_live");
+    expect(tabOf(counter(inPerson(o)))).toBe("waiting");
   });
 
-  it("an Order whose link was never sent waits on Staff to Mark as paid", () => {
-    expect(tabOf(staffDevice(inPerson(unpaidOrder())))).toBe("to_do");
+  it("a link emailed but past its expiry, its Order still pending, is To do and says the link expired", () => {
+    const o = unpaidOrder({ payment_link_sent_at: LAST_WEEK, payment_link_expires_at: EXPIRED_AT });
+    expect(unpaidOrderWait(o, NOW)).toBe("link_expired");
+    expect(tabOf(counter(inPerson(o)))).toBe("to_do");
+    expect(UNPAID_ORDER_NOTE.link_expired).toMatch(/Payment link expired/);
+  });
+
+  it("a link never emailed (Pay in-store, or Pay whose email failed) is To do, with a note true for both", () => {
+    const o = unpaidOrder({ payment_link_expires_at: LIVE_UNTIL });
+    expect(unpaidOrderWait(o, NOW)).toBe("link_not_sent");
+    expect(tabOf(counter(inPerson(o)))).toBe("to_do");
+    expect(UNPAID_ORDER_NOTE.link_not_sent).toMatch(/Mark as paid/);
+    expect(UNPAID_ORDER_NOTE.link_not_sent).toMatch(/send the Payment link/);
+    expect(UNPAID_ORDER_NOTE.link_not_sent).not.toMatch(/in-store/i);
+  });
+});
+
+describe("Did not pay: the Result an unpaid Order's cancel reopened", () => {
+  it("is Dropped, not To do, once the trigger set it back to held with no Order", () => {
+    const c = counter(reopened);
+    expect(staged(c).stage).toBe("needs_assign");
+    expect(tabOf(c)).toBe("dropped");
+  });
+
+  it("a counter Result submitted but never made into an Order stays To do", () => {
+    expect(tabOf(counter({}))).toBe("to_do");
+  });
+
+  it("an online build with a card hold is never read as reopened", () => {
+    expect(tabOf(online({ assigned_at: TODAY }))).toBe("to_do");
   });
 });
 
@@ -178,19 +223,19 @@ describe("dropReason", () => {
     ["declined", "Declined", online({ status: "declined" })],
     ["hold_expired", "Hold expired", online({ status: "expired" })],
     ["cancelled", "Cancelled", online({ status: "cancelled" })],
-    ["did_not_pay", "Did not pay", staffDevice(inPerson(unpaidOrder({ status: "cancelled", payment_link_sent_at: TODAY })))],
-    ["did_not_pay", "Did not pay", staffDevice(inPerson(unpaidOrder({ status: "cancelled" })))],
+    ["did_not_pay", "Did not pay", counter(reopened)],
+    ["did_not_pay", "Did not pay", staffDevice(reopened)],
   ];
 
   it.each(cases)("names %s (%s)", (kind, label, c) => {
-    const reason = dropReason({ ...staged(c), status: c.status, order: c.order, data: c.data });
+    const reason = dropReason({ ...c, ...staged(c) });
     expect(reason?.kind).toBe(kind);
     expect(reason?.label).toMatch(label);
   });
 
   it("gives every Dropped row in the tab table a reason, and nothing else one", () => {
     for (const [, label, tab, c] of ROWS) {
-      const reason = dropReason({ ...staged(c), status: c.status, order: c.order, data: c.data });
+      const reason = dropReason({ ...c, ...staged(c) });
       expect(reason === null, label).toBe(tab !== "dropped");
     }
   });

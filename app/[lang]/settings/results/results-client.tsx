@@ -36,6 +36,8 @@ import {
   STAGE_BUCKETS,
   STUCK_REASON_LABELS,
   resultStage,
+  unpaidOrderWait,
+  UNPAID_ORDER_NOTE,
   type ResultStage,
   type StageBucket,
   type StuckReason,
@@ -97,6 +99,7 @@ type LinkedOrder = {
   tracking_number: string | null;
   needs_attention: boolean | null;
   payment_link_sent_at: string | null;
+  payment_link_expires_at: string | null;
 };
 
 type MpConfigResponseRow = {
@@ -128,6 +131,7 @@ type MpConfigResponseRow = {
   payment_reminder_count?: number | null;
   payment_reminder_last_at?: string | null;
   archived_at?: string | null;
+  assigned_at?: string | null;
 };
 
 type StaffRow = {
@@ -888,15 +892,11 @@ export default function ResultsPage({
       return leadShowsIt ? null : orderLine(s, className, linkOrder);
     }
     if (bucket === "dropped") {
-      return <div className={`${className} text-muted-foreground`}>{dropReason({ ...s, status: s.row.status, order: s.row.order, data: s.row.data })?.label}</div>;
+      return <div className={`${className} text-muted-foreground`}>{dropReason({ ...s, ...s.row })?.label}</div>;
     }
     if (s.stuckReason) return <div className={`${className} text-red-700`}>{STUCK_REASON_LABELS[s.stuckReason]}</div>;
     if (s.stage === "awaiting_payment") {
-      return (
-        <div className={`${className} text-muted-foreground`}>
-          {bucket === "waiting" ? "Payment link sent" : "Pay in-store: Mark as paid on its Order"}
-        </div>
-      );
+      return <div className={`${className} text-muted-foreground`}>{UNPAID_ORDER_NOTE[unpaidOrderWait(s.row.order, new Date())]}</div>;
     }
     return null;
   };

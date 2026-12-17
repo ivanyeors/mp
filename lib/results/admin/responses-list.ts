@@ -19,6 +19,7 @@ export interface LinkedOrderSummary {
   tracking_number: string | null;
   needs_attention: boolean | null;
   payment_link_sent_at: string | null;
+  payment_link_expires_at: string | null;
 }
 
 export interface MpConfigResponseListRow extends Record<string, unknown> {
@@ -61,7 +62,7 @@ export async function listMpConfigResponses(params: {
   const [listResult, locations] = await Promise.all([
     admin
       .from("mp_config_responses")
-      .select("id,data,is_final,measured_by_type,measured_by_staff_id,source,location_id,order_id,created_at,updated_at,status,product_type,paired_build_id,suggested_size,suggested_tier,suggested_length,assigned_size,assigned_tier,assigned_length,customer_email,payment_intent_id,authorized_amount,topup_paid_at,payment_reminder_count,payment_reminder_last_at,archived_at", { count: "exact" })
+      .select("id,data,is_final,measured_by_type,measured_by_staff_id,source,location_id,order_id,created_at,updated_at,status,product_type,paired_build_id,suggested_size,suggested_tier,suggested_length,assigned_size,assigned_tier,assigned_length,customer_email,payment_intent_id,authorized_amount,topup_paid_at,payment_reminder_count,payment_reminder_last_at,archived_at,assigned_at", { count: "exact" })
       .order("updated_at", { ascending: false })
       .range(offset, offset + limit - 1),
     getLocations(),
@@ -71,16 +72,22 @@ export async function listMpConfigResponses(params: {
   const orderIds = (data ?? []).map((r) => r.order_id).filter(Boolean) as string[];
   let orderMap = new Map<string, LinkedOrderSummary>();
   if (orderIds.length > 0) {
-    const [{ data: orders }, { data: links }] = await Promise.all([
+    const [{ data: orders }, { data: links, error: linksError }] = await Promise.all([
       admin
         .from("orders")
         .select(
           "id, order_number, status, total, currency, paid_at, shipped_at, delivered_at, tracking_number, needs_attention",
         )
         .in("id", orderIds),
-      admin.from("order_payment_links").select("order_id, last_sent_at").in("order_id", orderIds),
+      admin.from("order_payment_links").select("order_id, last_sent_at, expires_at").in("order_id", orderIds),
     ]);
-    const linkSentAt = new Map((links ?? []).map((l) => [l.order_id as string, (l.last_sent_at as string | null) ?? null]));
+    if (linksError) return { status: 500, body: { error: linksError.message } };
+    const linkOf = new Map(
+      (links ?? []).map((l) => [
+        l.order_id as string,
+        { sent: (l.last_sent_at as string | null) ?? null, expires: (l.expires_at as string | null) ?? null },
+      ]),
+    );
     orderMap = new Map(
       (orders ?? []).map((o) => [
         o.id,
@@ -95,7 +102,8 @@ export async function listMpConfigResponses(params: {
           delivered_at: o.delivered_at ?? null,
           tracking_number: o.tracking_number ?? null,
           needs_attention: o.needs_attention ?? null,
-          payment_link_sent_at: linkSentAt.get(o.id) ?? null,
+          payment_link_sent_at: linkOf.get(o.id)?.sent ?? null,
+          payment_link_expires_at: linkOf.get(o.id)?.expires ?? null,
         } satisfies LinkedOrderSummary,
       ]),
     );

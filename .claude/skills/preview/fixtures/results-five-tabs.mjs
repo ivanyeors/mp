@@ -3,18 +3,22 @@
 // meet no other fixture. All made up.
 //
 // To do:    Top-up paid not settled (Joyce Lee), linked to an Order without
-//           capture (Marcus Ho), Accept interrupted (Aisha Rahman). The in-store
-//           Result waiting for Mark as paid is Mei Tan (in-person-orders.mjs).
+//           capture (Marcus Ho), Accept interrupted (Aisha Rahman), a Payment
+//           link emailed but expired before the sweep cancelled its Order
+//           (Kelvin Goh). The in-store Result with no link sent, waiting for
+//           Mark as paid, is Mei Tan (in-person-orders.mjs).
 // Waiting:  Pay pressed, link emailed, not paid (Shirley Ng); a hold about to
 //           end (Victor Lau).
 // Done:     paid in store, Self-collect, handed over at payment (Hannah Chew);
 //           paid, Order refunded (Peter Sim).
 // Dropped:  Declined (Irene Foo), Hold expired (Gabriel Tan), Cancelled
-//           (Lydia Koh), Did not pay (Edwin Lim). "Stopped at", "Left at the card
+//           (Lydia Koh), Did not pay (Edwin Lim: his unpaid Order was cancelled,
+//           so the database trigger set his Result back to held with no
+//           order_id, keeping the assigned_at Pay wrote). "Stopped at", "Left at the card
 //           step" and "Saved, not bought" come from results.mjs.
 
 const id = (n) => `00000000-0000-4000-80e3-${String(n).padStart(12, "0")}`;
-const ORDER = { mismatch: id(1), pay: id(2), selfCollect: id(3), refunded: id(4), didNotPay: id(5) };
+const ORDER = { mismatch: id(1), pay: id(2), selfCollect: id(3), refunded: id(4), didNotPay: id(5), expired: id(6) };
 
 export default function resultsFiveTabs({ now }) {
   const at = (hoursAgo) => new Date(now.getTime() - hoursAgo * 3_600_000).toISOString();
@@ -131,8 +135,29 @@ export default function resultsFiveTabs({ now }) {
           created_at: at(24 * 12),
           updated_at: at(24 * 5),
         }),
+        order(ORDER.expired, "20261209-0306", {
+          email: "kelvin.goh@example.com",
+          shipping_address: collect("Kelvin Goh"),
+          status: "pending",
+          total: 396,
+          paid_at: null,
+          created_at: at(24 * 8),
+          updated_at: at(24 * 8),
+        }),
       ],
       order_payment_links: [
+        {
+          order_id: ORDER.expired,
+          token: "5a1e5a1e-0000-4000-80e3-000000000f06",
+          expires_at: at(6),
+          created_by: null,
+          created_by_email: "owner@preview.local",
+          last_sent_at: at(24 * 8),
+          last_sent_to: "kelvin.goh@example.com",
+          send_count: 1,
+          created_at: at(24 * 8),
+          updated_at: at(24 * 8),
+        },
         {
           order_id: ORDER.pay,
           token: "5a1e5a1e-0000-4000-80e3-000000000f02",
@@ -150,14 +175,15 @@ export default function resultsFiveTabs({ now }) {
         result(1, "Joyce Lee", { ...held, status: "assigned", topup_paid_at: at(5), assigned_size: "M", assigned_tier: "premium", final_amount: 360, created_at: at(48) }),
         result(2, "Marcus Ho", { ...held, status: "accepted", order_id: ORDER.mismatch }),
         result(3, "Aisha Rahman", { ...held, status: "accepted", updated_at: at(2) }),
-        result(4, "Shirley Ng", { ...inStore, status: "awaiting_payment", order_id: ORDER.pay, assigned_size: "M", assigned_tier: "premium", updated_at: at(3) }),
+        result(4, "Shirley Ng", { ...inStore, source: "online_purchase", assigned_at: at(3), status: "awaiting_payment", order_id: ORDER.pay, assigned_size: "M", assigned_tier: "premium", updated_at: at(3) }),
         result(5, "Victor Lau", { ...held, status: "assigned", assigned_size: "L", assigned_tier: "premium", created_at: at(24 * 6.5), updated_at: at(24 * 5) }),
         result(6, "Hannah Chew", { ...inStore, status: "captured", order_id: ORDER.selfCollect, assigned_size: "M", assigned_tier: "premium", updated_at: at(26) }),
         result(7, "Peter Sim", { ...held, status: "captured", order_id: ORDER.refunded, updated_at: at(24 * 10) }),
         result(8, "Irene Foo", { ...held, status: "declined", updated_at: at(24 * 2) }),
         result(9, "Gabriel Tan", { ...held, status: "expired", updated_at: at(24 * 3) }),
         result(10, "Lydia Koh", { status: "cancelled", source: "staff_assisted", updated_at: at(24 * 4) }),
-        result(11, "Edwin Lim", { ...inStore, status: "awaiting_payment", order_id: ORDER.didNotPay, updated_at: at(24 * 5) }),
+        result(11, "Edwin Lim", { ...inStore, source: "online_purchase", status: "held", order_id: null, assigned_at: at(24 * 12), updated_at: at(24 * 5) }),
+        result(12, "Kelvin Goh", { ...inStore, source: "online_purchase", status: "awaiting_payment", order_id: ORDER.expired, assigned_at: at(24 * 8), updated_at: at(24 * 8) }),
       ],
     },
   };

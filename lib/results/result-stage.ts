@@ -137,27 +137,41 @@ export interface BucketOrder {
   status: string | null;
   paid_at?: string | null;
   payment_link_sent_at?: string | null;
+  payment_link_expires_at?: string | null;
 }
 
 export interface BucketInput {
   stage: ResultStage;
   stuckReason?: StuckReason | null;
   status?: string | null;
+  order_id?: string | null;
+  payment_intent_id?: string | null;
+  assigned_at?: string | null;
   order?: BucketOrder | null;
 }
-
-const UNPAID_ORDER_ENDED = new Set(["cancelled", "refunded"]);
 
 export function isPaid(input: Pick<BucketInput, "status" | "order">): boolean {
   return input.status === "captured" || Boolean(input.order?.paid_at);
 }
 
-export type InPersonPayment = "pay" | "pay_in_store" | "did_not_pay";
-
-export function inPersonPayment(order: BucketOrder | null | undefined): InPersonPayment {
-  if (!order || UNPAID_ORDER_ENDED.has(order.status ?? "")) return "did_not_pay";
-  return order.payment_link_sent_at ? "pay" : "pay_in_store";
+export function unpaidOrderReopened(input: BucketInput): boolean {
+  return input.status === "held" && !input.order_id && !input.payment_intent_id && Boolean(input.assigned_at);
 }
+
+export type UnpaidOrderWait = "link_live" | "link_expired" | "link_not_sent";
+
+export function unpaidOrderWait(order: BucketOrder | null | undefined, now: Date): UnpaidOrderWait {
+  if (!order?.payment_link_sent_at) return "link_not_sent";
+  const expires = order.payment_link_expires_at ? Date.parse(order.payment_link_expires_at) : NaN;
+  if (!Number.isNaN(expires) && expires <= now.getTime()) return "link_expired";
+  return "link_live";
+}
+
+export const UNPAID_ORDER_NOTE: Record<UnpaidOrderWait, string> = {
+  link_live: "Payment link sent",
+  link_expired: "Payment link expired: Mark as paid on its Order, or send the link again",
+  link_not_sent: "Awaiting payment: Mark as paid on its Order, or send the Payment link",
+};
 
 const STUCK_BUCKET: Record<StuckReason, StageBucket> = {
   topup_unsettled: "to_do",
@@ -169,18 +183,17 @@ const STUCK_BUCKET: Record<StuckReason, StageBucket> = {
   measurement_residue: "dropped",
 };
 
-export function bucketFor(input: BucketInput): StageBucket {
+export function bucketFor(input: BucketInput, now: Date = new Date()): StageBucket {
+  if (unpaidOrderReopened(input)) return "dropped";
   const { stage } = input;
   switch (stage) {
     case "needs_assign":
       return "to_do";
     case "awaiting_customer":
       return "waiting";
-    case "awaiting_payment": {
+    case "awaiting_payment":
       if (isPaid(input)) return "done";
-      const how = inPersonPayment(input.order);
-      return how === "pay" ? "waiting" : how === "pay_in_store" ? "to_do" : "dropped";
-    }
+      return unpaidOrderWait(input.order, now) === "link_live" ? "waiting" : "to_do";
     case "to_build":
     case "building":
     case "shipped":
