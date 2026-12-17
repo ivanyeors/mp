@@ -6,6 +6,11 @@ import {
 } from "@/lib/ecommerce/orders-paid-at-range";
 import { supabaseAdmin } from "@/lib/supabase/server";
 import { sanitizeSearchTerm } from "@/lib/supabase/like-pattern";
+import {
+  ORDER_RESULT_SPEC_COLUMNS,
+  orderBuildSpec,
+  type OrderResultSpec,
+} from "@/lib/ecommerce/admin/order-build-spec";
 
 export interface AdminOrdersListParams {
   status?: string | null;
@@ -17,11 +22,14 @@ export interface AdminOrdersListParams {
   sort?: string | null;
   date_from?: string | null;
   date_to?: string | null;
+  custom?: string | null;
+  attention?: string | null;
 }
 
 export interface AdminOrderRow extends Record<string, unknown> {
   id: string;
   items_count: number;
+  build_spec: string | null;
   margin?: { gross_margin: number; margin_pct: number | null } | null;
 }
 
@@ -60,10 +68,17 @@ export async function listAdminOrders(
   const from = (page - 1) * limit;
   const to = from + limit - 1;
 
-  let query = admin
-    .from("orders")
-    .select("*, order_items(quantity)", { count: "exact" });
+  let query =
+    params.custom === "1"
+      ? admin
+          .from("orders")
+          .select(`*, order_items(quantity), mp_config_responses!inner(${ORDER_RESULT_SPEC_COLUMNS})`, { count: "exact" })
+      : admin
+          .from("orders")
+          .select(`*, order_items(quantity), mp_config_responses(${ORDER_RESULT_SPEC_COLUMNS})`, { count: "exact" });
 
+  if (params.attention === "1" || params.attention === "paid") query = query.eq("needs_attention", true);
+  if (params.attention === "paid") query = query.not("paid_at", "is", null);
   if (status) query = query.eq("status", status);
   if (email) query = query.ilike("email", `%${email}%`);
   if (customer_id) query = query.eq("customer_id", customer_id);
@@ -101,13 +116,16 @@ export async function listAdminOrders(
   }
 
   const rows = (data ?? []).map(
-    (row: Record<string, unknown> & { order_items?: unknown; id: string }) => {
+    (row: Record<string, unknown> & { order_items?: unknown; mp_config_responses?: unknown; id: string }) => {
       const items = Array.isArray(row.order_items) ? row.order_items : [];
+      const linked = Array.isArray(row.mp_config_responses) ? (row.mp_config_responses as OrderResultSpec[]) : [];
       const rest = { ...row };
       delete (rest as { order_items?: unknown }).order_items;
+      delete (rest as { mp_config_responses?: unknown }).mp_config_responses;
       return {
         ...rest,
         items_count: sumOrderItemQuantities(items),
+        build_spec: orderBuildSpec(linked),
         ...(canSeeCost ? { margin: marginByOrder.get(row.id) ?? null } : {}),
       };
     },

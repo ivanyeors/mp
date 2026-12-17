@@ -30,6 +30,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
+import { NeedsAttentionBadge } from "../needs-attention-badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -1149,12 +1150,20 @@ export default function OrderDetailPage({
                             <CardTitle className="text-base">Status</CardTitle>
                         </CardHeader>
                         <CardContent className="space-y-3">
-                            <Badge
-                                variant={customClass ? "outline" : badgeVariant}
-                                className={customClass}
-                            >
-                                {orderStatusLabel(order.status)}
-                            </Badge>
+                            <div className="flex flex-wrap items-center gap-1.5">
+                                <Badge
+                                    variant={customClass ? "outline" : badgeVariant}
+                                    className={customClass}
+                                >
+                                    {orderStatusLabel(order.status)}
+                                </Badge>
+                                {order.needs_attention ? <NeedsAttentionBadge /> : null}
+                            </div>
+                            {order.needs_attention ? (
+                                <p className="text-xs text-muted-foreground">
+                                    Something went wrong with this order&apos;s payment or stock. Check the order timeline for why.
+                                </p>
+                            ) : null}
                             <div className="flex gap-2">
                                 <Select
                                     value={newStatus}

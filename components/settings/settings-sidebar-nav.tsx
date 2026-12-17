@@ -44,6 +44,7 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { useIsMobile } from "@/hooks/use-mobile";
+import { useKeyedLoad } from "@/hooks/use-keyed-load";
 import { cn } from "@/lib/utils";
 import { subscribeAdminPanelMenu } from "@/lib/auth/admin-panel-menu";
 import { DEFAULT_LOCALE } from "@/lib/i18n/locales";
@@ -77,7 +78,15 @@ type NavGroup = {
   items: NavItem[];
 };
 
-type NavBadge = { count: number; urgent: boolean; title: string };
+type NavBadge = { count: number; urgent: boolean; title: string; href?: string };
+
+export const ORDERS_NEEDING_ATTENTION_HREF = "/settings/orders?attention=paid";
+
+async function readOrdersAttentionCount(): Promise<number> {
+  const res = await fetch("/api/shop/orders/attention-count");
+  const data: { count?: number } | null = res.ok ? await res.json() : null;
+  return data?.count ?? 0;
+}
 
 const BADGE_URGENT = "bg-red-100 text-red-800 dark:bg-red-900/40 dark:text-red-200";
 
@@ -290,6 +299,12 @@ export function SettingsSidebarNav({
   }, [status, canCustomers, basePathname]);
   const customersBadge = followUpBadge(followUpCounts);
 
+  const canOrders = status === "authed" && permissions.includes("orders");
+  const ordersAttention = useKeyedLoad(`${canOrders}|${basePathname}`, () =>
+    canOrders ? readOrdersAttentionCount() : Promise.resolve(0),
+  );
+  const ordersNeedingAttention = canOrders ? (ordersAttention.data ?? ordersAttention.last ?? 0) : 0;
+
   const firstPath = useRef(basePathname);
   const [permissionsPath, setPermissionsPath] = useState(basePathname);
   useEffect(() => {
@@ -356,6 +371,14 @@ export function SettingsSidebarNav({
           : `${resultsQueue} awaiting assignment`,
     });
   }
+  if (ordersNeedingAttention > 0) {
+    badges.set("/settings/orders", {
+      count: ordersNeedingAttention,
+      urgent: true,
+      title: `${ordersNeedingAttention} paid order${ordersNeedingAttention === 1 ? "" : "s"} need${ordersNeedingAttention === 1 ? "s" : ""} attention`,
+      href: ORDERS_NEEDING_ATTENTION_HREF,
+    });
+  }
   if (customersBadge) {
     badges.set("/settings/customers", {
       count: customersBadge.total,
@@ -406,7 +429,7 @@ export function SettingsSidebarNav({
                   return (
                     <Link
                       key={href}
-                      href={to(href)}
+                      href={to(badge?.href ?? href)}
                       title={badge ? `${tooltip}. ${badge.title}` : tooltip}
                       onClick={() => setMenuOpen(false)}
                       className={cn(
@@ -458,7 +481,7 @@ export function SettingsSidebarNav({
                         return (
                           <SidebarMenuItem key={href}>
                             <SidebarMenuButton asChild tooltip={tooltip} isActive={isActive}>
-                              <Link href={to(href)}>
+                              <Link href={to(badge?.href ?? href)}>
                                 <Icon />
                                 <span>{label}</span>
                               </Link>
