@@ -238,6 +238,21 @@ describe("channel", () => {
     expect(rowChannel(staged({ ...staffDevice, status: "held", order_id: null, assigned_at: ago(5 * DAY) }))).toBe("In store");
   });
 
+  it("stays Online for an online Result Staff linked to a Staff order", () => {
+    const linked = { order_id: "o1", has_payment_link: true };
+    expect(
+      rowChannel(staged({ ...linked, status: null, payment_intent_id: null, authorized_amount: null, data: { configurator: "full" } })),
+    ).toBe("Online");
+    expect(rowChannel(staged({ ...linked, status: "assigned" }))).toBe("Online");
+    expect(rowChannel(staged({ ...linked, status: "captured" }))).toBe("Online");
+  });
+
+  it("reads In store for a paid Staff-device Result", () => {
+    expect(
+      rowChannel(staged({ status: "captured", payment_intent_id: null, authorized_amount: null, order_id: "o1", has_payment_link: true })),
+    ).toBe("In store");
+  });
+
   it("reads In store for a Staff measurement that never went online", () => {
     expect(rowChannel(staged({ source: null, payment_intent_id: null, authorized_amount: null }))).toBe("In store");
   });

@@ -190,7 +190,7 @@ type ChannelFacts = Pick<
 
 export function paidOnStaffDevice(row: ChannelFacts): boolean {
   if (row.status === "awaiting_payment") return true;
-  if (Boolean(row.order_id) && Boolean(row.has_payment_link)) return true;
+  if (row.status === "captured" && !row.payment_intent_id && Boolean(row.has_payment_link)) return true;
   return unpaidOrderReopened({
     stage: "measurement_only",
     status: row.status ?? null,
