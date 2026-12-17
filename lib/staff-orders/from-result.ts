@@ -1,6 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
-import { findStockShortages } from "@/lib/build-assembly";
 import { round2 } from "@/lib/commissions";
 import { findOrCreateCustomerId, newCustomerFields } from "@/lib/crm/customisation-customer";
 import { DEFAULT_LOCALE, isSupportedLocale, type Locale } from "@/lib/i18n/locales";
@@ -185,17 +184,8 @@ export async function createOrderFromResult(
     if (!build.ok) return refuse(400, build.error);
     members.push({ row, build, serviceLines: build.serviceLines });
   }
-  let handOverOnPayment = false;
-  if (isSelfCollectAddress(anchorRow.shipping_address) && !members.some((m) => m.row.is_pre_order)) {
-    const needed = members.flatMap((m) => m.build.lines);
-    const { data: balances, error: stockErr } = await admin
-      .from("inventory_balances")
-      .select("item_id, on_hand")
-      .in("item_id", [...new Set(needed.map((l) => l.item_id))]);
-    if (stockErr) return refuse(500, stockErr.message);
-    const onHand = new Map((balances ?? []).map((b) => [Number(b.item_id), Number(b.on_hand)]));
-    handOverOnPayment = findStockShortages(needed, onHand).length === 0;
-  }
+  const handOverOnPayment =
+    isSelfCollectAddress(anchorRow.shipping_address) && !members.some((m) => m.row.is_pre_order);
   const totals = resultOrderTotals(members);
   if (totals.total < MIN_CHARGE) return refuse(409, `The total is below the S$${MIN_CHARGE.toFixed(2)} Stripe can take.`);
 

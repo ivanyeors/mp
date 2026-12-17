@@ -365,7 +365,9 @@ route's payload plus `pay: "link" | "in_store"` and `fulfilment:
 2. `createOrderFromResult` (`lib/staff-orders/from-result.ts`) prices each
    build with `loadAssignedBuild` on the Result's suggested size, tier or
    length (never refusing a shortage), records `hand_over_on_payment` (Self-collect
-   and buildable from stock now: no shortage, not a Pre-order), and inserts a `pending` Order
+   and the Result not saved as a Pre-order; the count is not read again here,
+   owner 2026-12-17, though it set `is_pre_order` when the Result was saved:
+   a chosen cover or case at zero or below, or a build the stock cannot make), and inserts a `pending` Order
    for the Result's Customer (its `customer_id`, else its typed email's),
    the build lines (`insertResultOrderItems`, shared with Accept), and an
    `order_payment_links` row, always: that row is what makes it a Staff order
@@ -405,7 +407,8 @@ The customer's `/pay/[token]` page, once paid, shows the order, that the
 receipt and invoice were emailed, and a link to `/api/pay/[token]/invoice`.
 
 Settled by the link (webhook) or Mark as paid, as any Staff order: ledger,
-stock (the frozen build lines, `resultSaleRows`), coupon count, Customer
+stock (the frozen build lines, `resultSaleRows`, taken even when short:
+`on_hand` may go below zero), coupon count, Customer
 stats, confirmation email, label. Both then call `settleResultOrder`
 (`lib/staff-orders/result-settlement.ts`), which claims the Results
 `awaiting_payment → captured` once and does what only Accept did: for an
