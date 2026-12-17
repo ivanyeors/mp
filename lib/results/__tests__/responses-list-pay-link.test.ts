@@ -2,11 +2,12 @@ import { describe, expect, it, vi } from "vitest";
 
 type Row = Record<string, unknown>;
 
-const h = vi.hoisted(() => ({ tables: {} as Record<string, Row[]>, failing: null as string | null, writes: [] as string[] }));
+const h = vi.hoisted(() => ({ tables: {} as Record<string, Row[]>, failing: null as string | null, writes: [] as string[], reads: [] as string[] }));
 
 vi.mock("@/lib/supabase/server", () => ({
   supabaseAdmin: () => ({
     from: (table: string) => {
+      h.reads.push(table);
       const ins: Array<[string, unknown[]]> = [];
       let columns: string[] = [];
       const rows = () =>
@@ -74,13 +75,18 @@ const tables = () => ({
 describe("listMpConfigResponses tells Pay from Pay in-store", () => {
   it("returns when the link was sent and when it expires, and the Result's assigned_at", async () => {
     h.failing = null;
+    h.reads = [];
     h.tables = tables();
     const res = await listMpConfigResponses();
+    expect(h.reads.filter((t) => t === "order_payment_links")).toHaveLength(1);
     expect(res.status).toBe(200);
     if (res.status !== 200) return;
     const late = res.body.rows.find((r) => r.id === "r-late")!;
     expect(late.order?.payment_link_expires_at).toBe("2026-12-08T06:01:00Z");
     expect(late.assigned_at).toBe("2026-12-17T06:00:00Z");
+    const pay = res.body.rows.find((r) => r.id === "r-pay")!;
+    expect(pay.reminders?.via).toBe("payment_link_reminder");
+    expect(late.reminders).toBeNull();
   });
 
   it("fails the list when the Payment link read fails, rather than moving every Pay Result to To do", async () => {

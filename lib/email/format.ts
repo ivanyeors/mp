@@ -21,3 +21,18 @@ export function formatSgDate(iso: string): string {
   const d = new Date(new Date(iso).getTime() + 8 * 60 * 60 * 1000);
   return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
 }
+
+const SG_DATE_TIME = new Intl.DateTimeFormat("en-SG", {
+  timeZone: "Asia/Singapore",
+  weekday: "short",
+  day: "numeric",
+  month: "short",
+  year: "numeric",
+  hour: "numeric",
+  minute: "2-digit",
+  hour12: true,
+});
+
+export function formatSgDateTime(iso: string): string {
+  return SG_DATE_TIME.format(new Date(iso));
+}

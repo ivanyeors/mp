@@ -40,6 +40,7 @@ const LIVE = new Set([
   "components/settings/settings-faq.check.ts",
   "lib/marketing-consent/unsubscribe-route.check.ts",
   "lib/page-faq/page-faq.integration.check.ts",
+  "lib/payment-reminders/reminder-columns.check.ts",
   "lib/rules-engine/api-roundtrip.check.ts",
   "lib/seo/answer-lede-coverage.check.ts",
   "lib/seo/page-faq-staging-signoff.check.ts",

@@ -1,3 +1,5 @@
+import { linkAwaitsCustomer } from "@/lib/payment-reminders/targets";
+
 export type ResultStage =
   | "measurement_only"
   | "needs_assign"
@@ -162,9 +164,9 @@ export type UnpaidOrderWait = "link_live" | "link_expired" | "link_not_sent";
 
 export function unpaidOrderWait(order: BucketOrder | null | undefined, now: Date): UnpaidOrderWait {
   if (!order?.payment_link_sent_at) return "link_not_sent";
-  const expires = order.payment_link_expires_at ? Date.parse(order.payment_link_expires_at) : NaN;
-  if (!Number.isNaN(expires) && expires <= now.getTime()) return "link_expired";
-  return "link_live";
+  const link = { last_sent_at: order.payment_link_sent_at, expires_at: order.payment_link_expires_at ?? "" };
+  const payable = { status: order.status ?? "", paid_at: order.paid_at ?? null, email: null };
+  return linkAwaitsCustomer(link, payable, now) ? "link_live" : "link_expired";
 }
 
 export const UNPAID_ORDER_NOTE: Record<UnpaidOrderWait, string> = {
