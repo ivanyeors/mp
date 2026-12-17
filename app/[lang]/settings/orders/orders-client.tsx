@@ -70,7 +70,10 @@ type OrderRow = Order & {
     build_spec?: string | null;
 };
 
-export type OrdersFilters = { attention: boolean; custom: boolean };
+export type AttentionFilter = "off" | "all" | "paid";
+export type OrdersFilters = { attention: AttentionFilter; custom: boolean };
+
+export const ATTENTION_PARAM: Record<AttentionFilter, string | null> = { off: null, all: "1", paid: "paid" };
 
 export type OrdersInitialData = {
     dashboard: {
@@ -173,7 +176,7 @@ function toDashboardStats(s: {
 
 export default function SettingsOrdersPage({
     initialData,
-    initialFilters = { attention: false, custom: false },
+    initialFilters = { attention: "off", custom: false },
     canSeeCost,
     canCreateOrder = false,
     canCreateCustomer = false,
@@ -193,7 +196,7 @@ export default function SettingsOrdersPage({
     const [debouncedSearch, setDebouncedSearch] = useState("");
     const [statusFilter, setStatusFilter] = useState<string>("all");
     const [customOnly, setCustomOnly] = useState(initialFilters.custom);
-    const [attentionOnly, setAttentionOnly] = useState(initialFilters.attention);
+    const [attention, setAttention] = useState<AttentionFilter>(initialFilters.attention);
     const [dateFrom, setDateFrom] = useState("");
     const [dateTo, setDateTo] = useState("");
     const [page, setPage] = useState(1);
@@ -271,7 +274,8 @@ export default function SettingsOrdersPage({
         if (debouncedSearch) params.set("search", debouncedSearch);
         if (statusFilter !== "all") params.set("status", statusFilter);
         if (customOnly) params.set("custom", "1");
-        if (attentionOnly) params.set("attention", "1");
+        const attentionParam = ATTENTION_PARAM[attention];
+        if (attentionParam) params.set("attention", attentionParam);
         if (dateFrom) params.set("date_from", dateFrom);
         if (dateTo) params.set("date_to", dateTo);
         params.set("page", String(page));
@@ -289,7 +293,7 @@ export default function SettingsOrdersPage({
         setOrders(rows);
         setTotal(count);
         setLoading(false);
-    }, [debouncedSearch, statusFilter, customOnly, attentionOnly, dateFrom, dateTo, dateRangeError, page]);
+    }, [debouncedSearch, statusFilter, customOnly, attention, dateFrom, dateTo, dateRangeError, page]);
 
     useEffect(() => {
         if (skipOrdersFetch.current) {
@@ -310,7 +314,7 @@ export default function SettingsOrdersPage({
         setPage(1);
     };
     const toggleAttention = () => {
-        setAttentionOnly((on) => !on);
+        setAttention((on) => (on === "off" ? "all" : "off"));
         setPage(1);
     };
 
@@ -425,11 +429,11 @@ export default function SettingsOrdersPage({
                     </Button>
                     <Button
                         type="button"
-                        variant={attentionOnly ? "default" : "outline"}
-                        aria-pressed={attentionOnly}
+                        variant={attention === "off" ? "outline" : "default"}
+                        aria-pressed={attention !== "off"}
                         onClick={toggleAttention}
                     >
-                        Needs attention
+                        {attention === "paid" ? "Needs attention: paid only" : "Needs attention"}
                     </Button>
                 </div>
 
@@ -473,7 +477,7 @@ export default function SettingsOrdersPage({
                 </div>
             ) : orders.length === 0 ? (
                 <EmptyState icon={Package}>
-                    {debouncedSearch || statusFilter !== "all" || customOnly || attentionOnly || dateFrom || dateTo
+                    {debouncedSearch || statusFilter !== "all" || customOnly || attention !== "off" || dateFrom || dateTo
                         ? "No orders match your filters."
                         : "No orders yet."}
                 </EmptyState>

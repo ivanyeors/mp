@@ -77,7 +77,8 @@ export async function listAdminOrders(
           .from("orders")
           .select(`*, order_items(quantity), mp_config_responses(${ORDER_RESULT_SPEC_COLUMNS})`, { count: "exact" });
 
-  if (params.attention === "1") query = query.eq("needs_attention", true);
+  if (params.attention === "1" || params.attention === "paid") query = query.eq("needs_attention", true);
+  if (params.attention === "paid") query = query.not("paid_at", "is", null);
   if (status) query = query.eq("status", status);
   if (email) query = query.ilike("email", `%${email}%`);
   if (customer_id) query = query.eq("customer_id", customer_id);

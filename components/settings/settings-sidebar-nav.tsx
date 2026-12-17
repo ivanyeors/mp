@@ -80,7 +80,7 @@ type NavGroup = {
 
 type NavBadge = { count: number; urgent: boolean; title: string; href?: string };
 
-export const ORDERS_NEEDING_ATTENTION_HREF = "/settings/orders?attention=1";
+export const ORDERS_NEEDING_ATTENTION_HREF = "/settings/orders?attention=paid";
 
 async function readOrdersAttentionCount(): Promise<number> {
   const res = await fetch("/api/shop/orders/attention-count");

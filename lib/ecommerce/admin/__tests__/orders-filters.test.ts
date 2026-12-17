@@ -80,8 +80,21 @@ vi.mock("@/lib/supabase/server", () => ({
   }),
 }));
 
+vi.mock("@/lib/auth/admin", () => ({ requireAdmin: async () => null }));
+
 const { listAdminOrders } = await import("../orders-list");
-const { countPaidOrdersNeedingAttention } = await import("../orders-attention");
+const { GET: attentionCountRoute } = await import("@/app/api/shop/orders/attention-count/route");
+const { ORDERS_NEEDING_ATTENTION_HREF } = await import("@/components/settings/settings-sidebar-nav");
+
+async function sidebarCount(): Promise<number> {
+  const res = await attentionCountRoute();
+  expect(res.status).toBe(200);
+  return ((await res.json()) as { count: number }).count;
+}
+async function sidebarLinkTotal(): Promise<number> {
+  const query = new URL(ORDERS_NEEDING_ATTENTION_HREF, "http://x").searchParams;
+  return (await list(Object.fromEntries(query))).total;
+}
 
 const order = (id: string, over: Partial<OrderFixture> = {}): OrderFixture => ({
   id,
@@ -125,6 +138,10 @@ beforeEach(() => {
     order("flagged-custom-paid", { needs_attention: true, status: "processing" }),
     order("flagged-unpaid", { needs_attention: true, status: "pending", paid_at: null }),
     order("in-store-awaiting-mark-paid", { needs_attention: true, status: "pending", paid_at: null }),
+    order("declined-only", { status: "pending", paid_at: null }),
+    order("expired-only", { status: "pending", paid_at: null }),
+    order("cancelled-only", { status: "cancelled", paid_at: null }),
+    order("stock-with-blank-result"),
   ];
   db.results = [
     result("r1", "custom-confirmed"),
@@ -134,21 +151,50 @@ beforeEach(() => {
     result("r3", "flagged-custom-paid"),
     result("r4", "in-store-awaiting-mark-paid", { status: "awaiting_payment", source: "staff_assisted" }),
     result("unlinked", null),
+    result("declined", "declined-only", { status: "declined" }),
+    result("expired", "expired-only", { status: "expired" }),
+    result("cancelled", "cancelled-only", { status: "cancelled" }),
+    result("blank-manual", "stock-with-blank-result", {
+      status: "held",
+      source: "manual",
+      product_type: null,
+      assigned_size: null,
+      assigned_tier: null,
+    }),
   ];
 });
 
 describe("Custom builds filter", () => {
-  it("returns Orders that carry a Result and no others", async () => {
+  it("returns Orders that carry a Result and no others, an ended or blank Result included", async () => {
     const body = await list({ custom: "1" });
     expect(ids(body.rows)).toEqual(
-      ["custom-confirmed", "custom-shipped", "flagged-custom-paid", "in-store-awaiting-mark-paid", "paired-confirmed"].sort(),
+      [
+        "custom-confirmed",
+        "custom-shipped",
+        "flagged-custom-paid",
+        "in-store-awaiting-mark-paid",
+        "paired-confirmed",
+        "declined-only",
+        "expired-only",
+        "cancelled-only",
+        "stock-with-blank-result",
+      ].sort(),
     );
-    expect(body.total).toBe(5);
+    expect(body.total).toBe(9);
+    expect(ids(body.rows)).not.toContain("stock-confirmed");
+  });
+
+  it("shows no spec line for an Order whose only Result ended, or whose Result carries no build", async () => {
+    const spec = Object.fromEntries((await list({ custom: "1" })).rows.map((r) => [r.id, r.build_spec]));
+    expect(spec["declined-only"]).toBeNull();
+    expect(spec["expired-only"]).toBeNull();
+    expect(spec["cancelled-only"]).toBeNull();
+    expect(spec["stock-with-blank-result"]).toBeNull();
   });
 
   it("combines with the status filter", async () => {
     const confirmed = await list({ custom: "1", status: "confirmed" });
-    expect(ids(confirmed.rows)).toEqual(["custom-confirmed", "paired-confirmed"]);
+    expect(ids(confirmed.rows)).toEqual(["custom-confirmed", "paired-confirmed", "stock-with-blank-result"]);
     const shipped = await list({ custom: "1", status: "shipped" });
     expect(ids(shipped.rows)).toEqual(["custom-shipped"]);
   });
@@ -170,8 +216,6 @@ describe("Custom builds filter", () => {
 });
 
 describe("Needs attention filter and the sidebar count", () => {
-  const paidFlagged = async () => (await list({ attention: "1" })).rows.filter((r) => r.paid_at != null);
-
   it("the filter lists every flagged Order, with and without a status", async () => {
     expect(ids((await list({ attention: "1" })).rows)).toEqual(
       ["flagged-custom-paid", "flagged-paid", "flagged-unpaid", "in-store-awaiting-mark-paid"].sort(),
@@ -180,21 +224,24 @@ describe("Needs attention filter and the sidebar count", () => {
     expect(ids((await list({ attention: "1", custom: "1", status: "pending" })).rows)).toEqual(["in-store-awaiting-mark-paid"]);
   });
 
-  it("the sidebar count equals the filter's paid Orders, not unpaid flagged or in-store awaiting Mark as paid", async () => {
-    const count = await countPaidOrdersNeedingAttention();
+  it("the sidebar link lists exactly the Orders the sidebar counts: paid ones, not unpaid flagged or in-store awaiting Mark as paid", async () => {
+    expect(ORDERS_NEEDING_ATTENTION_HREF).toBe("/settings/orders?attention=paid");
+    const count = await sidebarCount();
     expect(count).toBe(2);
-    expect(count).toBe((await paidFlagged()).length);
+    expect(await sidebarLinkTotal()).toBe(count);
+    expect(ids((await list({ attention: "paid" })).rows)).toEqual(["flagged-custom-paid", "flagged-paid"]);
   });
 
   it("a cleared flag drops out of both", async () => {
     db.orders.find((o) => o.id === "flagged-paid")!.needs_attention = false;
     expect(ids((await list({ attention: "1" })).rows)).not.toContain("flagged-paid");
-    expect(await countPaidOrdersNeedingAttention()).toBe(1);
-    expect((await paidFlagged()).length).toBe(1);
+    expect(await sidebarCount()).toBe(1);
+    expect(await sidebarLinkTotal()).toBe(1);
   });
 
-  it("paying a flagged Order brings it into the count", async () => {
+  it("paying a flagged Order brings it into both", async () => {
     db.orders.find((o) => o.id === "flagged-unpaid")!.paid_at = "2026-12-02T00:00:00Z";
-    expect(await countPaidOrdersNeedingAttention()).toBe(3);
+    expect(await sidebarCount()).toBe(3);
+    expect(await sidebarLinkTotal()).toBe(3);
   });
 });

@@ -197,3 +197,41 @@ describe("Custom builds and Needs attention filters", () => {
     expect(plain).not.toContain("Needs attention");
   });
 });
+
+describe("the paid-only view the sidebar opens", () => {
+  it("shows it is on, asks for attention=paid, and the toggle goes off then to every flagged Order", async () => {
+    act(() => root!.unmount());
+    const host = document.createElement("div");
+    document.body.append(host);
+    root = createRoot(host);
+    requests = [];
+    act(() =>
+      root!.render(
+        <SettingsOrdersPage
+          initialData={initialData}
+          initialFilters={{ attention: "paid", custom: false }}
+          canSeeCost
+        />,
+      ),
+    );
+    await settle(400);
+    const toggle = () =>
+      [...host.querySelectorAll("button")].find((b) => b.textContent?.startsWith("Needs attention"))!;
+    expect(toggle().textContent).toBe("Needs attention: paid only");
+    expect(toggle().getAttribute("aria-pressed")).toBe("true");
+
+    await goToPage(2);
+    expect(requests.map((r) => r.params.get("attention"))).toEqual(["paid"]);
+    await requests[0].answer([row("A2")]);
+
+    await click(toggle());
+    expect(toggle().textContent).toBe("Needs attention");
+    expect(toggle().getAttribute("aria-pressed")).toBe("false");
+    expect(requests[1].params.get("attention")).toBeNull();
+    await requests[1].answer([row("A3")]);
+
+    await click(toggle());
+    expect(toggle().textContent).toBe("Needs attention");
+    expect(requests[2].params.get("attention")).toBe("1");
+  });
+});

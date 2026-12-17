@@ -190,7 +190,7 @@ describe("Orders needing attention", () => {
     answer(2);
     const el = await mount();
     expect(count("/api/shop/orders/attention-count")).toBe(1);
-    const orders = el.querySelector<HTMLAnchorElement>('a[href="/en-sg/settings/orders?attention=1"]');
+    const orders = el.querySelector<HTMLAnchorElement>('a[href="/en-sg/settings/orders?attention=paid"]');
     expect(orders).not.toBeNull();
     const badge = orders!.parentElement!.querySelector('[data-sidebar="menu-badge"]');
     expect(badge?.textContent).toBe("2");
@@ -201,7 +201,7 @@ describe("Orders needing attention", () => {
   it("shows no count, and the plain link, when none need attention", async () => {
     answer(0);
     const el = await mount();
-    expect(el.querySelector('a[href="/en-sg/settings/orders?attention=1"]')).toBeNull();
+    expect(el.querySelector('a[href="/en-sg/settings/orders?attention=paid"]')).toBeNull();
     const orders = el.querySelector('a[href="/en-sg/settings/orders"]');
     expect(orders!.parentElement!.querySelector('[data-sidebar="menu-badge"]')).toBeNull();
   });
