@@ -39,7 +39,9 @@ export function ChatAiPanel({
   aiOff = false,
   saving,
   onSave,
+  usage = ["No AI replies yet this month."],
 }: {
+  usage?: string[] | null;
   value: ChatAiForm;
   onChange: (next: ChatAiForm) => void;
   configured: boolean;
@@ -133,7 +135,15 @@ export function ChatAiPanel({
 
       <div className="min-w-0 border-t pt-4">
         <h3 className="text-sm font-medium">This month</h3>
-        <p className="mt-1 text-sm text-muted-foreground">No AI replies yet this month.</p>
+        {usage ? (
+          usage.map((line) => (
+            <p key={line} className="mt-1 text-sm text-muted-foreground">
+              {line}
+            </p>
+          ))
+        ) : (
+          <p className="mt-1 text-sm text-muted-foreground">Couldn&apos;t read this month&apos;s figures.</p>
+        )}
       </div>
 
       <div>
@@ -145,7 +155,7 @@ export function ChatAiPanel({
   );
 }
 
-export type ChatAiInitial = { settings: ChatAiSettings } | { error: string };
+export type ChatAiInitial = { settings: ChatAiSettings; usage?: string[] | null } | { error: string };
 
 export function ChatAiSection({ configured, initial }: { configured: boolean; initial: ChatAiInitial }) {
   const [open, setOpen] = useState(false);
@@ -204,6 +214,7 @@ export function ChatAiSection({ configured, initial }: { configured: boolean; in
             aiOff={aiOff}
             saving={saving}
             onSave={() => void save()}
+            usage={initial.usage ?? null}
           />
         )}
       </CollapsibleContent>

@@ -72,14 +72,14 @@ async function started(email: string, message = "Which size fits me?") {
   const codeId = (h.db.support_chat_codes.at(-1) as { id: string }).id;
   const res = await startChat(request("/api/support/chat", { message, verification: { codeId, code } }));
   expect(res.status).toBe(200);
-  return (await res.json()) as { chat: { id: string; handler: string }; token: string; messages: { id: string }[] };
+  return (await res.json()) as { chat: { id: string; handler: string; aiTyping: boolean }; token: string; messages: { id: string }[] };
 }
 
 describe("the routes schedule an AI reply after answering", () => {
   it("for the first message and each later one of an AI chat", async () => {
     aiFor(["jane@example.com"]);
     const first = await started("jane@example.com");
-    expect(first.chat.handler).toBe("ai");
+    expect(first.chat).toMatchObject({ handler: "ai", aiTyping: true });
     expect(h.reply).not.toHaveBeenCalled();
     expect(h.after).toHaveLength(1);
     await h.after[0]();
@@ -95,7 +95,7 @@ describe("the routes schedule an AI reply after answering", () => {
   it("never for a chat the team handles", async () => {
     aiFor(["someone-else@example.com"]);
     const first = await started("jane@example.com");
-    expect(first.chat.handler).toBe("team");
+    expect(first.chat).toMatchObject({ handler: "team", aiTyping: false });
     await sendMessage(request(`/api/support/chat/${first.chat.id}/messages`, { message: "Hello?" }, first.token), params(first.chat.id));
     expect(h.after).toHaveLength(0);
     expect(h.reply).not.toHaveBeenCalled();

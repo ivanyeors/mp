@@ -31,7 +31,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     }
     const { chat, message } = result;
     if (chat.handler === "ai") after(() => replyToCustomer(chat.id, message.id));
-    return NextResponse.json({ chat: toChatView(chat), message, delivered: result.delivered });
+    return NextResponse.json({ chat: { ...toChatView(chat), aiTyping: chat.handler === "ai" }, message, delivered: result.delivered });
   } catch (err) {
     console.error("[support/chat] message failed:", err);
     return chatError("We couldn't send that. Please try again.", 500);

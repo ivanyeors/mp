@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import { findClaims, namesMedicalCondition } from "@/lib/claims";
 import { CHECKER_RULES, checkAiReply, type CheckInput } from "@/lib/support/chat-checker";
 import { FIXED_REPLIES } from "@/lib/support/chat-fixed-replies";
-import { aiReplyAsPlainText, aiReplyEmailHtml } from "@/lib/support/ai-reply-text";
+import { aiReplyAsPlainText } from "@/lib/support/ai-reply-text";
+import { aiReplyEmailHtml } from "@/lib/email/support-chat-ai-reply";
 
 const knowledge = {
   text: "## Prices\n- Mpillow Basic: from $129. [Customise an Mpillow Basic](/mp-basic)\n## Do it yourself\n[Book a fitting](/book)",

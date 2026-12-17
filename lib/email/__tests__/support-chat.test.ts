@@ -164,3 +164,29 @@ describe("Cc and a list Reply-To in the transports", () => {
     expect(bodies[1]).not.toHaveProperty("reply_to");
   });
 });
+
+describe("an AI reply in the transcript", () => {
+  const withAi: ChatTranscript = {
+    ...TRANSCRIPT,
+    messages: [
+      TRANSCRIPT.messages[0],
+      { sender: "ai", body: "**Yes.** Two ways:\n\n- [Book a fitting](/appointments)\n- <b>walk in</b>", createdAt: "2026-10-24T02:15:00Z" },
+      { sender: "staff", staffName: "Darren", body: "**not bold** [x](https://evil.example)", createdAt: "2026-10-24T02:31:00Z" },
+    ],
+  };
+
+  it("is the same small subset as HTML, internal links made absolute, and plain text in the text part", () => {
+    const { html, text } = renderChatTranscriptEmail(withAi);
+    expect(html).toContain("<strong>Yes.</strong>");
+    expect(html).toMatch(/<li><a [^>]*href="https:\/\/custom\.mpillow\.com\/appointments"[^>]*>Book a fitting<\/a><\/li>/);
+    expect(html).toContain("&lt;b&gt;walk in&lt;/b&gt;");
+    expect(text).toContain("Yes. Two ways:\n\n- Book a fitting: https://custom.mpillow.com/appointments");
+  });
+
+  it("leaves a Team reply as literal text", () => {
+    const { html, text } = renderChatTranscriptEmail(withAi);
+    expect(html).toContain("**not bold** [x](https://evil.example)");
+    expect(html).not.toContain('href="https://evil.example');
+    expect(text).toContain("**not bold** [x](https://evil.example)");
+  });
+});

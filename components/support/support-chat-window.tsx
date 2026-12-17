@@ -35,6 +35,13 @@ import {
   GradientButton,
   HistoryPanel,
   JoinBanner,
+  AiTyping,
+  AI_INTRO,
+  AI_SENT_NOTE,
+  HandoffNote,
+  handoffNote,
+  handoffNoteIndex,
+  TEAM_INTRO,
   joinBannerIndex,
   MessageBubble,
   NAVY_GLOW,
@@ -344,6 +351,8 @@ function Session({
   const open = chat.status === "open";
   const firstCustomer = active.messages.findIndex((m) => m.sender === "customer");
   const joinAt = joinBannerIndex(active.messages);
+  const handoffAt = handoffNoteIndex(active.messages, chat);
+  const aiChat = chat.handler === "ai" || chat.handedOffAt !== null;
 
   const tail = `${active.messages.length}:${active.awaitingCode}:${chat.id}:${chat.status}`;
   useEffect(() => {
@@ -426,9 +435,7 @@ function Session({
           <p className="text-center text-[11px] font-medium uppercase tracking-[0.14em] text-slate-400">
             {DATE.format(new Date(chat.createdAt))}
           </p>
-          <AssistantNote>
-            Hi there 👋 You&apos;re chatting with the mpillow team. Ask us anything.
-          </AssistantNote>
+          <AssistantNote>{aiChat ? AI_INTRO : TEAM_INTRO}</AssistantNote>
 
           <AnimatePresence initial={false}>
             {active.messages.map((m, i) => {
@@ -448,10 +455,10 @@ function Session({
                     active.delivered || active.messages.length > 1 ? (
                       <AssistantNote>
                         <span className="inline-flex items-center gap-1.5 font-medium">
-                          <CheckCircle2 className="size-4 text-emerald-500" aria-hidden="true" /> Sent to our team
+                          <CheckCircle2 className="size-4 text-emerald-500" aria-hidden="true" /> {aiChat ? "Sent" : "Sent to our team"}
                         </span>
                         <br />
-                        {sentNote(teamOf(me))} {afterNote(active)}
+                        {aiChat ? AI_SENT_NOTE : sentNote(teamOf(me))} {afterNote(active)}
                       </AssistantNote>
                     ) : (
                       <AssistantNote>
@@ -459,10 +466,12 @@ function Session({
                       </AssistantNote>
                     )
                   ) : null}
+                  {i === handoffAt ? <HandoffNote text={handoffNote(teamOf(me))} /> : null}
                 </motion.div>
               );
             })}
           </AnimatePresence>
+          {open && chat.aiTyping ? <AiTyping /> : null}
 
           {active.awaitingCode ? (
             <motion.div

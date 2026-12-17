@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { ChatAiPanel, chatAiFormFrom, chatAiSettingsFromForm } from "../chat-ai-section";
 import { CHAT_AI_DEFAULTS, ChatAiSettingsSchema } from "@/lib/ai/chat-settings";
 
-const render = (opts: { configured?: boolean; enabled?: boolean } = {}) =>
+const render = (opts: { configured?: boolean; enabled?: boolean; usage?: string[] | null } = {}) =>
   renderToStaticMarkup(
     <ChatAiPanel
       value={chatAiFormFrom({ ...CHAT_AI_DEFAULTS, enabled: opts.enabled ?? false })}
@@ -11,6 +11,7 @@ const render = (opts: { configured?: boolean; enabled?: boolean } = {}) =>
       configured={opts.configured ?? true}
       saving={false}
       onSave={() => {}}
+      {...("usage" in opts ? { usage: opts.usage } : {})}
     />,
   );
 
@@ -42,5 +43,14 @@ describe("the website chat AI panel", () => {
     expect(body.testEmails).toEqual(["Owner@Example.com", "tester@example.com"]);
     expect(ChatAiSettingsSchema.parse(body).testEmails).toEqual(["owner@example.com", "tester@example.com"]);
     expect(chatAiFormFrom(ChatAiSettingsSchema.parse(body)).testEmailsText).toBe("owner@example.com\ntester@example.com");
+  });
+});
+
+describe("this month's figures on the panel", () => {
+  it("shows the lines the page read, and says so when it couldn't read them", () => {
+    expect(render({ usage: ["3 AI replies, about US$0.12", "1 handed to the team: 1 the AI failed"] })).toContain(
+      "1 handed to the team: 1 the AI failed",
+    );
+    expect(render({ usage: null })).toContain("Couldn&#x27;t read this month&#x27;s figures.");
   });
 });

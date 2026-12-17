@@ -4,6 +4,8 @@ import { card, codeBlock, mutedText, paragraph, preformatted } from "./component
 import { CONTACT_CC, getSupportInbox, uniqueAddresses } from "./contact";
 import { getDefaultFromAddress } from "./transport";
 import { getSiteOrigin } from "@/lib/site-url";
+import { aiReplyAsPlainText } from "@/lib/support/ai-reply-text";
+import { aiReplyEmailHtml } from "./support-chat-ai-reply";
 import type { RenderedEmail, SendOutcome } from "./types";
 
 export function renderChatCodeEmail(p: { code: string; minutes?: number }): RenderedEmail {
@@ -101,13 +103,14 @@ export function renderChatTranscriptEmail(t: ChatTranscript): RenderedEmail {
   const greeting = t.name?.trim() ? `Hi ${t.name.trim()},` : "Hi,";
   const opening = OPENING[t.reason];
   const replyNote = "Reply to this email and it reaches our team.";
-  const chatUrl = `${getSiteOrigin()}/support?chat=${encodeURIComponent(t.chatId)}#contact`;
+  const origin = getSiteOrigin();
+  const chatUrl = `${origin}/support?chat=${encodeURIComponent(t.chatId)}#contact`;
 
   const text = `${greeting}
 
 ${opening}
 
-${t.messages.map((m) => `${speaker(m)} · ${when(m.createdAt)}\n${m.body}`).join("\n\n")}
+${t.messages.map((m) => `${speaker(m)} · ${when(m.createdAt)}\n${m.sender === "ai" ? aiReplyAsPlainText(m.body, origin) : m.body}`).join("\n\n")}
 
 ${replyNote}${t.hasAccount ? `\nYour chat: ${chatUrl}` : ""}`;
 
@@ -118,7 +121,7 @@ ${t.messages
     card({
       tone: m.sender === "customer" ? "muted" : "outline",
       padding: 16,
-      bodyHtml: `${paragraph(`${speaker(m)} · ${when(m.createdAt)}`, { muted: true, bottom: 6 })}${preformatted(m.body)}`,
+      bodyHtml: `${paragraph(`${speaker(m)} · ${when(m.createdAt)}`, { muted: true, bottom: 6 })}${m.sender === "ai" ? aiReplyEmailHtml(m.body, origin) : preformatted(m.body)}`,
     }),
   )
   .join("\n")}

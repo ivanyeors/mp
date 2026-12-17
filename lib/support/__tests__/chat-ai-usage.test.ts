@@ -1,0 +1,52 @@
+import { describe, expect, it } from "vitest";
+import { fakeSupabaseAdmin } from "@/lib/supabase/__tests__/fake-admin";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { chatAiUsageLines, readChatAiUsageThisMonth, summariseChatAiUsage } from "@/lib/support/chat-ai-usage";
+
+describe("this month's website chat AI figures", () => {
+  it("counts replies, costs model replies with tokenCostUsd, and groups Handoffs by reason", () => {
+    const u = summariseChatAiUsage(
+      [
+        { ai_model: "claude-opus-5-5", ai_input_tokens: 100_000, ai_output_tokens: 10_000 },
+        { ai_model: "claude-opus-5-5", ai_input_tokens: 50_000, ai_output_tokens: 0 },
+        { ai_model: null, ai_input_tokens: null, ai_output_tokens: null },
+        { ai_model: "some-old-model", ai_input_tokens: 9, ai_output_tokens: 9 },
+      ],
+      ["failed", "failed", "health_question", null],
+    );
+    expect(u).toEqual({
+      replies: 4,
+      fixedReplies: 1,
+      costUsd: (150_000 * 4 + 10_000 * 20) / 1_000_000,
+      unlistedModelCalls: 1,
+      handoffs: [
+        { reason: "failed", count: 2 },
+        { reason: "health_question", count: 1 },
+      ],
+    });
+    expect(chatAiUsageLines(u)).toEqual([
+      "4 AI replies (1 fixed), about US$0.80",
+      "3 handed to the team: 2 the AI failed, 1 a health question",
+      "1 replies from a model not in the price list are not costed.",
+    ]);
+    expect(chatAiUsageLines(summariseChatAiUsage([], []))).toEqual(["No AI replies yet this month."]);
+  });
+
+  it("reads only this month's ai rows and Handoffs, in Singapore time", async () => {
+    const db = {
+      support_chat_messages: [
+        { id: 1, sender: "ai", ai_model: "claude-opus-5-5", ai_input_tokens: 1000, ai_output_tokens: 100, created_at: "2026-11-30T15:59:00Z" },
+        { id: 2, sender: "ai", ai_model: "claude-opus-5-5", ai_input_tokens: 1000, ai_output_tokens: 100, created_at: "2026-11-30T16:01:00Z" },
+        { id: 3, sender: "customer", ai_model: null, ai_input_tokens: null, ai_output_tokens: null, created_at: "2026-12-02T00:00:00Z" },
+      ],
+      support_chats: [
+        { id: "a", handoff_reason: "cap_reached", handed_off_at: "2026-12-03T00:00:00Z" },
+        { id: "b", handoff_reason: "failed", handed_off_at: "2026-11-20T00:00:00Z" },
+        { id: "c", handoff_reason: null, handed_off_at: null },
+      ],
+    };
+    const u = await readChatAiUsageThisMonth(fakeSupabaseAdmin(db) as unknown as SupabaseClient, new Date("2026-12-17T00:00:00Z"));
+    expect(u.replies).toBe(1);
+    expect(u.handoffs).toEqual([{ reason: "cap_reached", count: 1 }]);
+  });
+});

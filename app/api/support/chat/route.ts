@@ -79,7 +79,7 @@ export async function POST(req: Request) {
     }
     const { chat, token, message, delivered } = started;
     if (chat.handler === "ai") afterResponse(() => replyToCustomer(chat.id, message.id));
-    return NextResponse.json({ chat: toChatView(chat), token, messages: [message], delivered });
+    return NextResponse.json({ chat: { ...toChatView(chat), aiTyping: chat.handler === "ai" }, token, messages: [message], delivered });
   } catch (err) {
     console.error("[support/chat] start failed:", err);
     return chatError("We couldn't start the chat right now. Please try again, or message us on WhatsApp.", 500);

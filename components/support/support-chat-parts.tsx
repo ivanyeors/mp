@@ -6,6 +6,7 @@ import { ArrowUp, Bot, ChevronRight, History, Loader2, Plus, RotateCcw, Sparkles
 import type { ChatMessageView, ChatSummary } from "@/lib/support/chat";
 import { nextOpeningLabel, type TeamNow } from "@/lib/support/team-hours";
 import { LOGO_SRC } from "@/lib/brand-logo";
+import { AiReplyBody } from "./ai-reply-body";
 import { cn } from "@/lib/utils";
 import type { ActiveChat, Me, PendingMessage } from "./use-support-chat";
 
@@ -42,10 +43,42 @@ export function chatStatusLine(active: ActiveChat, team: TeamNow | null): string
   const last = active.messages.at(-1);
   if (last?.sender === "staff") return `${last.staffName?.trim() || "The team"} replied · Chat #${active.chat.ref}`;
   if (last?.sender === "ai") return `AI assistant replied · Chat #${active.chat.ref}`;
+  if (active.chat.handler === "ai") return aiHeaderLine(team);
   const copy = teamCopy(team);
   if (copy.kind === "open") return "Sent · the team usually replies within a few minutes";
   if (copy.kind === "back") return `Sent · the team is back ${copy.when}`;
   return "Sent";
+}
+
+export function aiHeaderLine(team: TeamNow | null): string {
+  const copy = teamCopy(team);
+  if (copy.kind === "open") return "AI assistant replies in seconds · team within a few minutes";
+  if (copy.kind === "back") return `AI assistant replies in seconds · team back ${copy.when}`;
+  return "AI assistant replies in seconds";
+}
+
+export const AI_INTRO = "Hi there 👋 You're chatting with the mpillow AI assistant. It answers in seconds, and the team can join at any time.";
+export const TEAM_INTRO = "Hi there 👋 You're chatting with the mpillow team. Ask us anything.";
+export const AI_SENT_NOTE = "The AI assistant will answer in a few seconds.";
+
+export function handoffNote(team: TeamNow | null): string {
+  const copy = teamCopy(team);
+  if (copy.kind === "open") return "I've passed this to the team. They usually reply within a few minutes.";
+  if (copy.kind === "back") return `I've passed this to the team. They're back ${copy.when} and will reply here, and by email if you've left.`;
+  return "I've passed this to the team. They'll reply here, and by email if you've left.";
+}
+
+export function handoffNoteIndex(
+  messages: Pick<ChatMessageView, "createdAt">[],
+  chat: { handoffReason: string | null; handedOffAt: string | null },
+): number {
+  if (!chat.handedOffAt || chat.handoffReason === "staff_replied") return -1;
+  const at = Date.parse(chat.handedOffAt);
+  let index = -1;
+  messages.forEach((m, i) => {
+    if (Date.parse(m.createdAt) <= at) index = i;
+  });
+  return index;
 }
 
 export function countReplies(messages: Pick<ChatMessageView, "sender">[]): number {
@@ -126,6 +159,48 @@ export function JoinBanner({ name }: { name: string | null }) {
   );
 }
 
+export function HandoffNote({ text }: { text: string }) {
+  return (
+    <div className="flex items-start gap-2.5">
+      <AiAvatar />
+      <div className="min-w-0 max-w-[80%]">
+        <p className="mb-1 pl-1 text-xs font-medium text-slate-500 dark:text-slate-400">
+          AI assistant <span className="text-slate-400 dark:text-slate-500">· mpillow</span>
+        </p>
+        <p role="status" className="rounded-2xl rounded-tl-md border border-[#cfe3ff] bg-[#eaf3ff] px-4 py-2.5 text-[15px] leading-relaxed text-[#0b2a55] dark:border-white/10 dark:bg-[#0b2550]/60 dark:text-[#d7e9ff]">
+          {text}
+        </p>
+      </div>
+    </div>
+  );
+}
+
+export function AiTyping() {
+  return (
+    <div className="flex items-start gap-2.5">
+      <AiAvatar />
+      <div className="min-w-0">
+        <p className="mb-1 pl-1 text-xs font-medium text-slate-500 dark:text-slate-400">
+          AI assistant <span className="text-slate-400 dark:text-slate-500">· mpillow</span>
+        </p>
+        <div className="inline-flex items-center gap-1 rounded-2xl rounded-tl-md border border-slate-200/80 bg-white px-4 py-3.5 dark:border-white/10 dark:bg-white/[0.06]">
+          <span role="status" aria-live="polite" className="sr-only">
+            AI assistant is typing
+          </span>
+          {[0, 150, 300].map((delay) => (
+            <span
+              key={delay}
+              aria-hidden="true"
+              className="size-1.5 rounded-full bg-slate-400 motion-safe:animate-bounce dark:bg-slate-500"
+              style={{ animationDelay: `${delay}ms` }}
+            />
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function AssistantNote({ children, className }: { children: ReactNode; className?: string }) {
   return (
     <div className={cn("flex items-start gap-2.5", className)}>
@@ -156,8 +231,13 @@ export function MessageBubble({
           <p className="mb-1 pl-1 text-xs font-medium text-slate-500 dark:text-slate-400">
             {name} <span className="text-slate-400 dark:text-slate-500">{ai ? "· mpillow" : "· mpillow team"}</span>
           </p>
-          <div className="whitespace-pre-wrap break-words rounded-2xl rounded-tl-md border border-slate-200/80 bg-white px-4 py-2.5 text-[15px] leading-relaxed text-slate-800 shadow-[0_6px_20px_-14px_rgba(0,23,54,0.45)] dark:border-white/10 dark:bg-white/[0.06] dark:text-slate-100">
-            {message.body}
+          <div
+            className={cn(
+              "break-words rounded-2xl rounded-tl-md border border-slate-200/80 bg-white px-4 py-2.5 text-[15px] leading-relaxed text-slate-800 shadow-[0_6px_20px_-14px_rgba(0,23,54,0.45)] dark:border-white/10 dark:bg-white/[0.06] dark:text-slate-100",
+              !ai && "whitespace-pre-wrap",
+            )}
+          >
+            {ai ? <AiReplyBody text={message.body} /> : message.body}
           </div>
           {showMeta ? <p className="mt-1 pl-1 text-[11px] text-slate-400">{timeOf(message.createdAt)}</p> : null}
         </div>

@@ -1,5 +1,6 @@
 "use client";
 
+import { aiReplyAsPlainText } from "@/lib/support/ai-reply-text";
 import { useEffect, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { Loader2, MessageCircle } from "lucide-react";
@@ -151,7 +152,7 @@ function Ongoing({
           <span className="font-medium text-white">
             {lastSpeaker(last)}
           </span>
-          {last.body}
+          {last.sender === "ai" ? aiReplyAsPlainText(last.body) : last.body}
         </p>
       ) : null}
 

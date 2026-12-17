@@ -4,7 +4,7 @@ import { useState, type ReactNode } from "react";
 import { History, Lock } from "lucide-react";
 import { IconBrandWhatsapp } from "@tabler/icons-react";
 import { SUPPORT_WHATSAPP_URL } from "@/lib/contact";
-import { BrandAvatar, Composer, teamCopy, teamOf } from "./support-chat-parts";
+import { aiHeaderLine, BrandAvatar, Composer, teamCopy, teamOf } from "./support-chat-parts";
 import type { Me, Verified } from "./use-support-chat";
 
 export const MESSAGE_MAX = 2000;
@@ -42,6 +42,7 @@ export function Launcher({
   const [company, setCompany] = useState("");
   const [focusKey, setFocusKey] = useState(0);
   const team = teamCopy(teamOf(me));
+  const ai = me.status !== "loading" && me.ai;
   return (
     <div className="relative flex min-h-full flex-col p-5 sm:p-8">
       <div className="flex items-center justify-between gap-3">
@@ -50,7 +51,9 @@ export function Launcher({
           <div className="min-w-0">
             <p className="text-sm font-semibold">mpillow team</p>
             <p className="text-xs text-[#bcd8ff]">
-              {team.kind === "open"
+              {ai
+                ? aiHeaderLine(teamOf(me))
+                : team.kind === "open"
                 ? "usually replies within a few minutes"
                 : team.kind === "back"
                   ? `back ${team.when}`
@@ -79,8 +82,9 @@ export function Launcher({
         How can we help?
       </h3>
       <p className="mt-2 max-w-lg text-[15px] leading-relaxed text-[#cfe3ff]">
-        Ask about sizing, fittings, orders or adjustments. Your message goes straight to our team, and we
-        reply right here.
+        {ai
+          ? "Ask about sizing, fittings, orders or adjustments. The AI assistant answers in seconds, and the team can join at any time."
+          : "Ask about sizing, fittings, orders or adjustments. Your message goes straight to our team, and we reply right here."}
       </p>
 
       <div className="mt-6">
