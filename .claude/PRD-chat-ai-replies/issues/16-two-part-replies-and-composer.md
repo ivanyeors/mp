@@ -18,7 +18,8 @@ merged reply can say nothing the two checked answers did not.
 **File** `company/chat/composer.md`: frontmatter `model: claude-opus-5-5`; body: "merge the two
 answers into one reply for the customer; answer in the order asked; say each thing once; keep
 every figure, date and link exactly as written; add no fact, promise or advice; follow the reply
-format" followed by the format rules of `shared.md`. The loader (`readChatHarness`) gains
+format; keep every link exactly as written, words and target" followed by the format rules of
+`shared.md`. The loader (`readChatHarness`) gains
 `composer` and treats a missing file as a problem.
 
 **In the reply job**, when the Router returns two parts:
@@ -44,7 +45,7 @@ format" followed by the format rules of `shared.md`. The loader (`readChatHarnes
    maxRetries: 0 }`.
 5. Checker on the Composer's text: every rule of slice 06 with the two Experts' knowledge and
    tool results together, `length` 1–1,500, and a new rule in `CHECKER_RULES`:
-   - `no_new_facts`: every number, `$` amount, date, URL, email address and phone number in the
+   - `no_new_facts`: every number, `$` amount, date, link target, email address and phone number in the
      text appears in one of the two answers (compare after trimming punctuation and case).
 6. The Composer's text passes → one `ai` row. It fails, times out or refuses → one `ai` row
    holding the two checked answers with a blank line between, and `handoff_detail`-style note

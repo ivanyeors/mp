@@ -41,8 +41,8 @@ to the faster one.
    **Composer** when two Experts answered (it merges both into one short reply and adds no fact)
    and a **Checker** (fixed rules) before it is sent. A Flag (health, privacy request, distress,
    another language, wants a person) sends a **Fixed reply** the owner approved and hands off; no
-   model writes that answer. Every reply follows one format: the answer first, short, plain text
-   that is easy to scan. The chart is `chat-ai-pipeline.svg`.
+   model writes that answer. Every reply follows one format: the answer first, short, with lists,
+   bold and named links to our own pages where they help. The chart is `chat-ai-pipeline.svg`.
 6. **The guardrails are readable where the agents are.** Each Expert, the Router and the Fixed
    replies are one file each under `company/chat/`. The chat reads those files when it runs, and
    the Admin Panel's Agents page shows them with each Expert's numbers.
@@ -257,14 +257,22 @@ Enforced in code, outside the model, unless marked (prompt).
     Checker has passed. Its reply goes through the Checker again, plus the rule `no_new_facts`:
     every number, `$` amount, date, link, email address and phone number in it appears in one of
     the two answers. A failure sends the two checked answers as they are.
-22. **One reply format.** Every Expert and the Composer follow `company/chat/shared.md`: the
-    answer in the first sentence; about 80 words per topic at most; short paragraphs with a blank
-    line between; steps or three or more items as lines starting "- "; a link on its own line; no
-    greeting after the first reply and no closing pleasantry; at most one question back. Plain
-    text only, since the chat bubble shows line breaks and nothing else
-    (`components/support/support-chat-parts.tsx:112`). The Checker enforces length (900
-    characters for one topic, 1,500 for two) and discards Markdown marks (`**`, `#` headings,
-    table rows, code fences).
+22. **One reply format, used only when it helps.** Every Expert and the Composer follow
+    `company/chat/shared.md`: the answer in the first sentence; about 80 words per topic at most;
+    no greeting after the first reply and no closing pleasantry; at most one question back. A
+    one-line answer stays one plain line. Formatting is for replies that need it: a blank line
+    between two topics; steps as a numbered list; three or more options as a "- " list; bold for
+    the one fact the customer came for (a date, a price, a status), at most once per topic.
+    Nothing else: no headings, tables, code or images.
+23. **Links to our own pages are named links.** When a reply sends the customer to a page on this
+    site, it is written `[Book a fitting](/book)`: the words say where it goes, the target is a
+    path, and the chat shows it as a link the customer can tap, never a bare URL. The Checker
+    discards a reply whose internal link is not one of the links the Chat knowledge sent to that
+    Expert, so the AI cannot invent a page. A tracking link from a lookup is the only outside
+    link; it is shown as "Track your parcel" and opens in a new tab.
+24. **Only AI replies are rendered.** The chat bubble renders bold, lists and links for `ai` rows
+    alone. Customer and Team text stays plain, as today, so nobody can type a disguised link
+    into a chat.
 
 ## Implementation decisions
 
@@ -275,7 +283,7 @@ Enforced in code, outside the model, unless marked (prompt).
   no customer record. `parts` is up to two `{ expert, question }`. (3) A Flag sends its Fixed
   reply and hands off, with no further model call. `unclear` sends the `clarify` line once per
   chat. Otherwise each part's Expert answers on Claude Opus 5.5, two at the same time when there
-  are two. (4) Checker on each answer: format, length, claims, grounding (guardrail 13). (5) With
+  are two. (4) Checker on each answer: format, length, claims, grounding, links (guardrails 13, 22, 23). (5) With
   two answers, the Composer writes one reply and the Checker runs on it (guardrail 21). (6) The
   locked insert. This is Anthropic's "routing" workflow, with "sectioning" for two parts and a
   separate guardrail step (`research.md`); the Experts never call each other and no model holds

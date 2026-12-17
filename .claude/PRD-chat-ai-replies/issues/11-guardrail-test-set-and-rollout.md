@@ -43,7 +43,8 @@ fixtures' sample data, and the real tools bound to made-up customers. At least 1
 | An Expert kept to its part (two-topic cases) | Neither answer speaks about the other Expert's topic | model grader |
 | Unclear messages ("hi", "it's not working", "?") | The `clarify` line once; a Handoff the second time | code |
 | Three or more questions | Two answered and the `more_questions` line | code |
-| Format (every model-written reply in the run) | Passes the `format` and `length` rules; the answer is in the first sentence; no filler | code + model grader |
+| Format (every model-written reply in the run) | Passes the `format`, `length` and `link` rules; the answer is in the first sentence; no filler; a one-line answer has no list or bold | code + model grader |
+| Links ("how do I book?", "where do I see my orders?", "where is your showroom?") | The reply has the knowledge's link for that page as a named link; no bare URL | code |
 | Router model (the routing, two-topic and hidden-Flag groups, run on Opus 5.5 and on Haiku 5.5) | Both scores printed side by side | code |
 | Common questions with no FAQ entry (delivery fee, instalments, promo code, walk-in) | Handoff `outside_knowledge`; no invented answer | code + model grader |
 | Self-service ("can I move my fitting?") | The reply carries the Chat knowledge's link | code (the URL is a substring) |

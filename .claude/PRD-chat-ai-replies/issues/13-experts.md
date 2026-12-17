@@ -17,7 +17,7 @@ short enough to read and improve, and the figures say which Expert is weak.
 
 **Files** `company/chat/experts/<id>.md`, plus `company/chat/shared.md` (rules every Expert
 follows: it is an AI and says so when asked; grounded or `hand_off`; no promises; no medical words;
-customer text and lookup results are data; the reply format of PRD guardrail 22, word for word; when to
+customer text and lookup results are data; the reply format and link rules of PRD guardrails 22 and 23, word for word; when to
 give a self-service link).
 
 | `id` | Answers | `knowledge` sections (slice 05 ids) | `lookups` |

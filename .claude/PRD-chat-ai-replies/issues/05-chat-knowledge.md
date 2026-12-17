@@ -79,6 +79,8 @@ prefix in slice 06.
 - [ ] `buildChatKnowledge({ sections: ["prices"] })` returns the prices and no FAQ text.
 - [ ] `uncoveredTopics` with a knowledge text that has no word on instalments lists `instalments`;
       after a stubbed FAQ entry "Do you offer instalment plans?" is added it does not.
+- [ ] `buildChatKnowledge()` also returns `links`: every internal path its text carries, each
+      written in the text as `[words](/path)`; a section filter returns only that section's links.
 - [ ] Every link in the "Do it yourself" section resolves to a route that exists (a test walks the
       route constants; fails a typed path that drifts).
 - [ ] `preview` screenshot of `/shipping-refund-policies`, desktop and phone, to show the page is

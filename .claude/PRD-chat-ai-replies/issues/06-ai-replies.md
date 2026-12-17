@@ -70,10 +70,13 @@ the preview use it too. Applies to every chat.
    - `stop`: `stop_reason` is `end_turn` (slices 07 and 08 add `tool_use` for tools the request
      offered);
    - `length`: text 1–900 characters (slice 16 allows 1,500 for a two-part reply);
-   - `format`: no `**`, no line starting `#`, no table row (`|…|`), no code fence;
+   - `format`: no line starting `#`, no table row (`|…|`), no code fence, no image, no raw HTML
+     tag; `length` counts the text without link targets;
    - `claims`: `findClaims(text)` empty and `namesMedicalCondition(text)` false (`lib/claims.ts`);
    - `price`: every `$` amount in the text appears in `knowledge` or in a `toolResults` string;
-   - `link`: every URL's host is mpillow.com, or the URL appears in a `toolResults` string.
+   - `link`: every link is `[words](target)`; no bare URL. A target is either a path that is in
+     `knowledge.links` (slice 05 returns the list of paths the knowledge text carries) or a URL
+     that appears in a `toolResults` string. The words are not themselves a URL.
 
    A `claims` hit → store the health Fixed reply (`FIXED_REPLIES.health` in
    `lib/support/chat-fixed-replies.ts`, moved to `company/chat/flags.md` in slice 12) as the AI
@@ -130,6 +133,18 @@ Slice 07 adds the Telegram notice to this same function.
 - **Usage figures** on the General panel (slice 04): this month's `ai` rows, Handoffs by reason
   (`handoff_reason` with `handed_off_at` this month), estimated cost with `tokenCostUsd`.
 
+**Showing an AI reply** (guardrails 22 to 24). `AiReplyBody` in `components/support/`: `react-markdown`
+(already a dependency) with `allowedElements` `p`, `strong`, `ul`, `ol`, `li`, `a`, `br` and
+`unwrapDisallowed`, used for `ai` rows only; `customer` and `staff` rows keep
+`whitespace-pre-wrap` plain text (`support-chat-parts.tsx:112`). A link whose target starts with
+`/` renders through the localized `Link` (the chat's own language prefix) in the same tab; check
+the chat stays open across the page change and, if it does not, open it in a new tab. Any other
+target renders with `target="_blank" rel="noopener noreferrer"`. The same text goes elsewhere as:
+
+- transcript email: the same subset as HTML, internal paths made absolute on the site's origin;
+- Telegram and the past-chats preview: plain text, a link written as "words: full URL", bold marks
+  removed (one function, `aiReplyAsPlainText`).
+
 ## Acceptance criteria
 
 - [ ] **Off means no call.** With settings off, a test runs `replyToCustomer` with the fake client
@@ -178,6 +193,18 @@ Slice 07 adds the Telegram notice to this same function.
 - [ ] `preview` screenshots, desktop and phone: the typing indicator, a chat with two AI replies,
       and the handed-off note inside and outside Team hours (sample rows; no model is called in
       preview).
+
+- [ ] **Links.** A reply with `[Book a fitting](/book)` where `/book` is in `knowledge.links`
+      passes; the same with `/free-pillow`, a bare `https://mpillow.com/book`, or
+      `[mpillow.com/book](https://evil.example)` is discarded with rule `link`.
+- [ ] **Rendering.** An `ai` row with a list, bold and an internal link renders `ul`, `strong` and
+      an `a` whose `href` carries the language prefix; the same text in a `customer` row and a
+      `staff` row renders as literal characters with no `a`. `<img>` and `<script>` in an `ai` row
+      render nothing.
+- [ ] `aiReplyAsPlainText("**Ready** [Track your parcel](https://t.example/1)")` is
+      `"Ready Track your parcel: https://t.example/1"`.
+- [ ] `preview` screenshots, desktop and phone, of an AI reply with a numbered list, a bold fact
+      and an internal link, and of a one-line reply with no formatting (sample data).
 
 ## Build notes
 
