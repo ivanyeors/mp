@@ -3,9 +3,10 @@
 import { useEffect, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { Loader2, MessageCircle } from "lucide-react";
+import type { TeamNow } from "@/lib/support/team-hours";
 import { cn } from "@/lib/utils";
 import { Launcher } from "./support-chat-launcher";
-import { Aurora, BrandAvatar, chatStatusLine, GradientButton, HistoryPanel, NAVY_GLOW, NAVY_GRADIENT } from "./support-chat-parts";
+import { Aurora, BrandAvatar, chatStatusLine, GradientButton, HistoryPanel, NAVY_GLOW, NAVY_GRADIENT, teamOf } from "./support-chat-parts";
 import type { ChatView, SupportChatState } from "./support-chat-engine";
 import { enableSupportChat, useSupportChatState } from "./support-chat-root";
 import type { ActiveChat } from "./use-support-chat";
@@ -58,7 +59,7 @@ function Ready({ state }: { state: SupportChatState }) {
             transition={{ duration: 0.3 }}
             className="relative"
           >
-            <Ongoing active={chat.active} unread={unread} view={view} onOpen={() => setView("open")} />
+            <Ongoing active={chat.active} team={teamOf(chat.me)} unread={unread} view={view} onOpen={() => setView("open")} />
           </motion.div>
         ) : (
           <motion.div
@@ -113,11 +114,13 @@ const WHERE_IT_IS: Record<ChatView, string> = {
 
 function Ongoing({
   active,
+  team,
   unread,
   view,
   onOpen,
 }: {
   active: ActiveChat;
+  team: TeamNow | null;
   unread: number;
   view: ChatView;
   onOpen: () => void;
@@ -130,7 +133,7 @@ function Ongoing({
         <BrandAvatar size={44} live={!ended} />
         <div className="min-w-0">
           <p className="text-sm font-semibold">mpillow team</p>
-          <p className="truncate text-xs text-[#bcd8ff]">{chatStatusLine(active)}</p>
+          <p className="truncate text-xs text-[#bcd8ff]">{chatStatusLine(active, team)}</p>
         </div>
       </div>
 

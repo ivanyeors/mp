@@ -4,9 +4,10 @@ import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { motion } from "motion/react";
 import { ArrowUp, ChevronRight, History, Loader2, Plus, RotateCcw, Sparkles, X } from "lucide-react";
 import type { ChatSummary } from "@/lib/support/chat";
+import { nextOpeningLabel, type TeamNow } from "@/lib/support/team-hours";
 import { LOGO_SRC } from "@/lib/brand-logo";
 import { cn } from "@/lib/utils";
-import type { ActiveChat, PendingMessage } from "./use-support-chat";
+import type { ActiveChat, Me, PendingMessage } from "./use-support-chat";
 
 export const NAVY_GRADIENT = "linear-gradient(160deg, #001736 0%, #06275a 45%, #18478f 78%, #2B69BC 100%)";
 export const NAVY_GLOW = "inset 1px 1px 1.8px 0px rgba(194, 220, 255, 0.5), inset -4px 13px 28.4px 0px rgba(102, 167, 255, 0.5)";
@@ -21,13 +22,28 @@ export function timeOf(iso: string): string {
   return Number.isNaN(d.getTime()) ? "" : TIME.format(d);
 }
 
-export function chatStatusLine(active: ActiveChat): string {
+export type TeamCopy = { kind: "open" } | { kind: "back"; when: string } | { kind: "unknown" };
+
+export function teamOf(me: Me): TeamNow | null {
+  return me.status === "loading" ? null : me.team;
+}
+
+export function teamCopy(team: TeamNow | null, now = new Date()): TeamCopy {
+  if (!team) return { kind: "unknown" };
+  if (team.open) return { kind: "open" };
+  return team.nextOpening ? { kind: "back", when: nextOpeningLabel(team.nextOpening, now) } : { kind: "unknown" };
+}
+
+export function chatStatusLine(active: ActiveChat, team: TeamNow | null): string {
   if (active.awaitingCode) return "Check your email to send this";
   if (!active.chat.id) return "Starting your chat…";
   if (active.chat.status === "ended") return `Chat #${active.chat.ref} · ended`;
   const last = active.messages.at(-1);
   if (last?.sender === "staff") return `${last.staffName?.trim() || "The team"} replied · Chat #${active.chat.ref}`;
-  return `Sent · we usually reply within a few hours`;
+  const copy = teamCopy(team);
+  if (copy.kind === "open") return "Sent · the team usually replies within a few minutes";
+  if (copy.kind === "back") return `Sent · the team is back ${copy.when}`;
+  return "Sent";
 }
 
 export function Aurora() {

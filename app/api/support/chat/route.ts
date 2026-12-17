@@ -3,15 +3,27 @@ import { z } from "zod";
 import { CHAT_MESSAGE_MAX_CHARS, listCustomerChats, startChat, toChatView } from "@/lib/support/chat";
 import { redeemChatCode, type RedeemCodeResult } from "@/lib/support/chat-codes";
 import { chatError, openChat, rateLimited, signedInCustomer } from "@/lib/support/chat-http";
+import { teamHours, type TeamNow } from "@/lib/support/team-hours";
+import { getAppointmentSettings } from "@/lib/appointments/settings-store";
 
 export const runtime = "nodejs";
 
+async function teamNow(): Promise<TeamNow | null> {
+  try {
+    const settings = await getAppointmentSettings();
+    return teamHours(settings.availability, new Date(), settings.blockedRanges);
+  } catch (err) {
+    console.error("[support/chat] team hours unavailable:", err);
+    return null;
+  }
+}
+
 export async function GET() {
   try {
-    const customer = await signedInCustomer();
-    if (!customer) return NextResponse.json({ signedIn: false });
+    const [customer, team] = await Promise.all([signedInCustomer(), teamNow()]);
+    if (!customer) return NextResponse.json({ signedIn: false, team });
     const chats = await listCustomerChats(customer);
-    return NextResponse.json({ signedIn: true, email: customer.email, name: customer.name, chats });
+    return NextResponse.json({ signedIn: true, email: customer.email, name: customer.name, chats, team });
   } catch (err) {
     console.error("[support/chat] list failed:", err);
     return chatError("We couldn't load your chats. Please refresh the page.", 500);

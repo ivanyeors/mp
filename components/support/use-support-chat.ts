@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ChatMessageView, ChatSummary, ChatView } from "@/lib/support/chat";
+import type { TeamNow } from "@/lib/support/team-hours";
 import { STORAGE_KEY } from "./support-chat-root";
 
 const VERIFIED_KEY = "mp.supportChatVerified";
@@ -11,8 +12,8 @@ const TOKEN_HEADER = "x-chat-token";
 
 export type Me =
   | { status: "loading" }
-  | { status: "anon" }
-  | { status: "signed-in"; email: string; name: string | null; chats: ChatSummary[] };
+  | { status: "anon"; team: TeamNow | null }
+  | { status: "signed-in"; email: string; name: string | null; chats: ChatSummary[]; team: TeamNow | null };
 
 export type PendingMessage = ChatMessageView & { pending?: boolean; failed?: boolean; held?: boolean };
 
@@ -104,16 +105,21 @@ export function useSupportChat() {
 
   const loadMe = useCallback(async (): Promise<Me> => {
     try {
-      const res = await call<{ signedIn: boolean; email?: string; name?: string | null; chats?: ChatSummary[] }>(
-        "/api/support/chat",
-      );
+      const res = await call<{
+        signedIn: boolean;
+        email?: string;
+        name?: string | null;
+        chats?: ChatSummary[];
+        team?: TeamNow | null;
+      }>("/api/support/chat");
+      const team = res.team ?? null;
       const next: Me = res.signedIn
-        ? { status: "signed-in", email: res.email ?? "", name: res.name ?? null, chats: res.chats ?? [] }
-        : { status: "anon" };
+        ? { status: "signed-in", email: res.email ?? "", name: res.name ?? null, chats: res.chats ?? [], team }
+        : { status: "anon", team };
       setMe(next);
       return next;
     } catch {
-      const next: Me = { status: "anon" };
+      const next: Me = { status: "anon", team: null };
       setMe(next);
       return next;
     }
