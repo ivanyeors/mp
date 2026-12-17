@@ -17,7 +17,7 @@ import {
   type ReadjustmentPolicy,
   type ServiceFees,
 } from "@/lib/pricing/service-prices";
-import type { SITE_PAGES } from "@/lib/routing/site-pages";
+import { isSitePage, type SITE_PAGES } from "@/lib/routing/site-pages";
 import { supabaseAdmin } from "@/lib/supabase/server";
 import { weeklyHoursLines } from "./team-hours";
 
@@ -114,14 +114,32 @@ const SECTION_TITLES: Record<ChatKnowledgeSectionId, string> = {
   "self-service": "Do it yourself",
 };
 
-const INTERNAL_LINK = /\[[^\]]+\]\((\/[^)\s]*)\)/g;
+const LINK = /\[([^\]]*)\]\(([^)\s]*)\)/g;
 
-export function linksIn(text: string): string[] {
-  return [...new Set([...text.matchAll(INTERNAL_LINK)].map((m) => m[1]))];
+function isAllowedLink(href: string): boolean {
+  if (!href.startsWith("/") || href.startsWith("//") || href.includes("\\")) return false;
+  return isSitePage(href.split(/[?#]/)[0]);
 }
 
-const qa = (items: QuestionAndAnswer[]) =>
-  items.map((i) => `Q: ${i.question}\nA: ${stripMarkdownForSchema(i.answer)}`).join("\n\n");
+export function keepSiteLinks(text: string): { text: string; links: string[] } {
+  let out = text;
+  for (let prev = ""; prev !== out; ) {
+    prev = out;
+    out = out.replace(LINK, (whole, words: string, href: string) => (isAllowedLink(href) && !words.includes("[") ? whole : words));
+  }
+  return { text: out, links: [...new Set([...out.matchAll(LINK)].map((m) => m[2]))] };
+}
+
+function plain(text: string): string {
+  let out = text;
+  for (let prev = ""; prev !== out; ) {
+    prev = out;
+    out = stripMarkdownForSchema(out);
+  }
+  return out.replace(/\s+/g, " ").trim();
+}
+
+const qa = (items: QuestionAndAnswer[]) => items.map((i) => `Q: ${plain(i.question)}\nA: ${plain(i.answer)}`).join("\n\n");
 
 function serviceCopy(fees: ServiceFees, policy: ReadjustmentPolicy): ServiceCopyValues {
   return {
@@ -146,13 +164,13 @@ function writers(deps: ChatKnowledgeDeps): Writers {
     faq: async () => {
       const categories = (await deps.readFaq()).filter((c) => c.items.length > 0);
       if (categories.length === 0) return null;
-      return categories.map((c) => `### ${c.label}\n${qa(c.items)}`).join("\n\n");
+      return categories.map((c) => `### ${plain(c.label)}\n${qa(c.items)}`).join("\n\n");
     },
     "product-faq": async () => {
       const sets = await Promise.all(FIXED_FAQ_SURFACES.map((s) => deps.readPageFaq(s).catch(() => null)));
       const found = sets.flatMap((s) => (s && s.items.length > 0 ? [s] : []));
       if (found.length === 0) return null;
-      return found.map((s) => `### ${s.title}\n${qa(s.items)}`).join("\n\n");
+      return found.map((s) => `### ${plain(s.title)}\n${qa(s.items)}`).join("\n\n");
     },
     policy: async () => returnsWarrantyForChat(await serviceCopyValues()),
     fees: async () => {
@@ -174,9 +192,11 @@ function writers(deps: ChatKnowledgeDeps): Writers {
       ].join("\n");
     },
     locations: async () => {
-      const places = (await deps.readLocations()).filter((l) => l.name.trim());
+      const places = (await deps.readLocations())
+        .map((l) => ({ name: plain(l.name), address: plain(l.address) }))
+        .filter((l) => l.name);
       if (places.length === 0) return null;
-      return places.map((l) => `- ${l.name}${l.address.trim() ? `: ${l.address.trim()}` : ""}`).join("\n");
+      return places.map((l) => `- ${l.name}${l.address ? `: ${l.address}` : ""}`).join("\n");
     },
     "team-hours": async () => {
       const lines = weeklyHoursLines(await deps.readAvailability());
@@ -218,8 +238,8 @@ export async function buildChatKnowledge(
       missing.push(id);
       continue;
     }
-    const text = `## ${SECTION_TITLES[id]}\n${body.trim()}`;
-    sections.push({ id, title: SECTION_TITLES[id], text, links: linksIn(text) });
+    const { text, links } = keepSiteLinks(`## ${SECTION_TITLES[id]}\n${body.trim()}`);
+    sections.push({ id, title: SECTION_TITLES[id], text, links });
   }
 
   const text = sections.map((s) => s.text).join("\n\n");
