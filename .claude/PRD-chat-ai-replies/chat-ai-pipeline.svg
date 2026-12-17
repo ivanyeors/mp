@@ -1,0 +1,151 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 1010" width="1200" height="1010" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" role="img" aria-labelledby="t d">
+  <title id="t">Website chat AI pipeline</title>
+  <desc id="d">A customer message passes a gate, a router, one of five experts and a checker before an AI reply is sent. Flagged or failed messages go to the team.</desc>
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0L10 5L0 10z" fill="#495057"/>
+    </marker>
+    <style>
+      .code{fill:#F1F3F5;stroke:#868E96}
+      .ai{fill:#E7F0FF;stroke:#3B6FD4}
+      .ppl{fill:#FFF1DC;stroke:#C77700}
+      .io{fill:#FFFFFF;stroke:#212529}
+      rect{stroke-width:1.5}
+      .h{font-size:15px;font-weight:600;fill:#212529}
+      .s{font-size:12px;fill:#495057}
+      .x{font-size:11.5px;fill:#495057}
+      .l{font-size:11.5px;fill:#495057;font-style:italic}
+      .w{fill:none;stroke:#495057;stroke-width:1.5}
+    </style>
+  </defs>
+  <rect width="1200" height="1010" fill="#FFFFFF" stroke="none"/>
+
+  <rect class="io" x="410" y="24" width="300" height="50" rx="25"/>
+  <text class="h" x="560" y="54" text-anchor="middle">Customer sends a message</text>
+  <path class="w" d="M560 74V118" marker-end="url(#a)"/>
+
+  <rect class="code" x="360" y="120" width="400" height="72" rx="8"/>
+  <text class="h" x="560" y="146" text-anchor="middle">1. Gate</text>
+  <text class="s" x="560" y="165" text-anchor="middle">Off switch · daily ceilings · is the team already answering?</text>
+  <text class="s" x="560" y="181" text-anchor="middle">Masks card and NRIC numbers before any AI sees them</text>
+
+  <path class="w" d="M360 156H302" marker-end="url(#a)"/>
+  <rect class="ppl" x="30" y="120" width="270" height="72" rx="8"/>
+  <text class="h" x="165" y="146" text-anchor="middle">Straight to the team</text>
+  <text class="s" x="165" y="165" text-anchor="middle">AI is off, a ceiling is reached,</text>
+  <text class="s" x="165" y="181" text-anchor="middle">or a person has already replied</text>
+
+  <path class="w" d="M560 192V238" marker-end="url(#a)"/>
+
+  <rect class="ai" x="360" y="240" width="400" height="72" rx="8"/>
+  <text class="h" x="560" y="266" text-anchor="middle">2. Router</text>
+  <text class="s" x="560" y="285" text-anchor="middle">Small, fast model. Sees the message only.</text>
+  <text class="s" x="560" y="301" text-anchor="middle">Picks one expert, or raises a flag</text>
+
+  <path class="w" d="M760 276H1055V398" marker-end="url(#a)"/>
+  <text class="l" x="772" y="266">Flag: health, privacy request, distress,</text>
+  <text class="l" x="772" y="294">non-English, wants a person, two topics</text>
+
+  <path class="w" d="M560 312V360"/>
+  <path class="w" d="M292 360H828"/>
+  <path class="w" d="M292 360V398" marker-end="url(#a)"/>
+  <path class="w" d="M426 360V398" marker-end="url(#a)"/>
+  <path class="w" d="M560 360V398" marker-end="url(#a)"/>
+  <path class="w" d="M694 360V398" marker-end="url(#a)"/>
+  <path class="w" d="M828 360V398" marker-end="url(#a)"/>
+  <text class="l" x="236" y="352">3. One expert answers</text>
+
+  <g>
+    <rect class="ai" x="230" y="400" width="124" height="122" rx="8"/>
+    <text class="h" x="292" y="424" text-anchor="middle" font-size="13.5">Product</text>
+    <text class="h" x="292" y="441" text-anchor="middle" font-size="13.5">and sizing</text>
+    <text class="x" x="292" y="466" text-anchor="middle">Can see:</text>
+    <text class="x" x="292" y="482" text-anchor="middle">published content</text>
+    <text class="x" x="292" y="498" text-anchor="middle">No customer data</text>
+
+    <rect class="ai" x="364" y="400" width="124" height="122" rx="8"/>
+    <text class="h" x="426" y="424" text-anchor="middle" font-size="13.5">Fittings</text>
+    <text class="h" x="426" y="441" text-anchor="middle" font-size="13.5">and showroom</text>
+    <text class="x" x="426" y="466" text-anchor="middle">Can see:</text>
+    <text class="x" x="426" y="482" text-anchor="middle">own appointments,</text>
+    <text class="x" x="426" y="498" text-anchor="middle">Team hours</text>
+
+    <rect class="ai" x="498" y="400" width="124" height="122" rx="8"/>
+    <text class="h" x="560" y="424" text-anchor="middle" font-size="13.5">Orders</text>
+    <text class="h" x="560" y="441" text-anchor="middle" font-size="13.5">and delivery</text>
+    <text class="x" x="560" y="466" text-anchor="middle">Can see:</text>
+    <text class="x" x="560" y="482" text-anchor="middle">own orders,</text>
+    <text class="x" x="560" y="498" text-anchor="middle">whitelisted fields</text>
+
+    <rect class="ai" x="632" y="400" width="124" height="122" rx="8"/>
+    <text class="h" x="694" y="424" text-anchor="middle" font-size="13.5">Returns</text>
+    <text class="h" x="694" y="441" text-anchor="middle" font-size="13.5">and warranty</text>
+    <text class="x" x="694" y="466" text-anchor="middle">Can see:</text>
+    <text class="x" x="694" y="482" text-anchor="middle">policy text,</text>
+    <text class="x" x="694" y="498" text-anchor="middle">own Returns</text>
+
+    <rect class="ai" x="766" y="400" width="124" height="122" rx="8"/>
+    <text class="h" x="828" y="424" text-anchor="middle" font-size="13.5">Points</text>
+    <text class="h" x="828" y="441" text-anchor="middle" font-size="13.5">and account</text>
+    <text class="x" x="828" y="466" text-anchor="middle">Can see:</text>
+    <text class="x" x="828" y="482" text-anchor="middle">own points</text>
+    <text class="x" x="828" y="498" text-anchor="middle">balance</text>
+  </g>
+
+  <path class="w" d="M292 522V562M426 522V562M694 522V562M828 522V562"/>
+  <path class="w" d="M292 562H828"/>
+  <path class="w" d="M560 522V598" marker-end="url(#a)"/>
+
+  <rect class="code" x="360" y="600" width="400" height="72" rx="8"/>
+  <text class="h" x="560" y="626" text-anchor="middle">4. Checker</text>
+  <text class="s" x="560" y="645" text-anchor="middle">Fixed rules, no AI. Discards a reply with a price or link</text>
+  <text class="s" x="560" y="661" text-anchor="middle">not in the published content, a promise, or health advice</text>
+
+  <path class="w" d="M560 672V728" marker-end="url(#a)"/>
+  <text class="l" x="570" y="704">passes</text>
+
+  <rect class="io" x="360" y="730" width="400" height="72" rx="8"/>
+  <text class="h" x="560" y="757" text-anchor="middle">AI reply to the customer</text>
+  <text class="s" x="560" y="777" text-anchor="middle">Labelled “AI” · arrives within seconds</text>
+
+  <rect class="code" x="940" y="400" width="230" height="122" rx="8"/>
+  <text class="h" x="1055" y="430" text-anchor="middle">Fixed reply</text>
+  <text class="s" x="1055" y="452" text-anchor="middle">Wording you approved.</text>
+  <text class="s" x="1055" y="468" text-anchor="middle">No model writes it.</text>
+  <text class="s" x="1055" y="492" text-anchor="middle">e.g. “I can’t advise on pain;</text>
+  <text class="s" x="1055" y="508" text-anchor="middle">the team will help you.”</text>
+
+  <path class="w" d="M1055 522V598" marker-end="url(#a)"/>
+  <path class="w" d="M760 636H938" marker-end="url(#a)"/>
+  <text class="l" x="772" y="626">fails, or the expert</text>
+  <text class="l" x="772" y="654">is not sure</text>
+
+  <rect class="ppl" x="940" y="600" width="230" height="72" rx="8"/>
+  <text class="h" x="1055" y="627" text-anchor="middle">Handoff to the team</text>
+  <text class="s" x="1055" y="646" text-anchor="middle">Notice in Telegram with the reason.</text>
+  <text class="s" x="1055" y="662" text-anchor="middle">The AI stops for this chat.</text>
+
+  <path class="w" d="M1055 672V728" marker-end="url(#a)"/>
+
+  <rect class="ppl" x="940" y="730" width="230" height="72" rx="8"/>
+  <text class="h" x="1055" y="757" text-anchor="middle">Team reply to the customer</text>
+  <text class="s" x="1055" y="777" text-anchor="middle">Labelled with a person’s name ·</text>
+  <text class="s" x="1055" y="793" text-anchor="middle">a few minutes in Team hours</text>
+
+  <path d="M230 461H120V848" fill="none" stroke="#868E96" stroke-width="1.5" stroke-dasharray="5 4" marker-end="url(#a)"/>
+  <text class="l" x="132" y="640">one file</text>
+  <text class="l" x="132" y="656">per expert</text>
+
+  <rect x="30" y="850" width="1140" height="84" rx="8" fill="#FAFAFA" stroke="#868E96" stroke-dasharray="5 4"/>
+  <text class="h" x="50" y="878">Agents page (Company → Agents): “Website chat” group</text>
+  <text class="s" x="50" y="900">For each expert: what it answers and must hand off · the lookups it may use · its guardrails and fixed replies ·</text>
+  <text class="s" x="50" y="918">its numbers (replies sent, handoffs, discarded replies, thumbs-down). The chat reads these same files when it runs.</text>
+
+  <rect class="ai" x="30" y="962" width="18" height="18" rx="3"/>
+  <text class="s" x="56" y="976">AI step</text>
+  <rect class="code" x="130" y="962" width="18" height="18" rx="3"/>
+  <text class="s" x="156" y="976">Fixed rules, no AI</text>
+  <rect class="ppl" x="290" y="962" width="18" height="18" rx="3"/>
+  <text class="s" x="316" y="976">People</text>
+  <text class="s" x="1170" y="976" text-anchor="end">Proposed design. Nothing is built yet.</text>
+</svg>
