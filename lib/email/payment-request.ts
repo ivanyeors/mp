@@ -1,7 +1,7 @@
 import { renderEmailShell } from "./base";
 import { addressBlock, card, dataTable, paragraph, statusPill } from "./components";
 import { defaultEmailCopy, defineEmailCopy, fillCopy, type EmailCopy } from "./copy";
-import { money, negativeMoney } from "./format";
+import { formatSgDateTime, money, negativeMoney } from "./format";
 import type { RenderedEmail } from "./types";
 
 export const PAYMENT_REQUEST_EMAIL_COPY = defineEmailCopy({
@@ -38,7 +38,10 @@ export const PAYMENT_LINK_REMINDER_EMAIL_COPY = defineEmailCopy({
   name: "Payment link reminder",
   description:
     "Sent by the daily job while a Payment link is unpaid: on the Payment reminder settings, then once more 24 hours before the link stops working. Resend starts the count again.",
-  placeholders: PAYMENT_REQUEST_EMAIL_COPY.placeholders,
+  placeholders: {
+    ...PAYMENT_REQUEST_EMAIL_COPY.placeholders,
+    ends: "When the link stops working, with the time, e.g. Fri, 14 Nov 2026, 3:00 pm",
+  },
   fields: {
     subject: { label: "Subject", default: "Reminder: your Mpillow order {order_number} is ready to pay" },
     preheader: { label: "Inbox preview line", default: "{total} — pay securely on your phone with a card or PayNow." },
@@ -61,8 +64,8 @@ export const PAYMENT_LINK_REMINDER_EMAIL_COPY = defineEmailCopy({
     },
     last_day_note: {
       label: "Last-day line",
-      default: "Your payment link stops working tomorrow, {expires}. After that, this order is cancelled.",
-      hint: "Shown at the top of the one reminder sent 24 hours before the link stops working.",
+      default: "Your payment link stops working on {ends}. After that, this order is cancelled.",
+      hint: "Shown at the top of the one reminder sent in the last 24 hours before the link stops working.",
       group: "Last day",
     },
   },
@@ -165,17 +168,19 @@ ${paragraph(t.expiry, { muted: true })}`,
 type ReminderCopy = EmailCopy<keyof typeof PAYMENT_LINK_REMINDER_EMAIL_COPY.fields>;
 
 export function renderPaymentLinkReminderEmail(
-  p: PaymentRequestEmailData & { lastDay: boolean },
+  p: PaymentRequestEmailData & { lastDay: boolean; endsAt: string },
   copy: ReminderCopy = defaultEmailCopy(PAYMENT_LINK_REMINDER_EMAIL_COPY),
 ): RenderedEmail {
+  const ends = { ends: formatSgDateTime(p.endsAt) };
+  const c = (text: string) => fillCopy(text, ends);
   const asRequest: Copy = {
-    subject: p.lastDay ? copy.subject_last_day : copy.subject,
-    preheader: copy.preheader,
-    heading: copy.heading,
-    intro: copy.intro,
-    note_label: copy.note_label,
-    button: copy.button,
-    expiry: copy.expiry,
+    subject: c(p.lastDay ? copy.subject_last_day : copy.subject),
+    preheader: c(copy.preheader),
+    heading: c(copy.heading),
+    intro: c(copy.intro),
+    note_label: c(copy.note_label),
+    button: c(copy.button),
+    expiry: c(copy.expiry),
   };
   if (!p.lastDay) return renderPaymentRequestEmail(p, asRequest);
   const note = fillCopy(copy.last_day_note, {
@@ -183,6 +188,7 @@ export function renderPaymentLinkReminderEmail(
     order_number: p.orderNumber,
     total: money(p.total, p.currency),
     expires: p.expires,
+    ...ends,
   });
   const body = renderPaymentRequestEmail(p, asRequest, `${statusPill("Last day", "warning")}\n${paragraph(note, { top: 16 })}\n`);
   return { ...body, text: `${note}\n\n${body.text}` };

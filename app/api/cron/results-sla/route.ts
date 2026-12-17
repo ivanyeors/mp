@@ -242,6 +242,7 @@ export async function GET(req: Request) {
               currency: row.currency ?? "SGD",
               needsFinish: needsCustomerFinish(row),
               lastDay: plan === "last_day",
+              endsAt: reminderState.notAfter?.toISOString() ?? null,
             },
             copy,
           ),

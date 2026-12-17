@@ -4,7 +4,7 @@ import type { FakeDb } from "@/lib/supabase/__tests__/fake-admin";
 
 const h = vi.hoisted(() => ({
   db: {} as Record<string, Array<Record<string, unknown>>>,
-  sent: [] as Array<{ to: string; subject: string }>,
+  sent: [] as Array<{ to: string; subject: string; text: string }>,
   failResultUpdate: false,
   releaseHold: vi.fn(),
   capture: vi.fn(),
@@ -40,7 +40,7 @@ vi.mock("@/lib/site-settings", () => ({ getSiteSettings: async () => ({}) }));
 vi.mock("@/lib/email", () => ({
   getEmailTransport: () => ({
     name: "fake",
-    send: async (e: { to: string; subject: string }) => (h.sent.push(e), { id: "1" }),
+    send: async (e: { to: string; subject: string; text: string }) => (h.sent.push(e), { id: "1" }),
   }),
 }));
 vi.mock("@/lib/email/copy-store", async () => {
@@ -108,11 +108,52 @@ function result(id: string, extra: Record<string, unknown> = {}) {
   };
 }
 
+function order(id: string, email: string) {
+  return {
+    id,
+    order_number: `MP-${id}`,
+    customer_id: null,
+    email,
+    status: "pending",
+    paid_at: null,
+    currency: "SGD",
+    subtotal: 300,
+    shipping_amount: 0,
+    discount_amount: 0,
+    points_spent: 0,
+    points_discount: 0,
+    coupon_code: null,
+    tax_amount: 0,
+    total: 300,
+    shipping_address: null,
+    shipping_courier: null,
+    notes: null,
+    locale: "en-sg",
+    stripe_session_id: null,
+    created_at: ago(3.5),
+  };
+}
+
+function payLink(orderId: string, extra: Record<string, unknown>) {
+  return {
+    order_id: orderId,
+    token: `00000000-0000-4000-8000-0000000000${orderId === "o-link" ? "01" : "02"}`,
+    expires_at: new Date(Date.parse(ago(3.5)) + 7 * DAY).toISOString(),
+    created_by_email: "staff@x.test",
+    created_at: ago(3.5),
+    payment_reminder_count: 0,
+    payment_reminder_last_at: null,
+    last_day_reminder_at: null,
+    ...extra,
+  };
+}
+
 const tick = async () => {
   const res = await GET(new Request("https://x.test/api/cron/results-sla"));
   return (await res.json()) as { paymentReminded: number; errors: string[]; paymentLinkReminders: unknown };
 };
 
+const resultEmails = () => h.sent.filter((e) => e.to !== "link@x.test");
 const row = (id: string) => h.db.mp_config_responses.find((r) => r.id === id)!;
 
 beforeEach(() => {
@@ -134,8 +175,13 @@ beforeEach(() => {
       result("instore", { status: "awaiting_payment", payment_intent_id: null, order_id: "o-instore" }),
       result("noemail", { customer_email: null }),
     ],
-    orders: [{ id: "o-instore", status: "pending", paid_at: null, email: "instore@x.test" }],
-    order_payment_links: [],
+    orders: [order("o-instore", "instore@x.test"), order("o-link", "link@x.test")],
+    order_items: [],
+    customers: [],
+    order_payment_links: [
+      payLink("o-instore", { last_sent_at: null, last_sent_to: null, send_count: 0 }),
+      payLink("o-link", { last_sent_at: ago(3.5), last_sent_to: "link@x.test", send_count: 1 }),
+    ],
   };
 });
 
@@ -143,9 +189,10 @@ describe("Payment reminders for Results in the daily job", () => {
   it("reminds an assigned Result that is due and one on its hold's last day, and nobody else", async () => {
     const body = await tick();
     expect(body.errors).toEqual([]);
-    expect(h.sent.map((e) => e.to).sort()).toEqual(["due@x.test", "lastday@x.test"]);
+    expect(resultEmails().map((e) => e.to).sort()).toEqual(["due@x.test", "lastday@x.test"]);
     expect(body.paymentReminded).toBe(2);
     expect(h.sent.find((e) => e.to === "lastday@x.test")!.subject).toMatch(/^Last day/);
+    expect(h.sent.find((e) => e.to === "lastday@x.test")!.text).toMatch(/^Your card hold ends on \w{3}, \d{1,2} \w{3} \d{4}, \d{1,2}:\d{2}/);
   });
 
   it("counts the usual reminder and only stamps the last-day one", async () => {
@@ -173,7 +220,7 @@ describe("Payment reminders for Results in the daily job", () => {
   it("reports a reminder sent whose counter could not be saved, as before", async () => {
     h.failResultUpdate = true;
     const body = await tick();
-    expect(h.sent).toHaveLength(2);
+    expect(resultEmails()).toHaveLength(2);
     expect(body.paymentReminded).toBe(0);
     expect([...body.errors].sort()).toEqual([
       "due: balance-due email sent but counter not advanced (db offline) — it will re-send",
@@ -181,9 +228,10 @@ describe("Payment reminders for Results in the daily job", () => {
     ]);
   });
 
-  it("runs the Payment link reminders too, and a Pay in-store Order with no link gets none", async () => {
+  it("runs the Payment link reminders too: the emailed link is reminded, the Pay in-store Order's unsent link is not", async () => {
     const body = await tick();
-    expect(body.paymentLinkReminders).toEqual({ ok: true, scanned: 0, reminded: 0, errors: [] });
+    expect(body.paymentLinkReminders).toEqual({ ok: true, scanned: 1, reminded: 1, errors: [] });
+    expect(h.sent.some((e) => e.to === "link@x.test")).toBe(true);
     expect(h.sent.some((e) => e.to === "instore@x.test")).toBe(false);
   });
 });

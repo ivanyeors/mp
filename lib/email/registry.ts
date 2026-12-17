@@ -227,7 +227,7 @@ export const EMAIL_REGISTRY: readonly EmailCase[] = [
     copy: PAYMENT_LINK_REMINDER_EMAIL_COPY,
     render: (f, copy) =>
       renderPaymentLinkReminderEmail(
-        { ...samplePaymentRequest(f), lastDay: false },
+        { ...samplePaymentRequest(f), lastDay: false, endsAt: "2026-11-14T07:00:00.000Z" },
         copyFor(PAYMENT_LINK_REMINDER_EMAIL_COPY, copy),
       ),
   },
@@ -239,7 +239,7 @@ export const EMAIL_REGISTRY: readonly EmailCase[] = [
     copy: PAYMENT_LINK_REMINDER_EMAIL_COPY,
     render: (f, copy) =>
       renderPaymentLinkReminderEmail(
-        { ...samplePaymentRequest(f), lastDay: true },
+        { ...samplePaymentRequest(f), lastDay: true, endsAt: "2026-11-14T07:00:00.000Z" },
         copyFor(PAYMENT_LINK_REMINDER_EMAIL_COPY, copy),
       ),
   },
@@ -392,7 +392,7 @@ export const EMAIL_REGISTRY: readonly EmailCase[] = [
     audience: "customer",
     copy: RESULT_EMAIL_COPY.balance_due,
     render: (f, copy) =>
-      renderBalanceDueReminderEmail({ ...sampleBalanceDue(f), lastDay: true }, copyFor(RESULT_EMAIL_COPY.balance_due, copy)),
+      renderBalanceDueReminderEmail({ ...sampleBalanceDue(f), lastDay: true, endsAt: "2026-11-14T07:00:00.000Z" }, copyFor(RESULT_EMAIL_COPY.balance_due, copy)),
   },
   {
     id: "results.draft_reminder_1d",

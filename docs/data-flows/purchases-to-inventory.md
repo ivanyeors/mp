@@ -249,10 +249,11 @@ stock exactly as a shop Order does, because it is settled the same way:
    `deductInventoryForOrder`. A `staff_order` session that expires unpaid does
    not cancel the Order; the daily job (`expireStaffOrderLinks`) cancels it
    once the link itself has expired.
-   While the link is unpaid and unexpired, the same daily job emails the
+   While a link that was emailed (`last_sent_at` set; never a Pay in-store
+   Order's) is unpaid and unexpired, the same daily job emails the
    *Payment link reminder* (`runPaymentLinkReminders`,
-   `lib/payment-reminders/links.ts`) on the Payment reminder settings, then
-   once 24 hours before it expires. It writes only the link's
+   `lib/payment-reminders/links.ts`) on the Payment reminder settings from
+   when it was last sent, then once in its last 24 hours. It writes only the link's
    `payment_reminder_count`, `payment_reminder_last_at` and
    `last_day_reminder_at` (zeroed when a resend renews the link) and an
    `order_timeline` line: no status, stock or money.

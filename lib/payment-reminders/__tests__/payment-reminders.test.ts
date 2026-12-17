@@ -288,3 +288,80 @@ describe("paymentReminderView (the Results row)", () => {
     expect(paymentReminderView("payment_reminder", null, D)).toMatchObject({ canRemind: false, nextDueAt: null });
   });
 });
+
+describe("with the real daily run (02:00 UTC)", () => {
+  const runsBetween = (from: Date, to: Date): Date[] => {
+    const first = new Date(Date.UTC(from.getUTCFullYear(), from.getUTCMonth(), from.getUTCDate(), 2));
+    const out: Date[] = [];
+    for (let t = first.getTime(); t <= to.getTime(); t += 24 * HOUR) if (t >= from.getTime()) out.push(new Date(t));
+    return out;
+  };
+
+  const daily = (start: PaymentReminderState, settings: PaymentReminderSettings) => {
+    let state = start;
+    const sent: Array<{ at: Date; plan: "remind" | "last_day" }> = [];
+    for (const now of runsBetween(start.assignedAt, new Date(start.notAfter!.getTime() + 2 * 24 * HOUR))) {
+      const plan = planPaymentReminder(state, settings, now);
+      if (plan === "none") continue;
+      sent.push({ at: now, plan });
+      const stamp = reminderStamp(plan, state.remindersSent, now);
+      state =
+        "last_day_reminder_at" in stamp
+          ? { ...state, lastDayReminderAt: now }
+          : { ...state, lastReminderAt: now, remindersSent: stamp.payment_reminder_count };
+    }
+    return sent;
+  };
+
+  it("sends the last-day one on the first run after the end is less than 24 hours away, though the run before was earlier", () => {
+    const end = new Date("2026-12-20T10:00:00Z");
+    const state = { ...fresh, assignedAt: new Date("2026-12-13T10:00:00Z"), notAfter: end };
+    expect(planPaymentReminder(state, { ...D, maxReminders: 0 }, new Date("2026-12-19T02:00:00Z"))).toBe("none");
+    expect(planPaymentReminder(state, { ...D, maxReminders: 0 }, new Date("2026-12-20T02:00:00Z"))).toBe("last_day");
+  });
+
+  const lengths = [49, 60, 72, 96, 120, 168].map((hours) => hours * HOUR);
+
+  it("every hold or link longer than 48 hours, made at any hour, gets one last-day reminder in its last 24 hours, unless a usual one went in the 24 hours before that", () => {
+    const skipped: string[] = [];
+    for (const length of lengths) {
+      for (let hour = 0; hour < 24; hour++) {
+        const made = new Date(Date.UTC(2026, 11, 1, hour, 17));
+        const end = new Date(made.getTime() + length);
+        const lastDayAt = end.getTime() - 24 * HOUR;
+        const sent = daily({ ...fresh, assignedAt: made, notAfter: end }, D);
+        const lastDays = sent.filter((s) => s.plan === "last_day");
+        const label = `${length / HOUR}h made at ${hour}:17`;
+        if (lastDays.length === 0) {
+          skipped.push(label);
+          expect(sent.some((s) => s.plan === "remind" && s.at.getTime() >= lastDayAt - 24 * HOUR), label).toBe(true);
+          continue;
+        }
+        expect(lastDays, label).toHaveLength(1);
+        expect(lastDays[0].at.getTime(), label).toBeGreaterThanOrEqual(lastDayAt);
+        expect(lastDays[0].at.getTime(), label).toBeLessThan(end.getTime());
+      }
+    }
+    expect(skipped.every((l) => l.startsWith("120h"))).toBe(true);
+    expect(skipped).toHaveLength(24);
+  });
+
+  it("assigned late in a hold, the customer is still reminded in the last 48 hours, never twice in 24 hours, never after the end", () => {
+    for (const length of lengths) {
+      for (let hour = 0; hour < 24; hour++) {
+        const held = new Date(Date.UTC(2026, 11, 1, hour, 17));
+        const end = new Date(held.getTime() + length);
+        for (let late = 0; late < length - 24 * HOUR; late += 6 * HOUR) {
+          const sent = daily({ ...fresh, assignedAt: new Date(held.getTime() + late), notAfter: end }, D);
+          const label = `${length / HOUR}h, held ${hour}:17, assigned +${late / HOUR}h`;
+          expect(sent.some((s) => end.getTime() - s.at.getTime() <= 48 * HOUR), label).toBe(true);
+          expect(sent.filter((s) => s.plan === "last_day").length, label).toBeLessThanOrEqual(1);
+          for (const s of sent) expect(s.at.getTime(), label).toBeLessThan(end.getTime());
+          for (let i = 1; i < sent.length; i++) {
+            expect(sent[i].at.getTime() - sent[i - 1].at.getTime(), label).toBeGreaterThanOrEqual(24 * HOUR);
+          }
+        }
+      }
+    }
+  });
+});

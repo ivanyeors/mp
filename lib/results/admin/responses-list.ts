@@ -100,7 +100,7 @@ export async function listMpConfigResponses(params: {
         .in("id", orderIds),
       admin
         .from("order_payment_links")
-        .select("order_id, expires_at, payment_reminder_count, payment_reminder_last_at, last_day_reminder_at")
+        .select("order_id, expires_at, last_sent_at, payment_reminder_count, payment_reminder_last_at, last_day_reminder_at")
         .in("order_id", orderIds),
     ]);
     for (const l of links ?? []) linkByOrder.set(l.order_id as string, l as LinkReminderRow);

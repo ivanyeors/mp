@@ -11,6 +11,7 @@ import {
 const h = vi.hoisted(() => ({
   sent: [] as Array<{ to: string; subject: string; text: string }>,
   failSend: false,
+  onSend: null as null | (() => void),
   timeline: vi.fn(async () => undefined),
 }));
 
@@ -20,6 +21,7 @@ vi.mock("@/lib/email", () => ({
     send: async (e: { to: string; subject: string; text: string }) => {
       if (h.failSend) throw new Error("smtp down");
       h.sent.push(e);
+      h.onSend?.();
       return { id: String(h.sent.length) };
     },
   }),
@@ -89,6 +91,7 @@ let db: FakeDb;
 beforeEach(() => {
   h.sent.length = 0;
   h.failSend = false;
+  h.onSend = null;
   h.timeline.mockClear();
   db = {
     orders: [
@@ -108,9 +111,11 @@ beforeEach(() => {
       link("expired", { expires_at: ago(1) }),
       link("lastday", {
         expires_at: ahead(0.5),
+        last_sent_at: ago(6.5),
         payment_reminder_count: 3,
         payment_reminder_last_at: ago(3),
       }),
+      link("instore", { last_sent_at: null, last_sent_to: null, send_count: 0 }),
     ],
   };
 });
@@ -121,7 +126,7 @@ const run = (admin = fakeSupabaseAdmin(db)) =>
 const linkOf = (id: string) => db.order_payment_links.find((l) => l.order_id === id)!;
 
 describe("Payment link reminders in the daily job", () => {
-  it("reminds only the unpaid, unexpired links that are due: never a paid, cancelled or expired one, or a Pay in-store Order", async () => {
+  it("reminds only the unpaid, unexpired links that were emailed and are due: never a paid, cancelled or expired one, or a Pay in-store Order's unsent link", async () => {
     const before = JSON.parse(JSON.stringify(db.orders));
     const summary = await run();
     expect(summary).toEqual({ ok: true, scanned: 2, reminded: 2, errors: [] });
@@ -174,6 +179,7 @@ describe("Payment link reminders in the daily job", () => {
           const failed = { data: null, error: { message: "db offline" } };
           const chain: Record<string, unknown> = {
             eq: () => chain,
+            select: () => chain,
             then: (res: (v: unknown) => unknown) => Promise.resolve(failed).then(res),
           };
           return chain;
@@ -190,6 +196,45 @@ describe("Payment link reminders in the daily job", () => {
     ]);
   });
 
+  const interrupting = (change: (call: number, table: string) => void) => {
+    const base = fakeSupabaseAdmin(db);
+    let call = 0;
+    return {
+      from(table: string) {
+        change(++call, table);
+        return base.from(table);
+      },
+    };
+  };
+
+  it.each([
+    ["paid", (id: string) => Object.assign(db.orders.find((o) => o.id === id)!, { paid_at: NOW.toISOString(), status: "confirmed" })],
+    ["cancelled", (id: string) => Object.assign(db.orders.find((o) => o.id === id)!, { status: "cancelled" })],
+    [
+      "renewed by a resend",
+      (id: string) =>
+        Object.assign(linkOf(id), { expires_at: ahead(7), last_sent_at: NOW.toISOString(), payment_reminder_count: 0 }),
+    ],
+  ])("skips a link %s after the run listed it, and counts nothing", async (_, change) => {
+    db.order_payment_links = db.order_payment_links.filter((l) => l.order_id === "due");
+    const admin = interrupting((call) => call === 2 && change("due"));
+    const summary = await run(admin as never);
+    expect(h.sent).toEqual([]);
+    expect(summary).toEqual({ ok: true, scanned: 1, reminded: 0, errors: [] });
+    expect(h.timeline).not.toHaveBeenCalled();
+    expect(linkOf("due")).toMatchObject({ payment_reminder_count: 0, payment_reminder_last_at: null, last_day_reminder_at: null });
+  });
+
+  it("a stamp that matches no row (renewed while the email went) is not counted and writes no timeline line", async () => {
+    db.order_payment_links = db.order_payment_links.filter((l) => l.order_id === "due");
+    h.onSend = () => Object.assign(linkOf("due"), { expires_at: ahead(7), last_sent_at: NOW.toISOString() });
+    const summary = await run();
+    expect(h.sent).toHaveLength(1);
+    expect(summary).toEqual({ ok: true, scanned: 1, reminded: 0, errors: [] });
+    expect(h.timeline).not.toHaveBeenCalled();
+    expect(linkOf("due").payment_reminder_count).toBe(0);
+  });
+
   it("reports a send that failed and saves nothing for it", async () => {
     h.failSend = true;
     const summary = await run();
@@ -203,6 +248,7 @@ describe("Payment link reminders in the daily job", () => {
     linkOf("due").payment_reminder_count = 2;
     linkOf("due").last_day_reminder_at = ago(1);
     await renewPayLink(fakeSupabaseAdmin(db) as never, "due", NOW);
+    linkOf("due").last_sent_at = NOW.toISOString();
     expect(linkOf("due")).toMatchObject({
       payment_reminder_count: 0,
       payment_reminder_last_at: null,
@@ -255,6 +301,7 @@ describe("what is waiting on the customer", () => {
 
   const waiting = {
     expires_at: ahead(3),
+    last_sent_at: ago(4),
     payment_reminder_count: 0,
     payment_reminder_last_at: null,
     last_day_reminder_at: null,
@@ -272,6 +319,15 @@ describe("what is waiting on the customer", () => {
     ["cancelled", { status: "cancelled", paid_at: null }],
   ])("a %s Order's link is not", (_label, o) => {
     expect(linkReminderState(waiting, { ...o, email: "a@x.test" }, NOW)).toBeNull();
+  });
+
+  it("a link never emailed (Pay in-store, or a Staff order made without the email) is not", () => {
+    expect(linkReminderState({ ...waiting, last_sent_at: null }, { status: "pending", paid_at: null, email: "a@x.test" }, NOW)).toBeNull();
+  });
+
+  it("the schedule runs from when the link was last emailed", () => {
+    const state = linkReminderState({ ...waiting, last_sent_at: ago(1) }, { status: "pending", paid_at: null, email: "a@x.test" }, NOW)!;
+    expect(state.assignedAt.toISOString()).toBe(ago(1));
   });
 
   it("an expired link is not", () => {

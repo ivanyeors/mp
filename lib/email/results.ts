@@ -10,7 +10,7 @@ import {
   statusPill,
 } from "./components";
 import { defaultEmailCopy, defineEmailCopy, fillCopy, type EmailCopy, type EmailCopySpec } from "./copy";
-import { money } from "./format";
+import { formatSgDateTime, money } from "./format";
 import { escapeHtml } from "./html";
 import { LAYOUT, SPACE } from "./theme";
 import { planCapture } from "@/lib/authorization-hold/settlement-plan";
@@ -274,7 +274,12 @@ export const RESULT_EMAIL_COPY = {
     name: "Payment reminder",
     description:
       "Sent by the daily job to a customer whose finished build is waiting for them to pay, or to choose its cover, case and shipping.",
-    placeholders: { ...PRODUCT_NAME, ...STATUS_PAGE_LINK, ...CANCEL_LINK },
+    placeholders: {
+      ...PRODUCT_NAME,
+      ...STATUS_PAGE_LINK,
+      ...CANCEL_LINK,
+      ends: "When the card hold ends, e.g. Fri, 14 Nov 2026, 3:00 pm (last-day reminder only)",
+    },
     fields: {
       subject: { label: "Subject", default: "Your {product_name} is built and waiting", hint: SUBJECT_HINT },
       cancel_line: CANCEL_LINE,
@@ -328,8 +333,8 @@ export const RESULT_EMAIL_COPY = {
       last_day_note: {
         label: "Last-day line",
         default:
-          "Your card hold ends tomorrow. If the build isn't paid for by then, we cancel it and release the hold.",
-        hint: "Shown at the top of the one reminder sent 24 hours before the card hold ends.",
+          "Your card hold ends on {ends}. If the build isn't paid for by then, we cancel it and release the hold.",
+        hint: "Shown at the top of the one reminder sent in the last 24 hours before the card hold ends.",
         group: LAST_DAY,
       },
     },
@@ -932,10 +937,16 @@ export function renderBalanceDueReminderEmail(p: {
   currency: string;
   needsFinish?: boolean;
   lastDay?: boolean;
+  endsAt?: string | null;
 }, copy: CopyOf<"balance_due"> = defaultEmailCopy(RESULT_EMAIL_COPY.balance_due)): RenderedEmail {
   const name = productName(p.productType);
   const url = statusUrl(p.origin, p.resultId, p.accessToken);
-  const values = { product_name: name, status_page_link: STATUS_PAGE_LABEL, cancel_link: CANCEL_LABEL };
+  const values = {
+    product_name: name,
+    status_page_link: STATUS_PAGE_LABEL,
+    cancel_link: CANCEL_LABEL,
+    ends: p.endsAt ? formatSgDateTime(p.endsAt) : "",
+  };
   const t = filled(copy, values);
   const subject = p.lastDay ? t.subject_last_day : t.subject;
   const statusLink = { href: url, label: STATUS_PAGE_LABEL };

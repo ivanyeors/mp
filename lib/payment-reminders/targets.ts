@@ -36,6 +36,7 @@ export function resultReminderState(row: ResultReminderRow): PaymentReminderStat
 
 export type LinkReminderRow = {
   expires_at: string;
+  last_sent_at: string | null;
   payment_reminder_count: number | null;
   payment_reminder_last_at: string | null;
   last_day_reminder_at: string | null;
@@ -47,8 +48,12 @@ export function linkIssuedAt(expiresAt: string): Date {
   return new Date(Date.parse(expiresAt) - PAY_LINK_LIFETIME_DAYS * 24 * 60 * 60 * 1000);
 }
 
-export function linkAwaitsCustomer(link: Pick<LinkReminderRow, "expires_at">, order: LinkReminderOrder, now: Date): boolean {
-  return payLinkState(order, link, now) === "payable";
+export function linkAwaitsCustomer(
+  link: Pick<LinkReminderRow, "expires_at" | "last_sent_at">,
+  order: LinkReminderOrder,
+  now: Date,
+): boolean {
+  return link.last_sent_at != null && payLinkState(order, link, now) === "payable";
 }
 
 export function linkReminderState(
@@ -58,7 +63,7 @@ export function linkReminderState(
 ): PaymentReminderState | null {
   if (!linkAwaitsCustomer(link, order, now) || !order.email) return null;
   return {
-    assignedAt: linkIssuedAt(link.expires_at),
+    assignedAt: at(link.last_sent_at) ?? linkIssuedAt(link.expires_at),
     lastReminderAt: at(link.payment_reminder_last_at),
     remindersSent: link.payment_reminder_count ?? 0,
     lastDayReminderAt: at(link.last_day_reminder_at),

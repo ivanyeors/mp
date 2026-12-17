@@ -54,8 +54,19 @@ beforeEach(() => {
       {
         order_id: "o-link",
         expires_at: ahead(0.5),
+        last_sent_at: ago(6.5),
+        send_count: 1,
         payment_reminder_count: 2,
         payment_reminder_last_at: ago(2),
+        last_day_reminder_at: null,
+      },
+      {
+        order_id: "o-instore",
+        expires_at: ahead(6),
+        last_sent_at: null,
+        send_count: 0,
+        payment_reminder_count: 0,
+        payment_reminder_last_at: null,
         last_day_reminder_at: null,
       },
     ],
@@ -102,7 +113,7 @@ describe("the Results list carries each row's reminders", () => {
     });
   });
 
-  it("nothing for a Pay in-store Order (no link) or a Result not waiting on the customer", async () => {
+  it("nothing for a Pay in-store Order (its link was never emailed) or a Result not waiting on the customer", async () => {
     const r = await reminders();
     expect(r.instore).toBeNull();
     expect(r.captured).toBeNull();

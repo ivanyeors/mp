@@ -278,14 +278,14 @@ export function ReviewSlaSection() {
               <p className="mt-1.5 text-xs text-muted-foreground">
                 {reminders.enabled
                   ? reminders.maxReminders === 0
-                    ? "On, but capped at zero, so only the last-day reminder is sent, 24 hours before a card hold or Payment link ends. Raise the cap below."
-                    : `An assigned build and an unpaid Payment link both email the customer after ${reminders.firstDelayDays} day${
+                    ? "On, but capped at zero, so only the last-day reminder is sent, in the last 24 hours of a card hold or emailed Payment link. Raise the cap below."
+                    : `An assigned build and an unpaid, emailed Payment link both email the customer after ${reminders.firstDelayDays} day${
                         reminders.firstDelayDays === 1 ? "" : "s"
                       }, then every ${reminders.intervalDays} day${
                         reminders.intervalDays === 1 ? "" : "s"
                       }, up to ${reminders.maxReminders} time${
                         reminders.maxReminders === 1 ? "" : "s"
-                      }, then once more 24 hours before the card hold or link ends, unless one went out the day before. The last-day one is not counted in the cap. Each email links to where they pay. Resending a Payment link starts its count again.`
+                      }, then once more in the last 24 hours before the card hold or link ends, unless one went out the day before. The last-day one is not counted in the cap. Each email links to where they pay. Resending a Payment link starts its count again.`
                   : "Off. Neither an assigned build nor an unpaid Payment link is chased. Staff can still send a reminder by hand with Request payment, or Resend the Payment link."}
               </p>
               <div className="mt-3 grid gap-4 sm:grid-cols-3">
