@@ -10,6 +10,8 @@ import {
   keepOfferedAddons,
   parseAddonQuantities,
   staffExtraAddons,
+  staffSparesKeptAtFinish,
+  keptStaffSparesTotal,
   suggestAddons,
 } from "@/lib/results/addons";
 
@@ -233,5 +235,27 @@ describe("addonLinesAtCustomerFinish", () => {
     expect(addonLinesAtCustomerFinish(stored, [{ item_id: 5, quantity: 1 }], categories)).toEqual([
       { item_id: 5, quantity: 1 },
     ]);
+  });
+});
+
+describe("staffSparesKeptAtFinish", () => {
+  const items = [
+    { id: 1, name: "Ear Comfort Pad", category: "accessories", msrp: 20 },
+    { id: 2, name: "Satin White", category: "pillow_case", msrp: 46 },
+    { id: 3, name: "Unpriced filling", category: "filling", msrp: null },
+  ];
+
+  it("shows the customer the spares Staff saved, with what they cost", () => {
+    const kept = staffSparesKeptAtFinish(
+      [
+        { item_id: 1, quantity: 1 },
+        { item_id: 2, quantity: 3 },
+        { item_id: 3, quantity: 2 },
+        { item_id: 9, quantity: 1 },
+      ],
+      items,
+    );
+    expect(kept).toEqual([{ item_id: 2, name: "Satin White", quantity: 3, msrp: 46 }]);
+    expect(keptStaffSparesTotal(kept)).toBe(138);
   });
 });

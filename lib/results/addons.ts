@@ -289,3 +289,23 @@ export function addonLinesAtCustomerFinish(
   });
   return [...sent, ...staffSpares].map((l) => ({ item_id: l.item_id, quantity: l.quantity }));
 }
+
+export type KeptStaffSpare = { item_id: number; name: string; quantity: number; msrp: number };
+
+export function staffSparesKeptAtFinish(
+  stored: ReadonlyArray<{ item_id: number; quantity: number }>,
+  items: ReadonlyArray<{ id: number; name: string; category: string; msrp: number | null }>,
+): KeptStaffSpare[] {
+  const itemById = new Map(items.map((i) => [i.id, i]));
+  const categoryById = new Map(items.map((i) => [i.id, i.category]));
+  return addonLinesAtCustomerFinish(stored, [], categoryById).flatMap((l) => {
+    const item = itemById.get(l.item_id);
+    return item && item.msrp != null
+      ? [{ item_id: l.item_id, name: item.name, quantity: l.quantity, msrp: Number(item.msrp) }]
+      : [];
+  });
+}
+
+export function keptStaffSparesTotal(kept: ReadonlyArray<KeptStaffSpare>): number {
+  return kept.reduce((sum, k) => sum + k.msrp * k.quantity, 0);
+}

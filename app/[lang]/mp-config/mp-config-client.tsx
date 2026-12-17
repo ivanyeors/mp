@@ -297,6 +297,7 @@ import { resumeStepFor, stripContinueDraftQuery } from "@/lib/configurator/conti
 import {
   addonLinesOf,
   addonNameWithQuantity,
+  keptStaffSparesTotal,
   addonQuantityOf,
   addonsForAnswers,
   addonsTotal,
@@ -2873,7 +2874,9 @@ export function MpConfigClient({
     const guestXray = !partnerAssisted && revealNow && previewMixMode(guestPlacements) === "xray";
     const xrayVisible = staffAssist || guestXray;
     const currency = shopRecommendation?.variant?.currency ?? "SGD";
-    const addonTotal = addonsTotal(addons, selectedAddons, addonQuantities);
+    const keptAddons = resumeFinish?.keptAddons ?? [];
+    const addonTotal =
+      addonsTotal(addons, selectedAddons, addonQuantities) + keptStaffSparesTotal(keptAddons);
     const pricingInputs = shopRecommendation?.pricing ?? null;
     const [placed, placedItems] = staffAssist
       ? [assistPlacements, assistItems]
@@ -3073,7 +3076,8 @@ export function MpConfigClient({
     const caseName = optionName(selectedCase, shopRecommendation?.components.cases ?? []);
     const addonNames = addons
         .filter((a) => selectedAddons.has(a.item_id))
-        .map((a) => addonNameWithQuantity(a.name, addonQuantityOf(addonQuantities, a.item_id)));
+        .map((a) => addonNameWithQuantity(a.name, addonQuantityOf(addonQuantities, a.item_id)))
+        .concat(keptAddons.map((k) => addonNameWithQuantity(k.name, k.quantity)));
     const shippingMethod = selectedShippingOption?.method;
     const collect = shippingMethod?.collect_location ?? null;
     const editDetails = { label: "Edit", onClick: () => setPairedPhase("details") };
@@ -3582,6 +3586,22 @@ export function MpConfigClient({
                     <Button variant="secondary" size="sm" onClick={() => void fetchRecommendation()}>
                       Retry
                     </Button>
+                  </div>
+                )}
+
+                {customizing && keptAddons.length > 0 && (
+                  <div className="space-y-2">
+                    <Label className="text-base font-semibold">Added by our staff</Label>
+                    <ul className="space-y-1 text-sm">
+                      {keptAddons.map((k) => (
+                        <li key={k.item_id} className="flex justify-between gap-3">
+                          <span>{addonNameWithQuantity(k.name, k.quantity)}</span>
+                          <span className="tabular-nums">
+                            {currency} {(k.msrp * k.quantity).toFixed(2)}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
                   </div>
                 )}
 
