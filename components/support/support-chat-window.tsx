@@ -8,6 +8,7 @@ import { authCallbackUrl } from "@/lib/site-url";
 import { authErrorMessage } from "@/lib/auth/error-message";
 import { createSupabaseBrowserClient } from "@/lib/supabase/browser";
 import type { ChatView as ChatRecord } from "@/lib/support/chat";
+import type { TeamNow } from "@/lib/support/team-hours";
 import { cn } from "@/lib/utils";
 import {
   DropdownMenu,
@@ -26,6 +27,8 @@ import {
   ChatCard,
   ChatInput,
   chatStatusLine,
+  teamCopy,
+  teamOf,
   CodeInput,
   Composer,
   DATE,
@@ -228,6 +231,7 @@ export default function SupportChatWindow({ state }: { state: SupportChatState }
         >
           <ChatBubble
             active={chat.active}
+            team={teamOf(chat.me)}
             unread={unread}
             onOpen={() => setView("open")}
             buttonRef={(el) => {
@@ -259,16 +263,18 @@ function HeaderButton({ label, className, ...props }: ComponentProps<"button"> &
 
 function ChatBubble({
   active,
+  team,
   unread,
   onOpen,
   buttonRef,
 }: {
   active: ActiveChat | null;
+  team: TeamNow | null;
   unread: number;
   onOpen: () => void;
   buttonRef: (el: HTMLButtonElement | null) => void;
 }) {
-  const line = active ? chatStatusLine(active) : "Ask us anything";
+  const line = active ? chatStatusLine(active, team) : "Ask us anything";
   const replies = unread === 1 ? "1 new reply" : `${unread} new replies`;
   return (
     <button
@@ -294,6 +300,13 @@ function ChatBubble({
 }
 
 type Controller = SupportChatState["chat"];
+
+function sentNote(team: TeamNow | null): string {
+  const copy = teamCopy(team);
+  if (copy.kind === "open") return "We usually reply within a few minutes, right here in this chat.";
+  if (copy.kind === "back") return `The team is back ${copy.when} and will reply right here in this chat.`;
+  return "We'll reply right here in this chat.";
+}
 
 function afterNote(active: ActiveChat): string {
   const { email, hasAccount } = active.chat;
@@ -357,7 +370,7 @@ function Session({
         <div className="ml-1 min-w-0 flex-1">
           <p className="truncate text-sm font-semibold">mpillow team</p>
           <p className="truncate text-xs text-[#bcd8ff]" aria-live="polite">
-            {chatStatusLine(active)}
+            {chatStatusLine(active, teamOf(me))}
           </p>
         </div>
         {open ? (
@@ -414,7 +427,7 @@ function Session({
             {DATE.format(new Date(chat.createdAt))}
           </p>
           <AssistantNote>
-            Hi there 👋 You&apos;re chatting with the mpillow team. Ask us anything — a real person replies here.
+            Hi there 👋 You&apos;re chatting with the mpillow team. Ask us anything.
           </AssistantNote>
 
           <AnimatePresence initial={false}>
@@ -438,7 +451,7 @@ function Session({
                           <CheckCircle2 className="size-4 text-emerald-500" aria-hidden="true" /> Sent to our team
                         </span>
                         <br />
-                        We usually reply within a few hours, right here in this chat. {afterNote(active)}
+                        {sentNote(teamOf(me))} {afterNote(active)}
                       </AssistantNote>
                     ) : (
                       <AssistantNote>

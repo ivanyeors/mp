@@ -22,62 +22,19 @@ import {
 import { Separator } from "@/components/ui/separator";
 import { DEFAULT_LOCALE, isSupportedLocale, type Locale } from "@/lib/i18n/locales";
 import { withLocale } from "@/lib/i18n/routing";
-import { interpolateServiceCopyDeep, loadServiceCopyValues } from "@/lib/pricing/service-copy";
+import {
+  ACCESSORIES_WARRANTY,
+  CHAT_LINK,
+  NO_REFUND_POLICY,
+  parsePolicyText,
+  POLICY_LAST_UPDATED,
+  PRODUCT_WARRANTIES,
+  REFUND_ALTERNATIVES,
+  REFUND_HELP,
+  SHIPPING_POLICY,
+} from "@/lib/policy/returns-warranty";
+import { interpolateServiceCopy, interpolateServiceCopyDeep, loadServiceCopyValues, type ServiceCopyValues } from "@/lib/pricing/service-copy";
 import { supabaseAdmin } from "@/lib/supabase/server";
-
-const LAST_UPDATED = "14 December 2026";
-
-type ProductWarranty = {
-  id: string;
-  name: string;
-  tagline: string;
-  fillingsWarranty: string;
-  refundPolicy: string;
-  adjustmentPolicy: string;
-  highlights: string[];
-};
-
-const PRODUCT_WARRANTIES: ProductWarranty[] = [
-  {
-    id: "basic",
-    name: "Basic Mpillow",
-    tagline: "Ergonomic support with modular care",
-    fillingsWarranty: "No long-term fillings warranty",
-    refundPolicy: "No refunds",
-    adjustmentPolicy: "{readjustmentFee} per adjustment, paid in person at your visit",
-    highlights: [
-      "Instead of a refund: upgrade to Premium Mpillow by paying the price difference, or come back for a readjustment",
-      "Upgrades are verified in person: bring your pillow in its original vacuum and laundry bags",
-      "Size exchanges within 2 weeks, in person (see Exchange policy)",
-    ],
-  },
-  {
-    id: "premium",
-    name: "Premium Mpillow",
-    tagline: "Fully customised to your measurements",
-    fillingsWarranty: "10-year fillings warranty",
-    refundPolicy: "No refunds",
-    adjustmentPolicy: "1 free adjustment within {freeWindowDays} days, then {readjustmentFee} per visit, paid in person",
-    highlights: [
-      "Instead of a refund: a readjustment, or a free conversion into an Mbolster using its current fillings",
-      "Complimentary stuffing during re-adjustments (accessories excluded)",
-      "Within the 10-year warranty: {readjustmentFee} per adjustment, including filling changes, paid in person at your visit",
-    ],
-  },
-  {
-    id: "mbolster",
-    name: "Mbolster",
-    tagline: "Modular, washable bolster for side sleepers",
-    fillingsWarranty: "10-year fillings warranty",
-    refundPolicy: "No refunds",
-    adjustmentPolicy: "No readjustment needed: change the firmness yourself at home",
-    highlights: [
-      "Same modular fillings technology as Mpillow",
-      "100% washable components for long-term hygiene",
-      "Size exchanges follow the same 2-week in-person policy",
-    ],
-  },
-];
 
 const QUICK_LINKS = [
   { href: "#warranty-overview", label: "Warranty overview" },
@@ -90,6 +47,34 @@ const QUICK_LINKS = [
   { href: "#contact", label: "Contact" },
 ] as const;
 
+const LINK_CLASS = "underline underline-offset-4";
+
+function PolicyText({ text, locale, copy }: { text: string; locale: Locale; copy: ServiceCopyValues }) {
+  return parsePolicyText(interpolateServiceCopy(text, copy)).map((part, i) => {
+    if (part.kind === "text") return part.text;
+    if (part.kind === "strong") {
+      return (
+        <strong key={i} className="text-foreground">
+          {part.text}
+        </strong>
+      );
+    }
+    if (part.href === CHAT_LINK) return <OpenChatButton key={i}>{part.text}</OpenChatButton>;
+    if (part.href.startsWith("mailto:")) {
+      return (
+        <a key={i} href={part.href} className={LINK_CLASS}>
+          {part.text}
+        </a>
+      );
+    }
+    return (
+      <Link key={i} href={withLocale(part.href, locale)} className={LINK_CLASS}>
+        {part.text}
+      </Link>
+    );
+  });
+}
+
 type ReturnsWarrantyPageProps = {
   params: Promise<{ lang: string }>;
 };
@@ -99,7 +84,6 @@ export async function ReturnsWarrantyPage({ params }: ReturnsWarrantyPageProps) 
   const locale: Locale = isSupportedLocale(lang) ? lang : DEFAULT_LOCALE;
   const homeHref = withLocale("/", locale);
   const supportHref = withLocale("/support", locale);
-  const mpCareHref = withLocale("/mp-care", locale);
   const readjustHref = withLocale("/appointments?type=readjustment", locale);
   const copy = await loadServiceCopyValues(supabaseAdmin());
   const products = PRODUCT_WARRANTIES.map((p) => interpolateServiceCopyDeep(p, copy));
@@ -108,7 +92,7 @@ export async function ReturnsWarrantyPage({ params }: ReturnsWarrantyPageProps) 
     <main className="mx-auto w-full max-w-7xl px-4 py-12 sm:px-6 md:py-16 lg:px-8">
       <div className="space-y-4">
         <h1 className="text-3xl font-semibold tracking-tight md:text-4xl">Returns &amp; Warranty</h1>
-        <p className="text-sm text-muted-foreground">Last updated: {LAST_UPDATED}</p>
+        <p className="text-sm text-muted-foreground">Last updated: {POLICY_LAST_UPDATED}</p>
         <p className="w-full leading-relaxed text-muted-foreground">
           Everything you need to know about shipping timelines, our no-refund policy and what we
           offer instead, exchanges, adjustments, and product warranties for Basic Mpillow, Premium
@@ -181,27 +165,11 @@ export async function ReturnsWarrantyPage({ params }: ReturnsWarrantyPageProps) 
             <h2 className="text-xl font-semibold tracking-tight">Shipping policy</h2>
           </div>
           <ul className="space-y-2 text-sm leading-relaxed text-muted-foreground">
-            <li>
-              Orders are processed within <strong className="text-foreground">3 to 5 business days</strong>{" "}
-              (excluding weekends and public holidays) after your order confirmation email.
-            </li>
-            <li>
-              If you need us to configure your pillow more accurately, please check your order against
-              the measurement form you submitted.
-            </li>
-            <li>
-              You will receive a notification with a tracking number once your shipment is on the way.
-            </li>
-            <li>
-              Customised and configured Mpillows require an <strong className="text-foreground">extra day</strong>{" "}
-              for fulfilment.
-            </li>
-            <li>You will receive another notification when your order has shipped.</li>
-            <li>
-              We ship from Singapore through our courier partners to every country in the delivery
-              checker below. Delivery rates depend on your address and are shown at checkout — or
-              check yours below.
-            </li>
+            {SHIPPING_POLICY.map((line) => (
+              <li key={line.text}>
+                <PolicyText text={line.text} locale={locale} copy={copy} />
+              </li>
+            ))}
           </ul>
           <div className="max-w-xl rounded-xl border p-4 md:p-5">
             <DeliveryEstimator locale={locale} profile="pillow" />
@@ -214,95 +182,28 @@ export async function ReturnsWarrantyPage({ params }: ReturnsWarrantyPageProps) 
             <h2 className="text-xl font-semibold tracking-tight">Refund policy</h2>
           </div>
           <p className="text-sm leading-relaxed text-muted-foreground">
-            We <strong className="text-foreground">do not offer refunds on any product</strong>.
-            Pillows and bolsters are personal sleep products, fitted and customised to you, so we
-            can&apos;t take them back for money. If yours isn&apos;t right, here is what we can do
-            instead.
+            <PolicyText text={NO_REFUND_POLICY} locale={locale} copy={copy} />
           </p>
 
           <div className="grid w-full grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
-            <Card className="flex h-full w-full flex-col gap-3 py-5">
-              <CardHeader className="px-5">
-                <CardTitle className="text-base">Basic Mpillow</CardTitle>
-              </CardHeader>
-              <CardContent className="flex flex-1 flex-col space-y-3 px-5 text-sm leading-relaxed text-muted-foreground">
-                <p>
-                  <strong className="text-foreground">No refunds</strong>, for hygiene reasons.
-                  Instead, you can:
-                </p>
-                <p>
-                  <strong className="text-foreground">Upgrade to a Premium Mpillow</strong> by paying
-                  the price difference. Schedule an appointment via our{" "}
-                  <Link href={supportHref} className="underline underline-offset-4">
-                    Contact Us
-                  </Link>{" "}
-                  page and bring your pillow in its original vacuum bag and laundry bag to our
-                  service centre for verification.
-                </p>
-                <p>
-                  <strong className="text-foreground">Or come back for a readjustment</strong>,{" "}
-                  {copy.readjustmentFee} per session, paid in person at your visit.{" "}
-                  <Link href={readjustHref} className="underline underline-offset-4">
-                    Book a readjustment
-                  </Link>
-                  .
-                </p>
-              </CardContent>
-            </Card>
-
-            <Card className="flex h-full w-full flex-col gap-3 py-5">
-              <CardHeader className="px-5">
-                <CardTitle className="text-base">Premium Mpillow</CardTitle>
-              </CardHeader>
-              <CardContent className="flex flex-1 flex-col space-y-3 px-5 text-sm leading-relaxed text-muted-foreground">
-                <p>
-                  <strong className="text-foreground">No refunds</strong>, because each Premium
-                  Mpillow is customised to you. Instead, you can:
-                </p>
-                <p>
-                  <strong className="text-foreground">Come back for a readjustment.</strong> One
-                  free adjustment within {copy.freeWindowDays} days, then {copy.readjustmentFee} per
-                  visit, paid in person at your visit.{" "}
-                  <Link href={readjustHref} className="underline underline-offset-4">
-                    Book a readjustment
-                  </Link>
-                  .
-                </p>
-                <p>
-                  <strong className="text-foreground">Or convert it into an Mbolster</strong> using
-                  its current fillings, free of charge.{" "}
-                  <OpenChatButton>Chat with us</OpenChatButton> or{" "}
-                  <Link href={supportHref} className="underline underline-offset-4">
-                    contact us
-                  </Link>{" "}
-                  to arrange it.
-                </p>
-              </CardContent>
-            </Card>
-
-            <Card className="flex h-full w-full flex-col gap-3 py-5">
-              <CardHeader className="px-5">
-                <CardTitle className="text-base">Mbolster</CardTitle>
-              </CardHeader>
-              <CardContent className="flex flex-1 flex-col space-y-3 px-5 text-sm leading-relaxed text-muted-foreground">
-                <p>
-                  <strong className="text-foreground">No refunds</strong>, for hygiene and
-                  customisation reasons.
-                </p>
-                <p>
-                  An Mbolster needs no readjustment visit and there is no readjustment fee. You can
-                  change its firmness yourself at home by adding or removing fillings.
-                </p>
-              </CardContent>
-            </Card>
+            {REFUND_ALTERNATIVES.map((alt) => (
+              <Card key={alt.name} className="flex h-full w-full flex-col gap-3 py-5">
+                <CardHeader className="px-5">
+                  <CardTitle className="text-base">{alt.name}</CardTitle>
+                </CardHeader>
+                <CardContent className="flex flex-1 flex-col space-y-3 px-5 text-sm leading-relaxed text-muted-foreground">
+                  {alt.paragraphs.map((p) => (
+                    <p key={p}>
+                      <PolicyText text={p} locale={locale} copy={copy} />
+                    </p>
+                  ))}
+                </CardContent>
+              </Card>
+            ))}
           </div>
 
           <p className="text-sm leading-relaxed text-muted-foreground">
-            Not sure which option suits you? <OpenChatButton>Chat with us</OpenChatButton> or email{" "}
-            <a href="mailto:sleep@mpillow.com" className="underline underline-offset-4">
-              sleep@mpillow.com
-            </a>
-            .
+            <PolicyText text={REFUND_HELP} locale={locale} copy={copy} />
           </p>
         </section>
 
@@ -441,19 +342,11 @@ export async function ReturnsWarrantyPage({ params }: ReturnsWarrantyPageProps) 
             <Package className="size-5 text-muted-foreground" aria-hidden="true" />
             <h2 className="text-xl font-semibold tracking-tight">Covers, cases &amp; protectors</h2>
           </div>
-          <p className="text-sm leading-relaxed text-muted-foreground">
-            Mpillow covers, cases, and inner protectors carry a{" "}
-            <strong className="text-foreground">one-week manufacturer defect warranty</strong> from
-            the date you receive the product. This covers manufacturing defects only — not wear from
-            normal use or improper care.
-          </p>
-          <p className="text-sm leading-relaxed text-muted-foreground">
-            For fillings that compress over time, see our{" "}
-            <Link href={mpCareHref} className="underline underline-offset-4">
-              Mpillow Care
-            </Link>{" "}
-            guide on fluffing and maintenance before requesting a warranty adjustment.
-          </p>
+          {ACCESSORIES_WARRANTY.map((p) => (
+            <p key={p} className="text-sm leading-relaxed text-muted-foreground">
+              <PolicyText text={p} locale={locale} copy={copy} />
+            </p>
+          ))}
         </section>
 
         <section

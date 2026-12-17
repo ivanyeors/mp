@@ -95,8 +95,8 @@ describe("join banner position", () => {
 
 describe("status line and unread count with an AI last message", () => {
   it("says the AI assistant replied", () => {
-    expect(chatStatusLine(active([customer, ai]))).toBe("AI assistant replied · Chat #AB12CD");
-    expect(chatStatusLine(active([customer, ai, staff]))).toBe("Darren replied · Chat #AB12CD");
+    expect(chatStatusLine(active([customer, ai]), null)).toBe("AI assistant replied · Chat #AB12CD");
+    expect(chatStatusLine(active([customer, ai, staff]), null)).toBe("Darren replied · Chat #AB12CD");
   });
 
   it("counts AI and Team replies as unread, not the customer's own", () => {
