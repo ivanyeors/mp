@@ -3,16 +3,27 @@ import { requireAdminPage } from "@/lib/auth/admin";
 import { hasPermission } from "@/lib/auth/permissions";
 import { loadOrdersDashboard } from "@/lib/ecommerce/admin/orders-dashboard";
 import { listAdminOrders } from "@/lib/ecommerce/admin/orders-list";
-import SettingsOrdersPage, { type OrdersInitialData } from "./orders-client";
+import SettingsOrdersPage, {
+  ATTENTION_PARAM,
+  type OrdersFilters,
+  type OrdersInitialData,
+} from "./orders-client";
 
 export const runtime = "nodejs";
 
 export default async function OrdersPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ lang: string }>;
+  searchParams: Promise<{ attention?: string; custom?: string }>;
 }) {
   const { lang } = await params;
+  const query = await searchParams;
+  const initialFilters: OrdersFilters = {
+    attention: query.attention === "paid" ? "paid" : query.attention === "1" ? "all" : "off",
+    custom: query.custom === "1",
+  };
   const locale: Locale = isSupportedLocale(lang) ? lang : DEFAULT_LOCALE;
 
   const ctx = await requireAdminPage("orders", locale);
@@ -20,7 +31,15 @@ export default async function OrdersPage({
 
   const [dashboard, list] = await Promise.all([
     loadOrdersDashboard({}, { canSeeCost }),
-    listAdminOrders({ page: "1", limit: "20" }, { canSeeCost }),
+    listAdminOrders(
+      {
+        page: "1",
+        limit: "20",
+        attention: ATTENTION_PARAM[initialFilters.attention],
+        custom: initialFilters.custom ? "1" : null,
+      },
+      { canSeeCost },
+    ),
   ]);
 
   const initialData: OrdersInitialData = {
@@ -30,6 +49,8 @@ export default async function OrdersPage({
 
   return (
     <SettingsOrdersPage
+      key={`${initialFilters.attention}|${initialFilters.custom}`}
+      initialFilters={initialFilters}
       initialData={initialData}
       canSeeCost={canSeeCost}
       canCreateOrder={hasPermission(ctx, "customers")}

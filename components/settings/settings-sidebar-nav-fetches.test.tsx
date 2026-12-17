@@ -165,3 +165,69 @@ describe("session changes", () => {
     expect(replace).not.toHaveBeenCalled();
   });
 });
+
+describe("Orders needing attention", () => {
+  const answer = (attention: number) =>
+    fetchMock.mockImplementation(async (url: string) => ({
+      ok: true,
+      status: 200,
+      json: async () =>
+        String(url).includes("attention-count") ? { ok: true, count: attention } : { counts: null },
+    }));
+  const mount = async () => {
+    const el = document.createElement("div");
+    document.body.append(el);
+    root = createRoot(el);
+    await act(async () => render());
+    await settle();
+    return el;
+  };
+  afterEach(() => {
+    document.body.innerHTML = "";
+  });
+
+  it("puts a red count of paid Orders needing attention on Orders, linking to the filtered list", async () => {
+    answer(2);
+    const el = await mount();
+    expect(count("/api/shop/orders/attention-count")).toBe(1);
+    const orders = el.querySelector<HTMLAnchorElement>('a[href="/en-sg/settings/orders?attention=paid"]');
+    expect(orders).not.toBeNull();
+    const badge = orders!.parentElement!.querySelector('[data-sidebar="menu-badge"]');
+    expect(badge?.textContent).toBe("2");
+    expect(badge?.className).toContain("bg-red-100");
+    expect(badge?.getAttribute("title")).toBe("2 paid orders need attention");
+  });
+
+  it("shows no count, and the plain link, when none need attention", async () => {
+    answer(0);
+    const el = await mount();
+    expect(el.querySelector('a[href="/en-sg/settings/orders?attention=paid"]')).toBeNull();
+    const orders = el.querySelector('a[href="/en-sg/settings/orders"]');
+    expect(orders!.parentElement!.querySelector('[data-sidebar="menu-badge"]')).toBeNull();
+  });
+
+  it("re-reads the count on each navigation", async () => {
+    answer(1);
+    await mount();
+    pathname = "/en-sg/settings/orders";
+    await act(async () => render());
+    await settle();
+    expect(count("/api/shop/orders/attention-count")).toBe(2);
+  });
+
+  it("does not read it without the orders permission", async () => {
+    answer(3);
+    const el = document.createElement("div");
+    document.body.append(el);
+    root = createRoot(el);
+    await act(async () =>
+      root!.render(
+        <SettingsSidebarNav initialAuth={{ signedIn: true, permissions: ["results"] }}>
+          <p>page</p>
+        </SettingsSidebarNav>,
+      ),
+    );
+    await settle();
+    expect(count("/api/shop/orders/attention-count")).toBe(0);
+  });
+});

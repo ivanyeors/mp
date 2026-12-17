@@ -213,6 +213,7 @@ export interface Order {
   payment_method: string | null;
   payment_reference: string | null;
   paid_at: string | null;
+  needs_attention?: boolean;
   inventory_deducted_at?: string | null;
   tracking_number: string | null;
   tracking_url: string | null;
