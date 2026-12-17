@@ -141,7 +141,13 @@ async function insertAiReply(
   chatId: string,
   answers: number | string,
   body: string,
-  meta: { expert: string; model: string | null; input: number | null; output: number | null },
+  meta: {
+    expert: string;
+    model: string | null;
+    input: number | null;
+    output: number | null;
+    handoff?: { reason: HandoffReason; detail: string };
+  },
 ): Promise<number | string | null> {
   const { data, error } = await supabaseAdmin().rpc("insert_ai_reply", {
     p_chat_id: chatId,
@@ -151,6 +157,8 @@ async function insertAiReply(
     p_model: meta.model,
     p_in: meta.input,
     p_out: meta.output,
+    p_handoff_reason: meta.handoff?.reason ?? null,
+    p_handoff_detail: meta.handoff?.detail ?? null,
   });
   if (error) throw new Error(`insert_ai_reply failed: ${error.message}`);
   return (data as number | string | null) ?? null;
@@ -257,10 +265,16 @@ async function answer(job: Job): Promise<ReplyOutcome> {
 
   if (!checked.ok && checked.rule === "claims") {
     const fixed = FIXED_REPLIES.health;
-    const id = await insertAiReply(chatId, messageId, fixed, { expert: fixedReplyExpert("health"), model: null, input: null, output: null });
+    const id = await insertAiReply(chatId, messageId, fixed, {
+      expert: fixedReplyExpert("health"),
+      model: null,
+      input: null,
+      output: null,
+      handoff: { reason: "health_question", detail: "claims" },
+    });
     if (id === null) return { kind: "discarded" };
     await postToTelegram(chat, messageId, id, fixed);
-    return handOff(job, "health_question", "claims");
+    return { kind: "handed_off", reason: "health_question", detail: "claims" };
   }
   if (!checked.ok) return handOffOwnFailure(job, checked.rule satisfies CheckerRuleId);
 

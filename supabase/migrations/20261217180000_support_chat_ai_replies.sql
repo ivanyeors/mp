@@ -30,7 +30,10 @@
 -- reply lands after the team took the chat or replied in it (even when that
 -- reply's Handoff write failed), or after the chat ended. Every Handoff is a conditional update of
 -- the same row (`… where handler = 'ai'`), so it waits for, or is waited on
--- by, this lock. Server-only: execute for service_role alone.
+-- by, this lock. With p_handoff_reason (the health Fixed reply) the same
+-- statement also hands the chat to the team, so a Fixed reply that tells the
+-- customer the team was asked never stays in an AI chat. Server-only: execute
+-- for service_role alone.
 --
 -- Idempotent.
 
@@ -125,7 +128,9 @@ create or replace function public.insert_ai_reply(
   p_expert text,
   p_model text,
   p_in int,
-  p_out int
+  p_out int,
+  p_handoff_reason text default null,
+  p_handoff_detail text default null
 ) returns bigint
 language plpgsql
 security definer
@@ -150,13 +155,19 @@ begin
   returning id into v_id;
 
   update support_chats
-     set last_message_at = now(), ai_pending_message_id = null, ai_pending_at = null
+     set last_message_at = now(),
+         ai_pending_message_id = null,
+         ai_pending_at = null,
+         handler = case when p_handoff_reason is null then handler else 'team' end,
+         handoff_reason = coalesce(p_handoff_reason, handoff_reason),
+         handed_off_at = case when p_handoff_reason is null then handed_off_at else now() end,
+         handoff_detail = case when p_handoff_reason is null then handoff_detail else p_handoff_detail end
    where id = p_chat_id;
 
   return v_id;
 end;
 $$;
 
-revoke all on function public.insert_ai_reply(uuid, bigint, text, text, text, int, int) from public;
-revoke all on function public.insert_ai_reply(uuid, bigint, text, text, text, int, int) from anon, authenticated;
-grant execute on function public.insert_ai_reply(uuid, bigint, text, text, text, int, int) to service_role;
+revoke all on function public.insert_ai_reply(uuid, bigint, text, text, text, int, int, text, text) from public;
+revoke all on function public.insert_ai_reply(uuid, bigint, text, text, text, int, int, text, text) from anon, authenticated;
+grant execute on function public.insert_ai_reply(uuid, bigint, text, text, text, int, int, text, text) to service_role;

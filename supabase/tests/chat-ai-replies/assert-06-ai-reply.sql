@@ -17,19 +17,19 @@ begin;
 
 do $$
 begin
-  assert (select prosecdef from pg_proc where oid = 'public.insert_ai_reply(uuid, bigint, text, text, text, int, int)'::regprocedure),
+  assert (select prosecdef from pg_proc where oid = 'public.insert_ai_reply(uuid, bigint, text, text, text, int, int, text, text)'::regprocedure),
     'insert_ai_reply is security definer';
-  assert (select proconfig from pg_proc where oid = 'public.insert_ai_reply(uuid, bigint, text, text, text, int, int)'::regprocedure)
+  assert (select proconfig from pg_proc where oid = 'public.insert_ai_reply(uuid, bigint, text, text, text, int, int, text, text)'::regprocedure)
            = array['search_path=public'], 'search_path is pinned';
-  assert not has_function_privilege('anon', 'public.insert_ai_reply(uuid, bigint, text, text, text, int, int)', 'execute'),
+  assert not has_function_privilege('anon', 'public.insert_ai_reply(uuid, bigint, text, text, text, int, int, text, text)', 'execute'),
     'anon cannot call insert_ai_reply';
-  assert not has_function_privilege('authenticated', 'public.insert_ai_reply(uuid, bigint, text, text, text, int, int)', 'execute'),
+  assert not has_function_privilege('authenticated', 'public.insert_ai_reply(uuid, bigint, text, text, text, int, int, text, text)', 'execute'),
     'authenticated cannot call insert_ai_reply';
   assert not exists (
     select 1 from information_schema.routine_privileges
      where routine_schema = 'public' and routine_name = 'insert_ai_reply' and grantee = 'PUBLIC'),
     'nothing granted to PUBLIC';
-  assert has_function_privilege('service_role', 'public.insert_ai_reply(uuid, bigint, text, text, text, int, int)', 'execute'),
+  assert has_function_privilege('service_role', 'public.insert_ai_reply(uuid, bigint, text, text, text, int, int, text, text)', 'execute'),
     'service_role can call insert_ai_reply';
   assert exists (select 1 from pg_indexes where indexname = 'support_chat_messages_ai_created_idx'
                    and indexdef like '%(created_at)%' and indexdef like '%WHERE (sender = ''ai''::text)%'),
@@ -60,6 +60,8 @@ select pg_temp.new_chat('full', 'ai');
 select pg_temp.new_chat('nearly', 'ai');
 select pg_temp.new_chat('handed', 'ai');
 select pg_temp.new_chat('staffed', 'ai');
+select pg_temp.new_chat('health', 'ai');
+select pg_temp.new_chat('health_team', 'team');
 
 -- 'staffed': a Team reply was stored but its Handoff write failed, so the
 -- chat is still the AI's and still waiting for this answer.
@@ -93,7 +95,10 @@ set local role service_role;
 create temp table r as
 select name,
        insert_ai_reply(chat, msg, 'A reply.', 'general', 'claude-opus-5-5', 1200, 80) as id
-  from t;
+  from t where name not like 'health%';
+insert into r
+select name, insert_ai_reply(chat, msg, 'Fixed health reply.', 'fixed:health', null, null, null, 'health_question', 'claims')
+  from t where name like 'health%';
 reset role;
 
 do $$
@@ -109,8 +114,20 @@ begin
   assert (select id from r where name = 'newer') is null, 'no reply for an answer a newer message replaced';
   assert (select id from r where name = 'full') is null, 'no reply at 200 messages';
 
+  assert (select id from r where name = 'health') is not null, 'the health Fixed reply is stored';
+  assert (select handler = 'team' and handoff_reason = 'health_question' and handoff_detail = 'claims'
+                 and ai_pending_message_id is null
+                 and handed_off_at = (select created_at from support_chat_messages where id = (select id from r where name = 'health'))
+            from support_chats where id = (select chat from t where name = 'health')),
+    'the health Fixed reply and its Handoff are one write, at one time';
+  assert (select id from r where name = 'health_team') is null, 'no Fixed reply in a team chat';
+  assert (select handoff_reason is null from support_chats where id = (select chat from t where name = 'health_team')),
+    'a refused Fixed reply hands nothing off';
+  assert (select handler = 'ai' and handoff_reason is null from support_chats where id = (select chat from t where name = 'ok')),
+    'an ordinary reply hands nothing off';
+
   select count(*) into ai_rows from support_chat_messages m join t on t.chat = m.chat_id where m.sender = 'ai';
-  assert ai_rows = 2, format('exactly two ai rows were stored, got %s', ai_rows);
+  assert ai_rows = 3, format('exactly two ai rows were stored, got %s', ai_rows);
   assert (select count(*) from support_chat_messages where chat_id = (select chat from t where name = 'full')) = 200,
     'the full chat is untouched';
 

@@ -402,6 +402,7 @@ export async function sweepStaleAiReply(chat: SupportChatRow, now: Date = new Da
     })
     .eq("id", chat.id)
     .eq("handler", "ai")
+    .eq("status", "open")
     .eq("ai_pending_at", chat.ai_pending_at)
     .select(CHAT_COLUMNS);
   if (error) throw new Error(`support chat stale sweep failed: ${error.message}`);
@@ -417,6 +418,7 @@ export async function sweepStaleAiReplies(now: Date = new Date()): Promise<{ han
     .from("support_chats")
     .select(CHAT_COLUMNS)
     .eq("handler", "ai")
+    .eq("status", "open")
     .lte("ai_pending_at", before)
     .limit(500);
   if (error) throw new Error(`support chat stale list failed: ${error.message}`);
@@ -495,7 +497,13 @@ export async function emailTranscriptIfNew(chatId: string, reason: TranscriptRea
 
 export async function endChat(chat: SupportChatRow, now: Date = new Date()): Promise<{ chat: SupportChatRow; emailed: boolean }> {
   if (chat.status === "ended") return { chat, emailed: false };
-  const ended = await updateChat(chat.id, { status: "ended", ended_at: now.toISOString(), left_at: null });
+  const ended = await updateChat(chat.id, {
+    status: "ended",
+    ended_at: now.toISOString(),
+    left_at: null,
+    ai_pending_message_id: null,
+    ai_pending_at: null,
+  });
   const emailed = (await emailTranscriptIfNew(chat.id, "ended")) === "sent";
   await noteInGroup(ended, renderChatEndedNote(ended, emailed));
   return { chat: ended, emailed };

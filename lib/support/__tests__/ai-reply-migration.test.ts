@@ -32,7 +32,7 @@ describe("insert_ai_reply, the one way an AI reply is stored (read from the migr
 
   it("is server-only", () => {
     expect(body).toContain("security definer set search_path = public");
-    const signature = "public.insert_ai_reply(uuid, bigint, text, text, text, int, int)";
+    const signature = "public.insert_ai_reply(uuid, bigint, text, text, text, int, int, text, text)";
     expect(sql).toContain(`revoke all on function ${signature} from public;`);
     expect(sql).toContain(`revoke all on function ${signature} from anon, authenticated;`);
     expect(sql).toContain(`grant execute on function ${signature} to service_role;`);

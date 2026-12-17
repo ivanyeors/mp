@@ -59,7 +59,11 @@ function insertAiReply(args: Row) {
     ai_input_tokens: args.p_in,
     ai_output_tokens: args.p_out,
   });
-  Object.assign(chat, { last_message_at: new Date().toISOString(), ai_pending_message_id: null, ai_pending_at: null });
+  const at = new Date().toISOString();
+  Object.assign(chat, { last_message_at: at, ai_pending_message_id: null, ai_pending_at: null });
+  if (args.p_handoff_reason) {
+    Object.assign(chat, { handler: "team", handoff_reason: args.p_handoff_reason, handed_off_at: at, handoff_detail: args.p_handoff_detail });
+  }
   return id;
 }
 
@@ -592,6 +596,38 @@ describe("never silent", () => {
     expect(h.db.support_chat_messages.filter((m) => m.chat_id === c.id && m.sender === "staff").map((m) => m.body)).toEqual([
       "Darren here, happy to help.",
     ]);
+  });
+});
+
+describe("an ended chat", () => {
+  it("drops its pending reply when it ends", async () => {
+    const { c, messageId } = await aiChat();
+    expect(row(c.id).ai_pending_message_id).toBe(messageId);
+    await chat.endChat(row(c.id), T0);
+    expect(row(c.id)).toMatchObject({ status: "ended", ai_pending_message_id: null, ai_pending_at: null });
+  });
+
+  it("is never handed off by a sweep, so the figures don't count it as failed", async () => {
+    const { c } = await aiChat();
+    Object.assign(row(c.id), { status: "ended", ended_at: T0.toISOString() });
+    const later = new Date(Date.now() + 91_000);
+    await expect(chat.sweepStaleAiReplies(later)).resolves.toEqual({ handedOff: 0 });
+    await chat.sweepStaleAiReply(row(c.id), later);
+    expect(row(c.id)).toMatchObject({ handler: "ai", handoff_reason: null });
+  });
+});
+
+describe("the health Fixed reply and its Handoff", () => {
+  it("are one write: a failing Handoff update elsewhere cannot leave the Fixed reply in an AI chat", async () => {
+    const { c, messageId } = await aiChat();
+    h.fail = (t, op, patch) => t === "support_chats" && op === "update" && patch?.handler === "team";
+    await expect(reply(c.id, messageId, [{ text: "Mpillow Premium relieves neck pain for most people." }]).run).resolves.toMatchObject({
+      kind: "handed_off",
+      reason: "health_question",
+    });
+    expect(aiRows(c.id).map((r) => r.ai_expert)).toEqual(["fixed:health"]);
+    expect(row(c.id)).toMatchObject({ handler: "team", handoff_reason: "health_question", ai_pending_message_id: null });
+    expect(h.tables.filter((t) => t === "rpc:insert_ai_reply")).toHaveLength(1);
   });
 });
 
