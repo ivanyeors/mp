@@ -21,6 +21,8 @@ flowchart TD
     hold["POST /api/results/hold<br/>authorization hold, read-only"] --> assign["POST /api/results/[id]/assign<br/>Staff; shortage check"]
     assign --> accept["POST /api/results/[id]/accept<br/>claim → capture → Order"]
     accept --> dos["deductOrderStockOrFlag()<br/>3 attempts"]
+    accept -.->|"interrupted after capture"| fin["POST /api/results/[id]/finish-order<br/>Staff; no capture"]
+    fin --> dos
   end
   subgraph staffo["Staff orders (ADR 0048)"]
     so["POST /api/staff-orders<br/>Customer page or Orders → Create order<br/>pending, no stock read-out"] --> pl["/pay/[token] → POST /api/pay/[token]/checkout<br/>stock re-checked, Stripe Checkout"]
@@ -43,7 +45,7 @@ flowchart TD
 | Channel | Entry point | Stock leaves when | Items come from | Double-deduction guard |
 |---|---|---|---|---|
 | Shop | `POST /api/stripe/webhook` | After the webhook stamps `paid_at` | The Variant: its Composed sellable's build, its Item, or its own `stock_quantity` | Claim `orders.inventory_deducted_at` |
-| Result | `POST /api/results/[id]/accept` | After capture, once the Order exists | The build frozen on the Order line | Claim `orders.inventory_deducted_at` |
+| Result | `POST /api/results/[id]/accept`, or *Finish this Order* after an interrupted accept | After capture, once the Order exists | The build frozen on the Order line | Claim `orders.inventory_deducted_at` |
 | Staff order | `POST /api/stripe/webhook`, as Shop | After the webhook stamps `paid_at` | As Shop: a Variant's Item or build, and for a pillow or bolster the recipe with the fillings, cover and case Staff chose (case 1 or 2); Service lines take nothing | Claim `orders.inventory_deducted_at` |
 | Staff order, marked paid | `markStaffOrderPaid` (`POST /api/staff-orders`, `…/[id]/mark-paid`) | After it stamps `paid_at` | As Shop | The same claim |
 | In-person customisation (ADR 0066) | As Staff order: the webhook or `markStaffOrderPaid` | After `paid_at` | The Result build frozen on the Order line (case 6) | Claim `orders.inventory_deducted_at` |
@@ -182,9 +184,19 @@ successful capture, never at hold.
       Paired-build companion. Any shortage → 409.
    2. **Claim**: conditional update `assigned → accepted` where
       `order_id is null`. This is the exactly-once guard; `releaseClaim`
-      hands it back if a step before the Order fails.
+      hands it back if a step fails before any money is taken (the capture
+      fails, or nothing was captured). Once the capture succeeds, or the
+      intent is found already `succeeded`, a later failure keeps the claim:
+      the Result stays `accepted` ("Accept interrupted", *To do*) and is never
+      handed back to the customer, reminded or expired (PRD
+      results-vs-orders slice 08).
    3. Capture the hold (`captureHold`), or settle a Balance payment.
-   4. Insert the Order with `paid_at = now`. Each build becomes one goods
+   4. Insert the Order with `paid_at = now`, then **reserve** it: a
+      conditional update puts its `order_id` on the Result where the Result
+      is `accepted` and `order_id is null`. A request that loses the
+      reservation deletes its own Order and stops, so Accept and *Finish this
+      Order* never make two Orders. Steps 4 to 6 are `createResultOrder`
+      (`lib/results/result-order.ts`), shared by both. Each build becomes one goods
       `order_items` row with `variant_id = null`, whose snapshot freezes the
       build's lines (`build_lines`). Service lines are `kind 'service'` and
       never deducted. A discount code goes on the Order as `coupon_id` /
@@ -196,6 +208,33 @@ successful capture, never at hold.
       It tries three times. If all fail, the Order is flagged and Staff use
       **Deduct stock**. The Accept still succeeds, because the money is captured.
    6. Mark each member Result `captured` with its `order_id`.
+
+   **Accept interrupted.** A Result left `accepted` (no `order_id`, or with
+   the reserved `order_id` but not `captured`) shows "Accept interrupted" or
+   "Linked to an Order without capture" in *To do*. Staff with the Results
+   permission press **Finish this Order** on the Result page
+   (`POST /api/results/[id]/finish-order`). It waits until the Result has
+   not moved for 5 minutes, since a live accept looks the same, then reads
+   the hold (or, with no hold, the Balance payment) and never captures:
+   - not `succeeded`: nothing was taken; the claim goes back to `assigned`;
+   - an Order already carries the payment as `payment_reference` (and has
+     lines): the Result and its Paired build member are linked to it
+     (`captured`, `order_id`, `final_amount`) and nothing is created;
+   - otherwise `createResultOrder` makes the Order exactly as Accept does
+     (lines, coupon count, ledger, commission, stock, Sleepers, label),
+     from the amount Stripe took; it refuses if that differs from the
+     build's total.
+   It writes one Order timeline line naming the Staff member. Accept sends
+   the customer no order confirmation email, so neither does Finish.
+
+   The `results-sla` job, before expiring an `assigned` Result at its
+   hold's end, reads the hold. If it `succeeded`, the Result (and its
+   Paired build member) moves to `accepted` instead: no release, no expiry
+   or reminder email, listed as `paidAtHoldEnd` in the run summary. A
+   Stripe read that fails leaves the Result as it is. Customers charged
+   with no Order before this shipped are listed by
+   `scripts/report-paid-results-without-order.ts` (read-only, run by the
+   owner) and fixed by hand.
 
    **What gets deducted** is `assembleBuild` (`lib/build-assembly/index.ts`)
    over `loadAssignedBuild` (`lib/results/assigned-build.ts`):

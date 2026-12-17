@@ -42,6 +42,8 @@ paths:
   - "lib/readjustment/refund.ts"
   - "app/api/results/hold/**"
   - "app/api/results/*/accept/**"
+  - "app/api/results/*/finish-order/**"
+  - "lib/results/result-order.ts"
   - "app/api/results/*/cancel/**"
   - "app/api/results/*/decline/**"
   - "lib/results/paired-hold.ts"

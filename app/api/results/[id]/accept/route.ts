@@ -12,11 +12,9 @@ import {
   planCapture,
 } from "@/lib/authorization-hold";
 import { authorizeResultAccess } from "@/lib/results/access";
-import { ASSIGNED_BUILD_COLUMNS, loadAssignedBuild } from "@/lib/results/assigned-build";
+import { loadAssignedBuild } from "@/lib/results/assigned-build";
 import { needsCustomerFinish } from "@/lib/results/needs-customer-finish";
-import { quotedServiceLines, sumServiceLines } from "@/lib/pricing/service-lines";
 import { settleResult } from "@/lib/results/settlement";
-import { insertResultOrderItems, isInStoreHandover } from "@/lib/staff-orders/result-lines";
 import {
   companionAtAccept,
   isAnchor,
@@ -25,37 +23,18 @@ import {
   pairAuthorized,
   pickPartner,
 } from "@/lib/results/paired-build";
-import { round2 } from "@/lib/commissions";
-import { createHeldCommissionsForOrder } from "@/lib/commissions/ledger";
-import { recordLedgerEntry, rollupOrderMoney } from "@/lib/ecommerce/money-ledger";
-import { paymentIntentCapturedAt } from "@/lib/stripe/money-time";
-import { applyMilestoneProgress } from "@/lib/milestones/ledger";
-import { sendReferralEarnedEmail } from "@/lib/email/partner";
-import { findOrCreateCustomer } from "@/lib/ecommerce/customers";
-import { incrementCouponUsage } from "@/lib/ecommerce/discounts";
-import { addOrderTimelineEvent } from "@/lib/ecommerce/orders";
-import { deductOrderStockOrFlag } from "@/lib/ecommerce/order-stock";
-import { writeResultSleepers } from "@/lib/customer-pillow/result-sleepers";
+import { createResultOrder, RESULT_ORDER_COLUMNS, resultOrderTotals } from "@/lib/results/result-order";
 import { getPublicOrigin } from "@/lib/site-url";
-import { recordPaidOrderVisit } from "@/lib/analytics/journey/identity";
-import { scheduleAutoLabel } from "@/lib/shipping/schedule-labels";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-
-const NO_EMAIL = "unknown@example.com";
-
-function customerEmailOf(email: string | null | undefined): string | null {
-  const e = email?.trim().toLowerCase();
-  return e && e !== NO_EMAIL && /^[^\s@]+@[^\s@]+$/.test(e) ? e : null;
-}
 
 const BodySchema = z.object({
   token: z.string().uuid().optional(),
   topupSessionId: z.string().min(1).optional(),
 });
 
-const ACCEPT_COLUMNS = `${ASSIGNED_BUILD_COLUMNS}, status, source, authorized_amount, final_amount, payment_intent_id, topup_payment_intent_id, topup_paid_at, customer_email, customer_id, access_token, order_id, partner_id, ref_code, attribution_source, partner_commission, coupon_id, coupon_code` as const;
+const ACCEPT_COLUMNS = RESULT_ORDER_COLUMNS;
 
 export async function POST(
   req: Request,
@@ -192,42 +171,12 @@ export async function POST(
       : row.authorized_amount != null
         ? Number(row.authorized_amount)
         : null;
-  const anchorFinal =
-    row.final_amount != null ? Number(row.final_amount) : build.pricing.total;
-  const mateFinal =
-    mate && mateBuild?.ok
-      ? mate.final_amount != null
-        ? Number(mate.final_amount)
-        : mateBuild.pricing.total
-      : 0;
-  const finalAmount = mate ? round2(anchorFinal + mateFinal) : anchorFinal;
+  const totals = resultOrderTotals(
+    { row, build },
+    mate && mateBuild?.ok ? { row: mate, build: mateBuild } : null,
+  );
+  const { finalAmount, memberIds } = totals;
   const plan = planCapture(finalAmount, authorized ?? 0);
-  const chargedServiceLines = quotedServiceLines(
-    row.final_amount != null ? Number(row.final_amount) : null,
-    build.pricing,
-    build.serviceLines,
-  );
-  const mateServiceLines =
-    mate && mateBuild?.ok
-      ? quotedServiceLines(
-          mate.final_amount != null ? Number(mate.final_amount) : null,
-          mateBuild.pricing,
-          mateBuild.serviceLines,
-        )
-      : [];
-  const members = [
-    { row, build, finalAmount: anchorFinal, serviceLines: chargedServiceLines },
-    ...(mate && mateBuild?.ok
-      ? [{ row: mate, build: mateBuild, finalAmount: mateFinal, serviceLines: mateServiceLines }]
-      : []),
-  ];
-  const memberIds = members.map((m) => m.row.id as string);
-  const orderSubtotal = members.reduce(
-    (t, m) => t + m.build.pricing.goods + sumServiceLines(m.serviceLines),
-    0,
-  );
-  const couponHolder = members.find((m) => m.row.coupon_id || m.row.coupon_code)?.row ?? null;
-  const orderDiscount = round2(members.reduce((t, m) => t + m.build.pricing.discount, 0));
   let topUpPaid = 0;
   let topUpPaymentIntentId: string | null = null;
 
@@ -333,9 +282,10 @@ export async function POST(
       { status: 409 },
     );
   }
-  // ponytail: no staleness takeover. A request that dies outright keeps the claim, because a
-  // takeover cannot tell "died before the Order insert" from "died after it" and would bring the
-  // duplicate Order straight back. That Result stays `accepted` with no order_id and needs a human.
+  // ponytail: no staleness takeover. A request that dies outright keeps the claim: a takeover cannot
+  // tell "died before the Order insert" from "died after it". Once the money is taken any failure
+  // keeps the claim too, so the Result waits in To do for Finish this Order (finish-order route).
+  // Upgrade: a claim stamped with its request, so a stale one could be told apart (needs a column).
   const releaseClaim = async () => {
     const { error } = await admin
       .from("mp_config_responses")
@@ -365,12 +315,14 @@ export async function POST(
 
   const holdCaptureAmount = plan.kind === "capture" ? plan.amount : plan.holdCapture;
 
+  let moneyTaken = false;
   if (holdCaptureAmount > 0 && row.payment_intent_id) {
     try {
       const stripe = getStripe();
       const intent = await stripe.paymentIntents.retrieve(row.payment_intent_id);
       if (intent.status !== "succeeded") {
         await captureHold(row.payment_intent_id, holdCaptureAmount);
+        moneyTaken = true;
       } else if (
         typeof intent.amount_received === "number" &&
         intent.amount_received !== Math.round(holdCaptureAmount * 100)
@@ -382,13 +334,18 @@ export async function POST(
           },
           { status: 409 },
         );
+      } else {
+        moneyTaken = true;
       }
     } catch (e) {
-      await releaseClaim();
+      if (!moneyTaken) await releaseClaim();
       const message = errorTextWithoutStripeRequestId(e, "Capture failed");
       return NextResponse.json({ error: message }, { status: 502 });
     }
   }
+  const releaseUnlessPaid = async () => {
+    if (!moneyTaken) await releaseClaim();
+  };
 
   const captureLife = transitionResult(
     {
@@ -400,224 +357,38 @@ export async function POST(
     { action: "capture" },
   );
   if (!captureLife.ok) {
-    await releaseClaim();
+    await releaseUnlessPaid();
     return NextResponse.json({ error: captureLife.error }, { status: 500 });
   }
 
-  const settlement = settleResult({
-    holdCaptureAmount,
-    holdIntentId: row.payment_intent_id,
-    topUpPaid,
-    topUpIntentId: topUpPaymentIntentId,
-  });
-
-  const chargedAt = await Promise.all(
-    settlement.charges.map(async (c) => {
-      if (!c.stripeObjectId) return null;
-      try {
-        return await paymentIntentCapturedAt(getStripe(), c.stripeObjectId);
-      } catch {
-        return null;
-      }
+  const created = await createResultOrder(admin, {
+    totals,
+    settlement: settleResult({
+      holdCaptureAmount,
+      holdIntentId: row.payment_intent_id,
+      topUpPaid,
+      topUpIntentId: topUpPaymentIntentId,
     }),
-  );
-  const nowIso = new Date().toISOString();
-  const paidAt = chargedAt.reduce<string>((latest, at) => (at && at > latest ? at : latest), "") || nowIso;
-
-  const productTypeOf = (r: typeof row) => (r.product_type ?? "pillow") as "pillow" | "bolster";
-
-  const shippingAddress = (row.shipping_address ?? {
-    recipient: row.customer_email ?? "Customer",
-    line1: "—",
-    city: "—",
-    postal_code: "—",
-    country: "SG",
-  }) as Record<string, unknown>;
-
-  const now = nowIso;
-  const inStoreHandover = isInStoreHandover(row);
-
-  let customerId: string | null = (row.customer_id as string | null) ?? null;
-  const customerEmail = customerId ? null : customerEmailOf(row.customer_email);
-  if (customerEmail) {
-    try {
-      customerId = (await findOrCreateCustomer(customerEmail)).id;
-    } catch (e) {
-      console.error("Could not resolve the Customer for an accepted Result", id, e);
-    }
-  }
-
-  const { data: order, error: orderErr } = await admin
-    .from("orders")
-    .insert({
-      order_number: "",
-      email: row.customer_email ?? NO_EMAIL,
-      customer_id: customerId,
-      status: inStoreHandover ? "delivered" : "confirmed",
-      currency: row.currency ?? "SGD",
-      subtotal: orderSubtotal,
-      shipping_amount: round2(members.reduce((t, m) => t + m.build.pricing.shipping, 0)),
-      tax_amount: round2(members.reduce((t, m) => t + m.build.pricing.tax, 0)),
-      discount_amount: orderDiscount,
-      coupon_id: couponHolder?.coupon_id ?? null,
-      coupon_code: couponHolder?.coupon_code ?? null,
-      total: finalAmount,
-      shipping_address: shippingAddress,
-      payment_method: "stripe",
-      payment_reference: settlement.paymentReference,
-      paid_at: paidAt,
-      delivered_at: inStoreHandover ? now : null,
-      amount_captured: settlement.amountCaptured,
-      partner_id: row.partner_id,
-      ref_code: row.ref_code,
-      attribution_source: row.attribution_source,
-    })
-    .select("id, order_number")
-    .single();
-
-  if (orderErr || !order) {
-    await releaseClaim();
-    return NextResponse.json(
-      { error: orderErr?.message ?? "Failed to create Order" },
-      { status: 500 },
-    );
-  }
-
-  const inserted = await insertResultOrderItems(admin, order.id as string, members);
-  const itemsErr = inserted.ok ? null : inserted.error;
-  const orderItemIds = inserted.ok ? inserted.orderItemIds : [];
-
-  if (itemsErr) {
-    const { error: rollbackErr } = await admin.from("orders").delete().eq("id", order.id);
-    if (!rollbackErr) await releaseClaim();
-    return NextResponse.json({ error: itemsErr }, { status: 500 });
-  }
-
-  if (couponHolder?.coupon_id) {
-    try {
-      const counted = await incrementCouponUsage(couponHolder.coupon_id as string);
-      if (!counted) {
-        await admin.from("orders").update({ needs_attention: true }).eq("id", order.id);
-        await addOrderTimelineEvent(
-          order.id,
-          "coupon_limit_reached",
-          "This order used a coupon that had already reached its usage limit.",
-          { coupon_id: couponHolder.coupon_id },
-        );
-      }
-    } catch (e) {
-      console.error("Coupon usage increment failed after capture", e);
-    }
-  }
-
-  if (row.source === "online_purchase") {
-    await recordPaidOrderVisit(admin, {
-      orderId: order.id as string,
-      customerId,
-      email: (row.customer_email as string | null) ?? null,
-    });
-  }
-
-  try {
-    for (const [i, charge] of settlement.charges.entries()) {
-      await recordLedgerEntry(admin, order.id, {
-        type: "charge",
-        amount: charge.amount,
-        currency: row.currency ?? "SGD",
-        stripeObjectId: charge.stripeObjectId,
-        metadata: { result_id: id },
-        occurredAt: chargedAt[i] ?? now,
-      });
-    }
-    await rollupOrderMoney(admin, order.id);
-  } catch (e) {
-    await admin.from("orders").update({ needs_attention: true }).eq("id", order.id);
-    console.error("Ledger write failed after capture", e);
-  }
-
-  if (row.partner_id) {
-    let qualifies = false;
-    try {
-      qualifies = await createHeldCommissionsForOrder(admin, {
-        orderId: order.id,
-        partnerId: row.partner_id,
-        deliveredAt: inStoreHandover ? now : null,
-        amount: row.partner_commission == null ? null : Number(row.partner_commission),
-        items: members.map((m, i) => ({
-          id: orderItemIds[i],
-          kind: "goods",
-          total_price: m.build.pricing.goods,
-          customization_snapshot: {
-            result_id: m.row.id as string,
-            product_type: productTypeOf(m.row),
-            assigned_tier: m.row.assigned_tier,
-          },
-        })),
-      });
-    } catch (e) {
-      console.error("Commission creation failed after capture", e);
-    }
-    try {
-      await applyMilestoneProgress(admin, row.partner_id);
-    } catch (e) {
-      console.error("Milestone progress failed after capture", e);
-    }
-    if (qualifies) {
-      try {
-        await sendReferralEarnedEmail(admin, {
-          partnerId: row.partner_id,
-          orderId: order.id,
-          currency: row.currency ?? "SGD",
-        });
-      } catch (e) {
-        console.error("Referral-earned email failed after capture", e);
-      }
-    }
-  }
-
-  await deductOrderStockOrFlag(admin, order.id, 3);
-
-  await admin.from("order_timeline").insert({
-    order_id: order.id,
-    event_type: "order_created",
-    message: mate
-      ? "Order created from an accepted Paired build: Mpillow and Mbolster (authorize-then-capture)."
-      : "Order created from accepted Result (authorize-then-capture).",
-    metadata: { result_id: id, ...(mate ? { paired_result_id: mate.id } : {}) },
+    finishedBy: null,
   });
 
-  for (const m of members) {
-    const { error: updateErr } = await admin
-      .from("mp_config_responses")
-      .update({
-        status: captureLife.status,
-        order_id: order.id,
-        final_amount: m.finalAmount,
-      })
-      .eq("id", m.row.id as string)
-      .is("order_id", null);
-
-    if (updateErr) {
-      return NextResponse.json({ error: updateErr.message }, { status: 500 });
+  if (!created.ok) {
+    if (created.reason === "taken") {
+      return NextResponse.json(
+        { error: "This Result is already being finished. Reload and try again.", orderId: created.orderId },
+        { status: 409 },
+      );
     }
+    if (created.rolledBack) await releaseUnlessPaid();
+    if (moneyTaken) console.error("Accept failed after the payment was taken; Result left accepted", id, created.error);
+    return NextResponse.json({ error: created.error }, { status: 500 });
   }
-
-  try {
-    await writeResultSleepers(admin, {
-      customerId,
-      lines: members.map((m, i) => ({ orderItemId: orderItemIds[i], resultId: m.row.id as string, quantity: 1 })),
-    });
-  } catch (e) {
-    console.error("Pillow for answer not written after capture", order.id, e);
-  }
-
-  if (!inStoreHandover) scheduleAutoLabel(admin, order.id as string);
 
   return NextResponse.json({
     ok: true,
     status: captureLife.status,
-    orderId: order.id,
-    orderNumber: order.order_number,
+    orderId: created.order.id,
+    orderNumber: created.order.order_number,
     capturedHold: holdCaptureAmount,
     topUpPaid,
     finalAmount,

@@ -1,11 +1,16 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { whyNotPendingPoints } from "@/lib/points/__tests__/earns-points";
+import { tick } from "./result-db.fake";
 
 type Row = Record<string, unknown>;
 
 const h = vi.hoisted(() => ({
   db: {} as Record<string, Row[]>,
   writes: [] as Array<{ table: string; op: string }>,
+  failCustomers: false,
+  failSleepers: false,
+  failInsert: new Set<string>(),
+  atSleeperWrite: null as null | { stockRows: number; resultOrderId: unknown },
   piStatus: "requires_capture",
   captureHold: vi.fn(),
   createHeldCommissionsForOrder: vi.fn(),
@@ -13,76 +18,12 @@ const h = vi.hoisted(() => ({
   loadAssignedBuild: vi.fn(),
   sessionsRetrieve: vi.fn(),
   incrementCouponUsage: vi.fn(),
-  failCustomers: false,
-  failSleepers: false,
-  atSleeperWrite: null as null | { stockRows: number; resultOrderId: unknown },
 }));
 
-const tick = () => new Promise((r) => setTimeout(r, 0));
-
-function query(table: string) {
-  let op = "select";
-  let patch: Row | Row[] = {};
-  let conflictCols: string[] = [];
-  const filters: Array<(r: Row) => boolean> = [];
-  const run = async (): Promise<Row[]> => {
-    await tick();
-    if (table === "customers" && h.failCustomers) throw new Error("connection reset");
-    if (table === "customer_sleepers") {
-      h.atSleeperWrite ??= {
-        stockRows: h.db.inventory_transactions?.length ?? 0,
-        resultOrderId: h.db.mp_config_responses?.[0]?.order_id,
-      };
-      if (h.failSleepers) throw new Error("connection reset");
-    }
-    const rows = (h.db[table] ??= []);
-    if (op !== "select") h.writes.push({ table, op });
-    if (op === "upsert") {
-      const key = (r: Row) => conflictCols.map((c) => String(r[c])).join("#");
-      const taken = new Set(rows.map(key));
-      const fresh = (Array.isArray(patch) ? patch : [patch]).filter((r) => !taken.has(key(r)));
-      rows.push(...fresh);
-      return fresh;
-    }
-    if (op === "insert") {
-      const inserted = (Array.isArray(patch) ? patch : [patch]).map((r) => ({
-        id: `${table}-${rows.length + 1}`,
-        ...r,
-      }));
-      rows.push(...inserted);
-      return inserted;
-    }
-    const hit = rows.filter((r) => filters.every((f) => f(r)));
-    if (op === "update") hit.forEach((r) => Object.assign(r, patch));
-    if (op === "delete") h.db[table] = rows.filter((r) => !hit.includes(r));
-    return hit;
-  };
-  const b = {
-    select: () => b,
-    update: (p: Row) => ((op = "update"), (patch = p), b),
-    insert: (p: Row | Row[]) => ((op = "insert"), (patch = p), b),
-    delete: () => ((op = "delete"), b),
-    upsert: (p: Row | Row[], o: { onConflict: string; ignoreDuplicates?: boolean }) => (
-      (op = "upsert"), (patch = p), (conflictCols = o.ignoreDuplicates ? o.onConflict.split(",") : []), b
-    ),
-    eq: (c: string, v: unknown) => (filters.push((r) => r[c] === v), b),
-    neq: (c: string, v: unknown) => (filters.push((r) => r[c] !== v), b),
-    is: (c: string, v: unknown) => (filters.push((r) => (r[c] ?? null) === v), b),
-    in: (c: string, vs: unknown[]) => (filters.push((r) => vs.includes(r[c])), b),
-    ilike: (c: string, v: string) => (
-      filters.push((r) => String(r[c] ?? "").toLowerCase() === v.replace(/\\([\\%_*])/g, "$1").toLowerCase()), b
-    ),
-    maybeSingle: async () => ({ data: (await run())[0] ?? null, error: null }),
-    single: async () => ({ data: (await run())[0] ?? null, error: null }),
-    then: (res: (v: unknown) => unknown, rej: (e: unknown) => unknown) =>
-      run().then((data) => ({ data, error: null })).then(res, rej),
-  };
-  return b;
-}
-
-vi.mock("@/lib/supabase/server", () => ({
-  supabaseAdmin: () => ({ from: (table: string) => query(table) }),
-}));
+vi.mock("@/lib/supabase/server", async () => {
+  const { fakeFrom } = await import("./result-db.fake");
+  return { supabaseAdmin: () => ({ from: fakeFrom(h) }) };
+});
 vi.mock("@/lib/stripe/client", () => ({
   getStripe: () => ({
     paymentIntents: { retrieve: async (id: string) => ({ id, status: h.piStatus }) },
@@ -163,6 +104,7 @@ beforeEach(() => {
   h.writes = [];
   h.failCustomers = false;
   h.failSleepers = false;
+  h.failInsert = new Set();
   h.atSleeperWrite = null;
   h.piStatus = "requires_capture";
   h.incrementCouponUsage.mockResolvedValue(true);
@@ -700,5 +642,54 @@ describe("POST /api/results/[id]/accept — Pillow for becomes who the pillow is
     expect(count("inventory_transactions")).toBe(2);
     expect(result()).toMatchObject({ status: "captured", order_id: "orders-1" });
     expect(answered()).toHaveLength(0);
+  });
+});
+
+describe("POST /api/results/[id]/accept — money taken, Result not settled (PRD results-vs-orders slice 08)", () => {
+  it("the Order insert fails after the capture: the Result stays accepted with no Order, never back to assigned", async () => {
+    const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
+    h.failInsert.add("orders");
+    const res = await accept();
+    expect(res.status).toBe(500);
+    expect(h.captureHold).toHaveBeenCalledOnce();
+    expect(count("orders")).toBe(0);
+    expect(result()).toMatchObject({ status: "accepted", order_id: null });
+    expect(result().status).not.toBe("assigned");
+    quiet.mockRestore();
+  });
+
+  it("the Order's lines fail after the capture: the Order is rolled back and the Result stays accepted", async () => {
+    h.failInsert.add("order_items");
+    const res = await accept();
+    expect(res.status).toBe(500);
+    expect(h.captureHold).toHaveBeenCalledOnce();
+    expect(count("orders")).toBe(0);
+    expect(result()).toMatchObject({ status: "accepted", order_id: null });
+  });
+
+  it("the intent was already captured and the Order insert fails: the Result stays accepted", async () => {
+    h.piStatus = "succeeded";
+    h.failInsert.add("orders");
+    expect((await accept()).status).toBe(500);
+    expect(h.captureHold).not.toHaveBeenCalled();
+    expect(result()).toMatchObject({ status: "accepted", order_id: null });
+  });
+
+  it("the capture itself fails: the Result is handed back as assigned, as before", async () => {
+    h.captureHold.mockRejectedValueOnce(new Error("card_declined"));
+    expect((await accept()).status).toBe(502);
+    expect(count("orders")).toBe(0);
+    expect(result()).toMatchObject({ status: "assigned", order_id: null });
+  });
+
+  it("a Paired build whose Order insert fails after the capture keeps both members accepted", async () => {
+    const BOLSTER = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+    h.db.mp_config_responses = [
+      assignedRow({ paired_build_id: ID }),
+      assignedRow({ id: BOLSTER, product_type: "bolster", assigned_length: "medium", authorized_amount: 120, paired_build_id: ID }),
+    ];
+    h.failInsert.add("orders");
+    expect((await accept()).status).toBe(500);
+    expect(h.db.mp_config_responses.map((r) => r.status)).toEqual(["accepted", "accepted"]);
   });
 });
