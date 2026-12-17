@@ -54,7 +54,8 @@ describe("Staff orders guide", () => {
     expect(words).toContain("No tracking number is asked for and no email is sent");
     expect(words).toContain("A Self-collect order never shows Mark as shipped");
     expect(words).not.toContain("mark it delivered from the Order page");
-    expect(words).toContain("delivered at payment, whatever the stock count says");
+    expect(words).toContain("a Self-collect customisation that is not a pre-order is delivered at payment.");
+    expect(words).not.toContain("whatever the stock count says");
     expect(words).toContain("A Self-collect pre-order waits: press Mark as collected when the customer takes it");
     expect(words).not.toContain("built from stock");
     expect(words).not.toContain("the build was in stock");

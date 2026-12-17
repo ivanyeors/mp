@@ -209,7 +209,7 @@ export function staffOrdersGuideSections(): DocSection[] {
             "Choose how they get it. Self-collect is chosen for you: they take it at the counter, with no address and no shipping charge. Ship to an address asks for the address and a shipping option, and the total adds the shipping.",
             "Press Pay. The order is made from the customisation at its Costings price, the payment link is emailed to the customer, and a QR code opens on your screen.",
             "The customer scans the QR with their phone camera and pays on Stripe's page. Their phone then shows that the payment is confirmed, the order, and that the receipt and invoice were emailed.",
-            "Your screen changes to Paid by itself. Paid. Hand over the pillow. means the order is already delivered: a Self-collect customisation that is not a pre-order is delivered at payment, whatever the stock count says. Paid. We'll tell the customer when it's ready to collect. means it is a pre-order: press Mark as collected on the Order page when they collect it. Paid. This order will be shipped. means it goes to normal fulfilment.",
+            "Your screen changes to Paid by itself. Paid. Hand over the pillow. means the order is already delivered: a Self-collect customisation that is not a pre-order is delivered at payment. Paid. We'll tell the customer when it's ready to collect. means it is a pre-order: press Mark as collected on the Order page when they collect it. Paid. This order will be shipped. means it goes to normal fulfilment.",
             "Open order takes you to the order's page, where the payment link card and Mark as paid are, as on any order made here.",
           ],
         },

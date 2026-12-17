@@ -33,14 +33,17 @@ const { default: OrderDetailPage } = await import("../order-detail-client");
 
 let answers: Record<string, unknown> = {};
 let calls: string[] = [];
+let offline = false;
 beforeEach(() => {
   answers = {};
   calls = [];
+  offline = false;
   vi.stubGlobal(
     "fetch",
     vi.fn((url: string) => {
       const path = String(url);
       calls.push(path);
+      if (offline && path.endsWith("/collect")) return Promise.reject(new TypeError("Failed to fetch"));
       const key = Object.keys(answers).find((k) => path.endsWith(k));
       if (!key) return new Promise(() => {});
       return Promise.resolve({ ok: true, status: 200, json: async () => answers[key] });
@@ -192,5 +195,21 @@ describe("Order page: Fulfillment card on a Self-collect Order", () => {
     expect(calls.some((c) => c.endsWith("/api/shop/orders/o1/collect"))).toBe(true);
     expect(buttons()).not.toContain("Mark as collected");
     expect(host.textContent).toContain("Collected by the customer at Mpillow Studio Tai Seng.");
+  });
+
+  it("shows an error in the dialog, and keeps the Order open, when the phone is offline", async () => {
+    await mount(paidSelfCollect);
+    offline = true;
+    const open = [...host.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Mark as collected")!;
+    await act(async () => open.click());
+    const dialog = document.querySelector("[role=dialog]")!;
+    const confirm = [...dialog.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Confirm collected")!;
+    await act(async () => confirm.click());
+    await act(async () => {});
+
+    expect(calls.some((c) => c.endsWith("/api/shop/orders/o1/collect"))).toBe(true);
+    const alert = document.querySelector("[role=dialog] [role=alert]");
+    expect(alert?.textContent).toContain("Could not reach the server");
+    expect((confirm as HTMLButtonElement).disabled).toBe(false);
   });
 });

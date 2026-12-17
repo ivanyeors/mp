@@ -2,7 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { sendShippingEmail } from "@/lib/email";
 import { whyStatusChangeRefused } from "@/lib/staff-orders/result-status-guard";
 import { collectLocationOf, isSelfCollectAddress } from "@/lib/shipping/self-collect";
-import { deductStockWhenSold } from "./order-stock";
+import { deductOrderStockOrFlag, deductStockWhenSold } from "./order-stock";
 import { COLLECTABLE_ORDER_STATUSES } from "./fulfilment-action";
 import { isUnpaidOrderStatus } from "./sold-status";
 
@@ -88,11 +88,6 @@ export async function markOrderCollected(admin: SupabaseClient, orderId: string)
   if (!status || !COLLECTABLE_ORDER_STATUSES.includes(status)) {
     return { ok: false, status: 409, error: `This order is ${status ?? "unknown"}, so it can't be marked as collected.` };
   }
-  const refused = await whyStatusChangeRefused(admin, orderId, status, "delivered").catch((err: unknown) =>
-    err instanceof Error ? err.message : "Could not check the order's customisation",
-  );
-  if (refused) return { ok: false, status: 409, error: refused };
-
   const now = new Date().toISOString();
   const { data: claimed, error } = await admin
     .from("orders")
@@ -104,15 +99,20 @@ export async function markOrderCollected(admin: SupabaseClient, orderId: string)
   const row = claimed?.[0] as Record<string, unknown> | undefined;
   if (!row) return { ok: false, status: 409, error: "This order was already marked as collected." };
 
-  await deductStockWhenSold(admin, orderId, status, "delivered");
+  await deductOrderStockOrFlag(admin, orderId);
 
   const location = collectLocationOf(before.shipping_address);
-  await admin.from("order_timeline").insert({
+  const { error: timelineError } = await admin.from("order_timeline").insert({
     order_id: orderId,
     event_type: "order_collected",
     message: `Collected by the customer at ${location?.name ?? "the studio"}.`,
     metadata: { delivered_at: now, collect_location_id: location?.id ?? null },
   });
+  if (timelineError) {
+    console.error(`[fulfilment] Could not note the collection on ${orderId}:`, timelineError.message);
+    await admin.from("orders").update({ needs_attention: true }).eq("id", orderId);
+    return { ok: true, row: { ...row, needs_attention: true } };
+  }
 
   return { ok: true, row };
 }

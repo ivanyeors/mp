@@ -385,7 +385,11 @@ export default function OrderDetailPage({
         setCollecting(true);
         setCollectError(null);
         try {
-            const res = await fetch(`/api/shop/orders/${orderId}/collect`, { method: "POST" });
+            const res = await fetch(`/api/shop/orders/${orderId}/collect`, { method: "POST" }).catch(() => null);
+            if (!res) {
+                setCollectError("Could not reach the server. Check the connection and try again.");
+                return;
+            }
             if (!res.ok) {
                 const body = await res.json().catch(() => null);
                 setCollectError(typeof body?.error === "string" ? body.error : "Could not mark this order as collected.");

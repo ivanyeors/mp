@@ -1,7 +1,7 @@
 import { isUnpaidOrderStatus } from "./sold-status";
 import { isSelfCollectAddress } from "@/lib/shipping/self-collect";
 
-export const COLLECTABLE_ORDER_STATUSES: readonly string[] = ["confirmed", "processing", "shipped"];
+export const COLLECTABLE_ORDER_STATUSES: readonly string[] = ["confirmed", "processing", "shipped", "partially_refunded"];
 
 export type FulfilmentAction = "collect" | "ship" | "await_payment" | null;
 

@@ -1,17 +1,21 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { fakeSupabaseAdmin, type FakeDb } from "@/lib/supabase/__tests__/fake-admin";
 
-const deductStockWhenSold = vi.fn<(...args: unknown[]) => Promise<null>>(async () => null);
 const sendShippingEmail = vi.fn<(...args: unknown[]) => Promise<void>>(async () => {});
 const sendEmail = vi.fn<(...args: unknown[]) => Promise<void>>(async () => {});
-vi.mock("@/lib/ecommerce/order-stock", () => ({ deductStockWhenSold }));
 vi.mock("@/lib/email", () => ({ sendShippingEmail, sendEmail }));
+vi.mock("@/lib/supabase/server", async () => {
+  const f = await import("@/app/api/results/__tests__/paired-build.fakes");
+  return { supabaseAdmin: () => f.fakeAdmin };
+});
 
+const f = await import("@/app/api/results/__tests__/paired-build.fakes");
 const { markOrderCollected } = await import("../fulfilment");
 const { fulfilmentAction } = await import("../fulfilment-action");
 
+const admin = f.fakeAdmin as unknown as SupabaseClient;
 const ORDER = "00000000-0000-4000-8000-00000c011001";
+const VARIANT = "00000000-0000-4000-8000-00000c01b001";
 const STUDIO = { id: "00000000-0000-4000-8000-00000c01a001", name: "Mpillow Studio Tai Seng" };
 const SELF_COLLECT = {
   recipient: "Mei Tan",
@@ -22,122 +26,169 @@ const SELF_COLLECT = {
   collect_location: STUDIO,
 };
 const COURIER = { recipient: "Mei Tan", line1: "5 Fernbrook Road", city: "Singapore", postal_code: "534999", country: "SG" };
+const TAKEN_AT = "2026-12-17T03:00:00.000Z";
 
-const seed = (status: string, shipping_address: unknown = SELF_COLLECT): FakeDb => ({
-  orders: [{ id: ORDER, status, shipping_address, delivered_at: null }],
-  order_items: [{ id: "line-1", order_id: ORDER, customization_snapshot: null }],
-  order_timeline: [],
-});
-const run = (db: FakeDb) => markOrderCollected(fakeSupabaseAdmin(db) as unknown as SupabaseClient, ORDER);
+function seed(status: string, opts: { address?: unknown; deductedAt?: string | null } = {}) {
+  f.resetDb({
+    orders: [
+      {
+        id: ORDER,
+        status,
+        shipping_address: opts.address ?? SELF_COLLECT,
+        delivered_at: null,
+        needs_attention: false,
+        inventory_deducted_at: opts.deductedAt === undefined ? TAKEN_AT : opts.deductedAt,
+      },
+    ],
+    order_items: [{ id: "line-1", order_id: ORDER, kind: "goods", variant_id: VARIANT, quantity: 2, customization_snapshot: null }],
+    product_variants: [{ id: VARIANT, pillow_product_id: null, item_id: 900, track_inventory: true, stock_quantity: 0, option1: null }],
+  });
+}
+const order = () => f.row("orders", ORDER)!;
+const timeline = () => f.rows("order_timeline");
+const sales = () => f.rows("inventory_transactions").filter((t) => t.reason === "sale");
+const run = () => markOrderCollected(admin, ORDER);
 
 beforeEach(() => {
-  deductStockWhenSold.mockClear();
   sendShippingEmail.mockClear();
   sendEmail.mockClear();
 });
 
 describe("which fulfilment button an Order shows", () => {
   it("shows Mark as collected, not Mark as shipped, on a paid Self-collect Order", () => {
-    for (const status of ["confirmed", "processing", "shipped"]) {
+    for (const status of ["confirmed", "processing", "shipped", "partially_refunded"]) {
       expect(fulfilmentAction({ status, shipping_address: SELF_COLLECT })).toBe("collect");
     }
   });
 
   it("shows Mark as shipped, not Mark as collected, on a paid courier Order", () => {
-    expect(fulfilmentAction({ status: "confirmed", shipping_address: COURIER })).toBe("ship");
-    expect(fulfilmentAction({ status: "processing", shipping_address: COURIER })).toBe("ship");
+    for (const status of ["confirmed", "processing", "partially_refunded"]) {
+      expect(fulfilmentAction({ status, shipping_address: COURIER })).toBe("ship");
+    }
   });
 
-  it("shows no collected button on an unpaid, delivered or cancelled Order", () => {
+  it("shows no collected button on an unpaid, delivered, cancelled, refunded or disputed Order", () => {
     for (const address of [SELF_COLLECT, COURIER]) {
       expect(fulfilmentAction({ status: "pending", shipping_address: address })).toBe("await_payment");
       expect(fulfilmentAction({ status: "payment_failed", shipping_address: address })).toBe("await_payment");
     }
-    expect(fulfilmentAction({ status: "delivered", shipping_address: SELF_COLLECT })).toBeNull();
-    expect(fulfilmentAction({ status: "cancelled", shipping_address: SELF_COLLECT })).toBeNull();
-    expect(fulfilmentAction({ status: "delivered", shipping_address: COURIER })).not.toBe("collect");
-    expect(fulfilmentAction({ status: "cancelled", shipping_address: COURIER })).not.toBe("collect");
+    for (const status of ["delivered", "cancelled", "refunded", "disputed"]) {
+      expect(fulfilmentAction({ status, shipping_address: SELF_COLLECT })).toBeNull();
+      expect(fulfilmentAction({ status, shipping_address: COURIER })).not.toBe("collect");
+    }
   });
 });
 
 describe("markOrderCollected", () => {
-  it("delivers a paid Self-collect Order now, takes its stock, writes one order_collected event and sends no email", async () => {
-    const db = seed("confirmed");
+  it("delivers a paid Self-collect Order now, writes one order_collected event and sends no email", async () => {
+    seed("confirmed");
     const t0 = Date.now();
-    const res = await run(db);
+    const res = await run();
 
     expect(res.ok).toBe(true);
-    expect(db.orders[0].status).toBe("delivered");
-    const deliveredAt = Date.parse(String(db.orders[0].delivered_at));
+    expect(order().status).toBe("delivered");
+    const deliveredAt = Date.parse(String(order().delivered_at));
     expect(deliveredAt).toBeGreaterThanOrEqual(t0 - 1);
     expect(deliveredAt).toBeLessThanOrEqual(Date.now() + 1);
-    expect(db.order_timeline).toHaveLength(1);
-    expect(db.order_timeline[0]).toMatchObject({
-      order_id: ORDER,
-      event_type: "order_collected",
-      message: "Collected by the customer at Mpillow Studio Tai Seng.",
-    });
-    expect(deductStockWhenSold).toHaveBeenCalledWith(expect.anything(), ORDER, "confirmed", "delivered");
+    expect(timeline()).toEqual([
+      expect.objectContaining({
+        order_id: ORDER,
+        event_type: "order_collected",
+        message: "Collected by the customer at Mpillow Studio Tai Seng.",
+      }),
+    ]);
+    expect(order().needs_attention).toBe(false);
     expect(sendShippingEmail).not.toHaveBeenCalled();
     expect(sendEmail).not.toHaveBeenCalled();
   });
 
-  it("refuses a second tap and writes nothing", async () => {
-    const db = seed("confirmed");
-    await run(db);
-    const deliveredAt = db.orders[0].delivered_at;
-    deductStockWhenSold.mockClear();
+  it("collects a partially refunded Self-collect Order", async () => {
+    seed("partially_refunded");
+    const res = await run();
+    expect(res.ok).toBe(true);
+    expect(order().status).toBe("delivered");
+    expect(timeline()).toHaveLength(1);
+  });
 
-    const again = await run(db);
+  it("takes the stock when it was not taken at payment", async () => {
+    seed("confirmed", { deductedAt: null });
+    expect((await run()).ok).toBe(true);
+    expect(sales()).toEqual([
+      expect.objectContaining({ item_id: 900, quantity_signed: -2, metadata: { order_id: ORDER } }),
+    ]);
+    expect(order().inventory_deducted_at).toBeTruthy();
+  });
+
+  it("takes no stock a second time when it was taken at payment", async () => {
+    seed("confirmed");
+    expect((await run()).ok).toBe(true);
+    expect(sales()).toEqual([]);
+    expect(order().inventory_deducted_at).toBe(TAKEN_AT);
+  });
+
+  it("flags the Order for attention when the timeline event cannot be written", async () => {
+    seed("confirmed");
+    f.db.faults.push({ table: "order_timeline", op: "insert", error: { code: "XX000", message: "connection reset" } });
+    const errorLog = vi.spyOn(console, "error").mockImplementation(() => {});
+    const res = await run();
+    errorLog.mockRestore();
+
+    expect(res.ok).toBe(true);
+    expect(order().status).toBe("delivered");
+    expect(order().needs_attention).toBe(true);
+    expect(timeline()).toEqual([]);
+  });
+
+  it("refuses a second tap and writes nothing", async () => {
+    seed("confirmed", { deductedAt: null });
+    await run();
+    const deliveredAt = order().delivered_at;
+
+    const again = await run();
     expect(again).toMatchObject({ ok: false, status: 409 });
-    expect(db.orders[0].delivered_at).toBe(deliveredAt);
-    expect(db.order_timeline).toHaveLength(1);
-    expect(deductStockWhenSold).not.toHaveBeenCalled();
+    expect(order().delivered_at).toBe(deliveredAt);
+    expect(timeline()).toHaveLength(1);
+    expect(sales()).toHaveLength(1);
   });
 
   it("writes nothing when another tap delivered the Order between the read and the update", async () => {
-    const db = seed("confirmed");
-    const admin = fakeSupabaseAdmin(db);
+    seed("confirmed", { deductedAt: null });
     const racing = {
       from(table: string) {
-        const q = admin.from(table);
-        if (table !== "orders") return q;
-        const update = q.update;
-        q.update = (patch: Record<string, unknown>) => {
-          db.orders[0].status = "delivered";
-          return update(patch);
-        };
-        return q;
+        if (table === "orders" && order().status === "confirmed" && f.db.log.some((l) => l.table === "orders")) {
+          order().status = "delivered";
+        }
+        return f.fakeAdmin.from(table);
       },
     };
     const res = await markOrderCollected(racing as unknown as SupabaseClient, ORDER);
     expect(res).toMatchObject({ ok: false, status: 409 });
-    expect(db.order_timeline).toHaveLength(0);
-    expect(deductStockWhenSold).not.toHaveBeenCalled();
+    expect(timeline()).toHaveLength(0);
+    expect(sales()).toHaveLength(0);
   });
 
   it("refuses a courier Order", async () => {
-    const db = seed("confirmed", COURIER);
-    const res = await run(db);
+    seed("confirmed", { address: COURIER });
+    const res = await run();
     expect(res).toMatchObject({ ok: false, status: 409 });
     expect(!res.ok && res.error).toMatch(/Mark as shipped/);
-    expect(db.orders[0]).toMatchObject({ status: "confirmed", delivered_at: null });
-    expect(db.order_timeline).toHaveLength(0);
+    expect(order()).toMatchObject({ status: "confirmed", delivered_at: null });
+    expect(timeline()).toHaveLength(0);
   });
 
-  for (const status of ["pending", "payment_failed", "cancelled", "delivered"]) {
+  for (const status of ["pending", "payment_failed", "cancelled", "delivered", "refunded", "disputed"]) {
     it(`refuses a Self-collect Order that is ${status}`, async () => {
-      const db = seed(status);
-      const res = await run(db);
+      seed(status, { deductedAt: null });
+      const res = await run();
       expect(res).toMatchObject({ ok: false, status: 409 });
-      expect(db.orders[0]).toMatchObject({ status, delivered_at: null });
-      expect(db.order_timeline).toHaveLength(0);
-      expect(deductStockWhenSold).not.toHaveBeenCalled();
+      expect(order()).toMatchObject({ status, delivered_at: null });
+      expect(timeline()).toHaveLength(0);
+      expect(sales()).toHaveLength(0);
     });
   }
 
   it("answers 404 for an Order that does not exist", async () => {
-    const res = await run({ orders: [], order_timeline: [] });
-    expect(res).toMatchObject({ ok: false, status: 404 });
+    f.resetDb({ orders: [] });
+    expect(await run()).toMatchObject({ ok: false, status: 404 });
   });
 });
