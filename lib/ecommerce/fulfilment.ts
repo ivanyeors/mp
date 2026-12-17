@@ -3,7 +3,7 @@ import { sendShippingEmail } from "@/lib/email";
 import { whyStatusChangeRefused } from "@/lib/staff-orders/result-status-guard";
 import { collectLocationOf, isSelfCollectAddress } from "@/lib/shipping/self-collect";
 import { deductOrderStockOrFlag, deductStockWhenSold } from "./order-stock";
-import { COLLECTABLE_ORDER_STATUSES } from "./fulfilment-action";
+import { COLLECTABLE_ORDER_STATUSES, PARTIALLY_REFUNDED, isCollectable } from "./fulfilment-action";
 import { isUnpaidOrderStatus } from "./sold-status";
 
 export interface MarkShippedInput {
@@ -72,7 +72,7 @@ export async function markOrderShipped(
 export async function markOrderCollected(admin: SupabaseClient, orderId: string): Promise<FulfilmentResult> {
   const { data: before, error: readError } = await admin
     .from("orders")
-    .select("status, shipping_address")
+    .select("status, shipping_address, delivered_at")
     .eq("id", orderId)
     .maybeSingle();
   if (readError) return { ok: false, status: 500, error: readError.message };
@@ -85,16 +85,16 @@ export async function markOrderCollected(admin: SupabaseClient, orderId: string)
   if (isUnpaidOrderStatus(status)) {
     return { ok: false, status: 409, error: "This order is not paid yet. It can be marked as collected once it is paid." };
   }
-  if (!status || !COLLECTABLE_ORDER_STATUSES.includes(status)) {
-    return { ok: false, status: 409, error: `This order is ${status ?? "unknown"}, so it can't be marked as collected.` };
+  if (!isCollectable({ status, delivered_at: before.delivered_at as string | null })) {
+    const why = status === PARTIALLY_REFUNDED ? "already delivered" : (status ?? "unknown");
+    return { ok: false, status: 409, error: `This order is ${why}, so it can't be marked as collected.` };
   }
   const now = new Date().toISOString();
-  const { data: claimed, error } = await admin
-    .from("orders")
-    .update({ status: "delivered", delivered_at: now })
-    .eq("id", orderId)
-    .in("status", COLLECTABLE_ORDER_STATUSES as string[])
-    .select("*");
+  const claim = admin.from("orders").update({ status: "delivered", delivered_at: now }).eq("id", orderId);
+  const { data: claimed, error } = await (status === PARTIALLY_REFUNDED
+    ? claim.eq("status", PARTIALLY_REFUNDED).is("delivered_at", null)
+    : claim.in("status", COLLECTABLE_ORDER_STATUSES as string[])
+  ).select("*");
   if (error) return { ok: false, status: 500, error: error.message };
   const row = claimed?.[0] as Record<string, unknown> | undefined;
   if (!row) return { ok: false, status: 409, error: "This order was already marked as collected." };
