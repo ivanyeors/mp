@@ -45,18 +45,19 @@ export async function saveAiWritingSettings(admin: SupabaseClient, s: AiWritingS
 }
 
 export const CHAT_AI_READ_FAILED = "Couldn't read the website chat AI settings. Try again.";
+export const CHAT_AI_NOTHING_SAVED = "Couldn't save the website chat AI settings. Nothing was changed.";
 export const CHAT_AI_TESTERS_SAVE_FAILED =
-  "Couldn't save the testing emails, so AI replies to new website chats are now off. Try saving again.";
-export const CHAT_AI_SWITCH_ON_FAILED = "Saved, but couldn't switch AI replies to new website chats on. Try saving again.";
+  "Couldn't save the testing emails, so AI replies to new website chats are off for now. Save again to finish.";
+export const CHAT_AI_SWITCH_ON_FAILED = "Couldn't switch AI replies to new website chats on, so they are off for now. Save again to finish.";
 
 export type ChatAiSettingsRead =
   | { ok: true; settings: ChatAiSettings }
   | { ok: false; error: string; settings: ChatAiSettings };
 
 async function readTesters(admin: SupabaseClient): Promise<string[]> {
-  const { data, error } = await admin.from(CHAT_AI_TESTERS_TABLE).select("email");
+  const { data, error } = await admin.from(CHAT_AI_TESTERS_TABLE).select("emails").maybeSingle();
   if (error) throw new Error(error.message);
-  return ((data ?? []) as { email: string }[]).map((r) => r.email);
+  return ((data as { emails: string[] } | null)?.emails ?? []).slice();
 }
 
 export async function readChatAiSettings(admin?: SupabaseClient): Promise<ChatAiSettingsRead> {
@@ -83,29 +84,24 @@ async function upsertChatAiRows(admin: SupabaseClient, s: Omit<ChatAiSettings, "
   return !error;
 }
 
-async function replaceTesters(admin: SupabaseClient, emails: readonly string[]): Promise<void> {
-  const current = await readTesters(admin);
-  if (emails.length) {
-    const { error } = await admin.from(CHAT_AI_TESTERS_TABLE).upsert(emails.map((email) => ({ email })), { onConflict: "email" });
-    if (error) throw new Error(error.message);
-  }
-  const removed = current.filter((e) => !emails.includes(e));
-  if (removed.length) {
-    const { error } = await admin.from(CHAT_AI_TESTERS_TABLE).delete().in("email", removed);
-    if (error) throw new Error(error.message);
-  }
+async function writeTesters(admin: SupabaseClient, emails: readonly string[]): Promise<boolean> {
+  const { error } = await admin
+    .from(CHAT_AI_TESTERS_TABLE)
+    .upsert({ id: true, emails: [...emails], updated_at: new Date().toISOString() }, { onConflict: "id" });
+  if (error) console.error("[chat-ai] testing emails write failed:", error.message);
+  return !error;
 }
 
-export async function saveChatAiSettings(admin: SupabaseClient, s: ChatAiSettings): Promise<void> {
+export type ChatAiSaveResult =
+  | { ok: true }
+  | { ok: false; error: string; wrote: "nothing" | "switch_off" | "switch_off_and_list" };
+
+export async function saveChatAiSettings(admin: SupabaseClient, s: ChatAiSettings): Promise<ChatAiSaveResult> {
   const { testEmails, ...rest } = s;
-  if (!(await upsertChatAiRows(admin, { ...rest, enabled: false }))) {
-    throw new Error("Could not save the website chat AI settings. Nothing was changed.");
+  if (!(await upsertChatAiRows(admin, { ...rest, enabled: false }))) return { ok: false, error: CHAT_AI_NOTHING_SAVED, wrote: "nothing" };
+  if (!(await writeTesters(admin, testEmails))) return { ok: false, error: CHAT_AI_TESTERS_SAVE_FAILED, wrote: "switch_off" };
+  if (rest.enabled && !(await upsertChatAiRows(admin, rest))) {
+    return { ok: false, error: CHAT_AI_SWITCH_ON_FAILED, wrote: "switch_off_and_list" };
   }
-  try {
-    await replaceTesters(admin, testEmails);
-  } catch (e) {
-    console.error("[chat-ai] testing emails write failed:", e instanceof Error ? e.message : e);
-    throw new Error(CHAT_AI_TESTERS_SAVE_FAILED);
-  }
-  if (rest.enabled && !(await upsertChatAiRows(admin, rest))) throw new Error(CHAT_AI_SWITCH_ON_FAILED);
+  return { ok: true };
 }

@@ -7,6 +7,7 @@ import {
   CHAT_AI_SETTING_KEYS,
   ChatAiSettingsSchema,
   chatAiSettingsFromRows,
+  chatAiAuditView,
   chatAiSettingsToRows,
   type ChatAiSettings,
 } from "@/lib/ai/chat-settings";
@@ -117,6 +118,19 @@ describe("ChatAiSettingsSchema", () => {
     expect(fieldOf({ ...ok, attemptsPerDay: 5001 })).toBe("attemptsPerDay");
     expect(fieldOf({ ...ok, testEmails: ["owner@example"] })).toBe("testEmails.0");
     expect(fieldOf({ ...ok, testEmails: ["a@example.com", "not an email"] })).toBe("testEmails.1");
+  });
+
+  it("refuses an email over 320 characters, as the table would", () => {
+    const long = `${"a".repeat(309)}@example.com`;
+    expect(long).toHaveLength(321);
+    expect(fieldOf({ ...ok, testEmails: [long] })).toBe("testEmails.0");
+    expect(ChatAiSettingsSchema.safeParse({ ...ok, testEmails: [long.slice(1)] }).success).toBe(true);
+  });
+
+  it("audits how many testing emails there are, never which", () => {
+    const view = chatAiAuditView({ ...ok, testEmails: ["a@example.com", "b@example.com"] });
+    expect(view).toEqual({ ...CHAT_AI_DEFAULTS, testEmails: undefined, testEmailCount: 2 });
+    expect(JSON.stringify(view)).not.toContain("@");
   });
 
   it("refuses more than 20 test emails", () => {

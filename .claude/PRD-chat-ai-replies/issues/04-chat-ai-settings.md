@@ -22,7 +22,7 @@ team until slice 06.
 |---|---|---|---|
 | `enabled` | `support_chat_ai_enabled` | `false` | — |
 | `sharePercent` | `support_chat_ai_share` | `0` | 0–100, integer |
-| `testEmails` | table `support_chat_ai_testers` (server-only, see below) | `[]` | up to 20 addresses, one per line, stored lowercased |
+| `testEmails` | table `support_chat_ai_testers`, one row (server-only, see below) | `[]` | up to 20 addresses of at most 320 characters, one per line, stored trimmed and lowercased |
 | `repliesPerChat` | `support_chat_ai_replies_per_chat` | `20` | 1–50 |
 | `attemptsPerDay` | `support_chat_ai_attempts_per_day` | `300` | 1–5000 |
 | `attemptsPerEmailPerDay` | `support_chat_ai_attempts_per_email` | `40` | 1–500 |
@@ -30,16 +30,21 @@ team until slice 06.
 The other five fields are `site_settings` keys. The testing emails are people's addresses, and
 `site_settings` is readable by anyone with the public key (`public_read` policy, anon SELECT), so
 they live in their own table with RLS on, no policy and nothing granted to anon or authenticated,
-as `customer_segments` does (migration `20261217170000_support_chat_ai_testers.sql`).
+as `customer_segments` does (migration `20261217170000_support_chat_ai_testers.sql`). The table
+holds the whole list in one row (`emails text[]`), so a save is one upsert and the last save wins
+whole: two overlapping saves can't union their lists. The Audit log (a different permission,
+`audit-log`) records `testEmailCount`, never an address.
 
 - `chatAiSettingsFromRows` / `chatAiSettingsToRows` / `ChatAiSettingsSchema` (zod), defaults on
   any unreadable value, as `aiWritingSettingsFromRows` does.
 - Reader `readChatAiSettings(admin?)` in `lib/ai/settings.ts` beside `readAiWritingSettings`: on a
   read error of either the keys or the testing emails it returns
   `{ ok: false, settings: { ...defaults, enabled: false } }` (fails closed).
-- Saving writes the keys with the switch off, then the testing emails, then the switch on if
-  chosen, so a failure part-way leaves AI replies off, never on for more people than chosen; the
-  route says which part failed.
+- Saving writes the keys with the switch off, then the testing emails (one statement), then the
+  switch on if chosen, so a failure part-way leaves AI replies off, never on for more people than
+  chosen. The save reports what it wrote; the route audits from that (no second read) and answers
+  `aiOff: true`. The panel keeps the owner's form as submitted and shows that AI replies are off
+  for now, so saving again finishes what they asked.
 - No model or effort setting: the chat uses `DEFAULT_AI_MODEL_ID` at effort `low`
   (`ponytail:` comment naming the ceiling: one model; add a setting when `AI_MODELS` has two).
 

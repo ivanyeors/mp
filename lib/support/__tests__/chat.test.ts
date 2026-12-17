@@ -19,7 +19,7 @@ vi.mock("@/lib/supabase/server", () => ({
   supabaseAdmin: () => {
     const admin = fakeSupabaseAdmin(h.db);
     const failing = { select: () => ({ in: async () => ({ data: null, error: { message: "connection reset" } }) }) };
-    const failingTesters = { select: async () => ({ data: null, error: { message: "connection reset" } }) };
+    const failingTesters = { select: () => ({ maybeSingle: async () => ({ data: null, error: { message: "connection reset" } }) }) };
     return {
       ...admin,
       from: (t: string) =>
@@ -149,7 +149,7 @@ describe("the handler a chat starts with", () => {
   const settingsOn = (patch: Partial<ChatAiSettings> = {}) => {
     const s = { ...CHAT_AI_DEFAULTS, enabled: true, testEmails: ["jane@example.com"], ...patch };
     h.db.site_settings = chatAiSettingsToRows(s);
-    h.db.support_chat_ai_testers = s.testEmails.map((email) => ({ email }));
+    h.db.support_chat_ai_testers = [{ id: true, emails: s.testEmails }];
   };
   const teamChatFrom = (email: string, daysAgo: number, handler: "ai" | "team" = "team") => {
     const t = new Date(T0.getTime() - daysAgo * 86_400_000).toISOString();

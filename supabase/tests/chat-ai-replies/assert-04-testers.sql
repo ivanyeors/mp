@@ -25,15 +25,42 @@ begin
   assert (select count(*) from site_settings where key = 'support_chat_ai_test_emails') = 0,
     'no testing emails in site_settings';
 
-  insert into support_chat_ai_testers (email) values ('owner@assertchat04.test');
+  assert not has_function_privilege('anon', 'public.support_chat_ai_testers_valid(text[])', 'execute'), 'anon cannot call the check';
+
+  insert into support_chat_ai_testers (emails) values (array['owner@assertchat04.test', 'tester@assertchat04.test']);
+  insert into support_chat_ai_testers (emails) values (array['new@assertchat04.test'])
+    on conflict (id) do update set emails = excluded.emails;
+  assert (select emails from support_chat_ai_testers) = array['new@assertchat04.test'], 'one upsert replaces the whole list';
+  assert (select count(*) from support_chat_ai_testers) = 1, 'one row';
+
   begin
-    insert into support_chat_ai_testers (email) values ('Owner@AssertChat04.test');
+    insert into support_chat_ai_testers (id, emails) values (false, '{}');
+    raise exception 'a second row was accepted';
+  exception when check_violation then null;
+  end;
+  begin
+    update support_chat_ai_testers set emails = array['Owner@AssertChat04.test'];
     raise exception 'a mixed-case email was accepted';
   exception when check_violation then null;
   end;
   begin
-    insert into support_chat_ai_testers (email) values (' tester@assertchat04.test');
+    update support_chat_ai_testers set emails = array[' tester@assertchat04.test'];
     raise exception 'an untrimmed email was accepted';
+  exception when check_violation then null;
+  end;
+  begin
+    update support_chat_ai_testers set emails = array[null::text];
+    raise exception 'a null email was accepted';
+  exception when check_violation then null;
+  end;
+  begin
+    update support_chat_ai_testers set emails = array[repeat('a', 310) || '@example.com'];
+    raise exception 'an email over 320 characters was accepted';
+  exception when check_violation then null;
+  end;
+  begin
+    update support_chat_ai_testers set emails = (select array_agg('t' || g || '@assertchat04.test') from generate_series(1, 21) g);
+    raise exception '21 emails were accepted';
   exception when check_violation then null;
   end;
 end $$;

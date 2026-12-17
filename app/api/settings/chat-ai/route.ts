@@ -4,7 +4,7 @@ import { requireAdminContext } from "@/lib/auth/admin";
 import { recordAdminAction } from "@/lib/auth/audit";
 import { supabaseAdmin } from "@/lib/supabase/server";
 import { readChatAiSettings, saveChatAiSettings } from "@/lib/ai/settings";
-import { ChatAiSettingsSchema } from "@/lib/ai/chat-settings";
+import { ChatAiSettingsSchema, chatAiAuditView, type ChatAiSettings } from "@/lib/ai/chat-settings";
 
 export const runtime = "nodejs";
 
@@ -25,25 +25,21 @@ export async function PUT(req: Request) {
   const admin = supabaseAdmin();
   const before = await readChatAiSettings(admin);
   if (!before.ok) return NextResponse.json({ error: before.error }, { status: 500 });
-  let saveError: string | null = null;
-  try {
-    await saveChatAiSettings(admin, parsed.data);
-  } catch (err) {
-    saveError = err instanceof Error ? err.message : "Unknown error";
-  }
-  const after = await readChatAiSettings(admin);
-  const stored = after.ok ? after.settings : saveError ? null : parsed.data;
+  const saved = await saveChatAiSettings(admin, parsed.data);
+  if (!saved.ok && saved.wrote === "nothing") return NextResponse.json({ error: saved.error, aiOff: false }, { status: 500 });
+
+  const stored: ChatAiSettings = saved.ok
+    ? parsed.data
+    : { ...parsed.data, enabled: false, testEmails: saved.wrote === "switch_off" ? before.settings.testEmails : parsed.data.testEmails };
   invalidateTag("site-settings");
-  if (stored && (!saveError || JSON.stringify(stored) !== JSON.stringify(before.settings))) {
-    await recordAdminAction({
-      actor: ctx,
-      action: "settings.chat_ai",
-      entityType: "site_setting",
-      entityId: "chat_ai",
-      before: before.settings,
-      after: stored,
-    });
-  }
-  if (saveError) return NextResponse.json({ error: saveError, settings: stored }, { status: 500 });
+  await recordAdminAction({
+    actor: ctx,
+    action: "settings.chat_ai",
+    entityType: "site_setting",
+    entityId: "chat_ai",
+    before: chatAiAuditView(before.settings),
+    after: chatAiAuditView(stored),
+  });
+  if (!saved.ok) return NextResponse.json({ error: saved.error, aiOff: true }, { status: 500 });
   return NextResponse.json({ ok: true, settings: stored });
 }

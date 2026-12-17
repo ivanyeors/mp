@@ -36,12 +36,14 @@ export function ChatAiPanel({
   value,
   onChange,
   configured,
+  aiOff = false,
   saving,
   onSave,
 }: {
   value: ChatAiForm;
   onChange: (next: ChatAiForm) => void;
   configured: boolean;
+  aiOff?: boolean;
   saving: boolean;
   onSave: () => void;
 }) {
@@ -85,6 +87,12 @@ export function ChatAiPanel({
             ? "On. New chats in the share below, and chats from the testing emails, go to the AI."
             : "Off. Every new chat goes to the team, as today."}
         </p>
+        {aiOff && (
+          <p role="alert" className="mt-1.5 flex items-start gap-2 text-xs text-destructive">
+            <CircleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden />
+            The last save didn&apos;t finish, so AI replies are off for now. Save again to finish what is shown here.
+          </p>
+        )}
       </div>
 
       <div className="grid min-w-0 gap-4 sm:grid-cols-2">
@@ -144,6 +152,8 @@ export function ChatAiSection({ configured, initial }: { configured: boolean; in
   const [form, setForm] = useState<ChatAiForm>(chatAiFormFrom("settings" in initial ? initial.settings : CHAT_AI_DEFAULTS));
   const [saving, setSaving] = useState(false);
 
+  const [aiOff, setAiOff] = useState(false);
+
   const save = useCallback(async () => {
     setSaving(true);
     try {
@@ -154,10 +164,11 @@ export function ChatAiSection({ configured, initial }: { configured: boolean; in
       });
       const payload = await res.json().catch(() => null);
       if (!res.ok) {
-        if (payload?.settings) setForm(chatAiFormFrom(payload.settings as ChatAiSettings));
+        if (payload?.aiOff) setAiOff(true);
         throw new Error(payload?.error ?? "Couldn't save the website chat AI settings.");
       }
       setForm(chatAiFormFrom(payload.settings as ChatAiSettings));
+      setAiOff(false);
       toast.success("Website chat AI saved");
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Couldn't save the website chat AI settings.");
@@ -186,7 +197,14 @@ export function ChatAiSection({ configured, initial }: { configured: boolean; in
         {"error" in initial ? (
           <p className="text-xs text-destructive">{initial.error}</p>
         ) : (
-          <ChatAiPanel value={form} onChange={setForm} configured={configured} saving={saving} onSave={() => void save()} />
+          <ChatAiPanel
+            value={form}
+            onChange={setForm}
+            configured={configured}
+            aiOff={aiOff}
+            saving={saving}
+            onSave={() => void save()}
+          />
         )}
       </CollapsibleContent>
     </Collapsible>

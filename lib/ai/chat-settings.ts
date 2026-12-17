@@ -41,7 +41,14 @@ export const CHAT_AI_TESTERS_TABLE = "support_chat_ai_testers";
 // ponytail: one model at Low effort, as AI_MODELS lists one; add a model and effort setting here when it lists two.
 export const CHAT_AI_REQUEST: { model: AiModelId; effort: AiEffort } = { model: DEFAULT_AI_MODEL_ID, effort: "low" };
 
-const emailField = z.string().trim().toLowerCase().pipe(z.email("Enter one email address per line."));
+export const CHAT_AI_TEST_EMAIL_MAX_CHARS = 320;
+
+const emailField = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .max(CHAT_AI_TEST_EMAIL_MAX_CHARS, `An email can be at most ${CHAT_AI_TEST_EMAIL_MAX_CHARS} characters.`)
+  .pipe(z.email("Enter one email address per line."));
 
 export function testEmailsFromText(text: string): string[] {
   return text
@@ -110,3 +117,10 @@ export const ChatAiSettingsSchema = z.object({
   attemptsPerDay: wholeField(CHAT_AI_RANGE.attemptsPerDay),
   attemptsPerEmailPerDay: wholeField(CHAT_AI_RANGE.attemptsPerEmailPerDay),
 });
+
+export type ChatAiAuditView = Omit<ChatAiSettings, "testEmails"> & { testEmailCount: number };
+
+export function chatAiAuditView(s: ChatAiSettings): ChatAiAuditView {
+  const { testEmails, ...rest } = s;
+  return { ...rest, testEmailCount: testEmails.length };
+}
