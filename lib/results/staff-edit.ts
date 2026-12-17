@@ -47,6 +47,7 @@ export type StaffEditResult = {
   discoverySourceOther: string;
   preferences: StaffEditPreference[];
   addonItemIds: number[];
+  addonQuantities: Record<number, number>;
   shippingMethodSlug: string | null;
   shippingAddress: Record<string, unknown> | null;
   placements: PillowPlacementRow[];
@@ -114,6 +115,7 @@ export async function loadStaffEditResult(
       .filter((l) => l.category === "cover" || l.category === "case")
       .map((l) => ({ item_id: l.item_id, category: l.category as "cover" | "case" })),
     addonItemIds: addonLines.map((l) => l.item_id),
+    addonQuantities: Object.fromEntries(addonLines.map((l) => [l.item_id, l.quantity])),
     shippingMethodSlug: row.shipping_method ?? null,
     shippingAddress: (row.shipping_address ?? null) as Record<string, unknown> | null,
     placements: (placements ?? []) as PillowPlacementRow[],

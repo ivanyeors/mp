@@ -5,13 +5,12 @@ import { lookupPlacementKinds } from "@/lib/bom-sanitizer";
 import { preferenceCategoryAllowed } from "@/lib/configurator/preference-policy";
 import { loadAssignedBuild } from "@/lib/results/assigned-build";
 import { decideFillingAssign } from "@/lib/results/filling-assign";
+import { addonCategoryAllowed } from "@/lib/results/addons";
 import { AddonLineSchema, PreferenceLineSchema } from "@/lib/results/finish-schemas";
 import { ShippingAddressInputSchema, resolveShippingAddress } from "@/lib/shipping/self-collect";
 import { staffEditableResult } from "@/lib/results/staff-edit";
 import { quoteResultShipping, resultParcelTypes, sameQuoteDestination } from "@/lib/results/shipping";
 import {
-  isCaseInventoryCategory,
-  isProtectorInventoryCategory,
   itemMatchesPreferenceRole,
 } from "@/lib/shop/customization-inventory";
 import {
@@ -141,7 +140,7 @@ export async function POST(
   }
   for (const line of input.addonLines) {
     const cat = categoryById.get(line.item_id);
-    if (!cat || cat === "filling" || isProtectorInventoryCategory(cat) || isCaseInventoryCategory(cat)) {
+    if (!addonCategoryAllowed(cat, { staff: true })) {
       return NextResponse.json({ error: `Invalid add-on item ${line.item_id}` }, { status: 400 });
     }
   }

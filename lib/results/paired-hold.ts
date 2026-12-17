@@ -9,10 +9,9 @@ import {
 } from "@/lib/pricing/service-lines";
 import { computeTax, resolveTaxRuleForRegion } from "@/lib/ecommerce/tax";
 import {
-  isCaseInventoryCategory,
-  isProtectorInventoryCategory,
   itemMatchesPreferenceRole,
 } from "@/lib/shop/customization-inventory";
+import { addonCategoryAllowed } from "@/lib/results/addons";
 import { loadComposedSellable, type BolsterLength } from "@/lib/results/composed-sellable";
 
 export type CompanionQuote =
@@ -27,6 +26,7 @@ export async function priceCompanionBolster(
     addonLines: ReadonlyArray<{ item_id: number; quantity: number }>;
     measuredByType: "by_user" | "staff";
     country: string;
+    staff: boolean;
   },
 ): Promise<CompanionQuote> {
   const composed = await loadComposedSellable(admin, { productType: "bolster", length: opts.length });
@@ -59,7 +59,7 @@ export async function priceCompanionBolster(
   }
   for (const line of opts.addonLines) {
     const cat = String(itemById.get(line.item_id)?.category ?? "");
-    if (!itemById.has(line.item_id) || cat === "filling" || isProtectorInventoryCategory(cat) || isCaseInventoryCategory(cat)) {
+    if (!addonCategoryAllowed(cat, { staff: opts.staff })) {
       return { ok: false, status: 400, error: `Invalid Mbolster add-on item ${line.item_id}` };
     }
   }

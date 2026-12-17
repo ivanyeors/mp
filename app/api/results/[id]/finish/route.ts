@@ -5,11 +5,10 @@ import { requireResultAccess } from "@/lib/results/access";
 import { ASSIGNED_BUILD_COLUMNS, loadAssignedBuild } from "@/lib/results/assigned-build";
 import { needsCustomerFinish } from "@/lib/results/needs-customer-finish";
 import { quoteResultShipping, resultParcelTypes } from "@/lib/results/shipping";
+import { addonCategoryAllowed, addonLinesAtCustomerFinish } from "@/lib/results/addons";
 import { AddonLineSchema, PreferenceLineSchema } from "@/lib/results/finish-schemas";
 import { ShippingAddressInputSchema, resolveShippingAddress } from "@/lib/shipping/self-collect";
 import {
-  isCaseInventoryCategory,
-  isProtectorInventoryCategory,
   itemMatchesPreferenceRole,
 } from "@/lib/shop/customization-inventory";
 import { preferenceCategoryAllowed } from "@/lib/configurator/preference-policy";
@@ -68,10 +67,12 @@ export async function POST(
     }
   }
 
+  const storedAddonLines = (row.addon_lines ?? []) as Array<{ item_id: number; quantity: number }>;
   const itemIds = [
     ...new Set([
       ...input.preferenceLines.map((l) => l.item_id),
       ...input.addonLines.map((l) => l.item_id),
+      ...storedAddonLines.map((l) => l.item_id),
     ]),
   ];
   const [{ data: items }, { data: shippingRow }] = await Promise.all([
@@ -100,7 +101,7 @@ export async function POST(
   }
   for (const line of input.addonLines) {
     const cat = categoryById.get(line.item_id);
-    if (!cat || cat === "filling" || isProtectorInventoryCategory(cat) || isCaseInventoryCategory(cat)) {
+    if (!addonCategoryAllowed(cat, { staff: false })) {
       return NextResponse.json({ error: `Invalid add-on item ${line.item_id}` }, { status: 400 });
     }
   }
@@ -118,7 +119,7 @@ export async function POST(
       quantity: l.quantity,
       category: l.category,
     })),
-    addon_lines: input.addonLines.map((l) => ({ item_id: l.item_id, quantity: l.quantity })),
+    addon_lines: addonLinesAtCustomerFinish(storedAddonLines, input.addonLines, categoryById),
     shipping_method: shippingRow.slug as string,
     shipping_address: shippingAddress.address,
     shipping_rate: quoted.rate,

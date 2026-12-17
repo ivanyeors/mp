@@ -56,6 +56,7 @@ const draft: HoldCancelDraft = {
     selectedCover: 10,
     selectedCase: 20,
     selectedAddons: [30],
+    addonQuantities: { 30: 3 },
     selectedShippingId: "ship_1",
     holdEmail: "a@b.co",
     holdPhone: "87805311",
@@ -79,6 +80,7 @@ assert.ok(roundTrip);
 assert.equal(roundTrip!.selections.selectedCover, 10);
 assert.equal(roundTrip!.selections.selectedCase, 20);
 assert.deepEqual(roundTrip!.selections.selectedAddons, [30]);
+assert.deepEqual(roundTrip!.selections.addonQuantities, { 30: 3 }, "a spare keeps its quantity through a cancelled hold");
 assert.equal(roundTrip!.selections.notes, "softer near the edge");
 assert.equal(roundTrip!.measurementData?.name, "Ada");
 

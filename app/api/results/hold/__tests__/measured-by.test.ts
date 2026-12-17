@@ -28,7 +28,12 @@ vi.mock("@/lib/supabase/server", () => ({
           ];
         }
         if (table === "items") {
-          return [{ id: 1, category: "cover", name: "Cover" }, { id: 2, category: "case", name: "Case" }];
+          return [
+            { id: 1, category: "cover", name: "Cover" },
+            { id: 2, category: "case", name: "Case" },
+            { id: 3, category: "filling", name: "6D" },
+            { id: 4, category: "pillow_case", name: "Fibrecool" },
+          ];
         }
         if (table !== "mp_config_responses") return [];
         if (op === "insert") {
@@ -244,5 +249,26 @@ describe("POST /api/results/hold — who measured, and the fee it decides", () =
     expect(row.measured_by_type).toBe("by_user");
     expect(row.measured_by_staff_id).toBeNull();
     expect(row.authorized_amount).toBe(200);
+  });
+
+  it("refuses a spare filling or pillow case as an add-on from a guest", async () => {
+    for (const item_id of [3, 4]) {
+      const res = await post({ token: undefined, addonLines: [{ item_id, quantity: 2 }] });
+      expect(res.status).toBe(400);
+      expect((await res.json()).error).toBe(`Invalid add-on item ${item_id}`);
+    }
+    expect(h.rows.size).toBe(0);
+  });
+
+  it("lets Staff add spare fillings and pillow cases as add-ons, with their quantities", async () => {
+    h.adminCtx = { userId: "u1", email: "staff@x.test", memberId: "m1" };
+    h.workingAs = { id: STAFF, name: "Wei" };
+    const addonLines = [
+      { item_id: 3, quantity: 2 },
+      { item_id: 4, quantity: 3 },
+    ];
+    const res = await post({ token: undefined, addonLines });
+    expect(res.status).toBe(200);
+    expect(h.rows.get(ID)!.addon_lines).toEqual(addonLines);
   });
 });
