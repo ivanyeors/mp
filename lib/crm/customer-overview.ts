@@ -60,6 +60,14 @@ export const CUSTOMER_OVERVIEW_COLUMNS = [
   "unengaged",
   "last_purchase_dated_by_fitting",
   "marketing_email_source",
+  "last_dropped_at",
+  "dropped_stopped_at",
+  "dropped_card_step_at",
+  "dropped_saved_not_bought_at",
+  "dropped_declined_at",
+  "dropped_hold_expired_at",
+  "dropped_cancelled_at",
+  "dropped_did_not_pay_at",
 ] as const;
 
 export type CustomerOverviewColumn = (typeof CUSTOMER_OVERVIEW_COLUMNS)[number];
@@ -131,6 +139,14 @@ export interface CustomerOverviewRow {
   unengaged: boolean;
   last_purchase_dated_by_fitting: boolean;
   marketing_email_source: ConsentSource | null;
+  last_dropped_at: string | null;
+  dropped_stopped_at: string | null;
+  dropped_card_step_at: string | null;
+  dropped_saved_not_bought_at: string | null;
+  dropped_declined_at: string | null;
+  dropped_hold_expired_at: string | null;
+  dropped_cancelled_at: string | null;
+  dropped_did_not_pay_at: string | null;
 }
 
 export function emailBounced(row: { marketing_email?: string | null; marketing_email_source?: string | null }): boolean {

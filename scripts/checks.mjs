@@ -38,6 +38,7 @@ const LIVE = new Set([
   "components/sections/landing/home-page-faq.check.ts",
   "components/settings/page-builder/section-tree-fit.check.ts",
   "components/settings/settings-faq.check.ts",
+  "lib/crm/dropped-columns.check.ts",
   "lib/marketing-consent/unsubscribe-route.check.ts",
   "lib/page-faq/page-faq.integration.check.ts",
   "lib/payment-reminders/reminder-columns.check.ts",

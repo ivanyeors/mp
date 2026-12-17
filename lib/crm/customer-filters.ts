@@ -12,6 +12,7 @@ import {
 import { monthsBefore } from "@/lib/crm/months";
 import { escapeLikePattern } from "@/lib/supabase/like-pattern";
 import type { MarketingEmailState } from "@/lib/marketing-consent/state";
+import { DROP_REASON_KINDS, DROP_REASON_KIND_LABEL, type DropReasonKind } from "@/lib/results/drop-reason-kinds";
 
 export const ACCOUNT_FILTERS = ["all", "signed-up", "no-account"] as const;
 export type AccountFilter = (typeof ACCOUNT_FILTERS)[number];
@@ -143,6 +144,38 @@ export const ENGAGEMENT_LABELS: Record<EngagementFilter, string> = {
   unengaged: "Unengaged",
 };
 
+export type DroppedReasonFilter = DropReasonKind | "any";
+export const DROPPED_REASON_FILTERS: readonly DroppedReasonFilter[] = ["any", ...DROP_REASON_KINDS];
+export interface DroppedFilter {
+  reason: DroppedReasonFilter;
+  age: { when: "within" | "over"; days: number } | null;
+}
+export const DROPPED_DAYS_MAX = 730;
+
+const DROPPED_COLUMN: Record<DroppedReasonFilter, string> = {
+  any: "last_dropped_at",
+  stopped: "dropped_stopped_at",
+  card_step: "dropped_card_step_at",
+  saved_not_bought: "dropped_saved_not_bought_at",
+  declined: "dropped_declined_at",
+  hold_expired: "dropped_hold_expired_at",
+  cancelled: "dropped_cancelled_at",
+  did_not_pay: "dropped_did_not_pay_at",
+};
+
+export function droppedParam(v: DroppedFilter): string {
+  const reason = hyphens(v.reason);
+  return v.age ? `${reason}:${v.age.when}:${v.age.days}` : reason;
+}
+
+export function droppedLabel(v: DroppedFilter): string {
+  const reason = v.reason === "any" ? "Customisation: Dropped" : `Customisation: Dropped, ${DROP_REASON_KIND_LABEL[v.reason]}`;
+  if (!v.age) return reason;
+  return v.age.when === "within"
+    ? `${reason}, within ${daysLabel(v.age.days)}`
+    : `${reason}, over ${daysLabel(v.age.days)} ago`;
+}
+
 export const CUSTOMER_SORTS = [
   "newest",
   "oldest",
@@ -182,6 +215,7 @@ export interface CustomerFilters {
   google_review: GoogleReviewFilter;
   shop_review: ShopReviewFilter;
   rating: RatingFilter | null;
+  dropped: DroppedFilter | null;
   sort: CustomerSort;
   page: number;
   limit: number;
@@ -213,6 +247,7 @@ export const DEFAULT_CUSTOMER_FILTERS: CustomerFilters = {
   google_review: "all",
   shop_review: "all",
   rating: null,
+  dropped: null,
   sort: "newest",
   page: 1,
   limit: 20,
@@ -309,6 +344,24 @@ const PARAM_SCHEMAS = {
   google_review: z.enum(GOOGLE_REVIEW_FILTERS),
   shop_review: z.enum(SHOP_REVIEW_FILTERS),
   rating: z.enum(RATING_FILTERS),
+  dropped: z
+    .string()
+    .regex(/^[a-z-]{1,20}(:(within|over):\d{1,3})?$/)
+    .transform((v) => {
+      const [reason, when, days] = v.split(":");
+      return {
+        reason: reason!.replace(/-/g, "_"),
+        age: when ? { when, days: Number(days) } : null,
+      };
+    })
+    .pipe(
+      z.object({
+        reason: z.enum(DROPPED_REASON_FILTERS as [DroppedReasonFilter, ...DroppedReasonFilter[]]),
+        age: z
+          .object({ when: z.enum(["within", "over"]), days: z.number().int().min(1).max(DROPPED_DAYS_MAX) })
+          .nullable(),
+      }),
+    ),
   sort: z.enum(CUSTOMER_SORTS),
   page: z.coerce.number().int().min(1),
   limit: z.coerce
@@ -403,6 +456,7 @@ export function customerFilterParams(
   if (f.google_review !== "all") out.set("google_review", f.google_review);
   if (f.shop_review !== "all") out.set("shop_review", f.shop_review);
   if (f.rating) out.set("rating", f.rating);
+  if (f.dropped) out.set("dropped", droppedParam(f.dropped));
   if (f.sort !== DEFAULT_CUSTOMER_FILTERS.sort) out.set("sort", f.sort);
   if (paging) {
     out.set("page", String(f.page));
@@ -508,6 +562,7 @@ const FILTER_LABELS: {
   google_review: (v) => GOOGLE_REVIEW_LABELS[v as Exclude<GoogleReviewFilter, "all">],
   shop_review: (v) => (v === "yes" ? "Left a shop review" : "No shop review"),
   rating: (v) => RATING_LABELS[v],
+  dropped: (v) => droppedLabel(v),
 };
 
 export function daysLabel(days: number): string {
@@ -626,6 +681,15 @@ export function applyCustomerFilters<Q extends CustomerListQuery>(
   if (filters.rating === "5") q = q.eq("review_rating", 5);
   if (filters.rating === "4-up") q = q.gte("review_rating", 4);
   if (filters.rating === "3-down") q = q.lte("review_rating", 3);
+  if (filters.dropped) {
+    const column = DROPPED_COLUMN[filters.dropped.reason];
+    const age = filters.dropped.age;
+    if (!age) q = q.not(column, "is", null);
+    else {
+      const cutoff = new Date(now.getTime() - age.days * DAY_MS).toISOString();
+      q = age.when === "within" ? q.gte(column, cutoff) : q.lt(column, cutoff);
+    }
+  }
   if (!order) return q;
 
   switch (filters.sort) {

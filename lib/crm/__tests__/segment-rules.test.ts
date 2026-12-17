@@ -191,6 +191,7 @@ describe("choosing a Segment", () => {
       google_review: "all",
       shop_review: "all",
       rating: null,
+      dropped: null,
     });
   });
 
