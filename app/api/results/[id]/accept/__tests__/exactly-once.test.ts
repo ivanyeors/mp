@@ -484,6 +484,14 @@ describe("POST /api/results/[id]/accept — the Order's Customer (PRD-loyalty-po
     expect(h.db.orders[0]).toMatchObject({ customer_id: h.db.customers[0].id });
   });
 
+  it("counts the Order in its Customer's orders and spend, as a shop Order does", async () => {
+    h.db.mp_config_responses = [assignedRow({ customer_id: null, customer_email: "ada@x.test" })];
+    expect((await accept()).status).toBe(200);
+    const total = Number(h.db.orders[0].total);
+    expect(total).toBeGreaterThan(0);
+    expect(h.db.customers[0]).toMatchObject({ total_orders: 1, total_spent: total });
+  });
+
   it("finds the Customer an earlier guest Order made, rather than a second one", async () => {
     h.db.customers = [{ id: "cust-ada", email: "ada@x.test" }];
     h.db.mp_config_responses = [assignedRow({ customer_id: null, customer_email: "ADA@x.test" })];
@@ -496,8 +504,8 @@ describe("POST /api/results/[id]/accept — the Order's Customer (PRD-loyalty-po
     h.db.mp_config_responses = [assignedRow({ customer_id: "cust-signed-in" })];
     expect((await accept()).status).toBe(200);
     expect(h.db.orders[0]).toMatchObject({ customer_id: "cust-signed-in" });
-    expect(h.writes.some((w) => w.table === "customers")).toBe(false);
-    expect(h.db.customers).toBeUndefined();
+    expect(h.writes.some((w) => w.table === "customers" && w.op !== "update")).toBe(false);
+    expect(h.db.customers ?? []).toEqual([]);
   });
 
   it.each([
