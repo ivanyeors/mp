@@ -3,10 +3,14 @@ import { supabaseAdmin } from "@/lib/supabase/server";
 import {
   BOLSTER_LENGTHS,
   PILLOW_SIZES,
+  STAFF_EXTRA_CATEGORIES,
+  staffExtraAddons,
   suggestAddons,
   type AddonProductType,
 } from "@/lib/results/addons";
 import { resolveAddonImageUrls, type AddonMediaAsset } from "@/lib/results/addon-images";
+import { getAdminContext } from "@/lib/auth/admin";
+import { hasPermission } from "@/lib/auth/permissions";
 import { familyKey } from "@/lib/ecommerce/inventory-families";
 
 export const runtime = "nodejs";
@@ -33,24 +37,29 @@ export async function GET(req: Request) {
     sizeKey = (BOLSTER_LENGTHS as readonly string[]).includes(lower) ? lower : sizeKey;
   }
 
+  const staffCtx = await getAdminContext();
+  const forStaff = Boolean(staffCtx && hasPermission(staffCtx, "results"));
+
   const admin = supabaseAdmin();
   const { data: items, error } = await admin
     .from("items")
     .select("id, name, category, size, subtype, alteration_of_item_id, primary_media_asset_id")
     .eq("is_active", true)
-    .eq("category", "accessories")
+    .in("category", forStaff ? ["accessories", ...STAFF_EXTRA_CATEGORIES] : ["accessories"])
     .is("alteration_of_item_id", null);
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
 
-  const rows = (items ?? []).map((i) => ({
+  const allRows = (items ?? []).map((i) => ({
+    category: String(i.category),
     id: i.id as number,
     name: String(i.name),
     size: (i.size as string | null) ?? null,
     subtype: (i.subtype as string | null) ?? null,
   }));
 
-  const ids = rows.map((r) => r.id);
+  const rows = allRows.filter((r) => r.category === "accessories");
+  const ids = allRows.map((r) => r.id);
   if (ids.length === 0) {
     return NextResponse.json({ addons: [], productType, sizeKey });
   }
@@ -89,7 +98,10 @@ export async function GET(req: Request) {
     (assetsResult.data ?? []) as AddonMediaAsset[],
   );
 
-  const addons = suggested.map((a) => ({
+  const offered = forStaff
+    ? [...suggested, ...staffExtraAddons(allRows, msrpByItem, { productType, sizeKey })]
+    : suggested;
+  const addons = offered.map((a) => ({
     ...a,
     image_url: imageByItem.get(a.item_id) ?? null,
   }));

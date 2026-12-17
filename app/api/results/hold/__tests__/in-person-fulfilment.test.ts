@@ -12,7 +12,7 @@ const h = vi.hoisted(() => ({
   total: 200,
   fetch: vi.fn(),
   customerForCustomisation: vi.fn(),
-  adminCtx: null as { memberId: string } | null,
+  adminCtx: null as { memberId: string; permissions: Set<string> } | null,
   loseRace: false,
   shippingRow: { slug: "standard" } as Record<string, unknown>,
   createOrder: vi.fn(),
@@ -216,7 +216,7 @@ beforeEach(() => {
   h.total = 200;
   h.bolsterMix = [];
   h.createOrder.mockResolvedValue({ ok: false, status: 500, error: "not under test" });
-  h.adminCtx = { memberId: "m-1" };
+  h.adminCtx = { memberId: "m-1", permissions: new Set(["results"]) };
   h.getAuthUser.mockResolvedValue({ id: "staff-user", email: "staff@mpillow.test" });
   h.requireAnyAdmin.mockResolvedValue(null);
   h.customerForCustomisation.mockResolvedValue("c-typed");

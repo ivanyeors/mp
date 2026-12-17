@@ -206,7 +206,8 @@ successful capture, never at hold.
      `derivePackList` (one unit per placement), or the assigned Filling
      Template's lines for legacy Results;
    - Customer preference lines, at the BOM's quantity for that role;
-   - Add-on lines (`accessories` Items).
+   - Add-on lines, each at its quantity: `accessories` Items, and the spare
+     covers, cases, protectors and fillings Staff add in the configurator.
 
 ## Staff orders (ADR 0048)
 

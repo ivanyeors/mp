@@ -19,8 +19,6 @@ import { holdCheckoutWindow } from "@/lib/authorization-hold/checkout-window";
 import { computeTax, resolveTaxRuleForRegion } from "@/lib/ecommerce/tax";
 import { customerForCustomisation } from "@/lib/crm/customisation-customer";
 import {
-  isCaseInventoryCategory,
-  isProtectorInventoryCategory,
   itemMatchesPreferenceRole,
 } from "@/lib/shop/customization-inventory";
 import {
@@ -31,6 +29,7 @@ import {
 import { priceCompanionBolster } from "@/lib/results/paired-hold";
 import { quoteResultShipping, resultShippingAmount } from "@/lib/results/shipping";
 import type { ShippingMethod } from "@/lib/types/ecommerce";
+import { addonCategoryAllowed } from "@/lib/results/addons";
 import { AddonLineSchema, PreferenceLineSchema } from "@/lib/results/finish-schemas";
 import {
   ShippingAddressInputSchema,
@@ -75,6 +74,7 @@ import {
   preOrderFlagForResult,
 } from "@/lib/configurator/pre-order-persist";
 import { getAdminContext, requireAdmin } from "@/lib/auth/admin";
+import { hasPermission } from "@/lib/auth/permissions";
 import { getPublicOrigin } from "@/lib/site-url";
 import { isAwaitingCard, savedWithoutCard } from "@/lib/results/awaiting-card";
 import { MIN_CHARGE } from "@/lib/staff-orders/shared";
@@ -578,15 +578,12 @@ export async function submitResult(
       );
     }
   }
+  const sellerCtx = await getAdminContext();
+  const staffSells = sellerCtx !== null && hasPermission(sellerCtx, "results");
   for (const line of input.addonLines) {
     const item = itemById.get(line.item_id);
     const cat = String(item?.category ?? "");
-    if (
-      !item ||
-      cat === "filling" ||
-      isProtectorInventoryCategory(cat) ||
-      isCaseInventoryCategory(cat)
-    ) {
+    if (!item || !addonCategoryAllowed(cat, { staff: staffSells })) {
       return NextResponse.json(
         { error: `Invalid add-on item ${line.item_id}` },
         { status: 400 },
@@ -763,6 +760,7 @@ export async function submitResult(
         addonLines: paired.addonLines,
         measuredByType: measuredBy.type,
         country: shippingCountry,
+        staff: staffSells,
       })
     : null;
   if (companion && !companion.ok) {

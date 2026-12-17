@@ -1,3 +1,4 @@
+import { parseAddonQuantities } from "@/lib/results/addons";
 import { parseRecommendationRecord } from "@/lib/rules-engine/recommendation-record";
 import { withJourneyOnAccept, withJourneyOnDecline } from "@/lib/rules-engine/journey";
 import type { RuleFlow } from "@/lib/rules-engine/types";
@@ -42,6 +43,7 @@ export type PairedBolsterAnswers = {
   heightCm?: string;
   caseId?: number | null;
   addonIds?: number[];
+  addonQuantities?: Record<number, number>;
   assist?: BolsterAssistDraft;
 };
 
@@ -107,7 +109,11 @@ function parsePairedChoice(raw: unknown, companionId: string): PairedChoice | un
 function parseBolsterAnswers(raw: object): PairedBolsterAnswers {
   const { assist, ...answers } = raw as PairedBolsterAnswers;
   const parsed = parseBolsterAssistDraft(assist);
-  return { ...answers, ...(parsed ? { assist: parsed } : {}) };
+  return {
+    ...answers,
+    ...(answers.addonQuantities ? { addonQuantities: parseAddonQuantities(answers.addonQuantities) } : {}),
+    ...(parsed ? { assist: parsed } : {}),
+  };
 }
 
 const isAmount = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);

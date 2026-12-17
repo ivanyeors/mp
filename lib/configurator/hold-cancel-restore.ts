@@ -1,3 +1,4 @@
+import { parseAddonQuantities } from "@/lib/results/addons";
 import {
   parsePillowAssistDraft,
   type PillowAssistDraft,
@@ -16,6 +17,7 @@ export type HoldPrepSelections = {
   selectedCover: number | null;
   selectedCase: number | null;
   selectedAddons: number[];
+  addonQuantities?: Record<number, number>;
   selectedShippingId: string;
   holdEmail: string;
   holdPhone: string;
@@ -92,6 +94,7 @@ export function parseHoldPrepSelections(raw: unknown): HoldPrepSelections | null
     selectedCover: (cover as number | null) ?? null,
     selectedCase: (caseId as number | null) ?? null,
     selectedAddons: addons,
+    addonQuantities: parseAddonQuantities(s.addonQuantities),
     selectedShippingId: typeof s.selectedShippingId === "string" ? s.selectedShippingId : "",
     holdEmail: typeof s.holdEmail === "string" ? s.holdEmail : "",
     holdPhone: typeof s.holdPhone === "string" ? s.holdPhone : "",
