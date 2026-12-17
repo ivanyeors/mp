@@ -99,7 +99,7 @@ export async function listMpConfigResponses(params: {
   const orderEmail = new Map<string, string | null>();
   const linkByOrder = new Map<string, LinkReminderRow>();
   if (orderIds.length > 0) {
-    const [{ data: orders }, { data: links, error: linksError }] = await Promise.all([
+    const [{ data: orders, error: ordersError }, { data: links, error: linksError }] = await Promise.all([
       admin
         .from("orders")
         .select(
@@ -111,6 +111,7 @@ export async function listMpConfigResponses(params: {
         .select("order_id, expires_at, last_sent_at, payment_reminder_count, payment_reminder_last_at, last_day_reminder_at")
         .in("order_id", orderIds),
     ]);
+    if (ordersError) return { status: 500, body: { error: ordersError.message } };
     if (linksError) return { status: 500, body: { error: linksError.message } };
     for (const l of links ?? []) linkByOrder.set(l.order_id as string, l as LinkReminderRow);
     for (const o of orders ?? []) orderEmail.set(o.id, o.email ?? null);

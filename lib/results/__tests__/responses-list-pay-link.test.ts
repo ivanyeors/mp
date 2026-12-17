@@ -98,6 +98,15 @@ describe("listMpConfigResponses tells Pay from Pay in-store", () => {
     expect(res.body).toEqual({ error: "order_payment_links read failed" });
   });
 
+  it("fails the list when the linked Orders read fails, rather than reading every unpaid Result as To do", async () => {
+    h.tables = tables();
+    h.failing = "orders";
+    const res = await listMpConfigResponses();
+    h.failing = null;
+    expect(res.status).toBe(500);
+    expect(res.body).toEqual({ error: "orders read failed" });
+  });
+
   it("returns when the Order's Payment link was sent, and only reads", async () => {
     h.failing = null;
     h.tables = {
