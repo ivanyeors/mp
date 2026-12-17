@@ -13,7 +13,7 @@ Type: AFK (the owner's decisions are in the PRD). Blocked by: none. Docs only.
   abandoned cart, lost, closed.
 - Amend **Result**, **Draft Result** and **Archived Result** where they name the old tabs
   (*Unfinished*, *Stuck*, *Closed*).
-- Record the PRD's three owner decisions (2026-12-17) in the ADR.
+- Record the PRD's four owner decisions (2026-12-17) in the ADR.
 
 ## Acceptance
 - No glossary entry names a Results tab that will no longer exist.

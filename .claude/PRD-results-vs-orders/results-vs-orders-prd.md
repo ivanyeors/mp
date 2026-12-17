@@ -170,7 +170,7 @@ Before *To build* and *Shipped* leave Results, the Orders page must answer the s
 - **"Order needs attention" moves to Orders (owner, 2026-12-17).** A paid Result is *Done*
   whatever happens to its Order afterwards; only a Result with no completed payment stays in
   *To do*. The Orders page shows the flag on the row and has a *Needs attention* filter, and
-  the **Orders entry in the sidebar carries a count** of Orders needing attention, red, as
+  the **Orders entry in the sidebar carries a count** of paid Orders needing attention, red, as
   Results' does. Today the Orders list shows the flag nowhere and the sidebar entry has no
   count, so both are new.
 - A filter *Custom builds* (Orders that carry a `result_id`), usable with the status filter, so
@@ -257,5 +257,6 @@ All of this reuses the email marketing already built. No new send path.
 3. **A paid Result is *Done*; a Result with no completed payment stays in *To do*.** "Order
    needs attention" is shown on Orders, and the Orders sidebar entry carries its count.
 
-Assumed, not yet confirmed: the Orders count is Orders needing attention only. An in-store
-Order waiting for *Mark as paid* is counted on Results (*To do*), since its Result is unpaid.
+4. **The Orders sidebar count is paid Orders that need attention,** and nothing else. An unpaid
+   Order is never in it: an in-store Order waiting for *Mark as paid* is counted on Results
+   (*To do*), since its Result is unpaid.
