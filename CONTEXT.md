@@ -788,6 +788,56 @@ _Avoid_: retrying a refused reply from Telegram — the platform will refuse it 
 **Echo**:
 A message our own account sent, reported back by the platform. The echo of a reply sent from Telegram is matched and ignored; one sent from Meta Business Suite, the Instagram app or TikTok is recorded and noted under the card as `↪️ Answered in …`. TikTok's automatic messages (welcome message, suggested questions, keyword replies) are not echoes a person sent and are dropped.
 
+## Website chat (PRD-chat-ai-replies, ADR 0068)
+
+**Website chat**:
+A conversation a person starts from the chat on the storefront, stored in `support_chats` and `support_chat_messages`. The person's email is verified before the first message. Each chat is threaded in the Telegram measurements group.
+_Avoid_: "Customer message" (a social DM), "ticket", "live chat" (it promises a person)
+
+**AI reply**:
+A message Claude writes and the chat sends without a person approving it (`sender = 'ai'`). Shown as "AI assistant".
+_Avoid_: "bot", "agent" (Zendesk and Intercom use "agent" for a person), "draft" (a draft is read by Staff before it is sent; an AI reply is not)
+
+**Team reply**:
+A message Staff write in Telegram as a reply to the chat's thread (`sender = 'staff'`), shown with their Telegram first name and "mpillow team".
+_Avoid_: "human reply" in customer copy
+
+**Handler**:
+Who answers a **Website chat** now, `ai` or `team` (`support_chats.handler`).
+
+**Handoff**:
+The moment a **Website chat**'s **Handler** moves from `ai` to `team`: the customer asked, the AI called `hand_off`, a ceiling or failure stopped it, AI replies were switched off, or a **Team reply** arrived. Once per chat, never reversed. Its reason is `handoff_reason`.
+_Avoid_: "escalation" (it implies a complaint)
+
+**Chat knowledge**:
+The published content the AI may answer from (PRD-chat-ai-replies slice 05 names every source). Anything outside it is a **Handoff**.
+
+**Router**:
+The first model step for a customer message. It reads the chat, states what the customer wants in one sentence (the intent), and sends each part of the message to one **Expert** (two parts at most) or raises one or more **Flags**. It writes nothing the customer sees.
+_Avoid_: "orchestrator", "mixture of experts" (a term for a kind of neural network)
+
+**Expert**:
+One narrow prompt that answers one kind of question (`company/chat/experts/<id>.md`), with only its own sections of the **Chat knowledge** and its own lookups. Five in v1: Product and sizing, Fittings and showroom, Orders and delivery, Returns and warranty, Points and account.
+_Avoid_: "agent" (the scheduled agents in `company/agents/` are Agents; an Expert has no task and no report), "sub-agent"
+
+**Composer**:
+The model step that merges two **Experts**' checked answers into one reply. It has no tools, no **Chat knowledge** and no customer record, and may add no fact.
+
+**Checker**:
+The fixed rules every model-written reply passes before it is stored (length, claims, grounding). Code, not a model.
+
+**Flag**:
+Something in a customer message that no model may answer: health, privacy request, distress, another language, wants a person. Each Flag has a **Fixed reply** and a **Handoff** reason (`company/chat/flags.md`).
+
+**Fixed reply**:
+Wording the owner approved, sent as-is with the "AI assistant" label, followed by a **Handoff**. No model writes it.
+
+**Fixed line**:
+Owner-approved wording that code sends without a **Handoff** (`clarify`, `more_questions`).
+
+**Team hours**:
+The Appointments weekly availability (`appointments_availability`), read in Singapore time; an Appointments blocked range counts as closed. There is no separate chat schedule.
+
 ## Shipping (ADR 0020, ADR 0022, ADR 0031, ADR 0043, ADR 0044)
 
 **Shipping method**:

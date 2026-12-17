@@ -2,7 +2,7 @@
 
 **Issue:** not filed
 **Type:** AFK
-**Status:** not started
+**Status:** done (ADR 0068; 0064 was taken)
 **Blocked by:** none
 **User stories:** underpins all
 **Labels:** `documentation`, `needs-triage`

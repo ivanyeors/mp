@@ -29,7 +29,7 @@ with its own pass/fail checks.
 
 | # | Title | Type | Status | Blocked by | User stories |
 |---|-------|------|--------|------------|--------------|
-| [01](01-glossary-and-adr.md) | Glossary and ADR: Website chat, AI reply, Team reply, Handoff | AFK | not started | none | underpins all |
+| [01](01-glossary-and-adr.md) | Glossary and ADR: Website chat, AI reply, Team reply, Handoff | AFK | done | none | underpins all |
 | [02](02-team-hours-and-speed-copy.md) | Team hours and honest speed copy | AFK | not started | 01 | 3 |
 | [03](03-ai-sender-everywhere.md) | The `ai` sender and the Handler, everywhere a message is shown | AFK | not started | 01 | 2 |
 | [04](04-chat-ai-settings.md) | Chat AI settings: the off switch, the rollout, the ceilings | AFK | not started | 03 | 8, 9 |
