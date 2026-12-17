@@ -36,6 +36,7 @@ import {
   QUEUE_TABS,
   coversActionTabs,
   openingTab,
+  newRows,
   queueCounts,
   stageRows,
   type QueueCounts,
@@ -345,9 +346,10 @@ export default function ResultsPage({
     try {
       const counts = mode === "replace" ? await reloadCounts() : null;
       const listed = [...from];
+      let read = listed.length;
       let total = Infinity;
       do {
-        const res = await fetch(`/api/mp-config/responses?limit=${pageLimit}&offset=${listed.length}`, {
+        const res = await fetch(`/api/mp-config/responses?limit=${pageLimit}&offset=${read}`, {
           method: "GET",
           cache: "no-store",
         });
@@ -355,11 +357,12 @@ export default function ResultsPage({
         if (!res.ok) throw new Error(payload?.error ?? "Couldn't load results.");
         const page = (payload?.rows ?? []) as MpConfigResponseRow[];
         setLocations((payload?.locations ?? []) as LocationOption[]);
-        total = typeof payload?.count === "number" ? (payload.count as number) : listed.length + page.length;
+        read += page.length;
+        total = typeof payload?.count === "number" ? (payload.count as number) : read;
         setTotalCount(typeof payload?.count === "number" ? (payload.count as number) : null);
-        listed.push(...page);
+        listed.push(...newRows(listed, page));
         if (page.length === 0 || mode === "more") break;
-      } while (listed.length < total && (mode === "all" || (counts !== null && !coversActionTabs(listed, counts))));
+      } while (read < total && (mode === "all" || (counts !== null && !coversActionTabs(listed, counts))));
       setRows(listed);
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Couldn't load results.");

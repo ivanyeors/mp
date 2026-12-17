@@ -82,3 +82,8 @@ export function coversActionTabs<R extends StageableRow>(rows: ReadonlyArray<R>,
   const listed = countQueue(rows, now);
   return ACTION_TABS.every((tab) => listed[tab] >= counts[tab]);
 }
+
+export function newRows<R extends { id: string }>(listed: ReadonlyArray<R>, page: ReadonlyArray<R>): R[] {
+  const ids = new Set(listed.map((r) => r.id));
+  return page.filter((r) => !ids.has(r.id));
+}

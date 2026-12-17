@@ -88,6 +88,7 @@ export async function listMpConfigResponses(params: {
       .from("mp_config_responses")
       .select("id,data,is_final,measured_by_type,measured_by_staff_id,source,location_id,order_id,created_at,updated_at,status,product_type,paired_build_id,suggested_size,suggested_tier,suggested_length,assigned_size,assigned_tier,assigned_length,customer_email,payment_intent_id,authorized_amount,topup_paid_at,payment_reminder_count,payment_reminder_last_at,last_day_reminder_at,assigned_at,card_authorized_at,archived_at,final_amount,currency,customer_id", { count: "exact" })
       .order("updated_at", { ascending: false })
+      .order("id", { ascending: true })
       .range(offset, offset + limit - 1),
     getLocations(),
     getSiteSettings([...PAYMENT_REMINDER_SETTING_KEYS]),
