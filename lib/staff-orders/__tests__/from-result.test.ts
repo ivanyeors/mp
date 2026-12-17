@@ -471,7 +471,7 @@ describe("createOrderFromResult: what it makes and refuses", () => {
     expect(bucketFor({ ...row, ...resultStage(row) })).toBe("to_do");
   });
 
-  it("Self-collect charges no shipping, and is handed over at payment when it can be built from stock now", async () => {
+  it("Self-collect charges no shipping, and is handed over at payment", async () => {
     seed([pillowResult(SELF_COLLECT)]);
     const made = await make();
     expect(orderOf(made.orderId)).toMatchObject({ shipping_amount: 0, total: 436, tax_amount: 36, hand_over_on_payment: true });
@@ -480,11 +480,20 @@ describe("createOrderFromResult: what it makes and refuses", () => {
   });
 
   it.each([
-    ["stock is short", () => (h.db.inventory_balances = ITEMS.map((i) => ({ item_id: i.id, on_hand: i.id === 55 ? 1 : 50 }))), {}],
-    ["the Result is a Pre-order", () => undefined, { is_pre_order: true }],
-  ])("Self-collect when %s: the Order is made, but not to be handed over at payment", async (_why, short, extra) => {
-    seed([pillowResult({ ...SELF_COLLECT, ...extra })]);
-    short();
+    ["short of the filling", 1],
+    ["out of the filling", 0],
+    ["counted below zero", -4],
+  ])("Self-collect %s is still handed over at payment: in store, stock can go negative", async (_why, onHand) => {
+    seed([pillowResult(SELF_COLLECT)]);
+    h.db.inventory_balances = ITEMS.map((i) => ({ item_id: i.id, on_hand: i.id === 55 ? onHand : 50 }));
+    const made = await make();
+    expect(made.handOverOnPayment).toBe(true);
+    expect(orderOf(made.orderId).hand_over_on_payment).toBe(true);
+    expect(result(PILLOW).status).toBe("awaiting_payment");
+  });
+
+  it("a Self-collect Pre-order is made, but not to be handed over at payment", async () => {
+    seed([pillowResult({ ...SELF_COLLECT, is_pre_order: true })]);
     const made = await make();
     expect(made.handOverOnPayment).toBe(false);
     expect(orderOf(made.orderId).hand_over_on_payment).toBe(false);
@@ -621,7 +630,7 @@ describe.each(settlements)("settled by %s, every step Accept runs after capture 
     expect(soldOf(22)).toBe(-1);
   });
 
-  it("Self-collect, built from stock: delivered at the paid time, stock taken once, no label", async () => {
+  it("Self-collect: delivered at the paid time, stock taken once, no label", async () => {
     seed([pillowResult(SELF_COLLECT)]);
     const made = await make();
     await settle(made.orderId);
@@ -633,6 +642,25 @@ describe.each(settlements)("settled by %s, every step Accept runs after capture 
     expect(soldOf(22)).toBe(-1);
     expect(order.inventory_deducted_at).toBeTruthy();
     expect(h.db.order_timeline.filter((t) => t.event_type === "result_captured")).toHaveLength(1);
+  });
+
+  it("Self-collect short of stock: delivered at the paid time, stock taken below zero, not flagged", async () => {
+    seed([pillowResult(SELF_COLLECT)]);
+    h.db.inventory_balances = ITEMS.map((i) => ({ item_id: i.id, on_hand: i.id === 55 ? 1 : 50 }));
+    const made = await make();
+    await settle(made.orderId);
+    const order = orderOf(made.orderId);
+    expect(order).toMatchObject({ status: "delivered" });
+    expect(order.paid_at).toBeTruthy();
+    expect(order.delivered_at).toBe(order.paid_at);
+    expect(order.inventory_deducted_at).toBeTruthy();
+    expect(order.needs_attention ?? false).toBe(false);
+    expect(soldOf(55)).toBe(-2);
+    expect(1 + soldOf(55)).toBe(-1);
+    expect(h.db.order_timeline.some((t) => t.event_type === "stock_not_deducted")).toBe(false);
+    expect(h.db.order_payments.filter((p) => p.order_id === made.orderId && p.type === "charge")).toHaveLength(1);
+    expect(result(PILLOW).status).toBe("captured");
+    expect(h.labels).not.toHaveBeenCalled();
   });
 
   it("Self-collect Paired build: both builds handed over with the one Order", async () => {
@@ -659,7 +687,6 @@ describe.each(settlements)("settled by %s, every step Accept runs after capture 
   it("the hand-over decision is the one made with the Order, not re-derived at payment", async () => {
     seed([pillowResult(SELF_COLLECT)]);
     const made = await make();
-    h.db.inventory_balances = ITEMS.map((i) => ({ item_id: i.id, on_hand: i.id === 55 ? 2 : 50 }));
     result(PILLOW).is_pre_order = true;
     await settle(made.orderId);
     expect(orderOf(made.orderId)).toMatchObject({ status: "delivered" });
@@ -877,23 +904,13 @@ describe("settlement that goes wrong is flagged, never retried into a lost count
   });
 });
 
-describe("a Paired build is handed over only if stock covers both builds together", () => {
-  it("2 fillings on hand, the Mpillow needs 2 and the Mbolster 1: not handed over", async () => {
+describe("a Self-collect Paired build is handed over whatever the stock count says", () => {
+  it.each([2, 3])("%i fillings on hand, the Mpillow needs 2 and the Mbolster 1: handed over", async (onHand) => {
     seed([
       pillowResult({ ...SELF_COLLECT, paired_build_id: PILLOW }),
       bolsterResult(COMPANION, { ...SELF_COLLECT, paired_build_id: PILLOW }),
     ]);
-    h.db.inventory_balances = ITEMS.map((i) => ({ item_id: i.id, on_hand: i.id === 55 ? 2 : 50 }));
-    const made = await make();
-    expect(made.handOverOnPayment).toBe(false);
-  });
-
-  it("3 on hand covers both: handed over", async () => {
-    seed([
-      pillowResult({ ...SELF_COLLECT, paired_build_id: PILLOW }),
-      bolsterResult(COMPANION, { ...SELF_COLLECT, paired_build_id: PILLOW }),
-    ]);
-    h.db.inventory_balances = ITEMS.map((i) => ({ item_id: i.id, on_hand: i.id === 55 ? 3 : 50 }));
+    h.db.inventory_balances = ITEMS.map((i) => ({ item_id: i.id, on_hand: i.id === 55 ? onHand : 50 }));
     expect((await make()).handOverOnPayment).toBe(true);
   });
 });
