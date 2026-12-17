@@ -78,7 +78,7 @@ Five tabs, in this order. Only *To do* can show a red count.
 
 | Tab | Holds | Replaces |
 |---|---|---|
-| **To do** | What waits on Staff: builds to assign, in-store Orders to mark paid, and money problems (top-up paid but not settled, Order without capture, Accept interrupted, Order needs attention), each named on the row | *Needs assign*, the real part of *Stuck* |
+| **To do** | What waits on Staff: builds to assign, in-store Orders to mark paid, and a Result whose payment did not complete (top-up paid but not settled, linked to an Order without capture, Accept interrupted), each named on the row | *Needs assign*, the real part of *Stuck* |
 | **Waiting on customer** | What waits on the customer: Accept or a Balance payment, an unpaid Payment link. A hold with 1 day left is flagged red on the row | *Awaiting customer*, "Hold expiring" from *Stuck* |
 | **Done** | Paid. One line with the Order number and the Order's own status as a link, read from the Order, never a second status kept by Results | *To build*, *Shipped*, the paid part of *Closed* |
 | **Dropped** | Not paid: every row in the table above marked *Dropped*, each with its reason | *Unfinished*, "Awaiting card" and "Measurement only" from *Stuck*, the unpaid part of *Closed* |
@@ -167,6 +167,12 @@ reminder is today.
 
 Before *To build* and *Shipped* leave Results, the Orders page must answer the same questions:
 
+- **"Order needs attention" moves to Orders (owner, 2026-12-17).** A paid Result is *Done*
+  whatever happens to its Order afterwards; only a Result with no completed payment stays in
+  *To do*. The Orders page shows the flag on the row and has a *Needs attention* filter, and
+  the **Orders entry in the sidebar carries a count** of Orders needing attention, red, as
+  Results' does. Today the Orders list shows the flag nowhere and the sidebar entry has no
+  count, so both are new.
 - A filter *Custom builds* (Orders that carry a `result_id`), usable with the status filter, so
   "custom pillows to build" is Orders filtered to *Custom builds* + *Confirmed*.
 - A custom Order's row shows its build spec, and its page links back to the Result.
@@ -218,7 +224,7 @@ All of this reuses the email marketing already built. No new send path.
 
 | Risk | Mitigation |
 |---|---|
-| A money problem is hidden by the regrouping. | Slice 03 has a test per stage and per stuck reason proving each lands in exactly one tab, and that the four money problems land in *To do*. |
+| A money problem is hidden by the regrouping. | Slice 03 has a test per stage and per stuck reason proving each lands in exactly one tab, and that the three unpaid problems land in *To do* and a paid Result with a flagged Order lands in *Done*. |
 | The build team loses its *To build* list. | Slice 02 (Orders) ships before slice 03 removes the tabs. |
 | A campaign reaches someone who has since bought. | The filter excludes a Customer with a paid Order after the Dropped Result; the Audience is read again when each Wave is planned. |
 | A campaign reaches someone who never agreed. | Only `subscribed` Customers receive a campaign; the filter does not change that rule and has a test for it. |
@@ -241,12 +247,15 @@ All of this reuses the email marketing already built. No new send path.
 - No Result with an email leaves *Waiting on customer* by its hold or link ending without at
   least one reminder having been sent.
 
-## Open questions for the owner
+## Owner decisions (2026-12-17)
 
-1. **Declined, hold expired and cancelled read as *Dropped*.** The brief says "pay, not pay, or
-   exit". This PRD treats all three unpaid endings as Dropped, each with its reason.
-2. **Staff-measured Dropped Results and campaigns.** Automatic Draft reminders never go to a
-   Result Staff measured (ADR 0050). This PRD lets a campaign reach that Customer through a
-   Segment when they have Marketing consent. Say if they should be left out of the filter too.
-3. **"Order needs attention"** is a flag on the Order. This PRD keeps it in *To do* on Results
-   so it is not lost; it could move to Orders alone once Orders shows it.
+1. **Declined, hold expired and cancelled read as *Dropped*,** each with its reason, and the
+   reason can be chosen in the Customers filter.
+2. **A campaign may reach a Customer whose Dropped Result Staff measured,** when they have
+   Marketing consent (expected to be rare). Automatic Draft reminders still never go to them
+   (ADR 0050).
+3. **A paid Result is *Done*; a Result with no completed payment stays in *To do*.** "Order
+   needs attention" is shown on Orders, and the Orders sidebar entry carries its count.
+
+Assumed, not yet confirmed: the Orders count is Orders needing attention only. An in-store
+Order waiting for *Mark as paid* is counted on Results (*To do*), since its Result is unpaid.

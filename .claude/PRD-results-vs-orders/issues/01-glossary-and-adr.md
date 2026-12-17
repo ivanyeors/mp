@@ -1,7 +1,7 @@
 # 01: Glossary and ADR 0067
 
 Parent: `../results-vs-orders-prd.md` (read it first).
-Type: HITL (the owner answers the PRD's open questions). Blocked by: none. Docs only.
+Type: AFK (the owner's decisions are in the PRD). Blocked by: none. Docs only.
 
 ## Build
 - ADR 0067: a **Result**'s status ends at payment; building, collection, shipping and delivery
@@ -13,7 +13,7 @@ Type: HITL (the owner answers the PRD's open questions). Blocked by: none. Docs 
   abandoned cart, lost, closed.
 - Amend **Result**, **Draft Result** and **Archived Result** where they name the old tabs
   (*Unfinished*, *Stuck*, *Closed*).
-- Record the owner's answers to the three open questions in the ADR.
+- Record the PRD's three owner decisions (2026-12-17) in the ADR.
 
 ## Acceptance
 - No glossary entry names a Results tab that will no longer exist.
