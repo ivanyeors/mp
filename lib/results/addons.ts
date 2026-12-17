@@ -309,3 +309,30 @@ export function staffSparesKeptAtFinish(
 export function keptStaffSparesTotal(kept: ReadonlyArray<KeptStaffSpare>): number {
   return kept.reduce((sum, k) => sum + k.msrp * k.quantity, 0);
 }
+
+export type AddonDisplayRow = { item_id: number; name: string; quantity: number; amount: number | null };
+
+export function addonDisplayRows(
+  stored: unknown,
+  items: ReadonlyArray<{ id: number; name: string | null; msrp: number | string | null }>,
+): AddonDisplayRow[] {
+  if (!Array.isArray(stored)) return [];
+  const itemById = new Map(items.map((i) => [i.id, i]));
+  return stored.flatMap((line: unknown) => {
+    if (!line || typeof line !== "object") return [];
+    const { item_id, quantity: rawQuantity } = line as { item_id?: unknown; quantity?: unknown };
+    const id = Number(item_id);
+    if (!Number.isInteger(id) || id <= 0) return [];
+    const quantity = addonQuantityOf({ [id]: Number(rawQuantity ?? 1) }, id);
+    const item = itemById.get(id);
+    const msrp = item?.msrp == null ? null : Number(item.msrp);
+    return [
+      {
+        item_id: id,
+        name: item?.name || `Item #${id}`,
+        quantity,
+        amount: msrp != null && Number.isFinite(msrp) ? msrp * quantity : null,
+      },
+    ];
+  });
+}

@@ -102,6 +102,7 @@ import {
 } from "@/lib/rules-engine";
 import { InfoTip } from "@/components/ui/info-tip";
 import { hasMeasurements } from "@/lib/results/draft-progress";
+import type { AddonDisplayRow } from "@/lib/results/addons";
 
 function formatOrderMoney(amount: number | null, currency: string | null): string {
   if (amount == null) return "—";
@@ -262,6 +263,7 @@ export type ResultDetailInitialData = {
     suggestion_missing?: string[];
     bolster?: BolsterAnswers | null;
     paired?: PairedSummary | null;
+    addons?: AddonDisplayRow[];
   } | null;
   assignPrep: AssignPrepData | null;
   fillingItems: BolsterListItem[] | null;
@@ -307,6 +309,7 @@ function deriveSeed(initialData: ResultDetailInitialData | undefined) {
     suggestionMissing: detail?.suggestion_missing ?? [],
     bolster: detail?.bolster ?? null,
     paired: detail?.paired ?? null,
+    addons: detail?.addons ?? [],
     draft: normalizeMeasurement(response?.data ?? null),
     assignSize,
     assignTier,
@@ -389,6 +392,7 @@ export default function ResultDetailPage({
   const [suggestionLoading, setSuggestionLoading] = useState(false);
   const [bolsterAnswers, setBolsterAnswers] = useState<BolsterAnswers | null>(seed.bolster);
   const [paired, setPaired] = useState<PairedSummary | null>(seed.paired);
+  const [addons, setAddons] = useState<AddonDisplayRow[]>(seed.addons);
 
   const [draft, setDraft] = useState<MeasurementData>(seed.draft);
 
@@ -452,6 +456,7 @@ export default function ResultDetailPage({
       setSuggestionMissing(missingFromPayload(payload));
       setBolsterAnswers((payload?.bolster ?? null) as BolsterAnswers | null);
       setPaired((payload?.paired ?? null) as PairedSummary | null);
+      setAddons((payload?.addons ?? []) as AddonDisplayRow[]);
       setDraft(normalizeMeasurement(response?.data ?? null));
 
       const size =
@@ -1867,6 +1872,37 @@ export default function ResultDetailPage({
             </div>
           )}
           {renderFillingMix()}
+        </Card>
+      )}
+
+      {addons.length > 0 && (
+        <Card id="addons" className="p-4 space-y-3 scroll-mt-20">
+          <div>
+            <div className="text-sm font-medium">Add-ons</div>
+            <p className="text-sm text-muted-foreground">
+              Added to this build, each at its MSRP from Costings.
+            </p>
+          </div>
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Item</TableHead>
+                <TableHead className="w-[80px]">Qty</TableHead>
+                <TableHead className="w-[120px] text-right">Amount</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {addons.map((line) => (
+                <TableRow key={line.item_id}>
+                  <TableCell className="text-sm">{line.name}</TableCell>
+                  <TableCell className="tabular-nums">×{line.quantity}</TableCell>
+                  <TableCell className="text-right tabular-nums">
+                    {line.amount != null ? `${row.currency ?? "SGD"} ${line.amount.toFixed(2)}` : "—"}
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
         </Card>
       )}
 
