@@ -4,7 +4,7 @@ Status: Accepted (owner, 2026-12-16; PRD `in-person-customisation-payment`).
 
 *Amended by [ADR 0067](0067-results-end-at-payment.md) (2026-12-17): the Result no longer shows *Awaiting payment*. While its Payment link is unpaid it is in *Waiting on customer*; while a **Pay in-store** Order waits for *Mark as paid* it is in *To do*; once paid it is *Done*, and an unpaid Order cancelled or expired makes it *Dropped*.*
 
-*Amended 2026-12-17 (owner: "in store, stock can go negative"; PRD `in-store-collection`): the stock count no longer decides the handover. A Self-collect Order that is not a **Pre-order** is handed over at payment whatever the count says. See the Self-collect decision below.*
+*Amended 2026-12-17 (owner: "in store, stock can go negative"; PRD `in-store-collection`): making the Order no longer checks the stock count. A Self-collect Order is handed over at payment unless its **Result** was saved as a **Pre-order**, which the count still decides when the Result is saved (a chosen cover or case at zero or below, or a build the stock cannot make). A Pre-order is marked delivered with *Mark as collected* on the Order page. See the Self-collect decision below.*
 
 Amends ADR 0002 (who gets an **Authorization hold**), ADR 0056 (*Still not possible*: marking a
 **Result** paid), ADR 0057 (a Staff order build has no `result_id`), and ADR 0030 and ADR 0048 (no
@@ -64,10 +64,13 @@ same thing: an unpaid Order carrying the Result's build, settled by the Staff or
   their 30 days at once, and no label is made. A Self-collect **Pre-order** is confirmed at
   payment and marked delivered from the Order page when collected. A shipped one goes to normal
   fulfilment. Stock is taken at payment in every case, and short stock never stops the Order
-  being made. *Amended 2026-12-17 (owner: "in store, stock can go negative"):* the handover no
-  longer also needs the build to be in stock as the Order is made. The customer is at the
-  counter with the pillow, so a wrong or short count must not leave a handed-over Order at
-  Confirmed (Order #MP-20261216-0027). Stock is still taken at payment and may go below zero.
+  being made. *Amended 2026-12-17 (owner: "in store, stock can go negative"):* making the
+  Order no longer also checks that the build is in stock. The customer is at the counter with
+  the pillow, so a wrong or short count must not leave a handed-over Order at Confirmed (Order
+  #MP-20261216-0027). Whether the Result is a **Pre-order** is still set from the count when it
+  is saved (`lib/configurator/pre-order-trigger.ts`: a chosen cover or case at zero or below,
+  or a build the stock cannot make), and such an Order is marked delivered with *Mark as
+  collected* on the Order page. Stock is still taken at payment and may go below zero.
 - **The buyer is the email typed in the customisation, never the device's login.** A Staff
   member may be the buyer only by typing their own email. The review step shows the email for
   the customer to check before *Pay* is pressed.

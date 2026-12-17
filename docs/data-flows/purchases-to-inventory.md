@@ -365,7 +365,9 @@ route's payload plus `pay: "link" | "in_store"` and `fulfilment:
 2. `createOrderFromResult` (`lib/staff-orders/from-result.ts`) prices each
    build with `loadAssignedBuild` on the Result's suggested size, tier or
    length (never refusing a shortage), records `hand_over_on_payment` (Self-collect
-   and not a Pre-order; the stock count plays no part, owner 2026-12-17), and inserts a `pending` Order
+   and the Result not saved as a Pre-order; the count is not read again here,
+   owner 2026-12-17, though it set `is_pre_order` when the Result was saved:
+   a chosen cover or case at zero or below, or a build the stock cannot make), and inserts a `pending` Order
    for the Result's Customer (its `customer_id`, else its typed email's),
    the build lines (`insertResultOrderItems`, shared with Accept), and an
    `order_payment_links` row, always: that row is what makes it a Staff order

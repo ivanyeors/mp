@@ -483,7 +483,7 @@ describe("createOrderFromResult: what it makes and refuses", () => {
     ["short of the filling", 1],
     ["out of the filling", 0],
     ["counted below zero", -4],
-  ])("Self-collect %s is still handed over at payment: in store, stock can go negative", async (_why, onHand) => {
+  ])("Self-collect %s, the Result not saved as a Pre-order: still handed over at payment", async (_why, onHand) => {
     seed([pillowResult(SELF_COLLECT)]);
     h.db.inventory_balances = ITEMS.map((i) => ({ item_id: i.id, on_hand: i.id === 55 ? onHand : 50 }));
     const made = await make();
@@ -644,7 +644,7 @@ describe.each(settlements)("settled by %s, every step Accept runs after capture 
     expect(h.db.order_timeline.filter((t) => t.event_type === "result_captured")).toHaveLength(1);
   });
 
-  it("Self-collect short of stock: delivered at the paid time, stock taken below zero, not flagged", async () => {
+  it("Self-collect short of stock, the Result not saved as a Pre-order: delivered at the paid time, stock taken below zero, not flagged", async () => {
     seed([pillowResult(SELF_COLLECT)]);
     h.db.inventory_balances = ITEMS.map((i) => ({ item_id: i.id, on_hand: i.id === 55 ? 1 : 50 }));
     const made = await make();
@@ -904,7 +904,7 @@ describe("settlement that goes wrong is flagged, never retried into a lost count
   });
 });
 
-describe("a Self-collect Paired build is handed over whatever the stock count says", () => {
+describe("a Self-collect Paired build not saved as a Pre-order is handed over even when the count is short", () => {
   it.each([2, 3])("%i fillings on hand, the Mpillow needs 2 and the Mbolster 1: handed over", async (onHand) => {
     seed([
       pillowResult({ ...SELF_COLLECT, paired_build_id: PILLOW }),
