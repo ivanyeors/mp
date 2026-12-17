@@ -117,6 +117,13 @@ back to it to fix. How much the owner reviews depends on risk:
   also gets a second, independent check before the owner merges. Run the
   `reviewer` subagent on the diff and record its verdict in the pull request.
 
+## Backlog
+
+"Add it to the backlog" means a GitHub issue in `ivanyeors/mp` with the
+`backlog` label (plus a type and an `area:` label), on the mp project board
+(owner, 2026-12-17). It never means a file in the repository. A session that
+cannot reach the board creates the issue and says the board step is left.
+
 ## Merging to main does not go live
 
 Vercel builds every merge to `main` as a production deployment but leaves it
