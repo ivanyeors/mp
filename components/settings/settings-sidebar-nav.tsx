@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
@@ -47,6 +47,7 @@ import { useIsMobile } from "@/hooks/use-mobile";
 import { useKeyedLoad } from "@/hooks/use-keyed-load";
 import type { QueueCounts } from "@/lib/results/queue-counts";
 import { resultsTabHref } from "@/lib/results/queue-view";
+import { resultsChangedVersion, subscribeResultsChanged } from "@/lib/results/results-changed";
 import { cn } from "@/lib/utils";
 import { subscribeAdminPanelMenu } from "@/lib/auth/admin-panel-menu";
 import { DEFAULT_LOCALE } from "@/lib/i18n/locales";
@@ -86,16 +87,18 @@ export const ORDERS_NEEDING_ATTENTION_HREF = "/settings/orders?attention=paid";
 
 async function readOrdersAttentionCount(): Promise<number> {
   const res = await fetch("/api/shop/orders/attention-count");
-  const data: { count?: number } | null = res.ok ? await res.json() : null;
-  return data?.count ?? 0;
+  if (!res.ok) throw new Error(`Orders needing attention: HTTP ${res.status}`);
+  const data: { count?: number } = await res.json();
+  return data.count ?? 0;
 }
 
 export const RESULTS_TO_DO_HREF = resultsTabHref("to_do");
 
 async function readResultsToDo(): Promise<number> {
   const res = await fetch("/api/results/queue-counts");
-  const data: { counts?: QueueCounts } | null = res.ok ? await res.json() : null;
-  return data?.counts?.to_do ?? 0;
+  if (!res.ok) throw new Error(`Results to do: HTTP ${res.status}`);
+  const data: { counts?: QueueCounts } = await res.json();
+  return data.counts?.to_do ?? 0;
 }
 
 const BADGE_URGENT = "bg-red-100 text-red-800 dark:bg-red-900/40 dark:text-red-200";
@@ -272,7 +275,8 @@ export function SettingsSidebarNav({
   const canResults = permissions.includes("results");
   const canCustomers = permissions.includes("customers");
   const readResults = status === "authed" && canResults;
-  const resultsCounts = useKeyedLoad(`${readResults}|${basePathname}`, () =>
+  const resultsVersion = useSyncExternalStore(subscribeResultsChanged, resultsChangedVersion, () => 0);
+  const resultsCounts = useKeyedLoad(`${readResults}|${basePathname}|${resultsVersion}`, () =>
     readResults ? readResultsToDo() : Promise.resolve(0),
   );
   const resultsToDo = readResults ? (resultsCounts.data ?? resultsCounts.last ?? 0) : 0;

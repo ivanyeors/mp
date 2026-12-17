@@ -101,23 +101,29 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const mount = async (query: string, rows: unknown[], extra: { count?: number; counts?: Record<string, number> } = {}) => {
+type Extra = { count?: number; counts?: Record<string, number>; countsError?: string };
+const page = (rows: unknown[], extra: Extra) => (
+  <ResultsPage
+    initialData={{
+      responses: { ok: true, rows: rows as never, locations: [], count: extra.count ?? rows.length, limit: 200, offset: 0 },
+      staff: { ok: true, rows: [] },
+      counts: (extra.counts as never) ?? null,
+      countsError: extra.countsError ?? null,
+    }}
+  />
+);
+const mount = async (query: string, rows: unknown[], extra: Extra = {}) => {
   h.query = query;
   window.history.replaceState(null, "", `/en-sg/settings/results${query ? `?${query}` : ""}`);
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
-  await act(async () =>
-    root!.render(
-      <ResultsPage
-        initialData={{
-          responses: { ok: true, rows: rows as never, locations: [], count: extra.count ?? rows.length, limit: 200, offset: 0 },
-          staff: { ok: true, rows: [] },
-          counts: (extra.counts as never) ?? null,
-        }}
-      />,
-    ),
-  );
+  await act(async () => root!.render(page(rows, extra)));
+};
+const navigate = async (query: string, rows: unknown[], extra: Extra = {}) => {
+  h.query = query;
+  window.history.pushState(null, "", `/en-sg/settings/results${query ? `?${query}` : ""}`);
+  await act(async () => root!.render(page(rows, extra)));
 };
 
 const activeTab = () => host.querySelector("[data-active-tab]")?.getAttribute("data-active-tab");
@@ -174,10 +180,45 @@ describe("Results view from the URL and back", () => {
     expect(activeTab()).toBe("to_do");
   });
 
-  it("shows the server's count over every Result while only a page of them is loaded", async () => {
-    await mount("", [TO_DO_NEW], { count: 500, counts: { to_do: 7, waiting: 2, done: 300, dropped: 190, archived: 1 } });
-    const toDo = host.querySelector('[data-tab="to_do"]')!;
-    expect(toDo.textContent).toBe("To do7");
+  it("says so, with a way to load them, when a tab's count is more than the rows listed", async () => {
+    const more = Array.from({ length: 6 }, (_, n) =>
+      row(`00000000-0000-4000-8000-0000000501${String(n).padStart(2, "0")}`, `Older Tan`, { status: "held", payment_intent_id: `pi_o${n}`, created_at: ago(5) }),
+    );
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((u: string) => {
+        if (String(u).includes("queue-counts")) return new Promise(() => {});
+        const offset = Number(new URL(String(u), "https://x.test").searchParams.get("offset"));
+        const rows = offset === 0 ? [TO_DO_NEW] : more.slice(offset - 1);
+        return Promise.resolve({ ok: true, status: 200, json: async () => ({ ok: true, rows, locations: [], count: 7 }) });
+      }),
+    );
+    await mount("", [TO_DO_NEW], { count: 7, counts: { to_do: 7, waiting: 0, done: 0, dropped: 0, archived: 0 } });
+    expect(host.querySelector('[data-tab="to_do"]')!.textContent).toBe("To do7");
+    expect(host.textContent).toContain("Showing 1 of 7 To do results. The rest are not loaded yet.");
+    const loadAll = [...host.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Load all")!;
+    await act(async () => loadAll.click());
+    for (let i = 0; i < 5; i++) await act(async () => {});
+    expect(shownNames()).toHaveLength(7);
+    expect(host.textContent).not.toContain("not loaded yet");
+  });
+
+  it("follows a navigation to another view while mounted, but not its own URL writes", async () => {
+    await mount("tab=dropped", [TO_DO_NEW, WAITING, DROPPED_ONLINE]);
+    expect(activeTab()).toBe("dropped");
+    await act(async () => (host.querySelector('[data-tab="waiting"]') as HTMLElement).click());
+    await navigate(window.location.search.slice(1), [TO_DO_NEW, WAITING, DROPPED_ONLINE]);
+    expect(activeTab()).toBe("waiting");
+
+    await navigate("tab=to_do", [TO_DO_NEW, WAITING, DROPPED_ONLINE]);
+    expect(activeTab()).toBe("to_do");
+    expect(shownNames()).toEqual(["Newer Lim"]);
+  });
+
+  it("says when the counts could not be read, rather than opening on Waiting from the loaded rows", async () => {
+    await mount("", [WAITING], { count: 500, countsError: "boom" });
+    expect(host.textContent).toContain("Couldn't count every Result");
+    expect(activeTab()).toBe("to_do");
   });
 
   it("chooses the opening tab from the server's count, not only the loaded page", async () => {

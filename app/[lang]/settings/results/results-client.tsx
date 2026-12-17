@@ -34,6 +34,7 @@ import { rowsToCsv } from "@/lib/results/rows-to-csv";
 import { BUCKET_LABELS } from "@/lib/results/result-stage";
 import {
   QUEUE_TABS,
+  coversActionTabs,
   openingTab,
   queueCounts,
   stageRows,
@@ -41,6 +42,7 @@ import {
   type QueueTab,
   type StagedMember,
 } from "@/lib/results/queue-counts";
+import { announceResultsChanged } from "@/lib/results/results-changed";
 import { parseQueueView, queueViewQuery, sortEntries, type QueueSource, type QueueView } from "@/lib/results/queue-view";
 import {
   ROW_ACTION_LABELS,
@@ -247,6 +249,7 @@ export type ResultsInitialData = {
   } | null;
   staff: { ok: true; rows: StaffRow[] } | null;
   counts?: QueueCounts | null;
+  countsError?: string | null;
 };
 
 export default function ResultsPage({
@@ -264,18 +267,28 @@ export default function ResultsPage({
     initialData?.responses?.rows ?? [],
   );
   const [loading, setLoading] = useState(!initialData?.responses);
-  const searchParams = useSearchParams();
-  const [urlView] = useState(() => parseQueueView(searchParams ?? new URLSearchParams()));
+  const query = useSearchParams()?.toString() ?? "";
   const [serverCounts, setServerCounts] = useState<QueueCounts | null>(initialData?.counts ?? null);
+  const [countsError, setCountsError] = useState<string | null>(initialData?.countsError ?? null);
+  const opening = (): ResultsTab =>
+    countsError ? "to_do" : openingTab(serverCounts ?? queueCounts(groupPairs(stageRows(rows, new Date()))));
+  const [urlView] = useState(() => parseQueueView(new URLSearchParams(query)));
   const [search, setSearch] = useState(urlView.search);
-  const [tab, setTab] = useState<ResultsTab>(
-    () =>
-      urlView.tab ??
-      openingTab(initialData?.counts ?? queueCounts(groupPairs(stageRows(initialData?.responses?.rows ?? [], new Date())))),
-  );
+  const [tab, setTab] = useState<ResultsTab>(() => urlView.tab ?? opening());
   const [sourceFilter, setSourceFilter] = useState<QueueSource>(urlView.source);
   const [orderFilter, setOrderFilter] = useState<OrderFilter>(urlView.order);
   const view: QueueView = { tab, search, source: sourceFilter, order: orderFilter };
+  const [seenQuery, setSeenQuery] = useState(query);
+  if (query !== seenQuery) {
+    setSeenQuery(query);
+    const linked = parseQueueView(new URLSearchParams(query));
+    if (queueViewQuery(linked) !== queueViewQuery(view)) {
+      setTab(linked.tab ?? opening());
+      setSearch(linked.search);
+      setSourceFilter(linked.source);
+      setOrderFilter(linked.order);
+    }
+  }
   const showView = (next: Partial<QueueView>) => {
     const merged = { ...view, ...next };
     if (next.tab) setTab(next.tab);
@@ -309,35 +322,45 @@ export default function ResultsPage({
   );
   const [pageLimit] = useState<number>(200);
 
-  const reloadCounts = useCallback(async () => {
-    const res = await fetch("/api/results/queue-counts", { cache: "no-store" }).catch(() => null);
-    const payload = res?.ok ? await res.json().catch(() => null) : null;
-    setServerCounts((payload?.counts ?? null) as QueueCounts | null);
+  const reloadCounts = useCallback(async (): Promise<QueueCounts | null> => {
+    announceResultsChanged();
+    try {
+      const res = await fetch("/api/results/queue-counts", { cache: "no-store" });
+      const payload = await res.json().catch(() => null);
+      if (!res.ok || !payload?.counts) throw new Error(payload?.error ?? `HTTP ${res.status}`);
+      setServerCounts(payload.counts as QueueCounts);
+      setCountsError(null);
+      return payload.counts as QueueCounts;
+    } catch (e) {
+      setCountsError(e instanceof Error ? e.message : "Couldn't count Results.");
+      return null;
+    }
   }, []);
 
   const skipResponsesFetch = useRef(Boolean(initialData?.responses));
   const skipStaffFetch = useRef(Boolean(initialData?.staff));
 
-  const load = useCallback(async (opts?: { mode?: "replace" | "append"; offset?: number }) => {
-    const mode = opts?.mode ?? "replace";
-    const offset = mode === "append" ? (opts?.offset ?? 0) : 0;
+  const load = useCallback(async (mode: "replace" | "more" | "all" = "replace", from: MpConfigResponseRow[] = []) => {
     setLoading(true);
     try {
-      const res = await fetch(`/api/mp-config/responses?limit=${pageLimit}&offset=${offset}`, {
-        method: "GET",
-        cache: "no-store",
-      });
-      const payload = await res.json().catch(() => null);
-      if (!res.ok) throw new Error(payload?.error ?? "Couldn't load results.");
-      const nextRows = (payload?.rows ?? []) as MpConfigResponseRow[];
-      setLocations((payload?.locations ?? []) as LocationOption[]);
-      setTotalCount(typeof payload?.count === "number" ? (payload.count as number) : null);
-
-      setRows((prev) => {
-        if (mode === "append") return [...prev, ...nextRows];
-        return nextRows;
-      });
-      if (mode === "replace") void reloadCounts();
+      const counts = mode === "replace" ? await reloadCounts() : null;
+      const listed = [...from];
+      let total = Infinity;
+      do {
+        const res = await fetch(`/api/mp-config/responses?limit=${pageLimit}&offset=${listed.length}`, {
+          method: "GET",
+          cache: "no-store",
+        });
+        const payload = await res.json().catch(() => null);
+        if (!res.ok) throw new Error(payload?.error ?? "Couldn't load results.");
+        const page = (payload?.rows ?? []) as MpConfigResponseRow[];
+        setLocations((payload?.locations ?? []) as LocationOption[]);
+        total = typeof payload?.count === "number" ? (payload.count as number) : listed.length + page.length;
+        setTotalCount(typeof payload?.count === "number" ? (payload.count as number) : null);
+        listed.push(...page);
+        if (page.length === 0 || mode === "more") break;
+      } while (listed.length < total && (mode === "all" || (counts !== null && !coversActionTabs(listed, counts))));
+      setRows(listed);
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Couldn't load results.");
     } finally {
@@ -432,10 +455,9 @@ export default function ResultsPage({
   );
 
   const allLoaded = typeof totalCount === "number" && rows.length >= totalCount;
-  const tabCounts = useMemo(
-    (): QueueCounts => (allLoaded || !serverCounts ? queueCounts(entries) : serverCounts),
-    [allLoaded, serverCounts, entries],
-  );
+  const listedCounts = useMemo(() => queueCounts(entries), [entries]);
+  const tabCounts = allLoaded || !serverCounts ? listedCounts : serverCounts;
+  const unlisted = allLoaded ? 0 : tabCounts[tab] - listedCounts[tab];
 
   const filteredEntries = useMemo(
     () =>
@@ -530,6 +552,7 @@ export default function ResultsPage({
           ),
         );
 
+        void reloadCounts();
         const telegramStatus = payload?.telegramStatus as "sent" | "skipped" | "failed" | undefined;
         if (telegramStatus === "sent") toast.success("Sent to Telegram");
         else if (telegramStatus === "failed") toast.error("Saved, but couldn't send to Telegram.");
@@ -544,7 +567,7 @@ export default function ResultsPage({
         });
       }
     },
-    [],
+    [reloadCounts],
   );
 
   const pressSend = useCallback(
@@ -1067,7 +1090,7 @@ export default function ResultsPage({
         <div className="flex gap-2">
           <Button
             variant="secondary"
-            onClick={() => load({ mode: "replace" })}
+            onClick={() => load("replace")}
             disabled={loading}
             aria-label="Refresh"
             className="max-md:size-11 max-md:px-0"
@@ -1151,6 +1174,22 @@ export default function ResultsPage({
           </div>
         </div>
       </div>
+
+      {countsError ? (
+        <p role="alert" className="text-sm font-medium text-red-700">
+          Couldn&apos;t count every Result ({countsError}). The tab counts cover only the {rows.length} loaded.
+        </p>
+      ) : null}
+      {unlisted > 0 ? (
+        <div className="flex flex-wrap items-center gap-2 rounded-md border border-amber-300 bg-amber-50 p-2 text-sm text-amber-900">
+          <span>
+            Showing {listedCounts[tab]} of {tabCounts[tab]} {TAB_LABELS[tab]} results. The rest are not loaded yet.
+          </span>
+          <Button variant="secondary" size="sm" disabled={loading} onClick={() => load("all", rows)}>
+            {loading ? "Loading…" : "Load all"}
+          </Button>
+        </div>
+      ) : null}
 
       {loading ? (
         <div className="text-sm text-muted-foreground">Loading results…</div>
@@ -1366,7 +1405,7 @@ export default function ResultsPage({
             <div className="flex items-center justify-center">
               <Button
                 variant="secondary"
-                onClick={() => load({ mode: "append", offset: rows.length })}
+                onClick={() => load("more", rows)}
                 disabled={loading}
               >
                 {loading ? "Loading…" : "Load more"}

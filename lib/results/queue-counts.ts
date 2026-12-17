@@ -75,3 +75,10 @@ export function countQueue<R extends StageableRow>(rows: ReadonlyArray<R>, now: 
 export function openingTab(counts: Pick<QueueCounts, "to_do">): QueueTab {
   return counts.to_do > 0 ? "to_do" : "waiting";
 }
+
+export const ACTION_TABS = ["to_do", "waiting"] as const satisfies readonly QueueTab[];
+
+export function coversActionTabs<R extends StageableRow>(rows: ReadonlyArray<R>, counts: QueueCounts, now: Date = new Date()): boolean {
+  const listed = countQueue(rows, now);
+  return ACTION_TABS.every((tab) => listed[tab] >= counts[tab]);
+}
