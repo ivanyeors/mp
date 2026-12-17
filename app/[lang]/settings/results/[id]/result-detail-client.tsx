@@ -1892,8 +1892,8 @@ export default function ResultDetailPage({
               </TableRow>
             </TableHeader>
             <TableBody>
-              {addons.map((line) => (
-                <TableRow key={line.item_id}>
+              {addons.map((line, index) => (
+                <TableRow key={`${line.item_id}-${index}`}>
                   <TableCell className="text-sm">{line.name}</TableCell>
                   <TableCell className="tabular-nums">×{line.quantity}</TableCell>
                   <TableCell className="text-right tabular-nums">
