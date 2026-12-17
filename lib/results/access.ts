@@ -4,7 +4,7 @@ import { requireAnyAdmin } from "@/lib/auth/admin";
 import { supabaseAdmin } from "@/lib/supabase/server";
 import type { Permission } from "@/lib/auth/permissions";
 import { secretMatches } from "@/lib/auth/secret";
-import { isCustomersResult } from "@/lib/results/owner";
+import { isCustomersResult, normaliseResultEmail } from "@/lib/results/owner";
 
 export async function authorizeResultAccess(
   row: {
@@ -28,6 +28,14 @@ export async function authorizeResultAccess(
   if (!customer) return false;
 
   return isCustomersResult(customer, row);
+}
+
+export async function signedInWithResultEmail(row: { customer_email: string | null }): Promise<boolean> {
+  const resultEmail = normaliseResultEmail(row.customer_email);
+  if (!resultEmail) return false;
+  const user = await getAuthUser();
+  if (!user?.email_confirmed_at) return false;
+  return normaliseResultEmail(user.email) === resultEmail;
 }
 
 export type ResultAccess =

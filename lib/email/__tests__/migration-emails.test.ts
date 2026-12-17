@@ -53,7 +53,7 @@ describe("the announcement", () => {
     expect(text).toContain("Sign in within 3 months of this email and we'll add 1,000 points, S$10 off your next shop order.");
     expect(text).toContain(BONUS_TERMS);
     expect(text).toMatch(/up to half the products' price/);
-    expect(text).toMatch(/can't be used on custom pillows/);
+    expect(text).toMatch(/can't be used on a pillow customised online/);
     expect(text).toContain(`How points work: ${data.termsUrl}`);
     expect(html).toContain(`href="${data.termsUrl}"`);
   });

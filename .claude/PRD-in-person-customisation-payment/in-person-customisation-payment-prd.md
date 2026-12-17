@@ -1,6 +1,7 @@
 # PRD: In-person customisation payment: pay in full at the counter, no hold and no Accept
 
-Status: Draft (owner brief 2026-12-16; needs owner review before build)
+Status: Built, signed off and promoted to production (owner, 2026-12-17). Spending points on the pay
+page stays off until the owner sets the notice date (Settings, Discounts, Points card).
 ADRs: new ADR 0066 (slice 01). Amends ADR 0002 (authorize then capture), ADR 0056 (*Still not
 possible*: marking a Result paid) and ADR 0057 (a Staff order build has no `result_id`).
 Related: PRD `staff-orders-payment-links` (the machinery this reuses), PRD

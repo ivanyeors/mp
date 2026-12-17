@@ -173,16 +173,20 @@ import {
   type HoldCancelSurface,
 } from "@/lib/configurator/hold-cancel-restore";
 import { configuratorKeepsResult } from "@/lib/results/awaiting-card";
+import { checkStoredResult, storedResultCheckUrl } from "@/lib/configurator/stored-result-check";
 import { CounterPayDialog } from "@/components/results/counter-pay-dialog";
 import { WaitingOrderPanel } from "@/components/results/waiting-order-panel";
 import { FulfilmentChoice } from "@/components/configurator/fulfilment-choice";
 import {
   DEFAULT_FULFILMENT,
   counterShippingAmount,
+  freshCustomisationUrl,
   paysAtTheCounter,
   requestCounterPay,
   shippedMethodsOnly,
+  CounterPayError,
   type CounterPay,
+  type CounterPayMethod,
   type Fulfilment,
   type Studio,
 } from "@/lib/configurator/counter-pay";
@@ -775,6 +779,8 @@ export function MpConfigClient({
   const [pairedRestored, setPairedRestored] = useState(false);
   const [holdSubmitting, setHoldSubmitting] = useState(false);
   const [counterPay, setCounterPay] = useState<CounterPay | null>(null);
+  const [counterMethod, setCounterMethod] = useState<CounterPayMethod | null>(null);
+  const counterPressedRef = useRef(false);
   const [waitingOrderId, setWaitingOrderId] = useState<string | null>(null);
   const [fulfilment, setFulfilment] = useState<Fulfilment>(DEFAULT_FULFILMENT);
   const [studioId, setStudioId] = useState<string | null>(studios[0]?.id ?? null);
@@ -1277,23 +1283,18 @@ export function MpConfigClient({
         setSaveStatus("idle");
         resolved({ id: newId, kept: false });
       };
-      try {
-        const token = readToken(tokenStorageKey);
-        const qs = token ? `?token=${encodeURIComponent(token)}` : "";
-        const res = await fetch(`/api/mp-config/responses/${encodeURIComponent(id)}${qs}`, { method: "GET", cache: "no-store" });
-        if (res.status === 404) return resolved({ id, kept: true });
-        if (!res.ok) return rotate();
-        const payload = await res.json().catch(() => null);
-        if (!configuratorKeepsResult(payload?.response ?? {})) return rotate();
-        const waiting = payload?.response?.awaiting_payment === true;
-        heldUnpaidRef.current = payload?.response?.awaiting_card === true || waiting;
-        if (waiting && typeof payload?.response?.waiting_order_id === "string") {
-          setWaitingOrderId(payload.response.waiting_order_id);
-        }
-        resolved({ id, kept: !waiting });
-      } catch {
-        rotate();
+      const check = await checkStoredResult(storedResultCheckUrl(id, readToken(tokenStorageKey)));
+      if (check.kind === "missing") return resolved({ id, kept: true });
+      if (check.kind === "unreachable" && isHoldCancelledQuery(window.location.search)) {
+        return resolved({ id, kept: true });
       }
+      if (check.kind !== "found" || !configuratorKeepsResult(check.response)) return rotate();
+      const waiting = check.response.awaiting_payment === true;
+      heldUnpaidRef.current = check.response.awaiting_card === true || waiting;
+      if (waiting && typeof check.response.waiting_order_id === "string") {
+        setWaitingOrderId(check.response.waiting_order_id);
+      }
+      resolved({ id, kept: !waiting });
     })();
   }, [sessionStorageKey, tokenStorageKey, staffEdit, resumeDraft]);
 
@@ -1611,10 +1612,10 @@ export function MpConfigClient({
       isFinal?: boolean;
       firstEmail?: { email: string; marketingEmail: boolean };
     },
-  ): Promise<{ id: string; telegramStatus?: "sent" | "skipped" | "failed" } | null> => {
+  ): Promise<{ id: string; telegramStatus?: "sent" | "skipped" | "failed"; notSaved?: true } | null> => {
     if (!responseId || resumeFinish || staffEdit) return null;
     if (emailFirst && !firstEmailSaved && !opts?.firstEmail) return null;
-    if (!hasAnyInput || heldUnpaidRef.current || !sessionCheckedRef.current) return { id: responseId };
+    if (!hasAnyInput || heldUnpaidRef.current || !sessionCheckedRef.current) return { id: responseId, notSaved: true };
 
     const snapshot = JSON.stringify({
       responseId,
@@ -1678,7 +1679,11 @@ export function MpConfigClient({
       firstEmail: { email: holdEmail.trim(), marketingEmail },
     });
     setSavingFirstEmail(false);
-    if (!saved) {
+    if (saved?.notSaved && !sessionCheckedRef.current) {
+      toast.message("Still checking this device's customisation. Try again in a moment.");
+      return;
+    }
+    if (!saved || saved.notSaved) {
       setFieldErrors({ email: "We couldn't save your email. Check it and try again." });
       return;
     }
@@ -2411,6 +2416,7 @@ export function MpConfigClient({
 
   const handleAuthorizeHold = useCallback(async (opts?: {
     paired?: PairedChoice;
+    pay?: CounterPayMethod;
   }) => {
     if (!sessionCheckedRef.current) {
       toast.message("Still checking this device's customisation. Try again in a moment.");
@@ -2454,6 +2460,11 @@ export function MpConfigClient({
     if (paysAtCounter && fulfilment === "self_collect" && !studioId) {
       toast.error("No studio to collect from. Choose Ship to an address.");
       return;
+    }
+    if (paysAtCounter) {
+      if (counterPressedRef.current) return;
+      counterPressedRef.current = true;
+      setCounterMethod(opts?.pay ?? "link");
     }
 
     setHoldSubmitting(true);
@@ -2513,10 +2524,18 @@ export function MpConfigClient({
         body = pairedHoldBody(holdBody, bolster);
       }
       if (paysAtCounter) {
-        const made = await requestCounterPay(body, { fulfilment, studioId }, counterCurrency);
-        if ("waitingOrderId" in made) {
+        const made = await requestCounterPay(body, { fulfilment, studioId }, counterCurrency, opts?.pay ?? "link");
+        if (!("pay" in made)) {
+          if ("inStoreOrderId" in made) {
+            try {
+              window.localStorage.removeItem(sessionStorageKey);
+              clearHoldCancelDraft(window.localStorage, holdSurface);
+              clearPairedHandoff(window.sessionStorage);
+            } catch {}
+            writeToken(tokenStorageKey, null);
+          }
           window.location.href = withLocale(
-            `/settings/orders/${made.waitingOrderId}`,
+            `/settings/orders/${"inStoreOrderId" in made ? made.inStoreOrderId : made.waitingOrderId}`,
             getLocaleFromPathname(window.location.pathname) ?? DEFAULT_LOCALE,
           );
           return;
@@ -2561,6 +2580,9 @@ export function MpConfigClient({
       );
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to authorize");
+      if (err instanceof CounterPayError && err.resultSubmitted) heldUnpaidRef.current = true;
+      counterPressedRef.current = false;
+      setCounterMethod(null);
       setHoldSubmitting(false);
     }
   }, [
@@ -2596,6 +2618,8 @@ export function MpConfigClient({
     fulfilment,
     studioId,
     counterCurrency,
+    sessionStorageKey,
+    holdSurface,
   ]);
 
   const pairedFinishReady = () => {
@@ -2716,7 +2740,7 @@ export function MpConfigClient({
           clearHoldCancelDraft(window.localStorage, holdSurface);
         } catch {}
         writeToken(tokenStorageKey, null);
-        window.location.assign(window.location.pathname);
+        window.location.assign(freshCustomisationUrl(window.location.pathname, window.location.search));
       }}
     />
   );
@@ -2969,7 +2993,9 @@ export function MpConfigClient({
       ? staffEdit
         ? "Saving…"
         : counterStep
-          ? "Making the order…"
+          ? counterMethod === "in_store"
+            ? "Pay"
+            : "Making the order…"
           : "Redirecting…"
       : counterStep
         ? "Pay"
@@ -3013,6 +3039,10 @@ export function MpConfigClient({
               : phase === "review"
                 ? handleAuthorizeHold({ paired: pairedChoice ?? { bolster: null } })
                 : handleAuthorizeHold());
+    const onPayInStore = () =>
+      void (phase === "review"
+        ? handleAuthorizeHold({ paired: pairedChoice ?? { bolster: null }, pay: "in_store" })
+        : handleAuthorizeHold({ pay: "in_store" }));
     const optionName = (id: number | null, options: Array<{ item_id: number; name: string }>) =>
       options.find((o) => o.item_id === id)?.name ?? null;
     const coverName = optionName(selectedCover, shopRecommendation?.components.covers ?? []);
@@ -3464,8 +3494,8 @@ export function MpConfigClient({
                             ? "How to reach you, and where your order goes. You will see a summary of everything before you pay."
                             : paysAtCounter
                               ? phase === "review"
-                                ? "Check everything with the customer, then press Pay. They pay the full price on their own phone."
-                                : "Choose cover and case, optional add-ons and how the customer gets it, then press Pay. The customer pays the full price on their own phone."
+                                ? "Check everything with the customer. Pay: they pay the full price on their own phone. Pay in-store: they pay by the shop's QR, and you mark the order paid."
+                                : "Choose cover and case, optional add-ons and how the customer gets it, then press Pay for the customer to pay on their own phone, or Pay in-store for the shop's QR."
                               : phase === "review"
                               ? `Check everything before you pay. You are not charged until you accept the final ${pairedBolster ? "builds" : "build"}.`
                               : "Choose cover and case, optional add-ons, then authorize payment. You are not charged until you accept the final build."}
@@ -3783,11 +3813,23 @@ export function MpConfigClient({
                     <ArrowLeft className="size-4" />
                     Back
                   </Button>
+                  {counterStep ? (
+                    <Button
+                      variant="outline"
+                      size="lg"
+                      className="flex-1"
+                      onClick={onPayInStore}
+                      disabled={continueBlocked || counterPay != null}
+                      data-pay-in-store
+                    >
+                      {holdSubmitting && counterMethod === "in_store" ? "Making the order…" : "Pay in-store"}
+                    </Button>
+                  ) : null}
                   <Button
                     className="flex-[2]"
                     size="lg"
                     onClick={onPreviewContinue}
-                    disabled={continueBlocked}
+                    disabled={continueBlocked || (counterStep && counterPay != null)}
                   >
                     {holdCta}
                     <ArrowRight className="size-4" />
@@ -4959,13 +5001,12 @@ export function MpConfigClient({
                         className="w-full"
                       >
                         <Camera className="mr-2 h-4 w-4" />
-                        {photoUploading.front ? "Checking photo…" : photoDataUrls.front ? "Retake" : "Take photo"}
+                        {photoUploading.front ? "Checking photo…" : photoDataUrls.front ? "Change photo" : "Take or choose photo"}
                       </Button>
                       <input
                         ref={frontInputRef}
                         type="file"
                         accept="image/*"
-                        capture="environment"
                         className="hidden"
                         onChange={(e) => {
                           const f = e.target.files?.[0];
@@ -5007,13 +5048,12 @@ export function MpConfigClient({
                         className="w-full"
                       >
                         <Camera className="mr-2 h-4 w-4" />
-                        {photoUploading.side ? "Checking photo…" : photoDataUrls.side ? "Retake" : "Take photo"}
+                        {photoUploading.side ? "Checking photo…" : photoDataUrls.side ? "Change photo" : "Take or choose photo"}
                       </Button>
                       <input
                         ref={sideInputRef}
                         type="file"
                         accept="image/*"
-                        capture="environment"
                         className="hidden"
                         onChange={(e) => {
                           const f = e.target.files?.[0];

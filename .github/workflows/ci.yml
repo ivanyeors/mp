@@ -56,6 +56,7 @@ jobs:
     outputs:
       code: ${{ steps.scope.outputs.code }}
       hooks: ${{ steps.scope.outputs.hooks }}
+      sql: ${{ steps.scope.outputs.sql }}
       paused: ${{ steps.minutes.outputs.pause }}
 
     steps:
@@ -100,16 +101,19 @@ jobs:
           if [ "$PAUSED" = true ]; then
             echo "code=false" >> "$GITHUB_OUTPUT"
             echo "hooks=false" >> "$GITHUB_OUTPUT"
+            echo "sql=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           # Anything unexpected (no diff, a failed git command) runs everything.
           if ! files="$(git diff --name-only HEAD^1 HEAD)" || [ -z "$files" ]; then
             echo "code=true" >> "$GITHUB_OUTPUT"
             echo "hooks=true" >> "$GITHUB_OUTPUT"
+            echo "sql=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           code=false
           hooks=false
+          sql=false
           while IFS= read -r f; do
             case "$f" in
               *.md)
@@ -126,9 +130,16 @@ jobs:
                 hooks=true
                 ;;
             esac
+            case "$f" in
+              supabase/*|scripts/check-in-person-points-sql.sh|scripts/check-points-customisation-earn-sql.sh)
+                echo "$f is exercised by the SQL checks"
+                sql=true
+                ;;
+            esac
           done <<< "$files"
           echo "code=$code" >> "$GITHUB_OUTPUT"
           echo "hooks=$hooks" >> "$GITHUB_OUTPUT"
+          echo "sql=$sql" >> "$GITHUB_OUTPUT"
           [ "$code" = true ] || echo "::notice title=Docs only::Only Markdown that no test reads changed; skipping install, lint, typecheck, tests and checks."
 
       # Fails the PR when any of its commits adds a credential.
@@ -283,6 +294,27 @@ jobs:
       - name: Hook tests
         run: pnpm exec vitest run .claude/hooks/verify.test.ts --silent=passed-only
 
+  # The SQL checks: every migration applied to a throwaway Postgres with
+  # Supabase's stand-ins, then the assertions the vitest fakes cannot make
+  # (locks, the cap, repricing, the sweep). Only when supabase/ or the script
+  # changed; about ten seconds, with no install: the runner image has
+  # PostgreSQL, which the script starts itself (initdb, pg_ctl).
+  sql:
+    name: sql checks
+    needs: scope
+    if: needs.scope.outputs.sql == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: In-person points
+        run: ./scripts/check-in-person-points-sql.sh
+
+      - name: Customisation Orders earn points
+        run: ./scripts/check-points-customisation-earn-sql.sh
+
   # Paused for minutes, verify succeeds without verifying anything. This puts
   # an action_required check on the head, which says so on the pull request
   # and which auto-merge refuses (scripts/pr-risk.mjs merges only when every
@@ -322,7 +354,7 @@ jobs:
   # minutes, it passes only once the head is marked unverified, so auto-merge
   # cannot take a head nothing checked.
   verify:
-    needs: [scope, lint, types, test, hooks, unverified]
+    needs: [scope, lint, types, test, hooks, sql, unverified]
     if: always()
     # One CPU at a third of the 2-core price: it only reads the results.
     runs-on: ubuntu-slim
@@ -334,11 +366,13 @@ jobs:
           SCOPE: ${{ needs.scope.result }}
           CODE: ${{ needs.scope.outputs.code }}
           HOOKS: ${{ needs.scope.outputs.hooks }}
+          SQL: ${{ needs.scope.outputs.sql }}
           PAUSED: ${{ needs.scope.outputs.paused }}
           LINT: ${{ needs.lint.result }}
           TYPES: ${{ needs.types.result }}
           TEST: ${{ needs.test.result }}
           HOOK_TESTS: ${{ needs.hooks.result }}
+          SQL_CHECKS: ${{ needs.sql.result }}
           UNVERIFIED: ${{ needs.unverified.result }}
         run: |
           failed=0
@@ -359,4 +393,6 @@ jobs:
           fi
           if [ "$HOOKS" = true ]; then need "hook tests" "$HOOK_TESTS"
           else echo "hook tests: not needed, nothing they exercise changed."; fi
+          if [ "$SQL" = true ]; then need "sql checks" "$SQL_CHECKS"
+          else echo "sql checks: not needed, nothing they exercise changed."; fi
           exit "$failed"

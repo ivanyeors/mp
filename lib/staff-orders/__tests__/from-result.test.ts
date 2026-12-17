@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { FakeDb } from "@/lib/supabase/__tests__/fake-admin";
+import { whyNotPendingPoints } from "@/lib/points/__tests__/earns-points";
 
 type Row = Record<string, unknown>;
 
@@ -18,6 +19,9 @@ const h = vi.hoisted(() => ({
   labels: vi.fn(),
   findOrCreate: vi.fn(),
   broken: null as null | ((table: string, op: "read" | "update", patch?: Record<string, unknown>) => boolean),
+  sendLink: vi.fn(),
+  invoice: vi.fn(),
+  audit: vi.fn(),
 }));
 
 vi.mock("@/lib/supabase/server", async () => {
@@ -129,6 +133,16 @@ vi.mock("@/lib/milestones/ledger", () => ({ applyMilestoneProgress: h.milestones
 vi.mock("@/lib/email/partner", () => ({ sendReferralEarnedEmail: h.referral }));
 vi.mock("@/lib/email", () => ({ sendOrderConfirmedEmails: h.emails, sendRefundEmail: vi.fn(), getEmailTransport: vi.fn() }));
 vi.mock("@/lib/shipping/schedule-labels", () => ({ scheduleAutoLabel: h.labels, scheduleLabelCancel: vi.fn() }));
+vi.mock("@/lib/invoice/index", () => ({ invoiceAttachment: h.invoice }));
+vi.mock("@/lib/staff-orders/send", () => ({ sendPaymentRequest: h.sendLink }));
+vi.mock("@/lib/auth/audit", () => ({ recordAdminAction: h.audit }));
+vi.mock("@/lib/locations", () => ({
+  getLocation: async (id: string) => ({ id, name: "Mpillow Studio", type: "own", address: "1 Studio Rd", postalCode: "111111" }),
+}));
+vi.mock("@/app/api/results/hold/submit", async (orig) => ({
+  ...(await orig<typeof import("@/app/api/results/hold/submit")>()),
+  submitResult: async (_req: Request, input: { responseId: string }) => ({ ok: true, resultId: input.responseId }),
+}));
 
 const { createOrderFromResult } = await import("@/lib/staff-orders/from-result");
 const { markStaffOrderPaid } = await import("@/lib/staff-orders/mark-paid");
@@ -138,6 +152,8 @@ const { POST: webhook } = await import("@/app/api/stripe/webhook/route");
 const { supabaseAdmin } = await import("@/lib/supabase/server");
 const { PATCH: patchOrder } = await import("@/app/api/shop/orders/[id]/route");
 const { POST: fulfil } = await import("@/app/api/shop/orders/[id]/fulfill/route");
+const { POST: fromResult } = await import("@/app/api/staff-orders/from-result/route");
+const { POST: markPaidRoute } = await import("@/app/api/staff-orders/[id]/mark-paid/route");
 
 const PILLOW = "a1a1a1a1-0000-4000-8000-000000000001";
 const BOLSTER = "b2b2b2b2-0000-4000-8000-000000000002";
@@ -849,5 +865,255 @@ describe("a Paired build is handed over only if stock covers both builds togethe
     ]);
     h.db.inventory_balances = ITEMS.map((i) => ({ item_id: i.id, on_hand: i.id === 55 ? 3 : 50 }));
     expect((await make()).handOverOnPayment).toBe(true);
+  });
+});
+
+describe("Pay in-store: the Order is made, and Mark as paid settles it", () => {
+  const STUDIO_ID = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
+  const press = (pay: "link" | "in_store") =>
+    fromResult(
+      new Request("https://x.test/api/staff-orders/from-result", {
+        method: "POST",
+        body: JSON.stringify({
+          responseId: PILLOW,
+          email: "ada@example.com",
+          phone: "91234567",
+          discoverySource: "instagram",
+          suggestedSize: "M",
+          suggestedTier: "premium",
+          preferenceLines: [{ item_id: 22, quantity: 1, category: "cover" }],
+          collectLocationId: STUDIO_ID,
+          pay,
+        }),
+      }),
+    );
+  const markPaidOnOrderPage = (orderId: string, method = "bank_transfer") => {
+    orderOf(orderId).order_items = itemsOf(orderId);
+    return markPaidRoute(
+      new Request(`https://x.test/api/staff-orders/${orderId}/mark-paid`, {
+        method: "POST",
+        body: JSON.stringify({ kind: "outside", method }),
+      }),
+      { params: Promise.resolve({ id: orderId }) },
+    );
+  };
+  const charges = () => h.db.order_payments.filter((p) => p.type === "charge");
+
+  beforeEach(() => {
+    h.sendLink.mockResolvedValue({ ok: true, sentTo: "ada@example.com" });
+    h.invoice.mockResolvedValue({ filename: "invoice.pdf", content: Buffer.from("pdf") });
+  });
+
+  it("makes one unpaid Order and sends, settles, deducts and emails nothing before Mark as paid", async () => {
+    seed([pillowResult(SELF_COLLECT)]);
+    const res = await press("in_store");
+    expect(res.status).toBe(201);
+    const json = await res.json();
+    expect(json.link).toBeNull();
+    expect(json.emailed).toBeNull();
+    expect(h.sendLink).not.toHaveBeenCalled();
+    expect(h.audit).toHaveBeenCalledWith(expect.objectContaining({ after: expect.objectContaining({ pay: "in_store" }) }));
+
+    const order = orderOf(json.order.id);
+    expect(order).toMatchObject({ status: "pending", hand_over_on_payment: true });
+    expect(order.paid_at).toBeFalsy();
+    expect(order.points_spent ?? 0).toBe(0);
+    expect(result(PILLOW)).toMatchObject({ status: "awaiting_payment", order_id: json.order.id });
+    expect(h.db.order_payments).toEqual([]);
+    expect(h.db.inventory_transactions).toEqual([]);
+    expect(h.emails).not.toHaveBeenCalled();
+    expect(h.coupon).not.toHaveBeenCalled();
+    expect(h.sleepers).not.toHaveBeenCalled();
+    expect(h.stats).not.toHaveBeenCalled();
+  });
+
+  it("Mark as paid outside Stripe settles once, hands the Self-collect over, and sends the receipt with the invoice", async () => {
+    seed([pillowResult(SELF_COLLECT)]);
+    const { order: made } = await (await press("in_store")).json();
+
+    const res = await markPaidOnOrderPage(made.id);
+    expect(res.status).toBe(200);
+    const order = orderOf(made.id);
+    expect(order.status).toBe("delivered");
+    expect(order.paid_at).toBeTruthy();
+    expect(order.delivered_at).toBe(order.paid_at);
+    expect(order.payment_method).toBe("bank_transfer");
+    expect(charges()).toHaveLength(1);
+    expect(charges()[0]).toMatchObject({ amount: made.total, stripe_object_id: null });
+    expect((charges()[0].metadata as Row).source).toBe("outside_stripe");
+    expect(result(PILLOW)).toMatchObject({ status: "captured", order_id: made.id });
+    expect(h.labels).not.toHaveBeenCalled();
+    expect(h.coupon).toHaveBeenCalledTimes(1);
+    expect(h.sleepers).toHaveBeenCalledTimes(1);
+
+    expect(h.emails).toHaveBeenCalledTimes(1);
+    const [emailedOrder, , client, attach] = h.emails.mock.calls[0];
+    expect(emailedOrder).toBe(made.id);
+    expect(typeof attach).toBe("function");
+    await attach(client);
+    expect(h.invoice).toHaveBeenCalledWith(client, made.id);
+
+    expect((await markPaidOnOrderPage(made.id, "cash")).status).toBe(409);
+    expect(charges()).toHaveLength(1);
+    expect(h.emails).toHaveBeenCalledTimes(1);
+  });
+
+  it("a late payment on the Order's link after Mark as paid does not settle again", async () => {
+    seed([pillowResult(SELF_COLLECT)]);
+    const { order: made } = await (await press("in_store")).json();
+    await markPaidOnOrderPage(made.id);
+    const stock = h.db.inventory_transactions.length;
+
+    await payByLink(made.id, "pi_late");
+    expect(charges()).toHaveLength(1);
+    expect(h.db.inventory_transactions).toHaveLength(stock);
+    expect(h.emails).toHaveBeenCalledTimes(1);
+    expect(h.coupon).toHaveBeenCalledTimes(1);
+    expect(h.sleepers).toHaveBeenCalledTimes(1);
+    expect(orderOf(made.id)).toMatchObject({ status: "delivered", needs_attention: true });
+  });
+
+  it("a double press makes one Order: the second is sent to the first", async () => {
+    seed([pillowResult(SELF_COLLECT)]);
+    const first = await press("in_store");
+    const second = await press("in_store");
+    const made = (await first.json()).order;
+    expect(second.status).toBe(409);
+    expect((await second.json()).orderId).toBe(made.id);
+    expect(h.db.orders).toHaveLength(1);
+  });
+
+  it.each([
+    ["Pay then Pay in-store", "link", "in_store"],
+    ["Pay in-store then Pay", "in_store", "link"],
+  ] as const)("%s makes one Order", async (_name, a, b) => {
+    seed([pillowResult(SELF_COLLECT)]);
+    const made = (await (await press(a)).json()).order;
+    const late = await press(b);
+    expect(late.status).toBe(409);
+    expect((await late.json()).orderId).toBe(made.id);
+    expect(h.db.orders.map((o) => o.id)).toEqual([made.id]);
+    expect(h.db.order_payment_links).toHaveLength(1);
+    expect(h.sendLink).toHaveBeenCalledTimes(a === "link" ? 1 : 0);
+  });
+
+  it.each([
+    ["two Pay in-store presses", "in_store", "in_store"],
+    ["Pay and Pay in-store", "link", "in_store"],
+    ["Pay in-store and Pay", "in_store", "link"],
+  ] as const)("%s at once make one Order, and the loser is sent to it", async (_name, a, b) => {
+    seed([pillowResult(SELF_COLLECT)]);
+    const answers = await Promise.all([press(a), press(b)]);
+    expect(answers.map((r) => r.status).sort()).toEqual([201, 409]);
+    expect(h.db.orders).toHaveLength(1);
+    const winner = h.db.orders[0].id;
+    const loser = answers.find((r) => r.status === 409)!;
+    expect((await loser.json()).orderId).toBe(winner);
+    expect(result(PILLOW).order_id).toBe(winner);
+    const linkWon = (answers[0].status === 201 ? a : b) === "link";
+    expect(h.sendLink).toHaveBeenCalledTimes(linkWon ? 1 : 0);
+  });
+
+  it("Pay, then Pay in-store, then the link is paid: Mark as paid on the Order page is refused and nothing settles twice", async () => {
+    seed([pillowResult(SELF_COLLECT)]);
+    const made = (await (await press("link")).json()).order;
+    expect((await press("in_store")).status).toBe(409);
+    await payByLink(made.id);
+    expect((await markPaidOnOrderPage(made.id)).status).toBe(409);
+    expect(charges()).toHaveLength(1);
+    expect(h.emails).toHaveBeenCalledTimes(1);
+    expect(h.sleepers).toHaveBeenCalledTimes(1);
+  });
+
+  it("Ship to an address applies to Pay in-store too: confirmed into fulfilment on Mark as paid", async () => {
+    seed([pillowResult()]);
+    const { order: made } = await (await press("in_store")).json();
+    expect(orderOf(made.id).hand_over_on_payment).toBe(false);
+    await markPaidOnOrderPage(made.id);
+    expect(orderOf(made.id)).toMatchObject({ status: "confirmed" });
+    expect(orderOf(made.id).delivered_at).toBeFalsy();
+    expect(h.labels).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("points: a customisation Order earns as a shop Order does, with no step by Staff or the Customer", () => {
+  const inStore = async () => {
+    const res = await fromResult(
+      new Request("https://x.test/api/staff-orders/from-result", {
+        method: "POST",
+        body: JSON.stringify({
+          responseId: PILLOW,
+          email: "ada@example.com",
+          phone: "91234567",
+          discoverySource: "instagram",
+          suggestedSize: "M",
+          suggestedTier: "premium",
+          preferenceLines: [{ item_id: 22, quantity: 1, category: "cover" }],
+          collectLocationId: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
+          pay: "in_store",
+        }),
+      }),
+    );
+    expect(res.status).toBe(201);
+    return ((await res.json()) as { order: { id: string } }).order.id;
+  };
+  const markPaidOnOrderPage = async (orderId: string) => {
+    orderOf(orderId).order_items = itemsOf(orderId);
+    const res = await markPaidRoute(
+      new Request(`https://x.test/api/staff-orders/${orderId}/mark-paid`, {
+        method: "POST",
+        body: JSON.stringify({ kind: "outside", method: "cash" }),
+      }),
+      { params: Promise.resolve({ id: orderId }) },
+    );
+    expect(res.status).toBe(200);
+  };
+
+  beforeEach(() => {
+    h.sendLink.mockResolvedValue({ ok: true, sentTo: "ada@example.com" });
+    h.invoice.mockResolvedValue({ filename: "invoice.pdf", content: Buffer.from("pdf") });
+  });
+
+  it.each([
+    ["Pay, Ship", pillowResult(), payByLink],
+    ["Pay, Self-collect", pillowResult(SELF_COLLECT), payByLink],
+    ["Mark as paid on a Pay Order", pillowResult(), markPaid],
+  ] as const)("%s: unpaid it earns nothing; paid, it is the buyer's Pending points", async (_how, row, settle) => {
+    seed([row]);
+    const made = await make();
+    expect(whyNotPendingPoints(orderOf(made.orderId), BUYER)).toEqual(expect.arrayContaining(["paid_at is not set", "status is pending"]));
+    await settle(made.orderId);
+    expect(whyNotPendingPoints(orderOf(made.orderId), BUYER)).toEqual([]);
+  });
+
+  it("Pay in-store, then Mark as paid: the buyer's Pending points, usable 30 days after the hand-over", async () => {
+    seed([pillowResult(SELF_COLLECT)]);
+    const orderId = await inStore();
+    expect(whyNotPendingPoints(orderOf(orderId), BUYER)).not.toEqual([]);
+    await markPaidOnOrderPage(orderId);
+    const order = orderOf(orderId);
+    expect(whyNotPendingPoints(order, BUYER)).toEqual([]);
+    expect(order.delivered_at).toBe(order.paid_at);
+  });
+
+  it("Pay in-store, Ship: pending once Mark as paid, and its window starts when it is marked delivered, as any Order", async () => {
+    seed([pillowResult()]);
+    const orderId = await inStore();
+    await markPaidOnOrderPage(orderId);
+    expect(whyNotPendingPoints(orderOf(orderId), BUYER)).toEqual([]);
+    expect(orderOf(orderId).delivered_at).toBeFalsy();
+    expect((await setStatus(orderId, "delivered")).status).toBe(200);
+    expect(orderOf(orderId).delivered_at).toBeTruthy();
+    expect(whyNotPendingPoints(orderOf(orderId), BUYER)).toEqual([]);
+  });
+
+  it.each(settlements)("the buyer is the typed email's Customer, never the Staff member who pressed Pay (%s)", async (_how, settle) => {
+    seed([pillowResult({ customer_id: null, customer_email: "New@Example.com" })]);
+    const made = await make();
+    await settle(made.orderId);
+    const buyer = h.db.customers.find((c) => c.email === "new@example.com")!.id as string;
+    expect(buyer).not.toBe(STAFF_ID);
+    expect(whyNotPendingPoints(orderOf(made.orderId), buyer)).toEqual([]);
+    expect(whyNotPendingPoints(orderOf(made.orderId), STAFF_ID)).not.toEqual([]);
   });
 });

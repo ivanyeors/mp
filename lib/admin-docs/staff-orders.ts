@@ -226,5 +226,37 @@ export function staffOrdersGuideSections(): DocSection[] {
         { kind: "links", items: [ORDERS] },
       ],
     },
+    {
+      id: "in-store",
+      heading: "Pay in-store, by the shop's QR",
+      blocks: [
+        {
+          kind: "p",
+          text: "Pay in-store sits beside Pay on the same review step. Use it when the customer pays by the shop's printed QR, which pays straight into the company bank account. The platform can't see that payment, so you confirm it yourself.",
+        },
+        {
+          kind: "steps",
+          items: [
+            "Choose Self-collect or Ship to an address, as for Pay.",
+            "Press Pay in-store. The order is made from the customisation at its Costings price and you are taken to its Order page. No payment link is emailed and no QR opens.",
+            "Check that the money has arrived in the bank account.",
+            "Press Mark as paid on the Order page and choose PayNow or bank transfer to our account. Only then is the order paid: its stock is taken, the Discount code is counted, and the customer is emailed the receipt with the invoice. A Self-collect order built from stock is delivered at once.",
+          ],
+        },
+        {
+          kind: "list",
+          items: [
+            "Nothing is charged, taken from stock or emailed before you press Mark as paid.",
+            "Pay in-store takes no points: there is no page on the customer's phone to sign in on. A customer who wants to use points pays by Pay.",
+            "Once Pay or Pay in-store is pressed the review step is closed. Pressing either again, on this device or another, opens the same order: a customisation never gets two orders.",
+            "To change how it is paid, use the Order page: Email the link on the payment link card sends the link for the first time (it reads Email the link again only after it has been sent), and the link and Mark as paid can never both settle the order. A payment on the link after you marked it paid is flagged on the order for you to refund in Stripe.",
+            "Mark as shipped appears on the Order page only once the order is paid.",
+            "The customisation's Result page, and the Linked result card on the order, show Awaiting payment until the order is paid. If the order is cancelled or its link expires unpaid, the customisation can be paid again.",
+            "A Result awaiting payment can't be deleted or unlinked from its order, and a bulk Delete on the Results page leaves it out. Cancel the order first to free it.",
+          ],
+        },
+        { kind: "links", items: [ORDERS] },
+      ],
+    },
   ];
 }

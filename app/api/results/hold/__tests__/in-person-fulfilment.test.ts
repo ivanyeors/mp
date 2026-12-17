@@ -82,7 +82,9 @@ vi.mock("@/lib/supabase/server", () => ({
         },
         then: (resolve: (v: unknown) => unknown) =>
           Promise.resolve(
-            failed() ? { data: null, error: { message: "connection reset" } } : { data: run(), error: null },
+            failed()
+              ? { data: null, error: { message: "connection reset" } }
+              : { data: run(), error: null },
           ).then(resolve),
       };
       return b;
@@ -194,6 +196,7 @@ beforeEach(() => {
   resetRateLimits();
   vi.clearAllMocks();
   h.rows.clear();
+  h.loseRace = false;
   h.rows.set(ID, {
     id: ID,
     status: null,
@@ -461,7 +464,7 @@ describe("what the review step sends: Staff pay at the counter, guests take the 
     ["Ship", "ship", false],
   ] as const)("Pay on a Staff device, %s: no hold checkout, the Order and its Payment link come back", async (_label, fulfilment, handOver) => {
     madeOrder(handOver);
-    const res = await post(payInPerson, counterPayBody(staffBody, { fulfilment, studioId: STUDIO.id }));
+    const res = await post(payInPerson, counterPayBody(staffBody, { fulfilment, studioId: STUDIO.id }, "link"));
     expect(res.status).toBe(201);
     const body = await res.json();
     expect(body).toMatchObject({
@@ -479,11 +482,36 @@ describe("what the review step sends: Staff pay at the counter, guests take the 
     expect(h.rows.get(ID)).toMatchObject({ authorized_amount: null, payment_intent_id: null });
   });
 
+  it.each([
+    ["Self-collect", "self_collect", true],
+    ["Ship", "ship", false],
+  ] as const)("Pay in-store on a Staff device, %s: no hold checkout, no Payment request, no link", async (_label, fulfilment, handOver) => {
+    madeOrder(handOver);
+    const res = await post(payInPerson, counterPayBody(staffBody, { fulfilment, studioId: STUDIO.id }, "in_store"));
+    expect(res.status).toBe(201);
+    expect(await res.json()).toMatchObject({ ok: true, resultId: ID, fulfilment, handOverOnPayment: handOver, link: null, emailed: null });
+    expect(h.createHoldCheckout).not.toHaveBeenCalled();
+    expect(h.createOrder).toHaveBeenCalledWith(expect.anything(), ID, expect.anything());
+    expect(h.sendPaymentRequest).not.toHaveBeenCalled();
+    expect(h.rows.get(ID)).toMatchObject({ authorized_amount: null, payment_intent_id: null });
+  });
+
+  it.each([
+    ["the other press saved the draft first", () => (h.loseRace = true)],
+  ])("a press that loses the save to a concurrent one (%s) is a 409 and makes no Order", async (_why, lose) => {
+    madeOrder(true);
+    lose();
+    const res = await post(payInPerson, counterPayBody(staffBody, { fulfilment: "self_collect", studioId: STUDIO.id }, "in_store"));
+    expect(res.status).toBe(409);
+    expect((await res.json()).error).toBe("This Result changed while it was being submitted. Please refresh and try again.");
+    expect(h.createOrder).not.toHaveBeenCalled();
+  });
+
   it("Pay on a Result still waiting for its card hold is refused before anything is overwritten", async () => {
     madeOrder(true);
     h.rows.set(ID, { ...h.rows.get(ID)!, status: "held", authorized_amount: 200, payment_intent_id: null });
     const before = structuredClone(h.rows.get(ID));
-    const res = await post(payInPerson, counterPayBody(staffBody, { fulfilment: "self_collect", studioId: STUDIO.id }));
+    const res = await post(payInPerson, counterPayBody(staffBody, { fulfilment: "self_collect", studioId: STUDIO.id }, "link"));
     expect(res.status).toBe(409);
     expect(await res.json()).toMatchObject({ error: "A card hold was started for this customisation. Wait for it, or cancel it first." });
     expect(h.rows.get(ID)).toEqual(before);

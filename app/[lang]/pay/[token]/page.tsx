@@ -8,10 +8,13 @@ import { DEFAULT_LOCALE, isSupportedLocale, type Locale } from "@/lib/i18n/local
 import { getMessages } from "@/lib/i18n/messages";
 import { withLocale } from "@/lib/i18n/routing";
 import { collectLocationOf } from "@/lib/shipping/self-collect";
+import { getCurrentCustomerId } from "@/lib/shop/customer-addresses";
 import { loadPayLinkByToken, type LoadedPayLink } from "@/lib/staff-orders/link";
+import { readPayPointsView } from "@/lib/staff-orders/points";
 import { isPayLinkToken, payLinkInvoicePath, payLinkState } from "@/lib/staff-orders/shared";
 import { supabaseAdmin } from "@/lib/supabase/server";
 import { PayButton } from "./pay-button";
+import { PointsCard } from "./points-card";
 
 export const metadata: Metadata = { title: "Pay your order", robots: { index: false, follow: false } };
 export const dynamic = "force-dynamic";
@@ -67,6 +70,10 @@ export default async function PayPage({
   const firstName = (customer?.first_name as string | null | undefined)?.trim() || null;
 
   const confirming = state === "payable" && paid === "1";
+  const pointsView =
+    state === "payable" && !confirming
+      ? await readPayPointsView(supabaseAdmin(), loaded, await getCurrentCustomerId().catch(() => null))
+      : ({ kind: "none" } as const);
   const validUntil = new Intl.DateTimeFormat(locale === "zh-CN" ? "zh-CN" : "en-SG", {
     timeZone: "Asia/Singapore",
     day: "numeric",
@@ -114,6 +121,15 @@ export default async function PayPage({
       )}
 
       <OrderSummary loaded={loaded} fmt={fmt} t={t} fill={fill} />
+
+      {state === "payable" && !confirming ? (
+        <PointsCard
+          view={pointsView}
+          token={loaded.link.token}
+          nextPath={withLocale(`/pay/${loaded.link.token}`, locale)}
+          t={t.points}
+        />
+      ) : null}
 
       {state === "payable" && !confirming ? (
         <div className="space-y-3">
@@ -176,6 +192,7 @@ function OrderSummary({
   fill: (s: string, values: Record<string, string>) => string;
 }) {
   const { order, items } = loaded;
+  const couponDiscount = Math.round((order.discount_amount - order.points_discount) * 100) / 100;
   const address = (order.shipping_address ?? {}) as Record<string, string | null | undefined>;
   const collect = collectLocationOf(order.shipping_address);
   const addressLines = [
@@ -211,10 +228,16 @@ function OrderSummary({
       <dl className="space-y-1 border-t pt-3 text-sm">
         <Row label={t.subtotal} value={fmt(order.subtotal)} />
         {order.shipping_amount > 0 ? <Row label={t.shipping} value={fmt(order.shipping_amount)} /> : null}
-        {order.discount_amount > 0 ? (
+        {couponDiscount > 0 ? (
           <Row
             label={order.coupon_code ? `${t.discount} (${order.coupon_code})` : t.discount}
-            value={`− ${fmt(order.discount_amount)}`}
+            value={`− ${fmt(couponDiscount)}`}
+          />
+        ) : null}
+        {order.points_spent > 0 ? (
+          <Row
+            label={fill(t.pointsUsed, { count: order.points_spent.toLocaleString("en-SG") })}
+            value={`− ${fmt(order.points_discount)}`}
           />
         ) : null}
         {order.tax_amount > 0 ? <Row label={t.tax} value={fmt(order.tax_amount)} /> : null}

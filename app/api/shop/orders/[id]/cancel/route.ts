@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase/server";
 import { requireAdmin } from "@/lib/auth/admin";
 import { refundPayment } from "@/lib/stripe/refunds";
-import { getStripe } from "@/lib/stripe/client";
+import { closeOpenCheckout } from "@/lib/stripe/close-checkout";
 import { addOrderTimelineEvent } from "@/lib/ecommerce/orders";
 import {
   refundableAmount,
@@ -10,6 +10,7 @@ import {
   isPaidOrder,
 } from "@/lib/ecommerce/admin-refund";
 import { paidOutsideStripe } from "@/lib/ecommerce/outside-stripe";
+import { releaseCancelledOrderPoints } from "@/lib/staff-orders/points";
 
 export const runtime = "nodejs";
 
@@ -32,6 +33,7 @@ export async function POST(_req: Request, { params }: { params: Promise<{ id: st
     return NextResponse.json({ error: "Order not found" }, { status: 404 });
   }
 
+  const sessionRead = order.stripe_session_id as string | null;
   if (order.status === "cancelled") {
     return NextResponse.json({ error: "Order is already cancelled" }, { status: 400 });
   }
@@ -79,37 +81,43 @@ export async function POST(_req: Request, { params }: { params: Promise<{ id: st
     });
   }
 
-  if (order.stripe_session_id) {
-    try {
-      const stripe = getStripe();
-      const session = await stripe.checkout.sessions.retrieve(order.stripe_session_id);
-      if (session.status === "complete") {
-        return NextResponse.json(
-          { error: "This order was just paid. Refresh the page; cancelling it now refunds it." },
-          { status: 409 },
-        );
-      }
-      if (session.status === "open") await stripe.checkout.sessions.expire(order.stripe_session_id);
-    } catch (err) {
-      console.error(`[orders/cancel] Could not close the Checkout for ${orderId}:`, err);
-      return NextResponse.json(
-        { error: "Could not close this order's Stripe Checkout. Try again in a moment." },
-        { status: 502 },
-      );
-    }
+  const closed = await closeOpenCheckout(sessionRead);
+  if (closed === "complete") {
+    return NextResponse.json(
+      { error: "This order was just paid. Refresh the page; cancelling it now refunds it." },
+      { status: 409 },
+    );
+  }
+  if (closed === "failed") {
+    return NextResponse.json(
+      { error: "Could not close this order's Stripe Checkout. Try again in a moment." },
+      { status: 502 },
+    );
   }
 
   const now = new Date().toISOString();
-  const { data: updated, error: updErr } = await admin
+  const write = admin
     .from("orders")
     .update({ status: "cancelled", cancelled_at: now })
     .eq("id", orderId)
+    .is("paid_at", null);
+  const { data: updated, error: updErr } = await (sessionRead
+    ? write.eq("stripe_session_id", sessionRead)
+    : write.is("stripe_session_id", null)
+  )
     .select("*")
-    .single();
+    .maybeSingle();
 
   if (updErr) {
     return NextResponse.json({ error: updErr.message }, { status: 500 });
   }
+  if (!updated) {
+    return NextResponse.json(
+      { error: "This order's payment changed while it was being cancelled. Refresh the page and try again." },
+      { status: 409 },
+    );
+  }
+  await releaseCancelledOrderPoints(admin, orderId);
 
   await addOrderTimelineEvent(
     orderId,

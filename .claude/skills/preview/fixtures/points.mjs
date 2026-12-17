@@ -20,6 +20,11 @@
 //    the milestone bar is empty.
 //  - `--scenario points-soon`: the launch is 30 days away, so the Profile
 //    shows the "Coming soon" card with the empty ladder.
+//  - by default Jamie has usable points and two Orders not usable yet: a shop
+//    Order and the customisation Order MP-20488 (customer-pillows.mjs), so the
+//    card's total is usable plus not usable yet.
+//  - `--scenario points-usable-only`: nothing on its way, only usable points.
+//  - `--scenario points-none`: Jamie has no points at all.
 
 export const POINTS_CUSTOMER = "00000000-0000-4000-8000-0000000000c7";
 const JAMIE = "cust-preview-owner";
@@ -42,7 +47,11 @@ export default function points({ scenario, now }) {
   });
 
   const bonusOnly = scenario === "points-bonus-only";
-  const jamie = bonusOnly
+  const usableOnly = scenario === "points-usable-only";
+  const none = scenario === "points-none";
+  const jamie = none
+    ? []
+    : bonusOnly
     ? [entry("pts-j-1", JAMIE, "welcome_bonus", 1000, 3, { welcome_step: 1 }), entry("pts-j-2", JAMIE, "explore_flower", 4, 2)]
     : [
         entry("pts-j-1", JAMIE, "earn", 1170, 40, { order_id: "pts-order-j1" }),
@@ -69,9 +78,13 @@ export default function points({ scenario, now }) {
   ];
 
   const candidates = [
-    ...(bonusOnly
+    ...(bonusOnly || usableOnly || none
       ? []
-      : [{ order_id: "pts-order-j3", customer_id: JAMIE, order_number: "MP-20417", paid_at: ago(9), delivered_at: ago(5), base: 180, points: 540, release_at: ago(5 - 30) }]),
+      : [
+          { order_id: "pts-order-j3", customer_id: JAMIE, order_number: "MP-20417", paid_at: ago(9), delivered_at: ago(5), base: 180, points: 540, release_at: ago(5 - 30) },
+          // The customisation Order MP-20488 (customer-pillows.mjs), handed over 8 days ago.
+          { order_id: "00000000-0000-4000-8000-00000000b001", customer_id: JAMIE, order_number: "MP-20488", paid_at: ago(12), delivered_at: ago(8), base: 580, points: 580, release_at: ago(8 - 30) },
+        ]),
     { order_id: "pts-order-m3", customer_id: POINTS_CUSTOMER, order_number: "MP-20431", paid_at: ago(2), delivered_at: null, base: 89, points: 267, release_at: null },
   ];
 

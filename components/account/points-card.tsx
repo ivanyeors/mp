@@ -4,7 +4,7 @@ import { ArrowRight, ChevronDown, Coins } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import type { PointsMilestone } from "@/lib/points/milestones";
-import type { PendingOrderPoints, PointsBalance } from "@/lib/points/server";
+import type { PendingOrderPoints } from "@/lib/points/server";
 import { POINTS_PER_DOLLAR, formatDollars, formatEarnRate, formatPointsCount, pointsToDollars } from "@/lib/points/value";
 import { MilestoneBar } from "./milestone-bar";
 
@@ -80,20 +80,39 @@ function HeroTitle({ children }: { children: ReactNode }) {
   );
 }
 
+export function pointsCardFigures(available: number, pending: readonly PendingOrderPoints[]) {
+  const usable = Math.round(available);
+  const notUsableYet = pending.reduce((sum, p) => sum + Math.round(p.points), 0);
+  return { usable, notUsableYet, total: usable + notUsableYet };
+}
+
+function Figure({ label, points }: { label: string; points: number }) {
+  return (
+    <div className="flex items-baseline gap-1.5">
+      <dt className="text-blue-100">{label}</dt>
+      <dd className="font-medium tabular-nums text-white">
+        {count(points)}
+        <span className="sr-only"> points</span>
+      </dd>
+    </div>
+  );
+}
+
 export function PointsCard({
-  balance,
+  available,
   pending,
   milestones,
   termsHref,
   shopHref,
 }: {
-  balance: PointsBalance;
+  available: number;
   pending: PendingOrderPoints[];
   milestones?: { ladder: PointsMilestone[]; earned: number } | null;
   termsHref: string;
   shopHref: string;
 }) {
   const hasMilestones = Boolean(milestones?.ladder.length);
+  const { usable, notUsableYet, total } = pointsCardFigures(available, pending);
   return (
     <PointsShell>
       <PointsHero>
@@ -106,14 +125,20 @@ export function PointsCard({
             </Link>
           </Button>
         </div>
-        <p className="mt-4 text-5xl font-semibold leading-none tracking-tight tabular-nums">
-          {count(balance.available)}
-          <span className="sr-only"> points</span>
+        <p className="mt-4 text-5xl font-semibold leading-none tracking-tight tabular-nums" data-figure="total">
+          {count(total)}
+          <span className="sr-only"> points in total</span>
         </p>
+        {total > 0 ? (
+          <dl className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-sm" data-section="points-split">
+            <Figure label="Usable" points={usable} />
+            {notUsableYet > 0 ? <Figure label="Not usable yet" points={notUsableYet} /> : null}
+          </dl>
+        ) : null}
         <p className="mt-2 text-sm text-blue-100">
-          {balance.available > 0 ? (
+          {usable > 0 ? (
             <>
-              Worth <span className="font-medium text-white">{formatDollars(pointsToDollars(balance.available))}</span> off shop orders
+              <span className="font-medium text-white">{formatDollars(pointsToDollars(usable))}</span> usable now off shop orders
             </>
           ) : (
             "Money off shop orders"
@@ -121,13 +146,13 @@ export function PointsCard({
         </p>
       </PointsHero>
 
-      {milestones && hasMilestones ? <MilestoneBar ladder={milestones.ladder} earned={milestones.earned} pending={balance.pending} /> : null}
+      {milestones && hasMilestones ? <MilestoneBar ladder={milestones.ladder} earned={milestones.earned} pending={notUsableYet} /> : null}
 
       {pending.length ? (
         <div className="space-y-3 p-5 sm:p-6" data-section="points-pending">
           <p className="flex items-center gap-2 text-sm font-medium">
             {hasMilestones ? <span aria-hidden="true" className="size-2 rounded-full bg-blue-400/50" /> : null}
-            On their way
+            Not usable yet
           </p>
           <ul className="space-y-3">
             {pending.map((p) => (
@@ -154,9 +179,9 @@ export function PointsCard({
         facts={[
           `${formatPointsCount(POINTS_PER_DOLLAR)} take S$1 off a shop order, in S$1 steps, at checkout.`,
           "Points don't expire.",
-          "Points can't be used on custom pillows, and points used are not refunded.",
+          "Points can't be used on a pillow customised online, and points used are not refunded.",
           ...(hasMilestones
-            ? ["Only points earned from orders count towards a bonus. Points on their way count once they're usable."]
+            ? ["Only points earned from orders count towards a bonus. Points that aren't usable yet count once they are."]
             : []),
         ]}
       />

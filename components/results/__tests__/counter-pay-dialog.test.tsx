@@ -94,4 +94,16 @@ describe("CounterPayDialog", () => {
     await settle(30);
     expect((fetch as unknown as { mock: { calls: unknown[] } }).mock.calls.length).toBe(calls);
   });
+
+  it("reads the total from the polled Order, so Staff see the amount after points", async () => {
+    stored = { ...stored, total: 436, currency: "SGD", points_spent: 0 };
+    await mount(PAY);
+    await until(() => dialogText().includes("Pay SGD 436.00"));
+
+    stored = { ...stored, total: 421, points_spent: 1500 };
+    await nextPoll();
+    await until(() => dialogText().includes("Pay SGD 421.00"));
+    expect(dialogText()).not.toContain("SGD 436.00");
+    expect(dialogText()).toContain("The customer used 1,500 points");
+  });
 });

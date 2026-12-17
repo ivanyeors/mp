@@ -83,7 +83,7 @@ The unit a **Reference photo** hangs off, keyed by a `session_id`. For **Mpillow
 _Avoid_: Stripe checkout `session_id`; **Visit** (analytics browsing session)
 
 **Reference photo**:
-Staff-uploaded imagery attached to a **Customisation session** (`config_upload` table) while assisting a build — e.g. the customer's current pillow, posture, or a sample build. Compressed server-side and stored in the `media` bucket, but **not** registered in the **Media Asset** library (DAM). Delivered to the build team via the **Mpillow** Telegram group and the **Result** detail gallery (both products). Visible only when **Staff assist mode** is on.
+Staff-uploaded imagery attached to a **Customisation session** (`config_upload` table) while assisting a build — e.g. the customer's current pillow, posture, or a sample build. Compressed server-side and stored in the private `config-private` bucket (never the public `media` bucket: it is a photo of a customer), and **not** registered in the **Media Asset** library (DAM). It has no permanent link: the server hands out a signed link that lasts ten minutes, to Staff, to Telegram, and to the customer only once signed in to an account whose confirmed email is the **Result**'s email. A guest holding the **Result**'s link sees the **Result** without its photos. Delivered to the build team via the **Mpillow** Telegram group and the **Result** detail gallery (both products). Visible only when **Staff assist mode** is on.
 _Avoid_: **Sizing photo** (the customer's own front/side photos — a separate, untouched feature)
 
 **Sizing photo**:
@@ -633,8 +633,8 @@ The append-only record of every change to a balance (`points_ledger`): earn, Cla
 _Avoid_: editing or deleting an entry — a correction is a new `adjust` entry with a reason
 
 **Pending points**:
-What a paid **Order** will earn once its return window closes, 30 days after delivery. They are computed from the Order and are not in the ledger until then.
-_Avoid_: letting pending points be spent, or counting them in the balance
+What a paid **Order** will earn once its return window closes, 30 days after delivery. They are computed from the Order and are not in the ledger until then. A customisation **Order** (Pay, Pay in-store then **Mark as paid**, or a captured hold) earns them as a shop Order does, with no step by anyone. The Profile's Points card leads with a total, usable plus pending, and shows the two beside it as *Usable* and *Not usable yet* (owner, 2026-12-17); that total is a display only: it is not the balance, pending points still cannot be spent, and only usable points are worth money off.
+_Avoid_: letting pending points be spent, or counting them in the balance (the card's total is not the balance); "available" or "balance" for the card's total
 
 **Claim bonus**:
 1,000 points a **Migrated customer** receives once (`kind = 'claim_bonus'`), when their **Claim** falls within 3 months of the first campaign email we sent them, or of the first wave if we never emailed them. A customer who claimed before points existed receives it at their next **Sign in**.

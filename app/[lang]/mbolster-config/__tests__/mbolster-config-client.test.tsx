@@ -436,6 +436,39 @@ describe("MbolsterConfigClient review step: Staff pay at the counter, guests and
     await until(() => document.querySelector('svg[aria-label="Payment link QR code"]'));
   });
 
+  it("Staff: Pay in-store makes the Order with pay in_store, shows no QR and forgets the device's Result", async () => {
+    await mount(<MbolsterConfigClient info={INFO} discoverySourceOptions={[]} staffAssist canTakePayment studios={[STUDIO]} />);
+    await until(() => host.querySelector('[data-assist-template="11"]'));
+
+    await press("Pay in-store");
+
+    const sent = posted("/api/staff-orders/from-result");
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toMatchObject({ pay: "in_store", fulfilment: "self_collect", collectLocationId: STUDIO.id, productType: "bolster" });
+    expect(document.querySelector('svg[aria-label="Payment link QR code"]')).toBeNull();
+    expect(window.localStorage.getItem("mbolster_config_session_id")).toBeNull();
+    expect((byLabel("Pay") as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it.each([
+    ["Pay then Pay in-store", "Pay", "Pay in-store"],
+    ["Pay in-store then Pay", "Pay in-store", "Pay"],
+  ])("Staff: %s pressed together sends one request", async (_name, first, second) => {
+    await mount(<MbolsterConfigClient info={INFO} discoverySourceOptions={[]} staffAssist canTakePayment studios={[STUDIO]} />);
+    await until(() => host.querySelector('[data-assist-template="11"]'));
+    const a = await until(() => {
+      const b = byLabel(first) as HTMLButtonElement | null;
+      return b && !b.disabled ? b : null;
+    });
+    const b = byLabel(second) as HTMLButtonElement;
+    await act(async () => {
+      a.click();
+      b.click();
+    });
+    await settle(50);
+    expect(posted("/api/staff-orders/from-result")).toHaveLength(1);
+  });
+
   it.each([
     ["a guest", {}],
     ["a partner", { partner: PARTNER }],
@@ -444,6 +477,7 @@ describe("MbolsterConfigClient review step: Staff pay at the counter, guests and
     await mount(<MbolsterConfigClient info={INFO} discoverySourceOptions={[]} {...props} />);
     await until(() => shippingNames().length > 0);
     expect(byLabel("Pay")).toBeNull();
+    expect(byLabel("Pay in-store")).toBeNull();
     expect(host.querySelector("[data-fulfilment]")).toBeNull();
 
     await press(byLabel("Pre-order") ? "Pre-order" : "Proceed");

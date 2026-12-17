@@ -148,7 +148,8 @@ export default function sleepersAccount({ scenario, now }) {
         },
         { order_item_id: BOLSTER, unit: 1, sleeper_id: DAD, answered_by: "staff", answered_at: ago(2), removed_at: null, points_ledger_id: null },
       ],
-      points_ledger: [
+      // `--scenario points-none` (points.mjs): Jamie holds no points at all.
+      points_ledger: scenario === "points-none" ? [] : [
         {
           id: NAMED_ENTRY,
           customer_id: JAMIE,

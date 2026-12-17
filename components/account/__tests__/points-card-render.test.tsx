@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { SEEDED_MILESTONES } from "@/lib/points/milestones";
-import { PointsCard, PointsComingSoonCard } from "../points-card";
+import { PointsCard, PointsComingSoonCard, pointsCardFigures } from "../points-card";
 
 const text = (html: string) => html.replace(/<[^>]+>/g, "").replace(/&#x27;/g, "'");
 const layer = (html: string, section: string) => html.split(`data-section="${section}"`)[1] ?? "";
@@ -11,7 +11,7 @@ const alwaysShown = (html: string) =>
 describe("Profile → Points (PRD-loyalty-points slice 02)", () => {
   const html = renderToStaticMarkup(
     <PointsCard
-      balance={{ available: 2130, pending: 540 }}
+      available={2130}
       pending={[
         { orderId: "o1", orderNumber: "MP-10428", points: 540, releaseAt: "2026-11-19T02:00:00Z" },
         { orderId: "o2", orderNumber: "MP-10431", points: 90, releaseAt: null },
@@ -21,8 +21,10 @@ describe("Profile → Points (PRD-loyalty-points slice 02)", () => {
     />,
   );
 
-  it("leads with the balance as one number and what it is worth, with the way to the shop", () => {
-    expect(text(layer(html, "points-hero"))).toMatch(/^[^P]*PointsShop2,130 pointsWorth S\$21\.30 off shop orders/);
+  it("leads with the total, then what is usable and what is not yet, and only the usable part's worth", () => {
+    expect(text(layer(html, "points-hero"))).toMatch(
+      /^[^P]*PointsShop2,760 points in totalUsable2,130 pointsNot usable yet630 pointsS\$21\.30 usable now off shop orders/,
+    );
     expect(html).toContain('href="/en-sg/shop"');
     const shopLink = html.match(/<a[^>]*href="\/en-sg\/shop"[^>]*>/)?.[0] ?? "";
     expect(shopLink).toContain("btn-on-color");
@@ -33,6 +35,7 @@ describe("Profile → Points (PRD-loyalty-points slice 02)", () => {
 
   it("lists what is pending as one row per order, with when it becomes usable", () => {
     const pending = text(layer(html, "points-pending"));
+    expect(pending).toMatch(/^[^N]*Not usable yet/);
     expect(pending).toContain("Order MP-10428Usable from 19 November 2026+540 points");
     expect(pending).toContain("Order MP-10431Usable 30 days after delivery+90 points");
   });
@@ -42,19 +45,56 @@ describe("Profile → Points (PRD-loyalty-points slice 02)", () => {
     expect(text(facts)).toContain("How points work");
     expect(text(facts)).toContain("100 points take S$1 off a shop order, in S$1 steps, at checkout.");
     expect(text(facts)).toContain("Points don't expire.");
-    expect(text(facts)).toContain("can't be used on custom pillows, and points used are not refunded");
+    expect(text(facts)).toContain("can't be used on a pillow customised online, and points used are not refunded");
     expect(facts).toContain('href="/en-sg/points"');
     expect(html).not.toMatch(/expires on/i);
-    expect(alwaysShown(html)).not.toContain("custom pillows");
+    expect(alwaysShown(html)).not.toContain("customised online");
   });
 
   it("says what points are for when there are none yet", () => {
     const empty = renderToStaticMarkup(
-      <PointsCard balance={{ available: 0, pending: 0 }} pending={[]} termsHref="/en-sg/points" shopHref="/en-sg/shop" />,
+      <PointsCard available={0} pending={[]} termsHref="/en-sg/points" shopHref="/en-sg/shop" />,
     );
-    expect(text(layer(empty, "points-hero"))).toContain("0 pointsMoney off shop orders");
-    expect(empty).not.toContain("Worth");
-    expect(empty).not.toContain("On their way");
+    expect(text(layer(empty, "points-hero"))).toContain("0 points in totalMoney off shop orders");
+    expect(empty).not.toContain("usable now");
+    expect(empty).not.toContain("points-split");
+    expect(empty).not.toContain("Not usable yet");
+  });
+
+  it("with nothing on its way, the total is the usable points and only Usable is shown", () => {
+    const usableOnly = text(
+      layer(renderToStaticMarkup(<PointsCard available={1200} pending={[]} termsHref="/en-sg/points" shopHref="/en-sg/shop" />), "points-hero"),
+    );
+    expect(usableOnly).toContain("1,200 points in totalUsable1,200 pointsS$12.00 usable now off shop orders");
+    expect(usableOnly).not.toContain("Not usable yet");
+  });
+
+  it("with only points on their way, the total is what is coming and nothing is worth money yet", () => {
+    const hero = text(
+      layer(
+        renderToStaticMarkup(
+          <PointsCard
+            available={0}
+            pending={[{ orderId: "o1", orderNumber: "MP-10500", points: 480, releaseAt: null }]}
+            termsHref="/en-sg/points"
+            shopHref="/en-sg/shop"
+          />,
+        ),
+        "points-hero",
+      ),
+    );
+    expect(hero).toContain("480 points in totalUsable0 pointsNot usable yet480 pointsMoney off shop orders");
+    expect(hero).not.toContain("usable now");
+  });
+
+  it("adds up: the total is usable plus every order not usable yet, never the balance's own pending figure", () => {
+    const pending = [
+      { orderId: "o1", orderNumber: "MP-1", points: 540, releaseAt: null },
+      { orderId: "o2", orderNumber: "MP-2", points: 90, releaseAt: null },
+    ];
+    expect(pointsCardFigures(2130, pending)).toEqual({ usable: 2130, notUsableYet: 630, total: 2760 });
+    expect(pointsCardFigures(0, [])).toEqual({ usable: 0, notUsableYet: 0, total: 0 });
+    expect(pointsCardFigures(-200, pending)).toEqual({ usable: -200, notUsableYet: 630, total: 430 });
   });
 
   it("before the launch, says coming soon with the earn rate and no balance", () => {
@@ -71,10 +111,10 @@ describe("Profile → Points (PRD-loyalty-points slice 02)", () => {
 
 describe("Profile → Points → Bonus milestones (PRD-loyalty-points slice 09)", () => {
   const ladder = [...SEEDED_MILESTONES];
-  const balance = (pending: number) => ({ available: 1750, pending });
+  const onTheirWay = (points: number) => (points ? [{ orderId: "o1", orderNumber: "MP-1", points, releaseAt: null }] : []);
   const live = (earned: number, pending = 0, milestones: { ladder: typeof ladder; earned: number } | null = { ladder, earned }) =>
     renderToStaticMarkup(
-      <PointsCard balance={balance(pending)} pending={[]} milestones={milestones} termsHref="/en-sg/points" shopHref="/en-sg/shop" />,
+      <PointsCard available={1750} pending={onTheirWay(pending)} milestones={milestones} termsHref="/en-sg/points" shopHref="/en-sg/shop" />,
     );
 
   it("names the next bonus and how far the points earned from orders have got, with points on their way shown lighter", () => {
@@ -84,7 +124,7 @@ describe("Profile → Points → Bonus milestones (PRD-loyalty-points slice 09)"
     expect(shown).toContain("1,750 of 2,500 points earned from orders");
     expect(html).toContain("width:50%");
     expect(html).toContain("width:83.3%");
-    expect(text(html)).toContain("Only points earned from orders count towards a bonus. Points on their way count once they're usable.");
+    expect(text(html)).toContain("Only points earned from orders count towards a bonus. Points that aren't usable yet count once they are.");
   });
 
   it("counts points earned from orders, not the balance, so a bonus-only balance reads as none earned yet", () => {

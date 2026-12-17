@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { whyNotPendingPoints } from "@/lib/points/__tests__/earns-points";
 
 type Row = Record<string, unknown>;
 
@@ -573,6 +574,31 @@ describe("POST /api/results/[id]/accept — the Order's Customer (PRD-loyalty-po
     expect(count("orders")).toBe(1);
     expect(h.db.customers).toHaveLength(1);
     expect(h.db.orders[0]).toMatchObject({ customer_id: h.db.customers[0].id });
+  });
+});
+
+describe("POST /api/results/[id]/accept — points: the captured hold is the buyer's Pending points, as a shop Order", () => {
+  it("a guest Result: the Order is its email's Customer's, paid and confirmed", async () => {
+    expect((await accept()).status).toBe(200);
+    const order = h.db.orders[0];
+    expect(whyNotPendingPoints(order, h.db.customers[0].id as string)).toEqual([]);
+    expect(order).toMatchObject({ status: "confirmed", delivered_at: null });
+  });
+
+  it("a signed-in Result handed over in store: delivered at once, so its window starts now", async () => {
+    h.db.mp_config_responses = [assignedRow({ customer_id: "cust-signed-in", shipping_method: null, shipping_address: null })];
+    expect((await accept()).status).toBe(200);
+    const order = h.db.orders[0];
+    expect(whyNotPendingPoints(order, "cust-signed-in")).toEqual([]);
+    expect(order.status).toBe("delivered");
+    expect(order.delivered_at).toBeTruthy();
+  });
+
+  it("a referred Result still earns for its buyer: the partner is credited, not the Customer's points", async () => {
+    h.db.mp_config_responses = [assignedRow({ customer_id: "cust-signed-in" })];
+    expect((await accept()).status).toBe(200);
+    expect(h.db.orders[0]).toMatchObject({ partner_id: "partner-1" });
+    expect(whyNotPendingPoints(h.db.orders[0], "cust-signed-in")).toEqual([]);
   });
 });
 

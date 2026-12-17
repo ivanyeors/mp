@@ -71,11 +71,12 @@ import { PlacementBreakdown } from "./placement-breakdown";
 import { isResultCustomisedOrder } from "@/lib/results/post-delivery-refund";
 import { orderEarnLine, splitOrderDiscount, type OrderEarn } from "@/lib/points/order-lines";
 import { collectLocationOf } from "@/lib/shipping/self-collect";
-import { isSoldOrderStatus } from "@/lib/ecommerce/sold-status";
+import { isSoldOrderStatus, isUnpaidOrderStatus } from "@/lib/ecommerce/sold-status";
 import { orderStatusLabel } from "@/lib/shop/order-display";
 import { cn } from "@/lib/utils";
 import { refundableAmount } from "@/lib/ecommerce/admin-refund";
 import { EasyshipFulfilment } from "./easyship-fulfilment";
+import { AWAITING_PAYMENT, resultAwaitsPayment } from "@/components/results/awaiting-payment-note";
 import { RefundDialog, type RefundIssued } from "./refund-dialog";
 import { PaymentLinkCard, type PaymentLinkCardData } from "./payment-link-card";
 import { RecordRefundDialog } from "./record-refund-dialog";
@@ -167,6 +168,8 @@ export type OrderDetailInitialData = {
             id: string;
             data: Record<string, unknown> | null;
             is_final: boolean;
+            status?: string | null;
+            order_id?: string | null;
             source: string;
             order_item_id: string | null;
             created_at: string;
@@ -229,7 +232,15 @@ export default function OrderDetailPage({
     const [trackingUrl, setTrackingUrl] = useState("");
     const [fulfilling, setFulfilling] = useState(false);
 
-    type MpConfigLinked = { id: string; data: Record<string, unknown> | null; is_final: boolean; source: string; created_at: string };
+    type MpConfigLinked = {
+        id: string;
+        data: Record<string, unknown> | null;
+        is_final: boolean;
+        status?: string | null;
+        order_id?: string | null;
+        source: string;
+        created_at: string;
+    };
     const [mpConfigResponses, setMpConfigResponses] = useState<MpConfigLinked[]>(
         initialData?.mpConfigLinks?.responses ?? [],
     );
@@ -392,7 +403,7 @@ export default function OrderDetailPage({
             const all = (json.rows ?? []) as MpConfigLinked[];
             const q = query.trim().toLowerCase();
             const candidates = all.filter((r) => {
-                if ((r as Record<string, unknown>).order_id) return false;
+                if (r.order_id || r.status === "awaiting_payment") return false;
                 if (!q) return true;
                 const name = String((r.data as Record<string, unknown>)?.name ?? "").toLowerCase();
                 return name.includes(q) || r.id.toLowerCase().includes(q);
@@ -1189,7 +1200,7 @@ export default function OrderDetailPage({
                                 total: order.total,
                             }}
                             link={initialData.paymentLink}
-                            onPaid={() => void Promise.all([fetchOrder(), fetchTimeline()])}
+                            onPaid={() => void Promise.all([fetchOrder(), fetchTimeline(), fetchMpConfigLinks()])}
                         />
                     ) : null}
 
@@ -1261,8 +1272,11 @@ export default function OrderDetailPage({
                                                                 {kind}, {size}
                                                             </span>
                                                         )}
-                                                        <Badge variant={r.is_final ? "default" : "secondary"} className="text-[10px] px-1.5 py-0">
-                                                            {r.is_final ? "Released" : "Active"}
+                                                        <Badge
+                                                            variant={r.is_final && !resultAwaitsPayment(r) ? "default" : "secondary"}
+                                                            className="text-[10px] px-1.5 py-0"
+                                                        >
+                                                            {resultAwaitsPayment(r) ? AWAITING_PAYMENT : r.is_final ? "Released" : "Active"}
                                                         </Badge>
                                                     </div>
                                                 </div>
@@ -1277,14 +1291,17 @@ export default function OrderDetailPage({
                                                             <ExternalLink className="h-3.5 w-3.5" />
                                                         </Link>
                                                     </Button>
-                                                    <Button
-                                                        size="icon"
-                                                        variant="ghost"
-                                                        className="min-h-11 min-w-11 text-muted-foreground hover:text-destructive"
-                                                        onClick={() => handleUnlinkResult(r.id)}
-                                                    >
-                                                        <Unlink className="h-3.5 w-3.5" />
-                                                    </Button>
+                                                    {resultAwaitsPayment(r) ? null : (
+                                                        <Button
+                                                            size="icon"
+                                                            variant="ghost"
+                                                            className="min-h-11 min-w-11 text-muted-foreground hover:text-destructive"
+                                                            onClick={() => handleUnlinkResult(r.id)}
+                                                            aria-label="Unlink result"
+                                                        >
+                                                            <Unlink className="h-3.5 w-3.5" />
+                                                        </Button>
+                                                    )}
                                                 </div>
                                             </div>
                                         );
@@ -1440,6 +1457,11 @@ export default function OrderDetailPage({
                                 order={order}
                                 onChanged={() => Promise.all([fetchOrder(), fetchTimeline()])}
                             />
+                            {isUnpaidOrderStatus(order.status) ? (
+                                <p className="text-sm text-muted-foreground">
+                                    Ship it once the order is paid.
+                                </p>
+                            ) : (
                             <Dialog open={fulfillOpen} onOpenChange={setFulfillOpen}>
                                 <DialogTrigger asChild>
                                     <Button size="sm" variant="outline" className="w-full">
@@ -1499,6 +1521,7 @@ export default function OrderDetailPage({
                                     </DialogFooter>
                                 </DialogContent>
                             </Dialog>
+                            )}
                         </CardContent>
                     </Card>
 

@@ -292,7 +292,19 @@ route's payload plus `pay: "link" | "in_store"` and `fulfilment:
    each Result `held → awaiting_payment` with `order_id`; a press that loses
    the claim deletes its own Order. Nothing is deducted or counted yet.
 3. `pay: "link"` sends the Payment request and returns the link; `in_store`
-   sends nothing and returns no link.
+   sends nothing and returns no link (the `order_payment_links` row still
+   exists, unsent, so the Order page can email it later).
+
+A press on a Result that already has its Order gets `409` with that Order's
+`orderId` instead of a second Order. So does a press that loses to one made at
+the same moment (either button), wherever it loses: the save of the Result
+(the other press changed or inserted it first: `submitResult` answers `409`,
+a primary-key conflict included), or the `held → awaiting_payment` claim.
+While the Result is `held` with no Order yet, the loser re-reads it up to 8
+times, 250 ms apart, for the winner's Order (`findWaitingOrder`,
+`lib/staff-orders/waiting-order.ts`); if none appears it keeps its own error.
+Once the Result is no longer a draft, every refusal also carries `resultId`,
+so the configurator stops autosaving over a submitted Result.
 
 Who calls it: the review step of `/mp-config` and `/mbolster-config`, for a
 signed-in **Staff** member (permission `results`) on a new customisation that
@@ -300,7 +312,10 @@ is not an Assist link or a partner's (`paysAtTheCounter`,
 `lib/configurator/counter-pay.ts`). Its one primary button, **Pay**, sends
 `pay: "link"` with the fulfilment chosen on the step (Self-collect, the
 default, with the studio; or Ship to an address with the shipping option) and
-the fillings shown on the x-ray as `assistFilling`. It then shows the link's
+the fillings shown on the x-ray as `assistFilling`. Beside it, **Pay
+in-store** sends `pay: "in_store"` with the same choice and takes the Staff
+device to `/settings/orders/[id]`, where Mark as paid settles it. Either
+button closes the step for that page. Pay then shows the link's
 QR in a dialog that asks `GET /api/shop/orders/[id]` every few seconds and
 turns to *Paid* from the Order's `paid_at`, worded from its
 `hand_over_on_payment` and address. Guests, partners and Assist-link
@@ -332,6 +347,69 @@ payment (Discount code count, `payment_confirmed`) still runs.
 A Pre-order (short stock) in-person Order still takes its stock at payment
 (owner, 2026-12-16), so the short items' `on_hand` goes below zero until the
 restock arrives; nothing refuses it.
+
+#### Points on the pay page (slice 06)
+
+The in-person Order's `/pay/[token]` page may take points, by its own
+Customer only, once `site_settings` `points_in_person_notice_at` (set on
+Discounts, Points) is 30 days past (`inPersonPointsLive`,
+`lib/points/settings.ts`; the database checks it again,
+`in_person_points_from()`). `readPayPointsView` (`lib/staff-orders/points.ts`)
+decides the prompt: *Sign in to use your points* only when the Order's
+Customer could spend some (`pointsAllowance` on the build's price after the
+Discount code, Service fee lines left out, or an unclaimed Migrated
+customer), *these points belong to a different email* for another account,
+the offer for the owner, and *Skip and pay* always.
+
+- `POST /api/pay/[token]/points` (`applyPayLinkPoints`): checks the session
+  Customer is the Order's (`mayUseAccountValue`), validates as the shop does
+  (`validatePointsRequest`), expires the Order's open Checkout (refuses while
+  one is completing), reprices (`repriceForPoints`: the discount, the tax by
+  the same `computeTax`, the total), then `apply_order_points` (migration
+  `20261216140000_in_person_points.sql`) under the Customer and Order locks
+  writes the `spend` and `orders.points_spent`, `points_discount`,
+  `discount_amount`, `tax_amount`, `total`, and clears `stripe_session_id`,
+  only if the total and Checkout are what the request read. A second press
+  answers `already` and writes nothing.
+- `DELETE /api/pay/[token]/points` (`removePayLinkPoints`,
+  `remove_order_points`): writes the `spend_release` and puts the figures
+  back. The ledger keeps one spend and one release per Order, so points taken
+  off can't go on that Order again.
+- `openStaffOrderCheckout` reuses an open Checkout only when its amount is
+  the Order's total, and claims a new one only if the total is still the one
+  it priced. `markStaffOrderPaid` confirms only at the total it read, and
+  refuses an Order whose points went back. The Staff device's Pay dialog
+  reads the total from the polled Order.
+- Points go back once the Order is cancelled: the cancel route, the status
+  PATCH and `expireStaffOrderLinks` each close the open Checkout first
+  (`closeOpenCheckout`, `lib/stripe/close-checkout.ts`; a completed one
+  refuses the cancel), then call `releaseCancelledOrderPoints`.
+  `expireStaffOrderLinks` reads only unpaid, uncancelled Orders with an
+  expired link, sorted by expiry then Order, and pages past the ones it must
+  skip (a payment still confirming) up to five pages, so neither fills its
+  batch; an Order that left the list mid-run does not move the page. It
+  cancels only if the link is still expired and the Order still has the
+  Checkout it closed, re-read at write time.
+- A Checkout that is `complete` still holds the Order while its money is paid
+  or a delayed payment (PayNow, bank debit) is processing. It counts as closed
+  (`checkoutState`, `lib/stripe/close-checkout.ts`) only once its own payment
+  intent can no longer succeed (`requires_payment_method` or `canceled`), read
+  from the session with the intent expanded. The Order's status is not the
+  proof: `payment_failed` stays on the Order after an earlier failure, while a
+  later Checkout may be processing. Once closed, the customer can open a new
+  Checkout and pay, points can go on or off, Staff can mark it paid or cancel
+  it, and expiry cancels it. A Checkout Stripe says does not exist for this key
+  (`resource_missing`) counts as closed too; that assumes every deployment
+  writing to this database uses the same Stripe account and mode. Cancelling
+  writes only if the Order still has the Checkout it closed.
+  `release_points` and the daily `release_stale_point_reservations` never
+  release an Order with a Payment link before it is cancelled (a live link,
+  a failed payment and a Checkout opened before expiry can all still pay
+  the lower total). A cancelled Order whose points went back cannot be
+  re-opened (`whyStatusChangeRefused`).
+- Pay in-store has no prompt: Staff never see the pay page.
+
+Statechart: `.claude/PRD-in-person-customisation-payment/statechart/points/`.
 
 ## Staff status changes
 

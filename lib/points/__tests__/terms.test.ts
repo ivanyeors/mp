@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { SEEDED_MILESTONES } from "../milestones";
 import { POINTS_DEFAULTS, pointsLive } from "../settings";
-import { pointsTermsSections } from "../terms";
+import { POINTS_TERMS_UPDATED, pointsTermsSections, pointsTermsUpdated } from "../terms";
 
 const text = (s = POINTS_DEFAULTS) =>
   pointsTermsSections(s)
@@ -115,5 +115,34 @@ describe("pointsLive", () => {
     expect(pointsLive({ enabled: true, launchAt: "2026-11-03T00:00:00Z" }, now)).toBe(false);
     expect(pointsLive({ enabled: true, launchAt: null }, now)).toBe(false);
     expect(pointsLive({ enabled: false, launchAt: "2026-11-01T00:00:00Z" }, now)).toBe(false);
+  });
+});
+
+describe("points on an in-person customisation in the terms", () => {
+  const using = (noticeAt: string | null, now: Date) =>
+    pointsTermsSections({ ...POINTS_DEFAULTS, inPersonNoticeAt: noticeAt }, [], now)
+      .find((x) => x.heading === "Using points")!
+      .paragraphs.join("\n");
+
+  it("keeps the old rule while no notice is set", () => {
+    const t = using(null, new Date("2027-06-01T00:00:00Z"));
+    expect(t).toContain("Points can't be used on custom pillows.");
+    expect(t).not.toContain("in person");
+  });
+
+  it("gives 30 days' notice of the change, then states it", () => {
+    const before = using("2026-12-20", new Date("2027-01-18T12:00:00Z"));
+    expect(before).toContain("Points can't be used on custom pillows.");
+    expect(before).toContain("From 19 January 2027, this changes:");
+    const after = using("2026-12-20", new Date("2027-01-18T16:00:00Z"));
+    expect(after).not.toContain("can't be used on custom pillows");
+    expect(after).toContain("customise with us in person");
+    expect(after).toContain("Paying with our shop's QR code at the counter takes no points");
+    expect(after).toContain("come back to your account");
+  });
+
+  it("dates the terms from the notice", () => {
+    expect(pointsTermsUpdated({ inPersonNoticeAt: "2026-12-20" })).toBe("20 December 2026");
+    expect(pointsTermsUpdated({ inPersonNoticeAt: null })).toBe(POINTS_TERMS_UPDATED);
   });
 });

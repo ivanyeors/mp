@@ -9,7 +9,7 @@ const h = vi.hoisted(() => ({
   db: {} as FakeDb,
   emails: vi.fn(),
   intents: new Map<string, Row>(),
-  sessions: new Map<string, { id: string; status: string; payment_intent?: string }>(),
+  sessions: new Map<string, { id: string; status: string; payment_intent?: string | { id: string; status: string }; payment_status?: string }>(),
   expired: [] as string[],
   stripeDown: false,
   deduct: vi.fn(),
@@ -81,7 +81,12 @@ vi.mock("@/lib/stripe/client", () => ({
       },
       checkout: {
         sessions: {
-          retrieve: async (id: string) => h.sessions.get(id) ?? { id, status: "expired" },
+          retrieve: async (id: string, params?: { expand?: string[] }) => {
+            if (id === "cs_other_mode") throw Object.assign(new Error(`No such checkout.session: ${id}`), { code: "resource_missing" });
+            const s = h.sessions.get(id) ?? { id, status: "expired" };
+            const expanded = params?.expand?.includes("payment_intent");
+            return typeof s.payment_intent === "object" && !expanded ? { ...s, payment_intent: s.payment_intent.id } : s;
+          },
           expire: async (id: string) => {
             h.expired.push(id);
             const s = h.sessions.get(id);
@@ -374,6 +379,39 @@ describe("the payment link while Staff mark the order paid", () => {
     untouched(id);
   });
 
+  it("marks it paid when the customer's delayed payment failed on its Checkout", async () => {
+    const id = await made();
+    Object.assign(order(id), { status: "payment_failed", stripe_session_id: "cs_failed" });
+    h.sessions.set("cs_failed", {
+      id: "cs_failed",
+      status: "complete",
+      payment_status: "unpaid",
+      payment_intent: { id: "pi_failed", status: "requires_payment_method" },
+    });
+    expect(await markStaffOrderPaid(admin(), id, CASH, ACTOR, NOW)).toMatchObject({ ok: true });
+    expect(order(id).paid_at).not.toBeNull();
+  });
+
+  it("refuses while a later delayed payment is processing on an Order an earlier one left failed", async () => {
+    const id = await made();
+    Object.assign(order(id), { status: "payment_failed", stripe_session_id: "cs_again" });
+    h.sessions.set("cs_again", {
+      id: "cs_again",
+      status: "complete",
+      payment_status: "unpaid",
+      payment_intent: { id: "pi_again", status: "processing" },
+    });
+    expect(await markStaffOrderPaid(admin(), id, CASH, ACTOR, NOW)).toMatchObject({ ok: false, status: 409 });
+    expect(order(id).paid_at ?? null).toBeNull();
+    expect(ledger(id)).toEqual([]);
+  });
+
+  it("marks it paid when its Checkout is one this Stripe key cannot see", async () => {
+    const id = await made();
+    order(id).stripe_session_id = "cs_other_mode";
+    expect(await markStaffOrderPaid(admin(), id, CASH, ACTOR, NOW)).toMatchObject({ ok: true });
+  });
+
   it("does not mark it paid when the open Checkout cannot be closed", async () => {
     const id = await made();
     order(id).stripe_session_id = "cs_open";
@@ -472,5 +510,53 @@ describe("the Stripe payments offered for an order", () => {
     const pi = intent("pi_cents") as never;
     expect(unfitReason(pi, { amount: 108, currency: "sgd" })).toBeNull();
     expect(unfitReason(pi, { amount: 107.99, currency: "SGD" })).toMatch(/107\.99/);
+  });
+});
+
+describe("Mark as paid on an Order with points used on its pay page", () => {
+  const withPoints = async () => {
+    const id = await made();
+    Object.assign(order(id), { points_spent: 1000, points_discount: 10, discount_amount: 10, total: 98 });
+    h.db.points_ledger = [{ id: "pl-1", customer_id: CUSTOMER, kind: "spend", points: -1000, order_id: id }];
+    return id;
+  };
+
+  it("settles at the reduced total and keeps the points spent", async () => {
+    const id = await withPoints();
+    const out = await markStaffOrderPaid(admin(), id, CASH, ACTOR, NOW);
+    expect(out).toMatchObject({ ok: true });
+    expect(ledger(id)).toEqual([expect.objectContaining({ type: "charge", amount: 98 })]);
+    expect(h.db.points_ledger.filter((l) => l.kind === "spend_release")).toEqual([]);
+  });
+
+  it("refuses an Order whose points already went back", async () => {
+    const id = await withPoints();
+    h.db.points_ledger.push({ id: "pl-2", customer_id: CUSTOMER, kind: "spend_release", points: 1000, order_id: id });
+    const out = await markStaffOrderPaid(admin(), id, CASH, ACTOR, NOW);
+    expect(out).toMatchObject({ ok: false, status: 409 });
+    expect(order(id).paid_at).toBeFalsy();
+    expect(ledger(id)).toEqual([]);
+  });
+
+  it("does not settle at the old amount when points go on while it is being marked", async () => {
+    const id = await made();
+    h.db.points_ledger = [];
+    order(id).stripe_session_id = "cs_open";
+    let status = "open";
+    h.sessions.set("cs_open", {
+      id: "cs_open",
+      get status() {
+        const at = h.db.orders.findIndex((o) => o.id === id);
+        h.db.orders[at] = { ...h.db.orders[at], points_spent: 1000, points_discount: 10, discount_amount: 10, total: 98 };
+        return status;
+      },
+      set status(next: string) {
+        status = next;
+      },
+    });
+    const out = await markStaffOrderPaid(admin(), id, CASH, ACTOR, NOW);
+    expect(out).toMatchObject({ ok: false, status: 409 });
+    expect(order(id).paid_at).toBeFalsy();
+    expect(ledger(id)).toEqual([]);
   });
 });

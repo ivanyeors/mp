@@ -5,6 +5,8 @@ import { supabaseAdmin } from "@/lib/supabase/server";
 import { adminCanSeeCost, requireAdmin } from "@/lib/auth/admin";
 import { deductStockWhenSold } from "@/lib/ecommerce/order-stock";
 import { whyStatusChangeRefused } from "@/lib/staff-orders/result-status-guard";
+import { releaseCancelledOrderPoints } from "@/lib/staff-orders/points";
+import { closeOpenCheckout } from "@/lib/stripe/close-checkout";
 
 export const runtime = "nodejs";
 
@@ -62,29 +64,55 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
     update.delivered_at = new Date().toISOString();
   }
 
-  const { data: before } = await admin.from("orders").select("status").eq("id", id).maybeSingle();
+  const { data: before } = await admin.from("orders").select("status, paid_at, stripe_session_id").eq("id", id).maybeSingle();
+  const statusBefore = before?.status as string | undefined;
+  const sessionBefore = (before?.stripe_session_id as string | null | undefined) ?? null;
+  const cancellingUnpaid = parsed.data.status === "cancelled" && !!before && statusBefore !== "cancelled" && !before.paid_at;
   if (parsed.data.status) {
-    const refused = await whyStatusChangeRefused(admin, id, before?.status, parsed.data.status).catch((err: unknown) =>
+    const refused = await whyStatusChangeRefused(admin, id, statusBefore, parsed.data.status).catch((err: unknown) =>
       err instanceof Error ? err.message : "Could not check the order's customisation",
     );
     if (refused) return NextResponse.json({ error: refused }, { status: 409 });
   }
-
-  const { data, error } = await admin
-    .from("orders")
-    .update(update)
-    .eq("id", id)
-    .select("*")
-    .single();
-
-  if (error) {
-    if (/not found|no rows/i.test(error.message)) {
-      return NextResponse.json({ error: "Order not found" }, { status: 404 });
+  if (cancellingUnpaid) {
+    const closed = await closeOpenCheckout(sessionBefore);
+    if (closed === "complete") {
+      return NextResponse.json(
+        { error: "This order was just paid. Refresh the page; cancelling it now means a refund." },
+        { status: 409 },
+      );
     }
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    if (closed === "failed") {
+      return NextResponse.json(
+        { error: "Could not close this order's Stripe Checkout. Try again in a moment." },
+        { status: 502 },
+      );
+    }
   }
 
-  const stock = await deductStockWhenSold(admin, id, before?.status, data.status);
+  let write = admin.from("orders").update(update).eq("id", id);
+  if (cancellingUnpaid) {
+    write = write.is("paid_at", null);
+    write = sessionBefore ? write.eq("stripe_session_id", sessionBefore) : write.is("stripe_session_id", null);
+  }
+  const { data, error } = await write.select("*").maybeSingle();
+
+  if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+  if (!data) {
+    if (cancellingUnpaid) {
+      return NextResponse.json(
+        { error: "This order's payment changed while it was being cancelled. Refresh the page and try again." },
+        { status: 409 },
+      );
+    }
+    return NextResponse.json({ error: "Order not found" }, { status: 404 });
+  }
+
+  if (data.status === "cancelled" && statusBefore !== "cancelled" && !data.paid_at) {
+    await releaseCancelledOrderPoints(admin, id);
+  }
+
+  const stock = await deductStockWhenSold(admin, id, statusBefore, data.status);
   if (stock && !stock.ok) {
     return NextResponse.json({ ok: true, row: { ...data, needs_attention: true }, stock_error: stock.error });
   }
