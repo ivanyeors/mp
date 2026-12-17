@@ -55,6 +55,9 @@ import {
   type PairedSummary,
 } from "@/lib/results/admin/detail-pair";
 import { resultContactEditable, type ResultCustomerSummary } from "@/lib/results/result-customer";
+import { MeasuredByField } from "@/components/results/measured-by-select";
+import { measuredByColumns, parseMeasuredBy, type MeasuringStaff } from "@/lib/results/measured-by";
+import { ResultMeasuredByCard } from "./result-measured-by-card";
 
 const XrayEditor = dynamic(
   () => import("@/components/spatial/xray-editor").then((m) => m.XrayEditor),
@@ -139,6 +142,7 @@ type MpConfigResponseRow = {
   data: Partial<MeasurementData> | null;
   is_final: boolean;
   measured_by_type?: string | null;
+  measured_by_staff_id?: string | null;
   source?: string | null;
   order_id?: string | null;
   order_item_id?: string | null;
@@ -271,6 +275,7 @@ export type ResultDetailInitialData = {
   sizingPhotos?: ResultSizingPhoto[] | null;
   canViewCustomers?: boolean;
   canEditCustomer?: boolean;
+  staff?: MeasuringStaff[] | null;
 };
 
 function deriveSeed(initialData: ResultDetailInitialData | undefined) {
@@ -1009,6 +1014,31 @@ export default function ResultDetailPage({
     }
   }, [draft, id, load]);
 
+  const [savingMeasuredBy, setSavingMeasuredBy] = useState(false);
+  const changeMeasuredBy = useCallback(
+    async (value: string) => {
+      const measuredBy = parseMeasuredBy(value);
+      if (!id || !measuredBy) return;
+      setSavingMeasuredBy(true);
+      try {
+        const res = await fetch("/api/mp-config/responses", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ id, data: {}, measuredBy }),
+        });
+        const payload = await res.json().catch(() => null);
+        if (!res.ok) throw new Error(payload?.error ?? "Couldn't save who measured.");
+        setRow((prev) => (prev ? { ...prev, ...measuredByColumns(measuredBy) } : prev));
+        toast.success("Saved who measured");
+      } catch (e) {
+        toast.error(e instanceof Error ? e.message : "Couldn't save who measured.");
+      } finally {
+        setSavingMeasuredBy(false);
+      }
+    },
+    [id],
+  );
+
   const deleteRow = useCallback(async () => {
     if (!id) return;
     const ok = window.confirm("Delete this result? This can't be undone.");
@@ -1402,6 +1432,16 @@ export default function ResultDetailPage({
       />
     );
   };
+
+  const measuredByInput = (
+    <MeasuredByField
+      id="measured-by"
+      row={row}
+      staff={initialData?.staff ?? null}
+      disabled={row.is_final || savingMeasuredBy}
+      onChange={(v) => void changeMeasuredBy(v)}
+    />
+  );
 
   return (
     <div className="space-y-4 md:space-y-6">
@@ -2003,9 +2043,12 @@ export default function ResultDetailPage({
       )}
 
       {isBolster ? (
-        paired?.role === "anchor" ? (
-          <AnchorAnswersCard answers={paired.answers} anchorHref={to(`/settings/results/${paired.id}`)} />
-        ) : null
+        <>
+          {paired?.role === "anchor" ? (
+            <AnchorAnswersCard answers={paired.answers} anchorHref={to(`/settings/results/${paired.id}`)} />
+          ) : null}
+          <ResultMeasuredByCard locked={row.is_final}>{measuredByInput}</ResultMeasuredByCard>
+        </>
       ) : (
         <ResultMeasurementsCard
           draft={draft}
@@ -2017,6 +2060,8 @@ export default function ResultDetailPage({
           saving={saving}
           onRefreshSuggestion={refreshSuggestion}
           onDelete={resultAwaitsPayment(row) ? undefined : deleteRow}
+          measuredBy={measuredByInput}
+          measuredByLocked={row.is_final}
         />
       )}
 

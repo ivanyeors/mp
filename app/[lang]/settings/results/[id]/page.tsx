@@ -12,6 +12,7 @@ import { loadResultFillingMix } from "@/lib/results/admin/filling-mix";
 import { loadMpConfigResponseDetail } from "@/lib/results/admin/response-detail";
 import { loadResultCustomerSummary } from "@/lib/results/admin/result-customer";
 import { loadResultSizingPhotos } from "@/lib/results/admin/sizing-photos";
+import { listStaffProfiles, withoutLoginEmails } from "@/lib/staff/admin";
 import ResultDetailPage, { type ResultDetailInitialData } from "./result-detail-client";
 
 export const runtime = "nodejs";
@@ -59,7 +60,9 @@ export default async function ResultDetailRoute({
         })
       : Promise.resolve([]);
 
-  const [[assignPrep, fillingItems], customerId, fillingMix, customer, sizingPhotos] = await Promise.all([
+  const staffPromise = listStaffProfiles({ includeArchived: true }).catch(() => null);
+
+  const [[assignPrep, fillingItems], customerId, fillingMix, customer, sizingPhotos, staff] = await Promise.all([
     response && canEditFillingMix(response)
       ? Promise.all([
           loadResultAssignPrep(
@@ -73,6 +76,7 @@ export default async function ResultDetailRoute({
     fillingMixPromise,
     customerPromise,
     sizingPhotosPromise,
+    staffPromise,
   ]);
 
   const initialData: ResultDetailInitialData = {
@@ -88,6 +92,7 @@ export default async function ResultDetailRoute({
     sizingPhotos,
     canViewCustomers: hasPermission(ctx, "customers"),
     canEditCustomer: hasPermission(ctx, "customers-edit"),
+    staff: staff ? (hasPermission(ctx, "users") ? staff : withoutLoginEmails(staff)) : null,
   };
 
   return <ResultDetailPage initialData={initialData} />;
