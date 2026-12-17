@@ -4,6 +4,8 @@ Status: Accepted (owner, 2026-12-16; PRD `in-person-customisation-payment`).
 
 *Amended by [ADR 0067](0067-results-end-at-payment.md) (2026-12-17): the Result no longer shows *Awaiting payment*. While its Payment link is unpaid it is in *Waiting on customer*; while a **Pay in-store** Order waits for *Mark as paid* it is in *To do*; once paid it is *Done*, and an unpaid Order cancelled or expired makes it *Dropped*.*
 
+*Amended 2026-12-17 (owner: "in store, stock can go negative"; PRD `in-store-collection`): making the Order no longer checks the stock count. A Self-collect Order is handed over at payment unless its **Result** was saved as a **Pre-order**, which the count still decides when the Result is saved (a chosen cover or case at zero or below, or a build the stock cannot make). A Pre-order is marked delivered with *Mark as collected* on the Order page. See the Self-collect decision below.*
+
 Amends ADR 0002 (who gets an **Authorization hold**), ADR 0056 (*Still not possible*: marking a
 **Result** paid), ADR 0057 (a Staff order build has no `result_id`), and ADR 0030 and ADR 0048 (no
 points on a customisation or a **Staff order**). Makes an exception to the rule that a **Result**
@@ -57,12 +59,18 @@ same thing: an unpaid Order carrying the Result's build, settled by the Staff or
   **Self-collect** address at the studio (so the Order page, the emails, Singapore as its
   country and the skipped label all work as for any Self-collect Order). *Ship to an address*:
   as today. One choice for both builds of a Paired build. When the Order is made it records
-  whether it is handed over at payment (`orders.hand_over_on_payment`): Self-collect and
-  buildable from stock then. Paying such an Order marks it delivered at the paid time, so its
-  points start their 30 days at once, and no label is made. A Self-collect **Pre-order** is
-  confirmed at payment and marked delivered from the Order page when collected. A shipped one
-  goes to normal fulfilment. Stock is taken at payment in every case, and short stock never
-  stops the Order being made.
+  whether it is handed over at payment (`orders.hand_over_on_payment`): Self-collect and not a
+  **Pre-order**. Paying such an Order marks it delivered at the paid time, so its points start
+  their 30 days at once, and no label is made. A Self-collect **Pre-order** is confirmed at
+  payment and marked delivered from the Order page when collected. A shipped one goes to normal
+  fulfilment. Stock is taken at payment in every case, and short stock never stops the Order
+  being made. *Amended 2026-12-17 (owner: "in store, stock can go negative"):* making the
+  Order no longer also checks that the build is in stock. The customer is at the counter with
+  the pillow, so a wrong or short count must not leave a handed-over Order at Confirmed (Order
+  #MP-20261216-0027). Whether the Result is a **Pre-order** is still set from the count when it
+  is saved (`lib/configurator/pre-order-trigger.ts`: a chosen cover or case at zero or below,
+  or a build the stock cannot make), and such an Order is marked delivered with *Mark as
+  collected* on the Order page. Stock is still taken at payment and may go below zero.
 - **The buyer is the email typed in the customisation, never the device's login.** A Staff
   member may be the buyer only by typing their own email. The review step shows the email for
   the customer to check before *Pay* is pressed.
