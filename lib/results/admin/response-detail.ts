@@ -9,6 +9,7 @@ import {
   type BolsterAnswers,
   type PairedSummary,
 } from "@/lib/results/admin/detail-pair";
+import { addonDisplayRows, type AddonDisplayRow } from "@/lib/results/addons";
 import { pickPartner } from "@/lib/results/paired-build";
 import { isMbolsterResult } from "@/lib/results/product-kind";
 import {
@@ -64,6 +65,7 @@ export interface MpConfigResponseDetailPayload {
   suggestion_missing: string[];
   bolster: BolsterAnswers | null;
   paired: PairedSummary | null;
+  addons: AddonDisplayRow[];
 }
 
 export interface OwnerResultPayload {
@@ -154,7 +156,10 @@ export async function loadMpConfigResponseDetail(
       : null;
   }
 
-  const paired = await loadPairedSummary(admin, responseRow);
+  const [paired, addons] = await Promise.all([
+    loadPairedSummary(admin, responseRow),
+    loadAddonRows(admin, responseRow.addon_lines),
+  ]);
   const paired_result_id = paired?.id ?? null;
 
   if (isMbolsterResult(responseRow)) {
@@ -174,6 +179,7 @@ export async function loadMpConfigResponseDetail(
         suggestion_missing: [],
         bolster: bolsterAnswersOf(responseRow),
         paired,
+        addons,
       },
     };
   }
@@ -198,6 +204,7 @@ export async function loadMpConfigResponseDetail(
         suggestion_missing: engineResult.missing ?? [],
         bolster: null,
         paired,
+        addons,
       },
     };
   }
@@ -282,11 +289,27 @@ export async function loadMpConfigResponseDetail(
       suggestion_missing: [],
       bolster: null,
       paired,
+      addons,
     },
   };
 }
 
 type Admin = ReturnType<typeof supabaseAdmin>;
+
+async function loadAddonRows(admin: Admin, stored: unknown): Promise<AddonDisplayRow[]> {
+  const ids = addonDisplayRows(stored, []).map((r) => r.item_id);
+  if (!ids.length) return [];
+  const { data, error } = await admin.from("items").select("id, name, item_prices(msrp)").in("id", ids);
+  if (error) console.error("[result-detail] add-on Items not loaded:", error.message);
+  return addonDisplayRows(
+    stored,
+    (data ?? []).map((i) => ({
+      id: i.id as number,
+      name: i.name as string | null,
+      msrp: (Array.isArray(i.item_prices) ? i.item_prices[0] : i.item_prices)?.msrp ?? null,
+    })),
+  );
+}
 
 async function loadPairedSummary(
   admin: Admin,

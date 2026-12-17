@@ -4,6 +4,7 @@ import {
   addonMatchRank,
   addonsForAnswers,
   addonCategoryAllowed,
+  addonDisplayRows,
   addonLinesAtCustomerFinish,
   addonLinesOf,
   addonsTotal,
@@ -257,5 +258,57 @@ describe("staffSparesKeptAtFinish", () => {
     );
     expect(kept).toEqual([{ item_id: 2, name: "Satin White", quantity: 3, msrp: 46 }]);
     expect(keptStaffSparesTotal(kept)).toBe(138);
+  });
+});
+
+describe("addonDisplayRows", () => {
+  const items = [
+    { id: 2, name: "Satin White", msrp: 46 },
+    { id: 3, name: "Unpriced filling", msrp: null },
+    { id: 4, name: "Ear Comfort Pad", msrp: "20.50" },
+  ];
+
+  it("lists each sold line with its quantity and MSRP × quantity", () => {
+    expect(
+      addonDisplayRows(
+        [
+          { item_id: 2, quantity: 3 },
+          { item_id: 4, quantity: 1 },
+        ],
+        items,
+      ),
+    ).toEqual([
+      { item_id: 2, name: "Satin White", quantity: 3, amount: 138 },
+      { item_id: 4, name: "Ear Comfort Pad", quantity: 1, amount: 20.5 },
+    ]);
+  });
+
+  it("still lists a line whose Item is gone or has no MSRP, without an amount", () => {
+    expect(
+      addonDisplayRows(
+        [
+          { item_id: 9, quantity: 2 },
+          { item_id: 3, quantity: 4 },
+        ],
+        items,
+      ),
+    ).toEqual([
+      { item_id: 9, name: "Item #9", quantity: 2, amount: null },
+      { item_id: 3, name: "Unpriced filling", quantity: 4, amount: null },
+    ]);
+  });
+
+  it("treats a line saved without a quantity as one", () => {
+    expect(addonDisplayRows([{ item_id: 2 }], items)).toEqual([
+      { item_id: 2, name: "Satin White", quantity: 1, amount: 46 },
+    ]);
+  });
+
+  it("has no rows for empty or malformed addon_lines", () => {
+    expect(addonDisplayRows(null, items)).toEqual([]);
+    expect(addonDisplayRows([], items)).toEqual([]);
+    expect(addonDisplayRows({ item_id: 2, quantity: 1 }, items)).toEqual([]);
+    expect(addonDisplayRows("[]", items)).toEqual([]);
+    expect(addonDisplayRows([null, 5, { item_id: "x" }, { item_id: -1, quantity: 2 }], items)).toEqual([]);
   });
 });
