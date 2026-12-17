@@ -17,6 +17,11 @@ import {
   type ResultReminderRow,
 } from "@/lib/payment-reminders/targets";
 import { isCompanion } from "@/lib/results/paired-build";
+import { rowDropReason, type DropRowFacts } from "@/lib/results/drop-reason";
+import { droppedMarketing, type DroppedMarketing } from "@/lib/results/dropped-marketing";
+import { DRAFT_REMINDERS } from "@/lib/draft-reminders";
+import { normaliseResultEmail } from "@/lib/results/owner";
+import type { MarketingEmailState } from "@/lib/marketing-consent/state";
 
 const ListQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(1000).default(50),
@@ -44,6 +49,7 @@ export interface MpConfigResponseListRow extends Record<string, unknown> {
   order_number: string | null;
   order: LinkedOrderSummary | null;
   reminders: PaymentReminderView | null;
+  dropped_marketing: DroppedMarketing | null;
   has_payment_link: boolean;
   created_at: string;
   updated_at: string;
@@ -80,7 +86,7 @@ export async function listMpConfigResponses(params: {
   const [listResult, locations, storedReminderSettings] = await Promise.all([
     admin
       .from("mp_config_responses")
-      .select("id,data,is_final,measured_by_type,measured_by_staff_id,source,location_id,order_id,created_at,updated_at,status,product_type,paired_build_id,suggested_size,suggested_tier,suggested_length,assigned_size,assigned_tier,assigned_length,customer_email,payment_intent_id,authorized_amount,topup_paid_at,payment_reminder_count,payment_reminder_last_at,last_day_reminder_at,assigned_at,card_authorized_at,archived_at,final_amount,currency", { count: "exact" })
+      .select("id,data,is_final,measured_by_type,measured_by_staff_id,source,location_id,order_id,created_at,updated_at,status,product_type,paired_build_id,suggested_size,suggested_tier,suggested_length,assigned_size,assigned_tier,assigned_length,customer_email,payment_intent_id,authorized_amount,topup_paid_at,payment_reminder_count,payment_reminder_last_at,last_day_reminder_at,assigned_at,card_authorized_at,archived_at,final_amount,currency,customer_id", { count: "exact" })
       .order("updated_at", { ascending: false })
       .range(offset, offset + limit - 1),
     getLocations(),
@@ -146,6 +152,14 @@ export async function listMpConfigResponses(params: {
   };
   const ownReminders = new Map((data ?? []).map((r) => [r.id as string, remindersOf(r)]));
 
+  const marketingResult = await readDroppedMarketing(
+    admin,
+    (data ?? []) as unknown as MarketingSourceRow[],
+    (orderId) => orderMap.get(orderId) ?? null,
+  );
+  if (!marketingResult.ok) return { status: 500, body: { error: marketingResult.error } };
+  const marketing = marketingResult.byId;
+
   const rows = (data ?? []).map((r) => {
     const order = r.order_id ? orderMap.get(r.order_id) ?? null : null;
     const reminders = isCompanion(r) ? ownReminders.get(r.paired_build_id as string) ?? null : ownReminders.get(r.id) ?? null;
@@ -154,6 +168,7 @@ export async function listMpConfigResponses(params: {
       order,
       order_number: order?.order_number ?? null,
       reminders,
+      dropped_marketing: marketing.get(r.id as string) ?? null,
       has_payment_link: Boolean(r.order_id && linkByOrder.has(r.order_id as string)),
     };
   }) as MpConfigResponseListRow[];
@@ -171,4 +186,81 @@ export async function listMpConfigResponses(params: {
       offset,
     },
   };
+}
+
+type MarketingSourceRow = Omit<DropRowFacts, "order"> & {
+  id: string;
+  customer_id: string | null;
+  customer_email: string | null;
+};
+
+const DROPPED_MARKETING_CHUNK = 150;
+
+async function readInChunks<T>(
+  values: readonly string[],
+  build: (chunk: string[]) => PromiseLike<{ data: unknown[] | null; error: { message: string } | null }>,
+): Promise<{ rows: T[]; error: string | null }> {
+  const rows: T[] = [];
+  for (let i = 0; i < values.length; i += DROPPED_MARKETING_CHUNK) {
+    const { data, error } = await build(values.slice(i, i + DROPPED_MARKETING_CHUNK));
+    if (error) return { rows, error: error.message };
+    rows.push(...((data ?? []) as T[]));
+  }
+  return { rows, error: null };
+}
+
+async function readDroppedMarketing(
+  admin: ReturnType<typeof supabaseAdmin>,
+  rows: readonly MarketingSourceRow[],
+  orderOf: (orderId: string) => LinkedOrderSummary | null,
+): Promise<{ ok: true; byId: Map<string, DroppedMarketing | null> } | { ok: false; error: string }> {
+  const dropped = rows.filter((r) => rowDropReason({ ...r, order: r.order_id ? orderOf(r.order_id) : null }) !== null);
+  const byId = new Map<string, DroppedMarketing | null>();
+  if (!dropped.length) return { ok: true, byId };
+
+  const ids = [...new Set(dropped.map((r) => r.customer_id).filter((v): v is string => Boolean(v)))];
+  const emails = [
+    ...new Set(dropped.filter((r) => !r.customer_id).map((r) => normaliseResultEmail(r.customer_email)).filter((v): v is string => Boolean(v))),
+  ];
+  type ConsentRow = { id: string; email: string; marketing_email: MarketingEmailState | null };
+  const [byIdRead, byEmailRead, ledgerRead] = await Promise.all([
+    readInChunks<ConsentRow>(ids, (chunk) => admin.from("customers").select("id, email, marketing_email").in("id", chunk)),
+    readInChunks<ConsentRow>(emails, (chunk) => admin.from("customers").select("id, email, marketing_email").in("email", chunk)),
+    readInChunks<{ entity_id: string; template: string }>(
+      dropped.map((r) => r.id),
+      (chunk) =>
+        admin
+          .from("customer_emails")
+          .select("entity_id, template")
+          .in("entity_id", chunk)
+          .in("template", DRAFT_REMINDERS.map((r) => r.template))
+          .eq("status", "sent"),
+    ),
+  ]);
+  const error = byIdRead.error ?? byEmailRead.error ?? ledgerRead.error;
+  if (error) return { ok: false, error };
+
+  const consentById = new Map(byIdRead.rows.map((c) => [c.id, c.marketing_email]));
+  const consentByEmail = new Map(byEmailRead.rows.map((c) => [c.email.trim().toLowerCase(), c.marketing_email]));
+  const sentTemplates = new Map<string, Set<string>>();
+  for (const l of ledgerRead.rows) {
+    const set = sentTemplates.get(l.entity_id) ?? new Set<string>();
+    set.add(l.template);
+    sentTemplates.set(l.entity_id, set);
+  }
+
+  for (const r of dropped) {
+    const email = normaliseResultEmail(r.customer_email);
+    const consent = r.customer_id ? consentById.get(r.customer_id) : email ? consentByEmail.get(email) : undefined;
+    byId.set(
+      r.id,
+      droppedMarketing({
+        email,
+        customerId: r.customer_id,
+        consent: consent ?? null,
+        remindersSent: sentTemplates.get(r.id)?.size ?? 0,
+      }),
+    );
+  }
+  return { ok: true, byId };
 }

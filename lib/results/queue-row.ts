@@ -3,6 +3,7 @@ import { orderStatusLabel } from "@/lib/shop/order-display";
 import { authExpiresAt } from "@/lib/sla-reminders";
 import type { OrderStatus } from "@/lib/types/ecommerce";
 import { dropReason } from "./drop-reason";
+import { droppedMarketingLabel, type DroppedMarketing } from "./dropped-marketing";
 import { holdClockStart } from "./hold-clock";
 import { resultSourceKey } from "./draft-progress";
 import {
@@ -40,6 +41,7 @@ export type QueueRowFacts = {
   order?: QueueRowOrder | null;
   reminders?: PaymentReminderView | null;
   has_payment_link?: boolean | null;
+  dropped_marketing?: DroppedMarketing | null;
 };
 
 export type QueueRowInput = QueueRowFacts & { stage: ResultStage; stuckReason: StuckReason | null };
@@ -148,7 +150,8 @@ export function rowStatus(input: QueueRowInput, now: Date = new Date()): RowStat
     return status(orderLineText(input.order), ended ? "urgent" : "plain", attention, Boolean(input.order_id && input.order));
   }
   if (bucket === "dropped") {
-    return status(dropReason(input)?.label ?? "Not paid", "muted");
+    const marketing = input.dropped_marketing ? { text: droppedMarketingLabel(input.dropped_marketing), tone: "muted" as const } : null;
+    return status(dropReason(input)?.label ?? "Not paid", "muted", marketing);
   }
   if (input.stage === "awaiting_payment") {
     const wait = unpaidOrderWait(input.order, now);
@@ -190,7 +193,7 @@ type ChannelFacts = Pick<
 
 export function paidOnStaffDevice(row: ChannelFacts): boolean {
   if (row.status === "awaiting_payment") return true;
-  if (Boolean(row.order_id) && Boolean(row.has_payment_link)) return true;
+  if (row.status === "captured" && !row.payment_intent_id && Boolean(row.has_payment_link)) return true;
   return unpaidOrderReopened({
     stage: "measurement_only",
     status: row.status ?? null,

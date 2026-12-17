@@ -14,6 +14,7 @@ import {
     SelectTrigger,
     SelectValue,
 } from "@/components/ui/select";
+import { DROP_REASON_KIND_LABEL } from "@/lib/results/drop-reason-kinds";
 import {
     BOUGHT_FILTERS,
     BOUGHT_LABELS,
@@ -35,6 +36,9 @@ import {
     RATING_LABELS,
     customerFiltersSchema,
     daysLabel,
+    DROPPED_REASON_FILTERS,
+    type DroppedFilter,
+    type DroppedReasonFilter,
     describeCustomerFilters,
     normalizeStageFilter,
     isCustomerFilterActive,
@@ -96,6 +100,18 @@ const DELIVERED_PRESETS: DeliveredFilter[] = [
 
 const deliveredValue = (v: DeliveredFilter) => `${v.when}:${v.days}`;
 
+const DROPPED_AGE_PRESETS: NonNullable<DroppedFilter["age"]>[] = [
+    { when: "within", days: 7 },
+    { when: "within", days: 30 },
+    { when: "within", days: 90 },
+    { when: "over", days: 30 },
+    { when: "over", days: 90 },
+];
+
+const droppedAgeValue = (v: DroppedFilter["age"]) => (v ? `${v.when}:${v.days}` : "any");
+
+const droppedReasonLabel = (v: DroppedReasonFilter) => (v === "any" ? "Any reason" : DROP_REASON_KIND_LABEL[v]);
+
 const EMAILED_PRESETS: EmailedFilter[] = [
     { when: "within", days: 7 },
     { when: "within", days: 14 },
@@ -133,7 +149,12 @@ export const CUSTOMER_FILTER_GROUPS: readonly {
     blurb: string;
     keys: readonly CustomerFilterKey[];
 }[] = [
-    { id: "stage", label: "Stage", blurb: "Where they are in the lifecycle", keys: ["stage"] },
+    {
+        id: "stage",
+        label: "Stage",
+        blurb: "Where they are in the lifecycle, and customisations they dropped",
+        keys: ["stage", "dropped"],
+    },
     {
         id: "purchases",
         label: "Purchases",
@@ -223,6 +244,12 @@ export function CustomerFilterGroup({
         filters.delivered && !DELIVERED_PRESETS.some((p) => deliveredValue(p) === deliveredValue(filters.delivered!))
             ? [...DELIVERED_PRESETS, filters.delivered]
             : DELIVERED_PRESETS;
+
+    const droppedAgeOptions =
+        filters.dropped?.age &&
+        !DROPPED_AGE_PRESETS.some((p) => droppedAgeValue(p) === droppedAgeValue(filters.dropped!.age))
+            ? [...DROPPED_AGE_PRESETS, filters.dropped.age]
+            : DROPPED_AGE_PRESETS;
 
     const emailedOptions =
         filters.emailed && !EMAILED_PRESETS.some((p) => emailedParam(p) === emailedParam(filters.emailed!))
@@ -319,6 +346,73 @@ export function CustomerFilterGroup({
                         without dates until their history is imported. Lost means unsubscribed from marketing email, or
                         unreachable (email bounced, no mobile), with no purchase or attended booking since.
                     </p>
+                    <div className="mt-5 grid min-w-0 gap-x-5 gap-y-4 @lg:grid-cols-2">
+                        <div className="min-w-0 space-y-2">
+                            <Label htmlFor={`${id}-dropped`}>Customisation: Dropped</Label>
+                            <Select
+                                value={filters.dropped?.reason ?? "off"}
+                                onValueChange={(v) =>
+                                    onChange({
+                                        dropped:
+                                            v === "off"
+                                                ? null
+                                                : { reason: v as DroppedReasonFilter, age: filters.dropped?.age ?? null },
+                                    })
+                                }
+                            >
+                                <SelectTrigger
+                                    id={`${id}-dropped`}
+                                    className="w-full"
+                                    aria-label="Customisation: Dropped"
+                                    aria-describedby={`${id}-dropped-hint`}
+                                >
+                                    <SelectValue placeholder="Off" />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    <SelectItem value="off">Off</SelectItem>
+                                    {DROPPED_REASON_FILTERS.map((reason) => (
+                                        <SelectItem key={reason} value={reason}>
+                                            {droppedReasonLabel(reason)}
+                                        </SelectItem>
+                                    ))}
+                                </SelectContent>
+                            </Select>
+                        </div>
+                        <div className="min-w-0 space-y-2">
+                            <Label htmlFor={`${id}-dropped-age`}>Dropped</Label>
+                            <Select
+                                value={droppedAgeValue(filters.dropped?.age ?? null)}
+                                onValueChange={(v) => {
+                                    if (!filters.dropped) return;
+                                    const age = droppedAgeOptions.find((o) => droppedAgeValue(o) === v);
+                                    onChange({ dropped: { ...filters.dropped, age: age ?? null } });
+                                }}
+                            >
+                                <SelectTrigger
+                                    id={`${id}-dropped-age`}
+                                    className="w-full"
+                                    aria-label="Dropped how long ago"
+                                    disabled={!filters.dropped}
+                                >
+                                    <SelectValue placeholder="Any time" />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    <SelectItem value="any">Any time</SelectItem>
+                                    {droppedAgeOptions.map((o) => (
+                                        <SelectItem key={droppedAgeValue(o)} value={droppedAgeValue(o)}>
+                                            {o.when === "within" ? `Within ${daysLabel(o.days)}` : `Over ${daysLabel(o.days)} ago`}
+                                        </SelectItem>
+                                    ))}
+                                </SelectContent>
+                            </Select>
+                        </div>
+                        <p id={`${id}-dropped-hint`} className="text-xs text-muted-foreground @lg:col-span-2">
+                            Customers with a customisation listed under Dropped on Results, not archived, and no
+                            purchase since they last worked on it. How long ago is when their latest one for that reason
+                            last moved: saved, reached the card step, or changed payment state. Marketing consent still
+                            decides who a campaign reaches.
+                        </p>
+                    </div>
                 </fieldset>
             );
         case "purchases":

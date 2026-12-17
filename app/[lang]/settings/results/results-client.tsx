@@ -81,6 +81,7 @@ import { InfoTip } from "@/components/ui/info-tip";
 import { MobileList, MobileListRow } from "@/components/settings/mobile-list";
 import { EmptyState } from "@/components/settings/empty-state";
 import { MeasuredBySelect } from "@/components/results/measured-by-select";
+import { droppedCustomersHref } from "@/lib/results/dropped-marketing";
 import { resultAwaitsPayment } from "@/components/results/awaiting-payment-note";
 
 type YesNoEmpty = "yes" | "no" | "";
@@ -1134,6 +1135,11 @@ export default function ResultsPage({
               </SelectContent>
             </Select>
           </div>
+          {tab === "dropped" ? (
+            <Button asChild variant="outline" className="max-sm:min-h-11 sm:shrink-0">
+              <Link href={to(droppedCustomersHref())}>Email these customers</Link>
+            </Button>
+          ) : null}
           <div className="flex flex-wrap gap-x-2 text-xs text-muted-foreground sm:block sm:text-right">
             <div>Showing {filtered.length} result(s)</div>
             <div>

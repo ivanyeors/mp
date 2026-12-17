@@ -205,6 +205,18 @@ describe("a row's status text and action, per tab", () => {
       /^Stopped at |^Saw their recommendation$/,
     );
   });
+
+  it("Dropped: says under the reason what marketing can do with it", () => {
+    const declined = { status: "declined" } as const;
+    expect(view(staged({ ...declined, dropped_marketing: { state: "reminders_sent", sent: 2, of: 3 } })).note).toEqual({
+      text: "Reminder 2 of 3 sent",
+      tone: "muted",
+    });
+    expect(view(staged({ ...declined, dropped_marketing: { state: "no_consent" } })).note).toEqual({ text: "No consent", tone: "muted" });
+    expect(view(staged({ ...declined, dropped_marketing: { state: "no_email" } })).note).toEqual({ text: "No email", tone: "muted" });
+    expect(view(staged({ ...declined, dropped_marketing: null })).note).toBeNull();
+    expect(view(staged({ created_at: ago(2 * DAY), dropped_marketing: { state: "no_consent" } })).note).toBeNull();
+  });
 });
 
 describe("reminder text", () => {
@@ -236,6 +248,21 @@ describe("channel", () => {
     expect(rowChannel(staged({ ...staffDevice, status: "awaiting_payment", order_id: "o1", has_payment_link: true }))).toBe("In store");
     expect(rowChannel(staged({ ...staffDevice, status: "captured", order_id: "o1", has_payment_link: true }))).toBe("In store");
     expect(rowChannel(staged({ ...staffDevice, status: "held", order_id: null, assigned_at: ago(5 * DAY) }))).toBe("In store");
+  });
+
+  it("stays Online for an online Result Staff linked to a Staff order", () => {
+    const linked = { order_id: "o1", has_payment_link: true };
+    expect(
+      rowChannel(staged({ ...linked, status: null, payment_intent_id: null, authorized_amount: null, data: { configurator: "full" } })),
+    ).toBe("Online");
+    expect(rowChannel(staged({ ...linked, status: "assigned" }))).toBe("Online");
+    expect(rowChannel(staged({ ...linked, status: "captured" }))).toBe("Online");
+  });
+
+  it("reads In store for a paid Staff-device Result", () => {
+    expect(
+      rowChannel(staged({ status: "captured", payment_intent_id: null, authorized_amount: null, order_id: "o1", has_payment_link: true })),
+    ).toBe("In store");
   });
 
   it("reads In store for a Staff measurement that never went online", () => {
