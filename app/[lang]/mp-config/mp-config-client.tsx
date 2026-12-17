@@ -5001,13 +5001,12 @@ export function MpConfigClient({
                         className="w-full"
                       >
                         <Camera className="mr-2 h-4 w-4" />
-                        {photoUploading.front ? "Checking photo…" : photoDataUrls.front ? "Retake" : "Take photo"}
+                        {photoUploading.front ? "Checking photo…" : photoDataUrls.front ? "Change photo" : "Take or choose photo"}
                       </Button>
                       <input
                         ref={frontInputRef}
                         type="file"
                         accept="image/*"
-                        capture="environment"
                         className="hidden"
                         onChange={(e) => {
                           const f = e.target.files?.[0];
@@ -5049,13 +5048,12 @@ export function MpConfigClient({
                         className="w-full"
                       >
                         <Camera className="mr-2 h-4 w-4" />
-                        {photoUploading.side ? "Checking photo…" : photoDataUrls.side ? "Retake" : "Take photo"}
+                        {photoUploading.side ? "Checking photo…" : photoDataUrls.side ? "Change photo" : "Take or choose photo"}
                       </Button>
                       <input
                         ref={sideInputRef}
                         type="file"
                         accept="image/*"
-                        capture="environment"
                         className="hidden"
                         onChange={(e) => {
                           const f = e.target.files?.[0];
