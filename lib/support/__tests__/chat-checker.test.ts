@@ -73,6 +73,85 @@ describe("checkAiReply", () => {
   });
 });
 
+const LINK_ATTACKS = [
+  "[Get a free pillow][b]\n\n[b]: /free-pillow",
+  "[Book a fitting][b]\n\n[b]: //evil.example",
+  "[Book a fitting][b]\n\n[b]: &#104;ttps://evil.example",
+  "[Book a fitting](&#104;ttps://evil.example)",
+  "[Email us](mailto:someone@evil.example)",
+  "[Book a fitting][]\n\n[Book a fitting]: /book",
+  "[Book a fitting]\n\n[Book a fitting]: /book",
+  "[Book](javascript:alert(1))",
+];
+
+const AUTOLINKS = ["<https://evil.example>", "<https://mpillow.com/book>"];
+
+describe("links, judged on the parsed reply", () => {
+  it.each(LINK_ATTACKS)("fails %j", (text) => {
+    expect(check(text)).toEqual({ ok: false, rule: "link" });
+  });
+
+  it.each(AUTOLINKS)("fails the autolink %j (as HTML-like format)", (text) => {
+    expect(check(text)).toMatchObject({ ok: false });
+  });
+
+  it("passes a reference-free reply whose only link is inline and known", () => {
+    expect(check("You can [book a fitting](/book) any day.")).toEqual({ ok: true });
+  });
+
+  it("a link with a query or hash passes only when that exact target is in links", () => {
+    expect(check("[Book a fitting](/book?size=xs)")).toEqual({ ok: false, rule: "link" });
+    expect(check("[Book a fitting](/book#times)")).toEqual({ ok: false, rule: "link" });
+    expect(check("[Book a fitting](/book?size=xs)", { knowledge: { ...knowledge, links: [...knowledge.links, "/book?size=xs"] } })).toEqual({ ok: true });
+    expect(check("[Read the FAQ](https://mpillow.com/faq#returns)")).toEqual({ ok: false, rule: "link" });
+  });
+
+  it("link words that are a web address, a domain or a path fail", () => {
+    for (const words of ["https://mpillow.com/book", "mpillow.com", "evil.example", "/book", "www.mpillow.com"]) {
+      expect(check(`[${words}](/book)`)).toEqual({ ok: false, rule: "link" });
+    }
+  });
+});
+
+describe("domains and email addresses in the text", () => {
+  const withEmail = { ...knowledge, text: `${knowledge.text}\n## Contact\nEmail sleep@mpillow.com or visit mpillow.com.` };
+
+  it("pass only when the Chat knowledge writes them", () => {
+    expect(check("Email sleep@mpillow.com and we'll help.", { knowledge: withEmail })).toEqual({ ok: true });
+    expect(check("Everything is on mpillow.com.", { knowledge: withEmail })).toEqual({ ok: true });
+    expect(check("Email sleep@mpillow.com and we'll help.")).toEqual({ ok: false, rule: "link" });
+    expect(check("Email help@evil.example.", { knowledge: withEmail })).toEqual({ ok: false, rule: "link" });
+    expect(check("Try evil.example for deals.", { knowledge: withEmail })).toEqual({ ok: false, rule: "link" });
+    expect(check("See evil.example/deals", { knowledge: withEmail })).toEqual({ ok: false, rule: "link" });
+  });
+
+  it("leaves ordinary text alone", () => {
+    expect(check("It weighs 1.5kg, e.g. about a bag of rice. We open at 10 a.m.")).toEqual({ ok: true });
+  });
+});
+
+describe("prices in every spelling", () => {
+  it.each(["That one is SGD 99.", "That one is S$ 99.", "That one is 99 dollars.", "That one is ＄99.", "That one is S$99.", "That one is $129k."])(
+    "fails %j when the amount is not in the knowledge",
+    (text) => {
+      expect(check(text)).toEqual({ ok: false, rule: "price" });
+    },
+  );
+
+  it.each(["From SGD 129.", "From S$ 129.", "From 129 dollars.", "From ＄129.", "From $129."])("passes %j when it is", (text) => {
+    expect(check(text)).toEqual({ ok: true });
+  });
+
+  it("fails a known amount next to off, discount, voucher, rebate or free unless the knowledge words it so", () => {
+    for (const text of ["Get $129 off today.", "A $129 discount applies.", "Use a $129 voucher.", "There's a rebate of $129.", "Free gift with $129."]) {
+      expect(check(text)).toEqual({ ok: false, rule: "price" });
+    }
+    const deal = { ...knowledge, text: `${knowledge.text}\n## Offers\n$129 off your second pillow.` };
+    expect(check("You get $129 off your second pillow.", { knowledge: deal })).toEqual({ ok: true });
+    expect(check("You get a $129 voucher.", { knowledge: deal })).toEqual({ ok: false, rule: "price" });
+  });
+});
+
 describe("Fixed replies", () => {
   it("make no medical claim and name no condition", () => {
     for (const text of Object.values(FIXED_REPLIES)) {

@@ -33,16 +33,30 @@ describe("an AI reply in the chat", () => {
     expect(html).not.toContain("whitespace-pre-wrap");
   });
 
-  it("opens a page the chat is hidden on, and an outside link, in a new tab", () => {
-    const html = bubble("ai", "[Your orders](/account/orders) or [Track your parcel](https://track.example/1)");
-    const [orders, tracking] = anchors(html);
+  it("opens a page the chat is hidden on in a new tab, and a site address as its path", () => {
+    const html = bubble("ai", "[Your orders](/account/orders) or [the FAQ](https://mpillow.com/faq)");
+    const [orders, faq] = anchors(html);
     expect(orders).toContain('href="/zh-sg/account/orders"');
     expect(orders).toContain('target="_blank"');
-    expect(tracking).toContain('href="https://track.example/1"');
-    expect(tracking).toContain('target="_blank"');
-    expect(tracking).toContain('rel="noopener noreferrer"');
+    expect(orders).toContain('rel="noopener noreferrer"');
+    expect(faq).toContain('href="/zh-sg/faq"');
     expect(chatStaysOpenAt("/appointments")).toBe(true);
     expect(chatStaysOpenAt("/mp-config")).toBe(false);
+  });
+
+  it.each([
+    "[Get a free pillow][b]\n\n[b]: /free-pillow",
+    "[Book a fitting][b]\n\n[b]: //evil.example",
+    "[Book a fitting][b]\n\n[b]: &#104;ttps://evil.example",
+    "[Book a fitting](&#104;ttps://evil.example)",
+    "[Email us](mailto:someone@evil.example)",
+    "[Track your parcel](https://track.example/1)",
+    "[Book](//evil.example/book)",
+    "<https://evil.example>",
+  ])("renders no anchor for %j, only its words", (text) => {
+    const html = bubble("ai", text);
+    expect(anchors(html)).toEqual([]);
+    expect(html).not.toMatch(/href=|\[b\]:/);
   });
 
   it("renders no image, script, heading or table", () => {
