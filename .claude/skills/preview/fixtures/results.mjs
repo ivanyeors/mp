@@ -328,6 +328,28 @@ export default function results({ now }) {
           created_at: at(26),
           updated_at: at(4),
         },
+        {
+          // Staff-assisted and waiting on the customer to finish, with spares Staff added.
+          id: "00000000-0000-4000-b200-000000000015",
+          data: { ...answersBase, name: "Mei Lin Tan" },
+          is_final: true,
+          status: "assigned",
+          source: "staff_assisted",
+          product_type: "pillow",
+          suggested_size: "M",
+          suggested_tier: "premium",
+          assigned_size: "M",
+          assigned_tier: "premium",
+          shipping_address: null,
+          addon_lines: [{ item_id: 8, quantity: 3 }],
+          final_amount: 320,
+          currency: "SGD",
+          measured_by_type: "staff",
+          filling_fingerprint: "preview-assigned-mix",
+          filling_template_id: null,
+          created_at: at(2),
+          updated_at: at(1),
+        },
         // PRD-results-to-customer: three Drafts that stopped part-way (made up).
         {
           // A guest online: their first question's email made them a Lead (Elena Goh, crm.mjs).
