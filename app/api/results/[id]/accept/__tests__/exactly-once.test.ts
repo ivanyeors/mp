@@ -1,91 +1,42 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { whyNotPendingPoints } from "@/lib/points/__tests__/earns-points";
+import { tick } from "./result-db.fake";
 
 type Row = Record<string, unknown>;
 
 const h = vi.hoisted(() => ({
   db: {} as Record<string, Row[]>,
   writes: [] as Array<{ table: string; op: string }>,
+  failCustomers: false,
+  failSleepers: false,
+  failInsert: new Set<string>(),
+  failUpdate: null as null | ((table: string, patch: Row) => string | null),
+  onInsert: null as null | ((table: string) => void),
+  atSleeperWrite: null as null | { stockRows: number; resultOrderId: unknown },
   piStatus: "requires_capture",
+  retrieves: 0,
+  failRetrieveAt: null as number | null,
   captureHold: vi.fn(),
   createHeldCommissionsForOrder: vi.fn(),
   applyMilestoneProgress: vi.fn(),
   loadAssignedBuild: vi.fn(),
   sessionsRetrieve: vi.fn(),
   incrementCouponUsage: vi.fn(),
-  failCustomers: false,
-  failSleepers: false,
-  atSleeperWrite: null as null | { stockRows: number; resultOrderId: unknown },
 }));
 
-const tick = () => new Promise((r) => setTimeout(r, 0));
-
-function query(table: string) {
-  let op = "select";
-  let patch: Row | Row[] = {};
-  let conflictCols: string[] = [];
-  const filters: Array<(r: Row) => boolean> = [];
-  const run = async (): Promise<Row[]> => {
-    await tick();
-    if (table === "customers" && h.failCustomers) throw new Error("connection reset");
-    if (table === "customer_sleepers") {
-      h.atSleeperWrite ??= {
-        stockRows: h.db.inventory_transactions?.length ?? 0,
-        resultOrderId: h.db.mp_config_responses?.[0]?.order_id,
-      };
-      if (h.failSleepers) throw new Error("connection reset");
-    }
-    const rows = (h.db[table] ??= []);
-    if (op !== "select") h.writes.push({ table, op });
-    if (op === "upsert") {
-      const key = (r: Row) => conflictCols.map((c) => String(r[c])).join("#");
-      const taken = new Set(rows.map(key));
-      const fresh = (Array.isArray(patch) ? patch : [patch]).filter((r) => !taken.has(key(r)));
-      rows.push(...fresh);
-      return fresh;
-    }
-    if (op === "insert") {
-      const inserted = (Array.isArray(patch) ? patch : [patch]).map((r) => ({
-        id: `${table}-${rows.length + 1}`,
-        ...r,
-      }));
-      rows.push(...inserted);
-      return inserted;
-    }
-    const hit = rows.filter((r) => filters.every((f) => f(r)));
-    if (op === "update") hit.forEach((r) => Object.assign(r, patch));
-    if (op === "delete") h.db[table] = rows.filter((r) => !hit.includes(r));
-    return hit;
-  };
-  const b = {
-    select: () => b,
-    update: (p: Row) => ((op = "update"), (patch = p), b),
-    insert: (p: Row | Row[]) => ((op = "insert"), (patch = p), b),
-    delete: () => ((op = "delete"), b),
-    upsert: (p: Row | Row[], o: { onConflict: string; ignoreDuplicates?: boolean }) => (
-      (op = "upsert"), (patch = p), (conflictCols = o.ignoreDuplicates ? o.onConflict.split(",") : []), b
-    ),
-    eq: (c: string, v: unknown) => (filters.push((r) => r[c] === v), b),
-    neq: (c: string, v: unknown) => (filters.push((r) => r[c] !== v), b),
-    is: (c: string, v: unknown) => (filters.push((r) => (r[c] ?? null) === v), b),
-    in: (c: string, vs: unknown[]) => (filters.push((r) => vs.includes(r[c])), b),
-    ilike: (c: string, v: string) => (
-      filters.push((r) => String(r[c] ?? "").toLowerCase() === v.replace(/\\([\\%_*])/g, "$1").toLowerCase()), b
-    ),
-    maybeSingle: async () => ({ data: (await run())[0] ?? null, error: null }),
-    single: async () => ({ data: (await run())[0] ?? null, error: null }),
-    then: (res: (v: unknown) => unknown, rej: (e: unknown) => unknown) =>
-      run().then((data) => ({ data, error: null })).then(res, rej),
-  };
-  return b;
-}
-
-vi.mock("@/lib/supabase/server", () => ({
-  supabaseAdmin: () => ({ from: (table: string) => query(table) }),
-}));
+vi.mock("@/lib/supabase/server", async () => {
+  const { fakeFrom } = await import("./result-db.fake");
+  return { supabaseAdmin: () => ({ from: fakeFrom(h) }) };
+});
 vi.mock("@/lib/stripe/client", () => ({
   getStripe: () => ({
-    paymentIntents: { retrieve: async (id: string) => ({ id, status: h.piStatus }) },
+    paymentIntents: {
+      retrieve: async (id: string) => {
+        h.retrieves += 1;
+        if (h.retrieves === h.failRetrieveAt) throw new Error("Stripe timed out");
+        return { id, status: h.piStatus };
+      },
+    },
     checkout: { sessions: { retrieve: h.sessionsRetrieve } },
   }),
 }));
@@ -163,6 +114,11 @@ beforeEach(() => {
   h.writes = [];
   h.failCustomers = false;
   h.failSleepers = false;
+  h.failInsert = new Set();
+  h.failUpdate = null;
+  h.onInsert = null;
+  h.retrieves = 0;
+  h.failRetrieveAt = null;
   h.atSleeperWrite = null;
   h.piStatus = "requires_capture";
   h.incrementCouponUsage.mockResolvedValue(true);
@@ -700,5 +656,141 @@ describe("POST /api/results/[id]/accept — Pillow for becomes who the pillow is
     expect(count("inventory_transactions")).toBe(2);
     expect(result()).toMatchObject({ status: "captured", order_id: "orders-1" });
     expect(answered()).toHaveLength(0);
+  });
+});
+
+describe("POST /api/results/[id]/accept — money taken, Result not settled (PRD results-vs-orders slice 08)", () => {
+  it("the Order insert fails after the capture: the Result stays accepted with no Order, never back to assigned", async () => {
+    const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
+    h.failInsert.add("orders");
+    const res = await accept();
+    expect(res.status).toBe(500);
+    expect(h.captureHold).toHaveBeenCalledOnce();
+    expect(count("orders")).toBe(0);
+    expect(result()).toMatchObject({ status: "accepted", order_id: null });
+    expect(result().status).not.toBe("assigned");
+    quiet.mockRestore();
+  });
+
+  it("the Order's lines fail after the capture: the Order is rolled back and the Result stays accepted", async () => {
+    h.failInsert.add("order_items");
+    const res = await accept();
+    expect(res.status).toBe(500);
+    expect(h.captureHold).toHaveBeenCalledOnce();
+    expect(count("orders")).toBe(0);
+    expect(result()).toMatchObject({ status: "accepted", order_id: null });
+  });
+
+  it("the intent was already captured and the Order insert fails: the Result stays accepted", async () => {
+    h.piStatus = "succeeded";
+    h.failInsert.add("orders");
+    expect((await accept()).status).toBe(500);
+    expect(h.captureHold).not.toHaveBeenCalled();
+    expect(result()).toMatchObject({ status: "accepted", order_id: null });
+  });
+
+  it("the capture itself fails: the Result is handed back as assigned, as before", async () => {
+    h.captureHold.mockRejectedValueOnce(new Error("card_declined"));
+    expect((await accept()).status).toBe(502);
+    expect(count("orders")).toBe(0);
+    expect(result()).toMatchObject({ status: "assigned", order_id: null });
+  });
+
+  it("a Paired build whose Order insert fails after the capture keeps both members accepted", async () => {
+    const BOLSTER = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+    h.db.mp_config_responses = [
+      assignedRow({ paired_build_id: ID }),
+      assignedRow({ id: BOLSTER, product_type: "bolster", assigned_length: "medium", authorized_amount: 120, paired_build_id: ID }),
+    ];
+    h.failInsert.add("orders");
+    expect((await accept()).status).toBe(500);
+    expect(h.db.mp_config_responses.map((r) => r.status)).toEqual(["accepted", "accepted"]);
+  });
+});
+
+describe("POST /api/results/[id]/accept — money that may be taken keeps the claim (slice 08 review)", () => {
+  const paidSession = (cents: number, intent: string) => ({
+    metadata: { result_id: ID, purpose: "result_topup" },
+    payment_status: "paid",
+    amount_total: cents,
+    payment_intent: intent,
+  });
+
+  it("no hold, paid in full by a Balance payment, the Order insert fails: accepted, and the payment is stamped for Finish", async () => {
+    h.db.mp_config_responses = [assignedRow({ payment_intent_id: null, authorized_amount: null })];
+    h.sessionsRetrieve.mockResolvedValue(paidSession(11000, "pi_balance"));
+    h.failInsert.add("orders");
+    expect((await accept({ topupSessionId: "cs_1" })).status).toBe(500);
+    expect(result()).toMatchObject({ status: "accepted", order_id: null, topup_payment_intent_id: "pi_balance" });
+    expect(result().topup_paid_at).toEqual(expect.any(String));
+  });
+
+  it("Balance paid, then the hold capture throws: accepted, not handed back", async () => {
+    h.db.mp_config_responses = [assignedRow({ authorized_amount: 100 })];
+    h.sessionsRetrieve.mockResolvedValue(paidSession(1000, "pi_balance"));
+    h.captureHold.mockRejectedValueOnce(new Error("card_declined"));
+    expect((await accept({ topupSessionId: "cs_1" })).status).toBe(502);
+    expect(result()).toMatchObject({ status: "accepted", order_id: null });
+  });
+
+  it("the capture throws but Stripe took the money (a timeout): accepted", async () => {
+    h.captureHold.mockImplementationOnce(async () => {
+      h.piStatus = "succeeded";
+      throw new Error("Request timed out");
+    });
+    expect((await accept()).status).toBe(502);
+    expect(result()).toMatchObject({ status: "accepted", order_id: null });
+    expect(count("orders")).toBe(0);
+  });
+
+  it("the capture throws and Stripe cannot be read again: accepted, since unknown is not unpaid", async () => {
+    h.captureHold.mockRejectedValueOnce(new Error("Request timed out"));
+    h.failRetrieveAt = 2;
+    expect((await accept()).status).toBe(502);
+    expect(result()).toMatchObject({ status: "accepted", order_id: null });
+  });
+
+  it("the capture throws and Stripe shows nothing taken: handed back as assigned", async () => {
+    h.captureHold.mockRejectedValueOnce(new Error("card_declined"));
+    expect((await accept()).status).toBe(502);
+    expect(result()).toMatchObject({ status: "assigned", order_id: null });
+  });
+
+  it("an accept that loses the reserve removes its own Order and leaves the Result to the request that holds it", async () => {
+    h.onInsert = (table) => {
+      if (table === "orders") h.db.mp_config_responses[0].order_id = "order-other";
+    };
+    const res = await accept();
+    expect(res.status).toBe(409);
+    expect(count("orders")).toBe(0);
+    expect(count("order_items")).toBe(0);
+    expect(count("inventory_transactions")).toBe(0);
+    expect(result()).toMatchObject({ status: "accepted", order_id: "order-other" });
+    expect(h.createHeldCommissionsForOrder).not.toHaveBeenCalled();
+  });
+
+  it("a reserve that errors after the capture removes the Order and keeps the claim for Finish", async () => {
+    h.failUpdate = (table, patch) =>
+      table === "mp_config_responses" && Object.keys(patch).join() === "order_id" && patch.order_id ? "db offline" : null;
+    const res = await accept();
+    expect(res.status).toBe(500);
+    expect(count("orders")).toBe(0);
+    expect(result()).toMatchObject({ status: "accepted", order_id: null });
+  });
+
+  it("createResultOrder reports a reserve error as rolled back, so a caller with no money taken releases the claim", async () => {
+    const { createResultOrder, resultOrderTotals } = await import("@/lib/results/result-order");
+    const { supabaseAdmin } = await import("@/lib/supabase/server");
+    const { settleResult } = await import("@/lib/results/settlement");
+    h.db.mp_config_responses = [assignedRow({ status: "accepted" })];
+    h.failUpdate = (table, patch) =>
+      table === "mp_config_responses" && Object.keys(patch).join() === "order_id" && patch.order_id ? "db offline" : null;
+    const out = await createResultOrder(supabaseAdmin(), {
+      totals: resultOrderTotals({ row: result() as never, build: await h.loadAssignedBuild() }, null),
+      settlement: settleResult({ holdCaptureAmount: 110, holdIntentId: "pi_hold", topUpPaid: 0, topUpIntentId: null }),
+      finishedBy: null,
+    });
+    expect(out).toMatchObject({ ok: false, reason: "reserve", rolledBack: true });
+    expect(count("orders")).toBe(0);
   });
 });

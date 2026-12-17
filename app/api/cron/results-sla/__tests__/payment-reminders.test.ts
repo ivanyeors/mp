@@ -8,6 +8,8 @@ const h = vi.hoisted(() => ({
   failResultUpdate: false,
   releaseHold: vi.fn(),
   capture: vi.fn(),
+  intents: {} as Record<string, { status: string; amount_received?: number } | Error>,
+  intentReads: [] as string[],
 }));
 
 vi.mock("@/lib/supabase/server", async () => {
@@ -47,6 +49,18 @@ vi.mock("@/lib/email/copy-store", async () => {
   const { defaultEmailCopy } = await import("@/lib/email/copy");
   return { loadEmailCopy: async (spec: Parameters<typeof defaultEmailCopy>[0]) => defaultEmailCopy(spec) };
 });
+vi.mock("@/lib/stripe/client", () => ({
+  getStripe: () => ({
+    paymentIntents: {
+      retrieve: async (id: string) => {
+        h.intentReads.push(id);
+        const intent = h.intents[id] ?? { status: "requires_capture" };
+        if (intent instanceof Error) throw intent;
+        return { id, ...intent };
+      },
+    },
+  }),
+}));
 vi.mock("@/lib/authorization-hold", () => ({ releaseHold: h.releaseHold, captureHold: h.capture }));
 vi.mock("@/lib/ecommerce/orders", () => ({ addOrderTimelineEvent: async () => undefined }));
 vi.mock("@/lib/telegram/notify", () => ({ sendTelegram: async () => "sent" }));
@@ -162,6 +176,8 @@ beforeEach(() => {
   h.failResultUpdate = false;
   h.releaseHold.mockReset();
   h.capture.mockReset();
+  h.intents = {};
+  h.intentReads = [];
   h.db = {
     mp_config_responses: [
       result("due"),
@@ -233,5 +249,76 @@ describe("Payment reminders for Results in the daily job", () => {
     expect(body.paymentLinkReminders).toEqual({ ok: true, scanned: 1, reminded: 1, errors: [] });
     expect(h.sent.some((e) => e.to === "link@x.test")).toBe(true);
     expect(h.sent.some((e) => e.to === "instore@x.test")).toBe(false);
+  });
+});
+
+describe("A hold that ends after the money was taken (PRD results-vs-orders slice 08)", () => {
+  const ended = (id: string, extra: Record<string, unknown> = {}) =>
+    result(id, { created_at: ago(8), assigned_at: ago(7.5), ...extra });
+  const run = async () => {
+    const res = await GET(new Request("https://x.test/api/cron/results-sla"));
+    return (await res.json()) as { expired: number; paidAtHoldEnd: string[]; errors: string[] };
+  };
+
+  it("an assigned Result past its hold whose intent succeeded is not expired, emailed, reminded or released, and lands in To do", async () => {
+    const { resultStage, bucketFor } = await import("@/lib/results/result-stage");
+    h.db.mp_config_responses = [ended("paidend")];
+    h.intents = { pi_paidend: { status: "succeeded", amount_received: 30000 } };
+    const body = await run();
+    expect(body.errors).toEqual([]);
+    expect(body.expired).toBe(0);
+    expect(body.paidAtHoldEnd).toEqual(["paidend"]);
+    expect(row("paidend").status).toBe("accepted");
+    expect(row("paidend").order_id ?? null).toBeNull();
+    expect(resultEmails()).toEqual([]);
+    expect(h.releaseHold).not.toHaveBeenCalled();
+    expect(h.capture).not.toHaveBeenCalled();
+    const facts = { ...row("paidend"), order: null } as Parameters<typeof resultStage>[0];
+    const stage = resultStage(facts);
+    expect(bucketFor({ ...stage, status: "accepted", order_id: null })).toBe("to_do");
+
+    h.sent.length = 0;
+    const again = await run();
+    expect(again.paidAtHoldEnd).toEqual([]);
+    expect(resultEmails()).toEqual([]);
+    expect(row("paidend").status).toBe("accepted");
+  });
+
+  it("an unpaid hold that ends is still expired and emailed, as before", async () => {
+    h.db.mp_config_responses = [ended("unpaid")];
+    const body = await run();
+    expect(body.expired).toBe(1);
+    expect(row("unpaid").status).toBe("expired");
+    expect(resultEmails().map((e) => e.to)).toEqual(["unpaid@x.test"]);
+  });
+
+  it("a Stripe read that fails expires nothing and says so", async () => {
+    h.db.mp_config_responses = [ended("blind")];
+    h.intents = { pi_blind: new Error("stripe down") };
+    const body = await run();
+    expect(body.expired).toBe(0);
+    expect(row("blind").status).toBe("assigned");
+    expect(resultEmails()).toEqual([]);
+    expect(h.releaseHold).not.toHaveBeenCalled();
+    expect(body.errors).toEqual(["blind: could not read the hold from Stripe (stripe down), left as it is"]);
+  });
+
+  it("reads Stripe only for a Result at its hold's end", async () => {
+    await run();
+    expect(h.intentReads).toEqual([]);
+  });
+
+  it("a Paired build paid at its hold's end moves both members to accepted and emails neither", async () => {
+    h.db.mp_config_responses = [
+      ended("anchor", { paired_build_id: "anchor", payment_intent_id: "pi_pair" }),
+      ended("mate", { paired_build_id: "anchor", payment_intent_id: "pi_pair", product_type: "bolster" }),
+    ];
+    h.intents = { pi_pair: { status: "succeeded", amount_received: 60000 } };
+    const body = await run();
+    expect(body.expired).toBe(0);
+    expect(body.paidAtHoldEnd).toEqual(["anchor"]);
+    expect(h.db.mp_config_responses.map((r) => r.status)).toEqual(["accepted", "accepted"]);
+    expect(resultEmails()).toEqual([]);
+    expect(h.intentReads).toEqual(["pi_pair"]);
   });
 });

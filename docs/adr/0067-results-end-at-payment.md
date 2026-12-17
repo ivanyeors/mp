@@ -71,6 +71,30 @@ to know:
    Order is never in it: an in-store Order waiting for *Mark as paid* is counted on Results
    (*To do*), since its Result is unpaid.
 
+### Money taken, Result not settled (owner, 2026-12-17; slice 08)
+
+The tabs exposed Results that took the customer's money and never reached *Done*: Accept captured
+the hold and then failed before the Order, or made the Order and failed before linking it.
+
+5. **After a capture, a Result is never handed back to the customer.** A failure once money may
+   have been taken (the hold captured or found captured, a Balance payment paid, or a capture whose
+   outcome Stripe cannot confirm) leaves the Result `accepted`, with no finished Order:
+   *To do*, "Accept interrupted". It is not returned to *Waiting on customer*, reminded, expired or
+   sent the unpaid expiry email. The `results-sla` job reads the hold before expiring an `assigned`
+   Result and moves one whose hold was captured to `accepted` instead. A failure before the capture
+   hands the Result back as before.
+6. **Staff finish it with *Finish this Order*** on the Result page (Results permission). It reads
+   the payment and never captures. Nothing taken: the Result goes back to *Waiting on customer*.
+   A Balance payment taken while the hold can still be captured: refused, for Staff to capture the
+   hold in Stripe and press again. A Balance payment taken while the hold is gone (cancelled or
+   expired at Stripe): no Order can be made, so the Result goes back to *assigned*, keeping the
+   Balance record so it is not reminded or expired, and Staff refund the Balance in Stripe and then
+   cancel the Result (cancelling does not refund). An Order already carries the payment: Finish completes whatever Accept
+   left undone and links the Result. Otherwise the Order is made by
+   the same code as Accept, once, however many times it is pressed. The finished Result is *Done*
+   and its Order is under *Custom builds*. The job does not finish Orders by itself, so none is
+   made with nobody watching.
+
 ## Considered options
 
 - **Keep the eight stage tabs and relabel them.** Rejected: *To build* and *Shipped* would still
@@ -79,6 +103,11 @@ to know:
   were imported; a past buyer who drops a second customisation stays *New* or *Loyal*; someone
   who unsubscribed reads *Lost*; a Result with no email has no Customer. A filter is still
   needed.
+- **Keep the customer's own retry as the fix after a capture** and add a "payment taken" stamp
+  the job and the row read. Rejected (decision 5): it needs a new column, and the customer may
+  never come back.
+- **Let the job finish the Order by itself.** Rejected (decision 6): it would create Orders with
+  nobody watching.
 - **Keep "Order needs attention" on Results for paid Results.** Rejected (decision 3): a paid
   Result's problems are the Order's, and showing them on both pages is the duplication this
   record removes.

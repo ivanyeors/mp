@@ -58,6 +58,7 @@ import { resultContactEditable, type ResultCustomerSummary } from "@/lib/results
 import { MeasuredByField } from "@/components/results/measured-by-select";
 import { measuredByColumns, parseMeasuredBy, type MeasuringStaff } from "@/lib/results/measured-by";
 import { ResultMeasuredByCard } from "./result-measured-by-card";
+import { FinishOrderCard } from "./finish-order-card";
 
 const XrayEditor = dynamic(
   () => import("@/components/spatial/xray-editor").then((m) => m.XrayEditor),
@@ -1578,6 +1579,8 @@ export default function ResultDetailPage({
           )}
         </Card>
       )}
+
+      {row.status === "accepted" ? <FinishOrderCard resultId={row.id} onFinished={load} /> : null}
 
       {cancelDialogOpen && (
         <Card className="border-destructive/40 p-4 space-y-3">

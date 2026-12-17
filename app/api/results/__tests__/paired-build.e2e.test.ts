@@ -140,6 +140,7 @@ const assignRoute = await import("@/app/api/results/[id]/assign/route");
 const acceptRoute = await import("@/app/api/results/[id]/accept/route");
 const declineRoute = await import("@/app/api/results/[id]/decline/route");
 const cancelRoute = await import("@/app/api/results/[id]/cancel/route");
+const finishOrderRoute = await import("@/app/api/results/[id]/finish-order/route");
 const responsesRoute = await import("@/app/api/mp-config/responses/[id]/route");
 const cronRoute = await import("@/app/api/cron/results-sla/route");
 
@@ -329,6 +330,8 @@ const decline = (id: string) =>
   call(declineRoute.POST(new Request(`${BASE}/api/results/${id}/decline`, json({ token: TOKEN })), params(id)));
 const cancel = (id: string, body: Row = {}) =>
   asStaff(() => call(cancelRoute.POST(new Request(`${BASE}/api/results/${id}/cancel`, json(body)), params(id))));
+const finishOrder = (id = ANCHOR) =>
+  asStaff(() => call(finishOrderRoute.POST(new Request(`${BASE}/api/results/${id}/finish-order`, json({})), params(id))));
 const deleteResult = (id: string) =>
   asStaff(() =>
     call(
@@ -1136,23 +1139,26 @@ describe("Paired build — adversarial money paths", () => {
   const ledgered = () => f.rows("order_payments").reduce((t, p) => t + cents(p.amount), 0);
   const round = (n: number) => Math.round(n * 100) / 100;
 
-  it("MONEY: accept captures, then fails writing the Order; 'Remove Mbolster' is refused and the retry records every cent", async () => {
+  it("MONEY: accept captures, then fails writing the Order; the pair stays accepted, 'Remove Mbolster' is refused and Finish this Order records every cent", async () => {
     await pairAssigned();
     const pi = String(R(ANCHOR).payment_intent_id);
     f.db.faults.push({ table: "order_items", op: "insert", error: { code: "XX000", message: "connection reset" } });
     const failed = await accept();
     expect(failed.status).toBe(500);
     expect(f.stripe.intents.get(pi)!.amount_received).toBe(50050);
-    expect(R(ANCHOR).status).toBe("assigned");
-    expect(R(COMP).status).toBe("assigned");
+    expect(R(ANCHOR)).toMatchObject({ status: "accepted", order_id: null });
+    expect(R(COMP)).toMatchObject({ status: "accepted", order_id: null });
 
     const rm = await decline(COMP);
-    expect(rm.status).toBe(409);
-    expect(rm.body).toMatchObject({ code: "pair_paid" });
+    expect(rm.status).toBe(400);
+    expect(R(COMP).status).toBe("accepted");
 
-    const retry = await accept();
-    expect(retry.status).toBe(200);
+    const finished = await finishOrder();
+    expect(finished.status, JSON.stringify(finished.body)).toBe(200);
+    expect(finished.body).toMatchObject({ outcome: "created" });
     expect(f.stripe.calls.capture).toHaveLength(1);
+    expect(R(ANCHOR).status).toBe("captured");
+    expect(R(COMP).status).toBe("captured");
     expect(ledgered(), "captured on Stripe but missing from the Order").toBe(takenFromCard());
   });
 
