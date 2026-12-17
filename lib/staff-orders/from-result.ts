@@ -237,7 +237,7 @@ export async function createOrderFromResult(
   const undo = async (status: number, error: string): Promise<FromResultOutcome> => {
     await admin
       .from("mp_config_responses")
-      .update({ status: "held", order_id: null, final_amount: null })
+      .update({ status: "held", order_id: null, final_amount: null, assigned_at: null })
       .in("id", memberIds)
       .eq("order_id", orderId);
     await admin.from("orders").delete().eq("id", orderId);
@@ -286,7 +286,7 @@ export async function createOrderFromResult(
   if (stillErr || !still || still.paid_at || !PAYABLE_STATUSES.has(String(still.status))) {
     await admin
       .from("mp_config_responses")
-      .update({ status: "held", order_id: null, final_amount: null })
+      .update({ status: "held", order_id: null, final_amount: null, assigned_at: null })
       .in("id", memberIds)
       .eq("order_id", orderId)
       .eq("status", life.status);
