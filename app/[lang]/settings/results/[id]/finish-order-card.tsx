@@ -46,7 +46,7 @@ export function FinishOrderCard({ resultId, onFinished }: { resultId: string; on
           taken, the Result goes back to the customer to accept. It never charges the card again.
         </p>
       </div>
-      <Button onClick={() => void finish()} disabled={finishing}>
+      <Button className="w-fit max-md:w-full" onClick={() => void finish()} disabled={finishing}>
         {finishing ? "Finishing…" : "Finish this Order"}
       </Button>
     </Card>
