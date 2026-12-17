@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { FakeDb } from "@/lib/supabase/__tests__/fake-admin";
+import { whyNotPendingPoints } from "@/lib/points/__tests__/earns-points";
 
 type Row = Record<string, unknown>;
 
@@ -1032,5 +1033,87 @@ describe("Pay in-store: the Order is made, and Mark as paid settles it", () => {
     expect(orderOf(made.id)).toMatchObject({ status: "confirmed" });
     expect(orderOf(made.id).delivered_at).toBeFalsy();
     expect(h.labels).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("points: a customisation Order earns as a shop Order does, with no step by Staff or the Customer", () => {
+  const inStore = async () => {
+    const res = await fromResult(
+      new Request("https://x.test/api/staff-orders/from-result", {
+        method: "POST",
+        body: JSON.stringify({
+          responseId: PILLOW,
+          email: "ada@example.com",
+          phone: "91234567",
+          discoverySource: "instagram",
+          suggestedSize: "M",
+          suggestedTier: "premium",
+          preferenceLines: [{ item_id: 22, quantity: 1, category: "cover" }],
+          collectLocationId: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
+          pay: "in_store",
+        }),
+      }),
+    );
+    expect(res.status).toBe(201);
+    return ((await res.json()) as { order: { id: string } }).order.id;
+  };
+  const markPaidOnOrderPage = async (orderId: string) => {
+    orderOf(orderId).order_items = itemsOf(orderId);
+    const res = await markPaidRoute(
+      new Request(`https://x.test/api/staff-orders/${orderId}/mark-paid`, {
+        method: "POST",
+        body: JSON.stringify({ kind: "outside", method: "cash" }),
+      }),
+      { params: Promise.resolve({ id: orderId }) },
+    );
+    expect(res.status).toBe(200);
+  };
+
+  beforeEach(() => {
+    h.sendLink.mockResolvedValue({ ok: true, sentTo: "ada@example.com" });
+    h.invoice.mockResolvedValue({ filename: "invoice.pdf", content: Buffer.from("pdf") });
+  });
+
+  it.each([
+    ["Pay, Ship", pillowResult(), payByLink],
+    ["Pay, Self-collect", pillowResult(SELF_COLLECT), payByLink],
+    ["Mark as paid on a Pay Order", pillowResult(), markPaid],
+  ] as const)("%s: unpaid it earns nothing; paid, it is the buyer's Pending points", async (_how, row, settle) => {
+    seed([row]);
+    const made = await make();
+    expect(whyNotPendingPoints(orderOf(made.orderId), BUYER)).toEqual(expect.arrayContaining(["paid_at is not set", "status is pending"]));
+    await settle(made.orderId);
+    expect(whyNotPendingPoints(orderOf(made.orderId), BUYER)).toEqual([]);
+  });
+
+  it("Pay in-store, then Mark as paid: the buyer's Pending points, usable 30 days after the hand-over", async () => {
+    seed([pillowResult(SELF_COLLECT)]);
+    const orderId = await inStore();
+    expect(whyNotPendingPoints(orderOf(orderId), BUYER)).not.toEqual([]);
+    await markPaidOnOrderPage(orderId);
+    const order = orderOf(orderId);
+    expect(whyNotPendingPoints(order, BUYER)).toEqual([]);
+    expect(order.delivered_at).toBe(order.paid_at);
+  });
+
+  it("Pay in-store, Ship: pending once Mark as paid, and its window starts when it is marked delivered, as any Order", async () => {
+    seed([pillowResult()]);
+    const orderId = await inStore();
+    await markPaidOnOrderPage(orderId);
+    expect(whyNotPendingPoints(orderOf(orderId), BUYER)).toEqual([]);
+    expect(orderOf(orderId).delivered_at).toBeFalsy();
+    expect((await setStatus(orderId, "delivered")).status).toBe(200);
+    expect(orderOf(orderId).delivered_at).toBeTruthy();
+    expect(whyNotPendingPoints(orderOf(orderId), BUYER)).toEqual([]);
+  });
+
+  it.each(settlements)("the buyer is the typed email's Customer, never the Staff member who pressed Pay (%s)", async (_how, settle) => {
+    seed([pillowResult({ customer_id: null, customer_email: "New@Example.com" })]);
+    const made = await make();
+    await settle(made.orderId);
+    const buyer = h.db.customers.find((c) => c.email === "new@example.com")!.id as string;
+    expect(buyer).not.toBe(STAFF_ID);
+    expect(whyNotPendingPoints(orderOf(made.orderId), buyer)).toEqual([]);
+    expect(whyNotPendingPoints(orderOf(made.orderId), STAFF_ID)).not.toEqual([]);
   });
 });

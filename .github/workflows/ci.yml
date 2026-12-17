@@ -131,7 +131,7 @@ jobs:
                 ;;
             esac
             case "$f" in
-              supabase/*|scripts/check-in-person-points-sql.sh)
+              supabase/*|scripts/check-in-person-points-sql.sh|scripts/check-points-customisation-earn-sql.sh)
                 echo "$f is exercised by the SQL checks"
                 sql=true
                 ;;
@@ -311,6 +311,9 @@ jobs:
 
       - name: In-person points
         run: ./scripts/check-in-person-points-sql.sh
+
+      - name: Customisation Orders earn points
+        run: ./scripts/check-points-customisation-earn-sql.sh
 
   # Paused for minutes, verify succeeds without verifying anything. This puts
   # an action_required check on the head, which says so on the pull request

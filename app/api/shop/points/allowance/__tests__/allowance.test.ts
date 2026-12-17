@@ -8,6 +8,7 @@ const h = vi.hoisted(() => ({
   db: {} as FakeDb,
   session: null as string | null,
   balances: {} as Record<string, number>,
+  pending: {} as Record<string, number>,
   partners: new Set<string>(),
   rpc: [] as Array<{ fn: string; args: Record<string, unknown> }>,
 }));
@@ -21,7 +22,7 @@ vi.mock("@/lib/supabase/server", async () => {
         h.rpc.push({ fn, args });
         const id = String(args.p_customer_id);
         if (fn === "is_partner_customer") return { data: h.partners.has(id), error: null };
-        if (fn === "points_balance") return { data: [{ available: h.balances[id] ?? 0, pending: 0 }], error: null };
+        if (fn === "points_balance") return { data: [{ available: h.balances[id] ?? 0, pending: h.pending[id] ?? 0 }], error: null };
         return { data: null, error: { message: fn } };
       },
     }),
@@ -45,6 +46,7 @@ beforeEach(() => {
   h.rpc = [];
   h.partners = new Set();
   h.balances = { [OWNER]: 2130, [OTHER]: 90000 };
+  h.pending = {};
   h.db = {
     site_settings: [
       { key: "points_enabled", value: "true" },
@@ -98,5 +100,15 @@ describe("POST /api/shop/points/allowance", () => {
     h.balances[OWNER] = 5000;
     h.db.site_settings[0].value = "false";
     expect(await ask({ products_after_coupon: 90 })).toEqual(nothing);
+  });
+
+  it("offers usable points only: points not usable yet neither reach the minimum nor raise the allowance", async () => {
+    h.session = OWNER;
+    h.pending[OWNER] = 50000;
+    h.balances[OWNER] = 499;
+    expect(await ask({ products_after_coupon: 900 })).toEqual({ status: 200, body: { ok: true, usable: false } });
+
+    h.balances[OWNER] = 600;
+    expect((await ask({ products_after_coupon: 900 })).body).toMatchObject({ usable: true, available: 600, max: 600 });
   });
 });

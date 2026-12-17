@@ -16,6 +16,7 @@ const h = vi.hoisted(() => ({
   expired: [] as string[],
   rpcCalls: [] as Array<{ fn: string; args: Row }>,
   onExpire: null as null | ((id: string) => void),
+  notUsableYet: 0,
 }));
 
 vi.mock("@/lib/supabase/server", async () => {
@@ -92,7 +93,7 @@ function fakeRpc(fn: string, args: Row): { data: unknown; error: null } {
   const link = o && h.db.order_payment_links.find((l) => l.order_id === o.id);
   switch (fn) {
     case "points_balance":
-      return { data: [{ available: balance(String(args.p_customer_id)), pending: 0 }], error: null };
+      return { data: [{ available: balance(String(args.p_customer_id)), pending: h.notUsableYet }], error: null };
     case "is_partner_customer":
       return { data: false, error: null };
     case "apply_order_points": {
@@ -262,6 +263,7 @@ beforeEach(() => {
   h.expired = [];
   h.rpcCalls = [];
   h.onExpire = null;
+  h.notUsableYet = 0;
   seq = 0;
 });
 
@@ -295,6 +297,16 @@ describe("the total with points is the shop checkout's for the same goods", () =
     expect(view).toEqual({ kind: "offer", available: 5000, points: 1000 });
     expect(await apply(token, 1100)).toMatchObject({ ok: false, code: "invalid" });
     expect(await apply(token, 1000)).toMatchObject({ ok: true, total: 50 });
+  });
+
+  it("offers and takes usable points only, however many are not usable yet", async () => {
+    h.notUsableYet = 90000;
+    h.db.points_ledger.find((l) => l.id === "seed-ann")!.points = 800;
+    const { token } = inPersonOrder({ goods: 1000 });
+    const view = await readPayPointsView(admin(), (await loadPayLinkByToken(admin(), token))!, ANN, NOW);
+    expect(view).toEqual({ kind: "offer", available: 800, points: 800 });
+    expect(await apply(token, 900)).toMatchObject({ ok: false, code: "invalid" });
+    expect(h.rpcCalls.filter((c) => c.fn === "apply_order_points")).toHaveLength(0);
   });
 
   it("repricing and taking points off again are exact inverses", () => {
