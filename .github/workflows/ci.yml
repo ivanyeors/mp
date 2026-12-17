@@ -131,7 +131,7 @@ jobs:
                 ;;
             esac
             case "$f" in
-              supabase/*|scripts/check-in-person-points-sql.sh|scripts/check-points-customisation-earn-sql.sh|scripts/check-dropped-filter-sql.sh|lib/results/result-stage.ts|lib/results/drop-reason*.ts|lib/results/__tests__/drop-rule-matrix.ts|lib/crm/*.check.ts|lib/crm/customer-filters.ts|lib/crm/customer-overview.ts|lib/crm/segment-rules.ts|lib/email-campaigns/rules.ts)
+              supabase/*|scripts/check-in-person-points-sql.sh|scripts/check-points-customisation-earn-sql.sh|scripts/check-dropped-filter-sql.sh|lib/results/result-stage.ts|lib/results/drop-reason*.ts|lib/results/__tests__/drop-rule-matrix.ts|lib/results/queue-pairs.ts|lib/crm/*.check.ts|lib/crm/customer-filters.ts|lib/crm/customer-overview.ts|lib/crm/segment-rules.ts|lib/email-campaigns/rules.ts|lib/email-campaigns/store.ts)
                 echo "$f is exercised by the SQL checks"
                 sql=true
                 ;;

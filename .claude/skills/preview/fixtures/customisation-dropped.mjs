@@ -10,6 +10,9 @@
 //              filter, reached by no campaign.
 // Grace Lee:   bought 40 days ago, then dropped a Draft 2 days ago: listed.
 // Chloe Tan:   dropped 60 days ago, then bought 40 days ago: not listed.
+// Walk in:     a Staff device Draft with no email: Results says No email.
+// *Dropped a customisation*: a Segment saved from the filter, for a
+//              campaign's Audience picker.
 
 const id = (n) => `00000000-0000-4000-80e6-${String(n).padStart(12, "0")}`;
 
@@ -55,6 +58,18 @@ export default function customisationDropped({ now }) {
         }),
         result(4, "Grace Lee", 2, {}),
         result(5, "Chloe Tan", 60, {}),
+        result(6, "Walk in", 3, { source: "manual", customer_email: null, data: { name: "Walk in" } }),
+      ],
+      customer_segments: [
+        {
+          id: id(201),
+          name: "Dropped a customisation",
+          filters: { dropped: "any" },
+          filters_version: 2,
+          created_at: ago(1),
+          updated_at: ago(1),
+          archived_at: null,
+        },
       ],
       customer_emails: [
         { id: id(101), entity_id: id(1), template: "results.draft_reminder_1d", status: "sent", sent_at: ago(8) },

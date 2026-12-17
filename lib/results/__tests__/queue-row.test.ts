@@ -205,6 +205,18 @@ describe("a row's status text and action, per tab", () => {
       /^Stopped at |^Saw their recommendation$/,
     );
   });
+
+  it("Dropped: says under the reason what marketing can do with it", () => {
+    const declined = { status: "declined" } as const;
+    expect(view(staged({ ...declined, dropped_marketing: { state: "reminders_sent", sent: 2, of: 3 } })).note).toEqual({
+      text: "Reminder 2 of 3 sent",
+      tone: "muted",
+    });
+    expect(view(staged({ ...declined, dropped_marketing: { state: "no_consent" } })).note).toEqual({ text: "No consent", tone: "muted" });
+    expect(view(staged({ ...declined, dropped_marketing: { state: "no_email" } })).note).toEqual({ text: "No email", tone: "muted" });
+    expect(view(staged({ ...declined, dropped_marketing: null })).note).toBeNull();
+    expect(view(staged({ created_at: ago(2 * DAY), dropped_marketing: { state: "no_consent" } })).note).toBeNull();
+  });
 });
 
 describe("reminder text", () => {

@@ -11,7 +11,8 @@
 #
 #   ./scripts/check-dropped-filter-sql.sh
 #
-# Needs a local Postgres 14+ (initdb, pg_ctl, psql). Not part of CI.
+# Needs a local Postgres 14+ (initdb, pg_ctl, psql). CI's sql job runs it
+# (.github/workflows/ci.yml) when the migrations or the drop rule change.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 

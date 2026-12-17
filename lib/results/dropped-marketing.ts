@@ -1,3 +1,4 @@
+import { customerFilterParams, type DroppedReasonFilter } from "@/lib/crm/customer-filters";
 import { DRAFT_REMINDERS } from "@/lib/draft-reminders";
 import type { MarketingEmailState } from "@/lib/marketing-consent/state";
 
@@ -31,4 +32,8 @@ export function droppedMarketingLabel(m: DroppedMarketing): string {
     case "no_email":
       return "No email";
   }
+}
+
+export function droppedCustomersHref(reason: DroppedReasonFilter = "any"): string {
+  return `/settings/customers?${customerFilterParams({ dropped: { reason, age: null } })}`;
 }

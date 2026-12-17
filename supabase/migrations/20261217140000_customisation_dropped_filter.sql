@@ -44,6 +44,19 @@
 -- DEPLOY ORDER: apply before the code. The Customers list selects these
 -- columns, so the code fails on a database without them
 -- (lib/crm/dropped-columns.check.ts, `pnpm checks --live`). Idempotent.
+--
+-- APPLY AS ONE TRANSACTION. The backfill in section 2 disables
+-- trg_mp_config_responses_updated_at while it runs and enables it after.
+-- Applied piecemeal, a failure in between leaves that trigger off, and
+-- updated_at stops moving. Running the whole file again repairs a
+-- half-applied one.
+--
+-- THE FIRST "WITHIN N DAYS" AFTER DEPLOY OVER-INCLUDES. The backfill dates
+-- existing Drafts and ended Results by updated_at, which Staff actions
+-- (edits, reminders, archive and unarchive) have already moved. So an older
+-- drop can read as recent, and a "within N days" filter or Audience lists
+-- more people than it should until those Results move again. "Over N days"
+-- lists fewer for the same reason.
 
 -- ---------------------------------------------------------------------
 -- 1. The drop rule
