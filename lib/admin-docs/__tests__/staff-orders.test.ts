@@ -47,6 +47,19 @@ describe("Staff orders guide", () => {
     expect(words).toContain("A Result awaiting payment can't be deleted");
   });
 
+  it("says a paid Self-collect order is handed over with Mark as collected, with no tracking number and no email", () => {
+    expect(words).toContain("press Mark as collected on the Order page when they collect it");
+    expect(words).toContain("A Self-collect order shows Mark as collected instead");
+    expect(words).toContain("Press Mark as collected on the order and confirm. It becomes Delivered now");
+    expect(words).toContain("No tracking number is asked for and no email is sent");
+    expect(words).toContain("A Self-collect order never shows Mark as shipped");
+    expect(words).not.toContain("mark it delivered from the Order page");
+    expect(words).toContain("delivered at payment, whatever the stock count says");
+    expect(words).toContain("A Self-collect pre-order waits: press Mark as collected when the customer takes it");
+    expect(words).not.toContain("built from stock");
+    expect(words).not.toContain("the build was in stock");
+  });
+
   it("links to Customers with the locale", () => {
     const html = renderToStaticMarkup(createElement(DocArticle, { sections, to: (href: string) => `/en-sg${href}` }));
     expect(html).toContain('href="/en-sg/settings/customers"');
