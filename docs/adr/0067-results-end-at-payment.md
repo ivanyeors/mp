@@ -40,12 +40,21 @@ to know:
   | **To do** | What waits on Staff: a build to assign, an in-store Order to *Mark as paid*, a Result whose payment did not complete. The only tab with a red count; the sidebar badge equals it. |
   | **Waiting on customer** | What waits on the customer: Accept or a Balance payment on an assigned build, an unpaid Payment link. |
   | **Done** | Paid. |
-  | **Dropped** | Not paid: a **Dropped Result**, each with its reason. |
+  | **Dropped** | Not paid: a **Dropped Result**, each with its reason. Online: stopped before the card step ("Stopped at …"), left at the card step, declined, hold expired, cancelled. In store: measured or customised and left ("Stopped at …"), *Save without purchasing* ("Saved, not bought"), or a **Pay** / **Pay in-store** Order cancelled or expired unpaid ("Did not pay"). |
   | **Archived** | An **Archived Result**, unchanged. |
 
 - A customisation that was not paid is kept, never deleted, reads *Dropped*, and can be reached
   by marketing through the email it carries, by a Customers-list filter saved as a **Segment**
-  and used as an **Audience**. No new automatic email and no new send path.
+  and used as an **Audience**. Dropped Results get no new automatic email and no new send path:
+  reaching them is a campaign Staff choose to send, and automatic **Draft reminders** stay as ADR
+  0050 has them.
+- *Waiting on customer* is reminded by email, by itself, until its hold or link ends (owner,
+  2026-12-16). Two transactional reminders are added to the existing *Payment reminder*: a
+  **last-day reminder** 24 hours before the hold or link ends (unless one went in the 24 hours
+  before, and even when the usual count is used up or never came due), and a **Payment link
+  reminder** on the same schedule for every unpaid Payment link, measured from when the link was
+  made. Both stop when the customer pays, accepts or declines, when Staff cancel, and when the
+  hold or link ends. A **Pay in-store** Order waits on Staff and gets none.
 - The stage engine keeps computing what it does; only the grouping and the labels change. No
   Result or Order status changes and no money moves.
 
