@@ -537,7 +537,7 @@ export async function GET(req: Request) {
   try {
     supportChatRetention = await runSupportChatRetention(admin, now);
   } catch (e) {
-    supportChatRetention = { error: e instanceof Error ? e.message : "website chat retention failed" };
+    supportChatRetention = { error: e instanceof Error ? e.message : "website chat retention failed", deleted: 0 };
   }
   if ("error" in supportChatRetention) {
     console.error("results-sla: website chat retention failed:", supportChatRetention.error);

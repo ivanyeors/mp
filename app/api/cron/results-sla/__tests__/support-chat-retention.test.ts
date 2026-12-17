@@ -66,7 +66,7 @@ describe("the daily job deletes expired website chats", () => {
     h.retention.mockRejectedValue(new Error("boom"));
     const { status, body } = await tick();
     expect(status).toBe(200);
-    expect(body.supportChatRetention).toEqual({ error: "boom" });
+    expect(body.supportChatRetention).toEqual({ error: "boom", deleted: 0 });
     expect(h.urlInspections).toHaveBeenCalledOnce();
   });
 
