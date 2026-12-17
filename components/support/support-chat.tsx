@@ -152,7 +152,7 @@ function Ongoing({
           <span className="font-medium text-white">
             {lastSpeaker(last)}
           </span>
-          {last.sender === "ai" ? aiReplyAsPlainText(last.body) : last.body}
+          {last.sender === "ai" ? aiReplyAsPlainText(last.body, window.location.origin) : last.body}
         </p>
       ) : null}
 

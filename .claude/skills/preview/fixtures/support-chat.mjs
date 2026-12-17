@@ -16,6 +16,14 @@
 //  - Slice 06, an AI reply with bold, a list and links (rendered as markdown)
 //    next to a Team reply with the same characters (shown as plain text):
 //    /support?chat=e83a0d16-0000-4000-8000-0000000000a3#contact
+//  - Slice 06, the AI writing a reply (typing dots):
+//    /support?chat=f94b1e27-0000-4000-8000-0000000000a4#contact
+//  - Slice 06, two AI replies, a one-line one and one with a numbered list, a
+//    bold fact and an internal link:
+//    /support?chat=a05c2f38-0000-4000-8000-0000000000a5#contact
+//  - Slice 06, a chat handed to the team after an AI reply failed, with the
+//    note at that point; shoot with support-team-open and support-team-closed:
+//    /support?chat=b16d3049-0000-4000-8000-0000000000a6#contact
 
 import { OWNER } from "./base.mjs";
 
@@ -23,6 +31,9 @@ export const TEAM_HOURS_CHAT = "00000000-0000-4000-8000-0000c4a70001";
 export const AI_TEAM_CHAT = "c4a1b7e2-0000-4000-8000-0000000000a1";
 export const AI_LAST_CHAT = "d72f9c05-0000-4000-8000-0000000000a2";
 export const AI_MARKDOWN_CHAT = "e83a0d16-0000-4000-8000-0000000000a3";
+export const AI_TYPING_CHAT = "f94b1e27-0000-4000-8000-0000000000a4";
+export const AI_TWO_REPLIES_CHAT = "a05c2f38-0000-4000-8000-0000000000a5";
+export const AI_HANDOFF_CHAT = "b16d3049-0000-4000-8000-0000000000a6";
 
 const DAY_MS = 24 * 60 * 60_000;
 const SGT_MS = 8 * 60 * 60_000;
@@ -38,7 +49,7 @@ function availability(scenario, now) {
 
 export default function supportChat({ scenario, now }) {
   const ago = (minutes) => new Date(now.getTime() - minutes * 60_000).toISOString();
-  const chat = (id, name, preview, startedMinutesAgo, lastMinutesAgo, handler = "team") => ({
+  const chat = (id, name, preview, startedMinutesAgo, lastMinutesAgo, handler = "team", extra = {}) => ({
     id,
     token_hash: "0".repeat(64),
     customer_id: null,
@@ -57,6 +68,12 @@ export default function supportChat({ scenario, now }) {
     transcript_emailed_at: null,
     transcript_message_count: 0,
     handler,
+    ai_pending_message_id: null,
+    ai_pending_at: null,
+    handoff_reason: null,
+    handed_off_at: null,
+    handoff_detail: null,
+    ...extra,
   });
   let n = 0;
   const message = (chat_id, sender, body, minutesAgo, staff_name = null) => ({
@@ -67,6 +84,10 @@ export default function supportChat({ scenario, now }) {
     staff_name,
     telegram_message_id: null,
     created_at: ago(minutesAgo),
+    ai_expert: sender === "ai" ? "general" : null,
+    ai_model: sender === "ai" ? "claude-opus-5-5" : null,
+    ai_input_tokens: sender === "ai" ? 3400 : null,
+    ai_output_tokens: sender === "ai" ? 90 : null,
   });
   const week = availability(scenario, now);
 
@@ -76,7 +97,20 @@ export default function supportChat({ scenario, now }) {
         { ...chat(TEAM_HOURS_CHAT, "Preview Owner", "Which pillow height suits a side sleeper?", 2, 2), last_seen_at: ago(2) },
         chat(AI_TEAM_CHAT, "Jamie", "I sleep on my side and my shoulder hurts. Which pillow height should I get?", 40, 12),
         chat(AI_LAST_CHAT, "Jamie", "How long does delivery take?", 300, 298, "ai"),
-        chat(AI_MARKDOWN_CHAT, "Jamie", "What's the difference between Basic and Premium?", 20, 5),
+        chat(AI_MARKDOWN_CHAT, "Jamie", "What's the difference between Basic and Premium?", 20, 5, "team", {
+          handoff_reason: "staff_replied",
+          handed_off_at: ago(5),
+        }),
+        chat(AI_TYPING_CHAT, "Jamie", "Do you have a showroom I can visit?", 1, 0.2, "ai", {
+          ai_pending_message_id: 900,
+          ai_pending_at: ago(0.1),
+        }),
+        chat(AI_TWO_REPLIES_CHAT, "Jamie", "Are you open on Sunday?", 12, 3, "ai"),
+        chat(AI_HANDOFF_CHAT, "Jamie", "Can I change my pillow's filling after delivery?", 15, 9, "team", {
+          handoff_reason: "failed",
+          handed_off_at: ago(9),
+          handoff_detail: "link",
+        }),
       ],
       support_chat_messages: [
         message(TEAM_HOURS_CHAT, "customer", "Which pillow height suits a side sleeper?", 2),
@@ -105,6 +139,19 @@ export default function supportChat({ scenario, now }) {
         ),
         message(AI_MARKDOWN_CHAT, "customer", "Thanks! Can someone call me?", 8),
         message(AI_MARKDOWN_CHAT, "staff", "Sure, **call** you at 3pm? See [this](https://example.com) - Darren", 5, "Darren"),
+        { ...message(AI_TYPING_CHAT, "customer", "Do you have a showroom I can visit?", 0.2), id: 900 },
+        message(AI_TWO_REPLIES_CHAT, "customer", "Are you open on Sunday?", 12),
+        message(AI_TWO_REPLIES_CHAT, "ai", "Yes, the team is in on Sunday from 10am to 6pm.", 11.9),
+        message(AI_TWO_REPLIES_CHAT, "customer", "How do I get fitted for a Premium?", 4),
+        message(
+          AI_TWO_REPLIES_CHAT,
+          "ai",
+          "A fitting takes about **30 minutes** and the pillow is made to your measurements.\n\n1. Book a time online.\n2. Come to the fitting and try the heights.\n3. We make your pillow and deliver it.\n\n[Book a fitting](/appointments)",
+          3,
+        ),
+        message(AI_HANDOFF_CHAT, "customer", "Can I change my pillow's filling after delivery?", 15),
+        message(AI_HANDOFF_CHAT, "ai", "Yes. Fillings can be adjusted after delivery at a readjustment visit.", 14.9),
+        message(AI_HANDOFF_CHAT, "customer", "What does that cost, and can you send me the form?", 9.1),
       ],
       ...(week ? { site_settings: [{ key: "appointments_availability", value: JSON.stringify(week) }] } : {}),
     },
