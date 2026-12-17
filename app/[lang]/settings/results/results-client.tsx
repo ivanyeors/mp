@@ -1,8 +1,8 @@
 "use client";
 
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
 import { Archive, ArchiveRestore, MoreVertical, RefreshCw, Send, SquareArrowOutUpRight, Trash2, UserRound } from "lucide-react";
 import { AssistLinkCard } from "@/components/admin/assist-link-card";
@@ -19,7 +19,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Select, SelectContent, SelectGroupLabel, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
@@ -31,18 +31,40 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { rowsToCsv } from "@/lib/results/rows-to-csv";
+import { BUCKET_LABELS } from "@/lib/results/result-stage";
 import {
-  STAGE_BUCKETS,
-  STAGE_LABELS,
-  STUCK_REASON_LABELS,
-  resultStage,
-  type ResultStage,
-  type StageBucket,
-  type StuckReason,
-} from "@/lib/results/result-stage";
+  QUEUE_TABS,
+  coversActionTabs,
+  openingTab,
+  newRows,
+  queueCounts,
+  stageRows,
+  type QueueCounts,
+  type QueueTab,
+  type StagedMember,
+} from "@/lib/results/queue-counts";
+import { announceResultsChanged } from "@/lib/results/results-changed";
+import { parseQueueView, queueViewQuery, sortEntries, type QueueSource, type QueueView } from "@/lib/results/queue-view";
 import {
-  countBuckets,
+  ROW_ACTION_LABELS,
+  rowAction,
+  rowAmount,
+  rowChannel,
+  rowStatus,
+  type RowActionKind,
+  type RowStatus,
+  type Tone,
+} from "@/lib/results/queue-row";
+import {
+  hasMeasuredBy,
+  measuredByColumns,
+  parseMeasuredBy,
+  type MeasuredBy,
+} from "@/lib/results/measured-by";
+import type { PaymentReminderView } from "@/lib/payment-reminders";
+import {
   deleteEffect,
+  memberBucket,
   entryBuckets,
   entryMatches,
   entryMembers,
@@ -56,13 +78,13 @@ import {
   type QueueEntry,
 } from "@/lib/results/queue-pairs";
 import { entryArchiveRefusal, isArchivedEntry } from "@/lib/results/archive";
-import { draftProgress, isOnlineResult, resultSourceKey } from "@/lib/results/draft-progress";
-import { formatAdminDateMY, formatAdminDateTime } from "@/lib/format/admin-date";
 import { getLocaleFromPathname, withLocale } from "@/lib/i18n/routing";
 import { DEFAULT_LOCALE } from "@/lib/i18n/locales";
 import { InfoTip } from "@/components/ui/info-tip";
 import { MobileList, MobileListRow } from "@/components/settings/mobile-list";
 import { EmptyState } from "@/components/settings/empty-state";
+import { MeasuredBySelect } from "@/components/results/measured-by-select";
+import { droppedCustomersHref } from "@/lib/results/dropped-marketing";
 import { resultAwaitsPayment } from "@/components/results/awaiting-payment-note";
 
 type YesNoEmpty = "yes" | "no" | "";
@@ -92,6 +114,8 @@ type LinkedOrder = {
   delivered_at: string | null;
   tracking_number: string | null;
   needs_attention: boolean | null;
+  payment_link_sent_at: string | null;
+  payment_link_expires_at: string | null;
 };
 
 type MpConfigResponseRow = {
@@ -108,6 +132,8 @@ type MpConfigResponseRow = {
   payment_intent_id?: string | null;
   topup_paid_at?: string | null;
   authorized_amount?: number | null;
+  final_amount?: number | null;
+  currency?: string | null;
   created_at: string;
   updated_at: string;
   status?: string | null;
@@ -123,6 +149,10 @@ type MpConfigResponseRow = {
   payment_reminder_count?: number | null;
   payment_reminder_last_at?: string | null;
   archived_at?: string | null;
+  assigned_at?: string | null;
+  card_authorized_at?: string | null;
+  reminders?: PaymentReminderView | null;
+  has_payment_link?: boolean | null;
 };
 
 type StaffRow = {
@@ -138,68 +168,33 @@ type LocationOption = {
   name: string;
 };
 
-type ResultsTab = StageBucket | "archived";
+type ResultsTab = QueueTab;
 
-const RESULTS_TABS: readonly ResultsTab[] = [...STAGE_BUCKETS, "archived"];
+const RESULTS_TABS: readonly ResultsTab[] = QUEUE_TABS;
 
-type StagedRow = { row: MpConfigResponseRow; stage: ResultStage; stuckReason: StuckReason | null };
+type StagedRow = StagedMember<MpConfigResponseRow>;
 
 type ResultsEntry = QueueEntry<MpConfigResponseRow, StagedRow>;
 
-const STAGE_BADGE_CLASS: Record<ResultStage, string> = {
-  measurement_only: "bg-slate-100 text-slate-700 border-slate-200",
-  needs_assign: "bg-amber-100 text-amber-800 border-amber-200",
-  awaiting_customer: "bg-blue-100 text-blue-800 border-blue-200",
-  awaiting_payment: "bg-blue-100 text-blue-800 border-blue-200",
-  to_build: "bg-indigo-100 text-indigo-800 border-indigo-200",
-  building: "bg-violet-100 text-violet-800 border-violet-200",
-  shipped: "bg-purple-100 text-purple-800 border-purple-200",
-  handed_over: "bg-green-100 text-green-800 border-green-200",
-  closed: "bg-slate-100 text-slate-600 border-slate-200",
-  stuck: "bg-red-100 text-red-800 border-red-200",
-};
+type AskMeasuredBy = { targets: MpConfigResponseRow[]; missing: Set<string> };
 
-const TAB_LABELS: Record<ResultsTab, string> = {
-  needs_assign: "Needs assign",
-  awaiting_customer: "Awaiting customer",
-  to_build: "To build",
-  shipped: "Shipped",
-  stuck: "Stuck",
-  unfinished: "Unfinished",
-  closed: "Closed",
-  archived: "Archived",
-};
+const TAB_LABELS: Record<ResultsTab, string> = { ...BUCKET_LABELS, archived: "Archived" };
 
 function emptyText(tab: ResultsTab): string {
-  if (tab === "stuck") return "Nothing is stuck. Every result is moving.";
-  if (tab === "unfinished") return "No unfinished customisations. Everyone who started has sent, held or paid.";
-  if (tab === "archived") return "Nothing archived. Archive a result from its menu to file it away without deleting it.";
-  return `Nothing in ${TAB_LABELS[tab].toLowerCase()}.`;
+  if (tab === "to_do") return "Nothing to do. No build waits to be assigned or marked paid.";
+  if (tab === "waiting") return "Nobody to wait on. No customer has a build or a link to pay.";
+  if (tab === "done") return "Nothing paid yet.";
+  if (tab === "dropped") return "No dropped customisations. Everyone who started has paid or is on their way.";
+  return "Nothing archived. Archive a result from its menu to file it away without deleting it.";
 }
 
-const ORDER_STATUS_CLASS: Record<string, string> = {
-  confirmed: "bg-indigo-100 text-indigo-800 border-indigo-200",
-  processing: "bg-violet-100 text-violet-800 border-violet-200",
-  shipped: "bg-purple-100 text-purple-800 border-purple-200",
-  delivered: "bg-green-100 text-green-800 border-green-200",
-  cancelled: "bg-slate-100 text-slate-600 border-slate-200",
-  refunded: "bg-red-100 text-red-800 border-red-200",
-  partially_refunded: "bg-orange-100 text-orange-800 border-orange-200",
+const TONE_CLASS: Record<Tone, string> = {
+  plain: "text-foreground",
+  muted: "text-muted-foreground",
+  urgent: "font-medium text-red-700",
 };
 
-function noOrderReason(stage: ResultStage): string {
-  switch (stage) {
-    case "measurement_only":
-      return "No purchase yet";
-    case "needs_assign":
-    case "awaiting_customer":
-      return "Not yet captured";
-    case "closed":
-      return "Closed, no sale";
-    default:
-      return "—";
-  }
-}
+const AMOUNT_KIND_LABEL = { paid: "Paid", quoted: "Quoted", held: "Held", refunded: "Refunded", cancelled: "Cancelled" } as const;
 
 function buildSpec(row: MpConfigResponseRow): string | null {
   if (row.product_type === "bolster") {
@@ -208,17 +203,6 @@ function buildSpec(row: MpConfigResponseRow): string | null {
   }
   const size = row.assigned_size ?? row.suggested_size;
   return size ? `${size} · ${(row.assigned_tier ?? row.suggested_tier) ?? "—"} tier` : null;
-}
-
-function sourceLabel(row: MpConfigResponseRow): string {
-  const source = resultSourceKey(row);
-  return source === "online_purchase"
-    ? "Purchase"
-    : source === "online_customization"
-      ? "Online"
-      : source === "staff_assisted"
-        ? "Assisted"
-        : "In-store";
 }
 
 function formatMoney(amount: number | null, currency: string | null): string {
@@ -253,6 +237,8 @@ const normalizeMeasurement = (data: Partial<MeasurementData> | null | undefined)
   neckLength: safeString(data?.neckLength),
 });
 
+const memberInput = (s: StagedRow) => ({ ...s.row, stage: s.stage, stuckReason: s.stuckReason });
+
 export type ResultsInitialData = {
   responses: {
     ok: true;
@@ -263,12 +249,16 @@ export type ResultsInitialData = {
     offset: number;
   } | null;
   staff: { ok: true; rows: StaffRow[] } | null;
+  counts?: QueueCounts | null;
+  countsError?: string | null;
 };
 
 export default function ResultsPage({
   initialData,
+  canOpenCustomers = false,
 }: {
   initialData?: ResultsInitialData;
+  canOpenCustomers?: boolean;
 }) {
   const router = useRouter();
   const pathname = usePathname() ?? "/";
@@ -278,16 +268,48 @@ export default function ResultsPage({
     initialData?.responses?.rows ?? [],
   );
   const [loading, setLoading] = useState(!initialData?.responses);
-  const [search, setSearch] = useState("");
-  const [tab, setTab] = useState<ResultsTab>("needs_assign");
-  const [sourceFilter, setSourceFilter] = useState<string>("all");
-  const [orderFilter, setOrderFilter] = useState<OrderFilter>("all");
+  const query = useSearchParams()?.toString() ?? "";
+  const [serverCounts, setServerCounts] = useState<QueueCounts | null>(initialData?.counts ?? null);
+  const [countsError, setCountsError] = useState<string | null>(initialData?.countsError ?? null);
+  const opening = (): ResultsTab =>
+    countsError ? "to_do" : openingTab(serverCounts ?? queueCounts(groupPairs(stageRows(rows, new Date()))));
+  const [urlView] = useState(() => parseQueueView(new URLSearchParams(query)));
+  const [search, setSearch] = useState(urlView.search);
+  const [tab, setTab] = useState<ResultsTab>(() => urlView.tab ?? opening());
+  const [sourceFilter, setSourceFilter] = useState<QueueSource>(urlView.source);
+  const [orderFilter, setOrderFilter] = useState<OrderFilter>(urlView.order);
+  const view: QueueView = { tab, search, source: sourceFilter, order: orderFilter };
+  const [seenQuery, setSeenQuery] = useState(query);
+  if (query !== seenQuery) {
+    setSeenQuery(query);
+    const linked = parseQueueView(new URLSearchParams(query));
+    if (queueViewQuery(linked) !== queueViewQuery(view)) {
+      setTab(linked.tab ?? opening());
+      setSearch(linked.search);
+      setSourceFilter(linked.source);
+      setOrderFilter(linked.order);
+    }
+  }
+  const showView = (next: Partial<QueueView>) => {
+    const merged = { ...view, ...next };
+    if (next.tab) setTab(next.tab);
+    if (next.search !== undefined) setSearch(next.search);
+    if (next.source) setSourceFilter(next.source);
+    if (next.order) setOrderFilter(next.order);
+    const query = queueViewQuery(merged);
+    window.history.replaceState(null, "", `${pathname}${query ? `?${query}` : ""}`);
+  };
   const [sending, setSending] = useState<Record<string, boolean>>({});
   const [requestingPayment, setRequestingPayment] = useState<Record<string, boolean>>({});
   const [deleting, setDeleting] = useState<Record<string, boolean>>({});
   const [archiving, setArchiving] = useState<Record<string, boolean>>({});
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<MpConfigResponseRow | null>(null);
+  const [askMeasuredBy, setAskMeasuredBy] = useState<AskMeasuredBy | null>(null);
+  const [askedValue, setAskedValue] = useState("");
+  const [askBusy, setAskBusy] = useState(false);
+  const [telegramBusy, setTelegramBusy] = useState(false);
+  const sendLoop = useRef(false);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [bulkLocation, setBulkLocation] = useState<string>("none");
   const [bulkBusy, setBulkBusy] = useState(false);
@@ -301,34 +323,53 @@ export default function ResultsPage({
   );
   const [pageLimit] = useState<number>(200);
 
+  const reloadCounts = useCallback(async (): Promise<QueueCounts | null> => {
+    announceResultsChanged();
+    try {
+      const res = await fetch("/api/results/queue-counts", { cache: "no-store" });
+      const payload = await res.json().catch(() => null);
+      if (!res.ok || !payload?.counts) throw new Error(payload?.error ?? `HTTP ${res.status}`);
+      setServerCounts(payload.counts as QueueCounts);
+      setCountsError(null);
+      return payload.counts as QueueCounts;
+    } catch (e) {
+      setCountsError(e instanceof Error ? e.message : "Couldn't count Results.");
+      return null;
+    }
+  }, []);
+
   const skipResponsesFetch = useRef(Boolean(initialData?.responses));
   const skipStaffFetch = useRef(Boolean(initialData?.staff));
 
-  const load = useCallback(async (opts?: { mode?: "replace" | "append"; offset?: number }) => {
-    const mode = opts?.mode ?? "replace";
-    const offset = mode === "append" ? (opts?.offset ?? 0) : 0;
+  const load = useCallback(async (mode: "replace" | "more" | "all" = "replace", from: MpConfigResponseRow[] = []) => {
     setLoading(true);
     try {
-      const res = await fetch(`/api/mp-config/responses?limit=${pageLimit}&offset=${offset}`, {
-        method: "GET",
-        cache: "no-store",
-      });
-      const payload = await res.json().catch(() => null);
-      if (!res.ok) throw new Error(payload?.error ?? "Couldn't load results.");
-      const nextRows = (payload?.rows ?? []) as MpConfigResponseRow[];
-      setLocations((payload?.locations ?? []) as LocationOption[]);
-      setTotalCount(typeof payload?.count === "number" ? (payload.count as number) : null);
-
-      setRows((prev) => {
-        if (mode === "append") return [...prev, ...nextRows];
-        return nextRows;
-      });
+      const counts = mode === "replace" ? await reloadCounts() : null;
+      const listed = [...from];
+      let read = listed.length;
+      let total = Infinity;
+      do {
+        const res = await fetch(`/api/mp-config/responses?limit=${pageLimit}&offset=${read}`, {
+          method: "GET",
+          cache: "no-store",
+        });
+        const payload = await res.json().catch(() => null);
+        if (!res.ok) throw new Error(payload?.error ?? "Couldn't load results.");
+        const page = (payload?.rows ?? []) as MpConfigResponseRow[];
+        setLocations((payload?.locations ?? []) as LocationOption[]);
+        read += page.length;
+        total = typeof payload?.count === "number" ? (payload.count as number) : read;
+        setTotalCount(typeof payload?.count === "number" ? (payload.count as number) : null);
+        listed.push(...newRows(listed, page));
+        if (page.length === 0 || mode === "more") break;
+      } while (read < total && (mode === "all" || (counts !== null && !coversActionTabs(listed, counts))));
+      setRows(listed);
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Couldn't load results.");
     } finally {
       setLoading(false);
     }
-  }, [pageLimit]);
+  }, [pageLimit, reloadCounts]);
 
   useEffect(() => {
     if (skipResponsesFetch.current) {
@@ -361,98 +402,25 @@ export default function ResultsPage({
     void loadStaff();
   }, [loadStaff]);
 
-  const staffNameById = useMemo(() => {
-    const m = new Map<string, string>();
-    for (const s of staffRows) m.set(s.id, s.archivedAt ? `${s.name} (archived)` : s.name);
-    return m;
-  }, [staffRows]);
+  const locationName = useMemo(() => new Map(locations.map((l) => [l.id, l.name])), [locations]);
 
-  const staffGroups = useMemo(() => {
-    const groups = new Map<string, { label: string | null; profiles: StaffRow[] }>();
-    for (const s of staffRows) {
-      if (s.archivedAt) continue;
-      const key = s.memberId ?? "";
-      const group = groups.get(key) ?? { label: s.memberEmail ?? null, profiles: [] };
-      group.profiles.push(s);
-      groups.set(key, group);
+  const saveMeasuredBy = useCallback(async (row: MpConfigResponseRow, measuredBy: MeasuredBy): Promise<boolean> => {
+    try {
+      const data = normalizeMeasurement(row.data ?? {});
+      const res = await fetch("/api/mp-config/responses", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: row.id, data, measuredBy }),
+      });
+      const payload = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(payload?.error ?? "Couldn't save who measured.");
+      setRows((p) => p.map((r) => (r.id === row.id ? { ...r, ...measuredByColumns(measuredBy) } : r)));
+      return true;
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Couldn't save who measured.");
+      return false;
     }
-    return [...groups.entries()]
-      .map(([key, g]) => ({ key, ...g }))
-      .sort((a, b) => (a.label ?? a.profiles[0]!.name).localeCompare(b.label ?? b.profiles[0]!.name));
-  }, [staffRows]);
-
-  const measuredByValue = (row: MpConfigResponseRow): string => {
-    if (row.measured_by_type === "staff" && row.measured_by_staff_id) return `staff:${row.measured_by_staff_id}`;
-    return "by_user";
-  };
-
-  const measuredByLabel = (row: MpConfigResponseRow): string => {
-    if (row.measured_by_type === "staff" && row.measured_by_staff_id) {
-      return staffNameById.get(row.measured_by_staff_id) ?? "staff";
-    }
-    return "by user";
-  };
-
-  const isMeasuredByValid = (row: MpConfigResponseRow): boolean => {
-    if (row.measured_by_type === "by_user") return true;
-    if (row.measured_by_type === "staff" && !!row.measured_by_staff_id) return true;
-    return false;
-  };
-
-  const updateMeasuredBy = useCallback(
-    async (row: MpConfigResponseRow, value: string) => {
-      const measuredBy =
-        value === "by_user"
-          ? ({ type: "by_user" } as const)
-          : value.startsWith("staff:")
-            ? ({ type: "staff", staffId: value.slice("staff:".length) } as const)
-            : null;
-      if (!measuredBy) return;
-
-      const prev = { type: row.measured_by_type, staffId: row.measured_by_staff_id };
-
-      setRows((p) =>
-        p.map((r) =>
-          r.id === row.id
-            ? {
-                ...r,
-                measured_by_type: measuredBy.type,
-                measured_by_staff_id: measuredBy.type === "staff" ? measuredBy.staffId : null,
-              }
-            : r,
-        ),
-      );
-
-      try {
-        const data = normalizeMeasurement(row.data ?? {});
-        const res = await fetch("/api/mp-config/responses", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            id: row.id,
-            data,
-            measuredBy,
-          }),
-        });
-        const payload = await res.json().catch(() => null);
-        if (!res.ok) throw new Error(payload?.error ?? "Couldn't update who measured.");
-      } catch (e) {
-        setRows((p) =>
-          p.map((r) =>
-            r.id === row.id
-              ? {
-                  ...r,
-                  measured_by_type: prev.type ?? null,
-                  measured_by_staff_id: prev.staffId ?? null,
-                }
-              : r,
-          ),
-        );
-        toast.error(e instanceof Error ? e.message : "Couldn't update who measured.");
-      }
-    },
-    [],
-  );
+  }, []);
 
   const updateLocation = useCallback(
     async (row: MpConfigResponseRow, value: string) => {
@@ -478,25 +446,7 @@ export default function ResultsPage({
     [],
   );
 
-  const staged = useMemo((): StagedRow[] => {
-    const now = new Date();
-    return rows.map((row) => ({
-      row,
-      ...resultStage(
-        {
-          status: row.status ?? null,
-          source: row.source ?? null,
-          payment_intent_id: row.payment_intent_id ?? null,
-          created_at: row.created_at,
-          order_id: row.order_id ?? null,
-          topup_paid_at: row.topup_paid_at ?? null,
-          authorized_amount: row.authorized_amount ?? null,
-          order: row.order ?? null,
-        },
-        now,
-      ),
-    }));
-  }, [rows]);
+  const staged = useMemo((): StagedRow[] => stageRows(rows, new Date()), [rows]);
 
   const entries = useMemo(() => groupPairs<MpConfigResponseRow, StagedRow>(staged), [staged]);
 
@@ -507,22 +457,22 @@ export default function ResultsPage({
     [entries],
   );
 
-  const tabCounts = useMemo(
-    (): Record<ResultsTab, number> => ({
-      ...countBuckets(entries.filter((e) => !archivedIds.has(e.lead.row.id))),
-      archived: archivedIds.size,
-    }),
-    [entries, archivedIds],
-  );
+  const allLoaded = typeof totalCount === "number" && rows.length >= totalCount;
+  const listedCounts = useMemo(() => queueCounts(entries), [entries]);
+  const tabCounts = allLoaded || !serverCounts ? listedCounts : serverCounts;
+  const unlisted = allLoaded ? 0 : tabCounts[tab] - listedCounts[tab];
 
   const filteredEntries = useMemo(
     () =>
-      entries.filter(
-        (e) =>
-          (tab === "archived"
-            ? archivedIds.has(e.lead.row.id)
-            : !archivedIds.has(e.lead.row.id) && entryBuckets(e).has(tab)) &&
-          entryMatches(e, { search, source: sourceFilter, order: orderFilter }),
+      sortEntries(
+        entries.filter(
+          (e) =>
+            (tab === "archived"
+              ? archivedIds.has(e.lead.row.id)
+              : !archivedIds.has(e.lead.row.id) && entryBuckets(e).has(tab)) &&
+            entryMatches(e, { search, source: sourceFilter, order: orderFilter }),
+        ),
+        tab,
       ),
     [entries, archivedIds, search, tab, sourceFilter, orderFilter],
   );
@@ -568,7 +518,7 @@ export default function ResultsPage({
   const sendToTelegram = useCallback(
     async (row: MpConfigResponseRow) => {
       if (row.is_final) return;
-      if (!isMeasuredByValid(row)) {
+      if (!hasMeasuredBy(row)) {
         toast.error("Choose who measured before sending to Telegram.");
         return;
       }
@@ -605,6 +555,7 @@ export default function ResultsPage({
           ),
         );
 
+        void reloadCounts();
         const telegramStatus = payload?.telegramStatus as "sent" | "skipped" | "failed" | undefined;
         if (telegramStatus === "sent") toast.success("Sent to Telegram");
         else if (telegramStatus === "failed") toast.error("Saved, but couldn't send to Telegram.");
@@ -619,8 +570,55 @@ export default function ResultsPage({
         });
       }
     },
-    [],
+    [reloadCounts],
   );
+
+  const pressSend = useCallback(
+    async (targets: MpConfigResponseRow[]) => {
+      const unsent = targets.filter((r) => !r.is_final);
+      if (unsent.length === 0) {
+        toast.info(targets.length === 1 ? "Already sent to the group." : "All of these were already sent to the group.");
+        return;
+      }
+      if (sendLoop.current) return;
+      const missing = unsent.filter((r) => !hasMeasuredBy(r));
+      if (missing.length > 0) {
+        setAskedValue("");
+        setAskMeasuredBy({ targets: unsent, missing: new Set(missing.map((r) => r.id)) });
+        return;
+      }
+      sendLoop.current = true;
+      setTelegramBusy(true);
+      try {
+        for (const row of unsent) await sendToTelegram(row);
+      } finally {
+        sendLoop.current = false;
+        setTelegramBusy(false);
+      }
+    },
+    [sendToTelegram],
+  );
+
+  const confirmMeasuredBy = useCallback(async () => {
+    const measuredBy = parseMeasuredBy(askedValue);
+    if (!askMeasuredBy || !measuredBy || sendLoop.current) return;
+    sendLoop.current = true;
+    setTelegramBusy(true);
+    setAskBusy(true);
+    try {
+      const ready: MpConfigResponseRow[] = [];
+      for (const row of askMeasuredBy.targets) {
+        if (!askMeasuredBy.missing.has(row.id)) ready.push(row);
+        else if (await saveMeasuredBy(row, measuredBy)) ready.push({ ...row, ...measuredByColumns(measuredBy) });
+      }
+      setAskMeasuredBy(null);
+      for (const row of ready) await sendToTelegram(row);
+    } finally {
+      sendLoop.current = false;
+      setTelegramBusy(false);
+      setAskBusy(false);
+    }
+  }, [askMeasuredBy, askedValue, saveMeasuredBy, sendToTelegram]);
 
   const deleteRow = useCallback(async (row: MpConfigResponseRow) => {
     const effect = deleteEffect(entryById.get(row.id) ?? { lead: { row, stage: "closed" }, companion: null });
@@ -631,6 +629,7 @@ export default function ResultsPage({
       if (!res.ok) throw new Error(payload?.error ?? "Couldn't delete.");
 
       setRows((prev) => rowsAfterDelete(prev, effect));
+      void reloadCounts();
       setTotalCount((prev) => (typeof prev === "number" ? Math.max(0, prev - 1) : prev));
       toast.success("Deleted");
       setDeleteDialogOpen(false);
@@ -644,7 +643,7 @@ export default function ResultsPage({
         return next;
       });
     }
-  }, [entryById]);
+  }, [entryById, reloadCounts]);
 
   const selectedEntries = useMemo(
     () => filteredEntries.filter((e) => selected.has(e.lead.row.id)),
@@ -684,7 +683,7 @@ export default function ResultsPage({
   const bulkSetLocation = useCallback(async () => {
     setBulkBusy(true);
     try {
-      const settable = selectedRows.filter((row) => !isOnlineResult(row));
+      const settable = selectedRows.filter((row) => rowChannel(row) !== "Online");
       for (const row of settable) await updateLocation(row, bulkLocation);
       const skipped = selectedRows.length - settable.length;
       toast.success(
@@ -698,11 +697,11 @@ export default function ResultsPage({
   const bulkSend = useCallback(async () => {
     setBulkBusy(true);
     try {
-      for (const row of selectedRows) if (!row.is_final) await sendToTelegram(row);
+      await pressSend(selectedRows);
     } finally {
       setBulkBusy(false);
     }
-  }, [selectedRows, sendToTelegram]);
+  }, [selectedRows, pressSend]);
 
   const bulkDelete = useCallback(async () => {
     setBulkBusy(true);
@@ -731,6 +730,7 @@ export default function ResultsPage({
       const archivedAt = (payload?.archivedAt ?? null) as string | null;
       const changed = new Set(ids);
       setRows((prev) => prev.map((r) => (changed.has(r.id) ? { ...r, archived_at: archivedAt } : r)));
+      void reloadCounts();
       setSelected((prev) => new Set([...prev].filter((id) => !leads.includes(id))));
       const what = targets.length === 1 ? "Result" : `${targets.length} results`;
       toast.success(`${what} ${archived ? "archived" : "back in the queue"}`, {
@@ -773,7 +773,10 @@ export default function ResultsPage({
     URL.revokeObjectURL(url);
   }, [selectedEntries]);
 
-  const rowMenu = (entry: ResultsEntry, isDeleting: boolean) => {
+  const telegramLabel = (row: MpConfigResponseRow) =>
+    sending[row.id] ? "Sending…" : row.is_final ? "Sent to group" : "Send to Telegram";
+
+  const rowMenu = (entry: ResultsEntry, isDeleting: boolean, withTelegram: boolean) => {
     const row = entry.lead.row;
     const archived = archivedIds.has(row.id);
     const archiveBlocked = archived ? null : entryArchiveRefusal(entry);
@@ -803,6 +806,15 @@ export default function ResultsPage({
             <UserRound className="h-4 w-4" />
             Customer…
           </DropdownMenuItem>
+          {withTelegram ? (
+            <DropdownMenuItem
+              disabled={row.is_final || Boolean(sending[row.id]) || telegramBusy}
+              onSelect={() => void pressSend([row])}
+            >
+              <Send className="h-4 w-4" />
+              {telegramLabel(row)}
+            </DropdownMenuItem>
+          ) : null}
           <DropdownMenuItem
             disabled={
               Boolean(requestingPayment[row.id]) ||
@@ -821,11 +833,6 @@ export default function ResultsPage({
           ) : !row.customer_email ? (
             <DropdownMenuLabel className="pt-0 text-[11px] font-normal text-muted-foreground">
               No customer email on file
-            </DropdownMenuLabel>
-          ) : (row.payment_reminder_count ?? 0) > 0 ? (
-            <DropdownMenuLabel className="pt-0 text-[11px] font-normal text-muted-foreground">
-              {row.payment_reminder_count} auto reminder
-              {row.payment_reminder_count === 1 ? "" : "s"} sent
             </DropdownMenuLabel>
           ) : null}
           <DropdownMenuItem
@@ -861,38 +868,170 @@ export default function ResultsPage({
     );
   };
 
-  const memberBadge = (s: StagedRow, className?: string) => (
-    <Badge variant="outline" className={`${className ?? ""} ${STAGE_BADGE_CLASS[s.stage]}`}>
-      {productLabel(s.row)} · {STAGE_LABELS[s.stage]}
-    </Badge>
+  const actionMember = (entry: ResultsEntry): StagedRow =>
+    tab === "archived" ? entry.lead : entryMembers(entry).find((m) => memberBucket(m) === tab) ?? entry.lead;
+
+  const actionButton = (entry: ResultsEntry, className?: string) => {
+    const member = actionMember(entry);
+    const row = member.row;
+    const kind: RowActionKind = rowAction(memberInput(member));
+    const press = () => {
+      if (kind === "assign_build") router.push(`${to(`/settings/results/${row.id}`)}#assignment`);
+      else if (kind === "open_order" && row.order_id) router.push(to(`/settings/orders/${row.order_id}`));
+      else if (kind === "request_payment") void requestPayment(row);
+      else router.push(to(`/settings/results/${row.id}`));
+    };
+    const noEmail = kind === "request_payment" && !row.customer_email;
+    return (
+      <Button
+        type="button"
+        size="sm"
+        variant={kind === "assign_build" ? "default" : "secondary"}
+        className={className}
+        disabled={noEmail || Boolean(requestingPayment[row.id])}
+        title={noEmail ? "No customer email on file" : undefined}
+        onClick={(e) => {
+          e.stopPropagation();
+          press();
+        }}
+      >
+        {kind === "request_payment" && requestingPayment[row.id] ? "Requesting…" : ROW_ACTION_LABELS[kind]}
+      </Button>
+    );
+  };
+
+  const telegramButton = (row: MpConfigResponseRow) => (
+    <Button
+      type="button"
+      size="sm"
+      variant="outline"
+      className="px-3"
+      disabled={row.is_final || Boolean(sending[row.id]) || telegramBusy}
+      onClick={(e) => {
+        e.stopPropagation();
+        void pressSend([row]);
+      }}
+    >
+      {telegramLabel(row)}
+    </Button>
   );
 
-  const memberNotes = (s: StagedRow, className: string) => (
-    <>
-      {s.stuckReason && <div className={`${className} text-red-700`}>{STUCK_REASON_LABELS[s.stuckReason]}</div>}
-      {s.stage === "measurement_only" ? (
-        <div className={`${className} text-muted-foreground`}>{draftProgress(s.row.data).label}</div>
-      ) : null}
-    </>
+  const statusLine = (status: RowStatus, member: StagedRow, prefix: string | null, textClass: string, linkOrder: boolean) => (
+    <div key={member.row.id} className="min-w-0">
+      <div className={`${textClass} ${TONE_CLASS[status.tone]}`}>
+        {prefix ? <span className="text-muted-foreground">{prefix} · </span> : null}
+        {linkOrder && status.linksOrder && member.row.order_id ? (
+          <Link
+            href={to(`/settings/orders/${member.row.order_id}`)}
+            onClick={(e) => e.stopPropagation()}
+            className={`hover:underline ${status.tone === "urgent" ? "text-red-700" : "text-primary"}`}
+          >
+            {status.text}
+          </Link>
+        ) : (
+          status.text
+        )}
+      </div>
+      {status.note ? <div className={`${textClass} text-xs ${TONE_CLASS[status.note.tone]}`}>{status.note.text}</div> : null}
+    </div>
   );
 
-  const pairedWithText = (entry: ResultsEntry, className: string) =>
-    standsAloneAsCompanion(entry) ? <div className={`${className} text-muted-foreground`}>Paired with an Mpillow</div> : null;
+  const statusLines = (entry: ResultsEntry, textClass: string, linkOrder: boolean) => {
+    const members = entryMembers(entry).map((m) => ({ member: m, status: rowStatus(memberInput(m)) }));
+    const same =
+      members.length === 2 &&
+      members[0]!.status.text === members[1]!.status.text &&
+      members[0]!.status.note?.text === members[1]!.status.note?.text;
+    const shown = same ? members.slice(0, 1) : members;
+    return shown.map(({ member, status }) =>
+      statusLine(status, member, entry.companion && !same ? productLabel(member.row) : null, textClass, linkOrder),
+    );
+  };
 
-  const specLines = (entry: ResultsEntry, className: string) =>
-    entryMembers(entry).map((s) => {
-      const spec = buildSpec(s.row);
-      if (!spec) return null;
-      return (
-        <div key={s.row.id} className={`${className} truncate capitalize`}>
-          {entry.companion ? `${productLabel(s.row)} ` : ""}
-          {spec}
-        </div>
-      );
-    });
+  const buildLines = (entry: ResultsEntry, textClass: string) => (
+    <div className="flex min-w-0 flex-col gap-0.5">
+      {entryMembers(entry).map((s) => {
+        const spec = buildSpec(s.row);
+        const badge = (
+          <Badge variant="outline" className="px-1.5 py-0 text-[10px] whitespace-nowrap">
+            {productLabel(s.row)}
+          </Badge>
+        );
+        return (
+          <div key={s.row.id} className={`flex min-w-0 items-center gap-1.5 ${textClass}`}>
+            {entry.companion ? (
+              <Link href={to(`/settings/results/${s.row.id}`)} onClick={(e) => e.stopPropagation()} className="shrink-0 hover:underline">
+                {badge}
+              </Link>
+            ) : (
+              badge
+            )}
+            <span className="truncate capitalize">{spec ?? "Not sized yet"}</span>
+          </div>
+        );
+      })}
+      {standsAloneAsCompanion(entry) ? <div className={`${textClass} text-muted-foreground`}>Paired with an Mpillow</div> : null}
+    </div>
+  );
+
+  const channelText = (row: MpConfigResponseRow) => {
+    const channel = rowChannel(row);
+    const where = channel === "In store" && row.location_id ? locationName.get(row.location_id) : null;
+    return { channel, where: where ?? null };
+  };
+
+  const amountCell = (entry: ResultsEntry) => {
+    const amount = rowAmount(entryMembers(entry).map(memberInput));
+    if (!amount) return <span className="text-xs text-muted-foreground">—</span>;
+    return (
+      <div className="flex flex-col items-end">
+        <span className="tabular-nums">{formatMoney(amount.amount, amount.currency)}</span>
+        <span className="text-[11px] text-muted-foreground">{AMOUNT_KIND_LABEL[amount.kind]}</span>
+      </div>
+    );
+  };
+
+  const askedForCount = askMeasuredBy?.missing.size ?? 0;
 
   return (
     <div className="space-y-4 md:space-y-6">
+      <Dialog
+        open={askMeasuredBy !== null}
+        onOpenChange={(open) => {
+          if (!open && !askBusy) setAskMeasuredBy(null);
+        }}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Who measured?</DialogTitle>
+            <DialogDescription>
+              {askedForCount === 1 && askMeasuredBy?.targets.length === 1
+                ? "The group post says who measured. Choose them to send this result."
+                : `${askedForCount} of the ${askMeasuredBy?.targets.length ?? 0} results to send have nobody chosen. This applies to those ${askedForCount} only.`}
+            </DialogDescription>
+          </DialogHeader>
+          <MeasuredBySelect
+            value={askedValue}
+            staff={staffRows}
+            disabled={staffLoading || askBusy}
+            onChange={setAskedValue}
+            className="w-full"
+          />
+          <DialogFooter>
+            <Button type="button" variant="secondary" disabled={askBusy} onClick={() => setAskMeasuredBy(null)}>
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              disabled={askBusy || !parseMeasuredBy(askedValue)}
+              onClick={() => void confirmMeasuredBy()}
+            >
+              {askBusy ? "Sending…" : "Save and send"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
       <Dialog
         open={deleteDialogOpen}
         onOpenChange={(open) => {
@@ -954,7 +1093,7 @@ export default function ResultsPage({
         <div className="flex gap-2">
           <Button
             variant="secondary"
-            onClick={() => load({ mode: "replace" })}
+            onClick={() => load("replace")}
             disabled={loading}
             aria-label="Refresh"
             className="max-md:size-11 max-md:px-0"
@@ -968,7 +1107,7 @@ export default function ResultsPage({
       <AssistLinkCard />
 
       <div className="flex flex-col gap-2 md:gap-3">
-        <Tabs value={tab} onValueChange={(v) => setTab(v as ResultsTab)}>
+        <Tabs value={tab} onValueChange={(v) => showView({ tab: v as ResultsTab })}>
           <TabsList>
             {RESULTS_TABS.map((bucket) => (
               <TabsTrigger key={bucket} value={bucket}>
@@ -976,7 +1115,7 @@ export default function ResultsPage({
                 {tabCounts[bucket] > 0 && (
                   <span
                     className={
-                      bucket === "stuck"
+                      bucket === "to_do"
                         ? "ml-1.5 rounded-full bg-red-100 px-1.5 text-[11px] font-semibold text-red-800"
                         : "ml-1.5 rounded-full bg-muted px-1.5 text-[11px] font-semibold text-muted-foreground"
                     }
@@ -993,11 +1132,11 @@ export default function ResultsPage({
           <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:max-w-2xl sm:flex-row">
             <Input
               value={search}
-              onChange={(e) => setSearch(e.target.value)}
+              onChange={(e) => showView({ search: e.target.value })}
               placeholder="Search by name, email, order # or id…"
               className="col-span-2 sm:max-w-xs"
             />
-            <Select value={sourceFilter} onValueChange={setSourceFilter}>
+            <Select value={sourceFilter} onValueChange={(v) => showView({ source: v as QueueSource })}>
               <SelectTrigger className="min-w-0 sm:w-40 sm:min-w-[12rem]">
                 <SelectValue placeholder="Source" />
               </SelectTrigger>
@@ -1005,13 +1144,13 @@ export default function ResultsPage({
                 <SelectItem value="all">All sources</SelectItem>
                 <SelectItem value="online_purchase">Purchase</SelectItem>
                 <SelectItem value="online_customization">Online</SelectItem>
-                <SelectItem value="staff_assisted">Assisted</SelectItem>
+                <SelectItem value="staff_assisted">Assist link</SelectItem>
                 <SelectItem value="manual">In-store</SelectItem>
               </SelectContent>
             </Select>
             <Select
               value={orderFilter}
-              onValueChange={(v) => setOrderFilter(v as OrderFilter)}
+              onValueChange={(v) => showView({ order: v as OrderFilter })}
             >
               <SelectTrigger className="min-w-0 sm:w-44 sm:min-w-[12rem]">
                 <SelectValue placeholder="Order" />
@@ -1024,6 +1163,11 @@ export default function ResultsPage({
               </SelectContent>
             </Select>
           </div>
+          {tab === "dropped" && canOpenCustomers ? (
+            <Button asChild variant="outline" className="max-sm:min-h-11 sm:shrink-0">
+              <Link href={to(droppedCustomersHref())}>Email these customers</Link>
+            </Button>
+          ) : null}
           <div className="flex flex-wrap gap-x-2 text-xs text-muted-foreground sm:block sm:text-right">
             <div>Showing {filtered.length} result(s)</div>
             <div>
@@ -1033,6 +1177,22 @@ export default function ResultsPage({
           </div>
         </div>
       </div>
+
+      {countsError ? (
+        <p role="alert" className="text-sm font-medium text-red-700">
+          Couldn&apos;t count every Result ({countsError}). The tab counts cover only the {rows.length} loaded.
+        </p>
+      ) : null}
+      {unlisted > 0 ? (
+        <div className="flex flex-wrap items-center gap-2 rounded-md border border-amber-300 bg-amber-50 p-2 text-sm text-amber-900">
+          <span>
+            Showing {listedCounts[tab]} of {tabCounts[tab]} {TAB_LABELS[tab]} results. The rest are not loaded yet.
+          </span>
+          <Button variant="secondary" size="sm" disabled={loading} onClick={() => load("all", rows)}>
+            {loading ? "Loading…" : "Load all"}
+          </Button>
+        </div>
+      ) : null}
 
       {loading ? (
         <div className="text-sm text-muted-foreground">Loading results…</div>
@@ -1065,7 +1225,7 @@ export default function ResultsPage({
                   size="sm"
                   variant="secondary"
                   className={pageActionClassName}
-                  disabled={bulkBusy}
+                  disabled={bulkBusy || telegramBusy}
                   onClick={() => void bulkSetLocation()}
                 >
                   Set location
@@ -1074,7 +1234,7 @@ export default function ResultsPage({
                   size="sm"
                   variant="secondary"
                   className={pageActionClassName}
-                  disabled={bulkBusy}
+                  disabled={bulkBusy || telegramBusy}
                   onClick={() => void bulkSend()}
                 >
                   Send to Telegram
@@ -1083,7 +1243,7 @@ export default function ResultsPage({
                   size="sm"
                   variant="secondary"
                   className={pageActionClassName}
-                  disabled={bulkBusy}
+                  disabled={bulkBusy || telegramBusy}
                   onClick={exportCsv}
                 >
                   Export CSV
@@ -1092,7 +1252,7 @@ export default function ResultsPage({
                   size="sm"
                   variant="secondary"
                   className={pageActionClassName}
-                  disabled={bulkBusy}
+                  disabled={bulkBusy || telegramBusy}
                   onClick={() => void bulkArchive(tab !== "archived")}
                 >
                   {tab === "archived" ? "Unarchive" : "Archive"}
@@ -1101,7 +1261,7 @@ export default function ResultsPage({
                   size="sm"
                   variant="destructive"
                   className={pageActionClassName}
-                  disabled={bulkBusy || deletableEntries.length === 0}
+                  disabled={bulkBusy || telegramBusy || deletableEntries.length === 0}
                   onClick={() => {
                     setDeleteTarget(null);
                     setDeleteDialogOpen(true);
@@ -1127,15 +1287,18 @@ export default function ResultsPage({
                     key={row.id}
                     href={entry.companion ? undefined : to(`/settings/results/${row.id}`)}
                     actions={
-                      <>
-                        <Checkbox
-                          checked={selected.has(row.id)}
-                          onCheckedChange={(v) => toggleOne(row.id, v === true)}
-                          aria-label={`Select ${row.customer_email || name}`}
-                          className="ml-3.5 mr-[18px]"
-                        />
-                        {rowMenu(entry, Boolean(deleting[row.id]))}
-                      </>
+                      <div className="flex flex-col items-end gap-1 py-2">
+                        <div className="flex items-center">
+                          <Checkbox
+                            checked={selected.has(row.id)}
+                            onCheckedChange={(v) => toggleOne(row.id, v === true)}
+                            aria-label={`Select ${row.customer_email || name}`}
+                            className="mx-3.5"
+                          />
+                          {rowMenu(entry, Boolean(deleting[row.id]), true)}
+                        </div>
+                        {actionButton(entry, "min-h-11")}
+                      </div>
                     }
                   >
                     {entry.companion ? (
@@ -1148,92 +1311,47 @@ export default function ResultsPage({
                     {name !== "—" && row.customer_email ? (
                       <p className="truncate text-xs text-muted-foreground">{row.customer_email}</p>
                     ) : null}
-                    {specLines(entry, "text-xs text-muted-foreground")}
-                    {pairedWithText(entry, "text-xs")}
-                    {entry.companion ? (
-                      <div className="mt-1 flex flex-wrap items-center gap-x-1.5">
-                        {entryMembers(entry).map((s) => (
-                          <Link
-                            key={s.row.id}
-                            href={to(`/settings/results/${s.row.id}`)}
-                            className="inline-flex min-h-8 items-center"
-                          >
-                            {memberBadge(s)}
-                          </Link>
-                        ))}
-                      </div>
-                    ) : null}
-                    <div className="mt-1 flex flex-wrap items-center gap-1.5">
-                      {entry.companion ? null : memberBadge(entry.lead)}
-                      <Badge
-                        variant="outline"
-                        className={
-                          row.source === "staff_assisted"
-                            ? "border-indigo-300 bg-indigo-50 text-indigo-800"
-                            : undefined
-                        }
-                      >
-                        {sourceLabel(row)}
-                      </Badge>
-                      <span className="text-xs text-muted-foreground">
-                        {formatAdminDateMY(row.updated_at)}
-                      </span>
-                    </div>
-                    {entryMembers(entry).map((s) => (
-                      <Fragment key={s.row.id}>{memberNotes(s, "mt-0.5 text-xs")}</Fragment>
-                    ))}
+                    <div className="mt-1">{buildLines(entry, "text-xs text-muted-foreground")}</div>
+                    <div className="mt-1 space-y-0.5">{statusLines(entry, "text-xs", Boolean(entry.companion))}</div>
                   </MobileListRow>
                 );
               })}
             </MobileList>
           )}
           <div className="hidden md:block">
-          <Table>
+          <Table className="table-fixed">
             <TableHeader>
               <TableRow>
-                <TableHead className="w-[40px]">
+                <TableHead className="w-10">
                   <Checkbox
                     checked={allSelected}
                     onCheckedChange={(v) => toggleAll(v === true)}
                     aria-label="Select all rows"
                   />
                 </TableHead>
-                <TableHead className="w-[120px]">Updated</TableHead>
-                <TableHead className="w-[220px]">Name</TableHead>
-                <TableHead className="w-[180px]">Status</TableHead>
-                <TableHead className="w-[80px]">Source</TableHead>
-                <TableHead className="w-[200px]">Location</TableHead>
-                <TableHead className="w-[140px]">Order</TableHead>
-                <TableHead className="hidden w-[120px] md:table-cell">Gender</TableHead>
-                <TableHead className="hidden w-[140px] md:table-cell">Age group</TableHead>
-                <TableHead className="hidden w-[130px] md:table-cell">Shoulder (cm)</TableHead>
-                <TableHead className="w-[220px]">Measured by</TableHead>
-                <TableHead className="w-[140px]">Group Updates</TableHead>
-                <TableHead className="hidden w-[260px] lg:table-cell">ID</TableHead>
-                <TableHead className="w-[52px] text-right" />
+                <TableHead className="w-[17%]">Customer</TableHead>
+                <TableHead className="w-[15%]">Build</TableHead>
+                <TableHead className="w-[7rem]">Channel</TableHead>
+                <TableHead>Status</TableHead>
+                <TableHead className="w-[6.5rem] text-right">Amount</TableHead>
+                <TableHead className={tab === "to_do" ? "w-[19.5rem]" : "w-[12rem]"}>
+                  <span className="sr-only">Action</span>
+                </TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {filtered.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={14} className="py-10 text-center text-sm text-muted-foreground">
+                  <TableCell colSpan={7} className="py-10 text-center text-sm text-muted-foreground">
                     {emptyText(tab)}
                   </TableCell>
                 </TableRow>
               ) : (
                 filteredEntries.map((entry) => {
                   const row = entry.lead.row;
-                  const d = row.data ?? {};
-                  const name = safeString(d.name) || "—";
-                  const gender = safeString(d.gender) || "—";
-                  const ageGroup = safeString(d.ageGroup) || "—";
-                  const shoulder = safeString(d.shoulderLength) || "—";
-                  const updated = row.updated_at ? formatAdminDateTime(row.updated_at) : "—";
-                  const busy = Boolean(sending[row.id]);
+                  const name = safeString(row.data?.name) || "—";
                   const isDeleting = Boolean(deleting[row.id]);
-                  const measuredByText = measuredByLabel(row);
-                  const measuredByOk = isMeasuredByValid(row);
-                  const stage = entry.lead.stage;
+                  const { channel, where } = channelText(row);
 
                   return (
                     <TableRow
@@ -1256,175 +1374,27 @@ export default function ResultsPage({
                           aria-label="Select row"
                         />
                       </TableCell>
-                      <TableCell className="text-xs text-muted-foreground">{updated}</TableCell>
-                      <TableCell className="font-medium">
-                        {name !== "—" ? name : row.customer_email || name}
+                      <TableCell className="whitespace-normal">
+                        <div className="truncate font-medium">{name !== "—" ? name : row.customer_email || name}</div>
                         {name !== "—" && row.customer_email ? (
-                          <div className="truncate text-xs font-normal text-muted-foreground">{row.customer_email}</div>
+                          <div className="truncate text-xs text-muted-foreground">{row.customer_email}</div>
                         ) : null}
-                        {specLines(entry, "text-xs font-normal text-muted-foreground")}
-                        {pairedWithText(entry, "text-xs font-normal")}
                       </TableCell>
-                      <TableCell onClick={entry.companion ? (e) => e.stopPropagation() : undefined}>
-                        <div className="flex flex-col items-start gap-1">
-                          {entryMembers(entry).map((s) => (
-                            <div key={s.row.id}>
-                              {entry.companion ? (
-                                <Link href={to(`/settings/results/${s.row.id}`)} className="hover:underline">
-                                  {memberBadge(s, "text-[10px] px-1.5 py-0 whitespace-nowrap")}
-                                </Link>
-                              ) : (
-                                memberBadge(s, "text-[10px] px-1.5 py-0 whitespace-nowrap")
-                              )}
-                              {memberNotes(s, "mt-0.5 text-[10px] leading-tight")}
-                            </div>
-                          ))}
-                        </div>
+                      <TableCell className="whitespace-normal">{buildLines(entry, "text-xs")}</TableCell>
+                      <TableCell className="whitespace-normal">
+                        <div className="text-sm">{channel}</div>
+                        {where ? <div className="truncate text-xs text-muted-foreground">{where}</div> : null}
                       </TableCell>
-                      <TableCell>
-                        <Badge
-                          variant="outline"
-                          className={`text-[10px] px-1.5 py-0 ${
-                            row.source === "staff_assisted"
-                              ? "border-indigo-300 bg-indigo-50 text-indigo-800"
-                              : ""
-                          }`}
-                        >
-                          {sourceLabel(row)}
-                        </Badge>
+                      <TableCell className="whitespace-normal">
+                        <div className="flex flex-col gap-1">{statusLines(entry, "text-sm", true)}</div>
                       </TableCell>
+                      <TableCell className="text-right">{amountCell(entry)}</TableCell>
                       <TableCell onClick={(e) => e.stopPropagation()}>
-                        <Select
-                          value={row.location_id ?? "none"}
-                          onValueChange={(v) => {
-                            if (isOnlineResult(row)) return;
-                            void updateLocation(row, v);
-                          }}
-                        >
-                          <SelectTrigger
-                            aria-label="Location"
-                            disabled={isOnlineResult(row)}
-                            title={isOnlineResult(row) ? "Done online, so there is no Location" : undefined}
-                          >
-                            <SelectValue placeholder="Select…" />
-                          </SelectTrigger>
-                          <SelectContent>
-                            <SelectItem value="none">—</SelectItem>
-                            {locations.map((loc) => (
-                              <SelectItem key={loc.id} value={loc.id}>
-                                {loc.name}
-                              </SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
-                      </TableCell>
-                      <TableCell
-                        onClick={(e) => {
-                          if (row.order_id) e.stopPropagation();
-                        }}
-                      >
-                        {row.order_id ? (
-                          <div className="flex flex-col gap-0.5">
-                            <a
-                              href={to(`/settings/orders/${row.order_id}`)}
-                              className="text-xs text-primary hover:underline"
-                            >
-                              {row.order_number ?? "View order"}
-                            </a>
-                            {row.order?.status && (
-                              <Badge
-                                variant="outline"
-                                className={`w-fit text-[10px] px-1.5 py-0 capitalize ${
-                                  ORDER_STATUS_CLASS[row.order.status] ?? ""
-                                }`}
-                              >
-                                {row.order.status.replace(/_/g, " ")}
-                              </Badge>
-                            )}
-                            {row.order?.total != null && (
-                              <span className="text-[10px] tabular-nums text-muted-foreground">
-                                {formatMoney(row.order.total, row.order.currency)}
-                              </span>
-                            )}
-                          </div>
-                        ) : (
-                          <span className="text-xs text-muted-foreground">
-                            {noOrderReason(stage)}
-                          </span>
-                        )}
-                      </TableCell>
-                      <TableCell className="hidden md:table-cell">{gender}</TableCell>
-                      <TableCell className="hidden md:table-cell">{ageGroup}</TableCell>
-                      <TableCell className="hidden tabular-nums md:table-cell">{shoulder}</TableCell>
-                      <TableCell
-                        onClick={(e) => {
-                          e.stopPropagation();
-                        }}
-                      >
-                        <Select
-                          value={measuredByValue(row)}
-                          onValueChange={(v) => {
-                            if (row.is_final || staffLoading) return;
-                            void updateMeasuredBy(row, v);
-                          }}
-                        >
-                          <SelectTrigger
-                            disabled={row.is_final || staffLoading}
-                            className={!measuredByOk ? "border-destructive" : undefined}
-                          >
-                            <SelectValue placeholder="Select…" />
-                          </SelectTrigger>
-                          <SelectContent>
-                            <SelectItem value="by_user">by user</SelectItem>
-                            {staffGroups.map((group) => (
-                              <Fragment key={group.key}>
-                                {staffGroups.length > 1 && group.label ? (
-                                  <SelectGroupLabel>{group.label}</SelectGroupLabel>
-                                ) : null}
-                                {group.profiles.map((s) => (
-                                  <SelectItem key={s.id} value={`staff:${s.id}`} textValue={s.name}>
-                                    {s.name}
-                                  </SelectItem>
-                                ))}
-                              </Fragment>
-                            ))}
-                            {row.measured_by_staff_id && staffNameById.get(row.measured_by_staff_id)?.endsWith("(archived)") ? (
-                              <SelectItem value={`staff:${row.measured_by_staff_id}`} disabled>
-                                {staffNameById.get(row.measured_by_staff_id)}
-                              </SelectItem>
-                            ) : null}
-                          </SelectContent>
-                        </Select>
-                        {!measuredByOk ? (
-                          <div className="mt-1 text-[11px] text-destructive">Required</div>
-                        ) : (
-                          <div className="mt-1 text-[11px] text-muted-foreground">Selected: {measuredByText}</div>
-                        )}
-                      </TableCell>
-                      <TableCell
-                        onClick={(e) => {
-                          e.stopPropagation();
-                        }}
-                      >
-                        <Button
-                          size="sm"
-                          variant={row.is_final ? "secondary" : "default"}
-                          onClick={() => sendToTelegram(row)}
-                          disabled={busy || row.is_final || !measuredByOk}
-                        >
-                          {busy ? "Sending…" : row.is_final ? "Sent" : "Send"}
-                        </Button>
-                      </TableCell>
-                      <TableCell className="hidden text-xs text-muted-foreground lg:table-cell">
-                        {row.id}
-                      </TableCell>
-                      <TableCell
-                        className="text-right"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                        }}
-                      >
-                        {rowMenu(entry, isDeleting)}
+                        <div className="flex items-center justify-end gap-1.5">
+                          {actionButton(entry, "px-3")}
+                          {tab === "to_do" ? telegramButton(row) : null}
+                          {rowMenu(entry, isDeleting, tab !== "to_do")}
+                        </div>
                       </TableCell>
                     </TableRow>
                   );
@@ -1438,7 +1408,7 @@ export default function ResultsPage({
             <div className="flex items-center justify-center">
               <Button
                 variant="secondary"
-                onClick={() => load({ mode: "append", offset: rows.length })}
+                onClick={() => load("more", rows)}
                 disabled={loading}
               >
                 {loading ? "Loading…" : "Load more"}
@@ -1450,4 +1420,3 @@ export default function ResultsPage({
     </div>
   );
 }
-

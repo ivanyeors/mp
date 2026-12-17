@@ -150,6 +150,7 @@ const { checkoutAmounts } = await import("@/lib/staff-orders/checkout");
 const { loadPayLinkForOrder } = await import("@/lib/staff-orders/link");
 const { POST: webhook } = await import("@/app/api/stripe/webhook/route");
 const { supabaseAdmin } = await import("@/lib/supabase/server");
+const { bucketFor, resultStage } = await import("@/lib/results/result-stage");
 const { PATCH: patchOrder } = await import("@/app/api/shop/orders/[id]/route");
 const { POST: fulfil } = await import("@/app/api/shop/orders/[id]/fulfill/route");
 const { POST: fromResult } = await import("@/app/api/staff-orders/from-result/route");
@@ -438,7 +439,36 @@ describe("createOrderFromResult: what it makes and refuses", () => {
     };
     const made = await createOrderFromResult(racing as never, PILLOW, STAFF);
     expect(made).toMatchObject({ ok: false, status: 409 });
-    expect(result(PILLOW)).toMatchObject({ status: "held", order_id: null });
+    expect(result(PILLOW)).toMatchObject({ status: "held", order_id: null, assigned_at: null });
+  });
+
+  it("a Paired build whose second claim fails leaves the first Result as it was: no Order, no assigned_at, still To do", async () => {
+    seed([pillowResult({ paired_build_id: PILLOW }), bolsterResult(COMPANION, { paired_build_id: PILLOW })]);
+    const base = supabaseAdmin() as unknown as { from: (t: string) => Record<string, (...a: unknown[]) => unknown> };
+    let claims = 0;
+    const racing = {
+      ...base,
+      from(table: string) {
+        const q = base.from(table);
+        if (table !== "mp_config_responses") return q;
+        const update = q.update.bind(q);
+        q.update = (patch: unknown) => {
+          if ((patch as Row).status === "awaiting_payment" && ++claims === 2) {
+            for (const r of h.db.mp_config_responses) if (r.id !== PILLOW && r.order_id == null) r.status = "cancelled";
+          }
+          return update(patch);
+        };
+        return q;
+      },
+    };
+    const made = await createOrderFromResult(racing as never, PILLOW, STAFF);
+    expect(made).toMatchObject({ ok: false, status: 409 });
+    expect(claims).toBe(2);
+    expect(h.db.orders).toEqual([]);
+    const first = result(PILLOW);
+    expect(first).toMatchObject({ status: "held", order_id: null, final_amount: null, assigned_at: null });
+    const row = first as unknown as Parameters<typeof resultStage>[0] & { assigned_at: string | null };
+    expect(bucketFor({ ...row, ...resultStage(row) })).toBe("to_do");
   });
 
   it("Self-collect charges no shipping, and is handed over at payment when it can be built from stock now", async () => {

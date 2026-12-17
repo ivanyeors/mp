@@ -2,7 +2,11 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { getEmailTransport } from "@/lib/email";
 import { loadEmailCopy } from "@/lib/email/copy-store";
-import { PAYMENT_REQUEST_EMAIL_COPY, renderPaymentRequestEmail } from "@/lib/email/payment-request";
+import {
+  PAYMENT_REQUEST_EMAIL_COPY,
+  renderPaymentRequestEmail,
+  type PaymentRequestEmailData,
+} from "@/lib/email/payment-request";
 import { getDefaultFromAddress } from "@/lib/email/transport";
 import { addOrderTimelineEvent } from "@/lib/ecommerce/orders";
 import { DEFAULT_LOCALE, isSupportedLocale } from "@/lib/i18n/locales";
@@ -37,6 +41,38 @@ export function deliveryBlock(address: Record<string, unknown> | null): { headin
   return { heading: collect ? `Collect from ${collect.name}` : "Delivering to", lines };
 }
 
+export async function paymentRequestEmailData(
+  admin: SupabaseClient,
+  loaded: LoadedPayLink,
+  payUrl: string,
+): Promise<PaymentRequestEmailData> {
+  const { data: customer } = loaded.order.customer_id
+    ? await admin.from("customers").select("first_name").eq("id", loaded.order.customer_id).maybeSingle()
+    : { data: null };
+  const delivery = deliveryBlock(loaded.order.shipping_address);
+  return {
+    firstName: (customer?.first_name as string | null | undefined) ?? null,
+    orderNumber: loaded.order.order_number,
+    currency: loaded.order.currency,
+    items: loaded.items.map((i) => ({
+      title: i.product_title,
+      variantTitle: i.variant_title,
+      quantity: i.quantity,
+      totalPrice: i.total_price,
+    })),
+    subtotal: loaded.order.subtotal,
+    shippingAmount: loaded.order.shipping_amount,
+    discountAmount: loaded.order.discount_amount,
+    taxAmount: loaded.order.tax_amount,
+    total: loaded.order.total,
+    deliveryHeading: delivery.heading,
+    deliveryLines: delivery.lines,
+    note: loaded.order.notes,
+    payUrl,
+    expires: formatLinkExpiry(loaded.link.expires_at),
+  };
+}
+
 export async function sendPaymentRequest(
   admin: SupabaseClient,
   orderId: string,
@@ -57,35 +93,8 @@ export async function sendPaymentRequest(
   const locale = isSupportedLocale(fresh.order.locale) ? fresh.order.locale : DEFAULT_LOCALE;
   const url = payLinkUrl(opts.origin, fresh.link.token, locale);
 
-  const { data: customer } = fresh.order.customer_id
-    ? await admin.from("customers").select("first_name").eq("id", fresh.order.customer_id).maybeSingle()
-    : { data: null };
-  const delivery = deliveryBlock(fresh.order.shipping_address);
   const copy = await loadEmailCopy(PAYMENT_REQUEST_EMAIL_COPY);
-  const rendered = renderPaymentRequestEmail(
-    {
-      firstName: (customer?.first_name as string | null | undefined) ?? null,
-      orderNumber: fresh.order.order_number,
-      currency: fresh.order.currency,
-      items: fresh.items.map((i) => ({
-        title: i.product_title,
-        variantTitle: i.variant_title,
-        quantity: i.quantity,
-        totalPrice: i.total_price,
-      })),
-      subtotal: fresh.order.subtotal,
-      shippingAmount: fresh.order.shipping_amount,
-      discountAmount: fresh.order.discount_amount,
-      taxAmount: fresh.order.tax_amount,
-      total: fresh.order.total,
-      deliveryHeading: delivery.heading,
-      deliveryLines: delivery.lines,
-      note: fresh.order.notes,
-      payUrl: url,
-      expires: formatLinkExpiry(expiresAt),
-    },
-    copy,
-  );
+  const rendered = renderPaymentRequestEmail(await paymentRequestEmailData(admin, fresh, url), copy);
 
   const to = fresh.order.email;
   try {

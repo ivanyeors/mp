@@ -3,6 +3,7 @@ import { secretMatches } from "@/lib/auth/secret";
 import { supabaseAdmin } from "@/lib/supabase/server";
 import { transitionResult } from "@/lib/result-lifecycle";
 import { releaseHold } from "@/lib/authorization-hold";
+import { getStripe } from "@/lib/stripe/client";
 import { getEmailTransport } from "@/lib/email";
 import { getDefaultFromAddress } from "@/lib/email/transport";
 import { renderHeldResultReminderEmail } from "@/lib/email/ops";
@@ -53,7 +54,10 @@ import {
   parsePaymentReminderSettings,
   PAYMENT_REMINDER_SETTING_KEYS,
   planPaymentReminder,
+  reminderStamp,
 } from "@/lib/payment-reminders";
+import { resultReminderState } from "@/lib/payment-reminders/targets";
+import { runPaymentLinkReminders } from "@/lib/payment-reminders/links";
 import { getPublicOrigin } from "@/lib/site-url";
 
 export const runtime = "nodejs";
@@ -118,7 +122,7 @@ export async function GET(req: Request) {
   const { data: rows, error } = await admin
     .from("mp_config_responses")
     .select(
-      "id, status, source, created_at, last_reminder_at, payment_intent_id, filling_template_id, customer_email, access_token, product_type, final_amount, currency, shipping_address, assigned_at, payment_reminder_last_at, payment_reminder_count, topup_paid_at, paired_build_id, authorized_amount, card_authorized_at",
+      "id, status, source, created_at, last_reminder_at, payment_intent_id, filling_template_id, customer_email, access_token, product_type, final_amount, currency, shipping_address, assigned_at, payment_reminder_last_at, payment_reminder_count, last_day_reminder_at, topup_paid_at, paired_build_id, authorized_amount, card_authorized_at",
     )
     .in("status", ["held", "assigned"]);
 
@@ -129,7 +133,15 @@ export async function GET(req: Request) {
     reminded: 0,
     paymentReminded: 0,
     expired: 0,
+    paidAtHoldEnd: [] as string[],
     errors: [] as string[],
+  };
+  const intentStatus = new Map<string, Promise<string>>();
+  const readIntentStatus = (intentId: string) => {
+    if (!intentStatus.has(intentId)) {
+      intentStatus.set(intentId, getStripe().paymentIntents.retrieve(intentId).then((pi) => pi.status));
+    }
+    return intentStatus.get(intentId)!;
   };
 
   const companionFinal = new Map<string, number>();
@@ -159,6 +171,33 @@ export async function GET(req: Request) {
         continue;
       }
       if (hasHold && now.getTime() >= authExpiresAt(heldAt).getTime()) {
+        let holdStatus: string;
+        try {
+          holdStatus = await readIntentStatus(row.payment_intent_id as string);
+        } catch (e) {
+          summary.errors.push(
+            `${row.id}: could not read the hold from Stripe (${e instanceof Error ? e.message : "failed"}), left as it is`,
+          );
+          continue;
+        }
+        if (holdStatus === "succeeded") {
+          const pairId = row.paired_build_id as string | null;
+          const moved = admin.from("mp_config_responses").update({ status: "accepted" });
+          const { data: settled, error: settleErr } = await (pairId
+            ? moved.eq("paired_build_id", pairId)
+            : moved.eq("id", row.id)
+          )
+            .eq("status", "assigned")
+            .is("order_id", null)
+            .select("id");
+          if (settleErr) {
+            summary.errors.push(`${row.id}: paid at the hold's end but not moved to To do (${settleErr.message})`);
+            continue;
+          }
+          for (const s of settled ?? []) endedThisRun.add(s.id as string);
+          if (settled?.length) summary.paidAtHoldEnd.push(pairId ?? row.id);
+          continue;
+        }
         const life = transitionResult(
           {
             status: "assigned",
@@ -216,22 +255,11 @@ export async function GET(req: Request) {
         continue;
       }
 
-      if (!row.customer_email) continue;
       if (isCompanion(row) || awaitingCompanion.has(row.id)) continue;
-      const assignedAt = row.assigned_at ? new Date(row.assigned_at) : heldAt;
-      const plan = planPaymentReminder(
-        {
-          assignedAt,
-          lastReminderAt: row.payment_reminder_last_at
-            ? new Date(row.payment_reminder_last_at)
-            : null,
-          remindersSent: row.payment_reminder_count ?? 0,
-          notAfter: hasHold ? authExpiresAt(heldAt) : null,
-        },
-        paymentReminders,
-        now,
-      );
-      if (plan !== "remind") continue;
+      const reminderState = resultReminderState(row);
+      if (!reminderState || !row.customer_email) continue;
+      const plan = planPaymentReminder(reminderState, paymentReminders, now);
+      if (plan === "none") continue;
       try {
         const copy = await loadEmailCopy(RESULT_EMAIL_COPY.balance_due);
         await getEmailTransport().send({
@@ -249,16 +277,15 @@ export async function GET(req: Request) {
                   : null,
               currency: row.currency ?? "SGD",
               needsFinish: needsCustomerFinish(row),
+              lastDay: plan === "last_day",
+              endsAt: reminderState.notAfter?.toISOString() ?? null,
             },
             copy,
           ),
         });
         const { error: markErr } = await admin
           .from("mp_config_responses")
-          .update({
-            payment_reminder_last_at: now.toISOString(),
-            payment_reminder_count: (row.payment_reminder_count ?? 0) + 1,
-          })
+          .update(reminderStamp(plan, reminderState.remindersSent, now))
           .eq("id", row.id);
         if (markErr) {
           summary.errors.push(
@@ -481,6 +508,13 @@ export async function GET(req: Request) {
 
   const pointsReservations = await releaseStalePointReservations(admin, now);
 
+  let paymentLinkReminders: Awaited<ReturnType<typeof runPaymentLinkReminders>>;
+  try {
+    paymentLinkReminders = await runPaymentLinkReminders(admin, { origin, now, settings: paymentReminders });
+  } catch (e) {
+    paymentLinkReminders = { ok: false, error: e instanceof Error ? e.message : "payment link reminders failed" };
+  }
+
   const staffOrderLinks = await expireStaffOrderLinks(admin, now);
   const cardRequests = await expireCardRequests(admin, now);
 
@@ -553,6 +587,7 @@ export async function GET(req: Request) {
     points,
     pointsMilestones,
     pointsReservations,
+    paymentLinkReminders,
     staffOrderLinks,
     cardRequests,
     crmTelegram,

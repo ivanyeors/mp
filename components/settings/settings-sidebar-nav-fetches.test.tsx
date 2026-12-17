@@ -12,6 +12,7 @@ vi.mock("next/navigation", () => ({
 }));
 
 const { SettingsSidebarNav } = await import("./settings-sidebar-nav");
+const { announceResultsChanged } = await import("@/lib/results/results-changed");
 
 const permissions = ["results", "customers", "orders"] as const;
 let fetchMock: ReturnType<typeof vi.fn>;
@@ -25,7 +26,7 @@ beforeEach(() => {
       String(url).includes("/api/admin/context")
         ? { signedIn: true, permissions: [...permissions] }
         : String(url).includes("queue-counts")
-          ? { needsAssign: 1, stuck: 0 }
+          ? { ok: true, counts: { to_do: 0, waiting: 1, done: 0, dropped: 0, archived: 0 } }
           : { counts: null },
   }));
   vi.stubGlobal("fetch", fetchMock);
@@ -163,5 +164,174 @@ describe("session changes", () => {
     await settle();
     expect(count("/api/admin/context")).toBe(1);
     expect(replace).not.toHaveBeenCalled();
+  });
+});
+
+describe("Orders needing attention", () => {
+  const answer = (attention: number) =>
+    fetchMock.mockImplementation(async (url: string) => ({
+      ok: true,
+      status: 200,
+      json: async () =>
+        String(url).includes("attention-count") ? { ok: true, count: attention } : { counts: null },
+    }));
+  const mount = async () => {
+    const el = document.createElement("div");
+    document.body.append(el);
+    root = createRoot(el);
+    await act(async () => render());
+    await settle();
+    return el;
+  };
+  afterEach(() => {
+    document.body.innerHTML = "";
+  });
+
+  it("puts a red count of paid Orders needing attention on Orders, linking to the filtered list", async () => {
+    answer(2);
+    const el = await mount();
+    expect(count("/api/shop/orders/attention-count")).toBe(1);
+    const orders = el.querySelector<HTMLAnchorElement>('a[href="/en-sg/settings/orders?attention=paid"]');
+    expect(orders).not.toBeNull();
+    const badge = orders!.parentElement!.querySelector('[data-sidebar="menu-badge"]');
+    expect(badge?.textContent).toBe("2");
+    expect(badge?.className).toContain("bg-red-100");
+    expect(badge?.getAttribute("title")).toBe("2 paid orders need attention");
+  });
+
+  it("shows no count, and the plain link, when none need attention", async () => {
+    answer(0);
+    const el = await mount();
+    expect(el.querySelector('a[href="/en-sg/settings/orders?attention=paid"]')).toBeNull();
+    const orders = el.querySelector('a[href="/en-sg/settings/orders"]');
+    expect(orders!.parentElement!.querySelector('[data-sidebar="menu-badge"]')).toBeNull();
+  });
+
+  it("keeps the last count when a read fails, rather than showing none", async () => {
+    answer(2);
+    const el = await mount();
+    fetchMock.mockImplementation(async (url: string) =>
+      String(url).includes("/api/admin/context")
+        ? { ok: true, status: 200, json: async () => ({ signedIn: true, permissions: [...permissions] }) }
+        : { ok: false, status: 500, json: async () => ({ error: "boom" }) },
+    );
+    pathname = "/en-sg/settings/customers";
+    await act(async () => render());
+    await settle();
+    expect(count("/api/shop/orders/attention-count")).toBe(2);
+    const orders = el.querySelector('a[href="/en-sg/settings/orders?attention=paid"]');
+    expect(orders?.parentElement?.querySelector('[data-sidebar="menu-badge"]')?.textContent).toBe("2");
+  });
+
+  it("re-reads the count on each navigation", async () => {
+    answer(1);
+    await mount();
+    pathname = "/en-sg/settings/orders";
+    await act(async () => render());
+    await settle();
+    expect(count("/api/shop/orders/attention-count")).toBe(2);
+  });
+
+  it("does not read it without the orders permission", async () => {
+    answer(3);
+    const el = document.createElement("div");
+    document.body.append(el);
+    root = createRoot(el);
+    await act(async () =>
+      root!.render(
+        <SettingsSidebarNav initialAuth={{ signedIn: true, permissions: ["results"] }}>
+          <p>page</p>
+        </SettingsSidebarNav>,
+      ),
+    );
+    await settle();
+    expect(count("/api/shop/orders/attention-count")).toBe(0);
+  });
+});
+
+describe("Results to do", () => {
+  const answer = (counts: Record<string, number>) =>
+    fetchMock.mockImplementation(async (url: string) => ({
+      ok: true,
+      status: 200,
+      json: async () => (String(url).includes("queue-counts") ? { ok: true, counts } : { counts: null }),
+    }));
+  const mount = async () => {
+    const el = document.createElement("div");
+    document.body.append(el);
+    root = createRoot(el);
+    await act(async () => render());
+    await settle();
+    return el;
+  };
+  afterEach(() => {
+    document.body.innerHTML = "";
+  });
+
+  it("shows the To do count, red, linking to the To do tab", async () => {
+    answer({ to_do: 3, waiting: 5, done: 40, dropped: 12, archived: 2 });
+    const el = await mount();
+    const results = el.querySelector<HTMLAnchorElement>('a[href="/en-sg/settings/results?tab=to_do"]');
+    expect(results).not.toBeNull();
+    const badge = results!.parentElement!.querySelector('[data-sidebar="menu-badge"]');
+    expect(badge?.textContent).toBe("3");
+    expect(badge?.className).toContain("bg-red-100");
+    expect(badge?.getAttribute("title")).toBe("3 Results to do");
+  });
+
+  it("shows no count, and the plain link, when To do is empty even if others wait", async () => {
+    answer({ to_do: 0, waiting: 5, done: 40, dropped: 12, archived: 2 });
+    const el = await mount();
+    expect(el.querySelector('a[href="/en-sg/settings/results?tab=to_do"]')).toBeNull();
+    const results = el.querySelector('a[href="/en-sg/settings/results"]');
+    expect(results!.parentElement!.querySelector('[data-sidebar="menu-badge"]')).toBeNull();
+  });
+});
+
+describe("Results to do, kept fresh", () => {
+  const answer = (toDo: number) =>
+    fetchMock.mockImplementation(async (url: string) =>
+      String(url).includes("queue-counts")
+        ? { ok: true, status: 200, json: async () => ({ ok: true, counts: { to_do: toDo, waiting: 0, done: 0, dropped: 0, archived: 0 } }) }
+        : { ok: true, status: 200, json: async () => ({ counts: null }) },
+    );
+  const badge = (el: HTMLElement) =>
+    el.querySelector('a[href="/en-sg/settings/results?tab=to_do"]')?.parentElement?.querySelector('[data-sidebar="menu-badge"]')?.textContent;
+  const mount = async () => {
+    const el = document.createElement("div");
+    document.body.append(el);
+    root = createRoot(el);
+    await act(async () => render());
+    await settle();
+    return el;
+  };
+  afterEach(() => {
+    document.body.innerHTML = "";
+  });
+
+  it("keeps the last count when a read fails, rather than showing nothing to do", async () => {
+    answer(3);
+    const el = await mount();
+    expect(badge(el)).toBe("3");
+    fetchMock.mockImplementation(async (url: string) =>
+      String(url).includes("/api/admin/context")
+        ? { ok: true, status: 200, json: async () => ({ signedIn: true, permissions: [...permissions] }) }
+        : { ok: false, status: 500, json: async () => ({ error: "boom" }) },
+    );
+    pathname = "/en-sg/settings/orders";
+    await act(async () => render());
+    await settle();
+    expect(count("queue-counts")).toBe(2);
+    expect(badge(el)).toBe("3");
+  });
+
+  it("re-reads when the Results page says a Result changed", async () => {
+    answer(3);
+    const el = await mount();
+    answer(2);
+    await act(async () => announceResultsChanged());
+    await settle();
+    expect(count("queue-counts")).toBe(2);
+    expect(badge(el)).toBe("2");
   });
 });

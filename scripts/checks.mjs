@@ -38,12 +38,26 @@ const LIVE = new Set([
   "components/sections/landing/home-page-faq.check.ts",
   "components/settings/page-builder/section-tree-fit.check.ts",
   "components/settings/settings-faq.check.ts",
+  "lib/crm/dropped-columns.check.ts",
   "lib/marketing-consent/unsubscribe-route.check.ts",
   "lib/page-faq/page-faq.integration.check.ts",
+  "lib/payment-reminders/reminder-columns.check.ts",
   "lib/rules-engine/api-roundtrip.check.ts",
   "lib/seo/answer-lede-coverage.check.ts",
   "lib/seo/page-faq-staging-signoff.check.ts",
 ]);
+
+// These need a Postgres with every migration applied, named by
+// CRM_CHECK_DATABASE_URL. The sql job in CI (and
+// scripts/check-dropped-filter-sql.sh locally) builds one and runs them;
+// without it they are reported as skipped, never as passed.
+const NEEDS_DB = new Set([
+  "lib/crm/dropped-filter.check.ts",
+  "lib/crm/lifecycle-stage.check.ts",
+  "lib/crm/purchase-lines.check.ts",
+  "lib/crm/reach-filters.check.ts",
+]);
+const hasDb = Boolean(process.env.CRM_CHECK_DATABASE_URL);
 
 const args = process.argv.slice(2);
 const live = args.includes("--live");
@@ -67,14 +81,21 @@ function checksFor(file) {
 
 const wanted = [...new Set(named.length ? named.flatMap(checksFor) : allChecks())];
 const skipped = live ? [] : wanted.filter((f) => LIVE.has(f));
-const run = wanted.filter((f) => live || !LIVE.has(f));
+const noDb = hasDb ? [] : wanted.filter((f) => NEEDS_DB.has(f));
+const run = wanted.filter((f) => (live || !LIVE.has(f)) && (hasDb || !NEEDS_DB.has(f)));
 
 if (!existsSync(TSX)) {
   console.error("checks: node_modules/.bin/tsx is missing. Run `pnpm install` first.");
   process.exit(1);
 }
+function reportSkipped() {
+  for (const f of noDb) console.log(`SKIPPED ${f}: needs CRM_CHECK_DATABASE_URL (./scripts/check-dropped-filter-sql.sh runs it)`);
+}
+
 if (run.length === 0) {
+  reportSkipped();
   if (named.length === 0) console.log("checks: none found");
+  else if (noDb.length) console.log(`\nchecks: 0 passed, 0 failed, ${noDb.length} skipped (need a database)`);
   process.exit(0);
 }
 
@@ -105,8 +126,10 @@ for (const r of failed) {
   const tail = r.out.split("\n").filter((l) => l.trim() && !/^\s+at /.test(l)).slice(-15);
   console.error(`\nFAIL ${r.file}\n${tail.map((l) => `  ${l}`).join("\n")}`);
 }
+reportSkipped();
 console.log(
   `\nchecks: ${results.length - failed.length} passed, ${failed.length} failed` +
-    (skipped.length ? `, ${skipped.length} skipped (need --live)` : ""),
+    (skipped.length ? `, ${skipped.length} skipped (need --live)` : "") +
+    (noDb.length ? `, ${noDb.length} skipped (need a database)` : ""),
 );
 process.exit(failed.length ? 1 : 0);

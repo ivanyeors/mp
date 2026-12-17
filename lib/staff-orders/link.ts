@@ -130,9 +130,18 @@ export function payLinkUrl(origin: string, token: string, locale: Locale): strin
   return `${origin.replace(/\/$/, "")}${withLocale(payLinkPath(token), locale)}`;
 }
 
+const REMINDERS_START_AGAIN = {
+  payment_reminder_count: 0,
+  payment_reminder_last_at: null,
+  last_day_reminder_at: null,
+} as const;
+
 export async function renewPayLink(admin: SupabaseClient, orderId: string, now: Date): Promise<string> {
   const expiresAt = payLinkExpiry(now).toISOString();
-  const { error } = await admin.from("order_payment_links").update({ expires_at: expiresAt }).eq("order_id", orderId);
+  const { error } = await admin
+    .from("order_payment_links")
+    .update({ expires_at: expiresAt, ...REMINDERS_START_AGAIN })
+    .eq("order_id", orderId);
   if (error) throw new Error(error.message);
   return expiresAt;
 }

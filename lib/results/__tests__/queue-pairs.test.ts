@@ -55,16 +55,17 @@ describe("groupPairs", () => {
       member({ id: "solo" }, "needs_assign"),
     ]);
     expect(entries).toHaveLength(2);
-    expect([...entryBuckets(entries[0]!)].sort()).toEqual(["awaiting_customer", "needs_assign"]);
+    expect([...entryBuckets(entries[0]!)].sort()).toEqual(["to_do", "waiting"]);
     const counts = countBuckets(entries);
-    expect(counts.needs_assign).toBe(2);
-    expect(counts.awaiting_customer).toBe(1);
-    expect(counts.closed).toBe(0);
+    expect(counts.to_do).toBe(2);
+    expect(counts.waiting).toBe(1);
+    expect(counts.done).toBe(0);
+    expect(counts.dropped).toBe(0);
   });
 
   it("counts a pair whose builds share a stage once, not twice", () => {
     const counts = countBuckets(groupPairs([anchor("held", "needs_assign"), companion("held", "needs_assign")]));
-    expect(counts.needs_assign).toBe(1);
+    expect(counts.to_do).toBe(1);
   });
 
   it("keeps a companion whose anchor is not loaded as its own row", () => {
@@ -82,8 +83,8 @@ describe("groupPairs", () => {
       expect(entries).toHaveLength(2);
       const anchorEntry = entries.find((e) => e.lead.row.id === "a")!;
       expect(anchorEntry.companion).toBeNull();
-      expect([...entryBuckets(anchorEntry)]).toEqual(["needs_assign"]);
-      expect(countBuckets(entries)).toMatchObject({ needs_assign: 1, closed: 1 });
+      expect([...entryBuckets(anchorEntry)]).toEqual(["to_do"]);
+      expect(countBuckets(entries)).toMatchObject({ to_do: 1, dropped: 1 });
     },
   );
 
@@ -203,7 +204,7 @@ describe("deleting a queue row", () => {
     const regrouped = groupPairs(
       after.map((row) => ({ row, stage: row.status === "cancelled" ? ("closed" as const) : ("needs_assign" as const) })),
     );
-    expect(countBuckets(regrouped)).toMatchObject({ needs_assign: 1, closed: 1 });
+    expect(countBuckets(regrouped)).toMatchObject({ to_do: 1, dropped: 1 });
   });
 
   it("warns in plain words when a delete would cancel an Mbolster", () => {

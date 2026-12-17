@@ -16,6 +16,37 @@
 // on its way) feed the purchase filters (PRD-campaign-audiences slice 04).
 // `ship` (ISO-2, null for Unknown) and `lang` feed the reach filters (slice 05);
 // `points` is their balance.
+// 20261217140000: result_drop_reason(), the rule Results' Dropped tab reads,
+// and the overview's columns from it: Results that are theirs by customer_id or
+// by email, not archived, last moved (last_moved_at) after their last Order
+// with a goods line. crm-drop-rule.test.ts pins dropReason to the TypeScript rule.
+export function dropReason(r) {
+  if (r.order_id) return null;
+  const held = r.status === "held" && !r.payment_intent_id;
+  if (held && r.assigned_at) return "did_not_pay";
+  if (held && r.authorized_amount != null) return "card_step";
+  if (held && ["online_purchase", "staff_assisted"].includes(r.source ?? "")) return null;
+  if (held) return "saved_not_bought";
+  if (["held", "assigned", "accepted", "captured", "awaiting_payment"].includes(r.status)) return null;
+  return { declined: "declined", expired: "hold_expired", cancelled: "cancelled" }[r.status] ?? "stopped";
+}
+
+const DROP_KINDS = ["stopped", "card_step", "saved_not_bought", "declined", "hold_expired", "cancelled", "did_not_pay"];
+
+function droppedColumns(t, c, lastPaidAt) {
+  const email = c.email.trim().toLowerCase();
+  const drops = (t.mp_config_responses ?? [])
+    .filter((r) => !r.archived_at)
+    .filter((r) => (r.customer_id ? r.customer_id === c.id : (r.customer_email ?? "").trim().toLowerCase() === email))
+    .map((r) => ({ at: r.last_moved_at ?? r.created_at, reason: dropReason(r) }))
+    .filter((d) => d.reason && (!lastPaidAt || d.at > lastPaidAt));
+  const latest = (list) => list.map((d) => d.at).sort().at(-1) ?? null;
+  return {
+    last_dropped_at: latest(drops),
+    ...Object.fromEntries(DROP_KINDS.map((k) => [`dropped_${k}_at`, latest(drops.filter((d) => d.reason === k))])),
+  };
+}
+
 const PEOPLE = [
   { first: "Aisha", last: "Rahman", tags: ["staff"], stage: "loyal", detail: "repeat_purchases", purchases: 3, bought: ["premium", "mbolster"], sizes: ["M"], delivered: 35, consent: "subscribed", source: "account", imported: false, ship: "SG", points: 1200 },
   { first: "Ben", last: "Ong", stage: "new", detail: "delivered", purchases: 1, bought: ["premium"], sizes: ["L"], delivered: 10, consent: "not_subscribed", imported: true, said: "no", ship: "SG" },
@@ -1241,6 +1272,8 @@ export default function crm({ now }) {
             unengaged: p.unengaged === true,
             // ADR 0042 (m): the latest purchase is a Shopify-era one, dated by a fitting.
             last_purchase_dated_by_fitting: p.fitDated === true,
+            // 20261217140000: their open Dropped Results, as the view works them out.
+            ...droppedColumns(t, c, p.purchases ? ago(lastBoughtDays(p)) : null),
           };
         }),
     },

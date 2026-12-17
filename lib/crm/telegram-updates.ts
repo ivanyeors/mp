@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { joinTelegram, telegramLink, type TelegramText } from "@/lib/telegram/text";
+import { resultsTabHref } from "@/lib/results/queue-view";
 
 export const CRM_TELEGRAM_UPDATES_KEY = "crm_telegram_updates";
 
@@ -322,8 +323,8 @@ export function sampleOnlineResultHeld(origin: string): OnlineResultHeldNotice {
     currency: "SGD",
     total: 387,
     cardTaken: true,
-    paired: { length: "medium", total: 163.5, platformUrl: `${origin}/settings/results` },
-    platformUrl: `${origin}/settings/results`,
+    paired: { length: "medium", total: 163.5, platformUrl: `${origin}${resultsTabHref("to_do")}` },
+    platformUrl: `${origin}${resultsTabHref("to_do")}`,
   };
 }
 

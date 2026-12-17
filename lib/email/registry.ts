@@ -40,7 +40,12 @@ import {
   renderReadjustmentRescheduleEmail,
   type CancelledFee,
 } from "./readjustment";
-import { PAYMENT_REQUEST_EMAIL_COPY, renderPaymentRequestEmail } from "./payment-request";
+import {
+  PAYMENT_LINK_REMINDER_EMAIL_COPY,
+  PAYMENT_REQUEST_EMAIL_COPY,
+  renderPaymentLinkReminderEmail,
+  renderPaymentRequestEmail,
+} from "./payment-request";
 import { RMA_EMAIL_COPY, RMA_EMAIL_TEMPLATES, renderRmaEmail } from "./rma";
 import { ORDER_EMAIL_COPY, ORDER_EMAIL_TEMPLATES, renderOrderEmail } from "./templates";
 import {
@@ -214,6 +219,30 @@ export const EMAIL_REGISTRY: readonly EmailCase[] = [
     render: (f, copy) =>
       renderPaymentRequestEmail(samplePaymentRequestCollect(f), copyFor(PAYMENT_REQUEST_EMAIL_COPY, copy)),
   },
+  {
+    id: "order.payment_link_reminder",
+    label: "Payment link reminder",
+    group: "order",
+    audience: "customer",
+    copy: PAYMENT_LINK_REMINDER_EMAIL_COPY,
+    render: (f, copy) =>
+      renderPaymentLinkReminderEmail(
+        { ...samplePaymentRequest(f), lastDay: false, endsAt: "2026-11-14T07:00:00.000Z" },
+        copyFor(PAYMENT_LINK_REMINDER_EMAIL_COPY, copy),
+      ),
+  },
+  {
+    id: "order.payment_link_reminder_last_day",
+    label: "Payment link reminder — last day",
+    group: "order",
+    audience: "customer",
+    copy: PAYMENT_LINK_REMINDER_EMAIL_COPY,
+    render: (f, copy) =>
+      renderPaymentLinkReminderEmail(
+        { ...samplePaymentRequest(f), lastDay: true, endsAt: "2026-11-14T07:00:00.000Z" },
+        copyFor(PAYMENT_LINK_REMINDER_EMAIL_COPY, copy),
+      ),
+  },
   ...rmaCases,
 
   {
@@ -355,6 +384,15 @@ export const EMAIL_REGISTRY: readonly EmailCase[] = [
     audience: "customer",
     copy: RESULT_EMAIL_COPY.balance_due,
     render: (f, copy) => renderBalanceDueReminderEmail(sampleBalanceDueFinish(f), copyFor(RESULT_EMAIL_COPY.balance_due, copy)),
+  },
+  {
+    id: "results.balance_due_last_day",
+    label: "Build ready — last-day payment reminder",
+    group: "results",
+    audience: "customer",
+    copy: RESULT_EMAIL_COPY.balance_due,
+    render: (f, copy) =>
+      renderBalanceDueReminderEmail({ ...sampleBalanceDue(f), lastDay: true, endsAt: "2026-11-14T07:00:00.000Z" }, copyFor(RESULT_EMAIL_COPY.balance_due, copy)),
   },
   {
     id: "results.draft_reminder_1d",

@@ -51,6 +51,7 @@ import { EmptyState } from "@/components/settings/empty-state";
 import { orderStatusLabel } from "@/lib/shop/order-display";
 import { CreateOrderDialog } from "@/app/[lang]/settings/customers/[id]/create-order-dialog";
 import { OrderCustomerDialog, type OrderCustomer } from "./order-customer-dialog";
+import { NeedsAttentionBadge } from "./needs-attention-badge";
 
 type DashboardStats = {
     total_orders: number;
@@ -66,7 +67,13 @@ type OrderRow = Order & {
     margin?: Pick<OrderMargin, "gross_margin" | "margin_pct"> | null;
     partner_id?: string | null;
     ref_code?: string | null;
+    build_spec?: string | null;
 };
+
+export type AttentionFilter = "off" | "all" | "paid";
+export type OrdersFilters = { attention: AttentionFilter; custom: boolean };
+
+export const ATTENTION_PARAM: Record<AttentionFilter, string | null> = { off: null, all: "1", paid: "paid" };
 
 export type OrdersInitialData = {
     dashboard: {
@@ -169,11 +176,13 @@ function toDashboardStats(s: {
 
 export default function SettingsOrdersPage({
     initialData,
+    initialFilters = { attention: "off", custom: false },
     canSeeCost,
     canCreateOrder = false,
     canCreateCustomer = false,
 }: {
     initialData?: OrdersInitialData;
+    initialFilters?: OrdersFilters;
     canSeeCost: boolean;
     canCreateOrder?: boolean;
     canCreateCustomer?: boolean;
@@ -186,6 +195,8 @@ export default function SettingsOrdersPage({
     const [search, setSearch] = useState("");
     const [debouncedSearch, setDebouncedSearch] = useState("");
     const [statusFilter, setStatusFilter] = useState<string>("all");
+    const [customOnly, setCustomOnly] = useState(initialFilters.custom);
+    const [attention, setAttention] = useState<AttentionFilter>(initialFilters.attention);
     const [dateFrom, setDateFrom] = useState("");
     const [dateTo, setDateTo] = useState("");
     const [page, setPage] = useState(1);
@@ -262,6 +273,9 @@ export default function SettingsOrdersPage({
         const params = new URLSearchParams();
         if (debouncedSearch) params.set("search", debouncedSearch);
         if (statusFilter !== "all") params.set("status", statusFilter);
+        if (customOnly) params.set("custom", "1");
+        const attentionParam = ATTENTION_PARAM[attention];
+        if (attentionParam) params.set("attention", attentionParam);
         if (dateFrom) params.set("date_from", dateFrom);
         if (dateTo) params.set("date_to", dateTo);
         params.set("page", String(page));
@@ -279,7 +293,7 @@ export default function SettingsOrdersPage({
         setOrders(rows);
         setTotal(count);
         setLoading(false);
-    }, [debouncedSearch, statusFilter, dateFrom, dateTo, dateRangeError, page]);
+    }, [debouncedSearch, statusFilter, customOnly, attention, dateFrom, dateTo, dateRangeError, page]);
 
     useEffect(() => {
         if (skipOrdersFetch.current) {
@@ -292,6 +306,15 @@ export default function SettingsOrdersPage({
     const changeStatus = (value: string) => {
         if (value === statusFilter) return;
         setStatusFilter(value);
+        setPage(1);
+    };
+
+    const toggleCustom = () => {
+        setCustomOnly((on) => !on);
+        setPage(1);
+    };
+    const toggleAttention = () => {
+        setAttention((on) => (on === "off" ? "all" : "off"));
         setPage(1);
     };
 
@@ -395,6 +418,25 @@ export default function SettingsOrdersPage({
                     </SelectContent>
                 </Select>
 
+                <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto">
+                    <Button
+                        type="button"
+                        variant={customOnly ? "default" : "outline"}
+                        aria-pressed={customOnly}
+                        onClick={toggleCustom}
+                    >
+                        Custom builds
+                    </Button>
+                    <Button
+                        type="button"
+                        variant={attention === "off" ? "outline" : "default"}
+                        aria-pressed={attention !== "off"}
+                        onClick={toggleAttention}
+                    >
+                        {attention === "paid" ? "Needs attention: paid only" : "Needs attention"}
+                    </Button>
+                </div>
+
                 <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-row sm:items-center">
                     <Input
                         type="date"
@@ -435,7 +477,7 @@ export default function SettingsOrdersPage({
                 </div>
             ) : orders.length === 0 ? (
                 <EmptyState icon={Package}>
-                    {debouncedSearch || statusFilter !== "all" || dateFrom || dateTo
+                    {debouncedSearch || statusFilter !== "all" || customOnly || attention !== "off" || dateFrom || dateTo
                         ? "No orders match your filters."
                         : "No orders yet."}
                 </EmptyState>
@@ -461,6 +503,9 @@ export default function SettingsOrdersPage({
                                 <p className="truncate text-sm text-muted-foreground">
                                     {order.shipping_address?.recipient || order.email}
                                 </p>
+                                {order.build_spec ? (
+                                    <p className="truncate text-xs text-muted-foreground">{order.build_spec}</p>
+                                ) : null}
                                 <div className="mt-1 flex min-w-0 items-center gap-2">
                                     <Badge
                                         variant={customClass ? "outline" : variant}
@@ -468,6 +513,7 @@ export default function SettingsOrdersPage({
                                     >
                                         {orderStatusLabel(order.status)}
                                     </Badge>
+                                    {order.needs_attention ? <NeedsAttentionBadge /> : null}
                                     {order.partner_id && (
                                         <Badge variant="outline" className="text-[10px] px-1.5 py-0">
                                             Partner
@@ -514,6 +560,11 @@ export default function SettingsOrdersPage({
                                             <span className="font-bold text-sm">
                                                 #{order.order_number}
                                             </span>
+                                            {order.build_spec ? (
+                                                <span className="block text-xs text-muted-foreground">
+                                                    {order.build_spec}
+                                                </span>
+                                            ) : null}
                                         </TableCell>
                                         <TableCell className="px-4 hidden sm:table-cell text-sm text-muted-foreground whitespace-nowrap">
                                             {formatDate(order.created_at)}
@@ -529,6 +580,7 @@ export default function SettingsOrdersPage({
                                                 >
                                                     {orderStatusLabel(order.status)}
                                                 </Badge>
+                                                {order.needs_attention ? <NeedsAttentionBadge /> : null}
                                                 {order.partner_id && (
                                                     <Badge
                                                         variant="outline"

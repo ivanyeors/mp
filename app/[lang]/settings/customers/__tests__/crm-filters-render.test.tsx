@@ -87,6 +87,14 @@ const row = (over: Partial<CustomerOverviewRow>): CustomerOverviewRow => ({
   unengaged: false,
   last_purchase_dated_by_fitting: false,
   marketing_email_source: null,
+  last_dropped_at: null,
+  dropped_stopped_at: null,
+  dropped_card_step_at: null,
+  dropped_saved_not_bought_at: null,
+  dropped_declined_at: null,
+  dropped_hold_expired_at: null,
+  dropped_cancelled_at: null,
+  dropped_did_not_pay_at: null,
   ...over,
 });
 

@@ -10,7 +10,7 @@ import {
   statusPill,
 } from "./components";
 import { defaultEmailCopy, defineEmailCopy, fillCopy, type EmailCopy, type EmailCopySpec } from "./copy";
-import { money } from "./format";
+import { formatSgDateTime, money } from "./format";
 import { escapeHtml } from "./html";
 import { LAYOUT, SPACE } from "./theme";
 import { planCapture } from "@/lib/authorization-hold/settlement-plan";
@@ -81,6 +81,7 @@ const linkHint = (token: string) => `Keep {${token}} in it: that is the link.`;
 const factHint = (fact: string) => `A payment fact: however it is worded, it must still say ${fact}.`;
 
 const HOLD = "With a card hold";
+const LAST_DAY = "Last day";
 const NO_CARD = "No card (assisted)";
 const FINISH = "Cover, case and shipping still to choose";
 
@@ -273,7 +274,12 @@ export const RESULT_EMAIL_COPY = {
     name: "Payment reminder",
     description:
       "Sent by the daily job to a customer whose finished build is waiting for them to pay, or to choose its cover, case and shipping.",
-    placeholders: { ...PRODUCT_NAME, ...STATUS_PAGE_LINK, ...CANCEL_LINK },
+    placeholders: {
+      ...PRODUCT_NAME,
+      ...STATUS_PAGE_LINK,
+      ...CANCEL_LINK,
+      ends: "When the card hold ends, e.g. Fri, 14 Nov 2026, 3:00 pm (last-day reminder only)",
+    },
     fields: {
       subject: { label: "Subject", default: "Your {product_name} is built and waiting", hint: SUBJECT_HINT },
       cancel_line: CANCEL_LINE,
@@ -318,6 +324,19 @@ export const RESULT_EMAIL_COPY = {
         group: FINISH,
       },
       button_finish: { label: "Button", default: "Choose your finish", group: FINISH },
+      subject_last_day: {
+        label: "Subject",
+        default: "Last day for your {product_name}",
+        hint: SUBJECT_HINT,
+        group: LAST_DAY,
+      },
+      last_day_note: {
+        label: "Last-day line",
+        default:
+          "Your card hold ends on {ends}. If the build isn't paid for by then, we cancel it and release the hold.",
+        hint: "Shown at the top of the one reminder sent in the last 24 hours before the card hold ends.",
+        group: LAST_DAY,
+      },
     },
   }),
   declined: defineEmailCopy({
@@ -917,16 +936,26 @@ export function renderBalanceDueReminderEmail(p: {
   amount: number | null;
   currency: string;
   needsFinish?: boolean;
+  lastDay?: boolean;
+  endsAt?: string | null;
 }, copy: CopyOf<"balance_due"> = defaultEmailCopy(RESULT_EMAIL_COPY.balance_due)): RenderedEmail {
   const name = productName(p.productType);
   const url = statusUrl(p.origin, p.resultId, p.accessToken);
-  const values = { product_name: name, status_page_link: STATUS_PAGE_LABEL, cancel_link: CANCEL_LABEL };
+  const values = {
+    product_name: name,
+    status_page_link: STATUS_PAGE_LABEL,
+    cancel_link: CANCEL_LABEL,
+    ends: p.endsAt ? formatSgDateTime(p.endsAt) : "",
+  };
   const t = filled(copy, values);
-  const subject = t.subject;
+  const subject = p.lastDay ? t.subject_last_day : t.subject;
   const statusLink = { href: url, label: STATUS_PAGE_LABEL };
+  const lastDayText = p.lastDay ? [t.last_day_note, ""] : [];
+  const lastDayHtml = p.lastDay ? `${statusPill("Last day", "warning")}\n${paragraph(t.last_day_note, { top: 16 })}\n` : "";
 
   if (p.needsFinish) {
     const text = [
+      ...lastDayText,
       t.intro_finish,
       "",
       t.body_finish,
@@ -938,7 +967,7 @@ export function renderBalanceDueReminderEmail(p: {
     const html = renderEmailShell({
       title: subject,
       preheader: t.preheader_finish,
-      bodyHtml: `${statusPill("Choose your finish", "warning")}
+      bodyHtml: `${lastDayHtml}${statusPill("Choose your finish", "warning")}
 ${paragraph(t.intro_finish, { top: 16 })}
 ${paragraphHtml(withLink(copy.body_finish, values, "status_page_link", statusLink), { muted: true })}
 ${cancelLineHtml(copy.cancel_line, values, url)}`,
@@ -950,6 +979,7 @@ ${cancelLineHtml(copy.cancel_line, values, url)}`,
   const total = p.amount == null ? null : money(p.amount, p.currency);
 
   const text = [
+    ...lastDayText,
     t.intro_due,
     "",
     ...(total ? [`Total: ${total}`, t.due_note, ""] : []),
@@ -963,7 +993,7 @@ ${cancelLineHtml(copy.cancel_line, values, url)}`,
   const html = renderEmailShell({
     title: subject,
     preheader: t.preheader_due,
-    bodyHtml: `${statusPill("Payment due", "warning")}
+    bodyHtml: `${lastDayHtml}${statusPill("Payment due", "warning")}
 ${paragraph(t.intro_due, { top: 16 })}
 ${
       total

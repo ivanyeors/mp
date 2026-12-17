@@ -1,3 +1,5 @@
+import { linkAwaitsCustomer } from "@/lib/payment-reminders/targets";
+
 export type ResultStage =
   | "measurement_only"
   | "needs_assign"
@@ -112,19 +114,6 @@ export function resultStage(input: StageInput, now: Date = new Date()): StageRes
   return { stage: "measurement_only", stuckReason: null };
 }
 
-export const STAGE_LABELS: Record<ResultStage, string> = {
-  measurement_only: "Unfinished",
-  needs_assign: "Needs assign",
-  awaiting_customer: "Awaiting customer",
-  awaiting_payment: "Awaiting payment",
-  to_build: "To build",
-  building: "Building",
-  shipped: "Shipped",
-  handed_over: "Handed over",
-  closed: "Closed",
-  stuck: "Stuck",
-};
-
 export const STUCK_REASON_LABELS: Record<StuckReason, string> = {
   abandoned_checkout: "Awaiting card — customer has not authorised yet",
   measurement_residue: "Measurement only — never purchased",
@@ -135,22 +124,91 @@ export const STUCK_REASON_LABELS: Record<StuckReason, string> = {
   accept_interrupted: "Accept interrupted — check Stripe and Orders",
 };
 
-export const STAGE_BUCKETS = [
-  "needs_assign",
-  "awaiting_customer",
-  "to_build",
-  "shipped",
-  "stuck",
-  "unfinished",
-  "closed",
-] as const;
+export const STAGE_BUCKETS = ["to_do", "waiting", "done", "dropped"] as const;
 
 export type StageBucket = (typeof STAGE_BUCKETS)[number];
 
-export function bucketFor(stage: ResultStage): StageBucket {
-  if (stage === "building") return "to_build";
-  if (stage === "awaiting_payment") return "awaiting_customer";
-  if (stage === "handed_over") return "closed";
-  if (stage === "measurement_only") return "unfinished";
-  return stage;
+export const BUCKET_LABELS: Record<StageBucket, string> = {
+  to_do: "To do",
+  waiting: "Waiting on customer",
+  done: "Done",
+  dropped: "Dropped",
+};
+
+export interface BucketOrder {
+  status: string | null;
+  paid_at?: string | null;
+  payment_link_sent_at?: string | null;
+  payment_link_expires_at?: string | null;
+}
+
+export interface BucketInput {
+  stage: ResultStage;
+  stuckReason?: StuckReason | null;
+  status?: string | null;
+  order_id?: string | null;
+  payment_intent_id?: string | null;
+  assigned_at?: string | null;
+  order?: BucketOrder | null;
+}
+
+export function isPaid(input: Pick<BucketInput, "status" | "order">): boolean {
+  return input.status === "captured" || Boolean(input.order?.paid_at);
+}
+
+export function unpaidOrderReopened(input: BucketInput): boolean {
+  return input.status === "held" && !input.order_id && !input.payment_intent_id && Boolean(input.assigned_at);
+}
+
+export type UnpaidOrderWait = "link_live" | "link_expired" | "link_not_sent";
+
+export function unpaidOrderWait(order: BucketOrder | null | undefined, now: Date): UnpaidOrderWait {
+  if (!order?.payment_link_sent_at) return "link_not_sent";
+  const link = { last_sent_at: order.payment_link_sent_at, expires_at: order.payment_link_expires_at ?? "" };
+  const payable = { status: order.status ?? "", paid_at: order.paid_at ?? null, email: null };
+  return linkAwaitsCustomer(link, payable, now) ? "link_live" : "link_expired";
+}
+
+export const UNPAID_ORDER_NOTE: Record<UnpaidOrderWait, string> = {
+  link_live: "Payment link sent",
+  link_expired: "Payment link expired: Mark as paid on its Order, or send the link again",
+  link_not_sent: "Awaiting payment: Mark as paid on its Order, or send the Payment link",
+};
+
+const STUCK_BUCKET: Record<StuckReason, StageBucket> = {
+  topup_unsettled: "to_do",
+  order_mismatch: "to_do",
+  accept_interrupted: "to_do",
+  hold_rotting: "waiting",
+  needs_attention: "done",
+  abandoned_checkout: "dropped",
+  measurement_residue: "dropped",
+};
+
+export function bucketFor(input: BucketInput, now: Date = new Date()): StageBucket {
+  if (unpaidOrderReopened(input)) return "dropped";
+  const { stage } = input;
+  switch (stage) {
+    case "needs_assign":
+      return "to_do";
+    case "awaiting_customer":
+      return "waiting";
+    case "awaiting_payment":
+      if (isPaid(input)) return "done";
+      return unpaidOrderWait(input.order, now) === "link_live" ? "waiting" : "to_do";
+    case "to_build":
+    case "building":
+    case "shipped":
+    case "handed_over":
+      return "done";
+    case "closed":
+      return isPaid(input) ? "done" : "dropped";
+    case "measurement_only":
+      return "dropped";
+    case "stuck": {
+      const bucket = input.stuckReason ? STUCK_BUCKET[input.stuckReason] : "to_do";
+      if (bucket === "done" && !isPaid(input)) return "to_do";
+      return bucket;
+    }
+  }
 }

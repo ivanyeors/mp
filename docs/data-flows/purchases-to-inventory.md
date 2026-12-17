@@ -21,6 +21,8 @@ flowchart TD
     hold["POST /api/results/hold<br/>authorization hold, read-only"] --> assign["POST /api/results/[id]/assign<br/>Staff; shortage check"]
     assign --> accept["POST /api/results/[id]/accept<br/>claim → capture → Order"]
     accept --> dos["deductOrderStockOrFlag()<br/>3 attempts"]
+    accept -.->|"interrupted after capture"| fin["POST /api/results/[id]/finish-order<br/>Staff; no capture"]
+    fin --> dos
   end
   subgraph staffo["Staff orders (ADR 0048)"]
     so["POST /api/staff-orders<br/>Customer page or Orders → Create order<br/>pending, no stock read-out"] --> pl["/pay/[token] → POST /api/pay/[token]/checkout<br/>stock re-checked, Stripe Checkout"]
@@ -43,7 +45,7 @@ flowchart TD
 | Channel | Entry point | Stock leaves when | Items come from | Double-deduction guard |
 |---|---|---|---|---|
 | Shop | `POST /api/stripe/webhook` | After the webhook stamps `paid_at` | The Variant: its Composed sellable's build, its Item, or its own `stock_quantity` | Claim `orders.inventory_deducted_at` |
-| Result | `POST /api/results/[id]/accept` | After capture, once the Order exists | The build frozen on the Order line | Claim `orders.inventory_deducted_at` |
+| Result | `POST /api/results/[id]/accept`, or *Finish this Order* after an interrupted accept | After capture, once the Order exists | The build frozen on the Order line | Claim `orders.inventory_deducted_at` |
 | Staff order | `POST /api/stripe/webhook`, as Shop | After the webhook stamps `paid_at` | As Shop: a Variant's Item or build, and for a pillow or bolster the recipe with the fillings, cover and case Staff chose (case 1 or 2); Service lines take nothing | Claim `orders.inventory_deducted_at` |
 | Staff order, marked paid | `markStaffOrderPaid` (`POST /api/staff-orders`, `…/[id]/mark-paid`) | After it stamps `paid_at` | As Shop | The same claim |
 | In-person customisation (ADR 0066) | As Staff order: the webhook or `markStaffOrderPaid` | After `paid_at` | The Result build frozen on the Order line (case 6) | Claim `orders.inventory_deducted_at` |
@@ -182,9 +184,22 @@ successful capture, never at hold.
       Paired-build companion. Any shortage → 409.
    2. **Claim**: conditional update `assigned → accepted` where
       `order_id is null`. This is the exactly-once guard; `releaseClaim`
-      hands it back if a step before the Order fails.
+      hands it back if a step fails before any money may have been taken.
+      Money may have been taken once the capture succeeds, the intent is
+      found already `succeeded`, a Balance payment is paid (Accept stamps
+      its intent on the Result), or the capture throws and a second read of
+      the intent shows `succeeded` or cannot be made (unknown is not
+      unpaid). From then a failure keeps the claim:
+      the Result stays `accepted` ("Accept interrupted", *To do*) and is never
+      handed back to the customer, reminded or expired (PRD
+      results-vs-orders slice 08).
    3. Capture the hold (`captureHold`), or settle a Balance payment.
-   4. Insert the Order with `paid_at = now`. Each build becomes one goods
+   4. Insert the Order with `paid_at = now`, then **reserve** it: a
+      conditional update puts its `order_id` on the Result where the Result
+      is `accepted` and `order_id is null`. A request that loses the
+      reservation deletes its own Order and stops, so Accept and *Finish this
+      Order* never make two Orders. Steps 4 to 6 are `createResultOrder`
+      (`lib/results/result-order.ts`), shared by both. Each build becomes one goods
       `order_items` row with `variant_id = null`, whose snapshot freezes the
       build's lines (`build_lines`). Service lines are `kind 'service'` and
       never deducted. A discount code goes on the Order as `coupon_id` /
@@ -196,6 +211,63 @@ successful capture, never at hold.
       It tries three times. If all fail, the Order is flagged and Staff use
       **Deduct stock**. The Accept still succeeds, because the money is captured.
    6. Mark each member Result `captured` with its `order_id`.
+
+   **Accept interrupted.** A Result left `accepted` (no `order_id`, or with
+   the reserved `order_id` but not `captured`) shows "Accept interrupted" or
+   "Linked to an Order without capture" in *To do*. Staff with the Results
+   permission press **Finish this Order** on the Result page
+   (`POST /api/results/[id]/finish-order`). It waits until the Result has
+   not moved for 5 minutes, since a live accept looks the same, then reads
+   the hold (or, with no hold, the Balance payment) and never captures:
+   - neither the hold nor the Balance payment `succeeded`: nothing was
+     taken; the claim goes back to `assigned`;
+   - the Balance payment is paid and the hold is still `requires_capture`:
+     refused (`hold_not_captured`), the Result stays in *To do*. Finish
+     never charges a card: Staff capture the hold in Stripe and press
+     Finish again;
+   - the Balance payment is paid and the hold is gone (`canceled` or any
+     status other than `succeeded` or `requires_capture`): no Order can be
+     made, so the members go back to `assigned` (conditional write) with
+     `topup_paid_at` kept, so the job neither reminds nor expires them.
+     Finish tells Staff the Balance amount we still hold: refund it in
+     Stripe first, then cancel the Result. Cancel does not refund a
+     Balance payment; it tries to release the hold, Stripe refuses an
+     already-cancelled one, and Staff cancel anyway (the forced cancel).
+     The audit line is `hold_gone_handed_back`. A Balance
+     payment the Result records but Stripe does not show as paid is
+     refused too (`balance_missing`);
+   - an Order already carries the payment as `payment_reference`, with a
+     line for each build: Finish completes it with `completeResultOrder`,
+     the same steps `createResultOrder` runs after the lines, so a
+     half-made Order is finished rather than only linked. If the Order
+     has its "order created" timeline line, Accept ran every step up to
+     stock, and Finish only links the Result, writes the Sleepers and
+     books the label. Otherwise it runs each step again, each safe to
+     repeat: the visit link (sets the same Order), payment rows (skipped
+     when the row for that intent exists; also unique on
+     `stripe_object_id`), commission (skipped when the Order has one;
+     also unique per Order line), milestone progress (a ratchet), the
+     referral email (one per partner and Order, `partner_emails`), stock
+     (the `inventory_deducted_at` claim), Sleepers (an answered line is
+     never overwritten) and the label (skipped when the Order has one).
+     The discount code's use count is not repeated, since it cannot be
+     told whether it was counted: the Order is flagged `needs_attention`
+     and the timeline line names it;
+   - otherwise `createResultOrder` makes the Order exactly as Accept does,
+     from the amount Stripe took; it refuses if that differs from the
+     build's total.
+   Only the request that links the Result writes the timeline line, one,
+   naming the Staff member. Accept sends the customer no order
+   confirmation email, so neither does Finish.
+
+   The `results-sla` job, before expiring an `assigned` Result at its
+   hold's end, reads the hold. If it `succeeded`, the Result (and its
+   Paired build member) moves to `accepted` instead: no release, no expiry
+   or reminder email, listed as `paidAtHoldEnd` in the run summary. A
+   Stripe read that fails leaves the Result as it is. Customers charged
+   with no Order before this shipped are listed by
+   `scripts/report-paid-results-without-order.ts` (read-only, run by the
+   owner) and fixed by hand.
 
    **What gets deducted** is `assembleBuild` (`lib/build-assembly/index.ts`)
    over `loadAssignedBuild` (`lib/results/assigned-build.ts`):
@@ -250,6 +322,14 @@ stock exactly as a shop Order does, because it is settled the same way:
    `deductInventoryForOrder`. A `staff_order` session that expires unpaid does
    not cancel the Order; the daily job (`expireStaffOrderLinks`) cancels it
    once the link itself has expired.
+   While a link that was emailed (`last_sent_at` set; never a Pay in-store
+   Order's) is unpaid and unexpired, the same daily job emails the
+   *Payment link reminder* (`runPaymentLinkReminders`,
+   `lib/payment-reminders/links.ts`) on the Payment reminder settings from
+   when it was last sent or renewed, whichever is later, then once in its last 24 hours. It writes only the link's
+   `payment_reminder_count`, `payment_reminder_last_at` and
+   `last_day_reminder_at` (zeroed when a resend renews the link) and an
+   `order_timeline` line: no status, stock or money.
 
 4. **Marked paid** (ADR 0056), instead of step 2 and 3:
    `POST /api/staff-orders` with `paid`, or `POST /api/staff-orders/[id]/mark-paid`

@@ -19,6 +19,8 @@ export async function GET(req: Request) {
     sort: searchParams.get("sort"),
     date_from: searchParams.get("date_from"),
     date_to: searchParams.get("date_to"),
+    custom: searchParams.get("custom"),
+    attention: searchParams.get("attention"),
   }, { canSeeCost: await adminCanSeeCost() });
 
   return NextResponse.json(result.body, { status: result.status });

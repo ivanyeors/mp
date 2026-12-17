@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
@@ -44,6 +44,10 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { useIsMobile } from "@/hooks/use-mobile";
+import { useKeyedLoad } from "@/hooks/use-keyed-load";
+import type { QueueCounts } from "@/lib/results/queue-counts";
+import { resultsTabHref } from "@/lib/results/queue-view";
+import { resultsChangedVersion, subscribeResultsChanged } from "@/lib/results/results-changed";
 import { cn } from "@/lib/utils";
 import { subscribeAdminPanelMenu } from "@/lib/auth/admin-panel-menu";
 import { DEFAULT_LOCALE } from "@/lib/i18n/locales";
@@ -77,7 +81,25 @@ type NavGroup = {
   items: NavItem[];
 };
 
-type NavBadge = { count: number; urgent: boolean; title: string };
+type NavBadge = { count: number; urgent: boolean; title: string; href?: string };
+
+export const ORDERS_NEEDING_ATTENTION_HREF = "/settings/orders?attention=paid";
+
+async function readOrdersAttentionCount(): Promise<number> {
+  const res = await fetch("/api/shop/orders/attention-count");
+  if (!res.ok) throw new Error(`Orders needing attention: HTTP ${res.status}`);
+  const data: { count?: number } = await res.json();
+  return data.count ?? 0;
+}
+
+export const RESULTS_TO_DO_HREF = resultsTabHref("to_do");
+
+async function readResultsToDo(): Promise<number> {
+  const res = await fetch("/api/results/queue-counts");
+  if (!res.ok) throw new Error(`Results to do: HTTP ${res.status}`);
+  const data: { counts?: QueueCounts } = await res.json();
+  return data.counts?.to_do ?? 0;
+}
 
 const BADGE_URGENT = "bg-red-100 text-red-800 dark:bg-red-900/40 dark:text-red-200";
 
@@ -235,8 +257,6 @@ export function SettingsSidebarNav({
   const [status, setStatus] = useState<AdminStatus>(initialAuth.signedIn ? "authed" : "unauth");
   const [permissions, setPermissions] = useState<Permission[]>(initialAuth.permissions);
   const [menuOpen, setMenuOpen] = useState(false);
-  const [resultsQueue, setResultsQueue] = useState(0);
-  const [resultsStuck, setResultsStuck] = useState(0);
   const [followUpCounts, setFollowUpCounts] = useState<FollowUpCounts | null>(null);
 
   const initialAuthKey = `${initialAuth.signedIn}|${initialAuth.permissions.join(",")}`;
@@ -254,21 +274,12 @@ export function SettingsSidebarNav({
 
   const canResults = permissions.includes("results");
   const canCustomers = permissions.includes("customers");
-  useEffect(() => {
-    if (status !== "authed" || !canResults) return;
-    let cancelled = false;
-    fetch("/api/results/queue-counts")
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data: { needsAssign?: number; stuck?: number } | null) => {
-        if (cancelled || !data) return;
-        setResultsQueue((data.needsAssign ?? 0) + (data.stuck ?? 0));
-        setResultsStuck(data.stuck ?? 0);
-      })
-      .catch(() => {});
-    return () => {
-      cancelled = true;
-    };
-  }, [status, canResults, basePathname]);
+  const readResults = status === "authed" && canResults;
+  const resultsVersion = useSyncExternalStore(subscribeResultsChanged, resultsChangedVersion, () => 0);
+  const resultsCounts = useKeyedLoad(`${readResults}|${basePathname}|${resultsVersion}`, () =>
+    readResults ? readResultsToDo() : Promise.resolve(0),
+  );
+  const resultsToDo = readResults ? (resultsCounts.data ?? resultsCounts.last ?? 0) : 0;
 
   useEffect(() => {
     if (status !== "authed" || !canCustomers) return;
@@ -289,6 +300,12 @@ export function SettingsSidebarNav({
     };
   }, [status, canCustomers, basePathname]);
   const customersBadge = followUpBadge(followUpCounts);
+
+  const canOrders = status === "authed" && permissions.includes("orders");
+  const ordersAttention = useKeyedLoad(`${canOrders}|${basePathname}`, () =>
+    canOrders ? readOrdersAttentionCount() : Promise.resolve(0),
+  );
+  const ordersNeedingAttention = canOrders ? (ordersAttention.data ?? ordersAttention.last ?? 0) : 0;
 
   const firstPath = useRef(basePathname);
   const [permissionsPath, setPermissionsPath] = useState(basePathname);
@@ -346,14 +363,20 @@ export function SettingsSidebarNav({
   const activeHref = findActiveHref(basePathname, NAV_GROUPS);
 
   const badges = new Map<string, NavBadge>();
-  if (resultsQueue > 0) {
+  if (resultsToDo > 0) {
     badges.set("/settings/results", {
-      count: resultsQueue,
-      urgent: resultsStuck > 0,
-      title:
-        resultsStuck > 0
-          ? `${resultsStuck} stuck, ${resultsQueue - resultsStuck} awaiting assignment`
-          : `${resultsQueue} awaiting assignment`,
+      count: resultsToDo,
+      urgent: true,
+      title: `${resultsToDo} Result${resultsToDo === 1 ? "" : "s"} to do`,
+      href: RESULTS_TO_DO_HREF,
+    });
+  }
+  if (ordersNeedingAttention > 0) {
+    badges.set("/settings/orders", {
+      count: ordersNeedingAttention,
+      urgent: true,
+      title: `${ordersNeedingAttention} paid order${ordersNeedingAttention === 1 ? "" : "s"} need${ordersNeedingAttention === 1 ? "s" : ""} attention`,
+      href: ORDERS_NEEDING_ATTENTION_HREF,
     });
   }
   if (customersBadge) {
@@ -406,7 +429,7 @@ export function SettingsSidebarNav({
                   return (
                     <Link
                       key={href}
-                      href={to(href)}
+                      href={to(badge?.href ?? href)}
                       title={badge ? `${tooltip}. ${badge.title}` : tooltip}
                       onClick={() => setMenuOpen(false)}
                       className={cn(
@@ -458,7 +481,7 @@ export function SettingsSidebarNav({
                         return (
                           <SidebarMenuItem key={href}>
                             <SidebarMenuButton asChild tooltip={tooltip} isActive={isActive}>
-                              <Link href={to(href)}>
+                              <Link href={to(badge?.href ?? href)}>
                                 <Icon />
                                 <span>{label}</span>
                               </Link>

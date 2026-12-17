@@ -55,6 +55,10 @@ import {
   type PairedSummary,
 } from "@/lib/results/admin/detail-pair";
 import { resultContactEditable, type ResultCustomerSummary } from "@/lib/results/result-customer";
+import { MeasuredByField } from "@/components/results/measured-by-select";
+import { measuredByColumns, parseMeasuredBy, type MeasuringStaff } from "@/lib/results/measured-by";
+import { ResultMeasuredByCard } from "./result-measured-by-card";
+import { FinishOrderCard } from "./finish-order-card";
 
 const XrayEditor = dynamic(
   () => import("@/components/spatial/xray-editor").then((m) => m.XrayEditor),
@@ -140,6 +144,7 @@ type MpConfigResponseRow = {
   data: Partial<MeasurementData> | null;
   is_final: boolean;
   measured_by_type?: string | null;
+  measured_by_staff_id?: string | null;
   source?: string | null;
   order_id?: string | null;
   order_item_id?: string | null;
@@ -273,6 +278,7 @@ export type ResultDetailInitialData = {
   sizingPhotos?: ResultSizingPhoto[] | null;
   canViewCustomers?: boolean;
   canEditCustomer?: boolean;
+  staff?: MeasuringStaff[] | null;
 };
 
 function deriveSeed(initialData: ResultDetailInitialData | undefined) {
@@ -1014,6 +1020,31 @@ export default function ResultDetailPage({
     }
   }, [draft, id, load]);
 
+  const [savingMeasuredBy, setSavingMeasuredBy] = useState(false);
+  const changeMeasuredBy = useCallback(
+    async (value: string) => {
+      const measuredBy = parseMeasuredBy(value);
+      if (!id || !measuredBy) return;
+      setSavingMeasuredBy(true);
+      try {
+        const res = await fetch("/api/mp-config/responses", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ id, data: {}, measuredBy }),
+        });
+        const payload = await res.json().catch(() => null);
+        if (!res.ok) throw new Error(payload?.error ?? "Couldn't save who measured.");
+        setRow((prev) => (prev ? { ...prev, ...measuredByColumns(measuredBy) } : prev));
+        toast.success("Saved who measured");
+      } catch (e) {
+        toast.error(e instanceof Error ? e.message : "Couldn't save who measured.");
+      } finally {
+        setSavingMeasuredBy(false);
+      }
+    },
+    [id],
+  );
+
   const deleteRow = useCallback(async () => {
     if (!id) return;
     const ok = window.confirm("Delete this result? This can't be undone.");
@@ -1408,6 +1439,16 @@ export default function ResultDetailPage({
     );
   };
 
+  const measuredByInput = (
+    <MeasuredByField
+      id="measured-by"
+      row={row}
+      staff={initialData?.staff ?? null}
+      disabled={row.is_final || savingMeasuredBy}
+      onChange={(v) => void changeMeasuredBy(v)}
+    />
+  );
+
   return (
     <div className="space-y-4 md:space-y-6">
       <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
@@ -1543,6 +1584,8 @@ export default function ResultDetailPage({
           )}
         </Card>
       )}
+
+      {row.status === "accepted" ? <FinishOrderCard resultId={row.id} onFinished={load} /> : null}
 
       {cancelDialogOpen && (
         <Card className="border-destructive/40 p-4 space-y-3">
@@ -1855,7 +1898,7 @@ export default function ResultDetailPage({
             </div>
             <p className="text-sm text-muted-foreground">
               {mixMode === "draft"
-                ? "The customer hasn't submitted yet. Lay their fillings out now: the mix is saved on this result and is ready to confirm when it arrives in Needs assign. Saving it emails no one and doesn't change the price."
+                ? "The customer hasn't submitted yet. Lay their fillings out now: the mix is saved on this result and is ready to confirm when it arrives in To do. Saving it emails no one and doesn't change the price."
                 : "The fillings this build was made with."}
             </p>
           </div>
@@ -2039,9 +2082,12 @@ export default function ResultDetailPage({
       )}
 
       {isBolster ? (
-        paired?.role === "anchor" ? (
-          <AnchorAnswersCard answers={paired.answers} anchorHref={to(`/settings/results/${paired.id}`)} />
-        ) : null
+        <>
+          {paired?.role === "anchor" ? (
+            <AnchorAnswersCard answers={paired.answers} anchorHref={to(`/settings/results/${paired.id}`)} />
+          ) : null}
+          <ResultMeasuredByCard locked={row.is_final}>{measuredByInput}</ResultMeasuredByCard>
+        </>
       ) : (
         <ResultMeasurementsCard
           draft={draft}
@@ -2053,6 +2099,8 @@ export default function ResultDetailPage({
           saving={saving}
           onRefreshSuggestion={refreshSuggestion}
           onDelete={resultAwaitsPayment(row) ? undefined : deleteRow}
+          measuredBy={measuredByInput}
+          measuredByLocked={row.is_final}
         />
       )}
 
