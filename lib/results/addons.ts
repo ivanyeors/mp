@@ -1,3 +1,4 @@
+import { MAX_ADDON_QUANTITY } from "@/lib/results/finish-schemas";
 import { EAR_PAD } from "@/lib/spatial-fillings/filling-groups";
 
 export const PILLOW_SIZES = ["XS", "S", "M", "L", "XL"] as const;
@@ -149,4 +150,162 @@ export function suggestAddons(
   return [...byName.values()]
     .sort((a, b) => a.name.localeCompare(b.name))
     .map(({ item_id, name, msrp, currency }) => ({ item_id, name, msrp, currency }));
+}
+
+export const STAFF_EXTRA_CATEGORIES = [
+  "filling",
+  "cover",
+  "pillow_case",
+  "pillow_protector",
+  "bolster_case",
+  "bolster_protector",
+] as const;
+
+const STAFF_EXTRA_GROUPS: Record<AddonProductType, Record<string, string>> = {
+  pillow: {
+    cover: "Spare covers",
+    pillow_case: "Spare pillow cases",
+    pillow_protector: "Spare protectors",
+    filling: "Spare fillings",
+  },
+  bolster: {
+    bolster_case: "Spare bolster cases",
+    bolster_protector: "Spare protectors",
+    filling: "Spare fillings",
+  },
+};
+
+const BOLSTER_PART_SIZE: Record<string, string> = { short: "S", medium: "M", long: "L" };
+
+function partFitsSize(size: string | null, productType: AddonProductType, sizeKey: string): boolean {
+  const have = normSize(size);
+  if (productType === "pillow") return have === sizeKey.toUpperCase();
+  const length = sizeKey.toLowerCase();
+  return have === "BOLSTER" || have === length.toUpperCase() || have === BOLSTER_PART_SIZE[length];
+}
+
+export type StaffExtraAddon = {
+  item_id: number;
+  name: string;
+  msrp: number;
+  currency: string;
+  group: string;
+};
+
+export function staffExtraAddons(
+  rows: Array<AddonItemRow & { category: string }>,
+  prices: Map<number, { msrp: number; currency: string }>,
+  opts: { productType: AddonProductType; sizeKey?: string | null },
+): StaffExtraAddon[] {
+  const sizeKey = opts.sizeKey?.trim() || null;
+  const groups = STAFF_EXTRA_GROUPS[opts.productType];
+  const order = Object.keys(groups);
+  const extras: Array<StaffExtraAddon & { rank: number }> = [];
+  for (const row of rows) {
+    const group = groups[row.category];
+    const priced = prices.get(row.id);
+    if (!group || !priced) continue;
+    const filling = row.category === "filling";
+    if (!filling && (!sizeKey || !partFitsSize(row.size, opts.productType, sizeKey))) continue;
+    const size = normSize(row.size) == null ? null : String(row.size).trim();
+    extras.push({
+      item_id: row.id,
+      name: filling && size ? `${row.name} (${size})` : row.name,
+      msrp: priced.msrp,
+      currency: priced.currency,
+      group,
+      rank: order.indexOf(row.category),
+    });
+  }
+  return extras
+    .sort((a, b) => a.rank - b.rank || a.name.localeCompare(b.name))
+    .map((e) => ({ item_id: e.item_id, name: e.name, msrp: e.msrp, currency: e.currency, group: e.group }));
+}
+
+const STAFF_ONLY_ADDON_CATEGORIES = new Set([
+  "filling",
+  "case",
+  "pillow_case",
+  "bolster_case",
+  "protector",
+  "pillow_protector",
+  "bolster_protector",
+]);
+
+export function addonCategoryAllowed(category: string | null | undefined, opts: { staff: boolean }): boolean {
+  if (!category) return false;
+  return opts.staff || !STAFF_ONLY_ADDON_CATEGORIES.has(category);
+}
+
+export type AddonQuantities = Readonly<Record<number, number>>;
+
+export function addonQuantityOf(quantities: AddonQuantities, itemId: number): number {
+  const n = Math.floor(Number(quantities[itemId] ?? 1));
+  return Number.isFinite(n) ? Math.min(MAX_ADDON_QUANTITY, Math.max(1, n)) : 1;
+}
+
+export function addonLinesOf(
+  selected: Iterable<number>,
+  quantities: AddonQuantities,
+): Array<{ item_id: number; quantity: number }> {
+  return [...selected].map((item_id) => ({ item_id, quantity: addonQuantityOf(quantities, item_id) }));
+}
+
+export function addonsTotal(
+  addons: ReadonlyArray<{ item_id: number; msrp: number }>,
+  selected: ReadonlySet<number>,
+  quantities: AddonQuantities,
+): number {
+  let sum = 0;
+  for (const a of addons) {
+    if (selected.has(a.item_id)) sum += a.msrp * addonQuantityOf(quantities, a.item_id);
+  }
+  return sum;
+}
+
+export function parseAddonQuantities(raw: unknown): Record<number, number> {
+  if (!raw || typeof raw !== "object") return {};
+  const out: Record<number, number> = {};
+  for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
+    const id = Number(key);
+    if (Number.isInteger(id) && id > 0 && typeof value === "number") out[id] = addonQuantityOf({ [id]: value }, id);
+  }
+  return out;
+}
+
+export function addonNameWithQuantity(name: string, quantity: number): string {
+  return quantity > 1 ? `${name} × ${quantity}` : name;
+}
+
+export function addonLinesAtCustomerFinish(
+  stored: ReadonlyArray<{ item_id: number; quantity: number }>,
+  sent: ReadonlyArray<{ item_id: number; quantity: number }>,
+  categoryById: ReadonlyMap<number, string>,
+): Array<{ item_id: number; quantity: number }> {
+  const sentIds = new Set(sent.map((l) => l.item_id));
+  const staffSpares = stored.filter((l) => {
+    const category = categoryById.get(l.item_id);
+    return !sentIds.has(l.item_id) && category != null && category !== "accessories";
+  });
+  return [...sent, ...staffSpares].map((l) => ({ item_id: l.item_id, quantity: l.quantity }));
+}
+
+export type KeptStaffSpare = { item_id: number; name: string; quantity: number; msrp: number };
+
+export function staffSparesKeptAtFinish(
+  stored: ReadonlyArray<{ item_id: number; quantity: number }>,
+  items: ReadonlyArray<{ id: number; name: string; category: string; msrp: number | null }>,
+): KeptStaffSpare[] {
+  const itemById = new Map(items.map((i) => [i.id, i]));
+  const categoryById = new Map(items.map((i) => [i.id, i.category]));
+  return addonLinesAtCustomerFinish(stored, [], categoryById).flatMap((l) => {
+    const item = itemById.get(l.item_id);
+    return item && item.msrp != null
+      ? [{ item_id: l.item_id, name: item.name, quantity: l.quantity, msrp: Number(item.msrp) }]
+      : [];
+  });
+}
+
+export function keptStaffSparesTotal(kept: ReadonlyArray<KeptStaffSpare>): number {
+  return kept.reduce((sum, k) => sum + k.msrp * k.quantity, 0);
 }

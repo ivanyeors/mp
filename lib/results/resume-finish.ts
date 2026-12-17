@@ -5,6 +5,7 @@ import { needsCustomerFinish } from "@/lib/results/needs-customer-finish";
 import type { PillowPlacementRow } from "@/lib/spatial-fillings/core";
 import type { FillingItem } from "@/components/configurator/staff-assist-panel";
 import { resultCouponOf, type ResultCoupon } from "@/lib/results/discount";
+import { staffSparesKeptAtFinish, type KeptStaffSpare } from "@/lib/results/addons";
 
 export type ResumeFinish = {
   id: string;
@@ -19,6 +20,7 @@ export type ResumeFinish = {
   placements: PillowPlacementRow[];
   items: FillingItem[];
   coupon: ResultCoupon | null;
+  keptAddons: KeptStaffSpare[];
 };
 
 export async function loadResumeFinish(
@@ -30,7 +32,7 @@ export async function loadResumeFinish(
   const { data: row } = await admin
     .from("mp_config_responses")
     .select(
-      "id, status, source, product_type, shipping_address, data, assigned_size, assigned_tier, customer_email, customer_phone, discovery_source, discovery_source_other, access_token, customer_id, order_id, coupon_code, coupon_terms",
+      "id, status, source, product_type, shipping_address, data, assigned_size, assigned_tier, customer_email, customer_phone, discovery_source, discovery_source_other, access_token, customer_id, order_id, coupon_code, coupon_terms, addon_lines",
     )
     .eq("id", id)
     .maybeSingle();
@@ -55,6 +57,23 @@ export async function loadResumeFinish(
         .in("id", placedIds)
     : { data: [] };
 
+  const storedAddonLines = (row.addon_lines ?? []) as Array<{ item_id: number; quantity: number }>;
+  const { data: addonItems } = storedAddonLines.length
+    ? await admin
+        .from("items")
+        .select("id, name, category, item_prices(msrp)")
+        .in("id", storedAddonLines.map((l) => l.item_id))
+    : { data: [] };
+  const keptAddons = staffSparesKeptAtFinish(
+    storedAddonLines,
+    (addonItems ?? []).map((i) => ({
+      id: i.id as number,
+      name: String(i.name),
+      category: String(i.category),
+      msrp: (Array.isArray(i.item_prices) ? i.item_prices[0] : i.item_prices)?.msrp ?? null,
+    })),
+  );
+
   return {
     id: row.id,
     token: token && secretMatches(row.access_token ?? undefined, token) ? token : null,
@@ -71,5 +90,6 @@ export async function loadResumeFinish(
       msrp: (Array.isArray(item_prices) ? item_prices[0] : item_prices)?.msrp ?? null,
     })),
     coupon: resultCouponOf(row.coupon_code, row.coupon_terms),
+    keptAddons,
   };
 }

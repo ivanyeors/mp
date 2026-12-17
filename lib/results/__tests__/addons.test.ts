@@ -3,7 +3,15 @@ import {
   accessoryFitsProduct,
   addonMatchRank,
   addonsForAnswers,
+  addonCategoryAllowed,
+  addonLinesAtCustomerFinish,
+  addonLinesOf,
+  addonsTotal,
   keepOfferedAddons,
+  parseAddonQuantities,
+  staffExtraAddons,
+  staffSparesKeptAtFinish,
+  keptStaffSparesTotal,
   suggestAddons,
 } from "@/lib/results/addons";
 
@@ -112,5 +120,142 @@ describe("keepOfferedAddons", () => {
 
   it("never hands back the caller's set", () => {
     expect(keepOfferedAddons(picked, [], null)).not.toBe(picked);
+  });
+});
+
+describe("staffExtraAddons", () => {
+  const parts = [
+    { id: 10, name: "Satin White", size: "M", category: "cover" },
+    { id: 11, name: "Satin White", size: "L", category: "cover" },
+    { id: 12, name: "Fibrecool", size: "M", category: "pillow_case" },
+    { id: 13, name: "Waterproof Inner", size: "M", category: "pillow_protector" },
+    { id: 14, name: "6D", size: "L", category: "filling" },
+    { id: 15, name: "Camel", size: "M", category: "bolster_case" },
+    { id: 16, name: "Colored", size: "Bolster", category: "bolster_case" },
+    { id: 17, name: "Cotton", size: "L", category: "bolster_protector" },
+    { id: 18, name: "Zip Lock Bag", size: "L", category: "packaging" },
+    { id: 19, name: "Unpriced", size: "M", category: "pillow_case" },
+    { id: 20, name: "Re-adjustment", size: "Service", category: "other" },
+  ];
+  const partPrices = new Map(
+    parts.filter((p) => p.id !== 19).map((p) => [p.id, { msrp: p.id, currency: "SGD" }]),
+  );
+
+  it("offers a pillow its own size's cover, case and protector, then every filling", () => {
+    const extras = staffExtraAddons(parts, partPrices, { productType: "pillow", sizeKey: "M" });
+    expect(extras.map((e) => [e.group, e.name])).toEqual([
+      ["Spare covers", "Satin White"],
+      ["Spare pillow cases", "Fibrecool"],
+      ["Spare protectors", "Waterproof Inner"],
+      ["Spare fillings", "6D (L)"],
+    ]);
+    expect(extras[0].item_id).toBe(10);
+    expect(extras[0].msrp).toBe(10);
+  });
+
+  it("offers a bolster the cases and protectors of its length, never a pillow part", () => {
+    const extras = staffExtraAddons(parts, partPrices, { productType: "bolster", sizeKey: "medium" });
+    expect(extras.map((e) => e.item_id)).toEqual([15, 16, 14]);
+    const long = staffExtraAddons(parts, partPrices, { productType: "bolster", sizeKey: "long" });
+    expect(long.map((e) => e.item_id)).toEqual([16, 17, 14]);
+  });
+
+  it("offers only fillings until the size is known", () => {
+    const extras = staffExtraAddons(parts, partPrices, { productType: "pillow", sizeKey: null });
+    expect(extras.map((e) => e.item_id)).toEqual([14]);
+  });
+});
+
+describe("addonCategoryAllowed", () => {
+  it("lets only Staff sell a filling, case or protector as an add-on", () => {
+    for (const cat of ["filling", "pillow_case", "bolster_case", "case", "pillow_protector", "bolster_protector", "protector"]) {
+      expect(addonCategoryAllowed(cat, { staff: false })).toBe(false);
+      expect(addonCategoryAllowed(cat, { staff: true })).toBe(true);
+    }
+    expect(addonCategoryAllowed("accessories", { staff: false })).toBe(true);
+    expect(addonCategoryAllowed("", { staff: true })).toBe(false);
+    expect(addonCategoryAllowed(undefined, { staff: true })).toBe(false);
+  });
+});
+
+describe("add-on quantities", () => {
+  it("prices and sends each selected add-on at its quantity, one when none is set", () => {
+    const selected = new Set([1, 2]);
+    const quantities = { 1: 3, 5: 4 };
+    expect(addonLinesOf(selected, quantities)).toEqual([
+      { item_id: 1, quantity: 3 },
+      { item_id: 2, quantity: 1 },
+    ]);
+    const priced = [
+      { item_id: 1, msrp: 20 },
+      { item_id: 2, msrp: 22 },
+      { item_id: 5, msrp: 12 },
+    ];
+    expect(addonsTotal(priced, selected, quantities)).toBe(82);
+  });
+
+  it("keeps a quantity between 1 and 20 and drops what is not a quantity", () => {
+    expect(addonLinesOf([1], { 1: 99 })).toEqual([{ item_id: 1, quantity: 20 }]);
+    expect(addonLinesOf([1], { 1: 0 })).toEqual([{ item_id: 1, quantity: 1 }]);
+    expect(parseAddonQuantities({ 1: 2, 2: "3", x: 4, 3: 50 })).toEqual({ 1: 2, 3: 20 });
+    expect(parseAddonQuantities(null)).toEqual({});
+  });
+});
+
+describe("addonLinesAtCustomerFinish", () => {
+  const categories = new Map([
+    [1, "accessories"],
+    [2, "accessories"],
+    [3, "pillow_case"],
+    [4, "filling"],
+    [5, "cover"],
+  ]);
+
+  it("keeps the spares Staff saved and takes the customer's own choice of accessories", () => {
+    const stored = [
+      { item_id: 1, quantity: 1 },
+      { item_id: 3, quantity: 2 },
+      { item_id: 4, quantity: 5 },
+      { item_id: 5, quantity: 1 },
+    ];
+    const sent = [{ item_id: 2, quantity: 1 }];
+    expect(addonLinesAtCustomerFinish(stored, sent, categories)).toEqual([
+      { item_id: 2, quantity: 1 },
+      { item_id: 3, quantity: 2 },
+      { item_id: 4, quantity: 5 },
+      { item_id: 5, quantity: 1 },
+    ]);
+  });
+
+  it("drops a stored line whose Item is gone, and never doubles a line", () => {
+    const stored = [
+      { item_id: 99, quantity: 1 },
+      { item_id: 5, quantity: 3 },
+    ];
+    expect(addonLinesAtCustomerFinish(stored, [{ item_id: 5, quantity: 1 }], categories)).toEqual([
+      { item_id: 5, quantity: 1 },
+    ]);
+  });
+});
+
+describe("staffSparesKeptAtFinish", () => {
+  const items = [
+    { id: 1, name: "Ear Comfort Pad", category: "accessories", msrp: 20 },
+    { id: 2, name: "Satin White", category: "pillow_case", msrp: 46 },
+    { id: 3, name: "Unpriced filling", category: "filling", msrp: null },
+  ];
+
+  it("shows the customer the spares Staff saved, with what they cost", () => {
+    const kept = staffSparesKeptAtFinish(
+      [
+        { item_id: 1, quantity: 1 },
+        { item_id: 2, quantity: 3 },
+        { item_id: 3, quantity: 2 },
+        { item_id: 9, quantity: 1 },
+      ],
+      items,
+    );
+    expect(kept).toEqual([{ item_id: 2, name: "Satin White", quantity: 3, msrp: 46 }]);
+    expect(keptStaffSparesTotal(kept)).toBe(138);
   });
 });

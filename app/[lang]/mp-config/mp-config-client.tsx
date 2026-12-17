@@ -233,7 +233,7 @@ import { resultCouponPricing } from "@/lib/results/discount";
 
 const NO_ORDER_CODE_CONTEXT: CheckoutCodeContext = { flow: "none" };
 import {
-  AddonOptionButton,
+  AddonOptionList,
   AddonReviewNotice,
   SelectedAddonPreviews,
   type AddonOption,
@@ -294,7 +294,15 @@ import { xrayColorVarStyle, type ColorOverrideRow } from "@/lib/spatial-fillings
 import type { ResumeFinish } from "@/lib/results/resume-finish";
 import type { ResumeDraft } from "@/lib/results/resume-draft";
 import { resumeStepFor, stripContinueDraftQuery } from "@/lib/configurator/continue-draft";
-import { addonsForAnswers, keepOfferedAddons } from "@/lib/results/addons";
+import {
+  addonLinesOf,
+  addonNameWithQuantity,
+  keptStaffSparesTotal,
+  addonQuantityOf,
+  addonsForAnswers,
+  addonsTotal,
+  keepOfferedAddons,
+} from "@/lib/results/addons";
 import type { StaffEditResult } from "@/lib/results/staff-edit";
 import { trackGaEventThen } from "@/lib/analytics/ga-events";
 
@@ -627,7 +635,20 @@ export function MpConfigClient({
   const [selectedAddons, setSelectedAddons] = useState<Set<number>>(
     () => new Set(staffEdit?.addonItemIds ?? []),
   );
+  const [addonQuantities, setAddonQuantities] = useState<Record<number, number>>(
+    () => staffEdit?.addonQuantities ?? {},
+  );
   const [addons, setAddons] = useState<AddonOption[]>([]);
+
+  const setAddonQuantity = useCallback((itemId: number, quantity: number) => {
+    setSelectedAddons((prev) => {
+      const next = new Set(prev);
+      if (quantity > 0) next.add(itemId);
+      else next.delete(itemId);
+      return next;
+    });
+    setAddonQuantities((prev) => ({ ...prev, [itemId]: Math.max(1, quantity) }));
+  }, []);
   const [showCoverOnPillow, setShowCoverOnPillow] = useState(false);
 
   const [assistPlacements, setAssistPlacements] = useState<PillowPlacement[]>(() =>
@@ -1354,6 +1375,7 @@ export function MpConfigClient({
       setSelectedCover(draft.selections.selectedCover);
       setSelectedCase(draft.selections.selectedCase);
       setSelectedAddons(new Set(draft.selections.selectedAddons));
+      setAddonQuantities(draft.selections.addonQuantities ?? {});
       setSelectedShippingId(draft.selections.selectedShippingId);
       if (draft.selections.holdEmail) setHoldEmail(draft.selections.holdEmail);
       if (draft.selections.holdPhone) setHoldPhone(draft.selections.holdPhone);
@@ -1430,6 +1452,7 @@ export function MpConfigClient({
         selectedCover,
         selectedCase,
         selectedAddons: [...selectedAddons],
+        addonQuantities,
         selectedShippingId,
         holdEmail,
         holdPhone,
@@ -1449,6 +1472,7 @@ export function MpConfigClient({
     selectedCover,
     selectedCase,
     selectedAddons,
+    addonQuantities,
     selectedShippingId,
     holdEmail,
     holdPhone,
@@ -2069,9 +2093,11 @@ export function MpConfigClient({
         .then((r) => r.json())
         .then((d: { addons?: AddonOption[] }) => {
           if (cancelled) return;
-          const list = staffAssist
-            ? (d.addons ?? [])
-            : addonsForAnswers(d.addons ?? [], {
+          const list = resumeFinish
+            ? (d.addons ?? []).filter((a) => !a.group)
+            : staffAssist
+              ? (d.addons ?? [])
+              : addonsForAnswers(d.addons ?? [], {
                 earDiscomfortSideSleep: measurementData.earDiscomfortSideSleep,
               });
           setAddons(list);
@@ -2321,7 +2347,7 @@ export function MpConfigClient({
             { item_id: selectedCover, quantity: 1, category: "cover" },
             { item_id: selectedCase, quantity: 1, category: "case" },
           ],
-          addonLines: [...selectedAddons].map((item_id) => ({ item_id, quantity: 1 })),
+          addonLines: addonLinesOf(selectedAddons, addonQuantities),
           shippingMethodId: selectedShippingId,
           shippingAddress: {
             ...holdAddress,
@@ -2397,7 +2423,7 @@ export function MpConfigClient({
             { item_id: selectedCover, quantity: 1, category: "cover" },
             { item_id: selectedCase, quantity: 1, category: "case" },
           ],
-          addonLines: [...selectedAddons].map((item_id) => ({ item_id, quantity: 1 })),
+          addonLines: addonLinesOf(selectedAddons, addonQuantities),
           placements: pillowPlacementsToRows(assistPlacements),
           fillingTemplateId: sessionFillingTemplateId,
           ...shipping,
@@ -2492,7 +2518,7 @@ export function MpConfigClient({
           { item_id: selectedCover!, quantity: 1, category: "cover" },
           { item_id: selectedCase!, quantity: 1, category: "case" },
         ],
-        addonLines: [...selectedAddons].map((item_id) => ({ item_id, quantity: 1 })),
+        addonLines: addonLinesOf(selectedAddons, addonQuantities),
         ...(staffAssist && assistPlacements.length > 0
           ? {
               assistFilling: {
@@ -2600,6 +2626,7 @@ export function MpConfigClient({
     holdAddress,
     selectedShippingId,
     selectedAddons,
+    addonQuantities,
     responseId,
     measurementData,
     upsertToDb,
@@ -2847,9 +2874,9 @@ export function MpConfigClient({
     const guestXray = !partnerAssisted && revealNow && previewMixMode(guestPlacements) === "xray";
     const xrayVisible = staffAssist || guestXray;
     const currency = shopRecommendation?.variant?.currency ?? "SGD";
-    const addonTotal = addons
-      .filter((a) => selectedAddons.has(a.item_id))
-      .reduce((s, a) => s + a.msrp, 0);
+    const keptAddons = resumeFinish?.keptAddons ?? [];
+    const addonTotal =
+      addonsTotal(addons, selectedAddons, addonQuantities) + keptStaffSparesTotal(keptAddons);
     const pricingInputs = shopRecommendation?.pricing ?? null;
     const [placed, placedItems] = staffAssist
       ? [assistPlacements, assistItems]
@@ -3047,7 +3074,10 @@ export function MpConfigClient({
       options.find((o) => o.item_id === id)?.name ?? null;
     const coverName = optionName(selectedCover, shopRecommendation?.components.covers ?? []);
     const caseName = optionName(selectedCase, shopRecommendation?.components.cases ?? []);
-    const addonNames = addons.filter((a) => selectedAddons.has(a.item_id)).map((a) => a.name);
+    const addonNames = addons
+        .filter((a) => selectedAddons.has(a.item_id))
+        .map((a) => addonNameWithQuantity(a.name, addonQuantityOf(addonQuantities, a.item_id)))
+        .concat(keptAddons.map((k) => addonNameWithQuantity(k.name, k.quantity)));
     const shippingMethod = selectedShippingOption?.method;
     const collect = shippingMethod?.collect_location ?? null;
     const editDetails = { label: "Edit", onClick: () => setPairedPhase("details") };
@@ -3559,28 +3589,33 @@ export function MpConfigClient({
                   </div>
                 )}
 
+                {customizing && keptAddons.length > 0 && (
+                  <div className="space-y-2">
+                    <Label className="text-base font-semibold">Added by our staff</Label>
+                    <ul className="space-y-1 text-sm">
+                      {keptAddons.map((k) => (
+                        <li key={k.item_id} className="flex justify-between gap-3">
+                          <span>{addonNameWithQuantity(k.name, k.quantity)}</span>
+                          <span className="tabular-nums">
+                            {currency} {(k.msrp * k.quantity).toFixed(2)}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+
                 {customizing && addons.length > 0 && !partnerAssisted && (
                   <div className="space-y-3">
                     <Label className="text-base font-semibold">
                       Add-ons for your Mpillow (optional)
                     </Label>
-                    <div className="space-y-2">
-                      {addons.map((a) => (
-                        <AddonOptionButton
-                          key={a.item_id}
-                          addon={a}
-                          selected={selectedAddons.has(a.item_id)}
-                          onToggle={() => {
-                            setSelectedAddons((prev) => {
-                              const next = new Set(prev);
-                              if (next.has(a.item_id)) next.delete(a.item_id);
-                              else next.add(a.item_id);
-                              return next;
-                            });
-                          }}
-                        />
-                      ))}
-                    </div>
+                    <AddonOptionList
+                      addons={addons}
+                      selectedIds={selectedAddons}
+                      quantities={addonQuantities}
+                      onQuantity={setAddonQuantity}
+                    />
                     {!staffAssist && addons.some((a) => selectedAddons.has(a.item_id)) ? (
                       <AddonReviewNotice chargedAfterReview={!resumeFinish} />
                     ) : null}

@@ -20,7 +20,12 @@ vi.mock("@/lib/supabase/server", () => ({
       let payload: Record<string, unknown> = {};
       const run = () => {
         if (table === "items") {
-          return [{ id: 1, category: "cover", name: "Cover" }, { id: 2, category: "case", name: "Case" }];
+          return [
+            { id: 1, category: "cover", name: "Cover" },
+            { id: 2, category: "case", name: "Case" },
+            { id: 3, category: "bolster_case", name: "Camel" },
+            { id: 4, category: "filling", name: "6D" },
+          ];
         }
         if (table !== "mp_config_responses") return [];
         if (op === "insert") {
@@ -263,6 +268,15 @@ describe("POST /api/results/hold — Paired build", () => {
     expect((await post({ productType: "bolster", suggestedLength: "short" })).status).toBe(400);
     expect((await post({ deferred: true })).status).toBe(400);
     expect((await post({ pairedBolster: { ...pairedBolster, responseId: ID } })).status).toBe(400);
+    expect(h.createHoldCheckout).not.toHaveBeenCalled();
+  });
+
+  it("refuses a guest a spare bolster case or filling among the Mbolster's add-ons", async () => {
+    for (const item_id of [3, 4]) {
+      const res = await post({ pairedBolster: { ...pairedBolster, addonLines: [{ item_id, quantity: 2 }] } });
+      expect(res.status).toBe(400);
+      expect((await res.json()).error).toBe(`Invalid Mbolster add-on item ${item_id}`);
+    }
     expect(h.createHoldCheckout).not.toHaveBeenCalled();
   });
 });

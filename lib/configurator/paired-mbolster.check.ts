@@ -52,6 +52,12 @@ const answered: PairedHandoff = { ...handoff, choice: { bolster, summary } };
 assert.deepEqual(parsePairedHandoff(JSON.parse(JSON.stringify(handoff))), handoff, "round-trips");
 assert.deepEqual(parsePairedHandoff(JSON.parse(JSON.stringify(answered))), answered, "an answered step 2 round-trips");
 assert.deepEqual(
+  parsePairedHandoff({ ...handoff, bolster: { addonIds: [7], addonQuantities: { 7: 3, x: 2, 8: "4" } } })?.bolster
+    ?.addonQuantities,
+  { 7: 3 },
+  "a spare on the Mbolster step keeps its quantity through the handoff, and nothing that is not a quantity",
+);
+assert.deepEqual(
   parsePairedHandoff({ ...handoff, choice: { bolster: null } })?.choice,
   { bolster: null },
   "Skip round-trips",

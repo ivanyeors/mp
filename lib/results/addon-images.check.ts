@@ -28,6 +28,7 @@ assert.match(route, /image_url/, "addons API must serve image_url");
 
 const cards = read("components", "configurator", "addon-cards.tsx");
 assert.match(cards, /addon\.image_url &&/, "option card must fall back to text-only when no image");
+assert.match(cards, /<AddonOptionButton/, "the option list must render add-on option cards");
 assert.match(cards, /flex-col items-center gap-2 lg:flex-row/, "selected previews must stack on mobile, row on desktop");
 
 for (const client of [
@@ -36,7 +37,7 @@ for (const client of [
 ] as const) {
   const src = read(...client);
   assert.match(src, /<SelectedAddonPreviews addons=\{addons\} selectedIds=\{selectedAddons\} \/>/, `${client.at(-1)} must render selected previews on the left`);
-  assert.match(src, /<AddonOptionButton/, `${client.at(-1)} must render add-on option cards`);
+  assert.match(src, /<AddonOptionList/, `${client.at(-1)} must render add-on option cards`);
 }
 
 assert.match(read("app", "[lang]", "mp-basic", "page.tsx"), /mp-config\/page/);

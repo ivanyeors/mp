@@ -97,7 +97,7 @@ import {
 } from "@/lib/checkout-code/shared";
 import { ConfigImageUpload } from "@/components/configurator/config-image-upload";
 import {
-  AddonOptionButton,
+  AddonOptionList,
   AddonReviewNotice,
   SelectedAddonPreviews,
   type AddonOption,
@@ -112,7 +112,13 @@ import {
   BuyFlowSummary,
   BuyFlowSummaryRow,
 } from "@/components/configurator/buy-flow";
-import { keepOfferedAddons } from "@/lib/results/addons";
+import {
+  addonLinesOf,
+  addonNameWithQuantity,
+  addonQuantityOf,
+  addonsTotal,
+  keepOfferedAddons,
+} from "@/lib/results/addons";
 import {
   holdCtaLabel,
   isPreOrder,
@@ -373,7 +379,18 @@ export function MbolsterConfigClient({
   const [shopLoading, setShopLoading] = React.useState(false);
   const [selectedCase, setSelectedCase] = React.useState<number | null>(null);
   const [selectedAddons, setSelectedAddons] = React.useState<Set<number>>(new Set());
+  const [addonQuantities, setAddonQuantities] = React.useState<Record<number, number>>({});
   const [addons, setAddons] = React.useState<AddonOption[]>([]);
+
+  const setAddonQuantity = React.useCallback((itemId: number, quantity: number) => {
+    setSelectedAddons((prev) => {
+      const next = new Set(prev);
+      if (quantity > 0) next.add(itemId);
+      else next.delete(itemId);
+      return next;
+    });
+    setAddonQuantities((prev) => ({ ...prev, [itemId]: Math.max(1, quantity) }));
+  }, []);
   const [holdEmail, setHoldEmail] = React.useState("");
   const [holdPhone, setHoldPhone] = React.useState("");
   const [discoverySource, setDiscoverySource] = React.useState("");
@@ -568,13 +585,10 @@ export function MbolsterConfigClient({
     !partnerAssisted && revealNow && previewMixMode(recommendedTemplate?.placements) === "xray";
   const xrayVisible = staffAssist || guestXray;
 
-  const addonTotal = React.useMemo(() => {
-    let sum = 0;
-    for (const a of addons) {
-      if (selectedAddons.has(a.item_id)) sum += a.msrp;
-    }
-    return sum;
-  }, [addons, selectedAddons]);
+  const addonTotal = React.useMemo(
+    () => addonsTotal(addons, selectedAddons, addonQuantities),
+    [addons, selectedAddons, addonQuantities],
+  );
 
   const serviceLines = React.useMemo<ServiceLine[] | null>(() => {
     try {
@@ -606,6 +620,7 @@ export function MbolsterConfigClient({
       setHeightDraft(displayHeight(heightUnit, heightCm));
       if (handoff.bolster?.caseId != null) setSelectedCase(handoff.bolster.caseId);
       if (handoff.bolster?.addonIds) setSelectedAddons(new Set(handoff.bolster.addonIds));
+      if (handoff.bolster?.addonQuantities) setAddonQuantities(handoff.bolster.addonQuantities);
       return;
     }
     const holdCancelled = isHoldCancelledQuery(window.location.search);
@@ -665,6 +680,7 @@ export function MbolsterConfigClient({
         const sel = draft.selections;
         setSelectedCase(sel.selectedCase);
         setSelectedAddons(new Set(sel.selectedAddons));
+        setAddonQuantities(sel.addonQuantities ?? {});
         setSelectedShippingId(sel.selectedShippingId);
         if (sel.holdEmail) setHoldEmail(sel.holdEmail);
         if (sel.holdPhone) setHoldPhone(sel.holdPhone);
@@ -715,6 +731,7 @@ export function MbolsterConfigClient({
       heightCm: state.heightCm,
       caseId: selectedCase,
       addonIds: [...selectedAddons],
+      addonQuantities,
       ...(assist ? { assist } : {}),
     };
   }, [
@@ -727,6 +744,7 @@ export function MbolsterConfigClient({
     state.heightCm,
     selectedCase,
     selectedAddons,
+    addonQuantities,
   ]);
 
   React.useEffect(() => {
@@ -751,6 +769,7 @@ export function MbolsterConfigClient({
           selectedCover: null,
           selectedCase,
           selectedAddons: [...selectedAddons],
+          addonQuantities,
           selectedShippingId,
           holdEmail,
           holdPhone,
@@ -768,6 +787,7 @@ export function MbolsterConfigClient({
     state.sleepPosition,
     selectedCase,
     selectedAddons,
+    addonQuantities,
     selectedShippingId,
     holdEmail,
     holdPhone,
@@ -962,6 +982,7 @@ export function MbolsterConfigClient({
     setShopRecommendation(null);
     setSelectedCase(null);
     setSelectedAddons(new Set());
+    setAddonQuantities({});
     setAddons([]);
     try {
       window.localStorage.removeItem(STORAGE_KEY);
@@ -1184,7 +1205,9 @@ export function MbolsterConfigClient({
       }
       if (staffAssist && !confirmSaveWithBolsterFit(assistBolsterFit, "Hold")) return;
       const caseName = shopRecommendation?.components.cases.find((c) => c.item_id === selectedCase)?.name;
-      const addonNames = addons.filter((a) => selectedAddons.has(a.item_id)).map((a) => a.name);
+      const addonNames = addons
+        .filter((a) => selectedAddons.has(a.item_id))
+        .map((a) => addonNameWithQuantity(a.name, addonQuantityOf(addonQuantities, a.item_id)));
       choice = {
         bolster: {
           responseId: paired.companionId,
@@ -1194,7 +1217,7 @@ export function MbolsterConfigClient({
             sleep_position: state.sleepPosition ?? paired.sleepPosition,
           },
           preferenceLines: [{ item_id: selectedCase!, quantity: 1, category: "case" }],
-          addonLines: [...selectedAddons].map((item_id) => ({ item_id, quantity: 1 })),
+          addonLines: addonLinesOf(selectedAddons, addonQuantities),
           ...(shopRecommendation?.recommendation_record
             ? { recommendationRecord: shopRecommendation.recommendation_record as Record<string, unknown> }
             : {}),
@@ -1287,7 +1310,7 @@ export function MbolsterConfigClient({
       preferenceLines: [
         { item_id: selectedCase!, quantity: 1, category: "case" },
       ],
-      addonLines: [...selectedAddons].map((item_id) => ({ item_id, quantity: 1 })),
+      addonLines: addonLinesOf(selectedAddons, addonQuantities),
       ...(staffAssist && assistPlacements.length > 0
         ? {
             assistFilling: {
@@ -1371,6 +1394,7 @@ export function MbolsterConfigClient({
     holdAddress,
     selectedShippingId,
     selectedAddons,
+    addonQuantities,
     heightNum,
     state.sleepPosition,
     holdFields,
@@ -1825,23 +1849,12 @@ export function MbolsterConfigClient({
 
               {addons.length > 0 && !partnerAssisted && (
                 <BuyFlowSection id="addons" lead="Add-ons." rest="Optional extras for your Mbolster.">
-                  <div className="space-y-2">
-                    {addons.map((a) => (
-                      <AddonOptionButton
-                        key={a.item_id}
-                        addon={a}
-                        selected={selectedAddons.has(a.item_id)}
-                        onToggle={() => {
-                          setSelectedAddons((prev) => {
-                            const next = new Set(prev);
-                            if (next.has(a.item_id)) next.delete(a.item_id);
-                            else next.add(a.item_id);
-                            return next;
-                          });
-                        }}
-                      />
-                    ))}
-                  </div>
+                  <AddonOptionList
+                    addons={addons}
+                    selectedIds={selectedAddons}
+                    quantities={addonQuantities}
+                    onQuantity={setAddonQuantity}
+                  />
                   {!staffAssist && addons.some((a) => selectedAddons.has(a.item_id)) ? (
                     <AddonReviewNotice chargedAfterReview />
                   ) : null}
@@ -1946,7 +1959,11 @@ export function MbolsterConfigClient({
                     {paired
                       ? null
                       : chosenAddons.map((a) => (
-                          <BuyFlowSummaryRow key={a.item_id} label={a.name} value={money(a.msrp)} />
+                          <BuyFlowSummaryRow
+                            key={a.item_id}
+                            label={addonNameWithQuantity(a.name, addonQuantityOf(addonQuantities, a.item_id))}
+                            value={money(a.msrp * addonQuantityOf(addonQuantities, a.item_id))}
+                          />
                         ))}
                     {paired
                       ? null
