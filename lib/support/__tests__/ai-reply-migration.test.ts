@@ -22,12 +22,18 @@ describe("insert_ai_reply, the one way an AI reply is stored (read from the migr
   });
 
   it("refuses unless the chat is the AI's, open, waiting for this answer, holds no Team reply and is under 200 messages", () => {
-    expect(refusal).toContain("not found");
+    expect(refusal).toContain("not found or p_answers is null");
     expect(refusal).toContain("or v_chat.handler <> 'ai'");
     expect(refusal).toContain("or v_chat.status <> 'open'");
     expect(refusal).toContain("or v_chat.ai_pending_message_id is distinct from p_answers");
     expect(refusal).toContain("or exists (select 1 from support_chat_messages where chat_id = p_chat_id and sender = 'staff')");
     expect(refusal).toContain("or (select count(*) from support_chat_messages where chat_id = p_chat_id) >= 200 then return null;");
+  });
+
+  it("replaces the seven-argument version, so no older overload stays callable", () => {
+    const drop = sql.indexOf("drop function if exists public.insert_ai_reply(uuid, bigint, text, text, text, int, int);");
+    expect(drop).toBeGreaterThanOrEqual(0);
+    expect(drop).toBeLessThan(sql.indexOf("create or replace function public.insert_ai_reply("));
   });
 
   it("is server-only", () => {

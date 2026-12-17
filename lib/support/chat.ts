@@ -381,7 +381,8 @@ export async function handOffChat(
       ai_pending_at: null,
     })
     .eq("id", chatId)
-    .eq("handler", "ai");
+    .eq("handler", "ai")
+    .eq("status", "open");
   if (opts.ifPending !== undefined) update = update.eq("ai_pending_message_id", opts.ifPending);
   const { data, error } = await update.select("id");
   if (error) throw new Error(`support chat handoff failed: ${error.message}`);

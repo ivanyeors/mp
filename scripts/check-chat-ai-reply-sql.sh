@@ -4,7 +4,8 @@
 # Applies every migration to a throwaway local Postgres holding Supabase's
 # stand-ins (supabase/tests/supabase-stand-in.sql), with Supabase's default
 # grant of every new table to anon, authenticated and service_role, runs that
-# migration a second time (it must be idempotent), then
+# migration a second time (it must be idempotent) over a stand-in for the
+# older seven-argument insert_ai_reply (which it must drop), then
 # supabase/tests/chat-ai-replies/assert-06-ai-reply.sql, which opens two more
 # sessions through dblink for the lock race.
 #
@@ -38,7 +39,8 @@ for m in $(ls supabase/migrations/*.sql | sort); do
   "${PSQL[@]}" -1 -f "$m" >/dev/null || { echo "FAIL: $m"; exit 1; }
   n=$((n + 1))
 done
-"${PSQL[@]}" -1 -f "$TARGET" >/dev/null || { echo "FAIL: $TARGET (second run)"; exit 1; }
+"${PSQL[@]}" -c "create function public.insert_ai_reply(uuid, bigint, text, text, text, int, int) returns bigint language sql as 'select 1::bigint'; grant execute on function public.insert_ai_reply(uuid, bigint, text, text, text, int, int) to anon" >/dev/null
+"${PSQL[@]}" -1 -f "$TARGET" >/dev/null || { echo "FAIL: $TARGET (second run, over the seven-argument version)"; exit 1; }
 "${PSQL[@]}" -t -A -v conn="host=$DIR port=$PORT user=postgres dbname=postgres" -f supabase/tests/chat-ai-replies/assert-06-ai-reply.sql \
   | grep -v '^$' | grep -vx 'OK' | tail -1 || { echo "FAIL: assert-06-ai-reply.sql"; exit 1; }
 echo "chat ai reply sql ok ($n migrations; $TARGET twice)"

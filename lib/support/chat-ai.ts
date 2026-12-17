@@ -190,8 +190,8 @@ type Job = { chatId: string; messageId: number | string; deps: ReplyDeps; starte
 const freshNow = (deps: ReplyDeps) => deps.now?.() ?? new Date();
 
 async function handOff(job: Job, reason: HandoffReason, detail: string | null): Promise<ReplyOutcome> {
-  await handOffChat(job.chatId, reason, { detail, now: freshNow(job.deps) });
-  return { kind: "handed_off", reason, detail };
+  const moved = await handOffChat(job.chatId, reason, { detail, now: freshNow(job.deps) });
+  return moved ? { kind: "handed_off", reason, detail } : { kind: "discarded" };
 }
 
 async function handOffOwnFailure(job: Job, detail: string): Promise<ReplyOutcome> {

@@ -600,6 +600,25 @@ describe("never silent", () => {
 });
 
 describe("an ended chat", () => {
+  it("gets no Handoff reason when it ends between the job's read and its ceiling Handoff", async () => {
+    const { c, messageId } = await aiChat();
+    h.rate.mockImplementation(async () => {
+      Object.assign(row(c.id), { status: "ended", ended_at: T0.toISOString() });
+      return true;
+    });
+    const { fake, run } = reply(c.id, messageId, [{ text: "Hi" }]);
+    await expect(run).resolves.toEqual({ kind: "discarded" });
+    expect(fake.calls).toHaveLength(0);
+    expect(row(c.id)).toMatchObject({ status: "ended", handler: "ai", handoff_reason: null, handed_off_at: null });
+  });
+
+  it("gets no switched_off reason when it ends before the off switch's Handoff", async () => {
+    const { c } = await aiChat();
+    Object.assign(row(c.id), { status: "ended", ended_at: T0.toISOString() });
+    await expect(chat.handOffChat(c.id, "switched_off", { now: T0 })).resolves.toBe(false);
+    expect(row(c.id)).toMatchObject({ handler: "ai", handoff_reason: null });
+  });
+
   it("drops its pending reply when it ends", async () => {
     const { c, messageId } = await aiChat();
     expect(row(c.id).ai_pending_message_id).toBe(messageId);

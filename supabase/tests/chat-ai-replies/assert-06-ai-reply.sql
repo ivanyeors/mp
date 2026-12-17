@@ -29,6 +29,8 @@ begin
     select 1 from information_schema.routine_privileges
      where routine_schema = 'public' and routine_name = 'insert_ai_reply' and grantee = 'PUBLIC'),
     'nothing granted to PUBLIC';
+  assert (select count(*) from pg_proc where proname = 'insert_ai_reply' and pronamespace = 'public'::regnamespace) = 1,
+    'insert_ai_reply has one overload, the nine-argument one';
   assert has_function_privilege('service_role', 'public.insert_ai_reply(uuid, bigint, text, text, text, int, int, text, text)', 'execute'),
     'service_role can call insert_ai_reply';
   assert exists (select 1 from pg_indexes where indexname = 'support_chat_messages_ai_created_idx'
@@ -62,6 +64,8 @@ select pg_temp.new_chat('handed', 'ai');
 select pg_temp.new_chat('staffed', 'ai');
 select pg_temp.new_chat('health', 'ai');
 select pg_temp.new_chat('health_team', 'team');
+select pg_temp.new_chat('unpaired', 'ai');
+update support_chats set ai_pending_message_id = null, ai_pending_at = null where id = (select chat from t where name = 'unpaired');
 
 -- 'staffed': a Team reply was stored but its Handoff write failed, so the
 -- chat is still the AI's and still waiting for this answer.
@@ -94,8 +98,11 @@ update support_chats
 set local role service_role;
 create temp table r as
 select name,
-       insert_ai_reply(chat, msg, 'A reply.', 'general', 'claude-opus-5-5', 1200, 80) as id
-  from t where name not like 'health%';
+       insert_ai_reply(chat, msg, 'A reply.', 'general', 'claude-opus-5-5', 1200, 80, null::text, null::text) as id
+  from t where name not like 'health%' and name <> 'unpaired';
+insert into r
+select name, insert_ai_reply(chat, null, 'A reply.', 'general', 'claude-opus-5-5', 1, 1, null::text, null::text)
+  from t where name = 'unpaired';
 insert into r
 select name, insert_ai_reply(chat, msg, 'Fixed health reply.', 'fixed:health', null, null, null, 'health_question', 'claims')
   from t where name like 'health%';
@@ -114,6 +121,7 @@ begin
   assert (select id from r where name = 'newer') is null, 'no reply for an answer a newer message replaced';
   assert (select id from r where name = 'full') is null, 'no reply at 200 messages';
 
+  assert (select id from r where name = 'unpaired') is null, 'a null answer refuses, even on a chat with no pending pair';
   assert (select id from r where name = 'health') is not null, 'the health Fixed reply is stored';
   assert (select handler = 'team' and handoff_reason = 'health_question' and handoff_detail = 'claims'
                  and ai_pending_message_id is null
@@ -256,7 +264,7 @@ select dblink_exec('handoff', format(
 
 select dblink_exec('job', 'set role service_role');
 select dblink_send_query('job', format(
-  'select insert_ai_reply(%L::uuid, %s, %L, %L, %L, 1, 1)',
+  'select insert_ai_reply(%L::uuid, %s, %L, %L, %L, 1, 1, null::text, null::text)',
   (select chat from race), (select msg from race), 'Late reply', 'general', 'claude-opus-5-5'));
 select pg_sleep(0.5);
 

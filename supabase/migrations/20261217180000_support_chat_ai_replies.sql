@@ -121,6 +121,8 @@ create trigger support_chat_messages_mark_ai_pending
   when (new.sender = 'customer')
   execute function public.support_chat_mark_ai_pending();
 
+drop function if exists public.insert_ai_reply(uuid, bigint, text, text, text, int, int);
+
 create or replace function public.insert_ai_reply(
   p_chat_id uuid,
   p_answers bigint,
@@ -142,6 +144,7 @@ declare
 begin
   select * into v_chat from support_chats where id = p_chat_id for update;
   if not found
+     or p_answers is null
      or v_chat.handler <> 'ai'
      or v_chat.status <> 'open'
      or v_chat.ai_pending_message_id is distinct from p_answers
