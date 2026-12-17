@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextResponse } from "next/server";
+import { resetRateLimits } from "@/lib/rate-limit";
 
 const h = vi.hoisted(() => ({
   rows: new Map<string, Record<string, unknown>>(),
@@ -9,7 +10,7 @@ const h = vi.hoisted(() => ({
   sendEmail: vi.fn(),
   total: 200,
   fetch: vi.fn(),
-  adminCtx: null as null | { userId: string; email: string; memberId: string },
+  adminCtx: null as null | { userId: string; email: string; memberId: string; permissions: Set<string> },
   workingAs: null as null | { id: string; name: string },
 }));
 
@@ -185,6 +186,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   h.rows.clear();
   h.adminCtx = null;
+  resetRateLimits();
   h.workingAs = null;
   h.getAuthUser.mockResolvedValue(null);
   h.requireAnyAdmin.mockResolvedValue(NextResponse.json({ error: "Unauthorized" }, { status: 401 }));
@@ -232,7 +234,7 @@ describe("POST /api/results/hold — who measured, and the fee it decides", () =
   });
 
   it("stamps a brand-new row with the Staff profile working this device", async () => {
-    h.adminCtx = { userId: "u1", email: "staff@x.test", memberId: "m1" };
+    h.adminCtx = { userId: "u1", email: "staff@x.test", memberId: "m1", permissions: new Set(["results"]) };
     h.workingAs = { id: STAFF, name: "Wei" };
     const res = await post({ token: undefined });
     expect(res.status).toBe(200);
@@ -260,8 +262,18 @@ describe("POST /api/results/hold — who measured, and the fee it decides", () =
     expect(h.rows.size).toBe(0);
   });
 
+  it("refuses spare add-ons from an admin member without the results permission", async () => {
+    h.adminCtx = { userId: "u2", email: "viewer@x.test", memberId: "m2", permissions: new Set() };
+    for (const item_id of [3, 4]) {
+      const res = await post({ token: undefined, addonLines: [{ item_id, quantity: 2 }] });
+      expect(res.status).toBe(400);
+      expect((await res.json()).error).toBe(`Invalid add-on item ${item_id}`);
+    }
+    expect(h.rows.size).toBe(0);
+  });
+
   it("lets Staff add spare fillings and pillow cases as add-ons, with their quantities", async () => {
-    h.adminCtx = { userId: "u1", email: "staff@x.test", memberId: "m1" };
+    h.adminCtx = { userId: "u1", email: "staff@x.test", memberId: "m1", permissions: new Set(["results"]) };
     h.workingAs = { id: STAFF, name: "Wei" };
     const addonLines = [
       { item_id: 3, quantity: 2 },

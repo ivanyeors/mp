@@ -13,7 +13,7 @@ const h = vi.hoisted(() => ({
   total: 200,
   fetch: vi.fn(),
   customerForCustomisation: vi.fn(),
-  adminCtx: null as { memberId: string } | null,
+  adminCtx: null as { memberId: string; permissions: Set<string> } | null,
   loseRace: false,
 }));
 
@@ -217,7 +217,7 @@ beforeEach(() => {
 });
 
 const staffSignedIn = () => {
-  h.adminCtx = { memberId: "m-1" };
+  h.adminCtx = { memberId: "m-1", permissions: new Set(["results"]) };
   h.getAuthUser.mockResolvedValue({ id: "staff-user", email: "staff@mpillow.test" });
 };
 const held = () => h.rows.get(ID)!;

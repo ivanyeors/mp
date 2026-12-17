@@ -74,6 +74,7 @@ import {
   preOrderFlagForResult,
 } from "@/lib/configurator/pre-order-persist";
 import { getAdminContext, requireAdmin } from "@/lib/auth/admin";
+import { hasPermission } from "@/lib/auth/permissions";
 import { getPublicOrigin } from "@/lib/site-url";
 import { isAwaitingCard, savedWithoutCard } from "@/lib/results/awaiting-card";
 import { MIN_CHARGE } from "@/lib/staff-orders/shared";
@@ -577,7 +578,8 @@ export async function submitResult(
       );
     }
   }
-  const staffSells = (await getAdminContext()) !== null;
+  const sellerCtx = await getAdminContext();
+  const staffSells = sellerCtx !== null && hasPermission(sellerCtx, "results");
   for (const line of input.addonLines) {
     const item = itemById.get(line.item_id);
     const cat = String(item?.category ?? "");
