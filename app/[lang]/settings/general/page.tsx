@@ -2,7 +2,7 @@ import { DEFAULT_LOCALE, isSupportedLocale, type Locale } from "@/lib/i18n/local
 import { requireAdminPage } from "@/lib/auth/admin";
 import { readApiConfigs, toClientApiConfig } from "@/lib/settings/api-configs";
 import { claudeCredentialSource } from "@/lib/ai/claude";
-import { readAiWritingSettings } from "@/lib/ai/settings";
+import { readAiWritingSettings, readChatAiSettings } from "@/lib/ai/settings";
 import { readAiUsageThisMonth } from "@/lib/ai/usage";
 import { supabaseAdmin } from "@/lib/supabase/server";
 import GeneralSettingsPage from "./general-client";
@@ -18,7 +18,7 @@ export default async function GeneralSettingsRoute({
   const locale: Locale = isSupportedLocale(lang) ? lang : DEFAULT_LOCALE;
   await requireAdminPage("api-configs", locale);
 
-  const [configs, claudeCredentials, aiWritingRead, aiUsage] = await Promise.all([
+  const [configs, claudeCredentials, aiWritingRead, aiUsage, chatAiRead] = await Promise.all([
     readApiConfigs()
       .then((rows) => rows.map(toClientApiConfig))
       .catch(() => null),
@@ -30,12 +30,14 @@ export default async function GeneralSettingsRoute({
         console.error("[ai-writing] usage read failed:", err instanceof Error ? err.message : err);
         return null;
       }),
+    readChatAiSettings(),
   ]);
   return (
     <GeneralSettingsPage
       initialData={configs ?? undefined}
       claudeCredentials={claudeCredentials}
       aiWriting={aiWritingRead.ok ? { settings: aiWritingRead.settings, usage: aiUsage } : { error: aiWritingRead.error }}
+      chatAi={chatAiRead.ok ? { settings: chatAiRead.settings } : { error: chatAiRead.error }}
     />
   );
 }

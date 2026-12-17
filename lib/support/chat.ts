@@ -3,7 +3,10 @@ import { supabaseAdmin } from "@/lib/supabase/server";
 import { escapeLikePattern } from "@/lib/supabase/like-pattern";
 import { sendChatTranscript, type TranscriptReason } from "@/lib/email/support-chat";
 import { replyInGroup, sendGroupMessage } from "@/lib/telegram/bot-api";
+import { claudeConfigured } from "@/lib/ai/claude";
+import { readChatAiSettings } from "@/lib/ai/settings";
 import { chatRef, renderChatEndedNote, renderChatFollowUp, renderChatRootNotice } from "./chat-notices";
+import { RECENT_TEAM_CHAT_DAYS, chatHandlerAtStart } from "./chat-ai-rollout";
 
 export const CHAT_MESSAGE_MAX_CHARS = 2000;
 export const STAFF_MESSAGE_MAX_CHARS = 4000;
@@ -214,6 +217,31 @@ function clean(value: string | null | undefined, max: number): string | null {
   return v ? v.slice(0, max) : null;
 }
 
+async function hadRecentTeamChat(email: string, now: string): Promise<boolean> {
+  const since = new Date(Date.parse(now) - RECENT_TEAM_CHAT_DAYS * 86_400_000).toISOString();
+  const { data, error } = await supabaseAdmin()
+    .from("support_chats")
+    .select("id")
+    .ilike("email", escapeLikePattern(email))
+    .eq("handler", "team")
+    .gte("last_message_at", since)
+    .limit(1);
+  if (error) throw new Error(error.message);
+  return (data ?? []).length > 0;
+}
+
+async function handlerAtStart(chatId: string, email: string, now: string): Promise<ChatHandler> {
+  const read = await readChatAiSettings();
+  if (!read.ok || !read.settings.enabled) return "team";
+  try {
+    const [configured, recentTeamChat] = await Promise.all([claudeConfigured(), hadRecentTeamChat(email, now)]);
+    return chatHandlerAtStart(read.settings, { chatId, email, claudeConfigured: configured, recentTeamChat });
+  } catch (e) {
+    console.error("[support/chat] deciding the handler failed:", e instanceof Error ? e.message : e);
+    return "team";
+  }
+}
+
 export async function startChat(
   input: { body: string; name?: string | null; now?: Date } & (
     | { customer: ChatCustomer; verifiedEmail?: undefined }
@@ -226,11 +254,13 @@ export async function startChat(
   const customer = input.customer ?? null;
   const email = customer?.email ?? clean(input.verifiedEmail, 320);
   if (!email) throw new Error("a support chat needs a verified email");
+  const id = randomUUID();
+  const handler = await handlerAtStart(id, email, now);
 
   const { data, error } = await supabaseAdmin()
     .from("support_chats")
     .insert({
-      id: randomUUID(),
+      id,
       token_hash: tokenHash,
       customer_id: customer?.customerId ?? null,
       auth_user_id: customer?.authUserId ?? null,
@@ -246,6 +276,7 @@ export async function startChat(
       ended_at: null,
       transcript_emailed_at: null,
       transcript_message_count: 0,
+      handler,
     })
     .select(CHAT_COLUMNS)
     .single();
