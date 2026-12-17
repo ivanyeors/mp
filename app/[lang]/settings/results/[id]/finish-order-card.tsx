@@ -9,7 +9,7 @@ type FinishOutcome = "created" | "linked" | "released" | "already_finished";
 
 const OUTCOME_TOAST: Record<FinishOutcome, string> = {
   created: "Order made from the payment already taken.",
-  linked: "Linked to the Order the payment already made.",
+  linked: "Finished the Order the payment had already made.",
   released: "Nothing was taken. The Result is back with the customer to accept.",
   already_finished: "This Order was already finished.",
 };
@@ -25,9 +25,14 @@ export function FinishOrderCard({ resultId, onFinished }: { resultId: string; on
         headers: { "Content-Type": "application/json" },
         body: "{}",
       });
-      const payload = (await res.json().catch(() => null)) as { outcome?: FinishOutcome; error?: string } | null;
+      const payload = (await res.json().catch(() => null)) as {
+        outcome?: FinishOutcome;
+        error?: string;
+        unverified?: string[];
+      } | null;
       if (!res.ok || !payload?.outcome) throw new Error(payload?.error ?? "Couldn't finish this Order.");
       toast.success(OUTCOME_TOAST[payload.outcome]);
+      if (payload.unverified?.length) toast.warning(`Check on the Order: ${payload.unverified.join("; ")}.`);
       await onFinished();
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Couldn't finish this Order.");
@@ -42,7 +47,7 @@ export function FinishOrderCard({ resultId, onFinished }: { resultId: string; on
         <div className="text-sm font-medium">Accept interrupted</div>
         <p className="text-sm text-muted-foreground">
           The customer accepted, but the Order was not finished. Finish this Order checks Stripe. If the payment
-          was taken, it makes the Order, or links the one already made. If nothing was
+          was taken, it makes the Order, or finishes the one already made. If nothing was
           taken, the Result goes back to the customer to accept. It never charges the card again.
         </p>
       </div>

@@ -76,15 +76,18 @@ to know:
 The tabs exposed Results that took the customer's money and never reached *Done*: Accept captured
 the hold and then failed before the Order, or made the Order and failed before linking it.
 
-5. **After a capture, a Result is never handed back to the customer.** A failure after the capture
-   (or after Accept finds the hold already captured) leaves the Result `accepted`, with no Order:
+5. **After a capture, a Result is never handed back to the customer.** A failure once money may
+   have been taken (the hold captured or found captured, a Balance payment paid, or a capture whose
+   outcome Stripe cannot confirm) leaves the Result `accepted`, with no finished Order:
    *To do*, "Accept interrupted". It is not returned to *Waiting on customer*, reminded, expired or
    sent the unpaid expiry email. The `results-sla` job reads the hold before expiring an `assigned`
    Result and moves one whose hold was captured to `accepted` instead. A failure before the capture
    hands the Result back as before.
 6. **Staff finish it with *Finish this Order*** on the Result page (Results permission). It reads
    the payment and never captures. Nothing taken: the Result goes back to *Waiting on customer*.
-   An Order already carries the payment: the Result is linked to it. Otherwise the Order is made by
+   A Balance payment taken while the hold was not captured: refused, for Staff to capture the hold
+   in Stripe or refund. An Order already carries the payment: Finish completes whatever Accept
+   left undone and links the Result. Otherwise the Order is made by
    the same code as Accept, once, however many times it is pressed. The finished Result is *Done*
    and its Order is under *Custom builds*. The job does not finish Orders by itself, so none is
    made with nobody watching.

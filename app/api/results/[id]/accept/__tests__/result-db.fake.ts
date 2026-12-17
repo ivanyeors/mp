@@ -6,6 +6,8 @@ export type ResultDbState = {
   failCustomers: boolean;
   failSleepers: boolean;
   failInsert: Set<string>;
+  failUpdate?: ((table: string, patch: Row) => string | null) | null;
+  onInsert?: ((table: string) => void) | null;
   atSleeperWrite: null | { stockRows: number; resultOrderId: unknown };
 };
 
@@ -35,6 +37,11 @@ export function fakeFrom(h: ResultDbState) {
         if (h.failSleepers) throw new Error("connection reset");
       }
       if (op === "insert" && h.failInsert.has(table)) throw new InsertRefused(`${table} insert refused`);
+      if (op === "update" && !Array.isArray(patch)) {
+        const refused = h.failUpdate?.(table, patch);
+        if (refused) throw new InsertRefused(refused);
+      }
+      if (op === "insert") h.onInsert?.(table);
       const rows = (h.db[table] ??= []);
       if (op !== "select") h.writes.push({ table, op });
       if (op === "upsert") {

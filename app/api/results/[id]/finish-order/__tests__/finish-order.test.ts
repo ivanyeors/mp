@@ -10,6 +10,11 @@ const h = vi.hoisted(() => ({
   failCustomers: false,
   failSleepers: false,
   failInsert: new Set<string>(),
+  failUpdate: null as null | ((table: string, patch: Row) => string | null),
+  onInsert: null as null | ((table: string) => void),
+  dieAtVisit: false,
+  dieAtStock: false,
+  autoLabel: vi.fn(),
   atSleeperWrite: null as null | { stockRows: number; resultOrderId: unknown },
   intents: {} as Record<string, { status: string; amount_received?: number }>,
   denied: false,
@@ -54,7 +59,37 @@ vi.mock("@/lib/results/assigned-build", async (importOriginal) => ({
 }));
 vi.mock("@/lib/commissions/ledger", () => ({ createHeldCommissionsForOrder: h.createHeldCommissionsForOrder }));
 vi.mock("@/lib/milestones/ledger", () => ({ applyMilestoneProgress: h.applyMilestoneProgress }));
-vi.mock("@/lib/ecommerce/money-ledger", () => ({ recordLedgerEntry: vi.fn(), rollupOrderMoney: vi.fn() }));
+vi.mock("@/lib/ecommerce/money-ledger", () => ({
+  recordLedgerEntry: async (_admin: unknown, orderId: string, entry: { stripeObjectId: string | null; amount: number }) => {
+    const rows = (h.db.order_payments ??= []);
+    if (rows.some((r) => r.stripe_object_id === entry.stripeObjectId)) return { recorded: false };
+    rows.push({ order_id: orderId, stripe_object_id: entry.stripeObjectId, amount: entry.amount });
+    return { recorded: true };
+  },
+  rollupOrderMoney: vi.fn(),
+}));
+vi.mock("@/lib/analytics/journey/identity", () => ({
+  recordPaidOrderVisit: async () => {
+    if (h.dieAtVisit) {
+      h.dieAtVisit = false;
+      throw new Error("process died");
+    }
+  },
+}));
+vi.mock("@/lib/shipping/schedule-labels", () => ({ scheduleAutoLabel: h.autoLabel }));
+vi.mock("@/lib/ecommerce/order-stock", async (orig) => {
+  const real = await orig<typeof import("@/lib/ecommerce/order-stock")>();
+  return {
+    ...real,
+    deductOrderStockOrFlag: async (...args: Parameters<typeof real.deductOrderStockOrFlag>) => {
+      if (h.dieAtStock) {
+        h.dieAtStock = false;
+        throw new Error("process died");
+      }
+      return real.deductOrderStockOrFlag(...args);
+    },
+  };
+});
 vi.mock("@/lib/email/partner", () => ({ sendReferralEarnedEmail: h.sendReferralEarnedEmail }));
 vi.mock("@/lib/ecommerce/discounts", () => ({ incrementCouponUsage: h.incrementCouponUsage }));
 
@@ -143,11 +178,21 @@ beforeEach(() => {
   h.failCustomers = false;
   h.failSleepers = false;
   h.failInsert = new Set();
+  h.failUpdate = null;
+  h.onInsert = null;
+  h.dieAtVisit = false;
+  h.dieAtStock = false;
   h.atSleeperWrite = null;
   h.denied = false;
   h.intents = { pi_hold: { status: "succeeded", amount_received: 11000 } };
   h.incrementCouponUsage.mockResolvedValue(true);
-  h.createHeldCommissionsForOrder.mockResolvedValue(true);
+  h.createHeldCommissionsForOrder.mockImplementation(async (_admin: unknown, input: { orderId: string; items: Array<{ id: string }> }) => {
+    const rows = (h.db.commissions ??= []);
+    for (const item of input.items) {
+      if (!rows.some((r) => r.order_item_id === item.id)) rows.push({ id: `c-${item.id}`, order_id: input.orderId, order_item_id: item.id });
+    }
+    return true;
+  });
   h.loadAssignedBuild.mockImplementation(async (_admin: unknown, r: Row) =>
     r.product_type === "bolster" ? bolsterBuild : pillowBuild,
   );
@@ -165,40 +210,177 @@ describe("Finish this Order: nothing was taken", () => {
   });
 });
 
-describe("Finish this Order: an Order already carries the payment", () => {
-  it("links the Result to that Order and creates nothing", async () => {
-    h.db.orders = [{ id: "order-early", order_number: "MP-1", payment_reference: "pi_hold", status: "confirmed" }];
-    h.db.order_items = [{ id: "oi-1", order_id: "order-early" }];
-    const res = await finish();
-    expect(res.status).toBe(200);
-    expect(await res.json()).toMatchObject({ outcome: "linked", orderId: "order-early" });
-    expect(row(ID)).toMatchObject({ status: "captured", order_id: "order-early", final_amount: 110 });
-    expect(count("orders")).toBe(1);
-    expect(count("order_items")).toBe(1);
+const acceptOnce = (id = ID) =>
+  ACCEPT(
+    new Request(`https://x.test/api/results/${id}/accept`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ token: TOKEN }),
+    }),
+    { params: Promise.resolve({ id }) },
+  );
+
+function assignedForAccept(extra: Row = {}) {
+  h.db.mp_config_responses = [resultRow({ status: "assigned", ...extra })];
+  h.intents = { pi_hold: { status: "requires_capture" } };
+  h.captureHold.mockImplementation(async () => {
+    h.intents.pi_hold = { status: "succeeded", amount_received: 11000 };
+  });
+}
+
+const sideEffectsOnce = () => {
+  expect(h.captureHold).toHaveBeenCalledOnce();
+  expect(count("orders")).toBe(1);
+  expect(count("order_items")).toBe(1);
+  expect(count("inventory_transactions")).toBe(2);
+  expect(count("order_payments")).toBe(1);
+  expect(count("commissions")).toBe(1);
+  expect(h.autoLabel).toHaveBeenCalledOnce();
+  expect(timeline().filter((t) => t.event_type === "order_created")).toHaveLength(1);
+  expect(row(ID)).toMatchObject({ status: "captured", order_id: "orders-1" });
+};
+
+describe("Finish this Order: an accept that died after its Order was made", () => {
+  it("dies right after the lines: Finish completes the Order, each side effect once, and flags the uncounted discount code", async () => {
+    assignedForAccept({ coupon_id: "coupon-10", coupon_code: "SAVE10" });
+    h.dieAtVisit = true;
+    await expect(acceptOnce()).rejects.toThrow("process died");
+    expect(row(ID)).toMatchObject({ status: "accepted", order_id: "orders-1" });
     expect(count("inventory_transactions")).toBe(0);
-    expect(h.createHeldCommissionsForOrder).not.toHaveBeenCalled();
-    expect(h.sendReferralEarnedEmail).not.toHaveBeenCalled();
+    expect(h.incrementCouponUsage).toHaveBeenCalledOnce();
+
+    const res = await finish();
+    expect(await res.json()).toMatchObject({ outcome: "linked", orderId: "orders-1" });
+    sideEffectsOnce();
+    expect(h.incrementCouponUsage).toHaveBeenCalledOnce();
+    expect(h.db.orders[0].needs_attention).toBe(true);
     expect(timeline()).toHaveLength(1);
-    expect(timeline()[0]).toMatchObject({ order_id: "order-early" });
     expect(String(timeline()[0].message)).toContain("staff@x.test");
-    expect(h.captureHold).not.toHaveBeenCalled();
+    expect(String(timeline()[0].message)).toContain("discount code");
+
+    const writes = h.writes.length;
+    expect(await (await finish()).json()).toMatchObject({ outcome: "already_finished" });
+    expect(h.writes.length).toBe(writes);
+    sideEffectsOnce();
   });
 
-  it("links the Order an interrupted accept had already put on the Result", async () => {
-    h.db.mp_config_responses = [resultRow({ order_id: "order-early" })];
-    h.db.orders = [{ id: "order-early", order_number: "MP-1", payment_reference: "pi_hold", status: "confirmed" }];
-    h.db.order_items = [{ id: "oi-1", order_id: "order-early" }];
-    expect(await (await finish()).json()).toMatchObject({ outcome: "linked", orderId: "order-early" });
-    expect(row(ID)).toMatchObject({ status: "captured", order_id: "order-early" });
-    expect(count("orders")).toBe(1);
+  it("dies right after the lines with no discount code: completed and not flagged", async () => {
+    assignedForAccept();
+    h.dieAtVisit = true;
+    await expect(acceptOnce()).rejects.toThrow("process died");
+    expect(await (await finish()).json()).toMatchObject({ outcome: "linked", unverified: [] });
+    sideEffectsOnce();
+    expect(h.db.orders[0].needs_attention ?? false).toBe(false);
   });
 
-  it("refuses to link an Order that has no lines, and changes nothing", async () => {
+  it("pressed twice at once after the accept died: one timeline line and stock taken once", async () => {
+    assignedForAccept();
+    h.dieAtVisit = true;
+    await expect(acceptOnce()).rejects.toThrow("process died");
+    const out = await Promise.all([finish(), finish()]);
+    expect(out.map((r) => r.status).sort()).toEqual([200, 409]);
+    sideEffectsOnce();
+    expect(timeline()).toHaveLength(1);
+  });
+
+  it("dies at the stock step: the commission and payment row it already wrote are not written again", async () => {
+    assignedForAccept();
+    h.dieAtStock = true;
+    await expect(acceptOnce()).rejects.toThrow("process died");
+    expect(count("commissions")).toBe(1);
+    expect(count("order_payments")).toBe(1);
+    expect(await (await finish()).json()).toMatchObject({ outcome: "linked" });
+    sideEffectsOnce();
+    expect(h.createHeldCommissionsForOrder).toHaveBeenCalledOnce();
+  });
+
+  it("fails linking the Result after everything else: Finish only links, then writes the Sleepers and books the label", async () => {
+    assignedForAccept({ data: { name: "Ada", pillowFor: "self" } });
+    let refuse = true;
+    h.failUpdate = (table, patch) => {
+      if (table === "mp_config_responses" && patch.status === "captured" && refuse) {
+        refuse = false;
+        return "db offline";
+      }
+      return null;
+    };
+    expect((await acceptOnce()).status).toBe(500);
+    expect(row(ID)).toMatchObject({ status: "accepted", order_id: "orders-1" });
+    expect(h.autoLabel).not.toHaveBeenCalled();
+    expect(h.db.order_item_sleepers ?? []).toHaveLength(0);
+
+    expect(await (await finish()).json()).toMatchObject({ outcome: "linked" });
+    sideEffectsOnce();
+    expect(h.db.order_item_sleepers).toHaveLength(1);
+    expect(timeline().map((t) => t.event_type)).toEqual(["order_created", "result_linked"]);
+    expect(String(timeline()[1].message)).toContain("staff@x.test");
+  });
+
+  it("links an Order that carries the payment when the Result does not name it yet", async () => {
+    assignedForAccept();
+    h.dieAtVisit = true;
+    await expect(acceptOnce()).rejects.toThrow("process died");
+    row(ID).order_id = null;
+    expect(await (await finish()).json()).toMatchObject({ outcome: "linked", orderId: "orders-1" });
+    sideEffectsOnce();
+  });
+
+  it("refuses an Order that carries the payment but has no line for this build, and changes nothing", async () => {
     h.db.orders = [{ id: "order-early", order_number: "MP-1", payment_reference: "pi_hold", status: "confirmed" }];
     const res = await finish();
     expect(res.status).toBe(409);
     expect(row(ID)).toMatchObject({ status: "accepted", order_id: null });
     expect(timeline()).toHaveLength(0);
+  });
+});
+
+describe("Finish this Order: Balance payments", () => {
+  it("no hold, paid in full by a Balance payment: the accept that failed is finished from that payment", async () => {
+    h.db.mp_config_responses = [
+      resultRow({ payment_intent_id: null, authorized_amount: null, topup_payment_intent_id: "pi_balance", topup_paid_at: LONG_AGO }),
+    ];
+    h.intents = { pi_balance: { status: "succeeded", amount_received: 11000 } };
+    expect(await (await finish()).json()).toMatchObject({ outcome: "created" });
+    expect(h.db.orders[0]).toMatchObject({ payment_reference: "pi_balance", amount_captured: 110 });
+    expect(h.captureHold).not.toHaveBeenCalled();
+  });
+
+  it("a Balance payment the Result records but Stripe does not show as paid is refused, not released", async () => {
+    h.db.mp_config_responses = [
+      resultRow({ payment_intent_id: null, authorized_amount: null, topup_payment_intent_id: "pi_balance", topup_paid_at: LONG_AGO }),
+    ];
+    h.intents = { pi_balance: { status: "processing", amount_received: 0 } };
+    const res = await finish();
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({ code: "balance_missing" });
+    expect(row(ID)).toMatchObject({ status: "accepted", order_id: null });
+  });
+
+  it("a hold short of the Balance payment it needs is refused as balance_missing", async () => {
+    h.db.mp_config_responses = [resultRow({ authorized_amount: 100 })];
+    h.intents = { pi_hold: { status: "succeeded", amount_received: 10000 } };
+    const res = await finish();
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({ code: "balance_missing" });
+    expect(count("orders")).toBe(0);
+  });
+
+  it("the Balance is paid but the hold was never captured: refused with what to do, never released, never captured", async () => {
+    h.db.mp_config_responses = [
+      resultRow({ authorized_amount: 100, topup_payment_intent_id: "pi_balance", topup_paid_at: LONG_AGO }),
+    ];
+    h.intents = {
+      pi_hold: { status: "requires_capture", amount_received: 0 },
+      pi_balance: { status: "succeeded", amount_received: 1000 },
+    };
+    const res = await finish();
+    expect(res.status).toBe(409);
+    const body = await res.json();
+    expect(body).toMatchObject({ code: "hold_not_captured" });
+    expect(body.error).toMatch(/Capture the hold in Stripe/);
+    expect(row(ID)).toMatchObject({ status: "accepted", order_id: null });
+    expect(h.captureHold).not.toHaveBeenCalled();
+    expect(count("orders")).toBe(0);
   });
 });
 
@@ -322,12 +504,21 @@ describe("Finish this Order: a Paired build", () => {
     expect(row(BOLSTER).status).toBe("assigned");
   });
 
-  it("links both members to an Order that already carries the payment", async () => {
-    h.db.orders = [{ id: "order-early", order_number: "MP-1", payment_reference: "pi_hold", status: "confirmed" }];
-    h.db.order_items = [{ id: "oi-1", order_id: "order-early" }];
+  it("completes a Paired build's Order an accept left half-made, linking both members", async () => {
+    for (const r of h.db.mp_config_responses) r.status = "assigned";
+    h.intents = { pi_hold: { status: "requires_capture" } };
+    h.captureHold.mockImplementation(async () => {
+      h.intents.pi_hold = { status: "succeeded", amount_received: 17000 };
+    });
+    h.dieAtVisit = true;
+    await expect(acceptOnce()).rejects.toThrow("process died");
+    expect(row(BOLSTER)).toMatchObject({ status: "accepted", order_id: null });
     expect(await (await finish()).json()).toMatchObject({ outcome: "linked" });
-    expect(row(ID)).toMatchObject({ status: "captured", order_id: "order-early", final_amount: 110 });
-    expect(row(BOLSTER)).toMatchObject({ status: "captured", order_id: "order-early", final_amount: 60 });
+    expect(row(ID)).toMatchObject({ status: "captured", order_id: "orders-1", final_amount: 110 });
+    expect(row(BOLSTER)).toMatchObject({ status: "captured", order_id: "orders-1", final_amount: 60 });
+    expect(count("orders")).toBe(1);
+    expect(h.db.order_items).toHaveLength(2);
+    expect(count("inventory_transactions")).toBe(3);
   });
 });
 

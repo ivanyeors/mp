@@ -99,18 +99,236 @@ export type CreateResultOrderInput = {
 
 export type CreateResultOrderOutcome =
   | { ok: true; order: { id: string; order_number: string } }
-  | { ok: false; reason: "order_insert" | "lines" | "result_link"; error: string; rolledBack: boolean }
+  | { ok: false; reason: "order_insert" | "reserve" | "lines" | "result_link"; error: string; rolledBack: boolean }
   | { ok: false; reason: "taken"; error: string; orderId: string | null };
 
-function timelineMessage(paired: boolean, finishedBy: string | null): string {
+const COUPON_UNVERIFIED = "the discount code's use count (it may not have been counted)";
+
+function createdMessage(paired: boolean, finishedBy: string | null, unverified: readonly string[]): string {
   if (finishedBy) {
-    return paired
-      ? `Order created by ${finishedBy} with Finish this Order: the accept of this Paired build (Mpillow and Mbolster) was interrupted after the payment was taken.`
-      : `Order created by ${finishedBy} with Finish this Order: the accept was interrupted after the payment was taken.`;
+    const what = paired ? "this Paired build's (Mpillow and Mbolster) Order" : "this Order";
+    const check = unverified.length ? ` Not verified, check by hand: ${unverified.join("; ")}.` : "";
+    return `${finishedBy} completed ${what} with Finish this Order: the accept was interrupted after the payment was taken.${check}`;
   }
   return paired
     ? "Order created from an accepted Paired build: Mpillow and Mbolster (authorize-then-capture)."
     : "Order created from accepted Result (authorize-then-capture).";
+}
+
+async function chargeTimes(settlement: Settlement): Promise<Array<string | null>> {
+  return Promise.all(
+    settlement.charges.map(async (c) => {
+      if (!c.stripeObjectId) return null;
+      try {
+        return await paymentIntentCapturedAt(getStripe(), c.stripeObjectId);
+      } catch {
+        return null;
+      }
+    }),
+  );
+}
+
+export type ResultOrderFacts = {
+  id: string;
+  order_number: string;
+  customer_id: string | null;
+  delivered_at: string | null;
+};
+
+export type CompleteResultOrderInput = {
+  order: ResultOrderFacts;
+  orderItemIds: string[];
+  totals: ResultOrderTotals;
+  settlement: Settlement;
+  finishedBy: string | null;
+  resuming: boolean;
+};
+
+export type CompleteResultOrderOutcome =
+  | { ok: true; linked: boolean; resumedSteps: boolean; unverified: string[] }
+  | { ok: false; reason: "result_link"; error: string };
+
+export async function completeResultOrder(
+  admin: SupabaseClient,
+  input: CompleteResultOrderInput,
+): Promise<CompleteResultOrderOutcome> {
+  const { order, orderItemIds, totals, settlement, finishedBy, resuming } = input;
+  const { members, couponHolder } = totals;
+  const row = members[0].row;
+  const id = row.id;
+  const orderId = order.id;
+  const paired = members.length > 1;
+  const customerId = order.customer_id;
+  const inStoreHandover = isInStoreHandover(row);
+  const now = new Date().toISOString();
+  const productTypeOf = (r: ResultOrderRow) => (r.product_type ?? "pillow") as "pillow" | "bolster";
+
+  const created = resuming
+    ? Boolean(
+        (await admin.from("order_timeline").select("id").eq("order_id", orderId).eq("event_type", "order_created")).data
+          ?.length,
+      )
+    : false;
+  const unverified: string[] = [];
+
+  if (!created) {
+    if (couponHolder?.coupon_id && resuming) {
+      unverified.push(COUPON_UNVERIFIED);
+    } else if (couponHolder?.coupon_id) {
+      try {
+        const counted = await incrementCouponUsage(couponHolder.coupon_id);
+        if (!counted) {
+          await admin.from("orders").update({ needs_attention: true }).eq("id", orderId);
+          await addOrderTimelineEvent(
+            orderId,
+            "coupon_limit_reached",
+            "This order used a coupon that had already reached its usage limit.",
+            { coupon_id: couponHolder.coupon_id },
+          );
+        }
+      } catch (e) {
+        console.error("Coupon usage increment failed after capture", e);
+      }
+    }
+
+    if (row.source === "online_purchase") {
+      await recordPaidOrderVisit(admin, { orderId, customerId, email: row.customer_email ?? null });
+    }
+
+    const chargedAt = await chargeTimes(settlement);
+    try {
+      const recorded = resuming
+        ? new Set(
+            ((await admin.from("order_payments").select("stripe_object_id").eq("order_id", orderId)).data ?? []).map(
+              (p) => p.stripe_object_id as string | null,
+            ),
+          )
+        : new Set<string | null>();
+      for (const [i, charge] of settlement.charges.entries()) {
+        if (charge.stripeObjectId && recorded.has(charge.stripeObjectId)) continue;
+        await recordLedgerEntry(admin, orderId, {
+          type: "charge",
+          amount: charge.amount,
+          currency: row.currency ?? "SGD",
+          stripeObjectId: charge.stripeObjectId,
+          metadata: { result_id: id },
+          occurredAt: chargedAt[i] ?? now,
+        });
+      }
+      await rollupOrderMoney(admin, orderId);
+    } catch (e) {
+      await admin.from("orders").update({ needs_attention: true }).eq("id", orderId);
+      console.error("Ledger write failed after capture", e);
+    }
+
+    const hasCommission =
+      resuming && row.partner_id
+        ? Boolean((await admin.from("commissions").select("id").eq("order_id", orderId)).data?.length)
+        : false;
+    if (row.partner_id && !hasCommission) {
+      let qualifies = false;
+      try {
+        qualifies = await createHeldCommissionsForOrder(admin, {
+          orderId,
+          partnerId: row.partner_id,
+          deliveredAt: order.delivered_at ?? (inStoreHandover ? now : null),
+          amount: row.partner_commission == null ? null : Number(row.partner_commission),
+          items: members.map((m, i) => ({
+            id: orderItemIds[i],
+            kind: "goods",
+            total_price: m.build.pricing.goods,
+            customization_snapshot: {
+              result_id: m.row.id,
+              product_type: productTypeOf(m.row),
+              assigned_tier: m.row.assigned_tier,
+            },
+          })),
+        });
+      } catch (e) {
+        console.error("Commission creation failed after capture", e);
+      }
+      try {
+        await applyMilestoneProgress(admin, row.partner_id);
+      } catch (e) {
+        console.error("Milestone progress failed after capture", e);
+      }
+      if (qualifies) {
+        try {
+          await sendReferralEarnedEmail(admin, { partnerId: row.partner_id, orderId, currency: row.currency ?? "SGD" });
+        } catch (e) {
+          console.error("Referral-earned email failed after capture", e);
+        }
+      }
+    }
+
+    await deductOrderStockOrFlag(admin, orderId, 3);
+
+    if (!resuming) {
+      await admin.from("order_timeline").insert({
+        order_id: orderId,
+        event_type: "order_created",
+        message: createdMessage(paired, finishedBy, []),
+        metadata: {
+          result_id: id,
+          ...(paired ? { paired_result_id: members[1].row.id } : {}),
+          ...(finishedBy ? { finished_by: finishedBy } : {}),
+        },
+      });
+    }
+  }
+
+  let linked = false;
+  for (const [i, m] of members.entries()) {
+    const link = admin
+      .from("mp_config_responses")
+      .update({ status: "captured", order_id: orderId, final_amount: m.finalAmount })
+      .eq("id", m.row.id)
+      .eq("status", "accepted");
+    const owned = i === 0 || resuming ? link.eq("order_id", orderId) : link.is("order_id", null);
+    const { data, error: updateErr } = await owned.select("id");
+    if (updateErr) return { ok: false, reason: "result_link", error: updateErr.message };
+    if (i === 0) linked = Boolean(data?.length);
+    if (!linked) break;
+    if (i > 0 && resuming && !data?.length) {
+      await admin
+        .from("mp_config_responses")
+        .update({ status: "captured", order_id: orderId, final_amount: m.finalAmount })
+        .eq("id", m.row.id)
+        .eq("status", "accepted")
+        .is("order_id", null);
+    }
+  }
+  if (!linked) return { ok: true, linked, resumedSteps: !created, unverified };
+
+  if (resuming) {
+    if (unverified.length) await admin.from("orders").update({ needs_attention: true }).eq("id", orderId);
+    await admin.from("order_timeline").insert({
+      order_id: orderId,
+      event_type: created ? "result_linked" : "order_created",
+      message: created
+        ? `${finishedBy} linked this Order to its Result with Finish this Order: the accept was interrupted after the Order was made.`
+        : createdMessage(paired, finishedBy, unverified),
+      metadata: {
+        result_id: id,
+        finished_by: finishedBy,
+        ...(paired ? { paired_result_id: members[1].row.id } : {}),
+        ...(unverified.length ? { unverified } : {}),
+      },
+    });
+  }
+
+  try {
+    await writeResultSleepers(admin, {
+      customerId,
+      lines: members.map((m, i) => ({ orderItemId: orderItemIds[i], resultId: m.row.id, quantity: 1 })),
+    });
+  } catch (e) {
+    console.error("Pillow for answer not written after capture", orderId, e);
+  }
+
+  if (!inStoreHandover) scheduleAutoLabel(admin, orderId);
+
+  return { ok: true, linked, resumedSteps: !created, unverified };
 }
 
 export async function createResultOrder(
@@ -121,22 +339,10 @@ export async function createResultOrder(
   const { members, couponHolder } = totals;
   const row = members[0].row;
   const id = row.id;
-  const paired = members.length > 1;
 
-  const chargedAt = await Promise.all(
-    settlement.charges.map(async (c) => {
-      if (!c.stripeObjectId) return null;
-      try {
-        return await paymentIntentCapturedAt(getStripe(), c.stripeObjectId);
-      } catch {
-        return null;
-      }
-    }),
-  );
+  const chargedAt = await chargeTimes(settlement);
   const now = new Date().toISOString();
   const paidAt = chargedAt.reduce<string>((latest, at) => (at && at > latest ? at : latest), "") || now;
-
-  const productTypeOf = (r: ResultOrderRow) => (r.product_type ?? "pillow") as "pillow" | "bolster";
 
   const shippingAddress = (row.shipping_address ?? {
     recipient: row.customer_email ?? "Customer",
@@ -190,6 +396,14 @@ export async function createResultOrder(
     return { ok: false, reason: "order_insert", error: orderErr?.message ?? "Failed to create Order", rolledBack: true };
   }
   const orderId = order.id as string;
+  const dropOrder = async () => {
+    const { error: dropErr } = await admin.from("orders").delete().eq("id", orderId);
+    if (dropErr) {
+      console.error("An Order whose Result was not reserved could not be removed", orderId, dropErr);
+      await admin.from("orders").update({ needs_attention: true }).eq("id", orderId);
+    }
+    return !dropErr;
+  };
 
   const { data: reserved, error: reserveErr } = await admin
     .from("mp_config_responses")
@@ -198,22 +412,21 @@ export async function createResultOrder(
     .eq("status", "accepted")
     .is("order_id", null)
     .select("id");
-  if (reserveErr || !reserved?.length) {
+  if (reserveErr) {
+    return { ok: false, reason: "reserve", error: reserveErr.message, rolledBack: await dropOrder() };
+  }
+  if (!reserved?.length) {
     const { data: current } = await admin
       .from("mp_config_responses")
       .select("order_id")
       .eq("id", id)
       .maybeSingle();
     if (current?.order_id !== orderId) {
-      const { error: dropErr } = await admin.from("orders").delete().eq("id", orderId);
-      if (dropErr) {
-        console.error("An Order made for a Result another request finished could not be removed", orderId, dropErr);
-        await admin.from("orders").update({ needs_attention: true }).eq("id", orderId);
-      }
+      await dropOrder();
       return {
         ok: false,
         reason: "taken",
-        error: reserveErr?.message ?? "This Result is being finished by another request.",
+        error: "This Result is being finished by another request.",
         orderId: (current?.order_id as string | null) ?? null,
       };
     }
@@ -231,124 +444,21 @@ export async function createResultOrder(
     }
     return { ok: false, reason: "lines", error: inserted.error, rolledBack: !rollbackErr };
   }
-  const orderItemIds = inserted.orderItemIds;
 
-  if (couponHolder?.coupon_id) {
-    try {
-      const counted = await incrementCouponUsage(couponHolder.coupon_id);
-      if (!counted) {
-        await admin.from("orders").update({ needs_attention: true }).eq("id", orderId);
-        await addOrderTimelineEvent(
-          orderId,
-          "coupon_limit_reached",
-          "This order used a coupon that had already reached its usage limit.",
-          { coupon_id: couponHolder.coupon_id },
-        );
-      }
-    } catch (e) {
-      console.error("Coupon usage increment failed after capture", e);
-    }
-  }
-
-  if (row.source === "online_purchase") {
-    await recordPaidOrderVisit(admin, {
-      orderId,
-      customerId,
-      email: row.customer_email ?? null,
-    });
-  }
-
-  try {
-    for (const [i, charge] of settlement.charges.entries()) {
-      await recordLedgerEntry(admin, orderId, {
-        type: "charge",
-        amount: charge.amount,
-        currency: row.currency ?? "SGD",
-        stripeObjectId: charge.stripeObjectId,
-        metadata: { result_id: id },
-        occurredAt: chargedAt[i] ?? now,
-      });
-    }
-    await rollupOrderMoney(admin, orderId);
-  } catch (e) {
-    await admin.from("orders").update({ needs_attention: true }).eq("id", orderId);
-    console.error("Ledger write failed after capture", e);
-  }
-
-  if (row.partner_id) {
-    let qualifies = false;
-    try {
-      qualifies = await createHeldCommissionsForOrder(admin, {
-        orderId,
-        partnerId: row.partner_id,
-        deliveredAt: inStoreHandover ? now : null,
-        amount: row.partner_commission == null ? null : Number(row.partner_commission),
-        items: members.map((m, i) => ({
-          id: orderItemIds[i],
-          kind: "goods",
-          total_price: m.build.pricing.goods,
-          customization_snapshot: {
-            result_id: m.row.id,
-            product_type: productTypeOf(m.row),
-            assigned_tier: m.row.assigned_tier,
-          },
-        })),
-      });
-    } catch (e) {
-      console.error("Commission creation failed after capture", e);
-    }
-    try {
-      await applyMilestoneProgress(admin, row.partner_id);
-    } catch (e) {
-      console.error("Milestone progress failed after capture", e);
-    }
-    if (qualifies) {
-      try {
-        await sendReferralEarnedEmail(admin, {
-          partnerId: row.partner_id,
-          orderId,
-          currency: row.currency ?? "SGD",
-        });
-      } catch (e) {
-        console.error("Referral-earned email failed after capture", e);
-      }
-    }
-  }
-
-  await deductOrderStockOrFlag(admin, orderId, 3);
-
-  await admin.from("order_timeline").insert({
-    order_id: orderId,
-    event_type: "order_created",
-    message: timelineMessage(paired, finishedBy),
-    metadata: {
-      result_id: id,
-      ...(paired ? { paired_result_id: members[1].row.id } : {}),
-      ...(finishedBy ? { finished_by: finishedBy } : {}),
+  const completed = await completeResultOrder(admin, {
+    order: {
+      id: orderId,
+      order_number: order.order_number as string,
+      customer_id: customerId,
+      delivered_at: inStoreHandover ? now : null,
     },
+    orderItemIds: inserted.orderItemIds,
+    totals,
+    settlement,
+    finishedBy,
+    resuming: false,
   });
-
-  for (const [i, m] of members.entries()) {
-    const link = admin
-      .from("mp_config_responses")
-      .update({ status: "captured", order_id: orderId, final_amount: m.finalAmount })
-      .eq("id", m.row.id);
-    const { error: updateErr } = await (i === 0 ? link.eq("order_id", orderId) : link.is("order_id", null));
-    if (updateErr) {
-      return { ok: false, reason: "result_link", error: updateErr.message, rolledBack: false };
-    }
-  }
-
-  try {
-    await writeResultSleepers(admin, {
-      customerId,
-      lines: members.map((m, i) => ({ orderItemId: orderItemIds[i], resultId: m.row.id, quantity: 1 })),
-    });
-  } catch (e) {
-    console.error("Pillow for answer not written after capture", orderId, e);
-  }
-
-  if (!inStoreHandover) scheduleAutoLabel(admin, orderId);
+  if (!completed.ok) return { ok: false, reason: "result_link", error: completed.error, rolledBack: false };
 
   return { ok: true, order: { id: orderId, order_number: order.order_number as string } };
 }

@@ -283,9 +283,9 @@ export async function POST(
     );
   }
   // ponytail: no staleness takeover. A request that dies outright keeps the claim: a takeover cannot
-  // tell "died before the Order insert" from "died after it". Once the money is taken any failure
-  // keeps the claim too, so the Result waits in To do for Finish this Order (finish-order route).
-  // Upgrade: a claim stamped with its request, so a stale one could be told apart (needs a column).
+  // tell "died before the Order insert" from "died after it". Once money may be taken (a capture, a
+  // Balance payment, a capture whose outcome is unknown) any failure keeps the claim, so the Result
+  // waits in To do for Finish this Order (finish-order route). Upgrade: a claim stamped with its request.
   const releaseClaim = async () => {
     const { error } = await admin
       .from("mp_config_responses")
@@ -315,14 +315,24 @@ export async function POST(
 
   const holdCaptureAmount = plan.kind === "capture" ? plan.amount : plan.holdCapture;
 
-  let moneyTaken = false;
+  let moneyMayBeTaken = topUpPaid > 0;
+  if (topUpPaymentIntentId && !row.topup_payment_intent_id) {
+    const { error: stampErr } = await admin
+      .from("mp_config_responses")
+      .update({ topup_payment_intent_id: topUpPaymentIntentId, topup_paid_at: new Date().toISOString() })
+      .eq("id", id)
+      .is("topup_payment_intent_id", null);
+    if (stampErr) console.error("Balance payment not stamped on the Result", id, stampErr);
+  }
   if (holdCaptureAmount > 0 && row.payment_intent_id) {
+    const stripe = getStripe();
+    let captureSent = false;
     try {
-      const stripe = getStripe();
       const intent = await stripe.paymentIntents.retrieve(row.payment_intent_id);
       if (intent.status !== "succeeded") {
+        captureSent = true;
         await captureHold(row.payment_intent_id, holdCaptureAmount);
-        moneyTaken = true;
+        moneyMayBeTaken = true;
       } else if (
         typeof intent.amount_received === "number" &&
         intent.amount_received !== Math.round(holdCaptureAmount * 100)
@@ -335,16 +345,23 @@ export async function POST(
           { status: 409 },
         );
       } else {
-        moneyTaken = true;
+        moneyMayBeTaken = true;
       }
     } catch (e) {
-      if (!moneyTaken) await releaseClaim();
+      if (captureSent && !moneyMayBeTaken) {
+        try {
+          moneyMayBeTaken = (await stripe.paymentIntents.retrieve(row.payment_intent_id)).status === "succeeded";
+        } catch {
+          moneyMayBeTaken = true;
+        }
+      }
+      if (!moneyMayBeTaken) await releaseClaim();
       const message = errorTextWithoutStripeRequestId(e, "Capture failed");
       return NextResponse.json({ error: message }, { status: 502 });
     }
   }
   const releaseUnlessPaid = async () => {
-    if (!moneyTaken) await releaseClaim();
+    if (!moneyMayBeTaken) await releaseClaim();
   };
 
   const captureLife = transitionResult(
@@ -380,7 +397,7 @@ export async function POST(
       );
     }
     if (created.rolledBack) await releaseUnlessPaid();
-    if (moneyTaken) console.error("Accept failed after the payment was taken; Result left accepted", id, created.error);
+    if (moneyMayBeTaken) console.error("Accept failed after the payment was taken; Result left accepted", id, created.error);
     return NextResponse.json({ error: created.error }, { status: 500 });
   }
 

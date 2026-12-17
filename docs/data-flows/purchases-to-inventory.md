@@ -184,9 +184,12 @@ successful capture, never at hold.
       Paired-build companion. Any shortage → 409.
    2. **Claim**: conditional update `assigned → accepted` where
       `order_id is null`. This is the exactly-once guard; `releaseClaim`
-      hands it back if a step fails before any money is taken (the capture
-      fails, or nothing was captured). Once the capture succeeds, or the
-      intent is found already `succeeded`, a later failure keeps the claim:
+      hands it back if a step fails before any money may have been taken.
+      Money may have been taken once the capture succeeds, the intent is
+      found already `succeeded`, a Balance payment is paid (Accept stamps
+      its intent on the Result), or the capture throws and a second read of
+      the intent shows `succeeded` or cannot be made (unknown is not
+      unpaid). From then a failure keeps the claim:
       the Result stays `accepted` ("Accept interrupted", *To do*) and is never
       handed back to the customer, reminded or expired (PRD
       results-vs-orders slice 08).
@@ -216,16 +219,37 @@ successful capture, never at hold.
    (`POST /api/results/[id]/finish-order`). It waits until the Result has
    not moved for 5 minutes, since a live accept looks the same, then reads
    the hold (or, with no hold, the Balance payment) and never captures:
-   - not `succeeded`: nothing was taken; the claim goes back to `assigned`;
-   - an Order already carries the payment as `payment_reference` (and has
-     lines): the Result and its Paired build member are linked to it
-     (`captured`, `order_id`, `final_amount`) and nothing is created;
-   - otherwise `createResultOrder` makes the Order exactly as Accept does
-     (lines, coupon count, ledger, commission, stock, Sleepers, label),
+   - neither the hold nor the Balance payment `succeeded`: nothing was
+     taken; the claim goes back to `assigned`;
+   - the Balance payment is paid but the hold is not captured: refused
+     (`hold_not_captured`), the Result stays in *To do*. Finish never
+     charges a card: Staff capture the hold in Stripe and press Finish
+     again, or refund the Balance payment and cancel the Result. A Balance
+     payment the Result records but Stripe does not show as paid is
+     refused too (`balance_missing`);
+   - an Order already carries the payment as `payment_reference`, with a
+     line for each build: Finish completes it with `completeResultOrder`,
+     the same steps `createResultOrder` runs after the lines, so a
+     half-made Order is finished rather than only linked. If the Order
+     has its "order created" timeline line, Accept ran every step up to
+     stock, and Finish only links the Result, writes the Sleepers and
+     books the label. Otherwise it runs each step again, each safe to
+     repeat: the visit link (sets the same Order), payment rows (skipped
+     when the row for that intent exists; also unique on
+     `stripe_object_id`), commission (skipped when the Order has one;
+     also unique per Order line), milestone progress (a ratchet), the
+     referral email (one per partner and Order, `partner_emails`), stock
+     (the `inventory_deducted_at` claim), Sleepers (an answered line is
+     never overwritten) and the label (skipped when the Order has one).
+     The discount code's use count is not repeated, since it cannot be
+     told whether it was counted: the Order is flagged `needs_attention`
+     and the timeline line names it;
+   - otherwise `createResultOrder` makes the Order exactly as Accept does,
      from the amount Stripe took; it refuses if that differs from the
      build's total.
-   It writes one Order timeline line naming the Staff member. Accept sends
-   the customer no order confirmation email, so neither does Finish.
+   Only the request that links the Result writes the timeline line, one,
+   naming the Staff member. Accept sends the customer no order
+   confirmation email, so neither does Finish.
 
    The `results-sla` job, before expiring an `assigned` Result at its
    hold's end, reads the hold. If it `succeeded`, the Result (and its

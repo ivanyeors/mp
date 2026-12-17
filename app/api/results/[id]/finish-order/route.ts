@@ -11,6 +11,7 @@ import { loadAssignedBuild } from "@/lib/results/assigned-build";
 import { isAnchor, isCompanion, pairAuthorized, pickPartner } from "@/lib/results/paired-build";
 import { settleResult } from "@/lib/results/settlement";
 import {
+  completeResultOrder,
   createResultOrder,
   RESULT_ORDER_COLUMNS,
   resultOrderTotals,
@@ -28,6 +29,16 @@ const BodySchema = z.object({}).strict();
 const ACCEPT_GRACE_MS = 5 * 60 * 1000;
 
 const COLUMNS = `${RESULT_ORDER_COLUMNS}, last_moved_at` as const;
+
+const ORDER_FACTS = "id, order_number, payment_reference, customer_id, delivered_at" as const;
+
+type ExistingOrder = {
+  id: string;
+  order_number: string;
+  payment_reference: string | null;
+  customer_id: string | null;
+  delivered_at: string | null;
+};
 
 type IntentRead = Pick<Stripe.PaymentIntent, "id" | "status" | "amount_received">;
 
@@ -87,14 +98,13 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   let topUp: IntentRead | null;
   try {
     hold = await readIntent(row.payment_intent_id as string | null);
-    const holdTaken = hold?.status === "succeeded";
-    topUp = !hold || holdTaken ? await readIntent(row.topup_payment_intent_id as string | null) : null;
+    topUp = await readIntent(row.topup_payment_intent_id as string | null);
   } catch (e) {
     return refuse(502, errorTextWithoutStripeRequestId(e, "Could not read the payment from Stripe"));
   }
   const holdTaken = hold?.status === "succeeded";
   const topUpTaken = topUp?.status === "succeeded";
-  const paymentReference = holdTaken ? hold!.id : !hold && topUpTaken ? topUp!.id : null;
+  const balancePaid = topUpTaken || Boolean(row.topup_paid_at);
 
   const audit = (outcome: string, after: Record<string, unknown>) =>
     recordAdminAction({
@@ -106,6 +116,21 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       after: { outcome, ...after },
     });
 
+  if (hold && !holdTaken && balancePaid) {
+    await audit("refused_hold_not_captured", { hold_status: hold.status });
+    return refuse(
+      409,
+      "The Balance payment was taken but the card hold was not captured, and Finish this Order never charges a card. Capture the hold in Stripe if it can still be captured, then press Finish this Order again; otherwise refund the Balance payment in Stripe and cancel the Result.",
+      { code: "hold_not_captured" },
+    );
+  }
+  if (!hold && balancePaid && !topUpTaken) {
+    return refuse(409, "The Result says a Balance payment was made, but Stripe does not show it as paid. Settle it by hand.", {
+      code: "balance_missing",
+    });
+  }
+
+  const paymentReference = holdTaken ? hold!.id : topUpTaken ? topUp!.id : null;
   if (!paymentReference) {
     if (row.order_id) {
       return refuse(409, "This Result names an Order but Stripe shows no payment for it. Settle it by hand.");
@@ -136,16 +161,6 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     mate && mateBuild ? { row: mate, build: mateBuild } : null,
   );
 
-  const existing = await (row.order_id
-    ? admin.from("orders").select("id, order_number, payment_reference").eq("id", row.order_id as string)
-    : admin.from("orders").select("id, order_number, payment_reference").eq("payment_reference", paymentReference));
-  if (existing.error) return refuse(500, existing.error.message);
-  const orders = existing.data ?? [];
-  if (orders.length > 1) return refuse(409, `${orders.length} Orders carry payment ${paymentReference}. Settle it by hand.`);
-  if (orders.length === 1) {
-    return linkOrder(orders[0] as { id: string; order_number: string; payment_reference: string | null });
-  }
-
   const companion = isAnchor(row) ? pickPartner(pair as Array<{ id: string; status: string | null }>, id) : null;
   const authorized = !row.payment_intent_id
     ? null
@@ -174,17 +189,22 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     }
     topUpPaid = paid;
   }
-
-  const created = await createResultOrder(admin, {
-    totals,
-    settlement: settleResult({
-      holdCaptureAmount,
-      holdIntentId: row.payment_intent_id as string | null,
-      topUpPaid,
-      topUpIntentId: topUp?.id ?? null,
-    }),
-    finishedBy: staff,
+  const settlement = settleResult({
+    holdCaptureAmount,
+    holdIntentId: row.payment_intent_id as string | null,
+    topUpPaid,
+    topUpIntentId: topUpPaid > 0 ? (topUp?.id ?? null) : null,
   });
+
+  const existing = await (row.order_id
+    ? admin.from("orders").select(ORDER_FACTS).eq("id", row.order_id as string)
+    : admin.from("orders").select(ORDER_FACTS).eq("payment_reference", settlement.paymentReference as string));
+  if (existing.error) return refuse(500, existing.error.message);
+  const orders = existing.data ?? [];
+  if (orders.length > 1) return refuse(409, `${orders.length} Orders carry payment ${paymentReference}. Settle it by hand.`);
+  if (orders.length === 1) return completeOrder(orders[0] as unknown as ExistingOrder);
+
+  const created = await createResultOrder(admin, { totals, settlement, finishedBy: staff });
   if (!created.ok) {
     if (created.reason === "taken") {
       return refuse(409, "Someone else is finishing this Order. Reload the page.", { orderId: created.orderId });
@@ -199,36 +219,51 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     orderNumber: created.order.order_number,
   });
 
-  async function linkOrder(order: { id: string; order_number: string; payment_reference: string | null }) {
-    if (order.payment_reference !== paymentReference) {
-      return refuse(409, `Order ${order.order_number} is not paid by ${paymentReference}. Settle it by hand.`);
+  async function completeOrder(order: ExistingOrder) {
+    if (order.payment_reference !== settlement.paymentReference) {
+      return refuse(409, `Order ${order.order_number} is not paid by ${settlement.paymentReference}. Settle it by hand.`);
     }
-    const { data: lines, error: linesErr } = await admin.from("order_items").select("id").eq("order_id", order.id);
+    const { data: lines, error: linesErr } = await admin
+      .from("order_items")
+      .select("id, customization_snapshot")
+      .eq("order_id", order.id);
     if (linesErr) return refuse(500, linesErr.message);
-    if (!lines?.length) return refuse(409, `Order ${order.order_number} has no lines. Settle it by hand.`);
-
-    let linkedAnchor = false;
-    for (const m of totals.members) {
-      const loaded = memberRows.find((r) => r.id === m.row.id)!;
-      const link = admin
-        .from("mp_config_responses")
-        .update({ status: "captured", order_id: order.id, final_amount: m.finalAmount })
-        .eq("id", m.row.id)
-        .eq("status", "accepted");
-      const { data, error } = await (loaded.order_id ? link.eq("order_id", order.id) : link.is("order_id", null)).select("id");
-      if (error) return refuse(500, error.message);
-      if (m.row.id === id) linkedAnchor = Boolean(data?.length);
-      if (m.row.id === id && !linkedAnchor) break;
+    const lineFor = (resultId: string) =>
+      (lines ?? []).find((l) => (l.customization_snapshot as { result_id?: string } | null)?.result_id === resultId);
+    const orderItemIds = totals.members.map((m) => lineFor(m.row.id)?.id as string | undefined);
+    if (orderItemIds.some((l) => !l)) {
+      return refuse(409, `Order ${order.order_number} is missing a line for this build. Settle it by hand.`);
     }
-    if (!linkedAnchor) return refuse(409, "Someone else is finishing this Order. Reload the page.");
 
-    await admin.from("order_timeline").insert({
-      order_id: order.id,
-      event_type: "result_linked",
-      message: `${staff} linked this Order to its Result with Finish this Order: the accept was interrupted after the payment was taken.`,
-      metadata: { result_id: id, finished_by: staff, ...(mate ? { paired_result_id: mate.id } : {}) },
+    if (!row!.order_id) {
+      const { data: reserved, error } = await admin
+        .from("mp_config_responses")
+        .update({ order_id: order.id })
+        .eq("id", id)
+        .eq("status", "accepted")
+        .is("order_id", null)
+        .select("id");
+      if (error) return refuse(500, error.message);
+      if (!reserved?.length) return refuse(409, "Someone else is finishing this Order. Reload the page.");
+    }
+
+    const completed = await completeResultOrder(admin, {
+      order: { id: order.id, order_number: order.order_number, customer_id: order.customer_id, delivered_at: order.delivered_at },
+      orderItemIds: orderItemIds as string[],
+      totals,
+      settlement,
+      finishedBy: staff,
+      resuming: true,
     });
-    await audit("linked", { order_id: order.id });
-    return NextResponse.json({ ok: true, outcome: "linked", orderId: order.id, orderNumber: order.order_number });
+    if (!completed.ok) return refuse(500, completed.error);
+    if (!completed.linked) return refuse(409, "Someone else is finishing this Order. Reload the page.");
+    await audit("linked", { order_id: order.id, unverified: completed.unverified });
+    return NextResponse.json({
+      ok: true,
+      outcome: "linked",
+      orderId: order.id,
+      orderNumber: order.order_number,
+      unverified: completed.unverified,
+    });
   }
 }
