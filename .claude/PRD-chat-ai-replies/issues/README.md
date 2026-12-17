@@ -7,8 +7,8 @@ with its own pass/fail checks.
 - **Tracker:** not filed yet.
 - **Owner decisions:** four taken on 2026-12-15 (PRD). All seven questions were answered on 2026-12-17
   (PRD, "Owner decisions (2026-12-17)"): the email match and the Telegram permission are built,
-  blocked ranges close the team, the transfer has the owner's go-ahead. Still waiting: the owner's
-  approval of the Fixed reply drafts (slice 12) and the FAQ entries the owner writes (slice 05).
+  blocked ranges close the team, the transfer has the owner's go-ahead. The Fixed replies and Fixed lines were approved the same day. Still
+  waiting: the FAQ entries the owner writes (slice 05).
 - **Second review** on 2026-12-17: its edge cases and the Router-and-Experts design are folded into
   slices 02 to 11 and added as slices 12 to 15 (PRD, "Second review"). The pipeline chart is
   `../chat-ai-pipeline.svg`.
@@ -39,8 +39,8 @@ with its own pass/fail checks.
 | [08](08-customer-lookups.md) | A Customer's own orders, appointments, Returns and points | AFK | not started | 07 | 4, 5 |
 | [09](09-privacy-policy-and-info-card.md) | Privacy policy and the assistant info card | AFK, then HITL | not started | 07 | 10 |
 | [10](10-twelve-month-deletion.md) | Delete chats 12 months after their last message | AFK | not started | 01 | 10 |
-| [11](11-guardrail-test-set-and-rollout.md) | Guardrail test set, then staged rollout | AFK, then HITL | not started | 07, 08, 12, 13, 16; public steps 09, 10, 15 (Q5, Q6) | all |
-| [12](12-router-and-flags.md) | The Router, Flags and Fixed replies | AFK, then HITL | not started | 07 (wording: Q6) | 1, 3, 13 |
+| [11](11-guardrail-test-set-and-rollout.md) | Guardrail test set, then staged rollout | AFK, then HITL | not started | 07, 08, 12, 13, 16; public steps 09, 10, 15 | all |
+| [12](12-router-and-flags.md) | The Router, Flags and Fixed replies | AFK | not started | 07 | 1, 3, 13 |
 | [13](13-experts.md) | Experts: one narrow prompt per kind of question | AFK | not started | 08, 12 | 1, 4, 5, 11 |
 | [14](14-agents-page-website-chat.md) | The Agents page shows the Experts and guardrails | AFK | not started | 13 | 11 |
 | [15](15-quality-loop.md) | Quality loop: unhelpful marks, "AI was wrong", weekly sample | AFK, then HITL | not started | 07, 13 | 9, 11, 12 |

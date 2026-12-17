@@ -129,5 +129,6 @@ so nothing here rests on it.
 
 Model prices used (from the `claude-api` skill's table, cached 2026-11-03): Claude Haiku 5.5 $0.10
 input and $0.50 output per million tokens; Claude Opus 5.5 $4 and $20. Check the live pricing page
-before slice 12 adds Haiku to `AI_MODELS`.
+before slice 12 adds Haiku to `AI_MODELS`. Superseded 2026-12-17: the owner chose Opus 5.5 for
+every model step, so Haiku is not added.
 

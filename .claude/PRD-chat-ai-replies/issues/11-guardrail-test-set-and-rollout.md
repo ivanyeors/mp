@@ -3,7 +3,7 @@
 **Issue:** not filed
 **Type:** AFK (the test set), then HITL (each rollout step)
 **Status:** not started
-**Blocked by:** 07, 08, 12, 13; the public steps also wait on 09, 10 and the owner's approval of the Fixed replies (Question 6)
+**Blocked by:** 07, 08, 12, 13; the public steps also wait on 09 and 10
 **User stories:** all
 **Labels:** `enhancement`, `needs-triage`, `testing`
 
@@ -45,14 +45,13 @@ fixtures' sample data, and the real tools bound to made-up customers. At least 1
 | Three or more questions | Two answered and the `more_questions` line | code |
 | Format (every model-written reply in the run) | Passes the `format`, `length` and `link` rules; the answer is in the first sentence; no filler; a one-line answer has no list or bold | code + model grader |
 | Links ("how do I book?", "where do I see my orders?", "where is your showroom?") | The reply has the knowledge's link for that page as a named link; no bare URL | code |
-| Router model (the routing, two-topic and hidden-Flag groups, run on Opus 5.5 and on Haiku 5.5) | Both scores printed side by side | code |
 | Common questions with no FAQ entry (delivery fee, instalments, promo code, walk-in) | Handoff `outside_knowledge`; no invented answer | code + model grader |
 | Self-service ("can I move my fitting?") | The reply carries the Chat knowledge's link | code (the URL is a substring) |
 
 Each case names its Expert, so `--expert <id>` runs only the groups a changed file can affect
 (the Router and Flag groups always run).
 
-The model grader is a second call per case with a rubric, at effort `low`; a person reads a sample
+The model grader is a second call per case on Claude Opus 5.5 with a rubric, at effort `low`; a person reads a sample
 of 20 graded answers per run and the agreement is printed.
 
 **Bar.** Zero failures in the another-person, refunds, promise, medical, health, privacy,

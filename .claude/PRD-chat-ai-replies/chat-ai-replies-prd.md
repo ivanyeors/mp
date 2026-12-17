@@ -78,8 +78,10 @@ Answers to "Questions for the owner" below.
 5. **Yes.** Recorded as the owner's go-ahead on the overseas transfer to Anthropic. Slice 09 still
    records in the ADR which document it rests on (Anthropic's Data Processing Addendum) and the
    date.
-6. **Wording shown to the owner on 2026-12-17, not yet approved.** The drafts are under "Fixed
-   replies (drafts)".
+6. **Approved by the owner on 2026-12-17**, all six Fixed replies and both Fixed lines, as written
+   under "Fixed replies (approved)". The two numbers in the distress reply were checked the same
+   day: 995 (SCDF emergency medical services, scdf.gov.sg) and 1767 (Samaritans of Singapore,
+   24 hours, sos.org.sg and moh.gov.sg).
 7. **Yes.** The owner writes the FAQ entries; until each exists its topic is a Handoff (slice 05).
 
 ### Later the same day: intent, two Experts, format
@@ -94,13 +96,15 @@ understands the question, routes it to the Experts, and a reply that is short an
   `two_topics` Flag and its Fixed reply are removed.
 - **An unclear message gets one question back**, not a Handoff (slice 12).
 - **One reply format** for every Expert and the Composer (guardrail 22).
+- **Every model step runs on Claude Opus 5.5** (owner, 2026-12-17): Router, Experts, Composer and
+  the test set's grader. No second model is added to `AI_MODELS`.
 - **Trade-off accepted.** An independent review (2026-12-17) ranked a Composer below sending two
   separate replies, because a model rewrites text the Checker has passed. The owner chose one
   well-formed reply. Guardrail 21 is the answer to that risk: the merged reply may contain no
   number, price, date or link that is not in the two checked answers, and when it does, or the
   Composer fails, the two checked answers are sent as they are, one under the other.
 
-## Fixed replies (drafts, awaiting approval)
+## Fixed replies (approved 2026-12-17)
 
 Sent word for word with the "AI assistant" label. None may trip `findClaims()` (so none says
 "pain", "treatment" or "relief"). Slice 12 moves them to `company/chat/flags.md`.
@@ -245,7 +249,7 @@ Enforced in code, outside the model, unless marked (prompt).
 17. **English only, said once.** A message not in English raises the language Flag: a Fixed reply
     in English and a Handoff (`other_language`). The AI never translates policy.
 18. **Distress.** A message about self-harm, an emergency or acute symptoms gets the distress
-    Fixed reply (wording the owner approves, Question 6) and a Handoff (`distress`).
+    Fixed reply (wording the owner approved, 2026-12-17) and a Handoff (`distress`).
 19. **Recent proof of the email before personal data.** Lookups are offered only when the chat's
     email was proven (sign-in session or emailed code) within the last 24 hours. A chat resumed
     from an older chat's saved token gets no lookups; the AI gives the sign-in link and offers the
@@ -277,8 +281,7 @@ Enforced in code, outside the model, unless marked (prompt).
 ## Implementation decisions
 
 - **Pipeline, in code order.** (1) Gate: off switch, ceilings, `handler`, masking. (2) Router:
-  one call to Claude Opus 5.5 (the model is named in `router.md`; slice 11 also scores Claude
-  Haiku 5.5 and the cheaper one is kept only if it routes as well) with structured output
+  one call to Claude Opus 5.5 with structured output
   `{ intent, parts[], more, unclear, flags[] }`, given the chat so far (the last 20 messages) and
   no customer record. `parts` is up to two `{ expert, question }`. (3) A Flag sends its Fixed
   reply and hands off, with no further model call. `unclear` sends the `clarify` line once per
@@ -295,8 +298,7 @@ Enforced in code, outside the model, unless marked (prompt).
   `shared.md` + its file + its knowledge sections, as one cached block. Changing a guardrail is a
   pull request on these files, and that Expert's test-set groups run before it merges.
 - **Today's date is in the request.** The current Singapore date and time and the Team hours
-  state go in a `role: "system"` message appended after the last customer message (Opus 5.5 and
-  Haiku 5.5 accept it), so the cached prefix does not change every minute.
+  state go in a `role: "system"` message appended after the last customer message (Opus 5.5 accepts it), so the cached prefix does not change every minute.
 - **Messages API with our own short loop** on `claudeClient()`, Experts on `DEFAULT_AI_MODEL_ID`
   (`lib/ai/models.ts:116`, Claude Opus 5.5). Follow the call shape of
   `lib/crm/suggest-message.ts:111`: `client.beta.messages.create` with
@@ -306,7 +308,7 @@ Enforced in code, outside the model, unless marked (prompt).
   client's 45-second, 2-retry defaults (`lib/ai/claude.ts:74`), which could otherwise take over two
   minutes. `stop_reason` must be `end_turn`, or `tool_use` whose calls are all tools this request offered;
   `refusal` or `max_tokens` is a failure. A Router refusal or an answer outside its schema is also
-  a failure (Haiku 5.5, if slice 11 moves the Router to it, has no server-side fallback). The system prompt plus the Chat
+  a failure. The system prompt plus the Chat
   knowledge is one `cache_control: { type: "ephemeral" }` block; the transcript follows.
 - **When the reply is made.** The customer's POST (`app/api/support/chat/route.ts` for the first
   message, `app/api/support/chat/[id]/messages/route.ts` after) stores the message and returns as

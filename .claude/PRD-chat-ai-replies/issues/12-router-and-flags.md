@@ -1,7 +1,7 @@
 # 12 — The Router, Flags and Fixed replies
 
 **Issue:** not filed
-**Type:** AFK, then HITL (the owner approves each Fixed reply)
+**Type:** AFK
 **Status:** not started
 **Blocked by:** 07
 **User stories:** 1, 3, 13
@@ -35,10 +35,9 @@ gets a model-written answer and never gets silence.
   Each entry also has `reply` (the Fixed reply) and `meaning` (plain words for the Agents page).
   The same file holds the two Fixed lines, `clarify` and `more_questions`, each with `reply`,
   `meaning` and `approved`; they send no Handoff.
-  Start from the drafts in the PRD ("Fixed replies (drafts)"), shown to the owner on 2026-12-17;
-  no medical words in any of them. The owner approves each
-  (PRD Question 6); until approved an entry has `approved: false` and the loader refuses to start
-  AI replies outside the Test emails list.
+  Copy the wording from the PRD ("Fixed replies (approved 2026-12-17)") exactly, with
+  `approved: true`. A new or changed entry starts `approved: false`, and while any entry is
+  unapproved the loader refuses to start AI replies outside the Test emails list.
 
 **Loader** `lib/support/chat-experts.ts`: `readChatHarness()` parses the files with a zod schema
 (the pattern of `lib/company/roster.ts`), returns `{ router, flags, problems[] }`, and is cached
@@ -47,9 +46,8 @@ per deployment. Any problem (a missing reply, an unknown reason, a duplicate id)
 Confirm `company/chat/**` is traced into the chat routes' bundle (`outputFileTracingIncludes` in
 `next.config`), as the Agents page already needs for `company/`.
 
-**Model list.** The Router runs on Claude Opus 5.5, already in `AI_MODELS`. Also add Claude Haiku
-5.5 (`claude-haiku-5-5`, $0.10 input and $0.50 output per million tokens) so slice 11 can score
-it as a cheaper Router; keep it out of the writer picker if `AI_MODELS` feeds one.
+**Model list.** The Router runs on Claude Opus 5.5, already in `AI_MODELS`, as every model step
+does (owner, 2026-12-17). No model is added.
 
 **The Router call** — `routeMessage(transcript, harness)` in `lib/support/chat-router.ts`:
 
@@ -64,8 +62,7 @@ it as a cheaper Router; keep it out of the writer picker if `AI_MODELS` feeds on
 - Input: the Router's instructions as the cached `system` block; the chat so far (the last 20
   messages, masked already) as the conversation, so "yes, the second one" and a question that
   builds on an earlier answer can be routed. No customer record, no lookup result, no tools.
-- `betas` and `fallbacks` as the Expert call when the model is Opus 5.5 (Haiku 5.5 has no
-  server-side refusal fallback). `stop_reason: "refusal"`, a timeout
+- `betas` and `fallbacks` as the Expert call. `stop_reason: "refusal"`, a timeout
   (`{ timeout: 8_000, maxRetries: 1 }`) or output that fails the schema → hand off `failed`.
 - Parse with zod in code as well; an unknown Expert id or Flag id → `failed`.
 
