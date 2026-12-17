@@ -80,6 +80,7 @@ export default async function MbolsterConfigPage({ params, searchParams }: Props
           faqItems: faq?.items ?? [],
         }}
         staffAssist={Boolean(staffCtx && hasPermission(staffCtx, "results"))}
+        staffDevice={Boolean(staffCtx)}
         canTakePayment={canTakePayment}
         studios={studios}
         servicePrices={servicePrices}

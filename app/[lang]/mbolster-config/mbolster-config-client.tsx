@@ -169,6 +169,7 @@ import {
 } from "@/lib/spatial-fillings/color-overrides";
 import { resolveItemDims } from "@/lib/spatial-fillings/dimension-overrides";
 import {
+  NEW_ADDRESS,
   useSavedShippingPrefill,
   type HoldShippingAddress,
 } from "@/components/shop/saved-address-select";
@@ -321,6 +322,7 @@ const FAQ_VIEW_ALL: Record<Locale, string> = {
 export function MbolsterConfigClient({
   info,
   staffAssist = false,
+  staffDevice = false,
   canTakePayment = false,
   partner = null,
   servicePrices = null,
@@ -336,6 +338,7 @@ export function MbolsterConfigClient({
   servicePrices?: ServiceFees | null;
   measuredByStaff?: boolean;
   staffAssist?: boolean;
+  staffDevice?: boolean;
   canTakePayment?: boolean;
   partner?: {
     code: string;
@@ -412,7 +415,7 @@ export function MbolsterConfigClient({
     savedAddresses,
     selectedAddressId,
     handleSelectAddress,
-  } = useSavedShippingPrefill(setHoldEmail, setHoldAddress);
+  } = useSavedShippingPrefill(setHoldEmail, setHoldAddress, !staffDevice);
   const [shippingMethods, setShippingMethods] = React.useState<HoldShippingMethods>({ country: "", rows: [] });
   const [selectedShippingId, setSelectedShippingId] = React.useState("");
   const paysAtCounter =
@@ -984,6 +987,15 @@ export function MbolsterConfigClient({
     setSelectedAddons(new Set());
     setAddonQuantities({});
     setAddons([]);
+    setHoldEmail("");
+    setHoldPhone("");
+    setDiscoverySource("");
+    setDiscoverySourceOther("");
+    setCheckoutCode("");
+    setCodeStatus({ state: "idle" });
+    setHoldNotes("");
+    setMarketingEmail(true);
+    handleSelectAddress(NEW_ADDRESS);
     try {
       window.localStorage.removeItem(STORAGE_KEY);
       window.localStorage.removeItem("mbolster_config_v3");
