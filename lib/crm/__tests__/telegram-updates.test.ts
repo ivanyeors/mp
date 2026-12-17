@@ -289,8 +289,8 @@ describe("Send test messages", () => {
     expect(msg.text).toContain("➕ Paired Mbolster medium — same hold, ships with this pillow");
     expect(msg.text).toContain("Quoted: SGD 163.50");
     expect(links(msg).map((l) => l.url)).toEqual([
-      "https://mpillow.test/settings/results",
-      "https://mpillow.test/settings/results",
+      "https://mpillow.test/settings/results?tab=to_do",
+      "https://mpillow.test/settings/results?tab=to_do",
     ]);
   });
 });

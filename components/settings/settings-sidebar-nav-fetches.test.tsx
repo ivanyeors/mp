@@ -25,7 +25,7 @@ beforeEach(() => {
       String(url).includes("/api/admin/context")
         ? { signedIn: true, permissions: [...permissions] }
         : String(url).includes("queue-counts")
-          ? { needsAssign: 1, stuck: 0 }
+          ? { ok: true, counts: { to_do: 0, waiting: 1, done: 0, dropped: 0, archived: 0 } }
           : { counts: null },
   }));
   vi.stubGlobal("fetch", fetchMock);
@@ -229,5 +229,44 @@ describe("Orders needing attention", () => {
     );
     await settle();
     expect(count("/api/shop/orders/attention-count")).toBe(0);
+  });
+});
+
+describe("Results to do", () => {
+  const answer = (counts: Record<string, number>) =>
+    fetchMock.mockImplementation(async (url: string) => ({
+      ok: true,
+      status: 200,
+      json: async () => (String(url).includes("queue-counts") ? { ok: true, counts } : { counts: null }),
+    }));
+  const mount = async () => {
+    const el = document.createElement("div");
+    document.body.append(el);
+    root = createRoot(el);
+    await act(async () => render());
+    await settle();
+    return el;
+  };
+  afterEach(() => {
+    document.body.innerHTML = "";
+  });
+
+  it("shows the To do count, red, linking to the To do tab", async () => {
+    answer({ to_do: 3, waiting: 5, done: 40, dropped: 12, archived: 2 });
+    const el = await mount();
+    const results = el.querySelector<HTMLAnchorElement>('a[href="/en-sg/settings/results?tab=to_do"]');
+    expect(results).not.toBeNull();
+    const badge = results!.parentElement!.querySelector('[data-sidebar="menu-badge"]');
+    expect(badge?.textContent).toBe("3");
+    expect(badge?.className).toContain("bg-red-100");
+    expect(badge?.getAttribute("title")).toBe("3 Results to do");
+  });
+
+  it("shows no count, and the plain link, when To do is empty even if others wait", async () => {
+    answer({ to_do: 0, waiting: 5, done: 40, dropped: 12, archived: 2 });
+    const el = await mount();
+    expect(el.querySelector('a[href="/en-sg/settings/results?tab=to_do"]')).toBeNull();
+    const results = el.querySelector('a[href="/en-sg/settings/results"]');
+    expect(results!.parentElement!.querySelector('[data-sidebar="menu-badge"]')).toBeNull();
   });
 });

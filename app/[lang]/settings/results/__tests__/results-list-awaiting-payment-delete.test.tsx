@@ -7,6 +7,7 @@ import "@/components/block-editor/__tests__/dom";
 
 vi.mock("next/navigation", () => ({
   usePathname: () => "/en-sg/settings/results",
+  useSearchParams: () => new URLSearchParams(),
   useRouter: () => ({ push: () => {}, replace: () => {}, refresh: () => {} }),
 }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn() } }));

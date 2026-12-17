@@ -1,6 +1,7 @@
 import { DEFAULT_LOCALE, isSupportedLocale, type Locale } from "@/lib/i18n/locales";
 import { requireAdminPage } from "@/lib/auth/admin";
 import { listMpConfigResponses } from "@/lib/results/admin/responses-list";
+import { loadQueueCounts } from "@/lib/results/admin/queue-counts";
 import { hasPermission } from "@/lib/auth/permissions";
 import { listStaffProfiles, withoutLoginEmails } from "@/lib/staff/admin";
 import ResultsPage, { type ResultsInitialData } from "./results-client";
@@ -17,9 +18,10 @@ export default async function ResultsRoute({
 
   const ctx = await requireAdminPage("results", locale);
 
-  const [responses, staff] = await Promise.all([
+  const [responses, staff, counts] = await Promise.all([
     listMpConfigResponses({ limit: "200", offset: "0" }),
     listStaffProfiles({ includeArchived: true }).catch(() => null),
+    loadQueueCounts(),
   ]);
 
   const initialData: ResultsInitialData = {
@@ -27,6 +29,7 @@ export default async function ResultsRoute({
       responses.status === 200
         ? (responses.body as unknown as ResultsInitialData["responses"])
         : null,
+    counts: counts.ok ? counts.counts : null,
     staff: staff ? { ok: true, rows: hasPermission(ctx, "users") ? staff : withoutLoginEmails(staff) } : null,
   };
 

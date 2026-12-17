@@ -45,6 +45,8 @@ import {
 } from "@/components/ui/sheet";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useKeyedLoad } from "@/hooks/use-keyed-load";
+import type { QueueCounts } from "@/lib/results/queue-counts";
+import { resultsTabHref } from "@/lib/results/queue-view";
 import { cn } from "@/lib/utils";
 import { subscribeAdminPanelMenu } from "@/lib/auth/admin-panel-menu";
 import { DEFAULT_LOCALE } from "@/lib/i18n/locales";
@@ -86,6 +88,14 @@ async function readOrdersAttentionCount(): Promise<number> {
   const res = await fetch("/api/shop/orders/attention-count");
   const data: { count?: number } | null = res.ok ? await res.json() : null;
   return data?.count ?? 0;
+}
+
+export const RESULTS_TO_DO_HREF = resultsTabHref("to_do");
+
+async function readResultsToDo(): Promise<number> {
+  const res = await fetch("/api/results/queue-counts");
+  const data: { counts?: QueueCounts } | null = res.ok ? await res.json() : null;
+  return data?.counts?.to_do ?? 0;
 }
 
 const BADGE_URGENT = "bg-red-100 text-red-800 dark:bg-red-900/40 dark:text-red-200";
@@ -244,8 +254,6 @@ export function SettingsSidebarNav({
   const [status, setStatus] = useState<AdminStatus>(initialAuth.signedIn ? "authed" : "unauth");
   const [permissions, setPermissions] = useState<Permission[]>(initialAuth.permissions);
   const [menuOpen, setMenuOpen] = useState(false);
-  const [resultsQueue, setResultsQueue] = useState(0);
-  const [resultsStuck, setResultsStuck] = useState(0);
   const [followUpCounts, setFollowUpCounts] = useState<FollowUpCounts | null>(null);
 
   const initialAuthKey = `${initialAuth.signedIn}|${initialAuth.permissions.join(",")}`;
@@ -263,21 +271,11 @@ export function SettingsSidebarNav({
 
   const canResults = permissions.includes("results");
   const canCustomers = permissions.includes("customers");
-  useEffect(() => {
-    if (status !== "authed" || !canResults) return;
-    let cancelled = false;
-    fetch("/api/results/queue-counts")
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data: { needsAssign?: number; stuck?: number } | null) => {
-        if (cancelled || !data) return;
-        setResultsQueue((data.needsAssign ?? 0) + (data.stuck ?? 0));
-        setResultsStuck(data.stuck ?? 0);
-      })
-      .catch(() => {});
-    return () => {
-      cancelled = true;
-    };
-  }, [status, canResults, basePathname]);
+  const readResults = status === "authed" && canResults;
+  const resultsCounts = useKeyedLoad(`${readResults}|${basePathname}`, () =>
+    readResults ? readResultsToDo() : Promise.resolve(0),
+  );
+  const resultsToDo = readResults ? (resultsCounts.data ?? resultsCounts.last ?? 0) : 0;
 
   useEffect(() => {
     if (status !== "authed" || !canCustomers) return;
@@ -361,14 +359,12 @@ export function SettingsSidebarNav({
   const activeHref = findActiveHref(basePathname, NAV_GROUPS);
 
   const badges = new Map<string, NavBadge>();
-  if (resultsQueue > 0) {
+  if (resultsToDo > 0) {
     badges.set("/settings/results", {
-      count: resultsQueue,
-      urgent: resultsStuck > 0,
-      title:
-        resultsStuck > 0
-          ? `${resultsStuck} stuck, ${resultsQueue - resultsStuck} awaiting assignment`
-          : `${resultsQueue} awaiting assignment`,
+      count: resultsToDo,
+      urgent: true,
+      title: `${resultsToDo} Result${resultsToDo === 1 ? "" : "s"} to do`,
+      href: RESULTS_TO_DO_HREF,
     });
   }
   if (ordersNeedingAttention > 0) {

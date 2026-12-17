@@ -894,7 +894,7 @@
   },
   "components/settings/settings-sidebar-nav.tsx": {
     "mp/no-effect": {
-      "count": 6
+      "count": 5
     },
     "react-hooks/exhaustive-deps": {
       "count": 2

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
 import { Archive, ArchiveRestore, MoreVertical, RefreshCw, Send, SquareArrowOutUpRight, Trash2, UserRound } from "lucide-react";
 import { AssistLinkCard } from "@/components/admin/assist-link-card";
@@ -31,14 +31,17 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { rowsToCsv } from "@/lib/results/rows-to-csv";
+import { BUCKET_LABELS } from "@/lib/results/result-stage";
 import {
-  BUCKET_LABELS,
-  STAGE_BUCKETS,
-  resultStage,
-  type ResultStage,
-  type StageBucket,
-  type StuckReason,
-} from "@/lib/results/result-stage";
+  QUEUE_TABS,
+  openingTab,
+  queueCounts,
+  stageRows,
+  type QueueCounts,
+  type QueueTab,
+  type StagedMember,
+} from "@/lib/results/queue-counts";
+import { parseQueueView, queueViewQuery, sortEntries, type QueueSource, type QueueView } from "@/lib/results/queue-view";
 import {
   ROW_ACTION_LABELS,
   rowAction,
@@ -57,7 +60,6 @@ import {
 } from "@/lib/results/measured-by";
 import type { PaymentReminderView } from "@/lib/payment-reminders";
 import {
-  countBuckets,
   deleteEffect,
   memberBucket,
   entryBuckets,
@@ -162,11 +164,11 @@ type LocationOption = {
   name: string;
 };
 
-type ResultsTab = StageBucket | "archived";
+type ResultsTab = QueueTab;
 
-const RESULTS_TABS: readonly ResultsTab[] = [...STAGE_BUCKETS, "archived"];
+const RESULTS_TABS: readonly ResultsTab[] = QUEUE_TABS;
 
-type StagedRow = { row: MpConfigResponseRow; stage: ResultStage; stuckReason: StuckReason | null };
+type StagedRow = StagedMember<MpConfigResponseRow>;
 
 type ResultsEntry = QueueEntry<MpConfigResponseRow, StagedRow>;
 
@@ -243,6 +245,7 @@ export type ResultsInitialData = {
     offset: number;
   } | null;
   staff: { ok: true; rows: StaffRow[] } | null;
+  counts?: QueueCounts | null;
 };
 
 export default function ResultsPage({
@@ -258,10 +261,27 @@ export default function ResultsPage({
     initialData?.responses?.rows ?? [],
   );
   const [loading, setLoading] = useState(!initialData?.responses);
-  const [search, setSearch] = useState("");
-  const [tab, setTab] = useState<ResultsTab>("to_do");
-  const [sourceFilter, setSourceFilter] = useState<string>("all");
-  const [orderFilter, setOrderFilter] = useState<OrderFilter>("all");
+  const searchParams = useSearchParams();
+  const [urlView] = useState(() => parseQueueView(searchParams ?? new URLSearchParams()));
+  const [serverCounts, setServerCounts] = useState<QueueCounts | null>(initialData?.counts ?? null);
+  const [search, setSearch] = useState(urlView.search);
+  const [tab, setTab] = useState<ResultsTab>(
+    () =>
+      urlView.tab ??
+      openingTab(initialData?.counts ?? queueCounts(groupPairs(stageRows(initialData?.responses?.rows ?? [], new Date())))),
+  );
+  const [sourceFilter, setSourceFilter] = useState<QueueSource>(urlView.source);
+  const [orderFilter, setOrderFilter] = useState<OrderFilter>(urlView.order);
+  const view: QueueView = { tab, search, source: sourceFilter, order: orderFilter };
+  const showView = (next: Partial<QueueView>) => {
+    const merged = { ...view, ...next };
+    if (next.tab) setTab(next.tab);
+    if (next.search !== undefined) setSearch(next.search);
+    if (next.source) setSourceFilter(next.source);
+    if (next.order) setOrderFilter(next.order);
+    const query = queueViewQuery(merged);
+    window.history.replaceState(null, "", `${pathname}${query ? `?${query}` : ""}`);
+  };
   const [sending, setSending] = useState<Record<string, boolean>>({});
   const [requestingPayment, setRequestingPayment] = useState<Record<string, boolean>>({});
   const [deleting, setDeleting] = useState<Record<string, boolean>>({});
@@ -286,6 +306,12 @@ export default function ResultsPage({
   );
   const [pageLimit] = useState<number>(200);
 
+  const reloadCounts = useCallback(async () => {
+    const res = await fetch("/api/results/queue-counts", { cache: "no-store" }).catch(() => null);
+    const payload = res?.ok ? await res.json().catch(() => null) : null;
+    setServerCounts((payload?.counts ?? null) as QueueCounts | null);
+  }, []);
+
   const skipResponsesFetch = useRef(Boolean(initialData?.responses));
   const skipStaffFetch = useRef(Boolean(initialData?.staff));
 
@@ -308,12 +334,13 @@ export default function ResultsPage({
         if (mode === "append") return [...prev, ...nextRows];
         return nextRows;
       });
+      if (mode === "replace") void reloadCounts();
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Couldn't load results.");
     } finally {
       setLoading(false);
     }
-  }, [pageLimit]);
+  }, [pageLimit, reloadCounts]);
 
   useEffect(() => {
     if (skipResponsesFetch.current) {
@@ -390,25 +417,7 @@ export default function ResultsPage({
     [],
   );
 
-  const staged = useMemo((): StagedRow[] => {
-    const now = new Date();
-    return rows.map((row) => ({
-      row,
-      ...resultStage(
-        {
-          status: row.status ?? null,
-          source: row.source ?? null,
-          payment_intent_id: row.payment_intent_id ?? null,
-          created_at: row.created_at,
-          order_id: row.order_id ?? null,
-          topup_paid_at: row.topup_paid_at ?? null,
-          authorized_amount: row.authorized_amount ?? null,
-          order: row.order ?? null,
-        },
-        now,
-      ),
-    }));
-  }, [rows]);
+  const staged = useMemo((): StagedRow[] => stageRows(rows, new Date()), [rows]);
 
   const entries = useMemo(() => groupPairs<MpConfigResponseRow, StagedRow>(staged), [staged]);
 
@@ -419,22 +428,23 @@ export default function ResultsPage({
     [entries],
   );
 
+  const allLoaded = typeof totalCount === "number" && rows.length >= totalCount;
   const tabCounts = useMemo(
-    (): Record<ResultsTab, number> => ({
-      ...countBuckets(entries.filter((e) => !archivedIds.has(e.lead.row.id))),
-      archived: archivedIds.size,
-    }),
-    [entries, archivedIds],
+    (): QueueCounts => (allLoaded || !serverCounts ? queueCounts(entries) : serverCounts),
+    [allLoaded, serverCounts, entries],
   );
 
   const filteredEntries = useMemo(
     () =>
-      entries.filter(
-        (e) =>
-          (tab === "archived"
-            ? archivedIds.has(e.lead.row.id)
-            : !archivedIds.has(e.lead.row.id) && entryBuckets(e).has(tab)) &&
-          entryMatches(e, { search, source: sourceFilter, order: orderFilter }),
+      sortEntries(
+        entries.filter(
+          (e) =>
+            (tab === "archived"
+              ? archivedIds.has(e.lead.row.id)
+              : !archivedIds.has(e.lead.row.id) && entryBuckets(e).has(tab)) &&
+            entryMatches(e, { search, source: sourceFilter, order: orderFilter }),
+        ),
+        tab,
       ),
     [entries, archivedIds, search, tab, sourceFilter, orderFilter],
   );
@@ -590,6 +600,7 @@ export default function ResultsPage({
       if (!res.ok) throw new Error(payload?.error ?? "Couldn't delete.");
 
       setRows((prev) => rowsAfterDelete(prev, effect));
+      void reloadCounts();
       setTotalCount((prev) => (typeof prev === "number" ? Math.max(0, prev - 1) : prev));
       toast.success("Deleted");
       setDeleteDialogOpen(false);
@@ -603,7 +614,7 @@ export default function ResultsPage({
         return next;
       });
     }
-  }, [entryById]);
+  }, [entryById, reloadCounts]);
 
   const selectedEntries = useMemo(
     () => filteredEntries.filter((e) => selected.has(e.lead.row.id)),
@@ -690,6 +701,7 @@ export default function ResultsPage({
       const archivedAt = (payload?.archivedAt ?? null) as string | null;
       const changed = new Set(ids);
       setRows((prev) => prev.map((r) => (changed.has(r.id) ? { ...r, archived_at: archivedAt } : r)));
+      void reloadCounts();
       setSelected((prev) => new Set([...prev].filter((id) => !leads.includes(id))));
       const what = targets.length === 1 ? "Result" : `${targets.length} results`;
       toast.success(`${what} ${archived ? "archived" : "back in the queue"}`, {
@@ -1066,7 +1078,7 @@ export default function ResultsPage({
       <AssistLinkCard />
 
       <div className="flex flex-col gap-2 md:gap-3">
-        <Tabs value={tab} onValueChange={(v) => setTab(v as ResultsTab)}>
+        <Tabs value={tab} onValueChange={(v) => showView({ tab: v as ResultsTab })}>
           <TabsList>
             {RESULTS_TABS.map((bucket) => (
               <TabsTrigger key={bucket} value={bucket}>
@@ -1091,11 +1103,11 @@ export default function ResultsPage({
           <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:max-w-2xl sm:flex-row">
             <Input
               value={search}
-              onChange={(e) => setSearch(e.target.value)}
+              onChange={(e) => showView({ search: e.target.value })}
               placeholder="Search by name, email, order # or id…"
               className="col-span-2 sm:max-w-xs"
             />
-            <Select value={sourceFilter} onValueChange={setSourceFilter}>
+            <Select value={sourceFilter} onValueChange={(v) => showView({ source: v as QueueSource })}>
               <SelectTrigger className="min-w-0 sm:w-40 sm:min-w-[12rem]">
                 <SelectValue placeholder="Source" />
               </SelectTrigger>
@@ -1109,7 +1121,7 @@ export default function ResultsPage({
             </Select>
             <Select
               value={orderFilter}
-              onValueChange={(v) => setOrderFilter(v as OrderFilter)}
+              onValueChange={(v) => showView({ order: v as OrderFilter })}
             >
               <SelectTrigger className="min-w-0 sm:w-44 sm:min-w-[12rem]">
                 <SelectValue placeholder="Order" />
