@@ -7,7 +7,10 @@ export type ChatNoticeSubject = {
   name: string | null;
   email: string;
   auth_user_id: string | null;
+  handler?: "ai" | "team";
 };
+
+export const AI_ANSWERING_NOTE = "🤖 The AI assistant is answering. Reply to any message from this chat to take it over.";
 
 export function chatRef(id: string): string {
   return id.replace(/[^0-9a-z]/gi, "").slice(0, 6).toUpperCase();
@@ -26,6 +29,7 @@ export function renderChatRootNotice(chat: ChatNoticeSubject, bodies: string[]):
     "",
     body,
     "",
+    ...(chat.handler === "ai" ? [AI_ANSWERING_NOTE] : []),
     "↩️ Reply to this message, or to any later one from this chat, and the customer sees it on the website.",
   ].join("\n");
 }

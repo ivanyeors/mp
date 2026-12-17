@@ -13,7 +13,7 @@ const staff: ChatMessageView = { id: "3", sender: "staff", body: "STAFFBODY Darr
 
 function active(messages: ChatMessageView[]): ActiveChat {
   return {
-    chat: { id: "c1", ref: "AB12CD", status: "open", name: "Ann", email: "ann@example.com", hasAccount: false, createdAt: at(0), endedAt: null, handler: "team" },
+    chat: { id: "c1", ref: "AB12CD", status: "open", name: "Ann", email: "ann@example.com", hasAccount: false, createdAt: at(0), endedAt: null, handler: "team", aiTyping: false, handoffReason: null, handedOffAt: null },
     token: "tok",
     messages,
     delivered: true,

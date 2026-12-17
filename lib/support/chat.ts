@@ -7,12 +7,14 @@ import { claudeConfigured } from "@/lib/ai/claude";
 import { readChatAiSettings } from "@/lib/ai/settings";
 import { chatRef, renderChatEndedNote, renderChatFollowUp, renderChatRootNotice } from "./chat-notices";
 import { RECENT_TEAM_CHAT_DAYS, chatHandlerAtStart } from "./chat-ai-rollout";
+import { maskSensitive } from "./mask";
 
 export const CHAT_MESSAGE_MAX_CHARS = 2000;
 export const STAFF_MESSAGE_MAX_CHARS = 4000;
 export const CHAT_MAX_MESSAGES = 200;
 export const PRESENCE_WINDOW_MS = 90_000;
 const TOUCH_EVERY_MS = 20_000;
+export const STALE_AI_REPLY_MS = 90_000;
 
 export type SupportChatRow = {
   id: string;
@@ -32,10 +34,33 @@ export type SupportChatRow = {
   transcript_emailed_at: string | null;
   transcript_message_count: number;
   handler: ChatHandler;
+  ai_pending_message_id: number | string | null;
+  ai_pending_at: string | null;
+  handoff_reason: HandoffReason | null;
+  handed_off_at: string | null;
 };
 
+export const HANDOFF_REASONS = [
+  "customer_asked",
+  "staff_replied",
+  "switched_off",
+  "cap_reached",
+  "failed",
+  "outside_knowledge",
+  "needs_action",
+  "customer_upset",
+  "order_check",
+  "health_question",
+  "privacy_request",
+  "distress",
+  "other_language",
+  "other",
+] as const;
+
+export type HandoffReason = (typeof HANDOFF_REASONS)[number];
+
 const CHAT_COLUMNS =
-  "id,token_hash,customer_id,auth_user_id,name,email,status,preview,telegram_root_message_id,created_at,last_message_at,last_seen_at,left_at,ended_at,transcript_emailed_at,transcript_message_count,handler";
+  "id,token_hash,customer_id,auth_user_id,name,email,status,preview,telegram_root_message_id,created_at,last_message_at,last_seen_at,left_at,ended_at,transcript_emailed_at,transcript_message_count,handler,ai_pending_message_id,ai_pending_at,handoff_reason,handed_off_at";
 const MESSAGE_COLUMNS = "id,chat_id,sender,body,staff_name,telegram_message_id,created_at";
 
 export type ChatSender = "customer" | "staff" | "ai";
@@ -59,6 +84,9 @@ export type ChatView = {
   createdAt: string;
   endedAt: string | null;
   handler: ChatHandler;
+  aiTyping: boolean;
+  handoffReason: HandoffReason | null;
+  handedOffAt: string | null;
 };
 
 export type ChatSummary = ChatView & { preview: string; lastMessageAt: string };
@@ -96,7 +124,11 @@ export function canAccessChat(chat: Pick<SupportChatRow, "token_hash" | "auth_us
   return given.length === stored.length && timingSafeEqual(given, stored);
 }
 
-export function toChatView(chat: SupportChatRow): ChatView {
+export function aiReplyPending(chat: Pick<SupportChatRow, "ai_pending_at">, now: Date = new Date()): boolean {
+  return chat.ai_pending_at !== null && now.getTime() - Date.parse(chat.ai_pending_at) < STALE_AI_REPLY_MS;
+}
+
+export function toChatView(chat: SupportChatRow, now: Date = new Date()): ChatView {
   return {
     id: chat.id,
     ref: chatRef(chat.id),
@@ -107,6 +139,9 @@ export function toChatView(chat: SupportChatRow): ChatView {
     createdAt: chat.created_at,
     endedAt: chat.ended_at,
     handler: chat.handler,
+    aiTyping: chat.handler === "ai" && chat.status === "open" && aiReplyPending(chat, now),
+    handoffReason: chat.handoff_reason,
+    handedOffAt: chat.handed_off_at,
   };
 }
 
@@ -177,7 +212,7 @@ async function insertMessage(row: Omit<MessageRow, "id">): Promise<MessageRow> {
   return data as MessageRow;
 }
 
-async function setTelegramId(messageId: number | string, telegramMessageId: number): Promise<void> {
+export async function setTelegramId(messageId: number | string, telegramMessageId: number): Promise<void> {
   const { error } = await supabaseAdmin()
     .from("support_chat_messages")
     .update({ telegram_message_id: telegramMessageId })
@@ -253,7 +288,7 @@ export async function startChat(
   ),
 ): Promise<{ chat: SupportChatRow; token: string; message: ChatMessageView; delivered: boolean }> {
   const now = (input.now ?? new Date()).toISOString();
-  const body = input.body.trim().slice(0, CHAT_MESSAGE_MAX_CHARS);
+  const body = maskSensitive(input.body.trim().slice(0, CHAT_MESSAGE_MAX_CHARS));
   const { token, tokenHash } = newChatToken();
   const customer = input.customer ?? null;
   const email = customer?.email ?? clean(input.verifiedEmail, 320);
@@ -281,6 +316,10 @@ export async function startChat(
       transcript_emailed_at: null,
       transcript_message_count: 0,
       handler,
+      ai_pending_message_id: null,
+      ai_pending_at: null,
+      handoff_reason: null,
+      handed_off_at: null,
     })
     .select(CHAT_COLUMNS)
     .single();
@@ -311,7 +350,7 @@ export async function addCustomerMessage(chat: SupportChatRow, text: string, now
   const message = await insertMessage({
     chat_id: chat.id,
     sender: "customer",
-    body: text.trim().slice(0, CHAT_MESSAGE_MAX_CHARS),
+    body: maskSensitive(text.trim().slice(0, CHAT_MESSAGE_MAX_CHARS)),
     staff_name: null,
     telegram_message_id: null,
     created_at: at,
@@ -326,7 +365,68 @@ export async function addCustomerMessage(chat: SupportChatRow, text: string, now
   return { ok: true, chat: updated, message: toMessageView(message), delivered };
 }
 
+export async function handOffChat(
+  chatId: string,
+  reason: HandoffReason,
+  opts: { detail?: string | null; now?: Date } = {},
+): Promise<boolean> {
+  const { data, error } = await supabaseAdmin()
+    .from("support_chats")
+    .update({
+      handler: "team",
+      handoff_reason: reason,
+      handed_off_at: (opts.now ?? new Date()).toISOString(),
+      handoff_detail: opts.detail ?? null,
+      ai_pending_message_id: null,
+      ai_pending_at: null,
+    })
+    .eq("id", chatId)
+    .eq("handler", "ai")
+    .select("id");
+  if (error) throw new Error(`support chat handoff failed: ${error.message}`);
+  return (data ?? []).length > 0;
+}
+
+export async function sweepStaleAiReply(chat: SupportChatRow, now: Date = new Date()): Promise<SupportChatRow> {
+  if (chat.handler !== "ai" || !chat.ai_pending_at || aiReplyPending(chat, now)) return chat;
+  const { data, error } = await supabaseAdmin()
+    .from("support_chats")
+    .update({
+      handler: "team",
+      handoff_reason: "failed",
+      handed_off_at: now.toISOString(),
+      handoff_detail: "stale",
+      ai_pending_message_id: null,
+      ai_pending_at: null,
+    })
+    .eq("id", chat.id)
+    .eq("handler", "ai")
+    .eq("ai_pending_at", chat.ai_pending_at)
+    .select(CHAT_COLUMNS);
+  if (error) throw new Error(`support chat stale sweep failed: ${error.message}`);
+  const swept = (data ?? []) as SupportChatRow[];
+  if (swept.length) return swept[0];
+  return (await loadChat(chat.id)) ?? chat;
+}
+
+export async function sweepStaleAiReplies(now: Date = new Date()): Promise<{ handedOff: number }> {
+  const before = new Date(now.getTime() - STALE_AI_REPLY_MS).toISOString();
+  const { data, error } = await supabaseAdmin()
+    .from("support_chats")
+    .select(CHAT_COLUMNS)
+    .eq("handler", "ai")
+    .lte("ai_pending_at", before)
+    .limit(500);
+  if (error) throw new Error(`support chat stale list failed: ${error.message}`);
+  let handedOff = 0;
+  for (const chat of (data ?? []) as SupportChatRow[]) {
+    if ((await sweepStaleAiReply(chat, now)).handler === "team") handedOff += 1;
+  }
+  return { handedOff };
+}
+
 export async function touchChat(chat: SupportChatRow, now: Date = new Date()): Promise<SupportChatRow> {
+  chat = await sweepStaleAiReply(chat, now);
   const stale = !chat.last_seen_at || now.getTime() - Date.parse(chat.last_seen_at) >= TOUCH_EVERY_MS;
   if (!chat.left_at && !stale) return chat;
   return updateChat(chat.id, { last_seen_at: now.toISOString(), left_at: null });
@@ -339,9 +439,10 @@ export async function markChatLeft(chat: SupportChatRow, now: Date = new Date())
 
 export const LEAVE_SETTLE_MS = 15_000;
 
-export async function settleLeave(chatId: string): Promise<TranscriptResult> {
+export async function settleLeave(chatId: string, now: Date = new Date()): Promise<TranscriptResult> {
   const chat = await loadChat(chatId);
   if (!chat || !chat.left_at || chat.status === "ended") return "skipped";
+  if (chat.handler === "ai" && aiReplyPending(chat, now)) return "skipped";
   return emailTranscriptIfNew(chatId, "left");
 }
 
@@ -450,6 +551,7 @@ export async function recordStaffReply(input: {
   if (!chat) return { kind: "not_a_chat" };
 
   const at = now.toISOString();
+  await handOffChat(chat.id, "staff_replied", { now });
   let message: MessageRow;
   try {
     message = await insertMessage({
