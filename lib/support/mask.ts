@@ -19,38 +19,53 @@ export function passesLuhn(digits: string): boolean {
   return sum % 10 === 0;
 }
 
-type Group = { start: number; end: number; digits: string };
+type Digits = { text: string; at: number[]; first: number[]; last: number[] };
 
-function cardSpans(run: string): [number, number][] {
-  const groups: Group[] = [...run.matchAll(/\d+/g)].map((m) => ({ start: m.index ?? 0, end: (m.index ?? 0) + m[0].length, digits: m[0] }));
-  const spans: [number, number][] = [];
-  let i = 0;
-  while (i < groups.length) {
-    const found = alignedCard(groups, i) ?? cardInside(groups[i]);
-    if (found) {
-      spans.push(found.span);
-      i = found.next;
-    } else i += 1;
-  }
-  return spans;
-}
-
-function alignedCard(groups: Group[], i: number): { span: [number, number]; next: number } | null {
-  for (let j = groups.length - 1; j >= i; j--) {
-    const digits = groups.slice(i, j + 1).map((g) => g.digits).join("");
-    if (digits.length >= CARD_MIN && digits.length <= CARD_MAX && passesLuhn(digits)) return { span: [groups[i].start, groups[j].end], next: j + 1 };
-  }
-  return null;
-}
-
-function cardInside(group: Group): { span: [number, number]; next: number } | null {
-  if (group.digits.length <= CARD_MIN) return null;
-  for (let len = Math.min(CARD_MAX, group.digits.length); len >= CARD_MIN; len--) {
-    for (let at = 0; at + len <= group.digits.length; at++) {
-      if (passesLuhn(group.digits.slice(at, at + len))) return { span: [group.start + at, group.start + at + len], next: Infinity };
+function digitsOf(run: string): Digits {
+  const d: Digits = { text: "", at: [], first: [], last: [] };
+  for (const m of run.matchAll(/\d+/g)) {
+    const from = d.text.length;
+    for (let k = 0; k < m[0].length; k++) d.at.push((m.index ?? 0) + k);
+    d.text += m[0];
+    for (let k = from; k < d.text.length; k++) {
+      d.first.push(from);
+      d.last.push(d.text.length - 1);
     }
   }
-  return null;
+  return d;
+}
+
+function markCardsAnywhere(d: Digits, masked: boolean[]): void {
+  let k = 0;
+  while (k < d.text.length) {
+    let hit = -1;
+    for (let len = CARD_MAX; len >= CARD_MIN && hit < 0; len--) {
+      const end = k + len - 1;
+      if (end < d.text.length && passesLuhn(d.text.slice(k, end + 1))) hit = end;
+    }
+    if (hit < 0) {
+      k += 1;
+      continue;
+    }
+    masked.fill(true, d.first[k], d.last[hit] + 1);
+    k = d.last[hit] + 1;
+  }
+}
+
+function cardSpans(run: string): [number, number][] {
+  const d = digitsOf(run);
+  if (d.text.length < CARD_MIN) return [];
+  const masked: boolean[] = new Array(d.text.length).fill(false);
+  markCardsAnywhere(d, masked);
+  const spans: [number, number][] = [];
+  for (let k = 0; k < masked.length; k++) {
+    if (!masked[k]) continue;
+    let end = k;
+    while (end + 1 < masked.length && masked[end + 1]) end += 1;
+    spans.push([d.at[k], d.at[end] + 1]);
+    k = end;
+  }
+  return spans;
 }
 
 function maskRun(run: string): string {

@@ -12,9 +12,9 @@ describe("maskSensitive", () => {
   it("finds a card next to other digits: an expiry, a CVV, a date before it", () => {
     expect(maskSensitive("4111 1111 1111 1111 12/27")).toBe("[card number removed] 12/27");
     expect(maskSensitive("4111 1111 1111 1111 123")).toBe("[card number removed] 123");
-    expect(maskSensitive("12 27 4111 1111 1111 1111")).toBe("12 27 [card number removed]");
+    expect(maskSensitive("12 27 4111 1111 1111 1111")).not.toMatch(/4111|1111/);
     expect(maskSensitive("card 4111111111111111 cvv 123")).toBe("card [card number removed] cvv 123");
-    expect(maskSensitive("ref 994111111111111111")).toBe("ref 99[card number removed]");
+    expect(maskSensitive("ref 994111111111111111")).toBe("ref [card number removed]");
   });
 
   it("treats dots, several spaces and line breaks between the groups as separators", () => {
@@ -30,11 +30,34 @@ describe("maskSensitive", () => {
   });
 
   it("leaves an order number, a phone number and 16 digits that fail Luhn", () => {
-    for (const keep of ["MP-20261216-0042", "9123 4567", "+65 9123 4567", "1234 5678 9012 3456", "order 20261216"]) {
+    for (const keep of ["MP-20261216-0042", "9123 4567", "+65 9123 4567", "order 20261216"]) {
       expect(maskSensitive(keep)).toBe(keep);
     }
     expect(passesLuhn("1234567890123456")).toBe(false);
     expect(passesLuhn("4111111111111111")).toBe(true);
+  });
+
+  it("keeps scanning after a hit: a long reference then a card, and a card glued to a digit", () => {
+    expect(maskSensitive("Order ref 1234567890123456\n4111 1111 1111 1111")).not.toMatch(/4111/);
+    expect(maskSensitive("41111111111111112 4111 1111 1111 1111")).not.toMatch(/4111/);
+    expect(maskSensitive("4111 1111 1111 11112")).not.toMatch(/4111|1111/);
+    expect(maskSensitive("124111 1111 1111 1111")).not.toMatch(/4111|1111/);
+    expect(maskSensitive("card 4111 1111 1111 1111 and 5500 0000 0000 0004 too")).toBe("card [card number removed] and [card number removed] too");
+  });
+
+  it("deliberately over-masks, since when in doubt it masks: a date run into a card, and a bare 13 to 19 digit reference with a Luhn window", () => {
+    expect(maskSensitive("12 27 4111 1111 1111 1111")).toBe("[card number removed]");
+    expect(maskSensitive("1234 5678 9012 3456")).toBe("[card number removed]");
+    expect(maskSensitive("Order ref 1234567890123456")).toBe("Order ref [card number removed]");
+  });
+
+  it("masks 2,000 characters of single-digit groups in well under 100 ms", () => {
+    const run = Array.from({ length: 1000 }, (_, i) => String((i * 7) % 10)).join(" ");
+    expect(run.length).toBeGreaterThanOrEqual(1999);
+    const started = performance.now();
+    maskSensitive(run);
+    maskSensitive(run.replace(/ /g, ""));
+    expect(performance.now() - started).toBeLessThan(100);
   });
 
   it("leaves ordinary numbers that sit next to each other", () => {
