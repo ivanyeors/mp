@@ -2,8 +2,11 @@ import { describe, expect, it } from "vitest";
 
 import {
   DEFAULT_PAYMENT_REMINDER_SETTINGS as D,
+  nextPaymentReminder,
   nextReminderDue,
   parsePaymentReminderSettings,
+  paymentReminderView,
+  reminderStamp,
   paymentReminderSettingsToStored,
   planPaymentReminder,
   type PaymentReminderSettings,
@@ -148,5 +151,140 @@ describe("planPaymentReminder", () => {
       }
     }
     expect(fired).toEqual([3, 6, 9]);
+  });
+});
+
+const HOUR = 60 * 60 * 1000;
+
+type Sent = { at: number; plan: "remind" | "last_day" };
+
+function walkHourly(
+  start: PaymentReminderState,
+  settings: PaymentReminderSettings,
+  fromDay: number,
+  toDay: number,
+): { sent: Sent[]; state: PaymentReminderState } {
+  let state = start;
+  const sent: Sent[] = [];
+  for (let t = day(fromDay).getTime(); t <= day(toDay).getTime(); t += HOUR) {
+    const now = new Date(t);
+    const plan = planPaymentReminder(state, settings, now);
+    if (plan === "none") continue;
+    sent.push({ at: (t - ASSIGNED.getTime()) / (24 * HOUR), plan });
+    const stamp = reminderStamp(plan, state.remindersSent, now);
+    state =
+      "last_day_reminder_at" in stamp
+        ? { ...state, lastDayReminderAt: now }
+        : { ...state, lastReminderAt: now, remindersSent: stamp.payment_reminder_count };
+  }
+  return { sent, state };
+}
+
+describe("the last-day reminder", () => {
+  it("assigned on day 5 of a 7-day hold: exactly one reminder, on the last day", () => {
+    const holdStart = day(-5);
+    const held: PaymentReminderState = { ...fresh, notAfter: new Date(holdStart.getTime() + 7 * 24 * HOUR) };
+    const { sent, state } = walkHourly(held, D, 0, 10);
+    expect(sent).toEqual([{ at: 1, plan: "last_day" }]);
+    expect(state.remindersSent).toBe(0);
+  });
+
+  it("assigned on day 0: the usual ones, then the last-day one, never two within 24 hours", () => {
+    const held = { ...fresh, notAfter: day(7) };
+    const { sent } = walkHourly(held, D, 0, 10);
+    expect(sent).toEqual([
+      { at: 3, plan: "remind" },
+      { at: 6, plan: "last_day" },
+    ]);
+  });
+
+  it("is skipped when a usual reminder went out in the 24 hours before it", () => {
+    const every2 = { ...D, intervalDays: 2 };
+    const { sent } = walkHourly({ ...fresh, notAfter: day(7) }, every2, 0, 10);
+    expect(sent).toEqual([
+      { at: 3, plan: "remind" },
+      { at: 5, plan: "remind" },
+    ]);
+    for (let i = 1; i < sent.length; i++) expect(sent[i].at - sent[i - 1].at).toBeGreaterThanOrEqual(1);
+  });
+
+  it("is still sent when a usual reminder went out just over 24 hours before it", () => {
+    const state = { ...fresh, notAfter: day(7), lastReminderAt: new Date(day(5).getTime() - HOUR), remindersSent: 1 };
+    expect(planPaymentReminder(state, D, day(6))).toBe("last_day");
+    const tooClose = { ...state, lastReminderAt: new Date(day(5).getTime() + HOUR) };
+    expect(planPaymentReminder(tooClose, D, day(6))).toBe("none");
+  });
+
+  it("is not counted against maxReminders, and goes out after the count is used up", () => {
+    const once = { ...D, maxReminders: 1 };
+    const { sent, state } = walkHourly({ ...fresh, notAfter: day(7) }, once, 0, 10);
+    expect(sent).toEqual([
+      { at: 3, plan: "remind" },
+      { at: 6, plan: "last_day" },
+    ]);
+    expect(state.remindersSent).toBe(1);
+    expect(reminderStamp("last_day", 1, day(6))).toEqual({ last_day_reminder_at: day(6).toISOString() });
+  });
+
+  it("is sent once: its stamp, not the count, stops a second one", () => {
+    const stamped = { ...fresh, notAfter: day(7), lastReminderAt: day(3), remindersSent: 1, lastDayReminderAt: day(6) };
+    for (let h = 0; h < 24; h++) {
+      expect(planPaymentReminder(stamped, D, new Date(day(6).getTime() + h * HOUR))).toBe("none");
+    }
+    expect(nextPaymentReminder(stamped, D)).toBeNull();
+  });
+
+  it("is not sent a second time when the end moves later (a re-authorised hold)", () => {
+    const moved = { ...fresh, notAfter: day(14), lastReminderAt: day(3), remindersSent: 3, lastDayReminderAt: day(6) };
+    expect(planPaymentReminder(moved, D, day(13))).toBe("none");
+  });
+
+  it("sends nothing at or after the end, even if nothing was ever sent", () => {
+    const held = { ...fresh, notAfter: day(7) };
+    expect(planPaymentReminder(held, D, day(7))).toBe("none");
+    expect(planPaymentReminder(held, D, day(30))).toBe("none");
+  });
+
+  it("sends nothing at all when disabled", () => {
+    const off = { ...D, enabled: false };
+    expect(walkHourly({ ...fresh, notAfter: day(7) }, off, 0, 10).sent).toEqual([]);
+    expect(nextPaymentReminder({ ...fresh, notAfter: day(7) }, off)).toBeNull();
+  });
+
+  it("no hold (an Assisted customisation): no last-day reminder, the usual three still go", () => {
+    const { sent } = walkHourly(fresh, D, 0, 30);
+    expect(sent).toEqual([
+      { at: 3, plan: "remind" },
+      { at: 6, plan: "remind" },
+      { at: 9, plan: "remind" },
+    ]);
+  });
+});
+
+describe("paymentReminderView (the Results row)", () => {
+  it("names the next reminder and whether it is the last-day one", () => {
+    const held = { ...fresh, notAfter: day(7), lastReminderAt: day(3), remindersSent: 1 };
+    expect(paymentReminderView("payment_reminder", held, D)).toEqual({
+      via: "payment_reminder",
+      canRemind: true,
+      sent: 1,
+      max: 3,
+      lastSentAt: day(3).toISOString(),
+      lastDaySentAt: null,
+      nextDueAt: day(6).toISOString(),
+      nextIsLastDay: true,
+    });
+  });
+
+  it("reports the last-day send as the latest one, and nothing next", () => {
+    const held = { ...fresh, notAfter: day(7), lastReminderAt: day(3), remindersSent: 1, lastDayReminderAt: day(6) };
+    const view = paymentReminderView("payment_link_reminder", held, D);
+    expect(view.lastSentAt).toBe(day(6).toISOString());
+    expect(view.lastDaySentAt).toBe(day(6).toISOString());
+    expect(view.nextDueAt).toBeNull();
+  });
+
+  it("says a row with no email cannot be reminded", () => {
+    expect(paymentReminderView("payment_reminder", null, D)).toMatchObject({ canRemind: false, nextDueAt: null });
   });
 });

@@ -53,7 +53,10 @@ import {
   parsePaymentReminderSettings,
   PAYMENT_REMINDER_SETTING_KEYS,
   planPaymentReminder,
+  reminderStamp,
 } from "@/lib/payment-reminders";
+import { resultReminderState } from "@/lib/payment-reminders/targets";
+import { runPaymentLinkReminders } from "@/lib/payment-reminders/links";
 import { getPublicOrigin } from "@/lib/site-url";
 
 export const runtime = "nodejs";
@@ -118,7 +121,7 @@ export async function GET(req: Request) {
   const { data: rows, error } = await admin
     .from("mp_config_responses")
     .select(
-      "id, status, source, created_at, last_reminder_at, payment_intent_id, filling_template_id, customer_email, access_token, product_type, final_amount, currency, shipping_address, assigned_at, payment_reminder_last_at, payment_reminder_count, topup_paid_at, paired_build_id, authorized_amount, card_authorized_at",
+      "id, status, source, created_at, last_reminder_at, payment_intent_id, filling_template_id, customer_email, access_token, product_type, final_amount, currency, shipping_address, assigned_at, payment_reminder_last_at, payment_reminder_count, last_day_reminder_at, topup_paid_at, paired_build_id, authorized_amount, card_authorized_at",
     )
     .in("status", ["held", "assigned"]);
 
@@ -216,22 +219,11 @@ export async function GET(req: Request) {
         continue;
       }
 
-      if (!row.customer_email) continue;
       if (isCompanion(row) || awaitingCompanion.has(row.id)) continue;
-      const assignedAt = row.assigned_at ? new Date(row.assigned_at) : heldAt;
-      const plan = planPaymentReminder(
-        {
-          assignedAt,
-          lastReminderAt: row.payment_reminder_last_at
-            ? new Date(row.payment_reminder_last_at)
-            : null,
-          remindersSent: row.payment_reminder_count ?? 0,
-          notAfter: hasHold ? authExpiresAt(heldAt) : null,
-        },
-        paymentReminders,
-        now,
-      );
-      if (plan !== "remind") continue;
+      const reminderState = resultReminderState(row);
+      if (!reminderState || !row.customer_email) continue;
+      const plan = planPaymentReminder(reminderState, paymentReminders, now);
+      if (plan === "none") continue;
       try {
         const copy = await loadEmailCopy(RESULT_EMAIL_COPY.balance_due);
         await getEmailTransport().send({
@@ -249,16 +241,14 @@ export async function GET(req: Request) {
                   : null,
               currency: row.currency ?? "SGD",
               needsFinish: needsCustomerFinish(row),
+              lastDay: plan === "last_day",
             },
             copy,
           ),
         });
         const { error: markErr } = await admin
           .from("mp_config_responses")
-          .update({
-            payment_reminder_last_at: now.toISOString(),
-            payment_reminder_count: (row.payment_reminder_count ?? 0) + 1,
-          })
+          .update(reminderStamp(plan, reminderState.remindersSent, now))
           .eq("id", row.id);
         if (markErr) {
           summary.errors.push(
@@ -481,6 +471,13 @@ export async function GET(req: Request) {
 
   const pointsReservations = await releaseStalePointReservations(admin, now);
 
+  let paymentLinkReminders: Awaited<ReturnType<typeof runPaymentLinkReminders>>;
+  try {
+    paymentLinkReminders = await runPaymentLinkReminders(admin, { origin, now, settings: paymentReminders });
+  } catch (e) {
+    paymentLinkReminders = { ok: false, error: e instanceof Error ? e.message : "payment link reminders failed" };
+  }
+
   const staffOrderLinks = await expireStaffOrderLinks(admin, now);
   const cardRequests = await expireCardRequests(admin, now);
 
@@ -553,6 +550,7 @@ export async function GET(req: Request) {
     points,
     pointsMilestones,
     pointsReservations,
+    paymentLinkReminders,
     staffOrderLinks,
     cardRequests,
     crmTelegram,
