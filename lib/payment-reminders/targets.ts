@@ -48,6 +48,12 @@ export function linkIssuedAt(expiresAt: string): Date {
   return new Date(Date.parse(expiresAt) - PAY_LINK_LIFETIME_DAYS * 24 * 60 * 60 * 1000);
 }
 
+function remindFrom(link: Pick<LinkReminderRow, "expires_at" | "last_sent_at">): Date {
+  const issued = linkIssuedAt(link.expires_at);
+  const sent = at(link.last_sent_at);
+  return sent && sent.getTime() > issued.getTime() ? sent : issued;
+}
+
 export function linkAwaitsCustomer(
   link: Pick<LinkReminderRow, "expires_at" | "last_sent_at">,
   order: LinkReminderOrder,
@@ -63,7 +69,7 @@ export function linkReminderState(
 ): PaymentReminderState | null {
   if (!linkAwaitsCustomer(link, order, now) || !order.email) return null;
   return {
-    assignedAt: at(link.last_sent_at) ?? linkIssuedAt(link.expires_at),
+    assignedAt: remindFrom(link),
     lastReminderAt: at(link.payment_reminder_last_at),
     remindersSent: link.payment_reminder_count ?? 0,
     lastDayReminderAt: at(link.last_day_reminder_at),

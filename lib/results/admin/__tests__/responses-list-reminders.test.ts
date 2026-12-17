@@ -113,6 +113,20 @@ describe("the Results list carries each row's reminders", () => {
     });
   });
 
+  it("a link renewed by a resend whose email failed is next due 3 days after the renewal", async () => {
+    const renewedAt = Date.now() - 0.5 * DAY;
+    Object.assign(h.db.order_payment_links[0], {
+      last_sent_at: ago(5.5),
+      expires_at: new Date(renewedAt + 7 * DAY).toISOString(),
+      payment_reminder_count: 0,
+      payment_reminder_last_at: null,
+      last_day_reminder_at: null,
+    });
+    const view = (await reminders()).link!;
+    expect(view).toMatchObject({ sent: 0, nextIsLastDay: false });
+    expect(Date.parse(view.nextDueAt!)).toBe(renewedAt + 3 * DAY);
+  });
+
   it("nothing for a Pay in-store Order (its link was never emailed) or a Result not waiting on the customer", async () => {
     const r = await reminders();
     expect(r.instore).toBeNull();

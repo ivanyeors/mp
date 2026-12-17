@@ -253,7 +253,7 @@ stock exactly as a shop Order does, because it is settled the same way:
    Order's) is unpaid and unexpired, the same daily job emails the
    *Payment link reminder* (`runPaymentLinkReminders`,
    `lib/payment-reminders/links.ts`) on the Payment reminder settings from
-   when it was last sent, then once in its last 24 hours. It writes only the link's
+   when it was last sent or renewed, whichever is later, then once in its last 24 hours. It writes only the link's
    `payment_reminder_count`, `payment_reminder_last_at` and
    `last_day_reminder_at` (zeroed when a resend renews the link) and an
    `order_timeline` line: no status, stock or money.

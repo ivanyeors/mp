@@ -235,6 +235,32 @@ describe("Payment link reminders in the daily job", () => {
     expect(linkOf("due").payment_reminder_count).toBe(0);
   });
 
+  it("a resend whose email failed on day 5, after a day-3 reminder, restarts the schedule from the renewal", async () => {
+    const { renewPayLink } = await import("@/lib/staff-orders/link");
+    db.order_payment_links = db.order_payment_links.filter((l) => l.order_id === "due");
+    const sentDay0 = new Date(NOW.getTime() - 5 * DAY);
+    Object.assign(linkOf("due"), {
+      last_sent_at: sentDay0.toISOString(),
+      expires_at: new Date(sentDay0.getTime() + 7 * DAY).toISOString(),
+      payment_reminder_count: 1,
+      payment_reminder_last_at: new Date(sentDay0.getTime() + 3 * DAY).toISOString(),
+    });
+    await renewPayLink(fakeSupabaseAdmin(db) as never, "due", NOW);
+    expect(linkOf("due").last_sent_at).toBe(sentDay0.toISOString());
+
+    const at = (days: number) =>
+      runPaymentLinkReminders(fakeSupabaseAdmin(db) as never, {
+        origin: "https://custom.mpillow.com",
+        now: new Date(NOW.getTime() + days * DAY),
+        settings: D,
+      });
+    expect(await at(1 / 24)).toMatchObject({ ok: true, reminded: 0 });
+    expect(await at(2.9)).toMatchObject({ ok: true, reminded: 0 });
+    expect(h.sent).toEqual([]);
+    expect(await at(3)).toMatchObject({ ok: true, reminded: 1 });
+    expect(linkOf("due").payment_reminder_count).toBe(1);
+  });
+
   it("reports a send that failed and saves nothing for it", async () => {
     h.failSend = true;
     const summary = await run();
