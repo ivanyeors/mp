@@ -27,6 +27,7 @@ as $$
   from unnest(emails) as e
 $$;
 revoke all on function public.support_chat_ai_testers_valid(text[]) from public, anon, authenticated;
+grant execute on function public.support_chat_ai_testers_valid(text[]) to service_role;
 
 create table if not exists public.support_chat_ai_testers (
   id         boolean primary key default true check (id),

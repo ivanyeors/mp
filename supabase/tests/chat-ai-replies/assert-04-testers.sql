@@ -27,11 +27,28 @@ begin
 
   assert not has_function_privilege('anon', 'public.support_chat_ai_testers_valid(text[])', 'execute'), 'anon cannot call the check';
 
-  insert into support_chat_ai_testers (emails) values (array['owner@assertchat04.test', 'tester@assertchat04.test']);
-  insert into support_chat_ai_testers (emails) values (array['new@assertchat04.test'])
-    on conflict (id) do update set emails = excluded.emails;
-  assert (select emails from support_chat_ai_testers) = array['new@assertchat04.test'], 'one upsert replaces the whole list';
+  assert has_function_privilege('service_role', 'public.support_chat_ai_testers_valid(text[])', 'execute'),
+    'service_role can call the check';
+  assert has_table_privilege('service_role', 'public.support_chat_ai_testers', 'select, insert, update'),
+    'service_role can read and write the list';
+end $$;
+
+-- The app writes the list as service_role: the check constraint's function
+-- runs as that role, so this upsert fails unless service_role may execute it.
+set local role service_role;
+insert into support_chat_ai_testers (emails) values (array['owner@assertchat04.test', 'tester@assertchat04.test'])
+  on conflict (id) do update set emails = excluded.emails, updated_at = now();
+insert into support_chat_ai_testers (emails) values (array['new@assertchat04.test'])
+  on conflict (id) do update set emails = excluded.emails, updated_at = now();
+do $$
+begin
+  assert (select emails from support_chat_ai_testers) = array['new@assertchat04.test'], 'one upsert replaces the whole list, as service_role';
   assert (select count(*) from support_chat_ai_testers) = 1, 'one row';
+end $$;
+reset role;
+
+do $$
+begin
 
   begin
     insert into support_chat_ai_testers (id, emails) values (false, '{}');

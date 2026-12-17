@@ -2,8 +2,9 @@
 # The Website chat's testing emails stay server-only (PRD-chat-ai-replies
 # slice 04, 20261217170000). Applies every migration to a throwaway local
 # Postgres holding Supabase's stand-ins (supabase/tests/supabase-stand-in.sql)
-# with Supabase's default grant of every new table to anon and authenticated,
-# so the migration's revoke is what keeps them out. Runs that migration a
+# with Supabase's default grant of every new table to anon, authenticated and
+# service_role, so the migration's revoke is what keeps the first two out, and
+# the list is written as service_role, as the app does. Runs that migration a
 # second time (it must be idempotent), then
 # supabase/tests/chat-ai-replies/assert-04-testers.sql.
 #
@@ -30,7 +31,7 @@ export PGOPTIONS="-c client_min_messages=warning"
 PSQL=(psql -h "$DIR" -p 5599 -U postgres -d postgres -v ON_ERROR_STOP=1 -q -X)
 
 "${PSQL[@]}" -f supabase/tests/supabase-stand-in.sql >/dev/null
-"${PSQL[@]}" -c "alter default privileges in schema public grant all on tables to anon, authenticated" >/dev/null
+"${PSQL[@]}" -c "alter default privileges in schema public grant all on tables to anon, authenticated, service_role" >/dev/null
 n=0
 for m in $(ls supabase/migrations/*.sql | sort); do
   "${PSQL[@]}" -1 -f "$m" >/dev/null || { echo "FAIL: $m"; exit 1; }
