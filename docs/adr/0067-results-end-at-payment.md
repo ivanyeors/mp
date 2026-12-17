@@ -1,0 +1,88 @@
+# A Result's status ends at payment; the Order owns everything after
+
+Status: Proposed (owner brief 2026-12-16, owner decisions 2026-12-17; PRD `results-vs-orders`).
+The decisions are the owner's; the record waits for the owner to read it.
+
+Amends ADR 0066 (a Staff-device **Result** shows *Awaiting payment*: it now reads *Waiting on
+customer* while its Payment link is unpaid and *To do* while a **Pay in-store** Order waits for
+*Mark as paid*). Builds on ADR 0002 (hold, assignment, Accept), ADR 0050 (**Draft reminder**)
+and ADR 0051 (a customisation's email finds its **Customer**).
+
+## Context
+
+The Results page had eight tabs: *Needs assign*, *Awaiting customer*, *To build*, *Shipped*,
+*Stuck*, *Unfinished*, *Closed*, *Archived*. They were the database's stages, not what Staff need
+to know:
+
+- *To build* and *Shipped* showed an **Order**'s status a second time, so two pages answered
+  "where is this pillow" and could be read differently.
+- A customer who left was spread over *Unfinished*, *Stuck* ("Awaiting card", "Measurement
+  only") and *Closed* (declined, expired, cancelled), and the red *Stuck* count mixed them with
+  real money problems.
+- Nothing let marketing reach a customer who started a customisation and did not buy.
+- A Staff-device customisation (ADR 0066) is never assigned or accepted, yet landed in *To
+  build*, *Shipped* or *Closed* depending on its Order.
+
+## Decision
+
+**Results is the customisation up to payment. Orders is everything after payment** (owner,
+2026-12-16).
+
+- A **Result**'s status answers one question: was it paid, is it still on its way to being
+  paid, or did the customer leave. Building, collection, shipping and delivery are the
+  **Order**'s status and show on the Orders page only. A paid Result reads *Done* and links to
+  its Order, showing the Order's own status word for word, never a second status kept by
+  Results.
+- Results groups by whose turn it is, in this order:
+
+  | Tab | Holds |
+  |---|---|
+  | **To do** | What waits on Staff: a build to assign, an in-store Order to *Mark as paid*, a Result whose payment did not complete. The only tab with a red count; the sidebar badge equals it. |
+  | **Waiting on customer** | What waits on the customer: Accept or a Balance payment on an assigned build, an unpaid Payment link. |
+  | **Done** | Paid. |
+  | **Dropped** | Not paid: a **Dropped Result**, each with its reason. |
+  | **Archived** | An **Archived Result**, unchanged. |
+
+- A customisation that was not paid is kept, never deleted, reads *Dropped*, and can be reached
+  by marketing through the email it carries, by a Customers-list filter saved as a **Segment**
+  and used as an **Audience**. No new automatic email and no new send path.
+- The stage engine keeps computing what it does; only the grouping and the labels change. No
+  Result or Order status changes and no money moves.
+
+### Owner decisions (2026-12-17)
+
+1. **Declined, hold expired and cancelled read as *Dropped*,** each with its reason, and the
+   reason can be chosen in the Customers filter.
+2. **A campaign may reach a Customer whose Dropped Result Staff measured,** when they have
+   **Marketing consent** (expected to be rare). Automatic **Draft reminders** still never go to
+   them (ADR 0050).
+3. **A paid Result is *Done*; a Result with no completed payment stays in *To do*.** "Order
+   needs attention" is shown on Orders, and the Orders sidebar entry carries its count.
+4. **The Orders sidebar count is paid Orders that need attention,** and nothing else. An unpaid
+   Order is never in it: an in-store Order waiting for *Mark as paid* is counted on Results
+   (*To do*), since its Result is unpaid.
+
+## Considered options
+
+- **Keep the eight stage tabs and relabel them.** Rejected: *To build* and *Shipped* would still
+  repeat Orders, and a customer who left would still be in three places.
+- **Treat *Lead* as the Dropped list.** Rejected: *Lead* also holds people who only signed up or
+  were imported; a past buyer who drops a second customisation stays *New* or *Loyal*; someone
+  who unsubscribed reads *Lost*; a Result with no email has no Customer. A filter is still
+  needed.
+- **Keep "Order needs attention" on Results for paid Results.** Rejected (decision 3): a paid
+  Result's problems are the Order's, and showing them on both pages is the duplication this
+  record removes.
+
+## Consequences
+
+- Orders must answer what *To build* and *Shipped* answered before they leave Results: a *Custom
+  builds* filter, the build spec on a custom Order's row, a link back to the Result, the "Order
+  needs attention" flag with a filter, and a red sidebar count (PRD slice 02, before slice 03
+  removes the tabs).
+- Every Result is in exactly one of To do, Waiting on customer, Done, Dropped or Archived, with a
+  test per stage and per problem reason (slice 03).
+- A Dropped Result that moves again (the customer continues, Staff press **Pay**) leaves
+  *Dropped* by itself.
+- The glossary gains **Dropped Result**; **Result**, **Draft Result** and **Archived Result** no
+  longer name the old tabs.

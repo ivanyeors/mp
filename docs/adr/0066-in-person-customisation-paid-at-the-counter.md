@@ -2,6 +2,8 @@
 
 Status: Accepted (owner, 2026-12-16; PRD `in-person-customisation-payment`).
 
+*Amended by [ADR 0067](0067-results-end-at-payment.md) (2026-12-17): the Result no longer shows *Awaiting payment*. While its Payment link is unpaid it is in *Waiting on customer*; while a **Pay in-store** Order waits for *Mark as paid* it is in *To do*; once paid it is *Done*, and an unpaid Order cancelled or expired makes it *Dropped*.*
+
 Amends ADR 0002 (who gets an **Authorization hold**), ADR 0056 (*Still not possible*: marking a
 **Result** paid), ADR 0057 (a Staff order build has no `result_id`), and ADR 0030 and ADR 0048 (no
 points on a customisation or a **Staff order**). Makes an exception to the rule that a **Result**
