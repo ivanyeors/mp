@@ -1,6 +1,6 @@
 import { minutesOf, WEEKDAY_LABELS, type BlockedRange, type WeeklyAvailability } from "@/lib/appointments/settings";
 
-export type TeamNow = { open: boolean; nextOpening: string | null };
+export type TeamNow = { open: boolean; closesAt: string | null; nextOpening: string | null };
 
 const SGT_OFFSET_MS = 8 * 60 * 60_000;
 const DAY_MS = 24 * 60 * 60_000;
@@ -23,6 +23,10 @@ function freeSpans(start: number, end: number, blocks: [number, number][]): [num
   return spans;
 }
 
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"] as const;
+
+const iso = (ms: number | null) => (ms == null ? null : new Date(ms).toISOString());
+
 export function teamHours(availability: WeeklyAvailability, now: Date, blockedRanges: BlockedRange[] = []): TeamNow {
   const nowMs = now.getTime();
   const blocks = blockedRanges
@@ -30,24 +34,27 @@ export function teamHours(availability: WeeklyAvailability, now: Date, blockedRa
     .filter(([s, e]) => Number.isFinite(s) && Number.isFinite(e) && s < e)
     .sort((a, b) => a[0] - b[0]);
   const today = sgtMidnightMs(nowMs);
-  const horizon = nowMs + LOOKAHEAD_DAYS * DAY_MS;
-  let open = false;
-  let nextOpening: number | null = null;
-
-  for (let day = 0; day <= LOOKAHEAD_DAYS; day++) {
+  const spans: [number, number][] = [];
+  for (let day = -1; day <= LOOKAHEAD_DAYS; day++) {
     const midnight = today + day * DAY_MS;
     const dow = new Date(midnight + SGT_OFFSET_MS).getUTCDay();
     for (const w of availability[dow] ?? []) {
       const a = minutesOf(w.start);
       const b = minutesOf(w.end);
       if (a == null || b == null || a >= b) continue;
-      for (const [s, e] of freeSpans(midnight + a * 60_000, midnight + b * 60_000, blocks)) {
-        if (s <= nowMs && nowMs < e) open = true;
-        if (s > nowMs && s <= horizon && (nextOpening == null || s < nextOpening)) nextOpening = s;
-      }
+      spans.push(...freeSpans(midnight + a * 60_000, midnight + b * 60_000, blocks));
     }
   }
-  return { open, nextOpening: nextOpening == null ? null : new Date(nextOpening).toISOString() };
+  spans.sort((x, y) => x[0] - y[0]);
+  const merged: [number, number][] = [];
+  for (const [s, e] of spans) {
+    const last = merged.at(-1);
+    if (last && s <= last[1]) last[1] = Math.max(last[1], e);
+    else merged.push([s, e]);
+  }
+  const current = merged.find(([s, e]) => s <= nowMs && nowMs < e);
+  const next = merged.find(([s]) => s > nowMs && s <= nowMs + LOOKAHEAD_DAYS * DAY_MS);
+  return { open: Boolean(current), closesAt: iso(current?.[1] ?? null), nextOpening: iso(next?.[0] ?? null) };
 }
 
 function clockLabel(localMs: number): string {
@@ -62,6 +69,15 @@ export function nextOpeningLabel(iso: string, now: Date): string {
   const at = Date.parse(iso);
   const days = Math.round((sgtMidnightMs(at) - sgtMidnightMs(now.getTime())) / DAY_MS);
   const local = at + SGT_OFFSET_MS;
-  const day = days <= 0 ? "today" : days === 1 ? "tomorrow" : WEEKDAY_LABELS[new Date(local).getUTCDay()];
+  const d = new Date(local);
+  const weekday = WEEKDAY_LABELS[d.getUTCDay()];
+  const day =
+    days <= 0
+      ? "today"
+      : days === 1
+        ? "tomorrow"
+        : days < 7
+          ? weekday
+          : `${weekday} ${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}`;
   return `${day} at ${clockLabel(local)}`;
 }

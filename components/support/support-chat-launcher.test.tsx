@@ -19,8 +19,9 @@ function render(team: TeamNow | null) {
   );
 }
 
-const nextWeek = new Date(Date.now() + 3 * 24 * 60 * 60_000).toISOString();
-const html = render({ open: true, nextOpening: nextWeek });
+const fromNow = (minutes: number) => new Date(Date.now() + minutes * 60_000).toISOString();
+const nextWeek = fromNow(3 * 24 * 60);
+const html = render({ open: true, closesAt: fromNow(60), nextOpening: nextWeek });
 
 describe("support chat launcher", () => {
   it("links to the staffed WhatsApp line in a new tab", () => {
@@ -32,11 +33,25 @@ describe("support chat launcher", () => {
   });
 
   it("promises minutes only inside Team hours, and says when the team is back outside them", () => {
-    const outside = render({ open: false, nextOpening: nextWeek });
+    const outside = render({ open: false, closesAt: null, nextOpening: nextWeek });
     expect(html).toContain("within a few minutes");
     expect(html).not.toContain("back ");
     expect(outside).not.toContain("within a few minutes");
     expect(outside).toMatch(/back (Sun|Mon|Tue|Wed|Thu|Fri|Sat) at \d/);
+  });
+
+  it("stops promising minutes once the page is still open after Team hours closed", () => {
+    const stale = render({ open: true, closesAt: fromNow(-20), nextOpening: nextWeek });
+    expect(stale).not.toContain("within a few minutes");
+    expect(stale).not.toContain("back ");
+    expect(stale).toContain("replies here in this chat");
+  });
+
+  it("stops saying when the team is back once that time has passed", () => {
+    const stale = render({ open: false, closesAt: null, nextOpening: fromNow(-20) });
+    expect(stale).not.toContain("back ");
+    expect(stale).not.toContain("within a few minutes");
+    expect(stale).toContain("replies here in this chat");
   });
 
   it("makes no time claim when Team hours are unknown", () => {

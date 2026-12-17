@@ -3,20 +3,9 @@ import { z } from "zod";
 import { CHAT_MESSAGE_MAX_CHARS, listCustomerChats, startChat, toChatView } from "@/lib/support/chat";
 import { redeemChatCode, type RedeemCodeResult } from "@/lib/support/chat-codes";
 import { chatError, openChat, rateLimited, signedInCustomer } from "@/lib/support/chat-http";
-import { teamHours, type TeamNow } from "@/lib/support/team-hours";
-import { getAppointmentSettings } from "@/lib/appointments/settings-store";
+import { teamNow } from "@/lib/support/team-now";
 
 export const runtime = "nodejs";
-
-async function teamNow(): Promise<TeamNow | null> {
-  try {
-    const settings = await getAppointmentSettings();
-    return teamHours(settings.availability, new Date(), settings.blockedRanges);
-  } catch (err) {
-    console.error("[support/chat] team hours unavailable:", err);
-    return null;
-  }
-}
 
 export async function GET() {
   try {

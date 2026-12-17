@@ -32,13 +32,13 @@ describe("GET /api/support/chat, Team hours", () => {
     vi.setSystemTime(new Date("2026-12-15T02:30:00Z"));
     const res = await GET();
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ signedIn: false, team: { open: true, nextOpening: "2026-12-22T02:00:00.000Z" } });
+    expect(await res.json()).toEqual({ signedIn: false, team: { open: true, closesAt: "2026-12-15T11:00:00.000Z", nextOpening: "2026-12-22T02:00:00.000Z" } });
   });
 
   it("tells an anonymous visitor when the team is back outside Team hours", async () => {
     vi.setSystemTime(new Date("2026-12-15T12:00:00Z"));
     const res = await GET();
-    expect(await res.json()).toEqual({ signedIn: false, team: { open: false, nextOpening: "2026-12-22T02:00:00.000Z" } });
+    expect(await res.json()).toEqual({ signedIn: false, team: { open: false, closesAt: null, nextOpening: "2026-12-22T02:00:00.000Z" } });
   });
 
   it("answers team: null, not a 500, when the settings can't be read", async () => {

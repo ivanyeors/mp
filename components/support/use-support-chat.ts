@@ -168,12 +168,16 @@ export function useSupportChat() {
       if (!current || current.chat.id !== chatId) return;
       const settled = current.messages.filter((m) => !m.pending && !m.failed).length;
       const thisPoll = ++latestPoll;
-      const res = await call<{ chat: ChatView; messages?: ChatMessageView[]; unchanged?: boolean }>(
+      const res = await call<{ chat: ChatView; messages?: ChatMessageView[]; unchanged?: boolean; team?: TeamNow | null }>(
         `/api/support/chat/${chatId}?have=${settled}`,
         { token: current.token },
       ).catch(() => null);
       if (stopped || thisPoll !== latestPoll) return;
       if (res) {
+        if (res.team !== undefined) {
+          const team = res.team;
+          setMe((prev) => (prev.status === "loading" ? prev : { ...prev, team }));
+        }
         setActive((prev) => {
           if (!prev || prev.chat.id !== chatId) return prev;
           if (res.unchanged || !res.messages) return { ...prev, chat: res.chat };

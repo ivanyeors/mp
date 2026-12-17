@@ -30,8 +30,9 @@ export function teamOf(me: Me): TeamNow | null {
 
 export function teamCopy(team: TeamNow | null, now = new Date()): TeamCopy {
   if (!team) return { kind: "unknown" };
-  if (team.open) return { kind: "open" };
-  return team.nextOpening ? { kind: "back", when: nextOpeningLabel(team.nextOpening, now) } : { kind: "unknown" };
+  if (team.open) return team.closesAt && now.getTime() >= Date.parse(team.closesAt) ? { kind: "unknown" } : { kind: "open" };
+  if (!team.nextOpening || now.getTime() >= Date.parse(team.nextOpening)) return { kind: "unknown" };
+  return { kind: "back", when: nextOpeningLabel(team.nextOpening, now) };
 }
 
 export function chatStatusLine(active: ActiveChat, team: TeamNow | null): string {
