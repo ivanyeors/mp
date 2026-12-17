@@ -221,10 +221,19 @@ successful capture, never at hold.
    the hold (or, with no hold, the Balance payment) and never captures:
    - neither the hold nor the Balance payment `succeeded`: nothing was
      taken; the claim goes back to `assigned`;
-   - the Balance payment is paid but the hold is not captured: refused
-     (`hold_not_captured`), the Result stays in *To do*. Finish never
-     charges a card: Staff capture the hold in Stripe and press Finish
-     again, or refund the Balance payment and cancel the Result. A Balance
+   - the Balance payment is paid and the hold is still `requires_capture`:
+     refused (`hold_not_captured`), the Result stays in *To do*. Finish
+     never charges a card: Staff capture the hold in Stripe and press
+     Finish again;
+   - the Balance payment is paid and the hold is gone (`canceled` or any
+     status other than `succeeded` or `requires_capture`): no Order can be
+     made, so the members go back to `assigned` (conditional write) with
+     `topup_paid_at` kept, so the job neither reminds nor expires them.
+     Finish tells Staff the Balance amount we still hold: refund it in
+     Stripe first, then cancel the Result. Cancel does not refund a
+     Balance payment; it tries to release the hold, Stripe refuses an
+     already-cancelled one, and Staff cancel anyway (the forced cancel).
+     The audit line is `hold_gone_handed_back`. A Balance
      payment the Result records but Stripe does not show as paid is
      refused too (`balance_missing`);
    - an Order already carries the payment as `payment_reference`, with a

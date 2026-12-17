@@ -85,8 +85,11 @@ the hold and then failed before the Order, or made the Order and failed before l
    hands the Result back as before.
 6. **Staff finish it with *Finish this Order*** on the Result page (Results permission). It reads
    the payment and never captures. Nothing taken: the Result goes back to *Waiting on customer*.
-   A Balance payment taken while the hold was not captured: refused, for Staff to capture the hold
-   in Stripe or refund. An Order already carries the payment: Finish completes whatever Accept
+   A Balance payment taken while the hold can still be captured: refused, for Staff to capture the
+   hold in Stripe and press again. A Balance payment taken while the hold is gone (cancelled or
+   expired at Stripe): no Order can be made, so the Result goes back to *assigned*, keeping the
+   Balance record so it is not reminded or expired, and Staff refund the Balance in Stripe and then
+   cancel the Result (cancelling does not refund). An Order already carries the payment: Finish completes whatever Accept
    left undone and links the Result. Otherwise the Order is made by
    the same code as Accept, once, however many times it is pressed. The finished Result is *Done*
    and its Order is under *Custom builds*. The job does not finish Orders by itself, so none is

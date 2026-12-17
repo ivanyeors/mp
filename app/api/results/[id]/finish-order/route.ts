@@ -116,13 +116,31 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       after: { outcome, ...after },
     });
 
-  if (hold && !holdTaken && balancePaid) {
+  if (hold && !holdTaken && balancePaid && hold.status === "requires_capture") {
     await audit("refused_hold_not_captured", { hold_status: hold.status });
     return refuse(
       409,
-      "The Balance payment was taken but the card hold was not captured, and Finish this Order never charges a card. Capture the hold in Stripe if it can still be captured, then press Finish this Order again; otherwise refund the Balance payment in Stripe and cancel the Result.",
+      "The Balance payment was taken but the card hold was not captured, and Finish this Order never charges a card. Capture the hold in Stripe, then press Finish this Order again.",
       { code: "hold_not_captured" },
     );
+  }
+  if (hold && !holdTaken && balancePaid) {
+    if (row.order_id) {
+      return refuse(409, "This Result names an Order but its card hold is gone. Settle it by hand.");
+    }
+    const { data: handedBack, error } = await admin
+      .from("mp_config_responses")
+      .update({ status: "assigned" })
+      .in("id", memberIds)
+      .eq("status", "accepted")
+      .is("order_id", null)
+      .select("id");
+    if (error) return refuse(500, error.message);
+    if (!handedBack?.some((r) => r.id === id)) return refuse(409, "This Result changed. Reload the page.");
+    const balance = topUpTaken ? `${((topUp!.amount_received ?? 0) / 100).toFixed(2)} ${String(row.currency ?? "").toUpperCase()}`.trim() : "the Balance payment";
+    const message = `The card hold is gone (Stripe shows it as ${hold.status}), so no Order was made. We still hold the Balance payment of ${balance}. Refund it in Stripe first, then cancel the Result: cancelling does not refund it.`;
+    await audit("hold_gone_handed_back", { status: "assigned", hold_status: hold.status, balance_intent: topUp?.id ?? null });
+    return NextResponse.json({ ok: true, outcome: "hold_gone", message });
   }
   if (!hold && balancePaid && !topUpTaken) {
     return refuse(409, "The Result says a Balance payment was made, but Stripe does not show it as paid. Settle it by hand.", {

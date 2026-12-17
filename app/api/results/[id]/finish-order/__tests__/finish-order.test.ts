@@ -38,6 +38,15 @@ vi.mock("@/lib/stripe/client", () => ({
         await tick();
         return { id, ...(h.intents[id] ?? { status: "requires_capture" }) };
       },
+      cancel: async (id: string) => {
+        await tick();
+        const status = h.intents[id]?.status ?? "requires_capture";
+        if (status === "canceled" || status === "succeeded") {
+          throw new Error(`You cannot cancel this PaymentIntent because it has a status of ${status}.`);
+        }
+        h.intents[id] = { status: "canceled" };
+        return { id, status: "canceled" };
+      },
     },
     checkout: { sessions: { retrieve: vi.fn() } },
   }),
@@ -95,6 +104,7 @@ vi.mock("@/lib/ecommerce/discounts", () => ({ incrementCouponUsage: h.incrementC
 
 const { POST: FINISH } = await import("@/app/api/results/[id]/finish-order/route");
 const { POST: ACCEPT } = await import("@/app/api/results/[id]/accept/route");
+const { POST: CANCEL } = await import("@/app/api/results/[id]/cancel/route");
 const { resultStage, bucketFor } = await import("@/lib/results/result-stage");
 const { listAdminOrders } = await import("@/lib/ecommerce/admin/orders-list");
 
@@ -381,6 +391,45 @@ describe("Finish this Order: Balance payments", () => {
     expect(row(ID)).toMatchObject({ status: "accepted", order_id: null });
     expect(h.captureHold).not.toHaveBeenCalled();
     expect(count("orders")).toBe(0);
+  });
+
+  it("the Balance is paid but the hold is gone: Finish hands the Result back, then Staff cancel it", async () => {
+    h.db.mp_config_responses = [
+      resultRow({ authorized_amount: 100, topup_payment_intent_id: "pi_balance", topup_paid_at: LONG_AGO }),
+    ];
+    h.intents = {
+      pi_hold: { status: "canceled", amount_received: 0 },
+      pi_balance: { status: "succeeded", amount_received: 1000 },
+    };
+    const res = await finish();
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body).toMatchObject({ outcome: "hold_gone" });
+    expect(body.message).toContain("Balance payment of 10.00 SGD");
+    expect(body.message).toMatch(/Refund it in Stripe first, then cancel the Result/);
+    expect(row(ID)).toMatchObject({ status: "assigned", order_id: null, topup_paid_at: LONG_AGO });
+    expect(count("orders")).toBe(0);
+    expect(h.captureHold).not.toHaveBeenCalled();
+    expect(h.recordAdminAction).toHaveBeenCalledWith(
+      expect.objectContaining({ after: expect.objectContaining({ outcome: "hold_gone_handed_back", hold_status: "canceled" }) }),
+    );
+
+    const cancel = (force: boolean) =>
+      CANCEL(
+        new Request(`https://x.test/api/results/${ID}/cancel`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ force }),
+        }),
+        { params: Promise.resolve({ id: ID }) },
+      );
+    const first = await cancel(false);
+    expect(first.status).toBe(502);
+    expect(await first.json()).toMatchObject({ canForce: true });
+    const forced = await cancel(true);
+    expect(forced.status).toBe(200);
+    expect(row(ID).status).toBe("cancelled");
+    expect(h.intents.pi_balance.status).toBe("succeeded");
   });
 });
 
