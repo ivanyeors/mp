@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeSupabaseAdmin, type FakeDb } from "@/lib/supabase/__tests__/fake-admin";
+import { CHAT_AI_DEFAULTS, chatAiSettingsToRows } from "@/lib/ai/chat-settings";
 
 const h = vi.hoisted(() => ({ db: {} as FakeDb, settingsDown: false }));
 
@@ -32,13 +33,13 @@ describe("GET /api/support/chat, Team hours", () => {
     vi.setSystemTime(new Date("2026-12-15T02:30:00Z"));
     const res = await GET();
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ signedIn: false, team: { open: true, closesAt: "2026-12-15T11:00:00.000Z", nextOpening: "2026-12-22T02:00:00.000Z" } });
+    expect(await res.json()).toEqual({ signedIn: false, ai: false, team: { open: true, closesAt: "2026-12-15T11:00:00.000Z", nextOpening: "2026-12-22T02:00:00.000Z" } });
   });
 
   it("tells an anonymous visitor when the team is back outside Team hours", async () => {
     vi.setSystemTime(new Date("2026-12-15T12:00:00Z"));
     const res = await GET();
-    expect(await res.json()).toEqual({ signedIn: false, team: { open: false, closesAt: null, nextOpening: "2026-12-22T02:00:00.000Z" } });
+    expect(await res.json()).toEqual({ signedIn: false, ai: false, team: { open: false, closesAt: null, nextOpening: "2026-12-22T02:00:00.000Z" } });
   });
 
   it("answers team: null, not a 500, when the settings can't be read", async () => {
@@ -47,6 +48,26 @@ describe("GET /api/support/chat, Team hours", () => {
     vi.setSystemTime(new Date("2026-12-15T02:30:00Z"));
     const res = await GET();
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ signedIn: false, team: null });
+    expect(await res.json()).toEqual({ signedIn: false, ai: false, team: null });
+  });
+});
+
+describe("GET /api/support/chat, whether every new chat gets the AI", () => {
+  const withShare = (enabled: boolean, sharePercent: number) => {
+    h.db.site_settings = [...h.db.site_settings, ...chatAiSettingsToRows({ ...CHAT_AI_DEFAULTS, enabled, sharePercent })];
+    h.db.support_chat_ai_testers = [];
+  };
+
+  it("says no at a 25% share, so the launcher keeps the neutral copy", async () => {
+    withShare(true, 25);
+    expect(await (await GET()).json()).toMatchObject({ ai: false });
+  });
+
+  it("says yes at 100% with the switch on, and no with it off", async () => {
+    withShare(true, 100);
+    expect(await (await GET()).json()).toMatchObject({ ai: true });
+    h.db.site_settings = [{ key: "appointments_availability", value: tuesdayOnly }];
+    withShare(false, 100);
+    expect(await (await GET()).json()).toMatchObject({ ai: false });
   });
 });

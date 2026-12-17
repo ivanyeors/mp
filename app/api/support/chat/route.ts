@@ -1,18 +1,26 @@
-import { NextResponse } from "next/server";
+import { after as afterResponse, NextResponse } from "next/server";
 import { z } from "zod";
 import { CHAT_MESSAGE_MAX_CHARS, listCustomerChats, startChat, toChatView } from "@/lib/support/chat";
 import { redeemChatCode, type RedeemCodeResult } from "@/lib/support/chat-codes";
 import { chatError, openChat, rateLimited, signedInCustomer } from "@/lib/support/chat-http";
 import { teamNow } from "@/lib/support/team-now";
+import { replyToCustomer } from "@/lib/support/chat-ai";
+import { readChatAiSettings } from "@/lib/ai/settings";
 
 export const runtime = "nodejs";
+export const maxDuration = 60;
+
+async function everyNewChatGetsAi(): Promise<boolean> {
+  const read = await readChatAiSettings();
+  return read.ok && read.settings.enabled && read.settings.sharePercent === 100;
+}
 
 export async function GET() {
   try {
-    const [customer, team] = await Promise.all([signedInCustomer(), teamNow()]);
-    if (!customer) return NextResponse.json({ signedIn: false, team });
+    const [customer, team, ai] = await Promise.all([signedInCustomer(), teamNow(), everyNewChatGetsAi()]);
+    if (!customer) return NextResponse.json({ signedIn: false, team, ai });
     const chats = await listCustomerChats(customer);
-    return NextResponse.json({ signedIn: true, email: customer.email, name: customer.name, chats, team });
+    return NextResponse.json({ signedIn: true, email: customer.email, name: customer.name, chats, team, ai });
   } catch (err) {
     console.error("[support/chat] list failed:", err);
     return chatError("We couldn't load your chats. Please refresh the page.", 500);
@@ -70,6 +78,7 @@ export async function POST(req: Request) {
       return needsCode();
     }
     const { chat, token, message, delivered } = started;
+    if (chat.handler === "ai") afterResponse(() => replyToCustomer(chat.id, message.id));
     return NextResponse.json({ chat: toChatView(chat), token, messages: [message], delivered });
   } catch (err) {
     console.error("[support/chat] start failed:", err);

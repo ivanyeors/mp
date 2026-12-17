@@ -49,6 +49,7 @@ import { expireStaffOrderLinks } from "@/lib/staff-orders/expire";
 import { expireCardRequests } from "@/lib/results/card-request-expire";
 import { holdClockStart } from "@/lib/results/hold-clock";
 import { runSocialInboxMaintenance } from "@/lib/social-inbox/status";
+import { sweepStaleAiReplies } from "@/lib/support/chat";
 import { runSizingPhotoMoves } from "@/lib/results/sizing-photo-drive";
 import {
   parsePaymentReminderSettings,
@@ -532,6 +533,13 @@ export async function GET(req: Request) {
     socialInbox = { ok: false, error: e instanceof Error ? e.message : "social inbox maintenance failed" };
   }
 
+  let chatAiSweep: Awaited<ReturnType<typeof sweepStaleAiReplies>> | { ok: false; error: string };
+  try {
+    chatAiSweep = await sweepStaleAiReplies(now);
+  } catch (e) {
+    chatAiSweep = { ok: false, error: e instanceof Error ? e.message : "chat AI sweep failed" };
+  }
+
   let sitemapEntries: Awaited<ReturnType<typeof sitemap>> = [];
   let urlInspections: Awaited<ReturnType<typeof runUrlInspectionsFromEnv>> | { ok: false; error: string };
   try {
@@ -592,6 +600,7 @@ export async function GET(req: Request) {
     cardRequests,
     crmTelegram,
     socialInbox,
+    chatAiSweep,
     sizingPhotos,
     adConversions,
   });
