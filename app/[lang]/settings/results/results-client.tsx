@@ -32,17 +32,21 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { rowsToCsv } from "@/lib/results/rows-to-csv";
 import {
+  BUCKET_LABELS,
   STAGE_BUCKETS,
-  STAGE_LABELS,
   STUCK_REASON_LABELS,
   resultStage,
   type ResultStage,
   type StageBucket,
   type StuckReason,
 } from "@/lib/results/result-stage";
+import { dropReason } from "@/lib/results/drop-reason";
+import { orderStatusLabel } from "@/lib/shop/order-display";
+import type { OrderStatus } from "@/lib/types/ecommerce";
 import {
   countBuckets,
   deleteEffect,
+  memberBucket,
   entryBuckets,
   entryMatches,
   entryMembers,
@@ -56,7 +60,7 @@ import {
   type QueueEntry,
 } from "@/lib/results/queue-pairs";
 import { entryArchiveRefusal, isArchivedEntry } from "@/lib/results/archive";
-import { draftProgress, isOnlineResult, resultSourceKey } from "@/lib/results/draft-progress";
+import { isOnlineResult, resultSourceKey } from "@/lib/results/draft-progress";
 import { formatAdminDateMY, formatAdminDateTime } from "@/lib/format/admin-date";
 import { getLocaleFromPathname, withLocale } from "@/lib/i18n/routing";
 import { DEFAULT_LOCALE } from "@/lib/i18n/locales";
@@ -92,6 +96,7 @@ type LinkedOrder = {
   delivered_at: string | null;
   tracking_number: string | null;
   needs_attention: boolean | null;
+  payment_link_sent_at: string | null;
 };
 
 type MpConfigResponseRow = {
@@ -146,35 +151,21 @@ type StagedRow = { row: MpConfigResponseRow; stage: ResultStage; stuckReason: St
 
 type ResultsEntry = QueueEntry<MpConfigResponseRow, StagedRow>;
 
-const STAGE_BADGE_CLASS: Record<ResultStage, string> = {
-  measurement_only: "bg-slate-100 text-slate-700 border-slate-200",
-  needs_assign: "bg-amber-100 text-amber-800 border-amber-200",
-  awaiting_customer: "bg-blue-100 text-blue-800 border-blue-200",
-  awaiting_payment: "bg-blue-100 text-blue-800 border-blue-200",
-  to_build: "bg-indigo-100 text-indigo-800 border-indigo-200",
-  building: "bg-violet-100 text-violet-800 border-violet-200",
-  shipped: "bg-purple-100 text-purple-800 border-purple-200",
-  handed_over: "bg-green-100 text-green-800 border-green-200",
-  closed: "bg-slate-100 text-slate-600 border-slate-200",
-  stuck: "bg-red-100 text-red-800 border-red-200",
+const BUCKET_BADGE_CLASS: Record<StageBucket, string> = {
+  to_do: "bg-amber-100 text-amber-800 border-amber-200",
+  waiting: "bg-blue-100 text-blue-800 border-blue-200",
+  done: "bg-green-100 text-green-800 border-green-200",
+  dropped: "bg-slate-100 text-slate-600 border-slate-200",
 };
 
-const TAB_LABELS: Record<ResultsTab, string> = {
-  needs_assign: "Needs assign",
-  awaiting_customer: "Awaiting customer",
-  to_build: "To build",
-  shipped: "Shipped",
-  stuck: "Stuck",
-  unfinished: "Unfinished",
-  closed: "Closed",
-  archived: "Archived",
-};
+const TAB_LABELS: Record<ResultsTab, string> = { ...BUCKET_LABELS, archived: "Archived" };
 
 function emptyText(tab: ResultsTab): string {
-  if (tab === "stuck") return "Nothing is stuck. Every result is moving.";
-  if (tab === "unfinished") return "No unfinished customisations. Everyone who started has sent, held or paid.";
-  if (tab === "archived") return "Nothing archived. Archive a result from its menu to file it away without deleting it.";
-  return `Nothing in ${TAB_LABELS[tab].toLowerCase()}.`;
+  if (tab === "to_do") return "Nothing to do. No build waits to be assigned or marked paid.";
+  if (tab === "waiting") return "Nobody to wait on. No customer has a build or a link to pay.";
+  if (tab === "done") return "Nothing paid yet.";
+  if (tab === "dropped") return "No dropped customisations. Everyone who started has paid or is on their way.";
+  return "Nothing archived. Archive a result from its menu to file it away without deleting it.";
 }
 
 const ORDER_STATUS_CLASS: Record<string, string> = {
@@ -187,15 +178,13 @@ const ORDER_STATUS_CLASS: Record<string, string> = {
   partially_refunded: "bg-orange-100 text-orange-800 border-orange-200",
 };
 
-function noOrderReason(stage: ResultStage): string {
-  switch (stage) {
-    case "measurement_only":
-      return "No purchase yet";
-    case "needs_assign":
-    case "awaiting_customer":
-      return "Not yet captured";
-    case "closed":
-      return "Closed, no sale";
+function noOrderReason(bucket: StageBucket): string {
+  switch (bucket) {
+    case "to_do":
+    case "waiting":
+      return "Not yet paid";
+    case "dropped":
+      return "No sale";
     default:
       return "—";
   }
@@ -279,7 +268,7 @@ export default function ResultsPage({
   );
   const [loading, setLoading] = useState(!initialData?.responses);
   const [search, setSearch] = useState("");
-  const [tab, setTab] = useState<ResultsTab>("needs_assign");
+  const [tab, setTab] = useState<ResultsTab>("to_do");
   const [sourceFilter, setSourceFilter] = useState<string>("all");
   const [orderFilter, setOrderFilter] = useState<OrderFilter>("all");
   const [sending, setSending] = useState<Record<string, boolean>>({});
@@ -861,20 +850,56 @@ export default function ResultsPage({
     );
   };
 
-  const memberBadge = (s: StagedRow, className?: string) => (
-    <Badge variant="outline" className={`${className ?? ""} ${STAGE_BADGE_CLASS[s.stage]}`}>
-      {productLabel(s.row)} · {STAGE_LABELS[s.stage]}
-    </Badge>
-  );
+  const memberBadge = (s: StagedRow, className?: string) => {
+    const bucket = memberBucket(s);
+    return (
+      <Badge variant="outline" className={`${className ?? ""} ${BUCKET_BADGE_CLASS[bucket]}`}>
+        {productLabel(s.row)} · {BUCKET_LABELS[bucket]}
+      </Badge>
+    );
+  };
 
-  const memberNotes = (s: StagedRow, className: string) => (
-    <>
-      {s.stuckReason && <div className={`${className} text-red-700`}>{STUCK_REASON_LABELS[s.stuckReason]}</div>}
-      {s.stage === "measurement_only" ? (
-        <div className={`${className} text-muted-foreground`}>{draftProgress(s.row.data).label}</div>
-      ) : null}
-    </>
-  );
+  const orderLine = (s: StagedRow, className: string, asLink: boolean) => {
+    const order = s.row.order;
+    if (!s.row.order_id || !order) return null;
+    const text = `Order ${order.order_number ?? ""}${order.status ? ` · ${orderStatusLabel(order.status as OrderStatus)}` : ""}`;
+    return (
+      <div className={`${className} flex flex-wrap items-center gap-x-1.5`}>
+        {asLink ? (
+          <Link
+            href={to(`/settings/orders/${s.row.order_id}`)}
+            onClick={(e) => e.stopPropagation()}
+            className="text-primary hover:underline"
+          >
+            {text}
+          </Link>
+        ) : (
+          <span>{text}</span>
+        )}
+        {order.needs_attention ? <span className="text-red-700">{STUCK_REASON_LABELS.needs_attention}</span> : null}
+      </div>
+    );
+  };
+
+  const memberNotes = (entry: ResultsEntry, s: StagedRow, className: string, linkOrder = true) => {
+    const bucket = memberBucket(s);
+    if (bucket === "done") {
+      const leadShowsIt = s !== entry.lead && s.row.order_id === entry.lead.row.order_id && memberBucket(entry.lead) === "done";
+      return leadShowsIt ? null : orderLine(s, className, linkOrder);
+    }
+    if (bucket === "dropped") {
+      return <div className={`${className} text-muted-foreground`}>{dropReason({ ...s, status: s.row.status, order: s.row.order, data: s.row.data })?.label}</div>;
+    }
+    if (s.stuckReason) return <div className={`${className} text-red-700`}>{STUCK_REASON_LABELS[s.stuckReason]}</div>;
+    if (s.stage === "awaiting_payment") {
+      return (
+        <div className={`${className} text-muted-foreground`}>
+          {bucket === "waiting" ? "Payment link sent" : "Pay in-store: Mark as paid on its Order"}
+        </div>
+      );
+    }
+    return null;
+  };
 
   const pairedWithText = (entry: ResultsEntry, className: string) =>
     standsAloneAsCompanion(entry) ? <div className={`${className} text-muted-foreground`}>Paired with an Mpillow</div> : null;
@@ -976,7 +1001,7 @@ export default function ResultsPage({
                 {tabCounts[bucket] > 0 && (
                   <span
                     className={
-                      bucket === "stuck"
+                      bucket === "to_do"
                         ? "ml-1.5 rounded-full bg-red-100 px-1.5 text-[11px] font-semibold text-red-800"
                         : "ml-1.5 rounded-full bg-muted px-1.5 text-[11px] font-semibold text-muted-foreground"
                     }
@@ -1180,7 +1205,7 @@ export default function ResultsPage({
                       </span>
                     </div>
                     {entryMembers(entry).map((s) => (
-                      <Fragment key={s.row.id}>{memberNotes(s, "mt-0.5 text-xs")}</Fragment>
+                      <Fragment key={s.row.id}>{memberNotes(entry, s, "mt-0.5 text-xs", Boolean(entry.companion))}</Fragment>
                     ))}
                   </MobileListRow>
                 );
@@ -1233,7 +1258,6 @@ export default function ResultsPage({
                   const isDeleting = Boolean(deleting[row.id]);
                   const measuredByText = measuredByLabel(row);
                   const measuredByOk = isMeasuredByValid(row);
-                  const stage = entry.lead.stage;
 
                   return (
                     <TableRow
@@ -1276,7 +1300,7 @@ export default function ResultsPage({
                               ) : (
                                 memberBadge(s, "text-[10px] px-1.5 py-0 whitespace-nowrap")
                               )}
-                              {memberNotes(s, "mt-0.5 text-[10px] leading-tight")}
+                              {memberNotes(entry, s, "mt-0.5 text-[10px] leading-tight")}
                             </div>
                           ))}
                         </div>
@@ -1334,11 +1358,11 @@ export default function ResultsPage({
                             {row.order?.status && (
                               <Badge
                                 variant="outline"
-                                className={`w-fit text-[10px] px-1.5 py-0 capitalize ${
+                                className={`w-fit text-[10px] px-1.5 py-0 ${
                                   ORDER_STATUS_CLASS[row.order.status] ?? ""
                                 }`}
                               >
-                                {row.order.status.replace(/_/g, " ")}
+                                {orderStatusLabel(row.order.status as OrderStatus)}
                               </Badge>
                             )}
                             {row.order?.total != null && (
@@ -1349,7 +1373,7 @@ export default function ResultsPage({
                           </div>
                         ) : (
                           <span className="text-xs text-muted-foreground">
-                            {noOrderReason(stage)}
+                            {noOrderReason(memberBucket(entry.lead))}
                           </span>
                         )}
                       </TableCell>

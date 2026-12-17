@@ -217,19 +217,6 @@ describe("resultStage — authorization hold switched off", () => {
   });
 });
 
-describe("bucketFor", () => {
-  it("folds building into to_build and handed_over into closed", () => {
-    expect(bucketFor("building")).toBe("to_build");
-    expect(bucketFor("handed_over")).toBe("closed");
-    expect(bucketFor("measurement_only")).toBe("unfinished");
-  });
-
-  it("passes the primary buckets through unchanged", () => {
-    expect(bucketFor("needs_assign")).toBe("needs_assign");
-    expect(bucketFor("stuck")).toBe("stuck");
-  });
-});
-
 describe("resultStage — an in-person customisation's unpaid Order (ADR 0066)", () => {
   it("shows Awaiting payment with its Order, not a stuck mismatch", () => {
     const s = resultStage(
@@ -237,6 +224,6 @@ describe("resultStage — an in-person customisation's unpaid Order (ADR 0066)",
       NOW,
     );
     expect(s).toEqual({ stage: "awaiting_payment", stuckReason: null });
-    expect(bucketFor(s.stage)).toBe("awaiting_customer");
+    expect(bucketFor({ ...s, status: "awaiting_payment", order: { status: "pending", paid_at: null, payment_link_sent_at: null } })).toBe("to_do");
   });
 });

@@ -82,7 +82,7 @@ const WAITING_ROW = row(WAITING, "Mei Tan", {
   status: "awaiting_payment",
   order_id: "00000000-0000-4000-8000-0000005e0001",
   order_number: "MP-20261216-0005",
-  order: { status: "pending" },
+  order: { status: "pending", paid_at: null, payment_link_sent_at: "2026-12-16T02:01:00Z" },
 });
 const ASSIGNED_ROW = row(ASSIGNED, "Ada Lim", { status: "assigned", order_id: null, payment_intent_id: "pi_1" });
 
@@ -124,7 +124,7 @@ const mount = async (rows: unknown[]) => {
       />,
     ),
   );
-  await act(async () => (host.querySelector('[data-tab="awaiting_customer"]') as HTMLElement).click());
+  await act(async () => (host.querySelector('[data-tab="waiting"]') as HTMLElement).click());
 };
 
 const menuItems = (text: string) =>

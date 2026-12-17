@@ -1,16 +1,28 @@
 import { endingPlan, isAnchor, isCompanion, pickPartner, type PairedRow } from "./paired-build";
 import { resultSourceKey } from "./draft-progress";
 import { isMbolsterResult } from "./product-kind";
-import { bucketFor, STAGE_BUCKETS, type ResultStage, type StageBucket, type StuckReason } from "./result-stage";
+import {
+  bucketFor,
+  STAGE_BUCKETS,
+  type BucketOrder,
+  type ResultStage,
+  type StageBucket,
+  type StuckReason,
+} from "./result-stage";
 import type { CsvRow } from "./rows-to-csv";
 
 export type QueueRow = PairedRow & {
   status?: string | null;
   product_type?: string | null;
   payment_intent_id?: string | null;
+  order?: BucketOrder | null;
 };
 
-export type QueueMember<R extends QueueRow> = { row: R; stage: ResultStage };
+export type QueueMember<R extends QueueRow> = { row: R; stage: ResultStage; stuckReason?: StuckReason | null };
+
+export function memberBucket<R extends QueueRow>(m: QueueMember<R>): StageBucket {
+  return bucketFor({ stage: m.stage, stuckReason: m.stuckReason ?? null, status: m.row.status ?? null, order: m.row.order ?? null });
+}
 
 export type QueueEntry<R extends QueueRow, M extends QueueMember<R> = QueueMember<R>> = {
   lead: M;
@@ -66,7 +78,7 @@ export function entryMembers<R extends QueueRow, M extends QueueMember<R>>(
 }
 
 export function entryBuckets<R extends QueueRow>(entry: QueueEntry<R>): Set<StageBucket> {
-  return new Set(entryMembers(entry).map((m) => bucketFor(m.stage)));
+  return new Set(entryMembers(entry).map(memberBucket));
 }
 
 export function countBuckets<R extends QueueRow>(

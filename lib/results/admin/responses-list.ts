@@ -18,6 +18,7 @@ export interface LinkedOrderSummary {
   delivered_at: string | null;
   tracking_number: string | null;
   needs_attention: boolean | null;
+  payment_link_sent_at: string | null;
 }
 
 export interface MpConfigResponseListRow extends Record<string, unknown> {
@@ -70,12 +71,16 @@ export async function listMpConfigResponses(params: {
   const orderIds = (data ?? []).map((r) => r.order_id).filter(Boolean) as string[];
   let orderMap = new Map<string, LinkedOrderSummary>();
   if (orderIds.length > 0) {
-    const { data: orders } = await admin
-      .from("orders")
-      .select(
-        "id, order_number, status, total, currency, paid_at, shipped_at, delivered_at, tracking_number, needs_attention",
-      )
-      .in("id", orderIds);
+    const [{ data: orders }, { data: links }] = await Promise.all([
+      admin
+        .from("orders")
+        .select(
+          "id, order_number, status, total, currency, paid_at, shipped_at, delivered_at, tracking_number, needs_attention",
+        )
+        .in("id", orderIds),
+      admin.from("order_payment_links").select("order_id, last_sent_at").in("order_id", orderIds),
+    ]);
+    const linkSentAt = new Map((links ?? []).map((l) => [l.order_id as string, (l.last_sent_at as string | null) ?? null]));
     orderMap = new Map(
       (orders ?? []).map((o) => [
         o.id,
@@ -90,6 +95,7 @@ export async function listMpConfigResponses(params: {
           delivered_at: o.delivered_at ?? null,
           tracking_number: o.tracking_number ?? null,
           needs_attention: o.needs_attention ?? null,
+          payment_link_sent_at: linkSentAt.get(o.id) ?? null,
         } satisfies LinkedOrderSummary,
       ]),
     );
