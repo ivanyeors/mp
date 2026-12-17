@@ -154,3 +154,46 @@ describe("Orders list", () => {
     expect(document.body.textContent).toContain("No orders match your filters.");
   });
 });
+
+describe("Custom builds and Needs attention filters", () => {
+  const pressFilter = async (name: string) => {
+    const button = [...document.querySelectorAll("button")].find((b) => b.textContent === name)!;
+    await click(button);
+    return button;
+  };
+  const filterParams = (from = 0) =>
+    requests.slice(from).map((r) => `${r.params.get("page")}:${r.params.get("status") ?? "all"}:${r.params.get("custom") ?? "-"}:${r.params.get("attention") ?? "-"}`);
+
+  it("keeps both filters in the one request, with the status, from page 1", async () => {
+    await goToPage(3);
+    await requests[0].answer([row("P3")]);
+
+    const custom = await pressFilter("Custom builds");
+    expect(custom.getAttribute("aria-pressed")).toBe("true");
+    expect(filterParams(1)).toEqual(["1:all:1:-"]);
+    await requests[1].answer([row("C1")]);
+
+    await chooseStatus("confirmed");
+    expect(filterParams(2)).toEqual(["1:confirmed:1:-"]);
+    await requests[2].answer([row("C2")]);
+
+    await pressFilter("Needs attention");
+    expect(filterParams(3)).toEqual(["1:confirmed:1:1"]);
+    await requests[3].answer([row("C3")]);
+
+    await pressFilter("Custom builds");
+    expect(filterParams(4)).toEqual(["1:confirmed:-:1"]);
+  });
+
+  it("shows a row's build spec and its Needs attention flag", async () => {
+    await pressFilter("Needs attention");
+    await requests[0].answer([
+      { ...row("F1"), needs_attention: true, build_spec: "Mpillow Premium, size M + Mbolster, medium length" } as Row,
+      row("F2"),
+    ]);
+    const [flagged, plain] = tableRows();
+    expect(flagged).toContain("Mpillow Premium, size M + Mbolster, medium length");
+    expect(flagged).toContain("Needs attention");
+    expect(plain).not.toContain("Needs attention");
+  });
+});

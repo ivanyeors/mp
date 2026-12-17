@@ -9,10 +9,14 @@ export const runtime = "nodejs";
 
 export default async function OrdersPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ lang: string }>;
+  searchParams: Promise<{ attention?: string; custom?: string }>;
 }) {
   const { lang } = await params;
+  const query = await searchParams;
+  const initialFilters = { attention: query.attention === "1", custom: query.custom === "1" };
   const locale: Locale = isSupportedLocale(lang) ? lang : DEFAULT_LOCALE;
 
   const ctx = await requireAdminPage("orders", locale);
@@ -20,7 +24,15 @@ export default async function OrdersPage({
 
   const [dashboard, list] = await Promise.all([
     loadOrdersDashboard({}, { canSeeCost }),
-    listAdminOrders({ page: "1", limit: "20" }, { canSeeCost }),
+    listAdminOrders(
+      {
+        page: "1",
+        limit: "20",
+        attention: initialFilters.attention ? "1" : null,
+        custom: initialFilters.custom ? "1" : null,
+      },
+      { canSeeCost },
+    ),
   ]);
 
   const initialData: OrdersInitialData = {
@@ -30,6 +42,8 @@ export default async function OrdersPage({
 
   return (
     <SettingsOrdersPage
+      key={`${initialFilters.attention}|${initialFilters.custom}`}
+      initialFilters={initialFilters}
       initialData={initialData}
       canSeeCost={canSeeCost}
       canCreateOrder={hasPermission(ctx, "customers")}

@@ -151,7 +151,7 @@ async function api() {
 
 async function pages() {
   const detail = (await OrderDetailRoute(pageParams)) as ReactElement<Row>;
-  const list = (await OrdersPage({ params: Promise.resolve({ lang: "en-US" }) })) as ReactElement<Row>;
+  const list = (await OrdersPage({ params: Promise.resolve({ lang: "en-US" }), searchParams: Promise.resolve({}) })) as ReactElement<Row>;
   return { detail, list, detailHtml: renderToString(detail), listHtml: renderToString(list) };
 }
 
