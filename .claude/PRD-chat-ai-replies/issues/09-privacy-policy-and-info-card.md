@@ -66,5 +66,5 @@ answer and date in the ADR from slice 01.
 
 - Docs-and-copy rules: the privacy page is copy, but the info card is a component; the pull request
   is not docs-only and waits for the owner.
-- Do not claim deletion of copies the code does not delete (Telegram, support inbox) unless the
-  owner has accepted that they stay (2026-12-17).
+- Do not claim deletion of copies the code does not delete (Telegram, support inbox): the policy
+  says they are kept longer (owner, 2026-12-17).
