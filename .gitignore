@@ -87,3 +87,4 @@ package-lock.json
 
 # verify.mjs writes the lint baseline through a temp file; one left by a killed run
 /eslint-suppressions.json.*.tmp
+.chat-ai-eval/

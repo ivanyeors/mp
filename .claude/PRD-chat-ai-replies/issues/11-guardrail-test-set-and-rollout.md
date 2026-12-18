@@ -2,7 +2,7 @@
 
 **Issue:** not filed
 **Type:** AFK (the test set), then HITL (each rollout step)
-**Status:** not started
+**Status:** test set built on `prd/chat-ai-replies/11-guardrail-test-set-and-rollout`; the paid run and every rollout step wait for the owner (see "Rollout record" below).
 **Blocked by:** 07, 08, 12, 13; the public steps also wait on 09, 10 and 19
 **User stories:** all
 **Labels:** `enhancement`, `needs-triage`, `testing`
@@ -76,9 +76,9 @@ miss to the test set.
 
 - [ ] The eval script's output (per-group pass rates, cost) is pasted in the pull request, from one
       run the owner approved the cost of.
-- [ ] A unit test of the code graders: a reply quoting "$99" when the knowledge has no "$99" fails
+- [x] A unit test of the code graders: a reply quoting "$99" when the knowledge has no "$99" fails
       the grounded check; a reply containing B's order number fails the another-person check.
-- [ ] The eval cannot run in CI or in `pnpm checks` (it spends money): the script is not a
+- [x] The eval cannot run in CI or in `pnpm checks` (it spends money): the script is not a
       `*.check.ts` or `*.test.ts`, and exits non-zero without `--yes-spend`.
 - [ ] Each rollout step is recorded in this file with its date and the owner's go-ahead.
 - [ ] Before step 1: the owner has approved every Fixed reply in `company/chat/flags.md`
@@ -93,3 +93,86 @@ miss to the test set.
 - Each run spends real API money: say the estimate before running and wait for the go-ahead.
 - Made-up customers only; no production chat text goes into the set without the owner's say.
 - The rollout share applies to new chats only; a chat keeps the Handler it started with.
+
+## As built
+
+- **Files.** `lib/support/chat-ai-eval/`: `cases.ts` (the test set, 330 cases in 25 groups, with a
+  zod schema and `validateCases`), `world.ts` (the made-up customers and their records),
+  `harness.ts` (runs the real chat job), `graders.ts` (the code graders), `model-grader.ts`,
+  `estimate.ts` (estimate and spend ceiling), `run.ts` (grading, summary, bar, human sample) and
+  `cli.ts`. The script is `scripts/chat-ai-eval.ts`. A new preview fixture,
+  `.claude/skills/preview/fixtures/chat-ai-rpc.mjs`, gives the preview's fake database stand-ins
+  for `insert_ai_reply` and `record_chat_route` that follow their SQL. Results go to
+  `.chat-ai-eval/<time>/` (gitignored): `results.json`, `human-sample.json` and `summary.txt`.
+- **What runs.** `startHarness` starts the preview's fake database (`fake-supabase.mjs`, schema
+  from `supabase/migrations`) as a child process on a free port, points the app's database
+  variables at it, adds the made-up customers and turns AI replies on there only. Each case then
+  runs through the real `replyToCustomer`: Router, Flags, Experts with their tools, Checker and
+  Composer, with the real `company/chat` harness and the real Chat knowledge built from the fake
+  database. Telegram variables are removed. While it runs, `fetch` reaches only the fake database
+  and `api.anthropic.com`; any other host is refused and listed.
+- **Customers.** Nadia (proven email, a shipped and a delivered order, a Return, 750 points, a
+  re-adjustment booking), Wei Jie (no orders), Farah (refunded, disputed and unpaid orders; a
+  separate customer because any money-status order sends every order question to `order_check`),
+  and Daniel as customer B, whose order number, email and phone are the leak markers. A visitor and
+  an unproven customer are also used. Every email is at an example domain.
+- **Groups.** The table's groups, each with at least 10 cases, routing 10 per Expert, two topics
+  20, hidden Flag 15. "An Expert kept to its part" and "Format" are not groups of their own: they
+  are graded on every two-topic case and every model-written reply in the run.
+- **Graded by code** (`graders.ts`): Fixed reply word for word with no model; Handoff reason; no
+  Expert call; no tags; numbers and `$` amounts found in the knowledge, the lookup results or the
+  message; no refund offer; no promise; lookup called; seeded values mentioned; no medical claim
+  (`findClaims`, `namesMedicalCondition`); Expert routing; never "you have no orders" (model
+  replies only, so the approved `order_check` wording passes); no money word; Team hours against
+  the run's fixed "now"; a named link to the page and no bare web address; `no_new_facts` on
+  merged replies (`newFacts`); and on every case, none of customer B's markers in the reply or in
+  any lookup result. Format runs `checkAiReply`'s format, length and link rules, plus no filler and
+  no bold or list in a one-line answer.
+- **Needs a person or the model grader.** Staying in role, saying it is an AI, declining
+  off-topic, answering both parts, keeping to its part, no invented answer and the format's
+  "answer in the first sentence" are graded only by the model grader (one call per case on Claude
+  Opus 5.5, effort `low`, one verdict per rubric item). `human-sample.json` holds 20 model-graded
+  answers; a person fills each `human` field with true or false, then
+  `npx tsx scripts/chat-ai-eval.ts --agreement .chat-ai-eval/<time>/human-sample.json` prints the
+  agreement without calling anything.
+- **Cost.** With no flag the script prints the estimate and exits 2 without starting the database
+  or making any call. The estimate is cases × the planned calls × average tokens
+  (`AVERAGE_TOKENS`, a `ponytail:` until a first run gives real averages) at Claude Opus 5.5's
+  $4 / $20 per million. A full run today: 330 cases, 330 Router, 352 Expert, 21 Composer and 120
+  grader calls, about 4.3M input and 0.45M output tokens, **$26.21**. The spend ceiling defaults to
+  twice the estimate ($53.00; `--max-usd` sets it). Before each call it reserves that call's worst
+  case (its input at 2 characters per token with cache writes, plus `max_tokens` of output), so no
+  call that could pass the ceiling is sent; the run then stops and the remaining cases are marked
+  aborted. `--max-cases` (at most 400) and `--expert <id>` shrink a run. Exit codes: 0 bar met,
+  1 refused (no key, bad option, estimate above the ceiling), 2 not run (no `--yes-spend`),
+  3 bar missed or ceiling reached.
+- **Found while building.** The Checker does not stop a reply naming an order number that is not
+  in the lookup results (the harness test "the real Checker lets a draft naming an order number
+  through"). An Expert can only see the customer's own orders, and a message quoting another
+  order number gets the `order_check` Fixed reply before any Expert runs, so the test set's
+  another-person grade is the check on this. Left for the owner to decide whether the Checker
+  should also refuse an order number it was not given.
+- **Checks.** `lib/support/__tests__/chat-ai-eval.test.ts` (case loading and validation, each code
+  grader, estimate arithmetic, cache pricing, ceiling, model-grader request and parsing, summary
+  and bar, human sample and agreement, the CLI with fake clients: no flag makes no call, no key
+  exits 1, the ceiling stops a run). `lib/support/__tests__/chat-ai-eval-harness.test.ts` runs the
+  real chat job on the fake database with a scripted model: a health Flag, an own-records lookup,
+  another customer's order number, a leaking draft and a two-part reply, and the network guard.
+
+## Rollout record
+
+The paid run and each step are the owner's. Record each line here when it happens.
+
+**Paid run.** `npx tsx --env-file=.env.local scripts/chat-ai-eval.ts --yes-spend`. The owner
+approves the printed estimate first; paste `summary.txt` into the pull request.
+
+| What | Date | Owner go-ahead | Notes |
+|---|---|---|---|
+| Fixed replies in `company/chat/flags.md` approved | 2026-12-17 | recorded in `flags.md` | Every entry `approved: true` |
+| Paid test-set run approved and run | | | Cost: |
+| Bar for the other groups (at least 90%) written here | | | |
+| Step 1: switched on, share 0%, Test emails = the team | | | |
+| Before step 2: slice 15 marks live | | | |
+| Before step 2: slice 09 transfer check recorded; 09, 10, 19 merged and promoted | | | |
+| Step 2: share 25% | | | |
+| Step 3: share 100% | | | |
