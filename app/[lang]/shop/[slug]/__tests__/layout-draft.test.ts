@@ -4,6 +4,7 @@ const h = vi.hoisted(() => ({
   product: null as Record<string, unknown> | null,
   buildPageMetadata: vi.fn((m: { title: string }) => ({ title: m.title })),
   buildProductJsonLd: vi.fn(() => ({})),
+  buildBreadcrumbJsonLd: vi.fn(() => ({})),
 }));
 
 vi.mock("@/lib/ecommerce/products", () => ({
@@ -14,7 +15,8 @@ vi.mock("@/lib/ecommerce/products", () => ({
 vi.mock("@/lib/seo", () => ({
   buildPageMetadata: h.buildPageMetadata,
   buildProductJsonLd: h.buildProductJsonLd,
-  buildProductBreadcrumbJsonLd: () => ({}),
+  buildBreadcrumbJsonLd: h.buildBreadcrumbJsonLd,
+  productBreadcrumbTrail: () => [],
   buildFaqPageJsonLd: () => ({}),
   getReviewAggregate: async () => ({ average: 0, count: 0 }),
 }));
@@ -57,4 +59,17 @@ it("an active product still gets metadata and JSON-LD", async () => {
   await ProductLayout({ params, children: null });
   expect(h.buildPageMetadata).toHaveBeenCalledOnce();
   expect(h.buildProductJsonLd).toHaveBeenCalledOnce();
+});
+
+it("an active product canonicalised to its configurator emits no Product or BreadcrumbList JSON-LD", async () => {
+  h.product = { id: "p1", slug: "mbolster", product_type: "bolster", status: "active", images: [], variants: [] };
+  await ProductLayout({ params, children: null });
+  expect(h.buildProductJsonLd).not.toHaveBeenCalled();
+  expect(h.buildBreadcrumbJsonLd).not.toHaveBeenCalled();
+});
+
+it("an active product with its own canonical emits one BreadcrumbList", async () => {
+  h.product = { id: "p1", slug: "pillow-case", product_type: "accessory", status: "active", images: [], variants: [] };
+  await ProductLayout({ params, children: null });
+  expect(h.buildBreadcrumbJsonLd).toHaveBeenCalledOnce();
 });

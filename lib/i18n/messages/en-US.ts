@@ -12,6 +12,11 @@ export const enUS: Messages = {
     shopNow: "Shop now",
     loading: "Loading",
   },
+  breadcrumbs: {
+    home: "Home",
+    blog: "Blogs",
+    faq: "FAQ",
+  },
   header: {
     customiseLabel: "Customise",
     online: "Online",

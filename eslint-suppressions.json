@@ -1157,11 +1157,6 @@
       "count": 1
     }
   },
-  "lib/seo/jsonld-product.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
   "lib/shop/cart-context.tsx": {
     "mp/no-effect": {
       "count": 5

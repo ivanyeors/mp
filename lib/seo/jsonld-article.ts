@@ -45,27 +45,6 @@ export function buildArticleJsonLd(input: ArticleJsonLdInput): Record<string, un
   };
 }
 
-export function buildArticleBreadcrumbJsonLd(input: {
-  lang: string;
-  slug: string;
-  title: string;
-}): Record<string, unknown> {
-  return {
-    "@context": "https://schema.org",
-    "@type": "BreadcrumbList",
-    itemListElement: [
-      { "@type": "ListItem", position: 1, name: "Home", item: localeUrl(input.lang, "") },
-      { "@type": "ListItem", position: 2, name: "Blogs", item: localeUrl(input.lang, "/blog") },
-      {
-        "@type": "ListItem",
-        position: 3,
-        name: input.title,
-        item: localeUrl(input.lang, `/blog/${input.slug}`),
-      },
-    ],
-  };
-}
-
 export function buildFaqPageJsonLd(
   items: { question: string; answer: string }[],
 ): Record<string, unknown> {

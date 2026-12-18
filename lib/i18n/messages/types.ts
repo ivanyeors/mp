@@ -10,6 +10,11 @@ export type Messages = {
     shopNow: string;
     loading: string;
   };
+  breadcrumbs: {
+    home: string;
+    blog: string;
+    faq: string;
+  };
   header: {
     customiseLabel: string;
     online: string;

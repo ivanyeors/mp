@@ -2,8 +2,9 @@ import Link from "next/link";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Button } from "@/components/ui/button";
-import { buildPageMetadata, buildFaqPageJsonLd } from "@/lib/seo";
+import { buildPageMetadata, buildFaqPageJsonLd, homeCrumb } from "@/lib/seo";
 import { JsonLdScript } from "@/components/seo/json-ld-script";
+import { PageBreadcrumbs } from "@/components/seo/page-breadcrumbs";
 import { DEFAULT_LOCALE, isSupportedLocale, type Locale } from "@/lib/i18n/locales";
 import { withLocale } from "@/lib/i18n/routing";
 import { getGuideContent, isGuideTopic, type GuideTopic } from "@/lib/seo/guides-content";
@@ -50,6 +51,11 @@ export default async function GuideHubPage({ params }: Props) {
   return (
     <article className="mx-auto max-w-3xl px-4 py-12 md:py-16">
       <JsonLdScript data={faqJsonLd} />
+      <PageBreadcrumbs
+        trail={[homeCrumb(locale), { name: guide.h1, path: `/guides/${topic}` }]}
+        locale={locale}
+        className="mb-6"
+      />
       <h1 className="text-3xl font-bold tracking-tight md:text-4xl">{guide.h1}</h1>
       <p className="mt-4 text-lg leading-relaxed text-muted-foreground">{guide.answerLede}</p>
 

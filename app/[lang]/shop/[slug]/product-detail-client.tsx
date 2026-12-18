@@ -4,14 +4,6 @@ import { useRef, useState, useCallback, useEffect } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { ShoppingCart, Package, Check, ShieldCheck, RotateCcw } from "lucide-react";
-import {
-  Breadcrumb,
-  BreadcrumbItem,
-  BreadcrumbLink,
-  BreadcrumbList,
-  BreadcrumbPage,
-  BreadcrumbSeparator,
-} from "@/components/ui/breadcrumb";
 import { AnimatePresence, motion } from "motion/react";
 import { toast } from "sonner";
 import ReactMarkdown from "react-markdown";
@@ -73,16 +65,6 @@ function getBody(product: Product, lang: string): string {
   );
 }
 
-function getCategoryName(product: Product, lang: string): string {
-  if (!product.category) return "Shop";
-  return (
-    product.category.content?.[lang]?.name ||
-    product.category.content?.["en"]?.name ||
-    Object.values(product.category.content ?? {})[0]?.name ||
-    "Shop"
-  );
-}
-
 function getDefaultVariant(product: Product, preferredId?: string): ProductVariant | null {
   const active = product.variants?.filter((v) => v.is_active) ?? [];
   const preferred = preferredId ? active.find((v) => v.id === preferredId) : undefined;
@@ -108,6 +90,7 @@ interface ProductDetailClientProps {
   answerLede?: string | null;
   initialVariantId?: string;
   pageFaq?: React.ReactNode;
+  breadcrumbs?: React.ReactNode;
 }
 
 export function ProductDetailClient({
@@ -118,6 +101,7 @@ export function ProductDetailClient({
   answerLede,
   initialVariantId,
   pageFaq,
+  breadcrumbs,
 }: ProductDetailClientProps) {
   const { addItem } = useCart();
   const isMobile = useIsMobile();
@@ -206,7 +190,6 @@ export function ProductDetailClient({
   const title = getTitle(product, lang);
   const description = getDescription(product, lang);
   const body = getBody(product, lang);
-  const categoryName = getCategoryName(product, lang);
   const images = (product.images ?? []).sort((a, b) => a.position - b.position);
   const stockStatus = getStockStatus(selectedVariant);
   const isOutOfStock = stockStatus === "out_of_stock";
@@ -299,39 +282,7 @@ export function ProductDetailClient({
           </div>
 
           <div className="flex flex-col gap-5" id="buy-box" data-section="buy-box">
-            <Breadcrumb>
-              <BreadcrumbList>
-                <BreadcrumbItem>
-                  <BreadcrumbLink asChild>
-                    <Link href={`/${localeSegment(lang)}`}>Home</Link>
-                  </BreadcrumbLink>
-                </BreadcrumbItem>
-                <BreadcrumbSeparator />
-                <BreadcrumbItem>
-                  <BreadcrumbLink asChild>
-                    <Link href={`/${localeSegment(lang)}/shop`}>Shop</Link>
-                  </BreadcrumbLink>
-                </BreadcrumbItem>
-                {product.category ? (
-                  <>
-                    <BreadcrumbSeparator />
-                    <BreadcrumbItem>
-                      <BreadcrumbLink asChild>
-                        <Link href={`/${localeSegment(lang)}/shop?category=${product.category.slug}`}>
-                          {categoryName}
-                        </Link>
-                      </BreadcrumbLink>
-                    </BreadcrumbItem>
-                  </>
-                ) : null}
-                <BreadcrumbSeparator />
-                <BreadcrumbItem className="min-w-0">
-                  <BreadcrumbPage className="truncate max-w-[180px]" title={title}>
-                    {title}
-                  </BreadcrumbPage>
-                </BreadcrumbItem>
-              </BreadcrumbList>
-            </Breadcrumb>
+            {breadcrumbs}
 
             <h1 className="text-2xl lg:text-3xl font-bold leading-tight">{title}</h1>
 

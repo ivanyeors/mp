@@ -12,6 +12,11 @@ export const zhCN: Messages = {
     shopNow: "前往商城",
     loading: "正在加载",
   },
+  breadcrumbs: {
+    home: "首页",
+    blog: "博客",
+    faq: "常见问题",
+  },
   header: {
     customiseLabel: "定制",
     online: "线上",

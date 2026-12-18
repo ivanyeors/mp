@@ -317,3 +317,16 @@ describe("validation", () => {
     ).toEqual([]);
   });
 });
+
+describe("slide-in page paths", () => {
+  it("each Learn more popup has its own page address, without a locale prefix", () => {
+    expect(Object.fromEntries(SLIDE_IN_PAGE_KEYS.map((k) => [k, SLIDE_IN_PAGES[k].path]))).toEqual({
+      "basic-mpillow": "/mpillow-basic",
+      "premium-mpillow": "/mpillow-premium",
+      mbolster: "/mbolster",
+      "cervical-neck-support": "/shop/cervical-neck-support",
+      "size-matters": "/guides/pillow-size",
+      ambassadors: "/ambassadors",
+    });
+  });
+});

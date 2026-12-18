@@ -4,6 +4,8 @@ import { getProductBySlug, getProducts, resolveProductContent } from "@/lib/ecom
 import { getPageFaq, productSurfaceKey } from "@/lib/page-faq";
 import { readApprovedReviews } from "@/lib/reviews/approved-reviews";
 import { resolveAnswerLede } from "@/lib/seo/answer-lede";
+import { productBreadcrumbTrail } from "@/lib/seo/breadcrumbs";
+import { BreadcrumbTrailNav } from "@/components/seo/page-breadcrumbs";
 import { DEFAULT_LOCALE, isSupportedLocale, type Locale } from "@/lib/i18n/locales";
 import { ProductDetailClient } from "./product-detail-client";
 import type { Product } from "@/lib/types/ecommerce";
@@ -61,6 +63,13 @@ export default async function ProductDetailPage({ params, searchParams }: Props)
       reviews={reviews}
       lang={lang}
       answerLede={answerLede}
+      breadcrumbs={
+        <BreadcrumbTrailNav
+          trail={productBreadcrumbTrail({ lang: locale, product, title: content.title || product.slug })}
+          locale={locale}
+          currentClassName="max-w-[180px]"
+        />
+      }
       pageFaq={
         pageFaqSet && pageFaqSet.items.length > 0 ? (
           <PageFaqSectionView
