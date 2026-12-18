@@ -33,7 +33,7 @@ export const CHECKER_RULES = [
   {
     id: "no_new_facts",
     description:
-      "A merged two-part reply only: every number, $ amount, percentage, date, link target, email address and phone number in it appears in one of the two checked answers. A hit sends the two answers as they are.",
+      "A merged two-part reply only: every number as written, $ amount, percentage, date, month and weekday, time unit (3 working days, a week), vague amount (a few, several), link target, email address and phone number in it appears in one of the two checked answers. A hit sends the two answers as they are.",
   },
 ] as const;
 

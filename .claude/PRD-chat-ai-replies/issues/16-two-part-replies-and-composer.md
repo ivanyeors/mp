@@ -144,3 +144,9 @@ repeating a tracking link the chat already sent is not a discard.
   `shared.md`, read by the loader, so the format has one source.
 - **Slice 11's groups** (two-topic, hidden-Flag, kept-to-its-part, format) do not exist yet:
   slice 11 is not built, so that criterion is open.
+- **After merging slices 14 and 15**: the Agents page's Composer card is real (what it does, that
+  it sees only the two checked answers, the no-new-facts rule, this month's two-part replies and
+  the share sent as the two answers), with a detail page for `company/chat/composer.md`. An
+  Expert's page shows this month's "Marked unhelpful" and "Marked wrong" counts from the figures,
+  no reply text. A two-part reply has a model, so it is markable like any model-written reply; its
+  marks count under both Experts, and the weekly sample names both.

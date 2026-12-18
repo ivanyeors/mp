@@ -2,11 +2,19 @@
 // AI replies and Handoffs over the last six Singapore months, counted per
 // Expert, Flag and Checker rule on the Website chat section of
 // /settings/company/agents and on /settings/company/agents/chat/<id>.
+// Slice 16 adds two-part replies (ai_expert "a+b", some sent as the two
+// answers, ai_note composer_fallback) for the Composer card; slice 15's
+// marks (unhelpful, wrong) fall on a few model-written replies.
 // Every chat and message is made up and belongs to nobody in the fixtures.
 
 const SGT_MS = 8 * 60 * 60_000;
 
 const REPLIES = { product: 34, fittings: 19, orders: 27, returns: 9, account: 6, "fixed:health": 4, "fixed:privacy": 1, "fixed:distress": 0, "fixed:language": 2, "fixed:wants_person": 5, "fixed:clarify": 3 };
+
+const TWO_PART = { "orders+product": 6, "fittings+product": 4, "product+returns": 2 };
+const FELL_BACK_EVERY = 4;
+const UNHELPFUL_EVERY = 9;
+const WRONG_EVERY = 13;
 
 const HANDOFFS = [
   ["product", "outside_knowledge", null, 3],
@@ -41,7 +49,39 @@ export default function chatAgents({ now }) {
     for (const [expert, base] of Object.entries(REPLIES)) {
       const count = Math.round(base * scale);
       for (let i = 0; i < count; i++) {
-        messages.push({ id: ++id, chat_id: null, sender: "ai", body: "Sample AI reply.", staff_name: null, created_at: at(i, count), ai_expert: expert, ai_model: expert.startsWith("fixed:") ? null : "claude-opus-5-5" });
+        const model = !expert.startsWith("fixed:");
+        messages.push({
+          id: ++id,
+          chat_id: null,
+          sender: "ai",
+          body: "Sample AI reply.",
+          staff_name: null,
+          created_at: at(i, count),
+          ai_expert: expert,
+          ai_model: model ? "claude-opus-5-5" : null,
+          ai_customer_mark: model && i % UNHELPFUL_EVERY === 1 ? "unhelpful" : null,
+          ai_staff_mark: model && i % WRONG_EVERY === 2 ? "wrong" : null,
+          ai_marked_at: model && (i % UNHELPFUL_EVERY === 1 || i % WRONG_EVERY === 2) ? at(i, count) : null,
+        });
+      }
+    }
+    let twoParts = 0;
+    for (const [experts, base] of Object.entries(TWO_PART)) {
+      const count = Math.round(base * scale);
+      for (let i = 0; i < count; i++) {
+        messages.push({
+          id: ++id,
+          chat_id: null,
+          sender: "ai",
+          body: "Sample two-part AI reply.",
+          staff_name: null,
+          created_at: at(i, count),
+          ai_expert: experts,
+          ai_model: "claude-opus-5-5",
+          ai_note: ++twoParts % FELL_BACK_EVERY === 0 ? "composer_fallback" : null,
+          ai_customer_mark: i === 1 ? "unhelpful" : null,
+          ai_marked_at: i === 1 ? at(i, count) : null,
+        });
       }
     }
     for (const [expert, reason, detail, base] of HANDOFFS) {
