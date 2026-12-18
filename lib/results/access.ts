@@ -4,7 +4,7 @@ import { requireAnyAdmin } from "@/lib/auth/admin";
 import { supabaseAdmin } from "@/lib/supabase/server";
 import type { Permission } from "@/lib/auth/permissions";
 import { secretMatches } from "@/lib/auth/secret";
-import { isCustomersResult, normaliseResultEmail } from "@/lib/results/owner";
+import { emailFromAStaffLink, isCustomersResult, normaliseResultEmail } from "@/lib/results/owner";
 
 export async function authorizeResultAccess(
   row: {
@@ -15,6 +15,10 @@ export async function authorizeResultAccess(
   token: string | null,
 ): Promise<boolean> {
   if (secretMatches(row.access_token ?? undefined, token ?? null)) return true;
+  return signedInAsItsCustomer(row);
+}
+
+async function signedInAsItsCustomer(row: { customer_id: string | null; customer_email: string | null }): Promise<boolean> {
   const customer = await signedInCustomer();
   return customer !== null && isCustomersResult(customer, row);
 }
@@ -28,6 +32,18 @@ export async function signedInCustomer(): Promise<{ id: string; email: string | 
     .eq("auth_user_id", user.id)
     .maybeSingle();
   return (data as { id: string; email: string | null } | null) ?? null;
+}
+
+type ContactRow = { customer_id: string | null; customer_email: string | null; data: unknown };
+
+export async function callerSeesResultContact(row: ContactRow): Promise<boolean> {
+  if (!emailFromAStaffLink(row)) return true;
+  if (!(await requireAnyAdmin(["results", "orders"]))) return true;
+  return signedInAsItsCustomer(row);
+}
+
+export async function resultEmailForCaller(row: ContactRow): Promise<string | null> {
+  return (await callerSeesResultContact(row)) ? row.customer_email : null;
 }
 
 export async function signedInWithResultEmail(row: { customer_email: string | null }): Promise<boolean> {

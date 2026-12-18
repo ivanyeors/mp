@@ -52,7 +52,18 @@ See [`issues/README.md`](issues/README.md).
    designs". Asked when the account holds the holder and at least one Sleeper; never otherwise.
 2. **Unlinking after payment:** allowed, "unlinked results that has a paid/completed order should
    also remove the points as well". See slice 02.
-3. **The original person's Continue link:** they keep it, and stay an **Owner** of the Result.
+3. **The original person's Continue link:** they keep it, and stay an **Owner** of the Result: the
+   **Result access token** is not changed. On a **Draft Result** the link gave the account's email,
+   it opens with an empty email box, and on any Result the link gave it, held, assigned or paid,
+   the status page, finish link and card pages leave it out, and the Result's phone with it, so the
+   account holder's email and phone are never shown to the other person; a Result whose email was
+   its own before the link shows it as before (owner, 2026-12-18, "Option A"; the phone,
+   orchestrator, 2026-12-18). What they can take back is anything not yet card-held or paid for:
+   a Draft, by typing their own email and saving (it leaves the account, Staff's *Who is this
+   for?* answer is dropped, and so is a phone the link filled in), or a hold whose card step never
+   finished, by their own new hold with their own email. Once a card is held or it is paid, it
+   stays with the account, and the Continue link no longer opens it (orchestrator's wording,
+   2026-12-18).
 4. **The holder sees another person's sizing photos:** "yes of course as long as the result is
    linked". See slice 05.
 5. **Moving a whole Customer into another account:** "no need to build this yet". Out of scope.

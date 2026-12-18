@@ -2,6 +2,7 @@ import { supabaseAdmin } from "@/lib/supabase/server";
 import { secretMatches } from "@/lib/auth/secret";
 import type { MpConfigVariant } from "@/lib/mp-config/flow-variant";
 import { answeredByStaff } from "@/lib/customer-pillow/pillow-for";
+import { resultEmailForCaller } from "@/lib/results/access";
 import {
   draftAnswersFrom,
   draftConfiguratorOf,
@@ -25,7 +26,7 @@ export async function loadResumeDraft(
   if (!id || !UUID.test(id) || !token) return null;
   const { data: row } = await supabaseAdmin()
     .from("mp_config_responses")
-    .select("id, status, source, product_type, data, customer_email, access_token")
+    .select("id, status, source, product_type, data, customer_id, customer_email, access_token")
     .eq("id", id)
     .maybeSingle();
   if (!row || row.status != null) return null;
@@ -42,7 +43,7 @@ export async function loadResumeDraft(
     id: row.id,
     token,
     answers,
-    email: row.customer_email ?? "",
+    email: (await resultEmailForCaller(row)) ?? "",
     configurator: draftConfiguratorOf(row.data),
   };
 }
