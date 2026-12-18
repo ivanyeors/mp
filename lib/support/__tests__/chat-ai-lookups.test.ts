@@ -522,3 +522,31 @@ describe("round 4: the no_orders rule follows the turn's state", () => {
     await expect(outcome).resolves.toMatchObject({ kind: "replied" });
   });
 });
+
+describe("the Router and the lookups together (slices 08 and 12 merged)", () => {
+  const customerMessage = (c: { messageId: string }) => h.db.support_chat_messages.find((m) => m.id === c.messageId) as Row;
+
+  it("a health Flag on a lookups-on chat sends the health Fixed reply, calls no Expert and reads no customer record", async () => {
+    const c = await start({ body: `My neck hurts every morning, where is ${A_ORDER}?` });
+    h.reads = [];
+    const fake = fakeClaude(routed([{ text: "unused" }], { flags: ["health"], parts: [], topics: [] }));
+    const outcome = await replyToCustomer(c.id, c.messageId, { client: fake.client, now: () => T0 });
+    expect(outcome).toMatchObject({ kind: "handed_off", reason: "health_question", detail: "flag" });
+    expect(fake.calls).toHaveLength(1);
+    expect(isRouterRequest(fake.calls[0])).toBe(true);
+    expect(aiRows(c.id).map((m) => [m.body, m.ai_expert])).toEqual([[FIXED_REPLIES.health, "fixed:health"]]);
+    for (const table of ["orders", "order_items", "rma_requests", "appointments", "rpc:points_balance"]) expect(h.reads).not.toContain(table);
+    expect(customerMessage(c).topics ?? null).toBeNull();
+  });
+
+  it("a Router answer then an empty my_orders ends in the order Fixed reply, and the message keeps the Router's topics", async () => {
+    h.db.orders = h.db.orders.filter((o) => o.customer_id !== A);
+    const c = await start();
+    const fake = fakeClaude(routed([MY_ORDERS, { text: "You have no orders with us" }], { topics: ["order_status"] }));
+    const outcome = await replyToCustomer(c.id, c.messageId, { client: fake.client, now: () => T0 });
+    expect(outcome).toMatchObject({ kind: "handed_off", reason: "order_check", detail: "no_orders" });
+    expect(fake.calls.filter((p) => !isRouterRequest(p))).toHaveLength(2);
+    expect(aiRows(c.id).map((m) => [m.body, m.ai_expert])).toEqual([[FIXED_REPLIES.order_check, "fixed:order_check"]]);
+    expect(customerMessage(c)).toMatchObject({ topics: ["order_status"], generic_question: null });
+  });
+});

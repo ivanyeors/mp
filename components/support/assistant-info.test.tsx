@@ -124,8 +124,8 @@ describe("the assistant info card", () => {
 
     expect(text).toMatch(/an AI, not a person/);
     expect(text).toMatch(/Answer questions from information Mpillow has published/);
-    expect(text).toMatch(/your own orders, appointments, returns and points/);
-    for (const cannot of ["Change anything for you", "Book, move or cancel a fitting", "Give medical advice", "Act on a request about your personal data", "Reply in a language other than English"]) {
+    expect(text).toContain("look up your own orders, appointments, returns and, where points are offered, your points, for 24 hours after the chat starts");
+    for (const cannot of ["Change anything for you", "Book, move or cancel a fitting", "Give medical advice", "Act on a request about your personal data", "Answer in a language other than English. It's built to pass those messages to our team."]) {
       expect(text).toContain(cannot);
     }
     expect(text).toMatch(/can get things wrong/);

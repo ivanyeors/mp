@@ -38,7 +38,12 @@ describe("the privacy policy on the Website chat (PRD chat-ai-replies slice 09)"
     expect(section("4. How we use your personal data")).toContain(item.slice(0, 60));
     expect(item).toContain("An AI assistant writes the first replies");
     expect(item).toContain("the text of your chat messages");
-    expect(item).toContain("your order status, appointment times, return status and points balance");
+    expect(item).toContain(
+      "if the chat is linked to your customer record (you are signed in, or the email you verified in the chat matches our customer records) and started less than 24 hours ago",
+    );
+    expect(item).toContain(
+      "your own orders (order number, items, status, courier, tracking link and dates), appointments (type, time and place), returns (reference, order number, status, outcome and dates) and points balance",
+    );
     expect(item).toContain("outside Singapore");
     expect(item).toContain("does not use it to train its models");
     expect(item).toContain('"Talk to the team"');

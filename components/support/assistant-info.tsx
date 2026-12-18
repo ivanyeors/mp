@@ -13,14 +13,14 @@ export const ASSISTANT_INFO = {
   intro: "The mpillow AI assistant is an AI, not a person. It answers first, in seconds.",
   can: [
     "Answer questions from information Mpillow has published, such as our FAQ, prices, fitting locations and team hours.",
-    "If you're signed in, or the email you verified matches our customer records, tell you about your own orders, appointments, returns and points.",
+    "If you're signed in, or the email you verified matches our customer records, look up your own orders, appointments, returns and, where points are offered, your points, for 24 hours after the chat starts.",
   ],
   cannot: [
     "Change anything for you, such as an order or an address",
     "Book, move or cancel a fitting",
     "Give medical advice",
     "Act on a request about your personal data",
-    "Reply in a language other than English",
+    "Answer in a language other than English. It's built to pass those messages to our team.",
   ],
   wrong: {
     ask: "It can get things wrong. Check anything important with our team: choose “Talk to the team” at any time and a person will reply here.",
