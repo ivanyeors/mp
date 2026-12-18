@@ -1,11 +1,11 @@
 import { supabaseAdmin } from "@/lib/supabase/server";
+import { IN_PROGRESS_ORDER_STATUSES } from "@/lib/ecommerce/order-status-filter";
 
-export async function countPaidOrdersNeedingAttention(): Promise<number> {
+export async function countOrdersInProgress(): Promise<number> {
   const { count, error } = await supabaseAdmin()
     .from("orders")
     .select("id", { count: "exact", head: true })
-    .eq("needs_attention", true)
-    .not("paid_at", "is", null);
+    .in("status", [...IN_PROGRESS_ORDER_STATUSES]);
   if (error) throw new Error(error.message);
   return count ?? 0;
 }

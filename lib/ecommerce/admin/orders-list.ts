@@ -1,4 +1,5 @@
 import type { CostVisibility } from "@/lib/ecommerce/admin/products";
+import { IN_PROGRESS, IN_PROGRESS_ORDER_STATUSES } from "@/lib/ecommerce/order-status-filter";
 import { sumOrderItemQuantities } from "@/lib/ecommerce/orders";
 import {
   applyOrdersPaidAtRange,
@@ -79,7 +80,8 @@ export async function listAdminOrders(
 
   if (params.attention === "1" || params.attention === "paid") query = query.eq("needs_attention", true);
   if (params.attention === "paid") query = query.not("paid_at", "is", null);
-  if (status) query = query.eq("status", status);
+  if (status === IN_PROGRESS) query = query.in("status", [...IN_PROGRESS_ORDER_STATUSES]);
+  else if (status) query = query.eq("status", status);
   if (email) query = query.ilike("email", `%${email}%`);
   if (customer_id) query = query.eq("customer_id", customer_id);
   if (search) {

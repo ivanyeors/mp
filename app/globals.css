@@ -581,6 +581,14 @@ svg :is(text, tspan) {
   }
 }
 
+/* A count on the brand fill, as the primary button: white figures on the
+   brand gradient, the same in light and dark mode. */
+@utility badge-brand {
+  background-image: var(--brand-gradient);
+  box-shadow: inset 1px 1px 1px 0px rgba(194, 220, 255, 0.45);
+  color: #fff;
+}
+
 @keyframes brand-noise-drift {
   from {
     background-position: 0 0, 0 0;

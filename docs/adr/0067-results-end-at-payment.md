@@ -71,6 +71,13 @@ to know:
    Order is never in it: an in-store Order waiting for *Mark as paid* is counted on Results
    (*To do*), since its Result is unpaid.
 
+   Amended 2026-12-18: each sidebar entry carries one count, on the brand gradient as the
+   primary button, with white figures. **Orders** counts every Order from *Pending* to *Shipped*
+   (pending, confirmed, processing, shipped), so Staff can follow orders as they move, and links to
+   `/settings/orders?status=in_progress` (the *Pending to Shipped* status filter). **Results**
+   counts *To do* plus *Waiting on customer*, and links to Results. The paid needs-attention count
+   leaves the sidebar; the flag and its filter stay on Orders.
+
 ### Money taken, Result not settled (owner, 2026-12-17; slice 08)
 
 The tabs exposed Results that took the customer's money and never reached *Done*: Accept captured

@@ -41,6 +41,10 @@ function ordersQuery() {
       filters.push((r) => r[col] === value);
       return q;
     },
+    in(col: string, values: unknown[]) {
+      filters.push((r) => values.includes(r[col]));
+      return q;
+    },
     not(col: string, op: string, value: unknown) {
       if (op !== "is" || value !== null) throw new Error(`fake: unsupported not(${col}, ${op})`);
       filters.push((r) => r[col] != null);
@@ -83,17 +87,18 @@ vi.mock("@/lib/supabase/server", () => ({
 vi.mock("@/lib/auth/admin", () => ({ requireAdmin: async () => null }));
 
 const { listAdminOrders } = await import("../orders-list");
-const { GET: attentionCountRoute } = await import("@/app/api/shop/orders/attention-count/route");
-const { ORDERS_NEEDING_ATTENTION_HREF } = await import("@/components/settings/settings-sidebar-nav");
+const { GET: inProgressCountRoute } = await import("@/app/api/shop/orders/in-progress-count/route");
+const { ORDERS_IN_PROGRESS_HREF, parseOrderStatusFilter } = await import("@/lib/ecommerce/order-status-filter");
 
 async function sidebarCount(): Promise<number> {
-  const res = await attentionCountRoute();
+  const res = await inProgressCountRoute();
   expect(res.status).toBe(200);
   return ((await res.json()) as { count: number }).count;
 }
 async function sidebarLinkTotal(): Promise<number> {
-  const query = new URL(ORDERS_NEEDING_ATTENTION_HREF, "http://x").searchParams;
-  return (await list(Object.fromEntries(query))).total;
+  const query = Object.fromEntries(new URL(ORDERS_IN_PROGRESS_HREF, "http://x").searchParams);
+  const status = parseOrderStatusFilter(query.status);
+  return (await list({ ...query, ...(status === "all" ? {} : { status }) })).total;
 }
 
 const order = (id: string, over: Partial<OrderFixture> = {}): OrderFixture => ({
@@ -215,8 +220,8 @@ describe("Custom builds filter", () => {
   });
 });
 
-describe("Needs attention filter and the sidebar count", () => {
-  it("the filter lists every flagged Order, with and without a status", async () => {
+describe("Needs attention filter", () => {
+  it("lists every flagged Order, with and without a status", async () => {
     expect(ids((await list({ attention: "1" })).rows)).toEqual(
       ["flagged-custom-paid", "flagged-paid", "flagged-unpaid", "in-store-awaiting-mark-paid"].sort(),
     );
@@ -224,24 +229,54 @@ describe("Needs attention filter and the sidebar count", () => {
     expect(ids((await list({ attention: "1", custom: "1", status: "pending" })).rows)).toEqual(["in-store-awaiting-mark-paid"]);
   });
 
-  it("the sidebar link lists exactly the Orders the sidebar counts: paid ones, not unpaid flagged or in-store awaiting Mark as paid", async () => {
-    expect(ORDERS_NEEDING_ATTENTION_HREF).toBe("/settings/orders?attention=paid");
-    const count = await sidebarCount();
-    expect(count).toBe(2);
-    expect(await sidebarLinkTotal()).toBe(count);
+  it("paid only leaves out unpaid flagged Orders and in-store ones awaiting Mark as paid", async () => {
     expect(ids((await list({ attention: "paid" })).rows)).toEqual(["flagged-custom-paid", "flagged-paid"]);
   });
+});
 
-  it("a cleared flag drops out of both", async () => {
-    db.orders.find((o) => o.id === "flagged-paid")!.needs_attention = false;
-    expect(ids((await list({ attention: "1" })).rows)).not.toContain("flagged-paid");
-    expect(await sidebarCount()).toBe(1);
-    expect(await sidebarLinkTotal()).toBe(1);
+describe("Orders in progress sidebar count", () => {
+  const inProgress = [
+    "custom-confirmed",
+    "custom-shipped",
+    "declined-only",
+    "expired-only",
+    "flagged-custom-paid",
+    "flagged-paid",
+    "flagged-unpaid",
+    "in-store-awaiting-mark-paid",
+    "paired-confirmed",
+    "stock-confirmed",
+    "stock-shipped",
+    "stock-with-blank-result",
+  ];
+
+  it("counts every Order from Pending to Shipped, and its link lists exactly those", async () => {
+    expect(ORDERS_IN_PROGRESS_HREF).toBe("/settings/orders?status=in_progress");
+    const count = await sidebarCount();
+    expect(count).toBe(inProgress.length);
+    expect(await sidebarLinkTotal()).toBe(count);
+    expect(ids((await list({ status: "in_progress" })).rows)).toEqual([...inProgress].sort());
   });
 
-  it("paying a flagged Order brings it into both", async () => {
-    db.orders.find((o) => o.id === "flagged-unpaid")!.paid_at = "2026-12-02T00:00:00Z";
-    expect(await sidebarCount()).toBe(3);
-    expect(await sidebarLinkTotal()).toBe(3);
+  it("leaves out cancelled, and drops an Order once it is delivered", async () => {
+    expect(ids((await list({ status: "in_progress" })).rows)).not.toContain("cancelled-only");
+    db.orders.find((o) => o.id === "stock-shipped")!.status = "delivered";
+    expect(await sidebarCount()).toBe(inProgress.length - 1);
+    expect(await sidebarLinkTotal()).toBe(inProgress.length - 1);
+  });
+
+  it("keeps an Order as it moves from Pending through Processing to Shipped", async () => {
+    const o = db.orders.find((x) => x.id === "flagged-unpaid")!;
+    for (const status of ["pending", "confirmed", "processing", "shipped"]) {
+      o.status = status;
+      expect(await sidebarCount()).toBe(inProgress.length);
+    }
+  });
+
+  it("reads the status filter from the URL only when it is a listed status or in_progress", () => {
+    expect(parseOrderStatusFilter("in_progress")).toBe("in_progress");
+    expect(parseOrderStatusFilter("confirmed")).toBe("confirmed");
+    expect(parseOrderStatusFilter("paid")).toBe("all");
+    expect(parseOrderStatusFilter(undefined)).toBe("all");
   });
 });
