@@ -135,11 +135,21 @@ describe("the privacy policy on Chat topics (PRD chat-ai-replies slice 19)", () 
   });
 
   it("states only what chat-topics.ts refuses and keeps, and the retention the sweep uses", () => {
-    expect(topicsItem()).toContain("we do not keep a summary that contains an @ sign, a number of four or more digits or a web link");
-    for (const refused of ["Can a@b help?", "Is size 1234 left?", "Is it 12-34?", "See www.example.com"]) {
+    expect(topicsItem()).toContain("we do not keep a summary that contains an @ sign, four or more digits or a web address");
+    for (const refused of [
+      "Can a@b help?",
+      "Is size 1234 left?",
+      "Is it 12-34?",
+      "Does it cost 1,200?",
+      "Was it sent on 12/34/56?",
+      "Is size １２３４ left?",
+      "See www.example.com",
+      "Is example.com/pillows yours?",
+      "What is bit.ly/abc?",
+    ]) {
       expect(cleanGenericQuestion(refused)).toBeNull();
     }
-    expect(cleanGenericQuestion("Do you sell 123 sprays?")).toBe("Do you sell 123 sprays?");
+    expect(cleanGenericQuestion("Is the 200 cm bolster sold?")).toBe("Is the 200 cm bolster sold?");
     expect(topicsItem()).toContain("one or two topics");
     expect(tagsFromRouter({ flags: [], topics: ["care", "prices", "payment"], generic_question: "" })).toBeNull();
     expect(topicsItem()).toContain(`delete them with the chat, ${SUPPORT_CHAT_RETENTION_MONTHS} months after its last message`);

@@ -477,6 +477,27 @@ describe("tags on the customer's message", () => {
     expect(message(messageId).generic_question ?? null).toBeNull();
   });
 
+  it.each(["customer_asked", "customer_upset"])("an Expert hand-off for %s, a reason a Flag uses, stores no tags (slice 19)", async (reason) => {
+    const { c, messageId } = await aiChat("Can a manager look at my order?");
+    const { done } = run(c.id, messageId, [
+      route({ topics: ["order_status", "other"], generic_question: "Can a manager look at an order?" }),
+      { text: "", stop_reason: "tool_use", toolUses: [{ name: "hand_off", input: { reason, summary: "Wants a manager to look at an order." } }] },
+    ]);
+    await expect(done).resolves.toMatchObject({ kind: "handed_off", reason });
+    expect(message(messageId).topics ?? null).toBeNull();
+    expect(message(messageId).generic_question ?? null).toBeNull();
+  });
+
+  it("an Expert hand-off for a reason no Flag uses still stores the tags", async () => {
+    const { c, messageId } = await aiChat("Can I change the filling of my pillow?");
+    const { done } = run(c.id, messageId, [
+      route({ topics: ["warranty_and_adjustments"] }),
+      { text: "", stop_reason: "tool_use", toolUses: [{ name: "hand_off", input: { reason: "needs_action", summary: "Wants the filling changed." } }] },
+    ]);
+    await expect(done).resolves.toMatchObject({ kind: "handed_off", reason: "needs_action" });
+    expect(message(messageId).topics).toEqual(["warranty_and_adjustments"]);
+  });
+
   it("an Expert reply that is stored is tagged, after the reply", async () => {
     const { c, messageId } = await aiChat();
     let storedFirst = false;

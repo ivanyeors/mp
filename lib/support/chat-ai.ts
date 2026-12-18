@@ -24,7 +24,7 @@ import {
   type SupportChatRow,
 } from "./chat";
 import { checkAiReply, stoppedCleanly, type CheckerRuleId } from "./chat-checker";
-import { readChatHarness } from "./chat-experts";
+import { readChatHarness, type ChatHarness } from "./chat-experts";
 import { FIXED_REPLIES, fixedReplyExpert } from "./chat-fixed-replies";
 import { chatLookups, lookupPrompt, noOrdersRuleApplies, orderCheckNeeded, trackingUrlsIn, type NamedOrders } from "./chat-lookups";
 import { runToolLoop, type ToolLoopResult } from "./chat-tool-loop";
@@ -265,6 +265,12 @@ async function sendFixed(
   return { kind: "handed_off", ...handoff };
 }
 
+const UPSET_COUNTS_AS_DISTRESS = "customer_upset" satisfies HandoffReason;
+
+function handoffsLikeAFlag(harness: Extract<ChatHarness, { ok: true }>): Set<HandoffReason> {
+  return new Set<HandoffReason>([...Object.values(harness.flags).map((f) => f.reason), UPSET_COUNTS_AS_DISTRESS]);
+}
+
 export const FIRST_TWO_ONLY_LINE =
   "The customer's message asks more than two things. Answer the first two things they ask and nothing after them; your reply ends with a line asking them to send the next one.";
 
@@ -393,6 +399,7 @@ async function answer(job: Job): Promise<ReplyOutcome> {
     const call = calls[0];
     if (!call || calls.some((c) => c === null)) return fail("hand_off_input");
     const reason = forced ?? call.reason;
+    if (handoffsLikeAFlag(harness).has(reason)) job.tagsFrom = null;
     const checkedText = text ? checkAiReply(text, checkInput) : null;
     if (checkedText && !checkedText.ok && checkedText.rule === "no_orders") return noOrdersReply();
     if (checkedText?.ok) {

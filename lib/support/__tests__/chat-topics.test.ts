@@ -22,6 +22,11 @@ describe("cleanGenericQuestion", () => {
     "Is it on www.example.com?",
     "Who is @mpillow on Instagram?",
     "Is 12.34 the price?",
+    "Is it 1,200?",
+    "Sent on 12/34/56?",
+    "Is size １２３４ left?",
+    "Is example.com/pillows yours?",
+    "What is bit.ly/abc?",
     "Which size\nsuits me?",
     "",
     "   ",
@@ -30,7 +35,7 @@ describe("cleanGenericQuestion", () => {
     expect(cleanGenericQuestion(text)).toBeNull();
   });
 
-  it.each(["Which size suits a side sleeper?", "Do you deliver on Sundays?", "Is a 100 night trial offered?", "Can I buy 2 covers?"])(
+  it.each(["Which size suits a side sleeper?", "Do you deliver on Sundays?", "Is a 100 night trial offered?", "Can I buy 2 covers?", "Is the 200 cm bolster sold?"])(
     "keeps %j",
     (text) => {
       expect(cleanGenericQuestion(text)).toBe(text);

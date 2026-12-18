@@ -66,6 +66,15 @@ has not approved.
 
 ## Build notes
 
+- As built (round 2, 2026-12-18): two promises in section 4 now have code behind them.
+  `cleanGenericQuestion` refuses four or more digits anywhere in the sentence (`\p{Nd}`, so
+  "1,200", "12/34/56" and full-width digits count) and a bare `word.tld` web address
+  (`EMAIL_OR_DOMAIN_IN_TEXT`, moved to `lib/support/mask.ts`), and the line reads "four or more
+  digits or a web address". An Expert `hand_off` whose reason a Flag also uses (`customer_asked`,
+  derived from `flags.md`) or `customer_upset` stores no tags (`lib/support/chat-ai.ts`), so "we do
+  not note topics for … a request for a person" holds when the Expert, not the Router, hands off.
+  The migration's check is unchanged and stays a weaker backstop.
+
 - Docs-and-copy rules: the policy is copy, but the pull request also changes the info card
   component, so it waits for the owner.
 - If the owner chooses to tag team-handled chats (slice 20), section 4's item already covers them;
