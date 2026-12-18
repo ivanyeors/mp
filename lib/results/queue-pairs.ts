@@ -51,6 +51,23 @@ export function productLabel(row: {
   return isMbolsterResult(row) ? "Mbolster" : "Mpillow";
 }
 
+export function buildSpec(row: {
+  product_type?: string | null;
+  assigned_size?: string | null;
+  suggested_size?: string | null;
+  assigned_tier?: string | null;
+  suggested_tier?: string | null;
+  assigned_length?: string | null;
+  suggested_length?: string | null;
+}): string | null {
+  if (row.product_type === "bolster") {
+    const length = row.assigned_length ?? row.suggested_length;
+    return length ? `${length} length` : null;
+  }
+  const size = row.assigned_size ?? row.suggested_size;
+  return size ? `${size} · ${(row.assigned_tier ?? row.suggested_tier) ?? "—"} tier` : null;
+}
+
 export function groupPairs<R extends QueueRow, M extends QueueMember<R>>(
   members: ReadonlyArray<M>,
 ): QueueEntry<R, M>[] {

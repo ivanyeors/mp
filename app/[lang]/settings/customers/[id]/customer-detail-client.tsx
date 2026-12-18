@@ -13,6 +13,7 @@ import {
     MapPin,
     Pencil,
     Plus,
+    Receipt,
     Route,
     Save,
     Search,
@@ -56,6 +57,9 @@ import { CustomerPillowCard } from "./customer-pillow-card";
 import { CustomerBolsterCard } from "./customer-bolster-card";
 import type { CustomerBolsterResult } from "@/lib/customer-pillow/bolster";
 import { CreateOrderDialog } from "./create-order-dialog";
+import { AccountOrdersCard } from "./customer-results";
+import type { AccountQueue } from "@/lib/results/account-queue";
+import type { AccountOrders } from "@/lib/ecommerce/admin/order-people";
 import { CustomerJourney, type JourneyViewer } from "./customer-journey";
 import type { ComposerMode } from "./journey-composer";
 import { CallButton, CopyButton, CustomerShortcutsProvider, EmailButton, WhatsAppButton } from "./customer-shortcuts";
@@ -108,6 +112,8 @@ export type CustomerDetailInitialData = {
     entry?: CustomerEntryResult;
     addresses?: CustomerAddress[];
     reviews?: CustomerReviewsData | null;
+    results?: AccountQueue | null;
+    orders?: AccountOrders | null;
 };
 
 const defaultFirstThenNewest = (rows: CustomerAddress[]) =>
@@ -131,6 +137,7 @@ export function CustomerDetailClient({
     canFit = false,
     canImport = false,
     canCreateOrder = false,
+    canLinkResults = false,
     viewer,
     initialTab = "journey",
 }: {
@@ -139,6 +146,7 @@ export function CustomerDetailClient({
     canFit?: boolean;
     canImport?: boolean;
     canCreateOrder?: boolean;
+    canLinkResults?: boolean;
     viewer: JourneyViewer;
     initialTab?: CustomerTab;
 }) {
@@ -682,6 +690,10 @@ export function CustomerDetailClient({
                                     <span className="truncate md:hidden">Pillow</span>
                                     <span className="truncate max-md:hidden">Pillow and fittings</span>
                                 </TabsTrigger>
+                                <TabsTrigger value="orders" className="min-w-0 max-md:flex-1 max-md:px-2">
+                                    <Receipt className="max-[420px]:hidden" />
+                                    <span className="truncate">Orders</span>
+                                </TabsTrigger>
                                 <TabsTrigger value="reviews" className="min-w-0 max-md:flex-1 max-md:px-2">
                                     <Star className="max-[420px]:hidden" />
                                     <span className="truncate">Reviews</span>
@@ -724,6 +736,8 @@ export function CustomerDetailClient({
                                 customer={customer}
                                 fittings={initialData?.fittings}
                                 resultFittings={initialData?.resultFittings}
+                                results={initialData?.results}
+                                canLinkResults={canLinkResults}
                             />
                             <CustomerBolsterCard customerId={customer.id} bolster={initialData?.bolster} canFit={canFit} />
                             {!hasPillowSection ? (
@@ -731,6 +745,10 @@ export function CustomerDetailClient({
                                     No pillow or fitting is on record for this customer yet.
                                 </p>
                             ) : null}
+                        </TabsContent>
+
+                        <TabsContent value="orders" forceMount className="data-[state=inactive]:hidden">
+                            <AccountOrdersCard orders={initialData?.orders} canOpen={canCreateOrder} />
                         </TabsContent>
 
                         <TabsContent value="reviews" forceMount className="data-[state=inactive]:hidden">

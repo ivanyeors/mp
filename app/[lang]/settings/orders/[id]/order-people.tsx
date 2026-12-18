@@ -14,13 +14,19 @@ import { ResultSizingPhotosCard } from "../../results/[id]/result-sizing-photos-
 
 const LENGTHS = Object.keys(LENGTH_LABELS) as LengthKey[];
 
-export function UnitsFor({ units }: { units: readonly OrderUnitFor[] }) {
+const unitLabel = (u: OrderUnitFor, withProduct: boolean) => {
+  const of = u.of > 1 ? `${u.unit} of ${u.of}` : "";
+  const label = withProduct ? [u.productType === "bolster" ? "Mbolster" : "Mpillow", of].filter(Boolean).join(" ") : of;
+  return label ? `${label} · ` : "";
+};
+
+export function UnitsFor({ units, withProduct = false }: { units: readonly OrderUnitFor[]; withProduct?: boolean }) {
   if (!units.length) return null;
   return (
     <ul className="mt-1 space-y-0.5 text-xs text-muted-foreground">
       {units.map((u) => (
-        <li key={u.unit}>
-          {u.of > 1 ? `${u.unit} of ${u.of} · ` : ""}
+        <li key={`${u.orderItemId}#${u.unit}`}>
+          {unitLabel(u, withProduct)}
           {u.name === null ? (
             "For someone else, not named yet"
           ) : (

@@ -445,6 +445,21 @@ describe("POST /api/results/[id]/customer — whose pillow it is", () => {
     expect(result().data).toMatchObject({ sleeperId: added!.id });
   });
 
+  it("a Result already on an account with no Sleepers, for someone not named, gets that name added and moves to them", async () => {
+    h.db.customer_sleepers = (h.db.customer_sleepers ?? []).filter((x) => x.customer_id !== BOUGHT);
+    seed({ customer_id: BOUGHT, customer_email: "jorge@x.test", data: { name: "Grandma", pillowFor: "other" } });
+    const res = await post({ mode: "link", customerId: BOUGHT, marketingEmail: false, pillowFor: { newName: "Grandma" } });
+    expect(res.status).toBe(200);
+    const added = sleepersOf(BOUGHT);
+    expect(added).toMatchObject([{ name: "Grandma", created_by: "staff" }]);
+    expect(result()).toMatchObject({
+      customer_id: BOUGHT,
+      customer_email: "jorge@x.test",
+      data: { name: "Grandma", pillowFor: "other", sleeperId: added[0]!.id, pillowForBy: "staff" },
+    });
+    expect(customer("jorge@x.test")!.marketing_email).toBe("not_subscribed");
+  });
+
   it("refuses another customer's name, and writes nothing", async () => {
     const res = await post({ mode: "link", customerId: BOUGHT, marketingEmail: true, pillowFor: { sleeperId: STRANGER } });
     expect(res.status).toBe(404);

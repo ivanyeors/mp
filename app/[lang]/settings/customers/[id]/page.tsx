@@ -16,6 +16,9 @@ import { readContactFacts } from "@/lib/crm/contact-facts";
 import type { ContactFactsResult } from "@/lib/crm/contact-status";
 import { readCustomerEntry } from "@/lib/crm/customer-entry";
 import { readCustomerReviews } from "@/lib/crm/google-review-match-server";
+import { loadAccountOrders, type AccountOrders } from "@/lib/ecommerce/admin/order-people";
+import type { AccountQueue } from "@/lib/results/account-queue";
+import { loadAccountQueue } from "@/lib/results/admin/account-queue";
 import { supabaseAdmin } from "@/lib/supabase/server";
 import type { Customer, CustomerAddress } from "@/lib/types/ecommerce";
 import { parseCustomerTab } from "@/lib/crm/customer-tabs";
@@ -38,6 +41,7 @@ export default async function CustomerDetailPage({
     const locale: Locale = isSupportedLocale(lang) ? lang : DEFAULT_LOCALE;
 
     const ctx = await requireAdminPage("customers", locale);
+    const canSeeResults = hasPermission(ctx, "results");
 
     const [customer, notes, migration, lifecycle, fittings, resultFittings, unsubscribeReason, next, reviews] = await Promise.all([
         getAdminCustomer(id),
@@ -45,7 +49,7 @@ export default async function CustomerDetailPage({
         getMigratedCustomer(id),
         getAdminCustomerLifecycle(id).catch(() => null),
         listCustomerFittings(id).catch(() => null),
-        hasPermission(ctx, "results") ? listResultFittings(supabaseAdmin(), id).catch(() => null) : Promise.resolve([]),
+        canSeeResults ? listResultFittings(supabaseAdmin(), id).catch(() => null) : Promise.resolve([]),
         readCustomerUnsubscribeReason(supabaseAdmin(), id).catch(() => null),
         readNextStepFacts(supabaseAdmin(), id)
             .then((facts) => (facts ? nextStep(facts, new Date()) : null))
@@ -53,14 +57,16 @@ export default async function CustomerDetailPage({
         readCustomerReviews(supabaseAdmin(), id).catch(() => null),
     ]);
 
-    const [pillow, bolster, contact, entry] = customer.ok
+    const [pillow, bolster, contact, entry, results, orders] = customer.ok
         ? await Promise.all([
               readPillow(id, fittings),
               readBolster(id),
               readContact(customer.row as Customer, ctx),
-              readCustomerEntry(supabaseAdmin(), customer.row as Customer, { results: hasPermission(ctx, "results") }),
+              readCustomerEntry(supabaseAdmin(), customer.row as Customer, { results: canSeeResults }),
+              canSeeResults ? readResults(customer.row as Customer) : undefined,
+              readOrders(customer.row as Customer),
           ])
-        : [undefined, undefined, undefined, undefined];
+        : [undefined, undefined, undefined, undefined, undefined, undefined];
 
     const initialData: CustomerDetailInitialData = {
         customer: customer.ok
@@ -79,6 +85,8 @@ export default async function CustomerDetailPage({
         entry,
         addresses: customer.ok ? ((customer.row as { customer_addresses?: CustomerAddress[] }).customer_addresses ?? []) : [],
         reviews,
+        results,
+        orders,
     };
 
     return (
@@ -88,6 +96,7 @@ export default async function CustomerDetailPage({
             canFit={hasPermission(ctx, "customer-fittings")}
             canImport={hasPermission(ctx, "customer-import")}
             canCreateOrder={hasPermission(ctx, "orders")}
+            canLinkResults={canSeeResults && hasPermission(ctx, "customers-edit")}
             viewer={{ userId: ctx.userId, grantsAll: ctx.grantsAll }}
             initialTab={parseCustomerTab(tabParam)}
         />
@@ -102,6 +111,24 @@ async function readPillow(
         const loaded = await loadStaffPeople(customerId, fittings ?? []);
         return loaded.ok ? loaded.people : null;
     } catch {
+        return null;
+    }
+}
+
+async function readResults(row: Customer): Promise<AccountQueue | null> {
+    try {
+        return await loadAccountQueue(supabaseAdmin(), row);
+    } catch (e) {
+        console.error(`[customer] ${row.id} Results not loaded:`, e instanceof Error ? e.message : e);
+        return null;
+    }
+}
+
+async function readOrders(row: Customer): Promise<AccountOrders | null> {
+    try {
+        return await loadAccountOrders(supabaseAdmin(), row);
+    } catch (e) {
+        console.error(`[customer] ${row.id} orders not loaded:`, e instanceof Error ? e.message : e);
         return null;
     }
 }

@@ -22,6 +22,7 @@ export type StaffUnit = {
   unit: number;
   orderId: string;
   orderNumber: string | null;
+  resultId: string | null;
   paidAt: string;
   productType: "pillow" | "bolster";
   name: string;
@@ -54,6 +55,11 @@ export function reopensDraft(draftKey: string, earlierKeys: readonly string[], h
 
 export function unitsFor(units: readonly StaffUnit[], sleeperId: string | null): StaffUnit[] {
   return units.filter((u) => !u.forSomeoneUnnamed && u.sleeperId === sleeperId);
+}
+
+// ponytail: a Result is read as its line's first unit's person; a line of several pillows for different people needs the Result to say whose it is.
+export function resultUnit(units: readonly StaffUnit[], resultId: string): StaffUnit | null {
+  return units.find((u) => u.resultId === resultId && u.unit === 1) ?? null;
 }
 
 export function unnamedUnits(units: readonly StaffUnit[]): StaffUnit[] {

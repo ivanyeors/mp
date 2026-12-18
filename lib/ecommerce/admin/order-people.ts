@@ -13,7 +13,9 @@ const RESULT_LENGTHS = ["shoulderLength", "neckToBack", "headToBack", "neckLengt
 export type ResultLength = (typeof RESULT_LENGTHS)[number];
 
 export type OrderUnitFor = {
+  orderId: string;
   orderItemId: string;
+  productType: "pillow" | "bolster";
   unit: number;
   of: number;
   name: string | null;
@@ -28,6 +30,13 @@ export type OrderLineResult = {
 };
 
 export type OtherOrder = { id: string; orderNumber: string; createdAt: string; status: string; total: number };
+
+export type AccountOrder = OtherOrder & { currency: string; units: OrderUnitFor[] | null };
+
+export type AccountOrders = { orders: AccountOrder[]; olderNotShown: boolean };
+
+// ponytail: the Customer page lists the account's latest 50 Orders and says so; page older ones with a created_at cursor when an account outgrows it.
+export const ACCOUNT_ORDERS_SHOWN = 50;
 
 export type OrderPeople = {
   units: OrderUnitFor[] | null;
@@ -71,20 +80,29 @@ async function buyerName(admin: SupabaseClient, order: OrderInput): Promise<stri
   return text(recipient) || text(order.email) || "The buyer";
 }
 
-async function unitsFor(admin: SupabaseClient, order: OrderInput): Promise<OrderUnitFor[]> {
+function unitsFor(admin: SupabaseClient, order: OrderInput): Promise<OrderUnitFor[]> {
+  return unitsOfOrders(admin, [order.id], () => buyerName(admin, order));
+}
+
+async function unitsOfOrders(admin: SupabaseClient, orderIds: readonly string[], holderName: () => Promise<string>): Promise<OrderUnitFor[]> {
+  if (!orderIds.length) return [];
   const { data, error } = await admin
     .from("order_items")
-    .select("id, kind, quantity, customization_snapshot, product_variants(option1, price_key, pillow_product_id, products(product_type))")
-    .eq("order_id", order.id);
+    .select("id, order_id, kind, quantity, customization_snapshot, created_at, product_variants(option1, price_key, pillow_product_id, products(product_type))")
+    .in("order_id", [...orderIds]);
   if (error) throw new Error(error.message);
-  const lines = ((data ?? []) as unknown as OrderLineRow[]).filter((l) => classifyOrderLine(l, new Map()));
+  const lines = ((data ?? []) as unknown as (OrderLineRow & { order_id: string; created_at: string | null })[]).flatMap((l) => {
+    const kind = classifyOrderLine(l, new Map());
+    return kind ? [{ ...l, productType: kind.productType }] : [];
+  });
   if (!lines.length) return [];
+  lines.sort((a, b) => (a.created_at ?? "").localeCompare(b.created_at ?? "") || String(a.id).localeCompare(String(b.id)));
 
   const resultIds = [...new Set(lines.flatMap((l) => resultIdOf(l.customization_snapshot) ?? []))];
   const [answersRes, resultsRes, holder] = await Promise.all([
     admin.from("order_item_sleepers").select("order_item_id, unit, sleeper_id, removed_at").in("order_item_id", lines.map((l) => l.id)),
     resultIds.length ? admin.from("mp_config_responses").select("id, data").in("id", resultIds) : Promise.resolve({ data: [], error: null }),
-    buyerName(admin, order),
+    holderName(),
   ]);
   if (answersRes.error) throw new Error(answersRes.error.message);
   if (resultsRes.error) throw new Error(resultsRes.error.message);
@@ -107,7 +125,9 @@ async function unitsFor(admin: SupabaseClient, order: OrderInput): Promise<Order
       const answer = answers.get(`${line.id}#${i + 1}`);
       const unnamed = !answer && resultId !== null && forOthers.has(resultId);
       return {
+        orderId: String(line.order_id),
         orderItemId: String(line.id),
+        productType: line.productType,
         unit: i + 1,
         of,
         name: unnamed ? null : personName(holder, sleepers, answer?.sleeper_id ?? null),
@@ -165,6 +185,41 @@ async function otherOrders(admin: SupabaseClient, customerId: string, orderId: s
     status: String(o.status),
     total: Number(o.total ?? 0),
   }));
+}
+
+export async function loadAccountOrders(
+  admin: SupabaseClient,
+  customer: { id: string; first_name: string | null; last_name: string | null; email: string | null },
+): Promise<AccountOrders> {
+  const { data, error } = await admin
+    .from("orders")
+    .select("id, order_number, created_at, status, total, currency")
+    .eq("customer_id", customer.id)
+    .order("created_at", { ascending: false })
+    .limit(ACCOUNT_ORDERS_SHOWN + 1);
+  if (error) throw new Error(error.message);
+  const rows = (data ?? []) as { id: string; order_number: string | null; created_at: string; status: string; total: unknown; currency: string | null }[];
+  const shown = rows.slice(0, ACCOUNT_ORDERS_SHOWN);
+  const units = await unitsOfOrders(
+    admin,
+    shown.map((o) => String(o.id)),
+    async () => holderName(customer),
+  ).catch((e: unknown) => {
+    console.error(`[order-people] ${customer.id} units not loaded on the Customer page:`, e instanceof Error ? e.message : e);
+    return null;
+  });
+  return {
+    orders: shown.map((o) => ({
+      id: String(o.id),
+      orderNumber: o.order_number ?? String(o.id),
+      createdAt: String(o.created_at),
+      status: String(o.status),
+      total: Number(o.total ?? 0),
+      currency: o.currency ?? "SGD",
+      units: units === null ? null : units.filter((u) => u.orderId === String(o.id)),
+    })),
+    olderNotShown: rows.length > ACCOUNT_ORDERS_SHOWN,
+  };
 }
 
 export async function loadOrderPeople(

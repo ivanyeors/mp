@@ -1,7 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { BedDouble, Eye, EyeOff, Link2, Loader2, Pencil, RefreshCw, TriangleAlert, UserRound } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -31,6 +31,7 @@ import { pillowGuideOffered } from "@/lib/customer-pillow/sheet";
 import {
     guideFor,
     holderName,
+    resultUnit,
     linkDialogView,
     personName,
     personOptions,
@@ -48,7 +49,9 @@ import { customerFacingPillow, type CustomerPillowView } from "@/lib/customer-pi
 import type { FittingAnswersView, FittingRecordView } from "@/lib/fitting-import/view";
 import { PillowSheetButton } from "@/components/customer-pillow/pillow-sheet-button";
 import type { FillingItem } from "@/components/configurator/staff-assist-panel";
+import { accountEntries, entryPerson, isPersons, type AccountEntry, type AccountQueue } from "@/lib/results/account-queue";
 import { CustomerFittingsCard, type CustomerFittingsResult, type ResultFittingsResult } from "./customer-fittings-card";
+import { AccountResultList } from "./customer-results";
 
 const ReadjustDialog = dynamic(() => import("./customer-pillow-readjust").then((m) => m.ReadjustDialog), { ssr: false });
 
@@ -56,7 +59,7 @@ const NO_TEMPLATE = "none";
 const HOLDER = "holder";
 const SOMEONE_NEW = "new";
 
-type CustomerNames = { first_name: string | null; last_name: string | null; email?: string | null };
+type CustomerNames = { first_name: string | null; last_name: string | null; email?: string | null; phone?: string | null };
 
 type Whose =
     | { kind: "unit"; unit: StaffUnit }
@@ -70,6 +73,8 @@ export function CustomerPillowCard({
     customer,
     fittings,
     resultFittings,
+    results,
+    canLinkResults = false,
 }: {
     customerId: string;
     people: StaffPeopleResult | undefined;
@@ -77,17 +82,45 @@ export function CustomerPillowCard({
     customer: CustomerNames;
     fittings: CustomerFittingsResult | undefined;
     resultFittings?: ResultFittingsResult;
+    results?: AccountQueue | null;
+    canLinkResults?: boolean;
 }) {
     const [people, setPeople] = useState<StaffPeople | null>(initial ?? null);
+    const [served, setServed] = useState(initial);
+    if (served !== initial) {
+        setServed(initial);
+        setPeople(initial ?? null);
+    }
     const [whose, setWhose] = useState<Whose | null>(null);
     const [catalog, setCatalog] = useState<FillingItem[] | null>(null);
     const holder = holderName(customer);
     const sleepers = people ? sleepersOf(people) : [];
     const fittingList = fittings ?? [];
-    const resultList = resultFittings ?? [];
+    const paidResults = resultFittings ?? [];
 
     if (initial === undefined)
         return <CustomerFittingsCard customerId={customerId} fittings={fittings} fromResults={resultFittings} canFit={canEdit} />;
+    const entries = results ? accountEntries(results.rows) : [];
+    const accountHolder = { id: customerId, name: holder, email: customer.email ?? "", phone: customer.phone ?? null };
+    const resultList = (shown: AccountEntry[], units: StaffUnit[], forLine?: (entry: AccountEntry) => string) =>
+        shown.length > 0 ? (
+            <div className="space-y-2">
+                <p className="text-sm font-medium">Results</p>
+                <AccountResultList
+                    entries={shown}
+                    holder={accountHolder}
+                    sleepers={sleepers}
+                    units={units}
+                    personOf={(entry) => entryPerson(entry, units, sleepers)}
+                    forLine={forLine}
+                    canLink={canLinkResults}
+                    canFit={canEdit}
+                    onWhose={(unit) => setWhose({ kind: "unit", unit })}
+                />
+            </div>
+        ) : null;
+    const resultsNote = results === null || results?.olderNotShown ? <ResultsNote failed={results === null} /> : null;
+
     if (people === null) {
         return (
             <>
@@ -95,6 +128,14 @@ export function CustomerPillowCard({
                 <Card>
                     <CardContent className="py-4 text-sm text-muted-foreground">Could not load this customer&apos;s pillow.</CardContent>
                 </Card>
+                {entries.length > 0 || resultsNote ? (
+                    <Card>
+                        <CardContent className="space-y-3 py-4">
+                            {resultList(entries, [])}
+                            {resultsNote}
+                        </CardContent>
+                    </Card>
+                ) : null}
             </>
         );
     }
@@ -110,16 +151,18 @@ export function CustomerPillowCard({
         );
     const unnamed = unnamedUnits(people.units);
     const named = sleepers.length > 0;
-    // ponytail: a Result's measurements are read as its line's first pillow's person; a line of several pillows for different people needs the Result to name whose measurements they are.
-    const unitOfResult = (orderItemId: string) => people.units.find((u) => u.orderItemId === orderItemId && u.unit === 1) ?? null;
+    const unitOfResult = (resultId: string) => resultUnit(people.units, resultId);
     const measuredFor: Record<string, string | null> = {
         ...people.fittingSleepers,
-        ...Object.fromEntries(resultList.map((f) => [f.id, unitOfResult(f.orderItemId)?.sleeperId ?? null])),
+        ...Object.fromEntries(paidResults.map((f) => [f.id, unitOfResult(f.id)?.sleeperId ?? null])),
     };
-    const measured: FittingAnswersView[] = [
-        ...fittingList,
-        ...resultList.filter((f) => !unitOfResult(f.orderItemId)?.forSomeoneUnnamed),
-    ];
+    const measured: FittingAnswersView[] = [...fittingList, ...paidResults.filter((f) => !unitOfResult(f.id)?.forSomeoneUnnamed)];
+    const personOf = (entry: AccountEntry) => entryPerson(entry, people.units, sleepers);
+    const someoneElse = entries.filter((e) => !("sleeperId" in personOf(e)));
+    const forSomeoneElse = (entry: AccountEntry) => {
+        const person = personOf(entry);
+        return "newName" in person ? `For ${person.newName}, not on this account yet` : "For someone else, not named yet";
+    };
 
     return (
         <>
@@ -129,7 +172,7 @@ export function CustomerPillowCard({
                 fromResults={resultFittings}
                 canFit={canEdit}
                 whose={(f) => {
-                    const unit = f.source === "result" ? unitOfResult(f.orderItemId) : null;
+                    const unit = f.source === "result" ? unitOfResult(f.id) : null;
                     const change =
                         f.source !== "result" ? () => setWhose({ kind: "fitting", fitting: f }) : unit ? () => setWhose({ kind: "unit", unit }) : null;
                     return (
@@ -171,6 +214,10 @@ export function CustomerPillowCard({
                         holder={holder}
                         sleepers={sleepers}
                         units={unitsFor(people.units, sleeper?.id ?? null)}
+                        results={resultList(
+                            entries.filter((e) => isPersons(personOf(e), sleeper?.id ?? null)),
+                            people.units,
+                        )}
                         onPeople={setPeople}
                         onPillow={replacePillow}
                         onWhose={setWhose}
@@ -179,22 +226,26 @@ export function CustomerPillowCard({
                     />
                 );
             })}
-            {unnamed.length > 0 && (
-                <Card>
+            {(unnamed.length > 0 || someoneElse.length > 0) && (
+                <Card data-person="someone-else">
                     <CardHeader className="pb-3">
                         <CardTitle className="text-base flex items-center gap-2">
                             <UserRound className="h-4 w-4" aria-hidden />
                             Not yet named
                         </CardTitle>
                         <CardDescription>
-                            Bought for someone else, and nobody has said who yet. Each shows under that person once named.
+                            For someone else, and not yet a name on this account. Each shows under that person once named.
                         </CardDescription>
                     </CardHeader>
-                    <CardContent>
-                        <UnitList units={unnamed} holder={holder} sleepers={sleepers} canEdit={canEdit} onWhose={setWhose} />
+                    <CardContent className="space-y-4">
+                        {unnamed.length > 0 && (
+                            <UnitList units={unnamed} holder={holder} sleepers={sleepers} canEdit={canEdit} onWhose={setWhose} />
+                        )}
+                        {resultList(someoneElse, people.units, forSomeoneElse)}
                     </CardContent>
                 </Card>
             )}
+            {resultsNote}
             {canEdit && whose && (
                 <WhoseDialog
                     key={whose.kind === "unit" ? `${whose.unit.orderItemId}#${whose.unit.unit}` : whose.kind === "fitting" ? whose.fitting.id : whose.sleeper.id}
@@ -235,6 +286,7 @@ function PersonPillowCard({
     holder,
     sleepers,
     units,
+    results,
     onPeople,
     onPillow,
     onWhose,
@@ -253,6 +305,7 @@ function PersonPillowCard({
     holder: string;
     sleepers: Sleeper[];
     units: StaffUnit[];
+    results: ReactNode;
     onPeople: (next: StaffPeople) => void;
     onPillow: (next: CustomerPillowView) => void;
     onWhose: (whose: Whose) => void;
@@ -282,7 +335,7 @@ function PersonPillowCard({
     const sleeper = pillow.sleeper;
 
     return (
-        <Card>
+        <Card data-person={sleeper?.id ?? HOLDER}>
             <CardHeader className="pb-3">
                 <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
                     <CardTitle className="text-base flex min-w-0 items-center gap-2">
@@ -326,7 +379,7 @@ function PersonPillowCard({
                 </CardDescription>
                 <ProfileLine pillow={pillow} />
             </CardHeader>
-            {(pillow.source !== "none" || units.length > 0) && (
+            {(pillow.source !== "none" || units.length > 0 || results) && (
                 <CardContent className="space-y-4">
                     {canReadjust && draftAt !== null && open !== "readjust" && (
                         <DraftNotice
@@ -344,6 +397,7 @@ function PersonPillowCard({
                             <UnitList units={units} holder={holder} sleepers={sleepers} canEdit={canEdit} onWhose={onWhose} />
                         </div>
                     )}
+                    {results}
                 </CardContent>
             )}
             {canEdit && (
@@ -425,6 +479,16 @@ function UnitList({
                 </li>
             ))}
         </ul>
+    );
+}
+
+function ResultsNote({ failed }: { failed: boolean }) {
+    return failed ? (
+        <p role="alert" className="text-sm text-destructive">
+            This account&apos;s Results couldn&apos;t be loaded. Reload the page to try again.
+        </p>
+    ) : (
+        <p className="text-xs text-muted-foreground">Showing the account&apos;s latest 50 Results. Results lists the rest.</p>
     );
 }
 

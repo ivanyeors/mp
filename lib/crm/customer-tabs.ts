@@ -1,4 +1,4 @@
-export const CUSTOMER_TABS = ["journey", "pillow", "reviews"] as const;
+export const CUSTOMER_TABS = ["journey", "pillow", "orders", "reviews"] as const;
 export type CustomerTab = (typeof CUSTOMER_TABS)[number];
 
 export function parseCustomerTab(value: string | null | undefined): CustomerTab {
