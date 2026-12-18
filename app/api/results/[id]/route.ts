@@ -12,7 +12,7 @@ import { pickPartner } from "@/lib/results/paired-build";
 import { resultShippingAndTax } from "@/lib/results/shipping";
 import { discountRowOf, resultCouponPricing } from "@/lib/results/discount";
 import { collectLocationOf } from "@/lib/shipping/self-collect";
-import { authorizeResultAccess, signedInWithResultEmail } from "@/lib/results/access";
+import { authorizeResultAccess, resultEmailForCaller, signedInWithResultEmail } from "@/lib/results/access";
 import { needsCustomerFinish } from "@/lib/results/needs-customer-finish";
 import { derivePackList } from "@/lib/spatial-fillings";
 import { listConfigUploads } from "@/lib/config-upload";
@@ -268,7 +268,7 @@ export async function GET(
   const admin = supabaseAdmin();
   const { data: row, error } = await admin
     .from("mp_config_responses")
-    .select(`${PUBLIC_FIELDS}, access_token, customer_id, source, measured_by_type, coupon_code, coupon_terms`)
+    .select(`${PUBLIC_FIELDS}, access_token, customer_id, source, measured_by_type, coupon_code, coupon_terms, data`)
     .eq("id", id)
     .maybeSingle();
 
@@ -305,14 +305,16 @@ export async function GET(
     const anchorSide = row.paired_build_id === row.id;
     let partnerQuery = admin
       .from("mp_config_responses")
-      .select(`${PUBLIC_FIELDS}, measured_by_type, coupon_code, coupon_terms`);
+      .select(`${PUBLIC_FIELDS}, customer_id, measured_by_type, coupon_code, coupon_terms, data`);
     partnerQuery = anchorSide
       ? partnerQuery.eq("paired_build_id", row.id).neq("id", row.id)
       : partnerQuery.eq("id", row.paired_build_id);
     const { data: partners } = await partnerQuery;
     const partner = pickPartner(partners ?? [], row.id);
     if (partner) {
-      const partnerPublic: Record<string, unknown> = { ...partner };
+      const partnerPublic: Record<string, unknown> = { ...partner, customer_email: await resultEmailForCaller(partner) };
+      delete partnerPublic.customer_id;
+      delete partnerPublic.data;
       delete partnerPublic.shipping_address;
       delete partnerPublic.shipping_rate;
       delete partnerPublic.measured_by_type;
@@ -325,7 +327,8 @@ export async function GET(
   }
   const needs_finish = needsCustomerFinish(row);
   const collect_at = collectLocationOf(row.shipping_address)?.name ?? null;
-  const publicRow = { ...row };
+  const publicRow = { ...row, customer_email: await resultEmailForCaller(row) };
+  delete (publicRow as { data?: unknown }).data;
   delete (publicRow as { access_token?: string }).access_token;
   delete (publicRow as { customer_id?: string }).customer_id;
   delete (publicRow as { shipping_address?: unknown }).shipping_address;

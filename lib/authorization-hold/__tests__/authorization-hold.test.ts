@@ -96,6 +96,16 @@ describe("authorization-hold", () => {
     expect(arg.metadata!.result_id).toBe("r1");
   });
 
+  it("leaves the email off a Checkout page when none is given, so Stripe asks for it", async () => {
+    const hold = { amount: 99, currency: "SGD", resultId: "r1", successUrl: "https://x/ok", cancelUrl: "https://x/cancel" };
+    await createHoldCheckout({ ...hold, customerEmail: "" });
+    expect(createSession.mock.calls.at(-1)![0]).not.toHaveProperty("customer_email");
+    await createTopUpCheckout({ ...hold, amount: 25, customerEmail: "" });
+    expect(createSession.mock.calls.at(-1)![0]).not.toHaveProperty("customer_email");
+    await createHoldCheckout({ ...hold, customerEmail: "a@b.com" });
+    expect(createSession.mock.calls.at(-1)![0].customer_email).toBe("a@b.com");
+  });
+
   it("captures and releases by PaymentIntent id", async () => {
     await captureHold("pi_1", 50);
     expect(capturePi).toHaveBeenCalledWith("pi_1", { amount_to_capture: 5000 });

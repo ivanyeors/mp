@@ -20,7 +20,8 @@ the points as well").
   Order moves and how many Points come off the account.
 - It puts back what the link changed: `customer_id`, the Result's email and phone as they were
   before (the link records them in its Audit Log entry), and its *Who is this for?* answer, on
-  both members of a pair. A Sleeper the link created stays on the account; it can be removed there
+  both members of a pair, and drops the link's `data.linkedEmail` and `data.linkedPhone` marks
+  (ADR 0051 amendment, slice 01b). A Sleeper the link created stays on the account; it can be removed there
   when nothing else is tied to it (ADR 0065).
 - Where it goes (owner, 2026-12-18, PRD answer 6):
   - **The Result had an email before the link:** back to that email's **Customer**, made if

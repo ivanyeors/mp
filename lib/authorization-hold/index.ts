@@ -172,7 +172,7 @@ export async function createHoldCheckout(
   const session = await stripe.checkout.sessions.create(
     {
       mode: "payment",
-      customer_email: input.customerEmail,
+      ...(input.customerEmail ? { customer_email: input.customerEmail } : {}),
       line_items: (
         input.lines ?? [
           { name: input.description ?? "Mpillow customisation hold", amount: input.amount },
@@ -237,7 +237,7 @@ export async function createTopUpCheckout(
   const session = await stripe.checkout.sessions.create(
     {
       mode: "payment",
-      customer_email: input.customerEmail,
+      ...(input.customerEmail ? { customer_email: input.customerEmail } : {}),
       line_items: [
         {
           quantity: 1,

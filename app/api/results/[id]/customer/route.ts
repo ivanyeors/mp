@@ -24,7 +24,7 @@ import {
   type ResultRow,
   type Written,
 } from "@/lib/results/customer-link-rows";
-import { normaliseResultEmail } from "@/lib/results/owner";
+import { LINKED_EMAIL, LINKED_PHONE, normaliseResultEmail } from "@/lib/results/owner";
 import { resultContactEditable } from "@/lib/results/result-customer";
 import { supabaseAdmin } from "@/lib/supabase/server";
 
@@ -186,11 +186,17 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       patch.customer_email = customerEmail;
       if (!member.customer_phone && (phone ?? customer.phone)) patch.customer_phone = phone ?? customer.phone;
     }
-    const data = person
+    const answers = person
       ? withPillowFor(member.data, person.sleeperId)
       : alreadyTheirs(member)
         ? null
         : withoutPillowFor(member.data);
+    const givesEmail = patch.customer_email !== undefined && normaliseResultEmail(member.customer_email) !== customerEmail;
+    const marks = {
+      ...(givesEmail ? { [LINKED_EMAIL]: customerEmail } : {}),
+      ...(patch.customer_phone !== undefined ? { [LINKED_PHONE]: patch.customer_phone } : {}),
+    };
+    const data = Object.keys(marks).length > 0 ? { ...(answers ?? storedAnswers(member.data)), ...marks } : answers;
     return data ? { ...patch, data } : patch;
   };
 

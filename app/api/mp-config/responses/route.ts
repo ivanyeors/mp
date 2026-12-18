@@ -18,7 +18,7 @@ import { getStaffByAssistCode } from "@/lib/assist-link";
 import { customerForCustomisation } from "@/lib/crm/customisation-customer";
 import { loadSignedInCustomer } from "@/lib/customer-pillow/own";
 import { PILLOW_FOR_KEYS, answeredByStaff, changesPillowFor } from "@/lib/customer-pillow/pillow-for";
-import { normaliseResultEmail } from "@/lib/results/owner";
+import { LINK_MARKS, LINKED_PHONE, normaliseResultEmail } from "@/lib/results/owner";
 import { requireResultAccess } from "@/lib/results/access";
 import { clientIp, rateLimitExceeded } from "@/lib/rate-limit";
 import { listMpConfigResponses } from "@/lib/results/admin/responses-list";
@@ -333,7 +333,7 @@ export async function POST(req: Request) {
   const { data: existing, error: existingErr } = await admin
     .from("mp_config_responses")
     .select(
-      "data,is_final,measured_by_type,measured_by_staff_id,payment_intent_id,source,status,access_token,customer_id,customer_email,order_id",
+      "data,is_final,measured_by_type,measured_by_staff_id,payment_intent_id,source,status,access_token,customer_id,customer_email,customer_phone,order_id",
     )
     .eq("id", id)
     .maybeSingle();
@@ -425,10 +425,15 @@ export async function POST(req: Request) {
   const movesToAnotherEmail =
     typeof row.customer_email === "string" &&
     normaliseResultEmail(row.customer_email) !== normaliseResultEmail(existing?.customer_email);
-  if (answeredByStaff(storedData) && movesToAnotherEmail) {
-    const withoutStaffAnswer = { ...(row.data as Record<string, unknown>) };
-    for (const key of PILLOW_FOR_KEYS) delete withoutStaffAnswer[key];
-    row.data = withoutStaffAnswer;
+  if (movesToAnotherEmail) {
+    const moved = { ...(row.data as Record<string, unknown>) };
+    for (const mark of LINK_MARKS) delete moved[mark];
+    if (answeredByStaff(storedData)) for (const key of PILLOW_FOR_KEYS) delete moved[key];
+    row.data = moved;
+    const linkedPhone = storedData?.[LINKED_PHONE];
+    if (row.customer_phone === undefined && linkedPhone != null && existing?.customer_phone === linkedPhone) {
+      row.customer_phone = null;
+    }
   }
   if (movesToAnotherEmail && existing?.customer_id && existing.status == null) row.customer_id = null;
 
