@@ -18,6 +18,7 @@ const { loadResumeDraft } = await import("@/lib/results/resume-draft");
 
 const ID = "3f2b8c1e-7d4a-4e9b-a1c2-5d6e7f8a9b0c";
 const TOKEN = "7d7d7d7d-0000-4000-8000-000000000050";
+const MUM = "22222222-2222-4222-8222-222222222222";
 
 beforeEach(() => {
   h.row = {
@@ -40,6 +41,16 @@ describe("loadResumeDraft", () => {
       email: "wei@example.com",
       configurator: "basic",
     });
+  });
+
+  it("leaves Staff's answer out, so the configurator never sends it back", async () => {
+    h.row = { ...h.row!, data: { name: "Mum", pillowFor: "other", sleeperId: MUM, pillowForBy: "staff" } };
+    expect((await loadResumeDraft(ID, TOKEN))?.answers).toEqual({ name: "Mum" });
+  });
+
+  it("still hands back the customer's own answer", async () => {
+    h.row = { ...h.row!, data: { name: "Mum", pillowFor: "other", sleeperId: MUM } };
+    expect((await loadResumeDraft(ID, TOKEN))?.answers).toEqual({ name: "Mum", pillowFor: "other", sleeperId: MUM });
   });
 
   it("refuses a wrong or missing token", async () => {

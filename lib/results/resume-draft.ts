@@ -1,6 +1,7 @@
 import { supabaseAdmin } from "@/lib/supabase/server";
 import { secretMatches } from "@/lib/auth/secret";
 import type { MpConfigVariant } from "@/lib/mp-config/flow-variant";
+import { answeredByStaff } from "@/lib/customer-pillow/pillow-for";
 import {
   draftAnswersFrom,
   draftConfiguratorOf,
@@ -32,10 +33,15 @@ export async function loadResumeDraft(
   if (row.source === "staff_assisted") return null;
   if (!secretMatches(row.access_token ?? undefined, token)) return null;
 
+  const answers = draftAnswersFrom(row.data);
+  if (answeredByStaff(row.data)) {
+    delete answers.pillowFor;
+    delete answers.sleeperId;
+  }
   return {
     id: row.id,
     token,
-    answers: draftAnswersFrom(row.data),
+    answers,
     email: row.customer_email ?? "",
     configurator: draftConfiguratorOf(row.data),
   };
