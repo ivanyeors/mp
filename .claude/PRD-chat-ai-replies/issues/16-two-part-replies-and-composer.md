@@ -101,7 +101,16 @@ repeating a tracking link the chat already sent is not a discard.
   Expert-raised Flag, then a claims hit (health Fixed reply), then an order outcome, then the
   table. Round 1 checked the deadline after the Flag and claims; the slice 16 statechart
   (`statechart-16/`) found a claims hit in one part plus a hanging other part storing the health
-  reply after 30 seconds. Now that turn hands off `failed`/`deadline` with no `ai` row and no tags.
+  reply after 30 seconds. Now that turn hands off with no `ai` row and no tags. When a part
+  raised a privacy or language Flag or hit claims, the Handoff keeps that reason
+  (`privacy_request`, `other_language`, `health_question`), its detail ends `+deadline` and the
+  Expert's summary is kept (round 2; `NoFlagLost` in the statechart). Otherwise it is
+  `failed`/`deadline`. The figures count only `claims…+deadline` as a Checker discard.
+- **Skipping the Composer near the deadline**: when both answers pass with less than the
+  Composer's 10-second timeout left of the job's 30 seconds, the two answers are sent at once
+  (`composer_fallback`), so a ready reply is never lost to the deadline.
+- **Composer blocks are escaped**: `<` and `>` in the customer's message, the intent and both
+  answers become `&lt;`/`&gt;`, so no text can close or forge a tagged block.
 - **`handoff_detail` for an open part** is `<why>; open: <question>` (`why` is the failing
   part's Checker rule or other detail, omitted for a plain `hand_off`), cleaned like the Handoff
   summary and cut to 200 characters. The migration widens `support_chats_handoff_detail_length`
@@ -111,6 +120,11 @@ repeating a tracking link the chat already sent is not a discard.
   then the orders part", no Composer, then the `order_check` Handoff. The order Fixed reply ("I
   can't see an order…") is used only for an order the chat cannot see or an empty `my_orders`;
   it would be false for a disputed order. `lookup_failed` sends the other answer and hands off.
+  The two answers sent without the Composer are stored with `ai_note = composer_fallback` too, so
+  they count as fallback, not merged. When the other part did not pass either (Checker fail,
+  paused, hand_off), the `order_check` Handoff's detail still names the open part
+  (`needs_team; open: <question>`), and an orders Expert's `hand_off` summary on a forced order
+  check is kept, as in a single-part turn.
 - **`more_questions`** is added after a merged or fallback reply only; a reply that hands off
   part of the message gets no line.
 - **`ai_note`** is set by a second update right after the locked insert, not by a new
@@ -119,10 +133,13 @@ repeating a tracking link the chat already sent is not a discard.
 - **No `ai_expert` check existed** to widen; `ai_expert` stays free text and stores
   `orders+product`. `chatExpertFigures` splits it (and `handoff_expert`, which holds `a+b` only
   for a job error) on `+`.
-- **`no_new_facts`** compares numbers (digits and number words zero to twenty, tens, "once",
-  "twice", "half", "dozen", "fortnight"), `$` amounts, percentages, capitalised month and weekday
-  names (not "May"), today/tomorrow-style words, link targets and email addresses; phone numbers
-  are covered by their digit groups. List numbering is not text and is not compared.
+- **`no_new_facts`** compares numbers as written (digits with leading zeros kept, so `0010` is
+  not `010`; number words zero to twenty, tens, "once", "twice", "half", "dozen", "fortnight"),
+  `$` amounts, percentages, month and weekday names in any case ("May" only next to a day number
+  or a year, so the verb "may" is not a fact; abbreviations only capitalised), every time-unit
+  word with its number ("3 working days" vs "3 weeks"), vague quantities ("a couple", "a few",
+  "several", "a week", "an hour"), today/tomorrow-style words, link targets and email addresses;
+  phone numbers are covered by their digit groups. List numbering is not compared.
 - **Composer system** = `company/chat/composer.md` plus the "Reply format:" paragraph of
   `shared.md`, read by the loader, so the format has one source.
 - **Slice 11's groups** (two-topic, hidden-Flag, kept-to-its-part, format) do not exist yet:

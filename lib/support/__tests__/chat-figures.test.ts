@@ -113,5 +113,21 @@ describe("two-part replies (slice 16)", () => {
     expect(discardRule("paused; open: Which size fits me?")).toBeNull();
     expect(discardRule("price; open: Which size fits me?")).toBe("price");
     expect(discardRule("link; open: Is it price; open: or not?")).toBe("link");
+    expect(discardRule("needs_team; open: Which size fits me?")).toBeNull();
+  });
+
+  it("a Flag or claims cut short by the deadline: only claims counts as a Checker discard", () => {
+    expect(discardRule("claims+deadline")).toBe("claims");
+    expect(discardRule("claims+order_check+deadline")).toBe("claims");
+    expect(discardRule("expert+deadline")).toBeNull();
+    expect(discardRule("expert+order_check+deadline")).toBeNull();
+  });
+
+  it("a money-status turn that sent both answers without the Composer counts as sent as the two answers", async () => {
+    const figures = await read({
+      support_chat_messages: [two("orders+product", "composer_fallback"), two("orders+product")],
+      support_chats: [handoff("orders", "order_check", "needs_team")],
+    });
+    expect(figures.find((f) => f.name === "two_part")).toEqual({ name: "two_part", replies: 2, handoffs: {}, discards: {}, fellBack: 1 });
   });
 });

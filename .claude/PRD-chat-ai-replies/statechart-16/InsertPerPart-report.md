@@ -14,4 +14,4 @@ The shortest path has 7 steps:
 7. the merged reply (or the two answers) is stored: AI waiting for the customer
 
 ## Rules that hold
-NoAiReplyAfterTeam, NeverForgotten, FlagWinsOverParts, ComposerOnlyOnTwoPasses, FixedReplyMeansTeam, NoRowAfterDeadline, OneHandoff, NoTagsOnFlag, NoDeadlock
+NoAiReplyAfterTeam, NeverForgotten, FlagWinsOverParts, ComposerOnlyOnTwoPasses, FixedReplyMeansTeam, NoRowAfterDeadline, OneHandoff, NoTagsOnFlag, NoFlagLost, NoDeadlock

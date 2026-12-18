@@ -21,12 +21,14 @@ const usageOf = (u: Usage): ComposerUsage => ({
   output: u.output_tokens,
 });
 
+const inBlock = (text: string) => text.replace(/</g, "&lt;").replace(/>/g, "&gt;");
+
 export function composerUserText(input: { message: string; intent: string; answers: readonly [string, string] }): string {
   return [
-    `<customer_message>\n${input.message}\n</customer_message>`,
-    `<intent>\n${input.intent}\n</intent>`,
-    `<answer_1>\n${input.answers[0]}\n</answer_1>`,
-    `<answer_2>\n${input.answers[1]}\n</answer_2>`,
+    `<customer_message>\n${inBlock(input.message)}\n</customer_message>`,
+    `<intent>\n${inBlock(input.intent)}\n</intent>`,
+    `<answer_1>\n${inBlock(input.answers[0])}\n</answer_1>`,
+    `<answer_2>\n${inBlock(input.answers[1])}\n</answer_2>`,
   ].join("\n\n");
 }
 

@@ -180,7 +180,7 @@ function breaksLinks(tree: MdNode, blocks: string[], input: CheckInput): boolean
   return walk(tree) || blocks.some((b) => loose(b) || loose(b.replace(/[*_~]/g, "")));
 }
 
-const MONTHS = ["january", "february", "march", "april", "june", "july", "august", "september", "october", "november", "december"];
+const MONTHS = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
 const WEEKDAYS = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"];
 const SHORT_DAYS: Record<string, string> = { tues: "tuesday", wed: "wednesday", thur: "thursday", thurs: "thursday", sept: "september" };
 const DAY_WORDS = new Set(["today", "tonight", "tomorrow", "yesterday", "weekday", "weekdays", "weekend", "weekends"]);
@@ -188,26 +188,29 @@ const NUMBER_WORDS = [
   "zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
   "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen", "twenty",
 ];
-const TENS: Record<string, number> = { thirty: 30, forty: 40, fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90, hundred: 100, thousand: 1000 };
-const MULTIPLES: Record<string, number> = { once: 1, twice: 2, half: 0.5, dozen: 12, fortnight: 14 };
-const WORD = /[\p{L}]+/gu;
+const TENS: Record<string, string> = { thirty: "30", forty: "40", fifty: "50", sixty: "60", seventy: "70", eighty: "80", ninety: "90", hundred: "100", thousand: "1000" };
+const MULTIPLES: Record<string, string> = { once: "1", twice: "2", half: "0.5", dozen: "12", fortnight: "14" };
 const NUMBER = /\d[\d,]*(?:\.\d+)?/g;
 const PUNCTUATION_AROUND = /^[\s.,;:!?'"()[\]{}<>]+|[\s.,;:!?'"()[\]{}<>]+$/g;
+const DAY_OR_YEAR = /^(?:[0-3]?\d(?:st|nd|rd|th)?|\d{4})$/i;
+const TIME_UNIT = /\b(?:(working|business)\s+)?(minute|hour|day|week|fortnight|month|year)s?\b/gi;
+const VAGUE = /\b(a\s+couple|a\s+few|several|a\s+(?:minute|day|week|fortnight|month|year)|an\s+hour)\b/gi;
 
-function dateWord(word: string): string | null {
+function dateWord(word: string, before: string | undefined, after: string | undefined): string | null {
   const w = word.toLowerCase();
   if (DAY_WORDS.has(w)) return w;
-  if (word[0] !== word[0].toUpperCase()) return null;
+  if (w === "may") return [before, after].some((t) => t !== undefined && DAY_OR_YEAR.test(t)) ? w : null;
   if (MONTHS.includes(w) || WEEKDAYS.includes(w)) return w;
+  if (word[0] !== word[0].toUpperCase()) return null;
   if (SHORT_DAYS[w]) return SHORT_DAYS[w];
   if (w.length === 3) return MONTHS.find((m) => m.startsWith(w)) ?? WEEKDAYS.find((d) => d.startsWith(w)) ?? null;
   return null;
 }
 
-function numberWord(word: string): number | null {
+function numberWord(word: string): string | null {
   const w = word.toLowerCase();
   const at = NUMBER_WORDS.indexOf(w);
-  if (at >= 0) return at;
+  if (at >= 0) return String(at);
   return TENS[w] ?? MULTIPLES[w] ?? null;
 }
 
@@ -223,13 +226,21 @@ function factsIn(markdown: string): Set<string> {
   const plain = visible.replace(EMAIL, " ");
   for (const m of moneyIn(plain)) facts.add(`money:${m.amount}`);
   for (const p of percentsIn(plain)) facts.add(`percent:${p}`);
-  for (const m of plain.matchAll(NUMBER)) facts.add(`number:${Number(m[0].replace(/,/g, ""))}`);
-  for (const [w] of plain.matchAll(WORD)) {
-    const date = dateWord(w);
+  for (const m of plain.matchAll(NUMBER)) facts.add(`number:${m[0].replace(/,/g, "")}`);
+  const tokens = plain.split(/[\s,.;:!?()[\]"'–—-]+/).filter(Boolean);
+  tokens.forEach((t, i) => {
+    if (!/^\p{L}+$/u.test(t)) return;
+    const date = dateWord(t, tokens[i - 1], tokens[i + 1]);
     if (date) facts.add(`date:${date}`);
-    const n = numberWord(w);
+    const n = numberWord(t);
     if (n !== null) facts.add(`number:${n}`);
+  });
+  for (const m of plain.matchAll(TIME_UNIT)) {
+    const unit = m[2].toLowerCase();
+    facts.add(`unit:${unit}`);
+    if (m[1]) facts.add(`unit:${m[1].toLowerCase()} ${unit}`);
   }
+  for (const m of plain.matchAll(VAGUE)) facts.add(`vague:${m[1].toLowerCase().replace(/\s+/g, " ")}`);
   return facts;
 }
 

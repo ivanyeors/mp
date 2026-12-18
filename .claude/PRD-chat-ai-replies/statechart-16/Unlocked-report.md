@@ -19,4 +19,4 @@ The shortest path has 4 steps:
 4. the Router raises a Flag: its Fixed reply: Chat ended
 
 ## Rules that hold
-OneReplyPerTurn, NeverForgotten, FlagWinsOverParts, ComposerOnlyOnTwoPasses, NoRowAfterDeadline, OneHandoff, NoTagsOnFlag, NoDeadlock
+OneReplyPerTurn, NeverForgotten, FlagWinsOverParts, ComposerOnlyOnTwoPasses, NoRowAfterDeadline, OneHandoff, NoTagsOnFlag, NoFlagLost, NoDeadlock

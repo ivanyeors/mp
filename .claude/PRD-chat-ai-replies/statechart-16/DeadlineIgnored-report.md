@@ -13,4 +13,4 @@ The shortest path has 6 steps:
 6. code decides what to send: Team has the chat
 
 ## Rules that hold
-NoAiReplyAfterTeam, OneReplyPerTurn, NeverForgotten, FlagWinsOverParts, ComposerOnlyOnTwoPasses, FixedReplyMeansTeam, OneHandoff, NoTagsOnFlag, NoDeadlock
+NoAiReplyAfterTeam, OneReplyPerTurn, NeverForgotten, FlagWinsOverParts, ComposerOnlyOnTwoPasses, FixedReplyMeansTeam, OneHandoff, NoTagsOnFlag, NoFlagLost, NoDeadlock

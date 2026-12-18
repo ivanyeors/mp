@@ -399,3 +399,35 @@ describe("a tracking link from an earlier AI reply (slice 16 follow-ups)", () =>
     expect(check("[Track your parcel](https://evil.example/x)", { trackingUrls: [url] })).toEqual({ ok: false, rule: "link" });
   });
 });
+
+describe("no_new_facts, round 2: dates, leading zeros, units and vague quantities", () => {
+  const facts = (text: string, answer: string) => newFacts(text, [answer]);
+
+  it.each([
+    ["3 June changed to 3 May", "Your order shipped on 3 June.", "Your order shipped on 3 May."],
+    ["June changed to May 2027", "Delivery in June 2027.", "Delivery in May 2027."],
+    ["June 3 changed to May 3", "It arrives June 3.", "It arrives May 3."],
+    ["Monday changed to lower-case tuesday", "Come in on Monday.", "Come in on tuesday."],
+    ["3 june (lower case) changed to 3 july", "It shipped on 3 june.", "It shipped on 3 july."],
+    ["an order number's leading zeros dropped", "Your order MP-20261201-0010 is shipped.", "Your order MP-20261201-010 is shipped."],
+    ["an order number cut to -10", "Your order MP-20261201-0010 is shipped.", "Your order MP-20261201-10 is shipped."],
+    ["working days changed to weeks", "Delivery takes 3 to 5 working days.", "Delivery takes 3 to 5 weeks."],
+    ["working days changed to within a week", "Delivery takes 3 to 5 working days.", "Delivery arrives within a week."],
+    ["working days changed to a couple of days", "Delivery takes 3 to 5 working days.", "Delivery takes a couple of days."],
+    ["a few added", "Delivery takes 3 to 5 working days.", "Delivery takes a few working days."],
+    ["several added", "We reply in 1 working day.", "We reply in several working days."],
+    ["hours changed to minutes", "We reply within 2 hours.", "We reply within 2 minutes."],
+    ["a month added", "Points expire after 12 months.", "Points expire after a month."],
+  ])("fails when %s", (_label, answer, text) => {
+    expect(facts(text, answer)).not.toEqual([]);
+  });
+
+  it.each([
+    ["modal may", "Delivery takes 3 to 5 working days.", "You may track it. Delivery takes 3 to 5 working days."],
+    ["the same date in another case", "It shipped on 3 June.", "It shipped on 3 june."],
+    ["the same units", "Delivery takes 3 to 5 working days.", "It takes 3 to 5 working days to arrive."],
+    ["May kept", "It arrives on 3 May.", "It arrives on 3 May, as planned."],
+  ])("passes %s", (_label, answer, text) => {
+    expect(facts(text, answer)).toEqual([]);
+  });
+});

@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabaseAdmin } from "@/lib/supabase/server";
-import { HANDOFF_REASONS, HEALTH_AND_ORDER_CHECK, openPartOf, type HandoffReason } from "./chat";
+import { AFTER_DEADLINE, HANDOFF_REASONS, HEALTH_AND_ORDER_CHECK, openPartOf, type HandoffReason } from "./chat";
 import { CHECKER_RULES, type CheckerRuleId } from "./chat-checker";
 import type { ChatHarness } from "./chat-experts";
 import { COMPOSER_FALLBACK_NOTE } from "./chat-composer";
@@ -24,7 +24,8 @@ const RULE_IDS: readonly string[] = CHECKER_RULES.map((r) => r.id);
 const isReason = (r: string | null): r is HandoffReason => (HANDOFF_REASONS as readonly (string | null)[]).includes(r);
 
 export function discardRule(stored: string | null): CheckerRuleId | null {
-  const detail = openPartOf(stored).why;
+  const why = openPartOf(stored).why;
+  const detail = why?.endsWith(AFTER_DEADLINE) ? why.slice(0, -AFTER_DEADLINE.length) : why;
   if (detail === HEALTH_AND_ORDER_CHECK) return "claims";
   return detail && RULE_IDS.includes(detail) ? (detail as CheckerRuleId) : null;
 }

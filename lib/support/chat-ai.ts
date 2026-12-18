@@ -11,6 +11,7 @@ import { aiTrackingLinks } from "./ai-reply-links";
 import { aiReplyAsPlainText } from "./ai-reply-text";
 import {
   CHAT_MAX_MESSAGES,
+  AFTER_DEADLINE,
   EXPERT_FLAG_AND_ORDER_CHECK,
   HEALTH_AND_ORDER_CHECK,
   cleanHandoffSummary,
@@ -27,7 +28,7 @@ import {
   type SupportChatRow,
 } from "./chat";
 import { checkAiReply, COMPOSED_REPLY_MAX_CHARS, stoppedCleanly, type CheckerRuleId, type CheckInput } from "./chat-checker";
-import { COMPOSER_FALLBACK_NOTE, composeReply } from "./chat-composer";
+import { COMPOSER_FALLBACK_NOTE, COMPOSER_TIMEOUT_MS, composeReply, type ComposeResult } from "./chat-composer";
 import { expertById, readChatHarness, type ChatExpert, type ChatFlag, type ChatHarness } from "./chat-experts";
 import { FIXED_REPLIES, fixedReplyExpert, type FlagId } from "./chat-fixed-replies";
 import { chatLookups, noOrdersRuleApplies, orderCheckNeeded, trackingUrlsIn, type ChatLookups, type NamedOrders, type OrderCheck } from "./chat-lookups";
@@ -347,6 +348,7 @@ type Turn = {
   earlierTracking: string[];
   firstTwoOnly: boolean;
   signal: AbortSignal;
+  deadlineAt: number;
 };
 
 function classify(
@@ -533,6 +535,11 @@ async function settleTwo(turn: Turn, runs: [PartRun, PartRun], more: boolean, in
   if (runs.some((r) => clearsTags(r.verdict))) job.tagsFrom = null;
   const orderRun = runs.find((r) => orderDetail(r.verdict) !== null);
   if (turn.signal.aborted) {
+    for (const r of runs) {
+      job.expert = r.expert.id;
+      if (r.verdict.kind === "flag") return handOffMine(job, r.verdict.flag.reason, `${r.verdict.detail}${AFTER_DEADLINE}`, r.verdict.summary);
+      if (r.verdict.kind === "health") return handOffMine(job, "health_question", `${orderRun ? HEALTH_AND_ORDER_CHECK : r.verdict.detail}${AFTER_DEADLINE}`);
+    }
     job.expert = (runs.find((r) => r.verdict.kind === "handoff" && r.verdict.detail === "deadline") ?? a).expert.id;
     return handOffMine(job, "failed", "deadline");
   }
@@ -551,16 +558,22 @@ async function settleTwo(turn: Turn, runs: [PartRun, PartRun], more: boolean, in
   if (orderRun) {
     const other = orderRun === a ? b : a;
     job.expert = orderRun.expert.id;
-    const handoff = { reason: "order_check" as const, detail: orderDetail(orderRun.verdict) };
     const otherText = passText(other);
     const ownText = orderText(orderRun.verdict);
-    const fixedOnly = ownText === FIXED_REPLIES.order_check;
-    if (otherText === null && ownText === null) return handOffMine(job, "order_check", handoff.detail);
-    if (otherText === null && fixedOnly) return sendFixed(job, turn.chat, FIXED_REPLIES.order_check, fixedReplyExpert("order_check"), { reason: "order_check", detail: handoff.detail ?? "needs_team" });
+    const why = orderDetail(orderRun.verdict) ?? "needs_team";
+    const handoff = {
+      reason: "order_check" as const,
+      detail: otherText === null ? openPartDetail(other.question, why) : why,
+      summary: (orderRun.verdict.kind === "handoff" ? orderRun.verdict.summary : undefined) ?? (otherText === null ? partFailure(other.verdict).summary : undefined),
+    };
+    if (otherText === null && ownText === null) return handOffMine(job, "order_check", handoff.detail, handoff.summary);
+    if (otherText === null && ownText === FIXED_REPLIES.order_check) {
+      return sendFixed(job, turn.chat, FIXED_REPLIES.order_check, fixedReplyExpert("order_check"), handoff);
+    }
     const body = [otherText, ownText].filter((t): t is string => t !== null).join("\n\n");
     const models = [other, orderRun].filter((r) => passText(r) !== null);
     const expert = runs.filter((r) => models.includes(r)).map((r) => r.expert.id).join("+");
-    return sendModel(turn, body, { expert, model: models[0].model, ...spent(), handoff });
+    return sendModel(turn, body, { expert, model: models[0].model, ...spent(), handoff }, models.length > 1 ? COMPOSER_FALLBACK_NOTE : null);
   }
 
   const passed = runs.filter((r) => passText(r) !== null);
@@ -584,7 +597,10 @@ async function settleTwo(turn: Turn, runs: [PartRun, PartRun], more: boolean, in
 
   job.expert = `${a.expert.id}+${b.expert.id}`;
   const answers = [passText(a)!, passText(b)!] as const;
-  const composed = await composeReply({ client: turn.client, harness: turn.harness, message: turn.customerText, intent, answers, signal: turn.signal });
+  const composed: ComposeResult =
+    turn.deadlineAt - Date.now() < COMPOSER_TIMEOUT_MS
+      ? { ok: false, detail: "composer_deadline", usage: null }
+      : await composeReply({ client: turn.client, harness: turn.harness, message: turn.customerText, intent, answers, signal: turn.signal });
   if (turn.signal.aborted) return handOffMine(job, "failed", "deadline");
   const ga = a.ground!;
   const gb = b.ground!;
@@ -681,6 +697,7 @@ async function answer(job: Job): Promise<ReplyOutcome> {
       earlierTracking: messages.filter((m) => m.sender === "ai").flatMap((m) => aiTrackingLinks(m.body)),
       firstTwoOnly: turn.more && parts.length === 1,
       signal: controller.signal,
+      deadlineAt,
     };
     const runs = await Promise.all(parts.map((p, i) => runPart(ctx, p.part, experts[i])));
     if (runs.length === 1) return await settleOne(ctx, runs[0]);

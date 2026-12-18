@@ -15,7 +15,8 @@ takes the chat; one reply per turn; never forgotten; a Flag or claims hit in
 either part wins over every part; the Composer only ever merges two passed
 answers; a Fixed reply means the team; no ai row after the deadline; one
 Handoff per chat (one notice, the first reason kept); no tags on a turn ended
-by a Flag, a claims hit or a Flag-like hand-off.
+by a Flag, a claims hit or a Flag-like hand-off; a Flag or claims hit in a
+part is never lost to the deadline (`NoFlagLost`, round 2).
 
 - `Fixed.cfg`, `Fixed-report.md`: the code as built, two customer messages.
   Every rule holds (160,725 states).
@@ -26,6 +27,13 @@ by a Flag, a claims hit or a Flag-like hand-off.
   vitest "statechart-16 path" in `lib/support/__tests__/chat-two-part.test.ts`,
   which failed on that code and passes now that `settleTwo` checks the
   deadline first.
+- `Round1DeadlineDropsFlag.cfg`, `-report.md`: the first fix for that (round 1
+  as committed) checked the deadline first but handed off as `failed`, so a
+  part's privacy, language or health Flag lost its reason (`NoFlagLost`
+  breaks, 6 steps). Round 2 hands off with the Flag's reason and a detail
+  ending `+deadline`, still with no row (`DeadlineKeepsFlag`). Replayed by the
+  privacy and language "other part hangs" tests and the statechart-16 path test
+  in `chat-two-part.test.ts`.
 
 One deliberately broken config per new rule, each of which breaks it
 (one message):

@@ -38,6 +38,7 @@ export const HANDOFF_SUMMARY_MAX_CHARS = 500;
 export const HEALTH_AND_ORDER_CHECK = "claims+order_check";
 export const EXPERT_FLAG_AND_ORDER_CHECK = "expert+order_check";
 export const OPEN_PART_DETAIL = "open: ";
+export const AFTER_DEADLINE = "+deadline";
 export const HANDOFF_DETAIL_MAX_CHARS = 200;
 
 export type SupportChatRow = {
