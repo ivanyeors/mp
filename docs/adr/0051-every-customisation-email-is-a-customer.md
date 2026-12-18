@@ -116,7 +116,10 @@ results email/details, points will go into that account."
   drops it. Both builds of a pair follow this rule. A configurator save that changes `pillowFor` or
   `sleeperId` drops the mark. A configurator save that moves the Result to another email (the first
   email, or *Save without purchasing*) drops Staff's whole answer; the same email in another case or
-  with spaces is not a move. A **Continue link** never loads Staff's answer into the configurator,
+  with spaces is not a move. A save that moves the email releases the account too: `customer_id`
+  goes back to null, and the Order is found by email, as the hold does. A save from someone who
+  can't be asked (signed out, or on an Assist link) that sends another person keeps the stored
+  answer and saves the rest. A **Continue link** never loads Staff's answer into the configurator,
   so the browser never sends it back; a signed-in account holder who opens it is asked *Who is this
   for?* again.
 - **Consequences.** The Result's emails (a **Draft reminder**, *Request payment*) now go to the

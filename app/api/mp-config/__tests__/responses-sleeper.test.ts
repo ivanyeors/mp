@@ -79,15 +79,19 @@ describe("POST /api/mp-config/responses: a picked person must be the caller's", 
     expect(h.upsert).not.toHaveBeenCalled();
   });
 
-  it("refuses a picked person when nobody is signed in", async () => {
+  it("never stores a picked person when nobody is signed in, and saves the rest", async () => {
     h.caller = null;
-    expect((await post({ name: "Mum", pillowFor: "other", sleeperId: MUM })).status).toBe(403);
-    expect(h.upsert).not.toHaveBeenCalled();
+    expect((await post({ name: "Mum", shoulderLength: "41", pillowFor: "other", sleeperId: MUM })).status).toBe(200);
+    expect(writtenData()).toMatchObject({ name: "Mum", shoulderLength: "41" });
+    expect(writtenData()).not.toHaveProperty("sleeperId");
+    expect(writtenData()).not.toHaveProperty("pillowFor");
   });
 
-  it("refuses a picked person on an Assist link, even for a signed-in Customer", async () => {
-    expect((await post({ name: "Mum", pillowFor: "other", sleeperId: MUM }, { assistCode: "ASSIST1" })).status).toBe(403);
-    expect(h.upsert).not.toHaveBeenCalled();
+  it("never stores a picked person on an Assist link, even for a signed-in Customer", async () => {
+    expect((await post({ name: "Mum", pillowFor: "other", sleeperId: MUM }, { assistCode: "ASSIST1" })).status).toBe(200);
+    expect(writtenData()).toMatchObject({ name: "Mum" });
+    expect(writtenData()).not.toHaveProperty("sleeperId");
+    expect(writtenData()).not.toHaveProperty("pillowFor");
   });
 
   it("keeps the caller's own person on the Result", async () => {
@@ -116,5 +120,26 @@ describe("POST /api/mp-config/responses: a picked person must be the caller's", 
     h.caller = null;
     expect((await post({ shoulderLength: "41" })).status).toBe(200);
     expect(writtenData()).toMatchObject({ sleeperId: MUM, pillowFor: "other" });
+  });
+});
+
+describe("POST /api/mp-config/responses: an old pick sent back after Staff relinked the Draft", () => {
+  const STAFF_ANSWER = { pillowFor: "other", sleeperId: THEIR_MUM, pillowForBy: "staff" };
+  const relinked = () => ({ status: null, data: { name: "Mum", shoulderLength: "40", ...STAFF_ANSWER } });
+
+  it("keeps the stored answer and saves the rest when nobody is signed in", async () => {
+    h.existing = relinked();
+    h.caller = null;
+    const res = await post({ name: "Mum", shoulderLength: "41", pillowFor: "other", sleeperId: MUM });
+    expect(res.status).toBe(200);
+    expect(writtenData()).toEqual({ name: "Mum", shoulderLength: "41", ...STAFF_ANSWER });
+  });
+
+  it("still refuses a signed-in Customer a person who isn't theirs", async () => {
+    h.existing = relinked();
+    h.caller = { id: "cust-3" };
+    const res = await post({ name: "Mum", shoulderLength: "41", pillowFor: "other", sleeperId: MUM });
+    expect(res.status).toBe(403);
+    expect(h.upsert).not.toHaveBeenCalled();
   });
 });
