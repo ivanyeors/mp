@@ -5,6 +5,7 @@ import { DEFAULT_LOCALE, isSupportedLocale, type Locale } from "@/lib/i18n/local
 import { chatAgentKnown, chatFiguresByMonth, previousMonths, readChatAgentSource } from "@/lib/support/chat-agents";
 import { readChatHarness } from "@/lib/support/chat-experts";
 import { singaporeMonth } from "@/lib/support/chat-figures";
+import { readChatTopicMonths } from "@/lib/support/chat-topic-months";
 import { ChatAgentDetail } from "../../chat-agent-detail";
 
 export const runtime = "nodejs";
@@ -27,12 +28,20 @@ export default async function ChatAgentPage({ params }: { params: Promise<{ lang
   const harness = readChatHarness();
   const source = readChatAgentSource(id);
   if (!chatAgentKnown(harness, id) && (harness.ok || source === null)) notFound();
-  const months = await chatFiguresByMonth(previousMonths(singaporeMonth(new Date()), MONTHS_SHOWN));
+  const [months, topicMonths] = await Promise.all([
+    chatFiguresByMonth(previousMonths(singaporeMonth(new Date()), MONTHS_SHOWN)),
+    id === "router"
+      ? readChatTopicMonths().catch((err: unknown) => {
+          console.error("[chat-agents] topic figures read failed:", err instanceof Error ? err.message : err);
+          return null;
+        })
+      : [],
+  ]);
 
   return (
     <div className="w-full max-w-[90rem] pb-14 text-foreground">
       <SettingsBreadcrumbDetail label={label(id, harness)} />
-      <ChatAgentDetail harness={harness} id={id} source={source} sharedSource={readChatAgentSource("shared")} months={months} locale={locale} />
+      <ChatAgentDetail harness={harness} id={id} source={source} sharedSource={readChatAgentSource("shared")} months={months} topicMonths={topicMonths} locale={locale} />
     </div>
   );
 }

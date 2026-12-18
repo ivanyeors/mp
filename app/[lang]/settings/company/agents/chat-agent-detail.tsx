@@ -11,8 +11,10 @@ import { FLAG_PRIORITY, type FlagId } from "@/lib/support/chat-fixed-replies";
 import { HANDOFF_REASON_LABEL } from "@/lib/support/chat-notices";
 import { ROUTER_MAX_MESSAGES } from "@/lib/support/chat-router";
 import type { HandoffReason } from "@/lib/support/chat";
+import type { TopicMonth } from "@/lib/support/chat-topic-months";
 import { cn } from "@/lib/utils";
 import { Empty, LABEL, PANEL, Pill } from "./bits";
+import { TopicsSection } from "./chat-topics";
 import { CopyButton } from "./copy-button";
 import { fmtMonth } from "./format";
 import { FixedReply } from "./website-chat";
@@ -229,6 +231,7 @@ export function ChatAgentDetail({
   source,
   sharedSource = null,
   months,
+  topicMonths = [],
   locale,
 }: {
   harness: ChatHarness;
@@ -236,6 +239,7 @@ export function ChatAgentDetail({
   source: string | null;
   sharedSource?: string | null;
   months: MonthFigures[];
+  topicMonths?: TopicMonth[] | null;
   locale: Locale;
 }) {
   const file = `company/chat/${chatAgentFile(id)}`;
@@ -325,6 +329,7 @@ export function ChatAgentDetail({
           </aside>
         )}
       </div>
+      {id === "router" ? <TopicsSection months={topicMonths} /> : null}
     </div>
   );
 }
