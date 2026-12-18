@@ -14,7 +14,7 @@ export type OrderPaymentWatch = {
   checkNow: () => void;
 };
 
-type Seen = { row: OrderRow | null; round: number; checkedAt: Date | null; failures: number };
+type Seen = { id: string; row: OrderRow | null; round: number; checkedAt: Date | null; failures: number };
 
 export function useOrderPaymentWatch(
   orderId: string | null,
@@ -28,7 +28,7 @@ export function useOrderPaymentWatch(
     setWatched(orderId);
     setSeen(null);
   }
-  const current = watched === orderId ? seen : null;
+  const current = watched === orderId && seen?.id === orderId ? seen : null;
   const row = current?.row ?? null;
   const done = row != null && current?.round === round && isSettled(row);
   const settledNow = useEffectEvent((next: OrderRow) => isSettled(next));
@@ -48,11 +48,11 @@ export function useOrderPaymentWatch(
       } catch {}
       if (!live) return;
       const answer = next;
-      setSeen((prev) =>
-        answer
-          ? { row: answer, round, checkedAt: new Date(), failures: 0 }
-          : { row: prev?.row ?? null, round: prev?.round ?? round, checkedAt: prev?.checkedAt ?? null, failures: (prev?.failures ?? 0) + 1 },
-      );
+      setSeen((prev) => {
+        if (answer) return { id: orderId, row: answer, round, checkedAt: new Date(), failures: 0 };
+        const base = prev?.id === orderId ? prev : { id: orderId, row: null, round, checkedAt: null, failures: 0 };
+        return { ...base, failures: base.failures + 1 };
+      });
       if (answer && !told && settledNow(answer)) {
         told = true;
         tell(answer);

@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import "@/components/block-editor/__tests__/dom";
 import { ORDER_PAYMENT_POLL_MS } from "@/hooks/use-order-payment-watch";
+import { PAYMENT_EVENT_RETRY_MS } from "@/lib/staff-orders/pay-link-view";
 
 vi.mock("next/navigation", () => ({
   useParams: () => ({ id: "o1" }),
@@ -393,9 +394,8 @@ describe("Order page: the payment link card watches for the payment", () => {
     expect(toast.success).not.toHaveBeenCalled();
   });
 
-  it("waits for the webhook's payment event before it shows how the order was paid", async () => {
-    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "setTimeout", "clearTimeout", "Date"] });
-    vi.setSystemTime(new Date("2026-12-16T03:00:05Z"));
+  it("shows paid at once, then turns to Paid through the link when the webhook's payment event lands", async () => {
+    vi.useFakeTimers();
     await mount(UNPAID);
     const paidRow = { status: "confirmed", paid_at: "2026-12-16T03:00:00Z", payment_method: "stripe" };
     const webhook = { stripe_session_id: SESSION, payment_intent: "pi_test_1" };
@@ -405,11 +405,14 @@ describe("Order page: the payment link card watches for the payment", () => {
       "/api/shop/orders/o1/timeline": { ok: true, events: [] },
     };
     await poll();
-    expect(host.querySelector("[aria-label='Payment link QR code']")).not.toBeNull();
-    expect(host.querySelector("[data-payment-link=paid]")).toBeNull();
+    expect(host.querySelector("[aria-label='Payment link QR code']")).toBeNull();
+    expect(buttons()).not.toContain("Mark paid another way");
+    expect(host.querySelector("[data-payment-link=paid]")).not.toBeNull();
+    expect(toast.success).not.toHaveBeenCalled();
 
     answers = paidAnswers(paidRow, webhook);
-    await poll();
+    await act(async () => vi.advanceTimersByTimeAsync(PAYMENT_EVENT_RETRY_MS));
+    for (let i = 0; i < 5; i++) await act(async () => {});
     expect(host.querySelector("[data-payment-link=paidByLink]")).not.toBeNull();
     expect(toast.success).toHaveBeenCalledTimes(1);
   });

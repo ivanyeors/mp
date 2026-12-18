@@ -15,7 +15,8 @@ export type PayLinkView =
 
 const STAFF_MARK_PAID_SOURCE = "staff_mark_paid";
 
-export const PAYMENT_EVENT_GRACE_MS = 2 * 60_000;
+export const PAYMENT_EVENT_RETRY_MS = 3000;
+export const PAYMENT_EVENT_RETRIES = 10;
 
 const nonEmpty = (value: unknown): string | null => (typeof value === "string" && value ? value : null);
 
@@ -61,12 +62,6 @@ export function awaitsLinkPayment(order: { status: string; paid_at: string | nul
   return !order.paid_at && PAYABLE_STATUSES.has(order.status);
 }
 
-export function paymentWatchSettled(
-  order: PayLinkViewOrder,
-  timeline: readonly PayLinkTimelineEvent[],
-  now: Date,
-): boolean {
-  if (awaitsLinkPayment(order)) return false;
-  if (!order.paid_at || isOutsideStripeMethod(order.payment_method) || latestPaymentEvent(timeline)) return true;
-  return now.getTime() - Date.parse(order.paid_at) >= PAYMENT_EVENT_GRACE_MS;
+export function hasPaymentEvent(timeline: readonly PayLinkTimelineEvent[]): boolean {
+  return latestPaymentEvent(timeline) !== null;
 }

@@ -1,10 +1,9 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  PAYMENT_EVENT_GRACE_MS,
   awaitsLinkPayment,
+  hasPaymentEvent,
   payLinkView,
-  paymentWatchSettled,
   type PayLinkTimelineEvent,
 } from "@/lib/staff-orders/pay-link-view";
 
@@ -89,24 +88,11 @@ describe("awaitsLinkPayment", () => {
   });
 });
 
-describe("paymentWatchSettled", () => {
-  const justPaid = { status: "confirmed", paid_at: "2026-12-18T14:59:55Z", payment_method: "stripe" };
-  const NOW_AFTER = new Date(Date.parse(justPaid.paid_at) + 5_000);
-
-  it("keeps watching while the order still waits for payment", () => {
-    expect(paymentWatchSettled(unpaid, [], NOW)).toBe(false);
-  });
-
-  it("keeps watching a just-paid Stripe order until the webhook has written its payment event", () => {
-    expect(paymentWatchSettled(justPaid, [], NOW_AFTER)).toBe(false);
-    expect(paymentWatchSettled(justPaid, [webhookConfirmed], NOW_AFTER)).toBe(true);
-  });
-
-  it("stops for a staff mark, a cancelled order, or once the payment event is overdue", () => {
-    expect(paymentWatchSettled({ ...justPaid, payment_method: "cash" }, [], NOW_AFTER)).toBe(true);
-    expect(paymentWatchSettled({ ...justPaid, payment_method: "stripe" }, [staffMarked("stripe")], NOW_AFTER)).toBe(true);
-    expect(paymentWatchSettled({ ...unpaid, status: "cancelled" }, [], NOW_AFTER)).toBe(true);
-    const overdue = new Date(Date.parse(justPaid.paid_at) + PAYMENT_EVENT_GRACE_MS);
-    expect(paymentWatchSettled(justPaid, [], overdue)).toBe(true);
+describe("hasPaymentEvent", () => {
+  it("looks only for a payment_confirmed event", () => {
+    expect(hasPaymentEvent([])).toBe(false);
+    expect(hasPaymentEvent([{ event_type: "note", metadata: { stripe_session_id: "cs_x" }, created_at: PAID_AT }])).toBe(false);
+    expect(hasPaymentEvent([webhookConfirmed])).toBe(true);
+    expect(hasPaymentEvent([staffMarked("cash")])).toBe(true);
   });
 });

@@ -74,9 +74,11 @@ import {
 } from "@/lib/results/order-build-snapshot";
 import { isStaffBuildSnapshot, staffBuildFillingLabel } from "@/lib/staff-orders/build-snapshot";
 import {
+    PAYMENT_EVENT_RETRIES,
+    PAYMENT_EVENT_RETRY_MS,
     awaitsLinkPayment,
+    hasPaymentEvent,
     payLinkView,
-    paymentWatchSettled,
 } from "@/lib/staff-orders/pay-link-view";
 import { useOrderPaymentWatch, type OrderRow } from "@/hooks/use-order-payment-watch";
 import { toast } from "sonner";
@@ -193,15 +195,12 @@ const polledTimeline = (row: OrderRow): OrderTimelineEvent[] | null =>
     Array.isArray(row.timeline) ? (row.timeline as OrderTimelineEvent[]) : null;
 
 const linkPaymentSettled = (row: OrderRow) =>
-    paymentWatchSettled(
-        {
-            status: String(row.status ?? ""),
-            paid_at: typeof row.paid_at === "string" ? row.paid_at : null,
-            payment_method: typeof row.payment_method === "string" ? row.payment_method : null,
-        },
-        polledTimeline(row) ?? [],
-        new Date(),
-    );
+    !awaitsLinkPayment({
+        status: String(row.status ?? ""),
+        paid_at: typeof row.paid_at === "string" ? row.paid_at : null,
+    });
+
+const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 function normalizeOrderRow(row: Record<string, unknown>): Order {
     return {
@@ -459,9 +458,14 @@ export default function OrderDetailPage({
         }
         const [read, events] = await Promise.all([fetchOrder({ keepNotes: true }), fetchTimeline(), fetchMpConfigLinks()]);
         const fresh = read ?? polled;
-        const freshEvents = events ?? polledEvents;
+        let freshEvents = events ?? polledEvents;
         if (settled && fresh && awaitsLinkPayment(fresh)) paymentWatch.checkNow();
-        if (!fresh || !freshEvents || !paymentLink) return;
+        if (!fresh || !paymentLink) return;
+        for (let tries = 0; fresh.paid_at && !hasPaymentEvent(freshEvents ?? []) && tries < PAYMENT_EVENT_RETRIES; tries++) {
+            await pause(PAYMENT_EVENT_RETRY_MS);
+            freshEvents = (await fetchTimeline()) ?? freshEvents;
+        }
+        if (!freshEvents) return;
         if (payLinkView(fresh, freshEvents, { expires_at: paymentLink.expiresAt }, new Date()).kind !== "paidByLink") return;
         toast.success(`Order #${fresh.order_number} paid.`, { description: "The customer paid through the link." });
     }
