@@ -56,9 +56,13 @@ See [`issues/README.md`](issues/README.md).
 4. **The holder sees another person's sizing photos:** "yes of course as long as the result is
    linked". See slice 05.
 5. **Moving a whole Customer into another account:** "no need to build this yet". Out of scope.
+6. **Where things go on Unlink:** "order goes back to the person whose email was on the Result
+   before the link for sure; if results no email, move it back to dropped without linking
+   anything", and "when an order is created from that results, they should stick together, when an
+   order is created a mandatory email is required so it should be linked together". A Result and
+   its Order always move as one. See slice 02.
 
 ## Open questions
 
-1. **Where a paid Order goes on Unlink.** Default (slice 02): to the **Customer** of the email the
-   Result carried before the link. Unlink is refused when the Result had no email before, or when
-   the Order holds anything besides this Result and its pair.
+None. Slice 02 reads answer 6 as: a paid Result that had no email before the link cannot be
+unlinked, because its Order must keep an email.
