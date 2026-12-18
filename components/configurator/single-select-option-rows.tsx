@@ -19,15 +19,17 @@ export function SingleSelectOptionRows({
   onChange,
   invalid = false,
   error,
+  labelledBy,
 }: {
   options: SingleSelectOption[];
   value: string;
   onChange: (value: string) => void;
   invalid?: boolean;
   error?: string;
+  labelledBy?: string;
 }) {
   return (
-    <div className="space-y-2" role="radiogroup" aria-invalid={invalid || undefined}>
+    <div className="space-y-2" role="radiogroup" aria-invalid={invalid || undefined} aria-labelledby={labelledBy}>
       {options.map((opt) => {
         const isSelected = value === opt.value;
         return (

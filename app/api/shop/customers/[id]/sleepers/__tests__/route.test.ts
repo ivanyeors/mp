@@ -27,6 +27,7 @@ const readjustRoute = await import("../../pillow/readjust/route");
 const sleeperRoute = await import("../[sleeperId]/route");
 const unitsRoute = await import("../units/route");
 const fittingsRoute = await import("../fittings/route");
+const namesRoute = await import("../route");
 
 const CUSTOMER = "5a1d3c2e-7b4f-4e6a-9c8d-0f1e2d3c4b5a";
 const OTHER = "6b2e4d3f-8c5a-4f7b-8d9e-1a2b3c4d5e6f";
@@ -327,5 +328,34 @@ describe("Races and failed writes", () => {
   it("answers 400 for an order line id that is not one", async () => {
     const res = await unitsRoute.PUT(json("PUT", { orderItemId: "nope'; drop", unit: 1, person: { sleeperId: ANA } }), customerParams);
     expect(res.status).toBe(400);
+  });
+});
+
+describe("The names on an account", () => {
+  it("lists the account holder's name and only this account's names", async () => {
+    h.db.tables.customers[0] = { id: CUSTOMER, first_name: "Jorge", last_name: "Lim" };
+    const res = await namesRoute.GET(json("GET"), customerParams);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({
+      ok: true,
+      holder: "Jorge Lim",
+      sleepers: [
+        { id: ANA, name: "Ana" },
+        { id: BEN, name: "Ben" },
+      ],
+    });
+  });
+
+  it("a holder with no name on file reads as none", async () => {
+    const body = await (await namesRoute.GET(json("GET"), customerParams)).json();
+    expect(body.holder).toBeNull();
+  });
+
+  it("needs customer-fittings, and an account that exists", async () => {
+    h.permissions = new Set(["customers", "customers-edit"]);
+    expect((await namesRoute.GET(json("GET"), customerParams)).status).toBe(403);
+    h.permissions = new Set(["customers", "customers-edit", "customer-fittings"]);
+    const missing = { params: Promise.resolve({ id: "77777777-7777-4777-8777-777777777777" }) };
+    expect((await namesRoute.GET(json("GET"), missing)).status).toBe(404);
   });
 });

@@ -16,6 +16,8 @@ export function fakeAftercareDb(db: AftercareFakeDb, rpcs: Record<string, RpcHan
       const filters: Array<(r: Row) => boolean> = [];
       let patch: Row | null = null;
       let upserted: Row[] | null = null;
+      let inserted: Row[] | null = null;
+      let deleting = false;
       let sort: { col: string; asc: boolean } | null = null;
       let limit: number | null = null;
       let embeds: Array<[alias: string, table: string, fk: string]> = [];
@@ -26,9 +28,11 @@ export function fakeAftercareDb(db: AftercareFakeDb, rpcs: Record<string, RpcHan
         return copy;
       };
       const rows = (): Row[] => {
+        if (inserted) return inserted;
         if (upserted) return upserted;
         let r = (db[table] ??= []).filter((row) => filters.every((f) => f(row)));
         if (patch) for (const row of r) Object.assign(row, patch);
+        if (deleting) db[table] = db[table].filter((row) => !r.includes(row));
         if (sort) {
           const { col, asc } = sort;
           r = [...r].sort((a, b) => (String(a[col] ?? "") < String(b[col] ?? "") ? -1 : 1) * (asc ? 1 : -1));
@@ -47,6 +51,7 @@ export function fakeAftercareDb(db: AftercareFakeDb, rpcs: Record<string, RpcHan
         order: (col: string, opts?: { ascending?: boolean }) => ((sort = { col, asc: opts?.ascending !== false }), q),
         limit: (n: number) => ((limit = n), q),
         update: (p: Row) => ((patch = p), q),
+        delete: () => ((deleting = true), q),
         upsert: (row: Row, opts: { onConflict: string; ignoreDuplicates?: boolean }) => {
           const keys = opts.onConflict.split(",").map((k) => k.trim());
           const list = (db[table] ??= []);
@@ -60,6 +65,17 @@ export function fakeAftercareDb(db: AftercareFakeDb, rpcs: Record<string, RpcHan
             upserted = [inserted];
           }
           return q;
+        },
+        insert: (row: Row) => {
+          const list = (db[table] ??= []);
+          const added = { id: `00000000-0000-4000-8000-${String(++seq).padStart(12, "0")}`, created_at: new Date().toISOString(), ...row };
+          list.push(added);
+          inserted = [added];
+          return q;
+        },
+        single: () => {
+          const r = rows();
+          return Promise.resolve(r.length === 1 ? { data: out(r[0]), error: null } : { data: null, error: { message: `expected one row, got ${r.length}` } });
         },
         maybeSingle: () => {
           const r = rows();

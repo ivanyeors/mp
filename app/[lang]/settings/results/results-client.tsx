@@ -4,7 +4,17 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
-import { Archive, ArchiveRestore, MoreVertical, RefreshCw, Send, SquareArrowOutUpRight, Trash2, UserRound } from "lucide-react";
+import {
+  Archive,
+  ArchiveRestore,
+  MoreVertical,
+  RefreshCw,
+  Send,
+  SquareArrowOutUpRight,
+  Trash2,
+  UserPlus,
+  UserRound,
+} from "lucide-react";
 import { AssistLinkCard } from "@/components/admin/assist-link-card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -84,8 +94,9 @@ import { InfoTip } from "@/components/ui/info-tip";
 import { MobileList, MobileListRow } from "@/components/settings/mobile-list";
 import { EmptyState } from "@/components/settings/empty-state";
 import { MeasuredBySelect } from "@/components/results/measured-by-select";
-import { droppedCustomersHref } from "@/lib/results/dropped-marketing";
+import { droppedCustomersHref, droppedMarketing, type DroppedMarketing } from "@/lib/results/dropped-marketing";
 import { resultAwaitsPayment } from "@/components/results/awaiting-payment-note";
+import { LinkCustomerDialog, type LinkedResult } from "./link-customer-dialog";
 
 type YesNoEmpty = "yes" | "no" | "";
 
@@ -146,6 +157,8 @@ type MpConfigResponseRow = {
   assigned_tier?: string | null;
   assigned_length?: string | null;
   customer_email?: string | null;
+  customer_id?: string | null;
+  dropped_marketing?: DroppedMarketing | null;
   payment_reminder_count?: number | null;
   payment_reminder_last_at?: string | null;
   archived_at?: string | null;
@@ -256,9 +269,13 @@ export type ResultsInitialData = {
 export default function ResultsPage({
   initialData,
   canOpenCustomers = false,
+  canLinkCustomers = false,
+  canNamePillows = false,
 }: {
   initialData?: ResultsInitialData;
   canOpenCustomers?: boolean;
+  canLinkCustomers?: boolean;
+  canNamePillows?: boolean;
 }) {
   const router = useRouter();
   const pathname = usePathname() ?? "/";
@@ -305,6 +322,7 @@ export default function ResultsPage({
   const [archiving, setArchiving] = useState<Record<string, boolean>>({});
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<MpConfigResponseRow | null>(null);
+  const [linking, setLinking] = useState<ResultsEntry | null>(null);
   const [askMeasuredBy, setAskMeasuredBy] = useState<AskMeasuredBy | null>(null);
   const [askedValue, setAskedValue] = useState("");
   const [askBusy, setAskBusy] = useState(false);
@@ -773,6 +791,29 @@ export default function ResultsPage({
     URL.revokeObjectURL(url);
   }, [selectedEntries]);
 
+  const linkedCustomer = (linked: LinkedResult[]) => {
+    const byId = new Map(linked.map((l) => [l.id, l]));
+    setRows((prev) =>
+      prev.map((r) => {
+        const l = byId.get(r.id);
+        if (!l) return r;
+        const was = r.dropped_marketing;
+        return {
+          ...r,
+          customer_id: l.customerId,
+          customer_email: l.email,
+          dropped_marketing: droppedMarketing({
+            email: l.email,
+            customerId: l.customerId,
+            consent: l.marketingEmail,
+            remindersSent: was?.state === "reminders_sent" ? was.sent : 0,
+          }),
+        };
+      }),
+    );
+    setLinking(null);
+  };
+
   const telegramLabel = (row: MpConfigResponseRow) =>
     sending[row.id] ? "Sending…" : row.is_final ? "Sent to group" : "Send to Telegram";
 
@@ -780,6 +821,7 @@ export default function ResultsPage({
     const row = entry.lead.row;
     const archived = archivedIds.has(row.id);
     const archiveBlocked = archived ? null : entryArchiveRefusal(entry);
+    const linkable = canLinkCustomers && entryMembers(entry).every((m) => memberBucket(m) === "dropped");
     return (
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
@@ -806,6 +848,12 @@ export default function ResultsPage({
             <UserRound className="h-4 w-4" />
             Customer…
           </DropdownMenuItem>
+          {linkable ? (
+            <DropdownMenuItem onSelect={() => setLinking(entry)}>
+              <UserPlus className="h-4 w-4" />
+              Link customer…
+            </DropdownMenuItem>
+          ) : null}
           {withTelegram ? (
             <DropdownMenuItem
               disabled={row.is_final || Boolean(sending[row.id]) || telegramBusy}
@@ -1080,6 +1128,16 @@ export default function ResultsPage({
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {linking ? (
+        <LinkCustomerDialog
+          results={entryMembers(linking).map((m) => ({ id: m.row.id, product: productLabel(m.row) }))}
+          resultName={safeString(linking.lead.row.data?.name) || null}
+          canNamePillows={canNamePillows}
+          onClose={() => setLinking(null)}
+          onLinked={linkedCustomer}
+        />
+      ) : null}
 
       <div className="flex items-center justify-between gap-2">
         <div>

@@ -9,7 +9,7 @@ vi.mock("sonner", () => ({ toast: { success: vi.fn() } }));
 
 const { OrderCustomerDialog } = await import("../order-customer-dialog");
 
-const MEI = { id: "c-mei", email: "mei@example.com", first_name: "Mei", last_name: "Tan", phone: null, lifecycle_stage: "lead" };
+const MEI = { id: "c-mei", email: "mei@example.com", first_name: "Mei", last_name: "Tan", phone: "+6591234567", lifecycle_stage: "lead" };
 const ZED = { id: "c-zed", email: "zed@example.com", first_name: "Zed", last_name: null, phone: null, lifecycle_stage: "lead" };
 
 type Answer = { status?: number; body: unknown };
@@ -21,13 +21,18 @@ let root: Root | null = null;
 
 const response = ({ status = 200, body }: Answer) => ({ ok: status < 400, status, json: async () => body });
 
-async function mount(canCreateCustomer: boolean) {
+async function mount(canCreateCustomer: boolean, copy: { title?: string; description?: string; emailHelp?: string } = {}) {
   const host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
   act(() =>
     root!.render(
-      <OrderCustomerDialog canCreateCustomer={canCreateCustomer} onClose={() => {}} onPicked={(c) => picked.push(c)} />,
+      <OrderCustomerDialog
+        canCreateCustomer={canCreateCustomer}
+        onClose={() => {}}
+        onPicked={(c) => picked.push(c)}
+        {...copy}
+      />,
     ),
   );
   await settle();
@@ -84,7 +89,7 @@ describe("Create order: who is it for", () => {
     expect(searches.map((s) => s.q)).toEqual(["mei"]);
     await searches[0].answer([MEI]);
     await click(button("Mei Tan")!);
-    expect(picked).toEqual([{ id: "c-mei", name: "Mei Tan", email: "mei@example.com" }]);
+    expect(picked).toEqual([{ id: "c-mei", name: "Mei Tan", email: "mei@example.com", phone: "+6591234567" }]);
   });
 
   it("never shows an older search's customers under a newer search", async () => {
@@ -116,7 +121,7 @@ describe("Create order: who is it for", () => {
     await click(button("Create customer and continue")!);
     await settle();
     expect(posts).toEqual([{ email: "zed@example.com", first_name: "Zed" }]);
-    expect(picked).toEqual([{ id: "c-zed", name: "Zed", email: "zed@example.com" }]);
+    expect(picked).toEqual([{ id: "c-zed", name: "Zed", email: "zed@example.com", phone: null }]);
   });
 
   it("shows a refused mobile under the mobile field and picks nobody", async () => {
@@ -131,5 +136,33 @@ describe("Create order: who is it for", () => {
     expect(field("order-customer-phone").getAttribute("aria-invalid")).toBe("true");
     expect(document.body.textContent).toContain("That mobile number doesn't look right.");
     expect(picked).toEqual([]);
+  });
+});
+
+describe("the same picker, worded for another place", () => {
+  const ORDER_HELP =
+    "The payment link is emailed here. If someone already has this email, the order goes under their record: nobody is created twice.";
+  async function openNew() {
+    await search("zed@example.com");
+    await searches[0].answer([]);
+    await click(button("Add as new customer")!);
+  }
+
+  it("reads as New order, about the payment link, when nothing else is asked", async () => {
+    await mount(true);
+    expect(document.querySelector("h2")?.textContent).toBe("New order");
+    expect(document.body.textContent).toContain("Who is it for? Pick a customer, or add a new one.");
+    await openNew();
+    expect(document.querySelector("#order-customer-email-help")?.textContent).toBe(ORDER_HELP);
+  });
+
+  it("shows the title, description and email help it is given instead", async () => {
+    await mount(true, { title: "Link a customer", description: "Pick whose Result it is.", emailHelp: "This Result's emails go here." });
+    expect(document.querySelector("h2")?.textContent).toBe("Link a customer");
+    expect(document.body.textContent).toContain("Pick whose Result it is.");
+    expect(document.body.textContent).not.toContain("New order");
+    expect(document.body.textContent).not.toContain("Who is it for?");
+    await openNew();
+    expect(document.querySelector("#order-customer-email-help")?.textContent).toBe("This Result's emails go here.");
   });
 });

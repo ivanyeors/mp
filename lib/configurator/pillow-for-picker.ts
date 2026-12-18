@@ -3,11 +3,11 @@ import type { Sleeper } from "@/lib/customer-pillow/people";
 
 export type PillowForPick = { pillowFor?: PillowFor; sleeperId?: string | null; name: string };
 
-const SLEEPER_CHOICE = "sleeper:";
+export const SLEEPER_CHOICE = "sleeper:";
 
-export function pillowForChoices(sleepers: readonly Sleeper[]): { value: string; label: string }[] {
+export function pillowForChoices(sleepers: readonly Sleeper[], holder = "me"): { value: string; label: string }[] {
   return [
-    { value: "self", label: "For me" },
+    { value: "self", label: `For ${holder}` },
     ...sleepers.map((s) => ({ value: `${SLEEPER_CHOICE}${s.id}`, label: `For ${s.name}` })),
     { value: "other", label: "For someone else" },
   ];

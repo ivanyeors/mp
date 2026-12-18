@@ -73,6 +73,37 @@ What they mean in the code:
   emails and **Result access token** already go, and are never re-pointed.
 - **(g) Who.** `customers-edit` and `results` together: it changes a Customer and a Result.
 
+## Amendment: a Dropped Result goes to the account it is linked to (owner, 2026-12-18)
+
+The owner: "whenever we link another user to the main user's account doesn't matter who, all
+results email/details, points will go into that account."
+
+- **(f′) No lock on a Dropped Result.** (f) still holds for every Result that is not a
+  **Dropped Result**. A Dropped Result, archived or not, is linked to the account Staff pick even
+  when it has its own email, a guest's first-question email included: its `customer_id` becomes
+  the account and its `customer_email` the account's email. Its mobile is filled only when it has
+  none. Whether a Result is dropped is decided on the server from the row, by the same stage
+  rules the Results list uses (`rowDropReason`), never by what the Admin Panel sends; the write
+  is refused if the Result changed since it was read.
+- **(h) Whose pillow it is.** Linking from the Results row menu (*Link customer…*) asks *Who is
+  this for?* only when the account has more than one person on it: the holder and at least one
+  **Sleeper**. It offers the configurator's choices in its order, the holder's name standing for
+  *me*: *For <holder>*, *For <each Sleeper>*, *For someone else*, which adds the name (the Result's,
+  unless Staff change it) to the account once (`created_by` staff). The answer is written as the
+  Result's **Pillow for** (`data.pillowFor`, and `data.sleeperId` for a Sleeper), so a paid Order's
+  units go to that person (ADR 0065). An account with only its holder is not asked and nothing is
+  written, whatever the Result's name: no answer means the holder (owner, 2026-12-18). Naming needs `customer-fittings`, as everywhere Staff name
+  a pillow. A **Paired build** gets the same answer on both builds.
+- **Consequences.** The Result's emails (a **Draft reminder**, *Request payment*) now go to the
+  account's email, and the account holder sees the Result once signed in. A guest who had the
+  Result's **Continue link** keeps it: the **Result access token** is not changed. The guest's
+  own later hold writes the contact email and buyer they give, as any hold does
+  (`app/api/results/hold/submit.ts`), so a guest who finishes it themselves takes it back to
+  their own email; a Result Staff take to payment (*Pay*, *Pay in-store*, accept) keeps the
+  account, since an Order from a Result takes its `customer_id` first
+  (`lib/results/result-order.ts`, `lib/staff-orders/from-result.ts`), and **Points** follow the
+  Order's Customer.
+
 ## Considered options
 
 - **A Customer per Result**, even when the email is already known. Rejected by decision 1: one

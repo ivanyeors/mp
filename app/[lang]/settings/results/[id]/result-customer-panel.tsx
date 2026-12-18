@@ -6,7 +6,6 @@ import { Loader2, Search, UserPlus, UserRound } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
   DialogContent,
@@ -21,7 +20,7 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { LifecycleStageBadge } from "@/app/[lang]/settings/customers/lifecycle-stage-badge";
 import type { CustomerOverviewRow } from "@/lib/crm/customer-overview";
 import { LIFECYCLE_DETAIL_LABEL } from "@/lib/crm/lifecycle-stage";
-import { MARKETING_BOX_LABEL } from "@/lib/marketing-consent/state";
+import { MarketingBox } from "@/components/results/marketing-box";
 import {
   customerDisplayName,
   measuredForSomeoneElse,
@@ -395,15 +394,7 @@ function CustomerDialog({
             </div>
           ) : null}
 
-          <label className="flex items-start gap-2.5 rounded-md border p-3">
-            <Checkbox checked={marketing} onCheckedChange={(v) => setMarketing(v === true)} className="mt-0.5" />
-            <span className="space-y-0.5">
-              <span className="block text-sm">The customer agrees: &ldquo;{MARKETING_BOX_LABEL}&rdquo;</span>
-              <span className="block text-xs text-muted-foreground">
-                Only subscribes someone who hasn&apos;t chosen yet. Never someone who unsubscribed.
-              </span>
-            </span>
-          </label>
+          <MarketingBox checked={marketing} onCheckedChange={setMarketing} />
 
           {errors.form ? <p className="text-sm text-destructive">{errors.form}</p> : null}
         </div>
