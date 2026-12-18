@@ -159,7 +159,7 @@ function Header({ harness, id }: { harness: Harness; id: string }) {
       <>
         <h1 className="text-2xl font-semibold tracking-tight md:text-3xl">Composer</h1>
         <p className="max-w-3xl text-sm text-muted-foreground">
-          Merges the two checked answers to a two-part message into one reply, in the order asked. It sees only those two answers and the customer&apos;s message, never a customer record or the knowledge. It may add no fact: every number, date, amount and link must come from one of the two answers, or the Checker sends the two answers as they are. Model: {harness.composer.model}.
+          Merges the two checked answers to a two-part message into one reply, in the order asked. It sees only those two answers and the customer&apos;s message, never a customer record or the knowledge. It may use only the two answers&apos; words and a few joining words, and drop no negation: any other word and the Checker sends the two answers as they are. Model: {harness.composer.model}.
         </p>
       </>
     );

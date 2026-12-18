@@ -45,8 +45,9 @@ format; keep every link exactly as written, words and target" followed by the fo
    maxRetries: 0 }`.
 5. Checker on the Composer's text: every rule of slice 06 with the two Experts' knowledge and
    tool results together, `length` 1–1,500, and a new rule in `CHECKER_RULES`:
-   - `no_new_facts`: every number, `$` amount, date, link target, email address and phone number in the
-     text appears in one of the two answers (compare after trimming punctuation and case).
+   - `no_new_facts`: every word of the text appears in one of the two answers or a short fixed list
+     of joining words, link targets are theirs, and no negation is dropped or added (owner,
+     2026-12-18: a word allow-list replaced the first, pattern-based version; see As built).
 6. The Composer's text passes → one `ai` row. It fails, times out or refuses → one `ai` row
    holding the two checked answers with a blank line between, and `handoff_detail`-style note
    `composer_fallback` in `support_chat_messages.ai_note text null` (this slice's migration). No
@@ -133,13 +134,28 @@ repeating a tracking link the chat already sent is not a discard.
 - **No `ai_expert` check existed** to widen; `ai_expert` stays free text and stores
   `orders+product`. `chatExpertFigures` splits it (and `handoff_expert`, which holds `a+b` only
   for a job error) on `+`.
-- **`no_new_facts`** compares numbers as written (digits with leading zeros kept, so `0010` is
-  not `010`; number words zero to twenty, tens, "once", "twice", "half", "dozen", "fortnight"),
-  `$` amounts, percentages, month and weekday names in any case ("May" only next to a day number
-  or a year, so the verb "may" is not a fact; abbreviations only capitalised), every time-unit
-  word with its number ("3 working days" vs "3 weeks"), vague quantities ("a couple", "a few",
-  "several", "a week", "an hour"), today/tomorrow-style words, link targets and email addresses;
-  phone numbers are covered by their digit groups. List numbering is not compared.
+- **`no_new_facts` is a word allow-list** (round 4, owner's decision 2026-12-18, after rounds
+  1-3 of patterns for dates, units, clock times and abbreviations kept missing cases such as
+  "in Dec" -> "in Jan" and "Mon to Fri" -> "Mon to Sat"):
+  - Both sides are tokenised alike: the visible text (no link targets, no list numbering) split
+    on whitespace, surrounding punctuation and markdown markers stripped, lower-cased. A
+    hyphenated, slashed or dashed token is also split, and every part must be allowed; a token
+    with a digit must also match whole, so `MP-20261201-0010` is not `-0011` and "3-5" is not
+    "3 to 5".
+  - Every token of the merged reply must be a token of one of the two answers or one of
+    `JOINING_WORDS` (and, also, firstly, secondly, then, as, for, on, about, your, the, a, an,
+    to, of, here, is, are, it, that, question, questions, order, regarding, finally, lastly). A
+    test keeps negations, numbers, quantities, time units, months, weekdays, am/pm, price and
+    product words out of the list; the coordinator's examples "first", "second", "next",
+    "this", "both" and "plus" were left out because each can change a fact ("next month",
+    "a second pillow").
+  - Omissions: the count of negations (`NEGATIONS`, plus any "n't" form) and of "working" /
+    "business" must equal the two answers' together. The second guard keeps round 3's "3 to 5
+    working days" -> "3 to 5 days" falling back. There is no guard for a dropped number.
+  - Link targets keep their rule: each must be one of the answers'.
+  - A reworded sentence with a new ordinary word ("typically") falls back; that is accepted.
+  - `company/chat/composer.md` tells the Composer to reuse only the answers' words plus simple
+    joining words and not to rephrase.
 - **Composer system** = `company/chat/composer.md` plus the "Reply format:" paragraph of
   `shared.md`, read by the loader, so the format has one source.
 - **Slice 11's groups** (two-topic, hidden-Flag, kept-to-its-part, format) do not exist yet:
@@ -150,16 +166,7 @@ repeating a tracking link the chat already sent is not a discard.
   Expert's page shows this month's "Marked unhelpful" and "Marked wrong" counts from the figures,
   no reply text. A two-part reply has a model, so it is markable like any model-written reply; its
   marks count under both Experts, and the weekly sample names both.
-- **Round 3**:
-  - `no_new_facts` records a unit with its qualifier or bare, never both, so "3 to 5 working
-    days" and "3 to 5 days" are different facts either way round.
-  - "May" is a month when capitalised and not starting a sentence, or after
-    in/by/until/from/since/of/early/mid/late/this/next/last/during/before/after (also "mid-May"),
-    or next to a day or year; "You may", "It may" and a sentence-opening "May I" are not.
-  - Clock times keep am/pm ("6pm" is not "6am"). Month and weekday abbreviations count in any
-    case; those that are also ordinary words (jan, mar, dec, mon, wed, sat, sun) only next to a
-    day number or year, or after on/by/until/from/this/next/last, so "the pillow sat flat" and
-    "sun exposure" pass.
+- **Round 3** (its `no_new_facts` patterns were replaced in round 4):
   - Past the deadline an Expert-raised Flag in either part wins over a claims hit, as before it.
   - The Handoff notice's "Also: an order to check" reads the detail without `+deadline`
     (`withoutDeadline`, shared with the figures).

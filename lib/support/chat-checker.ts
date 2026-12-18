@@ -33,7 +33,7 @@ export const CHECKER_RULES = [
   {
     id: "no_new_facts",
     description:
-      "A merged two-part reply only: every number as written, $ amount, percentage, date, month and weekday, time unit (3 working days, a week), vague amount (a few, several), link target, email address and phone number in it appears in one of the two checked answers. A hit sends the two answers as they are.",
+      "A merged two-part reply only: every word in it, numbers as written, is a word of one of the two checked answers or one of a few joining words (and, also, the, to…); every link target is one of theirs; and it has as many negations (no, not, never, only…) and as many \"working\" or \"business\" as the two answers together. A hit sends the two answers as they are.",
   },
 ] as const;
 
@@ -186,96 +186,54 @@ function breaksLinks(tree: MdNode, blocks: string[], input: CheckInput): boolean
   return walk(tree) || blocks.some((b) => loose(b) || loose(b.replace(/[*_~]/g, "")));
 }
 
-const MONTHS = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
-const WEEKDAYS = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"];
-const SHORT_DATES: Record<string, string> = {
-  jan: "january", feb: "february", mar: "march", apr: "april", jun: "june", jul: "july", aug: "august",
-  sep: "september", sept: "september", oct: "october", nov: "november", dec: "december",
-  mon: "monday", tue: "tuesday", tues: "tuesday", wed: "wednesday", thu: "thursday", thur: "thursday", thurs: "thursday",
-  fri: "friday", sat: "saturday", sun: "sunday",
-};
-const ORDINARY_WORDS = new Set(["jan", "mar", "dec", "mon", "wed", "sat", "sun"]);
-const DATE_LEADS = new Set(["on", "by", "until", "from", "this", "next", "last"]);
-const MAY_LEADS = new Set(["in", "by", "until", "from", "since", "of", "early", "mid", "late", "this", "next", "last", "during", "before", "after"]);
-const DAY_WORDS = new Set(["today", "tonight", "tomorrow", "yesterday", "weekday", "weekdays", "weekend", "weekends"]);
-const NUMBER_WORDS = [
-  "zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
-  "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen", "twenty",
+export const JOINING_WORDS: readonly string[] = [
+  "and", "also", "firstly", "secondly", "then", "as", "for", "on", "about", "your", "the", "a", "an",
+  "to", "of", "here", "is", "are", "it", "that", "question", "questions", "order", "regarding", "finally", "lastly",
 ];
-const TENS: Record<string, string> = { thirty: "30", forty: "40", fifty: "50", sixty: "60", seventy: "70", eighty: "80", ninety: "90", hundred: "100", thousand: "1000" };
-const MULTIPLES: Record<string, string> = { once: "1", twice: "2", half: "0.5", dozen: "12", fortnight: "14" };
-const NUMBER = /\d[\d,]*(?:\.\d+)?/g;
-const PUNCTUATION_AROUND = /^[\s.,;:!?'"()[\]{}<>]+|[\s.,;:!?'"()[\]{}<>]+$/g;
-const DAY_OR_YEAR = /^(?:[0-3]?\d(?:st|nd|rd|th)?|\d{4})$/i;
-const CLOCK_TIME = /\b(\d{1,2}(?:[:.]\d{2})?)\s*([ap])\.?\s?m\b\.?/gi;
-const TIME_UNIT = /\b(?:(working|business)\s+)?(minute|hour|day|week|fortnight|month|year)s?\b/gi;
-const VAGUE = /\b(a\s+couple|a\s+few|several|a\s+(?:minute|day|week|fortnight|month|year)|an\s+hour)\b/gi;
 
-type Word = { text: string; before?: string; after?: string; startsSentence: boolean };
+export const NEGATIONS: readonly string[] = [
+  "no", "not", "never", "cannot", "can't", "won't", "don't", "doesn't", "isn't", "aren't", "without", "unless", "except", "only",
+];
 
-const dayOrYear = (t: string | undefined) => t !== undefined && DAY_OR_YEAR.test(t);
+const EDGE_MARKS = /^[\s.,;:!?'"()[\]{}<>*_~`#\u2018\u2019\u201c\u201d]+|[\s.,;:!?'"()[\]{}<>*_~`#\u2018\u2019\u201c\u201d]+$/g;
 
-function dateWord({ text, before, after, startsSentence }: Word): string | null {
-  const w = text.toLowerCase();
-  const lead = before?.toLowerCase();
-  if (DAY_WORDS.has(w)) return w;
-  if (w === "may") {
-    const capitalised = text[0] === "M";
-    const month = (capitalised && !startsSentence) || MAY_LEADS.has(lead ?? "") || dayOrYear(before) || dayOrYear(after);
-    return month ? w : null;
-  }
-  if (MONTHS.includes(w) || WEEKDAYS.includes(w)) return w;
-  const full = SHORT_DATES[w];
-  if (!full) return null;
-  if (!ORDINARY_WORDS.has(w)) return full;
-  return dayOrYear(before) || dayOrYear(after) || DATE_LEADS.has(lead ?? "") ? full : null;
+function tokensOf(markdown: string): string[] {
+  const visible = blockTexts(markdown).join("\n").replace(/\u2019/g, "'");
+  return visible
+    .split(/\s+/)
+    .flatMap((word) => {
+      const whole = word.replace(EDGE_MARKS, "").toLowerCase();
+      const parts = whole.split(/[-/\u2013\u2014]+/).map((p) => p.replace(EDGE_MARKS, "")).filter(Boolean);
+      return parts.length > 1 ? [...parts, ...(/\d/.test(whole) ? [whole] : [])] : [whole];
+    })
+    .filter(Boolean);
 }
 
-function wordsIn(plain: string): Word[] {
-  const found = [...plain.matchAll(/[\p{L}\d]+/gu)];
-  return found.map((m, i) => {
-    const prev = found[i - 1];
-    const gap = prev ? plain.slice(prev.index! + prev[0].length, m.index) : "";
-    return { text: m[0], before: prev?.[0], after: found[i + 1]?.[0], startsSentence: !prev || /[.!?\n]/.test(gap) };
-  });
-}
+export const DAY_QUALIFIERS: readonly string[] = ["working", "business"];
 
-function numberWord(word: string): string | null {
-  const w = word.toLowerCase();
-  const at = NUMBER_WORDS.indexOf(w);
-  if (at >= 0) return String(at);
-  return TENS[w] ?? MULTIPLES[w] ?? null;
-}
+const isNegation = (token: string) => NEGATIONS.includes(token) || token.endsWith("n't");
+const isQualifier = (token: string) => DAY_QUALIFIERS.includes(token);
 
 function linkTargets(n: MdNode): string[] {
   return [...(n.type === "link" && n.url ? [n.url] : []), ...(n.children ?? []).flatMap(linkTargets)];
 }
 
-function factsIn(markdown: string): Set<string> {
-  const tree = fromMarkdown(markdown) as MdNode;
-  const facts = new Set<string>(linkTargets(tree).map((u) => `link:${u.replace(PUNCTUATION_AROUND, "").toLowerCase()}`));
-  const visible = blockTexts(markdown).join("\n");
-  for (const m of visible.matchAll(EMAIL)) facts.add(`email:${m[0].replace(PUNCTUATION_AROUND, "").toLowerCase()}`);
-  const plain = visible.replace(EMAIL, " ");
-  for (const m of moneyIn(plain)) facts.add(`money:${m.amount}`);
-  for (const p of percentsIn(plain)) facts.add(`percent:${p}`);
-  for (const m of plain.matchAll(NUMBER)) facts.add(`number:${m[0].replace(/,/g, "")}`);
-  for (const m of plain.matchAll(CLOCK_TIME)) facts.add(`time:${m[1].replace(".", ":")}${m[2].toLowerCase()}m`);
-  for (const word of wordsIn(plain)) {
-    if (!/^\p{L}+$/u.test(word.text)) continue;
-    const date = dateWord(word);
-    if (date) facts.add(`date:${date}`);
-    const n = numberWord(word.text);
-    if (n !== null) facts.add(`number:${n}`);
-  }
-  for (const m of plain.matchAll(TIME_UNIT)) facts.add(m[1] ? `unit:${m[1].toLowerCase()} ${m[2].toLowerCase()}` : `unit:${m[2].toLowerCase()}`);
-  for (const m of plain.matchAll(VAGUE)) facts.add(`vague:${m[1].toLowerCase().replace(/\s+/g, " ")}`);
-  return facts;
-}
+const targetsOf = (markdown: string) => linkTargets(fromMarkdown(markdown) as MdNode).map((u) => u.trim().toLowerCase());
 
 export function newFacts(text: string, answers: readonly string[]): string[] {
-  const known = new Set(answers.flatMap((a) => [...factsIn(a)]));
-  return [...factsIn(text)].filter((f) => !known.has(f));
+  const known = new Set([...JOINING_WORDS, ...answers.flatMap(tokensOf)]);
+  const words = tokensOf(text);
+  const knownTargets = new Set(answers.flatMap(targetsOf));
+  const kept = (count: (t: string) => boolean, name: string) => {
+    const of = (tokens: string[]) => tokens.filter(count).length;
+    return of(words) === answers.reduce((n, a) => n + of(tokensOf(a)), 0) ? [] : [name];
+  };
+  return [
+    ...words.filter((w) => !known.has(w)),
+    ...targetsOf(text).filter((t) => !knownTargets.has(t)).map((t) => `link:${t}`),
+    ...kept(isNegation, "negation"),
+    ...kept(isQualifier, "qualifier"),
+  ];
 }
 
 export function checkAiReply(text: string, input: CheckInput): CheckResult {

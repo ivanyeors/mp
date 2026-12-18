@@ -304,8 +304,9 @@ Enforced in code, outside the model, unless marked (prompt).
 21. **The Composer adds nothing.** It has no tools, no Chat knowledge and no customer record: it
     is sent the customer's message, the Router's one-sentence intent and the two answers the
     Checker has passed. Its reply goes through the Checker again, plus the rule `no_new_facts`:
-    every number, `$` amount, date, link, email address and phone number in it appears in one of
-    the two answers. A failure sends the two checked answers as they are.
+    every word in it is a word of one of the two answers or a short fixed list of joining words,
+    every link is one of theirs, and it drops or adds no negation. A failure sends the two
+    checked answers as they are.
 22. **One reply format, used only when it helps.** Every Expert and the Composer follow
     `company/chat/shared.md`: the answer in the first sentence; about 80 words per topic at most;
     no greeting after the first reply and no closing pleasantry; at most one question back. A

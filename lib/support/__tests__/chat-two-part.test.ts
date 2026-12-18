@@ -343,10 +343,11 @@ describe("what the Composer sees", () => {
     expect(real.composer.system).toContain(format!);
     for (const rule of [
       "Answer in the order asked.",
-      "Say each thing once.",
-      "Keep every figure, date and link exactly as written.",
+      "Use only the words of the two answers, plus simple joining words",
+      "Do not rephrase. Keep each answer's sentences as they are",
+      "Keep every figure, date and link exactly as written, words and target.",
       "Add no fact, promise or advice.",
-      "Keep every link exactly as written, words and target.",
+      "A reply that uses any word not in the two answers or the joining words is discarded",
     ]) {
       expect(real.composer.system).toContain(rule);
     }

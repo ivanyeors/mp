@@ -379,7 +379,7 @@ describe("the Composer (slice 16)", () => {
     expect(card).not.toContain("Not built yet");
     expect(card).toContain("Merges a two-part answer");
     expect(card).toContain("The Composer sees only those two checked answers and the customer's message");
-    expect(card).toContain("It may add no fact: every number, date, amount and link must come from one of the two answers, or the Checker sends the two answers as they are.");
+    expect(card).toContain("It may use only the two answers' words and a few joining words, and drop no negation: any other word and the Checker sends the two answers as they are.");
     expect(card).toMatch(/Two-part replies 4 Sent as the two answers 25%/);
     expect(card).toContain(`Model: ${harness().composer.model}`);
     expect(html).toContain(`href="${withLocaleHref(chatAgentPath("composer"))}"`);

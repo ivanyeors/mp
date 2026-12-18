@@ -268,7 +268,7 @@ export function WebsiteChat({
               When a message asks two things, two Experts answer at once and the Checker checks each answer. The Composer sees only those two checked answers and the customer&apos;s message, and writes one reply in the order asked.
             </p>
             <p className="text-sm leading-5 text-muted-foreground">
-              It may add no fact: every number, date, amount and link must come from one of the two answers, or the Checker sends the two answers as they are. If one part cannot be answered, the other is sent and the team answers the rest.
+              It may use only the two answers&apos; words and a few joining words, and drop no negation: any other word and the Checker sends the two answers as they are. If one part cannot be answered, the other is sent and the team answers the rest.
             </p>
             <ComposerFigures figures={figures} />
             <p className="text-xs text-muted-foreground">Model: {harness.composer.model}</p>
