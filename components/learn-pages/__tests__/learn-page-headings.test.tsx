@@ -39,10 +39,15 @@ describe("sub page sections on their own page", () => {
     expect(html).toMatch(/<h2[^>]*>Sleep made easy<\/h2>/);
   });
 
-  it("Basic's customise button goes to the configurator constant, never the retired Basic flow", () => {
+  it("Basic's customise button opens the configurator with Basic chosen", () => {
     const html = renderToString(<LearnPageSections page="basic-mpillow" />);
     expect(html).toContain(enUS.slides.basicMpillow.bottomCustomise);
-    expect(html).not.toContain("/mp-basic");
+    expect(html).toMatch(/href="\/en-sg\/mp-basic"/);
+  });
+
+  it("Premium's cervical button is a link to the cervical page", () => {
+    const html = renderToString(<LearnPageSections page="premium-mpillow" />);
+    expect(html).toMatch(/<a[^>]*href="\/en-sg\/shop\/cervical-neck-support"/);
   });
 
   it("fills service fees from the server in the first HTML, not the defaults", () => {

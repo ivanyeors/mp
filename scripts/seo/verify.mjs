@@ -276,7 +276,7 @@ const LEARN_PAGES = [
   ["/ambassadors", { "en-sg": ["How you stand is how you sleep", "Our ambassadors, Skyjin and Piggie"], "zh-sg": ["站姿如何，睡姿亦然", "我们的品牌大使：Skyjin 与 Piggie"] }],
 ];
 const CERVICAL_PRODUCT = ["/en-sg/shop/cervical-neck-support", "Benefits Of A Cervical Support Pillow"];
-const NO_LINKS_TO = /^\/(en-sg|zh-sg)\/(mp-basic|shop\/mbolster)(\/|\?|$)/;
+const NO_LINKS_TO = /^\/(en-sg|zh-sg)\/(shop\/mbolster)(\/|\?|$)/;
 const FORBIDDEN_LD = new Set(["Product", "Offer", "AggregateOffer", "AggregateRating", "Review", "FAQPage"]);
 const decode = (s) =>
   s.replace(/&(amp|quot|#39|#x27|lt|gt|nbsp);/g, (e) => ({ "&amp;": "&", "&quot;": '"', "&#39;": "'", "&#x27;": "'", "&lt;": "<", "&gt;": ">", "&nbsp;": " " })[e]);

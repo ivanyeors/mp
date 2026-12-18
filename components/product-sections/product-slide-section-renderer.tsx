@@ -184,6 +184,7 @@ export function ProductSlideSectionRenderer({
           onButtonClick={
             section.buttonAction?.action === "openCervical" ? openCervicalNeckSupportSheet : undefined
           }
+          buttonPage={section.buttonAction?.action === "openCervical" ? "cervical-neck-support" : undefined}
           resolveHref={resolveHref}
           titleAs={section.titleAs}
           titleClassName={section.titleClassName}

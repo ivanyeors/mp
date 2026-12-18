@@ -22,6 +22,7 @@ import { SlideInPageLink } from "@/components/slide-in-pages/slide-in-page-link"
 import { SheetScrollProgress } from "@/components/slide-in-pages/sheet-scroll-progress";
 import { cn } from "@/lib/utils";
 import { withLocale } from "@/lib/i18n/routing";
+import { BASIC_MPILLOW_CONFIGURATOR_PATH } from "@/lib/routing/basic-configurator";
 import { useI18n } from "@/lib/i18n/use-i18n";
 
 type Props = {
@@ -77,7 +78,7 @@ function BasicMpillowLearnMoreSheetInner() {
         <div className={sheetStickyBottomClassName}>
           <div className="flex items-center gap-1.5 px-3 py-2.5 md:gap-3 md:px-6 md:py-4">
             <Button asChild className="h-auto min-w-0 flex-1 whitespace-normal px-2.5 py-2.5 text-center text-sm leading-tight md:h-9 md:flex-none md:px-4 md:py-2 md:text-base">
-              <Link href={to("/mp-basic")}>{m.slides.basicMpillow.bottomCustomise}</Link>
+              <Link href={to(BASIC_MPILLOW_CONFIGURATOR_PATH)}>{m.slides.basicMpillow.bottomCustomise}</Link>
             </Button>
             <Button
               type="button"

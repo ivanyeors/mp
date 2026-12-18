@@ -10,6 +10,8 @@ import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { SheetClose } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
+import { SlideInPageLink } from "@/components/slide-in-pages/slide-in-page-link";
+import type { SlideInPageKey } from "@/lib/slide-in-pages/pages";
 import type { ImageMediaConfig, SectionCtaConfig, SplitHeroContent } from "@/lib/product-slide-sections/types";
 
 import { ProductSlideSection } from "./product-slide-section";
@@ -25,6 +27,7 @@ type SplitHeroSectionProps = {
   cta?: SectionCtaConfig;
   buttonLabel?: string;
   onButtonClick?: () => void;
+  buttonPage?: SlideInPageKey;
   resolveHref?: (href: string) => string;
   titleAs?: "h2" | "h3";
   titleClassName?: string;
@@ -162,6 +165,7 @@ export function SplitHeroSection({
   cta,
   buttonLabel,
   onButtonClick,
+  buttonPage,
   resolveHref,
   titleAs = "h2",
   titleClassName,
@@ -249,9 +253,13 @@ export function SplitHeroSection({
 
           {buttonLabel && onButtonClick ? (
             <div className="pt-1">
-              <Button type="button" variant="outline" className="h-auto py-3" onClick={onButtonClick}>
-                {buttonLabel}
-              </Button>
+              {buttonPage ? (
+                <SlideInPageLink page={buttonPage} label={buttonLabel} variant="outline" className="h-auto py-3" onClick={onButtonClick} />
+              ) : (
+                <Button type="button" variant="outline" className="h-auto py-3" onClick={onButtonClick}>
+                  {buttonLabel}
+                </Button>
+              )}
             </div>
           ) : null}
         </header>
