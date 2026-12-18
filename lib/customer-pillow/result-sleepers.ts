@@ -3,7 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Sleeper } from "./people";
 import { normaliseResultEmail } from "@/lib/results/owner";
 
-import { answeredByStaff, PILLOW_FOR_KEYS, pillowForOf, sleeperIdOf } from "./pillow-for";
+import { answeredByStaff, PILLOW_FOR_KEYS, pillowForOf, sleeperIdOf, trustsPillowFor } from "./pillow-for";
 
 export const SLEEPER_NAME_MAX = 80;
 
@@ -66,7 +66,7 @@ export async function writeResultSleepers(
   if (error) throw new Error(error.message);
   const answers = new Map(
     ((data ?? []) as { id: string; data: unknown; source: string | null }[])
-      .filter((r) => r.source !== "staff_assisted" || answeredByStaff(r.data))
+      .filter(trustsPillowFor)
       .map((r) => [String(r.id), r.data]),
   );
   if (![...answers.values()].some((d) => pillowForOf(d) !== null)) return 0;
