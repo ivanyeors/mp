@@ -14,7 +14,14 @@
 //  - A fitting Sophie recorded by hand two days ago (Add fitting), which
 //    starts as the account holder's, and the Mbolster Sophie linked: Medium.
 //
+//  - The paired Result's front and side Sizing photos, so the Order page
+//    (/settings/orders/00000000-0000-4000-8000-0000000c0b01) shows each unit's
+//    name beside the photos and measurements (PRD-customer-account-view
+//    slice 04).
+//
 // Every name, order and measurement is made up.
+
+import { SAMPLE_BACK_PHOTO, SAMPLE_SIDE_PHOTO } from "./results.mjs";
 
 const GRACE = "00000000-0000-4000-8000-0000000c0a01";
 const ETHAN = "00000000-0000-4000-8000-0000000c0a11";
@@ -82,6 +89,14 @@ export default function sleepersStaff({ now }) {
     order_number: number,
     customer_id: GRACE,
     email: "grace.teo@example.test",
+    phone: "9123 0101",
+    shipping_address: {
+      recipient: "Grace Teo",
+      line1: "12 Sample Walk #03-07",
+      city: "Singapore",
+      postal_code: "459999",
+      country: "SG",
+    },
     status: "delivered",
     currency: "SGD",
     subtotal: total,
@@ -218,6 +233,32 @@ export default function sleepersStaff({ now }) {
           measured_by_type: "by_user",
           measured_by_staff_id: null,
           created_at: ago(6),
+        },
+      ],
+      mp_config_response_photos: [
+        {
+          id: "00000000-0000-4000-8000-0000000c0d11",
+          response_id: RESULT_PAIR,
+          view: "front",
+          data_url: SAMPLE_BACK_PHOTO,
+          screening_status: "passed",
+          screened_view: "back",
+          taken_at: ago(31),
+          uploaded_at: ago(31),
+          created_at: ago(31),
+          updated_at: ago(31),
+        },
+        {
+          id: "00000000-0000-4000-8000-0000000c0d12",
+          response_id: RESULT_PAIR,
+          view: "side",
+          data_url: SAMPLE_SIDE_PHOTO,
+          screening_status: "passed",
+          screened_view: "side",
+          taken_at: ago(31),
+          uploaded_at: ago(31),
+          created_at: ago(31),
+          updated_at: ago(31),
         },
       ],
       order_item_sleepers: [
