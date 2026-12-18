@@ -96,6 +96,23 @@ describe("OrderJourney", () => {
     expect(summary()).toBe("Stage 2 of 5 · Fulfilment");
   });
 
+  it("does not call a disputed delivered order complete and names the dispute", () => {
+    mount({ status: "disputed", paid_at: "2026-12-02T02:00:00Z", delivered_at: "2026-12-05T02:00:00Z" });
+    expect(host.textContent).not.toContain("Journey complete");
+    expect(host.textContent).not.toContain("Journey still complete");
+    expect(summary()).toBe("Disputed after Delivered");
+    expect(host.querySelector("[data-testid=journey-exit]")?.textContent).toContain("Disputed");
+  });
+
+  it("says a failed payment ended the journey after Pending", () => {
+    mount({ status: "payment_failed" });
+    expect(summary()).toBe("Left the journey after Pending");
+    const branch = host.querySelector("[data-testid=journey-exit]")!;
+    expect(branch.closest("li[data-status]")?.getAttribute("data-status")).toBe("pending");
+    expect(branch.textContent).toContain("Payment failed");
+    expect(branch.textContent).toContain("Journey ended here");
+  });
+
   it("leaves Shipped out of a self-collect order", () => {
     mount({ status: "processing", shipping_address: COLLECT, paid_at: "2026-12-02T02:00:00Z" });
     expect(host.querySelector("li[data-status=shipped]")).toBeNull();

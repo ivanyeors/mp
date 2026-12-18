@@ -195,6 +195,7 @@ function summary(steps: JourneyStep[], exit: JourneyExit | null, position: numbe
   if (complete) return "Journey complete";
   const at = steps[position];
   if (exit?.ended) return `Left the journey after ${orderStatusLabel(exit.afterStatus)}`;
+  if (exit?.status === "disputed") return `Disputed after ${orderStatusLabel(exit.afterStatus)}`;
   return `Stage ${position + 1} of ${steps.length} · ${at.phase}`;
 }
 

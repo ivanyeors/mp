@@ -77,6 +77,29 @@ describe("orderJourney", () => {
     expect(j.complete).toBe(true);
   });
 
+  it("shows a failed payment as ending the journey after Pending with the rest never reached", () => {
+    const o = order({ status: "payment_failed" });
+    expect(orderJourney(o).exit).toMatchObject({ status: "payment_failed", ended: true, afterStatus: "pending" });
+    expect(states(o)).toBe(
+      "pending:done confirmed:not_reached processing:not_reached shipped:not_reached delivered:not_reached",
+    );
+    expect(orderJourney(o).complete).toBe(false);
+  });
+
+  it("keeps later stages upcoming on a dispute before delivery, which does not end the journey", () => {
+    const o = order({ status: "disputed", paid_at: "2026-12-02T00:00:00Z" });
+    expect(orderJourney(o).exit).toMatchObject({ status: "disputed", ended: false, afterStatus: "confirmed" });
+    expect(states(o)).toBe("pending:done confirmed:done processing:upcoming shipped:upcoming delivered:upcoming");
+  });
+
+  it("is never complete while a delivered order is disputed", () => {
+    const j = orderJourney(
+      order({ status: "disputed", paid_at: "2026-12-02T00:00:00Z", delivered_at: "2026-12-05T00:00:00Z" }),
+    );
+    expect(j.exit).toMatchObject({ ended: false, afterStatus: "delivered" });
+    expect(j.complete).toBe(false);
+  });
+
   it("dates only the stages reached", () => {
     const { steps } = orderJourney(
       order({ status: "confirmed", paid_at: "2026-12-02T00:00:00Z", delivered_at: null }),

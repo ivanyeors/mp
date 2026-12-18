@@ -106,7 +106,7 @@ export function orderJourney(order: JourneyOrder): OrderJourney {
   const onPath = path.includes(order.status);
   const position = onPath ? path.indexOf(order.status) : furthestReached(path, order);
   const ended = ENDS_THE_JOURNEY.includes(order.status);
-  const complete = path[position] === JOURNEY_FINAL && !ended;
+  const complete = path[position] === JOURNEY_FINAL && !ended && order.status !== "disputed";
 
   const steps = path.map((status, i): JourneyStep => {
     const reached = i <= position;
