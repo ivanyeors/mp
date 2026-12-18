@@ -32,6 +32,9 @@ export const chatAiSettingsFromForm = (f: ChatAiForm): ChatAiSettings => {
 
 type WholeField = keyof typeof CHAT_AI_RANGE;
 
+export const CHAT_MARKS_NOTE =
+  "Marked unhelpful (by the customer) and marked wrong (by the team, /wrong in Telegram) are counted in the month of the reply, not the month of the mark. They cover the last 12 months: a chat and its marks are deleted at 12 months.";
+
 export function ChatAiPanel({
   value,
   onChange,
@@ -144,6 +147,7 @@ export function ChatAiPanel({
         ) : (
           <p className="mt-1 text-sm text-muted-foreground">Couldn&apos;t read this month&apos;s figures.</p>
         )}
+        <p className="mt-2 text-xs text-muted-foreground">{CHAT_MARKS_NOTE}</p>
       </div>
 
       <div>

@@ -53,4 +53,13 @@ describe("this month's figures on the panel", () => {
     );
     expect(render({ usage: null })).toContain("Couldn&#x27;t read this month&#x27;s figures.");
   });
+
+  it("says the marks cover the last 12 months, with the figures read or not", () => {
+    for (const usage of [["General: 3 replies, 1 marked wrong by the team"], null]) {
+      const html = render({ usage });
+      expect(html).toContain("last 12 months");
+      expect(html).toContain("counted in the month of the reply, not the month of the mark");
+      expect(html).toContain("/wrong in Telegram");
+    }
+  });
 });

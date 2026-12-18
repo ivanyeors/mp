@@ -9,6 +9,8 @@ import { HANDOFF_REASON_LABEL } from "./chat-notices";
 export type ChatExpertFigures = {
   name: string;
   replies: number;
+  unhelpful: number;
+  wrong: number;
   handoffs: Partial<Record<HandoffReason, number>>;
   discards: Partial<Record<CheckerRuleId, number>>;
   routerFlags: number;
@@ -16,7 +18,7 @@ export type ChatExpertFigures = {
 
 export const ROUTER_FLAG_DETAIL = "flag";
 
-export type FigureReplyRow = { ai_expert: string | null };
+export type FigureReplyRow = { ai_expert: string | null; ai_customer_mark?: string | null; ai_staff_mark?: string | null };
 export type FigureHandoffRow = { handoff_expert: string | null; handoff_reason: string | null; handoff_detail: string | null };
 
 const RULE_IDS: readonly string[] = CHECKER_RULES.map((r) => r.id);
@@ -27,14 +29,27 @@ export function discardRule(detail: string | null): CheckerRuleId | null {
   return detail && RULE_IDS.includes(detail) ? (detail as CheckerRuleId) : null;
 }
 
-export function summariseExpertFigures(replies: readonly FigureReplyRow[], handoffs: readonly FigureHandoffRow[]): ChatExpertFigures[] {
+export function summariseExpertFigures(
+  replies: readonly FigureReplyRow[],
+  handoffs: readonly FigureHandoffRow[],
+  marked: readonly FigureReplyRow[] = replies,
+): ChatExpertFigures[] {
   const byName = new Map<string, ChatExpertFigures>();
   const of = (name: string) => {
     let f = byName.get(name);
-    if (!f) byName.set(name, (f = { name, replies: 0, handoffs: {}, discards: {}, routerFlags: 0 }));
+    if (!f) byName.set(name, (f = { name, replies: 0, unhelpful: 0, wrong: 0, handoffs: {}, discards: {}, routerFlags: 0 }));
     return f;
   };
-  for (const r of replies) if (r.ai_expert) of(r.ai_expert).replies += 1;
+  for (const r of replies) {
+    if (!r.ai_expert) continue;
+    of(r.ai_expert).replies += 1;
+  }
+  for (const r of marked) {
+    if (!r.ai_expert) continue;
+    const f = of(r.ai_expert);
+    if (r.ai_customer_mark === "unhelpful") f.unhelpful += 1;
+    if (r.ai_staff_mark === "wrong") f.wrong += 1;
+  }
   for (const h of handoffs) {
     if (!h.handoff_expert) continue;
     const f = of(h.handoff_expert);
@@ -66,11 +81,11 @@ export function monthRange(month: string): { from: string; to: string } {
 
 const PAGE_ROWS = 1000;
 
-async function readAll<T>(page: (from: number, to: number) => PromiseLike<{ data: unknown; error: { message: string } | null }>, what: string): Promise<T[]> {
+export async function readAll<T>(page: (from: number, to: number) => PromiseLike<{ data: unknown; error: { message: string } | null }>, what: string): Promise<T[]> {
   const out: T[] = [];
   for (let from = 0; ; from += PAGE_ROWS) {
     const { data, error } = await page(from, from + PAGE_ROWS - 1);
-    if (error) throw new Error(`Could not read this month's ${what}: ${error.message}`);
+    if (error) throw new Error(`Could not read the ${what}: ${error.message}`);
     const rows = (data ?? []) as T[];
     out.push(...rows);
     if (rows.length < PAGE_ROWS) return out;
@@ -79,12 +94,16 @@ async function readAll<T>(page: (from: number, to: number) => PromiseLike<{ data
 
 export async function chatExpertFigures(month: string, admin: SupabaseClient = supabaseAdmin()): Promise<ChatExpertFigures[]> {
   const { from, to } = monthRange(month);
+  return chatExpertFiguresBetween(from, to, admin);
+}
+
+export async function chatExpertFiguresBetween(from: string, to: string, admin: SupabaseClient = supabaseAdmin()): Promise<ChatExpertFigures[]> {
   const [replies, handoffs] = await Promise.all([
     readAll<FigureReplyRow>(
       (a, b) =>
         admin
           .from("support_chat_messages")
-          .select("ai_expert")
+          .select("ai_expert, ai_customer_mark, ai_staff_mark")
           .eq("sender", "ai")
           .gte("created_at", from)
           .lt("created_at", to)
@@ -114,7 +133,7 @@ const FIXED_NAMES: Record<string, string> = {
   "fixed:clarify": "Clarify line",
 };
 
-function figureName(name: string, harness: ChatHarness): string {
+export function figureName(name: string, harness: ChatHarness): string {
   const expert = harness.ok ? harness.experts.find((e) => e.id === name) : undefined;
   if (expert) return expert.name;
   const fixed = FIXED_NAMES[name];
@@ -140,6 +159,8 @@ export function chatExpertFigureLines(figures: readonly ChatExpertFigures[], har
         `${figureName(f.name, harness)}: ${plural(f.replies, "reply", "replies")}`,
         ...(handedTotal ? [`${handedTotal} handed off (${handed.map(([r, c]) => `${c} ${HANDOFF_REASON_LABEL[r]}`).join(", ")})`] : []),
         ...(discardedTotal ? [`${discardedTotal} discarded by the Checker (${discarded.map(([r, c]) => `${c} ${r}`).join(", ")})`] : []),
+        ...(f.unhelpful ? [`${f.unhelpful} marked unhelpful by the customer`] : []),
+        ...(f.wrong ? [`${f.wrong} marked wrong by the team`] : []),
       ].join(", ");
     });
 }

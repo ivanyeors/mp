@@ -20,14 +20,16 @@ begin;
 -- sender checks: support_chat_messages_staff_name (staff_name only on
 -- `staff`) and support_chat_messages_ai_fields (slice 06: the ai_* columns
 -- only on `ai`) and support_chat_messages_topics_on_customer (slice 12:
--- Chat topics only on `customer`). Every other check that mentions sender is one.
+-- Chat topics only on `customer`) and support_chat_messages_ai_marks_on_ai
+-- (slice 15: the marks only on `ai`). Every other check that mentions sender is one.
 do $$
 begin
   assert (select count(*) from pg_constraint
            where conrelid = 'public.support_chat_messages'::regclass
              and contype = 'c'
              and pg_get_constraintdef(oid) like '%sender%'
-             and conname not in ('support_chat_messages_staff_name', 'support_chat_messages_ai_fields', 'support_chat_messages_topics_on_customer')) = 1,
+             and conname not in ('support_chat_messages_staff_name', 'support_chat_messages_ai_fields', 'support_chat_messages_topics_on_customer',
+                                 'support_chat_messages_ai_marks_on_ai')) = 1,
     'exactly one sender check on support_chat_messages';
   assert (select pg_get_constraintdef(oid) from pg_constraint
            where conrelid = 'public.support_chat_messages'::regclass

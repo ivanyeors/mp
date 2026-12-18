@@ -12,7 +12,8 @@ export type ChatNoticeSubject = {
   handler?: "ai" | "team";
 };
 
-export const AI_ANSWERING_NOTE = "🤖 The AI assistant is answering. Reply to any message from this chat to take it over.";
+export const AI_ANSWERING_NOTE =
+  "🤖 The AI assistant is answering. Reply to any message from this chat to take it over. Reply /wrong to an AI answer to mark it.";
 
 export function chatRef(id: string): string {
   return id.replace(/[^0-9a-z]/gi, "").slice(0, 6).toUpperCase();

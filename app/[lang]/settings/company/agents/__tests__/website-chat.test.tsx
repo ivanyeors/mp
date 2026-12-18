@@ -157,8 +157,8 @@ describe("the Website chat section of the Agents page", () => {
       <WebsiteChat
         harness={harness}
         figures={[
-          { name: "orders", replies: 41, handoffs: { order_check: 3 }, discards: { link: 2 }, routerFlags: 0 },
-          { name: "fixed:health", replies: 6, handoffs: {}, discards: {}, routerFlags: 0 },
+          { name: "orders", replies: 41, unhelpful: 0, wrong: 0, handoffs: { order_check: 3 }, discards: { link: 2 }, routerFlags: 0 },
+          { name: "fixed:health", replies: 6, unhelpful: 0, wrong: 0, handoffs: {}, discards: {}, routerFlags: 0 },
         ]}
         settings={{ values: CHAT_AI_DEFAULTS, read: true }}
         month={month}

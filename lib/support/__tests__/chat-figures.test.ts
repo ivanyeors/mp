@@ -43,9 +43,9 @@ describe("chatExpertFigures", () => {
   it("counts two product replies, one orders order_check Handoff, one fixed:health reply and one price discard, each once under its name", async () => {
     const figures = await read(seeded());
     expect(figures).toEqual([
-      { name: "fixed:health", replies: 1, handoffs: {}, discards: {}, routerFlags: 0 },
-      { name: "orders", replies: 0, handoffs: { order_check: 1 }, discards: {}, routerFlags: 0 },
-      { name: "product", replies: 2, handoffs: { failed: 1 }, discards: { price: 1 }, routerFlags: 0 },
+      { name: "fixed:health", replies: 1, unhelpful: 0, wrong: 0, handoffs: {}, discards: {}, routerFlags: 0 },
+      { name: "orders", replies: 0, unhelpful: 0, wrong: 0, handoffs: { order_check: 1 }, discards: {}, routerFlags: 0 },
+      { name: "product", replies: 2, unhelpful: 0, wrong: 0, handoffs: { failed: 1 }, discards: { price: 1 }, routerFlags: 0 },
     ]);
   });
 
@@ -78,11 +78,31 @@ describe("chatExpertFigures", () => {
     const harness = parseChatHarness(CHAT_HARNESS_DIR);
     const lines = chatExpertFigureLines(
       [
-        { name: "fixed:order_check", replies: 1, handoffs: {}, discards: {}, routerFlags: 0 },
-        { name: "fixed:clarify", replies: 2, handoffs: {}, discards: {}, routerFlags: 0 },
+        { name: "fixed:order_check", replies: 1, unhelpful: 0, wrong: 0, handoffs: {}, discards: {}, routerFlags: 0 },
+        { name: "fixed:clarify", replies: 2, unhelpful: 0, wrong: 0, handoffs: {}, discards: {}, routerFlags: 0 },
       ],
       harness,
     );
     expect(lines).toEqual(["Clarify line: 2 replies", "Order the chat cannot see: 1 reply"]);
+  });
+
+  it("counts one unhelpful and one wrong under the Expert whose reply was marked, and none under the others", async () => {
+    const db = seeded();
+    db.support_chat_messages.push(
+      { ...reply("orders"), ai_customer_mark: "unhelpful" },
+      { ...reply("product"), ai_staff_mark: "wrong" },
+      { ...reply("orders", NOVEMBER), ai_staff_mark: "wrong" },
+    );
+    const figures = await read(db);
+    expect(figures.map((f) => [f.name, f.replies, f.unhelpful, f.wrong])).toEqual([
+      ["fixed:health", 1, 0, 0],
+      ["orders", 1, 1, 0],
+      ["product", 3, 0, 1],
+    ]);
+    expect(chatExpertFigureLines(figures, parseChatHarness(CHAT_HARNESS_DIR))).toEqual([
+      "Product and sizing: 3 replies, 1 handed off (1 the AI failed), 1 discarded by the Checker (1 price), 1 marked wrong by the team",
+      "Orders and delivery: 1 reply, 1 handed off (1 an order to check), 1 marked unhelpful by the customer",
+      "Health Flag: 1 reply",
+    ]);
   });
 });

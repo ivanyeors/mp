@@ -70,7 +70,7 @@ export function routerFlagsRaised(figures: readonly ChatExpertFigures[]): number
 }
 
 export function figuresFor(figures: readonly ChatExpertFigures[], name: string): ChatExpertFigures {
-  return figures.find((f) => f.name === name) ?? { name, replies: 0, handoffs: {}, discards: {}, routerFlags: 0 };
+  return figures.find((f) => f.name === name) ?? { name, replies: 0, unhelpful: 0, wrong: 0, handoffs: {}, discards: {}, routerFlags: 0 };
 }
 
 export const totalOf = (counts: Partial<Record<HandoffReason | CheckerRuleId, number>>) => Object.values(counts).reduce<number>((n, c) => n + (c ?? 0), 0);
