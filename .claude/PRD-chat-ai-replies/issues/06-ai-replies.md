@@ -40,8 +40,9 @@ and do not rewrite it.
   than 200 messages; otherwise insert the `ai` message, set `last_message_at = now()`,
   clear the pending pair, and return the new id.
 
-**Masking** — `lib/support/mask.ts`, pure `maskSensitive(text)`: Luhn-valid runs of 13–19 digits
-(spaces or dashes between) → `[card number removed]`; `\b[STFGM]\d{7}[A-Z]\b` (case-insensitive) →
+**Masking** — `lib/support/mask.ts`, pure `maskSensitive(text)`: only clear card numbers (owner,
+2026-12-18; rule in the Masking acceptance line) → `[card number removed]`;
+`\b[STFGM]\d{7}[A-Z]\b` (case-insensitive) →
 `[NRIC removed]`. `addCustomerMessage` and `startChat` store the masked body; the Telegram post and
 the preview use it too. Applies to every chat.
 
@@ -150,10 +151,21 @@ target renders with `target="_blank" rel="noopener noreferrer"`. The same text g
 - [ ] **Off means no call.** With settings off, a test runs `replyToCustomer` with the fake client
       (`lib/ai/__tests__/fake-claude.ts`) and asserts zero `messages.create` calls and
       `handoff_reason = 'switched_off'`. With the chat's Handler `team`, zero calls and no update.
-- [ ] **Masking.** `maskSensitive` replaces `4111 1111 1111 1111`, `4111-1111-1111-1111` and
-      `s1234567d`; it leaves `MP-20261216-0042` (an order number), `9123 4567` (a phone), and
-      `1234 5678 9012 3456` (16 digits, fails Luhn). The stored customer row and the Telegram post
-      are masked.
+- [ ] **Masking.** Only clear card numbers (owner, 2026-12-18). A candidate is a run of digit
+      groups joined by one space, dash, dot, tab or line break. A window is one or more whole
+      consecutive groups totalling 13–19 digits; it is masked when it passes Luhn, so a single
+      unbroken group of 13–19 digits is judged whole and never by its inner sub-windows. Every
+      aligned window is tested (no skipping ahead after a hit) and the union of passing windows is
+      masked; a window never starts or ends inside a group. So `4111 1111 1111 1111`,
+      `4111-1111-1111-1111`, a card over three lines, and the card in
+      `Order ref 1234567890123456\n4111 1111 1111 1111` are masked, and `s1234567d` is replaced;
+      `MP-20261217-0042`, `MP-20261217-0042\n9123 4567`, `9123 4567 8123 4568` and
+      `1234 5678 9012 3456` are left as typed. Accepted by the owner: a card with a stray digit glued
+      onto a group (`124111 1111 1111 1111`, `5500 0000 0000 00041`) is not masked (in
+      `4111 1111 1111 11112` an unrelated 13-digit window passes, leaving `4111` visible), and a lone
+      unbroken 16-digit reference that passes Luhn is masked. `lib/support/__tests__/mask.test.ts`
+      holds each case and a seeded brute-force oracle. The stored customer row and the Telegram
+      post are masked.
 - [ ] **Failure is a Handoff.** The client throwing `Anthropic.APIError`, an abort at the deadline,
       `stop_reason: "refusal"`, `"max_tokens"` and an empty text each leave no `ai` row and set
       `handler = 'team'`, `handoff_reason = 'failed'`.
