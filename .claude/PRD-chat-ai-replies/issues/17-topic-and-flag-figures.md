@@ -2,7 +2,7 @@
 
 **Issue:** not filed
 **Type:** AFK
-**Status:** not started
+**Status:** built on `prd/chat-ai-replies/17-topic-and-flag-figures` (from slice 16's branch); the migration waits for the owner.
 **Blocked by:** 12, 14, 15
 **User stories:** 15
 **Labels:** `enhancement`, `needs-triage`, `area:settings`, `privacy`
@@ -102,3 +102,33 @@ No customer text, chat reference or Generic question appears anywhere in this sl
   100%, and while team-handled chats are not tagged (PRD Question 9), the figures are a sample.
   Say so on the page.
 - `supabase/` changes wait for the owner.
+
+## As built
+
+- **Migration** `20261218170000_support_chat_topic_months.sql`: the table as specified, plus a
+  check that `month` is the first of a month. Checked by `scripts/check-chat-topic-months-sql.sh`
+  (port 5617) and `supabase/tests/chat-ai-replies/assert-17-topic-months.sql`, listed in
+  `.github/workflows/ci.yml`. Not applied anywhere.
+- **One read per month.** `runChatTopicMonths` reads the month's `customer` and `ai` rows once
+  (`chat_id, sender, topics, ai_expert`, in pages of 1,000 through `readAll`) and counts in code.
+  The Flag `messages` come from `summariseExpertFigures` over those `ai` rows, the function behind
+  `chatExpertFigures`, so the count is the same as the Flags card's; `chats` is the distinct
+  `chat_id` of the `fixed:<flag>` rows, which `chatExpertFigures` does not give. Every Flag gets a
+  row, zero included. Months are `singaporeMonth` / `monthRange` / `previousMonths` (the chat
+  figures' own Singapore month helpers) rather than `aiUsageMonthStart`; same boundaries.
+- **A topic that drops to nothing** in a rewritten month (a chat deleted on request) is set to 0
+  rather than left at its old count; the page and the Telegram line hide zero topics.
+- **The Router card** reads this month's stored row, so it lags by up to a day (the daily job).
+- **The Topics section** is on the Router detail page below the instructions and By month
+  panel, two months side by side from `xl`. The Flag rows are titled "Flags: Fixed reply sent",
+  since the count includes the health reply the Checker sends, as on the Flags card.
+- **Weekly sample**: the line sits after the Expert lines. It is added on a Singapore Monday whose
+  date is 1 to 7. If the week before that Monday had no AI reply, mark or Handoff, nothing is
+  posted (as before), so neither is the line. A failed read leaves the line out and logs.
+- **No privacy wording added.** This issue adds none; the approved section 4 and 8 text (slice 19)
+  is unchanged. The table holds no personal data. Whether the policy should now name the kept
+  monthly totals is the owner's call (slice 19 left it out because they did not exist yet).
+- The runner's test adds its own `upsert` on top of `fakeSupabaseAdmin`, as the shop route tests
+  do; the shared fake is unchanged.
+- Left over from slice 16: `no_new_facts` keeps a sign before a price (`<$129`, `~$129`,
+  `<S$129` are not `$129`).

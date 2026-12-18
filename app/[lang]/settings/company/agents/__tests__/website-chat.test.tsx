@@ -16,6 +16,8 @@ import { singaporeMonth, summariseExpertFigures } from "@/lib/support/chat-figur
 import { ROUTER_MAX_MESSAGES } from "@/lib/support/chat-router";
 import { FIXED_REPLIES } from "@/lib/support/chat-fixed-replies";
 import { GATE_RULES } from "@/lib/support/chat-gate";
+import { groupTopicMonths, type TopicMonthRow } from "@/lib/support/chat-topic-months";
+import { CHAT_TOPICS } from "@/lib/support/chat-topics";
 import { withLocale } from "@/lib/i18n/routing";
 
 const h = vi.hoisted(() => ({ permissions: new Set<string>(), asked: [] as string[], db: {} as FakeDb }));
@@ -441,5 +443,92 @@ describe("marked replies on an Expert's page (slice 15)", () => {
     expect(product).toMatch(/Marked replies, \S+ \d{4} Marked unhelpful by the customer 2 Marked wrong by the team 1/);
     expect(orders).toMatch(/Marked replies, \S+ \d{4} Marked unhelpful by the customer 1 Marked wrong by the team 1/);
     for (const page of [product, orders]) expect(page).not.toContain("marker W8K");
+  });
+});
+
+describe("Chat topic and Flag figures (slice 17)", () => {
+  const harness = () => ok(parseChatHarness(CHAT_HARNESS_DIR));
+  const row = (month: string, kind: string, key: string, messages: number, chats: number) => ({ month, kind, key, messages, chats, updated_at: "2026-12-15T00:00:00Z" });
+  const markers = ["Zephyrine Quillfeather", "zephyrine.q@example.test", "MP-20261203-4821", "Do you sell lavender sprays (marker T5V)?"];
+  const seed = () => {
+    const at = new Date().toISOString();
+    const thisMonth = `${singaporeMonth(new Date())}-01`;
+    const lastMonth = `${previousMonths(singaporeMonth(new Date()), 2)[1]}-01`;
+    h.db = {
+      support_chats: [{ id: "chat-1", name: markers[0], email: markers[1], preview: markers[2], handled_off_at: null }],
+      support_chat_messages: [
+        { id: 1, chat_id: "chat-1", sender: "customer", body: `${markers[0]} asks about ${markers[2]}`, topics: ["other"], generic_question: markers[3], created_at: at },
+        { id: 2, chat_id: "chat-1", sender: "ai", body: `Hi ${markers[0]}`, ai_expert: "orders", created_at: at },
+      ],
+      support_chat_topic_months: [
+        row(thisMonth, "topic", "delivery", 12, 9),
+        row(thisMonth, "topic", "prices", 6, 6),
+        row(thisMonth, "topic", "sizing_and_fit", 5, 4),
+        row(thisMonth, "topic", "care", 3, 3),
+        row(thisMonth, "topic", "other", 2, 2),
+        row(thisMonth, "topic", "gifts_and_family", 1, 1),
+        row(thisMonth, "topic", "pillow_sprays", 1, 1),
+        row(thisMonth, "flag", "health", 3, 3),
+        row(thisMonth, "flag", "privacy", 1, 1),
+        row(thisMonth, "total", "customer_messages", 61, 30),
+        row(thisMonth, "total", "tagged", 24, 20),
+        row(lastMonth, "topic", "booking", 7, 7),
+        row(lastMonth, "topic", "delivery", 4, 4),
+        row(lastMonth, "total", "customer_messages", 40, 22),
+        row(lastMonth, "total", "tagged", 11, 10),
+      ],
+    };
+    return { thisMonth, lastMonth };
+  };
+
+  it("shows every stored month's topics, Flags and coverage on the Router page, a retired id as retired, and no chat text", async () => {
+    seed();
+    const html = renderToStaticMarkup((await ChatAgentPage({ params: Promise.resolve({ lang: "en-US", id: "router" }) })) as ReactElement);
+    for (const m of markers) expect(html, m).not.toContain(m);
+    const page = text(html);
+    const topics = page.slice(page.indexOf("Topics How many customer messages"));
+    expect(topics).toContain("Tagged 24 of 61 customer messages. Chats handled by the team, and messages after a Handoff, are not counted.");
+    expect(topics).toContain("Tagged 11 of 40 customer messages.");
+    expect(topics.indexOf("Tagged 24 of 61")).toBeLessThan(topics.indexOf("Tagged 11 of 40"));
+    for (const [label, cells] of [
+      ["Delivery", "12 9 50%"],
+      ["Prices", "6 6 25%"],
+      ["Sizing and fit", "5 4 21%"],
+      ["Care", "3 3 13%"],
+      ["Other", "2 2 8%"],
+      ["Gifts and family", "1 1 4%"],
+      ["pillow_sprays (retired)", "1 1 4%"],
+      ["Booking", "7 7 64%"],
+      ["Delivery", "4 4 36%"],
+      ["Health", "3 3"],
+      ["Privacy", "1 1"],
+    ]) expect(topics, label).toContain(`${label} ${cells}`);
+    for (const t of CHAT_TOPICS) expect(topics).toContain(`${t.label}: ${t.asks}`);
+  });
+
+  it("puts this month's five largest topics with their share of tagged messages on the Router card", async () => {
+    const { thisMonth } = seed();
+    const months = groupTopicMonths(h.db.support_chat_topic_months as TopicMonthRow[]);
+    const page = text(renderToStaticMarkup(<WebsiteChat harness={harness()} figures={[]} settings={{ values: CHAT_AI_DEFAULTS, read: true }} month={thisMonth.slice(0, 7)} locale="en-US" topicMonths={months} />));
+    const card = page.slice(page.indexOf("2 · Router"), page.indexOf("3 · Every Expert"));
+    expect(card).toContain("Asked about this month Delivery 50% Prices 25% Sizing and fit 21% Care 13% Other 8% Share of 24 tagged messages.");
+    expect(card).not.toContain("Gifts and family");
+    expect(card).not.toContain("retired");
+  });
+
+  it("says so on the card when the figures could not be read or there are none this month", () => {
+    const of = (topicMonths: Parameters<typeof WebsiteChat>[0]["topicMonths"]) => {
+      const page = text(renderToStaticMarkup(<WebsiteChat harness={harness()} figures={[]} settings={{ values: CHAT_AI_DEFAULTS, read: true }} month={month} locale="en-US" topicMonths={topicMonths} />));
+      return page.slice(page.indexOf("2 · Router"), page.indexOf("3 · Every Expert"));
+    };
+    expect(of(null)).toContain("This month's topics could not be read.");
+    expect(of([])).toContain("No tagged messages yet this month.");
+  });
+
+  it("shows the Agents page's Router card from the stored months", async () => {
+    seed();
+    const html = renderToStaticMarkup((await AgentsPage({ params: Promise.resolve({ lang: "en-US" }), searchParams: Promise.resolve({}) })) as ReactElement);
+    for (const m of markers) expect(html, m).not.toContain(m);
+    expect(text(html)).toContain("Asked about this month Delivery 50%");
   });
 });

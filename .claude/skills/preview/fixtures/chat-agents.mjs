@@ -5,6 +5,9 @@
 // Slice 16 adds two-part replies (ai_expert "a+b", some sent as the two
 // answers, ai_note composer_fallback) for the Composer card; slice 15's
 // marks (unhelpful, wrong) fall on a few model-written replies.
+// Slice 17 adds support_chat_topic_months: four months of made-up counts per
+// Chat topic and Flag for the Router card and the Router page's Topics
+// section, with one retired topic id in the oldest month.
 // Every chat and message is made up and belongs to nobody in the fixtures.
 
 const SGT_MS = 8 * 60 * 60_000;
@@ -31,6 +34,43 @@ const HANDOFFS = [
   ["fixed:health", "health_question", "flag", 4],
   ["fixed:wants_person", "customer_asked", "flag", 5],
 ];
+
+const TOPIC_COUNTS = {
+  sizing_and_fit: 41, delivery: 33, prices: 27, product_choice: 22, order_status: 18, booking: 14, care: 9,
+  fitting_process: 8, locations_and_hours: 7, service_fees: 6, returns_and_exchanges: 5, promotions: 4, payment: 3,
+  warranty_and_adjustments: 3, points_and_account: 2, gifts_and_family: 2, complaint: 1, other: 6,
+};
+const TOPIC_FLAGS = { distress: 0, privacy: 1, health: 4, language: 2, wants_person: 5 };
+
+function monthDate(now, back) {
+  const sgt = new Date(now.getTime() + SGT_MS);
+  return new Date(Date.UTC(sgt.getUTCFullYear(), sgt.getUTCMonth() - back, 1)).toISOString().slice(0, 10);
+}
+
+function topicMonths(now) {
+  const rows = [];
+  for (let back = 0; back < 4; back++) {
+    const month = monthDate(now, back);
+    const scale = back === 0 ? 0.55 : 1 - back * 0.15;
+    const updated_at = now.toISOString();
+    let tagged = 0;
+    for (const [key, base] of Object.entries(TOPIC_COUNTS)) {
+      const messages = Math.round(base * scale);
+      if (!messages) continue;
+      tagged += messages;
+      rows.push({ month, kind: "topic", key, messages, chats: Math.max(1, Math.round(messages * 0.8)), updated_at });
+    }
+    if (back === 3) rows.push({ month, kind: "topic", key: "pillow_sprays", messages: 3, chats: 3, updated_at });
+    for (const [key, base] of Object.entries(TOPIC_FLAGS)) {
+      const messages = Math.round(base * scale);
+      rows.push({ month, kind: "flag", key, messages, chats: messages, updated_at });
+    }
+    const taggedMessages = Math.round(tagged * 0.85);
+    rows.push({ month, kind: "total", key: "tagged", messages: taggedMessages, chats: Math.round(taggedMessages * 0.7), updated_at });
+    rows.push({ month, kind: "total", key: "customer_messages", messages: Math.round(taggedMessages * 1.9), chats: Math.round(taggedMessages * 0.9), updated_at });
+  }
+  return rows;
+}
 
 function monthStart(now, back) {
   const sgt = new Date(now.getTime() + SGT_MS);
@@ -110,5 +150,5 @@ export default function chatAgents({ now }) {
       }
     }
   }
-  return { tables: { support_chats: chats, support_chat_messages: messages } };
+  return { tables: { support_chats: chats, support_chat_messages: messages, support_chat_topic_months: topicMonths(now) } };
 }

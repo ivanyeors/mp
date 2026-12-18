@@ -850,7 +850,7 @@ Owner-approved wording that code sends without a **Handoff** (`clarify`, `more_q
 The Appointments weekly availability (`appointments_availability`), read in Singapore time; an Appointments blocked range counts as closed. There is no separate chat schedule.
 
 **Chat topic**:
-One of a fixed list of subjects a **Website chat** customer message can be about (`CHAT_TOPICS` in `lib/support/chat-topics.ts`, ending in `other`). The **Router** gives each customer message it answers one or two, stored on that message (`support_chat_messages.topics`) and counted per month. A message that raised a **Flag** has none: it is counted by its Flag.
+One of a fixed list of subjects a **Website chat** customer message can be about (`CHAT_TOPICS` in `lib/support/chat-topics.ts`, ending in `other`). The **Router** gives each customer message it answers one or two, stored on that message (`support_chat_messages.topics`) and counted per month by the daily job in `support_chat_topic_months` (counts only, kept after the chat is deleted; the current and previous month are recounted, older months never change). A message that raised a **Flag** has none: it is counted by its Flag.
 _Avoid_: "intent" (the Router's one-sentence intent is a different thing and is not counted), "category", bare "topic" (Resend topics and `/guides/{topic}` pages are other things)
 
 **Generic question**:

@@ -52,6 +52,7 @@ import { runSocialInboxMaintenance } from "@/lib/social-inbox/status";
 import { postUnansweredHandoffs, retryHandoffNotices, sweepStaleAiReplies } from "@/lib/support/chat";
 import { postWeeklyAiSample } from "@/lib/support/chat-weekly-sample";
 import { runSupportChatRetention } from "@/lib/support/chat-retention";
+import { runChatTopicMonths } from "@/lib/support/chat-topic-months";
 import { runSizingPhotoMoves } from "@/lib/results/sizing-photo-drive";
 import {
   parsePaymentReminderSettings,
@@ -573,6 +574,16 @@ export async function GET(req: Request) {
     console.error("results-sla: website chat retention failed:", supportChatRetention.error);
   }
 
+  let supportChatTopics: Awaited<ReturnType<typeof runChatTopicMonths>>;
+  try {
+    supportChatTopics = await runChatTopicMonths(admin, now);
+  } catch (e) {
+    supportChatTopics = { error: e instanceof Error ? e.message : "website chat topic figures failed" };
+  }
+  if ("error" in supportChatTopics) {
+    console.error("results-sla: website chat topic figures failed:", supportChatTopics.error);
+  }
+
   let sitemapEntries: Awaited<ReturnType<typeof sitemap>> = [];
   let urlInspections: Awaited<ReturnType<typeof runUrlInspectionsFromEnv>> | { ok: false; error: string };
   try {
@@ -638,6 +649,7 @@ export async function GET(req: Request) {
     chatHandoffsWaiting,
     chatWeeklySample,
     supportChatRetention,
+    supportChatTopics,
     sizingPhotos,
     adConversions,
   });

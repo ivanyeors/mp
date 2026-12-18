@@ -12,8 +12,10 @@ import { FIXED_REPLIES, FLAG_PRIORITY } from "@/lib/support/chat-fixed-replies";
 import { GATE_RULES } from "@/lib/support/chat-gate";
 import { HANDOFF_REASON_LABEL } from "@/lib/support/chat-notices";
 import { ROUTER_MAX_MESSAGES } from "@/lib/support/chat-router";
+import type { TopicMonth } from "@/lib/support/chat-topic-months";
 import { cn } from "@/lib/utils";
 import { LABEL, PANEL, Pill, SectionHead } from "./bits";
+import { AskedAbout } from "./chat-topics";
 import { chatAgentPath, fmtMonth } from "./format";
 
 type Harness = Extract<ChatHarness, { ok: true }>;
@@ -199,12 +201,14 @@ export function WebsiteChat({
   settings,
   month,
   locale,
+  topicMonths = [],
 }: {
   harness: ChatHarness;
   figures: Figures;
   settings: { values: ChatAiSettings; read: boolean };
   month: string;
   locale: Locale;
+  topicMonths?: TopicMonth[] | null;
 }) {
   const path = (id: string) => withLocale(chatAgentPath(id), locale);
   const gate = GATE_RULES.map((r) => ({ id: r.id, title: r.title, description: r.description(settings.values) }));
@@ -249,6 +253,7 @@ export function WebsiteChat({
             </p>
             <List title="Chooses between" items={harness.experts.map((e) => e.name)} />
             {figures ? <p className="text-sm">Flags raised this month: {n(routerFlagsRaised(figures))}</p> : null}
+            <AskedAbout months={topicMonths} month={month} />
             <p className="text-xs text-muted-foreground">Model: {harness.router.model}</p>
           </Step>
         ) : null}

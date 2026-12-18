@@ -136,3 +136,52 @@ describe("the weekly AI sample", () => {
     expect(text.split("\n").filter((l) => /^\d+\. #/.test(l))).toHaveLength(10);
   });
 });
+
+describe("the topics line on the first Monday of a month", () => {
+  const FIRST_MONDAY = new Date("2026-12-07T02:00:00Z");
+  const SECOND_MONDAY = new Date("2026-12-14T02:00:00Z");
+  const topic = (month: string, key: string, messages: number) => ({ month, kind: "topic", key, messages, chats: messages });
+  const seeded = (): FakeDb => ({
+    support_chat_messages: [reply({ created_at: "2026-12-03T04:00:00.000Z" }), reply({ created_at: IN_WEEK })],
+    support_chats: [],
+    support_chat_topic_months: [
+      topic("2026-11-01", "delivery", 31),
+      topic("2026-11-01", "prices", 12),
+      topic("2026-11-01", "sizing_and_fit", 40),
+      topic("2026-11-01", "care", 5),
+      topic("2026-11-01", "booking", 9),
+      topic("2026-11-01", "payment", 2),
+      topic("2026-11-01", "pillow_sprays", 0),
+      topic("2026-12-01", "complaint", 99),
+      { month: "2026-11-01", kind: "flag", key: "health", messages: 77, chats: 77 },
+      { month: "2026-11-01", kind: "total", key: "customer_messages", messages: 500, chats: 200 },
+    ],
+  });
+
+  it("adds last month's five largest topics with their counts on the first Monday", async () => {
+    expect(await run(seeded(), FIRST_MONDAY)).toMatchObject({ posted: true });
+    const text = h.sendGroupMessage.mock.calls[0][0] as string;
+    expect(text).toContain(
+      "Last month customers asked most about: Sizing and fit (40), Delivery (31), Prices (12), Booking (9), Care (5). See the Agents page.",
+    );
+    expect(text).not.toContain("Payment (2)");
+    expect(text).not.toContain("Complaint");
+    expect(text).not.toContain("77");
+  });
+
+  it("has no topics line on the second Monday", async () => {
+    expect(await run(seeded(), SECOND_MONDAY)).toMatchObject({ posted: true });
+    const text = h.sendGroupMessage.mock.calls[0][0] as string;
+    expect(text).not.toContain("asked most about");
+  });
+
+  it("names a retired topic id as retired, and adds no line when last month has no topics", async () => {
+    const db = seeded();
+    db.support_chat_topic_months = [topic("2026-11-01", "pillow_sprays", 3)];
+    await run(db, FIRST_MONDAY);
+    expect(h.sendGroupMessage.mock.calls[0][0]).toContain("pillow_sprays (retired) (3)");
+    db.support_chat_topic_months = [];
+    await run(db, FIRST_MONDAY);
+    expect(h.sendGroupMessage.mock.calls[1][0]).not.toContain("asked most about");
+  });
+});
