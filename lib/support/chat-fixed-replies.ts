@@ -1,9 +1,13 @@
-// ponytail: only the health reply is sent in slice 06; slice 12 moves this to company/chat/flags.md with the other Flags.
-export const FIXED_REPLIES = {
-  health:
-    "I'm an AI assistant, so I can't advise on anything to do with your health. I've asked our team to join. They can help you with size and fit, and for a medical concern your doctor is the right person to ask.",
-} as const;
+export const FLAG_PRIORITY = ["distress", "privacy", "health", "language", "wants_person"] as const;
 
-export type FixedReplyId = keyof typeof FIXED_REPLIES;
+export type FlagId = (typeof FLAG_PRIORITY)[number];
 
-export const fixedReplyExpert = (id: FixedReplyId) => `fixed:${id}`;
+export const FIXED_LINE_IDS = ["clarify", "more_questions"] as const;
+
+export type FixedLineId = (typeof FIXED_LINE_IDS)[number];
+
+export const fixedReplyExpert = (id: FlagId | FixedLineId) => `fixed:${id}`;
+
+export function firstFlag(raised: readonly FlagId[]): FlagId | null {
+  return FLAG_PRIORITY.find((id) => raised.includes(id)) ?? null;
+}

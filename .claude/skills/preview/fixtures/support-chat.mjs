@@ -31,9 +31,12 @@
 //    /support?chat=d38f5261-0000-4000-8000-0000000000a8#contact
 //  - Slice 07, a Handoff whose Telegram notice has not posted for 3 minutes
 //    (the WhatsApp note): /support?chat=e4906372-0000-4000-8000-0000000000a9#contact
+//  - Slice 12, a Flag: the customer mentions pain, the health Fixed reply is
+//    stored (no model) and the chat is handed to the team; shoot with
+//    support-team-open: /support?chat=f5a17483-0000-4000-8000-0000000000aa#contact
 //  - Slice 09, an ended chat the AI answered, for the info card's ended-chat
 //    line (Chat options, About this assistant):
-//    /support?chat=f5a17483-0000-4000-8000-0000000000aa#contact
+//    /support?chat=a6b28594-0000-4000-8000-0000000000ab#contact
 //  - Slice 07, "Talk to the team" shows under the composer of any AI chat, e.g.
 //    the two-replies chat above; --click "Talk to the team" hands it off.
 
@@ -49,7 +52,8 @@ export const AI_HANDOFF_CHAT = "b16d3049-0000-4000-8000-0000000000a6";
 export const ASKED_TEAM_CHAT = "c27e4150-0000-4000-8000-0000000000a7";
 export const NEEDS_ACTION_CHAT = "d38f5261-0000-4000-8000-0000000000a8";
 export const UNPOSTED_NOTICE_CHAT = "e4906372-0000-4000-8000-0000000000a9";
-export const AI_ENDED_CHAT = "f5a17483-0000-4000-8000-0000000000aa";
+export const HEALTH_FLAG_CHAT = "f5a17483-0000-4000-8000-0000000000aa";
+export const AI_ENDED_CHAT = "a6b28594-0000-4000-8000-0000000000ab";
 
 const DAY_MS = 24 * 60 * 60_000;
 const SGT_MS = 8 * 60 * 60_000;
@@ -95,6 +99,10 @@ export default function supportChat({ scenario, now }) {
     handoff_notice_claimed_at: null,
     handoff_reminded_at: null,
     team_replied_at: null,
+    ai_intent: null,
+    ai_router_input_tokens: 0,
+    ai_router_output_tokens: 0,
+    handoff_expert: null,
     ...extra,
   });
   let n = 0;
@@ -110,6 +118,15 @@ export default function supportChat({ scenario, now }) {
     ai_model: sender === "ai" ? "claude-opus-5-5" : null,
     ai_input_tokens: sender === "ai" ? 3400 : null,
     ai_output_tokens: sender === "ai" ? 90 : null,
+    topics: null,
+    generic_question: null,
+  });
+  const fixedReply = (chat_id, flag, body, minutesAgo) => ({
+    ...message(chat_id, "ai", body, minutesAgo),
+    ai_expert: `fixed:${flag}`,
+    ai_model: null,
+    ai_input_tokens: null,
+    ai_output_tokens: null,
   });
   const week = availability(scenario, now);
 
@@ -151,6 +168,16 @@ export default function supportChat({ scenario, now }) {
         chat(UNPOSTED_NOTICE_CHAT, "Jamie", "My pillow arrived damaged.", 5, 3, "team", {
           handoff_reason: "needs_action",
           handed_off_at: ago(3),
+        }),
+        chat(HEALTH_FLAG_CHAT, "Jamie", "My neck hurts every morning, which pillow fixes that?", 7, 1, "team", {
+          handoff_reason: "health_question",
+          handed_off_at: ago(1),
+          handoff_detail: "flag",
+          ai_intent: "Asks which pillow helps with neck pain every morning.",
+          ai_router_input_tokens: 1900,
+          ai_router_output_tokens: 70,
+          handoff_telegram_message_id: 7003,
+          handoff_posted_at: ago(1),
         }),
         chat(AI_ENDED_CHAT, "Jamie", "Do you deliver on weekends?", 90, 80, "ai", { status: "ended", ended_at: ago(78) }),
       ],
@@ -199,6 +226,15 @@ export default function supportChat({ scenario, now }) {
         message(ASKED_TEAM_CHAT, "customer", "Can I speak to someone about a fitting?", 2.1),
         message(NEEDS_ACTION_CHAT, "customer", "Please change my delivery address for order #MP-1042.", 4),
         message(UNPOSTED_NOTICE_CHAT, "customer", "My pillow arrived damaged.", 3),
+        { ...message(HEALTH_FLAG_CHAT, "customer", "Hi! Do you deliver to Jurong?", 7), topics: ["delivery"] },
+        message(HEALTH_FLAG_CHAT, "ai", "Yes, we deliver across Singapore, Jurong included.", 6.9),
+        message(HEALTH_FLAG_CHAT, "customer", "My neck hurts every morning, which pillow fixes that?", 1.1),
+        fixedReply(
+          HEALTH_FLAG_CHAT,
+          "health",
+          "I'm an AI assistant, so I can't advise on anything to do with your health. I've asked our team to join. They can help you with size and fit, and for a medical concern your doctor is the right person to ask.",
+          1,
+        ),
         message(AI_ENDED_CHAT, "customer", "Do you deliver on weekends?", 90),
         message(AI_ENDED_CHAT, "ai", "Deliveries go out on working days, Monday to Friday.", 80),
       ],

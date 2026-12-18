@@ -79,17 +79,21 @@ export const HANDOFF_REASON_LABEL: Record<HandoffReason, string> = {
   other: "other",
 };
 
-function handoffHeader(reason: HandoffReason): string {
+export function handoffHeader(reason: HandoffReason): string {
   if (reason === "privacy_request") return "🔒 PRIVACY REQUEST";
   if (reason === "distress") return "🚨 URGENT";
   return "🙋 NEEDS A PERSON";
 }
 
-export function renderHandoffNotice(chat: ChatNoticeSubject, handoff: { reason: HandoffReason; summary: string | null }): string {
+export function renderHandoffNotice(
+  chat: ChatNoticeSubject,
+  handoff: { reason: HandoffReason; summary: string | null; intent?: string | null },
+): string {
   return [
     `${handoffHeader(handoff.reason)} · #${chatRef(chat.id)}`,
     `${chat.name?.trim() || "Visitor"} · ${chat.email}`,
     `Why: ${HANDOFF_REASON_LABEL[handoff.reason]}`,
+    ...(handoff.intent ? [`Asked about (written by the AI): ${handoff.intent}`] : []),
     ...(handoff.summary ? [`AI summary, unverified: ${handoff.summary}`] : []),
     "↩️ Reply to this message to answer them on the website.",
   ].join("\n");

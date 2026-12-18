@@ -15,6 +15,7 @@ const input = (patch: Partial<Parameters<typeof chatHandlerAtStart>[1]> = {}) =>
   email: "someone@example.com",
   claudeConfigured: true,
   recentTeamChat: false,
+  harness: "ok" as const,
   ...patch,
 });
 
@@ -27,6 +28,9 @@ describe("chatHandlerAtStart", () => {
     ["share 100", on({ sharePercent: 100 }), input(), "ai"],
     ["share 0 without a test email", on(), input(), "team"],
     ["a recent team chat, even for a test email at share 100", on({ sharePercent: 100 }), input({ email: "tester@example.com", recentTeamChat: true }), "team"],
+    ["a broken company/chat, even for a test email at share 100", on({ sharePercent: 100 }), input({ email: "tester@example.com", harness: "broken" }), "team"],
+    ["an unapproved Fixed reply, for a test email", on({ sharePercent: 100 }), input({ email: "tester@example.com", harness: "unapproved" }), "ai"],
+    ["an unapproved Fixed reply, at share 100 without a test email", on({ sharePercent: 100 }), input({ harness: "unapproved" }), "team"],
   ] as const)("%s", (_label, settings, args, want) => {
     expect(chatHandlerAtStart(settings, args)).toBe(want);
   });

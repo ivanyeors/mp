@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { EmailTransport, OutgoingEmail } from "@/lib/email/types";
 import { fakeSupabaseAdmin, type FakeDb } from "@/lib/supabase/__tests__/fake-admin";
 import { fakeClaude, type FakeAnswer } from "@/lib/ai/__tests__/fake-claude";
+import { isRouterRequest, routeAnswer, routed } from "./fake-route";
 import { CHAT_AI_DEFAULTS, chatAiSettingsToRows, type ChatAiSettings } from "@/lib/ai/chat-settings";
 import type { SupportChatRow } from "@/lib/support/chat";
 import type { TeamNow } from "@/lib/support/team-hours";
@@ -68,6 +69,15 @@ function insertAiReply(args: Row) {
   return id;
 }
 
+function recordChatRoute(args: Row) {
+  const chat = h.db.support_chats.find((c) => c.id === args.p_chat_id);
+  if (!chat) return null;
+  chat.ai_router_input_tokens = Number(chat.ai_router_input_tokens ?? 0) + Number(args.p_in ?? 0);
+  chat.ai_router_output_tokens = Number(chat.ai_router_output_tokens ?? 0) + Number(args.p_out ?? 0);
+  if (args.p_intent && chat.handler === "ai" && chat.status === "open" && chat.ai_pending_message_id === args.p_answers) chat.ai_intent = args.p_intent;
+  return null;
+}
+
 vi.mock("@/lib/supabase/server", () => ({
   supabaseAdmin: () => {
     const admin = fakeSupabaseAdmin(h.db);
@@ -89,6 +99,7 @@ vi.mock("@/lib/supabase/server", () => ({
       },
       rpc: async (fn: string, args: Row) => {
         h.tables.push(`rpc:${fn}`);
+        if (fn === "record_chat_route") return { data: recordChatRoute(args), error: null };
         if (fn !== "insert_ai_reply") return { data: null, error: { message: `no rpc ${fn}` } };
         return { data: insertAiReply(args), error: null };
       },
@@ -124,7 +135,10 @@ vi.mock("@/lib/support/chat-knowledge", async (importOriginal) => ({
 const { setEmailTransport } = await import("@/lib/email");
 const chat = await import("@/lib/support/chat");
 const { replyToCustomer, transcriptMessages, AI_DAY_BUCKET } = await import("@/lib/support/chat-ai");
-const { FIXED_REPLIES } = await import("@/lib/support/chat-fixed-replies");
+const { readChatHarness } = await import("@/lib/support/chat-experts");
+const harness = readChatHarness();
+if (!harness.ok) throw new Error(harness.problems.join("; "));
+const FIXED_REPLIES = { health: harness.flags.health.reply };
 const { handoffNoteIndex } = await import("@/components/support/support-chat-parts");
 const { handleChatReplyUpdate } = await import("@/lib/support/chat-telegram");
 const { MP_CONFIG_TELEGRAM_CHAT_ID } = await import("@/lib/telegram/notify");
@@ -186,7 +200,7 @@ async function aiChat(body = "Which size fits me?") {
 }
 
 const reply = (id: string, messageId: string, answers: FakeAnswer[], extra: { now?: () => Date; deadlineMs?: number } = {}) => {
-  const fake = fakeClaude(answers);
+  const fake = fakeClaude(routed(answers));
   return { fake, run: replyToCustomer(id, messageId, { client: fake.client, now: () => T0, ...extra }) };
 };
 
@@ -234,9 +248,9 @@ describe("a reply", () => {
 
   it("sums cached tokens into the input count", async () => {
     const { c, messageId } = await aiChat();
-    const fake = fakeClaude([
-      { text: "Yes.", usage: { input_tokens: 10, cache_read_input_tokens: 3000, cache_creation_input_tokens: 5, output_tokens: 4 } },
-    ]);
+    const fake = fakeClaude(
+      routed([{ text: "Yes.", usage: { input_tokens: 10, cache_read_input_tokens: 3000, cache_creation_input_tokens: 5, output_tokens: 4 } }]),
+    );
     await replyToCustomer(c.id, messageId, { client: fake.client, now: () => T0 });
     expect(aiRows(c.id)[0]).toMatchObject({ ai_input_tokens: 3015, ai_output_tokens: 4 });
   });
@@ -290,8 +304,8 @@ describe("failure is a Handoff", () => {
     const { c, messageId } = await aiChat();
     const { fake, run } = reply(c.id, messageId, [{ text: "", hang: true }], { deadlineMs: 20 });
     await run;
-    expect(fake.options[0]).toMatchObject({ timeout: 20_000, maxRetries: 1 });
-    expect(fake.options[0]?.signal?.aborted).toBe(true);
+    expect(fake.options[1]).toMatchObject({ timeout: 20_000, maxRetries: 1 });
+    expect(fake.options[1]?.signal?.aborted).toBe(true);
   });
 
   it("a database error mid-job still hands off failed", async () => {
@@ -342,8 +356,8 @@ describe("the request", () => {
     const second = reply(two.c.id, two.messageId, [{ text: "Yes." }], { now: () => new Date(T0.getTime() + 60_000) });
     await second.run;
 
-    const a = first.fake.calls[0];
-    const b = second.fake.calls[0];
+    const a = first.fake.calls[1];
+    const b = second.fake.calls[1];
     expect(a.messages.at(-1)).toEqual({ role: "system", content: "Now: Thursday, 17 December 2026 at 14:05, Singapore time. Team: open." });
     expect(b.messages.at(-1)?.content).toContain("14:06");
     expect(JSON.stringify(a.system)).toBe(JSON.stringify(b.system));
@@ -355,7 +369,7 @@ describe("the request", () => {
     const { c, messageId } = await aiChat();
     const { fake, run } = reply(c.id, messageId, [{ text: "Yes." }]);
     await run;
-    expect(fake.calls[0].messages.at(-1)?.content).toMatch(/Team: closed, back tomorrow at 10am\.$/);
+    expect(fake.calls[1].messages.at(-1)?.content).toMatch(/Team: closed, back tomorrow at 10am\.$/);
   });
 
   it("carries the Chat knowledge in one cached system block, offers only the strict hand_off tool and reads no personal table", async () => {
@@ -364,7 +378,7 @@ describe("the request", () => {
     h.tables = [];
     const { fake, run } = reply(c.id, h.db.support_chat_messages.at(-1)!.id as string, [{ text: "Yes." }]);
     await run;
-    const params = fake.calls[0];
+    const params = fake.calls[1];
     expect(params).toMatchObject({ model: "claude-opus-5-5", max_tokens: 2000, output_config: { effort: "low" }, fallbacks: "default" });
     expect((params as unknown as { betas: string[] }).betas).toEqual(["server-side-fallback-2026-07-01"]);
     const system = params.system as { type: string; text: string; cache_control?: unknown }[];
@@ -378,7 +392,7 @@ describe("the request", () => {
     expect(JSON.stringify(params.tools)).not.toMatch(/maxLength|minLength/);
     expect(params.messages.slice(0, -1)).toEqual([{ role: "user", content: "Which size fits me?\n\nAnd for a back sleeper?" }]);
     expect(JSON.stringify(params.messages)).not.toMatch(/staff|jane@example\.com/i);
-    expect(new Set(h.tables)).toEqual(new Set(["support_chats", "support_chat_messages", "site_settings", "support_chat_ai_testers", "rpc:insert_ai_reply"]));
+    expect(new Set(h.tables)).toEqual(new Set(["support_chats", "support_chat_messages", "site_settings", "support_chat_ai_testers", "rpc:record_chat_route", "rpc:insert_ai_reply"]));
   });
 
   it("turns the transcript into alternating turns that start with the customer, and refuses a Team reply", () => {
@@ -453,6 +467,9 @@ function gatedClient(failing: number[] = [], texts: Record<number, string> = {})
     beta: {
       messages: {
         create: async (params: MessageCreateParamsBase) => {
+          if (isRouterRequest(params)) {
+            return { model: "claude-opus-5-5", stop_reason: "end_turn", usage: { input_tokens: 1, output_tokens: 1 }, content: [{ type: "text", text: routeAnswer().text }] };
+          }
           calls.push(params);
           const n = calls.length;
           await new Promise<void>((resolve) => gates.push(resolve));
@@ -664,7 +681,7 @@ describe("the health Handoff time", () => {
     vi.setSystemTime(T0);
     try {
       const { c, messageId } = await aiChat();
-      const fake = fakeClaude([{ text: "Mpillow Premium relieves neck pain for most people." }]);
+      const fake = fakeClaude(routed([{ text: "Mpillow Premium relieves neck pain for most people." }]));
       const slow = {
         beta: {
           messages: {

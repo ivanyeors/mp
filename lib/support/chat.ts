@@ -18,6 +18,7 @@ import {
 import type { TeamNow } from "./team-hours";
 import { teamNow } from "./team-now";
 import { RECENT_TEAM_CHAT_DAYS, chatHandlerAtStart } from "./chat-ai-rollout";
+import { harnessState, readChatHarness } from "./chat-experts";
 import { maskSensitive } from "./mask";
 
 export const CHAT_MESSAGE_MAX_CHARS = 2000;
@@ -61,6 +62,7 @@ export type SupportChatRow = {
   handoff_notice_claimed_at: string | null;
   handoff_reminded_at: string | null;
   team_replied_at: string | null;
+  ai_intent: string | null;
 };
 
 export const HANDOFF_REASONS = [
@@ -83,7 +85,7 @@ export const HANDOFF_REASONS = [
 export type HandoffReason = (typeof HANDOFF_REASONS)[number];
 
 const CHAT_COLUMNS =
-  "id,token_hash,customer_id,auth_user_id,name,email,status,preview,telegram_root_message_id,created_at,last_message_at,last_seen_at,left_at,ended_at,transcript_emailed_at,transcript_message_count,handler,ai_pending_message_id,ai_pending_at,handoff_reason,handed_off_at,handoff_summary,handoff_telegram_message_id,handoff_posted_at,handoff_notice_claimed_at,handoff_reminded_at,team_replied_at";
+  "id,token_hash,customer_id,auth_user_id,name,email,status,preview,telegram_root_message_id,created_at,last_message_at,last_seen_at,left_at,ended_at,transcript_emailed_at,transcript_message_count,handler,ai_pending_message_id,ai_pending_at,handoff_reason,handed_off_at,handoff_summary,handoff_telegram_message_id,handoff_posted_at,handoff_notice_claimed_at,handoff_reminded_at,team_replied_at,ai_intent";
 const MESSAGE_COLUMNS = "id,chat_id,sender,body,staff_name,telegram_message_id,created_at";
 
 export type ChatSender = "customer" | "staff" | "ai";
@@ -319,7 +321,13 @@ async function handlerAtStart(chatId: string, email: string, now: string): Promi
       claudeConfigured(),
       likeCannotMatchOwnRow || hadRecentTeamChat(email, now),
     ]);
-    return chatHandlerAtStart(read.settings, { chatId, email, claudeConfigured: configured, recentTeamChat });
+    return chatHandlerAtStart(read.settings, {
+      chatId,
+      email,
+      claudeConfigured: configured,
+      recentTeamChat,
+      harness: harnessState(readChatHarness()),
+    });
   } catch (e) {
     console.error("[support/chat] deciding the handler failed:", e instanceof Error ? e.message : e);
     return "team";
@@ -371,6 +379,7 @@ export async function startChat(
       handoff_notice_claimed_at: null,
       handoff_reminded_at: null,
       team_replied_at: null,
+      ai_intent: null,
     })
     .select(CHAT_COLUMNS)
     .single();
@@ -519,7 +528,7 @@ export async function postHandoffNotice(chatId: string, opts: { tries?: number }
     const reason = claimed?.chat.handoff_reason;
     if (!claimed || !reason) return "not_owed";
     const { chat, claimedAt } = claimed;
-    const text = renderHandoffNotice(chat, { reason, summary: chat.handoff_summary });
+    const text = renderHandoffNotice(chat, { reason, summary: chat.handoff_summary, intent: chat.ai_intent ?? null });
     let sent: number | null = null;
     for (let i = 0; i < (opts.tries ?? 1) && sent === null; i++) {
       sent = await replyInGroup(text, chat.telegram_root_message_id ?? undefined).catch(() => null);

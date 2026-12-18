@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { EmailTransport, OutgoingEmail } from "@/lib/email/types";
 import { fakeSupabaseAdmin, type FakeDb } from "@/lib/supabase/__tests__/fake-admin";
 import { fakeClaude, type FakeAnswer } from "@/lib/ai/__tests__/fake-claude";
+import { isRouterRequest, routed } from "./fake-route";
 import { CHAT_AI_DEFAULTS, chatAiSettingsToRows } from "@/lib/ai/chat-settings";
 import type { HandoffReason, SupportChatRow } from "@/lib/support/chat";
 import type { TeamNow } from "@/lib/support/team-hours";
@@ -73,6 +74,7 @@ vi.mock("@/lib/supabase/server", () => ({
         return q;
       },
       rpc: async (fn: string, args: Row) => {
+        if (fn === "record_chat_route") return { data: null, error: null };
         if (fn !== "insert_ai_reply") return { data: null, error: { message: `no rpc ${fn}` } };
         const data = insertAiReply(args);
         await h.afterInsertAiReply?.();
@@ -189,7 +191,7 @@ async function teamChat(now = T0) {
 }
 
 const reply = (id: string, messageId: string, answers: FakeAnswer[]) => {
-  const fake = fakeClaude(answers);
+  const fake = fakeClaude(routed(answers));
   return { fake, run: replyToCustomer(id, messageId, { client: fake.client, now: () => T0 }) };
 };
 
@@ -254,15 +256,15 @@ describe("one Handoff, one notice", () => {
 
   it("the button and the AI at once: one notice, the first reason", async () => {
     const { c, messageId } = await aiChat();
-    const fake = fakeClaude([{ text: "", toolUses: [handOff({ reason: "needs_action", summary: "Wants to change a fitting." })] }]);
+    const fake = fakeClaude(routed([{ text: "", toolUses: [handOff({ reason: "needs_action", summary: "Wants to change a fitting." })] }]));
     const create = fake.client.beta.messages.create.bind(fake.client.beta.messages);
     const pressedWhileTheModelRuns = vi.fn(async (...args: Parameters<typeof create>) => {
-      await chat.handOffChat(c.id, "customer_asked", { now: T0 });
+      if (!isRouterRequest(args[0])) await chat.handOffChat(c.id, "customer_asked", { now: T0 });
       return create(...args);
     });
     Object.assign(fake.client.beta.messages, { create: pressedWhileTheModelRuns });
     await expect(replyToCustomer(c.id, messageId, { client: fake.client, now: () => T0 })).resolves.toEqual({ kind: "discarded" });
-    expect(pressedWhileTheModelRuns).toHaveBeenCalledTimes(1);
+    expect(pressedWhileTheModelRuns).toHaveBeenCalledTimes(2);
     expect(row(c.id).handoff_reason).toBe("customer_asked");
     expect(notices()).toHaveLength(1);
     expect(notices()[0]).toContain("Why: asked for a person");
@@ -307,7 +309,7 @@ describe("the AI's hand_off tool", () => {
       { text: "The team can move it for you; they'll reply here.", toolUses: [handOff({ reason: "needs_action", summary: "Wants to move her fitting." })] },
     ]);
     await expect(run).resolves.toEqual({ kind: "handed_off", reason: "needs_action", detail: null });
-    expect(fake.calls).toHaveLength(1);
+    expect(fake.calls).toHaveLength(2);
     expect(aiRows(c.id).map((m) => m.body)).toEqual(["The team can move it for you; they'll reply here."]);
     expect(row(c.id)).toMatchObject({ handler: "team", handoff_reason: "needs_action", handoff_summary: "Wants to move her fitting." });
     expect(notices()).toHaveLength(1);

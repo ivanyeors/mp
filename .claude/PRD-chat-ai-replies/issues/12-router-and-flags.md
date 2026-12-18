@@ -143,6 +143,11 @@ the database does not check the value). The schema's enum, the Router's instruct
    `company/chat/experts/general.md`), which answers the first part. Until slice 16, a second
    part is not answered: the reply ends with the `more_questions` line, added by code. `more`
    adds the same line.
+   As built: with one Expert a valid route has one part, so the line comes only from `more`, and
+   the Expert is told to answer the first two things and nothing after them; told to answer only
+   the first, the approved line ("That's your first two questions…") would be false until slice 13.
+   The general prompt stays in `lib/support/chat-ai.ts` (slice 08 edits it in parallel); slice 13
+   moves it into `company/chat/experts/general.md`.
 5. Store `intent` in `support_chats.ai_intent text null` (this slice's migration), replaced on
    each message; the Handoff notice (slice 07) shows it as "Asked about: …", marked as written by
    the AI. `ai_intent` is never counted: it holds only the latest message's intent. Counting reads
