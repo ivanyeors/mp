@@ -270,6 +270,13 @@ describe("POST /api/results/[id]/customer — create", () => {
 describe("POST /api/results/[id]/customer — whose pillow it is", () => {
   const sleepersOf = (customerId: string) => (h.db.customer_sleepers ?? []).filter((x) => x.customer_id === customerId);
 
+  it("no answer, as for an account with only its holder, leaves the Result's answers as they were", async () => {
+    seed({ data: { name: "Mei Ling", gender: "female" } });
+    expect((await post({ mode: "link", customerId: BOUGHT, marketingEmail: false })).status).toBe(200);
+    expect(result().data).toEqual({ name: "Mei Ling", gender: "female" });
+    expect(sleepersOf(BOUGHT).map((s) => s.name)).toEqual(["Ana"]);
+  });
+
   it("the account holder's own: pillowFor self, keeping every other answer", async () => {
     seed({ data: { name: "Jorge", gender: "male", sleeperId: "stale" } });
     expect((await post({ mode: "link", customerId: BOUGHT, marketingEmail: false, pillowFor: "self" })).status).toBe(200);
