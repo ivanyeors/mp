@@ -122,6 +122,9 @@ No customer text, chat reference or Generic question appears anywhere in this sl
 - **The Topics section** is on the Router detail page below the instructions and By month
   panel, two months side by side from `xl`. The Flag rows are titled "Flags: Fixed reply sent",
   since the count includes the health reply the Checker sends, as on the Flags card.
+- **Order in the daily job** (review fix): `runChatTopicMonths` runs before `postWeeklyAiSample`,
+  so on a first Monday that is the 1st the line includes what was tagged since the previous day's
+  run. `support-chat-topics.test.ts` asserts the order (it failed on the first order).
 - **Weekly sample**: the line sits after the Expert lines. It is added on a Singapore Monday whose
   date is 1 to 7. If the week before that Monday had no AI reply, mark or Handoff, nothing is
   posted (as before), so neither is the line. A failed read leaves the line out and logs.

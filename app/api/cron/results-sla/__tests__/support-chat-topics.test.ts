@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const h = vi.hoisted(() => ({
   retention: vi.fn(),
   topics: vi.fn(),
+  weeklySample: vi.fn(),
   socialInbox: vi.fn(),
   urlInspections: vi.fn(),
 }));
@@ -25,6 +26,7 @@ vi.mock("@/lib/seo-metrics/inspect-urls", () => ({ runUrlInspectionsFromEnv: h.u
 vi.mock("@/app/sitemap", () => ({ default: async () => [] }));
 vi.mock("@/lib/support/chat-retention", () => ({ runSupportChatRetention: h.retention }));
 vi.mock("@/lib/support/chat-topic-months", () => ({ runChatTopicMonths: h.topics }));
+vi.mock("@/lib/support/chat-weekly-sample", () => ({ postWeeklyAiSample: h.weeklySample }));
 
 const { GET } = await import("@/app/api/cron/results-sla/route");
 
@@ -39,6 +41,7 @@ beforeEach(() => {
   h.retention.mockResolvedValue({ deleted: 0 });
   h.socialInbox.mockResolvedValue({ sweep: { carded: 0 }, tiktok: "not_connected" });
   h.urlInspections.mockResolvedValue({ ok: true, skipped: "test" });
+  h.weeklySample.mockResolvedValue({ posted: false, why: "not_monday" });
 });
 
 describe("the daily job writes the monthly Chat topic and Flag figures", () => {
@@ -60,6 +63,15 @@ describe("the daily job writes the monthly Chat topic and Flag figures", () => {
     expect(status).toBe(200);
     expect(body.supportChatTopics).toEqual({ error: "Could not read the chat messages of 2026-12: connection reset" });
     expect(h.urlInspections).toHaveBeenCalledOnce();
+  });
+
+  it("writes the figures before the weekly sample reads last month's topics, in the same run", async () => {
+    const order: string[] = [];
+    h.topics.mockImplementation(async () => (order.push("topics"), { months: 2 }));
+    h.weeklySample.mockImplementation(async () => (order.push("weeklySample"), { posted: true, references: 0 }));
+    const { status } = await tick();
+    expect(status).toBe(200);
+    expect(order).toEqual(["topics", "weeklySample"]);
   });
 
   it("survives the runner throwing", async () => {

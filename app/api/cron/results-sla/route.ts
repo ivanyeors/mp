@@ -557,6 +557,16 @@ export async function GET(req: Request) {
     chatHandoffsWaiting = { ok: false, error: e instanceof Error ? e.message : "chat Handoff list failed" };
   }
 
+  let supportChatTopics: Awaited<ReturnType<typeof runChatTopicMonths>>;
+  try {
+    supportChatTopics = await runChatTopicMonths(admin, now);
+  } catch (e) {
+    supportChatTopics = { error: e instanceof Error ? e.message : "website chat topic figures failed" };
+  }
+  if ("error" in supportChatTopics) {
+    console.error("results-sla: website chat topic figures failed:", supportChatTopics.error);
+  }
+
   let chatWeeklySample: Awaited<ReturnType<typeof postWeeklyAiSample>> | { ok: false; error: string };
   try {
     chatWeeklySample = await postWeeklyAiSample(now);
@@ -572,16 +582,6 @@ export async function GET(req: Request) {
   }
   if ("error" in supportChatRetention) {
     console.error("results-sla: website chat retention failed:", supportChatRetention.error);
-  }
-
-  let supportChatTopics: Awaited<ReturnType<typeof runChatTopicMonths>>;
-  try {
-    supportChatTopics = await runChatTopicMonths(admin, now);
-  } catch (e) {
-    supportChatTopics = { error: e instanceof Error ? e.message : "website chat topic figures failed" };
-  }
-  if ("error" in supportChatTopics) {
-    console.error("results-sla: website chat topic figures failed:", supportChatTopics.error);
   }
 
   let sitemapEntries: Awaited<ReturnType<typeof sitemap>> = [];
