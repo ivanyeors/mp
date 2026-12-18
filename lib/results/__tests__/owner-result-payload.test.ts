@@ -74,6 +74,15 @@ describe("toOwnerResultPayload", () => {
     },
   );
 
+  it("drops the mark of an email a Staff link gave, keeping the answers (owner, 2026-12-18)", () => {
+    const linked = {
+      ...full,
+      response: { ...full.response, data: { ...(full.response.data as Record<string, unknown>), linkedEmail: "grace@example.test" } },
+    } as unknown as MpConfigResponseDetailPayload;
+    expect(toOwnerResultPayload(linked).response.data).toEqual(full.response.data);
+    expect(JSON.stringify(toOwnerResultPayload(linked))).not.toContain("grace@example.test");
+  });
+
   it("excludes a field nobody has thought of yet", () => {
     const withNewColumn = {
       ...full,

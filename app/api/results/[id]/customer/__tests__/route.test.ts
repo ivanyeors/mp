@@ -5,6 +5,7 @@ const h = vi.hoisted(() => ({
   db: {} as AftercareFakeDb,
   failingUpdates: new Set<number>(),
   updates: 0,
+  patches: [] as Record<string, unknown>[],
   ctx: null as null | { userId: string; email: string; permissions: Set<string> },
   audit: vi.fn(),
 }));
@@ -33,6 +34,7 @@ vi.mock("@/lib/supabase/server", async () => {
           const update = q.update;
           q.update = (patch: Record<string, unknown>) => {
             h.updates += 1;
+            h.patches.push(patch);
             return h.failingUpdates.has(h.updates) ? (failing as typeof q) : update(patch);
           };
           return q;
@@ -104,6 +106,7 @@ beforeEach(() => {
   h.audit.mockReset();
   h.failingUpdates = new Set();
   h.updates = 0;
+  h.patches = [];
   h.ctx = {
     userId: "u-1",
     email: "staff@x.test",
@@ -221,6 +224,33 @@ describe("POST /api/results/[id]/customer — link to an existing Customer", () 
   });
 });
 
+describe("POST /api/results/[id]/customer — the link marks the email it gave (owner, 2026-12-18)", () => {
+  it("marks the account's email in the same write that puts it on the Result", async () => {
+    seed({ customer_email: "mum@x.test", data: { name: "Mum" } });
+    expect((await post({ mode: "link", customerId: BOUGHT, marketingEmail: false })).status).toBe(200);
+    expect(result()).toMatchObject({ customer_id: BOUGHT, customer_email: "jorge@x.test", data: { name: "Mum", linkedEmail: "jorge@x.test" } });
+    expect(h.patches).toEqual([
+      { customer_id: BOUGHT, customer_email: "jorge@x.test", data: { name: "Mum", linkedEmail: "jorge@x.test" } },
+    ]);
+  });
+
+  it("marks nothing when the Result already carried that email", async () => {
+    seed({ customer_id: null, customer_email: " Jorge@x.test ", data: { name: "Jorge" } });
+    expect((await post({ mode: "link", customerId: BOUGHT, marketingEmail: false })).status).toBe(200);
+    expect(result().data).toEqual({ name: "Jorge" });
+
+    seed({ customer_id: BOUGHT, customer_email: "jorge@x.test", data: { name: "Jorge", pillowFor: "self", pillowForBy: "staff" } });
+    expect((await post({ mode: "link", customerId: BOUGHT, marketingEmail: false })).status).toBe(200);
+    expect(result().data).toEqual({ name: "Jorge", pillowFor: "self", pillowForBy: "staff" });
+  });
+
+  it("marks nothing on a Result whose email it may not re-point", async () => {
+    seed({ status: "held", source: "online_purchase", payment_intent_id: "pi_1", customer_email: "jorge@x.test", data: { name: "Jorge" } });
+    expect((await post({ mode: "link", customerId: BOUGHT, marketingEmail: false })).status).toBe(200);
+    expect(result().data).toEqual({ name: "Jorge" });
+  });
+});
+
 describe("POST /api/results/[id]/customer — create", () => {
   it("creates a Lead with the Result's name, the email and the mobile", async () => {
     const res = await post({ mode: "create", email: " New@X.test ", phone: "91234567", marketingEmail: true });
@@ -307,18 +337,18 @@ describe("POST /api/results/[id]/customer — whose pillow it is", () => {
   it("no answer, as for an account with only its holder, leaves the Result's answers as they were", async () => {
     seed({ data: { name: "Mei Ling", gender: "female" } });
     expect((await post({ mode: "link", customerId: BOUGHT, marketingEmail: false })).status).toBe(200);
-    expect(result().data).toEqual({ name: "Mei Ling", gender: "female" });
+    expect(result().data).toEqual({ name: "Mei Ling", gender: "female", linkedEmail: "jorge@x.test" });
     expect(sleepersOf(BOUGHT).map((s) => s.name)).toEqual(["Ana"]);
   });
 
   it("moving the Result to another account drops the answer given for the old one, so it is the new holder's", async () => {
     seed({ customer_id: LEFT, customer_email: "left@x.test", data: { name: "Mei", pillowFor: "other", sleeperId: STRANGER } });
     expect((await post({ mode: "link", customerId: BOUGHT, marketingEmail: false })).status).toBe(200);
-    expect(result().data).toEqual({ name: "Mei" });
+    expect(result().data).toEqual({ name: "Mei", linkedEmail: "jorge@x.test" });
 
     seed({ customer_id: null, data: { name: "Mei", pillowFor: "self", pillowForBy: "staff" } });
     expect((await post({ mode: "link", customerId: BOUGHT, marketingEmail: false })).status).toBe(200);
-    expect(result().data).toEqual({ name: "Mei" });
+    expect(result().data).toEqual({ name: "Mei", linkedEmail: "jorge@x.test" });
   });
 
   it("a Draft already theirs by email, with no Customer stamped on it, keeps its answer", async () => {
@@ -361,14 +391,21 @@ describe("POST /api/results/[id]/customer — whose pillow it is", () => {
   it("the account holder's own: pillowFor self, keeping every other answer", async () => {
     seed({ data: { name: "Jorge", gender: "male", sleeperId: "stale" } });
     expect((await post({ mode: "link", customerId: BOUGHT, marketingEmail: false, pillowFor: "self" })).status).toBe(200);
-    expect(result().data).toEqual({ name: "Jorge", gender: "male", pillowFor: "self", pillowForBy: "staff" });
+    expect(result().data).toEqual({ name: "Jorge", gender: "male", pillowFor: "self", pillowForBy: "staff", linkedEmail: "jorge@x.test" });
   });
 
   it("a name already on the account: its id is written into the Result", async () => {
     seed({ data: { name: "Ana", gender: "female" } });
     const res = await post({ mode: "link", customerId: BOUGHT, marketingEmail: false, pillowFor: { sleeperId: ANA } });
     expect(res.status).toBe(200);
-    expect(result().data).toEqual({ name: "Ana", gender: "female", pillowFor: "other", sleeperId: ANA, pillowForBy: "staff" });
+    expect(result().data).toEqual({
+      name: "Ana",
+      gender: "female",
+      pillowFor: "other",
+      sleeperId: ANA,
+      pillowForBy: "staff",
+      linkedEmail: "jorge@x.test",
+    });
     expect(sleepersOf(BOUGHT)).toHaveLength(1);
   });
 
@@ -450,7 +487,7 @@ describe("POST /api/results/[id]/customer — a Paired build is linked as one", 
     expect(await res.json()).toMatchObject({ customerId: BOUGHT, email: "jorge@x.test", resultIds: [ANCHOR, COMPANION] });
     for (const id of [ANCHOR, COMPANION]) {
       expect(rowOf(id)).toMatchObject({ customer_id: BOUGHT, customer_email: "jorge@x.test" });
-      expect(rowOf(id).data).toMatchObject({ pillowFor: "other", sleeperId: ANA, pillowForBy: "staff" });
+      expect(rowOf(id).data).toMatchObject({ pillowFor: "other", sleeperId: ANA, pillowForBy: "staff", linkedEmail: "jorge@x.test" });
     }
     expect(h.audit.mock.calls.map(([a]) => a.entityId)).toEqual([ANCHOR, COMPANION]);
   });
@@ -539,7 +576,8 @@ describe("POST /api/results/[id]/customer — a build the put-back could not und
     const res = await post({ mode: "link", customerId: BOUGHT, marketingEmail: false, pillowFor: { newName: "Mei" } }, ANCHOR);
     expect(res.status).toBe(500);
     expect(await res.json()).toEqual({ error: "database down" });
-    expect(rowOf(ANCHOR)).toMatchObject({ customer_id: null, customer_email: "guest@x.test", data: { name: "Ada" } });
+    expect(rowOf(ANCHOR)).toMatchObject({ customer_id: null, customer_email: "guest@x.test" });
+    expect(rowOf(ANCHOR).data).toEqual({ name: "Ada" });
     expect(h.db.customer_sleepers!.map((x) => x.name)).not.toContain("Mei");
     expect(h.audit.mock.calls.map(([a]) => a.action)).toEqual(["customer_sleeper.create", "customer_sleeper.remove"]);
   });

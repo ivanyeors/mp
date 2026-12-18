@@ -1,11 +1,13 @@
 // PRD-customer-account-view, the Continue link after a Staff link (owner,
 // 2026-12-18, "Option A"). Staff linked Lily Ong's Dropped Draft to her
 // daughter Grace Ong's account, for Grace's Sleeper Mum, so the Draft now
-// carries Grace's email. Lily opens her own Continue link: the email box starts
-// empty, so Grace's email is never shown to her. Hannah Koh's Draft was never
-// linked, and her Continue link still fills in her own email.
+// carries Grace's email and the link's `linkedEmail` marker. Lily opens her own
+// Continue link or status page: the email box starts empty and the status page
+// names no email, so Grace's email is never shown to her. Hannah Koh's Draft
+// was never linked, and her Continue link still fills in her own email.
 //
 //   preview shoot --signed-out "/mp-config?draft=00000000-0000-4000-80c1-000000000001&token=00000000-0000-4000-80c1-0000000000a1"
+//   preview shoot --signed-out "/results/00000000-0000-4000-80c1-000000000001?token=00000000-0000-4000-80c1-0000000000a1"
 //   preview shoot --signed-out "/mp-config?draft=00000000-0000-4000-80c1-000000000002&token=00000000-0000-4000-80c1-0000000000a2"
 //
 // Ids carry a `c1` segment so they meet no other fixture. Every name, email
@@ -76,7 +78,14 @@ export default function accountViewContinueLink({ now }) {
         draft(1, {
           customer_id: GRACE,
           customer_email: "grace.ong@example.com",
-          data: { ...answers, name: "Lily Ong", pillowFor: "other", sleeperId: MUM, pillowForBy: "staff" },
+          data: {
+            ...answers,
+            name: "Lily Ong",
+            pillowFor: "other",
+            sleeperId: MUM,
+            pillowForBy: "staff",
+            linkedEmail: "grace.ong@example.com",
+          },
         }),
         draft(2, {
           customer_id: null,

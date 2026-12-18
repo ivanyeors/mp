@@ -12,7 +12,7 @@ import { findCustomerByEmail } from "@/lib/ecommerce/customers";
 import { readMarketingEmailState, recordBoxConsent } from "@/lib/marketing-consent/consent";
 import { rowDropReason } from "@/lib/results/drop-reason";
 import { productLabel } from "@/lib/results/queue-pairs";
-import { normaliseResultEmail } from "@/lib/results/owner";
+import { LINKED_EMAIL, normaliseResultEmail } from "@/lib/results/owner";
 import { resultContactEditable } from "@/lib/results/result-customer";
 import { supabaseAdmin } from "@/lib/supabase/server";
 
@@ -246,11 +246,13 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       patch.customer_email = customerEmail;
       if (!member.customer_phone && (phone ?? customer.phone)) patch.customer_phone = phone ?? customer.phone;
     }
-    const data = person
+    const answers = person
       ? withPillowFor(member.data, person.sleeperId)
       : alreadyTheirs(member)
         ? null
         : withoutPillowFor(member.data);
+    const givesEmail = patch.customer_email !== undefined && normaliseResultEmail(member.customer_email) !== customerEmail;
+    const data = givesEmail ? { ...(answers ?? storedAnswers(member.data)), [LINKED_EMAIL]: customerEmail } : answers;
     return data ? { ...patch, data } : patch;
   };
 

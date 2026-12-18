@@ -4,6 +4,7 @@ import { resetRateLimits } from "@/lib/rate-limit";
 const h = vi.hoisted(() => ({
   rows: new Map<string, Record<string, unknown>>(),
   createHoldCheckout: vi.fn(),
+  staff: false,
 }));
 
 vi.mock("@/lib/supabase/server", () => ({
@@ -22,6 +23,10 @@ vi.mock("@/lib/supabase/server", () => ({
   }),
 }));
 vi.mock("@/lib/auth/user", () => ({ getAuthUser: vi.fn().mockResolvedValue(null) }));
+vi.mock("@/lib/auth/admin", async () => {
+  const { NextResponse: R } = await import("next/server");
+  return { requireAnyAdmin: async () => (h.staff ? null : R.json({ error: "Unauthorized" }, { status: 401 })) };
+});
 vi.mock("@/lib/authorization-hold", () => ({ createHoldCheckout: h.createHoldCheckout }));
 
 const { POST } = await import("@/app/api/results/[id]/card-hold/route");
@@ -62,6 +67,7 @@ beforeEach(() => {
   resetRateLimits();
   vi.clearAllMocks();
   vi.useFakeTimers({ now: NOW, toFake: ["Date"] });
+  h.staff = false;
   h.rows.clear();
   h.rows.set(ID, { ...pillow });
   h.createHoldCheckout.mockResolvedValue({ sessionId: "cs_1", url: "https://stripe.test/cs_1" });
@@ -117,5 +123,21 @@ describe("POST /api/results/[id]/card-hold", () => {
     h.rows.set(ID, { ...pillow, updated_at: "2026-12-07T11:59:00.000Z" });
     expect((await post()).status).toBe(410);
     expect(h.createHoldCheckout).not.toHaveBeenCalled();
+  });
+
+  it("fills in the Result's own email on the card page", async () => {
+    expect((await post()).status).toBe(200);
+    expect(h.createHoldCheckout).toHaveBeenCalledWith(expect.objectContaining({ customerEmail: "ada@x.test" }));
+  });
+
+  it("leaves an email a Staff link gave the Result off the card page for whoever holds the link (owner, 2026-12-18)", async () => {
+    const linked = { customer_id: "cccccccc-cccc-4ccc-8ccc-0000000000aa", customer_email: "grace@x.test", data: { linkedEmail: "grace@x.test" } };
+    h.rows.set(ID, { ...pillow, ...linked });
+    expect((await post()).status).toBe(200);
+    expect(h.createHoldCheckout).toHaveBeenLastCalledWith(expect.objectContaining({ customerEmail: "" }));
+
+    h.staff = true;
+    expect((await post()).status).toBe(200);
+    expect(h.createHoldCheckout).toHaveBeenLastCalledWith(expect.objectContaining({ customerEmail: "grace@x.test" }));
   });
 });

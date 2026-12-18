@@ -11,7 +11,7 @@ import {
   createTopUpCheckout,
   planCapture,
 } from "@/lib/authorization-hold";
-import { authorizeResultAccess } from "@/lib/results/access";
+import { authorizeResultAccess, resultEmailForCaller } from "@/lib/results/access";
 import { loadAssignedBuild } from "@/lib/results/assigned-build";
 import { needsCustomerFinish } from "@/lib/results/needs-customer-finish";
 import { settleResult } from "@/lib/results/settlement";
@@ -34,7 +34,7 @@ const BodySchema = z.object({
   topupSessionId: z.string().min(1).optional(),
 });
 
-const ACCEPT_COLUMNS = RESULT_ORDER_COLUMNS;
+const ACCEPT_COLUMNS = `${RESULT_ORDER_COLUMNS}, data` as const;
 
 export async function POST(
   req: Request,
@@ -202,7 +202,7 @@ export async function POST(
       const checkout = await createTopUpCheckout({
         amount: plan.topUp,
         currency: row.currency ?? "SGD",
-        customerEmail: row.customer_email,
+        customerEmail: (await resultEmailForCaller(row)) ?? "",
         resultId: id,
         holdCapture: plan.holdCapture,
         successUrl: `${origin}${statusPath}&topup_session_id={CHECKOUT_SESSION_ID}`,

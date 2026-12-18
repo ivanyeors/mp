@@ -4,7 +4,7 @@ import { createHoldCheckout } from "@/lib/authorization-hold";
 import { localeFromRequestCookie } from "@/lib/i18n/locales";
 import { withLocale } from "@/lib/i18n/routing";
 import { clientIp, tooManyRequests } from "@/lib/rate-limit";
-import { authorizeResultAccess } from "@/lib/results/access";
+import { authorizeResultAccess, resultEmailForCaller } from "@/lib/results/access";
 import { cardRequestLapsed, isAwaitingCard } from "@/lib/results/awaiting-card";
 import { cardHoldLines } from "@/lib/results/card-hold-lines";
 import { renewCardRequest } from "@/lib/results/card-request-expire";
@@ -18,7 +18,7 @@ export const dynamic = "force-dynamic";
 const BodySchema = z.object({ token: z.string().uuid().nullish() });
 
 const COLUMNS =
-  "id, status, payment_intent_id, authorized_amount, currency, customer_email, customer_id, access_token, product_type, suggested_size, suggested_tier, suggested_length, paired_build_id, updated_at";
+  "id, status, payment_intent_id, authorized_amount, currency, customer_email, customer_id, access_token, product_type, suggested_size, suggested_tier, suggested_length, paired_build_id, updated_at, data";
 
 const CHECKOUT_LIFETIME_MS = 60 * 60_000;
 
@@ -75,7 +75,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     const checkout = await createHoldCheckout({
       amount: hold.total,
       currency: anchor.currency ?? "SGD",
-      customerEmail: anchor.customer_email ?? "",
+      customerEmail: (await resultEmailForCaller(anchor)) ?? "",
       resultId: anchorId,
       successUrl: `${page}?${tokenQuery}session_id={CHECKOUT_SESSION_ID}`,
       cancelUrl: `${page}${anchor.access_token ? `?token=${anchor.access_token}` : ""}`,

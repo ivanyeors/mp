@@ -6,6 +6,7 @@ type StaffCtx = { userId: string; email: string; permissions: Set<string> };
 const h = vi.hoisted(() => ({
   db: {} as AftercareFakeDb,
   staff: null as StaffCtx | null,
+  user: null as { id: string } | null,
 }));
 
 vi.mock("@/lib/supabase/server", async () => {
@@ -26,7 +27,8 @@ vi.mock("@/lib/auth/admin", async () => {
     getAdminContext: async () => h.staff,
   };
 });
-vi.mock("@/lib/auth/user", () => ({ getAuthUser: async () => null }));
+vi.mock("@/lib/auth/user", () => ({ getAuthUser: async () => h.user }));
+vi.mock("@/lib/config-upload", () => ({ listConfigUploads: async () => [] }));
 vi.mock("@/lib/customer-pillow/own", () => ({ loadSignedInCustomer: async () => null }));
 vi.mock("@/lib/rate-limit", () => ({ clientIp: () => "127.0.0.1", rateLimitExceeded: async () => false }));
 vi.mock("@/lib/discovery-source", () => ({
@@ -43,6 +45,7 @@ vi.mock("@/lib/analytics/journey/stitch-server", () => ({ stitchShopperVisitor: 
 const { POST: linkCustomer } = await import("@/app/api/results/[id]/customer/route");
 const { POST: saveConfigurator } = await import("@/app/api/mp-config/responses/route");
 const { loadResumeDraft } = await import("@/lib/results/resume-draft");
+const { GET: statusPage } = await import("@/app/api/results/[id]/route");
 const { PILLOW_FOR_KEYS } = await import("@/lib/customer-pillow/pillow-for");
 
 const RID = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
@@ -70,6 +73,16 @@ const ANSWERS = {
 };
 
 const row = () => h.db.mp_config_responses[0]!;
+
+const statusEmail = async () => {
+  const res = await statusPage(new Request(`https://x.test/api/results/${RID}?token=${TOKEN}`), {
+    params: Promise.resolve({ id: RID }),
+  });
+  expect(res.status).toBe(200);
+  const { result } = (await res.json()) as { result: Record<string, unknown> };
+  expect(result).not.toHaveProperty("data");
+  return result.customer_email;
+};
 
 const linkToGraceForMum = () =>
   linkCustomer(
@@ -105,10 +118,12 @@ const firstEmail = (data: Record<string, unknown>, email: string) =>
 
 beforeEach(() => {
   h.staff = null;
+  h.user = null;
   h.db = {
     customers: [
       {
         id: GRACE,
+        auth_user_id: "u-grace",
         email: "grace@x.test",
         first_name: "Grace",
         phone: "+6591110000",
@@ -156,13 +171,16 @@ describe("Mum's Draft, linked by Staff to Grace's account, then reopened from Mu
       const reopened = await loadResumeDraft(RID, TOKEN);
       expect(reopened).toMatchObject({ id: RID, token: TOKEN, email: "", answers: ANSWERS });
       expect(reopened!.answers).not.toHaveProperty("pillowFor");
+      expect(reopened!.answers).not.toHaveProperty("linkedEmail");
+      expect(await statusEmail()).toBeNull();
 
       const res = await saveWithEmail({ ...reopened!.answers }, "mum@x.test");
       expect(res.status).toBe(200);
       expect(row()).toMatchObject({ customer_id: null, customer_email: "mum@x.test", data: ANSWERS });
-      for (const key of PILLOW_FOR_KEYS) expect(row().data).not.toHaveProperty(key);
+      for (const key of [...PILLOW_FOR_KEYS, "linkedEmail"]) expect(row().data).not.toHaveProperty(key);
 
       expect((await loadResumeDraft(RID, TOKEN))?.email).toBe("mum@x.test");
+      expect(await statusEmail()).toBe("mum@x.test");
     },
   );
 
@@ -173,8 +191,12 @@ describe("Mum's Draft, linked by Staff to Grace's account, then reopened from Mu
     h.staff = null;
     const reopened = await loadResumeDraft(RID, TOKEN);
     expect((await saveWithoutPurchasing({ ...reopened!.answers }, "Grace@x.test")).status).toBe(200);
-    expect(row()).toMatchObject({ customer_id: GRACE, data: { pillowFor: "other", sleeperId: MUM, pillowForBy: "staff" } });
+    expect(row()).toMatchObject({
+      customer_id: GRACE,
+      data: { pillowFor: "other", sleeperId: MUM, pillowForBy: "staff", linkedEmail: "grace@x.test" },
+    });
     expect((await loadResumeDraft(RID, TOKEN))?.email).toBe("");
+    expect(await statusEmail()).toBeNull();
   });
 
   it("a Draft already Grace's own keeps pre-filling her email after Staff link it to her", async () => {
@@ -183,7 +205,58 @@ describe("Mum's Draft, linked by Staff to Grace's account, then reopened from Mu
     expect((await linkToGraceForMum()).status).toBe(200);
 
     h.staff = null;
+    expect(row().data).not.toHaveProperty("linkedEmail");
     expect((await loadResumeDraft(RID, TOKEN))?.email).toBe("grace@x.test");
+    expect(await statusEmail()).toBe("grace@x.test");
+  });
+
+  it("the account holder signed in, and Staff, still see the account's email on the linked Draft", async () => {
+    h.staff = STAFF;
+    await linkToGraceForMum();
+
+    h.staff = null;
+    h.user = { id: "u-grace" };
+    expect((await loadResumeDraft(RID, TOKEN))?.email).toBe("grace@x.test");
+    expect(await statusEmail()).toBe("grace@x.test");
+
+    h.user = null;
+    h.staff = STAFF;
+    expect((await loadResumeDraft(RID, TOKEN))?.email).toBe("grace@x.test");
+    expect(await statusEmail()).toBe("grace@x.test");
+  });
+
+  it("a held pair linked in one request shows neither build's account email over the token", async () => {
+    const BOLSTER = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+    Object.assign(row(), { paired_build_id: RID });
+    h.db.mp_config_responses.push({
+      ...row(),
+      id: BOLSTER,
+      product_type: "bolster",
+      data: { name: "Mum", configurator: "full" },
+    });
+    h.staff = STAFF;
+    expect((await linkToGraceForMum()).status).toBe(200);
+    for (const build of h.db.mp_config_responses) {
+      expect(build).toMatchObject({ customer_email: "grace@x.test", data: { linkedEmail: "grace@x.test" } });
+      Object.assign(build, { status: "held" });
+    }
+
+    const pairOverTheToken = async () => {
+      const res = await statusPage(new Request(`https://x.test/api/results/${BOLSTER}?token=${TOKEN}`), {
+        params: Promise.resolve({ id: BOLSTER }),
+      });
+      expect(res.status).toBe(200);
+      const { result } = (await res.json()) as {
+        result: { customer_email: unknown; paired: { partner: Record<string, unknown> } };
+      };
+      expect(result.paired.partner).not.toHaveProperty("data");
+      return [result.customer_email, result.paired.partner.customer_email];
+    };
+
+    h.staff = null;
+    expect(await pairOverTheToken()).toEqual([null, null]);
+    h.user = { id: "u-grace" };
+    expect(await pairOverTheToken()).toEqual(["grace@x.test", "grace@x.test"]);
   });
 
   it("once held it stays with the account: the Continue link no longer opens it, and no save takes it back", async () => {
@@ -193,11 +266,16 @@ describe("Mum's Draft, linked by Staff to Grace's account, then reopened from Mu
 
     h.staff = null;
     expect(await loadResumeDraft(RID, TOKEN)).toBeNull();
+    expect(await statusEmail()).toBeNull();
+    h.user = { id: "u-grace" };
+    expect(await statusEmail()).toBe("grace@x.test");
+    h.user = null;
     const fromTheLink = await saveWithoutPurchasing(ANSWERS, "mum@x.test");
     expect(fromTheLink.status).toBe(403);
     expect(row()).toMatchObject({ status: "held", customer_id: GRACE, customer_email: "grace@x.test" });
 
     h.staff = STAFF;
+    expect(await statusEmail()).toBe("grace@x.test");
     expect((await saveWithoutPurchasing(ANSWERS, "mum@x.test")).status).toBe(200);
     expect(row()).toMatchObject({ status: "held", customer_id: GRACE });
   });

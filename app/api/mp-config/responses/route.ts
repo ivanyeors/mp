@@ -18,7 +18,7 @@ import { getStaffByAssistCode } from "@/lib/assist-link";
 import { customerForCustomisation } from "@/lib/crm/customisation-customer";
 import { loadSignedInCustomer } from "@/lib/customer-pillow/own";
 import { PILLOW_FOR_KEYS, answeredByStaff, changesPillowFor } from "@/lib/customer-pillow/pillow-for";
-import { normaliseResultEmail } from "@/lib/results/owner";
+import { LINKED_EMAIL, normaliseResultEmail } from "@/lib/results/owner";
 import { requireResultAccess } from "@/lib/results/access";
 import { clientIp, rateLimitExceeded } from "@/lib/rate-limit";
 import { listMpConfigResponses } from "@/lib/results/admin/responses-list";
@@ -425,10 +425,11 @@ export async function POST(req: Request) {
   const movesToAnotherEmail =
     typeof row.customer_email === "string" &&
     normaliseResultEmail(row.customer_email) !== normaliseResultEmail(existing?.customer_email);
-  if (answeredByStaff(storedData) && movesToAnotherEmail) {
-    const withoutStaffAnswer = { ...(row.data as Record<string, unknown>) };
-    for (const key of PILLOW_FOR_KEYS) delete withoutStaffAnswer[key];
-    row.data = withoutStaffAnswer;
+  if (movesToAnotherEmail) {
+    const moved = { ...(row.data as Record<string, unknown>) };
+    delete moved[LINKED_EMAIL];
+    if (answeredByStaff(storedData)) for (const key of PILLOW_FOR_KEYS) delete moved[key];
+    row.data = moved;
   }
   if (movesToAnotherEmail && existing?.customer_id && existing.status == null) row.customer_id = null;
 
