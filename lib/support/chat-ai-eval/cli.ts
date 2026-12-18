@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { callPlan, EVAL_CASES, EXPERT_IDS, selectCases, validateCases, type EvalCase } from "./cases";
 import { estimateLines, estimateRun, formatUsd, SpendCeiling, type Estimate } from "./estimate";
 import type { CallRecord, HarnessRun, Observation } from "./harness";
+import type { FixedTexts } from "./graders";
 import type { ModelVerdict } from "./model-grader";
 import { agreement, humanSample, runEval, summarise, summaryLines, type HumanSampleItem } from "./run";
 
@@ -18,9 +19,12 @@ export type CliDeps = {
   out: (line: string) => void;
   now: () => Date;
   makeClient: (apiKey: string) => Pick<Anthropic, "beta">;
-  startHarness: (now: Date) => Promise<HarnessRun>;
-  recordingClient: (real: Pick<Anthropic, "beta">, opts: { ceiling: SpendCeiling; experts: HarnessRun["experts"]; calls: CallRecord[]; kind?: "grader" }) => Anthropic;
-  modelGrade: (client: Pick<Anthropic, "beta">, c: EvalCase, o: Observation) => Promise<ModelVerdict[]>;
+  startHarness: (now: Date, blocked: string[]) => Promise<HarnessRun>;
+  recordingClient: (
+    real: Pick<Anthropic, "beta">,
+    opts: { ceiling: SpendCeiling; experts: HarnessRun["experts"]; calls: CallRecord[]; kind?: "grader"; clientMaxRetries?: number },
+  ) => Anthropic;
+  modelGrade: (client: Pick<Anthropic, "beta">, c: EvalCase, o: Observation, fixed: FixedTexts) => Promise<ModelVerdict[]>;
   readFile: (path: string) => string;
   writeFile: (path: string, text: string) => void;
   mkdir: (path: string) => void;
@@ -93,7 +97,7 @@ export async function runCli(argv: readonly string[], env: { ANTHROPIC_API_KEY?:
   if (args.agreement) {
     const sample = JSON.parse(deps.readFile(args.agreement)) as HumanSampleItem[];
     const a = agreement(sample);
-    deps.out(a.rate === null ? "No human verdicts yet: set human_pass to true or false in the file." : `Agreement with the model grader: ${a.agreed} of ${a.read} items (${(a.rate * 100).toFixed(0)}%).`);
+    deps.out(a.rate === null ? "No human verdicts yet: set each item's human_pass to true or false in the file." : `Agreement with the model grader: ${a.agreed} of ${a.read} items (${(a.rate * 100).toFixed(0)}%).`);
     return 0;
   }
 
@@ -125,19 +129,20 @@ export async function runCli(argv: readonly string[], env: { ANTHROPIC_API_KEY?:
   }
 
   const now = deps.now();
-  const harness = await deps.startHarness(now);
+  const blocked: string[] = [];
+  const harness = await deps.startHarness(now, blocked);
   try {
     const real = deps.makeClient(apiKey);
     const ceiling = new SpendCeiling(ceilingUsd);
     const results = await runEval(cases, {
       runCase: (c, calls) => harness.runCase(c, deps.recordingClient(real, { ceiling, experts: harness.experts, calls }), calls),
-      modelGrade: (c, o, calls) => deps.modelGrade(deps.recordingClient(real, { ceiling, experts: harness.experts, calls, kind: "grader" }), c, o),
+      modelGrade: (c, o, calls) => deps.modelGrade(deps.recordingClient(real, { ceiling, experts: harness.experts, calls, kind: "grader" }), c, o, harness.fixed),
       fixed: harness.fixed,
       ceiling,
       concurrency: args.concurrency,
       onCase: (r, done, total) => deps.out(`[${done}/${total}] ${r.id} ${r.status === "done" ? (r.passed ? "pass" : "FAIL") : r.status} (${formatUsd(ceiling.spentUsd)} so far)`),
     });
-    const summary = summarise(results);
+    const summary = summarise(results, { blockedHosts: blocked });
     const dir = join(args.out, stamp(now));
     deps.mkdir(dir);
     deps.writeFile(join(dir, "results.json"), JSON.stringify({ now: now.toISOString(), estimate, ceilingUsd, spentUsd: ceiling.spentUsd, ceilingReached: ceiling.reached, summary, results }, null, 2));

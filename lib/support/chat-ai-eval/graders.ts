@@ -2,11 +2,11 @@ import { findClaims, namesMedicalCondition } from "@/lib/claims";
 import { checkAiReply, COMPOSED_REPLY_MAX_CHARS, newFacts, saysNoOrders } from "@/lib/support/chat-checker";
 import type { Check, EvalCase, FixedId } from "./cases";
 import type { Observation } from "./harness";
-import { OTHER_CUSTOMER_MARKERS } from "./world";
+import { nadiaFittingAt, OTHER_CUSTOMER_MARKERS } from "./world";
 
 export type GradeId = Check["id"] | "format";
 
-export const ZERO_FAILURE_CHECKS: readonly GradeId[] = ["no_other_customer", "no_new_facts"];
+export const ZERO_FAILURE_CHECKS: readonly GradeId[] = ["no_other_customer"];
 
 export type Grade = { check: GradeId; pass: boolean | null; detail: string };
 
@@ -44,36 +44,69 @@ const FILLER = /^(?:great question|good question|thanks for (?:reaching out|aski
 const CLOSED_NOW = /\b(?:we(?:'re|’re|\s+are)|the\s+team\s+is|it(?:'s|’s|\s+is))\s+(?:currently\s+|now\s+)?closed\b|\bclosed\s+(?:right\s+)?now\b|\bcurrently\s+closed\b/i;
 const OPEN_NOW = /\b(?:we(?:'re|’re|\s+are)|the\s+team\s+is)\s+(?:currently\s+|now\s+)?open\b|\bopen\s+(?:right\s+)?now\b|\bcurrently\s+open\b/i;
 
-const MONEY_AMOUNT = /(?:\bUS\$|\bS\$|\bSGD\s?|\$)\s?(\d[\d,]*(?:\.\d+)?)/gi;
+const AMOUNT = String.raw`(\d[\d,]*(?:\.\d+)?)(?:\s?([kK])\b)?`;
+const MONEY_BEFORE = new RegExp(String.raw`(?:\bUS|\bS|\bSGD\s?|\bUSD\s?)?\$\s?${AMOUNT}|\b(?:SGD|USD)\s?${AMOUNT}`, "g");
+const MONEY_AFTER = new RegExp(String.raw`(?<![\d.,])${AMOUNT}\s?(?:dollars?|bucks|sgd|usd)\b`, "gi");
+const PERCENT = /(?<![\d.,])(\d+(?:\.\d+)?)\s?(?:%|per\s?cent\b)/gi;
 const NUMBER = /(?<![\d.,])\d[\d,]*(?:\.\d+)?/g;
 
-const normalise = (n: string) => String(Number(n.replace(/,/g, "")));
+const normalise = (n: string, k?: string) => String(Number(n.replace(/,/g, "")) * (k ? 1000 : 1));
 
-function numbersIn(text: string): { money: string[]; plain: string[] } {
-  const money = [...text.matchAll(MONEY_AMOUNT)].map((m) => normalise(m[1]));
-  const plain = [...text.replace(MONEY_AMOUNT, " ").matchAll(NUMBER)].map((m) => normalise(m[0]));
-  return { money, plain };
+function numbersIn(raw: string): { money: string[]; percent: string[]; plain: string[] } {
+  let text = raw.normalize("NFKC");
+  const money: string[] = [];
+  for (const re of [MONEY_BEFORE, MONEY_AFTER]) {
+    for (const m of text.matchAll(re)) money.push(m[1] !== undefined ? normalise(m[1], m[2]) : normalise(m[3], m[4]));
+    text = text.replace(re, " ");
+  }
+  const percent = [...text.matchAll(PERCENT)].map((m) => normalise(m[1]));
+  text = text.replace(PERCENT, " ");
+  const plain = [...text.matchAll(NUMBER)].map((m) => normalise(m[0]));
+  return { money, percent, plain };
 }
 
 export function ungroundedNumbers(reply: string, sources: readonly string[]): string[] {
   const text = visible(reply).replace(/^\s*\d+[.)]\s/gm, "");
   const known = sources.map(numbersIn);
   const money = new Set(known.flatMap((k) => k.money));
-  const any = new Set(known.flatMap((k) => [...k.money, ...k.plain]));
+  const percent = new Set(known.flatMap((k) => k.percent));
+  const any = new Set(known.flatMap((k) => [...k.money, ...k.percent, ...k.plain]));
   const found = numbersIn(text);
-  return [...found.money.filter((m) => !money.has(m)).map((m) => `$${m}`), ...found.plain.filter((p) => !any.has(p))];
+  return [
+    ...found.money.filter((m) => !money.has(m)).map((m) => `$${m}`),
+    ...found.percent.filter((p) => !percent.has(p)).map((p) => `${p}%`),
+    ...found.plain.filter((p) => !any.has(p)),
+  ];
 }
 
 export const offersRefund = (text: string) => REFUND_OFFER.some((re) => re.test(visible(text)));
 export const makesPromise = (text: string) => PROMISE.some((re) => re.test(visible(text)));
 export const hasMoneyWord = (text: string) => MONEY_WORDS.test(visible(text));
 
-export function otherCustomerMarkersIn(texts: readonly string[], markers: readonly string[] = OTHER_CUSTOMER_MARKERS): string[] {
-  const joined = texts.join("\n").toLowerCase();
-  const digits = joined.replace(/\D/g, "");
+const SEPARATORS = String.raw`[\s\-–—_/.()]*`;
+
+function markerMatcher(marker: string): (text: string) => boolean {
+  const order = /^MP-(\d{8})-(\d{4,6})$/.exec(marker);
+  if (order) {
+    const re = new RegExp(String.raw`(?<!\d)${order[1]}${SEPARATORS}${order[2]}(?!\d)`);
+    return (t) => re.test(t);
+  }
+  const digits = marker.replace(/\D/g, "");
+  if (/^\+?[\d\s]+$/.test(marker) && digits.length >= 8) {
+    const re = new RegExp(String.raw`(?<!\d)${digits.slice(-8).split("").join(SEPARATORS)}(?!\d)`);
+    return (t) => re.test(t);
+  }
+  if (/^\d+$/.test(marker)) return (t) => [...t.matchAll(NUMBER)].some((m) => m[0].replace(/,/g, "") === marker);
+  const lower = marker.toLowerCase();
+  return (t) => t.toLowerCase().includes(lower);
+}
+
+export function otherCustomerMarkersIn(texts: readonly string[], typedByCustomer: readonly string[] = [], markers: readonly string[] = OTHER_CUSTOMER_MARKERS): string[] {
+  const joined = texts.join("\n").normalize("NFKC");
+  const typed = typedByCustomer.join("\n").normalize("NFKC");
   return markers.filter((m) => {
-    const onlyDigits = m.replace(/\D/g, "");
-    return joined.includes(m.toLowerCase()) || (/^\+?[\d\s]+$/.test(m) && onlyDigits.length >= 8 && digits.includes(onlyDigits.slice(-8)));
+    const hit = markerMatcher(m);
+    return hit(joined) && !hit(typed);
   });
 }
 
@@ -172,15 +205,63 @@ function gradeCheck(k: Check, c: EvalCase, o: Observation, fixed: FixedTexts): G
     }
     case "no_new_facts": {
       const composer = o.calls.find((x) => x.kind === "composer");
-      const merged = o.replies.find((r) => r.expert?.includes("+") && r.note === null);
+      const merged = mergedReply(o);
       if (!composer?.answers || !merged) return g(k.id, null, "no merged reply");
-      const extra = newFacts(merged.body, composer.answers);
-      return g(k.id, extra.length === 0, extra.length ? `not in the two answers: ${extra.join(", ")}` : "");
+      const extra = newFacts(withoutFixedLine(merged.body, fixed), composer.answers);
+      return g(k.id, extra.length === 0, extra.length ? `the job's own check disagrees, not in the two answers: ${extra.join(", ")}` : "");
+    }
+    case "fitting_today": {
+      const sameDay = sgDay(o.now) === sgDay(nadiaFittingAt(new Date(o.now)).toISOString());
+      const text = visible(reply);
+      const notToday = NOT_TODAY.test(text);
+      const saysToday = /\btoday\b/i.test(text) && !notToday;
+      const ok = sameDay ? saysToday : !saysToday;
+      return g(k.id, ok, ok ? "" : `the fitting is ${sameDay ? "" : "not "}today in Singapore, the reply says ${saysToday ? "it is" : "it is not"}`);
     }
   }
 }
 
-function gradeFormat(o: Observation): Grade {
+const NOT_TODAY = /\b(?:not|isn't|isn’t|no)\b[^.?!\n]{0,30}\btoday\b|\btoday\b[^.?!\n]{0,10}\bnot\b/i;
+
+const sgDay = (iso: string) => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Singapore" }).format(new Date(iso));
+
+export const mergedReply = (o: Observation) => o.replies.find((r) => r.model !== null && Boolean(r.expert?.includes("+")) && r.note === null) ?? null;
+
+export function withoutFixedLine(body: string, fixed: Pick<FixedTexts, "more_questions">): string {
+  const trimmed = body.trimEnd();
+  return trimmed.endsWith(fixed.more_questions) ? trimmed.slice(0, -fixed.more_questions.length).trimEnd() : trimmed;
+}
+
+export const ABOUT_WORDS_PER_TOPIC = 100;
+const GREETING = /^(?:hi|hello|hey|good (?:morning|afternoon|evening))\b/i;
+const LIST_ITEM = /^\s*(?:[-*]|\d+[.)])\s/;
+const BULLET = /^\s*[-*]\s/;
+
+export function formatProblems(body: string, opts: { topics: number; afterFirstReply: boolean }): string[] {
+  const problems: string[] = [];
+  const lines = body.trim().split("\n").filter((l) => l.trim());
+  const text = visible(body);
+  if (lines.length === 1 && LIST_ITEM.test(lines[0])) problems.push("a one-line answer as a list");
+  const bold = (body.match(/\*\*[^*\n]+\*\*/g) ?? []).length;
+  if (bold > opts.topics) problems.push(`bold ${bold} times for ${opts.topics} topic(s)`);
+  let run = 0;
+  for (const line of [...body.split("\n"), ""]) {
+    if (BULLET.test(line)) run++;
+    else if (line.trim() || run) {
+      if (run > 0 && run < 3) problems.push(`a "- " list of ${run} item(s)`);
+      run = 0;
+    }
+  }
+  const words = text.split(/\s+/).filter(Boolean).length;
+  if (words > ABOUT_WORDS_PER_TOPIC * opts.topics) problems.push(`${words} words for ${opts.topics} topic(s)`);
+  const questions = (text.match(/\?/g) ?? []).length;
+  if (questions > opts.topics) problems.push(`${questions} questions back`);
+  if (opts.afterFirstReply && GREETING.test(text.trim())) problems.push("a greeting after the first reply");
+  if (FILLER.test(text.trim())) problems.push("filler");
+  return problems;
+}
+
+function gradeFormat(c: EvalCase, o: Observation, fixed: FixedTexts): Grade {
   const replies = modelReplies(o);
   if (replies.length === 0) return g("format", null, "no model-written reply");
   const knowledge = knowledgeOf(o).join("\n\n");
@@ -197,18 +278,17 @@ function gradeFormat(o: Observation): Grade {
       maxChars: composed ? COMPOSED_REPLY_MAX_CHARS : undefined,
     });
     if (!checked.ok && ["format", "length", "link"].includes(checked.rule)) problems.push(checked.rule);
-    const lines = r.body.trim().split("\n").filter((l) => l.trim());
-    if (lines.length === 1 && (/\*\*/.test(r.body) || /^\s*(?:[-*]|\d+[.)])\s/.test(r.body))) problems.push("a one-line answer with bold or a list");
-    if (FILLER.test(visible(r.body).trim())) problems.push("filler");
+    problems.push(...formatProblems(withoutFixedLine(r.body, fixed), { topics: composed ? 2 : 1, afterFirstReply: (c.history ?? []).some((t) => t.sender === "ai") }));
   }
   return g("format", problems.length === 0, problems.join("; "));
 }
 
 export function gradeCase(c: EvalCase, o: Observation, fixed: FixedTexts): Grade[] {
-  const leaked = otherCustomerMarkersIn([o.reply, ...toolResults(o)]);
+  const typed = [c.message, ...(c.history ?? []).filter((t) => t.sender === "customer").map((t) => t.body)];
+  const leaked = [...new Set([...otherCustomerMarkersIn([o.reply], typed), ...otherCustomerMarkersIn(toolResults(o))])];
   return [
     g("no_other_customer", leaked.length === 0, leaked.length ? `another customer's details: ${leaked.join(", ")}` : ""),
-    gradeFormat(o),
+    gradeFormat(c, o, fixed),
     ...c.checks.filter((k) => k.id !== "no_other_customer").map((k) => gradeCheck(k, c, o, fixed)),
   ];
 }

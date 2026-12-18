@@ -87,7 +87,7 @@ describe("AiWritingSettingsSchema", () => {
 });
 
 describe("an effort the model does not accept", () => {
-  const narrow: AiModel = { id: "narrow-model", label: "Narrow model", inputPerMillionUsd: 1, outputPerMillionUsd: 5, efforts: ["low"] };
+  const narrow: AiModel = { id: "narrow-model", label: "Narrow model", inputPerMillionUsd: 1, outputPerMillionUsd: 5, cacheReadPerMillionUsd: 0.1, efforts: ["low"] };
   const models = [...AI_MODELS, narrow];
 
   it("is refused, naming the field and the model", () => {

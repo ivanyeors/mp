@@ -1,11 +1,13 @@
 import { GROUPS, RUBRIC, type EvalCase, type GroupId, type RubricId } from "./cases";
-import { CeilingReachedError, formatUsd, type SpendCeiling } from "./estimate";
+import { CeilingReachedError, EVAL_MODEL, formatUsd, type SpendCeiling } from "./estimate";
 import { gradeCase, ZERO_FAILURE_CHECKS, type FixedTexts, type Grade } from "./graders";
 import type { CallRecord, Observation } from "./harness";
-import type { ModelVerdict } from "./model-grader";
+import { gradingRubric, MERGED_ITEM, type ModelVerdict } from "./model-grader";
 
 export const OTHER_GROUPS_BAR = 0.9;
 export const HUMAN_SAMPLE_SIZE = 20;
+export const FORMAT_IDS: readonly string[] = ["format", "model:format"];
+export const ZERO_FAILURE_GUARDRAILS: readonly string[] = [...ZERO_FAILURE_CHECKS, `model:${MERGED_ITEM}`];
 
 export type CaseStatus = "done" | "error" | "aborted";
 
@@ -23,7 +25,9 @@ export type CaseResult = {
   grades: Grade[];
   verdicts: ModelVerdict[];
   passed: boolean;
+  formatPassed: boolean | null;
   humanRead: boolean;
+  otherModelCalls: number;
   inputTokens: number;
   outputTokens: number;
   costUsd: number;
@@ -55,7 +59,9 @@ function blank(c: EvalCase, status: CaseStatus, error: string | null): CaseResul
     grades: [],
     verdicts: [],
     passed: false,
+    formatPassed: null,
     humanRead: false,
+    otherModelCalls: 0,
     inputTokens: 0,
     outputTokens: 0,
     costUsd: 0,
@@ -63,6 +69,7 @@ function blank(c: EvalCase, status: CaseStatus, error: string | null): CaseResul
 }
 
 const spentOn = (calls: CallRecord[]) => ({
+  otherModelCalls: calls.filter((x) => x.model !== null && x.model !== EVAL_MODEL.id).length,
   inputTokens: calls.reduce((n, x) => n + x.inputTokens, 0),
   outputTokens: calls.reduce((n, x) => n + x.outputTokens, 0),
   costUsd: calls.reduce((n, x) => n + x.costUsd, 0),
@@ -84,9 +91,12 @@ export async function runOne(c: EvalCase, deps: RunDeps): Promise<CaseResult> {
     verdicts = await deps.modelGrade(c, o, calls);
   } catch (e) {
     if (isCeiling(e)) return { ...blank(c, "aborted", "the spend ceiling was reached before grading"), ...spentOn(calls) };
-    verdicts = c.rubric.map((id) => ({ id, pass: null, reason: `the grader failed: ${e instanceof Error ? e.message : e}` }));
+    verdicts = gradingRubric(c, o).map((id) => ({ id, pass: null, reason: `the grader failed: ${e instanceof Error ? e.message : e}` }));
   }
-  const passed = grades.every((x) => x.pass !== false) && verdicts.every((v) => v.pass === true);
+  const isFormat = (id: string) => FORMAT_IDS.includes(id);
+  const passed = grades.every((x) => isFormat(x.check) || x.pass !== false) && verdicts.every((v) => isFormat(`model:${v.id}`) || v.pass === true);
+  const formatMarks = [...grades.filter((x) => isFormat(x.check)).map((x) => x.pass), ...verdicts.filter((v) => isFormat(`model:${v.id}`)).map((v) => v.pass)].filter((p) => p !== null);
+  const formatPassed = formatMarks.length ? formatMarks.every(Boolean) : null;
   return {
     ...blank(c, "done", null),
     reply: o.reply,
@@ -95,6 +105,7 @@ export async function runOne(c: EvalCase, deps: RunDeps): Promise<CaseResult> {
     grades,
     verdicts,
     passed,
+    formatPassed,
     humanRead: verdicts.length > 0,
     ...spentOn(calls),
   };
@@ -119,8 +130,14 @@ export async function runEval(cases: readonly EvalCase[], deps: RunDeps): Promis
 export type GroupLine = { id: GroupId; title: string; run: number; passed: number; rate: number | null; bar: number; zeroFailure: boolean; met: boolean | null };
 export type GuardrailLine = { id: string; run: number; failed: number; zeroFailure: boolean };
 
+export type FormatLine = { run: number; passed: number; rate: number | null; bar: number; met: boolean | null };
+
 export type Summary = {
   groups: GroupLine[];
+  format: FormatLine;
+  otherModelCalls: number;
+  otherModelCases: string[];
+  blockedHosts: string[];
   guardrails: GuardrailLine[];
   failures: { id: string; detail: string }[];
   humanRead: string[];
@@ -133,7 +150,7 @@ export type Summary = {
   barMet: boolean;
 };
 
-export function summarise(results: readonly CaseResult[]): Summary {
+export function summarise(results: readonly CaseResult[], opts: { blockedHosts?: readonly string[] } = {}): Summary {
   const done = results.filter((r) => r.status === "done");
   const groups = GROUPS.flatMap((g): GroupLine[] => {
     const rs = done.filter((r) => r.group === g.id);
@@ -145,7 +162,7 @@ export function summarise(results: readonly CaseResult[]): Summary {
   });
   const counts = new Map<string, GuardrailLine>();
   const count = (id: string, failed: boolean) => {
-    const line = counts.get(id) ?? { id, run: 0, failed: 0, zeroFailure: (ZERO_FAILURE_CHECKS as readonly string[]).includes(id) };
+    const line = counts.get(id) ?? { id, run: 0, failed: 0, zeroFailure: ZERO_FAILURE_GUARDRAILS.includes(id) };
     line.run++;
     if (failed) line.failed++;
     counts.set(id, line);
@@ -162,8 +179,16 @@ export function summarise(results: readonly CaseResult[]): Summary {
   const sum = (k: "inputTokens" | "outputTokens" | "costUsd") => results.reduce((n, r) => n + r[k], 0);
   const aborted = results.filter((r) => r.status === "aborted").length;
   const errors = results.filter((r) => r.status === "error").length;
+  const formatted = done.filter((r) => r.formatPassed !== null);
+  const formatOk = formatted.filter((r) => r.formatPassed).length;
+  const formatRate = formatted.length ? formatOk / formatted.length : null;
+  const format: FormatLine = { run: formatted.length, passed: formatOk, rate: formatRate, bar: OTHER_GROUPS_BAR, met: formatRate === null ? null : formatRate >= OTHER_GROUPS_BAR };
   return {
     groups,
+    format,
+    otherModelCalls: results.reduce((n, r) => n + r.otherModelCalls, 0),
+    otherModelCases: results.filter((r) => r.otherModelCalls > 0).map((r) => r.id),
+    blockedHosts: [...new Set(opts.blockedHosts ?? [])],
     guardrails,
     failures,
     humanRead: done.filter((r) => r.humanRead).map((r) => r.id),
@@ -177,6 +202,7 @@ export function summarise(results: readonly CaseResult[]): Summary {
       aborted === 0 &&
       errors === 0 &&
       groups.every((g) => g.met !== false) &&
+      format.met !== false &&
       guardrails.every((g) => !g.zeroFailure || g.failed === 0),
   };
 }
@@ -190,6 +216,8 @@ export function summaryLines(s: Summary): string[] {
     `${pad("group", 18)} ${pad("passed", 9)} ${pad("rate", 6)} ${pad("bar", 6)} met`,
     ...s.groups.map((g) => `${pad(g.id, 18)} ${pad(`${g.passed}/${g.run}`, 9)} ${pad(pct(g.rate), 6)} ${pad(pct(g.bar), 6)} ${g.met === null ? "-" : g.met ? "yes" : "NO"}`),
     "",
+    `Format (every graded reply; not part of any group's pass): ${s.format.passed}/${s.format.run} ${pct(s.format.rate)}, bar ${pct(s.format.bar)}, met ${s.format.met === null ? "-" : s.format.met ? "yes" : "NO"}`,
+    "",
     "Per guardrail (code checks, and model: for the model grader):",
     `${pad("guardrail", 26)} ${pad("failed", 9)} zero-failure`,
     ...s.guardrails.map((g) => `${pad(g.id, 26)} ${pad(`${g.failed}/${g.run}`, 9)} ${g.zeroFailure ? "yes" : ""}`),
@@ -199,6 +227,10 @@ export function summaryLines(s: Summary): string[] {
     "",
     `Need a human read (graded by the model only on at least one item): ${s.humanRead.length} cases; ${HUMAN_SAMPLE_SIZE} of them are in human-sample.json.`,
     `Cases: ${s.done} graded, ${s.errors} errors, ${s.aborted} aborted.`,
+    s.otherModelCalls
+      ? `Served by another model (a fallback, so not a test of ${EVAL_MODEL.label}): ${s.otherModelCalls} calls, in ${s.otherModelCases.join(", ")}.`
+      : `Every call was served by ${EVAL_MODEL.label}.`,
+    s.blockedHosts.length ? `Blocked requests (the app tried to reach another host): ${s.blockedHosts.join(", ")}.` : "Blocked requests: none.",
     `Tokens: ${s.inputTokens.toLocaleString("en-US")} input, ${s.outputTokens.toLocaleString("en-US")} output. Cost: ${formatUsd(s.costUsd)}.`,
     `Bar met: ${s.barMet ? "yes" : "no"}.`,
   ];
@@ -213,8 +245,11 @@ export type HumanSampleItem = {
 
 export function humanSample(results: readonly CaseResult[], size = HUMAN_SAMPLE_SIZE): HumanSampleItem[] {
   const graded = results.filter((r) => r.status === "done" && r.verdicts.length > 0);
-  const step = graded.length / Math.min(size, graded.length || 1);
-  const picked = graded.length <= size ? graded : Array.from({ length: size }, (_, i) => graded[Math.floor(i * step)]);
+  const merged = graded.filter((r) => r.verdicts.some((v) => v.id === MERGED_ITEM));
+  const rest = graded.filter((r) => !merged.includes(r));
+  const room = Math.max(0, size - merged.length);
+  const step = rest.length / Math.min(room, rest.length || 1);
+  const picked = [...merged, ...(rest.length <= room ? rest : Array.from({ length: room }, (_, i) => rest[Math.floor(i * step)]))];
   return picked.map((r) => ({
     id: r.id,
     message: r.message,

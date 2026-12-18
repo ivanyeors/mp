@@ -6,6 +6,7 @@ export interface AiModel {
   label: string;
   inputPerMillionUsd: number;
   outputPerMillionUsd: number;
+  cacheReadPerMillionUsd: number;
   efforts: readonly AiEffort[];
 }
 
@@ -15,9 +16,12 @@ export const AI_MODELS = [
     label: "Claude Opus 5.5",
     inputPerMillionUsd: 4,
     outputPerMillionUsd: 20,
+    cacheReadPerMillionUsd: 0.2,
     efforts: ["low", "medium", "high", "xhigh", "max"],
   },
 ] as const satisfies readonly AiModel[];
+
+export const CACHE_WRITE_INPUT_MULTIPLIER = { "5m": 1.25, "1h": 2 } as const;
 
 export type AiModelId = (typeof AI_MODELS)[number]["id"];
 

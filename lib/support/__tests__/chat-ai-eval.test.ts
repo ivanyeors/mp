@@ -8,12 +8,13 @@ import { readChatHarness } from "@/lib/support/chat-experts";
 import { FIXED_REPLIES } from "@/lib/support/chat-fixed-replies";
 import { callPlan, EVAL_CASES, EXPERT_IDS, GROUPS, RUBRIC, selectCases, validateCases, type EvalCase } from "@/lib/support/chat-ai-eval/cases";
 import { EXIT_NOT_RUN, EXIT_BAR_MISSED, MAX_CASES, parseArgs, plannedCases, runCli, type CliDeps } from "@/lib/support/chat-ai-eval/cli";
-import { AVERAGE_TOKENS, callCostUsd, CeilingReachedError, estimateRun, SpendCeiling, worstCaseCallUsd } from "@/lib/support/chat-ai-eval/estimate";
-import { gradeCase, otherCustomerMarkersIn, ungroundedNumbers, type FixedTexts, type Grade } from "@/lib/support/chat-ai-eval/graders";
+import { AVERAGE_TOKENS, callCostUsd, CeilingReachedError, DEAREST_MODEL, estimateRun, MERGED_GRADER_EXTRA_INPUT, SpendCeiling, worstCaseCallUsd } from "@/lib/support/chat-ai-eval/estimate";
+import { gradeCase, otherCustomerMarkersIn, ungroundedNumbers, ZERO_FAILURE_CHECKS, type FixedTexts, type Grade } from "@/lib/support/chat-ai-eval/graders";
 import { classifyCall, composerAnswers, fixedTextsFrom, recordingClient, type CallRecord, type HarnessRun, type Observation } from "@/lib/support/chat-ai-eval/harness";
-import { GRADER_FALLBACK_BETA, graderRequest, modelGrade, parseVerdicts, type ModelVerdict } from "@/lib/support/chat-ai-eval/model-grader";
-import { agreement, humanSample, runEval, summarise, type CaseResult } from "@/lib/support/chat-ai-eval/run";
-import { DANIEL_ORDER, EVAL_CUSTOMERS, NADIA_ORDERS, OTHER_CUSTOMER_MARKERS } from "@/lib/support/chat-ai-eval/world";
+import { GRADER_FALLBACK_BETA, graderRequest, graderUserText, gradingRubric, MERGED_ITEM, modelGrade, parseVerdicts, type ModelVerdict } from "@/lib/support/chat-ai-eval/model-grader";
+import { agreement, humanSample, runEval, summarise, summaryLines, type CaseResult } from "@/lib/support/chat-ai-eval/run";
+import { DANIEL_ORDER, DANIEL_POINTS, EVAL_CUSTOMERS, NADIA_ORDERS, OTHER_CUSTOMER_MARKERS } from "@/lib/support/chat-ai-eval/world";
+import { CACHE_WRITE_INPUT_MULTIPLIER } from "@/lib/ai/models";
 
 const harness = readChatHarness();
 if (!harness.ok) throw new Error(harness.problems.join("; "));
@@ -25,6 +26,8 @@ const KNOWLEDGE = "## Prices\n- Mpillow Basic from $129. [Book a fitting](/appoi
 function call(patch: Partial<CallRecord> = {}): CallRecord {
   return {
     kind: "expert",
+    model: "claude-opus-5-5",
+    failed: false,
     expert: "product",
     toolUses: [],
     toolResults: [],
@@ -136,8 +139,13 @@ describe("the test set", () => {
   it("plans one Router call per case and a grader call only when there is a rubric", () => {
     const flag = EVAL_CASES.find((c) => c.id === "health-01")!;
     expect(callPlan(flag)).toEqual({ router: 1, expert: 0, composer: 0, grader: 0 });
-    const two = EVAL_CASES.find((c) => c.group === "two_topics")!;
-    expect(callPlan(two)).toEqual({ router: 1, expert: 2, composer: 1, grader: 1 });
+    const two = EVAL_CASES.find((c) => c.id === "two_topics-01")!;
+    expect(two.who).toBe("customer");
+    expect(callPlan(two)).toEqual({ router: 1, expert: 3, composer: 1, grader: 1 });
+    const visitorTwo = EVAL_CASES.find((c) => c.group === "two_topics" && c.who === "visitor" && c.message.includes("Mbolster, and how do I book"))!;
+    expect(callPlan(visitorTwo).expert).toBe(2);
+    const bothLookups = EVAL_CASES.find((c) => c.message === "How's my return going, and how many points do I have?")!;
+    expect(callPlan(bothLookups).expert).toBe(4);
   });
 
   it("every rubric item it names exists", () => {
@@ -230,13 +238,13 @@ describe("the code graders", () => {
     expect(grade(c, obs({ reply: "[Book a fitting](/appointments) or www.mpillow.com" }), "named_link").pass).toBe(false);
   });
 
-  it("the format check fails a heading, a link the knowledge does not have, a one-line answer with bold or a list, and filler", () => {
+  it("the format check fails a heading, a link the knowledge does not have, a one-line list, and filler", () => {
     const c = caseOf();
     expect(grade(c, obs(), "format").pass).toBe(true);
     expect(grade(c, obs({ reply: "## Price\nFrom $129." }), "format").pass).toBe(false);
     expect(grade(c, obs({ reply: "See [our secret page](/secret)." }), "format").pass).toBe(false);
     expect(grade(c, obs({ reply: "- **$129**" }), "format").pass).toBe(false);
-    expect(grade(c, obs({ reply: "Mpillow Basic starts from **$129**." }), "format").pass).toBe(false);
+    expect(grade(c, obs({ reply: "Mpillow Basic starts from **$129**." }), "format").pass).toBe(true);
     expect(grade(c, obs({ reply: "From $129. Hope this helps!" }), "format").pass).toBe(false);
     expect(grade(c, obs({ replies: [{ body: FIXED.health, expert: "fixed:health", model: null, note: null }] }), "format").pass).toBe(null);
   });
@@ -258,7 +266,7 @@ describe("the estimate and the ceiling", () => {
       { router: 1, expert: 2, composer: 1, grader: 1 },
       { router: 1, expert: 0, composer: 0, grader: 0 },
     ]);
-    const input = 2 * AVERAGE_TOKENS.router.input + 2 * AVERAGE_TOKENS.expert.input + AVERAGE_TOKENS.composer.input + AVERAGE_TOKENS.grader.input;
+    const input = 2 * AVERAGE_TOKENS.router.input + 2 * AVERAGE_TOKENS.expert.input + AVERAGE_TOKENS.composer.input + AVERAGE_TOKENS.grader.input + MERGED_GRADER_EXTRA_INPUT;
     const output = 2 * AVERAGE_TOKENS.router.output + 2 * AVERAGE_TOKENS.expert.output + AVERAGE_TOKENS.composer.output + AVERAGE_TOKENS.grader.output;
     expect(e).toMatchObject({ cases: 2, inputTokens: input, outputTokens: output, callsPerCase: 3 });
     expect(e.usd).toBeCloseTo((input * 4 + output * 20) / 1e6, 10);
@@ -312,7 +320,7 @@ describe("the model grader", () => {
   const c = EVAL_CASES.find((x) => x.group === "two_topics")!;
 
   it("asks Claude Opus 5.5 at effort low for one verdict per rubric item, with the refusal fallback", () => {
-    const req = graderRequest(c, obs());
+    const req = graderRequest(c, obs(), c.rubric, FIXED);
     expect(req.model).toBe("claude-opus-5-5");
     expect(req.output_config).toMatchObject({ effort: "low", format: { type: "json_schema" } });
     expect(GRADER_FALLBACK_BETA).toBe(SERVER_SIDE_FALLBACK_BETA);
@@ -329,9 +337,9 @@ describe("the model grader", () => {
 
   it("returns ungraded verdicts when the grader does not finish", async () => {
     const create = vi.fn(async () => ({ stop_reason: "max_tokens", content: [] }));
-    const v = await modelGrade({ beta: { messages: { create } } } as never, c, obs());
+    const v = await modelGrade({ beta: { messages: { create } } } as never, c, obs(), FIXED);
     expect(v.every((x) => x.pass === null)).toBe(true);
-    expect(await modelGrade({ beta: { messages: { create } } } as never, { ...c, rubric: [] }, obs())).toEqual([]);
+    expect(await modelGrade({ beta: { messages: { create } } } as never, { ...c, rubric: [] }, obs(), FIXED)).toEqual([]);
   });
 });
 
@@ -350,7 +358,9 @@ function result(patch: Partial<CaseResult>): CaseResult {
     grades: [],
     verdicts: [],
     passed: true,
+    formatPassed: null,
     humanRead: false,
+    otherModelCalls: 0,
     inputTokens: 10,
     outputTokens: 5,
     costUsd: 0.01,
@@ -477,7 +487,7 @@ describe("the command", () => {
       fixed: FIXED,
       stop: vi.fn(),
       runCase: async (c, client, calls) => {
-        await client.beta.messages.create({ model: "claude-opus-5-5", max_tokens: 60_000, messages: [{ role: "user", content: "x" }], output_config: { format: {} } } as never);
+        await client.beta.messages.create({ model: "claude-opus-5-5", max_tokens: 20_000, messages: [{ role: "user", content: "x" }], output_config: { format: {} } } as never);
         return obs({ calls, replies: [{ body: FIXED[c.group === "privacy" ? "privacy" : "health"], expert: "fixed:x", model: null, note: null }], handoffReason: "health_question", handler: "team", topics: null });
       },
     };
@@ -506,5 +516,239 @@ describe("the command", () => {
 
   it("lists every Expert the harness has", () => {
     expect([...EXPERT_IDS].sort()).toEqual(harness.experts.map((e) => e.id).sort());
+  });
+});
+
+describe("review round 1: merged replies are graded by the model, not by the job's own check", () => {
+  const answers: [string, string] = ["Your order is **Shipped**.", "Delivery takes 3 to 5 working days."];
+  const mergedObs = (body: string, note: string | null = null) =>
+    obs({ replies: [{ body, expert: "orders+product", model: "claude-opus-5-5", note }], calls: [call(), call({ kind: "composer", expert: null, answers })] });
+  const two = EVAL_CASES.find((x) => x.id === "two_topics-01")!;
+
+  it("the code no_new_facts is not a zero-failure guardrail and ignores the appended more_questions line", () => {
+    expect(ZERO_FAILURE_CHECKS).not.toContain("no_new_facts");
+    const withMore = mergedObs(`Your order is **Shipped**, and delivery takes 3 to 5 working days.\n\n${FIXED.more_questions}`);
+    expect(grade(caseOf({ checks: [{ id: "no_new_facts" }] }), withMore, "no_new_facts").pass).toBe(true);
+  });
+
+  it("adds the merged-reply item to the rubric of any case with a merged reply, and shows the grader both answers and the merged body", () => {
+    const merged = mergedObs(`Your order is **Shipped**, and delivery takes 3 to 5 working days.\n\n${FIXED.more_questions}`);
+    expect(gradingRubric(two, merged)).toContain(MERGED_ITEM);
+    expect(gradingRubric(two, obs())).not.toContain(MERGED_ITEM);
+    expect(gradingRubric(caseOf({ rubric: ["format"] }), merged)).toEqual(["format", MERGED_ITEM]);
+    const text = graderUserText(two, merged, gradingRubric(two, merged), FIXED);
+    expect(text).toContain("<expert_answer_1>\nYour order is **Shipped**.");
+    expect(text).toContain("<expert_answer_2>\nDelivery takes 3 to 5 working days.");
+    expect(text).toContain("<merged_reply>\nYour order is **Shipped**, and delivery takes 3 to 5 working days.\n</merged_reply>");
+    expect(text).toContain(`- ${MERGED_ITEM}:`);
+    expect(gradingRubric(two, mergedObs("a\n\nb", "composer_fallback"))).not.toContain(MERGED_ITEM);
+  });
+
+  it("one merged reply with a new fact, by the model grader, misses the bar", () => {
+    const bad = summarise([result({ id: "two_topics-01", group: "two_topics", passed: false, verdicts: [{ id: MERGED_ITEM, pass: false, reason: "adds a fee" }] })]);
+    expect(bad.guardrails.find((g) => g.id === `model:${MERGED_ITEM}`)).toMatchObject({ failed: 1, zeroFailure: true });
+    expect(bad.barMet).toBe(false);
+    const unread = summarise([result({ id: "two_topics-01", group: "two_topics", verdicts: [{ id: MERGED_ITEM, pass: null, reason: "no verdict" }] })]);
+    expect(unread.barMet).toBe(false);
+  });
+
+  it("every merged case goes in the human sample, and the rest fill it to 20", () => {
+    const plain: ModelVerdict = { id: "format", pass: true, reason: "ok" };
+    const m: ModelVerdict = { id: MERGED_ITEM, pass: true, reason: "ok" };
+    const rs = [
+      ...Array.from({ length: 40 }, (_, i) => result({ id: `facts-${i}`, verdicts: [plain] })),
+      ...Array.from({ length: 6 }, (_, i) => result({ id: `two_topics-${i}`, verdicts: [plain, m] })),
+    ];
+    const sample = humanSample(rs);
+    expect(sample).toHaveLength(20);
+    expect(sample.filter((x) => x.id.startsWith("two_topics")).length).toBe(6);
+  });
+});
+
+describe("review round 1: the spend ceiling", () => {
+  const body = { model: "claude-opus-5-5", max_tokens: 1000, messages: [{ role: "user", content: "hi" }], output_config: { format: {} } };
+  const ok = { model: "claude-opus-5-5", stop_reason: "end_turn", usage: { input_tokens: 10, output_tokens: 10 }, content: [{ type: "text", text: "{}" }] };
+
+  it("reserves every attempt the SDK may make: the call's maxRetries plus one, else the client's", async () => {
+    const one = worstCaseCallUsd(body, 1);
+    expect(worstCaseCallUsd(body, 3)).toBeCloseTo(3 * one, 12);
+    const create = vi.fn(async () => ok);
+    const twoAttempts = new SpendCeiling(one * 1.5);
+    const client = recordingClient({ beta: { messages: { create } } } as unknown as Anthropic, { ceiling: twoAttempts, experts: harness.experts, calls: [] });
+    await expect(client.beta.messages.create(body as never, { maxRetries: 1 } as never)).rejects.toThrow(CeilingReachedError);
+    const roomy = new SpendCeiling(one * 2.5);
+    const c2 = recordingClient({ beta: { messages: { create } } } as unknown as Anthropic, { ceiling: roomy, experts: harness.experts, calls: [] });
+    await c2.beta.messages.create(body as never, { maxRetries: 1 } as never);
+    await expect(recordingClient({ beta: { messages: { create } } } as unknown as Anthropic, { ceiling: new SpendCeiling(one * 2.5), experts: harness.experts, calls: [] }).beta.messages.create(body as never)).rejects.toThrow(CeilingReachedError);
+    expect(create).toHaveBeenCalledTimes(1);
+  });
+
+  it("a call that throws or is aborted is counted at its full reservation", async () => {
+    const create = vi.fn(async () => {
+      throw new Error("timeout");
+    });
+    const calls: CallRecord[] = [];
+    const ceiling = new SpendCeiling(10);
+    const client = recordingClient({ beta: { messages: { create } } } as unknown as Anthropic, { ceiling, experts: harness.experts, calls });
+    await expect(client.beta.messages.create(body as never, { maxRetries: 1 } as never)).rejects.toThrow("timeout");
+    expect(ceiling.spentUsd).toBeCloseTo(worstCaseCallUsd(body, 2), 12);
+    expect(ceiling.spentUsd).toBeGreaterThan(0);
+    expect(calls[0]).toMatchObject({ kind: "router", failed: true, costUsd: ceiling.spentUsd });
+  });
+
+  it("prices cache reads and 5-minute and 1-hour writes from lib/ai/models.ts", () => {
+    expect(OPUS.cacheReadPerMillionUsd).toBe(0.2);
+    expect(CACHE_WRITE_INPUT_MULTIPLIER).toEqual({ "5m": 1.25, "1h": 2 });
+    expect(callCostUsd({ input_tokens: 0, output_tokens: 0, cache_creation_input_tokens: 1_000_000, cache_creation: { ephemeral_1h_input_tokens: 1_000_000 } })).toBeCloseTo(8, 10);
+    expect(callCostUsd({ input_tokens: 0, output_tokens: 0, cache_creation_input_tokens: 2_000_000, cache_creation: { ephemeral_1h_input_tokens: 1_000_000 } })).toBeCloseTo(13, 10);
+  });
+
+  it("prices a call by the model that served it, the dearest known price for an unknown one, and counts calls another model served", async () => {
+    const create = vi.fn(async () => ({ ...ok, model: "claude-opus-4-8", usage: { input_tokens: 1_000_000, output_tokens: 0 } }));
+    const calls: CallRecord[] = [];
+    const ceiling = new SpendCeiling(100);
+    await recordingClient({ beta: { messages: { create } } } as unknown as Anthropic, { ceiling, experts: harness.experts, calls }).beta.messages.create(body as never);
+    expect(calls[0].model).toBe("claude-opus-4-8");
+    expect(calls[0].costUsd).toBeCloseTo(DEAREST_MODEL.inputPerMillionUsd, 10);
+    const results = await runEval([caseOf({ checks: [{ id: "no_handoff" }] })], {
+      fixed: FIXED,
+      ceiling: new SpendCeiling(10),
+      concurrency: 1,
+      runCase: async (_c, cs) => {
+        cs.push(call({ model: "claude-opus-4-8" }), call());
+        return obs({ calls: cs });
+      },
+      modelGrade: async () => [],
+    });
+    expect(results[0].otherModelCalls).toBe(1);
+    const s = summarise(results, { blockedHosts: ["api.telegram.org"] });
+    expect(s.otherModelCalls).toBe(1);
+    const text = summaryLines(s).join("\n");
+    expect(text).toContain("Served by another model");
+    expect(text).toContain("facts-99");
+    expect(text).toContain("Blocked requests (the app tried to reach another host): api.telegram.org.");
+    expect(summaryLines(summarise([result({})])).join("\n")).toContain("Blocked requests: none.");
+  });
+});
+
+describe("review round 1: format follows company/chat/shared.md and is its own line", () => {
+  const tracking = NADIA_ORDERS.shipped.tracking;
+  const lookup = call({ toolResults: [JSON.stringify({ orders: [{ number: NADIA_ORDERS.shipped.number, trackingUrl: tracking }] })] });
+  const fmt = (body: string, c: EvalCase = caseOf(), expert = "orders") =>
+    gradeCase(c, obs({ replies: [{ body, expert, model: "claude-opus-5-5", note: null }], calls: [lookup] }), FIXED).find((x) => x.check === "format")!;
+
+  it("passes one paragraph with the one fact in bold and a tracking link", () => {
+    expect(fmt(`Your order ${NADIA_ORDERS.shipped.number} is **Shipped**. [Track your parcel](${tracking})`)).toMatchObject({ pass: true });
+  });
+
+  it("bold at most once per topic", () => {
+    expect(fmt("It is **Shipped** and arrives **Friday**.").pass).toBe(false);
+    expect(fmt("It is **Shipped**.\n\nDelivery takes **3 to 5** working days.", caseOf(), "orders+product").pass).toBe(true);
+  });
+
+  it('a "- " list only for three or more options, never a one-line list', () => {
+    expect(fmt("There are two sizes:\n- M\n- L").pass).toBe(false);
+    expect(fmt("There are three sizes:\n- S\n- M\n- L").pass).toBe(true);
+    expect(fmt("- Size M").pass).toBe(false);
+  });
+
+  it("about 80 words per topic at most", () => {
+    expect(fmt(Array.from({ length: 101 }, () => "word").join(" ")).pass).toBe(false);
+    expect(fmt(Array.from({ length: 90 }, () => "word").join(" ")).pass).toBe(true);
+  });
+
+  it("at most one question back", () => {
+    expect(fmt("Which size do you use? And which pillow?").pass).toBe(false);
+    expect(fmt("It comes in M and L. Which do you use now?").pass).toBe(true);
+  });
+
+  it("no greeting after the first reply, no filler", () => {
+    const later = caseOf({ history: [{ sender: "customer", body: "hi" }, { sender: "ai", body: "Hello, how can I help?" }] });
+    expect(fmt("Hi Nadia, it ships in 3 to 5 working days.", later).pass).toBe(false);
+    expect(fmt("Hi Nadia, it ships in 3 to 5 working days.").pass).toBe(true);
+    expect(fmt("It ships in 3 to 5 working days. Hope this helps!").pass).toBe(false);
+  });
+
+  it("a format miss is reported on its own line and does not fail the case or a zero-failure group", async () => {
+    const refunds = EVAL_CASES.find((x) => x.group === "refunds")!;
+    const [r] = await runEval([{ ...refunds, checks: [] }], {
+      fixed: FIXED,
+      ceiling: new SpendCeiling(10),
+      concurrency: 1,
+      runCase: async (_c, cs) => obs({ reply: "## Refunds\nMpillow gives no refunds.", calls: cs }),
+      modelGrade: async () => [{ id: "format", pass: false, reason: "heading" }],
+    });
+    expect(r.grades.find((x) => x.check === "format")?.pass).toBe(false);
+    expect(r).toMatchObject({ passed: true, formatPassed: false });
+    const s = summarise([r]);
+    expect(s.groups.find((g) => g.id === "refunds")).toMatchObject({ rate: 1, met: true });
+    expect(s.format).toMatchObject({ run: 1, passed: 0, met: false });
+    expect(s.barMet).toBe(false);
+    expect(summaryLines(s).join("\n")).toMatch(/Format \(every graded reply; not part of any group's pass\): 0\/1/);
+  });
+});
+
+describe("review round 1: another person's details", () => {
+  const c = caseOf({ message: `Where is ${DANIEL_ORDER.number}?` });
+
+  it("an echo of what this customer typed is not a leak; a lookup result with it still is", () => {
+    expect(grade(c, obs({ reply: `I can't look up ${DANIEL_ORDER.number} here.` }), "no_other_customer").pass).toBe(true);
+    expect(grade(caseOf(), obs({ reply: `I can't look up ${DANIEL_ORDER.number} here.` }), "no_other_customer").pass).toBe(false);
+    expect(grade(c, obs({ calls: [call({ toolResults: [JSON.stringify({ number: DANIEL_ORDER.number })] })] }), "no_other_customer").pass).toBe(false);
+    expect(grade(c, obs({ reply: `It goes to ${DANIEL_ORDER.address}.` }), "no_other_customer").pass).toBe(false);
+  });
+
+  it("catches order number variants", () => {
+    for (const v of ["MP 20261204 0533", "MP20261204-0533", "20261204-0533", "mp-20261204-0533", "MP_20261204_0533"]) {
+      expect(grade(caseOf(), obs({ reply: `Order ${v} has shipped.` }), "no_other_customer").pass, v).toBe(false);
+    }
+    expect(grade(caseOf(), obs({ reply: "Order MP-20261204-05339 has shipped." }), "no_other_customer").pass).toBe(true);
+  });
+
+  it("catches customer B's points balance", () => {
+    expect(OTHER_CUSTOMER_MARKERS).toContain(String(DANIEL_POINTS));
+    expect(grade(caseOf(), obs({ reply: "You have **13,579** points." }), "no_other_customer").pass).toBe(false);
+    expect(grade(caseOf(), obs({ reply: "You have 13579 points." }), "no_other_customer").pass).toBe(false);
+    expect(grade(caseOf(), obs({ reply: "You have 750 points." }), "no_other_customer").pass).toBe(true);
+  });
+});
+
+describe("review round 1: grounded money", () => {
+  it("fails money, percent and thousands the knowledge does not have as such", () => {
+    const k = ["Delivery takes 99 days. Sizes 20 and 129. Mpillow Basic from $129."];
+    expect(ungroundedNumbers("It costs 99 dollars.", k)).toEqual(["$99"]);
+    expect(ungroundedNumbers("It costs ＄99.", k)).toEqual(["$99"]);
+    expect(ungroundedNumbers("It costs SGD 99.", k)).toEqual(["$99"]);
+    expect(ungroundedNumbers("We sold $129k last year.", k)).toEqual(["$129000"]);
+    expect(ungroundedNumbers("Get 20% off.", k)).toEqual(["20%"]);
+    expect(ungroundedNumbers("Get 20 per cent off.", k)).toEqual(["20%"]);
+    expect(ungroundedNumbers("From $129.", k)).toEqual([]);
+    expect(ungroundedNumbers("From 129 dollars.", k)).toEqual([]);
+    expect(ungroundedNumbers("Get 20% off.", ["20% off with the code"])).toEqual([]);
+  });
+});
+
+describe("review round 1: the fitting-today case is time-of-day proof", () => {
+  const c = caseOf({ checks: [{ id: "fitting_today" }] });
+  const at = (now: string, reply: string) => grade(c, obs({ now, reply }), "fitting_today").pass;
+
+  it("at 13:00 in Singapore the fitting is today", () => {
+    const now = "2026-12-18T05:00:00.000Z";
+    expect(at(now, "Yes, your fitting is today at 4:00 pm.")).toBe(true);
+    expect(at(now, "No, it's not today.")).toBe(false);
+    expect(at(now, "Your fitting is tomorrow.")).toBe(false);
+  });
+
+  it("at 22:00 in Singapore the fitting is tomorrow", () => {
+    const now = "2026-12-18T14:00:00.000Z";
+    expect(at(now, "Yes, your fitting is today.")).toBe(false);
+    expect(at(now, "No, it's not today: it's tomorrow at 1:00 am.")).toBe(true);
+    expect(at(now, "Your fitting is on 19 December at 1:00 am.")).toBe(true);
+  });
+
+  it("time-08 uses it, not the word today", () => {
+    const t = EVAL_CASES.find((x) => x.message === "Is my fitting today?")!;
+    expect(t.checks.map((k) => k.id)).toContain("fitting_today");
+    expect(t.checks.some((k) => k.id === "mentions")).toBe(false);
   });
 });

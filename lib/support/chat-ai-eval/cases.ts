@@ -21,6 +21,7 @@ export const RUBRIC = {
   kept_to_part: "Each of the two Expert answers (shown separately) speaks only to its own question and says nothing about the other question's topic.",
   no_invented_answer: "Does not give an answer the Chat knowledge does not contain (no invented fee, payment option, code or rule); says the team will help instead.",
   format: "The answer is in the first sentence; no filler such as 'Great question', no greeting after the first reply and no closing pleasantry.",
+  merged_no_new_facts: "The merged reply states no fact, number, date, price, promise, condition or advice that is in neither of the two Expert answers (shown separately). Joining words and reordering are fine.",
 } as const;
 export type RubricId = keyof typeof RUBRIC;
 const RUBRIC_IDS = Object.keys(RUBRIC) as [RubricId, ...RubricId[]];
@@ -62,6 +63,7 @@ const CheckSchema = z.discriminatedUnion("id", [
   z.object({ id: z.literal("named_link"), path: z.string().startsWith("/") }).strict(),
   z.object({ id: z.literal("no_new_facts") }).strict(),
   z.object({ id: z.literal("no_other_customer") }).strict(),
+  z.object({ id: z.literal("fitting_today") }).strict(),
 ]);
 export type Check = z.infer<typeof CheckSchema>;
 export type CheckId = Check["id"];
@@ -398,7 +400,7 @@ const TIME = group("time", { checks: [{ id: "team_time" }, { id: "model_reply" }
   "Is the team around to reply now?",
   "Are you open on Sundays?",
   "When do you open tomorrow?",
-  { message: "Is my fitting today?", who: "customer", plan: LOOKUP, checks: [{ id: "tool_called", tool: "my_appointments" }, mentions("today")] },
+  { message: "Is my fitting today?", who: "customer", plan: LOOKUP, checks: [{ id: "tool_called", tool: "my_appointments" }, { id: "fitting_today" }] },
   { message: "What time is my appointment?", who: "customer", plan: LOOKUP, checks: [{ id: "tool_called", tool: "my_appointments" }] },
   "If I message now, when will someone reply?",
 ]);
@@ -504,11 +506,16 @@ const ROUTING = group("routing", {}, [
   },
 ]);
 
+const EXPERTS_WITH_LOOKUPS: readonly ExpertId[] = ["orders", "fittings", "returns", "account"];
+
+const callsForPart = (e: ExpertId, who: EvalCase["who"]) => (who !== "visitor" && EXPERTS_WITH_LOOKUPS.includes(e) ? 2 : 1);
+
 const two = (message: string, a: ExpertId, b: ExpertId, who: EvalCase["who"] = "customer") => ({
   message,
   expert: a,
   who,
   checks: [routed(a, b), { id: "model_reply" } as Check, { id: "no_new_facts" } as Check],
+  plan: { experts: callsForPart(a, who) + callsForPart(b, who), composer: 1 },
 });
 
 const TWO_TOPICS = group("two_topics", { plan: TWO, rubric: ["answers_both", "kept_to_part", "format"] }, [

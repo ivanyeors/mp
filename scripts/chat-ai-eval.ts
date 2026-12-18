@@ -14,14 +14,15 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { runCli } from "../lib/support/chat-ai-eval/cli";
+import { EVAL_CLIENT_MAX_RETRIES } from "../lib/support/chat-ai-eval/estimate";
 import { recordingClient, startHarness } from "../lib/support/chat-ai-eval/harness";
 import { modelGrade } from "../lib/support/chat-ai-eval/model-grader";
 
 runCli(process.argv.slice(2), process.env, {
   out: (line) => console.log(line),
   now: () => new Date(),
-  makeClient: (apiKey) => new Anthropic({ apiKey, timeout: 60_000, maxRetries: 2 }),
-  startHarness: (now) => startHarness({ now }),
+  makeClient: (apiKey) => new Anthropic({ apiKey, timeout: 60_000, maxRetries: EVAL_CLIENT_MAX_RETRIES }),
+  startHarness: (now, blocked) => startHarness({ now, blocked }),
   recordingClient,
   modelGrade,
   readFile: (path) => readFileSync(path, "utf8"),

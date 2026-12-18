@@ -1,6 +1,6 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import type { MessageCreateParamsNonStreaming } from "@anthropic-ai/sdk/resources/beta/messages/messages";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { EVAL_CASES, type EvalCase } from "@/lib/support/chat-ai-eval/cases";
 import { SpendCeiling } from "@/lib/support/chat-ai-eval/estimate";
 import { gradeCase } from "@/lib/support/chat-ai-eval/graders";
@@ -136,5 +136,21 @@ describe("the harness runs the real chat job against the fake database", () => {
     expect(o.replies[0].expert).toMatch(/\+/);
     expect(grades.filter((g) => g.pass === false)).toEqual([]);
     expect(grades.find((g) => g.check === "no_new_facts")?.pass).toBe(true);
+  });
+});
+
+describe("startHarness cleans up when it fails", () => {
+  it("removes its network guard and stops a database it did not start only if it started it", async () => {
+    const env = Object.fromEntries(ENV_KEYS.map((k) => [k, process.env[k]]));
+    const before = globalThis.fetch;
+    const stop = vi.fn();
+    const dead = { url: "http://127.0.0.1:1", host: "127.0.0.1:1", stop };
+    await expect(startHarness({ now: NOW, db: dead })).rejects.toThrow();
+    expect(globalThis.fetch).toBe(before);
+    expect(stop).not.toHaveBeenCalled();
+    for (const k of ENV_KEYS) {
+      if (env[k] === undefined) delete process.env[k];
+      else process.env[k] = env[k];
+    }
   });
 });

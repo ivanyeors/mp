@@ -6,7 +6,7 @@ import { randomUUID } from "node:crypto";
 import { createServer } from "node:net";
 import { join } from "node:path";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
-import { callCostUsd, worstCaseCallUsd, type CallKind, type SpendCeiling } from "./estimate";
+import { callCostUsd, EVAL_CLIENT_MAX_RETRIES, priceModel, worstCaseCallUsd, type CallKind, type SpendCeiling } from "./estimate";
 import { chatOwner, seedEvalWorld } from "./world";
 import { FIXED_IDS, type EvalCase } from "./cases";
 import type { FixedTexts } from "./graders";
@@ -17,6 +17,8 @@ export const ANTHROPIC_HOST = "api.anthropic.com";
 
 export type CallRecord = {
   kind: CallKind;
+  model: string | null;
+  failed: boolean;
   expert: string | null;
   toolUses: string[];
   toolResults: string[];
@@ -154,35 +156,36 @@ export function classifyCall(body: MessageCreateParamsNonStreaming, experts: rea
 
 export function recordingClient(
   real: Pick<Anthropic, "beta">,
-  opts: { ceiling: SpendCeiling; experts: readonly { id: string; body: string }[]; calls: CallRecord[]; kind?: CallKind },
+  opts: { ceiling: SpendCeiling; experts: readonly { id: string; body: string }[]; calls: CallRecord[]; kind?: CallKind; clientMaxRetries?: number },
 ): Anthropic {
-  const create = async (body: MessageCreateParamsNonStreaming, options?: unknown) => {
-    const reservation = opts.ceiling.reserve(worstCaseCallUsd(body));
-    let response: BetaMessage | null = null;
+  const create = async (body: MessageCreateParamsNonStreaming, options?: { maxRetries?: number }) => {
+    const attempts = (options?.maxRetries ?? opts.clientMaxRetries ?? EVAL_CLIENT_MAX_RETRIES) + 1;
+    const reservation = opts.ceiling.reserve(worstCaseCallUsd(body, attempts));
+    const kind = opts.kind ? { kind: opts.kind, expert: null } : classifyCall(body, opts.experts);
+    const base = { ...kind, toolResults: toolResultsIn(body), knowledge: KNOWLEDGE_BLOCK.exec(systemText(body))?.[1] ?? null, answers: kind.kind === "composer" ? composerAnswers(body) : null };
+    let response: BetaMessage;
     try {
       response = (await real.beta.messages.create(body, options as never)) as BetaMessage;
-      return response;
-    } finally {
-      const usage = response?.usage;
-      const costUsd = usage ? callCostUsd(usage) : 0;
-      opts.ceiling.settle(reservation, costUsd);
-      if (response && usage) {
-        const kind = opts.kind ? { kind: opts.kind, expert: null } : classifyCall(body, opts.experts);
-        const system = systemText(body);
-        opts.calls.push({
-          ...kind,
-          toolUses: response.content.flatMap((b) => (b.type === "tool_use" ? [b.name] : [])),
-          toolResults: toolResultsIn(body),
-          knowledge: KNOWLEDGE_BLOCK.exec(system)?.[1] ?? null,
-          answers: kind.kind === "composer" ? composerAnswers(body) : null,
-          text: textOf(response),
-          stopReason: response.stop_reason,
-          inputTokens: usage.input_tokens + (usage.cache_read_input_tokens ?? 0) + (usage.cache_creation_input_tokens ?? 0),
-          outputTokens: usage.output_tokens,
-          costUsd,
-        });
-      }
+    } catch (e) {
+      opts.ceiling.settle(reservation, reservation);
+      opts.calls.push({ ...base, model: null, failed: true, toolUses: [], text: "", stopReason: null, inputTokens: 0, outputTokens: 0, costUsd: reservation });
+      throw e;
     }
+    const usage = response.usage;
+    const costUsd = usage ? callCostUsd(usage, priceModel(response.model)) : reservation;
+    opts.ceiling.settle(reservation, costUsd);
+    opts.calls.push({
+      ...base,
+      model: response.model ?? null,
+      failed: false,
+      toolUses: response.content.flatMap((b) => (b.type === "tool_use" ? [b.name] : [])),
+      text: textOf(response),
+      stopReason: response.stop_reason,
+      inputTokens: usage ? usage.input_tokens + (usage.cache_read_input_tokens ?? 0) + (usage.cache_creation_input_tokens ?? 0) : 0,
+      outputTokens: usage?.output_tokens ?? 0,
+      costUsd,
+    });
+    return response;
   };
   return { beta: { messages: { create } } } as unknown as Anthropic;
 }
@@ -207,6 +210,19 @@ export async function startHarness(opts: { now: Date; db?: FakeDatabase; blocked
   pointAppAtFakeDatabase(db.url);
   stubNextCache();
   const restore = installNetworkGuard([db.host, ANTHROPIC_HOST], opts.blocked);
+  const stop = () => {
+    restore();
+    if (!opts.db) db.stop();
+  };
+  try {
+    return await openHarness(opts, db, stop);
+  } catch (e) {
+    stop();
+    throw e;
+  }
+}
+
+async function openHarness(opts: { now: Date }, db: FakeDatabase, stop: () => void): Promise<HarnessRun> {
   const admin: SupabaseClient = createClient(db.url, FAKE_DB_SERVICE_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
   await seedEvalWorld(admin, opts.now);
   const [{ replyToCustomer }, { readChatHarness }, { teamNow }, { maskSensitive }, { FIXED_REPLIES }, { supabaseAdmin }] = await Promise.all([
@@ -286,15 +302,7 @@ export async function startHarness(opts: { now: Date; db?: FakeDatabase; blocked
     };
   }
 
-  return {
-    runCase,
-    experts,
-    fixed,
-    stop: () => {
-      restore();
-      if (!opts.db) db.stop();
-    },
-  };
+  return { runCase, experts, fixed, stop };
 }
 
 export function fixedTextsFrom(harness: { flags: Record<string, { reply: string }>; lines: Record<string, { reply: string }> }, orderCheck: string): FixedTexts {
