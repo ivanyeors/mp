@@ -44,7 +44,7 @@ vi.mock("next/navigation", () => ({
 }));
 
 const { WebsiteChat } = await import("../website-chat");
-const { chatAgentPath } = await import("../format");
+const { chatAgentPath, fmtMonth } = await import("../format");
 const withLocaleHref = (path: string) => withLocale(path, "en-US");
 const { ChatAgentDetail } = await import("../chat-agent-detail");
 const { default: ChatAgentPage } = await import("../chat/[id]/page");
@@ -481,29 +481,81 @@ describe("Chat topic and Flag figures (slice 17)", () => {
     return { thisMonth, lastMonth };
   };
 
-  it("shows every stored month's topics, Flags and coverage on the Router page, a retired id as retired, and no chat text", async () => {
-    seed();
-    const html = renderToStaticMarkup((await ChatAgentPage({ params: Promise.resolve({ lang: "en-US", id: "router" }) })) as ReactElement);
-    for (const m of markers) expect(html, m).not.toContain(m);
+  const routerPage = async (month?: string | string[]) =>
+    renderToStaticMarkup(
+      (await ChatAgentPage({ params: Promise.resolve({ lang: "en-US", id: "router" }), searchParams: Promise.resolve(month === undefined ? {} : { month }) })) as ReactElement,
+    );
+  const topicsOf = (html: string) => {
     const page = text(html);
-    const topics = page.slice(page.indexOf("Topics How many customer messages"));
+    return page.slice(page.indexOf("Topics Customer messages the Router tagged"));
+  };
+  const shownRow = (label: string, messages: number, chats: number, share: string) =>
+    `${label} ${messages} ${messages === 1 ? "message" : "messages"} ${chats} ${chats === 1 ? "chat" : "chats"} ${share} of tagged messages`;
+
+  it("shows the newest month by default: coverage once, the top six topics, the rest folded, a retired id as retired, and no chat text", async () => {
+    const { thisMonth, lastMonth } = seed();
+    const html = await routerPage();
+    for (const m of markers) expect(html, m).not.toContain(m);
+    const topics = topicsOf(html);
     expect(topics).toContain("Tagged 24 of 61 customer messages. Chats handled by the team, and messages after a Handoff, are not counted.");
-    expect(topics).toContain("Tagged 11 of 40 customer messages.");
-    expect(topics.indexOf("Tagged 24 of 61")).toBeLessThan(topics.indexOf("Tagged 11 of 40"));
-    for (const [label, cells] of [
-      ["Delivery", "12 9 50%"],
-      ["Prices", "6 6 25%"],
-      ["Sizing and fit", "5 4 21%"],
-      ["Care", "3 3 13%"],
-      ["Other", "2 2 8%"],
-      ["Gifts and family", "1 1 4%"],
-      ["pillow_sprays (retired)", "1 1 4%"],
-      ["Booking", "7 7 64%"],
-      ["Delivery", "4 4 36%"],
-      ["Health", "3 3"],
-      ["Privacy", "1 1"],
-    ]) expect(topics, label).toContain(`${label} ${cells}`);
-    for (const t of CHAT_TOPICS) expect(topics).toContain(`${t.label}: ${t.asks}`);
+    expect(topics.split("Tagged 24 of 61").length).toBe(2);
+    expect(topics).not.toContain("Tagged 11 of 40");
+    for (const r of [
+      shownRow("Delivery", 12, 9, "50%"),
+      shownRow("Prices", 6, 6, "25%"),
+      shownRow("Sizing and fit", 5, 4, "21%"),
+      shownRow("Care", 3, 3, "13%"),
+      shownRow("Other", 2, 2, "8%"),
+      shownRow("Gifts and family", 1, 1, "4%"),
+      shownRow("pillow_sprays (retired)", 1, 1, "4%"),
+    ]) expect(topics, r).toContain(r);
+    expect(topics).not.toContain(shownRow("Booking", 7, 7, "64%"));
+    const fold = topics.indexOf("Show all 7 topics");
+    expect(fold).toBeGreaterThan(topics.indexOf(shownRow("Gifts and family", 1, 1, "4%")));
+    expect(topics.indexOf(shownRow("pillow_sprays (retired)", 1, 1, "4%"))).toBeGreaterThan(fold);
+    expect(html).toMatch(/<details class="group\/all"><summary[^>]*><svg[^>]*>.*?<\/svg><span[^>]*>Show all 7 topics/);
+    expect(topics).toContain("Covers delivery timelines and fees, self-collection, overseas shipping.");
+    expect(topics).toContain("pillow_sprays (retired) 1 message 1 chat 4% of tagged messages No longer a Chat topic");
+    const links = [...html.matchAll(/<a([^>]*)>(\w+ \d{4})<\/a>/g)].map((m) => [m[2], /aria-current="true"/.test(m[1]), /href="([^"]*)"/.exec(m[1])![1].replaceAll("&amp;", "&")]);
+    expect(links).toEqual([
+      [expect.any(String), true, withLocaleHref(`${chatAgentPath("router")}?month=${thisMonth.slice(0, 7)}#topics`)],
+      [expect.any(String), false, withLocaleHref(`${chatAgentPath("router")}?month=${lastMonth.slice(0, 7)}#topics`)],
+    ]);
+    expect(html).toContain('id="topics"');
+  });
+
+  it("puts the Flags on one line, leaving out zeros, with the hint that a flagged message has no topic", async () => {
+    const { lastMonth } = seed();
+    const topics = topicsOf(await routerPage());
+    expect(topics).toContain("Flags: Privacy 1 · Health 3 Fixed replies sent. A flagged message has no topic.");
+    expect(topics).not.toMatch(/Distress|Language \d|Wants person \d/);
+    expect(topicsOf(await routerPage(lastMonth.slice(0, 7)))).toContain("No Flags this month");
+  });
+
+  it("shows only the chosen month's rows with ?month=, and the newest month for a missing, unknown or malformed one", async () => {
+    const { lastMonth } = seed();
+    const last = topicsOf(await routerPage(lastMonth.slice(0, 7)));
+    expect(last).toContain("Tagged 11 of 40 customer messages.");
+    expect(last).not.toContain("Tagged 24 of 61");
+    expect(last).toContain(shownRow("Booking", 7, 7, "64%"));
+    expect(last).toContain(shownRow("Delivery", 4, 4, "36%"));
+    expect(last).not.toContain(shownRow("Delivery", 12, 9, "50%"));
+    expect(last).not.toContain("Show all");
+    for (const bad of ["2020-01", "december", "2026-13", ["nope", lastMonth.slice(0, 7)], [lastMonth.slice(0, 7), "x"]]) {
+      const topics = topicsOf(await routerPage(bad));
+      expect(topics, String(bad)).toContain("Tagged 24 of 61");
+      expect(topics, String(bad)).not.toContain("Tagged 11 of 40");
+    }
+  });
+
+  it("keeps what each topic covers behind one fold at the end", async () => {
+    seed();
+    const html = await routerPage();
+    const topics = topicsOf(html);
+    const defs = topics.indexOf("What each topic covers");
+    expect(defs).toBeGreaterThan(topics.indexOf("Flags:"));
+    for (const t of CHAT_TOPICS) expect(topics.slice(defs)).toContain(`${t.label}: ${t.asks}`);
+    expect(html).toMatch(/<details[^>]*><summary[^>]*>(<svg[\s\S]*?<\/svg>)?What each topic covers<\/summary>/);
   });
 
   it("puts this month's five largest topics with their share of tagged messages on the Router card", async () => {
@@ -530,5 +582,66 @@ describe("Chat topic and Flag figures (slice 17)", () => {
     const html = renderToStaticMarkup((await AgentsPage({ params: Promise.resolve({ lang: "en-US" }), searchParams: Promise.resolve({}) })) as ReactElement);
     for (const m of markers) expect(html, m).not.toContain(m);
     expect(text(html)).toContain("Asked about this month Delivery 50%");
+  });
+});
+
+describe("Themes (slice 18)", () => {
+  const question = "Do you sell lavender pillow sprays (marker T6W)?";
+  const seed = () => {
+    const at = new Date().toISOString();
+    const lastMonth = `${previousMonths(singaporeMonth(new Date()), 2)[1]}-01`;
+    h.db = {
+      support_chats: [{ id: "chat-9", name: "Zephyrine Quillfeather", email: "zephyrine.q@example.test" }],
+      support_chat_messages: [{ id: 1, chat_id: "chat-9", sender: "customer", body: question, topics: ["other"], generic_question: question, created_at: at }],
+      support_chat_topic_months: [
+        { month: `${singaporeMonth(new Date())}-01`, kind: "total", key: "customer_messages", messages: 5, chats: 5, updated_at: at },
+        { month: `${singaporeMonth(new Date())}-01`, kind: "total", key: "tagged", messages: 2, chats: 2, updated_at: at },
+      ],
+      support_chat_theme_months: [
+        {
+          month: lastMonth,
+          questions: 37,
+          customers: 21,
+          sampled: false,
+          themes: [{ name: "Pillow sprays", description: "Whether the shop sells a spray for pillows.", customers: 7, questions: 9 }],
+          grouped_at: at,
+        },
+      ],
+    };
+  };
+  const page = async (id: string) => renderToStaticMarkup((await ChatAgentPage({ params: Promise.resolve({ lang: "en-US", id }) })) as ReactElement);
+
+  it("follows the selected month: last month's Themes with ?month=, and one line for a month with no row", async () => {
+    seed();
+    const lastMonth = previousMonths(singaporeMonth(new Date()), 2)[1];
+    const html = renderToStaticMarkup(
+      (await ChatAgentPage({ params: Promise.resolve({ lang: "en-US", id: "router" }), searchParams: Promise.resolve({ month: lastMonth }) })) as ReactElement,
+    );
+    for (const m of [question, "marker T6W", "Zephyrine", "zephyrine.q@example.test", "chat-9"]) expect(html, m).not.toContain(m);
+    const topics = text(html).slice(text(html).indexOf("Topics Customer messages the Router tagged"));
+    expect(topics).toContain("Other questions, grouped");
+    expect(topics).toContain("Pillow sprays 7 customers Whether the shop sells a spray for pillows.");
+    expect(topics).toContain("37 questions from 21 customers; themes asked by fewer than 5 customers are not shown.");
+    expect(html).toContain(`href="${withLocaleHref(chatAgentPath("themes"))}"`);
+    expect(html).toContain('data-slot="button"');
+    const current = text(await page("router"));
+    expect(current).toContain(`${fmtMonth(singaporeMonth(new Date()))} is not grouped.`);
+    expect(current).not.toContain("Pillow sprays 7 customers");
+  });
+
+  it("has a detail page beside the Router showing company/chat/themes.md and its model", async () => {
+    seed();
+    const shown = text(await page("themes"));
+    expect(shown).toContain("Themes");
+    expect(shown).toContain("Group questions that ask the same thing.");
+    expect(shown).toContain("Model: claude-opus-5-5.");
+    expect(shown).toMatch(/To change this, edit company\/chat\/themes\.md ?\. AI replies do not read this file/);
+    expect(shown).toContain("Pillow sprays 7 customers");
+    expect(shown).not.toContain("By month");
+  });
+
+  it("keeps themes.md out of the harness, so a broken one leaves AI replies on", () => {
+    const dir = harnessDir((d) => writeFileSync(join(d, "themes.md"), "not frontmatter at all ---"));
+    expect(parseChatHarness(dir).ok).toBe(true);
   });
 });

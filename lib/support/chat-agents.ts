@@ -39,9 +39,9 @@ export function canSee(expert: Pick<ChatExpert, "knowledge" | "lookups">): strin
   ];
 }
 
-export type ChatAgentId = "router" | "flags" | "shared" | "composer" | string;
+export type ChatAgentId = "router" | "flags" | "shared" | "composer" | "themes" | string;
 
-const TOP_FILES: readonly string[] = ["router", "flags", "shared", "composer"];
+const TOP_FILES: readonly string[] = ["router", "flags", "shared", "composer", "themes"];
 
 export function chatAgentFile(id: ChatAgentId): string {
   return TOP_FILES.includes(id) ? `${id}.md` : `experts/${id}.md`;

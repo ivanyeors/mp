@@ -8,6 +8,8 @@
 // Slice 17 adds support_chat_topic_months: four months of made-up counts per
 // Chat topic and Flag for the Router card and the Router page's Topics
 // section, with one retired topic id in the oldest month.
+// Slice 18 adds support_chat_theme_months: three grouped months of made-up
+// Themes for "Other questions, grouped", one sampled and one with none kept.
 // Every chat and message is made up and belongs to nobody in the fixtures.
 
 const SGT_MS = 8 * 60 * 60_000;
@@ -70,6 +72,22 @@ function topicMonths(now) {
     rows.push({ month, kind: "total", key: "customer_messages", messages: Math.round(taggedMessages * 1.9), chats: Math.round(taggedMessages * 0.9), updated_at });
   }
   return rows;
+}
+
+const THEMES = [
+  { name: "Pillow sprays", description: "Whether the shop sells a spray to freshen a pillow.", customers: 14, questions: 19 },
+  { name: "Travel pillows", description: "Whether there is a smaller pillow for travel or for a car seat.", customers: 9, questions: 11 },
+  { name: "Pillows for pets", description: "Whether a pillow can be made for a dog or a cat.", customers: 7, questions: 7 },
+  { name: "Gift wrapping", description: "Whether an order can be wrapped and sent as a gift with a note.", customers: 5, questions: 6 },
+];
+
+function themeMonths(now) {
+  const grouped_at = now.toISOString();
+  return [
+    { month: monthDate(now, 1), questions: 214, customers: 163, sampled: false, themes: THEMES, grouped_at },
+    { month: monthDate(now, 2), questions: 2000, customers: 1482, sampled: true, themes: THEMES.slice(0, 2), grouped_at },
+    { month: monthDate(now, 3), questions: 31, customers: 27, sampled: false, themes: [], grouped_at },
+  ];
 }
 
 function monthStart(now, back) {
@@ -150,5 +168,5 @@ export default function chatAgents({ now }) {
       }
     }
   }
-  return { tables: { support_chats: chats, support_chat_messages: messages, support_chat_topic_months: topicMonths(now) } };
+  return { tables: { support_chats: chats, support_chat_messages: messages, support_chat_topic_months: topicMonths(now), support_chat_theme_months: themeMonths(now) } };
 }
