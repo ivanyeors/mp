@@ -49,6 +49,7 @@ import type { QueueCounts } from "@/lib/results/queue-counts";
 import { resultsTabHref } from "@/lib/results/queue-view";
 import { resultsChangedVersion, subscribeResultsChanged } from "@/lib/results/results-changed";
 import { cn } from "@/lib/utils";
+import { NEW_ORDERS_HREF } from "@/lib/ecommerce/order-status-filter";
 import { subscribeAdminPanelMenu } from "@/lib/auth/admin-panel-menu";
 import { DEFAULT_LOCALE } from "@/lib/i18n/locales";
 import { getLocaleFromPathname, stripLocale, withLocale } from "@/lib/i18n/routing";
@@ -81,15 +82,21 @@ type NavGroup = {
   items: NavItem[];
 };
 
-type NavBadge = { count: number; urgent: boolean; title: string; href?: string };
+type BadgeTone = "brand" | "urgent" | "muted";
+
+type NavBadge = { count: number; tone: BadgeTone; title: string; href?: string };
 
 export const ORDERS_NEEDING_ATTENTION_HREF = "/settings/orders?attention=paid";
 
-async function readOrdersAttentionCount(): Promise<number> {
+type OrdersCounts = { attention: number; newOrders: number };
+
+const NO_ORDERS_COUNTS: OrdersCounts = { attention: 0, newOrders: 0 };
+
+async function readOrdersCounts(): Promise<OrdersCounts> {
   const res = await fetch("/api/shop/orders/attention-count");
-  if (!res.ok) throw new Error(`Orders needing attention: HTTP ${res.status}`);
-  const data: { count?: number } = await res.json();
-  return data.count ?? 0;
+  if (!res.ok) throw new Error(`Orders counts: HTTP ${res.status}`);
+  const data: { count?: number; new_count?: number } = await res.json();
+  return { attention: data.count ?? 0, newOrders: data.new_count ?? 0 };
 }
 
 export const RESULTS_TO_DO_HREF = resultsTabHref("to_do");
@@ -101,7 +108,15 @@ async function readResultsToDo(): Promise<number> {
   return data.counts?.to_do ?? 0;
 }
 
-const BADGE_URGENT = "bg-red-100 text-red-800 dark:bg-red-900/40 dark:text-red-200";
+const BADGE_TONE: Record<BadgeTone, string> = {
+  brand: "badge-brand",
+  urgent: "bg-red-100 text-red-800 dark:bg-red-900/40 dark:text-red-200",
+  muted: "",
+};
+
+function plural(n: number, one: string, many: string): string {
+  return `${n} ${n === 1 ? one : many}`;
+}
 
 export const NAV_GROUPS: NavGroup[] = [
   {
@@ -302,10 +317,10 @@ export function SettingsSidebarNav({
   const customersBadge = followUpBadge(followUpCounts);
 
   const canOrders = status === "authed" && permissions.includes("orders");
-  const ordersAttention = useKeyedLoad(`${canOrders}|${basePathname}`, () =>
-    canOrders ? readOrdersAttentionCount() : Promise.resolve(0),
+  const ordersLoad = useKeyedLoad(`${canOrders}|${basePathname}`, () =>
+    canOrders ? readOrdersCounts() : Promise.resolve(NO_ORDERS_COUNTS),
   );
-  const ordersNeedingAttention = canOrders ? (ordersAttention.data ?? ordersAttention.last ?? 0) : 0;
+  const ordersCounts = canOrders ? (ordersLoad.data ?? ordersLoad.last ?? NO_ORDERS_COUNTS) : NO_ORDERS_COUNTS;
 
   const firstPath = useRef(basePathname);
   const [permissionsPath, setPermissionsPath] = useState(basePathname);
@@ -362,30 +377,37 @@ export function SettingsSidebarNav({
 
   const activeHref = findActiveHref(basePathname, NAV_GROUPS);
 
-  const badges = new Map<string, NavBadge>();
-  if (resultsToDo > 0) {
-    badges.set("/settings/results", {
-      count: resultsToDo,
-      urgent: true,
-      title: `${resultsToDo} Result${resultsToDo === 1 ? "" : "s"} to do`,
-      href: RESULTS_TO_DO_HREF,
-    });
-  }
-  if (ordersNeedingAttention > 0) {
-    badges.set("/settings/orders", {
-      count: ordersNeedingAttention,
-      urgent: true,
-      title: `${ordersNeedingAttention} paid order${ordersNeedingAttention === 1 ? "" : "s"} need${ordersNeedingAttention === 1 ? "s" : ""} attention`,
-      href: ORDERS_NEEDING_ATTENTION_HREF,
-    });
-  }
+  const badges = new Map<string, NavBadge[]>();
+  const addBadge = (href: string, badge: NavBadge) => {
+    if (badge.count > 0) badges.set(href, [...(badges.get(href) ?? []), badge]);
+  };
+  addBadge("/settings/results", {
+    count: resultsToDo,
+    tone: "brand",
+    title: `${plural(resultsToDo, "Result", "Results")} to do`,
+    href: RESULTS_TO_DO_HREF,
+  });
+  addBadge("/settings/orders", {
+    count: ordersCounts.newOrders,
+    tone: "brand",
+    title: `${plural(ordersCounts.newOrders, "new order", "new orders")}, status not changed yet`,
+    href: NEW_ORDERS_HREF,
+  });
+  addBadge("/settings/orders", {
+    count: ordersCounts.attention,
+    tone: "urgent",
+    title: `${plural(ordersCounts.attention, "paid order needs", "paid orders need")} attention`,
+    href: ORDERS_NEEDING_ATTENTION_HREF,
+  });
   if (customersBadge) {
-    badges.set("/settings/customers", {
+    addBadge("/settings/customers", {
       count: customersBadge.total,
-      urgent: customersBadge.urgent,
+      tone: customersBadge.urgent ? "urgent" : "muted",
       title: customersBadge.title,
     });
   }
+  const entryHref = (href: string) => badges.get(href)?.find((b) => b.href)?.href ?? href;
+  const badgeTitles = (href: string) => (badges.get(href) ?? []).map((b) => b.title).join(". ");
 
   const header = (
     <header className="flex h-14 min-w-0 items-center gap-2 border-b px-3 md:px-6 lg:px-8">
@@ -425,12 +447,12 @@ export function SettingsSidebarNav({
               <div className="grid grid-cols-3 gap-2">
                 {flattenNavItems(group.items).map(({ href, label, tooltip, Icon }) => {
                   const isActive = activeHref === href;
-                  const badge = badges.get(href);
+                  const tileBadges = badges.get(href) ?? [];
                   return (
                     <Link
                       key={href}
-                      href={to(badge?.href ?? href)}
-                      title={badge ? `${tooltip}. ${badge.title}` : tooltip}
+                      href={to(entryHref(href))}
+                      title={tileBadges.length ? `${tooltip}. ${badgeTitles(href)}` : tooltip}
                       onClick={() => setMenuOpen(false)}
                       className={cn(
                         "relative flex min-h-16 flex-col items-center justify-center gap-1 rounded-xl border px-1.5 py-2 text-center text-xs font-medium transition-colors active:bg-press",
@@ -441,15 +463,21 @@ export function SettingsSidebarNav({
                     >
                       <Icon className="size-5 shrink-0" />
                       <span className="line-clamp-2 leading-tight">{label}</span>
-                      {badge ? (
-                        <span
-                          className={cn(
-                            "absolute right-1 top-1 min-w-5 rounded-md px-1 text-xs font-medium tabular-nums",
-                            badge.urgent ? BADGE_URGENT : "bg-muted text-foreground",
-                          )}
-                        >
-                          {badge.count}
-                          <span className="sr-only">. {badge.title}</span>
+                      {tileBadges.length ? (
+                        <span className="absolute right-1 top-1 flex gap-1">
+                          {tileBadges.map((badge) => (
+                            <span
+                              key={badge.title}
+                              data-badge-tone={badge.tone}
+                              className={cn(
+                                "min-w-5 rounded-md px-1 text-xs font-medium tabular-nums",
+                                badge.tone === "muted" ? "bg-muted text-foreground" : BADGE_TONE[badge.tone],
+                              )}
+                            >
+                              {badge.count}
+                              <span className="sr-only">. {badge.title}</span>
+                            </span>
+                          ))}
                         </span>
                       ) : null}
                     </Link>
@@ -476,22 +504,31 @@ export function SettingsSidebarNav({
                       {group.items.map(({ href, label, tooltip, Icon, items }) => {
                         const subs = items ?? [];
                         const isActive = activeHref === href || subs.some((sub) => sub.href === activeHref);
-                        const badge = badges.get(href);
+                        const entryBadges = badges.get(href) ?? [];
 
                         return (
                           <SidebarMenuItem key={href}>
                             <SidebarMenuButton asChild tooltip={tooltip} isActive={isActive}>
-                              <Link href={to(badge?.href ?? href)}>
+                              <Link href={to(entryHref(href))}>
                                 <Icon />
                                 <span>{label}</span>
                               </Link>
                             </SidebarMenuButton>
-                            {badge ? (
-                              <SidebarMenuBadge
-                                className={badge.urgent ? BADGE_URGENT : undefined}
-                                title={badge.title}
-                              >
-                                {badge.count}
+                            {entryBadges.length ? (
+                              <SidebarMenuBadge className="gap-1 px-0">
+                                {entryBadges.map((badge) => (
+                                  <span
+                                    key={badge.title}
+                                    data-badge-tone={badge.tone}
+                                    title={badge.title}
+                                    className={cn(
+                                      "flex h-5 min-w-5 items-center justify-center rounded-md px-1",
+                                      BADGE_TONE[badge.tone],
+                                    )}
+                                  >
+                                    {badge.count}
+                                  </span>
+                                ))}
                               </SidebarMenuBadge>
                             ) : null}
 

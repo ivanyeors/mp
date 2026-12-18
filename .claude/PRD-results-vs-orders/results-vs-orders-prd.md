@@ -260,3 +260,8 @@ All of this reuses the email marketing already built. No new send path.
 4. **The Orders sidebar count is paid Orders that need attention,** and nothing else. An unpaid
    Order is never in it: an in-store Order waiting for *Mark as paid* is counted on Results
    (*To do*), since its Result is unpaid.
+
+   Amended 2026-12-18: the Orders entry also carries a count of **new Orders**, those still
+   *Confirmed* (paid, status not yet changed by Staff), on the brand gradient as the primary
+   button, and links to `/settings/orders?status=confirmed`. The paid needs-attention count
+   stays beside it, red. The Results *To do* count moved to the brand gradient too.

@@ -167,13 +167,23 @@ describe("session changes", () => {
   });
 });
 
+const pills = (entry: Element) =>
+  [...entry.parentElement!.querySelectorAll('[data-sidebar="menu-badge"] [data-badge-tone]')].map((p) => ({
+    tone: p.getAttribute("data-badge-tone"),
+    count: p.textContent,
+    title: p.getAttribute("title"),
+    className: p.className,
+  }));
+
 describe("Orders needing attention", () => {
-  const answer = (attention: number) =>
+  const answer = (attention: number, newOrders = 0) =>
     fetchMock.mockImplementation(async (url: string) => ({
       ok: true,
       status: 200,
       json: async () =>
-        String(url).includes("attention-count") ? { ok: true, count: attention } : { counts: null },
+        String(url).includes("attention-count")
+          ? { ok: true, count: attention, new_count: newOrders }
+          : { counts: null },
     }));
   const mount = async () => {
     const el = document.createElement("div");
@@ -193,10 +203,33 @@ describe("Orders needing attention", () => {
     expect(count("/api/shop/orders/attention-count")).toBe(1);
     const orders = el.querySelector<HTMLAnchorElement>('a[href="/en-sg/settings/orders?attention=paid"]');
     expect(orders).not.toBeNull();
-    const badge = orders!.parentElement!.querySelector('[data-sidebar="menu-badge"]');
-    expect(badge?.textContent).toBe("2");
-    expect(badge?.className).toContain("bg-red-100");
-    expect(badge?.getAttribute("title")).toBe("2 paid orders need attention");
+    const [badge, ...rest] = pills(orders!);
+    expect(rest).toEqual([]);
+    expect(badge).toMatchObject({ tone: "urgent", count: "2", title: "2 paid orders need attention" });
+    expect(badge.className).toContain("bg-red-100");
+  });
+
+  it("puts a brand count of new Orders on Orders, linking to the Confirmed ones", async () => {
+    answer(0, 4);
+    const el = await mount();
+    const orders = el.querySelector<HTMLAnchorElement>('a[href="/en-sg/settings/orders?status=confirmed"]');
+    expect(orders).not.toBeNull();
+    const [badge, ...rest] = pills(orders!);
+    expect(rest).toEqual([]);
+    expect(badge).toMatchObject({ tone: "brand", count: "4", title: "4 new orders, status not changed yet" });
+    expect(badge.className).toContain("badge-brand");
+    expect(badge.className).not.toContain("bg-red-100");
+  });
+
+  it("shows both counts, new first, and links to the new Orders", async () => {
+    answer(1, 1);
+    const el = await mount();
+    expect(el.querySelector('a[href="/en-sg/settings/orders?attention=paid"]')).toBeNull();
+    const orders = el.querySelector<HTMLAnchorElement>('a[href="/en-sg/settings/orders?status=confirmed"]');
+    expect(pills(orders!).map(({ tone, count, title }) => ({ tone, count, title }))).toEqual([
+      { tone: "brand", count: "1", title: "1 new order, status not changed yet" },
+      { tone: "urgent", count: "1", title: "1 paid order needs attention" },
+    ]);
   });
 
   it("shows no count, and the plain link, when none need attention", async () => {
@@ -268,15 +301,16 @@ describe("Results to do", () => {
     document.body.innerHTML = "";
   });
 
-  it("shows the To do count, red, linking to the To do tab", async () => {
+  it("shows the To do count on the brand fill, linking to the To do tab", async () => {
     answer({ to_do: 3, waiting: 5, done: 40, dropped: 12, archived: 2 });
     const el = await mount();
     const results = el.querySelector<HTMLAnchorElement>('a[href="/en-sg/settings/results?tab=to_do"]');
     expect(results).not.toBeNull();
-    const badge = results!.parentElement!.querySelector('[data-sidebar="menu-badge"]');
-    expect(badge?.textContent).toBe("3");
-    expect(badge?.className).toContain("bg-red-100");
-    expect(badge?.getAttribute("title")).toBe("3 Results to do");
+    const [badge, ...rest] = pills(results!);
+    expect(rest).toEqual([]);
+    expect(badge).toMatchObject({ tone: "brand", count: "3", title: "3 Results to do" });
+    expect(badge.className).toContain("badge-brand");
+    expect(badge.className).not.toContain("bg-red-100");
   });
 
   it("shows no count, and the plain link, when To do is empty even if others wait", async () => {

@@ -85,15 +85,23 @@ vi.mock("@/lib/auth/admin", () => ({ requireAdmin: async () => null }));
 const { listAdminOrders } = await import("../orders-list");
 const { GET: attentionCountRoute } = await import("@/app/api/shop/orders/attention-count/route");
 const { ORDERS_NEEDING_ATTENTION_HREF } = await import("@/components/settings/settings-sidebar-nav");
+const { NEW_ORDERS_HREF, parseOrderStatusFilter } = await import("@/lib/ecommerce/order-status-filter");
 
-async function sidebarCount(): Promise<number> {
+async function sidebarCounts(): Promise<{ count: number; new_count: number }> {
   const res = await attentionCountRoute();
   expect(res.status).toBe(200);
-  return ((await res.json()) as { count: number }).count;
+  return (await res.json()) as { count: number; new_count: number };
+}
+async function sidebarCount(): Promise<number> {
+  return (await sidebarCounts()).count;
+}
+async function linkTotal(href: string): Promise<number> {
+  const query = Object.fromEntries(new URL(href, "http://x").searchParams);
+  const status = parseOrderStatusFilter(query.status);
+  return (await list({ ...query, ...(status === "all" ? {} : { status }) })).total;
 }
 async function sidebarLinkTotal(): Promise<number> {
-  const query = new URL(ORDERS_NEEDING_ATTENTION_HREF, "http://x").searchParams;
-  return (await list(Object.fromEntries(query))).total;
+  return linkTotal(ORDERS_NEEDING_ATTENTION_HREF);
 }
 
 const order = (id: string, over: Partial<OrderFixture> = {}): OrderFixture => ({
@@ -243,5 +251,30 @@ describe("Needs attention filter and the sidebar count", () => {
     db.orders.find((o) => o.id === "flagged-unpaid")!.paid_at = "2026-12-02T00:00:00Z";
     expect(await sidebarCount()).toBe(3);
     expect(await sidebarLinkTotal()).toBe(3);
+  });
+});
+
+describe("New Orders sidebar count", () => {
+  it("counts paid Orders whose status is still Confirmed, and its link lists exactly those", async () => {
+    expect(NEW_ORDERS_HREF).toBe("/settings/orders?status=confirmed");
+    const { new_count } = await sidebarCounts();
+    expect(new_count).toBe(5);
+    expect(await linkTotal(NEW_ORDERS_HREF)).toBe(new_count);
+    expect(ids((await list({ status: "confirmed" })).rows)).toEqual(
+      ["custom-confirmed", "flagged-paid", "paired-confirmed", "stock-confirmed", "stock-with-blank-result"].sort(),
+    );
+  });
+
+  it("drops an Order once Staff move it on, and leaves out unpaid, shipped and cancelled ones", async () => {
+    db.orders.find((o) => o.id === "stock-confirmed")!.status = "processing";
+    expect((await sidebarCounts()).new_count).toBe(4);
+    expect(await linkTotal(NEW_ORDERS_HREF)).toBe(4);
+  });
+
+  it("reads the status filter from the URL only when it is a listed status", () => {
+    expect(parseOrderStatusFilter("confirmed")).toBe("confirmed");
+    expect(parseOrderStatusFilter("shipped")).toBe("shipped");
+    expect(parseOrderStatusFilter("paid")).toBe("all");
+    expect(parseOrderStatusFilter(undefined)).toBe("all");
   });
 });
