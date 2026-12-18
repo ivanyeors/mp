@@ -73,6 +73,7 @@ import {
     isResultOrderBuildSnapshot,
 } from "@/lib/results/order-build-snapshot";
 import { isStaffBuildSnapshot, staffBuildFillingLabel } from "@/lib/staff-orders/build-snapshot";
+import { PAYABLE_STATUSES } from "@/lib/staff-orders/shared";
 import { PlacementBreakdown } from "./placement-breakdown";
 import { isResultCustomisedOrder } from "@/lib/results/post-delivery-refund";
 import { orderEarnLine, splitOrderDiscount, type OrderEarn } from "@/lib/points/order-lines";
@@ -673,6 +674,21 @@ export default function OrderDetailPage({
         (item) => item.unit_cost != null && item.unit_cost > 0
     );
 
+    const paymentLinkCard = initialData?.paymentLink ? (
+        <PaymentLinkCard
+            orderId={order.id}
+            order={{
+                status: order.status,
+                paid_at: order.paid_at,
+                order_number: order.order_number,
+                total: order.total,
+            }}
+            link={initialData.paymentLink}
+            onPaid={() => void Promise.all([fetchOrder(), fetchTimeline(), fetchMpConfigLinks()])}
+        />
+    ) : null;
+    const payLinkWaits = !order.paid_at && PAYABLE_STATUSES.has(order.status);
+
     return (
         <div className="space-y-4 md:space-y-6">
             <div className="flex items-center gap-4">
@@ -691,6 +707,8 @@ export default function OrderDetailPage({
                     </p>
                 </div>
             </div>
+
+            {payLinkWaits ? paymentLinkCard : null}
 
             <div className="grid grid-cols-1 gap-4 md:gap-6 lg:grid-cols-3">
                 <div className="lg:col-span-2 space-y-6 max-md:contents max-md:space-y-0">
@@ -1237,19 +1255,7 @@ export default function OrderDetailPage({
                         </CardContent>
                     </Card>
 
-                    {initialData?.paymentLink ? (
-                        <PaymentLinkCard
-                            orderId={order.id}
-                            order={{
-                                status: order.status,
-                                paid_at: order.paid_at,
-                                order_number: order.order_number,
-                                total: order.total,
-                            }}
-                            link={initialData.paymentLink}
-                            onPaid={() => void Promise.all([fetchOrder(), fetchTimeline(), fetchMpConfigLinks()])}
-                        />
-                    ) : null}
+                    {payLinkWaits ? null : paymentLinkCard}
 
                     <Card>
                         <CardHeader className="pb-3">
