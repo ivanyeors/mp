@@ -19,13 +19,13 @@ import {
 import { SLEEPER_CHOICE } from "@/lib/configurator/pillow-for-picker";
 import type { Sleeper } from "@/lib/customer-pillow/people";
 import type { ResultPerson } from "@/lib/customer-pillow/result-sleepers";
-import { resultUnit, type StaffUnit } from "@/lib/customer-pillow/staff";
+import type { StaffUnit } from "@/lib/customer-pillow/staff";
 import type { AccountOrders } from "@/lib/ecommerce/admin/order-people";
 import { formatAdminDateMY } from "@/lib/format/admin-date";
 import { formatCurrency } from "@/lib/i18n/currencies";
 import { DEFAULT_LOCALE } from "@/lib/i18n/locales";
 import { getLocaleFromPathname, withLocale } from "@/lib/i18n/routing";
-import type { AccountEntry } from "@/lib/results/account-queue";
+import { resultActions, type AccountEntry } from "@/lib/results/account-queue";
 import { buildSpec, productLabel } from "@/lib/results/queue-pairs";
 import type { QueueTab } from "@/lib/results/queue-counts";
 import type { Tone } from "@/lib/results/queue-row";
@@ -146,9 +146,10 @@ export function AccountResultList({
                         entry.statuses[0]!.status.text === entry.statuses[1]!.status.text &&
                         entry.statuses[0]!.status.note?.text === entry.statuses[1]!.status.note?.text;
                     const statuses = same ? entry.statuses.slice(0, 1) : entry.statuses;
-                    const unit = canFit ? resultUnit(units, lead.id) : null;
-                    const relink = !unit && canLink && canFit && entry.dropped && sleepers.length > 0;
-                    const payable = lead.status === "assigned" && Boolean(lead.customer_email);
+                    const { payable, whoseUnit: unit, relink, unlink } = resultActions(entry, units, {
+                        customersEdit: canLink,
+                        customerFittings: canFit,
+                    });
                     const photos = members.filter((m) => m.photos === null || (m.photos?.length ?? 0) > 0);
                     return (
                         <li key={lead.id} data-result={lead.id} className="space-y-3 px-3 py-2.5 text-sm">
@@ -238,7 +239,7 @@ export function AccountResultList({
                                                     Change who it&apos;s for…
                                                 </DropdownMenuItem>
                                             ) : null}
-                                            {canLink && entry.staffLinked ? (
+                                            {unlink ? (
                                                 <DropdownMenuItem onSelect={() => setOpen({ kind: "unlink", entry })}>
                                                     <UserMinus className="h-4 w-4" />
                                                     Unlink customer…

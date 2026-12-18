@@ -154,7 +154,7 @@ export function LinkCustomerDialog({
   const askPhone = !picked.phone;
   const loadingNames = canNamePillows && names === null;
   const holder = names?.holder ?? picked.name;
-  const askPerson = Boolean(names && names.sleepers.length > 0);
+  const askPerson = Boolean(names && (names.sleepers.length > 0 || preset));
   const pillowFor = (): PillowFor | undefined => {
     if (!askPerson) return undefined;
     if (choice === "self") return "self";

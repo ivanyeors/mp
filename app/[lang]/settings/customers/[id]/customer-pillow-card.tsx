@@ -49,7 +49,7 @@ import { customerFacingPillow, type CustomerPillowView } from "@/lib/customer-pi
 import type { FittingAnswersView, FittingRecordView } from "@/lib/fitting-import/view";
 import { PillowSheetButton } from "@/components/customer-pillow/pillow-sheet-button";
 import type { FillingItem } from "@/components/configurator/staff-assist-panel";
-import { accountEntries, isPersons, personOnAccount, type AccountEntry, type AccountQueue } from "@/lib/results/account-queue";
+import { accountEntries, entryPerson, isPersons, type AccountEntry, type AccountQueue } from "@/lib/results/account-queue";
 import { CustomerFittingsCard, type CustomerFittingsResult, type ResultFittingsResult } from "./customer-fittings-card";
 import { AccountResultList } from "./customer-results";
 
@@ -111,7 +111,7 @@ export function CustomerPillowCard({
                     holder={accountHolder}
                     sleepers={sleepers}
                     units={units}
-                    personOf={(entry) => personOnAccount(entry.entry.lead.row, units, sleepers)}
+                    personOf={(entry) => entryPerson(entry, units, sleepers)}
                     forLine={forLine}
                     canLink={canLinkResults}
                     canFit={canEdit}
@@ -157,7 +157,7 @@ export function CustomerPillowCard({
         ...Object.fromEntries(paidResults.map((f) => [f.id, unitOfResult(f.id)?.sleeperId ?? null])),
     };
     const measured: FittingAnswersView[] = [...fittingList, ...paidResults.filter((f) => !unitOfResult(f.id)?.forSomeoneUnnamed)];
-    const personOf = (entry: AccountEntry) => personOnAccount(entry.entry.lead.row, people.units, sleepers);
+    const personOf = (entry: AccountEntry) => entryPerson(entry, people.units, sleepers);
     const someoneElse = entries.filter((e) => !("sleeperId" in personOf(e)));
     const forSomeoneElse = (entry: AccountEntry) => {
         const person = personOf(entry);

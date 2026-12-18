@@ -25,6 +25,11 @@
 //    finished, is Dropped under her name, and a Result she was sent a payment
 //    link for is Waiting on customer.
 //
+// Farah Aziz has no Sleepers. She started a Draft for her grandmother and
+// stopped, so it is Dropped under "Not yet named", and Change who it's for
+// names Grandma on her account:
+// /settings/customers/00000000-0000-4000-8000-0000000c0a21?tab=pillow
+//
 // Every name, order and measurement is made up.
 
 import { SAMPLE_BACK_PHOTO, SAMPLE_SIDE_PHOTO } from "./results.mjs";
@@ -32,6 +37,7 @@ import { SAMPLE_BACK_PHOTO, SAMPLE_SIDE_PHOTO } from "./results.mjs";
 const GRACE = "00000000-0000-4000-8000-0000000c0a01";
 const ETHAN = "00000000-0000-4000-8000-0000000c0a11";
 const MUM = "00000000-0000-4000-8000-0000000c0a12";
+const FARAH = "00000000-0000-4000-8000-0000000c0a21";
 const SOPHIE = "00000000-0000-4000-8000-0000000000a5";
 const BATCH = "00000000-0000-4000-8000-0000000000b9";
 const TYPE_12 = 512;
@@ -205,6 +211,20 @@ export default function sleepersStaff({ now }) {
           created_at: ago(200),
           updated_at: ago(5),
         },
+        {
+          id: FARAH,
+          email: "farah.aziz@example.test",
+          first_name: "Farah",
+          last_name: "Aziz",
+          phone: "9123 0202",
+          locale: "en-US",
+          tags: [],
+          marketing_email: "not_subscribed",
+          total_orders: 0,
+          total_spent: 0,
+          created_at: ago(40),
+          updated_at: ago(3),
+        },
       ],
       customer_sleepers: [
         { id: ETHAN, customer_id: GRACE, name: "Ethan", created_by: "customer", created_at: ago(29) },
@@ -265,6 +285,18 @@ export default function sleepersStaff({ now }) {
           customer_email: "grace.teo@example.test",
           created_at: ago(1.2),
           updated_at: ago(1.1),
+        },
+        {
+          id: "00000000-0000-4000-8000-0000000c0d21",
+          data: { pillowFor: "other", name: "Grandma", shoulderLength: "36.83" },
+          is_final: false,
+          status: null,
+          source: null,
+          product_type: "pillow",
+          customer_id: FARAH,
+          customer_email: "farah.aziz@example.test",
+          created_at: ago(3),
+          updated_at: ago(3),
         },
         {
           id: RESULT_WAITING,

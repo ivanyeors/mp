@@ -48,6 +48,26 @@ export function accountEntries<R extends AccountQueueRow>(rows: readonly R[], no
   });
 }
 
+export type ResultRights = { customersEdit: boolean; customerFittings: boolean };
+
+export type ResultActions = {
+  payable: boolean;
+  whoseUnit: StaffUnit | null;
+  relink: boolean;
+  unlink: boolean;
+};
+
+export function resultActions(entry: AccountEntry, units: readonly StaffUnit[], rights: ResultRights): ResultActions {
+  const lead = entry.entry.lead.row;
+  const whoseUnit = rights.customerFittings ? resultUnit(units, lead.id) : null;
+  return {
+    payable: lead.status === "assigned" && Boolean(lead.customer_email),
+    whoseUnit,
+    relink: !whoseUnit && rights.customersEdit && rights.customerFittings && entry.dropped,
+    unlink: rights.customersEdit && entry.staffLinked,
+  };
+}
+
 export function personOnAccount(
   row: { id: string; source?: string | null; data?: unknown },
   units: readonly StaffUnit[],
@@ -56,6 +76,10 @@ export function personOnAccount(
   const unit = resultUnit(units, row.id);
   if (unit) return unit.forSomeoneUnnamed ? { someoneElse: true } : { sleeperId: unit.sleeperId };
   return resultPerson({ source: row.source ?? null, data: row.data }, sleepers);
+}
+
+export function entryPerson(entry: AccountEntry, units: readonly StaffUnit[], sleepers: readonly Sleeper[]): ResultPerson {
+  return personOnAccount(entry.entry.lead.row, units, sleepers);
 }
 
 export function isPersons(person: ResultPerson, sleeperId: string | null): boolean {
