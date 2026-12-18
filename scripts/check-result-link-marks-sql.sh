@@ -4,8 +4,10 @@
 # migration to a throwaway local Postgres holding Supabase's stand-ins
 # (supabase/tests/supabase-stand-in.sql), that migration a second time (it must
 # be idempotent), then supabase/tests/customer-account-view/assert-01b-link-marks.sql,
-# which seeds Results and `result.customer_link` Audit Log entries in both
-# shapes the route has written, runs the backfill twice and checks each mark.
+# which seeds Results, a later hold's Mbolsters and `result.customer_link`
+# Audit Log entries in both shapes the route has written, runs the backfill
+# twice and checks each mark, that no Result's updated_at or last_moved_at
+# moved, and that both triggers that stamp them are on again.
 #
 #   ./scripts/check-result-link-marks-sql.sh
 #
