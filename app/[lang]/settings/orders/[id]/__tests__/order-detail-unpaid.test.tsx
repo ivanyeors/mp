@@ -256,17 +256,21 @@ describe("Order page: an unpaid Order from Pay in-store", () => {
 });
 
 const SESSION = "cs_test_1";
+const paymentEvent = (metadata: Record<string, unknown>) => ({
+  id: "e1",
+  order_id: "o1",
+  event_type: "payment_confirmed",
+  message: "Payment confirmed",
+  metadata,
+  created_at: "2026-12-16T03:00:00Z",
+});
+const orderRow = (order: Record<string, unknown>, timeline: unknown[]) => ({
+  ok: true,
+  row: { id: "o1", order_number: "MP-20261216-0005", email: "mei.tan@example.com", total: 396, shipping_address: ADDRESS, order_items: [], timeline, ...order },
+});
 const paidAnswers = (order: Record<string, unknown>, metadata: Record<string, unknown>) => ({
-  "/api/shop/orders/o1": {
-    ok: true,
-    row: { id: "o1", order_number: "MP-20261216-0005", email: "mei.tan@example.com", total: 396, shipping_address: ADDRESS, order_items: [], ...order },
-  },
-  "/api/shop/orders/o1/timeline": {
-    ok: true,
-    events: [
-      { id: "e1", order_id: "o1", event_type: "payment_confirmed", message: "Payment confirmed", metadata, created_at: "2026-12-16T03:00:00Z" },
-    ],
-  },
+  "/api/shop/orders/o1": orderRow(order, [paymentEvent(metadata)]),
+  "/api/shop/orders/o1/timeline": { ok: true, events: [paymentEvent(metadata)] },
   "/api/shop/orders/o1/mp-config-link": {
     responses: [
       { id: "r1", data: { name: "Mei Tan" }, is_final: true, source: "online_purchase", order_item_id: null, created_at: "2026-12-16T02:00:00Z", order_id: "o1", status: "captured" },
@@ -387,6 +391,79 @@ describe("Order page: the payment link card watches for the payment", () => {
 
     expect(host.querySelector("[data-payment-link=markedPaid]")).not.toBeNull();
     expect(toast.success).not.toHaveBeenCalled();
+  });
+
+  it("waits for the webhook's payment event before it shows how the order was paid", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "setTimeout", "clearTimeout", "Date"] });
+    vi.setSystemTime(new Date("2026-12-16T03:00:05Z"));
+    await mount(UNPAID);
+    const paidRow = { status: "confirmed", paid_at: "2026-12-16T03:00:00Z", payment_method: "stripe" };
+    const webhook = { stripe_session_id: SESSION, payment_intent: "pi_test_1" };
+    answers = {
+      ...paidAnswers(paidRow, webhook),
+      "/api/shop/orders/o1": orderRow(paidRow, []),
+      "/api/shop/orders/o1/timeline": { ok: true, events: [] },
+    };
+    await poll();
+    expect(host.querySelector("[aria-label='Payment link QR code']")).not.toBeNull();
+    expect(host.querySelector("[data-payment-link=paid]")).toBeNull();
+
+    answers = paidAnswers(paidRow, webhook);
+    await poll();
+    expect(host.querySelector("[data-payment-link=paidByLink]")).not.toBeNull();
+    expect(toast.success).toHaveBeenCalledTimes(1);
+  });
+
+  it("goes by the polled timeline when the timeline read fails", async () => {
+    vi.useFakeTimers();
+    await mount(UNPAID);
+    answers = {
+      ...paidAnswers(
+        { status: "confirmed", paid_at: "2026-12-16T03:00:00Z", payment_method: "stripe" },
+        { stripe_session_id: SESSION, payment_intent: "pi_test_1" },
+      ),
+      "/api/shop/orders/o1/timeline": FAILS,
+    };
+    await poll();
+    expect(host.querySelector("[data-payment-link=paidByLink]")).not.toBeNull();
+    expect(host.textContent).toContain("Payment confirmed");
+    expect(toast.success).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps an internal note typed while waiting, and moves the status picker to the paid status", async () => {
+    vi.useFakeTimers();
+    await mount(UNPAID);
+    const notes = [...host.querySelectorAll("textarea")].find((t) => !t.placeholder?.startsWith("Add a note"))!;
+    const setValue = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!;
+    await act(async () => {
+      setValue.call(notes, "Wants a spare cover");
+      notes.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    answers = {
+      ...paidAnswers(
+        { status: "confirmed", paid_at: "2026-12-16T03:00:00Z", payment_method: "stripe", internal_notes: null },
+        { stripe_session_id: SESSION, payment_intent: "pi_test_1" },
+      ),
+    };
+    const order = answers["/api/shop/orders/o1"];
+    let reads = 0;
+    answers["/api/shop/orders/o1"] = () => (++reads === 1 ? order : FAILS);
+    await poll();
+    expect(host.querySelector("[data-payment-link=paidByLink]")).not.toBeNull();
+    expect(notes.value).toBe("Wants a spare cover");
+    const update = [...host.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Update")!;
+    expect(update.disabled).toBe(true);
+  });
+
+  it("keeps watching while the link is expired, since a payment already under way can still land", async () => {
+    vi.useFakeTimers();
+    await mount({ ...UNPAID, link: { ...UNPAID.link, expiresAt: "2020-01-01T00:00:00Z" } });
+    answers = paidAnswers(
+      { status: "confirmed", paid_at: "2026-12-16T03:00:00Z", payment_method: "stripe" },
+      { stripe_session_id: SESSION, payment_intent: "pi_test_1" },
+    );
+    await poll();
+    expect(host.querySelector("[data-payment-link=paidByLink]")).not.toBeNull();
   });
 
   it("keeps a paid order's card compact in the side column and does not watch it", async () => {

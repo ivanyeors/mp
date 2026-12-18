@@ -14,18 +14,23 @@ export type OrderPaymentWatch = {
   checkNow: () => void;
 };
 
-type Seen = { id: string; row: OrderRow | null; checkedAt: Date | null; failures: number };
+type Seen = { row: OrderRow | null; round: number; checkedAt: Date | null; failures: number };
 
 export function useOrderPaymentWatch(
   orderId: string | null,
   isSettled: (row: OrderRow) => boolean,
   onSettled?: (row: OrderRow) => void,
 ): OrderPaymentWatch {
-  const [nonce, setNonce] = useState(0);
+  const [watched, setWatched] = useState(orderId);
+  const [round, setRound] = useState(0);
   const [seen, setSeen] = useState<Seen | null>(null);
-  const current = orderId != null && seen?.id === orderId ? seen : null;
+  if (watched !== orderId) {
+    setWatched(orderId);
+    setSeen(null);
+  }
+  const current = watched === orderId ? seen : null;
   const row = current?.row ?? null;
-  const done = row != null && isSettled(row);
+  const done = row != null && current?.round === round && isSettled(row);
   const settledNow = useEffectEvent((next: OrderRow) => isSettled(next));
   const tell = useEffectEvent((next: OrderRow) => onSettled?.(next));
 
@@ -43,11 +48,11 @@ export function useOrderPaymentWatch(
       } catch {}
       if (!live) return;
       const answer = next;
-      setSeen((prev) => {
-        if (answer) return { id: orderId, row: answer, checkedAt: new Date(), failures: 0 };
-        const base = prev?.id === orderId ? prev : { id: orderId, row: null, checkedAt: null, failures: 0 };
-        return { ...base, failures: base.failures + 1 };
-      });
+      setSeen((prev) =>
+        answer
+          ? { row: answer, round, checkedAt: new Date(), failures: 0 }
+          : { row: prev?.row ?? null, round: prev?.round ?? round, checkedAt: prev?.checkedAt ?? null, failures: (prev?.failures ?? 0) + 1 },
+      );
       if (answer && !told && settledNow(answer)) {
         told = true;
         tell(answer);
@@ -64,12 +69,12 @@ export function useOrderPaymentWatch(
       window.clearInterval(timer);
       document.removeEventListener("visibilitychange", onVisible);
     };
-  }, [orderId, done, nonce]);
+  }, [orderId, done, round]);
 
   return {
     row,
     checkedAt: current?.checkedAt ?? null,
     failing: (current?.failures ?? 0) >= FAILED_CHECKS_BEFORE_STALE,
-    checkNow: () => setNonce((n) => n + 1),
+    checkNow: () => setRound((n) => n + 1),
   };
 }

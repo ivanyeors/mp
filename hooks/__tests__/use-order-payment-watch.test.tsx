@@ -115,6 +115,30 @@ describe("useOrderPaymentWatch", () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
+  it("starts again on Check now after it stopped on a paid order that then turned out unpaid", async () => {
+    const onSettled = vi.fn();
+    answers = [ok(paidRow)];
+    await act(async () => root.render(<Probe id="o1" onSettled={onSettled} />));
+    await tick();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    await act(async () => host.querySelector("button")!.click());
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(shown().row).toEqual({ status: "pending", paid_at: null });
+    await tick();
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+
+  it("starts afresh when it is turned off and on again for the same order", async () => {
+    answers = [ok(paidRow)];
+    await act(async () => root.render(<Probe id="o1" />));
+    await act(async () => root.render(<Probe id={null} />));
+    expect(shown().row).toBeNull();
+    await act(async () => root.render(<Probe id="o1" />));
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    await tick();
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+
   it("drops an answer that arrives after the order changed", async () => {
     let release: (r: Response) => void = () => {};
     answers = [() => new Promise<Response>((resolve) => (release = resolve))];
