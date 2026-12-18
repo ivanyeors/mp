@@ -498,10 +498,45 @@ describe("the joining words carry no fact", () => {
     "free", "price", "prices", "cost", "costs", "discount", "off", "refund", "dollar", "dollars", "sgd", "cent", "cents", "percent",
     "mpillow", "basic", "premium", "mbolster", "pillow", "pillows", "bolster", "cover", "size", "fitting",
     "first", "third", "next", "this", "last", "both", "plus", "only",
+    "none", "neither", "nor", "nobody", "nowhere", "non",
+    "about", "around", "roughly", "approximately", "nearly", "almost", "just",
   ];
 
   it("holds no negation, number, quantity, time unit, month, weekday, am/pm, price or product word", () => {
     expect(JOINING_WORDS.filter((w) => FORBIDDEN.includes(w))).toEqual([]);
     expect(JOINING_WORDS.every((w) => /^[a-z]+$/.test(w))).toBe(true);
+  });
+});
+
+describe("no_new_facts, round 5: whole answer words, more negations, signs before numbers, link pairs", () => {
+  const facts = (text: string, ...answers: string[]) => newFacts(text, answers);
+
+  it.each([
+    ["non-refundable cut to refundable", "The fitting fee is non-refundable.", "The fitting fee is refundable."],
+    ["hassle-free cut to free", "Returns are hassle-free within 30 days.", "Returns are free within 30 days."],
+    ["None dropped", "None of our pillows contain latex.", "Our pillows contain latex."],
+    ["neither dropped", "It is neither firm nor soft.", "It is firm and soft."],
+    ["nothing dropped", "Nothing is charged for a re-adjustment.", "A re-adjustment is charged."],
+    ["< dropped before a number", "Delivery takes <3 working days.", "Delivery takes 3 working days."],
+    ["~ dropped before a number", "It weighs ~3 kg.", "It weighs 3 kg."],
+    ["about added before a number", "Delivery takes 3 working days.", "Delivery takes about 3 working days."],
+    ["mid-June made from June", "Restock is due in June.", "Restock is due in mid-June."],
+  ])("fails when %s", (_label, answer, text) => {
+    expect(facts(text, answer)).not.toEqual([]);
+  });
+
+  it("fails when a link's words move to another answer's target", () => {
+    const A = "See [Your orders](/account/orders).";
+    const B = "Then [Book a fitting](/appointments).";
+    expect(facts("See [Your orders](/appointments). Then [Book a fitting](/account/orders).", A, B)).not.toEqual([]);
+    expect(facts(`${A} ${B}`, A, B)).toEqual([]);
+  });
+
+  it.each([
+    ["an unchanged non-refundable", "The fitting fee is non-refundable.", "The fitting fee is non-refundable."],
+    ["an unchanged <3 working days", "Delivery takes <3 working days.", "Delivery takes <3 working days."],
+    ["an unchanged None", "None of our pillows contain latex.", "None of our pillows contain latex."],
+  ])("passes %s", (_label, answer, text) => {
+    expect(facts(text, answer)).toEqual([]);
   });
 });

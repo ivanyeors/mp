@@ -33,7 +33,7 @@ export const CHECKER_RULES = [
   {
     id: "no_new_facts",
     description:
-      "A merged two-part reply only: every word in it, numbers as written, is a word of one of the two checked answers or one of a few joining words (and, also, the, to…); every link target is one of theirs; and it has as many negations (no, not, never, only…) and as many \"working\" or \"business\" as the two answers together. A hit sends the two answers as they are.",
+      "A merged two-part reply only: every word in it, numbers as written, is a word of one of the two checked answers or one of a few joining words (and, also, the, to…); every link, words and target together, is one of theirs; and it has as many negations (no, not, never, only…) and as many \"working\" or \"business\" as the two answers together. A hit sends the two answers as they are.",
   },
 ] as const;
 
@@ -187,50 +187,62 @@ function breaksLinks(tree: MdNode, blocks: string[], input: CheckInput): boolean
 }
 
 export const JOINING_WORDS: readonly string[] = [
-  "and", "also", "firstly", "secondly", "then", "as", "for", "on", "about", "your", "the", "a", "an",
+  "and", "also", "firstly", "secondly", "then", "as", "for", "on", "your", "the", "a", "an",
   "to", "of", "here", "is", "are", "it", "that", "question", "questions", "order", "regarding", "finally", "lastly",
 ];
 
 export const NEGATIONS: readonly string[] = [
   "no", "not", "never", "cannot", "can't", "won't", "don't", "doesn't", "isn't", "aren't", "without", "unless", "except", "only",
+  "none", "neither", "nor", "nothing", "nobody", "nowhere", "non",
 ];
-
-const EDGE_MARKS = /^[\s.,;:!?'"()[\]{}<>*_~`#\u2018\u2019\u201c\u201d]+|[\s.,;:!?'"()[\]{}<>*_~`#\u2018\u2019\u201c\u201d]+$/g;
-
-function tokensOf(markdown: string): string[] {
-  const visible = blockTexts(markdown).join("\n").replace(/\u2019/g, "'");
-  return visible
-    .split(/\s+/)
-    .flatMap((word) => {
-      const whole = word.replace(EDGE_MARKS, "").toLowerCase();
-      const parts = whole.split(/[-/\u2013\u2014]+/).map((p) => p.replace(EDGE_MARKS, "")).filter(Boolean);
-      return parts.length > 1 ? [...parts, ...(/\d/.test(whole) ? [whole] : [])] : [whole];
-    })
-    .filter(Boolean);
-}
 
 export const DAY_QUALIFIERS: readonly string[] = ["working", "business"];
 
-const isNegation = (token: string) => NEGATIONS.includes(token) || token.endsWith("n't");
-const isQualifier = (token: string) => DAY_QUALIFIERS.includes(token);
+const EDGE = "\\s.,;:!?'\"()[\\]{}<>*_~`#\u2018\u2019\u201c\u201d";
+const LEADING = new RegExp(`^[${EDGE}]+`);
+const TRAILING = new RegExp(`[${EDGE}]+$`);
+const SIGN_BEFORE_NUMBER = /[<>~\u2264\u2265+-]+$/;
 
-function linkTargets(n: MdNode): string[] {
-  return [...(n.type === "link" && n.url ? [n.url] : []), ...(n.children ?? []).flatMap(linkTargets)];
+type Token = { whole: string; parts: string[] };
+
+function tokenOf(word: string): Token {
+  const trimmed = word.replace(TRAILING, "");
+  const lead = LEADING.exec(trimmed)?.[0] ?? "";
+  const rest = trimmed.slice(lead.length);
+  const sign = /^\d/.test(rest) ? (SIGN_BEFORE_NUMBER.exec(lead)?.[0] ?? "") : "";
+  const whole = `${sign}${rest}`.toLowerCase();
+  const parts = whole.split(/[-/\u2013\u2014]+/).map((p) => p.replace(LEADING, "").replace(TRAILING, "")).filter(Boolean);
+  return { whole, parts: parts.length > 1 ? parts : [] };
 }
 
-const targetsOf = (markdown: string) => linkTargets(fromMarkdown(markdown) as MdNode).map((u) => u.trim().toLowerCase());
+function tokensOf(markdown: string): Token[] {
+  const visible = blockTexts(markdown).join("\n").replace(/\u2019/g, "'");
+  return visible.split(/\s+/).map(tokenOf).filter((t) => t.whole);
+}
+
+const isNegation = (word: string) => NEGATIONS.includes(word) || word.endsWith("n't");
+const isQualifier = (word: string) => DAY_QUALIFIERS.includes(word);
+const countIn = (tokens: Token[], is: (word: string) => boolean) =>
+  tokens.reduce((n, t) => n + (is(t.whole) ? 1 : t.parts.filter(is).length), 0);
+
+function linksIn(n: MdNode): string[] {
+  const own = n.type === "link" && n.url ? [`${textOf(n).replace(/\s+/g, " ").trim().toLowerCase()} -> ${n.url.trim().toLowerCase()}`] : [];
+  return [...own, ...(n.children ?? []).flatMap(linksIn)];
+}
+
+const linksOf = (markdown: string) => linksIn(fromMarkdown(markdown) as MdNode);
 
 export function newFacts(text: string, answers: readonly string[]): string[] {
-  const known = new Set([...JOINING_WORDS, ...answers.flatMap(tokensOf)]);
-  const words = tokensOf(text);
-  const knownTargets = new Set(answers.flatMap(targetsOf));
-  const kept = (count: (t: string) => boolean, name: string) => {
-    const of = (tokens: string[]) => tokens.filter(count).length;
-    return of(words) === answers.reduce((n, a) => n + of(tokensOf(a)), 0) ? [] : [name];
-  };
+  const answerTokens = answers.map(tokensOf);
+  const known = new Set([...JOINING_WORDS, ...answerTokens.flat().map((t) => t.whole)]);
+  const allowed = (t: Token) => known.has(t.whole) || (!/\d/.test(t.whole) && t.parts.length > 0 && t.parts.every((p) => known.has(p)));
+  const tokens = tokensOf(text);
+  const knownLinks = new Set(answers.flatMap(linksOf));
+  const kept = (is: (word: string) => boolean, name: string) =>
+    countIn(tokens, is) === answerTokens.reduce((n, a) => n + countIn(a, is), 0) ? [] : [name];
   return [
-    ...words.filter((w) => !known.has(w)),
-    ...targetsOf(text).filter((t) => !knownTargets.has(t)).map((t) => `link:${t}`),
+    ...tokens.filter((t) => !allowed(t)).map((t) => t.whole),
+    ...linksOf(text).filter((l) => !knownLinks.has(l)).map((l) => `link:${l}`),
     ...kept(isNegation, "negation"),
     ...kept(isQualifier, "qualifier"),
   ];

@@ -156,6 +156,16 @@ repeating a tracking link the chat already sent is not a discard.
   - A reworded sentence with a new ordinary word ("typically") falls back; that is accepted.
   - `company/chat/composer.md` tells the Composer to reuse only the answers' words plus simple
     joining words and not to rephrase.
+  - Round 5: answers contribute whole tokens only. A reply token passes if its whole form is an
+    answer token or a joining word, or if it has no digit and every hyphen/slash part is itself a
+    whole answer token or joining word: "non-refundable" -> "refundable" and "hassle-free" ->
+    "free" fall back, "mid-June" from "June" falls back, an unchanged "non-refundable" passes.
+    `NEGATIONS` adds none, neither, nor, nothing, nobody, nowhere and non ("non" counted also as
+    a hyphen part, the same on both sides). `<`, `>`, `~`, `≤`, `≥` and a leading `+`/`-` stay on
+    a token when a digit follows, so "<3" is not "3". "about" left `JOINING_WORDS` (it softens a
+    figure); the forbidden-words test also holds around, roughly, approximately, nearly, almost,
+    just and the new negations. Links are compared as (visible words, target) pairs, so moving
+    words onto another answer's target falls back.
 - **Composer system** = `company/chat/composer.md` plus the "Reply format:" paragraph of
   `shared.md`, read by the loader, so the format has one source.
 - **Slice 11's groups** (two-topic, hidden-Flag, kept-to-its-part, format) do not exist yet:
