@@ -11,7 +11,10 @@ export type ChatExpertFigures = {
   replies: number;
   handoffs: Partial<Record<HandoffReason, number>>;
   discards: Partial<Record<CheckerRuleId, number>>;
+  routerFlags: number;
 };
+
+export const ROUTER_FLAG_DETAIL = "flag";
 
 export type FigureReplyRow = { ai_expert: string | null };
 export type FigureHandoffRow = { handoff_expert: string | null; handoff_reason: string | null; handoff_detail: string | null };
@@ -28,7 +31,7 @@ export function summariseExpertFigures(replies: readonly FigureReplyRow[], hando
   const byName = new Map<string, ChatExpertFigures>();
   const of = (name: string) => {
     let f = byName.get(name);
-    if (!f) byName.set(name, (f = { name, replies: 0, handoffs: {}, discards: {} }));
+    if (!f) byName.set(name, (f = { name, replies: 0, handoffs: {}, discards: {}, routerFlags: 0 }));
     return f;
   };
   for (const r of replies) if (r.ai_expert) of(r.ai_expert).replies += 1;
@@ -36,6 +39,7 @@ export function summariseExpertFigures(replies: readonly FigureReplyRow[], hando
     if (!h.handoff_expert) continue;
     const f = of(h.handoff_expert);
     if (isReason(h.handoff_reason)) f.handoffs[h.handoff_reason] = (f.handoffs[h.handoff_reason] ?? 0) + 1;
+    if (h.handoff_detail === ROUTER_FLAG_DETAIL) f.routerFlags += 1;
     const rule = discardRule(h.handoff_detail);
     if (rule) f.discards[rule] = (f.discards[rule] ?? 0) + 1;
   }

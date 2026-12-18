@@ -4,11 +4,12 @@ import { ArrowLeft, CircleAlert } from "lucide-react";
 import { Markdown } from "@/components/ui/markdown";
 import type { Locale } from "@/lib/i18n/locales";
 import { withLocale } from "@/lib/i18n/routing";
-import { canSee, chatAgentFile, discardsByRule, figuresFor, flagFigureName, totalOf, type MonthFigures } from "@/lib/support/chat-agents";
+import { canSee, chatAgentFile, discardsByRule, figuresFor, flagFigureName, routerFlagsRaised, totalOf, type MonthFigures } from "@/lib/support/chat-agents";
 import { CHECKER_RULES, type CheckerRuleId } from "@/lib/support/chat-checker";
 import type { ChatHarness } from "@/lib/support/chat-experts";
 import { FLAG_PRIORITY, type FlagId } from "@/lib/support/chat-fixed-replies";
 import { HANDOFF_REASON_LABEL } from "@/lib/support/chat-notices";
+import { ROUTER_MAX_MESSAGES } from "@/lib/support/chat-router";
 import type { HandoffReason } from "@/lib/support/chat";
 import { cn } from "@/lib/utils";
 import { Empty, LABEL, PANEL, Pill } from "./bits";
@@ -29,7 +30,7 @@ function columnsFor(id: string): Column[] {
   if (id === "router")
     return [
       { label: "Clarify line sent", value: (m) => of(m, flagFigureName("clarify"))?.replies ?? 0 },
-      { label: "Flags raised", value: (m) => FLAG_PRIORITY.reduce((sum, flag) => sum + (of(m, flagFigureName(flag))?.replies ?? 0), 0) },
+      { label: "Flags raised", value: (m) => (m.figures ? routerFlagsRaised(m.figures) : 0) },
     ];
   return [
     { label: "Replies", value: (m) => of(m, id)?.replies ?? 0 },
@@ -42,7 +43,7 @@ function ByMonth({ id, months }: { id: string; months: MonthFigures[] }) {
   const columns = columnsFor(id);
   return (
     <section className={cn(PANEL, "overflow-x-auto p-4")}>
-      <h2 className={cn(LABEL, "mb-2")}>By month</h2>
+      <h2 className={cn(LABEL, "mb-2")}>{id === "flags" ? "Fixed reply sent, by month" : "By month"}</h2>
       <table className="w-full text-sm">
         <thead>
           <tr className="text-left text-xs text-muted-foreground">
@@ -112,14 +113,23 @@ function Header({ harness, id }: { harness: Harness; id: string }) {
     return (
       <>
         <h1 className="text-2xl font-semibold tracking-tight md:text-3xl">Router</h1>
-        <p className="max-w-3xl text-sm text-muted-foreground">Reads the last 20 messages of the chat, never a customer record, and sends the question to one Expert, raises a Flag, or asks the customer to say more. Model: {harness.router.model}.</p>
+        <p className="max-w-3xl text-sm text-muted-foreground">Reads the last {ROUTER_MAX_MESSAGES} messages of the chat, never a customer record, and sends the question to one Expert, raises a Flag, or asks the customer to say more. Model: {harness.router.model}.</p>
       </>
     );
   if (id === "flags")
     return (
       <>
         <h1 className="text-2xl font-semibold tracking-tight md:text-3xl">Flags and Fixed replies</h1>
-        <p className="max-w-3xl text-sm text-muted-foreground">Each Flag sends its reply word for word and hands the chat to the team. No model writes it.</p>
+        <p className="max-w-3xl text-sm text-muted-foreground">
+          Each Flag sends its reply word for word and hands the chat to the team. No model writes it. The Router raises a Flag; an Expert can also send the privacy or language reply when it hands off, and the Checker sends the health reply when an answer makes a medical claim.
+        </p>
+      </>
+    );
+  if (id === "shared")
+    return (
+      <>
+        <h1 className="text-2xl font-semibold tracking-tight md:text-3xl">Rules every Expert follows</h1>
+        <p className="max-w-3xl text-sm text-muted-foreground">Every Expert&apos;s request starts with these rules, then the Expert&apos;s own instructions.</p>
       </>
     );
   if (!expert) return null;
@@ -152,10 +162,44 @@ function Header({ harness, id }: { harness: Harness; id: string }) {
 function instructionsOf(harness: Harness, id: string, source: string | null): string {
   if (id === "router") return harness.router.body;
   if (id === "flags") return source ? matter(source).content.trim() : "";
+  if (id === "shared") return harness.shared.body;
   return harness.experts.find((e) => e.id === id)?.body ?? "";
 }
 
-export function ChatAgentDetail({ harness, id, source, months, locale }: { harness: ChatHarness; id: string; source: string | null; months: MonthFigures[]; locale: Locale }) {
+function FileText({ title, file, source, body, note }: { title: string; file: string; source: string | null; body: string; note: string }) {
+  return (
+    <section className="rounded-2xl border bg-muted/20">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-2.5">
+        <h2 className="text-sm font-medium">
+          {title} <span className="ml-1 font-mono text-[11px] font-normal text-muted-foreground">{file}</span>
+        </h2>
+        {source ? <CopyButton text={source} label={`Copy ${file}`} copied="Copied the file">Copy</CopyButton> : null}
+      </div>
+      <div className="px-4 py-3">
+        <Markdown>{body}</Markdown>
+      </div>
+      <p className="border-t px-4 py-2.5 text-xs text-muted-foreground">
+        To change this, edit <span className="font-mono text-foreground">{file}</span>. {note}
+      </p>
+    </section>
+  );
+}
+
+export function ChatAgentDetail({
+  harness,
+  id,
+  source,
+  sharedSource = null,
+  months,
+  locale,
+}: {
+  harness: ChatHarness;
+  id: string;
+  source: string | null;
+  sharedSource?: string | null;
+  months: MonthFigures[];
+  locale: Locale;
+}) {
   const file = `company/chat/${chatAgentFile(id)}`;
   const back = (
     <Link href={withLocale("/settings/company/agents#website-chat-title", locale)} className="inline-flex items-center gap-1 text-xs font-medium text-muted-foreground transition hover:text-foreground">
@@ -181,7 +225,7 @@ export function ChatAgentDetail({ harness, id, source, months, locale }: { harne
       </div>
     );
   const current = months[0];
-  const isExpert = id !== "router" && id !== "flags";
+  const isExpert = id !== "router" && id !== "flags" && id !== "shared";
   return (
     <div className="space-y-6">
       <header className="space-y-2 rounded-3xl border bg-gradient-to-br from-muted/80 via-muted/30 to-background px-5 py-5 md:px-7">
@@ -189,7 +233,7 @@ export function ChatAgentDetail({ harness, id, source, months, locale }: { harne
         <Header harness={harness} id={id} />
       </header>
 
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
+      <div className={cn("grid gap-6", id !== "shared" && "lg:grid-cols-[minmax(0,1fr)_22rem]")}>
         <div className="min-w-0 space-y-4">
           {id === "flags" ? (
             <ul className="space-y-3">
@@ -210,30 +254,41 @@ export function ChatAgentDetail({ harness, id, source, months, locale }: { harne
               ))}
             </ul>
           ) : null}
-          <section className="rounded-2xl border bg-muted/20">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-2.5">
-              <h2 className="text-sm font-medium">
-                Its instructions <span className="ml-1 font-mono text-[11px] font-normal text-muted-foreground">{file}</span>
-              </h2>
-              {source ? <CopyButton text={source} label={`Copy ${file}`} copied="Copied the file">Copy</CopyButton> : null}
-            </div>
-            <div className="px-4 py-3">
-              <Markdown>{instructionsOf(harness, id, source)}</Markdown>
-            </div>
-            <p className="border-t px-4 py-2.5 text-xs text-muted-foreground">
-              To change this, edit <span className="font-mono text-foreground">{file}</span>.{" "}
-              {isExpert ? "The change is tested against this Expert's questions before it goes out." : "The change is tested against the chat's guardrail questions before it goes out."}
-            </p>
-          </section>
+          {isExpert ? (
+            <FileText
+              title="Rules every Expert follows"
+              file={`company/chat/${chatAgentFile("shared")}`}
+              source={sharedSource}
+              body={harness.shared.body}
+              note="The change is tested against every Expert's questions before it goes out."
+            />
+          ) : null}
+          <FileText
+            title={isExpert ? "Its own instructions" : "Its instructions"}
+            file={file}
+            source={source}
+            body={instructionsOf(harness, id, source)}
+            note={
+              isExpert
+                ? "The change is tested against this Expert's questions before it goes out."
+                : id === "shared"
+                  ? "The change is tested against every Expert's questions before it goes out."
+                  : "The change is tested against the chat's guardrail questions before it goes out."
+            }
+          />
         </div>
-        <aside aria-label="Figures" className="min-w-0 space-y-4">
-          <ByMonth id={id} months={months} />
-          {isExpert && current ? <ExpertBreakdowns id={id} current={current} /> : null}
-          <section className={cn(PANEL, "p-4")}>
-            <h2 className={cn(LABEL, "mb-1")}>Marked replies</h2>
-            <p className="text-xs text-muted-foreground">Customers cannot mark a reply as unhelpful yet. The latest marked replies will show here once they can.</p>
-          </section>
-        </aside>
+        {id === "shared" ? null : (
+          <aside aria-label="Figures" className="min-w-0 space-y-4">
+            <ByMonth id={id} months={months} />
+            {isExpert && current ? <ExpertBreakdowns id={id} current={current} /> : null}
+            {isExpert ? (
+              <section className={cn(PANEL, "p-4")}>
+                <h2 className={cn(LABEL, "mb-1")}>Marked replies</h2>
+                <p className="text-xs text-muted-foreground">Customers cannot mark a reply as unhelpful yet. The latest marked replies will show here once they can.</p>
+              </section>
+            ) : null}
+          </aside>
+        )}
       </div>
     </div>
   );

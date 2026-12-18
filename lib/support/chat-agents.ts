@@ -6,7 +6,7 @@ import type { HandoffReason } from "./chat";
 import type { CheckerRuleId } from "./chat-checker";
 import { CHAT_HARNESS_DIR, type ChatExpert, type ChatHarness } from "./chat-experts";
 import { chatExpertFigures, type ChatExpertFigures } from "./chat-figures";
-import { fixedReplyExpert, type FixedLineId, type FlagId } from "./chat-fixed-replies";
+import { FLAG_PRIORITY, fixedReplyExpert, type FixedLineId, type FlagId } from "./chat-fixed-replies";
 import type { ChatKnowledgeSectionId } from "./chat-knowledge";
 import type { LookupName } from "./chat-lookups";
 
@@ -39,16 +39,16 @@ export function canSee(expert: Pick<ChatExpert, "knowledge" | "lookups">): strin
   ];
 }
 
-export type ChatAgentId = "router" | "flags" | string;
+export type ChatAgentId = "router" | "flags" | "shared" | string;
+
+const TOP_FILES: readonly string[] = ["router", "flags", "shared"];
 
 export function chatAgentFile(id: ChatAgentId): string {
-  if (id === "router") return "router.md";
-  if (id === "flags") return "flags.md";
-  return `experts/${id}.md`;
+  return TOP_FILES.includes(id) ? `${id}.md` : `experts/${id}.md`;
 }
 
 export function chatAgentKnown(harness: ChatHarness, id: string): boolean {
-  if (id === "router" || id === "flags") return true;
+  if (TOP_FILES.includes(id)) return true;
   return harness.ok && harness.experts.some((e) => e.id === id);
 }
 
@@ -65,8 +65,12 @@ export function readChatAgentSource(id: ChatAgentId, dir: string = CHAT_HARNESS_
 
 export const flagFigureName = (id: FlagId | FixedLineId) => fixedReplyExpert(id);
 
+export function routerFlagsRaised(figures: readonly ChatExpertFigures[]): number {
+  return FLAG_PRIORITY.reduce((sum, flag) => sum + figuresFor(figures, flagFigureName(flag)).routerFlags, 0);
+}
+
 export function figuresFor(figures: readonly ChatExpertFigures[], name: string): ChatExpertFigures {
-  return figures.find((f) => f.name === name) ?? { name, replies: 0, handoffs: {}, discards: {} };
+  return figures.find((f) => f.name === name) ?? { name, replies: 0, handoffs: {}, discards: {}, routerFlags: 0 };
 }
 
 export const totalOf = (counts: Partial<Record<HandoffReason | CheckerRuleId, number>>) => Object.values(counts).reduce<number>((n, c) => n + (c ?? 0), 0);

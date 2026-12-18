@@ -18,6 +18,8 @@ const HANDOFFS = [
   ["returns", "needs_action", null, 2],
   ["returns", "failed", "claims", 1],
   ["account", "customer_asked", null, 1],
+  ["account", "privacy_request", "expert", 1],
+  ["product", "health_question", "claims", 1],
   ["fixed:health", "health_question", "flag", 4],
   ["fixed:wants_person", "customer_asked", "flag", 5],
 ];

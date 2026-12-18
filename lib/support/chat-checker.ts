@@ -8,7 +8,11 @@ export const CHECKER_RULES = [
     description:
       "The model finished its answer, or stopped only to call a tool this request offered: it did not refuse, run out of room or stop for another reason.",
   },
-  { id: "claims", description: "No medical claim and no medical condition named. A hit sends the health Fixed reply and hands the chat to the team." },
+  {
+    id: "claims",
+    description:
+      "No medical claim and no medical condition named. A hit discards the answer and hands the chat to the team: with the health Fixed reply, or, when the Expert was already handing the chat off, with the Expert's reason and no reply.",
+  },
   {
     id: "no_orders",
     description:

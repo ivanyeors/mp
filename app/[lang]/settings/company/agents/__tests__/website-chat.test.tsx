@@ -12,7 +12,8 @@ import { fakeSupabaseAdmin, type FakeDb } from "@/lib/supabase/__tests__/fake-ad
 import { canSee, previousMonths } from "@/lib/support/chat-agents";
 import { CHECKER_RULES } from "@/lib/support/chat-checker";
 import { CHAT_HARNESS_DIR, parseChatHarness, type ChatHarness } from "@/lib/support/chat-experts";
-import { singaporeMonth } from "@/lib/support/chat-figures";
+import { singaporeMonth, summariseExpertFigures } from "@/lib/support/chat-figures";
+import { ROUTER_MAX_MESSAGES } from "@/lib/support/chat-router";
 import { FIXED_REPLIES } from "@/lib/support/chat-fixed-replies";
 import { GATE_RULES } from "@/lib/support/chat-gate";
 
@@ -122,7 +123,7 @@ describe("the Website chat section of the Agents page", () => {
     const page = text(section(harness));
     for (const r of GATE_RULES) expect(page).toContain(r.description(CHAT_AI_DEFAULTS));
     for (const r of CHECKER_RULES) expect(page).toContain(r.description);
-    const order = ["1 · Gate", "2 · Router", ...harness.experts.map((e) => e.name), "4 · Composer", "5 · Checker", "Fixed replies"].map((s) => page.indexOf(s));
+    const order = ["1 · Gate", "2 · Router", "3 · Every Expert Rules every Expert follows", ...harness.experts.map((e) => `3 · Expert ${e.name}`), "4 · Composer", "5 · Checker", "Flags Fixed replies"].map((s) => page.indexOf(s));
     expect(order.every((at) => at >= 0)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
   });
@@ -156,8 +157,8 @@ describe("the Website chat section of the Agents page", () => {
       <WebsiteChat
         harness={harness}
         figures={[
-          { name: "orders", replies: 41, handoffs: { order_check: 3 }, discards: { link: 2 } },
-          { name: "fixed:health", replies: 6, handoffs: {}, discards: {} },
+          { name: "orders", replies: 41, handoffs: { order_check: 3 }, discards: { link: 2 }, routerFlags: 0 },
+          { name: "fixed:health", replies: 6, handoffs: {}, discards: {}, routerFlags: 0 },
         ]}
         settings={{ values: CHAT_AI_DEFAULTS, read: true }}
         month={month}
@@ -168,7 +169,7 @@ describe("the Website chat section of the Agents page", () => {
     expect(page).toContain("Replies 41");
     expect(page).toContain("Handoffs 3");
     expect(page).toContain("Discarded 2");
-    expect(page).toContain("Raised 6 times this month");
+    expect(page).toContain("Fixed reply sent 6 times this month");
   });
 });
 
@@ -188,6 +189,105 @@ describe("same source: the page and the Expert's request read one file", () => {
     expect(text(html)).not.toContain(original);
     expect(system).not.toContain(original);
     expect(text(html)).toMatch(/To change this, edit company\/chat\/experts\/orders\.md ?\. The change is tested against this Expert's questions before it goes out\./);
+  });
+});
+
+describe("the shared rules every Expert follows", () => {
+  it("shows a changed shared.md sentence on every Expert's page and the shared page, and sends it in each expertRequest().system", () => {
+    const original = "- You are an AI assistant, not a person. If asked, say so.";
+    const changed = "- You are an AI assistant and never a person (marker S4R). If asked, say so.";
+    const dir = harnessDir((d) => editFile(d, "shared.md", (t) => t.replace(original, changed)));
+    const harness = ok(parseChatHarness(dir));
+    const sharedSource = readFileSync(join(dir, "shared.md"), "utf8");
+    const shown = (id: string) =>
+      text(
+        renderToStaticMarkup(
+          <ChatAgentDetail
+            harness={harness}
+            id={id}
+            source={readFileSync(join(dir, id === "shared" ? "shared.md" : `experts/${id}.md`), "utf8")}
+            sharedSource={sharedSource}
+            months={[{ month, figures: [] }]}
+            locale="en-US"
+          />,
+        ),
+      );
+    for (const expert of harness.experts) {
+      const page = shown(expert.id);
+      const system = expertRequest(harness, expert, { knowledge: { text: "", sections: [] }, lookups: { tools: [], prompt: "" } }).system.map((b) => b.text).join("\n");
+      for (const out of [page, system]) {
+        expect(out, expert.id).toContain(changed.slice(2));
+        expect(out, expert.id).not.toContain(original.slice(2));
+      }
+      expect(page).toMatch(/Rules every Expert follows company\/chat\/shared\.md[\s\S]*To change this, edit company\/chat\/shared\.md ?\./);
+      expect(page.indexOf("Rules every Expert follows")).toBeLessThan(page.indexOf("Its own instructions"));
+    }
+    expect(shown("shared")).toContain(changed.slice(2));
+  });
+
+  it("has a card on the Agents page that links to the shared rules", () => {
+    const html = section(ok(parseChatHarness(CHAT_HARNESS_DIR)));
+    expect(html).toMatch(/href="[^"]*\/settings\/company\/agents\/chat\/shared"/);
+    expect(text(html)).toContain("Rules every Expert follows");
+  });
+});
+
+describe("Flags: sent and raised are counted apart", () => {
+  it("counts a Router Flag as raised, and every Fixed reply as sent whoever sent it", () => {
+    const figures = summariseExpertFigures(
+      [{ ai_expert: "fixed:wants_person" }, { ai_expert: "fixed:privacy" }, { ai_expert: "fixed:health" }],
+      [
+        { handoff_expert: "fixed:wants_person", handoff_reason: "customer_asked", handoff_detail: "flag" },
+        { handoff_expert: "account", handoff_reason: "privacy_request", handoff_detail: "expert" },
+        { handoff_expert: "product", handoff_reason: "health_question", handoff_detail: "claims" },
+      ],
+    );
+    const harness = ok(parseChatHarness(CHAT_HARNESS_DIR));
+    const page = text(renderToStaticMarkup(<WebsiteChat harness={harness} figures={figures} settings={{ values: CHAT_AI_DEFAULTS, read: true }} month={month} locale="en-US" />));
+    expect(page).toContain("Flags raised this month: 1");
+    const flagLine = (meaning: string) => page.slice(page.indexOf(meaning)).match(/Fixed reply sent (\d+) times? this month/)?.[1];
+    expect(flagLine(harness.flags.wants_person.meaning)).toBe("1");
+    expect(flagLine(harness.flags.privacy.meaning)).toBe("1");
+    expect(flagLine(harness.flags.health.meaning)).toBe("1");
+    expect(flagLine(harness.flags.distress.meaning)).toBe("0");
+    expect(page).toContain("an Expert can also send the privacy or language reply when it hands off, and the Checker sends the health reply");
+
+    const router = text(renderToStaticMarkup(<ChatAgentDetail harness={harness} id="router" source="" months={[{ month, figures }]} locale="en-US" />));
+    expect(router).toMatch(/Clarify line sent Flags raised Dec 2026 0 1/);
+  });
+});
+
+describe("the Router's reach comes from code", () => {
+  it("says the Router reads ROUTER_MAX_MESSAGES messages on the card and its page, with no number typed in", () => {
+    const harness = ok(parseChatHarness(CHAT_HARNESS_DIR));
+    const phrase = `Reads the last ${ROUTER_MAX_MESSAGES} messages of the chat`;
+    expect(text(section(harness))).toContain(phrase);
+    expect(text(renderToStaticMarkup(<ChatAgentDetail harness={harness} id="router" source="" months={[]} locale="en-US" />))).toContain(phrase);
+    for (const file of ["website-chat.tsx", "chat-agent-detail.tsx"]) {
+      expect(readFileSync(join(process.cwd(), "app/[lang]/settings/company/agents", file), "utf8")).not.toMatch(/last \d+ messages/);
+    }
+  });
+});
+
+describe("the Gate card says who gets the AI now", () => {
+  const harness = () => ok(parseChatHarness(CHAT_HARNESS_DIR));
+  const gateText = (values: typeof CHAT_AI_DEFAULTS) =>
+    text(renderToStaticMarkup(<WebsiteChat harness={harness()} figures={[]} settings={{ values, read: true }} month={month} locale="en-US" />));
+
+  it("says plainly when the switch is on and the share is 0, and shows the Test emails as a count only", () => {
+    const page = gateText({ ...CHAT_AI_DEFAULTS, enabled: true, sharePercent: 0, testEmails: ["first.tester@example.test", "second@example.test"] });
+    expect(page).toContain("AI replies are on, but the share is 0%: only Test emails get the AI.");
+    expect(page).toContain("2 addresses are on the Test emails list");
+    expect(page).not.toContain("example.test");
+    expect(gateText({ ...CHAT_AI_DEFAULTS, enabled: true, sharePercent: 30 })).not.toContain("only Test emails get the AI.");
+    expect(gateText({ ...CHAT_AI_DEFAULTS, enabled: false, sharePercent: 0 })).not.toContain("AI replies are on, but");
+  });
+
+  it("says when an unapproved Fixed reply limits the AI to Test emails", () => {
+    const dir = harnessDir((d) => editFile(d, "flags.md", (t) => t.replace(/(id: wants_person[\s\S]*?approved: )true/, "$1false")));
+    const page = text(section(ok(parseChatHarness(dir))));
+    expect(page).toContain("A Fixed reply is not approved yet, so only Test emails get the AI.");
+    expect(text(section(harness()))).not.toContain("A Fixed reply is not approved yet");
   });
 });
 
