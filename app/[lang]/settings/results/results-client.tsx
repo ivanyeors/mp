@@ -12,6 +12,7 @@ import {
   Send,
   SquareArrowOutUpRight,
   Trash2,
+  UserMinus,
   UserPlus,
   UserRound,
 } from "lucide-react";
@@ -97,6 +98,7 @@ import { MeasuredBySelect } from "@/components/results/measured-by-select";
 import { droppedCustomersHref, droppedMarketing, type DroppedMarketing } from "@/lib/results/dropped-marketing";
 import { resultAwaitsPayment } from "@/components/results/awaiting-payment-note";
 import { LinkCustomerDialog, type LinkedResult } from "./link-customer-dialog";
+import { UnlinkCustomerDialog, type UnlinkedResults } from "./unlink-customer-dialog";
 
 type YesNoEmpty = "yes" | "no" | "";
 
@@ -166,6 +168,7 @@ type MpConfigResponseRow = {
   card_authorized_at?: string | null;
   reminders?: PaymentReminderView | null;
   has_payment_link?: boolean | null;
+  staff_linked?: boolean | null;
 };
 
 type StaffRow = {
@@ -323,6 +326,7 @@ export default function ResultsPage({
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<MpConfigResponseRow | null>(null);
   const [linking, setLinking] = useState<ResultsEntry | null>(null);
+  const [unlinking, setUnlinking] = useState<ResultsEntry | null>(null);
   const [askMeasuredBy, setAskMeasuredBy] = useState<AskMeasuredBy | null>(null);
   const [askedValue, setAskedValue] = useState("");
   const [askBusy, setAskBusy] = useState(false);
@@ -801,6 +805,7 @@ export default function ResultsPage({
           ...r,
           customer_id: linked.customerId,
           customer_email: linked.email,
+          staff_linked: true,
           dropped_marketing: droppedMarketing({
             email: linked.email,
             customerId: linked.customerId,
@@ -813,6 +818,30 @@ export default function ResultsPage({
     setLinking(null);
   };
 
+  const unlinkedCustomer = (unlinked: UnlinkedResults) => {
+    const back = new Map(unlinked.results.map((r) => [r.id, r]));
+    setRows((prev) =>
+      prev.map((r) => {
+        const result = back.get(r.id);
+        if (!result) return r;
+        const was = r.dropped_marketing;
+        return {
+          ...r,
+          customer_id: result.customerId,
+          customer_email: result.email,
+          staff_linked: false,
+          dropped_marketing: droppedMarketing({
+            email: result.email,
+            customerId: result.customerId,
+            consent: result.email && result.email === unlinked.email ? unlinked.marketingEmail : null,
+            remindersSent: was?.state === "reminders_sent" ? was.sent : 0,
+          }),
+        };
+      }),
+    );
+    setUnlinking(null);
+  };
+
   const telegramLabel = (row: MpConfigResponseRow) =>
     sending[row.id] ? "Sending…" : row.is_final ? "Sent to group" : "Send to Telegram";
 
@@ -821,6 +850,7 @@ export default function ResultsPage({
     const archived = archivedIds.has(row.id);
     const archiveBlocked = archived ? null : entryArchiveRefusal(entry);
     const linkable = canLinkCustomers && entryMembers(entry).every((m) => memberBucket(m) === "dropped");
+    const unlinkable = canLinkCustomers && entryMembers(entry).some((m) => m.row.staff_linked);
     return (
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
@@ -851,6 +881,12 @@ export default function ResultsPage({
             <DropdownMenuItem onSelect={() => setLinking(entry)}>
               <UserPlus className="h-4 w-4" />
               Link customer…
+            </DropdownMenuItem>
+          ) : null}
+          {unlinkable ? (
+            <DropdownMenuItem onSelect={() => setUnlinking(entry)}>
+              <UserMinus className="h-4 w-4" />
+              Unlink customer…
             </DropdownMenuItem>
           ) : null}
           {withTelegram ? (
@@ -1136,6 +1172,14 @@ export default function ResultsPage({
           canNamePillows={canNamePillows}
           onClose={() => setLinking(null)}
           onLinked={linkedCustomer}
+        />
+      ) : null}
+
+      {unlinking ? (
+        <UnlinkCustomerDialog
+          resultId={unlinking.lead.row.id}
+          onClose={() => setUnlinking(null)}
+          onUnlinked={unlinkedCustomer}
         />
       ) : null}
 

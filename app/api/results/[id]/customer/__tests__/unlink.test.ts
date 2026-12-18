@@ -251,7 +251,7 @@ describe("Unlink: an unpaid Result", () => {
     expect(res.status).toBe(200);
     expect(await res.json()).toMatchObject({ ok: true, customerId: null, email: null });
     expect(rowOf()).toMatchObject({ customer_id: null, customer_email: null, customer_phone: null, data: { name: "Walk in" } });
-    expect(rowDropReason({ ...(rowOf() as never), order: null })).not.toBeNull();
+    expect(rowDropReason({ ...rowOf(), order: null } as Parameters<typeof rowDropReason>[0])).not.toBeNull();
     expect(h.db.customers).toHaveLength(2);
   });
 

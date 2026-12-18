@@ -16,6 +16,7 @@ import {
   type LinkReminderRow,
   type ResultReminderRow,
 } from "@/lib/payment-reminders/targets";
+import { staffLinkedIds } from "@/lib/results/customer-link-rows";
 import { isCompanion } from "@/lib/results/paired-build";
 import { rowDropReason, type DropRowFacts } from "@/lib/results/drop-reason";
 import { droppedMarketing, type DroppedMarketing } from "@/lib/results/dropped-marketing";
@@ -51,6 +52,7 @@ export interface MpConfigResponseListRow extends Record<string, unknown> {
   reminders: PaymentReminderView | null;
   dropped_marketing: DroppedMarketing | null;
   has_payment_link: boolean;
+  staff_linked: boolean;
   created_at: string;
   updated_at: string;
 }
@@ -161,6 +163,12 @@ export async function listMpConfigResponses(params: {
   if (!marketingResult.ok) return { status: 500, body: { error: marketingResult.error } };
   const marketing = marketingResult.byId;
 
+  const withCustomer = (data ?? []).filter((r) => r.customer_id).map((r) => r.id as string);
+  const staffLinked = await staffLinkedIds(admin, withCustomer).catch((e: unknown) => {
+    console.error("[results] Staff links not read:", e instanceof Error ? e.message : e);
+    return new Set<string>();
+  });
+
   const rows = (data ?? []).map((r) => {
     const order = r.order_id ? orderMap.get(r.order_id) ?? null : null;
     const reminders = isCompanion(r) ? ownReminders.get(r.paired_build_id as string) ?? null : ownReminders.get(r.id) ?? null;
@@ -171,6 +179,7 @@ export async function listMpConfigResponses(params: {
       reminders,
       dropped_marketing: marketing.get(r.id as string) ?? null,
       has_payment_link: Boolean(r.order_id && linkByOrder.has(r.order_id as string)),
+      staff_linked: staffLinked.has(r.id as string),
     };
   }) as MpConfigResponseListRow[];
 

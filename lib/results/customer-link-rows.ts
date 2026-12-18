@@ -76,3 +76,29 @@ export async function putBack(admin: SupabaseClient, written: readonly Written[]
   }
   return stayed;
 }
+
+export type AuditEntry = { entity_id: string; action: string; before: unknown; after: unknown; created_at: string };
+
+export async function linkHistory(admin: SupabaseClient, ids: readonly string[]): Promise<Map<string, AuditEntry[]> | { error: string }> {
+  const { data, error } = await admin
+    .from("admin_audit_log")
+    .select("entity_id, action, before, after, created_at")
+    .eq("entity_type", "result")
+    .in("entity_id", [...ids])
+    .in("action", [CUSTOMER_LINK_ACTION, CUSTOMER_UNLINK_ACTION])
+    .order("created_at", { ascending: false });
+  if (error) return { error: error.message };
+  const byId = new Map<string, AuditEntry[]>();
+  for (const entry of (data ?? []) as AuditEntry[]) byId.set(entry.entity_id, [...(byId.get(entry.entity_id) ?? []), entry]);
+  return byId;
+}
+
+export async function staffLinkedIds(admin: SupabaseClient, ids: readonly string[]): Promise<Set<string>> {
+  const linked = new Set<string>();
+  for (let i = 0; i < ids.length; i += 150) {
+    const history = await linkHistory(admin, ids.slice(i, i + 150));
+    if ("error" in history) throw new Error(history.error);
+    for (const [id, entries] of history) if (entries[0]?.action === CUSTOMER_LINK_ACTION) linked.add(id);
+  }
+  return linked;
+}
