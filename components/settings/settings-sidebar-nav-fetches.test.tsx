@@ -167,23 +167,15 @@ describe("session changes", () => {
   });
 });
 
-const pills = (entry: Element) =>
-  [...entry.parentElement!.querySelectorAll('[data-sidebar="menu-badge"] [data-badge-tone]')].map((p) => ({
-    tone: p.getAttribute("data-badge-tone"),
-    count: p.textContent,
-    title: p.getAttribute("title"),
-    className: p.className,
-  }));
+const badgeOf = (entry: Element) => entry.parentElement!.querySelector('[data-sidebar="menu-badge"]');
 
-describe("Orders needing attention", () => {
-  const answer = (attention: number, newOrders = 0) =>
+describe("Orders in progress", () => {
+  const answer = (inProgress: number) =>
     fetchMock.mockImplementation(async (url: string) => ({
       ok: true,
       status: 200,
       json: async () =>
-        String(url).includes("attention-count")
-          ? { ok: true, count: attention, new_count: newOrders }
-          : { counts: null },
+        String(url).includes("in-progress-count") ? { ok: true, count: inProgress } : { counts: null },
     }));
   const mount = async () => {
     const el = document.createElement("div");
@@ -197,47 +189,40 @@ describe("Orders needing attention", () => {
     document.body.innerHTML = "";
   });
 
-  it("puts a red count of paid Orders needing attention on Orders, linking to the filtered list", async () => {
-    answer(2);
+  it("puts one brand count of Orders from Pending to Shipped on Orders, linking to that list", async () => {
+    answer(4);
     const el = await mount();
-    expect(count("/api/shop/orders/attention-count")).toBe(1);
-    const orders = el.querySelector<HTMLAnchorElement>('a[href="/en-sg/settings/orders?attention=paid"]');
+    expect(count("/api/shop/orders/in-progress-count")).toBe(1);
+    const orders = el.querySelector<HTMLAnchorElement>('a[href="/en-sg/settings/orders?status=in_progress"]');
     expect(orders).not.toBeNull();
-    const [badge, ...rest] = pills(orders!);
-    expect(rest).toEqual([]);
-    expect(badge).toMatchObject({ tone: "urgent", count: "2", title: "2 paid orders need attention" });
-    expect(badge.className).toContain("bg-red-100");
-  });
-
-  it("puts a brand count of new Orders on Orders, linking to the Confirmed ones", async () => {
-    answer(0, 4);
-    const el = await mount();
-    const orders = el.querySelector<HTMLAnchorElement>('a[href="/en-sg/settings/orders?status=confirmed"]');
-    expect(orders).not.toBeNull();
-    const [badge, ...rest] = pills(orders!);
-    expect(rest).toEqual([]);
-    expect(badge).toMatchObject({ tone: "brand", count: "4", title: "4 new orders, status not changed yet" });
+    const badges = orders!.parentElement!.querySelectorAll('[data-sidebar="menu-badge"]');
+    expect(badges).toHaveLength(1);
+    const badge = badges[0];
+    expect(badge.textContent).toBe("4");
+    expect(badge.getAttribute("data-badge-tone")).toBe("brand");
+    expect(badge.getAttribute("title")).toBe("4 orders in progress (Pending to Shipped)");
     expect(badge.className).toContain("badge-brand");
     expect(badge.className).not.toContain("bg-red-100");
   });
 
-  it("shows both counts, new first, and links to the new Orders", async () => {
-    answer(1, 1);
+  it("keeps the figures white when Orders is the open or hovered entry", async () => {
+    pathname = "/en-sg/settings/orders";
+    answer(1);
     const el = await mount();
-    expect(el.querySelector('a[href="/en-sg/settings/orders?attention=paid"]')).toBeNull();
-    const orders = el.querySelector<HTMLAnchorElement>('a[href="/en-sg/settings/orders?status=confirmed"]');
-    expect(pills(orders!).map(({ tone, count, title }) => ({ tone, count, title }))).toEqual([
-      { tone: "brand", count: "1", title: "1 new order, status not changed yet" },
-      { tone: "urgent", count: "1", title: "1 paid order needs attention" },
-    ]);
+    const badge = badgeOf(el.querySelector('a[href="/en-sg/settings/orders?status=in_progress"]')!)!;
+    expect(badge.getAttribute("title")).toBe("1 order in progress (Pending to Shipped)");
+    expect(badge.className).not.toContain("text-sidebar-accent-foreground");
+    expect(badge.className).not.toContain("text-sidebar-foreground");
+    expect(badge.className).toContain("peer-data-[active=true]/menu-button:text-white");
+    expect(badge.className).toContain("peer-hover/menu-button:text-white");
   });
 
-  it("shows no count, and the plain link, when none need attention", async () => {
+  it("shows no count, and the plain link, when no Order is in progress", async () => {
     answer(0);
     const el = await mount();
-    expect(el.querySelector('a[href="/en-sg/settings/orders?attention=paid"]')).toBeNull();
+    expect(el.querySelector('a[href="/en-sg/settings/orders?status=in_progress"]')).toBeNull();
     const orders = el.querySelector('a[href="/en-sg/settings/orders"]');
-    expect(orders!.parentElement!.querySelector('[data-sidebar="menu-badge"]')).toBeNull();
+    expect(badgeOf(orders!)).toBeNull();
   });
 
   it("keeps the last count when a read fails, rather than showing none", async () => {
@@ -251,9 +236,9 @@ describe("Orders needing attention", () => {
     pathname = "/en-sg/settings/customers";
     await act(async () => render());
     await settle();
-    expect(count("/api/shop/orders/attention-count")).toBe(2);
-    const orders = el.querySelector('a[href="/en-sg/settings/orders?attention=paid"]');
-    expect(orders?.parentElement?.querySelector('[data-sidebar="menu-badge"]')?.textContent).toBe("2");
+    expect(count("/api/shop/orders/in-progress-count")).toBe(2);
+    const orders = el.querySelector('a[href="/en-sg/settings/orders?status=in_progress"]');
+    expect(badgeOf(orders!)?.textContent).toBe("2");
   });
 
   it("re-reads the count on each navigation", async () => {
@@ -262,7 +247,7 @@ describe("Orders needing attention", () => {
     pathname = "/en-sg/settings/orders";
     await act(async () => render());
     await settle();
-    expect(count("/api/shop/orders/attention-count")).toBe(2);
+    expect(count("/api/shop/orders/in-progress-count")).toBe(2);
   });
 
   it("does not read it without the orders permission", async () => {
@@ -278,11 +263,11 @@ describe("Orders needing attention", () => {
       ),
     );
     await settle();
-    expect(count("/api/shop/orders/attention-count")).toBe(0);
+    expect(count("/api/shop/orders/in-progress-count")).toBe(0);
   });
 });
 
-describe("Results to do", () => {
+describe("Open Results", () => {
   const answer = (counts: Record<string, number>) =>
     fetchMock.mockImplementation(async (url: string) => ({
       ok: true,
@@ -301,36 +286,42 @@ describe("Results to do", () => {
     document.body.innerHTML = "";
   });
 
-  it("shows the To do count on the brand fill, linking to the To do tab", async () => {
+  it("counts To do and Waiting on customer together on the brand fill, linking to Results", async () => {
     answer({ to_do: 3, waiting: 5, done: 40, dropped: 12, archived: 2 });
     const el = await mount();
-    const results = el.querySelector<HTMLAnchorElement>('a[href="/en-sg/settings/results?tab=to_do"]');
+    const results = el.querySelector<HTMLAnchorElement>('a[href="/en-sg/settings/results"]');
     expect(results).not.toBeNull();
-    const [badge, ...rest] = pills(results!);
-    expect(rest).toEqual([]);
-    expect(badge).toMatchObject({ tone: "brand", count: "3", title: "3 Results to do" });
+    const badge = badgeOf(results!)!;
+    expect(badge.textContent).toBe("8");
+    expect(badge.getAttribute("data-badge-tone")).toBe("brand");
+    expect(badge.getAttribute("title")).toBe("3 to do, 5 waiting on customer");
     expect(badge.className).toContain("badge-brand");
+    expect(badge.className).not.toContain("text-sidebar-foreground");
     expect(badge.className).not.toContain("bg-red-100");
   });
 
-  it("shows no count, and the plain link, when To do is empty even if others wait", async () => {
+  it("still counts when only Waiting on customer has rows", async () => {
     answer({ to_do: 0, waiting: 5, done: 40, dropped: 12, archived: 2 });
     const el = await mount();
-    expect(el.querySelector('a[href="/en-sg/settings/results?tab=to_do"]')).toBeNull();
-    const results = el.querySelector('a[href="/en-sg/settings/results"]');
-    expect(results!.parentElement!.querySelector('[data-sidebar="menu-badge"]')).toBeNull();
+    expect(badgeOf(el.querySelector('a[href="/en-sg/settings/results"]')!)?.textContent).toBe("5");
+  });
+
+  it("shows no count when To do and Waiting on customer are both empty, whatever is Done or Dropped", async () => {
+    answer({ to_do: 0, waiting: 0, done: 40, dropped: 12, archived: 2 });
+    const el = await mount();
+    expect(badgeOf(el.querySelector('a[href="/en-sg/settings/results"]')!)).toBeNull();
   });
 });
 
-describe("Results to do, kept fresh", () => {
-  const answer = (toDo: number) =>
+describe("Open Results, kept fresh", () => {
+  const answer = (toDo: number, waiting = 0) =>
     fetchMock.mockImplementation(async (url: string) =>
       String(url).includes("queue-counts")
-        ? { ok: true, status: 200, json: async () => ({ ok: true, counts: { to_do: toDo, waiting: 0, done: 0, dropped: 0, archived: 0 } }) }
+        ? { ok: true, status: 200, json: async () => ({ ok: true, counts: { to_do: toDo, waiting, done: 0, dropped: 0, archived: 0 } }) }
         : { ok: true, status: 200, json: async () => ({ counts: null }) },
     );
   const badge = (el: HTMLElement) =>
-    el.querySelector('a[href="/en-sg/settings/results?tab=to_do"]')?.parentElement?.querySelector('[data-sidebar="menu-badge"]')?.textContent;
+    el.querySelector('a[href="/en-sg/settings/results"]')?.parentElement?.querySelector('[data-sidebar="menu-badge"]')?.textContent;
   const mount = async () => {
     const el = document.createElement("div");
     document.body.append(el);
@@ -343,10 +334,10 @@ describe("Results to do, kept fresh", () => {
     document.body.innerHTML = "";
   });
 
-  it("keeps the last count when a read fails, rather than showing nothing to do", async () => {
-    answer(3);
+  it("keeps the last count when a read fails, rather than showing none", async () => {
+    answer(3, 1);
     const el = await mount();
-    expect(badge(el)).toBe("3");
+    expect(badge(el)).toBe("4");
     fetchMock.mockImplementation(async (url: string) =>
       String(url).includes("/api/admin/context")
         ? { ok: true, status: 200, json: async () => ({ signedIn: true, permissions: [...permissions] }) }
@@ -356,16 +347,16 @@ describe("Results to do, kept fresh", () => {
     await act(async () => render());
     await settle();
     expect(count("queue-counts")).toBe(2);
-    expect(badge(el)).toBe("3");
+    expect(badge(el)).toBe("4");
   });
 
   it("re-reads when the Results page says a Result changed", async () => {
     answer(3);
     const el = await mount();
-    answer(2);
+    answer(2, 1);
     await act(async () => announceResultsChanged());
     await settle();
     expect(count("queue-counts")).toBe(2);
-    expect(badge(el)).toBe("2");
+    expect(badge(el)).toBe("3");
   });
 });

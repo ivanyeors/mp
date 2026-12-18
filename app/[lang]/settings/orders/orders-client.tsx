@@ -62,7 +62,12 @@ import { useOncePerKey } from "@/hooks/use-once-per-key";
 import { clearDraft } from "@/lib/editor-drafts";
 import { OrderCustomerDialog, type OrderCustomer } from "./order-customer-dialog";
 import { NeedsAttentionBadge } from "./needs-attention-badge";
-import { ORDER_FILTER_STATUSES, type OrderStatusFilter } from "@/lib/ecommerce/order-status-filter";
+import {
+    IN_PROGRESS,
+    IN_PROGRESS_LABEL,
+    ORDER_FILTER_STATUSES,
+    type OrderStatusFilter,
+} from "@/lib/ecommerce/order-status-filter";
 
 type DashboardStats = {
     total_orders: number;
@@ -438,6 +443,7 @@ export default function SettingsOrdersPage({
                     </SelectTrigger>
                     <SelectContent>
                         <SelectItem value="all">All statuses</SelectItem>
+                        <SelectItem value={IN_PROGRESS}>{IN_PROGRESS_LABEL}</SelectItem>
                         {ORDER_FILTER_STATUSES.map((s) => (
                             <SelectItem key={s} value={s}>
                                 {orderStatusLabel(s)}

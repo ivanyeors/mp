@@ -46,10 +46,9 @@ import {
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useKeyedLoad } from "@/hooks/use-keyed-load";
 import type { QueueCounts } from "@/lib/results/queue-counts";
-import { resultsTabHref } from "@/lib/results/queue-view";
 import { resultsChangedVersion, subscribeResultsChanged } from "@/lib/results/results-changed";
 import { cn } from "@/lib/utils";
-import { NEW_ORDERS_HREF } from "@/lib/ecommerce/order-status-filter";
+import { IN_PROGRESS_LABEL, ORDERS_IN_PROGRESS_HREF } from "@/lib/ecommerce/order-status-filter";
 import { subscribeAdminPanelMenu } from "@/lib/auth/admin-panel-menu";
 import { DEFAULT_LOCALE } from "@/lib/i18n/locales";
 import { getLocaleFromPathname, stripLocale, withLocale } from "@/lib/i18n/routing";
@@ -86,30 +85,26 @@ type BadgeTone = "brand" | "urgent" | "muted";
 
 type NavBadge = { count: number; tone: BadgeTone; title: string; href?: string };
 
-export const ORDERS_NEEDING_ATTENTION_HREF = "/settings/orders?attention=paid";
-
-type OrdersCounts = { attention: number; newOrders: number };
-
-const NO_ORDERS_COUNTS: OrdersCounts = { attention: 0, newOrders: 0 };
-
-async function readOrdersCounts(): Promise<OrdersCounts> {
-  const res = await fetch("/api/shop/orders/attention-count");
-  if (!res.ok) throw new Error(`Orders counts: HTTP ${res.status}`);
-  const data: { count?: number; new_count?: number } = await res.json();
-  return { attention: data.count ?? 0, newOrders: data.new_count ?? 0 };
+async function readOrdersInProgress(): Promise<number> {
+  const res = await fetch("/api/shop/orders/in-progress-count");
+  if (!res.ok) throw new Error(`Orders in progress: HTTP ${res.status}`);
+  const data: { count?: number } = await res.json();
+  return data.count ?? 0;
 }
 
-export const RESULTS_TO_DO_HREF = resultsTabHref("to_do");
+type OpenResults = Pick<QueueCounts, "to_do" | "waiting">;
 
-async function readResultsToDo(): Promise<number> {
+const NO_OPEN_RESULTS: OpenResults = { to_do: 0, waiting: 0 };
+
+async function readOpenResults(): Promise<OpenResults> {
   const res = await fetch("/api/results/queue-counts");
-  if (!res.ok) throw new Error(`Results to do: HTTP ${res.status}`);
-  const data: { counts?: QueueCounts } = await res.json();
-  return data.counts?.to_do ?? 0;
+  if (!res.ok) throw new Error(`Open Results: HTTP ${res.status}`);
+  const data: { counts?: Partial<QueueCounts> } = await res.json();
+  return { to_do: data.counts?.to_do ?? 0, waiting: data.counts?.waiting ?? 0 };
 }
 
 const BADGE_TONE: Record<BadgeTone, string> = {
-  brand: "badge-brand",
+  brand: "badge-brand text-white peer-hover/menu-button:text-white peer-data-[active=true]/menu-button:text-white",
   urgent: "bg-red-100 text-red-800 dark:bg-red-900/40 dark:text-red-200",
   muted: "",
 };
@@ -292,9 +287,9 @@ export function SettingsSidebarNav({
   const readResults = status === "authed" && canResults;
   const resultsVersion = useSyncExternalStore(subscribeResultsChanged, resultsChangedVersion, () => 0);
   const resultsCounts = useKeyedLoad(`${readResults}|${basePathname}|${resultsVersion}`, () =>
-    readResults ? readResultsToDo() : Promise.resolve(0),
+    readResults ? readOpenResults() : Promise.resolve(NO_OPEN_RESULTS),
   );
-  const resultsToDo = readResults ? (resultsCounts.data ?? resultsCounts.last ?? 0) : 0;
+  const openResults = readResults ? (resultsCounts.data ?? resultsCounts.last ?? NO_OPEN_RESULTS) : NO_OPEN_RESULTS;
 
   useEffect(() => {
     if (status !== "authed" || !canCustomers) return;
@@ -318,9 +313,9 @@ export function SettingsSidebarNav({
 
   const canOrders = status === "authed" && permissions.includes("orders");
   const ordersLoad = useKeyedLoad(`${canOrders}|${basePathname}`, () =>
-    canOrders ? readOrdersCounts() : Promise.resolve(NO_ORDERS_COUNTS),
+    canOrders ? readOrdersInProgress() : Promise.resolve(0),
   );
-  const ordersCounts = canOrders ? (ordersLoad.data ?? ordersLoad.last ?? NO_ORDERS_COUNTS) : NO_ORDERS_COUNTS;
+  const ordersInProgress = canOrders ? (ordersLoad.data ?? ordersLoad.last ?? 0) : 0;
 
   const firstPath = useRef(basePathname);
   const [permissionsPath, setPermissionsPath] = useState(basePathname);
@@ -377,27 +372,20 @@ export function SettingsSidebarNav({
 
   const activeHref = findActiveHref(basePathname, NAV_GROUPS);
 
-  const badges = new Map<string, NavBadge[]>();
+  const badges = new Map<string, NavBadge>();
   const addBadge = (href: string, badge: NavBadge) => {
-    if (badge.count > 0) badges.set(href, [...(badges.get(href) ?? []), badge]);
+    if (badge.count > 0) badges.set(href, badge);
   };
   addBadge("/settings/results", {
-    count: resultsToDo,
+    count: openResults.to_do + openResults.waiting,
     tone: "brand",
-    title: `${plural(resultsToDo, "Result", "Results")} to do`,
-    href: RESULTS_TO_DO_HREF,
+    title: `${openResults.to_do} to do, ${openResults.waiting} waiting on customer`,
   });
   addBadge("/settings/orders", {
-    count: ordersCounts.newOrders,
+    count: ordersInProgress,
     tone: "brand",
-    title: `${plural(ordersCounts.newOrders, "new order", "new orders")}, status not changed yet`,
-    href: NEW_ORDERS_HREF,
-  });
-  addBadge("/settings/orders", {
-    count: ordersCounts.attention,
-    tone: "urgent",
-    title: `${plural(ordersCounts.attention, "paid order needs", "paid orders need")} attention`,
-    href: ORDERS_NEEDING_ATTENTION_HREF,
+    title: `${plural(ordersInProgress, "order", "orders")} in progress (${IN_PROGRESS_LABEL})`,
+    href: ORDERS_IN_PROGRESS_HREF,
   });
   if (customersBadge) {
     addBadge("/settings/customers", {
@@ -406,8 +394,6 @@ export function SettingsSidebarNav({
       title: customersBadge.title,
     });
   }
-  const entryHref = (href: string) => badges.get(href)?.find((b) => b.href)?.href ?? href;
-  const badgeTitles = (href: string) => (badges.get(href) ?? []).map((b) => b.title).join(". ");
 
   const header = (
     <header className="flex h-14 min-w-0 items-center gap-2 border-b px-3 md:px-6 lg:px-8">
@@ -447,12 +433,12 @@ export function SettingsSidebarNav({
               <div className="grid grid-cols-3 gap-2">
                 {flattenNavItems(group.items).map(({ href, label, tooltip, Icon }) => {
                   const isActive = activeHref === href;
-                  const tileBadges = badges.get(href) ?? [];
+                  const badge = badges.get(href);
                   return (
                     <Link
                       key={href}
-                      href={to(entryHref(href))}
-                      title={tileBadges.length ? `${tooltip}. ${badgeTitles(href)}` : tooltip}
+                      href={to(badge?.href ?? href)}
+                      title={badge ? `${tooltip}. ${badge.title}` : tooltip}
                       onClick={() => setMenuOpen(false)}
                       className={cn(
                         "relative flex min-h-16 flex-col items-center justify-center gap-1 rounded-xl border px-1.5 py-2 text-center text-xs font-medium transition-colors active:bg-press",
@@ -463,21 +449,16 @@ export function SettingsSidebarNav({
                     >
                       <Icon className="size-5 shrink-0" />
                       <span className="line-clamp-2 leading-tight">{label}</span>
-                      {tileBadges.length ? (
-                        <span className="absolute right-1 top-1 flex gap-1">
-                          {tileBadges.map((badge) => (
-                            <span
-                              key={badge.title}
-                              data-badge-tone={badge.tone}
-                              className={cn(
-                                "min-w-5 rounded-md px-1 text-xs font-medium tabular-nums",
-                                badge.tone === "muted" ? "bg-muted text-foreground" : BADGE_TONE[badge.tone],
-                              )}
-                            >
-                              {badge.count}
-                              <span className="sr-only">. {badge.title}</span>
-                            </span>
-                          ))}
+                      {badge ? (
+                        <span
+                          data-badge-tone={badge.tone}
+                          className={cn(
+                            "absolute right-1 top-1 min-w-5 rounded-md px-1 text-xs font-medium tabular-nums",
+                            badge.tone === "muted" ? "bg-muted text-foreground" : BADGE_TONE[badge.tone],
+                          )}
+                        >
+                          {badge.count}
+                          <span className="sr-only">. {badge.title}</span>
                         </span>
                       ) : null}
                     </Link>
@@ -504,31 +485,23 @@ export function SettingsSidebarNav({
                       {group.items.map(({ href, label, tooltip, Icon, items }) => {
                         const subs = items ?? [];
                         const isActive = activeHref === href || subs.some((sub) => sub.href === activeHref);
-                        const entryBadges = badges.get(href) ?? [];
+                        const badge = badges.get(href);
 
                         return (
                           <SidebarMenuItem key={href}>
                             <SidebarMenuButton asChild tooltip={tooltip} isActive={isActive}>
-                              <Link href={to(entryHref(href))}>
+                              <Link href={to(badge?.href ?? href)}>
                                 <Icon />
                                 <span>{label}</span>
                               </Link>
                             </SidebarMenuButton>
-                            {entryBadges.length ? (
-                              <SidebarMenuBadge className="gap-1 px-0">
-                                {entryBadges.map((badge) => (
-                                  <span
-                                    key={badge.title}
-                                    data-badge-tone={badge.tone}
-                                    title={badge.title}
-                                    className={cn(
-                                      "flex h-5 min-w-5 items-center justify-center rounded-md px-1",
-                                      BADGE_TONE[badge.tone],
-                                    )}
-                                  >
-                                    {badge.count}
-                                  </span>
-                                ))}
+                            {badge ? (
+                              <SidebarMenuBadge
+                                data-badge-tone={badge.tone}
+                                className={BADGE_TONE[badge.tone]}
+                                title={badge.title}
+                              >
+                                {badge.count}
                               </SidebarMenuBadge>
                             ) : null}
 

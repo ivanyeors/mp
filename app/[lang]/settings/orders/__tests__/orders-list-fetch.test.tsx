@@ -236,8 +236,8 @@ describe("the paid-only view the sidebar opens", () => {
   });
 });
 
-describe("the new Orders view the sidebar opens", () => {
-  it("keeps status=confirmed on the next page it asks for", async () => {
+describe("the Orders in progress view the sidebar opens", () => {
+  it("keeps status=in_progress on the next page it asks for", async () => {
     act(() => root!.unmount());
     const host = document.createElement("div");
     document.body.append(host);
@@ -247,13 +247,13 @@ describe("the new Orders view the sidebar opens", () => {
       root!.render(
         <SettingsOrdersPage
           initialData={initialData}
-          initialFilters={{ attention: "off", custom: false, status: "confirmed" }}
+          initialFilters={{ attention: "off", custom: false, status: "in_progress" }}
           canSeeCost
         />,
       ),
     );
     await settle(400);
     await goToPage(2);
-    expect(requests.map((r) => r.params.get("status"))).toEqual(["confirmed"]);
+    expect(requests.map((r) => r.params.get("status"))).toEqual(["in_progress"]);
   });
 });
