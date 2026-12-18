@@ -124,10 +124,9 @@ understands the question, routes it to the Experts, and a reply that is short an
 
 ### Privacy wording for topic tagging (slice 19)
 
-Status: proposed 2026-12-18, awaiting the owner's approval. The owner approves each line or rewrites
-it here; the shipped text must equal these lines (`app/[lang]/privacy-policy/privacy-policy.test.tsx`
-and `components/support/assistant-info.test.tsx` read them). When approved, replace "proposed
-2026-12-18, awaiting the owner's approval" with "approved by the owner on <date>".
+Status: approved by the owner on 2026-12-18. A later change to any line is made here first; the
+shipped text must equal these lines (`app/[lang]/privacy-policy/privacy-policy.test.tsx` and
+`components/support/assistant-info.test.tsx` read them).
 
 Changed from the slice's first draft to match the code: it says the assistant *notes* topics (no
 monthly totals exist until slice 17, so none are named); it names only questions the AI assistant
@@ -481,8 +480,8 @@ message, so it cannot be counted; and team-handled chats get no Router call at a
 - **Retention.** Tags go with the chat at 12 months: `support_chat_messages.chat_id` is
   `on delete cascade` (`20261024120000_support_chats.sql:90`), so slice 10 needs no change. The
   monthly counts and Themes have no link to a chat and are kept.
-- **Privacy policy.** One clause in section 4 and one line on the info card (slice 19), proposed
-  wording awaiting the owner's approval; the public rollout step waits on it.
+- **Privacy policy.** One clause in section 4 and one line on the info card (slice 19), wording
+  approved by the owner on 2026-12-18.
 - **Cost and ceilings.** No extra model call for an AI-handled chat: about 300 more cached input
   tokens and 40 more output tokens per Router call, under a tenth of a US cent. The per-reply
   ceilings of guardrail 9 are unchanged. The grouping adds one call a month (at most 2,000
