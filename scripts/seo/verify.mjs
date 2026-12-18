@@ -14,7 +14,11 @@
 //   5. every sitemap URL answers 200, is indexable, names itself as canonical, has
 //      the right lang, one h1, no doubled brand in its title, JSON-LD that parses,
 //      and is allowed by robots.txt;
-//   6. no page in the sitemap links to an address on this site that redirects or 404s.
+//   6. no page in the sitemap links to an address on this site that redirects or 404s;
+//   7. the Learn more pages (/mpillow-basic, /mpillow-premium, /bolster, /guides/pillow-size,
+//      /ambassadors) in both languages: indexable, one h1, the popup copy in server HTML,
+//      a BreadcrumbList matching the visible trail and no product JSON-LD, listed in the
+//      sitemap and llms.txt; and the cervical product page carries its popup copy.
 // With --dev (a dev server on the preview's sample data) a redirect may land on a
 // post or product the sample data lacks, and the h1 count is skipped: next dev
 // leaves some pages' content to the browser, a production build does not.
@@ -262,6 +266,106 @@ const links = new Map();
   });
   const few = sitemapUrls.filter((url) => (links.get(url)?.size ?? 0) < 3).map((url) => `\`${url}\` has ${links.get(url)?.size ?? 0} pages linking to it`);
   section("Internal links from sitemap pages: none to a redirect or a 404", targets.length, results.filter(Boolean), few);
+}
+
+const LEARN_PAGES = [
+  ["/mpillow-basic", { "en-sg": ["Mpillow Basic cervical pillow", "Modular components for easy replacement and maintenance"], "zh-sg": ["Mpillow Basic 颈椎枕", "尺寸真的很重要"] }],
+  ["/mpillow-premium", { "en-sg": ["Mpillow Premium cervical pillow", "Consultative fitting for Premium Mpillow"], "zh-sg": ["Mpillow Premium 颈椎枕", "Premium Mpillow 是一款可定制枕头"] }],
+  ["/bolster", { "en-sg": ["Mbolster adjustable bolster", "Choose your size (by height)"], "zh-sg": ["Mbolster 可调节抱枕", "按身高选择尺寸"] }],
+  ["/guides/pillow-size", { "en-sg": ["Why pillow size matters", "Head shape differences"], "zh-sg": ["为什么枕头尺寸很重要", "不同头型差异"] }],
+  ["/ambassadors", { "en-sg": ["How you stand is how you sleep", "Our ambassadors, Skyjin and Piggie"], "zh-sg": ["站姿如何，睡姿亦然", "我们的品牌大使：Skyjin 与 Piggie"] }],
+];
+const CERVICAL_PRODUCT = ["/en-sg/shop/cervical-neck-support", "Benefits Of A Cervical Support Pillow"];
+const NO_LINKS_TO = /^\/(en-sg|zh-sg)\/(mp-basic|shop\/mbolster)(\/|\?|$)/;
+const FORBIDDEN_LD = new Set(["Product", "Offer", "AggregateOffer", "AggregateRating", "Review", "FAQPage"]);
+const decode = (s) =>
+  s.replace(/&(amp|quot|#39|#x27|lt|gt|nbsp);/g, (e) => ({ "&amp;": "&", "&quot;": '"', "&#39;": "'", "&#x27;": "'", "&lt;": "<", "&gt;": ">", "&nbsp;": " " })[e]);
+const textOf = (html) => decode(html.replace(/<!--[\s\S]*?-->/g, "").replace(/<[^>]+>/g, "")).trim();
+const visibleText = (html) => textOf(html.replace(/<(script|style|template)[\s\S]*?<\/\1>/gi, " ").replace(/<head[\s\S]*?<\/head>/i, " "));
+function ldTypes(value, out = []) {
+  if (Array.isArray(value)) value.forEach((v) => ldTypes(v, out));
+  else if (value && typeof value === "object") {
+    for (const t of [value["@type"]].flat()) if (t) out.push(t);
+    Object.values(value).forEach((v) => ldTypes(v, out));
+  }
+  return out;
+}
+const jsonLd = (html) =>
+  [...html.matchAll(/<script[^>]+type="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/gi)].flatMap(([, json]) => {
+    try {
+      return [JSON.parse(json)];
+    } catch {
+      return [];
+    }
+  });
+function visibleCrumbs(html, pageUrl) {
+  const nav = html.match(/<nav[^>]*aria-label="Breadcrumb"[^>]*>([\s\S]*?)<\/nav>/i)?.[1];
+  if (!nav) return null;
+  return [...nav.matchAll(/<a[^>]*href="([^"]*)"[^>]*>([\s\S]*?)<\/a>|<span[^>]*aria-current="page"[^>]*>([\s\S]*?)<\/span>/gi)].map(([, href, linkName, currentName]) =>
+    href !== undefined ? { name: textOf(linkName), item: canonical + new URL(decode(href), canonical).pathname } : { name: textOf(currentName), item: pageUrl },
+  );
+}
+{
+  const llms = await get(`${base}/llms.txt`);
+  const checks = LEARN_PAGES.flatMap(([path, byLocale]) => Object.entries(byLocale).map(([segment, [h1, sentence]]) => ({ path, segment, h1, sentence })));
+  const results = await pool(checks, async ({ path, segment, h1, sentence }) => {
+    const url = `${canonical}/${segment}${path}`;
+    const problems = [];
+    const res = await page(onBase(url));
+    if (res.status !== 200) return `\`${url}\`: answers ${res.status || res.error}`;
+    const html = res.body;
+    const robotsMeta = attr(html.match(/<meta[^>]+name="robots"[^>]*>/i)?.[0] ?? "", "content") ?? "";
+    if (/noindex/i.test(robotsMeta)) problems.push("is noindex");
+    const canon = attr(html.match(/<link[^>]+rel="canonical"[^>]*>/i)?.[0] ?? "", "href");
+    if (canon !== url) problems.push(`canonical is ${canon}`);
+    const hreflangs = new Map([...html.matchAll(/<link[^>]+hreflang="([^"]+)"[^>]*>/gi)].map(([tag, lang]) => [lang, attr(tag, "href")]));
+    for (const [lang, seg] of [["en-SG", "en-sg"], ["zh-SG", "zh-sg"], ["x-default", "en-sg"]]) {
+      if (hreflangs.get(lang) !== `${canonical}/${seg}${path}`) problems.push(`hreflang ${lang} is ${hreflangs.get(lang)}`);
+    }
+    const h1s = [...html.matchAll(/<h1[\s>][\s\S]*?<\/h1>/gi)].map(([tag]) => textOf(tag));
+    if (h1s.length !== 1 || h1s[0] !== h1) problems.push(`h1 is ${JSON.stringify(h1s)}, expected "${h1}"`);
+    const title = decode(html.match(/<title>([^<]*)<\/title>/i)?.[1] ?? "");
+    if (title.length > 60) problems.push(`title is ${title.length} characters: "${title}"`);
+    if (title.split(" | ").filter((part) => /^Mpillow\b/.test(part)).length !== 1) problems.push(`title does not name the brand once: "${title}"`);
+    const description = decode(attr(html.match(/<meta[^>]+name="description"[^>]*>/i)?.[0] ?? "", "content") ?? "");
+    if (description.length < 110 || description.length > 155) problems.push(`description is ${description.length} characters`);
+    const text = visibleText(html);
+    if (!text.includes(sentence)) problems.push(`server HTML lacks "${sentence}"`);
+    const tokens = text.match(/\{[A-Za-z]+\}/g);
+    if (tokens) problems.push(`unreplaced ${[...new Set(tokens)].join(", ")}`);
+    const lds = jsonLd(html);
+    const crumbs = lds.filter((ld) => ld["@type"] === "BreadcrumbList");
+    if (crumbs.length !== 1) problems.push(`${crumbs.length} BreadcrumbList`);
+    const forbidden = lds.flatMap((ld) => ldTypes(ld)).filter((t) => FORBIDDEN_LD.has(t));
+    if (forbidden.length) problems.push(`JSON-LD has ${[...new Set(forbidden)].join(", ")}`);
+    const shown = visibleCrumbs(html, url);
+    const listed = crumbs[0]?.itemListElement?.map((i) => ({ name: i.name, item: i.item }));
+    if (!shown || JSON.stringify(shown) !== JSON.stringify(listed)) problems.push(`visible crumbs ${JSON.stringify(shown)} differ from BreadcrumbList ${JSON.stringify(listed)}`);
+    if (!sitemapUrls.includes(url)) problems.push("is not in sitemap.xml");
+    if (segment === "en-sg" && !llms.body.includes(url)) problems.push("is not in llms.txt");
+    const bad = [...html.matchAll(/<a\s[^>]*href="([^"]+)"/gi)].map(([, href]) => new URL(decode(href), url)).filter((u) => (u.origin === canonical || u.origin === base) && NO_LINKS_TO.test(u.pathname));
+    if (bad.length) problems.push(`links to ${[...new Set(bad.map((u) => u.pathname))].join(", ")}`);
+    if (segment === "en-sg") {
+      const bare = await get(base + path);
+      if (!PERMANENT.has(bare.status) || bare.location !== url) problems.push(`\`${path}\` answers ${bare.status} → ${bare.location}, expected a permanent redirect to ${url}`);
+    }
+    return problems.length ? `\`${url}\`: ${problems.join("; ")}` : null;
+  });
+  const [productPath, productSentence] = CERVICAL_PRODUCT;
+  const product = await page(base + productPath);
+  const productProblems = [];
+  if (product.status !== 200) productProblems.push(`answers ${product.status}`);
+  else {
+    const h1 = (product.body.match(/<h1[\s>]/gi) ?? []).length;
+    if (h1 !== 1) productProblems.push(`${h1} h1 elements`);
+    if (!visibleText(product.body).includes(productSentence)) productProblems.push(`lacks "${productSentence}"`);
+    if (!jsonLd(product.body).some((ld) => ld["@type"] === "Product")) productProblems.push("has no Product JSON-LD");
+  }
+  section(
+    "Learn more pages: indexable, one h1, popup copy in server HTML, breadcrumbs, listed",
+    checks.length + 1,
+    [...results.filter(Boolean), ...(productProblems.length ? [`\`${productPath}\`: ${productProblems.join("; ")}`] : [])],
+  );
 }
 
 const failed = sections.reduce((n, s) => n + s.failures.length, 0);

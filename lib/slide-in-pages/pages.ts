@@ -104,3 +104,7 @@ export function slideAuxMessages(m: Messages, page: SlideInPageKey): Record<stri
   const key = SLIDE_IN_PAGES[page].auxMessagesKey;
   return key ? (m.slides[key] as unknown as Record<string, unknown>) : undefined;
 }
+
+export function slideInPageForProduct(slug: string): SlideInPageKey | null {
+  return SLIDE_IN_PAGE_KEYS.find((key) => SLIDE_IN_PAGES[key].path === `/shop/${slug}`) ?? null;
+}

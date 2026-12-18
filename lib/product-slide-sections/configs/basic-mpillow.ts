@@ -1,5 +1,6 @@
 import type { ProductSlideSectionConfig } from "../section-config";
 import { slideImage } from "@/lib/media/slide-media";
+import { BASIC_MPILLOW_CONFIGURATOR_PATH } from "@/lib/routing/basic-configurator";
 
 export const basicMpillowSlideSections = [
   {
@@ -10,7 +11,7 @@ export const basicMpillowSlideSections = [
       alt: "Basic Mpillow",
       sizes: "(min-width: 768px) 50vw, 100vw",
     }),
-    cta: { href: "/mp-basic", labelKey: "bottomCustomise" },
+    cta: { href: BASIC_MPILLOW_CONFIGURATOR_PATH, labelKey: "bottomCustomise" },
   },
   {
     key: "firmness",

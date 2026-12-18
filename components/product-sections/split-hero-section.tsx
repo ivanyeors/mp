@@ -26,7 +26,7 @@ type SplitHeroSectionProps = {
   buttonLabel?: string;
   onButtonClick?: () => void;
   resolveHref?: (href: string) => string;
-  titleAs?: "h1" | "h2" | "h3";
+  titleAs?: "h2" | "h3";
   titleClassName?: string;
   imageWrapperClassName?: string;
   gridClassName?: string;
@@ -163,7 +163,7 @@ export function SplitHeroSection({
   buttonLabel,
   onButtonClick,
   resolveHref,
-  titleAs = "h1",
+  titleAs = "h2",
   titleClassName,
   imageWrapperClassName,
   gridClassName,

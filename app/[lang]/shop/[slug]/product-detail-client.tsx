@@ -90,6 +90,7 @@ interface ProductDetailClientProps {
   answerLede?: string | null;
   initialVariantId?: string;
   pageFaq?: React.ReactNode;
+  learnMore?: React.ReactNode;
   breadcrumbs?: React.ReactNode;
 }
 
@@ -101,6 +102,7 @@ export function ProductDetailClient({
   answerLede,
   initialVariantId,
   pageFaq,
+  learnMore,
   breadcrumbs,
 }: ProductDetailClientProps) {
   const { addItem } = useCart();
@@ -455,6 +457,8 @@ export function ProductDetailClient({
         </div>
 
         <div className="mt-12 lg:mt-16 space-y-12">
+          {learnMore ? <div id="learn-more" data-section="learn-more">{learnMore}</div> : null}
+
           <Tabs ref={detailTabsRef} value={detailTab} onValueChange={setDetailTab} className="scroll-mt-24">
             <TabsList variant="line">
               <TabsTrigger value="description">Description</TabsTrigger>

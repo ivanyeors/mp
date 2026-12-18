@@ -14,6 +14,7 @@ import { Separator } from "@/components/ui/separator";
 import { DEFAULT_LOCALE } from "@/lib/i18n/locales";
 import { getLocaleFromPathname, stripLocale, withLocale } from "@/lib/i18n/routing";
 import { isMarketingRoute } from "@/lib/routing/is-marketing-route";
+import { LEARN_PAGE_KEYS, LEARN_PAGE_META, learnPagePath } from "@/lib/seo/learn-pages";
 import { SHOWROOM_ADDRESS, mapPlatform, mapUrl } from "@/lib/showroom";
 
 const FOOTER_LINKS = [
@@ -75,6 +76,10 @@ export function MarketingFooter({ googlePlaceId }: { googlePlaceId?: string }) {
   const locale = getLocaleFromPathname(pathname) ?? DEFAULT_LOCALE;
   const to = (href: string) => withLocale(href, locale);
   const year = new Date().getFullYear();
+  const links = [
+    ...LEARN_PAGE_KEYS.map((key) => ({ label: LEARN_PAGE_META[key][locale].crumb, href: learnPagePath(key) })),
+    ...FOOTER_LINKS,
+  ];
 
   return (
     <footer className="w-full border-t border-border bg-muted/40 pb-[var(--mobile-bottom-clearance)] md:pb-0">
@@ -136,7 +141,7 @@ export function MarketingFooter({ googlePlaceId }: { googlePlaceId?: string }) {
               Footer menu
             </p>
             <ul className="flex flex-wrap gap-2" role="list">
-              {FOOTER_LINKS.map(({ label, href }) => (
+              {links.map(({ label, href }) => (
                 <li key={href}>
                   <Button
                     asChild

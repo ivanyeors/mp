@@ -7,6 +7,8 @@ import { resolveAnswerLede } from "@/lib/seo/answer-lede";
 import { productBreadcrumbTrail } from "@/lib/seo/breadcrumbs";
 import { BreadcrumbTrailNav } from "@/components/seo/page-breadcrumbs";
 import { DEFAULT_LOCALE, isSupportedLocale, type Locale } from "@/lib/i18n/locales";
+import { slideInPageForProduct } from "@/lib/slide-in-pages/pages";
+import { LearnPageSections } from "@/components/learn-pages/learn-page-sections";
 import { ProductDetailClient } from "./product-detail-client";
 import type { Product } from "@/lib/types/ecommerce";
 
@@ -54,6 +56,7 @@ export default async function ProductDetailPage({ params, searchParams }: Props)
 
   const pageFaqSet = await getPageFaq(productSurfaceKey(product.id), locale);
   const reviews = await reviewsRead;
+  const learnMorePage = slideInPageForProduct(product.slug);
 
   return (
     <ProductDetailClient
@@ -70,6 +73,7 @@ export default async function ProductDetailPage({ params, searchParams }: Props)
           currentClassName="max-w-[180px]"
         />
       }
+      learnMore={learnMorePage ? <LearnPageSections page={learnMorePage} className="-mx-4 pb-0 md:-mx-6" /> : null}
       pageFaq={
         pageFaqSet && pageFaqSet.items.length > 0 ? (
           <PageFaqSectionView
