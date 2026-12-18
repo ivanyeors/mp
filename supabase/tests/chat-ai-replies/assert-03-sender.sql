@@ -16,14 +16,23 @@ set client_min_messages = error;
 begin;
 
 -- ---------------------------------------------------------------- structure
+-- Two other checks read sender to tie a column to one sender and are not
+-- sender checks: support_chat_messages_staff_name (staff_name only on
+-- `staff`) and support_chat_messages_ai_fields (slice 06: the ai_* columns
+-- only on `ai`). Every other check that mentions sender is one.
 do $$
 begin
   assert (select count(*) from pg_constraint
            where conrelid = 'public.support_chat_messages'::regclass
              and contype = 'c'
              and pg_get_constraintdef(oid) like '%sender%'
-             and pg_get_constraintdef(oid) not like '%staff_name%') = 1,
+             and conname not in ('support_chat_messages_staff_name', 'support_chat_messages_ai_fields')) = 1,
     'exactly one sender check on support_chat_messages';
+  assert (select pg_get_constraintdef(oid) from pg_constraint
+           where conrelid = 'public.support_chat_messages'::regclass
+             and conname = 'support_chat_messages_sender_check')
+         = 'CHECK ((sender = ANY (ARRAY[''customer''::text, ''staff''::text, ''ai''::text])))',
+    'the sender check allows exactly customer, staff and ai';
   assert (select column_default from information_schema.columns
            where table_schema = 'public' and table_name = 'support_chats' and column_name = 'handler') = '''team''::text',
     'handler defaults to team';
