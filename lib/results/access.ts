@@ -33,14 +33,16 @@ async function signedInAsItsCustomer(row: { customer_id: string | null; customer
   return isCustomersResult(customer, row);
 }
 
-export async function resultEmailForCaller(row: {
-  customer_id: string | null;
-  customer_email: string | null;
-  data: unknown;
-}): Promise<string | null> {
-  if (!emailFromAStaffLink(row)) return row.customer_email;
-  if (!(await requireAnyAdmin(["results", "orders"]))) return row.customer_email;
-  return (await signedInAsItsCustomer(row)) ? row.customer_email : null;
+type ContactRow = { customer_id: string | null; customer_email: string | null; data: unknown };
+
+export async function callerSeesResultContact(row: ContactRow): Promise<boolean> {
+  if (!emailFromAStaffLink(row)) return true;
+  if (!(await requireAnyAdmin(["results", "orders"]))) return true;
+  return signedInAsItsCustomer(row);
+}
+
+export async function resultEmailForCaller(row: ContactRow): Promise<string | null> {
+  return (await callerSeesResultContact(row)) ? row.customer_email : null;
 }
 
 export async function signedInWithResultEmail(row: { customer_email: string | null }): Promise<boolean> {

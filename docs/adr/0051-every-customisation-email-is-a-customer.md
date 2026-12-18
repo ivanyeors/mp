@@ -131,9 +131,11 @@ results email/details, points will go into that account."
   one, a caller who got in by the token alone, neither signed in as the Result's account nor
   **Staff**, is never sent it, whatever the Result's status: the Continue link opens with an empty
   email box, and the status page, the finish link and the card hold and top-up checkouts leave it
-  out (`resultEmailForCaller` in `lib/results/access.ts`). A Result whose email was already its
-  own before the link carries no marker and shows it as before; the marker never leaves the
-  server. Typing their own email and saving (the first question's email, or *Save without
+  out (`callerSeesResultContact` in `lib/results/access.ts`). Nor is that caller sent the Result's
+  phone, which the link may have filled in from the account: the finish link leaves it out even
+  when it was the person's own before the link, so they retype it. A Result whose email was
+  already its own before the link carries no marker and shows both as before; the marker never
+  leaves the server. Typing their own email and saving (the first question's email, or *Save without
   purchasing*) takes the Draft back, as (j) says: its `customer_id` is released, and Staff's
   answer and the marker are dropped. Only a Draft is taken back: a held, assigned or paid Result
   stays with the account, and its Continue link no longer opens it (owner, 2026-12-18). The guest's

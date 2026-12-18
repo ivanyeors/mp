@@ -1,5 +1,5 @@
 import { supabaseAdmin } from "@/lib/supabase/server";
-import { requireResultAccess, resultEmailForCaller } from "@/lib/results/access";
+import { callerSeesResultContact, requireResultAccess } from "@/lib/results/access";
 import { withoutLinkedEmail } from "@/lib/results/owner";
 import { secretMatches } from "@/lib/auth/secret";
 import { needsCustomerFinish } from "@/lib/results/needs-customer-finish";
@@ -75,14 +75,15 @@ export async function loadResumeFinish(
     })),
   );
 
+  const contactShown = await callerSeesResultContact(row);
   return {
     id: row.id,
     token: token && secretMatches(row.access_token ?? undefined, token) ? token : null,
     measurements: withoutLinkedEmail((row.data ?? {}) as Record<string, unknown>),
     size: row.assigned_size as ResumeFinish["size"],
     tier: row.assigned_tier as ResumeFinish["tier"],
-    email: (await resultEmailForCaller(row)) ?? "",
-    phone: row.customer_phone ?? "",
+    email: contactShown ? (row.customer_email ?? "") : "",
+    phone: contactShown ? (row.customer_phone ?? "") : "",
     discoverySource: row.discovery_source ?? "",
     discoverySourceOther: row.discovery_source_other ?? "",
     placements: (placements ?? []) as PillowPlacementRow[],

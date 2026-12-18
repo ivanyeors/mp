@@ -7,12 +7,26 @@ const h = vi.hoisted(() => ({
   db: {} as AftercareFakeDb,
   staff: null as StaffCtx | null,
   user: null as { id: string } | null,
+  columnsRead: [] as string[],
 }));
 
 vi.mock("@/lib/supabase/server", async () => {
   const { fakeAftercareDb: fake } = await import("@/lib/aftercare/__tests__/fake-db");
   const { setMarketingEmailRpc: rpc } = await import("@/lib/marketing-consent/__tests__/fake-consent");
-  return { supabaseAdmin: () => fake(h.db, { set_marketing_email: rpc }) };
+  return {
+    supabaseAdmin: () => {
+      const client = fake(h.db, { set_marketing_email: rpc });
+      const from = client.from.bind(client);
+      return Object.assign(client, {
+        from: (table: string) => {
+          const q = from(table);
+          const select = q.select;
+          q.select = (cols?: string) => (h.columnsRead.push(`${table}: ${cols ?? "*"}`), select(cols));
+          return q;
+        },
+      });
+    },
+  };
 });
 vi.mock("@/lib/auth/admin", async () => {
   const { NextResponse: R } = await import("next/server");
@@ -45,6 +59,7 @@ vi.mock("@/lib/analytics/journey/stitch-server", () => ({ stitchShopperVisitor: 
 const { POST: linkCustomer } = await import("@/app/api/results/[id]/customer/route");
 const { POST: saveConfigurator } = await import("@/app/api/mp-config/responses/route");
 const { loadResumeDraft } = await import("@/lib/results/resume-draft");
+const { loadResumeFinish } = await import("@/lib/results/resume-finish");
 const { GET: statusPage } = await import("@/app/api/results/[id]/route");
 const { PILLOW_FOR_KEYS } = await import("@/lib/customer-pillow/pillow-for");
 
@@ -119,6 +134,7 @@ const firstEmail = (data: Record<string, unknown>, email: string) =>
 beforeEach(() => {
   h.staff = null;
   h.user = null;
+  h.columnsRead = [];
   h.db = {
     customers: [
       {
@@ -225,7 +241,30 @@ describe("Mum's Draft, linked by Staff to Grace's account, then reopened from Mu
     expect(await statusEmail()).toBe("grace@x.test");
   });
 
-  it("a held pair linked in one request shows neither build's account email over the token", async () => {
+  it("the account's phone the link filled in is not sent over the token on the finish link", async () => {
+    h.staff = STAFF;
+    expect((await linkToGraceForMum()).status).toBe(200);
+    expect(row()).toMatchObject({ customer_phone: "+6591110000" });
+    Object.assign(row(), {
+      status: "assigned",
+      source: "staff_assisted",
+      shipping_address: null,
+      assigned_size: "M",
+      assigned_tier: "premium",
+      addon_lines: [],
+    });
+    Object.assign(h.db, { result_filling_placements: [], items: [] });
+
+    h.staff = null;
+    const finish = await loadResumeFinish(RID, TOKEN);
+    expect(finish).toMatchObject({ id: RID, email: "", phone: "" });
+    expect(JSON.stringify(finish)).not.toMatch(/grace@x\.test|6591110000/);
+
+    h.user = { id: "u-grace" };
+    expect(await loadResumeFinish(RID, TOKEN)).toMatchObject({ email: "grace@x.test", phone: "+6591110000" });
+  });
+
+  it("a held pair linked in one request shows neither build's account email over the token, and reads no phone", async () => {
     const BOLSTER = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
     Object.assign(row(), { paired_build_id: RID });
     h.db.mp_config_responses.push({
@@ -254,7 +293,11 @@ describe("Mum's Draft, linked by Staff to Grace's account, then reopened from Mu
     };
 
     h.staff = null;
+    h.columnsRead = [];
     expect(await pairOverTheToken()).toEqual([null, null]);
+    const resultReads = h.columnsRead.filter((read) => read.startsWith("mp_config_responses:"));
+    expect(resultReads.length).toBeGreaterThanOrEqual(2);
+    for (const read of resultReads) expect(read).not.toMatch(/customer_phone|\*/);
     h.user = { id: "u-grace" };
     expect(await pairOverTheToken()).toEqual(["grace@x.test", "grace@x.test"]);
   });

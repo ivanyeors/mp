@@ -55,12 +55,12 @@ See [`issues/README.md`](issues/README.md).
 3. **The original person's Continue link:** they keep it, and stay an **Owner** of the Result: the
    **Result access token** is not changed. On a **Draft Result** the link gave the account's email,
    it opens with an empty email box, and on any Result the link gave it, held, assigned or paid,
-   the status page, finish link and card pages leave it out, so the account holder's email is never
-   shown to the other person; a Result whose email was its own before the link shows it as before.
-   If they type their own email and save, the Draft goes back to them: it leaves the account and
-   Staff's *Who is this for?* answer is dropped. Only a Draft can be taken back; once held, assigned
-   or paid it stays with the account, and the Continue link no longer opens it (owner, 2026-12-18,
-   "Option A").
+   the status page, finish link and card pages leave it out, and the Result's phone with it, so the
+   account holder's email and phone are never shown to the other person; a Result whose email was
+   its own before the link shows it as before. If they type their own email and save, the Draft
+   goes back to them: it leaves the account and Staff's *Who is this for?* answer is dropped. Only a
+   Draft can be taken back; once held, assigned or paid it stays with the account, and the Continue
+   link no longer opens it (owner, 2026-12-18, "Option A"; the phone, orchestrator, 2026-12-18).
 4. **The holder sees another person's sizing photos:** "yes of course as long as the result is
    linked". See slice 05.
 5. **Moving a whole Customer into another account:** "no need to build this yet". Out of scope.
