@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabaseAdmin } from "@/lib/supabase/server";
-import { AFTER_DEADLINE, HANDOFF_REASONS, HEALTH_AND_ORDER_CHECK, openPartOf, type HandoffReason } from "./chat";
+import { discardOf, HANDOFF_REASONS, HEALTH_AND_ORDER_CHECK, openPartOf, withoutDeadline, type HandoffReason } from "./chat";
 import { CHECKER_RULES, type CheckerRuleId } from "./chat-checker";
 import type { ChatHarness } from "./chat-experts";
 import { COMPOSER_FALLBACK_NOTE } from "./chat-composer";
@@ -34,9 +34,14 @@ const isReason = (r: string | null): r is HandoffReason => (HANDOFF_REASONS as r
 
 export function discardRule(stored: string | null): CheckerRuleId | null {
   const why = openPartOf(stored).why;
-  const detail = why?.endsWith(AFTER_DEADLINE) ? why.slice(0, -AFTER_DEADLINE.length) : why;
+  const detail = withoutDeadline(discardOf(why)?.why ?? why);
   if (detail === HEALTH_AND_ORDER_CHECK) return "claims";
   return detail && RULE_IDS.includes(detail) ? (detail as CheckerRuleId) : null;
+}
+
+export function otherPartDiscard(stored: string | null): { expert: string; rule: CheckerRuleId } | null {
+  const named = discardOf(openPartOf(stored).why);
+  return named && RULE_IDS.includes(named.rule) ? { expert: named.expert, rule: named.rule as CheckerRuleId } : null;
 }
 
 export function summariseExpertFigures(
@@ -76,6 +81,8 @@ export function summariseExpertFigures(
       const rule = discardRule(h.handoff_detail);
       if (rule) f.discards[rule] = (f.discards[rule] ?? 0) + 1;
     }
+    const other = otherPartDiscard(h.handoff_detail);
+    if (other) of(other.expert).discards[other.rule] = (of(other.expert).discards[other.rule] ?? 0) + 1;
   }
   return [...byName.values()].sort((a, b) => a.name.localeCompare(b.name));
 }

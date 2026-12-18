@@ -40,6 +40,7 @@ export const EXPERT_FLAG_AND_ORDER_CHECK = "expert+order_check";
 export const OPEN_PART_DETAIL = "open: ";
 export const AFTER_DEADLINE = "+deadline";
 export const HANDOFF_DETAIL_MAX_CHARS = 200;
+export const DISCARDED_DETAIL = "discarded: ";
 
 export type SupportChatRow = {
   id: string;
@@ -516,6 +517,27 @@ export function openPartOf(detail: string | null): { why: string | null; questio
   return { why: at > 0 ? detail.slice(0, at).replace(/;\s*$/, "") : null, question: detail.slice(at + OPEN_PART_DETAIL.length) || null };
 }
 
+export function withoutDeadline(why: string | null): string | null {
+  return why?.endsWith(AFTER_DEADLINE) ? why.slice(0, -AFTER_DEADLINE.length) : why;
+}
+
+export function withDiscard(why: string, expert: string, rule: string): string {
+  return `${why}; ${DISCARDED_DETAIL}${expert}/${rule}`;
+}
+
+export function discardOf(why: string | null): { why: string | null; expert: string; rule: string } | null {
+  const at = why?.indexOf(`; ${DISCARDED_DETAIL}`) ?? -1;
+  if (!why || at < 0) return null;
+  const [expert, rule] = why.slice(at + 2 + DISCARDED_DETAIL.length).split("/");
+  return expert && rule ? { why: why.slice(0, at) || null, expert, rule } : null;
+}
+
+const ORDER_CHECK_TOO: readonly (string | null)[] = [HEALTH_AND_ORDER_CHECK, EXPERT_FLAG_AND_ORDER_CHECK];
+
+export function alsoOrderCheck(detail: string | null): boolean {
+  return ORDER_CHECK_TOO.includes(withoutDeadline(openPartOf(detail).why));
+}
+
 function noticeOwed(
   chat: Pick<SupportChatRow, "status" | "handed_off_at" | "handoff_reason" | "handoff_posted_at" | "team_replied_at">,
 ): boolean {
@@ -568,7 +590,7 @@ export async function postHandoffNotice(chatId: string, opts: { tries?: number }
       reason,
       summary: chat.handoff_summary,
       intent: chat.ai_intent ?? null,
-      alsoOrderCheck: chat.handoff_detail === HEALTH_AND_ORDER_CHECK || chat.handoff_detail === EXPERT_FLAG_AND_ORDER_CHECK,
+      alsoOrderCheck: alsoOrderCheck(chat.handoff_detail),
       openPart: openPartOf(chat.handoff_detail).question,
     });
     let sent: number | null = null;

@@ -431,3 +431,44 @@ describe("no_new_facts, round 2: dates, leading zeros, units and vague quantitie
     expect(facts(text, answer)).toEqual([]);
   });
 });
+
+describe("no_new_facts, round 3: qualifiers, month-only May, clock times and abbreviations", () => {
+  const facts = (text: string, answer: string) => newFacts(text, [answer]);
+
+  it.each([
+    ["working days loses its qualifier", "Delivery takes 3 to 5 working days.", "Delivery takes 3 to 5 days."],
+    ["days gains a qualifier", "Delivery takes 3 to 5 days.", "Delivery takes 3 to 5 working days."],
+    ["business days loses its qualifier", "We reply in 2 business days.", "We reply in 2 days."],
+    ["June changed to a month-only May", "Restock is expected in June.", "Restock is expected in May."],
+    ["early June changed to early May", "Restock is expected in early June.", "Restock is expected in early May."],
+    ["mid-June changed to mid-May", "Restock is expected by mid-June.", "Restock is expected by mid-May."],
+    ["a capitalised May mid-sentence", "We restock every spring.", "We restock every May."],
+    ["lower-case may after a month lead", "Restock is expected in June.", "Restock is expected in may."],
+    ["6pm changed to 6am", "We close at 6pm.", "We close at 6am."],
+    ["6 pm changed to 6 a.m.", "We close at 6 pm.", "We close at 6 a.m."],
+    ["10:30am changed to 10:30pm", "Fittings start at 10:30am.", "Fittings start at 10:30pm."],
+    ["Tue changed to lower-case thu", "Open Tue.", "Open thu."],
+    ["tues changed to fri", "Closed tues.", "Closed fri."],
+    ["Dec changed to sept", "Ships 3 Dec.", "Ships 3 sept."],
+    ["sat changed after on", "We're open on Fri.", "We're open on sat."],
+    ["sun next to a day number", "Fitting on Fri 4.", "Fitting on sun 4."],
+    ["mar next to a year", "Restock Apr 2027.", "Restock mar 2027."],
+    ["next Mon added", "We'll call you soon.", "We'll call you next Mon."],
+  ])("fails when %s", (_label, answer, text) => {
+    expect(facts(text, answer)).not.toEqual([]);
+  });
+
+  it.each([
+    ["the same qualified unit", "Delivery takes 3 to 5 working days.", "Delivery takes 3 to 5 working days, as usual."],
+    ["the same bare unit", "Delivery takes 3 to 5 days.", "It takes 3 to 5 days."],
+    ["You may return it", "Returns are accepted.", "You may return it. Returns are accepted."],
+    ["It may take", "Delivery is by courier.", "It may take a while. Delivery is by courier."],
+    ["May I at the start of a sentence", "Delivery is by courier.", "May I help? Delivery is by courier."],
+    ["May I after a sentence", "Delivery is by courier.", "Delivery is by courier. May I help with anything else?"],
+    ["the pillow sat flat", "The pillow keeps its shape.", "The pillow sat flat and keeps its shape."],
+    ["sun exposure", "Air it in the shade.", "Avoid sun exposure. Air it in the shade."],
+    ["the same clock time spaced differently", "We close at 6pm.", "We close at 6 pm."],
+  ])("passes %s", (_label, answer, text) => {
+    expect(facts(text, answer)).toEqual([]);
+  });
+});

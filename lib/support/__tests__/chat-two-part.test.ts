@@ -122,6 +122,7 @@ const { replyToCustomer, AI_REPLY_DEADLINE_MS, AI_DAY_BUCKET } = await import("@
 const { readChatHarness, parseChatHarness } = await import("@/lib/support/chat-experts");
 const { FIXED_REPLIES } = await import("@/lib/support/chat-fixed-replies");
 const { COMPOSER_MAX_TOKENS, COMPOSER_TIMEOUT_MS, composerUserText } = await import("@/lib/support/chat-composer");
+const { summariseExpertFigures } = await import("@/lib/support/chat-figures");
 
 const real = readChatHarness(CHAT_HARNESS_DIR);
 if (!real.ok) throw new Error(real.problems.join("; "));
@@ -197,7 +198,13 @@ function roleOf(params: MessageCreateParamsBase): Role {
   return real.ok ? (real.experts.find((e) => system.includes(e.body))?.id ?? "?") : "?";
 }
 
-function scripted(script: { route: Partial<Route>; experts: Record<string, FakeAnswer[]>; composer?: FakeAnswer[]; onCall?: (role: Role) => void }) {
+function scripted(script: {
+  route: Partial<Route>;
+  experts: Record<string, FakeAnswer[]>;
+  composer?: FakeAnswer[];
+  onCall?: (role: Role) => void;
+  lateBy?: Partial<Record<Role, number>>;
+}) {
   const fakes: Record<Role, ReturnType<typeof fakeClaude>> = {
     router: fakeClaude([routeAnswer(script.route)]),
     composer: fakeClaude(script.composer ?? [{ text: "unused" }]),
@@ -210,7 +217,9 @@ function scripted(script: { route: Partial<Route>; experts: Record<string, FakeA
     script.onCall?.(role);
     const fake = fakes[role];
     if (!fake) throw new Error(`no script for ${role}`);
-    return fake.client.beta.messages.create(params as never, options as never);
+    const answer = fake.client.beta.messages.create(params as never, options as never);
+    const late = script.lateBy?.[role];
+    return late ? answer.then((r: unknown) => new Promise((done) => setTimeout(() => done(r), late))) : answer;
   };
   return { client: { beta: { messages: { create } } } as unknown as Anthropic, calls, of: (role: Role) => calls.filter((c) => c.role === role) };
 }
@@ -571,7 +580,7 @@ describe("a code-decided order outcome", () => {
   it("a money status with the other part failing: the orders answer, and the Handoff names the open part", async () => {
     h.db.orders[0].status = "disputed";
     const { c, outcome } = await twoPart({ experts: { orders: [MY_ORDERS, { text: "The team needs to check this order." }], product: [{ text: "Only $5." }] } });
-    expect(outcome).toEqual({ kind: "handed_off", reason: "order_check", detail: `needs_team; open: ${PRODUCT_Q}` });
+    expect(outcome).toEqual({ kind: "handed_off", reason: "order_check", detail: `needs_team; discarded: product/price; open: ${PRODUCT_Q}` });
     expect(aiRows(c.id).map((m) => m.body)).toEqual(["The team needs to check this order."]);
     expect(notices()[0]).toContain(`Still to answer (written by the AI): ${PRODUCT_Q}`);
   });
@@ -600,7 +609,8 @@ describe("a code-decided order outcome", () => {
   it("with the other part failing too: only the Fixed reply", async () => {
     h.db.orders = [];
     const { c, outcome } = await twoPart({ experts: { orders: [MY_ORDERS, { text: "x" }], product: [{ text: "Only $5." }] } });
-    expect(outcome).toEqual({ kind: "handed_off", reason: "order_check", detail: `orders_empty; open: ${PRODUCT_Q}` });
+    expect(outcome).toEqual({ kind: "handed_off", reason: "order_check", detail: `orders_empty; discarded: product/price; open: ${PRODUCT_Q}` });
+    expect(summariseExpertFigures([], [row(c.id) as never]).find((f) => f.name === "product")?.discards).toEqual({ price: 1 });
     expect(aiRows(c.id).map((m) => [m.body, m.ai_expert])).toEqual([[FIXED_REPLIES.order_check, "fixed:order_check"]]);
   });
 });
@@ -650,6 +660,22 @@ describe("the deadline", () => {
     expect(aiRows(c.id)).toHaveLength(0);
     expect(row(c.id)).toMatchObject({ handoff_reason: reason, handoff_summary: summary, handoff_expert: "product" });
     expect(customerRow(c.messageId).topics ?? null).toBeNull();
+  });
+
+  it("past the deadline an Expert-raised Flag wins over a claims hit, as before it: claims in part A, privacy in part B -> privacy_request", async () => {
+    const { c, outcome } = await twoPart(
+      {
+        experts: {
+          orders: [MY_ORDERS, { text: "Mpillow Premium relieves neck pain." }],
+          product: [{ text: "", toolUses: [{ name: "hand_off", input: { reason: "privacy_request", summary: "Wants their data deleted." } }] }],
+        },
+        lateBy: { product: 400 },
+      },
+      { deadlineMs: 300 },
+    );
+    expect(outcome).toEqual({ kind: "handed_off", reason: "privacy_request", detail: "expert+deadline" });
+    expect(aiRows(c.id)).toHaveLength(0);
+    expect(row(c.id)).toMatchObject({ handoff_reason: "privacy_request", handoff_expert: "product", handoff_summary: "Wants their data deleted." });
   });
 
   it("a Composer hanging past the deadline also ends in a Handoff failed and no ai row", async () => {
@@ -762,5 +788,26 @@ describe("a broken Composer file turns the AI off", () => {
     const dir = harnessCopy({});
     rmSync(join(dir, "composer.md"));
     expect(parseChatHarness(dir).problems).toContain("company/chat/composer.md is missing");
+  });
+});
+
+describe("the Handoff notice after the deadline (round 3)", () => {
+  it.each([
+    ["claims+order_check+deadline", "health_question"],
+    ["expert+order_check+deadline", "privacy_request"],
+    ["claims+order_check", "health_question"],
+  ] as const)("%s still says Also: an order to check", async (detail, reason) => {
+    const c = await start(BODY);
+    Object.assign(row(c.id), { handler: "team", handoff_reason: reason, handoff_detail: detail, handed_off_at: new Date().toISOString(), handoff_expert: "orders" });
+    await chat.postHandoffNotice(c.id);
+    expect(notices()).toHaveLength(1);
+    expect(notices()[0]).toContain("Also: an order to check");
+  });
+
+  it("an order_check-free detail past the deadline adds no such line", async () => {
+    const c = await start(BODY);
+    Object.assign(row(c.id), { handler: "team", handoff_reason: "health_question", handoff_detail: "claims+deadline", handed_off_at: new Date().toISOString(), handoff_expert: "orders" });
+    await chat.postHandoffNotice(c.id);
+    expect(notices()[0]).not.toContain("Also:");
   });
 });

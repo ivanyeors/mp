@@ -20,6 +20,7 @@ import {
   postHandoffNotice,
   loadChat,
   openPartDetail,
+  withDiscard,
   readMessages,
   setTelegramId,
   settleLeave,
@@ -27,7 +28,7 @@ import {
   type HandoffReason,
   type SupportChatRow,
 } from "./chat";
-import { checkAiReply, COMPOSED_REPLY_MAX_CHARS, stoppedCleanly, type CheckerRuleId, type CheckInput } from "./chat-checker";
+import { checkAiReply, COMPOSED_REPLY_MAX_CHARS, isCheckerRule, stoppedCleanly, type CheckerRuleId, type CheckInput } from "./chat-checker";
 import { COMPOSER_FALLBACK_NOTE, COMPOSER_TIMEOUT_MS, composeReply, type ComposeResult } from "./chat-composer";
 import { expertById, readChatHarness, type ChatExpert, type ChatFlag, type ChatHarness } from "./chat-experts";
 import { FIXED_REPLIES, fixedReplyExpert, type FlagId } from "./chat-fixed-replies";
@@ -543,9 +544,14 @@ async function settleTwo(turn: Turn, runs: [PartRun, PartRun], more: boolean, in
   const orderRun = runs.find((r) => orderDetail(r.verdict) !== null);
   if (turn.signal.aborted) {
     for (const r of runs) {
+      if (r.verdict.kind !== "flag") continue;
       job.expert = r.expert.id;
-      if (r.verdict.kind === "flag") return handOffMine(job, r.verdict.flag.reason, `${r.verdict.detail}${AFTER_DEADLINE}`, r.verdict.summary);
-      if (r.verdict.kind === "health") return handOffMine(job, "health_question", `${orderRun ? HEALTH_AND_ORDER_CHECK : r.verdict.detail}${AFTER_DEADLINE}`);
+      return handOffMine(job, r.verdict.flag.reason, `${r.verdict.detail}${AFTER_DEADLINE}`, r.verdict.summary);
+    }
+    for (const r of runs) {
+      if (r.verdict.kind !== "health") continue;
+      job.expert = r.expert.id;
+      return handOffMine(job, "health_question", `${orderRun ? HEALTH_AND_ORDER_CHECK : r.verdict.detail}${AFTER_DEADLINE}`);
     }
     job.expert = (runs.find((r) => r.verdict.kind === "handoff" && r.verdict.detail === "deadline") ?? a).expert.id;
     return handOffMine(job, "failed", "deadline");
@@ -567,10 +573,12 @@ async function settleTwo(turn: Turn, runs: [PartRun, PartRun], more: boolean, in
     job.expert = orderRun.expert.id;
     const otherText = passText(other);
     const ownText = orderText(orderRun.verdict);
-    const why = orderDetail(orderRun.verdict) ?? "needs_team";
+    const orderWhy = orderDetail(orderRun.verdict) ?? "needs_team";
+    const otherFailure = otherText === null ? partFailure(other.verdict) : null;
+    const why = otherFailure?.detail && isCheckerRule(otherFailure.detail) ? withDiscard(orderWhy, other.expert.id, otherFailure.detail) : orderWhy;
     const handoff = {
       reason: "order_check" as const,
-      detail: otherText === null ? openPartDetail(other.question, why) : why,
+      detail: otherText === null ? openPartDetail(other.question, why) : orderWhy,
       summary: (orderRun.verdict.kind === "handoff" ? orderRun.verdict.summary : undefined) ?? (otherText === null ? partFailure(other.verdict).summary : undefined),
     };
     if (otherText === null && ownText === null) return handOffMine(job, "order_check", handoff.detail, handoff.summary);

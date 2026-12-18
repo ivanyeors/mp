@@ -150,3 +150,20 @@ repeating a tracking link the chat already sent is not a discard.
   Expert's page shows this month's "Marked unhelpful" and "Marked wrong" counts from the figures,
   no reply text. A two-part reply has a model, so it is markable like any model-written reply; its
   marks count under both Experts, and the weekly sample names both.
+- **Round 3**:
+  - `no_new_facts` records a unit with its qualifier or bare, never both, so "3 to 5 working
+    days" and "3 to 5 days" are different facts either way round.
+  - "May" is a month when capitalised and not starting a sentence, or after
+    in/by/until/from/since/of/early/mid/late/this/next/last/during/before/after (also "mid-May"),
+    or next to a day or year; "You may", "It may" and a sentence-opening "May I" are not.
+  - Clock times keep am/pm ("6pm" is not "6am"). Month and weekday abbreviations count in any
+    case; those that are also ordinary words (jan, mar, dec, mon, wed, sat, sun) only next to a
+    day number or year, or after on/by/until/from/this/next/last, so "the pillow sat flat" and
+    "sun exposure" pass.
+  - Past the deadline an Expert-raised Flag in either part wins over a claims hit, as before it.
+  - The Handoff notice's "Also: an order to check" reads the detail without `+deadline`
+    (`withoutDeadline`, shared with the figures).
+  - When an order outcome wins over a part the Checker failed, the detail carries
+    `discarded: <expert>/<rule>` before `; open: <question>`, so the figures count the discard
+    under that Expert; the notice still shows the open question and the detail stays at most 200
+    characters.

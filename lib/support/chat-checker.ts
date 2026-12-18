@@ -39,6 +39,8 @@ export const CHECKER_RULES = [
 
 export type CheckerRuleId = (typeof CHECKER_RULES)[number]["id"];
 
+export const isCheckerRule = (id: string): id is CheckerRuleId => CHECKER_RULES.some((r) => r.id === id);
+
 export type CheckResult = { ok: true } | { ok: false; rule: CheckerRuleId };
 
 export type CheckInput = {
@@ -186,7 +188,15 @@ function breaksLinks(tree: MdNode, blocks: string[], input: CheckInput): boolean
 
 const MONTHS = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
 const WEEKDAYS = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"];
-const SHORT_DAYS: Record<string, string> = { tues: "tuesday", wed: "wednesday", thur: "thursday", thurs: "thursday", sept: "september" };
+const SHORT_DATES: Record<string, string> = {
+  jan: "january", feb: "february", mar: "march", apr: "april", jun: "june", jul: "july", aug: "august",
+  sep: "september", sept: "september", oct: "october", nov: "november", dec: "december",
+  mon: "monday", tue: "tuesday", tues: "tuesday", wed: "wednesday", thu: "thursday", thur: "thursday", thurs: "thursday",
+  fri: "friday", sat: "saturday", sun: "sunday",
+};
+const ORDINARY_WORDS = new Set(["jan", "mar", "dec", "mon", "wed", "sat", "sun"]);
+const DATE_LEADS = new Set(["on", "by", "until", "from", "this", "next", "last"]);
+const MAY_LEADS = new Set(["in", "by", "until", "from", "since", "of", "early", "mid", "late", "this", "next", "last", "during", "before", "after"]);
 const DAY_WORDS = new Set(["today", "tonight", "tomorrow", "yesterday", "weekday", "weekdays", "weekend", "weekends"]);
 const NUMBER_WORDS = [
   "zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
@@ -197,18 +207,37 @@ const MULTIPLES: Record<string, string> = { once: "1", twice: "2", half: "0.5", 
 const NUMBER = /\d[\d,]*(?:\.\d+)?/g;
 const PUNCTUATION_AROUND = /^[\s.,;:!?'"()[\]{}<>]+|[\s.,;:!?'"()[\]{}<>]+$/g;
 const DAY_OR_YEAR = /^(?:[0-3]?\d(?:st|nd|rd|th)?|\d{4})$/i;
+const CLOCK_TIME = /\b(\d{1,2}(?:[:.]\d{2})?)\s*([ap])\.?\s?m\b\.?/gi;
 const TIME_UNIT = /\b(?:(working|business)\s+)?(minute|hour|day|week|fortnight|month|year)s?\b/gi;
 const VAGUE = /\b(a\s+couple|a\s+few|several|a\s+(?:minute|day|week|fortnight|month|year)|an\s+hour)\b/gi;
 
-function dateWord(word: string, before: string | undefined, after: string | undefined): string | null {
-  const w = word.toLowerCase();
+type Word = { text: string; before?: string; after?: string; startsSentence: boolean };
+
+const dayOrYear = (t: string | undefined) => t !== undefined && DAY_OR_YEAR.test(t);
+
+function dateWord({ text, before, after, startsSentence }: Word): string | null {
+  const w = text.toLowerCase();
+  const lead = before?.toLowerCase();
   if (DAY_WORDS.has(w)) return w;
-  if (w === "may") return [before, after].some((t) => t !== undefined && DAY_OR_YEAR.test(t)) ? w : null;
+  if (w === "may") {
+    const capitalised = text[0] === "M";
+    const month = (capitalised && !startsSentence) || MAY_LEADS.has(lead ?? "") || dayOrYear(before) || dayOrYear(after);
+    return month ? w : null;
+  }
   if (MONTHS.includes(w) || WEEKDAYS.includes(w)) return w;
-  if (word[0] !== word[0].toUpperCase()) return null;
-  if (SHORT_DAYS[w]) return SHORT_DAYS[w];
-  if (w.length === 3) return MONTHS.find((m) => m.startsWith(w)) ?? WEEKDAYS.find((d) => d.startsWith(w)) ?? null;
-  return null;
+  const full = SHORT_DATES[w];
+  if (!full) return null;
+  if (!ORDINARY_WORDS.has(w)) return full;
+  return dayOrYear(before) || dayOrYear(after) || DATE_LEADS.has(lead ?? "") ? full : null;
+}
+
+function wordsIn(plain: string): Word[] {
+  const found = [...plain.matchAll(/[\p{L}\d]+/gu)];
+  return found.map((m, i) => {
+    const prev = found[i - 1];
+    const gap = prev ? plain.slice(prev.index! + prev[0].length, m.index) : "";
+    return { text: m[0], before: prev?.[0], after: found[i + 1]?.[0], startsSentence: !prev || /[.!?\n]/.test(gap) };
+  });
 }
 
 function numberWord(word: string): string | null {
@@ -231,19 +260,15 @@ function factsIn(markdown: string): Set<string> {
   for (const m of moneyIn(plain)) facts.add(`money:${m.amount}`);
   for (const p of percentsIn(plain)) facts.add(`percent:${p}`);
   for (const m of plain.matchAll(NUMBER)) facts.add(`number:${m[0].replace(/,/g, "")}`);
-  const tokens = plain.split(/[\s,.;:!?()[\]"'–—-]+/).filter(Boolean);
-  tokens.forEach((t, i) => {
-    if (!/^\p{L}+$/u.test(t)) return;
-    const date = dateWord(t, tokens[i - 1], tokens[i + 1]);
+  for (const m of plain.matchAll(CLOCK_TIME)) facts.add(`time:${m[1].replace(".", ":")}${m[2].toLowerCase()}m`);
+  for (const word of wordsIn(plain)) {
+    if (!/^\p{L}+$/u.test(word.text)) continue;
+    const date = dateWord(word);
     if (date) facts.add(`date:${date}`);
-    const n = numberWord(t);
+    const n = numberWord(word.text);
     if (n !== null) facts.add(`number:${n}`);
-  });
-  for (const m of plain.matchAll(TIME_UNIT)) {
-    const unit = m[2].toLowerCase();
-    facts.add(`unit:${unit}`);
-    if (m[1]) facts.add(`unit:${m[1].toLowerCase()} ${unit}`);
   }
+  for (const m of plain.matchAll(TIME_UNIT)) facts.add(m[1] ? `unit:${m[1].toLowerCase()} ${m[2].toLowerCase()}` : `unit:${m[2].toLowerCase()}`);
   for (const m of plain.matchAll(VAGUE)) facts.add(`vague:${m[1].toLowerCase().replace(/\s+/g, " ")}`);
   return facts;
 }

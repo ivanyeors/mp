@@ -160,6 +160,23 @@ describe("two-part replies (slice 16)", () => {
     expect(discardRule("expert+order_check+deadline")).toBeNull();
   });
 
+  it("an order outcome that wins over a part the Checker failed still counts that discard under the failed part's Expert", async () => {
+    const figures = await read({
+      support_chat_messages: [],
+      support_chats: [
+        handoff("orders", "order_check", "needs_team; discarded: product/price; open: Which size fits me?"),
+        handoff("orders", "order_check", "orders_empty; discarded: returns/link; open: Can I return it?"),
+        handoff("orders", "order_check", "orders_empty; open: Which size fits me?"),
+      ],
+    });
+    expect(figures.map((f) => [f.name, f.handoffs, f.discards])).toEqual([
+      ["orders", { order_check: 3 }, {}],
+      ["product", {}, { price: 1 }],
+      ["returns", {}, { link: 1 }],
+    ]);
+    expect(discardRule("needs_team; discarded: product/price; open: Which size fits me?")).toBeNull();
+  });
+
   it("a money-status turn that sent both answers without the Composer counts as sent as the two answers", async () => {
     const figures = await read({
       support_chat_messages: [two("orders+product", "composer_fallback"), two("orders+product")],
