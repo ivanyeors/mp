@@ -1,0 +1,49 @@
+---
+title: "Website chat: the Router, Flags and the clarify line"
+---
+stateDiagram-v2
+  state "Legend" as legend {
+    lg0: ai
+    lg1: team
+  }
+  class lg0 blue
+  class lg1 teal
+  s0: AI waiting for the customer
+  s1: Chat ended
+  s2: AI answering
+  s3: Team has the chat
+  s4: Router reading the chat
+  s5: Chat ended (team had it)
+  s6: Expert answering
+  s7: AI waiting, clarify line sent
+  s8: Team has the chat after a Fixed reply
+  [*] --> s0
+  s0 --> s1: the chat ends
+  s0 --> s2: the customer sends a message
+  s0 --> s3: the team replies in Telegram
+  s2 --> s1: the chat ends
+  s2 --> s4: the reply job starts
+  s2 --> s3: the team replies in Telegram or a poll, leave or the daily job finds the reply stale
+  s3 --> s5: the chat ends
+  s4 --> s6: the Router answers
+  s4 --> s2: the reply job dies
+  s4 --> s7: the Router answers
+  s4 --> s1: the chat ends
+  s4 --> s3: the Router fails (refusal, timeout, bad output) or the team replies in Telegram
+  s4 --> s8: the Router answers
+  s6 --> s1: the chat ends
+  s6 --> s2: the reply job dies
+  s6 --> s0: the Expert's reply is stored or discarded
+  s6 --> s3: the Expert fails or hands off or the team replies in Telegram
+  s7 --> s1: the chat ends
+  s7 --> s3: the team replies in Telegram
+  s8 --> s5: the chat ends
+  class s0 blue
+  class s1 blue
+  class s2 blue
+  class s3 teal
+  class s4 blue
+  class s5 teal
+  class s6 blue
+  class s7 blue
+  class s8 teal

@@ -23,9 +23,11 @@ import {
   type SupportChatRow,
 } from "./chat";
 import { checkAiReply, stoppedCleanly, type CheckerRuleId } from "./chat-checker";
-import { FIXED_REPLIES, fixedReplyExpert } from "./chat-fixed-replies";
+import { readChatHarness } from "./chat-experts";
+import { fixedReplyExpert } from "./chat-fixed-replies";
 import { buildChatKnowledge, type ChatKnowledge } from "./chat-knowledge";
 import { renderAiReply } from "./chat-notices";
+import { ROUTER_MAX_MESSAGES, routeTurn } from "./chat-router";
 import { nextOpeningLabel, type TeamNow } from "./team-hours";
 import { teamNow } from "./team-now";
 import { getSiteOrigin } from "@/lib/site-url";
@@ -125,11 +127,12 @@ export function nowLine(now: Date, team: TeamNow | null): string {
 export function transcriptMessages(
   messages: Pick<ChatMessageView, "id" | "sender" | "body">[],
   answering: number | string,
+  last: number = messages.length,
 ): BetaMessageParam[] {
   const end = messages.findIndex((m) => m.sender === "customer" && String(m.id) === String(answering));
   if (end < 0) throw new Error("the customer message being answered is not in the chat");
   const out: { role: "user" | "assistant"; content: string }[] = [];
-  for (const m of messages.slice(0, end + 1)) {
+  for (const m of messages.slice(0, end + 1).slice(-last)) {
     if (m.sender === "staff") throw new Error("an AI chat has a Team reply: the Handler should have moved to the team");
     const role = m.sender === "customer" ? "user" : "assistant";
     const last = out.at(-1);
@@ -241,10 +244,30 @@ async function handOff(job: Job, reason: HandoffReason, detail: string | null): 
   return moved ? { kind: "handed_off", reason, detail } : { kind: "discarded" };
 }
 
-async function handOffOwnFailure(job: Job, detail: string): Promise<ReplyOutcome> {
-  const moved = await handOffChat(job.chatId, "failed", { detail, now: freshNow(job.deps), ifPending: job.messageId });
-  return moved ? { kind: "handed_off", reason: "failed", detail } : { kind: "discarded" };
+async function handOffMine(job: Job, reason: HandoffReason, detail: string): Promise<ReplyOutcome> {
+  const moved = await handOffChat(job.chatId, reason, { detail, now: freshNow(job.deps), ifPending: job.messageId });
+  return moved ? { kind: "handed_off", reason, detail } : { kind: "discarded" };
 }
+
+const handOffOwnFailure = (job: Job, detail: string) => handOffMine(job, "failed", detail);
+
+async function sendFixed(
+  job: Job,
+  chat: SupportChatRow,
+  body: string,
+  expert: string,
+  handoff: { reason: HandoffReason; detail: string } | null,
+): Promise<ReplyOutcome> {
+  const id = await insertAiReply(job.chatId, job.messageId, body, { expert, model: null, input: null, output: null, handoff: handoff ?? undefined });
+  if (id === null) return { kind: "discarded" };
+  await postToTelegram(chat, job.messageId, id, body);
+  if (!handoff) return { kind: "replied", messageId: id };
+  await postHandoffNotice(job.chatId, { tries: HANDOFF_NOTICE_TRIES_IN_JOB });
+  return { kind: "handed_off", ...handoff };
+}
+
+export const ONLY_FIRST_PART_LINE =
+  "The customer's message asks more than one thing. Answer only the first thing they ask; the rest is answered after your reply.";
 
 async function answer(job: Job): Promise<ReplyOutcome> {
   const { chatId, messageId, deps } = job;
@@ -275,7 +298,24 @@ async function answer(job: Job): Promise<ReplyOutcome> {
   const client = deps.client !== undefined ? deps.client : await claudeClient();
   if (!client) return handOff(job, "failed", "not_configured");
 
+  const harness = readChatHarness();
+  if (!harness.ok) return handOffOwnFailure(job, "harness");
   const messages = await readMessages(chatId);
+  const turn = await routeTurn({
+    client,
+    harness,
+    chatId,
+    answers: messageId,
+    transcript: transcriptMessages(messages, messageId, ROUTER_MAX_MESSAGES),
+    deadlineAt: job.started + (deps.deadlineMs ?? AI_REPLY_DEADLINE_MS),
+  });
+  if (turn.kind === "failed") return handOffOwnFailure(job, turn.detail);
+  if (turn.kind === "clarify_again") return handOffMine(job, "outside_knowledge", "clarify_again");
+  if (turn.kind === "clarify") return sendFixed(job, chat, harness.lines.clarify.reply, fixedReplyExpert("clarify"), null);
+  if (turn.kind === "fixed") {
+    const flag = harness.flags[turn.flag];
+    return sendFixed(job, chat, flag.reply, fixedReplyExpert(flag.id), { reason: flag.reason, detail: "flag" });
+  }
   const transcript = transcriptMessages(messages, messageId);
   const [knowledge, team] = await Promise.all([buildChatKnowledge(), teamNow(now)]);
   const system: BetaTextBlockParam[] = [{ type: "text", text: chatAiSystemText(knowledge), cache_control: { type: "ephemeral" } }];
@@ -292,7 +332,7 @@ async function answer(job: Job): Promise<ReplyOutcome> {
         fallbacks: "default",
         output_config: { effort: CHAT_AI_REQUEST.effort },
         system,
-        messages: [...transcript, { role: "system", content: nowLine(now, team) }],
+        messages: [...transcript, { role: "system", content: turn.onlyFirst ? `${nowLine(now, team)}\n${ONLY_FIRST_PART_LINE}` : nowLine(now, team) }],
         tools: [HAND_OFF_TOOL],
         tool_choice: { type: "auto" },
         stream: false,
@@ -342,28 +382,18 @@ async function answer(job: Job): Promise<ReplyOutcome> {
   const checked = checkAiReply(text, { stopReason: response.stop_reason, knowledge, toolResults: [], toolCalls, offeredTools });
 
   if (!checked.ok && checked.rule === "claims") {
-    const fixed = FIXED_REPLIES.health;
-    const id = await insertAiReply(chatId, messageId, fixed, {
-      expert: fixedReplyExpert("health"),
-      model: null,
-      input: null,
-      output: null,
-      handoff: { reason: "health_question", detail: "claims" },
-    });
-    if (id === null) return { kind: "discarded" };
-    await postToTelegram(chat, messageId, id, fixed);
-    await postHandoffNotice(chatId, { tries: HANDOFF_NOTICE_TRIES_IN_JOB });
-    return { kind: "handed_off", reason: "health_question", detail: "claims" };
+    return sendFixed(job, chat, harness.flags.health.reply, fixedReplyExpert("health"), { reason: "health_question", detail: "claims" });
   }
   if (!checked.ok) return handOffOwnFailure(job, checked.rule satisfies CheckerRuleId);
-  const id = await insertAiReply(chatId, messageId, text, {
+  const body = turn.onlyFirst ? `${text}\n\n${harness.lines.more_questions.reply}` : text;
+  const id = await insertAiReply(chatId, messageId, body, {
     expert: GENERAL_EXPERT,
     model: response.model,
     input: inputTokens(usage),
     output: usage.output_tokens,
   });
   if (id === null) return { kind: "discarded" };
-  await postToTelegram(chat, messageId, id, text);
+  await postToTelegram(chat, messageId, id, body);
   return { kind: "replied", messageId: id };
 }
 

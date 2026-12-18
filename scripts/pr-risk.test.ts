@@ -94,6 +94,8 @@ describe("classify", () => {
     ["money: payouts", "app/[lang]/settings/partner-commissions/payout-actions.ts"],
     ["money: commission choice", "components/partner/commission-choice-form.tsx"],
     ["database", "supabase/migrations/20261120_x.sql"],
+    ["chat guardrails: Fixed replies", "company/chat/flags.md"],
+    ["chat guardrails: an Expert", "company/chat/experts/general.md"],
     ["rails: workflows", ".github/workflows/auto-merge.yml"],
     ["rails: git hooks", ".githooks/pre-push"],
     ["rails: claude hooks", ".claude/hooks/guard.mjs"],
@@ -177,6 +179,10 @@ describe("classify", () => {
 
   it.each(["README.md", "CONTEXT.md", "readme.MD", "docs/x.md"])("root or folder Markdown (%s) merges itself", (file) => {
     expect(auto([file])).toBe("auto");
+  });
+
+  it("the rest of company/ (the scheduled agents' files) is not a chat guardrail", () => {
+    expect(auto(["company/agents/crm.md", "company/manual.md"])).toBe("auto");
   });
 
   it("a docs-only change merges itself", () => {

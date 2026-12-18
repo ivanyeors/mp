@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { findClaims, namesMedicalCondition } from "@/lib/claims";
 import { CHECKER_RULES, checkAiReply, type CheckInput } from "@/lib/support/chat-checker";
-import { FIXED_REPLIES } from "@/lib/support/chat-fixed-replies";
+import { CHAT_HARNESS_DIR, parseChatHarness } from "@/lib/support/chat-experts";
 import { aiReplyAsPlainText } from "@/lib/support/ai-reply-text";
 import { aiReplyEmailHtml } from "@/lib/email/support-chat-ai-reply";
 
@@ -254,8 +254,12 @@ describe("addresses, compared as whole tokens", () => {
 });
 
 describe("Fixed replies", () => {
-  it("make no medical claim and name no condition", () => {
-    for (const text of Object.values(FIXED_REPLIES)) {
+  it("make no medical claim and name no condition, read from company/chat/flags.md", () => {
+    const harness = parseChatHarness(CHAT_HARNESS_DIR);
+    if (!harness.ok) throw new Error(harness.problems.join("; "));
+    const replies = [...Object.values(harness.flags), ...Object.values(harness.lines)].map((e) => e.reply);
+    expect(replies).toHaveLength(7);
+    for (const text of replies) {
       expect(findClaims(text)).toEqual([]);
       expect(namesMedicalCondition(text)).toBe(false);
     }

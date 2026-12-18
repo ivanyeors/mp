@@ -32,6 +32,13 @@ describe("this month's website chat AI figures", () => {
     expect(chatAiUsageLines(summariseChatAiUsage([], []))).toEqual(["No AI replies yet this month."]);
   });
 
+  it("adds the Router's tokens under the Router's model", () => {
+    const replies = [{ ai_model: "claude-opus-5-5", ai_input_tokens: 0, ai_output_tokens: 0 }];
+    const u = summariseChatAiUsage(replies, [], { model: "claude-opus-5-5", input: 1_000_000, output: 100_000 });
+    expect(u.costUsd).toBeCloseTo(4 + 2);
+    expect(summariseChatAiUsage(replies, [], { model: "gone", input: 5, output: 5 }).unlistedModelCalls).toBe(1);
+  });
+
   it("reads only this month's ai rows and Handoffs, in Singapore time", async () => {
     const db = {
       support_chat_messages: [
@@ -40,13 +47,14 @@ describe("this month's website chat AI figures", () => {
         { id: 3, sender: "customer", ai_model: null, ai_input_tokens: null, ai_output_tokens: null, created_at: "2026-12-02T00:00:00Z" },
       ],
       support_chats: [
-        { id: "a", handoff_reason: "cap_reached", handed_off_at: "2026-12-03T00:00:00Z" },
-        { id: "b", handoff_reason: "failed", handed_off_at: "2026-11-20T00:00:00Z" },
-        { id: "c", handoff_reason: null, handed_off_at: null },
+        { id: "a", handoff_reason: "cap_reached", handed_off_at: "2026-12-03T00:00:00Z", created_at: "2026-12-03T00:00:00Z", ai_router_input_tokens: 1_000_000, ai_router_output_tokens: 0 },
+        { id: "b", handoff_reason: "failed", handed_off_at: "2026-11-20T00:00:00Z", created_at: "2026-11-20T00:00:00Z", ai_router_input_tokens: 9_000_000, ai_router_output_tokens: 0 },
+        { id: "c", handoff_reason: null, handed_off_at: null, created_at: "2026-12-10T00:00:00Z", ai_router_input_tokens: 0, ai_router_output_tokens: 0 },
       ],
     };
     const u = await readChatAiUsageThisMonth(fakeSupabaseAdmin(db) as unknown as SupabaseClient, new Date("2026-12-17T00:00:00Z"));
     expect(u.replies).toBe(1);
     expect(u.handoffs).toEqual([{ reason: "cap_reached", count: 1 }]);
+    expect(u.costUsd).toBeCloseTo((1000 * 4 + 100 * 20) / 1_000_000 + 4);
   });
 });

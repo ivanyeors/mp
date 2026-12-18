@@ -95,6 +95,12 @@ const ACCESS = [
 // Schema, RLS policies and database functions.
 const DATABASE = ["supabase/**"];
 
+// The website chat's guardrails: the Router's instructions, the Flags and
+// their owner-approved Fixed replies (PRD-chat-ai-replies slice 12). Markdown
+// the chat reads at run time, so a change here is a change to what the AI
+// may say, not prose.
+const CHAT_GUARDRAILS = ["company/chat/**"];
+
 // Patterns every list above, and money.md's, is held to: plain path segments,
 // `*` inside a segment, `**` as a whole segment. Anything else (braces, `?`,
 // character classes, a comment) is a pattern the matcher would get wrong.
@@ -103,7 +109,7 @@ export function isSupportedPattern(glob) {
   if (typeof glob !== "string" || !glob || glob.startsWith("/") || glob.endsWith("/")) return false;
   return glob.split("/").every((s) => s === "**" || (s !== "" && !s.includes("**") && SEGMENT.test(s)));
 }
-export const PATTERNS = { RAILS, INSTRUCTIONS, PLANS, ACCESS, DATABASE };
+export const PATTERNS = { RAILS, INSTRUCTIONS, PLANS, ACCESS, DATABASE, CHAT_GUARDRAILS };
 
 // The ci.yml job. It must have run and concluded success: without naming it,
 // "every check run finished and none failed" is true of a head with no check
@@ -243,6 +249,7 @@ export function ownerReasons(files, moneyPaths, baseline = { base: {}, head: {} 
     ["a money path", moneyPaths],
     ["the database", DATABASE],
     ["sign-in, sessions, roles or permissions", ACCESS],
+    ["a website chat guardrail", CHAT_GUARDRAILS],
   ];
   for (const file of files) {
     if (hasUnsafeCharacter(file)) {
