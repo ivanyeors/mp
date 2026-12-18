@@ -44,6 +44,12 @@ describe("page metadata", () => {
     expect(buildPageMetadata({ ...base, lang: "en-US", noindex: true }).robots).toEqual({ index: false, follow: true });
   });
 
+  it("declares no hreflang on a noindex page, only its canonical", () => {
+    const meta = buildPageMetadata({ ...base, path: "/appointments?type=readjustment", lang: "zh-CN", noindex: true });
+    expect(meta.alternates?.languages).toBeUndefined();
+    expect(meta.alternates?.canonical).toBe("https://custom.mpillow.com/zh-sg/appointments?type=readjustment");
+  });
+
   it("falls back to the logo share image when the page has none", () => {
     const meta = buildPageMetadata({ ...base, lang: "en-US" });
     expect(meta.openGraph?.images).toEqual([{ url: "/og-image.png", width: 1200, height: 630, alt: "T" }]);
