@@ -47,7 +47,8 @@ the daily job after `runChatTopicMonths`, result in the JSON as `supportChatThem
 1. Runs on Singapore days 1 to 7 of a month, for the previous month, while that month has no
    `support_chat_theme_months` row and AI replies are switched on (guardrail 10: off means no
    model call anywhere in the chat). Otherwise returns `{ skipped }`.
-2. Reads that month's customer rows with `'other' = any(topics)` and a `generic_question`, with
+2. Reads that month's customer rows with `'other' = any(topics)` and a `generic_question` (the
+   only rows that hold one: slice 12 keeps the text for `other` alone), with
    `lower(support_chats.email)` as the customer. The email stays on the server: it is used only to
    count customers and is never sent or stored.
 3. Fewer than five customers in all → store the month with `themes = []` and make no call.

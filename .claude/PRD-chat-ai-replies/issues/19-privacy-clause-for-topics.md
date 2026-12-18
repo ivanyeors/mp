@@ -22,9 +22,10 @@ already named the Website chat and Anthropic):
   wording, needs the owner's approval:**
 
   > "Learn which topics customers ask about in our website chat, so we can write clearer answers
-  > and improve our products and service. For this we keep a short summary of each question,
-  > written without names, contact details, order numbers or other personal details, and delete it
-  > with the chat after 12 months. Monthly totals by topic contain no personal data and are kept."
+  > and improve our products and service. For this we note the topic of each question and, when it
+  > fits none of our usual topics, keep a short summary of it, written without names, contact
+  > details, order numbers or other personal details. Both are deleted with the chat after 12
+  > months. Monthly totals by topic contain no personal data and are kept."
 
 - Section 6 (sharing): slice 09's Anthropic item becomes "An AI service provider (Anthropic) that
   writes the first replies in our website chat and sorts chat questions by topic".

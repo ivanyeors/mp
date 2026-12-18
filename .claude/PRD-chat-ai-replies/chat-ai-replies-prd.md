@@ -49,7 +49,8 @@ to the faster one.
 7. **Privacy by construction.** The model never chooses whose data to read, sees only whitelisted
    fields, cannot change anything, and chats are deleted 12 months after their last message.
 8. **What customers ask about.** The Router's one call also tags each customer message with its
-   **Chat topics** and a **Generic question** (the question restated without personal details).
+   **Chat topics**, and a message about no listed topic also with a **Generic question** (the
+   question restated without personal details).
    The owner sees monthly counts per topic and per Flag, and once a month the questions that fit
    no topic are grouped into **Themes**, each shown only when at least five customers asked it
    ("Topic tagging" below).
@@ -302,7 +303,9 @@ Enforced in code, outside the model, unless marked (prompt).
 25. **Chat topics carry no personal details.** The Router is told to restate the question without
     names, contact details, order or booking numbers, addresses or booking dates (prompt), and
     code refuses a Generic question with `@`, a run of four or more digits, a URL or anything the
-    chat's masking catches, storing the topics only. A message that raised a Flag stores no topics
+    chat's masking catches, storing the topics only. A Generic question is stored only when the
+    topics include `other`; for any other topic only the topic ids are kept (code and a database
+    check), since nothing uses that text in v1. A message that raised a Flag stores no topics
     and no Generic question: it is counted by its Flag only. Tags are stored on the customer's own
     message, written once, server-only, and deleted with the chat.
 26. **A Theme needs five customers.** The monthly grouping is sent only the numbered Generic
@@ -432,7 +435,9 @@ message, so it cannot be counted; and team-handled chats get no Router call at a
 - **On the Router call that already happens** (slice 12). Its structured output gains `topics` (at
   most two ids from `CHAT_TOPICS` in `lib/support/chat-topics.ts`, 18 values ending in `other`;
   adding a topic is one change there) and `generic_question` (one short sentence with no personal
-  details). They describe the customer message the reply answers.
+  details). They describe the customer message the reply answers. The sentence is kept only when
+  the topics include `other`: slice 18 groups only those, and for a fixed topic the id says enough,
+  so keeping the text would hold data with no purpose (owner, 2026-12-18).
 - **Stored on the customer's message row**, `support_chat_messages.topics` and
   `generic_question`, written once (`… where topics is null`), never on the chat row, so nothing is
   overwritten. Server-only like the rest of the chat tables. A Flag stores neither (guardrail 25).

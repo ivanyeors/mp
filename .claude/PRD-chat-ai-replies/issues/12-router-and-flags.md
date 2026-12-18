@@ -62,7 +62,9 @@ does (owner, 2026-12-17). No model is added.
   to the customer; `question` is that part in the customer's own terms; `more` is true when the
   message asks more than two things. `topics` (at most two) and `generic_question` describe only
   the customer message this reply answers (the newest, plus any earlier one since the last `ai`
-  row), not the whole transcript the Router reads; see "Chat topics" below. In code: `parts`
+  row), not the whole transcript the Router reads. `generic_question` is kept only when `topics`
+  contains `other`; for any other topic code discards it and stores the topic ids alone. See "Chat
+  topics" below. In code: `parts`
   longer than two, or two parts naming the same Expert, → `failed`. Fetch the structured-outputs page before writing the call and
   copy its shape (`typescript/claude-api/tool-use.md` in the `claude-api` skill).
 - Input: the Router's instructions as the cached `system` block; the chat so far (the last 20
@@ -105,7 +107,8 @@ the database does not check the value). The schema's enum, the Router's instruct
 - The Router's instructions (`router.md`) gain: "Tag the customer's message with one or two
   topics from the list. Restate what they asked as one short sentence a stranger could read: no
   names, email addresses, phone numbers, order or booking numbers, addresses, or the date of a
-  particular booking or delivery. When a Flag is raised, give no topics and an empty sentence."
+  particular booking or delivery. Write the sentence only when one of the topics is `other`;
+  otherwise leave it empty. When a Flag is raised, give no topics and an empty sentence."
 - `cleanGenericQuestion(text): string | null` (same file), pure: trims; returns null when the text
   is empty, over 150 characters or more than one line; contains `@` anywhere (an email address or
   a social handle); a run of four or more digits, spaces, dashes or dots between digits counting as one
@@ -113,8 +116,10 @@ the database does not check the value). The schema's enum, the Router's instruct
   or anything `maskSensitive` (`lib/support/mask.ts`, slice 06) would change. It does not try to
   find names: the Router is told, and slice 18 never shows a single Generic question.
 - `tagsFromRouter(route): { topics, generic_question } | null`: null when `flags` is non-empty;
-  null when `topics` is empty, has more than two entries or repeats one; otherwise the topics and
-  `cleanGenericQuestion(route.generic_question)` (which may be null: topics are still stored).
+  null when `topics` is empty, has more than two entries or repeats one; otherwise the topics and,
+  only when `topics` contains `other`, `cleanGenericQuestion(route.generic_question)` (which may be
+  null: topics are still stored). For any other topics `generic_question` is null, whatever the
+  Router wrote: nothing in v1 uses that text (slice 18 groups `other` only), so it is not kept.
 
 **In the reply job** (slice 06), after the gate:
 
@@ -147,7 +152,8 @@ the database does not check the value). The schema's enum, the Router's instruct
 `topics text[] null`, `generic_question text null`; constraints:
 `sender = 'customer' or (topics is null and generic_question is null)`;
 `topics is null or cardinality(topics) between 1 and 2`;
-`generic_question is null or (topics is not null and char_length(generic_question) between 1 and 150 and generic_question !~ '[0-9]{4}' and generic_question !~ '@')`
+`generic_question is null or ('other' = any(topics) and char_length(generic_question) between 1 and 150 and generic_question !~ '[0-9]{4}' and generic_question !~ '@')`
+(`'other' = any(topics)` is null when `topics` is null, so a sentence without topics is refused too)
 (a backstop under `cleanGenericQuestion`, not a second list of rules); index
 `support_chat_messages (created_at) where topics is not null` for the monthly counts. No new
 table and no policy: the table stays server-only (RLS on, no policy, nothing granted to `anon` or
@@ -183,7 +189,9 @@ hit uses the `health` entry.
 - [ ] `preview` screenshots, desktop and phone, of a chat showing the health Fixed reply and its
       handed-off note (sample data).
 - [ ] **Tags on the message.** A fake Router answer with no Flag, `topics: ["delivery"]` and
-      `generic_question: "How long does delivery take?"` stores both on the claimed customer row;
+      `generic_question: "How long does delivery take?"` stores `topics = {delivery}` and a null
+      `generic_question` on the claimed customer row (fails a version that keeps the text for a
+      fixed topic); `topics: ["delivery", "other"]` with "Do you sell pillow sprays?" stores both;
       the `ai` row and the chat row carry neither.
 - [ ] **A Flag stores no tags.** For each Flag, a fake Router answer with that Flag and also
       `topics: ["sizing_and_fit"]` and a clean sentence leaves `topics` and `generic_question` null
@@ -192,7 +200,8 @@ hit uses the `health` entry.
       it?", "Where is MP-20261216-0042?", "Call me on 9123 4567", "My card 4111 1111 1111 1111",
       "Is S1234567D on file?", "See https://t.example/1" and a two-line text, and returns the text
       for "Which size suits a side sleeper?" and "Do you deliver on Sundays?". In the job, a fake
-      Router `generic_question` with an email stores the topics and a null `generic_question`.
+      Router answer tagged `other` whose `generic_question` has an email stores the topics and a
+      null `generic_question`.
 - [ ] **Never overwritten.** Two messages answered in turn with different fake topics: the first
       row still holds its own topics after the second reply; running the tag write again for the
       first message with other topics changes nothing; `support_chats` has no topics column.
@@ -203,7 +212,8 @@ hit uses the `health` entry.
       list has fewer than 20 entries and ends with `other`.
 - [ ] SQL assert `supabase/tests/chat-ai-replies/assert-12-topics.sql` prints `chat slice 12 ok`:
       `topics` on an `ai` or `staff` row is refused; three topics are refused; a
-      `generic_question` with `1234` or `@`, or without topics, is refused; a chat delete removes
+      `generic_question` with `1234` or `@`, without topics, or with `topics = '{delivery}'` (no
+      `other`) is refused, and with `'{delivery,other}'` accepted; a chat delete removes
       the tagged message; `anon` and `authenticated` cannot select the column.
 
 ## Build notes
