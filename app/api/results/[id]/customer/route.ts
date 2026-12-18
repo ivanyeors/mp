@@ -10,11 +10,11 @@ import { dropCreatedSleeper, resolvePerson } from "@/lib/customer-pillow/staff-s
 import { SleeperName } from "@/lib/customer-pillow/staff";
 import { findCustomerByEmail } from "@/lib/ecommerce/customers";
 import { readMarketingEmailState, recordBoxConsent } from "@/lib/marketing-consent/consent";
-import { rowDropReason } from "@/lib/results/drop-reason";
 import { productLabel } from "@/lib/results/queue-pairs";
 import {
   CHANGED,
   CUSTOMER_LINK_ACTION,
+  inDropped,
   pairOf,
   pillowForFacts,
   putBack,
@@ -24,7 +24,7 @@ import {
   type ResultRow,
   type Written,
 } from "@/lib/results/customer-link-rows";
-import { LINKED_EMAIL, LINKED_PHONE, normaliseResultEmail } from "@/lib/results/owner";
+import { LINKED_EMAIL, LINKED_PHONE, linkMarksOf, normaliseResultEmail } from "@/lib/results/owner";
 import { resultContactEditable } from "@/lib/results/result-customer";
 import { supabaseAdmin } from "@/lib/supabase/server";
 
@@ -54,10 +54,6 @@ const BodySchema = z.discriminatedUnion("mode", [
     pillowFor: PillowForSchema,
   }),
 ]);
-
-function inDropped(row: ResultRow): boolean {
-  return !row.order_id && rowDropReason({ ...row, order: null }) !== null;
-}
 
 function withoutPillowFor(data: unknown): Record<string, unknown> | null {
   const stored = storedAnswers(data);
@@ -201,6 +197,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   };
 
   const settle = async (linked: readonly Written[]) => {
+    const consentBefore = body.marketingEmail ? await readMarketingEmailState(admin, customer.id).catch(() => null) : undefined;
     await recordBoxConsent(admin, customer.id, body.marketingEmail, "customisation");
     const marketingEmail = await readMarketingEmailState(admin, customer.id).catch(() => null);
     for (const { before, patch } of linked) {
@@ -215,12 +212,15 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
           customer_email: before.customer_email,
           customer_phone: before.customer_phone,
           ...pillowForFacts(before.data),
+          ...linkMarksOf(before.data),
+          ...(consentBefore === undefined ? {} : { account_marketing_email: consentBefore }),
         },
         after: {
           ...contact,
           ...(data ? pillowForFacts(data) : {}),
           created,
           marketing_box: body.marketingEmail,
+          account_marketing_email: marketingEmail,
           pair: members.map((m) => m.id),
         },
       });

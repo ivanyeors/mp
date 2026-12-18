@@ -442,6 +442,28 @@ describe("createOrderFromResult: what it makes and refuses", () => {
     expect(result(PILLOW)).toMatchObject({ status: "held", order_id: null, assigned_at: null });
   });
 
+  it("a Result unlinked to someone else while its Order is being made is not claimed: the Order made for the old buyer is removed", async () => {
+    seed([pillowResult()]);
+    const base = supabaseAdmin() as unknown as { from: (t: string) => Record<string, (...a: unknown[]) => unknown> };
+    const racing = {
+      ...base,
+      from(table: string) {
+        const q = base.from(table);
+        if (table !== "order_payment_links") return q;
+        const insert = q.insert.bind(q);
+        q.insert = (row: unknown) => {
+          Object.assign(result(PILLOW), { customer_id: null, customer_email: "earlier@example.com" });
+          return insert(row);
+        };
+        return q;
+      },
+    };
+    const made = await createOrderFromResult(racing as never, PILLOW, STAFF);
+    expect(made).toMatchObject({ ok: false, status: 409 });
+    expect(h.db.orders).toEqual([]);
+    expect(result(PILLOW)).toMatchObject({ status: "held", order_id: null, customer_email: "earlier@example.com" });
+  });
+
   it("a Paired build whose second claim fails leaves the first Result as it was: no Order, no assigned_at, still To do", async () => {
     seed([pillowResult({ paired_build_id: PILLOW }), bolsterResult(COMPANION, { paired_build_id: PILLOW })]);
     const base = supabaseAdmin() as unknown as { from: (t: string) => Record<string, (...a: unknown[]) => unknown> };

@@ -2,7 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 
 import type { AdminContext } from "@/lib/auth/admin";
-import { recordAdminAction } from "@/lib/auth/audit";
+import { adminActionRecorded } from "@/lib/auth/audit";
 import { findOrCreateCustomerId, newCustomerFields } from "@/lib/crm/customisation-customer";
 import { PILLOW_FOR_KEYS } from "@/lib/customer-pillow/pillow-for";
 import { findCustomerByEmail, updateCustomerStats } from "@/lib/ecommerce/customers";
@@ -12,18 +12,16 @@ import {
   CHANGED,
   CUSTOMER_LINK_ACTION,
   CUSTOMER_UNLINK_ACTION,
+  inDropped,
   linkHistory,
   pairOf,
   pillowForFacts,
-  putBack,
   RESULT_COLUMNS,
   storedAnswers,
-  writeGuarded,
   type AuditEntry,
   type ResultRow,
-  type Written,
 } from "@/lib/results/customer-link-rows";
-import { normaliseResultEmail } from "@/lib/results/owner";
+import { LINK_MARKS, linkMarksOf, normaliseResultEmail } from "@/lib/results/owner";
 import { productLabel } from "@/lib/results/queue-pairs";
 import { customerDisplayName } from "@/lib/results/result-customer";
 
@@ -34,33 +32,82 @@ const Before = z.object({
   pillowFor: z.unknown().optional(),
   sleeperId: z.unknown().optional(),
   pillowForBy: z.unknown().optional(),
+  linkedEmail: z.unknown().optional(),
+  linkedPhone: z.unknown().optional(),
+  account_marketing_email: z.string().nullable().optional(),
 });
 type Snapshot = z.infer<typeof Before>;
 
-const After = z.object({ customer_id: z.string(), customer_email: z.string().nullable().optional() });
+const After = z.object({
+  customer_id: z.string(),
+  customer_email: z.string().nullable().optional(),
+  marketing_box: z.boolean().optional(),
+  account_marketing_email: z.string().nullable().optional(),
+});
 
-type Undo = { ok: true; account: string; snapshot: Snapshot } | { ok: false; why: "none" | "changed" | "no_record" };
+type Undo =
+  | { ok: true; account: string; snapshot: Snapshot; consentGiven: boolean }
+  | { ok: false; why: "none" | "same" | "changed" | "no_record" };
 
-function undoable(member: ResultRow, entries: readonly AuditEntry[]): Undo {
+function consentGiven(entry: AuditEntry): boolean {
+  const before = Before.safeParse(entry.before);
+  const after = After.safeParse(entry.after);
+  if (!after.success || after.data.marketing_box !== true) return false;
+  const was = before.success ? before.data.account_marketing_email : undefined;
+  return was == null || was !== after.data.account_marketing_email;
+}
+
+type Chain = { account: string; snapshot: Snapshot; links: readonly AuditEntry[] };
+
+function linkChain(entries: readonly AuditEntry[]): Chain | { why: "none" | "no_record" } {
   const latest = entries[0];
-  if (!latest || latest.action !== CUSTOMER_LINK_ACTION) return { ok: false, why: "none" };
+  if (!latest || latest.action !== CUSTOMER_LINK_ACTION) return { why: "none" };
   const after = After.safeParse(latest.after);
-  if (!after.success) return { ok: false, why: "no_record" };
+  if (!after.success) return { why: "no_record" };
   const account = after.data.customer_id;
-  if (member.customer_id !== account) return { ok: false, why: "changed" };
-  const linkedEmail = after.data.customer_email;
-  if (linkedEmail !== undefined && normaliseResultEmail(member.customer_email) !== normaliseResultEmail(linkedEmail)) {
-    return { ok: false, why: "changed" };
-  }
   for (const [k, entry] of entries.entries()) {
     const before = Before.safeParse(entry.before);
-    if (!before.success) return { ok: false, why: "no_record" };
+    if (!before.success) return { why: "no_record" };
     const earlier = entries[k + 1];
     const earlierAfter = earlier?.action === CUSTOMER_LINK_ACTION ? After.safeParse(earlier.after) : null;
     const sameAccountBefore = before.data.customer_id === account && earlierAfter?.success && earlierAfter.data.customer_id === account;
-    if (!sameAccountBefore) return { ok: true, account, snapshot: before.data };
+    if (!sameAccountBefore) return { account, snapshot: before.data, links: entries.slice(0, k + 1) };
   }
-  return { ok: false, why: "no_record" };
+  return { why: "no_record" };
+}
+
+function changedAccount({ account, snapshot, links }: Chain): boolean {
+  if (snapshot.customer_id) return snapshot.customer_id !== account;
+  const written = links.flatMap((entry) => {
+    const after = After.safeParse(entry.after);
+    return after.success && after.data.customer_email != null ? [after.data.customer_email] : [];
+  })[0];
+  return written !== undefined && normaliseResultEmail(snapshot.customer_email) !== normaliseResultEmail(written);
+}
+
+function undoable(member: ResultRow, entries: readonly AuditEntry[]): Undo {
+  const chain = linkChain(entries);
+  if ("why" in chain) return { ok: false, why: chain.why };
+  if (member.customer_id !== chain.account) return { ok: false, why: "changed" };
+  const linkedEmail = After.parse(entries[0]!.after).customer_email;
+  if (linkedEmail !== undefined && normaliseResultEmail(member.customer_email) !== normaliseResultEmail(linkedEmail)) {
+    return { ok: false, why: "changed" };
+  }
+  if (!changedAccount(chain)) return { ok: false, why: "same" };
+  return { ok: true, account: chain.account, snapshot: chain.snapshot, consentGiven: chain.links.some(consentGiven) };
+}
+
+export async function staffLinkedIds(admin: SupabaseClient, ids: readonly string[]): Promise<Set<string>> {
+  const linked = new Set<string>();
+  for (let i = 0; i < ids.length; i += 150) {
+    const history = await linkHistory(admin, ids.slice(i, i + 150));
+    if ("error" in history) throw new Error(history.error);
+    for (const [id, entries] of history) {
+      const chain = linkChain(entries);
+      if (!("why" in chain) && changedAccount(chain)) linked.add(id);
+    }
+  }
+  return linked;
 }
 
 type CustomerRow = { id: string; email: string; first_name: string | null; last_name: string | null; phone: string | null };
@@ -76,11 +123,12 @@ export type UnlinkPreview = {
   target: UnlinkPerson | null;
   order: UnlinkOrder | null;
   resultIds: string[];
+  consentStays: boolean;
 };
 
 type Member = { row: ResultRow; snapshot: Snapshot; restoredCustomerId: string | null };
 
-type Plan = UnlinkPreview & { members: Member[]; pairIds: string[]; targetPhone: string | null };
+type Plan = UnlinkPreview & { members: Member[]; pairIds: string[] };
 
 export type Refusal = { ok: false; status: number; error: string };
 
@@ -127,6 +175,46 @@ async function orderPoints(
   return { points, kept: owed - points, pointsApplied };
 }
 
+const ACCEPTING =
+  "This Result's Order is being made right now: it was accepted and has no Order yet. Once it has its Order (or Finish this Order has run), unlink it.";
+
+const beingAccepted = (row: ResultRow) => row.status === "accepted" && !row.order_id;
+
+const tiedOnAccount = (what: string) => (order: string, account: string) =>
+  `${order} has ${what} on ${account}'s account, which would stay there without its Order, so it can't be unlinked. Ask the owner to move it by hand.`;
+
+const ORDER_REFUSED: Record<string, (order: string, account: string) => string> = {
+  order_moved: (order, account) => `${order} isn't on ${account}'s account any more, so Unlink can't move it. Reload and check the Order.`,
+  other_lines: (order) => `${order} holds more than this Result, and an Order is never split, so it can't be unlinked.`,
+  points_applied: (order, account) => `${account} put Points on ${order}, which isn't paid yet. Cancel the Order, or wait until it's paid, then unlink.`,
+  returns: tiedOnAccount("a return request"),
+  readjustments: tiedOnAccount("a readjustment booking"),
+  reviews: tiedOnAccount("a Shop review"),
+  review_requests: tiedOnAccount("a review request sent"),
+};
+
+async function tiedTo(
+  admin: SupabaseClient,
+  orderId: string,
+  lineIds: readonly string[],
+): Promise<keyof typeof ORDER_REFUSED | null | { error: string }> {
+  const none = { data: [], error: null };
+  const [returns, readjusted, feeFor, reviews, asked] = await Promise.all([
+    admin.from("rma_requests").select("id").eq("order_id", orderId),
+    lineIds.length > 0 ? admin.from("readjustment_bookings").select("id").in("order_item_id", [...lineIds]) : none,
+    admin.from("readjustment_bookings").select("id").eq("fee_order_id", orderId),
+    admin.from("product_reviews").select("id").eq("order_id", orderId),
+    admin.from("customer_review_requests").select("customer_id").eq("order_id", orderId),
+  ]);
+  const error = returns.error ?? readjusted.error ?? feeFor.error ?? reviews.error ?? asked.error;
+  if (error) return { error: error.message };
+  if (returns.data?.length) return "returns";
+  if (readjusted.data?.length || feeFor.data?.length) return "readjustments";
+  if (reviews.data?.length) return "reviews";
+  if (asked.data?.length) return "review_requests";
+  return null;
+}
+
 export async function planUnlink(admin: SupabaseClient, id: string): Promise<({ ok: true } & Plan) | Refusal> {
   const { data: rowData, error: rowErr } = await admin.from("mp_config_responses").select(RESULT_COLUMNS).eq("id", id).maybeSingle();
   if (rowErr) return refuse(500, rowErr.message);
@@ -134,6 +222,7 @@ export async function planUnlink(admin: SupabaseClient, id: string): Promise<({ 
   const pair = await pairOf(admin, rowData as ResultRow);
   if ("error" in pair) return refuse(500, pair.error);
   if (pair.length === 0) return refuse(409, CHANGED);
+  if (pair.some(beingAccepted)) return refuse(409, ACCEPTING);
   const pairIds = pair.map((m) => m.id);
 
   const history = await linkHistory(admin, pairIds);
@@ -146,7 +235,11 @@ export async function planUnlink(admin: SupabaseClient, id: string): Promise<({ 
     return refuse(409, "There's no record of what this Result held before it was linked, so it can't be unlinked.");
   }
   const linked = undos.flatMap(({ row, undo }) => (undo.ok ? [{ row, ...undo }] : []));
-  if (linked.length === 0) return refuse(409, "This Result wasn't linked to a customer by Staff, so there's nothing to unlink.");
+  if (linked.length === 0) {
+    return undos.some(({ undo }) => !undo.ok && undo.why === "same")
+      ? refuse(409, "Its link didn't change whose Result it is, so there's nothing to unlink.")
+      : refuse(409, "This Result wasn't linked to a customer by Staff, so there's nothing to unlink.");
+  }
   const accountIds = [...new Set(linked.map((m) => m.account))];
   if (accountIds.length > 1) return refuse(409, "The builds of this pair are linked to different customers, so they can't be unlinked as one.");
 
@@ -161,15 +254,13 @@ export async function planUnlink(admin: SupabaseClient, id: string): Promise<({ 
   if (!account) return refuse(409, CHANGED);
   const accountName = nameOf(account);
 
-  const targetOf = async (snapshot: Snapshot): Promise<(UnlinkPerson & { phone: string | null }) | null> => {
+  const targetOf = async (snapshot: Snapshot): Promise<UnlinkPerson | null> => {
     const known = snapshot.customer_id ? customers.get(snapshot.customer_id) : undefined;
     const email = normaliseResultEmail(snapshot.customer_email);
-    if (known) return { customerId: known.id, email: email ?? normaliseResultEmail(known.email)!, name: nameOf(known), phone: known.phone };
+    if (known) return { customerId: known.id, email: email ?? normaliseResultEmail(known.email)!, name: nameOf(known) };
     if (!email) return null;
     const found = await findCustomerByEmail(email);
-    return found
-      ? { customerId: found.id, email, name: customerDisplayName(found) ?? found.email, phone: found.phone ?? null }
-      : { customerId: null, email, name: null, phone: null };
+    return found ? { customerId: found.id, email, name: customerDisplayName(found) ?? found.email } : { customerId: null, email, name: null };
   };
   const members: (Member & { target: Awaited<ReturnType<typeof targetOf>> })[] = [];
   for (const m of linked) {
@@ -209,43 +300,54 @@ export async function planUnlink(admin: SupabaseClient, id: string): Promise<({ 
     if (o.customer_id !== account.id) {
       return refuse(409, `${named} isn't on ${accountName}'s account any more, so Unlink can't move it. Reload and check the Order.`);
     }
-    const { data: lines, error: linesErr } = await admin.from("order_items").select("kind, customization_snapshot").eq("order_id", orderId);
+    const { data: lineData, error: linesErr } = await admin
+      .from("order_items")
+      .select("id, kind, customization_snapshot")
+      .eq("order_id", orderId);
     if (linesErr) return refuse(500, linesErr.message);
-    const otherLine = ((lines ?? []) as { kind: string | null; customization_snapshot: unknown }[]).some((l) => {
+    const lines = (lineData ?? []) as { id: string; kind: string | null; customization_snapshot: unknown }[];
+    const memberIds = members.map((m) => m.row.id);
+    const otherLine = lines.some((l) => {
       if ((l.kind ?? "goods") === "service") return false;
       const resultId = (l.customization_snapshot as { result_id?: unknown } | null)?.result_id;
-      return typeof resultId !== "string" || !pairIds.includes(resultId);
+      return typeof resultId !== "string" || !memberIds.includes(resultId);
     });
-    if (otherLine) return refuse(409, `${named} holds more than this Result, and an Order is never split, so it can't be unlinked.`);
+    if (otherLine) return refuse(409, ORDER_REFUSED.other_lines!(named, accountName));
+    const tied = await tiedTo(admin, orderId, lines.map((l) => l.id));
+    if (tied !== null && typeof tied === "object") return refuse(500, tied.error);
+    if (tied) return refuse(409, ORDER_REFUSED[tied]!(named, accountName));
     const points = await orderPoints(admin, orderId, account.id);
     if ("error" in points) return refuse(500, points.error);
     const paid = o.paid_at != null;
-    if (!paid && points.pointsApplied) {
-      return refuse(409, `${accountName} put Points on ${named}, which isn't paid yet. Cancel the Order, or wait until it's paid, then unlink.`);
-    }
+    if (!paid && points.pointsApplied) return refuse(409, ORDER_REFUSED.points_applied!(named, accountName));
     order = { id: o.id, orderNumber: o.order_number, paid, points: points.points, pointsKept: points.kept };
   }
+  if (!order && members.some((m) => !m.target) && !pair.every(inDropped)) {
+    return refuse(
+      409,
+      `This Result had no email before it was linked, and only a Result still in Dropped can go back to no one. It's past Dropped now, so it stays with ${accountName}.`,
+    );
+  }
 
-  const target = anchor.target;
   return {
     ok: true,
     account: { id: account.id, email: account.email, name: customerDisplayName(account) },
-    target: target ? { customerId: target.customerId, email: target.email, name: target.name } : null,
-    targetPhone: anchor.snapshot.customer_phone ?? target?.phone ?? null,
+    target: anchor.target,
     order,
     resultIds: members.map((m) => m.row.id),
+    consentStays: linked.some((m) => m.consentGiven),
     members,
     pairIds,
   };
 }
 
 export function preview(plan: Plan): UnlinkPreview {
-  return { account: plan.account, target: plan.target, order: plan.order, resultIds: plan.resultIds };
+  return { account: plan.account, target: plan.target, order: plan.order, resultIds: plan.resultIds, consentStays: plan.consentStays };
 }
 
 function restoredData(data: unknown, snapshot: Snapshot): Record<string, unknown> {
   const stored = storedAnswers(data);
-  for (const key of PILLOW_FOR_KEYS) {
+  for (const key of [...PILLOW_FOR_KEYS, ...LINK_MARKS]) {
     if (snapshot[key] == null) delete stored[key];
     else stored[key] = snapshot[key];
   }
@@ -261,13 +363,7 @@ function restorePatch(member: Member): Record<string, unknown> {
   };
 }
 
-type OrderMove = { status: string; points_taken?: number; points_short?: number; entries?: unknown[] };
-
-const ORDER_REFUSED: Record<string, (order: string, account: string) => string> = {
-  order_moved: (order, account) => `${order} isn't on ${account}'s account any more, so Unlink can't move it. Reload and check the Order.`,
-  other_lines: (order) => `${order} holds more than this Result, and an Order is never split, so it can't be unlinked.`,
-  points_applied: (order, account) => `${account} put Points on ${order}, which isn't paid yet. Cancel the Order, or wait until it's paid, then unlink.`,
-};
+type Moved = { status: string; points_taken?: number; points_short?: number; entries?: unknown[] };
 
 export type UnlinkedResult = { id: string; customerId: string | null; email: string | null };
 
@@ -283,9 +379,37 @@ export type UnlinkOutcome = {
         marketingEmail: MarketingEmailState | null;
         orderNumber: string | null;
         pointsTaken: number;
+        notice: string | null;
       }
-    | { error: string; results?: UnlinkedResult[] };
+    | { error: string };
 };
+
+const NOT_ANSWERED =
+  "The database didn't answer, so it isn't known whether Unlink went through. Reload the Result and check it before trying again.";
+
+async function wentThrough(admin: SupabaseClient, plan: Plan, targetId: string | null): Promise<Moved | false | null> {
+  if (plan.order) {
+    const [orderRes, ledgerRes] = await Promise.all([
+      admin.from("orders").select("customer_id").eq("id", plan.order.id).maybeSingle(),
+      admin.from("points_ledger").select("customer_id, kind, points, refund_id").eq("order_id", plan.order.id),
+    ]);
+    if (orderRes.error || !orderRes.data) return null;
+    if ((orderRes.data as { customer_id: string | null }).customer_id !== targetId) return false;
+    const taken = ledgerRes.error
+      ? plan.order.points
+      : -((ledgerRes.data ?? []) as LedgerRow[])
+          .filter((e) => e.customer_id === plan.account.id && e.kind === "clawback" && e.refund_id?.startsWith("unlink:"))
+          .reduce((sum, e) => sum + Number(e.points), 0);
+    return { status: "unlinked", points_taken: taken };
+  }
+  const anchor = plan.members[0]!;
+  const { data, error } = await admin.from("mp_config_responses").select("customer_id, customer_email").eq("id", anchor.row.id).maybeSingle();
+  if (error || !data) return null;
+  const now = data as { customer_id: string | null; customer_email: string | null };
+  return now.customer_id === anchor.restoredCustomerId && now.customer_email === anchor.snapshot.customer_email
+    ? { status: "unlinked", points_taken: 0 }
+    : false;
+}
 
 export async function unlinkResult(admin: SupabaseClient, ctx: AdminContext, id: string): Promise<UnlinkOutcome> {
   const planned = await planUnlink(admin, id);
@@ -309,105 +433,84 @@ export async function unlinkResult(admin: SupabaseClient, ctx: AdminContext, id:
     }
   }
 
-  const results = (done: readonly Written[]): UnlinkedResult[] =>
-    done.map(({ before, patch }) => ({
-      id: before.id,
-      customerId: (patch.customer_id as string | null) ?? null,
-      email: (patch.customer_email as string | null) ?? null,
-    }));
-
-  const audit = async (done: readonly Written[], move: OrderMove | null) => {
-    for (const { before, patch } of done) {
-      const { data, ...contact } = patch;
-      await recordAdminAction({
-        actor: ctx,
-        action: CUSTOMER_UNLINK_ACTION,
-        entityType: "result",
-        entityId: before.id,
-        before: {
-          customer_id: before.customer_id,
-          customer_email: before.customer_email,
-          customer_phone: before.customer_phone,
-          ...pillowForFacts(before.data),
-        },
-        after: {
-          ...contact,
-          ...pillowForFacts(data),
-          account: plan.account.id,
-          customer: targetId,
-          created,
-          dropped: !plan.target,
-          pair: plan.pairIds,
-          order: plan.order
-            ? {
-                id: plan.order.id,
-                order_number: plan.order.orderNumber,
-                paid: plan.order.paid,
-                moved: move?.status === "moved",
-                from: plan.account.id,
-                to: targetId,
-                email: plan.target?.email ?? null,
-              }
-            : null,
-          points: move?.status === "moved"
-            ? { taken: move.points_taken ?? 0, short: move.points_short ?? 0, entries: move.entries ?? [] }
-            : null,
-        },
-      });
-    }
-  };
-
-  const written: Written[] = [];
-  for (const member of plan.members) {
-    const before = { ...member.row };
-    const patch = restorePatch(member);
-    const outcome = await writeGuarded(admin, member.row, patch);
-    if (!outcome.ok) {
-      const status = outcome.error ? 500 : 409;
-      const stayed = await putBack(admin, written);
-      if (stayed.length === 0) return { status, body: { error: outcome.error ?? CHANGED } };
-      await audit(stayed, null);
-      const kept = stayed.map(({ before }) => productLabel(before)).join(" and ");
-      const missed = productLabel(member.row);
-      const error = orderName
-        ? `The ${kept} was unlinked, but the ${missed} wasn't, so ${orderName} stayed with ${accountName} with its Points. Tell the owner: ${orderName} still needs to move to ${plan.target?.email}.`
-        : `The ${kept} was unlinked, but the ${missed} wasn't. Reload, then unlink the ${missed} again.`;
-      return { status, body: { error, results: results(stayed) } };
-    }
-    written.push({ before, patch, updatedAt: outcome.updatedAt });
+  const writes = plan.members.map((member) => ({
+    id: member.row.id,
+    was: { status: member.row.status, customer_email: member.row.customer_email, updated_at: member.row.updated_at },
+    set: restorePatch(member),
+    seen: {
+      customer_id: member.row.customer_id,
+      customer_email: member.row.customer_email,
+      customer_phone: member.row.customer_phone,
+      ...pillowForFacts(member.row.data),
+      ...linkMarksOf(member.row.data),
+    },
+  }));
+  const { data, error } = await admin.rpc("unlink_result", {
+    p_results: writes.map(({ id, was, set }) => ({ id, was, set })),
+    p_account: plan.account.id,
+    p_order_id: plan.order?.id ?? null,
+    p_to: plan.order ? targetId : null,
+    p_email: plan.order ? (plan.target?.email ?? null) : null,
+    p_staff: ctx.email,
+  });
+  const notices: string[] = [];
+  let moved = (data ?? null) as Moved | null;
+  if (error) {
+    const went = await wentThrough(admin, plan, targetId);
+    if (went === null) return { status: 500, body: { error: NOT_ANSWERED } };
+    if (!went) return { status: 500, body: { error: `Unlink didn't go through, and nothing changed: ${error.message}. Try again.` } };
+    moved = went;
+    notices.push(
+      orderName
+        ? `The database didn't confirm it, but it went through: ${orderName} is on ${plan.target?.email}'s account.`
+        : "The database didn't confirm it, but it went through.",
+    );
+  }
+  if (moved?.status !== "unlinked") {
+    const why = moved?.status === "changed" ? CHANGED : moved?.status === "accepting" ? ACCEPTING : ORDER_REFUSED[moved?.status ?? ""]?.(orderName ?? "Its Order", accountName);
+    return why ? { status: 409, body: { error: why } } : { status: 500, body: { error: "Unlink couldn't tell what happened. Reload the Result and check it." } };
   }
 
-  let move: OrderMove | null = null;
-  if (plan.order && plan.target && targetId) {
-    const { data, error } = await admin.rpc("unlink_result_order", {
-      p_order_id: plan.order.id,
-      p_from: plan.account.id,
-      p_to: targetId,
-      p_email: plan.target.email,
-      p_phone: plan.targetPhone,
-      p_result_ids: plan.pairIds,
-      p_staff: ctx.email,
+  let audited = true;
+  for (const { id: entityId, set, seen } of writes) {
+    const { data: answers, ...contact } = set;
+    const recorded = await adminActionRecorded({
+      actor: ctx,
+      action: CUSTOMER_UNLINK_ACTION,
+      entityType: "result",
+      entityId,
+      before: seen,
+      after: {
+        ...contact,
+        ...pillowForFacts(answers),
+        account: plan.account.id,
+        customer: targetId,
+        created,
+        dropped: !plan.target,
+        pair: plan.pairIds,
+        consent_kept: plan.consentStays,
+        order: plan.order
+          ? {
+              id: plan.order.id,
+              order_number: plan.order.orderNumber,
+              paid: plan.order.paid,
+              moved: true,
+              from: plan.account.id,
+              to: targetId,
+              email: plan.target?.email ?? null,
+            }
+          : null,
+        points: plan.order
+          ? { taken: moved.points_taken ?? 0, short: moved.points_short ?? 0, entries: moved.entries ?? [] }
+          : null,
+      },
     });
-    move = error ? null : ((data ?? null) as OrderMove | null);
-    if (move?.status !== "moved") {
-      const why = error?.message ?? ORDER_REFUSED[move?.status ?? ""]?.(orderName!, accountName) ?? `${orderName} couldn't move.`;
-      const status = error || !move ? 500 : 409;
-      const stayed = await putBack(admin, written);
-      if (stayed.length === 0) return { status, body: { error: why } };
-      await audit(stayed, move);
-      const kept = stayed.map(({ before }) => productLabel(before)).join(" and ");
-      return {
-        status,
-        body: {
-          error: `The ${kept} was unlinked, but ${orderName} didn't move and no Points were taken back. ${why} Tell the owner: ${orderName} still needs to move to ${plan.target.email}.`,
-          results: results(stayed),
-        },
-      };
-    }
+    audited &&= recorded;
   }
-
-  await audit(written, move);
-  if (move) {
+  if (!audited) {
+    notices.push("Its Audit Log entry couldn't be written, so there's no record of who unlinked it. Tell the owner.");
+  }
+  if (plan.order) {
     for (const customerId of [plan.account.id, targetId]) {
       if (customerId) await updateCustomerStats(customerId).catch(() => undefined);
     }
@@ -417,13 +520,18 @@ export async function unlinkResult(admin: SupabaseClient, ctx: AdminContext, id:
     status: 200,
     body: {
       ok: true,
-      results: results(written),
+      results: writes.map(({ id: resultId, set }) => ({
+        id: resultId,
+        customerId: (set.customer_id as string | null) ?? null,
+        email: (set.customer_email as string | null) ?? null,
+      })),
       customerId: targetId,
       email: plan.target?.email ?? null,
       created,
       marketingEmail,
-      orderNumber: move ? (plan.order?.orderNumber ?? null) : null,
-      pointsTaken: move?.points_taken ?? 0,
+      orderNumber: plan.order?.orderNumber ?? null,
+      pointsTaken: moved.points_taken ?? 0,
+      notice: notices.length > 0 ? notices.join(" ") : null,
     },
   };
 }

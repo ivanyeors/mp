@@ -99,6 +99,7 @@ import { droppedCustomersHref, droppedMarketing, type DroppedMarketing } from "@
 import { resultAwaitsPayment } from "@/components/results/awaiting-payment-note";
 import { LinkCustomerDialog, type LinkedResult } from "./link-customer-dialog";
 import { UnlinkCustomerDialog, type UnlinkedResults } from "./unlink-customer-dialog";
+import { normaliseResultEmail } from "@/lib/results/owner";
 
 type YesNoEmpty = "yes" | "no" | "";
 
@@ -805,7 +806,11 @@ export default function ResultsPage({
           ...r,
           customer_id: linked.customerId,
           customer_email: linked.email,
-          staff_linked: true,
+          staff_linked:
+            r.staff_linked === true ||
+            (r.customer_id
+              ? r.customer_id !== linked.customerId
+              : normaliseResultEmail(r.customer_email) !== normaliseResultEmail(linked.email)),
           dropped_marketing: droppedMarketing({
             email: linked.email,
             customerId: linked.customerId,

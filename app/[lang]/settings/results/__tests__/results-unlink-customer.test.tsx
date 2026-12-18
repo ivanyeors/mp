@@ -90,6 +90,7 @@ const unpaidPreview = (n: number) => ({
   target: { customerId: GUEST_ID, email: "guest@example.com", name: "Gwen" },
   order: null,
   resultIds: [id(n)],
+  consentStays: false,
 });
 const paidPreview = (n: number) => ({
   ...unpaidPreview(n),
@@ -118,6 +119,7 @@ beforeEach(() => {
       marketingEmail: "subscribed",
       orderNumber: null,
       pointsTaken: 0,
+      notice: null,
     },
   };
   for (const fn of Object.values(h.toast)) fn.mockReset();
@@ -217,6 +219,42 @@ describe("Unlink customer… on the Results row menu", () => {
     await click(inDialog("Unlink customer")!);
     await settle();
     expect(h.toast.success).toHaveBeenCalledWith("Unlinked. Order 1043 moved, and 310 Points came off Jorge Lim's account.");
+  });
+
+  it("says the marketing email consent the link gave stays, only when the link gave it", async () => {
+    previewAnswer = { status: 200, body: { ...unpaidPreview(7), consentStays: true } };
+    await mount([row(7)]);
+    await click(unlinkItems()[0]!);
+    await settle();
+    expect(dialog()!.textContent).toContain(
+      "The marketing email consent ticked for Jorge Lim when it was linked stays on their account: Unlink doesn't change it.",
+    );
+    await click(inDialog("Cancel")!);
+    previewAnswer = { status: 200, body: unpaidPreview(7) };
+    await click(unlinkItems()[0]!);
+    await settle();
+    expect(dialog()!.textContent).not.toContain("marketing email consent");
+  });
+
+  it("it went through with something Staff must know: a warning says what, not a plain success", async () => {
+    unlinkAnswer = {
+      status: 200,
+      body: {
+        ...(unlinkAnswer.body as object),
+        results: [{ id: id(8), customerId: null, email: "guest@example.com" }],
+        notice: "Its Audit Log entry couldn't be written, so there's no record of who unlinked it. Tell the owner.",
+      },
+    };
+    await mount([row(8)]);
+    await click(unlinkItems()[0]!);
+    await settle();
+    await click(inDialog("Unlink customer")!);
+    await settle();
+    expect(h.toast.warning).toHaveBeenCalledWith(
+      "Unlinked. Its Audit Log entry couldn't be written, so there's no record of who unlinked it. Tell the owner.",
+    );
+    expect(h.toast.success).not.toHaveBeenCalled();
+    expect(table()).toContain("guest@example.com");
   });
 
   it("a refusal shows instead of the button, and nothing is sent", async () => {

@@ -96,12 +96,11 @@ export function UnlinkCustomerDialog({
         email: typeof json?.email === "string" ? json.email : null,
         marketingEmail: isMarketingEmailState(json?.marketingEmail) ? json.marketingEmail : null,
       };
-      const message = typeof json?.error === "string" ? json.error : "Couldn't unlink the customer.";
-      if (!res.ok && results.length === 0) {
-        setError(message);
+      if (!res.ok) {
+        setError(typeof json?.error === "string" ? json.error : "Couldn't unlink the customer.");
         return;
       }
-      if (!res.ok) toast.error(message);
+      if (typeof json?.notice === "string") toast.warning(`Unlinked. ${json.notice}`);
       else if (typeof json?.orderNumber === "string") {
         toast.success(`Unlinked. Order ${json.orderNumber} moved, and ${points(Number(json.pointsTaken) || 0)} came off ${who}'s account.`);
       } else toast.success("Unlinked: the Result is as it was before the link.");
@@ -149,6 +148,12 @@ export function UnlinkCustomerDialog({
               )}
             </p>
             <OrderLine preview={preview} who={who} />
+            {preview.consentStays ? (
+              <p>
+                The marketing email consent ticked for {who} when it was linked stays on their account: Unlink doesn&apos;t
+                change it.
+              </p>
+            ) : null}
             <p className="text-xs text-muted-foreground">
               Its <em>Who is this for?</em> answer goes back too. A name added to {who}&apos;s account stays there.
             </p>

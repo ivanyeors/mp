@@ -204,6 +204,8 @@ const linkItems = () =>
   [...host.querySelectorAll("[data-row-menu] [data-menu-item]")].filter(
     (b) => b.textContent?.trim() === "Link customer…",
   ) as HTMLButtonElement[];
+const unlinkItems = () =>
+  [...host.querySelectorAll("[data-row-menu] [data-menu-item]")].filter((b) => b.textContent?.trim() === "Unlink customer…");
 const dialog = () => host.querySelector("[data-dialog]") as HTMLElement | null;
 const inDialog = (text: string) =>
   [...(dialog()?.querySelectorAll("button") ?? [])].find((b) => b.textContent?.trim() === text) as HTMLButtonElement | undefined;
@@ -286,6 +288,32 @@ describe("Link customer… on the Results row menu", () => {
     expect(table()).not.toContain("No email");
     expect(h.toast.success).toHaveBeenCalledWith("Linked to Jorge Lim.");
     expect(calls.some((c) => c.url.includes("/api/results/queue-counts") || c.url.startsWith("/api/mp-config/responses"))).toBe(false);
+  });
+
+  it.each([
+    ["by its own customer_id", { customer_id: JORGE_ID, customer_email: "jorge@example.com" }],
+    ["by its email", { customer_email: "jorge@example.com" }],
+    ["by its email written another way", { customer_email: "Jorge@Example.com" }],
+  ])("a Draft already that customer's %s, linked to them again, offers no Unlink customer…", async (_, owner) => {
+    await mount([row(10, { data: { name: "Jorge" }, ...owner })]);
+    await openLink();
+    await pickJorge();
+    await confirmLink();
+    expect(resultPosts()).toHaveLength(1);
+    expect(dialog()).toBeNull();
+    expect(linkItems().length).toBeGreaterThan(0);
+    expect(unlinkItems()).toHaveLength(0);
+  });
+
+  it("a guest's Draft linked to someone else offers Unlink customer…", async () => {
+    await mount([guestDraft(11)]);
+    expect(unlinkItems()).toHaveLength(0);
+    await openLink();
+    await pickJorge();
+    await confirmLink();
+    expect(dialog()).toBeNull();
+    expect(unlinkItems().length).toBeGreaterThan(0);
+    expect(unlinkItems()).toHaveLength(linkItems().length);
   });
 
   it("unticking the box sends no consent", async () => {

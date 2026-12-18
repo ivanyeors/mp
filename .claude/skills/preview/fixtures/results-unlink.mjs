@@ -7,7 +7,8 @@
 //    took her payment, so its Order MP-20612 is on his account with 290
 //    Pending points, and he named the pillow (10).
 //    Unlink sends it and its Order back to Wei Ling, and 300 Points come off
-//    Marcus's account.
+//    Marcus's account. Staff ticked the marketing box when linking it, which
+//    subscribed Marcus: the confirm says that consent stays.
 //    /settings/results/00000000-0000-4000-8a02-000000000101
 //  - Siti Rahman's (Dropped, the newest): no email before the link, so Unlink
 //    sends it back to Dropped, linked to no one.
@@ -28,14 +29,14 @@ const LINE = id(301);
 export default function resultsUnlink({ scenario, now }) {
   const at = (hoursAgo) => new Date(now.getTime() - hoursAgo * 3_600_000).toISOString();
   const days = (n) => at(24 * n);
-  const link = (n, resultId, hoursAgo, before) => ({
+  const link = (n, resultId, hoursAgo, before, after = {}) => ({
     id: id(400 + n),
     actor_email: "owner@preview.local",
     action: "result.customer_link",
     entity_type: "result",
     entity_id: resultId,
     before: { pillowFor: null, sleeperId: null, pillowForBy: null, ...before },
-    after: { customer_id: MARCUS, customer_email: "marcus.lee@example.com", created: false, marketing_box: false },
+    after: { customer_id: MARCUS, customer_email: "marcus.lee@example.com", created: false, marketing_box: false, ...after },
     created_at: at(hoursAgo),
   });
 
@@ -111,7 +112,13 @@ export default function resultsUnlink({ scenario, now }) {
         },
       ],
       admin_audit_log: [
-        link(1, PAID, 2.5, { customer_id: WEI_LING, customer_email: "weiling.tan@example.com", customer_phone: null }),
+        link(
+          1,
+          PAID,
+          2.5,
+          { customer_id: WEI_LING, customer_email: "weiling.tan@example.com", customer_phone: null, account_marketing_email: "not_subscribed" },
+          { marketing_box: true, account_marketing_email: "subscribed" },
+        ),
         link(2, DROPPED, 0.2, { customer_id: null, customer_email: null, customer_phone: null }),
       ],
       orders: [

@@ -16,7 +16,7 @@ import {
   type LinkReminderRow,
   type ResultReminderRow,
 } from "@/lib/payment-reminders/targets";
-import { staffLinkedIds } from "@/lib/results/customer-link-rows";
+import { staffLinkedIds } from "@/lib/results/customer-unlink";
 import { isCompanion } from "@/lib/results/paired-build";
 import { rowDropReason, type DropRowFacts } from "@/lib/results/drop-reason";
 import { droppedMarketing, type DroppedMarketing } from "@/lib/results/dropped-marketing";

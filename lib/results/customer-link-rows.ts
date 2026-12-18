@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { PILLOW_FOR_KEYS } from "@/lib/customer-pillow/pillow-for";
+import { rowDropReason } from "@/lib/results/drop-reason";
 
 export type ResultRow = {
   id: string;
@@ -28,6 +29,10 @@ export const CUSTOMER_LINK_ACTION = "result.customer_link";
 export const CUSTOMER_UNLINK_ACTION = "result.customer_unlink";
 
 export const CHANGED = "This Result changed while you were editing it. Reload and try again.";
+
+export function inDropped(row: ResultRow): boolean {
+  return !row.order_id && rowDropReason({ ...row, order: null }) !== null;
+}
 
 export function storedAnswers(data: unknown): Record<string, unknown> {
   return data && typeof data === "object" && !Array.isArray(data) ? { ...(data as Record<string, unknown>) } : {};
@@ -91,14 +96,4 @@ export async function linkHistory(admin: SupabaseClient, ids: readonly string[])
   const byId = new Map<string, AuditEntry[]>();
   for (const entry of (data ?? []) as AuditEntry[]) byId.set(entry.entity_id, [...(byId.get(entry.entity_id) ?? []), entry]);
   return byId;
-}
-
-export async function staffLinkedIds(admin: SupabaseClient, ids: readonly string[]): Promise<Set<string>> {
-  const linked = new Set<string>();
-  for (let i = 0; i < ids.length; i += 150) {
-    const history = await linkHistory(admin, ids.slice(i, i + 150));
-    if ("error" in history) throw new Error(history.error);
-    for (const [id, entries] of history) if (entries[0]?.action === CUSTOMER_LINK_ACTION) linked.add(id);
-  }
-  return linked;
 }

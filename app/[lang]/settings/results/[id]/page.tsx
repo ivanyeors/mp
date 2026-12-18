@@ -11,7 +11,7 @@ import {
 import { loadResultFillingMix } from "@/lib/results/admin/filling-mix";
 import { loadMpConfigResponseDetail } from "@/lib/results/admin/response-detail";
 import { loadResultCustomerSummary } from "@/lib/results/admin/result-customer";
-import { staffLinkedIds } from "@/lib/results/customer-link-rows";
+import { staffLinkedIds } from "@/lib/results/customer-unlink";
 import { loadResultSizingPhotos } from "@/lib/results/admin/sizing-photos";
 import { listStaffProfiles, withoutLoginEmails } from "@/lib/staff/admin";
 import ResultDetailPage, { type ResultDetailInitialData } from "./result-detail-client";

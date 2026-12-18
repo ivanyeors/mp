@@ -251,7 +251,7 @@ export async function createOrderFromResult(
   );
   if (!life.ok) return undo(500, life.error);
   for (const m of members) {
-    const { data: claimed, error: claimErr } = await admin
+    let claim = admin
       .from("mp_config_responses")
       .update({
         status: life.status,
@@ -266,8 +266,10 @@ export async function createOrderFromResult(
       .eq("status", "held")
       .is("payment_intent_id", null)
       .is("authorized_amount", null)
-      .is("order_id", null)
-      .select("id");
+      .is("order_id", null);
+    claim = m.row.customer_id == null ? claim.is("customer_id", null) : claim.eq("customer_id", m.row.customer_id);
+    claim = m.row.customer_email == null ? claim.is("customer_email", null) : claim.eq("customer_email", m.row.customer_email);
+    const { data: claimed, error: claimErr } = await claim.select("id");
     if (claimErr) return undo(500, claimErr.message);
     if (!claimed?.length) return undo(409, "This customisation changed while its order was being made. Reload and try again.");
   }

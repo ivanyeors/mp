@@ -341,10 +341,19 @@ export async function createResultOrder(
   admin: SupabaseClient,
   input: CreateResultOrderInput,
 ): Promise<CreateResultOrderOutcome> {
-  const { totals, settlement, finishedBy } = input;
+  const { settlement, finishedBy } = input;
+  const id = input.totals.members[0].row.id;
+  const { data: owner, error: ownerErr } = await admin
+    .from("mp_config_responses")
+    .select("customer_id, customer_email")
+    .eq("id", id)
+    .maybeSingle();
+  if (ownerErr || !owner) {
+    return { ok: false, reason: "order_insert", error: ownerErr?.message ?? "This Result could not be read.", rolledBack: true };
+  }
+  const row = { ...input.totals.members[0].row, ...(owner as Pick<ResultOrderRow, "customer_id" | "customer_email">) };
+  const totals: ResultOrderTotals = { ...input.totals, members: [{ ...input.totals.members[0], row }, ...input.totals.members.slice(1)] };
   const { members, couponHolder } = totals;
-  const row = members[0].row;
-  const id = row.id;
 
   const chargedAt = await chargeTimes(settlement);
   const now = new Date().toISOString();

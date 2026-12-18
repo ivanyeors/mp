@@ -1,12 +1,15 @@
 #!/usr/bin/env bash
 # Unlink a Result linked by mistake (ADR 0051 (k);
-# .claude/PRD-customer-account-view/issues/02-unlink-result.md): its Order moves
-# to the earlier email's Customer, and the account loses exactly the Points that
-# Order earned it, released or still pending, with the named units; spent points
-# stay spent and nothing goes to the new Customer. Applies every migration to a
-# throwaway local Postgres holding Supabase's stand-ins
-# (supabase/tests/supabase-stand-in.sql), the unlink migration twice (it must be
-# idempotent), then supabase/tests/result-unlink/assert-unlink-order.sql.
+# .claude/PRD-customer-account-view/issues/02-unlink-result.md): in one
+# transaction the Result goes back as it was, its Order moves to the earlier
+# email's Customer (phone and address kept), and the account loses exactly the
+# Points that Order earned it, released or still pending, with the named units;
+# spent points stay spent and nothing goes to the new Customer. Refused while the
+# Result's Order is being made, when it changed since Staff saw it, and for an
+# Order a return, readjustment, review or review request ties to the account.
+# Applies every migration to a throwaway local Postgres holding Supabase's
+# stand-ins (supabase/tests/supabase-stand-in.sql), the unlink migration twice
+# (it must be idempotent), then supabase/tests/result-unlink/assert-unlink-order.sql.
 #
 #   ./scripts/check-result-unlink-sql.sh
 #   TARGET=/path/to/variant.sql ./scripts/check-result-unlink-sql.sh

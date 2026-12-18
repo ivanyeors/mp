@@ -1,14 +1,18 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { AftercareFakeDb, RpcHandler } from "@/lib/aftercare/__tests__/fake-db";
+import type { AftercareFakeDb } from "@/lib/aftercare/__tests__/fake-db";
+import { CHANGED } from "@/lib/results/customer-link-rows";
 import { rowDropReason } from "@/lib/results/drop-reason";
 
 type Row = Record<string, unknown>;
 
 const h = vi.hoisted(() => ({
   db: {} as Record<string, Record<string, unknown>[]>,
-  failingUpdates: new Set<number>(),
-  updates: 0,
   rpcDown: false,
+  replyLost: false,
+  readsDown: false,
+  auditDown: false,
+  beforeRpc: null as null | (() => void),
+  afterRpc: null as null | (() => void),
   ctx: null as null | { userId: string; email: string; permissions: Set<string> },
   clock: 0,
   stats: [] as string[],
@@ -16,72 +20,29 @@ const h = vi.hoisted(() => ({
 
 const sum = (rows: Row[]) => rows.reduce((t, r) => t + Number(r.points), 0);
 
-const unlinkOrder: RpcHandler = (args, db) => {
-  if (h.rpcDown) return { data: null, error: { message: "database down" } };
-  const order = (db.orders ?? []).find((o) => o.id === args.p_order_id);
-  if (!order || order.customer_id !== args.p_from) return { data: { status: "order_moved" }, error: null };
-  const ids = args.p_result_ids as string[];
-  const lines = (db.order_items ?? []).filter((i) => i.order_id === order.id);
-  const other = lines.some(
-    (l) => (l.kind ?? "goods") !== "service" && !ids.includes(String((l.customization_snapshot as Row | null)?.result_id)),
-  );
-  if (other) return { data: { status: "other_lines" }, error: null };
-  const ledger = (db.points_ledger ??= []);
-  const from = args.p_from as string;
-  let available = Math.max(sum(ledger.filter((e) => e.customer_id === from)), 0);
-  const candidates = (db.points_order_candidates ??= []);
-  if (!ledger.some((e) => e.order_id === order.id && e.kind === "earn")) {
-    const pending = sum(candidates.filter((c) => c.order_id === order.id && c.customer_id === from));
-    if (pending > 0) {
-      ledger.push({ id: `earn-${String(order.id)}`, customer_id: from, kind: "earn", points: pending, order_id: order.id });
-      available += pending;
-    }
-    db.points_order_candidates = candidates.filter((c) => c.order_id !== order.id);
-  }
-  const taken = new Set(ledger.filter((e) => String(e.refund_id ?? "").startsWith("unlink:")).map((e) => String(e.refund_id).slice(7)));
-  const refunded = sum(ledger.filter((e) => e.order_id === order.id && e.customer_id === from && e.kind === "clawback" && !String(e.refund_id ?? "").startsWith("unlink:")));
-  let total = 0;
-  for (const e of ledger.filter((x) => x.order_id === order.id && x.customer_id === from && ["earn", "pillow_named"].includes(String(x.kind)) && !taken.has(String(x.id)))) {
-    const owed = Math.max(Number(e.points) + (e.kind === "earn" ? refunded : 0), 0);
-    const take = Math.min(owed, available);
-    if (take > 0) ledger.push({ id: `claw-${String(e.id)}`, customer_id: from, kind: "clawback", points: -take, order_id: order.id, refund_id: `unlink:${String(e.id)}` });
-    available -= take;
-    total += take;
-  }
-  for (const c of db.points_order_candidates ?? []) if (c.order_id === order.id) c.customer_id = args.p_to;
-  Object.assign(order, { customer_id: args.p_to, email: String(args.p_email).trim().toLowerCase(), phone: args.p_phone ?? null });
-  return { data: { status: "moved", points_taken: total, points_short: 0, entries: [] }, error: null };
-};
-
 vi.mock("@/lib/supabase/server", async () => {
   const { fakeAftercareDb: fake } = await import("@/lib/aftercare/__tests__/fake-db");
   const { setMarketingEmailRpc: rpc } = await import("@/lib/marketing-consent/__tests__/fake-consent");
+  const { unlinkResultRpc } = await import("@/lib/results/__tests__/unlink-result.fake");
+  const down = { data: null, error: { message: "database down" } };
   const failing: unknown = new Proxy(
     {},
-    {
-      get: (_, key) =>
-        key === "then"
-          ? (resolve: (v: unknown) => unknown) => resolve({ data: null, error: { message: "database down" } })
-          : () => failing,
-    },
+    { get: (_, key) => (key === "then" ? (resolve: (v: unknown) => unknown) => resolve(down) : () => failing) },
   );
   return {
     supabaseAdmin: () => {
-      const client = fake(h.db as AftercareFakeDb, { set_marketing_email: rpc, unlink_result_order: (a, d) => unlinkOrder(a, d) });
-      const from = client.from.bind(client);
-      return {
-        ...client,
-        from: (table: string) => {
-          const q = from(table);
-          if (table !== "mp_config_responses") return q;
-          const update = q.update;
-          q.update = (patch: Record<string, unknown>) => {
-            h.updates += 1;
-            return h.failingUpdates.has(h.updates) ? (failing as typeof q) : update(patch);
-          };
-          return q;
+      const client = fake(h.db as AftercareFakeDb, {
+        set_marketing_email: rpc,
+        unlink_result: (args, db) => {
+          h.beforeRpc?.();
+          if (h.rpcDown) return down;
+          const out = unlinkResultRpc(args, db);
+          h.afterRpc?.();
+          return h.replyLost ? { data: null, error: { message: "connection reset" } } : out;
         },
-      };
+      });
+      const from = client.from.bind(client);
+      return { ...client, from: (table: string) => (h.readsDown ? (failing as ReturnType<typeof from>) : from(table)) };
     },
   };
 });
@@ -95,8 +56,10 @@ vi.mock("@/lib/auth/admin", async () => {
     },
   };
 });
-vi.mock("@/lib/auth/audit", () => ({
-  recordAdminAction: async (input: { action: string; entityType: string; entityId: string; before: unknown; after: unknown }) => {
+vi.mock("@/lib/auth/audit", () => {
+  type Input = { action: string; entityType: string; entityId: string; before: unknown; after: unknown };
+  const recorded = async (input: Input) => {
+    if (h.auditDown) return false;
     h.clock += 1;
     (h.db.admin_audit_log ??= []).push({
       id: `audit-${h.clock}`,
@@ -107,8 +70,10 @@ vi.mock("@/lib/auth/audit", () => ({
       after: input.after ?? null,
       created_at: new Date(Date.UTC(2026, 11, 18) + h.clock * 1000).toISOString(),
     });
-  },
-}));
+    return true;
+  };
+  return { adminActionRecorded: recorded, recordAdminAction: async (input: Input) => void (await recorded(input)) };
+});
 vi.mock("@/lib/ecommerce/customers", () => ({
   findCustomerByEmail: async (email: string) => h.db.customers!.find((c) => c.email === email.toLowerCase().trim()) ?? null,
   findOrCreateCustomer: async (email: string, extra: Record<string, unknown>) => {
@@ -123,6 +88,8 @@ vi.mock("@/lib/ecommerce/customers", () => ({
 
 const { POST: link } = await import("@/app/api/results/[id]/customer/route");
 const { GET: preview, POST: unlink } = await import("@/app/api/results/[id]/customer/unlink/route");
+const { staffLinkedIds } = await import("@/lib/results/customer-unlink");
+const { supabaseAdmin } = await import("@/lib/supabase/server");
 
 const RID = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const JORGE = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
@@ -171,7 +138,15 @@ function draft(row: Row = {}, id = RID): Row {
 function pay(ids: string[], points: { earned?: number; pending?: number; named?: number }) {
   for (const id of ids) Object.assign(rowOf(id), { status: "captured", order_id: ORDER, updated_at: "2026-12-12T00:00:00.000Z" });
   h.db.orders = [
-    { id: ORDER, order_number: "1043", customer_id: JORGE, email: "jorge@x.test", phone: null, paid_at: "2026-12-12T00:00:00.000Z" },
+    {
+      id: ORDER,
+      order_number: "1043",
+      customer_id: JORGE,
+      email: "jorge@x.test",
+      phone: "+6591234567",
+      shipping_address: { recipient: "Ada", line1: "1 Ada Road" },
+      paid_at: "2026-12-12T00:00:00.000Z",
+    },
   ];
   h.db.order_items = [
     ...ids.map((id, n) => ({ id: `line-${n}`, order_id: ORDER, kind: "goods", customization_snapshot: { result_id: id } })),
@@ -183,9 +158,12 @@ function pay(ids: string[], points: { earned?: number; pending?: number; named?:
 }
 
 beforeEach(() => {
-  h.failingUpdates = new Set();
-  h.updates = 0;
   h.rpcDown = false;
+  h.replyLost = false;
+  h.readsDown = false;
+  h.auditDown = false;
+  h.beforeRpc = null;
+  h.afterRpc = null;
   h.clock = 0;
   h.stats = [];
   h.ctx = {
@@ -273,14 +251,17 @@ describe("Unlink: an unpaid Result", () => {
     expect(rowOf()).toEqual(before);
   });
 
-  it("is refused for a Result never linked by Staff, one already that account's by email, and one changed since", async () => {
+  it("is refused for a Result never linked by Staff, one whose earlier email became that account's, and one changed since", async () => {
     expect((await doUnlink()).status).toBe(409);
 
-    h.db.mp_config_responses = [draft({ customer_email: "jorge@x.test" })];
-    await linkTo(JORGE, { pillowFor: { sleeperId: ANA } });
+    h.db.mp_config_responses = [draft({ customer_email: "new@x.test" })];
+    await linkTo(JORGE);
+    const jorge = h.db.customers!.find((c) => c.id === JORGE)!;
+    jorge.email = "new@x.test";
     const refused = await doUnlink();
     expect(refused.status).toBe(409);
     expect((await refused.json()).error).toMatch(/already Jorge Tan's by its email/);
+    jorge.email = "jorge@x.test";
 
     h.db.mp_config_responses = [draft()];
     h.db.admin_audit_log = [];
@@ -296,6 +277,47 @@ describe("Unlink: an unpaid Result", () => {
     const again = await doUnlink();
     expect(again.status).toBe(409);
     expect((await again.json()).error).toMatch(/nothing to unlink/);
+  });
+});
+
+describe("Unlink: offered only when the link changed whose Result it is", () => {
+  const offered = async () => (await staffLinkedIds(supabaseAdmin() as never, [RID])).has(RID);
+
+  it.each([
+    ["by its own customer_id", { customer_id: JORGE, customer_email: "jorge@x.test" }],
+    ["by its email, with no customer_id", { customer_email: "jorge@x.test" }],
+    ["by its email written another way", { customer_email: " Jorge@X.test" }],
+  ])("a Result already the account's %s, linked to say who it's for: not offered, and refused", async (_, row) => {
+    h.db.mp_config_responses = [draft(row)];
+    expect((await linkTo(JORGE, { pillowFor: { sleeperId: ANA } })).status).toBe(200);
+    expect(h.db.admin_audit_log!.at(-1)).toMatchObject({ action: "result.customer_link", after: { customer_id: JORGE } });
+    const linked = structuredClone(rowOf());
+
+    expect(await offered()).toBe(false);
+    const looked = await look();
+    expect(looked.status).toBe(409);
+    expect((await looked.json()).error).toBe("Its link didn't change whose Result it is, so there's nothing to unlink.");
+    expect((await doUnlink()).status).toBe(409);
+    expect(rowOf()).toEqual(linked);
+  });
+
+  it("a real link, then a change of who it's for on the same account: offered, and unlinks back to before the first", async () => {
+    const before = structuredClone(rowOf());
+    await linkTo(JORGE);
+    expect(await offered()).toBe(true);
+    await linkTo(JORGE, { pillowFor: { sleeperId: ANA } });
+    expect(await offered()).toBe(true);
+    expect((await look()).status).toBe(200);
+    expect((await doUnlink()).status).toBe(200);
+    expect(rowOf()).toEqual(before);
+    expect(await offered()).toBe(false);
+  });
+
+  it("a Result another account's by its customer_id, even with this account's email, linked to this one: offered", async () => {
+    h.db.mp_config_responses = [draft({ customer_id: GUEST, customer_email: "jorge@x.test" })];
+    await linkTo(JORGE);
+    expect(await offered()).toBe(true);
+    expect((await look()).status).toBe(200);
   });
 });
 
@@ -320,27 +342,28 @@ describe("Unlink: a Paired build is unlinked as one", () => {
     expect(h.db.admin_audit_log!.filter((a) => a.action === "result.customer_unlink").map((a) => a.entity_id)).toEqual([ANCHOR, COMPANION]);
   });
 
-  it("when the second build changed meanwhile, the first is put back linked, and nothing is audited", async () => {
+  it("when the second build changed meanwhile, neither is unlinked and nothing is audited", async () => {
     await linkTo(JORGE, {}, ANCHOR);
-    const linked = structuredClone(h.db.mp_config_responses);
     const audits = h.db.admin_audit_log!.length;
-    h.failingUpdates = new Set([h.updates + 2]);
+    h.beforeRpc = () => void (rowOf(COMPANION).updated_at = "2026-12-18T09:00:00.000Z");
+    const linked = structuredClone(h.db.mp_config_responses);
     const res = await doUnlink(ANCHOR);
-    expect(res.status).toBe(500);
-    expect(h.db.mp_config_responses).toEqual(linked);
+    expect(res.status).toBe(409);
+    expect((await res.json()).error).toBe(CHANGED);
+    expect(h.db.mp_config_responses!.map((r) => r.customer_id)).toEqual([JORGE, JORGE]);
+    expect(rowOf(ANCHOR)).toEqual(linked!.find((r) => r.id === ANCHOR));
     expect(h.db.admin_audit_log).toHaveLength(audits);
   });
 
-  it("a put-back that fails is audited and says which build was unlinked", async () => {
+  it("the link's marks come off both builds", async () => {
     await linkTo(JORGE, {}, ANCHOR);
-    h.failingUpdates = new Set([h.updates + 2, h.updates + 3]);
-    const res = await doUnlink(ANCHOR);
-    expect(res.status).toBe(500);
-    const body = await res.json();
-    expect(body.error).toBe("The Mpillow was unlinked, but the Mbolster wasn't. Reload, then unlink the Mbolster again.");
-    expect(body.results).toEqual([{ id: ANCHOR, customerId: null, email: "guest@x.test" }]);
-    expect(h.db.admin_audit_log!.filter((a) => a.action === "result.customer_unlink").map((a) => a.entity_id)).toEqual([ANCHOR]);
-    expect(rowOf(COMPANION)).toMatchObject({ customer_id: JORGE });
+    expect(rowOf(ANCHOR).data).toMatchObject({ linkedEmail: "jorge@x.test" });
+    expect(rowOf(COMPANION).data).toMatchObject({ linkedEmail: "jorge@x.test" });
+    expect((await doUnlink(ANCHOR)).status).toBe(200);
+    for (const id of [ANCHOR, COMPANION]) {
+      expect(rowOf(id).data).not.toHaveProperty("linkedEmail");
+      expect(rowOf(id).data).not.toHaveProperty("linkedPhone");
+    }
   });
 
   it("a paid pair moves its one Order with both builds", async () => {
@@ -371,8 +394,8 @@ describe("Unlink: a paid Result's Order moves with it, and the account loses wha
 
     const res = await doUnlink();
     expect(res.status).toBe(200);
-    expect(await res.json()).toMatchObject({ ok: true, customerId: GUEST, orderNumber: "1043", pointsTaken: 310 });
-    expect(orderRow()).toMatchObject({ customer_id: GUEST, email: "guest@x.test", phone: "+6588887777" });
+    expect(await res.json()).toMatchObject({ ok: true, customerId: GUEST, orderNumber: "1043", pointsTaken: 310, notice: null });
+    expect(orderRow()).toMatchObject({ customer_id: GUEST, email: "guest@x.test", phone: "+6591234567" });
     expect(available(JORGE)).toBe(balance - 310);
     expect(h.db.points_ledger!.filter((e) => e.customer_id === GUEST)).toEqual([]);
     expect(h.db.points_ledger!.find((e) => e.id === "spend-1")).toBeTruthy();
@@ -423,7 +446,7 @@ describe("Unlink: a paid Result's Order moves with it, and the account loses wha
     expect(available(JORGE)).toBe(1300);
   });
 
-  it("when the Order can't move, the Result is put back linked: never half moved", async () => {
+  it("when the database is down, nothing moves: never half moved", async () => {
     await linkTo(JORGE);
     pay([RID], { earned: 300 });
     const linked = structuredClone(rowOf());
@@ -431,9 +454,227 @@ describe("Unlink: a paid Result's Order moves with it, and the account loses wha
 
     const res = await doUnlink();
     expect(res.status).toBe(500);
+    expect((await res.json()).error).toBe("Unlink didn't go through, and nothing changed: database down. Try again.");
     expect(rowOf()).toEqual(linked);
     expect(orderRow().customer_id).toBe(JORGE);
     expect(available(JORGE)).toBe(1300);
     expect(h.db.admin_audit_log!.some((a) => a.action === "result.customer_unlink")).toBe(false);
+  });
+
+  it("a reply lost after it went through: Staff are told it did, and its Audit Log entry and stats are written", async () => {
+    await linkTo(JORGE);
+    pay([RID], { earned: 300, named: 10 });
+    h.replyLost = true;
+
+    const res = await doUnlink();
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body).toMatchObject({ ok: true, customerId: GUEST, orderNumber: "1043", pointsTaken: 310 });
+    expect(body.notice).toBe("The database didn't confirm it, but it went through: Order 1043 is on guest@x.test's account.");
+    expect(orderRow().customer_id).toBe(GUEST);
+    expect(rowOf()).toMatchObject({ customer_id: null, customer_email: "guest@x.test" });
+    expect(h.db.admin_audit_log!.at(-1)).toMatchObject({ action: "result.customer_unlink", after: { points: { taken: 310 } } });
+    expect(h.stats.sort()).toEqual([GUEST, JORGE].sort());
+  });
+
+  it("a reply lost when it didn't go through: nothing changed, and Staff are told so", async () => {
+    await linkTo(JORGE);
+    pay([RID], { earned: 300 });
+    h.replyLost = true;
+    h.beforeRpc = () => void (rowOf().updated_at = "2026-12-18T09:00:00.000Z");
+
+    const res = await doUnlink();
+    expect(res.status).toBe(500);
+    expect((await res.json()).error).toMatch(/^Unlink didn't go through, and nothing changed/);
+    expect(orderRow().customer_id).toBe(JORGE);
+    expect(h.db.admin_audit_log!.some((a) => a.action === "result.customer_unlink")).toBe(false);
+  });
+
+  it("a reply lost and nothing readable: Staff are told it isn't known, to check before trying again", async () => {
+    await linkTo(JORGE);
+    pay([RID], { earned: 300 });
+    h.replyLost = true;
+    h.afterRpc = () => void (h.readsDown = true);
+
+    const res = await doUnlink();
+    expect(res.status).toBe(500);
+    expect((await res.json()).error).toMatch(/isn't known whether Unlink went through. Reload the Result and check it/);
+  });
+
+  it("an Audit Log entry that can't be written: it still went through, and Staff are told to tell the owner", async () => {
+    await linkTo(JORGE);
+    pay([RID], { earned: 300 });
+    h.auditDown = true;
+
+    const res = await doUnlink();
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body).toMatchObject({ ok: true, orderNumber: "1043", pointsTaken: 300 });
+    expect(body.notice).toBe("Its Audit Log entry couldn't be written, so there's no record of who unlinked it. Tell the owner.");
+    expect(orderRow().customer_id).toBe(GUEST);
+  });
+
+  it.each([
+    ["rma_requests", { order_id: ORDER }, "a return request"],
+    ["readjustment_bookings", { order_item_id: "line-0" }, "a readjustment booking"],
+    ["readjustment_bookings", { fee_order_id: ORDER }, "a readjustment booking"],
+    ["product_reviews", { order_id: ORDER }, "a Shop review"],
+    ["customer_review_requests", { order_id: ORDER }, "a review request sent"],
+  ])("is refused while %s ties the Order to the account (%o)", async (table, row, what) => {
+    await linkTo(JORGE);
+    pay([RID], { earned: 300 });
+    h.db[table] = [{ id: "tied-1", customer_id: JORGE, ...row }];
+    const linked = structuredClone(rowOf());
+
+    for (const res of [await look(), await doUnlink()]) {
+      expect(res.status).toBe(409);
+      expect((await res.json()).error).toBe(
+        `Order 1043 has ${what} on Jorge Tan's account, which would stay there without its Order, so it can't be unlinked. Ask the owner to move it by hand.`,
+      );
+    }
+    expect(rowOf()).toEqual(linked);
+    expect(orderRow().customer_id).toBe(JORGE);
+  });
+
+  it("the database refuses a tie that appears after the preview: nothing moves", async () => {
+    await linkTo(JORGE);
+    pay([RID], { earned: 300 });
+    h.beforeRpc = () => void (h.db.rma_requests = [{ id: "rma-1", order_id: ORDER, customer_id: JORGE }]);
+    const res = await doUnlink();
+    expect(res.status).toBe(409);
+    expect((await res.json()).error).toMatch(/^Order 1043 has a return request/);
+    expect(orderRow().customer_id).toBe(JORGE);
+    expect(rowOf().customer_id).toBe(JORGE);
+  });
+
+  it("its phone and shipping address stay as they are: only the account and email move", async () => {
+    await linkTo(JORGE);
+    pay([RID], { earned: 300 });
+    expect((await doUnlink()).status).toBe(200);
+    expect(orderRow()).toMatchObject({ customer_id: GUEST, email: "guest@x.test", phone: "+6591234567", shipping_address: { line1: "1 Ada Road" } });
+  });
+});
+
+describe("Unlink: while its Order is being made", () => {
+  const ACCEPTING =
+    "This Result's Order is being made right now: it was accepted and has no Order yet. Once it has its Order (or Finish this Order has run), unlink it.";
+
+  it("is refused for a Result accepted with no Order yet: its accept or capture is making the Order", async () => {
+    await linkTo(JORGE);
+    Object.assign(rowOf(), { status: "accepted", payment_intent_id: "pi_1", authorized_amount: 120 });
+    const linked = structuredClone(rowOf());
+    for (const res of [await look(), await doUnlink()]) {
+      expect(res.status).toBe(409);
+      expect((await res.json()).error).toBe(ACCEPTING);
+    }
+    expect(rowOf()).toEqual(linked);
+  });
+
+  it("is refused by the database when the accept claims it after the preview", async () => {
+    await linkTo(JORGE);
+    Object.assign(rowOf(), { status: "assigned", payment_intent_id: "pi_1", authorized_amount: 120, customer_email: "jorge@x.test" });
+    h.beforeRpc = () => void (rowOf().status = "accepted");
+    const res = await doUnlink();
+    expect(res.status).toBe(409);
+    expect((await res.json()).error).toBe(ACCEPTING);
+    expect(rowOf().customer_id).toBe(JORGE);
+  });
+});
+
+describe("Unlink: a Result that had no email before the link", () => {
+  it.each([
+    ["a card hold", { status: "held", payment_intent_id: "pi_1", authorized_amount: 120 }],
+    ["an assigned build", { status: "assigned", payment_intent_id: "pi_1", authorized_amount: 120, assigned_at: "2026-12-11T00:00:00.000Z" }],
+  ])("is refused once it is past Dropped (%s): it would be left with no one", async (_, state) => {
+    h.db.mp_config_responses = [draft({ customer_email: null, customer_phone: null, data: { name: "Walk in" }, source: "manual" })];
+    await linkTo(JORGE);
+    Object.assign(rowOf(), state);
+    const linked = structuredClone(rowOf());
+
+    const res = await doUnlink();
+    expect(res.status).toBe(409);
+    expect((await res.json()).error).toBe(
+      "This Result had no email before it was linked, and only a Result still in Dropped can go back to no one. It's past Dropped now, so it stays with Jorge Tan.",
+    );
+    expect(rowOf()).toEqual(linked);
+  });
+
+  it.each([
+    ["a draft that stopped", {}],
+    ["a declined build", { status: "declined" }],
+    ["an expired hold", { status: "expired", payment_intent_id: "pi_1", authorized_amount: 120 }],
+    ["a cancelled build", { status: "cancelled" }],
+  ])("goes back to no one while it is still in Dropped (%s)", async (_, state) => {
+    h.db.mp_config_responses = [draft({ customer_email: null, customer_phone: null, data: { name: "Walk in" }, source: "manual" })];
+    await linkTo(JORGE);
+    Object.assign(rowOf(), state);
+    const res = await doUnlink();
+    expect(res.status).toBe(200);
+    expect(rowOf()).toMatchObject({ customer_id: null, customer_email: null });
+  });
+});
+
+describe("Unlink: marketing email consent the link gave", () => {
+  it("the link records the account's consent before it changed it, and the Unlink confirm says it stays", async () => {
+    await linkTo(JORGE, { marketingEmail: true });
+    const entry = h.db.admin_audit_log!.at(-1)!;
+    expect(entry.before).toMatchObject({ account_marketing_email: "not_subscribed" });
+    expect(entry.after).toMatchObject({ marketing_box: true, account_marketing_email: "subscribed" });
+    expect(await (await look()).json()).toMatchObject({ consentStays: true });
+
+    expect((await doUnlink()).status).toBe(200);
+    expect(h.db.customers!.find((c) => c.id === JORGE)!.marketing_email).toBe("subscribed");
+    expect(h.db.admin_audit_log!.at(-1)!.after).toMatchObject({ consent_kept: true });
+  });
+
+  it("says nothing when the box was left clear, or the account was subscribed already", async () => {
+    await linkTo(JORGE);
+    expect(h.db.admin_audit_log!.at(-1)!.before).not.toHaveProperty("account_marketing_email");
+    expect(await (await look()).json()).toMatchObject({ consentStays: false });
+
+    h.db.customers!.find((c) => c.id === JORGE)!.marketing_email = "subscribed";
+    h.db.mp_config_responses = [draft()];
+    h.db.admin_audit_log = [];
+    await linkTo(JORGE, { marketingEmail: true });
+    expect(h.db.admin_audit_log!.at(-1)!.before).toMatchObject({ account_marketing_email: "subscribed" });
+    expect(await (await look()).json()).toMatchObject({ consentStays: false });
+  });
+
+  it("a link from before consent was recorded that ticked the box: the confirm says it stays", async () => {
+    h.db.mp_config_responses = [draft({ customer_id: JORGE, customer_email: "jorge@x.test" })];
+    h.db.admin_audit_log = [
+      {
+        id: "audit-old",
+        action: "result.customer_link",
+        entity_type: "result",
+        entity_id: RID,
+        before: { customer_id: null, customer_email: "guest@x.test", customer_phone: "+6588887777", pillowFor: "self" },
+        after: { customer_id: JORGE, customer_email: "jorge@x.test", marketing_box: true },
+        created_at: "2026-12-11T00:00:00.000Z",
+      },
+    ];
+    expect(await (await look()).json()).toMatchObject({ consentStays: true });
+  });
+});
+
+describe("Unlink: the link's marks", () => {
+  it("are recorded by the link, and come off with it", async () => {
+    h.db.mp_config_responses = [draft({ customer_phone: null })];
+    await linkTo(JORGE);
+    expect(rowOf().data).toMatchObject({ linkedEmail: "jorge@x.test", linkedPhone: "+6590000000" });
+    expect(h.db.admin_audit_log!.at(-1)!.before).not.toHaveProperty("linkedEmail");
+    expect((await doUnlink()).status).toBe(200);
+    expect(rowOf().data).toEqual({ name: "Ada", configurator: "full", pillowFor: "self" });
+  });
+
+  it("a mark from an earlier link to another account comes back with it", async () => {
+    const ROSE = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
+    h.db.customers!.push({ id: ROSE, email: "rose@x.test", first_name: "Rose", last_name: null, phone: null, marketing_email: "not_subscribed" });
+    await linkTo(ROSE);
+    expect(rowOf().data).toMatchObject({ linkedEmail: "rose@x.test" });
+    await linkTo(JORGE);
+    expect(h.db.admin_audit_log!.at(-1)!.before).toMatchObject({ linkedEmail: "rose@x.test" });
+    expect((await doUnlink()).status).toBe(200);
+    expect(rowOf()).toMatchObject({ customer_id: ROSE, customer_email: "rose@x.test", data: { linkedEmail: "rose@x.test" } });
   });
 });

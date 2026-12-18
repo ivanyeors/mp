@@ -111,7 +111,7 @@ begin
   assert has_function_privilege('service_role', f, 'execute'), 'service_role cannot execute the Save';
 
   -- Nothing else grants this kind: one function in the database writes it
-  -- (unlink_result_order reads it, to take it back).
+  -- (unlink_result reads it, to take it back).
   assert (select array_agg(p.proname::text) from pg_proc p
            where p.pronamespace = 'public'::regnamespace
              and p.prosrc ~* 'insert\s+into\s+(public\.)?points_ledger[^;]*''pillow_named''')
