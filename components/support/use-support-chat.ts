@@ -394,6 +394,21 @@ export function useSupportChat() {
     setActive((prev) => (prev && prev.chat.id === res.chat.id ? { ...prev, chat: res.chat } : prev));
   }, []);
 
+  const markUnhelpful = useCallback(async (messageId: string) => {
+    const current = activeRef.current;
+    if (!current?.chat.id) return;
+    const chatId = current.chat.id;
+    await call<{ aiMark: "unhelpful" }>(`/api/support/chat/${chatId}/messages/${encodeURIComponent(messageId)}/mark`, {
+      method: "POST",
+      token: current.token,
+    });
+    setActive((prev) =>
+      prev && prev.chat.id === chatId
+        ? { ...prev, messages: prev.messages.map((m) => (m.id === messageId ? { ...m, aiMark: "unhelpful" as const } : m)) }
+        : prev,
+    );
+  }, []);
+
   const startNew = useCallback(() => {
     writeStored(null);
     setActive(null);
@@ -429,6 +444,7 @@ export function useSupportChat() {
     forgetVerified: () => setVerified(null),
     end,
     handOff,
+    markUnhelpful,
     startNew,
     openChat,
   };

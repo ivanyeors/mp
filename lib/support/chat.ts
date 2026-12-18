@@ -95,7 +95,7 @@ export type HandoffReason = (typeof HANDOFF_REASONS)[number];
 
 const CHAT_COLUMNS =
   "id,token_hash,customer_id,auth_user_id,name,email,status,preview,telegram_root_message_id,created_at,last_message_at,last_seen_at,left_at,ended_at,transcript_emailed_at,transcript_message_count,handler,ai_pending_message_id,ai_pending_at,handoff_reason,handed_off_at,handoff_detail,handoff_summary,handoff_telegram_message_id,handoff_posted_at,handoff_notice_claimed_at,handoff_reminded_at,team_replied_at,email_proven_at,ai_intent";
-const MESSAGE_COLUMNS = "id,chat_id,sender,body,staff_name,telegram_message_id,created_at";
+const MESSAGE_COLUMNS = "id,chat_id,sender,body,staff_name,telegram_message_id,created_at,ai_model,ai_customer_mark";
 
 export type ChatSender = "customer" | "staff" | "ai";
 export type ChatHandler = "ai" | "team";
@@ -107,7 +107,10 @@ export type ChatMessageView = {
   staffName: string | null;
   createdAt: string;
   trackingLinks?: string[];
+  aiMark?: AiCustomerMark;
 };
+
+export type AiCustomerMark = "none" | "unhelpful";
 
 export type ChatView = {
   id: string;
@@ -137,6 +140,8 @@ type MessageRow = {
   staff_name: string | null;
   telegram_message_id: number | null;
   created_at: string;
+  ai_model?: string | null;
+  ai_customer_mark?: string | null;
 };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -192,7 +197,9 @@ function toMessageView(row: MessageRow): ChatMessageView {
     createdAt: row.created_at,
   };
   const tracking = row.sender === "ai" ? aiTrackingLinks(row.body) : [];
-  return tracking.length ? { ...view, trackingLinks: tracking } : view;
+  if (tracking.length) view.trackingLinks = tracking;
+  if (row.sender === "ai" && row.ai_model) view.aiMark = row.ai_customer_mark === "unhelpful" ? "unhelpful" : "none";
+  return view;
 }
 
 export function isCustomerPresent(chat: SupportChatRow, now: Date = new Date()): boolean {

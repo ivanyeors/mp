@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const h = vi.hoisted(() => ({ sweep: vi.fn(), notices: vi.fn(), waiting: vi.fn() }));
+const h = vi.hoisted(() => ({ sweep: vi.fn(), notices: vi.fn(), waiting: vi.fn(), weekly: vi.fn() }));
 
 vi.mock("@/lib/supabase/server", () => ({
   supabaseAdmin: () => ({
@@ -16,6 +16,7 @@ vi.mock("@/lib/reviews/google-sync", () => ({ syncGoogleReviews: async () => ({ 
 vi.mock("@/lib/aftercare/job", () => ({ runAftercareMessages: async () => ({ ok: true }) }));
 vi.mock("@/lib/crm/telegram-updates-server", () => ({ runCrmTelegramUpdates: async () => ({ ok: true }) }));
 vi.mock("@/lib/support/chat", () => ({ sweepStaleAiReplies: h.sweep, retryHandoffNotices: h.notices, postUnansweredHandoffs: h.waiting }));
+vi.mock("@/lib/support/chat-weekly-sample", () => ({ postWeeklyAiSample: h.weekly }));
 
 const { GET } = await import("@/app/api/cron/results-sla/route");
 
@@ -25,6 +26,8 @@ beforeEach(() => {
   h.notices.mockResolvedValue({ posted: 0, failed: 0 });
   h.waiting.mockReset();
   h.waiting.mockResolvedValue({ listed: 0, posted: false });
+  h.weekly.mockReset();
+  h.weekly.mockResolvedValue({ posted: false, why: "not_monday" });
   delete process.env.CRON_SECRET;
   vi.spyOn(console, "error").mockImplementation(() => {});
 });
@@ -66,5 +69,24 @@ describe("the daily job and Handoffs", () => {
     const res = await GET(new Request("https://x.test/api/cron/results-sla"));
     expect(res.status).toBe(200);
     expect(((await res.json()) as Record<string, unknown>).chatHandoffsWaiting).toEqual({ ok: false, error: "telegram down" });
+  });
+});
+
+describe("the daily job and the weekly AI sample", () => {
+  it("asks for the weekly sample once a run with the run's time, and reports it", async () => {
+    h.sweep.mockResolvedValue({ handedOff: 0 });
+    h.weekly.mockResolvedValue({ posted: true, references: 10 });
+    const body = (await (await GET(new Request("https://x.test/api/cron/results-sla"))).json()) as Record<string, unknown>;
+    expect(h.weekly).toHaveBeenCalledTimes(1);
+    expect(h.weekly.mock.calls[0][0]).toBeInstanceOf(Date);
+    expect(body.chatWeeklySample).toEqual({ posted: true, references: 10 });
+  });
+
+  it("keeps running when the weekly sample fails", async () => {
+    h.sweep.mockResolvedValue({ handedOff: 0 });
+    h.weekly.mockRejectedValue(new Error("telegram down"));
+    const res = await GET(new Request("https://x.test/api/cron/results-sla"));
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as Record<string, unknown>).chatWeeklySample).toEqual({ ok: false, error: "telegram down" });
   });
 });

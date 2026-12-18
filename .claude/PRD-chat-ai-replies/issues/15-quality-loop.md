@@ -60,3 +60,23 @@ file.
 - `supabase/` changes wait for the owner.
 - Marks leave with the chat at 12 months (slice 10); the monthly figures are counts, not rows, so
   they are read live and old months empty out. Say so on the panel ("last 12 months").
+
+## As built
+
+- **Late marks reach the weekly sample.** The Monday message reads two sets: the AI replies written
+  last week, and every AI reply whose `ai_marked_at` falls in last week, whatever week it was
+  written. So a reply from Friday 27 Nov marked on Tuesday 1 Dec is listed on Monday 7 Dec. In that
+  message the marks per Expert are counted by when the mark landed. A reply marked outside last week
+  is left out of the random picks. `ai_marked_at` holds the latest mark only: if the customer marks a
+  reply one week and Staff mark it wrong the next, the second week lists it again (as wrong) and
+  counts its unhelpful mark again.
+- **No silent cut.** When more than ten replies were marked in the week, the list's header gives the
+  total and says how many are listed, e.g. "To read: 15 marked last week (13 wrong, 2 unhelpful), the
+  first 10 listed, wrong first:". The rest are in their chats' Telegram threads.
+- **Monthly figures by reply time.** The General panel (and `chatExpertFigures`) counts a mark in the
+  month of the reply, not the month of the mark, and says so on the panel.
+- **No dedupe.** If the daily job runs twice on a Monday, the sample posts twice. Nothing records
+  that it was posted.
+- **A missed Monday means no sample that week.** The job does not catch up on Tuesday.
+- References link to the reply's own post in the team's Telegram group; the message copies no chat
+  text.

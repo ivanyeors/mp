@@ -50,6 +50,7 @@ import { expireCardRequests } from "@/lib/results/card-request-expire";
 import { holdClockStart } from "@/lib/results/hold-clock";
 import { runSocialInboxMaintenance } from "@/lib/social-inbox/status";
 import { postUnansweredHandoffs, retryHandoffNotices, sweepStaleAiReplies } from "@/lib/support/chat";
+import { postWeeklyAiSample } from "@/lib/support/chat-weekly-sample";
 import { runSupportChatRetention } from "@/lib/support/chat-retention";
 import { runSizingPhotoMoves } from "@/lib/results/sizing-photo-drive";
 import {
@@ -555,6 +556,13 @@ export async function GET(req: Request) {
     chatHandoffsWaiting = { ok: false, error: e instanceof Error ? e.message : "chat Handoff list failed" };
   }
 
+  let chatWeeklySample: Awaited<ReturnType<typeof postWeeklyAiSample>> | { ok: false; error: string };
+  try {
+    chatWeeklySample = await postWeeklyAiSample(now);
+  } catch (e) {
+    chatWeeklySample = { ok: false, error: e instanceof Error ? e.message : "chat weekly AI sample failed" };
+  }
+
   let supportChatRetention: Awaited<ReturnType<typeof runSupportChatRetention>>;
   try {
     supportChatRetention = await runSupportChatRetention(admin, now);
@@ -628,6 +636,7 @@ export async function GET(req: Request) {
     chatAiSweep,
     chatHandoffNotices,
     chatHandoffsWaiting,
+    chatWeeklySample,
     supportChatRetention,
     sizingPhotos,
     adConversions,
