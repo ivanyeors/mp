@@ -38,10 +38,13 @@ import { Textarea } from "@/components/ui/textarea";
 import {
     Select,
     SelectContent,
+    SelectGroupLabel,
     SelectItem,
     SelectTrigger,
     SelectValue,
 } from "@/components/ui/select";
+import { OrderJourney } from "./order-journey";
+import { JOURNEY_FINAL, JOURNEY_START, JOURNEY_STATUSES } from "@/lib/ecommerce/order-journey";
 import {
     Table,
     TableBody,
@@ -86,16 +89,13 @@ import { PaymentLinkCard, type PaymentLinkCardData } from "./payment-link-card";
 import { RecordRefundDialog } from "./record-refund-dialog";
 import { paidOutsideStripe, paymentMethodLabel } from "@/lib/ecommerce/outside-stripe";
 
-const ORDER_STATUSES: OrderStatus[] = [
-    "pending",
-    "confirmed",
-    "processing",
-    "shipped",
-    "delivered",
-    "cancelled",
-    "partially_refunded",
-    "refunded",
-];
+const OFF_JOURNEY_STATUSES: OrderStatus[] = ["cancelled", "partially_refunded", "refunded"];
+
+function journeyOptionLabel(status: OrderStatus): string {
+    if (status === JOURNEY_START) return `${orderStatusLabel(status)} · start`;
+    if (status === JOURNEY_FINAL) return `${orderStatusLabel(status)} · final`;
+    return orderStatusLabel(status);
+}
 
 const PHONE_TIMELINE_LIMIT = 5;
 
@@ -1194,16 +1194,24 @@ export default function OrderDetailPage({
                                     Something went wrong with this order&apos;s payment or stock. Check the order timeline for why.
                                 </p>
                             ) : null}
-                            <div className="flex gap-2">
+                            <OrderJourney order={order} />
+                            <div className="flex gap-2 border-t pt-3">
                                 <Select
                                     value={newStatus}
                                     onValueChange={(v) => setNewStatus(v as OrderStatus)}
                                 >
-                                    <SelectTrigger className="flex-1">
+                                    <SelectTrigger className="flex-1" aria-label="Change status">
                                         <SelectValue placeholder="Change status" />
                                     </SelectTrigger>
                                     <SelectContent>
-                                        {ORDER_STATUSES.map((s) => (
+                                        <SelectGroupLabel>Journey</SelectGroupLabel>
+                                        {JOURNEY_STATUSES.map((s) => (
+                                            <SelectItem key={s} value={s}>
+                                                {journeyOptionLabel(s)}
+                                            </SelectItem>
+                                        ))}
+                                        <SelectGroupLabel>Off the journey</SelectGroupLabel>
+                                        {OFF_JOURNEY_STATUSES.map((s) => (
                                             <SelectItem key={s} value={s}>
                                                 {orderStatusLabel(s)}
                                             </SelectItem>
