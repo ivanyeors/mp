@@ -2,8 +2,8 @@
 
 Status: Draft, reviewed against the code on 2026-12-16 (owner decisions taken 2026-12-15); second
 review's edge cases and the router-and-experts design folded in on 2026-12-17; the Router that
-understands intent, two-Expert answers and the reply format added the same day (owner). Nothing
-built.
+understands intent, two-Expert answers and the reply format added the same day (owner). Topic
+tagging added on 2026-12-18 (owner; slices 17 to 20). Nothing built.
 
 ## Problem Statement
 
@@ -48,6 +48,11 @@ to the faster one.
    the Admin Panel's Agents page shows them with each Expert's numbers.
 7. **Privacy by construction.** The model never chooses whose data to read, sees only whitelisted
    fields, cannot change anything, and chats are deleted 12 months after their last message.
+8. **What customers ask about.** The Router's one call also tags each customer message with its
+   **Chat topics** and a **Generic question** (the question restated without personal details).
+   The owner sees monthly counts per topic and per Flag, and once a month the questions that fit
+   no topic are grouped into **Themes**, each shown only when at least five customers asked it
+   ("Topic tagging" below).
 
 ## Owner decisions (2026-12-15)
 
@@ -103,6 +108,18 @@ understands the question, routes it to the Experts, and a reply that is short an
   well-formed reply. Guardrail 21 is the answer to that risk: the merged reply may contain no
   number, price, date or link that is not in the two checked answers, and when it does, or the
   Composer fails, the two checked answers are sent as they are, one under the other.
+
+## Owner decisions (2026-12-18)
+
+1. **Yes, add topic tagging** (owner, 2026-12-18), as slices 17 to 20, with its Router change folded
+   into slice 12 before that slice is built. Why: to see which topics customers ask about most,
+   from data with personal details removed, and decide which FAQ entries to write and what to fix.
+2. **Team-handled chats are not tagged in v1.** _Recommendation, awaiting the owner's
+   confirmation_ (Question 9; slice 20). Tags ride on the Router call, which a team-handled chat,
+   or an AI chat after its Handoff, does not get. Tagging them needs a model call of its own and
+   sends text to Anthropic that is not sent today.
+3. **The privacy policy clause and the info card line** for topic tagging are proposals in slice 19.
+   _Awaiting the owner's approval_ (Question 8).
 
 ## Fixed replies (approved 2026-12-17)
 
@@ -186,6 +203,11 @@ The second review listed the questions a business like this gets most. Each has 
 13. As a visitor whose question touches health, I get a clear, kind reply and a person, not
     silence.
 14. As a visitor who asks two things in one message, I get one short reply that answers both.
+15. As the Owner, I can see each month which topics customers ask about most and how often each
+    Flag was raised, with no personal details, so I can decide which FAQ entries to write and what
+    to fix.
+16. As the Owner, I can see the questions that fit no topic grouped into themes, each asked by at
+    least five customers, and copy them to plan FAQ entries.
 
 ## Guardrails
 
@@ -277,6 +299,16 @@ Enforced in code, outside the model, unless marked (prompt).
 24. **Only AI replies are rendered.** The chat bubble renders bold, lists and links for `ai` rows
     alone. Customer and Team text stays plain, as today, so nobody can type a disguised link
     into a chat.
+25. **Chat topics carry no personal details.** The Router is told to restate the question without
+    names, contact details, order or booking numbers, addresses or booking dates (prompt), and
+    code refuses a Generic question with `@`, a run of four or more digits, a URL or anything the
+    chat's masking catches, storing the topics only. A message that raised a Flag stores no topics
+    and no Generic question: it is counted by its Flag only. Tags are stored on the customer's own
+    message, written once, server-only, and deleted with the chat.
+26. **A Theme needs five customers.** The monthly grouping is sent only the numbered Generic
+    questions tagged `other` (no chat id, no email); code keeps a Theme only when at least five
+    different verified emails asked it, and checks its name and description as in guardrail 25.
+    No page or export shows a single Generic question.
 
 ## Implementation decisions
 
@@ -391,6 +423,42 @@ Enforced in code, outside the model, unless marked (prompt).
   existing readers without editing `lib/pricing/`. If a slice finds it must edit one, it says so in
   the pull request and gets the `reviewer` check.
 
+## Topic tagging (owner, 2026-12-18)
+
+The owner wants to know what customers ask about most, from data with personal details removed.
+Two gaps in the design before this: `support_chats.ai_intent` (slice 12) is replaced on every
+message, so it cannot be counted; and team-handled chats get no Router call at all.
+
+- **On the Router call that already happens** (slice 12). Its structured output gains `topics` (at
+  most two ids from `CHAT_TOPICS` in `lib/support/chat-topics.ts`, 18 values ending in `other`;
+  adding a topic is one change there) and `generic_question` (one short sentence with no personal
+  details). They describe the customer message the reply answers.
+- **Stored on the customer's message row**, `support_chat_messages.topics` and
+  `generic_question`, written once (`… where topics is null`), never on the chat row, so nothing is
+  overwritten. Server-only like the rest of the chat tables. A Flag stores neither (guardrail 25).
+  A tagging problem never changes the reply or causes a Handoff.
+- **Two layers of redaction**: the Router's instructions, then `cleanGenericQuestion` in code
+  (guardrail 25), with a database check on digits and `@` as a backstop.
+- **Monthly figures** (slice 17): per topic and per Flag, plus how many customer messages were
+  tagged, in `support_chat_topic_months`, written by the daily job. They hold counts only and are
+  kept after the chats are deleted. Shown on the Agents page's Router card and Router detail page
+  (slice 14), and as one line in the first Monday message of each month (slice 15).
+- **Themes** (slice 18): once a month the `other` Generic questions are grouped by one Opus 5.5
+  call; a Theme is kept only when at least five customers asked it (guardrail 26).
+- **Team-handled chats are not tagged in v1** (owner decision 2 above, awaiting confirmation;
+  slice 20 says what tagging them would take). The figures are a sample of AI-handled chats until
+  their Handoff, and the page says so.
+- **Retention.** Tags go with the chat at 12 months: `support_chat_messages.chat_id` is
+  `on delete cascade` (`20261024120000_support_chats.sql:90`), so slice 10 needs no change. The
+  monthly counts and Themes have no link to a chat and are kept.
+- **Privacy policy.** One clause in section 4 and one line on the info card (slice 19), proposed
+  wording awaiting the owner's approval; the public rollout step waits on it.
+- **Cost and ceilings.** No extra model call for an AI-handled chat: about 300 more cached input
+  tokens and 40 more output tokens per Router call, under a tenth of a US cent. The per-reply
+  ceilings of guardrail 9 are unchanged. The grouping adds one call a month (at most 2,000
+  questions, retried on at most 7 days), outside the reply ceilings and off when the switch is
+  off.
+
 ## Out of scope (v1)
 
 - AI replies on WhatsApp, Facebook, Instagram or TikTok messages.
@@ -416,8 +484,8 @@ shipments; a household sharing one email; gift recipients asking about the giver
 
 ## Questions for the owner
 
-All seven are answered under "Owner decisions (2026-12-17)"; only the Fixed reply wording (6)
-still needs the owner's approval. The questions are kept as asked.
+Questions 1 to 7 are answered under "Owner decisions (2026-12-17)". Questions 8 and 9 (topic
+tagging, 2026-12-18) are open. The questions are kept as asked.
 
 1. **Is a code-verified email that matches a `customers` row enough to show that customer's
    orders?** The chat's code (`lib/support/chat-codes.ts`) proves the address the same way the
@@ -452,6 +520,13 @@ still needs the owner's approval. The questions are kept as asked.
    what"): delivery fees, self-collection and overseas shipping; payment methods and instalments;
    promo codes and points; walk-ins, children and gift fittings. The owner writes them in the FAQ
    editor; until then each is a Handoff.
+8. **The privacy wording for topic tagging.** Slice 19 proposes one item for section 4 of the
+   privacy policy, a change to the Anthropic line in section 6, and one line on the info card.
+   Approve or rewrite them; the public rollout step waits on it.
+9. **Tag team-handled chats?** Recommended: no, not in v1 (slice 20, option 1). Only messages the
+   Router already reads are tagged, so team-handled chats and messages after a Handoff are not
+   counted. Including them needs a tagging-only model call per message (about half a US cent each)
+   and sends team-handled chats' text to Anthropic for the first time.
 
 ## Second review (2026-12-17)
 

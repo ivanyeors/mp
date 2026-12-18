@@ -838,6 +838,18 @@ Owner-approved wording that code sends without a **Handoff** (`clarify`, `more_q
 **Team hours**:
 The Appointments weekly availability (`appointments_availability`), read in Singapore time; an Appointments blocked range counts as closed. There is no separate chat schedule.
 
+**Chat topic**:
+One of a fixed list of subjects a **Website chat** customer message can be about (`CHAT_TOPICS` in `lib/support/chat-topics.ts`, ending in `other`). The **Router** gives each customer message it answers one or two, stored on that message (`support_chat_messages.topics`) and counted per month. A message that raised a **Flag** has none: it is counted by its Flag.
+_Avoid_: "intent" (the Router's one-sentence intent is a different thing and is not counted), "category", bare "topic" (Resend topics and `/guides/{topic}` pages are other things)
+
+**Generic question**:
+A customer's question restated by the **Router** in one short sentence with no personal details (`support_chat_messages.generic_question`). Code refuses one with `@`, a run of four digits, a URL or anything masking catches, and keeps the **Chat topics** alone. Deleted with the chat; never shown on its own.
+_Avoid_: "summary" (the Handoff summary is for Staff and names the customer's situation), "anonymised" (no code can promise a name is gone)
+
+**Theme**:
+A group of **Generic questions** tagged `other` that ask the same thing, made once a month by one model call and kept only when at least five different customers asked it (`support_chat_theme_months`). It is how the owner finds questions that need an FAQ entry.
+_Avoid_: "cluster", "Chat topic" (a Theme is found in the questions; a Chat topic is chosen from the fixed list)
+
 ## Shipping (ADR 0020, ADR 0022, ADR 0031, ADR 0043, ADR 0044)
 
 **Shipping method**:
