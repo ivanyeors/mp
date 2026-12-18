@@ -32,11 +32,12 @@ const CHAT_HARNESS_ROUTES = [
   "/api/telegram/webhook",
   "/api/cron/results-sla",
   "/[lang]/settings/general",
+  "/[lang]/settings/company/agents/chat/[id]",
 ];
 
 const nextConfig: NextConfig = {
   outputFileTracingIncludes: {
-    "/[lang]/settings/company/agents": ["./company/**/*.md"],
+    "/[lang]/settings/company/agents": ["./company/**/*.md", "./company/chat/**/*.md"],
     ...Object.fromEntries(CHAT_HARNESS_ROUTES.map((route) => [route, ["./company/chat/**/*.md"]])),
     ...Object.fromEntries(INVOICE_ROUTE_GLOBS.map((route) => [route, INVOICE_ASSET_FILES.map((file) => `./${file}`)])),
   },

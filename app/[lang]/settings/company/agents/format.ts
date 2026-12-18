@@ -54,3 +54,7 @@ export function agentPath(agent: string, file?: string): string {
   const path = `/settings/company/agents/${encodeURIComponent(agent)}`;
   return file ? `${path}?${new URLSearchParams({ file })}` : path;
 }
+
+export function chatAgentPath(id: string): string {
+  return `/settings/company/agents/chat/${encodeURIComponent(id)}`;
+}
