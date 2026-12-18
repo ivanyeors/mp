@@ -64,3 +64,8 @@ const SITE_SECTIONS: ReadonlySet<string> = new Set([...SITE_PAGES, ...NOT_FOR_CU
 export function isSiteSection(firstSegment: string): boolean {
   return SITE_SECTIONS.has(firstSegment);
 }
+
+export function isNotForCustomers(pathname: string): boolean {
+  const path = stripLocale(pathname);
+  return NOT_FOR_CUSTOMERS.some((n) => path === n || path.startsWith(`${n}/`));
+}

@@ -1,6 +1,9 @@
+import type { Metadata } from "next";
 import { getAdminContext } from "@/lib/auth/admin";
 import { getWorkingAs, memberProfiles } from "@/lib/staff/working-as";
 import { SettingsSidebarNav } from "@/components/settings/settings-sidebar-nav";
+
+export const metadata: Metadata = { robots: { index: false, follow: false } };
 
 export default async function SettingsLayout({ children }: { children: React.ReactNode }) {
   const ctx = await getAdminContext();

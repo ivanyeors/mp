@@ -11,7 +11,8 @@ dates a Migrated customer's Shopify-era purchases for the Lifecycle stage (m). A
 2026-12-15): Staff add a Fitting record by hand, with photos, and link an Mbolster, under their
 own permission (n). Amended by [ADR 0065](0065-sleepers.md) (owner, 2026-12-15): a Customer's
 pillows, Staff links and Fitting records can each be a Sleeper's, and the Pillow on record is
-worked out per person (j, k).
+worked out per person (j, k). Amended (asked 2026-12-18): a paid Result's measurements and
+answers are listed in the Fitting card on the Customer page (o).
 
 Before this platform, every in-store fitting was typed into a Google Form: the customer's name,
 mobile and email, the four measurements (A to D, in inches), the recommended pillow size, the
@@ -211,6 +212,26 @@ Panel. The file stays in the browser, as the Shopify import's does ([ADR 0029](0
     Fitting records and their photos, and linking or re-adjusting the pillow and the Mbolster.
     Linking and Re-adjust (j, l) move to it from `customers-edit`, and the migration gives it to
     every role holding `customers-edit`, so nobody loses what they could do.
+
+- **(o) A paid Result's measurements are listed in the Fitting card** (asked 2026-12-18:
+  "customers with completed results is not synced to their customer detail page for their
+  measurement fitting, … only the pillow is synced"). The pillow bought here reached the Customer
+  page through its order line (k), but the measurements and answers the customer gave stayed on
+  the Result, so a customer measured on this platform showed "No fitting on record".
+  - The Fitting card lists, beside the Fitting records, each paid **Result** of the Customer: a
+    Result on a pillow line of a counted Order of theirs (`customer_purchase_lines`, the same lines
+    that give the pillow bought here). Its four measurements (kept in centimetres on the Result)
+    are shown in inches, its answers by the questionnaire's labels, its size as `assigned_size`,
+    else `suggested_size`, and Staff who measured as *Serviced by*. Newest first, among the
+    Fitting records, with what changed since the visit before (i).
+  - Read from the Result on every read (`lib/fitting-import/result-fittings.ts`), never copied
+    into `customer_fittings`: it is still not a Fitting record (b), so it cannot be edited or
+    removed there, names no pillow for (j), dates no Shopify-era purchase (m), and every paid
+    Result, from before this change too, shows at once. It links to its Result and order.
+  - It is the person's whose pillow it built: the Sleeper answered for the line's first pillow
+    (ADR 0065), and *Change* changes that answer. It feeds that person's **Pillow guide**.
+  - Shown to Staff holding `results` as well as `customers`, as the page's other Result facts
+    are. Not on the Profile (h): the customer's Profile keeps their Fitting records only.
 
 ## Considered options
 

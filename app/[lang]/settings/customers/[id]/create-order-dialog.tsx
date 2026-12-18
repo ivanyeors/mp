@@ -29,6 +29,7 @@ import type {
     StaffOrderOptions,
 } from "@/lib/staff-orders/options";
 import { buildPartsLabel } from "@/lib/staff-orders/build-snapshot";
+import { buildLineUnitPrice, quoteOfThisBuild } from "./build-line-price";
 import { OrderBuildDialog, type OrderBuild } from "./order-build-dialog";
 import {
     MAX_GOODS_QUANTITY,
@@ -581,8 +582,14 @@ export function CreateOrderDialog({
                                                 const name = product
                                                     ? `${product.title}${product.variantTitle ? ` · ${product.variantTitle}` : ""}`
                                                     : (service?.label ?? line.id);
-                                                const unit = pricedLine?.unitPrice ?? product?.price ?? service?.price ?? 0;
-                                                const quotedBuild = pricedLine?.kind === "goods" ? pricedLine.build : undefined;
+                                                const unit =
+                                                    line.kind === "build"
+                                                        ? buildLineUnitPrice(product?.price ?? 0, line.build, pricedLine)
+                                                        : (pricedLine?.unitPrice ?? product?.price ?? service?.price ?? 0);
+                                                const quotedBuild =
+                                                    line.kind === "build"
+                                                        ? quoteOfThisBuild(line.build, pricedLine)?.build
+                                                        : undefined;
                                                 return (
                                                     <li
                                                         key={lineKey(line)}
@@ -666,6 +673,9 @@ export function CreateOrderDialog({
                                             })}
                                         </ul>
                                     )}
+                                    {lines.length > 0 && draft && quoteError ? (
+                                        <p className="text-sm text-destructive">{quoteError}</p>
+                                    ) : null}
                                 </section>
 
                                 <section className="space-y-3" aria-labelledby="delivery">

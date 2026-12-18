@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { getGuideContent } from "@/lib/seo/guides-content";
 import { MAX_META_DESCRIPTION_CHARS, MIN_META_DESCRIPTION_CHARS } from "@/lib/seo/meta-description";
-import { ENGLISH_ONLY_PAGE_META, PAGE_META, productMetaDescription } from "@/lib/seo/page-meta";
+import { ENGLISH_ONLY_PAGE_META, PAGE_META, englishOnlyPageMetadata, productMetaDescription } from "@/lib/seo/page-meta";
 
 const descriptions: [string, string][] = [
   ...Object.entries(PAGE_META).flatMap(([page, byLocale]) =>
@@ -49,5 +49,19 @@ describe("product descriptions", () => {
     expect(text).toMatch(/^三种长度可选的高级支撑抱枕。来自新加坡/);
     expect(text.length).toBeGreaterThanOrEqual(MIN_META_DESCRIPTION_CHARS);
     expect(text.length).toBeLessThanOrEqual(MAX_META_DESCRIPTION_CHARS);
+  });
+});
+
+describe("the Explore page after launch", () => {
+  const explore = englishOnlyPageMetadata("explore", "en-US");
+
+  it("is noindex, follow and declares no hreflang", () => {
+    expect(explore.robots).toEqual({ index: false, follow: true });
+    expect(explore.alternates?.languages).toBeUndefined();
+  });
+
+  it("no longer announces an opening date", () => {
+    const text = `${String(explore.title)} ${explore.description}`;
+    expect(text).not.toMatch(/opens|15 December|23:59|early/i);
   });
 });

@@ -45,10 +45,10 @@ import {
     type StaffUnit,
 } from "@/lib/customer-pillow/staff";
 import { customerFacingPillow, type CustomerPillowView } from "@/lib/customer-pillow/view";
-import type { FittingRecordView } from "@/lib/fitting-import/view";
+import type { FittingAnswersView, FittingRecordView } from "@/lib/fitting-import/view";
 import { PillowSheetButton } from "@/components/customer-pillow/pillow-sheet-button";
 import type { FillingItem } from "@/components/configurator/staff-assist-panel";
-import { CustomerFittingsCard, type CustomerFittingsResult } from "./customer-fittings-card";
+import { CustomerFittingsCard, type CustomerFittingsResult, type ResultFittingsResult } from "./customer-fittings-card";
 
 const ReadjustDialog = dynamic(() => import("./customer-pillow-readjust").then((m) => m.ReadjustDialog), { ssr: false });
 
@@ -69,12 +69,14 @@ export function CustomerPillowCard({
     canEdit,
     customer,
     fittings,
+    resultFittings,
 }: {
     customerId: string;
     people: StaffPeopleResult | undefined;
     canEdit: boolean;
     customer: CustomerNames;
     fittings: CustomerFittingsResult | undefined;
+    resultFittings?: ResultFittingsResult;
 }) {
     const [people, setPeople] = useState<StaffPeople | null>(initial ?? null);
     const [whose, setWhose] = useState<Whose | null>(null);
@@ -82,12 +84,14 @@ export function CustomerPillowCard({
     const holder = holderName(customer);
     const sleepers = people ? sleepersOf(people) : [];
     const fittingList = fittings ?? [];
+    const resultList = resultFittings ?? [];
 
-    if (initial === undefined) return <CustomerFittingsCard customerId={customerId} fittings={fittings} canFit={canEdit} />;
+    if (initial === undefined)
+        return <CustomerFittingsCard customerId={customerId} fittings={fittings} fromResults={resultFittings} canFit={canEdit} />;
     if (people === null) {
         return (
             <>
-                <CustomerFittingsCard customerId={customerId} fittings={fittings} canFit={canEdit} />
+                <CustomerFittingsCard customerId={customerId} fittings={fittings} fromResults={resultFittings} canFit={canEdit} />
                 <Card>
                     <CardContent className="py-4 text-sm text-muted-foreground">Could not load this customer&apos;s pillow.</CardContent>
                 </Card>
@@ -106,29 +110,49 @@ export function CustomerPillowCard({
         );
     const unnamed = unnamedUnits(people.units);
     const named = sleepers.length > 0;
+    // ponytail: a Result's measurements are read as its line's first pillow's person; a line of several pillows for different people needs the Result to name whose measurements they are.
+    const unitOfResult = (orderItemId: string) => people.units.find((u) => u.orderItemId === orderItemId && u.unit === 1) ?? null;
+    const measuredFor: Record<string, string | null> = {
+        ...people.fittingSleepers,
+        ...Object.fromEntries(resultList.map((f) => [f.id, unitOfResult(f.orderItemId)?.sleeperId ?? null])),
+    };
+    const measured: FittingAnswersView[] = [
+        ...fittingList,
+        ...resultList.filter((f) => !unitOfResult(f.orderItemId)?.forSomeoneUnnamed),
+    ];
 
     return (
         <>
             <CustomerFittingsCard
                 customerId={customerId}
                 fittings={fittings}
+                fromResults={resultFittings}
                 canFit={canEdit}
-                whose={(f) => (
-                    <div className="flex flex-wrap items-center gap-2 text-sm">
-                        <span>
-                            For <span className="font-medium">{personName(holder, sleepers, people.fittingSleepers[f.id] ?? null)}</span>
-                        </span>
-                        {canEdit && (
-                            <Button variant="outline" size="sm" className="h-7" onClick={() => setWhose({ kind: "fitting", fitting: f })}>
-                                Change
-                            </Button>
-                        )}
-                    </div>
-                )}
+                whose={(f) => {
+                    const unit = f.source === "result" ? unitOfResult(f.orderItemId) : null;
+                    const change =
+                        f.source !== "result" ? () => setWhose({ kind: "fitting", fitting: f }) : unit ? () => setWhose({ kind: "unit", unit }) : null;
+                    return (
+                        <div className="flex flex-wrap items-center gap-2 text-sm">
+                            {unit?.forSomeoneUnnamed ? (
+                                <span>For someone else, not named yet</span>
+                            ) : (
+                                <span>
+                                    For <span className="font-medium">{personName(holder, sleepers, measuredFor[f.id] ?? null)}</span>
+                                </span>
+                            )}
+                            {canEdit && change && (
+                                <Button variant="outline" size="sm" className="h-7" onClick={change}>
+                                    Change
+                                </Button>
+                            )}
+                        </div>
+                    );
+                }}
             />
             {people.pillows.map((pillow, position) => {
                 const sleeper = pillow.sleeper;
-                const guide = guideFor(sleeper, customer, fittingList, people.fittingSleepers, position);
+                const guide = guideFor(sleeper, customer, measured, measuredFor, position);
                 return (
                     <PersonPillowCard
                         key={sleeper?.id ?? HOLDER}
@@ -222,7 +246,7 @@ function PersonPillowCard({
     pillow: CustomerPillowView;
     canEdit: boolean;
     guideCustomer: { first_name: string | null; last_name: string | null };
-    guideFittings: FittingRecordView[];
+    guideFittings: FittingAnswersView[];
     guideFileTag: string | undefined;
     pillows: readonly CustomerPillowView[];
     earlierDraftKeys: string;

@@ -27,7 +27,7 @@ export function LanguageToggle() {
 
   return (
     <Button asChild variant="outline" size="sm" className="h-8 rounded-full px-3 max-sm:min-w-11">
-      <Link href={`${withLocale(COUNTRY_PATH, locale)}?from=${encodeURIComponent(from)}`} aria-label={label}>
+      <Link href={`${withLocale(COUNTRY_PATH, locale)}?from=${encodeURIComponent(from)}`} aria-label={label} rel="nofollow">
         <Globe className="h-4 w-4 sm:mr-2" aria-hidden="true" />
         <span className="hidden text-sm font-medium sm:inline">{LOCALE_SHORT_LABELS[locale]}</span>
       </Link>

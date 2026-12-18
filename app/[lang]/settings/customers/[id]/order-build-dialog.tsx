@@ -65,6 +65,7 @@ export type OrderBuild = {
     caseItemId: number | null;
     cover: string | null;
     case: string | null;
+    adds: number;
 };
 
 type Template = StaffOrderBuildOptions["templates"][number];
@@ -386,6 +387,7 @@ function PillowBuild({ options, initial, saveLabel, onCancel, onSave }: BuildPro
             filling: build.filling,
             pieces,
             ...parts.saved,
+            adds: parts.priceDelta + extras.amount,
         });
     };
 
@@ -479,6 +481,7 @@ function BolsterBuild({ options, initial, saveLabel, onCancel, onSave }: BuildPr
             filling: build.filling,
             pieces,
             ...parts.saved,
+            adds: parts.priceDelta,
         });
     };
 

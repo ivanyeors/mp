@@ -230,3 +230,51 @@ describe("addresses Search Console reported after the switch", () => {
     expect(keys).toEqual([...keys].sort());
   });
 });
+
+describe("addresses in the 42metrics map that ended in a 404 on 18 Dec 2026", () => {
+  const ENDED_IN_404: [old: string, to: string][] = [
+    ["/products/services", "/en-sg/appointments?type=customisation"],
+    ["/products/deep-blue-linen-case", "/en-sg/shop/deep-blue-linen-pillow-case"],
+    ["/collections/accessories/products/dark-linen-case", "/en-sg/shop/deep-blue-linen-pillow-case"],
+    ["/products/dark-linen-case", "/en-sg/shop/deep-blue-linen-pillow-case"],
+    ["/products/black-friday-limited-gift-sales", "/en-sg/shop"],
+    ["/products/cervical-neck-supportspa", "/en-sg/shop/cervical-neck-support"],
+    ["/collections/all/pillow", "/en-sg/mp-config"],
+    ["/collections/pillows/pillow", "/en-sg/mp-config"],
+    ["/pages/contact-us", "/en-sg/support"],
+    ["/pages", "/en-sg"],
+    ["/blogs/mpillow-blogs/articles", "/en-sg/blog"],
+    [
+      "/blogs/mpillow-blogs/the-roi-of-sleep-how-an-ergonomic-pillow-reduces-pain-and-increases-",
+      "/en-sg/blog/ergonomic-pillow-vs-regular-pillow-is-it-worth-the-investment",
+    ],
+    [
+      "/blogs/mpillow-blogs/the-complete-guideto-choosing-the-right-bolster-in-singapore",
+      "/en-sg/blog/the-complete-guide-to-choosing-the-right-bolster-in-singapore",
+    ],
+  ];
+
+  it.each(ENDED_IN_404)("%s goes to %s in one hop", async (old, to) => {
+    expect(shopifyRedirect(old)).toEqual({ status: 301, to });
+    expect(shopifyRedirect(`${old.toUpperCase()}/`)).toEqual({ status: 301, to });
+    const res = await hit(`${WWW}${old}`, WWW);
+    expect(res.status).toBe(301);
+    expect(res.headers.get("location")).toBe(`${WWW}${to}`);
+  });
+
+  it("sends the cut-off article address where the full one goes", () => {
+    expect(shopifyRedirect("/blogs/mpillow-blogs/the-roi-of-sleep-how-an-ergonomic-pillow-reduces-pain-and-increases-")).toEqual(
+      shopifyRedirect("/blogs/mpillow-blogs/the-roi-of-sleep-how-an-ergonomic-pillow-reduces-pain-and-increases-productivity"),
+    );
+  });
+
+  it("lands on a live post or a page of this site", () => {
+    for (const [old, to] of ENDED_IN_404) {
+      const page = to.split("?")[0];
+      const slug = page.match(/^\/en-sg\/blog\/(.+)$/)?.[1];
+      const first = page.match(/^\/en-sg\/([^/]+)/)?.[1];
+      const exists = slug ? existsSync(`data/blogs/${slug}.mdx`) && blogSlugFate(slug) === null : !first || existsSync(`app/[lang]/${first}`);
+      expect([old, exists]).toEqual([old, true]);
+    }
+  });
+});

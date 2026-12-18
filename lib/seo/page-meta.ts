@@ -113,9 +113,10 @@ export const ENGLISH_ONLY_PAGE_META = {
   },
   explore: {
     path: "/explore",
-    title: "Our new home opens 15 December",
+    title: "Our new home is open",
     description:
-      "Mpillow's new website opens at 23:59 on 15 December 2026, Singapore time. Sign in or create your account early and claim welcome points while they last.",
+      "Mpillow's new website is open. Take a look around a quiet island by the sea, under a sky that follows the time where you are, then sign up or sign in.",
+    noindex: true,
   },
   points: {
     path: "/points",
@@ -123,7 +124,7 @@ export const ENGLISH_ONLY_PAGE_META = {
     description:
       "How Mpillow points work: what you earn on each order, how to use them as money off a later shop order, and the rules that apply. Points never expire.",
   },
-} satisfies Record<string, PageMeta & { path: string }>;
+} satisfies Record<string, PageMeta & { path: string; noindex?: boolean }>;
 
 export function englishOnlyPageMetadata(page: keyof typeof ENGLISH_ONLY_PAGE_META, lang: string): Metadata {
   return buildPageMetadata({ ...ENGLISH_ONLY_PAGE_META[page], lang, alternateLocales: [DEFAULT_LOCALE] });
