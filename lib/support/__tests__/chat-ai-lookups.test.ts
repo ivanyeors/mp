@@ -124,7 +124,7 @@ beforeEach(() => {
     support_chats: [],
     support_chat_messages: [],
     support_chat_codes: [],
-    site_settings: chatAiSettingsToRows({ ...CHAT_AI_DEFAULTS, enabled: true, testEmails: ["ann@example.com", "nobody@example.com"] }),
+    site_settings: chatAiSettingsToRows({ ...CHAT_AI_DEFAULTS, enabled: true }),
     support_chat_ai_testers: [{ id: true, emails: ["ann@example.com", "nobody@example.com"] }],
     customers: [
       { id: A, email: "ann@example.com" },

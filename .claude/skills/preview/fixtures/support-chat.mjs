@@ -31,6 +31,9 @@
 //    /support?chat=d38f5261-0000-4000-8000-0000000000a8#contact
 //  - Slice 07, a Handoff whose Telegram notice has not posted for 3 minutes
 //    (the WhatsApp note): /support?chat=e4906372-0000-4000-8000-0000000000a9#contact
+//  - Slice 08, an AI reply from the Customer's own order with a tracking link
+//    that opens the courier's page in a new tab:
+//    /support?chat=f5a17483-0000-4000-8000-0000000000b1#contact
 //  - Slice 07, "Talk to the team" shows under the composer of any AI chat, e.g.
 //    the two-replies chat above; --click "Talk to the team" hands it off.
 
@@ -46,6 +49,7 @@ export const AI_HANDOFF_CHAT = "b16d3049-0000-4000-8000-0000000000a6";
 export const ASKED_TEAM_CHAT = "c27e4150-0000-4000-8000-0000000000a7";
 export const NEEDS_ACTION_CHAT = "d38f5261-0000-4000-8000-0000000000a8";
 export const UNPOSTED_NOTICE_CHAT = "e4906372-0000-4000-8000-0000000000a9";
+export const ORDER_LOOKUP_CHAT = "f5a17483-0000-4000-8000-0000000000b1";
 
 const DAY_MS = 24 * 60 * 60_000;
 const SGT_MS = 8 * 60 * 60_000;
@@ -91,6 +95,7 @@ export default function supportChat({ scenario, now }) {
     handoff_notice_claimed_at: null,
     handoff_reminded_at: null,
     team_replied_at: null,
+    email_proven_at: null,
     ...extra,
   });
   let n = 0;
@@ -148,6 +153,7 @@ export default function supportChat({ scenario, now }) {
           handoff_reason: "needs_action",
           handed_off_at: ago(3),
         }),
+        chat(ORDER_LOOKUP_CHAT, "Jamie", "Where is my order?", 3, 2, "ai", { email_proven_at: ago(3) }),
       ],
       support_chat_messages: [
         message(TEAM_HOURS_CHAT, "customer", "Which pillow height suits a side sleeper?", 2),
@@ -194,6 +200,13 @@ export default function supportChat({ scenario, now }) {
         message(ASKED_TEAM_CHAT, "customer", "Can I speak to someone about a fitting?", 2.1),
         message(NEEDS_ACTION_CHAT, "customer", "Please change my delivery address for order #MP-1042.", 4),
         message(UNPOSTED_NOTICE_CHAT, "customer", "My pillow arrived damaged.", 3),
+        message(ORDER_LOOKUP_CHAT, "customer", "Where is my order?", 3),
+        message(
+          ORDER_LOOKUP_CHAT,
+          "ai",
+          "Your order MP-20261201-0001 is **Shipped** with Ninja Van, sent on 3 December. [Track your parcel](https://track.example/MP-20261201-0001)",
+          2,
+        ),
       ],
       ...(week ? { site_settings: [{ key: "appointments_availability", value: JSON.stringify(week) }] } : {}),
     },
