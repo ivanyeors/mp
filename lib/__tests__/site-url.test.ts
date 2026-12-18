@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import {
+  authCallbackUrl,
+  getClientAuthOrigin,
   getClientPublicOrigin,
   getClientSiteOrigin,
   getPublicOrigin,
@@ -13,6 +15,7 @@ const CONFIGURED = "https://configured.mpillow.com";
 const FORWARDED_HOST = "forwarded.mpillow.com";
 const HOSTILE_HOST = "attacker.example.com";
 const DEPLOYMENT_HOST = "mp-15j5vdlfc-ivanyeors-projects.vercel.app";
+const STAGE = "https://stage.mpillow.com";
 const DEPLOYMENT_ORIGIN = `https://${DEPLOYMENT_HOST}`;
 
 const env = process.env as Record<string, string | undefined>;
@@ -166,6 +169,55 @@ describe("auth-round-trip helpers keep the browser's own origin", () => {
     env.NEXT_PUBLIC_SITE_URL = CONFIGURED;
     expect(
       getRequestOrigin(new Request(`${DEPLOYMENT_ORIGIN}/auth/callback?code=x`)),
+    ).toBe(CONFIGURED);
+  });
+
+  it("getClientAuthOrigin keeps a sign-in started on stage on stage", () => {
+    env.NODE_ENV = "production";
+    env.NEXT_PUBLIC_SITE_URL = CONFIGURED;
+    setWindow(STAGE);
+    expect(getClientAuthOrigin()).toBe(STAGE);
+    expect(authCallbackUrl("/account")).toBe(`${STAGE}/auth/callback?next=%2Faccount`);
+  });
+
+  it("getClientAuthOrigin sends every other host to the configured origin", () => {
+    env.NODE_ENV = "production";
+    env.NEXT_PUBLIC_SITE_URL = CONFIGURED;
+    setWindow("https://stage.mpillow.com.attacker.example.com");
+    expect(getClientAuthOrigin()).toBe(CONFIGURED);
+    setWindow(`https://${FORWARDED_HOST}`);
+    expect(getClientAuthOrigin()).toBe(CONFIGURED);
+  });
+
+  it("getClientSiteOrigin still hands out the configured origin on stage", () => {
+    env.NODE_ENV = "production";
+    env.NEXT_PUBLIC_SITE_URL = CONFIGURED;
+    setWindow(STAGE);
+    expect(getClientSiteOrigin()).toBe(CONFIGURED);
+  });
+
+  it("getRequestOrigin lands the callback back on stage", () => {
+    env.NODE_ENV = "production";
+    env.NEXT_PUBLIC_SITE_URL = CONFIGURED;
+    expect(getRequestOrigin(new Request(`${STAGE}/auth/callback?code=x`))).toBe(STAGE);
+    expect(
+      getRequestOrigin(
+        new Request(`${DEPLOYMENT_ORIGIN}/auth/callback?code=x`, {
+          headers: { "x-forwarded-host": "stage.mpillow.com" },
+        }),
+      ),
+    ).toBe(STAGE);
+  });
+
+  it("getRequestOrigin ignores a forwarded host that is not stage", () => {
+    env.NODE_ENV = "production";
+    env.NEXT_PUBLIC_SITE_URL = CONFIGURED;
+    expect(
+      getRequestOrigin(
+        new Request(`${DEPLOYMENT_ORIGIN}/auth/callback?code=x`, {
+          headers: { "x-forwarded-host": HOSTILE_HOST },
+        }),
+      ),
     ).toBe(CONFIGURED);
   });
 });

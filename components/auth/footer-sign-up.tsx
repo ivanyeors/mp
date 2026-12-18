@@ -7,7 +7,7 @@ import { authErrorMessage } from "@/lib/auth/error-message";
 import { signInCallbackUrl } from "@/lib/auth/sign-in-intent";
 import type { Locale } from "@/lib/i18n/locales";
 import { withLocale } from "@/lib/i18n/routing";
-import { getClientSiteOrigin } from "@/lib/site-url";
+import { getClientAuthOrigin } from "@/lib/site-url";
 import { createSupabaseBrowserClient } from "@/lib/supabase/browser";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -44,7 +44,7 @@ export function FooterSignUp({ locale, returnTo }: { locale: Locale; returnTo: s
     const intent = { audience: "customer" as const, next: returnTo, locale, consent: "newsletter" as const };
     const { error } = await createSupabaseBrowserClient().auth.signInWithOtp({
       email: address,
-      options: { emailRedirectTo: signInCallbackUrl(getClientSiteOrigin(), intent) },
+      options: { emailRedirectTo: signInCallbackUrl(getClientAuthOrigin(), intent) },
     });
     if (error) {
       setLoading(false);

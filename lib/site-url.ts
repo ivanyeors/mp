@@ -3,6 +3,7 @@ import type { NextRequest } from "next/server";
 const LOCAL_DEV_ORIGIN = "http://localhost:3000";
 const PROD_FALLBACK_ORIGIN = "https://www.mpillow.com";
 const PUBLIC_DOMAIN = "mpillow.com";
+const STAGE_HOST = "stage.mpillow.com";
 
 function normalizeOrigin(url: string | undefined | null): string | null {
   const trimmed = url?.trim().replace(/\/$/, "");
@@ -40,6 +41,13 @@ export function getClientSiteOrigin(): string {
   if (configured) return configured;
   if (typeof window !== "undefined") return window.location.origin;
   return getSiteOrigin();
+}
+
+export function getClientAuthOrigin(): string {
+  if (typeof window !== "undefined" && window.location.hostname === STAGE_HOST) {
+    return window.location.origin;
+  }
+  return getClientSiteOrigin();
 }
 
 export function getClientPublicOrigin(): string {
@@ -108,13 +116,16 @@ export function getRequestOrigin(request: NextRequest | Request): string {
     return requestUrl.origin;
   }
 
+  const forwardedHost = firstHeaderValue(request.headers.get("x-forwarded-host"));
+  const liveHost = (forwardedHost ?? requestUrl.host).split(":")[0]?.toLowerCase();
+  if (liveHost === STAGE_HOST) return `https://${STAGE_HOST}`;
+
   const configured = normalizeOrigin(process.env.NEXT_PUBLIC_SITE_URL);
   if (configured) return configured;
 
-  const forwardedHost = request.headers.get("x-forwarded-host");
   if (forwardedHost) {
     const proto = request.headers.get("x-forwarded-proto") ?? "https";
-    return `${proto}://${forwardedHost.split(",")[0]?.trim()}`;
+    return `${proto}://${forwardedHost}`;
   }
 
   return requestUrl.origin;
@@ -122,6 +133,6 @@ export function getRequestOrigin(request: NextRequest | Request): string {
 
 export function authCallbackUrl(nextPath: string): string {
   const origin =
-    typeof window !== "undefined" ? getClientSiteOrigin() : getSiteOrigin();
+    typeof window !== "undefined" ? getClientAuthOrigin() : getSiteOrigin();
   return `${origin}/auth/callback?next=${encodeURIComponent(nextPath)}`;
 }

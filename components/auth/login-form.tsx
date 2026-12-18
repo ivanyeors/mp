@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { ArrowLeft, Loader2, Mail } from "lucide-react";
-import { getClientSiteOrigin } from "@/lib/site-url";
+import { getClientAuthOrigin } from "@/lib/site-url";
 import { safeNextPath } from "@/lib/auth/post-auth-redirect";
 import { authErrorMessage } from "@/lib/auth/error-message";
 import { finishSignIn } from "@/lib/auth/sign-in-actions";
@@ -107,7 +107,7 @@ export function LoginForm({
     setError(null);
     setLoading("google");
     onStart?.();
-    const redirectTo = signInCallbackUrl(getClientSiteOrigin(), intentNow());
+    const redirectTo = signInCallbackUrl(getClientAuthOrigin(), intentNow());
     if (process.env.NODE_ENV === "development") {
       console.info("[auth] OAuth redirectTo:", redirectTo);
     }
@@ -130,7 +130,7 @@ export function LoginForm({
     const supabase = createSupabaseBrowserClient();
     const { error } = await supabase.auth.signInWithOtp({
       email: email.trim(),
-      options: { emailRedirectTo: signInCallbackUrl(getClientSiteOrigin(), intent) },
+      options: { emailRedirectTo: signInCallbackUrl(getClientAuthOrigin(), intent) },
     });
     setLoading(null);
     if (error) {
