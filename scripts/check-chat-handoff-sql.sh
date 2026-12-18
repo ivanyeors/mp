@@ -1,15 +1,17 @@
 #!/usr/bin/env bash
-# The Website chat's Handoff notice columns (PRD-chat-ai-replies slice 07,
+# The Website chat's Handoff notice: its columns, the bot's notes table and
+# insert_ai_reply with the Handoff summary (PRD-chat-ai-replies slice 07,
 # 20261218090000). Applies every migration to a throwaway local Postgres
 # holding Supabase's stand-ins (supabase/tests/supabase-stand-in.sql), with
-# Supabase's default grant of every new table to anon, authenticated and
-# service_role, runs that migration a second time (it must be idempotent),
+# Supabase's default grant of every new table and function to anon,
+# authenticated and service_role, runs that migration a second time (it must be idempotent),
 # then supabase/tests/chat-ai-replies/assert-07-handoff.sql, which opens two
 # more sessions through dblink for the claim race.
 #
 #   ./scripts/check-chat-handoff-sql.sh
 #
-# Needs a local Postgres 14+ (initdb, pg_ctl, psql) with dblink. Not part of CI.
+# Needs a local Postgres 14+ (initdb, pg_ctl, psql) with dblink. CI runs it
+# (.github/workflows/ci.yml, the sql job) when supabase/ changes.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -32,6 +34,7 @@ PSQL=(psql -h "$DIR" -p "$PORT" -U postgres -d postgres -v ON_ERROR_STOP=1 -q -X
 
 "${PSQL[@]}" -f supabase/tests/supabase-stand-in.sql >/dev/null
 "${PSQL[@]}" -c "alter default privileges in schema public grant all on tables to anon, authenticated, service_role" >/dev/null
+"${PSQL[@]}" -c "alter default privileges in schema public grant all on functions to anon, authenticated, service_role" >/dev/null
 n=0
 for m in $(ls supabase/migrations/*.sql | sort); do
   "${PSQL[@]}" -1 -f "$m" >/dev/null || { echo "FAIL: $m"; exit 1; }

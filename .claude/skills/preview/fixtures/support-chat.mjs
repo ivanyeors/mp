@@ -90,6 +90,7 @@ export default function supportChat({ scenario, now }) {
     handoff_posted_at: null,
     handoff_notice_claimed_at: null,
     handoff_reminded_at: null,
+    team_replied_at: null,
     ...extra,
   });
   let n = 0;

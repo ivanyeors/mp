@@ -17,6 +17,7 @@ const h = vi.hoisted(() => ({
   nextTelegramId: 100,
   team: null as TeamNow | null,
   hits: new Map<string, number>(),
+  afterInsertAiReply: null as null | (() => Promise<void>),
 }));
 
 function markAiPending(message: Row) {
@@ -46,7 +47,13 @@ function insertAiReply(args: Row) {
   });
   Object.assign(chat, { last_message_at: at, ai_pending_message_id: null, ai_pending_at: null });
   if (args.p_handoff_reason) {
-    Object.assign(chat, { handler: "team", handoff_reason: args.p_handoff_reason, handed_off_at: at, handoff_detail: args.p_handoff_detail });
+    Object.assign(chat, {
+      handler: "team",
+      handoff_reason: args.p_handoff_reason,
+      handed_off_at: at,
+      handoff_detail: args.p_handoff_detail,
+      handoff_summary: args.p_handoff_summary ?? null,
+    });
   }
   return id;
 }
@@ -65,8 +72,12 @@ vi.mock("@/lib/supabase/server", () => ({
         };
         return q;
       },
-      rpc: async (fn: string, args: Row) =>
-        fn === "insert_ai_reply" ? { data: insertAiReply(args), error: null } : { data: null, error: { message: `no rpc ${fn}` } },
+      rpc: async (fn: string, args: Row) => {
+        if (fn !== "insert_ai_reply") return { data: null, error: { message: `no rpc ${fn}` } };
+        const data = insertAiReply(args);
+        await h.afterInsertAiReply?.();
+        return { data, error: null };
+      },
     };
   },
 }));
@@ -142,6 +153,7 @@ beforeEach(() => {
   h.nextTelegramId = 100;
   h.team = OPEN;
   h.hits = new Map();
+  h.afterInsertAiReply = null;
   h.sendGroupMessage.mockReset();
   h.sendGroupMessage.mockImplementation(async () => ({ ok: true, chatId: -1, messageId: h.nextTelegramId++ }));
   h.replyInGroup.mockReset();
@@ -302,6 +314,20 @@ describe("the AI's hand_off tool", () => {
     expect(notices()[0]).toContain("AI summary, unverified: Wants to move her fitting.");
   });
 
+  it("a poll that lands right after the AI's reply posts the notice with the summary, which stays stored", async () => {
+    const { c, messageId } = await aiChat("Can I move my fitting?");
+    h.afterInsertAiReply = async () => {
+      await chat.retryHandoffNotice(row(c.id));
+    };
+    const { run } = reply(c.id, messageId, [
+      { text: "The team can move it for you; they'll reply here.", toolUses: [handOff({ reason: "needs_action", summary: "Wants to move her fitting." })] },
+    ]);
+    await run;
+    expect(notices()).toHaveLength(1);
+    expect(notices()[0]).toContain("AI summary, unverified: Wants to move her fitting.");
+    expect(row(c.id).handoff_summary).toBe("Wants to move her fitting.");
+  });
+
   it("text with a medical claim is dropped and the chat still hands off needs_action", async () => {
     const { c, messageId } = await aiChat();
     const { run } = reply(c.id, messageId, [{ text: "This relieves neck pain.", toolUses: [handOff({ reason: "needs_action", summary: "Asked about a pillow." })] }]);
@@ -321,11 +347,12 @@ describe("the AI's hand_off tool", () => {
   it("stores a summary without its links or its card number", async () => {
     const { c, messageId } = await aiChat();
     const summary =
-      "Paid with 4111 1111 1111 1111, see https://evil.example/x and www.evil.example and evil.example/pay and [here](https://x.example). Wants a refund.";
+      "Paid with 4111 1111 1111 1111, see https://evil.example/x and www.evil.example and evil.example/pay and [here](https://x.example), .evil.com/pay and _evil.com/pay. Email ann.lee@mail.example.com. Wants a refund.";
     const { run } = reply(c.id, messageId, [{ text: "", toolUses: [handOff({ reason: "other", summary })] }]);
     await run;
     const stored = row(c.id).handoff_summary as string;
-    expect(stored).not.toMatch(/4111|evil\.example|x\.example|https?:|www\./);
+    expect(stored).not.toMatch(/4111|evil\.example|x\.example|evil\.com|https?:|www\./);
+    expect(stored).toContain("ann.lee@mail.example.com");
     expect(stored).toContain("[card number removed]");
     expect(stored).toContain("Wants a refund.");
     expect(notices()[0]).not.toMatch(/4111|https?:|evil/);
@@ -444,7 +471,7 @@ describe("an unposted notice", () => {
     await chat.handOffChat(c.id, "needs_action", { now: T0 });
     h.replyInGroup.mockReset();
     h.replyInGroup.mockImplementation(async () => h.nextTelegramId++);
-    await Promise.all([chat.retryHandoffNotice(row(c.id), after(MIN)), chat.retryHandoffNotice(row(c.id), after(MIN))]);
+    await Promise.all([chat.retryHandoffNotice(row(c.id)), chat.retryHandoffNotice(row(c.id))]);
     expect(notices()).toHaveLength(1);
   });
 
@@ -455,10 +482,46 @@ describe("an unposted notice", () => {
     row(c.id).handoff_notice_claimed_at = after(MIN).toISOString();
     h.replyInGroup.mockReset();
     h.replyInGroup.mockImplementation(async () => h.nextTelegramId++);
-    await chat.retryHandoffNotice(row(c.id), after(MIN + 10_000));
+    const clock = vi.spyOn(chat.handoffClock, "now").mockReturnValue(after(MIN + 10_000));
+    await chat.retryHandoffNotice(row(c.id));
     expect(notices()).toHaveLength(0);
-    await chat.retryHandoffNotice(row(c.id), after(MIN + chat.HANDOFF_NOTICE_LEASE_MS + 1));
+    clock.mockReturnValue(after(MIN + chat.HANDOFF_NOTICE_LEASE_MS + 1));
+    await chat.retryHandoffNotice(row(c.id));
     expect(notices()).toHaveLength(1);
+  });
+
+  it("a claim taken by a job whose clock reading is stale is not taken again by a poll a moment later", async () => {
+    const { c } = await aiChat();
+    const wall = after(10 * MIN);
+    const clock = vi.spyOn(chat.handoffClock, "now").mockReturnValue(wall);
+    let answer: (id: number) => void = () => {};
+    h.replyInGroup.mockImplementationOnce(() => new Promise<number>((resolve) => (answer = resolve)));
+    const job = chat.handOffChat(c.id, "needs_action", { now: T0 });
+    await vi.waitFor(() => expect(h.replyInGroup).toHaveBeenCalledTimes(1));
+    clock.mockReturnValue(new Date(wall.getTime() + 1000));
+    await chat.retryHandoffNotice(row(c.id));
+    answer(555);
+    await job;
+    expect(notices()).toHaveLength(1);
+    expect(row(c.id).handoff_telegram_message_id).toBe(555);
+  });
+
+  it("a poster whose claim ran out does not overwrite the notice another poster stored", async () => {
+    const { c } = await aiChat();
+    const clock = vi.spyOn(chat.handoffClock, "now").mockReturnValue(T0);
+    let answer: (id: number) => void = () => {};
+    h.replyInGroup.mockImplementationOnce(() => new Promise<number>((resolve) => (answer = resolve)));
+    const slow = chat.handOffChat(c.id, "needs_action", { now: T0 });
+    await vi.waitFor(() => expect(h.replyInGroup).toHaveBeenCalledTimes(1));
+    clock.mockReturnValue(after(chat.HANDOFF_NOTICE_LEASE_MS + 1000));
+    await chat.retryHandoffNotice(row(c.id));
+    const stored = row(c.id).handoff_telegram_message_id;
+    expect(stored).not.toBeNull();
+    answer(999);
+    await slow;
+    expect(row(c.id).handoff_telegram_message_id).toBe(stored);
+    await handleChatReplyUpdate(staffUpdate(stored as number, "On it.", 901), noWait);
+    expect(h.db.support_chat_messages.filter((m) => m.chat_id === c.id && m.sender === "staff")).toHaveLength(1);
   });
 
   it("is retried from the daily job", async () => {
@@ -467,7 +530,7 @@ describe("an unposted notice", () => {
     await chat.handOffChat(c.id, "other", { now: T0 });
     h.replyInGroup.mockReset();
     h.replyInGroup.mockImplementation(async () => h.nextTelegramId++);
-    expect(await chat.retryHandoffNotices(after(MIN))).toEqual({ posted: 1, failed: 0 });
+    expect(await chat.retryHandoffNotices()).toEqual({ posted: 1, failed: 0 });
     expect(row(c.id).handoff_posted_at).not.toBeNull();
   });
 
@@ -620,5 +683,112 @@ describe("the Handoffs-by-reason figures", () => {
     expect(u.handoffs.every((x) => x.count === 1)).toBe(true);
     for (const r of reasons) expect(HANDOFF_REASON_LABEL[r]).toBeTruthy();
     expect(chatAiUsageLines(u)[1]).toContain(`${reasons.length} handed to the team`);
+  });
+});
+
+describe("an ended chat and a Team reply stop the notice", () => {
+  const reminders = () => posts().filter((t) => t.startsWith("⏰ Still waiting"));
+
+  it("an ended chat reopened by its customer posts no first notice, from a poll or the daily job", async () => {
+    transport();
+    const { c } = await aiChat();
+    h.replyInGroup.mockResolvedValue(null);
+    await chat.handOffChat(c.id, "customer_asked", { now: T0 });
+    await chat.endChat(row(c.id), after(MIN));
+    h.replyInGroup.mockReset();
+    h.replyInGroup.mockImplementation(async () => h.nextTelegramId++);
+    await chat.touchChat(row(c.id), after(2 * MIN));
+    expect(await chat.retryHandoffNotices()).toEqual({ posted: 0, failed: 0 });
+    expect(notices()).toHaveLength(0);
+    expect(chat.toChatView(row(c.id), after(2 * MIN)).handoffUnposted).toBe(false);
+  });
+
+  it("an ended chat reopened by its customer posts no reminder", async () => {
+    transport();
+    const { c } = await aiChat();
+    await chat.handOffChat(c.id, "customer_asked", { now: T0 });
+    expect(notices()).toHaveLength(1);
+    await chat.endChat(row(c.id), after(MIN));
+    await chat.touchChat(row(c.id), after(11 * MIN));
+    expect(reminders()).toHaveLength(0);
+  });
+
+  it("a chat with a Team reply never shows We couldn't reach the team, and its notice is no longer posted", async () => {
+    const { c } = await aiChat();
+    h.replyInGroup.mockResolvedValue(null);
+    await chat.handOffChat(c.id, "customer_asked", { now: T0 });
+    h.replyInGroup.mockReset();
+    h.replyInGroup.mockImplementation(async () => h.nextTelegramId++);
+    const root = row(c.id).telegram_root_message_id as number;
+    await handleChatReplyUpdate(staffUpdate(root, "Hi Jane, Darren here.", 902), noWait);
+    expect(h.db.support_chat_messages.filter((m) => m.chat_id === c.id && m.sender === "staff")).toHaveLength(1);
+    expect(chat.toChatView(row(c.id), after(5 * MIN)).handoffUnposted).toBe(false);
+    row(c.id).auth_user_id = "user-jane";
+    const [listed] = await chat.listCustomerChats({ customerId: "cust-jane", authUserId: "user-jane", email: "jane@example.com", name: "Jane" });
+    expect(listed).toMatchObject({ id: c.id, handoffUnposted: false });
+    await chat.retryHandoffNotice(row(c.id));
+    expect(await chat.retryHandoffNotices()).toEqual({ posted: 0, failed: 0 });
+    expect(notices()).toHaveLength(0);
+  });
+});
+
+describe("replies to the bot's other notes", () => {
+  const staffRows = (id: string) => h.db.support_chat_messages.filter((m) => m.chat_id === id && m.sender === "staff");
+  const sentId = async (prefix: string) => {
+    const i = h.replyInGroup.mock.calls.findIndex((call) => String(call[0]).startsWith(prefix));
+    expect(i).toBeGreaterThan(-1);
+    return (await h.replyInGroup.mock.results[i].value) as number;
+  };
+
+  it("a reply to Still waiting reaches the chat", async () => {
+    const { c } = await aiChat();
+    await chat.handOffChat(c.id, "customer_asked", { now: T0 });
+    await chat.touchChat(row(c.id), after(11 * MIN));
+    const reminder = await sentId("⏰ Still waiting");
+    await handleChatReplyUpdate(staffUpdate(reminder, "Sorry for the wait, Jane.", 903), noWait);
+    expect(staffRows(c.id).map((m) => m.body)).toEqual(["Sorry for the wait, Jane."]);
+  });
+
+  it("a reply to Customer is back reaches the chat", async () => {
+    const c = await teamChat();
+    await chat.addCustomerMessage(row(c.id), "Me again", after(7 * 60 * MIN));
+    const back = await sentId("↩️ Customer is back");
+    await handleChatReplyUpdate(staffUpdate(back, "Welcome back, Sam.", 904), noWait);
+    expect(staffRows(c.id).map((m) => m.body)).toEqual(["Welcome back, Sam."]);
+  });
+
+  it("a reply to Still waiting from someone without the permission is not recorded and gets the denial", async () => {
+    const { c } = await aiChat();
+    await chat.handOffChat(c.id, "customer_asked", { now: T0 });
+    await chat.touchChat(row(c.id), after(11 * MIN));
+    const reminder = await sentId("⏰ Still waiting");
+    h.authorize.mockResolvedValue({ ok: false, reason: "forbidden" });
+    await handleChatReplyUpdate(staffUpdate(reminder, "Hi!", 905), noWait);
+    expect(h.authorize).toHaveBeenCalledWith(42, "telegram.social-inbox-reply");
+    expect(staffRows(c.id)).toHaveLength(0);
+    expect(String(h.replyInGroup.mock.calls.at(-1)![0])).toMatch(/^Not sent/);
+  });
+
+  it("a reply to the morning list reaches no chat and says to reply under the chat's own notice", async () => {
+    const { c } = await aiChat("Hi", after(-20 * 60 * MIN));
+    await chat.handOffChat(c.id, "needs_action", { now: after(-20 * 60 * MIN) });
+    expect(await chat.postUnansweredHandoffs(T0)).toMatchObject({ posted: true });
+    const list = (await h.sendGroupMessage.mock.results.at(-1)!.value).messageId as number;
+    await handleChatReplyUpdate(staffUpdate(list, "Who has this one?", 906), noWait);
+    expect(h.db.support_chat_messages.filter((m) => m.sender === "staff")).toHaveLength(0);
+    expect(h.replyInGroup).toHaveBeenLastCalledWith(
+      "That list covers several chats, so this reply reached no customer. Reply under the chat's own 🙋 notice to answer them on the website.",
+      906,
+    );
+  });
+
+  it("only notes the bot posted are trusted: a reply to any other message reaches no chat", async () => {
+    const { c } = await aiChat();
+    await chat.handOffChat(c.id, "customer_asked", { now: T0 });
+    h.replyInGroup.mockClear();
+    await handleChatReplyUpdate(staffUpdate(123456, "Hello?", 907), noWait);
+    expect(staffRows(c.id)).toHaveLength(0);
+    expect(h.replyInGroup).not.toHaveBeenCalled();
+    expect(h.authorize).not.toHaveBeenCalled();
   });
 });

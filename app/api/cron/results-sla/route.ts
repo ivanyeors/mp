@@ -542,7 +542,7 @@ export async function GET(req: Request) {
 
   let chatHandoffNotices: Awaited<ReturnType<typeof retryHandoffNotices>> | { ok: false; error: string };
   try {
-    chatHandoffNotices = await retryHandoffNotices(now);
+    chatHandoffNotices = await retryHandoffNotices();
   } catch (e) {
     chatHandoffNotices = { ok: false, error: e instanceof Error ? e.message : "chat Handoff notices failed" };
   }

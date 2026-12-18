@@ -7,10 +7,11 @@ import {
   emailTranscriptIfNew,
   isCustomerPresent,
   isLatestStaffMessage,
+  isMorningListMessage,
   loadChat,
   recordStaffReply,
 } from "./chat";
-import { renderStaffReplyOutcome, type StaffReplyDelivery } from "./chat-notices";
+import { MORNING_LIST_REPLY, renderStaffReplyOutcome, type StaffReplyDelivery } from "./chat-notices";
 
 type TelegramUser = { id: number; is_bot?: boolean; first_name?: string };
 
@@ -56,7 +57,10 @@ export async function handleChatReplyUpdate(
       return;
     }
 
-    if (!(await chatIdForTelegramMessage(replyTo))) return;
+    if (!(await chatIdForTelegramMessage(replyTo))) {
+      if (await isMorningListMessage(replyTo)) await replyInGroup(MORNING_LIST_REPLY, message.message_id);
+      return;
+    }
     const from = message.from;
     if (!from) return;
     const auth = await authorizeTelegramAction(from.id, "telegram.social-inbox-reply");

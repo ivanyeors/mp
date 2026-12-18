@@ -19,7 +19,7 @@ begin
   assert (select relrowsecurity from pg_class where oid = 'public.support_chats'::regclass), 'support_chats keeps RLS on';
   assert not exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'support_chats'),
     'support_chats has no policy: server-only';
-  foreach col in array array['handoff_summary', 'handoff_telegram_message_id', 'handoff_posted_at', 'handoff_notice_claimed_at', 'handoff_reminded_at'] loop
+  foreach col in array array['handoff_summary', 'handoff_telegram_message_id', 'handoff_posted_at', 'handoff_notice_claimed_at', 'handoff_reminded_at', 'team_replied_at'] loop
     assert exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'support_chats' and column_name = col),
       format('%s exists', col);
     assert not has_column_privilege('anon', 'public.support_chats', col, 'select'), format('anon cannot read %s', col);
@@ -33,6 +33,32 @@ begin
   assert exists (select 1 from pg_indexes where indexname = 'support_chats_handoff_telegram_message_id_key'
                    and indexdef like 'CREATE UNIQUE INDEX%' and indexdef like '%WHERE (handoff_telegram_message_id IS NOT NULL)%'),
     'the notice id is unique where set';
+
+  assert (select relrowsecurity from pg_class where oid = 'public.support_chat_telegram_notes'::regclass),
+    'support_chat_telegram_notes has RLS on';
+  assert not exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'support_chat_telegram_notes'),
+    'support_chat_telegram_notes has no policy: server-only';
+  assert not has_table_privilege('anon', 'public.support_chat_telegram_notes', 'select'), 'anon cannot read the notes';
+  assert not has_table_privilege('authenticated', 'public.support_chat_telegram_notes', 'select'), 'authenticated cannot read the notes';
+  assert not has_table_privilege('anon', 'public.support_chat_telegram_notes', 'insert'), 'anon cannot add a note';
+  assert not has_table_privilege('authenticated', 'public.support_chat_telegram_notes', 'insert'), 'authenticated cannot add a note';
+  assert has_table_privilege('service_role', 'public.support_chat_telegram_notes', 'insert'), 'service_role adds notes';
+
+  assert (select count(*) from pg_proc where proname = 'insert_ai_reply' and pronamespace = 'public'::regnamespace) = 1,
+    'insert_ai_reply has one overload: the nine-argument one is dropped';
+  assert (select prosecdef from pg_proc where oid = 'public.insert_ai_reply(uuid, bigint, text, text, text, int, int, text, text, text)'::regprocedure),
+    'insert_ai_reply is security definer';
+  assert (select proconfig from pg_proc where oid = 'public.insert_ai_reply(uuid, bigint, text, text, text, int, int, text, text, text)'::regprocedure)
+           = array['search_path=public'], 'its search_path is pinned';
+  assert not has_function_privilege('anon', 'public.insert_ai_reply(uuid, bigint, text, text, text, int, int, text, text, text)', 'execute'),
+    'anon cannot call insert_ai_reply';
+  assert not has_function_privilege('authenticated', 'public.insert_ai_reply(uuid, bigint, text, text, text, int, int, text, text, text)', 'execute'),
+    'authenticated cannot call insert_ai_reply';
+  assert not exists (select 1 from information_schema.routine_privileges
+                      where routine_schema = 'public' and routine_name = 'insert_ai_reply' and grantee = 'PUBLIC'),
+    'nothing granted to PUBLIC';
+  assert has_function_privilege('service_role', 'public.insert_ai_reply(uuid, bigint, text, text, text, int, int, text, text, text)', 'execute'),
+    'service_role can call insert_ai_reply';
 end $$;
 
 create temp table t (name text primary key, chat uuid);
@@ -92,6 +118,54 @@ begin
   update support_chats set handoff_notice_claimed_at = now() where id = b and handoff_posted_at is null and handoff_notice_claimed_at is null;
   get diagnostics n = row_count;
   assert n = 0, 'a second claim takes nothing';
+end $$;
+
+-- The AI's Handoff reason and summary land in one write.
+insert into t values ('tool', gen_random_uuid()), ('plain', gen_random_uuid());
+insert into support_chats (id, token_hash, email, status, preview, handler)
+select chat, repeat('0', 64), name || '@assertchat07.test', 'open', 'Hi', 'ai' from t where name in ('tool', 'plain');
+insert into support_chat_messages (chat_id, sender, body) select chat, 'customer', 'Change my address' from t where name in ('tool', 'plain');
+update support_chats c set ai_pending_message_id = m.id
+  from support_chat_messages m where m.chat_id = c.id and c.id in (select chat from t where name in ('tool', 'plain'));
+
+set local role service_role;
+select insert_ai_reply(c.id, c.ai_pending_message_id, 'The team will change it.', 'orders', 'claude-opus-5-5', 1, 1,
+                       'needs_action', null, 'Customer wants the delivery address changed.')
+  from support_chats c where c.id = (select chat from t where name = 'tool');
+select insert_ai_reply(c.id, c.ai_pending_message_id, 'A reply.', 'general', 'claude-opus-5-5', 1, 1, null::text, null::text)
+  from support_chats c where c.id = (select chat from t where name = 'plain');
+insert into support_chat_telegram_notes (telegram_message_id, chat_id, kind) select 9001, chat, 'reminder' from t where name = 'a';
+insert into support_chat_telegram_notes (telegram_message_id, chat_id, kind) values (9002, null, 'morning_list');
+reset role;
+
+do $$
+declare tool uuid := (select chat from t where name = 'tool');
+        plain uuid := (select chat from t where name = 'plain');
+        a uuid := (select chat from t where name = 'a');
+begin
+  assert (select handler = 'team' and handoff_reason = 'needs_action' and handed_off_at is not null
+                 and handoff_summary = 'Customer wants the delivery address changed.' from support_chats where id = tool),
+    'the reply, the reason and the summary are one write';
+  assert (select handler = 'ai' and handoff_summary is null from support_chats where id = plain),
+    'a reply with no Handoff stores no summary (the nine named arguments still call it)';
+
+  begin
+    insert into support_chat_telegram_notes (telegram_message_id, chat_id, kind) values (9003, null, 'reminder');
+    raise exception 'a reminder note with no chat was accepted';
+  exception when check_violation then null;
+  end;
+  begin
+    insert into support_chat_telegram_notes (telegram_message_id, chat_id, kind) values (9004, a, 'morning_list');
+    raise exception 'a morning list tied to one chat was accepted';
+  exception when check_violation then null;
+  end;
+  begin
+    insert into support_chat_telegram_notes (telegram_message_id, chat_id, kind) values (9005, a, 'anything');
+    raise exception 'an unknown note kind was accepted';
+  exception when check_violation then null;
+  end;
+  delete from support_chats where id = a;
+  assert not exists (select 1 from support_chat_telegram_notes where telegram_message_id = 9001), 'a chat''s notes go with it';
 end $$;
 
 rollback;

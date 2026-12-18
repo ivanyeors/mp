@@ -131,3 +131,6 @@ export function renderUnansweredHandoffs(
     "Reply to a chat's 🙋 notice, or any message from it, to answer.",
   ].join("\n");
 }
+
+export const MORNING_LIST_REPLY =
+  "That list covers several chats, so this reply reached no customer. Reply under the chat's own 🙋 notice to answer them on the website.";

@@ -192,7 +192,7 @@ async function insertAiReply(
     model: string | null;
     input: number | null;
     output: number | null;
-    handoff?: { reason: HandoffReason; detail: string | null };
+    handoff?: { reason: HandoffReason; detail: string | null; summary?: string };
   },
 ): Promise<number | string | null> {
   const { data, error } = await supabaseAdmin().rpc("insert_ai_reply", {
@@ -205,6 +205,7 @@ async function insertAiReply(
     p_out: meta.output,
     p_handoff_reason: meta.handoff?.reason ?? null,
     p_handoff_detail: meta.handoff?.detail ?? null,
+    p_handoff_summary: meta.handoff?.summary ? cleanHandoffSummary(meta.handoff.summary) : null,
   });
   if (error) throw new Error(`insert_ai_reply failed: ${error.message}`);
   return (data as number | string | null) ?? null;
@@ -229,18 +230,6 @@ async function postToTelegram(chat: SupportChatRow, answers: number | string, ai
   } catch (err) {
     console.error("[support/chat-ai] posting the AI reply to Telegram failed:", err instanceof Error ? err.message : err);
   }
-}
-
-async function storeHandoffSummary(chatId: string, reason: HandoffReason, summary: string): Promise<void> {
-  const cleaned = cleanHandoffSummary(summary);
-  if (!cleaned) return;
-  const { error } = await supabaseAdmin()
-    .from("support_chats")
-    .update({ handoff_summary: cleaned })
-    .eq("id", chatId)
-    .eq("handoff_reason", reason)
-    .is("handoff_posted_at", null);
-  if (error) console.error("[support/chat-ai] storing the Handoff summary failed; the notice goes without it:", error.message);
 }
 
 type Job = { chatId: string; messageId: number | string; deps: ReplyDeps; started: number };
@@ -338,12 +327,11 @@ async function answer(job: Job): Promise<ReplyOutcome> {
         model: response.model,
         input: inputTokens(usage),
         output: usage.output_tokens,
-        handoff: { reason: call.reason, detail: null },
+        handoff: { reason: call.reason, detail: null, summary: call.summary },
       });
       if (id === null) return { kind: "discarded" };
-      await storeHandoffSummary(chatId, call.reason, call.summary);
       await postToTelegram(chat, messageId, id, text);
-      await postHandoffNotice(chatId, { tries: HANDOFF_NOTICE_TRIES_IN_JOB, now: freshNow(deps) });
+      await postHandoffNotice(chatId, { tries: HANDOFF_NOTICE_TRIES_IN_JOB });
       return { kind: "handed_off", reason: call.reason, detail: null };
     }
     const detail = checkedText && !checkedText.ok ? checkedText.rule : null;
@@ -364,7 +352,7 @@ async function answer(job: Job): Promise<ReplyOutcome> {
     });
     if (id === null) return { kind: "discarded" };
     await postToTelegram(chat, messageId, id, fixed);
-    await postHandoffNotice(chatId, { tries: HANDOFF_NOTICE_TRIES_IN_JOB, now: freshNow(deps) });
+    await postHandoffNotice(chatId, { tries: HANDOFF_NOTICE_TRIES_IN_JOB });
     return { kind: "handed_off", reason: "health_question", detail: "claims" };
   }
   if (!checked.ok) return handOffOwnFailure(job, checked.rule satisfies CheckerRuleId);

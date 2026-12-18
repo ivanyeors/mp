@@ -17,21 +17,21 @@ begin;
 
 do $$
 begin
-  assert (select prosecdef from pg_proc where oid = 'public.insert_ai_reply(uuid, bigint, text, text, text, int, int, text, text)'::regprocedure),
+  assert (select prosecdef from pg_proc where oid = 'public.insert_ai_reply(uuid, bigint, text, text, text, int, int, text, text, text)'::regprocedure),
     'insert_ai_reply is security definer';
-  assert (select proconfig from pg_proc where oid = 'public.insert_ai_reply(uuid, bigint, text, text, text, int, int, text, text)'::regprocedure)
+  assert (select proconfig from pg_proc where oid = 'public.insert_ai_reply(uuid, bigint, text, text, text, int, int, text, text, text)'::regprocedure)
            = array['search_path=public'], 'search_path is pinned';
-  assert not has_function_privilege('anon', 'public.insert_ai_reply(uuid, bigint, text, text, text, int, int, text, text)', 'execute'),
+  assert not has_function_privilege('anon', 'public.insert_ai_reply(uuid, bigint, text, text, text, int, int, text, text, text)', 'execute'),
     'anon cannot call insert_ai_reply';
-  assert not has_function_privilege('authenticated', 'public.insert_ai_reply(uuid, bigint, text, text, text, int, int, text, text)', 'execute'),
+  assert not has_function_privilege('authenticated', 'public.insert_ai_reply(uuid, bigint, text, text, text, int, int, text, text, text)', 'execute'),
     'authenticated cannot call insert_ai_reply';
   assert not exists (
     select 1 from information_schema.routine_privileges
      where routine_schema = 'public' and routine_name = 'insert_ai_reply' and grantee = 'PUBLIC'),
     'nothing granted to PUBLIC';
   assert (select count(*) from pg_proc where proname = 'insert_ai_reply' and pronamespace = 'public'::regnamespace) = 1,
-    'insert_ai_reply has one overload, the nine-argument one';
-  assert has_function_privilege('service_role', 'public.insert_ai_reply(uuid, bigint, text, text, text, int, int, text, text)', 'execute'),
+    'insert_ai_reply has one overload, the ten-argument one (slice 07 added p_handoff_summary)';
+  assert has_function_privilege('service_role', 'public.insert_ai_reply(uuid, bigint, text, text, text, int, int, text, text, text)', 'execute'),
     'service_role can call insert_ai_reply';
   assert exists (select 1 from pg_indexes where indexname = 'support_chat_messages_ai_created_idx'
                    and indexdef like '%(created_at)%' and indexdef like '%WHERE (sender = ''ai''::text)%'),
