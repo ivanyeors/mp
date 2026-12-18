@@ -1,0 +1,59 @@
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it, vi } from "vitest";
+import type { ThemeMonth } from "@/lib/support/chat-themes";
+
+vi.mock("../copy-button", () => ({
+  CopyButton: ({ text, label, children }: { text: string; label: string; children?: unknown }) => (
+    <button type="button" title={label} data-copy={text}>
+      {children as string}
+    </button>
+  ),
+}));
+
+const { OtherQuestionsGrouped } = await import("../chat-themes");
+
+const november: ThemeMonth = {
+  month: "2026-11",
+  questions: 240,
+  customers: 131,
+  sampled: false,
+  themes: [
+    { name: "Pillow sprays", description: "Whether the shop sells a spray for pillows.", customers: 9, questions: 11 },
+    { name: "Gift wrapping", description: "Whether an order can be wrapped as a gift.", customers: 6, questions: 6 },
+  ],
+};
+const october: ThemeMonth = { month: "2026-10", questions: 2000, customers: 1204, sampled: true, themes: [] };
+
+const text = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/&amp;/g, "&").replace(/\s+/g, " ");
+const decode = (s: string) => s.replace(/&#10;/g, "\n").replace(/&quot;/g, '"').replace(/&#x27;/g, "'").replace(/&amp;/g, "&");
+
+describe("Other questions, grouped", () => {
+  it("shows each Theme's name, description and customers, the fewer-than-5 line and a Copy button", () => {
+    const html = renderToStaticMarkup(<OtherQuestionsGrouped months={[november, october]} filesHref="/en-US/settings/company/agents/chat/themes" />);
+    const page = text(html);
+    expect(page).toContain("Other questions, grouped");
+    expect(page).toContain("Nov 2026");
+    expect(page).toContain("Pillow sprays 9 customers Whether the shop sells a spray for pillows.");
+    expect(page).toContain("Gift wrapping 6 customers Whether an order can be wrapped as a gift.");
+    expect(page).toContain("240 questions from 131 customers; themes asked by fewer than 5 customers are not shown.");
+    expect(page).toContain("2,000 questions from 1,204 customers (a sample of 2,000); themes asked by fewer than 5 customers are not shown.");
+    expect(page).toContain("No theme was asked by 5 or more customers.");
+    expect(html).toContain('href="/en-US/settings/company/agents/chat/themes"');
+    const buttons = [...html.matchAll(/<button[^>]*title="([^"]*)"[^>]*data-copy="([^"]*)"/g)];
+    expect(buttons.map((b) => b[1])).toEqual(["Copy the themes of Nov 2026"]);
+  });
+
+  it("copies one plain line per Theme and nothing else", () => {
+    const html = renderToStaticMarkup(<OtherQuestionsGrouped months={[november]} />);
+    const copied = decode(/data-copy="([^"]*)"/.exec(html)![1]);
+    expect(copied.split("\n")).toEqual([
+      "Pillow sprays: Whether the shop sells a spray for pillows. (9 customers)",
+      "Gift wrapping: Whether an order can be wrapped as a gift. (6 customers)",
+    ]);
+  });
+
+  it("says when nothing is grouped yet or the themes could not be read", () => {
+    expect(text(renderToStaticMarkup(<OtherQuestionsGrouped months={[]} />))).toContain("No month grouped yet.");
+    expect(text(renderToStaticMarkup(<OtherQuestionsGrouped months={null} />))).toContain("The themes could not be read.");
+  });
+});

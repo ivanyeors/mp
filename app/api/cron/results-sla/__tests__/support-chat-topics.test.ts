@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const h = vi.hoisted(() => ({
   retention: vi.fn(),
   topics: vi.fn(),
+  themes: vi.fn(),
   weeklySample: vi.fn(),
   socialInbox: vi.fn(),
   urlInspections: vi.fn(),
@@ -26,6 +27,7 @@ vi.mock("@/lib/seo-metrics/inspect-urls", () => ({ runUrlInspectionsFromEnv: h.u
 vi.mock("@/app/sitemap", () => ({ default: async () => [] }));
 vi.mock("@/lib/support/chat-retention", () => ({ runSupportChatRetention: h.retention }));
 vi.mock("@/lib/support/chat-topic-months", () => ({ runChatTopicMonths: h.topics }));
+vi.mock("@/lib/support/chat-themes", () => ({ runChatThemeGrouping: h.themes }));
 vi.mock("@/lib/support/chat-weekly-sample", () => ({ postWeeklyAiSample: h.weeklySample }));
 
 const { GET } = await import("@/app/api/cron/results-sla/route");
@@ -42,6 +44,7 @@ beforeEach(() => {
   h.socialInbox.mockResolvedValue({ sweep: { carded: 0 }, tiktok: "not_connected" });
   h.urlInspections.mockResolvedValue({ ok: true, skipped: "test" });
   h.weeklySample.mockResolvedValue({ posted: false, why: "not_monday" });
+  h.themes.mockResolvedValue({ skipped: "not_first_week" });
 });
 
 describe("the daily job writes the monthly Chat topic and Flag figures", () => {
@@ -79,5 +82,35 @@ describe("the daily job writes the monthly Chat topic and Flag figures", () => {
     const { status, body } = await tick();
     expect(status).toBe(200);
     expect(body.supportChatTopics).toEqual({ error: "boom" });
+  });
+});
+
+describe("the daily job groups last month's other questions into Themes", () => {
+  it("runs after the topic figures with the job's clock and reports supportChatThemes", async () => {
+    const order: string[] = [];
+    h.topics.mockImplementation(async () => (order.push("topics"), { months: 2 }));
+    h.themes.mockImplementation(async () => (order.push("themes"), { month: "2026-11", questions: 12, customers: 10, sampled: false, themes: 1, tokens: null }));
+    const { status, body } = await tick();
+    expect(status).toBe(200);
+    expect(order).toEqual(["topics", "themes"]);
+    expect(body.supportChatThemes).toMatchObject({ month: "2026-11", themes: 1 });
+    expect((h.themes.mock.calls[0][1] as Date).getTime()).toBe((h.topics.mock.calls[0][1] as Date).getTime());
+  });
+
+  it("answers 200 and runs the later steps when the grouping refuses", async () => {
+    h.topics.mockResolvedValue({ months: 2 });
+    h.themes.mockResolvedValue({ error: "the grouping call stopped: refusal" });
+    const { status, body } = await tick();
+    expect(status).toBe(200);
+    expect(body.supportChatThemes).toEqual({ error: "the grouping call stopped: refusal" });
+    expect(h.urlInspections).toHaveBeenCalledOnce();
+  });
+
+  it("survives the grouping throwing", async () => {
+    h.topics.mockResolvedValue({ months: 2 });
+    h.themes.mockRejectedValue(new Error("boom"));
+    const { status, body } = await tick();
+    expect(status).toBe(200);
+    expect(body.supportChatThemes).toEqual({ error: "boom" });
   });
 });

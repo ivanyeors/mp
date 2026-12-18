@@ -1,8 +1,10 @@
 import { FLAG_PRIORITY, type FlagId } from "@/lib/support/chat-fixed-replies";
 import { sharePercent, topicLabel, topTopics, type TopicMonth } from "@/lib/support/chat-topic-months";
+import type { ThemeMonth } from "@/lib/support/chat-themes";
 import { CHAT_TOPICS } from "@/lib/support/chat-topics";
 import { cn } from "@/lib/utils";
 import { LABEL, PANEL } from "./bits";
+import { OtherQuestionsGrouped } from "./chat-themes";
 import { fmtMonth } from "./format";
 
 const n = (v: number) => v.toLocaleString("en-SG");
@@ -100,7 +102,7 @@ function MonthTable({ month }: { month: TopicMonth }) {
   );
 }
 
-export function TopicsSection({ months }: { months: TopicMonth[] | null }) {
+export function TopicsSection({ months, themeMonths = [], themesHref }: { months: TopicMonth[] | null; themeMonths?: ThemeMonth[] | null; themesHref?: string }) {
   return (
     <section aria-labelledby="router-topics" className={cn(PANEL, "space-y-5 p-4")}>
       <div className="space-y-1">
@@ -120,6 +122,9 @@ export function TopicsSection({ months }: { months: TopicMonth[] | null }) {
           ))}
         </div>
       )}
+      <div className="border-t pt-4">
+        <OtherQuestionsGrouped months={themeMonths} filesHref={themesHref} />
+      </div>
       <div className="space-y-2 border-t pt-4">
         <h3 className="text-sm font-semibold">The topics</h3>
         <ul className="grid gap-x-6 gap-y-1.5 text-sm sm:grid-cols-2">

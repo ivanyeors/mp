@@ -105,3 +105,42 @@ export. No single Generic question is ever shown or exported.
 - Grouping only `other` is v1. Themes inside a named topic ("what about sizing?") would reuse the
   runner with a topic argument; not built until the owner asks.
 - `company/chat/` and `supabase/` changes wait for the owner.
+
+## As built
+
+- **Migration** `20261218190000_support_chat_theme_months.sql`: the table as specified, plus checks
+  that `month` is the first of a month and that `themes` is an array of at most 15. Checked by
+  `scripts/check-chat-theme-months-sql.sh` (port 5618) and
+  `supabase/tests/chat-ai-replies/assert-18-themes.sql`, listed in `.github/workflows/ci.yml`.
+  Not applied anywhere.
+- **Runner** `runChatThemeGrouping` in `lib/support/chat-themes.ts`, called by the daily job right
+  after `runChatTopicMonths`; `supportChatThemes` in its JSON. It returns `{ skipped }` on Singapore
+  days 8 onward, when the month's row exists, or when AI replies are off or their settings cannot
+  be read. It reads the month's customer rows with `topics @> {other}` and a `generic_question`,
+  with `support_chats.email` through an inner embed, and runs each question through
+  `cleanGenericQuestion` again before sending (a row that no longer passes is left out). The
+  email, trimmed and lower-cased, only counts customers.
+- **The call** has the Router's shape: the chat's own `claudeClient()` (same key), the beta
+  endpoint with the server-side refusal fallback, `effort: "low"`, a JSON schema, `max_tokens:
+  4000`, `{ timeout: 60_000, maxRetries: 1 }`, `system` = the body of `company/chat/themes.md`,
+  one user message of `1. …` lines. A thrown error, a `stop_reason` other than `end_turn`, text
+  that is not JSON, an answer outside the zod schema (16 or more themes included) or no Claude key
+  returns `{ error }` and stores nothing. Its tokens are returned in the job's JSON and recorded
+  nowhere else: the call counts against no ceiling and is not in the chat's monthly AI cost figure.
+- **Theme text**: a name must pass `cleanGenericQuestion` and be at most 60 characters; a
+  description must pass `cleanGenericQuestion` (so at most 150). A repeated index inside one theme
+  counts once.
+- **`customers` and `questions` on the row** are those of what was sent: with a sample, 2,000 and
+  the customers among them.
+- **`themes.md`** is read by `readThemesFile` (frontmatter `model` must be in `AI_MODELS`), never by
+  `readChatHarness()`; a test writes a broken one and the harness still loads.
+- **Pages**: "Other questions, grouped" sits inside the Router page's Topics section, above "The
+  topics", up to 6 months, two side by side from `xl`, with a link to the Themes page. The Themes
+  page (`/settings/company/agents/chat/themes`) shows `themes.md`, its model and the same block,
+  and no By month panel. A month with no kept Theme says so and has no Copy button. A stored month
+  whose `themes` fails the zod schema is not shown.
+- **No privacy wording added.** The issue gives none, and slice 19's approved sentences are
+  unchanged. Section 4 already says the summary is kept "with your message" and deleted with the
+  chat; the Themes are kept after that, hold no question, and are shown only for five or more
+  customers. Whether the policy should name the kept monthly Themes (and slice 17's counts) is the
+  owner's call.

@@ -53,6 +53,7 @@ import { postUnansweredHandoffs, retryHandoffNotices, sweepStaleAiReplies } from
 import { postWeeklyAiSample } from "@/lib/support/chat-weekly-sample";
 import { runSupportChatRetention } from "@/lib/support/chat-retention";
 import { runChatTopicMonths } from "@/lib/support/chat-topic-months";
+import { runChatThemeGrouping } from "@/lib/support/chat-themes";
 import { runSizingPhotoMoves } from "@/lib/results/sizing-photo-drive";
 import {
   parsePaymentReminderSettings,
@@ -567,6 +568,16 @@ export async function GET(req: Request) {
     console.error("results-sla: website chat topic figures failed:", supportChatTopics.error);
   }
 
+  let supportChatThemes: Awaited<ReturnType<typeof runChatThemeGrouping>>;
+  try {
+    supportChatThemes = await runChatThemeGrouping(admin, now);
+  } catch (e) {
+    supportChatThemes = { error: e instanceof Error ? e.message : "website chat themes failed" };
+  }
+  if ("error" in supportChatThemes) {
+    console.error("results-sla: website chat themes failed:", supportChatThemes.error);
+  }
+
   let chatWeeklySample: Awaited<ReturnType<typeof postWeeklyAiSample>> | { ok: false; error: string };
   try {
     chatWeeklySample = await postWeeklyAiSample(now);
@@ -650,6 +661,7 @@ export async function GET(req: Request) {
     chatWeeklySample,
     supportChatRetention,
     supportChatTopics,
+    supportChatThemes,
     sizingPhotos,
     adConversions,
   });

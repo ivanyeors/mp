@@ -532,3 +532,54 @@ describe("Chat topic and Flag figures (slice 17)", () => {
     expect(text(html)).toContain("Asked about this month Delivery 50%");
   });
 });
+
+describe("Themes (slice 18)", () => {
+  const question = "Do you sell lavender pillow sprays (marker T6W)?";
+  const seed = () => {
+    const at = new Date().toISOString();
+    const lastMonth = `${previousMonths(singaporeMonth(new Date()), 2)[1]}-01`;
+    h.db = {
+      support_chats: [{ id: "chat-9", name: "Zephyrine Quillfeather", email: "zephyrine.q@example.test" }],
+      support_chat_messages: [{ id: 1, chat_id: "chat-9", sender: "customer", body: question, topics: ["other"], generic_question: question, created_at: at }],
+      support_chat_topic_months: [],
+      support_chat_theme_months: [
+        {
+          month: lastMonth,
+          questions: 37,
+          customers: 21,
+          sampled: false,
+          themes: [{ name: "Pillow sprays", description: "Whether the shop sells a spray for pillows.", customers: 7, questions: 9 }],
+          grouped_at: at,
+        },
+      ],
+    };
+  };
+  const page = async (id: string) => renderToStaticMarkup((await ChatAgentPage({ params: Promise.resolve({ lang: "en-US", id }) })) as ReactElement);
+
+  it("shows last month's Themes in the Router page's Topics section, with no single question, name or email", async () => {
+    seed();
+    const html = await page("router");
+    for (const m of [question, "marker T6W", "Zephyrine", "zephyrine.q@example.test", "chat-9"]) expect(html, m).not.toContain(m);
+    const topics = text(html).slice(text(html).indexOf("Topics How many customer messages"));
+    expect(topics).toContain("Other questions, grouped");
+    expect(topics).toContain("Pillow sprays 7 customers Whether the shop sells a spray for pillows.");
+    expect(topics).toContain("37 questions from 21 customers; themes asked by fewer than 5 customers are not shown.");
+    expect(html).toContain(`href="${withLocaleHref(chatAgentPath("themes"))}"`);
+  });
+
+  it("has a detail page beside the Router showing company/chat/themes.md and its model", async () => {
+    seed();
+    const shown = text(await page("themes"));
+    expect(shown).toContain("Themes");
+    expect(shown).toContain("Group questions that ask the same thing.");
+    expect(shown).toContain("Model: claude-opus-5-5.");
+    expect(shown).toMatch(/To change this, edit company\/chat\/themes\.md ?\. AI replies do not read this file/);
+    expect(shown).toContain("Pillow sprays 7 customers");
+    expect(shown).not.toContain("By month");
+  });
+
+  it("keeps themes.md out of the harness, so a broken one leaves AI replies on", () => {
+    const dir = harnessDir((d) => writeFileSync(join(d, "themes.md"), "not frontmatter at all ---"));
+    expect(parseChatHarness(dir).ok).toBe(true);
+  });
+});
