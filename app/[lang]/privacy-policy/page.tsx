@@ -8,10 +8,13 @@ import {
   SUPPORT_WHATSAPP_DISPLAY,
   SUPPORT_WHATSAPP_URL,
 } from "@/lib/contact";
+import { CHAT_PRIVACY_ANCHOR } from "@/lib/support/chat-privacy";
 
-const EFFECTIVE_DATE = "5 July 2026";
+const EFFECTIVE_DATE = "18 December 2026";
 
 const SHOPIFY_MOVE_DATE: string | null = null;
+
+const AI_TRANSFER_CHECKED: string | null = null;
 
 function shopifyMoveNotice(date: string): string[] {
   return [
@@ -19,10 +22,12 @@ function shopifyMoveNotice(date: string): string[] {
   ];
 }
 
+type PolicyItem = string | { id: string; text: string };
+
 type PolicySection = {
   title: string;
   intro?: string[];
-  list?: string[];
+  list?: PolicyItem[];
   outro?: string[];
 };
 
@@ -55,7 +60,7 @@ const SECTIONS: PolicySection[] = [
       "Order and transaction details: products purchased, customisation choices, order history, payment status, receipts, refunds, and delivery information",
       "Shipping and billing details: recipient name, address, city, state, postal code, country, and phone number",
       "Saved addresses linked to your account",
-      "Support and communication content: messages you send through our contact form, email, WhatsApp, or other channels",
+      "Support and communication content: messages you send through our website chat, email, WhatsApp, or other channels",
       "Customisation and sleep-related responses you provide when configuring a pillow or completing a measurement flow",
       "Technical and usage data: browser type, device information, pages viewed, and interactions with our site",
       "First-party visit analytics: an anonymous visitor identifier and the pages you view during a visit, so we can understand how people move through the site and improve the experience",
@@ -70,6 +75,10 @@ const SECTIONS: PolicySection[] = [
       "Provide account access, order history, saved addresses, and customisation tracking",
       "Operate pillow customisation, measurement, and appointment-related services",
       "Respond to enquiries, warranty claims, returns, and customer support requests",
+      {
+        id: CHAT_PRIVACY_ANCHOR,
+        text: "Answer messages in our website chat. An AI assistant writes the first replies. To write them, we send our AI service provider, Anthropic, the text of your chat messages and, if you are signed in or the email you verified in the chat matches our customer records, your order status, appointment times, return status and points balance. Anthropic processes this outside Singapore, keeps it for up to 30 days and does not use it to train its models. Before a chat message is stored or sent, we remove card numbers and NRIC or FIN numbers that we recognise in it. You can ask for a person at any time with \"Talk to the team\" in the chat.",
+      },
       "Send transactional messages such as order confirmations, payment receipts, shipping updates, and refund notices",
       "Prevent fraud, protect our services, and maintain security",
       "Measure storefront visits (first-party visit analytics) and improve our website, products, and customer experience",
@@ -102,6 +111,7 @@ const SECTIONS: PolicySection[] = [
       "Delivery and logistics partners needed to ship your order",
       "Analytics, maps, or review providers where used to improve site functionality or display store information",
       "Advertising platforms, to measure which of our ads led to purchases, as described in Section 4",
+      "An AI service provider (Anthropic) that writes the first replies in our website chat, as described in Section 4",
       "Professional advisers, insurers, or authorities where required by law or to protect our legal rights",
     ],
     outro: [
@@ -136,12 +146,16 @@ const SECTIONS: PolicySection[] = [
       "Resolving disputes and enforcing our agreements",
       "Maintaining security logs and fraud-prevention records",
     ],
-    outro: ["When data is no longer needed, we delete it or anonymise it where appropriate."],
+    outro: [
+      "We delete each website chat, with its messages, 12 months after its last message. Our team also receives a copy of each chat message in its internal messaging group, and a copy of each chat transcript we email is sent to our support inbox. Those copies are not deleted with the chat and are kept longer.",
+      "When data is no longer needed, we delete it or anonymise it where appropriate.",
+    ],
   },
   {
     title: "9. Cross-border transfers",
     intro: [
       "Some of our service providers may process personal data outside Singapore. Where this occurs, we take reasonable steps to ensure that personal data receives a standard of protection comparable to that required under applicable law, including through contractual safeguards where appropriate.",
+      ...(AI_TRANSFER_CHECKED ? aiTransferNotice() : []),
     ],
   },
   {
@@ -162,6 +176,7 @@ const SECTIONS: PolicySection[] = [
     ],
     outro: [
       "To exercise these rights, contact us using the details in Section 14. We may need to verify your identity before responding.",
+      "If you make one of these requests in our website chat, the AI assistant does not act on it. Our team reads the request and answers you.",
     ],
   },
   {
@@ -182,12 +197,18 @@ const SECTIONS: PolicySection[] = [
       "If you have questions about this Privacy Policy or wish to make a privacy request, contact us through our support page or the channels below:",
     ],
     list: [
-      "Support form: use the Contact Us page on this website",
+      "Website chat: use the chat on this website",
       `WhatsApp: ${SUPPORT_WHATSAPP_DISPLAY}`,
     ],
     outro: ["Mellow Life Pte Ltd · Mpillow"],
   },
 ];
+
+function aiTransferNotice(): string[] {
+  return [
+    "Our AI service provider, Anthropic, processes website chat messages outside Singapore under a data processing agreement that requires it to protect personal data to a standard comparable to Singapore's PDPA.",
+  ];
+}
 
 function PolicyParagraphs({ paragraphs }: { paragraphs: string[] }) {
   return paragraphs.map((paragraph) => (
@@ -204,11 +225,17 @@ function PolicySectionBlock({ section }: { section: PolicySection }) {
       {section.intro ? <PolicyParagraphs paragraphs={section.intro} /> : null}
       {section.list ? (
         <ul className="list-disc space-y-1.5 pl-5 text-muted-foreground">
-          {section.list.map((item) => (
-            <li key={item} className="leading-relaxed">
-              {item}
-            </li>
-          ))}
+          {section.list.map((item) =>
+            typeof item === "string" ? (
+              <li key={item} className="leading-relaxed">
+                {item}
+              </li>
+            ) : (
+              <li key={item.id} id={item.id} className="scroll-mt-24 leading-relaxed">
+                {item.text}
+              </li>
+            ),
+          )}
         </ul>
       ) : null}
       {section.outro ? <PolicyParagraphs paragraphs={section.outro} /> : null}

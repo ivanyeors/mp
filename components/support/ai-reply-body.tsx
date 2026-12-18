@@ -8,7 +8,7 @@ import { isMarketingRoute } from "@/lib/routing/is-marketing-route";
 import { aiLinkPath } from "@/lib/support/ai-reply-links";
 
 const ALLOWED_ELEMENTS = ["p", "strong", "ul", "ol", "li", "a", "br"];
-const LINK_CLASS = "font-medium text-[#1f74e0] underline decoration-[#1f74e0]/40 underline-offset-2 hover:decoration-[#1f74e0] dark:text-[#7cc2ff]";
+export const AI_LINK_CLASS = "font-medium text-[#1f74e0] underline decoration-[#1f74e0]/40 underline-offset-2 hover:decoration-[#1f74e0] dark:text-[#7cc2ff]";
 
 type MdNode = { type: string; children?: MdNode[] };
 
@@ -32,11 +32,11 @@ function AiLink({ href, children }: { href?: string; children?: ReactNode }) {
   const path = href ? aiLinkPath(href) : null;
   if (path === null) return <>{children}</>;
   return chatStaysOpenAt(path) ? (
-    <SiteLink href={path} className={LINK_CLASS}>
+    <SiteLink href={path} className={AI_LINK_CLASS}>
       {children}
     </SiteLink>
   ) : (
-    <SiteLink href={path} target="_blank" rel="noopener noreferrer" className={LINK_CLASS}>
+    <SiteLink href={path} target="_blank" rel="noopener noreferrer" className={AI_LINK_CLASS}>
       {children}
     </SiteLink>
   );

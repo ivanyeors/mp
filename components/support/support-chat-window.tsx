@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useRef, useState, useSyncExternalStore, type ComponentProps, type ReactNode } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { CheckCircle2, ChevronDown, History, MailCheck, Minus, MoreHorizontal, Phone, Plus, X } from "lucide-react";
+import { CheckCircle2, ChevronDown, History, Info, MailCheck, Minus, MoreHorizontal, Phone, Plus, X } from "lucide-react";
 import { SUPPORT_WHATSAPP_URL } from "@/lib/contact";
 import { authCallbackUrl } from "@/lib/site-url";
 import { authErrorMessage } from "@/lib/auth/error-message";
@@ -19,6 +19,8 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Switch } from "@/components/ui/switch";
 import { opensKeyboard, useScreenBottomPin } from "@/hooks/use-screen-bottom-pin";
+import { AI_LINK_CLASS } from "./ai-reply-body";
+import { AssistantInfo, ASSISTANT_INFO_TITLE } from "./assistant-info";
 import { Launcher, MESSAGE_MAX } from "./support-chat-launcher";
 import {
   AssistantNote,
@@ -361,6 +363,8 @@ function Session({
     if (el) el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
   }, [tail]);
 
+  const [infoOpen, setInfoOpen] = useState(false);
+  const optionsRef = useRef<HTMLButtonElement | null>(null);
   const [askingTeam, setAskingTeam] = useState(false);
   const askTeam = async () => {
     setAskingTeam(true);
@@ -408,7 +412,7 @@ function Session({
         ) : null}
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <HeaderButton label="Chat options" disabled={creating}>
+            <HeaderButton ref={optionsRef} label="Chat options" disabled={creating}>
               <MoreHorizontal className="size-4" aria-hidden="true" />
             </HeaderButton>
           </DropdownMenuTrigger>
@@ -416,6 +420,11 @@ function Session({
             {signedIn ? (
               <DropdownMenuItem onSelect={onShowHistory}>
                 <History className="size-4" aria-hidden="true" /> Your chats
+              </DropdownMenuItem>
+            ) : null}
+            {aiChat ? (
+              <DropdownMenuItem onSelect={() => setInfoOpen(true)}>
+                <Info className="size-4" aria-hidden="true" /> {ASSISTANT_INFO_TITLE}
               </DropdownMenuItem>
             ) : null}
             <DropdownMenuItem onSelect={() => controller.startNew()}>
@@ -432,6 +441,14 @@ function Session({
           </DropdownMenuContent>
         </DropdownMenu>
         {actions}
+        <AssistantInfo
+          open={infoOpen}
+          onOpenChange={setInfoOpen}
+          onCloseAutoFocus={(e) => {
+            e.preventDefault();
+            optionsRef.current?.focus();
+          }}
+        />
       </header>
 
       <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden rounded-t-[22px] bg-[#f3f7ff] text-slate-900 dark:bg-[#030d22] dark:text-white">
@@ -448,7 +465,23 @@ function Session({
           <p className="text-center text-[11px] font-medium uppercase tracking-[0.14em] text-slate-400">
             {DATE.format(new Date(chat.createdAt))}
           </p>
-          <AssistantNote>{aiChat ? AI_INTRO : TEAM_INTRO}</AssistantNote>
+          <AssistantNote>
+            {aiChat ? (
+              <>
+                {AI_INTRO}{" "}
+                <AssistantInfo>
+                  <button
+                    type="button"
+                    className={AI_LINK_CLASS}
+                  >
+                    {ASSISTANT_INFO_TITLE}
+                  </button>
+                </AssistantInfo>
+              </>
+            ) : (
+              TEAM_INTRO
+            )}
+          </AssistantNote>
 
           <AnimatePresence initial={false}>
             {active.messages.map((m, i) => {

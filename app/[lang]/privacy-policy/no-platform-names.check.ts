@@ -13,7 +13,6 @@ const PLATFORM_NAMES = [
   "Resend",
   "Easyship",
   "Telegram",
-  "Anthropic",
   "Claude",
   "Google",
   "Meta",
@@ -24,6 +23,12 @@ const PLATFORM_NAMES = [
 for (const name of PLATFORM_NAMES) {
   assert.doesNotMatch(page, new RegExp(`\\b${name}\\b`), `the privacy policy names a platform we use: ${name}`);
 }
+
+assert.match(
+  page,
+  /An AI service provider \(Anthropic\) that writes the first replies in our website chat/,
+  "Anthropic is the one platform the policy names, as the website chat's AI service provider (PRD chat-ai-replies slice 09)",
+);
 
 assert.match(page, /Payment processors, to process payments/);
 assert.match(page, /Hosting, database, and authentication providers"/);
