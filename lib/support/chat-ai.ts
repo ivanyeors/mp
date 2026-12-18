@@ -31,6 +31,8 @@ import { checkAiReply, COMPOSED_REPLY_MAX_CHARS, stoppedCleanly, type CheckerRul
 import { COMPOSER_FALLBACK_NOTE, COMPOSER_TIMEOUT_MS, composeReply, type ComposeResult } from "./chat-composer";
 import { expertById, readChatHarness, type ChatExpert, type ChatFlag, type ChatHarness } from "./chat-experts";
 import { FIXED_REPLIES, fixedReplyExpert, type FlagId } from "./chat-fixed-replies";
+import { ROUTER_FLAG_DETAIL } from "./chat-figures";
+import type { GateRuleId } from "./chat-gate";
 import { chatLookups, noOrdersRuleApplies, orderCheckNeeded, trackingUrlsIn, type ChatLookups, type NamedOrders, type OrderCheck } from "./chat-lookups";
 import { runToolLoop, type ToolLoopResult } from "./chat-tool-loop";
 import { buildChatKnowledge, type ChatKnowledge } from "./chat-knowledge";
@@ -292,6 +294,11 @@ async function insertReply(job: Job, body: string, meta: Parameters<typeof inser
 }
 
 const handOffOwnFailure = (job: Job, detail: string) => handOffMine(job, "failed", detail);
+
+function gate(job: Job, rule: GateRuleId, handoff: { reason: HandoffReason; detail?: string | null; mine?: boolean }): Promise<ReplyOutcome> {
+  const detail = handoff.detail === undefined ? rule : handoff.detail;
+  return handoff.mine ? handOffMine(job, handoff.reason, detail) : handOff(job, handoff.reason, detail);
+}
 
 async function sendFixed(
   job: Job,
@@ -634,12 +641,12 @@ async function answer(job: Job): Promise<ReplyOutcome> {
   const now = freshNow(deps);
 
   const read = await readChatAiSettings();
-  if (!read.ok || !read.settings.enabled) return handOff(job, "switched_off", read.ok ? null : "settings_unread");
+  if (!read.ok || !read.settings.enabled) return gate(job, "switched_off", { reason: "switched_off", detail: read.ok ? null : "settings_unread" });
   const settings = read.settings;
 
   const counts = await aiRowCount(chatId);
-  if (counts.ai >= settings.repliesPerChat) return handOff(job, "cap_reached", "replies_per_chat");
-  if (counts.all >= CHAT_MAX_MESSAGES - 2) return handOff(job, "cap_reached", "chat_full");
+  if (counts.ai >= settings.repliesPerChat) return gate(job, "replies_per_chat", { reason: "cap_reached" });
+  if (counts.all >= CHAT_MAX_MESSAGES - 2) return gate(job, "chat_full", { reason: "cap_reached" });
 
   const [siteOver, emailOver] = await Promise.all([
     rateLimitExceeded({ bucket: AI_DAY_BUCKET, key: "all", windowMs: DAY_MS, max: settings.attemptsPerDay }),
@@ -650,14 +657,14 @@ async function answer(job: Job): Promise<ReplyOutcome> {
       max: settings.attemptsPerEmailPerDay,
     }),
   ]);
-  if (siteOver) return handOff(job, "cap_reached", "attempts_per_day");
-  if (emailOver) return handOff(job, "cap_reached", "attempts_per_email");
+  if (siteOver) return gate(job, "attempts_per_day", { reason: "cap_reached" });
+  if (emailOver) return gate(job, "attempts_per_email", { reason: "cap_reached" });
 
   const client = deps.client !== undefined ? deps.client : await claudeClient();
-  if (!client) return handOff(job, "failed", "not_configured");
+  if (!client) return gate(job, "not_configured", { reason: "failed" });
 
   const harness = readChatHarness();
-  if (!harness.ok) return handOffOwnFailure(job, "harness");
+  if (!harness.ok) return gate(job, "harness", { reason: "failed", mine: true });
   const messages = await readMessages(chatId);
   const deadlineAt = job.started + (deps.deadlineMs ?? AI_REPLY_DEADLINE_MS);
   const turn = await routeTurn({
@@ -675,7 +682,7 @@ async function answer(job: Job): Promise<ReplyOutcome> {
   if (turn.kind === "fixed") {
     const flag = harness.flags[turn.flag];
     job.expert = fixedReplyExpert(flag.id);
-    return sendFixed(job, chat, flag.reply, fixedReplyExpert(flag.id), { reason: flag.reason, detail: "flag" });
+    return sendFixed(job, chat, flag.reply, fixedReplyExpert(flag.id), { reason: flag.reason, detail: ROUTER_FLAG_DETAIL });
   }
   const parts = turn.parts.map((part) => ({ part, expert: expertById(harness, part.expert) }));
   if (parts.some((p) => !p.expert)) return handOffOwnFailure(job, "router_parts");

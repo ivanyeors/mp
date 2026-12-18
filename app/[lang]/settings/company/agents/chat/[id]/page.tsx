@@ -1,0 +1,37 @@
+import { notFound } from "next/navigation";
+import { SettingsBreadcrumbDetail } from "@/components/settings/settings-breadcrumb-context";
+import { requireAdminPage } from "@/lib/auth/admin";
+import { DEFAULT_LOCALE, isSupportedLocale, type Locale } from "@/lib/i18n/locales";
+import { chatAgentKnown, chatFiguresByMonth, previousMonths, readChatAgentSource } from "@/lib/support/chat-agents";
+import { readChatHarness } from "@/lib/support/chat-experts";
+import { singaporeMonth } from "@/lib/support/chat-figures";
+import { ChatAgentDetail } from "../../chat-agent-detail";
+
+export const runtime = "nodejs";
+
+const MONTHS_SHOWN = 6;
+
+function label(id: string, harness: ReturnType<typeof readChatHarness>): string {
+  if (id === "router") return "Router";
+  if (id === "flags") return "Flags and Fixed replies";
+  if (id === "shared") return "Rules every Expert follows";
+  return (harness.ok && harness.experts.find((e) => e.id === id)?.name) || id;
+}
+
+export default async function ChatAgentPage({ params }: { params: Promise<{ lang: string; id: string }> }) {
+  const { lang, id } = await params;
+  const locale: Locale = isSupportedLocale(lang) ? lang : DEFAULT_LOCALE;
+  await requireAdminPage("company", locale);
+
+  const harness = readChatHarness();
+  const source = readChatAgentSource(id);
+  if (!chatAgentKnown(harness, id) && (harness.ok || source === null)) notFound();
+  const months = await chatFiguresByMonth(previousMonths(singaporeMonth(new Date()), MONTHS_SHOWN));
+
+  return (
+    <div className="w-full max-w-[90rem] pb-14 text-foreground">
+      <SettingsBreadcrumbDetail label={label(id, harness)} />
+      <ChatAgentDetail harness={harness} id={id} source={source} sharedSource={readChatAgentSource("shared")} months={months} locale={locale} />
+    </div>
+  );
+}

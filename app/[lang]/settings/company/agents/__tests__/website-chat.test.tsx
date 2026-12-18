@@ -1,0 +1,358 @@
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import type { ReactElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { buildSettingsBreadcrumbs } from "@/components/settings/settings-breadcrumbs";
+import { NAV_GROUPS } from "@/components/settings/settings-sidebar-nav";
+import { CHAT_AI_DEFAULTS } from "@/lib/ai/chat-settings";
+import { permissionForHref } from "@/lib/auth/permissions";
+import { fakeSupabaseAdmin, type FakeDb } from "@/lib/supabase/__tests__/fake-admin";
+import { canSee, previousMonths } from "@/lib/support/chat-agents";
+import { CHECKER_RULES } from "@/lib/support/chat-checker";
+import { CHAT_HARNESS_DIR, parseChatHarness, type ChatHarness } from "@/lib/support/chat-experts";
+import { singaporeMonth, summariseExpertFigures } from "@/lib/support/chat-figures";
+import { ROUTER_MAX_MESSAGES } from "@/lib/support/chat-router";
+import { FIXED_REPLIES } from "@/lib/support/chat-fixed-replies";
+import { GATE_RULES } from "@/lib/support/chat-gate";
+
+const h = vi.hoisted(() => ({ permissions: new Set<string>(), asked: [] as string[], db: {} as FakeDb }));
+
+vi.mock("@/lib/auth/admin", () => ({
+  requireAdminPage: vi.fn(async (permission: string) => {
+    h.asked.push(permission);
+    if (!h.permissions.has(permission)) throw new Error(`REDIRECT /settings?denied=${permission}`);
+    return { permissions: h.permissions };
+  }),
+  assertAdmin: vi.fn(),
+}));
+vi.mock("@/lib/supabase/server", () => ({ supabaseAdmin: () => fakeSupabaseAdmin(h.db) }));
+vi.mock("next/navigation", () => ({
+  notFound: () => {
+    throw new Error("NOT_FOUND");
+  },
+  redirect: (to: string) => {
+    throw new Error(`REDIRECT ${to}`);
+  },
+  usePathname: () => "/en-US/settings/company/agents",
+  useParams: () => ({ lang: "en-US" }),
+  useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }),
+}));
+
+const { WebsiteChat } = await import("../website-chat");
+const { chatAgentPath } = await import("../format");
+const { ChatAgentDetail } = await import("../chat-agent-detail");
+const { default: ChatAgentPage } = await import("../chat/[id]/page");
+const { default: AgentsPage } = await import("../page");
+const { default: ChatIndexPage } = await import("../chat/page");
+const { expertRequest } = await import("@/lib/support/chat-ai");
+
+const dirs: string[] = [];
+function harnessDir(edit: (dir: string) => void = () => {}): string {
+  const dir = mkdtempSync(join(tmpdir(), "agents-chat-"));
+  dirs.push(dir);
+  cpSync(CHAT_HARNESS_DIR, dir, { recursive: true });
+  edit(dir);
+  return dir;
+}
+const editFile = (dir: string, file: string, change: (text: string) => string) => {
+  const path = join(dir, file);
+  const before = readFileSync(path, "utf8");
+  const after = change(before);
+  if (after === before) throw new Error(`the edit to ${file} changed nothing`);
+  writeFileSync(path, after);
+};
+afterAll(() => {
+  for (const d of dirs) rmSync(d, { recursive: true, force: true });
+});
+
+const text = (html: string) =>
+  html
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&#x27;/g, "'")
+    .replace(/&quot;/g, '"')
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&amp;/g, "&")
+    .replace(/\s+/g, " ");
+
+const month = "2026-12";
+const section = (harness: ChatHarness) =>
+  renderToStaticMarkup(<WebsiteChat harness={harness} figures={[]} settings={{ values: CHAT_AI_DEFAULTS, read: true }} month={month} locale="en-US" />);
+
+const ok = (harness: ChatHarness) => {
+  if (!harness.ok) throw new Error(`fixture harness is broken: ${harness.problems.join("; ")}`);
+  return harness;
+};
+
+beforeEach(() => {
+  h.permissions = new Set(["company"]);
+  h.asked = [];
+  h.db = { support_chats: [], support_chat_messages: [] };
+});
+
+describe("the Website chat section of the Agents page", () => {
+  it("shows each Expert's Answers, Hands off and Can see, each Fixed reply in full, and marks an unapproved one", () => {
+    const dir = harnessDir((d) => editFile(d, "flags.md", (t) => t.replace(/(id: wants_person[\s\S]*?approved: )true/, "$1false")));
+    const harness = ok(parseChatHarness(dir));
+    expect(harness.unapproved).toEqual(["wants_person"]);
+    const html = section(harness);
+    const page = text(html);
+
+    expect(harness.experts.length).toBe(5);
+    for (const e of harness.experts) {
+      expect(page).toContain(e.name);
+      for (const line of [...e.answers, ...e.hands_off, ...canSee(e)]) expect(page, `${e.id}: ${line}`).toContain(line);
+    }
+    expect(page).toContain("the customer's own orders: number, progress, items, courier, tracking");
+    expect(page).toContain("no customer data");
+
+    for (const f of Object.values(harness.flags)) expect(page).toContain(f.reply);
+    for (const l of Object.values(harness.lines)) expect(page).toContain(l.reply);
+    expect(page).toContain(FIXED_REPLIES.order_check);
+
+    const items = [...html.matchAll(/<li class="space-y-1\.5[^"]*">([\s\S]*?)<\/li>/g)].map((m) => text(m[1]));
+    const marked = items.filter((i) => i.includes("Not approved yet"));
+    expect(marked).toHaveLength(1);
+    expect(marked[0]).toContain(harness.flags.wants_person.reply);
+  });
+
+  it("lists every Gate and Checker rule with its description, in pipeline order", () => {
+    const harness = ok(parseChatHarness(CHAT_HARNESS_DIR));
+    const page = text(section(harness));
+    for (const r of GATE_RULES) expect(page).toContain(r.description(CHAT_AI_DEFAULTS));
+    for (const r of CHECKER_RULES) expect(page).toContain(r.description);
+    const order = ["1 · Gate", "2 · Router", "3 · Every Expert Rules every Expert follows", ...harness.experts.map((e) => `3 · Expert ${e.name}`), "4 · Composer", "5 · Checker", "Flags Fixed replies"].map((s) => page.indexOf(s));
+    expect(order.every((at) => at >= 0)).toBe(true);
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
+  });
+
+  it("states the ceilings at their current values", () => {
+    const harness = ok(parseChatHarness(CHAT_HARNESS_DIR));
+    const page = text(
+      renderToStaticMarkup(
+        <WebsiteChat harness={harness} figures={[]} settings={{ values: { ...CHAT_AI_DEFAULTS, repliesPerChat: 13 }, read: true }} month={month} locale="en-US" />,
+      ),
+    );
+    expect(page).toContain("At most 13 AI replies in one chat");
+  });
+
+  it("with a broken harness, lists the problems, says AI replies are off, and still renders", () => {
+    const dir = harnessDir((d) => editFile(d, "flags.md", (t) => t.replace(/(id: privacy[\s\S]*?)\n {4}reply: [^\n]*/, "$1")));
+    const harness = parseChatHarness(dir);
+    expect(harness.ok).toBe(false);
+    expect(harness.problems.length).toBeGreaterThan(0);
+    const page = text(section(harness));
+    expect(page).toContain("AI replies are off until these are fixed");
+    for (const p of harness.problems) expect(page).toContain(p);
+    expect(page).toContain("1 · Gate");
+    expect(page).toContain("5 · Checker");
+    expect(page).toContain(CHECKER_RULES[0].description);
+  });
+
+  it("shows this month's figures on each Expert and Flag", () => {
+    const harness = ok(parseChatHarness(CHAT_HARNESS_DIR));
+    const html = renderToStaticMarkup(
+      <WebsiteChat
+        harness={harness}
+        figures={[
+          { name: "orders", replies: 41, handoffs: { order_check: 3 }, discards: { link: 2 }, routerFlags: 0 },
+          { name: "fixed:health", replies: 6, handoffs: {}, discards: {}, routerFlags: 0 },
+        ]}
+        settings={{ values: CHAT_AI_DEFAULTS, read: true }}
+        month={month}
+        locale="en-US"
+      />,
+    );
+    const page = text(html);
+    expect(page).toContain("Replies 41");
+    expect(page).toContain("Handoffs 3");
+    expect(page).toContain("Discarded 2");
+    expect(page).toContain("Fixed reply sent 6 times this month");
+  });
+});
+
+describe("same source: the page and the Expert's request read one file", () => {
+  it("shows a changed guardrail sentence on the detail page and sends it in expertRequest().system", () => {
+    const original = "You cannot change an order, its address or its delivery. Call hand_off for any change.";
+    const changed = "You never change an order, an address or a delivery date (marker 7QX). Call hand_off for any change.";
+    const dir = harnessDir((d) => editFile(d, "experts/orders.md", (t) => t.replace(original, changed)));
+    const harness = ok(parseChatHarness(dir));
+    const expert = harness.experts.find((e) => e.id === "orders")!;
+    const html = renderToStaticMarkup(
+      <ChatAgentDetail harness={harness} id="orders" source={readFileSync(join(dir, "experts/orders.md"), "utf8")} months={[{ month, figures: [] }]} locale="en-US" />,
+    );
+    const system = expertRequest(harness, expert, { knowledge: { text: "", sections: [] }, lookups: { tools: [], prompt: "" } }).system.map((b) => b.text).join("\n");
+    expect(text(html)).toContain(changed);
+    expect(system).toContain(changed);
+    expect(text(html)).not.toContain(original);
+    expect(system).not.toContain(original);
+    expect(text(html)).toMatch(/To change this, edit company\/chat\/experts\/orders\.md ?\. The change is tested against this Expert's questions before it goes out\./);
+  });
+});
+
+describe("the shared rules every Expert follows", () => {
+  it("shows a changed shared.md sentence on every Expert's page and the shared page, and sends it in each expertRequest().system", () => {
+    const original = "- You are an AI assistant, not a person. If asked, say so.";
+    const changed = "- You are an AI assistant and never a person (marker S4R). If asked, say so.";
+    const dir = harnessDir((d) => editFile(d, "shared.md", (t) => t.replace(original, changed)));
+    const harness = ok(parseChatHarness(dir));
+    const sharedSource = readFileSync(join(dir, "shared.md"), "utf8");
+    const shown = (id: string) =>
+      text(
+        renderToStaticMarkup(
+          <ChatAgentDetail
+            harness={harness}
+            id={id}
+            source={readFileSync(join(dir, id === "shared" ? "shared.md" : `experts/${id}.md`), "utf8")}
+            sharedSource={sharedSource}
+            months={[{ month, figures: [] }]}
+            locale="en-US"
+          />,
+        ),
+      );
+    for (const expert of harness.experts) {
+      const page = shown(expert.id);
+      const system = expertRequest(harness, expert, { knowledge: { text: "", sections: [] }, lookups: { tools: [], prompt: "" } }).system.map((b) => b.text).join("\n");
+      for (const out of [page, system]) {
+        expect(out, expert.id).toContain(changed.slice(2));
+        expect(out, expert.id).not.toContain(original.slice(2));
+      }
+      expect(page).toMatch(/Rules every Expert follows company\/chat\/shared\.md[\s\S]*To change this, edit company\/chat\/shared\.md ?\./);
+      expect(page.indexOf("Rules every Expert follows")).toBeLessThan(page.indexOf("Its own instructions"));
+    }
+    expect(shown("shared")).toContain(changed.slice(2));
+  });
+
+  it("has a card on the Agents page that links to the shared rules", () => {
+    const html = section(ok(parseChatHarness(CHAT_HARNESS_DIR)));
+    expect(html).toMatch(/href="[^"]*\/settings\/company\/agents\/chat\/shared"/);
+    expect(text(html)).toContain("Rules every Expert follows");
+  });
+});
+
+describe("Flags: sent and raised are counted apart", () => {
+  it("counts a Router Flag as raised, and every Fixed reply as sent whoever sent it", () => {
+    const figures = summariseExpertFigures(
+      [{ ai_expert: "fixed:wants_person" }, { ai_expert: "fixed:privacy" }, { ai_expert: "fixed:health" }],
+      [
+        { handoff_expert: "fixed:wants_person", handoff_reason: "customer_asked", handoff_detail: "flag" },
+        { handoff_expert: "account", handoff_reason: "privacy_request", handoff_detail: "expert" },
+        { handoff_expert: "product", handoff_reason: "health_question", handoff_detail: "claims" },
+      ],
+    );
+    const harness = ok(parseChatHarness(CHAT_HARNESS_DIR));
+    const page = text(renderToStaticMarkup(<WebsiteChat harness={harness} figures={figures} settings={{ values: CHAT_AI_DEFAULTS, read: true }} month={month} locale="en-US" />));
+    expect(page).toContain("Flags raised this month: 1");
+    const flagLine = (meaning: string) => page.slice(page.indexOf(meaning)).match(/Fixed reply sent (\d+) times? this month/)?.[1];
+    expect(flagLine(harness.flags.wants_person.meaning)).toBe("1");
+    expect(flagLine(harness.flags.privacy.meaning)).toBe("1");
+    expect(flagLine(harness.flags.health.meaning)).toBe("1");
+    expect(flagLine(harness.flags.distress.meaning)).toBe("0");
+    expect(page).toContain("an Expert can also send the privacy or language reply when it hands off, and the Checker sends the health reply");
+
+    const router = text(renderToStaticMarkup(<ChatAgentDetail harness={harness} id="router" source="" months={[{ month, figures }]} locale="en-US" />));
+    expect(router).toMatch(/Clarify line sent Flags raised Dec 2026 0 1/);
+  });
+});
+
+describe("the Router's reach comes from code", () => {
+  it("says the Router reads ROUTER_MAX_MESSAGES messages on the card and its page, with no number typed in", () => {
+    const harness = ok(parseChatHarness(CHAT_HARNESS_DIR));
+    const phrase = `Reads the last ${ROUTER_MAX_MESSAGES} messages of the chat`;
+    expect(text(section(harness))).toContain(phrase);
+    expect(text(renderToStaticMarkup(<ChatAgentDetail harness={harness} id="router" source="" months={[]} locale="en-US" />))).toContain(phrase);
+    for (const file of ["website-chat.tsx", "chat-agent-detail.tsx"]) {
+      expect(readFileSync(join(process.cwd(), "app/[lang]/settings/company/agents", file), "utf8")).not.toMatch(/last \d+ messages/);
+    }
+  });
+});
+
+describe("the Gate card says who gets the AI now", () => {
+  const harness = () => ok(parseChatHarness(CHAT_HARNESS_DIR));
+  const gateText = (values: typeof CHAT_AI_DEFAULTS) =>
+    text(renderToStaticMarkup(<WebsiteChat harness={harness()} figures={[]} settings={{ values, read: true }} month={month} locale="en-US" />));
+
+  it("says plainly when the switch is on and the share is 0, and shows the Test emails as a count only", () => {
+    const page = gateText({ ...CHAT_AI_DEFAULTS, enabled: true, sharePercent: 0, testEmails: ["first.tester@example.test", "second@example.test"] });
+    expect(page).toContain("AI replies are on, but the share is 0%: only Test emails get the AI.");
+    expect(page).toContain("2 addresses are on the Test emails list");
+    expect(page).not.toContain("example.test");
+    expect(gateText({ ...CHAT_AI_DEFAULTS, enabled: true, sharePercent: 30 })).not.toContain("only Test emails get the AI.");
+    expect(gateText({ ...CHAT_AI_DEFAULTS, enabled: false, sharePercent: 0 })).not.toContain("AI replies are on, but");
+  });
+
+  it("says when an unapproved Fixed reply limits the AI to Test emails", () => {
+    const dir = harnessDir((d) => editFile(d, "flags.md", (t) => t.replace(/(id: wants_person[\s\S]*?approved: )true/, "$1false")));
+    const page = text(section(ok(parseChatHarness(dir))));
+    expect(page).toContain("A Fixed reply is not approved yet, so only Test emails get the AI.");
+    expect(text(section(harness()))).not.toContain("A Fixed reply is not approved yet");
+  });
+});
+
+describe("who can open it", () => {
+  it.each([
+    ["the Agents page", () => AgentsPage({ params: Promise.resolve({ lang: "en-US" }), searchParams: Promise.resolve({}) })],
+    ["an Expert's page", () => ChatAgentPage({ params: Promise.resolve({ lang: "en-US", id: "orders" }) })],
+  ])("refuses %s without the company permission", async (_, open) => {
+    h.permissions = new Set(["orders", "customers"]);
+    await expect(open()).rejects.toThrow("REDIRECT /settings?denied=company");
+    expect(h.asked).toEqual(["company"]);
+  });
+
+  it("sends the Chat breadcrumb back to the section on the Agents page", async () => {
+    expect(buildSettingsBreadcrumbs(chatAgentPath("orders"), NAV_GROUPS, "Orders and delivery")).toEqual([
+      { label: "Admin Panel", href: "/settings" },
+      { label: "Agents", href: "/settings/company/agents" },
+      { label: "Chat", href: "/settings/company/agents/chat" },
+      { label: "Orders and delivery" },
+    ]);
+    expect(permissionForHref(chatAgentPath("orders"))).toBe("company");
+    await expect(ChatIndexPage({ params: Promise.resolve({ lang: "en-US" }) })).rejects.toThrow(/^REDIRECT \/en-sg\/settings\/company\/agents#website-chat-title$/);
+  });
+
+  it("answers an unknown id or a path with not found", async () => {
+    await expect(ChatAgentPage({ params: Promise.resolve({ lang: "en-US", id: "nobody" }) })).rejects.toThrow("NOT_FOUND");
+    await expect(ChatAgentPage({ params: Promise.resolve({ lang: "en-US", id: "../../agents/ceo" }) })).rejects.toThrow("NOT_FOUND");
+  });
+});
+
+describe("the orders detail page shows no customer's details", () => {
+  it("counts the month's replies and Handoffs without showing a name, email or order number from the chats", async () => {
+    const now = new Date();
+    const at = now.toISOString();
+    const markers = ["Zephyrine Quillfeather", "zephyrine.q@example.test", "MP-20261203-4821", "+65 9123 4567"];
+    h.db = {
+      support_chats: [
+        {
+          id: "chat-1",
+          name: markers[0],
+          email: markers[1],
+          preview: `Where is ${markers[2]}?`,
+          handler: "team",
+          handoff_expert: "orders",
+          handoff_reason: "order_check",
+          handoff_detail: "orders_empty",
+          handoff_summary: `${markers[0]} (${markers[1]}, ${markers[3]}) asks about ${markers[2]}`,
+          ai_intent: `Find ${markers[2]}`,
+          handed_off_at: at,
+        },
+      ],
+      support_chat_messages: [
+        { id: 1, chat_id: "chat-1", sender: "customer", body: `Hi, I'm ${markers[0]}, where is ${markers[2]}?`, ai_expert: null, created_at: at },
+        { id: 2, chat_id: "chat-1", sender: "ai", body: `${markers[0]}, your order ${markers[2]} is on its way.`, ai_expert: "orders", created_at: at },
+        { id: 3, chat_id: "chat-1", sender: "ai", body: `Tracking for ${markers[2]} is below.`, ai_expert: "orders", created_at: at },
+      ],
+    };
+    const page = (await ChatAgentPage({ params: Promise.resolve({ lang: "en-US", id: "orders" }) })) as ReactElement;
+    const html = renderToStaticMarkup(page);
+    for (const m of markers) expect(html, m).not.toContain(m);
+    const shown = text(html);
+    expect(shown).toContain("Orders and delivery");
+    const thisMonth = previousMonths(singaporeMonth(now), 1)[0];
+    expect(thisMonth).toBe(singaporeMonth(now));
+    expect(shown).toMatch(/Replies Handoffs Discarded \S+ \d{4} 2 1 0/);
+    expect(shown).toMatch(/Handoffs by reason, \S+ \d{4} \S[^]*? 1 Checker discards/);
+  });
+});

@@ -1,4 +1,6 @@
 import { redirect } from "next/navigation";
+import { CHAT_AI_DEFAULTS } from "@/lib/ai/chat-settings";
+import { readChatAiSettings } from "@/lib/ai/settings";
 import { requireAdminPage } from "@/lib/auth/admin";
 import { loadDone } from "@/lib/company/done";
 import { draftRef } from "@/lib/company/items";
@@ -9,6 +11,8 @@ import type { Report } from "@/lib/company/report";
 import { agentTree, readCompany } from "@/lib/company/roster";
 import { DEFAULT_LOCALE, isSupportedLocale, type Locale } from "@/lib/i18n/locales";
 import { withLocale } from "@/lib/i18n/routing";
+import { readChatHarness } from "@/lib/support/chat-experts";
+import { chatExpertFigures, singaporeMonth } from "@/lib/support/chat-figures";
 import { Activity } from "./activity";
 import { agentPath } from "./format";
 import { HarnessCopy, SetupNotice } from "./harness";
@@ -18,6 +22,7 @@ import { Okrs } from "./okrs";
 import { OrgChart, type Flags } from "./org-chart";
 import { Pulse } from "./pulse";
 import { Spend } from "./spend";
+import { WebsiteChat } from "./website-chat";
 
 export const runtime = "nodejs";
 
@@ -41,7 +46,16 @@ export default async function AgentsPage({
   const root = agentTree(company.agents);
   if (!root) throw new Error("company/agents has no Agent 0");
 
-  const [outputs, done] = await Promise.all([loadOutputs(), loadDone()]);
+  const chatMonth = singaporeMonth(new Date());
+  const [outputs, done, chatSettings, chatFigures] = await Promise.all([
+    loadOutputs(),
+    loadDone(),
+    readChatAiSettings(),
+    chatExpertFigures(chatMonth).catch((err: unknown) => {
+      console.error("[agents] chat figures read failed:", err instanceof Error ? err.message : err);
+      return null;
+    }),
+  ]);
   const ok = outputs.state === "ok";
   const drive = ok && outputs.source === "drive";
   const now = new Date();
@@ -85,6 +99,13 @@ export default async function AgentsPage({
           />
         ) : null}
         <OrgChart root={root} views={views} flags={flags} outputCount={outputCount} copies={overview.copies} driveOk={drive} />
+        <WebsiteChat
+          harness={readChatHarness()}
+          figures={chatFigures}
+          settings={chatSettings.ok ? { values: chatSettings.settings, read: true } : { values: CHAT_AI_DEFAULTS, read: false }}
+          month={chatMonth}
+          locale={locale}
+        />
         <NeedsYou decisions={overview.decisions} alerts={overview.alerts} drafts={overview.drafts.filter((d) => !done.has(draftRef(d.agent, d.text)))} who={{ names, health: new Map(overview.agents.map((v) => [v.agent.id, v.health])) }} />
         {ok ? <Spend spend={spend} month={one(query.spend)} names={names} /> : null}
         <Activity feed={overview.feed} names={names} charts={{ days, teams, lanes: runLanes(overview.agents, teamOf, now), outcomes: outcomeCounts(overview.agents, now), now }} />
