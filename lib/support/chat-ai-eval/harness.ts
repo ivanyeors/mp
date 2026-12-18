@@ -160,7 +160,7 @@ export function recordingClient(
 ): Anthropic {
   const create = async (body: MessageCreateParamsNonStreaming, options?: { maxRetries?: number }) => {
     const attempts = (options?.maxRetries ?? opts.clientMaxRetries ?? EVAL_CLIENT_MAX_RETRIES) + 1;
-    const reservation = opts.ceiling.reserve(worstCaseCallUsd(body, attempts));
+    const reservation = await opts.ceiling.reserve(worstCaseCallUsd(body, attempts));
     const kind = opts.kind ? { kind: opts.kind, expert: null } : classifyCall(body, opts.experts);
     const base = { ...kind, toolResults: toolResultsIn(body), knowledge: KNOWLEDGE_BLOCK.exec(systemText(body))?.[1] ?? null, answers: kind.kind === "composer" ? composerAnswers(body) : null };
     let response: BetaMessage;

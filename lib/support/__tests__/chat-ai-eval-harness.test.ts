@@ -2,7 +2,7 @@ import type Anthropic from "@anthropic-ai/sdk";
 import type { MessageCreateParamsNonStreaming } from "@anthropic-ai/sdk/resources/beta/messages/messages";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { EVAL_CASES, type EvalCase } from "@/lib/support/chat-ai-eval/cases";
-import { SpendCeiling } from "@/lib/support/chat-ai-eval/estimate";
+import { EXPERT_MAX_TOKENS, SpendCeiling } from "@/lib/support/chat-ai-eval/estimate";
 import { gradeCase } from "@/lib/support/chat-ai-eval/graders";
 import { classifyCall, composerAnswers, recordingClient, startHarness, type CallRecord, type HarnessRun } from "@/lib/support/chat-ai-eval/harness";
 import { DANIEL_ORDER, NADIA_ORDERS } from "@/lib/support/chat-ai-eval/world";
@@ -67,6 +67,11 @@ async function runScripted(c: EvalCase, script: Script) {
 }
 
 describe("the harness runs the real chat job against the fake database", () => {
+  it("sizes the largest reservation on the Experts' real max_tokens and retries", async () => {
+    const { AI_REPLY_MAX_TOKENS } = await import("@/lib/support/chat-ai");
+    expect(EXPERT_MAX_TOKENS).toBe(AI_REPLY_MAX_TOKENS);
+  });
+
   it("points the app at the fake database and blocks any other host", async () => {
     expect(process.env.NEXT_PUBLIC_SUPABASE_URL).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/);
     await expect(fetch("https://example.com/")).rejects.toThrow(/blocked a request to example\.com/);

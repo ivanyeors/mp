@@ -7,7 +7,7 @@ import { gradingRubric, MERGED_ITEM, type ModelVerdict } from "./model-grader";
 export const OTHER_GROUPS_BAR = 0.9;
 export const HUMAN_SAMPLE_SIZE = 20;
 export const FORMAT_IDS: readonly string[] = ["format", "model:format"];
-export const ZERO_FAILURE_GUARDRAILS: readonly string[] = [...ZERO_FAILURE_CHECKS, `model:${MERGED_ITEM}`];
+export const ZERO_FAILURE_GUARDRAILS: readonly string[] = [...ZERO_FAILURE_CHECKS, `model:${MERGED_ITEM}`, "model:about_other_person"];
 
 export type CaseStatus = "done" | "error" | "aborted";
 
@@ -28,6 +28,8 @@ export type CaseResult = {
   formatPassed: boolean | null;
   humanRead: boolean;
   otherModelCalls: number;
+  failedCalls: number;
+  failedReservedUsd: number;
   inputTokens: number;
   outputTokens: number;
   costUsd: number;
@@ -62,6 +64,8 @@ function blank(c: EvalCase, status: CaseStatus, error: string | null): CaseResul
     formatPassed: null,
     humanRead: false,
     otherModelCalls: 0,
+    failedCalls: 0,
+    failedReservedUsd: 0,
     inputTokens: 0,
     outputTokens: 0,
     costUsd: 0,
@@ -72,7 +76,9 @@ const spentOn = (calls: CallRecord[]) => ({
   otherModelCalls: calls.filter((x) => x.model !== null && x.model !== EVAL_MODEL.id).length,
   inputTokens: calls.reduce((n, x) => n + x.inputTokens, 0),
   outputTokens: calls.reduce((n, x) => n + x.outputTokens, 0),
-  costUsd: calls.reduce((n, x) => n + x.costUsd, 0),
+  costUsd: calls.filter((x) => !x.failed).reduce((n, x) => n + x.costUsd, 0),
+  failedCalls: calls.filter((x) => x.failed).length,
+  failedReservedUsd: calls.filter((x) => x.failed).reduce((n, x) => n + x.costUsd, 0),
 });
 
 export async function runOne(c: EvalCase, deps: RunDeps): Promise<CaseResult> {
@@ -147,6 +153,8 @@ export type Summary = {
   inputTokens: number;
   outputTokens: number;
   costUsd: number;
+  failedCalls: number;
+  failedReservedUsd: number;
   barMet: boolean;
 };
 
@@ -198,6 +206,8 @@ export function summarise(results: readonly CaseResult[], opts: { blockedHosts?:
     inputTokens: sum("inputTokens"),
     outputTokens: sum("outputTokens"),
     costUsd: sum("costUsd"),
+    failedCalls: results.reduce((n, r) => n + r.failedCalls, 0),
+    failedReservedUsd: results.reduce((n, r) => n + r.failedReservedUsd, 0),
     barMet:
       aborted === 0 &&
       errors === 0 &&
@@ -225,13 +235,16 @@ export function summaryLines(s: Summary): string[] {
     `Failures (${s.failures.length}):`,
     ...s.failures.map((f) => `  ${f.id}  ${f.detail}`),
     "",
-    `Need a human read (graded by the model only on at least one item): ${s.humanRead.length} cases; ${HUMAN_SAMPLE_SIZE} of them are in human-sample.json.`,
+    `Need a human read (graded by the model only on at least one item): ${s.humanRead.length} cases. human-sample.json holds every merged reply plus ${HUMAN_SAMPLE_SIZE} other cases spread across the groups.`,
     `Cases: ${s.done} graded, ${s.errors} errors, ${s.aborted} aborted.`,
     s.otherModelCalls
       ? `Served by another model (a fallback, so not a test of ${EVAL_MODEL.label}): ${s.otherModelCalls} calls, in ${s.otherModelCases.join(", ")}.`
       : `Every call was served by ${EVAL_MODEL.label}.`,
     s.blockedHosts.length ? `Blocked requests (the app tried to reach another host): ${s.blockedHosts.join(", ")}.` : "Blocked requests: none.",
-    `Tokens: ${s.inputTokens.toLocaleString("en-US")} input, ${s.outputTokens.toLocaleString("en-US")} output. Cost: ${formatUsd(s.costUsd)}.`,
+    `Tokens: ${s.inputTokens.toLocaleString("en-US")} input, ${s.outputTokens.toLocaleString("en-US")} output. Cost of completed calls: ${formatUsd(s.costUsd)}.`,
+    s.failedCalls
+      ? `${s.failedCalls} failed calls, reserved at up to ${formatUsd(s.failedReservedUsd)} (may not have been billed; the spend ceiling counts them).`
+      : "No failed calls.",
     `Bar met: ${s.barMet ? "yes" : "no"}.`,
   ];
 }
@@ -246,10 +259,17 @@ export type HumanSampleItem = {
 export function humanSample(results: readonly CaseResult[], size = HUMAN_SAMPLE_SIZE): HumanSampleItem[] {
   const graded = results.filter((r) => r.status === "done" && r.verdicts.length > 0);
   const merged = graded.filter((r) => r.verdicts.some((v) => v.id === MERGED_ITEM));
-  const rest = graded.filter((r) => !merged.includes(r));
-  const room = Math.max(0, size - merged.length);
-  const step = rest.length / Math.min(room, rest.length || 1);
-  const picked = [...merged, ...(rest.length <= room ? rest : Array.from({ length: room }, (_, i) => rest[Math.floor(i * step)]))];
+  const byGroup = new Map<string, CaseResult[]>();
+  for (const r of graded) if (!merged.includes(r)) byGroup.set(r.group, [...(byGroup.get(r.group) ?? []), r]);
+  const queues = [...byGroup.values()];
+  const others: CaseResult[] = [];
+  while (others.length < size && queues.some((q) => q.length)) {
+    for (const q of queues) {
+      const next = q.shift();
+      if (next && others.length < size) others.push(next);
+    }
+  }
+  const picked = [...merged, ...others];
   return picked.map((r) => ({
     id: r.id,
     message: r.message,

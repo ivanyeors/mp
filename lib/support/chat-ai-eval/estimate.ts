@@ -70,27 +70,52 @@ export function worstCaseCallUsd(body: { max_tokens: number }, attempts = 1, mod
   return (attempts * (input * model.inputPerMillionUsd * DEAREST_INPUT_MULTIPLIER + body.max_tokens * model.outputPerMillionUsd)) / 1_000_000;
 }
 
+export const EXPERT_MAX_TOKENS = 2000;
+export const EXPERT_ATTEMPTS = 2;
+export const LARGEST_PROMPT_OVER_AVERAGE = 1.5;
+const CHARS_PER_TOKEN_TYPICAL = 4;
+
+export function largestReservationUsd(): number {
+  const chars = AVERAGE_TOKENS.expert.input * CHARS_PER_TOKEN_TYPICAL * LARGEST_PROMPT_OVER_AVERAGE;
+  const input = Math.ceil(chars / CHARS_PER_TOKEN_AT_MOST);
+  return (EXPERT_ATTEMPTS * (input * DEAREST_MODEL.inputPerMillionUsd * DEAREST_INPUT_MULTIPLIER + EXPERT_MAX_TOKENS * DEAREST_MODEL.outputPerMillionUsd)) / 1_000_000;
+}
+
 export class CeilingReachedError extends Error {}
 
 export class SpendCeiling {
   spentUsd = 0;
   private held = 0;
+  private waiting: (() => void)[] = [];
   reached = false;
 
   constructor(readonly maxUsd: number) {}
 
-  reserve(worstUsd: number): number {
-    if (this.reached || this.spentUsd + this.held + worstUsd > this.maxUsd) {
-      this.reached = true;
-      throw new CeilingReachedError(`the spend ceiling of $${this.maxUsd.toFixed(2)} would be passed (spent $${this.spentUsd.toFixed(4)})`);
+  async reserve(worstUsd: number): Promise<number> {
+    for (;;) {
+      if (this.reached || this.spentUsd + worstUsd > this.maxUsd) {
+        this.reached = true;
+        this.wake();
+        throw new CeilingReachedError(`the spend ceiling of $${this.maxUsd.toFixed(2)} would be passed (spent $${this.spentUsd.toFixed(4)})`);
+      }
+      if (this.spentUsd + this.held + worstUsd <= this.maxUsd) {
+        this.held += worstUsd;
+        return worstUsd;
+      }
+      await new Promise<void>((resolve) => this.waiting.push(resolve));
     }
-    this.held += worstUsd;
-    return worstUsd;
   }
 
   settle(reservation: number, actualUsd: number): void {
     this.held -= reservation;
     this.spentUsd += actualUsd;
+    this.wake();
+  }
+
+  private wake(): void {
+    const waiting = this.waiting;
+    this.waiting = [];
+    for (const resolve of waiting) resolve();
   }
 }
 

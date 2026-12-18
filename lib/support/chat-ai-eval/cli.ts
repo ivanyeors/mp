@@ -1,7 +1,7 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import { join } from "node:path";
 import { callPlan, EVAL_CASES, EXPERT_IDS, selectCases, validateCases, type EvalCase } from "./cases";
-import { estimateLines, estimateRun, formatUsd, SpendCeiling, type Estimate } from "./estimate";
+import { estimateLines, estimateRun, formatUsd, largestReservationUsd, SpendCeiling, type Estimate } from "./estimate";
 import type { CallRecord, HarnessRun, Observation } from "./harness";
 import type { FixedTexts } from "./graders";
 import type { ModelVerdict } from "./model-grader";
@@ -80,7 +80,8 @@ export function plannedCases(args: Pick<CliArgs, "expert" | "maxCases">, all: re
   return { ok: true, cases: selected.slice(0, Math.min(args.maxCases ?? MAX_CASES, MAX_CASES)) };
 }
 
-export const defaultCeilingUsd = (e: Estimate) => Math.max(1, Math.ceil(e.usd * CEILING_OVER_ESTIMATE));
+export const defaultCeilingUsd = (e: Estimate, concurrency: number) =>
+  Math.max(1, Math.ceil(e.usd * CEILING_OVER_ESTIMATE), Math.ceil(e.usd + concurrency * largestReservationUsd()));
 
 function stamp(d: Date): string {
   return d.toISOString().replace(/[:.]/g, "-");
@@ -109,10 +110,15 @@ export async function runCli(argv: readonly string[], env: { ANTHROPIC_API_KEY?:
   }
   const cases = planned.cases;
   const estimate = estimateRun(cases.map(callPlan));
-  const ceilingUsd = args.maxUsd ?? defaultCeilingUsd(estimate);
+  const ceilingUsd = args.maxUsd ?? defaultCeilingUsd(estimate, args.concurrency);
   deps.out(`Chat AI test set${args.expert ? ` for the ${args.expert} Expert (plus the Router and Flag groups)` : ""}:`);
   for (const line of estimateLines(estimate)) deps.out(`  ${line}`);
   deps.out(`  Spend ceiling: ${formatUsd(ceilingUsd)} (the run stops before any call that could pass it)`);
+  if (args.maxUsd === null) {
+    deps.out(
+      `  Default ceiling: twice the estimate, and at least the estimate plus ${args.concurrency} calls in flight at the largest single reservation (${formatUsd(largestReservationUsd())}, every attempt at its worst case)`,
+    );
+  }
 
   if (!args.yesSpend) {
     deps.out(`Not run: this calls the Claude API and spends real money. Run again with ${SPEND_FLAG} once the cost is approved.`);
