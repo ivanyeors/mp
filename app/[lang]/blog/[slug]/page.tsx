@@ -89,6 +89,7 @@ export default async function BlogPostPage({ params }: Props) {
             <PageBreadcrumbs
                 trail={articleBreadcrumbTrail({ lang: locale, slug, title: post.title })}
                 locale={locale}
+                canonicalLocale={post.content_locale}
                 className="mb-8"
                 currentClassName="max-w-xs sm:max-w-sm"
             />

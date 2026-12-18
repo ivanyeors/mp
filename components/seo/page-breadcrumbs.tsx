@@ -18,6 +18,7 @@ import { cn } from "@/lib/utils";
 type Props = {
   trail: readonly Crumb[];
   locale: Locale;
+  canonicalLocale?: string;
   className?: string;
   currentClassName?: string;
 };
@@ -53,7 +54,7 @@ export function BreadcrumbTrailNav({ trail, locale, className, currentClassName 
 export function PageBreadcrumbs(props: Props) {
   return (
     <>
-      <JsonLdScript data={buildBreadcrumbJsonLd(props.locale, props.trail)} />
+      <JsonLdScript data={buildBreadcrumbJsonLd(props.canonicalLocale ?? props.locale, props.trail)} />
       <BreadcrumbTrailNav {...props} />
     </>
   );

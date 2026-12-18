@@ -146,7 +146,7 @@ export const enUS: Messages = {
   },
   slides: {
     ambassadors: {
-      triggerSrSuffix: " how we fitted our ambassadors",
+      triggerSrSuffix: " we fitted our ambassadors",
       trigger: "Learn how",
       title: "How You Stand Is How You Sleep",
       description: "A behind-the-scenes look at how Mpillow is customised to fit different body builds.",

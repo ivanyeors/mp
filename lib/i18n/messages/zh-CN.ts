@@ -377,7 +377,7 @@ export const zhCN: Messages = {
       title: "Mbolster",
       description: "可调节抱枕，按身高选择尺寸。",
       heroLabel: "可调节抱枕",
-      heroTitle: "Customised Bolsters - Mbolster",
+      heroTitle: "定制抱枕 Mbolster",
       heroDescription: "不确定如何定制？预约到店，我们将按你的侧睡习惯协助调整 Mbolster。",
       zoomLabel: "放大图片",
       salePriceLabel: "售价",

@@ -273,7 +273,7 @@ const LEARN_PAGES = [
   ["/mpillow-premium", { "en-sg": ["Mpillow Premium cervical pillow", "Consultative fitting for Premium Mpillow"], "zh-sg": ["Mpillow Premium 颈椎枕", "Premium Mpillow 是一款可定制枕头"] }],
   ["/bolster", { "en-sg": ["Mbolster adjustable bolster", "Choose your size (by height)"], "zh-sg": ["Mbolster 可调节抱枕", "按身高选择尺寸"] }],
   ["/guides/pillow-size", { "en-sg": ["Why pillow size matters", "Head shape differences"], "zh-sg": ["为什么枕头尺寸很重要", "不同头型差异"] }],
-  ["/ambassadors", { "en-sg": ["How you stand is how you sleep", "Our ambassadors, Skyjin and Piggie"], "zh-sg": ["站姿如何，睡姿亦然", "我们的品牌大使：Skyjin 与 Piggie"] }],
+  ["/ambassadors", { "en-sg": ["Mpillow ambassadors: a pillow fitted to every build", "Our ambassadors, Skyjin and Piggie"], "zh-sg": ["Mpillow 品牌大使：为每种体型调整的枕头", "我们的品牌大使：Skyjin 与 Piggie"] }],
 ];
 const CERVICAL_PRODUCT = ["/en-sg/shop/cervical-neck-support", "Benefits Of A Cervical Support Pillow"];
 const NO_LINKS_TO = /^\/(en-sg|zh-sg)\/(shop\/mbolster)(\/|\?|$)/;

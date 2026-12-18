@@ -86,14 +86,14 @@ export const LEARN_PAGE_META: Record<LearnPageKey, Record<Locale, LearnPageMeta>
       title: "Mpillow ambassadors: one pillow, every build",
       description:
         "See how Mpillow fitted custom pillows for bodybuilder Skyjin and Piggie, two different builds, and why how you stand shapes how you should sleep.",
-      h1: "How you stand is how you sleep",
+      h1: "Mpillow ambassadors: a pillow fitted to every build",
       crumb: "Ambassadors",
     },
     "zh-CN": {
       title: "Mpillow 品牌大使：一款枕头，适合各种体型",
       description:
         "看看 Mpillow 如何为健美运动员 Skyjin 与 Piggie 定制枕头。两人体型不同，枕头按各自的身形调整，侧睡和仰睡时都贴合。了解为什么站姿如何，睡姿亦然，以及 Mpillow 如何适合各种体型，并观看 Skyjin 的推荐视频。",
-      h1: "站姿如何，睡姿亦然",
+      h1: "Mpillow 品牌大使：为每种体型调整的枕头",
       crumb: "品牌大使",
     },
   },
