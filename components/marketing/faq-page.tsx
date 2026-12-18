@@ -3,20 +3,12 @@ import type { Metadata } from "next";
 
 import { FaqContent } from "@/components/marketing/faq-content";
 import { JsonLdScript } from "@/components/seo/json-ld-script";
-import {
-  Breadcrumb,
-  BreadcrumbItem,
-  BreadcrumbLink,
-  BreadcrumbList,
-  BreadcrumbPage,
-  BreadcrumbSeparator,
-} from "@/components/ui/breadcrumb";
+import { PageBreadcrumbs } from "@/components/seo/page-breadcrumbs";
 import { Button } from "@/components/ui/button";
 import { getFaqPageData, stripMarkdownForSchema } from "@/lib/faq";
-import { DEFAULT_LOCALE, isSupportedLocale, type Locale, localeSegment } from "@/lib/i18n/locales";
+import { DEFAULT_LOCALE, isSupportedLocale, type Locale } from "@/lib/i18n/locales";
 import { withLocale } from "@/lib/i18n/routing";
-
-import { getSiteOrigin } from "@/lib/site-url";
+import { crumbLabels, homeCrumb } from "@/lib/seo/breadcrumbs";
 import { buildPageMetadata } from "@/lib/seo/metadata";
 
 const META: Record<Locale, { title: string; description: string; intro: string; cta: string }> = {
@@ -69,8 +61,6 @@ export async function MarketingFaqPage({ params, searchParams }: FaqPageProps) {
   const sp = searchParams ? await searchParams : {};
   const locale: Locale = isSupportedLocale(lang) ? lang : DEFAULT_LOCALE;
   const meta = META[locale];
-  const siteOrigin = getSiteOrigin();
-  const homeHref = withLocale("/", locale);
   const supportHref = withLocale("/support", locale);
   const initialSlug = typeof sp.q === "string" ? sp.q : undefined;
 
@@ -90,34 +80,14 @@ export async function MarketingFaqPage({ params, searchParams }: FaqPageProps) {
     })),
   };
 
-  const breadcrumbJsonLd = {
-    "@context": "https://schema.org",
-    "@type": "BreadcrumbList",
-    itemListElement: [
-      { "@type": "ListItem", position: 1, name: "Home", item: `${siteOrigin}/${localeSegment(locale)}` },
-      { "@type": "ListItem", position: 2, name: "FAQ", item: `${siteOrigin}/${localeSegment(locale)}/faq` },
-    ],
-  };
+  const trail = [homeCrumb(locale), { name: crumbLabels(locale).faq, path: "/faq" }];
 
   return (
     <>
       <JsonLdScript data={faqJsonLd} />
-      <JsonLdScript data={breadcrumbJsonLd} />
 
       <main className="mx-auto w-full max-w-3xl px-4 py-12 md:py-16">
-        <Breadcrumb className="mb-6">
-          <BreadcrumbList>
-            <BreadcrumbItem>
-              <BreadcrumbLink asChild>
-                <Link href={homeHref}>Home</Link>
-              </BreadcrumbLink>
-            </BreadcrumbItem>
-            <BreadcrumbSeparator />
-            <BreadcrumbItem>
-              <BreadcrumbPage>FAQ</BreadcrumbPage>
-            </BreadcrumbItem>
-          </BreadcrumbList>
-        </Breadcrumb>
+        <PageBreadcrumbs trail={trail} locale={locale} className="mb-6" />
 
         <div className="space-y-3">
           <h1 className="text-3xl font-semibold tracking-tight md:text-4xl">FAQ</h1>

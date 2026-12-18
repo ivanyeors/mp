@@ -184,6 +184,7 @@ export function ProductSlideSectionRenderer({
           onButtonClick={
             section.buttonAction?.action === "openCervical" ? openCervicalNeckSupportSheet : undefined
           }
+          buttonPage={section.buttonAction?.action === "openCervical" ? "cervical-neck-support" : undefined}
           resolveHref={resolveHref}
           titleAs={section.titleAs}
           titleClassName={section.titleClassName}
@@ -458,11 +459,10 @@ export function ProductSlideSectionRenderer({
               caseTypes: string[];
               purchaseNote: string;
               purchaseLinkLabel: string;
+              discoverButton: string;
             }
           }
           commonMessages={{
-            addToCart: String(commonMessages.addToCart ?? ""),
-            customise: String(commonMessages.customise ?? ""),
             bookAppointment: String(commonMessages.bookAppointment ?? ""),
           }}
           heroImage={section.heroImage}

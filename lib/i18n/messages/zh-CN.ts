@@ -5,12 +5,16 @@ export const zhCN: Messages = {
     close: "关闭",
     customise: "定制",
     bookAppointment: "预约咨询",
-    addToCart: "加入购物车",
     learnMore: "了解更多",
     learnHow: "了解方法",
     fromPricePrefix: "起",
     shopNow: "前往商城",
     loading: "正在加载",
+  },
+  breadcrumbs: {
+    home: "首页",
+    blog: "博客",
+    faq: "常见问题",
   },
   header: {
     customiseLabel: "定制",
@@ -131,6 +135,7 @@ export const zhCN: Messages = {
   },
   slides: {
     ambassadors: {
+      triggerSrSuffix: "：我们如何为品牌大使定制枕头",
       trigger: "了解方法",
       title: "站姿如何，睡姿亦然",
       description: "带你走进幕后，看看 Mpillow 如何为不同体型进行定制。",
@@ -156,6 +161,7 @@ export const zhCN: Messages = {
       videoDescription: "看看 Skyjin 如何评价 Mpillow：它是唯一真正贴合他体型并提供正确承托的枕头。",
     },
     sizeMatters: {
+      triggerSrSuffix: "：如何选择枕头尺寸",
       trigger: "了解更多",
       title: "为什么选择 Mpillow",
       description: "尺寸很重要——枕头应该适配你，而不是你去适应枕头。",
@@ -191,6 +197,7 @@ export const zhCN: Messages = {
       ],
     },
     basicMpillow: {
+      triggerSrSuffix: "：Mpillow Basic",
       trigger: "了解更多",
       title: "Basic Mpillow",
       description: "亲民价格的独特枕型，帮助你更容易获得好眠。",
@@ -240,6 +247,7 @@ export const zhCN: Messages = {
       bookAdjustment: "预约调整",
     },
     premiumMpillow: {
+      triggerSrSuffix: "：Mpillow Premium",
       trigger: "了解更多",
       title: "Premium Mpillow",
       description: "在关键位置提供恰到好处的承托，打造专属定制枕头。",
@@ -321,6 +329,7 @@ export const zhCN: Messages = {
       bottomBookBespoke: "预约专属服务",
     },
     cervicalNeckSupport: {
+      triggerSrSuffix: "：颈椎支撑垫",
       title: "颈椎支撑垫",
       description: "为颈部曲线提供承托的颈椎支撑垫",
       heroEyebrow: "可定制 Premium Mpillow 的颈椎支撑枕",
@@ -362,11 +371,12 @@ export const zhCN: Messages = {
       bottomShop: "选购",
     },
     mbolster: {
+      triggerSrSuffix: "：Mbolster",
       trigger: "了解更多",
       title: "Mbolster",
       description: "可调节抱枕，按身高选择尺寸。",
       heroLabel: "可调节抱枕",
-      heroTitle: "Customised Bolsters - Mbolster",
+      heroTitle: "定制抱枕 Mbolster",
       heroDescription: "不确定如何定制？预约到店，我们将按你的侧睡习惯协助调整 Mbolster。",
       zoomLabel: "放大图片",
       salePriceLabel: "售价",
@@ -414,7 +424,7 @@ export const zhCN: Messages = {
         "传统抱枕过大或过硬时会非常不舒适，像抱着一块硬木。时间久了可能变软，内衬也可能因尘螨堆积而发黄。由于传统抱枕体积大，清洁往往更困难。",
         "M Bolster 打破传统：创新设计让你拥有更卫生、软硬平衡且更耐用的抱枕，带来每日舒适。",
       ],
-      discoverButton: "开始定制",
+      discoverButton: "定制 Mbolster",
     },
     bookAppointment: {
       trigger: "预约咨询",

@@ -9,14 +9,19 @@ export {
 } from "@/lib/seo/review-aggregate";
 export {
   buildProductJsonLd,
-  buildProductBreadcrumbJsonLd,
   buildConfiguratorProductJsonLd,
 } from "@/lib/seo/jsonld-product";
 export { buildOrganizationJsonLd, buildWebSiteJsonLd } from "@/lib/seo/jsonld-organization";
 export {
   buildArticleJsonLd,
-  buildArticleBreadcrumbJsonLd,
   buildFaqPageJsonLd,
 } from "@/lib/seo/jsonld-article";
 export { buildLlmsIndex, type LlmsIndexProduct } from "@/lib/seo/llms-index";
 export type { LandingRatings } from "@/lib/seo/review-aggregate";
+export {
+  buildBreadcrumbJsonLd,
+  homeCrumb,
+  productBreadcrumbTrail,
+  articleBreadcrumbTrail,
+  type Crumb,
+} from "@/lib/seo/breadcrumbs";

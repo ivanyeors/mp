@@ -43,7 +43,7 @@ const sheets: [string, () => Promise<void>][] = [
     "Ambassadors",
     async () => {
       await mount(<AmbassadorsSlideIn />);
-      await act(async () => document.querySelector<HTMLButtonElement>("button")!.click());
+      await act(async () => document.querySelector<HTMLAnchorElement>("a[href]")!.click());
     },
   ],
   ["Basic Mpillow", () => mount(<BasicMpillowLearnMoreSheet open onOpenChange={() => {}} />)],

@@ -63,8 +63,9 @@ describe("content kept when Size Matters and Ambassadors moved onto templates", 
   };
 
   it.each(SUPPORTED_LOCALES)("Size Matters (%s)", (locale) => {
-    const { trigger: _trigger, measurementCards, ...rest } = getMessages(locale).slides.sizeMatters;
+    const { trigger: _trigger, triggerSrSuffix: _suffix, measurementCards, ...rest } = getMessages(locale).slides.sizeMatters;
     void _trigger;
+    void _suffix;
     const shown = rendered("size-matters", locale);
     for (const [, s] of strings(rest)) expect(shown).toContain(s);
     for (const card of measurementCards) {
@@ -74,8 +75,9 @@ describe("content kept when Size Matters and Ambassadors moved onto templates", 
   });
 
   it.each(SUPPORTED_LOCALES)("Ambassadors (%s)", (locale) => {
-    const { trigger: _trigger, ...rest } = getMessages(locale).slides.ambassadors;
+    const { trigger: _trigger, triggerSrSuffix: _suffix, ...rest } = getMessages(locale).slides.ambassadors;
     void _trigger;
+    void _suffix;
     const shown = rendered("ambassadors", locale);
     for (const [, s] of strings(rest)) expect(shown).toContain(s);
   });
@@ -315,5 +317,18 @@ describe("validation", () => {
     expect(
       validateSlideInCopy("split_hero", { copy: { "en-US": { title: "We cure neck pain" } } }, known),
     ).toEqual([]);
+  });
+});
+
+describe("slide-in page paths", () => {
+  it("each Learn more popup has its own page address, without a locale prefix", () => {
+    expect(Object.fromEntries(SLIDE_IN_PAGE_KEYS.map((k) => [k, SLIDE_IN_PAGES[k].path]))).toEqual({
+      "basic-mpillow": "/mpillow-basic",
+      "premium-mpillow": "/mpillow-premium",
+      mbolster: "/bolster",
+      "cervical-neck-support": "/shop/cervical-neck-support",
+      "size-matters": "/guides/pillow-size",
+      ambassadors: "/ambassadors",
+    });
   });
 });

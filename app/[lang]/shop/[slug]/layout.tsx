@@ -8,7 +8,8 @@ import {
 import {
   buildPageMetadata,
   buildProductJsonLd,
-  buildProductBreadcrumbJsonLd,
+  buildBreadcrumbJsonLd,
+  productBreadcrumbTrail,
   buildFaqPageJsonLd,
   getReviewAggregate,
 } from "@/lib/seo";
@@ -63,31 +64,16 @@ export default async function ProductLayout({ params, children }: Props) {
   const priceRange = getProductPriceRange(product.variants ?? []);
   const reviews = await getReviewAggregate(product.id);
 
-  const categoryName = product.category
-    ? product.category.content?.[locale]?.name ??
-      product.category.content?.[DEFAULT_LOCALE]?.name
-    : undefined;
-
   const title = content.title || product.slug;
   const description = content.description ?? "";
+  const canonicalisedElsewhere = configuratorPath(product.product_type) !== null;
 
-  const productJsonLd = buildProductJsonLd({
-    product,
-    lang: locale,
-    slug,
-    title,
-    description,
-    priceRange,
-    reviews,
-    categoryName,
-  });
-
-  const breadcrumbJsonLd = buildProductBreadcrumbJsonLd({
-    lang: locale,
-    slug,
-    title,
-    categoryName,
-  });
+  const productJsonLd = canonicalisedElsewhere
+    ? null
+    : buildProductJsonLd({ product, lang: locale, slug, title, description, priceRange, reviews });
+  const breadcrumbJsonLd = canonicalisedElsewhere
+    ? null
+    : buildBreadcrumbJsonLd(locale, productBreadcrumbTrail({ lang: locale, product, title }));
 
   // ponytail: FAQPage must live in layout with Product JSON-LD — page-level scripts stream into RSC flight only
   const pageFaqSet = await getPageFaq(productSurfaceKey(product.id), locale);
@@ -103,8 +89,8 @@ export default async function ProductLayout({ params, children }: Props) {
 
   return (
     <>
-      <JsonLdScript data={productJsonLd} />
-      <JsonLdScript data={breadcrumbJsonLd} />
+      {productJsonLd ? <JsonLdScript data={productJsonLd} /> : null}
+      {breadcrumbJsonLd ? <JsonLdScript data={breadcrumbJsonLd} /> : null}
       {faqJsonLd ? <JsonLdScript data={faqJsonLd} /> : null}
       {children}
     </>

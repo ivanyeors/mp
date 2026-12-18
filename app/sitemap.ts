@@ -3,6 +3,7 @@ import { getBlogPostsFromDb } from "@/lib/blogs";
 import { DEFAULT_LOCALE, SUPPORTED_LOCALES } from "@/lib/i18n/locales";
 import { localeAlternates, localeUrl } from "@/lib/seo/locale-url";
 import { ENGLISH_ONLY_PAGE_META } from "@/lib/seo/page-meta";
+import { LEARN_PAGE_KEYS, learnPagePath } from "@/lib/seo/learn-pages";
 import { EXPLORE_PATH } from "@/lib/routing/explore-route";
 import type { MetadataRoute } from "next";
 
@@ -54,6 +55,9 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     ...entries("/guides/neck-pain", { changeFrequency: "monthly", priority: 0.8 }),
     ...entries("/guides/cervical-pillow", { changeFrequency: "monthly", priority: 0.8 }),
     ...entries("/guides/custom-pillow", { changeFrequency: "monthly", priority: 0.8 }),
+    ...LEARN_PAGE_KEYS.flatMap((key) =>
+      entries(learnPagePath(key), { changeFrequency: "monthly", priority: key === "ambassadors" ? 0.3 : 0.8 }),
+    ),
     ...entries("/appointments?type=customisation", { changeFrequency: "monthly", priority: 0.6 }),
     ...entries("/our-partners", { changeFrequency: "monthly", priority: 0.3 }),
     ...entries("/faq", { changeFrequency: "monthly", priority: 0.3 }),

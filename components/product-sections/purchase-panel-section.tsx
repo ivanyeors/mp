@@ -28,11 +28,12 @@ type PurchasePanelMessages = {
   caseTypes: string[];
   purchaseNote: string;
   purchaseLinkLabel: string;
+  discoverButton: string;
 };
 
 type PurchasePanelSectionProps = {
   messages: PurchasePanelMessages;
-  commonMessages: { addToCart: string; customise: string; bookAppointment: string };
+  commonMessages: { bookAppointment: string };
   heroImage: ImageMediaConfig;
   gallery: ImageMediaConfig[];
   price: string;
@@ -133,10 +134,7 @@ export function PurchasePanelSection({
 
             <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:flex-wrap">
               <Button asChild className="w-full sm:w-auto">
-                <Link href={resolveHref("/mbolster-config")}>{commonMessages.addToCart}</Link>
-              </Button>
-              <Button asChild variant="secondary" className="w-full sm:w-auto">
-                <Link href={resolveHref("/mbolster-config")}>{commonMessages.customise}</Link>
+                <Link href={resolveHref("/mbolster-config")}>{m.discoverButton}</Link>
               </Button>
               <Button
                 type="button"

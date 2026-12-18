@@ -8,7 +8,7 @@ import { withLocale } from "@/lib/i18n/routing";
 import {
     buildPageMetadata,
     buildArticleJsonLd,
-    buildArticleBreadcrumbJsonLd,
+    articleBreadcrumbTrail,
     buildFaqPageJsonLd,
     resolveAnswerLede,
     resolveMetaDescription,
@@ -18,14 +18,7 @@ import { blogSlugFate } from "@/lib/blog-redirects";
 import { extractFaq, extractHeadings } from "@/lib/blog-structure";
 import { PostBody } from "@/components/blog/post-body";
 import { JsonLdScript } from "@/components/seo/json-ld-script";
-import {
-    Breadcrumb,
-    BreadcrumbItem,
-    BreadcrumbLink,
-    BreadcrumbList,
-    BreadcrumbPage,
-    BreadcrumbSeparator,
-} from "@/components/ui/breadcrumb";
+import { PageBreadcrumbs } from "@/components/seo/page-breadcrumbs";
 
 type Props = {
     params: Promise<{ lang: string; slug: string }>;
@@ -88,39 +81,18 @@ export default async function BlogPostPage({ params }: Props) {
         author: post.author,
     });
 
-    const breadcrumbJsonLd = buildArticleBreadcrumbJsonLd({
-        lang: post.content_locale,
-        slug,
-        title: post.title,
-    });
-
     return (
         <article className="max-w-4xl mx-auto py-8 lg:py-16 px-4 sm:px-6">
             <JsonLdScript data={articleJsonLd} />
-            <JsonLdScript data={breadcrumbJsonLd} />
             {faq.length > 0 && <JsonLdScript data={buildFaqPageJsonLd(faq)} />}
 
-            <Breadcrumb className="mb-8">
-                <BreadcrumbList>
-                    <BreadcrumbItem>
-                        <BreadcrumbLink asChild>
-                            <Link href={withLocale("/", locale)}>Home</Link>
-                        </BreadcrumbLink>
-                    </BreadcrumbItem>
-                    <BreadcrumbSeparator />
-                    <BreadcrumbItem>
-                        <BreadcrumbLink asChild>
-                            <Link href={withLocale("/blog", locale)}>Blogs</Link>
-                        </BreadcrumbLink>
-                    </BreadcrumbItem>
-                    <BreadcrumbSeparator />
-                    <BreadcrumbItem className="min-w-0">
-                        <BreadcrumbPage className="truncate max-w-xs sm:max-w-sm" title={post.title}>
-                            {post.title}
-                        </BreadcrumbPage>
-                    </BreadcrumbItem>
-                </BreadcrumbList>
-            </Breadcrumb>
+            <PageBreadcrumbs
+                trail={articleBreadcrumbTrail({ lang: locale, slug, title: post.title })}
+                locale={locale}
+                canonicalLocale={post.content_locale}
+                className="mb-8"
+                currentClassName="max-w-xs sm:max-w-sm"
+            />
 
             <header className="mb-12">
                 <h1 className="text-4xl sm:text-5xl font-extrabold tracking-tight mb-4 leading-tight">

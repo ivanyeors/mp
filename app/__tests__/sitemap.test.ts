@@ -47,4 +47,22 @@ describe("sitemap", () => {
     expect(urls).toContain(`${ORIGIN}/zh-sg/shop/satin-white-cover`);
     expect(urls.some((u) => u.includes("/mp-maker"))).toBe(false);
   });
+
+  it("lists each Learn more page in both languages, products and the size guide above the ambassadors", async () => {
+    const all = await sitemap();
+    const want: [string, number][] = [
+      ["/mpillow-basic", 0.8],
+      ["/mpillow-premium", 0.8],
+      ["/bolster", 0.8],
+      ["/guides/pillow-size", 0.8],
+      ["/ambassadors", 0.3],
+    ];
+    for (const [path, priority] of want) {
+      for (const segment of ["en-sg", "zh-sg"]) {
+        const entry = all.find((e) => e.url === `${ORIGIN}/${segment}${path}`);
+        expect(entry, `${segment}${path}`).toBeDefined();
+        expect(entry?.priority).toBe(priority);
+      }
+    }
+  });
 });
