@@ -125,7 +125,15 @@ results email/details, points will go into that account."
   for?* again.
 - **Consequences.** The Result's emails (a **Draft reminder**, *Request payment*) now go to the
   account's email, and the account holder sees the Result once signed in. A guest who had the
-  Result's **Continue link** keeps it: the **Result access token** is not changed. The guest's
+  Result's **Continue link** keeps it: the **Result access token** is not changed. On a **Draft
+  Result** whose email the link gave it (a `result.customer_link` Audit Log entry moved its email
+  to the one it has now), the Continue link opens with an empty email box, so the account holder's
+  email is never shown to whoever holds the link; a Draft whose email was already its own before
+  the link fills it in as before. When the Audit Log cannot be read the box starts empty too
+  (`lib/results/resume-draft.ts`). Typing their own email and saving (the first question's
+  email, or *Save without purchasing*) takes the Draft back, as (j) says: its `customer_id` is
+  released and Staff's answer dropped. Only a Draft is taken back: a held, assigned or paid Result
+  stays with the account, and its Continue link no longer opens it (owner, 2026-12-18). The guest's
   own later hold writes the contact email and buyer they give, as any hold does
   (`app/api/results/hold/submit.ts`), so a guest who finishes it themselves takes it back to
   their own email; a Result Staff take to payment (*Pay*, *Pay in-store*, accept) keeps the

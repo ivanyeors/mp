@@ -52,7 +52,14 @@ See [`issues/README.md`](issues/README.md).
    designs". Asked when the account holds the holder and at least one Sleeper; never otherwise.
 2. **Unlinking after payment:** allowed, "unlinked results that has a paid/completed order should
    also remove the points as well". See slice 02.
-3. **The original person's Continue link:** they keep it, and stay an **Owner** of the Result.
+3. **The original person's Continue link:** they keep it, and stay an **Owner** of the Result: the
+   **Result access token** is not changed. On a **Draft Result** the link gave the account's email,
+   it opens with an empty email box, so the account holder's email is never shown to the other
+   person; a Draft whose email was its own before the link fills it in as before. If they type
+   their own email and save, the Draft goes back to them: it leaves the account and Staff's *Who is
+   this for?* answer is dropped. Only a Draft can be taken back; once held, assigned or paid it
+   stays with the account, and the Continue link no longer opens it (owner, 2026-12-18,
+   "Option A").
 4. **The holder sees another person's sizing photos:** "yes of course as long as the result is
    linked". See slice 05.
 5. **Moving a whole Customer into another account:** "no need to build this yet". Out of scope.
