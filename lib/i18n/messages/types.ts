@@ -114,6 +114,7 @@ export type Messages = {
   };
   slides: {
     ambassadors: {
+      triggerSrSuffix: string;
       trigger: string;
       title: string;
       description: string;
@@ -132,6 +133,7 @@ export type Messages = {
       videoDescription: string;
     };
     sizeMatters: {
+      triggerSrSuffix: string;
       trigger: string;
       title: string;
       description: string;
@@ -151,6 +153,7 @@ export type Messages = {
       configurationsParagraphs: string[];
     };
     basicMpillow: {
+      triggerSrSuffix: string;
       trigger: string;
       title: string;
       description: string;
@@ -178,6 +181,7 @@ export type Messages = {
       bookAdjustment: string;
     };
     premiumMpillow: {
+      triggerSrSuffix: string;
       trigger: string;
       title: string;
       description: string;
@@ -220,6 +224,7 @@ export type Messages = {
       bottomBookBespoke: string;
     };
     cervicalNeckSupport: {
+      triggerSrSuffix: string;
       title: string;
       description: string;
       heroEyebrow: string;
@@ -239,6 +244,7 @@ export type Messages = {
       bottomShop: string;
     };
     mbolster: {
+      triggerSrSuffix: string;
       trigger: string;
       title: string;
       description: string;

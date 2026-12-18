@@ -136,6 +136,7 @@ export const zhCN: Messages = {
   },
   slides: {
     ambassadors: {
+      triggerSrSuffix: "：我们如何为品牌大使定制枕头",
       trigger: "了解方法",
       title: "站姿如何，睡姿亦然",
       description: "带你走进幕后，看看 Mpillow 如何为不同体型进行定制。",
@@ -161,6 +162,7 @@ export const zhCN: Messages = {
       videoDescription: "看看 Skyjin 如何评价 Mpillow：它是唯一真正贴合他体型并提供正确承托的枕头。",
     },
     sizeMatters: {
+      triggerSrSuffix: "：如何选择枕头尺寸",
       trigger: "了解更多",
       title: "为什么选择 Mpillow",
       description: "尺寸很重要——枕头应该适配你，而不是你去适应枕头。",
@@ -196,6 +198,7 @@ export const zhCN: Messages = {
       ],
     },
     basicMpillow: {
+      triggerSrSuffix: "：Mpillow Basic",
       trigger: "了解更多",
       title: "Basic Mpillow",
       description: "亲民价格的独特枕型，帮助你更容易获得好眠。",
@@ -245,6 +248,7 @@ export const zhCN: Messages = {
       bookAdjustment: "预约调整",
     },
     premiumMpillow: {
+      triggerSrSuffix: "：Mpillow Premium",
       trigger: "了解更多",
       title: "Premium Mpillow",
       description: "在关键位置提供恰到好处的承托，打造专属定制枕头。",
@@ -326,6 +330,7 @@ export const zhCN: Messages = {
       bottomBookBespoke: "预约专属服务",
     },
     cervicalNeckSupport: {
+      triggerSrSuffix: "：颈椎支撑垫",
       title: "颈椎支撑垫",
       description: "为颈部曲线提供承托的颈椎支撑垫",
       heroEyebrow: "可定制 Premium Mpillow 的颈椎支撑枕",
@@ -367,6 +372,7 @@ export const zhCN: Messages = {
       bottomShop: "选购",
     },
     mbolster: {
+      triggerSrSuffix: "：Mbolster",
       trigger: "了解更多",
       title: "Mbolster",
       description: "可调节抱枕，按身高选择尺寸。",

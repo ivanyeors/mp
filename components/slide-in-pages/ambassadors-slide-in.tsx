@@ -3,7 +3,6 @@
 import * as React from "react";
 
 import { cn } from "@/lib/utils";
-import { Button } from "@/components/ui/button";
 import { useI18n } from "@/lib/i18n/use-i18n";
 import {
   Sheet,
@@ -18,6 +17,7 @@ import {
 } from "@/components/ui/sheet";
 import { OverlayDismissButton } from "@/components/ui/overlay-dismiss";
 import { SlideInPageSections, useSlideInHeader } from "@/components/slide-in-pages/slide-in-content";
+import { SlideInPageLink } from "@/components/slide-in-pages/slide-in-page-link";
 import { SheetScrollProgress } from "@/components/slide-in-pages/sheet-scroll-progress";
 
 type Props = {
@@ -36,9 +36,12 @@ export function AmbassadorsSlideIn({ className }: Props) {
   return (
     <Sheet>
       <SheetTrigger asChild>
-        <Button variant="secondary" className={cn("h-auto px-6 py-4 text-base", className)}>
-          {m.slides.ambassadors.trigger}
-        </Button>
+        <SlideInPageLink
+          page="ambassadors"
+          label={m.slides.ambassadors.trigger}
+          variant="secondary"
+          className={cn("h-auto px-6 py-4 text-base", className)}
+        />
       </SheetTrigger>
 
       <SheetContent

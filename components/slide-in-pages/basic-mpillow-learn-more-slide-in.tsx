@@ -18,6 +18,7 @@ import {
 } from "@/components/ui/sheet";
 import { OverlayDismissButton } from "@/components/ui/overlay-dismiss";
 import { SlideInPageSections, useSlideInHeader } from "@/components/slide-in-pages/slide-in-content";
+import { SlideInPageLink } from "@/components/slide-in-pages/slide-in-page-link";
 import { SheetScrollProgress } from "@/components/slide-in-pages/sheet-scroll-progress";
 import { cn } from "@/lib/utils";
 import { withLocale } from "@/lib/i18n/routing";
@@ -104,9 +105,7 @@ export function BasicMpillowLearnMoreSheet({ open, onOpenChange, children, class
       {open === undefined && (
         <SheetTrigger asChild>
           {children ?? (
-            <Button variant="secondary" className={cn("h-auto py-2.5", className)}>
-              {label}
-            </Button>
+            <SlideInPageLink page="basic-mpillow" label={label} variant="secondary" className={cn("h-auto py-2.5", className)} />
           )}
         </SheetTrigger>
       )}
