@@ -26,11 +26,30 @@
 --   linkedPhone  set when some link entry filled in a phone and the Result's
 --                phone now still equals it
 --
+--   companion    an Mbolster a later hold paired with a linked Result
+--                (paired_build_id = the anchor's id) has no link entry of its
+--                own; it takes the anchor's marks when its email equals the
+--                anchor's linkedEmail, as app/api/results/hold/submit.ts gives
+--                them to a companion it makes now
+--
 -- A Result whose email has moved since (taken back, or re-linked elsewhere)
 -- gets no mark. A link whose Audit Log entry was never written (the write is
 -- best-effort) cannot be found here. Only rows whose data is a JSON object
 -- are touched, and only a mark not already there is added, so a second run
 -- changes nothing. No schema, grant or policy changes.
+--
+-- A mark is not a change to the Result. updated_at orders the Results list and
+-- dates when a card request lapses (app/api/results/[id]/card-hold,
+-- lib/results/card-request-expire.ts); last_moved_at moves on any change to a
+-- Draft's data and dates a Dropped Result. Both triggers that stamp them are
+-- off for these updates, as in 20261217140000_customisation_dropped_filter.sql.
+-- Run as one transaction, as migrations are, ALTER TABLE holds its lock on the
+-- table until the end, so no other write runs while they are off. The other
+-- update triggers on the table react only to status, payment_intent_id and
+-- order_id, which these updates leave alone.
+
+alter table public.mp_config_responses disable trigger trg_mp_config_responses_updated_at;
+alter table public.mp_config_responses disable trigger trg_stamp_result_moved;
 
 update public.mp_config_responses r
 set data = r.data || jsonb_build_object('linkedEmail', lower(btrim(r.customer_email, E' \t\r\n\f')))
@@ -64,3 +83,19 @@ where jsonb_typeof(r.data) = 'object'
       and jsonb_typeof(l.after -> 'customer_phone') = 'string'
       and l.after ->> 'customer_phone' = r.customer_phone
   );
+
+update public.mp_config_responses m
+set data = jsonb_strip_nulls(jsonb_build_object(
+      'linkedEmail', a.data -> 'linkedEmail',
+      'linkedPhone', a.data -> 'linkedPhone')) || m.data
+from public.mp_config_responses a
+where m.paired_build_id = a.id
+  and m.id <> a.id
+  and jsonb_typeof(m.data) = 'object'
+  and not (m.data ? 'linkedEmail')
+  and jsonb_typeof(a.data -> 'linkedEmail') = 'string'
+  and lower(btrim(m.customer_email, E' \t\r\n\f'))
+    = lower(btrim(a.data ->> 'linkedEmail', E' \t\r\n\f'));
+
+alter table public.mp_config_responses enable trigger trg_stamp_result_moved;
+alter table public.mp_config_responses enable trigger trg_mp_config_responses_updated_at;
