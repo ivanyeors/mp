@@ -21,7 +21,7 @@ import { useDebouncedCallback } from "@/hooks/use-debounced-callback";
 import type { CustomerOverviewRow } from "@/lib/crm/customer-overview";
 import { customerDisplayName } from "@/lib/results/result-customer";
 
-export type OrderCustomer = { id: string; name: string; email: string };
+export type OrderCustomer = { id: string; name: string; email: string; phone: string | null };
 
 type Mode = "existing" | "new";
 
@@ -31,23 +31,38 @@ type NewCustomerErrors = { email?: string; phone?: string; form?: string };
 
 const MIN_SEARCH = 2;
 
+const ORDER_EMAIL_HELP =
+    "The payment link is emailed here. If someone already has this email, the order goes under their record: nobody is created twice.";
+
 function toOrderCustomer(row: {
     id: string;
     email: string;
     first_name: string | null;
     last_name: string | null;
+    phone?: string | null;
 }): OrderCustomer {
-    return { id: row.id, name: customerDisplayName(row) ?? row.email, email: row.email };
+    return {
+        id: row.id,
+        name: customerDisplayName(row) ?? row.email,
+        email: row.email,
+        phone: row.phone?.trim() || null,
+    };
 }
 
 export function OrderCustomerDialog({
     canCreateCustomer,
     onClose,
     onPicked,
+    title = "New order",
+    description,
+    emailHelp = ORDER_EMAIL_HELP,
 }: {
     canCreateCustomer: boolean;
     onClose: () => void;
     onPicked: (customer: OrderCustomer) => void;
+    title?: string;
+    description?: string;
+    emailHelp?: string;
 }) {
     const [mode, setMode] = useState<Mode>("existing");
     const [query, setQuery] = useState("");
@@ -138,11 +153,12 @@ export function OrderCustomerDialog({
         <Dialog open onOpenChange={(open) => (!open && !busy ? onClose() : undefined)}>
             <DialogContent className="max-w-lg">
                 <DialogHeader>
-                    <DialogTitle>New order</DialogTitle>
+                    <DialogTitle>{title}</DialogTitle>
                     <DialogDescription>
-                        {canCreateCustomer
-                            ? "Who is it for? Pick a customer, or add a new one."
-                            : "Who is it for? Pick a customer."}
+                        {description ??
+                            (canCreateCustomer
+                                ? "Who is it for? Pick a customer, or add a new one."
+                                : "Who is it for? Pick a customer.")}
                     </DialogDescription>
                 </DialogHeader>
 
@@ -268,8 +284,7 @@ export function OrderCustomerDialog({
                                 placeholder="name@example.com"
                             />
                             <p id="order-customer-email-help" className="text-xs text-muted-foreground">
-                                The payment link is emailed here. If someone already has this email, the order goes
-                                under their record: nobody is created twice.
+                                {emailHelp}
                             </p>
                             {errors.email ? (
                                 <p role="alert" className="text-xs text-destructive">

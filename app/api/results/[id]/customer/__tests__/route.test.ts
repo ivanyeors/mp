@@ -39,6 +39,9 @@ const { POST } = await import("@/app/api/results/[id]/customer/route");
 const RID = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const BOUGHT = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
 const LEFT = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
+const ANA = "11111111-1111-4111-8111-111111111111";
+const STRANGER = "33333333-3333-4333-8333-333333333333";
+const SAVED_AT = "2026-12-10T02:00:00.000Z";
 
 const post = (body: Record<string, unknown>) =>
   POST(
@@ -62,6 +65,7 @@ function seed(row: Record<string, unknown> = {}) {
       customer_email: null,
       customer_phone: null,
       data: { name: "Anna Ow" },
+      updated_at: SAVED_AT,
       ...row,
     },
   ];
@@ -69,13 +73,21 @@ function seed(row: Record<string, unknown> = {}) {
 
 beforeEach(() => {
   h.audit.mockReset();
-  h.ctx = { userId: "u-1", email: "staff@x.test", permissions: new Set(["results", "customers", "customers-edit"]) };
+  h.ctx = {
+    userId: "u-1",
+    email: "staff@x.test",
+    permissions: new Set(["results", "customers", "customers-edit", "customer-fittings"]),
+  };
   h.db = {
     customers: [
       { id: BOUGHT, email: "jorge@x.test", first_name: "Jorge", phone: null, marketing_email: "not_subscribed", marketing_email_source: null },
       { id: LEFT, email: "left@x.test", first_name: "Lee", phone: "+6590000000", marketing_email: "unsubscribed", marketing_email_source: "unsubscribe_link" },
     ],
     customer_consent_events: [],
+    customer_sleepers: [
+      { id: ANA, customer_id: BOUGHT, name: "Ana", created_by: "customer" },
+      { id: STRANGER, customer_id: LEFT, name: "Stranger", created_by: "customer" },
+    ],
     mp_config_responses: [],
   };
   seed();
@@ -97,7 +109,13 @@ describe("POST /api/results/[id]/customer — link to an existing Customer", () 
   it("a Result with no email takes the Customer and their email, and keeps their name", async () => {
     const res = await post({ mode: "link", customerId: BOUGHT, phone: "9123 4567", marketingEmail: false });
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ ok: true, customerId: BOUGHT, created: false });
+    expect(await res.json()).toEqual({
+      ok: true,
+      customerId: BOUGHT,
+      created: false,
+      email: "jorge@x.test",
+      marketingEmail: "not_subscribed",
+    });
     expect(result()).toMatchObject({ customer_id: BOUGHT, customer_email: "jorge@x.test", customer_phone: "+6591234567" });
     expect(customer("jorge@x.test")).toMatchObject({ first_name: "Jorge", phone: "+6591234567" });
     expect(h.audit).toHaveBeenCalledWith(expect.objectContaining({ action: "result.customer_link", entityId: RID }));
@@ -115,13 +133,15 @@ describe("POST /api/results/[id]/customer — link to an existing Customer", () 
   });
 
   it("the box, ticked by default on the panel, subscribes someone nobody has asked, as customisation", async () => {
-    await post({ mode: "link", customerId: BOUGHT, marketingEmail: true });
+    const res = await post({ mode: "link", customerId: BOUGHT, marketingEmail: true });
     expect(customer("jorge@x.test")).toMatchObject({ marketing_email: "subscribed", marketing_email_source: "customisation" });
+    expect(await res.json()).toMatchObject({ email: "jorge@x.test", marketingEmail: "subscribed" });
   });
 
-  it("never re-subscribes someone who unsubscribed", async () => {
-    await post({ mode: "link", customerId: LEFT, marketingEmail: true });
+  it("never re-subscribes someone who unsubscribed, and says so to the caller", async () => {
+    const res = await post({ mode: "link", customerId: LEFT, marketingEmail: true });
     expect(customer("left@x.test")).toMatchObject({ marketing_email: "unsubscribed", marketing_email_source: "unsubscribe_link" });
+    expect(await res.json()).toMatchObject({ email: "left@x.test", marketingEmail: "unsubscribed" });
   });
 
   it("a Draft whose email Staff typed can be pointed at another Customer", async () => {
@@ -130,15 +150,29 @@ describe("POST /api/results/[id]/customer — link to an existing Customer", () 
     expect(result().customer_email).toBe("jorge@x.test");
   });
 
-  it("a guest's own first-question email is never re-pointed", async () => {
-    seed({ customer_email: "guest@x.test", data: { name: "Ada", configurator: "full" } });
-    const res = await post({ mode: "link", customerId: BOUGHT, marketingEmail: false });
-    expect(res.status).toBe(409);
-    expect(result()).toMatchObject({ customer_id: null, customer_email: "guest@x.test" });
+  it("a Dropped guest Draft with its own email goes to the account it is linked to (owner, 2026-12-18)", async () => {
+    seed({ customer_email: "guest@x.test", customer_phone: "+6588887777", data: { name: "Ada", configurator: "full" } });
+    const res = await post({ mode: "link", customerId: LEFT, marketingEmail: false });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ customerId: LEFT, email: "left@x.test" });
+    expect(result()).toMatchObject({ customer_id: LEFT, customer_email: "left@x.test", customer_phone: "+6588887777" });
   });
 
-  it("a held Result's email is never re-pointed", async () => {
-    seed({ status: "held", customer_email: "owner@x.test" });
+  it("a Dropped declined Result with an email goes to the account it is linked to", async () => {
+    seed({ status: "declined", source: "online_purchase", payment_intent_id: "pi_1", customer_email: "owner@x.test" });
+    expect((await post({ mode: "link", customerId: BOUGHT, marketingEmail: false })).status).toBe(200);
+    expect(result()).toMatchObject({ customer_id: BOUGHT, customer_email: "jorge@x.test" });
+  });
+
+  it("a live Result's email, on a card hold waiting to be assigned, is never re-pointed", async () => {
+    seed({ status: "held", source: "online_purchase", payment_intent_id: "pi_1", customer_email: "owner@x.test" });
+    const res = await post({ mode: "link", customerId: BOUGHT, marketingEmail: false });
+    expect(res.status).toBe(409);
+    expect(result()).toMatchObject({ customer_id: null, customer_email: "owner@x.test" });
+  });
+
+  it("an assigned build the customer can still pay for keeps its email", async () => {
+    seed({ status: "assigned", source: "staff_assisted", assigned_at: SAVED_AT, customer_email: "owner@x.test" });
     expect((await post({ mode: "link", customerId: BOUGHT, marketingEmail: false })).status).toBe(409);
     expect(result().customer_email).toBe("owner@x.test");
   });
@@ -158,7 +192,13 @@ describe("POST /api/results/[id]/customer — link to an existing Customer", () 
 describe("POST /api/results/[id]/customer — create", () => {
   it("creates a Lead with the Result's name, the email and the mobile", async () => {
     const res = await post({ mode: "create", email: " New@X.test ", phone: "91234567", marketingEmail: true });
-    expect(await res.json()).toEqual({ ok: true, customerId: "c-3", created: true });
+    expect(await res.json()).toEqual({
+      ok: true,
+      customerId: "c-3",
+      created: true,
+      email: "new@x.test",
+      marketingEmail: "subscribed",
+    });
     expect(customer("new@x.test")).toMatchObject({
       first_name: "Anna Ow",
       phone: "+6591234567",
@@ -170,7 +210,13 @@ describe("POST /api/results/[id]/customer — create", () => {
 
   it("an email a Customer already holds links them instead of making a second", async () => {
     const res = await post({ mode: "create", email: "JORGE@x.test", name: "Anna Ow", marketingEmail: false });
-    expect(await res.json()).toEqual({ ok: true, customerId: BOUGHT, created: false });
+    expect(await res.json()).toEqual({
+      ok: true,
+      customerId: BOUGHT,
+      created: false,
+      email: "jorge@x.test",
+      marketingEmail: "not_subscribed",
+    });
     expect(h.db.customers).toHaveLength(2);
     expect(customer("jorge@x.test")!.first_name).toBe("Jorge");
   });
@@ -195,8 +241,8 @@ describe("POST /api/results/[id]/customer — create", () => {
     expect(result()).toMatchObject({ customer_email: "owner@x.test" });
   });
 
-  it("refuses another email for a held Result before creating anyone", async () => {
-    seed({ status: "held", customer_email: "owner@x.test" });
+  it("refuses another email for a live held Result before creating anyone", async () => {
+    seed({ status: "held", source: "online_purchase", payment_intent_id: "pi_1", customer_email: "owner@x.test" });
     const res = await post({ mode: "create", email: "else@x.test", marketingEmail: true });
     expect(res.status).toBe(409);
     expect(customer("else@x.test")).toBeUndefined();
@@ -218,5 +264,75 @@ describe("POST /api/results/[id]/customer — create", () => {
     const res = await post({ mode: "link", customerId: BOUGHT, marketingEmail: true });
     expect(res.status).toBe(409);
     expect(responses[0]!.customer_email).toBeNull();
+  });
+});
+
+describe("POST /api/results/[id]/customer — whose pillow it is", () => {
+  const sleepersOf = (customerId: string) => (h.db.customer_sleepers ?? []).filter((x) => x.customer_id === customerId);
+
+  it("no answer, as for an account with only its holder, leaves the Result's answers as they were", async () => {
+    seed({ data: { name: "Mei Ling", gender: "female" } });
+    expect((await post({ mode: "link", customerId: BOUGHT, marketingEmail: false })).status).toBe(200);
+    expect(result().data).toEqual({ name: "Mei Ling", gender: "female" });
+    expect(sleepersOf(BOUGHT).map((s) => s.name)).toEqual(["Ana"]);
+  });
+
+  it("the account holder's own: pillowFor self, keeping every other answer", async () => {
+    seed({ data: { name: "Jorge", gender: "male", sleeperId: "stale" } });
+    expect((await post({ mode: "link", customerId: BOUGHT, marketingEmail: false, pillowFor: "self" })).status).toBe(200);
+    expect(result().data).toEqual({ name: "Jorge", gender: "male", pillowFor: "self" });
+  });
+
+  it("a name already on the account: its id is written into the Result", async () => {
+    seed({ data: { name: "Ana", gender: "female" } });
+    const res = await post({ mode: "link", customerId: BOUGHT, marketingEmail: false, pillowFor: { sleeperId: ANA } });
+    expect(res.status).toBe(200);
+    expect(result().data).toEqual({ name: "Ana", gender: "female", pillowFor: "other", sleeperId: ANA });
+    expect(sleepersOf(BOUGHT)).toHaveLength(1);
+  });
+
+  it("someone new is added to the account once, by Staff, and the same name again is the same person", async () => {
+    await post({ mode: "link", customerId: BOUGHT, marketingEmail: false, pillowFor: { newName: " Mei Ling " } });
+    const added = sleepersOf(BOUGHT).find((x) => x.name === "Mei Ling");
+    expect(added).toMatchObject({ customer_id: BOUGHT, created_by: "staff" });
+    expect(result().data).toMatchObject({ name: "Anna Ow", pillowFor: "other", sleeperId: added!.id });
+
+    await post({ mode: "link", customerId: BOUGHT, marketingEmail: false, pillowFor: { newName: "MEI LING" } });
+    expect(sleepersOf(BOUGHT).filter((x) => String(x.name).toLowerCase() === "mei ling")).toHaveLength(1);
+    expect(result().data).toMatchObject({ sleeperId: added!.id });
+  });
+
+  it("refuses another customer's name, and writes nothing", async () => {
+    const res = await post({ mode: "link", customerId: BOUGHT, marketingEmail: true, pillowFor: { sleeperId: STRANGER } });
+    expect(res.status).toBe(404);
+    expect(await res.json()).toMatchObject({ field: "pillowFor" });
+    expect(result()).toMatchObject({ customer_id: null, customer_email: null, data: { name: "Anna Ow" } });
+    expect(customer("jorge@x.test")!.marketing_email).toBe("not_subscribed");
+  });
+
+  it("needs customer-fittings to name whose pillow it is", async () => {
+    h.ctx!.permissions = new Set(["results", "customers", "customers-edit"]);
+    const res = await post({ mode: "link", customerId: BOUGHT, marketingEmail: false, pillowFor: { newName: "Mei" } });
+    expect(res.status).toBe(403);
+    expect(sleepersOf(BOUGHT)).toHaveLength(1);
+    expect((await post({ mode: "link", customerId: BOUGHT, marketingEmail: false })).status).toBe(200);
+  });
+
+  it("leaves no new name behind when the Result changed while Staff linked it", async () => {
+    const responses = h.db.mp_config_responses!;
+    let reads = 0;
+    Object.defineProperty(h.db, "mp_config_responses", {
+      configurable: true,
+      get: () => {
+        reads += 1;
+        if (reads > 1) responses[0]!.updated_at = "2026-12-18T00:00:00.000Z";
+        return responses;
+      },
+      set: () => {},
+    });
+    const res = await post({ mode: "link", customerId: BOUGHT, marketingEmail: false, pillowFor: { newName: "Mei" } });
+    expect(res.status).toBe(409);
+    expect(sleepersOf(BOUGHT).map((x) => x.name)).toEqual(["Ana"]);
+    expect(responses[0]!.customer_id).toBeNull();
   });
 });
