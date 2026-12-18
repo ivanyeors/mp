@@ -15,19 +15,19 @@ export async function authorizeResultAccess(
   token: string | null,
 ): Promise<boolean> {
   if (secretMatches(row.access_token ?? undefined, token ?? null)) return true;
+  const customer = await signedInCustomer();
+  return customer !== null && isCustomersResult(customer, row);
+}
 
+export async function signedInCustomer(): Promise<{ id: string; email: string | null } | null> {
   const user = await getAuthUser();
-  if (!user) return false;
-
-  const admin = supabaseAdmin();
-  const { data: customer } = await admin
+  if (!user) return null;
+  const { data } = await supabaseAdmin()
     .from("customers")
     .select("id, email")
     .eq("auth_user_id", user.id)
     .maybeSingle();
-  if (!customer) return false;
-
-  return isCustomersResult(customer, row);
+  return (data as { id: string; email: string | null } | null) ?? null;
 }
 
 export async function signedInWithResultEmail(row: { customer_email: string | null }): Promise<boolean> {

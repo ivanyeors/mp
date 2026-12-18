@@ -28,6 +28,10 @@ export function answeredByStaff(data: unknown): boolean {
   return Boolean(data && typeof data === "object" && (data as Record<string, unknown>).pillowForBy === "staff");
 }
 
+export function trustsPillowFor(result: { source: string | null; data: unknown }): boolean {
+  return result.source !== "staff_assisted" || answeredByStaff(result.data);
+}
+
 export function changesPillowFor(stored: Record<string, unknown> | null, sent: Record<string, unknown>): boolean {
   return (["pillowFor", "sleeperId"] as const).some(
     (key) => Object.hasOwn(sent, key) && (sent[key] ?? null) !== (stored?.[key] ?? null),
