@@ -267,3 +267,53 @@ describe("POST /api/mp-config/responses from the configurator's autosave", () =>
     expect(h.upsert).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("POST /api/mp-config/responses when a save moves the Result to another email", () => {
+  const send = (body: Record<string, unknown>) =>
+    POST(
+      new Request("https://x.test/api/mp-config/responses", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: ID, ...body }),
+      }),
+    );
+  const written = () => h.upsert.mock.calls[0]![0] as { customer_email?: string; data: Record<string, unknown> };
+  const echoed = { pillowFor: STAFF_ANSWER.pillowFor, sleeperId: STAFF_ANSWER.sleeperId };
+  const contact = { persistContact: true, phone: "+65 9123 4567", discoverySource: "instagram" };
+  const linkedTo = (email: string, data: Record<string, unknown> = { name: "Mum", ...STAFF_ANSWER }) =>
+    h.maybeSingle.mockResolvedValue({ data: { status: null, customer_email: email, data }, error: null });
+  const expectNoAnswer = () => {
+    for (const key of ["pillowFor", "sleeperId", "pillowForBy"]) expect(written().data).not.toHaveProperty(key);
+  };
+
+  it("a first-email save to another email drops Staff's answer", async () => {
+    linkedTo("a@x.test");
+    const res = await send({ data: { name: "Mum", ...echoed }, draftEmail: "guest@x.test", configurator: "basic" });
+    expect(res.status).toBe(200);
+    expect(written()).toMatchObject({ customer_email: "guest@x.test", data: { name: "Mum", configurator: "basic" } });
+    expectNoAnswer();
+  });
+
+  it("a Save without purchasing to another email drops Staff's answer", async () => {
+    linkedTo("a@x.test");
+    const res = await send({ data: { name: "Mum", ...echoed }, ...contact, email: "guest@x.test" });
+    expect(res.status).toBe(200);
+    expect(written()).toMatchObject({ customer_email: "guest@x.test", data: { name: "Mum" } });
+    expectNoAnswer();
+  });
+
+  it.each([
+    ["Save without purchasing, in another case", "a@x.test", { ...contact, email: "A@X.Test" }],
+    ["first email, with spaces and another case", "A@x.test ", { draftEmail: "  a@X.TEST " }],
+  ])("a %s to the same email keeps Staff's answer", async (_what, stored, body) => {
+    linkedTo(stored);
+    expect((await send({ data: { name: "Mum", ...echoed }, ...body })).status).toBe(200);
+    expect(written().data).toMatchObject({ name: "Mum", ...STAFF_ANSWER });
+  });
+
+  it("a save to another email leaves the customer's own answer alone", async () => {
+    linkedTo("a@x.test", { name: "Mum", ...echoed });
+    expect((await send({ data: { name: "Mum", ...echoed }, ...contact, email: "guest@x.test" })).status).toBe(200);
+    expect(written()).toMatchObject({ customer_email: "guest@x.test", data: { name: "Mum", ...echoed } });
+  });
+});

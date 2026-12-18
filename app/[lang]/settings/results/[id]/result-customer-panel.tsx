@@ -243,6 +243,13 @@ function CustomerDialog({
       const json = await res.json().catch(() => null);
       if (!res.ok) {
         const message = typeof json?.error === "string" ? json.error : "Couldn't save the customer.";
+        const someStayedLinked =
+          typeof json?.customerId === "string" && Array.isArray(json?.resultIds) && json.resultIds.length > 0;
+        if (someStayedLinked) {
+          toast.error(message);
+          onDone();
+          return;
+        }
         if (json?.field === "phone") setErrors({ phone: message });
         else if (json?.field === "email") setErrors({ email: message });
         else setErrors({ form: message });

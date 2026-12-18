@@ -17,7 +17,8 @@ import { getAdminContext, requireAnyAdmin } from "@/lib/auth/admin";
 import { getStaffByAssistCode } from "@/lib/assist-link";
 import { customerForCustomisation } from "@/lib/crm/customisation-customer";
 import { loadSignedInCustomer } from "@/lib/customer-pillow/own";
-import { changesPillowFor } from "@/lib/customer-pillow/pillow-for";
+import { PILLOW_FOR_KEYS, answeredByStaff, changesPillowFor } from "@/lib/customer-pillow/pillow-for";
+import { normaliseResultEmail } from "@/lib/results/owner";
 import { requireResultAccess } from "@/lib/results/access";
 import { clientIp, rateLimitExceeded } from "@/lib/rate-limit";
 import { listMpConfigResponses } from "@/lib/results/admin/responses-list";
@@ -410,6 +411,14 @@ export async function POST(req: Request) {
   if (draftEmail) {
     row.customer_email = draftEmail;
     if (parsed.data.configurator) row.data = { ...data, configurator: parsed.data.configurator };
+  }
+  const movesToAnotherEmail =
+    typeof row.customer_email === "string" &&
+    normaliseResultEmail(row.customer_email) !== normaliseResultEmail(existing?.customer_email);
+  if (answeredByStaff(storedData) && movesToAnotherEmail) {
+    const withoutStaffAnswer = { ...(row.data as Record<string, unknown>) };
+    for (const key of PILLOW_FOR_KEYS) delete withoutStaffAnswer[key];
+    row.data = withoutStaffAnswer;
   }
 
   if (existing == null && !parsed.data.measuredBy) {
