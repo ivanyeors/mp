@@ -51,7 +51,7 @@ import { CustomerEntryCard } from "./customer-entry-card";
 import type { CustomerEntryResult } from "@/lib/crm/customer-entry";
 import { CustomerReviewsCard, reviewsOnRecord } from "./customer-reviews-card";
 import type { CustomerReviewsData } from "@/lib/crm/reviews";
-import type { CustomerFittingsResult } from "./customer-fittings-card";
+import type { CustomerFittingsResult, ResultFittingsResult } from "./customer-fittings-card";
 import { CustomerPillowCard } from "./customer-pillow-card";
 import { CustomerBolsterCard } from "./customer-bolster-card";
 import type { CustomerBolsterResult } from "@/lib/customer-pillow/bolster";
@@ -102,6 +102,7 @@ export type CustomerDetailInitialData = {
     unsubscribeReason?: CustomerUnsubscribeReason | null;
     nextStep?: NextStep | null;
     fittings?: CustomerFittingsResult;
+    resultFittings?: ResultFittingsResult;
     pillow?: StaffPeopleResult;
     bolster?: CustomerBolsterResult;
     entry?: CustomerEntryResult;
@@ -310,7 +311,11 @@ export function CustomerDetailClient({
 
     const fittings = initialData?.fittings;
     const hasPillowSection =
-        canFit || initialData?.pillow !== undefined || fittings === null || (Array.isArray(fittings) && fittings.length > 0);
+        canFit ||
+        initialData?.pillow !== undefined ||
+        fittings === null ||
+        (Array.isArray(fittings) && fittings.length > 0) ||
+        (initialData?.resultFittings?.length ?? 0) > 0;
 
     const editForm = (
         <div className="space-y-3">
@@ -718,6 +723,7 @@ export function CustomerDetailClient({
                                 canEdit={canFit}
                                 customer={customer}
                                 fittings={initialData?.fittings}
+                                resultFittings={initialData?.resultFittings}
                             />
                             <CustomerBolsterCard customerId={customer.id} bolster={initialData?.bolster} canFit={canFit} />
                             {!hasPillowSection ? (

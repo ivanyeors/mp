@@ -8,6 +8,7 @@ import { getAdminCustomer, getAdminCustomerLifecycle } from "@/lib/ecommerce/adm
 import { listCustomerNotes } from "@/lib/crm/notes";
 import { getMigratedCustomer } from "@/lib/customer-migration/overview";
 import { listCustomerFittings } from "@/lib/fitting-import/records";
+import { listResultFittings } from "@/lib/fitting-import/result-fittings";
 import type { StaffPeopleResult } from "@/lib/customer-pillow/staff";
 import { loadStaffPeople } from "@/lib/customer-pillow/staff-server";
 import { loadCustomerBolster, type CustomerBolsterResult } from "@/lib/customer-pillow/bolster";
@@ -38,12 +39,13 @@ export default async function CustomerDetailPage({
 
     const ctx = await requireAdminPage("customers", locale);
 
-    const [customer, notes, migration, lifecycle, fittings, unsubscribeReason, next, reviews] = await Promise.all([
+    const [customer, notes, migration, lifecycle, fittings, resultFittings, unsubscribeReason, next, reviews] = await Promise.all([
         getAdminCustomer(id),
         listCustomerNotes(id).catch(() => null),
         getMigratedCustomer(id),
         getAdminCustomerLifecycle(id).catch(() => null),
         listCustomerFittings(id).catch(() => null),
+        hasPermission(ctx, "results") ? listResultFittings(supabaseAdmin(), id).catch(() => null) : Promise.resolve([]),
         readCustomerUnsubscribeReason(supabaseAdmin(), id).catch(() => null),
         readNextStepFacts(supabaseAdmin(), id)
             .then((facts) => (facts ? nextStep(facts, new Date()) : null))
@@ -70,6 +72,7 @@ export default async function CustomerDetailPage({
         unsubscribeReason,
         nextStep: next,
         fittings,
+        resultFittings,
         pillow,
         bolster,
         contact,
