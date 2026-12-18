@@ -10,7 +10,8 @@
 #
 #   ./scripts/check-chat-ai-testers-sql.sh
 #
-# Needs a local Postgres 14+ (initdb, pg_ctl, psql). Not part of CI.
+# Needs a local Postgres 14+ (initdb, pg_ctl, psql). CI runs it
+# (.github/workflows/ci.yml, the sql job) when supabase/ changes.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
