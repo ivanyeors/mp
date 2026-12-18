@@ -5,7 +5,6 @@ export const enUS: Messages = {
     close: "Close",
     customise: "Customise",
     bookAppointment: "Book appointment",
-    addToCart: "Add to cart",
     learnMore: "Learn more",
     learnHow: "Learn how",
     fromPricePrefix: "From",
@@ -460,7 +459,7 @@ export const enUS: Messages = {
         "A bolster that's excessively large or overly firm can be incredibly uncomfortable, akin to embracing a piece of rigid wood. Over time, it may gradually soften. If you inspect the inner fabric, you may notice it's turned yellow, likely due to the accumulation of dust mites. This is because conventional bolsters, being too bulky, are challenging to clean effectively.",
         "The M Bolster revolutionizes the traditional paradigm. Its innovative design ensures you have a hygienic bolster with just the right balance of softness and firmness that remains durable over time, providing you with daily comfort.",
       ],
-      discoverButton: "Customise now",
+      discoverButton: "Customise Mbolster",
     },
     bookAppointment: {
       trigger: "Book an appointment",

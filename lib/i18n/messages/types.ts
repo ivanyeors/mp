@@ -3,7 +3,6 @@ export type Messages = {
     close: string;
     customise: string;
     bookAppointment: string;
-    addToCart: string;
     learnMore: string;
     learnHow: string;
     fromPricePrefix: string;

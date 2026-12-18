@@ -459,11 +459,10 @@ export function ProductSlideSectionRenderer({
               caseTypes: string[];
               purchaseNote: string;
               purchaseLinkLabel: string;
+              discoverButton: string;
             }
           }
           commonMessages={{
-            addToCart: String(commonMessages.addToCart ?? ""),
-            customise: String(commonMessages.customise ?? ""),
             bookAppointment: String(commonMessages.bookAppointment ?? ""),
           }}
           heroImage={section.heroImage}

@@ -5,7 +5,6 @@ export const zhCN: Messages = {
     close: "关闭",
     customise: "定制",
     bookAppointment: "预约咨询",
-    addToCart: "加入购物车",
     learnMore: "了解更多",
     learnHow: "了解方法",
     fromPricePrefix: "起",
@@ -425,7 +424,7 @@ export const zhCN: Messages = {
         "传统抱枕过大或过硬时会非常不舒适，像抱着一块硬木。时间久了可能变软，内衬也可能因尘螨堆积而发黄。由于传统抱枕体积大，清洁往往更困难。",
         "M Bolster 打破传统：创新设计让你拥有更卫生、软硬平衡且更耐用的抱枕，带来每日舒适。",
       ],
-      discoverButton: "开始定制",
+      discoverButton: "定制 Mbolster",
     },
     bookAppointment: {
       trigger: "预约咨询",
