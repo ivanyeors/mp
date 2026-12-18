@@ -15,7 +15,7 @@ export const CHECKER_RULES = [
       "On a turn where the chat could look up the customer's orders but did not, never says the customer has no orders or that an order can't be found or doesn't exist: the chat may not see every order. A hit sends the Fixed reply for an order the chat cannot see and hands the chat to the team.",
   },
   { id: "format", description: "No headings, tables, code, images or HTML: only paragraphs, lists, bold and links." },
-  { id: "length", description: "Between 1 and 900 characters, not counting link targets." },
+  { id: "length", description: "Between 1 and 900 characters, not counting link targets; a merged two-part reply between 1 and 1,500." },
   {
     id: "price",
     description:
@@ -24,7 +24,12 @@ export const CHECKER_RULES = [
   {
     id: "link",
     description:
-      "Every link is named, [words](target), and goes to exactly a page the Chat knowledge links to, or is worded Track your parcel and goes to exactly a tracking link from this turn's order lookup. No reference-style link, no bare web address, and a domain or email address other than mpillow.com only as the Chat knowledge writes it.",
+      "Every link is named, [words](target), and goes to exactly a page the Chat knowledge links to, or is worded Track your parcel and goes to exactly a tracking link from this turn's order lookup or an earlier AI reply in this chat. No reference-style link, no bare web address, and a domain or email address other than mpillow.com only as the Chat knowledge writes it.",
+  },
+  {
+    id: "no_new_facts",
+    description:
+      "A merged two-part reply only: every number, $ amount, percentage, date, link target, email address and phone number in it appears in one of the two checked answers. A hit sends the two answers as they are.",
   },
 ] as const;
 
@@ -40,6 +45,8 @@ export type CheckInput = {
   noOrdersRule?: boolean;
   toolCalls?: readonly string[];
   offeredTools?: readonly string[];
+  maxChars?: number;
+  answers?: readonly string[];
 };
 
 export function stoppedCleanly(input: Pick<CheckInput, "stopReason" | "toolCalls" | "offeredTools">): boolean {
@@ -50,6 +57,7 @@ export function stoppedCleanly(input: Pick<CheckInput, "stopReason" | "toolCalls
 }
 
 export const AI_REPLY_MAX_CHARS = 900;
+export const COMPOSED_REPLY_MAX_CHARS = 1500;
 
 const NOT = String.raw`(?:n't|n’t|\s+not)`;
 const ORDER_NOUNS = "details?|status|confirmations?|numbers?|limits?|minimums?|tracking|links?|emails?|history|pages?|forms?|updates?|summary|receipts?|dates?";
@@ -172,6 +180,64 @@ function breaksLinks(tree: MdNode, blocks: string[], input: CheckInput): boolean
   return walk(tree) || blocks.some((b) => loose(b) || loose(b.replace(/[*_~]/g, "")));
 }
 
+const MONTHS = ["january", "february", "march", "april", "june", "july", "august", "september", "october", "november", "december"];
+const WEEKDAYS = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"];
+const SHORT_DAYS: Record<string, string> = { tues: "tuesday", wed: "wednesday", thur: "thursday", thurs: "thursday", sept: "september" };
+const DAY_WORDS = new Set(["today", "tonight", "tomorrow", "yesterday", "weekday", "weekdays", "weekend", "weekends"]);
+const NUMBER_WORDS = [
+  "zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
+  "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen", "twenty",
+];
+const TENS: Record<string, number> = { thirty: 30, forty: 40, fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90, hundred: 100, thousand: 1000 };
+const MULTIPLES: Record<string, number> = { once: 1, twice: 2, half: 0.5, dozen: 12, fortnight: 14 };
+const WORD = /[\p{L}]+/gu;
+const NUMBER = /\d[\d,]*(?:\.\d+)?/g;
+const PUNCTUATION_AROUND = /^[\s.,;:!?'"()[\]{}<>]+|[\s.,;:!?'"()[\]{}<>]+$/g;
+
+function dateWord(word: string): string | null {
+  const w = word.toLowerCase();
+  if (DAY_WORDS.has(w)) return w;
+  if (word[0] !== word[0].toUpperCase()) return null;
+  if (MONTHS.includes(w) || WEEKDAYS.includes(w)) return w;
+  if (SHORT_DAYS[w]) return SHORT_DAYS[w];
+  if (w.length === 3) return MONTHS.find((m) => m.startsWith(w)) ?? WEEKDAYS.find((d) => d.startsWith(w)) ?? null;
+  return null;
+}
+
+function numberWord(word: string): number | null {
+  const w = word.toLowerCase();
+  const at = NUMBER_WORDS.indexOf(w);
+  if (at >= 0) return at;
+  return TENS[w] ?? MULTIPLES[w] ?? null;
+}
+
+function linkTargets(n: MdNode): string[] {
+  return [...(n.type === "link" && n.url ? [n.url] : []), ...(n.children ?? []).flatMap(linkTargets)];
+}
+
+function factsIn(markdown: string): Set<string> {
+  const tree = fromMarkdown(markdown) as MdNode;
+  const facts = new Set<string>(linkTargets(tree).map((u) => `link:${u.replace(PUNCTUATION_AROUND, "").toLowerCase()}`));
+  const visible = blockTexts(markdown).join("\n");
+  for (const m of visible.matchAll(EMAIL)) facts.add(`email:${m[0].replace(PUNCTUATION_AROUND, "").toLowerCase()}`);
+  const plain = visible.replace(EMAIL, " ");
+  for (const m of moneyIn(plain)) facts.add(`money:${m.amount}`);
+  for (const p of percentsIn(plain)) facts.add(`percent:${p}`);
+  for (const m of plain.matchAll(NUMBER)) facts.add(`number:${Number(m[0].replace(/,/g, ""))}`);
+  for (const [w] of plain.matchAll(WORD)) {
+    const date = dateWord(w);
+    if (date) facts.add(`date:${date}`);
+    const n = numberWord(w);
+    if (n !== null) facts.add(`number:${n}`);
+  }
+  return facts;
+}
+
+export function newFacts(text: string, answers: readonly string[]): string[] {
+  const known = new Set(answers.flatMap((a) => [...factsIn(a)]));
+  return [...factsIn(text)].filter((f) => !known.has(f));
+}
+
 export function checkAiReply(text: string, input: CheckInput): CheckResult {
   if (!stoppedCleanly(input)) return { ok: false, rule: "stop" };
   if (findClaims(text).length > 0 || namesMedicalCondition(text)) return { ok: false, rule: "claims" };
@@ -179,9 +245,10 @@ export function checkAiReply(text: string, input: CheckInput): CheckResult {
   const tree = fromMarkdown(text) as MdNode;
   if (breaksFormat(text, tree)) return { ok: false, rule: "format" };
   const visible = text.replace(NAMED_LINK, "$1").trim();
-  if (visible.length < 1 || visible.length > AI_REPLY_MAX_CHARS) return { ok: false, rule: "length" };
+  if (visible.length < 1 || visible.length > (input.maxChars ?? AI_REPLY_MAX_CHARS)) return { ok: false, rule: "length" };
   const blocks = blockTexts(text);
   if (breaksPrice(blocks, input)) return { ok: false, rule: "price" };
   if (breaksLinks(tree, blocks, input)) return { ok: false, rule: "link" };
+  if (input.answers && newFacts(text, input.answers).length > 0) return { ok: false, rule: "no_new_facts" };
   return { ok: true };
 }

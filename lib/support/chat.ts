@@ -37,6 +37,8 @@ export const CUSTOMER_BACK_MS = 6 * 60 * 60_000;
 export const HANDOFF_SUMMARY_MAX_CHARS = 500;
 export const HEALTH_AND_ORDER_CHECK = "claims+order_check";
 export const EXPERT_FLAG_AND_ORDER_CHECK = "expert+order_check";
+export const OPEN_PART_DETAIL = "open: ";
+export const HANDOFF_DETAIL_MAX_CHARS = 200;
 
 export type SupportChatRow = {
   id: string;
@@ -495,6 +497,17 @@ export function cleanHandoffSummary(summary: string): string | null {
   return text || null;
 }
 
+export function openPartDetail(question: string, why: string | null): string {
+  const text = (cleanHandoffSummary(question) ?? "").replace(/\s+/g, " ");
+  return `${why ? `${why}; ` : ""}${OPEN_PART_DETAIL}${text}`.slice(0, HANDOFF_DETAIL_MAX_CHARS).trim();
+}
+
+export function openPartOf(detail: string | null): { why: string | null; question: string | null } {
+  const at = detail?.indexOf(OPEN_PART_DETAIL) ?? -1;
+  if (!detail || at < 0) return { why: detail, question: null };
+  return { why: at > 0 ? detail.slice(0, at).replace(/;\s*$/, "") : null, question: detail.slice(at + OPEN_PART_DETAIL.length) || null };
+}
+
 function noticeOwed(
   chat: Pick<SupportChatRow, "status" | "handed_off_at" | "handoff_reason" | "handoff_posted_at" | "team_replied_at">,
 ): boolean {
@@ -548,6 +561,7 @@ export async function postHandoffNotice(chatId: string, opts: { tries?: number }
       summary: chat.handoff_summary,
       intent: chat.ai_intent ?? null,
       alsoOrderCheck: chat.handoff_detail === HEALTH_AND_ORDER_CHECK || chat.handoff_detail === EXPERT_FLAG_AND_ORDER_CHECK,
+      openPart: openPartOf(chat.handoff_detail).question,
     });
     let sent: number | null = null;
     for (let i = 0; i < (opts.tries ?? 1) && sent === null; i++) {

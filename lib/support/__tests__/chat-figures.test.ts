@@ -86,3 +86,32 @@ describe("chatExpertFigures", () => {
     expect(lines).toEqual(["Clarify line: 2 replies", "Order the chat cannot see: 1 reply"]);
   });
 });
+
+describe("two-part replies (slice 16)", () => {
+  const two = (ai_expert: string, ai_note: string | null = null) => ({ ...reply(ai_expert), ai_note });
+
+  it("counts a two-part reply once under each Expert and once under Two-part replies, with the share that fell back", async () => {
+    const db: FakeDb = {
+      support_chat_messages: [two("orders+product"), two("orders+product", "composer_fallback"), two("fittings+product"), two("product+returns"), reply("product")],
+      support_chats: [handoff("orders+product", "failed", "job_error"), handoff("product", "failed", "price; open: Which size fits me?")],
+    };
+    const figures = await read(db);
+    expect(figures).toEqual([
+      { name: "fittings", replies: 1, handoffs: {}, discards: {} },
+      { name: "orders", replies: 2, handoffs: { failed: 1 }, discards: {} },
+      { name: "product", replies: 5, handoffs: { failed: 2 }, discards: { price: 1 } },
+      { name: "returns", replies: 1, handoffs: {}, discards: {} },
+      { name: "two_part", replies: 4, handoffs: {}, discards: {}, fellBack: 1 },
+    ]);
+    const harness = parseChatHarness(CHAT_HARNESS_DIR);
+    expect(chatExpertFigureLines(figures, harness)).toContain("Two-part replies: 4 replies, 1 sent as the two answers (25%)");
+    expect(chatExpertFigureLines(figures, harness)).toContain("Product and sizing: 5 replies, 2 handed off (2 the AI failed), 1 discarded by the Checker (1 price)");
+  });
+
+  it("an open part's detail keeps the failing part's Checker rule in front of its question", () => {
+    expect(discardRule("open: Which size fits me?")).toBeNull();
+    expect(discardRule("paused; open: Which size fits me?")).toBeNull();
+    expect(discardRule("price; open: Which size fits me?")).toBe("price");
+    expect(discardRule("link; open: Is it price; open: or not?")).toBe("link");
+  });
+});

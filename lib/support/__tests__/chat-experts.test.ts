@@ -364,29 +364,6 @@ describe("one part per Expert", () => {
     expect(systemText(calls[0])).not.toContain("A question.");
   });
 
-  it("two parts: the first Expert answers its own part, the second is never called, and the chat goes to the team", async () => {
-    const c = await start("Where is my order, and which size fits me?");
-    const fake = fakeClaude([
-      routeAnswer({
-        parts: [
-          { expert: "orders", question: "Where is my order?" },
-          { expert: "product", question: "Which size fits me?" },
-        ],
-      }),
-      { text: "Your order is **Shipped**." },
-    ]);
-    const outcome = await replyToCustomer(c.id, c.messageId, { client: fake.client, now: () => T0 });
-    const experts = fake.calls.filter((p) => !isRouterRequest(p));
-    expect(experts).toHaveLength(1);
-    expect(toolNames(experts[0])).toEqual(["hand_off", "my_orders"]);
-    expect(String(experts[0].messages.at(-1)?.content)).toContain("Answer this: Where is my order?");
-    expect(String(experts[0].messages.at(-1)?.content)).not.toContain("Which size fits me?");
-    expect(String(experts[0].messages.at(-1)?.content)).not.toContain("first two things");
-    expect(outcome).toEqual({ kind: "handed_off", reason: "other", detail: "second_part" });
-    expect(aiRows(c.id).map((m) => [m.body, m.ai_expert])).toEqual([["Your order is **Shipped**.", "orders"]]);
-    expect(row(c.id)).toMatchObject({ handler: "team", handoff_reason: "other", handoff_expert: "orders" });
-  });
-
   it("one part and more: the Expert answers the first two things and the more_questions line is added", async () => {
     const { c, calls } = await ask("product", [{ text: "Sure." }], { route: { more: true } });
     expect(String(calls[0].messages.at(-1)?.content)).toContain(real.shared.firstTwoOnly);

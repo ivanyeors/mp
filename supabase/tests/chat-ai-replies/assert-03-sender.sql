@@ -27,7 +27,8 @@ begin
            where conrelid = 'public.support_chat_messages'::regclass
              and contype = 'c'
              and pg_get_constraintdef(oid) like '%sender%'
-             and conname not in ('support_chat_messages_staff_name', 'support_chat_messages_ai_fields', 'support_chat_messages_topics_on_customer')) = 1,
+             and conname not in ('support_chat_messages_staff_name', 'support_chat_messages_ai_fields', 'support_chat_messages_topics_on_customer',
+                         'support_chat_messages_ai_note_check')) = 1,
     'exactly one sender check on support_chat_messages';
   assert (select pg_get_constraintdef(oid) from pg_constraint
            where conrelid = 'public.support_chat_messages'::regclass

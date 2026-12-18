@@ -2,7 +2,7 @@
 
 **Issue:** not filed
 **Type:** AFK
-**Status:** not started
+**Status:** built, waiting for review
 **Blocked by:** 13
 **User stories:** 1, 4, 14
 **Labels:** `enhancement`, `needs-triage`, `area:storefront`, `privacy`
@@ -94,3 +94,36 @@ repeating a tracking link the chat already sent is not a discard.
 - Do not let an Expert see the other Expert's answer or lookup result. Linked questions ("my order
   hasn't arrived, can I return it?") are joined by the Composer, which has the intent.
 - `supabase/` changes wait for the owner.
+
+## As built
+
+- **Order of decisions in `settleTwo`** (`lib/support/chat-ai.ts`): the deadline first, then an
+  Expert-raised Flag, then a claims hit (health Fixed reply), then an order outcome, then the
+  table. Round 1 checked the deadline after the Flag and claims; the slice 16 statechart
+  (`statechart-16/`) found a claims hit in one part plus a hanging other part storing the health
+  reply after 30 seconds. Now that turn hands off `failed`/`deadline` with no `ai` row and no tags.
+- **`handoff_detail` for an open part** is `<why>; open: <question>` (`why` is the failing
+  part's Checker rule or other detail, omitted for a plain `hand_off`), cleaned like the Handoff
+  summary and cut to 200 characters. The migration widens `support_chats_handoff_detail_length`
+  from 40 to 200. The figures read the rule before `; open: `, so a Checker discard still counts
+  under its Expert; the Handoff notice adds "Still to answer (written by the AI): <question>".
+- **A money status** (`needs_team`) on one part: both checked answers in part order of "other,
+  then the orders part", no Composer, then the `order_check` Handoff. The order Fixed reply ("I
+  can't see an order…") is used only for an order the chat cannot see or an empty `my_orders`;
+  it would be false for a disputed order. `lookup_failed` sends the other answer and hands off.
+- **`more_questions`** is added after a merged or fallback reply only; a reply that hands off
+  part of the message gets no line.
+- **`ai_note`** is set by a second update right after the locked insert, not by a new
+  `insert_ai_reply` argument, so slices 06/07's SQL checks of the function's signature stay as
+  they are. If that update fails, the reply stands and only the fallback count is off by one.
+- **No `ai_expert` check existed** to widen; `ai_expert` stays free text and stores
+  `orders+product`. `chatExpertFigures` splits it (and `handoff_expert`, which holds `a+b` only
+  for a job error) on `+`.
+- **`no_new_facts`** compares numbers (digits and number words zero to twenty, tens, "once",
+  "twice", "half", "dozen", "fortnight"), `$` amounts, percentages, capitalised month and weekday
+  names (not "May"), today/tomorrow-style words, link targets and email addresses; phone numbers
+  are covered by their digit groups. List numbering is not text and is not compared.
+- **Composer system** = `company/chat/composer.md` plus the "Reply format:" paragraph of
+  `shared.md`, read by the loader, so the format has one source.
+- **Slice 11's groups** (two-topic, hidden-Flag, kept-to-its-part, format) do not exist yet:
+  slice 11 is not built, so that criterion is open.

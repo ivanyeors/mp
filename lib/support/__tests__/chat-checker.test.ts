@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { findClaims, namesMedicalCondition } from "@/lib/claims";
-import { CHECKER_RULES, checkAiReply, type CheckInput } from "@/lib/support/chat-checker";
+import { CHECKER_RULES, checkAiReply, newFacts, type CheckInput } from "@/lib/support/chat-checker";
 import { CHAT_HARNESS_DIR, parseChatHarness } from "@/lib/support/chat-experts";
 import { aiReplyAsPlainText } from "@/lib/support/ai-reply-text";
 import { aiReplyEmailHtml } from "@/lib/email/support-chat-ai-reply";
@@ -19,7 +19,7 @@ describe("checkAiReply", () => {
   });
 
   it("names every rule it can fail with a plain-words description", () => {
-    expect(CHECKER_RULES.map((r) => r.id)).toEqual(["stop", "claims", "no_orders", "format", "length", "price", "link"]);
+    expect(CHECKER_RULES.map((r) => r.id)).toEqual(["stop", "claims", "no_orders", "format", "length", "price", "link", "no_new_facts"]);
     for (const r of CHECKER_RULES) expect(r.description.length).toBeGreaterThan(20);
   });
 
@@ -349,5 +349,53 @@ describe("F5: an outside link", () => {
       ok: false,
       rule: "link",
     });
+  });
+});
+
+describe("no_new_facts (slice 16, the Composer's reply)", () => {
+  const A = "Delivery takes **3 to 5 working days** after your order ships. [Your orders](/mp-basic)";
+  const B = "Mpillow Basic starts from **$129**. Email hello@mpillow.com or call +65 6123 4567 on Monday.";
+  const wide = { ...knowledge, text: `${knowledge.text}\nEmail hello@mpillow.com or help@mpillow.com. $20 off. 10% less.` };
+  const composed = (text: string) => check(text, { answers: [A, B], maxChars: 1500, knowledge: wide });
+
+  it("passes a merge that keeps every figure, date, link, email and phone number", () => {
+    expect(composed(`${A}\n\n${B}`)).toEqual({ ok: true });
+    expect(composed("Mpillow Basic starts from **$129**, and delivery takes 3 to 5 working days after it ships. [Your orders](/mp-basic) Email hello@mpillow.com or call +65 6123 4567 on Monday.")).toEqual({ ok: true });
+  });
+
+  it.each([
+    ["an added $20", "Mpillow Basic starts from $129, and you get $20 off today. Delivery takes 3 to 5 working days."],
+    ["3 to 5 working days changed to 2 days", "Mpillow Basic starts from $129. Delivery takes 2 days."],
+    ["a number word that is new", "Mpillow Basic starts from $129. Delivery takes two working days."],
+    ["a new weekday", "Mpillow Basic starts from $129. Call us on Tuesday."],
+    ["a new link target, words kept", "Delivery takes 3 to 5 working days. [Your orders](/book)"],
+    ["a changed email", "Mpillow Basic starts from $129. Email help@mpillow.com."],
+    ["a changed phone number", "Mpillow Basic starts from $129. Call +65 6123 4568."],
+    ["a percentage", "Mpillow Basic starts from $129, 10% less than before."],
+  ])("fails %s", (_label, text) => {
+    expect(composed(text)).toEqual({ ok: false, rule: "no_new_facts" });
+  });
+
+  it("compares after trimming punctuation and case, and leaves list numbers out", () => {
+    expect(newFacts("Email HELLO@mpillow.com. Delivery: 3–5 working days (Monday).", [A, B])).toEqual([]);
+    expect(newFacts("1. Book it.\n2. Come in on Monday.", [B])).toEqual([]);
+  });
+
+  it("applies only when answers are given, and allows 1,500 characters for a merged reply", () => {
+    expect(check("Delivery takes 2 days.")).toEqual({ ok: true });
+    const long = `${"Mpillow Basic suits most sleepers. ".repeat(30)}`.trim();
+    expect(long.length).toBeGreaterThan(900);
+    expect(check(long)).toEqual({ ok: false, rule: "length" });
+    expect(check(long, { answers: [long], maxChars: 1500 })).toEqual({ ok: true });
+    expect(check(`${long} ${long}`, { answers: [long], maxChars: 1500 })).toEqual({ ok: false, rule: "length" });
+  });
+});
+
+describe("a tracking link from an earlier AI reply (slice 16 follow-ups)", () => {
+  const url = "https://track.example/123";
+  it("passes when the chat already sent it; a new outside URL still fails", () => {
+    expect(check(`[Track your parcel](${url})`, { trackingUrls: [url] })).toEqual({ ok: true });
+    expect(check(`[Track your parcel](${url})`)).toEqual({ ok: false, rule: "link" });
+    expect(check("[Track your parcel](https://evil.example/x)", { trackingUrls: [url] })).toEqual({ ok: false, rule: "link" });
   });
 });
