@@ -1,4 +1,4 @@
-const DIGIT_RUN = /\d+(?:(?:[ \t.-]|\r?\n)\d+)*/g;
+const DIGIT_RUN = /\d+(?:(?:[ \t]{1,3}| ?[.-] ?|[ \t]*\r?\n[ \t]*)\d+)*/g;
 const CARD_MIN = 13;
 const CARD_MAX = 19;
 const NRIC_LIKE = /\b[STFGM]\d{7}[A-Z]\b/gi;

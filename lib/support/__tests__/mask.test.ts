@@ -15,10 +15,28 @@ function isDigit(ch: string | undefined): boolean {
   return ch !== undefined && ch >= "0" && ch <= "9";
 }
 
+function blanksFrom(text: string, at: number): number {
+  let n = 0;
+  while (text[at + n] === " " || text[at + n] === "\t") n++;
+  return n;
+}
+
 function separatorLength(text: string, at: number): number {
-  if (" \t.-\n".includes(text[at] ?? "x")) return 1;
-  if (text[at] === "\r" && text[at + 1] === "\n") return 2;
-  return 0;
+  const blanks = blanksFrom(text, at);
+  if (blanks >= 1 && blanks <= 3 && isDigit(text[at + blanks])) return blanks;
+  let p = at;
+  if (text[p] === " ") p++;
+  if (text[p] === "-" || text[p] === ".") {
+    p++;
+    if (text[p] === " ") p++;
+    if (isDigit(text[p])) return p - at;
+  }
+  p = at + blanks;
+  if (text[p] === "\r") p++;
+  if (text[p] !== "\n") return 0;
+  p++;
+  p += blanksFrom(text, p);
+  return isDigit(text[p]) ? p - at : 0;
 }
 
 function runsOracle(text: string): OracleGroup[][] {
@@ -99,6 +117,22 @@ describe("maskSensitive masks a card that stands on its own", () => {
     expect(maskSensitive("4111\t1111\t1111\t1111")).toBe("[card number removed]");
   });
 
+  it("masks a card typed with double spaces, a spaced dash, or spaces around a line break", () => {
+    expect(maskSensitive("4111  1111  1111 1111")).toBe("[card number removed]");
+    expect(maskSensitive("4111   1111\t1111 \t1111")).toBe("[card number removed]");
+    expect(maskSensitive("4111 - 1111 - 1111 - 1111")).toBe("[card number removed]");
+    expect(maskSensitive("4111 .1111. 1111 -1111")).toBe("[card number removed]");
+    expect(maskSensitive("4111 1111 \n 1111 1111")).toBe("[card number removed]");
+    expect(maskSensitive("card:\n4111 1111\t\r\n\t1111 1111\nthanks")).toBe("card:\n[card number removed]\nthanks");
+  });
+
+  it("ends a run at a blank line, four spaces, or a dash with two spaces before it", () => {
+    for (const text of ["4111 1111\n\n1111 1111", "4111 1111    1111 1111", "4111 1111  - 1111 1111", "4111 1111 --1111 1111"]) {
+      expect(alignedWindows(text)).toEqual([]);
+      expect(maskSensitive(text)).toBe(text);
+    }
+  });
+
   it("masks a 15-digit Amex-style number in 4-6-5 groups", () => {
     expect(passing("3782 822463 10005")).toEqual(["3782 822463 10005"]);
     expect(maskSensitive("amex 3782 822463 10005.")).toBe("amex [card number removed].");
@@ -176,6 +210,8 @@ describe("maskSensitive leaves ordinary numbers exactly as typed", () => {
     ["an order number", "MP-20261217-0042"],
     ["an order number then a phone on the next line", "MP-20261217-0042\n9123 4567"],
     ["an order number then a phone on the same line", "MP-20261217-0042 9123 4567"],
+    ["an order number then a phone after a double space", "MP-20261217-0042  9123 4567"],
+    ["two phone numbers separated by a spaced dash", "9123 4567 - 8123 4568"],
     ["a postal code with a unit number and a price", "Singapore 238823 #05-12, $129.90"],
     ["a date and time", "17.12.2026 14:30"],
     ["a 12-digit tracking number", "Tracking 123456789012"],
@@ -191,7 +227,13 @@ describe("maskSensitive leaves ordinary numbers exactly as typed", () => {
     expect(alignedWindows("MP-20261217-0042\n9123 4567").map((w) => [w.digits, w.passes])).toEqual([
       ["2026121700429123", false],
     ]);
+    expect(alignedWindows("MP-20261217-0042  9123 4567").map((w) => [w.digits, w.passes])).toEqual([
+      ["2026121700429123", false],
+    ]);
     expect(alignedWindows("9123 4567 8123 4568").map((w) => [w.digits, w.passes])).toEqual([
+      ["9123456781234568", false],
+    ]);
+    expect(alignedWindows("9123 4567 - 8123 4568").map((w) => [w.digits, w.passes])).toEqual([
       ["9123456781234568", false],
     ]);
     expect(alignedWindows("1234 5678 9012 3456").map((w) => [w.digits, w.passes])).toEqual([
@@ -242,7 +284,9 @@ describe("maskSensitive, NRIC", () => {
 });
 
 describe("maskSensitive against a brute-force oracle", () => {
-  it("on 2,000 seeded random strings, leaves the text unchanged without an aligned Luhn window and removes every one otherwise", () => {
+  const SEPARATORS = [" ", "  ", "   ", "\t", " \t ", "-", ".", " - ", " -", ". ", "\n", " \n ", "\t\r\n  ", "\n\n", "    ", "/"];
+
+  it("on 2,000 seeded random strings with mixed separators, leaves the text unchanged without an aligned Luhn window and removes every one otherwise", () => {
     const random = mulberry32(20261218);
     const int = (lo: number, hi: number) => lo + Math.floor(random() * (hi - lo + 1));
     let unchanged = 0;
@@ -251,7 +295,8 @@ describe("maskSensitive against a brute-force oracle", () => {
       const groups = Array.from({ length: int(2, 6) }, () =>
         Array.from({ length: int(1, 8) }, () => String(int(0, 9))).join(""),
       );
-      const text = groups.join(" ");
+      const text = groups.reduce((joined, g) => joined + SEPARATORS[int(0, SEPARATORS.length - 1)] + g);
+      const runs = runsOracle(text);
       const hits = passing(text);
       const out = maskSensitive(text);
       if (hits.length === 0) {
@@ -261,14 +306,19 @@ describe("maskSensitive against a brute-force oracle", () => {
         expect(out).toContain(CARD_REMOVED);
         for (const hit of hits) expect(out.includes(hit), `${text} -> ${out} kept ${hit}`).toBe(false);
         const covered = new Set<number>();
-        for (let i = 0; i < groups.length; i++) {
-          for (let j = i; j < groups.length; j++) {
-            const digits = groups.slice(i, j + 1).join("");
-            if (digits.length >= 13 && digits.length <= 19 && luhnOracle(digits)) {
-              for (let k = i; k <= j; k++) covered.add(k);
+        let offset = 0;
+        for (const run of runs) {
+          for (let i = 0; i < run.length; i++) {
+            for (let j = i; j < run.length; j++) {
+              const digits = groups.slice(offset + i, offset + j + 1).join("");
+              if (digits.length >= 13 && digits.length <= 19 && luhnOracle(digits)) {
+                for (let k = i; k <= j; k++) covered.add(offset + k);
+              }
             }
           }
+          offset += run.length;
         }
+        expect(offset).toBe(groups.length);
         const left = out.split(CARD_REMOVED).join(" ").match(/\d+/g) ?? [];
         expect(left, `${text} -> ${out}`).toEqual(groups.filter((_, k) => !covered.has(k)));
         masked++;

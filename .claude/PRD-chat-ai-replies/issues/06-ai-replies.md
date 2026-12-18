@@ -152,14 +152,18 @@ target renders with `target="_blank" rel="noopener noreferrer"`. The same text g
       (`lib/ai/__tests__/fake-claude.ts`) and asserts zero `messages.create` calls and
       `handoff_reason = 'switched_off'`. With the chat's Handler `team`, zero calls and no update.
 - [ ] **Masking.** Only clear card numbers (owner, 2026-12-18). A candidate is a run of digit
-      groups joined by one space, dash, dot, tab or line break. A window is one or more whole
+      groups joined by a separator: one to three spaces or tabs; a single dash or dot with up to one
+      space on each side; or one line break with optional spaces or tabs around it (a blank line
+      ends the run). A window is one or more whole
       consecutive groups totalling 13–19 digits; it is masked when it passes Luhn, so a single
       unbroken group of 13–19 digits is judged whole and never by its inner sub-windows. Every
       aligned window is tested (no skipping ahead after a hit) and the union of passing windows is
       masked; a window never starts or ends inside a group. So `4111 1111 1111 1111`,
-      `4111-1111-1111-1111`, a card over three lines, and the card in
+      `4111-1111-1111-1111`, `4111  1111  1111 1111`, `4111 - 1111 - 1111 - 1111`, a card over
+      three lines (also with spaces around the breaks), and the card in
       `Order ref 1234567890123456\n4111 1111 1111 1111` are masked, and `s1234567d` is replaced;
-      `MP-20261217-0042`, `MP-20261217-0042\n9123 4567`, `9123 4567 8123 4568` and
+      `MP-20261217-0042`, `MP-20261217-0042\n9123 4567`, `MP-20261217-0042  9123 4567`,
+      `9123 4567 8123 4568`, `9123 4567 - 8123 4568` and
       `1234 5678 9012 3456` are left as typed. Accepted by the owner: a card with a stray digit glued
       onto a group (`124111 1111 1111 1111`, `5500 0000 0000 00041`) is not masked (in
       `4111 1111 1111 11112` an unrelated 13-digit window passes, leaving `4111` visible), and a lone
