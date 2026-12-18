@@ -1,4 +1,4 @@
-import { getBlogPostBySlugFromDb, getBlogPostsFromDb } from "@/lib/blogs";
+import { getPublishedBlogPostBySlug, getBlogPostsFromDb } from "@/lib/blogs";
 import { notFound, permanentRedirect } from "next/navigation";
 import Image from "next/image";
 import Link from "next/link";
@@ -32,7 +32,7 @@ export async function generateStaticParams() {
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
     const { lang, slug } = await params;
     const locale: Locale = isSupportedLocale(lang) ? lang : DEFAULT_LOCALE;
-    const post = blogSlugFate(slug) ? null : await getBlogPostBySlugFromDb(slug, locale);
+    const post = blogSlugFate(slug) ? null : await getPublishedBlogPostBySlug(slug, locale);
     if (!post || post.status !== "published") return {};
 
     return buildPageMetadata({
@@ -54,7 +54,7 @@ export default async function BlogPostPage({ params }: Props) {
     if (fate?.kind === "merged") permanentRedirect(withLocale(`/blog/${fate.into}`, locale));
     if (fate) notFound();
 
-    const post = await getBlogPostBySlugFromDb(slug, locale);
+    const post = await getPublishedBlogPostBySlug(slug, locale);
 
     if (!post || post.status !== "published") notFound();
 

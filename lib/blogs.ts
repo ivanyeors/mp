@@ -1,3 +1,4 @@
+import { unstable_cache } from 'next/cache';
 import { supabaseAdmin } from '@/lib/supabase/server';
 import { DEFAULT_LOCALE } from '@/lib/i18n/locales';
 import { blogSlugFate } from '@/lib/blog-redirects';
@@ -72,8 +73,37 @@ export function resolveLocale(row: BlogPostRow, locale: string): BlogPost {
     };
 }
 
+export const BLOG_POSTS_TAG = "blog-posts";
+
+const readPublishedBlogRows = unstable_cache(
+    async (): Promise<BlogPostRow[]> => {
+        const { data, error } = await supabaseAdmin()
+            .from("blog_posts")
+            .select('*')
+            .eq('status', 'published')
+            .order('published_at', { ascending: false, nullsFirst: false });
+        if (error) throw new Error(error.message);
+        return (data ?? []) as BlogPostRow[];
+    },
+    ['blog-posts-published'],
+    { tags: [BLOG_POSTS_TAG], revalidate: 3600 },
+);
+
+async function publishedBlogRows(): Promise<BlogPostRow[]> {
+    try {
+        return await readPublishedBlogRows();
+    } catch (error) {
+        console.error('publishedBlogRows error:', error instanceof Error ? error.message : error);
+        return [];
+    }
+}
+
 export async function getBlogPostsFromDb(opts?: { locale?: string; status?: string }): Promise<BlogPost[]> {
     const locale = opts?.locale ?? DEFAULT_LOCALE;
+    if (opts?.status === 'published') {
+        const rows = await publishedBlogRows();
+        return rows.filter((row) => !blogSlugFate(row.slug)).map((row) => resolveLocale(row, locale));
+    }
     const admin = supabaseAdmin();
     let query = admin.from('blog_posts').select('*').order('published_at', { ascending: false, nullsFirst: false });
 
@@ -89,16 +119,9 @@ export async function getBlogPostsFromDb(opts?: { locale?: string; status?: stri
     return (data as BlogPostRow[]).filter((row) => !blogSlugFate(row.slug)).map((row) => resolveLocale(row, locale));
 }
 
-export async function getBlogPostBySlugFromDb(slug: string, locale?: string): Promise<BlogPost | null> {
-    const admin = supabaseAdmin();
-    const { data, error } = await admin
-        .from('blog_posts')
-        .select('*')
-        .eq('slug', slug)
-        .single();
-
-    if (error || !data) return null;
-    return resolveLocale(data as BlogPostRow, locale ?? DEFAULT_LOCALE);
+export async function getPublishedBlogPostBySlug(slug: string, locale?: string): Promise<BlogPost | null> {
+    const row = (await publishedBlogRows()).find((candidate) => candidate.slug === slug);
+    return row ? resolveLocale(row, locale ?? DEFAULT_LOCALE) : null;
 }
 
 export async function getAllBlogPostsRaw(): Promise<BlogPostRow[]> {

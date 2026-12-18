@@ -3,7 +3,8 @@ import { blogPostUrls, pingIndexNow } from "@/lib/seo/indexnow";
 import { supabaseAdmin } from "@/lib/supabase/server";
 import { requireAdmin } from "@/lib/auth/admin";
 import { touchLastUsed } from "@/lib/media-assets";
-import { getAdminBlogPostById, type BlogLocalizedContent } from "@/lib/blogs";
+import { BLOG_POSTS_TAG, getAdminBlogPostById, type BlogLocalizedContent } from "@/lib/blogs";
+import { invalidateTag } from "@/lib/cache/invalidate";
 import { isEditorialChange, preserveSeoAnswer } from "@/lib/blog-content-merge";
 import {
     BLOG_SLUG_MESSAGE,
@@ -81,6 +82,8 @@ export async function PATCH(req: Request, { params }: RouteParams) {
         );
     }
 
+    invalidateTag(BLOG_POSTS_TAG);
+
     const imageUrl = parsed.data.image_url;
     if (
         (typeof imageUrl === "string" && imageUrl.startsWith("http")) ||
@@ -107,5 +110,6 @@ export async function DELETE(_req: Request, { params }: RouteParams) {
     const admin = supabaseAdmin();
     const { error } = await admin.from("blog_posts").delete().eq("id", id);
     if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+    invalidateTag(BLOG_POSTS_TAG);
     return NextResponse.json({ ok: true });
 }
