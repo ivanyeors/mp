@@ -854,7 +854,7 @@ One of a fixed list of subjects a **Website chat** customer message can be about
 _Avoid_: "intent" (the Router's one-sentence intent is a different thing and is not counted), "category", bare "topic" (Resend topics and `/guides/{topic}` pages are other things)
 
 **Generic question**:
-A customer's question restated by the **Router** in one short sentence with no personal details (`support_chat_messages.generic_question`), kept only when its **Chat topics** include `other`; a message about a listed topic keeps the topic ids alone. Code refuses one with `@`, a run of four digits, a URL or anything masking catches, and keeps the **Chat topics** alone. Deleted with the chat; never shown on its own.
+A customer's question restated by the **Router** in one short sentence with no personal details (`support_chat_messages.generic_question`), kept only when its **Chat topics** include `other`; a message about a listed topic keeps the topic ids alone. Code refuses one with `@`, four or more digits in total, a web address or anything masking catches, and keeps the **Chat topics** alone. Deleted with the chat; never shown on its own.
 _Avoid_: "summary" (the Handoff summary is for Staff and names the customer's situation), "anonymised" (no code can promise a name is gone)
 
 **Theme**:

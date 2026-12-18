@@ -304,6 +304,12 @@ function flagRaisedByExpert(harness: Harness, reason: HandoffReason) {
   return EXPERT_RAISED_FLAGS.map((id) => harness.flags[id]).find((f) => f.reason === reason) ?? null;
 }
 
+const UPSET_COUNTS_AS_DISTRESS = "customer_upset" satisfies HandoffReason;
+
+function handoffsLikeAFlag(harness: Harness): Set<HandoffReason> {
+  return new Set<HandoffReason>([...Object.values(harness.flags).map((f) => f.reason), UPSET_COUNTS_AS_DISTRESS]);
+}
+
 async function answer(job: Job): Promise<ReplyOutcome> {
   const { chatId, messageId, deps } = job;
   const chat = await loadChat(chatId);
@@ -443,6 +449,8 @@ async function answer(job: Job): Promise<ReplyOutcome> {
       return sendFixed(job, chat, raised.reply, fixedReplyExpert(raised.id), { reason: raised.reason, detail: "expert", summary: call.summary });
     }
     const reason = forced ?? call.reason;
+    const flagLike = handoffsLikeAFlag(harness);
+    if (flagLike.has(reason) || flagLike.has(call.reason)) job.tagsFrom = null;
     const checkedText = text ? checkAiReply(text, checkInput) : null;
     if (checkedText && !checkedText.ok && checkedText.rule === "no_orders") return noOrdersReply();
     if (checkedText?.ok) {
