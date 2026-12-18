@@ -96,11 +96,14 @@ async function linkResult(resultId: string, body: LinkBody, fallbackEmail: strin
   }
 }
 
+export type LinkPreset = { customer: OrderCustomer; holder: string; sleepers: Sleeper[]; choice: string };
+
 export function LinkCustomerDialog({
   resultId,
   pair,
   resultName,
   canNamePillows,
+  preset,
   onClose,
   onLinked,
 }: {
@@ -108,15 +111,16 @@ export function LinkCustomerDialog({
   pair: boolean;
   resultName: string | null;
   canNamePillows: boolean;
+  preset?: LinkPreset;
   onClose: () => void;
   onLinked: (linked: LinkedResult) => void;
 }) {
-  const [picked, setPicked] = useState<OrderCustomer | null>(null);
-  const [names, setNames] = useState<Names | null>(null);
-  const [choice, setChoice] = useState("");
-  const [newName, setNewName] = useState("");
+  const [picked, setPicked] = useState<OrderCustomer | null>(preset?.customer ?? null);
+  const [names, setNames] = useState<Names | null>(preset ? { holder: preset.holder, sleepers: preset.sleepers, failed: false } : null);
+  const [choice, setChoice] = useState(preset?.choice ?? "");
+  const [newName, setNewName] = useState(preset ? (resultName?.trim() ?? "") : "");
   const [phone, setPhone] = useState("");
-  const [marketing, setMarketing] = useState(true);
+  const [marketing, setMarketing] = useState(!preset);
   const [busy, setBusy] = useState(false);
   const [errors, setErrors] = useState<Errors>({});
   const latestPick = useRef<string | null>(null);
@@ -203,7 +207,7 @@ export function LinkCustomerDialog({
         return;
       }
       onLinked(answer);
-      toast.success(`Linked to ${picked.name}.`);
+      toast.success(preset ? "Saved who it's for." : `Linked to ${picked.name}.`);
     } finally {
       setBusy(false);
     }
@@ -214,7 +218,7 @@ export function LinkCustomerDialog({
       <DialogContent className="max-w-lg">
         <DialogHeader>
           <DialogTitle>
-            Link {picked.name} to {pair ? "this Mpillow and Mbolster" : "this Result"}?
+            {preset ? "Change who it's for" : `Link ${picked.name} to ${pair ? "this Mpillow and Mbolster" : "this Result"}?`}
           </DialogTitle>
           <DialogDescription>
             {pair ? "Their" : "Its"} emails go to <span className="font-medium text-foreground">{picked.email}</span>, and{" "}
@@ -317,15 +321,15 @@ export function LinkCustomerDialog({
           ) : null}
 
           <DialogFooter>
-            <Button type="button" variant="outline" disabled={busy} onClick={back}>
-              Back
+            <Button type="button" variant="outline" disabled={busy} onClick={preset ? onClose : back}>
+              {preset ? "Cancel" : "Back"}
             </Button>
             <Button
               type="submit"
               disabled={busy || loadingNames}
             >
               {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <UserPlus className="h-4 w-4" />}
-              Link customer
+              {preset ? "Save" : "Link customer"}
             </Button>
           </DialogFooter>
         </form>

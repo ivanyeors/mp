@@ -52,10 +52,10 @@ describe("Customer detail edit controls", () => {
     for (const fact of ["Ana Tan", "ana@x.test", "+65 9123 4567", "vip", "Contact details", ">Email<", ">WhatsApp<"]) expect(html, fact).toContain(fact);
   });
 
-  it("opens on the Journey, with the three sections as tabs and the tab the address names", () => {
+  it("opens on the Journey, with the four sections as tabs and the tab the address names", () => {
     const html = render(false);
-    for (const label of ["Journey", "Pillow and fittings", "Reviews"]) expect(html, label).toContain(label);
-    const opened = (tab: "journey" | "pillow" | "reviews") =>
+    for (const label of ["Journey", "Pillow and fittings", "Orders", "Reviews"]) expect(html, label).toContain(label);
+    const opened = (tab: "journey" | "pillow" | "orders" | "reviews") =>
       renderToString(
         <CustomerDetailClient
           initialData={{ customer: { ok: true, row: customer }, notes }}
@@ -65,6 +65,7 @@ describe("Customer detail edit controls", () => {
         />,
       );
     expect(opened("reviews")).toMatch(/aria-selected="true"[^>]*id="[^"]*trigger-reviews"|id="[^"]*trigger-reviews"[^>]*aria-selected="true"/);
+    expect(opened("orders")).toMatch(/aria-selected="true"[^>]*id="[^"]*trigger-orders"|id="[^"]*trigger-orders"[^>]*aria-selected="true"/);
     expect(opened("journey")).toMatch(/aria-selected="true"[^>]*id="[^"]*trigger-journey"|id="[^"]*trigger-journey"[^>]*aria-selected="true"/);
   });
 });
@@ -73,7 +74,8 @@ describe("parseCustomerTab", () => {
   it("reads a tab, and anything else as the Journey", () => {
     expect(parseCustomerTab("reviews")).toBe("reviews");
     expect(parseCustomerTab("pillow")).toBe("pillow");
-    expect(parseCustomerTab("orders")).toBe("journey");
+    expect(parseCustomerTab("orders")).toBe("orders");
+    expect(parseCustomerTab("photos")).toBe("journey");
     expect(parseCustomerTab(undefined)).toBe("journey");
   });
 });

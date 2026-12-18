@@ -229,6 +229,7 @@ export async function loadStaffUnits(
         unit: i + 1,
         orderId: String(line.order_id),
         orderNumber: orderNumbers.get(String(line.order_id)) ?? null,
+        resultId,
         paidAt: String(line.paid_at),
         productType: line.product_type,
         name: item.product_title?.trim() || (line.product_type === "bolster" ? "Mbolster" : "Mpillow"),

@@ -74,6 +74,7 @@ import {
 } from "@/lib/results/measured-by";
 import type { PaymentReminderView } from "@/lib/payment-reminders";
 import {
+  buildSpec,
   deleteEffect,
   memberBucket,
   entryBuckets,
@@ -211,15 +212,6 @@ const TONE_CLASS: Record<Tone, string> = {
 };
 
 const AMOUNT_KIND_LABEL = { paid: "Paid", quoted: "Quoted", held: "Held", refunded: "Refunded", cancelled: "Cancelled" } as const;
-
-function buildSpec(row: MpConfigResponseRow): string | null {
-  if (row.product_type === "bolster") {
-    const length = row.assigned_length ?? row.suggested_length;
-    return length ? `${length} length` : null;
-  }
-  const size = row.assigned_size ?? row.suggested_size;
-  return size ? `${size} · ${(row.assigned_tier ?? row.suggested_tier) ?? "—"} tier` : null;
-}
 
 function formatMoney(amount: number | null, currency: string | null): string {
   if (amount == null) return "";

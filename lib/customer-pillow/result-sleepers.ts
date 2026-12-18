@@ -26,6 +26,15 @@ export function resultSleeperAnswer(data: unknown, sleepers: readonly Sleeper[])
   return same ? { sleeperId: same.id } : { newName: name };
 }
 
+export type ResultPerson = { sleeperId: string | null } | { newName: string } | { someoneElse: true };
+
+export function resultPerson(row: { source: string | null; data: unknown }, sleepers: readonly Sleeper[]): ResultPerson {
+  const trusted = trustsPillowFor(row);
+  const answer = trusted ? resultSleeperAnswer(row.data, sleepers) : null;
+  if (answer !== null) return answer;
+  return trusted && pillowForOf(row.data) === "other" ? { someoneElse: true } : { sleeperId: null };
+}
+
 export type ResultLine = { orderItemId: string; resultId: string; quantity: number };
 
 const UNIQUE_VIOLATION = "23505";
