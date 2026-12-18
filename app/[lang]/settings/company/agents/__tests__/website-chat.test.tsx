@@ -541,7 +541,7 @@ describe("Chat topic and Flag figures (slice 17)", () => {
     expect(last).toContain(shownRow("Delivery", 4, 4, "36%"));
     expect(last).not.toContain(shownRow("Delivery", 12, 9, "50%"));
     expect(last).not.toContain("Show all");
-    for (const bad of ["2020-01", "december", "2026-13", ["nope", lastMonth.slice(0, 7)]]) {
+    for (const bad of ["2020-01", "december", "2026-13", ["nope", lastMonth.slice(0, 7)], [lastMonth.slice(0, 7), "x"]]) {
       const topics = topicsOf(await routerPage(bad));
       expect(topics, String(bad)).toContain("Tagged 24 of 61");
       expect(topics, String(bad)).not.toContain("Tagged 11 of 40");

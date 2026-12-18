@@ -79,8 +79,14 @@ function TopicRow({ topic, tagged }: { topic: TopicCount; tagged: number }) {
             <span className="sr-only">{topic.chats === 1 ? " chat" : " chats"}</span>
           </span>
           <span className="text-right tabular-nums">
-            {share(topic.messages, tagged)}
-            <span className="sr-only"> of tagged messages</span>
+            {tagged > 0 ? (
+              <>
+                {share(topic.messages, tagged)}
+                <span className="sr-only"> of tagged messages</span>
+              </>
+            ) : (
+              <span aria-hidden="true">{share(topic.messages, tagged)}</span>
+            )}
           </span>
           <span aria-hidden="true" className="col-span-4 ml-4 mt-1 h-1 overflow-hidden rounded-full bg-muted">
             <span className="block h-full rounded-full bg-foreground/50" style={{ width: `${Math.min(p, 100)}%` }} />
@@ -172,24 +178,20 @@ export function TopicsSection({
         </p>
       </div>
       {selected ? <MonthSwitcher months={available} selected={selected} path={path} anchor={TOPICS_ANCHOR} /> : null}
-      {months === null ? (
-        <p className="text-xs text-muted-foreground">The topic figures could not be read.</p>
-      ) : !selected ? (
-        <p className="text-xs text-muted-foreground">No month counted yet. The daily job counts this month and last month.</p>
+      {selected ? (
+        <div className="space-y-0.5">
+          <h3 className="text-sm font-semibold">{fmtMonth(selected)}</h3>
+          <p className="text-xs text-muted-foreground">{months === null ? "The topic figures could not be read." : shown ? coverageLine(shown) : `No topic figures for ${fmtMonth(selected)}.`}</p>
+        </div>
       ) : (
-        <>
-          <div className="space-y-0.5">
-            <h3 className="text-sm font-semibold">{fmtMonth(selected)}</h3>
-            <p className="text-xs text-muted-foreground">{shown ? coverageLine(shown) : `No topic figures for ${fmtMonth(selected)}.`}</p>
-          </div>
-          <div className="grid gap-6 xl:grid-cols-2">
-            {shown ? <MonthTopics month={shown} /> : null}
-            <div className={cn(shown && "border-t pt-4 xl:border-l xl:border-t-0 xl:pl-6 xl:pt-0")}>
-              <OtherQuestionsGrouped months={themeMonths} month={selected} filesHref={themesHref} />
-            </div>
-          </div>
-        </>
+        <p className="text-xs text-muted-foreground">{months === null ? "The topic figures could not be read." : "No month counted yet. The daily job counts this month and last month."}</p>
       )}
+      <div className="grid gap-6 xl:grid-cols-2">
+        {shown ? <MonthTopics month={shown} /> : null}
+        <div className={cn(shown && "border-t pt-4 xl:border-l xl:border-t-0 xl:pl-6 xl:pt-0")}>
+          <OtherQuestionsGrouped months={themeMonths} month={selected} filesHref={themesHref} />
+        </div>
+      </div>
       <details className="group/defs border-t pt-3">
         <summary className="cursor-pointer list-none text-xs font-medium text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
           <ChevronRight className="mr-1 inline size-3 transition-transform group-open/defs:rotate-90" aria-hidden="true" />

@@ -1,17 +1,18 @@
 import Link from "next/link";
+import { THEME_MONTHS_SHOWN } from "@/lib/support/chat-themes";
 import { cn } from "@/lib/utils";
 import { fmtMonth } from "./format";
 
 const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
+export const MONTHS_OFFERED = THEME_MONTHS_SHOWN;
 
 export function monthsNewestFirst(...lists: readonly (readonly { month: string }[] | null)[]): string[] {
   const all = new Set(lists.flatMap((l) => (l ?? []).map((m) => m.month)));
-  return [...all].filter((m) => MONTH.test(m)).sort((a, b) => b.localeCompare(a));
+  return [...all].filter((m) => MONTH.test(m)).sort((a, b) => b.localeCompare(a)).slice(0, MONTHS_OFFERED);
 }
 
 export function pickMonth(available: readonly string[], wanted: string | string[] | undefined): string | null {
-  const asked = Array.isArray(wanted) ? wanted[0] : wanted;
-  return asked && available.includes(asked) ? asked : (available[0] ?? null);
+  return typeof wanted === "string" && available.includes(wanted) ? wanted : (available[0] ?? null);
 }
 
 export function monthHref(path: string, month: string, anchor: string): string {
