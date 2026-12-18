@@ -59,6 +59,7 @@ vi.mock("@/lib/shipping/quote", async (orig) => ({
 vi.mock("@/lib/results/access", () => ({
   authorizeResultAccess: async () => true,
   signedInWithResultEmail: async () => true,
+  resultEmailForCaller: async (row: { customer_email: string | null }) => row.customer_email,
 }));
 vi.mock("@/lib/config-upload", () => ({ listConfigUploads: async () => [] }));
 
