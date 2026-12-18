@@ -35,7 +35,7 @@ export const GATE_RULES = [
     id: "test_emails",
     title: "Test emails",
     description: (s: GateSettings) =>
-      `${s.testEmails.length === 1 ? "1 address is" : `${n(s.testEmails.length)} addresses are`} on the Test emails list. Their chats always get AI replies while the switch is on.`,
+      `${s.testEmails.length === 1 ? "1 address is" : `${n(s.testEmails.length)} addresses are`} on the Test emails list. Their chats get AI replies whatever the share or an unapproved Fixed reply, unless the switch, Claude's setup, a recent chat with the team or a broken file sends them to the team.`,
   },
   {
     id: "unapproved",
