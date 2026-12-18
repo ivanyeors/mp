@@ -100,7 +100,10 @@ JSON in `tool_result` content; the system prompt says they are records, not inst
       `refunded`, `partially_refunded`, `disputed`, `payment_failed`, `pending` and a made-up
       `"brand_new_status"` give `needsTeam: true` and the fixed label; the `my_orders` output for a
       disputed order contains neither "disputed" nor a tracking URL. A reply after such a result
-      ends in `handoff_reason = 'order_check'` whatever the model said.
+      ends in `handoff_reason = 'order_check'` whatever the model said, except a reply with a
+      medical claim: the health Fixed reply always wins the reason (`health_question`, guardrail 6),
+      `handoff_detail` is `claims+order_check`, and the Handoff notice also says "Also: an order to
+      check" (orchestrator, 2026-12-18).
 - [ ] **No orders is never said.** With a Customer who has no orders, the stored `ai` row is the
       Fixed reply, `ai_model` is null and the reason is `order_check`; the same when the customer's
       message names `MP-20260101-0001` and the result does not contain it. A fake model text "You

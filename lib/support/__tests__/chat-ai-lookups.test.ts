@@ -461,9 +461,13 @@ describe("F3: no orders is decided in code", () => {
     expect(aiRows(c.id).map((m) => m.body)).toEqual([FIXED_REPLIES.order_check]);
   });
 
-  it("the lookups-off answer itself passes", async () => {
+  it.each([
+    "I can't see your orders in this chat. Sign in to see them: [Your orders](/account/orders)",
+    "I can't see your orders here. Sign in to see them: [Your orders](/account/orders)",
+    "I'm sorry, I can't see your order from this chat. [Your orders](/account/orders) shows it once you sign in.",
+  ])("the lookups-off answer %j is sent", async (text) => {
     const c = await start({ provenHoursAgo: null });
-    const { outcome } = run(c, [{ text: "I can't see your orders in this chat. Sign in to see them: [Your orders](/account/orders)" }]);
+    const { outcome } = run(c, [{ text }]);
     await expect(outcome).resolves.toMatchObject({ kind: "replied" });
   });
 });

@@ -289,6 +289,10 @@ describe("F3d: no_orders", () => {
     "No order was found under this email.",
     "We have no record of that order.",
     "I don't see any orders for you.",
+    "You haven't placed any orders yet.",
+    "There aren't any orders under this email.",
+    "I wasn't able to find that order.",
+    "I don't have any record of your order.",
   ])("refuses %j", (text) => {
     expect(check(text)).toEqual({ ok: false, rule: "no_orders" });
   });
@@ -300,6 +304,13 @@ describe("F3d: no_orders", () => {
     "No, the order hasn't shipped yet.",
     "Orders usually arrive in 3 to 5 working days.",
     "Mpillow Basic starts from **$129**.",
+    "I can't see your orders here. Sign in to see them: [Your orders](/account/orders)",
+    "I can't see your order details in this chat.",
+    "I'm sorry, I can't see your order from this chat.",
+    "There is no minimum order for free delivery.",
+    "We have no order limit.",
+    "I can't find your order's tracking link yet, it hasn't shipped.",
+    "If you can't find your order confirmation email, check spam.",
   ])("passes %j", (text) => {
     expect(check(text, { knowledge: { ...knowledge, links: [...knowledge.links, "/account/orders"] } })).toEqual({ ok: true });
   });

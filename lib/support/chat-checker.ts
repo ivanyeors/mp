@@ -51,15 +51,22 @@ export function stoppedCleanly(input: Pick<CheckInput, "stopReason" | "toolCalls
 
 export const AI_REPLY_MAX_CHARS = 900;
 
-const ORDER_WORDS = String.raw`(?:(?:any|an|that|this|the|your|those)\s+)?(?:[\w-]+\s+){0,2}?orders?\b`;
 const NOT = String.raw`(?:n't|n’t|\s+not)`;
+const ORDER_NOUNS = "details?|status|confirmations?|numbers?|limits?|minimums?|tracking|links?|emails?|history|pages?|forms?|updates?|summary|receipts?|dates?";
+const OBJECT_END = String.raw`(?!['’]s\b)(?!\s+(?:${ORDER_NOUNS})\b)(?!\s+(?:here|from\s+here|(?:in|from)\s+(?:this|the)\s+chat)\b)`;
+const ORDER_OBJECT = String.raw`(?:(?:any|an|that|this|the|your|those)\s+)?(?:[\w-]+\s+){0,2}?orders?\b${OBJECT_END}`;
+const ON_ACCOUNT = String.raw`(?:\s+(?:on|under|in|for|with|linked\s+to|against)\s+(?:your|this|that|the)\s+(?:account|email|e-mail|address|name|profile|records?)\b|\s+(?:for\s+you|with\s+us)\b)`;
 const NO_ORDERS = [
-  String.raw`\b(?:you(?:'ve|’ve|\s+have)?|there(?:'s|’s|\s+is|\s+are)|we(?:'ve|’ve|\s+have)?|i\s+(?:see|found|can\s+see|can\s+find))\s+(?:no|zero)\s+(?:[\w-]+\s+){0,2}?orders?\b`,
-  String.raw`\b(?:you|we)\s+(?:do|did)${NOT}\s+have\s+any\s+(?:[\w-]+\s+){0,2}?orders?\b`,
-  String.raw`\b(?:can't|can’t|cannot|can\s+not|could${NOT}|unable\s+to|(?:do|did)${NOT})\s+(?:find|locate|see)\s+${ORDER_WORDS}(?!\s+(?:in|from)\s+(?:this|the)\s+chat)`,
+  String.raw`\b(?:you(?:'ve|’ve|\s+have)?|i\s+(?:see|found|can\s+see|can\s+find))\s+(?:no|zero)\s+${ORDER_OBJECT}`,
+  String.raw`\bthere(?:'s|’s|\s+is|\s+are|\s+was|\s+were)\s+no\s+(?:[\w-]+\s+)?orders?${ON_ACCOUNT}`,
+  String.raw`\bthere\s+(?:is|are|was|were)${NOT}\s+any\s+(?:[\w-]+\s+)?orders?${ON_ACCOUNT}`,
+  String.raw`\bwe(?:'ve|’ve|\s+have)?\s+no\s+(?:[\w-]+\s+)?orders?${ON_ACCOUNT}`,
+  String.raw`\b(?:you|we)\s+(?:do|did)${NOT}\s+have\s+any\s+${ORDER_OBJECT}`,
+  String.raw`\byou\s+(?:have|had)${NOT}\s+(?:placed|made)\s+any\s+${ORDER_OBJECT}`,
+  String.raw`\b(?:can't|can’t|cannot|can\s+not|could${NOT}|unable\s+to|(?:was|were)${NOT}\s+able\s+to|(?:do|did)${NOT})\s+(?:find|locate|see)\s+${ORDER_OBJECT}`,
   String.raw`\borders?\s+(?:does|do|did)${NOT}\s+exist`,
   String.raw`\bno\s+(?:[\w-]+\s+){0,2}?orders?\s+(?:(?:was|were|is|are|could\s+be|can\s+be)\s+)?(?:found|located|on\s+(?:file|record|your\s+account)|under\b)`,
-  String.raw`\bno\s+record\s+of\s+${ORDER_WORDS}`,
+  String.raw`\b(?:no\s+|(?:do|did)${NOT}\s+have\s+(?:any|a)\s+)record\s+of\s+${ORDER_OBJECT}`,
 ].map((p) => new RegExp(p, "i"));
 
 export const saysNoOrders = (text: string): boolean => NO_ORDERS.some((re) => re.test(text.replace(/\s+/g, " ")));
