@@ -83,7 +83,7 @@ export const SLIDE_IN_PAGES: Record<SlideInPageKey, SlideInPageDef> = {
   mbolster: {
     key: "mbolster",
     label: "Mbolster",
-    path: "/mbolster",
+    path: "/bolster",
     openedFrom: "Mbolster section → Learn more",
     messagesKey: "mbolster",
     usesCommonMessages: true,
