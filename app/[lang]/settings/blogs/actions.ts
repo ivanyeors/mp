@@ -3,6 +3,8 @@
 import { revalidatePath } from "next/cache";
 import { after } from "next/server";
 import { blogPostUrls, pingIndexNow } from "@/lib/seo/indexnow";
+import { invalidateTag } from "@/lib/cache/invalidate";
+import { BLOG_POSTS_TAG } from "@/lib/blogs";
 import { supabaseAdmin } from "@/lib/supabase/server";
 import { assertAdmin } from "@/lib/auth/admin";
 
@@ -16,6 +18,7 @@ export async function deleteBlog(id: string) {
   const { error } = await admin.from("blog_posts").delete().eq("id", id);
   if (error) throw new Error(error.message);
   revalidatePath("/settings/blogs");
+  invalidateTag(BLOG_POSTS_TAG);
   return { ok: true };
 }
 
@@ -35,6 +38,7 @@ export async function updateBlogStatus(id: string, status: "draft" | "published"
 
   if (error) throw new Error(error.message);
   revalidatePath("/settings/blogs");
+  invalidateTag(BLOG_POSTS_TAG);
   if (data?.slug && status !== "draft") after(() => pingIndexNow(blogPostUrls(data.slug as string)));
   return { ok: true, row: data };
 }

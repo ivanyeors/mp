@@ -8,6 +8,7 @@ import { normalizeGaClientId } from "./ga-sync";
 import {
   resolveExplicitDropOff,
   resolveInactivityDropOff,
+  VISIT_INACTIVITY_MS,
   type LifecycleEvent,
 } from "./lifecycle";
 import { isAdminJourneyPath, normalizeJourneyPath } from "./paths";
@@ -166,6 +167,19 @@ export async function closeJourneyVisit(
   return { ok: true, closed: true };
 }
 
+async function visitIsIdle(db: SupabaseClient, visitId: string, nowIso: string): Promise<boolean> {
+  const { data, error } = await db
+    .from("analytics_events")
+    .select("occurred_at")
+    .eq("visit_id", visitId)
+    .order("occurred_at", { ascending: false })
+    .limit(1);
+  if (error) return true;
+  const newest = data?.[0]?.occurred_at as string | undefined;
+  if (!newest) return false;
+  return Date.parse(nowIso) - Date.parse(newest) >= VISIT_INACTIVITY_MS;
+}
+
 export async function closeStaleVisitsForVisitor(
   db: SupabaseClient,
   visitorId: string,
@@ -178,6 +192,7 @@ export async function closeStaleVisitsForVisitor(
     .is("ended_at", null)
     .limit(20);
   for (const row of open ?? []) {
+    if (!(await visitIsIdle(db, row.id as string, nowIso))) continue;
     await closeJourneyVisit(db, {
       visitId: row.id as string,
       reason: "inactivity",
