@@ -46,7 +46,7 @@ export function unlinkResultRpc(args: Record<string, unknown>, db: Db): { data: 
   for (const [k, row] of rows.entries()) {
     const was = writes[k]!.was;
     if (!row) return refused("changed");
-    if (row.status === "accepted" && !row.order_id) return refused("accepting");
+    if (row.status === "accepted") return refused("accepting");
     if (
       row.customer_id !== account ||
       (row.order_id ?? null) !== orderId ||

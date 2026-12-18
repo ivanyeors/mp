@@ -35,7 +35,9 @@ type PillowFor = "self" | { sleeperId: string } | { newName: string };
 
 type LinkBody = { mode: "link"; customerId: string; phone?: string; marketingEmail: boolean; pillowFor?: PillowFor };
 
-type Refused = { error: string; field: string | null; stayedLinked: LinkedResult | null };
+type Linked = LinkedResult & { notice: string | null };
+
+type Refused = { error: string; field: string | null; stayedLinked: Linked | null };
 
 type Errors = { phone?: string; person?: string; form?: string };
 
@@ -66,7 +68,7 @@ async function loadNames(customerId: string): Promise<Names> {
   }
 }
 
-async function linkResult(resultId: string, body: LinkBody, fallbackEmail: string): Promise<LinkedResult | Refused> {
+async function linkResult(resultId: string, body: LinkBody, fallbackEmail: string): Promise<Linked | Refused> {
   try {
     const res = await fetch(`/api/results/${encodeURIComponent(resultId)}/customer`, {
       method: "POST",
@@ -74,7 +76,7 @@ async function linkResult(resultId: string, body: LinkBody, fallbackEmail: strin
       body: JSON.stringify(body),
     });
     const json = await res.json().catch(() => null);
-    const linked: LinkedResult | null =
+    const linked: Linked | null =
       typeof json?.customerId === "string"
         ? {
             resultIds: Array.isArray(json.resultIds)
@@ -83,6 +85,7 @@ async function linkResult(resultId: string, body: LinkBody, fallbackEmail: strin
             customerId: json.customerId,
             email: typeof json.email === "string" ? json.email : fallbackEmail,
             marketingEmail: isMarketingEmailState(json.marketingEmail) ? json.marketingEmail : null,
+            notice: typeof json.notice === "string" ? json.notice : null,
           }
         : null;
     if (res.ok && linked) return linked;
@@ -191,6 +194,7 @@ export function LinkCustomerDialog({
         if (answer.stayedLinked) {
           onLinked(answer.stayedLinked);
           toast.error(answer.error);
+          if (answer.stayedLinked.notice) toast.warning(answer.stayedLinked.notice);
           return;
         }
         setErrors(
@@ -203,7 +207,8 @@ export function LinkCustomerDialog({
         return;
       }
       onLinked(answer);
-      toast.success(`Linked to ${picked.name}.`);
+      if (answer.notice) toast.warning(`Linked to ${picked.name}. ${answer.notice}`);
+      else toast.success(`Linked to ${picked.name}.`);
     } finally {
       setBusy(false);
     }

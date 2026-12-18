@@ -176,9 +176,9 @@ async function orderPoints(
 }
 
 const ACCEPTING =
-  "This Result's Order is being made right now: it was accepted and has no Order yet. Once it has its Order (or Finish this Order has run), unlink it.";
+  "This Result's Order is being made right now: it was accepted and its Order isn't finished. Once it is (or Finish this Order has run), unlink it.";
 
-const beingAccepted = (row: ResultRow) => row.status === "accepted" && !row.order_id;
+const beingAccepted = (row: ResultRow) => row.status === "accepted";
 
 const tiedOnAccount = (what: string) => (order: string, account: string) =>
   `${order} has ${what} on ${account}'s account, which would stay there without its Order, so it can't be unlinked. Ask the owner to move it by hand.`;

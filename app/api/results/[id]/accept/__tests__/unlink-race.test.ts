@@ -11,7 +11,7 @@ const h = vi.hoisted(() => ({
   failSleepers: false,
   failInsert: new Set<string>(),
   failUpdate: null as null | ((table: string, patch: Row) => string | null),
-  onInsert: null as null | ((table: string) => void),
+  onInsert: null as null | ((table: string) => void | Promise<void>),
   atSleeperWrite: null as null | { stockRows: number; resultOrderId: unknown },
   piStatus: "requires_capture",
   rpcReached: null as null | (() => void),
@@ -81,7 +81,7 @@ const SAVED_AT = "2026-12-12T02:00:00.000Z";
 const STAFF = { userId: "u-1", email: "staff@x.test", permissions: new Set(["results", "customers-edit"]) } as unknown as AdminContext;
 
 const ACCEPTING =
-  "This Result's Order is being made right now: it was accepted and has no Order yet. Once it has its Order (or Finish this Order has run), unlink it.";
+  "This Result's Order is being made right now: it was accepted and its Order isn't finished. Once it is (or Finish this Order has run), unlink it.";
 
 const accept = () =>
   POST(
@@ -211,6 +211,22 @@ describe("Unlink and an accept on the same Result never leave the Order and the 
       await tick();
       h.piStatus = "succeeded";
     });
+
+    const res = await accept();
+    expect(unlinked).toEqual({ status: 409, body: { error: ACCEPTING } });
+    expect(res.status).toBe(200);
+    expect(result()).toMatchObject({ status: "captured", customer_id: JORGE, customer_email: "jorge@x.test" });
+    expect(theOrder()).toMatchObject({ customer_id: JORGE, email: "jorge@x.test" });
+    sameAccount();
+  });
+
+  it("Unlink after the accept made and reserved its Order, before it is captured: refused, and both stay on the account", async () => {
+    let unlinked: Awaited<ReturnType<typeof unlink>> | null = null;
+    h.onInsert = async (table) => {
+      if (table !== "order_items" || unlinked) return;
+      expect(result()).toMatchObject({ status: "accepted", order_id: theOrder().id });
+      unlinked = await unlink();
+    };
 
     const res = await accept();
     expect(unlinked).toEqual({ status: 409, body: { error: ACCEPTING } });

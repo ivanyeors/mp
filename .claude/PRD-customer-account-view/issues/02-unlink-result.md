@@ -2,7 +2,7 @@
 
 **Issue:** not filed
 **Type:** AFK, owner review (moves a paid **Order** and takes back **Points**)
-**Status:** built on branch `prd/customer-account-view/02-unlink-result`, awaiting review (migration `20261218203000_result_unlink_order.sql` written, not applied)
+**Status:** built on branch `prd/customer-account-view/02-unlink-result`, awaiting review (migration `20261218220000_result_unlink_order.sql` written, not applied)
 **Blocked by:** 01
 **Labels:** `enhancement`, `area:admin`
 
@@ -35,7 +35,8 @@ the points as well").
     address stay as they are.
   - **No email before, past *Dropped*** (a card hold, assigned, awaiting payment, accepted, paid):
     refused, since it would be left with no one.
-  - **While its Order is being made** (accepted, no Order yet): refused until it has one.
+  - **While its Order is being made** (accepted, with or without its Order yet): refused until
+    it is captured.
 - **Points on a paid Result:** the account loses every Point that Order earned it: its `earn`
   entry, or its pending `points_order_candidates` row before release, and the *pillow named*
   entries for its units, each taken back with a `clawback` entry in `points_ledger`. Points spent
@@ -44,7 +45,9 @@ the points as well").
 - The Results, the Order and the Points move in one transaction (`unlink_result`). A lost reply
   is checked by reading the Order again, and Staff are told whether it went through.
 - An Audit Log entry `result.customer_unlink`, with the Order moved and the Points taken back; if
-  it cannot be written, Staff are told to tell the owner.
+  it cannot be written, Staff are told to tell the owner. The link's own entry is what Unlink
+  reads: when it cannot be written, the link still stands and Staff are told it can't be unlinked
+  from here and to tell the owner.
 - The account's marketing consent stays as it is; the confirm says so when the link ticked the
   box. Putting it back is an open owner decision (ADR 0051 (k)).
 
@@ -62,9 +65,13 @@ the points as well").
       *Unlink customer…*, from the server or after the link in the Results list.
 - [x] Real-SQL assert (`supabase/tests/result-unlink/assert-unlink-order.sql`): a pair in one
       call, a named unit on a pending Order, an unpaid Order that moves, the once-only key, each
-      tied-row refusal, the in-flight and changed guards, phone and address kept.
-- [x] Race test: an Unlink before and after an accept's claim never leaves the Order and the
-      Result on different accounts (`app/api/results/[id]/accept/__tests__/unlink-race.test.ts`).
+      tied-row refusal, the in-flight guard (accepted with no Order, and with its Order reserved
+      but not captured) and the changed guards, phone and address kept.
+- [x] Race test: an Unlink before the accept's claim, after it, and after its Order is reserved
+      but before it is captured never leaves the Order and the Result on different accounts
+      (`app/api/results/[id]/accept/__tests__/unlink-race.test.ts`).
+- [x] Route and UI tests: a link whose Audit Log entry can't be written still links, and Staff
+      are warned it can't be unlinked from here (Results row menu and the Result page panel).
 - [ ] `reviewer` subagent on the diff (it moves an Order and Points), its verdict in the pull
       request.
 - [x] `preview shoot` of the panel and menu with the Unlink item and the paid confirm

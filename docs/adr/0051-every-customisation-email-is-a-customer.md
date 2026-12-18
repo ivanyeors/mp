@@ -107,7 +107,8 @@ results email/details, points will go into that account."
   audited as linked, and Staff are told which build stayed linked and to link the other again.
   The audit (`result.customer_link`, one per build) keeps what each build held before
   (`customer_id`, `customer_email`, `customer_phone`, `pillowFor`, `sleeperId`, `pillowForBy`), for
-  an Unlink to put back. A Customer made by *New customer*, and a mobile filled onto a Customer who
+  an Unlink to put back. When that entry cannot be written the link still stands, and Staff are
+  told it cannot be unlinked from here and to tell the owner, since Unlink reads only that entry. A Customer made by *New customer*, and a mobile filled onto a Customer who
   had none, stay even when the link then fails, as (a) and (b) allow.
 - **(j) Staff's answer is kept, and only Staff's.** A Result already belongs to the Customer when
   its `customer_id` is theirs, or it has none and its email is theirs; only then does a link with no
@@ -178,9 +179,10 @@ well."
   is lost, the route reads the Order (or, with no Order, the Result) again: moved, it tells Staff
   it went through and writes the Audit Log entry; not moved, it says nothing changed; unreadable,
   it says to reload and check before trying again.
-  - **While its Order is being made.** A Result `accepted` with no Order is being turned into
-  one by its accept or capture (or waits for *Finish this Order*), for the Customer that request
-  read: Unlink is refused until it has its Order. The accept reads the Result's Customer and email
+  - **While its Order is being made.** A Result `accepted` is being turned into its Order by its
+  accept or capture (or waits for *Finish this Order*), for the Customer that request read, from
+  the claim until the Result is `captured`, the Order made and reserved on the way: Unlink is
+  refused until it is `captured`. The accept reads the Result's Customer and email
   again after its claim, so an Unlink just before the claim sends the Order to the earlier email;
   *Pay* / *Pay in store* claims a Result only while its Customer and email are those its Order was
   made for.

@@ -24,9 +24,10 @@
 --                         and would stay with it, away from its Order;
 --       'points_applied'  unpaid, with the account's Points on it and not
 --                         given back (they would pay for someone else's Order);
---       'accepting'       a Result is accepted with no Order yet: its accept
---                         or capture is making the Order, for the Customer it
---                         read, right now (or was interrupted and waits for
+--       'accepting'       a Result is accepted, with or without its Order
+--                         yet: its accept or capture is making the Order, for
+--                         the Customer it read, right now, until it marks the
+--                         Result captured (or it was interrupted and waits for
 --                         Finish this Order);
 --       'changed'         a Result is not as Staff saw it (status, account,
 --                         email, last change), or not on this Order;
@@ -151,7 +152,7 @@ begin
     if not found then
       return jsonb_build_object('status', 'changed');
     end if;
-    if v_row.status = 'accepted' and v_row.order_id is null then
+    if v_row.status = 'accepted' then
       return jsonb_build_object('status', 'accepting');
     end if;
     if v_row.customer_id is distinct from p_account

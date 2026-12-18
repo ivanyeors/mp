@@ -36,7 +36,7 @@ vi.mock("@/lib/auth/admin", () => {
     requireAnyAdmin: async () => (h.staff ? null : denied()),
   };
 });
-vi.mock("@/lib/auth/audit", () => ({ recordAdminAction: async () => {} }));
+vi.mock("@/lib/auth/audit", () => ({ recordAdminAction: async () => {}, adminActionRecorded: async () => true }));
 vi.mock("@/lib/staff/working-as", () => ({ getWorkingAs: async () => null, actingProfile: async () => null }));
 vi.mock("@/lib/email", async (orig) => ({
   ...(await orig<typeof import("@/lib/email")>()),

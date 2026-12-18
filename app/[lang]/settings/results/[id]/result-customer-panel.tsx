@@ -265,6 +265,7 @@ function CustomerDialog({
           typeof json?.customerId === "string" && Array.isArray(json?.resultIds) && json.resultIds.length > 0;
         if (someStayedLinked) {
           toast.error(message);
+          if (typeof json?.notice === "string") toast.warning(json.notice);
           onDone();
           return;
         }
@@ -273,13 +274,14 @@ function CustomerDialog({
         else setErrors({ form: message });
         return;
       }
-      toast.success(
+      const done =
         mode === "link"
           ? "Linked to the customer."
           : json?.created
             ? "Customer created. They're a Lead in the CRM."
-            : "Already a customer: linked to their record.",
-      );
+            : "Already a customer: linked to their record.";
+      if (typeof json?.notice === "string") toast.warning(`${done} ${json.notice}`);
+      else toast.success(done);
       onDone();
     } catch {
       setErrors({ form: "Couldn't save the customer. Check your connection and try again." });

@@ -321,6 +321,27 @@ describe("Unlink: offered only when the link changed whose Result it is", () => 
   });
 });
 
+describe("Link: its Audit Log entry can't be written", () => {
+  it("the link still goes through, and Staff are told it can't be unlinked from here and to tell the owner", async () => {
+    const plain = await linkTo(JORGE);
+    expect(await plain.json()).toMatchObject({ ok: true, notice: null });
+
+    h.db.mp_config_responses = [draft()];
+    h.db.admin_audit_log = [];
+    h.auditDown = true;
+    const res = await linkTo(JORGE, { pillowFor: { sleeperId: ANA } });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({
+      ok: true,
+      customerId: JORGE,
+      notice: "Its Audit Log entry couldn't be written, so it can't be unlinked from here. Tell the owner.",
+    });
+    expect(rowOf()).toMatchObject({ customer_id: JORGE, customer_email: "jorge@x.test" });
+    h.auditDown = false;
+    expect((await staffLinkedIds(supabaseAdmin() as never, [RID])).has(RID)).toBe(false);
+  });
+});
+
 describe("Unlink: a Paired build is unlinked as one", () => {
   const ANCHOR = "aaaaaaaa-aaaa-4aaa-8aaa-0000000000a1";
   const COMPANION = "aaaaaaaa-aaaa-4aaa-8aaa-0000000000b2";
@@ -557,7 +578,7 @@ describe("Unlink: a paid Result's Order moves with it, and the account loses wha
 
 describe("Unlink: while its Order is being made", () => {
   const ACCEPTING =
-    "This Result's Order is being made right now: it was accepted and has no Order yet. Once it has its Order (or Finish this Order has run), unlink it.";
+    "This Result's Order is being made right now: it was accepted and its Order isn't finished. Once it is (or Finish this Order has run), unlink it.";
 
   it("is refused for a Result accepted with no Order yet: its accept or capture is making the Order", async () => {
     await linkTo(JORGE);
@@ -568,6 +589,21 @@ describe("Unlink: while its Order is being made", () => {
       expect((await res.json()).error).toBe(ACCEPTING);
     }
     expect(rowOf()).toEqual(linked);
+  });
+
+  it("is refused for a Result accepted whose Order is made but not yet captured: the accept is still finishing it", async () => {
+    await linkTo(JORGE);
+    pay([RID], { earned: 200 });
+    rowOf().status = "accepted";
+    const linked = structuredClone(rowOf());
+    const ledger = structuredClone(h.db.points_ledger);
+    for (const res of [await look(), await doUnlink()]) {
+      expect(res.status).toBe(409);
+      expect((await res.json()).error).toBe(ACCEPTING);
+    }
+    expect(rowOf()).toEqual(linked);
+    expect(orderRow()).toMatchObject({ customer_id: JORGE, email: "jorge@x.test" });
+    expect(h.db.points_ledger).toEqual(ledger);
   });
 
   it("is refused by the database when the accept claims it after the preview", async () => {

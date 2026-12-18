@@ -25,7 +25,8 @@
 --   RETURNED, READJUSTED, REVIEWED, ASKED
 --             Jorge's, each with a row of his own tied to the Order
 --   DRAFT     an unpaid Result with no Order; STUCK one accepted, its Order
---             not made yet
+--             not made yet; RESERVED one accepted, its Order made and
+--             reserved, not captured yet
 
 \set ON_ERROR_STOP 1
 set client_min_messages = error;
@@ -75,14 +76,16 @@ insert into orders (id, order_number, customer_id, email, phone, status, currenc
   ('0a1b0000-1000-4000-8000-000000000012', 'UL-REVIEWED', '0a1b0000-0000-4000-8000-000000000001', 'jorge@assertunlink.test',
    null, 'confirmed', 'SGD', 200, 0, 0, 200, '{}', now() - interval '3 days', null, 'stripe'),
   ('0a1b0000-1000-4000-8000-000000000013', 'UL-ASKED', '0a1b0000-0000-4000-8000-000000000001', 'jorge@assertunlink.test',
-   null, 'confirmed', 'SGD', 200, 0, 0, 200, '{}', now() - interval '3 days', null, 'stripe');
+   null, 'confirmed', 'SGD', 200, 0, 0, 200, '{}', now() - interval '3 days', null, 'stripe'),
+  ('0a1b0000-1000-4000-8000-000000000014', 'UL-RESERVED', '0a1b0000-0000-4000-8000-000000000001', 'jorge@assertunlink.test',
+   null, 'confirmed', 'SGD', 200, 0, 0, 200, '{}', now(), null, 'stripe');
 
 insert into order_items (id, order_id, sku, product_title, quantity, unit_price, total_price, kind, customization_snapshot)
 select ('0a1b0000-2000-4000-8000-0000000000' || n)::uuid, ('0a1b0000-1000-4000-8000-0000000000' || o)::uuid,
        'RESULT-M-basic', 'Custom Mpillow', 1, 200, 200, 'goods',
        jsonb_build_object('result_id', '0a1b0000-3000-4000-8000-0000000000' || n)
   from (values ('01', '01'), ('02', '02'), ('03', '03'), ('05', '04'), ('06', '05'), ('07', '06'), ('08', '08'), ('09', '08'),
-               ('10', '09'), ('11', '10'), ('12', '11'), ('13', '12'), ('14', '13')) as l(n, o);
+               ('10', '09'), ('11', '10'), ('12', '11'), ('13', '12'), ('14', '13'), ('22', '14')) as l(n, o);
 insert into order_items (id, order_id, sku, product_title, quantity, unit_price, total_price, kind, customization_snapshot)
 values ('0a1b0000-2000-4000-8000-000000000004', '0a1b0000-1000-4000-8000-000000000003', 'PILLOW', 'Mpillow Premium', 1, 200, 200, 'goods', null);
 insert into order_items (order_id, sku, product_title, quantity, unit_price, total_price, kind, service_key)
@@ -114,7 +117,8 @@ select ('0a1b0000-3000-4000-8000-0000000000' || n)::uuid,
     ('13', '12', 'captured', '0a1b0000-0000-4000-8000-000000000001', 'jorge@assertunlink.test'),
     ('14', '13', 'captured', '0a1b0000-0000-4000-8000-000000000001', 'jorge@assertunlink.test'),
     ('20', '', null, '0a1b0000-0000-4000-8000-000000000001', 'jorge@assertunlink.test'),
-    ('21', '', 'accepted', '0a1b0000-0000-4000-8000-000000000001', 'jorge@assertunlink.test')
+    ('21', '', 'accepted', '0a1b0000-0000-4000-8000-000000000001', 'jorge@assertunlink.test'),
+    ('22', '14', 'accepted', '0a1b0000-0000-4000-8000-000000000001', 'jorge@assertunlink.test')
   ) as r(n, o, s, c, e);
 
 -- What each Result held before the link, from the Results as they are now.
@@ -355,6 +359,9 @@ begin
 
   v_out := unlink_result(pg_temp.put_back(array[pg_temp.r('21')]), '0a1b0000-0000-4000-8000-000000000001', null, null, null, 'x');
   assert v_out->>'status' = 'accepting', 'STUCK: accepted with no Order yet: its Order is being made for Jorge: ' || v_out::text;
+  v_out := pg_temp.unlink('UL-RESERVED', '0a1b0000-0000-4000-8000-000000000001', array[pg_temp.r('22')]);
+  assert v_out->>'status' = 'accepting', 'RESERVED: accepted with its Order reserved, not captured yet: still being made: ' || v_out::text;
+  assert pg_temp.owner_of('UL-RESERVED') = '0a1b0000-0000-4000-8000-000000000001', 'RESERVED: the Order stays with Jorge';
 
   v_out := unlink_result(jsonb_set(pg_temp.put_back(array[pg_temp.r('20')]), '{0,was,status}', '"held"'),
                          '0a1b0000-0000-4000-8000-000000000001', null, null, null, 'x');
@@ -373,7 +380,7 @@ begin
   assert (select count(*) from points_ledger) = v_entries, 'refusals write no points';
   assert (select jsonb_agg(to_jsonb(m) order by id) from mp_config_responses m) = v_results, 'refusals leave every Result as it was';
   assert not exists (select 1 from order_timeline where order_id in (select id from orders where order_number in
-          ('UL-MIXED', 'UL-UNPAID', 'UL-ELSEWHERE', 'UL-RETURNED', 'UL-READJUSTED', 'UL-REVIEWED', 'UL-ASKED'))),
+          ('UL-MIXED', 'UL-UNPAID', 'UL-ELSEWHERE', 'UL-RETURNED', 'UL-READJUSTED', 'UL-REVIEWED', 'UL-ASKED', 'UL-RESERVED'))),
     'refusals write no timeline line';
 end $$;
 

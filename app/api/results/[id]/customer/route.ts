@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireAdminContext, type AdminContext } from "@/lib/auth/admin";
-import { recordAdminAction } from "@/lib/auth/audit";
+import { adminActionRecorded } from "@/lib/auth/audit";
 import { hasPermission } from "@/lib/auth/permissions";
 import { normalizePhone } from "@/lib/appointments/phone";
 import { findOrCreateCustomerId, newCustomerFields } from "@/lib/crm/customisation-customer";
@@ -32,6 +32,8 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const PhoneSchema = z.string().trim().max(40).optional();
+
+const LINK_NOT_AUDITED = "Its Audit Log entry couldn't be written, so it can't be unlinked from here. Tell the owner.";
 
 const PillowForSchema = z
   .union([z.literal("self"), z.object({ sleeperId: z.guid() }).strict(), z.object({ newName: SleeperName }).strict()])
@@ -200,9 +202,10 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     const consentBefore = body.marketingEmail ? await readMarketingEmailState(admin, customer.id).catch(() => null) : undefined;
     await recordBoxConsent(admin, customer.id, body.marketingEmail, "customisation");
     const marketingEmail = await readMarketingEmailState(admin, customer.id).catch(() => null);
+    let audited = true;
     for (const { before, patch } of linked) {
       const { data, ...contact } = patch;
-      await recordAdminAction({
+      const recorded = await adminActionRecorded({
         actor: ctx,
         action: CUSTOMER_LINK_ACTION,
         entityType: "result",
@@ -224,6 +227,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
           pair: members.map((m) => m.id),
         },
       });
+      audited &&= recorded;
     }
     return {
       customerId: customer.id,
@@ -231,6 +235,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       email: customerEmail,
       marketingEmail,
       resultIds: linked.map(({ before }) => before.id),
+      notice: audited ? null : LINK_NOT_AUDITED,
     };
   };
 

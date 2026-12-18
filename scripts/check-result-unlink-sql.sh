@@ -21,7 +21,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 BIN="${PG_BIN:-$(dirname "$(command -v initdb 2>/dev/null || ls /usr/lib/postgresql/*/bin/initdb | tail -1)")}"
-MIGRATION=supabase/migrations/20261218203000_result_unlink_order.sql
+MIGRATION=supabase/migrations/20261218220000_result_unlink_order.sql
 TARGET="${TARGET:-$MIGRATION}"
 ASSERT=supabase/tests/result-unlink/assert-unlink-order.sql
 
