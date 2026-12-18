@@ -21,3 +21,9 @@ export function sleeperIdOf(data: unknown): string | null {
   const v = data && typeof data === "object" ? (data as Record<string, unknown>).sleeperId : null;
   return typeof v === "string" && v ? v : null;
 }
+
+export const PILLOW_FOR_KEYS = ["pillowFor", "sleeperId", "pillowForBy"] as const;
+
+export function answeredByStaff(data: unknown): boolean {
+  return Boolean(data && typeof data === "object" && (data as Record<string, unknown>).pillowForBy === "staff");
+}

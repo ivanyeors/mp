@@ -43,14 +43,14 @@ const ANA = "11111111-1111-4111-8111-111111111111";
 const STRANGER = "33333333-3333-4333-8333-333333333333";
 const SAVED_AT = "2026-12-10T02:00:00.000Z";
 
-const post = (body: Record<string, unknown>) =>
+const post = (body: Record<string, unknown>, id = RID) =>
   POST(
-    new Request(`https://x.test/api/results/${RID}/customer`, {
+    new Request(`https://x.test/api/results/${id}/customer`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
     }),
-    { params: Promise.resolve({ id: RID }) },
+    { params: Promise.resolve({ id }) },
   );
 
 const result = () => h.db.mp_config_responses[0]!;
@@ -115,6 +115,7 @@ describe("POST /api/results/[id]/customer — link to an existing Customer", () 
       created: false,
       email: "jorge@x.test",
       marketingEmail: "not_subscribed",
+      resultIds: [RID],
     });
     expect(result()).toMatchObject({ customer_id: BOUGHT, customer_email: "jorge@x.test", customer_phone: "+6591234567" });
     expect(customer("jorge@x.test")).toMatchObject({ first_name: "Jorge", phone: "+6591234567" });
@@ -198,6 +199,7 @@ describe("POST /api/results/[id]/customer — create", () => {
       created: true,
       email: "new@x.test",
       marketingEmail: "subscribed",
+      resultIds: [RID],
     });
     expect(customer("new@x.test")).toMatchObject({
       first_name: "Anna Ow",
@@ -216,6 +218,7 @@ describe("POST /api/results/[id]/customer — create", () => {
       created: false,
       email: "jorge@x.test",
       marketingEmail: "not_subscribed",
+      resultIds: [RID],
     });
     expect(h.db.customers).toHaveLength(2);
     expect(customer("jorge@x.test")!.first_name).toBe("Jorge");
@@ -277,17 +280,58 @@ describe("POST /api/results/[id]/customer — whose pillow it is", () => {
     expect(sleepersOf(BOUGHT).map((s) => s.name)).toEqual(["Ana"]);
   });
 
+  it("moving the Result to another account drops the answer given for the old one, so it is the new holder's", async () => {
+    seed({ customer_id: LEFT, customer_email: "left@x.test", data: { name: "Mei", pillowFor: "other", sleeperId: STRANGER } });
+    expect((await post({ mode: "link", customerId: BOUGHT, marketingEmail: false })).status).toBe(200);
+    expect(result().data).toEqual({ name: "Mei" });
+
+    seed({ customer_id: null, data: { name: "Mei", pillowFor: "self", pillowForBy: "staff" } });
+    expect((await post({ mode: "link", customerId: BOUGHT, marketingEmail: false })).status).toBe(200);
+    expect(result().data).toEqual({ name: "Mei" });
+  });
+
+  it("linking the same account again leaves its answer as it was", async () => {
+    seed({ customer_id: BOUGHT, customer_email: "jorge@x.test", data: { name: "Ana", pillowFor: "other", sleeperId: ANA } });
+    expect((await post({ mode: "link", customerId: BOUGHT, marketingEmail: false })).status).toBe(200);
+    expect(result().data).toEqual({ name: "Ana", pillowFor: "other", sleeperId: ANA });
+  });
+
+  it("records what the Result held before, for an Unlink to put back", async () => {
+    seed({
+      customer_id: LEFT,
+      customer_email: "left@x.test",
+      customer_phone: "+6588887777",
+      data: { name: "Mei", pillowFor: "other", sleeperId: STRANGER, pillowForBy: "staff" },
+    });
+    await post({ mode: "link", customerId: BOUGHT, marketingEmail: false, pillowFor: { sleeperId: ANA } });
+    expect(h.audit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: "result.customer_link",
+        entityId: RID,
+        before: {
+          customer_id: LEFT,
+          customer_email: "left@x.test",
+          customer_phone: "+6588887777",
+          pillowFor: "other",
+          sleeperId: STRANGER,
+          pillowForBy: "staff",
+        },
+        after: expect.objectContaining({ customer_id: BOUGHT, pillowFor: "other", sleeperId: ANA, pillowForBy: "staff" }),
+      }),
+    );
+  });
+
   it("the account holder's own: pillowFor self, keeping every other answer", async () => {
     seed({ data: { name: "Jorge", gender: "male", sleeperId: "stale" } });
     expect((await post({ mode: "link", customerId: BOUGHT, marketingEmail: false, pillowFor: "self" })).status).toBe(200);
-    expect(result().data).toEqual({ name: "Jorge", gender: "male", pillowFor: "self" });
+    expect(result().data).toEqual({ name: "Jorge", gender: "male", pillowFor: "self", pillowForBy: "staff" });
   });
 
   it("a name already on the account: its id is written into the Result", async () => {
     seed({ data: { name: "Ana", gender: "female" } });
     const res = await post({ mode: "link", customerId: BOUGHT, marketingEmail: false, pillowFor: { sleeperId: ANA } });
     expect(res.status).toBe(200);
-    expect(result().data).toEqual({ name: "Ana", gender: "female", pillowFor: "other", sleeperId: ANA });
+    expect(result().data).toEqual({ name: "Ana", gender: "female", pillowFor: "other", sleeperId: ANA, pillowForBy: "staff" });
     expect(sleepersOf(BOUGHT)).toHaveLength(1);
   });
 
@@ -295,7 +339,7 @@ describe("POST /api/results/[id]/customer — whose pillow it is", () => {
     await post({ mode: "link", customerId: BOUGHT, marketingEmail: false, pillowFor: { newName: " Mei Ling " } });
     const added = sleepersOf(BOUGHT).find((x) => x.name === "Mei Ling");
     expect(added).toMatchObject({ customer_id: BOUGHT, created_by: "staff" });
-    expect(result().data).toMatchObject({ name: "Anna Ow", pillowFor: "other", sleeperId: added!.id });
+    expect(result().data).toMatchObject({ name: "Anna Ow", pillowFor: "other", sleeperId: added!.id, pillowForBy: "staff" });
 
     await post({ mode: "link", customerId: BOUGHT, marketingEmail: false, pillowFor: { newName: "MEI LING" } });
     expect(sleepersOf(BOUGHT).filter((x) => String(x.name).toLowerCase() === "mei ling")).toHaveLength(1);
@@ -334,5 +378,79 @@ describe("POST /api/results/[id]/customer — whose pillow it is", () => {
     expect(res.status).toBe(409);
     expect(sleepersOf(BOUGHT).map((x) => x.name)).toEqual(["Ana"]);
     expect(responses[0]!.customer_id).toBeNull();
+  });
+});
+
+describe("POST /api/results/[id]/customer — a Paired build is linked as one", () => {
+  const ANCHOR = "aaaaaaaa-aaaa-4aaa-8aaa-0000000000a1";
+  const COMPANION = "aaaaaaaa-aaaa-4aaa-8aaa-0000000000b2";
+  const member = (id: string, row: Record<string, unknown> = {}) => ({
+    id,
+    paired_build_id: ANCHOR,
+    status: "declined",
+    source: "online_purchase",
+    payment_intent_id: "pi_pair",
+    customer_id: null,
+    customer_email: "guest@x.test",
+    customer_phone: null,
+    data: { name: "Ada" },
+    updated_at: SAVED_AT,
+    ...row,
+  });
+  const rowOf = (id: string) => h.db.mp_config_responses!.find((r) => r.id === id)!;
+  const sleepersOf = (customerId: string) => (h.db.customer_sleepers ?? []).filter((x) => x.customer_id === customerId);
+
+  beforeEach(() => {
+    h.db.mp_config_responses = [
+      member(COMPANION, { product_type: "bolster", payment_intent_id: null, data: { heightCm: "158" } }),
+      member(ANCHOR),
+    ];
+  });
+
+  it("one request links both builds, the Mpillow first, with the same answer", async () => {
+    const res = await post({ mode: "link", customerId: BOUGHT, marketingEmail: false, pillowFor: { sleeperId: ANA } }, COMPANION);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ customerId: BOUGHT, email: "jorge@x.test", resultIds: [ANCHOR, COMPANION] });
+    for (const id of [ANCHOR, COMPANION]) {
+      expect(rowOf(id)).toMatchObject({ customer_id: BOUGHT, customer_email: "jorge@x.test" });
+      expect(rowOf(id).data).toMatchObject({ pillowFor: "other", sleeperId: ANA, pillowForBy: "staff" });
+    }
+    expect(h.audit.mock.calls.map(([a]) => a.entityId)).toEqual([ANCHOR, COMPANION]);
+  });
+
+  it("one build that may not be re-pointed refuses the whole pair, and nothing is written", async () => {
+    h.db.mp_config_responses = [
+      member(ANCHOR),
+      member(COMPANION, { status: "held", payment_intent_id: "pi_live", customer_email: "owner@x.test" }),
+    ];
+    const res = await post({ mode: "link", customerId: BOUGHT, marketingEmail: true, pillowFor: { newName: "Mei" } }, ANCHOR);
+    expect(res.status).toBe(409);
+    expect(rowOf(ANCHOR)).toMatchObject({ customer_id: null, customer_email: "guest@x.test", data: { name: "Ada" } });
+    expect(rowOf(COMPANION)).toMatchObject({ customer_id: null, customer_email: "owner@x.test" });
+    expect(sleepersOf(BOUGHT).map((x) => x.name)).toEqual(["Ana"]);
+    expect(customer("jorge@x.test")!.marketing_email).toBe("not_subscribed");
+    expect(h.audit).not.toHaveBeenCalled();
+  });
+
+  it("when the second build changed meanwhile, the first is put back as it was, and no new name is left", async () => {
+    const responses = h.db.mp_config_responses!;
+    let reads = 0;
+    Object.defineProperty(h.db, "mp_config_responses", {
+      configurable: true,
+      get: () => {
+        reads += 1;
+        if (reads === 4) responses.find((r) => r.id === COMPANION)!.updated_at = "2026-12-18T00:00:00.000Z";
+        return responses;
+      },
+      set: () => {},
+    });
+    const res = await post({ mode: "link", customerId: BOUGHT, marketingEmail: true, pillowFor: { newName: "Mei" } }, ANCHOR);
+    expect(res.status).toBe(409);
+    const anchor = responses.find((r) => r.id === ANCHOR)!;
+    expect(anchor).toMatchObject({ customer_id: null, customer_email: "guest@x.test", customer_phone: null, data: { name: "Ada" } });
+    expect(responses.find((r) => r.id === COMPANION)).toMatchObject({ customer_id: null, customer_email: "guest@x.test" });
+    expect(sleepersOf(BOUGHT).map((x) => x.name)).toEqual(["Ana"]);
+    expect(customer("jorge@x.test")!.marketing_email).toBe("not_subscribed");
+    expect(h.audit.mock.calls.map(([a]) => a.action)).toEqual(["customer_sleeper.create", "customer_sleeper.remove"]);
   });
 });

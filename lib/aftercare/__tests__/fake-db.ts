@@ -52,17 +52,22 @@ export function fakeAftercareDb(db: AftercareFakeDb, rpcs: Record<string, RpcHan
         limit: (n: number) => ((limit = n), q),
         update: (p: Row) => ((patch = p), q),
         delete: () => ((deleting = true), q),
-        upsert: (row: Row, opts: { onConflict: string; ignoreDuplicates?: boolean }) => {
+        upsert: (input: Row | Row[], opts: { onConflict: string; ignoreDuplicates?: boolean }) => {
           const keys = opts.onConflict.split(",").map((k) => k.trim());
           const list = (db[table] ??= []);
-          const clash = list.find((r) => keys.every((k) => r[k] === row[k]));
-          if (clash) {
-            if (!opts.ignoreDuplicates) Object.assign(clash, row);
-            upserted = opts.ignoreDuplicates ? [] : [clash];
-          } else {
-            const inserted = { id: ++seq, created_at: new Date(Date.now() + seq).toISOString(), ...row };
-            list.push(inserted);
-            upserted = [inserted];
+          upserted = [];
+          for (const row of Array.isArray(input) ? input : [input]) {
+            const clash = list.find((r) => keys.every((k) => r[k] === row[k]));
+            if (clash) {
+              if (!opts.ignoreDuplicates) {
+                Object.assign(clash, row);
+                upserted.push(clash);
+              }
+            } else {
+              const inserted = { id: ++seq, created_at: new Date(Date.now() + seq).toISOString(), ...row };
+              list.push(inserted);
+              upserted.push(inserted);
+            }
           }
           return q;
         },

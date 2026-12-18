@@ -24,10 +24,8 @@ import { findSleeperByName, SLEEPER_NAME_MAX } from "@/lib/customer-pillow/staff
 import { isMarketingEmailState, type MarketingEmailState } from "@/lib/marketing-consent/state";
 import { measuredForSomeoneElse } from "@/lib/results/result-customer";
 
-export type LinkTarget = { id: string; product: "Mpillow" | "Mbolster" };
-
 export type LinkedResult = {
-  id: string;
+  resultIds: string[];
   customerId: string;
   email: string;
   marketingEmail: MarketingEmailState | null;
@@ -68,9 +66,9 @@ async function loadNames(customerId: string): Promise<Names> {
   }
 }
 
-async function linkResult(target: LinkTarget, body: LinkBody, fallbackEmail: string): Promise<LinkedResult | Refused> {
+async function linkResult(resultId: string, body: LinkBody, fallbackEmail: string): Promise<LinkedResult | Refused> {
   try {
-    const res = await fetch(`/api/results/${encodeURIComponent(target.id)}/customer`, {
+    const res = await fetch(`/api/results/${encodeURIComponent(resultId)}/customer`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
@@ -83,7 +81,7 @@ async function linkResult(target: LinkTarget, body: LinkBody, fallbackEmail: str
       };
     }
     return {
-      id: target.id,
+      resultIds: Array.isArray(json.resultIds) ? json.resultIds.filter((id: unknown) => typeof id === "string") : [resultId],
       customerId: json.customerId,
       email: typeof json.email === "string" ? json.email : fallbackEmail,
       marketingEmail: isMarketingEmailState(json.marketingEmail) ? json.marketingEmail : null,
@@ -94,17 +92,19 @@ async function linkResult(target: LinkTarget, body: LinkBody, fallbackEmail: str
 }
 
 export function LinkCustomerDialog({
-  results,
+  resultId,
+  pair,
   resultName,
   canNamePillows,
   onClose,
   onLinked,
 }: {
-  results: readonly LinkTarget[];
+  resultId: string;
+  pair: boolean;
   resultName: string | null;
   canNamePillows: boolean;
   onClose: () => void;
-  onLinked: (linked: LinkedResult[]) => void;
+  onLinked: (linked: LinkedResult) => void;
 }) {
   const [picked, setPicked] = useState<OrderCustomer | null>(null);
   const [names, setNames] = useState<Names | null>(null);
@@ -143,7 +143,6 @@ export function LinkCustomerDialog({
   }
 
   const askPhone = !picked.phone;
-  const pair = results.length > 1;
   const loadingNames = canNamePillows && names === null;
   const holder = names?.holder ?? picked.name;
   const askPerson = Boolean(names && names.sleepers.length > 0);
@@ -181,28 +180,19 @@ export function LinkCustomerDialog({
       marketingEmail: marketing,
       pillowFor: pillowFor(),
     };
-    const linked: LinkedResult[] = [];
     try {
-      for (const target of results) {
-        const answer = await linkResult(target, body, picked.email);
-        if ("error" in answer) {
-          if (linked.length === 0) {
-            setErrors(
-              answer.field === "phone"
-                ? { phone: answer.error }
-                : answer.field === "pillowFor"
-                  ? { person: answer.error }
-                  : { form: answer.error },
-            );
-            return;
-          }
-          onLinked(linked);
-          toast.error(`The ${target.product} didn't link: ${answer.error} Try Link customer again.`);
-          return;
-        }
-        linked.push(answer);
+      const answer = await linkResult(resultId, body, picked.email);
+      if ("error" in answer) {
+        setErrors(
+          answer.field === "phone"
+            ? { phone: answer.error }
+            : answer.field === "pillowFor"
+              ? { person: answer.error }
+              : { form: answer.error },
+        );
+        return;
       }
-      onLinked(linked);
+      onLinked(answer);
       toast.success(`Linked to ${picked.name}.`);
     } finally {
       setBusy(false);
