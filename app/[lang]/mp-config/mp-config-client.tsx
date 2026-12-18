@@ -3503,7 +3503,7 @@ export function MpConfigClient({
             >
               <div
                 ref={previewPanelRef}
-                className={cn("flex-1 space-y-8 overflow-y-auto", configuratorPreviewPadClassName)}
+                className={cn("relative flex-1 space-y-8 overflow-y-auto", configuratorPreviewPadClassName)}
               >
                 {partner ? <CoBrandBanner partner={partner} /> : null}
                 <div className="space-y-1">

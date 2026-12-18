@@ -1465,7 +1465,7 @@ export function XrayPillow({
             </button>
           </div>
         </div>
-        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+        <div className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain">
         {panels.map(({ subSection, cell, cellPcs, stacked, layers }) => {
           const full = cellIsFull(subSection);
           return (

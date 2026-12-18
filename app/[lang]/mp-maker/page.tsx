@@ -226,7 +226,7 @@ function MakerContent() {
             <StepIndicator />
           </div>
 
-          <div className="flex-1 overflow-y-auto px-5 py-6">
+          <div className="relative flex-1 overflow-y-auto px-5 py-6">
             <Suspense>
               <ConfigLoader />
             </Suspense>

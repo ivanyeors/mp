@@ -7,6 +7,7 @@ import nextTs from "eslint-config-next/typescript";
 import { describe, it } from "vitest";
 import noComment from "./no-comment.mjs";
 import noEffect from "./no-effect.mjs";
+import positionedScroller from "./positioned-scroller.mjs";
 import telegramLink from "./telegram-link.mjs";
 
 RuleTester.describe = describe;
@@ -155,5 +156,32 @@ tester.run("mp/telegram-link", telegramLink, {
       errors: [raw(2)],
     },
     { code: tg + "const line = `🔗 ${row.maps_uri ?? googleReviewsUrl()}`;", errors: [raw(2)] },
+  ],
+});
+
+const unpositioned = (line: number) => ({ messageId: "static", line });
+
+tester.run("mp/positioned-scroller", positionedScroller, {
+  valid: [
+    '<div className="relative flex-1 overflow-y-auto" />;',
+    '<div className={cn("relative flex-1 space-y-8 overflow-y-auto", pad)} />;',
+    '<div className="relative z-10 flex flex-col lg:absolute lg:inset-0 lg:overflow-y-auto" />;',
+    '<div className="fixed inset-0 overflow-auto" />;',
+    '<div className={cn("flex-1", open ? "sticky top-0 overflow-y-scroll" : "hidden")} />;',
+    '<div className="overflow-hidden truncate" />;',
+    '<div className="text-overflow-auto-ish" />;',
+    '<DialogContent className="max-h-[85vh] overflow-y-auto" />;',
+    "<div className={panelClass} />;",
+  ],
+  invalid: [
+    {
+      code: '<div ref={previewPanelRef}\n  className={cn("flex-1 space-y-8 overflow-y-auto", configuratorPreviewPadClassName)} />;',
+      errors: [unpositioned(2)],
+    },
+    { code: '<div className="flex-1 overflow-y-auto px-5 py-6" />;', errors: [unpositioned(1)] },
+    { code: '<div className="w-full overflow-auto" />;', errors: [unpositioned(1)] },
+    { code: '<aside className="lg:overflow-y-auto" />;', errors: [unpositioned(1)] },
+    { code: "<div className={`max-h-64 overflow-x-auto ${gap}`} />;", errors: [unpositioned(1)] },
+    { code: '<div className={clsx("flex-1", "overflow-y-scroll")} />;', errors: [unpositioned(1)] },
   ],
 });
