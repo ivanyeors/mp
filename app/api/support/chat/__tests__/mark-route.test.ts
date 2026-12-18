@@ -51,6 +51,17 @@ const mark = (chat: string, message: string | number, token: string | null) =>
 const row = (id: number) => h.db.support_chat_messages.find((m) => m.id === id)!;
 
 describe("POST /api/support/chat/[id]/messages/[messageId]/mark", () => {
+  it.each([
+    ["merged by the Composer", null],
+    ["sent as the two answers", "composer_fallback"],
+  ])("a two-part reply %s is a model-written reply: it shows the button and can be marked", async (_, ai_note) => {
+    h.db.support_chat_messages.push({ ...ai(5, A, "claude-opus-5-5", "orders+product"), ai_note });
+    expect((await readMessages(A)).find((m) => String(m.id) === "5")).toMatchObject({ aiMark: "none" });
+    const res = await mark(A, 5, "token-a");
+    expect(await res.json()).toEqual({ messageId: "5", aiMark: "unhelpful", changed: true });
+    expect(row(5)).toMatchObject({ ai_customer_mark: "unhelpful" });
+  });
+
   it("marks a model-written AI reply unhelpful, stamping when", async () => {
     const res = await mark(A, 2, "token-a");
     expect(res.status).toBe(200);

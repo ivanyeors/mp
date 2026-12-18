@@ -5,7 +5,7 @@ import { supabaseAdmin } from "@/lib/supabase/server";
 import type { HandoffReason } from "./chat";
 import type { CheckerRuleId } from "./chat-checker";
 import { CHAT_HARNESS_DIR, type ChatExpert, type ChatHarness } from "./chat-experts";
-import { chatExpertFigures, type ChatExpertFigures } from "./chat-figures";
+import { chatExpertFigures, TWO_PART_FIGURE, type ChatExpertFigures } from "./chat-figures";
 import { FLAG_PRIORITY, fixedReplyExpert, type FixedLineId, type FlagId } from "./chat-fixed-replies";
 import type { ChatKnowledgeSectionId } from "./chat-knowledge";
 import type { LookupName } from "./chat-lookups";
@@ -39,9 +39,9 @@ export function canSee(expert: Pick<ChatExpert, "knowledge" | "lookups">): strin
   ];
 }
 
-export type ChatAgentId = "router" | "flags" | "shared" | string;
+export type ChatAgentId = "router" | "flags" | "shared" | "composer" | "themes" | string;
 
-const TOP_FILES: readonly string[] = ["router", "flags", "shared"];
+const TOP_FILES: readonly string[] = ["router", "flags", "shared", "composer", "themes"];
 
 export function chatAgentFile(id: ChatAgentId): string {
   return TOP_FILES.includes(id) ? `${id}.md` : `experts/${id}.md`;
@@ -71,6 +71,12 @@ export function routerFlagsRaised(figures: readonly ChatExpertFigures[]): number
 
 export function figuresFor(figures: readonly ChatExpertFigures[], name: string): ChatExpertFigures {
   return figures.find((f) => f.name === name) ?? { name, replies: 0, unhelpful: 0, wrong: 0, handoffs: {}, discards: {}, routerFlags: 0 };
+}
+
+export function twoPartFigures(figures: readonly ChatExpertFigures[]): { replies: number; fellBack: number; sharePercent: number | null } {
+  const f = figuresFor(figures, TWO_PART_FIGURE);
+  const fellBack = f.fellBack ?? 0;
+  return { replies: f.replies, fellBack, sharePercent: f.replies ? Math.round((100 * fellBack) / f.replies) : null };
 }
 
 export const totalOf = (counts: Partial<Record<HandoffReason | CheckerRuleId, number>>) => Object.values(counts).reduce<number>((n, c) => n + (c ?? 0), 0);

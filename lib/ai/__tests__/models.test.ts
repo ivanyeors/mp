@@ -4,7 +4,7 @@ import { AI_EFFORTS, AI_MODELS, DEFAULT_AI_MODEL_ID, aiModel, isAiModelId, token
 describe("the model list", () => {
   it("starts with Claude Opus 5.5 at US$4 / US$20 a million tokens, taking every effort", () => {
     expect(aiModel(DEFAULT_AI_MODEL_ID)).toEqual(
-      expect.objectContaining({ label: "Claude Opus 5.5", inputPerMillionUsd: 4, outputPerMillionUsd: 20, efforts: [...AI_EFFORTS] }),
+      expect.objectContaining({ label: "Claude Opus 5.5", inputPerMillionUsd: 4, outputPerMillionUsd: 20, cacheReadPerMillionUsd: 0.2, efforts: [...AI_EFFORTS] }),
     );
     expect(DEFAULT_AI_MODEL_ID).toBe(AI_MODELS[0].id);
   });
@@ -15,6 +15,8 @@ describe("the model list", () => {
       expect(m.label).not.toBe("");
       expect(m.inputPerMillionUsd).toBeGreaterThan(0);
       expect(m.outputPerMillionUsd).toBeGreaterThan(0);
+      expect(m.cacheReadPerMillionUsd).toBeGreaterThan(0);
+      expect(m.cacheReadPerMillionUsd).toBeLessThan(m.inputPerMillionUsd);
       expect(m.efforts.every((e) => (AI_EFFORTS as readonly string[]).includes(e))).toBe(true);
     }
   });

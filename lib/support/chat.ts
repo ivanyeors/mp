@@ -37,6 +37,10 @@ export const CUSTOMER_BACK_MS = 6 * 60 * 60_000;
 export const HANDOFF_SUMMARY_MAX_CHARS = 500;
 export const HEALTH_AND_ORDER_CHECK = "claims+order_check";
 export const EXPERT_FLAG_AND_ORDER_CHECK = "expert+order_check";
+export const OPEN_PART_DETAIL = "open: ";
+export const AFTER_DEADLINE = "+deadline";
+export const HANDOFF_DETAIL_MAX_CHARS = 200;
+export const DISCARDED_DETAIL = "discarded: ";
 
 export type SupportChatRow = {
   id: string;
@@ -502,6 +506,38 @@ export function cleanHandoffSummary(summary: string): string | null {
   return text || null;
 }
 
+export function openPartDetail(question: string, why: string | null): string {
+  const text = (cleanHandoffSummary(question) ?? "").replace(/\s+/g, " ");
+  return `${why ? `${why}; ` : ""}${OPEN_PART_DETAIL}${text}`.slice(0, HANDOFF_DETAIL_MAX_CHARS).trim();
+}
+
+export function openPartOf(detail: string | null): { why: string | null; question: string | null } {
+  const at = detail?.indexOf(OPEN_PART_DETAIL) ?? -1;
+  if (!detail || at < 0) return { why: detail, question: null };
+  return { why: at > 0 ? detail.slice(0, at).replace(/;\s*$/, "") : null, question: detail.slice(at + OPEN_PART_DETAIL.length) || null };
+}
+
+export function withoutDeadline(why: string | null): string | null {
+  return why?.endsWith(AFTER_DEADLINE) ? why.slice(0, -AFTER_DEADLINE.length) : why;
+}
+
+export function withDiscard(why: string, expert: string, rule: string): string {
+  return `${why}; ${DISCARDED_DETAIL}${expert}/${rule}`;
+}
+
+export function discardOf(why: string | null): { why: string | null; expert: string; rule: string } | null {
+  const at = why?.indexOf(`; ${DISCARDED_DETAIL}`) ?? -1;
+  if (!why || at < 0) return null;
+  const [expert, rule] = why.slice(at + 2 + DISCARDED_DETAIL.length).split("/");
+  return expert && rule ? { why: why.slice(0, at) || null, expert, rule } : null;
+}
+
+const ORDER_CHECK_TOO: readonly (string | null)[] = [HEALTH_AND_ORDER_CHECK, EXPERT_FLAG_AND_ORDER_CHECK];
+
+export function alsoOrderCheck(detail: string | null): boolean {
+  return ORDER_CHECK_TOO.includes(withoutDeadline(openPartOf(detail).why));
+}
+
 function noticeOwed(
   chat: Pick<SupportChatRow, "status" | "handed_off_at" | "handoff_reason" | "handoff_posted_at" | "team_replied_at">,
 ): boolean {
@@ -554,7 +590,8 @@ export async function postHandoffNotice(chatId: string, opts: { tries?: number }
       reason,
       summary: chat.handoff_summary,
       intent: chat.ai_intent ?? null,
-      alsoOrderCheck: chat.handoff_detail === HEALTH_AND_ORDER_CHECK || chat.handoff_detail === EXPERT_FLAG_AND_ORDER_CHECK,
+      alsoOrderCheck: alsoOrderCheck(chat.handoff_detail),
+      openPart: openPartOf(chat.handoff_detail).question,
     });
     let sent: number | null = null;
     for (let i = 0; i < (opts.tries ?? 1) && sent === null; i++) {

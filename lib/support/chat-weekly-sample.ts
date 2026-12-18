@@ -3,8 +3,10 @@ import { supabaseAdmin } from "@/lib/supabase/server";
 import { sendGroupMessage } from "@/lib/telegram/bot-api";
 import { MP_CONFIG_TELEGRAM_CHAT_ID } from "@/lib/telegram/notify";
 import { readChatHarness, type ChatHarness } from "./chat-experts";
-import { chatExpertFigureLines, figureName, readAll, summariseExpertFigures, type FigureHandoffRow } from "./chat-figures";
+import { previousMonths } from "./chat-agents";
+import { chatExpertFigureLines, figureName, readAll, singaporeMonth, summariseExpertFigures, type FigureHandoffRow } from "./chat-figures";
 import { chatRef } from "./chat-notices";
+import { TOP_TOPICS_SHOWN, TOPIC_MONTHS_TABLE, topicLabel, type TopicCount } from "./chat-topic-months";
 
 export const WEEKLY_SAMPLE_SIZE = 10;
 
@@ -29,6 +31,29 @@ export type SampleReference = { row: SampleReplyRow; why: "marked wrong" | "mark
 
 export function isSingaporeMonday(now: Date): boolean {
   return new Date(now.getTime() + SGT_MS).getUTCDay() === 1;
+}
+
+export function isFirstSingaporeMondayOfMonth(now: Date): boolean {
+  return isSingaporeMonday(now) && new Date(now.getTime() + SGT_MS).getUTCDate() <= 7;
+}
+
+export function lastMonthTopicsLine(topics: readonly TopicCount[]): string | null {
+  const top = [...topics]
+    .filter((t) => t.messages > 0)
+    .sort((a, b) => b.messages - a.messages || a.key.localeCompare(b.key))
+    .slice(0, TOP_TOPICS_SHOWN);
+  if (!top.length) return null;
+  return `Last month customers asked most about: ${top.map((t) => `${topicLabel(t.key)} (${t.messages.toLocaleString("en-SG")})`).join(", ")}. See the Agents page.`;
+}
+
+async function readLastMonthTopicsLine(admin: SupabaseClient, now: Date): Promise<string | null> {
+  const lastMonth = previousMonths(singaporeMonth(now), 2)[1];
+  const { data, error } = await admin.from(TOPIC_MONTHS_TABLE).select("key, messages, chats").eq("month", `${lastMonth}-01`).eq("kind", "topic");
+  if (error) {
+    console.error("[support/chat] reading last month's topic figures failed:", error.message);
+    return null;
+  }
+  return lastMonthTopicsLine((data ?? []) as TopicCount[]);
 }
 
 export function lastSingaporeWeek(now: Date): { from: string; to: string } {
@@ -69,6 +94,7 @@ export function renderWeeklySample(input: {
   references: SampleReference[];
   marked: { wrong: number; unhelpful: number };
   harness: ChatHarness;
+  topicsLine?: string | null;
 }): string {
   const lastDay = new Date(Date.parse(input.week.to) - 1);
   const marks = input.marked.wrong + input.marked.unhelpful;
@@ -77,6 +103,7 @@ export function renderWeeklySample(input: {
     `📋 Website chat AI, last week (${DAY_LABEL.format(new Date(input.week.from))} to ${DAY_LABEL.format(lastDay)})`,
     `${input.replies} AI ${input.replies === 1 ? "reply" : "replies"} · ${input.handoffs} ${input.handoffs === 1 ? "Handoff" : "Handoffs"}`,
     ...input.expertLines,
+    ...(input.topicsLine ? ["", input.topicsLine] : []),
     "",
     marks > listed
       ? `To read: ${marks} marked last week (${input.marked.wrong} wrong, ${input.marked.unhelpful} unhelpful), the first ${listed} listed, wrong first:`
@@ -85,7 +112,7 @@ export function renderWeeklySample(input: {
         : "Nothing to read: no model-written replies last week.",
     ...input.references.map(
       ({ row, why }, i) =>
-        `${i + 1}. #${chatRef(row.chat_id)} · ${row.ai_expert ? figureName(row.ai_expert, input.harness) : "AI"} · ${why} · ${
+        `${i + 1}. #${chatRef(row.chat_id)} · ${row.ai_expert ? row.ai_expert.split("+").map((id) => figureName(id, input.harness)).join(" + ") : "AI"} · ${why} · ${
           row.telegram_message_id ? telegramPostLink(row.telegram_message_id) : "not posted to Telegram"
         }`,
     ),
@@ -138,6 +165,7 @@ export async function postWeeklyAiSample(
   const unmarked = replies.filter((r) => !markedIds.has(String(r.id)) && !r.ai_customer_mark && !r.ai_staff_mark);
   const references = pickSampleReferences([...marked, ...unmarked], opts.random);
   const wrong = marked.filter((r) => r.ai_staff_mark === "wrong").length;
+  const topicsLine = isFirstSingaporeMondayOfMonth(now) ? await readLastMonthTopicsLine(admin, now) : null;
   const sent = await sendGroupMessage(
     renderWeeklySample({
       week,
@@ -147,6 +175,7 @@ export async function postWeeklyAiSample(
       references,
       marked: { wrong, unhelpful: marked.filter((r) => r.ai_staff_mark !== "wrong" && r.ai_customer_mark === "unhelpful").length },
       harness,
+      topicsLine,
     }),
   );
   if (!sent.ok) console.error("[support/chat] posting the weekly AI sample failed:", sent.error);

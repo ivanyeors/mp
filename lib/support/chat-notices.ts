@@ -88,7 +88,7 @@ export function handoffHeader(reason: HandoffReason): string {
 
 export function renderHandoffNotice(
   chat: ChatNoticeSubject,
-  handoff: { reason: HandoffReason; summary: string | null; intent?: string | null; alsoOrderCheck?: boolean },
+  handoff: { reason: HandoffReason; summary: string | null; intent?: string | null; alsoOrderCheck?: boolean; openPart?: string | null },
 ): string {
   return [
     `${handoffHeader(handoff.reason)} · #${chatRef(chat.id)}`,
@@ -96,6 +96,7 @@ export function renderHandoffNotice(
     `Why: ${HANDOFF_REASON_LABEL[handoff.reason]}`,
     ...(handoff.intent ? [`Asked about (written by the AI): ${handoff.intent}`] : []),
     ...(handoff.alsoOrderCheck && handoff.reason !== "order_check" ? [`Also: ${HANDOFF_REASON_LABEL.order_check}`] : []),
+    ...(handoff.openPart ? [`Still to answer (written by the AI): ${handoff.openPart}`] : []),
     ...(handoff.summary ? [`AI summary, unverified: ${handoff.summary}`] : []),
     "↩️ Reply to this message to answer them on the website.",
   ].join("\n");

@@ -4,7 +4,7 @@ import { ArrowUpRight, CircleAlert } from "lucide-react";
 import type { ChatAiSettings } from "@/lib/ai/chat-settings";
 import type { Locale } from "@/lib/i18n/locales";
 import { withLocale } from "@/lib/i18n/routing";
-import { canSee, discardsByRule, figuresFor, flagFigureName, routerFlagsRaised, totalOf } from "@/lib/support/chat-agents";
+import { canSee, discardsByRule, figuresFor, flagFigureName, routerFlagsRaised, totalOf, twoPartFigures } from "@/lib/support/chat-agents";
 import { CHECKER_RULES } from "@/lib/support/chat-checker";
 import type { ChatExpert, ChatHarness } from "@/lib/support/chat-experts";
 import type { ChatExpertFigures } from "@/lib/support/chat-figures";
@@ -12,8 +12,10 @@ import { FIXED_REPLIES, FLAG_PRIORITY } from "@/lib/support/chat-fixed-replies";
 import { GATE_RULES } from "@/lib/support/chat-gate";
 import { HANDOFF_REASON_LABEL } from "@/lib/support/chat-notices";
 import { ROUTER_MAX_MESSAGES } from "@/lib/support/chat-router";
+import type { TopicMonth } from "@/lib/support/chat-topic-months";
 import { cn } from "@/lib/utils";
 import { LABEL, PANEL, Pill, SectionHead } from "./bits";
+import { AskedAbout } from "./chat-topics";
 import { chatAgentPath, fmtMonth } from "./format";
 
 type Harness = Extract<ChatHarness, { ok: true }>;
@@ -124,6 +126,23 @@ function ExpertCard({ expert, figures, step, href }: { expert: ChatExpert; figur
   );
 }
 
+function ComposerFigures({ figures }: { figures: Figures }) {
+  if (!figures) return <p className="text-xs text-muted-foreground">This month&apos;s figures could not be read.</p>;
+  const two = twoPartFigures(figures);
+  return (
+    <dl className="grid grid-cols-2 gap-2 rounded-xl bg-muted/50 p-2 text-center">
+      <div>
+        <dt className="text-[11px] text-muted-foreground">Two-part replies</dt>
+        <dd className="text-lg font-semibold tabular-nums">{n(two.replies)}</dd>
+      </div>
+      <div title={`${plural(two.fellBack, "reply", "replies")} sent as the two answers`}>
+        <dt className="text-[11px] text-muted-foreground">Sent as the two answers</dt>
+        <dd className="text-lg font-semibold tabular-nums">{two.sharePercent === null ? "–" : `${two.sharePercent}%`}</dd>
+      </div>
+    </dl>
+  );
+}
+
 export function FixedReply({ reply, approved }: { reply: string; approved: boolean }) {
   return (
     <div className="space-y-1">
@@ -182,12 +201,14 @@ export function WebsiteChat({
   settings,
   month,
   locale,
+  topicMonths = [],
 }: {
   harness: ChatHarness;
   figures: Figures;
   settings: { values: ChatAiSettings; read: boolean };
   month: string;
   locale: Locale;
+  topicMonths?: TopicMonth[] | null;
 }) {
   const path = (id: string) => withLocale(chatAgentPath(id), locale);
   const gate = GATE_RULES.map((r) => ({ id: r.id, title: r.title, description: r.description(settings.values) }));
@@ -228,10 +249,11 @@ export function WebsiteChat({
         {harness.ok ? (
           <Step step="2 · Router" title="Works out what is asked" href={path("router")}>
             <p className="text-sm leading-5">
-              Reads the last {ROUTER_MAX_MESSAGES} messages of the chat, never a customer record. Sends the question to one Expert, raises a Flag, or asks the customer to say more.
+              Reads the last {ROUTER_MAX_MESSAGES} messages of the chat, never a customer record. Sends each question to an Expert, two at most, raises a Flag, or asks the customer to say more.
             </p>
             <List title="Chooses between" items={harness.experts.map((e) => e.name)} />
             {figures ? <p className="text-sm">Flags raised this month: {n(routerFlagsRaised(figures))}</p> : null}
+            <AskedAbout months={topicMonths} month={month} />
             <p className="text-xs text-muted-foreground">Model: {harness.router.model}</p>
           </Step>
         ) : null}
@@ -245,11 +267,18 @@ export function WebsiteChat({
         {harness.ok
           ? harness.experts.map((e) => <ExpertCard key={e.id} expert={e} figures={figures} step="3 · Expert" href={path(e.id)} />)
           : null}
-        <Step step="4 · Composer" title="Not built yet">
-          <p className="text-sm leading-5 text-muted-foreground">
-            It will merge two Experts&apos; answers into one reply. Until then, when a message asks two things, the first is answered and the team answers the second.
-          </p>
-        </Step>
+        {harness.ok ? (
+          <Step step="4 · Composer" title="Merges a two-part answer" href={path("composer")}>
+            <p className="text-sm leading-5">
+              When a message asks two things, two Experts answer at once and the Checker checks each answer. The Composer sees only those two checked answers and the customer&apos;s message, and writes one reply in the order asked.
+            </p>
+            <p className="text-sm leading-5 text-muted-foreground">
+              It may use only the two answers&apos; words and a few joining words, and drop no negation: any other word and the Checker sends the two answers as they are. If one part cannot be answered, the other is sent and the team answers the rest.
+            </p>
+            <ComposerFigures figures={figures} />
+            <p className="text-xs text-muted-foreground">Model: {harness.composer.model}</p>
+          </Step>
+        ) : null}
         <Step step="5 · Checker" title="Fixed rules, no AI" className={WIDE}>
           <p className="text-sm leading-5 text-muted-foreground">An answer that breaks a rule is discarded and the chat goes to the team.</p>
           <Rules rules={checker} />

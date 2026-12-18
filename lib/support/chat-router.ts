@@ -68,6 +68,8 @@ const routeShape = (expertIds: [string, ...string[]]) =>
 
 export type Route = z.infer<ReturnType<typeof routeShape>>;
 
+export type RoutePart = Route["parts"][number];
+
 export type RouterUsage = { input: number; output: number };
 
 export type RouteResult =
@@ -136,7 +138,7 @@ export async function routeMessage(
 export type RouteDecision =
   | { kind: "fixed"; flag: FlagId }
   | { kind: "clarify" }
-  | { kind: "answer"; expert: string; question: string; firstTwoOnly: boolean; secondPart: boolean }
+  | { kind: "answer"; parts: RoutePart[]; more: boolean; intent: string }
   | { kind: "failed"; detail: RouterFailure };
 
 export function decideRoute(route: Route): RouteDecision {
@@ -144,10 +146,8 @@ export function decideRoute(route: Route): RouteDecision {
   if (flag) return { kind: "fixed", flag };
   const experts = route.parts.map((p) => p.expert);
   if (experts.length > ROUTER_MAX_PARTS || new Set(experts).size !== experts.length) return { kind: "failed", detail: "router_parts" };
-  const [first] = route.parts;
-  if (route.unclear || !first) return { kind: "clarify" };
-  const two = route.parts.length === ROUTER_MAX_PARTS;
-  return { kind: "answer", expert: first.expert, question: first.question, firstTwoOnly: route.more && !two, secondPart: two };
+  if (route.unclear || route.parts.length === 0) return { kind: "clarify" };
+  return { kind: "answer", parts: route.parts, more: route.more, intent: route.intent };
 }
 
 async function recordUsageAndIntent(chatId: string, answers: number | string, usage: RouterUsage, intent: string | null): Promise<void> {

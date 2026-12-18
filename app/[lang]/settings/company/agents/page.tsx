@@ -13,6 +13,7 @@ import { DEFAULT_LOCALE, isSupportedLocale, type Locale } from "@/lib/i18n/local
 import { withLocale } from "@/lib/i18n/routing";
 import { readChatHarness } from "@/lib/support/chat-experts";
 import { chatExpertFigures, singaporeMonth } from "@/lib/support/chat-figures";
+import { readChatTopicMonths } from "@/lib/support/chat-topic-months";
 import { Activity } from "./activity";
 import { agentPath } from "./format";
 import { HarnessCopy, SetupNotice } from "./harness";
@@ -47,12 +48,16 @@ export default async function AgentsPage({
   if (!root) throw new Error("company/agents has no Agent 0");
 
   const chatMonth = singaporeMonth(new Date());
-  const [outputs, done, chatSettings, chatFigures] = await Promise.all([
+  const [outputs, done, chatSettings, chatFigures, chatTopics] = await Promise.all([
     loadOutputs(),
     loadDone(),
     readChatAiSettings(),
     chatExpertFigures(chatMonth).catch((err: unknown) => {
       console.error("[agents] chat figures read failed:", err instanceof Error ? err.message : err);
+      return null;
+    }),
+    readChatTopicMonths().catch((err: unknown) => {
+      console.error("[agents] chat topic figures read failed:", err instanceof Error ? err.message : err);
       return null;
     }),
   ]);
@@ -105,6 +110,7 @@ export default async function AgentsPage({
           settings={chatSettings.ok ? { values: chatSettings.settings, read: true } : { values: CHAT_AI_DEFAULTS, read: false }}
           month={chatMonth}
           locale={locale}
+          topicMonths={chatTopics}
         />
         <NeedsYou decisions={overview.decisions} alerts={overview.alerts} drafts={overview.drafts.filter((d) => !done.has(draftRef(d.agent, d.text)))} who={{ names, health: new Map(overview.agents.map((v) => [v.agent.id, v.health])) }} />
         {ok ? <Spend spend={spend} month={one(query.spend)} names={names} /> : null}

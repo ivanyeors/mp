@@ -40,6 +40,11 @@
 //  - Slice 08, an AI reply from the Customer's own order with a tracking link
 //    that opens the courier's page in a new tab:
 //    /support?chat=f5a17483-0000-4000-8000-0000000000b1#contact
+//  - Slice 16, a two-part question answered in one merged reply (orders and
+//    product): /support?chat=c38a6372-0000-4000-8000-0000000000b2#contact
+//  - Slice 16, a two-part question with one part answered and the other
+//    handed to the team; shoot with support-team-open:
+//    /support?chat=d49b7483-0000-4000-8000-0000000000b3#contact
 //  - Slice 15, "Not helpful" under each model-written AI reply (any AI chat,
 //    e.g. the two-replies chat above; --click "Not helpful" marks the first),
 //    and a chat whose first AI reply is already marked, with the follow-up
@@ -63,6 +68,8 @@ export const UNPOSTED_NOTICE_CHAT = "e4906372-0000-4000-8000-0000000000a9";
 export const HEALTH_FLAG_CHAT = "f5a17483-0000-4000-8000-0000000000aa";
 export const AI_ENDED_CHAT = "a6b28594-0000-4000-8000-0000000000ab";
 export const ORDER_LOOKUP_CHAT = "f5a17483-0000-4000-8000-0000000000b1";
+export const TWO_PART_CHAT = "c38a6372-0000-4000-8000-0000000000b2";
+export const TWO_PART_OPEN_CHAT = "d49b7483-0000-4000-8000-0000000000b3";
 export const MARKED_CHAT = "b7c396a5-0000-4000-8000-0000000000ac";
 
 const DAY_MS = 24 * 60 * 60_000;
@@ -198,6 +205,17 @@ export default function supportChat({ scenario, now }) {
         }),
         chat(AI_ENDED_CHAT, "Jamie", "Do you deliver on weekends?", 90, 80, "ai", { status: "ended", ended_at: ago(78) }),
         chat(ORDER_LOOKUP_CHAT, "Jamie", "Where is my order?", 3, 2, "ai", { email_proven_at: ago(3) }),
+        chat(TWO_PART_CHAT, "Jamie", "Where is my order, and which height suits a side sleeper?", 4, 3, "ai", { email_proven_at: ago(4) }),
+        chat(TWO_PART_OPEN_CHAT, "Jamie", "When will my order arrive, and can I get a discount on a second pillow?", 5, 4, "team", {
+          email_proven_at: ago(5),
+          handoff_reason: "needs_action",
+          handed_off_at: ago(4),
+          handoff_detail: "open: Can I get a discount on a second pillow?",
+          handoff_expert: "product",
+          handoff_summary: "Asks for a discount on a second pillow.",
+          handoff_telegram_message_id: 7004,
+          handoff_posted_at: ago(4),
+        }),
         chat(MARKED_CHAT, "Jamie", "Can I wash the pillow?", 10, 4, "ai"),
       ],
       support_chat_messages: [
@@ -264,6 +282,24 @@ export default function supportChat({ scenario, now }) {
             "Your order MP-20261201-0001 is **Shipped** with Ninja Van, sent on 3 December. [Track your parcel](https://track.example/MP-20261201-0001)",
             2,
           ),
+          ai_expert: "orders",
+        },
+        message(TWO_PART_CHAT, "customer", "Where is my order, and which height suits a side sleeper?", 4),
+        {
+          ...message(
+            TWO_PART_CHAT,
+            "ai",
+            "Your order MP-20261201-0001 is **Shipped** with Ninja Van and should arrive in 3 to 5 working days. [Track your parcel](https://track.example/MP-20261201-0001)\n\nFor a side sleeper, a **higher pillow** usually fits best, to fill the space between your shoulder and head. Mpillow Premium is set to your height at a [fitting](/appointments).",
+            3,
+          ),
+          ai_expert: "orders+product",
+          ai_input_tokens: 7300,
+          ai_output_tokens: 260,
+          ai_note: null,
+        },
+        message(TWO_PART_OPEN_CHAT, "customer", "When will my order arrive, and can I get a discount on a second pillow?", 5),
+        {
+          ...message(TWO_PART_OPEN_CHAT, "ai", "Your order is **Shipped** and should arrive in 3 to 5 working days.", 4),
           ai_expert: "orders",
         },
         message(MARKED_CHAT, "customer", "Can I wash the pillow?", 10),
