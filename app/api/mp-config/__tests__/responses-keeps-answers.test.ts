@@ -390,3 +390,50 @@ describe("a Staff-linked Draft, resumed from its Continue link and saved by the 
     expect(written(1).data).not.toHaveProperty("pillowFor");
   });
 });
+
+describe("POST /api/mp-config/responses: a save that moves the email lets go of the old account", () => {
+  const CUSTOMER_A = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
+  const send = (body: Record<string, unknown>) =>
+    POST(
+      new Request("https://x.test/api/mp-config/responses", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: ID, ...body }),
+      }),
+    );
+  const written = () => h.upsert.mock.calls[0]![0] as { customer_id?: string | null; customer_email?: string };
+  const contact = { persistContact: true, phone: "+65 9123 4567", discoverySource: "instagram" };
+  const linkedToA = (data: Record<string, unknown> = { name: "Mum", ...STAFF_ANSWER }) =>
+    h.maybeSingle.mockResolvedValue({
+      data: { status: null, customer_id: CUSTOMER_A, customer_email: "a@x.test", data },
+      error: null,
+    });
+
+  it.each([
+    ["Save without purchasing", { ...contact, email: "g@x.test" }],
+    ["first email", { draftEmail: "g@x.test", configurator: "full" }],
+  ])("a %s to another email releases Staff's link to the account", async (_what, body) => {
+    linkedToA();
+    expect((await send({ data: { name: "Mum" }, ...body })).status).toBe(200);
+    expect(written()).toMatchObject({ customer_email: "g@x.test", customer_id: null });
+  });
+
+  it("releases the account on a Draft without Staff's answer too", async () => {
+    linkedToA({ name: "Mum" });
+    expect((await send({ data: { name: "Mum" }, ...contact, email: "g@x.test" })).status).toBe(200);
+    expect(written()).toMatchObject({ customer_email: "g@x.test", customer_id: null });
+  });
+
+  it("keeps the account on a save to the same email in another case", async () => {
+    linkedToA();
+    expect((await send({ data: { name: "Mum" }, ...contact, email: "A@X.test" })).status).toBe(200);
+    expect(written()).not.toHaveProperty("customer_id");
+  });
+
+  it("keeps the account on an autosave that does not touch the email", async () => {
+    linkedToA();
+    expect((await send({ data: { name: "Mum", shoulderLength: "41" }, autosave: true })).status).toBe(200);
+    expect(written()).not.toHaveProperty("customer_id");
+    expect(written()).not.toHaveProperty("customer_email");
+  });
+});
