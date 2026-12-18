@@ -43,9 +43,9 @@ describe("chatExpertFigures", () => {
   it("counts two product replies, one orders order_check Handoff, one fixed:health reply and one price discard, each once under its name", async () => {
     const figures = await read(seeded());
     expect(figures).toEqual([
-      { name: "fixed:health", replies: 1, handoffs: {}, discards: {} },
-      { name: "orders", replies: 0, handoffs: { order_check: 1 }, discards: {} },
-      { name: "product", replies: 2, handoffs: { failed: 1 }, discards: { price: 1 } },
+      { name: "fixed:health", replies: 1, handoffs: {}, discards: {}, routerFlags: 0 },
+      { name: "orders", replies: 0, handoffs: { order_check: 1 }, discards: {}, routerFlags: 0 },
+      { name: "product", replies: 2, handoffs: { failed: 1 }, discards: { price: 1 }, routerFlags: 0 },
     ]);
   });
 
@@ -78,8 +78,8 @@ describe("chatExpertFigures", () => {
     const harness = parseChatHarness(CHAT_HARNESS_DIR);
     const lines = chatExpertFigureLines(
       [
-        { name: "fixed:order_check", replies: 1, handoffs: {}, discards: {} },
-        { name: "fixed:clarify", replies: 2, handoffs: {}, discards: {} },
+        { name: "fixed:order_check", replies: 1, handoffs: {}, discards: {}, routerFlags: 0 },
+        { name: "fixed:clarify", replies: 2, handoffs: {}, discards: {}, routerFlags: 0 },
       ],
       harness,
     );
