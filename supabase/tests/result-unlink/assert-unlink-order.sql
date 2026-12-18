@@ -15,6 +15,8 @@
 --   UNPAID    awaiting payment, 500 points applied
 --   ELSEWHERE already on Guest's account
 --   SHORT     Rose's: earned 300, she has 40 left
+--   KEPT      Jorge's own, earned 100: stays his, and keeps his Milestone
+--             progress above zero so a wrong take-back shows
 
 \set ON_ERROR_STOP 1
 set client_min_messages = error;
@@ -48,7 +50,9 @@ insert into orders (id, order_number, customer_id, email, phone, status, currenc
   ('0a1b0000-1000-4000-8000-000000000005', 'UL-ELSEWHERE', '0a1b0000-0000-4000-8000-000000000002', 'guest@assertunlink.test',
    null, 'confirmed', 'SGD', 300, 0, 0, 300, '{}', now() - interval '3 days', null, 'stripe'),
   ('0a1b0000-1000-4000-8000-000000000006', 'UL-SHORT', '0a1b0000-0000-4000-8000-000000000003', 'rose@assertunlink.test',
-   null, 'delivered', 'SGD', 300, 0, 0, 300, '{}', now() - interval '40 days', now() - interval '31 days', 'stripe');
+   null, 'delivered', 'SGD', 300, 0, 0, 300, '{}', now() - interval '40 days', now() - interval '31 days', 'stripe'),
+  ('0a1b0000-1000-4000-8000-000000000007', 'UL-KEPT', '0a1b0000-0000-4000-8000-000000000001', 'jorge@assertunlink.test',
+   null, 'delivered', 'SGD', 100, 0, 0, 100, '{}', now() - interval '40 days', now() - interval '31 days', 'stripe');
 
 insert into order_items (id, order_id, sku, product_title, quantity, unit_price, total_price, kind, customization_snapshot) values
   ('0a1b0000-2000-4000-8000-000000000001', '0a1b0000-1000-4000-8000-000000000001', 'RESULT-M-premium', 'Custom Mpillow', 1, 260, 260, 'goods',
@@ -90,7 +94,7 @@ $$;
 do $$
 declare v_named uuid;
 begin
-  assert release_earned_points(now()) = 2, 'fixture: RELEASED and SHORT are released';
+  assert release_earned_points(now()) = 3, 'fixture: RELEASED, SHORT and KEPT are released';
   update orders set amount_refunded = 50 where order_number = 'UL-RELEASED';
   assert clawback_points_for_refund('0a1b0000-1000-4000-8000-000000000001', 're_assert_1', 50) = 50, 'fixture: a refund took 50 back';
   insert into points_ledger (customer_id, kind, points, order_id)
@@ -111,9 +115,11 @@ declare
   v_before integer := pg_temp.available('0a1b0000-0000-4000-8000-000000000001');
   v_pending integer := pg_temp.pending('0a1b0000-0000-4000-8000-000000000001');
   v_guest_pending integer := pg_temp.pending('0a1b0000-0000-4000-8000-000000000002');
+  v_progress integer := (select earned from points_milestone_progress where customer_id = '0a1b0000-0000-4000-8000-000000000001');
   v_out jsonb;
 begin
-  assert v_before = 1000 + 300 - 50 - 100 + 10 - 500, 'fixture: Jorge holds 660';
+  assert v_before = 1000 + 300 - 50 - 100 + 10 - 500 + 100, 'fixture: Jorge holds 760';
+  assert v_progress = 300 - 50 + 100, 'fixture: Jorge''s Milestone progress is 350';
   v_out := pg_temp.unlink('UL-RELEASED', '0a1b0000-0000-4000-8000-000000000001', array['0a1b0000-3000-4000-8000-000000000001']);
   assert v_out->>'status' = 'moved', 'RELEASED: moved, got ' || v_out::text;
   assert (v_out->>'points_taken')::int = 250 + 10, 'RELEASED: the earn less the refund, and the named unit: ' || v_out::text;
@@ -122,6 +128,8 @@ begin
   assert pg_temp.available('0a1b0000-0000-4000-8000-000000000001') = v_before - 260,
     'RELEASED: the balance drops by exactly what the Order earned';
   assert pg_temp.pending('0a1b0000-0000-4000-8000-000000000001') = v_pending, 'RELEASED: Pending points untouched';
+  assert (select earned from points_milestone_progress where customer_id = '0a1b0000-0000-4000-8000-000000000001') = v_progress - 250,
+    'RELEASED: Milestone progress drops by the earn less the refund; a named pillow never moved it, nor does its take-back';
   assert (select count(*) from points_ledger where order_id = '0a1b0000-1000-4000-8000-000000000001' and kind = 'clawback'
            and refund_id like 'unlink:%') = 2, 'RELEASED: two clawback entries, keyed unlink:';
   assert (select count(*) from points_ledger where order_id = '0a1b0000-1000-4000-8000-000000000001' and kind = 'spend') = 1

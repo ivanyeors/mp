@@ -32,6 +32,11 @@
 -- Points are never transferred. Returns a jsonb with `status` ('moved' or why
 -- not), the points taken and owed, and one row per entry taken back.
 --
+-- points_milestone_progress counts every `earn` less every `clawback`, but a
+-- `pillow_named` entry never moved it (20261215120000), so neither does its
+-- take-back: the view now skips a clawback keyed 'unlink:<a pillow_named
+-- entry>'. Its columns are unchanged.
+--
 -- Server-only: nothing granted to anon or authenticated. Idempotent.
 
 create or replace function public.unlink_result_order(
@@ -179,3 +184,15 @@ $$;
 
 revoke execute on function public.unlink_result_order(uuid, uuid, uuid, text, text, uuid[], text) from public, anon, authenticated;
 grant execute on function public.unlink_result_order(uuid, uuid, uuid, text, text, uuid[], text) to service_role;
+
+create or replace view public.points_milestone_progress with (security_invoker = true) as
+select
+  l.customer_id,
+  greatest(coalesce(sum(l.points) filter (where l.kind = 'earn' or (l.kind = 'clawback' and named.id is null)), 0), 0)::integer as earned,
+  (count(*) filter (where l.kind = 'milestone_bonus'))::integer as granted
+from points_ledger l
+left join points_ledger named
+  on l.kind = 'clawback' and named.kind = 'pillow_named' and l.refund_id = 'unlink:' || named.id::text
+group by l.customer_id;
+
+revoke all on public.points_milestone_progress from anon, authenticated;

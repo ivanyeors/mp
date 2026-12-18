@@ -110,9 +110,11 @@ begin
   assert not has_function_privilege('authenticated', f, 'execute'), 'authenticated executes the Save';
   assert has_function_privilege('service_role', f, 'execute'), 'service_role cannot execute the Save';
 
-  -- Nothing else grants this kind: one function in the database names it.
+  -- Nothing else grants this kind: one function in the database writes it
+  -- (unlink_result_order reads it, to take it back).
   assert (select array_agg(p.proname::text) from pg_proc p
-           where p.pronamespace = 'public'::regnamespace and p.prosrc like '%''pillow_named''%')
+           where p.pronamespace = 'public'::regnamespace
+             and p.prosrc ~* 'insert\s+into\s+(public\.)?points_ledger[^;]*''pillow_named''')
          = array['grant_pillow_named_points'], 'another function writes pillow_named';
 
   -- The amount: default 10, missing or malformed reads 10, a saved one is read.
