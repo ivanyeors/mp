@@ -47,7 +47,7 @@ function mount(canCreateOrder = true) {
     const host = document.createElement("div");
     document.body.append(host);
     root = createRoot(host);
-    act(() => root!.render(<SettingsOrdersPage initialData={initialData} canCreateOrder={canCreateOrder} />));
+    act(() => root!.render(<SettingsOrdersPage initialData={initialData} canSeeCost canCreateOrder={canCreateOrder} />));
 }
 
 const keepOrder = () =>
