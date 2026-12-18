@@ -449,7 +449,7 @@ export async function addCustomerMessage(chat: SupportChatRow, text: string, now
 export async function handOffChat(
   chatId: string,
   reason: HandoffReason,
-  opts: { detail?: string | null; now?: Date; ifPending?: number | string; summary?: string | null } = {},
+  opts: { detail?: string | null; now?: Date; ifPending?: number | string; summary?: string | null; expert?: string | null } = {},
 ): Promise<boolean> {
   const now = opts.now ?? new Date();
   let update = supabaseAdmin()
@@ -460,6 +460,7 @@ export async function handOffChat(
       handed_off_at: now.toISOString(),
       handoff_detail: opts.detail ?? null,
       handoff_summary: opts.summary ? cleanHandoffSummary(opts.summary) : null,
+      handoff_expert: opts.expert ?? null,
       ai_pending_message_id: null,
       ai_pending_at: null,
     })

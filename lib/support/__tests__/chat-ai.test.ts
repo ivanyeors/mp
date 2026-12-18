@@ -235,7 +235,7 @@ describe("a reply", () => {
     ]);
     await expect(run).resolves.toMatchObject({ kind: "replied" });
     expect(aiRows(c.id)).toEqual([
-      expect.objectContaining({ ai_expert: "general", ai_model: "claude-opus-5-5", ai_input_tokens: 1200, ai_output_tokens: 60 }),
+      expect.objectContaining({ ai_expert: "product", ai_model: "claude-opus-5-5", ai_input_tokens: 1200, ai_output_tokens: 60 }),
     ]);
     expect(row(c.id)).toMatchObject({ handler: "ai", ai_pending_message_id: null, ai_pending_at: null, handoff_reason: null });
     const [text, replyTo] = h.replyInGroup.mock.calls[0];
@@ -358,7 +358,10 @@ describe("the request", () => {
 
     const a = first.fake.calls[1];
     const b = second.fake.calls[1];
-    expect(a.messages.at(-1)).toEqual({ role: "system", content: "Now: Thursday, 17 December 2026 at 14:05, Singapore time. Team: open." });
+    expect(a.messages.at(-1)).toEqual({
+      role: "system",
+      content: "Now: Thursday, 17 December 2026 at 14:05, Singapore time. Team: open.\nAnswer this: Which size fits me?",
+    });
     expect(b.messages.at(-1)?.content).toContain("14:06");
     expect(JSON.stringify(a.system)).toBe(JSON.stringify(b.system));
     expect(JSON.stringify(a.system)).not.toMatch(/14:0|December|Thursday/);
@@ -369,7 +372,7 @@ describe("the request", () => {
     const { c, messageId } = await aiChat();
     const { fake, run } = reply(c.id, messageId, [{ text: "Yes." }]);
     await run;
-    expect(fake.calls[1].messages.at(-1)?.content).toMatch(/Team: closed, back tomorrow at 10am\.$/);
+    expect(fake.calls[1].messages.at(-1)?.content).toMatch(/Team: closed, back tomorrow at 10am\.\n/);
   });
 
   it("carries the Chat knowledge in one cached system block, offers only the strict hand_off tool and reads no personal table", async () => {

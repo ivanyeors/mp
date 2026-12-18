@@ -5,6 +5,7 @@ import { fakeSupabaseAdmin, type FakeDb } from "@/lib/supabase/__tests__/fake-ad
 vi.mock("@/lib/supabase/server", () => ({ supabaseAdmin: () => fakeSupabaseAdmin({}) }));
 
 const {
+  LOOKUP_NAMES,
   LOOKUP_PROOF_MAX_AGE_MS,
   LOOKUP_TOOLS,
   NEEDS_TEAM_STATUS,
@@ -293,7 +294,7 @@ describe("the tools", () => {
     const reads: string[] = [];
     const base = fakeSupabaseAdmin(db);
     const spy = { from: (t: string) => (reads.push(t), base.from(t)) } as unknown as SupabaseClient;
-    const lookups = await chatLookups({ customer_id: A, email_proven_at: T0.toISOString() }, { now: T0, db: spy });
+    const lookups = await chatLookups({ customer_id: A, email_proven_at: T0.toISOString() }, { now: T0, names: LOOKUP_NAMES, db: spy });
     reads.length = 0;
     for (const input of [{ customer_id: B }, { order_number: "MP-20261201-0002" }, { email: "bob@example.com" }, null, "B", []]) {
       const r = await lookups.run({ id: "t1", name: "my_orders", input });
@@ -310,15 +311,15 @@ describe("the tools", () => {
 
   it("offer nothing without recent proof, and my_points only while points are live", async () => {
     const db = seeded();
-    const none = await chatLookups({ customer_id: A, email_proven_at: null }, { now: T0, db: asDb(db) });
+    const none = await chatLookups({ customer_id: A, email_proven_at: null }, { now: T0, names: LOOKUP_NAMES, db: asDb(db) });
     expect(none.tools).toEqual([]);
-    const off = await chatLookups({ customer_id: A, email_proven_at: T0.toISOString() }, { now: T0, db: asDb(db) });
+    const off = await chatLookups({ customer_id: A, email_proven_at: T0.toISOString() }, { now: T0, names: LOOKUP_NAMES, db: asDb(db) });
     expect(off.offered).toEqual(["my_orders", "my_appointments", "my_returns"]);
     db.site_settings = [
       { key: "points_enabled", value: "true" },
       { key: "points_launch_at", value: "2026-01-01T00:00:00Z" },
     ];
-    const live = await chatLookups({ customer_id: A, email_proven_at: T0.toISOString() }, { now: T0, db: asDb(db) });
+    const live = await chatLookups({ customer_id: A, email_proven_at: T0.toISOString() }, { now: T0, names: LOOKUP_NAMES, db: asDb(db) });
     expect(live.offered).toEqual(["my_orders", "my_appointments", "my_returns", "my_points"]);
   });
 });
@@ -430,7 +431,7 @@ describe("round 4: when the no_orders rule runs", () => {
 
   it("counts a my_orders call that ran as called, and one refused for its input as not", async () => {
     const db = seeded();
-    const lookups = await chatLookups({ customer_id: A, email_proven_at: T0.toISOString() }, { now: T0, db: asDb(db) });
+    const lookups = await chatLookups({ customer_id: A, email_proven_at: T0.toISOString() }, { now: T0, names: LOOKUP_NAMES, db: asDb(db) });
     await lookups.run({ id: "t1", name: "my_orders", input: { customer_id: B } });
     expect(noOrdersRuleApplies(lookups)).toBe(true);
     await lookups.run({ id: "t2", name: "my_orders", input: {} });

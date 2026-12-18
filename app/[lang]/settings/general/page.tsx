@@ -6,6 +6,8 @@ import { readAiWritingSettings, readChatAiSettings } from "@/lib/ai/settings";
 import { readAiUsageThisMonth } from "@/lib/ai/usage";
 import { supabaseAdmin } from "@/lib/supabase/server";
 import { chatAiUsageLines, readChatAiUsageThisMonth } from "@/lib/support/chat-ai-usage";
+import { readChatHarness } from "@/lib/support/chat-experts";
+import { chatExpertFigureLines, chatExpertFigures, singaporeMonth } from "@/lib/support/chat-figures";
 import GeneralSettingsPage from "./general-client";
 
 export const runtime = "nodejs";
@@ -33,8 +35,8 @@ export default async function GeneralSettingsRoute({
       }),
     readChatAiSettings(),
     Promise.resolve()
-      .then(() => readChatAiUsageThisMonth(supabaseAdmin()))
-      .then(chatAiUsageLines)
+      .then(() => Promise.all([readChatAiUsageThisMonth(supabaseAdmin()), chatExpertFigures(singaporeMonth(new Date()))]))
+      .then(([usage, figures]) => [...chatAiUsageLines(usage), ...chatExpertFigureLines(figures, readChatHarness())])
       .catch((err: unknown) => {
         console.error("[chat-ai] usage read failed:", err instanceof Error ? err.message : err);
         return null;

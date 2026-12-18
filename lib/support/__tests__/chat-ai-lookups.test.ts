@@ -177,8 +177,8 @@ async function start(opts: { email?: string; body?: string; provenHoursAgo?: num
   return { id: c.id, messageId: h.db.support_chat_messages.at(-1)!.id as string };
 }
 
-function run(c: { id: string; messageId: string }, answers: FakeAnswer[], extra: { deadlineMs?: number } = {}) {
-  const all = fakeClaude(routed(answers));
+function run(c: { id: string; messageId: string }, answers: FakeAnswer[], extra: { deadlineMs?: number; expert?: string } = {}) {
+  const all = fakeClaude(routed(answers, { parts: [{ expert: extra.expert ?? "orders", question: "Where is my order?" }] }));
   const fake = { ...all, get calls() { return all.calls.filter((p) => !isRouterRequest(p)); } };
   return { fake, outcome: replyToCustomer(c.id, c.messageId, { client: fake.client, now: () => T0, ...extra }) };
 }
@@ -221,7 +221,7 @@ describe("which tools a request carries", () => {
   });
 
   it.each([
-    ["a code 23 hours ago", 23, ["hand_off", "my_orders", "my_appointments", "my_returns"]],
+    ["a code 23 hours ago", 23, ["hand_off", "my_orders"]],
     ["a code 25 hours ago", 25, ["hand_off"]],
     ["an older chat's token", null, ["hand_off"]],
   ])("a chat started with %s", async (_, hoursAgo, tools) => {
@@ -234,7 +234,7 @@ describe("which tools a request carries", () => {
   it("my_points is offered only while points are live", async () => {
     h.db.site_settings.push({ key: "points_enabled", value: "true" }, { key: "points_launch_at", value: "2026-01-01T00:00:00Z" });
     const c = await start();
-    const { fake, outcome } = run(c, [{ text: "You have **120 points**." }]);
+    const { fake, outcome } = run(c, [{ text: "You have **120 points**." }], { expert: "account" });
     await outcome;
     expect(toolNames(fake.calls[0])).toContain("my_points");
   });
@@ -287,7 +287,7 @@ describe("the tool loop", () => {
   it("returns every tool result of a turn in one user message", async () => {
     const c = await start();
     const { fake, outcome } = run(c, [
-      { text: "", toolUses: [{ name: "my_orders", input: {} }, { name: "my_returns", input: {} }] },
+      { text: "", toolUses: [{ name: "my_orders", input: {} }, { name: "my_orders", input: {} }] },
       { text: "Your order is **Shipped**." },
     ]);
     await outcome;
@@ -357,7 +357,7 @@ describe("no orders is never said", () => {
       { text: "", toolUses: [{ name: "my_orders", input: {} }] },
       { text: "You have no orders with us" },
     ]);
-    await expect(outcome).resolves.toMatchObject({ kind: "handed_off", reason: "order_check", detail: "no_orders" });
+    await expect(outcome).resolves.toMatchObject({ kind: "handed_off", reason: "order_check", detail: "orders_empty" });
     const rows = aiRows(c.id);
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({ body: FIXED_REPLIES.order_check, ai_model: null, ai_expert: "fixed:order_check" });
@@ -387,7 +387,7 @@ const disputeA = () => (h.db.orders[0] = order("oa1", A, A_ORDER, "disputed"));
 
 describe("F1: a loop that fails after an order result still decides the order check", () => {
   it.each([
-    ["the call ceiling", [MY_ORDERS, { text: "", toolUses: [{ name: "my_returns", input: {} }] }, MY_ORDERS], "tool_rounds", undefined],
+    ["the call ceiling", [MY_ORDERS, MY_ORDERS, MY_ORDERS], "tool_rounds", undefined],
     ["a model error on call 2", [MY_ORDERS, { text: "", error: new Error("overloaded") }], "model_error", undefined],
     ["the deadline on call 2", [MY_ORDERS, { text: "", hang: true }], "deadline", 50],
   ] as [string, FakeAnswer[], string, number | undefined][])("a disputed order then %s hands off order_check", async (_, answers, detail, deadlineMs) => {
@@ -402,7 +402,7 @@ describe("F1: a loop that fails after an order result still decides the order ch
     h.db.orders = h.db.orders.filter((o) => o.customer_id !== A);
     const c = await start();
     const { outcome } = run(c, [MY_ORDERS, { text: "", error: new Error("overloaded") }]);
-    await expect(outcome).resolves.toMatchObject({ kind: "handed_off", reason: "order_check", detail: "no_orders" });
+    await expect(outcome).resolves.toMatchObject({ kind: "handed_off", reason: "order_check", detail: "orders_empty" });
     expect(aiRows(c.id).map((m) => m.body)).toEqual([FIXED_REPLIES.order_check]);
   });
 });
@@ -481,7 +481,7 @@ describe("F4: a Return about money is for the team", () => {
       { id: "r1r1r1r1-0000-4000-8000-000000000001", order_id: "oa1", customer_id: A, resolution: "refund", status: "refunded", created_at: "2026-12-05T03:00:00Z", updated_at: "2026-12-06T03:00:00Z" },
     ];
     const c = await start({ body: "What's happening with my return?" });
-    const { fake, outcome } = run(c, [{ text: "", toolUses: [{ name: "my_returns", input: {} }] }, { text: "The team is checking it." }]);
+    const { fake, outcome } = run(c, [{ text: "", toolUses: [{ name: "my_returns", input: {} }] }, { text: "The team is checking it." }], { expert: "returns" });
     await expect(outcome).resolves.toMatchObject({ kind: "handed_off", reason: "order_check" });
     expect(String(toolResultsSent(fake.calls[1])[0].content)).not.toMatch(/refund/i);
   });
@@ -542,9 +542,11 @@ describe("the Router and the lookups together (slices 08 and 12 merged)", () => 
   it("a Router answer then an empty my_orders ends in the order Fixed reply, and the message keeps the Router's topics", async () => {
     h.db.orders = h.db.orders.filter((o) => o.customer_id !== A);
     const c = await start();
-    const fake = fakeClaude(routed([MY_ORDERS, { text: "You have no orders with us" }], { topics: ["order_status"] }));
+    const fake = fakeClaude(
+      routed([MY_ORDERS, { text: "You have no orders with us" }], { topics: ["order_status"], parts: [{ expert: "orders", question: "Where is my order?" }] }),
+    );
     const outcome = await replyToCustomer(c.id, c.messageId, { client: fake.client, now: () => T0 });
-    expect(outcome).toMatchObject({ kind: "handed_off", reason: "order_check", detail: "no_orders" });
+    expect(outcome).toMatchObject({ kind: "handed_off", reason: "order_check", detail: "orders_empty" });
     expect(fake.calls.filter((p) => !isRouterRequest(p))).toHaveLength(2);
     expect(aiRows(c.id).map((m) => [m.body, m.ai_expert])).toEqual([[FIXED_REPLIES.order_check, "fixed:order_check"]]);
     expect(customerMessage(c)).toMatchObject({ topics: ["order_status"], generic_question: null });

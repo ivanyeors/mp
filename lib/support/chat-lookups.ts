@@ -293,14 +293,21 @@ export const noOrdersRuleApplies = (lookups: { offered: readonly string[]; trace
 
 export async function chatLookups(
   chat: Pick<SupportChatRow, "customer_id" | "email_proven_at">,
-  opts: { now: Date; customerText?: string; db?: SupabaseClient; bookings?: BookingsReader; bookingsTimeoutMs?: number },
+  opts: {
+    now: Date;
+    names: readonly LookupName[];
+    customerText?: string;
+    db?: SupabaseClient;
+    bookings?: BookingsReader;
+    bookingsTimeoutMs?: number;
+  },
 ): Promise<ChatLookups> {
   const trace = emptyTrace();
-  if (!lookupsAllowed(chat, opts.now)) {
+  if (opts.names.length === 0 || !lookupsAllowed(chat, opts.now)) {
     return {
       offered: [],
       tools: [],
-      prompt: lookupPrompt([]),
+      prompt: opts.names.length === 0 ? "" : lookupPrompt([]),
       run: async (c) => refused(c.id, "No lookup is offered in this chat."),
       trace,
       namedOrders: async () => null,
@@ -309,10 +316,12 @@ export async function chatLookups(
   const customerId = chat.customer_id;
   const named = orderNumbersIn(opts.customerText ?? "");
   const db = opts.db ?? supabaseAdmin();
-  const points = await readPointsSettings(db)
-    .then((s) => pointsLive(s, opts.now))
-    .catch(() => false);
-  const offered = LOOKUP_NAMES.filter((n) => n !== "my_points" || points);
+  const points =
+    opts.names.includes("my_points") &&
+    (await readPointsSettings(db)
+      .then((s) => pointsLive(s, opts.now))
+      .catch(() => false));
+  const offered = LOOKUP_NAMES.filter((n) => opts.names.includes(n) && (n !== "my_points" || points));
   const readers: Record<LookupName, () => Promise<MyOrders | MyAppointments | MyReturns | MyPoints>> = {
     my_orders: () => readMyOrders(db, customerId, named),
     my_appointments: () => readMyAppointments(db, customerId, { bookings: opts.bookings, timeoutMs: opts.bookingsTimeoutMs }),

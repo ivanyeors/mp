@@ -10,7 +10,7 @@ import type { SupportChatRow } from "@/lib/support/chat";
 import type { Route } from "@/lib/support/chat-router";
 import { CHAT_HARNESS_DIR } from "@/lib/support/chat-experts";
 import { FLAG_PRIORITY, type FlagId } from "@/lib/support/chat-fixed-replies";
-import { ROUTE_GENERAL, routeAnswer } from "./fake-route";
+import { ROUTE_PRODUCT, routeAnswer } from "./fake-route";
 
 type Row = Record<string, unknown>;
 
@@ -204,9 +204,9 @@ describe("a Flag", () => {
     expect(row(c.id).handoff_reason).toBe("distress");
   });
 
-  it("beats a part: health with a part for general stores the health reply and makes no Expert call", async () => {
+  it("beats a part: health with a part for product stores the health reply and makes no Expert call", async () => {
     const { c, messageId } = await aiChat("My neck hurts, which size fits me?");
-    const { fake, done } = run(c.id, messageId, [route({ flags: ["health"], parts: ROUTE_GENERAL.parts }), EXPERT]);
+    const { fake, done } = run(c.id, messageId, [route({ flags: ["health"], parts: ROUTE_PRODUCT.parts }), EXPERT]);
     await expect(done).resolves.toMatchObject({ reason: "health_question" });
     expect(fake.calls).toHaveLength(1);
     expect(aiRows(c.id).map((r) => r.ai_expert)).toEqual(["fixed:health"]);
@@ -240,8 +240,8 @@ describe("unclear", () => {
 
 describe("parts", () => {
   it.each([
-    ["three parts", [1, 2, 3].map((n) => ({ expert: "general", question: `q${n}` }))],
-    ["two parts for one Expert", [1, 2].map((n) => ({ expert: "general", question: `q${n}` }))],
+    ["three parts", [1, 2, 3].map((n) => ({ expert: "product", question: `q${n}` }))],
+    ["two parts for one Expert", [1, 2].map((n) => ({ expert: "product", question: `q${n}` }))],
   ])("%s hand off failed with no ai row", async (_label, parts) => {
     const { c, messageId } = await aiChat();
     const { fake, done } = run(c.id, messageId, [route({ parts }), EXPERT]);
@@ -448,7 +448,7 @@ describe("tags on the customer's message", () => {
     await run(c.id, second, [route({ topics: ["payment"] }), EXPERT]).done;
     expect(message(first).topics).toEqual(["delivery"]);
     expect(message(second).topics).toEqual(["payment"]);
-    await tagCustomerMessage(c.id, first, { ...ROUTE_GENERAL, topics: ["complaint"] });
+    await tagCustomerMessage(c.id, first, { ...ROUTE_PRODUCT, topics: ["complaint"] });
     expect(message(first).topics).toEqual(["delivery"]);
     expect(row(c.id)).not.toHaveProperty("topics");
   });

@@ -6,7 +6,7 @@ import { handoffHeader } from "@/lib/support/chat-notices";
 import { decideRoute, routerSchema, routerSystemText } from "@/lib/support/chat-router";
 import { CHAT_TOPICS, cleanGenericQuestion, tagsFromRouter } from "@/lib/support/chat-topics";
 import { FLAG_PRIORITY } from "@/lib/support/chat-fixed-replies";
-import { ROUTE_GENERAL } from "./fake-route";
+import { ROUTE_PRODUCT } from "./fake-route";
 
 const harness = parseChatHarness(CHAT_HARNESS_DIR);
 if (!harness.ok) throw new Error(harness.problems.join("; "));
@@ -75,7 +75,7 @@ describe("the list lives once", () => {
     const schema = routerSchema(harness);
     expect(schema.properties.topics.items.enum).toEqual(CHAT_TOPICS.map((t) => t.id));
     expect(schema.properties.flags.items.enum).toEqual([...FLAG_PRIORITY]);
-    expect(schema.properties.parts.items.properties.expert.enum).toEqual(["general"]);
+    expect(schema.properties.parts.items.properties.expert.enum).toEqual(["product", "fittings", "orders", "returns", "account"]);
   });
 
   it("the schema closes every object and uses no keyword structured outputs refuse", () => {
@@ -93,15 +93,16 @@ describe("the list lives once", () => {
 describe("decideRoute", () => {
   it("fails three parts for three different Experts, and two for one", () => {
     const parts = (...experts: string[]) => experts.map((expert) => ({ expert, question: "q" }));
-    expect(decideRoute({ ...ROUTE_GENERAL, parts: parts("a", "b", "c") })).toEqual({ kind: "failed", detail: "router_parts" });
-    expect(decideRoute({ ...ROUTE_GENERAL, parts: parts("a", "a") })).toEqual({ kind: "failed", detail: "router_parts" });
-    expect(decideRoute({ ...ROUTE_GENERAL, parts: parts("a", "b") })).toEqual({ kind: "answer", expert: "a", question: "q", firstTwoOnly: false });
-    expect(decideRoute({ ...ROUTE_GENERAL, more: true })).toMatchObject({ kind: "answer", firstTwoOnly: true });
+    expect(decideRoute({ ...ROUTE_PRODUCT, parts: parts("a", "b", "c") })).toEqual({ kind: "failed", detail: "router_parts" });
+    expect(decideRoute({ ...ROUTE_PRODUCT, parts: parts("a", "a") })).toEqual({ kind: "failed", detail: "router_parts" });
+    expect(decideRoute({ ...ROUTE_PRODUCT, parts: parts("a", "b") })).toEqual({ kind: "answer", expert: "a", question: "q", firstTwoOnly: false, secondPart: true });
+    expect(decideRoute({ ...ROUTE_PRODUCT, parts: parts("a", "b"), more: true })).toMatchObject({ firstTwoOnly: false, secondPart: true });
+    expect(decideRoute({ ...ROUTE_PRODUCT, more: true })).toMatchObject({ kind: "answer", firstTwoOnly: true, secondPart: false });
   });
 
   it("lets a Flag win over bad parts, unclear and a part", () => {
     const parts = ["a", "b", "c"].map((expert) => ({ expert, question: "q" }));
-    expect(decideRoute({ ...ROUTE_GENERAL, parts, unclear: true, flags: ["wants_person", "privacy"] })).toEqual({ kind: "fixed", flag: "privacy" });
+    expect(decideRoute({ ...ROUTE_PRODUCT, parts, unclear: true, flags: ["wants_person", "privacy"] })).toEqual({ kind: "fixed", flag: "privacy" });
   });
 });
 
