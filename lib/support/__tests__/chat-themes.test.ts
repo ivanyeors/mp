@@ -192,6 +192,21 @@ describe("runChatThemeGrouping", () => {
     expect(await runChatThemeGrouping(admin(db), new Date("2026-12-04T02:00:00.000Z"), { client: retry.client })).toMatchObject({ themes: 1 });
   });
 
+  it("reports unreadable settings as an error, not as switched off, and makes no call", async () => {
+    const db = seed(twelve);
+    const broken = admin(db);
+    const failing = {
+      from: (table: string) =>
+        table === "site_settings"
+          ? { select: () => ({ in: async () => ({ data: null, error: { message: "connection reset" } }) }) }
+          : broken.from(table),
+    } as unknown as SupabaseClient;
+    const ai = fakeClaude([AB]);
+    expect(await runChatThemeGrouping(failing, NOW, { client: ai.client })).toEqual({ error: "settings_unreadable" });
+    expect(ai.calls).toHaveLength(0);
+    expect(stored(db)).toEqual([]);
+  });
+
   it("stores no row when Claude is not configured", async () => {
     const db = seed(twelve);
     expect(await runChatThemeGrouping(admin(db), NOW, { client: null })).toEqual({ error: "Claude is not configured" });
@@ -224,6 +239,14 @@ describe("themesFromAnswer", () => {
   it("counts a question in the first theme that names it and ignores indexes out of range", () => {
     const out = themesFromAnswer({ themes: [theme("First", [1, 2, 3, 4, 5, 999, 0, -1]), theme("Second", [3, 6, 7, 8, 9])] }, people(9));
     expect(out).toEqual([{ name: "First", description: "Whether the shop sells it.", customers: 5, questions: 5 }]);
+  });
+
+  it("drops a later theme whose name matches an earlier one in any case, leaving its questions uncounted", () => {
+    const out = themesFromAnswer(
+      { themes: [theme("Pillow sprays", [1, 2, 3, 4, 5]), theme(" pillow SPRAYS", [6, 7, 8, 9, 10]), theme("Gift wrap", [6, 7, 8, 9, 10])] },
+      people(10),
+    );
+    expect(out.map((t) => [t.name, t.questions])).toEqual([["Gift wrap", 5], ["Pillow sprays", 5]]);
   });
 
   it("counts a repeated index in one theme once", () => {

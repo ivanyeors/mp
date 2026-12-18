@@ -1,3 +1,4 @@
+import { isValidElement, type ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import type { ThemeMonth } from "@/lib/support/chat-themes";
@@ -50,6 +51,22 @@ describe("Other questions, grouped", () => {
       "Pillow sprays: Whether the shop sells a spray for pillows. (9 customers)",
       "Gift wrapping: Whether an order can be wrapped as a gift. (6 customers)",
     ]);
+  });
+
+  it("gives two stored themes with the same name different keys", () => {
+    const same = { ...november, themes: [november.themes[0], { ...november.themes[0], description: "Second." }] };
+    const keys: (string | null)[] = [];
+    const walk = (node: unknown): void => {
+      if (Array.isArray(node)) return node.forEach(walk);
+      if (!isValidElement(node)) return;
+      const { type, props } = node as ReactElement<{ children?: unknown }>;
+      if (type === "li") keys.push(node.key);
+      if (typeof type === "function" && type.name === "ThemeMonthBlock") return walk((type as (p: unknown) => unknown)(props));
+      walk(props.children);
+    };
+    walk(OtherQuestionsGrouped({ months: [same] }));
+    expect(keys).toHaveLength(2);
+    expect(new Set(keys).size).toBe(2);
   });
 
   it("says when nothing is grouped yet or the themes could not be read", () => {

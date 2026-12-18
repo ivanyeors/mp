@@ -53,7 +53,7 @@ import { postUnansweredHandoffs, retryHandoffNotices, sweepStaleAiReplies } from
 import { postWeeklyAiSample } from "@/lib/support/chat-weekly-sample";
 import { runSupportChatRetention } from "@/lib/support/chat-retention";
 import { runChatTopicMonths } from "@/lib/support/chat-topic-months";
-import { runChatThemeGrouping } from "@/lib/support/chat-themes";
+import { THEMES_TIME_NEEDED_MS, runChatThemeGrouping } from "@/lib/support/chat-themes";
 import { runSizingPhotoMoves } from "@/lib/results/sizing-photo-drive";
 import {
   parsePaymentReminderSettings,
@@ -110,6 +110,7 @@ async function sendCustomerExpiredEmail(opts: {
 }
 
 export async function GET(req: Request) {
+  const startedAt = Date.now();
   if (!authorizeCron(req)) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
@@ -568,16 +569,6 @@ export async function GET(req: Request) {
     console.error("results-sla: website chat topic figures failed:", supportChatTopics.error);
   }
 
-  let supportChatThemes: Awaited<ReturnType<typeof runChatThemeGrouping>>;
-  try {
-    supportChatThemes = await runChatThemeGrouping(admin, now);
-  } catch (e) {
-    supportChatThemes = { error: e instanceof Error ? e.message : "website chat themes failed" };
-  }
-  if ("error" in supportChatThemes) {
-    console.error("results-sla: website chat themes failed:", supportChatThemes.error);
-  }
-
   let chatWeeklySample: Awaited<ReturnType<typeof postWeeklyAiSample>> | { ok: false; error: string };
   try {
     chatWeeklySample = await postWeeklyAiSample(now);
@@ -627,6 +618,20 @@ export async function GET(req: Request) {
   const pageSpeed = await freeSeoSource("PageSpeed", () => runPageSpeedFromEnv(admin, nowIso));
   const siteAudit = await freeSeoSource("site audit", () => runSiteAuditFromEnv(admin, sitemapEntries, nowIso));
   const referralLinks = await freeSeoSource("referral links", () => runReferralIngestFromEnv(admin, nowIso));
+
+  let supportChatThemes: Awaited<ReturnType<typeof runChatThemeGrouping>>;
+  if (maxDuration * 1000 - (Date.now() - startedAt) < THEMES_TIME_NEEDED_MS) {
+    supportChatThemes = { skipped: "no_time_left" };
+  } else {
+    try {
+      supportChatThemes = await runChatThemeGrouping(admin, now);
+    } catch (e) {
+      supportChatThemes = { error: e instanceof Error ? e.message : "website chat themes failed" };
+    }
+  }
+  if ("error" in supportChatThemes) {
+    console.error("results-sla: website chat themes failed:", supportChatThemes.error);
+  }
 
   return NextResponse.json({
     ok: true,

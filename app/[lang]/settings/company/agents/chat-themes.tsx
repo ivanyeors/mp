@@ -21,8 +21,8 @@ function ThemeMonthBlock({ month }: { month: ThemeMonth }) {
       <p className="text-xs text-muted-foreground">{themeMonthLine(month)}</p>
       {month.themes.length ? (
         <ul className="divide-y rounded-xl border">
-          {month.themes.map((t) => (
-            <li key={t.name} className="space-y-0.5 px-3 py-2">
+          {month.themes.map((t, i) => (
+            <li key={`${i}-${t.name}`} className="space-y-0.5 px-3 py-2">
               <div className="flex items-baseline justify-between gap-3">
                 <span className="text-sm font-medium">{t.name}</span>
                 <span className="whitespace-nowrap text-xs tabular-nums text-muted-foreground">{n(t.customers)} customers</span>

@@ -20,9 +20,11 @@ export const THEME_MAX_QUESTIONS = 2000;
 export const THEME_MAX_THEMES = 15;
 export const THEME_NAME_MAX_CHARS = 60;
 export const THEME_GROUPING_LAST_DAY = 7;
+// ponytail: one request of at most 2,000 questions (a random 2,000 past that), but the answer lists every index, so past about 1,300 grouped questions it can exceed 4,000 output tokens or 60 s and that month is never grouped. Raise max_tokens and stream, or group in batches and merge.
 export const THEMES_MAX_TOKENS = 4000;
 export const THEMES_TIMEOUT_MS = 60_000;
 export const THEME_MONTHS_SHOWN = 6;
+export const THEMES_TIME_NEEDED_MS = 130_000;
 
 const SGT_MS = 8 * 3_600_000;
 
@@ -118,8 +120,12 @@ function cleanThemeName(name: string): string | null {
 
 export function themesFromAnswer(answer: ThemesAnswer, questions: readonly ThemeQuestion[]): StoredTheme[] {
   const counted = new Set<number>();
+  const names = new Set<string>();
   const out: StoredTheme[] = [];
   for (const theme of answer.themes) {
+    const name = cleanThemeName(theme.name);
+    if (name && names.has(name.toLowerCase())) continue;
+    if (name) names.add(name.toLowerCase());
     const mine: number[] = [];
     for (const index of theme.questions) {
       if (index < 1 || index > questions.length || counted.has(index)) continue;
@@ -127,7 +133,6 @@ export function themesFromAnswer(answer: ThemesAnswer, questions: readonly Theme
       mine.push(index);
     }
     const customers = new Set(mine.map((i) => questions[i - 1].customer)).size;
-    const name = cleanThemeName(theme.name);
     const description = cleanGenericQuestion(theme.description);
     if (customers < THEME_MIN_CUSTOMERS || !name || !description) continue;
     out.push({ name, description, customers, questions: mine.length });
@@ -178,9 +183,11 @@ async function readOtherQuestions(admin: SupabaseClient, month: string): Promise
 export type ThemeGroupingDeps = { client?: Anthropic | null; random?: () => number; dir?: string };
 
 export type ThemeGroupingResult =
-  | { skipped: "not_first_week" | "grouped" | "switched_off" }
+  | { skipped: "not_first_week" | "grouped" | "switched_off" | "no_time_left" }
   | { month: string; questions: number; customers: number; sampled: boolean; themes: number; tokens: { input: number; output: number } | null }
   | { error: string };
+
+export const THEMES_SETTINGS_UNREADABLE = "settings_unreadable";
 
 type Usage = { input_tokens: number; output_tokens: number; cache_read_input_tokens?: number | null; cache_creation_input_tokens?: number | null };
 
@@ -202,7 +209,6 @@ async function groupMonth(admin: SupabaseClient, month: string, now: Date, deps:
     await storeMonth(admin, { month, questions: all.length, customers, sampled: false, themes: [] }, now);
     return { month, questions: all.length, customers, sampled: false, themes: 0, tokens: null };
   }
-  // ponytail: one request holds at most 2,000 questions; past it a random 2,000 are grouped. Group in batches and merge if months often exceed it.
   const questions = sampleQuestions(all, THEME_MAX_QUESTIONS, deps.random ?? Math.random);
   const sampled = questions.length < all.length;
 
@@ -249,7 +255,8 @@ export async function runChatThemeGrouping(admin: SupabaseClient, now: Date, dep
     if (error) throw new Error(`Could not read the stored Themes of ${month}: ${error.message}`);
     if ((data ?? []).length > 0) return { skipped: "grouped" };
     const settings = await readChatAiSettings(admin);
-    if (!settings.ok || !settings.settings.enabled) return { skipped: "switched_off" };
+    if (!settings.ok) return { error: THEMES_SETTINGS_UNREADABLE };
+    if (!settings.settings.enabled) return { skipped: "switched_off" };
     return await groupMonth(admin, month, now, deps);
   } catch (e) {
     return { error: e instanceof Error ? e.message : "chat theme grouping failed" };

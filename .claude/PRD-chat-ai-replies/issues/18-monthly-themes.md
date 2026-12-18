@@ -144,3 +144,15 @@ export. No single Generic question is ever shown or exported.
   chat; the Themes are kept after that, hold no question, and are shown only for five or more
   customers. Whether the policy should name the kept monthly Themes (and slice 17's counts) is the
   owner's call.
+- **Review fixes (round 2):**
+  - The Themes step is the last step of the daily job, after retention, the page inspections and
+    the SEO sources. It returns `{ skipped: "no_time_left" }` when less than 130 s
+    (`THEMES_TIME_NEEDED_MS`) of the job's 300 s remain, measured from the handler's start with
+    `Date.now()`; the cron test drives that clock. Topic months still run before the weekly sample.
+  - Unreadable chat AI settings return `{ error: "settings_unreadable" }`, not
+    `{ skipped: "switched_off" }`, so the job's JSON shows it.
+  - A later theme whose cleaned name equals an earlier one (any case) is dropped and its questions
+    stay uncounted; the page keys each theme by index and name.
+  - The `ponytail:` on `THEMES_MAX_TOKENS` names the lower ceiling: the answer lists every index,
+    so past about 1,300 grouped questions it can exceed 4,000 output tokens or 60 s and that month
+    is never grouped; the upgrade is a higher `max_tokens` with streaming, or batches.
