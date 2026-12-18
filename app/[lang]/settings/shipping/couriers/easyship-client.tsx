@@ -577,7 +577,7 @@ function WebhookSection({
         <div className="flex items-center justify-between gap-3">
           <div>
             <Label htmlFor="wh-enabled">Send events to this platform</Label>
-            <p className="text-xs text-muted-foreground">Label and tracking events update the matching order by order number.</p>
+            <p className="text-xs text-muted-foreground">Label and tracking events update the order whose label was made here. Shipments made in the Easyship dashboard are ignored.</p>
           </div>
           <Switch id="wh-enabled" checked={webhook.enabled} onCheckedChange={(v) => update((d) => { d.webhook.enabled = v; })} />
         </div>
