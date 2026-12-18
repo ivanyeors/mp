@@ -9,6 +9,8 @@ import { useI18n } from "@/lib/i18n/use-i18n";
 import type { Messages } from "@/lib/i18n/messages/types";
 import { SLIDE_IN_PAGES, type SlideInPageKey } from "@/lib/slide-in-pages/pages";
 
+const SR_ONLY_OUTSIDE_BRAND_INK_TEXT_CLIP = "sr-only -left-[10000px]";
+
 const DESTINATION: Record<SlideInPageKey, (m: Messages) => string> = {
   "size-matters": (m) => m.slides.sizeMatters.triggerSrSuffix,
   ambassadors: (m) => m.slides.ambassadors.triggerSrSuffix,
@@ -42,7 +44,7 @@ export function SlideInPageLink({ page, label, onClick, variant, size, className
     <Button asChild variant={variant} size={size} className={className}>
       <a {...rest} type={undefined} href={withLocale(SLIDE_IN_PAGES[page].path, locale)} onClick={handleClick}>
         {label}
-        <span className="sr-only">{DESTINATION[page](m)}</span>
+        <span className={SR_ONLY_OUTSIDE_BRAND_INK_TEXT_CLIP}>{DESTINATION[page](m)}</span>
       </a>
     </Button>
   );

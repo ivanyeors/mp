@@ -74,7 +74,7 @@ describe("the landing page's server HTML", () => {
   it("names each link for where it goes", () => {
     const html = landingHtml("en-US");
     for (const name of ["Mpillow Basic", "Mpillow Premium", "Mbolster", "Cervical Neck Support", "pillow size", "ambassadors"]) {
-      expect(html).toMatch(new RegExp(`<span class="sr-only">[^<]*${name}[^<]*</span>`));
+      expect(html).toMatch(new RegExp(`<span class="sr-only -left-\\[10000px\\]">[^<]*${name}[^<]*</span>`));
     }
   });
 });
