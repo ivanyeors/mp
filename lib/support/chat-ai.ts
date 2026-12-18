@@ -25,7 +25,7 @@ import {
 } from "./chat";
 import { checkAiReply, stoppedCleanly, type CheckerRuleId } from "./chat-checker";
 import { FIXED_REPLIES, fixedReplyExpert, type FixedReplyId } from "./chat-fixed-replies";
-import { chatLookups, lookupPrompt, orderCheckNeeded, trackingUrlsIn, type NamedOrders } from "./chat-lookups";
+import { chatLookups, lookupPrompt, noOrdersRuleApplies, orderCheckNeeded, trackingUrlsIn, type NamedOrders } from "./chat-lookups";
 import { runToolLoop, type ToolLoopResult } from "./chat-tool-loop";
 import { buildChatKnowledge, type ChatKnowledge } from "./chat-knowledge";
 import { renderAiReply } from "./chat-notices";
@@ -342,6 +342,7 @@ async function answer(job: Job): Promise<ReplyOutcome> {
     knowledge,
     toolResults: lookups.trace.results,
     trackingUrls: trackingUrlsIn(lookups.trace),
+    noOrdersRule: noOrdersRuleApplies(lookups),
     toolCalls,
     offeredTools,
   };

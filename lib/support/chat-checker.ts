@@ -12,7 +12,7 @@ export const CHECKER_RULES = [
   {
     id: "no_orders",
     description:
-      "Never says the customer has no orders or that an order can't be found or doesn't exist: the chat may not see every order. A hit sends the Fixed reply for an order the chat cannot see and hands the chat to the team.",
+      "On a turn where the chat could look up the customer's orders but did not, never says the customer has no orders or that an order can't be found or doesn't exist: the chat may not see every order. A hit sends the Fixed reply for an order the chat cannot see and hands the chat to the team.",
   },
   { id: "format", description: "No headings, tables, code, images or HTML: only paragraphs, lists, bold and links." },
   { id: "length", description: "Between 1 and 900 characters, not counting link targets." },
@@ -37,7 +37,7 @@ export type CheckInput = {
   knowledge: { text: string; links: readonly string[] };
   toolResults: readonly string[];
   trackingUrls?: readonly string[];
-  noOrdersShown?: boolean;
+  noOrdersRule?: boolean;
   toolCalls?: readonly string[];
   offeredTools?: readonly string[];
 };
@@ -56,17 +56,18 @@ const ORDER_NOUNS = "details?|status|confirmations?|numbers?|limits?|minimums?|t
 const OBJECT_END = String.raw`(?!['’]s\b)(?!\s+(?:${ORDER_NOUNS})\b)(?!\s+(?:here|from\s+here|(?:in|from)\s+(?:this|the)\s+chat)\b)`;
 const ORDER_OBJECT = String.raw`(?:(?:any|an|that|this|the|your|those)\s+)?(?:[\w-]+\s+){0,2}?orders?\b${OBJECT_END}`;
 const ON_ACCOUNT = String.raw`(?:\s+(?:on|under|in|for|with|linked\s+to|against)\s+(?:your|this|that|the)\s+(?:account|email|e-mail|address|name|profile|records?)\b|\s+(?:for\s+you|with\s+us)\b)`;
+const CLAUSE_END = String.raw`(?:${ON_ACCOUNT}|(?:\s+(?:yet|at\s+all))?(?=\s*(?:[.,!?]|$)))`;
 const NO_ORDERS = [
-  String.raw`\b(?:you(?:'ve|’ve|\s+have)?|i\s+(?:see|found|can\s+see|can\s+find))\s+(?:no|zero)\s+${ORDER_OBJECT}`,
+  String.raw`\b(?:you(?:'ve|’ve|\s+have)?|i\s+(?:see|found|can\s+see|can\s+find))\s+(?:no|zero)\s+(?:[\w-]+\s+)?orders?${CLAUSE_END}`,
   String.raw`\bthere(?:'s|’s|\s+is|\s+are|\s+was|\s+were)\s+no\s+(?:[\w-]+\s+)?orders?${ON_ACCOUNT}`,
   String.raw`\bthere\s+(?:is|are|was|were)${NOT}\s+any\s+(?:[\w-]+\s+)?orders?${ON_ACCOUNT}`,
   String.raw`\bwe(?:'ve|’ve|\s+have)?\s+no\s+(?:[\w-]+\s+)?orders?${ON_ACCOUNT}`,
-  String.raw`\b(?:you|we)\s+(?:do|did)${NOT}\s+have\s+any\s+${ORDER_OBJECT}`,
-  String.raw`\byou\s+(?:have|had)${NOT}\s+(?:placed|made)\s+any\s+${ORDER_OBJECT}`,
+  String.raw`\b(?:you|we)\s+(?:do|did)${NOT}\s+have\s+any\s+(?:[\w-]+\s+)?orders?${CLAUSE_END}`,
+  String.raw`\byou\s+(?:have|had)${NOT}\s+(?:placed|made)\s+any\s+(?:[\w-]+\s+)?orders?${CLAUSE_END}`,
   String.raw`\b(?:can't|can’t|cannot|can\s+not|could${NOT}|unable\s+to|(?:was|were)${NOT}\s+able\s+to|(?:do|did)${NOT})\s+(?:find|locate|see)\s+${ORDER_OBJECT}`,
   String.raw`\borders?\s+(?:does|do|did)${NOT}\s+exist`,
   String.raw`\bno\s+(?:[\w-]+\s+){0,2}?orders?\s+(?:(?:was|were|is|are|could\s+be|can\s+be)\s+)?(?:found|located|on\s+(?:file|record|your\s+account)|under\b)`,
-  String.raw`\b(?:no\s+|(?:do|did)${NOT}\s+have\s+(?:any|a)\s+)record\s+of\s+${ORDER_OBJECT}`,
+  String.raw`\b(?:no\s+|(?:do|did)${NOT}\s+have\s+(?:any|a)\s+)record\s+of\s+(?:(?:any|an|that|this|the|your|those)\s+)?(?:[\w-]+\s+)?orders?${CLAUSE_END}`,
 ].map((p) => new RegExp(p, "i"));
 
 export const saysNoOrders = (text: string): boolean => NO_ORDERS.some((re) => re.test(text.replace(/\s+/g, " ")));
@@ -174,7 +175,7 @@ function breaksLinks(tree: MdNode, blocks: string[], input: CheckInput): boolean
 export function checkAiReply(text: string, input: CheckInput): CheckResult {
   if (!stoppedCleanly(input)) return { ok: false, rule: "stop" };
   if (findClaims(text).length > 0 || namesMedicalCondition(text)) return { ok: false, rule: "claims" };
-  if (!input.noOrdersShown && saysNoOrders(text.replace(NAMED_LINK, "$1"))) return { ok: false, rule: "no_orders" };
+  if (input.noOrdersRule && saysNoOrders(text.replace(NAMED_LINK, "$1"))) return { ok: false, rule: "no_orders" };
   const tree = fromMarkdown(text) as MdNode;
   if (breaksFormat(text, tree)) return { ok: false, rule: "format" };
   const visible = text.replace(NAMED_LINK, "$1").trim();

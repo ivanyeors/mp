@@ -60,6 +60,16 @@ here. It may be under a different email, or from before our new website. I've as
 check." and hands off `order_check`. The same when the customer names an order number that is not
 in the result (compare order-number-shaped strings in the last customer message with the result).
 
+**Checker rule `no_orders`** (orchestrator, 2026-12-18). It runs only on a turn where lookups are
+offered to the chat and `my_orders` was not called this turn (`noOrdersRuleApplies`). There the
+model could claim "no order" with no data behind it. A reply that says the customer has no orders,
+or that an order can't be found or doesn't exist, is refused, and the job stores the Fixed reply
+and hands off `order_check`. With lookups off the rule is skipped: the model cannot see orders, and
+the prompt asks it to say so. When `my_orders` ran, the rule is also skipped: an empty, failed or
+needs-team result is already decided in code, and a "can't see" sentence is about a real order.
+The "have no / don't have any / there … no / no record of" forms match only when the clause ends
+after "order(s)", with punctuation, end of text, "yet", or a tie to the account or email.
+
 Select explicit columns, never `*`. Do not reuse `getCustomerOrders` (`lib/shop/customer-orders.ts:28`):
 it reads through the signed-in user's session, which a chat job does not have, and returns address,
 phone, email and notes. Do not use the staff-side `lib/crm/timeline` readers. Do not edit

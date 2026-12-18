@@ -294,7 +294,7 @@ describe("F3d: no_orders", () => {
     "I wasn't able to find that order.",
     "I don't have any record of your order.",
   ])("refuses %j", (text) => {
-    expect(check(text)).toEqual({ ok: false, rule: "no_orders" });
+    expect(check(text, { noOrdersRule: true })).toEqual({ ok: false, rule: "no_orders" });
   });
 
   it.each([
@@ -311,12 +311,27 @@ describe("F3d: no_orders", () => {
     "We have no order limit.",
     "I can't find your order's tracking link yet, it hasn't shipped.",
     "If you can't find your order confirmation email, check spam.",
-  ])("passes %j", (text) => {
-    expect(check(text, { knowledge: { ...knowledge, links: [...knowledge.links, "/account/orders"] } })).toEqual({ ok: true });
+    "We don't have any minimum order for free delivery.",
+    "You have no need to order a new cover.",
+    "I see no reason your order would be late.",
+  ])("passes %j in every state, including where the rule runs", (text) => {
+    expect(check(text, { noOrdersRule: true, knowledge: { ...knowledge, links: [...knowledge.links, "/account/orders"] } })).toEqual({ ok: true });
+    expect(check(text, { noOrdersRule: false, knowledge: { ...knowledge, links: [...knowledge.links, "/account/orders"] } })).toEqual({ ok: true });
   });
 
-  it("passes when this turn's my_orders really showed none", () => {
-    expect(check("You have no orders with us.", { noOrdersShown: true })).toEqual({ ok: true });
+  it.each([
+    "I can't see your order information in this chat. Sign in to see it: [Your orders](/account/orders)",
+    "I can't see your orders right now. Sign in to see them: [Your orders](/account/orders)",
+    "I can't see your orders without you signing in.",
+    "I can't see your orders through this chat.",
+    "I don't see your order marked as shipped yet.",
+    "If you can't see your order in your account, sign in with the email you used at checkout.",
+  ])("passes %j when the rule does not run (lookups off, or my_orders ran this turn)", (text) => {
+    expect(check(text, { noOrdersRule: false, knowledge: { ...knowledge, links: [...knowledge.links, "/account/orders"] } })).toEqual({ ok: true });
+  });
+
+  it("does not run unless asked", () => {
+    expect(check("You have no orders with us.")).toEqual({ ok: true });
   });
 });
 

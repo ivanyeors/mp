@@ -271,7 +271,7 @@ const NoInput = z.object({}).strict();
 export type LookupCall = { id: string; name: string; input: unknown };
 export type LookupRun = { toolResult: BetaToolResultBlockParam };
 
-export type LookupTrace = { results: string[]; orders: MyOrders[]; returns: MyReturns[]; failed: LookupName[] };
+export type LookupTrace = { called: LookupName[]; results: string[]; orders: MyOrders[]; returns: MyReturns[]; failed: LookupName[] };
 
 export type ChatLookups = {
   offered: LookupName[];
@@ -286,7 +286,10 @@ const refused = (id: string, message: string): LookupRun => ({
   toolResult: { type: "tool_result", tool_use_id: id, content: message, is_error: true },
 });
 
-const emptyTrace = (): LookupTrace => ({ results: [], orders: [], returns: [], failed: [] });
+const emptyTrace = (): LookupTrace => ({ called: [], results: [], orders: [], returns: [], failed: [] });
+
+export const noOrdersRuleApplies = (lookups: { offered: readonly string[]; trace: { called: readonly string[] } }): boolean =>
+  lookups.offered.length > 0 && !lookups.trace.called.includes("my_orders");
 
 export async function chatLookups(
   chat: Pick<SupportChatRow, "customer_id" | "email_proven_at">,
@@ -328,6 +331,7 @@ export async function chatLookups(
       if (!NoInput.safeParse(call.input).success) {
         return refused(call.id, "This tool takes no input. It always reads this chat's own customer.");
       }
+      trace.called.push(name);
       try {
         const result = await readers[name]();
         const json = JSON.stringify(result);

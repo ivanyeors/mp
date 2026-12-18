@@ -13,6 +13,7 @@ const {
   lookupsAllowed,
   orderCheckNeeded,
   orderNumbersIn,
+  noOrdersRuleApplies,
   chatReturnStatus,
   readMyAppointments,
   readMyOrders,
@@ -415,5 +416,24 @@ describe("F6: a Return is shown only when its order is the customer's too", () =
     db.rma_requests[0] = { ...db.rma_requests[0], order_id: "ob1" };
     const out = await readMyReturns(asDb(db), A);
     expect(out.returns).toEqual([]);
+  });
+});
+
+describe("round 4: when the no_orders rule runs", () => {
+  const base = { offered: ["my_orders"] as string[], trace: { called: [] as string[] } };
+  it("runs only with lookups offered and my_orders not called this turn", () => {
+    expect(noOrdersRuleApplies(base)).toBe(true);
+    expect(noOrdersRuleApplies({ offered: [], trace: { called: [] } })).toBe(false);
+    expect(noOrdersRuleApplies({ ...base, trace: { called: ["my_orders"] } })).toBe(false);
+    expect(noOrdersRuleApplies({ ...base, trace: { called: ["my_returns"] } })).toBe(true);
+  });
+
+  it("counts a my_orders call that ran as called, and one refused for its input as not", async () => {
+    const db = seeded();
+    const lookups = await chatLookups({ customer_id: A, email_proven_at: T0.toISOString() }, { now: T0, db: asDb(db) });
+    await lookups.run({ id: "t1", name: "my_orders", input: { customer_id: B } });
+    expect(noOrdersRuleApplies(lookups)).toBe(true);
+    await lookups.run({ id: "t2", name: "my_orders", input: {} });
+    expect(noOrdersRuleApplies(lookups)).toBe(false);
   });
 });

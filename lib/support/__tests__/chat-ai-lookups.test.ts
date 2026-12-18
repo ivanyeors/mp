@@ -451,11 +451,8 @@ describe("F3: no orders is decided in code", () => {
     expect(aiRows(c.id)).toHaveLength(0);
   });
 
-  it.each([
-    ["lookups on, no tool call", undefined],
-    ["lookups off", null],
-  ] as [string, number | null | undefined][])("a reply saying there are no orders is refused (%s)", async (_, proven) => {
-    const c = await start({ provenHoursAgo: proven });
+  it("a reply saying there are no orders is refused when lookups are on and my_orders was not called", async () => {
+    const c = await start();
     const { outcome } = run(c, [{ text: "I couldn't find any orders under your email." }]);
     await expect(outcome).resolves.toMatchObject({ kind: "handed_off", reason: "order_check", detail: "no_orders" });
     expect(aiRows(c.id).map((m) => m.body)).toEqual([FIXED_REPLIES.order_check]);
@@ -496,5 +493,26 @@ describe("F5: an outside link must be this turn's trackingUrl, worded Track your
     const c = await start();
     const { outcome } = run(c, [MY_ORDERS, { text: `It is **Shipped**. [Claim your refund](https://track.example/${A_ORDER})` }]);
     await expect(outcome).resolves.toMatchObject({ kind: "handed_off", reason: "failed", detail: "link" });
+  });
+});
+
+describe("round 4: the no_orders rule follows the turn's state", () => {
+  it("lookups off: the sign-in answer is sent", async () => {
+    const c = await start({ provenHoursAgo: null });
+    const { outcome } = run(c, [{ text: "I can't see your orders right now. Sign in to see them: [Your orders](/account/orders)" }]);
+    await expect(outcome).resolves.toMatchObject({ kind: "replied" });
+  });
+
+  it("lookups on, my_orders not called: a no-orders claim gets the Fixed reply", async () => {
+    const c = await start();
+    const { outcome } = run(c, [{ text: "You have no orders with us." }]);
+    await expect(outcome).resolves.toMatchObject({ kind: "handed_off", reason: "order_check", detail: "no_orders" });
+    expect(aiRows(c.id).map((m) => m.body)).toEqual([FIXED_REPLIES.order_check]);
+  });
+
+  it("lookups on, my_orders returned an order: a sentence about that order is sent", async () => {
+    const c = await start();
+    const { outcome } = run(c, [MY_ORDERS, { text: "I don't see your order marked as shipped yet." }]);
+    await expect(outcome).resolves.toMatchObject({ kind: "replied" });
   });
 });
