@@ -6,6 +6,7 @@ import { safeNextPath } from "@/lib/auth/post-auth-redirect";
 import { COUNTRY_COOKIE_NAME, HOME_COUNTRY, isCountryCode, regionGroups } from "@/lib/country/market";
 import { DEFAULT_LOCALE, isSupportedLocale, localeLangTag, type Locale } from "@/lib/i18n/locales";
 import { getMessages } from "@/lib/i18n/messages";
+import { localeUrl } from "@/lib/seo/locale-url";
 import { deliveryCountries } from "@/lib/shipping/countries";
 import { isSelfCollect } from "@/lib/shipping/self-collect";
 import { readShippingMethods } from "@/lib/shop/shipping-methods";
@@ -18,8 +19,14 @@ type Props = {
 const localeOf = (lang: string): Locale => (isSupportedLocale(lang) ? lang : DEFAULT_LOCALE);
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
-  const copy = getMessages(localeOf((await params).lang)).country;
-  return { title: copy.title, description: copy.subtitle, robots: { index: false, follow: true } };
+  const locale = localeOf((await params).lang);
+  const copy = getMessages(locale).country;
+  return {
+    title: copy.title,
+    description: copy.subtitle,
+    robots: { index: false, follow: true },
+    alternates: { canonical: localeUrl(locale, "/country") },
+  };
 }
 
 async function countriesWeDeliverTo(): Promise<string[]> {
