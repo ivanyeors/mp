@@ -202,6 +202,7 @@ const EDGE = "\\s.,;:!?'\"()[\\]{}<>*_~`#\u2018\u2019\u201c\u201d";
 const LEADING = new RegExp(`^[${EDGE}]+`);
 const TRAILING = new RegExp(`[${EDGE}]+$`);
 const SIGN_BEFORE_NUMBER = /[<>~\u2264\u2265+-]+$/;
+const NUMBER_OR_PRICE = /^(?:s?\p{Sc})?\d/iu;
 
 type Token = { whole: string; parts: string[] };
 
@@ -209,7 +210,7 @@ function tokenOf(word: string): Token {
   const trimmed = word.replace(TRAILING, "");
   const lead = LEADING.exec(trimmed)?.[0] ?? "";
   const rest = trimmed.slice(lead.length);
-  const sign = /^\d/.test(rest) ? (SIGN_BEFORE_NUMBER.exec(lead)?.[0] ?? "") : "";
+  const sign = NUMBER_OR_PRICE.test(rest) ? (SIGN_BEFORE_NUMBER.exec(lead)?.[0] ?? "") : "";
   const whole = `${sign}${rest}`.toLowerCase();
   const parts = whole.split(/[-/\u2013\u2014]+/).map((p) => p.replace(LEADING, "").replace(TRAILING, "")).filter(Boolean);
   return { whole, parts: parts.length > 1 ? parts : [] };

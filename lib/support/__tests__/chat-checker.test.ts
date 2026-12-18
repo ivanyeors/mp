@@ -521,6 +521,10 @@ describe("no_new_facts, round 5: whole answer words, more negations, signs befor
     ["~ dropped before a number", "It weighs ~3 kg.", "It weighs 3 kg."],
     ["about added before a number", "Delivery takes 3 working days.", "Delivery takes about 3 working days."],
     ["mid-June made from June", "Restock is due in June.", "Restock is due in mid-June."],
+    ["< added before a price", "The Mpillow Basic is from $129.", "The Mpillow Basic is <$129."],
+    ["~ added before a price", "The Mpillow Basic is from $129.", "The Mpillow Basic is ~$129."],
+    ["< added before an S$ price", "The Mpillow Basic is from S$129.", "The Mpillow Basic is <S$129."],
+    ["< dropped before a price", "The fee is <$30.", "The fee is $30."],
   ])("fails when %s", (_label, answer, text) => {
     expect(facts(text, answer)).not.toEqual([]);
   });
@@ -536,6 +540,8 @@ describe("no_new_facts, round 5: whole answer words, more negations, signs befor
     ["an unchanged non-refundable", "The fitting fee is non-refundable.", "The fitting fee is non-refundable."],
     ["an unchanged <3 working days", "Delivery takes <3 working days.", "Delivery takes <3 working days."],
     ["an unchanged None", "None of our pillows contain latex.", "None of our pillows contain latex."],
+    ["an unchanged <$129", "The Mpillow Basic is <$129.", "The Mpillow Basic is <$129."],
+    ["an unchanged from $129", "The Mpillow Basic is from $129.", "The Mpillow Basic is from $129."],
   ])("passes %s", (_label, answer, text) => {
     expect(facts(text, answer)).toEqual([]);
   });
