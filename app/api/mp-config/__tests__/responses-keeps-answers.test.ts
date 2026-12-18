@@ -34,6 +34,7 @@ vi.mock("@/lib/supabase/server", () => ({
 const { POST } = await import("@/app/api/mp-config/responses/route");
 
 const ID = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+const STAFF_ANSWER = { pillowFor: "other", sleeperId: "22222222-2222-4222-8222-222222222222", pillowForBy: "staff" };
 
 const post = (data: Record<string, unknown>) =>
   POST(
@@ -104,6 +105,27 @@ describe("POST /api/mp-config/responses keeps the sleep answers", () => {
     h.maybeSingle.mockResolvedValue({ data: { status: "held", data: { name: "Robin", pillowFor: "other" } }, error: null });
     expect((await post({ name: "Robin Lee" })).status).toBe(200);
     expect(writtenData()).toMatchObject({ name: "Robin Lee", pillowFor: "other" });
+  });
+
+  it("never stores a Staff mark the configurator sends", async () => {
+    h.maybeSingle.mockResolvedValue({ data: null, error: null });
+    expect((await post({ name: "Robin", pillowFor: "other", pillowForBy: "staff" })).status).toBe(200);
+    expect(writtenData()).toMatchObject({ name: "Robin", pillowFor: "other" });
+    expect(writtenData()).not.toHaveProperty("pillowForBy");
+  });
+
+  it("a save that changes who the pillow is for drops Staff's mark", async () => {
+    h.maybeSingle.mockResolvedValue({ data: { status: null, data: { name: "Mum", ...STAFF_ANSWER } }, error: null });
+    expect((await post({ name: "Mum", pillowFor: "self" })).status).toBe(200);
+    expect(writtenData()).toMatchObject({ name: "Mum", pillowFor: "self" });
+    expect(writtenData()).not.toHaveProperty("pillowForBy");
+    expect(writtenData()).not.toHaveProperty("sleeperId");
+  });
+
+  it("a save that sends the same answer, or only other answers, keeps Staff's mark", async () => {
+    h.maybeSingle.mockResolvedValue({ data: { status: null, data: { name: "Mum", ...STAFF_ANSWER } }, error: null });
+    expect((await post({ name: "Mum Tan", shoulderLength: "41", pillowFor: "other", sleeperId: STAFF_ANSWER.sleeperId })).status).toBe(200);
+    expect(writtenData()).toMatchObject({ name: "Mum Tan", shoulderLength: "41", ...STAFF_ANSWER });
   });
 
   it("refuses an answer that is neither", async () => {

@@ -158,6 +158,7 @@ beforeEach(() => {
             created: false,
             email: body?.customerId === MEI_ID ? "mei@example.com" : "jorge@example.com",
             marketingEmail: "not_subscribed",
+            resultIds: [url.split("/")[3]],
           },
         };
         return Promise.resolve(answer(next));
@@ -296,37 +297,69 @@ describe("Link customer… on the Results row menu", () => {
     expect(resultPosts()[0]!.body).toMatchObject({ marketingEmail: false });
   });
 
-  it("links both builds of a Dropped pair, the Mpillow first", async () => {
+  it("links both builds of a Dropped pair in one request, and both rows take the email", async () => {
     const anchor = id(7);
+    resultAnswers = [
+      {
+        status: 200,
+        body: { ok: true, customerId: JORGE_ID, created: false, email: "jorge@example.com", marketingEmail: "subscribed", resultIds: [id(7), id(8)] },
+      },
+    ];
     const pair = [
       row(7, { status: "declined", source: "online_purchase", payment_intent_id: "pi_7", paired_build_id: anchor, data: { name: "Jorge Lim" } }),
       row(8, { status: "declined", source: "online_purchase", product_type: "bolster", paired_build_id: anchor, data: { name: "Jorge Lim" } }),
     ];
     await mount(pair);
+    expect(table()).toContain("No email");
     await openLink();
     await pickJorge();
     expect(dialog()!.querySelector("h2")?.textContent).toBe("Link Jorge Lim to this Mpillow and Mbolster?");
     await confirmLink();
-    expect(resultPosts().map((c) => c.url)).toEqual([`/api/results/${id(7)}/customer`, `/api/results/${id(8)}/customer`]);
-    expect(resultPosts()[1]!.body).toEqual(resultPosts()[0]!.body);
+    expect(resultPosts().map((c) => c.url)).toEqual([`/api/results/${id(7)}/customer`]);
+    expect(dialog()).toBeNull();
+    expect(table()).toContain("jorge@example.com");
+    expect(table()).not.toContain("No email");
+    expect(h.toast.error).not.toHaveBeenCalled();
   });
 
-  it("when the Mbolster fails, keeps the Mpillow linked and says which one did not link", async () => {
+  it("a refused pair leaves both rows as they were, and the dialog open", async () => {
     const anchor = id(9);
-    resultAnswers = [
-      { status: 200, body: { ok: true, customerId: JORGE_ID, created: false, email: "jorge@example.com", marketingEmail: "subscribed" } },
-      { status: 409, body: { error: "This Result changed while you were editing it. Reload and try again." } },
-    ];
+    resultAnswers = [{ status: 409, body: { error: "This Result's email is where its emails and link already go." } }];
     await mount([
       row(9, { status: "declined", source: "online_purchase", payment_intent_id: "pi_9", paired_build_id: anchor, data: { name: "Jorge Lim" } }),
       row(10, { status: "declined", source: "online_purchase", product_type: "bolster", paired_build_id: anchor, data: { name: "Jorge Lim" } }),
+    ]);
+    const before = table();
+    await openLink();
+    await pickJorge();
+    await confirmLink();
+    expect(resultPosts()).toHaveLength(1);
+    expect(dialog()!.querySelector('[role="alert"]')?.textContent).toContain("This Result's email");
+    expect(table()).toBe(before);
+    expect(h.toast.success).not.toHaveBeenCalled();
+  });
+
+  it("when one build of a pair stayed linked, says so and shows that build linked", async () => {
+    const anchor = id(20);
+    const stayed = "The Mpillow stayed linked to jorge@example.com, but the Mbolster didn't link. Reload, then link the Mbolster again.";
+    resultAnswers = [
+      {
+        status: 500,
+        body: { error: stayed, customerId: JORGE_ID, created: false, email: "jorge@example.com", marketingEmail: "subscribed", resultIds: [anchor] },
+      },
+    ];
+    await mount([
+      row(20, { status: "declined", source: "online_purchase", payment_intent_id: "pi_20", paired_build_id: anchor, data: { name: "Jorge Lim" } }),
+      row(21, { status: "declined", source: "online_purchase", product_type: "bolster", paired_build_id: anchor, data: { name: "Jorge Lim" } }),
     ]);
     await openLink();
     await pickJorge();
     await confirmLink();
     expect(dialog()).toBeNull();
-    expect(h.toast.error).toHaveBeenCalledWith(expect.stringContaining("The Mbolster didn't link: This Result changed"));
+    expect(h.toast.error).toHaveBeenCalledWith(stayed);
+    expect(h.toast.success).not.toHaveBeenCalled();
     expect(table()).toContain("jorge@example.com");
+    expect(table()).toContain("No email");
   });
 
   it("a refusal shows in the dialog, which stays open, and the row is unchanged", async () => {

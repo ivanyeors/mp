@@ -92,8 +92,28 @@ results email/details, points will go into that account."
   unless Staff change it) to the account once (`created_by` staff). The answer is written as the
   Result's **Pillow for** (`data.pillowFor`, and `data.sleeperId` for a Sleeper), so a paid Order's
   units go to that person (ADR 0065). An account with only its holder is not asked and nothing is
-  written, whatever the Result's name: no answer means the holder (owner, 2026-12-18). Naming needs `customer-fittings`, as everywhere Staff name
-  a pillow. A **Paired build** gets the same answer on both builds.
+  written, whatever the Result's name: no answer means the holder (owner, 2026-12-18). Naming
+  needs `customer-fittings`, as everywhere Staff name a pillow. Staff's answer is marked
+  (`data.pillowForBy = 'staff'`), so it counts at payment even on an **Assist link** Result, whose
+  own answer is not trusted (ADR 0065). When the link moves the Result to another account and
+  Staff give no answer, the answer stored for the old account (`pillowFor`, `sleeperId`, the mark)
+  is dropped, so the Result is the new holder's; linking the same account again leaves it as it
+  was.
+- **(i) A Paired build is linked as one.** One request links every build sharing
+  `paired_build_id`, the Mpillow first, with the same answer. Every build is checked before
+  anything is written: one Staff may not re-point refuses the whole pair. Each build is written
+  only if it has not changed since it was read; if a later one has, the earlier ones are put back
+  as they were. A build that cannot be put back stays linked: it keeps any name made for it, is
+  audited as linked, and Staff are told which build stayed linked and to link the other again.
+  The audit (`result.customer_link`, one per build) keeps what each build held before
+  (`customer_id`, `customer_email`, `customer_phone`, `pillowFor`, `sleeperId`, `pillowForBy`), for
+  an Unlink to put back. A Customer made by *New customer*, and a mobile filled onto a Customer who
+  had none, stay even when the link then fails, as (a) and (b) allow.
+- **(j) Staff's answer is kept, and only Staff's.** A Result already belongs to the Customer when
+  its `customer_id` is theirs, or it has none and its email is theirs; only then does a link with no
+  answer leave the stored one. A hold or a configurator save never stores a `pillowForBy` it sends.
+  A hold to the same email keeps Staff's stored answer whatever it sends; a hold to another email
+  drops it. Both builds of a pair follow this rule. A configurator save that changes `pillowFor` or `sleeperId` drops the mark.
 - **Consequences.** The Result's emails (a **Draft reminder**, *Request payment*) now go to the
   account's email, and the account holder sees the Result once signed in. A guest who had the
   Result's **Continue link** keeps it: the **Result access token** is not changed. The guest's

@@ -791,21 +791,20 @@ export default function ResultsPage({
     URL.revokeObjectURL(url);
   }, [selectedEntries]);
 
-  const linkedCustomer = (linked: LinkedResult[]) => {
-    const byId = new Map(linked.map((l) => [l.id, l]));
+  const linkedCustomer = (linked: LinkedResult) => {
+    const ids = new Set(linked.resultIds);
     setRows((prev) =>
       prev.map((r) => {
-        const l = byId.get(r.id);
-        if (!l) return r;
+        if (!ids.has(r.id)) return r;
         const was = r.dropped_marketing;
         return {
           ...r,
-          customer_id: l.customerId,
-          customer_email: l.email,
+          customer_id: linked.customerId,
+          customer_email: linked.email,
           dropped_marketing: droppedMarketing({
-            email: l.email,
-            customerId: l.customerId,
-            consent: l.marketingEmail,
+            email: linked.email,
+            customerId: linked.customerId,
+            consent: linked.marketingEmail,
             remindersSent: was?.state === "reminders_sent" ? was.sent : 0,
           }),
         };
@@ -1131,7 +1130,8 @@ export default function ResultsPage({
 
       {linking ? (
         <LinkCustomerDialog
-          results={entryMembers(linking).map((m) => ({ id: m.row.id, product: productLabel(m.row) }))}
+          resultId={linking.lead.row.id}
+          pair={entryMembers(linking).length > 1}
           resultName={safeString(linking.lead.row.data?.name) || null}
           canNamePillows={canNamePillows}
           onClose={() => setLinking(null)}
