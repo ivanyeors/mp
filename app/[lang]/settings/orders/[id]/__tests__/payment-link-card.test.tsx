@@ -84,7 +84,8 @@ describe("Payment link card while waiting", () => {
   it("leads with the QR, says it is waiting in a status, and offers marking paid only as an outline button", () => {
     mount({ live: { checkedAt: new Date("2026-12-18T15:42:05Z"), failing: false, checkNow: () => {} } });
     expect(qr()).not.toBeNull();
-    expect(status()).toContain("Waiting for the customer to pay on their phone");
+    expect(status()).toContain("Waiting for a payment through this link");
+    expect(status()).toContain("shop’s printed QR never shows here");
     expect(status()).toContain("this card turns green by itself");
     expect(host.textContent).toContain("Live · last checked 11:42:05");
     expect(host.textContent).toContain(AMOUNT);
@@ -121,7 +122,7 @@ describe("Payment link card when it can't check", () => {
     const checkNow = vi.fn();
     mount({ live: { checkedAt: new Date("2026-12-18T15:41:00Z"), failing: true, checkNow } });
     expect(status()).toContain("Can’t check for the payment right now");
-    expect(status()).not.toContain("Waiting for the customer");
+    expect(status()).not.toContain("Waiting for a payment");
     expect(host.textContent).toContain("Not checking: last checked 11:41:00");
     await click(button("Check now")!);
     expect(checkNow).toHaveBeenCalledTimes(1);

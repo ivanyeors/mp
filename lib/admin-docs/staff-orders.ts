@@ -248,6 +248,7 @@ export function staffOrdersGuideSections(): DocSection[] {
           kind: "list",
           items: [
             "Nothing is charged, taken from stock or emailed before you press Mark as paid.",
+            "The payment link card on the Order page turns paid by itself only for a payment through its own QR or link. A payment by the shop's printed QR never shows there, so the card keeps waiting until you mark it paid.",
             "Pay in-store takes no points: there is no page on the customer's phone to sign in on. A customer who wants to use points pays by Pay.",
             "Once Pay or Pay in-store is pressed the review step is closed. Pressing either again, on this device or another, opens the same order: a customisation never gets two orders.",
             "To change how it is paid, use the Order page: Email the link on the payment link card sends the link for the first time (it reads Email the link again only after it has been sent), and the link and Mark as paid can never both settle the order. A payment on the link after you marked it paid is flagged on the order for you to refund in Stripe.",

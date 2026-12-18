@@ -354,9 +354,10 @@ export function PaymentLinkCard({
                                     </Button>
                                 </StatusBox>
                             ) : view.kind === "waiting" ? (
-                                <StatusBox tone="live" icon={<LiveDot />} title="Waiting for the customer to pay on their phone">
+                                <StatusBox tone="live" icon={<LiveDot />} title="Waiting for a payment through this link">
                                     <p className="text-muted-foreground">
-                                        When they pay, this card turns green by itself. You don’t need to press anything.
+                                        When the customer scans this QR and pays, this card turns green by itself, with
+                                        nothing to press. A payment by the shop’s printed QR never shows here.
                                     </p>
                                 </StatusBox>
                             ) : (
@@ -411,8 +412,8 @@ export function PaymentLinkCard({
                             </div>
                             <div className="flex flex-col gap-3 border-t pt-3 md:flex-row md:items-center md:justify-between">
                                 <p className="text-xs text-muted-foreground md:max-w-md">
-                                    Paid by cash, PayNow to our account, or a card at the counter instead? Record it here. A
-                                    payment through this link records itself.
+                                    Paid by the shop’s printed QR, cash, transfer or the card reader instead? Check the money
+                                    reached us, then record it here. A payment through this link records itself.
                                 </p>
                                 <MarkPaidDialog
                                     orderId={orderId}
