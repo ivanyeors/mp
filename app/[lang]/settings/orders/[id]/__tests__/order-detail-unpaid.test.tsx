@@ -67,7 +67,7 @@ const ADDRESS = {
 type Case = {
   order: Record<string, unknown>;
   result: Record<string, unknown>;
-  link: { lastSentAt: string | null; lastSentTo: string | null; sendCount: number };
+  link: { lastSentAt: string | null; lastSentTo: string | null; sendCount: number; expiresAt?: string };
 };
 
 const mount = async ({ order, result, link }: Case) => {
@@ -203,6 +203,14 @@ describe("Order page: an unpaid Order from Pay in-store", () => {
     host.remove();
     await mount(PAID);
     expect(host.querySelector("[aria-label='Payment link QR code']")).toBeNull();
+  });
+
+  it("keeps an expired link's card on top with no QR", async () => {
+    await mount({ ...UNPAID, link: { ...UNPAID.link, expiresAt: "2020-01-01T00:00:00Z" } });
+    expect(host.querySelector("[aria-label='Payment link QR code']")).toBeNull();
+    const renew = [...host.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Renew and email it")!;
+    const items = [...host.querySelectorAll("div")].find((d) => d.textContent?.trim() === "Order items")!;
+    expect(renew.compareDocumentPosition(items) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it("says Email the link for a link that was never sent", async () => {

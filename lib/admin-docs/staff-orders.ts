@@ -239,7 +239,7 @@ export function staffOrdersGuideSections(): DocSection[] {
           kind: "steps",
           items: [
             "Choose Self-collect or Ship to an address, as for Pay.",
-            "Press Pay in-store. The order is made from the customisation at its Costings price and you are taken to its Order page. No payment link is emailed. The payment link's QR code is at the top of that page, in case the customer would rather scan it and pay on their phone.",
+            "Press Pay in-store. The order is made from the customisation at its Costings price and you are taken to its Order page. No payment link is emailed.",
             "Check that the money has arrived in the bank account.",
             "Press Mark as paid on the Order page and choose PayNow or bank transfer to our account. Only then is the order paid: its stock is taken, the Discount code is counted, and the customer is emailed the receipt with the invoice. A Self-collect order that is not a pre-order is delivered at once. A Self-collect pre-order waits: press Mark as collected when the customer takes it.",
           ],
