@@ -43,6 +43,8 @@ import { fillingSourceLabel } from "@/lib/staff-orders/build-snapshot";
 import type { BuildPartOption, StaffOrderBuildOptions } from "@/lib/staff-orders/builds";
 import type { StaffOrderBuildPlacement } from "@/lib/staff-orders/shared";
 
+import { TemplateSaveActions, type TemplateScope } from "./build-template-actions";
+
 const XrayEditor = dynamic(() => import("@/components/spatial/xray-editor").then((m) => m.XrayEditor), {
     ssr: false,
     loading: () => <Skeleton className="aspect-[664/374] w-full rounded-lg" />,
@@ -157,11 +159,17 @@ function startingTemplate(options: StaffOrderBuildOptions, initial: OrderBuild |
     return options.templates.find((t) => t.id === id) ?? null;
 }
 
+function templateScope(options: StaffOrderBuildOptions): TemplateScope | null {
+    const key = options.productType === "pillow" ? options.size : options.length;
+    return key ? { kind: options.productType, key } : null;
+}
+
 function useBuildTemplate<P extends AnyPlacement>(
     options: StaffOrderBuildOptions,
     initial: OrderBuild | null,
     toPlacements: (rows: Template["placements"]) => P[],
 ) {
+    const [templates, setTemplates] = useState<Template[]>(options.templates);
     const [template, setTemplate] = useState<Template | null>(() => startingTemplate(options, initial));
     const [placements, setPlacements] = useState<P[]>(() =>
         toPlacements(initial ? (initial.placements as Template["placements"]) : (template?.placements ?? [])),
@@ -169,28 +177,48 @@ function useBuildTemplate<P extends AnyPlacement>(
     const templatePlacements = useMemo(() => (template ? toPlacements(template.placements) : []), [template, toPlacements]);
     const matches = template !== null && placementsExactMatch(placements, templatePlacements);
     const choose = (value: string) => {
-        const next = options.templates.find((t) => String(t.id) === value) ?? null;
+        const next = templates.find((t) => String(t.id) === value) ?? null;
         setTemplate(next);
         setPlacements(next ? toPlacements(next.placements) : []);
     };
+    const adopt = (saved: Template) => {
+        setTemplates((prev) =>
+            [...prev.filter((t) => t.id !== saved.id), saved].sort((a, b) => a.name.localeCompare(b.name)),
+        );
+        setTemplate(saved);
+    };
     const filling = fillingSourceLabel({ matched: matches ? template : null, basedOn: template });
-    return { template, placements, setPlacements, matches, choose, filling, reset: () => setPlacements(templatePlacements) };
+    return {
+        templates,
+        template,
+        placements,
+        setPlacements,
+        matches,
+        choose,
+        adopt,
+        filling,
+        reset: () => setPlacements(templatePlacements),
+    };
 }
 
 function TemplatePicker({
     options,
+    templates,
     template,
     matches,
     pieces,
     onChoose,
     onReset,
+    children,
 }: {
     options: StaffOrderBuildOptions;
+    templates: Template[];
     template: Template | null;
     matches: boolean;
     pieces: number;
     onChoose: (value: string) => void;
     onReset: () => void;
+    children?: ReactNode;
 }) {
     const scope =
         options.productType === "pillow" ? `Size ${options.size} · ${options.tier}` : `${options.length} length`;
@@ -203,7 +231,7 @@ function TemplatePicker({
                         <SelectValue placeholder="Choose a template" />
                     </SelectTrigger>
                     <SelectContent>
-                        {options.templates.map((t) => (
+                        {templates.map((t) => (
                             <SelectItem key={t.id} value={String(t.id)}>
                                 {t.name}
                                 {t.id === options.defaultTemplateId ? " (default)" : ""}
@@ -232,7 +260,8 @@ function TemplatePicker({
                     </>
                 ) : null}
             </div>
-            {options.templates.length === 0 ? (
+            {children}
+            {templates.length === 0 ? (
                 <p className="w-full text-sm text-muted-foreground">
                     No Filling Template is laid out for this size yet. Place the fillings by hand, or add a template
                     under Inventory → Configure.
@@ -379,11 +408,13 @@ function PillowBuild({ options, initial, saveLabel, onCancel, onSave }: BuildPro
         return { count: charged.length, amount: charged.reduce((sum, p) => sum + (priceOf.get(p.itemId) ?? 0), 0) };
     }, [items, placements]);
 
+    const rows = useMemo(() => pillowPlacementsToRows(placements), [placements]);
+
     const save = () => {
         if (!confirmSaveWithOverCells(fit, saveLabel)) return;
         onSave({
             templateId: build.template?.id ?? null,
-            placements: pillowPlacementsToRows(placements),
+            placements: rows,
             filling: build.filling,
             pieces,
             ...parts.saved,
@@ -395,12 +426,22 @@ function PillowBuild({ options, initial, saveLabel, onCancel, onSave }: BuildPro
         <div className="flex min-w-0 flex-col gap-4">
             <TemplatePicker
                 options={options}
+                templates={build.templates}
                 template={build.template}
                 matches={build.matches}
                 pieces={pieces}
                 onChoose={build.choose}
                 onReset={build.reset}
-            />
+            >
+                <TemplateSaveActions
+                    scope={templateScope(options)}
+                    template={build.template}
+                    matches={build.matches}
+                    rows={rows}
+                    confirmFit={(action) => confirmSaveWithOverCells(fit, action)}
+                    onSaved={(saved) => build.adopt({ ...saved, placements: rows })}
+                />
+            </TemplatePicker>
             <PartPickers options={options} ids={parts.ids} onChoose={parts.choose} />
             <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
                 <div className="mx-auto w-full min-w-0 max-w-[52rem]">
@@ -473,11 +514,13 @@ function BolsterBuild({ options, initial, saveLabel, onCancel, onSave }: BuildPr
     const listItems = useMemo(() => items.map((i) => ({ ...i, label: fillingLabel(i) })), [items]);
     const pieces = placements.length;
 
+    const rows = useMemo(() => bolsterPlacementsToRows(placements), [placements]);
+
     const save = () => {
         if (!confirmSaveWithBolsterFit(fit, saveLabel)) return;
         onSave({
             templateId: build.template?.id ?? null,
-            placements: bolsterPlacementsToRows(placements),
+            placements: rows,
             filling: build.filling,
             pieces,
             ...parts.saved,
@@ -489,12 +532,22 @@ function BolsterBuild({ options, initial, saveLabel, onCancel, onSave }: BuildPr
         <div className="flex min-w-0 flex-col gap-4">
             <TemplatePicker
                 options={options}
+                templates={build.templates}
                 template={build.template}
                 matches={build.matches}
                 pieces={pieces}
                 onChoose={build.choose}
                 onReset={build.reset}
-            />
+            >
+                <TemplateSaveActions
+                    scope={templateScope(options)}
+                    template={build.template}
+                    matches={build.matches}
+                    rows={rows}
+                    confirmFit={(action) => confirmSaveWithBolsterFit(fit, action)}
+                    onSaved={(saved) => build.adopt({ ...saved, placements: rows })}
+                />
+            </TemplatePicker>
             <PartPickers options={options} ids={parts.ids} onChoose={parts.choose} />
             <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
                 <div className="mx-auto w-full min-w-0 max-w-[52rem]">
