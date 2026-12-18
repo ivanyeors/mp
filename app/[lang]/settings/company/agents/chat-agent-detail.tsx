@@ -17,6 +17,7 @@ import { cn } from "@/lib/utils";
 import { Empty, LABEL, PANEL, Pill } from "./bits";
 import { OtherQuestionsGrouped } from "./chat-themes";
 import { TopicsSection } from "./chat-topics";
+import { monthsNewestFirst, pickMonth } from "./month-switcher";
 import { CopyButton } from "./copy-button";
 import { chatAgentPath, fmtMonth } from "./format";
 import { FixedReply } from "./website-chat";
@@ -25,6 +26,8 @@ type Harness = Extract<ChatHarness, { ok: true }>;
 type Column = { label: string; value: (m: MonthFigures) => number };
 
 const n = (v: number) => v.toLocaleString("en-SG");
+
+const THEMES_ANCHOR = "themes";
 
 const flagName = (id: FlagId) => `${id[0].toUpperCase()}${id.slice(1).replaceAll("_", " ")}`;
 
@@ -249,6 +252,7 @@ export function ChatAgentDetail({
   months,
   topicMonths = [],
   themeMonths = [],
+  month,
   locale,
 }: {
   harness: ChatHarness;
@@ -258,6 +262,7 @@ export function ChatAgentDetail({
   months: MonthFigures[];
   topicMonths?: TopicMonth[] | null;
   themeMonths?: ThemeMonth[] | null;
+  month?: string | string[];
   locale: Locale;
 }) {
   const file = `company/chat/${chatAgentFile(id)}`;
@@ -350,10 +355,14 @@ export function ChatAgentDetail({
           </aside>
         )}
       </div>
-      {id === "router" ? <TopicsSection months={topicMonths} themeMonths={themeMonths} themesHref={withLocale(chatAgentPath("themes"), locale)} /> : null}
+      {id === "router" ? <TopicsSection months={topicMonths} themeMonths={themeMonths} themesHref={withLocale(chatAgentPath("themes"), locale)} month={month} path={withLocale(chatAgentPath("router"), locale)} /> : null}
       {id === "themes" ? (
-        <section aria-labelledby="other-questions-grouped" className={cn(PANEL, "p-4")}>
-          <OtherQuestionsGrouped months={themeMonths} />
+        <section id={THEMES_ANCHOR} aria-labelledby="other-questions-grouped" className={cn(PANEL, "scroll-mt-4 p-4")}>
+          <OtherQuestionsGrouped
+            months={themeMonths}
+            month={pickMonth(monthsNewestFirst(themeMonths), month)}
+            switcher={{ path: withLocale(chatAgentPath("themes"), locale), anchor: THEMES_ANCHOR }}
+          />
         </section>
       ) : null}
     </div>
