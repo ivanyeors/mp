@@ -133,6 +133,43 @@ results email/details, points will go into that account."
   (`lib/results/result-order.ts`, `lib/staff-orders/from-result.ts`), and **Points** follow the
   Order's Customer.
 
+## Amendment: Unlink a Result linked by mistake (owner, 2026-12-18)
+
+The owner: "unlinked results that has a paid/completed order should also remove the points as
+well."
+
+- **(k) Unlink puts back what the link changed.** *Unlink customer* is on the Result page's
+  Customer panel and in the Results row menu (*Unlink customer…*), for `customers-edit` and
+  `results`, as (g); the route answers 403 to anyone else. It is offered only on a Result whose
+  latest `result.customer_link` / `result.customer_unlink` entry is a link, and it reads what to
+  put back from that entry's `before` (i): `customer_id` (null when that Customer no longer
+  exists), `customer_email`, `customer_phone`, and `pillowFor`, `sleeperId`, `pillowForBy`. A
+  Result linked twice to the same account goes back to before the first. It is refused when the
+  Result changed since the link (its `customer_id` or email is no longer what the link wrote),
+  when it was already the account's by its email before the link, and when the two builds of a
+  pair were linked to different accounts or had different emails. Both builds of a pair are
+  unlinked as one, guarded and put back as (i) does; a Sleeper the link made stays on the account.
+  - **Where it goes.** With an email before the link: back to that email's Customer, made if
+    needed (a). With none: back to *Dropped*, linked to no one.
+  - **Its Order goes with it.** The Order of the Result (paid or not) moves to that email's
+    Customer, with that email and phone, in one database call (`unlink_result_order`) made after
+    the Result is written; if it refuses or fails, the Result is put back linked. Refused: a paid
+    Result with no email before (an Order keeps an email), an Order holding a goods line that is
+    not this Result or its pair (an Order is never split; a Service line is part of its Result's
+    build), and an unpaid Order with Points applied and not given back. Who each unit is for is
+    cleared (those were the account's people), and the unit stays paid for naming.
+  - **Points.** The account loses every Point that Order earned it, each with its own `clawback`
+    entry keyed `unlink:<entry>` in `refund_id`, as `clawback_points_for_refund` writes one
+    (capped at what the account holds, the shortfall noted, never twice): the `earn` entry less
+    what refunds already took back; before release, the Pending points, written as the Order's
+    one `earn` and taken back at once, so it never earns again for anyone; and each
+    `pillow_named` entry on it. Points spent on the Order stay spent; nothing goes to the new
+    Customer. A `pillow_named` take-back does not count against Milestone progress, as the entry
+    never counted towards it.
+  - **Audit.** One `result.customer_unlink` entry per build: `before`, `after`, the Order moved
+    (from, to, email) and the Points taken back, entry by entry. If the Order did not move and a
+    build could not be put back, Staff are told which, and that the owner must move the Order.
+
 ## Considered options
 
 - **A Customer per Result**, even when the email is already known. Rejected by decision 1: one
