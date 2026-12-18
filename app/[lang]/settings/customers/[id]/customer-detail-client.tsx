@@ -56,6 +56,11 @@ import { CustomerPillowCard } from "./customer-pillow-card";
 import { CustomerBolsterCard } from "./customer-bolster-card";
 import type { CustomerBolsterResult } from "@/lib/customer-pillow/bolster";
 import { CreateOrderDialog } from "./create-order-dialog";
+import { openOrderCustomer, orderDraftKey } from "./order-draft";
+import { DraftNotice } from "@/components/spatial/draft-notice";
+import { useDraftSavedAt } from "@/hooks/use-autosave-draft";
+import { useOncePerKey } from "@/hooks/use-once-per-key";
+import { clearDraft } from "@/lib/editor-drafts";
 import { CustomerJourney, type JourneyViewer } from "./customer-journey";
 import type { ComposerMode } from "./journey-composer";
 import { CallButton, CopyButton, CustomerShortcutsProvider, EmailButton, WhatsAppButton } from "./customer-shortcuts";
@@ -176,6 +181,15 @@ export function CustomerDetailClient({
     const [saving, setSaving] = useState(false);
 
     const [createOrderOpen, setCreateOrderOpen] = useState(false);
+    const [orderSession, setOrderSession] = useState(0);
+    const orderDraftAt = useDraftSavedAt(canCreateOrder ? orderDraftKey(customerId) : null);
+    useOncePerKey(canCreateOrder ? customerId : null, (id) => {
+        if (openOrderCustomer()?.id === id) setCreateOrderOpen(true);
+    });
+    const discardOrderDraft = () => {
+        clearDraft(orderDraftKey(customerId));
+        setOrderSession((n) => n + 1);
+    };
 
     const [addAddressOpen, setAddAddressOpen] = useState(false);
     const [addressForm, setAddressForm] = useState<AddressFormState>(emptyAddress);
@@ -486,6 +500,16 @@ export function CustomerDetailClient({
                     <Stat label="Total spent">{formatSGD(customer.total_spent)}</Stat>
                 </dl>
 
+                {canCreateOrder && orderDraftAt !== null && !createOrderOpen ? (
+                    <DraftNotice
+                        kind="waiting"
+                        what="order"
+                        savedAt={orderDraftAt}
+                        onRestore={() => setCreateOrderOpen(true)}
+                        onDiscard={discardOrderDraft}
+                    />
+                ) : null}
+
                 {initialData?.nextStep ? (
                     <div
                         role="note"
@@ -746,6 +770,7 @@ export function CustomerDetailClient({
 
                 {canCreateOrder ? (
                     <CreateOrderDialog
+                        key={orderSession}
                         open={createOrderOpen}
                         onOpenChange={setCreateOrderOpen}
                         customerId={customer.id}

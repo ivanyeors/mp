@@ -3,7 +3,7 @@ import { z } from 'zod'
 import { supabaseAdmin } from '@/lib/supabase/server'
 import { requireAdmin } from '@/lib/auth/admin'
 import { validateFillingOnlyLines } from '@/lib/filling-templates'
-import { normalizeTemplateKeys } from '@/lib/filling-templates/keys'
+import { normalizeTemplateKeys, templateKeyLabel } from '@/lib/filling-templates/keys'
 import {
   assertTemplateNameFree,
   loadTemplateKeys,
@@ -47,6 +47,7 @@ const CreateSchema = z.object({
   role: RoleSchema.default('warehouse'),
   is_active: z.boolean().optional(),
   lines: z.array(z.object({ item_id: z.number().int().positive(), quantity: z.number().int().positive() })).default([]),
+  createOnly: z.boolean().optional(),
 })
 
 const DeleteSchema = z.object({ templateId: z.number().int().positive() })
@@ -258,6 +259,13 @@ export async function POST(req: NextRequest) {
 
   const { data: existing, error: exErr } = await existingQuery.maybeSingle()
   if (exErr) return NextResponse.json({ error: exErr.message }, { status: 500 })
+  if (existing && parsed.data.createOnly) {
+    const where = kind === 'pillow' ? `Size ${key}` : `the ${templateKeyLabel(kind, key)} length`
+    return NextResponse.json(
+      { error: `"${name}" is already a template for ${where}. Choose another name.` },
+      { status: 409 },
+    )
+  }
 
   if (role === 'filling') {
     const free = await assertTemplateNameFree(admin, {
