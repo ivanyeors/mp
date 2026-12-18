@@ -21,9 +21,11 @@ import { QrSvg } from "@/components/ui/qr-svg";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { EMPTY_PAID_HOW, PaidHowFields, paidHowFromDraft, type PaidHowDraft } from "@/components/settings/paid-how-fields";
+import { DraftNotice, DraftSavedHint } from "@/components/spatial/draft-notice";
+import { useAutosaveDraft } from "@/hooks/use-autosave-draft";
 import { useMatchingStripePayments } from "@/hooks/use-matching-stripe-payments";
+import { useSessionMarker } from "@/hooks/use-session-marker";
 import { paymentMethodLabel } from "@/lib/ecommerce/outside-stripe";
-import type { ServiceKey } from "@/lib/pricing/service-prices";
 import type {
     StaffOrderAddressOption,
     StaffOrderOptions,
@@ -32,17 +34,27 @@ import { buildPartsLabel } from "@/lib/staff-orders/build-snapshot";
 import { buildLineUnitPrice, quoteOfThisBuild } from "./build-line-price";
 import { OrderBuildDialog, type OrderBuild } from "./order-build-dialog";
 import {
+    addressWasChosen,
+    emptyOrderForm,
+    NEW_ADDRESS,
+    nextBuildKey,
+    ORDER_OPEN_MARKER,
+    openOrderMarker,
+    orderDraftKey,
+    orderFormHasContent,
+    readOrderDraft,
+    type AddressForm,
+    type OrderDraft,
+    type OrderForm,
+    type OrderLine as Line,
+} from "./order-draft";
+import {
     MAX_GOODS_QUANTITY,
     MAX_SERVICE_QUANTITY,
     NOTE_MAX,
     type StaffOrderDraft,
     type StaffOrderQuoteView,
 } from "@/lib/staff-orders/shared";
-
-type Line =
-    | { kind: "goods"; id: string; quantity: number }
-    | { kind: "build"; id: string; key: number; quantity: number; build: OrderBuild }
-    | { kind: "service"; id: ServiceKey; quantity: number };
 
 type BuildTarget = { variantId: string; editing: number | null };
 
@@ -53,16 +65,6 @@ function partsLabel(parts: { cover: string | null; case: string | null }): strin
     return label ? ` · ${label}` : "";
 }
 
-type AddressForm = {
-    recipient: string;
-    line1: string;
-    line2: string;
-    city: string;
-    postal_code: string;
-    country: string;
-    phone: string;
-};
-
 type Created = {
     orderId: string;
     orderNumber: string;
@@ -72,10 +74,12 @@ type Created = {
     paid: { ok: true; method: string; warnings: string[] } | { ok: false; error: string } | null;
 };
 
-const NEW_ADDRESS = "new";
-
 const money = (n: number) =>
     new Intl.NumberFormat("en-SG", { style: "currency", currency: "SGD" }).format(n);
+
+function preferredAddress(addresses: StaffOrderAddressOption[]): StaffOrderAddressOption | undefined {
+    return addresses.find((a) => a.is_default) ?? addresses[0];
+}
 
 function addressFromOption(a: StaffOrderAddressOption): AddressForm {
     return {
@@ -111,30 +115,26 @@ export function CreateOrderDialog({
     const [options, setOptions] = useState<StaffOrderOptions | null>(null);
     const [optionsError, setOptionsError] = useState<string | null>(null);
 
-    const [lines, setLines] = useState<Line[]>([]);
+    const [kept] = useState(() => readOrderDraft(customerId));
+    const start = kept?.draft.form ?? emptyOrderForm(customerName);
+    const [restoredAt, setRestoredAt] = useState<number | null>(kept?.savedAt ?? null);
+    const [lines, setLines] = useState<Line[]>(start.lines);
     const [buildTarget, setBuildTarget] = useState<BuildTarget | null>(null);
-    const buildSeq = useRef(0);
+    const buildSeq = useRef(nextBuildKey(start.lines));
     const [search, setSearch] = useState("");
-    const [deliveryKind, setDeliveryKind] = useState<"studio" | "ship">("studio");
-    const [studioId, setStudioId] = useState("");
-    const [methodId, setMethodId] = useState("");
-    const [addressChoice, setAddressChoice] = useState(NEW_ADDRESS);
-    const [address, setAddress] = useState<AddressForm>({
-        recipient: customerName,
-        line1: "",
-        line2: "",
-        city: "Singapore",
-        postal_code: "",
-        country: "SG",
-        phone: "",
-    });
-    const [codeInput, setCodeInput] = useState("");
-    const [code, setCode] = useState("");
-    const [note, setNote] = useState("");
-    const [internalNote, setInternalNote] = useState("");
-    const [sendEmail, setSendEmail] = useState(true);
-    const [payBy, setPayBy] = useState<"link" | "paid">("link");
-    const [paidDraft, setPaidDraft] = useState<PaidHowDraft>(EMPTY_PAID_HOW);
+    const [deliveryKind, setDeliveryKind] = useState<"studio" | "ship">(start.deliveryKind);
+    const [studioId, setStudioId] = useState(start.studioId);
+    const [methodId, setMethodId] = useState(start.methodId);
+    const [addressChoice, setAddressChoice] = useState(start.addressChoice);
+    const [address, setAddress] = useState<AddressForm>(start.address);
+    const addressChosen = useRef(addressWasChosen(start));
+    const [codeInput, setCodeInput] = useState(start.codeInput);
+    const [code, setCode] = useState(start.code);
+    const [note, setNote] = useState(start.note);
+    const [internalNote, setInternalNote] = useState(start.internalNote);
+    const [sendEmail, setSendEmail] = useState(start.sendEmail);
+    const [payBy, setPayBy] = useState<"link" | "paid">(start.payBy);
+    const [paidDraft, setPaidDraft] = useState<PaidHowDraft>(start.paidDraft);
 
     const [priced, setPriced] = useState<{ key: string; quote: StaffOrderQuoteView | null; error: string | null } | null>(
         null,
@@ -155,10 +155,10 @@ export function CreateOrderDialog({
                 if (cancelled) return;
                 const loaded = json as StaffOrderOptions;
                 setOptions(loaded);
-                setStudioId((s) => s || loaded.studios[0]?.id || "");
-                setMethodId((m) => m || loaded.methods[0]?.id || "");
-                const preferred = loaded.addresses.find((a) => a.is_default) ?? loaded.addresses[0];
-                if (preferred) {
+                setStudioId((s) => (loaded.studios.some((x) => x.id === s) ? s : (loaded.studios[0]?.id ?? "")));
+                setMethodId((m) => (loaded.methods.some((x) => x.id === m) ? m : (loaded.methods[0]?.id ?? "")));
+                const preferred = preferredAddress(loaded.addresses);
+                if (preferred && !addressChosen.current) {
                     setAddressChoice(preferred.id);
                     setAddress(addressFromOption(preferred));
                 }
@@ -266,6 +266,32 @@ export function CreateOrderDialog({
     const shownQuote = priceKey ? (priced?.quote ?? null) : null;
     const quoting = Boolean(priceKey) && !current;
 
+    const form = useMemo<OrderForm>(
+        () => ({
+            lines,
+            deliveryKind,
+            studioId,
+            methodId,
+            addressChoice,
+            address,
+            codeInput,
+            code,
+            note,
+            internalNote,
+            sendEmail,
+            payBy,
+            paidDraft,
+        }),
+        [lines, deliveryKind, studioId, methodId, addressChoice, address, codeInput, code, note, internalNote, sendEmail, payBy, paidDraft],
+    );
+    const saved = useMemo<OrderDraft>(
+        () => ({ v: 1, customer: { id: customerId, name: customerName, email: customerEmail }, form }),
+        [customerId, customerName, customerEmail, form],
+    );
+    const hasContent = orderFormHasContent(form);
+    const autosave = useAutosaveDraft(created ? null : orderDraftKey(customerId), saved, hasContent);
+    useSessionMarker(ORDER_OPEN_MARKER, open && !created ? openOrderMarker(saved.customer) : null);
+
     const stripePayments = useMatchingStripePayments(payBy === "paid" ? (quote?.total ?? null) : null);
     const paidHow = payBy === "paid" ? paidHowFromDraft(paidDraft, stripePayments.payments) : null;
 
@@ -322,6 +348,7 @@ export function CreateOrderDialog({
     }, [products, search]);
 
     const reset = () => {
+        setRestoredAt(null);
         setLines([]);
         setBuildTarget(null);
         setSearch("");
@@ -336,6 +363,18 @@ export function CreateOrderDialog({
         setCreateError(null);
         setCreated(null);
         setCopied(false);
+    };
+
+    const startOver = () => {
+        reset();
+        const empty = emptyOrderForm(customerName);
+        const preferred = options ? preferredAddress(options.addresses) : undefined;
+        setDeliveryKind(empty.deliveryKind);
+        setStudioId(options?.studios[0]?.id ?? "");
+        setMethodId(options?.methods[0]?.id ?? "");
+        setAddressChoice(preferred?.id ?? NEW_ADDRESS);
+        setAddress(preferred ? addressFromOption(preferred) : empty.address);
+        addressChosen.current = false;
     };
 
     const close = (next: boolean) => {
@@ -365,6 +404,7 @@ export function CreateOrderDialog({
                 setCreateError({ key: priceKey ?? "", error: json?.error ?? "Could not create the order" });
                 return;
             }
+            autosave.discard();
             setCreated({
                 orderId: json.order.id,
                 orderNumber: json.order.order_number,
@@ -435,6 +475,10 @@ export function CreateOrderDialog({
                                 </Button>
                             ) : null}
                         </DialogHeader>
+
+                        {restoredAt !== null ? (
+                            <DraftNotice kind="restored" what="order" savedAt={restoredAt} onDiscard={startOver} />
+                        ) : null}
 
                         {optionsError ? (
                             <p className="text-sm text-destructive">{optionsError}</p>
@@ -738,6 +782,7 @@ export function CreateOrderDialog({
                                                     <Select
                                                         value={addressChoice}
                                                         onValueChange={(v) => {
+                                                            addressChosen.current = true;
                                                             setAddressChoice(v);
                                                             const saved = options.addresses.find((a) => a.id === v);
                                                             if (saved) setAddress(addressFromOption(saved));
@@ -791,6 +836,7 @@ export function CreateOrderDialog({
                                                             value={address[key]}
                                                             maxLength={key === "country" ? 2 : 200}
                                                             onChange={(e) => {
+                                                                addressChosen.current = true;
                                                                 setAddressChoice(NEW_ADDRESS);
                                                                 setAddress((a) => ({ ...a, [key]: e.target.value }));
                                                             }}
@@ -928,6 +974,7 @@ export function CreateOrderDialog({
                                         <QuoteSummary quote={shownQuote} stale={quoting} />
                                     )}
                                 </section>
+                                <DraftSavedHint savedAt={hasContent ? autosave.savedAt : null} className="block" />
                             </div>
                         )}
 

@@ -50,6 +50,16 @@ import { MobileList, MobileListRow } from "@/components/settings/mobile-list";
 import { EmptyState } from "@/components/settings/empty-state";
 import { orderStatusLabel } from "@/lib/shop/order-display";
 import { CreateOrderDialog } from "@/app/[lang]/settings/customers/[id]/create-order-dialog";
+import {
+    openOrderCustomer,
+    ORDER_DRAFT_SCOPE,
+    orderDraftKey,
+    readOrderDraft,
+} from "@/app/[lang]/settings/customers/[id]/order-draft";
+import { DraftNotice } from "@/components/spatial/draft-notice";
+import { useDraftKeys } from "@/hooks/use-autosave-draft";
+import { useOncePerKey } from "@/hooks/use-once-per-key";
+import { clearDraft } from "@/lib/editor-drafts";
 import { OrderCustomerDialog, type OrderCustomer } from "./order-customer-dialog";
 import { NeedsAttentionBadge } from "./needs-attention-badge";
 
@@ -215,6 +225,18 @@ export default function SettingsOrdersPage({
     const [statsLoading, setStatsLoading] = useState(!initialData?.dashboard);
     const [statsReload, setStatsReload] = useState(0);
     const [newOrder, setNewOrder] = useState<"customer" | OrderCustomer | null>(null);
+    const draftIds = useDraftKeys(ORDER_DRAFT_SCOPE);
+    const keptOrders =
+        canCreateOrder && newOrder === null
+            ? [...draftIds].flatMap((id) => {
+                  const kept = readOrderDraft(id);
+                  return kept ? [{ customer: kept.draft.customer, savedAt: kept.savedAt }] : [];
+              })
+            : [];
+    useOncePerKey(canCreateOrder ? "reopen" : null, () => {
+        const customer = openOrderCustomer();
+        if (customer) setNewOrder(customer);
+    });
 
     const skipStatsFetch = useRef(Boolean(initialData?.dashboard));
     const skipOrdersFetch = useRef(Boolean(initialData?.list));
@@ -348,6 +370,21 @@ export default function SettingsOrdersPage({
                     </Button>
                 ) : null}
             </div>
+
+            {keptOrders.length > 0 ? (
+                <div className="space-y-2">
+                    {keptOrders.map(({ customer, savedAt }) => (
+                        <DraftNotice
+                            key={customer.id}
+                            kind="waiting"
+                            what={`order for ${customer.name}`}
+                            savedAt={savedAt}
+                            onRestore={() => setNewOrder(customer)}
+                            onDiscard={() => clearDraft(orderDraftKey(customer.id))}
+                        />
+                    ))}
+                </div>
+            ) : null}
 
             <div className={`grid grid-cols-2 gap-2 md:grid-cols-3 md:gap-4 ${canSeeCost ? "xl:grid-cols-5" : "xl:grid-cols-4"}`}>
                 <StatTile
