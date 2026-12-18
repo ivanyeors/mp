@@ -113,7 +113,7 @@ results email/details, points will go into that account."
   its `customer_id` is theirs, or it has none and its email is theirs; only then does a link with no
   answer leave the stored one. A hold or a configurator save never stores a `pillowForBy` it sends.
   A hold to the same email keeps Staff's stored answer whatever it sends; a hold to another email
-  drops it. A configurator save that changes `pillowFor` or `sleeperId` drops the mark.
+  drops it. Both builds of a pair follow this rule. A configurator save that changes `pillowFor` or `sleeperId` drops the mark.
 - **Consequences.** The Result's emails (a **Draft reminder**, *Request payment*) now go to the
   account's email, and the account holder sees the Result once signed in. A guest who had the
   Result's **Continue link** keeps it: the **Result access token** is not changed. The guest's

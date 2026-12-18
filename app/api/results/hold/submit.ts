@@ -1038,7 +1038,7 @@ export async function submitResult(
     const companionRow = {
       ...row,
       id: paired.responseId,
-      data: paired.measurements ?? {},
+      data: (await keepOnlyTrustedPillowFor(admin, paired.responseId, paired.measurements, input.email)) ?? {},
       measured_by_type: measuredBy.type,
       measured_by_staff_id: measuredBy.staffId,
       product_type: "bolster",
