@@ -16,6 +16,7 @@ const h = vi.hoisted(() => ({
   sendGroupMessage: vi.fn(),
   replyInGroup: vi.fn(),
   reactInGroup: vi.fn(),
+  authorize: vi.fn(),
   rate: vi.fn(),
   nextTelegramId: 100,
   team: null as TeamNow | null,
@@ -104,6 +105,7 @@ vi.mock("@/lib/telegram/bot-api", () => ({
   replyInGroup: h.replyInGroup,
   reactInGroup: h.reactInGroup,
 }));
+vi.mock("@/lib/telegram/operators", () => ({ authorizeTelegramAction: h.authorize }));
 vi.mock("@/lib/rate-limit", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/rate-limit")>()),
   rateLimitExceeded: h.rate,
@@ -160,6 +162,8 @@ beforeEach(() => {
   h.replyInGroup.mockImplementation(async () => h.nextTelegramId++);
   h.reactInGroup.mockReset();
   h.reactInGroup.mockResolvedValue(true);
+  h.authorize.mockReset();
+  h.authorize.mockResolvedValue({ ok: true, name: "Darren Tan", actions: ["telegram.social-inbox-reply"] });
   h.rate.mockReset();
   h.rate.mockResolvedValue(false);
   settings();
@@ -354,7 +358,7 @@ describe("the request", () => {
     expect(fake.calls[0].messages.at(-1)?.content).toMatch(/Team: closed, back tomorrow at 10am\.$/);
   });
 
-  it("carries the Chat knowledge in one cached system block, offers no tools and reads no personal table", async () => {
+  it("carries the Chat knowledge in one cached system block, offers only the strict hand_off tool and reads no personal table", async () => {
     const { c } = await aiChat();
     await chat.addCustomerMessage(row(c.id), "And for a back sleeper?", T0);
     h.tables = [];
@@ -367,7 +371,11 @@ describe("the request", () => {
     expect(system).toHaveLength(1);
     expect(system[0].cache_control).toEqual({ type: "ephemeral" });
     expect(system[0].text).toContain("Mpillow Basic (size XS): from $129");
-    expect(params.tools).toBeUndefined();
+    expect(params.tools).toEqual([
+      expect.objectContaining({ name: "hand_off", strict: true, input_schema: expect.objectContaining({ additionalProperties: false, required: ["reason", "summary"] }) }),
+    ]);
+    expect(params.tool_choice).toEqual({ type: "auto" });
+    expect(JSON.stringify(params.tools)).not.toMatch(/maxLength|minLength/);
     expect(params.messages.slice(0, -1)).toEqual([{ role: "user", content: "Which size fits me?\n\nAnd for a back sleeper?" }]);
     expect(JSON.stringify(params.messages)).not.toMatch(/staff|jane@example\.com/i);
     expect(new Set(h.tables)).toEqual(new Set(["support_chats", "support_chat_messages", "site_settings", "support_chat_ai_testers", "rpc:insert_ai_reply"]));

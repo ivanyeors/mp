@@ -61,11 +61,18 @@ export const AI_INTRO = "Hi there 👋 You're chatting with the mpillow AI assis
 export const TEAM_INTRO = "Hi there 👋 You're chatting with the mpillow team. Ask us anything.";
 export const AI_SENT_NOTE = "The AI assistant will answer in a few seconds.";
 
-export function handoffNote(team: TeamNow | null): string {
+export const HANDOFF_UNPOSTED_NOTE = "We couldn't reach the team just now. Please message us on WhatsApp.";
+
+export function handoffNote(
+  team: TeamNow | null,
+  chat: { handoffReason: string | null; handoffUnposted: boolean } = { handoffReason: null, handoffUnposted: false },
+): string {
+  if (chat.handoffUnposted) return HANDOFF_UNPOSTED_NOTE;
+  const lead = chat.handoffReason === "customer_asked" ? "I've asked the team to join." : "I've passed this to the team.";
   const copy = teamCopy(team);
-  if (copy.kind === "open") return "I've passed this to the team. They usually reply within a few minutes.";
-  if (copy.kind === "back") return `I've passed this to the team. They're back ${copy.when} and will reply here, and by email if you've left.`;
-  return "I've passed this to the team. They'll reply here, and by email if you've left.";
+  if (copy.kind === "open") return `${lead} They usually reply within a few minutes.`;
+  if (copy.kind === "back") return `${lead} They're back ${copy.when} and will reply here, and by email if you've left.`;
+  return `${lead} They'll reply here, and by email if you've left.`;
 }
 
 export function handoffNoteIndex(
@@ -159,7 +166,7 @@ export function JoinBanner({ name }: { name: string | null }) {
   );
 }
 
-export function HandoffNote({ text }: { text: string }) {
+export function HandoffNote({ text, whatsappUrl }: { text: string; whatsappUrl?: string }) {
   return (
     <div className="flex items-start gap-2.5">
       <AiAvatar />
@@ -168,9 +175,35 @@ export function HandoffNote({ text }: { text: string }) {
           AI assistant <span className="text-slate-400 dark:text-slate-500">· mpillow</span>
         </p>
         <p role="status" className="rounded-2xl rounded-tl-md border border-[#cfe3ff] bg-[#eaf3ff] px-4 py-2.5 text-[15px] leading-relaxed text-[#0b2a55] dark:border-white/10 dark:bg-[#0b2550]/60 dark:text-[#d7e9ff]">
-          {text}
+          {whatsappUrl && text === HANDOFF_UNPOSTED_NOTE ? (
+            <>
+              We couldn&apos;t reach the team just now. Please{" "}
+              <a
+                href={whatsappUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-medium text-[#1f74e0] underline underline-offset-2 dark:text-[#7cc2ff]"
+              >
+                message us on WhatsApp
+              </a>
+              .
+            </>
+          ) : (
+            text
+          )}
         </p>
       </div>
+    </div>
+  );
+}
+
+export function TalkToTeamButton({ onClick, busy }: { onClick: () => void; busy: boolean }) {
+  return (
+    <div className="mt-1 flex justify-center">
+      <QuietButton onClick={onClick} disabled={busy} className="h-8 text-xs underline-offset-2 hover:underline max-md:min-h-11">
+        {busy ? <Loader2 className="mr-1.5 size-3.5 animate-spin" aria-hidden="true" /> : null}
+        Talk to the team
+      </QuietButton>
     </div>
   );
 }

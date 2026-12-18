@@ -24,6 +24,15 @@
 //  - Slice 06, a chat handed to the team after an AI reply failed, with the
 //    note at that point; shoot with support-team-open and support-team-closed:
 //    /support?chat=b16d3049-0000-4000-8000-0000000000a6#contact
+//  - Slice 07, the customer asked for the team and the notice is posted; shoot
+//    with support-team-open: /support?chat=c27e4150-0000-4000-8000-0000000000a7#contact
+//  - Slice 07, the AI handed off with needs_action and the notice is posted;
+//    shoot with support-team-closed:
+//    /support?chat=d38f5261-0000-4000-8000-0000000000a8#contact
+//  - Slice 07, a Handoff whose Telegram notice has not posted for 3 minutes
+//    (the WhatsApp note): /support?chat=e4906372-0000-4000-8000-0000000000a9#contact
+//  - Slice 07, "Talk to the team" shows under the composer of any AI chat, e.g.
+//    the two-replies chat above; --click "Talk to the team" hands it off.
 
 import { OWNER } from "./base.mjs";
 
@@ -34,6 +43,9 @@ export const AI_MARKDOWN_CHAT = "e83a0d16-0000-4000-8000-0000000000a3";
 export const AI_TYPING_CHAT = "f94b1e27-0000-4000-8000-0000000000a4";
 export const AI_TWO_REPLIES_CHAT = "a05c2f38-0000-4000-8000-0000000000a5";
 export const AI_HANDOFF_CHAT = "b16d3049-0000-4000-8000-0000000000a6";
+export const ASKED_TEAM_CHAT = "c27e4150-0000-4000-8000-0000000000a7";
+export const NEEDS_ACTION_CHAT = "d38f5261-0000-4000-8000-0000000000a8";
+export const UNPOSTED_NOTICE_CHAT = "e4906372-0000-4000-8000-0000000000a9";
 
 const DAY_MS = 24 * 60 * 60_000;
 const SGT_MS = 8 * 60 * 60_000;
@@ -73,6 +85,11 @@ export default function supportChat({ scenario, now }) {
     handoff_reason: null,
     handed_off_at: null,
     handoff_detail: null,
+    handoff_summary: null,
+    handoff_telegram_message_id: null,
+    handoff_posted_at: null,
+    handoff_notice_claimed_at: null,
+    handoff_reminded_at: null,
     ...extra,
   });
   let n = 0;
@@ -110,6 +127,25 @@ export default function supportChat({ scenario, now }) {
           handoff_reason: "failed",
           handed_off_at: ago(9),
           handoff_detail: "link",
+          handoff_telegram_message_id: 7000,
+          handoff_posted_at: ago(9),
+        }),
+        chat(ASKED_TEAM_CHAT, "Jamie", "Can I speak to someone about a fitting?", 6, 2, "team", {
+          handoff_reason: "customer_asked",
+          handed_off_at: ago(2),
+          handoff_telegram_message_id: 7001,
+          handoff_posted_at: ago(2),
+        }),
+        chat(NEEDS_ACTION_CHAT, "Jamie", "Please change my delivery address for order #MP-1042.", 8, 4, "team", {
+          handoff_reason: "needs_action",
+          handed_off_at: ago(4),
+          handoff_summary: "Customer wants the delivery address on order MP-1042 changed.",
+          handoff_telegram_message_id: 7002,
+          handoff_posted_at: ago(4),
+        }),
+        chat(UNPOSTED_NOTICE_CHAT, "Jamie", "My pillow arrived damaged.", 5, 3, "team", {
+          handoff_reason: "needs_action",
+          handed_off_at: ago(3),
         }),
       ],
       support_chat_messages: [
@@ -152,6 +188,11 @@ export default function supportChat({ scenario, now }) {
         message(AI_HANDOFF_CHAT, "customer", "Can I change my pillow's filling after delivery?", 15),
         message(AI_HANDOFF_CHAT, "ai", "Yes. Fillings can be adjusted after delivery at a readjustment visit.", 14.9),
         message(AI_HANDOFF_CHAT, "customer", "What does that cost, and can you send me the form?", 9.1),
+        message(ASKED_TEAM_CHAT, "customer", "Do I need to book a fitting for Premium?", 6),
+        message(ASKED_TEAM_CHAT, "ai", "Yes. Mpillow Premium is fitted to your measurements, so it starts with a fitting.", 5.9),
+        message(ASKED_TEAM_CHAT, "customer", "Can I speak to someone about a fitting?", 2.1),
+        message(NEEDS_ACTION_CHAT, "customer", "Please change my delivery address for order #MP-1042.", 4),
+        message(UNPOSTED_NOTICE_CHAT, "customer", "My pillow arrived damaged.", 3),
       ],
       ...(week ? { site_settings: [{ key: "appointments_availability", value: JSON.stringify(week) }] } : {}),
     },

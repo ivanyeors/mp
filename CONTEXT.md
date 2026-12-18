@@ -809,6 +809,9 @@ Who answers a **Website chat** now, `ai` or `team` (`support_chats.handler`).
 The moment a **Website chat**'s **Handler** moves from `ai` to `team`: the customer asked, the AI called `hand_off`, a ceiling or failure stopped it, AI replies were switched off, or a **Team reply** arrived. Once per chat, never reversed. Its reason is `handoff_reason`.
 _Avoid_: "escalation" (it implies a complaint)
 
+**Handoff notice**:
+The one Telegram message, under the chat's thread, that tells the team a **Handoff** needs them: the reason, the customer's name and email, and for an AI-decided Handoff an "AI summary, unverified". A reply to it is a **Team reply**. A Handoff made by a Team reply posts none. Until it posts (`support_chats.handoff_posted_at`), each poll retries it, and after 60 s the customer is pointed to WhatsApp.
+
 **Chat knowledge**:
 The published content the AI may answer from (PRD-chat-ai-replies slice 05 names every source). Anything outside it is a **Handoff**.
 

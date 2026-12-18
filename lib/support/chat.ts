@@ -1,11 +1,22 @@
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import { supabaseAdmin } from "@/lib/supabase/server";
 import { escapeLikePattern } from "@/lib/supabase/like-pattern";
-import { sendChatTranscript, type TranscriptReason } from "@/lib/email/support-chat";
+import { sendChatTranscript, type TranscriptHandoff, type TranscriptReason } from "@/lib/email/support-chat";
 import { replyInGroup, sendGroupMessage } from "@/lib/telegram/bot-api";
 import { claudeConfigured } from "@/lib/ai/claude";
 import { readChatAiSettings } from "@/lib/ai/settings";
-import { chatRef, renderChatEndedNote, renderChatFollowUp, renderChatRootNotice } from "./chat-notices";
+import {
+  chatRef,
+  renderChatEndedNote,
+  renderChatFollowUp,
+  renderChatRootNotice,
+  renderCustomerBackNote,
+  renderHandoffNotice,
+  renderHandoffReminder,
+  renderUnansweredHandoffs,
+} from "./chat-notices";
+import type { TeamNow } from "./team-hours";
+import { teamNow } from "./team-now";
 import { RECENT_TEAM_CHAT_DAYS, chatHandlerAtStart } from "./chat-ai-rollout";
 import { maskSensitive } from "./mask";
 
@@ -15,6 +26,12 @@ export const CHAT_MAX_MESSAGES = 200;
 export const PRESENCE_WINDOW_MS = 90_000;
 const TOUCH_EVERY_MS = 20_000;
 export const STALE_AI_REPLY_MS = 90_000;
+export const HANDOFF_NOTICE_UNPOSTED_MS = 60_000;
+export const HANDOFF_NOTICE_LEASE_MS = 30_000;
+export const HANDOFF_NOTICE_TRIES_IN_JOB = 2;
+export const HANDOFF_REMINDER_MS = 10 * 60_000;
+export const CUSTOMER_BACK_MS = 6 * 60 * 60_000;
+export const HANDOFF_SUMMARY_MAX_CHARS = 500;
 
 export type SupportChatRow = {
   id: string;
@@ -38,6 +55,11 @@ export type SupportChatRow = {
   ai_pending_at: string | null;
   handoff_reason: HandoffReason | null;
   handed_off_at: string | null;
+  handoff_summary: string | null;
+  handoff_telegram_message_id: number | null;
+  handoff_posted_at: string | null;
+  handoff_notice_claimed_at: string | null;
+  handoff_reminded_at: string | null;
 };
 
 export const HANDOFF_REASONS = [
@@ -60,7 +82,7 @@ export const HANDOFF_REASONS = [
 export type HandoffReason = (typeof HANDOFF_REASONS)[number];
 
 const CHAT_COLUMNS =
-  "id,token_hash,customer_id,auth_user_id,name,email,status,preview,telegram_root_message_id,created_at,last_message_at,last_seen_at,left_at,ended_at,transcript_emailed_at,transcript_message_count,handler,ai_pending_message_id,ai_pending_at,handoff_reason,handed_off_at";
+  "id,token_hash,customer_id,auth_user_id,name,email,status,preview,telegram_root_message_id,created_at,last_message_at,last_seen_at,left_at,ended_at,transcript_emailed_at,transcript_message_count,handler,ai_pending_message_id,ai_pending_at,handoff_reason,handed_off_at,handoff_summary,handoff_telegram_message_id,handoff_posted_at,handoff_notice_claimed_at,handoff_reminded_at";
 const MESSAGE_COLUMNS = "id,chat_id,sender,body,staff_name,telegram_message_id,created_at";
 
 export type ChatSender = "customer" | "staff" | "ai";
@@ -87,6 +109,7 @@ export type ChatView = {
   aiTyping: boolean;
   handoffReason: HandoffReason | null;
   handedOffAt: string | null;
+  handoffUnposted: boolean;
 };
 
 export type ChatSummary = ChatView & { preview: string; lastMessageAt: string };
@@ -142,6 +165,8 @@ export function toChatView(chat: SupportChatRow, now: Date = new Date()): ChatVi
     aiTyping: chat.handler === "ai" && chat.status === "open" && aiReplyPending(chat, now),
     handoffReason: chat.handoff_reason,
     handedOffAt: chat.handed_off_at,
+    handoffUnposted:
+      noticeOwed(chat) && now.getTime() - Date.parse(chat.handed_off_at as string) > HANDOFF_NOTICE_UNPOSTED_MS,
   };
 }
 
@@ -320,6 +345,11 @@ export async function startChat(
       ai_pending_at: null,
       handoff_reason: null,
       handed_off_at: null,
+      handoff_summary: null,
+      handoff_telegram_message_id: null,
+      handoff_posted_at: null,
+      handoff_notice_claimed_at: null,
+      handoff_reminded_at: null,
     })
     .select(CHAT_COLUMNS)
     .single();
@@ -356,6 +386,11 @@ export async function addCustomerMessage(chat: SupportChatRow, text: string, now
     created_at: at,
   });
   const { delivered, rootId } = await postCustomerMessage(chat, message);
+  if (chat.handler === "team" && now.getTime() - Date.parse(chat.last_message_at) > CUSTOMER_BACK_MS) {
+    await noteInGroup(chat, renderCustomerBackNote(chat)).catch((err) =>
+      console.error("[support/chat] the customer-is-back note failed:", err instanceof Error ? err.message : err),
+    );
+  }
   const updated = await updateChat(chat.id, {
     last_message_at: at,
     last_seen_at: at,
@@ -368,15 +403,17 @@ export async function addCustomerMessage(chat: SupportChatRow, text: string, now
 export async function handOffChat(
   chatId: string,
   reason: HandoffReason,
-  opts: { detail?: string | null; now?: Date; ifPending?: number | string } = {},
+  opts: { detail?: string | null; now?: Date; ifPending?: number | string; summary?: string | null } = {},
 ): Promise<boolean> {
+  const now = opts.now ?? new Date();
   let update = supabaseAdmin()
     .from("support_chats")
     .update({
       handler: "team",
       handoff_reason: reason,
-      handed_off_at: (opts.now ?? new Date()).toISOString(),
+      handed_off_at: now.toISOString(),
       handoff_detail: opts.detail ?? null,
+      handoff_summary: opts.summary ? cleanHandoffSummary(opts.summary) : null,
       ai_pending_message_id: null,
       ai_pending_at: null,
     })
@@ -386,7 +423,184 @@ export async function handOffChat(
   if (opts.ifPending !== undefined) update = update.eq("ai_pending_message_id", opts.ifPending);
   const { data, error } = await update.select("id");
   if (error) throw new Error(`support chat handoff failed: ${error.message}`);
+  const moved = (data ?? []).length > 0;
+  if (moved && reason !== "staff_replied") await postHandoffNotice(chatId, { tries: HANDOFF_NOTICE_TRIES_IN_JOB, now });
+  return moved;
+}
+
+const LINK_IN_TEXT = /\[([^\]]*)\]\([^)]*\)/g;
+const WEB_ADDRESS_IN_TEXT = /(?:\b[a-z][a-z0-9+.-]*:\/\/|\bwww\.)\S*/gi;
+const DOMAIN_IN_TEXT = /(?<![\w@.-])(?:[a-z0-9-]+\.)+[a-z]{2,}(?:\/\S*)?(?![\w@-])/gi;
+
+export function cleanHandoffSummary(summary: string): string | null {
+  const text = maskSensitive(
+    summary.replace(LINK_IN_TEXT, "$1").replace(WEB_ADDRESS_IN_TEXT, "").replace(DOMAIN_IN_TEXT, ""),
+  )
+    .replace(/[ \t]+/g, " ")
+    .replace(/\s*\n\s*/g, "\n")
+    .trim()
+    .slice(0, HANDOFF_SUMMARY_MAX_CHARS)
+    .trim();
+  return text || null;
+}
+
+function noticeOwed(chat: Pick<SupportChatRow, "handed_off_at" | "handoff_reason" | "handoff_posted_at">): boolean {
+  return chat.handed_off_at !== null && chat.handoff_reason !== "staff_replied" && chat.handoff_posted_at === null;
+}
+
+async function claimHandoffNotice(chatId: string, now: Date): Promise<SupportChatRow | null> {
+  const at = now.toISOString();
+  const claim = (seen: string | null) => {
+    const q = supabaseAdmin()
+      .from("support_chats")
+      .update({ handoff_notice_claimed_at: at })
+      .eq("id", chatId)
+      .is("handoff_posted_at", null)
+      .neq("handoff_reason", "staff_replied");
+    return (seen === null ? q.is("handoff_notice_claimed_at", null) : q.eq("handoff_notice_claimed_at", seen)).select(CHAT_COLUMNS);
+  };
+  const first = await claim(null);
+  if (first.error) throw new Error(`claiming the Handoff notice failed: ${first.error.message}`);
+  if (first.data?.length) return first.data[0] as SupportChatRow;
+  const chat = await loadChat(chatId);
+  if (!chat || !noticeOwed(chat) || !chat.handoff_notice_claimed_at) return null;
+  if (now.getTime() - Date.parse(chat.handoff_notice_claimed_at) < HANDOFF_NOTICE_LEASE_MS) return null;
+  const again = await claim(chat.handoff_notice_claimed_at);
+  if (again.error) throw new Error(`claiming the Handoff notice failed: ${again.error.message}`);
+  return (again.data?.[0] as SupportChatRow | undefined) ?? null;
+}
+
+export type HandoffNoticeResult = "posted" | "not_owed" | "failed";
+
+export async function postHandoffNotice(chatId: string, opts: { tries?: number; now?: Date } = {}): Promise<HandoffNoticeResult> {
+  const now = opts.now ?? new Date();
+  try {
+    const chat = await claimHandoffNotice(chatId, now);
+    if (!chat || !chat.handoff_reason) return "not_owed";
+    const text = renderHandoffNotice(chat, { reason: chat.handoff_reason, summary: chat.handoff_summary });
+    let sent: number | null = null;
+    for (let i = 0; i < (opts.tries ?? 1) && sent === null; i++) {
+      sent = await replyInGroup(text, chat.telegram_root_message_id ?? undefined).catch(() => null);
+    }
+    if (sent === null) {
+      console.error("[support/chat] posting the Handoff notice to Telegram failed; it will be retried");
+      await supabaseAdmin()
+        .from("support_chats")
+        .update({ handoff_notice_claimed_at: null })
+        .eq("id", chatId)
+        .eq("handoff_notice_claimed_at", now.toISOString());
+      return "failed";
+    }
+    const { error } = await supabaseAdmin()
+      .from("support_chats")
+      .update({ handoff_telegram_message_id: sent, handoff_posted_at: new Date().toISOString(), handoff_notice_claimed_at: null })
+      .eq("id", chatId);
+    if (error) console.error("[support/chat] storing the Handoff notice's Telegram id failed:", error.message);
+    return "posted";
+  } catch (err) {
+    console.error("[support/chat] the Handoff notice failed:", err instanceof Error ? err.message : err);
+    return "failed";
+  }
+}
+
+export async function retryHandoffNotice(chat: SupportChatRow, now: Date = new Date()): Promise<SupportChatRow> {
+  if (!noticeOwed(chat)) return chat;
+  if ((await postHandoffNotice(chat.id, { now })) !== "posted") return chat;
+  return (await loadChat(chat.id)) ?? chat;
+}
+
+export async function retryHandoffNotices(now: Date = new Date()): Promise<{ posted: number; failed: number }> {
+  const { data, error } = await supabaseAdmin()
+    .from("support_chats")
+    .select(CHAT_COLUMNS)
+    .not("handed_off_at", "is", null)
+    .is("handoff_posted_at", null)
+    .neq("handoff_reason", "staff_replied")
+    .limit(200);
+  if (error) throw new Error(`support chat unposted Handoff list failed: ${error.message}`);
+  let posted = 0;
+  let failed = 0;
+  for (const chat of (data ?? []) as SupportChatRow[]) {
+    const result = await postHandoffNotice(chat.id, { now });
+    if (result === "posted") posted += 1;
+    if (result === "failed") failed += 1;
+  }
+  return { posted, failed };
+}
+
+async function staffRepliedSince(chatId: string, since: string): Promise<boolean> {
+  const { data, error } = await supabaseAdmin()
+    .from("support_chat_messages")
+    .select("id")
+    .eq("chat_id", chatId)
+    .eq("sender", "staff")
+    .gte("created_at", since)
+    .limit(1);
+  if (error) throw new Error(`support chat staff lookup failed: ${error.message}`);
   return (data ?? []).length > 0;
+}
+
+export async function remindIfUnanswered(
+  chat: SupportChatRow,
+  now: Date = new Date(),
+  team: () => Promise<TeamNow | null> = () => teamNow(now),
+): Promise<boolean> {
+  if (chat.handler !== "team" || !chat.handed_off_at || chat.handoff_reason === "staff_replied") return false;
+  if (!chat.handoff_telegram_message_id || chat.handoff_reminded_at) return false;
+  if (now.getTime() - Date.parse(chat.handed_off_at) <= HANDOFF_REMINDER_MS) return false;
+  if (!(await team())?.open) return false;
+  if (await staffRepliedSince(chat.id, chat.handed_off_at)) return false;
+  const at = now.toISOString();
+  const { data, error } = await supabaseAdmin()
+    .from("support_chats")
+    .update({ handoff_reminded_at: at })
+    .eq("id", chat.id)
+    .is("handoff_reminded_at", null)
+    .select("id");
+  if (error) throw new Error(`claiming the Handoff reminder failed: ${error.message}`);
+  if (!data?.length) return false;
+  const sent = await replyInGroup(renderHandoffReminder(chat), chat.handoff_telegram_message_id).catch(() => null);
+  if (sent !== null) return true;
+  await supabaseAdmin().from("support_chats").update({ handoff_reminded_at: null }).eq("id", chat.id).eq("handoff_reminded_at", at);
+  return false;
+}
+
+export const MORNING_LIST_DAYS = 7;
+
+export async function postUnansweredHandoffs(now: Date = new Date()): Promise<{ listed: number; posted: boolean }> {
+  const since = new Date(now.getTime() - MORNING_LIST_DAYS * 86_400_000).toISOString();
+  const { data, error } = await supabaseAdmin()
+    .from("support_chats")
+    .select(CHAT_COLUMNS)
+    .gte("handed_off_at", since)
+    .neq("handoff_reason", "staff_replied")
+    .order("handed_off_at", { ascending: true })
+    .limit(500);
+  if (error) throw new Error(`support chat Handoff list failed: ${error.message}`);
+  const chats = (data ?? []) as SupportChatRow[];
+  if (!chats.length) return { listed: 0, posted: false };
+  const { data: staff, error: staffError } = await supabaseAdmin()
+    .from("support_chat_messages")
+    .select("chat_id,created_at")
+    .in(
+      "chat_id",
+      chats.map((c) => c.id),
+    )
+    .eq("sender", "staff");
+  if (staffError) throw new Error(`support chat staff lookup failed: ${staffError.message}`);
+  const answered = new Set(
+    ((staff ?? []) as { chat_id: string; created_at: string }[])
+      .filter((m) => {
+        const chat = chats.find((c) => c.id === m.chat_id);
+        return chat?.handed_off_at && Date.parse(m.created_at) >= Date.parse(chat.handed_off_at);
+      })
+      .map((m) => m.chat_id),
+  );
+  const waiting = chats.filter((c) => !answered.has(c.id));
+  if (!waiting.length) return { listed: 0, posted: false };
+  const sent = await sendGroupMessage(renderUnansweredHandoffs(waiting, now));
+  if (!sent.ok) console.error("[support/chat] posting the unanswered Handoffs failed:", sent.error);
+  return { listed: waiting.length, posted: sent.ok };
 }
 
 export async function sweepStaleAiReply(chat: SupportChatRow, now: Date = new Date()): Promise<SupportChatRow> {
@@ -409,8 +623,9 @@ export async function sweepStaleAiReply(chat: SupportChatRow, now: Date = new Da
   if (error) throw new Error(`support chat stale sweep failed: ${error.message}`);
   const swept = (data ?? []) as SupportChatRow[];
   if (!swept.length) return (await loadChat(chat.id)) ?? chat;
+  await postHandoffNotice(chat.id, { tries: HANDOFF_NOTICE_TRIES_IN_JOB, now });
   if (swept[0].left_at) await settleLeave(chat.id, now);
-  return swept[0];
+  return (await loadChat(chat.id)) ?? swept[0];
 }
 
 export async function sweepStaleAiReplies(now: Date = new Date()): Promise<{ handedOff: number }> {
@@ -432,6 +647,10 @@ export async function sweepStaleAiReplies(now: Date = new Date()): Promise<{ han
 
 export async function touchChat(chat: SupportChatRow, now: Date = new Date()): Promise<SupportChatRow> {
   chat = await sweepStaleAiReply(chat, now);
+  chat = await retryHandoffNotice(chat, now);
+  await remindIfUnanswered(chat, now).catch((err) =>
+    console.error("[support/chat] the Handoff reminder failed:", err instanceof Error ? err.message : err),
+  );
   const stale = !chat.last_seen_at || now.getTime() - Date.parse(chat.last_seen_at) >= TOUCH_EVERY_MS;
   if (!chat.left_at && !stale) return chat;
   return updateChat(chat.id, { last_seen_at: now.toISOString(), left_at: null });
@@ -452,6 +671,16 @@ export async function settleLeave(chatId: string, now: Date = new Date()): Promi
 }
 
 export type TranscriptResult = "sent" | "nothing_new" | "failed" | "skipped";
+
+export function transcriptHandoff(
+  chat: Pick<SupportChatRow, "handed_off_at" | "handoff_reason" | "handoff_posted_at">,
+  messages: Pick<ChatMessageView, "sender" | "createdAt">[],
+): TranscriptHandoff {
+  if (!chat.handed_off_at || chat.handoff_reason === "staff_replied") return null;
+  const since = Date.parse(chat.handed_off_at);
+  if (messages.some((m) => m.sender === "staff" && Date.parse(m.createdAt) >= since)) return null;
+  return chat.handoff_posted_at ? "with_team" : "unposted";
+}
 
 export async function emailTranscriptIfNew(chatId: string, reason: TranscriptReason): Promise<TranscriptResult> {
   try {
@@ -479,6 +708,7 @@ export async function emailTranscriptIfNew(chatId: string, reason: TranscriptRea
         hasAccount: chat.auth_user_id !== null,
         messages,
         reason,
+        handoff: transcriptHandoff(chat, messages),
       });
       return "sent";
     } catch (err) {
@@ -540,7 +770,15 @@ export async function chatIdForTelegramMessage(telegramMessageId: number): Promi
     .eq("telegram_message_id", telegramMessageId)
     .maybeSingle();
   if (error) throw new Error(`support chat lookup failed: ${error.message}`);
-  return (data as { chat_id: string } | null)?.chat_id ?? null;
+  const fromMessage = (data as { chat_id: string } | null)?.chat_id;
+  if (fromMessage) return fromMessage;
+  const { data: notice, error: noticeError } = await supabaseAdmin()
+    .from("support_chats")
+    .select("id")
+    .eq("handoff_telegram_message_id", telegramMessageId)
+    .maybeSingle();
+  if (noticeError) throw new Error(`support chat lookup failed: ${noticeError.message}`);
+  return (notice as { id: string } | null)?.id ?? null;
 }
 
 export type StaffReplyResult =

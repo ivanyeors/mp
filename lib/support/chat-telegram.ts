@@ -1,5 +1,7 @@
 import { MP_CONFIG_TELEGRAM_CHAT_ID } from "@/lib/telegram/notify";
 import { reactInGroup, replyInGroup } from "@/lib/telegram/bot-api";
+import { authorizeTelegramAction } from "@/lib/telegram/operators";
+import { deniedMessage } from "@/lib/telegram/denied-message";
 import {
   chatIdForTelegramMessage,
   emailTranscriptIfNew,
@@ -51,6 +53,15 @@ export async function handleChatReplyUpdate(
       if (await chatIdForTelegramMessage(replyTo)) {
         await replyInGroup("Only text reaches the website chat. Send your reply as a text message.", message.message_id);
       }
+      return;
+    }
+
+    if (!(await chatIdForTelegramMessage(replyTo))) return;
+    const from = message.from;
+    if (!from) return;
+    const auth = await authorizeTelegramAction(from.id, "telegram.social-inbox-reply");
+    if (!auth.ok) {
+      await replyInGroup(deniedMessage(auth.reason, from, auth.roleName), message.message_id);
       return;
     }
 

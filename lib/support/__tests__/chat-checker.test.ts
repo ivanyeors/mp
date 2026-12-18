@@ -23,8 +23,16 @@ describe("checkAiReply", () => {
     for (const r of CHECKER_RULES) expect(r.description.length).toBeGreaterThan(20);
   });
 
-  it("stop: anything but end_turn fails", () => {
+  it("stop: anything but end_turn, or tool_use calling only offered tools, fails", () => {
     for (const stopReason of ["refusal", "max_tokens", "tool_use", null]) expect(check("Hi", { stopReason })).toEqual({ ok: false, rule: "stop" });
+    const offeredTools = ["hand_off"];
+    expect(check("Hi", { stopReason: "tool_use", toolCalls: ["hand_off"], offeredTools })).toEqual({ ok: true });
+    expect(check("Hi", { stopReason: "tool_use", toolCalls: ["hand_off", "hand_off"], offeredTools })).toEqual({ ok: true });
+    expect(check("Hi", { stopReason: "tool_use", toolCalls: ["hand_off", "refund"], offeredTools })).toEqual({ ok: false, rule: "stop" });
+    expect(check("Hi", { stopReason: "tool_use", toolCalls: [], offeredTools })).toEqual({ ok: false, rule: "stop" });
+    expect(check("Hi", { stopReason: "tool_use", toolCalls: ["hand_off"], offeredTools: [] })).toEqual({ ok: false, rule: "stop" });
+    expect(check("Hi", { stopReason: "end_turn", toolCalls: ["hand_off"], offeredTools })).toEqual({ ok: false, rule: "stop" });
+    expect(check("Hi", { stopReason: "max_tokens", toolCalls: ["hand_off"], offeredTools })).toEqual({ ok: false, rule: "stop" });
   });
 
   it("price: a $ amount not in the knowledge fails; one in a tool result passes", () => {

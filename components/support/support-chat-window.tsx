@@ -40,6 +40,7 @@ import {
   AI_SENT_NOTE,
   HandoffNote,
   handoffNote,
+  TalkToTeamButton,
   handoffNoteIndex,
   TEAM_INTRO,
   joinBannerIndex,
@@ -354,11 +355,23 @@ function Session({
   const handoffAt = handoffNoteIndex(active.messages, chat);
   const aiChat = chat.handler === "ai" || chat.handedOffAt !== null;
 
-  const tail = `${active.messages.length}:${active.awaitingCode}:${chat.id}:${chat.status}`;
+  const tail = `${active.messages.length}:${active.awaitingCode}:${chat.id}:${chat.status}:${chat.handler}:${chat.handoffUnposted}`;
   useEffect(() => {
     const el = threadRef.current;
     if (el) el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
   }, [tail]);
+
+  const [askingTeam, setAskingTeam] = useState(false);
+  const askTeam = async () => {
+    setAskingTeam(true);
+    try {
+      await controller.handOff();
+    } catch (e) {
+      controller.setError(e instanceof Error ? e.message : "We couldn't reach the team just now.");
+    } finally {
+      setAskingTeam(false);
+    }
+  };
 
   const endChat = async () => {
     setEnding(true);
@@ -466,7 +479,12 @@ function Session({
                       </AssistantNote>
                     )
                   ) : null}
-                  {i === handoffAt ? <HandoffNote text={handoffNote(teamOf(me))} /> : null}
+                  {i === handoffAt ? (
+                    <HandoffNote
+                      text={handoffNote(teamOf(me), chat)}
+                      whatsappUrl={chat.handoffUnposted ? SUPPORT_WHATSAPP_URL : undefined}
+                    />
+                  ) : null}
                 </motion.div>
               );
             })}
@@ -498,6 +516,9 @@ function Session({
                 onSend={(text) => controller.send(text)}
               />
               {controller.error ? <p className="mt-2 px-2 text-xs text-rose-600 dark:text-rose-300">{controller.error}</p> : null}
+              {chat.handler === "ai" && !creating && !active.awaitingCode ? (
+                <TalkToTeamButton busy={askingTeam} onClick={() => void askTeam()} />
+              ) : null}
             </>
           ) : (
             <EndedFooter chat={chat} emailed={endedEmailed} onNew={controller.startNew} />

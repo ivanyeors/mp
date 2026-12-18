@@ -3,7 +3,11 @@ import { findClaims, namesMedicalCondition } from "@/lib/claims";
 import { aiLinkAllowed } from "./ai-reply-links";
 
 export const CHECKER_RULES = [
-  { id: "stop", description: "The model finished its answer: it did not refuse, run out of room or stop for another reason." },
+  {
+    id: "stop",
+    description:
+      "The model finished its answer, or stopped only to call a tool this request offered: it did not refuse, run out of room or stop for another reason.",
+  },
   { id: "claims", description: "No medical claim and no medical condition named. A hit sends the health Fixed reply and hands the chat to the team." },
   { id: "format", description: "No headings, tables, code, images or HTML: only paragraphs, lists, bold and links." },
   { id: "length", description: "Between 1 and 900 characters, not counting link targets." },
@@ -27,7 +31,16 @@ export type CheckInput = {
   stopReason: string | null;
   knowledge: { text: string; links: readonly string[] };
   toolResults: readonly string[];
+  toolCalls?: readonly string[];
+  offeredTools?: readonly string[];
 };
+
+export function stoppedCleanly(input: Pick<CheckInput, "stopReason" | "toolCalls" | "offeredTools">): boolean {
+  if (input.stopReason === "end_turn") return (input.toolCalls ?? []).length === 0;
+  if (input.stopReason !== "tool_use") return false;
+  const calls = input.toolCalls ?? [];
+  return calls.length > 0 && calls.every((name) => (input.offeredTools ?? []).includes(name));
+}
 
 export const AI_REPLY_MAX_CHARS = 900;
 
@@ -130,7 +143,7 @@ function breaksLinks(tree: MdNode, blocks: string[], input: CheckInput): boolean
 }
 
 export function checkAiReply(text: string, input: CheckInput): CheckResult {
-  if (input.stopReason !== "end_turn") return { ok: false, rule: "stop" };
+  if (!stoppedCleanly(input)) return { ok: false, rule: "stop" };
   if (findClaims(text).length > 0 || namesMedicalCondition(text)) return { ok: false, rule: "claims" };
   const tree = fromMarkdown(text) as MdNode;
   if (breaksFormat(text, tree)) return { ok: false, rule: "format" };

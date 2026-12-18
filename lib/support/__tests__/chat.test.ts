@@ -9,6 +9,7 @@ const h = vi.hoisted(() => ({
   sendGroupMessage: vi.fn(),
   replyInGroup: vi.fn(),
   reactInGroup: vi.fn(),
+  authorize: vi.fn(),
   nextTelegramId: 100,
   claudeConfigured: true,
   settingsReadFails: false,
@@ -40,6 +41,7 @@ vi.mock("@/lib/telegram/bot-api", () => ({
   replyInGroup: h.replyInGroup,
   reactInGroup: h.reactInGroup,
 }));
+vi.mock("@/lib/telegram/operators", () => ({ authorizeTelegramAction: h.authorize }));
 
 const { setEmailTransport } = await import("@/lib/email");
 const chat = await import("@/lib/support/chat");
@@ -77,6 +79,8 @@ beforeEach(() => {
   h.replyInGroup.mockReset();
   h.reactInGroup.mockReset();
   h.reactInGroup.mockResolvedValue(true);
+  h.authorize.mockReset();
+  h.authorize.mockResolvedValue({ ok: true, name: "Darren Tan", actions: ["telegram.social-inbox-reply"] });
   savedSupport = process.env.SUPPORT_EMAIL;
   process.env.SUPPORT_EMAIL = "admin@mpillow.test";
   vi.spyOn(console, "error").mockImplementation(() => {});

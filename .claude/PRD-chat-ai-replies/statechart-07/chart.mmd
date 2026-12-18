@@ -1,0 +1,37 @@
+---
+title: "Website chat: AI replies, Handoff and its notice"
+---
+stateDiagram-v2
+  state "Legend" as legend {
+    lg0: ai
+    lg1: team
+  }
+  class lg0 blue
+  class lg1 teal
+  s0: AI waiting for the customer
+  s1: Chat ended
+  s2: AI answering
+  s3: Team has the chat, notice not posted yet
+  s4: Team took over by replying
+  s5: Chat ended (team had it)
+  s6: Team has the chat, notice posted
+  [*] --> s0
+  s0 --> s1: the chat ends
+  s0 --> s2: the customer sends a message
+  s0 --> s3: the customer taps Talk to the team
+  s0 --> s4: the team replies in Telegram
+  s2 --> s1: the chat ends
+  s2 --> s3: the customer taps Talk to the team or the reply fails (Handoff if still its turn) or the AI hands off or the AI hands off with a short reply or a poll, leave or the daily job finds the reply stale
+  s2 --> s4: the team replies in Telegram
+  s3 --> s5: the chat ends
+  s4 --> s5: the chat ends
+  s2 --> s0: the AI reply is stored or discarded
+  s3 --> s6: Telegram accepts the notice
+  s6 --> s5: the chat ends
+  class s0 blue
+  class s1 blue
+  class s2 blue
+  class s3 teal
+  class s4 teal
+  class s5 teal
+  class s6 teal

@@ -3,7 +3,8 @@ import type { MessageCreateParamsBase } from "@anthropic-ai/sdk/resources/beta/m
 
 export interface FakeAnswer {
   text: string;
-  stop_reason?: "end_turn" | "max_tokens" | "refusal";
+  stop_reason?: "end_turn" | "max_tokens" | "refusal" | "tool_use";
+  toolUses?: { name: string; input: unknown }[];
   model?: string;
   usage?: { input_tokens: number; output_tokens: number; cache_read_input_tokens?: number; cache_creation_input_tokens?: number };
   chunk?: number;
@@ -92,11 +93,12 @@ export function fakeClaude(answers: FakeAnswer[]) {
       throw new Anthropic.APIUserAbortError();
     }
     if (answer.error) throw answer.error;
+    const tools = (answer.toolUses ?? []).map((t, i) => ({ type: "tool_use", id: `toolu_${i}`, name: t.name, input: t.input }));
     return {
       model: answer.model ?? params.model,
-      stop_reason: answer.stop_reason ?? "end_turn",
+      stop_reason: answer.stop_reason ?? (tools.length ? "tool_use" : "end_turn"),
       usage: answer.usage ?? { input_tokens: 3000, output_tokens: 200 },
-      content: [{ type: "text", text: answer.text }],
+      content: [...(answer.text || !tools.length ? [{ type: "text", text: answer.text }] : []), ...tools],
     };
   };
   const stream = (params: MessageCreateParamsBase, opts?: { signal?: AbortSignal }) => {

@@ -70,7 +70,7 @@ export class ChatRequestError extends Error {
 type Started = { chat: ChatView; token: string; messages: ChatMessageView[]; delivered: boolean };
 
 function placeholderChat(signedIn: boolean, createdAt: string): ChatView {
-  return { id: "", ref: "", status: "open", name: null, email: "", hasAccount: signedIn, createdAt, endedAt: null, handler: "team", aiTyping: false, handoffReason: null, handedOffAt: null };
+  return { id: "", ref: "", status: "open", name: null, email: "", hasAccount: signedIn, createdAt, endedAt: null, handler: "team", aiTyping: false, handoffReason: null, handedOffAt: null, handoffUnposted: false };
 }
 
 async function call<T>(url: string, init: RequestInit & { token?: string | null } = {}): Promise<T> {
@@ -384,6 +384,16 @@ export function useSupportChat() {
     return { emailed: res.emailed };
   }, [me.status, loadMe]);
 
+  const handOff = useCallback(async () => {
+    const current = activeRef.current;
+    if (!current?.chat.id) return;
+    const res = await call<{ chat: ChatView }>(`/api/support/chat/${current.chat.id}/handoff`, {
+      method: "POST",
+      token: current.token,
+    });
+    setActive((prev) => (prev && prev.chat.id === res.chat.id ? { ...prev, chat: res.chat } : prev));
+  }, []);
+
   const startNew = useCallback(() => {
     writeStored(null);
     setActive(null);
@@ -418,6 +428,7 @@ export function useSupportChat() {
     cancelHeld,
     forgetVerified: () => setVerified(null),
     end,
+    handOff,
     startNew,
     openChat,
   };

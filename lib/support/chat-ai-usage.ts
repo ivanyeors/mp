@@ -2,23 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { aiModel, tokenCostUsd } from "@/lib/ai/models";
 import { aiUsageMonthStart, formatUsageCost } from "@/lib/ai/usage";
 import { HANDOFF_REASONS, type HandoffReason } from "./chat";
-
-export const HANDOFF_REASON_LABEL: Record<HandoffReason, string> = {
-  customer_asked: "asked for a person",
-  staff_replied: "the team replied",
-  switched_off: "AI replies switched off",
-  cap_reached: "a limit reached",
-  failed: "the AI failed",
-  outside_knowledge: "not in the Chat knowledge",
-  needs_action: "needs the team to act",
-  customer_upset: "customer upset",
-  order_check: "an order to check",
-  health_question: "a health question",
-  privacy_request: "a privacy request",
-  distress: "distress",
-  other_language: "not in English",
-  other: "other",
-};
+import { HANDOFF_REASON_LABEL } from "./chat-notices";
 
 export type ChatAiReplyRow = { ai_model: string | null; ai_input_tokens: number | null; ai_output_tokens: number | null };
 

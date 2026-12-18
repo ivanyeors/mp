@@ -49,7 +49,7 @@ import { expireStaffOrderLinks } from "@/lib/staff-orders/expire";
 import { expireCardRequests } from "@/lib/results/card-request-expire";
 import { holdClockStart } from "@/lib/results/hold-clock";
 import { runSocialInboxMaintenance } from "@/lib/social-inbox/status";
-import { sweepStaleAiReplies } from "@/lib/support/chat";
+import { postUnansweredHandoffs, retryHandoffNotices, sweepStaleAiReplies } from "@/lib/support/chat";
 import { runSizingPhotoMoves } from "@/lib/results/sizing-photo-drive";
 import {
   parsePaymentReminderSettings,
@@ -540,6 +540,20 @@ export async function GET(req: Request) {
     chatAiSweep = { ok: false, error: e instanceof Error ? e.message : "chat AI sweep failed" };
   }
 
+  let chatHandoffNotices: Awaited<ReturnType<typeof retryHandoffNotices>> | { ok: false; error: string };
+  try {
+    chatHandoffNotices = await retryHandoffNotices(now);
+  } catch (e) {
+    chatHandoffNotices = { ok: false, error: e instanceof Error ? e.message : "chat Handoff notices failed" };
+  }
+
+  let chatHandoffsWaiting: Awaited<ReturnType<typeof postUnansweredHandoffs>> | { ok: false; error: string };
+  try {
+    chatHandoffsWaiting = await postUnansweredHandoffs(now);
+  } catch (e) {
+    chatHandoffsWaiting = { ok: false, error: e instanceof Error ? e.message : "chat Handoff list failed" };
+  }
+
   let sitemapEntries: Awaited<ReturnType<typeof sitemap>> = [];
   let urlInspections: Awaited<ReturnType<typeof runUrlInspectionsFromEnv>> | { ok: false; error: string };
   try {
@@ -601,6 +615,8 @@ export async function GET(req: Request) {
     crmTelegram,
     socialInbox,
     chatAiSweep,
+    chatHandoffNotices,
+    chatHandoffsWaiting,
     sizingPhotos,
     adConversions,
   });

@@ -1,5 +1,5 @@
 import { after, NextResponse } from "next/server";
-import { LEAVE_SETTLE_MS, markChatLeft, settleLeave, sweepStaleAiReply } from "@/lib/support/chat";
+import { LEAVE_SETTLE_MS, markChatLeft, retryHandoffNotice, settleLeave, sweepStaleAiReply } from "@/lib/support/chat";
 import { openChat, rateLimited } from "@/lib/support/chat-http";
 
 export const runtime = "nodejs";
@@ -14,7 +14,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   try {
     const opened = await openChat(req, id, token);
     if (!opened.ok) return opened.response;
-    const chat = await markChatLeft(await sweepStaleAiReply(opened.chat));
+    const chat = await markChatLeft(await retryHandoffNotice(await sweepStaleAiReply(opened.chat)));
     if (chat.status === "open") {
       after(async () => {
         await new Promise((resolve) => setTimeout(resolve, LEAVE_SETTLE_MS));
