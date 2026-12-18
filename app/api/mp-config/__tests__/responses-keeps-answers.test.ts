@@ -424,6 +424,15 @@ describe("POST /api/mp-config/responses: a save that moves the email lets go of 
     expect(written()).toMatchObject({ customer_email: "g@x.test", customer_id: null });
   });
 
+  it.each(["held", "captured"])("keeps the account of a %s Result whatever email a Staff save sends", async (status) => {
+    h.maybeSingle.mockResolvedValue({
+      data: { status, customer_id: CUSTOMER_A, customer_email: "a@x.test", data: { name: "Mum" } },
+      error: null,
+    });
+    expect((await send({ data: { name: "Mum" }, ...contact, email: "g@x.test" })).status).toBe(200);
+    expect(written()).not.toHaveProperty("customer_id");
+  });
+
   it("keeps the account on a save to the same email in another case", async () => {
     linkedToA();
     expect((await send({ data: { name: "Mum" }, ...contact, email: "A@X.test" })).status).toBe(200);

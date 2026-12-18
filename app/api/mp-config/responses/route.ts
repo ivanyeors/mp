@@ -430,7 +430,7 @@ export async function POST(req: Request) {
     for (const key of PILLOW_FOR_KEYS) delete withoutStaffAnswer[key];
     row.data = withoutStaffAnswer;
   }
-  if (movesToAnotherEmail && existing?.customer_id) row.customer_id = null;
+  if (movesToAnotherEmail && existing?.customer_id && existing.status == null) row.customer_id = null;
 
   if (existing == null && !parsed.data.measuredBy) {
     const staff = await getAdminContext();

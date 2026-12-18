@@ -117,7 +117,8 @@ results email/details, points will go into that account."
   `sleeperId` drops the mark. A configurator save that moves the Result to another email (the first
   email, or *Save without purchasing*) drops Staff's whole answer; the same email in another case or
   with spaces is not a move. A save that moves the email releases the account too: `customer_id`
-  goes back to null, and the Order is found by email, as the hold does. A save from someone who
+  goes back to null, and the Order is found by email, as the hold does. Only a Draft is released: a
+  held, assigned or paid Result keeps its account whatever email a Staff save sends. A save from someone who
   can't be asked (signed out, or on an Assist link) that sends another person keeps the stored
   answer and saves the rest. A **Continue link** never loads Staff's answer into the configurator,
   so the browser never sends it back; a signed-in account holder who opens it is asked *Who is this
