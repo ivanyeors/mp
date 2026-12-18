@@ -85,11 +85,15 @@ function handoffHeader(reason: HandoffReason): string {
   return "🙋 NEEDS A PERSON";
 }
 
-export function renderHandoffNotice(chat: ChatNoticeSubject, handoff: { reason: HandoffReason; summary: string | null }): string {
+export function renderHandoffNotice(
+  chat: ChatNoticeSubject,
+  handoff: { reason: HandoffReason; summary: string | null; alsoOrderCheck?: boolean },
+): string {
   return [
     `${handoffHeader(handoff.reason)} · #${chatRef(chat.id)}`,
     `${chat.name?.trim() || "Visitor"} · ${chat.email}`,
     `Why: ${HANDOFF_REASON_LABEL[handoff.reason]}`,
+    ...(handoff.alsoOrderCheck && handoff.reason !== "order_check" ? [`Also: ${HANDOFF_REASON_LABEL.order_check}`] : []),
     ...(handoff.summary ? [`AI summary, unverified: ${handoff.summary}`] : []),
     "↩️ Reply to this message to answer them on the website.",
   ].join("\n");

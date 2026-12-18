@@ -37,8 +37,10 @@ each mapping rows to a named output type that lists only these fields:
 |---|---|---|
 | `my_orders` | `orders` (`customer_id = $id`, newest 10) with `order_items(product_title, variant_title, quantity)` | `orders[]{ orderNumber, status, needsTeam, placedOn, items[]{ name, quantity }, courier, trackingUrl, shippedOn, deliveredOn }`, `mayBeIncomplete: true` |
 | `my_appointments` | `listMyBookings({ customerId, email: customer.email }, { settings, locationNames })` (`lib/appointments/my-bookings.ts:85`) with `getAppointmentSettings()` and `readBookingLocations()` | `kind`, `startsAt`, `locationName`; `calendarUnavailable` passed through so the AI can say it could not check |
-| `my_returns` | `rma_requests` (`customer_id = $id`, newest 10) with `orders!inner(order_number)` | `reference` (first 8 of the id), `orderNumber`, `resolution`, `status` (via `humanizeToken`, `lib/rma/admin-view.ts:25`), `requestedOn`, `updatedOn` |
+| `my_returns` | `rma_requests` (`customer_id = $id`, newest 10) with `orders!inner(order_number, customer_id)`, the joined order's `customer_id` also `= $id` | `reference` (first 8 of the id), `orderNumber`, `status`, `needsTeam`, `requestedOn`; while `needsTeam` is false also `resolution` and `updatedOn`. Status is a whitelist (`chatReturnStatus`): `requested`, `approved`, `instructions_sent` and `received` with resolution `exchange` or `replacement` keep their label (via `humanizeToken`); `refunded`, `rejected`, `cancelled`, `completed`, any `refund` resolution and any unknown value give `status: "The team needs to check this Return"`, `needsTeam: true`, and the reply hands off `order_check` |
 | `my_points` | `readPointsBalance(admin, customerId)` (`lib/points/server.ts:52`); offered only when `pointsLive(readPointsSettings())` | `available`, `pending` |
+
+_The Return whitelist is the orchestrator's reading of guardrail 16 (2026-12-18), for the owner to confirm._
 
 **Order status is a whitelist, not a pass-through** (`chatOrderStatus(status)` in the same file).
 A fulfilment status (confirm the exact values against the `orders.status` check constraint:

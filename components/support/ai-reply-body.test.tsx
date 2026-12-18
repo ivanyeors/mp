@@ -86,6 +86,12 @@ describe("a tracking link from a lookup", () => {
     expect(html).not.toContain("evil.example");
   });
 
+  it("F5: stays plain words under any other wording, even with the same URL", () => {
+    const html = withLinks(`[Claim your refund](${TRACK})`, [TRACK]);
+    expect(anchors(html)).toEqual([]);
+    expect(html).toContain("Claim your refund");
+  });
+
   it("stays plain words when it is not in the allowed links", () => {
     expect(anchors(withLinks(`[Track your parcel](${TRACK})`))).toEqual([]);
     expect(anchors(withLinks(`[Track your parcel](${TRACK})`, ["https://track.example/other"]))).toEqual([]);

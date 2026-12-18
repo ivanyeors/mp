@@ -1,7 +1,7 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import type { BetaContentBlockParam, BetaMessage, BetaMessageParam, MessageCreateParamsNonStreaming } from "@anthropic-ai/sdk/resources/beta/messages/messages";
 import { stoppedCleanly } from "./chat-checker";
-import type { ChatLookups, MyOrders } from "./chat-lookups";
+import type { ChatLookups } from "./chat-lookups";
 
 export const AI_MAX_CALLS_PER_REPLY = 3;
 
@@ -14,8 +14,6 @@ export type ToolLoopResult =
       calls: number;
       inputTokens: number;
       outputTokens: number;
-      toolResults: string[];
-      orders: MyOrders[];
     }
   | { ok: false; detail: "deadline" | "model_error" | "tool_rounds" };
 
@@ -31,8 +29,6 @@ export async function runToolLoop(input: {
 }): Promise<ToolLoopResult> {
   const offered = (input.request.tools ?? []).flatMap((t) => ("name" in t ? [t.name] : []));
   let messages = input.messages;
-  const toolResults: string[] = [];
-  const orders: MyOrders[] = [];
   let inTokens = 0;
   let outTokens = 0;
   for (let call = 1; ; call++) {
@@ -51,14 +47,10 @@ export async function runToolLoop(input: {
       uses.length === 0 ||
       uses.some((u) => input.stopTools.includes(u.name)) ||
       !stoppedCleanly({ stopReason: response.stop_reason, toolCalls: uses.map((u) => u.name), offeredTools: offered });
-    if (finished) return { ok: true, response, calls: call, inputTokens: inTokens, outputTokens: outTokens, toolResults, orders };
+    if (finished) return { ok: true, response, calls: call, inputTokens: inTokens, outputTokens: outTokens };
     if (call >= AI_MAX_CALLS_PER_REPLY) return { ok: false, detail: "tool_rounds" };
     const runs = await Promise.all(uses.map((u) => input.lookups.run({ id: u.id, name: u.name, input: u.input })));
     if (input.options.signal.aborted) return { ok: false, detail: "deadline" };
-    for (const r of runs) {
-      if (r.json) toolResults.push(r.json);
-      if (r.orders) orders.push(r.orders);
-    }
     messages = [
       ...messages,
       { role: "assistant", content: response.content as BetaContentBlockParam[] },

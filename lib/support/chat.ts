@@ -34,6 +34,7 @@ export const HANDOFF_NOTICE_TRIES_IN_JOB = 2;
 export const HANDOFF_REMINDER_MS = 10 * 60_000;
 export const CUSTOMER_BACK_MS = 6 * 60 * 60_000;
 export const HANDOFF_SUMMARY_MAX_CHARS = 500;
+export const HEALTH_AND_ORDER_CHECK = "claims+order_check";
 
 export type SupportChatRow = {
   id: string;
@@ -57,6 +58,7 @@ export type SupportChatRow = {
   ai_pending_at: string | null;
   handoff_reason: HandoffReason | null;
   handed_off_at: string | null;
+  handoff_detail: string | null;
   handoff_summary: string | null;
   handoff_telegram_message_id: number | null;
   handoff_posted_at: string | null;
@@ -86,7 +88,7 @@ export const HANDOFF_REASONS = [
 export type HandoffReason = (typeof HANDOFF_REASONS)[number];
 
 const CHAT_COLUMNS =
-  "id,token_hash,customer_id,auth_user_id,name,email,status,preview,telegram_root_message_id,created_at,last_message_at,last_seen_at,left_at,ended_at,transcript_emailed_at,transcript_message_count,handler,ai_pending_message_id,ai_pending_at,handoff_reason,handed_off_at,handoff_summary,handoff_telegram_message_id,handoff_posted_at,handoff_notice_claimed_at,handoff_reminded_at,team_replied_at,email_proven_at";
+  "id,token_hash,customer_id,auth_user_id,name,email,status,preview,telegram_root_message_id,created_at,last_message_at,last_seen_at,left_at,ended_at,transcript_emailed_at,transcript_message_count,handler,ai_pending_message_id,ai_pending_at,handoff_reason,handed_off_at,handoff_detail,handoff_summary,handoff_telegram_message_id,handoff_posted_at,handoff_notice_claimed_at,handoff_reminded_at,team_replied_at,email_proven_at";
 const MESSAGE_COLUMNS = "id,chat_id,sender,body,staff_name,telegram_message_id,created_at";
 
 export type ChatSender = "customer" | "staff" | "ai";
@@ -530,7 +532,7 @@ export async function postHandoffNotice(chatId: string, opts: { tries?: number }
     const reason = claimed?.chat.handoff_reason;
     if (!claimed || !reason) return "not_owed";
     const { chat, claimedAt } = claimed;
-    const text = renderHandoffNotice(chat, { reason, summary: chat.handoff_summary });
+    const text = renderHandoffNotice(chat, { reason, summary: chat.handoff_summary, alsoOrderCheck: chat.handoff_detail === HEALTH_AND_ORDER_CHECK });
     let sent: number | null = null;
     for (let i = 0; i < (opts.tries ?? 1) && sent === null; i++) {
       sent = await replyInGroup(text, chat.telegram_root_message_id ?? undefined).catch(() => null);

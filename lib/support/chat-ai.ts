@@ -10,6 +10,7 @@ import { replyInGroup } from "@/lib/telegram/bot-api";
 import { aiReplyAsPlainText } from "./ai-reply-text";
 import {
   CHAT_MAX_MESSAGES,
+  HEALTH_AND_ORDER_CHECK,
   cleanHandoffSummary,
   HANDOFF_NOTICE_TRIES_IN_JOB,
   handOffChat,
@@ -24,7 +25,7 @@ import {
 } from "./chat";
 import { checkAiReply, stoppedCleanly, type CheckerRuleId } from "./chat-checker";
 import { FIXED_REPLIES, fixedReplyExpert, type FixedReplyId } from "./chat-fixed-replies";
-import { chatLookups, lookupPrompt, orderCheckNeeded } from "./chat-lookups";
+import { chatLookups, lookupPrompt, orderCheckNeeded, trackingUrlsIn, type NamedOrders } from "./chat-lookups";
 import { runToolLoop, type ToolLoopResult } from "./chat-tool-loop";
 import { buildChatKnowledge, type ChatKnowledge } from "./chat-knowledge";
 import { renderAiReply } from "./chat-notices";
@@ -276,7 +277,19 @@ async function answer(job: Job): Promise<ReplyOutcome> {
   const messages = await readMessages(chatId);
   const transcript = transcriptMessages(messages, messageId);
   const customerText = messages.find((m) => String(m.id) === String(messageId))?.body ?? "";
-  const [knowledge, team, lookups] = await Promise.all([buildChatKnowledge(), teamNow(now), chatLookups(chat, { now })]);
+  const [knowledge, team, lookups] = await Promise.all([buildChatKnowledge(), teamNow(now), chatLookups(chat, { now, customerText })]);
+  const handOffOrderCheck = async (detail: string): Promise<ReplyOutcome> => {
+    const moved = await handOffChat(chatId, "order_check", { detail, now: freshNow(deps), ifPending: messageId });
+    return moved ? { kind: "handed_off", reason: "order_check", detail } : { kind: "discarded" };
+  };
+  let named: NamedOrders | null;
+  try {
+    named = await lookups.namedOrders();
+  } catch (e) {
+    console.error("[support/chat-ai] checking the named order failed:", e instanceof Error ? e.message : e);
+    return handOffOrderCheck("lookup_failed");
+  }
+  if (named && named.missing.length > 0) return storeFixedReply(job, chat, "order_check", "order_check", "unseen_order");
   const system: BetaTextBlockParam[] = [
     { type: "text", text: chatAiSystemText(knowledge, lookups.prompt), cache_control: { type: "ephemeral" } },
   ];
@@ -308,17 +321,14 @@ async function answer(job: Job): Promise<ReplyOutcome> {
   } finally {
     clearTimeout(timer);
   }
-  if (!loop.ok) return handOffOwnFailure(job, loop.detail);
-  const { response, toolResults } = loop;
-
-  const orderCheck = orderCheckNeeded(loop.orders, customerText);
-  if (orderCheck === "no_orders" || orderCheck === "unseen_order") return storeFixedReply(job, chat, "order_check", "order_check", orderCheck);
+  const orderCheck = orderCheckNeeded(lookups.trace, named);
+  if (orderCheck === "no_orders") return storeFixedReply(job, chat, "order_check", "order_check", "no_orders");
+  if (orderCheck === "lookup_failed") return handOffOrderCheck("lookup_failed");
   const forced: HandoffReason | null = orderCheck === "needs_team" ? "order_check" : null;
-  const fail = async (detail: string): Promise<ReplyOutcome> => {
-    if (!forced) return handOffOwnFailure(job, detail);
-    const moved = await handOffChat(chatId, forced, { detail, now: freshNow(deps), ifPending: messageId });
-    return moved ? { kind: "handed_off", reason: forced, detail } : { kind: "discarded" };
-  };
+  const fail = (detail: string): Promise<ReplyOutcome> => (forced ? handOffOrderCheck(detail) : handOffOwnFailure(job, detail));
+  if (!loop.ok) return fail(loop.detail);
+  const { response } = loop;
+  const noOrdersReply = () => storeFixedReply(job, chat, "order_check", "order_check", "no_orders");
 
   const text = response.content
     .map((b) => (b.type === "text" ? b.text : ""))
@@ -327,7 +337,14 @@ async function answer(job: Job): Promise<ReplyOutcome> {
   const toolUses = response.content.flatMap((b) => (b.type === "tool_use" ? [b] : []));
   const toolCalls = toolUses.map((b) => b.name);
   const usage = { input: loop.inputTokens, output: loop.outputTokens };
-  const checkInput = { stopReason: response.stop_reason, knowledge, toolResults, toolCalls, offeredTools };
+  const checkInput = {
+    stopReason: response.stop_reason,
+    knowledge,
+    toolResults: lookups.trace.results,
+    trackingUrls: trackingUrlsIn(lookups.trace),
+    toolCalls,
+    offeredTools,
+  };
 
   if (toolUses.length > 0) {
     if (!stoppedCleanly({ stopReason: response.stop_reason, toolCalls, offeredTools })) return fail("stop");
@@ -336,6 +353,7 @@ async function answer(job: Job): Promise<ReplyOutcome> {
     if (!call || calls.some((c) => c === null)) return fail("hand_off_input");
     const reason = forced ?? call.reason;
     const checkedText = text ? checkAiReply(text, checkInput) : null;
+    if (checkedText && !checkedText.ok && checkedText.rule === "no_orders") return noOrdersReply();
     if (checkedText?.ok) {
       const id = await insertAiReply(chatId, messageId, text, {
         expert: GENERAL_EXPERT,
@@ -356,7 +374,8 @@ async function answer(job: Job): Promise<ReplyOutcome> {
 
   const checked = checkAiReply(text, checkInput);
 
-  if (!checked.ok && checked.rule === "claims") return storeFixedReply(job, chat, "health", "health_question", "claims");
+  if (!checked.ok && checked.rule === "claims") return storeFixedReply(job, chat, "health", "health_question", forced ? HEALTH_AND_ORDER_CHECK : "claims");
+  if (!checked.ok && checked.rule === "no_orders") return noOrdersReply();
   if (!checked.ok) return fail(checked.rule satisfies CheckerRuleId);
   const id = await insertAiReply(chatId, messageId, text, {
     expert: GENERAL_EXPERT,

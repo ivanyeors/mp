@@ -5,7 +5,7 @@ import ReactMarkdown, { type Components } from "react-markdown";
 import { SiteLink } from "@/components/ui/site-link";
 import { stripLocale } from "@/lib/i18n/routing";
 import { isMarketingRoute } from "@/lib/routing/is-marketing-route";
-import { aiLinkPath } from "@/lib/support/ai-reply-links";
+import { aiLinkPath, isTrackingWords } from "@/lib/support/ai-reply-links";
 
 const ALLOWED_ELEMENTS = ["p", "strong", "ul", "ol", "li", "a", "br"];
 const LINK_CLASS = "font-medium text-[#1f74e0] underline decoration-[#1f74e0]/40 underline-offset-2 hover:decoration-[#1f74e0] dark:text-[#7cc2ff]";
@@ -28,9 +28,12 @@ export function chatStaysOpenAt(path: string): boolean {
   return isMarketingRoute(stripLocale(path.split(/[?#]/)[0]));
 }
 
-function AiLink({ href, children, trackingLinks }: { href?: string; children?: ReactNode; trackingLinks: readonly string[] }) {
+type HastNode = { type: string; value?: string; children?: HastNode[] };
+const hastText = (n: HastNode | undefined): string => (!n ? "" : (n.value ?? (n.children ?? []).map(hastText).join("")));
+
+function AiLink({ href, words, children, trackingLinks }: { href?: string; words: string; children?: ReactNode; trackingLinks: readonly string[] }) {
   const path = href ? aiLinkPath(href) : null;
-  if (path === null && href && trackingLinks.includes(href)) {
+  if (path === null && href && trackingLinks.includes(href) && isTrackingWords(words)) {
     return (
       <a href={href} target="_blank" rel="noopener noreferrer nofollow" className={LINK_CLASS}>
         {children}
@@ -52,8 +55,8 @@ function AiLink({ href, children, trackingLinks }: { href?: string; children?: R
 const NO_LINKS: readonly string[] = [];
 
 const components = (trackingLinks: readonly string[]): Components => ({
-  a: ({ href, children }) => (
-    <AiLink href={href} trackingLinks={trackingLinks}>
+  a: ({ href, children, node }) => (
+    <AiLink href={href} words={hastText(node as HastNode | undefined)} trackingLinks={trackingLinks}>
       {children}
     </AiLink>
   ),

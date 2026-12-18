@@ -1,6 +1,6 @@
 import { fromMarkdown } from "mdast-util-from-markdown";
 import { findClaims, namesMedicalCondition } from "@/lib/claims";
-import { aiLinkAllowed } from "./ai-reply-links";
+import { aiLinkAllowed, aiLinkPath, isTrackingWords } from "./ai-reply-links";
 
 export const CHECKER_RULES = [
   {
@@ -9,6 +9,11 @@ export const CHECKER_RULES = [
       "The model finished its answer, or stopped only to call a tool this request offered: it did not refuse, run out of room or stop for another reason.",
   },
   { id: "claims", description: "No medical claim and no medical condition named. A hit sends the health Fixed reply and hands the chat to the team." },
+  {
+    id: "no_orders",
+    description:
+      "Never says the customer has no orders or that an order can't be found or doesn't exist: the chat may not see every order. A hit sends the Fixed reply for an order the chat cannot see and hands the chat to the team.",
+  },
   { id: "format", description: "No headings, tables, code, images or HTML: only paragraphs, lists, bold and links." },
   { id: "length", description: "Between 1 and 900 characters, not counting link targets." },
   {
@@ -19,7 +24,7 @@ export const CHECKER_RULES = [
   {
     id: "link",
     description:
-      "Every link is named, [words](target), and goes to exactly a page the Chat knowledge links to or a tracking link from a lookup of this turn. No reference-style link, no bare web address, and a domain or email address other than mpillow.com only as the Chat knowledge writes it.",
+      "Every link is named, [words](target), and goes to exactly a page the Chat knowledge links to, or is worded Track your parcel and goes to exactly a tracking link from this turn's order lookup. No reference-style link, no bare web address, and a domain or email address other than mpillow.com only as the Chat knowledge writes it.",
   },
 ] as const;
 
@@ -31,6 +36,8 @@ export type CheckInput = {
   stopReason: string | null;
   knowledge: { text: string; links: readonly string[] };
   toolResults: readonly string[];
+  trackingUrls?: readonly string[];
+  noOrdersShown?: boolean;
   toolCalls?: readonly string[];
   offeredTools?: readonly string[];
 };
@@ -43,6 +50,19 @@ export function stoppedCleanly(input: Pick<CheckInput, "stopReason" | "toolCalls
 }
 
 export const AI_REPLY_MAX_CHARS = 900;
+
+const ORDER_WORDS = String.raw`(?:(?:any|an|that|this|the|your|those)\s+)?(?:[\w-]+\s+){0,2}?orders?\b`;
+const NOT = String.raw`(?:n't|n’t|\s+not)`;
+const NO_ORDERS = [
+  String.raw`\b(?:you(?:'ve|’ve|\s+have)?|there(?:'s|’s|\s+is|\s+are)|we(?:'ve|’ve|\s+have)?|i\s+(?:see|found|can\s+see|can\s+find))\s+(?:no|zero)\s+(?:[\w-]+\s+){0,2}?orders?\b`,
+  String.raw`\b(?:you|we)\s+(?:do|did)${NOT}\s+have\s+any\s+(?:[\w-]+\s+){0,2}?orders?\b`,
+  String.raw`\b(?:can't|can’t|cannot|can\s+not|could${NOT}|unable\s+to|(?:do|did)${NOT})\s+(?:find|locate|see)\s+${ORDER_WORDS}(?!\s+(?:in|from)\s+(?:this|the)\s+chat)`,
+  String.raw`\borders?\s+(?:does|do|did)${NOT}\s+exist`,
+  String.raw`\bno\s+(?:[\w-]+\s+){0,2}?orders?\s+(?:(?:was|were|is|are|could\s+be|can\s+be)\s+)?(?:found|located|on\s+(?:file|record|your\s+account)|under\b)`,
+  String.raw`\bno\s+record\s+of\s+${ORDER_WORDS}`,
+].map((p) => new RegExp(p, "i"));
+
+export const saysNoOrders = (text: string): boolean => NO_ORDERS.some((re) => re.test(text.replace(/\s+/g, " ")));
 
 type MdNode = { type: string; value?: string; url?: string; children?: MdNode[] };
 
@@ -135,7 +155,9 @@ function breaksLinks(tree: MdNode, blocks: string[], input: CheckInput): boolean
     if (LINK_NODES.has(n.type)) return true;
     if (n.type === "link") {
       const words = textOf(n);
-      return !words.trim() || words.includes("[") || looksLikeAddress(words) || !aiLinkAllowed(n.url ?? "", input.knowledge.links, input.toolResults);
+      const url = n.url ?? "";
+      if (aiLinkPath(url) === null && !isTrackingWords(words)) return true;
+      return !words.trim() || words.includes("[") || looksLikeAddress(words) || !aiLinkAllowed(url, input.knowledge.links, input.trackingUrls ?? []);
     }
     return (n.children ?? []).some(walk);
   };
@@ -145,6 +167,7 @@ function breaksLinks(tree: MdNode, blocks: string[], input: CheckInput): boolean
 export function checkAiReply(text: string, input: CheckInput): CheckResult {
   if (!stoppedCleanly(input)) return { ok: false, rule: "stop" };
   if (findClaims(text).length > 0 || namesMedicalCondition(text)) return { ok: false, rule: "claims" };
+  if (!input.noOrdersShown && saysNoOrders(text.replace(NAMED_LINK, "$1"))) return { ok: false, rule: "no_orders" };
   const tree = fromMarkdown(text) as MdNode;
   if (breaksFormat(text, tree)) return { ok: false, rule: "format" };
   const visible = text.replace(NAMED_LINK, "$1").trim();

@@ -12,6 +12,8 @@ const {
   chatOrderStatus,
   lookupsAllowed,
   orderCheckNeeded,
+  orderNumbersIn,
+  chatReturnStatus,
   readMyAppointments,
   readMyOrders,
   readMyPoints,
@@ -195,6 +197,7 @@ describe("the readers return only whitelisted fields, and only the given custome
           orderNumber: "MP-20261201-0001",
           resolution: "Exchange",
           status: "Instructions sent",
+          needsTeam: false,
           requestedOn: "2026-12-05",
           updatedOn: "2026-12-06",
         },
@@ -294,13 +297,13 @@ describe("the tools", () => {
     for (const input of [{ customer_id: B }, { order_number: "MP-20261201-0002" }, { email: "bob@example.com" }, null, "B", []]) {
       const r = await lookups.run({ id: "t1", name: "my_orders", input });
       expect(r.toolResult).toMatchObject({ is_error: true, tool_use_id: "t1" });
-      expect(r.json).toBeNull();
     }
     expect(reads).toEqual([]);
+    expect(lookups.trace.results).toEqual([]);
     const ok = await lookups.run({ id: "t2", name: "my_orders", input: {} });
     expect(ok.toolResult.is_error).toBeUndefined();
-    expect(ok.json).toContain("MP-20261201-0001");
-    expect(ok.json).not.toContain("MP-20261201-0002");
+    expect(String(ok.toolResult.content)).toContain("MP-20261201-0001");
+    expect(String(ok.toolResult.content)).not.toContain("MP-20261201-0002");
     expect(reads).toContain("orders");
   });
 
@@ -324,19 +327,25 @@ describe("orderCheckNeeded", () => {
     orders: orders.map((o) => ({ ...o, status: "x", placedOn: null, items: [] })),
     mayBeIncomplete: true as const,
   });
-  it("is nothing when my_orders was not called", () => expect(orderCheckNeeded([], "MP-20260101-0001")).toBeNull());
-  it("is no_orders for an empty result", () => expect(orderCheckNeeded([result()], "where is it?")).toBe("no_orders"));
-  it("is unseen_order when the customer names a number the result lacks, in any case", () => {
-    expect(orderCheckNeeded([result({ orderNumber: "MP-20261201-0001", needsTeam: false })], "and mp-20260101-0001?")).toBe("unseen_order");
-    expect(orderCheckNeeded([result({ orderNumber: "MP-20261201-0001", needsTeam: false })], "mp-20261201-0001?")).toBeNull();
+  const trace = (patch: Partial<{ orders: ReturnType<typeof result>[]; failed: ("my_orders" | "my_returns")[] }> = {}) => ({
+    orders: [],
+    returns: [],
+    failed: [],
+    ...patch,
   });
-  it("is needs_team when any order needs the team", () =>
+  it("is nothing when no lookup ran", () => expect(orderCheckNeeded(trace())).toBeNull());
+  it("is no_orders for an empty result", () => expect(orderCheckNeeded(trace({ orders: [result()] }))).toBe("no_orders"));
+  it("is lookup_failed when an order or Return lookup threw", () => {
+    expect(orderCheckNeeded(trace({ failed: ["my_orders"] }))).toBe("lookup_failed");
+    expect(orderCheckNeeded(trace({ failed: ["my_returns"] }))).toBe("lookup_failed");
+    expect(orderCheckNeeded({ orders: [], returns: [], failed: ["my_points"] })).toBeNull();
+  });
+  it("is needs_team when any order, or a named order, needs the team", () => {
     expect(
-      orderCheckNeeded(
-        [result({ orderNumber: "MP-20261201-0001", needsTeam: false }, { orderNumber: "MP-20261201-0003", needsTeam: true })],
-        "where is it?",
-      ),
-    ).toBe("needs_team"));
+      orderCheckNeeded(trace({ orders: [result({ orderNumber: "MP-20261201-0001", needsTeam: false }, { orderNumber: "MP-20261201-0003", needsTeam: true })] })),
+    ).toBe("needs_team");
+    expect(orderCheckNeeded(trace(), { missing: [], needsTeam: true })).toBe("needs_team");
+  });
 });
 
 describe("tracking links an AI reply may show", () => {
@@ -346,5 +355,65 @@ describe("tracking links an AI reply may show", () => {
         "[Track your parcel](https://track.example/1) [track your parcel](https://track.example/2) [Free pillow](https://evil.example) [Track your parcel](http://track.example/3) [Track your parcel](/account/orders)",
       ),
     ).toEqual(["https://track.example/1", "https://track.example/2"]);
+  });
+});
+
+describe("F3b: order numbers as people type them", () => {
+  it.each([
+    ["MP-20260101-0001", ["MP-20260101-0001"]],
+    ["mp 20260101 0001", ["MP-20260101-0001"]],
+    ["mp202601010001", ["MP-20260101-0001"]],
+    ["#MP-20260101-0001.", ["MP-20260101-0001"]],
+    ["MP – 20260101 – 12345", ["MP-20260101-12345"]],
+    ["order #0001", []],
+    ["call 20260101 0001", []],
+    ["MP-1042", []],
+  ])("%j → %j", (text, numbers) => expect(orderNumbersIn(text)).toEqual(numbers));
+});
+
+describe("F4: Return status is a whitelist", () => {
+  it.each([
+    ["requested", "exchange", "Requested"],
+    ["approved", "replacement", "Approved"],
+    ["instructions_sent", "exchange", "Instructions sent"],
+    ["received", "replacement", "Received"],
+  ])("%s %s keeps its label", (status, resolution, label) => {
+    expect(chatReturnStatus(status, resolution)).toMatchObject({ status: label, needsTeam: false });
+  });
+
+  it.each([
+    ["refunded", "exchange"],
+    ["rejected", "exchange"],
+    ["cancelled", "replacement"],
+    ["completed", "exchange"],
+    ["brand_new_status", "exchange"],
+    ["requested", "refund"],
+    ["received", "refund"],
+    ["requested", "store_credit"],
+  ])("%s %s is for the team", (status, resolution) => {
+    expect(chatReturnStatus(status, resolution)).toEqual({ status: "The team needs to check this Return", needsTeam: true });
+  });
+
+  it("my_returns shows neither the money status nor the refund resolution", async () => {
+    const db = seeded();
+    db.rma_requests[0] = { ...db.rma_requests[0], resolution: "refund", status: "refunded" };
+    const out = await readMyReturns(asDb(db), A);
+    expect(JSON.stringify(out)).not.toMatch(/refund/i);
+    expect(out.returns[0]).toEqual({
+      reference: "a1b2c3d4",
+      orderNumber: "MP-20261201-0001",
+      status: "The team needs to check this Return",
+      needsTeam: true,
+      requestedOn: "2026-12-05",
+    });
+  });
+});
+
+describe("F6: a Return is shown only when its order is the customer's too", () => {
+  it("drops an RMA of A's whose order belongs to B", async () => {
+    const db = seeded();
+    db.rma_requests[0] = { ...db.rma_requests[0], order_id: "ob1" };
+    const out = await readMyReturns(asDb(db), A);
+    expect(out.returns).toEqual([]);
   });
 });
