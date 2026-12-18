@@ -27,7 +27,7 @@ import { readChatHarness } from "./chat-experts";
 import { fixedReplyExpert } from "./chat-fixed-replies";
 import { buildChatKnowledge, type ChatKnowledge } from "./chat-knowledge";
 import { renderAiReply } from "./chat-notices";
-import { ROUTER_MAX_MESSAGES, routeTurn } from "./chat-router";
+import { ROUTER_MAX_MESSAGES, routeTurn, tagCustomerMessage, type Route } from "./chat-router";
 import { nextOpeningLabel, type TeamNow } from "./team-hours";
 import { teamNow } from "./team-now";
 import { getSiteOrigin } from "@/lib/site-url";
@@ -235,7 +235,7 @@ async function postToTelegram(chat: SupportChatRow, answers: number | string, ai
   }
 }
 
-type Job = { chatId: string; messageId: number | string; deps: ReplyDeps; started: number };
+type Job = { chatId: string; messageId: number | string; deps: ReplyDeps; started: number; tagsFrom: Route | null };
 
 const freshNow = (deps: ReplyDeps) => deps.now?.() ?? new Date();
 
@@ -266,8 +266,8 @@ async function sendFixed(
   return { kind: "handed_off", ...handoff };
 }
 
-export const ONLY_FIRST_PART_LINE =
-  "The customer's message asks more than one thing. Answer only the first thing they ask; the rest is answered after your reply.";
+export const FIRST_TWO_ONLY_LINE =
+  "The customer's message asks more than two things. Answer the first two things they ask and nothing after them; your reply ends with a line asking them to send the next one.";
 
 async function answer(job: Job): Promise<ReplyOutcome> {
   const { chatId, messageId, deps } = job;
@@ -309,6 +309,7 @@ async function answer(job: Job): Promise<ReplyOutcome> {
     transcript: transcriptMessages(messages, messageId, ROUTER_MAX_MESSAGES),
     deadlineAt: job.started + (deps.deadlineMs ?? AI_REPLY_DEADLINE_MS),
   });
+  job.tagsFrom = turn.tagsFrom ?? null;
   if (turn.kind === "failed") return handOffOwnFailure(job, turn.detail);
   if (turn.kind === "clarify_again") return handOffMine(job, "outside_knowledge", "clarify_again");
   if (turn.kind === "clarify") return sendFixed(job, chat, harness.lines.clarify.reply, fixedReplyExpert("clarify"), null);
@@ -332,7 +333,7 @@ async function answer(job: Job): Promise<ReplyOutcome> {
         fallbacks: "default",
         output_config: { effort: CHAT_AI_REQUEST.effort },
         system,
-        messages: [...transcript, { role: "system", content: turn.onlyFirst ? `${nowLine(now, team)}\n${ONLY_FIRST_PART_LINE}` : nowLine(now, team) }],
+        messages: [...transcript, { role: "system", content: turn.firstTwoOnly ? `${nowLine(now, team)}\n${FIRST_TWO_ONLY_LINE}` : nowLine(now, team) }],
         tools: [HAND_OFF_TOOL],
         tool_choice: { type: "auto" },
         stream: false,
@@ -382,10 +383,11 @@ async function answer(job: Job): Promise<ReplyOutcome> {
   const checked = checkAiReply(text, { stopReason: response.stop_reason, knowledge, toolResults: [], toolCalls, offeredTools });
 
   if (!checked.ok && checked.rule === "claims") {
+    job.tagsFrom = null;
     return sendFixed(job, chat, harness.flags.health.reply, fixedReplyExpert("health"), { reason: "health_question", detail: "claims" });
   }
   if (!checked.ok) return handOffOwnFailure(job, checked.rule satisfies CheckerRuleId);
-  const body = turn.onlyFirst ? `${text}\n\n${harness.lines.more_questions.reply}` : text;
+  const body = turn.firstTwoOnly ? `${text}\n\n${harness.lines.more_questions.reply}` : text;
   const id = await insertAiReply(chatId, messageId, body, {
     expert: GENERAL_EXPERT,
     model: response.model,
@@ -398,20 +400,24 @@ async function answer(job: Job): Promise<ReplyOutcome> {
 }
 
 export async function replyToCustomer(chatId: string, messageId: number | string, deps: ReplyDeps = {}): Promise<ReplyOutcome> {
-  const job: Job = { chatId, messageId, deps, started: Date.now() };
+  const job: Job = { chatId, messageId, deps, started: Date.now(), tagsFrom: null };
   let pendingKept = false;
+  let outcome: ReplyOutcome | null = null;
   try {
-    return await answer(job);
+    outcome = await answer(job);
+    return outcome;
   } catch (err) {
     console.error("[support/chat-ai] the reply job failed:", err instanceof Error ? err.message : err);
     try {
-      return await handOffOwnFailure(job, "job_error");
+      outcome = await handOffOwnFailure(job, "job_error");
+      return outcome;
     } catch (e) {
       console.error("[support/chat-ai] handing off after a failure failed; the stale sweep will:", e instanceof Error ? e.message : e);
       pendingKept = true;
       return { kind: "left_for_the_stale_sweep" };
     }
   } finally {
+    if (job.tagsFrom && (outcome?.kind === "replied" || outcome?.kind === "handed_off")) await tagCustomerMessage(chatId, messageId, job.tagsFrom);
     if (!pendingKept) await releaseIfMine(chatId, messageId);
     await settleLeave(chatId).catch((e) => console.error("[support/chat-ai] settling the leave failed:", e instanceof Error ? e.message : e));
   }

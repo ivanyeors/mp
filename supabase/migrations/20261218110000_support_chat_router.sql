@@ -23,6 +23,9 @@
 --   Both are written once (`... where topics is null`) and deleted with the
 --   chat (support_chat_messages.chat_id is on delete cascade).
 --
+-- support_chat_mark_ai_pending (slice 06's trigger) also clears ai_intent,
+-- so it only ever holds the latest customer message's intent.
+--
 -- record_chat_route adds the Router's tokens to the chat and stores its
 -- intent while the chat is still the AI's and still waiting for that
 -- message, in one statement, so two jobs never lose a sum.
@@ -59,21 +62,27 @@ alter table public.support_chat_messages
   add constraint support_chat_messages_topics_on_customer
   check (sender = 'customer' or (topics is null and generic_question is null));
 
+-- A check that is null passes, so null ids, a null list and 'other' = any(...)
+-- are each spelled out to be true or false, never null.
 alter table public.support_chat_messages drop constraint if exists support_chat_messages_topics_count;
 alter table public.support_chat_messages
   add constraint support_chat_messages_topics_count
-  check (topics is null or cardinality(topics) between 1 and 2);
+  check (
+    topics is null
+    or (array_ndims(topics) = 1
+        and cardinality(topics) between 1 and 2
+        and array_position(topics, null) is null
+        and (cardinality(topics) = 1 or topics[1] <> topics[2]))
+  );
 
--- 'other' = any(topics) is null when topics is null, and a check that is
--- null passes, so `topics is not null` is spelled out: a sentence without
--- topics is refused.
 alter table public.support_chat_messages drop constraint if exists support_chat_messages_generic_question_check;
 alter table public.support_chat_messages
   add constraint support_chat_messages_generic_question_check
   check (
     generic_question is null
     or (topics is not null
-        and 'other' = any(topics)
+        and coalesce('other' = any(topics), false)
+        and generic_question ~ '[^[:space:]]'
         and char_length(generic_question) between 1 and 150
         and generic_question !~ '[0-9]{4}'
         and generic_question !~ '@')
@@ -87,6 +96,28 @@ alter table public.support_chats enable row level security;
 revoke all on public.support_chats from anon, authenticated;
 alter table public.support_chat_messages enable row level security;
 revoke all on public.support_chat_messages from anon, authenticated;
+
+-- slice 06's trigger, now also clearing ai_intent in the write that marks a
+-- new customer message pending: the Handoff notice never shows the intent
+-- of a message before the one handed off (a Router failure or a gate leaves
+-- it unset).
+create or replace function public.support_chat_mark_ai_pending()
+returns trigger
+language plpgsql
+set search_path = public
+as $$
+begin
+  update support_chats
+     set ai_pending_message_id = new.id, ai_pending_at = now(), ai_intent = null
+   where id = new.chat_id
+     and handler = 'ai'
+     and status = 'open';
+  return new;
+end;
+$$;
+
+revoke all on function public.support_chat_mark_ai_pending() from public;
+revoke all on function public.support_chat_mark_ai_pending() from anon, authenticated;
 
 create or replace function public.record_chat_route(
   p_chat_id uuid,

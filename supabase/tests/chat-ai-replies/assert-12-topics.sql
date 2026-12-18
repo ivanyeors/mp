@@ -130,6 +130,31 @@ begin
     raise exception 'a 151-character Generic question was accepted';
   exception when check_violation then null;
   end;
+  begin
+    update support_chat_messages set topics = array['delivery', null], generic_question = 'Do you sell pillow sprays?' where id = mb;
+    raise exception 'a Generic question with topics {delivery,NULL} (no other) was accepted';
+  exception when check_violation then null;
+  end;
+  begin
+    update support_chat_messages set topics = array['other', null], generic_question = null where id = mb;
+    raise exception 'a null topic id was accepted';
+  exception when check_violation then null;
+  end;
+  begin
+    update support_chat_messages set topics = '{delivery,delivery}', generic_question = null where id = mb;
+    raise exception 'a repeated topic id was accepted';
+  exception when check_violation then null;
+  end;
+  begin
+    update support_chat_messages set topics = '{{delivery,other}}', generic_question = null where id = mb;
+    raise exception 'a two-dimensional topic list was accepted';
+  exception when check_violation then null;
+  end;
+  begin
+    update support_chat_messages set topics = '{other}', generic_question = E' \t ' where id = mb;
+    raise exception 'a whitespace-only Generic question was accepted';
+  exception when check_violation then null;
+  end;
   update support_chat_messages set topics = '{delivery,other}', generic_question = 'Do you sell pillow sprays?' where id = mb;
   assert (select generic_question = 'Do you sell pillow sprays?' from support_chat_messages where id = mb), 'with other, the sentence is accepted';
 
@@ -142,6 +167,12 @@ begin
   perform record_chat_route(a, ma + 1000, 'An older job''s intent.', 5, 5);
   assert (select ai_intent = 'Wants to know about sprays.' and ai_router_input_tokens = 1005 from support_chats where id = a),
     'a job the chat no longer waits for adds its tokens but not its intent';
+  -- a new customer message clears the last message's intent in the write that marks it pending
+  insert into support_chat_messages (chat_id, sender, body) values (a, 'customer', 'I can''t breathe');
+  assert (select ai_intent is null and ai_pending_message_id <> ma from support_chats where id = a),
+    'a new customer message leaves no intent from the message before';
+  perform record_chat_route(a, (select ai_pending_message_id from support_chats where id = a), null, 10, 1);
+  assert (select ai_intent is null from support_chats where id = a), 'a Router call with no intent leaves none';
   begin
     update support_chats set ai_router_input_tokens = -1 where id = a;
     raise exception 'negative Router tokens were accepted';

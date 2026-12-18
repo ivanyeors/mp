@@ -15,6 +15,8 @@ export const step = (a) => ({
   RouterAnswers: "the Router answers",
   ExpertReplies: "the Expert's reply is stored or discarded",
   ExpertHandsOff: "the Expert fails or hands off",
+  ExpertClaims: "the Checker finds a health claim: the health Fixed reply",
+  HandOffWriteFails: "the job's own Handoff write fails (left for the stale sweep)",
   JobKilled: "the reply job dies",
   JobRerun: "the same message's job runs again",
   TeamReply: "the team replies in Telegram",

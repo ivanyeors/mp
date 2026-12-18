@@ -31,10 +31,11 @@ stateDiagram-v2
   s4 --> s1: the chat ends
   s4 --> s3: the Router fails (refusal, timeout, bad output) or the team replies in Telegram
   s4 --> s8: the Router answers
+  s6 --> s2: the job's own Handoff write fails (left for the stale sweep) or the reply job dies
   s6 --> s1: the chat ends
-  s6 --> s2: the reply job dies
   s6 --> s0: the Expert's reply is stored or discarded
   s6 --> s3: the Expert fails or hands off or the team replies in Telegram
+  s6 --> s8: the Checker finds a health claim: the health Fixed reply
   s7 --> s1: the chat ends
   s7 --> s3: the team replies in Telegram
   s8 --> s5: the chat ends

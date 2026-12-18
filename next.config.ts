@@ -26,11 +26,18 @@ const SECURITY_HEADERS = [
   },
 ];
 
+const CHAT_HARNESS_ROUTES = [
+  "/api/support/chat",
+  "/api/support/chat/[id]/messages",
+  "/api/telegram/webhook",
+  "/api/cron/results-sla",
+  "/[lang]/settings/general",
+];
+
 const nextConfig: NextConfig = {
   outputFileTracingIncludes: {
     "/[lang]/settings/company/agents": ["./company/**/*.md"],
-    "/api/support/chat": ["./company/chat/**/*.md"],
-    "/api/support/chat/[id]/messages": ["./company/chat/**/*.md"],
+    ...Object.fromEntries(CHAT_HARNESS_ROUTES.map((route) => [route, ["./company/chat/**/*.md"]])),
     ...Object.fromEntries(INVOICE_ROUTE_GLOBS.map((route) => [route, INVOICE_ASSET_FILES.map((file) => `./${file}`)])),
   },
   async headers() {

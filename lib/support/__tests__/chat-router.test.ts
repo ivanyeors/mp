@@ -20,12 +20,15 @@ const h = vi.hoisted(() => ({
   replyInGroup: vi.fn(),
   nextTelegramId: 100,
   failTagWrite: false,
+  onTagWrite: null as null | (() => void),
 }));
 
 function markAiPending(message: Row) {
   if (message.sender !== "customer") return;
   const c = h.db.support_chats.find((x) => x.id === message.chat_id);
-  if (c && c.handler === "ai" && c.status === "open") Object.assign(c, { ai_pending_message_id: message.id, ai_pending_at: new Date().toISOString() });
+  if (c && c.handler === "ai" && c.status === "open") {
+    Object.assign(c, { ai_pending_message_id: message.id, ai_pending_at: new Date().toISOString(), ai_intent: null });
+  }
 }
 
 function insertAiReply(args: Row) {
@@ -75,6 +78,7 @@ vi.mock("@/lib/supabase/server", () => ({
         };
         q.update = (patch: Row) => {
           if (t === "support_chat_messages" && "topics" in patch && h.failTagWrite) throw new Error("database down");
+          if (t === "support_chat_messages" && "topics" in patch) h.onTagWrite?.();
           return update(patch);
         };
         return q;
@@ -144,6 +148,7 @@ beforeEach(() => {
   h.harnessDir = CHAT_HARNESS_DIR;
   h.nextTelegramId = 100;
   h.failTagWrite = false;
+  h.onTagWrite = null;
   h.replyInGroup.mockReset();
   h.replyInGroup.mockImplementation(async () => h.nextTelegramId++);
   settings();
@@ -246,12 +251,15 @@ describe("parts", () => {
     expect(message(messageId).topics ?? null).toBeNull();
   });
 
-  it("more: answers the first part, tells the Expert so, and ends the reply with the more_questions line", async () => {
+  it("more: tells the one Expert to answer the first two things, so the more_questions line that ends the reply is true", async () => {
     const { c, messageId } = await aiChat("Delivery time, fees, and do you ship overseas?");
     const { fake, done } = run(c.id, messageId, [route({ more: true }), EXPERT]);
     await expect(done).resolves.toMatchObject({ kind: "replied" });
+    expect(LINES.more_questions.reply).toContain("your first two questions");
     expect(aiRows(c.id).map((r) => r.body)).toEqual([`${EXPERT.text}\n\n${LINES.more_questions.reply}`]);
-    expect(String(fake.calls[1].messages.at(-1)?.content)).toContain("Answer only the first thing they ask");
+    const told = String(fake.calls[1].messages.at(-1)?.content);
+    expect(told).toContain("Answer the first two things they ask and nothing after them");
+    expect(told).not.toMatch(/only the first thing/i);
   });
 
   it("one part and no more: the reply is the Expert's text alone", async () => {
@@ -259,13 +267,14 @@ describe("parts", () => {
     const { fake, done } = run(c.id, messageId, [route({}), EXPERT]);
     await done;
     expect(aiRows(c.id).map((r) => r.body)).toEqual([EXPERT.text]);
-    expect(String(fake.calls[1].messages.at(-1)?.content)).not.toContain("Answer only");
+    expect(String(fake.calls[1].messages.at(-1)?.content)).not.toContain("first two things");
   });
 });
 
 describe("a Router failure is a Handoff, never silence", () => {
   const cases: [string, FakeAnswer, string][] = [
     ["a refusal", routeAnswer({}, { stop_reason: "refusal" }), "router_stop"],
+    ["a reply cut off at max_tokens", routeAnswer({}, { stop_reason: "max_tokens" }), "router_stop"],
     ["a timeout", { text: "", error: new Anthropic.APIConnectionTimeoutError() }, "router_timeout"],
     ["an API error", { text: "", error: new Anthropic.APIError(500, undefined, "overloaded", undefined) }, "router_error"],
     ["invalid JSON", { text: "{ not json" }, "router_output"],
@@ -326,6 +335,34 @@ describe("what the Router sees", () => {
     expect(system).toHaveLength(1);
     expect(system[0].cache_control).toEqual({ type: "ephemeral" });
     expect(fake.options[0]).toMatchObject({ timeout: 8_000, maxRetries: 1 });
+  });
+
+  it("a second message whose Router times out hands off with no Asked about line from the first message", async () => {
+    const { c, messageId } = await aiChat();
+    await run(c.id, messageId, [route({ intent: "Wants delivery times." }), EXPERT]).done;
+    expect(row(c.id).ai_intent).toBe("Wants delivery times.");
+    const second = await next(c, "I can't breathe");
+    expect(row(c.id).ai_intent).toBeNull();
+    await expect(run(c.id, second, [{ text: "", error: new Anthropic.APIConnectionTimeoutError() }]).done).resolves.toMatchObject({
+      reason: "failed",
+    });
+    const notice = h.replyInGroup.mock.calls.map((call) => String(call[0])).at(-1);
+    expect(notice).toBeDefined();
+    expect(notice).not.toContain("Asked about");
+    expect(notice).not.toContain("Wants delivery times.");
+  });
+
+  it("a second message handed off by a gate before the Router carries no Asked about line", async () => {
+    const { c, messageId } = await aiChat();
+    await run(c.id, messageId, [route({ intent: "Wants delivery times." }), EXPERT]).done;
+    const second = await next(c, "And to Malaysia?");
+    settings({ repliesPerChat: 1 });
+    const { fake, done } = run(c.id, second, [route({}), EXPERT]);
+    await expect(done).resolves.toMatchObject({ kind: "handed_off", reason: "cap_reached" });
+    expect(fake.calls).toHaveLength(0);
+    const notice = h.replyInGroup.mock.calls.map((call) => String(call[0])).at(-1);
+    expect(notice).toBeDefined();
+    expect(notice).not.toContain("Asked about");
   });
 
   it("stores the intent for the Handoff notice and sums the Router's tokens on the chat", async () => {
@@ -425,6 +462,43 @@ describe("tags on the customer's message", () => {
     await expect(run(c.id, messageId, [route(patch), EXPERT]).done).resolves.toMatchObject({ kind: "replied" });
     expect(message(messageId).topics ?? null).toBeNull();
     expect(row(c.id).handler).toBe("ai");
+  });
+
+  it("a turn that ends in the health Fixed reply through the Checker stores no tags", async () => {
+    const { c, messageId } = await aiChat("Which pillow is best for me?");
+    const { fake, done } = run(c.id, messageId, [
+      route({ topics: ["sizing_and_fit", "other"], generic_question: "Which pillow is best for me?" }),
+      { text: "Our pillow relieves neck pain." },
+    ]);
+    await expect(done).resolves.toMatchObject({ kind: "handed_off", reason: "health_question", detail: "claims" });
+    expect(fake.calls).toHaveLength(2);
+    expect(aiRows(c.id).map((r) => r.ai_expert)).toEqual(["fixed:health"]);
+    expect(message(messageId).topics ?? null).toBeNull();
+    expect(message(messageId).generic_question ?? null).toBeNull();
+  });
+
+  it("an Expert reply that is stored is tagged, after the reply", async () => {
+    const { c, messageId } = await aiChat();
+    let storedFirst = false;
+    h.onTagWrite = () => {
+      storedFirst = aiRows(c.id).length === 1;
+    };
+    await run(c.id, messageId, [route({ topics: ["delivery"] }), EXPERT]).done;
+    expect(message(messageId).topics).toEqual(["delivery"]);
+    expect(storedFirst).toBe(true);
+  });
+
+  it("a job whose reply write did not land (the team took the chat meanwhile) tags nothing", async () => {
+    const { c, messageId } = await aiChat();
+    const fake = fakeClaude([route({ topics: ["delivery"] }), EXPERT]);
+    const create = fake.client.beta.messages.create.bind(fake.client.beta.messages);
+    fake.client.beta.messages.create = ((params: Parameters<typeof create>[0], options?: Parameters<typeof create>[1]) => {
+      if (fake.calls.length === 1) Object.assign(row(c.id), { handler: "team", handoff_reason: "staff_replied", ai_pending_message_id: null, ai_pending_at: null });
+      return create(params, options);
+    }) as typeof create;
+    await expect(replyToCustomer(c.id, messageId, { client: fake.client, now: () => T0 })).resolves.toEqual({ kind: "discarded" });
+    expect(aiRows(c.id)).toHaveLength(0);
+    expect(message(messageId).topics ?? null).toBeNull();
   });
 
   it("a tag write that throws stores no tags and the reply is still sent", async () => {

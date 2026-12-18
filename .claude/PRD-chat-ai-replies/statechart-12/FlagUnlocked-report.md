@@ -1,6 +1,6 @@
 # ChatRouter
 
-TLC reached 9,983 states, more than the chart budget of 500, so the chart draws only the bug paths: 6 states and 8 arrows.
+TLC reached 8,635 states, more than the chart budget of 500, so the chart draws only the bug paths: 6 states and 8 arrows.
 
 ## NoAiReplyAfterTeam breaks
 The shortest path has 4 steps:

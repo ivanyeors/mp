@@ -5,21 +5,25 @@
 \* The Handoff notice (claim, post, lease) is unchanged by this slice and left to statechart-07.
 \* CustomerMessage: lib/support/chat.ts addCustomerMessage + trigger support_chat_messages_mark_ai_pending.
 \* JobCheck: lib/support/chat-ai.ts answer(), the gate (isMine).
-\* RouterFails / RouterAnswers: chat-router.ts routeTurn -> routeMessage, decideRoute, tagCustomerMessage.
+\* RouterFails / RouterAnswers: chat-router.ts routeTurn -> routeMessage, decideRoute.
+\* Tags: chat-ai.ts replyToCustomer's finally -> tagCustomerMessage, once the turn's outcome is known
+\* when the outcome is replied or handed_off (this job's write landed); job.tagsFrom is cleared when the turn
+\* ends in a Fixed reply, by a Flag or by the Checker's claims rule.
+\* ExpertClaims: the Checker's claims rule -> the health Fixed reply and a Handoff (sendFixed).
 \* Fixed and clarify: chat-ai.ts sendFixed -> insert_ai_reply (locks the chat row; p_handoff_reason for a Flag).
 \* clarify again: chat-ai.ts handOffMine(job, 'outside_knowledge', 'clarify_again').
 \* Expert*: the slice 06/07 Expert call, Checker and insert_ai_reply.
 \* JobRerun: the same message's job runs a second time (after() scheduled twice, a retry).
 EXTENDS Naturals
-CONSTANTS MaxMsgs, LockedFixed, FlagFirst, CheckClarified, TagOnlyUnflagged, TagOnce, RouterFailHandsOff
+CONSTANTS MaxMsgs, LockedFixed, FlagFirst, CheckClarified, TagOnlyUnflagged, TagOnce, RouterFailHandsOff, TagAtEnd, TagOnLanded
 Msgs == 1..MaxMsgs
 
 VARIABLES handler, status, pending, msgs, job, flagged, answered, aiRows, wroteLate, staff, staffAt, handoffs,
-          modelRowFor, fixedRows, clarifyRows, tags, tagChanges, reran
+          modelRowFor, fixedRows, clarifyRows, tags, tagChanges, reran, flagEnd
 vars == <<handler, status, pending, msgs, job, flagged, answered, aiRows, wroteLate, staff, staffAt, handoffs,
-          modelRowFor, fixedRows, clarifyRows, tags, tagChanges, reran>>
+          modelRowFor, fixedRows, clarifyRows, tags, tagChanges, reran, flagEnd>>
 tagVars == <<tags, tagChanges>>
-rowVars == <<modelRowFor, fixedRows, clarifyRows>>
+rowVars == <<modelRowFor, fixedRows, clarifyRows, flagEnd>>
 
 Init ==
   /\ handler = "ai" /\ status = "open" /\ pending = 0 /\ msgs = 0
@@ -27,6 +31,7 @@ Init ==
   /\ answered = 0 /\ aiRows = 0 /\ wroteLate = FALSE /\ staff = FALSE /\ staffAt = 0 /\ handoffs = 0
   /\ modelRowFor = [m \in Msgs |-> FALSE] /\ fixedRows = 0 /\ clarifyRows = 0
   /\ tags = [m \in Msgs |-> 0] /\ tagChanges = [m \in Msgs |-> 0] /\ reran = [m \in Msgs |-> FALSE]
+  /\ flagEnd = [m \in Msgs |-> FALSE]
 
 Mine(m) == handler = "ai" /\ status = "open" /\ pending = m /\ ~staff
 \* every Handoff write is `... where handler = 'ai' and status = 'open'`
@@ -62,6 +67,15 @@ WriteTags(m, v) ==
   ELSE /\ tags' = [tags EXCEPT ![m] = v]
        /\ tagChanges' = [tagChanges EXCEPT ![m] = @ + (IF tags[m] /= 0 /\ tags[m] /= v THEN 1 ELSE 0)]
 
+\* the code as built: tags written as the job ends, only when the job's own reply or Handoff write landed
+\* (outcome replied or handed_off), never for a turn that ended in a Fixed reply
+OwnLanded(m) == handler = "ai" /\ status = "open" /\ pending = m
+TagsAtEnd(m, landed) == IF TagAtEnd /\ (landed \/ ~TagOnLanded) THEN \E v \in {1, 2} : WriteTags(m, v) ELSE UNCHANGED tagVars
+\* the wrong version, round 1's code: tags written as soon as the Router answers
+TagsEarly(m, v) == IF TagAtEnd THEN UNCHANGED tagVars ELSE WriteTags(m, v)
+\* a turn that ends in a Fixed reply: no tags when tags wait for the outcome (TagOnlyUnflagged FALSE writes them anyway)
+TagsOnFixed(m) == IF TagAtEnd /\ ~TagOnlyUnflagged THEN \E v \in {1, 2} : WriteTags(m, v) ELSE UNCHANGED tagVars
+
 \* a Flag: its Fixed reply and the Handoff, one locked insert_ai_reply with p_handoff_reason
 SendFixed(m) ==
   IF LockedFixed
@@ -86,13 +100,17 @@ SendClarify(m) ==
 RouterAnswers(m) ==
   /\ job[m] = "routing"
   /\ \E out \in (IF flagged[m] THEN {"flag", "flag_and_part"} ELSE {"clarify", "part"}), v \in {1, 2} :
-       /\ WriteTags(m, v)
        /\ LET answerIt == out = "part" \/ (out = "flag_and_part" /\ ~FlagFirst) IN
           IF answerIt
-            THEN job' = [job EXCEPT ![m] = "calling"]
-                 /\ UNCHANGED <<handler, pending, answered, aiRows, wroteLate, handoffs, fixedRows, clarifyRows>>
+            THEN job' = [job EXCEPT ![m] = "calling"] /\ TagsEarly(m, v)
+                 /\ UNCHANGED <<handler, pending, answered, aiRows, wroteLate, handoffs, fixedRows, clarifyRows, flagEnd>>
             ELSE job' = [job EXCEPT ![m] = "done"]
-                 /\ IF out = "clarify" THEN SendClarify(m) /\ UNCHANGED fixedRows ELSE SendFixed(m) /\ UNCHANGED clarifyRows
+                 /\ IF out = "clarify"
+                      THEN SendClarify(m) /\ UNCHANGED <<fixedRows, flagEnd>>
+                           /\ IF TagAtEnd /\ TagOnLanded /\ ~(IF CheckClarified /\ clarifyRows > 0 THEN OwnLanded(m) ELSE Mine(m))
+                                THEN UNCHANGED tagVars ELSE WriteTags(m, v)
+                      ELSE SendFixed(m) /\ UNCHANGED clarifyRows /\ flagEnd' = [flagEnd EXCEPT ![m] = TRUE]
+                           /\ IF TagAtEnd THEN TagsOnFixed(m) ELSE WriteTags(m, v)
   /\ UNCHANGED <<status, msgs, flagged, staff, staffAt, reran, modelRowFor>>
 
 \* the Expert's reply passes the Checker: insert_ai_reply, under the row lock
@@ -101,13 +119,30 @@ ExpertReplies(m) ==
   /\ IF Mine(m)
        THEN aiRows' = aiRows + 1 /\ answered' = m /\ pending' = 0 /\ modelRowFor' = [modelRowFor EXCEPT ![m] = TRUE]
        ELSE UNCHANGED <<aiRows, answered, modelRowFor>> /\ Discard(m)
-  /\ UNCHANGED <<handler, status, msgs, flagged, wroteLate, staff, staffAt, handoffs, reran, fixedRows, clarifyRows>> /\ UNCHANGED tagVars
+  /\ TagsAtEnd(m, Mine(m))
+  /\ UNCHANGED <<handler, status, msgs, flagged, wroteLate, staff, staffAt, handoffs, reran, fixedRows, clarifyRows, flagEnd>>
 
 \* the Expert fails, the Checker drops it, or it calls hand_off: a Handoff if still m's turn
 ExpertHandsOff(m) ==
   /\ job[m] = "calling" /\ job' = [job EXCEPT ![m] = "done"]
   /\ OwnHandOff(m)
-  /\ UNCHANGED <<status, msgs, flagged, answered, aiRows, wroteLate, staff, staffAt, reran>> /\ UNCHANGED rowVars /\ UNCHANGED tagVars
+  /\ TagsAtEnd(m, OwnLanded(m))
+  /\ UNCHANGED <<status, msgs, flagged, answered, aiRows, wroteLate, staff, staffAt, reran>> /\ UNCHANGED rowVars
+
+\* the job's own Handoff write fails (replyToCustomer's catch: left_for_the_stale_sweep, pending kept);
+\* its write did not land, so it writes no tags; a rerun of the same message routes it again
+HandOffWriteFails(m) ==
+  /\ job[m] = "calling" /\ job' = [job EXCEPT ![m] = "done"]
+  /\ TagsAtEnd(m, FALSE)
+  /\ UNCHANGED <<handler, status, pending, msgs, flagged, answered, aiRows, wroteLate, staff, staffAt, handoffs, reran>>
+  /\ UNCHANGED rowVars
+
+\* the Checker's claims rule: the health Fixed reply and a Handoff, as a Flag's (sendFixed); the turn ends as a Flag
+ExpertClaims(m) ==
+  /\ job[m] = "calling" /\ job' = [job EXCEPT ![m] = "done"]
+  /\ SendFixed(m) /\ flagEnd' = [flagEnd EXCEPT ![m] = TRUE]
+  /\ TagsOnFixed(m)
+  /\ UNCHANGED <<status, msgs, flagged, staff, staffAt, reran, modelRowFor, clarifyRows>>
 
 JobKilled(m) ==
   /\ job[m] \in {"routing", "calling"} /\ job' = [job EXCEPT ![m] = "done"]
@@ -140,7 +175,8 @@ Done == Quiet /\ pending = 0 /\ UNCHANGED vars
 
 Next ==
   \/ CustomerMessage \/ TeamReply \/ End \/ StaleSweep \/ Done
-  \/ \E m \in Msgs : JobCheck(m) \/ RouterFails(m) \/ RouterAnswers(m) \/ ExpertReplies(m) \/ ExpertHandsOff(m)
+  \/ \E m \in Msgs : JobCheck(m) \/ RouterFails(m) \/ RouterAnswers(m) \/ ExpertReplies(m) \/ ExpertHandsOff(m) \/ ExpertClaims(m)
+                     \/ HandOffWriteFails(m)
                      \/ JobKilled(m) \/ JobRerun(m)
 
 \* PRD "One reply per turn, never after the team".
@@ -155,8 +191,8 @@ FlagNeverAnsweredByModel == \A m \in Msgs : flagged[m] => ~modelRowFor[m]
 FixedReplyMeansTeam == fixedRows > 0 => handler = "team"
 \* Issue 12: the clarify line once per chat; the next unclear message is a Handoff.
 ClarifyOnce == clarifyRows <= 1
-\* Guardrail 25: a message that raised a Flag stores no topics.
-NoTagsOnFlag == \A m \in Msgs : flagged[m] => tags[m] = 0
+\* Guardrail 25: a message that raised a Flag, or whose turn ended in a Fixed reply by the Checker, stores no topics.
+NoTagsOnFlag == \A m \in Msgs : (flagged[m] \/ flagEnd[m]) => tags[m] = 0
 \* Guardrail 25: tags are written once and never replaced.
 TagsWrittenOnce == \A m \in Msgs : tagChanges[m] = 0
 

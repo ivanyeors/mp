@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -95,7 +95,7 @@ describe("classify", () => {
     ["money: commission choice", "components/partner/commission-choice-form.tsx"],
     ["database", "supabase/migrations/20261120_x.sql"],
     ["chat guardrails: Fixed replies", "company/chat/flags.md"],
-    ["chat guardrails: an Expert", "company/chat/experts/general.md"],
+    ["chat guardrails: the Router", "company/chat/router.md"],
     ["rails: workflows", ".github/workflows/auto-merge.yml"],
     ["rails: git hooks", ".githooks/pre-push"],
     ["rails: claude hooks", ".claude/hooks/guard.mjs"],
@@ -179,6 +179,12 @@ describe("classify", () => {
 
   it.each(["README.md", "CONTEXT.md", "readme.MD", "docs/x.md"])("root or folder Markdown (%s) merges itself", (file) => {
     expect(auto([file])).toBe("auto");
+  });
+
+  it("the chat guardrail cases name files that exist", () => {
+    for (const file of ["company/chat/flags.md", "company/chat/router.md", "company/agents/crm.md", "company/manual.md"]) {
+      expect(existsSync(file), file).toBe(true);
+    }
   });
 
   it("the rest of company/ (the scheduled agents' files) is not a chat guardrail", () => {

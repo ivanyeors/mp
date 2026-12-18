@@ -95,7 +95,8 @@ describe("decideRoute", () => {
     const parts = (...experts: string[]) => experts.map((expert) => ({ expert, question: "q" }));
     expect(decideRoute({ ...ROUTE_GENERAL, parts: parts("a", "b", "c") })).toEqual({ kind: "failed", detail: "router_parts" });
     expect(decideRoute({ ...ROUTE_GENERAL, parts: parts("a", "a") })).toEqual({ kind: "failed", detail: "router_parts" });
-    expect(decideRoute({ ...ROUTE_GENERAL, parts: parts("a", "b") })).toEqual({ kind: "answer", expert: "a", question: "q", onlyFirst: true });
+    expect(decideRoute({ ...ROUTE_GENERAL, parts: parts("a", "b") })).toEqual({ kind: "answer", expert: "a", question: "q", firstTwoOnly: false });
+    expect(decideRoute({ ...ROUTE_GENERAL, more: true })).toMatchObject({ kind: "answer", firstTwoOnly: true });
   });
 
   it("lets a Flag win over bad parts, unclear and a part", () => {

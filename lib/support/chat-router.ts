@@ -136,7 +136,7 @@ export async function routeMessage(
 export type RouteDecision =
   | { kind: "fixed"; flag: FlagId }
   | { kind: "clarify" }
-  | { kind: "answer"; expert: string; question: string; onlyFirst: boolean }
+  | { kind: "answer"; expert: string; question: string; firstTwoOnly: boolean }
   | { kind: "failed"; detail: RouterFailure };
 
 export function decideRoute(route: Route): RouteDecision {
@@ -146,7 +146,7 @@ export function decideRoute(route: Route): RouteDecision {
   if (experts.length > ROUTER_MAX_PARTS || new Set(experts).size !== experts.length) return { kind: "failed", detail: "router_parts" };
   const [first] = route.parts;
   if (route.unclear || !first) return { kind: "clarify" };
-  return { kind: "answer", expert: first.expert, question: first.question, onlyFirst: route.more || route.parts.length > 1 };
+  return { kind: "answer", expert: first.expert, question: first.question, firstTwoOnly: route.more };
 }
 
 async function recordUsageAndIntent(chatId: string, answers: number | string, usage: RouterUsage, intent: string | null): Promise<void> {
@@ -189,7 +189,7 @@ async function alreadyClarified(chatId: string): Promise<boolean> {
   return (data ?? []).length > 0;
 }
 
-export type TurnDecision = RouteDecision | { kind: "clarify_again" };
+export type TurnDecision = (RouteDecision | { kind: "clarify_again" }) & { tagsFrom?: Route };
 
 export async function routeTurn(input: {
   client: Anthropic;
@@ -207,7 +207,8 @@ export async function routeTurn(input: {
     return { kind: "failed", detail: routed.detail };
   }
   const decision = decideRoute(routed.route);
-  await Promise.all([record, decision.kind === "failed" ? null : tagCustomerMessage(input.chatId, input.answers, routed.route)]);
-  if (decision.kind === "clarify" && (await alreadyClarified(input.chatId))) return { kind: "clarify_again" };
-  return decision;
+  await record;
+  if (decision.kind === "failed" || decision.kind === "fixed") return decision;
+  if (decision.kind === "clarify" && (await alreadyClarified(input.chatId))) return { kind: "clarify_again", tagsFrom: routed.route };
+  return { ...decision, tagsFrom: routed.route };
 }
