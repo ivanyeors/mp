@@ -18,9 +18,12 @@ export type SampleReplyRow = {
   ai_model: string | null;
   ai_customer_mark: string | null;
   ai_staff_mark: string | null;
+  ai_marked_at?: string | null;
   telegram_message_id: number | null;
   created_at: string;
 };
+
+const SAMPLE_COLUMNS = "id, chat_id, ai_expert, ai_model, ai_customer_mark, ai_staff_mark, ai_marked_at, telegram_message_id, created_at";
 
 export type SampleReference = { row: SampleReplyRow; why: "marked wrong" | "marked unhelpful" | "random" };
 
@@ -64,18 +67,22 @@ export function renderWeeklySample(input: {
   handoffs: number;
   expertLines: string[];
   references: SampleReference[];
+  marked: { wrong: number; unhelpful: number };
   harness: ChatHarness;
 }): string {
   const lastDay = new Date(Date.parse(input.week.to) - 1);
-  const marks = input.references.filter((r) => r.why !== "random").length;
+  const marks = input.marked.wrong + input.marked.unhelpful;
+  const listed = input.references.length;
   return [
     `📋 Website chat AI, last week (${DAY_LABEL.format(new Date(input.week.from))} to ${DAY_LABEL.format(lastDay)})`,
     `${input.replies} AI ${input.replies === 1 ? "reply" : "replies"} · ${input.handoffs} ${input.handoffs === 1 ? "Handoff" : "Handoffs"}`,
     ...input.expertLines,
     "",
-    input.references.length
-      ? `To read (${input.references.length}${marks ? `, ${marks} marked` : ""}):`
-      : "Nothing to read: no model-written replies last week.",
+    marks > listed
+      ? `To read: ${marks} marked last week (${input.marked.wrong} wrong, ${input.marked.unhelpful} unhelpful), the first ${listed} listed, wrong first:`
+      : listed
+        ? `To read (${listed}${marks ? `, ${marks} marked` : ""}):`
+        : "Nothing to read: no model-written replies last week.",
     ...input.references.map(
       ({ row, why }, i) =>
         `${i + 1}. #${chatRef(row.chat_id)} · ${row.ai_expert ? figureName(row.ai_expert, input.harness) : "AI"} · ${why} · ${
@@ -95,20 +102,23 @@ export async function postWeeklyAiSample(
   if (!isSingaporeMonday(now)) return { posted: false, why: "not_monday" };
   const admin = opts.admin ?? supabaseAdmin();
   const week = lastSingaporeWeek(now);
-  const [replies, handoffs] = await Promise.all([
+  const readReplies = (column: "created_at" | "ai_marked_at", what: string) =>
     readAll<SampleReplyRow>(
       (a, b) =>
         admin
           .from("support_chat_messages")
-          .select("id, chat_id, ai_expert, ai_model, ai_customer_mark, ai_staff_mark, telegram_message_id, created_at")
+          .select(SAMPLE_COLUMNS)
           .eq("sender", "ai")
-          .gte("created_at", week.from)
-          .lt("created_at", week.to)
-          .order("created_at", { ascending: true })
+          .gte(column, week.from)
+          .lt(column, week.to)
+          .order(column, { ascending: true })
           .order("id", { ascending: true })
           .range(a, b),
-      "last week's AI replies",
-    ),
+      what,
+    );
+  const [replies, marked, handoffs] = await Promise.all([
+    readReplies("created_at", "last week's AI replies"),
+    readReplies("ai_marked_at", "last week's marks"),
     readAll<FigureHandoffRow>(
       (a, b) =>
         admin
@@ -122,16 +132,20 @@ export async function postWeeklyAiSample(
       "last week's Handoffs",
     ),
   ]);
-  if (!replies.length && !handoffs.length) return { posted: false, why: "no_ai_activity" };
+  if (!replies.length && !marked.length && !handoffs.length) return { posted: false, why: "no_ai_activity" };
   const harness = opts.harness ?? readChatHarness();
-  const references = pickSampleReferences(replies, opts.random);
+  const markedIds = new Set(marked.map((r) => String(r.id)));
+  const unmarked = replies.filter((r) => !markedIds.has(String(r.id)) && !r.ai_customer_mark && !r.ai_staff_mark);
+  const references = pickSampleReferences([...marked, ...unmarked], opts.random);
+  const wrong = marked.filter((r) => r.ai_staff_mark === "wrong").length;
   const sent = await sendGroupMessage(
     renderWeeklySample({
       week,
       replies: replies.length,
       handoffs: handoffs.length,
-      expertLines: chatExpertFigureLines(summariseExpertFigures(replies, handoffs), harness),
+      expertLines: chatExpertFigureLines(summariseExpertFigures(replies, handoffs, marked), harness),
       references,
+      marked: { wrong, unhelpful: marked.filter((r) => r.ai_staff_mark !== "wrong" && r.ai_customer_mark === "unhelpful").length },
       harness,
     }),
   );

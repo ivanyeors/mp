@@ -25,6 +25,7 @@ const reply = (extra: Record<string, unknown> = {}) => ({
   ai_staff_mark: null,
   telegram_message_id: 5000 + n,
   created_at: IN_WEEK,
+  ai_marked_at: extra.ai_customer_mark || extra.ai_staff_mark ? (extra.created_at ?? IN_WEEK) : null,
   ...extra,
 });
 
@@ -94,5 +95,35 @@ describe("the weekly AI sample", () => {
   it("posts nothing on a Monday after a week with no AI replies and no Handoffs", async () => {
     expect(await run({ support_chat_messages: [], support_chats: [] })).toEqual({ posted: false, why: "no_ai_activity" });
     expect(h.sendGroupMessage).not.toHaveBeenCalled();
+  });
+
+  for (const [kind, mark, why, line] of [
+    ["customer's Not helpful", { ai_customer_mark: "unhelpful" }, "marked unhelpful", "1 marked unhelpful by the customer"],
+    ["Staff's /wrong", { ai_staff_mark: "wrong" }, "marked wrong", "1 marked wrong by the team"],
+  ] as const) {
+    it(`lists a reply from an earlier week whose ${kind} landed this week, and counts the mark this week`, async () => {
+      const MONDAY_7_DEC = new Date("2026-12-07T02:00:00Z");
+      const late = reply({ ai_expert: "orders", created_at: "2026-11-27T04:00:00.000Z", ai_marked_at: "2026-12-01T04:00:00.000Z", ...mark });
+      const inWeek = reply({ created_at: "2026-12-03T04:00:00.000Z" });
+      const db = { support_chat_messages: [late, inWeek], support_chats: [] };
+
+      expect(await run(db, MONDAY_7_DEC)).toEqual({ posted: true, references: 2 });
+      const text = h.sendGroupMessage.mock.calls[0][0] as string;
+      const refs = text.split("\n").filter((l) => /^\d+\. #/.test(l));
+      expect(refs[0]).toBe(`1. #000001 · Orders and delivery · ${why} · ${telegramPostLink(late.telegram_message_id)}`);
+      expect(refs[1]).toContain(" · random · ");
+      expect(text).toContain("1 AI reply · 0 Handoffs");
+      expect(text).toContain(`Orders and delivery: 0 replies, ${line}`);
+      expect(text).not.toMatch(/Reply text/);
+    });
+  }
+
+  it("says how many were marked when more than ten were, and that ten are listed", async () => {
+    const wrong = Array.from({ length: 13 }, () => reply({ ai_staff_mark: "wrong", ai_marked_at: IN_WEEK }));
+    const unhelpful = Array.from({ length: 2 }, () => reply({ ai_customer_mark: "unhelpful", ai_marked_at: IN_WEEK }));
+    await run({ support_chat_messages: [...wrong, ...unhelpful, reply()], support_chats: [] });
+    const text = h.sendGroupMessage.mock.calls[0][0] as string;
+    expect(text).toContain("To read: 15 marked last week (13 wrong, 2 unhelpful), the first 10 listed, wrong first:");
+    expect(text.split("\n").filter((l) => /^\d+\. #/.test(l))).toHaveLength(10);
   });
 });

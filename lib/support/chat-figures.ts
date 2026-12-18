@@ -26,7 +26,11 @@ export function discardRule(detail: string | null): CheckerRuleId | null {
   return detail && RULE_IDS.includes(detail) ? (detail as CheckerRuleId) : null;
 }
 
-export function summariseExpertFigures(replies: readonly FigureReplyRow[], handoffs: readonly FigureHandoffRow[]): ChatExpertFigures[] {
+export function summariseExpertFigures(
+  replies: readonly FigureReplyRow[],
+  handoffs: readonly FigureHandoffRow[],
+  marked: readonly FigureReplyRow[] = replies,
+): ChatExpertFigures[] {
   const byName = new Map<string, ChatExpertFigures>();
   const of = (name: string) => {
     let f = byName.get(name);
@@ -35,8 +39,11 @@ export function summariseExpertFigures(replies: readonly FigureReplyRow[], hando
   };
   for (const r of replies) {
     if (!r.ai_expert) continue;
+    of(r.ai_expert).replies += 1;
+  }
+  for (const r of marked) {
+    if (!r.ai_expert) continue;
     const f = of(r.ai_expert);
-    f.replies += 1;
     if (r.ai_customer_mark === "unhelpful") f.unhelpful += 1;
     if (r.ai_staff_mark === "wrong") f.wrong += 1;
   }
