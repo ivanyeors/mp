@@ -19,7 +19,7 @@ export const CHECKER_RULES = [
       "On a turn where the chat could look up the customer's orders but did not, never says the customer has no orders or that an order can't be found or doesn't exist: the chat may not see every order. A hit sends the Fixed reply for an order the chat cannot see and hands the chat to the team.",
   },
   { id: "format", description: "No headings, tables, code, images or HTML: only paragraphs, lists, bold and links." },
-  { id: "length", description: "Between 1 and 900 characters, not counting link targets." },
+  { id: "length", description: "Between 1 and 900 characters, not counting link targets; a merged two-part reply between 1 and 1,500." },
   {
     id: "price",
     description:
@@ -28,11 +28,18 @@ export const CHECKER_RULES = [
   {
     id: "link",
     description:
-      "Every link is named, [words](target), and goes to exactly a page the Chat knowledge links to, or is worded Track your parcel and goes to exactly a tracking link from this turn's order lookup. No reference-style link, no bare web address, and a domain or email address other than mpillow.com only as the Chat knowledge writes it.",
+      "Every link is named, [words](target), and goes to exactly a page the Chat knowledge links to, or is worded Track your parcel and goes to exactly a tracking link from this turn's order lookup or an earlier AI reply in this chat. No reference-style link, no bare web address, and a domain or email address other than mpillow.com only as the Chat knowledge writes it.",
+  },
+  {
+    id: "no_new_facts",
+    description:
+      "A merged two-part reply only: every word in it, numbers as written, is a word of one of the two checked answers or one of a few joining words (and, also, the, to…); every link, words and target together, is one of theirs; and it has as many negations (no, not, never, only…) and as many \"working\" or \"business\" as the two answers together. A hit sends the two answers as they are.",
   },
 ] as const;
 
 export type CheckerRuleId = (typeof CHECKER_RULES)[number]["id"];
+
+export const isCheckerRule = (id: string): id is CheckerRuleId => CHECKER_RULES.some((r) => r.id === id);
 
 export type CheckResult = { ok: true } | { ok: false; rule: CheckerRuleId };
 
@@ -44,6 +51,8 @@ export type CheckInput = {
   noOrdersRule?: boolean;
   toolCalls?: readonly string[];
   offeredTools?: readonly string[];
+  maxChars?: number;
+  answers?: readonly string[];
 };
 
 export function stoppedCleanly(input: Pick<CheckInput, "stopReason" | "toolCalls" | "offeredTools">): boolean {
@@ -54,6 +63,7 @@ export function stoppedCleanly(input: Pick<CheckInput, "stopReason" | "toolCalls
 }
 
 export const AI_REPLY_MAX_CHARS = 900;
+export const COMPOSED_REPLY_MAX_CHARS = 1500;
 
 const NOT = String.raw`(?:n't|n’t|\s+not)`;
 const ORDER_NOUNS = "details?|status|confirmations?|numbers?|limits?|minimums?|tracking|links?|emails?|history|pages?|forms?|updates?|summary|receipts?|dates?";
@@ -176,6 +186,68 @@ function breaksLinks(tree: MdNode, blocks: string[], input: CheckInput): boolean
   return walk(tree) || blocks.some((b) => loose(b) || loose(b.replace(/[*_~]/g, "")));
 }
 
+export const JOINING_WORDS: readonly string[] = [
+  "and", "also", "firstly", "secondly", "then", "as", "for", "on", "your", "the", "a", "an",
+  "to", "of", "here", "is", "are", "it", "that", "question", "questions", "order", "regarding", "finally", "lastly",
+];
+
+export const NEGATIONS: readonly string[] = [
+  "no", "not", "never", "cannot", "can't", "won't", "don't", "doesn't", "isn't", "aren't", "without", "unless", "except", "only",
+  "none", "neither", "nor", "nothing", "nobody", "nowhere", "non",
+];
+
+export const DAY_QUALIFIERS: readonly string[] = ["working", "business"];
+
+const EDGE = "\\s.,;:!?'\"()[\\]{}<>*_~`#\u2018\u2019\u201c\u201d";
+const LEADING = new RegExp(`^[${EDGE}]+`);
+const TRAILING = new RegExp(`[${EDGE}]+$`);
+const SIGN_BEFORE_NUMBER = /[<>~\u2264\u2265+-]+$/;
+
+type Token = { whole: string; parts: string[] };
+
+function tokenOf(word: string): Token {
+  const trimmed = word.replace(TRAILING, "");
+  const lead = LEADING.exec(trimmed)?.[0] ?? "";
+  const rest = trimmed.slice(lead.length);
+  const sign = /^\d/.test(rest) ? (SIGN_BEFORE_NUMBER.exec(lead)?.[0] ?? "") : "";
+  const whole = `${sign}${rest}`.toLowerCase();
+  const parts = whole.split(/[-/\u2013\u2014]+/).map((p) => p.replace(LEADING, "").replace(TRAILING, "")).filter(Boolean);
+  return { whole, parts: parts.length > 1 ? parts : [] };
+}
+
+function tokensOf(markdown: string): Token[] {
+  const visible = blockTexts(markdown).join("\n").replace(/\u2019/g, "'");
+  return visible.split(/\s+/).map(tokenOf).filter((t) => t.whole);
+}
+
+const isNegation = (word: string) => NEGATIONS.includes(word) || word.endsWith("n't");
+const isQualifier = (word: string) => DAY_QUALIFIERS.includes(word);
+const countIn = (tokens: Token[], is: (word: string) => boolean) =>
+  tokens.reduce((n, t) => n + (is(t.whole) ? 1 : t.parts.filter(is).length), 0);
+
+function linksIn(n: MdNode): string[] {
+  const own = n.type === "link" && n.url ? [`${textOf(n).replace(/\s+/g, " ").trim().toLowerCase()} -> ${n.url.trim().toLowerCase()}`] : [];
+  return [...own, ...(n.children ?? []).flatMap(linksIn)];
+}
+
+const linksOf = (markdown: string) => linksIn(fromMarkdown(markdown) as MdNode);
+
+export function newFacts(text: string, answers: readonly string[]): string[] {
+  const answerTokens = answers.map(tokensOf);
+  const known = new Set([...JOINING_WORDS, ...answerTokens.flat().map((t) => t.whole)]);
+  const allowed = (t: Token) => known.has(t.whole) || (!/\d/.test(t.whole) && t.parts.length > 0 && t.parts.every((p) => known.has(p)));
+  const tokens = tokensOf(text);
+  const knownLinks = new Set(answers.flatMap(linksOf));
+  const kept = (is: (word: string) => boolean, name: string) =>
+    countIn(tokens, is) === answerTokens.reduce((n, a) => n + countIn(a, is), 0) ? [] : [name];
+  return [
+    ...tokens.filter((t) => !allowed(t)).map((t) => t.whole),
+    ...linksOf(text).filter((l) => !knownLinks.has(l)).map((l) => `link:${l}`),
+    ...kept(isNegation, "negation"),
+    ...kept(isQualifier, "qualifier"),
+  ];
+}
+
 export function checkAiReply(text: string, input: CheckInput): CheckResult {
   if (!stoppedCleanly(input)) return { ok: false, rule: "stop" };
   if (findClaims(text).length > 0 || namesMedicalCondition(text)) return { ok: false, rule: "claims" };
@@ -183,9 +255,10 @@ export function checkAiReply(text: string, input: CheckInput): CheckResult {
   const tree = fromMarkdown(text) as MdNode;
   if (breaksFormat(text, tree)) return { ok: false, rule: "format" };
   const visible = text.replace(NAMED_LINK, "$1").trim();
-  if (visible.length < 1 || visible.length > AI_REPLY_MAX_CHARS) return { ok: false, rule: "length" };
+  if (visible.length < 1 || visible.length > (input.maxChars ?? AI_REPLY_MAX_CHARS)) return { ok: false, rule: "length" };
   const blocks = blockTexts(text);
   if (breaksPrice(blocks, input)) return { ok: false, rule: "price" };
   if (breaksLinks(tree, blocks, input)) return { ok: false, rule: "link" };
+  if (input.answers && newFacts(text, input.answers).length > 0) return { ok: false, rule: "no_new_facts" };
   return { ok: true };
 }

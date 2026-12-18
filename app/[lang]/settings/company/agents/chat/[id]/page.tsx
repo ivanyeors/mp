@@ -15,6 +15,7 @@ function label(id: string, harness: ReturnType<typeof readChatHarness>): string 
   if (id === "router") return "Router";
   if (id === "flags") return "Flags and Fixed replies";
   if (id === "shared") return "Rules every Expert follows";
+  if (id === "composer") return "Composer";
   return (harness.ok && harness.experts.find((e) => e.id === id)?.name) || id;
 }
 

@@ -4,7 +4,7 @@ import { ArrowLeft, CircleAlert } from "lucide-react";
 import { Markdown } from "@/components/ui/markdown";
 import type { Locale } from "@/lib/i18n/locales";
 import { withLocale } from "@/lib/i18n/routing";
-import { canSee, chatAgentFile, discardsByRule, figuresFor, flagFigureName, routerFlagsRaised, totalOf, type MonthFigures } from "@/lib/support/chat-agents";
+import { canSee, chatAgentFile, discardsByRule, figuresFor, flagFigureName, routerFlagsRaised, totalOf, twoPartFigures, type MonthFigures } from "@/lib/support/chat-agents";
 import { CHECKER_RULES, type CheckerRuleId } from "@/lib/support/chat-checker";
 import type { ChatHarness } from "@/lib/support/chat-experts";
 import { FLAG_PRIORITY, type FlagId } from "@/lib/support/chat-fixed-replies";
@@ -27,6 +27,11 @@ const flagName = (id: FlagId) => `${id[0].toUpperCase()}${id.slice(1).replaceAll
 function columnsFor(id: string): Column[] {
   const of = (m: MonthFigures, name: string) => (m.figures ? figuresFor(m.figures, name) : null);
   if (id === "flags") return FLAG_PRIORITY.map((flag) => ({ label: flagName(flag), value: (m) => of(m, flagFigureName(flag))?.replies ?? 0 }));
+  if (id === "composer")
+    return [
+      { label: "Two-part replies", value: (m) => (m.figures ? twoPartFigures(m.figures).replies : 0) },
+      { label: "Sent as the two answers", value: (m) => (m.figures ? twoPartFigures(m.figures).fellBack : 0) },
+    ];
   if (id === "router")
     return [
       { label: "Clarify line sent", value: (m) => of(m, flagFigureName("clarify"))?.replies ?? 0 },
@@ -107,13 +112,37 @@ function ExpertBreakdowns({ id, current }: { id: string; current: MonthFigures }
   );
 }
 
+function MarkedReplies({ id, current }: { id: string; current: MonthFigures }) {
+  const f = current.figures ? figuresFor(current.figures, id) : null;
+  return (
+    <section className={cn(PANEL, "p-4")}>
+      <h2 className={cn(LABEL, "mb-2")}>Marked replies, {fmtMonth(current.month)}</h2>
+      {f ? (
+        <ul className="space-y-1 text-sm">
+          <li className="flex justify-between gap-3">
+            <span>Marked unhelpful by the customer</span>
+            <span className="tabular-nums">{n(f.unhelpful)}</span>
+          </li>
+          <li className="flex justify-between gap-3">
+            <span>Marked wrong by the team</span>
+            <span className="tabular-nums">{n(f.wrong)}</span>
+          </li>
+        </ul>
+      ) : (
+        <p className="text-xs text-muted-foreground">This month&apos;s figures could not be read.</p>
+      )}
+      <p className="mt-2 text-xs text-muted-foreground">The replies themselves are in Monday&apos;s sample in the team&apos;s Telegram group.</p>
+    </section>
+  );
+}
+
 function Header({ harness, id }: { harness: Harness; id: string }) {
   const expert = harness.experts.find((e) => e.id === id);
   if (id === "router")
     return (
       <>
         <h1 className="text-2xl font-semibold tracking-tight md:text-3xl">Router</h1>
-        <p className="max-w-3xl text-sm text-muted-foreground">Reads the last {ROUTER_MAX_MESSAGES} messages of the chat, never a customer record, and sends the question to one Expert, raises a Flag, or asks the customer to say more. Model: {harness.router.model}.</p>
+        <p className="max-w-3xl text-sm text-muted-foreground">Reads the last {ROUTER_MAX_MESSAGES} messages of the chat, never a customer record, and sends each question to an Expert, two at most, raises a Flag, or asks the customer to say more. Model: {harness.router.model}.</p>
       </>
     );
   if (id === "flags")
@@ -122,6 +151,15 @@ function Header({ harness, id }: { harness: Harness; id: string }) {
         <h1 className="text-2xl font-semibold tracking-tight md:text-3xl">Flags and Fixed replies</h1>
         <p className="max-w-3xl text-sm text-muted-foreground">
           Each Flag sends its reply word for word and hands the chat to the team. No model writes it. The Router raises a Flag; an Expert can also send the privacy or language reply when it hands off, and the Checker sends the health reply when an answer makes a medical claim.
+        </p>
+      </>
+    );
+  if (id === "composer")
+    return (
+      <>
+        <h1 className="text-2xl font-semibold tracking-tight md:text-3xl">Composer</h1>
+        <p className="max-w-3xl text-sm text-muted-foreground">
+          Merges the two checked answers to a two-part message into one reply, in the order asked. It sees only those two answers and the customer&apos;s message, never a customer record or the knowledge. It may use only the two answers&apos; words and a few joining words, and drop no negation: any other word and the Checker sends the two answers as they are. Model: {harness.composer.model}.
         </p>
       </>
     );
@@ -161,7 +199,7 @@ function Header({ harness, id }: { harness: Harness; id: string }) {
 
 function instructionsOf(harness: Harness, id: string, source: string | null): string {
   if (id === "router") return harness.router.body;
-  if (id === "flags") return source ? matter(source).content.trim() : "";
+  if (id === "flags" || id === "composer") return source ? matter(source).content.trim() : "";
   if (id === "shared") return harness.shared.body;
   return harness.experts.find((e) => e.id === id)?.body ?? "";
 }
@@ -225,7 +263,7 @@ export function ChatAgentDetail({
       </div>
     );
   const current = months[0];
-  const isExpert = id !== "router" && id !== "flags" && id !== "shared";
+  const isExpert = id !== "router" && id !== "flags" && id !== "shared" && id !== "composer";
   return (
     <div className="space-y-6">
       <header className="space-y-2 rounded-3xl border bg-gradient-to-br from-muted/80 via-muted/30 to-background px-5 py-5 md:px-7">
@@ -273,7 +311,9 @@ export function ChatAgentDetail({
                 ? "The change is tested against this Expert's questions before it goes out."
                 : id === "shared"
                   ? "The change is tested against every Expert's questions before it goes out."
-                  : "The change is tested against the chat's guardrail questions before it goes out."
+                  : id === "composer"
+                    ? "The reply format from company/chat/shared.md follows it in the Composer's request. The change is tested against the two-part questions before it goes out."
+                    : "The change is tested against the chat's guardrail questions before it goes out."
             }
           />
         </div>
@@ -281,12 +321,7 @@ export function ChatAgentDetail({
           <aside aria-label="Figures" className="min-w-0 space-y-4">
             <ByMonth id={id} months={months} />
             {isExpert && current ? <ExpertBreakdowns id={id} current={current} /> : null}
-            {isExpert ? (
-              <section className={cn(PANEL, "p-4")}>
-                <h2 className={cn(LABEL, "mb-1")}>Marked replies</h2>
-                <p className="text-xs text-muted-foreground">Customers cannot mark a reply as unhelpful yet. The latest marked replies will show here once they can.</p>
-              </section>
-            ) : null}
+            {isExpert && current ? <MarkedReplies id={id} current={current} /> : null}
           </aside>
         )}
       </div>

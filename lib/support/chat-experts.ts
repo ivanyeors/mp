@@ -32,6 +32,14 @@ const FlagsFile = z.object({ flags: z.array(FlagEntry), lines: z.array(LineEntry
 
 const SharedFile = z.object({ answer_this: text, first_two_only: text, uncovered: text }).strict();
 
+const ComposerFile = z.object({ model: z.string() }).strict();
+
+export const REPLY_FORMAT_LEAD = "Reply format:";
+
+export function replyFormatOf(sharedBody: string): string | null {
+  return sharedBody.split(/\n\s*\n/).find((p) => p.trim().startsWith(REPLY_FORMAT_LEAD))?.trim() ?? null;
+}
+
 const ExpertFile = z
   .object({
     id: z.string().regex(/^[a-z][a-z0-9_]*$/),
@@ -65,6 +73,7 @@ export type ChatHarness =
   | {
       ok: true;
       router: { model: AiModelId; body: string; experts: ChatExpertEntry[] };
+      composer: { model: AiModelId; system: string };
       shared: ChatShared;
       experts: ChatExpert[];
       flags: Record<FlagId, ChatFlag>;
@@ -150,20 +159,30 @@ export function parseChatHarness(dir: string): ChatHarness {
   const routerText = readFile(dir, "router.md", problems);
   const flagsText = readFile(dir, "flags.md", problems);
   const sharedText = readFile(dir, "shared.md", problems);
+  const composerText = readFile(dir, "composer.md", problems);
   const experts = parseExperts(dir, problems);
-  if (routerText === null || flagsText === null || sharedText === null) return { ok: false, problems };
+  if (routerText === null || flagsText === null || sharedText === null || composerText === null) return { ok: false, problems };
 
   const routerMatter = matter(routerText);
   const router = RouterFile.safeParse(routerMatter.data);
   const flagsFile = FlagsFile.safeParse(matter(flagsText).data);
   const sharedMatter = matter(sharedText);
   const sharedFile = SharedFile.safeParse(sharedMatter.data);
-  if (!router.success) problems.push(...zodProblems("router.md", router.error));
   if (!flagsFile.success) problems.push(...zodProblems("flags.md", flagsFile.error));
   if (!sharedFile.success) problems.push(...zodProblems("shared.md", sharedFile.error));
-  if (!router.success || !flagsFile.success || !sharedFile.success) return { ok: false, problems };
+  const composerMatter = matter(composerText);
+  const composerFile = ComposerFile.safeParse(composerMatter.data);
+  if (!router.success) problems.push(...zodProblems("router.md", router.error));
+  if (!composerFile.success) problems.push(...zodProblems("composer.md", composerFile.error));
+  if (!router.success || !flagsFile.success || !sharedFile.success || !composerFile.success) return { ok: false, problems };
   const sharedBody = sharedMatter.content.trim();
   if (!sharedBody) problems.push("company/chat/shared.md has no instructions");
+  const replyFormat = replyFormatOf(sharedBody);
+  if (!replyFormat) problems.push(`company/chat/shared.md has no paragraph starting "${REPLY_FORMAT_LEAD}" for the Composer`);
+  const composerBody = composerMatter.content.trim();
+  if (!composerBody) problems.push("company/chat/composer.md has no instructions");
+  const composerModel = composerFile.data.model;
+  if (!isAiModelId(composerModel)) problems.push(`company/chat/composer.md: model "${composerModel}" is not in AI_MODELS`);
 
   const model = router.data.model;
   if (!isAiModelId(model)) problems.push(`company/chat/router.md: model "${model}" is not in AI_MODELS`);
@@ -181,12 +200,13 @@ export function parseChatHarness(dir: string): ChatHarness {
   for (const f of flagsFile.data.flags) {
     if (!Object.hasOwn(HANDOFF_REASON_LABEL, f.reason)) problems.push(`company/chat/flags.md: Flag "${f.id}" has unknown reason "${f.reason}"`);
   }
-  if (problems.length > 0 || !isAiModelId(model)) return { ok: false, problems };
+  if (problems.length > 0 || !isAiModelId(model) || !isAiModelId(composerModel) || !replyFormat) return { ok: false, problems };
 
   const unapproved = [...flagsFile.data.flags, ...flagsFile.data.lines].filter((e) => !e.approved).map((e) => e.id);
   return {
     ok: true,
     router: { model, body, experts: router.data.experts },
+    composer: { model: composerModel, system: `${composerBody}\n\n${replyFormat}` },
     shared: {
       body: sharedBody,
       answerThis: sharedFile.data.answer_this,

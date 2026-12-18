@@ -85,7 +85,7 @@ export function renderWeeklySample(input: {
         : "Nothing to read: no model-written replies last week.",
     ...input.references.map(
       ({ row, why }, i) =>
-        `${i + 1}. #${chatRef(row.chat_id)} · ${row.ai_expert ? figureName(row.ai_expert, input.harness) : "AI"} · ${why} · ${
+        `${i + 1}. #${chatRef(row.chat_id)} · ${row.ai_expert ? row.ai_expert.split("+").map((id) => figureName(id, input.harness)).join(" + ") : "AI"} · ${why} · ${
           row.telegram_message_id ? telegramPostLink(row.telegram_message_id) : "not posted to Telegram"
         }`,
     ),

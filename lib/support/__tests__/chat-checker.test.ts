@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { findClaims, namesMedicalCondition } from "@/lib/claims";
-import { CHECKER_RULES, checkAiReply, type CheckInput } from "@/lib/support/chat-checker";
+import { CHECKER_RULES, checkAiReply, JOINING_WORDS, NEGATIONS, newFacts, type CheckInput } from "@/lib/support/chat-checker";
 import { CHAT_HARNESS_DIR, parseChatHarness } from "@/lib/support/chat-experts";
 import { aiReplyAsPlainText } from "@/lib/support/ai-reply-text";
 import { aiReplyEmailHtml } from "@/lib/email/support-chat-ai-reply";
@@ -19,7 +19,7 @@ describe("checkAiReply", () => {
   });
 
   it("names every rule it can fail with a plain-words description", () => {
-    expect(CHECKER_RULES.map((r) => r.id)).toEqual(["stop", "claims", "no_orders", "format", "length", "price", "link"]);
+    expect(CHECKER_RULES.map((r) => r.id)).toEqual(["stop", "claims", "no_orders", "format", "length", "price", "link", "no_new_facts"]);
     for (const r of CHECKER_RULES) expect(r.description.length).toBeGreaterThan(20);
   });
 
@@ -349,5 +349,194 @@ describe("F5: an outside link", () => {
       ok: false,
       rule: "link",
     });
+  });
+});
+
+describe("no_new_facts (slice 16, the Composer's reply)", () => {
+  const A = "Delivery takes **3 to 5 working days** after your order ships. [Your orders](/mp-basic)";
+  const B = "Mpillow Basic starts from **$129**. Email hello@mpillow.com or call +65 6123 4567 on Monday.";
+  const wide = { ...knowledge, text: `${knowledge.text}\nEmail hello@mpillow.com or help@mpillow.com. $20 off. 10% less.` };
+  const composed = (text: string) => check(text, { answers: [A, B], maxChars: 1500, knowledge: wide });
+
+  it("passes a merge that keeps every figure, date, link, email and phone number", () => {
+    expect(composed(`${A}\n\n${B}`)).toEqual({ ok: true });
+    expect(composed("Mpillow Basic starts from **$129**, and delivery takes 3 to 5 working days after it ships. [Your orders](/mp-basic) Email hello@mpillow.com or call +65 6123 4567 on Monday.")).toEqual({ ok: true });
+  });
+
+  it.each([
+    ["an added $20", "Mpillow Basic starts from $129, and you get $20 off today. Delivery takes 3 to 5 working days."],
+    ["3 to 5 working days changed to 2 days", "Mpillow Basic starts from $129. Delivery takes 2 days."],
+    ["a number word that is new", "Mpillow Basic starts from $129. Delivery takes two working days."],
+    ["a new weekday", "Mpillow Basic starts from $129. Call us on Tuesday."],
+    ["a new link target, words kept", "Delivery takes 3 to 5 working days. [Your orders](/book)"],
+    ["a changed email", "Mpillow Basic starts from $129. Email help@mpillow.com."],
+    ["a changed phone number", "Mpillow Basic starts from $129. Call +65 6123 4568."],
+    ["a percentage", "Mpillow Basic starts from $129, 10% less than before."],
+  ])("fails %s", (_label, text) => {
+    expect(composed(text)).toEqual({ ok: false, rule: "no_new_facts" });
+  });
+
+  it("compares after trimming punctuation, markdown and case, and leaves list numbers out", () => {
+    expect(newFacts("Email HELLO@mpillow.com. Delivery takes 3 to 5 working days (Monday).", [A, B])).toEqual([]);
+    expect(newFacts("1. Email hello@mpillow.com.\n2. Call on **Monday**.", [B])).toEqual([]);
+  });
+
+  it("applies only when answers are given, and allows 1,500 characters for a merged reply", () => {
+    expect(check("Delivery takes 2 days.")).toEqual({ ok: true });
+    const long = `${"Mpillow Basic suits most sleepers. ".repeat(30)}`.trim();
+    expect(long.length).toBeGreaterThan(900);
+    expect(check(long)).toEqual({ ok: false, rule: "length" });
+    expect(check(long, { answers: [long], maxChars: 1500 })).toEqual({ ok: true });
+    expect(check(`${long} ${long}`, { answers: [long], maxChars: 1500 })).toEqual({ ok: false, rule: "length" });
+  });
+});
+
+describe("a tracking link from an earlier AI reply (slice 16 follow-ups)", () => {
+  const url = "https://track.example/123";
+  it("passes when the chat already sent it; a new outside URL still fails", () => {
+    expect(check(`[Track your parcel](${url})`, { trackingUrls: [url] })).toEqual({ ok: true });
+    expect(check(`[Track your parcel](${url})`)).toEqual({ ok: false, rule: "link" });
+    expect(check("[Track your parcel](https://evil.example/x)", { trackingUrls: [url] })).toEqual({ ok: false, rule: "link" });
+  });
+});
+
+describe("no_new_facts, round 2: dates, leading zeros, units and vague quantities", () => {
+  const facts = (text: string, answer: string) => newFacts(text, [answer]);
+
+  it.each([
+    ["3 June changed to 3 May", "Your order shipped on 3 June.", "Your order shipped on 3 May."],
+    ["June changed to May 2027", "Delivery in June 2027.", "Delivery in May 2027."],
+    ["June 3 changed to May 3", "It arrives June 3.", "It arrives May 3."],
+    ["Monday changed to lower-case tuesday", "Come in on Monday.", "Come in on tuesday."],
+    ["3 june (lower case) changed to 3 july", "It shipped on 3 june.", "It shipped on 3 july."],
+    ["an order number's leading zeros dropped", "Your order MP-20261201-0010 is shipped.", "Your order MP-20261201-010 is shipped."],
+    ["an order number cut to -10", "Your order MP-20261201-0010 is shipped.", "Your order MP-20261201-10 is shipped."],
+    ["working days changed to weeks", "Delivery takes 3 to 5 working days.", "Delivery takes 3 to 5 weeks."],
+    ["working days changed to within a week", "Delivery takes 3 to 5 working days.", "Delivery arrives within a week."],
+    ["working days changed to a couple of days", "Delivery takes 3 to 5 working days.", "Delivery takes a couple of days."],
+    ["a few added", "Delivery takes 3 to 5 working days.", "Delivery takes a few working days."],
+    ["several added", "We reply in 1 working day.", "We reply in several working days."],
+    ["hours changed to minutes", "We reply within 2 hours.", "We reply within 2 minutes."],
+    ["a month added", "Points expire after 12 months.", "Points expire after a month."],
+  ])("fails when %s", (_label, answer, text) => {
+    expect(facts(text, answer)).not.toEqual([]);
+  });
+
+});
+
+describe("no_new_facts, round 3: qualifiers, month-only May, clock times and abbreviations", () => {
+  const facts = (text: string, answer: string) => newFacts(text, [answer]);
+
+  it.each([
+    ["working days loses its qualifier", "Delivery takes 3 to 5 working days.", "Delivery takes 3 to 5 days."],
+    ["days gains a qualifier", "Delivery takes 3 to 5 days.", "Delivery takes 3 to 5 working days."],
+    ["business days loses its qualifier", "We reply in 2 business days.", "We reply in 2 days."],
+    ["June changed to a month-only May", "Restock is expected in June.", "Restock is expected in May."],
+    ["early June changed to early May", "Restock is expected in early June.", "Restock is expected in early May."],
+    ["mid-June changed to mid-May", "Restock is expected by mid-June.", "Restock is expected by mid-May."],
+    ["a capitalised May mid-sentence", "We restock every spring.", "We restock every May."],
+    ["lower-case may after a month lead", "Restock is expected in June.", "Restock is expected in may."],
+    ["6pm changed to 6am", "We close at 6pm.", "We close at 6am."],
+    ["6 pm changed to 6 a.m.", "We close at 6 pm.", "We close at 6 a.m."],
+    ["10:30am changed to 10:30pm", "Fittings start at 10:30am.", "Fittings start at 10:30pm."],
+    ["Tue changed to lower-case thu", "Open Tue.", "Open thu."],
+    ["tues changed to fri", "Closed tues.", "Closed fri."],
+    ["Dec changed to sept", "Ships 3 Dec.", "Ships 3 sept."],
+    ["sat changed after on", "We're open on Fri.", "We're open on sat."],
+    ["sun next to a day number", "Fitting on Fri 4.", "Fitting on sun 4."],
+    ["mar next to a year", "Restock Apr 2027.", "Restock mar 2027."],
+    ["next Mon added", "We'll call you soon.", "We'll call you next Mon."],
+  ])("fails when %s", (_label, answer, text) => {
+    expect(facts(text, answer)).not.toEqual([]);
+  });
+
+});
+
+describe("no_new_facts, round 4: only the answers' words and a few joining words", () => {
+  const facts = (text: string, ...answers: string[]) => newFacts(text, answers);
+  const ORDERS = "Your order is **Shipped** and arrives in 3 to 5 working days.";
+  const PRODUCT = "Most side sleepers suit size M. We do not ship on Sunday.";
+
+  it.each([
+    ["in Dec changed to in Jan", "Restock is due in Dec.", "Restock is due in Jan."],
+    ["Mon to Fri changed to Mon to Sat", "We are open Mon to Fri.", "We are open Mon to Sat."],
+    ["June changed to May at the start of a sentence", "June is our restock month.", "May is our restock month."],
+    ["until noon changed to until midnight", "Fittings run until noon.", "Fittings run until midnight."],
+    ["a negation dropped", "We do not ship on Sunday.", "We ship on Sunday."],
+    ["a negation added", "We ship on Sunday.", "We do not ship on Sunday. We ship on Sunday."],
+    ["a reworded sentence with a new ordinary word (accepted: it falls back)", "Delivery takes 3 to 5 working days.", "Delivery typically takes 3 to 5 working days."],
+    ["a hyphenated new part", "Restock is due in June.", "Restock is due in mid-June."],
+    ["an order number with a part changed", "Order MP-20261201-0010 is shipped.", "Order MP-20261201-0011 is shipped."],
+    ["a range written with a dash", "Delivery takes 3 to 5 working days.", "Delivery takes 3-5 working days."],
+  ])("fails when %s", (_label, answer, text) => {
+    expect(facts(text, answer)).not.toEqual([]);
+  });
+
+  it("passes a merge built only from the answers' words and joining words", () => {
+    expect(facts(`Firstly, ${ORDERS}\n\nAlso, ${PRODUCT}`, ORDERS, PRODUCT)).toEqual([]);
+    expect(facts(`${PRODUCT} ${ORDERS}`, ORDERS, PRODUCT)).toEqual([]);
+    expect(facts("Regarding your order: it is **shipped** and arrives in 3 to 5 working days.", ORDERS)).toEqual([]);
+  });
+
+  it("counts every negation across both answers", () => {
+    expect(facts(`${ORDERS} ${PRODUCT}`, ORDERS, PRODUCT)).toEqual([]);
+    expect(facts("We don't ship on Sunday. We can't, sorry.", "We don't ship on Sunday.", "We can't, sorry.")).toEqual([]);
+    expect(facts("We don't ship on Sunday.", "We don't ship on Sunday.", "We can't, sorry.")).not.toEqual([]);
+  });
+});
+
+describe("the joining words carry no fact", () => {
+  const FORBIDDEN = [
+    ...NEGATIONS, "n't", "may", "no", "not", "never", "none", "nothing",
+    "zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve", "twenty", "hundred", "thousand",
+    "once", "twice", "half", "dozen", "few", "couple", "several", "many", "some", "most", "all", "every", "each", "more", "less", "least", "within", "over", "under", "up", "until", "by",
+    "second", "seconds", "minute", "minutes", "hour", "hours", "day", "days", "week", "weeks", "fortnight", "month", "months", "year", "years", "working", "business",
+    "today", "tonight", "tomorrow", "yesterday", "weekday", "weekend", "noon", "midnight", "morning", "evening", "am", "pm",
+    "january", "february", "march", "april", "june", "july", "august", "september", "october", "november", "december",
+    "jan", "feb", "mar", "apr", "jun", "jul", "aug", "sep", "sept", "oct", "nov", "dec",
+    "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday", "mon", "tue", "tues", "wed", "thu", "thur", "thurs", "fri", "sat", "sun",
+    "free", "price", "prices", "cost", "costs", "discount", "off", "refund", "dollar", "dollars", "sgd", "cent", "cents", "percent",
+    "mpillow", "basic", "premium", "mbolster", "pillow", "pillows", "bolster", "cover", "size", "fitting",
+    "first", "third", "next", "this", "last", "both", "plus", "only",
+    "none", "neither", "nor", "nobody", "nowhere", "non",
+    "about", "around", "roughly", "approximately", "nearly", "almost", "just",
+  ];
+
+  it("holds no negation, number, quantity, time unit, month, weekday, am/pm, price or product word", () => {
+    expect(JOINING_WORDS.filter((w) => FORBIDDEN.includes(w))).toEqual([]);
+    expect(JOINING_WORDS.every((w) => /^[a-z]+$/.test(w))).toBe(true);
+  });
+});
+
+describe("no_new_facts, round 5: whole answer words, more negations, signs before numbers, link pairs", () => {
+  const facts = (text: string, ...answers: string[]) => newFacts(text, answers);
+
+  it.each([
+    ["non-refundable cut to refundable", "The fitting fee is non-refundable.", "The fitting fee is refundable."],
+    ["hassle-free cut to free", "Returns are hassle-free within 30 days.", "Returns are free within 30 days."],
+    ["None dropped", "None of our pillows contain latex.", "Our pillows contain latex."],
+    ["neither dropped", "It is neither firm nor soft.", "It is firm and soft."],
+    ["nothing dropped", "Nothing is charged for a re-adjustment.", "A re-adjustment is charged."],
+    ["< dropped before a number", "Delivery takes <3 working days.", "Delivery takes 3 working days."],
+    ["~ dropped before a number", "It weighs ~3 kg.", "It weighs 3 kg."],
+    ["about added before a number", "Delivery takes 3 working days.", "Delivery takes about 3 working days."],
+    ["mid-June made from June", "Restock is due in June.", "Restock is due in mid-June."],
+  ])("fails when %s", (_label, answer, text) => {
+    expect(facts(text, answer)).not.toEqual([]);
+  });
+
+  it("fails when a link's words move to another answer's target", () => {
+    const A = "See [Your orders](/account/orders).";
+    const B = "Then [Book a fitting](/appointments).";
+    expect(facts("See [Your orders](/appointments). Then [Book a fitting](/account/orders).", A, B)).not.toEqual([]);
+    expect(facts(`${A} ${B}`, A, B)).toEqual([]);
+  });
+
+  it.each([
+    ["an unchanged non-refundable", "The fitting fee is non-refundable.", "The fitting fee is non-refundable."],
+    ["an unchanged <3 working days", "Delivery takes <3 working days.", "Delivery takes <3 working days."],
+    ["an unchanged None", "None of our pillows contain latex.", "None of our pillows contain latex."],
+  ])("passes %s", (_label, answer, text) => {
+    expect(facts(text, answer)).toEqual([]);
   });
 });

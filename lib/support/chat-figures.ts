@@ -1,8 +1,9 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabaseAdmin } from "@/lib/supabase/server";
-import { HANDOFF_REASONS, HEALTH_AND_ORDER_CHECK, type HandoffReason } from "./chat";
+import { discardOf, HANDOFF_REASONS, HEALTH_AND_ORDER_CHECK, openPartOf, withoutDeadline, type HandoffReason } from "./chat";
 import { CHECKER_RULES, type CheckerRuleId } from "./chat-checker";
 import type { ChatHarness } from "./chat-experts";
+import { COMPOSER_FALLBACK_NOTE } from "./chat-composer";
 import { FLAG_PRIORITY } from "./chat-fixed-replies";
 import { HANDOFF_REASON_LABEL } from "./chat-notices";
 
@@ -14,19 +15,33 @@ export type ChatExpertFigures = {
   handoffs: Partial<Record<HandoffReason, number>>;
   discards: Partial<Record<CheckerRuleId, number>>;
   routerFlags: number;
+  fellBack?: number;
 };
 
 export const ROUTER_FLAG_DETAIL = "flag";
+export const TWO_PART_FIGURE = "two_part";
 
-export type FigureReplyRow = { ai_expert: string | null; ai_customer_mark?: string | null; ai_staff_mark?: string | null };
+export type FigureReplyRow = {
+  ai_expert: string | null;
+  ai_note?: string | null;
+  ai_customer_mark?: string | null;
+  ai_staff_mark?: string | null;
+};
 export type FigureHandoffRow = { handoff_expert: string | null; handoff_reason: string | null; handoff_detail: string | null };
 
 const RULE_IDS: readonly string[] = CHECKER_RULES.map((r) => r.id);
 const isReason = (r: string | null): r is HandoffReason => (HANDOFF_REASONS as readonly (string | null)[]).includes(r);
 
-export function discardRule(detail: string | null): CheckerRuleId | null {
+export function discardRule(stored: string | null): CheckerRuleId | null {
+  const why = openPartOf(stored).why;
+  const detail = withoutDeadline(discardOf(why)?.why ?? why);
   if (detail === HEALTH_AND_ORDER_CHECK) return "claims";
   return detail && RULE_IDS.includes(detail) ? (detail as CheckerRuleId) : null;
+}
+
+export function otherPartDiscard(stored: string | null): { expert: string; rule: CheckerRuleId } | null {
+  const named = discardOf(openPartOf(stored).why);
+  return named && RULE_IDS.includes(named.rule) ? { expert: named.expert, rule: named.rule as CheckerRuleId } : null;
 }
 
 export function summariseExpertFigures(
@@ -42,21 +57,32 @@ export function summariseExpertFigures(
   };
   for (const r of replies) {
     if (!r.ai_expert) continue;
-    of(r.ai_expert).replies += 1;
+    const ids = r.ai_expert.split("+");
+    for (const id of ids) of(id).replies += 1;
+    if (ids.length < 2) continue;
+    const two = of(TWO_PART_FIGURE);
+    two.replies += 1;
+    two.fellBack = (two.fellBack ?? 0) + (r.ai_note === COMPOSER_FALLBACK_NOTE ? 1 : 0);
   }
   for (const r of marked) {
     if (!r.ai_expert) continue;
-    const f = of(r.ai_expert);
-    if (r.ai_customer_mark === "unhelpful") f.unhelpful += 1;
-    if (r.ai_staff_mark === "wrong") f.wrong += 1;
+    for (const id of r.ai_expert.split("+")) {
+      const f = of(id);
+      if (r.ai_customer_mark === "unhelpful") f.unhelpful += 1;
+      if (r.ai_staff_mark === "wrong") f.wrong += 1;
+    }
   }
   for (const h of handoffs) {
     if (!h.handoff_expert) continue;
-    const f = of(h.handoff_expert);
-    if (isReason(h.handoff_reason)) f.handoffs[h.handoff_reason] = (f.handoffs[h.handoff_reason] ?? 0) + 1;
-    if (h.handoff_detail === ROUTER_FLAG_DETAIL) f.routerFlags += 1;
-    const rule = discardRule(h.handoff_detail);
-    if (rule) f.discards[rule] = (f.discards[rule] ?? 0) + 1;
+    for (const id of h.handoff_expert.split("+")) {
+      const f = of(id);
+      if (isReason(h.handoff_reason)) f.handoffs[h.handoff_reason] = (f.handoffs[h.handoff_reason] ?? 0) + 1;
+      if (h.handoff_detail === ROUTER_FLAG_DETAIL) f.routerFlags += 1;
+      const rule = discardRule(h.handoff_detail);
+      if (rule) f.discards[rule] = (f.discards[rule] ?? 0) + 1;
+    }
+    const other = otherPartDiscard(h.handoff_detail);
+    if (other) of(other.expert).discards[other.rule] = (of(other.expert).discards[other.rule] ?? 0) + 1;
   }
   return [...byName.values()].sort((a, b) => a.name.localeCompare(b.name));
 }
@@ -103,7 +129,7 @@ export async function chatExpertFiguresBetween(from: string, to: string, admin: 
       (a, b) =>
         admin
           .from("support_chat_messages")
-          .select("ai_expert, ai_customer_mark, ai_staff_mark")
+          .select("ai_expert, ai_note, ai_customer_mark, ai_staff_mark")
           .eq("sender", "ai")
           .gte("created_at", from)
           .lt("created_at", to)
@@ -131,6 +157,7 @@ export async function chatExpertFiguresBetween(from: string, to: string, admin: 
 const FIXED_NAMES: Record<string, string> = {
   "fixed:order_check": "Order the chat cannot see",
   "fixed:clarify": "Clarify line",
+  [TWO_PART_FIGURE]: "Two-part replies",
 };
 
 export function figureName(name: string, harness: ChatHarness): string {
@@ -157,6 +184,9 @@ export function chatExpertFigureLines(figures: readonly ChatExpertFigures[], har
       const discardedTotal = discarded.reduce((n, [, c]) => n + c, 0);
       return [
         `${figureName(f.name, harness)}: ${plural(f.replies, "reply", "replies")}`,
+        ...(f.fellBack !== undefined && f.replies > 0
+          ? [`${f.fellBack} sent as the two answers (${Math.round((100 * f.fellBack) / f.replies)}%)`]
+          : []),
         ...(handedTotal ? [`${handedTotal} handed off (${handed.map(([r, c]) => `${c} ${HANDOFF_REASON_LABEL[r]}`).join(", ")})`] : []),
         ...(discardedTotal ? [`${discardedTotal} discarded by the Checker (${discarded.map(([r, c]) => `${c} ${r}`).join(", ")})`] : []),
         ...(f.unhelpful ? [`${f.unhelpful} marked unhelpful by the customer`] : []),

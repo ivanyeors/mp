@@ -81,6 +81,15 @@ describe("the weekly AI sample", () => {
     expect(text).not.toMatch(/Reply text/);
   });
 
+  it("names both Experts of a marked two-part reply, and counts the mark under each", async () => {
+    const two = reply({ ai_expert: "orders+product", ai_staff_mark: "wrong" });
+    expect(await run({ support_chat_messages: [two], support_chats: [] })).toEqual({ posted: true, references: 1 });
+    const text = h.sendGroupMessage.mock.calls[0][0] as string;
+    expect(text).toContain(`1. #${two.chat_id.slice(0, 6)} · Orders and delivery + Product and sizing · marked wrong · `);
+    expect(text).toContain("Orders and delivery: 1 reply, 1 marked wrong by the team");
+    expect(text).toContain("Product and sizing: 1 reply, 1 marked wrong by the team");
+  });
+
   it("lists every wrong mark, even past ten, before any random reply", () => {
     const rows = [...Array.from({ length: 5 }, () => reply()), ...Array.from({ length: 11 }, () => reply({ ai_staff_mark: "wrong" }))];
     const refs = pickSampleReferences(rows as never, () => 0);

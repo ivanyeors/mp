@@ -104,9 +104,9 @@ describe("decideRoute", () => {
     const parts = (...experts: string[]) => experts.map((expert) => ({ expert, question: "q" }));
     expect(decideRoute({ ...ROUTE_PRODUCT, parts: parts("a", "b", "c") })).toEqual({ kind: "failed", detail: "router_parts" });
     expect(decideRoute({ ...ROUTE_PRODUCT, parts: parts("a", "a") })).toEqual({ kind: "failed", detail: "router_parts" });
-    expect(decideRoute({ ...ROUTE_PRODUCT, parts: parts("a", "b") })).toEqual({ kind: "answer", expert: "a", question: "q", firstTwoOnly: false, secondPart: true });
-    expect(decideRoute({ ...ROUTE_PRODUCT, parts: parts("a", "b"), more: true })).toMatchObject({ firstTwoOnly: false, secondPart: true });
-    expect(decideRoute({ ...ROUTE_PRODUCT, more: true })).toMatchObject({ kind: "answer", firstTwoOnly: true, secondPart: false });
+    expect(decideRoute({ ...ROUTE_PRODUCT, parts: parts("a", "b") })).toEqual({ kind: "answer", parts: parts("a", "b"), more: false, intent: ROUTE_PRODUCT.intent });
+    expect(decideRoute({ ...ROUTE_PRODUCT, parts: parts("a", "b"), more: true })).toMatchObject({ parts: parts("a", "b"), more: true });
+    expect(decideRoute({ ...ROUTE_PRODUCT, more: true })).toMatchObject({ kind: "answer", parts: ROUTE_PRODUCT.parts, more: true });
   });
 
   it("lets a Flag win over bad parts, unclear and a part", () => {

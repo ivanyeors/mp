@@ -16,6 +16,7 @@ import { singaporeMonth, summariseExpertFigures } from "@/lib/support/chat-figur
 import { ROUTER_MAX_MESSAGES } from "@/lib/support/chat-router";
 import { FIXED_REPLIES } from "@/lib/support/chat-fixed-replies";
 import { GATE_RULES } from "@/lib/support/chat-gate";
+import { withLocale } from "@/lib/i18n/routing";
 
 const h = vi.hoisted(() => ({ permissions: new Set<string>(), asked: [] as string[], db: {} as FakeDb }));
 
@@ -42,6 +43,7 @@ vi.mock("next/navigation", () => ({
 
 const { WebsiteChat } = await import("../website-chat");
 const { chatAgentPath } = await import("../format");
+const withLocaleHref = (path: string) => withLocale(path, "en-US");
 const { ChatAgentDetail } = await import("../chat-agent-detail");
 const { default: ChatAgentPage } = await import("../chat/[id]/page");
 const { default: AgentsPage } = await import("../page");
@@ -354,5 +356,90 @@ describe("the orders detail page shows no customer's details", () => {
     expect(thisMonth).toBe(singaporeMonth(now));
     expect(shown).toMatch(/Replies Handoffs Discarded \S+ \d{4} 2 1 0/);
     expect(shown).toMatch(/Handoffs by reason, \S+ \d{4} \S[^]*? 1 Checker discards/);
+  });
+});
+
+describe("the Composer (slice 16)", () => {
+  const harness = () => ok(parseChatHarness(CHAT_HARNESS_DIR));
+  const twoPart = summariseExpertFigures(
+    [
+      { ai_expert: "orders+product", ai_note: null },
+      { ai_expert: "orders+product", ai_note: "composer_fallback" },
+      { ai_expert: "product+returns", ai_note: null },
+      { ai_expert: "fittings+product", ai_note: null },
+      { ai_expert: "product", ai_note: null },
+    ],
+    [],
+  );
+
+  it("has a real card: what it does, that it sees only the two checked answers, the no-new-facts rule, this month's two-part replies and the share sent as the two answers", () => {
+    const html = renderToStaticMarkup(<WebsiteChat harness={harness()} figures={twoPart} settings={{ values: CHAT_AI_DEFAULTS, read: true }} month={month} locale="en-US" />);
+    const page = text(html);
+    const card = page.slice(page.indexOf("4 · Composer"), page.indexOf("5 · Checker"));
+    expect(card).not.toContain("Not built yet");
+    expect(card).toContain("Merges a two-part answer");
+    expect(card).toContain("The Composer sees only those two checked answers and the customer's message");
+    expect(card).toContain("It may use only the two answers' words and a few joining words, and drop no negation: any other word and the Checker sends the two answers as they are.");
+    expect(card).toMatch(/Two-part replies 4 Sent as the two answers 25%/);
+    expect(card).toContain(`Model: ${harness().composer.model}`);
+    expect(html).toContain(`href="${withLocaleHref(chatAgentPath("composer"))}"`);
+  });
+
+  it("shows a dash, not 0%, when there was no two-part reply this month, and says when the figures could not be read", () => {
+    const none = text(renderToStaticMarkup(<WebsiteChat harness={harness()} figures={[]} settings={{ values: CHAT_AI_DEFAULTS, read: true }} month={month} locale="en-US" />));
+    expect(none.slice(none.indexOf("4 · Composer"), none.indexOf("5 · Checker"))).toMatch(/Two-part replies 0 Sent as the two answers –/);
+    const unread = text(renderToStaticMarkup(<WebsiteChat harness={harness()} figures={null} settings={{ values: CHAT_AI_DEFAULTS, read: true }} month={month} locale="en-US" />));
+    expect(unread.slice(unread.indexOf("4 · Composer"), unread.indexOf("5 · Checker"))).toContain("This month's figures could not be read.");
+  });
+
+  it("lists the no_new_facts rule among the Checker's rules", () => {
+    const page = text(renderToStaticMarkup(<WebsiteChat harness={harness()} figures={[]} settings={{ values: CHAT_AI_DEFAULTS, read: true }} month={month} locale="en-US" />));
+    const checker = page.slice(page.indexOf("5 · Checker"));
+    expect(checker).toContain("No new facts.");
+    expect(checker).toContain(CHECKER_RULES.find((r) => r.id === "no_new_facts")!.description);
+  });
+
+  it("has a detail page showing company/chat/composer.md, the same text the Composer is sent, with its figures by month", async () => {
+    const original = "- Add no fact, promise or advice.";
+    const changed = "- Never add a fact, a promise or advice (marker C9Z).";
+    const dir = harnessDir((d) => editFile(d, "composer.md", (t) => t.replace(original, changed)));
+    const edited = ok(parseChatHarness(dir));
+    const source = readFileSync(join(dir, "composer.md"), "utf8");
+    const page = text(renderToStaticMarkup(<ChatAgentDetail harness={edited} id="composer" source={source} months={[{ month, figures: twoPart }]} locale="en-US" />));
+    expect(page).toContain(changed.slice(2));
+    expect(edited.composer.system).toContain(changed);
+    expect(page).not.toContain(original.slice(2));
+    expect(edited.composer.system).not.toContain(original);
+    expect(page).toMatch(/To change this, edit company\/chat\/composer\.md ?\. The reply format from company\/chat\/shared\.md follows it/);
+    expect(page).toContain("It sees only those two answers and the customer's message");
+    expect(page).toMatch(/Two-part replies Sent as the two answers Dec 2026 4 1/);
+    expect(page).not.toContain("Marked replies");
+
+    const real = (await ChatAgentPage({ params: Promise.resolve({ lang: "en-US", id: "composer" }) })) as ReactElement;
+    const shown = text(renderToStaticMarkup(real));
+    expect(shown).toContain("Composer");
+    expect(shown).toContain("Merge the two answers into one reply for the customer");
+  });
+});
+
+describe("marked replies on an Expert's page (slice 15)", () => {
+  it("shows this month's unhelpful and wrong marks from the figures, a two-part reply under both Experts, and no reply text", async () => {
+    const at = new Date().toISOString();
+    const secret = "Zephyrine, the filling must never be washed (marker W8K).";
+    h.db = {
+      support_chats: [],
+      support_chat_messages: [
+        { id: 1, chat_id: "c1", sender: "ai", body: secret, ai_expert: "product", ai_model: "claude-opus-5-5", ai_customer_mark: "unhelpful", ai_staff_mark: null, ai_note: null, created_at: at },
+        { id: 2, chat_id: "c2", sender: "ai", body: secret, ai_expert: "orders+product", ai_model: "claude-opus-5-5", ai_customer_mark: "unhelpful", ai_staff_mark: "wrong", ai_note: null, created_at: at },
+        { id: 3, chat_id: "c3", sender: "ai", body: secret, ai_expert: "orders", ai_model: "claude-opus-5-5", ai_customer_mark: null, ai_staff_mark: null, ai_note: null, created_at: at },
+      ],
+    };
+    const of = async (id: string) => text(renderToStaticMarkup((await ChatAgentPage({ params: Promise.resolve({ lang: "en-US", id }) })) as ReactElement));
+    const product = await of("product");
+    const orders = await of("orders");
+    expect(product).not.toContain("cannot mark");
+    expect(product).toMatch(/Marked replies, \S+ \d{4} Marked unhelpful by the customer 2 Marked wrong by the team 1/);
+    expect(orders).toMatch(/Marked replies, \S+ \d{4} Marked unhelpful by the customer 1 Marked wrong by the team 1/);
+    for (const page of [product, orders]) expect(page).not.toContain("marker W8K");
   });
 });

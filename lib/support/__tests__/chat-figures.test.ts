@@ -106,3 +106,82 @@ describe("chatExpertFigures", () => {
     ]);
   });
 });
+
+describe("two-part replies (slice 16)", () => {
+  const two = (ai_expert: string, ai_note: string | null = null) => ({ ...reply(ai_expert), ai_note });
+
+  it("a marked two-part reply counts as unhelpful or wrong under both of its Experts, not under Two-part replies", async () => {
+    const db: FakeDb = {
+      support_chat_messages: [
+        { ...two("orders+product"), ai_customer_mark: "unhelpful" },
+        { ...two("product+returns"), ai_staff_mark: "wrong" },
+      ],
+      support_chats: [],
+    };
+    const figures = await read(db);
+    expect(figures.map((f) => [f.name, f.unhelpful, f.wrong])).toEqual([
+      ["orders", 1, 0],
+      ["product", 1, 1],
+      ["returns", 0, 1],
+      ["two_part", 0, 0],
+    ]);
+  });
+
+  it("counts a two-part reply once under each Expert and once under Two-part replies, with the share that fell back", async () => {
+    const db: FakeDb = {
+      support_chat_messages: [two("orders+product"), two("orders+product", "composer_fallback"), two("fittings+product"), two("product+returns"), reply("product")],
+      support_chats: [handoff("orders+product", "failed", "job_error"), handoff("product", "failed", "price; open: Which size fits me?")],
+    };
+    const figures = await read(db);
+    expect(figures).toEqual([
+      { name: "fittings", replies: 1, unhelpful: 0, wrong: 0, handoffs: {}, discards: {}, routerFlags: 0 },
+      { name: "orders", replies: 2, unhelpful: 0, wrong: 0, handoffs: { failed: 1 }, discards: {}, routerFlags: 0 },
+      { name: "product", replies: 5, unhelpful: 0, wrong: 0, handoffs: { failed: 2 }, discards: { price: 1 }, routerFlags: 0 },
+      { name: "returns", replies: 1, unhelpful: 0, wrong: 0, handoffs: {}, discards: {}, routerFlags: 0 },
+      { name: "two_part", replies: 4, unhelpful: 0, wrong: 0, handoffs: {}, discards: {}, fellBack: 1, routerFlags: 0 },
+    ]);
+    const harness = parseChatHarness(CHAT_HARNESS_DIR);
+    expect(chatExpertFigureLines(figures, harness)).toContain("Two-part replies: 4 replies, 1 sent as the two answers (25%)");
+    expect(chatExpertFigureLines(figures, harness)).toContain("Product and sizing: 5 replies, 2 handed off (2 the AI failed), 1 discarded by the Checker (1 price)");
+  });
+
+  it("an open part's detail keeps the failing part's Checker rule in front of its question", () => {
+    expect(discardRule("open: Which size fits me?")).toBeNull();
+    expect(discardRule("paused; open: Which size fits me?")).toBeNull();
+    expect(discardRule("price; open: Which size fits me?")).toBe("price");
+    expect(discardRule("link; open: Is it price; open: or not?")).toBe("link");
+    expect(discardRule("needs_team; open: Which size fits me?")).toBeNull();
+  });
+
+  it("a Flag or claims cut short by the deadline: only claims counts as a Checker discard", () => {
+    expect(discardRule("claims+deadline")).toBe("claims");
+    expect(discardRule("claims+order_check+deadline")).toBe("claims");
+    expect(discardRule("expert+deadline")).toBeNull();
+    expect(discardRule("expert+order_check+deadline")).toBeNull();
+  });
+
+  it("an order outcome that wins over a part the Checker failed still counts that discard under the failed part's Expert", async () => {
+    const figures = await read({
+      support_chat_messages: [],
+      support_chats: [
+        handoff("orders", "order_check", "needs_team; discarded: product/price; open: Which size fits me?"),
+        handoff("orders", "order_check", "orders_empty; discarded: returns/link; open: Can I return it?"),
+        handoff("orders", "order_check", "orders_empty; open: Which size fits me?"),
+      ],
+    });
+    expect(figures.map((f) => [f.name, f.handoffs, f.discards])).toEqual([
+      ["orders", { order_check: 3 }, {}],
+      ["product", {}, { price: 1 }],
+      ["returns", {}, { link: 1 }],
+    ]);
+    expect(discardRule("needs_team; discarded: product/price; open: Which size fits me?")).toBeNull();
+  });
+
+  it("a money-status turn that sent both answers without the Composer counts as sent as the two answers", async () => {
+    const figures = await read({
+      support_chat_messages: [two("orders+product", "composer_fallback"), two("orders+product")],
+      support_chats: [handoff("orders", "order_check", "needs_team")],
+    });
+    expect(figures.find((f) => f.name === "two_part")).toEqual({ name: "two_part", replies: 2, unhelpful: 0, wrong: 0, handoffs: {}, discards: {}, routerFlags: 0, fellBack: 1 });
+  });
+});
