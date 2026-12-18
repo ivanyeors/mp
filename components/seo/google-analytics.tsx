@@ -1,4 +1,9 @@
+"use client";
+
 import Script from "next/script";
+import { usePathname } from "next/navigation";
+import { useGaDisabled } from "@/hooks/use-ga-disabled";
+import { isNotForCustomers } from "@/lib/routing/site-pages";
 
 type GoogleAnalyticsProps = {
   gtmId?: string;
@@ -6,6 +11,9 @@ type GoogleAnalyticsProps = {
 };
 
 export function GoogleAnalytics({ gtmId, gaMeasurementId }: GoogleAnalyticsProps) {
+  const staffOnly = isNotForCustomers(usePathname() ?? "/");
+  useGaDisabled(gaMeasurementId, staffOnly);
+  if (staffOnly) return null;
   return (
     <>
       {gtmId ? (

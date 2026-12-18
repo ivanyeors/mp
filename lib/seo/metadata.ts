@@ -44,7 +44,7 @@ export function buildPageMetadata(input: PageMetadataInput): Metadata {
     },
     alternates: {
       canonical: url,
-      ...(translated && input.copyOf === undefined ? { languages: localeAlternates(input.path, locales) } : {}),
+      ...(translated && input.copyOf === undefined && !input.noindex ? { languages: localeAlternates(input.path, locales) } : {}),
     },
   };
 }
