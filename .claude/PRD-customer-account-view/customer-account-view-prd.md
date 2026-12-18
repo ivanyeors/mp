@@ -57,10 +57,13 @@ See [`issues/README.md`](issues/README.md).
    it opens with an empty email box, and on any Result the link gave it, held, assigned or paid,
    the status page, finish link and card pages leave it out, and the Result's phone with it, so the
    account holder's email and phone are never shown to the other person; a Result whose email was
-   its own before the link shows it as before. If they type their own email and save, the Draft
-   goes back to them: it leaves the account and Staff's *Who is this for?* answer is dropped. Only a
-   Draft can be taken back; once held, assigned or paid it stays with the account, and the Continue
-   link no longer opens it (owner, 2026-12-18, "Option A"; the phone, orchestrator, 2026-12-18).
+   its own before the link shows it as before (owner, 2026-12-18, "Option A"; the phone,
+   orchestrator, 2026-12-18). What they can take back is anything not yet card-held or paid for:
+   a Draft, by typing their own email and saving (it leaves the account, Staff's *Who is this
+   for?* answer is dropped, and so is a phone the link filled in), or a hold whose card step never
+   finished, by their own new hold with their own email. Once a card is held or it is paid, it
+   stays with the account, and the Continue link no longer opens it (orchestrator's wording,
+   2026-12-18).
 4. **The holder sees another person's sizing photos:** "yes of course as long as the result is
    linked". See slice 05.
 5. **Moving a whole Customer into another account:** "no need to build this yet". Out of scope.

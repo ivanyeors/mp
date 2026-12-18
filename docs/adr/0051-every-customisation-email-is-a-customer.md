@@ -125,24 +125,30 @@ results email/details, points will go into that account."
   for?* again.
 - **Consequences.** The Result's emails (a **Draft reminder**, *Request payment*) now go to the
   account's email, and the account holder sees the Result once signed in. A guest who had the
-  Result's **Continue link** keeps it: the **Result access token** is not changed. A link that
-  changes a Result's email writes the email it gave as `data.linkedEmail`, in the same guarded
-  update that writes the email, on both builds of a pair. While the Result's email is still that
-  one, a caller who got in by the token alone, neither signed in as the Result's account nor
-  **Staff**, is never sent it, whatever the Result's status: the Continue link opens with an empty
-  email box, and the status page, the finish link and the card hold and top-up checkouts leave it
-  out (`callerSeesResultContact` in `lib/results/access.ts`). Nor is that caller sent the Result's
-  phone, which the link may have filled in from the account: the finish link leaves it out even
-  when it was the person's own before the link, so they retype it. A Result whose email was
-  already its own before the link carries no marker and shows both as before; the marker never
-  leaves the server. Typing their own email and saving (the first question's email, or *Save without
-  purchasing*) takes the Draft back, as (j) says: its `customer_id` is released, and Staff's
-  answer and the marker are dropped. Only a Draft is taken back: a held, assigned or paid Result
-  stays with the account, and its Continue link no longer opens it (owner, 2026-12-18). The guest's
-  own later hold writes the contact email and buyer they give, as any hold does
-  (`app/api/results/hold/submit.ts`), so a guest who finishes it themselves takes it back to
-  their own email; a Result Staff take to payment (*Pay*, *Pay in-store*, accept) keeps the
-  account, since an Order from a Result takes its `customer_id` first
+  Result's **Continue link** keeps it: the **Result access token** is not changed. In the same
+  guarded update that writes the Result, on both builds of a pair, a link that changes its email
+  writes the email it gave as `data.linkedEmail`, and a link that fills in a phone the Result had
+  none of writes it as `data.linkedPhone`; an Mbolster added at a later hold carries the
+  Mpillow's marks while it takes the same email. While the Result's email is still its
+  `linkedEmail`, a caller who got in by the token alone, neither signed in as the Result's account
+  nor **Staff**, is never sent it, whatever the Result's status: the Continue link opens with an
+  empty email box, and the status page and the finish link leave it out
+  (`callerSeesResultContact` in `lib/results/access.ts`). Nor is that caller sent the Result's
+  phone: the finish link leaves it out even when it was the person's own before the link, so they
+  retype it. The card hold and Balance payment checkouts never fill in a `linkedEmail`, whoever
+  opens them, so one Balance payment checkout, keyed by a hash of what it asks Stripe for and
+  returning to a status page address with no language in it, serves every caller and can be paid
+  once. A Result whose email was already its own before the link carries no `linkedEmail` and
+  shows both as before; the marks never leave the server. Typing their own email and saving (the
+  first question's email, or *Save without purchasing*) takes the Draft back, as (j) says: its
+  `customer_id` is released, Staff's answer and both marks are dropped, and a phone still equal to
+  `linkedPhone` is cleared unless the save sends one. What the guest can take back is anything not
+  yet card-held or paid for: a Draft, by such a save, or a hold whose card step never finished, by
+  their own later hold, which writes the contact email and buyer they give, as any hold does
+  (`app/api/results/hold/submit.ts`). Once a card is held or it is paid, it stays with the
+  account, and its Continue link no longer opens it (owner, 2026-12-18; worded by the
+  orchestrator, 2026-12-18). A Result Staff take to payment (*Pay*, *Pay in-store*, accept) keeps
+  the account, since an Order from a Result takes its `customer_id` first
   (`lib/results/result-order.ts`, `lib/staff-orders/from-result.ts`), and **Points** follow the
   Order's Customer.
 
