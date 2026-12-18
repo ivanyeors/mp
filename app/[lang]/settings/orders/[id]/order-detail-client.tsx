@@ -692,7 +692,7 @@ export default function OrderDetailPage({
     ) : null;
     const payLinkWaits = !order.paid_at && PAYABLE_STATUSES.has(order.status);
     const people = initialData?.people ?? null;
-    const unitsOf = (itemId: string) => people?.units.filter((u) => u.orderItemId === itemId) ?? [];
+    const unitsOf = (itemId: string) => people?.units?.filter((u) => u.orderItemId === itemId) ?? [];
 
     return (
         <div className="space-y-4 md:space-y-6">
@@ -803,6 +803,11 @@ export default function OrderDetailPage({
                                     ))}
                                 </TableBody>
                             </Table>
+                            {people && people.units === null ? (
+                                <p role="alert" className="border-t px-4 py-3 text-xs text-destructive">
+                                    Who each pillow or bolster is for couldn&apos;t be loaded. Reload the page to try again.
+                                </p>
+                            ) : null}
                             <div className="border-t px-4 py-3 space-y-1.5 text-sm">
                                 <div className="flex justify-between text-muted-foreground">
                                     <span>Subtotal</span>
@@ -964,7 +969,7 @@ export default function OrderDetailPage({
                                             const nameByItem = new Map(
                                                 resultSnap.build_lines.map((l) => [l.item_id, l.name]),
                                             );
-                                            const lineResult = people?.results.find((r) => r.id === resultSnap.result_id);
+                                            const lineResult = people?.results?.find((r) => r.id === resultSnap.result_id);
 
                                             return (
                                                 <div key={item.id} className="rounded-lg border p-4 space-y-3 max-md:rounded-none max-md:border-0 max-md:p-0">
@@ -1031,6 +1036,11 @@ export default function OrderDetailPage({
                                                         </div>
                                                     ))}
                                                     {lineResult ? <LineResultDetails result={lineResult} /> : null}
+                                                    {people && people.results === null ? (
+                                                        <p role="alert" className="text-xs text-destructive">
+                                                            The measurements and photos couldn&apos;t be loaded. Reload the page to try again.
+                                                        </p>
+                                                    ) : null}
                                                     <div className="flex flex-wrap items-center gap-3 pt-1 border-t text-xs">
                                                         <Link
                                                             href={to(`/settings/results/${resultSnap.result_id}`)}

@@ -37,12 +37,15 @@ export default async function OrderDetailRoute({
         readOrderPoints(supabaseAdmin(), orderBody.row as unknown as OrderPointsRow).catch(() => null),
         loadOrderPeople(
           supabaseAdmin(),
-          { id, customer_id: orderBody.row.customer_id, items: orderBody.row.items as { customization_snapshot?: unknown }[] },
+          {
+            id,
+            customer_id: orderBody.row.customer_id,
+            email: orderBody.row.email,
+            shipping_address: orderBody.row.shipping_address,
+            items: orderBody.row.items as { customization_snapshot?: unknown }[],
+          },
           { canSeePhotos: hasPermission(ctx, "results") },
-        ).catch((e: unknown) => {
-          console.error(`[order-people] ${id} not loaded on the Order page:`, e instanceof Error ? e.message : e);
-          return null;
-        }),
+        ),
       ])
     : [null, null];
 

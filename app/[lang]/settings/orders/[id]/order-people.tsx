@@ -35,6 +35,8 @@ export function UnitsFor({ units }: { units: readonly OrderUnitFor[] }) {
   );
 }
 
+const whose = (label: string, name: string) => (name ? `${label} · ${name}` : label);
+
 export function LineResultDetails({ result }: { result: OrderLineResult }) {
   const [unit, setUnit] = useMeasurementUnit();
   const measured = LENGTHS.some((k) => result.measurements[k]);
@@ -43,7 +45,7 @@ export function LineResultDetails({ result }: { result: OrderLineResult }) {
       {measured ? (
         <div className="space-y-2">
           <div className="flex items-center justify-between gap-3">
-            <div className="text-xs font-medium text-muted-foreground">Measurements</div>
+            <div className="text-xs font-medium text-muted-foreground">{whose("Measurements", result.name)}</div>
             <MeasurementUnitToggle unit={unit} onChange={setUnit} />
           </div>
           <dl className="grid grid-cols-2 gap-2 text-xs sm:grid-cols-4">
@@ -58,16 +60,22 @@ export function LineResultDetails({ result }: { result: OrderLineResult }) {
           </dl>
         </div>
       ) : null}
-      {result.photos !== undefined ? <ResultSizingPhotosCard resultId={result.id} photos={result.photos} thumbnails /> : null}
+      {result.photos !== undefined ? (
+        <ResultSizingPhotosCard resultId={result.id} photos={result.photos} thumbnails title={whose("Customer photos", result.name)} />
+      ) : null}
     </>
   );
 }
 
-export function OtherOrders({ orders, href }: { orders: readonly OtherOrder[]; href: (orderId: string) => string }) {
+export function OtherOrders({ orders, href }: { orders: readonly OtherOrder[] | null; href: (orderId: string) => string }) {
   return (
     <div className="space-y-1.5 border-t pt-3">
       <div className="text-xs font-medium text-muted-foreground">Other orders from this customer</div>
-      {orders.length ? (
+      {orders === null ? (
+        <p role="alert" className="text-xs text-destructive">
+          They couldn&apos;t be loaded. Reload the page to try again.
+        </p>
+      ) : orders.length ? (
         <ul className="space-y-1">
           {orders.map((o) => (
             <li key={o.id}>

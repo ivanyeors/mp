@@ -159,15 +159,12 @@ export async function sleeperTies(
 export async function loadStaffUnits(
   admin: SupabaseClient,
   customerId: string,
-  orderId?: string,
 ): Promise<{ ok: true; units: StaffUnit[] } | { ok: false; error: string }> {
-  let lineQuery = admin
+  const { data, error } = await admin
     .from("customer_purchase_lines")
     .select("order_id, order_item_id, paid_at, product_type, size")
     .eq("customer_id", customerId)
     .in("product_type", ["pillow", "bolster"]);
-  if (orderId) lineQuery = lineQuery.eq("order_id", orderId);
-  const { data, error } = await lineQuery;
   if (error) return { ok: false, error: error.message };
   const lines = (data ?? []) as {
     order_id: string;
