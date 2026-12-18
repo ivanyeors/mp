@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useRef, useState, useSyncExternalStore, type ComponentProps, type ReactNode } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { CheckCircle2, ChevronDown, History, MailCheck, Minus, MoreHorizontal, Phone, Plus, X } from "lucide-react";
+import { CheckCircle2, ChevronDown, History, Info, MailCheck, Minus, MoreHorizontal, Phone, Plus, X } from "lucide-react";
 import { SUPPORT_WHATSAPP_URL } from "@/lib/contact";
 import { authCallbackUrl } from "@/lib/site-url";
 import { authErrorMessage } from "@/lib/auth/error-message";
@@ -19,6 +19,8 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Switch } from "@/components/ui/switch";
 import { opensKeyboard, useScreenBottomPin } from "@/hooks/use-screen-bottom-pin";
+import { AI_LINK_CLASS } from "./ai-reply-body";
+import { AssistantInfo, ASSISTANT_INFO_TITLE, teamReachOf } from "./assistant-info";
 import { Launcher, MESSAGE_MAX } from "./support-chat-launcher";
 import {
   AssistantNote,
@@ -34,6 +36,16 @@ import {
   DATE,
   GradientButton,
   HistoryPanel,
+  JoinBanner,
+  AiTyping,
+  AI_INTRO,
+  AI_SENT_NOTE,
+  HandoffNote,
+  handoffNote,
+  TalkToTeamButton,
+  handoffNoteIndex,
+  TEAM_INTRO,
+  joinBannerIndex,
   MessageBubble,
   NAVY_GLOW,
   NAVY_GRADIENT,
@@ -129,7 +141,7 @@ export default function SupportChatWindow({ state }: { state: SupportChatState }
         <motion.section
           key="window"
           ref={panelRef}
-          aria-label="Your chat with the mpillow team"
+          aria-label="Your chat with mpillow"
           data-typography-scope="app"
           initial={reduceMotion ? false : offscreen}
           animate={{ opacity: 1, x: 0, y: 0 }}
@@ -341,12 +353,29 @@ function Session({
   const creating = !chat.id;
   const open = chat.status === "open";
   const firstCustomer = active.messages.findIndex((m) => m.sender === "customer");
+  const joinAt = joinBannerIndex(active.messages);
+  const handoffAt = handoffNoteIndex(active.messages, chat);
+  const aiChat = chat.handler === "ai" || chat.handedOffAt !== null;
 
-  const tail = `${active.messages.length}:${active.awaitingCode}:${chat.id}:${chat.status}`;
+  const tail = `${active.messages.length}:${active.awaitingCode}:${chat.id}:${chat.status}:${chat.handler}:${chat.handoffUnposted}`;
   useEffect(() => {
     const el = threadRef.current;
     if (el) el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
   }, [tail]);
+
+  const [infoOpen, setInfoOpen] = useState(false);
+  const optionsRef = useRef<HTMLButtonElement | null>(null);
+  const [askingTeam, setAskingTeam] = useState(false);
+  const askTeam = async () => {
+    setAskingTeam(true);
+    try {
+      await controller.handOff();
+    } catch (e) {
+      controller.setError(e instanceof Error ? e.message : "We couldn't reach the team just now.");
+    } finally {
+      setAskingTeam(false);
+    }
+  };
 
   const endChat = async () => {
     setEnding(true);
@@ -383,7 +412,7 @@ function Session({
         ) : null}
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <HeaderButton label="Chat options" disabled={creating}>
+            <HeaderButton ref={optionsRef} label="Chat options" disabled={creating}>
               <MoreHorizontal className="size-4" aria-hidden="true" />
             </HeaderButton>
           </DropdownMenuTrigger>
@@ -391,6 +420,11 @@ function Session({
             {signedIn ? (
               <DropdownMenuItem onSelect={onShowHistory}>
                 <History className="size-4" aria-hidden="true" /> Your chats
+              </DropdownMenuItem>
+            ) : null}
+            {aiChat ? (
+              <DropdownMenuItem onSelect={() => setInfoOpen(true)}>
+                <Info className="size-4" aria-hidden="true" /> {ASSISTANT_INFO_TITLE}
               </DropdownMenuItem>
             ) : null}
             <DropdownMenuItem onSelect={() => controller.startNew()}>
@@ -407,6 +441,15 @@ function Session({
           </DropdownMenuContent>
         </DropdownMenu>
         {actions}
+        <AssistantInfo
+          reach={teamReachOf(chat)}
+          open={infoOpen}
+          onOpenChange={setInfoOpen}
+          onCloseAutoFocus={(e) => {
+            e.preventDefault();
+            optionsRef.current?.focus();
+          }}
+        />
       </header>
 
       <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden rounded-t-[22px] bg-[#f3f7ff] text-slate-900 dark:bg-[#030d22] dark:text-white">
@@ -424,7 +467,21 @@ function Session({
             {DATE.format(new Date(chat.createdAt))}
           </p>
           <AssistantNote>
-            Hi there 👋 You&apos;re chatting with the mpillow team. Ask us anything.
+            {aiChat ? (
+              <>
+                {AI_INTRO}{" "}
+                <AssistantInfo reach={teamReachOf(chat)}>
+                  <button
+                    type="button"
+                    className={AI_LINK_CLASS}
+                  >
+                    {ASSISTANT_INFO_TITLE}
+                  </button>
+                </AssistantInfo>
+              </>
+            ) : (
+              TEAM_INTRO
+            )}
           </AssistantNote>
 
           <AnimatePresence initial={false}>
@@ -439,15 +496,16 @@ function Session({
                   transition={{ duration: 0.25, ease: EASE }}
                   className="space-y-4"
                 >
+                  {i === joinAt ? <JoinBanner name={m.staffName} /> : null}
                   <MessageBubble message={m} showMeta={!next || next.sender !== m.sender} onRetry={controller.retry} />
                   {i === firstCustomer && !creating ? (
                     active.delivered || active.messages.length > 1 ? (
                       <AssistantNote>
                         <span className="inline-flex items-center gap-1.5 font-medium">
-                          <CheckCircle2 className="size-4 text-emerald-500" aria-hidden="true" /> Sent to our team
+                          <CheckCircle2 className="size-4 text-emerald-500" aria-hidden="true" /> {aiChat ? "Sent" : "Sent to our team"}
                         </span>
                         <br />
-                        {sentNote(teamOf(me))} {afterNote(active)}
+                        {aiChat ? AI_SENT_NOTE : sentNote(teamOf(me))} {afterNote(active)}
                       </AssistantNote>
                     ) : (
                       <AssistantNote>
@@ -455,10 +513,17 @@ function Session({
                       </AssistantNote>
                     )
                   ) : null}
+                  {i === handoffAt ? (
+                    <HandoffNote
+                      text={handoffNote(teamOf(me), chat)}
+                      whatsappUrl={chat.handoffUnposted ? SUPPORT_WHATSAPP_URL : undefined}
+                    />
+                  ) : null}
                 </motion.div>
               );
             })}
           </AnimatePresence>
+          {open && chat.aiTyping ? <AiTyping /> : null}
 
           {active.awaitingCode ? (
             <motion.div
@@ -485,6 +550,9 @@ function Session({
                 onSend={(text) => controller.send(text)}
               />
               {controller.error ? <p className="mt-2 px-2 text-xs text-rose-600 dark:text-rose-300">{controller.error}</p> : null}
+              {chat.handler === "ai" && !creating && !active.awaitingCode ? (
+                <TalkToTeamButton busy={askingTeam} onClick={() => void askTeam()} />
+              ) : null}
             </>
           ) : (
             <EndedFooter chat={chat} emailed={endedEmailed} onNew={controller.startNew} />

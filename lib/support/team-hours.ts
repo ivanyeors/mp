@@ -81,3 +81,27 @@ export function nextOpeningLabel(iso: string, now: Date): string {
           : `${weekday} ${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}`;
   return `${day} at ${clockLabel(local)}`;
 }
+
+function minutesLabel(minutes: number): string {
+  return clockLabel(minutes * 60_000);
+}
+
+function windowsLabel(windows: WeeklyAvailability[number]): string {
+  return windows
+    .map((w) => [minutesOf(w.start), minutesOf(w.end)] as const)
+    .filter((pair): pair is readonly [number, number] => pair[0] != null && pair[1] != null && pair[0] < pair[1])
+    .map(([a, b]) => `${minutesLabel(a)} to ${minutesLabel(b)}`)
+    .join(" and ");
+}
+
+export function weeklyHoursLines(availability: WeeklyAvailability): string[] {
+  const days = WEEKDAY_LABELS.map((label, i) => ({ label, hours: windowsLabel(availability[i] ?? []) }));
+  const runs: { from: string; to: string; hours: string }[] = [];
+  days.forEach((d, i) => {
+    const last = runs.at(-1);
+    if (!d.hours) return;
+    if (last && last.hours === d.hours && days[i - 1]?.label === last.to) last.to = d.label;
+    else runs.push({ from: d.label, to: d.label, hours: d.hours });
+  });
+  return runs.map((r) => `${r.from === r.to ? r.from : `${r.from} to ${r.to}`}, ${r.hours}`);
+}

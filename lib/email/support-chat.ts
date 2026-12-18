@@ -4,6 +4,9 @@ import { card, codeBlock, mutedText, paragraph, preformatted } from "./component
 import { CONTACT_CC, getSupportInbox, uniqueAddresses } from "./contact";
 import { getDefaultFromAddress } from "./transport";
 import { getSiteOrigin } from "@/lib/site-url";
+import { SUPPORT_WHATSAPP_URL } from "@/lib/contact";
+import { aiReplyAsPlainText } from "@/lib/support/ai-reply-text";
+import { aiReplyEmailHtml } from "./support-chat-ai-reply";
 import type { RenderedEmail, SendOutcome } from "./types";
 
 export function renderChatCodeEmail(p: { code: string; minutes?: number }): RenderedEmail {
@@ -49,8 +52,19 @@ export async function sendChatCodeEmail(email: string, code: string, minutes?: n
 
 export type TranscriptReason = "ended" | "left" | "staff_reply";
 
+export type TranscriptHandoff = "with_team" | "unposted" | null;
+
+export const TRANSCRIPT_HANDED_OFF = "We've passed this to our team. They'll reply by email and in your chat.";
+export const TRANSCRIPT_HANDOFF_UNPOSTED = `We couldn't reach our team just now. Please message us on WhatsApp: ${SUPPORT_WHATSAPP_URL}`;
+
+function handoffLine(handoff: TranscriptHandoff | undefined): string | null {
+  if (handoff === "with_team") return TRANSCRIPT_HANDED_OFF;
+  if (handoff === "unposted") return TRANSCRIPT_HANDOFF_UNPOSTED;
+  return null;
+}
+
 export interface TranscriptMessage {
-  sender: "customer" | "staff";
+  sender: "customer" | "staff" | "ai";
   body: string;
   staffName?: string | null;
   createdAt: string;
@@ -64,6 +78,7 @@ export interface ChatTranscript {
   hasAccount: boolean;
   messages: TranscriptMessage[];
   reason: TranscriptReason;
+  handoff?: TranscriptHandoff;
 }
 
 export function chatTranscriptRecipients(customerEmail: string): { to: string; cc: string[]; replyTo: string[] } {
@@ -86,7 +101,9 @@ function when(iso: string): string {
 }
 
 function speaker(m: TranscriptMessage): string {
-  return m.sender === "customer" ? "You" : `${m.staffName?.trim() || "mpillow"} (mpillow team)`;
+  if (m.sender === "customer") return "You";
+  if (m.sender === "ai") return "AI assistant (mpillow)";
+  return `${m.staffName?.trim() || "mpillow"} (mpillow team)`;
 }
 
 const OPENING: Record<TranscriptReason, string> = {
@@ -99,15 +116,17 @@ export function renderChatTranscriptEmail(t: ChatTranscript): RenderedEmail {
   const greeting = t.name?.trim() ? `Hi ${t.name.trim()},` : "Hi,";
   const opening = OPENING[t.reason];
   const replyNote = "Reply to this email and it reaches our team.";
-  const chatUrl = `${getSiteOrigin()}/support?chat=${encodeURIComponent(t.chatId)}#contact`;
+  const origin = getSiteOrigin();
+  const chatUrl = `${origin}/support?chat=${encodeURIComponent(t.chatId)}#contact`;
+  const handoff = handoffLine(t.handoff);
 
   const text = `${greeting}
 
 ${opening}
 
-${t.messages.map((m) => `${speaker(m)} · ${when(m.createdAt)}\n${m.body}`).join("\n\n")}
+${t.messages.map((m) => `${speaker(m)} · ${when(m.createdAt)}\n${m.sender === "ai" ? aiReplyAsPlainText(m.body, origin) : m.body}`).join("\n\n")}
 
-${replyNote}${t.hasAccount ? `\nYour chat: ${chatUrl}` : ""}`;
+${replyNote}${t.hasAccount ? `\nYour chat: ${chatUrl}` : ""}${handoff ? `\n\n${handoff}` : ""}`;
 
   const bodyHtml = `${paragraph(greeting)}
 ${paragraph(opening)}
@@ -116,11 +135,11 @@ ${t.messages
     card({
       tone: m.sender === "customer" ? "muted" : "outline",
       padding: 16,
-      bodyHtml: `${paragraph(`${speaker(m)} · ${when(m.createdAt)}`, { muted: true, bottom: 6 })}${preformatted(m.body)}`,
+      bodyHtml: `${paragraph(`${speaker(m)} · ${when(m.createdAt)}`, { muted: true, bottom: 6 })}${m.sender === "ai" ? aiReplyEmailHtml(m.body, origin) : preformatted(m.body)}`,
     }),
   )
   .join("\n")}
-${paragraph(replyNote, { top: 8 })}`;
+${paragraph(replyNote, { top: 8 })}${handoff ? `\n${paragraph(handoff, { top: 8 })}` : ""}`;
 
   const html = renderEmailShell({
     title: "Your chat with mpillow",

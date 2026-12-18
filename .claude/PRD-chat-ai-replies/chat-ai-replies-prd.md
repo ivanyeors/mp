@@ -419,8 +419,9 @@ Enforced in code, outside the model, unless marked (prompt).
   deletes chats whose `last_message_at` is over 12 months old; messages cascade
   (`on delete cascade`).
 - **Anthropic.** Chat text and whitelisted lookup results are sent to Anthropic's API, processed
-  outside Singapore (no Singapore `inference_geo`), deleted by Anthropic within 30 days, and not
-  used for training.
+  outside Singapore (no Singapore `inference_geo`), not used for training, and deleted by
+  Anthropic within 30 days unless its safety systems flag them, in which case they can be kept for
+  up to two years (ADR 0047).
 - **No money path.** No slice changes a file listed in `.claude/rules/money.md`. The Returns
   reader lives in `lib/support/`, not `lib/rma/` (which is a money path); prices are read through
   existing readers without editing `lib/pricing/`. If a slice finds it must edit one, it says so in

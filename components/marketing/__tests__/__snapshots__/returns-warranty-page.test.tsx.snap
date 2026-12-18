@@ -1,0 +1,133 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`the returns and warranty page > links to the same places 1`] = `
+[
+  "#warranty-overview",
+  "#shipping",
+  "#refunds",
+  "#cancellation",
+  "#exchange",
+  "#adjustments",
+  "#accessories",
+  "#contact",
+  "/en-sg/support",
+  "/en-sg/appointments?type=readjustment",
+  "/en-sg/appointments?type=readjustment",
+  "/en-sg/support",
+  "mailto:sleep@mpillow.com",
+  "mailto:sleep@mpillow.com",
+  "/en-sg/appointments?type=readjustment",
+  "/en-sg/appointments?type=readjustment",
+  "/en-sg/support",
+  "/en-sg/mp-care",
+  "mailto:sleep@mpillow.com",
+  "/en-sg/support",
+  "/en-sg",
+]
+`;
+
+exports[`the returns and warranty page > reads exactly as it did before its facts moved into lib/policies 1`] = `
+"Returns & Warranty
+Last updated: 14 December 2026
+Everything you need to know about shipping timelines, our no-refund policy and what we offer instead, exchanges, adjustments, and product warranties for Basic Mpillow, Premium Mpillow, and Mbolster.
+Warranty overview
+Shipping
+Refunds
+Cancellation
+Exchange
+Adjustments
+Accessories
+Contact
+Product warranty at a glance
+Compare coverage across our core products. Detailed policy terms follow in the sections below.
+Basic Mpillow
+Ergonomic support with modular care
+No long-term fillings warrantyNo refunds
+$42 per adjustment, paid in person at your visit
+Instead of a refund: upgrade to Premium Mpillow by paying the price difference, or come back for a readjustment
+Upgrades are verified in person: bring your pillow in its original vacuum and laundry bags
+Size exchanges within 2 weeks, in person (see Exchange policy)
+Premium Mpillow
+Fully customised to your measurements
+10-year fillings warrantyNo refunds
+1 free adjustment within 45 days, then $42 per visit, paid in person
+Instead of a refund: a readjustment, or a free conversion into an Mbolster using its current fillings
+Complimentary stuffing during re-adjustments (accessories excluded)
+Within the 10-year warranty: $42 per adjustment, including filling changes, paid in person at your visit
+Mbolster
+Modular, washable bolster for side sleepers
+10-year fillings warrantyNo refunds
+No readjustment needed: change the firmness yourself at home
+Same modular fillings technology as Mpillow
+100% washable components for long-term hygiene
+Size exchanges follow the same 2-week in-person policy
+Shipping policy
+Orders are processed within 3 to 5 business days (excluding weekends and public holidays) after your order confirmation email.
+If you need us to configure your pillow more accurately, please check your order against the measurement form you submitted.
+You will receive a notification with a tracking number once your shipment is on the way.
+Customised and configured Mpillows require an extra day for fulfilment.
+You will receive another notification when your order has shipped.
+We ship from Singapore through our courier partners to every country in the delivery checker below. Delivery rates depend on your address and are shown at checkout — or check yours below.
+[delivery estimator]
+Refund policy
+We do not offer refunds on any product. Pillows and bolsters are personal sleep products, fitted and customised to you, so we can't take them back for money. If yours isn't right, here is what we can do instead.
+Basic Mpillow
+No refunds, for hygiene reasons. Instead, you can:
+Upgrade to a Premium Mpillow by paying the price difference. Schedule an appointment via our Contact Us
+ page and bring your pillow in its original vacuum bag and laundry bag to our service centre for verification.
+Or come back for a readjustment, $42 per session, paid in person at your visit. Book a readjustment
+.
+Premium Mpillow
+No refunds, because each Premium Mpillow is customised to you. Instead, you can:
+Come back for a readjustment. One free adjustment within 45 days, then $42 per visit, paid in person at your visit. Book a readjustment
+.
+Or convert it into an Mbolster using its current fillings, free of charge. Chat with us
+ or contact us
+ to arrange it.
+Mbolster
+No refunds, for hygiene and customisation reasons.
+An Mbolster needs no readjustment visit and there is no readjustment fee. You can change its firmness yourself at home by adding or removing fillings.
+Not sure which option suits you? Chat with us
+ or email sleep@mpillow.com
+.
+Cancellation policy
+Cancellation applies only before a tracking code is sent to you.
+You may cancel immediately after purchase at any point before the tracking code is issued.
+Once you have received a tracking code, the order can no longer be cancelled. Please contact us if you need help with delivery issues.
+Exchange policy
+If your pillow size is unsuitable, our exchange policy applies within 2 weeks of your order.
+Exchanges must be done in person at our office. Delivery is not available for exchanges so we can remeasure, configure your optimal posture, and complete a one-to-one exchange at no additional service cost.
+If you purchased a pillow size larger than your measurements, we do not refund the size price difference. We may include extra cases or covers based on the amount difference instead.
+If your pillow size is smaller than your measured size, you are required to top up the product price difference (for example, upgrading from a (S) Mpillow to a (M) Mpillow linen case).
+Please pack your product in the original packaging where possible. If the box is unavailable, pack it in the dry bag with the pillow vacuum-sealed properly to help our exchange process.
+We do not collect products for exchanges — please visit us in person.
+For exchange enquiries, contact us at sleep@mpillow.com
+.
+Adjustment policy
+Premium Mpillow
+One free adjustment within 45 days of purchase.
+Sign in and pick your pillow when you book
+ — your order is your proof of purchase. Bought before accounts existed, in store or as a gift? Book anyway and bring proof of purchase to the visit.
+After the complimentary visit, or for additional adjustments: $42 per adjustment, paid in person at your visit. Nothing is charged when you book.
+Within the 10-year Premium Mpillow warranty, adjustments cost $42 per visit, paid in person, including filling changes. Stuffing is provided at no extra charge during re-adjustments (accessories and other components excluded).
+Basic Mpillow
+Basic Mpillow adjustments are available at our service centre for $42 per session, paid in person at your visit. Book a re-adjustment
+ or contact us
+ if you need help with fit or maintenance.
+Mbolster
+An Mbolster needs no re-adjustment visit, and there is nothing to pay. It uses the same modular fillings as Mpillow, so you can change its firmness yourself at home by adding or removing fillings.
+Cancelling a visit
+Nothing is charged when you book a re-adjustment: the fee is paid in person at your visit, so there is nothing to refund if you cancel.
+Covers, cases & protectors
+Mpillow covers, cases, and inner protectors carry a one-week manufacturer defect warranty from the date you receive the product. This covers manufacturing defects only — not wear from normal use or improper care.
+For fillings that compress over time, see our Mpillow Care
+ guide on fluffing and maintenance before requesting a warranty adjustment.
+Need help?
+We want every customer to wake up rested. If something is not right with your order, pillow fit, or warranty claim, reach out and we will do our best to help.
+Email: sleep@mpillow.com
+Chat with us
+Contact Us
+ — book an appointment or send a message
+Today's Sleep is for Tomorrow's Headstart!
+Back to home"
+`;

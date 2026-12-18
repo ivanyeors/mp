@@ -131,7 +131,7 @@ jobs:
                 ;;
             esac
             case "$f" in
-              supabase/*|scripts/check-in-person-points-sql.sh|scripts/check-points-customisation-earn-sql.sh|scripts/check-dropped-filter-sql.sh|lib/results/result-stage.ts|lib/results/drop-reason*.ts|lib/results/__tests__/drop-rule-matrix.ts|lib/results/queue-pairs.ts|lib/crm/*.check.ts|lib/crm/customer-filters.ts|lib/crm/customer-overview.ts|lib/crm/segment-rules.ts|lib/email-campaigns/rules.ts|lib/email-campaigns/store.ts)
+              supabase/*|supabase/tests/chat-ai-replies/*|scripts/check-in-person-points-sql.sh|scripts/check-points-customisation-earn-sql.sh|scripts/check-dropped-filter-sql.sh|scripts/check-chat-ai-sender-sql.sh|scripts/check-chat-ai-testers-sql.sh|scripts/check-chat-ai-reply-sql.sh|scripts/check-chat-handoff-sql.sh|scripts/check-chat-router-sql.sh|scripts/check-chat-email-proof-sql.sh|lib/results/result-stage.ts|lib/results/drop-reason*.ts|lib/results/__tests__/drop-rule-matrix.ts|lib/results/queue-pairs.ts|lib/crm/*.check.ts|lib/crm/customer-filters.ts|lib/crm/customer-overview.ts|lib/crm/segment-rules.ts|lib/email-campaigns/rules.ts|lib/email-campaigns/store.ts)
                 echo "$f is exercised by the SQL checks"
                 sql=true
                 ;;
@@ -330,6 +330,24 @@ jobs:
 
       - name: Customisation Dropped and the Customer overview filters
         run: ./scripts/check-dropped-filter-sql.sh
+
+      - name: Website chat AI sender and Handler
+        run: ./scripts/check-chat-ai-sender-sql.sh
+
+      - name: Website chat AI testers
+        run: ./scripts/check-chat-ai-testers-sql.sh
+
+      - name: Website chat AI replies
+        run: ./scripts/check-chat-ai-reply-sql.sh
+
+      - name: Website chat Handoff notice
+        run: ./scripts/check-chat-handoff-sql.sh
+
+      - name: Website chat Router and Chat topics
+        run: ./scripts/check-chat-router-sql.sh
+
+      - name: Website chat email proof
+        run: ./scripts/check-chat-email-proof-sql.sh
 
   # Paused for minutes, verify succeeds without verifying anything. This puts
   # an action_required check on the head, which says so on the pull request

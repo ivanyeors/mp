@@ -2,10 +2,11 @@
 
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { motion } from "motion/react";
-import { ArrowUp, ChevronRight, History, Loader2, Plus, RotateCcw, Sparkles, X } from "lucide-react";
-import type { ChatSummary } from "@/lib/support/chat";
+import { ArrowUp, Bot, ChevronRight, History, Loader2, Plus, RotateCcw, Sparkles, X } from "lucide-react";
+import type { ChatMessageView, ChatSummary } from "@/lib/support/chat";
 import { nextOpeningLabel, type TeamNow } from "@/lib/support/team-hours";
 import { LOGO_SRC } from "@/lib/brand-logo";
+import { AiReplyBody } from "./ai-reply-body";
 import { cn } from "@/lib/utils";
 import type { ActiveChat, Me, PendingMessage } from "./use-support-chat";
 
@@ -41,10 +42,59 @@ export function chatStatusLine(active: ActiveChat, team: TeamNow | null): string
   if (active.chat.status === "ended") return `Chat #${active.chat.ref} · ended`;
   const last = active.messages.at(-1);
   if (last?.sender === "staff") return `${last.staffName?.trim() || "The team"} replied · Chat #${active.chat.ref}`;
+  if (last?.sender === "ai") return `AI assistant replied · Chat #${active.chat.ref}`;
+  if (active.chat.handler === "ai") return aiHeaderLine(team);
   const copy = teamCopy(team);
   if (copy.kind === "open") return "Sent · the team usually replies within a few minutes";
   if (copy.kind === "back") return `Sent · the team is back ${copy.when}`;
   return "Sent";
+}
+
+export function aiHeaderLine(team: TeamNow | null): string {
+  const copy = teamCopy(team);
+  if (copy.kind === "open") return "AI assistant replies in seconds · team within a few minutes";
+  if (copy.kind === "back") return `AI assistant replies in seconds · team back ${copy.when}`;
+  return "AI assistant replies in seconds";
+}
+
+export const AI_INTRO = "Hi there 👋 You're chatting with the mpillow AI assistant. It answers in seconds, and the team can join at any time.";
+export const TEAM_INTRO = "Hi there 👋 You're chatting with the mpillow team. Ask us anything.";
+export const AI_SENT_NOTE = "The AI assistant will answer in a few seconds.";
+
+export const HANDOFF_UNPOSTED_NOTE = "We couldn't reach the team just now. Please message us on WhatsApp.";
+
+export function handoffNote(
+  team: TeamNow | null,
+  chat: { handoffReason: string | null; handoffUnposted: boolean } = { handoffReason: null, handoffUnposted: false },
+): string {
+  if (chat.handoffUnposted) return HANDOFF_UNPOSTED_NOTE;
+  const lead = chat.handoffReason === "customer_asked" ? "I've asked the team to join." : "I've passed this to the team.";
+  const copy = teamCopy(team);
+  if (copy.kind === "open") return `${lead} They usually reply within a few minutes.`;
+  if (copy.kind === "back") return `${lead} They're back ${copy.when} and will reply here, and by email if you've left.`;
+  return `${lead} They'll reply here, and by email if you've left.`;
+}
+
+export function handoffNoteIndex(
+  messages: Pick<ChatMessageView, "createdAt">[],
+  chat: { handoffReason: string | null; handedOffAt: string | null },
+): number {
+  if (!chat.handedOffAt || chat.handoffReason === "staff_replied") return -1;
+  const at = Date.parse(chat.handedOffAt);
+  let index = -1;
+  messages.forEach((m, i) => {
+    if (Date.parse(m.createdAt) <= at) index = i;
+  });
+  return index;
+}
+
+export function countReplies(messages: Pick<ChatMessageView, "sender">[]): number {
+  return messages.filter((m) => m.sender !== "customer").length;
+}
+
+export function joinBannerIndex(messages: Pick<ChatMessageView, "sender">[]): number {
+  const firstStaff = messages.findIndex((m) => m.sender === "staff");
+  return firstStaff > 0 && messages.slice(0, firstStaff).some((m) => m.sender === "ai") ? firstStaff : -1;
 }
 
 export function Aurora() {
@@ -97,6 +147,93 @@ function StaffAvatar({ name }: { name: string }) {
   );
 }
 
+function AiAvatar() {
+  return (
+    <span
+      className="mt-5 inline-flex size-8 shrink-0 items-center justify-center rounded-full border border-[#cfe3ff] bg-white text-[#1f74e0] dark:border-white/10 dark:bg-[#0b2550] dark:text-[#7cc2ff]"
+      aria-hidden="true"
+    >
+      <Bot className="size-4" />
+    </span>
+  );
+}
+
+export function JoinBanner({ name }: { name: string | null }) {
+  return (
+    <p role="status" aria-live="polite" className="text-center text-xs font-medium text-slate-500 dark:text-slate-400">
+      {`${name?.trim() || "Someone"} from the mpillow team joined`}
+    </p>
+  );
+}
+
+export function HandoffNote({ text, whatsappUrl }: { text: string; whatsappUrl?: string }) {
+  return (
+    <div className="flex items-start gap-2.5">
+      <AiAvatar />
+      <div className="min-w-0 max-w-[80%]">
+        <p className="mb-1 pl-1 text-xs font-medium text-slate-500 dark:text-slate-400">
+          AI assistant <span className="text-slate-400 dark:text-slate-500">· mpillow</span>
+        </p>
+        <p role="status" className="rounded-2xl rounded-tl-md border border-[#cfe3ff] bg-[#eaf3ff] px-4 py-2.5 text-[15px] leading-relaxed text-[#0b2a55] dark:border-white/10 dark:bg-[#0b2550]/60 dark:text-[#d7e9ff]">
+          {whatsappUrl && text === HANDOFF_UNPOSTED_NOTE ? (
+            <>
+              We couldn&apos;t reach the team just now. Please{" "}
+              <a
+                href={whatsappUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-medium text-[#1f74e0] underline underline-offset-2 dark:text-[#7cc2ff]"
+              >
+                message us on WhatsApp
+              </a>
+              .
+            </>
+          ) : (
+            text
+          )}
+        </p>
+      </div>
+    </div>
+  );
+}
+
+export function TalkToTeamButton({ onClick, busy }: { onClick: () => void; busy: boolean }) {
+  return (
+    <div className="mt-1 flex justify-center">
+      <QuietButton onClick={onClick} disabled={busy} className="h-8 text-xs underline-offset-2 hover:underline max-md:min-h-11">
+        {busy ? <Loader2 className="mr-1.5 size-3.5 animate-spin" aria-hidden="true" /> : null}
+        Talk to the team
+      </QuietButton>
+    </div>
+  );
+}
+
+export function AiTyping() {
+  return (
+    <div className="flex items-start gap-2.5">
+      <AiAvatar />
+      <div className="min-w-0">
+        <p className="mb-1 pl-1 text-xs font-medium text-slate-500 dark:text-slate-400">
+          AI assistant <span className="text-slate-400 dark:text-slate-500">· mpillow</span>
+        </p>
+        <div className="inline-flex items-center gap-1 rounded-2xl rounded-tl-md border border-slate-200/80 bg-white px-4 py-3.5 dark:border-white/10 dark:bg-white/[0.06]">
+          <span role="status" aria-live="polite" className="sr-only">
+            AI assistant is typing
+          </span>
+          {[0, 150, 300].map((delay) => (
+            <span
+              key={delay}
+              aria-hidden="true"
+              className="size-1.5 rounded-full bg-slate-400 motion-safe:animate-bounce dark:bg-slate-500"
+              style={{ animationDelay: `${delay}ms` }}
+            />
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function AssistantNote({ children, className }: { children: ReactNode; className?: string }) {
   return (
     <div className={cn("flex items-start gap-2.5", className)}>
@@ -117,17 +254,23 @@ export function MessageBubble({
   showMeta: boolean;
   onRetry?: (id: string) => void;
 }) {
-  if (message.sender === "staff") {
-    const name = message.staffName?.trim() || "mpillow";
+  if (message.sender === "staff" || message.sender === "ai") {
+    const ai = message.sender === "ai";
+    const name = ai ? "AI assistant" : message.staffName?.trim() || "mpillow";
     return (
       <div className="flex items-start gap-2.5">
-        <StaffAvatar name={name} />
+        {ai ? <AiAvatar /> : <StaffAvatar name={name} />}
         <div className="min-w-0 max-w-[80%]">
           <p className="mb-1 pl-1 text-xs font-medium text-slate-500 dark:text-slate-400">
-            {name} <span className="text-slate-400 dark:text-slate-500">· mpillow team</span>
+            {name} <span className="text-slate-400 dark:text-slate-500">{ai ? "· mpillow" : "· mpillow team"}</span>
           </p>
-          <div className="whitespace-pre-wrap break-words rounded-2xl rounded-tl-md border border-slate-200/80 bg-white px-4 py-2.5 text-[15px] leading-relaxed text-slate-800 shadow-[0_6px_20px_-14px_rgba(0,23,54,0.45)] dark:border-white/10 dark:bg-white/[0.06] dark:text-slate-100">
-            {message.body}
+          <div
+            className={cn(
+              "break-words rounded-2xl rounded-tl-md border border-slate-200/80 bg-white px-4 py-2.5 text-[15px] leading-relaxed text-slate-800 shadow-[0_6px_20px_-14px_rgba(0,23,54,0.45)] dark:border-white/10 dark:bg-white/[0.06] dark:text-slate-100",
+              !ai && "whitespace-pre-wrap",
+            )}
+          >
+            {ai ? <AiReplyBody text={message.body} trackingLinks={message.trackingLinks} /> : message.body}
           </div>
           {showMeta ? <p className="mt-1 pl-1 text-[11px] text-slate-400">{timeOf(message.createdAt)}</p> : null}
         </div>

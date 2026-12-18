@@ -3,12 +3,16 @@ import type { MessageCreateParamsBase } from "@anthropic-ai/sdk/resources/beta/m
 
 export interface FakeAnswer {
   text: string;
-  stop_reason?: "end_turn" | "max_tokens" | "refusal";
+  stop_reason?: "end_turn" | "max_tokens" | "refusal" | "tool_use";
+  toolUses?: { name: string; input: unknown }[];
   model?: string;
-  usage?: { input_tokens: number; output_tokens: number };
+  usage?: { input_tokens: number; output_tokens: number; cache_read_input_tokens?: number; cache_creation_input_tokens?: number };
   chunk?: number;
   error?: Error;
+  hang?: boolean;
 }
+
+export type FakeRequestOptions = { timeout?: number; maxRetries?: number; signal?: AbortSignal };
 
 const tick = () => new Promise((r) => setTimeout(r, 0));
 
@@ -74,7 +78,29 @@ class FakeStream {
 
 export function fakeClaude(answers: FakeAnswer[]) {
   const calls: MessageCreateParamsBase[] = [];
+  const options: (FakeRequestOptions | undefined)[] = [];
   const streams: FakeStream[] = [];
+  const create = async (params: MessageCreateParamsBase, opts?: FakeRequestOptions) => {
+    calls.push(params);
+    options.push(opts);
+    const answer = answers[Math.min(calls.length - 1, answers.length - 1)];
+    await tick();
+    if (answer.hang) {
+      await new Promise<void>((resolve) => {
+        if (opts?.signal?.aborted) resolve();
+        opts?.signal?.addEventListener("abort", () => resolve());
+      });
+      throw new Anthropic.APIUserAbortError();
+    }
+    if (answer.error) throw answer.error;
+    const tools = (answer.toolUses ?? []).map((t, i) => ({ type: "tool_use", id: `toolu_${i}`, name: t.name, input: t.input }));
+    return {
+      model: answer.model ?? params.model,
+      stop_reason: answer.stop_reason ?? (tools.length ? "tool_use" : "end_turn"),
+      usage: answer.usage ?? { input_tokens: 3000, output_tokens: 200 },
+      content: [...(answer.text || !tools.length ? [{ type: "text", text: answer.text }] : []), ...tools],
+    };
+  };
   const stream = (params: MessageCreateParamsBase, opts?: { signal?: AbortSignal }) => {
     calls.push(params);
     const answer = answers[Math.min(calls.length - 1, answers.length - 1)];
@@ -83,8 +109,9 @@ export function fakeClaude(answers: FakeAnswer[]) {
     return s;
   };
   return {
-    client: { beta: { messages: { stream } } } as unknown as Anthropic,
+    client: { beta: { messages: { stream, create } } } as unknown as Anthropic,
     calls,
+    options,
     delivered: () => streams.at(-1)?.delivered ?? 0,
   };
 }

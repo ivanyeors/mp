@@ -4,10 +4,10 @@ import { SUPPORT_WHATSAPP_URL } from "@/lib/contact";
 import type { TeamNow } from "@/lib/support/team-hours";
 import { Launcher } from "./support-chat-launcher";
 
-function render(team: TeamNow | null) {
+function render(team: TeamNow | null, ai = false) {
   return renderToString(
     <Launcher
-      me={{ status: "anon", team }}
+      me={{ status: "anon", team, ai }}
       verified={null}
       onForgetVerified={() => {}}
       error={null}
@@ -59,5 +59,22 @@ describe("support chat launcher", () => {
     expect(unknown).toContain("replies here in this chat");
     expect(unknown).not.toContain("within a few minutes");
     expect(unknown).not.toContain("back ");
+  });
+});
+
+describe("support chat launcher when every new chat gets the AI", () => {
+  const open = { open: true, closesAt: fromNow(60), nextOpening: nextWeek };
+
+  it("keeps the neutral team copy unless GET said ai: true", () => {
+    expect(html).not.toContain("AI assistant");
+    expect(html).toContain("goes straight to our team");
+  });
+
+  it("says the AI answers in seconds and when the team is around", () => {
+    const ai = render(open, true);
+    expect(ai).toContain("AI assistant replies in seconds · team within a few minutes");
+    expect(ai).toContain("The AI assistant answers in seconds, and the team can join at any time.");
+    expect(ai).not.toContain("goes straight to our team");
+    expect(render({ open: false, closesAt: null, nextOpening: nextWeek }, true)).toMatch(/AI assistant replies in seconds · team back \w+ at \d/);
   });
 });

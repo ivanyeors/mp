@@ -809,6 +809,9 @@ Who answers a **Website chat** now, `ai` or `team` (`support_chats.handler`).
 The moment a **Website chat**'s **Handler** moves from `ai` to `team`: the customer asked, the AI called `hand_off`, a ceiling or failure stopped it, AI replies were switched off, or a **Team reply** arrived. Once per chat, never reversed. Its reason is `handoff_reason`.
 _Avoid_: "escalation" (it implies a complaint)
 
+**Handoff notice**:
+The one Telegram message, under the chat's thread, that tells the team a **Handoff** needs them: the reason, the customer's name and email, and for an AI-decided Handoff an "AI summary, unverified". A reply to it is a **Team reply**. A Handoff made by a Team reply posts none. Until it posts (`support_chats.handoff_posted_at`), each poll retries it, and after 60 s the customer is pointed to WhatsApp.
+
 **Chat knowledge**:
 The published content the AI may answer from (PRD-chat-ai-replies slice 05 names every source). Anything outside it is a **Handoff**.
 
@@ -831,6 +834,14 @@ Something in a customer message that no model may answer: health, privacy reques
 
 **Fixed reply**:
 Wording the owner approved, sent as-is with the "AI assistant" label, followed by a **Handoff**. No model writes it.
+
+**Lookup**:
+A no-input tool that lets the AI read one **Website chat** Customer's own record: `my_orders`, `my_appointments`, `my_returns`, `my_points` (`lib/support/chat-lookups.ts`). The server binds it to the chat's own `customer_id`; it returns only whitelisted fields, and an order or Return whose status is about money, or is unknown, reaches the AI only as "the team needs to check" and hands off. Offered only with **Recent email proof**. An empty order result, or an order number the customer names that is not theirs, gets the **Fixed reply** for an order the chat cannot see.
+_Avoid_: "search" (it takes no query), "CRM lookup" (Staff-side readers are never used), "agent tool"
+
+**Recent email proof**:
+When the person last proved they hold a **Website chat**'s email (`support_chats.email_proven_at`): set when the chat starts from a sign-in session or a redeemed emailed code, null when it starts from an earlier chat's saved token. **Lookups** are offered only while it is within the last 24 hours (`LOOKUP_PROOF_MAX_AGE_MS`), so a shared or showroom browser shows nobody's orders.
+_Avoid_: "verified" alone (every chat's email was verified once; proof is about how recently)
 
 **Fixed line**:
 Owner-approved wording that code sends without a **Handoff** (`clarify`, `more_questions`).

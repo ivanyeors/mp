@@ -32,6 +32,12 @@ Frontmatter per file: `id`, `name`, `status` (`Live` | `Paused`; a paused Expert
 off `outside_knowledge`), `answers[]` and `hands_off[]` (plain words, shown on the Agents page),
 `knowledge[]`, `lookups[]`. The body is that Expert's own instructions. Delete `general.md`.
 
+Slice 12 left the general prompt in `lib/support/chat-ai.ts` (`CHAT_AI_ROLE`, edited in parallel
+by slice 08) and never wrote `general.md`. This slice takes that move: the role text goes into the
+Expert files (and `shared.md`), and `chat-ai.ts` keeps no prompt prose. Slice 12 also tells the one
+Expert to answer the first two things when `more` is set; with Experts per part, go back to one
+part per Expert and keep the `more_questions` line true.
+
 **Loader** (`readChatHarness`, slice 12) gains `experts[]` and these problems: a `knowledge` id
 slice 05 does not have; a lookup name slice 08 does not have; a lookup listed on two Experts; an
 Expert the Router file does not name, or the reverse.

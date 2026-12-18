@@ -96,4 +96,18 @@ describe("POST /api/support/chat without an account", () => {
     expect(forged.status).toBe(401);
     expect(h.db.support_chats).toHaveLength(2);
   });
+
+  it("links a code start to the matching Customer with fresh proof, and a token start with none", async () => {
+    h.db.customers = [{ id: "cust-jane", email: "jane@example.com" }];
+    const { codeId, code } = await emailedCode("JANE@example.com");
+    const first = (await (await post(startChat, { message: "Where is my order?", verification: { codeId, code } })).json()) as {
+      chat: { id: string };
+      token: string;
+    };
+    await post(startChat, { message: "Again", after: { id: first.chat.id, token: first.token } });
+    const [byCode, byToken] = h.db.support_chats;
+    expect(byCode).toMatchObject({ customer_id: "cust-jane", auth_user_id: null });
+    expect(Date.now() - Date.parse(String(byCode.email_proven_at))).toBeLessThan(60_000);
+    expect(byToken).toMatchObject({ customer_id: "cust-jane", email_proven_at: null, auth_user_id: null });
+  });
 });

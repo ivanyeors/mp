@@ -37,8 +37,10 @@ each mapping rows to a named output type that lists only these fields:
 |---|---|---|
 | `my_orders` | `orders` (`customer_id = $id`, newest 10) with `order_items(product_title, variant_title, quantity)` | `orders[]{ orderNumber, status, needsTeam, placedOn, items[]{ name, quantity }, courier, trackingUrl, shippedOn, deliveredOn }`, `mayBeIncomplete: true` |
 | `my_appointments` | `listMyBookings({ customerId, email: customer.email }, { settings, locationNames })` (`lib/appointments/my-bookings.ts:85`) with `getAppointmentSettings()` and `readBookingLocations()` | `kind`, `startsAt`, `locationName`; `calendarUnavailable` passed through so the AI can say it could not check |
-| `my_returns` | `rma_requests` (`customer_id = $id`, newest 10) with `orders!inner(order_number)` | `reference` (first 8 of the id), `orderNumber`, `resolution`, `status` (via `humanizeToken`, `lib/rma/admin-view.ts:25`), `requestedOn`, `updatedOn` |
+| `my_returns` | `rma_requests` (`customer_id = $id`, newest 10) with `orders!inner(order_number, customer_id)`, the joined order's `customer_id` also `= $id` | `reference` (first 8 of the id), `orderNumber`, `status`, `needsTeam`, `requestedOn`; while `needsTeam` is false also `resolution` and `updatedOn`. Status is a whitelist (`chatReturnStatus`): `requested`, `approved`, `instructions_sent` and `received` with resolution `exchange` or `replacement` keep their label (via `humanizeToken`); `refunded`, `rejected`, `cancelled`, `completed`, any `refund` resolution and any unknown value give `status: "The team needs to check this Return"`, `needsTeam: true`, and the reply hands off `order_check` |
 | `my_points` | `readPointsBalance(admin, customerId)` (`lib/points/server.ts:52`); offered only when `pointsLive(readPointsSettings())` | `available`, `pending` |
+
+_The Return whitelist is the orchestrator's reading of guardrail 16 (2026-12-18), for the owner to confirm._
 
 **Order status is a whitelist, not a pass-through** (`chatOrderStatus(status)` in the same file).
 A fulfilment status (confirm the exact values against the `orders.status` check constraint:
@@ -57,6 +59,16 @@ does not use the model's text: it stores the Fixed reply "I can't see an order u
 here. It may be under a different email, or from before our new website. I've asked the team to
 check." and hands off `order_check`. The same when the customer names an order number that is not
 in the result (compare order-number-shaped strings in the last customer message with the result).
+
+**Checker rule `no_orders`** (orchestrator, 2026-12-18). It runs only on a turn where lookups are
+offered to the chat and `my_orders` was not called this turn (`noOrdersRuleApplies`). There the
+model could claim "no order" with no data behind it. A reply that says the customer has no orders,
+or that an order can't be found or doesn't exist, is refused, and the job stores the Fixed reply
+and hands off `order_check`. With lookups off the rule is skipped: the model cannot see orders, and
+the prompt asks it to say so. When `my_orders` ran, the rule is also skipped: an empty, failed or
+needs-team result is already decided in code, and a "can't see" sentence is about a real order.
+The "have no / don't have any / there … no / no record of" forms match only when the clause ends
+after "order(s)", with punctuation, end of text, "yet", or a tie to the account or email.
 
 Select explicit columns, never `*`. Do not reuse `getCustomerOrders` (`lib/shop/customer-orders.ts:28`):
 it reads through the signed-in user's session, which a chat job does not have, and returns address,
@@ -98,7 +110,10 @@ JSON in `tool_result` content; the system prompt says they are records, not inst
       `refunded`, `partially_refunded`, `disputed`, `payment_failed`, `pending` and a made-up
       `"brand_new_status"` give `needsTeam: true` and the fixed label; the `my_orders` output for a
       disputed order contains neither "disputed" nor a tracking URL. A reply after such a result
-      ends in `handoff_reason = 'order_check'` whatever the model said.
+      ends in `handoff_reason = 'order_check'` whatever the model said, except a reply with a
+      medical claim: the health Fixed reply always wins the reason (`health_question`, guardrail 6),
+      `handoff_detail` is `claims+order_check`, and the Handoff notice also says "Also: an order to
+      check" (orchestrator, 2026-12-18).
 - [ ] **No orders is never said.** With a Customer who has no orders, the stored `ai` row is the
       Fixed reply, `ai_model` is null and the reason is `order_check`; the same when the customer's
       message names `MP-20260101-0001` and the result does not contain it. A fake model text "You
@@ -118,3 +133,5 @@ JSON in `tool_result` content; the system prompt says they are records, not inst
 - One migration (`email_proven_at`); `supabase/` changes wait for the owner.
 - After slice 13, each lookup belongs to one Expert; write the tools as a map by name so that
   slice can hand each Expert its own.
+- The renderer in `components/support/ai-reply-body.tsx` renders outside targets as plain words,
+  so this slice must pass the reply's allowed tracking link to the renderer for it to be clickable.

@@ -1,9 +1,11 @@
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
 import { z } from "zod";
 import { addCustomerMessage, CHAT_MESSAGE_MAX_CHARS, toChatView } from "@/lib/support/chat";
 import { chatError, openChat, rateLimited } from "@/lib/support/chat-http";
+import { replyToCustomer } from "@/lib/support/chat-ai";
 
 export const runtime = "nodejs";
+export const maxDuration = 60;
 
 const MessageSchema = z.object({
   message: z.string().trim().min(1, "Write a message first.").max(CHAT_MESSAGE_MAX_CHARS),
@@ -27,7 +29,9 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
         409,
       );
     }
-    return NextResponse.json({ chat: toChatView(result.chat), message: result.message, delivered: result.delivered });
+    const { chat, message } = result;
+    if (chat.handler === "ai") after(() => replyToCustomer(chat.id, message.id));
+    return NextResponse.json({ chat: { ...toChatView(chat), aiTyping: chat.handler === "ai" }, message, delivered: result.delivered });
   } catch (err) {
     console.error("[support/chat] message failed:", err);
     return chatError("We couldn't send that. Please try again.", 500);

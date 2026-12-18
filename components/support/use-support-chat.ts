@@ -12,8 +12,8 @@ const TOKEN_HEADER = "x-chat-token";
 
 export type Me =
   | { status: "loading" }
-  | { status: "anon"; team: TeamNow | null }
-  | { status: "signed-in"; email: string; name: string | null; chats: ChatSummary[]; team: TeamNow | null };
+  | { status: "anon"; team: TeamNow | null; ai: boolean }
+  | { status: "signed-in"; email: string; name: string | null; chats: ChatSummary[]; team: TeamNow | null; ai: boolean };
 
 export type PendingMessage = ChatMessageView & { pending?: boolean; failed?: boolean; held?: boolean };
 
@@ -70,7 +70,7 @@ export class ChatRequestError extends Error {
 type Started = { chat: ChatView; token: string; messages: ChatMessageView[]; delivered: boolean };
 
 function placeholderChat(signedIn: boolean, createdAt: string): ChatView {
-  return { id: "", ref: "", status: "open", name: null, email: "", hasAccount: signedIn, createdAt, endedAt: null };
+  return { id: "", ref: "", status: "open", name: null, email: "", hasAccount: signedIn, createdAt, endedAt: null, handler: "team", aiTyping: false, handoffReason: null, handedOffAt: null, handoffUnposted: false };
 }
 
 async function call<T>(url: string, init: RequestInit & { token?: string | null } = {}): Promise<T> {
@@ -111,15 +111,17 @@ export function useSupportChat() {
         name?: string | null;
         chats?: ChatSummary[];
         team?: TeamNow | null;
+        ai?: boolean;
       }>("/api/support/chat");
       const team = res.team ?? null;
+      const ai = res.ai === true;
       const next: Me = res.signedIn
-        ? { status: "signed-in", email: res.email ?? "", name: res.name ?? null, chats: res.chats ?? [], team }
-        : { status: "anon", team };
+        ? { status: "signed-in", email: res.email ?? "", name: res.name ?? null, chats: res.chats ?? [], team, ai }
+        : { status: "anon", team, ai };
       setMe(next);
       return next;
     } catch {
-      const next: Me = { status: "anon", team: null };
+      const next: Me = { status: "anon", team: null, ai: false };
       setMe(next);
       return next;
     }
@@ -382,6 +384,16 @@ export function useSupportChat() {
     return { emailed: res.emailed };
   }, [me.status, loadMe]);
 
+  const handOff = useCallback(async () => {
+    const current = activeRef.current;
+    if (!current?.chat.id) return;
+    const res = await call<{ chat: ChatView }>(`/api/support/chat/${current.chat.id}/handoff`, {
+      method: "POST",
+      token: current.token,
+    });
+    setActive((prev) => (prev && prev.chat.id === res.chat.id ? { ...prev, chat: res.chat } : prev));
+  }, []);
+
   const startNew = useCallback(() => {
     writeStored(null);
     setActive(null);
@@ -416,6 +428,7 @@ export function useSupportChat() {
     cancelHeld,
     forgetVerified: () => setVerified(null),
     end,
+    handOff,
     startNew,
     openChat,
   };
