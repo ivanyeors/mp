@@ -40,6 +40,11 @@
 //  - Slice 08, an AI reply from the Customer's own order with a tracking link
 //    that opens the courier's page in a new tab:
 //    /support?chat=f5a17483-0000-4000-8000-0000000000b1#contact
+//  - Slice 15, "Not helpful" under each model-written AI reply (any AI chat,
+//    e.g. the two-replies chat above; --click "Not helpful" marks the first),
+//    and a chat whose first AI reply is already marked, with the follow-up
+//    line and "Talk to the team" under it:
+//    /support?chat=b7c396a5-0000-4000-8000-0000000000ac#contact
 //  - Slice 07, "Talk to the team" shows under the composer of any AI chat, e.g.
 //    the two-replies chat above; --click "Talk to the team" hands it off.
 
@@ -58,6 +63,7 @@ export const UNPOSTED_NOTICE_CHAT = "e4906372-0000-4000-8000-0000000000a9";
 export const HEALTH_FLAG_CHAT = "f5a17483-0000-4000-8000-0000000000aa";
 export const AI_ENDED_CHAT = "a6b28594-0000-4000-8000-0000000000ab";
 export const ORDER_LOOKUP_CHAT = "f5a17483-0000-4000-8000-0000000000b1";
+export const MARKED_CHAT = "b7c396a5-0000-4000-8000-0000000000ac";
 
 const DAY_MS = 24 * 60 * 60_000;
 const SGT_MS = 8 * 60 * 60_000;
@@ -125,6 +131,9 @@ export default function supportChat({ scenario, now }) {
     ai_output_tokens: sender === "ai" ? 90 : null,
     topics: null,
     generic_question: null,
+    ai_customer_mark: null,
+    ai_staff_mark: null,
+    ai_marked_at: null,
   });
   const fixedReply = (chat_id, flag, body, minutesAgo) => ({
     ...message(chat_id, "ai", body, minutesAgo),
@@ -189,6 +198,7 @@ export default function supportChat({ scenario, now }) {
         }),
         chat(AI_ENDED_CHAT, "Jamie", "Do you deliver on weekends?", 90, 80, "ai", { status: "ended", ended_at: ago(78) }),
         chat(ORDER_LOOKUP_CHAT, "Jamie", "Where is my order?", 3, 2, "ai", { email_proven_at: ago(3) }),
+        chat(MARKED_CHAT, "Jamie", "Can I wash the pillow?", 10, 4, "ai"),
       ],
       support_chat_messages: [
         message(TEAM_HOURS_CHAT, "customer", "Which pillow height suits a side sleeper?", 2),
@@ -256,6 +266,14 @@ export default function supportChat({ scenario, now }) {
           ),
           ai_expert: "orders",
         },
+        message(MARKED_CHAT, "customer", "Can I wash the pillow?", 10),
+        {
+          ...message(MARKED_CHAT, "ai", "Yes. The cover comes off and can go in the washing machine on a gentle cycle.", 9.9),
+          ai_customer_mark: "unhelpful",
+          ai_marked_at: ago(6),
+        },
+        message(MARKED_CHAT, "customer", "And the filling inside?", 5),
+        { ...message(MARKED_CHAT, "ai", "The filling should not be washed. Air it out in the shade instead.", 4), ai_expert: "returns" },
       ],
       ...(week ? { site_settings: [{ key: "appointments_availability", value: JSON.stringify(week) }] } : {}),
     },

@@ -7,6 +7,7 @@ import type { ChatMessageView, ChatSummary } from "@/lib/support/chat";
 import { nextOpeningLabel, type TeamNow } from "@/lib/support/team-hours";
 import { LOGO_SRC } from "@/lib/brand-logo";
 import { AiReplyBody } from "./ai-reply-body";
+import { AiReplyMark } from "./ai-reply-mark";
 import { cn } from "@/lib/utils";
 import type { ActiveChat, Me, PendingMessage } from "./use-support-chat";
 
@@ -249,10 +250,12 @@ export function MessageBubble({
   message,
   showMeta,
   onRetry,
+  onMark,
 }: {
   message: PendingMessage;
   showMeta: boolean;
   onRetry?: (id: string) => void;
+  onMark?: (id: string) => Promise<void>;
 }) {
   if (message.sender === "staff" || message.sender === "ai") {
     const ai = message.sender === "ai";
@@ -273,6 +276,7 @@ export function MessageBubble({
             {ai ? <AiReplyBody text={message.body} trackingLinks={message.trackingLinks} /> : message.body}
           </div>
           {showMeta ? <p className="mt-1 pl-1 text-[11px] text-slate-400">{timeOf(message.createdAt)}</p> : null}
+          {ai && message.aiMark && onMark ? <AiReplyMark messageId={message.id} mark={message.aiMark} onMark={onMark} /> : null}
         </div>
       </div>
     );

@@ -20,6 +20,7 @@ import {
 import { Switch } from "@/components/ui/switch";
 import { opensKeyboard, useScreenBottomPin } from "@/hooks/use-screen-bottom-pin";
 import { AI_LINK_CLASS } from "./ai-reply-body";
+import { firstMarkedIndex, MARK_FOLLOW_UP, MARK_THANKS } from "./ai-reply-mark";
 import { AssistantInfo, ASSISTANT_INFO_TITLE, teamReachOf } from "./assistant-info";
 import { Launcher, MESSAGE_MAX } from "./support-chat-launcher";
 import {
@@ -355,6 +356,7 @@ function Session({
   const firstCustomer = active.messages.findIndex((m) => m.sender === "customer");
   const joinAt = joinBannerIndex(active.messages);
   const handoffAt = handoffNoteIndex(active.messages, chat);
+  const markedAt = firstMarkedIndex(active.messages);
   const aiChat = chat.handler === "ai" || chat.handedOffAt !== null;
 
   const tail = `${active.messages.length}:${active.awaitingCode}:${chat.id}:${chat.status}:${chat.handler}:${chat.handoffUnposted}`;
@@ -497,7 +499,18 @@ function Session({
                   className="space-y-4"
                 >
                   {i === joinAt ? <JoinBanner name={m.staffName} /> : null}
-                  <MessageBubble message={m} showMeta={!next || next.sender !== m.sender} onRetry={controller.retry} />
+                  <MessageBubble
+                    message={m}
+                    showMeta={!next || next.sender !== m.sender}
+                    onRetry={controller.retry}
+                    onMark={open ? controller.markUnhelpful : undefined}
+                  />
+                  {i === markedAt ? (
+                    <AssistantNote>
+                      {chat.handler === "ai" && open ? MARK_FOLLOW_UP : MARK_THANKS}
+                      {chat.handler === "ai" && open ? <TalkToTeamButton busy={askingTeam} onClick={() => void askTeam()} /> : null}
+                    </AssistantNote>
+                  ) : null}
                   {i === firstCustomer && !creating ? (
                     active.delivered || active.messages.length > 1 ? (
                       <AssistantNote>

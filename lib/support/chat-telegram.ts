@@ -12,6 +12,14 @@ import {
   recordStaffReply,
 } from "./chat";
 import { MORNING_LIST_REPLY, renderStaffReplyOutcome, type StaffReplyDelivery } from "./chat-notices";
+import {
+  isWrongCommand,
+  isWrongMark,
+  markAiReplyWrong,
+  WRONG_ALREADY_REPLY,
+  WRONG_MARKED_REPLY,
+  WRONG_NOT_AI_REPLY,
+} from "./chat-marks";
 
 type TelegramUser = { id: number; is_bot?: boolean; first_name?: string };
 
@@ -36,7 +44,8 @@ export function isChatReplyCandidate(update: ChatTelegramUpdate): boolean {
   const message = update.message;
   if (!message || message.chat.id !== MP_CONFIG_TELEGRAM_CHAT_ID) return false;
   if (!message.reply_to_message || message.from?.is_bot) return false;
-  return !messageText(message).startsWith("/");
+  const text = messageText(message);
+  return !text.startsWith("/") || isWrongCommand(text);
 }
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
@@ -59,6 +68,7 @@ export async function handleChatReplyUpdate(
 
     if (!(await chatIdForTelegramMessage(replyTo))) {
       if (await isMorningListMessage(replyTo)) await replyInGroup(MORNING_LIST_REPLY, message.message_id);
+      else if (isWrongCommand(body)) await replyInGroup(WRONG_NOT_AI_REPLY, message.message_id);
       return;
     }
     const from = message.from;
@@ -67,6 +77,13 @@ export async function handleChatReplyUpdate(
     if (!auth.ok) {
       await replyInGroup(deniedMessage(auth.reason, from, auth.roleName), message.message_id);
       return;
+    }
+
+    if (isWrongMark(body)) {
+      const marked = await markAiReplyWrong(replyTo);
+      if (marked === "marked") return void (await replyInGroup(WRONG_MARKED_REPLY, message.message_id));
+      if (marked === "already") return void (await replyInGroup(WRONG_ALREADY_REPLY, message.message_id));
+      if (isWrongCommand(body)) return void (await replyInGroup(WRONG_NOT_AI_REPLY, message.message_id));
     }
 
     const result = await recordStaffReply({
