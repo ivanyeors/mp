@@ -223,6 +223,11 @@ hit uses the `health` entry.
 
 ## Build notes
 
+- As built (slice 19, round 2): `cleanGenericQuestion` refuses four or more digits in total
+  (any Unicode digit, whatever sits between them) and a bare `word.tld` web address, not only a
+  run of four; and an Expert `hand_off` for `customer_asked` (a Flag's reason) or `customer_upset`
+  clears the tags, as a Flag does. Other Expert hand-offs keep them.
+
 - The `company-sync` skill copies `company/` to Drive for the scheduled agents; `company/chat/` is
   not for them. Check the sync's file list and leave this folder out.
 - `company/` is not in the docs-only lane as far as `scripts/pr-risk.mjs` shows; confirm, and if

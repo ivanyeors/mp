@@ -8,7 +8,7 @@ import {
   SUPPORT_WHATSAPP_DISPLAY,
   SUPPORT_WHATSAPP_URL,
 } from "@/lib/contact";
-import { CHAT_PRIVACY_ANCHOR } from "@/lib/support/chat-privacy";
+import { CHAT_PRIVACY_ANCHOR, CHAT_TOPICS_PRIVACY_ANCHOR } from "@/lib/support/chat-privacy";
 
 const EFFECTIVE_DATE = "18 December 2026";
 
@@ -79,6 +79,10 @@ const SECTIONS: PolicySection[] = [
         id: CHAT_PRIVACY_ANCHOR,
         text: "Answer messages in our website chat. An AI assistant writes the first replies. To write them, we send our AI service provider, Anthropic, the text of your chat messages and, if the chat is linked to your customer record (you are signed in, or the email you verified in the chat matches our customer records) and started less than 24 hours ago, the details it looks up to answer you from your own orders (order number, items, status, courier, tracking link and dates), appointments (type, time and place), returns (reference, order number, status, outcome and dates) and points balance. Anthropic processes this outside Singapore and does not use it to train its models. Anthropic deletes it within 30 days, unless its safety systems flag it, in which case it can be kept for up to two years. Before we store your chat messages or send them to Anthropic, we remove card numbers and NRIC or FIN numbers that we recognise in them. You can ask for a person at any time with \"Talk to the team\" in the chat.",
       },
+      {
+        id: CHAT_TOPICS_PRIVACY_ANCHOR,
+        text: "Learn which topics customers ask about in our website chat, so we can write clearer answers and improve our products and service. When our AI assistant reads a question in the chat, it notes one or two topics for it from a fixed list and, if the question or part of it fits none of those topics, a one-sentence summary of it. The assistant is told to write the summary without names, contact details, order numbers or other personal details, and we do not keep a summary that contains an @ sign, four or more digits or a web address. We do not note topics for a message the assistant passes to our team as a health question, a privacy request, a sign of distress, a message in another language or a request for a person. We keep the topics and the summary with your message and delete them with the chat, 12 months after its last message.",
+      },
       "Send transactional messages such as order confirmations, payment receipts, shipping updates, and refund notices",
       "Prevent fraud, protect our services, and maintain security",
       "Measure storefront visits (first-party visit analytics) and improve our website, products, and customer experience",
@@ -111,7 +115,7 @@ const SECTIONS: PolicySection[] = [
       "Delivery and logistics partners needed to ship your order",
       "Analytics, maps, or review providers where used to improve site functionality or display store information",
       "Advertising platforms, to measure which of our ads led to purchases, as described in Section 4",
-      "An AI service provider (Anthropic) that writes the first replies in our website chat, as described in Section 4",
+      "An AI service provider (Anthropic) that writes the first replies in our website chat and sorts chat questions by topic, as described in Section 4",
       "Professional advisers, insurers, or authorities where required by law or to protect our legal rights",
     ],
     outro: [

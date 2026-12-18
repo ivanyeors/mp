@@ -32,17 +32,18 @@ export function renderTopicsForRouter(): string {
   return ["Chat topics (id: what the customer asks about):", ...CHAT_TOPICS.map((t) => `- ${t.id}: ${t.asks}`)].join("\n");
 }
 
-const DIGIT_RUN = /\d(?:[ .-]*\d)*/g;
-const WEB_ADDRESS = /https?:|www\./i;
+const GENERIC_QUESTION_MAX_DIGITS = 3;
+const ANY_DIGIT = /\p{Nd}/gu;
+const WEB_ADDRESS = /https?:|www\.|[a-z0-9-]+\.[a-z]{2,}/i;
 
-function hasFourDigitRun(text: string): boolean {
-  return [...text.matchAll(DIGIT_RUN)].some((m) => m[0].replace(/\D/g, "").length >= 4);
+function tooManyDigits(text: string): boolean {
+  return (text.match(ANY_DIGIT) ?? []).length > GENERIC_QUESTION_MAX_DIGITS;
 }
 
 export function cleanGenericQuestion(text: string): string | null {
   const q = text.trim();
   if (!q || q.length > GENERIC_QUESTION_MAX_CHARS || /[\r\n]/.test(q)) return null;
-  if (q.includes("@") || hasFourDigitRun(q) || WEB_ADDRESS.test(q)) return null;
+  if (q.includes("@") || tooManyDigits(q) || WEB_ADDRESS.test(q)) return null;
   if (maskSensitive(q) !== q) return null;
   return q;
 }

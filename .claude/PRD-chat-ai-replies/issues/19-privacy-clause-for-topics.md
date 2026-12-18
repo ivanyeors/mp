@@ -2,7 +2,7 @@
 
 **Issue:** not filed
 **Type:** AFK, then HITL (the owner approves the wording)
-**Status:** not started; the wording waits for the owner
+**Status:** built on `prd/chat-ai-replies/19-privacy-clause-for-topics`; the wording waits for the owner (PRD, "Privacy wording for topic tagging (slice 19)"). As built, section 8 gains no monthly-totals line: slice 17 has not built the totals, so section 4 names none either.
 **Blocked by:** 09, 12
 **User stories:** 10, 15
 **Labels:** `enhancement`, `needs-triage`, `privacy`
@@ -65,6 +65,20 @@ has not approved.
 - [ ] Merged and promoted before slice 11's step 2 (the public share), as slice 09 is.
 
 ## Build notes
+
+- As built (round 2, 2026-12-18): two promises in section 4 now have code behind them.
+  `cleanGenericQuestion` refuses four or more digits anywhere in the sentence (`\p{Nd}`, so
+  "1,200", "12/34/56" and full-width digits count) and a bare `word.tld` web address
+  (`EMAIL_OR_DOMAIN_IN_TEXT`, moved to `lib/support/mask.ts`), and the line reads "four or more
+  digits or a web address". An Expert `hand_off` whose reason a Flag also uses (`customer_asked`,
+  derived from `flags.md`) or `customer_upset` stores no tags (`lib/support/chat-ai.ts`), so "we do
+  not note topics for … a request for a person" holds when the Expert, not the Router, hands off.
+  The migration's check is unchanged and stays a weaker backstop.
+- As built (round 3): the web-address test in `cleanGenericQuestion` is a loose local
+  `[a-z0-9-]+\.[a-z]{2,}` (so `mpillow.com-only`, `janetan.com_shop` and `example.com2` are refused;
+  a false positive such as "pillows.Also" only drops the sentence), and `EMAIL_OR_DOMAIN_IN_TEXT`
+  is back in `lib/support/chat.ts`. The Flag-like hand-off check tests the Expert's own reason as
+  well as a forced `order_check`, so "get me a manager" after a money-status order stores no tags.
 
 - Docs-and-copy rules: the policy is copy, but the pull request also changes the info card
   component, so it waits for the owner.

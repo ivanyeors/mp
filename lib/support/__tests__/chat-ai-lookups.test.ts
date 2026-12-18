@@ -549,4 +549,17 @@ describe("the Router and the lookups together (slices 08 and 12 merged)", () => 
     expect(aiRows(c.id).map((m) => [m.body, m.ai_expert])).toEqual([[FIXED_REPLIES.order_check, "fixed:order_check"]]);
     expect(customerMessage(c)).toMatchObject({ topics: ["order_status"], generic_question: null });
   });
+
+  it.each([
+    ["customer_asked", null],
+    ["other", ["order_status"]],
+  ] as const)("a forced order check and an Expert hand_off %s: a Flag's reason clears the tags, another keeps them (slice 19)", async (reason, topics) => {
+    h.db.orders[0] = order("oa1", A, A_ORDER, "disputed");
+    const c = await start();
+    const handOff = { text: "", toolUses: [{ name: "hand_off", input: { reason, summary: "Wants a manager to check an order." } }] };
+    const fake = fakeClaude(routed([MY_ORDERS, handOff], { topics: ["order_status"] }));
+    const outcome = await replyToCustomer(c.id, c.messageId, { client: fake.client, now: () => T0 });
+    expect(outcome).toMatchObject({ kind: "handed_off", reason: "order_check" });
+    expect(customerMessage(c).topics ?? null).toEqual(topics);
+  });
 });

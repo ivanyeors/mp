@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { settle } from "@/components/block-editor/__tests__/dom";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -192,5 +194,26 @@ describe("the assistant info card", () => {
       "It can get things wrong. This chat has ended, so to check anything with our team, start a new chat or message us on WhatsApp.",
     );
     expect(ended).not.toContain("Talk to the team");
+  });
+
+  it("says topics are noted without personal details, beside slice 09's five parts, in the wording recorded in the PRD (slice 19)", async () => {
+    mount(active("ai"));
+    const card = (await openFromHeader())!;
+    const headings = [...card.querySelectorAll("h3")].map((h) => h.textContent);
+    expect(headings).toEqual(["What it can do", "What it can't do", "It can be wrong", "Your messages", "Report a problem"]);
+
+    const yourMessages = plain([...card.querySelectorAll("h3")].find((h) => h.textContent === "Your messages")!.parentElement!);
+    const line = "It also notes the topics of your questions, leaving out personal details, so we can see what people ask about and improve our answers.";
+    expect(yourMessages).toContain(`sent to Anthropic, our AI provider, to write its replies. ${line} How we handle chat messages`);
+
+    const text = plain(card);
+    expect(text).toMatch(/Answer questions from information Mpillow has published/);
+    expect(text).toContain("Book, move or cancel a fitting");
+    expect(text).toMatch(/can get things wrong/);
+    expect(text).toMatch(/If a reply looks wrong, tell us on WhatsApp/);
+    expect(findClaims(text)).toEqual([]);
+
+    const prd = readFileSync(join(process.cwd(), ".claude/PRD-chat-ai-replies/chat-ai-replies-prd.md"), "utf8");
+    expect(prd.match(/^- \*\*Info card line:\*\* "(.+)"$/m)?.[1]).toBe(line);
   });
 });

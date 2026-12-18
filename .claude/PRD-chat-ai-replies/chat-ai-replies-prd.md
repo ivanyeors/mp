@@ -122,6 +122,29 @@ understands the question, routes it to the Experts, and a reply that is short an
 3. **The privacy policy clause and the info card line** for topic tagging are proposals in slice 19.
    _Awaiting the owner's approval_ (Question 8).
 
+### Privacy wording for topic tagging (slice 19)
+
+Status: proposed 2026-12-18, awaiting the owner's approval. The owner approves each line or rewrites
+it here; the shipped text must equal these lines (`app/[lang]/privacy-policy/privacy-policy.test.tsx`
+and `components/support/assistant-info.test.tsx` read them). When approved, replace "proposed
+2026-12-18, awaiting the owner's approval" with "approved by the owner on <date>".
+
+Changed from the slice's first draft to match the code: it says the assistant *notes* topics (no
+monthly totals exist until slice 17, so none are named); it names only questions the AI assistant
+reads (team-handled chats get no Router call); it says the summary is written without personal
+details because the Router is told to, and names what code refuses (`@`, four or more digits, a web
+link); it says Flagged messages get no topics.
+
+Round 2 (review, 2026-12-18): code now keeps the two promises the first draft made without code
+behind them. `cleanGenericQuestion` refuses four or more digits anywhere in the sentence (any
+script) and a bare `word.tld` web address, so the line says "four or more digits or a web address";
+and an Expert hand-off for a reason a Flag also uses (`customer_asked`, plus `customer_upset`)
+stores no topics, as a Flag does.
+
+- **Section 4 item:** "Learn which topics customers ask about in our website chat, so we can write clearer answers and improve our products and service. When our AI assistant reads a question in the chat, it notes one or two topics for it from a fixed list and, if the question or part of it fits none of those topics, a one-sentence summary of it. The assistant is told to write the summary without names, contact details, order numbers or other personal details, and we do not keep a summary that contains an @ sign, four or more digits or a web address. We do not note topics for a message the assistant passes to our team as a health question, a privacy request, a sign of distress, a message in another language or a request for a person. We keep the topics and the summary with your message and delete them with the chat, 12 months after its last message."
+- **Section 6 item:** "An AI service provider (Anthropic) that writes the first replies in our website chat and sorts chat questions by topic, as described in Section 4"
+- **Info card line:** "It also notes the topics of your questions, leaving out personal details, so we can see what people ask about and improve our answers."
+
 ## Fixed replies (approved 2026-12-17)
 
 Sent word for word with the "AI assistant" label. None may trip `findClaims()` (so none says
@@ -302,11 +325,12 @@ Enforced in code, outside the model, unless marked (prompt).
     into a chat.
 25. **Chat topics carry no personal details.** The Router is told to restate the question without
     names, contact details, order or booking numbers, addresses or booking dates (prompt), and
-    code refuses a Generic question with `@`, a run of four or more digits, a URL or anything the
-    chat's masking catches, storing the topics only. A Generic question is stored only when the
+    code refuses a Generic question with `@`, four or more digits in total, a web address (with or
+    without `http`/`www.`) or anything the chat's masking catches, storing the topics only. A Generic question is stored only when the
     topics include `other`; for any other topic only the topic ids are kept (code and a database
     check), since nothing uses that text in v1. A message that raised a Flag stores no topics
-    and no Generic question: it is counted by its Flag only. Tags are stored on the customer's own
+    and no Generic question: it is counted by its Flag only; nor does an Expert hand-off for a
+    reason a Flag also uses (`customer_asked`, and `customer_upset`, slice 19). Tags are stored on the customer's own
     message, written once, server-only, and deleted with the chat.
 26. **A Theme needs five customers.** The monthly grouping is sent only the numbered Generic
     questions tagged `other` (no chat id, no email); code keeps a Theme only when at least five
