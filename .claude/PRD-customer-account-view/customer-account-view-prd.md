@@ -1,6 +1,6 @@
 # PRD — One account view: every Result, Order and person on a Customer
 
-**Status:** slice 01 in progress, the rest specified (2026-12-18).
+**Status:** slice 01 in progress, the rest specified; open questions answered (2026-12-18).
 **Issue:** not filed. Each slice is a file under [`issues/`](issues/README.md).
 **Owner request (2026-12-18):** "for dropped results, create a feature under the menu dropdown list
 to allow me to link dropped orders with a existing customer or new customer (reuse our UI that's
@@ -30,10 +30,13 @@ records), `PRD-sleepers`, `PRD-results-to-customer`.
    go to the account it is linked to. For a Dropped Result this replaces ADR 0051 (f): Staff may
    link it to any account, even when it carries another email.
 2. **The person on a linked Result is a Sleeper of that account**, unless it is the account holder.
-   The link popup asks *Who is this for?* when the account has more than one person on it (see
-   Open questions 1).
-3. **The account holder sees every linked Result and person.** Staff can unlink a Result linked by
-   mistake.
+   The link popup asks *Who is this for?* only when the account has more than one person on it
+   (the holder and at least one Sleeper), with the configurator's choices: the holder, each
+   Sleeper, someone else. An account with the holder alone is not asked, and the Result is the
+   holder's.
+3. **The account holder sees every linked Result and person**, the sizing photos included. Staff
+   can unlink a Result linked by mistake, even once it is paid: the Points its Order earned the
+   account are taken back.
 4. **Each Result keeps its own status** (To do, Waiting on customer, Done, Dropped, Archived), shown
    on the account, and Staff can act on it from there.
 5. **Separate Orders grouped under one account is enough.** One checkout does not carry several
@@ -43,16 +46,19 @@ records), `PRD-sleepers`, `PRD-results-to-customer`.
 
 See [`issues/README.md`](issues/README.md).
 
+## Answered (owner, 2026-12-18)
+
+1. **When *Who is this for?* is asked:** "more than 1 sleeper, then have to ask, like our current
+   designs". Asked when the account holds the holder and at least one Sleeper; never otherwise.
+2. **Unlinking after payment:** allowed, "unlinked results that has a paid/completed order should
+   also remove the points as well". See slice 02.
+3. **The original person's Continue link:** they keep it, and stay an **Owner** of the Result.
+4. **The holder sees another person's sizing photos:** "yes of course as long as the result is
+   linked". See slice 05.
+5. **Moving a whole Customer into another account:** "no need to build this yet". Out of scope.
+
 ## Open questions
 
-1. **When *Who is this for?* is asked.** The owner said "as long as the linked account is more than
-   1 sleeper". Read as: asked when the account already has a Sleeper (the holder plus one more), and
-   also when the Result's name is not the account holder's, so a first other person can be named.
-   Otherwise the Result is the holder's and nothing is asked.
-2. **Unlinking after payment.** Unlinking a Result that is on an Order would also have to move the
-   Order and its Points. Default: Unlink is refused once the Result is on an Order.
-3. **The original person's Continue link.** A guest who typed their own email keeps the **Result
-   access token** in their Continue link, so they stay an **Owner** of the Result after it joins
-   another account. Default: keep it; they are the person measured.
-4. **Moving a whole Customer into another account.** Linking moves one Result. Moving another
-   Customer's every Result, Order and Point into an account is a merge, not in this PRD.
+1. **Where a paid Order goes on Unlink.** Default (slice 02): to the **Customer** of the email the
+   Result carried before the link. Unlink is refused when the Result had no email before, or when
+   the Order holds anything besides this Result and its pair.
