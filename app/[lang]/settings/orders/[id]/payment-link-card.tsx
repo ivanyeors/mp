@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Check, Copy, Link2, Loader2, QrCode, Send } from "lucide-react";
+import { Check, Copy, Link2, Loader2, Send } from "lucide-react";
 import { toast } from "sonner";
 
 import { Badge } from "@/components/ui/badge";
@@ -61,7 +61,6 @@ export function PaymentLinkCard({
     const [data, setData] = useState(link);
     const [sending, setSending] = useState(false);
     const [copied, setCopied] = useState(false);
-    const [showQr, setShowQr] = useState(false);
 
     const state = payLinkState(order, { expires_at: data.expiresAt }, new Date());
     const locale = isSupportedLocale(data.locale) ? data.locale : DEFAULT_LOCALE;
@@ -106,7 +105,16 @@ export function PaymentLinkCard({
                     Payment link
                 </CardTitle>
             </CardHeader>
-            <CardContent className="space-y-3 text-sm">
+            <CardContent className="flex flex-col gap-4 text-sm md:flex-row md:items-start md:gap-6">
+                {state === "payable" ? (
+                    <div className="flex shrink-0 flex-col items-center gap-2" data-payment-link-qr>
+                        <div className="rounded-lg border bg-white p-3">
+                            <QrSvg text={url} px={196} label="Payment link QR code" />
+                        </div>
+                        <p className="font-medium">Scan to pay on a phone</p>
+                    </div>
+                ) : null}
+                <div className="min-w-0 flex-1 space-y-3">
                 <div className="flex flex-wrap items-center gap-2">
                     <Badge variant={state === "payable" ? "secondary" : state === "paid" ? "default" : "outline"}>
                         {STATE_LABEL[state]}
@@ -141,26 +149,8 @@ export function PaymentLinkCard({
                             <Button type="button" variant="outline" size="icon" onClick={() => void copy()} aria-label="Copy link">
                                 {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
                             </Button>
-                            <Button
-                                type="button"
-                                variant="outline"
-                                size="icon"
-                                onClick={() => setShowQr((v) => !v)}
-                                aria-pressed={showQr}
-                                aria-label="Show QR code"
-                            >
-                                <QrCode className="h-4 w-4" />
-                            </Button>
                         </div>
-                        {showQr ? (
-                            <div className="flex flex-col items-center gap-1">
-                                <div className="rounded-md bg-white p-2">
-                                    <QrSvg text={url} px={144} label="Payment link QR code" />
-                                </div>
-                                <p className="text-xs text-muted-foreground">Scan to pay on a phone</p>
-                            </div>
-                        ) : null}
-                        <Button type="button" variant="secondary" className="w-full" onClick={() => void resend()} disabled={sending}>
+                        <Button type="button" variant="secondary" className="w-full md:w-auto" onClick={() => void resend()} disabled={sending}>
                             {sending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
                             {emailButtonLabel(state, everSent)}
                         </Button>
@@ -181,6 +171,7 @@ export function PaymentLinkCard({
                         </div>
                     </>
                 ) : null}
+                </div>
             </CardContent>
         </Card>
     );

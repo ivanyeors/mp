@@ -2,6 +2,7 @@ import Link from "next/link";
 import { THEME_MAX_QUESTIONS, THEME_MIN_CUSTOMERS, themesCopyText, type ThemeMonth } from "@/lib/support/chat-themes";
 import { CopyButton } from "./copy-button";
 import { fmtMonth } from "./format";
+import { MonthSwitcher, monthsNewestFirst } from "./month-switcher";
 
 const n = (v: number) => v.toLocaleString("en-SG");
 
@@ -38,13 +39,24 @@ function ThemeMonthBlock({ month }: { month: ThemeMonth }) {
   );
 }
 
-export function OtherQuestionsGrouped({ months, filesHref }: { months: ThemeMonth[] | null; filesHref?: string }) {
+export function OtherQuestionsGrouped({
+  months,
+  month,
+  filesHref,
+  switcher,
+}: {
+  months: ThemeMonth[] | null;
+  month: string | null;
+  filesHref?: string;
+  switcher?: { path: string; anchor: string };
+}) {
+  const shown = months?.find((m) => m.month === month) ?? null;
   return (
     <div className="space-y-3">
       <div className="space-y-1">
         <h3 id="other-questions-grouped" className="text-sm font-semibold">Other questions, grouped</h3>
-        <p className="max-w-3xl text-sm text-muted-foreground">
-          Once a month, the questions tagged Other are grouped by what they ask, to show which FAQ entries are missing. A theme is shown only when at least {THEME_MIN_CUSTOMERS} different customers asked it. No single question is shown or copied.
+        <p className="max-w-3xl text-xs leading-5 text-muted-foreground">
+          The questions tagged Other, grouped once a month by what they ask, to show which FAQ entries are missing. A theme is shown only when at least {THEME_MIN_CUSTOMERS} different customers asked it. No single question is shown or copied.
           {filesHref ? (
             <>
               {" "}
@@ -53,16 +65,15 @@ export function OtherQuestionsGrouped({ months, filesHref }: { months: ThemeMont
           ) : null}
         </p>
       </div>
+      {switcher && months && month ? <MonthSwitcher months={monthsNewestFirst(months)} selected={month} path={switcher.path} anchor={switcher.anchor} /> : null}
       {months === null ? (
         <p className="text-xs text-muted-foreground">The themes could not be read.</p>
-      ) : months.length === 0 ? (
-        <p className="text-xs text-muted-foreground">No month grouped yet. The daily job groups last month&apos;s questions in the first week of each month, while AI replies are on.</p>
+      ) : shown ? (
+        <ThemeMonthBlock month={shown} />
       ) : (
-        <div className="grid gap-6 xl:grid-cols-2">
-          {months.map((m) => (
-            <ThemeMonthBlock key={m.month} month={m} />
-          ))}
-        </div>
+        <p className="text-xs text-muted-foreground">
+          {month ? `${fmtMonth(month)} is not grouped. ` : ""}A month is grouped in the first week of the next, while AI replies are on.
+        </p>
       )}
     </div>
   );

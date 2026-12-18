@@ -22,8 +22,15 @@ function label(id: string, harness: ReturnType<typeof readChatHarness>): string 
   return (harness.ok && harness.experts.find((e) => e.id === id)?.name) || id;
 }
 
-export default async function ChatAgentPage({ params }: { params: Promise<{ lang: string; id: string }> }) {
+export default async function ChatAgentPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ lang: string; id: string }>;
+  searchParams?: Promise<{ month?: string | string[] }>;
+}) {
   const { lang, id } = await params;
+  const { month } = (await searchParams) ?? {};
   const locale: Locale = isSupportedLocale(lang) ? lang : DEFAULT_LOCALE;
   await requireAdminPage("company", locale);
 
@@ -49,7 +56,7 @@ export default async function ChatAgentPage({ params }: { params: Promise<{ lang
   return (
     <div className="w-full max-w-[90rem] pb-14 text-foreground">
       <SettingsBreadcrumbDetail label={label(id, harness)} />
-      <ChatAgentDetail harness={harness} id={id} source={source} sharedSource={readChatAgentSource("shared")} months={months} topicMonths={topicMonths} themeMonths={themeMonths} locale={locale} />
+      <ChatAgentDetail harness={harness} id={id} source={source} sharedSource={readChatAgentSource("shared")} months={months} topicMonths={topicMonths} themeMonths={themeMonths} month={month} locale={locale} />
     </div>
   );
 }
