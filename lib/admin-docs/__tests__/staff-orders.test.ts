@@ -39,6 +39,8 @@ describe("Staff orders guide", () => {
     expect(words).toContain("Press Pay in-store");
     expect(words).toContain("No payment link is emailed");
     expect(words).toContain("Nothing is charged, taken from stock or emailed before you press Mark as paid");
+    expect(words).toContain("Press Mark paid another way on the Order page");
+    expect(words).not.toMatch(/press Mark as paid on the order/i);
     expect(words).toContain(OUTSIDE_STRIPE_METHOD_LABELS.bank_transfer);
     expect(words).toContain("Pay in-store takes no points");
     expect(words).toContain("never gets two orders");

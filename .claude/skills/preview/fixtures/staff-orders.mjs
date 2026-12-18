@@ -447,6 +447,14 @@ export default function staffOrders({ now }) {
           metadata: { source: "staff_order" },
           created_at: at(1),
         },
+        {
+          id: "00000000-0000-4000-8000-0000005f2003",
+          order_id: ORDER.paid,
+          event_type: "payment_confirmed",
+          message: "Payment confirmed via Stripe",
+          metadata: { stripe_session_id: "cs_preview_staff", payment_intent: "pi_preview_staff" },
+          created_at: at(5),
+        },
       ],
     },
   };
