@@ -64,5 +64,6 @@ See [`issues/README.md`](issues/README.md).
 
 ## Open questions
 
-None. Slice 02 reads answer 6 as: a paid Result that had no email before the link cannot be
-unlinked, because its Order must keep an email.
+None. A paid Result always has an email (owner, 2026-12-18: "it's impossible for a paid result
+not to have email"). One that got its email only from the link has no earlier email to go back to,
+so it stays with its Order where it was paid (slice 02).
