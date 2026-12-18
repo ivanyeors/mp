@@ -193,6 +193,18 @@ describe("Order page: an unpaid Order from Pay in-store", () => {
     expect(linkedResultBadges()).toContain("Released");
   });
 
+  it("shows the payment link QR above the order's items while unpaid, and no QR once paid", async () => {
+    await mount(UNPAID);
+    const qr = host.querySelector("[aria-label='Payment link QR code']")!;
+    const items = [...host.querySelectorAll("div")].find((d) => d.textContent?.trim() === "Order items")!;
+    expect(qr.compareDocumentPosition(items) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+    act(() => root?.unmount());
+    host.remove();
+    await mount(PAID);
+    expect(host.querySelector("[aria-label='Payment link QR code']")).toBeNull();
+  });
+
   it("says Email the link for a link that was never sent", async () => {
     await mount(UNPAID);
     expect(buttons()).toContain("Email the link");

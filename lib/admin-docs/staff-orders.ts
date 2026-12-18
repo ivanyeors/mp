@@ -112,7 +112,7 @@ export function staffOrdersGuideSections(): DocSection[] {
           kind: "list",
           items: [
             "Copy the link to send it by WhatsApp instead.",
-            "Standing with them? Show the QR code and they scan it to pay on their phone.",
+            "Standing with them? Open the order: the QR code is at the top of its page and they scan it to pay on their phone.",
             `On the order's page, the Payment link card shows when it was sent and to whom. Email the link again sends it once more and gives it another ${PAY_LINK_LIFETIME_DAYS} days.`,
           ],
         },
@@ -239,7 +239,7 @@ export function staffOrdersGuideSections(): DocSection[] {
           kind: "steps",
           items: [
             "Choose Self-collect or Ship to an address, as for Pay.",
-            "Press Pay in-store. The order is made from the customisation at its Costings price and you are taken to its Order page. No payment link is emailed and no QR opens.",
+            "Press Pay in-store. The order is made from the customisation at its Costings price and you are taken to its Order page. No payment link is emailed. The payment link's QR code is at the top of that page, in case the customer would rather scan it and pay on their phone.",
             "Check that the money has arrived in the bank account.",
             "Press Mark as paid on the Order page and choose PayNow or bank transfer to our account. Only then is the order paid: its stock is taken, the Discount code is counted, and the customer is emailed the receipt with the invoice. A Self-collect order that is not a pre-order is delivered at once. A Self-collect pre-order waits: press Mark as collected when the customer takes it.",
           ],
