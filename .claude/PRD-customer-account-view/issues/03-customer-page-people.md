@@ -2,7 +2,7 @@
 
 **Issue:** not filed
 **Type:** AFK
-**Status:** specified, not started
+**Status:** built and merged into `claude/ecstatic-cerf-22jd7j`; reviewer said ship; awaiting owner review
 **Blocked by:** 01
 **Labels:** `enhancement`, `area:admin`
 
@@ -26,7 +26,7 @@ list (owner decisions 4 and 5).
 
 ## Acceptance criteria
 
-- [ ] A sample Customer with a holder Result, a Sleeper with a Dropped Result and two Orders shows
+- [x] A sample Customer with a holder Result, a Sleeper with a Dropped Result and two Orders shows
       each Result under its person with the status Results gives it (test against `queue-row`).
-- [ ] Without `results`, the Results and photos are left out and the rest still shows.
-- [ ] `preview shoot` desktop and phone; a Customer with no Sleepers looks as today.
+- [x] Without `results`, the Results and photos are left out and the rest still shows.
+- [x] `preview shoot` desktop and phone; a Customer with no Sleepers looks as today.

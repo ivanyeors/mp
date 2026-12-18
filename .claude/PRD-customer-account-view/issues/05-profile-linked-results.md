@@ -2,7 +2,7 @@
 
 **Issue:** not filed
 **Type:** AFK
-**Status:** specified, not started
+**Status:** built and merged into `claude/ecstatic-cerf-22jd7j`; reviewer said ship; awaiting owner review
 **Blocked by:** 01
 **Labels:** `enhancement`, `area:storefront`
 
@@ -22,7 +22,7 @@ under who it is for (owner decision 3).
 
 ## Acceptance criteria
 
-- [ ] Test: a Result linked to the account with `sleeperId` shows under that Sleeper's name.
-- [ ] Test: a linked Sleeper's Result shows its photos; once unlinked (slice 02) it and its photos
+- [x] Test: a Result linked to the account with `sleeperId` shows under that Sleeper's name.
+- [x] Test: a linked Sleeper's Result shows its photos; once unlinked (slice 02) it and its photos
       no longer show.
-- [ ] `preview shoot` of `/account/results` for a sample holder with a Sleeper.
+- [x] `preview shoot` of `/account/results` for a sample holder with a Sleeper.

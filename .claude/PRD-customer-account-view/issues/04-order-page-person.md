@@ -2,7 +2,7 @@
 
 **Issue:** not filed
 **Type:** AFK
-**Status:** specified, not started
+**Status:** built and merged into `claude/ecstatic-cerf-22jd7j`; reviewer said ship; awaiting owner review
 **Blocked by:** none
 **Labels:** `enhancement`, `area:admin`
 
@@ -20,6 +20,6 @@ Result shows that person's sizing photos and measurements on the line, not only 
 
 ## Acceptance criteria
 
-- [ ] An Order with two units for two people shows each name; an unanswered unit shows the buyer.
-- [ ] Photos load only for Staff holding `results`.
-- [ ] `preview shoot` desktop and phone.
+- [x] An Order with two units for two people shows each name; an unanswered unit shows the buyer.
+- [x] Photos load only for Staff holding `results`.
+- [x] `preview shoot` desktop and phone.

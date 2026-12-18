@@ -2,7 +2,7 @@
 
 **Issue:** not filed
 **Type:** AFK
-**Status:** in progress (branch `claude/ecstatic-cerf-22jd7j`)
+**Status:** built, with the Continue-link email fix (01b), on `claude/ecstatic-cerf-22jd7j`; awaiting owner review (migration `20261218210000_result_link_marks.sql` written, not applied)
 **Blocked by:** none
 **Labels:** `enhancement`, `area:admin`
 

@@ -2,7 +2,7 @@
 
 **Issue:** not filed
 **Type:** AFK, owner review (moves a paid **Order** and takes back **Points**)
-**Status:** built on branch `prd/customer-account-view/02-unlink-result`, awaiting review (migration `20261218220000_result_unlink_order.sql` written, not applied)
+**Status:** built and merged into `claude/ecstatic-cerf-22jd7j`; reviewer said ship (money); awaiting owner review (migration `20261218220000_result_unlink_order.sql` written, not applied)
 **Blocked by:** 01
 **Labels:** `enhancement`, `area:admin`
 
