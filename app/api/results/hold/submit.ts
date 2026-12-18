@@ -6,7 +6,7 @@ import { z } from "zod";
 import { createHash, randomUUID } from "crypto";
 import { secretMatches } from "@/lib/auth/secret";
 import { supabaseAdmin } from "@/lib/supabase/server";
-import { keepOnlyStoredSleeperId } from "@/lib/customer-pillow/result-sleepers";
+import { keepOnlyTrustedPillowFor } from "@/lib/customer-pillow/result-sleepers";
 import { getAuthUser } from "@/lib/auth/user";
 import { requireResultAccess } from "@/lib/results/access";
 import { priceResult } from "@/lib/result-pricing";
@@ -898,7 +898,7 @@ export async function submitResult(
 
   const row = {
     id: resultId,
-    data: (await keepOnlyStoredSleeperId(admin, input.responseId, input.measurements)) ?? {},
+    data: (await keepOnlyTrustedPillowFor(admin, input.responseId, input.measurements, input.email)) ?? {},
     is_final: true,
     ...(assisted
       ? {}

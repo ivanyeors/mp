@@ -17,6 +17,7 @@ import { getAdminContext, requireAnyAdmin } from "@/lib/auth/admin";
 import { getStaffByAssistCode } from "@/lib/assist-link";
 import { customerForCustomisation } from "@/lib/crm/customisation-customer";
 import { loadSignedInCustomer } from "@/lib/customer-pillow/own";
+import { changesPillowFor } from "@/lib/customer-pillow/pillow-for";
 import { requireResultAccess } from "@/lib/results/access";
 import { clientIp, rateLimitExceeded } from "@/lib/rate-limit";
 import { listMpConfigResponses } from "@/lib/results/admin/responses-list";
@@ -341,9 +342,9 @@ export async function POST(req: Request) {
     existing?.data && typeof existing.data === "object" && !Array.isArray(existing.data)
       ? (existing.data as Record<string, unknown>)
       : null;
-  const data: Record<string, unknown> = storedData
-    ? { ...storedData, ...keysTheCallerSent(parsed.data.data, (body as { data: object }).data) }
-    : parsed.data.data;
+  const sentData: Record<string, unknown> = keysTheCallerSent(parsed.data.data, (body as { data: object }).data);
+  const data: Record<string, unknown> = storedData ? { ...storedData, ...sentData } : parsed.data.data;
+  if (changesPillowFor(storedData, sentData)) delete data.pillowForBy;
   if (data.sleeperId === null || data.pillowFor !== "other") delete data.sleeperId;
   row.data = data;
 

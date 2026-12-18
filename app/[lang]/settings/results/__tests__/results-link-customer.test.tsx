@@ -339,6 +339,29 @@ describe("Link customer… on the Results row menu", () => {
     expect(h.toast.success).not.toHaveBeenCalled();
   });
 
+  it("when one build of a pair stayed linked, says so and shows that build linked", async () => {
+    const anchor = id(20);
+    const stayed = "The Mpillow stayed linked to jorge@example.com, but the Mbolster didn't link. Reload, then link the Mbolster again.";
+    resultAnswers = [
+      {
+        status: 500,
+        body: { error: stayed, customerId: JORGE_ID, created: false, email: "jorge@example.com", marketingEmail: "subscribed", resultIds: [anchor] },
+      },
+    ];
+    await mount([
+      row(20, { status: "declined", source: "online_purchase", payment_intent_id: "pi_20", paired_build_id: anchor, data: { name: "Jorge Lim" } }),
+      row(21, { status: "declined", source: "online_purchase", product_type: "bolster", paired_build_id: anchor, data: { name: "Jorge Lim" } }),
+    ]);
+    await openLink();
+    await pickJorge();
+    await confirmLink();
+    expect(dialog()).toBeNull();
+    expect(h.toast.error).toHaveBeenCalledWith(stayed);
+    expect(h.toast.success).not.toHaveBeenCalled();
+    expect(table()).toContain("jorge@example.com");
+    expect(table()).toContain("No email");
+  });
+
   it("a refusal shows in the dialog, which stays open, and the row is unchanged", async () => {
     resultAnswers = [{ status: 409, body: { error: "This Result changed while you were editing it. Reload and try again." } }];
     await mount([row(11, { data: { name: "Jorge Lim" } })]);

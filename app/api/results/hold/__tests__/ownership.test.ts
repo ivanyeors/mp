@@ -365,3 +365,32 @@ describe("POST /api/results/hold — who the pillow is for", () => {
     expect(h.rows.get(ID)?.data).toEqual({ name: "Mum", pillowFor: "other", sleeperId: MUM });
   });
 });
+
+describe("POST /api/results/hold — Staff's answer on an Assist link Result", () => {
+  const MUM = "22222222-2222-4222-8222-222222222222";
+  const assistedDraft = { ...heldRow, status: null, source: "staff_assisted", payment_intent_id: null };
+  const deferred = { deferred: true, token: TOKEN, preferenceLines: [], shippingMethodId: undefined, shippingAddress: undefined };
+  const staffAnswer = { pillowFor: "other", sleeperId: MUM, pillowForBy: "staff" };
+
+  it("never stores a Staff mark the hold sends", async () => {
+    h.rows.set(ID, { ...assistedDraft, data: { name: "Ana" } });
+    const res = await post({ ...deferred, measurements: { name: "Ana", pillowFor: "other", pillowForBy: "staff" } });
+    expect(res.status).toBe(200);
+    expect(h.rows.get(ID)?.data).toEqual({ name: "Ana", pillowFor: "other" });
+  });
+
+  it("keeps Staff's answer through a hold to the same email, whatever the hold sends", async () => {
+    h.rows.set(ID, { ...assistedDraft, data: { name: "Mum", ...staffAnswer } });
+    const res = await post({ ...deferred, email: "OWNER@x.test", measurements: { name: "Mum", pillowFor: "self" } });
+    expect(res.status).toBe(200);
+    expect(h.rows.get(ID)?.data).toEqual({ name: "Mum", ...staffAnswer });
+  });
+
+  it("drops Staff's answer when the hold sends the Result to another email", async () => {
+    h.rows.set(ID, { ...assistedDraft, data: { name: "Mum", ...staffAnswer } });
+    const res = await post({ ...deferred, email: "else@x.test", measurements: { name: "Mum", ...staffAnswer } });
+    expect(res.status).toBe(200);
+    expect(h.rows.get(ID)).toMatchObject({ customer_email: "else@x.test", data: { name: "Mum" } });
+    expect(h.rows.get(ID)?.data).toEqual({ name: "Mum" });
+  });
+});

@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 
 import { fakeAftercareDb, type AftercareFakeDb } from "@/lib/aftercare/__tests__/fake-db";
-import { writeResultSleepers } from "../result-sleepers";
+import { keepOnlyTrustedPillowFor, writeResultSleepers } from "../result-sleepers";
 
 const CUSTOMER = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
 const RESULT = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
@@ -49,5 +49,21 @@ describe("whose each paid unit is, from the Result's answer", () => {
   it("an online Result's answer counts, as before", async () => {
     seed({ source: "online_customization", data: { name: "Mum", pillowFor: "other", sleeperId: MUM } });
     expect(await write()).toBe(2);
+  });
+});
+
+describe("what a hold or a Staff edit may store of whose pillow it is", () => {
+  const staffAnswer = { pillowFor: "other", sleeperId: MUM, pillowForBy: "staff" };
+  const keep = (measurements: Record<string, unknown>, email?: string) =>
+    keepOnlyTrustedPillowFor(fakeAftercareDb(db) as never, RESULT, measurements, email);
+
+  it("a Staff edit, which keeps the Result's email, keeps Staff's answer", async () => {
+    seed({ customer_email: "owner@x.test", data: { name: "Mum", ...staffAnswer } });
+    expect(await keep({ name: "Mum", shoulderLength: "41" })).toEqual({ name: "Mum", shoulderLength: "41", ...staffAnswer });
+  });
+
+  it("with no Staff answer stored, keeps what was sent but a mark", async () => {
+    seed({ customer_email: "owner@x.test", data: { name: "Mum" } });
+    expect(await keep({ name: "Mum", pillowFor: "self", pillowForBy: "staff" }, "owner@x.test")).toEqual({ name: "Mum", pillowFor: "self" });
   });
 });

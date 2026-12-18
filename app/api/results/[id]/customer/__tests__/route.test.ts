@@ -3,6 +3,8 @@ import type { AftercareFakeDb } from "@/lib/aftercare/__tests__/fake-db";
 
 const h = vi.hoisted(() => ({
   db: {} as AftercareFakeDb,
+  failingUpdates: new Set<number>(),
+  updates: 0,
   ctx: null as null | { userId: string; email: string; permissions: Set<string> },
   audit: vi.fn(),
 }));
@@ -10,7 +12,34 @@ const h = vi.hoisted(() => ({
 vi.mock("@/lib/supabase/server", async () => {
   const { fakeAftercareDb: fake } = await import("@/lib/aftercare/__tests__/fake-db");
   const { setMarketingEmailRpc: rpc } = await import("@/lib/marketing-consent/__tests__/fake-consent");
-  return { supabaseAdmin: () => fake(h.db, { set_marketing_email: rpc }) };
+  const failing: unknown = new Proxy(
+    {},
+    {
+      get: (_, key) =>
+        key === "then"
+          ? (resolve: (v: unknown) => unknown) => resolve({ data: null, error: { message: "database down" } })
+          : () => failing,
+    },
+  );
+  return {
+    supabaseAdmin: () => {
+      const client = fake(h.db, { set_marketing_email: rpc });
+      const from = client.from.bind(client);
+      return {
+        ...client,
+        from: (table: string) => {
+          const q = from(table);
+          if (table !== "mp_config_responses") return q;
+          const update = q.update;
+          q.update = (patch: Record<string, unknown>) => {
+            h.updates += 1;
+            return h.failingUpdates.has(h.updates) ? (failing as typeof q) : update(patch);
+          };
+          return q;
+        },
+      };
+    },
+  };
 });
 vi.mock("@/lib/auth/admin", async () => {
   const { NextResponse: R } = await import("next/server");
@@ -73,6 +102,8 @@ function seed(row: Record<string, unknown> = {}) {
 
 beforeEach(() => {
   h.audit.mockReset();
+  h.failingUpdates = new Set();
+  h.updates = 0;
   h.ctx = {
     userId: "u-1",
     email: "staff@x.test",
@@ -290,6 +321,12 @@ describe("POST /api/results/[id]/customer — whose pillow it is", () => {
     expect(result().data).toEqual({ name: "Mei" });
   });
 
+  it("a Draft already theirs by email, with no Customer stamped on it, keeps its answer", async () => {
+    seed({ customer_id: null, customer_email: " Jorge@x.test ", data: { name: "Ana", pillowFor: "other", sleeperId: ANA } });
+    expect((await post({ mode: "link", customerId: BOUGHT, marketingEmail: false })).status).toBe(200);
+    expect(result()).toMatchObject({ customer_id: BOUGHT, data: { name: "Ana", pillowFor: "other", sleeperId: ANA } });
+  });
+
   it("linking the same account again leaves its answer as it was", async () => {
     seed({ customer_id: BOUGHT, customer_email: "jorge@x.test", data: { name: "Ana", pillowFor: "other", sleeperId: ANA } });
     expect((await post({ mode: "link", customerId: BOUGHT, marketingEmail: false })).status).toBe(200);
@@ -451,6 +488,59 @@ describe("POST /api/results/[id]/customer — a Paired build is linked as one", 
     expect(responses.find((r) => r.id === COMPANION)).toMatchObject({ customer_id: null, customer_email: "guest@x.test" });
     expect(sleepersOf(BOUGHT).map((x) => x.name)).toEqual(["Ana"]);
     expect(customer("jorge@x.test")!.marketing_email).toBe("not_subscribed");
+    expect(h.audit.mock.calls.map(([a]) => a.action)).toEqual(["customer_sleeper.create", "customer_sleeper.remove"]);
+  });
+});
+
+describe("POST /api/results/[id]/customer — a build the put-back could not undo", () => {
+  const ANCHOR = "aaaaaaaa-aaaa-4aaa-8aaa-0000000000a1";
+  const COMPANION = "aaaaaaaa-aaaa-4aaa-8aaa-0000000000b2";
+  const member = (id: string, row: Record<string, unknown> = {}) => ({
+    id,
+    paired_build_id: ANCHOR,
+    product_type: "pillow",
+    status: "declined",
+    source: "online_purchase",
+    payment_intent_id: "pi_pair",
+    customer_id: null,
+    customer_email: "guest@x.test",
+    customer_phone: null,
+    data: { name: "Ada" },
+    updated_at: SAVED_AT,
+    ...row,
+  });
+  const rowOf = (id: string) => h.db.mp_config_responses!.find((r) => r.id === id)!;
+
+  beforeEach(() => {
+    h.db.mp_config_responses = [member(ANCHOR), member(COMPANION, { product_type: "bolster", data: { heightCm: "158" } })];
+  });
+
+  it("keeps the new name, audits the build that stayed linked, and says which one it is", async () => {
+    h.failingUpdates = new Set([2, 3]);
+    const res = await post({ mode: "link", customerId: BOUGHT, marketingEmail: false, pillowFor: { newName: "Mei" } }, ANCHOR);
+    expect(res.status).toBe(500);
+    const body = await res.json();
+    expect(body).toMatchObject({ customerId: BOUGHT, email: "jorge@x.test", resultIds: [ANCHOR] });
+    expect(body.error).toBe(
+      "The Mpillow stayed linked to jorge@x.test, but the Mbolster didn't link. Reload, then link the Mbolster again.",
+    );
+    const mei = h.db.customer_sleepers!.find((x) => x.name === "Mei");
+    expect(mei).toMatchObject({ customer_id: BOUGHT, created_by: "staff" });
+    expect(rowOf(ANCHOR)).toMatchObject({ customer_id: BOUGHT, data: { pillowFor: "other", sleeperId: mei!.id } });
+    expect(rowOf(COMPANION)).toMatchObject({ customer_id: null, customer_email: "guest@x.test" });
+    const links = h.audit.mock.calls.map(([a]) => a).filter((a) => a.action === "result.customer_link");
+    expect(links.map((a) => a.entityId)).toEqual([ANCHOR]);
+    expect(links[0]!.before).toMatchObject({ customer_id: null, customer_email: "guest@x.test" });
+    expect(h.audit.mock.calls.map(([a]) => a.action)).not.toContain("customer_sleeper.remove");
+  });
+
+  it("a put-back that works leaves nothing linked and no audit, as before", async () => {
+    h.failingUpdates = new Set([2]);
+    const res = await post({ mode: "link", customerId: BOUGHT, marketingEmail: false, pillowFor: { newName: "Mei" } }, ANCHOR);
+    expect(res.status).toBe(500);
+    expect(await res.json()).toEqual({ error: "database down" });
+    expect(rowOf(ANCHOR)).toMatchObject({ customer_id: null, customer_email: "guest@x.test", data: { name: "Ada" } });
+    expect(h.db.customer_sleepers!.map((x) => x.name)).not.toContain("Mei");
     expect(h.audit.mock.calls.map(([a]) => a.action)).toEqual(["customer_sleeper.create", "customer_sleeper.remove"]);
   });
 });

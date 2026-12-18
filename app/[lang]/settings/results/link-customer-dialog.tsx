@@ -35,7 +35,7 @@ type PillowFor = "self" | { sleeperId: string } | { newName: string };
 
 type LinkBody = { mode: "link"; customerId: string; phone?: string; marketingEmail: boolean; pillowFor?: PillowFor };
 
-type Refused = { error: string; field: string | null };
+type Refused = { error: string; field: string | null; stayedLinked: LinkedResult | null };
 
 type Errors = { phone?: string; person?: string; form?: string };
 
@@ -74,20 +74,25 @@ async function linkResult(resultId: string, body: LinkBody, fallbackEmail: strin
       body: JSON.stringify(body),
     });
     const json = await res.json().catch(() => null);
-    if (!res.ok || typeof json?.customerId !== "string") {
-      return {
-        error: typeof json?.error === "string" ? json.error : "Couldn't link the customer.",
-        field: typeof json?.field === "string" ? json.field : null,
-      };
-    }
+    const linked: LinkedResult | null =
+      typeof json?.customerId === "string"
+        ? {
+            resultIds: Array.isArray(json.resultIds)
+              ? json.resultIds.filter((id: unknown) => typeof id === "string")
+              : [resultId],
+            customerId: json.customerId,
+            email: typeof json.email === "string" ? json.email : fallbackEmail,
+            marketingEmail: isMarketingEmailState(json.marketingEmail) ? json.marketingEmail : null,
+          }
+        : null;
+    if (res.ok && linked) return linked;
     return {
-      resultIds: Array.isArray(json.resultIds) ? json.resultIds.filter((id: unknown) => typeof id === "string") : [resultId],
-      customerId: json.customerId,
-      email: typeof json.email === "string" ? json.email : fallbackEmail,
-      marketingEmail: isMarketingEmailState(json.marketingEmail) ? json.marketingEmail : null,
+      error: typeof json?.error === "string" ? json.error : "Couldn't link the customer.",
+      field: typeof json?.field === "string" ? json.field : null,
+      stayedLinked: linked && linked.resultIds.length > 0 ? linked : null,
     };
   } catch {
-    return { error: OFFLINE, field: null };
+    return { error: OFFLINE, field: null, stayedLinked: null };
   }
 }
 
@@ -183,6 +188,11 @@ export function LinkCustomerDialog({
     try {
       const answer = await linkResult(resultId, body, picked.email);
       if ("error" in answer) {
+        if (answer.stayedLinked) {
+          onLinked(answer.stayedLinked);
+          toast.error(answer.error);
+          return;
+        }
         setErrors(
           answer.field === "phone"
             ? { phone: answer.error }

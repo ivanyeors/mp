@@ -91,7 +91,9 @@ Owner, 2026-12-18. `app/[lang]/settings/results/link-customer-dialog.tsx`, `POST
   every other place Staff name a pillow. Staff's answer carries `data.pillowForBy = 'staff'`, so it
   counts at payment on an Assist link Result too (`writeResultSleepers`).
 - Moving a Result to another account with no answer drops the one stored for the old account;
-  the same account again leaves it.
+  the same account again (its `customer_id`, or no `customer_id` and the account's email) leaves it.
+- A hold keeps Staff's answer only to the same email, and a configurator save that changes the
+  answer drops the mark; neither stores a mark it sends.
 - A Paired build is one request: every build is checked first and one locked build refuses both;
   a build that changed meanwhile puts the other back. Both get the same answer, the Mpillow first.
   The audit keeps each build's contact and answer from before, for Unlink (slice 02).
