@@ -50,6 +50,7 @@ import { expireCardRequests } from "@/lib/results/card-request-expire";
 import { holdClockStart } from "@/lib/results/hold-clock";
 import { runSocialInboxMaintenance } from "@/lib/social-inbox/status";
 import { postUnansweredHandoffs, retryHandoffNotices, sweepStaleAiReplies } from "@/lib/support/chat";
+import { runSupportChatRetention } from "@/lib/support/chat-retention";
 import { runSizingPhotoMoves } from "@/lib/results/sizing-photo-drive";
 import {
   parsePaymentReminderSettings,
@@ -554,6 +555,16 @@ export async function GET(req: Request) {
     chatHandoffsWaiting = { ok: false, error: e instanceof Error ? e.message : "chat Handoff list failed" };
   }
 
+  let supportChatRetention: Awaited<ReturnType<typeof runSupportChatRetention>>;
+  try {
+    supportChatRetention = await runSupportChatRetention(admin, now);
+  } catch (e) {
+    supportChatRetention = { error: e instanceof Error ? e.message : "website chat retention failed", deleted: 0 };
+  }
+  if ("error" in supportChatRetention) {
+    console.error("results-sla: website chat retention failed:", supportChatRetention.error);
+  }
+
   let sitemapEntries: Awaited<ReturnType<typeof sitemap>> = [];
   let urlInspections: Awaited<ReturnType<typeof runUrlInspectionsFromEnv>> | { ok: false; error: string };
   try {
@@ -617,6 +628,7 @@ export async function GET(req: Request) {
     chatAiSweep,
     chatHandoffNotices,
     chatHandoffsWaiting,
+    supportChatRetention,
     sizingPhotos,
     adConversions,
   });
