@@ -19,7 +19,7 @@ describe("checkAiReply", () => {
   });
 
   it("names every rule it can fail with a plain-words description", () => {
-    expect(CHECKER_RULES.map((r) => r.id)).toEqual(["stop", "claims", "format", "length", "price", "link"]);
+    expect(CHECKER_RULES.map((r) => r.id)).toEqual(["stop", "claims", "no_orders", "format", "length", "price", "link"]);
     for (const r of CHECKER_RULES) expect(r.description.length).toBeGreaterThan(20);
   });
 
@@ -46,15 +46,15 @@ describe("checkAiReply", () => {
     expect(check("See https://example.com/x")).toEqual({ ok: false, rule: "link" });
     expect(check("See [this page](https://example.com/x)")).toEqual({ ok: false, rule: "link" });
     expect(check("Read [our FAQ](https://mpillow.com/faq)")).toEqual({ ok: true });
-    expect(check("[Track your parcel](https://track.example/abc?id=1)", { toolResults: ["tracking: https://track.example/abc?id=1"] })).toEqual({
+    expect(check("[Track your parcel](https://track.example/abc?id=1)", { trackingUrls: ["https://track.example/abc?id=1"] })).toEqual({
       ok: true,
     });
     expect(check("[Track your parcel](https://track.example/abc?id=1)")).toEqual({ ok: false, rule: "link" });
-    expect(check("[Track your parcel](https://track.example/abc)", { toolResults: ["tracking: https://track.example/abc?id=1"] })).toEqual({
+    expect(check("[Track your parcel](https://track.example/abc)", { trackingUrls: ["https://track.example/abc?id=1"] })).toEqual({
       ok: false,
       rule: "link",
     });
-    expect(check("[Track your parcel](https://track.example/ab)", { toolResults: ['{"url":"https://track.example/abc"}'] })).toEqual({
+    expect(check("[Track your parcel](https://track.example/ab)", { trackingUrls: ["https://track.example/abc"] })).toEqual({
       ok: false,
       rule: "link",
     });
@@ -278,5 +278,76 @@ describe("AI reply text elsewhere", () => {
     expect(html).toMatch(/<ul[^>]*><li><a [^>]*href="https:\/\/mpillow.com\/book"/);
     expect(html).toContain("&lt;img src=x&gt;");
     expect(html).not.toContain("<img");
+  });
+});
+
+describe("F3d: no_orders", () => {
+  it.each([
+    "You have no orders with us.",
+    "You don't have any orders with us yet.",
+    "I couldn't find any orders under your email.",
+    "I can't find that order.",
+    "I cannot locate an order with that number.",
+    "There are no orders on your account.",
+    "That order doesn't exist.",
+    "No order was found under this email.",
+    "We have no record of that order.",
+    "I don't see any orders for you.",
+    "You haven't placed any orders yet.",
+    "There aren't any orders under this email.",
+    "I wasn't able to find that order.",
+    "I don't have any record of your order.",
+  ])("refuses %j", (text) => {
+    expect(check(text, { noOrdersRule: true })).toEqual({ ok: false, rule: "no_orders" });
+  });
+
+  it.each([
+    "I can't see your orders in this chat. Sign in to see them: [Your orders](/account/orders)",
+    "Your order is **Shipped**.",
+    "You can't change the order here, but the team can.",
+    "No, the order hasn't shipped yet.",
+    "Orders usually arrive in 3 to 5 working days.",
+    "Mpillow Basic starts from **$129**.",
+    "I can't see your orders here. Sign in to see them: [Your orders](/account/orders)",
+    "I can't see your order details in this chat.",
+    "I'm sorry, I can't see your order from this chat.",
+    "There is no minimum order for free delivery.",
+    "We have no order limit.",
+    "I can't find your order's tracking link yet, it hasn't shipped.",
+    "If you can't find your order confirmation email, check spam.",
+    "We don't have any minimum order for free delivery.",
+    "You have no need to order a new cover.",
+    "I see no reason your order would be late.",
+  ])("passes %j in every state, including where the rule runs", (text) => {
+    expect(check(text, { noOrdersRule: true, knowledge: { ...knowledge, links: [...knowledge.links, "/account/orders"] } })).toEqual({ ok: true });
+    expect(check(text, { noOrdersRule: false, knowledge: { ...knowledge, links: [...knowledge.links, "/account/orders"] } })).toEqual({ ok: true });
+  });
+
+  it.each([
+    "I can't see your order information in this chat. Sign in to see it: [Your orders](/account/orders)",
+    "I can't see your orders right now. Sign in to see them: [Your orders](/account/orders)",
+    "I can't see your orders without you signing in.",
+    "I can't see your orders through this chat.",
+    "I don't see your order marked as shipped yet.",
+    "If you can't see your order in your account, sign in with the email you used at checkout.",
+  ])("passes %j when the rule does not run (lookups off, or my_orders ran this turn)", (text) => {
+    expect(check(text, { noOrdersRule: false, knowledge: { ...knowledge, links: [...knowledge.links, "/account/orders"] } })).toEqual({ ok: true });
+  });
+
+  it("does not run unless asked", () => {
+    expect(check("You have no orders with us.")).toEqual({ ok: true });
+  });
+});
+
+describe("F5: an outside link", () => {
+  it("must equal a trackingUrl of this turn and be worded Track your parcel", () => {
+    const trackingUrls = ["https://track.example/abc"];
+    expect(check("[Track your parcel](https://track.example/abc)", { trackingUrls })).toEqual({ ok: true });
+    expect(check("[track your parcel](https://track.example/abc)", { trackingUrls })).toEqual({ ok: true });
+    expect(check("[Claim your refund](https://track.example/abc)", { trackingUrls })).toEqual({ ok: false, rule: "link" });
+    expect(check("[Track your parcel](https://evil.example/x)", { trackingUrls, toolResults: ['{"name":"https://evil.example/x"}'] })).toEqual({
+      ok: false,
+      rule: "link",
+    });
   });
 });

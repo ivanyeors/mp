@@ -37,6 +37,9 @@
 //  - Slice 09, an ended chat the AI answered, for the info card's ended-chat
 //    line (Chat options, About this assistant):
 //    /support?chat=a6b28594-0000-4000-8000-0000000000ab#contact
+//  - Slice 08, an AI reply from the Customer's own order with a tracking link
+//    that opens the courier's page in a new tab:
+//    /support?chat=f5a17483-0000-4000-8000-0000000000b1#contact
 //  - Slice 07, "Talk to the team" shows under the composer of any AI chat, e.g.
 //    the two-replies chat above; --click "Talk to the team" hands it off.
 
@@ -54,6 +57,7 @@ export const NEEDS_ACTION_CHAT = "d38f5261-0000-4000-8000-0000000000a8";
 export const UNPOSTED_NOTICE_CHAT = "e4906372-0000-4000-8000-0000000000a9";
 export const HEALTH_FLAG_CHAT = "f5a17483-0000-4000-8000-0000000000aa";
 export const AI_ENDED_CHAT = "a6b28594-0000-4000-8000-0000000000ab";
+export const ORDER_LOOKUP_CHAT = "f5a17483-0000-4000-8000-0000000000b1";
 
 const DAY_MS = 24 * 60 * 60_000;
 const SGT_MS = 8 * 60 * 60_000;
@@ -103,6 +107,7 @@ export default function supportChat({ scenario, now }) {
     ai_router_input_tokens: 0,
     ai_router_output_tokens: 0,
     handoff_expert: null,
+    email_proven_at: null,
     ...extra,
   });
   let n = 0;
@@ -180,6 +185,7 @@ export default function supportChat({ scenario, now }) {
           handoff_posted_at: ago(1),
         }),
         chat(AI_ENDED_CHAT, "Jamie", "Do you deliver on weekends?", 90, 80, "ai", { status: "ended", ended_at: ago(78) }),
+        chat(ORDER_LOOKUP_CHAT, "Jamie", "Where is my order?", 3, 2, "ai", { email_proven_at: ago(3) }),
       ],
       support_chat_messages: [
         message(TEAM_HOURS_CHAT, "customer", "Which pillow height suits a side sleeper?", 2),
@@ -237,6 +243,13 @@ export default function supportChat({ scenario, now }) {
         ),
         message(AI_ENDED_CHAT, "customer", "Do you deliver on weekends?", 90),
         message(AI_ENDED_CHAT, "ai", "Deliveries go out on working days, Monday to Friday.", 80),
+        message(ORDER_LOOKUP_CHAT, "customer", "Where is my order?", 3),
+        message(
+          ORDER_LOOKUP_CHAT,
+          "ai",
+          "Your order MP-20261201-0001 is **Shipped** with Ninja Van, sent on 3 December. [Track your parcel](https://track.example/MP-20261201-0001)",
+          2,
+        ),
       ],
       ...(week ? { site_settings: [{ key: "appointments_availability", value: JSON.stringify(week) }] } : {}),
     },

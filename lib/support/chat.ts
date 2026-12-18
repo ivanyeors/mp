@@ -20,6 +20,8 @@ import { teamNow } from "./team-now";
 import { RECENT_TEAM_CHAT_DAYS, chatHandlerAtStart } from "./chat-ai-rollout";
 import { harnessState, readChatHarness } from "./chat-experts";
 import { maskSensitive } from "./mask";
+import { linkedCustomerId } from "./chat-lookups";
+import { aiTrackingLinks } from "./ai-reply-links";
 
 export const CHAT_MESSAGE_MAX_CHARS = 2000;
 export const STAFF_MESSAGE_MAX_CHARS = 4000;
@@ -33,6 +35,7 @@ export const HANDOFF_NOTICE_TRIES_IN_JOB = 2;
 export const HANDOFF_REMINDER_MS = 10 * 60_000;
 export const CUSTOMER_BACK_MS = 6 * 60 * 60_000;
 export const HANDOFF_SUMMARY_MAX_CHARS = 500;
+export const HEALTH_AND_ORDER_CHECK = "claims+order_check";
 
 export type SupportChatRow = {
   id: string;
@@ -56,6 +59,7 @@ export type SupportChatRow = {
   ai_pending_at: string | null;
   handoff_reason: HandoffReason | null;
   handed_off_at: string | null;
+  handoff_detail: string | null;
   handoff_summary: string | null;
   handoff_telegram_message_id: number | null;
   handoff_posted_at: string | null;
@@ -63,6 +67,7 @@ export type SupportChatRow = {
   handoff_reminded_at: string | null;
   team_replied_at: string | null;
   ai_intent: string | null;
+  email_proven_at: string | null;
 };
 
 export const HANDOFF_REASONS = [
@@ -85,7 +90,7 @@ export const HANDOFF_REASONS = [
 export type HandoffReason = (typeof HANDOFF_REASONS)[number];
 
 const CHAT_COLUMNS =
-  "id,token_hash,customer_id,auth_user_id,name,email,status,preview,telegram_root_message_id,created_at,last_message_at,last_seen_at,left_at,ended_at,transcript_emailed_at,transcript_message_count,handler,ai_pending_message_id,ai_pending_at,handoff_reason,handed_off_at,handoff_summary,handoff_telegram_message_id,handoff_posted_at,handoff_notice_claimed_at,handoff_reminded_at,team_replied_at,ai_intent";
+  "id,token_hash,customer_id,auth_user_id,name,email,status,preview,telegram_root_message_id,created_at,last_message_at,last_seen_at,left_at,ended_at,transcript_emailed_at,transcript_message_count,handler,ai_pending_message_id,ai_pending_at,handoff_reason,handed_off_at,handoff_detail,handoff_summary,handoff_telegram_message_id,handoff_posted_at,handoff_notice_claimed_at,handoff_reminded_at,team_replied_at,email_proven_at,ai_intent";
 const MESSAGE_COLUMNS = "id,chat_id,sender,body,staff_name,telegram_message_id,created_at";
 
 export type ChatSender = "customer" | "staff" | "ai";
@@ -97,6 +102,7 @@ export type ChatMessageView = {
   body: string;
   staffName: string | null;
   createdAt: string;
+  trackingLinks?: string[];
 };
 
 export type ChatView = {
@@ -174,13 +180,15 @@ export function toChatView(chat: SupportChatRow, now: Date = new Date()): ChatVi
 }
 
 function toMessageView(row: MessageRow): ChatMessageView {
-  return {
+  const view: ChatMessageView = {
     id: String(row.id),
     sender: row.sender,
     body: row.body,
     staffName: row.staff_name,
     createdAt: row.created_at,
   };
+  const tracking = row.sender === "ai" ? aiTrackingLinks(row.body) : [];
+  return tracking.length ? { ...view, trackingLinks: tracking } : view;
 }
 
 export function isCustomerPresent(chat: SupportChatRow, now: Date = new Date()): boolean {
@@ -337,7 +345,7 @@ async function handlerAtStart(chatId: string, email: string, now: string): Promi
 export async function startChat(
   input: { body: string; name?: string | null; now?: Date } & (
     | { customer: ChatCustomer; verifiedEmail?: undefined }
-    | { customer?: undefined; verifiedEmail: string }
+    | { customer?: undefined; verifiedEmail: string; emailProven?: boolean }
   ),
 ): Promise<{ chat: SupportChatRow; token: string; message: ChatMessageView; delivered: boolean }> {
   const now = (input.now ?? new Date()).toISOString();
@@ -347,14 +355,18 @@ export async function startChat(
   const email = customer?.email ?? clean(input.verifiedEmail, 320);
   if (!email) throw new Error("a support chat needs a verified email");
   const id = randomUUID();
-  const handler = await handlerAtStart(id, email, now);
+  const [handler, customerId] = await Promise.all([
+    handlerAtStart(id, email, now),
+    customer ? customer.customerId : linkedCustomerId(email),
+  ]);
+  const emailProven = customer ? true : "emailProven" in input && input.emailProven === true;
 
   const { data, error } = await supabaseAdmin()
     .from("support_chats")
     .insert({
       id,
       token_hash: tokenHash,
-      customer_id: customer?.customerId ?? null,
+      customer_id: customerId,
       auth_user_id: customer?.authUserId ?? null,
       name: clean(input.name, 200) ?? customer?.name ?? null,
       email,
@@ -380,6 +392,7 @@ export async function startChat(
       handoff_reminded_at: null,
       team_replied_at: null,
       ai_intent: null,
+      email_proven_at: emailProven ? now : null,
     })
     .select(CHAT_COLUMNS)
     .single();
@@ -528,7 +541,12 @@ export async function postHandoffNotice(chatId: string, opts: { tries?: number }
     const reason = claimed?.chat.handoff_reason;
     if (!claimed || !reason) return "not_owed";
     const { chat, claimedAt } = claimed;
-    const text = renderHandoffNotice(chat, { reason, summary: chat.handoff_summary, intent: chat.ai_intent ?? null });
+    const text = renderHandoffNotice(chat, {
+      reason,
+      summary: chat.handoff_summary,
+      intent: chat.ai_intent ?? null,
+      alsoOrderCheck: chat.handoff_detail === HEALTH_AND_ORDER_CHECK,
+    });
     let sent: number | null = null;
     for (let i = 0; i < (opts.tries ?? 1) && sent === null; i++) {
       sent = await replyInGroup(text, chat.telegram_root_message_id ?? undefined).catch(() => null);

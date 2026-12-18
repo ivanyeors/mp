@@ -66,6 +66,48 @@ describe("an AI reply in the chat", () => {
   });
 });
 
+describe("a tracking link from a lookup", () => {
+  const TRACK = "https://track.example/MP-20261201-0001";
+  const withLinks = (body: string, trackingLinks?: string[]) =>
+    renderToString(
+      <MessageBubble
+        message={{ id: "1", sender: "ai", body, staffName: null, createdAt: "2026-12-17T06:00:00Z", trackingLinks }}
+        showMeta={false}
+      />,
+    );
+
+  it("is a link that opens in a new tab when the reply's allowed links name it", () => {
+    const html = withLinks(`It is **Shipped**. [Track your parcel](${TRACK}) or [Free pillow](https://evil.example)`, [TRACK]);
+    const found = anchors(html);
+    expect(found).toHaveLength(1);
+    expect(found[0]).toContain(`href="${TRACK}"`);
+    expect(found[0]).toContain('target="_blank"');
+    expect(found[0]).toContain('rel="noopener noreferrer nofollow"');
+    expect(html).not.toContain("evil.example");
+  });
+
+  it("F5: stays plain words under any other wording, even with the same URL", () => {
+    const html = withLinks(`[Claim your refund](${TRACK})`, [TRACK]);
+    expect(anchors(html)).toEqual([]);
+    expect(html).toContain("Claim your refund");
+  });
+
+  it("stays plain words when it is not in the allowed links", () => {
+    expect(anchors(withLinks(`[Track your parcel](${TRACK})`))).toEqual([]);
+    expect(anchors(withLinks(`[Track your parcel](${TRACK})`, ["https://track.example/other"]))).toEqual([]);
+  });
+
+  it("is never shown for a customer or Team row", () => {
+    const html = renderToString(
+      <MessageBubble
+        message={{ id: "1", sender: "staff", body: `[Track your parcel](${TRACK})`, staffName: "Darren", createdAt: "2026-12-17T06:00:00Z", trackingLinks: [TRACK] }}
+        showMeta={false}
+      />,
+    );
+    expect(anchors(html)).toEqual([]);
+  });
+});
+
 describe("customer and Team rows", () => {
   for (const sender of ["customer", "staff"] as const) {
     it(`show a ${sender} row's markdown as the literal characters, with no link`, () => {

@@ -270,7 +270,7 @@ export function MessageBubble({
               !ai && "whitespace-pre-wrap",
             )}
           >
-            {ai ? <AiReplyBody text={message.body} /> : message.body}
+            {ai ? <AiReplyBody text={message.body} trackingLinks={message.trackingLinks} /> : message.body}
           </div>
           {showMeta ? <p className="mt-1 pl-1 text-[11px] text-slate-400">{timeOf(message.createdAt)}</p> : null}
         </div>
