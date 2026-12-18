@@ -2,7 +2,8 @@
 
 import { useState, type ReactNode } from "react";
 import Image from "next/image";
-import { useRouter } from "next/navigation";
+import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
 import { ExternalLink, FileText, ImageOff, Loader2, Pencil, Plus, Ruler, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -10,6 +11,9 @@ import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { FittingHistory } from "@/components/fittings/fitting-history";
 import { formatAdminDateTimeMY } from "@/lib/format/admin-date";
+import { getLocaleFromPathname, withLocale } from "@/lib/i18n/routing";
+import { DEFAULT_LOCALE } from "@/lib/i18n/locales";
+import type { ResultFittingView } from "@/lib/fitting-import/result-fittings";
 import {
     DRIVE_SLOT_LABELS,
     driveFileUrl,
@@ -23,17 +27,47 @@ import { STAFF_FITTING_PHOTO_LABELS, type StaffFittingPhotoView } from "@/lib/fi
 import { StaffFittingDialog } from "./staff-fitting-dialog";
 
 export type CustomerFittingsResult = FittingRecordView[] | null;
+export type ResultFittingsResult = ResultFittingView[] | null;
+
+type Entry = FittingRecordView | ResultFittingView;
+
+export function fittingsDescription(counts: { imported: number; recorded: number; results: number }): string {
+    const { imported, recorded, results } = counts;
+    const total = imported + recorded + results;
+    const kinds = [
+        { n: imported, from: "from the fitting form" },
+        { n: recorded, from: "recorded by Staff" },
+        { n: results, from: results === 1 ? "from a paid Result" : "from paid Results" },
+    ].filter((k) => k.n > 0);
+    const head = total === 1 ? "One fitting" : `${total} fittings`;
+    const where =
+        kinds.length === 1
+            ? ` ${kinds[0].from}`
+            : `, ${kinds
+                  .map((k) => `${k.n} ${k.from}`)
+                  .join(", ")
+                  .replace(/, ([^,]*)$/, " and $1")}`;
+    const profile =
+        results === 0
+            ? "The customer sees the same on their Profile, without the photos."
+            : results === total
+              ? "A paid Result's answers are not on the customer's Profile."
+              : "The customer sees the same on their Profile, without the photos or the paid Results.";
+    return `${head}${where}. Measurements are in inches${total > 1 ? ", with what each was at the visit before when it changed" : ""}. ${profile}`;
+}
 
 export function CustomerFittingsCard({
     customerId,
     fittings,
+    fromResults,
     canFit,
     whose,
 }: {
     customerId: string;
     fittings: CustomerFittingsResult | undefined;
+    fromResults?: ResultFittingsResult;
     canFit: boolean;
-    whose?: (f: FittingRecordView) => ReactNode;
+    whose?: (f: Entry) => ReactNode;
 }) {
     const [dialog, setDialog] = useState<{ session: number; fitting: FittingRecordView | null } | null>(null);
     const [removing, setRemoving] = useState<FittingRecordView | null>(null);
@@ -47,7 +81,10 @@ export function CustomerFittingsCard({
             </Card>
         );
     }
-    if (fittings.length === 0 && !canFit) return null;
+    const paid = fromResults ?? [];
+    const entries: Entry[] = [...fittings, ...paid].sort((a, b) => Date.parse(b.fittedAt) - Date.parse(a.fittedAt));
+    const resultsFailed = fromResults === null ? " Could not load the measurements from their paid Results." : "";
+    if (entries.length === 0 && !canFit && !resultsFailed) return null;
 
     const add = canFit ? (
         <Button variant="outline" size="sm" onClick={() => open(null)}>
@@ -60,7 +97,7 @@ export function CustomerFittingsCard({
 
     return (
         <>
-            {fittings.length === 0 ? (
+            {entries.length === 0 ? (
                 <Card>
                     <CardHeader className="pb-3">
                         <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
@@ -71,36 +108,31 @@ export function CustomerFittingsCard({
                             {add}
                         </div>
                         <CardDescription>
-                            No fitting on record. Add their measurements, answers and photos to keep them here.
+                            No fitting on record.{canFit ? " Add their measurements, answers and photos to keep them here." : ""}
+                            {resultsFailed}
                         </CardDescription>
                     </CardHeader>
                 </Card>
             ) : (
                 <FittingHistory
-                    fittings={fittings}
+                    fittings={entries}
                     formatDate={formatAdminDateTimeMY}
                     action={add}
                     title="Fitting"
-                    description={
-                        <>
-                            {fittings.length === 1 ? "One fitting" : `${fittings.length} fittings`}
-                            {recorded === 0 ? " from the fitting form" : imported === 0 ? " recorded by Staff" : `, ${imported} from the fitting form and ${recorded} recorded by Staff`}
-                            . Measurements are in inches
-                            {fittings.length > 1 ? ", with what each was at the visit before when it changed" : ""}. The
-                            customer sees the same on their Profile, without the photos.
-                        </>
-                    }
+                    description={`${fittingsDescription({ imported, recorded, results: paid.length })}${resultsFailed}`}
                     media={(f) =>
                         f.source === "staff" ? (
                             <StaffPhotos customerId={customerId} fitting={f} />
-                        ) : f.files.length > 0 ? (
+                        ) : f.source === "google_form" && f.files.length > 0 ? (
                             <Photos customerId={customerId} fitting={f} />
                         ) : null
                     }
                     footer={(f) => (
                         <>
                             {whose?.(f)}
-                            {f.source === "staff" ? (
+                            {f.source === "result" ? (
+                                <FromPaidResult fitting={f} />
+                            ) : f.source === "staff" ? (
                                 <RecordedHere fitting={f} canFit={canFit} onEdit={() => open(f)} onRemove={() => setRemoving(f)} />
                             ) : (
                                 <OnTheForm fitting={f} />
@@ -122,6 +154,20 @@ export function CustomerFittingsCard({
                 <RemoveFittingDialog customerId={customerId} fitting={removing} onClose={() => setRemoving(null)} />
             )}
         </>
+    );
+}
+
+function FromPaidResult({ fitting }: { fitting: ResultFittingView }) {
+    const locale = getLocaleFromPathname(usePathname() ?? "/") ?? DEFAULT_LOCALE;
+    return (
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+            <Badge variant="outline" className="font-normal">
+                From their Result, paid on {fitting.orderNumber ? `order ${fitting.orderNumber}` : "an order"}
+            </Badge>
+            <Button asChild variant="outline" size="sm">
+                <Link href={withLocale(`/settings/results/${fitting.id}`, locale)}>Open Result</Link>
+            </Button>
+        </div>
     );
 }
 
