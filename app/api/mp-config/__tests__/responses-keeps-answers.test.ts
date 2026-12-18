@@ -317,3 +317,76 @@ describe("POST /api/mp-config/responses when a save moves the Result to another 
     expect(written()).toMatchObject({ customer_email: "guest@x.test", data: { name: "Mum", ...echoed } });
   });
 });
+
+const { loadResumeDraft } = await import("@/lib/results/resume-draft");
+
+describe("a Staff-linked Draft, resumed from its Continue link and saved by the guest", () => {
+  const TOKEN = "7d7d7d7d-0000-4000-8000-000000000050";
+  const linkedDraft = {
+    id: ID,
+    status: null,
+    source: "online_customization",
+    product_type: "pillow",
+    access_token: TOKEN,
+    customer_email: "a@x.test",
+    data: { name: "Mum", shoulderLength: "40", ...STAFF_ANSWER },
+  };
+  const clientDefaults = {
+    name: "",
+    gender: "",
+    ageGroup: "",
+    bloodPressureLevel: "",
+    earDiscomfortSideSleep: "",
+    bedFirmness: "",
+    acidReflux: "",
+    shoulderLength: "",
+    neckToBack: "",
+    headToBack: "",
+    neckLength: "",
+    sleepPainAreas: [],
+    sleepPositionType: [],
+    usesBolster: "",
+  };
+  const contact = { persistContact: true, phone: "+65 9123 4567", discoverySource: "instagram" };
+  const stored = (row: Record<string, unknown>) => h.maybeSingle.mockResolvedValue({ data: row, error: null });
+  const save = (body: Record<string, unknown>) =>
+    POST(
+      new Request("https://x.test/api/mp-config/responses", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: ID, token: TOKEN, ...body }),
+      }),
+    );
+  const written = (call = 0) =>
+    h.upsert.mock.calls[call]![0] as { customer_email?: string; data: Record<string, unknown> };
+  const resumedPayload = async () => {
+    stored(structuredClone(linkedDraft));
+    const draft = await loadResumeDraft(ID, TOKEN);
+    return { ...clientDefaults, ...draft!.answers };
+  };
+
+  it.each([
+    ["an autosave", { autosave: true }],
+    ["a Save without purchasing to the same email", { ...contact, email: "A@x.test" }],
+  ])("%s keeps Staff's answer", async (_what, body) => {
+    const data = await resumedPayload();
+    stored(structuredClone(linkedDraft));
+    expect((await save({ data, ...body })).status).toBe(200);
+    expect(written().data).toMatchObject({ name: "Mum", shoulderLength: "40", ...STAFF_ANSWER });
+  });
+
+  it("a Save without purchasing to another email drops Staff's answer, and later saves still go through", async () => {
+    const data = await resumedPayload();
+    stored(structuredClone(linkedDraft));
+    expect((await save({ data, ...contact, email: "guest@x.test" })).status).toBe(200);
+    expect(written().customer_email).toBe("guest@x.test");
+    for (const key of ["pillowFor", "sleeperId", "pillowForBy"]) expect(written().data).not.toHaveProperty(key);
+
+    stored({ ...linkedDraft, customer_email: "guest@x.test", data: written().data });
+    const later = await save({ data: { ...data, shoulderLength: "41" }, autosave: true });
+    expect(later.status).toBe(200);
+    expect(h.upsert).toHaveBeenCalledTimes(2);
+    expect(written(1).data).toMatchObject({ name: "Mum", shoulderLength: "41" });
+    expect(written(1).data).not.toHaveProperty("pillowFor");
+  });
+});
