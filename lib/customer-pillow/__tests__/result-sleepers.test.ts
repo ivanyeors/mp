@@ -71,6 +71,18 @@ describe("what a hold or a Staff edit may store of whose pillow it is", () => {
     expect(await keep({ name: "Mum", linkedEmail: "mum@x.test" }, "mum@x.test")).toEqual({ name: "Mum" });
   });
 
+  it("does the same with the mark of the phone a Staff link filled in", async () => {
+    seed({ customer_email: "grace@x.test", data: { name: "Mum", linkedEmail: "grace@x.test", linkedPhone: "+6591110000" } });
+    expect(await keep({ name: "Mum", linkedPhone: "+6500000000" }, "grace@x.test")).toEqual({
+      name: "Mum",
+      linkedEmail: "grace@x.test",
+      linkedPhone: "+6591110000",
+    });
+    expect(await keep({ name: "Mum", linkedPhone: "+6591110000" }, "mum@x.test")).toEqual({ name: "Mum" });
+    seed({ customer_email: "mum@x.test", data: { name: "Mum" } });
+    expect(await keep({ name: "Mum", linkedPhone: "+6591234567" }, "mum@x.test")).toEqual({ name: "Mum" });
+  });
+
   it("with no Staff answer stored, keeps what was sent but a mark", async () => {
     seed({ customer_email: "owner@x.test", data: { name: "Mum" } });
     expect(await keep({ name: "Mum", pillowFor: "self", pillowForBy: "staff" }, "owner@x.test")).toEqual({ name: "Mum", pillowFor: "self" });

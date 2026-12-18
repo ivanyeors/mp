@@ -1,6 +1,6 @@
 import { supabaseAdmin } from "@/lib/supabase/server";
 import { callerSeesResultContact, requireResultAccess } from "@/lib/results/access";
-import { withoutLinkedEmail } from "@/lib/results/owner";
+import { withoutLinkMarks } from "@/lib/results/owner";
 import { secretMatches } from "@/lib/auth/secret";
 import { needsCustomerFinish } from "@/lib/results/needs-customer-finish";
 import type { PillowPlacementRow } from "@/lib/spatial-fillings/core";
@@ -79,7 +79,7 @@ export async function loadResumeFinish(
   return {
     id: row.id,
     token: token && secretMatches(row.access_token ?? undefined, token) ? token : null,
-    measurements: withoutLinkedEmail((row.data ?? {}) as Record<string, unknown>),
+    measurements: withoutLinkMarks((row.data ?? {}) as Record<string, unknown>),
     size: row.assigned_size as ResumeFinish["size"],
     tier: row.assigned_tier as ResumeFinish["tier"],
     email: contactShown ? (row.customer_email ?? "") : "",

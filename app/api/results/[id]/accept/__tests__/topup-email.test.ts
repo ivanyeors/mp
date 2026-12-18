@@ -42,11 +42,11 @@ const ID = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const TOKEN = "11111111-1111-4111-8111-111111111111";
 const GRACE = "c-grace";
 
-const accept = () =>
+const accept = (cookie?: string) =>
   POST(
     new Request(`https://x.test/api/results/${ID}/accept`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", ...(cookie ? { cookie } : {}) },
       body: JSON.stringify({ token: TOKEN }),
     }),
     { params: Promise.resolve({ id: ID }) },
@@ -81,12 +81,13 @@ const assignedRow = (extra: Row = {}): Row => ({
 
 const linkedToGrace = { customer_email: "grace@x.test", customer_id: GRACE, data: { linkedEmail: "grace@x.test" } };
 
-const topUpEmail = async () => {
-  const res = await accept();
+type TopUpCall = { customerEmail: string; successUrl: string; cancelUrl: string; idempotencyKey: string };
+
+const topUp = async (cookie?: string): Promise<TopUpCall> => {
+  const res = await accept(cookie);
   expect(res.status).toBe(200);
-  expect(await res.json()).toMatchObject({ needsTopUp: true, topUpAmount: 110 });
-  expect(h.createTopUpCheckout).toHaveBeenCalledOnce();
-  return h.createTopUpCheckout.mock.calls[0][0].customerEmail;
+  expect(await res.json()).toMatchObject({ needsTopUp: true });
+  return h.createTopUpCheckout.mock.calls.at(-1)![0] as TopUpCall;
 };
 
 beforeEach(() => {
@@ -111,25 +112,48 @@ beforeEach(() => {
   });
 });
 
-describe("POST /api/results/[id]/accept — the top-up checkout's email (owner, 2026-12-18)", () => {
+describe("POST /api/results/[id]/accept — the Balance payment checkout is the same for every caller (01b)", () => {
   it("fills in the Result's own email", async () => {
-    expect(await topUpEmail()).toBe("mum@x.test");
+    expect((await topUp()).customerEmail).toBe("mum@x.test");
   });
 
-  it("leaves out an email a Staff link gave when the caller holds only the token", async () => {
+  it("never puts an email a Staff link gave on it, so the token holder, the account holder and Staff share one key", async () => {
     h.db.mp_config_responses = [assignedRow(linkedToGrace)];
-    expect(await topUpEmail()).toBe("");
-  });
-
-  it("fills in the linked email for the account holder signed in", async () => {
-    h.db.mp_config_responses = [assignedRow(linkedToGrace)];
+    const byToken = await topUp();
     h.user = { id: "u-grace" };
-    expect(await topUpEmail()).toBe("grace@x.test");
+    const byGrace = await topUp();
+    h.user = null;
+    h.staff = true;
+    const byStaff = await topUp();
+
+    for (const call of [byToken, byGrace, byStaff]) expect(call.customerEmail).toBe("");
+    expect(byGrace).toEqual(byToken);
+    expect(byStaff).toEqual(byToken);
   });
 
-  it("fills in the linked email for Staff", async () => {
-    h.db.mp_config_responses = [assignedRow(linkedToGrace)];
-    h.staff = true;
-    expect(await topUpEmail()).toBe("grace@x.test");
+  it("returns to the status page with no language in the address, so a caller's language cannot change the key", async () => {
+    const english = await topUp("mp_lang=en-US");
+    const chinese = await topUp("mp_lang=zh-CN");
+    expect(chinese).toEqual(english);
+    expect(english.successUrl).toMatch(new RegExp(`^https?://[^/]+/results/${ID}\\?token=${TOKEN}&topup_session_id=\\{CHECKOUT_SESSION_ID\\}$`));
+    expect(english.cancelUrl).toMatch(new RegExp(`^https?://[^/]+/results/${ID}\\?token=${TOKEN}$`));
+  });
+
+  it("keys the checkout by what it asks Stripe for, so a different amount gets a new key", async () => {
+    const first = await topUp();
+    h.loadAssignedBuild.mockResolvedValue({
+      ...(await h.loadAssignedBuild.getMockImplementation()?.()),
+      pricing: { goods: 120, services: 0, subtotal: 120, discount: 0, shipping: 10, tax: 0, total: 130 },
+    });
+    const larger = await topUp();
+    expect(larger.idempotencyKey).not.toBe(first.idempotencyKey);
+    expect(first.idempotencyKey).toMatch(new RegExp(`^result-topup-${ID}-[0-9a-f]{64}$`));
+  });
+
+  it("answers a Stripe refusal with a message, not a crash", async () => {
+    h.createTopUpCheckout.mockRejectedValue(new Error("Keys for idempotent requests can only be used with the same parameters"));
+    const res = await accept();
+    expect(res.status).toBe(502);
+    expect(await res.json()).toMatchObject({ error: expect.any(String) });
   });
 });

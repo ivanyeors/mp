@@ -130,7 +130,7 @@ describe("POST /api/results/[id]/card-hold", () => {
     expect(h.createHoldCheckout).toHaveBeenCalledWith(expect.objectContaining({ customerEmail: "ada@x.test" }));
   });
 
-  it("leaves an email a Staff link gave the Result off the card page for whoever holds the link (owner, 2026-12-18)", async () => {
+  it("never puts an email a Staff link gave on the card page, whoever opens it (owner, 2026-12-18)", async () => {
     const linked = { customer_id: "cccccccc-cccc-4ccc-8ccc-0000000000aa", customer_email: "grace@x.test", data: { linkedEmail: "grace@x.test" } };
     h.rows.set(ID, { ...pillow, ...linked });
     expect((await post()).status).toBe(200);
@@ -138,6 +138,6 @@ describe("POST /api/results/[id]/card-hold", () => {
 
     h.staff = true;
     expect((await post()).status).toBe(200);
-    expect(h.createHoldCheckout).toHaveBeenLastCalledWith(expect.objectContaining({ customerEmail: "grace@x.test" }));
+    expect(h.createHoldCheckout).toHaveBeenLastCalledWith(expect.objectContaining({ customerEmail: "" }));
   });
 });

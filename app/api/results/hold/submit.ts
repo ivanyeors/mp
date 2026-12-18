@@ -7,6 +7,7 @@ import { createHash, randomUUID } from "crypto";
 import { secretMatches } from "@/lib/auth/secret";
 import { supabaseAdmin } from "@/lib/supabase/server";
 import { keepOnlyTrustedPillowFor } from "@/lib/customer-pillow/result-sleepers";
+import { emailFromAStaffLink, linkMarksOf } from "@/lib/results/owner";
 import { getAuthUser } from "@/lib/auth/user";
 import { requireResultAccess } from "@/lib/results/access";
 import { priceResult } from "@/lib/result-pricing";
@@ -1038,7 +1039,10 @@ export async function submitResult(
     const companionRow = {
       ...row,
       id: paired.responseId,
-      data: (await keepOnlyTrustedPillowFor(admin, paired.responseId, paired.measurements, input.email)) ?? {},
+      data: {
+        ...((await keepOnlyTrustedPillowFor(admin, paired.responseId, paired.measurements, input.email)) ?? {}),
+        ...(emailFromAStaffLink(row) ? linkMarksOf(row.data) : {}),
+      },
       measured_by_type: measuredBy.type,
       measured_by_staff_id: measuredBy.staffId,
       product_type: "bolster",

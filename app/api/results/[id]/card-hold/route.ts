@@ -4,7 +4,8 @@ import { createHoldCheckout } from "@/lib/authorization-hold";
 import { localeFromRequestCookie } from "@/lib/i18n/locales";
 import { withLocale } from "@/lib/i18n/routing";
 import { clientIp, tooManyRequests } from "@/lib/rate-limit";
-import { authorizeResultAccess, resultEmailForCaller } from "@/lib/results/access";
+import { authorizeResultAccess } from "@/lib/results/access";
+import { checkoutEmail } from "@/lib/results/owner";
 import { cardRequestLapsed, isAwaitingCard } from "@/lib/results/awaiting-card";
 import { cardHoldLines } from "@/lib/results/card-hold-lines";
 import { renewCardRequest } from "@/lib/results/card-request-expire";
@@ -75,7 +76,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     const checkout = await createHoldCheckout({
       amount: hold.total,
       currency: anchor.currency ?? "SGD",
-      customerEmail: (await resultEmailForCaller(anchor)) ?? "",
+      customerEmail: checkoutEmail(anchor),
       resultId: anchorId,
       successUrl: `${page}?${tokenQuery}session_id={CHECKOUT_SESSION_ID}`,
       cancelUrl: `${page}${anchor.access_token ? `?token=${anchor.access_token}` : ""}`,

@@ -36,7 +36,7 @@ const assigned = (over: Record<string, unknown> = {}) => ({
   ...over,
 });
 
-const linked = { data: { name: "Mum", shoulderLength: "40", linkedEmail: "grace@x.test" } };
+const linked = { data: { name: "Mum", shoulderLength: "40", linkedEmail: "grace@x.test", linkedPhone: "+6580000001" } };
 
 beforeEach(() => {
   h.staff = false;

@@ -12,7 +12,7 @@ import {
 import { addonDisplayRows, type AddonDisplayRow } from "@/lib/results/addons";
 import { pickPartner } from "@/lib/results/paired-build";
 import { isMbolsterResult } from "@/lib/results/product-kind";
-import { withoutLinkedEmail } from "@/lib/results/owner";
+import { withoutLinkMarks } from "@/lib/results/owner";
 import {
   inputsFromMpConfigData,
   recommendWithEngine,
@@ -89,7 +89,7 @@ export function toOwnerResultPayload(
     ok: true,
     response: {
       id: full.response.id,
-      data: withoutLinkedEmail(full.response.data),
+      data: withoutLinkMarks(full.response.data),
       is_final: full.response.is_final,
     },
     suggestion: full.suggestion

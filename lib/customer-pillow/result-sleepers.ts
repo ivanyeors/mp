@@ -1,7 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import type { Sleeper } from "./people";
-import { LINKED_EMAIL, normaliseResultEmail } from "@/lib/results/owner";
+import { LINK_MARKS, normaliseResultEmail } from "@/lib/results/owner";
 
 import { answeredByStaff, PILLOW_FOR_KEYS, pillowForOf, sleeperIdOf } from "./pillow-for";
 
@@ -98,13 +98,13 @@ export async function keepOnlyTrustedPillowFor<M extends Record<string, unknown>
   if (!measurements) return measurements;
   const kept: Record<string, unknown> = { ...measurements };
   delete kept.pillowForBy;
-  delete kept[LINKED_EMAIL];
+  for (const mark of LINK_MARKS) delete kept[mark];
   const { data, error } = resultId
     ? await admin.from("mp_config_responses").select("data, customer_email").eq("id", resultId).maybeSingle()
     : { data: null, error: null };
   const stored = error ? undefined : (data?.data as Record<string, unknown> | undefined);
   const sameEmail = email === undefined || normaliseResultEmail(email) === normaliseResultEmail(data?.customer_email);
-  if (sameEmail && stored?.[LINKED_EMAIL] !== undefined) kept[LINKED_EMAIL] = stored[LINKED_EMAIL];
+  if (sameEmail) for (const mark of LINK_MARKS) if (stored?.[mark] !== undefined) kept[mark] = stored[mark];
   const sent = sleeperIdOf(measurements);
   if (sent && sleeperIdOf(stored) !== sent) delete kept.sleeperId;
   if (!stored || !answeredByStaff(stored)) return kept as M;

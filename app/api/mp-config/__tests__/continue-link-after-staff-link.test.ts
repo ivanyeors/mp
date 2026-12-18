@@ -169,18 +169,19 @@ beforeEach(() => {
 
 describe("Mum's Draft, linked by Staff to Grace's account, then reopened from Mum's Continue link (owner, 2026-12-18)", () => {
   it.each([
-    ["Save without purchasing", saveWithoutPurchasing],
-    ["the first question's email", firstEmail],
+    ["Save without purchasing", saveWithoutPurchasing, "+6591234567"],
+    ["the first question's email", firstEmail, null],
   ])(
-    "opens with an empty email box, and %s with her own email takes the Draft back",
-    async (_how, saveWithEmail) => {
+    "opens with an empty email box, and %s with her own email takes the Draft back, without Grace's phone",
+    async (_how, saveWithEmail, phoneAfter) => {
       h.staff = STAFF;
       expect((await linkToGraceForMum()).status).toBe(200);
       expect(row()).toMatchObject({
         customer_id: GRACE,
         customer_email: "grace@x.test",
+        customer_phone: "+6591110000",
         access_token: TOKEN,
-        data: { pillowFor: "other", sleeperId: MUM, pillowForBy: "staff" },
+        data: { pillowFor: "other", sleeperId: MUM, pillowForBy: "staff", linkedPhone: "+6591110000" },
       });
 
       h.staff = null;
@@ -193,7 +194,8 @@ describe("Mum's Draft, linked by Staff to Grace's account, then reopened from Mu
       const res = await saveWithEmail({ ...reopened!.answers }, "mum@x.test");
       expect(res.status).toBe(200);
       expect(row()).toMatchObject({ customer_id: null, customer_email: "mum@x.test", data: ANSWERS });
-      for (const key of [...PILLOW_FOR_KEYS, "linkedEmail"]) expect(row().data).not.toHaveProperty(key);
+      expect(row().customer_phone).toBe(phoneAfter);
+      for (const key of [...PILLOW_FOR_KEYS, "linkedEmail", "linkedPhone"]) expect(row().data).not.toHaveProperty(key);
 
       expect((await loadResumeDraft(RID, TOKEN))?.email).toBe("mum@x.test");
       expect(await statusEmail()).toBe("mum@x.test");

@@ -77,10 +77,13 @@ describe("toOwnerResultPayload", () => {
   it("drops the mark of an email a Staff link gave, keeping the answers (owner, 2026-12-18)", () => {
     const linked = {
       ...full,
-      response: { ...full.response, data: { ...(full.response.data as Record<string, unknown>), linkedEmail: "grace@example.test" } },
+      response: {
+        ...full.response,
+        data: { ...(full.response.data as Record<string, unknown>), linkedEmail: "grace@example.test", linkedPhone: "+6591110000" },
+      },
     } as unknown as MpConfigResponseDetailPayload;
     expect(toOwnerResultPayload(linked).response.data).toEqual(full.response.data);
-    expect(JSON.stringify(toOwnerResultPayload(linked))).not.toContain("grace@example.test");
+    expect(JSON.stringify(toOwnerResultPayload(linked))).not.toMatch(/grace@example\.test|6591110000/);
   });
 
   it("excludes a field nobody has thought of yet", () => {

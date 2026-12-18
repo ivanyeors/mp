@@ -1,6 +1,5 @@
+import { createHash } from "crypto";
 import { NextResponse } from "next/server";
-import { localeFromRequestCookie } from "@/lib/i18n/locales";
-import { withLocale } from "@/lib/i18n/routing";
 import { z } from "zod";
 import { supabaseAdmin } from "@/lib/supabase/server";
 import { getStripe } from "@/lib/stripe/client";
@@ -11,7 +10,8 @@ import {
   createTopUpCheckout,
   planCapture,
 } from "@/lib/authorization-hold";
-import { authorizeResultAccess, resultEmailForCaller } from "@/lib/results/access";
+import { authorizeResultAccess } from "@/lib/results/access";
+import { checkoutEmail } from "@/lib/results/owner";
 import { loadAssignedBuild } from "@/lib/results/assigned-build";
 import { needsCustomerFinish } from "@/lib/results/needs-customer-finish";
 import { settleResult } from "@/lib/results/settlement";
@@ -198,17 +198,27 @@ export async function POST(
           { status: 400 },
         );
       }
-      const statusPath = `${withLocale(`/results/${id}`, localeFromRequestCookie(req))}?token=${row.access_token}`;
-      const checkout = await createTopUpCheckout({
+      const statusPath = `/results/${id}?token=${row.access_token}`;
+      const topUp = {
         amount: plan.topUp,
         currency: row.currency ?? "SGD",
-        customerEmail: (await resultEmailForCaller(row)) ?? "",
+        customerEmail: checkoutEmail(row),
         resultId: id,
         holdCapture: plan.holdCapture,
         successUrl: `${origin}${statusPath}&topup_session_id={CHECKOUT_SESSION_ID}`,
         cancelUrl: `${origin}${statusPath}`,
-        idempotencyKey: `result-topup-${id}-${plan.topUp}`,
-      });
+      };
+      const paramsHash = createHash("sha256").update(JSON.stringify(topUp)).digest("hex");
+      let checkout;
+      try {
+        checkout = await createTopUpCheckout({ ...topUp, idempotencyKey: `result-topup-${id}-${paramsHash}` });
+      } catch (e) {
+        console.error("Balance payment checkout failed", id, e);
+        return NextResponse.json(
+          { error: errorTextWithoutStripeRequestId(e, "We couldn't open the payment page. Please try again.") },
+          { status: 502 },
+        );
+      }
       return NextResponse.json({
         needsTopUp: true,
         topUpAmount: plan.topUp,

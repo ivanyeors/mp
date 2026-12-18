@@ -244,6 +244,25 @@ describe("POST /api/results/[id]/customer — the link marks the email it gave (
     expect(result().data).toEqual({ name: "Jorge", pillowFor: "self", pillowForBy: "staff" });
   });
 
+  it("marks the phone it fills in, in the same write, and never a phone the Result already had", async () => {
+    seed({ customer_email: "mum@x.test", customer_phone: null, data: { name: "Mum" } });
+    expect((await post({ mode: "link", customerId: LEFT, marketingEmail: false })).status).toBe(200);
+    expect(h.patches).toEqual([
+      {
+        customer_id: LEFT,
+        customer_email: "left@x.test",
+        customer_phone: "+6590000000",
+        data: { name: "Mum", linkedEmail: "left@x.test", linkedPhone: "+6590000000" },
+      },
+    ]);
+
+    h.patches = [];
+    seed({ customer_email: "mum@x.test", customer_phone: "+6591234567", data: { name: "Mum" } });
+    expect((await post({ mode: "link", customerId: LEFT, marketingEmail: false })).status).toBe(200);
+    expect(result()).toMatchObject({ customer_phone: "+6591234567", data: { name: "Mum", linkedEmail: "left@x.test" } });
+    expect(result().data).not.toHaveProperty("linkedPhone");
+  });
+
   it("marks nothing on a Result whose email it may not re-point", async () => {
     seed({ status: "held", source: "online_purchase", payment_intent_id: "pi_1", customer_email: "jorge@x.test", data: { name: "Jorge" } });
     expect((await post({ mode: "link", customerId: BOUGHT, marketingEmail: false })).status).toBe(200);

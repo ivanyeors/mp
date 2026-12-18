@@ -12,7 +12,7 @@ import { findCustomerByEmail } from "@/lib/ecommerce/customers";
 import { readMarketingEmailState, recordBoxConsent } from "@/lib/marketing-consent/consent";
 import { rowDropReason } from "@/lib/results/drop-reason";
 import { productLabel } from "@/lib/results/queue-pairs";
-import { LINKED_EMAIL, normaliseResultEmail } from "@/lib/results/owner";
+import { LINKED_EMAIL, LINKED_PHONE, normaliseResultEmail } from "@/lib/results/owner";
 import { resultContactEditable } from "@/lib/results/result-customer";
 import { supabaseAdmin } from "@/lib/supabase/server";
 
@@ -252,7 +252,11 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
         ? null
         : withoutPillowFor(member.data);
     const givesEmail = patch.customer_email !== undefined && normaliseResultEmail(member.customer_email) !== customerEmail;
-    const data = givesEmail ? { ...(answers ?? storedAnswers(member.data)), [LINKED_EMAIL]: customerEmail } : answers;
+    const marks = {
+      ...(givesEmail ? { [LINKED_EMAIL]: customerEmail } : {}),
+      ...(patch.customer_phone !== undefined ? { [LINKED_PHONE]: patch.customer_phone } : {}),
+    };
+    const data = Object.keys(marks).length > 0 ? { ...(answers ?? storedAnswers(member.data)), ...marks } : answers;
     return data ? { ...patch, data } : patch;
   };
 
