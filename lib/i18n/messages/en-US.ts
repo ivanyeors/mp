@@ -146,6 +146,7 @@ export const enUS: Messages = {
   },
   slides: {
     ambassadors: {
+      triggerSrSuffix: " how we fitted our ambassadors",
       trigger: "Learn how",
       title: "How You Stand Is How You Sleep",
       description: "A behind-the-scenes look at how Mpillow is customised to fit different body builds.",
@@ -172,6 +173,7 @@ export const enUS: Messages = {
         "Watch Skyjin's testimonial on how he finds the Mpillow to be the only pillow that can fit his size and build perfectly and give him the right support.",
     },
     sizeMatters: {
+      triggerSrSuffix: " about choosing your pillow size",
       trigger: "Learn more",
       title: "Why size matters",
       description: "A pillow should fit you, not the other way around.",
@@ -207,6 +209,7 @@ export const enUS: Messages = {
       ],
     },
     basicMpillow: {
+      triggerSrSuffix: " about Mpillow Basic",
       trigger: "Learn more",
       title: "Basic Mpillow",
       description:
@@ -257,6 +260,7 @@ export const enUS: Messages = {
       bookAdjustment: "Book adjustment",
     },
     premiumMpillow: {
+      triggerSrSuffix: " about Mpillow Premium",
       trigger: "Learn more",
       title: "Premium Mpillow",
       description: "Get the support you need at all the right places with a customised pillow.",
@@ -341,6 +345,7 @@ export const enUS: Messages = {
       bottomBookBespoke: "Book bespoke",
     },
     cervicalNeckSupport: {
+      triggerSrSuffix: " about the Cervical Neck Support",
       title: "Cervical Neck Support",
       description: "Cervical support for a curved neck",
       heroEyebrow: "Cervical Support Pillow For Customisable Premium Mpillow",
@@ -390,6 +395,7 @@ export const enUS: Messages = {
       bottomShop: "Shop",
     },
     mbolster: {
+      triggerSrSuffix: " about Mbolster",
       trigger: "Learn more",
       title: "Mbolster",
       description: "Adjustable bolster, sized to your height.",
