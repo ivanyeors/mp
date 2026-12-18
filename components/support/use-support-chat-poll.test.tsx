@@ -25,7 +25,7 @@ beforeEach(() => {
         return new Promise((r) => polls.push((body = { chat, unchanged: true }) => r(reply(body))));
       }
       if (u.endsWith("/api/support/chat/c1")) return Promise.resolve(reply({ chat, messages: [] }));
-      return Promise.resolve(reply({ signedIn: false }));
+      return Promise.resolve(reply({ signedIn: false, team: { open: true, closesAt: "2026-11-01T11:00:00.000Z", nextOpening: null } }));
     }),
   );
 });
@@ -56,7 +56,24 @@ const answerPolls = async (body?: unknown) => {
   await flush();
 };
 
+function TeamHarness() {
+  const { me } = useSupportChat();
+  return <>{me.status === "loading" ? "" : String(me.team?.open)}</>;
+}
+
 describe("useSupportChat polling", () => {
+  it("takes Team hours from each poll, so a long-open chat corrects itself", async () => {
+    container = document.createElement("div");
+    root = createRoot(container);
+    await act(async () => root!.render(<TeamHarness />));
+    await flush();
+    expect(container.textContent).toBe("true");
+
+    await advance(3_000);
+    await answerPolls({ chat, unchanged: true, team: { open: false, closesAt: null, nextOpening: "2026-11-02T02:00:00.000Z" } });
+    expect(container.textContent).toBe("false");
+  });
+
   it("keeps one poll loop when the tab comes back while a poll is waiting", async () => {
     root = createRoot(document.createElement("div"));
     await act(async () => root!.render(<Harness />));

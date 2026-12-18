@@ -4,7 +4,7 @@ import { useState, type ReactNode } from "react";
 import { History, Lock } from "lucide-react";
 import { IconBrandWhatsapp } from "@tabler/icons-react";
 import { SUPPORT_WHATSAPP_URL } from "@/lib/contact";
-import { BrandAvatar, Composer } from "./support-chat-parts";
+import { BrandAvatar, Composer, teamCopy, teamOf } from "./support-chat-parts";
 import type { Me, Verified } from "./use-support-chat";
 
 export const MESSAGE_MAX = 2000;
@@ -41,6 +41,7 @@ export function Launcher({
 }) {
   const [company, setCompany] = useState("");
   const [focusKey, setFocusKey] = useState(0);
+  const team = teamCopy(teamOf(me));
   return (
     <div className="relative flex min-h-full flex-col p-5 sm:p-8">
       <div className="flex items-center justify-between gap-3">
@@ -48,7 +49,13 @@ export function Launcher({
           <BrandAvatar size={44} live />
           <div className="min-w-0">
             <p className="text-sm font-semibold">mpillow team</p>
-            <p className="text-xs text-[#bcd8ff]">usually reply within a few hours</p>
+            <p className="text-xs text-[#bcd8ff]">
+              {team.kind === "open"
+                ? "usually replies within a few minutes"
+                : team.kind === "back"
+                  ? `back ${team.when}`
+                  : "replies here in this chat"}
+            </p>
           </div>
         </div>
         <div className="flex shrink-0 items-center gap-2">
@@ -147,7 +154,7 @@ export function Launcher({
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 rounded-2xl border border-white/15 bg-white/[0.07] p-4 backdrop-blur">
           <div className="min-w-0">
             <p className="text-sm font-semibold">Prefer WhatsApp?</p>
-            <p className="mt-0.5 text-xs leading-relaxed text-[#bcd8ff]">Message our team there instead.</p>
+            <p className="mt-0.5 text-xs leading-relaxed text-[#bcd8ff]">Our team usually replies there within a few hours.</p>
           </div>
           <a
             href={SUPPORT_WHATSAPP_URL}
