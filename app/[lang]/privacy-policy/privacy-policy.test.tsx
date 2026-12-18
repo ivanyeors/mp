@@ -1,5 +1,11 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import { findClaims } from "@/lib/claims";
+import { FLAG_PRIORITY } from "@/lib/support/chat-fixed-replies";
+import { SUPPORT_CHAT_RETENTION_MONTHS } from "@/lib/support/chat-retention";
+import { cleanGenericQuestion, tagsFromRouter } from "@/lib/support/chat-topics";
 import PrivacyPolicyPage from "./page";
 
 const html = renderToString(await PrivacyPolicyPage({ params: Promise.resolve({ lang: "en-sg" }) }));
@@ -18,7 +24,12 @@ function section(title: string): string {
   return found;
 }
 
-const chatItem = () => html.match(/<li[^>]*id="website-chat"[^>]*>([^<]*)<\/li>/)?.[1].replace(/&quot;/g, '"') ?? "";
+const itemById = (id: string) => plain(html.match(new RegExp(`<li[^>]*id="${id}"[^>]*>([^<]*)</li>`))?.[1] ?? "").trim();
+const chatItem = () => itemById("website-chat");
+const topicsItem = () => itemById("chat-topics");
+
+const prd = readFileSync(join(process.cwd(), ".claude/PRD-chat-ai-replies/chat-ai-replies-prd.md"), "utf8");
+const proposed = (label: string) => prd.match(new RegExp(`^- \\*\\*${label}:\\*\\* "(.+)"$`, "m"))?.[1];
 
 describe("the privacy policy on the Website chat (PRD chat-ai-replies slice 09)", () => {
   it("names the website chat, its AI assistant, Anthropic and the 12-month deletion, and no longer the contact form", () => {
@@ -92,5 +103,53 @@ describe("the privacy policy on the Website chat (PRD chat-ai-replies slice 09)"
     expect(date).toBeDefined();
     expect(date).not.toBe("5 July 2026");
     expect(Date.parse(`${date} UTC`)).toBeGreaterThanOrEqual(Date.parse("17 December 2026 UTC"));
+  });
+});
+
+describe("the privacy policy on Chat topics (PRD chat-ai-replies slice 19)", () => {
+  it("adds a section 4 item, after the chat item, on topics, personal details and the 12-month deletion, with no health claim", () => {
+    const item = topicsItem();
+    const howWeUse = section("4. How we use your personal data");
+    expect(howWeUse).toContain(item);
+    expect(howWeUse.indexOf(item)).toBeGreaterThan(howWeUse.indexOf(chatItem()));
+    for (const phrase of ["topics", "personal details", "12 months"]) expect(item).toContain(phrase);
+    expect(findClaims(item)).toEqual([]);
+  });
+
+  it("says Anthropic also sorts chat questions by topic in section 6", () => {
+    expect(section("6. How we share personal data")).toContain(
+      "An AI service provider (Anthropic) that writes the first replies in our website chat and sorts chat questions by topic, as described in Section 4",
+    );
+    expect(findClaims(section("6. How we share personal data"))).toEqual([]);
+  });
+
+  it("ships exactly the wording recorded in the PRD for the owner, with its approval status", () => {
+    expect(prd).toMatch(/### Privacy wording for topic tagging \(slice 19\)\n\nStatus: (proposed 2026-12-18, awaiting the owner's approval|approved by the owner on \d{4}-\d{2}-\d{2})\./);
+    expect(proposed("Section 4 item")).toBe(topicsItem());
+    expect(text).toContain(proposed("Section 6 item"));
+  });
+
+  it("claims no monthly totals or other keeping that the code does not do yet (slice 17 builds them)", () => {
+    expect(text).not.toMatch(/monthly totals/i);
+    expect(topicsItem()).not.toMatch(/each question|every question|are kept/);
+  });
+
+  it("states only what chat-topics.ts refuses and keeps, and the retention the sweep uses", () => {
+    expect(topicsItem()).toContain("we do not keep a summary that contains an @ sign, a number of four or more digits or a web link");
+    for (const refused of ["Can a@b help?", "Is size 1234 left?", "Is it 12-34?", "See www.example.com"]) {
+      expect(cleanGenericQuestion(refused)).toBeNull();
+    }
+    expect(cleanGenericQuestion("Do you sell 123 sprays?")).toBe("Do you sell 123 sprays?");
+    expect(topicsItem()).toContain("one or two topics");
+    expect(tagsFromRouter({ flags: [], topics: ["care", "prices", "payment"], generic_question: "" })).toBeNull();
+    expect(topicsItem()).toContain(`delete them with the chat, ${SUPPORT_CHAT_RETENTION_MONTHS} months after its last message`);
+  });
+
+  it("names every Flag among the messages that get no topics, and the code stores none for them", () => {
+    const flagWords = { health: "a health question", privacy: "a privacy request", distress: "a sign of distress", language: "a message in another language", wants_person: "a request for a person" };
+    for (const flag of FLAG_PRIORITY) {
+      expect(topicsItem()).toContain(flagWords[flag]);
+      expect(tagsFromRouter({ flags: [flag], topics: ["care"], generic_question: "" })).toBeNull();
+    }
   });
 });

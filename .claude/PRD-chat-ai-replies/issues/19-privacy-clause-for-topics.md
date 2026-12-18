@@ -2,7 +2,7 @@
 
 **Issue:** not filed
 **Type:** AFK, then HITL (the owner approves the wording)
-**Status:** not started; the wording waits for the owner
+**Status:** built on `prd/chat-ai-replies/19-privacy-clause-for-topics`; the wording waits for the owner (PRD, "Privacy wording for topic tagging (slice 19)"). As built, section 8 gains no monthly-totals line: slice 17 has not built the totals, so section 4 names none either.
 **Blocked by:** 09, 12
 **User stories:** 10, 15
 **Labels:** `enhancement`, `needs-triage`, `privacy`

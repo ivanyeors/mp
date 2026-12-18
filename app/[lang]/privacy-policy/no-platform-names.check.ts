@@ -24,7 +24,8 @@ for (const name of PLATFORM_NAMES) {
   assert.doesNotMatch(page, new RegExp(`\\b${name}\\b`), `the privacy policy names a platform we use: ${name}`);
 }
 
-const SECTION_6_ANTHROPIC = "An AI service provider (Anthropic) that writes the first replies in our website chat, as described in Section 4";
+const SECTION_6_ANTHROPIC =
+  "An AI service provider (Anthropic) that writes the first replies in our website chat and sorts chat questions by topic, as described in Section 4";
 
 const ANTHROPIC_ALLOWED = [
   SECTION_6_ANTHROPIC,

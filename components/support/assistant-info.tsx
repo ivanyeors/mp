@@ -28,6 +28,7 @@ export const ASSISTANT_INFO = {
     ended: "It can get things wrong. This chat has ended, so to check anything with our team, start a new chat or message us on WhatsApp.",
   },
   data: "Your messages, and any order, appointment, return or points details it reads, are sent to Anthropic, our AI provider, to write its replies.",
+  topics: "It also notes the topics of your questions, leaving out personal details, so we can see what people ask about and improve our answers.",
   dataLink: "How we handle chat messages",
 } as const;
 
@@ -91,7 +92,7 @@ export function AssistantInfo({
           </Part>
           <Part title="Your messages">
             <p>
-              {ASSISTANT_INFO.data}{" "}
+              {ASSISTANT_INFO.data} {ASSISTANT_INFO.topics}{" "}
               <SiteLink
                 href={CHAT_PRIVACY_PATH}
                 className={AI_LINK_CLASS}

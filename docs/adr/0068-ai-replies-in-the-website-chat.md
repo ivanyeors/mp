@@ -5,7 +5,7 @@ built yet. The decisions are the owner's; the record waits for the owner to read
 
 The terms (**Website chat**, **AI reply**, **Team reply**, **Handler**, **Handoff**, **Chat
 knowledge**, **Router**, **Expert**, **Composer**, **Checker**, **Flag**, **Fixed reply**, **Fixed
-line**, **Team hours**) are defined in `CONTEXT.md`, "Website chat".
+line**, **Team hours**, **Chat topic**, **Generic question**, **Theme**) are defined in `CONTEXT.md`, "Website chat".
 
 ## Context
 
@@ -91,6 +91,8 @@ The numbers are the PRD's.
 | 22 | One reply format: answer first, short, lists and bold only where they help, no headings or tables. | Code (Checker: format and length); prompt for answer-first and when to use lists and bold |
 | 23 | Internal links are named links to pages the Chat knowledge sent; the Checker discards any other. | Code |
 | 24 | Only `ai` rows are rendered as formatted text; customer and Team text stays plain. | Code |
+| 25 | Chat topics carry no personal details: one or two topic ids on the customer's own message, written once; a Generic question only when a topic is `other`, refused in code with `@`, four or more digits, a URL or anything masking catches; none on a Flagged message; deleted with the chat. | Code (`lib/support/chat-topics.ts`, the slice 12 migration's checks); prompt for leaving names out |
+| 26 | A Theme needs five customers: the monthly grouping gets only numbered `other` Generic questions, and code keeps a Theme only when five different verified emails asked it. No page shows a single Generic question. | Code (slice 18; not built yet) |
 
 The Router, every Expert, `shared.md` and the Flags with their Fixed replies are files under
 `company/chat/`. Changing a guardrail is a pull request on those files, and that Expert's test-set
