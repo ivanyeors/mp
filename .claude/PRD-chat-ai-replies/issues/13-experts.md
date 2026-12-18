@@ -82,3 +82,27 @@ replies sent, Handoffs by reason, Checker discards by rule (`handoff_detail`). T
   `system` message beside "Now: …" ("Answer this: …"), so the cached block does not change.
 - A message with two parts is slice 16.
 - No migration in this slice.
+
+## As built
+
+- **Two parts, until slice 16.** The first part's Expert answers its own part only; the second
+  Expert is not called. The reply is stored with a Handoff `other`, `handoff_detail = 'second_part'`,
+  and the `more_questions` line is not added (it would say "your first two questions" when only
+  one was answered). The customer sees only the generic Handoff notice, not which part the team
+  will answer. One part with `more` still tells the Expert to answer the first two things and adds
+  the line.
+- **The named-order check follows `my_orders`.** It runs only when the chosen Expert's lookups
+  include `my_orders` (in v1, `orders`). An order number sent to `product`, `fittings`, `returns`
+  or `account` reads no `orders` row and never gets the order Fixed reply.
+- **The `no_orders` Checker rule follows the chat, not the Expert.** It applies when the chat's
+  Customer proof is fresh (`lookupsAllowed`) and `my_orders` was not called this turn, whichever
+  Expert answered; it stays off for an unproven visitor.
+- **An Expert-raised Flag wins over every order check.** An Expert that calls `hand_off` with
+  `privacy_request` or `other_language` gets that Flag's Fixed reply and reason, before the
+  empty, failed and forced order checks. `handoff_detail` is `expert`, or
+  `expert+order_check` when this turn also had an order check (forced, empty or failed); the
+  Handoff notice then adds "Also: an order to check". Tags are cleared. The figures do not count
+  `expert` or `expert+order_check` as a Checker discard.
+- A Handoff records its step in `support_chats.handoff_expert`: the Expert id, or `fixed:<flag>`
+  for a Flag; null for gates and Router failures. An empty `my_orders` result now has
+  `handoff_detail = 'orders_empty'`, so `no_orders` means only the Checker rule.

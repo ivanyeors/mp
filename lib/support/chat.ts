@@ -36,6 +36,7 @@ export const HANDOFF_REMINDER_MS = 10 * 60_000;
 export const CUSTOMER_BACK_MS = 6 * 60 * 60_000;
 export const HANDOFF_SUMMARY_MAX_CHARS = 500;
 export const HEALTH_AND_ORDER_CHECK = "claims+order_check";
+export const EXPERT_FLAG_AND_ORDER_CHECK = "expert+order_check";
 
 export type SupportChatRow = {
   id: string;
@@ -449,7 +450,7 @@ export async function addCustomerMessage(chat: SupportChatRow, text: string, now
 export async function handOffChat(
   chatId: string,
   reason: HandoffReason,
-  opts: { detail?: string | null; now?: Date; ifPending?: number | string; summary?: string | null } = {},
+  opts: { detail?: string | null; now?: Date; ifPending?: number | string; summary?: string | null; expert?: string | null } = {},
 ): Promise<boolean> {
   const now = opts.now ?? new Date();
   let update = supabaseAdmin()
@@ -460,6 +461,7 @@ export async function handOffChat(
       handed_off_at: now.toISOString(),
       handoff_detail: opts.detail ?? null,
       handoff_summary: opts.summary ? cleanHandoffSummary(opts.summary) : null,
+      handoff_expert: opts.expert ?? null,
       ai_pending_message_id: null,
       ai_pending_at: null,
     })
@@ -545,7 +547,7 @@ export async function postHandoffNotice(chatId: string, opts: { tries?: number }
       reason,
       summary: chat.handoff_summary,
       intent: chat.ai_intent ?? null,
-      alsoOrderCheck: chat.handoff_detail === HEALTH_AND_ORDER_CHECK,
+      alsoOrderCheck: chat.handoff_detail === HEALTH_AND_ORDER_CHECK || chat.handoff_detail === EXPERT_FLAG_AND_ORDER_CHECK,
     });
     let sent: number | null = null;
     for (let i = 0; i < (opts.tries ?? 1) && sent === null; i++) {

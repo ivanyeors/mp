@@ -274,6 +274,7 @@ export type LookupRun = { toolResult: BetaToolResultBlockParam };
 export type LookupTrace = { called: LookupName[]; results: string[]; orders: MyOrders[]; returns: MyReturns[]; failed: LookupName[] };
 
 export type ChatLookups = {
+  proven: boolean;
   offered: LookupName[];
   tools: BetaTool[];
   prompt: string;
@@ -288,19 +289,28 @@ const refused = (id: string, message: string): LookupRun => ({
 
 const emptyTrace = (): LookupTrace => ({ called: [], results: [], orders: [], returns: [], failed: [] });
 
-export const noOrdersRuleApplies = (lookups: { offered: readonly string[]; trace: { called: readonly string[] } }): boolean =>
-  lookups.offered.length > 0 && !lookups.trace.called.includes("my_orders");
+export const noOrdersRuleApplies = (lookups: { proven: boolean; trace: { called: readonly string[] } }): boolean =>
+  lookups.proven && !lookups.trace.called.includes("my_orders");
 
 export async function chatLookups(
   chat: Pick<SupportChatRow, "customer_id" | "email_proven_at">,
-  opts: { now: Date; customerText?: string; db?: SupabaseClient; bookings?: BookingsReader; bookingsTimeoutMs?: number },
+  opts: {
+    now: Date;
+    names: readonly LookupName[];
+    customerText?: string;
+    db?: SupabaseClient;
+    bookings?: BookingsReader;
+    bookingsTimeoutMs?: number;
+  },
 ): Promise<ChatLookups> {
   const trace = emptyTrace();
-  if (!lookupsAllowed(chat, opts.now)) {
+  const proven = lookupsAllowed(chat, opts.now);
+  if (opts.names.length === 0 || !proven) {
     return {
+      proven,
       offered: [],
       tools: [],
-      prompt: lookupPrompt([]),
+      prompt: opts.names.length === 0 ? "" : lookupPrompt([]),
       run: async (c) => refused(c.id, "No lookup is offered in this chat."),
       trace,
       namedOrders: async () => null,
@@ -309,10 +319,12 @@ export async function chatLookups(
   const customerId = chat.customer_id;
   const named = orderNumbersIn(opts.customerText ?? "");
   const db = opts.db ?? supabaseAdmin();
-  const points = await readPointsSettings(db)
-    .then((s) => pointsLive(s, opts.now))
-    .catch(() => false);
-  const offered = LOOKUP_NAMES.filter((n) => n !== "my_points" || points);
+  const points =
+    opts.names.includes("my_points") &&
+    (await readPointsSettings(db)
+      .then((s) => pointsLive(s, opts.now))
+      .catch(() => false));
+  const offered = LOOKUP_NAMES.filter((n) => opts.names.includes(n) && (n !== "my_points" || points));
   const readers: Record<LookupName, () => Promise<MyOrders | MyAppointments | MyReturns | MyPoints>> = {
     my_orders: () => readMyOrders(db, customerId, named),
     my_appointments: () => readMyAppointments(db, customerId, { bookings: opts.bookings, timeoutMs: opts.bookingsTimeoutMs }),
@@ -320,11 +332,12 @@ export async function chatLookups(
     my_points: () => readMyPoints(db, customerId),
   };
   return {
+    proven,
     offered,
     tools: offered.map((n) => LOOKUP_TOOLS[n]),
     prompt: lookupPrompt(offered),
     trace,
-    namedOrders: async () => (named.length ? checkNamedOrders(db, customerId, named) : null),
+    namedOrders: async () => (named.length && offered.includes("my_orders") ? checkNamedOrders(db, customerId, named) : null),
     run: async (call) => {
       const name = offered.find((n) => n === call.name);
       if (!name) return refused(call.id, `${call.name} is not offered in this chat.`);

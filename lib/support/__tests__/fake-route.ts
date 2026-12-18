@@ -1,9 +1,9 @@
 import type { FakeAnswer } from "@/lib/ai/__tests__/fake-claude";
 import type { Route } from "@/lib/support/chat-router";
 
-export const ROUTE_GENERAL: Route = {
+export const ROUTE_PRODUCT: Route = {
   intent: "Wants to know which pillow size fits.",
-  parts: [{ expert: "general", question: "Which size fits me?" }],
+  parts: [{ expert: "product", question: "Which size fits me?" }],
   more: false,
   unclear: false,
   flags: [],
@@ -12,7 +12,7 @@ export const ROUTE_GENERAL: Route = {
 };
 
 export const routeAnswer = (patch: Partial<Route> = {}, extra: Partial<FakeAnswer> = {}): FakeAnswer => ({
-  text: JSON.stringify({ ...ROUTE_GENERAL, ...patch }),
+  text: JSON.stringify({ ...ROUTE_PRODUCT, ...patch }),
   usage: { input_tokens: 900, output_tokens: 40 },
   ...extra,
 });

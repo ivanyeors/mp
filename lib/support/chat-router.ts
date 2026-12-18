@@ -136,7 +136,7 @@ export async function routeMessage(
 export type RouteDecision =
   | { kind: "fixed"; flag: FlagId }
   | { kind: "clarify" }
-  | { kind: "answer"; expert: string; question: string; firstTwoOnly: boolean }
+  | { kind: "answer"; expert: string; question: string; firstTwoOnly: boolean; secondPart: boolean }
   | { kind: "failed"; detail: RouterFailure };
 
 export function decideRoute(route: Route): RouteDecision {
@@ -146,7 +146,8 @@ export function decideRoute(route: Route): RouteDecision {
   if (experts.length > ROUTER_MAX_PARTS || new Set(experts).size !== experts.length) return { kind: "failed", detail: "router_parts" };
   const [first] = route.parts;
   if (route.unclear || !first) return { kind: "clarify" };
-  return { kind: "answer", expert: first.expert, question: first.question, firstTwoOnly: route.more };
+  const two = route.parts.length === ROUTER_MAX_PARTS;
+  return { kind: "answer", expert: first.expert, question: first.question, firstTwoOnly: route.more && !two, secondPart: two };
 }
 
 async function recordUsageAndIntent(chatId: string, answers: number | string, usage: RouterUsage, intent: string | null): Promise<void> {
