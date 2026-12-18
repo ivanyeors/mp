@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import "@/components/block-editor/__tests__/dom";
 import { ORDER_PAYMENT_POLL_MS } from "@/hooks/use-order-payment-watch";
-import { PAYMENT_EVENT_RETRY_MS } from "@/lib/staff-orders/pay-link-view";
+import { PAYMENT_EVENT_RETRIES, PAYMENT_EVENT_RETRY_MS } from "@/lib/staff-orders/pay-link-view";
 
 vi.mock("next/navigation", () => ({
   useParams: () => ({ id: "o1" }),
@@ -415,6 +415,33 @@ describe("Order page: the payment link card watches for the payment", () => {
     for (let i = 0; i < 5; i++) await act(async () => {});
     expect(host.querySelector("[data-payment-link=paidByLink]")).not.toBeNull();
     expect(toast.success).toHaveBeenCalledTimes(1);
+  });
+
+  it("re-reads the timeline quietly, and stops after its tries when no payment event ever lands", async () => {
+    vi.useFakeTimers();
+    await mount(UNPAID);
+    const paidRow = { status: "confirmed", paid_at: "2026-12-16T03:00:00Z", payment_method: "stripe" };
+    answers = {
+      ...paidAnswers(paidRow, {}),
+      "/api/shop/orders/o1": orderRow(paidRow, []),
+      "/api/shop/orders/o1/timeline": { ok: true, events: [] },
+    };
+    await poll();
+    let release = () => {};
+    const held = new Promise<void>((r) => (release = r));
+    answers["/api/shop/orders/o1/timeline"] = () => held.then(() => ({ ok: true, events: [] }));
+    await act(async () => vi.advanceTimersByTimeAsync(PAYMENT_EVENT_RETRY_MS));
+    expect(host.textContent).not.toContain("Loading timeline");
+    release();
+    for (let i = 0; i < PAYMENT_EVENT_RETRIES + 3; i++) {
+      await act(async () => vi.advanceTimersByTimeAsync(PAYMENT_EVENT_RETRY_MS));
+    }
+    const timelineReads = (fetch as unknown as { mock: { calls: unknown[][] } }).mock.calls.filter((c) =>
+      String(c[0]).endsWith("/timeline"),
+    ).length;
+    expect(timelineReads).toBe(PAYMENT_EVENT_RETRIES + 1);
+    expect(host.querySelector("[data-payment-link=paid]")).not.toBeNull();
+    expect(toast.success).not.toHaveBeenCalled();
   });
 
   it("goes by the polled timeline when the timeline read fails", async () => {

@@ -309,8 +309,8 @@ export default function OrderDetailPage({
         }
     }, [orderId]);
 
-    const fetchTimeline = useCallback(async (): Promise<OrderTimelineEvent[] | null> => {
-        setTimelineLoading(true);
+    const fetchTimeline = useCallback(async (opts?: { quiet?: boolean }): Promise<OrderTimelineEvent[] | null> => {
+        if (!opts?.quiet) setTimelineLoading(true);
         try {
             const res = await fetch(`/api/shop/orders/${orderId}/timeline`);
             const json = await res.json();
@@ -456,14 +456,18 @@ export default function OrderDetailPage({
             setOrder(polled);
             setNewStatus(polled.status ?? "");
         }
-        const [read, events] = await Promise.all([fetchOrder({ keepNotes: true }), fetchTimeline(), fetchMpConfigLinks()]);
+        const [read, events] = await Promise.all([
+            fetchOrder({ keepNotes: true }),
+            fetchTimeline({ quiet: true }),
+            fetchMpConfigLinks(),
+        ]);
         const fresh = read ?? polled;
         let freshEvents = events ?? polledEvents;
         if (settled && fresh && awaitsLinkPayment(fresh)) paymentWatch.checkNow();
         if (!fresh || !paymentLink) return;
         for (let tries = 0; fresh.paid_at && !hasPaymentEvent(freshEvents ?? []) && tries < PAYMENT_EVENT_RETRIES; tries++) {
             await pause(PAYMENT_EVENT_RETRY_MS);
-            freshEvents = (await fetchTimeline()) ?? freshEvents;
+            freshEvents = (await fetchTimeline({ quiet: true })) ?? freshEvents;
         }
         if (!freshEvents) return;
         if (payLinkView(fresh, freshEvents, { expires_at: paymentLink.expiresAt }, new Date()).kind !== "paidByLink") return;
