@@ -28,7 +28,7 @@ const GUIDES: Record<GuideTopic, Record<Locale, GuideContent>> = {
         { href: "/blog/what-is-the-best-pillow-for-neck-pain-in-singapore", label: "What is the best pillow for neck pain in Singapore?" },
         { href: "/blog/what-is-tech-neck-and-how-can-a-pillow-help-fix-it-in-singapore", label: "What is tech neck, and can a pillow help?" },
         { href: "/mp-config", label: "Customise Premium Mpillow" },
-        { href: "/mp-basic", label: "Customise Basic Mpillow" },
+        { href: "/mpillow-basic", label: "Mpillow Basic" },
       ],
       faqs: [
         {
@@ -133,7 +133,7 @@ const GUIDES: Record<GuideTopic, Record<Locale, GuideContent>> = {
         { href: "/blog/tailored-to-you-understanding-the-process-of-crafting-custom-made-pillows-for-better-sleep", label: "How a custom pillow is made and fitted" },
         { href: "/blog/how-to-choose-the-best-pillow-in-singapore", label: "How to choose the best pillow in Singapore" },
         { href: "/mp-config", label: "Customise Premium Mpillow" },
-        { href: "/mp-basic", label: "Customise Basic Mpillow" },
+        { href: "/mpillow-basic", label: "Mpillow Basic" },
         { href: "/faq", label: "Customisation FAQs" },
       ],
       faqs: [

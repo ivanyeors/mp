@@ -10,7 +10,6 @@ export type ProductJsonLdInput = {
   description: string;
   priceRange: { min: number; max: number; currency: string };
   reviews: ReviewAggregate;
-  categoryName?: string;
 };
 
 function variantAvailability(variant: ProductVariant): string {
@@ -21,7 +20,7 @@ function variantAvailability(variant: ProductVariant): string {
 }
 
 export function buildProductJsonLd(input: ProductJsonLdInput): Record<string, unknown> {
-  const { product, lang, slug, title, description, priceRange, reviews, categoryName } = input;
+  const { product, lang, slug, title, description, priceRange, reviews } = input;
   const url = localeUrl(lang, `/shop/${slug}`);
   const imageUrl = product.images?.[0]?.url;
   const activeVariants = (product.variants ?? []).filter((v) => v.is_active);
@@ -74,40 +73,6 @@ export function buildProductJsonLd(input: ProductJsonLdInput): Record<string, un
   }
 
   return jsonLd;
-}
-
-export function buildProductBreadcrumbJsonLd(input: {
-  lang: string;
-  slug: string;
-  title: string;
-  categoryName?: string;
-}): Record<string, unknown> {
-  const home = localeUrl(input.lang, "");
-  const shop = localeUrl(input.lang, "/shop");
-  const product = localeUrl(input.lang, `/shop/${input.slug}`);
-
-  const items: { "@type": string; position: number; name: string; item: string }[] = [
-    { "@type": "ListItem", position: 1, name: "Home", item: home },
-    { "@type": "ListItem", position: 2, name: "Shop", item: shop },
-  ];
-
-  if (input.categoryName) {
-    items.push({
-      "@type": "ListItem",
-      position: 3,
-      name: input.categoryName,
-      item: shop,
-    });
-    items.push({ "@type": "ListItem", position: 4, name: input.title, item: product });
-  } else {
-    items.push({ "@type": "ListItem", position: 3, name: input.title, item: product });
-  }
-
-  return {
-    "@context": "https://schema.org",
-    "@type": "BreadcrumbList",
-    itemListElement: items,
-  };
 }
 
 export function buildConfiguratorProductJsonLd(input: {

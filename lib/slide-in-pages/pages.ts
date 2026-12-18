@@ -23,6 +23,7 @@ type SlideMessagesKey = keyof Messages["slides"];
 export interface SlideInPageDef {
   key: SlideInPageKey;
   label: string;
+  path: string;
   openedFrom: string;
   messagesKey: SlideMessagesKey;
   auxMessagesKey?: SlideMessagesKey;
@@ -35,6 +36,7 @@ export const SLIDE_IN_PAGES: Record<SlideInPageKey, SlideInPageDef> = {
   "size-matters": {
     key: "size-matters",
     label: "Size Matters",
+    path: "/guides/pillow-size",
     openedFrom: "Size Matters section → Learn more",
     messagesKey: "sizeMatters",
     bodyClassName: "pb-20",
@@ -43,6 +45,7 @@ export const SLIDE_IN_PAGES: Record<SlideInPageKey, SlideInPageDef> = {
   ambassadors: {
     key: "ambassadors",
     label: "Ambassadors",
+    path: "/ambassadors",
     openedFrom: "Ambassadors section → Learn how",
     messagesKey: "ambassadors",
     bodyClassName: "pb-20",
@@ -51,6 +54,7 @@ export const SLIDE_IN_PAGES: Record<SlideInPageKey, SlideInPageDef> = {
   "basic-mpillow": {
     key: "basic-mpillow",
     label: "Basic Mpillow",
+    path: "/mpillow-basic",
     openedFrom: "Pick your Mpillow → Basic → Learn more",
     messagesKey: "basicMpillow",
     bodyClassName: "space-y-10 pb-20",
@@ -59,6 +63,7 @@ export const SLIDE_IN_PAGES: Record<SlideInPageKey, SlideInPageDef> = {
   "premium-mpillow": {
     key: "premium-mpillow",
     label: "Premium Mpillow",
+    path: "/mpillow-premium",
     openedFrom: "Pick your Mpillow → Premium → Learn more",
     messagesKey: "premiumMpillow",
     auxMessagesKey: "basicMpillow",
@@ -69,6 +74,7 @@ export const SLIDE_IN_PAGES: Record<SlideInPageKey, SlideInPageDef> = {
   "cervical-neck-support": {
     key: "cervical-neck-support",
     label: "Cervical Neck Support",
+    path: "/shop/cervical-neck-support",
     openedFrom: "Neck pains section and Premium Mpillow → Learn more",
     messagesKey: "cervicalNeckSupport",
     bodyClassName: "space-y-10 pb-20",
@@ -77,6 +83,7 @@ export const SLIDE_IN_PAGES: Record<SlideInPageKey, SlideInPageDef> = {
   mbolster: {
     key: "mbolster",
     label: "Mbolster",
+    path: "/bolster",
     openedFrom: "Mbolster section → Learn more",
     messagesKey: "mbolster",
     usesCommonMessages: true,
@@ -96,4 +103,8 @@ export function slideMessages(m: Messages, page: SlideInPageKey): Record<string,
 export function slideAuxMessages(m: Messages, page: SlideInPageKey): Record<string, unknown> | undefined {
   const key = SLIDE_IN_PAGES[page].auxMessagesKey;
   return key ? (m.slides[key] as unknown as Record<string, unknown>) : undefined;
+}
+
+export function slideInPageForProduct(slug: string): SlideInPageKey | null {
+  return SLIDE_IN_PAGE_KEYS.find((key) => SLIDE_IN_PAGES[key].path === `/shop/${slug}`) ?? null;
 }

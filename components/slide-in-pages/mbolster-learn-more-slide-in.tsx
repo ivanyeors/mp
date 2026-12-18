@@ -4,6 +4,7 @@ import * as React from "react";
 import Link from "next/link";
 
 import { SlideInPageSections, useSlideInHeader } from "@/components/slide-in-pages/slide-in-content";
+import { SlideInPageLink } from "@/components/slide-in-pages/slide-in-page-link";
 import { PageFaqAccordion } from "@/components/page-faq/page-faq-accordion";
 import type { PageFaqSectionItem } from "@/components/page-faq/page-faq-section";
 import { openBookAppointment } from "@/lib/book-appointment";
@@ -178,9 +179,7 @@ export function MbolsterLearnMoreSlideIn({ className, triggerLabel, faq }: Props
   return (
     <Sheet>
       <SheetTrigger asChild>
-        <Button variant="secondary" className={cn("h-auto px-4 py-3", className)}>
-          {label}
-        </Button>
+        <SlideInPageLink page="mbolster" label={label} variant="secondary" className={cn("h-auto px-4 py-3", className)} />
       </SheetTrigger>
       <MbolsterLearnMoreSheetInner faq={faq} />
     </Sheet>

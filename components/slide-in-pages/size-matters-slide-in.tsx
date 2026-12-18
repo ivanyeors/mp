@@ -2,10 +2,10 @@
 
 import * as React from "react";
 
-import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { Sheet, SheetClose, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger, sheetStickyBottomClassName, sheetStickyTopClassName } from "@/components/ui/sheet";
 import { OverlayDismissButton } from "@/components/ui/overlay-dismiss";
+import { SlideInPageLink } from "@/components/slide-in-pages/slide-in-page-link";
 import { SlideInPageSections, useSlideInHeader } from "@/components/slide-in-pages/slide-in-content";
 import { cn } from "@/lib/utils";
 import { useI18n } from "@/lib/i18n/use-i18n";
@@ -57,9 +57,12 @@ export function SizeMattersSlideIn({ className }: Props) {
   return (
     <Sheet>
       <SheetTrigger asChild>
-        <Button variant="secondary" className={cn("h-auto px-6 py-4 text-base", className)}>
-          {m.slides.sizeMatters.trigger}
-        </Button>
+        <SlideInPageLink
+          page="size-matters"
+          label={m.slides.sizeMatters.trigger}
+          variant="secondary"
+          className={cn("h-auto px-6 py-4 text-base", className)}
+        />
       </SheetTrigger>
 
       <SheetContent

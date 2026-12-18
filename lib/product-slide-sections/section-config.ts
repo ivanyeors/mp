@@ -26,7 +26,7 @@ export type SplitHeroSectionConfig = BaseSectionConfig & {
   stackedImages?: ImageMediaConfig[];
   naturalImage?: boolean;
   collapsibleList?: boolean;
-  titleAs?: "h1" | "h2" | "h3";
+  titleAs?: "h2" | "h3";
   titleClassName?: string;
   imageWrapperClassName?: string;
   gridClassName?: string;
@@ -104,7 +104,7 @@ export type SizeGuideSplitSectionConfig = BaseSectionConfig & {
   flip?: boolean;
   image: ImageMediaConfig;
   imageWrapperClassName?: string;
-  titleAs?: "h1" | "h2" | "h3";
+  titleAs?: "h2" | "h3";
   titleClassName?: string;
   gridClassName?: string;
   sectionData?: SectionDataAttrs;

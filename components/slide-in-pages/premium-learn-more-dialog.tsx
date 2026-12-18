@@ -4,6 +4,7 @@ import * as React from "react";
 import Link from "next/link";
 
 import { SlideInPageSections, useSlideInHeader } from "@/components/slide-in-pages/slide-in-content";
+import { SlideInPageLink } from "@/components/slide-in-pages/slide-in-page-link";
 import { openBookAppointment } from "@/lib/book-appointment";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
@@ -125,9 +126,7 @@ export function PremiumLearnMoreSheet({ open, onOpenChange, children, className,
       {open === undefined && (
         <SheetTrigger asChild>
           {children ?? (
-            <Button variant="secondary" className={cn("h-auto py-2.5", className)}>
-              {label}
-            </Button>
+            <SlideInPageLink page="premium-mpillow" label={label} variant="secondary" className={cn("h-auto py-2.5", className)} />
           )}
         </SheetTrigger>
       )}
