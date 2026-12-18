@@ -53,7 +53,10 @@ vi.mock("@/lib/auth/admin", async () => {
     },
   };
 });
-vi.mock("@/lib/auth/audit", () => ({ recordAdminAction: h.audit }));
+vi.mock("@/lib/auth/audit", () => ({
+  recordAdminAction: h.audit,
+  adminActionRecorded: async (input: unknown) => (await h.audit(input), true),
+}));
 vi.mock("@/lib/ecommerce/customers", () => ({
   findCustomerByEmail: async (email: string) => h.db.customers.find((c) => c.email === email.toLowerCase().trim()) ?? null,
   findOrCreateCustomer: async (email: string, extra: Record<string, unknown>) => {
@@ -150,6 +153,7 @@ describe("POST /api/results/[id]/customer — link to an existing Customer", () 
       email: "jorge@x.test",
       marketingEmail: "not_subscribed",
       resultIds: [RID],
+      notice: null,
     });
     expect(result()).toMatchObject({ customer_id: BOUGHT, customer_email: "jorge@x.test", customer_phone: "+6591234567" });
     expect(customer("jorge@x.test")).toMatchObject({ first_name: "Jorge", phone: "+6591234567" });
@@ -280,6 +284,7 @@ describe("POST /api/results/[id]/customer — create", () => {
       email: "new@x.test",
       marketingEmail: "subscribed",
       resultIds: [RID],
+      notice: null,
     });
     expect(customer("new@x.test")).toMatchObject({
       first_name: "Anna Ow",
@@ -299,6 +304,7 @@ describe("POST /api/results/[id]/customer — create", () => {
       email: "jorge@x.test",
       marketingEmail: "not_subscribed",
       resultIds: [RID],
+      notice: null,
     });
     expect(h.db.customers).toHaveLength(2);
     expect(customer("jorge@x.test")!.first_name).toBe("Jorge");

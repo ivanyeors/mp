@@ -11,6 +11,7 @@ import {
 import { loadResultFillingMix } from "@/lib/results/admin/filling-mix";
 import { loadMpConfigResponseDetail } from "@/lib/results/admin/response-detail";
 import { loadResultCustomerSummary } from "@/lib/results/admin/result-customer";
+import { staffLinkedIds } from "@/lib/results/customer-unlink";
 import { loadResultSizingPhotos } from "@/lib/results/admin/sizing-photos";
 import { listStaffProfiles, withoutLoginEmails } from "@/lib/staff/admin";
 import ResultDetailPage, { type ResultDetailInitialData } from "./result-detail-client";
@@ -62,7 +63,14 @@ export default async function ResultDetailRoute({
 
   const staffPromise = listStaffProfiles({ includeArchived: true }).catch(() => null);
 
-  const [[assignPrep, fillingItems], customerId, fillingMix, customer, sizingPhotos, staff] = await Promise.all([
+  const staffLinkedPromise =
+    response && response.customer_id && hasPermission(ctx, "customers-edit")
+      ? staffLinkedIds(supabaseAdmin(), [String(response.id)])
+          .then((ids) => ids.has(String(response.id)))
+          .catch(() => false)
+      : Promise.resolve(false);
+
+  const [[assignPrep, fillingItems], customerId, fillingMix, customer, sizingPhotos, staff, customerLinkedByStaff] = await Promise.all([
     response && canEditFillingMix(response)
       ? Promise.all([
           loadResultAssignPrep(
@@ -77,6 +85,7 @@ export default async function ResultDetailRoute({
     customerPromise,
     sizingPhotosPromise,
     staffPromise,
+    staffLinkedPromise,
   ]);
 
   const initialData: ResultDetailInitialData = {
@@ -92,6 +101,7 @@ export default async function ResultDetailRoute({
     sizingPhotos,
     canViewCustomers: hasPermission(ctx, "customers"),
     canEditCustomer: hasPermission(ctx, "customers-edit"),
+    customerLinkedByStaff,
     staff: staff ? (hasPermission(ctx, "users") ? staff : withoutLoginEmails(staff)) : null,
   };
 

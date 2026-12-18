@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import "@/components/block-editor/__tests__/dom";
 
 const h = vi.hoisted(() => ({
-  toast: { success: vi.fn(), error: vi.fn(), message: vi.fn() },
+  toast: { success: vi.fn(), error: vi.fn(), message: vi.fn(), warning: vi.fn() },
   linkAnswer: { status: 200, body: {} as Record<string, unknown> },
 }));
 vi.mock("sonner", () => ({ toast: h.toast }));
@@ -85,6 +85,31 @@ const linkJohnny = async () => {
   await click(button("Link customer"));
 };
 
+const NOT_AUDITED = "Its Audit Log entry couldn't be written, so it can't be unlinked from here. Tell the owner.";
+
+describe("Result customer panel when its link's Audit Log entry wasn't written", () => {
+  it("warns that it can't be unlinked from here, instead of a plain success", async () => {
+    h.linkAnswer = {
+      status: 200,
+      body: { ok: true, customerId: "c-johnny", email: "johnny@example.test", resultIds: ["r1"], notice: NOT_AUDITED },
+    };
+    await linkJohnny();
+    expect(onChanged).toHaveBeenCalledTimes(1);
+    expect(h.toast.warning).toHaveBeenCalledWith(`Linked to the customer. ${NOT_AUDITED}`);
+    expect(h.toast.success).not.toHaveBeenCalled();
+  });
+
+  it("a link with its entry written is a plain success", async () => {
+    h.linkAnswer = {
+      status: 200,
+      body: { ok: true, customerId: "c-johnny", email: "johnny@example.test", resultIds: ["r1"], notice: null },
+    };
+    await linkJohnny();
+    expect(h.toast.success).toHaveBeenCalledWith("Linked to the customer.");
+    expect(h.toast.warning).not.toHaveBeenCalled();
+  });
+});
+
 describe("Result customer panel when one build of a pair stayed linked", () => {
   it("refreshes the page, closes the dialog and still says what didn't link", async () => {
     h.linkAnswer = {
@@ -96,6 +121,16 @@ describe("Result customer panel when one build of a pair stayed linked", () => {
     expect(h.toast.error).toHaveBeenCalledWith(STAYED);
     expect(h.toast.success).not.toHaveBeenCalled();
     expect(page()).not.toContain("Customer for this Result");
+  });
+
+  it("says so when its Audit Log entry wasn't written, beside what didn't link", async () => {
+    h.linkAnswer = {
+      status: 409,
+      body: { error: STAYED, customerId: "c-johnny", email: "johnny@example.test", resultIds: ["r1"], notice: NOT_AUDITED },
+    };
+    await linkJohnny();
+    expect(h.toast.error).toHaveBeenCalledWith(STAYED);
+    expect(h.toast.warning).toHaveBeenCalledWith(NOT_AUDITED);
   });
 
   it("keeps the dialog open on a refusal that linked nothing, and does not refresh", async () => {

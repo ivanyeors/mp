@@ -107,7 +107,8 @@ results email/details, points will go into that account."
   audited as linked, and Staff are told which build stayed linked and to link the other again.
   The audit (`result.customer_link`, one per build) keeps what each build held before
   (`customer_id`, `customer_email`, `customer_phone`, `pillowFor`, `sleeperId`, `pillowForBy`), for
-  an Unlink to put back. A Customer made by *New customer*, and a mobile filled onto a Customer who
+  an Unlink to put back. When that entry cannot be written the link still stands, and Staff are
+  told it cannot be unlinked from here and to tell the owner, since Unlink reads only that entry. A Customer made by *New customer*, and a mobile filled onto a Customer who
   had none, stay even when the link then fails, as (a) and (b) allow.
 - **(j) Staff's answer is kept, and only Staff's.** A Result already belongs to the Customer when
   its `customer_id` is theirs, or it has none and its email is theirs; only then does a link with no
@@ -151,6 +152,69 @@ results email/details, points will go into that account."
   the account, since an Order from a Result takes its `customer_id` first
   (`lib/results/result-order.ts`, `lib/staff-orders/from-result.ts`), and **Points** follow the
   Order's Customer.
+
+## Amendment: Unlink a Result linked by mistake (owner, 2026-12-18)
+
+The owner: "unlinked results that has a paid/completed order should also remove the points as
+well."
+
+- **(k) Unlink puts back what the link changed.** *Unlink customer* is on the Result page's
+  Customer panel and in the Results row menu (*Unlink customer…*), for `customers-edit` and
+  `results`, as (g); the route answers 403 to anyone else. It is offered only on a Result whose
+  latest `result.customer_link` / `result.customer_unlink` entry is a link that changed whose
+  Result it is: the account before the link (its `customer_id`, or with none its email) is not the
+  account after. A link that only said who it is for, on a Result already the account's by its
+  `customer_id` or its email, is not undone by Unlink, which is not offered for it. It reads what to
+  put back from that entry's `before` (i): `customer_id` (null when that Customer no longer
+  exists), `customer_email`, `customer_phone`, `pillowFor`, `sleeperId`, `pillowForBy`, and the
+  link's marks `linkedEmail` and `linkedPhone` (a link records the marks it found; a mark the
+  `before` does not hold comes off). A Result linked twice to the same account goes back to before
+  the first. It is refused when the Result changed since the link (its `customer_id` or email is
+  no longer what the link wrote), when it was already the account's by its email before the link,
+  and when the two builds of a pair were linked to different accounts or had different emails.
+  Both builds of a pair are unlinked as one; a Sleeper the link made stays on the account.
+  - **One transaction.** The Results, the Order and the Points move in one database call
+  (`unlink_result`), or nothing moves. Each Result is guarded on what Staff saw (status, account,
+  email, last change, Order); one that moved since is refused as changed. When the call's answer
+  is lost, the route reads the Order (or, with no Order, the Result) again: moved, it tells Staff
+  it went through and writes the Audit Log entry; not moved, it says nothing changed; unreadable,
+  it says to reload and check before trying again.
+  - **While its Order is being made.** A Result `accepted` is being turned into its Order by its
+  accept or capture (or waits for *Finish this Order*), for the Customer that request read, from
+  the claim until the Result is `captured`, the Order made and reserved on the way: Unlink is
+  refused until it is `captured`. The accept reads the Result's Customer and email
+  again after its claim, so an Unlink just before the claim sends the Order to the earlier email;
+  *Pay* / *Pay in store* claims a Result only while its Customer and email are those its Order was
+  made for.
+  - **Where it goes.** With an email before the link: back to that email's Customer, made if
+  needed (a). With none: back to *Dropped*, linked to no one, but only while every build of the
+  pair is still in *Dropped* (a draft that stopped, Saved not bought, Left at the card step,
+  declined, Hold expired, cancelled, Did not pay); past it (a card hold, assigned, awaiting
+  payment, accepted, paid) it stays with the account, since its updates need someone to go to.
+  - **Its Order goes with it.** The Order of the Result (paid or not) moves to that email's
+  Customer with that email; its phone and shipping address stay, as they are where it goes.
+  Refused: a paid Result with no email before (an Order keeps an email); an Order holding a goods
+  line that is not this Result or its pair (an Order is never split; a Service line is part of its
+  Result's build); an Order with a return request, a readjustment booking (on one of its lines, or
+  paid by it), a Shop review or a review request, each of which is the account's and would stay
+  there without its Order; and an unpaid Order with Points applied and not given back. Who each
+  unit is for is cleared (those were the account's people), and the unit stays paid for naming.
+  - **Points.** The account loses every Point that Order earned it, each with its own `clawback`
+  entry keyed `unlink:<entry>` in `refund_id`, as `clawback_points_for_refund` writes one
+  (capped at what the account holds, the shortfall noted, never twice): the `earn` entry less
+  what refunds already took back; before release, the Pending points, written as the Order's
+  one `earn` and taken back at once, so it never earns again for anyone; and each
+  `pillow_named` entry on it. Points spent on the Order stay spent; nothing goes to the new
+  Customer. A `pillow_named` take-back does not count against Milestone progress, as the entry
+  never counted towards it.
+  - **Marketing consent.** A link with the box ticked records the account's consent before it
+  (`account_marketing_email` in its `before`) and after. Unlink leaves the account's consent as
+  it is, and the confirm says so whenever the link may have subscribed the account. Putting it
+  back would move a Customer back to `not_subscribed`, which nothing but an Import batch undo does
+  (20261020120000, ADR 0039); that is the owner's decision, still open.
+  - **Audit.** One `result.customer_unlink` entry per build: `before`, `after`, the Order moved
+  (from, to, email), the Points taken back, entry by entry, and whether consent was kept. If the
+  entry cannot be written, Unlink still stands and Staff are told to tell the owner.
 
 ## Considered options
 

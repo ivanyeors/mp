@@ -204,6 +204,8 @@ const linkItems = () =>
   [...host.querySelectorAll("[data-row-menu] [data-menu-item]")].filter(
     (b) => b.textContent?.trim() === "Link customer…",
   ) as HTMLButtonElement[];
+const unlinkItems = () =>
+  [...host.querySelectorAll("[data-row-menu] [data-menu-item]")].filter((b) => b.textContent?.trim() === "Unlink customer…");
 const dialog = () => host.querySelector("[data-dialog]") as HTMLElement | null;
 const inDialog = (text: string) =>
   [...(dialog()?.querySelectorAll("button") ?? [])].find((b) => b.textContent?.trim() === text) as HTMLButtonElement | undefined;
@@ -288,6 +290,50 @@ describe("Link customer… on the Results row menu", () => {
     expect(calls.some((c) => c.url.includes("/api/results/queue-counts") || c.url.startsWith("/api/mp-config/responses"))).toBe(false);
   });
 
+  it.each([
+    ["by its own customer_id", { customer_id: JORGE_ID, customer_email: "jorge@example.com" }],
+    ["by its email", { customer_email: "jorge@example.com" }],
+    ["by its email written another way", { customer_email: "Jorge@Example.com" }],
+  ])("a Draft already that customer's %s, linked to them again, offers no Unlink customer…", async (_, owner) => {
+    await mount([row(10, { data: { name: "Jorge" }, ...owner })]);
+    await openLink();
+    await pickJorge();
+    await confirmLink();
+    expect(resultPosts()).toHaveLength(1);
+    expect(dialog()).toBeNull();
+    expect(linkItems().length).toBeGreaterThan(0);
+    expect(unlinkItems()).toHaveLength(0);
+  });
+
+  it("a guest's Draft linked to someone else offers Unlink customer…", async () => {
+    await mount([guestDraft(11)]);
+    expect(unlinkItems()).toHaveLength(0);
+    await openLink();
+    await pickJorge();
+    await confirmLink();
+    expect(dialog()).toBeNull();
+    expect(unlinkItems().length).toBeGreaterThan(0);
+    expect(unlinkItems()).toHaveLength(linkItems().length);
+  });
+
+  it("a link whose Audit Log entry wasn't written warns Staff, instead of a plain success", async () => {
+    const notice = "Its Audit Log entry couldn't be written, so it can't be unlinked from here. Tell the owner.";
+    resultAnswers = [
+      {
+        status: 200,
+        body: { ok: true, customerId: JORGE_ID, created: false, email: "jorge@example.com", marketingEmail: null, resultIds: [id(12)], notice },
+      },
+    ];
+    await mount([row(12, { data: { name: "Jorge" } })]);
+    await openLink();
+    await pickJorge();
+    await confirmLink();
+    expect(dialog()).toBeNull();
+    expect(table()).toContain("jorge@example.com");
+    expect(h.toast.warning).toHaveBeenCalledWith(`Linked to Jorge Lim. ${notice}`);
+    expect(h.toast.success).not.toHaveBeenCalled();
+  });
+
   it("unticking the box sends no consent", async () => {
     await mount([row(6, { data: { name: "Jorge Lim" } })]);
     await openLink();
@@ -339,13 +385,22 @@ describe("Link customer… on the Results row menu", () => {
     expect(h.toast.success).not.toHaveBeenCalled();
   });
 
-  it("when one build of a pair stayed linked, says so and shows that build linked", async () => {
+  it("when one build of a pair stayed linked, says so, and that its Audit Log entry wasn't written, and shows that build linked", async () => {
     const anchor = id(20);
     const stayed = "The Mpillow stayed linked to jorge@example.com, but the Mbolster didn't link. Reload, then link the Mbolster again.";
+    const notice = "Its Audit Log entry couldn't be written, so it can't be unlinked from here. Tell the owner.";
     resultAnswers = [
       {
         status: 500,
-        body: { error: stayed, customerId: JORGE_ID, created: false, email: "jorge@example.com", marketingEmail: "subscribed", resultIds: [anchor] },
+        body: {
+          error: stayed,
+          customerId: JORGE_ID,
+          created: false,
+          email: "jorge@example.com",
+          marketingEmail: "subscribed",
+          resultIds: [anchor],
+          notice,
+        },
       },
     ];
     await mount([
@@ -357,6 +412,7 @@ describe("Link customer… on the Results row menu", () => {
     await confirmLink();
     expect(dialog()).toBeNull();
     expect(h.toast.error).toHaveBeenCalledWith(stayed);
+    expect(h.toast.warning).toHaveBeenCalledWith(notice);
     expect(h.toast.success).not.toHaveBeenCalled();
     expect(table()).toContain("jorge@example.com");
     expect(table()).toContain("No email");
