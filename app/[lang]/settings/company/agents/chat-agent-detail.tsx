@@ -11,12 +11,14 @@ import { FLAG_PRIORITY, type FlagId } from "@/lib/support/chat-fixed-replies";
 import { HANDOFF_REASON_LABEL } from "@/lib/support/chat-notices";
 import { ROUTER_MAX_MESSAGES } from "@/lib/support/chat-router";
 import type { HandoffReason } from "@/lib/support/chat";
+import { THEME_MIN_CUSTOMERS, type ThemeMonth } from "@/lib/support/chat-themes";
 import type { TopicMonth } from "@/lib/support/chat-topic-months";
 import { cn } from "@/lib/utils";
 import { Empty, LABEL, PANEL, Pill } from "./bits";
+import { OtherQuestionsGrouped } from "./chat-themes";
 import { TopicsSection } from "./chat-topics";
 import { CopyButton } from "./copy-button";
-import { fmtMonth } from "./format";
+import { chatAgentPath, fmtMonth } from "./format";
 import { FixedReply } from "./website-chat";
 
 type Harness = Extract<ChatHarness, { ok: true }>;
@@ -138,7 +140,12 @@ function MarkedReplies({ id, current }: { id: string; current: MonthFigures }) {
   );
 }
 
-function Header({ harness, id }: { harness: Harness; id: string }) {
+function themesModel(source: string | null): string {
+  const model: unknown = source ? matter(source).data.model : null;
+  return typeof model === "string" ? model : "not set";
+}
+
+function Header({ harness, id, source }: { harness: Harness; id: string; source: string | null }) {
   const expert = harness.experts.find((e) => e.id === id);
   if (id === "router")
     return (
@@ -162,6 +169,15 @@ function Header({ harness, id }: { harness: Harness; id: string }) {
         <h1 className="text-2xl font-semibold tracking-tight md:text-3xl">Composer</h1>
         <p className="max-w-3xl text-sm text-muted-foreground">
           Merges the two checked answers to a two-part message into one reply, in the order asked. It sees only those two answers and the customer&apos;s message, never a customer record or the knowledge. It may use only the two answers&apos; words and a few joining words, and drop no negation: any other word and the Checker sends the two answers as they are. Model: {harness.composer.model}.
+        </p>
+      </>
+    );
+  if (id === "themes")
+    return (
+      <>
+        <h1 className="text-2xl font-semibold tracking-tight md:text-3xl">Themes</h1>
+        <p className="max-w-3xl text-sm text-muted-foreground">
+          Once a month, groups the questions the Router tagged Other. It is sent only the numbered one-sentence questions, written without personal details, never a chat, a customer record or an email. A theme is kept only when at least {THEME_MIN_CUSTOMERS} different customers asked it. Nothing is grouped while AI replies are off. Model: {themesModel(source)}.
         </p>
       </>
     );
@@ -201,7 +217,7 @@ function Header({ harness, id }: { harness: Harness; id: string }) {
 
 function instructionsOf(harness: Harness, id: string, source: string | null): string {
   if (id === "router") return harness.router.body;
-  if (id === "flags" || id === "composer") return source ? matter(source).content.trim() : "";
+  if (id === "flags" || id === "composer" || id === "themes") return source ? matter(source).content.trim() : "";
   if (id === "shared") return harness.shared.body;
   return harness.experts.find((e) => e.id === id)?.body ?? "";
 }
@@ -232,6 +248,7 @@ export function ChatAgentDetail({
   sharedSource = null,
   months,
   topicMonths = [],
+  themeMonths = [],
   locale,
 }: {
   harness: ChatHarness;
@@ -240,6 +257,7 @@ export function ChatAgentDetail({
   sharedSource?: string | null;
   months: MonthFigures[];
   topicMonths?: TopicMonth[] | null;
+  themeMonths?: ThemeMonth[] | null;
   locale: Locale;
 }) {
   const file = `company/chat/${chatAgentFile(id)}`;
@@ -267,15 +285,16 @@ export function ChatAgentDetail({
       </div>
     );
   const current = months[0];
-  const isExpert = id !== "router" && id !== "flags" && id !== "shared" && id !== "composer";
+  const isExpert = id !== "router" && id !== "flags" && id !== "shared" && id !== "composer" && id !== "themes";
+  const noFigures = id === "shared" || id === "themes";
   return (
     <div className="space-y-6">
       <header className="space-y-2 rounded-3xl border bg-gradient-to-br from-muted/80 via-muted/30 to-background px-5 py-5 md:px-7">
         {back}
-        <Header harness={harness} id={id} />
+        <Header harness={harness} id={id} source={source} />
       </header>
 
-      <div className={cn("grid gap-6", id !== "shared" && "lg:grid-cols-[minmax(0,1fr)_22rem]")}>
+      <div className={cn("grid gap-6", !noFigures && "lg:grid-cols-[minmax(0,1fr)_22rem]")}>
         <div className="min-w-0 space-y-4">
           {id === "flags" ? (
             <ul className="space-y-3">
@@ -315,13 +334,15 @@ export function ChatAgentDetail({
                 ? "The change is tested against this Expert's questions before it goes out."
                 : id === "shared"
                   ? "The change is tested against every Expert's questions before it goes out."
-                  : id === "composer"
+                  : id === "themes"
+                    ? "AI replies do not read this file, so a problem in it never turns them off; the monthly grouping does not run until it is fixed."
+                    : id === "composer"
                     ? "The reply format from company/chat/shared.md follows it in the Composer's request. The change is tested against the two-part questions before it goes out."
                     : "The change is tested against the chat's guardrail questions before it goes out."
             }
           />
         </div>
-        {id === "shared" ? null : (
+        {noFigures ? null : (
           <aside aria-label="Figures" className="min-w-0 space-y-4">
             <ByMonth id={id} months={months} />
             {isExpert && current ? <ExpertBreakdowns id={id} current={current} /> : null}
@@ -329,7 +350,12 @@ export function ChatAgentDetail({
           </aside>
         )}
       </div>
-      {id === "router" ? <TopicsSection months={topicMonths} /> : null}
+      {id === "router" ? <TopicsSection months={topicMonths} themeMonths={themeMonths} themesHref={withLocale(chatAgentPath("themes"), locale)} /> : null}
+      {id === "themes" ? (
+        <section aria-labelledby="other-questions-grouped" className={cn(PANEL, "p-4")}>
+          <OtherQuestionsGrouped months={themeMonths} />
+        </section>
+      ) : null}
     </div>
   );
 }
