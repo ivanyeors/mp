@@ -28,8 +28,15 @@ export function chatStaysOpenAt(path: string): boolean {
   return isMarketingRoute(stripLocale(path.split(/[?#]/)[0]));
 }
 
-function AiLink({ href, children }: { href?: string; children?: ReactNode }) {
+function AiLink({ href, children, trackingLinks }: { href?: string; children?: ReactNode; trackingLinks: readonly string[] }) {
   const path = href ? aiLinkPath(href) : null;
+  if (path === null && href && trackingLinks.includes(href)) {
+    return (
+      <a href={href} target="_blank" rel="noopener noreferrer nofollow" className={LINK_CLASS}>
+        {children}
+      </a>
+    );
+  }
   if (path === null) return <>{children}</>;
   return chatStaysOpenAt(path) ? (
     <SiteLink href={path} className={LINK_CLASS}>
@@ -42,17 +49,31 @@ function AiLink({ href, children }: { href?: string; children?: ReactNode }) {
   );
 }
 
-const COMPONENTS: Components = {
-  a: ({ href, children }) => <AiLink href={href}>{children}</AiLink>,
+const NO_LINKS: readonly string[] = [];
+
+const components = (trackingLinks: readonly string[]): Components => ({
+  a: ({ href, children }) => (
+    <AiLink href={href} trackingLinks={trackingLinks}>
+      {children}
+    </AiLink>
+  ),
   p: ({ children }) => <p className="[&:not(:first-child)]:mt-2">{children}</p>,
   ul: ({ children }) => <ul className="mt-2 list-disc space-y-1 pl-5 first:mt-0">{children}</ul>,
   ol: ({ children }) => <ol className="mt-2 list-decimal space-y-1 pl-5 first:mt-0">{children}</ol>,
   strong: ({ children }) => <strong className="font-semibold text-slate-900 dark:text-white">{children}</strong>,
-};
+});
 
-export function AiReplyBody({ text }: { text: string }) {
+const COMPONENTS = components(NO_LINKS);
+
+export function AiReplyBody({ text, trackingLinks }: { text: string; trackingLinks?: readonly string[] }) {
   return (
-    <ReactMarkdown allowedElements={ALLOWED_ELEMENTS} unwrapDisallowed skipHtml remarkPlugins={REMARK_PLUGINS} components={COMPONENTS}>
+    <ReactMarkdown
+      allowedElements={ALLOWED_ELEMENTS}
+      unwrapDisallowed
+      skipHtml
+      remarkPlugins={REMARK_PLUGINS}
+      components={trackingLinks?.length ? components(trackingLinks) : COMPONENTS}
+    >
       {text}
     </ReactMarkdown>
   );

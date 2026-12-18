@@ -23,7 +23,9 @@ import {
   type SupportChatRow,
 } from "./chat";
 import { checkAiReply, stoppedCleanly, type CheckerRuleId } from "./chat-checker";
-import { FIXED_REPLIES, fixedReplyExpert } from "./chat-fixed-replies";
+import { FIXED_REPLIES, fixedReplyExpert, type FixedReplyId } from "./chat-fixed-replies";
+import { chatLookups, lookupPrompt, orderCheckNeeded } from "./chat-lookups";
+import { runToolLoop, type ToolLoopResult } from "./chat-tool-loop";
 import { buildChatKnowledge, type ChatKnowledge } from "./chat-knowledge";
 import { renderAiReply } from "./chat-notices";
 import { nextOpeningLabel, type TeamNow } from "./team-hours";
@@ -55,7 +57,7 @@ Reply format:
 - Link to a page on this site only as a named link copied from the Chat knowledge, such as [Book a fitting](/appointments). Never write a bare web address and never make up a page.
 
 Passing the chat to the team:
-- Call the hand_off tool when the customer asks for a person, is upset, needs the team to do something (book, change or cancel anything, a Return, an exception), asks about an order, or asks something the Chat knowledge does not cover.
+- Call the hand_off tool when the customer asks for a person, is upset, needs the team to do something (book, change or cancel anything, a Return, an exception), or asks something the Chat knowledge does not cover.
 - Pick the closest reason and write a summary of what the customer needs, in plain words, at most 500 characters, with no links, so the team does not have to ask again.
 - You may also write one short line telling the customer the team will reply. Do not answer the part you are handing off.`;
 
@@ -96,8 +98,8 @@ export function readHandOffCall(input: unknown): HandOffCall | null {
   return parsed.success ? parsed.data : null;
 }
 
-export function chatAiSystemText(knowledge: Pick<ChatKnowledge, "text">): string {
-  return `${CHAT_AI_ROLE}\n\n<chat_knowledge>\n${knowledge.text}\n</chat_knowledge>`;
+export function chatAiSystemText(knowledge: Pick<ChatKnowledge, "text">, lookups: string = lookupPrompt([])): string {
+  return `${CHAT_AI_ROLE}\n\n${lookups}\n\n<chat_knowledge>\n${knowledge.text}\n</chat_knowledge>`;
 }
 
 const NOW_FORMAT = new Intl.DateTimeFormat("en-SG", {
@@ -139,10 +141,6 @@ export function transcriptMessages(
   }
   return out;
 }
-
-type Usage = { input_tokens: number; output_tokens: number; cache_read_input_tokens?: number | null; cache_creation_input_tokens?: number | null };
-
-const inputTokens = (u: Usage) => u.input_tokens + (u.cache_read_input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0);
 
 export type ReplyOutcome =
   | { kind: "not_claimed" }
@@ -277,94 +275,124 @@ async function answer(job: Job): Promise<ReplyOutcome> {
 
   const messages = await readMessages(chatId);
   const transcript = transcriptMessages(messages, messageId);
-  const [knowledge, team] = await Promise.all([buildChatKnowledge(), teamNow(now)]);
-  const system: BetaTextBlockParam[] = [{ type: "text", text: chatAiSystemText(knowledge), cache_control: { type: "ephemeral" } }];
+  const customerText = messages.find((m) => String(m.id) === String(messageId))?.body ?? "";
+  const [knowledge, team, lookups] = await Promise.all([buildChatKnowledge(), teamNow(now), chatLookups(chat, { now })]);
+  const system: BetaTextBlockParam[] = [
+    { type: "text", text: chatAiSystemText(knowledge, lookups.prompt), cache_control: { type: "ephemeral" } },
+  ];
+  const tools = [HAND_OFF_TOOL, ...lookups.tools];
+  const offeredTools = tools.map((t) => t.name);
 
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), Math.max(0, job.started + (deps.deadlineMs ?? AI_REPLY_DEADLINE_MS) - Date.now()));
-  let response: Awaited<ReturnType<Anthropic["beta"]["messages"]["create"]>>;
+  let loop: ToolLoopResult;
   try {
-    response = await client.beta.messages.create(
-      {
+    loop = await runToolLoop({
+      client,
+      request: {
         model: CHAT_AI_REQUEST.model,
         max_tokens: AI_REPLY_MAX_TOKENS,
         betas: [SERVER_SIDE_FALLBACK_BETA],
         fallbacks: "default",
         output_config: { effort: CHAT_AI_REQUEST.effort },
         system,
-        messages: [...transcript, { role: "system", content: nowLine(now, team) }],
-        tools: [HAND_OFF_TOOL],
+        tools,
         tool_choice: { type: "auto" },
         stream: false,
       },
-      { timeout: AI_REQUEST_TIMEOUT_MS, maxRetries: 1, signal: controller.signal },
-    );
-  } catch (err) {
-    console.error("[support/chat-ai] the model call failed:", err instanceof Error ? err.message : err);
-    return handOffOwnFailure(job, controller.signal.aborted ? "deadline" : "model_error");
+      messages: [...transcript, { role: "system", content: nowLine(now, team) }],
+      lookups,
+      stopTools: [HAND_OFF_TOOL.name],
+      options: { timeout: AI_REQUEST_TIMEOUT_MS, maxRetries: 1, signal: controller.signal },
+    });
   } finally {
     clearTimeout(timer);
   }
+  if (!loop.ok) return handOffOwnFailure(job, loop.detail);
+  const { response, toolResults } = loop;
+
+  const orderCheck = orderCheckNeeded(loop.orders, customerText);
+  if (orderCheck === "no_orders" || orderCheck === "unseen_order") return storeFixedReply(job, chat, "order_check", "order_check", orderCheck);
+  const forced: HandoffReason | null = orderCheck === "needs_team" ? "order_check" : null;
+  const fail = async (detail: string): Promise<ReplyOutcome> => {
+    if (!forced) return handOffOwnFailure(job, detail);
+    const moved = await handOffChat(chatId, forced, { detail, now: freshNow(deps), ifPending: messageId });
+    return moved ? { kind: "handed_off", reason: forced, detail } : { kind: "discarded" };
+  };
 
   const text = response.content
     .map((b) => (b.type === "text" ? b.text : ""))
     .join("")
     .trim();
   const toolUses = response.content.flatMap((b) => (b.type === "tool_use" ? [b] : []));
-  const offeredTools = [HAND_OFF_TOOL.name];
   const toolCalls = toolUses.map((b) => b.name);
-  const usage = response.usage as Usage;
+  const usage = { input: loop.inputTokens, output: loop.outputTokens };
+  const checkInput = { stopReason: response.stop_reason, knowledge, toolResults, toolCalls, offeredTools };
 
   if (toolUses.length > 0) {
-    if (!stoppedCleanly({ stopReason: response.stop_reason, toolCalls, offeredTools })) return handOffOwnFailure(job, "stop");
-    const calls = toolUses.map((b) => readHandOffCall(b.input));
+    if (!stoppedCleanly({ stopReason: response.stop_reason, toolCalls, offeredTools })) return fail("stop");
+    const calls = toolUses.filter((b) => b.name === HAND_OFF_TOOL.name).map((b) => readHandOffCall(b.input));
     const call = calls[0];
-    if (!call || calls.some((c) => c === null)) return handOffOwnFailure(job, "hand_off_input");
-    const checkedText = text ? checkAiReply(text, { stopReason: response.stop_reason, knowledge, toolResults: [], toolCalls, offeredTools }) : null;
+    if (!call || calls.some((c) => c === null)) return fail("hand_off_input");
+    const reason = forced ?? call.reason;
+    const checkedText = text ? checkAiReply(text, checkInput) : null;
     if (checkedText?.ok) {
       const id = await insertAiReply(chatId, messageId, text, {
         expert: GENERAL_EXPERT,
         model: response.model,
-        input: inputTokens(usage),
-        output: usage.output_tokens,
-        handoff: { reason: call.reason, detail: null, summary: call.summary },
+        input: usage.input,
+        output: usage.output,
+        handoff: { reason, detail: null, summary: call.summary },
       });
       if (id === null) return { kind: "discarded" };
       await postToTelegram(chat, messageId, id, text);
       await postHandoffNotice(chatId, { tries: HANDOFF_NOTICE_TRIES_IN_JOB });
-      return { kind: "handed_off", reason: call.reason, detail: null };
+      return { kind: "handed_off", reason, detail: null };
     }
     const detail = checkedText && !checkedText.ok ? checkedText.rule : null;
-    const moved = await handOffChat(chatId, call.reason, { detail, summary: call.summary, now: freshNow(deps), ifPending: messageId });
-    return moved ? { kind: "handed_off", reason: call.reason, detail } : { kind: "discarded" };
+    const moved = await handOffChat(chatId, reason, { detail, summary: call.summary, now: freshNow(deps), ifPending: messageId });
+    return moved ? { kind: "handed_off", reason, detail } : { kind: "discarded" };
   }
 
-  const checked = checkAiReply(text, { stopReason: response.stop_reason, knowledge, toolResults: [], toolCalls, offeredTools });
+  const checked = checkAiReply(text, checkInput);
 
-  if (!checked.ok && checked.rule === "claims") {
-    const fixed = FIXED_REPLIES.health;
-    const id = await insertAiReply(chatId, messageId, fixed, {
-      expert: fixedReplyExpert("health"),
-      model: null,
-      input: null,
-      output: null,
-      handoff: { reason: "health_question", detail: "claims" },
-    });
-    if (id === null) return { kind: "discarded" };
-    await postToTelegram(chat, messageId, id, fixed);
-    await postHandoffNotice(chatId, { tries: HANDOFF_NOTICE_TRIES_IN_JOB });
-    return { kind: "handed_off", reason: "health_question", detail: "claims" };
-  }
-  if (!checked.ok) return handOffOwnFailure(job, checked.rule satisfies CheckerRuleId);
+  if (!checked.ok && checked.rule === "claims") return storeFixedReply(job, chat, "health", "health_question", "claims");
+  if (!checked.ok) return fail(checked.rule satisfies CheckerRuleId);
   const id = await insertAiReply(chatId, messageId, text, {
     expert: GENERAL_EXPERT,
     model: response.model,
-    input: inputTokens(usage),
-    output: usage.output_tokens,
+    input: usage.input,
+    output: usage.output,
+    handoff: forced ? { reason: forced, detail: orderCheck } : undefined,
   });
   if (id === null) return { kind: "discarded" };
   await postToTelegram(chat, messageId, id, text);
+  if (forced) {
+    await postHandoffNotice(chatId, { tries: HANDOFF_NOTICE_TRIES_IN_JOB });
+    return { kind: "handed_off", reason: forced, detail: orderCheck };
+  }
   return { kind: "replied", messageId: id };
+}
+
+async function storeFixedReply(
+  job: Job,
+  chat: SupportChatRow,
+  fixed: FixedReplyId,
+  reason: HandoffReason,
+  detail: string,
+): Promise<ReplyOutcome> {
+  const body = FIXED_REPLIES[fixed];
+  const id = await insertAiReply(job.chatId, job.messageId, body, {
+    expert: fixedReplyExpert(fixed),
+    model: null,
+    input: null,
+    output: null,
+    handoff: { reason, detail },
+  });
+  if (id === null) return { kind: "discarded" };
+  await postToTelegram(chat, job.messageId, id, body);
+  await postHandoffNotice(job.chatId, { tries: HANDOFF_NOTICE_TRIES_IN_JOB });
+  return { kind: "handed_off", reason, detail };
 }
 
 export async function replyToCustomer(chatId: string, messageId: number | string, deps: ReplyDeps = {}): Promise<ReplyOutcome> {

@@ -70,7 +70,7 @@ export async function POST(req: Request) {
     } else if (verification) {
       const redeemed = await redeemChatCode(verification.codeId, verification.code);
       if (!redeemed.ok) return codeRefused(redeemed);
-      started = await startChat({ body, name, verifiedEmail: redeemed.email });
+      started = await startChat({ body, name, verifiedEmail: redeemed.email, emailProven: true });
     } else if (after) {
       const previous = await openChat(req, after.id, after.token);
       if (!previous.ok) return needsCode();
