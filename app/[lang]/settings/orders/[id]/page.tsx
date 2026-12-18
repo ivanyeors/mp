@@ -6,6 +6,7 @@ import {
   loadAdminOrderMpConfigLinks,
   loadAdminOrderTimeline,
 } from "@/lib/ecommerce/admin/order-detail";
+import { loadOrderPeople } from "@/lib/ecommerce/admin/order-people";
 import { readOrderPoints, type OrderPointsRow } from "@/lib/points/order";
 import { supabaseAdmin } from "@/lib/supabase/server";
 import { loadPayLinkRow } from "@/lib/staff-orders/link";
@@ -31,13 +32,27 @@ export default async function OrderDetailRoute({
   ]);
 
   const orderBody = order.status === 200 ? (order.body as OrderDetailInitialData["order"]) : null;
-  const points = orderBody
-    ? await readOrderPoints(supabaseAdmin(), orderBody.row as unknown as OrderPointsRow).catch(() => null)
-    : null;
+  const [points, people] = orderBody
+    ? await Promise.all([
+        readOrderPoints(supabaseAdmin(), orderBody.row as unknown as OrderPointsRow).catch(() => null),
+        loadOrderPeople(
+          supabaseAdmin(),
+          {
+            id,
+            customer_id: orderBody.row.customer_id,
+            email: orderBody.row.email,
+            shipping_address: orderBody.row.shipping_address,
+            items: orderBody.row.items as { customization_snapshot?: unknown }[],
+          },
+          { canSeePhotos: hasPermission(ctx, "results") },
+        ),
+      ])
+    : [null, null];
 
   const initialData: OrderDetailInitialData = {
     order: orderBody,
     pointsEarn: points?.earn ?? null,
+    people,
     timeline:
       timeline.status === 200
         ? (timeline.body as OrderDetailInitialData["timeline"])

@@ -106,11 +106,21 @@ function PhotoTile({ resultId, view, photo }: { resultId: string; view: SizingPh
   );
 }
 
-export function ResultSizingPhotosCard({ resultId, photos }: { resultId: string; photos: ResultSizingPhoto[] | null }) {
+export function ResultSizingPhotosCard({
+  resultId,
+  photos,
+  thumbnails = false,
+  title = "Customer photos",
+}: {
+  resultId: string;
+  photos: ResultSizingPhoto[] | null;
+  thumbnails?: boolean;
+  title?: string;
+}) {
   return (
     <Card className="space-y-3 p-4">
       <div className="flex items-center gap-1.5">
-        <h2>Customer photos</h2>
+        <h2>{title}</h2>
         <InfoTip label="About the customer photos">
           <p>The front and side photos the customer added while measuring. Photos are optional.</p>
           <p>
@@ -130,7 +140,7 @@ export function ResultSizingPhotosCard({ resultId, photos }: { resultId: string;
       ) : photos.length === 0 ? (
         <p className="text-sm text-muted-foreground">The customer didn&apos;t add photos.</p>
       ) : (
-        <div className="grid grid-cols-2 gap-3 md:max-w-xl">
+        <div className={cn("grid grid-cols-2 gap-3", thumbnails ? "max-w-xs" : "md:max-w-xl")}>
           {VIEWS.map((view) => (
             <PhotoTile key={view} resultId={resultId} view={view} photo={photos.find((p) => p.view === view)} />
           ))}
