@@ -2,7 +2,7 @@
 
 **Issue:** not filed
 **Type:** AFK, owner review (moves a paid **Order** and takes back **Points**)
-**Status:** specified, not started
+**Status:** built on branch `prd/customer-account-view/02-unlink-result`, awaiting review (migration `20261218203000_result_unlink_order.sql` written, not applied)
 **Blocked by:** 01
 **Labels:** `enhancement`, `area:admin`
 
@@ -39,13 +39,14 @@ the points as well").
 
 ## Acceptance criteria
 
-- [ ] Route test: link then unlink of an unpaid Result leaves the row equal to before, email and
+- [x] Route test: link then unlink of an unpaid Result leaves the row equal to before, email and
       `data` included; one that had no email is back in *Dropped* with no `customer_id`.
-- [ ] Route test: unlink of a paid Result moves its Order to the earlier email's Customer, and the
+- [x] Route test: unlink of a paid Result moves its Order to the earlier email's Customer, and the
       account's balance drops by exactly the Points that Order earned (released and pending cases).
-- [ ] Route test: refused for a paid Result that had no email before (the Order keeps it), for an Order with other
+- [x] Route test: refused for a paid Result that had no email before (the Order keeps it), for an Order with other
       lines, and for a caller without `customers-edit`.
-- [ ] Unlinking one member of a pair unlinks both.
+- [x] Unlinking one member of a pair unlinks both.
 - [ ] `reviewer` subagent on the diff (it moves an Order and Points), its verdict in the pull
       request.
-- [ ] `preview shoot` of the panel and menu with the Unlink item and the paid confirm.
+- [x] `preview shoot` of the panel and menu with the Unlink item and the paid confirm
+      (fixture `.claude/skills/preview/fixtures/results-unlink.mjs`).

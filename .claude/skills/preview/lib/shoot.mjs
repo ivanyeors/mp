@@ -229,21 +229,26 @@ for (const [vname, vopts] of viewports) {
       for (const c of shot.clicks ?? []) {
         // A visible tab named exactly this wins over earlier text that only contains
         // it: on a product page "Reviews" is the tab, not "4.5 (2 reviews)" above it.
-        // An icon-only button has no text, so its accessible name comes last;
-        // a checkbox (a grid card's "Select <name>") after that.
+        // An icon-only button has no text, so its accessible name comes last,
+        // named exactly first: a clickable row (role=button) carries its
+        // buttons' names too, so "Result actions" would otherwise click the row.
+        // A checkbox (a grid card's "Select <name>") after that.
         const tab = page.getByRole("tab", { name: c, exact: true }).filter({ visible: true });
         const text = page.getByText(c, { exact: false }).filter({ visible: true });
+        const namedButton = page.getByRole("button", { name: c, exact: true }).filter({ visible: true });
         const button = page.getByRole("button", { name: c }).filter({ visible: true });
         const checkbox = page.getByRole("checkbox", { name: c, exact: true }).filter({ visible: true });
         const target = (await tab.count())
           ? tab.first()
           : (await text.count())
             ? text.first()
-            : (await button.count())
-              ? button.first()
-              : (await checkbox.count())
-                ? checkbox.first()
-                : text.first();
+            : (await namedButton.count())
+              ? namedButton.first()
+              : (await button.count())
+                ? button.first()
+                : (await checkbox.count())
+                  ? checkbox.first()
+                  : text.first();
         await target.click({ timeout: 15_000 });
         await settle(page);
       }

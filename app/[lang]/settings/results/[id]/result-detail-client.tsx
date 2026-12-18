@@ -278,6 +278,7 @@ export type ResultDetailInitialData = {
   sizingPhotos?: ResultSizingPhoto[] | null;
   canViewCustomers?: boolean;
   canEditCustomer?: boolean;
+  customerLinkedByStaff?: boolean;
   staff?: MeasuringStaff[] | null;
 };
 
@@ -1650,6 +1651,7 @@ export default function ResultDetailPage({
           })}
           customer={customer}
           canEdit={initialData?.canEditCustomer === true}
+          staffLinked={initialData?.canEditCustomer === true && initialData?.customerLinkedByStaff === true}
           customerHref={(cid) => to(`/settings/customers/${cid}`)}
           onChanged={() => router.refresh()}
         />

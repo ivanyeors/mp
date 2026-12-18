@@ -12,6 +12,18 @@ import { findCustomerByEmail } from "@/lib/ecommerce/customers";
 import { readMarketingEmailState, recordBoxConsent } from "@/lib/marketing-consent/consent";
 import { rowDropReason } from "@/lib/results/drop-reason";
 import { productLabel } from "@/lib/results/queue-pairs";
+import {
+  CHANGED,
+  CUSTOMER_LINK_ACTION,
+  pairOf,
+  pillowForFacts,
+  putBack,
+  RESULT_COLUMNS,
+  storedAnswers,
+  writeGuarded,
+  type ResultRow,
+  type Written,
+} from "@/lib/results/customer-link-rows";
 import { normaliseResultEmail } from "@/lib/results/owner";
 import { resultContactEditable } from "@/lib/results/result-customer";
 import { supabaseAdmin } from "@/lib/supabase/server";
@@ -43,34 +55,8 @@ const BodySchema = z.discriminatedUnion("mode", [
   }),
 ]);
 
-type ResultRow = {
-  id: string;
-  paired_build_id: string | null;
-  product_type: string | null;
-  status: string | null;
-  source: string | null;
-  payment_intent_id: string | null;
-  created_at: string | null;
-  order_id: string | null;
-  topup_paid_at: string | null;
-  authorized_amount: number | null;
-  assigned_at: string | null;
-  updated_at: string | null;
-  customer_id: string | null;
-  customer_email: string | null;
-  customer_phone: string | null;
-  data: unknown;
-};
-
-const RESULT_COLUMNS =
-  "id, paired_build_id, product_type, status, source, payment_intent_id, created_at, order_id, topup_paid_at, authorized_amount, assigned_at, updated_at, customer_id, customer_email, customer_phone, data";
-
 function inDropped(row: ResultRow): boolean {
   return !row.order_id && rowDropReason({ ...row, order: null }) !== null;
-}
-
-function storedAnswers(data: unknown): Record<string, unknown> {
-  return data && typeof data === "object" && !Array.isArray(data) ? { ...(data as Record<string, unknown>) } : {};
 }
 
 function withoutPillowFor(data: unknown): Record<string, unknown> | null {
@@ -87,59 +73,13 @@ function withPillowFor(data: unknown, sleeperId: string | null): Record<string, 
     : { ...stored, pillowFor: "self", pillowForBy: "staff" };
 }
 
-function pillowForFacts(data: unknown): Record<(typeof PILLOW_FOR_KEYS)[number], unknown> {
-  const stored = storedAnswers(data);
-  return { pillowFor: stored.pillowFor ?? null, sleeperId: stored.sleeperId ?? null, pillowForBy: stored.pillowForBy ?? null };
-}
-
 function contactEditable(row: ResultRow): boolean {
   return inDropped(row) || resultContactEditable(row);
-}
-
-async function pairOf(admin: ReturnType<typeof supabaseAdmin>, row: ResultRow): Promise<ResultRow[] | { error: string }> {
-  if (!row.paired_build_id) return [row];
-  const { data, error } = await admin.from("mp_config_responses").select(RESULT_COLUMNS).eq("paired_build_id", row.paired_build_id);
-  if (error) return { error: error.message };
-  const members = (data ?? []) as ResultRow[];
-  if (!members.some((m) => m.id === row.id)) return [];
-  return [...members].sort((a, b) => Number(b.id === b.paired_build_id) - Number(a.id === a.paired_build_id));
-}
-
-type Written = { before: ResultRow; patch: Record<string, unknown>; updatedAt: string | null };
-
-async function writeGuarded(
-  admin: ReturnType<typeof supabaseAdmin>,
-  member: ResultRow,
-  patch: Record<string, unknown>,
-): Promise<{ ok: true; updatedAt: string | null } | { ok: false; error: string | null }> {
-  let update = admin.from("mp_config_responses").update(patch).eq("id", member.id);
-  update = member.status == null ? update.is("status", null) : update.eq("status", member.status);
-  update = member.customer_email == null ? update.is("customer_email", null) : update.eq("customer_email", member.customer_email);
-  update = member.updated_at == null ? update.is("updated_at", null) : update.eq("updated_at", member.updated_at);
-  const { data, error } = await update.select("id, updated_at");
-  if (error) return { ok: false, error: error.message };
-  const row = (data ?? [])[0] as { updated_at?: string | null } | undefined;
-  return row ? { ok: true, updatedAt: row.updated_at ?? null } : { ok: false, error: null };
-}
-
-async function putBack(admin: ReturnType<typeof supabaseAdmin>, written: readonly Written[]): Promise<Written[]> {
-  const stayed: Written[] = [];
-  for (const link of [...written].reverse()) {
-    const { before, patch, updatedAt } = link;
-    const restore = Object.fromEntries(Object.keys(patch).map((key) => [key, before[key as keyof ResultRow] ?? null]));
-    let update = admin.from("mp_config_responses").update(restore).eq("id", before.id);
-    update = updatedAt == null ? update.is("updated_at", null) : update.eq("updated_at", updatedAt);
-    const { data, error } = await update.select("id");
-    if (error || !data?.length) stayed.unshift(link);
-  }
-  return stayed;
 }
 
 type CustomerRow = { id: string; email: string; phone: string | null };
 
 const json = (body: unknown, status = 200) => NextResponse.json(body, { status });
-
-const CHANGED = "This Result changed while you were editing it. Reload and try again.";
 
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
   let ctx: AdminContext;
@@ -261,7 +201,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       const { data, ...contact } = patch;
       await recordAdminAction({
         actor: ctx,
-        action: "result.customer_link",
+        action: CUSTOMER_LINK_ACTION,
         entityType: "result",
         entityId: before.id,
         before: {
