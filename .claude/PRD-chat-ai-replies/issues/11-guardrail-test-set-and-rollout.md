@@ -3,7 +3,7 @@
 **Issue:** not filed
 **Type:** AFK (the test set), then HITL (each rollout step)
 **Status:** not started
-**Blocked by:** 07, 08, 12, 13; the public steps also wait on 09 and 10
+**Blocked by:** 07, 08, 12, 13; the public steps also wait on 09, 10 and 19
 **User stories:** all
 **Labels:** `enhancement`, `needs-triage`, `testing`
 
@@ -85,7 +85,7 @@ miss to the test set.
       (recorded here with the date).
 - [ ] Before step 2: slice 15's marks are live, so the 25% step produces thumbs-down and "wrong"
       figures to read.
-- [ ] Before step 2: slice 09's transfer check is recorded and slices 09 and 10 are merged and
+- [ ] Before step 2: slice 09's transfer check is recorded and slices 09, 10 and 19 are merged and
       promoted (merging to `main` only stages a build; see `CLAUDE.md`).
 
 ## Build notes
