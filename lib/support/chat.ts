@@ -19,7 +19,7 @@ import type { TeamNow } from "./team-hours";
 import { teamNow } from "./team-now";
 import { RECENT_TEAM_CHAT_DAYS, chatHandlerAtStart } from "./chat-ai-rollout";
 import { harnessState, readChatHarness } from "./chat-experts";
-import { EMAIL_OR_DOMAIN_IN_TEXT, maskSensitive } from "./mask";
+import { maskSensitive } from "./mask";
 import { linkedCustomerId } from "./chat-lookups";
 import { aiTrackingLinks } from "./ai-reply-links";
 
@@ -476,6 +476,7 @@ export async function handOffChat(
 
 const LINK_IN_TEXT = /\[([^\]]*)\]\([^)]*\)/g;
 const WEB_ADDRESS_IN_TEXT = /(?:\b[a-z][a-z0-9+.-]*:\/\/|\bwww\.)\S*/gi;
+const EMAIL_OR_DOMAIN_IN_TEXT = /([\w.+-]+@[a-z0-9-]+(?:\.[a-z0-9-]+)+)|(?<![a-z0-9-])(?:[a-z0-9-]+\.)+[a-z]{2,}(?:\/\S*)?(?![\w@-])/gi;
 
 export function cleanHandoffSummary(summary: string): string | null {
   const text = maskSensitive(

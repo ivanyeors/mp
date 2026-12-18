@@ -399,7 +399,8 @@ async function answer(job: Job): Promise<ReplyOutcome> {
     const call = calls[0];
     if (!call || calls.some((c) => c === null)) return fail("hand_off_input");
     const reason = forced ?? call.reason;
-    if (handoffsLikeAFlag(harness).has(reason)) job.tagsFrom = null;
+    const flagLike = handoffsLikeAFlag(harness);
+    if (flagLike.has(reason) || flagLike.has(call.reason)) job.tagsFrom = null;
     const checkedText = text ? checkAiReply(text, checkInput) : null;
     if (checkedText && !checkedText.ok && checkedText.rule === "no_orders") return noOrdersReply();
     if (checkedText?.ok) {

@@ -1,5 +1,3 @@
-export const EMAIL_OR_DOMAIN_IN_TEXT = /([\w.+-]+@[a-z0-9-]+(?:\.[a-z0-9-]+)+)|(?<![a-z0-9-])(?:[a-z0-9-]+\.)+[a-z]{2,}(?:\/\S*)?(?![\w@-])/gi;
-
 const DIGIT_RUN = /\d+(?:(?:[ \t]{1,3}| ?[.-] ?|[ \t]*\r?\n[ \t]*)\d+)*/g;
 const CARD_MIN = 13;
 const CARD_MAX = 19;

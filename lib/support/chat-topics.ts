@@ -1,4 +1,4 @@
-import { EMAIL_OR_DOMAIN_IN_TEXT, maskSensitive } from "./mask";
+import { maskSensitive } from "./mask";
 
 export const CHAT_TOPICS = [
   { id: "sizing_and_fit", label: "Sizing and fit", asks: "which size, fit, pillow height, sleeping position" },
@@ -34,7 +34,7 @@ export function renderTopicsForRouter(): string {
 
 const GENERIC_QUESTION_MAX_DIGITS = 3;
 const ANY_DIGIT = /\p{Nd}/gu;
-const WEB_ADDRESS = new RegExp(`https?:|www\\.|${EMAIL_OR_DOMAIN_IN_TEXT.source}`, "i");
+const WEB_ADDRESS = /https?:|www\.|[a-z0-9-]+\.[a-z]{2,}/i;
 
 function tooManyDigits(text: string): boolean {
   return (text.match(ANY_DIGIT) ?? []).length > GENERIC_QUESTION_MAX_DIGITS;

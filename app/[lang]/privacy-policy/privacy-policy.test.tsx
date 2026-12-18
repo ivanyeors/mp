@@ -146,10 +146,13 @@ describe("the privacy policy on Chat topics (PRD chat-ai-replies slice 19)", () 
       "See www.example.com",
       "Is example.com/pillows yours?",
       "What is bit.ly/abc?",
+      "Is the mpillow.com-only discount still on?",
+      "Is janetan.com_shop yours?",
+      "Is example.com2 yours?",
     ]) {
       expect(cleanGenericQuestion(refused)).toBeNull();
     }
-    expect(cleanGenericQuestion("Is the 200 cm bolster sold?")).toBe("Is the 200 cm bolster sold?");
+    for (const kept of ["Is the 200 cm bolster sold?", "I sleep on my side. Which size suits me?"]) expect(cleanGenericQuestion(kept)).toBe(kept);
     expect(topicsItem()).toContain("one or two topics");
     expect(tagsFromRouter({ flags: [], topics: ["care", "prices", "payment"], generic_question: "" })).toBeNull();
     expect(topicsItem()).toContain(`delete them with the chat, ${SUPPORT_CHAT_RETENTION_MONTHS} months after its last message`);
