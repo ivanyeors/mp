@@ -105,9 +105,16 @@ export async function chatExpertFigures(month: string, admin: SupabaseClient = s
   return summariseExpertFigures(replies, handoffs);
 }
 
+const FIXED_NAMES: Record<string, string> = {
+  "fixed:order_check": "Order the chat cannot see",
+  "fixed:clarify": "Clarify line",
+};
+
 function figureName(name: string, harness: ChatHarness): string {
   const expert = harness.ok ? harness.experts.find((e) => e.id === name) : undefined;
   if (expert) return expert.name;
+  const fixed = FIXED_NAMES[name];
+  if (fixed) return fixed;
   const flag = FLAG_PRIORITY.find((id) => name === `fixed:${id}`);
   if (flag) return `${flag[0].toUpperCase()}${flag.slice(1).replace("_", " ")} Flag`;
   return name;

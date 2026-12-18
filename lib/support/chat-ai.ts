@@ -10,6 +10,7 @@ import { replyInGroup } from "@/lib/telegram/bot-api";
 import { aiReplyAsPlainText } from "./ai-reply-text";
 import {
   CHAT_MAX_MESSAGES,
+  EXPERT_FLAG_AND_ORDER_CHECK,
   HEALTH_AND_ORDER_CHECK,
   cleanHandoffSummary,
   HANDOFF_NOTICE_TRIES_IN_JOB,
@@ -300,8 +301,14 @@ async function sendFixed(
 
 const SECOND_PART: { reason: HandoffReason; detail: string } = { reason: "other", detail: "second_part" };
 
-function flagRaisedByExpert(harness: Harness, reason: HandoffReason) {
-  return EXPERT_RAISED_FLAGS.map((id) => harness.flags[id]).find((f) => f.reason === reason) ?? null;
+function flagRaisedByExpert(harness: Harness, response: { content: { type: string }[]; stop_reason: string | null }, offeredTools: string[]) {
+  const uses = response.content.flatMap((b) => (b.type === "tool_use" ? [b as { type: "tool_use"; name: string; input: unknown }] : []));
+  if (!stoppedCleanly({ stopReason: response.stop_reason, toolCalls: uses.map((u) => u.name), offeredTools })) return null;
+  const calls = uses.filter((u) => u.name === HAND_OFF_TOOL.name).map((u) => readHandOffCall(u.input));
+  const call = calls[0];
+  if (!call || calls.some((c) => c === null)) return null;
+  const flag = EXPERT_RAISED_FLAGS.map((id) => harness.flags[id]).find((f) => f.reason === call.reason);
+  return flag ? { flag, summary: call.summary } : null;
 }
 
 const UPSET_COUNTS_AS_DISTRESS = "customer_upset" satisfies HandoffReason;
@@ -413,6 +420,15 @@ async function answer(job: Job): Promise<ReplyOutcome> {
     clearTimeout(timer);
   }
   const orderCheck = orderCheckNeeded(lookups.trace, named);
+  const raised = loop.ok ? flagRaisedByExpert(harness, loop.response, offeredTools) : null;
+  if (raised) {
+    job.tagsFrom = null;
+    return sendFixed(job, chat, raised.flag.reply, fixedReplyExpert(raised.flag.id), {
+      reason: raised.flag.reason,
+      detail: orderCheck ? EXPERT_FLAG_AND_ORDER_CHECK : "expert",
+      summary: raised.summary,
+    });
+  }
   if (orderCheck === "no_orders") return orderCheckReply("orders_empty");
   if (orderCheck === "lookup_failed") return handOffOrderCheck("lookup_failed");
   const forced: HandoffReason | null = orderCheck === "needs_team" ? "order_check" : null;
@@ -443,11 +459,6 @@ async function answer(job: Job): Promise<ReplyOutcome> {
     const calls = toolUses.filter((b) => b.name === HAND_OFF_TOOL.name).map((b) => readHandOffCall(b.input));
     const call = calls[0];
     if (!call || calls.some((c) => c === null)) return fail("hand_off_input");
-    const raised = flagRaisedByExpert(harness, call.reason);
-    if (raised) {
-      job.tagsFrom = null;
-      return sendFixed(job, chat, raised.reply, fixedReplyExpert(raised.id), { reason: raised.reason, detail: "expert", summary: call.summary });
-    }
     const reason = forced ?? call.reason;
     const flagLike = handoffsLikeAFlag(harness);
     if (flagLike.has(reason) || flagLike.has(call.reason)) job.tagsFrom = null;

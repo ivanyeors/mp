@@ -559,7 +559,7 @@ describe("the Router and the lookups together (slices 08 and 12 merged)", () => 
     h.db.orders[0] = order("oa1", A, A_ORDER, "disputed");
     const c = await start();
     const handOff = { text: "", toolUses: [{ name: "hand_off", input: { reason, summary: "Wants a manager to check an order." } }] };
-    const fake = fakeClaude(routed([MY_ORDERS, handOff], { topics: ["order_status"] }));
+    const fake = fakeClaude(routed([MY_ORDERS, handOff], { topics: ["order_status"], parts: [{ expert: "orders", question: "Where is my order?" }] }));
     const outcome = await replyToCustomer(c.id, c.messageId, { client: fake.client, now: () => T0 });
     expect(outcome).toMatchObject({ kind: "handed_off", reason: "order_check" });
     expect(customerMessage(c).topics ?? null).toEqual(topics);

@@ -12,7 +12,7 @@ import { isRouterRequest, routeAnswer } from "./fake-route";
 
 type Row = Record<string, unknown>;
 
-const h = vi.hoisted(() => ({ db: {} as FakeDb, reads: [] as string[], harnessDir: "", nextTelegramId: 100 }));
+const h = vi.hoisted(() => ({ db: {} as FakeDb, reads: [] as string[], harnessDir: "", nextTelegramId: 100, telegram: [] as string[], ordersDown: false }));
 
 function insertAiReply(args: Row) {
   const chat = h.db.support_chats.find((c) => c.id === args.p_chat_id);
@@ -39,6 +39,13 @@ vi.mock("@/lib/supabase/server", () => ({
     return {
       from: (t: string) => {
         h.reads.push(t);
+        if (t === "orders" && h.ordersDown) {
+          const down = { data: null, error: { message: "orders down" } };
+          const q: Record<string, unknown> = {};
+          for (const k of ["select", "eq", "in", "order", "limit"]) q[k] = () => q;
+          q.then = (resolve: (v: unknown) => unknown) => Promise.resolve(down).then(resolve);
+          return q;
+        }
         const q = admin.from(t);
         const { insert } = q;
         q.insert = (row: Row) => {
@@ -68,8 +75,8 @@ vi.mock("@/lib/ai/claude", async (importOriginal) => ({
   claudeClient: async () => null,
 }));
 vi.mock("@/lib/telegram/bot-api", () => ({
-  sendGroupMessage: async () => ({ ok: true, chatId: -1, messageId: h.nextTelegramId++ }),
-  replyInGroup: async () => h.nextTelegramId++,
+  sendGroupMessage: async (text: string) => (h.telegram.push(text), { ok: true, chatId: -1, messageId: h.nextTelegramId++ }),
+  replyInGroup: async (text: string) => (h.telegram.push(text), h.nextTelegramId++),
   reactInGroup: async () => true,
 }));
 vi.mock("@/lib/rate-limit", async (importOriginal) => ({
@@ -149,6 +156,8 @@ beforeEach(() => {
   h.reads = [];
   h.harnessDir = CHAT_HARNESS_DIR;
   h.nextTelegramId = 100;
+  h.telegram = [];
+  h.ordersDown = false;
   vi.spyOn(console, "error").mockImplementation(() => {});
   vi.spyOn(console, "info").mockImplementation(() => {});
 });
@@ -161,8 +170,8 @@ const aiRows = (id: string) => h.db.support_chat_messages.filter((m) => m.chat_i
 const toolNames = (p: MessageCreateParamsBase) => (p.tools ?? []).map((t) => ("name" in t ? t.name : "?"));
 const systemText = (p: MessageCreateParamsBase) => (p.system as BetaTextBlockParam[]).map((b) => b.text).join("\n");
 
-async function start(body = "Hello") {
-  const { chat: c } = await chat.startChat({ body, verifiedEmail: "ann@example.com", emailProven: true, now: T0 });
+async function start(body = "Hello", emailProven = true) {
+  const { chat: c } = await chat.startChat({ body, verifiedEmail: "ann@example.com", emailProven, now: T0 });
   expect(c.handler).toBe("ai");
   return { id: c.id, messageId: h.db.support_chat_messages.at(-1)!.id as string };
 }
@@ -170,8 +179,8 @@ async function start(body = "Hello") {
 const to = (expert: string, question = "A question.", patch: Partial<Route> = {}) =>
   routeAnswer({ parts: [{ expert, question }], ...patch });
 
-async function ask(expert: string, answers: FakeAnswer[], opts: { body?: string; route?: Partial<Route> } = {}) {
-  const c = await start(opts.body);
+async function ask(expert: string, answers: FakeAnswer[], opts: { body?: string; route?: Partial<Route>; proven?: boolean } = {}) {
+  const c = await start(opts.body, opts.proven ?? true);
   const fake = fakeClaude([to(expert, "A question.", opts.route), ...answers]);
   const outcome = await replyToCustomer(c.id, c.messageId, { client: fake.client, now: () => T0 });
   return { c, outcome, calls: fake.calls.filter((p) => !isRouterRequest(p)), all: fake.calls };
@@ -414,5 +423,65 @@ describe("the Handoff records its Expert", () => {
     h.db.orders = [];
     const { outcome } = await ask("orders", [{ text: "", toolUses: [{ name: "my_orders", input: {} }] }, { text: "You have no orders." }]);
     expect(outcome).toMatchObject({ reason: "order_check", detail: "orders_empty" });
+  });
+});
+
+describe("round 2: the order checks follow the chat, the named-order check follows my_orders", () => {
+  const ORDER_FIXED = "I can't see an order under this email here.";
+  const customerTopics = (c: { messageId: string }) => h.db.support_chat_messages.find((m) => m.id === c.messageId)?.topics ?? null;
+
+  it.each(["fittings", "returns", "account", "product"])(
+    "an order number sent to the %s Expert reads no orders and gets no order Fixed reply",
+    async (expert) => {
+      const { c, outcome } = await ask(expert, [{ text: "Sure, sign in to see it: [Your orders](/account/orders)." }], {
+        body: "Can I move my fitting? My order is MP-20261201-0009",
+      });
+      expect(outcome).toMatchObject({ kind: "replied" });
+      expect(h.reads).not.toContain("orders");
+      expect(aiRows(c.id).map((m) => String(m.body))).not.toEqual([expect.stringContaining(ORDER_FIXED)]);
+    },
+  );
+
+  it("the orders Expert still checks a named order that is not the customer's", async () => {
+    const { outcome } = await ask("orders", [{ text: "It is on its way." }], { body: "Where is MP-20261201-0009?" });
+    expect(outcome).toMatchObject({ kind: "handed_off", reason: "order_check", detail: "unseen_order" });
+  });
+
+  it("a proven Customer routed to product: a no-orders sentence gets the order Fixed reply", async () => {
+    const { c, outcome } = await ask("product", [{ text: "You have no orders with us." }]);
+    expect(outcome).toMatchObject({ kind: "handed_off", reason: "order_check", detail: "no_orders" });
+    expect(aiRows(c.id).map((m) => String(m.body))).toEqual([expect.stringContaining(ORDER_FIXED)]);
+  });
+
+  it("an unproven visitor routed to product: the rule is off and the reply is sent", async () => {
+    const { outcome } = await ask("product", [{ text: "You have no orders with us." }], { proven: false });
+    expect(outcome).toMatchObject({ kind: "replied" });
+  });
+
+  const privacyHandOff: FakeAnswer = { text: "", toolUses: [{ name: "hand_off", input: { reason: "privacy_request", summary: "Wants their data deleted." } }] };
+  const MY_ORDERS: FakeAnswer = { text: "", toolUses: [{ name: "my_orders", input: {} }] };
+
+  it("A: an Expert-raised privacy request beats a forced order check, and the notice also names the order", async () => {
+    h.db.orders[0].status = "disputed";
+    const { c, outcome } = await ask("orders", [MY_ORDERS, privacyHandOff]);
+    expect(outcome).toEqual({ kind: "handed_off", reason: "privacy_request", detail: "expert+order_check" });
+    expect(aiRows(c.id).map((m) => [m.body, m.ai_expert])).toEqual([[real.flags.privacy.reply, "fixed:privacy"]]);
+    expect(row(c.id)).toMatchObject({ handoff_reason: "privacy_request", handoff_detail: "expert+order_check", handoff_expert: "orders" });
+    expect(h.telegram.find((t) => t.includes("Why:"))).toContain("Also: an order to check");
+    expect(customerTopics(c)).toBeNull();
+  });
+
+  it.each([
+    ["an empty my_orders", () => (h.db.orders = [])],
+    ["a failed my_orders", () => (h.ordersDown = true)],
+  ])("B: with %s, an Expert-raised language Flag wins over the order Fixed reply", async (_label, setUp) => {
+    setUp();
+    const { c, outcome } = await ask("orders", [
+      MY_ORDERS,
+      { text: "", toolUses: [{ name: "hand_off", input: { reason: "other_language", summary: "Wrote in Malay." } }] },
+    ]);
+    expect(outcome).toMatchObject({ kind: "handed_off", reason: "other_language" });
+    expect(aiRows(c.id).map((m) => m.body)).toEqual([real.flags.language.reply]);
+    expect(customerTopics(c)).toBeNull();
   });
 });

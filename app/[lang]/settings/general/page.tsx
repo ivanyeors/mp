@@ -21,7 +21,7 @@ export default async function GeneralSettingsRoute({
   const locale: Locale = isSupportedLocale(lang) ? lang : DEFAULT_LOCALE;
   await requireAdminPage("api-configs", locale);
 
-  const [configs, claudeCredentials, aiWritingRead, aiUsage, chatAiRead, chatAiUsage] = await Promise.all([
+  const [configs, claudeCredentials, aiWritingRead, aiUsage, chatAiRead, chatAiUsageLinesRead, expertLines] = await Promise.all([
     readApiConfigs()
       .then((rows) => rows.map(toClientApiConfig))
       .catch(() => null),
@@ -35,13 +35,21 @@ export default async function GeneralSettingsRoute({
       }),
     readChatAiSettings(),
     Promise.resolve()
-      .then(() => Promise.all([readChatAiUsageThisMonth(supabaseAdmin()), chatExpertFigures(singaporeMonth(new Date()))]))
-      .then(([usage, figures]) => [...chatAiUsageLines(usage), ...chatExpertFigureLines(figures, readChatHarness())])
+      .then(() => readChatAiUsageThisMonth(supabaseAdmin()))
+      .then(chatAiUsageLines)
       .catch((err: unknown) => {
         console.error("[chat-ai] usage read failed:", err instanceof Error ? err.message : err);
         return null;
       }),
+    Promise.resolve()
+      .then(() => chatExpertFigures(singaporeMonth(new Date())))
+      .then((figures) => chatExpertFigureLines(figures, readChatHarness()))
+      .catch((err: unknown) => {
+        console.error("[chat-ai] Expert figures read failed:", err instanceof Error ? err.message : err);
+        return [];
+      }),
   ]);
+  const chatAiUsage = chatAiUsageLinesRead ? [...chatAiUsageLinesRead, ...expertLines] : null;
   return (
     <GeneralSettingsPage
       initialData={configs ?? undefined}

@@ -60,7 +60,9 @@ describe("chatExpertFigures", () => {
     expect(discardRule("price")).toBe("price");
     expect(discardRule("claims+order_check")).toBe("claims");
     expect(discardRule("no_orders")).toBe("no_orders");
-    for (const d of ["orders_empty", "needs_team", "flag", "paused", "second_part", "tool_rounds", null]) expect(discardRule(d)).toBeNull();
+    for (const d of ["orders_empty", "needs_team", "flag", "paused", "second_part", "tool_rounds", "expert", "expert+order_check", null]) {
+      expect(discardRule(d)).toBeNull();
+    }
   });
 
   it("the General panel's lines name each Expert and Flag in plain words", async () => {
@@ -70,5 +72,17 @@ describe("chatExpertFigures", () => {
       "Orders and delivery: 0 replies, 1 handed off (1 an order to check)",
       "Health Flag: 1 reply",
     ]);
+  });
+
+  it("names the two code-sent replies in plain words", () => {
+    const harness = parseChatHarness(CHAT_HARNESS_DIR);
+    const lines = chatExpertFigureLines(
+      [
+        { name: "fixed:order_check", replies: 1, handoffs: {}, discards: {} },
+        { name: "fixed:clarify", replies: 2, handoffs: {}, discards: {} },
+      ],
+      harness,
+    );
+    expect(lines).toEqual(["Clarify line: 2 replies", "Order the chat cannot see: 1 reply"]);
   });
 });

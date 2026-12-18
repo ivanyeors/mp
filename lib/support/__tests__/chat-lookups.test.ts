@@ -421,10 +421,10 @@ describe("F6: a Return is shown only when its order is the customer's too", () =
 });
 
 describe("round 4: when the no_orders rule runs", () => {
-  const base = { offered: ["my_orders"] as string[], trace: { called: [] as string[] } };
-  it("runs only with lookups offered and my_orders not called this turn", () => {
+  const base = { proven: true, trace: { called: [] as string[] } };
+  it("runs only for a chat with a fresh proof and my_orders not called this turn", () => {
     expect(noOrdersRuleApplies(base)).toBe(true);
-    expect(noOrdersRuleApplies({ offered: [], trace: { called: [] } })).toBe(false);
+    expect(noOrdersRuleApplies({ proven: false, trace: { called: [] } })).toBe(false);
     expect(noOrdersRuleApplies({ ...base, trace: { called: ["my_orders"] } })).toBe(false);
     expect(noOrdersRuleApplies({ ...base, trace: { called: ["my_returns"] } })).toBe(true);
   });
