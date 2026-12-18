@@ -9,7 +9,7 @@ const sleepers = [
 const row = (id: string, data: Record<string, unknown>, source = "online_purchase") => ({ id, data, source });
 
 const groups = (rows: ReturnType<typeof row>[]) =>
-  groupByPerson(rows, sleepers).map((p) => [p.name, p.rows.map((r) => r.id)]);
+  groupByPerson(rows, sleepers).map((p) => [p.heading, p.rows.map((r) => r.id)]);
 
 describe("groupByPerson", () => {
   it("puts an unanswered or For me Result under the holder, first, then each person by name", () => {
@@ -21,9 +21,9 @@ describe("groupByPerson", () => {
         row("dad", { pillowFor: "other", sleeperId: "s-dad" }),
       ]),
     ).toEqual([
-      [null, ["mine", "me"]],
-      ["Dad", ["dad"]],
-      ["Mum", ["mum"]],
+      ["For you", ["mine", "me"]],
+      ["For Dad", ["dad"]],
+      ["For Mum", ["mum"]],
     ]);
   });
 
@@ -34,8 +34,8 @@ describe("groupByPerson", () => {
         row("assist-staff", { pillowFor: "other", sleeperId: "s-mum", pillowForBy: "staff" }, "staff_assisted"),
       ]),
     ).toEqual([
-      [null, ["assist-own"]],
-      ["Mum", ["assist-staff"]],
+      ["For you", ["assist-own"]],
+      ["For Mum", ["assist-staff"]],
     ]);
   });
 
@@ -46,8 +46,23 @@ describe("groupByPerson", () => {
         row("mum-typed", { pillowFor: "other", name: " mum " }),
       ]),
     ).toEqual([
-      ["Grandma", ["grandma"]],
-      ["Mum", ["mum-typed"]],
+      ["For Grandma", ["grandma"]],
+      ["For Mum", ["mum-typed"]],
+    ]);
+  });
+
+  it("files For someone else with no name, or a Sleeper since removed, under its own heading, last", () => {
+    expect(
+      groups([
+        row("blank", { pillowFor: "other", name: "" }),
+        row("mine", {}),
+        row("gone", { pillowFor: "other", sleeperId: "s-removed" }),
+        row("mum", { pillowFor: "other", sleeperId: "s-mum" }),
+      ]),
+    ).toEqual([
+      ["For you", ["mine"]],
+      ["For Mum", ["mum"]],
+      ["For someone else", ["blank", "gone"]],
     ]);
   });
 });

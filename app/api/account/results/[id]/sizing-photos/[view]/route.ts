@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { signedInCustomer } from "@/lib/results/access";
+import { accountOwnsResult } from "@/lib/results/account-results";
 import { serveSizingPhoto, SIZING_PHOTO_VIEWS } from "@/lib/results/admin/sizing-photos";
-import { isCustomersResult } from "@/lib/results/owner";
 import { supabaseAdmin } from "@/lib/supabase/server";
 
 export const runtime = "nodejs";
@@ -24,7 +24,7 @@ export async function GET(_req: Request, ctx: { params: Promise<{ id: string; vi
     .maybeSingle();
   if (error) return NextResponse.json({ error: "Could not read this photo" }, { status: 500 });
   const owned = result as { customer_id: string | null; customer_email: string | null } | null;
-  if (!owned || !isCustomersResult(customer, owned)) {
+  if (!owned || !accountOwnsResult(customer, owned)) {
     return NextResponse.json({ error: "No photo for this view" }, { status: 404 });
   }
   return serveSizingPhoto(admin, parsed.data.id, parsed.data.view, { checkedOnly: true });

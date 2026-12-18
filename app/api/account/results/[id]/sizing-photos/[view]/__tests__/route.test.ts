@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { NextResponse } from "next/server";
 import { createFakeSupabase, type Row } from "@/lib/reviews/__tests__/fake-supabase";
 
 const BEN = "00000000-0000-4000-8000-0000000be001";
@@ -6,6 +7,8 @@ const SIEW_LAN = "00000000-0000-4000-8000-0000000be002";
 const LINKED = "00000000-0000-4000-b500-000000000002";
 const LINKED_KEPT = "00000000-0000-4000-b500-000000000004";
 const UNLINKED = "00000000-0000-4000-b500-000000000005";
+const GUEST = "00000000-0000-4000-b500-000000000006";
+const STAFF_CUSTOMER = "00000000-0000-4000-8000-0000000be003";
 const WEBP = Buffer.from("RIFF\0\0\0\0WEBPVP8 fake");
 const DATA_URL = `data:image/webp;base64,${WEBP.toString("base64")}`;
 
@@ -16,6 +19,11 @@ const h = vi.hoisted(() => ({
 }));
 
 vi.mock("@/lib/auth/user", () => ({ getAuthUser: async () => h.user }));
+vi.mock("@/lib/auth/admin", () => {
+  const staffOnly = async () =>
+    h.user?.id === "auth-staff" ? null : NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  return { requireAdmin: staffOnly, requireAnyAdmin: staffOnly };
+});
 vi.mock("@/lib/results/sizing-photo-drive", async (orig) => ({
   ...(await orig<typeof import("@/lib/results/sizing-photo-drive")>()),
   photoDriveFromEnv: () => null,
@@ -45,13 +53,15 @@ beforeEach(() => {
     customers: [
       { id: BEN, email: "ben@example.test", auth_user_id: "auth-ben" },
       { id: SIEW_LAN, email: "siewlan@example.test", auth_user_id: "auth-siewlan" },
+      { id: STAFF_CUSTOMER, email: "staff@example.test", auth_user_id: "auth-staff" },
     ],
     mp_config_responses: [
       { id: LINKED, customer_id: BEN, customer_email: "ben@example.test", access_token: "tok-linked" },
       { id: LINKED_KEPT, customer_id: BEN, customer_email: "siewlan@example.test", access_token: "tok-kept" },
       { id: UNLINKED, customer_id: SIEW_LAN, customer_email: "siewlan@example.test", access_token: "tok-unlinked" },
+      { id: GUEST, customer_id: null, customer_email: "  BEN@Example.TEST ", access_token: "tok-guest" },
     ],
-    mp_config_response_photos: [LINKED, LINKED_KEPT, UNLINKED].flatMap((id) => [
+    mp_config_response_photos: [LINKED, LINKED_KEPT, UNLINKED, GUEST].flatMap((id) => [
       { response_id: id, view: "front", data_url: DATA_URL, drive_file_id: null, screening_status: "passed" },
       { response_id: id, view: "side", data_url: DATA_URL, drive_file_id: null, screening_status: "unchecked" },
     ]),
@@ -80,6 +90,24 @@ describe("GET /api/account/results/[id]/sizing-photos/[view]", () => {
 
     signIn("auth-siewlan");
     expect((await get(UNLINKED)).status).toBe(200);
+  });
+
+  it("serves a Result with no account to the holder whose email it carries, in any case or padding", async () => {
+    signIn("auth-ben");
+    expect((await get(GUEST)).status).toBe(200);
+  });
+
+  it("serves nothing of a Result on another account that still carries the holder's email", async () => {
+    h.tables.mp_config_responses!.find((r) => r.id === UNLINKED)!.customer_email = "Ben@example.test";
+    signIn("auth-ben");
+    expect((await get(UNLINKED)).status).toBe(404);
+    expect(h.read).not.toContain("mp_config_response_photos");
+  });
+
+  it("serves a signed-in Staff member only what their own Customer account owns", async () => {
+    signIn("auth-staff");
+    expect((await get(LINKED)).status).toBe(404);
+    expect(h.read).not.toContain("mp_config_response_photos");
   });
 
   it("asks a visitor to sign in and reads nothing, whatever token they hold", async () => {

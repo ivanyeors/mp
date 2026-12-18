@@ -5,7 +5,7 @@ import { DEFAULT_LOCALE, isSupportedLocale, type Locale } from "@/lib/i18n/local
 import { withLocale } from "@/lib/i18n/routing";
 import { getAuthUser } from "@/lib/auth/user";
 import { linkCustomerToAuthUser } from "@/lib/auth/customer-identity";
-import { loadAccountResults, type AccountPerson, type AccountResult } from "@/lib/results/account-results";
+import { loadAccountResults, RESULTS_SHOWN, type AccountPerson, type AccountResult } from "@/lib/results/account-results";
 import type { SizingPhotoSlot } from "@/lib/results/admin/sizing-photos";
 import { supabaseAdmin } from "@/lib/supabase/server";
 
@@ -59,10 +59,9 @@ function ResultCard({ result, locale }: { result: AccountResult; locale: Locale 
 }
 
 function PersonResults({ person, locale }: { person: AccountPerson; locale: Locale }) {
-  const heading = person.name === null ? "For you" : `For ${person.name}`;
   return (
-    <section className="space-y-3" aria-label={heading}>
-      <h2 className="text-lg font-semibold tracking-tight">{heading}</h2>
+    <section className="space-y-3" aria-label={person.heading}>
+      <h2 className="text-lg font-semibold tracking-tight">{person.heading}</h2>
       <ul className="space-y-3">
         {person.results.map((result) => (
           <ResultCard key={result.id} result={result} locale={locale} />
@@ -89,7 +88,7 @@ export default async function ResultsIndexPage({
   }
 
   const customer = await linkCustomerToAuthUser(user);
-  const people = await loadAccountResults(supabaseAdmin(), customer);
+  const { people, olderNotShown } = await loadAccountResults(supabaseAdmin(), customer);
 
   return (
     <div className="w-full max-w-3xl space-y-8" data-typography-scope="app">
@@ -98,9 +97,12 @@ export default async function ResultsIndexPage({
         <p className="mt-2 text-sm text-muted-foreground">
           {people.length ? "Every customisation on your account, under who it is for." : "No results yet."}
         </p>
+        {olderNotShown ? (
+          <p className="mt-1 text-sm text-muted-foreground">Showing your latest {RESULTS_SHOWN} results.</p>
+        ) : null}
       </div>
       {people.map((person) => (
-        <PersonResults key={person.name ?? ""} person={person} locale={locale} />
+        <PersonResults key={person.key} person={person} locale={locale} />
       ))}
     </div>
   );

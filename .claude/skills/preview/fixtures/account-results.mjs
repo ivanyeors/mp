@@ -7,6 +7,7 @@
 //  - Siew Lan's Dropped Draft, which Staff linked to his account as hers
 //    (Who is this for?), listed under her name with her photos;
 //  - Kai's Mbolster, held, found by Ben's email;
+//  - an Mpillow for someone else he gave no name, under its own heading;
 //  - a Result Staff unlinked from Ben's account again: back on its own email, so
 //    nothing of it shows on his page, though its answers still name Siew Lan.
 // results.mjs's Draft of Siew Lan Ong, on Ben's account with no answer, is his.
@@ -23,6 +24,7 @@ const OWN = "00000000-0000-4000-b500-000000000001";
 const SIEW_LANS = "00000000-0000-4000-b500-000000000002";
 const KAIS = "00000000-0000-4000-b500-000000000003";
 const UNLINKED = "00000000-0000-4000-b500-000000000004";
+const UNNAMED = "00000000-0000-4000-b500-000000000005";
 
 export default function accountResults({ now }) {
   const ago = (days) => new Date(now.getTime() - days * 86_400_000).toISOString();
@@ -90,6 +92,16 @@ export default function accountResults({ now }) {
           customer_id: null,
           created_at: ago(5),
           updated_at: ago(5),
+        }),
+        result({
+          id: UNNAMED,
+          data: { name: "", pillowFor: "other" },
+          status: "held",
+          source: "online_purchase",
+          suggested_size: "L",
+          suggested_tier: "basic",
+          created_at: ago(7),
+          updated_at: ago(7),
         }),
         result({
           id: UNLINKED,

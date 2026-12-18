@@ -1,23 +1,31 @@
 // @vitest-environment jsdom
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { createFakeSupabase, type Row } from "@/lib/reviews/__tests__/fake-supabase";
+import type { FakeDb } from "@/lib/supabase/__tests__/fake-admin";
+
+type Row = Record<string, unknown>;
 
 const BEN = "00000000-0000-4000-8000-0000000be001";
+const ADA = "00000000-0000-4000-8000-0000000ada01";
 const BEN_EMAIL = "ben@example.test";
 const SIEW_LAN = "00000000-0000-4000-8000-0000005ee001";
 const KAI = "00000000-0000-4000-8000-0000005ee002";
 const OWN = "00000000-0000-4000-b500-000000000001";
 const SIEW_LANS = "00000000-0000-4000-b500-000000000002";
 const KAIS = "00000000-0000-4000-b500-000000000003";
+const PADDED = "00000000-0000-4000-b500-000000000004";
+const ADAS = "00000000-0000-4000-b500-000000000005";
 
-const h = vi.hoisted(() => ({ tables: {} as Record<string, Row[]> }));
+const h = vi.hoisted(() => ({ db: {} as FakeDb }));
 
 vi.mock("@/lib/auth/user", () => ({ getAuthUser: async () => ({ id: "auth-ben", email: BEN_EMAIL }) }));
 vi.mock("@/lib/auth/customer-identity", () => ({
   linkCustomerToAuthUser: async () => ({ id: BEN, email: BEN_EMAIL }),
 }));
-vi.mock("@/lib/supabase/server", () => ({ supabaseAdmin: () => createFakeSupabase(h.tables) }));
+vi.mock("@/lib/supabase/server", async () => {
+  const { fakeSupabaseAdmin } = await import("@/lib/supabase/__tests__/fake-admin");
+  return { supabaseAdmin: () => fakeSupabaseAdmin(h.db) };
+});
 vi.mock("next/navigation", () => ({
   redirect: (to: string) => {
     throw new Error(`REDIRECT ${to}`);
@@ -25,6 +33,7 @@ vi.mock("next/navigation", () => ({
 }));
 
 const { default: ResultsPage } = await import("../page");
+const { default: AccountResultsPage } = await import("../../account/results/page");
 
 const result = (over: Row): Row => ({
   status: null,
@@ -38,6 +47,7 @@ const result = (over: Row): Row => ({
   source: "manual",
   customer_id: BEN,
   customer_email: BEN_EMAIL,
+  data: {},
   ...over,
 });
 
@@ -49,7 +59,7 @@ const photo = (responseId: string, view: string, screening: string): Row => ({
 });
 
 beforeEach(() => {
-  h.tables = {
+  h.db = {
     customer_sleepers: [
       { id: SIEW_LAN, customer_id: BEN, name: "Siew Lan", created_at: "2026-12-01T00:00:00.000Z" },
       { id: KAI, customer_id: BEN, name: "Kai", created_at: "2026-12-02T00:00:00.000Z" },
@@ -95,6 +105,8 @@ const sections = (host: HTMLElement) =>
 const photoSources = (host: HTMLElement, resultId: string) =>
   [...host.querySelectorAll(`[data-result="${resultId}"] img`)].map((img) => img.getAttribute("src"));
 
+const listed = (host: HTMLElement) => [...host.querySelectorAll("[data-result]")].map((r) => r.getAttribute("data-result"));
+
 describe("Results on the account, by person", () => {
   it("shows a Result linked to the account with a sleeperId under that Sleeper's name, after the holder's", async () => {
     const host = await renderPage();
@@ -103,8 +115,7 @@ describe("Results on the account, by person", () => {
       { heading: "For Kai", results: [KAIS] },
       { heading: "For Siew Lan", results: [SIEW_LANS] },
     ]);
-    const linked = host.querySelector(`[data-result="${SIEW_LANS}"]`)!;
-    expect(linked.textContent).toContain("Not finished");
+    expect(host.querySelector(`[data-result="${SIEW_LANS}"]`)!.textContent).toContain("Not finished");
     expect(host.querySelector(`[data-result="${KAIS}"]`)!.textContent).toContain("Pending review");
     expect(host.querySelector(`[data-result="${OWN}"]`)!.textContent).toContain("Ready for your decision");
   });
@@ -117,11 +128,49 @@ describe("Results on the account, by person", () => {
     ]);
     expect(photoSources(linked, OWN)).toEqual([]);
 
-    const row = h.tables.mp_config_responses!.find((r) => r.id === SIEW_LANS)!;
+    const row = h.db.mp_config_responses!.find((r) => r.id === SIEW_LANS)!;
     Object.assign(row, { customer_id: null, customer_email: "siewlan@example.test" });
 
     const unlinked = await renderPage();
     expect(unlinked.innerHTML).not.toContain(SIEW_LANS);
     expect(sections(unlinked).map((s) => s.heading)).toEqual(["For you", "For Kai"]);
+  });
+
+  it("finds a Result with no account by its email in any case or padding", async () => {
+    h.db.mp_config_responses!.push(
+      result({ id: PADDED, customer_id: null, customer_email: "  BEN@Example.TEST ", created_at: "2026-12-13T00:00:00.000Z" }),
+    );
+    expect(listed(await renderPage())).toContain(PADDED);
+  });
+
+  it("leaves out a Result on another account that still carries the holder's email", async () => {
+    h.db.mp_config_responses!.push(
+      result({ id: ADAS, customer_id: ADA, customer_email: BEN_EMAIL, created_at: "2026-12-17T00:00:00.000Z" }),
+    );
+    h.db.mp_config_response_photos!.push(photo(ADAS, "front", "passed"));
+    const host = await renderPage();
+    expect(host.innerHTML).not.toContain(ADAS);
+    expect(listed(host)).toEqual([OWN, KAIS, SIEW_LANS]);
+  });
+
+  it("shows the latest 50 Results and says older ones are not shown", async () => {
+    const day = (n: number) => new Date(Date.UTC(2026, 9, 1) + n * 3_600_000).toISOString();
+    h.db.mp_config_responses = Array.from({ length: 52 }, (_, n) =>
+      result({ id: `00000000-0000-4000-b600-${String(n).padStart(12, "0")}`, created_at: day(n) }),
+    );
+    const host = await renderPage();
+    expect(listed(host)).toHaveLength(50);
+    expect(listed(host)).not.toContain("00000000-0000-4000-b600-000000000000");
+    expect(listed(host)).not.toContain("00000000-0000-4000-b600-000000000001");
+    expect(host.textContent).toContain("Showing your latest 50 results.");
+
+    h.db.mp_config_responses = h.db.mp_config_responses.slice(0, 50);
+    expect((await renderPage()).textContent).not.toContain("Showing your latest");
+  });
+
+  it("is where /account/results goes", async () => {
+    await expect(AccountResultsPage({ params: Promise.resolve({ lang: "en-sg" }) })).rejects.toThrow(
+      "REDIRECT /en-sg/results",
+    );
   });
 });

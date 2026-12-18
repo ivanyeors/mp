@@ -1,14 +1,16 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Sleeper } from "@/lib/customer-pillow/people";
-import { trustsPillowFor } from "@/lib/customer-pillow/pillow-for";
+import { pillowForOf, trustsPillowFor } from "@/lib/customer-pillow/pillow-for";
 import { resultSleeperAnswer, sleeperNameKey } from "@/lib/customer-pillow/result-sleepers";
 import { SIZING_PHOTO_VIEWS, type SizingPhotoSlot } from "@/lib/results/admin/sizing-photos";
 import { statusTitle } from "@/lib/results/customer-status";
+import { isCustomersResult, resultEmailPattern } from "@/lib/results/owner";
 import { loadSleepers } from "@/lib/sleepers/load";
 
 const RESULT_COLUMNS =
-  "id, status, product_type, suggested_size, suggested_tier, suggested_length, assigned_size, assigned_tier, assigned_length, source, data, created_at";
-const RESULTS_PER_MATCH = 50;
+  "id, status, product_type, suggested_size, suggested_tier, suggested_length, assigned_size, assigned_tier, assigned_length, customer_id, customer_email, source, data, created_at";
+// ponytail: the account page shows the latest 50 Results and says so; page older ones with a created_at cursor when an account outgrows it.
+export const RESULTS_SHOWN = 50;
 
 type ResultRow = {
   id: string;
@@ -20,6 +22,8 @@ type ResultRow = {
   assigned_size: string | null;
   assigned_tier: string | null;
   assigned_length: string | null;
+  customer_id: string | null;
+  customer_email: string | null;
   source: string | null;
   data: unknown;
   created_at: string;
@@ -37,16 +41,28 @@ export type AccountResult = {
   photos: AccountResultPhoto[];
 };
 
-export type AccountPerson = { name: string | null; results: AccountResult[] };
+export type AccountPerson = { key: string; heading: string; results: AccountResult[] };
+
+export type AccountResults = { people: AccountPerson[]; olderNotShown: boolean };
+
+export function accountOwnsResult(
+  customer: { id: string; email: string | null },
+  result: { customer_id: string | null; customer_email: string | null },
+): boolean {
+  if (result.customer_id !== null) return result.customer_id === customer.id;
+  return isCustomersResult(customer, result);
+}
 
 export function groupByPerson<R extends { source: string | null; data: unknown }>(
   rows: readonly R[],
   sleepers: readonly Sleeper[],
-): { name: string | null; rows: R[] }[] {
+): { key: string; heading: string; rows: R[] }[] {
   const holder: R[] = [];
+  const someoneElse: R[] = [];
   const named = new Map<string, { name: string; rows: R[] }>();
   for (const row of rows) {
-    const answer = trustsPillowFor(row) ? resultSleeperAnswer(row.data, sleepers) : null;
+    const trusted = trustsPillowFor(row);
+    const answer = trusted ? resultSleeperAnswer(row.data, sleepers) : null;
     const name =
       answer === null
         ? null
@@ -54,15 +70,21 @@ export function groupByPerson<R extends { source: string | null; data: unknown }
           ? answer.newName
           : (sleepers.find((s) => s.id === answer.sleeperId)?.name ?? null);
     if (name === null) {
-      holder.push(row);
+      (trusted && pillowForOf(row.data) === "other" ? someoneElse : holder).push(row);
       continue;
     }
     const person = named.get(sleeperNameKey(name)) ?? { name, rows: [] };
     person.rows.push(row);
     named.set(sleeperNameKey(name), person);
   }
-  const others = [...named.values()].sort((a, b) => a.name.localeCompare(b.name, "en", { sensitivity: "base" }));
-  return [{ name: null, rows: holder }, ...others].filter((p) => p.rows.length > 0);
+  const others = [...named.entries()]
+    .sort(([, a], [, b]) => a.name.localeCompare(b.name, "en", { sensitivity: "base" }))
+    .map(([key, p]) => ({ key: `name:${key}`, heading: `For ${p.name}`, rows: p.rows }));
+  return [
+    { key: "holder", heading: "For you", rows: holder },
+    ...others,
+    { key: "someone-else", heading: "For someone else", rows: someoneElse },
+  ].filter((p) => p.rows.length > 0);
 }
 
 function productOf(row: ResultRow): { product: string; fit: string | null } {
@@ -105,22 +127,14 @@ async function checkedPhotos(admin: SupabaseClient, resultIds: string[]): Promis
 export async function loadAccountResults(
   admin: SupabaseClient,
   customer: { id: string; email: string | null },
-): Promise<AccountPerson[]> {
-  const newestFirst = { ascending: false } as const;
+): Promise<AccountResults> {
+  const newest = () =>
+    admin.from("mp_config_responses").select(RESULT_COLUMNS).order("created_at", { ascending: false }).limit(RESULTS_SHOWN + 1);
+  const emailPattern = customer.email ? resultEmailPattern(customer.email) : null;
   const [byAccount, byEmail, sleepers] = await Promise.all([
-    admin
-      .from("mp_config_responses")
-      .select(RESULT_COLUMNS)
-      .eq("customer_id", customer.id)
-      .order("created_at", newestFirst)
-      .limit(RESULTS_PER_MATCH),
-    customer.email
-      ? admin
-          .from("mp_config_responses")
-          .select(RESULT_COLUMNS)
-          .eq("customer_email", customer.email)
-          .order("created_at", newestFirst)
-          .limit(RESULTS_PER_MATCH)
+    newest().eq("customer_id", customer.id),
+    emailPattern
+      ? newest().is("customer_id", null).filter("customer_email", "imatch", emailPattern)
       : Promise.resolve({ data: [], error: null }),
     loadSleepers(admin, customer.id),
   ]);
@@ -128,13 +142,15 @@ export async function loadAccountResults(
   if (byEmail.error) throw new Error(byEmail.error.message);
 
   const seen = new Set<string>();
-  const rows = [...((byAccount.data ?? []) as ResultRow[]), ...((byEmail.data ?? []) as ResultRow[])]
-    .filter((row) => !seen.has(row.id) && Boolean(seen.add(row.id)))
+  const newestFirst = [...((byAccount.data ?? []) as ResultRow[]), ...((byEmail.data ?? []) as ResultRow[])]
+    .filter((row) => accountOwnsResult(customer, row) && !seen.has(row.id) && Boolean(seen.add(row.id)))
     .sort((a, b) => b.created_at.localeCompare(a.created_at));
+  const rows = newestFirst.slice(0, RESULTS_SHOWN);
   const photos = await checkedPhotos(admin, rows.map((r) => r.id));
 
-  return groupByPerson(rows, sleepers).map((person) => ({
-    name: person.name,
+  const people = groupByPerson(rows, sleepers).map((person) => ({
+    key: person.key,
+    heading: person.heading,
     results: person.rows.map((row) => ({
       id: row.id,
       ...productOf(row),
@@ -144,4 +160,5 @@ export async function loadAccountResults(
       photos: photos.get(row.id) ?? [],
     })),
   }));
+  return { people, olderNotShown: newestFirst.length > RESULTS_SHOWN };
 }
