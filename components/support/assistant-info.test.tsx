@@ -25,9 +25,9 @@ const messages: ChatMessageView[] = [
   { id: "2", sender: "ai", body: "Most people choose Mpillow Premium.", staffName: null, createdAt: at(2) },
 ];
 
-function active(handler: "ai" | "team", handedOffAt: string | null = null): ActiveChat {
+function active(handler: "ai" | "team", handedOffAt: string | null = null, status: "open" | "ended" = "open"): ActiveChat {
   return {
-    chat: { id: "c1", ref: "AB12CD", status: "open", name: "Ann", email: "ann@example.com", hasAccount: false, createdAt: at(0), endedAt: null, handler, aiTyping: false, handoffReason: null, handedOffAt, handoffUnposted: false },
+    chat: { id: "c1", ref: "AB12CD", status, name: "Ann", email: "ann@example.com", hasAccount: false, createdAt: at(0), endedAt: null, handler, aiTyping: false, handoffReason: null, handedOffAt, handoffUnposted: false },
     token: "tok",
     messages,
     delivered: true,
@@ -160,5 +160,37 @@ describe("the assistant info card", () => {
     expect(introTrigger()).toBeNull();
     expect(await openFromHeader()).toBeNull();
     expect(optionsButton()).not.toBeNull();
+  });
+
+  it("only offers Talk to the team when the chat shows that control, and otherwise says how to reach the team", async () => {
+    const wrongLine = (card: HTMLElement) => {
+      const heading = [...card.querySelectorAll("h3")].find((h) => h.textContent === "It can be wrong");
+      return plain(heading!.parentElement!).replace("It can be wrong", "").trim();
+    };
+    const talkButton = () => [...document.querySelectorAll("button")].some((b) => b.textContent?.trim() === "Talk to the team");
+
+    mount(active("ai"));
+    expect(talkButton()).toBe(true);
+    expect(wrongLine(await open(introTrigger()!))).toBe(
+      "It can get things wrong. Check anything important with our team: choose “Talk to the team” at any time and a person will reply here.",
+    );
+    act(() => root?.unmount());
+    document.body.innerHTML = "";
+
+    mount(active("team", at(3)));
+    expect(talkButton()).toBe(false);
+    const handedOff = wrongLine(await open(introTrigger()!));
+    expect(handedOff).toBe("It can get things wrong. Our team has this chat now and will reply here.");
+    expect(handedOff).not.toContain("Talk to the team");
+    act(() => root?.unmount());
+    document.body.innerHTML = "";
+
+    mount(active("ai", null, "ended"));
+    expect(talkButton()).toBe(false);
+    const ended = wrongLine(await open(introTrigger()!));
+    expect(ended).toBe(
+      "It can get things wrong. This chat has ended, so to check anything with our team, start a new chat or message us on WhatsApp.",
+    );
+    expect(ended).not.toContain("Talk to the team");
   });
 });

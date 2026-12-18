@@ -20,7 +20,7 @@ import {
 import { Switch } from "@/components/ui/switch";
 import { opensKeyboard, useScreenBottomPin } from "@/hooks/use-screen-bottom-pin";
 import { AI_LINK_CLASS } from "./ai-reply-body";
-import { AssistantInfo, ASSISTANT_INFO_TITLE } from "./assistant-info";
+import { AssistantInfo, ASSISTANT_INFO_TITLE, teamReachOf } from "./assistant-info";
 import { Launcher, MESSAGE_MAX } from "./support-chat-launcher";
 import {
   AssistantNote,
@@ -442,6 +442,7 @@ function Session({
         </DropdownMenu>
         {actions}
         <AssistantInfo
+          reach={teamReachOf(chat)}
           open={infoOpen}
           onOpenChange={setInfoOpen}
           onCloseAutoFocus={(e) => {
@@ -469,7 +470,7 @@ function Session({
             {aiChat ? (
               <>
                 {AI_INTRO}{" "}
-                <AssistantInfo>
+                <AssistantInfo reach={teamReachOf(chat)}>
                   <button
                     type="button"
                     className={AI_LINK_CLASS}

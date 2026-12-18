@@ -18,6 +18,8 @@ function section(title: string): string {
   return found;
 }
 
+const chatItem = () => html.match(/<li[^>]*id="website-chat"[^>]*>([^<]*)<\/li>/)?.[1].replace(/&quot;/g, '"') ?? "";
+
 describe("the privacy policy on the Website chat (PRD chat-ai-replies slice 09)", () => {
   it("names the website chat, its AI assistant, Anthropic and the 12-month deletion, and no longer the contact form", () => {
     for (const phrase of ["website chat", "AI assistant", "Anthropic", "12 months"]) expect(text).toContain(phrase);
@@ -32,22 +34,35 @@ describe("the privacy policy on the Website chat (PRD chat-ai-replies slice 09)"
   });
 
   it("says in section 4 what is sent to Anthropic, where, for how long, and that a person can be asked", () => {
-    const item = html.match(/<li[^>]*id="website-chat"[^>]*>([^<]*)<\/li>/)?.[1].replace(/&quot;/g, '"') ?? "";
+    const item = chatItem();
     expect(section("4. How we use your personal data")).toContain(item.slice(0, 60));
     expect(item).toContain("An AI assistant writes the first replies");
     expect(item).toContain("the text of your chat messages");
     expect(item).toContain("your order status, appointment times, return status and points balance");
     expect(item).toContain("outside Singapore");
-    expect(item).toContain("up to 30 days");
     expect(item).toContain("does not use it to train its models");
     expect(item).toContain('"Talk to the team"');
+  });
+
+  it("states Anthropic's 30-day deletion with its two-year exception for flagged content, as ADR 0047 records", () => {
+    expect(chatItem()).toContain(
+      "Anthropic deletes it within 30 days, unless its safety systems flag it, in which case it can be kept for up to two years.",
+    );
+    expect(chatItem()).not.toMatch(/keeps it for up to 30 days/);
+  });
+
+  it("says masking covers the customer's own chat messages, no more", () => {
+    expect(chatItem()).toContain(
+      "Before we store your chat messages or send them to Anthropic, we remove card numbers and NRIC or FIN numbers that we recognise in them.",
+    );
   });
 
   it("deletes chats at 12 months in section 8 and says plainly that the team's copies are kept longer", () => {
     const retention = section("8. How long we keep personal data");
     expect(retention).toContain("We delete each website chat, with its messages, 12 months after its last message.");
     expect(retention).toContain("internal messaging group");
-    expect(retention).toContain("support inbox");
+    expect(retention).toContain("a copy of each chat transcript we email is sent to our team's email inboxes");
+    expect(retention).not.toContain("support inbox");
     expect(retention).toContain("are not deleted with the chat and are kept longer");
   });
 

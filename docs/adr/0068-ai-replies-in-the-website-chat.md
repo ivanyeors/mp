@@ -138,7 +138,8 @@ groups run before it merges.
 - The chat's copy states honest speed: the assistant in seconds, the team within minutes during
   Team hours, and when the team is next in outside them.
 - Chat text and whitelisted lookup fields are sent to Anthropic's API, processed outside
-  Singapore, deleted by Anthropic within 30 days and not used for training. The privacy policy
-  says so (slice 09).
+  Singapore and not used for training. Anthropic deletes them within 30 days, unless its safety
+  systems flag them, in which case they can be kept for up to two years (as ADR 0047 records for
+  Sizing photos). The privacy policy says so (slice 09).
 - Telegram stays the staff surface; there is no Admin Panel chat inbox in v1.
 - No slice changes a money path (`.claude/rules/money.md`).

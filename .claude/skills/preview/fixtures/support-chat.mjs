@@ -31,6 +31,9 @@
 //    /support?chat=d38f5261-0000-4000-8000-0000000000a8#contact
 //  - Slice 07, a Handoff whose Telegram notice has not posted for 3 minutes
 //    (the WhatsApp note): /support?chat=e4906372-0000-4000-8000-0000000000a9#contact
+//  - Slice 09, an ended chat the AI answered, for the info card's ended-chat
+//    line (Chat options, About this assistant):
+//    /support?chat=f5a17483-0000-4000-8000-0000000000aa#contact
 //  - Slice 07, "Talk to the team" shows under the composer of any AI chat, e.g.
 //    the two-replies chat above; --click "Talk to the team" hands it off.
 
@@ -46,6 +49,7 @@ export const AI_HANDOFF_CHAT = "b16d3049-0000-4000-8000-0000000000a6";
 export const ASKED_TEAM_CHAT = "c27e4150-0000-4000-8000-0000000000a7";
 export const NEEDS_ACTION_CHAT = "d38f5261-0000-4000-8000-0000000000a8";
 export const UNPOSTED_NOTICE_CHAT = "e4906372-0000-4000-8000-0000000000a9";
+export const AI_ENDED_CHAT = "f5a17483-0000-4000-8000-0000000000aa";
 
 const DAY_MS = 24 * 60 * 60_000;
 const SGT_MS = 8 * 60 * 60_000;
@@ -148,6 +152,7 @@ export default function supportChat({ scenario, now }) {
           handoff_reason: "needs_action",
           handed_off_at: ago(3),
         }),
+        chat(AI_ENDED_CHAT, "Jamie", "Do you deliver on weekends?", 90, 80, "ai", { status: "ended", ended_at: ago(78) }),
       ],
       support_chat_messages: [
         message(TEAM_HOURS_CHAT, "customer", "Which pillow height suits a side sleeper?", 2),
@@ -194,6 +199,8 @@ export default function supportChat({ scenario, now }) {
         message(ASKED_TEAM_CHAT, "customer", "Can I speak to someone about a fitting?", 2.1),
         message(NEEDS_ACTION_CHAT, "customer", "Please change my delivery address for order #MP-1042.", 4),
         message(UNPOSTED_NOTICE_CHAT, "customer", "My pillow arrived damaged.", 3),
+        message(AI_ENDED_CHAT, "customer", "Do you deliver on weekends?", 90),
+        message(AI_ENDED_CHAT, "ai", "Deliveries go out on working days, Monday to Friday.", 80),
       ],
       ...(week ? { site_settings: [{ key: "appointments_availability", value: JSON.stringify(week) }] } : {}),
     },

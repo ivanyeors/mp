@@ -77,7 +77,7 @@ const SECTIONS: PolicySection[] = [
       "Respond to enquiries, warranty claims, returns, and customer support requests",
       {
         id: CHAT_PRIVACY_ANCHOR,
-        text: "Answer messages in our website chat. An AI assistant writes the first replies. To write them, we send our AI service provider, Anthropic, the text of your chat messages and, if you are signed in or the email you verified in the chat matches our customer records, your order status, appointment times, return status and points balance. Anthropic processes this outside Singapore, keeps it for up to 30 days and does not use it to train its models. Before a chat message is stored or sent, we remove card numbers and NRIC or FIN numbers that we recognise in it. You can ask for a person at any time with \"Talk to the team\" in the chat.",
+        text: "Answer messages in our website chat. An AI assistant writes the first replies. To write them, we send our AI service provider, Anthropic, the text of your chat messages and, if you are signed in or the email you verified in the chat matches our customer records, your order status, appointment times, return status and points balance. Anthropic processes this outside Singapore and does not use it to train its models. Anthropic deletes it within 30 days, unless its safety systems flag it, in which case it can be kept for up to two years. Before we store your chat messages or send them to Anthropic, we remove card numbers and NRIC or FIN numbers that we recognise in them. You can ask for a person at any time with \"Talk to the team\" in the chat.",
       },
       "Send transactional messages such as order confirmations, payment receipts, shipping updates, and refund notices",
       "Prevent fraud, protect our services, and maintain security",
@@ -147,7 +147,7 @@ const SECTIONS: PolicySection[] = [
       "Maintaining security logs and fraud-prevention records",
     ],
     outro: [
-      "We delete each website chat, with its messages, 12 months after its last message. Our team also receives a copy of each chat message in its internal messaging group, and a copy of each chat transcript we email is sent to our support inbox. Those copies are not deleted with the chat and are kept longer.",
+      "We delete each website chat, with its messages, 12 months after its last message. Our team also receives a copy of each chat message in its internal messaging group, and a copy of each chat transcript we email is sent to our team's email inboxes. Those copies are not deleted with the chat and are kept longer.",
       "When data is no longer needed, we delete it or anonymise it where appropriate.",
     ],
   },

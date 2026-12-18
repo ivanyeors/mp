@@ -22,10 +22,21 @@ export const ASSISTANT_INFO = {
     "Act on a request about your personal data",
     "Reply in a language other than English",
   ],
-  wrong: "It can get things wrong. Check anything important with our team: choose “Talk to the team” at any time and a person will reply here.",
+  wrong: {
+    ask: "It can get things wrong. Check anything important with our team: choose “Talk to the team” at any time and a person will reply here.",
+    team: "It can get things wrong. Our team has this chat now and will reply here.",
+    ended: "It can get things wrong. This chat has ended, so to check anything with our team, start a new chat or message us on WhatsApp.",
+  },
   data: "Your messages, and any order, appointment, return or points details it reads, are sent to Anthropic, our AI provider, to write its replies.",
   dataLink: "How we handle chat messages",
 } as const;
+
+export type TeamReach = keyof typeof ASSISTANT_INFO.wrong;
+
+export function teamReachOf(chat: { status: string; handler: string }): TeamReach {
+  if (chat.status !== "open") return "ended";
+  return chat.handler === "ai" ? "ask" : "team";
+}
 
 function Part({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -47,11 +58,13 @@ function Bullets({ items }: { items: readonly string[] }) {
 }
 
 export function AssistantInfo({
+  reach,
   children,
   open,
   onOpenChange,
   onCloseAutoFocus,
 }: {
+  reach: TeamReach;
   children?: ReactNode;
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
@@ -74,7 +87,7 @@ export function AssistantInfo({
             <Bullets items={ASSISTANT_INFO.cannot} />
           </Part>
           <Part title="It can be wrong">
-            <p>{ASSISTANT_INFO.wrong}</p>
+            <p>{ASSISTANT_INFO.wrong[reach]}</p>
           </Part>
           <Part title="Your messages">
             <p>
