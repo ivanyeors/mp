@@ -3,6 +3,7 @@
 
 import noComment from "./no-comment.mjs";
 import noEffect from "./no-effect.mjs";
+import positionedScroller from "./positioned-scroller.mjs";
 import telegramLink from "./telegram-link.mjs";
 
 const plugin = {
@@ -10,6 +11,7 @@ const plugin = {
   rules: {
     "no-comment": noComment,
     "no-effect": noEffect,
+    "positioned-scroller": positionedScroller,
     "telegram-link": telegramLink,
   },
 };

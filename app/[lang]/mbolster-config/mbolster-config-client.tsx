@@ -1763,7 +1763,7 @@ export function MbolsterConfigClient({
             <div
               ref={previewPanelRef}
               className={cn(
-                "flex-1 space-y-10 overflow-y-auto max-lg:pt-8",
+                "relative flex-1 space-y-10 overflow-y-auto max-lg:pt-8",
                 configuratorPreviewPadClassName,
               )}
             >
