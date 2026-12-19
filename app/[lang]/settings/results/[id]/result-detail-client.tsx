@@ -33,6 +33,7 @@ import { XraySectionDock } from "@/components/spatial/xray-section-dock";
 import { EAR_PAD, fillingLabel, NECK_SUPPORT, PLACEABLE_ITEMS_OR } from "@/lib/spatial-fillings/filling-groups";
 import { useElementWidth } from "@/hooks/use-element-width";
 import { fillingMixMode } from "@/lib/results/filling-mix";
+import { assignKeepsDropped, awaitsPaymentRequest } from "@/lib/results/dropped-assignment";
 import type { ResultFillingMixPayload } from "@/lib/results/admin/filling-mix";
 import { FillingMixWorkbench, WorkbenchTile } from "./filling-mix-workbench";
 import { ResultCustomerPanel } from "./result-customer-panel";
@@ -166,6 +167,8 @@ type MpConfigResponseRow = {
   final_amount?: number | null;
   currency?: string | null;
   payment_intent_id?: string | null;
+  topup_paid_at?: string | null;
+  assigned_at?: string | null;
   coupon_code?: string | null;
   customer_id?: string | null;
   customer_email?: string | null;
@@ -547,6 +550,25 @@ export default function ResultDetailPage({
     Boolean(row?.assigned_tier ?? row?.suggested_tier);
   const canCancel =
     !row?.order_id && (row?.status === "held" || row?.status === "assigned");
+  const assignFacts = row
+    ? {
+        status: row.status ?? null,
+        source: row.source ?? null,
+        payment_intent_id: row.payment_intent_id ?? null,
+        created_at: row.created_at,
+        order_id: row.order_id ?? null,
+        topup_paid_at: row.topup_paid_at ?? null,
+        authorized_amount: row.authorized_amount ?? null,
+        assigned_at: row.assigned_at ?? null,
+        product_type: row.product_type ?? null,
+        assigned_size: row.assigned_size ?? null,
+        assigned_tier: row.assigned_tier ?? null,
+        assigned_length: row.assigned_length ?? null,
+        final_amount: row.final_amount ?? null,
+      }
+    : null;
+  const savingKeepsDropped = assignFacts ? assignKeepsDropped(assignFacts) : false;
+  const droppedReadyToRequest = assignFacts ? awaitsPaymentRequest(assignFacts) : false;
 
   const engineRecord = useMemo(
     () => parseRecommendationRecord(row?.recommendation_record ?? null),
@@ -850,9 +872,11 @@ export default function ResultDetailPage({
       const payload = await res.json().catch(() => null);
       if (!res.ok) throw new Error(payload?.error ?? "Couldn't save the assignment.");
       toast.success(
-        payload?.emailStatus === "sent"
-          ? "Assigned and emailed to the customer"
-          : "Assigned",
+        payload?.staysDropped
+          ? "Assignment saved. It stays in Dropped until you request payment."
+          : payload?.emailStatus === "sent"
+            ? "Assigned and emailed to the customer"
+            : "Assigned",
       );
       await Promise.all([load(), loadFillingMix()]);
     } catch (e) {
@@ -905,18 +929,25 @@ export default function ResultDetailPage({
         | "failed"
         | "skipped"
         | undefined;
+      const priceChanged = payload?.priceChanged as { saved: number; sent: number } | null | undefined;
+      const currency = (payload?.currency as string | undefined) ?? "SGD";
+      const newPrice = priceChanged
+        ? ` The price is now ${currency} ${priceChanged.sent.toFixed(2)}, not the ${currency} ${priceChanged.saved.toFixed(2)} saved, because prices changed since.`
+        : "";
       if (emailStatus === "sent") {
         toast.success(
           payload?.emailTemplate === "updated"
-            ? "Repriced. The customer has the updated build and new total."
-            : "Payment email sent",
+            ? `Repriced. The customer has the updated build and new total.${newPrice}`
+            : payload?.movedFromDropped
+              ? `Payment email sent. It's now Waiting on customer.${newPrice}`
+              : `Payment email sent.${newPrice}`,
         );
       } else if (emailStatus === "failed") {
-        toast.error("Couldn't send the payment email. The link below still works.");
+        toast.error(`Couldn't send the payment email. The link below still works.${newPrice}`);
       } else {
-        toast.success("Link ready, but there's no customer email on file.");
+        toast.success(`Link ready, but there's no customer email on file.${newPrice}`);
       }
-      if (payload?.repriced === "updated") await load();
+      if (payload?.repriced === "updated" || payload?.movedFromDropped) await load();
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Couldn't request payment.");
     } finally {
@@ -1151,6 +1182,27 @@ export default function ResultDetailPage({
     );
   }
 
+  const requestPaymentControls = (
+    <>
+      <Button variant="secondary" onClick={requestPayment} disabled={requestingPayment || assigning || savingMix}>
+        {requestingPayment ? "Sending…" : "Request payment"}
+      </Button>
+      {paymentLink && (
+        <div className="flex gap-2">
+          <Input
+            readOnly
+            value={paymentLink}
+            onFocus={(e) => e.currentTarget.select()}
+            className="text-xs"
+          />
+          <Button type="button" variant="outline" onClick={copyPaymentLink}>
+            {paymentLinkCopied ? "Copied" : "Copy"}
+          </Button>
+        </div>
+      )}
+    </>
+  );
+
   const sizeTierFields = (
     <>
       <Field label="Size">
@@ -1356,7 +1408,7 @@ export default function ResultDetailPage({
             if (productType === "bolster" && !confirmSaveWithBolsterFit(bolsterFit, "Save assignment")) return;
             void assign();
           }}
-          disabled={assigning || !fillingTemplateId}
+          disabled={assigning || requestingPayment || !fillingTemplateId}
         >
           {assigning ? "Assigning…" : "Save assignment"}
         </Button>
@@ -1367,7 +1419,7 @@ export default function ResultDetailPage({
             if (!confirmSaveWithOverCells(fit, "Save mix")) return;
             void saveDraftMix();
           }}
-          disabled={savingMix || !mixDirty}
+          disabled={savingMix || requestingPayment || !mixDirty}
         >
           {savingMix ? "Saving…" : mixDirty || !hasSavedMix ? "Save mix" : "Mix saved"}
         </Button>
@@ -1663,8 +1715,11 @@ export default function ResultDetailPage({
             <div className="text-sm font-medium">Assignment</div>
             <p className="text-sm text-muted-foreground">
               {productType === "bolster"
-                ? "Confirm or change the length and choose a bolster filling template. Saving emails the customer."
-                : "Confirm or change the size and tier and choose a filling template. Saving emails the customer."}
+                ? "Confirm or change the length and choose a bolster filling template."
+                : "Confirm or change the size and tier and choose a filling template."}{" "}
+              {row.status === "held" && savingKeepsDropped
+                ? "This Result is in Dropped: saving keeps it there and emails no one. Request payment emails the customer and moves it to Waiting on customer."
+                : "Saving emails the customer."}
             </p>
           </div>
 
@@ -1710,26 +1765,7 @@ export default function ResultDetailPage({
               </div>
 
               <div className="space-y-2 border-t pt-3">
-                <Button
-                  variant="secondary"
-                  onClick={requestPayment}
-                  disabled={requestingPayment}
-                >
-                  {requestingPayment ? "Sending…" : "Request payment"}
-                </Button>
-                {paymentLink && (
-                  <div className="flex gap-2">
-                    <Input
-                      readOnly
-                      value={paymentLink}
-                      onFocus={(e) => e.currentTarget.select()}
-                      className="text-xs"
-                    />
-                    <Button type="button" variant="outline" onClick={copyPaymentLink}>
-                      {paymentLinkCopied ? "Copied" : "Copy"}
-                    </Button>
-                  </div>
-                )}
+                {requestPaymentControls}
                 <p className="text-sm text-muted-foreground">
                   Reprices this result from its current configuration, emails the
                   customer and gives you their link to paste into WhatsApp. It&apos;s safe
@@ -1826,6 +1862,29 @@ export default function ResultDetailPage({
                   {renderFillingMix()}
                 </CollapsibleContent>
               </Collapsible>
+
+              {droppedReadyToRequest && (
+                <div className="space-y-2 border-t pt-3">
+                  <p className="text-sm">
+                    Saved build:{" "}
+                    <span className="font-medium">
+                      {productType === "bolster"
+                        ? `${row.assigned_length} length`
+                        : `${row.assigned_size} · ${row.assigned_tier === "basic" ? "Basic" : "Premium"}`}
+                      {" · "}
+                      <span className="tabular-nums">
+                        {row.currency ?? "SGD"} {Number(row.final_amount).toFixed(2)}
+                      </span>
+                    </span>
+                  </p>
+                  {requestPaymentControls}
+                  <p className="text-sm text-muted-foreground">
+                    Reprices the saved build, emails it to the customer and gives you their link to paste
+                    into WhatsApp. The Result then moves to Waiting on customer. If you changed the build
+                    above, save the assignment first.
+                  </p>
+                </div>
+              )}
             </div>
           )}
 

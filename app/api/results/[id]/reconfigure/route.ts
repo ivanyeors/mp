@@ -86,7 +86,7 @@ export async function POST(
   const { data: row, error: loadErr } = await admin
     .from("mp_config_responses")
     .select(
-      "id, status, product_type, order_id, filling_template_id, shipping_method, shipping_address, shipping_rate, currency, measured_by_type, coupon_terms, paired_build_id",
+      "id, status, product_type, order_id, filling_template_id, shipping_method, shipping_address, shipping_rate, currency, measured_by_type, coupon_terms, paired_build_id, updated_at",
     )
     .eq("id", id)
     .maybeSingle();
@@ -248,13 +248,15 @@ export async function POST(
     );
   }
 
-  const { data: updated, error: updateErr } = await admin
+  let saving = admin
     .from("mp_config_responses")
     .update({ ...rewritten, final_amount: build.pricing.total })
     .eq("id", id)
     .eq("status", row.status)
-    .is("order_id", null)
-    .select("id");
+    .is("order_id", null);
+  // ponytail: refuses a customer submit that lands while this request runs, not one made since Staff opened the editor, which is still written over. Upgrade: the editor posts the updated_at it loaded, read after the detail page's own one-time write to the Result.
+  if (row.status === "held" && row.updated_at) saving = saving.eq("updated_at", row.updated_at);
+  const { data: updated, error: updateErr } = await saving.select("id");
   if (updateErr) return NextResponse.json({ error: updateErr.message }, { status: 500 });
   if (!updated?.length) {
     return NextResponse.json(

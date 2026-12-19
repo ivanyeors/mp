@@ -149,6 +149,9 @@ const cancelRoute = await import("@/app/api/results/[id]/cancel/route");
 const finishOrderRoute = await import("@/app/api/results/[id]/finish-order/route");
 const responsesRoute = await import("@/app/api/mp-config/responses/[id]/route");
 const cronRoute = await import("@/app/api/cron/results-sla/route");
+const requestPaymentRoute = await import("@/app/api/results/[id]/request-payment/route");
+const { rowDropReason } = await import("@/lib/results/drop-reason");
+const { bucketFor, resultStage } = await import("@/lib/results/result-stage");
 
 const ANCHOR = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const COMP = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
@@ -1449,5 +1452,501 @@ describe("Linked by Staff to another account (PRD customer-account-view 01b)", (
 
     h.user = { id: "u-grace" };
     expect((await status(COMP)).body.result.customer_email).toBe("grace@x.test");
+  });
+});
+
+describe("A Dropped Result: Save assignment keeps it in Dropped, Request payment moves it", () => {
+  const requestPayment = (id: string) =>
+    asStaff(() =>
+      call(requestPaymentRoute.POST(new Request(`${BASE}/api/results/${id}/request-payment`, { method: "POST" }), params(id))),
+    );
+  const facts = (id: string) => {
+    const r = R(id);
+    return {
+      status: (r.status as string | null) ?? null,
+      source: (r.source as string | null) ?? null,
+      payment_intent_id: (r.payment_intent_id as string | null) ?? null,
+      created_at: (r.created_at as string | null) ?? null,
+      order_id: (r.order_id as string | null) ?? null,
+      topup_paid_at: (r.topup_paid_at as string | null) ?? null,
+      authorized_amount: r.authorized_amount == null ? null : Number(r.authorized_amount),
+      assigned_at: (r.assigned_at as string | null) ?? null,
+      order: null,
+    };
+  };
+  const bucketOf = (id: string) => bucketFor({ ...resultStage(facts(id)), ...facts(id) });
+  const dropOf = (id: string) => rowDropReason(facts(id))?.label ?? null;
+  const ready = () => h.emails.filter((e) => /ready|payment due/i.test(e.subject));
+
+  it("left at the card step: Save assignment saves the build, stays Dropped and emails no one; Request payment moves it to Waiting on customer", async () => {
+    expect((await holdSkip()).status).toBe(200);
+    expect(dropOf(ANCHOR)).toBe("Left at the card step");
+
+    const early = await requestPayment(ANCHOR);
+    expect(early.status).toBe(400);
+    expect(String(early.body.error)).toMatch(/Save the assignment first/);
+
+    const saved = await assignPillow();
+    expect(saved.status, JSON.stringify(saved.body)).toBe(200);
+    expect(saved.body).toMatchObject({ status: "held", staysDropped: true, emailStatus: "skipped" });
+    expect(R(ANCHOR)).toMatchObject({ status: "held", assigned_size: "M", assigned_tier: "premium", filling_template_id: 7, final_amount: PILLOW_QUOTE });
+    expect(R(ANCHOR).assigned_at ?? null).toBeNull();
+    expect(bucketOf(ANCHOR)).toBe("dropped");
+    expect(dropOf(ANCHOR)).toBe("Left at the card step");
+    expect(ready()).toHaveLength(0);
+
+    const again = await assignPillow({ assignedTier: "basic" });
+    expect(again.status, JSON.stringify(again.body)).toBe(200);
+    expect(R(ANCHOR)).toMatchObject({ status: "held", assigned_tier: "basic" });
+    expect(ready()).toHaveLength(0);
+    expect((await assignPillow()).status).toBe(200);
+
+    const asked = await requestPayment(ANCHOR);
+    expect(asked.status, JSON.stringify(asked.body)).toBe(200);
+    expect(asked.body).toMatchObject({ emailStatus: "sent", movedFromDropped: true, status: "assigned" });
+    expect(R(ANCHOR)).toMatchObject({ status: "assigned", final_amount: PILLOW_QUOTE, assigned_at: T0.toISOString() });
+    expect(bucketOf(ANCHOR)).toBe("waiting");
+    expect(ready()).toHaveLength(1);
+    expect(ready()[0].to).toBe("ada@x.test");
+    expect(plain(ready()[0].text)).toContain(`/results/${ANCHOR}?token=${TOKEN}`);
+
+    const acc = await accept();
+    expect(acc.status, JSON.stringify(acc.body)).toBe(200);
+    expect(acc.body).toMatchObject({ needsTopUp: true, topUpAmount: PILLOW_QUOTE });
+  });
+
+  it("saved, not bought on a Staff device: stays Dropped with its reason until Request payment", async () => {
+    expect((await holdSkip()).status).toBe(200);
+    Object.assign(R(ANCHOR), { source: "manual", authorized_amount: null });
+    expect(dropOf(ANCHOR)).toBe("Saved, not bought");
+
+    expect((await assignPillow()).body).toMatchObject({ status: "held", staysDropped: true });
+    expect(dropOf(ANCHOR)).toBe("Saved, not bought");
+    expect(ready()).toHaveLength(0);
+
+    expect((await requestPayment(ANCHOR)).status).toBe(200);
+    expect(bucketOf(ANCHOR)).toBe("waiting");
+    expect(ready()).toHaveLength(1);
+  });
+
+  it("Request payment refuses a saved build that has run out of stock since, moving and emailing nothing", async () => {
+    expect((await holdSkip()).status).toBe(200);
+    expect((await assignPillow()).body).toMatchObject({ status: "held", staysDropped: true });
+    for (const b of f.rows("inventory_balances")) b.on_hand = 0;
+
+    const short = await requestPayment(ANCHOR);
+    expect(short.status).toBe(409);
+    expect(String(short.body.error)).toMatch(/Insufficient stock to request payment/);
+    expect(R(ANCHOR)).toMatchObject({ status: "held", final_amount: PILLOW_QUOTE });
+    expect(dropOf(ANCHOR)).toBe("Left at the card step");
+    expect(ready()).toHaveLength(0);
+
+    for (const b of f.rows("inventory_balances")) b.on_hand = 100;
+    expect((await requestPayment(ANCHOR)).status).toBe(200);
+    expect(bucketOf(ANCHOR)).toBe("waiting");
+  });
+
+  it("Request payment does not store its price on a build saved again while it ran", async () => {
+    expect((await holdSkip()).status).toBe(200);
+    expect((await assignPillow()).status).toBe(200);
+    f.db.faults.push({
+      table: "mp_config_responses",
+      op: "update",
+      error: { code: "XX000", message: "unused" },
+      when: (patch) => {
+        if ((patch as Row | null)?.status !== "assigned") return false;
+        Object.assign(R(ANCHOR), { assigned_tier: "basic", updated_at: "2026-12-19T09:00:00.000Z" });
+        return false;
+      },
+    });
+
+    const raced = await requestPayment(ANCHOR);
+    expect(raced.status).toBe(409);
+    expect(String(raced.body.error)).toMatch(/changed while the payment was being requested/);
+    expect(R(ANCHOR)).toMatchObject({ status: "held", assigned_tier: "basic", final_amount: PILLOW_QUOTE });
+    expect(ready()).toHaveLength(0);
+    f.db.faults.length = 0;
+
+    expect((await assignPillow()).status).toBe(200);
+    expect((await requestPayment(ANCHOR)).status).toBe(200);
+    expect(R(ANCHOR)).toMatchObject({ status: "assigned", assigned_tier: "premium", final_amount: PILLOW_QUOTE });
+  });
+
+  it("Save assignment does not write Staff's build over a customer's new submit that landed while it ran", async () => {
+    expect((await holdSkip()).status).toBe(200);
+    f.db.faults.push({
+      table: "mp_config_responses",
+      op: "update",
+      error: { code: "XX000", message: "unused" },
+      when: (patch) => {
+        if ((patch as Row | null)?.assigned_size !== "M") return false;
+        Object.assign(R(ANCHOR), { suggested_size: "L", suggested_tier: "basic", updated_at: "2026-12-19T09:00:00.000Z" });
+        return false;
+      },
+    });
+
+    const raced = await assignPillow();
+    expect(raced.status).toBe(409);
+    expect(String(raced.body.error)).toMatch(/changed while you were saving/);
+    expect(R(ANCHOR)).toMatchObject({ status: "held", suggested_size: "L", suggested_tier: "basic" });
+    expect([R(ANCHOR).assigned_size ?? null, R(ANCHOR).final_amount ?? null]).toEqual([null, null]);
+    f.db.faults.length = 0;
+
+    expect((await requestPayment(ANCHOR)).status).toBe(400);
+    expect(ready()).toHaveLength(0);
+  });
+
+  it("MONEY: Save assignment with a template that has no layout drops the layout stored before it", async () => {
+    expect((await holdSkip()).status).toBe(200);
+    Object.assign(R(ANCHOR), { filling_fingerprint: "fp-m" });
+    f.rows("result_filling_placements").push({ result_id: ANCHOR, section: "center", sub_section: "front", slot: 1, item_id: 55 });
+
+    const saved = await assignPillow({ placements: [] });
+    expect(saved.status, JSON.stringify(saved.body)).toBe(200);
+    expect(R(ANCHOR)).toMatchObject({ status: "held", assigned_size: "M", assigned_tier: "premium", filling_template_id: 7 });
+    expect(R(ANCHOR).filling_fingerprint ?? null).toBeNull();
+    expect(f.rows("result_filling_placements").filter((p) => p.result_id === ANCHOR)).toEqual([]);
+  });
+
+  it("did not pay: saving keeps the Result's earlier assigned_at and its reason", async () => {
+    expect((await holdSkip()).status).toBe(200);
+    const before = "2026-10-01T00:00:00.000Z";
+    Object.assign(R(ANCHOR), { source: "manual", authorized_amount: null, assigned_at: before });
+    expect(dropOf(ANCHOR)).toBe("Did not pay");
+
+    expect((await assignPillow()).body).toMatchObject({ status: "held", staysDropped: true });
+    expect(R(ANCHOR).assigned_at).toBe(before);
+    expect(dropOf(ANCHOR)).toBe("Did not pay");
+  });
+
+  it("a Result in To do still goes to Waiting on customer on Save assignment", async () => {
+    await heldAndPaid({ skip: true });
+    expect(bucketOf(ANCHOR)).toBe("to_do");
+    expect((await assignPillow()).body).toMatchObject({ status: "assigned", staysDropped: false });
+    expect(bucketOf(ANCHOR)).toBe("waiting");
+  });
+
+  it("a Paired build leaves Dropped as one: Request payment waits for both builds, then moves both and emails once", async () => {
+    expect((await holdPair()).status).toBe(200);
+    expect([dropOf(ANCHOR), dropOf(COMP)]).toEqual(["Left at the card step", "Left at the card step"]);
+
+    expect((await assignPillow()).body).toMatchObject({ status: "held", staysDropped: true });
+    const early = await requestPayment(ANCHOR);
+    expect(early.status).toBe(409);
+    expect(String(early.body.error)).toMatch(/Save the Mbolster's assignment first/);
+    expect([R(ANCHOR).status, R(COMP).status]).toEqual(["held", "held"]);
+
+    expect((await assignBolster()).body).toMatchObject({ status: "held", staysDropped: true });
+    expect(ready()).toHaveLength(0);
+
+    const before = (await status(ANCHOR)).body.result;
+    expect(before).toMatchObject({ status: "held", assigned_size: null, assigned_tier: null, final_amount: null });
+    expect(before.paired.partner).toMatchObject({ status: "held", assigned_length: null, final_amount: null, authorized_amount: BOLSTER_QUOTE });
+    expect([R(ANCHOR).final_amount, R(COMP).assigned_length]).toEqual([PILLOW_QUOTE, "medium"]);
+
+    const asked = await requestPayment(COMP);
+    expect(asked.status, JSON.stringify(asked.body)).toBe(200);
+    expect(asked.body.priceChanged).toBeNull();
+    expect([R(ANCHOR).status, R(COMP).status]).toEqual(["assigned", "assigned"]);
+    const after = (await status(ANCHOR)).body.result;
+    expect(after).toMatchObject({ status: "assigned", assigned_size: "M", assigned_tier: "premium", final_amount: PILLOW_QUOTE });
+    expect(after.paired.partner).toMatchObject({ status: "assigned", assigned_length: "medium", final_amount: BOLSTER_QUOTE });
+    expect([bucketOf(ANCHOR), bucketOf(COMP)]).toEqual(["waiting", "waiting"]);
+    expect(ready()).toHaveLength(1);
+    expect(plain(ready()[0].text)).toContain(`/results/${ANCHOR}?token=${TOKEN}`);
+    expect(plain(ready()[0].text)).toContain("Total for both: SGD 500.50");
+
+    for (const again of [ANCHOR, COMP]) {
+      const resent = await requestPayment(again);
+      expect(resent.status, JSON.stringify(resent.body)).toBe(200);
+      const email = plain(ready().at(-1)!.text);
+      expect(email).toContain(`/results/${ANCHOR}?token=${TOKEN}`);
+      expect(email).toContain("Total for both: SGD 500.50");
+    }
+    expect(ready()).toHaveLength(3);
+
+    const acc = await accept();
+    expect(acc.status, JSON.stringify(acc.body)).toBe(200);
+    expect(acc.body).toMatchObject({ needsTopUp: true, topUpAmount: PAIR_QUOTE });
+  });
+
+  it("MONEY: a request on each build of a pair at the same moment leaves both Waiting on customer, never one", async () => {
+    expect((await holdPair()).status).toBe(200);
+    await assignPillow();
+    await assignBolster();
+    let raced = false;
+    f.db.faults.push({
+      table: "mp_config_responses",
+      op: "update",
+      error: { code: "XX000", message: "unused" },
+      when: (patch) => {
+        const p = patch as Row | null;
+        if (raced || p?.status !== "assigned" || p.final_amount !== BOLSTER_QUOTE) return false;
+        raced = true;
+        Object.assign(R(COMP), { status: "assigned", assigned_at: T0.toISOString(), final_amount: BOLSTER_QUOTE });
+        return false;
+      },
+    });
+
+    const asked = await requestPayment(ANCHOR);
+    expect(raced).toBe(true);
+    expect(asked.status).toBe(409);
+    expect(String(asked.body.error)).toMatch(/from elsewhere at the same moment/);
+    expect([R(ANCHOR).status, R(COMP).status]).toEqual(["assigned", "assigned"]);
+    expect([R(ANCHOR).final_amount, R(COMP).final_amount]).toEqual([PILLOW_QUOTE, BOLSTER_QUOTE]);
+    expect([bucketOf(ANCHOR), bucketOf(COMP)]).toEqual(["waiting", "waiting"]);
+    expect(ready()).toHaveLength(0);
+    f.db.faults.length = 0;
+  });
+
+  it("MONEY: if putting the first build back fails too, it says so, and Request payment on the other build finishes the pair", async () => {
+    expect((await holdPair()).status).toBe(200);
+    await assignPillow();
+    await assignBolster();
+    f.db.faults.push(
+      {
+        table: "mp_config_responses",
+        op: "update",
+        error: { code: "XX000", message: "connection reset" },
+        when: (patch) => (patch as Row).status === "assigned" && (patch as Row).final_amount === BOLSTER_QUOTE,
+      },
+      {
+        table: "mp_config_responses",
+        op: "update",
+        error: { code: "XX000", message: "connection reset" },
+        when: (patch) => (patch as Row).status === "held",
+      },
+    );
+
+    const asked = await requestPayment(ANCHOR);
+    expect(asked.status).toBe(500);
+    expect(String(asked.body.error)).toMatch(/could not be put back.*Request payment on the build still in Dropped/);
+    expect([R(ANCHOR).status, R(COMP).status]).toEqual(["assigned", "held"]);
+    expect(ready()).toHaveLength(0);
+
+    const wrongBuild = await requestPayment(ANCHOR);
+    expect(wrongBuild.status).toBe(409);
+    expect(String(wrongBuild.body.error)).toMatch(/Mbolster is still in Dropped\. Press Request payment on the Mbolster/);
+    expect([R(ANCHOR).status, R(COMP).status]).toEqual(["assigned", "held"]);
+    expect(ready()).toHaveLength(0);
+
+    const finish = await requestPayment(COMP);
+    expect(finish.status, JSON.stringify(finish.body)).toBe(200);
+    expect([R(ANCHOR).status, R(COMP).status]).toEqual(["assigned", "assigned"]);
+    expect([R(ANCHOR).final_amount, R(COMP).final_amount]).toEqual([PILLOW_QUOTE, BOLSTER_QUOTE]);
+    expect(ready()).toHaveLength(1);
+    expect(plain(ready()[0].text)).toContain(`/results/${ANCHOR}?token=${TOKEN}`);
+    expect(plain(ready()[0].text)).toContain("Total for both: SGD 500.50");
+  });
+
+  it("MONEY: Request payment again on a pair with a card hold emails both builds and the one hold that covers both", async () => {
+    await pairAssigned();
+    for (const again of [ANCHOR, COMP]) {
+      const resent = await requestPayment(again);
+      expect(resent.status, JSON.stringify(resent.body)).toBe(200);
+      const email = plain(ready().at(-1)!.text);
+      expect(email).toContain(`/results/${ANCHOR}?token=${TOKEN}`);
+      expect(email).toContain("Total for both: SGD 500.50");
+      expect(email).toContain(`Authorized hold: SGD ${PAIR_QUOTE.toFixed(2)}`);
+    }
+  });
+
+  it("MONEY: a pair repriced by Request payment gets both builds' new total and the pair's hold, never one build's balance", async () => {
+    await pairAssigned();
+    h.pillowBase = 320;
+    const asked = await requestPayment(ANCHOR);
+    expect(asked.status, JSON.stringify(asked.body)).toBe(200);
+    const pillowWithGst = Math.round((PILLOW_QUOTE + 20 * 1.09) * 100) / 100;
+    expect(asked.body).toMatchObject({ repriced: "updated", emailTemplate: "assigned", finalAmount: pillowWithGst });
+    const pairNow = Math.round((pillowWithGst + BOLSTER_QUOTE) * 100) / 100;
+    expect(asked.body.priceChanged).toEqual({ saved: PAIR_QUOTE, sent: pairNow });
+    expect(R(ANCHOR).final_amount).toBe(pillowWithGst);
+    const email = plain(ready().at(-1)!.text);
+    expect(email).toContain(`Total for both: SGD ${pairNow.toFixed(2)} Previously quoted: SGD ${PAIR_QUOTE.toFixed(2)}`);
+    expect(email).toContain(`Authorized hold: SGD ${PAIR_QUOTE.toFixed(2)}`);
+    expect(email).not.toMatch(/Balance to pay/);
+  });
+
+  it("MONEY: after Remove Mbolster, Request payment quotes the hold Accept captures from, before and after a reprice", async () => {
+    await pairAssigned();
+    expect((await decline(COMP)).status).toBe(200);
+    const resent = await requestPayment(ANCHOR);
+    expect(resent.status, JSON.stringify(resent.body)).toBe(200);
+    expect(resent.body.priceChanged).toBeNull();
+    expect(plain(ready().at(-1)!.text)).toContain(`Authorized hold: SGD ${PAIR_QUOTE.toFixed(2)}`);
+
+    h.pillowBase = 320;
+    const asked = await requestPayment(ANCHOR);
+    expect(asked.status, JSON.stringify(asked.body)).toBe(200);
+    const pillowWithGst = Math.round((PILLOW_QUOTE + 20 * 1.09) * 100) / 100;
+    expect(asked.body).toMatchObject({ repriced: "updated", emailTemplate: "updated", priceChanged: { saved: PILLOW_QUOTE, sent: pillowWithGst } });
+    const email = plain(h.emails.at(-1)!.text);
+    expect(email).toContain(`SGD ${pillowWithGst.toFixed(2)}`);
+    expect(email).toContain(`authorized for SGD ${PAIR_QUOTE.toFixed(2)}`);
+    expect(email).not.toMatch(/Balance to pay/);
+
+    const acc = await accept();
+    expect(acc.status, JSON.stringify(acc.body)).toBe(200);
+    expect(acc.body.needsTopUp ?? false).toBe(false);
+    expect(f.stripe.calls.capture).toEqual([{ id: String(R(ANCHOR).payment_intent_id), amount: Math.round(pillowWithGst * 100) }]);
+  });
+
+  it("MONEY: Mbolster cancelled before Checkout: the hold covers both, so every email quotes it and Accept asks no balance", async () => {
+    await holdPair();
+    expect((await cancel(COMP)).status).toBe(200);
+    const paid = f.completeCheckout(lastSessionId());
+    await webhook(f.sessionEvent(paid));
+    expect(R(ANCHOR).payment_intent_id).toBe(paid.payment_intent);
+    expect(R(COMP).payment_intent_id ?? null).toBeNull();
+
+    const saved = await assignPillow();
+    expect(saved.status, JSON.stringify(saved.body)).toBe(200);
+    expect(plain(ready().at(-1)!.text)).toContain(`Authorized hold: SGD ${PAIR_QUOTE.toFixed(2)}`);
+
+    h.pillowBase = 320;
+    const asked = await requestPayment(ANCHOR);
+    expect(asked.status, JSON.stringify(asked.body)).toBe(200);
+    const pillowWithGst = Math.round((PILLOW_QUOTE + 20 * 1.09) * 100) / 100;
+    const email = plain(h.emails.at(-1)!.text);
+    expect(email).toContain(`authorized for SGD ${PAIR_QUOTE.toFixed(2)}`);
+    expect(email).not.toMatch(/Balance to pay/);
+
+    const acc = await accept();
+    expect(acc.status, JSON.stringify(acc.body)).toBe(200);
+    expect(acc.body.needsTopUp ?? false).toBe(false);
+    expect(f.stripe.calls.capture).toEqual([{ id: String(paid.payment_intent), amount: Math.round(pillowWithGst * 100) }]);
+  });
+
+  it("a customer who submits again replaces the build Staff saved on the Dropped Result, so Request payment cannot send the old one", async () => {
+    expect((await holdPair()).status).toBe(200);
+    expect((await assignPillow()).body).toMatchObject({ status: "held", staysDropped: true });
+    expect((await assignBolster()).body).toMatchObject({ status: "held", staysDropped: true });
+    expect([R(ANCHOR).final_amount, R(COMP).final_amount]).toEqual([PILLOW_QUOTE, BOLSTER_QUOTE]);
+
+    const again = await holdPair({ suggestedSize: "L", suggestedTier: "basic" });
+    expect(again.status, JSON.stringify(again.body)).toBe(200);
+    for (const id of [ANCHOR, COMP]) {
+      const r = R(id);
+      expect([r.status, r.assigned_size ?? null, r.assigned_tier ?? null, r.assigned_length ?? null, r.final_amount ?? null]).toEqual([
+        "held", null, null, null, null,
+      ]);
+    }
+    expect(R(ANCHOR)).toMatchObject({ suggested_size: "L", suggested_tier: "basic" });
+    expect([R(ANCHOR).filling_template_id ?? null, R(ANCHOR).filling_fingerprint ?? null]).toEqual([null, null]);
+    expect(f.rows("result_filling_placements").filter((p) => p.result_id === ANCHOR)).toEqual([]);
+    const asked = await requestPayment(ANCHOR);
+    expect(asked.status).toBe(400);
+    expect(String(asked.body.error)).toMatch(/Save the assignment first/);
+    expect(ready()).toHaveLength(0);
+  });
+
+  it("MONEY: a customer's new submit does not land over a Save assignment that came in while it ran", async () => {
+    expect((await holdSkip()).status).toBe(200);
+    f.db.faults.push({
+      table: "mp_config_responses",
+      op: "update",
+      error: { code: "XX000", message: "unused" },
+      when: (patch) => {
+        if ((patch as Row | null)?.suggested_size !== "L") return false;
+        Object.assign(R(ANCHOR), {
+          assigned_size: "M",
+          assigned_tier: "premium",
+          final_amount: PILLOW_QUOTE,
+          filling_template_id: 7,
+          updated_at: "2026-12-19T09:00:00.000Z",
+        });
+        return false;
+      },
+    });
+
+    const again = await holdSkip({ suggestedSize: "L", suggestedTier: "basic" });
+    expect(again.status).toBe(409);
+    expect(String(again.body.error)).toMatch(/changed while it was being submitted/);
+    expect(R(ANCHOR)).toMatchObject({
+      suggested_size: "M",
+      suggested_tier: "premium",
+      assigned_size: "M",
+      final_amount: PILLOW_QUOTE,
+      filling_template_id: 7,
+    });
+  });
+
+  it("MONEY: a layout an earlier submit stored for M is dropped when the customer submits L, and kept for M", async () => {
+    expect((await holdSkip()).status).toBe(200);
+    const laidOut = { result_id: ANCHOR, section: "center", sub_section: "front", slot: 1, item_id: 55 };
+    Object.assign(R(ANCHOR), { filling_template_id: 7, filling_fingerprint: "fp-m" });
+    f.rows("result_filling_placements").push({ ...laidOut });
+
+    expect((await holdSkip()).status).toBe(200);
+    expect(R(ANCHOR)).toMatchObject({ filling_template_id: 7, filling_fingerprint: "fp-m" });
+    expect(f.rows("result_filling_placements").filter((p) => p.result_id === ANCHOR)).toHaveLength(1);
+
+    expect((await holdSkip({ suggestedSize: "L", suggestedTier: "basic" })).status).toBe(200);
+    expect([R(ANCHOR).filling_template_id ?? null, R(ANCHOR).filling_fingerprint ?? null]).toEqual([null, null]);
+    expect(f.rows("result_filling_placements").filter((p) => p.result_id === ANCHOR)).toEqual([]);
+  });
+
+  it("MONEY: after an unpaid Order is cancelled, its build's layout is dropped when the customer submits another build", async () => {
+    expect((await holdSkip()).status).toBe(200);
+    Object.assign(R(ANCHOR), { assigned_size: "L", assigned_tier: "basic", final_amount: null, filling_template_id: 7 });
+    f.rows("result_filling_placements").push({ result_id: ANCHOR, section: "center", sub_section: "front", slot: 1, item_id: 55 });
+
+    expect((await holdSkip()).status).toBe(200);
+    expect(R(ANCHOR)).toMatchObject({ suggested_size: "M", suggested_tier: "premium" });
+    expect(R(ANCHOR).filling_template_id ?? null).toBeNull();
+    expect(f.rows("result_filling_placements").filter((p) => p.result_id === ANCHOR)).toEqual([]);
+  });
+
+  it("a customer who submits Staff's saved build again keeps the mix Staff laid out for it", async () => {
+    expect((await holdPair()).status).toBe(200);
+    await assignPillow();
+    await assignBolster();
+    const mix = structuredClone(f.rows("result_filling_placements").filter((p) => p.result_id === ANCHOR));
+    expect(R(ANCHOR).filling_template_id).toBe(7);
+
+    expect((await holdPair()).status).toBe(200);
+    expect(R(ANCHOR)).toMatchObject({ suggested_size: "M", suggested_tier: "premium", filling_template_id: 7 });
+    expect(f.rows("result_filling_placements").filter((p) => p.result_id === ANCHOR)).toEqual(mix);
+  });
+
+  it("Request payment waits while the other build of a pair is still being built (held in To do)", async () => {
+    await heldAndPaid();
+    expect((await assignPillow()).status).toBe(200);
+    expect([R(ANCHOR).status, R(COMP).status]).toEqual(["assigned", "held"]);
+    const asked = await requestPayment(ANCHOR);
+    expect(asked.status).toBe(409);
+    expect(String(asked.body.error)).toMatch(/Save the Mbolster's assignment first/);
+    expect(ready()).toHaveLength(0);
+  });
+
+  it("MONEY: when the second build cannot move, the first goes back to Dropped with its saved price, and nothing is emailed", async () => {
+    expect((await holdPair()).status).toBe(200);
+    await assignPillow();
+    await assignBolster();
+    expect([R(ANCHOR).final_amount, R(COMP).final_amount]).toEqual([PILLOW_QUOTE, BOLSTER_QUOTE]);
+    h.pillowBase = 320;
+    f.db.faults.push({
+      table: "mp_config_responses",
+      op: "update",
+      error: { code: "XX000", message: "connection reset" },
+      when: (patch) => (patch as Row).status === "assigned" && (patch as Row).final_amount === BOLSTER_QUOTE,
+    });
+
+    const asked = await requestPayment(ANCHOR);
+    expect(asked.status).toBe(500);
+    expect(R(ANCHOR)).toMatchObject({ status: "held", final_amount: PILLOW_QUOTE });
+    expect(R(ANCHOR).assigned_at ?? null).toBeNull();
+    expect(R(COMP)).toMatchObject({ status: "held", final_amount: BOLSTER_QUOTE });
+    expect([bucketOf(ANCHOR), bucketOf(COMP)]).toEqual(["dropped", "dropped"]);
+    expect(ready()).toHaveLength(0);
+
+    const retry = await requestPayment(ANCHOR);
+    expect(retry.status, JSON.stringify(retry.body)).toBe(200);
+    const pillowWithGst = Math.round((PILLOW_QUOTE + 20 * 1.09) * 100) / 100;
+    expect(R(ANCHOR).final_amount).toBe(pillowWithGst);
+    expect(retry.body.priceChanged).toEqual({ saved: PILLOW_QUOTE + BOLSTER_QUOTE, sent: Math.round((pillowWithGst + BOLSTER_QUOTE) * 100) / 100 });
+    expect([R(ANCHOR).status, R(COMP).status]).toEqual(["assigned", "assigned"]);
+    expect(ready()).toHaveLength(1);
+    expect(plain(ready()[0].text)).not.toMatch(/Previously quoted/);
   });
 });

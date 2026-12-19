@@ -5,6 +5,7 @@ import { findOrCreateCustomerId, newCustomerFields } from "@/lib/crm/customisati
 import { DEFAULT_LOCALE, isSupportedLocale, type Locale } from "@/lib/i18n/locales";
 import { transitionResult } from "@/lib/result-lifecycle";
 import { ASSIGNED_BUILD_COLUMNS, loadAssignedBuild, type AssignedBuildOk } from "@/lib/results/assigned-build";
+import { hasAssignedBuild } from "@/lib/results/dropped-assignment";
 import { normaliseResultEmail } from "@/lib/results/owner";
 import { isCompanion } from "@/lib/results/paired-build";
 import { hasEnded } from "@/lib/results/queue-pairs";
@@ -38,7 +39,7 @@ export type FromResultOptions = {
 export type Refusal = Extract<FromResultOutcome, { ok: false }>;
 
 export const FROM_RESULT_COLUMNS =
-  `${ASSIGNED_BUILD_COLUMNS}, status, source, suggested_size, suggested_tier, suggested_length, payment_intent_id, authorized_amount, order_id, customer_id, customer_email, customer_phone, coupon_id, coupon_code, attribution_source, is_pre_order, data, assigned_at, archived_at` as const;
+  `${ASSIGNED_BUILD_COLUMNS}, status, source, suggested_size, suggested_tier, suggested_length, payment_intent_id, authorized_amount, order_id, customer_id, customer_email, customer_phone, coupon_id, coupon_code, attribution_source, is_pre_order, data, assigned_at, archived_at, final_amount` as const;
 
 export type FromResultRow = {
   id: string;
@@ -74,6 +75,7 @@ export type FromResultRow = {
   data: unknown;
   assigned_at: string | null;
   archived_at?: string | null;
+  final_amount?: number | string | null;
 };
 
 const refuse = (status: number, error: string, orderId?: string): Refusal => ({
@@ -115,7 +117,8 @@ function collectedAt(row: FromResultRow, at: CollectLocation, recipient: string)
   return { ...row, shipping_method: null, shipping_rate: null, shipping_address: collectionAddress(at, recipient) };
 }
 
-function asBuilt(row: FromResultRow): FromResultRow {
+function asBuilt(row: FromResultRow, from: FromResultOptions["from"]): FromResultRow {
+  if (from === "dropped_result" && hasAssignedBuild(row)) return row;
   const bolster = row.product_type === "bolster";
   return {
     ...row,
@@ -167,13 +170,30 @@ async function buyerOf(
   };
 }
 
-type Before = Pick<FromResultRow, "status" | "assigned_at" | "authorized_amount" | "archived_at" | "shipping_method" | "shipping_rate" | "shipping_address">;
+type Before = Pick<
+  FromResultRow,
+  | "status"
+  | "assigned_at"
+  | "assigned_size"
+  | "assigned_tier"
+  | "assigned_length"
+  | "authorized_amount"
+  | "archived_at"
+  | "final_amount"
+  | "shipping_method"
+  | "shipping_rate"
+  | "shipping_address"
+>;
 
 const beforeOf = (row: FromResultRow): Before => ({
   status: row.status,
   assigned_at: row.assigned_at ?? null,
+  assigned_size: row.assigned_size,
+  assigned_tier: row.assigned_tier,
+  assigned_length: row.assigned_length,
   authorized_amount: row.authorized_amount ?? null,
   archived_at: row.archived_at ?? null,
+  final_amount: row.final_amount ?? null,
   shipping_method: row.shipping_method,
   shipping_rate: row.shipping_rate,
   shipping_address: row.shipping_address,
@@ -230,7 +250,7 @@ export async function planOrderFromResult(
 
   const originals = [anchorRow, ...(mateRow ? [mateRow] : [])];
   const recipient = recipientOf(anchorRow);
-  const rows = originals.map(asBuilt).map((row) => (opts.collectAt ? collectedAt(row, opts.collectAt, recipient) : row));
+  const rows = originals.map((row) => asBuilt(row, opts.from)).map((row) => (opts.collectAt ? collectedAt(row, opts.collectAt, recipient) : row));
   const members: Array<ResultOrderMember & { row: FromResultRow }> = [];
   for (const row of rows) {
     const build = await loadAssignedBuild(admin, row);
@@ -338,7 +358,16 @@ export async function createOrderFromResult(
       }
       let back = admin
         .from("mp_config_responses")
-        .update({ status: was.status, order_id: null, final_amount: null, assigned_at: was.assigned_at, ...delivery(was) })
+        .update({
+          status: was.status,
+          order_id: null,
+          final_amount: was.final_amount ?? null,
+          assigned_at: was.assigned_at,
+          assigned_size: was.assigned_size,
+          assigned_tier: was.assigned_tier,
+          assigned_length: was.assigned_length,
+          ...delivery(was),
+        })
         .eq("id", id)
         .eq("order_id", orderId);
       if (onlyStatus) back = back.eq("status", onlyStatus);
@@ -379,6 +408,7 @@ export async function createOrderFromResult(
   if (!life.ok) return undo(500, life.error);
   const changed = "This customisation changed while its order was being made. Reload and try again.";
   const claimedFrom = [...new Set([...before.values()].map((was) => String(was.status)))];
+  // ponytail: one statement claims both builds of a pair, so a card cannot land between two claims, but it checks only status, not each build's updated_at, so a Save assignment on a Dropped Result in another tab in the same instant is not refused: the Order is built as planned and the Result keeps the newer layout. Upgrade: claim through an RPC that checks every build's updated_at in one transaction.
   const { data: claimed, error: claimErr } = await admin
     .from("mp_config_responses")
     .update({ status: life.status, order_id: orderId, assigned_at: now.toISOString() })

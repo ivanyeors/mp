@@ -18,6 +18,7 @@ export type ResultState = {
 
 export type Transition =
   | { action: "assign"; filling_template_id: number }
+  | { action: "request_payment" }
   | { action: "accept" }
   | { action: "decline" }
   | { action: "expire" }
@@ -41,6 +42,12 @@ export function transitionResult(
       }
       if (!transition.filling_template_id) {
         return { ok: false, error: "Assign requires a Filling Template" };
+      }
+      return { ok: true, status: "assigned", releaseHold: false };
+    }
+    case "request_payment": {
+      if (state.status !== "held" || state.payment_intent_id) {
+        return { ok: false, error: `Cannot request payment from status ${state.status}${state.payment_intent_id ? " with a hold" : ""}` };
       }
       return { ok: true, status: "assigned", releaseHold: false };
     }

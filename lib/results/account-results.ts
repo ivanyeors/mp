@@ -3,6 +3,7 @@ import type { Sleeper } from "@/lib/customer-pillow/people";
 import { resultPerson, sleeperNameKey } from "@/lib/customer-pillow/result-sleepers";
 import { SIZING_PHOTO_VIEWS, type SizingPhotoSlot } from "@/lib/results/admin/sizing-photos";
 import { statusTitle } from "@/lib/results/customer-status";
+import { asTheCustomerSees } from "@/lib/results/dropped-assignment";
 import { isCustomersResult, resultEmailPattern } from "@/lib/results/owner";
 import { loadSleepers } from "@/lib/sleepers/load";
 
@@ -161,7 +162,7 @@ export async function loadAccountResults(
     heading: person.heading,
     results: person.rows.map((row) => ({
       id: row.id,
-      ...productOf(row),
+      ...productOf(asTheCustomerSees(row)),
       status: statusTitle(row.status),
       createdAt: row.created_at,
       hasStatusPage: row.status !== null,

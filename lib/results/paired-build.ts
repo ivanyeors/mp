@@ -54,6 +54,16 @@ export function pairAuthorized(
   return any ? Math.round(total * 100) / 100 : null;
 }
 
+export function holdAtAccept(
+  row: PairedRow & { payment_intent_id?: string | null; authorized_amount?: number | string | null },
+  members: ReadonlyArray<PairedRow & { status?: Status; authorized_amount?: number | string | null }>,
+): number | null {
+  if (!row.payment_intent_id) return null;
+  if (!isAnchor(row)) return row.authorized_amount != null ? Number(row.authorized_amount) : null;
+  const companion = pickPartner(members, row.id);
+  return pairAuthorized(companion ? [row, companion] : [row]);
+}
+
 export type CompanionAtAccept =
   | { ok: true; include: boolean }
   | { ok: false; code: "pair_pending" | "pair_busy"; error: string };

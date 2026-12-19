@@ -693,8 +693,14 @@ export function renderResultAssignedEmail(p: {
   pricing: ResultPricing | null;
   needsFinish?: boolean;
   paired?: { label: string; total: number } | null;
+  previousTotal?: number | null;
 }, copy: CopyOf<"assigned"> = defaultEmailCopy(RESULT_EMAIL_COPY.assigned)): RenderedEmail {
   const name = productName(p.productType);
+  const shownTotal = p.pricing ? Math.round((p.pricing.total + (p.paired?.total ?? 0)) * 100) / 100 : null;
+  const previouslyQuoted =
+    p.pricing && shownTotal != null && p.previousTotal != null && Math.abs(p.previousTotal - shownTotal) >= 0.005
+      ? money(p.previousTotal, p.pricing.currency)
+      : null;
   const url = statusUrl(p.origin, p.resultId, p.accessToken);
   const hasHold = p.pricing?.authorized != null;
   const finish = Boolean(p.needsFinish) && !hasHold;
@@ -723,6 +729,7 @@ export function renderResultAssignedEmail(p: {
         `Total: ${money(p.pricing.total, p.pricing.currency)}`,
         p.paired ? `Also in this order: ${p.paired.label} — ${money(p.paired.total, p.pricing.currency)}` : null,
         p.paired ? `Total for both: ${money(p.pricing.total + p.paired.total, p.pricing.currency)}` : null,
+        previouslyQuoted ? `Previously quoted: ${previouslyQuoted}` : null,
         p.pricing.authorized != null
           ? `Authorized hold: ${money(p.pricing.authorized, p.pricing.currency)}`
           : null,
@@ -773,6 +780,7 @@ export function renderResultAssignedEmail(p: {
               },
             ]
           : []),
+        ...(previouslyQuoted ? [{ label: "Previously quoted", value: previouslyQuoted }] : []),
         ...(p.pricing.authorized != null
           ? [
               {
