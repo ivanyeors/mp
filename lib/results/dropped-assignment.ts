@@ -24,22 +24,17 @@ export type StoredBuild = { size: string | null; tier: string | null; length: st
 
 type BuildColumn = "assigned_size" | "assigned_tier" | "assigned_length" | "suggested_size" | "suggested_tier" | "suggested_length";
 
-export function hasStaffSavedBuild(
+export function buildOfStoredMix(
   row: Pick<SavedAssignmentRow, "product_type" | "final_amount"> & { [K in BuildColumn]?: string | null },
-): boolean {
-  return hasSavedAssignment({
+): StoredBuild {
+  const staffSaved = hasSavedAssignment({
     product_type: row.product_type,
     final_amount: row.final_amount,
     assigned_size: row.assigned_size ?? null,
     assigned_tier: row.assigned_tier ?? null,
     assigned_length: row.assigned_length ?? null,
   });
-}
-
-export function buildOfStoredMix(
-  row: Pick<SavedAssignmentRow, "product_type" | "final_amount"> & { [K in BuildColumn]?: string | null },
-): StoredBuild {
-  return hasStaffSavedBuild(row)
+  return staffSaved
     ? { size: row.assigned_size ?? null, tier: row.assigned_tier ?? null, length: row.assigned_length ?? null }
     : { size: row.suggested_size ?? null, tier: row.suggested_tier ?? null, length: row.suggested_length ?? null };
 }

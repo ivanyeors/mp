@@ -78,7 +78,7 @@ import { getAdminContext, requireAdmin } from "@/lib/auth/admin";
 import { hasPermission } from "@/lib/auth/permissions";
 import { getPublicOrigin } from "@/lib/site-url";
 import { isAwaitingCard, savedWithoutCard } from "@/lib/results/awaiting-card";
-import { buildOfStoredMix, hasStaffSavedBuild } from "@/lib/results/dropped-assignment";
+import { buildOfStoredMix } from "@/lib/results/dropped-assignment";
 import { MIN_CHARGE } from "@/lib/staff-orders/shared";
 import { errorTextWithoutStripeRequestId } from "@/lib/stripe/error-text";
 import {
@@ -312,7 +312,7 @@ export async function submitResult(
     ? await admin
         .from("mp_config_responses")
         .select(
-          "source, attribution_source, status, access_token, customer_id, customer_email, order_id, payment_intent_id, measured_by_type, measured_by_staff_id, paired_build_id, authorized_amount, filling_template_id, product_type, suggested_size, suggested_tier, suggested_length, assigned_size, assigned_tier, assigned_length, final_amount",
+          "source, attribution_source, status, access_token, customer_id, customer_email, order_id, payment_intent_id, measured_by_type, measured_by_staff_id, paired_build_id, authorized_amount, filling_template_id, product_type, suggested_size, suggested_tier, suggested_length, assigned_size, assigned_tier, assigned_length, final_amount, updated_at",
         )
         .eq("id", input.responseId)
         .maybeSingle()
@@ -782,7 +782,7 @@ export async function submitResult(
     anchorMixBuild?.size === (input.suggestedSize ?? null) &&
     anchorMixBuild?.tier === (input.suggestedTier ?? null) &&
     anchorMixBuild?.length === (input.suggestedLength ?? null);
-  const dropsStaffMix = !fillingSnapshot && !anchorBuildUnchanged && assisted != null && hasStaffSavedBuild(assisted);
+  const dropsStaleMix = !fillingSnapshot && !anchorBuildUnchanged && assisted?.status === "held";
   if (mode === "in_person") {
     const savedMix = async (table: string, id: string | undefined) =>
       id ? ((await admin.from(table).select("result_id").eq("result_id", id)).data?.length ?? 0) > 0 : false;
@@ -949,7 +949,7 @@ export async function submitResult(
           filling_fingerprint: fillingSnapshot.fingerprint,
           filling_template_id: fillingSnapshot.fillingTemplateId,
         }
-      : dropsStaffMix
+      : dropsStaleMix
         ? { filling_fingerprint: null, filling_template_id: null }
         : {}),
   };
@@ -1018,18 +1018,19 @@ export async function submitResult(
       assisted.payment_intent_id == null
         ? update.is("payment_intent_id", null)
         : update.eq("payment_intent_id", assisted.payment_intent_id);
+    if (assisted.status === "held" && assisted.updated_at) update = update.eq("updated_at", assisted.updated_at);
     write = await update.select("id");
   } else {
     write = await admin.from("mp_config_responses").insert(row).select("id");
   }
   const notWritten = resultWriteRefusal(write);
   if (notWritten) return notWritten;
-  if (dropsStaffMix) {
-    // ponytail: the row and its placements are separate writes, so a failed delete here leaves Staff's old placements, which the build loader prefers over a template. Upgrade: write the row and its placements in one RPC.
-    const staffMixTable =
+  if (dropsStaleMix) {
+    // ponytail: the row and its placements are separate writes, so a failed delete here leaves the old build's placements, which the build loader prefers over a template. Upgrade: write the row and its placements in one RPC.
+    const staleMixTable =
       assisted?.product_type === "bolster" ? "result_bolster_filling_placements" : "result_filling_placements";
-    const { error: staffMixErr } = await admin.from(staffMixTable).delete().eq("result_id", resultId);
-    if (staffMixErr) return NextResponse.json({ error: staffMixErr.message }, { status: 500 });
+    const { error: staleMixErr } = await admin.from(staleMixTable).delete().eq("result_id", resultId);
+    if (staleMixErr) return NextResponse.json({ error: staleMixErr.message }, { status: 500 });
   }
 
   if (assisted?.paired_build_id === resultId) {

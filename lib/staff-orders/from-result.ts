@@ -408,6 +408,7 @@ export async function createOrderFromResult(
   if (!life.ok) return undo(500, life.error);
   const changed = "This customisation changed while its order was being made. Reload and try again.";
   const claimedFrom = [...new Set([...before.values()].map((was) => String(was.status)))];
+  // ponytail: one statement claims both builds of a pair, so a card cannot land between two claims, but it checks only status, not each build's updated_at, so a Save assignment on a Dropped Result in another tab in the same instant is not refused: the Order is built as planned and the Result keeps the newer layout. Upgrade: claim through an RPC that checks every build's updated_at in one transaction.
   const { data: claimed, error: claimErr } = await admin
     .from("mp_config_responses")
     .update({ status: life.status, order_id: orderId, assigned_at: now.toISOString() })

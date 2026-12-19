@@ -1828,6 +1828,52 @@ describe("A Dropped Result: Save assignment keeps it in Dropped, Request payment
     expect(ready()).toHaveLength(0);
   });
 
+  it("MONEY: a customer's new submit does not land over a Save assignment that came in while it ran", async () => {
+    expect((await holdSkip()).status).toBe(200);
+    f.db.faults.push({
+      table: "mp_config_responses",
+      op: "update",
+      error: { code: "XX000", message: "unused" },
+      when: (patch) => {
+        if ((patch as Row | null)?.suggested_size !== "L") return false;
+        Object.assign(R(ANCHOR), {
+          assigned_size: "M",
+          assigned_tier: "premium",
+          final_amount: PILLOW_QUOTE,
+          filling_template_id: 7,
+          updated_at: "2026-12-19T09:00:00.000Z",
+        });
+        return false;
+      },
+    });
+
+    const again = await holdSkip({ suggestedSize: "L", suggestedTier: "basic" });
+    expect(again.status).toBe(409);
+    expect(String(again.body.error)).toMatch(/changed while it was being submitted/);
+    expect(R(ANCHOR)).toMatchObject({
+      suggested_size: "M",
+      suggested_tier: "premium",
+      assigned_size: "M",
+      final_amount: PILLOW_QUOTE,
+      filling_template_id: 7,
+    });
+  });
+
+  it("MONEY: a layout an earlier submit stored for M is dropped when the customer submits L, and kept for M", async () => {
+    expect((await holdSkip()).status).toBe(200);
+    const laidOut = { result_id: ANCHOR, section: "center", sub_section: "front", slot: 1, item_id: 55 };
+    Object.assign(R(ANCHOR), { filling_template_id: 7, filling_fingerprint: "fp-m" });
+    f.rows("result_filling_placements").push({ ...laidOut });
+
+    expect((await holdSkip()).status).toBe(200);
+    expect(R(ANCHOR)).toMatchObject({ filling_template_id: 7, filling_fingerprint: "fp-m" });
+    expect(f.rows("result_filling_placements").filter((p) => p.result_id === ANCHOR)).toHaveLength(1);
+
+    expect((await holdSkip({ suggestedSize: "L", suggestedTier: "basic" })).status).toBe(200);
+    expect([R(ANCHOR).filling_template_id ?? null, R(ANCHOR).filling_fingerprint ?? null]).toEqual([null, null]);
+    expect(f.rows("result_filling_placements").filter((p) => p.result_id === ANCHOR)).toEqual([]);
+  });
+
   it("a customer who submits Staff's saved build again keeps the mix Staff laid out for it", async () => {
     expect((await holdPair()).status).toBe(200);
     await assignPillow();
