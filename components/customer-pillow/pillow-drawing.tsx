@@ -28,12 +28,14 @@ export function PillowXray({
     size,
     colorOverrides,
     dimensionOverrides,
+    crossSections = true,
 }: {
     placements: PillowPlacement[];
     items: FillingMixItem[];
     size: string | null;
     colorOverrides: ColorOverrideRow[];
     dimensionOverrides: DimensionOverridesPayload | undefined;
+    crossSections?: boolean;
 }) {
     const fit = usePillowFit(placements, size, items, dimensionOverrides);
     const { itemSubtypes, itemSizes, itemDims } = useItemMaps(items, dimensionOverrides);
@@ -48,7 +50,7 @@ export function PillowXray({
                 dimensionOverrides={dimensionOverrides}
                 fit={fit}
             />
-            {placements.length > 0 && (
+            {crossSections && placements.length > 0 && (
                 <XrayCrossSectionStrip
                     fit={fit}
                     itemSubtypes={itemSubtypes}
