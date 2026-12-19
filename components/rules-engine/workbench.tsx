@@ -76,6 +76,7 @@ import {
   RULE_FLOWS,
   type EngineInputs,
   type InputDef,
+  type BandUnit,
   type RangeBand,
   type RuleFlow,
   type RuleGraphJson,
@@ -85,9 +86,17 @@ import {
   type SizeOrLength,
   type ValidationError,
 } from "@/lib/rules-engine/types";
-import { CM_PER_INCH, cmToInches, inchesToCm, roundCm } from "@/lib/rules-engine/units";
-import { limitText, rangeSpan } from "@/lib/rules-engine/input-limits";
-import { validateForPublish } from "@/lib/rules-engine/validate";
+import { CM_PER_INCH, cmToInches, fromBandUnit, toBandUnit } from "@/lib/rules-engine/units";
+import {
+  bandsNoShopperReaches,
+  HUMAN_LIMITS,
+  limitIsEmpty,
+  limitText,
+  narrowLimit,
+  NO_LIMIT,
+  rangeSpan,
+} from "@/lib/rules-engine/input-limits";
+import { unreachableBandsMessage, validateForPublish } from "@/lib/rules-engine/validate";
 import { DEFAULT_LOCALE, type Locale } from "@/lib/i18n/locales";
 import { getLocaleFromPathname, withLocale } from "@/lib/i18n/routing";
 import { cn, getApiErrorMessage } from "@/lib/utils";
@@ -1064,9 +1073,11 @@ function NodeEditor({
         {rule.type === "range" ? (
           <BandsEditor
             bands={rule.bands}
-            measurementLabel={prettyKey(rule.inputKey)}
+            inputKey={rule.inputKey}
+            unit={rule.unit ?? "in"}
             disabled={disabled}
             onChange={(bands) => onChange({ ...rule, bands })}
+            onUnitChange={(unit) => onChange({ ...rule, unit })}
           />
         ) : null}
         {rule.type === "match" ? (
@@ -1359,32 +1370,72 @@ function SimulationResult({
   );
 }
 
+const BAND_UNITS: readonly { unit: BandUnit; word: string; cmPerUnit: number; decimals: number }[] = [
+  { unit: "in", word: "inches", cmPerUnit: CM_PER_INCH, decimals: 2 },
+  { unit: "cm", word: "centimetres", cmPerUnit: 1, decimals: 1 },
+];
+
+function bandUnit(unit: BandUnit) {
+  return BAND_UNITS.find((u) => u.unit === unit) ?? BAND_UNITS[0]!;
+}
+
 function BandsEditor({
   bands,
-  measurementLabel,
+  inputKey,
+  unit,
   disabled,
   onChange,
+  onUnitChange,
 }: {
   bands: RangeBand[];
-  measurementLabel: string;
+  inputKey: string;
+  unit: BandUnit;
   disabled: boolean;
   onChange: (bands: RangeBand[]) => void;
+  onUnitChange: (unit: BandUnit) => void;
 }) {
   const setBand = (i: number, patch: Partial<RangeBand>) => {
     const next = bands.map((b, idx) => (idx === i ? { ...b, ...patch } : b));
     onChange(next);
   };
+  const shown = (cm: number | null) => (cm == null ? "" : String(toBandUnit(cm, unit)));
+  const read = (v: string) => (v === "" ? null : fromBandUnit(Number(v), unit));
+  const unreachable = bandsNoShopperReaches(inputKey, bands);
+  const unreachableIds = new Set(unreachable.map((b) => b.id));
   return (
     <div className="space-y-1.5">
-      <div className="text-[10px] font-medium">Size bands · inches</div>
+      <div className="flex items-center justify-between gap-2">
+        <div className="text-[10px] font-medium">Size bands · {bandUnit(unit).word}</div>
+        <div
+          className="flex items-center gap-0.5 rounded-md border p-0.5"
+          role="group"
+          aria-label="Unit the bands are typed in"
+        >
+          {BAND_UNITS.map((u) => (
+            <Button
+              key={u.unit}
+              type="button"
+              size="sm"
+              variant={u.unit === unit ? "secondary" : "ghost"}
+              disabled={disabled}
+              aria-pressed={u.unit === unit}
+              aria-label={`Bands in ${u.word}`}
+              onClick={() => onUnitChange(u.unit)}
+              className="h-6 px-2 text-[11px]"
+            >
+              {u.unit}
+            </Button>
+          ))}
+        </div>
+      </div>
       <p className="text-[10px] text-muted-foreground">
-        Each band maps a {measurementLabel} range to a size.
+        Each band maps a {prettyKey(inputKey)} range to a size.
       </p>
-      <ShopperLimitNote bands={bands} />
+      <ShopperLimitNote inputKey={inputKey} bands={bands} unit={unit} />
       {bands.length ? (
         <div className="grid grid-cols-[1fr_1fr_1.4fr_auto] gap-1 px-0.5 text-[9px] uppercase tracking-wide text-muted-foreground">
-          <span>Min</span>
-          <span>Max</span>
+          <span>Min · {unit}</span>
+          <span>Max · {unit}</span>
           <span>Label</span>
           {!disabled ? <span className="w-7" /> : null}
         </div>
@@ -1400,13 +1451,10 @@ function BandsEditor({
             placeholder="min"
             type="number"
             step="any"
-            value={b.minCm == null ? "" : String(roundIn(cmToInches(b.minCm)))}
-            onChange={(e) => {
-              const v = e.target.value;
-              setBand(i, {
-                minCm: v === "" ? null : roundCm(inchesToCm(Number(v))),
-              });
-            }}
+            aria-label={`${b.label || "Band"} min, ${bandUnit(unit).word}`}
+            aria-invalid={unreachableIds.has(b.id) || undefined}
+            value={shown(b.minCm)}
+            onChange={(e) => setBand(i, { minCm: read(e.target.value) })}
           />
           <Input
             disabled={disabled}
@@ -1414,13 +1462,10 @@ function BandsEditor({
             placeholder="max"
             type="number"
             step="any"
-            value={b.maxCm == null ? "" : String(roundIn(cmToInches(b.maxCm)))}
-            onChange={(e) => {
-              const v = e.target.value;
-              setBand(i, {
-                maxCm: v === "" ? null : roundCm(inchesToCm(Number(v))),
-              });
-            }}
+            aria-label={`${b.label || "Band"} max, ${bandUnit(unit).word}`}
+            aria-invalid={unreachableIds.has(b.id) || undefined}
+            value={shown(b.maxCm)}
+            onChange={(e) => setBand(i, { maxCm: read(e.target.value) })}
           />
           <Input
             disabled={disabled}
@@ -1441,6 +1486,11 @@ function BandsEditor({
           ) : null}
         </div>
       ))}
+      {unreachable.length ? (
+        <p role="alert" className="text-[10px] leading-snug text-destructive">
+          {unreachableBandsMessage(inputKey, unreachable, unit)}
+        </p>
+      ) : null}
       {!disabled ? (
         <Button
           type="button"
@@ -1466,13 +1516,26 @@ function BandsEditor({
   );
 }
 
-function ShopperLimitNote({ bands }: { bands: RangeBand[] }) {
-  const text = bands.length ? limitText(rangeSpan(bands), CM_PER_INCH, 2, "in") : null;
+function ShopperLimitNote({
+  inputKey,
+  bands,
+  unit,
+}: {
+  inputKey: string;
+  bands: RangeBand[];
+  unit: BandUnit;
+}) {
+  const human = HUMAN_LIMITS[inputKey] ?? NO_LIMIT;
+  const limit = bands.length ? narrowLimit(human, rangeSpan(bands)) : human;
+  const { cmPerUnit, decimals } = bandUnit(unit);
+  const text = limitIsEmpty(limit) ? null : limitText(limit, cmPerUnit, decimals, unit);
   return (
     <p className="text-[10px] text-muted-foreground">
-      {text
-        ? `Shoppers can enter a value ${text}, both included. Anything else is refused on the configurator.`
-        : "Shoppers can enter any value. Set the lowest Min or the highest Max to limit what they can enter."}
+      {limitIsEmpty(limit)
+        ? "No value a shopper can enter falls in these bands."
+        : text
+          ? `Shoppers can enter a value ${text}, both included. Anything else is refused on the configurator.`
+          : "Shoppers can enter any value. Set the lowest Min or the highest Max to limit what they can enter."}
     </p>
   );
 }

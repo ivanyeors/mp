@@ -39,7 +39,14 @@ export type NodeBase = {
 };
 
 export type InputNode = NodeBase & { type: "input"; inputKey: string };
-export type RangeNode = NodeBase & { type: "range"; inputKey: string; bands: RangeBand[] };
+export type BandUnit = "in" | "cm";
+
+export type RangeNode = NodeBase & {
+  type: "range";
+  inputKey: string;
+  bands: RangeBand[];
+  unit?: BandUnit;
+};
 export type MatchNode = NodeBase & { type: "match"; inputKey: string };
 export type CombineNode = NodeBase & {
   type: "combine";

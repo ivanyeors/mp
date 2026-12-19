@@ -2,6 +2,20 @@ import type { CmLimit, EngineInputs, InputLimits, OutOfRangeInput, RangeBand, Ru
 
 export const NO_LIMIT: CmLimit = { minCm: null, maxCm: null };
 
+export const HUMAN_HEIGHT: CmLimit = { minCm: 80, maxCm: 250 };
+
+export const HUMAN_LIMITS: InputLimits = { height_cm: HUMAN_HEIGHT };
+
+export function bandsNoShopperReaches(inputKey: string, bands: readonly RangeBand[]): RangeBand[] {
+  const human = HUMAN_LIMITS[inputKey];
+  if (!human) return [];
+  return bands.filter(
+    (b) =>
+      (human.maxCm != null && b.minCm != null && b.minCm > human.maxCm) ||
+      (human.minCm != null && b.maxCm != null && b.maxCm <= human.minCm),
+  );
+}
+
 export function asNumber(v: unknown): number | null {
   if (typeof v === "number" && Number.isFinite(v)) return v;
   if (typeof v === "string" && v.trim() !== "" && Number.isFinite(Number(v))) return Number(v);
