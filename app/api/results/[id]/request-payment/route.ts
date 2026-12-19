@@ -10,7 +10,8 @@ import {
 } from "@/lib/email/results";
 import { getDefaultFromAddress } from "@/lib/email/transport";
 import { transitionResult } from "@/lib/result-lifecycle";
-import { ASSIGNED_BUILD_COLUMNS, loadAssignedBuild } from "@/lib/results/assigned-build";
+import { preferenceRoleOf } from "@/lib/build-assembly";
+import { ASSIGNED_BUILD_COLUMNS, loadAssignedBuild, type AssignedBuildOk } from "@/lib/results/assigned-build";
 import { discountRowOf } from "@/lib/results/discount";
 import { assignKeepsDropped, awaitsPaymentRequest } from "@/lib/results/dropped-assignment";
 import { needsCustomerFinish } from "@/lib/results/needs-customer-finish";
@@ -36,18 +37,36 @@ const pairLine = (r: {
 
 type Refusal = { ok: false; status: number; error: string };
 
+function shortagesOf(row: { source: string | null; shipping_address: unknown }, build: AssignedBuildOk) {
+  if (!needsCustomerFinish(row)) return build.shortages;
+  const chosenLater = new Set(
+    build.lines.filter((l) => l.role === "composed" && preferenceRoleOf(l.category ?? "")).map((l) => l.item_id),
+  );
+  return build.shortages.filter((s) => !chosenLater.has(s.item_id));
+}
+
+function stockRefusal(shortages: ReturnType<typeof shortagesOf>): Refusal | null {
+  if (shortages.length === 0) return null;
+  const detail = shortages.map((s) => `${s.name}: need ${s.needed}, have ${s.available}`).join("; ");
+  return { ok: false, status: 409, error: `Insufficient stock to request payment: ${detail}` };
+}
+
 async function moveOutOfDropped(
   admin: Admin,
   row: {
     id: string;
+    source: string | null;
+    shipping_address: unknown;
     paired_build_id: string | null;
     filling_template_id: number | null;
     payment_intent_id: string | null;
     assigned_at: string | null;
     final_amount: number | string | null;
   },
-  total: number,
+  build: AssignedBuildOk,
 ): Promise<{ ok: true; paired: { label: string; total: number } | null } | Refusal> {
+  const total = build.pricing.total;
+  const shortages = [...shortagesOf(row, build)];
   const life = transitionResult(
     { status: "held", filling_template_id: row.filling_template_id, payment_intent_id: row.payment_intent_id },
     { action: "request_payment" },
@@ -66,10 +85,13 @@ async function moveOutOfDropped(
     if (!awaitsPaymentRequest(other)) {
       return { ok: false, status: 409, error: `Save the ${buildName(other)}'s assignment first. Both builds go to the customer together.` };
     }
-    const build = await loadAssignedBuild(admin, other);
-    if (!build.ok) return { ok: false, status: 400, error: `${buildName(other)}: ${build.error}` };
-    movers.push({ id: other.id, total: build.pricing.total, assigned_at: other.assigned_at, final_amount: other.final_amount });
+    const otherBuild = await loadAssignedBuild(admin, other);
+    if (!otherBuild.ok) return { ok: false, status: 400, error: `${buildName(other)}: ${otherBuild.error}` };
+    shortages.push(...shortagesOf(other, otherBuild));
+    movers.push({ id: other.id, total: otherBuild.pricing.total, assigned_at: other.assigned_at, final_amount: other.final_amount });
   }
+  const outOfStock = stockRefusal(shortages);
+  if (outOfStock) return outOfStock;
 
   const now = new Date().toISOString();
   const moved: Mover[] = [];
@@ -153,7 +175,7 @@ export async function POST(
   const storedFinal = row.final_amount != null ? Number(row.final_amount) : null;
   let paired: { label: string; total: number } | null = null;
   if (fromDropped) {
-    const moved = await moveOutOfDropped(admin, row, build.pricing.total);
+    const moved = await moveOutOfDropped(admin, row, build);
     if (!moved.ok) return NextResponse.json({ error: moved.error }, { status: moved.status });
     paired = moved.paired;
   } else if (storedFinal == null || Math.abs(storedFinal - build.pricing.total) >= 0.005) {

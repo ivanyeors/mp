@@ -485,6 +485,25 @@ describe("recording a Saved, not bought Result as paid in store", () => {
     expect((await record()).status).toBe(200);
     expect(onlyOrder()).toMatchObject({ status: "delivered", paid_at: MADE_AT, total: 436 });
   });
+
+  const staffSaved = () => droppedPillow({ assigned_at: null, assigned_size: "L", assigned_tier: "basic", final_amount: 300 });
+
+  it("records the build Staff saved on it, not the suggested one", async () => {
+    seed([staffSaved()]);
+    expect((await record()).status).toBe(200);
+    onlyOrder();
+    expect(result(PILLOW)).toMatchObject({ suggested_size: "M", assigned_size: "L", assigned_tier: "basic" });
+  });
+
+  it("if the fill fails, it gets its saved price back and still reads Saved, not bought", async () => {
+    seed([staffSaved()]);
+    h.broken = (table, patch) => table === "mp_config_responses" && "assigned_size" in patch;
+    expect((await record()).status).toBe(500);
+    expect(h.db.orders).toEqual([]);
+    expect(result(PILLOW)).toMatchObject({ status: "held", order_id: null, final_amount: 300, assigned_size: "L", assigned_at: null });
+    const { paidInStoreReason } = await import("@/lib/results/paid-in-store-rules");
+    expect(paidInStoreReason(result(PILLOW) as never)).toBe("saved_not_bought");
+  });
 });
 
 describe("recording a Result left at the card step as paid in store", () => {

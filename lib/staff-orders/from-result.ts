@@ -5,6 +5,7 @@ import { findOrCreateCustomerId, newCustomerFields } from "@/lib/crm/customisati
 import { DEFAULT_LOCALE, isSupportedLocale, type Locale } from "@/lib/i18n/locales";
 import { transitionResult } from "@/lib/result-lifecycle";
 import { ASSIGNED_BUILD_COLUMNS, loadAssignedBuild, type AssignedBuildOk } from "@/lib/results/assigned-build";
+import { hasSavedAssignment } from "@/lib/results/dropped-assignment";
 import { normaliseResultEmail } from "@/lib/results/owner";
 import { isCompanion } from "@/lib/results/paired-build";
 import { hasEnded } from "@/lib/results/queue-pairs";
@@ -38,7 +39,7 @@ export type FromResultOptions = {
 export type Refusal = Extract<FromResultOutcome, { ok: false }>;
 
 export const FROM_RESULT_COLUMNS =
-  `${ASSIGNED_BUILD_COLUMNS}, status, source, suggested_size, suggested_tier, suggested_length, payment_intent_id, authorized_amount, order_id, customer_id, customer_email, customer_phone, coupon_id, coupon_code, attribution_source, is_pre_order, data, assigned_at, archived_at` as const;
+  `${ASSIGNED_BUILD_COLUMNS}, status, source, suggested_size, suggested_tier, suggested_length, payment_intent_id, authorized_amount, order_id, customer_id, customer_email, customer_phone, coupon_id, coupon_code, attribution_source, is_pre_order, data, assigned_at, archived_at, final_amount` as const;
 
 export type FromResultRow = {
   id: string;
@@ -74,6 +75,7 @@ export type FromResultRow = {
   data: unknown;
   assigned_at: string | null;
   archived_at?: string | null;
+  final_amount?: number | string | null;
 };
 
 const refuse = (status: number, error: string, orderId?: string): Refusal => ({
@@ -116,6 +118,7 @@ function collectedAt(row: FromResultRow, at: CollectLocation, recipient: string)
 }
 
 function asBuilt(row: FromResultRow): FromResultRow {
+  if (hasSavedAssignment({ ...row, final_amount: row.final_amount ?? null })) return row;
   const bolster = row.product_type === "bolster";
   return {
     ...row,
@@ -167,13 +170,14 @@ async function buyerOf(
   };
 }
 
-type Before = Pick<FromResultRow, "status" | "assigned_at" | "authorized_amount" | "archived_at" | "shipping_method" | "shipping_rate" | "shipping_address">;
+type Before = Pick<FromResultRow, "status" | "assigned_at" | "authorized_amount" | "archived_at" | "final_amount" | "shipping_method" | "shipping_rate" | "shipping_address">;
 
 const beforeOf = (row: FromResultRow): Before => ({
   status: row.status,
   assigned_at: row.assigned_at ?? null,
   authorized_amount: row.authorized_amount ?? null,
   archived_at: row.archived_at ?? null,
+  final_amount: row.final_amount ?? null,
   shipping_method: row.shipping_method,
   shipping_rate: row.shipping_rate,
   shipping_address: row.shipping_address,
@@ -338,7 +342,7 @@ export async function createOrderFromResult(
       }
       let back = admin
         .from("mp_config_responses")
-        .update({ status: was.status, order_id: null, final_amount: null, assigned_at: was.assigned_at, ...delivery(was) })
+        .update({ status: was.status, order_id: null, final_amount: was.final_amount ?? null, assigned_at: was.assigned_at, ...delivery(was) })
         .eq("id", id)
         .eq("order_id", orderId);
       if (onlyStatus) back = back.eq("status", onlyStatus);

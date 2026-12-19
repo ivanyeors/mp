@@ -1529,6 +1529,23 @@ describe("A Dropped Result: Save assignment keeps it in Dropped, Request payment
     expect(ready()).toHaveLength(1);
   });
 
+  it("Request payment refuses a saved build that has run out of stock since, moving and emailing nothing", async () => {
+    expect((await holdSkip()).status).toBe(200);
+    expect((await assignPillow()).body).toMatchObject({ status: "held", staysDropped: true });
+    for (const b of f.rows("inventory_balances")) b.on_hand = 0;
+
+    const short = await requestPayment(ANCHOR);
+    expect(short.status).toBe(409);
+    expect(String(short.body.error)).toMatch(/Insufficient stock to request payment/);
+    expect(R(ANCHOR)).toMatchObject({ status: "held", final_amount: PILLOW_QUOTE });
+    expect(dropOf(ANCHOR)).toBe("Left at the card step");
+    expect(ready()).toHaveLength(0);
+
+    for (const b of f.rows("inventory_balances")) b.on_hand = 100;
+    expect((await requestPayment(ANCHOR)).status).toBe(200);
+    expect(bucketOf(ANCHOR)).toBe("waiting");
+  });
+
   it("did not pay: saving keeps the Result's earlier assigned_at and its reason", async () => {
     expect((await holdSkip()).status).toBe(200);
     const before = "2026-10-01T00:00:00.000Z";

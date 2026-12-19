@@ -8,13 +8,22 @@ export async function expireCardRequests(admin: SupabaseClient, now: Date = new 
   try {
     const { data: lapsed, error: readError } = await admin
       .from("mp_config_responses")
-      .select("id, paired_build_id")
+      .select("id, paired_build_id, final_amount")
       .eq("status", "held")
       .is("payment_intent_id", null)
       .not("authorized_amount", "is", null)
       .lt("updated_at", cutoff);
     if (readError) return { ok: false, error: readError.message };
-    const leads = (lapsed ?? []).filter((r) => r.paired_build_id == null || r.paired_build_id === r.id).map((r) => String(r.id));
+    const lapsedLeads = (lapsed ?? []).filter((r) => r.paired_build_id == null || r.paired_build_id === r.id);
+    const pairIds = lapsedLeads.filter((r) => r.paired_build_id != null).map((r) => String(r.id));
+    const { data: savedMates, error: savedError } = pairIds.length
+      ? await admin.from("mp_config_responses").select("paired_build_id").in("paired_build_id", pairIds).not("final_amount", "is", null)
+      : { data: [], error: null };
+    if (savedError) return { ok: false, error: savedError.message };
+    const staffSaved = new Set((savedMates ?? []).map((r) => String(r.paired_build_id)));
+    const leads = lapsedLeads
+      .filter((r) => r.final_amount == null && !staffSaved.has(String(r.id)))
+      .map((r) => String(r.id));
     if (leads.length === 0) return { ok: true, expired: 0 };
 
     const unpaid = () =>
@@ -24,7 +33,7 @@ export async function expireCardRequests(admin: SupabaseClient, now: Date = new 
         .eq("status", "held")
         .is("payment_intent_id", null)
         .not("authorized_amount", "is", null);
-    const own = await unpaid().in("id", leads).lt("updated_at", cutoff).select("id");
+    const own = await unpaid().in("id", leads).is("final_amount", null).lt("updated_at", cutoff).select("id");
     if (own.error) return { ok: false, error: own.error.message };
     const closed = (own.data ?? []).map((r) => String(r.id));
     if (closed.length === 0) return { ok: true, expired: 0 };
