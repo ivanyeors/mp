@@ -104,17 +104,38 @@ async function moveOutOfDropped(
       .eq("status", "held")
       .is("order_id", null)
       .is("payment_intent_id", null);
+    // ponytail: updated_at versions the Result row only. Save assignment and Reconfigure write result_filling_placements after the row, so a save from another tab landing between this request's reads can leave the earlier mix's price, as the assigned-path reprice below already can. Upgrade: write a Result's row and placements, and this claim, in one database transaction (an RPC).
     const { data: claimed, error: claimErr } = await (m.priced_at == null
       ? claim.is("updated_at", null)
       : claim.eq("updated_at", m.priced_at)
     ).select("id");
     if (claimErr || !claimed?.length) {
+      if (!claimErr && moved.length > 0) {
+        const { data: mate } = await admin.from("mp_config_responses").select("status").eq("id", m.id).maybeSingle();
+        if (mate?.status === life.status) {
+          return {
+            ok: false,
+            status: 409,
+            error: "Payment was requested for this Paired build from elsewhere at the same moment, so this request stopped and sent nothing. Both builds are now Waiting on customer; if the customer did not get the email, press Request payment again.",
+          };
+        }
+      }
+      const stuck: Mover[] = [];
       for (const back of moved) {
-        await admin
+        const { data: undone, error: undoErr } = await admin
           .from("mp_config_responses")
           .update({ status: "held", assigned_at: back.assigned_at, final_amount: back.final_amount })
           .eq("id", back.id)
-          .eq("status", life.status);
+          .eq("status", life.status)
+          .select("id");
+        if (undoErr || !undone?.length) stuck.push(back);
+      }
+      if (stuck.length > 0) {
+        return {
+          ok: false,
+          status: 500,
+          error: `Only part of this Paired build moved to Waiting on customer and it could not be put back. Reload, then press Request payment on the build still in Dropped to finish.${claimErr ? ` (${claimErr.message})` : ""}`,
+        };
       }
       return claimErr
         ? { ok: false, status: 500, error: claimErr.message }

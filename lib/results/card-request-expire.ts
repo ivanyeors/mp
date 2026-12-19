@@ -37,6 +37,7 @@ export async function expireCardRequests(admin: SupabaseClient, now: Date = new 
     if (own.error) return { ok: false, error: own.error.message };
     const closed = (own.data ?? []).map((r) => String(r.id));
     if (closed.length === 0) return { ok: true, expired: 0 };
+    // ponytail: a build Staff save on a pair's other build between the read above and this update expires with its pair, still on Dropped as Hold expired and payable in store; sparing it alone would split the pair. Upgrade: run the check and both updates in one database transaction.
     const mates = await unpaid().in("paired_build_id", closed).select("id");
     if (mates.error) return { ok: false, error: mates.error.message };
     return { ok: true, expired: closed.length + (mates.data?.length ?? 0) };

@@ -1616,6 +1616,69 @@ describe("A Dropped Result: Save assignment keeps it in Dropped, Request payment
     expect(acc.body).toMatchObject({ needsTopUp: true, topUpAmount: PAIR_QUOTE });
   });
 
+  it("MONEY: a request on each build of a pair at the same moment leaves both Waiting on customer, never one", async () => {
+    expect((await holdPair()).status).toBe(200);
+    await assignPillow();
+    await assignBolster();
+    let raced = false;
+    f.db.faults.push({
+      table: "mp_config_responses",
+      op: "update",
+      error: { code: "XX000", message: "unused" },
+      when: (patch) => {
+        const p = patch as Row | null;
+        if (raced || p?.status !== "assigned" || p.final_amount !== BOLSTER_QUOTE) return false;
+        raced = true;
+        Object.assign(R(COMP), { status: "assigned", assigned_at: T0.toISOString(), final_amount: BOLSTER_QUOTE });
+        return false;
+      },
+    });
+
+    const asked = await requestPayment(ANCHOR);
+    expect(raced).toBe(true);
+    expect(asked.status).toBe(409);
+    expect(String(asked.body.error)).toMatch(/from elsewhere at the same moment/);
+    expect([R(ANCHOR).status, R(COMP).status]).toEqual(["assigned", "assigned"]);
+    expect([R(ANCHOR).final_amount, R(COMP).final_amount]).toEqual([PILLOW_QUOTE, BOLSTER_QUOTE]);
+    expect([bucketOf(ANCHOR), bucketOf(COMP)]).toEqual(["waiting", "waiting"]);
+    expect(ready()).toHaveLength(0);
+    f.db.faults.length = 0;
+  });
+
+  it("MONEY: if putting the first build back fails too, it says so, and Request payment on the other build finishes the pair", async () => {
+    expect((await holdPair()).status).toBe(200);
+    await assignPillow();
+    await assignBolster();
+    f.db.faults.push(
+      {
+        table: "mp_config_responses",
+        op: "update",
+        error: { code: "XX000", message: "connection reset" },
+        when: (patch) => (patch as Row).status === "assigned" && (patch as Row).final_amount === BOLSTER_QUOTE,
+      },
+      {
+        table: "mp_config_responses",
+        op: "update",
+        error: { code: "XX000", message: "connection reset" },
+        when: (patch) => (patch as Row).status === "held",
+      },
+    );
+
+    const asked = await requestPayment(ANCHOR);
+    expect(asked.status).toBe(500);
+    expect(String(asked.body.error)).toMatch(/could not be put back.*Request payment on the build still in Dropped/);
+    expect([R(ANCHOR).status, R(COMP).status]).toEqual(["assigned", "held"]);
+    expect(ready()).toHaveLength(0);
+
+    const finish = await requestPayment(COMP);
+    expect(finish.status, JSON.stringify(finish.body)).toBe(200);
+    expect([R(ANCHOR).status, R(COMP).status]).toEqual(["assigned", "assigned"]);
+    expect([R(ANCHOR).final_amount, R(COMP).final_amount]).toEqual([PILLOW_QUOTE, BOLSTER_QUOTE]);
+    expect(ready()).toHaveLength(1);
+    expect(plain(ready()[0].text)).toContain(`/results/${ANCHOR}?token=${TOKEN}`);
+    expect(plain(ready()[0].text)).toContain("Total for both: SGD 500.50");
+  });
+
   it("MONEY: when the second build cannot move, the first goes back to Dropped with its saved price, and nothing is emailed", async () => {
     expect((await holdPair()).status).toBe(200);
     await assignPillow();
