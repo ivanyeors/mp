@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { lifecycleStageOf, lifecycleSummary, type LifecycleCountRow } from "@/lib/crm/lifecycle-summary";
-import { lifecycleBarParts, lifecycleRowSummary } from "@/app/[lang]/settings/customers/lifecycle-card";
+import { lifecycleBarParts, lifecycleRowSummary } from "@/app/[lang]/settings/analytics/LifecycleChart";
 
 const row = (stage: string, detail: string | null, undated: boolean, customers: number | string): LifecycleCountRow => ({
   stage,

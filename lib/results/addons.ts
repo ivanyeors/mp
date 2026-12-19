@@ -10,6 +10,10 @@ export type BolsterLength = (typeof BOLSTER_LENGTHS)[number];
 const PILLOW_SIZE_SET = new Set<string>(PILLOW_SIZES);
 const BOLSTER_LENGTH_SET = new Set<string>(BOLSTER_LENGTHS);
 
+export function isBolsterLength(v: unknown): v is BolsterLength {
+  return typeof v === "string" && BOLSTER_LENGTH_SET.has(v);
+}
+
 export type AddonProductType = "pillow" | "bolster";
 
 export type AddonItemRow = {

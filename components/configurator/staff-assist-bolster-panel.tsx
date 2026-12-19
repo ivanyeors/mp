@@ -3,6 +3,15 @@
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { LayoutTemplate, Ruler } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { StaffToolbox, type ToolSpec } from "@/components/configurator/staff-toolbox";
 import { SaveFillingTemplate } from "@/components/configurator/save-filling-template";
 import { XrayPackList } from "@/components/spatial/xray-pack-list";
@@ -15,8 +24,11 @@ import {
   type BolsterPlacementRow,
 } from "@/lib/spatial-fillings/core";
 import type { ColorOverrideRow } from "@/lib/spatial-fillings/color-overrides";
+import { BOLSTER_LENGTHS, isBolsterLength, type BolsterLength } from "@/lib/results/addons";
 
 type TemplateRow = { id: number; name: string };
+
+const lengthLabel = (length: string) => length.charAt(0).toUpperCase() + length.slice(1);
 
 export function StaffAssistBolsterPanel({
   length,
@@ -28,6 +40,7 @@ export function StaffAssistBolsterPanel({
   sessionFillingTemplateId,
   onItemsChange,
   onColorOverridesChange,
+  onApplyLength,
 }: {
   length: string;
   placements: BolsterPlacement[];
@@ -38,7 +51,10 @@ export function StaffAssistBolsterPanel({
   sessionFillingTemplateId: number | null;
   onItemsChange?: (items: FillingItem[]) => void;
   onColorOverridesChange?: (overrides: ColorOverrideRow[]) => void;
+  onApplyLength: (next: BolsterLength) => Promise<void>;
 }) {
+  const [pendingLength, setPendingLength] = useState<BolsterLength | null>(null);
+  const [applying, setApplying] = useState(false);
   const [templates, setTemplates] = useState<TemplateRow[]>([]);
   const [items, setItems] = useState<FillingItem[]>([]);
   const [catalogVersion, setCatalogVersion] = useState(0);
@@ -86,14 +102,29 @@ export function StaffAssistBolsterPanel({
     }
   };
 
+  const confirmLength = async () => {
+    const next = pendingLength;
+    setPendingLength(null);
+    if (!next) return;
+    setApplying(true);
+    try {
+      await onApplyLength(next);
+    } finally {
+      setApplying(false);
+    }
+  };
+
   const tools: ToolSpec[] = [
     {
       id: "length",
       label: "Length",
       icon: Ruler,
-      readOnly: true,
       value: length,
-      options: [{ value: length, label: length.charAt(0).toUpperCase() + length.slice(1) }],
+      options: BOLSTER_LENGTHS.map((l) => ({ value: l, label: lengthLabel(l) })),
+      onSelect: (next) => {
+        if (next !== length && isBolsterLength(next)) setPendingLength(next);
+      },
+      disabled: applying,
     },
     {
       id: "template",
@@ -148,6 +179,26 @@ export function StaffAssistBolsterPanel({
           <XrayPackList placements={placements} onPlacementsChange={onPlacementsChange} items={items} />
         </div>
       )}
+      <Dialog open={pendingLength !== null} onOpenChange={(open) => !open && setPendingLength(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Change length?</DialogTitle>
+            <DialogDescription>
+              {pendingLength
+                ? `Switching to ${lengthLabel(pendingLength)} clears the current fillings and loads that length's Filling Template as the starting mix. The price, case and add-ons change to ${lengthLabel(pendingLength)}'s.`
+                : ""}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setPendingLength(null)}>
+              Cancel
+            </Button>
+            <Button onClick={() => void confirmLength()} disabled={applying}>
+              Change & clear fillings
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </StaffToolbox>
   );
 }

@@ -124,4 +124,15 @@ assert.doesNotMatch(bolster, /setConfigSessionId\(null\)/);
 
 assert.match(holdRoute, /cancelUrl:\s*`\$\{origin\}\$\{withLocale\(cancelPath, returnLocale\)\}\?hold_cancelled=1`/);
 
+assert.equal(
+  parseHoldCancelDraft({ ...draft, surface: "mbolster", bolsterLength: "short" })?.bolsterLength,
+  "short",
+  "the Mbolster length Staff picked comes back after a cancelled hold",
+);
+assert.equal(
+  parseHoldCancelDraft({ ...draft, surface: "mbolster", bolsterLength: "XL" })?.bolsterLength,
+  undefined,
+  "an unknown length is dropped",
+);
+
 console.log("hold-cancel-restore.check.ts: ok");
