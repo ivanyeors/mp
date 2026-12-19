@@ -937,10 +937,10 @@ export default function ResultDetailPage({
       if (emailStatus === "sent") {
         toast.success(
           payload?.emailTemplate === "updated"
-            ? "Repriced. The customer has the updated build and new total."
+            ? `Repriced. The customer has the updated build and new total.${newPrice}`
             : payload?.movedFromDropped
               ? `Payment email sent. It's now Waiting on customer.${newPrice}`
-              : "Payment email sent",
+              : `Payment email sent.${newPrice}`,
         );
       } else if (emailStatus === "failed") {
         toast.error(`Couldn't send the payment email. The link below still works.${newPrice}`);

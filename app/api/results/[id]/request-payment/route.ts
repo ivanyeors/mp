@@ -50,6 +50,7 @@ async function waitingPartner(
     .neq("id", row.id);
   if (error) return { ok: false as const, status: 500, error: error.message };
   const partner = pickPartner(others ?? [], row.id);
+  const pairHold = partner ? pairAuthorized([row, partner].filter((m) => m.payment_intent_id)) : null;
   if (partner?.status === "held" && awaitsPaymentRequest(partner)) {
     const name = buildName(partner);
     return {
@@ -58,12 +59,11 @@ async function waitingPartner(
       error: `The ${name} is still in Dropped. Press Request payment on the ${name} to send both builds together.`,
     };
   }
-  if (partner?.status !== "assigned" || partner.final_amount == null) return alone;
-  return {
-    ok: true as const,
-    paired: { label: pairLine(partner), total: Number(partner.final_amount) },
-    pairHold: pairAuthorized([row, partner].filter((m) => m.payment_intent_id)),
-  };
+  const paired =
+    partner?.status === "assigned" && partner.final_amount != null
+      ? { label: pairLine(partner), total: Number(partner.final_amount) }
+      : null;
+  return { ok: true as const, paired, pairHold };
 }
 
 function shortagesOf(row: { source: string | null; shipping_address: unknown }, build: AssignedBuildOk) {
@@ -262,6 +262,10 @@ export async function POST(
           { status: 409 },
         );
       }
+      if (storedFinal != null) {
+        const withMate = (own: number) => Math.round((own + (paired?.total ?? 0)) * 100) / 100;
+        priceChanged = { saved: withMate(storedFinal), sent: withMate(build.pricing.total) };
+      }
     }
   }
 
@@ -298,7 +302,7 @@ export async function POST(
       tax: build.pricing.tax,
       total: build.pricing.total,
       currency: row.currency ?? "SGD",
-      authorized: paired ? pairHold : row.authorized_amount != null && row.payment_intent_id ? Number(row.authorized_amount) : null,
+      authorized: pairHold ?? (row.authorized_amount != null && row.payment_intent_id ? Number(row.authorized_amount) : null),
     },
   };
 
@@ -307,7 +311,10 @@ export async function POST(
   const rendered =
     updatedEmail
       ? renderResultUpdatedEmail({ ...spec, previousTotal: storedFinal }, await loadEmailCopy(RESULT_EMAIL_COPY.updated))
-      : renderResultAssignedEmail({ ...spec, needsFinish, paired }, await loadEmailCopy(RESULT_EMAIL_COPY.assigned));
+      : renderResultAssignedEmail(
+          { ...spec, needsFinish, paired, previousTotal: fromDropped ? null : (priceChanged?.saved ?? null) },
+          await loadEmailCopy(RESULT_EMAIL_COPY.assigned),
+        );
 
   let emailStatus: "sent" | "failed" | "skipped" = "skipped";
   if (row.customer_email) {

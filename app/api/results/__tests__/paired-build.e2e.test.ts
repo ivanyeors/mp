@@ -1722,11 +1722,37 @@ describe("A Dropped Result: Save assignment keeps it in Dropped, Request payment
     expect(asked.status, JSON.stringify(asked.body)).toBe(200);
     const pillowWithGst = Math.round((PILLOW_QUOTE + 20 * 1.09) * 100) / 100;
     expect(asked.body).toMatchObject({ repriced: "updated", emailTemplate: "assigned", finalAmount: pillowWithGst });
+    const pairNow = Math.round((pillowWithGst + BOLSTER_QUOTE) * 100) / 100;
+    expect(asked.body.priceChanged).toEqual({ saved: PAIR_QUOTE, sent: pairNow });
     expect(R(ANCHOR).final_amount).toBe(pillowWithGst);
     const email = plain(ready().at(-1)!.text);
-    expect(email).toContain(`Total for both: SGD ${(pillowWithGst + BOLSTER_QUOTE).toFixed(2)}`);
+    expect(email).toContain(`Total for both: SGD ${pairNow.toFixed(2)} Previously quoted: SGD ${PAIR_QUOTE.toFixed(2)}`);
     expect(email).toContain(`Authorized hold: SGD ${PAIR_QUOTE.toFixed(2)}`);
     expect(email).not.toMatch(/Balance to pay/);
+  });
+
+  it("MONEY: after Remove Mbolster, Request payment quotes the hold Accept captures from, before and after a reprice", async () => {
+    await pairAssigned();
+    expect((await decline(COMP)).status).toBe(200);
+    const resent = await requestPayment(ANCHOR);
+    expect(resent.status, JSON.stringify(resent.body)).toBe(200);
+    expect(resent.body.priceChanged).toBeNull();
+    expect(plain(ready().at(-1)!.text)).toContain(`Authorized hold: SGD ${PAIR_QUOTE.toFixed(2)}`);
+
+    h.pillowBase = 320;
+    const asked = await requestPayment(ANCHOR);
+    expect(asked.status, JSON.stringify(asked.body)).toBe(200);
+    const pillowWithGst = Math.round((PILLOW_QUOTE + 20 * 1.09) * 100) / 100;
+    expect(asked.body).toMatchObject({ repriced: "updated", emailTemplate: "updated", priceChanged: { saved: PILLOW_QUOTE, sent: pillowWithGst } });
+    const email = plain(h.emails.at(-1)!.text);
+    expect(email).toContain(`SGD ${pillowWithGst.toFixed(2)}`);
+    expect(email).toContain(`authorized for SGD ${PAIR_QUOTE.toFixed(2)}`);
+    expect(email).not.toMatch(/Balance to pay/);
+
+    const acc = await accept();
+    expect(acc.status, JSON.stringify(acc.body)).toBe(200);
+    expect(acc.body.needsTopUp ?? false).toBe(false);
+    expect(f.stripe.calls.capture).toEqual([{ id: String(R(ANCHOR).payment_intent_id), amount: Math.round(pillowWithGst * 100) }]);
   });
 
   it("MONEY: when the second build cannot move, the first goes back to Dropped with its saved price, and nothing is emailed", async () => {
@@ -1757,5 +1783,6 @@ describe("A Dropped Result: Save assignment keeps it in Dropped, Request payment
     expect(retry.body.priceChanged).toEqual({ saved: PILLOW_QUOTE + BOLSTER_QUOTE, sent: Math.round((pillowWithGst + BOLSTER_QUOTE) * 100) / 100 });
     expect([R(ANCHOR).status, R(COMP).status]).toEqual(["assigned", "assigned"]);
     expect(ready()).toHaveLength(1);
+    expect(plain(ready()[0].text)).not.toMatch(/Previously quoted/);
   });
 });

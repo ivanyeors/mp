@@ -105,7 +105,7 @@ describe("request-payment", () => {
     expect(src).toMatch(/const updatedEmail = repriced === "updated" && !needsFinish && !paired;/);
     expect(src).toMatch(/updatedEmail\s*\?\s*renderResultUpdatedEmail/);
     expect(src).toMatch(
-      /:\s*renderResultAssignedEmail\(\{ \.\.\.spec, needsFinish, paired \}, await loadEmailCopy\(RESULT_EMAIL_COPY\.assigned\)\)/,
+      /:\s*renderResultAssignedEmail\(\s*\{ \.\.\.spec, needsFinish, paired, previousTotal: fromDropped \? null : \(priceChanged\?\.saved \?\? null\) \},\s*await loadEmailCopy\(RESULT_EMAIL_COPY\.assigned\),?\s*\)/,
     );
   });
 
