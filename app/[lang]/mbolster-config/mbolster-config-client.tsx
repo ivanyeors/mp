@@ -28,10 +28,8 @@ import { Input } from "@/components/ui/input";
 import { Progress } from "@/components/ui/progress";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Badge } from "@/components/ui/badge";
-import { Particles } from "@/components/ui/particles";
 import { LOGO_SRC } from "@/lib/brand-logo";
 import { RetroGrid } from "@/components/ui/shadcn-io/retro-grid";
-import { DotPattern } from "@/components/ui/shadcn-io/dot-pattern";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useReloadOnBackCache } from "@/hooks/use-reload-on-back-cache";
 import {
@@ -118,6 +116,7 @@ import {
   addonQuantityOf,
   addonsTotal,
   keepOfferedAddons,
+  type BolsterLength,
 } from "@/lib/results/addons";
 import {
   holdCtaLabel,
@@ -206,7 +205,11 @@ import {
   type PairedChoice,
   type PairedHandoff,
 } from "@/lib/configurator/paired-mbolster";
-import { sessionTemplateId, type LoadedTemplate } from "@/lib/configurator/staff-assist";
+import {
+  carrySelectionsToLength,
+  sessionTemplateId,
+  type LoadedTemplate,
+} from "@/lib/configurator/staff-assist";
 import {
   bolsterAssistDraft,
   restoreBolsterAssist,
@@ -218,8 +221,6 @@ import type { ServiceFees } from "@/lib/pricing/service-prices";
 
 type Step = "welcome" | "height" | "sleep-position" | "recommendation" | "preview";
 type SleepPosition = "side" | "stomach" | "other";
-type BolsterLength = "short" | "medium" | "long";
-
 type ShopRecommendationData = Omit<
   RecommendationResponseData,
   "templates" | "available_fillings"
@@ -231,6 +232,8 @@ type ShopRecommendationData = Omit<
     size?: string | null;
   })[];
   color_overrides?: ColorOverrideRow[];
+  recommended_bolster_variant?: BolsterLength;
+  default_template_id?: number | null;
 };
 
 type State = {
@@ -288,6 +291,40 @@ function normalizeStep(step: unknown): Step | null {
   }
   return null;
 }
+
+function fetchBolsterAddons(length: string): Promise<AddonOption[]> {
+  const qs = new URLSearchParams({ productType: "bolster" });
+  if (length) qs.set("length", length);
+  return fetch(`/api/results/addons?${qs.toString()}`)
+    .then((r) => {
+      if (!r.ok) throw new Error(`Couldn't load the add-ons (${r.status})`);
+      return r.json();
+    })
+    .then((d: { addons?: AddonOption[] }) => d.addons ?? []);
+}
+
+async function requestBolsterRecommendation(
+  heightCm: number,
+  sleepPosition: string,
+  length: BolsterLength | null,
+): Promise<ShopRecommendationData> {
+  const res = await fetch("/api/shop/customize", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      purpose: "ballpark",
+      bolster_preferences: { height_cm: heightCm, sleep_position: sleepPosition },
+      ...(length ? { length } : {}),
+    }),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(getApiErrorMessage(err.error, `Failed to get recommendation (${res.status})`));
+  }
+  return res.json();
+}
+
+const lengthLabel = (length: string) => length.charAt(0).toUpperCase() + length.slice(1);
 
 function pairedHandoffOnPage(): PairedHandoff | null {
   if (typeof window === "undefined") return null;
@@ -380,6 +417,8 @@ export function MbolsterConfigClient({
   const [shopRecommendation, setShopRecommendation] =
     React.useState<ShopRecommendationData | null>(null);
   const [shopLoading, setShopLoading] = React.useState(false);
+  const latestRecommendationRequest = React.useRef(0);
+  const [lengthChoice, setLengthChoice] = React.useState<BolsterLength | null>(null);
   const [selectedCase, setSelectedCase] = React.useState<number | null>(null);
   const [selectedAddons, setSelectedAddons] = React.useState<Set<number>>(new Set());
   const [addonQuantities, setAddonQuantities] = React.useState<Record<number, number>>({});
@@ -505,6 +544,9 @@ export function MbolsterConfigClient({
   const shopCurrency = shopRecommendation?.variant?.currency ?? "SGD";
   const shopBasePrice = shopRecommendation?.variant?.price ?? 0;
   const suggestedLength = (shopRecommendation?.bolster_variant ?? null) as BolsterLength | null;
+  const recommendedLength = shopRecommendation?.recommended_bolster_variant ?? null;
+  const lengthOverridden = recommendedLength != null && suggestedLength !== recommendedLength;
+  const basePriceKnown = shopRecommendation?.variant?.price != null;
 
   const [assistPlacements, setAssistPlacements] = React.useState<BolsterPlacement[]>([]);
   const [assistLoadedTemplate, setAssistLoadedTemplate] = React.useState<LoadedTemplate | null>(null);
@@ -553,6 +595,13 @@ export function MbolsterConfigClient({
   const recommendedTemplate = shopRecommendation?.templates?.find(
     (t) => String(t.id) === String(previewRecord?.templateId),
   );
+  const startingTemplate =
+    recommendedTemplate ??
+    (lengthOverridden
+      ? shopRecommendation?.templates?.find(
+          (t) => Number(t.id) === shopRecommendation.default_template_id,
+        )
+      : undefined);
   const guestPlacements = rowsToBolsterPlacements(recommendedTemplate?.placements ?? []);
   const seededLengthRef = React.useRef<string | null>(null);
   const restoreAssistRef = React.useRef<BolsterAssistDraft | null>(null);
@@ -568,12 +617,12 @@ export function MbolsterConfigClient({
       setAssistPlacements(restored.placements);
       return;
     }
-    if (!recommendedTemplate) return;
     seededLengthRef.current = suggestedLength;
-    const placements = rowsToBolsterPlacements(recommendedTemplate.placements ?? []);
-    setAssistLoadedTemplate({ id: Number(recommendedTemplate.id), placements });
+    if (!startingTemplate) return;
+    const placements = rowsToBolsterPlacements(startingTemplate.placements ?? []);
+    setAssistLoadedTemplate({ id: Number(startingTemplate.id), placements });
     setAssistPlacements(placements);
-  }, [staffAssist, suggestedLength, recommendedTemplate, assistLoadedTemplate, assistPlacements.length]);
+  }, [staffAssist, suggestedLength, startingTemplate, assistLoadedTemplate, assistPlacements.length]);
   const guestItemSubtypes = new Map(
     (shopRecommendation?.available_fillings ?? []).map((f) => [f.item_id, fillingDescriptor(f) || null]),
   );
@@ -621,6 +670,7 @@ export function MbolsterConfigClient({
       setConfigSessionId(handoff.companionId);
       setState({ step: "height", heightUnit, heightCm, sleepPosition: handoff.sleepPosition });
       setHeightDraft(displayHeight(heightUnit, heightCm));
+      setLengthChoice(handoff.bolster?.length ?? null);
       if (handoff.bolster?.caseId != null) setSelectedCase(handoff.bolster.caseId);
       if (handoff.bolster?.addonIds) setSelectedAddons(new Set(handoff.bolster.addonIds));
       if (handoff.bolster?.addonQuantities) setAddonQuantities(handoff.bolster.addonQuantities);
@@ -680,6 +730,7 @@ export function MbolsterConfigClient({
         if (draft.heightCm) {
           setHeightDraft(displayHeight(draft.heightUnit ?? "in", draft.heightCm));
         }
+        setLengthChoice(draft.bolsterLength ?? null);
         const sel = draft.selections;
         setSelectedCase(sel.selectedCase);
         setSelectedAddons(new Set(sel.selectedAddons));
@@ -732,6 +783,7 @@ export function MbolsterConfigClient({
     return {
       heightUnit: state.heightUnit,
       heightCm: state.heightCm,
+      ...(lengthChoice ? { length: lengthChoice } : {}),
       caseId: selectedCase,
       addonIds: [...selectedAddons],
       addonQuantities,
@@ -745,6 +797,7 @@ export function MbolsterConfigClient({
     paired,
     state.heightUnit,
     state.heightCm,
+    lengthChoice,
     selectedCase,
     selectedAddons,
     addonQuantities,
@@ -768,6 +821,7 @@ export function MbolsterConfigClient({
         heightUnit: state.heightUnit,
         heightCm: state.heightCm,
         sleepPosition: state.sleepPosition,
+        ...(lengthChoice ? { bolsterLength: lengthChoice } : {}),
         selections: {
           selectedCover: null,
           selectedCase,
@@ -788,6 +842,7 @@ export function MbolsterConfigClient({
     state.heightUnit,
     state.heightCm,
     state.sleepPosition,
+    lengthChoice,
     selectedCase,
     selectedAddons,
     addonQuantities,
@@ -942,9 +997,11 @@ export function MbolsterConfigClient({
       const heightCm = normalizeHeightDraft(state.heightUnit, heightDraft, heightEngineLimit)!;
       setState((s) => ({ ...s, heightCm }));
       setHeightDraft(displayHeight(state.heightUnit, heightCm));
+      setLengthChoice(null);
       if (paired) {
         await fetchBolsterRecommendation({
           heightCm: Number(heightCm),
+          length: null,
           preserveSelections: true,
           nextStep: "preview",
         });
@@ -982,7 +1039,10 @@ export function MbolsterConfigClient({
       sleepPosition: null,
     });
     setHeightDraft("");
+    latestRecommendationRequest.current++;
+    setShopLoading(false);
     setShopRecommendation(null);
+    setLengthChoice(null);
     setSelectedCase(null);
     setSelectedAddons(new Set());
     setAddonQuantities({});
@@ -1035,32 +1095,18 @@ export function MbolsterConfigClient({
     preserveSelections?: boolean;
     stayOnStep?: boolean;
     heightCm?: number;
+    length?: BolsterLength | null;
     nextStep?: Step;
-  }) => {
+  }): Promise<ShopRecommendationData | null> => {
     const height = opts?.heightCm ?? heightNum;
-    if (!height) return;
+    if (!height) return null;
+    const length = opts?.length !== undefined ? opts.length : lengthChoice;
+    const request = ++latestRecommendationRequest.current;
+    const superseded = () => request !== latestRecommendationRequest.current;
     setShopLoading(true);
     try {
-      const res = await fetch("/api/shop/customize", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          purpose: "ballpark",
-          bolster_preferences: {
-            height_cm: height,
-            sleep_position: state.sleepPosition ?? "other",
-          },
-        }),
-      });
-
-      if (!res.ok) {
-        const err = await res.json().catch(() => ({}));
-        throw new Error(
-          getApiErrorMessage(err.error, `Failed to get recommendation (${res.status})`),
-        );
-      }
-
-      const data: ShopRecommendationData = await res.json();
+      const data = await requestBolsterRecommendation(height, state.sleepPosition ?? "other", length);
+      if (superseded()) return null;
       setShopRecommendation(data);
 
       if (!opts?.preserveSelections) {
@@ -1076,12 +1122,57 @@ export function MbolsterConfigClient({
       if (!opts?.stayOnStep) {
         setState((s) => ({ ...s, step: opts?.nextStep ?? "recommendation" }));
       }
+      return data;
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to get recommendation");
+      if (!superseded()) toast.error(err instanceof Error ? err.message : "Failed to get recommendation");
+      return null;
     } finally {
-      setShopLoading(false);
+      if (!superseded()) setShopLoading(false);
     }
-  }, [heightNum, state.sleepPosition]);
+  }, [heightNum, state.sleepPosition, lengthChoice]);
+
+  const applyLength = async (next: BolsterLength) => {
+    if (!heightNum) return;
+    const picked = { caseId: selectedCase, addonIds: [...selectedAddons], addonQuantities };
+    const fromCases = shopRecommendation?.components.cases ?? [];
+    const fromAddons = addons;
+    const request = ++latestRecommendationRequest.current;
+    const superseded = () => request !== latestRecommendationRequest.current;
+    setShopLoading(true);
+    try {
+      const [data, toAddons] = await Promise.all([
+        requestBolsterRecommendation(heightNum, state.sleepPosition ?? "other", next),
+        partnerAssisted ? Promise.resolve([]) : fetchBolsterAddons(next),
+      ]);
+      if (superseded()) return;
+      const carried = carrySelectionsToLength({
+        ...picked,
+        fromCases,
+        toCases: data.components.cases,
+        fromAddons,
+        toAddons,
+      });
+      setShopRecommendation(data);
+      setLengthChoice(next === data.recommended_bolster_variant ? null : next);
+      setSelectedCase(carried.caseId ?? soleCaseId(data.components.cases));
+      setSelectedAddons(new Set(carried.addonIds));
+      setAddonQuantities(carried.addonQuantities);
+      setAddons(toAddons);
+      if (carried.clearedNames.length > 0) {
+        toast.message(`Not offered for ${lengthLabel(next)}`, {
+          description: `Cleared: ${carried.clearedNames.join(", ")}`,
+        });
+      }
+    } catch (err) {
+      if (!superseded()) {
+        toast.error(`Couldn't change to ${lengthLabel(next)}`, {
+          description: err instanceof Error ? err.message : undefined,
+        });
+      }
+    } finally {
+      if (!superseded()) setShopLoading(false);
+    }
+  };
 
   React.useEffect(() => {
     if (!restoringHoldCancel || state.step !== "preview") return;
@@ -1120,18 +1211,16 @@ export function MbolsterConfigClient({
     };
     if (!partnerAssisted) {
       const length = shopRecommendation?.bolster_variant ?? "";
-      const qs = new URLSearchParams({ productType: "bolster" });
-      if (length) qs.set("length", length);
-      fetch(`/api/results/addons?${qs.toString()}`)
-        .then((r) => r.json())
-        .then((d: { addons?: typeof addons }) => {
+      fetchBolsterAddons(length)
+        .then((list) => {
           if (cancelled) return;
-          const list = d.addons ?? [];
           setAddons(list);
           setSelectedAddons((prev) => keepOfferedAddons(prev, list, length));
         })
         .catch(() => {
-          if (!cancelled) setAddons([]);
+          if (cancelled) return;
+          setAddons([]);
+          setSelectedAddons(new Set());
         });
     }
 
@@ -1248,7 +1337,8 @@ export function MbolsterConfigClient({
             ...(caseName ? [`Case: ${caseName}`] : []),
             ...(addonNames.length ? [`Add-ons, subject to advisor review: ${addonNames.join(", ")}`] : []),
           ],
-          ballpark: serviceLines ? shopBasePrice + addonTotal + sumServiceLines(serviceLines) : null,
+          ballpark:
+            serviceLines && basePriceKnown ? shopBasePrice + addonTotal + sumServiceLines(serviceLines) : null,
           currency: shopCurrency,
         },
       };
@@ -1475,7 +1565,7 @@ export function MbolsterConfigClient({
         : holdCtaLabel(preOrder);
     const waitingCopy = preOrder ? preOrderWaitingCopy(locale) : null;
     const goodsSubtotal = shopBasePrice + addonTotal;
-    const bolsterBallpark = serviceLines ? goodsSubtotal + sumServiceLines(serviceLines) : null;
+    const bolsterBallpark = serviceLines && basePriceKnown ? goodsSubtotal + sumServiceLines(serviceLines) : null;
     const codeContext: CheckoutCodeContext | null =
       paired || !shopRecommendation || !suggestedLength
         ? null
@@ -1593,27 +1683,6 @@ export function MbolsterConfigClient({
               paired ? "lg:top-[100px] lg:h-[calc(100vh-100px)]" : "lg:top-[56px] lg:h-[calc(100vh-56px)]",
             )}
           >
-            {!isMobile && (
-              <>
-                <Particles
-                  className="absolute inset-0 z-[1]"
-                  quantity={100}
-                  ease={80}
-                  staticity={50}
-                  color="#ffffff"
-                  size={0.8}
-                />
-                <DotPattern
-                  dotSize={3}
-                  gap={32}
-                  baseColor="#3992C3"
-                  activeColor="#3992C3"
-                  proximity={80}
-                  shockRadius={250}
-                  className="absolute inset-0 z-[2] opacity-60"
-                />
-              </>
-            )}
             <div className="relative z-10 flex flex-col p-4 max-md:px-3 lg:absolute lg:inset-0 lg:overflow-y-auto lg:overscroll-contain">
             <div className="my-auto flex w-full flex-col items-center gap-4 md:gap-6">
               <div
@@ -1692,7 +1761,7 @@ export function MbolsterConfigClient({
               {(() => {
                 const mixLines = guestXray
                   ? []
-                  : (recommendedTemplate?.lines ?? []).map((l) => {
+                  : (startingTemplate?.lines ?? []).map((l) => {
                       const filling = shopRecommendation?.available_fillings?.find(
                         (f) => f.item_id === l.item_id,
                       );
@@ -1729,7 +1798,7 @@ export function MbolsterConfigClient({
                     <RecommendationReveal
                       reveal={revealNow}
                       sizeLabel={suggestedLength ? String(suggestedLength) : ""}
-                      templateName={partnerAssisted ? null : recommendedTemplate?.name ?? null}
+                      templateName={partnerAssisted ? null : startingTemplate?.name ?? null}
                       mixLines={partnerAssisted ? [] : mixLines}
                     />
                   </>
@@ -1747,6 +1816,7 @@ export function MbolsterConfigClient({
                   sessionFillingTemplateId={sessionFillingTemplateId}
                   onItemsChange={setAssistItems}
                   onColorOverridesChange={setAssistColorOverrides}
+                  onApplyLength={applyLength}
                 />
               ) : null}
             </div>
@@ -1775,9 +1845,11 @@ export function MbolsterConfigClient({
                   <BuyFlowChoice
                     title={<span className="capitalize">{suggestedLength}</span>}
                     detail={
-                      heightShown
-                        ? `Recommended for ${heightShown} ${state.heightUnit}`
-                        : "Recommended for your height"
+                      lengthOverridden && recommendedLength
+                        ? `${lengthLabel(recommendedLength)} is recommended for ${heightShown ? `${heightShown} ${state.heightUnit}` : "your height"}`
+                        : heightShown
+                          ? `Recommended for ${heightShown} ${state.heightUnit}`
+                          : "Recommended for your height"
                     }
                     trailing={shopBasePrice > 0 ? money(shopBasePrice) : null}
                   />
@@ -2459,10 +2531,14 @@ export function MbolsterConfigClient({
           <Card className={cn("bg-card/80 backdrop-blur-sm gap-4", configuratorCardPadClassName)}>
             <div className="space-y-6 text-center">
               <Badge variant="secondary" className="text-xs">
-                Recommended length
+                {lengthOverridden ? "Chosen length" : "Recommended length"}
               </Badge>
               <h2 className="text-3xl font-bold tracking-tight capitalize">{suggestedLength}</h2>
-              <p className="text-sm text-muted-foreground">Mbolster</p>
+              <p className="text-sm text-muted-foreground">
+                {lengthOverridden && recommendedLength
+                  ? `Mbolster · ${lengthLabel(recommendedLength)} is recommended for your height`
+                  : "Mbolster"}
+              </p>
               {shopBasePrice > 0 && (
                 <p className="text-lg font-semibold text-primary">
                   {shopCurrency} {shopBasePrice.toFixed(2)}
