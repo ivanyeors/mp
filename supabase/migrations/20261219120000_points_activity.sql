@@ -47,15 +47,21 @@
 --      grant_review_checked(review)                               review_checked
 --      grant_google_review_linked(customer)                       google_review_linked
 --
--- 8. care_starts: the day each person's washes start (the account holder,
---    sleeper_id null, or a Sleeper), set once and never changed after, so a
---    later delivery, fitting, Staff link save, re-adjustment or fitting edit
---    never moves the wash dates (owner, 2026-12-19). Filled here once for
---    everyone with a Pillow on record: the import date on an account with
---    Shopify-era orders, else that person's earliest Fitting record, else
---    the Staff link's date. Anyone else is added by lib/care/server.ts the
---    first time it works the start out (insert, on conflict do nothing).
---    The server may read and insert, never update or delete.
+-- 8. care_starts: the day washes start, set once and never changed after,
+--    so a later delivery, fitting, Staff link save, re-adjustment or fitting
+--    edit never moves the wash dates (owner, 2026-12-19). One row per person
+--    on record (the account holder, sleeper_id null, or a Sleeper; no
+--    pillow): their Pillow on record's start. One row per person and
+--    delivered pillow (order_item_id, unit) while it is that person's: the
+--    delivery, or that person's start on record when earlier and it is the
+--    person's first pillow delivered here. Filled here once with the person
+--    rows for everyone with a Pillow on record: the import date on an
+--    account with Shopify-era orders (the one-time setup), else that
+--    person's earliest Fitting record, else the Staff link's date. Every
+--    other row is added by lib/care/server.ts the first time it works it
+--    out (insert, on conflict do nothing); after this, only the account
+--    holder of an imported account starts on the import date. The server
+--    may read and insert, never update or delete.
 --
 -- None moves the Milestone bonus: points_milestone_progress counts only earn
 -- and clawback (ADR 0069 h). None is taken back.
@@ -685,13 +691,17 @@ grant execute on function public.grant_google_review_linked(uuid) to service_rol
 -- 8. When each person's washes start
 -- ---------------------------------------------------------------------
 create table if not exists public.care_starts (
-  id          uuid primary key default gen_random_uuid(),
-  customer_id uuid not null references public.customers(id) on delete cascade,
-  sleeper_id  uuid null,
-  starts_on   date not null,
-  source      text not null check (source in ('delivered', 'imported', 'fitted', 'linked')),
-  created_at  timestamptz not null default now(),
-  constraint care_starts_person unique nulls not distinct (customer_id, sleeper_id),
+  id            uuid primary key default gen_random_uuid(),
+  customer_id   uuid not null references public.customers(id) on delete cascade,
+  sleeper_id    uuid null,
+  order_item_id uuid null references public.order_items(id) on delete cascade,
+  unit          integer null check (unit >= 1),
+  starts_on     date not null,
+  source        text not null check (source in ('delivered', 'imported', 'fitted', 'linked')),
+  created_at    timestamptz not null default now(),
+  constraint care_starts_key unique nulls not distinct (customer_id, sleeper_id, order_item_id, unit),
+  constraint care_starts_pillow check ((order_item_id is null) = (unit is null)),
+  constraint care_starts_person_on_record check (order_item_id is not null or source <> 'delivered'),
   constraint care_starts_sleeper_fkey foreign key (sleeper_id, customer_id)
     references public.customer_sleepers (id, customer_id) on delete cascade
 );
@@ -701,7 +711,7 @@ revoke all on public.care_starts from anon, authenticated, service_role;
 grant select, insert on public.care_starts to service_role;
 
 comment on table public.care_starts is
-  'The Singapore day a person''s washes start (sleeper_id null: the account holder), set once and never changed (owner, 2026-12-19). Written by this migration for everyone with a Pillow on record, then by lib/care/server.ts the first time it works a start out. Server-only.';
+  'The Singapore day washes start, set once and never changed (owner, 2026-12-19). No pillow (order_item_id null): a person''s Pillow on record (sleeper_id null: the account holder). With a pillow: that delivered pillow while it is that person''s. Person rows written by this migration for everyone with a Pillow on record, then every row by lib/care/server.ts the first time it works one out. Server-only.';
 
 insert into public.care_starts (customer_id, sleeper_id, starts_on, source)
 select p.customer_id, p.sleeper_id, s.starts_on, s.source
@@ -732,4 +742,4 @@ select p.customer_id, p.sleeper_id, s.starts_on, s.source
      limit 1
   ) s
  where s.starts_on <= (now() at time zone 'Asia/Singapore')::date
-on conflict (customer_id, sleeper_id) do nothing;
+on conflict (customer_id, sleeper_id, order_item_id, unit) do nothing;

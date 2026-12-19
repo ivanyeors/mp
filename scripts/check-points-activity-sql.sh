@@ -10,9 +10,9 @@
 # partners, Points off and an amount of 0 pay nothing while the tick and the
 # night are still kept, a review pays only when approved, with its Order, of
 # a pillow or bolster that Order holds, the Milestone bonus bar does not move,
-# one function writes each kind, and care_starts is filled once (import date,
-# else earliest fitting, else link), kept on a second run, and only read and
-# added to by the server.
+# one function writes each kind, and care_starts is filled once with person
+# rows only (import date, else earliest fitting, else link), kept on a second
+# run, keyed by person and pillow, and only read and added to by the server.
 #
 #   ./scripts/check-points-activity-sql.sh
 #   TARGET=/path/to/variant.sql ./scripts/check-points-activity-sql.sh

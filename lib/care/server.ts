@@ -45,7 +45,7 @@ type OrderRow = { id: string; delivered_at: string | null };
 type LinkRow = { sleeper_id: string | null; linked_at: string };
 type FittingRow = { id: string; sleeper_id: string | null; fitted_at: string };
 type MigratedRow = { shopify_orders_count: number | string | null; imported_at: string | null };
-type StartRow = { sleeper_id: string | null; starts_on: string; source: string };
+type StartRow = { sleeper_id: string | null; order_item_id: string | null; unit: number | string | null; starts_on: string; source: string };
 type TickRow = { task: string; due_on: string; pillows: number | string };
 type EntryRow = { activity_key: string | null; points: number | string };
 
@@ -73,45 +73,63 @@ export async function loadWashDay(admin: SupabaseClient, customerId: string): Pr
 
 type OnRecord = { start: Exclude<PillowStart, "delivered">; on: SgDay };
 type Start = { start: PillowStart; on: SgDay };
+type PillowRef = { orderItemId: string; unit: number };
+type NewStart = { sleeperId: string | null; pillow: PillowRef | null; start: Start };
+type KeptStarts = { people: Map<string | null, Start>; pillows: Map<string, Start> };
 
-function onRecordStart(person: { link: LinkRow | null; fittings: FittingRow[] }, importedOn: SgDay | null): OnRecord | null {
-  if (importedOn) return { start: "imported", on: importedOn };
+function onRecordStart(
+  person: { sleeperId: string | null; link: LinkRow | null; fittings: FittingRow[] },
+  holderImportedOn: SgDay | null,
+): OnRecord | null {
+  if (person.sleeperId === null && holderImportedOn) return { start: "imported", on: holderImportedOn };
   const fitted = earliest(person.fittings.map((f) => f.fitted_at));
   if (fitted) return { start: "fitted", on: sgDate(fitted) };
   return person.link ? { start: "linked", on: sgDate(person.link.linked_at) } : null;
 }
 
-function storedStarts(rows: readonly StartRow[] | null): Map<string | null, Start> {
-  return new Map(
-    (rows ?? []).map((r) => {
-      const start = PILLOW_STARTS.find((s) => s === r.source) ?? "linked";
-      return [r.sleeper_id ?? null, { start, on: String(r.starts_on).slice(0, 10) }] as const;
-    }),
-  );
+const pillowKey = (sleeperId: string | null, pillow: PillowRef) => `${sleeperId ?? ""}|${pillow.orderItemId}#${pillow.unit}`;
+
+function keptStarts(rows: readonly StartRow[] | null): KeptStarts {
+  const kept: KeptStarts = { people: new Map(), pillows: new Map() };
+  for (const r of rows ?? []) {
+    const start: Start = { start: PILLOW_STARTS.find((s) => s === r.source) ?? "linked", on: String(r.starts_on).slice(0, 10) };
+    const sleeperId = r.sleeper_id ?? null;
+    if (r.order_item_id) kept.pillows.set(pillowKey(sleeperId, { orderItemId: String(r.order_item_id), unit: count(r.unit) }), start);
+    else kept.people.set(sleeperId, start);
+  }
+  return kept;
 }
 
 const unmemoized = () => new AbortController().signal;
 
-async function readStarts(admin: SupabaseClient, customerId: string): Promise<Map<string | null, Start>> {
+async function readStarts(admin: SupabaseClient, customerId: string): Promise<KeptStarts> {
   const { data, error } = await admin
     .from("care_starts")
-    .select("sleeper_id, starts_on, source")
+    .select("sleeper_id, order_item_id, unit, starts_on, source")
     .eq("customer_id", customerId)
     .abortSignal(unmemoized());
   if (error) throw new Error(`Could not read when the washes start: ${error.message}`);
-  return storedStarts(data as StartRow[] | null);
+  return keptStarts(data as StartRow[] | null);
 }
 
-async function keepStarts(admin: SupabaseClient, customerId: string, starts: ReadonlyMap<string | null, Start>): Promise<void> {
-  const rows = [...starts].map(([sleeperId, s]) => ({ customer_id: customerId, sleeper_id: sleeperId, starts_on: s.on, source: s.start }));
-  const { error } = await admin.from("care_starts").upsert(rows, { onConflict: "customer_id,sleeper_id", ignoreDuplicates: true });
+async function keepStarts(admin: SupabaseClient, customerId: string, starts: readonly NewStart[]): Promise<KeptStarts> {
+  const rows = starts.map((s) => ({
+    customer_id: customerId,
+    sleeper_id: s.sleeperId,
+    order_item_id: s.pillow?.orderItemId ?? null,
+    unit: s.pillow?.unit ?? null,
+    starts_on: s.start.on,
+    source: s.start.start,
+  }));
+  const { error } = await admin.from("care_starts").upsert(rows, { onConflict: "customer_id,sleeper_id,order_item_id,unit", ignoreDuplicates: true });
   if (error) throw new Error(`Could not keep when the washes start: ${error.message}`);
+  return readStarts(admin, customerId);
 }
 
 const byArrival = (a: HeldPillow, b: HeldPillow) => (a.arrivedOn === b.arrivedOn ? 0 : a.arrivedOn < b.arrivedOn ? -1 : 1);
 
 export async function loadHeldPillows(admin: SupabaseClient, customerId: string, today: SgDay): Promise<HeldPillow[]> {
-  const [bought, tiers, orders, links, fittings, migrated, sleepers, stored] = await Promise.all([
+  const [bought, tiers, orders, links, fittings, migrated, sleepers, firstRead] = await Promise.all([
     loadBoughtPillows(admin, customerId),
     admin.from("customer_purchase_lines").select("order_item_id, tier").eq("customer_id", customerId).eq("product_type", "pillow"),
     admin.from("orders").select("id, delivered_at").eq("customer_id", customerId),
@@ -166,37 +184,41 @@ export async function loadHeldPillows(admin: SupabaseClient, customerId: string,
 
   const migratedRow = (migrated.data as MigratedRow | null) ?? null;
   const shopifyOrders = migratedRow ? count(migratedRow.shopify_orders_count) : null;
-  const importedOn = shopifyOrders && migratedRow?.imported_at ? sgDate(migratedRow.imported_at) : null;
+  const holderImportedOn = shopifyOrders && migratedRow?.imported_at ? sgDate(migratedRow.imported_at) : null;
   const onRecord = new Map(
-    people.flatMap((p) =>
-      pillowOwnership({ boughtHere: false, linked: p.link !== null, shopifyOrders, fittings: p.fittings.length })
-        ? [[p.sleeper?.id ?? null, onRecordStart(p, importedOn)] as const]
-        : [],
-    ),
+    people.flatMap((p) => {
+      const sleeperId = p.sleeper?.id ?? null;
+      return pillowOwnership({ boughtHere: false, linked: p.link !== null, shopifyOrders, fittings: p.fittings.length })
+        ? [[sleeperId, onRecordStart({ sleeperId, link: p.link, fittings: p.fittings }, holderImportedOn)] as const]
+        : [];
+    }),
   );
 
   const firstOrdered = new Map<string | null, HeldPillow>();
   for (const p of ordered) if (p.person && !firstOrdered.has(p.person.sleeperId)) firstOrdered.set(p.person.sleeperId, p);
 
-  const workedOut = new Map(
-    [...new Set([...firstOrdered.keys(), ...onRecord.keys()])].flatMap((id): [string | null, Start][] => {
-      if (stored.has(id)) return [];
-      const delivered = firstOrdered.get(id)?.arrivedOn ?? null;
-      const record = onRecord.get(id) ?? null;
-      const fromRecord = record && record.on <= today ? record : null;
-      if (delivered && (!fromRecord || delivered <= fromRecord.on)) return [[id, { start: "delivered", on: delivered }]];
-      return fromRecord ? [[id, fromRecord]] : [];
-    }),
+  let kept = firstRead;
+  const newPeople = [...onRecord].flatMap(([sleeperId, from]): NewStart[] =>
+    !kept.people.has(sleeperId) && from && from.on <= today ? [{ sleeperId, pillow: null, start: from }] : [],
   );
-  if (workedOut.size) await keepStarts(admin, customerId, workedOut);
-  const starts = workedOut.size ? await readStarts(admin, customerId) : stored;
+  if (newPeople.length) kept = await keepStarts(admin, customerId, newPeople);
+
+  const ownedBy = (p: HeldPillow) => (p.person && p.orderItemId ? { sleeperId: p.person.sleeperId, pillow: { orderItemId: p.orderItemId, unit: p.unit } } : null);
+  const newPillows = ordered.flatMap((p): NewStart[] => {
+    const owned = ownedBy(p);
+    if (!owned || kept.pillows.has(pillowKey(owned.sleeperId, owned.pillow))) return [];
+    const person = firstOrdered.get(owned.sleeperId) === p ? kept.people.get(owned.sleeperId) : undefined;
+    return [{ ...owned, start: person && person.on < p.arrivedOn ? person : { start: "delivered", on: p.arrivedOn } }];
+  });
+  if (newPillows.length) kept = await keepStarts(admin, customerId, newPillows);
 
   const held = ordered.map((p): HeldPillow => {
-    const from = p.person && firstOrdered.get(p.person.sleeperId) === p ? starts.get(p.person.sleeperId) : undefined;
-    return from && from.on < p.arrivedOn ? { ...p, start: from.start, arrivedOn: from.on } : p;
+    const owned = ownedBy(p);
+    const from = owned ? kept.pillows.get(pillowKey(owned.sleeperId, owned.pillow)) : undefined;
+    return from ? { ...p, start: from.start, arrivedOn: from.on } : p;
   });
   const alone = [...onRecord.keys()].flatMap((sleeperId): HeldPillow[] => {
-    const from = starts.get(sleeperId);
+    const from = kept.people.get(sleeperId);
     if (firstOrdered.has(sleeperId) || !from) return [];
     return [{ start: from.start, orderId: null, orderItemId: null, unit: 1, tier: null, arrivedOn: from.on, deliveredOn: null, person: { sleeperId } }];
   });

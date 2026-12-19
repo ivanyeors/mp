@@ -356,14 +356,24 @@ begin
          'care starts: ' || array_to_string(got, ', ');
 end $$;
 
+-- The backfill writes person rows only, never a pillow row.
+do $$
+begin
+  assert not exists (select 1 from care_starts where order_item_id is not null or unit is not null), 'the backfill wrote a pillow row';
+end $$;
+
 -- The server's own write, as the service role: insert, on conflict do
--- nothing. Gus's start stays; Ed, worked out later, is added. Changing a
--- start is refused.
+-- nothing. Gus's start on record stays; two pillows of his get a row each;
+-- a second row for the same pillow is not kept. Changing a start is refused.
 set role service_role;
-insert into care_starts (customer_id, sleeper_id, starts_on, source) values
-  ('06060606-0000-4000-8000-000000000007', null, (now() at time zone 'Asia/Singapore')::date, 'linked'),
-  ('06060606-0000-4000-8000-000000000005', null, (now() at time zone 'Asia/Singapore')::date - 3, 'delivered')
-on conflict (customer_id, sleeper_id) do nothing;
+insert into care_starts (customer_id, sleeper_id, order_item_id, unit, starts_on, source) values
+  ('06060606-0000-4000-8000-000000000007', null, null, null, (now() at time zone 'Asia/Singapore')::date, 'linked'),
+  ('06060606-0000-4000-8000-000000000007', null, '06060606-2000-4000-8000-000000000001', 1, (now() at time zone 'Asia/Singapore')::date - 3, 'delivered'),
+  ('06060606-0000-4000-8000-000000000007', null, '06060606-2000-4000-8000-000000000001', 2, (now() at time zone 'Asia/Singapore')::date - 3, 'delivered')
+on conflict (customer_id, sleeper_id, order_item_id, unit) do nothing;
+insert into care_starts (customer_id, sleeper_id, order_item_id, unit, starts_on, source) values
+  ('06060606-0000-4000-8000-000000000007', null, '06060606-2000-4000-8000-000000000001', 1, (now() at time zone 'Asia/Singapore')::date, 'delivered')
+on conflict (customer_id, sleeper_id, order_item_id, unit) do nothing;
 do $$
 begin
   begin
@@ -376,14 +386,20 @@ reset role;
 
 do $$
 declare
+  gus   constant uuid := '06060606-0000-4000-8000-000000000007';
+  item  constant uuid := '06060606-2000-4000-8000-000000000001';
   today constant date := (now() at time zone 'Asia/Singapore')::date;
   got   text[];
 begin
-  select array_agg(c.first_name || ' ' || cs.source || ' ' || (today - cs.starts_on) order by c.first_name)
+  select array_agg(coalesce(cs.unit::text, 'on record') || ' ' || cs.source || ' ' || (today - cs.starts_on) order by cs.unit nulls first)
     into got
-    from care_starts cs join customers c on c.id = cs.customer_id
-   where c.first_name in ('Ed', 'Gus');
-  assert got = array['Ed delivered 3', 'Gus fitted 60'], 'care starts kept: ' || array_to_string(got, ', ');
+    from care_starts cs
+   where cs.customer_id = gus;
+  assert got = array['on record fitted 60', '1 delivered 3', '2 delivered 3'], 'care starts kept: ' || array_to_string(got, ', ');
+  assert pg_temp.refused(format('insert into care_starts (customer_id, order_item_id, starts_on, source) values (%L, %L, %L, %L)',
+                                gus, item, today, 'delivered')), 'a pillow row with no unit';
+  assert pg_temp.refused(format('insert into care_starts (customer_id, sleeper_id, starts_on, source) values (%L, %L, %L, %L)',
+                                '06060606-0000-4000-8000-000000000005', null, today, 'delivered')), 'a start on record that is a delivery';
 end $$;
 
 -- ---------------------------------------------------------------- sleep
