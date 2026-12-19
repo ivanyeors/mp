@@ -27,8 +27,9 @@ import {
   type MpConfigMetricBreakdown,
 } from "./actions";
 import { AiChatTab } from "./AiChatTab";
+import { RetentionTab } from "./RetentionTab";
 import { SalesTab } from "./SalesTab";
-import { ANALYTICS_TABS, analyticsTabText, parseAnalyticsTab, type AnalyticsTab } from "./tabs";
+import { ANALYTICS_TABS, RETENTION_PERIOD_NOTE, analyticsTabText, parseAnalyticsTab, type AnalyticsTab } from "./tabs";
 
 const CardSkeleton = () => <div className="min-h-[360px] w-full animate-pulse rounded-xl bg-muted" />;
 const ProductConfigurationCard = dynamic(() => import("./ProductConfigurationCard").then((m) => m.ProductConfigurationCard), { ssr: false, loading: CardSkeleton });
@@ -302,10 +303,12 @@ export default function AnalyticsClient({
   initialTab = "sales",
   canSeeCost,
   canSeeDocs = false,
+  canSeeCustomers = false,
 }: {
   initialTab?: AnalyticsTab;
   canSeeCost: boolean;
   canSeeDocs?: boolean;
+  canSeeCustomers?: boolean;
 }) {
   const pathname = usePathname() ?? "/";
   const locale = getLocaleFromPathname(pathname) ?? DEFAULT_LOCALE;
@@ -330,8 +333,9 @@ export default function AnalyticsClient({
         <div className="flex items-center gap-1.5">
           <h1>Analytics</h1>
           <InfoTip label="About Analytics">
-            Five views, each for one question. The period applies to every tab except Search visibility, which keeps
-            its own range. Months are Singapore calendar months.
+            Six views, each for one question. The period applies to every tab except Search visibility, which keeps
+            its own range, and Retention, which keeps to today and to first-purchase months. Months are Singapore
+            calendar months.
           </InfoTip>
         </div>
         <PeriodPicker value={range} onChange={setRange} />
@@ -346,6 +350,7 @@ export default function AnalyticsClient({
           ))}
         </TabsList>
         <p className="pt-2 text-sm text-muted-foreground">{analyticsTabText(tab, canSeeCost).question}</p>
+        {tab === "retention" ? <p className="pt-1 text-xs text-muted-foreground">{RETENTION_PERIOD_NOTE}</p> : null}
 
         <TabsContent value="sales" className="pt-4">
           <SalesTab from={period.from} to={period.to} dateRange={period.dateRange} canSeeCost={canSeeCost} />
@@ -355,6 +360,9 @@ export default function AnalyticsClient({
         </TabsContent>
         <TabsContent value="customers" className="pt-4">
           <CustomersTab period={period} />
+        </TabsContent>
+        <TabsContent value="retention" className="pt-4">
+          <RetentionTab customersHref={canSeeCustomers ? withLocale("/settings/customers", locale) : null} />
         </TabsContent>
         <TabsContent value="traffic" className="grid grid-cols-1 gap-6 pt-4">
           <SearchVisibilityCard />
