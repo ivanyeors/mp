@@ -27,6 +27,7 @@ export function awaitsPaymentRequest(row: DroppedAssignRow & SavedAssignmentRow,
 const UNSENT_BUILD = ["assigned_size", "assigned_tier", "assigned_length", "final_amount"] as const;
 
 export function asTheCustomerSees<T extends { status: string | null }>(row: T): T {
+  // ponytail: hides a saved build only while the Result is held. One that ends (expired, cancelled) without Request payment sending it shows that build, and Reorder copies it, since nothing marks a build as sent: assigned_at was backfilled (20260916054222) only for Results then assigned, so older ended Results that were sent look the same. Upgrade: record when a build is sent, backfilled from accepted, captured and declined Results, and hide any build not sent.
   if (row.status !== "held") return row;
   const shown: Record<string, unknown> = { ...row };
   for (const key of UNSENT_BUILD) if (key in shown) shown[key] = null;

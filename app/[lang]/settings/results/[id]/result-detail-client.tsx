@@ -929,12 +929,17 @@ export default function ResultDetailPage({
         | "failed"
         | "skipped"
         | undefined;
+      const priceChanged = payload?.priceChanged as { saved: number; sent: number } | null | undefined;
+      const currency = (payload?.currency as string | undefined) ?? "SGD";
+      const newPrice = priceChanged
+        ? ` The price is now ${currency} ${priceChanged.sent.toFixed(2)}, not the ${currency} ${priceChanged.saved.toFixed(2)} saved, because prices changed since.`
+        : "";
       if (emailStatus === "sent") {
         toast.success(
           payload?.emailTemplate === "updated"
             ? "Repriced. The customer has the updated build and new total."
             : payload?.movedFromDropped
-              ? "Payment email sent. It's now Waiting on customer."
+              ? `Payment email sent. It's now Waiting on customer.${newPrice}`
               : "Payment email sent",
         );
       } else if (emailStatus === "failed") {

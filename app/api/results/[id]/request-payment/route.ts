@@ -65,7 +65,7 @@ async function moveOutOfDropped(
     updated_at: string | null;
   },
   build: AssignedBuildOk,
-): Promise<{ ok: true; paired: { label: string; total: number } | null } | Refusal> {
+): Promise<{ ok: true; paired: { label: string; total: number } | null; saved: number; sent: number } | Refusal> {
   const total = build.pricing.total;
   const shortages = [...shortagesOf(row, build)];
   const life = transitionResult(
@@ -148,7 +148,13 @@ async function moveOutOfDropped(
   const partnerTotal = partner
     ? (movers.find((m) => m.id === partner.id)?.total ?? (partner.status === "assigned" && partner.final_amount != null ? Number(partner.final_amount) : null))
     : null;
-  return { ok: true, paired: partner && partnerTotal != null ? { label: pairLine(partner), total: partnerTotal } : null };
+  const sum = (pick: (m: Mover) => number) => Math.round(movers.reduce((t, m) => t + pick(m), 0) * 100) / 100;
+  return {
+    ok: true,
+    paired: partner && partnerTotal != null ? { label: pairLine(partner), total: partnerTotal } : null,
+    saved: sum((m) => Number(m.final_amount ?? 0)),
+    sent: sum((m) => m.total),
+  };
 }
 
 export const runtime = "nodejs";
@@ -199,10 +205,12 @@ export async function POST(
   let repriced: "unchanged" | "updated" | "skipped" = "unchanged";
   const storedFinal = row.final_amount != null ? Number(row.final_amount) : null;
   let paired: { label: string; total: number } | null = null;
+  let priceChanged: { saved: number; sent: number } | null = null;
   if (fromDropped) {
     const moved = await moveOutOfDropped(admin, row, build);
     if (!moved.ok) return NextResponse.json({ error: moved.error }, { status: moved.status });
     paired = moved.paired;
+    if (moved.saved !== moved.sent) priceChanged = { saved: moved.saved, sent: moved.sent };
   } else if (storedFinal == null || Math.abs(storedFinal - build.pricing.total) >= 0.005) {
     const { data: updated, error: priceErr } = await admin
       .from("mp_config_responses")
@@ -289,5 +297,6 @@ export async function POST(
     currency: row.currency ?? "SGD",
     status: "assigned",
     movedFromDropped: fromDropped,
+    priceChanged,
   });
 }

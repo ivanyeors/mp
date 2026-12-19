@@ -1610,6 +1610,7 @@ describe("A Dropped Result: Save assignment keeps it in Dropped, Request payment
 
     const asked = await requestPayment(COMP);
     expect(asked.status, JSON.stringify(asked.body)).toBe(200);
+    expect(asked.body.priceChanged).toBeNull();
     expect([R(ANCHOR).status, R(COMP).status]).toEqual(["assigned", "assigned"]);
     const after = (await status(ANCHOR)).body.result;
     expect(after).toMatchObject({ status: "assigned", assigned_size: "M", assigned_tier: "premium", final_amount: PILLOW_QUOTE });
@@ -1712,6 +1713,7 @@ describe("A Dropped Result: Save assignment keeps it in Dropped, Request payment
     expect(retry.status, JSON.stringify(retry.body)).toBe(200);
     const pillowWithGst = Math.round((PILLOW_QUOTE + 20 * 1.09) * 100) / 100;
     expect(R(ANCHOR).final_amount).toBe(pillowWithGst);
+    expect(retry.body.priceChanged).toEqual({ saved: PILLOW_QUOTE + BOLSTER_QUOTE, sent: Math.round((pillowWithGst + BOLSTER_QUOTE) * 100) / 100 });
     expect([R(ANCHOR).status, R(COMP).status]).toEqual(["assigned", "assigned"]);
     expect(ready()).toHaveLength(1);
   });
