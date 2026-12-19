@@ -40,7 +40,7 @@ const placement = (section, subSection, itemId, order) => ({
 });
 
 export default function sleepersAccount({ scenario, now }) {
-  if (scenario === "pillow-from-shopify" || scenario === "pillow-not-bought") return {};
+  if (scenario === "pillow-from-shopify" || scenario === "pillow-not-bought" || scenario === "account-home") return {};
   const ago = (days) => new Date(now.getTime() - days * 86_400_000).toISOString();
   const paid = ago(4);
   const line = (over) => ({

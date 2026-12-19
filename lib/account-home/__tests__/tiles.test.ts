@@ -1,0 +1,179 @@
+import { describe, expect, it } from "vitest";
+import type { OwnPillowView } from "@/lib/customer-pillow/view";
+import type { ReadjustablePurchaseView, ReadjustmentContext } from "@/lib/readjustment/purchases";
+import type { ProfilePersonCard } from "@/lib/sleepers/profile";
+import { complimentaryWindow, fillingsWarranties, homePeople, homeResults, latestOrder } from "../tiles";
+import { DEFAULT_VISIT_POINTS, visitPointsFrom } from "../visit-points";
+
+const view = (over: Partial<OwnPillowView> = {}): OwnPillowView => ({
+  source: "order",
+  size: "M",
+  name: "Type-8a",
+  orderNumber: "MP-10482",
+  date: "2026-11-14",
+  readjusted: false,
+  placements: [],
+  items: [],
+  colorOverrides: [],
+  dimensionOverrides: undefined,
+  ...over,
+});
+
+const facts = {
+  lines: [
+    { orderId: "o-new", orderItemId: "i-pillow-s", productType: "pillow", tier: "basic", size: "S" },
+    { orderId: "o-new", orderItemId: "i-pillow-m", productType: "pillow", tier: "premium", size: "M" },
+    { orderId: "o-new", orderItemId: "i-bolster", productType: "bolster", tier: null, size: null },
+    { orderId: "o-old", orderItemId: "i-old", productType: "pillow", tier: "basic", size: "S" },
+  ],
+  orders: [
+    { id: "o-new", orderNumber: "MP-10482", deliveredAt: "2026-11-20T03:00:00Z" },
+    { id: "o-old", orderNumber: "MP-10217", deliveredAt: null },
+  ],
+};
+
+describe("visitPointsFrom", () => {
+  it("reads the setting, and falls back to 50 when it is missing or not a number", () => {
+    expect(visitPointsFrom("75")).toBe(75);
+    expect(visitPointsFrom("0")).toBe(0);
+    expect(visitPointsFrom(null)).toBe(DEFAULT_VISIT_POINTS);
+    expect(visitPointsFrom(undefined)).toBe(50);
+    expect(visitPointsFrom("fifty")).toBe(50);
+    expect(visitPointsFrom("-5")).toBe(50);
+  });
+});
+
+describe("homePeople", () => {
+  const cards: ProfilePersonCard[] = [
+    { key: "holder", name: null, pillow: view(), bolsters: [] },
+    { key: "s-dad", name: "Dad", pillow: null, bolsters: [{ key: "i-bolster#1", title: "Mbolster", orderNumber: "MP-10482" }] },
+    { key: "s-mum", name: "Mum", pillow: view({ source: "fitting", orderNumber: null, size: "S" }), bolsters: [] },
+  ];
+  const people = homePeople(cards, facts);
+
+  it("takes the tier from the order line of the same size, and the arrival date from delivery in Singapore time", () => {
+    expect(people[0]?.pillow).toMatchObject({ product: "Premium Mpillow", tier: "premium", arrivedOn: "2026-11-20", orderNumber: "MP-10482" });
+  });
+
+  it("matches a bolster by its order line, and leaves a pillow from a fitting without tier or arrival", () => {
+    expect(people[1]?.bolsters).toEqual([{ key: "i-bolster#1", arrivedOn: "2026-11-20", orderNumber: "MP-10482" }]);
+    expect(people[2]?.pillow).toMatchObject({ product: "Mpillow", tier: null, arrivedOn: null });
+  });
+
+  it("covers premium pillows and bolsters by the fillings warranty for ten years, but not Basic Mpillow", () => {
+    const basic = homePeople([{ key: "holder", name: null, pillow: view({ orderNumber: "MP-10217", size: "S" }), bolsters: [] }], {
+      ...facts,
+      orders: [{ id: "o-old", orderNumber: "MP-10217", deliveredAt: "2026-08-20T03:00:00Z" }],
+    });
+    expect(fillingsWarranties(basic)).toEqual([]);
+    expect(fillingsWarranties(people)).toEqual([
+      { product: "Premium Mpillow", name: null, arrivedOn: "2026-11-20", until: "2036-11-20" },
+      { product: "Mbolster", name: "Dad", arrivedOn: "2026-11-20", until: "2036-11-20" },
+    ]);
+  });
+});
+
+describe("complimentaryWindow", () => {
+  const purchase = (quote: ReadjustablePurchaseView["quote"]): ReadjustablePurchaseView => ({
+    source: "platform",
+    orderItemId: "i-pillow-m",
+    productType: "pillow",
+    tier: "premium",
+    paidAt: "2026-11-14T02:00:00Z",
+    units: 1,
+    orderNumber: "MP-10482",
+    label: "Premium Mpillow · Size M",
+    imageUrl: null,
+    quote,
+  });
+  const context = (quote: ReadjustablePurchaseView["quote"]): ReadjustmentContext => ({
+    purchases: [purchase(quote)],
+    fee: 30,
+    policy: { freeVisits: 1, freeWindowDays: 60 },
+    today: "2026-12-18",
+  });
+
+  it("offers one complimentary visit until the window closes", () => {
+    expect(complimentaryWindow(context({ complimentary: true, fee: 0, seq: 1, freeUntil: "2027-01-13" }), null)).toEqual({
+      product: "Premium Mpillow",
+      freeUntil: "2027-01-13",
+      daysLeft: 26,
+      windowDays: 60,
+      freeVisits: 1,
+      bookedFor: null,
+    });
+  });
+
+  it("shows the booked visit once the complimentary visit is taken by an upcoming booking", () => {
+    const booked = complimentaryWindow(context({ complimentary: false, fee: 30, reason: "free_visit_used" }), "2027-01-05T06:30:00Z");
+    expect(booked).toMatchObject({ freeUntil: "2027-01-13", daysLeft: 26, bookedFor: "2027-01-05T06:30:00Z" });
+  });
+
+  it("shows nothing when the window has ended or the visit was used with nothing booked", () => {
+    expect(complimentaryWindow(context({ complimentary: false, fee: 30, reason: "window_ended" }), "2027-01-05T06:30:00Z")).toBeNull();
+    expect(complimentaryWindow(context({ complimentary: false, fee: 30, reason: "free_visit_used" }), null)).toBeNull();
+  });
+});
+
+describe("latestOrder", () => {
+  const order = (over: Partial<Parameters<typeof latestOrder>[0][number]>) => ({
+    customer_id: "c1",
+    order_number: "MP-1",
+    status: "delivered" as const,
+    paid_at: "2026-11-14T02:00:00Z",
+    shipped_at: null,
+    delivered_at: null,
+    created_at: "2026-11-14T01:00:00Z",
+    items: [],
+    ...over,
+  });
+
+  it("is the newest paid order of this customer, never someone else's or an unpaid one", () => {
+    const found = latestOrder(
+      [
+        order({ order_number: "MP-10217", created_at: "2026-08-18T01:00:00Z" }),
+        order({ order_number: "MP-10482", created_at: "2026-11-14T01:00:00Z", items: [{ id: "x", quantity: 1, product_title: "Mbolster" }] }),
+        order({ order_number: "MP-99999", created_at: "2026-12-01T01:00:00Z", customer_id: "someone-else" }),
+        order({ order_number: "MP-10500", created_at: "2026-12-10T01:00:00Z", status: "pending" }),
+      ],
+      "c1",
+    );
+    expect(found).toMatchObject({ number: "MP-10482", status: "delivered", lines: ["Mbolster"] });
+    expect(latestOrder([order({ customer_id: "someone-else" })], "c1")).toBeNull();
+  });
+});
+
+describe("homeResults", () => {
+  it("names products the way the page does, newest first, three at most", () => {
+    const result = (id: string, product: string, fit: string | null, createdAt: string, status = "In production") => ({
+      id,
+      product,
+      fit,
+      status,
+      createdAt,
+      hasStatusPage: status !== "Not finished",
+      photos: [],
+    });
+    const home = homeResults({
+      people: [
+        {
+          key: "holder",
+          heading: "For you",
+          results: [
+            result("r1", "Mpillow Premium", "Size M", "2026-11-10T00:00:00Z"),
+            result("r2", "Mbolster", "Length: long", "2026-12-02T00:00:00Z", "Not finished"),
+            result("r3", "Mpillow Basic", "Size S", "2026-08-01T00:00:00Z", "Expired"),
+          ],
+        },
+        { key: "name:mum", heading: "For Mum", results: [result("r4", "Mpillow Basic", "Size S", "2026-07-01T00:00:00Z")] },
+      ],
+      olderNotShown: false,
+    });
+    expect(home.results.map((r) => [r.title, r.state, r.forWhom])).toEqual([
+      ["Mbolster · Long", "Draft", null],
+      ["Premium Mpillow · Size M", "In production", null],
+      ["Basic Mpillow · Size S", "Closed", null],
+    ]);
+    expect(home.more).toBe(true);
+  });
+});

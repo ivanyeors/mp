@@ -6,7 +6,8 @@
 // Profile's Fitting history: its Drive file and the Drive link kept as an
 // other answer must not show there (ADR 0042 h). Every name, measurement,
 // answer and Drive id is made up; Drive is unreachable in the preview, so the
-// photo tiles show their "Open in Drive" fallback.
+// photo tiles show their "Open in Drive" fallback. `--scenario account-home`
+// leaves Jamie's fitting to account-home.mjs.
 
 import { POINTS_CUSTOMER } from "./points.mjs";
 
@@ -23,7 +24,7 @@ const BOLSTER_TEMPLATE = 601;
 const SAMPLE_PHOTO =
   "data:image/webp;base64,UklGRkgEAABXRUJQVlA4IDwEAACwMwCdASqQASwBPrVaqFAnJKOioHM48OAWiWlu4XYBB7hPktj7aPdkMqng/poZ5jwTDADy1jHiNJGPEaSMeI0kY8RpIx4jSRj2xmsY8RpIx4jSRjxkNHlebpIx4jSRjxI+ovA8p9L0Xzv4xxM5xGyYDSI24ouP9K3z8rSt74xsRLWiaK/yAH/tNfYx4jSx2vN0b26HsiC85SduByz0kY8SPqLwPA3p8yfjw6brGn8ckPsUdHlrFUyEwfqk4y95E8qgLNeI0kY9sZrGPCYAt1PSvxZAUkugKUW9jHiNJHDsY8KtTkt7hMriTw92izc2H7O+Yh5W/pW+flaVuuO817KsuZZCTbvDbluIK3x5b4Y8Q/+6nEqKnjCrhvV2Vvj0dTy1d8bwPKlS4FE0lBaxjrfa5geDmc/pW+flaVux6TTy0jo1HlrHDsY8Jjt74zmOP89RoyCJgeWtCmnlo4QBF1OMWFFDipiUMkHq9nj+Qs1sa/UFmAHJRm/iQXJMvutYlpzqz1tz/7ahRNheWsVM7+YU9Gd6Mt9nKNwASS1kqzoFQfz2JpIqAAD+/ylRbbeo8J0SuTAgxmq4QJSaBgrIEe9NGNgQV2SIbktglkL7yBckDfkaev3sxO1H3ziRzaYsml8PEX9QsxumPvLks9PopudoXRidyAFB1EVRBcqi2qDFGKDLd9O0iHObi2mRKPbCz2t3exG9kG5nlQ1K5aTdqvC0VZcUAyZw1WcTbX1H6MY0JR6M9CRpx4A5lQYW5/VYsIXpJ6K1LemKaEARACCzRp4jZ/Zf3jusQLvqOmlBB9i3qwky/uH0Xass9vXWNuKq/VQKjBDYjxnFq12xEo4sJuWWFs/6uPf0I9S7BRS0HsLNx+X8jj0P8wJ/67arfQ1Z+H5VSWIhaokgN4NorW5bElNW7Zt0XotN/eEgo4FndWqr4zRzlf2uPrspfjUhv/tmir+QFBHZKEQqZ7qXQgemdRKikTQD2hQJoYf0BzAqhA5NnkU8BTEa/niaeTkjo+4n1ziWuPxFHXnCUQZ2Mgjq2DJ8yvmy7is7Pa48Y4c5ZSO5vqaeJJFMKt9HiGE1LUyOkx4vUCWRFOb90v0e+zyGunaGfSu6wi1jgB4NeZzNJ8wgv+0QNW8HDlLPMtlAJHX09tK4nIOiUNX5I68n3+tU72BY2vXI0KPB6jB26a64m4DjMSKsxrsKCTdnHDFXhnvTYqnLrAOMFoLyGITFnl+Zup/h6f+8W/23rVaQBjC+0v1KWtz+R21GxUtrtZRY3N/AVKPjs7b7rRog9Btf3fhD55HvO9ibegb/yOObb2ymmduJ2VCDSMf1/QyX7uhriRaJQ0HAAGnXzo1hNDeUW02H8GfvkAT9ZYjADbSWWKES1iHVeRUC79ZxHfLqz8xMbV4IIdJA466liFXDmJm/XU+IYvJa4bWfVMrDik5iAAAA";
 
-export default function fittings({ now }) {
+export default function fittings({ scenario, now }) {
   const ago = (days) => new Date(now.getTime() - days * 86_400_000).toISOString();
   const file = (slot, n) => ({ slot, file_id: `1preview${slot.replace(/_/g, "")}${n}xxxxxxxx` });
   return {
@@ -107,7 +108,7 @@ export default function fittings({ now }) {
           referred_by: null, serviced_by: "Sophie", serviced_by_staff_id: SOPHIE, recorded_by_user_id: null,
           notes: "Re-measured at her re-adjustment visit.", drive_files: [], other_answers: {},
         },
-      ],
+      ].filter((f) => scenario !== "account-home" || f.customer_id !== OWN_CUSTOMER),
       customer_fitting_photos: ["front", "side"].map((view, k) => ({
         id: `00000000-0000-4000-8000-0000000000f${k + 1}`, fitting_id: RECORDED, view, data_url: SAMPLE_PHOTO, uploaded_at: ago(12),
       })),
