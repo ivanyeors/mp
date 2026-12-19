@@ -104,6 +104,26 @@ describe("the re-adjustment the nudge links", () => {
     expect(sleepReadjustment(visits([]), null)).toBeNull();
   });
 
+  it("is none when the Customer has no pillow of their own but someone else on the account does, so the nudge offers to book", () => {
+    const booked = visits([{ on: "2026-12-30T06:30:00Z", detail: "Basic Mpillow · Size M" }]);
+    const noOwn: HomePerson = { key: "holder", name: null, pillow: null, bolsters: [] };
+    expect(sleepReadjustment(booked, pillows([noOwn, person("s-mum", "Mum", "Basic Mpillow")]))).toBeNull();
+    expect(sleepReadjustment(booked, pillows([person("s-mum", "Mum", "Basic Mpillow")]))).toBeNull();
+    const unmatched = visits([{ on: "2026-12-30T06:30:00Z", detail: null }]);
+    expect(sleepReadjustment(unmatched, pillows([noOwn, person("s-mum", "Mum", "Basic Mpillow")]))).toBeNull();
+  });
+
+  it("falls back to the first one booked when nobody else on the account has a pillow either", () => {
+    const booked = visits([
+      { on: "2027-01-05T06:30:00Z", detail: null },
+      { on: "2026-12-30T06:30:00Z", detail: null },
+    ]);
+    const noOwn: HomePerson = { key: "holder", name: null, pillow: null, bolsters: [] };
+    const dadBolsterOnly: HomePerson = { key: "s-dad", name: "Dad", pillow: null, bolsters: [{ key: "b1", arrivedOn: "2026-11-20", orderNumber: "MP-10482" }] };
+    expect(sleepReadjustment(booked, pillows([noOwn, dadBolsterOnly]))).toBe("2026-12-30T06:30:00Z");
+    expect(sleepReadjustment(booked, pillows([]))).toBe("2026-12-30T06:30:00Z");
+  });
+
   it("is unknown when the visits could not be read", () => {
     expect(sleepReadjustment(null, pillows([person("holder", null)]))).toBeUndefined();
   });

@@ -1,27 +1,21 @@
 "use client";
 
 import { startTransition, useActionState, useId, useState, useTransition, type FormEvent } from "react";
-import { deleteSleepLog, logSleep } from "@/app/[lang]/account/activity-actions";
+import { useRouter } from "next/navigation";
+import { deleteSleepLog, logSleep, type ActivityResult } from "@/app/[lang]/account/activity-actions";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { dayLabel } from "@/lib/account-home/dates";
 import { FEEL_LABELS, savedLine, type SleepChoice } from "@/lib/account-home/sleep";
-import { SLEEP_FEELS, type SleepNight } from "@/lib/sleep/nights";
+import { NOT_LOGGABLE_NIGHT, SLEEP_FEELS, type SleepNight } from "@/lib/sleep/nights";
 import { PointsBadge } from "./tile";
 
-type SaveResult = { night: string; ok: true; points: number } | { night: string; ok: false; error: string } | null;
+type SaveResult = { night: string; ok: true; points: number } | { night: string; ok: false; error: string; nightsMoved: boolean } | null;
 
 const NIGHT_NAMES = ["Last night", "Night before"] as const;
 
 const SEGMENT =
   "flex min-h-11 cursor-pointer flex-col items-center justify-center whitespace-nowrap rounded-lg px-1 py-1 text-center text-sm text-muted-foreground transition-colors has-[:checked]:bg-muted has-[:checked]:font-medium has-[:checked]:text-foreground has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring md:min-h-9";
-
-async function saveNight(_previous: SaveResult, form: FormData): Promise<SaveResult> {
-  const night = String(form.get("night") ?? "");
-  const feel = form.get("feel");
-  const result = await logSleep(night, form.get("bedtime"), form.get("wokeAt"), feel === null ? null : String(feel));
-  return result.ok ? { night, ok: true, points: result.points } : { night, ok: false, error: result.error };
-}
 
 export function SleepLogForm({
   choices,
@@ -33,11 +27,21 @@ export function SleepLogForm({
   usual: Pick<SleepNight, "bedtime" | "wokeAt"> | null;
 }) {
   const id = useId();
-  const [night, setNight] = useState(choices[0]?.night ?? "");
-  const [result, save, saving] = useActionState(saveNight, null);
-  const choice = choices.find((c) => c.night === night) ?? choices[0];
+  const router = useRouter();
+  const [picked, setPicked] = useState(choices[0]?.night ?? "");
+  const [result, save, saving] = useActionState(async (_previous: SaveResult, form: FormData): Promise<SaveResult> => {
+    const night = String(form.get("night") ?? "");
+    const feel = form.get("feel");
+    const saved = await logSleep(night, form.get("bedtime"), form.get("wokeAt"), feel === null ? null : String(feel));
+    if (saved.ok) return { night, ok: true, points: saved.points };
+    const nightsMoved = saved.error === NOT_LOGGABLE_NIGHT;
+    if (nightsMoved) router.refresh();
+    return { night, ok: false, error: saved.error, nightsMoved };
+  }, null);
+  const choice = choices.find((c) => c.night === picked) ?? choices[0];
   if (!choice) return null;
-  const shown = result?.night === night && (!result.ok || choice.saved) ? result : null;
+  const forThisNight = result?.night === choice.night;
+  const shown = result && (result.ok ? forThisNight && Boolean(choice.saved) : forThisNight || result.nightsMoved) ? result : null;
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -56,8 +60,8 @@ export function SleepLogForm({
                 type="radio"
                 name="night"
                 value={c.night}
-                checked={c.night === night}
-                onChange={() => setNight(c.night)}
+                checked={c.night === choice.night}
+                onChange={() => setPicked(c.night)}
                 className="sr-only"
               />
               <span>{NIGHT_NAMES[i] ?? dayLabel(c.night)}</span>
@@ -109,13 +113,14 @@ export function SleepLogForm({
 export function DeleteSleepLog({ hasNights }: { hasNights: boolean }) {
   const [asking, setAsking] = useState(false);
   const [deleting, startDeleting] = useTransition();
-  const [message, setMessage] = useState<string | null>(null);
+  const [result, setResult] = useState<ActivityResult | null>(null);
+  const message = result?.ok ? (hasNights ? null : "Your sleep log is deleted.") : (result?.error ?? null);
 
   function remove() {
     startDeleting(async () => {
-      const result = await deleteSleepLog();
-      setMessage(result.ok ? "Your sleep log is deleted." : result.error);
-      if (result.ok) setAsking(false);
+      const deleted = await deleteSleepLog();
+      setResult(deleted);
+      if (deleted.ok) setAsking(false);
     });
   }
 
@@ -128,7 +133,7 @@ export function DeleteSleepLog({ hasNights }: { hasNights: boolean }) {
           size="sm"
           className="px-0"
           onClick={() => {
-            setMessage(null);
+            setResult(null);
             setAsking(true);
           }}
         >

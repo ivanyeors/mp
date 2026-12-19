@@ -9,11 +9,16 @@ import { loggableNights, type SleepNight } from "@/lib/sleep/nights";
 const TODAY = "2026-12-19";
 
 const server = vi.hoisted(() => ({
+  today: "2026-12-19",
   nights: [] as SleepNight[],
   paid: new Set<string>(),
   logCalls: [] as unknown[][],
   deleteCalls: 0,
 }));
+
+const router = vi.hoisted(() => ({ refresh: vi.fn() }));
+
+vi.mock("next/navigation", () => ({ useRouter: () => router }));
 
 vi.mock("next/link", () => ({
   default: ({ href, children, ...rest }: { href: string; children: ReactNode }) => (
@@ -26,6 +31,8 @@ vi.mock("next/link", () => ({
 vi.mock("@/app/[lang]/account/activity-actions", () => ({
   logSleep: async (night: string, bedtime: string, wokeAt: string, feel: string | null) => {
     server.logCalls.push([night, bedtime, wokeAt, feel]);
+    const { loggableNights: open, NOT_LOGGABLE_NIGHT } = await import("@/lib/sleep/nights");
+    if (!open(server.today).includes(night)) return { ok: false, error: NOT_LOGGABLE_NIGHT };
     server.nights = [
       { night, bedtime, wokeAt, feel: feel as SleepNight["feel"] },
       ...server.nights.filter((n) => n.night !== night),
@@ -44,10 +51,10 @@ vi.mock("@/app/[lang]/account/activity-actions", () => ({
 const { SleepLog } = await import("../sleep-log");
 
 const home = (): SleepHome => ({
-  today: TODAY,
+  today: server.today,
   nights: server.nights,
   perNight: 1,
-  paidNights: loggableNights(TODAY).filter((n) => server.paid.has(n)),
+  paidNights: loggableNights(server.today).filter((n) => server.paid.has(n)),
 });
 
 let root: Root | null = null;
@@ -72,6 +79,8 @@ async function logNight(bedtime: string, wokeAt: string, feel: string) {
 }
 
 beforeEach(async () => {
+  server.today = TODAY;
+  router.refresh.mockReset();
   server.nights = [];
   server.paid = new Set();
   server.logCalls = [];
@@ -125,6 +134,9 @@ describe("logging, deleting and logging again", () => {
     expect(saved()).toBe("Saved");
     expect(document.body.textContent).not.toContain("point earned");
     expect(q('[data-night="2026-12-18"]')?.getAttribute("data-feel")).toBe("too_high");
+    expect(q('[data-section="sleep-delete"] [role="status"]')?.textContent).toBe("");
+    expect(document.body.textContent).not.toContain("Your sleep log is deleted.");
+    expect(button("Delete sleep log")).not.toBeNull();
   });
 
   it("logs the night before when it is chosen, with that night's own saved times", async () => {
@@ -141,5 +153,42 @@ describe("logging, deleting and logging again", () => {
     await logNight("22:45", "06:50", "just_right");
     expect(server.logCalls).toEqual([["2026-12-17", "22:45", "06:50", "just_right"]]);
     expect(saved()).toBe("Saved");
+  });
+});
+
+describe("when midnight passes while the page is open", () => {
+  const checkedNights = () => [...document.querySelectorAll<HTMLInputElement>('input[name="night"]:checked')].map((r) => r.value);
+  const nights = () => [...document.querySelectorAll<HTMLInputElement>('input[name="night"]')].map((r) => r.value);
+
+  it("refreshes the nights and says why when the night shown is no longer loggable", async () => {
+    await click(q('input[name="night"][value="2026-12-17"]')!);
+    expect(pointsBySave()).toBe(true);
+    server.today = "2026-12-20";
+
+    await logNight("23:30", "07:00", "too_high");
+    expect(server.logCalls).toEqual([["2026-12-17", "23:30", "07:00", "too_high"]]);
+    expect(router.refresh).toHaveBeenCalledTimes(1);
+    expect(nights()).toEqual(["2026-12-19", "2026-12-18"]);
+    expect(checkedNights()).toEqual(["2026-12-19"]);
+    expect(saved()).toBe("Log last night or the night before.");
+    expect(server.nights).toEqual([]);
+
+    await logNight("23:30", "07:00", "too_high");
+    expect(server.logCalls.at(-1)).toEqual(["2026-12-19", "23:30", "07:00", "too_high"]);
+    expect(saved()).toBe("+1 point earned");
+    expect(router.refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it("saves the night the form shows when the night picked before a refresh has gone", async () => {
+    await click(q('input[name="night"][value="2026-12-17"]')!);
+    server.today = "2026-12-20";
+    await show();
+
+    expect(nights()).toEqual(["2026-12-19", "2026-12-18"]);
+    expect(checkedNights()).toEqual(["2026-12-19"]);
+    await logNight("23:30", "07:00", "just_right");
+    expect(server.logCalls).toEqual([["2026-12-19", "23:30", "07:00", "just_right"]]);
+    expect(saved()).toBe("+1 point earned");
+    expect(router.refresh).not.toHaveBeenCalled();
   });
 });

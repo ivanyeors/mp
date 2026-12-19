@@ -17,6 +17,8 @@ export function loggableNights(today: SgDay): [lastNight: SgDay, nightBefore: Sg
   return [addDays(today, -1), addDays(today, -2)];
 }
 
+export const NOT_LOGGABLE_NIGHT = "Log last night or the night before.";
+
 export function isLoggableNight(night: string, today: SgDay): boolean {
   return loggableNights(today).includes(night);
 }

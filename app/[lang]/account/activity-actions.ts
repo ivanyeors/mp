@@ -9,7 +9,7 @@ import { NO_CARE_POINTS, WASH_TASKS, findWash, isWashDay, monthComplete, monthOf
 import { grantCareMonth, loadCareState, loadCareTicks, recordCareTick, saveWashDay } from "@/lib/care/server";
 import { saveGoogleReviewClaim } from "@/lib/reviews/account-reviews";
 import { getCurrentCustomerId } from "@/lib/shop/customer-addresses";
-import { SleepLogSchema, isLoggableNight } from "@/lib/sleep/nights";
+import { NOT_LOGGABLE_NIGHT, SleepLogSchema, isLoggableNight } from "@/lib/sleep/nights";
 import { deleteSleepNights, logSleepNight } from "@/lib/sleep/server";
 import { supabaseAdmin } from "@/lib/supabase/server";
 
@@ -82,7 +82,7 @@ export async function logSleep(night: unknown, bedtime: unknown, wokeAt: unknown
     const times = parsed.error.issues.find((issue) => issue.code === "custom");
     return { ok: false, error: times?.message ?? "Add when you went to bed and woke up." };
   }
-  if (!isLoggableNight(parsed.data.night, today())) return { ok: false, error: "Log last night or the night before." };
+  if (!isLoggableNight(parsed.data.night, today())) return { ok: false, error: NOT_LOGGABLE_NIGHT };
   const customerId = await getCurrentCustomerId();
   if (!customerId) return SIGNED_OUT;
   try {

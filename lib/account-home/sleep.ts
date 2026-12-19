@@ -58,7 +58,9 @@ export function sleepChoices(home: SleepHome): SleepChoice[] {
 
 export function sleepReadjustment(visits: HomeVisits | null, pillows: HomePillows | null): string | null | undefined {
   if (!visits) return undefined;
-  const own = pillows?.people.find((p) => p.name === null && p.pillow);
-  if (own && pillows) return readjustmentsBooked(pillows.people, visits.readjustments)[own.key] ?? null;
+  const people = pillows?.people ?? [];
+  const own = people.find((p) => p.name === null && p.pillow);
+  if (own) return readjustmentsBooked(people, visits.readjustments)[own.key] ?? null;
+  if (people.some((p) => p.name !== null && p.pillow)) return null;
   return [...visits.readjustments].sort((a, b) => a.on.localeCompare(b.on))[0]?.on ?? null;
 }

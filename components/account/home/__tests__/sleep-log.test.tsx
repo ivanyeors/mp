@@ -8,6 +8,7 @@ import type { SleepFeel, SleepNight } from "@/lib/sleep/nights";
 import { sleepLogSlot } from "../sleep-log";
 
 vi.mock("@/app/[lang]/account/activity-actions", () => ({ logSleep: vi.fn(), deleteSleepLog: vi.fn() }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 
 const TODAY = "2026-12-19";
 
