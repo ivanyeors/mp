@@ -50,8 +50,25 @@ import { MobileList, MobileListRow } from "@/components/settings/mobile-list";
 import { EmptyState } from "@/components/settings/empty-state";
 import { orderStatusLabel } from "@/lib/shop/order-display";
 import { CreateOrderDialog } from "@/app/[lang]/settings/customers/[id]/create-order-dialog";
-import { OrderCustomerDialog, type OrderCustomer } from "./order-customer-dialog";
+import {
+    openOrderCustomer,
+    ORDER_DRAFT_SCOPE,
+    orderDraftKey,
+    readOrderDraft,
+    type OrderCustomerRef,
+} from "@/app/[lang]/settings/customers/[id]/order-draft";
+import { DraftNotice } from "@/components/spatial/draft-notice";
+import { useDraftKeys } from "@/hooks/use-autosave-draft";
+import { useOncePerKey } from "@/hooks/use-once-per-key";
+import { clearDraft } from "@/lib/editor-drafts";
+import { OrderCustomerDialog } from "./order-customer-dialog";
 import { NeedsAttentionBadge } from "./needs-attention-badge";
+import {
+    IN_PROGRESS,
+    IN_PROGRESS_LABEL,
+    ORDER_FILTER_STATUSES,
+    type OrderStatusFilter,
+} from "@/lib/ecommerce/order-status-filter";
 
 type DashboardStats = {
     total_orders: number;
@@ -71,7 +88,7 @@ type OrderRow = Order & {
 };
 
 export type AttentionFilter = "off" | "all" | "paid";
-export type OrdersFilters = { attention: AttentionFilter; custom: boolean };
+export type OrdersFilters = { attention: AttentionFilter; custom: boolean; status: OrderStatusFilter };
 
 export const ATTENTION_PARAM: Record<AttentionFilter, string | null> = { off: null, all: "1", paid: "paid" };
 
@@ -99,16 +116,6 @@ export type OrdersInitialData = {
 };
 
 const LIMIT = 20;
-
-const ORDER_STATUSES: OrderStatus[] = [
-    "pending",
-    "confirmed",
-    "processing",
-    "shipped",
-    "delivered",
-    "cancelled",
-    "refunded",
-];
 
 function formatSGD(amount: number): string {
     return formatCurrency(amount);
@@ -176,7 +183,7 @@ function toDashboardStats(s: {
 
 export default function SettingsOrdersPage({
     initialData,
-    initialFilters = { attention: "off", custom: false },
+    initialFilters = { attention: "off", custom: false, status: "all" },
     canSeeCost,
     canCreateOrder = false,
     canCreateCustomer = false,
@@ -194,7 +201,7 @@ export default function SettingsOrdersPage({
 
     const [search, setSearch] = useState("");
     const [debouncedSearch, setDebouncedSearch] = useState("");
-    const [statusFilter, setStatusFilter] = useState<string>("all");
+    const [statusFilter, setStatusFilter] = useState<string>(initialFilters.status);
     const [customOnly, setCustomOnly] = useState(initialFilters.custom);
     const [attention, setAttention] = useState<AttentionFilter>(initialFilters.attention);
     const [dateFrom, setDateFrom] = useState("");
@@ -214,7 +221,19 @@ export default function SettingsOrdersPage({
     );
     const [statsLoading, setStatsLoading] = useState(!initialData?.dashboard);
     const [statsReload, setStatsReload] = useState(0);
-    const [newOrder, setNewOrder] = useState<"customer" | OrderCustomer | null>(null);
+    const [newOrder, setNewOrder] = useState<"customer" | OrderCustomerRef | null>(null);
+    const draftIds = useDraftKeys(ORDER_DRAFT_SCOPE);
+    const keptOrders =
+        canCreateOrder && newOrder === null
+            ? [...draftIds].flatMap((id) => {
+                  const kept = readOrderDraft(id);
+                  return kept ? [{ customer: kept.draft.customer, savedAt: kept.savedAt }] : [];
+              })
+            : [];
+    useOncePerKey(canCreateOrder ? "reopen" : null, () => {
+        const customer = openOrderCustomer();
+        if (customer) setNewOrder(customer);
+    });
 
     const skipStatsFetch = useRef(Boolean(initialData?.dashboard));
     const skipOrdersFetch = useRef(Boolean(initialData?.list));
@@ -349,6 +368,21 @@ export default function SettingsOrdersPage({
                 ) : null}
             </div>
 
+            {keptOrders.length > 0 ? (
+                <div className="space-y-2">
+                    {keptOrders.map(({ customer, savedAt }) => (
+                        <DraftNotice
+                            key={customer.id}
+                            kind="waiting"
+                            what={`order for ${customer.name}`}
+                            savedAt={savedAt}
+                            onRestore={() => setNewOrder(customer)}
+                            onDiscard={() => clearDraft(orderDraftKey(customer.id))}
+                        />
+                    ))}
+                </div>
+            ) : null}
+
             <div className={`grid grid-cols-2 gap-2 md:grid-cols-3 md:gap-4 ${canSeeCost ? "xl:grid-cols-5" : "xl:grid-cols-4"}`}>
                 <StatTile
                     icon={ShoppingCart}
@@ -410,7 +444,8 @@ export default function SettingsOrdersPage({
                     </SelectTrigger>
                     <SelectContent>
                         <SelectItem value="all">All statuses</SelectItem>
-                        {ORDER_STATUSES.map((s) => (
+                        <SelectItem value={IN_PROGRESS}>{IN_PROGRESS_LABEL}</SelectItem>
+                        {ORDER_FILTER_STATUSES.map((s) => (
                             <SelectItem key={s} value={s}>
                                 {orderStatusLabel(s)}
                             </SelectItem>

@@ -124,7 +124,7 @@ export function staffOrdersGuideSections(): DocSection[] {
       blocks: [
         {
           kind: "p",
-          text: "A customer who paid at the counter needs no link. Choose Already paid when you make the order, or press Mark as paid on the order's page later, and say how it was paid.",
+          text: "A customer who paid at the counter needs no link. Choose Already paid when you make the order, or press Mark paid another way on the order's page later, and say how it was paid.",
         },
         {
           kind: "table",
@@ -181,7 +181,7 @@ export function staffOrdersGuideSections(): DocSection[] {
           rows: [
             ["They pay", "Confirmed and paid; its stock comes out; a delivered order gets its courier label. Treat it like any other order."],
             ["They collect it at the studio", "Press Mark as collected on the order and confirm. It becomes Delivered now, with a line on its timeline saying where it was collected. No tracking number is asked for and no email is sent. A Self-collect order never shows Mark as shipped."],
-            ["They pay you another way", "Press Mark as paid on the order. It is confirmed the same way, and the link stops working."],
+            ["They pay you another way", "Press Mark paid another way on the order. It is confirmed the same way, and the link stops working."],
             ["They open the payment and leave", "Nothing changes. The link still works."],
             [`${PAY_LINK_LIFETIME_DAYS} days pass unpaid`, "The daily job cancels it. Email the link again before then to give it more time."],
             ["You cancel it", "Use Cancel on the order. The link stops working at once."],
@@ -210,7 +210,7 @@ export function staffOrdersGuideSections(): DocSection[] {
             "Press Pay. The order is made from the customisation at its Costings price, the payment link is emailed to the customer, and a QR code opens on your screen.",
             "The customer scans the QR with their phone camera and pays on Stripe's page. Their phone then shows that the payment is confirmed, the order, and that the receipt and invoice were emailed.",
             "Your screen changes to Paid by itself. Paid. Hand over the pillow. means the order is already delivered: a Self-collect customisation that is not a pre-order is delivered at payment. Paid. We'll tell the customer when it's ready to collect. means it is a pre-order: press Mark as collected on the Order page when they collect it. Paid. This order will be shipped. means it goes to normal fulfilment.",
-            "Open order takes you to the order's page, where the payment link card and Mark as paid are, as on any order made here.",
+            "Open order takes you to the order's page, where the payment link card and Mark paid another way are, as on any order made here.",
           ],
         },
         {
@@ -241,13 +241,14 @@ export function staffOrdersGuideSections(): DocSection[] {
             "Choose Self-collect or Ship to an address, as for Pay.",
             "Press Pay in-store. The order is made from the customisation at its Costings price and you are taken to its Order page. No payment link is emailed.",
             "Check that the money has arrived in the bank account.",
-            "Press Mark as paid on the Order page and choose PayNow or bank transfer to our account. Only then is the order paid: its stock is taken, the Discount code is counted, and the customer is emailed the receipt with the invoice. A Self-collect order that is not a pre-order is delivered at once. A Self-collect pre-order waits: press Mark as collected when the customer takes it.",
+            "Press Mark paid another way on the Order page, choose PayNow or bank transfer to our account, and press Mark as paid. Only then is the order paid: its stock is taken, the Discount code is counted, and the customer is emailed the receipt with the invoice. A Self-collect order that is not a pre-order is delivered at once. A Self-collect pre-order waits: press Mark as collected when the customer takes it.",
           ],
         },
         {
           kind: "list",
           items: [
             "Nothing is charged, taken from stock or emailed before you press Mark as paid.",
+            "The payment link card on the Order page turns paid by itself only for a payment through its own QR or link. A payment by the shop's printed QR never shows there, so the card keeps waiting until you mark it paid.",
             "Pay in-store takes no points: there is no page on the customer's phone to sign in on. A customer who wants to use points pays by Pay.",
             "Once Pay or Pay in-store is pressed the review step is closed. Pressing either again, on this device or another, opens the same order: a customisation never gets two orders.",
             "To change how it is paid, use the Order page: Email the link on the payment link card sends the link for the first time (it reads Email the link again only after it has been sent), and the link and Mark as paid can never both settle the order. A payment on the link after you marked it paid is flagged on the order for you to refund in Stripe.",

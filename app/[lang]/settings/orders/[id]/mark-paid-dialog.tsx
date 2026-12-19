@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { BadgeCheck, Loader2 } from "lucide-react";
+import { BadgeCheck, Banknote, Loader2, TriangleAlert } from "lucide-react";
 import { toast } from "sonner";
 
 import { EMPTY_PAID_HOW, PaidHowFields, paidHowFromDraft, type PaidHowDraft } from "@/components/settings/paid-how-fields";
@@ -67,19 +67,26 @@ export function MarkPaidDialog({
     return (
         <Dialog open={open} onOpenChange={(next) => (busy ? undefined : setOpen(next))}>
             <DialogTrigger asChild>
-                <Button type="button" className="w-full">
-                    <BadgeCheck className="h-4 w-4" />
-                    Mark as paid
+                <Button type="button" variant="outline" className="w-full md:w-auto">
+                    <Banknote className="h-4 w-4" />
+                    Mark paid another way
                 </Button>
             </DialogTrigger>
             <DialogContent className="max-w-lg">
                 <DialogHeader>
-                    <DialogTitle>Mark order #{orderNumber} as paid</DialogTitle>
+                    <DialogTitle>Mark order #{orderNumber} paid another way</DialogTitle>
                     <DialogDescription>
-                        {formatCurrency(total)} has already been paid. The order is confirmed, its stock is taken out,
-                        the customer gets the confirmation email, and its payment link stops working.
+                        Only for {formatCurrency(total)} paid without this link. The order is confirmed, its stock is
+                        taken out, the customer gets the confirmation email, and the payment link stops working.
                     </DialogDescription>
                 </DialogHeader>
+                <div className="flex items-start gap-2.5 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-sm text-amber-900 dark:text-amber-200">
+                    <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0" />
+                    <p>
+                        Check the money reached us first. Don’t go by the customer’s phone screen: a payment screenshot
+                        can be faked.
+                    </p>
+                </div>
                 <PaidHowFields
                     id="mark-paid"
                     amountLabel={formatCurrency(total)}

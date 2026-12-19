@@ -4,13 +4,15 @@ const h = vi.hoisted(() => ({
   stored: null as { slug: string; content: Record<string, unknown> } | null,
   inserted: [] as Record<string, unknown>[],
   updated: [] as Record<string, unknown>[],
+  invalidateTag: vi.fn(),
 }));
 
 vi.mock("next/server", async (original) => ({ ...(await original<typeof import("next/server")>()), after: vi.fn() }));
 vi.mock("@/lib/auth/admin", () => ({ requireAdmin: vi.fn(async () => null) }));
 vi.mock("@/lib/seo/indexnow", () => ({ blogPostUrls: () => [], pingIndexNow: vi.fn() }));
 vi.mock("@/lib/media-assets", () => ({ touchLastUsed: vi.fn(async () => {}) }));
-vi.mock("@/lib/blogs", () => ({ listAdminBlogPosts: vi.fn(), getAdminBlogPostById: vi.fn() }));
+vi.mock("@/lib/blogs", () => ({ BLOG_POSTS_TAG: "blog-posts", listAdminBlogPosts: vi.fn(), getAdminBlogPostById: vi.fn() }));
+vi.mock("@/lib/cache/invalidate", () => ({ invalidateTag: h.invalidateTag }));
 vi.mock("@/lib/supabase/server", () => ({
   supabaseAdmin: () => ({
     from: () => ({
@@ -50,6 +52,7 @@ beforeEach(() => {
   h.stored = null;
   h.inserted.length = 0;
   h.updated.length = 0;
+  h.invalidateTag.mockClear();
 });
 
 describe("saving a blog post", () => {
@@ -59,6 +62,7 @@ describe("saving a blog post", () => {
     expect((await res.json()).ok).toBe(true);
     expect(Object.keys(h.inserted[0].content as object)).toEqual(["en-US"]);
     expect(h.inserted[0].published_at).toEqual(expect.any(String));
+    expect(h.invalidateTag).toHaveBeenCalledWith("blog-posts");
   });
 
   it("saves an existing post whose 中文 tab was left empty", async () => {

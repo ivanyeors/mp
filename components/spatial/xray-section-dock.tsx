@@ -19,7 +19,7 @@ export function XraySectionDock({
           <p className="p-3 text-sm text-muted-foreground">Click a section on the x-ray to edit its fillings.</p>
         </>
       )}
-      <div ref={onSlot} className="flex min-h-0 flex-1 flex-col overflow-y-auto p-2" />
+      <div ref={onSlot} className="relative flex min-h-0 flex-1 flex-col overflow-y-auto p-2" />
     </aside>
   );
 }

@@ -3,6 +3,7 @@ import { requireAdminPage } from "@/lib/auth/admin";
 import { hasPermission } from "@/lib/auth/permissions";
 import { loadOrdersDashboard } from "@/lib/ecommerce/admin/orders-dashboard";
 import { listAdminOrders } from "@/lib/ecommerce/admin/orders-list";
+import { parseOrderStatusFilter } from "@/lib/ecommerce/order-status-filter";
 import SettingsOrdersPage, {
   ATTENTION_PARAM,
   type OrdersFilters,
@@ -16,13 +17,14 @@ export default async function OrdersPage({
   searchParams,
 }: {
   params: Promise<{ lang: string }>;
-  searchParams: Promise<{ attention?: string; custom?: string }>;
+  searchParams: Promise<{ attention?: string; custom?: string; status?: string }>;
 }) {
   const { lang } = await params;
   const query = await searchParams;
   const initialFilters: OrdersFilters = {
     attention: query.attention === "paid" ? "paid" : query.attention === "1" ? "all" : "off",
     custom: query.custom === "1",
+    status: parseOrderStatusFilter(query.status),
   };
   const locale: Locale = isSupportedLocale(lang) ? lang : DEFAULT_LOCALE;
 
@@ -37,6 +39,7 @@ export default async function OrdersPage({
         limit: "20",
         attention: ATTENTION_PARAM[initialFilters.attention],
         custom: initialFilters.custom ? "1" : null,
+        status: initialFilters.status === "all" ? null : initialFilters.status,
       },
       { canSeeCost },
     ),
@@ -49,7 +52,7 @@ export default async function OrdersPage({
 
   return (
     <SettingsOrdersPage
-      key={`${initialFilters.attention}|${initialFilters.custom}`}
+      key={`${initialFilters.attention}|${initialFilters.custom}|${initialFilters.status}`}
       initialFilters={initialFilters}
       initialData={initialData}
       canSeeCost={canSeeCost}

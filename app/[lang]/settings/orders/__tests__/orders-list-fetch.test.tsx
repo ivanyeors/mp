@@ -209,7 +209,7 @@ describe("the paid-only view the sidebar opens", () => {
       root!.render(
         <SettingsOrdersPage
           initialData={initialData}
-          initialFilters={{ attention: "paid", custom: false }}
+          initialFilters={{ attention: "paid", custom: false, status: "all" }}
           canSeeCost
         />,
       ),
@@ -233,5 +233,27 @@ describe("the paid-only view the sidebar opens", () => {
     await click(toggle());
     expect(toggle().textContent).toBe("Needs attention");
     expect(requests[2].params.get("attention")).toBe("1");
+  });
+});
+
+describe("the Orders in progress view the sidebar opens", () => {
+  it("keeps status=in_progress on the next page it asks for", async () => {
+    act(() => root!.unmount());
+    const host = document.createElement("div");
+    document.body.append(host);
+    root = createRoot(host);
+    requests = [];
+    act(() =>
+      root!.render(
+        <SettingsOrdersPage
+          initialData={initialData}
+          initialFilters={{ attention: "off", custom: false, status: "in_progress" }}
+          canSeeCost
+        />,
+      ),
+    );
+    await settle(400);
+    await goToPage(2);
+    expect(requests.map((r) => r.params.get("status"))).toEqual(["in_progress"]);
   });
 });

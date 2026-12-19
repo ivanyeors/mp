@@ -268,7 +268,7 @@ describe("POST /api/media-assets/merge", () => {
     const res = await post({ keeperId: KEEPER, duplicateIds: [DUP] });
     expect(res.status).toBe(200);
     expect(h.revalidateTag.mock.calls.map(([tag]) => tag).sort()).toEqual(
-      ["categories", "locations", "site-settings", "slide-in-sections"],
+      ["blog-posts", "categories", "locations", "site-settings", "slide-in-sections"],
     );
   });
 

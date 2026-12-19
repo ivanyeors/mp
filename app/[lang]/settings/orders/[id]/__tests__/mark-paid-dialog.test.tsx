@@ -80,7 +80,7 @@ const buttons = (text: string) =>
 const select = () => document.querySelector<HTMLSelectElement>('select[aria-label="How it was paid"]')!;
 const options = () => [...select().options].map((o) => o.textContent);
 async function open() {
-  await click(buttons("Mark as paid")[0]);
+  await click(buttons("Mark paid another way")[0]);
   await settle(50);
 }
 async function choose(value: string) {
@@ -92,6 +92,21 @@ async function choose(value: string) {
 const confirm = () => buttons("Mark as paid").at(-1)!;
 
 describe("Mark as paid on the Order page", () => {
+  it("is the exception path: an outline trigger, scoped to money paid without the link, with a warning first", async () => {
+    expect(buttons("Mark paid another way")[0].className.split(/\s+/)).toContain("btn-brand-outline");
+    expect(buttons("Mark as paid")).toEqual([]);
+    await open();
+    const dialog = document.querySelector("[role=dialog]")!;
+    expect(dialog.textContent).toContain("Mark order #MP-1 paid another way");
+    expect(dialog.textContent).toContain(
+      "paid without this link. The order is confirmed, its stock is taken out, the customer gets the confirmation email, and the payment link stops working.",
+    );
+    expect(dialog.textContent).toContain(
+      "Check the money reached us first. Don’t go by the customer’s phone screen: a payment screenshot can be faked.",
+    );
+    expect(confirm().textContent?.trim()).toBe("Mark as paid");
+  });
+
   it("asks Stripe for nothing until Staff open it, then for payments of exactly the order's total", async () => {
     expect(asked).toEqual([]);
     await open();

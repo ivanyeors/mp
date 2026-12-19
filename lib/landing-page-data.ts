@@ -1,22 +1,22 @@
 import { supabaseAdmin } from "@/lib/supabase/server";
 import { getSiteSettings } from "@/lib/site-settings";
 import { getReviewAggregates, type LandingRatings } from "@/lib/seo/review-aggregate";
-import { getProductBySlug } from "@/lib/ecommerce/products";
 
 async function getLandingRatings(): Promise<LandingRatings> {
   const empty = { average: 0, count: 0 };
   try {
-    const [basic, premium, bolster] = await Promise.all([
-      getProductBySlug("mpillow-basic"),
-      getProductBySlug("mpillow-premium"),
-      getProductBySlug("mbolster"),
-    ]);
-    const ids = [basic?.id, premium?.id, bolster?.id].filter(Boolean) as string[];
-    const aggregates = await getReviewAggregates(ids);
+    const { data, error } = await supabaseAdmin()
+      .from("products")
+      .select("id, slug")
+      .in("slug", ["mpillow-basic", "mpillow-premium", "mbolster"]);
+    if (error) throw new Error(error.message);
+    const idBySlug = new Map((data ?? []).map((row) => [row.slug as string, row.id as string]));
+    const aggregates = await getReviewAggregates([...idBySlug.values()]);
+    const ratingFor = (slug: string) => aggregates[idBySlug.get(slug) ?? ""] ?? empty;
     return {
-      basic: basic ? aggregates[basic.id] ?? empty : empty,
-      premium: premium ? aggregates[premium.id] ?? empty : empty,
-      bolster: bolster ? aggregates[bolster.id] ?? empty : empty,
+      basic: ratingFor("mpillow-basic"),
+      premium: ratingFor("mpillow-premium"),
+      bolster: ratingFor("mbolster"),
     };
   } catch {
     return { basic: empty, premium: empty, bolster: empty };

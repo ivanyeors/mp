@@ -142,7 +142,7 @@ function ToolChip({ tool }: { tool: ToolSpec }) {
         className={cn("p-1.5", tool.layout === "list" ? "w-64" : "w-auto min-w-[10rem]")}
       >
         {tool.layout === "list" ? (
-          <div className="max-h-64 space-y-0.5 overflow-y-auto">
+          <div className="relative max-h-64 space-y-0.5 overflow-y-auto">
             {tool.options.map((o) => (
               <button
                 key={o.value}

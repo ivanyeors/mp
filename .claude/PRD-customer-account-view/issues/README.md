@@ -11,11 +11,11 @@ it touches and can be shown working by itself.
 
 | # | Title | Type | Status | Blocked by |
 |---|-------|------|--------|------------|
-| [01](01-link-dropped-result.md) | Results menu: *Link customer…* on a Dropped Result, with *Who is this for?* | AFK | built, awaiting owner review | none |
-| [02](02-unlink-result.md) | Unlink a Result linked by mistake, paid ones too (Order and Points follow) | AFK, owner review | built, awaiting owner review | 01 |
-| [03](03-customer-page-people.md) | Customer page: each person's Results with their own status, and the account's Orders | AFK | built, awaiting owner review | 01 |
-| [04](04-order-page-person.md) | Order page: who each pillow is for, with their photos and measurements | AFK | built, awaiting owner review | none |
-| [05](05-profile-linked-results.md) | Profile: the account holder sees every linked Result and its photos, under its person | AFK | built, awaiting owner review | 01 |
+| [01](01-link-dropped-result.md) | Results menu: *Link customer…* on a Dropped Result, with *Who is this for?* | AFK | built | none |
+| [02](02-unlink-result.md) | Unlink a Result linked by mistake, paid ones too (Order and Points follow) | AFK, owner review | built | 01 |
+| [03](03-customer-page-people.md) | Customer page: each person's Results with their own status, and the account's Orders | AFK | built | 01 |
+| [04](04-order-page-person.md) | Order page: who each pillow is for, with their photos and measurements | AFK | built | none |
+| [05](05-profile-linked-results.md) | Profile: the account holder sees every linked Result and its photos, under its person | AFK | built | 01 |
 
 ## Dependency graph
 

@@ -113,6 +113,19 @@ const eslintConfig = defineConfig([
   { files: ["components/ui/**"], rules: { "mp/no-effect": "off", "mp/no-comment": "off" } },
   // Rewritten whole by scripts/gen-silhouette-master.mjs, header included.
   { files: ["lib/spatial-fillings/silhouette-master.ts"], rules: { "mp/no-comment": "off" } },
+  // The customisation pages, where a panel scrolls inside a fixed-height
+  // column (see eslint-rules/positioned-scroller.mjs). Elsewhere a static
+  // scroll box sits in a page that scrolls anyway; widen this when one bites.
+  {
+    files: [
+      "app/\\[lang\\]/mp-config/**",
+      "app/\\[lang\\]/mbolster-config/**",
+      "app/\\[lang\\]/mp-maker/**",
+      "components/configurator/**",
+      "components/spatial/**",
+    ],
+    rules: { "mp/positioned-scroller": "error" },
+  },
   // Tooling keeps the house style (comments that say why) and may import
   // scripts/; it still may not reach Shopify.
   {

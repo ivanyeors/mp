@@ -180,3 +180,23 @@ describe("severities", () => {
     }
   });
 });
+
+describe("mp/positioned-scroller in the config", () => {
+  const panel = 'export const P = () => <div className="flex-1 overflow-y-auto" />;\n';
+
+  it("reports a static scroll box on the customisation pages", async () => {
+    for (const file of [
+      "app/[lang]/mp-config/mp-config-client.tsx",
+      "app/[lang]/mbolster-config/mbolster-config-client.tsx",
+      "app/[lang]/mp-maker/page.tsx",
+      "components/configurator/x.tsx",
+      "components/spatial/x.tsx",
+    ]) {
+      expect(await rules(file, panel), file).toContain("mp/positioned-scroller");
+    }
+  });
+
+  it("is not on elsewhere yet", async () => {
+    expect(await rules("app/[lang]/settings/rma/page.tsx", panel)).not.toContain("mp/positioned-scroller");
+  });
+});

@@ -3,7 +3,8 @@ import { blogPostUrls, pingIndexNow } from "@/lib/seo/indexnow";
 import { supabaseAdmin } from "@/lib/supabase/server";
 import { requireAdmin } from "@/lib/auth/admin";
 import { touchLastUsed } from "@/lib/media-assets";
-import { listAdminBlogPosts } from "@/lib/blogs";
+import { BLOG_POSTS_TAG, listAdminBlogPosts } from "@/lib/blogs";
+import { invalidateTag } from "@/lib/cache/invalidate";
 import { blogInputError, CreateBlogSchema } from "@/lib/blog-post-input";
 
 export const runtime = "nodejs";
@@ -49,6 +50,8 @@ export async function POST(req: Request) {
             { status: isDup ? 409 : 500 }
         );
     }
+
+    invalidateTag(BLOG_POSTS_TAG);
 
     if (data?.slug && data.status === "published") {
         after(() => pingIndexNow(blogPostUrls(data.slug as string)));

@@ -2,7 +2,7 @@
 
 **Issue:** not filed
 **Type:** AFK
-**Status:** built and merged into `claude/ecstatic-cerf-22jd7j`; reviewer said ship; awaiting owner review
+**Status:** built; reviewer said ship
 **Blocked by:** 01
 **Labels:** `enhancement`, `area:storefront`
 
