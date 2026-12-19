@@ -277,7 +277,7 @@ describe("Customers list: page 2 then page 3, answered out of order", () => {
 });
 
 describe("Customers list: the search box", () => {
-  const searchBox = () => host.querySelector<HTMLInputElement>('input[placeholder="Search by name or email…"]')!;
+  const searchBox = () => host.querySelector<HTMLInputElement>('input[aria-label="Search customers"]')!;
   const list = (initialFilters?: { stage: string[] }) => (
     <CustomersClient initialData={{ customers: customersPage(1, "Pageone") as never }} initialFilters={initialFilters as never} />
   );

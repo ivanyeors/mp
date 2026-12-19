@@ -2,7 +2,7 @@
 
 **Issue:** not filed
 **Type:** AFK
-**Status:** not started. Since 2026-10-31 the *Customer lifecycle* chart above the list (`app/[lang]/settings/customers/lifecycle-card.tsx`) shows each stage's live count, by sub-status, and choosing a stage filters the list; *Email this stage* and the chip row are still to build
+**Status:** partly built (2026-12-19, slice 13). The chip row is built: *All* and one chip per stage, above the Segments row, under the search box (`app/[lang]/settings/customers/stage-chips.tsx`). Each shows its count from the `admin_customer_lifecycle_counts` summary (the Customer lifecycle chart's source, so a stage's count is what the *Stage* filter lists), "—" when that fails, links to `?stage=<stage>`, and filters the list in place. Still to build: *Email this stage* (a stage chip's menu for `campaigns`, with its Segment saved on first use) and the one-line note under the row
 **Blocked by:** 03
 **Labels:** `enhancement`, `needs-triage`, `P3`, `area:admin`
 
@@ -24,5 +24,5 @@ Staff see the shape of the customer base at a glance. The demo: a row reads *Lea
 ## Acceptance criteria
 
 - [ ] Counts match the list when the chip is chosen.
-- [ ] A failed count shows a dash, never zero.
-- [ ] The row scrolls sideways on a phone and never widens the page.
+- [x] A failed count shows a dash, never zero. (slice 13)
+- [x] The row scrolls sideways on a phone and never widens the page. (slice 13)
