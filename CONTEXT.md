@@ -629,7 +629,7 @@ _Avoid_: calling it marketing, or gating it on **Marketing consent** (migration 
 
 **Review request**:
 The one message, by email and (when they opted in) WhatsApp, that asks a **Customer** for a **Google review**, with an unconditional *"need anything else? message us"* line. It goes once per Customer, ever, to every eligible Customer alike.
-_Avoid_: choosing who is asked by satisfaction, returns or ratings, or offering anything for a review — both break Google's review policy
+_Avoid_: choosing who is asked by satisfaction, returns or ratings, or offering anything for a review — both break Google's review policy. The message itself still offers nothing; the account page's **Activity points** for a Shop review and a **Linked Google review** (ADR 0069, owner, 2026-12-19) are never mentioned in it
 
 **Linked Google review**:
 A **Google review** that **Staff** have confirmed belongs to a **Customer**. Google never says who wrote a review, so the code only suggests a match, from the name and the timing of a **Review request**.
@@ -678,6 +678,34 @@ _Avoid_: "tier", "level" or "status" (nothing changes after a milestone but the 
 **Points expiry**:
 Retired (owner, 2026-10-31; ADR 0030 amendment). Points never expire: a balance is kept however long it is between orders, no reminder is sent about it, and no date is shown beside it.
 _Avoid_: an expiry date, a "use them before" reminder, or any copy that implies points lapse
+
+**Activity points**:
+Points for looking after a pillow and for using the account page (ADR 0069), each kind written by one database function and paid once per its `points_ledger.activity_key`: `care_done` (a **Tick**, per pillow: cover sheets 1, pillow case 2, whole pillow 5), `care_month` (**Month complete**, 5), `sleep_logged` (a night in the **Sleep log**, 1), `visit_attended` (a **Re-adjustment booking** Staff mark *Attended*, 50), `review_checked` (a **Shop review** of a product the Customer bought, once Staff approve it, whatever the stars, 100 once per product) and `google_review_linked` (a **Linked Google review**, 50 once per account). Each amount is a `site_settings` key; 0 turns it off and hides its offer. Usable at once, never taken back, nothing for partners, and never counted towards a **Milestone bonus**.
+_Avoid_: "rewards", "game", "streak", "score"; paying for a review when it is written, or for *I've posted it*; counting them towards a Milestone bonus
+
+**Wash day**:
+The one weekday a **Customer**'s pillows are washed on (`customers.wash_day`, ISO 1 to 7, default 5, Friday), for every pillow on the account (owner, 2026-12-19: "no one will wash in different dates"). Cover sheets fall on every wash day, the pillow case on the third wash day of each month, and the whole pillow once a year on the first wash day on or after the anniversary of the earliest pillow still held, every pillow together. A pillow is due from the first wash day after it arrived; a bolster has no wash dates.
+_Avoid_: a wash day per person or per pillow; wash dates for an **Mbolster**
+
+**Tick**:
+The Customer's *Mark done* on one wash date (`care_ticks`: task, date, how many pillows it covered). One tick covers every pillow due that day and pays `care_done` per pillow. A wash can be ticked from its date until the day before the next wash of the same kind (the whole pillow: 35 days). A tick is kept even when it pays nothing.
+_Avoid_: one tick per pillow; ticking a wash still ahead
+
+**Moved on**:
+A wash not ticked by the time it closes. It earns nothing and is shown as moved on, never as missed, late or overdue; the next date stands.
+_Avoid_: "missed", "overdue", "late", a red state, a streak count
+
+**Month complete**:
+Every wash of a calendar month that has not moved on is ticked. Paid once per account and month (`care_month`), by the tick that leaves none of that month's washes open or ahead.
+_Avoid_: counting a moved-on wash against the Customer
+
+**Sleep log**:
+The Customer's own record of a night (`sleep_nights`: the evening it began, bedtime, wake time, and how the pillow felt: too low, just right or too high), for last night or the night before. Private: server-only, never on a Staff page. The Customer can delete it all; the ledger keeps the night's date, so a deleted night never pays again. It holds no score and the page draws no health conclusion from it; three nights in seven that felt too high or too low point to changing the firmness or a **Re-adjustment**.
+_Avoid_: "sleep score", "sleep quality", "improve your sleep"; showing it to Staff
+
+**Stamp**:
+A mark on the account page for something done once (named every pillow, a first week of sleep logged, four fresh weeks, a first whole wash, a check-up attended). Worked out from the records each time; nothing is stored and no points are paid.
+_Avoid_: "badge", "level", "achievement unlocked"
 
 ## Email marketing (PRD-email-marketing, PRD-campaign-email-editor, PRD-email-funnel, ADR 0036, ADR 0054)
 
