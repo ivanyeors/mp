@@ -11,6 +11,8 @@
 //  - Basic Mpillow: two approved, so no breakdown and no Show all.
 //  - Mbolster: none approved (one pending), so its page says "No reviews yet".
 // The home page's stories section shows the three newest with text.
+// `--scenario account-home` leaves Jamie's reviews to account-home-reviews.mjs,
+// so Jamie's Premium review steps aside there.
 //
 //   preview shoot /mpillow-premium /mpillow-basic /bolster / /account/orders/MP-20495
 //
@@ -26,7 +28,7 @@ const PRODUCTS = [
 ];
 const [PREMIUM, BASIC, BOLSTER] = PRODUCTS.map((p) => p.id);
 
-export default function productPageReviews({ now }) {
+export default function productPageReviews({ scenario, now }) {
   const ago = (days, hours = 0) => new Date(now.getTime() - (days * 24 + hours) * 3_600_000).toISOString();
   let n = 0;
   const review = (product, fields) => {
@@ -65,18 +67,22 @@ export default function productPageReviews({ now }) {
         updated_at: ago(30),
       })),
       product_reviews: [
-        review(PREMIUM, {
-          customer_id: JAMIE,
-          order_id: JAMIE_ORDER,
-          author_name: "Jamie L.",
-          rating: 5,
-          title: "The height is finally right",
-          body: "The fitting took about half an hour. Mum and I each got one, and the side height matches our shoulders now. I sleep on my side most nights and it stays comfortable till morning.",
-          created_at: ago(2),
-          store_reply: "Thank you, Jamie! Glad the fitting worked for you and your mum. Come back any time if the height needs a tweak.",
-          store_reply_at: ago(1, 18),
-          store_reply_by_name: "Ivan",
-        }),
+        ...(scenario === "account-home"
+          ? []
+          : [
+              review(PREMIUM, {
+                customer_id: JAMIE,
+                order_id: JAMIE_ORDER,
+                author_name: "Jamie L.",
+                rating: 5,
+                title: "The height is finally right",
+                body: "The fitting took about half an hour. Mum and I each got one, and the side height matches our shoulders now. I sleep on my side most nights and it stays comfortable till morning.",
+                created_at: ago(2),
+                store_reply: "Thank you, Jamie! Glad the fitting worked for you and your mum. Come back any time if the height needs a tweak.",
+                store_reply_at: ago(1, 18),
+                store_reply_by_name: "Ivan",
+              }),
+            ]),
         review(PREMIUM, {
           author_name: "Priya S.",
           rating: 4,
