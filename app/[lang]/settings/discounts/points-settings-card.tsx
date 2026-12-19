@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { InfoTip } from "@/components/ui/info-tip";
 import { Input } from "@/components/ui/input";
+import { DatePicker, DateTimePicker } from "@/components/ui/date-picker";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { MAX_MILESTONES, milestoneCostRows, type PointsMilestone } from "@/lib/points/milestones";
@@ -238,11 +239,11 @@ export function PointsSettingsCard() {
                         <div className="grid gap-4 sm:grid-cols-2">
                             <div className="space-y-1.5">
                                 <Label htmlFor="points-launch">Launch (Singapore time)</Label>
-                                <Input
+                                <DateTimePicker
                                     id="points-launch"
-                                    type="datetime-local"
                                     value={toSgInput(settings.launchAt)}
-                                    onChange={(e) => set("launchAt", fromSgInput(e.target.value))}
+                                    onChange={(v) => set("launchAt", fromSgInput(v))}
+                                    clearable
                                 />
                                 <p className="text-xs text-muted-foreground">Only orders paid from then earn points.</p>
                             </div>
@@ -292,11 +293,11 @@ export function PointsSettingsCard() {
                             />
                             <div className="space-y-1.5">
                                 <Label htmlFor="points-in-person-notice">Customers told about points in the shop on</Label>
-                                <Input
+                                <DatePicker
                                     id="points-in-person-notice"
-                                    type="date"
                                     value={settings.inPersonNoticeAt ?? ""}
-                                    onChange={(e) => set("inPersonNoticeAt", e.target.value || null)}
+                                    onChange={(v) => set("inPersonNoticeAt", v || null)}
+                                    clearable
                                 />
                                 <p className="text-xs text-muted-foreground">
                                     {inPersonNoticeHint(settings.inPersonNoticeAt)}

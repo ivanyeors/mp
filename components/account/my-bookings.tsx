@@ -1,12 +1,11 @@
 "use client";
 
 import * as React from "react";
-import { CalendarIcon, MapPin } from "lucide-react";
+import { MapPin } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
-import { Calendar } from "@/components/ui/calendar";
+import { DatePicker } from "@/components/ui/date-picker";
 import { Label } from "@/components/ui/label";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
 
@@ -56,14 +55,6 @@ const sgtToday = () =>
   new Intl.DateTimeFormat("en-CA", { timeZone: SGT, year: "numeric", month: "2-digit", day: "2-digit" }).format(
     new Date(),
   );
-
-const ymdToLocal = (ymd: string) => {
-  const [y, m, d] = ymd.split("-").map(Number);
-  return new Date(y, m - 1, d);
-};
-
-const localToYmd = (d: Date) =>
-  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 
 const CURRENT = "current";
 
@@ -166,7 +157,6 @@ function ChangeBookingForm({
     places.some((p) => p.id === booking.locationId) ? (booking.locationId as string) : "",
   );
   const [date, setDate] = React.useState("");
-  const [dateOpen, setDateOpen] = React.useState(false);
   const [slots, setSlots] = React.useState<Slot[]>([]);
   const [suggestions, setSuggestions] = React.useState<DaySuggestion[]>([]);
   const [loading, setLoading] = React.useState(false);
@@ -252,32 +242,12 @@ function ChangeBookingForm({
 
       <div className="flex flex-col gap-2">
         <Label htmlFor={`date-${booking.eventId}`}>New date</Label>
-        <Popover open={dateOpen} onOpenChange={setDateOpen}>
-          <PopoverTrigger asChild>
-            <Button
-              id={`date-${booking.eventId}`}
-              type="button"
-              variant="field"
-              className={cn("w-full justify-start font-normal", !date && "text-muted-foreground")}
-            >
-              <CalendarIcon className="mr-2 size-4 shrink-0" />
-              {date ? dayLabel(date) : "Pick a date"}
-            </Button>
-          </PopoverTrigger>
-          <PopoverContent className="w-auto p-0" align="start">
-            <Calendar
-              mode="single"
-              captionLayout="dropdown"
-              selected={date ? ymdToLocal(date) : undefined}
-              defaultMonth={ymdToLocal(date || sgtToday())}
-              onSelect={(d) => {
-                setDateOpen(false);
-                if (d) void pickDate(localToYmd(d));
-              }}
-              disabled={{ before: ymdToLocal(sgtToday()) }}
-            />
-          </PopoverContent>
-        </Popover>
+        <DatePicker
+          id={`date-${booking.eventId}`}
+          value={date}
+          onChange={(ymd) => void pickDate(ymd)}
+          min={sgtToday()}
+        />
       </div>
 
       <div className="flex flex-col gap-2" aria-live="polite">
