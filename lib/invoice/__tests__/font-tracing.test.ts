@@ -10,8 +10,14 @@ const picomatch = createRequire(import.meta.url)("next/dist/compiled/picomatch")
   options: { dot: boolean; contains: boolean },
 ) => (path: string) => boolean;
 
-const RENDERS = /\b(sendPaidOrderEmails|markStaffOrderPaid|renderInvoicePdf|sendInvoiceEmail|invoiceAttachment)\(/;
-const DEFINERS = ["lib/invoice/index.ts", "lib/invoice/receipt.ts", "lib/invoice/send.ts", "lib/staff-orders/mark-paid.ts"];
+const RENDERS = /\b(sendPaidOrderEmails|markStaffOrderPaid|recordPaidInStore|renderInvoicePdf|sendInvoiceEmail|invoiceAttachment)\(/;
+const DEFINERS = [
+  "lib/invoice/index.ts",
+  "lib/invoice/receipt.ts",
+  "lib/invoice/send.ts",
+  "lib/staff-orders/mark-paid.ts",
+  "lib/staff-orders/dropped-paid-in-store.ts",
+];
 
 function files(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {
@@ -45,7 +51,14 @@ describe("the invoice's Chinese font and logo reach every route that renders an 
 
   it("finds the routes that render an invoice, directly or through the receipt email", () => {
     expect(routes().sort()).toEqual(
-      ["/api/pay/[token]/invoice", "/api/shop/orders/[id]/invoice", "/api/staff-orders", "/api/staff-orders/[id]/mark-paid", "/api/stripe/webhook"].sort(),
+      [
+        "/api/pay/[token]/invoice",
+        "/api/shop/orders/[id]/invoice",
+        "/api/staff-orders",
+        "/api/staff-orders/[id]/mark-paid",
+        "/api/results/[id]/paid-in-store",
+        "/api/stripe/webhook",
+      ].sort(),
     );
     expect(routes().every((r) => !/\.tsx?$/.test(r))).toBe(true);
   });

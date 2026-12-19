@@ -7,7 +7,7 @@ import { transitionResult } from "@/lib/result-lifecycle";
 import { ASSIGNED_BUILD_COLUMNS, loadAssignedBuild, type AssignedBuildOk } from "@/lib/results/assigned-build";
 import { normaliseResultEmail } from "@/lib/results/owner";
 import { isCompanion } from "@/lib/results/paired-build";
-import { isSelfCollectAddress } from "@/lib/shipping/self-collect";
+import { collectionAddress, isSelfCollectAddress, type CollectLocation } from "@/lib/shipping/self-collect";
 import { MIN_CHARGE, PAYABLE_STATUSES, payLinkExpiry } from "@/lib/staff-orders/shared";
 import { insertResultOrderItems, type ResultOrderMember } from "@/lib/staff-orders/result-lines";
 
@@ -28,8 +28,15 @@ export type FromResultOutcome =
   | ({ ok: true } & OrderFromResult)
   | { ok: false; status: number; error: string; orderId?: string };
 
+export type FromResultOptions = {
+  collectAt?: CollectLocation;
+  from?: "review_step" | "dropped_result";
+};
+
+export type Refusal = Extract<FromResultOutcome, { ok: false }>;
+
 export const FROM_RESULT_COLUMNS =
-  `${ASSIGNED_BUILD_COLUMNS}, status, source, suggested_size, suggested_tier, suggested_length, payment_intent_id, authorized_amount, order_id, customer_id, customer_email, customer_phone, coupon_id, coupon_code, attribution_source, is_pre_order, data` as const;
+  `${ASSIGNED_BUILD_COLUMNS}, status, source, suggested_size, suggested_tier, suggested_length, payment_intent_id, authorized_amount, order_id, customer_id, customer_email, customer_phone, coupon_id, coupon_code, attribution_source, is_pre_order, data, assigned_at` as const;
 
 export type FromResultRow = {
   id: string;
@@ -63,16 +70,17 @@ export type FromResultRow = {
   attribution_source: string | null;
   is_pre_order: boolean | null;
   data: unknown;
+  assigned_at: string | null;
 };
 
-const refuse = (status: number, error: string, orderId?: string): FromResultOutcome => ({
+const refuse = (status: number, error: string, orderId?: string): Refusal => ({
   ok: false,
   status,
   error,
   ...(orderId ? { orderId } : {}),
 });
 
-export function whyNotPayableInPerson(row: FromResultRow): FromResultOutcome | null {
+export function whyNotPayableInPerson(row: FromResultRow): Refusal | null {
   if (row.order_id) return refuse(409, "This customisation already has an order.", row.order_id);
   if (row.payment_intent_id) return refuse(409, "This customisation has a card hold, so it is paid by Accept.");
   if (row.source === "staff_assisted") return refuse(409, "An Assisted customisation is paid by its customer from the finish page.");
@@ -84,6 +92,16 @@ export function whyNotPayableInPerson(row: FromResultRow): FromResultOutcome | n
   );
   if (!life.ok) return refuse(409, `This customisation can't be paid at the counter now: ${life.error}.`);
   return null;
+}
+
+function recipientOf(row: FromResultRow): string {
+  const name = (row.data as { name?: unknown } | null)?.name;
+  if (typeof name === "string" && name.trim()) return name.trim();
+  return normaliseResultEmail(row.customer_email) ?? "Customer";
+}
+
+function collectedAt(row: FromResultRow, at: CollectLocation, recipient: string): FromResultRow {
+  return { ...row, shipping_method: null, shipping_rate: null, shipping_address: collectionAddress(at, recipient) };
 }
 
 function asBuilt(row: FromResultRow): FromResultRow {
@@ -138,12 +156,29 @@ async function buyerOf(
   };
 }
 
-export async function createOrderFromResult(
+type Before = Pick<FromResultRow, "assigned_at" | "shipping_method" | "shipping_rate" | "shipping_address">;
+
+const beforeOf = (row: FromResultRow): Before => ({
+  assigned_at: row.assigned_at ?? null,
+  shipping_method: row.shipping_method,
+  shipping_rate: row.shipping_rate,
+  shipping_address: row.shipping_address,
+});
+
+export type PlannedResultOrder = {
+  anchorRow: FromResultRow;
+  mateRow: FromResultRow | null;
+  before: ReadonlyMap<string, Before>;
+  members: Array<ResultOrderMember & { row: FromResultRow }>;
+  totals: ReturnType<typeof resultOrderTotals>;
+  handOverOnPayment: boolean;
+};
+
+export async function planOrderFromResult(
   admin: SupabaseClient,
   resultId: string,
-  actor: FromResultActor,
-  now: Date = new Date(),
-): Promise<FromResultOutcome> {
+  opts: FromResultOptions = {},
+): Promise<({ ok: true } & PlannedResultOrder) | Refusal> {
   const load = async (id: string) =>
     admin.from("mp_config_responses").select(FROM_RESULT_COLUMNS).eq("id", id).maybeSingle();
 
@@ -177,7 +212,9 @@ export async function createOrderFromResult(
     }
   }
 
-  const rows = [anchorRow, ...(mateRow ? [mateRow] : [])].map(asBuilt);
+  const originals = [anchorRow, ...(mateRow ? [mateRow] : [])];
+  const recipient = recipientOf(anchorRow);
+  const rows = originals.map(asBuilt).map((row) => (opts.collectAt ? collectedAt(row, opts.collectAt, recipient) : row));
   const members: Array<ResultOrderMember & { row: FromResultRow }> = [];
   for (const row of rows) {
     const build = await loadAssignedBuild(admin, row);
@@ -185,9 +222,49 @@ export async function createOrderFromResult(
     members.push({ row, build, serviceLines: build.serviceLines });
   }
   const handOverOnPayment =
-    isSelfCollectAddress(anchorRow.shipping_address) && !members.some((m) => m.row.is_pre_order);
+    isSelfCollectAddress(members[0]!.row.shipping_address) && !members.some((m) => m.row.is_pre_order);
   const totals = resultOrderTotals(members);
-  if (totals.total < MIN_CHARGE) return refuse(409, `The total is below the S$${MIN_CHARGE.toFixed(2)} Stripe can take.`);
+  if (totals.total < MIN_CHARGE) {
+    return refuse(409, `The total is below the S$${MIN_CHARGE.toFixed(2)} Stripe can take.`);
+  }
+  return {
+    ok: true,
+    anchorRow,
+    mateRow,
+    before: new Map(originals.map((r) => [r.id, beforeOf(r)])),
+    members,
+    totals,
+    handOverOnPayment,
+  };
+}
+
+const ORDER_CREATED: Record<NonNullable<FromResultOptions["from"]>, { source: string; single: string; pair: string }> = {
+  review_step: {
+    source: "in_person_result",
+    single: "for an in-person customisation. Awaiting payment.",
+    pair: "for an in-person Paired build (Mpillow and Mbolster). Awaiting payment.",
+  },
+  dropped_result: {
+    source: "dropped_result_paid_in_store",
+    single: "from a Dropped customisation, to record its in-store payment.",
+    pair: "from a Dropped Paired build (Mpillow and Mbolster), to record its in-store payment.",
+  },
+};
+
+export async function createOrderFromResult(
+  admin: SupabaseClient,
+  resultId: string,
+  actor: FromResultActor,
+  now: Date = new Date(),
+  opts: FromResultOptions = {},
+): Promise<FromResultOutcome> {
+  const plan = await planOrderFromResult(admin, resultId, opts);
+  if (!plan.ok) return plan;
+  const { anchorRow, mateRow, before, members, totals, handOverOnPayment } = plan;
+  const delivery = (row: Before) =>
+    opts.collectAt
+      ? { shipping_method: row.shipping_method, shipping_rate: row.shipping_rate, shipping_address: row.shipping_address }
+      : {};
 
   let buyer: Awaited<ReturnType<typeof buyerOf>>;
   try {
@@ -213,7 +290,7 @@ export async function createOrderFromResult(
       coupon_id: anchorRow.coupon_id,
       coupon_code: anchorRow.coupon_code,
       total: totals.total,
-      shipping_address: anchorRow.shipping_address,
+      shipping_address: members[0]!.row.shipping_address,
       hand_over_on_payment: handOverOnPayment,
       payment_method: "stripe",
       locale: buyer.locale,
@@ -224,12 +301,21 @@ export async function createOrderFromResult(
   const orderId = order.id as string;
   const memberIds = members.map((m) => m.row.id);
 
+  const giveBack = async (onlyStatus?: string) => {
+    for (const id of memberIds) {
+      const was = before.get(id)!;
+      let back = admin
+        .from("mp_config_responses")
+        .update({ status: "held", order_id: null, final_amount: null, assigned_at: was.assigned_at, ...delivery(was) })
+        .eq("id", id)
+        .eq("order_id", orderId);
+      if (onlyStatus) back = back.eq("status", onlyStatus);
+      await back;
+    }
+  };
+
   const undo = async (status: number, error: string): Promise<FromResultOutcome> => {
-    await admin
-      .from("mp_config_responses")
-      .update({ status: "held", order_id: null, final_amount: null, assigned_at: null })
-      .in("id", memberIds)
-      .eq("order_id", orderId);
+    await giveBack();
     await admin.from("orders").delete().eq("id", orderId);
     return refuse(status, error);
   };
@@ -261,6 +347,7 @@ export async function createOrderFromResult(
         assigned_length: m.row.assigned_length,
         assigned_at: now.toISOString(),
         final_amount: round2(m.build.pricing.total),
+        ...delivery(m.row),
       })
       .eq("id", m.row.id)
       .eq("status", "held")
@@ -276,22 +363,16 @@ export async function createOrderFromResult(
 
   const { data: still, error: stillErr } = await admin.from("orders").select("status, paid_at").eq("id", orderId).maybeSingle();
   if (stillErr || !still || still.paid_at || !PAYABLE_STATUSES.has(String(still.status))) {
-    await admin
-      .from("mp_config_responses")
-      .update({ status: "held", order_id: null, final_amount: null, assigned_at: null })
-      .in("id", memberIds)
-      .eq("order_id", orderId)
-      .eq("status", life.status);
+    await giveBack(life.status);
     return refuse(409, "Its order was closed while it was being made. Press Pay again.");
   }
 
+  const said = ORDER_CREATED[opts.from ?? "review_step"];
   await admin.from("order_timeline").insert({
     order_id: orderId,
     event_type: "order_created",
-    message: mateRow
-      ? `Order made by ${actor.email} for an in-person Paired build (Mpillow and Mbolster). Awaiting payment.`
-      : `Order made by ${actor.email} for an in-person customisation. Awaiting payment.`,
-    metadata: { source: "in_person_result", result_id: anchorRow.id, ...(mateRow ? { paired_result_id: mateRow.id } : {}), created_by: actor.email },
+    message: `Order made by ${actor.email} ${mateRow ? said.pair : said.single}`,
+    metadata: { source: said.source, result_id: anchorRow.id, ...(mateRow ? { paired_result_id: mateRow.id } : {}), created_by: actor.email },
   });
 
   return {

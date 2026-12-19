@@ -20,6 +20,18 @@ import { checkoutState, retrieveCheckout } from "@/lib/stripe/close-checkout";
 
 export type MarkPaidActor = { userId: string; email: string };
 
+export type MarkPaidOptions = {
+  outsideDatedAt?: { at: Date; because: "result_created" };
+  sendEmails?: boolean;
+};
+
+const DATED_BECAUSE: Record<NonNullable<MarkPaidOptions["outsideDatedAt"]>["because"], string> = {
+  result_created: "when the customisation was made",
+};
+
+const sgDay = (at: Date) =>
+  new Intl.DateTimeFormat("en-SG", { timeZone: "Asia/Singapore", day: "numeric", month: "short", year: "numeric" }).format(at);
+
 export type MarkPaidOutcome =
   | { ok: true; paidAt: string; method: string; warnings: string[] }
   | { ok: false; status: number; error: string };
@@ -105,10 +117,17 @@ async function stripePayment(
   };
 }
 
-function outsidePayment(how: Extract<PaidHow, { kind: "outside" }>, actor: MarkPaidActor, now: Date): Payment {
+function outsidePayment(
+  how: Extract<PaidHow, { kind: "outside" }>,
+  actor: MarkPaidActor,
+  now: Date,
+  dated: MarkPaidOptions["outsideDatedAt"],
+): Payment {
   const label = OUTSIDE_STRIPE_METHOD_LABELS[how.method];
+  const at = dated && dated.at.getTime() < now.getTime() ? dated.at : now;
+  const datedLine = dated ? ` Dated ${sgDay(at)}, ${DATED_BECAUSE[dated.because]}.` : "";
   return {
-    paidAt: now.toISOString(),
+    paidAt: at.toISOString(),
     method: how.method,
     reference: null,
     ledgerMetadata: {
@@ -116,8 +135,9 @@ function outsidePayment(how: Extract<PaidHow, { kind: "outside" }>, actor: MarkP
       method: how.method,
       note: how.note ?? null,
       marked_by: actor.email,
+      ...(dated ? { dated_by: dated.because, marked_at: now.toISOString() } : {}),
     },
-    timeline: `Marked paid by ${actor.email}, outside Stripe: ${label}.${how.note ? ` Note: ${how.note}` : ""}`,
+    timeline: `Marked paid by ${actor.email}, outside Stripe: ${label}.${how.note ? ` Note: ${how.note}` : ""}${datedLine}`,
   };
 }
 
@@ -165,6 +185,7 @@ export async function markStaffOrderPaid(
   how: PaidHow,
   actor: MarkPaidActor,
   now: Date = new Date(),
+  opts: MarkPaidOptions = {},
 ): Promise<MarkPaidOutcome> {
   const link = await loadPayLinkRow(admin, orderId);
   if (!link) return refuse(404, "Only an order Staff made can be marked paid.");
@@ -196,7 +217,7 @@ export async function markStaffOrderPaid(
     if ("ok" in checked) return checked;
     payment = checked;
   } else {
-    payment = outsidePayment(how, actor, now);
+    payment = outsidePayment(how, actor, now, opts.outsideDatedAt);
   }
 
   const stillOpen = await closeOpenCheckout(order, how, stripe);
@@ -307,11 +328,17 @@ export async function markStaffOrderPaid(
     payment_intent: payment.reference,
   }).catch((err) => console.error(`[staff-order] Could not note the payment on ${orderId}:`, err));
 
-  try {
-    await sendPaidOrderEmails(orderId, { ...order, currency: order.currency ?? "SGD", paid_at: payment.paidAt }, admin);
-  } catch (err) {
-    console.error(`[staff-order] Order emails failed for ${orderId}:`, err);
-    warnings.push("Marked paid, but the confirmation email could not be sent.");
+  if (opts.sendEmails === false) {
+    await addOrderTimelineEvent(orderId, "receipt_not_sent", `No receipt emailed: ${actor.email} chose not to send one.`, {
+      marked_by: actor.email,
+    }).catch((err) => console.error(`[staff-order] Could not note the unsent receipt on ${orderId}:`, err));
+  } else {
+    try {
+      await sendPaidOrderEmails(orderId, { ...order, currency: order.currency ?? "SGD", paid_at: payment.paidAt }, admin);
+    } catch (err) {
+      console.error(`[staff-order] Order emails failed for ${orderId}:`, err);
+      warnings.push("Marked paid, but the confirmation email could not be sent.");
+    }
   }
 
   if (!handedOver) scheduleAutoLabel(admin, orderId);
