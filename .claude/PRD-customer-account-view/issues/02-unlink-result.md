@@ -2,7 +2,7 @@
 
 **Issue:** not filed
 **Type:** AFK, owner review (moves a paid **Order** and takes back **Points**)
-**Status:** built; reviewer said ship (money); migration `20261218220000_result_unlink_order.sql` applied to the live database on 2026-12-19; follow-ups are backlog issues #657 to #664
+**Status:** built; reviewer said ship (money); migration `20261218220000_result_unlink_order.sql` applied to the live database on 2026-12-19; follow-ups are backlog issues #657 to #663
 **Blocked by:** 01
 **Labels:** `enhancement`, `area:admin`
 
