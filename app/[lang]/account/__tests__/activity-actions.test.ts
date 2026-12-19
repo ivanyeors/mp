@@ -252,6 +252,27 @@ describe("markWashDone for a pillow with no delivery here", () => {
     expect(await markWashDone("sheets", "2026-12-18")).toEqual({ ok: true, points: 1, monthPoints: 0 });
     expect(rpcCalls("record_care_tick").map((c) => c.args.p_pillows)).toEqual([1]);
   });
+
+  it("pays what Up next showed on 18 Dec when the pillows on record are delivered here on 19 Dec", async () => {
+    h.db.customer_sleepers = [{ id: "s-mum", customer_id: SHOPIFY, name: "Mum", created_at: "2026-10-01T04:00:00Z" }];
+    h.db.customer_pillows!.push({ customer_id: SHOPIFY, sleeper_id: "s-mum", linked_at: "2026-12-01T03:00:00Z" });
+    const read = async (today: string) => ({ ...(await loadCareState(fakeSupabaseAdmin(h.db) as never, SHOPIFY, today)), amounts: { sheets: 1, case: 2, whole: 5 } });
+    const shown = findWash(await read("2026-12-18"), "2026-12-18", "case", "2026-12-18");
+    expect(shown).toMatchObject({ state: "open", pillows: 2, points: 4 });
+
+    h.db.customer_purchase_lines!.push({
+      customer_id: SHOPIFY, product_type: "pillow", tier: "premium", order_id: "o-3", order_item_id: "i-3", paid_at: "2026-12-10T04:00:00Z",
+    });
+    h.db.order_items!.push({ id: "i-3", quantity: 2, returned_quantity: 0 });
+    h.db.order_item_sleepers = [{ order_item_id: "i-3", unit: 1, sleeper_id: "s-mum", removed_at: null }];
+    h.db.orders!.push({ id: "o-3", customer_id: SHOPIFY, delivered_at: "2026-12-19T02:00:00Z" });
+    at("2026-12-19T04:00:00Z");
+    expect(findWash(await read("2026-12-19"), "2026-12-19", "case", "2026-12-18")).toMatchObject({ state: "open", pillows: 2, points: 4 });
+    expect(await markWashDone("case", "2026-12-18")).toEqual({ ok: true, points: 2, monthPoints: 0 });
+    expect(rpcCalls("record_care_tick").map((c) => c.args)).toEqual([
+      { p_customer_id: SHOPIFY, p_task: "case", p_due_on: "2026-12-18", p_pillows: shown!.pillows },
+    ]);
+  });
 });
 
 describe("setWashDay", () => {

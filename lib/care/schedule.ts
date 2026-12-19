@@ -145,6 +145,27 @@ export function openWashes(input: CareInput, today: SgDay): Wash[] {
   return washDates(input, today, addDays(today, -(WHOLE_WASH_OPEN_DAYS + 7)), today).filter((w) => w.state === "open");
 }
 
+export type ClosingWash = Pick<Wash, "task" | "dueOn" | "points">;
+
+function roundOf(task: WashTask, dueOn: SgDay): [SgDay, SgDay] {
+  if (task === "sheets") {
+    const monday = addDays(dueOn, 1 - isoWeekday(dueOn));
+    return [monday, addDays(monday, 6)];
+  }
+  if (task === "case") return [monthStart(dueOn), addDays(nextMonthStart(dueOn), -1)];
+  return [addDays(dueOn, -6), addDays(dueOn, 6)];
+}
+
+export function washesClosedBy(input: CareInput, today: SgDay, day: WashDay): ClosingWash[] {
+  if (day === input.washDay) return [];
+  const changed: CareInput = { ...input, washDay: day, washDaySetOn: today };
+  return openWashes(input, today).flatMap((w) => {
+    const [from, to] = roundOf(w.task, w.dueOn);
+    const kept = washDates(changed, today, from, to).some((n) => n.task === w.task && (n.state === "open" || n.state === "ahead"));
+    return kept ? [] : [{ task: w.task, dueOn: w.dueOn, points: w.points }];
+  });
+}
+
 export function upcomingWash(input: CareInput, today: SgDay, task: WashTask): Wash | null {
   return washDates(input, today, addDays(today, 1), addDays(today, 400)).find((w) => w.task === task) ?? null;
 }

@@ -306,7 +306,7 @@ function productArrivals(read: PillowYearRead, people: readonly HomePerson[]): P
     const days = [
       ...(product.productType === "bolster"
         ? holders.flatMap((p) => p.bolsters.flatMap((b) => (b.arrivedOn ? [b.arrivedOn] : [])))
-        : read.pillows.filter((p) => p.tier === product.tier).map((p) => p.arrivedOn)),
+        : read.pillows.flatMap((p) => (p.tier === product.tier && p.deliveredOn ? [p.deliveredOn] : []))),
     ].sort();
     if (days[0]) out.push({ slug, arrivedOn: days[0], names: holders.map((p) => p.name) });
   }
@@ -536,13 +536,13 @@ function visitRow(input: PillowYearInput): YearRow | null {
   };
 }
 
-export function nextCheckup(pillows: readonly Pick<HeldPillow, "tier" | "arrivedOn">[], months: number, today: SgDay): SgDay | null {
+export function nextCheckup(pillows: readonly Pick<HeldPillow, "tier" | "deliveredOn">[], months: number, today: SgDay): SgDay | null {
   const dates = pillows
-    .filter((p) => p.tier === "premium")
-    .map((p) => {
+    .flatMap((p) => (p.tier === "premium" && p.deliveredOn ? [p.deliveredOn] : []))
+    .map((deliveredOn) => {
       let k = 1;
-      while (addMonths(p.arrivedOn, k * months) <= today) k++;
-      return addMonths(p.arrivedOn, k * months);
+      while (addMonths(deliveredOn, k * months) <= today) k++;
+      return addMonths(deliveredOn, k * months);
     })
     .sort();
   return dates[0] ?? null;

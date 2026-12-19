@@ -9,6 +9,7 @@ import {
   careStrip,
   careView,
   coversLine,
+  washDayCloses,
   type CareHome,
   type CellLook,
   type StripCell,
@@ -424,5 +425,5 @@ export function careCalendarSlot(care: CareHome | null, pillows: HomePillows | n
 export function washDaySlot(care: CareHome | null, pillows: HomePillows | null): ReactNode {
   if (!care) return null;
   const view = careView(care, pillows);
-  return view === "calendar" || view === "coming" ? <WashDaySetting day={care.washDay} /> : null;
+  return view === "calendar" || view === "coming" ? <WashDaySetting day={care.washDay} closes={washDayCloses(care)} /> : null;
 }

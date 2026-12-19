@@ -2,18 +2,20 @@
 
 import { useState, useTransition } from "react";
 import { setWashDay } from "@/app/[lang]/account/activity-actions";
-import { WASH_DAYS, WEEKDAYS } from "@/lib/account-home/care";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { WASH_DAYS, WEEKDAYS, closingNote, type WashDayCloses } from "@/lib/account-home/care";
 import type { WashDay } from "@/lib/care/schedule";
 import { cn } from "@/lib/utils";
 
-export function WashDaySetting({ day }: { day: WashDay }) {
+export function WashDaySetting({ day, closes }: { day: WashDay; closes: WashDayCloses }) {
   const [chosen, setChosen] = useState<WashDay>(day);
   const [saved, setSaved] = useState<WashDay | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [asking, setAsking] = useState<{ day: WashDay; from: WashDay; open: boolean } | null>(null);
   const [saving, startSaving] = useTransition();
 
-  const choose = (next: WashDay) => {
-    if (next === chosen || saving) return;
+  const save = (next: WashDay) => {
     const before = chosen;
     setChosen(next);
     setSaved(null);
@@ -28,6 +30,22 @@ export function WashDaySetting({ day }: { day: WashDay }) {
       }
     });
   };
+
+  const choose = (next: WashDay) => {
+    if (next === chosen || saving) return;
+    if (closes[next]?.length) setAsking({ day: next, from: chosen, open: true });
+    else save(next);
+  };
+
+  const keep = () => setAsking((a) => (a ? { ...a, open: false } : a));
+
+  const confirm = () => {
+    if (!asking) return;
+    keep();
+    save(asking.day);
+  };
+
+  const closing = asking ? (closes[asking.day] ?? []) : [];
 
   return (
     <section id="wash-day" data-setting="wash-day" aria-labelledby="wash-day-title" className="scroll-mt-32 space-y-3 lg:scroll-mt-24">
@@ -71,6 +89,28 @@ export function WashDaySetting({ day }: { day: WashDay }) {
           </p>
         ) : null}
       </div>
+      <Dialog open={asking?.open ?? false} onOpenChange={(open) => (open ? undefined : keep())}>
+        <DialogContent hideClose data-wash-day="confirm" data-typography-scope="app" className="sm:max-w-md">
+          {asking ? (
+            <>
+              <DialogHeader>
+                <DialogTitle className="text-lg font-semibold">{`Change your wash day to ${WEEKDAYS[asking.day].long}?`}</DialogTitle>
+                <DialogDescription>
+                  {`${closingNote(asking.day, closing)} Already washed? Mark ${closing.length === 1 ? "it" : "them"} done first.`}
+                </DialogDescription>
+              </DialogHeader>
+              <DialogFooter>
+                <Button type="button" variant="outline" onClick={keep}>
+                  {`Keep ${WEEKDAYS[asking.from].long}`}
+                </Button>
+                <Button type="button" onClick={confirm}>
+                  {`Change to ${WEEKDAYS[asking.day].long}`}
+                </Button>
+              </DialogFooter>
+            </>
+          ) : null}
+        </DialogContent>
+      </Dialog>
     </section>
   );
 }

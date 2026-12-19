@@ -24,6 +24,7 @@ vi.mock("@/lib/supabase/server", async () => {
 const { supabaseAdmin } = await import("@/lib/supabase/server");
 const { loadCareHome } = await import("@/lib/account-home/care-load");
 const { careCalendarSlot } = await import("../care-calendar");
+const { washDayCloses } = await import("@/lib/account-home/care");
 const { WashDaySetting } = await import("../wash-day");
 
 const ME = "aaaaaaaa-0000-4000-8000-000000000001";
@@ -34,10 +35,23 @@ let root: Root | null = null;
 let host: HTMLElement;
 
 async function mount(day: 1 | 2 | 3 | 4 | 5 | 6 | 7) {
+  const closes = washDayCloses(await loadCareHome(supabaseAdmin(), ME, NOW));
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
-  await act(async () => root!.render(<WashDaySetting day={day} />));
+  await act(async () => root!.render(<WashDaySetting day={day} closes={closes} />));
+}
+
+const confirm = () => document.querySelector<HTMLElement>('[role="dialog"]');
+const button = (name: string) => [...(confirm()?.querySelectorAll("button") ?? [])].find((b) => b.textContent === name) ?? null;
+
+async function press(el: HTMLElement) {
+  await act(async () => {
+    el.click();
+  });
+  await act(async () => {
+    await new Promise((r) => setTimeout(r, 0));
+  });
 }
 
 const chip = (name: string) => host.querySelector<HTMLInputElement>(`input[aria-label="${name}"]`)!;
@@ -106,10 +120,63 @@ describe("the Wash day chips", () => {
   it("go back to the saved day and say why when the save is refused", async () => {
     h.session = null;
     await mount(5);
-    await choose("Monday");
+    await choose("Sunday");
     expect(chip("Friday").checked).toBe(true);
-    expect(chip("Monday").checked).toBe(false);
+    expect(chip("Sunday").checked).toBe(false);
     expect(host.querySelector('[role="alert"]')?.textContent).toBe("Please sign in again.");
     expect(h.db.customers!.map((c) => c.wash_day)).toEqual([5, 5]);
   });
+
+  it("ask first when the day chosen would close a wash open now, and save nothing until asked to", async () => {
+    h.db.site_settings = [{ key: "points_enabled", value: "true" }];
+    await mount(5);
+    await choose("Wednesday");
+    expect(confirm()?.textContent).toContain("Change your wash day to Wednesday?");
+    expect(confirm()?.textContent).toContain(
+      "Changing to Wednesday closes this week's cover sheets (+2) and December's pillow cases (+4). Already washed? Mark them done first.",
+    );
+    expect(chip("Friday").checked).toBe(true);
+    expect(h.db.customers!.map((c) => c.wash_day)).toEqual([5, 5]);
+
+    await press(button("Keep Friday")!);
+    expect(confirm()).toBeNull();
+    expect(chip("Friday").checked).toBe(true);
+    expect(h.db.customers!.map((c) => c.wash_day)).toEqual([5, 5]);
+
+    await choose("Wednesday");
+    await press(button("Change to Wednesday")!);
+    expect(confirm()).toBeNull();
+    expect(h.db.customers!.map((c) => [c.id, c.wash_day])).toEqual([
+      [ME, 3],
+      [OTHER, 5],
+    ]);
+    expect(chip("Wednesday").checked).toBe(true);
+    expect(host.querySelector('[role="status"]')?.textContent).toBe("Saved. Every wash now falls on a Wednesday.");
+  });
+
+  it("put the keyboard on Keep in the question, with both answers as buttons, and Escape keeps the day", async () => {
+    await mount(5);
+    await choose("Thursday");
+    const dialog = confirm()!;
+    expect(dialog.getAttribute("aria-labelledby")).toBe(dialog.querySelector("h2")?.id);
+    expect(document.activeElement).toBe(button("Keep Friday"));
+    expect([...dialog.querySelectorAll("button")].map((b) => [b.textContent, b.disabled, b.tabIndex])).toEqual([
+      ["Keep Friday", false, 0],
+      ["Change to Thursday", false, 0],
+    ]);
+    await act(async () => {
+      document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+    });
+    expect(confirm()).toBeNull();
+    expect(chip("Friday").checked).toBe(true);
+    expect(h.db.customers!.map((c) => c.wash_day)).toEqual([5, 5]);
+  });
+
+  it("name the washes without points when Points is off", async () => {
+    await mount(5);
+    await choose("Tuesday");
+    expect(confirm()?.textContent).toContain("Changing to Tuesday closes this week's cover sheets and December's pillow cases.");
+    expect(confirm()?.textContent).not.toContain("+");
+  });
 });
+

@@ -103,8 +103,8 @@ export function sampleRead(over: Partial<PillowYearRead> = {}): PillowYearRead {
     washDay: 5,
     washDaySetOn: null,
     pillows: [
-      { start: "delivered", orderId: "o-old", orderItemId: "i-basic", unit: 1, tier: "basic", arrivedOn: "2026-08-18", person: { sleeperId: "mum" } },
-      { start: "delivered", orderId: "o-new", orderItemId: "i-premium", unit: 1, tier: "premium", arrivedOn: "2026-11-20", person: { sleeperId: null } },
+      { start: "delivered", orderId: "o-old", orderItemId: "i-basic", unit: 1, tier: "basic", arrivedOn: "2026-08-18", deliveredOn: "2026-08-18", person: { sleeperId: "mum" } },
+      { start: "delivered", orderId: "o-new", orderItemId: "i-premium", unit: 1, tier: "premium", arrivedOn: "2026-11-20", deliveredOn: "2026-11-20", person: { sleeperId: null } },
     ],
     ticks: TICKS,
     amounts: AMOUNTS,

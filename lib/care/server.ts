@@ -3,7 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { sgDate } from "@/lib/analytics/sg-calendar";
 import { pillowOwnership } from "@/lib/customer-pillow/bought";
 import { loadBoughtPillows } from "@/lib/customer-pillow/load";
-import { pillowsByPerson, type Sleeper } from "@/lib/customer-pillow/people";
+import { pillowsByPerson } from "@/lib/customer-pillow/people";
 import { loadSleepers } from "@/lib/sleepers/load";
 
 import {
@@ -29,6 +29,7 @@ export type HeldPillow = {
   unit: number;
   tier: "basic" | "premium" | null;
   arrivedOn: SgDay;
+  deliveredOn: SgDay | null;
   person: PillowPerson | null;
 };
 
@@ -56,7 +57,7 @@ const isTask = (v: string): v is WashTask => (WASH_TASKS as readonly string[]).i
 
 const asTier = (v: string | null | undefined): HeldPillow["tier"] => (v === "basic" || v === "premium" ? v : null);
 
-const latest = (dates: readonly string[]): string | null => [...dates].sort((a, b) => Date.parse(b) - Date.parse(a))[0] ?? null;
+const earliest = (dates: readonly string[]): string | null => [...dates].sort((a, b) => Date.parse(a) - Date.parse(b))[0] ?? null;
 
 export async function loadWashDay(admin: SupabaseClient, customerId: string): Promise<{ washDay: WashDay; washDaySetOn: SgDay | null }> {
   const { data, error } = await admin.from("customers").select("wash_day, wash_day_set_on").eq("id", customerId).maybeSingle();
@@ -67,17 +68,16 @@ export async function loadWashDay(admin: SupabaseClient, customerId: string): Pr
   return { washDay: isWashDay(day) ? day : DEFAULT_WASH_DAY, washDaySetOn: setOn };
 }
 
-function onRecordStart(
-  person: { sleeper: Sleeper | null; link: LinkRow | null; fittings: FittingRow[] },
-  migrated: MigratedRow | null,
-): { start: PillowStart; at: string } | null {
-  if (person.sleeper === null && migrated?.imported_at && count(migrated.shopify_orders_count) > 0) {
-    return { start: "imported", at: migrated.imported_at };
-  }
-  const fitted = latest(person.fittings.map((f) => f.fitted_at));
-  if (fitted) return { start: "fitted", at: fitted };
-  return person.link ? { start: "linked", at: person.link.linked_at } : null;
+type OnRecord = { start: Exclude<PillowStart, "delivered">; on: SgDay };
+
+function onRecordStart(person: { link: LinkRow | null; fittings: FittingRow[] }, importedOn: SgDay | null): OnRecord | null {
+  if (importedOn) return { start: "imported", on: importedOn };
+  const fitted = earliest(person.fittings.map((f) => f.fitted_at));
+  if (fitted) return { start: "fitted", on: sgDate(fitted) };
+  return person.link ? { start: "linked", on: sgDate(person.link.linked_at) } : null;
 }
+
+const byArrival = (a: HeldPillow, b: HeldPillow) => (a.arrivedOn === b.arrivedOn ? 0 : a.arrivedOn < b.arrivedOn ? -1 : 1);
 
 export async function loadHeldPillows(admin: SupabaseClient, customerId: string, today: SgDay): Promise<HeldPillow[]> {
   const [bought, tiers, orders, links, fittings, migrated, sleepers] = await Promise.all([
@@ -113,35 +113,51 @@ export async function loadHeldPillows(admin: SupabaseClient, customerId: string,
     ((orders.data ?? []) as OrderRow[]).flatMap((o) => (o.delivered_at ? [[String(o.id), sgDate(o.delivered_at)] as const] : [])),
   );
 
-  const ordered = bought.bought.flatMap((b): HeldPillow[] => {
-    const arrivedOn = arrivedOf.get(b.orderId);
-    if (!arrivedOn || arrivedOn > today) return [];
-    return [
-      {
-        start: "delivered",
-        orderId: b.orderId,
-        orderItemId: b.orderItemId,
-        unit: b.unit,
-        tier: tierOf.get(b.orderItemId) ?? null,
-        arrivedOn,
-        person: personOf.get(`${b.orderItemId}#${b.unit}`) ?? null,
-      },
-    ];
-  });
+  const ordered = bought.bought
+    .flatMap((b): HeldPillow[] => {
+      const arrivedOn = arrivedOf.get(b.orderId);
+      if (!arrivedOn || arrivedOn > today) return [];
+      return [
+        {
+          start: "delivered",
+          orderId: b.orderId,
+          orderItemId: b.orderItemId,
+          unit: b.unit,
+          tier: tierOf.get(b.orderItemId) ?? null,
+          arrivedOn,
+          deliveredOn: arrivedOn,
+          person: personOf.get(`${b.orderItemId}#${b.unit}`) ?? null,
+        },
+      ];
+    })
+    .sort(byArrival);
 
-  const holding = new Set(ordered.flatMap((p) => (p.person ? [p.person.sleeperId] : [])));
-  const shopifyOrders = migrated.data ? count((migrated.data as MigratedRow).shopify_orders_count) : null;
-  const onRecord = people.flatMap((p): HeldPillow[] => {
-    const sleeperId = p.sleeper?.id ?? null;
-    if (holding.has(sleeperId)) return [];
-    if (!pillowOwnership({ boughtHere: false, linked: p.link !== null, shopifyOrders, fittings: p.fittings.length })) return [];
-    const from = onRecordStart(p, (migrated.data as MigratedRow | null) ?? null);
-    const arrivedOn = from ? sgDate(from.at) : null;
-    if (!from || !arrivedOn || arrivedOn > today) return [];
-    return [{ start: from.start, orderId: null, orderItemId: null, unit: 1, tier: null, arrivedOn, person: { sleeperId } }];
-  });
+  const migratedRow = (migrated.data as MigratedRow | null) ?? null;
+  const shopifyOrders = migratedRow ? count(migratedRow.shopify_orders_count) : null;
+  const importedOn = shopifyOrders && migratedRow?.imported_at ? sgDate(migratedRow.imported_at) : null;
+  const onRecord = new Map(
+    people.flatMap((p) => {
+      if (!pillowOwnership({ boughtHere: false, linked: p.link !== null, shopifyOrders, fittings: p.fittings.length })) return [];
+      const from = onRecordStart(p, importedOn);
+      return from && from.on <= today ? [[p.sleeper?.id ?? null, from] as const] : [];
+    }),
+  );
 
-  return [...ordered, ...onRecord].sort((a, b) => (a.arrivedOn === b.arrivedOn ? 0 : a.arrivedOn < b.arrivedOn ? -1 : 1));
+  const firstOrdered = new Map<string | null, HeldPillow>();
+  for (const p of ordered) if (p.person && !firstOrdered.has(p.person.sleeperId)) firstOrdered.set(p.person.sleeperId, p);
+
+  const held = ordered.map((p): HeldPillow => {
+    const from = p.person ? onRecord.get(p.person.sleeperId) : undefined;
+    const first = p.person ? firstOrdered.get(p.person.sleeperId) === p : false;
+    return from && first && from.on < p.arrivedOn ? { ...p, start: from.start, arrivedOn: from.on } : p;
+  });
+  const alone = [...onRecord].flatMap(([sleeperId, from]): HeldPillow[] =>
+    firstOrdered.has(sleeperId)
+      ? []
+      : [{ start: from.start, orderId: null, orderItemId: null, unit: 1, tier: null, arrivedOn: from.on, deliveredOn: null, person: { sleeperId } }],
+  );
+
+  return [...held, ...alone].sort(byArrival);
 }
 
 export async function loadCareTicks(admin: SupabaseClient, customerId: string): Promise<CareTick[]> {

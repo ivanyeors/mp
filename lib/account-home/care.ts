@@ -5,7 +5,9 @@ import {
   openWashes,
   upcomingWash,
   washDates,
+  washesClosedBy,
   type CareInput,
+  type ClosingWash,
   type SgDay,
   type SgMonth,
   type Wash,
@@ -133,6 +135,32 @@ export function careNext(input: CareInput, today: SgDay): NextWash[] {
 function listed(items: readonly string[]): string {
   if (items.length <= 1) return items[0] ?? "";
   return `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`;
+}
+
+const MONTH = new Intl.DateTimeFormat("en-US", { timeZone: "UTC", month: "long" });
+
+const CLOSING_NAME: Record<WashTask, (dueOn: SgDay) => string> = {
+  sheets: () => "this week's cover sheets",
+  case: (dueOn) => `${MONTH.format(new Date(`${dueOn}T00:00:00Z`))}'s pillow cases`,
+  whole: () => "this year's whole pillow wash",
+};
+
+export type WashDayCloses = Partial<Record<WashDay, ClosingWash[]>>;
+
+export function washDayCloses(care: CareHome): WashDayCloses {
+  return Object.fromEntries(
+    WASH_DAYS.flatMap((d) => {
+      const closes = washesClosedBy(care, care.today, d);
+      return closes.length ? [[d, closes]] : [];
+    }),
+  );
+}
+
+export function closingNote(day: WashDay, closes: readonly ClosingWash[]): string {
+  const named = [...closes]
+    .sort((a, b) => WASH_TASKS.indexOf(a.task) - WASH_TASKS.indexOf(b.task))
+    .map((w) => `${CLOSING_NAME[w.task](w.dueOn)}${w.points > 0 ? ` (+${w.points.toLocaleString("en-SG")})` : ""}`);
+  return `Changing to ${WEEKDAYS[day].long} closes ${listed(named)}.`;
 }
 
 type Owner = { name: string | null; at: number; pillows: number };

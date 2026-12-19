@@ -210,6 +210,17 @@ describe("nextCheckup", () => {
     expect(nextCheckup(pillows, 12, "2027-11-20")).toBe("2028-11-20");
     expect(nextCheckup(pillows.filter((p) => p.tier === "basic"), 12, TODAY)).toBeNull();
   });
+
+  it("counts from the delivery here, not the earlier day a pillow on record started its washes", () => {
+    const merged = sampleRead().pillows.map((p) => (p.tier === "premium" ? { ...p, start: "imported" as const, arrivedOn: "2026-10-20" } : p));
+    expect(nextCheckup(merged, 12, TODAY)).toBe("2027-11-20");
+    const reviews = (today: string) =>
+      buildPillowYear(sampleInput(sampleRead({ today, pillows: merged })))
+        .today.filter((r) => r.key === "write-review:p-premium")
+        .map((r) => r.meta);
+    expect(reviews("2026-12-03")).toEqual([]);
+    expect(reviews("2026-12-04")[0]).toMatch(/^Arrived 2 weeks ago/);
+  });
 });
 
 describe("stamps", () => {
