@@ -81,6 +81,11 @@ export default function points({ scenario, now }) {
     entry("pts-m-6", POINTS_CUSTOMER, "spend", -1000, 1, { order_id: POINTS_ORDER }),
     // ADR 0065: Mei said who a pillow on an earlier order is for.
     entry("pts-m-7", POINTS_CUSTOMER, "pillow_named", 10, 0, { order_id: "pts-order-m1", note: "Order MP-20388, unit 2" }),
+    // ADR 0069: Mei looked after her pillows, logged a night, came to a visit and had a review approved.
+    entry("pts-m-8", POINTS_CUSTOMER, "care_done", 2, 0, { activity_key: "sheets:2026-12-18", note: "Cover sheets, 18 Dec 2026, 2 pillows" }),
+    entry("pts-m-9", POINTS_CUSTOMER, "sleep_logged", 1, 0, { activity_key: "2026-12-17" }),
+    entry("pts-m-10", POINTS_CUSTOMER, "visit_attended", 50, 0, { activity_key: "pts-booking-m1", note: "Re-adjustment visit, Premium Mpillow · Size M" }),
+    entry("pts-m-11", POINTS_CUSTOMER, "review_checked", 100, 0, { activity_key: "pts-product-premium", note: "Review of the Premium Mpillow" }),
   ];
 
   const candidates = [
@@ -111,6 +116,15 @@ export default function points({ scenario, now }) {
         { key: "points_claim_bonus", value: "1000" },
         { key: "points_claim_bonus_months", value: "3" },
         { key: "points_name_pillow", value: "10" },
+        // ADR 0069: points for care, sleep, visits and reviews, at the seeded amounts.
+        { key: "points_care_sheets", value: "1" },
+        { key: "points_care_case", value: "2" },
+        { key: "points_care_whole", value: "5" },
+        { key: "points_care_month", value: "5" },
+        { key: "points_sleep_night", value: "1" },
+        { key: "points_visit", value: "50" },
+        { key: "points_review", value: "100" },
+        { key: "points_google_review", value: "50" },
         { key: "points_milestones", value: "1000:100,2500:300,5000:800,10000:2000" },
       ],
       points_ledger: ledger,
@@ -237,6 +251,69 @@ export default function points({ scenario, now }) {
         { available: sum(tables?.points_ledger ?? ledger, (r) => r.customer_id === p_customer_id), pending: pending(p_customer_id) },
       ],
       is_partner_customer: () => false,
+      // 20261219120000_points_activity.sql: each pays its kind once, by activity_key, at the amount saved.
+      record_care_tick: ({ p_customer_id, p_task, p_due_on, p_pillows }, { tables }) => {
+        const ticks = (tables.care_ticks ??= []);
+        const days = (a, b) => Math.abs(Date.parse(a) - Date.parse(b)) / 86_400_000;
+        if (ticks.some((t) => t.customer_id === p_customer_id && t.task === p_task && days(t.due_on, p_due_on) < 7)) return 0;
+        const tick = { id: `tick-${ticks.length + 1}`, customer_id: p_customer_id, task: p_task, due_on: p_due_on, pillows: p_pillows, points_ledger_id: null, created_at: new Date().toISOString() };
+        ticks.push(tick);
+        const amount = setting(tables, `points_care_${p_task}`, { sheets: 1, case: 2, whole: 5 }[p_task] ?? 0);
+        const row = pay(tables, p_customer_id, "care_done", `${p_task}:${p_due_on}`, amount * p_pillows, `Wash ${p_task}, ${p_due_on}, ${p_pillows} pillows`);
+        tick.points_ledger_id = row?.id ?? null;
+        return row?.points ?? 0;
+      },
+      grant_care_month: ({ p_customer_id, p_month }, { tables }) =>
+        pay(tables, p_customer_id, "care_month", p_month, setting(tables, "points_care_month", 5), `Every wash of ${p_month}`)?.points ?? 0,
+      log_sleep_night: ({ p_customer_id, p_night, p_bedtime, p_woke_at, p_feel }, { tables }) => {
+        const nights = (tables.sleep_nights ??= []);
+        const at = new Date().toISOString();
+        const held = nights.find((n) => n.customer_id === p_customer_id && n.night === p_night);
+        if (held) Object.assign(held, { bedtime: p_bedtime, woke_at: p_woke_at, feel: p_feel ?? null, updated_at: at });
+        else nights.push({ customer_id: p_customer_id, night: p_night, bedtime: p_bedtime, woke_at: p_woke_at, feel: p_feel ?? null, created_at: at, updated_at: at });
+        return pay(tables, p_customer_id, "sleep_logged", p_night, setting(tables, "points_sleep_night", 1), null)?.points ?? 0;
+      },
+      grant_visit_attended: ({ p_booking_id }, { tables }) => {
+        const b = (tables.readjustment_bookings ?? []).find((r) => r.id === p_booking_id);
+        if (!b || b.status !== "attended" || !b.customer_id) return 0;
+        return pay(tables, b.customer_id, "visit_attended", p_booking_id, setting(tables, "points_visit", 50), `Re-adjustment visit, ${b.product_label ?? ""}`)?.points ?? 0;
+      },
+      grant_review_checked: ({ p_review_id }, { tables }) => {
+        const r = (tables.product_reviews ?? []).find((x) => x.id === p_review_id);
+        const slug = (tables.products ?? []).find((p) => p.id === r?.product_id)?.slug;
+        if (!r || r.status !== "approved" || !r.customer_id || !r.order_id || !["mpillow-premium", "mpillow-basic", "mbolster"].includes(slug)) return 0;
+        return pay(tables, r.customer_id, "review_checked", r.product_id, setting(tables, "points_review", 100), `Review of ${slug}`)?.points ?? 0;
+      },
+      grant_google_review_linked: ({ p_customer_id }, { tables }) => {
+        if (!(tables.customer_google_reviews ?? []).some((l) => l.customer_id === p_customer_id)) return 0;
+        return pay(tables, p_customer_id, "google_review_linked", "google", setting(tables, "points_google_review", 50), null)?.points ?? 0;
+      },
     },
   };
+}
+
+function setting(tables, key, fallback) {
+  const v = (tables.site_settings ?? []).find((r) => r.key === key)?.value?.trim();
+  return v && /^\d{1,6}$/.test(v) ? Number(v) : fallback;
+}
+
+function pay(tables, customerId, kind, activityKey, points, note) {
+  const ledger = (tables.points_ledger ??= []);
+  const on = (tables.site_settings ?? []).find((r) => r.key === "points_enabled")?.value === "true";
+  if (!on || points <= 0 || ledger.some((r) => r.customer_id === customerId && r.kind === kind && r.activity_key === activityKey)) return null;
+  const row = {
+    id: `pts-activity-${ledger.length + 1}`,
+    customer_id: customerId,
+    kind,
+    points,
+    order_id: null,
+    refund_id: null,
+    note,
+    created_by_profile_id: null,
+    milestone: null,
+    activity_key: activityKey,
+    created_at: new Date().toISOString(),
+  };
+  ledger.push(row);
+  return row;
 }

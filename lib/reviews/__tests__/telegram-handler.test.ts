@@ -31,6 +31,7 @@ const h = vi.hoisted(() => ({
   replyInGroup: vi.fn(),
   replyInChat: vi.fn(),
   sendGroupCard: vi.fn(),
+  rpc: vi.fn<(fn: string, args: Record<string, unknown>) => Promise<{ data: unknown; error: null }>>(async () => ({ data: 100, error: null })),
 }));
 
 vi.mock("@/lib/supabase/server", () => ({ supabaseAdmin: () => h.db }));
@@ -150,7 +151,7 @@ beforeEach(() => {
     ],
     products: [{ id: "p1", slug: "mpillow-basic", content: { "en-US": { title: "Mpillow Basic" } } }],
   };
-  h.db = createFakeSupabase(h.tables);
+  h.db = { ...createFakeSupabase(h.tables), rpc: h.rpc };
 });
 
 describe("isReviewUpdate", () => {
@@ -223,7 +224,7 @@ describe("RBAC on review buttons", () => {
 
   it("refuses when the role's permissions cannot be read", async () => {
     h.tables.admin_roles = [];
-    h.db = createFakeSupabase(h.tables);
+    h.db = { ...createFakeSupabase(h.tables), rpc: h.rpc };
     await tap(IVAN, post());
     expect(lastAlert()?.[1]).toMatch(/Your login's role doesn't include/);
     expect(h.updateReply).not.toHaveBeenCalled();
@@ -441,6 +442,20 @@ describe("shop review moderation", () => {
   it("refuses a stranger", async () => {
     await tap(STRANGER, approve);
     expect(h.tables.product_reviews[0].status).toBe("pending");
+    expect(h.rpc).not.toHaveBeenCalled();
+  });
+
+  it("pays the review's points once, on approval only", async () => {
+    await tap(SAM, approve);
+    expect(h.rpc.mock.calls).toEqual([["grant_review_checked", { p_review_id: SHOP_ID }]]);
+    await tap(SAM, approve);
+    expect(h.rpc).toHaveBeenCalledTimes(1);
+  });
+
+  it("pays nothing for a rejected review", async () => {
+    await tap(SAM, encodeReviewCallback({ source: "shop", action: "reject", id: SHOP_ID }));
+    expect(h.tables.product_reviews[0].status).toBe("rejected");
+    expect(h.rpc).not.toHaveBeenCalled();
   });
 
   it("records the tapped card, so a card sent before card ids were kept can be replied to", async () => {

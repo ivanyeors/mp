@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { FakeDb } from "@/lib/supabase/__tests__/fake-admin";
 import {
@@ -123,6 +123,25 @@ describe("linking", () => {
       current: { customerId: BOB_LEE, name: "Bob Lee", email: "bob@x.test", linkedAt: "2026-11-05T02:00:00.000Z" },
     });
     expect(db.customer_google_reviews).toHaveLength(1);
+  });
+
+  it("pays the Customer's Google review points after a link, once, and nobody else's", async () => {
+    await linkGoogleReview(admin, { reviewId: R_BOB, customerId: BOB_LEE, how: "manual", profileId: JESS });
+    await linkGoogleReview(admin, { reviewId: R_BOB, customerId: BOB_ONG, how: "manual", profileId: null });
+    await linkGoogleReview(admin, { reviewId: R_JANE, customerId: BOB_LEE, how: "manual", profileId: JESS });
+    expect(db.points_ledger).toEqual([{ customer_id: BOB_LEE, kind: "google_review_linked", points: 50, activity_key: "google" }]);
+  });
+
+  it("keeps the link when the Google review points fail", async () => {
+    const rpc = (name: string, args: Record<string, unknown>) =>
+      name === "grant_google_review_linked" ? Promise.resolve({ data: null, error: { message: "boom" } }) : admin.rpc(name, args);
+    const failing = { from: admin.from.bind(admin), rpc } as unknown as SupabaseClient;
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const linked = await linkGoogleReview(failing, { reviewId: R_JANE, customerId: JANE, how: "suggestion", profileId: JESS });
+    expect(linked.ok).toBe(true);
+    expect(db.customer_google_reviews).toHaveLength(1);
+    expect(error).toHaveBeenCalledWith("[points] grant_google_review_linked failed", "boom");
+    error.mockRestore();
   });
 
   it("refuses an unknown review or customer", async () => {

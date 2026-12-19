@@ -8,10 +8,81 @@ export interface PointsTermsSection {
   paragraphs: string[];
 }
 
-export const POINTS_TERMS_UPDATED = "15 December 2026";
+export const POINTS_TERMS_UPDATED = "19 December 2026";
 
 const share = (s: number) => (s === 0.5 ? "half" : `${Math.round(s * 100)}%`);
 const months = (n: number) => `${n} ${n === 1 ? "month" : "months"}`;
+
+const joinAnd = (parts: readonly string[]) =>
+  parts.length < 2 ? (parts[0] ?? "") : `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}`;
+
+export function activityPointsTermsSections(s: PointsSettings): PointsTermsSection[] {
+  const worth = (points: number) => `${formatPointsCount(points)} (${formatDollarsShort(pointsToDollars(points))})`;
+  const washes = [
+    s.careSheets > 0 ? `${worth(s.careSheets)} for each pillow when you've washed its cover sheets, every wash day` : null,
+    s.careCase > 0 ? `${worth(s.careCase)} for each pillow when you've washed its pillow case, on the third wash day of each month` : null,
+    s.careWhole > 0 ? `${worth(s.careWhole)} for each pillow when you've washed the whole pillow, once a year` : null,
+  ].filter((p): p is string => p !== null);
+  const care = washes.length > 0 || s.careMonth > 0;
+  const reviews = [
+    s.review > 0
+      ? `When our team has checked and approved your review on mpillow.com of a Premium Mpillow, Basic Mpillow or Mbolster you bought, we add ${worth(s.review)}, once for each of those products, whatever the stars. A review our team doesn't approve adds nothing.`
+      : null,
+    s.googleReview > 0
+      ? `When our team finds your review of Mpillow on Google and links it to your account, we add ${worth(s.googleReview)}, once, whatever the stars. Telling us you've posted it doesn't add points by itself.`
+      : null,
+  ].filter((p): p is string => p !== null);
+  return [
+    ...(care
+      ? [
+          {
+            heading: "Points for looking after your pillows",
+            paragraphs: [
+              ...(washes.length
+                ? [`Every pillow on your account is washed on one wash day each week, which you choose in your account. When you tick Mark done there, we add ${joinAnd(washes)}.`]
+                : []),
+              ...(s.careMonth > 0
+                ? [`When every wash of a month is ticked, we add ${worth(s.careMonth)} more, once for that month. A wash that can no longer be ticked doesn't count against it.`]
+                : []),
+              "A wash can be ticked from its day until the next one of its kind comes round, or for 35 days for the whole pillow. After that it can no longer be ticked, and the next one stands. A bolster has no wash days.",
+            ],
+          },
+        ]
+      : []),
+    ...(s.sleepNight > 0
+      ? [
+          {
+            heading: "Points for logging your sleep",
+            paragraphs: [
+              `When you log last night's sleep, or the night before's, in your account, we add ${worth(s.sleepNight)} for that night, once. Changing it later doesn't add more.`,
+              "Your sleep log is yours alone: our team never sees it. If you delete it, the points stay, and a night you log again doesn't add more.",
+            ],
+          },
+        ]
+      : []),
+    ...(s.visit > 0
+      ? [
+          {
+            heading: "Points for visits",
+            paragraphs: [
+              `When you come to a re-adjustment visit you booked with us, we add ${worth(s.visit)} once our team marks it attended, once for each visit, however many pillows you bring.`,
+            ],
+          },
+        ]
+      : []),
+    ...(reviews.length ? [{ heading: "Points for reviews", paragraphs: reviews }] : []),
+    ...(care || s.sleepNight > 0 || s.visit > 0 || reviews.length
+      ? [
+          {
+            heading: "Using these points",
+            paragraphs: [
+              "Points for looking after your pillows, logging your sleep, visits and reviews can be used as soon as we add them, and we don't take them back.",
+            ],
+          },
+        ]
+      : []),
+  ];
+}
 
 const sgDay = (d: Date) =>
   new Intl.DateTimeFormat("en-SG", { day: "numeric", month: "long", year: "numeric", timeZone: "Asia/Singapore" }).format(d);
@@ -73,7 +144,7 @@ export function pointsTermsSections(
               `When the points you've earned from orders add up to a milestone, we add bonus points to your account, once for each milestone: ${s.milestones
                 .map((m) => `at ${m.at.toLocaleString("en-SG")} points earned, ${worth(m.bonus)}`)
                 .join("; ")}.`,
-              "Only points earned on orders count towards a milestone, from the day they become usable. Bonus points, points for signing in, points for past purchases, points for saying who a pillow is for and points we add for any other reason don't count. Using points doesn't set you back. If you return something after its points became usable, the points we take back come off your total.",
+              "Only points earned on orders count towards a milestone, from the day they become usable. Bonus points, points for signing in, points for past purchases, points for saying who a pillow is for, points for looking after your pillows, logging your sleep, visits and reviews, and points we add for any other reason don't count. Using points doesn't set you back. If you return something after its points became usable, the points we take back come off your total.",
               "A bonus you've received is yours to keep, even if a return later takes your total below its milestone. Each milestone gives its bonus once.",
             ],
           },
@@ -90,6 +161,7 @@ export function pointsTermsSections(
           },
         ]
       : []),
+    ...activityPointsTermsSections(s),
     {
       heading: "Points for past purchases",
       paragraphs: [
