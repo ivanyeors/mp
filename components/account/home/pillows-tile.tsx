@@ -83,7 +83,7 @@ function BolsterRows({ bolsters, links }: { bolsters: HomeBolster[]; links: Pill
           <span className="text-xs text-muted-foreground">
             {b.arrivedOn
               ? `${WARRANTY_YEARS}-year fillings warranty until ${dateLabel(addYears(b.arrivedOn, WARRANTY_YEARS))}`
-              : arrivalLine(null, b.orderNumber)}
+              : `${WARRANTY_YEARS}-year fillings warranty, from the day it is delivered`}
           </span>
         </li>
       ))}
@@ -156,15 +156,21 @@ function PillowCard({
   );
 }
 
-function BolsterCard({ bolster, links }: { bolster: HomeBolster; links: PillowsTileLinks }) {
-  const meta = arrivalLine(bolster.arrivedOn, bolster.orderNumber);
+function BolsterCard({ bolsters, links }: { bolsters: HomeBolster[]; links: PillowsTileLinks }) {
   return (
     <div className="space-y-4" data-section="bolster-card">
-      <div className="space-y-1">
-        <h3 className="text-xl font-semibold tracking-tight">Mbolster</h3>
-        {meta ? <p className="text-xs text-muted-foreground">{meta}</p> : null}
-      </div>
-      <Warranty arrivedOn={bolster.arrivedOn} product="Mbolster" />
+      <h3 className="text-xl font-semibold tracking-tight">{bolsters.length === 1 ? "Mbolster" : `${bolsters.length} Mbolsters`}</h3>
+      <ul className="space-y-3">
+        {bolsters.map((b) => {
+          const meta = arrivalLine(b.arrivedOn, b.orderNumber);
+          return (
+            <li key={b.key} className="space-y-2" data-bolster={b.key}>
+              {meta ? <p className="text-xs text-muted-foreground">{meta}</p> : null}
+              <Warranty arrivedOn={b.arrivedOn} product="Mbolster" />
+            </li>
+          );
+        })}
+      </ul>
       <p className="text-sm text-muted-foreground">An Mbolster needs no re-adjustment visit. You can change its firmness yourself at home.</p>
       <Link href={links.terms} className="inline-flex min-h-11 items-center gap-1 text-sm font-medium text-brand-ink md:min-h-8">
         Warranty terms
@@ -190,21 +196,15 @@ function Initial({ name, active }: { name: string; active?: boolean }) {
 
 export function PillowsTile({
   people,
-  readjustment,
+  readjustmentOn,
   links,
 }: {
   people: HomePerson[];
-  readjustment: { on: string; detail: string | null } | null | undefined;
+  readjustmentOn: Readonly<Record<string, string | null>> | undefined;
   links: PillowsTileLinks;
 }) {
   const [selected, setSelected] = useState(people[0]?.key ?? "");
   const several = people.length > 1;
-  const bookedFor = (pillow: HomePillow): string | null | undefined => {
-    if (readjustment === undefined) return undefined;
-    if (!readjustment) return null;
-    const label = pillow.view.size ? `${pillow.product} · Size ${pillow.view.size}` : pillow.product;
-    return readjustment.detail === label ? readjustment.on : null;
-  };
   return (
     <section
       data-tile="pillows"
@@ -259,11 +259,11 @@ export function PillowsTile({
             ) : null}
             {p.pillow ? (
               <div className="space-y-4">
-                <PillowCard pillow={p.pillow} readjustmentOn={bookedFor(p.pillow)} links={links} />
+                <PillowCard pillow={p.pillow} readjustmentOn={readjustmentOn ? (readjustmentOn[p.key] ?? null) : undefined} links={links} />
                 {p.bolsters.length ? <BolsterRows bolsters={p.bolsters} links={links} /> : null}
               </div>
-            ) : p.bolsters[0] ? (
-              <BolsterCard bolster={p.bolsters[0]} links={links} />
+            ) : p.bolsters.length ? (
+              <BolsterCard bolsters={p.bolsters} links={links} />
             ) : null}
           </article>
         ))}

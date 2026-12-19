@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { UnnamedUnitsNote } from "@/components/account/unnamed-units-note";
 import { longDay, sgtDay, sgtHour } from "@/lib/account-home/dates";
-import { fillingsWarranties, type AccountHomeData } from "@/lib/account-home/tiles";
+import { fillingsWarranties, readjustmentsBooked, type AccountHomeData } from "@/lib/account-home/tiles";
 import type { Locale } from "@/lib/i18n/locales";
 import { withLocale } from "@/lib/i18n/routing";
 import { cn } from "@/lib/utils";
@@ -69,9 +69,7 @@ export function AccountHome({
   const pillows = data.pillows;
   const people = pillows?.people ?? [];
   const showPillows = people.length > 0 || Boolean(pillows?.unnamed);
-  const next = data.visits?.next ?? null;
-  const readjustment =
-    data.visits === null ? undefined : next?.kind === "readjustment" ? { on: next.startsAt, detail: next.detail } : null;
+  const readjustmentOn = data.visits ? readjustmentsBooked(people, data.visits.readjustments) : undefined;
   const warranty = fillingsWarranties(people)[0] ?? null;
   const visitTiles = [data.visits, data.complimentary, data.latestOrder, warranty].filter(Boolean).length;
   const pairOnPhone = Boolean(data.complimentary) && Boolean(warranty);
@@ -110,7 +108,7 @@ export function AccountHome({
                 <div className="flex-1">
                   <PillowsTile
                     people={people}
-                    readjustment={readjustment}
+                    readjustmentOn={readjustmentOn}
                     links={{
                       bookings: links.bookings,
                       book: to("/appointments?type=readjustment"),

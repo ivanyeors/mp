@@ -43,7 +43,9 @@ export type HomePillows = {
   namesOrderNumber: string | null;
 };
 
-export type HomeVisits = { next: MyBooking | null; visitPoints: number };
+export type BookedReadjustment = { on: string; detail: string | null };
+
+export type HomeVisits = { next: MyBooking | null; readjustments: BookedReadjustment[]; visitPoints: number };
 
 export type HomeComplimentary = {
   product: string;
@@ -54,9 +56,11 @@ export type HomeComplimentary = {
   bookedFor: string | null;
 };
 
+export type OrderStage = "confirmed" | "processing" | "shipped" | "delivered";
+
 export type HomeOrder = {
   number: string;
-  status: OrderStatus;
+  stage: OrderStage;
   lines: string[];
   paidAt: string | null;
   shippedAt: string | null;
@@ -146,6 +150,25 @@ export function homePeople(cards: readonly ProfilePersonCard[], facts: PurchaseF
   });
 }
 
+export function pillowLabel(pillow: Pick<HomePillow, "product" | "view">): string {
+  return pillow.view.size ? `${pillow.product} · Size ${pillow.view.size}` : pillow.product;
+}
+
+export function readjustmentsBooked(
+  people: readonly HomePerson[],
+  bookings: readonly BookedReadjustment[],
+): Record<string, string | null> {
+  const open = [...bookings].sort((a, b) => a.on.localeCompare(b.on));
+  return Object.fromEntries(
+    people.map((p) => {
+      if (!p.pillow) return [p.key, null];
+      const label = pillowLabel(p.pillow);
+      const at = open.findIndex((b) => b.detail === label);
+      return [p.key, at < 0 ? null : (open.splice(at, 1)[0]?.on ?? null)];
+    }),
+  );
+}
+
 export type FillingsWarranty = { product: string; name: string | null; arrivedOn: string; until: string };
 
 export function fillingsWarranties(people: readonly HomePerson[]): FillingsWarranty[] {
@@ -195,12 +218,31 @@ type OrderForHome = {
   items?: { id: string; kind?: string | null; quantity: number; product_title: string; customization_snapshot?: object | null }[];
 };
 
+function orderStage(order: Pick<OrderForHome, "status" | "shipped_at" | "delivered_at">): OrderStage | null {
+  switch (order.status) {
+    case "confirmed":
+    case "processing":
+    case "shipped":
+    case "delivered":
+      return order.status;
+    case "partially_refunded":
+      return order.delivered_at ? "delivered" : order.shipped_at ? "shipped" : "confirmed";
+    default:
+      return null;
+  }
+}
+
 export function latestOrder(orders: readonly OrderForHome[], customerId: string): HomeOrder | null {
-  const own = orders
-    .filter((o) => o.customer_id === customerId && o.status !== "pending" && o.status !== "payment_failed")
-    .sort((a, b) => b.created_at.localeCompare(a.created_at));
-  const order = own[0];
-  if (!order) return null;
+  const shown = orders
+    .filter((o) => o.customer_id === customerId)
+    .flatMap((o) => {
+      const stage = orderStage(o);
+      return stage ? [{ order: o, stage }] : [];
+    })
+    .sort((a, b) => b.order.created_at.localeCompare(a.order.created_at));
+  const newest = shown[0];
+  if (!newest) return null;
+  const { order, stage } = newest;
   const lines = (order.items ?? [])
     .filter((i) => i.kind !== "service")
     .map((i) => {
@@ -218,7 +260,7 @@ export function latestOrder(orders: readonly OrderForHome[], customerId: string)
     });
   return {
     number: order.order_number,
-    status: order.status,
+    stage,
     lines,
     paidAt: order.paid_at,
     shippedAt: order.shipped_at,
@@ -258,6 +300,10 @@ const RESULT_STATE: Record<string, string> = {
   Expired: "Closed",
 };
 
+export function resultState(title: string): string {
+  return RESULT_STATE[title] ?? title;
+}
+
 export const RESULTS_ON_HOME = 3;
 
 export function homeResults(results: AccountResults): HomeCustomisations {
@@ -270,7 +316,7 @@ export function homeResults(results: AccountResults): HomeCustomisations {
         title: fit ? `${product} · ${fit}` : product,
         forWhom: person.key === "holder" ? null : person.heading,
         draft: !r.hasStatusPage,
-        state: RESULT_STATE[r.status] ?? r.status,
+        state: resultState(r.status),
         createdAt: r.createdAt,
         hasStatusPage: r.hasStatusPage,
       };

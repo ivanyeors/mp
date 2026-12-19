@@ -6,7 +6,7 @@ import { loadAccountHome, type HomeReaders } from "@/lib/account-home/load";
 import type { AccountHomeData, HomePerson } from "@/lib/account-home/tiles";
 import { AccountHome } from "../account-home";
 import { PillowsTile } from "../pillows-tile";
-import { NextVisitTile } from "../visit-tiles";
+import { LatestOrderTile, NextVisitTile } from "../visit-tiles";
 
 vi.mock("@/components/customer-pillow/pillow-drawing", () => ({
   PillowXray: () => <div data-drawing="pillow" />,
@@ -49,11 +49,11 @@ const people: HomePerson[] = [
   { key: "s-dad", name: "Dad", pillow: null, bolsters: [{ key: "i-bolster#1", arrivedOn: "2026-11-20", orderNumber: "MP-10482" }] },
 ];
 
-const booking = (kind: MyBooking["kind"]): MyBooking => ({
+const booking = (kind: MyBooking["kind"], over: Partial<MyBooking> = {}): MyBooking => ({
   eventId: "e1",
   kind,
   title: kind === "readjustment" ? "Re-adjustment" : "Customisation",
-  detail: "Premium Mpillow · Size M",
+  detail: kind === "readjustment" ? "Premium Mpillow · Size M" : null,
   startsAt: "2027-01-05T06:30:00Z",
   endsAt: "2027-01-05T07:00:00Z",
   locationId: null,
@@ -61,6 +61,7 @@ const booking = (kind: MyBooking["kind"]): MyBooking => ({
   partySize: 1,
   changeable: true,
   feeDueAtVisit: null,
+  ...over,
 });
 
 const data: AccountHomeData = {
@@ -71,11 +72,11 @@ const data: AccountHomeData = {
     milestones: null,
   },
   pillows: { people, unnamed: null, names: ["Dad"], namesOrderNumber: "MP-10482" },
-  visits: { next: booking("readjustment"), visitPoints: 50 },
+  visits: { next: booking("readjustment"), readjustments: [{ on: "2027-01-05T06:30:00Z", detail: "Premium Mpillow · Size M" }], visitPoints: 50 },
   complimentary: { product: "Premium Mpillow", freeUntil: "2027-01-13", daysLeft: 26, windowDays: 60, freeVisits: 1, bookedFor: null },
   latestOrder: {
     number: "MP-10482",
-    status: "delivered",
+    stage: "delivered",
     lines: ["Premium Mpillow · Size M", "Mbolster"],
     paidAt: "2026-11-14T02:00:00Z",
     shippedAt: "2026-11-18T02:00:00Z",
@@ -188,7 +189,7 @@ describe("AccountHome", () => {
 
 describe("Next visit: points for attending", () => {
   const tile = (kind: MyBooking["kind"], visitPoints: number) =>
-    text(renderToStaticMarkup(<NextVisitTile visits={{ next: booking(kind), visitPoints }} links={{ bookings: "/b", book: "/a" }} />));
+    text(renderToStaticMarkup(<NextVisitTile visits={{ next: booking(kind), readjustments: [], visitPoints }} links={{ bookings: "/b", book: "/a" }} />));
 
   it("shows +50 when you attend for a re-adjustment while visit points are on", () => {
     expect(tile("readjustment", 50)).toContain("+50 points when you attend");
@@ -201,9 +202,13 @@ describe("Next visit: points for attending", () => {
   });
 });
 
+const LINKS = { bookings: "/b", book: "/a", care: "/c", terms: "/t" };
+
+const cardIn = (html: string, key: string) => html.split(`data-person="${key}"`)[1]?.split("</article>")[0] ?? "";
+
 describe("Your pillows", () => {
-  const html = renderToStaticMarkup(<PillowsTile people={people} readjustment={null} links={{ bookings: "/b", book: "/a", care: "/c", terms: "/t" }} />);
-  const card = (key: string) => html.split(`data-person="${key}"`)[1]?.split("</article>")[0] ?? "";
+  const html = renderToStaticMarkup(<PillowsTile people={people} readjustmentOn={{}} links={LINKS} />);
+  const card = (key: string) => cardIn(html, key);
 
   it("draws the pillow", () => {
     expect(card("holder")).toContain("data-xray");
@@ -223,11 +228,117 @@ describe("Your pillows", () => {
     const waiting = renderToStaticMarkup(
       <PillowsTile
         people={[{ key: "s-dad", name: "Dad", pillow: null, bolsters: [{ key: "i#1", arrivedOn: null, orderNumber: "MP-1" }] }]}
-        readjustment={null}
-        links={{ bookings: "/b", book: "/a", care: "/c", terms: "/t" }}
+        readjustmentOn={{}}
+        links={LINKS}
       />,
     );
     expect(text(waiting)).toContain("10-year fillings warranty");
     expect(text(waiting)).toContain("from the day it is delivered");
+  });
+
+  it("lists every Mbolster of a person with no pillow, each with its warranty", () => {
+    const two = renderToStaticMarkup(
+      <PillowsTile
+        people={[
+          {
+            key: "s-dad",
+            name: "Dad",
+            pillow: null,
+            bolsters: [
+              { key: "i-a#1", arrivedOn: "2026-11-20", orderNumber: "MP-10482" },
+              { key: "i-b#1", arrivedOn: null, orderNumber: "MP-10600" },
+            ],
+          },
+        ]}
+        readjustmentOn={{}}
+        links={LINKS}
+      />,
+    );
+    const dad = cardIn(two, "s-dad");
+    expect(dad).toContain('data-bolster="i-a#1"');
+    expect(dad).toContain('data-bolster="i-b#1"');
+    expect(dad.match(/data-section="bolster-warranty"/g)).toHaveLength(2);
+    expect(text(dad)).toContain("2 Mbolsters");
+    expect(text(dad)).toContain("Covered until 20 Nov 2036");
+    expect(text(dad)).toContain("Order MP-10600");
+    expect(text(dad)).toContain("from the day it is delivered");
+    expect(dad).not.toContain("data-drawing");
+  });
+
+  it("gives an Mbolster under a pillow its warranty line, delivered or not", () => {
+    const html = renderToStaticMarkup(
+      <PillowsTile
+        people={[
+          {
+            ...people[0]!,
+            bolsters: [
+              { key: "i-a#1", arrivedOn: "2026-11-20", orderNumber: "MP-10482" },
+              { key: "i-b#1", arrivedOn: null, orderNumber: "MP-10600" },
+            ],
+          },
+        ]}
+        readjustmentOn={{}}
+        links={LINKS}
+      />,
+    );
+    expect(text(html)).toContain("10-year fillings warranty until 20 Nov 2036");
+    expect(text(html)).toContain("10-year fillings warranty, from the day it is delivered");
+  });
+});
+
+describe("Your pillows: booked re-adjustments", () => {
+  const mum: HomePerson = {
+    key: "s-mum",
+    name: "Mum",
+    pillow: { view: { ...view, size: "S", orderNumber: "MP-10217" }, product: "Basic Mpillow", tier: "basic", arrivedOn: "2026-08-22", orderNumber: "MP-10217" },
+    bolsters: [],
+  };
+  const home = (visits: NonNullable<AccountHomeData["visits"]>, who: HomePerson[] = people) =>
+    render({ ...data, pillows: { ...data.pillows!, people: who }, visits });
+
+  it("shows the pillow's booking when a customisation visit comes first", () => {
+    const html = home({
+      next: booking("customisation", { startsAt: "2026-12-28T02:00:00Z" }),
+      readjustments: [{ on: "2027-01-05T06:30:00Z", detail: "Premium Mpillow · Size M" }],
+      visitPoints: 50,
+    });
+    expect(text(cardIn(html, "holder"))).toContain("Re-adjustment booked · Tue 5 Jan");
+    expect(text(cardIn(html, "holder"))).not.toContain("Book a re-adjustment");
+    expect(text(html.split('data-tile="next-visit"')[1] ?? "")).toContain("Customisation");
+  });
+
+  it("shows each pillow its own booking when two pillows are booked", () => {
+    const html = home(
+      {
+        next: booking("readjustment"),
+        readjustments: [
+          { on: "2027-01-05T06:30:00Z", detail: "Premium Mpillow · Size M" },
+          { on: "2027-01-08T02:00:00Z", detail: "Basic Mpillow · Size S" },
+        ],
+        visitPoints: 50,
+      },
+      [people[0]!, mum],
+    );
+    expect(text(cardIn(html, "holder"))).toContain("Re-adjustment booked · Tue 5 Jan");
+    expect(text(cardIn(html, "s-mum"))).toContain("Re-adjustment booked · Fri 8 Jan");
+    expect(text(html)).not.toContain("Book a re-adjustment");
+  });
+
+  it("offers a booking to a pillow with none", () => {
+    const html = home({ next: null, readjustments: [], visitPoints: 50 }, [people[0]!, mum]);
+    expect(text(cardIn(html, "holder"))).toContain("Book a re-adjustment");
+    expect(text(cardIn(html, "s-mum"))).toContain("Book a re-adjustment");
+  });
+});
+
+describe("Latest order", () => {
+  it.each([
+    ["confirmed", "Confirmed"],
+    ["processing", "Being made"],
+    ["shipped", "On its way"],
+    ["delivered", "Delivered"],
+  ] as const)("gives a %s order the badge %s", (stage, badge) => {
+    const html = renderToStaticMarkup(<LatestOrderTile order={{ ...data.latestOrder!, stage }} links={{ order: "/o", orders: "/os" }} />);
+    expect(text(html.split("</h2>")[1]?.split("<h3")[0] ?? "")).toBe(badge);
   });
 });

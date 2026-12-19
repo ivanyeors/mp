@@ -2,11 +2,10 @@ import Link from "next/link";
 import { CalendarDays, Check, Gift, Package, ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { calendarParts, dateLabel, dayLabel, daysFrom, monthYear, shortDate, timeLabel } from "@/lib/account-home/dates";
-import type { FillingsWarranty, HomeComplimentary, HomeOrder, HomeVisits } from "@/lib/account-home/tiles";
+import type { FillingsWarranty, HomeComplimentary, HomeOrder, HomeVisits, OrderStage } from "@/lib/account-home/tiles";
 import { WARRANTY_YEARS } from "@/lib/account-home/tiles";
 import { addDays, sgtDate } from "@/lib/readjustment/eligibility";
 import { formatDollarsShort } from "@/lib/points/value";
-import type { OrderStatus } from "@/lib/types/ecommerce";
 import { cn } from "@/lib/utils";
 import { PointsBadge, Tile, TileHeading, TileLink } from "./tile";
 
@@ -140,7 +139,7 @@ export function ComplimentaryTile({ window: w, bookHref }: { window: HomeComplim
   );
 }
 
-const ORDER_STATUS: Partial<Record<OrderStatus, string>> = {
+const ORDER_STAGE: Record<OrderStage, string> = {
   confirmed: "Confirmed",
   processing: "Being made",
   shipped: "On its way",
@@ -148,7 +147,7 @@ const ORDER_STATUS: Partial<Record<OrderStatus, string>> = {
 };
 
 export function LatestOrderTile({ order, links }: { order: HomeOrder; links: { order: string; orders: string } }) {
-  const status = ORDER_STATUS[order.status];
+  const stage = ORDER_STAGE[order.stage];
   const dates = [order.paidAt, order.shippedAt, order.deliveredAt];
   const steps = ["Paid", "Shipped", "Delivered"].map((label, i) => ({
     label,
@@ -159,7 +158,7 @@ export function LatestOrderTile({ order, links }: { order: HomeOrder; links: { o
     <Tile name="latest-order" className="flex flex-col gap-4">
       <TileHeading
         icon={Package}
-        aside={status ? <span className="rounded-full bg-blue-500/10 px-2 py-0.5 text-xs font-medium text-blue-700 dark:text-blue-300">{status}</span> : null}
+        aside={<span className="rounded-full bg-blue-500/10 px-2 py-0.5 text-xs font-medium text-blue-700 dark:text-blue-300">{stage}</span>}
       >
         Latest order
       </TileHeading>

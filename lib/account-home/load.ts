@@ -134,7 +134,9 @@ export function homeReaders(input: {
   const pillows = async (): Promise<HomePillows> => {
     const [profile, asked, facts] = await Promise.all([
       settleProfile(
-        fittings().then((f) => loadOwnPillows(admin, customer.id, f)),
+        fittings()
+          .catch(() => [])
+          .then((f) => loadOwnPillows(admin, customer.id, f)),
         units(),
       ),
       units(),
@@ -165,7 +167,11 @@ export function homeReaders(input: {
       ),
       tileRead("visit points", visitPoints).then((n) => n ?? 0),
     ]);
-    return { next: bookings[0] ?? null, visitPoints: offered };
+    return {
+      next: bookings[0] ?? null,
+      readjustments: bookings.flatMap((b) => (b.kind === "readjustment" ? [{ on: b.startsAt, detail: b.detail }] : [])),
+      visitPoints: offered,
+    };
   };
 
   const complimentary = async () => {

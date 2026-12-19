@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { OwnPillowView } from "@/lib/customer-pillow/view";
 import type { ReadjustablePurchaseView, ReadjustmentContext } from "@/lib/readjustment/purchases";
 import type { ProfilePersonCard } from "@/lib/sleepers/profile";
-import { complimentaryWindow, fillingsWarranties, homePeople, homeResults, latestOrder } from "../tiles";
+import { complimentaryWindow, fillingsWarranties, homePeople, homeResults, latestOrder, readjustmentsBooked, type HomePerson } from "../tiles";
 import { DEFAULT_VISIT_POINTS, visitPointsFrom } from "../visit-points";
 
 const view = (over: Partial<OwnPillowView> = {}): OwnPillowView => ({
@@ -138,8 +138,65 @@ describe("latestOrder", () => {
       ],
       "c1",
     );
-    expect(found).toMatchObject({ number: "MP-10482", status: "delivered", lines: ["Mbolster"] });
+    expect(found).toMatchObject({ number: "MP-10482", stage: "delivered", lines: ["Mbolster"] });
     expect(latestOrder([order({ customer_id: "someone-else" })], "c1")).toBeNull();
+  });
+
+  it("leaves out a cancelled, refunded or disputed order, and shows the one before it", () => {
+    const kept = order({ order_number: "MP-10482", created_at: "2026-11-14T01:00:00Z", status: "shipped" });
+    const gone = (["cancelled", "refunded", "disputed", "payment_failed", "pending"] as const).map((status, i) =>
+      order({ order_number: `MP-2000${i}`, created_at: `2026-12-1${i}T01:00:00Z`, status }),
+    );
+    expect(latestOrder([kept, ...gone], "c1")).toMatchObject({ number: "MP-10482", stage: "shipped" });
+    expect(latestOrder(gone, "c1")).toBeNull();
+  });
+
+  it("shows a partly refunded order at the step its dates reached", () => {
+    const part = (over: Partial<Parameters<typeof latestOrder>[0][number]>) =>
+      latestOrder([order({ status: "partially_refunded", ...over })], "c1")?.stage;
+    expect(part({})).toBe("confirmed");
+    expect(part({ shipped_at: "2026-11-18T02:00:00Z" })).toBe("shipped");
+    expect(part({ shipped_at: "2026-11-18T02:00:00Z", delivered_at: "2026-11-20T03:00:00Z" })).toBe("delivered");
+    expect(latestOrder([order({ status: "processing" })], "c1")?.stage).toBe("processing");
+    expect(latestOrder([order({ status: "confirmed" })], "c1")?.stage).toBe("confirmed");
+  });
+});
+
+describe("readjustmentsBooked", () => {
+  const premium: HomePerson = {
+    key: "holder",
+    name: null,
+    pillow: { view: view(), product: "Premium Mpillow", tier: "premium", arrivedOn: "2026-11-20", orderNumber: "MP-10482" },
+    bolsters: [],
+  };
+  const basic: HomePerson = {
+    key: "s-mum",
+    name: "Mum",
+    pillow: { view: view({ size: "S", orderNumber: "MP-10217" }), product: "Basic Mpillow", tier: "basic", arrivedOn: null, orderNumber: "MP-10217" },
+    bolsters: [],
+  };
+  const dad: HomePerson = { key: "s-dad", name: "Dad", pillow: null, bolsters: [{ key: "b#1", arrivedOn: null, orderNumber: "MP-1" }] };
+
+  it("gives each pillow its own earliest booking, matched by product and size", () => {
+    expect(
+      readjustmentsBooked(
+        [premium, basic, dad],
+        [
+          { on: "2027-02-01T06:30:00Z", detail: "Premium Mpillow · Size M" },
+          { on: "2027-01-08T02:00:00Z", detail: "Basic Mpillow · Size S" },
+          { on: "2027-01-05T06:30:00Z", detail: "Premium Mpillow · Size M" },
+        ],
+      ),
+    ).toEqual({ holder: "2027-01-05T06:30:00Z", "s-mum": "2027-01-08T02:00:00Z", "s-dad": null });
+  });
+
+  it("books no pillow from a booking for another product, and one booking covers one pillow", () => {
+    expect(readjustmentsBooked([premium, basic], [{ on: "2027-01-05T06:30:00Z", detail: "Mbolster" }])).toEqual({ holder: null, "s-mum": null });
+    const twin: HomePerson = { ...premium, key: "s-sam", name: "Sam" };
+    expect(readjustmentsBooked([premium, twin], [{ on: "2027-01-05T06:30:00Z", detail: "Premium Mpillow · Size M" }])).toEqual({
+      holder: "2027-01-05T06:30:00Z",
+      "s-sam": null,
+    });
   });
 });
 
