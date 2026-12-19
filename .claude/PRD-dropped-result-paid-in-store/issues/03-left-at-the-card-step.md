@@ -32,7 +32,8 @@ and was dropped.
   one build of a pair between two claims. Each build then fills in its price, needing the
   `authorized_amount` it read, and that amount is cleared: the Result holds no card request any
   more, so a fallback Order cancelled unpaid later reopens it as *Did not pay* with the card link
-  shut, and the Result page shows no hold. An undo gives the amount back only to a build it cleared.
+  shut, and the Result page shows no hold. An undo gives the amount back wherever it finds it
+  cleared (a fill answered with an error may still have been written), never over a newer one.
 - A **Partner-assisted** Result at the card step is not offered: Pay in-store's refusal holds (it
   keeps its card hold), and the row menus and popup now know it (`attribution_source` is loaded).
 

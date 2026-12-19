@@ -583,6 +583,20 @@ describe("recording a Result left at the card step as paid in store", () => {
     expect(paidInStoreReason(result(PILLOW) as never)).toBe("card_step");
   });
 
+  it("a fill that was written but answered with an error is still given back in full", async () => {
+    seed([cardStep()]);
+    h.broken = (table, patch) => {
+      if (table !== "mp_config_responses" || patch.final_amount == null) return false;
+      Object.assign(result(PILLOW), patch);
+      return true;
+    };
+    expect((await record()).status).toBe(500);
+    expect(h.db.orders).toEqual([]);
+    expect(result(PILLOW)).toMatchObject({ status: "held", order_id: null, authorized_amount: 510, shipping_address: ADDRESS });
+    const { paidInStoreReason } = await import("@/lib/results/paid-in-store-rules");
+    expect(paidInStoreReason(result(PILLOW) as never)).toBe("card_step");
+  });
+
   it("if its Order is cancelled unpaid later, it reads Did not pay and its card link stays shut", async () => {
     seed([cardStep()]);
     h.broken = (table, patch) => table === "orders" && patch.status === "confirmed";

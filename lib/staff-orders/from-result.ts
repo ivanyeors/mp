@@ -315,14 +315,22 @@ export async function createOrderFromResult(
   const orderId = order.id as string;
   const memberIds = members.map((m) => m.row.id);
 
-  const filled = new Set<string>();
   const giveBack = async (onlyStatus?: string) => {
     for (const id of memberIds) {
       const was = before.get(id)!;
-      const ours = filled.has(id) ? { authorized_amount: was.authorized_amount, ...delivery(was) } : {};
+      if (was.authorized_amount != null) {
+        let amount = admin
+          .from("mp_config_responses")
+          .update({ authorized_amount: was.authorized_amount })
+          .eq("id", id)
+          .eq("order_id", orderId)
+          .is("authorized_amount", null);
+        if (onlyStatus) amount = amount.eq("status", onlyStatus);
+        await amount;
+      }
       let back = admin
         .from("mp_config_responses")
-        .update({ status: "held", order_id: null, final_amount: null, assigned_at: was.assigned_at, ...ours })
+        .update({ status: "held", order_id: null, final_amount: null, assigned_at: was.assigned_at, ...delivery(was) })
         .eq("id", id)
         .eq("order_id", orderId);
       if (onlyStatus) back = back.eq("status", onlyStatus);
@@ -382,7 +390,6 @@ export async function createOrderFromResult(
     const { data: done, error: fillErr } = await fill.select("id");
     if (fillErr) return undo(500, fillErr.message);
     if (!done?.length) return undo(409, changed);
-    filled.add(m.row.id);
   }
 
   const { data: still, error: stillErr } = await admin.from("orders").select("status, paid_at").eq("id", orderId).maybeSingle();
