@@ -14,7 +14,7 @@ Customer, or from its row menu when it is already the right customer's.
 ## What to build
 
 - **Link popup, confirm step.** For a Result whose every build reads *Did not pay* or *Saved, not
-  bought* and is not Assisted (its customer pays an Assisted one; the server refuses it), and Staff
+  bought* (an Assisted one included: Staff judge whether its customer paid at the counter), and Staff
   holding `orders`, a box under the marketing box: *They paid in store: record a
   paid order*. Ticked, it reads slice 01's GET and shows:
   - the total and the date it will be dated ("Dated 12 Dec 2026, when the customisation was
@@ -37,6 +37,7 @@ Customer, or from its row menu when it is already the right customer's.
       quote; *Link and record payment* sends the link, then the record with the method, studio and
       `sendReceipt`; nothing is recorded when the link is refused; a refused record keeps the link.
 - [x] Row menu tests: the item only on *Did not pay* and *Saved, not bought* with an email and
-      `orders`, not on an Assisted one, and on an archived one.
+      `orders`, on an Assisted *Did not pay*, and on an archived one; not on an Assisted one still
+      waiting for its customer to finish, which is not Dropped.
 - [x] `preview shoot` of the confirm step with the box ticked and of the row-menu popup, desktop
       and phone.

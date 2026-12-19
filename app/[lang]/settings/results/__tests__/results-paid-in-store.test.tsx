@@ -273,10 +273,9 @@ describe("Record in-store payment… on the Results row menu", () => {
     expect(recordItems()).toHaveLength(0);
   });
 
-  it("is not offered on an Assisted Did not pay, which its customer pays from the finish page", async () => {
+  it("is offered on an Assisted Did not pay: Staff know whether its customer paid at the counter", async () => {
     await mount([didNotPay(7, { source: "staff_assisted" })]);
-    expect(table()).toContain("Walk in");
-    expect(recordItems()).toHaveLength(0);
+    expect(recordItems().length).toBeGreaterThan(0);
   });
 
   it("is offered on an archived Did not pay", async () => {

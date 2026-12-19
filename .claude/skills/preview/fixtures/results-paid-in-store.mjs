@@ -3,19 +3,23 @@
 //
 //  - Hana Lim's Mpillow Premium M reads Did not pay: Pay in-store made an
 //    Order she never paid, and cancelling it reopened the Result. It was
-//    customised on a Staff device (an Assisted one is paid by its customer
-//    and offers nothing), and it is on her account, so its row menu offers
-//    Record in-store payment…
+//    customised on a Staff device, and it is on her account, so its row menu
+//    offers Record in-store payment…
 //    /settings/results/00000000-0000-4000-8b11-000000000101
 //    /settings/customers/00000000-0000-4000-8b11-000000000001
 //  - Kenji Ong's reads Saved, not bought, with no email: Link customer…
 //    offers "They paid in store: record a paid order".
 //    /settings/results/00000000-0000-4000-8b11-000000000102
+//  - Wei Ling Tan's is Assisted (Assist link) and reads Did not pay: Staff
+//    sent her a payment link that lapsed, but she paid at the counter, so its
+//    row menu offers Record in-store payment… too.
+//    /settings/results/00000000-0000-4000-8b11-000000000103
 
 const id = (n) => `00000000-0000-4000-8b11-${String(n).padStart(12, "0")}`;
 const HANA = id(1);
 const DID_NOT_PAY = id(101);
 const SAVED = id(102);
+const ASSISTED = id(103);
 const STUDIO = "00000000-0000-4000-8000-0000000a0006";
 
 function mix(resultId) {
@@ -113,8 +117,33 @@ export default function resultsPaidInStore({ now }) {
           created_at: days(6),
           updated_at: days(6),
         },
+        {
+          id: ASSISTED,
+          data: { ...answers, name: "Wei Ling Tan", shoulderLength: "39" },
+          is_final: true,
+          status: "held",
+          source: "staff_assisted",
+          product_type: "pillow",
+          suggested_size: "M",
+          suggested_tier: "premium",
+          assigned_size: "M",
+          assigned_tier: "premium",
+          assigned_at: days(8),
+          filling_fingerprint: "preview-paid-in-store-assisted",
+          filling_template_id: null,
+          currency: "SGD",
+          payment_intent_id: null,
+          authorized_amount: null,
+          order_id: null,
+          customer_id: null,
+          customer_email: "weiling.tan@example.com",
+          measured_by_type: "staff",
+          location_id: STUDIO,
+          created_at: days(9),
+          updated_at: days(4),
+        },
       ],
-      result_filling_placements: [...mix(DID_NOT_PAY), ...mix(SAVED)],
+      result_filling_placements: [...mix(DID_NOT_PAY), ...mix(SAVED), ...mix(ASSISTED)],
     },
   };
 }

@@ -126,8 +126,13 @@ describe("Record in-store payment… on the Customer page", () => {
     expect(resultActions(entryOf([savedNotBought("s")], "s"), [], ORDERS, NOW).recordPayment).toBe(true);
   });
 
-  it("is not offered on an Assisted one, which its customer pays from the finish page", () => {
-    expect(resultActions(entryOf([didNotPay("a", { source: "staff_assisted" })], "a"), [], ORDERS, NOW).recordPayment).toBe(false);
+  it("is offered on an Assisted Did not pay: Staff know whether its customer paid at the counter", () => {
+    expect(resultActions(entryOf([didNotPay("a", { source: "staff_assisted" })], "a"), [], ORDERS, NOW).recordPayment).toBe(true);
+  });
+
+  it("is not offered on an Assisted one still waiting for its customer to finish, which is not Dropped", () => {
+    const waitingToFinish = row("w", { status: "held", source: "staff_assisted" });
+    expect(resultActions(entryOf([waitingToFinish], "w"), [], ORDERS, NOW).recordPayment).toBe(false);
   });
 
   it("is not offered without Orders", () => {

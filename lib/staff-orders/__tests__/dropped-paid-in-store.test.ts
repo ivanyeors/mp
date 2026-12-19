@@ -148,6 +148,7 @@ vi.mock("@/lib/locations", () => ({
 }));
 
 const { GET, POST } = await import("@/app/api/results/[id]/paid-in-store/route");
+const { isAwaitingCard, savedWithoutCard } = await import("@/lib/results/awaiting-card");
 const { bucketFor, resultStage } = await import("@/lib/results/result-stage");
 
 const PILLOW = "a1a1a1a1-0000-4000-8000-000000000001";
@@ -474,6 +475,27 @@ describe("recording a Did not pay Result as paid in store", () => {
   });
 });
 
+describe("recording an Assisted Result its customer paid for at the counter", () => {
+  it("records a Did not pay one like any other, and its customer's card and finish pages no longer take it", async () => {
+    seed([droppedPillow({ source: "staff_assisted", shipping_method: null, shipping_address: null })]);
+    const priced = await quote();
+    expect(priced.status).toBe(200);
+    expect(await priced.json()).toMatchObject({ reason: "did_not_pay", total: PILLOW_TOTAL });
+    const res = await record({ paid: { kind: "outside", method: "bank_transfer", note: "Counter PayNow QR" } });
+    expect(res.status).toBe(200);
+    expect(onlyOrder()).toMatchObject({ status: "delivered", paid_at: MADE_AT, payment_method: "bank_transfer", total: PILLOW_TOTAL });
+    const row = result(PILLOW) as Parameters<typeof savedWithoutCard>[0] & Parameters<typeof isAwaitingCard>[0] & Row;
+    expect(row).toMatchObject({ status: "captured", order_id: onlyOrder().id });
+    expect(isAwaitingCard(row)).toBe(false);
+    expect(savedWithoutCard(row)).toBe(false);
+  });
+
+  it("before it was recorded, the same Result was waiting on its customer to pay on their own phone", () => {
+    const row = droppedPillow({ source: "staff_assisted", assigned_at: null });
+    expect(savedWithoutCard(row as Parameters<typeof savedWithoutCard>[0])).toBe(true);
+  });
+});
+
 describe("recording a Saved, not bought Result as paid in store", () => {
   it("records it the same way", async () => {
     seed([droppedPillow({ assigned_at: null, assigned_size: null, assigned_tier: null, shipping_method: null, shipping_address: null })]);
@@ -492,6 +514,7 @@ describe("what it refuses, making nothing", () => {
     ["an online build waiting to be assigned (not Dropped)", { source: "online_purchase", assigned_at: null }],
     ["a Result with an order waiting for payment", { status: "awaiting_payment", order_id: "order-x" }],
     ["a Result with no email", { customer_id: null, customer_email: null }],
+    ["a Partner-assisted Did not pay, which keeps its partner's way of paying", { attribution_source: "assist" }],
   ])("%s", async (_why, extra) => {
     seed([droppedPillow(extra)]);
     const res = await record();

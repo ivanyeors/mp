@@ -28,8 +28,12 @@ an order and link to the customer as well. so yes it will be recorded as sale, p
 a real Sale.**
 
 - **Which.** Only those two reasons. *Stopped at …*, *Left at the card step*, *Declined*, *Hold
-  expired* and *Cancelled* are not offered. Pay in-store's refusals still hold: an Assisted Result
-  is paid by its customer from the finish page, and a Partner-assisted one keeps its card hold.
+  expired* and *Cancelled* are not offered. An **Assisted customisation** is offered too (owner,
+  2026-12-19: "assisted should have the feature to allow staff to record as cash/ physical qr
+  payment in store"). Staff judge whether its customer really dropped or paid at the counter, and
+  once it is recorded the customer's card and finish pages no longer take a payment. Only *Did not
+  pay* can apply to one: an Assisted Result is never *Saved, not bought*. The configurator's own
+  **Pay in-store** still refuses an Assisted Result, and a Partner-assisted one keeps its card hold.
 - **Where.** In *Link customer…*'s confirm step, a box *They paid in store: record a paid order*;
   ticked, the button reads *Link and record payment*. It links first, then records; a refused
   record leaves the link and says why. And *Record in-store payment…* in the row menu on Results

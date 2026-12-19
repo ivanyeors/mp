@@ -34,13 +34,8 @@ export function paidInStoreReason(row: PaidInStoreFacts, now: Date = new Date())
   return kind && PAID_IN_STORE_REASONS.has(kind) ? kind : null;
 }
 
-const PAID_ON_THEIR_OWN_DEVICE = new Set(["staff_assisted"]);
-
 export function offersPaidInStore(rows: readonly PaidInStoreFacts[], now: Date = new Date()): boolean {
-  return (
-    rows.length > 0 &&
-    rows.every((row) => !PAID_ON_THEIR_OWN_DEVICE.has(row.source ?? "") && paidInStoreReason(row, now) !== null)
-  );
+  return rows.length > 0 && rows.every((row) => paidInStoreReason(row, now) !== null);
 }
 
 export function notPaidInStoreReason(row: PaidInStoreFacts, now: Date = new Date()): string {

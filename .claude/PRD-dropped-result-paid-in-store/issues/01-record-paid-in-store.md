@@ -34,8 +34,9 @@ Self-collect Order on the Result's account, dated when the Result was made.
     the order confirmation nor the payment receipt.
   - An archived Result comes out of the archive once its Order claims it: the database's
     `unarchive_moved_result` trigger does that for any Result whose status or Order changes.
-  - Pay in-store's refusals still hold: an Assisted Result (its customer pays from the finish
-    page) and a Partner-assisted one are refused with that reason.
+  - An Assisted Result is recorded like any other (owner, 2026-12-19): Staff judge whether its
+    customer paid at the counter. The configurator's own Pay in-store still refuses it. A
+    Partner-assisted one is refused: it keeps its card hold.
   - The Order made and not marked paid is returned with its id, so Staff can finish it on the Order
     page. Audit Log: `order.staff_create_from_result` (with `pay: "dropped_in_store"`) and
     `order.mark_paid`, as the two existing routes write.
