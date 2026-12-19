@@ -400,6 +400,8 @@ begin
                                 gus, item, today, 'delivered')), 'a pillow row with no unit';
   assert pg_temp.refused(format('insert into care_starts (customer_id, sleeper_id, starts_on, source) values (%L, %L, %L, %L)',
                                 '06060606-0000-4000-8000-000000000005', null, today, 'delivered')), 'a start on record that is a delivery';
+  assert pg_temp.refused(format('insert into care_starts (customer_id, order_item_id, unit, starts_on, source) values (%L, %L, %L, %L, %L)',
+                                gus, item, 3, today - 60, 'fitted')), 'a pillow row that is not a delivery';
 end $$;
 
 -- ---------------------------------------------------------------- sleep

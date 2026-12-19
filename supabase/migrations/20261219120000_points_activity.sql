@@ -51,17 +51,19 @@
 --    so a later delivery, fitting, Staff link save, re-adjustment or fitting
 --    edit never moves the wash dates (owner, 2026-12-19). One row per person
 --    on record (the account holder, sleeper_id null, or a Sleeper; no
---    pillow): their Pillow on record's start. One row per person and
---    delivered pillow (order_item_id, unit) while it is that person's: the
---    delivery, or that person's start on record when earlier and it is the
---    person's first pillow delivered here. Filled here once with the person
---    rows for everyone with a Pillow on record: the import date on an
---    account with Shopify-era orders (the one-time setup), else that
---    person's earliest Fitting record, else the Staff link's date. Every
---    other row is added by lib/care/server.ts the first time it works it
---    out (insert, on conflict do nothing); after this, only the account
---    holder of an imported account starts on the import date. The server
---    may read and insert, never update or delete.
+--    pillow): their Pillow on record's start, never a delivery. One row per
+--    person and delivered pillow (order_item_id, unit), from the first time
+--    it is seen as that person's: its delivery only. lib/care/server.ts
+--    lends a person's start on record to one pillow when it reads them: the
+--    person's earliest-delivered pillow held now, if its row is no older
+--    than the person's row and the person is still on record. Filled here
+--    once with the person rows for everyone with a Pillow on record: the
+--    import date on an account with Shopify-era orders (the one-time
+--    setup), else that person's earliest Fitting record, else the Staff
+--    link's date. Every other row is added by lib/care/server.ts the first
+--    time it sees one (insert, on conflict do nothing); after this, only
+--    the account holder of an imported account starts on the import date.
+--    The server may read and insert, never update or delete.
 --
 -- None moves the Milestone bonus: points_milestone_progress counts only earn
 -- and clawback (ADR 0069 h). None is taken back.
@@ -701,7 +703,7 @@ create table if not exists public.care_starts (
   created_at    timestamptz not null default now(),
   constraint care_starts_key unique nulls not distinct (customer_id, sleeper_id, order_item_id, unit),
   constraint care_starts_pillow check ((order_item_id is null) = (unit is null)),
-  constraint care_starts_person_on_record check (order_item_id is not null or source <> 'delivered'),
+  constraint care_starts_source check ((order_item_id is not null) = (source = 'delivered')),
   constraint care_starts_sleeper_fkey foreign key (sleeper_id, customer_id)
     references public.customer_sleepers (id, customer_id) on delete cascade
 );
@@ -711,7 +713,7 @@ revoke all on public.care_starts from anon, authenticated, service_role;
 grant select, insert on public.care_starts to service_role;
 
 comment on table public.care_starts is
-  'The Singapore day washes start, set once and never changed (owner, 2026-12-19). No pillow (order_item_id null): a person''s Pillow on record (sleeper_id null: the account holder). With a pillow: that delivered pillow while it is that person''s. Person rows written by this migration for everyone with a Pillow on record, then every row by lib/care/server.ts the first time it works one out. Server-only.';
+  'The Singapore day washes start, set once and never changed (owner, 2026-12-19). No pillow (order_item_id null): a person''s Pillow on record (sleeper_id null: the account holder), never a delivery. With a pillow: its delivery, kept from the first time it is that person''s; created_at says whether it came after the person''s row. Person rows written by this migration for everyone with a Pillow on record, then every row by lib/care/server.ts the first time it works one out. Server-only.';
 
 insert into public.care_starts (customer_id, sleeper_id, starts_on, source)
 select p.customer_id, p.sleeper_id, s.starts_on, s.source

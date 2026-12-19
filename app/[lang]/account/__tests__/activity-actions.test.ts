@@ -317,6 +317,35 @@ describe("markWashDone when a pillow is named for someone else", () => {
       ["case", "2026-11-20", 1],
     ]);
   });
+
+  it("pays the 20 Nov case and the 11 Dec sheets for P1 alone when P1, named for Mum on 10 Dec, is answered the holder's on 17 Dec after P2 came on 16 Dec", async () => {
+    h.db.customer_sleepers = [{ id: "s-mum", customer_id: ME, name: "Mum", created_at: "2026-08-01T04:00:00Z" }];
+    h.db.customer_pillows = [{ customer_id: ME, sleeper_id: null, linked_at: "2026-11-01T03:00:00Z" }];
+    h.db.customer_purchase_lines = [
+      { customer_id: ME, product_type: "pillow", tier: "premium", order_id: "o-1", order_item_id: "i-1", paid_at: "2026-12-01T04:00:00Z" },
+      { customer_id: ME, product_type: "pillow", tier: "basic", order_id: "o-3", order_item_id: "i-3", paid_at: "2026-12-10T04:00:00Z" },
+    ];
+    h.db.order_items = [
+      { id: "i-1", quantity: 1, returned_quantity: 0 },
+      { id: "i-3", quantity: 1, returned_quantity: 0 },
+    ];
+    h.db.orders = [
+      { id: "o-1", customer_id: ME, delivered_at: "2026-12-10T04:00:00Z" },
+      { id: "o-3", customer_id: ME, delivered_at: "2026-12-16T04:00:00Z" },
+    ];
+    h.db.care_ticks = [];
+    h.db.order_item_sleepers = [{ order_item_id: "i-1", unit: 1, sleeper_id: "s-mum", removed_at: null }];
+    await loadCareState(fakeSupabaseAdmin(h.db) as never, ME, "2026-12-10");
+    await loadCareState(fakeSupabaseAdmin(h.db) as never, ME, "2026-12-16");
+    h.db.order_item_sleepers[0]!.sleeper_id = null;
+    at("2026-12-17T04:00:00Z");
+    await markWashDone("case", "2026-11-20");
+    await markWashDone("sheets", "2026-12-11");
+    expect(rpcCalls("record_care_tick").map((c) => [c.args.p_task, c.args.p_due_on, c.args.p_pillows])).toEqual([
+      ["case", "2026-11-20", 1],
+      ["sheets", "2026-12-11", 1],
+    ]);
+  });
 });
 
 describe("setWashDay", () => {
