@@ -161,16 +161,21 @@ const ROW_GRID =
     "grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-1.5 " +
     "@4xl:grid-cols-[15rem_minmax(0,1fr)_5.5rem_4rem] @4xl:items-start @4xl:gap-x-5 @4xl:gap-y-0";
 
+function rowHint(active: boolean, inPlace: boolean): string {
+    if (!inPlace) return "Open them in Customers.";
+    return active ? "Showing them in the list; choose again to show everyone." : "Show them in the list.";
+}
+
 export function LifecycleChart({
     summary,
-    activeStage,
+    activeStage = null,
     stageHref,
     onChooseStage,
 }: {
     summary: LifecycleSummary;
-    activeStage: LifecycleStage | null;
-    stageHref: (stage: LifecycleStage) => string;
-    onChooseStage: (stage: LifecycleStage) => void;
+    activeStage?: LifecycleStage | null;
+    stageHref: ((stage: LifecycleStage) => string) | null;
+    onChooseStage?: (stage: LifecycleStage) => void;
 }) {
     const anyUndated = summary.stages.some((s) => s.undated > 0);
     return (
@@ -184,48 +189,61 @@ export function LifecycleChart({
             <ol className="-mx-2 space-y-0.5" aria-label="Customer lifecycle">
                 {summary.stages.map((row) => {
                     const active = activeStage === row.stage;
+                    const cells = (
+                        <>
+                            <div className="col-start-1 row-start-1 min-w-0">
+                                <p className="flex items-center gap-2 text-sm font-medium leading-tight">
+                                    <span
+                                        className="size-2.5 shrink-0 rounded-full"
+                                        style={{ background: colour(row.stage, 3) }}
+                                        aria-hidden
+                                    />
+                                    {row.label}
+                                </p>
+                                <p className="mt-0.5 pl-[18px] text-xs text-muted-foreground" title={`${row.rule}.`}>
+                                    {LIFECYCLE_STAGE_SHORT_RULE[row.stage]}
+                                </p>
+                            </div>
+                            <div className="col-span-2 row-start-2 @4xl:col-span-1 @4xl:col-start-2 @4xl:row-start-1">
+                                <LifecycleBar row={row} total={summary.total} />
+                                <PartsLegend row={row} />
+                            </div>
+                            <p className="col-start-2 row-start-1 text-right text-sm font-semibold leading-tight tabular-nums @4xl:col-start-3">
+                                {n(row.customers)}
+                                <span className="ml-1.5 text-xs font-normal text-muted-foreground @4xl:hidden">{row.share}</span>
+                            </p>
+                            <p className="hidden text-right text-sm leading-tight tabular-nums @4xl:col-start-4 @4xl:row-start-1 @4xl:block">
+                                {row.share}
+                            </p>
+                        </>
+                    );
                     return (
                         <li key={row.stage} data-stage={row.stage}>
-                            <a
-                                href={stageHref(row.stage)}
-                                onClick={(e) => {
-                                    if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
-                                    e.preventDefault();
-                                    onChooseStage(row.stage);
-                                }}
-                                aria-label={`${lifecycleRowSummary(row)} ${active ? "Showing them in the list; choose again to show everyone." : "Show them in the list."}`}
-                                aria-current={active ? "true" : undefined}
-                                className={cn(
-                                    ROW_GRID,
-                                    "rounded-md px-2 py-2 outline-none transition-colors hover:bg-muted/60 active:bg-press focus-visible:ring-2 focus-visible:ring-ring",
-                                    active && "bg-muted ring-1 ring-border",
-                                )}
-                            >
-                                <div className="col-start-1 row-start-1 min-w-0">
-                                    <p className="flex items-center gap-2 text-sm font-medium leading-tight">
-                                        <span
-                                            className="size-2.5 shrink-0 rounded-full"
-                                            style={{ background: colour(row.stage, 3) }}
-                                            aria-hidden
-                                        />
-                                        {row.label}
-                                    </p>
-                                    <p className="mt-0.5 pl-[18px] text-xs text-muted-foreground" title={`${row.rule}.`}>
-                                        {LIFECYCLE_STAGE_SHORT_RULE[row.stage]}
-                                    </p>
-                                </div>
-                                <div className="col-span-2 row-start-2 @4xl:col-span-1 @4xl:col-start-2 @4xl:row-start-1">
-                                    <LifecycleBar row={row} total={summary.total} />
-                                    <PartsLegend row={row} />
-                                </div>
-                                <p className="col-start-2 row-start-1 text-right text-sm font-semibold leading-tight tabular-nums @4xl:col-start-3">
-                                    {n(row.customers)}
-                                    <span className="ml-1.5 text-xs font-normal text-muted-foreground @4xl:hidden">{row.share}</span>
-                                </p>
-                                <p className="hidden text-right text-sm leading-tight tabular-nums @4xl:col-start-4 @4xl:row-start-1 @4xl:block">
-                                    {row.share}
-                                </p>
-                            </a>
+                            {stageHref ? (
+                                <a
+                                    href={stageHref(row.stage)}
+                                    onClick={
+                                        onChooseStage
+                                            ? (e) => {
+                                                  if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
+                                                  e.preventDefault();
+                                                  onChooseStage(row.stage);
+                                              }
+                                            : undefined
+                                    }
+                                    aria-label={`${lifecycleRowSummary(row)} ${rowHint(active, Boolean(onChooseStage))}`}
+                                    aria-current={active ? "true" : undefined}
+                                    className={cn(
+                                        ROW_GRID,
+                                        "rounded-md px-2 py-2 outline-none transition-colors hover:bg-muted/60 active:bg-press focus-visible:ring-2 focus-visible:ring-ring",
+                                        active && "bg-muted ring-1 ring-border",
+                                    )}
+                                >
+                                    {cells}
+                                </a>
+                            ) : (
+                                <div className={cn(ROW_GRID, "px-2 py-2")}>{cells}</div>
+                            )}
                         </li>
                     );
                 })}

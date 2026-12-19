@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { renderToString } from "react-dom/server";
 import { lifecycleSummary } from "@/lib/crm/lifecycle-summary";
-import { LifecycleCard } from "../lifecycle-card";
+import { LifecycleCard, LifecycleChart } from "../lifecycle-card";
 
 const summary = lifecycleSummary([
   { stage: "lead", detail: null, undated: false, customers: 500 },
@@ -79,5 +79,24 @@ describe("Customer lifecycle card", () => {
       <LifecycleCard summary={lifecycleSummary([])} activeStage={null} stageHref={() => "#"} onChooseStage={() => {}} />,
     );
     expect(html).toBe("");
+  });
+
+  it("draws plain rows, not links, when the chart is given no stage links", () => {
+    const html = renderToString(<LifecycleChart summary={summary} stageHref={null} />);
+    expect(html).not.toContain("<a ");
+    expect(html).not.toContain("href=");
+    expect(html).not.toContain("aria-current");
+    expect(html).not.toMatch(/Show them in the list|Open them in Customers/);
+    for (const s of ["lead", "new", "loyal", "at_risk", "lost"]) expect(html).toContain(`data-stage="${s}"><div class="grid`);
+    expect(html).toMatch(/Delivered(<!-- -->)? (<!-- -->)?40/);
+  });
+
+  it("is a plain link to the stage's list when there is no in-page handler", () => {
+    const html = renderToString(
+      <LifecycleChart summary={summary} stageHref={(s) => `/en-sg/settings/customers?stage=${s.replace("_", "-")}`} />,
+    );
+    expect(html).toContain('href="/en-sg/settings/customers?stage=at-risk"');
+    expect(html).toContain("Open them in Customers.");
+    expect(html).not.toContain("Show them in the list.");
   });
 });

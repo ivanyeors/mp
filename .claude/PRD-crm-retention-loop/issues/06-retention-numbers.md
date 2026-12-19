@@ -31,8 +31,8 @@ How:
 
 - Server-only SQL functions, one per metric family, each returning the cohort rows the card
   draws. Each metric's numerator and denominator are returned, never only the rate.
-- A *Returning customers* card on Customers (list tab) with `customers`, and the funnel half on
-  Analytics with `analytics`.
+- A *Returning customers* card and the funnel half, both on Analytics with `analytics` (the card
+  on the *Retention* tab since slice 12).
 - Each number links to the list that makes it, where one exists: *one-time buyers* opens the
   Customers list filtered to it.
 
@@ -46,7 +46,8 @@ How:
 - `lib/crm/returning-customers.ts` decides what may be a rate: a month whose 12 months are over
   for all of it, with 20 or more people. A month still inside its window is *still open*: counts
   so far, never a rate.
-- A *Returning customers* card under the lifecycle chart on Customers (`customers`): the headline
+- A *Returning customers* card under the lifecycle chart, on Analytics, *Retention* tab
+  (`analytics`; moved off Customers by slice 12, owner 2026-12-19): the headline
   sentence for the latest closed month, then the closed months with their rates and the open
   months with their counts. Purchases on this site only until slice 09 imports the Shopify-era
   orders, and the card says so.
