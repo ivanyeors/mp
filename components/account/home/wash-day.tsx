@@ -5,7 +5,7 @@ import { setWashDay } from "@/app/[lang]/account/activity-actions";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { WASH_DAYS, WEEKDAYS, closingNote, type WashDayCloses } from "@/lib/account-home/care";
-import type { WashDay } from "@/lib/care/schedule";
+import { washKey, type WashDay } from "@/lib/care/schedule";
 import { cn } from "@/lib/utils";
 
 export function WashDaySetting({ day, closes }: { day: WashDay; closes: WashDayCloses }) {
@@ -21,7 +21,7 @@ export function WashDaySetting({ day, closes }: { day: WashDay; closes: WashDayC
     setSaved(null);
     setError(null);
     startSaving(async () => {
-      const result = await setWashDay(next);
+      const result = await setWashDay(next, (closes[next] ?? []).map(washKey));
       if (result.ok) {
         setSaved(next);
       } else {
@@ -96,7 +96,9 @@ export function WashDaySetting({ day, closes }: { day: WashDay; closes: WashDayC
               <DialogHeader>
                 <DialogTitle className="text-lg font-semibold">{`Change your wash day to ${WEEKDAYS[asking.day].long}?`}</DialogTitle>
                 <DialogDescription>
-                  {`${closingNote(asking.day, closing)} Already washed? Mark ${closing.length === 1 ? "it" : "them"} done first.`}
+                  {closing.every((w) => w.state === "open")
+                    ? `${closingNote(asking.day, closing)} Already washed? Mark ${closing.length === 1 ? "it" : "them"} done first.`
+                    : closingNote(asking.day, closing)}
                 </DialogDescription>
               </DialogHeader>
               <DialogFooter>

@@ -5,7 +5,19 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 
 import { sgDate } from "@/lib/analytics/sg-calendar";
-import { NO_CARE_POINTS, WASH_TASKS, findWash, isWashDay, monthComplete, monthOf, type CareInput, type SgDay, type SgMonth } from "@/lib/care/schedule";
+import {
+  NO_CARE_POINTS,
+  WASH_TASKS,
+  findWash,
+  isWashDay,
+  monthComplete,
+  monthOf,
+  washKey,
+  washesClosedBy,
+  type CareInput,
+  type SgDay,
+  type SgMonth,
+} from "@/lib/care/schedule";
 import { grantCareMonth, loadCareState, loadCareTicks, recordCareTick, saveWashDay } from "@/lib/care/server";
 import { googleStepReview, loadAccountReviews, saveGoogleReviewClaim } from "@/lib/reviews/account-reviews";
 import { getCurrentCustomerId } from "@/lib/shop/customer-addresses";
@@ -25,10 +37,16 @@ const WashRef = z.object({
   dueOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
 });
 
+const ShownClosing = z.array(z.string().regex(/^(?:sheets|case|whole):\d{4}-\d{2}-\d{2}$/)).max(20);
+
+const WASHES_CHANGED = "Your washes changed since this page loaded. Please choose again.";
+
 const today = () => sgDate(new Date());
 
+const refresh = () => revalidatePath("/[lang]/account", "layout");
+
 function done<T extends object>(result: T): { ok: true } & T {
-  revalidatePath("/[lang]/account", "layout");
+  refresh();
   return { ok: true, ...result };
 }
 
@@ -63,12 +81,22 @@ export async function markWashDone(task: unknown, dueOn: unknown): Promise<WashD
   }
 }
 
-export async function setWashDay(day: unknown): Promise<ActivityResult> {
+export async function setWashDay(day: unknown, shownClosing: unknown): Promise<ActivityResult> {
   if (!isWashDay(day)) return { ok: false, error: "Choose a day of the week." };
+  const shown = ShownClosing.safeParse(shownClosing);
+  if (!shown.success) return { ok: false, error: WASHES_CHANGED };
   const customerId = await getCurrentCustomerId();
   if (!customerId) return SIGNED_OUT;
+  const admin = supabaseAdmin();
+  const on = today();
   try {
-    await saveWashDay(supabaseAdmin(), customerId, day, today());
+    const state = await loadCareState(admin, customerId, on);
+    const closing = washesClosedBy({ ...state, amounts: NO_CARE_POINTS }, on, day).map(washKey);
+    if (closing.some((k) => !shown.data.includes(k))) {
+      refresh();
+      return { ok: false, error: WASHES_CHANGED };
+    }
+    await saveWashDay(admin, customerId, day, on);
     return done({});
   } catch (e) {
     console.error("[care] wash day failed", e instanceof Error ? e.message : e);

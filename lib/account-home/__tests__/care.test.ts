@@ -193,36 +193,50 @@ describe("careView", () => {
 
 describe("changing the wash day on the sample account, Sat 19 Dec 2026", () => {
   const saturday = sampleCare({ today: "2026-12-19" });
+  const sheets18 = { task: "sheets", dueOn: FRI_18_DEC, points: 2 } as const;
+  const case18 = { task: "case", dueOn: FRI_18_DEC, points: 4 } as const;
 
-  it("names, for each other day, the washes open now that it would close, with what each pays for the account", () => {
+  it("names, for each other day, the washes it would close, with what each pays for the account", () => {
     expect(washDayCloses(saturday)).toEqual({
-      1: [{ task: "sheets", dueOn: "2026-12-18", points: 2 }],
+      1: [{ ...sheets18, state: "open" }],
       2: [
-        { task: "sheets", dueOn: "2026-12-18", points: 2 },
-        { task: "case", dueOn: "2026-12-18", points: 4 },
+        { ...sheets18, state: "open" },
+        { ...case18, state: "open" },
       ],
       3: [
-        { task: "sheets", dueOn: "2026-12-18", points: 2 },
-        { task: "case", dueOn: "2026-12-18", points: 4 },
+        { ...sheets18, state: "open" },
+        { ...case18, state: "open" },
       ],
       4: [
-        { task: "sheets", dueOn: "2026-12-18", points: 2 },
-        { task: "case", dueOn: "2026-12-18", points: 4 },
+        { ...sheets18, state: "open" },
+        { ...case18, state: "open" },
       ],
     });
   });
 
-  it("says which washes close and their points, and only the washes with Points off", () => {
+  it("names each wash by its date and points, and only the washes with Points off", () => {
     const closes = washDayCloses(saturday)[3]!;
-    expect(closingNote(3, closes)).toBe("Changing to Wednesday closes this week's cover sheets (+2) and December's pillow cases (+4).");
-    expect(closingNote(3, closes.map((w) => ({ ...w, points: 0 })))).toBe("Changing to Wednesday closes this week's cover sheets and December's pillow cases.");
-    expect(closingNote(1, washDayCloses(saturday)[1]!)).toBe("Changing to Monday closes this week's cover sheets (+2).");
+    expect(closingNote(3, closes)).toBe("Changing to Wednesday closes the cover sheets due Fri 18 Dec (+2) and the pillow cases due Fri 18 Dec (+4).");
+    expect(closingNote(3, closes.map((w) => ({ ...w, points: 0 })))).toBe(
+      "Changing to Wednesday closes the cover sheets due Fri 18 Dec and the pillow cases due Fri 18 Dec.",
+    );
+    expect(closingNote(1, washDayCloses(saturday)[1]!)).toBe("Changing to Monday closes the cover sheets due Fri 18 Dec (+2).");
   });
 
-  it("names the whole wash with the others, cover sheets first", () => {
+  it("names the washes in date order, the whole wash with the others", () => {
     const august = sampleCare({ today: "2027-09-01", pillows: [{ arrivedOn: "2026-08-18", person: MUM }], ticks: [] });
     expect(closingNote(4, washDayCloses(august)[4]!)).toBe(
-      "Changing to Thursday closes this week's cover sheets (+1), August's pillow cases (+2) and this year's whole pillow wash (+5).",
+      "Changing to Thursday closes the pillow cases due Fri 20 Aug (+2), the whole pillow wash due Fri 20 Aug (+5) and the cover sheets due Fri 27 Aug (+1).",
     );
+  });
+
+  it("names a wash still ahead this week that the day would close, on Wed 16 Dec with nothing open", () => {
+    const wednesday = sampleCare({ today: "2026-12-16", ticks: [...ticks, { task: "sheets", dueOn: "2026-12-11", pillows: 2, points: 2 }] });
+    expect(washDayCloses(wednesday)[1]).toEqual([{ ...sheets18, state: "ahead" }]);
+    expect(washDayCloses(wednesday)[2]).toEqual([
+      { ...sheets18, state: "ahead" },
+      { ...case18, state: "ahead" },
+    ]);
+    expect(closingNote(1, washDayCloses(wednesday)[1]!)).toBe("Changing to Monday closes the cover sheets due Fri 18 Dec (+2).");
   });
 });

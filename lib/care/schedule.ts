@@ -145,7 +145,9 @@ export function openWashes(input: CareInput, today: SgDay): Wash[] {
   return washDates(input, today, addDays(today, -(WHOLE_WASH_OPEN_DAYS + 7)), today).filter((w) => w.state === "open");
 }
 
-export type ClosingWash = Pick<Wash, "task" | "dueOn" | "points">;
+export type ClosingWash = Pick<Wash, "task" | "dueOn" | "points"> & { state: "open" | "ahead" };
+
+export const washKey = (w: Pick<Wash, "task" | "dueOn">): string => `${w.task}:${w.dueOn}`;
 
 function roundOf(task: WashTask, dueOn: SgDay): [SgDay, SgDay] {
   if (task === "sheets") {
@@ -159,10 +161,11 @@ function roundOf(task: WashTask, dueOn: SgDay): [SgDay, SgDay] {
 export function washesClosedBy(input: CareInput, today: SgDay, day: WashDay): ClosingWash[] {
   if (day === input.washDay) return [];
   const changed: CareInput = { ...input, washDay: day, washDaySetOn: today };
-  return openWashes(input, today).flatMap((w) => {
+  return washDates(input, today, addDays(today, -(WHOLE_WASH_OPEN_DAYS + 7)), addDays(today, 31)).flatMap((w): ClosingWash[] => {
+    if (w.state !== "open" && w.state !== "ahead") return [];
     const [from, to] = roundOf(w.task, w.dueOn);
     const kept = washDates(changed, today, from, to).some((n) => n.task === w.task && (n.state === "open" || n.state === "ahead"));
-    return kept ? [] : [{ task: w.task, dueOn: w.dueOn, points: w.points }];
+    return kept ? [] : [{ task: w.task, dueOn: w.dueOn, points: w.points, state: w.state }];
   });
 }
 

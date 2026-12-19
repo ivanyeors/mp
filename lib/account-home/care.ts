@@ -14,6 +14,7 @@ import {
   type WashDay,
   type WashTask,
 } from "@/lib/care/schedule";
+import { dayLabel } from "./dates";
 import type { HomePerson } from "./tiles";
 
 export type CarePillow = { arrivedOn: SgDay; person: { sleeperId: string | null } | null };
@@ -137,12 +138,10 @@ function listed(items: readonly string[]): string {
   return `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`;
 }
 
-const MONTH = new Intl.DateTimeFormat("en-US", { timeZone: "UTC", month: "long" });
-
-const CLOSING_NAME: Record<WashTask, (dueOn: SgDay) => string> = {
-  sheets: () => "this week's cover sheets",
-  case: (dueOn) => `${MONTH.format(new Date(`${dueOn}T00:00:00Z`))}'s pillow cases`,
-  whole: () => "this year's whole pillow wash",
+const CLOSING_NAME: Record<WashTask, string> = {
+  sheets: "the cover sheets",
+  case: "the pillow cases",
+  whole: "the whole pillow wash",
 };
 
 export type WashDayCloses = Partial<Record<WashDay, ClosingWash[]>>;
@@ -158,8 +157,8 @@ export function washDayCloses(care: CareHome): WashDayCloses {
 
 export function closingNote(day: WashDay, closes: readonly ClosingWash[]): string {
   const named = [...closes]
-    .sort((a, b) => WASH_TASKS.indexOf(a.task) - WASH_TASKS.indexOf(b.task))
-    .map((w) => `${CLOSING_NAME[w.task](w.dueOn)}${w.points > 0 ? ` (+${w.points.toLocaleString("en-SG")})` : ""}`);
+    .sort((a, b) => (a.dueOn < b.dueOn ? -1 : a.dueOn > b.dueOn ? 1 : WASH_TASKS.indexOf(a.task) - WASH_TASKS.indexOf(b.task)))
+    .map((w) => `${CLOSING_NAME[w.task]} due ${dayLabel(w.dueOn)}${w.points > 0 ? ` (+${w.points.toLocaleString("en-SG")})` : ""}`);
   return `Changing to ${WEEKDAYS[day].long} closes ${listed(named)}.`;
 }
 

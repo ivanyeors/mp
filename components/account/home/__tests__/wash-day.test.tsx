@@ -34,8 +34,9 @@ const NOW = new Date("2026-12-18T04:00:00Z");
 let root: Root | null = null;
 let host: HTMLElement;
 
-async function mount(day: 1 | 2 | 3 | 4 | 5 | 6 | 7) {
-  const closes = washDayCloses(await loadCareHome(supabaseAdmin(), ME, NOW));
+async function mount(day: 1 | 2 | 3 | 4 | 5 | 6 | 7, now = NOW) {
+  vi.setSystemTime(now);
+  const closes = washDayCloses(await loadCareHome(supabaseAdmin(), ME, now));
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
@@ -72,6 +73,8 @@ async function stripDates(): Promise<string[]> {
 }
 
 beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(NOW);
   h.session = ME;
   h.db = {
     customers: [
@@ -93,6 +96,7 @@ afterEach(async () => {
   await act(async () => root?.unmount());
   root = null;
   document.body.innerHTML = "";
+  vi.useRealTimers();
 });
 
 describe("the Wash day chips", () => {
@@ -133,7 +137,7 @@ describe("the Wash day chips", () => {
     await choose("Wednesday");
     expect(confirm()?.textContent).toContain("Change your wash day to Wednesday?");
     expect(confirm()?.textContent).toContain(
-      "Changing to Wednesday closes this week's cover sheets (+2) and December's pillow cases (+4). Already washed? Mark them done first.",
+      "Changing to Wednesday closes the cover sheets due Fri 18 Dec (+2) and the pillow cases due Fri 18 Dec (+4). Already washed? Mark them done first.",
     );
     expect(chip("Friday").checked).toBe(true);
     expect(h.db.customers!.map((c) => c.wash_day)).toEqual([5, 5]);
@@ -175,8 +179,34 @@ describe("the Wash day chips", () => {
   it("name the washes without points when Points is off", async () => {
     await mount(5);
     await choose("Tuesday");
-    expect(confirm()?.textContent).toContain("Changing to Tuesday closes this week's cover sheets and December's pillow cases.");
+    expect(confirm()?.textContent).toContain("Changing to Tuesday closes the cover sheets due Fri 18 Dec and the pillow cases due Fri 18 Dec.");
     expect(confirm()?.textContent).not.toContain("+");
+  });
+
+  it("ask too when nothing is open but a wash ahead this week would close, without asking to mark it done", async () => {
+    h.db.site_settings = [{ key: "points_enabled", value: "true" }];
+    h.db.care_ticks = [{ customer_id: ME, task: "sheets", due_on: "2026-12-11", pillows: 2 }];
+    await mount(5, new Date("2026-12-16T04:00:00Z"));
+    await choose("Monday");
+    expect(confirm()?.textContent).toContain("Changing to Monday closes the cover sheets due Fri 18 Dec (+2).");
+    expect(confirm()?.textContent).not.toContain("Already washed");
+    expect(h.db.customers!.map((c) => c.wash_day)).toEqual([5, 5]);
+    await press(button("Change to Monday")!);
+    expect(h.db.customers!.map((c) => [c.id, c.wash_day])).toEqual([
+      [ME, 1],
+      [OTHER, 5],
+    ]);
+  });
+
+  it("refuse a page loaded before the washes changed, say so, and save nothing", async () => {
+    h.db.care_ticks = [{ customer_id: ME, task: "sheets", due_on: "2026-12-11", pillows: 2 }];
+    await mount(5, new Date("2026-12-17T04:00:00Z"));
+    vi.setSystemTime(new Date("2026-12-20T04:00:00Z"));
+    await choose("Saturday");
+    expect(confirm()).toBeNull();
+    expect(host.querySelector('[role="alert"]')?.textContent).toBe("Your washes changed since this page loaded. Please choose again.");
+    expect(chip("Friday").checked).toBe(true);
+    expect(h.db.customers!.map((c) => c.wash_day)).toEqual([5, 5]);
   });
 });
 

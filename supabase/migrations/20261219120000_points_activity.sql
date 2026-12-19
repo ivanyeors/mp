@@ -47,13 +47,24 @@
 --      grant_review_checked(review)                               review_checked
 --      grant_google_review_linked(customer)                       google_review_linked
 --
+-- 8. care_starts: the day each person's washes start (the account holder,
+--    sleeper_id null, or a Sleeper), set once and never changed after, so a
+--    later delivery, fitting, Staff link save, re-adjustment or fitting edit
+--    never moves the wash dates (owner, 2026-12-19). Filled here once for
+--    everyone with a Pillow on record: the import date on an account with
+--    Shopify-era orders, else that person's earliest Fitting record, else
+--    the Staff link's date. Anyone else is added by lib/care/server.ts the
+--    first time it works the start out (insert, on conflict do nothing).
+--    The server may read and insert, never update or delete.
+--
 -- None moves the Milestone bonus: points_milestone_progress counts only earn
 -- and clawback (ADR 0069 h). None is taken back.
 --
 -- Server-only: RLS on, nothing granted to anon or authenticated on the
 -- tables, the column or the functions. Idempotent. Safe before the code: no
--- row is written until the code calls these functions, and the recreated
--- views are unchanged (scripts/check-points-activity-sql.sh).
+-- row is written until the code calls these functions but care_starts, which
+-- no code before this reads, and the recreated views are unchanged
+-- (scripts/check-points-activity-sql.sh).
 
 -- ---------------------------------------------------------------------
 -- 1. The ledger: six kinds and the activity key
@@ -669,3 +680,56 @@ $$;
 
 revoke execute on function public.grant_google_review_linked(uuid) from public, anon, authenticated;
 grant execute on function public.grant_google_review_linked(uuid) to service_role;
+
+-- ---------------------------------------------------------------------
+-- 8. When each person's washes start
+-- ---------------------------------------------------------------------
+create table if not exists public.care_starts (
+  id          uuid primary key default gen_random_uuid(),
+  customer_id uuid not null references public.customers(id) on delete cascade,
+  sleeper_id  uuid null,
+  starts_on   date not null,
+  source      text not null check (source in ('delivered', 'imported', 'fitted', 'linked')),
+  created_at  timestamptz not null default now(),
+  constraint care_starts_person unique nulls not distinct (customer_id, sleeper_id),
+  constraint care_starts_sleeper_fkey foreign key (sleeper_id, customer_id)
+    references public.customer_sleepers (id, customer_id) on delete cascade
+);
+
+alter table public.care_starts enable row level security;
+revoke all on public.care_starts from anon, authenticated, service_role;
+grant select, insert on public.care_starts to service_role;
+
+comment on table public.care_starts is
+  'The Singapore day a person''s washes start (sleeper_id null: the account holder), set once and never changed (owner, 2026-12-19). Written by this migration for everyone with a Pillow on record, then by lib/care/server.ts the first time it works a start out. Server-only.';
+
+insert into public.care_starts (customer_id, sleeper_id, starts_on, source)
+select p.customer_id, p.sleeper_id, s.starts_on, s.source
+  from (
+    select l.customer_id, l.sleeper_id from public.customer_pillows l
+    union
+    select f.customer_id, f.sleeper_id
+      from public.customer_fittings f
+      join public.migrated_customers m on m.customer_id = f.customer_id and m.shopify_orders_count > 0
+  ) p
+  cross join lateral (
+    select c.starts_on, c.source
+      from (
+        select (m.imported_at at time zone 'Asia/Singapore')::date, 'imported', 1
+          from public.migrated_customers m
+         where m.customer_id = p.customer_id and m.shopify_orders_count > 0
+        union all
+        select min((f.fitted_at at time zone 'Asia/Singapore')::date), 'fitted', 2
+          from public.customer_fittings f
+         where f.customer_id = p.customer_id and f.sleeper_id is not distinct from p.sleeper_id
+        having count(*) > 0
+        union all
+        select (l.linked_at at time zone 'Asia/Singapore')::date, 'linked', 3
+          from public.customer_pillows l
+         where l.customer_id = p.customer_id and l.sleeper_id is not distinct from p.sleeper_id
+      ) c (starts_on, source, rank)
+     order by c.rank
+     limit 1
+  ) s
+ where s.starts_on <= (now() at time zone 'Asia/Singapore')::date
+on conflict (customer_id, sleeper_id) do nothing;

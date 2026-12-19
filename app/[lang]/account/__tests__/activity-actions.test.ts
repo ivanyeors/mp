@@ -117,7 +117,7 @@ describe("every activity action", () => {
     const before = JSON.stringify(h.db);
     const results = [
       await markWashDone("sheets", "2026-12-18"),
-      await setWashDay(7),
+      await setWashDay(7, []),
       await logSleep("2026-12-17", "23:00", "07:00", "just_right"),
       await deleteSleepLog(),
       await claimGoogleReview(),
@@ -131,7 +131,7 @@ describe("every activity action", () => {
     expect(await sentWithId(markWashDone)("sheets", "2026-12-18", OTHER)).toEqual({ ok: true, points: 2, monthPoints: 0 });
     expect(rpcCalls("record_care_tick")[0].args).toEqual({ p_customer_id: ME, p_task: "sheets", p_due_on: "2026-12-18", p_pillows: 2 });
 
-    expect(await sentWithId(setWashDay)(7, OTHER)).toEqual({ ok: true });
+    expect(await sentWithId(setWashDay)(7, [], OTHER)).toEqual({ ok: true });
     expect(h.db.customers!.map((c) => [c.id, c.wash_day])).toEqual([
       [ME, 7],
       [OTHER, 5],
@@ -275,34 +275,87 @@ describe("markWashDone for a pillow with no delivery here", () => {
   });
 });
 
+describe("markWashDone after Staff re-save a link", () => {
+  it("pays the 18 Dec case for Mum's pillow, linked 2 Nov, when her re-adjustment is saved on 19 Dec", async () => {
+    h.db.order_items!.find((i) => i.id === "i-1")!.quantity = 1;
+    h.db.customer_sleepers = [{ id: "s-mum", customer_id: ME, name: "Mum", created_at: "2026-10-01T04:00:00Z" }];
+    h.db.customer_pillows = [{ customer_id: ME, sleeper_id: "s-mum", linked_at: "2026-11-02T03:00:00Z" }];
+    const shown = findWash({ ...(await loadCareState(fakeSupabaseAdmin(h.db) as never, ME, "2026-12-18")), amounts: { sheets: 1, case: 2, whole: 5 } }, "2026-12-18", "case", "2026-12-18");
+    expect(shown).toMatchObject({ state: "open", pillows: 2, points: 4 });
+
+    h.db.customer_pillows[0]!.linked_at = "2026-12-19T02:00:00Z";
+    at("2026-12-19T04:00:00Z");
+    expect(await markWashDone("case", "2026-12-18")).toEqual({ ok: true, points: 2, monthPoints: 0 });
+    expect(rpcCalls("record_care_tick").map((c) => c.args)).toEqual([{ p_customer_id: ME, p_task: "case", p_due_on: "2026-12-18", p_pillows: 2 }]);
+  });
+});
+
 describe("setWashDay", () => {
   it("takes a day from 1 to 7 only", async () => {
-    for (const bad of [0, 8, 2.5, "5", null]) expect(await setWashDay(bad)).toEqual({ ok: false, error: "Choose a day of the week." });
-    expect(await setWashDay(1)).toEqual({ ok: true });
+    for (const bad of [0, 8, 2.5, "5", null]) expect(await setWashDay(bad, [])).toEqual({ ok: false, error: "Choose a day of the week." });
+    expect(await setWashDay(1, ["sheets:2026-12-18"])).toEqual({ ok: true });
     expect(h.db.customers!.find((c) => c.id === ME)?.wash_day).toBe(1);
   });
 
   it("keeps the Singapore day it changed, and not when the same day is saved again", async () => {
     at("2026-12-17T17:30:00Z");
-    expect(await setWashDay(6)).toEqual({ ok: true });
+    expect(await setWashDay(6, [])).toEqual({ ok: true });
     expect(h.db.customers!.map((c) => [c.id, c.wash_day, c.wash_day_set_on ?? null])).toEqual([
       [ME, 6, "2026-12-18"],
       [OTHER, 5, null],
     ]);
     at("2026-12-20T04:00:00Z");
-    expect(await setWashDay(6)).toEqual({ ok: true });
+    expect(await setWashDay(6, [])).toEqual({ ok: true });
     expect(h.db.customers!.find((c) => c.id === ME)?.wash_day_set_on).toBe("2026-12-18");
   });
 
   it("never reopens a wash that had moved on, and the new day's washes tick as usual", async () => {
     h.db.orders!.find((o) => o.id === "o-1")!.delivered_at = "2026-08-18T04:00:00Z";
-    expect(await setWashDay(6)).toEqual({ ok: true });
+    expect(await setWashDay(6, [])).toEqual({ ok: true });
     expect(await markWashDone("case", "2026-11-21")).toEqual({ ok: false, error: "This wash can't be ticked today." });
     expect(h.calls).toEqual([]);
 
     at("2026-12-19T04:00:00Z");
     expect(await markWashDone("sheets", "2026-12-19")).toEqual({ ok: true, points: 2, monthPoints: 0 });
     expect(rpcCalls("record_care_tick").map((c) => [c.args.p_due_on, c.args.p_pillows])).toEqual([["2026-12-19", 2]]);
+  });
+});
+
+describe("setWashDay checks the washes the page showed would close", () => {
+  const WASHES_CHANGED = { ok: false, error: "Your washes changed since this page loaded. Please choose again." };
+
+  it("refuses a page that showed nothing closing when the change now closes washes, and keeps the wash day", async () => {
+    const { revalidatePath } = await import("next/cache");
+    vi.mocked(revalidatePath).mockClear();
+    at("2026-12-20T04:00:00Z");
+    const before = JSON.stringify(h.db.customers);
+    expect(await setWashDay(6, [])).toEqual(WASHES_CHANGED);
+    expect(await setWashDay(6, ["sheets:2026-12-18"])).toEqual(WASHES_CHANGED);
+    expect(JSON.stringify(h.db.customers)).toBe(before);
+    expect(revalidatePath).toHaveBeenCalledWith("/[lang]/account", "layout");
+  });
+
+  it("saves when every wash closing was shown, in any order and with washes no longer closing", async () => {
+    at("2026-12-20T04:00:00Z");
+    expect(await setWashDay(6, ["case:2026-12-18", "sheets:2026-12-18", "sheets:2026-12-11"])).toEqual({ ok: true });
+    expect(h.db.customers!.map((c) => [c.id, c.wash_day, c.wash_day_set_on ?? null])).toEqual([
+      [ME, 6, "2026-12-20"],
+      [OTHER, 5, null],
+    ]);
+  });
+
+  it("saves a day that closes nothing with an empty list", async () => {
+    at("2026-12-17T04:00:00Z");
+    h.db.care_ticks!.push({ customer_id: ME, task: "sheets", due_on: "2026-12-11", pillows: 2 });
+    expect(await setWashDay(6, [])).toEqual({ ok: true });
+    expect(h.db.customers!.find((c) => c.id === ME)?.wash_day).toBe(6);
+  });
+
+  it("refuses a list that is not wash keys, and writes nothing", async () => {
+    const before = JSON.stringify(h.db);
+    for (const bad of [undefined, null, "sheets:2026-12-18", [5], ["towels:2026-12-18"], ["sheets:18 Dec"], Array(21).fill("sheets:2026-12-18")])
+      expect(await setWashDay(7, bad)).toEqual(WASHES_CHANGED);
+    expect(JSON.stringify(h.db)).toBe(before);
   });
 });
 

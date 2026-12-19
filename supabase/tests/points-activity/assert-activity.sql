@@ -129,13 +129,18 @@ begin
     assert has_function_privilege('service_role', f, 'execute'), 'service_role cannot execute ' || f;
   end loop;
 
-  foreach f in array array['public.care_ticks', 'public.sleep_nights', 'public.google_review_claims'] loop
+  foreach f in array array['public.care_ticks', 'public.sleep_nights', 'public.google_review_claims', 'public.care_starts'] loop
     foreach k in array array['select', 'insert', 'update', 'delete'] loop
       assert not has_table_privilege('anon', f, k), 'anon may ' || k || ' ' || f;
       assert not has_table_privilege('authenticated', f, k), 'authenticated may ' || k || ' ' || f;
     end loop;
     assert (select relrowsecurity from pg_class where oid = f::regclass), 'no RLS on ' || f;
   end loop;
+  assert has_table_privilege('service_role', 'public.care_starts', 'select'), 'service_role cannot read care_starts';
+  assert has_table_privilege('service_role', 'public.care_starts', 'insert'), 'service_role cannot add to care_starts';
+  assert not has_table_privilege('service_role', 'public.care_starts', 'update'), 'service_role may change a start';
+  assert not has_table_privilege('service_role', 'public.care_starts', 'delete'), 'service_role may delete a start';
+  assert not exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'care_starts'), 'a policy opens care_starts';
   assert not has_column_privilege('authenticated', 'public.customers', 'wash_day', 'select'), 'authenticated reads wash_day';
   assert not has_column_privilege('authenticated', 'public.customers', 'wash_day', 'update'), 'authenticated writes wash_day';
   assert not has_column_privilege('anon', 'public.customers', 'wash_day', 'select'), 'anon reads wash_day';
@@ -312,6 +317,73 @@ begin
   assert not exists (select 1 from care_ticks where customer_id = fay), 'Fay: the refused tick writes nothing';
   assert record_care_tick(fay, 'sheets', today - 4, 1) = 1, 'Fay: due on the day it changed ticks';
   assert record_care_tick(fay, 'sheets', today - 4, 1) = 0, 'Fay: and once only';
+end $$;
+
+-- ---------------------------------------------------------------- care starts
+-- Filled once by the migration for everyone with a Pillow on record, run
+-- again here over these fixtures (it is idempotent). Cy's account has
+-- Shopify-era orders, imported 50 days ago: her pillow and Dan's start then,
+-- whatever Dan's fittings say. Gus has no Shopify-era order: his earliest
+-- fitting, not the newer one. Hal has only a Staff link. Ed is on no record.
+-- Fay already has a start: it is kept.
+insert into customers (id, email, first_name) values
+  ('06060606-0000-4000-8000-000000000007', 'gus@assertactivity.test', 'Gus'),
+  ('06060606-0000-4000-8000-000000000008', 'hal@assertactivity.test', 'Hal');
+insert into customer_pillows (customer_id, sleeper_id, pillow_size, linked_at) values
+  ('06060606-0000-4000-8000-000000000007', null, 'M', now() - interval '5 days'),
+  ('06060606-0000-4000-8000-000000000008', null, 'L', now() - interval '15 days');
+insert into customer_fittings (customer_id, sleeper_id, source, created_customer, fitted_at) values
+  ('06060606-0000-4000-8000-000000000007', null, 'staff', false, now() - interval '60 days'),
+  ('06060606-0000-4000-8000-000000000007', null, 'staff', false, now() - interval '10 days');
+update migrated_customers set imported_at = now() - interval '50 days' where customer_id = '06060606-0000-4000-8000-000000000004';
+insert into care_starts (customer_id, sleeper_id, starts_on, source)
+values ('06060606-0000-4000-8000-000000000006', null, '2026-01-02', 'linked');
+
+\i :target
+
+do $$
+declare
+  today constant date := (now() at time zone 'Asia/Singapore')::date;
+  got   text[];
+begin
+  select array_agg(c.first_name || coalesce('/' || s.name, '') || ' ' || cs.source || ' ' || (today - cs.starts_on) order by c.first_name, s.name nulls first)
+    into got
+    from care_starts cs
+    join customers c on c.id = cs.customer_id
+    left join customer_sleepers s on s.id = cs.sleeper_id
+   where c.email like '%@assertactivity.test';
+  assert got = array['Cy imported 50', 'Cy/Dan imported 50', 'Fay linked ' || (today - date '2026-01-02'), 'Gus fitted 60', 'Hal linked 15'],
+         'care starts: ' || array_to_string(got, ', ');
+end $$;
+
+-- The server's own write, as the service role: insert, on conflict do
+-- nothing. Gus's start stays; Ed, worked out later, is added. Changing a
+-- start is refused.
+set role service_role;
+insert into care_starts (customer_id, sleeper_id, starts_on, source) values
+  ('06060606-0000-4000-8000-000000000007', null, (now() at time zone 'Asia/Singapore')::date, 'linked'),
+  ('06060606-0000-4000-8000-000000000005', null, (now() at time zone 'Asia/Singapore')::date - 3, 'delivered')
+on conflict (customer_id, sleeper_id) do nothing;
+do $$
+begin
+  begin
+    update care_starts set starts_on = starts_on + 1 where customer_id = '06060606-0000-4000-8000-000000000007';
+    raise exception 'service_role changed a start';
+  exception when insufficient_privilege then null;
+  end;
+end $$;
+reset role;
+
+do $$
+declare
+  today constant date := (now() at time zone 'Asia/Singapore')::date;
+  got   text[];
+begin
+  select array_agg(c.first_name || ' ' || cs.source || ' ' || (today - cs.starts_on) order by c.first_name)
+    into got
+    from care_starts cs join customers c on c.id = cs.customer_id
+   where c.first_name in ('Ed', 'Gus');
+  assert got = array['Ed delivered 3', 'Gus fitted 60'], 'care starts kept: ' || array_to_string(got, ', ');
 end $$;
 
 -- ---------------------------------------------------------------- sleep

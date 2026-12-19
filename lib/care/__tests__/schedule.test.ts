@@ -399,6 +399,128 @@ describe("loadCareState, pillows with no delivery here", () => {
   });
 });
 
+type Call = [string, unknown[]];
+
+function sharedReadsLikeNext(client: SupabaseClient): SupabaseClient {
+  const answered = new Map<string, PromiseLike<unknown>>();
+  const isRead = (calls: Call[]) => calls.some(([m]) => m === "select") && !calls.some(([m]) => ["insert", "upsert", "update", "delete", "abortSignal"].includes(m));
+  const chain = (target: object, calls: Call[]): object =>
+    new Proxy(target, {
+      get(t, prop) {
+        const value = Reflect.get(t, prop) as unknown;
+        if (prop === "then" && isRead(calls)) {
+          const key = JSON.stringify(calls);
+          if (!answered.has(key)) answered.set(key, Promise.resolve(t as PromiseLike<unknown>));
+          const shared = answered.get(key)!;
+          return (ok: (v: unknown) => unknown, fail: (e: unknown) => unknown) => shared.then(ok, fail);
+        }
+        if (typeof value !== "function" || prop === "then") return value;
+        return (...args: unknown[]) => chain((value as (...a: unknown[]) => object).apply(t, args), [...calls, [String(prop), args]]);
+      },
+    });
+  return new Proxy(client, {
+    get: (t, prop) => (prop === "from" ? (table: string) => chain(t.from(table), [["from", [table]]]) : Reflect.get(t, prop)),
+  });
+}
+
+describe("loadCareState keeps each person's start once, and nothing Staff or a later pillow do moves it", () => {
+  const kept = (db: FakeDb) => (db.care_starts ?? []).map((r) => [r.sleeper_id, r.starts_on, r.source]);
+
+  it("keeps Mum's 2 Nov link when Staff save her re-adjustment on 19 Dec: the 18 Dec case still pays for 2 pillows", async () => {
+    const db = onRecordDb({
+      customer_fittings: [],
+      customer_sleepers: [{ id: "s-mum", customer_id: ME, name: "Mum", created_at: "2026-10-01T04:00:00Z" }],
+      customer_pillows: [{ customer_id: ME, sleeper_id: "s-mum", linked_at: "2026-11-02T03:00:00Z" }],
+      customer_purchase_lines: [{ customer_id: ME, product_type: "pillow", tier: "premium", order_id: "o-9", order_item_id: "i-9", paid_at: "2026-11-14T04:00:00Z" }],
+      order_items: [{ id: "i-9", quantity: 1, returned_quantity: 0 }],
+      orders: [{ id: "o-9", customer_id: ME, delivered_at: "2026-11-20T04:00:00Z" }],
+    });
+    const on = async (today: string) => ({ ...(await loadCareState(admin(db), ME, today)), amounts: AMOUNTS });
+    expect(findWash(await on("2026-12-18"), "2026-12-18", "case", "2026-12-18")).toMatchObject({ state: "open", pillows: 2, points: 4 });
+    db.customer_pillows![0]!.linked_at = "2026-12-19T02:00:00Z";
+    expect(findWash(await on("2026-12-19"), "2026-12-19", "case", "2026-12-18")).toMatchObject({ state: "open", pillows: 2, points: 4 });
+    expect(await starts(db, "2026-12-19")).toEqual([
+      ["linked", "2026-11-02", "s-mum", null],
+      ["delivered", "2026-11-20", null, "o-9"],
+    ]);
+  });
+
+  it("keeps a Shopify-era account holder's delivery here when a fitting is recorded later: the whole wash of 4 Dec stays open", async () => {
+    const db = onRecordDb({
+      migrated_customers: [{ ...MIGRATED, imported_at: "2025-10-19T17:00:00Z" }],
+      customer_pillows: [],
+      customer_fittings: [],
+      customer_purchase_lines: [{ customer_id: ME, product_type: "pillow", tier: "basic", order_id: "o-9", order_item_id: "i-9", paid_at: "2025-11-30T04:00:00Z" }],
+      order_items: [{ id: "i-9", quantity: 1, returned_quantity: 0 }],
+      orders: [{ id: "o-9", customer_id: ME, delivered_at: "2025-12-04T04:00:00Z" }],
+    });
+    const on = async (today: string) => ({ ...(await loadCareState(admin(db), ME, today)), amounts: AMOUNTS });
+    expect(findWash(await on("2026-12-18"), "2026-12-18", "whole", "2026-12-04")).toMatchObject({ state: "open", pillows: 1, points: 5 });
+    db.customer_fittings = [{ id: "f-9", customer_id: ME, sleeper_id: null, fitted_at: "2026-12-18T05:00:00Z" }];
+    expect(findWash(await on("2026-12-18"), "2026-12-18", "whole", "2026-12-04")).toMatchObject({ state: "open", pillows: 1, points: 5 });
+    db.customer_pillows = [{ customer_id: ME, sleeper_id: null, linked_at: "2026-12-19T02:00:00Z" }];
+    expect(findWash(await on("2026-12-19"), "2026-12-19", "whole", "2026-12-04")).toMatchObject({ state: "open", pillows: 1, points: 5 });
+    expect(kept(db)).toEqual([[null, "2025-12-04", "delivered"]]);
+  });
+
+  it("leaves the start alone when Staff edit or delete the fitting it came from", async () => {
+    const db = onRecordDb();
+    expect(await starts(db)).toEqual([["fitted", "2026-10-01", null, null]]);
+    db.customer_fittings![1]!.fitted_at = "2026-12-15T03:00:00Z";
+    db.customer_fittings!.splice(0, 1);
+    expect(await starts(db)).toEqual([["fitted", "2026-10-01", null, null]]);
+    db.customer_fittings = [];
+    expect(await starts(db)).toEqual([["fitted", "2026-10-01", null, null]]);
+    expect(upcomingWash({ ...(await loadCareState(admin(db), ME, "2026-12-18")), amounts: AMOUNTS }, "2026-12-18", "whole")?.dueOn).toBe("2027-10-01");
+  });
+
+  it("reads back the start it has just kept in the same render, where Next shares an identical read made without a signal", async () => {
+    const db = onRecordDb({ customer_pillows: [], migrated_customers: [MIGRATED] });
+    const render = sharedReadsLikeNext(admin(db));
+    expect((await loadCareState(render, ME, "2026-12-18")).pillows.map((p) => [p.start, p.arrivedOn, p.person])).toEqual([
+      ["imported", "2026-10-20", { sleeperId: null }],
+    ]);
+    expect(kept(db)).toEqual([[null, "2026-10-20", "imported"]]);
+  });
+
+  it("uses a start already kept, from the backfill or an earlier read, over today's records", async () => {
+    const db = onRecordDb({ care_starts: [{ customer_id: ME, sleeper_id: null, starts_on: "2026-10-20", source: "imported" }] });
+    expect(await starts(db)).toEqual([["imported", "2026-10-20", null, null]]);
+    expect(kept(db)).toEqual([[null, "2026-10-20", "imported"]]);
+  });
+
+  it("starts a person's pillow delivered here on its own date when that is earlier than the start kept", async () => {
+    const db = onRecordDb({
+      customer_fittings: [],
+      care_starts: [{ customer_id: ME, sleeper_id: null, starts_on: "2026-12-01", source: "linked" }],
+      customer_purchase_lines: [{ customer_id: ME, product_type: "pillow", tier: "premium", order_id: "o-9", order_item_id: "i-9", paid_at: "2026-11-14T04:00:00Z" }],
+      order_items: [{ id: "i-9", quantity: 1, returned_quantity: 0 }],
+      orders: [{ id: "o-9", customer_id: ME, delivered_at: "2026-11-20T04:00:00Z" }],
+    });
+    expect(await starts(db)).toEqual([["delivered", "2026-11-20", null, "o-9"]]);
+    expect(kept(db)).toEqual([[null, "2026-12-01", "linked"]]);
+  });
+
+  it("writes a start once per person, never for a pillow nobody is named for, and drops a person who no longer holds a pillow", async () => {
+    const db = careDb();
+    db.customer_sleepers = [{ id: "s-mum", customer_id: CUSTOMER, name: "Mum", created_at: "2026-08-20T04:00:00Z" }];
+    db.order_item_sleepers = [{ order_item_id: "i-2", unit: 1, sleeper_id: "s-mum", removed_at: null }];
+    db.order_items.find((i) => i.id === "i-1")!.customization_snapshot = { result_id: "11111111-0000-4000-8000-000000000001", product_type: "pillow" };
+    db.mp_config_responses = [{ id: "11111111-0000-4000-8000-000000000001", data: { pillowFor: "other" } }];
+    await loadCareState(admin(db), CUSTOMER, "2026-12-18");
+    await loadCareState(admin(db), CUSTOMER, "2026-12-19");
+    expect(kept(db)).toEqual([["s-mum", "2026-08-18", "delivered"]]);
+
+    db.order_items.find((i) => i.id === "i-2")!.returned_quantity = 2;
+    const state = await loadCareState(admin(db), CUSTOMER, "2026-12-19");
+    expect(state.pillows.map((p) => [p.start, p.arrivedOn, p.person])).toEqual([
+      ["delivered", "2026-11-20", null],
+      ["delivered", "2026-11-20", null],
+    ]);
+    expect(kept(db)).toEqual([["s-mum", "2026-08-18", "delivered"]]);
+  });
+});
+
 describe("a wash day changed on a date", () => {
   const nov = account({ pillows: [AUG] });
 
@@ -421,24 +543,64 @@ describe("a wash day changed on a date", () => {
   });
 });
 
-describe("washesClosedBy: the washes open now that a new wash day would close", () => {
+describe("washesClosedBy: every wash, open now or ahead, that a new wash day would close", () => {
   const nov = account({ pillows: [AUG] });
 
   it("closes this week's cover sheets and December's pillow cases when Wednesday's dates are already past", () => {
     expect(washesClosedBy(nov, "2026-12-19", 3)).toEqual([
-      { task: "sheets", dueOn: "2026-12-18", points: 1 },
-      { task: "case", dueOn: "2026-12-18", points: 2 },
+      { task: "sheets", dueOn: "2026-12-18", points: 1, state: "open" },
+      { task: "case", dueOn: "2026-12-18", points: 2, state: "open" },
     ]);
-    expect(washesClosedBy(nov, "2026-12-19", 1)).toEqual([{ task: "sheets", dueOn: "2026-12-18", points: 1 }]);
+    expect(washesClosedBy(nov, "2026-12-19", 1)).toEqual([{ task: "sheets", dueOn: "2026-12-18", points: 1, state: "open" }]);
   });
 
   it("closes the whole wash inside its 35-day window: Fri 20 Aug 2027, changed to Thursday on 1 Sep", () => {
     expect(openWashes(nov, "2027-09-01").map(brief)).toEqual(["2027-08-20 case open", "2027-08-20 whole open", "2027-08-27 sheets open"]);
     expect(washesClosedBy(nov, "2027-09-01", 4)).toEqual([
-      { task: "case", dueOn: "2027-08-20", points: 2 },
-      { task: "whole", dueOn: "2027-08-20", points: 5 },
-      { task: "sheets", dueOn: "2027-08-27", points: 1 },
+      { task: "case", dueOn: "2027-08-20", points: 2, state: "open" },
+      { task: "whole", dueOn: "2027-08-20", points: 5, state: "open" },
+      { task: "sheets", dueOn: "2027-08-27", points: 1, state: "open" },
     ]);
+  });
+
+  it("closes the washes still ahead this round: Fri to Wed on Thu 19 Aug 2027 moves on the sheets, August's case and the 2027 whole wash", () => {
+    const caughtUp = { ...nov, ticks: [tick("case", "2027-07-16"), tick("sheets", "2027-08-13")] };
+    expect(openWashes(caughtUp, "2027-08-19")).toEqual([]);
+    expect(washesClosedBy(caughtUp, "2027-08-19", 3)).toEqual([
+      { task: "sheets", dueOn: "2027-08-20", points: 1, state: "ahead" },
+      { task: "case", dueOn: "2027-08-20", points: 2, state: "ahead" },
+      { task: "whole", dueOn: "2027-08-20", points: 5, state: "ahead" },
+    ]);
+    expect(washesClosedBy(nov, "2027-08-19", 3).map(brief)).toEqual([
+      "2027-07-16 case open",
+      "2027-08-13 sheets open",
+      "2027-08-20 sheets ahead",
+      "2027-08-20 case ahead",
+      "2027-08-20 whole ahead",
+    ]);
+  });
+
+  it("asks when nothing is open: Fri to Mon on Wed 16 Dec 2026 moves Fri 18 Dec's sheets to Mon 14, already past", () => {
+    const caughtUp = account({ ticks: [tick("sheets", "2026-12-11")] });
+    expect(openWashes(caughtUp, "2026-12-16")).toEqual([]);
+    expect(washesClosedBy(caughtUp, "2026-12-16", 1)).toEqual([{ task: "sheets", dueOn: "2026-12-18", points: 1, state: "ahead" }]);
+    expect(upcomingWash({ ...caughtUp, washDay: 1, washDaySetOn: "2026-12-16" }, "2026-12-16", "sheets")?.dueOn).toBe("2026-12-21");
+  });
+
+  it("leaves out a wash ahead in a later round that the new day only moves", () => {
+    const caughtUp = account({ ticks: [tick("sheets", "2026-12-11")] });
+    expect(washesClosedBy(caughtUp, "2026-12-16", 1)).toEqual([{ task: "sheets", dueOn: "2026-12-18", points: 1, state: "ahead" }]);
+    expect(washesClosedBy(caughtUp, "2026-12-16", 7)).toEqual([]);
+  });
+
+  it("names next week's sheets when this week's tick leaves the new day's first date in its round: Fri to Mon on Sat 19 Dec", () => {
+    const ticked = account({ ticks: [tick("sheets", "2026-12-18"), tick("case", "2026-12-18")] });
+    expect(openWashes(ticked, "2026-12-19")).toEqual([]);
+    expect(washesClosedBy(ticked, "2026-12-19", 1)).toEqual([{ task: "sheets", dueOn: "2026-12-25", points: 1, state: "ahead" }]);
+    expect(upcomingWash({ ...ticked, washDay: 1, washDaySetOn: "2026-12-19" }, "2026-12-19", "sheets")?.dueOn).toBe("2026-12-28");
+    expect(washesClosedBy(ticked, "2026-12-19", 4).map(brief)).toEqual(["2026-12-25 sheets ahead"]);
+    expect(washesClosedBy(ticked, "2026-12-19", 6)).toEqual([]);
+    expect(washesClosedBy(ticked, "2026-12-19", 7)).toEqual([]);
   });
 
   it("closes nothing when the new day's dates for those washes are today or still ahead, or the day stays", () => {
@@ -453,12 +615,14 @@ describe("washesClosedBy: the washes open now that a new wash day would close", 
   it("says what each pays for the account: the amount for every pillow due, and nothing with Points off", () => {
     expect(washesClosedBy(account({ pillows: [AUG, NOV] }), "2026-12-19", 3).map((w) => w.points)).toEqual([2, 4]);
     expect(washesClosedBy({ ...nov, amounts: { sheets: 0, case: 0, whole: 0 } }, "2026-12-19", 3)).toEqual([
-      { task: "sheets", dueOn: "2026-12-18", points: 0 },
-      { task: "case", dueOn: "2026-12-18", points: 0 },
+      { task: "sheets", dueOn: "2026-12-18", points: 0, state: "open" },
+      { task: "case", dueOn: "2026-12-18", points: 0, state: "open" },
     ]);
   });
 
   it("never names a wash already ticked", () => {
-    expect(washesClosedBy({ ...nov, ticks: [tick("case", "2026-12-18")] }, "2026-12-19", 3)).toEqual([{ task: "sheets", dueOn: "2026-12-18", points: 1 }]);
+    expect(washesClosedBy({ ...nov, ticks: [tick("case", "2026-12-18")] }, "2026-12-19", 3)).toEqual([
+      { task: "sheets", dueOn: "2026-12-18", points: 1, state: "open" },
+    ]);
   });
 });
