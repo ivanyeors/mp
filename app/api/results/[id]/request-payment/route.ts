@@ -21,7 +21,7 @@ import { supabaseAdmin } from "@/lib/supabase/server";
 
 type Admin = ReturnType<typeof supabaseAdmin>;
 
-const ROW_COLUMNS = `${ASSIGNED_BUILD_COLUMNS}, status, source, authorized_amount, payment_intent_id, final_amount, customer_email, access_token, order_id, coupon_code, created_at, topup_paid_at, assigned_at` as const;
+const ROW_COLUMNS = `${ASSIGNED_BUILD_COLUMNS}, status, source, authorized_amount, payment_intent_id, final_amount, customer_email, access_token, order_id, coupon_code, created_at, topup_paid_at, assigned_at, updated_at` as const;
 
 const buildName = (r: { product_type: string | null }) => (r.product_type === "bolster" ? "Mbolster" : "Mpillow");
 
@@ -62,6 +62,7 @@ async function moveOutOfDropped(
     payment_intent_id: string | null;
     assigned_at: string | null;
     final_amount: number | string | null;
+    updated_at: string | null;
   },
   build: AssignedBuildOk,
 ): Promise<{ ok: true; paired: { label: string; total: number } | null } | Refusal> {
@@ -78,8 +79,8 @@ async function moveOutOfDropped(
     : { data: [], error: null };
   if (othersErr) return { ok: false, status: 500, error: othersErr.message };
 
-  type Mover = { id: string; total: number; assigned_at: string | null; final_amount: number | string | null };
-  const movers: Mover[] = [{ id: row.id, total, assigned_at: row.assigned_at, final_amount: row.final_amount }];
+  type Mover = { id: string; total: number; assigned_at: string | null; final_amount: number | string | null; priced_at: string | null };
+  const movers: Mover[] = [{ id: row.id, total, assigned_at: row.assigned_at, final_amount: row.final_amount, priced_at: row.updated_at }];
   for (const other of others ?? []) {
     if (other.status !== "held") continue;
     if (!awaitsPaymentRequest(other)) {
@@ -88,7 +89,7 @@ async function moveOutOfDropped(
     const otherBuild = await loadAssignedBuild(admin, other);
     if (!otherBuild.ok) return { ok: false, status: 400, error: `${buildName(other)}: ${otherBuild.error}` };
     shortages.push(...shortagesOf(other, otherBuild));
-    movers.push({ id: other.id, total: otherBuild.pricing.total, assigned_at: other.assigned_at, final_amount: other.final_amount });
+    movers.push({ id: other.id, total: otherBuild.pricing.total, assigned_at: other.assigned_at, final_amount: other.final_amount, priced_at: other.updated_at });
   }
   const outOfStock = stockRefusal(shortages);
   if (outOfStock) return outOfStock;
@@ -96,14 +97,17 @@ async function moveOutOfDropped(
   const now = new Date().toISOString();
   const moved: Mover[] = [];
   for (const m of movers) {
-    const { data: claimed, error: claimErr } = await admin
+    const claim = admin
       .from("mp_config_responses")
       .update({ status: life.status, assigned_at: now, final_amount: m.total })
       .eq("id", m.id)
       .eq("status", "held")
       .is("order_id", null)
-      .is("payment_intent_id", null)
-      .select("id");
+      .is("payment_intent_id", null);
+    const { data: claimed, error: claimErr } = await (m.priced_at == null
+      ? claim.is("updated_at", null)
+      : claim.eq("updated_at", m.priced_at)
+    ).select("id");
     if (claimErr || !claimed?.length) {
       for (const back of moved) {
         await admin
@@ -114,7 +118,7 @@ async function moveOutOfDropped(
       }
       return claimErr
         ? { ok: false, status: 500, error: claimErr.message }
-        : { ok: false, status: 409, error: "This Result moved on — reload it before requesting payment" };
+        : { ok: false, status: 409, error: "This Result changed while the payment was being requested. Reload it and try again." };
     }
     moved.push(m);
   }

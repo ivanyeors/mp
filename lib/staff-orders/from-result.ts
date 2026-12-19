@@ -117,8 +117,8 @@ function collectedAt(row: FromResultRow, at: CollectLocation, recipient: string)
   return { ...row, shipping_method: null, shipping_rate: null, shipping_address: collectionAddress(at, recipient) };
 }
 
-function asBuilt(row: FromResultRow): FromResultRow {
-  if (hasSavedAssignment({ ...row, final_amount: row.final_amount ?? null })) return row;
+function asBuilt(row: FromResultRow, from: FromResultOptions["from"]): FromResultRow {
+  if (from === "dropped_result" && hasSavedAssignment({ ...row, final_amount: row.final_amount ?? null })) return row;
   const bolster = row.product_type === "bolster";
   return {
     ...row,
@@ -234,7 +234,7 @@ export async function planOrderFromResult(
 
   const originals = [anchorRow, ...(mateRow ? [mateRow] : [])];
   const recipient = recipientOf(anchorRow);
-  const rows = originals.map(asBuilt).map((row) => (opts.collectAt ? collectedAt(row, opts.collectAt, recipient) : row));
+  const rows = originals.map((row) => asBuilt(row, opts.from)).map((row) => (opts.collectAt ? collectedAt(row, opts.collectAt, recipient) : row));
   const members: Array<ResultOrderMember & { row: FromResultRow }> = [];
   for (const row of rows) {
     const build = await loadAssignedBuild(admin, row);

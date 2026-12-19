@@ -1179,7 +1179,7 @@ export default function ResultDetailPage({
 
   const requestPaymentControls = (
     <>
-      <Button variant="secondary" onClick={requestPayment} disabled={requestingPayment}>
+      <Button variant="secondary" onClick={requestPayment} disabled={requestingPayment || assigning || savingMix}>
         {requestingPayment ? "Sending…" : "Request payment"}
       </Button>
       {paymentLink && (
@@ -1403,7 +1403,7 @@ export default function ResultDetailPage({
             if (productType === "bolster" && !confirmSaveWithBolsterFit(bolsterFit, "Save assignment")) return;
             void assign();
           }}
-          disabled={assigning || !fillingTemplateId}
+          disabled={assigning || requestingPayment || !fillingTemplateId}
         >
           {assigning ? "Assigning…" : "Save assignment"}
         </Button>
@@ -1414,7 +1414,7 @@ export default function ResultDetailPage({
             if (!confirmSaveWithOverCells(fit, "Save mix")) return;
             void saveDraftMix();
           }}
-          disabled={savingMix || !mixDirty}
+          disabled={savingMix || requestingPayment || !mixDirty}
         >
           {savingMix ? "Saving…" : mixDirty || !hasSavedMix ? "Save mix" : "Mix saved"}
         </Button>

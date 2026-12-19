@@ -1546,6 +1546,32 @@ describe("A Dropped Result: Save assignment keeps it in Dropped, Request payment
     expect(bucketOf(ANCHOR)).toBe("waiting");
   });
 
+  it("Request payment does not store its price on a build saved again while it ran", async () => {
+    expect((await holdSkip()).status).toBe(200);
+    expect((await assignPillow()).status).toBe(200);
+    f.db.faults.push({
+      table: "mp_config_responses",
+      op: "update",
+      error: { code: "XX000", message: "unused" },
+      when: (patch) => {
+        if ((patch as Row | null)?.status !== "assigned") return false;
+        Object.assign(R(ANCHOR), { assigned_tier: "basic", updated_at: "2026-12-19T09:00:00.000Z" });
+        return false;
+      },
+    });
+
+    const raced = await requestPayment(ANCHOR);
+    expect(raced.status).toBe(409);
+    expect(String(raced.body.error)).toMatch(/changed while the payment was being requested/);
+    expect(R(ANCHOR)).toMatchObject({ status: "held", assigned_tier: "basic", final_amount: PILLOW_QUOTE });
+    expect(ready()).toHaveLength(0);
+    f.db.faults.length = 0;
+
+    expect((await assignPillow()).status).toBe(200);
+    expect((await requestPayment(ANCHOR)).status).toBe(200);
+    expect(R(ANCHOR)).toMatchObject({ status: "assigned", assigned_tier: "premium", final_amount: PILLOW_QUOTE });
+  });
+
   it("did not pay: saving keeps the Result's earlier assigned_at and its reason", async () => {
     expect((await holdSkip()).status).toBe(200);
     const before = "2026-10-01T00:00:00.000Z";

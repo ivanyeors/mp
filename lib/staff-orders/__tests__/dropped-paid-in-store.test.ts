@@ -504,6 +504,13 @@ describe("recording a Saved, not bought Result as paid in store", () => {
     const { paidInStoreReason } = await import("@/lib/results/paid-in-store-rules");
     expect(paidInStoreReason(result(PILLOW) as never)).toBe("saved_not_bought");
   });
+
+  it("the configurator's Pay builds what the device shows, not a build saved earlier on the Results page", async () => {
+    seed([staffSaved()]);
+    const plan = await planOrderFromResult(supabaseAdmin(), PILLOW);
+    if (!plan.ok) throw new Error(plan.error);
+    expect(plan.members[0]!.row).toMatchObject({ assigned_size: "M", assigned_tier: "premium" });
+  });
 });
 
 describe("recording a Result left at the card step as paid in store", () => {
