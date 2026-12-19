@@ -23,9 +23,10 @@ function occurrences(event: IcsComponent, until: string): string[] {
   const rule = Object.fromEntries(event.props.get("RRULE")!.split(";").map((p) => p.split("=") as [string, string]));
   const byday = /^(\d?)([A-Z]{2})$/.exec(rule.BYDAY!)!;
   const weekday = CODES.indexOf(byday[2]!) + 1;
+  const excluded = event.props.get("EXDATE;VALUE=DATE")?.split(",").map(dashed) ?? [];
   const out: string[] = [];
   for (let d = start; d <= until; d = addDays(d, 1)) {
-    if (isoWeekday(d) !== weekday) continue;
+    if (isoWeekday(d) !== weekday || excluded.includes(d)) continue;
     const month = Number(d.slice(5, 7));
     const day = Number(d.slice(8));
     if (rule.FREQ === "WEEKLY") out.push(d);
@@ -124,6 +125,41 @@ describe("the care calendar file", () => {
       }
     });
   }
+});
+
+describe("a whole wash the page hides after a whole wash was ticked", () => {
+  const whole = (dueOn: string) => ({ task: "whole" as const, dueOn, pillows: 1, points: 5 });
+  const wholeEvents = (care: CareInput) =>
+    parseIcs(careCalendarIcs(care, OPTS)!)
+      .children.filter((e) => e.props.get("SUMMARY") === "Mpillow: wash the whole pillow")
+      .map((e) => [e.props.get("DTSTART;VALUE=DATE"), e.props.get("RRULE"), e.props.get("EXDATE;VALUE=DATE") ?? null]);
+  const pageWhole = (care: CareInput, until: string) =>
+    washDates(care, "2027-09-06", "2027-09-06", until)
+      .filter((w) => w.task === "whole" && w.state !== "done")
+      .map((w) => w.dueOn);
+
+  it("leaves out Fri 17 Dec 2027 once Mum, ticked on Fri 3 Sep 2027, is unlinked and her pillow starts from its 16 Dec 2026 delivery", () => {
+    const care = { ...input(5, ["2026-12-16"]), ticks: [whole("2027-09-03")] };
+    expect(wholeEvents(care)).toEqual([["20271217", "FREQ=YEARLY;BYMONTH=12;BYMONTHDAY=16,17,18,19,20,21,22;BYDAY=FR", "20271217"]]);
+    expect(fileDates(careCalendarIcs(care, OPTS)!, "2031-01-31").whole).toEqual(["2028-12-22", "2029-12-21", "2030-12-20"]);
+    expect(pageWhole(care, "2031-01-31")).toEqual(["2028-12-22", "2029-12-21", "2030-12-20"]);
+  });
+
+  it("puts the date on the whole rule of its month when the window runs into the next month", () => {
+    const care = { ...input(5, ["2025-11-28"]), ticks: [whole("2026-10-23")] };
+    expect(wholeEvents(care)).toEqual([
+      ["20291130", "FREQ=YEARLY;BYMONTH=11;BYMONTHDAY=28,29,30;BYDAY=FR", null],
+      ["20261204", "FREQ=YEARLY;BYMONTH=12;BYMONTHDAY=1,2,3,4;BYDAY=FR", "20261204"],
+    ]);
+  });
+
+  it("has no EXDATE when no anniversary moved, a ticked whole wash staying in the file", () => {
+    const care = { ...input(5, ["2025-12-02"]), ticks: [whole("2026-12-04")] };
+    const text = careCalendarIcs(care, OPTS)!;
+    expect(text).not.toContain("EXDATE");
+    expect(fileDates(text, "2028-01-31").whole).toEqual(["2026-12-04", "2027-12-03"]);
+    expect(careRules(care).every((r) => r.exdates.length === 0)).toBe(true);
+  });
 });
 
 describe("foldIcsLine", () => {

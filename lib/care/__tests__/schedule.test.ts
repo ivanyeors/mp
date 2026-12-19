@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { fakeSupabaseAdmin, type FakeDb } from "@/lib/supabase/__tests__/fake-admin";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+import { careCalendarIcs } from "@/lib/account-home/care-ics";
 import {
   findWash,
   firstDueOn,
@@ -54,6 +55,38 @@ describe("the wash schedule, wash day Friday", () => {
     const whole = upcomingWash(account({ pillows: [NOV, AUG] }), "2026-12-18", "whole");
     expect(whole).toMatchObject({ dueOn: "2027-08-20", pillows: 2, state: "ahead", points: 10 });
     expect(washDates(account({ pillows: [NOV, AUG] }), "2026-12-18", "2026-08-01", "2027-08-19").some((w) => w.task === "whole")).toBe(false);
+  });
+
+  it("hides a whole wash on Fri 4 Dec 2026 294 days after the whole wash ticked on Fri 13 Feb 2026, and offers it 301 days after one ticked on Fri 6 Feb 2026", () => {
+    const twoPillows = { pillows: [{ arrivedOn: "2025-12-02" }, { arrivedOn: "2025-12-02" }] };
+    const near = account({ ...twoPillows, ticks: [tick("whole", "2026-02-13", 2)] });
+    expect(findWash(near, "2026-12-04", "whole", "2026-12-04")).toBeNull();
+    expect(washDates(near, "2026-12-04", "2026-11-01", "2027-01-31").filter((w) => w.task === "whole")).toEqual([]);
+    expect(upcomingWash(near, "2026-12-04", "whole")).toMatchObject({ dueOn: "2027-12-03", pillows: 2, points: 10 });
+    const far = account({ ...twoPillows, ticks: [tick("whole", "2026-02-06", 2)] });
+    expect(findWash(far, "2026-12-04", "whole", "2026-12-04")).toMatchObject({ state: "open", pillows: 2, points: 10 });
+  });
+
+  it("hides the whole wash of Fri 4 Dec 2026 294 days before the whole wash ticked on Fri 24 Sep 2027, and shows it 301 days before one ticked on Fri 1 Oct 2027", () => {
+    const pillow = { pillows: [{ arrivedOn: "2025-12-02" }] };
+    const near = account({ ...pillow, ticks: [tick("whole", "2027-09-24")] });
+    expect(washDates(near, "2027-10-08", "2026-11-01", "2028-01-31").filter((w) => w.task === "whole").map(brief)).toEqual(["2027-09-24 whole done"]);
+    const far = account({ ...pillow, ticks: [tick("whole", "2027-10-01")] });
+    expect(washDates(far, "2027-10-08", "2026-11-01", "2028-01-31").filter((w) => w.task === "whole").map(brief)).toEqual([
+      "2026-12-04 whole moved_on",
+      "2027-10-01 whole done",
+    ]);
+  });
+
+  it("offers a whole wash exactly 300 days after the one ticked on Fri 4 Dec 2026 (Thu 30 Sep 2027) and hides one 299 days after (Wed 29 Sep 2027)", () => {
+    const moved = account({ pillows: [{ arrivedOn: "2025-09-29" }], ticks: [tick("whole", "2026-12-04")], washDaySetOn: "2027-01-01" });
+    const thursday = { ...moved, washDay: 4 as const };
+    expect(findWash(thursday, "2027-09-30", "whole", "2027-09-30")).toMatchObject({ state: "open", pillows: 1, points: 5 });
+    expect(upcomingWash(thursday, "2027-09-29", "whole")).toMatchObject({ dueOn: "2027-09-30", points: 5 });
+    const wednesday = { ...moved, washDay: 3 as const };
+    expect(findWash(wednesday, "2027-09-29", "whole", "2027-09-29")).toBeNull();
+    expect(openWashes(wednesday, "2027-09-29").filter((w) => w.task === "whole")).toEqual([]);
+    expect(upcomingWash(wednesday, "2027-09-29", "whole")).toMatchObject({ dueOn: "2028-10-04", points: 5 });
   });
 
   it("offers and pays the whole wash on every anniversary: 364 or 371 days apart, 359 across a change of wash day", () => {
@@ -945,6 +978,9 @@ describe("loadCareState keeps each person's start once, and nothing Staff or a l
     tickWhole(db, "2027-09-03");
     db.customer_pillows = [];
     expect(await whole("2027-09-06")).toEqual(["2027-09-03 whole done", "2028-12-22 whole ahead"]);
+    const file = careCalendarIcs(await care(db, "2027-09-06"), { customerId: ME, accountUrl: "https://www.mpillow.com/en-sg/account", now: new Date("2027-09-06T04:00:00Z") })!;
+    expect(file).toContain("RRULE:FREQ=YEARLY;BYMONTH=12;BYMONTHDAY=16,17,18,19,20,21,22;BYDAY=FR");
+    expect(file).toContain("EXDATE;VALUE=DATE:20271217");
     expect(openWhole(await care(db, "2027-12-17"), "2027-12-17")).toEqual([]);
     db.customer_pillows = [{ customer_id: ME, sleeper_id: "s-mum", linked_at: "2027-09-10T03:00:00Z" }];
     expect(await whole("2027-09-10")).toEqual(["2027-09-03 whole done", "2028-09-01 whole ahead"]);

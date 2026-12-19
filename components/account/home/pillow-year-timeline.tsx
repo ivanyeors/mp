@@ -117,6 +117,7 @@ function DateMark({ on, until, today, thisMonth }: { on: string | null; until?: 
   if (!on) return <span className="w-12 shrink-0 sm:w-14" aria-hidden="true" />;
   const from = calendarParts(on);
   const to = until ? calendarParts(until) : null;
+  const year = on.slice(0, 4);
   return (
     <span className={cn("w-12 shrink-0 whitespace-nowrap pt-2 text-right leading-none sm:w-14", today && "text-blue-600 dark:text-blue-300")}>
       <span className={cn("block font-semibold tabular-nums", to ? "text-sm sm:text-base" : "text-2xl")}>{to ? `${from.day}–${to.day}` : from.day}</span>
@@ -130,6 +131,11 @@ function DateMark({ on, until, today, thisMonth }: { on: string | null; until?: 
           </>
         )}
       </span>
+      {year === thisMonth.slice(0, 4) ? null : (
+        <span data-year className="mt-0.5 block text-[0.65rem] font-medium tabular-nums tracking-wide text-muted-foreground">
+          {year}
+        </span>
+      )}
     </span>
   );
 }

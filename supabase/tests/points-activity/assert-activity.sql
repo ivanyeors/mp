@@ -9,7 +9,7 @@
 -- a partner (ACT-3). Each kind is paid by its one function; each is called
 -- twice, and after a delete, a no-show or a second link, and pays once. The
 -- races run two real sessions over dblink, the second blocked behind the
--- first's uncommitted call.
+-- first's uncommitted call; a whole wash 21 days after the other's is refused.
 
 \set ON_ERROR_STOP 1
 set client_min_messages = error;
@@ -534,17 +534,21 @@ begin
 end $$;
 
 -- ---------------------------------------------------------------- the races
-create temp table race_sql (name text primary key, q text, q2 text, pays integer);
+create temp table race_sql (name text primary key, q text, q2 text, pays integer, refused text);
 insert into race_sql values
   ('tick', format('select record_care_tick(%L, %L, %L, 1)', '06060606-0000-4000-8000-000000000002', 'sheets',
-                  (now() at time zone 'Asia/Singapore')::date - 1), null, 1),
+                  (now() at time zone 'Asia/Singapore')::date - 1), null, 1, null),
   ('round', format('select record_care_tick(%L, %L, %L, 1)', '06060606-0000-4000-8000-000000000002', 'case',
                    (now() at time zone 'Asia/Singapore')::date - 9),
             format('select record_care_tick(%L, %L, %L, 1)', '06060606-0000-4000-8000-000000000002', 'case',
-                   (now() at time zone 'Asia/Singapore')::date - 3), 2),
+                   (now() at time zone 'Asia/Singapore')::date - 3), 2, null),
+  ('whole', format('select record_care_tick(%L, %L, %L, 1)', '06060606-0000-4000-8000-000000000002', 'whole',
+                   (now() at time zone 'Asia/Singapore')::date - 30),
+            format('select record_care_tick(%L, %L, %L, 1)', '06060606-0000-4000-8000-000000000002', 'whole',
+                   (now() at time zone 'Asia/Singapore')::date - 9), 5, '%a whole wash was ticked fewer than 300 days from%'),
   ('sleep', format('select log_sleep_night(%L, %L, %L, %L, null)', '06060606-0000-4000-8000-000000000002',
-                   (now() at time zone 'Asia/Singapore')::date - 1, '23:00', '07:00'), null, 1);
-create temp table race_result (name text, pays integer, first integer, second integer, waited boolean);
+                   (now() at time zone 'Asia/Singapore')::date - 1, '23:00', '07:00'), null, 1, null);
+create temp table race_result (name text, pays integer, first integer, second integer, waited boolean, error text, refused text);
 
 do $$
 declare
@@ -555,6 +559,7 @@ declare
   v_a    integer;
   v_b    integer;
   v_busy boolean;
+  v_err  text;
 begin
   for r in select * from race_sql order by name loop
     perform dblink_connect('a', conn);
@@ -566,12 +571,14 @@ begin
     perform pg_sleep(0.5);
     v_busy := dblink_is_busy('b') = 1;
     perform dblink_exec('a', 'commit');
-    select t.g into v_b from dblink_get_result('b') as t(g integer);
-    perform t.g from dblink_get_result('b') as t(g integer);
+    v_b := null;
+    select t.g into v_b from dblink_get_result('b', false) as t(g integer);
+    v_err := dblink_error_message('b');
+    perform t.g from dblink_get_result('b', false) as t(g integer);
     perform dblink_exec('b', 'commit');
     perform dblink_disconnect('a');
     perform dblink_disconnect('b');
-    insert into race_result values (r.name, r.pays, v_a, v_b, v_busy);
+    insert into race_result values (r.name, r.pays, v_a, v_b, v_busy, v_err, r.refused);
   end loop;
 end $$;
 
@@ -582,10 +589,17 @@ begin
   for r in select * from race_result loop
     assert r.waited, 'race ' || r.name || ': the second did not wait on the first';
     assert r.first = r.pays, 'race ' || r.name || ': the first pays, ' || r.first;
-    assert r.second = 0, 'race ' || r.name || ': the second pays nothing, ' || r.second;
+    if r.refused is null then
+      assert r.second = 0 and r.error = 'OK', 'race ' || r.name || ': the second pays nothing, ' || coalesce(r.second::text, r.error);
+    else
+      assert r.second is null and r.error like r.refused,
+             'race ' || r.name || ': the second is refused, ' || coalesce(r.second::text, r.error);
+    end if;
   end loop;
-  assert (select count(*) from race_result) = 3, 'every race ran';
-  assert (select count(*) from t_act where who = 'Bo') = 3, 'races: Bo has one sheets entry, one case entry and one night entry';
+  assert (select count(*) from race_result) = 4, 'every race ran';
+  assert (select count(*) from t_act where who = 'Bo') = 4, 'races: Bo has one sheets, one case, one whole and one night entry';
+  assert (select array_agg(due_on) from care_ticks where customer_id = '06060606-0000-4000-8000-000000000002' and task = 'whole')
+         = array[(now() at time zone 'Asia/Singapore')::date - 30], 'race whole: only the first whole wash is ticked';
   assert (select count(*) from care_ticks where customer_id = '06060606-0000-4000-8000-000000000002' and task = 'case') = 1,
          'race round: one case tick of the two days';
 end $$;

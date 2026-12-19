@@ -39,6 +39,18 @@ describe("Your pillow year section", () => {
     expect(today).toContain('aria-label="Mark done, wash the pillow cases"');
   });
 
+  it("puts the year under the date of a row in another year, and on no row of this year", () => {
+    const dateOf = (key: string) => {
+      const at = html.indexOf(`data-row="${key}"`);
+      return text(html.slice(html.lastIndexOf("<li ", at), html.lastIndexOf("<", at)));
+    };
+    expect(dateOf("wash:sheets:2027-01-01")).toBe("1JANJAN · FRI2027");
+    expect(dateOf("wash:whole:2027-08-20")).toBe("20AUGAUG · FRI2027");
+    expect(dateOf("wash:sheets:2026-12-25")).toBe("25FRIDEC · FRI");
+    expect(dateOf("tick:sheets:2026-11-20")).toBe("20NOVNOV · FRI");
+    expect(html.match(/data-year/g)).toHaveLength(4);
+  });
+
   it("labels each filter chip with the rows it shows", () => {
     expect(text(html)).toMatch(/All13Care5Sleep2Shop4Visits2/);
   });
