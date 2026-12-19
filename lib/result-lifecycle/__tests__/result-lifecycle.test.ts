@@ -48,6 +48,20 @@ describe("transitionResult", () => {
     expect(ok).toEqual({ ok: true, status: "assigned", releaseHold: false });
   });
 
+  it("request_payment moves only a held Result with no hold to assigned", () => {
+    expect(transitionResult(heldReviewOnly, { action: "request_payment" })).toEqual({
+      ok: true,
+      status: "assigned",
+      releaseHold: false,
+    });
+    expect(transitionResult(heldWithHold, { action: "request_payment" }).ok).toBe(false);
+    for (const status of ["assigned", "accepted", "captured", "expired", "awaiting_payment"] as const) {
+      expect(
+        transitionResult({ status, filling_template_id: 1, payment_intent_id: null }, { action: "request_payment" }).ok,
+      ).toBe(false);
+    }
+  });
+
   it("capture requires Accept and a payment intent", () => {
     const assigned = transitionResult(heldWithHold, {
       action: "assign",

@@ -8,6 +8,7 @@ import { needsCustomerFinish } from "@/lib/results/needs-customer-finish";
 import { filterSelectableFillingTemplates } from "@/lib/filling-templates";
 import { loadTemplateKeys } from "@/lib/filling-templates/membership";
 import { transitionResult } from "@/lib/result-lifecycle";
+import { assignKeepsDropped } from "@/lib/results/dropped-assignment";
 import { decideFillingAssign } from "@/lib/results/filling-assign";
 import {
   derivePackList,
@@ -126,7 +127,7 @@ export async function POST(
   const { data: row, error: loadErr } = await admin
     .from("mp_config_responses")
     .select(
-      "id, status, source, product_type, suggested_size, suggested_tier, suggested_length, preference_lines, addon_lines, shipping_method, shipping_address, shipping_rate, authorized_amount, currency, payment_intent_id, filling_template_id, customer_email, access_token, measured_by_type, coupon_code, coupon_terms, paired_build_id",
+      "id, status, source, product_type, suggested_size, suggested_tier, suggested_length, preference_lines, addon_lines, shipping_method, shipping_address, shipping_rate, authorized_amount, currency, payment_intent_id, filling_template_id, customer_email, access_token, measured_by_type, coupon_code, coupon_terms, paired_build_id, created_at, order_id, topup_paid_at, assigned_at",
     )
     .eq("id", id)
     .maybeSingle();
@@ -246,6 +247,8 @@ export async function POST(
   if (!lifecycle.ok) {
     return NextResponse.json({ error: lifecycle.error }, { status: 400 });
   }
+  const staysDropped = assignKeepsDropped(row);
+  const savedStatus = staysDropped ? "held" : lifecycle.status;
 
   const composed = await loadComposedSellable(
     admin,
@@ -435,8 +438,8 @@ export async function POST(
       assigned_length: assignedLength,
       filling_template_id: persistedTemplateId,
       final_amount: finalAmount,
-      status: lifecycle.status,
-      assigned_at: new Date().toISOString(),
+      status: savedStatus,
+      ...(staysDropped ? {} : { assigned_at: new Date().toISOString() }),
       ...(fingerprint !== undefined ? { filling_fingerprint: fingerprint } : {}),
     })
     .eq("id", id)
@@ -513,7 +516,7 @@ export async function POST(
   }
 
   let emailStatus: "sent" | "failed" | "skipped" = "skipped";
-  if (row.customer_email && row.access_token && !pairStillBuilding) {
+  if (row.customer_email && row.access_token && !pairStillBuilding && !staysDropped) {
     emailStatus = await sendAssignedEmail({
       to: row.customer_email,
       resultId: emailResultId,
@@ -535,7 +538,8 @@ export async function POST(
   return NextResponse.json({
     ok: true,
     resultId: id,
-    status: lifecycle.status,
+    status: savedStatus,
+    staysDropped,
     assignedSize,
     assignedTier,
     assignedLength,

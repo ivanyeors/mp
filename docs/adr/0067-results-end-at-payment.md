@@ -128,6 +128,9 @@ the hold and then failed before the Order, or made the Order and failed before l
 - Every Result is in exactly one of To do, Waiting on customer, Done, Dropped or Archived, with a
   test per stage and per problem reason (slice 03).
 - A Dropped Result that moves again (the customer continues, Staff press **Pay**) leaves
-  *Dropped* by itself.
+  *Dropped* by itself. Amended 2026-12-19 (owner): *Save assignment* is not such a move. It saves
+  the build and its price, and the Result stays on *Dropped* with its reason and is not emailed.
+  *Request payment* moves it to *Waiting on customer* and emails the build; a **Paired build**
+  goes once both builds are saved, both at once.
 - The glossary gains **Dropped Result**; **Result**, **Draft Result** and **Archived Result** no
   longer name the old tabs.

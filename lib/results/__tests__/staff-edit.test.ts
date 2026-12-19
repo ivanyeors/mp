@@ -104,7 +104,7 @@ describe("request-payment", () => {
   it("sends the update template only when the price actually moved", () => {
     expect(src).toMatch(/repriced === "updated" && !needsFinish\s*\?\s*renderResultUpdatedEmail/);
     expect(src).toMatch(
-      /:\s*renderResultAssignedEmail\(\{ \.\.\.spec, needsFinish \}, await loadEmailCopy\(RESULT_EMAIL_COPY\.assigned\)\)/,
+      /:\s*renderResultAssignedEmail\(\{ \.\.\.spec, needsFinish, paired \}, await loadEmailCopy\(RESULT_EMAIL_COPY\.assigned\)\)/,
     );
   });
 
