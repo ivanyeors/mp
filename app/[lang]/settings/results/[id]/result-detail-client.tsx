@@ -943,9 +943,9 @@ export default function ResultDetailPage({
               : "Payment email sent",
         );
       } else if (emailStatus === "failed") {
-        toast.error("Couldn't send the payment email. The link below still works.");
+        toast.error(`Couldn't send the payment email. The link below still works.${newPrice}`);
       } else {
-        toast.success("Link ready, but there's no customer email on file.");
+        toast.success(`Link ready, but there's no customer email on file.${newPrice}`);
       }
       if (payload?.repriced === "updated" || payload?.movedFromDropped) await load();
     } catch (e) {

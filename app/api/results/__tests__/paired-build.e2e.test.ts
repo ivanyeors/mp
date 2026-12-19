@@ -1620,6 +1620,15 @@ describe("A Dropped Result: Save assignment keeps it in Dropped, Request payment
     expect(plain(ready()[0].text)).toContain(`/results/${ANCHOR}?token=${TOKEN}`);
     expect(plain(ready()[0].text)).toContain("Total for both: SGD 500.50");
 
+    for (const again of [ANCHOR, COMP]) {
+      const resent = await requestPayment(again);
+      expect(resent.status, JSON.stringify(resent.body)).toBe(200);
+      const email = plain(ready().at(-1)!.text);
+      expect(email).toContain(`/results/${ANCHOR}?token=${TOKEN}`);
+      expect(email).toContain("Total for both: SGD 500.50");
+    }
+    expect(ready()).toHaveLength(3);
+
     const acc = await accept();
     expect(acc.status, JSON.stringify(acc.body)).toBe(200);
     expect(acc.body).toMatchObject({ needsTopUp: true, topUpAmount: PAIR_QUOTE });

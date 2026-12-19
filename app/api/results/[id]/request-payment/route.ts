@@ -37,6 +37,22 @@ const pairLine = (r: {
 
 type Refusal = { ok: false; status: number; error: string };
 
+async function waitingPartner(admin: Admin, row: { id: string; paired_build_id: string | null }) {
+  if (!row.paired_build_id) return { ok: true as const, paired: null };
+  const { data: others, error } = await admin
+    .from("mp_config_responses")
+    .select(ROW_COLUMNS)
+    .eq("paired_build_id", row.paired_build_id)
+    .neq("id", row.id);
+  if (error) return { ok: false as const, status: 500, error: error.message };
+  const partner = pickPartner(others ?? [], row.id);
+  const paired =
+    partner?.status === "assigned" && partner.final_amount != null
+      ? { label: pairLine(partner), total: Number(partner.final_amount) }
+      : null;
+  return { ok: true as const, paired };
+}
+
 function shortagesOf(row: { source: string | null; shipping_address: unknown }, build: AssignedBuildOk) {
   if (!needsCustomerFinish(row)) return build.shortages;
   const chosenLater = new Set(
@@ -228,6 +244,11 @@ export async function POST(
       );
     }
   }
+  if (!fromDropped) {
+    const partner = await waitingPartner(admin, row);
+    if (!partner.ok) return NextResponse.json({ error: partner.error }, { status: partner.status });
+    paired = partner.paired;
+  }
 
   const label = (itemId: number) => build.nameByItem.get(itemId) ?? `Item #${itemId}`;
   const fillingSummary = build.lines
@@ -240,7 +261,7 @@ export async function POST(
     .filter((l) => l.role === "addon")
     .map((l) => `${label(l.item_id)} ×${l.quantity}`);
 
-  const linkId = fromDropped ? (row.paired_build_id ?? id) : id;
+  const linkId = fromDropped || paired ? (row.paired_build_id ?? id) : id;
   const link = statusUrl(origin, linkId, row.access_token);
 
   const spec = {
