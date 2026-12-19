@@ -13,6 +13,7 @@ export type AccountQueueRow = StageableRow &
     id: string;
     data?: unknown;
     source?: string | null;
+    attribution_source?: string | null;
     customer_id?: string | null;
     staff_linked?: boolean | null;
     photos?: ResultSizingPhoto[] | null;

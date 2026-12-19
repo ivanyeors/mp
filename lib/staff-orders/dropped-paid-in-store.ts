@@ -121,6 +121,7 @@ export async function quotePaidInStore(
   if (!studio) return refuse(409, "None of our studios has an address to collect from. Add one under Settings, Locations.");
   const plan = await planOrderFromResult(admin, found.anchor.id, {
     collectAt: { id: studio.id, name: studio.name, address: studio.address, postal_code: null },
+    from: "dropped_result",
   });
   if (!plan.ok) return refuse(plan.status, plan.status === 400 ? UNPRICEABLE(plan.error) : plan.error);
   return {

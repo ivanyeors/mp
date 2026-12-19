@@ -11,11 +11,16 @@
 //  - Kenji Ong's reads Saved, not bought, with no email: Link customer…
 //    offers "They paid in store: record a paid order".
 //    /settings/results/00000000-0000-4000-8b11-000000000102
+//  - Mei Chen's reads Left at the card step: Staff measured her, she reached
+//    the card step on the Staff device and paid at the counter instead. Its
+//    row menu offers Record in-store payment…
+//    /settings/results/00000000-0000-4000-8b11-000000000103
 
 const id = (n) => `00000000-0000-4000-8b11-${String(n).padStart(12, "0")}`;
 const HANA = id(1);
 const DID_NOT_PAY = id(101);
 const SAVED = id(102);
+const CARD_STEP = id(103);
 const STUDIO = "00000000-0000-4000-8000-0000000a0006";
 
 function mix(resultId) {
@@ -113,8 +118,29 @@ export default function resultsPaidInStore({ now }) {
           created_at: days(6),
           updated_at: days(6),
         },
+        {
+          id: CARD_STEP,
+          data: { ...answers, name: "Mei Chen", shoulderLength: "40" },
+          is_final: true,
+          status: "held",
+          source: "online_purchase",
+          product_type: "pillow",
+          suggested_size: "M",
+          suggested_tier: "premium",
+          filling_fingerprint: "preview-paid-in-store-card-step",
+          filling_template_id: null,
+          currency: "SGD",
+          payment_intent_id: null,
+          authorized_amount: 510,
+          order_id: null,
+          customer_id: null,
+          customer_email: "mei.chen@example.com",
+          measured_by_type: "staff",
+          created_at: days(3),
+          updated_at: days(3),
+        },
       ],
-      result_filling_placements: [...mix(DID_NOT_PAY), ...mix(SAVED)],
+      result_filling_placements: [...mix(DID_NOT_PAY), ...mix(SAVED), ...mix(CARD_STEP)],
     },
   };
 }
