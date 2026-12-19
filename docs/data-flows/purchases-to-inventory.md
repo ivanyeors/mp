@@ -446,11 +446,12 @@ every build of its pair. A Stripe payment is checked against
 nothing made) when Costings now prices it at anything but `total`.
 `createOrderFromResult` with `from: "dropped_result"` claims every build in
 one update (status, `order_id`, `assigned_at`; each still with no card and in
-the status it was read in, `held` or `expired`, so a card hold attaching at the
-same moment wins or loses for the whole pair), then
+one of the statuses the plan read, `held` or `expired`, so a card hold
+attaching at the same moment wins or loses for the whole pair), then
 fills in each build: its price, the Self-collect delivery at the studio, and
 `authorized_amount` cleared, so a card step leaves no card request behind. An
-undo gives back the status, the delivery and, where the fill cleared it, the
+undo gives back the status, the delivery, `archived_at` (in its own write,
+after the trigger has cleared it) and, where the fill cleared it, the
 card-step amount. Then `markStaffOrderPaid` settles it at once:
 a payment outside Stripe is dated at the Result's `created_at` (`paid_at`, the
 ledger `occurred_at`, and `delivered_at` when handed over), a Stripe payment

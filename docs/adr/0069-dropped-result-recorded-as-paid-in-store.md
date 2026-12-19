@@ -45,10 +45,12 @@ a real Sale.**
 - **A card step that ran out.** After 7 days the sweep moves an unrecorded card step to *Hold
   expired*. It is offered while it has no card hold (`payment_intent_id`; a card that lapsed
   unused counts as none, as at the card step), a card-step amount, no balance paid online, and no
-  open Result the customer made from it with *Reorder this build*. The claim takes each build from
-  the status it read, and an undo gives that status back. Its companion in a **Paired build**
-  expired with it and is carried, as the Results list shows them together; the configurator's Pay
-  in-store still refuses an expired Result.
+  open Result the customer made from it with *Reorder this build*, directly or down a chain of
+  reorders. The claim takes each build from the status it read, and an undo gives that status
+  back. Its companion in a **Paired build** expired with it and is carried, as the Results list
+  shows them together; an expired build whose anchor has not ended is not recorded on its own. The
+  configurator's own Pay in-store resubmits an ended Result, which makes it held again, as before
+  (ADR 0067).
 - **Where.** In *Link customer…*'s confirm step, a box *They paid in store: record a paid order*;
   ticked, the button reads *Link and record payment*. It links first, then records; a refused
   record leaves the link and says why. And *Record in-store payment…* in the row menu on Results
@@ -75,7 +77,8 @@ a real Sale.**
   (declined, expired, cancelled) is left out, and the other is recorded on its own; when the anchor
   itself has ended, every build is carried and must qualify.
 - **Out of the archive.** An archived Result comes out of the archive and shows under *Done*: the
-  database does that for any Result whose status or Order changes (`unarchive_moved_result`).
+  database does that for any Result whose status or Order changes (`unarchive_moved_result`). A
+  record that fails after its claim puts it back in *Archived*.
 - **No new state.** If marking it paid fails after the Order is made, it is an ordinary unpaid Pay
   in-store Order: the Result is in *To do* and Staff finish it on the Order page, which the error
   names. Two presses at once make one Order, by the claim Pay already relies on.

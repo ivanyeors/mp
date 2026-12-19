@@ -29,7 +29,9 @@ A build that reads *Hold expired* qualifies only while all of these hold:
   never did (an Assisted one expired by the cron, which is refused anyway).
 - **No balance paid online** (`topup_paid_at` null): a Result paid online is not recorded twice.
 - **Not ordered again and still open.** The customer can press *Reorder this build* on an expired
-  Result's page; while that new Result has not ended (`reordered_from`), recording the old one is refused.
+  Result's page, and again on a declined one. While any Result in that chain has not ended
+  (`reordered_from`, followed down), recording the old one is refused. It is read before the
+  claim, so a Reorder pressed in the same seconds as Record slips past (a `ponytail:` in the code).
 
 Assisted and Partner-assisted Results stay refused, as for every reason.
 
@@ -40,13 +42,17 @@ Assisted and Partner-assisted Results stay refused, as for every reason.
   failed ("but its card was held", "but its balance was paid online", "but it never reached the card
   step").
 - The Result lifecycle's `order` transition takes an `expired` Result with no card hold, as it takes
-  a `held` one. The configurator's own **Pay in-store** (`review_step`) still refuses it.
+  a `held` one. On the review step the planner still takes only a `held` Result. The configurator's
+  own **Pay in-store** route resubmits first, and a resubmit makes any ended Result `held` again,
+  as before this slice (ADR 0067: a Dropped Result leaves *Dropped* when Staff press **Pay**).
 - The claim takes each build from the status the plan read (`held` or `expired`), in one statement.
   An undo gives each build back the status it had, so a failed record leaves it reading *Hold
-  expired* with its card-step amount.
+  expired* with its card-step amount, and back in *Archived* if it was there (the claim's status
+  change takes it out; the undo puts `archived_at` back in a separate write).
 - A **Paired build** whose anchor has expired carries its companion too, as the Results list shows
   them together: both expired builds are one Order. A companion that ended another way (declined,
-  cancelled) is carried and refused, so the pair is not offered, matching the list.
+  cancelled) is carried and refused, so the pair is not offered, matching the list. An expired
+  build whose anchor has not ended is refused: the anchor is recorded on its own, as before.
 
 ## Why a card that arrives later is safe
 
@@ -64,7 +70,9 @@ a late card is refused and its hold released.
 - [x] If the pair's second build fails to fill in, both go back to *Hold expired* with their amounts.
 - [x] A build that changes status while its Order is being made is not claimed.
 - [x] Refused, with the reason: its card was held; its balance was paid online; no card-step
-  amount; ordered again and that Result still open (allowed once it ends).
-- [x] The configurator's Pay in-store refuses an expired Result.
+  amount; ordered again and that Result, or one ordered again from it, still open (allowed once it
+  ends); an expired build whose anchor has not ended.
+- [x] An archived one that fails after its claim goes back to *Archived*.
+- [x] The review step's own planner still takes only a held Result.
 - [x] The Results row menu and the Customer page offer it, and not once a card was held; each wrong
   version above fails a test.

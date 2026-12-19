@@ -716,7 +716,46 @@ describe("recording a Result whose hold expired with no card hold as paid in sto
     expect((await record()).status).toBe(200);
   });
 
-  it("is refused by the configurator's own Pay in-store", async () => {
+  it("follows a chain of reorders: one ordered again from a declined reorder still counts", async () => {
+    const first = { ...droppedPillow(), id: "e5e5e5e5-0000-4000-8000-000000000005", reordered_from: PILLOW, status: "declined" };
+    const second = { ...droppedPillow(), id: "e6e6e6e6-0000-4000-8000-000000000006", reordered_from: first.id, status: "assigned" };
+    seed([ranOut(), first, second]);
+    const res = await record();
+    expect(res.status).toBe(409);
+    expect((await res.json()).error).toContain("The customer ordered this again online");
+    expect(h.db.orders).toEqual([]);
+
+    result(second.id).status = "expired";
+    expect((await record()).status).toBe(200);
+  });
+
+  it("an expired build whose other build is still open is not recorded on its own", async () => {
+    seed([
+      droppedPillow({ paired_build_id: PILLOW, source: "online_purchase", authorized_amount: 510, assigned_at: null }),
+      bolsterRanOut(),
+    ]);
+    const res = await record({}, COMPANION);
+    expect(res.status).toBe(409);
+    expect((await res.json()).error).toContain("This Mbolster has ended but its Mpillow has not.");
+    expect((await quote(COMPANION)).status).toBe(409);
+    expect(h.db.orders).toEqual([]);
+    expect(result(COMPANION)).toMatchObject({ status: "expired", order_id: null });
+  });
+
+  it("an archived one that fails after its claim goes back to the archive", async () => {
+    const filed = "2026-12-15T02:00:00.000Z";
+    seed([ranOut({ archived_at: filed })]);
+    h.broken = (table, patch) => {
+      if (table !== "mp_config_responses") return false;
+      if ("status" in patch || "order_id" in patch) result(PILLOW).archived_at = null;
+      return patch.final_amount != null;
+    };
+    expect((await record()).status).toBe(500);
+    expect(h.db.orders).toEqual([]);
+    expect(result(PILLOW)).toMatchObject({ status: "expired", order_id: null, authorized_amount: 510, archived_at: filed });
+  });
+
+  it("the review step's own planner still takes only a held Result", async () => {
     seed([ranOut({ source: "manual", authorized_amount: null })]);
     const plan = await planOrderFromResult(supabaseAdmin(), PILLOW);
     expect(plan).toMatchObject({ ok: false, status: 409, error: expect.stringContaining("hold expired") });
