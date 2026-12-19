@@ -11,7 +11,9 @@ export type AccountProductReview = {
   state: AccountReviewState;
   reviewId: string | null;
   reviewedAt: string | null;
+  verified: boolean;
   pointsPaid: boolean;
+  pointsEarned: number;
 };
 
 export type AccountGoogleReview = {
@@ -25,19 +27,19 @@ export type AccountReviews = {
   google: AccountGoogleReview;
 };
 
-type LineRow = { product_type: string | null; tier: string | null };
+type LineRow = { order_id: string | null; product_type: string | null; tier: string | null };
 type ProductRow = { id: string; slug: string };
-type ReviewRow = { id: string; product_id: string; status: string; created_at: string };
-type EntryRow = { kind: string; activity_key: string | null };
+type ReviewRow = { id: string; product_id: string; order_id: string | null; status: string; created_at: string };
+type EntryRow = { kind: string; activity_key: string | null; points: number | string | null };
 
-const isState = (s: string): s is Exclude<AccountReviewState, "none"> => s === "pending" || s === "approved" || s === "rejected";
+const isSent = (s: string): s is "pending" | "approved" => s === "pending" || s === "approved";
 
 export async function loadAccountReviews(admin: SupabaseClient, customerId: string): Promise<AccountReviews> {
   const [lines, entries, claim] = await Promise.all([
-    admin.from("customer_purchase_lines").select("product_type, tier").eq("customer_id", customerId),
+    admin.from("customer_purchase_lines").select("order_id, product_type, tier").eq("customer_id", customerId),
     admin
       .from("points_ledger")
-      .select("kind, activity_key")
+      .select("kind, activity_key, points")
       .eq("customer_id", customerId)
       .in("kind", ["review_checked", "google_review_linked"]),
     admin.from("google_review_claims").select("claimed_at").eq("customer_id", customerId).maybeSingle(),
@@ -54,7 +56,8 @@ export async function loadAccountReviews(admin: SupabaseClient, customerId: stri
     paid: paid.some((e) => e.kind === "google_review_linked"),
   };
 
-  const bought = new Set(((lines.data ?? []) as LineRow[]).map(reviewedProductForLine));
+  const lineRows = (lines.data ?? []) as LineRow[];
+  const bought = new Set(lineRows.map(reviewedProductForLine));
   const slugs = REVIEWED_PRODUCT_SLUGS.filter((s) => bought.has(s));
   if (!slugs.length) return { products: [], google };
 
@@ -66,27 +69,34 @@ export async function loadAccountReviews(admin: SupabaseClient, customerId: stri
 
   const { data: reviewData, error: reviewError } = await admin
     .from("product_reviews")
-    .select("id, product_id, status, created_at")
+    .select("id, product_id, order_id, status, created_at")
     .eq("customer_id", customerId)
     .in("product_id", ids)
     .order("created_at", { ascending: false });
   if (reviewError) throw new Error(`Could not read the reviews: ${reviewError.message}`);
   const reviews = (reviewData ?? []) as ReviewRow[];
-  const paidProducts = new Set(paid.filter((e) => e.kind === "review_checked").map((e) => e.activity_key));
+  const earned = new Map<string, number>();
+  for (const e of paid) {
+    if (e.kind === "review_checked" && e.activity_key) earned.set(e.activity_key, (earned.get(e.activity_key) ?? 0) + (Number(e.points) || 0));
+  }
 
   const products = slugs.flatMap((slug): AccountProductReview[] => {
     const productId = idBySlug.get(slug);
     if (!productId) return [];
-    const newest = reviews.find((r) => String(r.product_id) === productId && isState(r.status));
+    const own = reviews.filter((r) => String(r.product_id) === productId);
+    const shown = own.find((r) => isSent(r.status)) ?? own.find((r) => r.status === "rejected");
+    const boughtOn = new Set(lineRows.filter((l) => reviewedProductForLine(l) === slug).map((l) => String(l.order_id)));
     return [
       {
         slug,
         productId,
         path: REVIEWED_PRODUCTS[slug].path,
-        state: newest && isState(newest.status) ? newest.status : "none",
-        reviewId: newest ? String(newest.id) : null,
-        reviewedAt: newest?.created_at ?? null,
-        pointsPaid: paidProducts.has(productId),
+        state: shown ? (shown.status as Exclude<AccountReviewState, "none">) : "none",
+        reviewId: shown ? String(shown.id) : null,
+        reviewedAt: shown?.created_at ?? null,
+        verified: Boolean(shown?.order_id && boughtOn.has(String(shown.order_id))),
+        pointsPaid: earned.has(productId),
+        pointsEarned: earned.get(productId) ?? 0,
       },
     ];
   });

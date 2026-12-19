@@ -19,7 +19,9 @@ const product = (slug: AccountProductReview["slug"], state: AccountProductReview
   state,
   reviewId: reviewedAt ? `r-${slug}` : null,
   reviewedAt,
+  verified: true,
   pointsPaid: false,
+  pointsEarned: 0,
 });
 
 describe("whose each reviewed product is", () => {

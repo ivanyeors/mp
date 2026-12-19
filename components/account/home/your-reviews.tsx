@@ -51,6 +51,7 @@ function ReviewRow({
   const delivered = arrivedOn ? `delivered ${shortDate(arrivedOn)}` : null;
   const sent = review.reviewedAt ? `sent ${dayLabel(review.reviewedAt)}` : null;
   const write = review.state === "none" || review.state === "rejected";
+  const payable = amount > 0 && !review.pointsPaid;
 
   const status =
     review.state === "pending"
@@ -84,12 +85,12 @@ function ReviewRow({
         {status ? <p className="mt-0.5 text-sm text-muted-foreground">{status}</p> : null}
       </div>
       <div className="col-start-2 flex flex-wrap items-center gap-2.5 empty:hidden lg:col-start-3 lg:justify-end">
-        {amount > 0 && write ? <PointsBadge points={amount} /> : null}
-        {amount > 0 && review.state === "pending" ? <PointsBadge points={amount} suffix="once checked" /> : null}
-        {amount > 0 && review.state === "approved" && review.pointsPaid ? (
+        {payable && write ? <PointsBadge points={amount} /> : null}
+        {payable && review.state === "pending" && review.verified ? <PointsBadge points={amount} suffix="once checked" /> : null}
+        {review.pointsEarned > 0 ? (
           <span className="inline-flex items-center gap-1 text-xs font-medium tabular-nums text-muted-foreground">
             <Check className="size-3.5" aria-hidden="true" />
-            {`+${count(amount)} earned`}
+            {`+${count(review.pointsEarned)} earned`}
           </span>
         ) : null}
         {write ? (

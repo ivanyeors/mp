@@ -41,8 +41,20 @@ function db(over: Over = {}): FakeDb {
   };
 }
 
-function review(productId: string, status: string, rating: number, createdAt = "2026-12-16T03:00:00.000Z") {
-  return { id: `r-${productId}-${status}`, customer_id: ME, product_id: productId, status, rating, title: null, body: MUMS_WORDS, created_at: createdAt };
+const BOUGHT_ON: Record<string, string> = { [BASIC]: "o-1", [PREMIUM]: "o-2", [BOLSTER]: "o-2" };
+
+function review(productId: string, status: string, rating: number, createdAt = "2026-12-16T03:00:00.000Z", orderId: string | null = BOUGHT_ON[productId]) {
+  return {
+    id: `r-${productId}-${status}-${createdAt}`,
+    customer_id: ME,
+    product_id: productId,
+    order_id: orderId,
+    status,
+    rating,
+    title: null,
+    body: MUMS_WORDS,
+    created_at: createdAt,
+  };
 }
 
 const admin = (d: FakeDb) => ({ ...fakeSupabaseAdmin(d), rpc: async () => ({ data: false, error: null }) }) as unknown as SupabaseClient;
@@ -68,6 +80,9 @@ const text = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/&#x27;/g, 
 const rows = (html: string) => [...html.matchAll(/data-review="([^"]+)" data-state="([^"]+)"/g)].map((m) => `${m[1]}:${m[2]}`);
 const googleCards = (html: string) => [...html.matchAll(/data-google-step="(\w+)"/g)].map((m) => m[1]);
 const points = (html: string) => text(html).match(/\+\d+[^·.]*/g) ?? [];
+const listOnly = (html: string) => html.slice(0, html.indexOf("</ul>")).replace(/<div class="col-span-full lg:hidden">[\s\S]*?<\/section><\/div>/g, "");
+const promised = (html: string) => text(listOnly(html)).match(/\+\d+ points( once checked)?/g) ?? [];
+const earned = (html: string) => text(listOnly(html)).match(/\+\d+ earned/g) ?? [];
 
 describe("Your reviews", () => {
   it("shows a Customer with a pending Basic review and nothing else bought one row, waiting, and the Google card", async () => {
@@ -137,7 +152,7 @@ describe("Your reviews", () => {
     expect(text(html)).toContain("+100 points once checked");
   });
 
-  it("shows no points on any row when points_review is 0", async () => {
+  it("promises no points on any row when points_review is 0, and still shows what was earned", async () => {
     const html = await render(
       {
         settings: { points_review: "0" },
@@ -151,11 +166,9 @@ describe("Your reviews", () => {
       },
       [person(null, "premium", "2026-11-20"), MUM],
     );
-    const list = html.slice(0, html.indexOf("</ul>"));
-    const listOnly = list.replace(/<div class="col-span-full lg:hidden">[\s\S]*?<\/section><\/div>/, "");
     expect(rows(html)).toEqual(["mpillow-premium:approved", "mpillow-basic:pending", "mbolster:none"]);
-    expect(points(listOnly)).toEqual([]);
-    expect(text(listOnly)).not.toContain("earned");
+    expect(promised(html)).toEqual([]);
+    expect(earned(html)).toEqual(["+100 earned"]);
     expect(text(html)).not.toContain("each");
     expect(text(html)).not.toContain("Points land once it's checked");
     expect(text(html)).toContain("+50");
@@ -239,5 +252,90 @@ describe("Your reviews", () => {
   it("is no tile at all for a Customer who bought none of the three, or when the read failed", async () => {
     expect(await loadHomeReviews(admin(db({ lines: [{ customer_id: ME, product_type: "accessory", tier: null, order_id: "o-1" }] })), ME)).toBeNull();
     expect(yourReviewsSlot(null, null, "en-US")).toBeNull();
+  });
+
+  describe("the points a row promises are points the review can still be paid", () => {
+    const paidBasic = [{ customer_id: ME, kind: "review_checked", activity_key: BASIC, points: 100 }];
+
+    it("promises nothing on a product already paid whose newest review is pending", async () => {
+      const html = await render({
+        reviews: [review(BASIC, "pending", 4, "2026-12-16T03:00:00.000Z"), review(BASIC, "approved", 5, "2026-10-01T03:00:00.000Z")],
+        ledger: paidBasic,
+      });
+      expect(rows(html)).toEqual(["mpillow-basic:pending"]);
+      expect(promised(html)).toEqual([]);
+      expect(earned(html)).toEqual(["+100 earned"]);
+    });
+
+    it("promises nothing on a product already paid whose only review was rejected", async () => {
+      const html = await render({ reviews: [review(BASIC, "rejected", 2)], ledger: paidBasic });
+      expect(rows(html)).toEqual(["mpillow-basic:rejected"]);
+      expect(text(html)).toContain("Write a review");
+      expect(promised(html)).toEqual([]);
+    });
+
+    it("still promises points on a product not yet paid when another product was", async () => {
+      const html = await render(
+        {
+          lines: [
+            { customer_id: ME, product_type: "pillow", tier: "premium", order_id: "o-2" },
+            { customer_id: ME, product_type: "pillow", tier: "basic", order_id: "o-1" },
+          ],
+          reviews: [review(PREMIUM, "approved", 5, "2026-11-30T03:00:00.000Z")],
+          ledger: [{ customer_id: ME, kind: "review_checked", activity_key: PREMIUM, points: 100 }],
+        },
+        [person(null, "premium", "2026-11-20"), MUM],
+      );
+      expect(promised(html)).toEqual(["+100 points"]);
+      expect(earned(html)).toEqual(["+100 earned"]);
+    });
+
+    it("promises nothing once checked on a pending review with no order, or an order that did not buy it", async () => {
+      for (const orderId of [null, "o-9"]) {
+        const html = await render({
+          lines: [
+            { customer_id: ME, product_type: "pillow", tier: "basic", order_id: "o-1" },
+            { customer_id: ME, product_type: "bolster", tier: null, order_id: "o-9" },
+          ],
+          reviews: [review(BASIC, "pending", 4, undefined, orderId)],
+        });
+        expect(rows(html), String(orderId)).toEqual(["mpillow-basic:pending", "mbolster:none"]);
+        expect(promised(html), String(orderId)).toEqual(["+100 points"]);
+        expect(text(listOnly(html)), String(orderId)).not.toContain("once checked");
+      }
+    });
+
+    it("promises +100 once checked on a pending review tied to the order that bought it", async () => {
+      expect(promised(await render({ reviews: [review(BASIC, "pending", 4, undefined, "o-1")] }))).toEqual(["+100 points once checked"]);
+    });
+  });
+
+  it("shows an older approved review, not a newer rejected one, and offers the Google step for it", async () => {
+    const html = await render({
+      reviews: [review(BASIC, "rejected", 2, "2026-12-16T03:00:00.000Z"), review(BASIC, "approved", 4, "2026-12-01T03:00:00.000Z")],
+    });
+    expect(rows(html)).toEqual(["mpillow-basic:approved"]);
+    expect(text(html)).toContain("Basic Mpillow Shows on the Basic Mpillow page");
+    expect(text(html)).not.toContain("Write a review");
+    expect(googleCards(html)).toEqual(["offer", "offer"]);
+    expect(text(html)).toContain("For your Basic Mpillow review · sent Tue 1 Dec");
+  });
+
+  describe("+N earned is what the ledger paid, not today's setting", () => {
+    const paid = { reviews: [review(BASIC, "approved", 5)], ledger: [{ customer_id: ME, kind: "review_checked", activity_key: BASIC, points: 100 }] };
+
+    it.each([
+      ["150", "true"],
+      ["0", "true"],
+      ["100", "false"],
+    ])("shows +100 earned with points_review now %s and Points enabled %s", async (now, enabled) => {
+      const html = await render({ ...paid, settings: { points_review: now, points_enabled: enabled } });
+      expect(earned(html)).toEqual(["+100 earned"]);
+      expect(promised(html)).toEqual([]);
+    });
+
+    it("shows nothing earned for an approved review not paid", async () => {
+      expect(earned(await render({ reviews: [review(BASIC, "approved", 5)] }))).toEqual([]);
+    });
   });
 });

@@ -247,13 +247,13 @@ describe("logSleep and deleteSleepLog", () => {
 
 describe("claimGoogleReview", () => {
   const WRITE_FIRST = { ok: false, error: "Write a review on mpillow.com first." };
-  const reviewOf = (status: string, rating = 4) => ({
+  const reviewOf = (status: string, rating = 4, createdAt = "2026-12-16T02:00:00.000Z") => ({
     id: `r-${status}`,
     customer_id: ME,
     product_id: PREMIUM,
     status,
     rating,
-    created_at: "2026-12-16T02:00:00.000Z",
+    created_at: createdAt,
   });
 
   it("writes the claim once", async () => {
@@ -283,6 +283,12 @@ describe("claimGoogleReview", () => {
     ["approved", 5],
   ])("accepts a Customer with a %s review (%i stars)", async (status, rating) => {
     h.db.product_reviews = [reviewOf(status, rating)];
+    expect(await claimGoogleReview()).toEqual({ ok: true });
+    expect(h.db.google_review_claims).toEqual([expect.objectContaining({ customer_id: ME })]);
+  });
+
+  it.each(["approved", "pending"])("accepts an older %s review that a newer rejected one of the same product does not hide", async (status) => {
+    h.db.product_reviews = [reviewOf("rejected", 2, "2026-12-17T02:00:00.000Z"), reviewOf(status, 4, "2026-12-01T02:00:00.000Z")];
     expect(await claimGoogleReview()).toEqual({ ok: true });
     expect(h.db.google_review_claims).toEqual([expect.objectContaining({ customer_id: ME })]);
   });
