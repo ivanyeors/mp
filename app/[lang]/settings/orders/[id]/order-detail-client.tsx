@@ -73,7 +73,15 @@ import {
     isResultOrderBuildSnapshot,
 } from "@/lib/results/order-build-snapshot";
 import { isStaffBuildSnapshot, staffBuildFillingLabel } from "@/lib/staff-orders/build-snapshot";
-import { PAYABLE_STATUSES } from "@/lib/staff-orders/shared";
+import {
+    PAYMENT_EVENT_RETRIES,
+    PAYMENT_EVENT_RETRY_MS,
+    awaitsLinkPayment,
+    hasPaymentEvent,
+    payLinkView,
+} from "@/lib/staff-orders/pay-link-view";
+import { useOrderPaymentWatch, type OrderRow } from "@/hooks/use-order-payment-watch";
+import { toast } from "sonner";
 import { PlacementBreakdown } from "./placement-breakdown";
 import { isResultCustomisedOrder } from "@/lib/results/post-delivery-refund";
 import { orderEarnLine, splitOrderDiscount, type OrderEarn } from "@/lib/points/order-lines";
@@ -183,6 +191,17 @@ export type OrderDetailInitialData = {
     paymentLink?: PaymentLinkCardData | null;
 };
 
+const polledTimeline = (row: OrderRow): OrderTimelineEvent[] | null =>
+    Array.isArray(row.timeline) ? (row.timeline as OrderTimelineEvent[]) : null;
+
+const linkPaymentSettled = (row: OrderRow) =>
+    !awaitsLinkPayment({
+        status: String(row.status ?? ""),
+        paid_at: typeof row.paid_at === "string" ? row.paid_at : null,
+    });
+
+const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
 function normalizeOrderRow(row: Record<string, unknown>): Order {
     return {
         ...row,
@@ -272,35 +291,35 @@ export default function OrderDetailPage({
     const [returnAcknowledged, setReturnAcknowledged] = useState(false);
     const [decidingRefund, setDecidingRefund] = useState(false);
 
-    const fetchOrder = useCallback(async (): Promise<Order | null> => {
-        setLoading(true);
+    const fetchOrder = useCallback(async (opts?: { keepNotes?: boolean }): Promise<Order | null> => {
         try {
             const res = await fetch(`/api/shop/orders/${orderId}`);
             const json = await res.json();
-            const row = json.row ?? json;
-            const normalized = normalizeOrderRow(row);
+            if (!res.ok || !json?.row) return null;
+            const normalized = normalizeOrderRow(json.row);
             setOrder(normalized);
             setMargin(json.margin ?? null);
-            setInternalNotes(normalized.internal_notes ?? "");
+            if (!opts?.keepNotes) setInternalNotes(normalized.internal_notes ?? "");
             setNewStatus(normalized.status ?? "");
             return normalized;
         } catch {
-            setOrder(null);
-            setMargin(null);
             return null;
         } finally {
             setLoading(false);
         }
     }, [orderId]);
 
-    const fetchTimeline = useCallback(async () => {
-        setTimelineLoading(true);
+    const fetchTimeline = useCallback(async (opts?: { quiet?: boolean }): Promise<OrderTimelineEvent[] | null> => {
+        if (!opts?.quiet) setTimelineLoading(true);
         try {
             const res = await fetch(`/api/shop/orders/${orderId}/timeline`);
             const json = await res.json();
-            setTimeline(json.events ?? json.rows ?? []);
+            const events: OrderTimelineEvent[] | undefined = json?.events ?? json?.rows;
+            if (!res.ok || !Array.isArray(events)) return null;
+            setTimeline(events);
+            return events;
         } catch {
-            setTimeline([]);
+            return null;
         } finally {
             setTimelineLoading(false);
         }
@@ -424,6 +443,36 @@ export default function OrderDetailPage({
         }
         fetchMpConfigLinks();
     }, [fetchMpConfigLinks]);
+
+    const paymentLink = initialData?.paymentLink ?? null;
+    const [cardStartedOnTop] = useState(() => initialOrder != null && awaitsLinkPayment(initialOrder));
+    const watching = paymentLink != null && order != null && awaitsLinkPayment(order);
+    const paymentWatch = useOrderPaymentWatch(watching ? orderId : null, linkPaymentSettled, (row) => void refreshAfterPayment(row));
+    async function refreshAfterPayment(settled?: OrderRow) {
+        const polled = settled ? normalizeOrderRow(settled) : null;
+        const polledEvents = settled ? polledTimeline(settled) : null;
+        if (polled) {
+            if (polledEvents) setTimeline(polledEvents);
+            setOrder(polled);
+            setNewStatus(polled.status ?? "");
+        }
+        const [read, events] = await Promise.all([
+            fetchOrder({ keepNotes: true }),
+            fetchTimeline({ quiet: true }),
+            fetchMpConfigLinks(),
+        ]);
+        const fresh = read ?? polled;
+        let freshEvents = events ?? polledEvents;
+        if (settled && fresh && awaitsLinkPayment(fresh)) paymentWatch.checkNow();
+        if (!fresh || !paymentLink) return;
+        for (let tries = 0; fresh.paid_at && !hasPaymentEvent(freshEvents ?? []) && tries < PAYMENT_EVENT_RETRIES; tries++) {
+            await pause(PAYMENT_EVENT_RETRY_MS);
+            freshEvents = (await fetchTimeline({ quiet: true })) ?? freshEvents;
+        }
+        if (!freshEvents) return;
+        if (payLinkView(fresh, freshEvents, { expires_at: paymentLink.expiresAt }, new Date()).kind !== "paidByLink") return;
+        toast.success(`Order #${fresh.order_number} paid.`, { description: "The customer paid through the link." });
+    }
 
     const searchUnlinkedResults = useCallback(async (query: string) => {
         setLinkCandidatesLoading(true);
@@ -674,7 +723,8 @@ export default function OrderDetailPage({
         (item) => item.unit_cost != null && item.unit_cost > 0
     );
 
-    const paymentLinkCard = initialData?.paymentLink ? (
+    const cardOnTop = cardStartedOnTop || awaitsLinkPayment(order);
+    const paymentLinkCard = paymentLink ? (
         <PaymentLinkCard
             orderId={order.id}
             order={{
@@ -682,12 +732,15 @@ export default function OrderDetailPage({
                 paid_at: order.paid_at,
                 order_number: order.order_number,
                 total: order.total,
+                payment_method: order.payment_method,
             }}
-            link={initialData.paymentLink}
-            onPaid={() => void Promise.all([fetchOrder(), fetchTimeline(), fetchMpConfigLinks()])}
+            timeline={timeline}
+            link={paymentLink}
+            live={watching ? paymentWatch : null}
+            compact={!cardOnTop}
+            onPaid={() => void refreshAfterPayment()}
         />
     ) : null;
-    const payLinkWaits = !order.paid_at && PAYABLE_STATUSES.has(order.status);
 
     return (
         <div className="space-y-4 md:space-y-6">
@@ -708,7 +761,7 @@ export default function OrderDetailPage({
                 </div>
             </div>
 
-            {payLinkWaits ? paymentLinkCard : null}
+            {cardOnTop ? paymentLinkCard : null}
 
             <div className="grid grid-cols-1 gap-4 md:gap-6 lg:grid-cols-3">
                 <div className="lg:col-span-2 space-y-6 max-md:contents max-md:space-y-0">
@@ -1255,7 +1308,7 @@ export default function OrderDetailPage({
                         </CardContent>
                     </Card>
 
-                    {payLinkWaits ? null : paymentLinkCard}
+                    {cardOnTop ? null : paymentLinkCard}
 
                     <Card>
                         <CardHeader className="pb-3">
