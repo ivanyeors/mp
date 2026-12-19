@@ -58,12 +58,14 @@ async function waitingPartner(
   const members = [row, ...(others ?? [])];
   const acceptsOn = isCompanion(row) ? members.find((m) => m.id === row.paired_build_id) : row;
   const hold = acceptsOn ? holdAtAccept(acceptsOn, members) : null;
-  if (partner?.status === "held" && awaitsPaymentRequest(partner)) {
+  if (partner?.status === "held") {
     const name = buildName(partner);
     return {
       ok: false as const,
       status: 409,
-      error: `The ${name} is still in Dropped. Press Request payment on the ${name} to send both builds together.`,
+      error: awaitsPaymentRequest(partner)
+        ? `The ${name} is still in Dropped. Press Request payment on the ${name} to send both builds together.`
+        : `Save the ${name}'s assignment first. Both builds go to the customer together.`,
     };
   }
   const paired =

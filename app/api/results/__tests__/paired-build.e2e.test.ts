@@ -1781,6 +1781,37 @@ describe("A Dropped Result: Save assignment keeps it in Dropped, Request payment
     expect(f.stripe.calls.capture).toEqual([{ id: String(paid.payment_intent), amount: Math.round(pillowWithGst * 100) }]);
   });
 
+  it("a customer who submits again replaces the build Staff saved on the Dropped Result, so Request payment cannot send the old one", async () => {
+    expect((await holdPair()).status).toBe(200);
+    expect((await assignPillow()).body).toMatchObject({ status: "held", staysDropped: true });
+    expect((await assignBolster()).body).toMatchObject({ status: "held", staysDropped: true });
+    expect([R(ANCHOR).final_amount, R(COMP).final_amount]).toEqual([PILLOW_QUOTE, BOLSTER_QUOTE]);
+
+    const again = await holdPair({ suggestedSize: "L", suggestedTier: "basic" });
+    expect(again.status, JSON.stringify(again.body)).toBe(200);
+    for (const id of [ANCHOR, COMP]) {
+      const r = R(id);
+      expect([r.status, r.assigned_size ?? null, r.assigned_tier ?? null, r.assigned_length ?? null, r.final_amount ?? null]).toEqual([
+        "held", null, null, null, null,
+      ]);
+    }
+    expect(R(ANCHOR)).toMatchObject({ suggested_size: "L", suggested_tier: "basic" });
+    const asked = await requestPayment(ANCHOR);
+    expect(asked.status).toBe(400);
+    expect(String(asked.body.error)).toMatch(/Save the assignment first/);
+    expect(ready()).toHaveLength(0);
+  });
+
+  it("Request payment waits while the other build of a pair is still being built (held in To do)", async () => {
+    await heldAndPaid();
+    expect((await assignPillow()).status).toBe(200);
+    expect([R(ANCHOR).status, R(COMP).status]).toEqual(["assigned", "held"]);
+    const asked = await requestPayment(ANCHOR);
+    expect(asked.status).toBe(409);
+    expect(String(asked.body.error)).toMatch(/Save the Mbolster's assignment first/);
+    expect(ready()).toHaveLength(0);
+  });
+
   it("MONEY: when the second build cannot move, the first goes back to Dropped with its saved price, and nothing is emailed", async () => {
     expect((await holdPair()).status).toBe(200);
     await assignPillow();
