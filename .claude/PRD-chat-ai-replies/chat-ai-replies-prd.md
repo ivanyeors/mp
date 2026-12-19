@@ -396,8 +396,8 @@ Enforced in code, outside the model, unless marked (prompt).
   `other`); the rest are set by code.
 - **Handler.** `support_chats.handler` is `ai` or `team`, decided when the chat starts (switch on,
   Claude configured, the chat in the rollout: its email is a test email or its id falls in the
-  rollout share, and no chat from the same email was handled by the team in the last 7 days, so
-  the AI does not restart without what the team said). It moves `ai → team` once, on a Handoff or the first Team reply, and never back.
+  rollout share, and the team did not reply to a chat from the same email in the last 7 days, so
+  the AI does not restart without what the team said; a chat nobody on the team answered does not count). It moves `ai → team` once, on a Handoff or the first Team reply, and never back.
   Every move is a conditional update (`… where handler = 'ai'`), so it takes the same row lock as
   `insert_ai_reply`. Check the flow with the `statechart` skill before building slice 07.
 - **Failure.** A model error, refusal, timeout, deadline, cap, Checker hit or a pending reply

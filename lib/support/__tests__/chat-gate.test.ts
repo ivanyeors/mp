@@ -84,7 +84,8 @@ describe("no silent rule: every Gate and Checker rule in code says what it does"
     expect(emails).toContain("2 addresses are on the Test emails list");
     expect(emails).not.toContain("example.test");
     expect(emails).not.toContain("always");
-    expect(emails).toContain("unless the switch, Claude's setup, a recent chat with the team or a broken file sends them to the team");
-    expect(text("recent_team_chat")).toContain("last 7 days");
+    expect(emails).toContain("unless the switch, Claude's setup, a recent Team reply or a broken file sends them to the team");
+    expect(text("recent_team_chat")).toContain("If the team replied to a chat from the same email in the last 7 days");
+    expect(text("recent_team_chat")).toContain("A chat nobody on the team answered does not count.");
   });
 });

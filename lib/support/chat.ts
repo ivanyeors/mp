@@ -327,6 +327,7 @@ async function hadRecentTeamChat(email: string, now: string): Promise<boolean> {
     .select("id")
     .ilike("email", escapeLikePattern(email))
     .eq("handler", "team")
+    .not("team_replied_at", "is", null)
     .gte("last_message_at", since)
     .limit(1);
   if (error) throw new Error(error.message);
