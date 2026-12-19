@@ -807,6 +807,7 @@ export function DiscountEditorClient({
                                     <Label htmlFor="starts_at">Start date</Label>
                                     <DateTimePicker
                                         id="starts_at"
+                                        aria-label="Start date"
                                         value={form.starts_at}
                                         onChange={(v) => set("starts_at", v)}
                                         clearable
@@ -817,6 +818,7 @@ export function DiscountEditorClient({
                                     <Label htmlFor="expires_at">End date</Label>
                                     <DateTimePicker
                                         id="expires_at"
+                                        aria-label="End date"
                                         value={form.expires_at}
                                         onChange={(v) => set("expires_at", v)}
                                         defaultTime="23:59"

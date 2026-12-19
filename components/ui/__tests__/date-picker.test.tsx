@@ -61,6 +61,15 @@ describe("DatePicker", () => {
     expect(calendarOpen()).toBe(false);
   });
 
+  it("closes without a change when the chosen day is clicked again", () => {
+    const onChange = vi.fn();
+    act(() => root.render(<DatePicker value="2026-12-10" onChange={onChange} />));
+    click(host.querySelector('[data-slot="date-picker"]'));
+    click(day("2026-12-10"));
+    expect(onChange).not.toHaveBeenCalled();
+    expect(calendarOpen()).toBe(false);
+  });
+
   it("disables days outside min and max", () => {
     act(() => root.render(<DatePicker value="2026-12-10" min="2026-12-05" max="2026-12-20" onChange={() => {}} />));
     click(host.querySelector('[data-slot="date-picker"]'));
@@ -85,12 +94,13 @@ describe("DatePicker", () => {
 describe("DateTimePicker", () => {
   it("keeps the time when the day changes, and starts a new day at defaultTime", () => {
     const onChange = vi.fn();
-    act(() => root.render(<DateTimePicker value="2026-12-10T14:30" onChange={onChange} />));
+    act(() => root.render(<DateTimePicker value="2026-12-10T14:30" onChange={onChange} aria-label="Start date" />));
     click(host.querySelector('[data-slot="date-picker"]'));
     click(day("2026-12-12"));
     expect(onChange).toHaveBeenLastCalledWith("2026-12-12T14:30");
 
-    act(() => root.render(<DateTimePicker value="" onChange={onChange} defaultTime="23:59" />));
+    act(() => root.render(<DateTimePicker value="" onChange={onChange} defaultTime="23:59" aria-label="End date" />));
+    expect(host.querySelector('input[type="time"]')?.getAttribute("aria-label")).toBe("End date, time");
     expect((host.querySelector('input[type="time"]') as HTMLInputElement).disabled).toBe(true);
     click(host.querySelector('[data-slot="date-picker"]'));
     click(document.querySelector('td[data-today] button'));
@@ -121,6 +131,15 @@ describe("DateRangePicker", () => {
     click(edge("Start"));
     click(day("2026-12-25"));
     expect(onChange).toHaveBeenLastCalledWith({ from: "2026-12-25", to: "2026-12-25" });
+  });
+
+  it("closes without a change when the edge's own day is clicked again", () => {
+    const onChange = vi.fn();
+    act(() => root.render(<DateRangePicker value={{ from: "2026-12-01", to: "2026-12-20" }} onChange={onChange} />));
+    click(edge("End"));
+    click(day("2026-12-20"));
+    expect(onChange).not.toHaveBeenCalled();
+    expect(calendarOpen()).toBe(false);
   });
 
   it("leaves an open end open", () => {

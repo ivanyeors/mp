@@ -124,8 +124,10 @@ function DatePicker({
     onOpenChange?.(next)
   }
   const set = (next: string) => {
-    setOwnValue(next)
-    onChange?.(next)
+    if (next !== current) {
+      setOwnValue(next)
+      onChange?.(next)
+    }
     setOpen(false)
   }
 
@@ -183,7 +185,7 @@ type DateTimePickerProps = {
   clearable?: boolean
   disabled?: boolean
   className?: string
-  "aria-label"?: string
+  "aria-label": string
 }
 
 function DateTimePicker({
@@ -213,7 +215,7 @@ function DateTimePicker({
         type="time"
         value={hasDay ? time.slice(0, 5) : ""}
         disabled={disabled || !hasDay}
-        aria-label={ariaLabel ? `${ariaLabel}, time` : "Time"}
+        aria-label={`${ariaLabel}, time`}
         className="w-28 shrink-0 tabular-nums"
         onChange={(e) => {
           if (hasDay && e.target.value) onChange(`${day}T${e.target.value.slice(0, 5)}`)
@@ -262,7 +264,7 @@ function DateRangePicker({
       edge === "from"
         ? { from: first, to: isYmd(value.to) && value.to < first ? last : value.to }
         : { from: isYmd(value.from) && value.from > last ? first : value.from, to: last }
-    onChange(next)
+    if (next.from !== value.from || next.to !== value.to) onChange(next)
     setEdge(null)
   }
 

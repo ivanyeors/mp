@@ -241,6 +241,7 @@ export function PointsSettingsCard() {
                                 <Label htmlFor="points-launch">Launch (Singapore time)</Label>
                                 <DateTimePicker
                                     id="points-launch"
+                                    aria-label="Launch (Singapore time)"
                                     value={toSgInput(settings.launchAt)}
                                     onChange={(v) => set("launchAt", fromSgInput(v))}
                                     clearable
