@@ -15,7 +15,7 @@ import { ASSIGNED_BUILD_COLUMNS, loadAssignedBuild, type AssignedBuildOk } from 
 import { discountRowOf } from "@/lib/results/discount";
 import { assignKeepsDropped, awaitsPaymentRequest } from "@/lib/results/dropped-assignment";
 import { needsCustomerFinish } from "@/lib/results/needs-customer-finish";
-import { pairAuthorized, pickPartner } from "@/lib/results/paired-build";
+import { holdAtAccept, isCompanion, pickPartner } from "@/lib/results/paired-build";
 import { getPublicOrigin } from "@/lib/site-url";
 import { supabaseAdmin } from "@/lib/supabase/server";
 
@@ -39,10 +39,15 @@ type Refusal = { ok: false; status: number; error: string };
 
 async function waitingPartner(
   admin: Admin,
-  row: { id: string; paired_build_id: string | null; authorized_amount: number | string | null; payment_intent_id: string | null },
+  row: {
+    id: string;
+    status: string | null;
+    paired_build_id: string | null;
+    authorized_amount: number | string | null;
+    payment_intent_id: string | null;
+  },
 ) {
-  const alone = { ok: true as const, paired: null, pairHold: null };
-  if (!row.paired_build_id) return alone;
+  if (!row.paired_build_id) return { ok: true as const, paired: null, hold: holdAtAccept(row, []) };
   const { data: others, error } = await admin
     .from("mp_config_responses")
     .select(ROW_COLUMNS)
@@ -50,7 +55,9 @@ async function waitingPartner(
     .neq("id", row.id);
   if (error) return { ok: false as const, status: 500, error: error.message };
   const partner = pickPartner(others ?? [], row.id);
-  const pairHold = partner ? pairAuthorized([row, partner].filter((m) => m.payment_intent_id)) : null;
+  const members = [row, ...(others ?? [])];
+  const acceptsOn = isCompanion(row) ? members.find((m) => m.id === row.paired_build_id) : row;
+  const hold = acceptsOn ? holdAtAccept(acceptsOn, members) : null;
   if (partner?.status === "held" && awaitsPaymentRequest(partner)) {
     const name = buildName(partner);
     return {
@@ -63,7 +70,7 @@ async function waitingPartner(
     partner?.status === "assigned" && partner.final_amount != null
       ? { label: pairLine(partner), total: Number(partner.final_amount) }
       : null;
-  return { ok: true as const, paired, pairHold };
+  return { ok: true as const, paired, hold };
 }
 
 function shortagesOf(row: { source: string | null; shipping_address: unknown }, build: AssignedBuildOk) {
@@ -235,7 +242,7 @@ export async function POST(
   const storedFinal = row.final_amount != null ? Number(row.final_amount) : null;
   let paired: { label: string; total: number } | null = null;
   let priceChanged: { saved: number; sent: number } | null = null;
-  let pairHold: number | null = null;
+  let hold = holdAtAccept(row, []);
   if (fromDropped) {
     const moved = await moveOutOfDropped(admin, row, build);
     if (!moved.ok) return NextResponse.json({ error: moved.error }, { status: moved.status });
@@ -245,7 +252,7 @@ export async function POST(
     const partner = await waitingPartner(admin, row);
     if (!partner.ok) return NextResponse.json({ error: partner.error }, { status: partner.status });
     paired = partner.paired;
-    pairHold = partner.pairHold;
+    hold = partner.hold;
     if (storedFinal == null || Math.abs(storedFinal - build.pricing.total) >= 0.005) {
       const { data: updated, error: priceErr } = await admin
         .from("mp_config_responses")
@@ -302,7 +309,7 @@ export async function POST(
       tax: build.pricing.tax,
       total: build.pricing.total,
       currency: row.currency ?? "SGD",
-      authorized: pairHold ?? (row.authorized_amount != null && row.payment_intent_id ? Number(row.authorized_amount) : null),
+      authorized: hold,
     },
   };
 

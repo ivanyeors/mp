@@ -1755,6 +1755,32 @@ describe("A Dropped Result: Save assignment keeps it in Dropped, Request payment
     expect(f.stripe.calls.capture).toEqual([{ id: String(R(ANCHOR).payment_intent_id), amount: Math.round(pillowWithGst * 100) }]);
   });
 
+  it("MONEY: Mbolster cancelled before Checkout: the hold covers both, so every email quotes it and Accept asks no balance", async () => {
+    await holdPair();
+    expect((await cancel(COMP)).status).toBe(200);
+    const paid = f.completeCheckout(lastSessionId());
+    await webhook(f.sessionEvent(paid));
+    expect(R(ANCHOR).payment_intent_id).toBe(paid.payment_intent);
+    expect(R(COMP).payment_intent_id ?? null).toBeNull();
+
+    const saved = await assignPillow();
+    expect(saved.status, JSON.stringify(saved.body)).toBe(200);
+    expect(plain(ready().at(-1)!.text)).toContain(`Authorized hold: SGD ${PAIR_QUOTE.toFixed(2)}`);
+
+    h.pillowBase = 320;
+    const asked = await requestPayment(ANCHOR);
+    expect(asked.status, JSON.stringify(asked.body)).toBe(200);
+    const pillowWithGst = Math.round((PILLOW_QUOTE + 20 * 1.09) * 100) / 100;
+    const email = plain(h.emails.at(-1)!.text);
+    expect(email).toContain(`authorized for SGD ${PAIR_QUOTE.toFixed(2)}`);
+    expect(email).not.toMatch(/Balance to pay/);
+
+    const acc = await accept();
+    expect(acc.status, JSON.stringify(acc.body)).toBe(200);
+    expect(acc.body.needsTopUp ?? false).toBe(false);
+    expect(f.stripe.calls.capture).toEqual([{ id: String(paid.payment_intent), amount: Math.round(pillowWithGst * 100) }]);
+  });
+
   it("MONEY: when the second build cannot move, the first goes back to Dropped with its saved price, and nothing is emailed", async () => {
     expect((await holdPair()).status).toBe(200);
     await assignPillow();

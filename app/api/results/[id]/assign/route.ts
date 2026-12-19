@@ -26,7 +26,7 @@ import {
 import { priceResult } from "@/lib/result-pricing";
 import { placedChargeLines, priceComposedBuild, resolvePreferences } from "@/lib/pricing/composed-price";
 import { loadResultServiceLines, sumServiceLines } from "@/lib/pricing/service-lines";
-import { pairAuthorized, pickPartner } from "@/lib/results/paired-build";
+import { holdAtAccept, pickPartner } from "@/lib/results/paired-build";
 import { resultShippingAndTax } from "@/lib/results/shipping";
 import { discountRowOf, resultCouponPricing } from "@/lib/results/discount";
 import { getEmailTransport } from "@/lib/email";
@@ -495,14 +495,15 @@ export async function POST(
   if (row.paired_build_id) {
     const { data: members } = await admin
       .from("mp_config_responses")
-      .select("id, status, product_type, assigned_size, assigned_tier, assigned_length, final_amount, authorized_amount, payment_intent_id")
+      .select("id, status, paired_build_id, product_type, assigned_size, assigned_tier, assigned_length, final_amount, authorized_amount, payment_intent_id")
       .eq("paired_build_id", row.paired_build_id);
     const partner = pickPartner(members ?? [], id);
+    const acceptsOn = (members ?? []).find((m) => m.id === row.paired_build_id);
     pairStillBuilding = partner?.status === "held";
     emailResultId = row.paired_build_id;
     emailPricing = {
       ...pricingBreakdown,
-      authorized: pairAuthorized((members ?? []).filter((m) => m.payment_intent_id)),
+      authorized: acceptsOn ? holdAtAccept(acceptsOn, members ?? []) : null,
     };
     if (partner?.status === "assigned" && partner.final_amount != null) {
       pairedLine = {

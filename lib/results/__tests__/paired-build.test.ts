@@ -4,6 +4,7 @@ import {
   liveCompanions,
   pickPartner,
   endingPlan,
+  holdAtAccept,
   isAnchor,
   isCompanion,
   pairAuthorized,
@@ -83,6 +84,25 @@ describe("pairAuthorized", () => {
 
   it("is null when nothing was held on a card", () => {
     expect(pairAuthorized([{ authorized_amount: null }, { authorized_amount: null }])).toBeNull();
+  });
+});
+
+describe("holdAtAccept: the one hold rule for Accept and every payment email", () => {
+  const held = { ...anchor, status: "assigned", authorized_amount: 337 };
+  it("counts the companion's share even when the hold attached to the anchor alone (companion cancelled before Checkout)", () => {
+    const cancelled = { id: "c", paired_build_id: ANCHOR, status: "cancelled", payment_intent_id: null, authorized_amount: 163.5 };
+    expect(holdAtAccept(held, [held, cancelled])).toBe(500.5);
+  });
+  it("counts a declined companion's share (Remove Mbolster keeps the hold)", () => {
+    const declined = { id: "c", paired_build_id: ANCHOR, status: "declined", payment_intent_id: "pi_1", authorized_amount: 163.5 };
+    expect(holdAtAccept(held, [declined])).toBe(500.5);
+  });
+  it("is none when the anchor has no card hold, whatever the companion has", () => {
+    const companion = { id: "c", paired_build_id: ANCHOR, status: "assigned", payment_intent_id: "pi_2", authorized_amount: 163.5 };
+    expect(holdAtAccept({ ...held, payment_intent_id: null }, [companion])).toBeNull();
+  });
+  it("is the Result's own hold when it is not an anchor", () => {
+    expect(holdAtAccept({ id: "x", paired_build_id: null, payment_intent_id: "pi_3", authorized_amount: 120 }, [])).toBe(120);
   });
 });
 
