@@ -93,6 +93,9 @@ export function whyNotPayableInPerson(
   if (row.authorized_amount != null && from === "review_step") {
     return refuse(409, "A card hold was started for this customisation. Wait for it, or cancel it first.");
   }
+  if (row.status === "expired" && from === "review_step") {
+    return refuse(409, "This customisation's hold expired. Record its in-store payment from Dropped on the Results page.");
+  }
   const life = transitionResult(
     { status: row.status as "held", filling_template_id: row.filling_template_id, payment_intent_id: row.payment_intent_id },
     { action: "order" },
@@ -163,9 +166,10 @@ async function buyerOf(
   };
 }
 
-type Before = Pick<FromResultRow, "assigned_at" | "authorized_amount" | "shipping_method" | "shipping_rate" | "shipping_address">;
+type Before = Pick<FromResultRow, "status" | "assigned_at" | "authorized_amount" | "shipping_method" | "shipping_rate" | "shipping_address">;
 
 const beforeOf = (row: FromResultRow): Before => ({
+  status: row.status,
   assigned_at: row.assigned_at ?? null,
   authorized_amount: row.authorized_amount ?? null,
   shipping_method: row.shipping_method,
@@ -209,8 +213,10 @@ export async function planOrderFromResult(
       .eq("paired_build_id", anchorRow.id)
       .neq("id", anchorRow.id);
     if (error) return refuse(500, error.message);
+    const ranOutTogether = (c: FromResultRow) => anchorRow.status === "expired" && c.status === "expired";
     const waiting = ((companions ?? []) as unknown as FromResultRow[]).filter(
-      (c) => !hasEnded(c) && (c.status === "held" || c.status === "awaiting_payment" || c.payment_intent_id),
+      (c) =>
+        ranOutTogether(c) || (!hasEnded(c) && (c.status === "held" || c.status === "awaiting_payment" || c.payment_intent_id)),
     );
     if (waiting.length > 1) return refuse(409, "This Paired build has changed. Reload and try again.");
     mateRow = waiting[0] ?? null;
@@ -330,7 +336,7 @@ export async function createOrderFromResult(
       }
       let back = admin
         .from("mp_config_responses")
-        .update({ status: "held", order_id: null, final_amount: null, assigned_at: was.assigned_at, ...delivery(was) })
+        .update({ status: was.status, order_id: null, final_amount: null, assigned_at: was.assigned_at, ...delivery(was) })
         .eq("id", id)
         .eq("order_id", orderId);
       if (onlyStatus) back = back.eq("status", onlyStatus);
@@ -361,11 +367,12 @@ export async function createOrderFromResult(
   );
   if (!life.ok) return undo(500, life.error);
   const changed = "This customisation changed while its order was being made. Reload and try again.";
+  const claimedFrom = [...new Set([...before.values()].map((was) => String(was.status)))];
   const { data: claimed, error: claimErr } = await admin
     .from("mp_config_responses")
     .update({ status: life.status, order_id: orderId, assigned_at: now.toISOString() })
     .in("id", memberIds)
-    .eq("status", "held")
+    .in("status", claimedFrom)
     .is("payment_intent_id", null)
     .is("order_id", null)
     .select("id");

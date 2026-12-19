@@ -73,11 +73,21 @@ async function recordable(admin: SupabaseClient, resultId: string, now: Date): P
   if (!anchorRow) return refuse(409, CHANGED);
   const waiting = pair.find((m) => m.order_id);
   if (waiting) return refuse(409, "This customisation already has an order. Open it to see how it stands.", waiting.order_id!);
-  const carried = pair.filter((m) => m.id === anchorRow.id || m.id === resultId || !hasEnded(m));
+  const carried = pair.filter((m) => m.id === anchorRow.id || m.id === resultId || !hasEnded(m) || hasEnded(anchorRow));
   for (const m of carried) {
     if (paidInStoreReason(m, now)) continue;
     const why = notPaidInStoreReason(m, now);
     return refuse(409, m.id === resultId ? why : `Both builds of a Paired build must qualify, and its ${productLabel(m)} doesn't. ${why}`);
+  }
+  if (hasEnded(anchorRow)) {
+    const { data: again, error: againErr } = await admin
+      .from("mp_config_responses")
+      .select("id, status")
+      .in("reordered_from", carried.map((m) => m.id));
+    if (againErr) return refuse(500, againErr.message);
+    if ((again ?? []).some((r) => !hasEnded(r))) {
+      return refuse(409, "The customer ordered this again online, and that order is still open. Follow that one up instead.");
+    }
   }
   const { data: located, error: locErr } = await admin
     .from("mp_config_responses")

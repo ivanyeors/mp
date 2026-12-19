@@ -15,12 +15,17 @@
 //    the card step on the Staff device and paid at the counter instead. Its
 //    row menu offers Record in-store payment…
 //    /settings/results/00000000-0000-4000-8b11-000000000103
+//  - Daniel Goh's reads Hold expired: the same card step, left a week, so the
+//    daily sweep expired it. It never had a card hold, so its row menu offers
+//    Record in-store payment… too.
+//    /settings/results/00000000-0000-4000-8b11-000000000104
 
 const id = (n) => `00000000-0000-4000-8b11-${String(n).padStart(12, "0")}`;
 const HANA = id(1);
 const DID_NOT_PAY = id(101);
 const SAVED = id(102);
 const CARD_STEP = id(103);
+const RAN_OUT = id(104);
 const STUDIO = "00000000-0000-4000-8000-0000000a0006";
 
 function mix(resultId) {
@@ -139,8 +144,29 @@ export default function resultsPaidInStore({ now }) {
           created_at: days(3),
           updated_at: days(3),
         },
+        {
+          id: RAN_OUT,
+          data: { ...answers, name: "Daniel Goh", shoulderLength: "44" },
+          is_final: true,
+          status: "expired",
+          source: "online_purchase",
+          product_type: "pillow",
+          suggested_size: "L",
+          suggested_tier: "premium",
+          filling_fingerprint: "preview-paid-in-store-ran-out",
+          filling_template_id: null,
+          currency: "SGD",
+          payment_intent_id: null,
+          authorized_amount: 540,
+          order_id: null,
+          customer_id: null,
+          customer_email: "daniel.goh@example.com",
+          measured_by_type: "staff",
+          created_at: days(9),
+          updated_at: days(1),
+        },
       ],
-      result_filling_placements: [...mix(DID_NOT_PAY), ...mix(SAVED), ...mix(CARD_STEP)],
+      result_filling_placements: [...mix(DID_NOT_PAY), ...mix(SAVED), ...mix(CARD_STEP), ...mix(RAN_OUT)],
     },
   };
 }

@@ -71,7 +71,7 @@ export function transitionResult(
       };
     }
     case "order": {
-      if (state.status !== "held" || state.payment_intent_id) {
+      if ((state.status !== "held" && state.status !== "expired") || state.payment_intent_id) {
         return { ok: false, error: `Cannot make an unpaid Order from status ${state.status}${state.payment_intent_id ? " with a hold" : ""}` };
       }
       return { ok: true, status: "awaiting_payment", releaseHold: false };

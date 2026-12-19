@@ -614,12 +614,121 @@ describe("recording a Result left at the card step as paid in store", () => {
   });
 });
 
+describe("recording a Result whose hold expired with no card hold as paid in store", () => {
+  const ranOut = (extra: Row = {}) =>
+    droppedPillow({
+      status: "expired",
+      source: "online_purchase",
+      authorized_amount: 510,
+      assigned_at: null,
+      assigned_size: null,
+      assigned_tier: null,
+      ...extra,
+    });
+  const bolsterRanOut = (extra: Row = {}) =>
+    droppedBolster(COMPANION, { paired_build_id: PILLOW, status: "expired", source: "online_purchase", authorized_amount: 60, assigned_at: null, ...extra });
+  const lateCard = (pi: string) =>
+    ({ id: "cs_late", status: "complete", payment_intent: pi, amount_total: 51000, currency: "sgd", metadata: { result_id: PILLOW } }) as never;
+
+  it("quotes and records it at today's Costings price as Self-collect, and a card that arrives later is not attached", async () => {
+    seed([ranOut()]);
+    const res = await quote();
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ reason: "hold_expired", total: PILLOW_TOTAL, datedAt: MADE_AT });
+
+    expect((await record()).status).toBe(200);
+    expect(onlyOrder()).toMatchObject({ status: "delivered", paid_at: MADE_AT, total: PILLOW_TOTAL });
+    expect(result(PILLOW)).toMatchObject({ status: "captured", order_id: onlyOrder().id, payment_intent_id: null, authorized_amount: null });
+
+    const attached = await attachHoldPaymentIntent(supabaseAdmin(), lateCard("pi_late"));
+    expect(attached).toMatchObject({ ok: false, alreadyAttached: false });
+    expect(result(PILLOW).payment_intent_id).toBeNull();
+  });
+
+  it("a Paired build whose two builds ran out together is one Order, asked for by either build", async () => {
+    for (const asked of [PILLOW, COMPANION]) {
+      seed([ranOut({ paired_build_id: PILLOW }), bolsterRanOut()]);
+      const total = await quotedTotal(asked);
+      expect(total).toBeGreaterThan(PILLOW_TOTAL);
+      const body = await (await record({ total }, asked)).json();
+      expect(body).toMatchObject({ ok: true, resultIds: [PILLOW, COMPANION] });
+      const order = onlyOrder();
+      for (const id of [PILLOW, COMPANION]) expect(result(id)).toMatchObject({ status: "captured", order_id: order.id });
+    }
+  });
+
+  it("a Paired build whose other build was cancelled is refused, as the Results list shows them together", async () => {
+    seed([ranOut({ paired_build_id: PILLOW }), bolsterRanOut({ status: "cancelled" })]);
+    const res = await record();
+    expect(res.status).toBe(409);
+    expect((await res.json()).error).toContain("Both builds of a Paired build must qualify, and its Mbolster doesn't.");
+    expect(h.db.orders).toEqual([]);
+  });
+
+  it("if the pair's second build fails to fill in, both go back to Hold expired with their card-step amounts", async () => {
+    seed([ranOut({ paired_build_id: PILLOW }), bolsterRanOut()]);
+    const total = await quotedTotal();
+    let fills = 0;
+    h.broken = (table, patch) => table === "mp_config_responses" && patch.final_amount != null && ++fills === 2;
+    expect((await record({ total })).status).toBe(500);
+    expect(h.db.orders).toEqual([]);
+    expect(result(PILLOW)).toMatchObject({ status: "expired", order_id: null, authorized_amount: 510, assigned_at: null, shipping_address: ADDRESS });
+    expect(result(COMPANION)).toMatchObject({ status: "expired", order_id: null, authorized_amount: 60, assigned_at: null });
+    const { paidInStoreReason } = await import("@/lib/results/paid-in-store-rules");
+    expect(paidInStoreReason(result(PILLOW) as never)).toBe("hold_expired");
+  });
+
+  it("one that changes while its order is being made is not claimed", async () => {
+    seed([ranOut()]);
+    h.broken = (table, patch) => {
+      if (table === "mp_config_responses" && patch.order_id) result(PILLOW).status = "cancelled";
+      return false;
+    };
+    expect((await record()).status).toBe(409);
+    expect(h.db.orders).toEqual([]);
+    expect(result(PILLOW)).toMatchObject({ status: "cancelled", order_id: null });
+  });
+
+  it.each([
+    ["its card was held", { payment_intent_id: "pi_x" }],
+    ["its balance was paid online", { topup_paid_at: LINK_DROPPED_AT }],
+    ["it never reached the card step", { authorized_amount: null }],
+  ])("refuses one where %s, making nothing", async (why, extra) => {
+    seed([ranOut(extra)]);
+    const res = await record();
+    expect(res.status).toBe(409);
+    expect((await res.json()).error).toContain(`This one reads Hold expired, but ${why}.`);
+    expect((await quote()).status).toBe(409);
+    expect(h.db.orders).toEqual([]);
+    expect(result(PILLOW)).toMatchObject({ status: "expired", order_id: null });
+  });
+
+  it("refuses one the customer ordered again online while that order is open, and allows it once that one has ended", async () => {
+    const again = { ...droppedPillow(), id: "e5e5e5e5-0000-4000-8000-000000000005", reordered_from: PILLOW, status: "assigned" };
+    seed([ranOut(), again]);
+    const res = await record();
+    expect(res.status).toBe(409);
+    expect((await res.json()).error).toContain("The customer ordered this again online");
+    expect((await quote()).status).toBe(409);
+    expect(h.db.orders).toEqual([]);
+
+    result(again.id).status = "expired";
+    expect((await record()).status).toBe(200);
+  });
+
+  it("is refused by the configurator's own Pay in-store", async () => {
+    seed([ranOut({ source: "manual", authorized_amount: null })]);
+    const plan = await planOrderFromResult(supabaseAdmin(), PILLOW);
+    expect(plan).toMatchObject({ ok: false, status: 409, error: expect.stringContaining("hold expired") });
+  });
+});
+
 describe("what it refuses, making nothing", () => {
   it.each([
     ["a Draft (Stopped at …)", { status: null, assigned_at: null }],
     ["Left at the card step, once its card arrived (not Dropped)", { source: "online_purchase", authorized_amount: 444, payment_intent_id: "pi_x", assigned_at: null }],
     ["Declined", { status: "declined", payment_intent_id: "pi_x" }],
-    ["Hold expired", { status: "expired", payment_intent_id: "pi_x" }],
+    ["Hold expired, once its card was held", { status: "expired", source: "online_purchase", authorized_amount: 444, payment_intent_id: "pi_x" }],
     ["Cancelled", { status: "cancelled" }],
     ["an online build waiting to be assigned (not Dropped)", { source: "online_purchase", assigned_at: null }],
     ["a Result with an order waiting for payment", { status: "awaiting_payment", order_id: "order-x" }],

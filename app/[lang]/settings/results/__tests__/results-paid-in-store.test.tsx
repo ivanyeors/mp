@@ -124,6 +124,7 @@ const savedNotBought = (n: number, extra: Record<string, unknown> = {}) =>
   row(n, { status: "held", source: "online_customization", data: { name: "Jorge" }, ...extra });
 const cardStep = (n: number, extra: Record<string, unknown> = {}) =>
   row(n, { status: "held", source: "online_purchase", authorized_amount: 510, customer_email: "ada@example.com", ...extra });
+const ranOut = (n: number, extra: Record<string, unknown> = {}) => cardStep(n, { status: "expired", ...extra });
 const declined = (n: number) =>
   row(n, { status: "declined", source: "online_purchase", payment_intent_id: `pi_${n}`, customer_email: "ada@example.com" });
 
@@ -255,6 +256,7 @@ describe("the sample rows read the reasons these tests are about", () => {
     expect(paidInStoreReason(row(3))).toBeNull();
     expect(paidInStoreReason(declined(4))).toBeNull();
     expect(paidInStoreReason(cardStep(5))).toBe("card_step");
+    expect(paidInStoreReason(ranOut(6))).toBe("hold_expired");
   });
 });
 
@@ -280,6 +282,19 @@ describe("Record in-store payment… on the Results row menu", () => {
 
     await mount([cardStep(10, { attribution_source: "assist" })]);
     expect(table()).toContain("Left at the card step");
+    expect(recordItems()).toHaveLength(0);
+  });
+
+  it("is offered on Hold expired with no card hold, but not once its card was held", async () => {
+    await mount([ranOut(11)]);
+    expect(table()).toContain("Hold expired");
+    expect(recordItems().length).toBeGreaterThan(0);
+    act(() => root?.unmount());
+    root = null;
+    host.remove();
+
+    await mount([ranOut(12, { payment_intent_id: "pi_12" })]);
+    expect(table()).toContain("Hold expired");
     expect(recordItems()).toHaveLength(0);
   });
 

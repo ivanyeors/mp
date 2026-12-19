@@ -438,17 +438,20 @@ steps from Results in one request: **`POST /api/results/[id]/paid-in-store`**
 takes it, `sendReceipt`, and `total`, the price the popup showed),
 `recordPaidInStore` (`lib/staff-orders/dropped-paid-in-store.ts`). Only for a
 Result whose every build that has not ended reads *Did not pay*, *Saved, not
-bought* or *Left at the card step* (not Partner-assisted), with an email or a
-Customer. A Stripe payment is checked against
+bought*, *Left at the card step* or *Hold expired* with no card hold (a
+card-step amount, no balance paid online, no open reorder of it; not
+Partner-assisted), with an email or a Customer. An expired anchor carries
+every build of its pair. A Stripe payment is checked against
 `total` before anything is written, and `createOrderFromResult` refuses (409,
 nothing made) when Costings now prices it at anything but `total`.
 `createOrderFromResult` with `from: "dropped_result"` claims every build in
-one update (status, `order_id`, `assigned_at`; each still with no card, so a
-card hold attaching at the same moment wins or loses for the whole pair), then
+one update (status, `order_id`, `assigned_at`; each still with no card and in
+the status it was read in, `held` or `expired`, so a card hold attaching at the
+same moment wins or loses for the whole pair), then
 fills in each build: its price, the Self-collect delivery at the studio, and
 `authorized_amount` cleared, so a card step leaves no card request behind. An
-undo gives back the delivery and, where the fill cleared it, the card-step
-amount. Then `markStaffOrderPaid` settles it at once:
+undo gives back the status, the delivery and, where the fill cleared it, the
+card-step amount. Then `markStaffOrderPaid` settles it at once:
 a payment outside Stripe is dated at the Result's `created_at` (`paid_at`, the
 ledger `occurred_at`, and `delivered_at` when handed over), a Stripe payment
 by Stripe; `sendReceipt: false` sends neither email. Stock, coupon, Points and

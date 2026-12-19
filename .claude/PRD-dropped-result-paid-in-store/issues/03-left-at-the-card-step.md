@@ -51,6 +51,7 @@ and was dropped.
 - *Hold expired* after a card step that never got a card. The daily sweep
   (`expireCardRequests`) moves a *Left at the card step* Result to `expired` 7 days after its card
   request was last touched, and recording needs it still held. Record it within those 7 days.
+  Slice 04 covers it.
 
 ## Acceptance
 

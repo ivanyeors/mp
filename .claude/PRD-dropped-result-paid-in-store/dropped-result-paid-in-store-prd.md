@@ -32,7 +32,8 @@ a Customer).
 1. **Only *Did not pay* and *Saved, not bought*.** The other Dropped reasons (*Stopped at …*, *Left
    at the card step*, *Declined*, *Hold expired*, *Cancelled*) get no such option. Amended the same
    day: *Left at the card step* is offered too, for a customer who paid at the counter instead of
-   entering a card (slice 03).
+   entering a card (slice 03). Amended again that day: *Hold expired* with no card hold, a card
+   step the 7-day sweep closed, is offered too (slice 04).
 2. **The Sale is dated when the Result was made** (`mp_config_responses.created_at`), not when
    Staff record it. This replaces ADR 0056's "dated by when Staff marked it" for this path only.
 3. **Always in store, never shipped.** The Order is **Self-collect** at one of our studios, with no
