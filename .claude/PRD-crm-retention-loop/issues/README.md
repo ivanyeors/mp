@@ -25,6 +25,8 @@ demoable path through the layers it touches.
 | [09](09-shopify-order-history.md) · [#345](https://github.com/ivanyeors/mp/issues/345) | Shopify-era order history, settled once, for the same lifecycle | AFK, then HITL | **not planned** (2026-12-03): Shopify is no longer in use; never built | owner confirms the ADR 0029 amendment |
 | [10](10-ask-why-they-left.md) · [#346](https://github.com/ivanyeors/mp/issues/346) | Ask why they left, and close the loop | part 1 AFK, part 2 HITL | **part 1 built** (`claude/crm-loop-handoffs-dropoff`) | none (part 1) |
 | [11](11-why-they-unsubscribe.md) · [#352](https://github.com/ivanyeors/mp/issues/352) | Ask why they unsubscribe, and keep it on the Lost Customer | AFK, then HITL | **built**; the owner approved the answers (2026-11-01) | 03 |
+| [12](12-retention-tab-on-analytics.md) | A Retention tab on Analytics: the lifecycle chart and returning customers, moved off Customers (owner, 2026-12-19) | AFK | in progress | none |
+| [13](13-customers-list-top.md) | The top of the Customers list: search first, stage chips (most of 04), Segments on one line (owner, 2026-12-19) | AFK | in progress | none |
 
 ## Dependency graph
 
