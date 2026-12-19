@@ -55,12 +55,13 @@ import {
     ORDER_DRAFT_SCOPE,
     orderDraftKey,
     readOrderDraft,
+    type OrderCustomerRef,
 } from "@/app/[lang]/settings/customers/[id]/order-draft";
 import { DraftNotice } from "@/components/spatial/draft-notice";
 import { useDraftKeys } from "@/hooks/use-autosave-draft";
 import { useOncePerKey } from "@/hooks/use-once-per-key";
 import { clearDraft } from "@/lib/editor-drafts";
-import { OrderCustomerDialog, type OrderCustomer } from "./order-customer-dialog";
+import { OrderCustomerDialog } from "./order-customer-dialog";
 import { NeedsAttentionBadge } from "./needs-attention-badge";
 import {
     IN_PROGRESS,
@@ -220,7 +221,7 @@ export default function SettingsOrdersPage({
     );
     const [statsLoading, setStatsLoading] = useState(!initialData?.dashboard);
     const [statsReload, setStatsReload] = useState(0);
-    const [newOrder, setNewOrder] = useState<"customer" | OrderCustomer | null>(null);
+    const [newOrder, setNewOrder] = useState<"customer" | OrderCustomerRef | null>(null);
     const draftIds = useDraftKeys(ORDER_DRAFT_SCOPE);
     const keptOrders =
         canCreateOrder && newOrder === null

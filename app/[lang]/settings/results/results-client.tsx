@@ -4,7 +4,18 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
-import { Archive, ArchiveRestore, MoreVertical, RefreshCw, Send, SquareArrowOutUpRight, Trash2, UserRound } from "lucide-react";
+import {
+  Archive,
+  ArchiveRestore,
+  MoreVertical,
+  RefreshCw,
+  Send,
+  SquareArrowOutUpRight,
+  Trash2,
+  UserMinus,
+  UserPlus,
+  UserRound,
+} from "lucide-react";
 import { AssistLinkCard } from "@/components/admin/assist-link-card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -63,6 +74,7 @@ import {
 } from "@/lib/results/measured-by";
 import type { PaymentReminderView } from "@/lib/payment-reminders";
 import {
+  buildSpec,
   deleteEffect,
   memberBucket,
   entryBuckets,
@@ -84,8 +96,11 @@ import { InfoTip } from "@/components/ui/info-tip";
 import { MobileList, MobileListRow } from "@/components/settings/mobile-list";
 import { EmptyState } from "@/components/settings/empty-state";
 import { MeasuredBySelect } from "@/components/results/measured-by-select";
-import { droppedCustomersHref } from "@/lib/results/dropped-marketing";
+import { droppedCustomersHref, droppedMarketing, type DroppedMarketing } from "@/lib/results/dropped-marketing";
 import { resultAwaitsPayment } from "@/components/results/awaiting-payment-note";
+import { LinkCustomerDialog, type LinkedResult } from "./link-customer-dialog";
+import { UnlinkCustomerDialog, type UnlinkedResults } from "./unlink-customer-dialog";
+import { normaliseResultEmail } from "@/lib/results/owner";
 
 type YesNoEmpty = "yes" | "no" | "";
 
@@ -146,6 +161,8 @@ type MpConfigResponseRow = {
   assigned_tier?: string | null;
   assigned_length?: string | null;
   customer_email?: string | null;
+  customer_id?: string | null;
+  dropped_marketing?: DroppedMarketing | null;
   payment_reminder_count?: number | null;
   payment_reminder_last_at?: string | null;
   archived_at?: string | null;
@@ -153,6 +170,7 @@ type MpConfigResponseRow = {
   card_authorized_at?: string | null;
   reminders?: PaymentReminderView | null;
   has_payment_link?: boolean | null;
+  staff_linked?: boolean | null;
 };
 
 type StaffRow = {
@@ -195,15 +213,6 @@ const TONE_CLASS: Record<Tone, string> = {
 };
 
 const AMOUNT_KIND_LABEL = { paid: "Paid", quoted: "Quoted", held: "Held", refunded: "Refunded", cancelled: "Cancelled" } as const;
-
-function buildSpec(row: MpConfigResponseRow): string | null {
-  if (row.product_type === "bolster") {
-    const length = row.assigned_length ?? row.suggested_length;
-    return length ? `${length} length` : null;
-  }
-  const size = row.assigned_size ?? row.suggested_size;
-  return size ? `${size} · ${(row.assigned_tier ?? row.suggested_tier) ?? "—"} tier` : null;
-}
 
 function formatMoney(amount: number | null, currency: string | null): string {
   if (amount == null) return "";
@@ -256,9 +265,13 @@ export type ResultsInitialData = {
 export default function ResultsPage({
   initialData,
   canOpenCustomers = false,
+  canLinkCustomers = false,
+  canNamePillows = false,
 }: {
   initialData?: ResultsInitialData;
   canOpenCustomers?: boolean;
+  canLinkCustomers?: boolean;
+  canNamePillows?: boolean;
 }) {
   const router = useRouter();
   const pathname = usePathname() ?? "/";
@@ -305,6 +318,8 @@ export default function ResultsPage({
   const [archiving, setArchiving] = useState<Record<string, boolean>>({});
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<MpConfigResponseRow | null>(null);
+  const [linking, setLinking] = useState<ResultsEntry | null>(null);
+  const [unlinking, setUnlinking] = useState<ResultsEntry | null>(null);
   const [askMeasuredBy, setAskMeasuredBy] = useState<AskMeasuredBy | null>(null);
   const [askedValue, setAskedValue] = useState("");
   const [askBusy, setAskBusy] = useState(false);
@@ -773,6 +788,57 @@ export default function ResultsPage({
     URL.revokeObjectURL(url);
   }, [selectedEntries]);
 
+  const linkedCustomer = (linked: LinkedResult) => {
+    const ids = new Set(linked.resultIds);
+    setRows((prev) =>
+      prev.map((r) => {
+        if (!ids.has(r.id)) return r;
+        const was = r.dropped_marketing;
+        return {
+          ...r,
+          customer_id: linked.customerId,
+          customer_email: linked.email,
+          staff_linked:
+            r.staff_linked === true ||
+            (r.customer_id
+              ? r.customer_id !== linked.customerId
+              : normaliseResultEmail(r.customer_email) !== normaliseResultEmail(linked.email)),
+          dropped_marketing: droppedMarketing({
+            email: linked.email,
+            customerId: linked.customerId,
+            consent: linked.marketingEmail,
+            remindersSent: was?.state === "reminders_sent" ? was.sent : 0,
+          }),
+        };
+      }),
+    );
+    setLinking(null);
+  };
+
+  const unlinkedCustomer = (unlinked: UnlinkedResults) => {
+    const back = new Map(unlinked.results.map((r) => [r.id, r]));
+    setRows((prev) =>
+      prev.map((r) => {
+        const result = back.get(r.id);
+        if (!result) return r;
+        const was = r.dropped_marketing;
+        return {
+          ...r,
+          customer_id: result.customerId,
+          customer_email: result.email,
+          staff_linked: false,
+          dropped_marketing: droppedMarketing({
+            email: result.email,
+            customerId: result.customerId,
+            consent: result.email && result.email === unlinked.email ? unlinked.marketingEmail : null,
+            remindersSent: was?.state === "reminders_sent" ? was.sent : 0,
+          }),
+        };
+      }),
+    );
+    setUnlinking(null);
+  };
+
   const telegramLabel = (row: MpConfigResponseRow) =>
     sending[row.id] ? "Sending…" : row.is_final ? "Sent to group" : "Send to Telegram";
 
@@ -780,6 +846,8 @@ export default function ResultsPage({
     const row = entry.lead.row;
     const archived = archivedIds.has(row.id);
     const archiveBlocked = archived ? null : entryArchiveRefusal(entry);
+    const linkable = canLinkCustomers && entryMembers(entry).every((m) => memberBucket(m) === "dropped");
+    const unlinkable = canLinkCustomers && entryMembers(entry).some((m) => m.row.staff_linked);
     return (
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
@@ -806,6 +874,18 @@ export default function ResultsPage({
             <UserRound className="h-4 w-4" />
             Customer…
           </DropdownMenuItem>
+          {linkable ? (
+            <DropdownMenuItem onSelect={() => setLinking(entry)}>
+              <UserPlus className="h-4 w-4" />
+              Link customer…
+            </DropdownMenuItem>
+          ) : null}
+          {unlinkable ? (
+            <DropdownMenuItem onSelect={() => setUnlinking(entry)}>
+              <UserMinus className="h-4 w-4" />
+              Unlink customer…
+            </DropdownMenuItem>
+          ) : null}
           {withTelegram ? (
             <DropdownMenuItem
               disabled={row.is_final || Boolean(sending[row.id]) || telegramBusy}
@@ -1080,6 +1160,25 @@ export default function ResultsPage({
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {linking ? (
+        <LinkCustomerDialog
+          resultId={linking.lead.row.id}
+          pair={entryMembers(linking).length > 1}
+          resultName={safeString(linking.lead.row.data?.name) || null}
+          canNamePillows={canNamePillows}
+          onClose={() => setLinking(null)}
+          onLinked={linkedCustomer}
+        />
+      ) : null}
+
+      {unlinking ? (
+        <UnlinkCustomerDialog
+          resultId={unlinking.lead.row.id}
+          onClose={() => setUnlinking(null)}
+          onUnlinked={unlinkedCustomer}
+        />
+      ) : null}
 
       <div className="flex items-center justify-between gap-2">
         <div>

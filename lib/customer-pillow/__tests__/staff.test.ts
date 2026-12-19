@@ -49,6 +49,7 @@ const unit = (over: Partial<StaffUnit>): StaffUnit => ({
   unit: 1,
   orderId: "o1",
   orderNumber: "MP-1",
+  resultId: null,
   paidAt: "2026-11-01T00:00:00Z",
   productType: "pillow",
   name: "Custom Mpillow",

@@ -14,6 +14,15 @@ describe("Pillow for picker", () => {
     expect(pillowForChoices([]).map((c) => c.label)).toEqual(["For me", "For someone else"]);
   });
 
+  it("names the account holder in place of me when Staff answer for them", () => {
+    expect(pillowForChoices(SLEEPERS, "Jorge Lim")).toEqual([
+      { value: "self", label: "For Jorge Lim" },
+      { value: "sleeper:s-mum", label: "For Mum" },
+      { value: "sleeper:s-kai", label: "For Kai" },
+      { value: "other", label: "For someone else" },
+    ]);
+  });
+
   it("picking a person fills their name and keeps who they are", () => {
     const picked = pickPillowFor("sleeper:s-kai", { name: "Jamie Tan" }, "Jamie Tan", SLEEPERS);
     expect(picked).toEqual({ pillowFor: "other", sleeperId: "s-kai", name: "Kai" });

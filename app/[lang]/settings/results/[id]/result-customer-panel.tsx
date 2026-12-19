@@ -2,11 +2,10 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { Loader2, Search, UserPlus, UserRound } from "lucide-react";
+import { Loader2, Search, UserMinus, UserPlus, UserRound } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
   DialogContent,
@@ -21,13 +20,14 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { LifecycleStageBadge } from "@/app/[lang]/settings/customers/lifecycle-stage-badge";
 import type { CustomerOverviewRow } from "@/lib/crm/customer-overview";
 import { LIFECYCLE_DETAIL_LABEL } from "@/lib/crm/lifecycle-stage";
-import { MARKETING_BOX_LABEL } from "@/lib/marketing-consent/state";
+import { MarketingBox } from "@/components/results/marketing-box";
 import {
   customerDisplayName,
   measuredForSomeoneElse,
   type ResultCustomerSummary,
 } from "@/lib/results/result-customer";
 import { cn } from "@/lib/utils";
+import { UnlinkCustomerDialog } from "../unlink-customer-dialog";
 
 type Mode = "link" | "create";
 
@@ -39,6 +39,7 @@ export function ResultCustomerPanel({
   editable,
   customer,
   canEdit,
+  staffLinked = false,
   customerHref,
   onChanged,
 }: {
@@ -49,10 +50,11 @@ export function ResultCustomerPanel({
   editable: boolean;
   customer: ResultCustomerSummary | null;
   canEdit: boolean;
+  staffLinked?: boolean;
   customerHref: (id: string) => string;
   onChanged: () => void;
 }) {
-  const [dialog, setDialog] = useState<Mode | null>(null);
+  const [dialog, setDialog] = useState<Mode | "unlink" | null>(null);
 
   const someoneElse = customer ? measuredForSomeoneElse(resultName, customer.name) : false;
   const bought = (customer?.purchases ?? 0) > 0;
@@ -122,6 +124,12 @@ export function ResultCustomerPanel({
                     Change
                   </Button>
                 ) : null}
+                {staffLinked ? (
+                  <Button size="sm" variant="ghost" onClick={() => setDialog("unlink")}>
+                    <UserMinus className="mr-1.5 h-4 w-4" />
+                    Unlink customer
+                  </Button>
+                ) : null}
               </>
             ) : editable ? (
               <>
@@ -144,7 +152,16 @@ export function ResultCustomerPanel({
         ) : null}
       </div>
 
-      {dialog ? (
+      {dialog === "unlink" ? (
+        <UnlinkCustomerDialog
+          resultId={resultId}
+          onClose={() => setDialog(null)}
+          onUnlinked={() => {
+            setDialog(null);
+            onChanged();
+          }}
+        />
+      ) : dialog ? (
         <CustomerDialog
           resultId={resultId}
           resultName={resultName}
@@ -244,18 +261,27 @@ function CustomerDialog({
       const json = await res.json().catch(() => null);
       if (!res.ok) {
         const message = typeof json?.error === "string" ? json.error : "Couldn't save the customer.";
+        const someStayedLinked =
+          typeof json?.customerId === "string" && Array.isArray(json?.resultIds) && json.resultIds.length > 0;
+        if (someStayedLinked) {
+          toast.error(message);
+          if (typeof json?.notice === "string") toast.warning(json.notice);
+          onDone();
+          return;
+        }
         if (json?.field === "phone") setErrors({ phone: message });
         else if (json?.field === "email") setErrors({ email: message });
         else setErrors({ form: message });
         return;
       }
-      toast.success(
+      const done =
         mode === "link"
           ? "Linked to the customer."
           : json?.created
             ? "Customer created. They're a Lead in the CRM."
-            : "Already a customer: linked to their record.",
-      );
+            : "Already a customer: linked to their record.";
+      if (typeof json?.notice === "string") toast.warning(`${done} ${json.notice}`);
+      else toast.success(done);
       onDone();
     } catch {
       setErrors({ form: "Couldn't save the customer. Check your connection and try again." });
@@ -395,15 +421,7 @@ function CustomerDialog({
             </div>
           ) : null}
 
-          <label className="flex items-start gap-2.5 rounded-md border p-3">
-            <Checkbox checked={marketing} onCheckedChange={(v) => setMarketing(v === true)} className="mt-0.5" />
-            <span className="space-y-0.5">
-              <span className="block text-sm">The customer agrees: &ldquo;{MARKETING_BOX_LABEL}&rdquo;</span>
-              <span className="block text-xs text-muted-foreground">
-                Only subscribes someone who hasn&apos;t chosen yet. Never someone who unsubscribed.
-              </span>
-            </span>
-          </label>
+          <MarketingBox checked={marketing} onCheckedChange={setMarketing} />
 
           {errors.form ? <p className="text-sm text-destructive">{errors.form}</p> : null}
         </div>

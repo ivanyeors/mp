@@ -17,6 +17,8 @@ import { getAdminContext, requireAnyAdmin } from "@/lib/auth/admin";
 import { getStaffByAssistCode } from "@/lib/assist-link";
 import { customerForCustomisation } from "@/lib/crm/customisation-customer";
 import { loadSignedInCustomer } from "@/lib/customer-pillow/own";
+import { PILLOW_FOR_KEYS, answeredByStaff, changesPillowFor } from "@/lib/customer-pillow/pillow-for";
+import { LINK_MARKS, LINKED_PHONE, normaliseResultEmail } from "@/lib/results/owner";
 import { requireResultAccess } from "@/lib/results/access";
 import { clientIp, rateLimitExceeded } from "@/lib/rate-limit";
 import { listMpConfigResponses } from "@/lib/results/admin/responses-list";
@@ -331,7 +333,7 @@ export async function POST(req: Request) {
   const { data: existing, error: existingErr } = await admin
     .from("mp_config_responses")
     .select(
-      "data,is_final,measured_by_type,measured_by_staff_id,payment_intent_id,source,status,access_token,customer_id,customer_email,order_id",
+      "data,is_final,measured_by_type,measured_by_staff_id,payment_intent_id,source,status,access_token,customer_id,customer_email,customer_phone,order_id",
     )
     .eq("id", id)
     .maybeSingle();
@@ -341,22 +343,32 @@ export async function POST(req: Request) {
     existing?.data && typeof existing.data === "object" && !Array.isArray(existing.data)
       ? (existing.data as Record<string, unknown>)
       : null;
-  const data: Record<string, unknown> = storedData
-    ? { ...storedData, ...keysTheCallerSent(parsed.data.data, (body as { data: object }).data) }
-    : parsed.data.data;
+  const sentData: Record<string, unknown> = keysTheCallerSent(parsed.data.data, (body as { data: object }).data);
+  const data: Record<string, unknown> = storedData ? { ...storedData, ...sentData } : parsed.data.data;
+  if (changesPillowFor(storedData, sentData)) delete data.pillowForBy;
   if (data.sleeperId === null || data.pillowFor !== "other") delete data.sleeperId;
-  row.data = data;
 
   const sleeperId = typeof data.sleeperId === "string" ? data.sleeperId : null;
   if (sleeperId && sleeperId !== storedData?.sleeperId) {
     const assisted = Boolean(parsed.data.assistCode) || existing?.source === "staff_assisted";
     const caller = assisted ? null : await loadSignedInCustomer();
-    const { data: own, error: ownErr } = caller
-      ? await admin.from("customer_sleepers").select("id").eq("id", sleeperId).eq("customer_id", caller.id).maybeSingle()
-      : { data: null, error: null };
-    if (ownErr) return NextResponse.json({ error: ownErr.message }, { status: 500 });
-    if (!own) return NextResponse.json({ error: "Pick who this pillow is for again." }, { status: 403 });
+    if (caller) {
+      const { data: own, error: ownErr } = await admin
+        .from("customer_sleepers")
+        .select("id")
+        .eq("id", sleeperId)
+        .eq("customer_id", caller.id)
+        .maybeSingle();
+      if (ownErr) return NextResponse.json({ error: ownErr.message }, { status: 500 });
+      if (!own) return NextResponse.json({ error: "Pick who this pillow is for again." }, { status: 403 });
+    } else {
+      for (const key of PILLOW_FOR_KEYS) {
+        if (storedData?.[key] === undefined) delete data[key];
+        else data[key] = storedData[key];
+      }
+    }
   }
+  row.data = data;
 
   if (existing) {
     const access = await requireResultAccess(existing, parsed.data.token ?? null, {
@@ -410,6 +422,20 @@ export async function POST(req: Request) {
     row.customer_email = draftEmail;
     if (parsed.data.configurator) row.data = { ...data, configurator: parsed.data.configurator };
   }
+  const movesToAnotherEmail =
+    typeof row.customer_email === "string" &&
+    normaliseResultEmail(row.customer_email) !== normaliseResultEmail(existing?.customer_email);
+  if (movesToAnotherEmail) {
+    const moved = { ...(row.data as Record<string, unknown>) };
+    for (const mark of LINK_MARKS) delete moved[mark];
+    if (answeredByStaff(storedData)) for (const key of PILLOW_FOR_KEYS) delete moved[key];
+    row.data = moved;
+    const linkedPhone = storedData?.[LINKED_PHONE];
+    if (row.customer_phone === undefined && linkedPhone != null && existing?.customer_phone === linkedPhone) {
+      row.customer_phone = null;
+    }
+  }
+  if (movesToAnotherEmail && existing?.customer_id && existing.status == null) row.customer_id = null;
 
   if (existing == null && !parsed.data.measuredBy) {
     const staff = await getAdminContext();

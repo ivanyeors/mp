@@ -12,6 +12,7 @@ Breakdown of `../results-to-customer-prd.md`. Published locally (no external iss
 | 04 | Drafts in the CRM: timeline, *Lead* sub-statuses, Next step | AFK | needs-triage | 01, 02 |
 | 05 | Staff follow a Draft up: continue link, copy link, follow-up | AFK | needs-triage | 02 |
 | 06 | A Staff device asks the email on the first question | HITL | needs-triage | 01 |
+| 07 | Link a Dropped Result from the Results row menu | AFK | **built** (ADR 0051 amendment, 2026-12-18) | 02 |
 
 ## 01 — Every email finds or creates its Customer
 
@@ -68,3 +69,32 @@ Owner decision 2 ("email is a must"). A Staff device asks the shopper's email (r
 mobile (encouraged) on the first question, as a guest's does, so a studio Draft is never
 name-only. HITL: the owner confirms it does not slow the studio, and whether a walk-in who will
 not give an email can still be measured.
+
+## 07 — Link a Dropped Result from the Results row menu
+
+Owner, 2026-12-18. `app/[lang]/settings/results/link-customer-dialog.tsx`, `POST /api/results/[id]/customer`.
+
+- Every entry on *Dropped* (archived ones too) has *Link customer…* in its row menu, right after
+  *Customer…*, for Staff with `customers-edit`. It opens the Create order popup's customer picker
+  (`OrderCustomerDialog`, worded for a Result): an existing Customer, or a new one.
+- A confirm step follows the pick: *Who is this for?* when the account has more than one person
+  (the holder and at least one name), *Mobile* when the Customer has none, and the marketing box,
+  ticked. Nothing is written until *Link customer*.
+- A Dropped Result always goes to the account it is linked to: `customer_id`, and its
+  `customer_email` becomes the account's, even when it had its own. A Result not on *Dropped*
+  keeps the lock of ADR 0051 (f). Decided on the server from the row (`rowDropReason`).
+- *Who is this for?* offers the configurator's choices in its order, with the holder's name for
+  *me*: *For <holder>*, *For <each name>*, *For someone else* (its name starts as the Result's).
+  It writes `data.pillowFor` and `data.sleeperId`; *For someone else* adds the name to the account
+  (`customer_sleepers`, `created_by` staff) once. An account with only its holder is not asked and
+  nothing is written: no answer means the holder (owner, 2026-12-18). Needs `customer-fittings`, as
+  every other place Staff name a pillow. Staff's answer carries `data.pillowForBy = 'staff'`, so it
+  counts at payment on an Assist link Result too (`writeResultSleepers`).
+- Moving a Result to another account with no answer drops the one stored for the old account;
+  the same account again (its `customer_id`, or no `customer_id` and the account's email) leaves it.
+- A hold keeps Staff's answer only to the same email, and a configurator save that changes the
+  answer drops the mark; neither stores a mark it sends.
+- A Paired build is one request: every build is checked first and one locked build refuses both;
+  a build that changed meanwhile puts the other back. Both get the same answer, the Mpillow first.
+  The audit keeps each build's contact and answer from before, for Unlink (slice 02).
+- The row updates in place: the email, and *No email* becomes *No consent* or the reminder count.

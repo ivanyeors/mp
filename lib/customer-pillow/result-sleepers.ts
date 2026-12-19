@@ -1,7 +1,9 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import type { Sleeper } from "./people";
-import { pillowForOf, sleeperIdOf } from "./pillow-for";
+import { LINK_MARKS, normaliseResultEmail } from "@/lib/results/owner";
+
+import { answeredByStaff, PILLOW_FOR_KEYS, pillowForOf, sleeperIdOf, trustsPillowFor } from "./pillow-for";
 
 export const SLEEPER_NAME_MAX = 80;
 
@@ -22,6 +24,15 @@ export function resultSleeperAnswer(data: unknown, sleepers: readonly Sleeper[])
   if (!name) return null;
   const same = sleepers.find((s) => sleeperNameKey(s.name) === sleeperNameKey(name));
   return same ? { sleeperId: same.id } : { newName: name };
+}
+
+export type ResultPerson = { sleeperId: string | null } | { newName: string } | { someoneElse: true };
+
+export function resultPerson(row: { source: string | null; data: unknown }, sleepers: readonly Sleeper[]): ResultPerson {
+  const trusted = trustsPillowFor(row);
+  const answer = trusted ? resultSleeperAnswer(row.data, sleepers) : null;
+  if (answer !== null) return answer;
+  return trusted && pillowForOf(row.data) === "other" ? { someoneElse: true } : { sleeperId: null };
 }
 
 export type ResultLine = { orderItemId: string; resultId: string; quantity: number };
@@ -64,7 +75,7 @@ export async function writeResultSleepers(
   if (error) throw new Error(error.message);
   const answers = new Map(
     ((data ?? []) as { id: string; data: unknown; source: string | null }[])
-      .filter((r) => r.source !== "staff_assisted")
+      .filter(trustsPillowFor)
       .map((r) => [String(r.id), r.data]),
   );
   if (![...answers.values()].some((d) => pillowForOf(d) !== null)) return 0;
@@ -87,18 +98,27 @@ export async function writeResultSleepers(
   return rows.length;
 }
 
-export async function keepOnlyStoredSleeperId<M extends Record<string, unknown> | undefined>(
+export async function keepOnlyTrustedPillowFor<M extends Record<string, unknown> | undefined>(
   admin: SupabaseClient,
   resultId: string | undefined,
   measurements: M,
+  email?: string,
 ): Promise<M> {
-  const sent = sleeperIdOf(measurements);
-  if (!measurements || !sent) return measurements;
-  const { data, error } = resultId
-    ? await admin.from("mp_config_responses").select("data").eq("id", resultId).maybeSingle()
-    : { data: null, error: null };
-  if (!error && sleeperIdOf(data?.data) === sent) return measurements;
+  if (!measurements) return measurements;
   const kept: Record<string, unknown> = { ...measurements };
-  delete kept.sleeperId;
+  delete kept.pillowForBy;
+  for (const mark of LINK_MARKS) delete kept[mark];
+  const { data, error } = resultId
+    ? await admin.from("mp_config_responses").select("data, customer_email").eq("id", resultId).maybeSingle()
+    : { data: null, error: null };
+  const stored = error ? undefined : (data?.data as Record<string, unknown> | undefined);
+  const sameEmail = email === undefined || normaliseResultEmail(email) === normaliseResultEmail(data?.customer_email);
+  if (sameEmail) for (const mark of LINK_MARKS) if (stored?.[mark] !== undefined) kept[mark] = stored[mark];
+  const sent = sleeperIdOf(measurements);
+  if (sent && sleeperIdOf(stored) !== sent) delete kept.sleeperId;
+  if (!stored || !answeredByStaff(stored)) return kept as M;
+  for (const key of PILLOW_FOR_KEYS) delete kept[key];
+  if (!sameEmail) return kept as M;
+  for (const key of PILLOW_FOR_KEYS) if (stored[key] !== undefined) kept[key] = stored[key];
   return kept as M;
 }

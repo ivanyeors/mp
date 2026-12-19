@@ -12,6 +12,7 @@ const h = vi.hoisted(() => ({
   pillowBase: 300,
   bolsterBase: 150,
   commissions: [] as unknown[],
+  user: null as null | { id: string },
 }));
 
 vi.mock("@/lib/supabase/server", async () => {
@@ -22,16 +23,20 @@ vi.mock("@/lib/stripe/client", async () => {
   const f = await import("./paired-build.fakes");
   return { getStripe: () => f.fakeStripeClient };
 });
-vi.mock("@/lib/auth/user", () => ({ getAuthUser: async () => null }));
+vi.mock("@/lib/auth/user", () => ({ getAuthUser: async () => h.user }));
 vi.mock("@/lib/auth/admin", () => {
   const denied = () => NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   return {
     getAdminContext: async () => h.staff,
+    requireAdminContext: async () => {
+      if (!h.staff) throw denied();
+      return h.staff;
+    },
     requireAdmin: async () => (h.staff ? null : denied()),
     requireAnyAdmin: async () => (h.staff ? null : denied()),
   };
 });
-vi.mock("@/lib/auth/audit", () => ({ recordAdminAction: async () => {} }));
+vi.mock("@/lib/auth/audit", () => ({ recordAdminAction: async () => {}, adminActionRecorded: async () => true }));
 vi.mock("@/lib/staff/working-as", () => ({ getWorkingAs: async () => null, actingProfile: async () => null }));
 vi.mock("@/lib/email", async (orig) => ({
   ...(await orig<typeof import("@/lib/email")>()),
@@ -138,6 +143,7 @@ const webhookRoute = await import("@/app/api/stripe/webhook/route");
 const statusRoute = await import("@/app/api/results/[id]/route");
 const assignRoute = await import("@/app/api/results/[id]/assign/route");
 const acceptRoute = await import("@/app/api/results/[id]/accept/route");
+const customerRoute = await import("@/app/api/results/[id]/customer/route");
 const declineRoute = await import("@/app/api/results/[id]/decline/route");
 const cancelRoute = await import("@/app/api/results/[id]/cancel/route");
 const finishOrderRoute = await import("@/app/api/results/[id]/finish-order/route");
@@ -389,6 +395,7 @@ beforeEach(() => {
   seed();
   f.resetStripe();
   h.staff = null;
+  h.user = null;
   h.emails = [];
   h.telegrams = [];
   h.commissions = [];
@@ -1354,5 +1361,93 @@ describe("Paired build — Self-collect", () => {
     expect(res.status).toBe(400);
     expect(R(ANCHOR).status).toBeNull();
     expect(R(COMP)).toBeUndefined();
+  });
+});
+
+describe("Linked by Staff to another account (PRD customer-account-view 01b)", () => {
+  const GRACE = "9a9a9a9a-9a9a-4a9a-8a9a-9a9a9a9a9a9a";
+  const linkToGrace = () => {
+    f.rows("customers").push({
+      id: GRACE,
+      email: "grace@x.test",
+      phone: "+6591110000",
+      auth_user_id: "u-grace",
+      marketing_email: "not_subscribed",
+    });
+    return asStaff(() =>
+      call(
+        customerRoute.POST(
+          new Request(`${BASE}/api/results/${ANCHOR}/customer`, json({ mode: "link", customerId: GRACE, marketingEmail: false })),
+          params(ANCHOR),
+        ),
+      ),
+    );
+  };
+  const acceptInChinese = () =>
+    call(
+      acceptRoute.POST(
+        new Request(`${BASE}/api/results/${ANCHOR}/accept`, {
+          ...json({ token: TOKEN }),
+          headers: { "Content-Type": "application/json", cookie: "mp_lang=zh-CN" },
+        }),
+        params(ANCHOR),
+      ),
+    );
+  const topUpSessions = () => [...f.stripe.sessions.values()].filter((s) => s.metadata.purpose === "result_topup");
+
+  it("MONEY: Grace signed in, then Mum by the token, press Accept: one Balance payment session, paid once, one Order", async () => {
+    const linked = await linkToGrace();
+    expect(linked.status, JSON.stringify(linked.body)).toBe(200);
+    expect(R(ANCHOR)).toMatchObject({ customer_id: GRACE, customer_email: "grace@x.test", data: { linkedEmail: "grace@x.test" } });
+    const held = await holdSkip({ email: "grace@x.test" });
+    expect(held.status, JSON.stringify(held.body)).toBe(200);
+    await webhook(f.sessionEvent(f.completeCheckout(lastSessionId())));
+    h.pillowBase = 350;
+    expect((await assignPillow()).status).toBe(200);
+    const pi = String(R(ANCHOR).payment_intent_id);
+
+    h.user = { id: "u-grace" };
+    const byGrace = await accept();
+    h.user = null;
+    const byMum = await acceptInChinese();
+    expect(byGrace.status, JSON.stringify(byGrace.body)).toBe(200);
+    expect(byMum.status, JSON.stringify(byMum.body)).toBe(200);
+    expect(byGrace.body).toMatchObject({ needsTopUp: true, topUpAmount: 54.5 });
+    expect(byMum.body.sessionId).toBe(byGrace.body.sessionId);
+    expect(topUpSessions()).toHaveLength(1);
+    expect(topUpSessions()[0]!.customer_email).toBeNull();
+
+    const paid = f.completeCheckout(String(byMum.body.sessionId));
+    await webhook(f.sessionEvent(paid));
+    expect(() => f.completeCheckout(String(byGrace.body.sessionId))).toThrow(/is complete/);
+    const done = await accept(ANCHOR, { topupSessionId: paid.id });
+    expect(done.status, JSON.stringify(done.body)).toBe(200);
+    h.user = { id: "u-grace" };
+    expect((await accept(ANCHOR, { topupSessionId: paid.id })).body).toMatchObject({ ok: true, status: "captured" });
+
+    expect(orders()).toHaveLength(1);
+    const charged = f.stripe.calls.capture.reduce((t, c) => t + c.amount, 0) + paid.amount_total;
+    expect(f.stripe.calls.capture).toEqual([{ id: pi, amount: 33700 }]);
+    expect(charged).toBe(39150);
+    expect(Math.round(Number(orders()[0]!.amount_captured) * 100)).toBe(charged);
+  });
+
+  it("an Mbolster added at a later hold carries the link's mark, so Mum's link shows neither build's email", async () => {
+    expect((await linkToGrace()).status).toBe(200);
+    const held = await holdPair({ email: "grace@x.test" });
+    expect(held.status, JSON.stringify(held.body)).toBe(200);
+    expect(R(COMP)).toMatchObject({ customer_email: "grace@x.test", data: { linkedEmail: "grace@x.test" } });
+
+    const anchor = await status(ANCHOR);
+    expect(anchor.status).toBe(200);
+    expect(anchor.body.result.customer_email).toBeNull();
+    expect(anchor.body.result.paired.partner.customer_email).toBeNull();
+    const companion = await status(COMP);
+    expect(companion.status).toBe(200);
+    expect(companion.body.result.customer_email).toBeNull();
+    expect(companion.body.result.paired.partner.customer_email).toBeNull();
+
+    h.user = { id: "u-grace" };
+    expect((await status(COMP)).body.result.customer_email).toBe("grace@x.test");
   });
 });

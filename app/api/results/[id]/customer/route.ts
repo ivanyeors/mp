@@ -1,13 +1,30 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireAdminContext, type AdminContext } from "@/lib/auth/admin";
-import { recordAdminAction } from "@/lib/auth/audit";
+import { adminActionRecorded } from "@/lib/auth/audit";
 import { hasPermission } from "@/lib/auth/permissions";
 import { normalizePhone } from "@/lib/appointments/phone";
 import { findOrCreateCustomerId, newCustomerFields } from "@/lib/crm/customisation-customer";
+import { PILLOW_FOR_KEYS } from "@/lib/customer-pillow/pillow-for";
+import { dropCreatedSleeper, resolvePerson } from "@/lib/customer-pillow/staff-server";
+import { SleeperName } from "@/lib/customer-pillow/staff";
 import { findCustomerByEmail } from "@/lib/ecommerce/customers";
-import { recordBoxConsent } from "@/lib/marketing-consent/consent";
-import { normaliseResultEmail } from "@/lib/results/owner";
+import { readMarketingEmailState, recordBoxConsent } from "@/lib/marketing-consent/consent";
+import { productLabel } from "@/lib/results/queue-pairs";
+import {
+  CHANGED,
+  CUSTOMER_LINK_ACTION,
+  inDropped,
+  pairOf,
+  pillowForFacts,
+  putBack,
+  RESULT_COLUMNS,
+  storedAnswers,
+  writeGuarded,
+  type ResultRow,
+  type Written,
+} from "@/lib/results/customer-link-rows";
+import { LINKED_EMAIL, LINKED_PHONE, linkMarksOf, normaliseResultEmail } from "@/lib/results/owner";
 import { resultContactEditable } from "@/lib/results/result-customer";
 import { supabaseAdmin } from "@/lib/supabase/server";
 
@@ -16,12 +33,19 @@ export const dynamic = "force-dynamic";
 
 const PhoneSchema = z.string().trim().max(40).optional();
 
+const LINK_NOT_AUDITED = "Its Audit Log entry couldn't be written, so it can't be unlinked from here. Tell the owner.";
+
+const PillowForSchema = z
+  .union([z.literal("self"), z.object({ sleeperId: z.guid() }).strict(), z.object({ newName: SleeperName }).strict()])
+  .optional();
+
 const BodySchema = z.discriminatedUnion("mode", [
   z.object({
     mode: z.literal("link"),
     customerId: z.string().uuid(),
     phone: PhoneSchema,
     marketingEmail: z.boolean(),
+    pillowFor: PillowForSchema,
   }),
   z.object({
     mode: z.literal("create"),
@@ -29,17 +53,27 @@ const BodySchema = z.discriminatedUnion("mode", [
     name: z.string().trim().max(120).optional(),
     phone: PhoneSchema,
     marketingEmail: z.boolean(),
+    pillowFor: PillowForSchema,
   }),
 ]);
 
-type ResultRow = {
-  id: string;
-  status: string | null;
-  customer_id: string | null;
-  customer_email: string | null;
-  customer_phone: string | null;
-  data: unknown;
-};
+function withoutPillowFor(data: unknown): Record<string, unknown> | null {
+  const stored = storedAnswers(data);
+  if (!PILLOW_FOR_KEYS.some((key) => key in stored)) return null;
+  for (const key of PILLOW_FOR_KEYS) delete stored[key];
+  return stored;
+}
+
+function withPillowFor(data: unknown, sleeperId: string | null): Record<string, unknown> {
+  const stored = withoutPillowFor(data) ?? storedAnswers(data);
+  return sleeperId
+    ? { ...stored, pillowFor: "other", sleeperId, pillowForBy: "staff" }
+    : { ...stored, pillowFor: "self", pillowForBy: "staff" };
+}
+
+function contactEditable(row: ResultRow): boolean {
+  return inDropped(row) || resultContactEditable(row);
+}
 
 type CustomerRow = { id: string; email: string; phone: string | null };
 
@@ -59,6 +93,9 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   const parsed = BodySchema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return json({ error: parsed.error.flatten() }, 400);
   const body = parsed.data;
+  if (body.pillowFor !== undefined && !hasPermission(ctx, "customer-fittings")) {
+    return json({ error: "Only Staff who manage pillows on record can say whose pillow it is." }, 403);
+  }
 
   let phone: string | null = null;
   if (body.phone) {
@@ -69,13 +106,16 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   const admin = supabaseAdmin();
   const { data: rowData, error: rowErr } = await admin
     .from("mp_config_responses")
-    .select("id, status, customer_id, customer_email, customer_phone, data")
+    .select(RESULT_COLUMNS)
     .eq("id", id)
     .maybeSingle();
   if (rowErr) return json({ error: rowErr.message }, 500);
   if (!rowData) return json({ error: "Not found" }, 404);
   const row = rowData as ResultRow;
-  const editable = resultContactEditable(row);
+  const pair = await pairOf(admin, row);
+  if ("error" in pair) return json({ error: pair.error }, 500);
+  if (pair.length === 0) return json({ error: CHANGED }, 409);
+  const members = pair;
   const resultEmail = normaliseResultEmail(row.customer_email);
   const lockedEmail = () =>
     json(
@@ -86,7 +126,9 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       },
       409,
     );
-  if (!editable && body.mode === "create" && body.email && body.email !== resultEmail) return lockedEmail();
+  const lockedFor = (email: string | null) =>
+    members.some((m) => !contactEditable(m) && normaliseResultEmail(m.customer_email) !== email);
+  if (body.mode === "create" && body.email && lockedFor(body.email)) return lockedEmail();
 
   let customer: CustomerRow;
   let created = false;
@@ -115,37 +157,112 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   }
 
   const customerEmail = normaliseResultEmail(customer.email);
-  if (!editable && customerEmail !== resultEmail) return lockedEmail();
+  if (lockedFor(customerEmail)) return lockedEmail();
+
+  let person: { sleeperId: string | null; created: boolean } | null = null;
+  if (body.pillowFor !== undefined) {
+    const resolved = await resolvePerson(admin, customer.id, body.pillowFor === "self" ? { sleeperId: null } : body.pillowFor, ctx);
+    if (!resolved.ok) return json({ error: resolved.error, field: "pillowFor" }, resolved.status);
+    person = resolved;
+  }
 
   if (phone && !customer.phone) {
     const { error } = await admin.from("customers").update({ phone }).eq("id", customer.id).is("phone", null);
-    if (error) return json({ error: error.message }, 500);
+    if (error) {
+      if (person) await dropCreatedSleeper(admin, customer.id, person, ctx);
+      return json({ error: error.message }, 500);
+    }
   }
 
-  const patch: Record<string, unknown> = { customer_id: customer.id };
-  if (editable) {
-    patch.customer_email = customerEmail;
-    if (!row.customer_phone && (phone ?? customer.phone)) patch.customer_phone = phone ?? customer.phone;
+  const alreadyTheirs = (member: ResultRow) =>
+    member.customer_id === customer.id ||
+    (member.customer_id == null && normaliseResultEmail(member.customer_email) === customerEmail);
+
+  const linkPatch = (member: ResultRow): Record<string, unknown> => {
+    const patch: Record<string, unknown> = { customer_id: customer.id };
+    if (contactEditable(member)) {
+      patch.customer_email = customerEmail;
+      if (!member.customer_phone && (phone ?? customer.phone)) patch.customer_phone = phone ?? customer.phone;
+    }
+    const answers = person
+      ? withPillowFor(member.data, person.sleeperId)
+      : alreadyTheirs(member)
+        ? null
+        : withoutPillowFor(member.data);
+    const givesEmail = patch.customer_email !== undefined && normaliseResultEmail(member.customer_email) !== customerEmail;
+    const marks = {
+      ...(givesEmail ? { [LINKED_EMAIL]: customerEmail } : {}),
+      ...(patch.customer_phone !== undefined ? { [LINKED_PHONE]: patch.customer_phone } : {}),
+    };
+    const data = Object.keys(marks).length > 0 ? { ...(answers ?? storedAnswers(member.data)), ...marks } : answers;
+    return data ? { ...patch, data } : patch;
+  };
+
+  const settle = async (linked: readonly Written[]) => {
+    const consentBefore = body.marketingEmail ? await readMarketingEmailState(admin, customer.id).catch(() => null) : undefined;
+    await recordBoxConsent(admin, customer.id, body.marketingEmail, "customisation");
+    const marketingEmail = await readMarketingEmailState(admin, customer.id).catch(() => null);
+    let audited = true;
+    for (const { before, patch } of linked) {
+      const { data, ...contact } = patch;
+      const recorded = await adminActionRecorded({
+        actor: ctx,
+        action: CUSTOMER_LINK_ACTION,
+        entityType: "result",
+        entityId: before.id,
+        before: {
+          customer_id: before.customer_id,
+          customer_email: before.customer_email,
+          customer_phone: before.customer_phone,
+          ...pillowForFacts(before.data),
+          ...linkMarksOf(before.data),
+          ...(consentBefore === undefined ? {} : { account_marketing_email: consentBefore }),
+        },
+        after: {
+          ...contact,
+          ...(data ? pillowForFacts(data) : {}),
+          created,
+          marketing_box: body.marketingEmail,
+          account_marketing_email: marketingEmail,
+          pair: members.map((m) => m.id),
+        },
+      });
+      audited &&= recorded;
+    }
+    return {
+      customerId: customer.id,
+      created,
+      email: customerEmail,
+      marketingEmail,
+      resultIds: linked.map(({ before }) => before.id),
+      notice: audited ? null : LINK_NOT_AUDITED,
+    };
+  };
+
+  const written: Written[] = [];
+  for (const member of members) {
+    const before = { ...member };
+    const patch = linkPatch(member);
+    const outcome = await writeGuarded(admin, member, patch);
+    if (!outcome.ok) {
+      const status = outcome.error ? 500 : 409;
+      const stayed = await putBack(admin, written);
+      if (stayed.length === 0) {
+        if (person) await dropCreatedSleeper(admin, customer.id, person, ctx);
+        return json({ error: outcome.error ?? CHANGED }, status);
+      }
+      const kept = stayed.map(({ before: b }) => productLabel(b)).join(" and ");
+      const missed = productLabel(member);
+      return json(
+        {
+          error: `The ${kept} stayed linked to ${customerEmail}, but the ${missed} didn't link. Reload, then link the ${missed} again.`,
+          ...(await settle(stayed)),
+        },
+        status,
+      );
+    }
+    written.push({ before, patch, updatedAt: outcome.updatedAt });
   }
-  let update = admin.from("mp_config_responses").update(patch).eq("id", row.id);
-  update = row.status == null ? update.is("status", null) : update.eq("status", row.status);
-  update = row.customer_email == null ? update.is("customer_email", null) : update.eq("customer_email", row.customer_email);
-  const { data: updated, error: updateErr } = await update.select("id");
-  if (updateErr) return json({ error: updateErr.message }, 500);
-  if (!updated || updated.length === 0) {
-    return json({ error: "This Result changed while you were editing it. Reload and try again." }, 409);
-  }
 
-  await recordBoxConsent(admin, customer.id, body.marketingEmail, "customisation");
-
-  await recordAdminAction({
-    actor: ctx,
-    action: "result.customer_link",
-    entityType: "result",
-    entityId: row.id,
-    before: { customer_id: row.customer_id, customer_email: row.customer_email },
-    after: { ...patch, created, marketing_box: body.marketingEmail },
-  });
-
-  return json({ ok: true, customerId: customer.id, created });
+  return json({ ok: true, ...(await settle(written)) });
 }

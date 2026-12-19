@@ -20,7 +20,7 @@ import {
 import type { MeasurementData, YesNoEmpty } from "./result-detail-client";
 import { hasMeasurements } from "@/lib/results/draft-progress";
 
-type LengthKey = "shoulderLength" | "neckToBack" | "headToBack" | "neckLength";
+export type LengthKey = "shoulderLength" | "neckToBack" | "headToBack" | "neckLength";
 
 type TypedInUnit = { text: string; cm: string; unit: MeasurementUnit; originalCm: string };
 
@@ -28,7 +28,7 @@ function liveTyped(entry: TypedInUnit | undefined, unit: MeasurementUnit, cm: st
   return entry && entry.unit === unit && entry.cm === cm ? entry : undefined;
 }
 
-const LENGTH_LABELS: Record<LengthKey, string> = {
+export const LENGTH_LABELS: Record<LengthKey, string> = {
   shoulderLength: "Shoulder length",
   neckToBack: "Neck to back",
   headToBack: "Head to back",

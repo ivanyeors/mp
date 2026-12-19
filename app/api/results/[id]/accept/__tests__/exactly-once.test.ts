@@ -45,7 +45,10 @@ vi.mock("@/lib/authorization-hold", async (orig) => ({
   captureHold: h.captureHold,
   createTopUpCheckout: vi.fn(),
 }));
-vi.mock("@/lib/results/access", () => ({ authorizeResultAccess: async () => true }));
+vi.mock("@/lib/results/access", () => ({
+  authorizeResultAccess: async () => true,
+  resultEmailForCaller: async (row: { customer_email: string | null }) => row.customer_email,
+}));
 vi.mock("@/lib/results/assigned-build", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/results/assigned-build")>()),
   loadAssignedBuild: h.loadAssignedBuild,

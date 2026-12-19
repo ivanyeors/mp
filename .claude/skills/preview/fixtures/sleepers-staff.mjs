@@ -14,11 +14,30 @@
 //  - A fitting Sophie recorded by hand two days ago (Add fitting), which
 //    starts as the account holder's, and the Mbolster Sophie linked: Medium.
 //
+//  - The paired Result's front and side Sizing photos, so the Order page
+//    (/settings/orders/00000000-0000-4000-8000-0000000c0b01) shows each unit's
+//    name beside the photos and measurements (PRD-customer-account-view
+//    slice 04).
+//  - The three paid Results are on Grace's account, so the Customer page lists
+//    each under its person with its queue status (slice 03): the pair under
+//    Ethan (its first pillow is his), the Mbolster under Mum, and MP-20510's
+//    under "Not yet named". Grace's own Draft, started yesterday and not
+//    finished, is Dropped under her name, and a Result she was sent a payment
+//    link for is Waiting on customer.
+//
+// Farah Aziz has no Sleepers. She started a Draft for her grandmother and
+// stopped, so it is Dropped under "Not yet named", and Change who it's for
+// names Grandma on her account:
+// /settings/customers/00000000-0000-4000-8000-0000000c0a21?tab=pillow
+//
 // Every name, order and measurement is made up.
+
+import { SAMPLE_BACK_PHOTO, SAMPLE_SIDE_PHOTO } from "./results.mjs";
 
 const GRACE = "00000000-0000-4000-8000-0000000c0a01";
 const ETHAN = "00000000-0000-4000-8000-0000000c0a11";
 const MUM = "00000000-0000-4000-8000-0000000c0a12";
+const FARAH = "00000000-0000-4000-8000-0000000c0a21";
 const SOPHIE = "00000000-0000-4000-8000-0000000000a5";
 const BATCH = "00000000-0000-4000-8000-0000000000b9";
 const TYPE_12 = 512;
@@ -33,6 +52,8 @@ const UNNAMED_LINE = "00000000-0000-4000-8000-0000000c0c03";
 const RESULT_PAIR = "00000000-0000-4000-8000-0000000c0d01";
 const RESULT_BOLSTER = "00000000-0000-4000-8000-0000000c0d02";
 const RESULT_UNNAMED = "00000000-0000-4000-8000-0000000c0d03";
+const RESULT_DRAFT = "00000000-0000-4000-8000-0000000c0d04";
+const RESULT_WAITING = "00000000-0000-4000-8000-0000000c0d05";
 
 const piece = (section, sub_section, item_id, insert_order) => ({
   section,
@@ -82,6 +103,14 @@ export default function sleepersStaff({ now }) {
     order_number: number,
     customer_id: GRACE,
     email: "grace.teo@example.test",
+    phone: "9123 0101",
+    shipping_address: {
+      recipient: "Grace Teo",
+      line1: "12 Sample Walk #03-07",
+      city: "Singapore",
+      postal_code: "459999",
+      country: "SG",
+    },
     status: "delivered",
     currency: "SGD",
     subtotal: total,
@@ -114,6 +143,18 @@ export default function sleepersStaff({ now }) {
     total_cost: 52 * quantity,
     customization_snapshot: snap,
     created_at: ago(days),
+  });
+  const paid = (id, orderId, productType, days) => ({
+    id,
+    is_final: true,
+    status: "captured",
+    source: "online_purchase",
+    product_type: productType,
+    customer_id: GRACE,
+    customer_email: "grace.teo@example.test",
+    order_id: orderId,
+    created_at: ago(days + 1),
+    updated_at: ago(days),
   });
   const fitting = (id, n, days, sleeperId, nameOnForm, size, type, side) => ({
     id,
@@ -170,6 +211,20 @@ export default function sleepersStaff({ now }) {
           created_at: ago(200),
           updated_at: ago(5),
         },
+        {
+          id: FARAH,
+          email: "farah.aziz@example.test",
+          first_name: "Farah",
+          last_name: "Aziz",
+          phone: "9123 0202",
+          locale: "en-US",
+          tags: [],
+          marketing_email: "not_subscribed",
+          total_orders: 0,
+          total_spent: 0,
+          created_at: ago(40),
+          updated_at: ago(3),
+        },
       ],
       customer_sleepers: [
         { id: ETHAN, customer_id: GRACE, name: "Ethan", created_by: "customer", created_at: ago(29) },
@@ -185,7 +240,7 @@ export default function sleepersStaff({ now }) {
       // lists each as a fitting from a paid Result.
       mp_config_responses: [
         {
-          id: RESULT_PAIR,
+          ...paid(RESULT_PAIR, ORDER_1, "pillow", 30),
           data: {
             pillowFor: "self",
             name: "Ethan Teo",
@@ -205,19 +260,87 @@ export default function sleepersStaff({ now }) {
           },
           assigned_size: "M",
           suggested_size: "M",
+          assigned_tier: "premium",
           measured_by_type: "staff",
           measured_by_staff_id: SOPHIE,
-          created_at: ago(31),
         },
-        { id: RESULT_BOLSTER, data: {}, created_at: ago(31) },
+        { ...paid(RESULT_BOLSTER, ORDER_1, "bolster", 30), data: {}, assigned_length: "medium" },
         {
-          id: RESULT_UNNAMED,
+          ...paid(RESULT_UNNAMED, ORDER_2, "pillow", 5),
           data: { pillowFor: "other", shoulderLength: "38.1", neckToBack: "4.45", headToBack: "0", neckLength: "6.99", sleepPositionType: ["back"] },
           assigned_size: "S",
           suggested_size: "S",
+          assigned_tier: "premium",
           measured_by_type: "by_user",
           measured_by_staff_id: null,
-          created_at: ago(6),
+        },
+        {
+          id: RESULT_DRAFT,
+          data: { pillowFor: "self", name: "Grace Teo", shoulderLength: "40.64" },
+          is_final: false,
+          status: null,
+          source: null,
+          product_type: "pillow",
+          customer_id: GRACE,
+          customer_email: "grace.teo@example.test",
+          created_at: ago(1.2),
+          updated_at: ago(1.1),
+        },
+        {
+          id: "00000000-0000-4000-8000-0000000c0d21",
+          data: { pillowFor: "other", name: "Grandma", shoulderLength: "36.83" },
+          is_final: false,
+          status: null,
+          source: null,
+          product_type: "pillow",
+          customer_id: FARAH,
+          customer_email: "farah.aziz@example.test",
+          created_at: ago(3),
+          updated_at: ago(3),
+        },
+        {
+          id: RESULT_WAITING,
+          data: { pillowFor: "self", name: "Grace Teo", shoulderLength: "40.64", neckToBack: "5.08", headToBack: "1.27", neckLength: "7.37" },
+          is_final: true,
+          status: "assigned",
+          source: "manual",
+          product_type: "pillow",
+          suggested_size: "M",
+          suggested_tier: "premium",
+          assigned_size: "M",
+          assigned_tier: "premium",
+          measured_by_type: "staff",
+          measured_by_staff_id: SOPHIE,
+          customer_id: GRACE,
+          customer_email: "grace.teo@example.test",
+          created_at: ago(2),
+          updated_at: ago(2),
+        },
+      ],
+      mp_config_response_photos: [
+        {
+          id: "00000000-0000-4000-8000-0000000c0d11",
+          response_id: RESULT_PAIR,
+          view: "front",
+          data_url: SAMPLE_BACK_PHOTO,
+          screening_status: "passed",
+          screened_view: "back",
+          taken_at: ago(31),
+          uploaded_at: ago(31),
+          created_at: ago(31),
+          updated_at: ago(31),
+        },
+        {
+          id: "00000000-0000-4000-8000-0000000c0d12",
+          response_id: RESULT_PAIR,
+          view: "side",
+          data_url: SAMPLE_SIDE_PHOTO,
+          screening_status: "passed",
+          screened_view: "side",
+          taken_at: ago(31),
+          uploaded_at: ago(31),
+          created_at: ago(31),
+          updated_at: ago(31),
         },
       ],
       order_item_sleepers: [

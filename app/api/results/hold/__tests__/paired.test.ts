@@ -280,3 +280,43 @@ describe("POST /api/results/hold — Paired build", () => {
     expect(h.createHoldCheckout).not.toHaveBeenCalled();
   });
 });
+
+describe("POST /api/results/hold — Staff's answer on an Assist link pair", () => {
+  const MUM = "22222222-2222-4222-8222-222222222222";
+  const staffAnswer = { pillowFor: "other", sleeperId: MUM, pillowForBy: "staff" };
+  const assistedPair = (bolsterData: Record<string, unknown>) => {
+    const shared = { status: "held", source: "staff_assisted", paired_build_id: ID, authorized_amount: 200 };
+    h.rows.set(ID, { ...heldRow, ...shared });
+    h.rows.set(COMPANION, { ...heldRow, ...shared, id: COMPANION, product_type: "bolster", data: bolsterData });
+  };
+
+  it("never stores a Staff mark sent on the Mbolster", async () => {
+    assistedPair({ height_cm: 170 });
+    const res = await post({
+      pairedBolster: { ...pairedBolster, measurements: { height_cm: 170, pillowFor: "other", pillowForBy: "staff" } },
+    });
+    expect(res.status).toBe(200);
+    expect(h.rows.get(COMPANION)?.data).toEqual({ height_cm: 170, pillowFor: "other" });
+  });
+
+  it("keeps Staff's answer on the Mbolster through a hold to the same email, whatever the hold sends", async () => {
+    assistedPair({ height_cm: 170, ...staffAnswer });
+    const res = await post({
+      email: "OWNER@x.test",
+      pairedBolster: { ...pairedBolster, measurements: { height_cm: 170, pillowFor: "self" } },
+    });
+    expect(res.status).toBe(200);
+    expect(h.rows.get(COMPANION)?.data).toEqual({ height_cm: 170, ...staffAnswer });
+  });
+
+  it("drops Staff's answer on the Mbolster when the hold sends the pair to another email", async () => {
+    assistedPair({ height_cm: 170, ...staffAnswer });
+    const res = await post({
+      email: "else@x.test",
+      pairedBolster: { ...pairedBolster, measurements: { height_cm: 170, ...staffAnswer } },
+    });
+    expect(res.status).toBe(200);
+    expect(h.rows.get(COMPANION)).toMatchObject({ customer_email: "else@x.test" });
+    expect(h.rows.get(COMPANION)?.data).toEqual({ height_cm: 170 });
+  });
+});

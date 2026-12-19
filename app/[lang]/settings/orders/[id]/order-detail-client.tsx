@@ -97,6 +97,8 @@ import { RefundDialog, type RefundIssued } from "./refund-dialog";
 import { PaymentLinkCard, type PaymentLinkCardData } from "./payment-link-card";
 import { RecordRefundDialog } from "./record-refund-dialog";
 import { paidOutsideStripe, paymentMethodLabel } from "@/lib/ecommerce/outside-stripe";
+import type { OrderPeople } from "@/lib/ecommerce/admin/order-people";
+import { LineResultDetails, OtherOrders, UnitsFor } from "./order-people";
 
 const OFF_JOURNEY_STATUSES: OrderStatus[] = ["cancelled", "partially_refunded", "refunded"];
 
@@ -174,6 +176,7 @@ export type OrderDetailInitialData = {
         margin: OrderMargin | null;
     } | null;
     pointsEarn?: OrderEarn | null;
+    people?: OrderPeople | null;
     timeline: { ok: true; rows: OrderTimelineEvent[]; events: OrderTimelineEvent[] } | null;
     mpConfigLinks: {
         ok: true;
@@ -741,6 +744,8 @@ export default function OrderDetailPage({
             onPaid={() => void refreshAfterPayment()}
         />
     ) : null;
+    const people = initialData?.people ?? null;
+    const unitsOf = (itemId: string) => people?.units?.filter((u) => u.orderItemId === itemId) ?? [];
 
     return (
         <div className="space-y-4 md:space-y-6">
@@ -823,6 +828,7 @@ export default function OrderDetailPage({
                                                         {item.variant_title}
                                                     </p>
                                                 )}
+                                                <UnitsFor units={unitsOf(item.id)} />
                                             </TableCell>
                                             <TableCell className="px-4 hidden sm:table-cell text-xs text-muted-foreground">
                                                 {item.sku || "—"}
@@ -850,6 +856,11 @@ export default function OrderDetailPage({
                                     ))}
                                 </TableBody>
                             </Table>
+                            {people && people.units === null ? (
+                                <p role="alert" className="border-t px-4 py-3 text-xs text-destructive">
+                                    Who each pillow or bolster is for couldn&apos;t be loaded. Reload the page to try again.
+                                </p>
+                            ) : null}
                             <div className="border-t px-4 py-3 space-y-1.5 text-sm">
                                 <div className="flex justify-between text-muted-foreground">
                                     <span>Subtotal</span>
@@ -1011,13 +1022,17 @@ export default function OrderDetailPage({
                                             const nameByItem = new Map(
                                                 resultSnap.build_lines.map((l) => [l.item_id, l.name]),
                                             );
+                                            const lineResult = people?.results?.find((r) => r.id === resultSnap.result_id);
 
                                             return (
                                                 <div key={item.id} className="rounded-lg border p-4 space-y-3 max-md:rounded-none max-md:border-0 max-md:p-0">
-                                                    <div className="flex items-center justify-between gap-2">
-                                                        <div className="font-medium text-sm">
-                                                            {item.product_title}
-                                                            {item.variant_title ? ` (${item.variant_title})` : ""}
+                                                    <div className="flex items-start justify-between gap-2">
+                                                        <div className="min-w-0">
+                                                            <div className="font-medium text-sm">
+                                                                {item.product_title}
+                                                                {item.variant_title ? ` (${item.variant_title})` : ""}
+                                                            </div>
+                                                            <UnitsFor units={unitsOf(item.id)} />
                                                         </div>
                                                         <Badge variant="secondary" className="text-xs shrink-0">
                                                             Result build
@@ -1073,6 +1088,12 @@ export default function OrderDetailPage({
                                                             </div>
                                                         </div>
                                                     ))}
+                                                    {lineResult ? <LineResultDetails result={lineResult} /> : null}
+                                                    {people && people.results === null ? (
+                                                        <p role="alert" className="text-xs text-destructive">
+                                                            The measurements and photos couldn&apos;t be loaded. Reload the page to try again.
+                                                        </p>
+                                                    ) : null}
                                                     <div className="flex flex-wrap items-center gap-3 pt-1 border-t text-xs">
                                                         <Link
                                                             href={to(`/settings/results/${resultSnap.result_id}`)}
@@ -1343,6 +1364,9 @@ export default function OrderDetailPage({
                                     View customer profile →
                                 </Link>
                             )}
+                            {order.customer_id && people ? (
+                                <OtherOrders orders={people.otherOrders} href={(id) => to(`/settings/orders/${id}`)} />
+                            ) : null}
                         </CardContent>
                     </Card>
 

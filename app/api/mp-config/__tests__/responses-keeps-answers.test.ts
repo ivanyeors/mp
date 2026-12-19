@@ -34,6 +34,7 @@ vi.mock("@/lib/supabase/server", () => ({
 const { POST } = await import("@/app/api/mp-config/responses/route");
 
 const ID = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+const STAFF_ANSWER = { pillowFor: "other", sleeperId: "22222222-2222-4222-8222-222222222222", pillowForBy: "staff" };
 
 const post = (data: Record<string, unknown>) =>
   POST(
@@ -104,6 +105,27 @@ describe("POST /api/mp-config/responses keeps the sleep answers", () => {
     h.maybeSingle.mockResolvedValue({ data: { status: "held", data: { name: "Robin", pillowFor: "other" } }, error: null });
     expect((await post({ name: "Robin Lee" })).status).toBe(200);
     expect(writtenData()).toMatchObject({ name: "Robin Lee", pillowFor: "other" });
+  });
+
+  it("never stores a Staff mark the configurator sends", async () => {
+    h.maybeSingle.mockResolvedValue({ data: null, error: null });
+    expect((await post({ name: "Robin", pillowFor: "other", pillowForBy: "staff" })).status).toBe(200);
+    expect(writtenData()).toMatchObject({ name: "Robin", pillowFor: "other" });
+    expect(writtenData()).not.toHaveProperty("pillowForBy");
+  });
+
+  it("a save that changes who the pillow is for drops Staff's mark", async () => {
+    h.maybeSingle.mockResolvedValue({ data: { status: null, data: { name: "Mum", ...STAFF_ANSWER } }, error: null });
+    expect((await post({ name: "Mum", pillowFor: "self" })).status).toBe(200);
+    expect(writtenData()).toMatchObject({ name: "Mum", pillowFor: "self" });
+    expect(writtenData()).not.toHaveProperty("pillowForBy");
+    expect(writtenData()).not.toHaveProperty("sleeperId");
+  });
+
+  it("a save that sends the same answer, or only other answers, keeps Staff's mark", async () => {
+    h.maybeSingle.mockResolvedValue({ data: { status: null, data: { name: "Mum", ...STAFF_ANSWER } }, error: null });
+    expect((await post({ name: "Mum Tan", shoulderLength: "41", pillowFor: "other", sleeperId: STAFF_ANSWER.sleeperId })).status).toBe(200);
+    expect(writtenData()).toMatchObject({ name: "Mum Tan", shoulderLength: "41", ...STAFF_ANSWER });
   });
 
   it("refuses an answer that is neither", async () => {
@@ -243,5 +265,184 @@ describe("POST /api/mp-config/responses from the configurator's autosave", () =>
     h.maybeSingle.mockResolvedValue({ data: { status: "held", payment_intent_id: "pi_1", data: { ...STORED_DEFAULTED } }, error: null });
     expect((await send({ data: { ...STORED_DEFAULTED, shoulderLength: "42" } })).status).toBe(200);
     expect(h.upsert).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("POST /api/mp-config/responses when a save moves the Result to another email", () => {
+  const send = (body: Record<string, unknown>) =>
+    POST(
+      new Request("https://x.test/api/mp-config/responses", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: ID, ...body }),
+      }),
+    );
+  const written = () => h.upsert.mock.calls[0]![0] as { customer_email?: string; data: Record<string, unknown> };
+  const echoed = { pillowFor: STAFF_ANSWER.pillowFor, sleeperId: STAFF_ANSWER.sleeperId };
+  const contact = { persistContact: true, phone: "+65 9123 4567", discoverySource: "instagram" };
+  const linkedTo = (email: string, data: Record<string, unknown> = { name: "Mum", ...STAFF_ANSWER }) =>
+    h.maybeSingle.mockResolvedValue({ data: { status: null, customer_email: email, data }, error: null });
+  const expectNoAnswer = () => {
+    for (const key of ["pillowFor", "sleeperId", "pillowForBy"]) expect(written().data).not.toHaveProperty(key);
+  };
+
+  it("a first-email save to another email drops Staff's answer", async () => {
+    linkedTo("a@x.test");
+    const res = await send({ data: { name: "Mum", ...echoed }, draftEmail: "guest@x.test", configurator: "basic" });
+    expect(res.status).toBe(200);
+    expect(written()).toMatchObject({ customer_email: "guest@x.test", data: { name: "Mum", configurator: "basic" } });
+    expectNoAnswer();
+  });
+
+  it("a Save without purchasing to another email drops Staff's answer", async () => {
+    linkedTo("a@x.test");
+    const res = await send({ data: { name: "Mum", ...echoed }, ...contact, email: "guest@x.test" });
+    expect(res.status).toBe(200);
+    expect(written()).toMatchObject({ customer_email: "guest@x.test", data: { name: "Mum" } });
+    expectNoAnswer();
+  });
+
+  it.each([
+    ["Save without purchasing, in another case", "a@x.test", { ...contact, email: "A@X.Test" }],
+    ["first email, with spaces and another case", "A@x.test ", { draftEmail: "  a@X.TEST " }],
+  ])("a %s to the same email keeps Staff's answer", async (_what, stored, body) => {
+    linkedTo(stored);
+    expect((await send({ data: { name: "Mum", ...echoed }, ...body })).status).toBe(200);
+    expect(written().data).toMatchObject({ name: "Mum", ...STAFF_ANSWER });
+  });
+
+  it("a save to another email leaves the customer's own answer alone", async () => {
+    linkedTo("a@x.test", { name: "Mum", ...echoed });
+    expect((await send({ data: { name: "Mum", ...echoed }, ...contact, email: "guest@x.test" })).status).toBe(200);
+    expect(written()).toMatchObject({ customer_email: "guest@x.test", data: { name: "Mum", ...echoed } });
+  });
+});
+
+const { loadResumeDraft } = await import("@/lib/results/resume-draft");
+
+describe("a Staff-linked Draft, resumed from its Continue link and saved by the guest", () => {
+  const TOKEN = "7d7d7d7d-0000-4000-8000-000000000050";
+  const linkedDraft = {
+    id: ID,
+    status: null,
+    source: "online_customization",
+    product_type: "pillow",
+    access_token: TOKEN,
+    customer_email: "a@x.test",
+    data: { name: "Mum", shoulderLength: "40", ...STAFF_ANSWER },
+  };
+  const clientDefaults = {
+    name: "",
+    gender: "",
+    ageGroup: "",
+    bloodPressureLevel: "",
+    earDiscomfortSideSleep: "",
+    bedFirmness: "",
+    acidReflux: "",
+    shoulderLength: "",
+    neckToBack: "",
+    headToBack: "",
+    neckLength: "",
+    sleepPainAreas: [],
+    sleepPositionType: [],
+    usesBolster: "",
+  };
+  const contact = { persistContact: true, phone: "+65 9123 4567", discoverySource: "instagram" };
+  const stored = (row: Record<string, unknown>) => h.maybeSingle.mockResolvedValue({ data: row, error: null });
+  const save = (body: Record<string, unknown>) =>
+    POST(
+      new Request("https://x.test/api/mp-config/responses", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: ID, token: TOKEN, ...body }),
+      }),
+    );
+  const written = (call = 0) =>
+    h.upsert.mock.calls[call]![0] as { customer_email?: string; data: Record<string, unknown> };
+  const resumedPayload = async () => {
+    stored(structuredClone(linkedDraft));
+    const draft = await loadResumeDraft(ID, TOKEN);
+    return { ...clientDefaults, ...draft!.answers };
+  };
+
+  it.each([
+    ["an autosave", { autosave: true }],
+    ["a Save without purchasing to the same email", { ...contact, email: "A@x.test" }],
+  ])("%s keeps Staff's answer", async (_what, body) => {
+    const data = await resumedPayload();
+    stored(structuredClone(linkedDraft));
+    expect((await save({ data, ...body })).status).toBe(200);
+    expect(written().data).toMatchObject({ name: "Mum", shoulderLength: "40", ...STAFF_ANSWER });
+  });
+
+  it("a Save without purchasing to another email drops Staff's answer, and later saves still go through", async () => {
+    const data = await resumedPayload();
+    stored(structuredClone(linkedDraft));
+    expect((await save({ data, ...contact, email: "guest@x.test" })).status).toBe(200);
+    expect(written().customer_email).toBe("guest@x.test");
+    for (const key of ["pillowFor", "sleeperId", "pillowForBy"]) expect(written().data).not.toHaveProperty(key);
+
+    stored({ ...linkedDraft, customer_email: "guest@x.test", data: written().data });
+    const later = await save({ data: { ...data, shoulderLength: "41" }, autosave: true });
+    expect(later.status).toBe(200);
+    expect(h.upsert).toHaveBeenCalledTimes(2);
+    expect(written(1).data).toMatchObject({ name: "Mum", shoulderLength: "41" });
+    expect(written(1).data).not.toHaveProperty("pillowFor");
+  });
+});
+
+describe("POST /api/mp-config/responses: a save that moves the email lets go of the old account", () => {
+  const CUSTOMER_A = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
+  const send = (body: Record<string, unknown>) =>
+    POST(
+      new Request("https://x.test/api/mp-config/responses", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: ID, ...body }),
+      }),
+    );
+  const written = () => h.upsert.mock.calls[0]![0] as { customer_id?: string | null; customer_email?: string };
+  const contact = { persistContact: true, phone: "+65 9123 4567", discoverySource: "instagram" };
+  const linkedToA = (data: Record<string, unknown> = { name: "Mum", ...STAFF_ANSWER }) =>
+    h.maybeSingle.mockResolvedValue({
+      data: { status: null, customer_id: CUSTOMER_A, customer_email: "a@x.test", data },
+      error: null,
+    });
+
+  it.each([
+    ["Save without purchasing", { ...contact, email: "g@x.test" }],
+    ["first email", { draftEmail: "g@x.test", configurator: "full" }],
+  ])("a %s to another email releases Staff's link to the account", async (_what, body) => {
+    linkedToA();
+    expect((await send({ data: { name: "Mum" }, ...body })).status).toBe(200);
+    expect(written()).toMatchObject({ customer_email: "g@x.test", customer_id: null });
+  });
+
+  it("releases the account on a Draft without Staff's answer too", async () => {
+    linkedToA({ name: "Mum" });
+    expect((await send({ data: { name: "Mum" }, ...contact, email: "g@x.test" })).status).toBe(200);
+    expect(written()).toMatchObject({ customer_email: "g@x.test", customer_id: null });
+  });
+
+  it.each(["held", "captured"])("keeps the account of a %s Result whatever email a Staff save sends", async (status) => {
+    h.maybeSingle.mockResolvedValue({
+      data: { status, customer_id: CUSTOMER_A, customer_email: "a@x.test", data: { name: "Mum" } },
+      error: null,
+    });
+    expect((await send({ data: { name: "Mum" }, ...contact, email: "g@x.test" })).status).toBe(200);
+    expect(written()).not.toHaveProperty("customer_id");
+  });
+
+  it("keeps the account on a save to the same email in another case", async () => {
+    linkedToA();
+    expect((await send({ data: { name: "Mum" }, ...contact, email: "A@X.test" })).status).toBe(200);
+    expect(written()).not.toHaveProperty("customer_id");
+  });
+
+  it("keeps the account on an autosave that does not touch the email", async () => {
+    linkedToA();
+    expect((await send({ data: { name: "Mum", shoulderLength: "41" }, autosave: true })).status).toBe(200);
+    expect(written()).not.toHaveProperty("customer_id");
+    expect(written()).not.toHaveProperty("customer_email");
   });
 });

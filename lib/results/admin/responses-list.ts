@@ -16,12 +16,16 @@ import {
   type LinkReminderRow,
   type ResultReminderRow,
 } from "@/lib/payment-reminders/targets";
+import { staffLinkedIds } from "@/lib/results/customer-unlink";
 import { isCompanion } from "@/lib/results/paired-build";
 import { rowDropReason, type DropRowFacts } from "@/lib/results/drop-reason";
 import { droppedMarketing, type DroppedMarketing } from "@/lib/results/dropped-marketing";
 import { DRAFT_REMINDERS } from "@/lib/draft-reminders";
 import { normaliseResultEmail } from "@/lib/results/owner";
 import type { MarketingEmailState } from "@/lib/marketing-consent/state";
+
+export const QUEUE_COLUMNS =
+  "id,data,is_final,measured_by_type,measured_by_staff_id,source,location_id,order_id,created_at,updated_at,status,product_type,paired_build_id,suggested_size,suggested_tier,suggested_length,assigned_size,assigned_tier,assigned_length,customer_email,payment_intent_id,authorized_amount,topup_paid_at,payment_reminder_count,payment_reminder_last_at,last_day_reminder_at,assigned_at,card_authorized_at,archived_at,final_amount,currency,customer_id";
 
 const ListQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(1000).default(50),
@@ -51,9 +55,19 @@ export interface MpConfigResponseListRow extends Record<string, unknown> {
   reminders: PaymentReminderView | null;
   dropped_marketing: DroppedMarketing | null;
   has_payment_link: boolean;
+  staff_linked: boolean;
   created_at: string;
   updated_at: string;
 }
+
+export type QueueSourceRow = Record<string, unknown> & {
+  id: string;
+  order_id: string | null;
+  customer_id: string | null;
+  paired_build_id: string | null;
+  created_at: string;
+  updated_at: string;
+};
 
 export interface MpConfigResponsesListPayload {
   ok: true;
@@ -86,17 +100,37 @@ export async function listMpConfigResponses(params: {
   const [listResult, locations, storedReminderSettings] = await Promise.all([
     admin
       .from("mp_config_responses")
-      .select("id,data,is_final,measured_by_type,measured_by_staff_id,source,location_id,order_id,created_at,updated_at,status,product_type,paired_build_id,suggested_size,suggested_tier,suggested_length,assigned_size,assigned_tier,assigned_length,customer_email,payment_intent_id,authorized_amount,topup_paid_at,payment_reminder_count,payment_reminder_last_at,last_day_reminder_at,assigned_at,card_authorized_at,archived_at,final_amount,currency,customer_id", { count: "exact" })
+      .select(QUEUE_COLUMNS, { count: "exact" })
       .order("updated_at", { ascending: false })
       .order("id", { ascending: true })
       .range(offset, offset + limit - 1),
     getLocations(),
     getSiteSettings([...PAYMENT_REMINDER_SETTING_KEYS]),
   ]);
-  const reminderSettings = parsePaymentReminderSettings(storedReminderSettings);
   const { data, error, count } = listResult;
+  if (error) return { status: 500, body: { error: error.message } };
+  const queued = await withQueueFacts(admin, data ?? [], parsePaymentReminderSettings(storedReminderSettings));
+  if (!queued.ok) return { status: 500, body: { error: queued.error } };
 
-  const orderIds = (data ?? []).map((r) => r.order_id).filter(Boolean) as string[];
+  return {
+    status: 200,
+    body: {
+      ok: true,
+      rows: queued.rows,
+      locations,
+      count: typeof count === "number" ? count : null,
+      limit,
+      offset,
+    },
+  };
+}
+
+export async function withQueueFacts(
+  admin: ReturnType<typeof supabaseAdmin>,
+  data: readonly QueueSourceRow[],
+  reminderSettings: ReturnType<typeof parsePaymentReminderSettings>,
+): Promise<{ ok: true; rows: MpConfigResponseListRow[] } | { ok: false; error: string }> {
+  const orderIds = data.map((r) => r.order_id).filter(Boolean) as string[];
   let orderMap = new Map<string, LinkedOrderSummary>();
   const orderEmail = new Map<string, string | null>();
   const linkByOrder = new Map<string, LinkReminderRow>();
@@ -113,8 +147,8 @@ export async function listMpConfigResponses(params: {
         .select("order_id, expires_at, last_sent_at, payment_reminder_count, payment_reminder_last_at, last_day_reminder_at")
         .in("order_id", orderIds),
     ]);
-    if (ordersError) return { status: 500, body: { error: ordersError.message } };
-    if (linksError) return { status: 500, body: { error: linksError.message } };
+    if (ordersError) return { ok: false, error: ordersError.message };
+    if (linksError) return { ok: false, error: linksError.message };
     for (const l of links ?? []) linkByOrder.set(l.order_id as string, l as LinkReminderRow);
     for (const o of orders ?? []) orderEmail.set(o.id, o.email ?? null);
     orderMap = new Map(
@@ -151,17 +185,23 @@ export async function listMpConfigResponses(params: {
     if (!linkAwaitsCustomer(link, linkOrder, now)) return null;
     return paymentReminderView("payment_link_reminder", linkReminderState(link, linkOrder, now), reminderSettings);
   };
-  const ownReminders = new Map((data ?? []).map((r) => [r.id as string, remindersOf(r)]));
+  const ownReminders = new Map(data.map((r) => [r.id as string, remindersOf(r)]));
 
   const marketingResult = await readDroppedMarketing(
     admin,
-    (data ?? []) as unknown as MarketingSourceRow[],
+    data as unknown as MarketingSourceRow[],
     (orderId) => orderMap.get(orderId) ?? null,
   );
-  if (!marketingResult.ok) return { status: 500, body: { error: marketingResult.error } };
+  if (!marketingResult.ok) return { ok: false, error: marketingResult.error };
   const marketing = marketingResult.byId;
 
-  const rows = (data ?? []).map((r) => {
+  const withCustomer = data.filter((r) => r.customer_id).map((r) => r.id as string);
+  const staffLinked = await staffLinkedIds(admin, withCustomer).catch((e: unknown) => {
+    console.error("[results] Staff links not read:", e instanceof Error ? e.message : e);
+    return new Set<string>();
+  });
+
+  const rows = data.map((r) => {
     const order = r.order_id ? orderMap.get(r.order_id) ?? null : null;
     const reminders = isCompanion(r) ? ownReminders.get(r.paired_build_id as string) ?? null : ownReminders.get(r.id) ?? null;
     return {
@@ -171,22 +211,10 @@ export async function listMpConfigResponses(params: {
       reminders,
       dropped_marketing: marketing.get(r.id as string) ?? null,
       has_payment_link: Boolean(r.order_id && linkByOrder.has(r.order_id as string)),
+      staff_linked: staffLinked.has(r.id as string),
     };
   }) as MpConfigResponseListRow[];
-
-  if (error) return { status: 500, body: { error: error.message } };
-
-  return {
-    status: 200,
-    body: {
-      ok: true,
-      rows,
-      locations,
-      count: typeof count === "number" ? count : null,
-      limit,
-      offset,
-    },
-  };
+  return { ok: true, rows };
 }
 
 type MarketingSourceRow = Omit<DropRowFacts, "order"> & {
