@@ -2,6 +2,7 @@
 import type { ReactNode } from "react";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
+import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CareHome } from "@/lib/account-home/care";
 import { personWashes } from "@/lib/account-home/pillow-year";
@@ -52,26 +53,28 @@ afterEach(() => {
   errors.mockRestore();
 });
 
-function renderPage() {
+function page() {
   const read = peopleRead();
   const data = peopleData();
-  act(() =>
-    root.render(
-      <ShowingProvider>
-        <ShowingRow people={PEOPLE_FOUR} />
-        {upNextSlot(read, data, "en-US")}
-        <PillowsTile
-          people={PEOPLE_FOUR}
-          readjustmentOn={{}}
-          due={personWashes(read, data)}
-          complimentary={null}
-          links={{ bookings: "/b", book: "/a?type=readjustment", care: "/c", terms: "/t" }}
-        />
-        {pillowYearSlot(read, data, "en-US")}
-        {careCalendarSlot(CARE, data.pillows, "en-US")}
-      </ShowingProvider>,
-    ),
+  return (
+    <ShowingProvider>
+      <ShowingRow people={PEOPLE_FOUR} />
+      {upNextSlot(read, data, "en-US")}
+      <PillowsTile
+        people={PEOPLE_FOUR}
+        readjustmentOn={{}}
+        due={personWashes(read, data)}
+        complimentary={null}
+        links={{ bookings: "/b", book: "/a?type=readjustment", care: "/c", terms: "/t" }}
+      />
+      {pillowYearSlot(read, data, "en-US")}
+      {careCalendarSlot(CARE, data.pillows, "en-US")}
+    </ShowingProvider>
   );
+}
+
+function renderPage() {
+  act(() => root.render(page()));
 }
 
 const shown = (el: Element) => !el.closest(".hidden");
@@ -82,6 +85,22 @@ const chip = (label: string) =>
 const timelineRows = () => visible('[data-tile="pillow-year"] [data-row]').filter((r) => !r.closest("details"));
 
 describe("the Showing row", () => {
+  it("paints Everyone first from the server, with each person's part already there and hidden", () => {
+    const server = document.createElement("div");
+    server.innerHTML = renderToString(page());
+    const pressed = [...server.querySelectorAll('[data-section="showing"] button')].map((b) => b.getAttribute("aria-pressed"));
+    expect(pressed).toEqual(["true", "false", "false", "false", "false"]);
+    const parts = [...server.querySelectorAll("[data-shown-for]")];
+    const forEveryone = parts.filter((el) => el.getAttribute("data-shown-for")!.split(" ").includes("everyone"));
+    const forOthers = parts.filter((el) => !el.getAttribute("data-shown-for")!.split(" ").includes("everyone"));
+    expect(forEveryone.length).toBeGreaterThan(0);
+    expect(forOthers.length).toBeGreaterThan(0);
+    expect(forEveryone.map((el) => el.className)).toEqual(forEveryone.map(() => "contents"));
+    expect(forOthers.map((el) => el.className)).toEqual(forOthers.map(() => "hidden"));
+    const rows = [...server.querySelectorAll('[data-tile="pillow-year"] [data-row]')].filter((r) => !r.closest("details") && !r.closest(".hidden"));
+    expect(rows).toHaveLength(14);
+  });
+
   it("is a group of buttons a keyboard reaches, each saying whether it is pressed", () => {
     renderPage();
     const group = host.querySelector('[data-section="showing"] [role="group"]')!;
