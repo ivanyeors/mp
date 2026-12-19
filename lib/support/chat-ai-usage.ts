@@ -4,6 +4,7 @@ import { aiUsageMonthStart, formatUsageCost } from "@/lib/ai/usage";
 import { HANDOFF_REASONS, type HandoffReason } from "./chat";
 import { readChatHarness } from "./chat-experts";
 import { HANDOFF_REASON_LABEL } from "./chat-notices";
+import type { ChatTopicRow } from "./chat-figures";
 
 export type ChatAiReplyRow = { ai_model: string | null; ai_input_tokens: number | null; ai_output_tokens: number | null };
 
@@ -50,17 +51,28 @@ export function summariseChatAiUsage(
   return { replies: replies.length, fixedReplies, costUsd, unlistedModelCalls, handoffs };
 }
 
-export function chatAiUsageLines(u: ChatAiUsage): string[] {
-  if (u.replies === 0 && u.handoffs.length === 0) return ["No AI replies yet this month."];
-  const cost = formatUsageCost(u.costUsd);
-  const replies = `${u.replies.toLocaleString("en-SG")} AI ${u.replies === 1 ? "reply" : "replies"}${
-    u.fixedReplies ? ` (${u.fixedReplies.toLocaleString("en-SG")} fixed)` : ""
-  }, ${cost.startsWith("under") ? cost : `about ${cost}`}`;
-  const total = u.handoffs.reduce((n, h) => n + h.count, 0);
-  const handoffs = total
-    ? `${total.toLocaleString("en-SG")} handed to the team: ${u.handoffs.map((h) => `${h.count} ${HANDOFF_REASON_LABEL[h.reason]}`).join(", ")}`
-    : "None handed to the team.";
-  return [replies, handoffs, ...(u.unlistedModelCalls ? [`${u.unlistedModelCalls} replies from a model not in the price list are not costed.`] : [])];
+export type ChatAiUsageView = {
+  replies: number;
+  fixedReplies: number;
+  cost: string;
+  uncosted: number;
+  handoffs: { label: string; count: number }[];
+};
+
+export type ChatAiMonth = ChatAiUsageView & { topics: ChatTopicRow[] };
+
+const capitalised = (s: string) => `${s[0].toUpperCase()}${s.slice(1)}`;
+
+export function chatAiUsageView(u: ChatAiUsage): ChatAiUsageView {
+  return {
+    replies: u.replies,
+    fixedReplies: u.fixedReplies,
+    cost: formatUsageCost(u.costUsd),
+    uncosted: u.unlistedModelCalls,
+    handoffs: u.handoffs
+      .map((h) => ({ label: capitalised(HANDOFF_REASON_LABEL[h.reason]), count: h.count }))
+      .sort((a, b) => b.count - a.count),
+  };
 }
 
 const PAGE_ROWS = 1000;

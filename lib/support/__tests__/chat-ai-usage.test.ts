@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { fakeSupabaseAdmin } from "@/lib/supabase/__tests__/fake-admin";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { chatAiUsageLines, readChatAiUsageThisMonth, summariseChatAiUsage } from "@/lib/support/chat-ai-usage";
+import { chatAiUsageView, readChatAiUsageThisMonth, summariseChatAiUsage } from "@/lib/support/chat-ai-usage";
 
 describe("this month's website chat AI figures", () => {
   it("counts replies, costs model replies with tokenCostUsd, and groups Handoffs by reason", () => {
@@ -24,12 +24,21 @@ describe("this month's website chat AI figures", () => {
         { reason: "health_question", count: 1 },
       ],
     });
-    expect(chatAiUsageLines(u)).toEqual([
-      "4 AI replies (1 fixed), about US$0.80",
-      "3 handed to the team: 2 the AI failed, 1 a health question",
-      "1 replies from a model not in the price list are not costed.",
+    expect(chatAiUsageView(u)).toEqual({
+      replies: 4,
+      fixedReplies: 1,
+      cost: "US$0.80",
+      uncosted: 1,
+      handoffs: [
+        { label: "The AI failed", count: 2 },
+        { label: "A health question", count: 1 },
+      ],
+    });
+    expect(chatAiUsageView(summariseChatAiUsage([], ["health_question", "failed", "failed", "customer_asked"])).handoffs).toEqual([
+      { label: "The AI failed", count: 2 },
+      { label: "Asked for a person", count: 1 },
+      { label: "A health question", count: 1 },
     ]);
-    expect(chatAiUsageLines(summariseChatAiUsage([], []))).toEqual(["No AI replies yet this month."]);
   });
 
   it("adds the Router's tokens under the Router's model", () => {

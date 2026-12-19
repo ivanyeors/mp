@@ -27,11 +27,12 @@ const mount = async () => {
   await click(byLabel("Toggle website chat AI")!);
 };
 const emails = () => host.querySelector<HTMLTextAreaElement>("#chat-ai-test-emails")!;
-const share = () => host.querySelector<HTMLInputElement>("#chat-ai-share")!;
+const share = () => host.querySelector<HTMLElement>('[role="slider"]')!;
+const press = (el: HTMLElement, key: string) => el.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
 const saveButton = () => [...host.querySelectorAll("button")].find((b) => b.textContent === "Save website chat AI")!;
 const edit = async () => {
   await act(async () => typeField(emails(), "New@example.com\nsecond@example.com"));
-  await act(async () => typeField(share(), "40"));
+  for (let i = 0; i < 6; i++) await act(async () => press(share(), "ArrowRight"));
 };
 
 beforeEach(() => {
@@ -62,7 +63,7 @@ describe("saving the website chat AI panel", () => {
     expect(toast.error).toHaveBeenCalledWith(error);
     expect(host.querySelector('[role="alert"]')?.textContent).toContain("AI replies are off for now");
     expect(emails().value).toBe("New@example.com\nsecond@example.com");
-    expect(share().value).toBe("40");
+    expect(share().getAttribute("aria-valuenow")).toBe("40");
     expect(host.querySelector<HTMLButtonElement>("#chat-ai-enabled")?.getAttribute("aria-checked")).toBe("true");
 
     answer(200, { ok: true, settings: { ...stored, sharePercent: 40, testEmails: ["new@example.com", "second@example.com"] } });
@@ -72,6 +73,23 @@ describe("saving the website chat AI panel", () => {
     expect(sent(1)).toEqual(sent(0));
     expect(host.querySelector('[role="alert"]')).toBeNull();
     expect(emails().value).toBe("new@example.com\nsecond@example.com");
+  });
+
+  it("moves the share in steps of 5 and shows what it means", async () => {
+    await mount();
+    expect(share().getAttribute("aria-valuenow")).toBe("10");
+    await act(async () => press(share(), "End"));
+    expect(share().getAttribute("aria-valuenow")).toBe("100");
+    expect(host.textContent).toContain("Every new chat");
+    await act(async () => press(share(), "Home"));
+    expect(host.textContent).toContain("Test emails only");
+  });
+
+  it("opens the note on marks from the info button", async () => {
+    await mount();
+    await click(byLabel("About these figures")!);
+    await settle();
+    expect(document.body.textContent).toContain("Chats and marks are deleted after 12 months.");
   });
 
   it("shows no AI-off note when nothing was changed", async () => {
