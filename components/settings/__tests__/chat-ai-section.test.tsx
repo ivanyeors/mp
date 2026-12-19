@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { ChatAiPanel, chatAiFormFrom, chatAiSettingsFromForm } from "../chat-ai-section";
-import { CHAT_AI_DEFAULTS, ChatAiSettingsSchema } from "@/lib/ai/chat-settings";
+import { CHAT_AI_DEFAULTS, ChatAiSettingsSchema, RECENT_TEAM_CHAT_DAYS } from "@/lib/ai/chat-settings";
 
 const render = (opts: { configured?: boolean; enabled?: boolean; usage?: string[] | null } = {}) =>
   renderToStaticMarkup(
@@ -19,17 +19,24 @@ describe("the website chat AI panel", () => {
   it("names each setting in plain words", () => {
     const html = render();
     for (const label of [
-      "AI replies to new website chats",
-      "Share of new chats",
-      "Always on for these emails (for testing)",
-      "AI replies in one chat",
-      "AI reply attempts a day, all chats",
-      "AI reply attempts a day, one email",
+      "AI answers new website chats",
+      "Chats the AI answers (%)",
+      "Test emails",
+      "Max AI replies per chat",
+      "Max AI replies in 24 hours, whole site",
+      "Max AI replies in 24 hours, one person",
       "No AI replies yet this month.",
     ]) {
       expect(html).toContain(label);
     }
-    expect(html).toContain("Off. Every new chat goes to the team");
+    expect(html).toContain("Off. Every chat goes to the team.");
+  });
+
+  it("says, when on, that a recent chat with the team skips the AI, test emails included", () => {
+    expect(render({ enabled: true })).toContain(
+      `Anyone who chatted with the team in the last ${RECENT_TEAM_CHAT_DAYS} days goes straight to the team.`,
+    );
+    expect(render({ enabled: true })).toContain(`except within ${RECENT_TEAM_CHAT_DAYS} days of a chat`);
   });
 
   it("says so when Claude is not configured", () => {
@@ -57,8 +64,8 @@ describe("this month's figures on the panel", () => {
   it("says the marks cover the last 12 months, with the figures read or not", () => {
     for (const usage of [["General: 3 replies, 1 marked wrong by the team"], null]) {
       const html = render({ usage });
-      expect(html).toContain("last 12 months");
-      expect(html).toContain("counted in the month of the reply, not the month of the mark");
+      expect(html).toContain("deleted after 12 months");
+      expect(html).toContain("count in the month of the reply");
       expect(html).toContain("/wrong in Telegram");
     }
   });

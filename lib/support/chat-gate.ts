@@ -1,6 +1,5 @@
-import type { ChatAiSettings } from "@/lib/ai/chat-settings";
+import { RECENT_TEAM_CHAT_DAYS, type ChatAiSettings } from "@/lib/ai/chat-settings";
 import { CHAT_MAX_MESSAGES } from "./chat";
-import { RECENT_TEAM_CHAT_DAYS } from "./chat-ai-rollout";
 import { LOOKUP_PROOF_MAX_AGE_MS } from "./chat-lookups";
 import { CARD_REMOVED, NRIC_REMOVED } from "./mask";
 

@@ -14,6 +14,7 @@ import {
   CHAT_AI_DEFAULTS,
   CHAT_AI_RANGE,
   CHAT_AI_TEST_EMAILS_MAX,
+  RECENT_TEAM_CHAT_DAYS,
   testEmailsFromText,
   type ChatAiSettings,
 } from "@/lib/ai/chat-settings";
@@ -33,7 +34,7 @@ export const chatAiSettingsFromForm = (f: ChatAiForm): ChatAiSettings => {
 type WholeField = keyof typeof CHAT_AI_RANGE;
 
 export const CHAT_MARKS_NOTE =
-  "Marked unhelpful (by the customer) and marked wrong (by the team, /wrong in Telegram) are counted in the month of the reply, not the month of the mark. They cover the last 12 months: a chat and its marks are deleted at 12 months.";
+  "Unhelpful is the customer's mark. Wrong is the team's (/wrong in Telegram). Both count in the month of the reply. Chats and marks are deleted after 12 months.";
 
 export function ChatAiPanel({
   value,
@@ -85,12 +86,12 @@ export function ChatAiPanel({
       <div>
         <div className="flex items-center gap-2">
           <Switch id="chat-ai-enabled" checked={value.enabled} onCheckedChange={(v) => set({ enabled: v })} />
-          <Label htmlFor="chat-ai-enabled">AI replies to new website chats</Label>
+          <Label htmlFor="chat-ai-enabled">AI answers new website chats</Label>
         </div>
         <p className="mt-1.5 text-xs text-muted-foreground">
           {value.enabled
-            ? "On. New chats in the share below, and chats from the testing emails, go to the AI."
-            : "Off. Every new chat goes to the team, as today."}
+            ? `On. The AI answers first and passes the chat to the team when it can't help. Anyone who chatted with the team in the last ${RECENT_TEAM_CHAT_DAYS} days goes straight to the team.`
+            : "Off. Every chat goes to the team."}
         </p>
         {aiOff && (
           <p role="alert" className="mt-1.5 flex items-start gap-2 text-xs text-destructive">
@@ -103,12 +104,12 @@ export function ChatAiPanel({
       <div className="grid min-w-0 gap-4 sm:grid-cols-2">
         {wholeInput(
           "chat-ai-share",
-          "Share of new chats (%)",
+          "Chats the AI answers (%)",
           "sharePercent",
-          "0 to 100. A chat is in or out from its first message. 0 means only the emails below.",
+          "100 = every new chat. 0 = only the test emails.",
         )}
         <div className="grid min-w-0 gap-1.5 sm:col-span-2">
-          <Label htmlFor="chat-ai-test-emails">Always on for these emails (for testing)</Label>
+          <Label htmlFor="chat-ai-test-emails">Test emails</Label>
           <Textarea
             id="chat-ai-test-emails"
             rows={3}
@@ -117,22 +118,23 @@ export function ChatAiPanel({
             onChange={(e) => set({ testEmailsText: e.target.value })}
           />
           <p className="text-xs text-muted-foreground">
-            One per line, up to {CHAT_AI_TEST_EMAILS_MAX}. Chats from these get the AI whatever the share, while the switch is on.
+            One per line, up to {CHAT_AI_TEST_EMAILS_MAX}. These get the AI even at 0%, except within {RECENT_TEAM_CHAT_DAYS} days of a chat
+            with the team.
           </p>
         </div>
-        {wholeInput("chat-ai-replies-per-chat", "AI replies in one chat", "repliesPerChat", "1 to 50. After that the chat goes to the team.")}
+        {wholeInput("chat-ai-replies-per-chat", "Max AI replies per chat", "repliesPerChat", "1 to 50. Then the team takes over.")}
         <div className="hidden sm:block" />
         {wholeInput(
           "chat-ai-attempts-per-day",
-          "AI reply attempts a day, all chats",
+          "Max AI replies in 24 hours, whole site",
           "attemptsPerDay",
-          "1 to 5000. An attempt counts even when it gives no reply.",
+          "1 to 5,000. A spending cap. Tries passed to the team count too.",
         )}
         {wholeInput(
           "chat-ai-attempts-per-email",
-          "AI reply attempts a day, one email",
+          "Max AI replies in 24 hours, one person",
           "attemptsPerEmailPerDay",
-          "1 to 500. An attempt counts even when it gives no reply.",
+          "1 to 500. Stops one person using up the cap. Tries passed to the team count too.",
         )}
       </div>
 
@@ -198,8 +200,8 @@ export function ChatAiSection({ configured, initial }: { configured: boolean; in
           <h2 className="text-sm font-medium">Website chat AI</h2>
         </CollapsibleTrigger>
         <InfoTip label="About website chat AI">
-          Claude can answer new chats on the website from what the site publishes, and hands a chat to the team
-          when it can&apos;t. Choose which new chats get it and how much it may do.
+          Claude answers new website chats from what the site publishes, and passes a chat to the team when it
+          can&apos;t help. Here you choose which chats it answers and set its limits.
         </InfoTip>
         <CollapsibleTrigger aria-label="Toggle website chat AI" className="flex flex-1 justify-end self-stretch">
           <ChevronDown
