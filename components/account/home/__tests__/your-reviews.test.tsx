@@ -152,7 +152,7 @@ describe("Your reviews", () => {
     expect(text(html)).toContain("+100 points once checked");
   });
 
-  it("promises no points on any row when points_review is 0, and still shows what was earned", async () => {
+  it("promises no points on any row when points_review is 0", async () => {
     const html = await render(
       {
         settings: { points_review: "0" },
@@ -178,6 +178,25 @@ describe("Your reviews", () => {
     const html = await render({ settings: { points_enabled: "false" } });
     expect(points(html)).toEqual([]);
     expect(googleCards(html)).toEqual(["offer", "offer"]);
+  });
+
+  it("shows no +N earned and no offers on any row when Points is off, even for points already paid", async () => {
+    const html = await render(
+      {
+        settings: { points_enabled: "false" },
+        lines: [
+          { customer_id: ME, product_type: "pillow", tier: "premium", order_id: "o-2" },
+          { customer_id: ME, product_type: "pillow", tier: "basic", order_id: "o-1" },
+        ],
+        reviews: [review(PREMIUM, "approved", 5, "2026-11-30T03:00:00.000Z"), review(BASIC, "pending", 4)],
+        ledger: [{ customer_id: ME, kind: "review_checked", activity_key: PREMIUM, points: 100 }],
+      },
+      [person(null, "premium", "2026-11-20"), MUM],
+    );
+    expect(rows(html)).toEqual(["mpillow-premium:approved", "mpillow-basic:pending"]);
+    expect(earned(html)).toEqual([]);
+    expect(promised(html)).toEqual([]);
+    expect(points(html)).toEqual([]);
   });
 
   it("gives a Customer already paid for Google no card", async () => {
@@ -321,17 +340,17 @@ describe("Your reviews", () => {
     expect(text(html)).toContain("For your Basic Mpillow review · sent Tue 1 Dec");
   });
 
-  describe("+N earned is what the ledger paid, not today's setting", () => {
+  describe("+N earned is what the ledger paid, not today's amount", () => {
     const paid = { reviews: [review(BASIC, "approved", 5)], ledger: [{ customer_id: ME, kind: "review_checked", activity_key: BASIC, points: 100 }] };
 
-    it.each([
-      ["150", "true"],
-      ["0", "true"],
-      ["100", "false"],
-    ])("shows +100 earned with points_review now %s and Points enabled %s", async (now, enabled) => {
-      const html = await render({ ...paid, settings: { points_review: now, points_enabled: enabled } });
+    it.each(["150", "0"])("shows +100 earned with Points on and points_review now %s", async (now) => {
+      const html = await render({ ...paid, settings: { points_review: now } });
       expect(earned(html)).toEqual(["+100 earned"]);
       expect(promised(html)).toEqual([]);
+    });
+
+    it("hides +100 earned while Points is off", async () => {
+      expect(earned(await render({ ...paid, settings: { points_enabled: "false" } }))).toEqual([]);
     });
 
     it("shows nothing earned for an approved review not paid", async () => {

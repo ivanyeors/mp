@@ -37,12 +37,14 @@ function ReviewRow({
   review,
   people,
   amount,
+  pointsOn,
   href,
   card,
 }: {
   review: AccountProductReview;
   people: readonly HomePerson[];
   amount: number;
+  pointsOn: boolean;
   href: string;
   card: ReactNode;
 }) {
@@ -87,7 +89,7 @@ function ReviewRow({
       <div className="col-start-2 flex flex-wrap items-center gap-2.5 empty:hidden lg:col-start-3 lg:justify-end">
         {payable && write ? <PointsBadge points={amount} /> : null}
         {payable && review.state === "pending" && review.verified ? <PointsBadge points={amount} suffix="once checked" /> : null}
-        {review.pointsEarned > 0 ? (
+        {pointsOn && review.pointsEarned > 0 ? (
           <span className="inline-flex items-center gap-1 text-xs font-medium tabular-nums text-muted-foreground">
             <Check className="size-3.5" aria-hidden="true" />
             {`+${count(review.pointsEarned)} earned`}
@@ -154,6 +156,7 @@ export function YourReviews({ reviews, people, locale }: { reviews: HomeReviews;
               review={review}
               people={people}
               amount={amount}
+              pointsOn={reviews.pointsOn}
               href={withLocale(review.path, locale)}
               card={step && step.review.slug === review.slug ? stepCard(step, reviews.amounts.google, "google-step-phone") : null}
             />

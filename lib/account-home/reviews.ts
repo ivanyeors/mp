@@ -3,11 +3,13 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { isUsableReviewUrl } from "@/lib/aftercare/review-request";
 import { loadReviewRequestSettings } from "@/lib/aftercare/review-request-server";
 import { readActivityAmounts } from "@/lib/points/activity";
+import { readPointsSettings } from "@/lib/points/server";
 import { googleStepReview, loadAccountReviews, type AccountProductReview, type AccountReviews } from "@/lib/reviews/account-reviews";
 import { REVIEWED_PRODUCTS, type ReviewedProductSlug } from "@/lib/reviews/product-page-reviews";
 import { pillowProduct, type HomePerson } from "./tiles";
 
 export type HomeReviews = AccountReviews & {
+  pointsOn: boolean;
   amounts: { review: number; google: number };
   googleUrl: string | null;
   googleText: string | null;
@@ -33,15 +35,17 @@ async function readReviewText(admin: SupabaseClient, customerId: string, reviewI
 }
 
 export async function loadHomeReviews(admin: SupabaseClient, customerId: string): Promise<HomeReviews | null> {
-  const [reviews, amounts, settings] = await Promise.all([
+  const [reviews, amounts, points, settings] = await Promise.all([
     loadAccountReviews(admin, customerId),
     readActivityAmounts(admin, customerId),
+    readPointsSettings(admin),
     loadReviewRequestSettings(admin),
   ]);
   if (!reviews.products.length) return null;
   const step = reviews.google.paid ? null : googleStepReview(reviews.products);
   return {
     ...reviews,
+    pointsOn: points.enabled,
     amounts: { review: amounts.review, google: amounts.googleReview },
     googleUrl: isUsableReviewUrl(settings.googleReviewUrl) ? settings.googleReviewUrl : null,
     googleText: step?.reviewId ? await readReviewText(admin, customerId, step.reviewId) : null,

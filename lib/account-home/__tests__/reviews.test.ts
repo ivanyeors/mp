@@ -55,6 +55,7 @@ describe("the Google step", () => {
   const reviews = (over: Partial<HomeReviews> = {}): HomeReviews => ({
     products: [product("mpillow-premium", "approved", "2026-12-01T03:00:00Z"), product("mpillow-basic", "pending", "2026-12-16T03:00:00Z")],
     google: { claimed: false, claimedAt: null, paid: false },
+    pointsOn: true,
     amounts: { review: 100, google: 50 },
     googleUrl: "https://g.page/r/x/review",
     googleText: "Words",
