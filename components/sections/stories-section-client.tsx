@@ -25,12 +25,14 @@ export function StoriesSectionClient({
   subtitle,
   testimonials,
   writeReviewUrl,
+  lead,
   batchSize = 6,
 }: {
   title: string;
   subtitle?: string;
   testimonials: Testimonial[];
   writeReviewUrl: string;
+  lead?: React.ReactNode;
   batchSize?: number;
 }) {
   const ordered = useMemo(() => sortByRatingThenRelevance(testimonials), [testimonials]);
@@ -60,6 +62,8 @@ export function StoriesSectionClient({
           View more
         </Button>
       </div>
+
+      {lead}
 
       <div className="md:hidden">
         <TestimonialsCarouselWithAdd testimonials={ordered} writeReviewUrl={writeReviewUrl} />

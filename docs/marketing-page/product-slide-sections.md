@@ -62,7 +62,7 @@ Slide-in files stay thin shells: existing Sheet wrapper + `<ProductSlideSectionR
 
 **Premium Mpillow:** `split_hero_dual_media` → `trust_strip` → `split_hero`(overseas) → `icon_list` → `feature_carousel` → `firmness_compare` → `split_hero`(accessory) → `spec_table` → `measurement_grid` → `packaging_block` → `video_section` ×2 → `commitment_cards` → `help_contact`
 
-**Mbolster:** `purchase_panel` → `split_hero`(about) → `size_guide_split` → `packaging_block` → `outcome_grid` → `testimonial_card` → `feature_carousel`(story) → `split_hero`(discover)
+**Mbolster:** `purchase_panel` → `split_hero`(about) → `size_guide_split` → `packaging_block` → `outcome_grid` → `feature_carousel`(story) → `split_hero`(discover)
 
 **Cervical Neck Support:** `media_intro` → `split_hero`(why) → `full_bleed_media`(comparison) → `feature_card_grid`(benefits) → `text_callout_block`(difference)
 

@@ -92,7 +92,7 @@ function NoEmailNotice() {
   );
 }
 
-function ReviewComposer({ productId }: { productId: string }) {
+export function ReviewComposer({ productId }: { productId: string }) {
   const author = useReviewAuthor();
   const [sessionEnded, setSessionEnded] = useState(false);
 

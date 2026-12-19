@@ -5,6 +5,8 @@ import { BasicMpillowLearnMoreSheet } from "@/components/slide-in-pages/basic-mp
 import { PremiumLearnMoreSheet } from "@/components/slide-in-pages/premium-learn-more-dialog";
 import { ProductRatingBadge } from "@/components/shop/review-stars";
 import type { ReviewAggregate } from "@/lib/seo/review-aggregate";
+import { REVIEWED_PRODUCTS } from "@/lib/reviews/product-page-reviews";
+import { ratedLabel } from "@/lib/reviews/review-copy";
 import { SlidersHorizontal } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
@@ -30,6 +32,7 @@ export function PickMpillowSection({ section, messages: m, locale, images, price
   const cards = [
     {
       key: "basic" as const,
+      slug: "mpillow-basic" as const,
       title: m.home.pickYourMpillow.products.basic.title,
       desc: m.home.pickYourMpillow.products.basic.description,
       imageSrc: images.landing_basic_pillow,
@@ -42,6 +45,7 @@ export function PickMpillowSection({ section, messages: m, locale, images, price
     },
     {
       key: "premium" as const,
+      slug: "mpillow-premium" as const,
       title: m.home.pickYourMpillow.products.premium.title,
       desc: m.home.pickYourMpillow.products.premium.description,
       imageSrc: images.landing_premium_pillow,
@@ -92,7 +96,11 @@ export function PickMpillowSection({ section, messages: m, locale, images, price
                   <h3 className="font-semibold">{card.desc}</h3>
                   {ratings?.[card.key] ? (
                     <div className="mt-2">
-                      <ProductRatingBadge aggregate={ratings[card.key]!} />
+                      <ProductRatingBadge
+                        aggregate={ratings[card.key]!}
+                        href={`${withLocale(REVIEWED_PRODUCTS[card.slug].path, locale)}#reviews`}
+                        label={ratedLabel(m.reviews, ratings[card.key]!.average, ratings[card.key]!.count)}
+                      />
                     </div>
                   ) : null}
                   <div className="mt-4 space-y-2">

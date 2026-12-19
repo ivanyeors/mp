@@ -573,8 +573,9 @@ A review of the business on Google Maps, kept as a `google_reviews` row keyed by
 _Avoid_: the Places API testimonials on the landing page (`lib/google/places-reviews.ts` — Google's top five, read once a week, read-only, never stored)
 
 **Shop review**:
-A review a signed-in **Customer** leaves on a **Storefront product** (`product_reviews`). Only a signed-in **Customer** can write one (no purchase needed), and its byline is that **Customer**'s name ("Jane D."), never typed in. Starts `pending`; a **Shop moderator** approves it onto the product page or rejects it. It may carry our **Store reply**.
-_Avoid_: "product review" when the source matters on a Telegram card — the card says SHOP REVIEW; a review form for visitors who are not signed in
+A review a signed-in **Customer** leaves on a **Storefront product** (`product_reviews`). Only a signed-in **Customer** can write one (no purchase needed), and its byline is that **Customer**'s name ("Jane D."), never typed in. Starts `pending`; a **Shop moderator** approves it onto the product page or rejects it, and never edits what the customer wrote. Only approved reviews are ever read for a page. It may carry our **Store reply**.
+A review of a customised build (a **Result** line has no **Variant**) is a Shop review of its product line's **Storefront product**: `mpillow-premium` (Premium Mpillow), `mpillow-basic` (Basic Mpillow) or `mbolster` (Mbolster). For those three the server looks for the writer's paid line of that product type and **Tier** in `customer_purchase_lines` and stores its Order as `order_id` (the newest, or the one the client named if it is one of theirs); the client never decides it (PRD-product-page-reviews). A review whose `order_id` is backed by such a line shows "Verified purchase", with that line's size for a pillow. They show on the product's learn page (`/mpillow-premium`, `/mpillow-basic`, `/bolster`: a rating summary under the lede and a `#reviews` section with the form at `#write-review`), up to three on the home page ahead of the Google testimonials (the newest approved with text, any stars), and the account order page links each of those lines to `#write-review`. `order_id`, `customer_id` and the email never reach the browser, and Google reviews are never counted into these averages.
+_Avoid_: "product review" when the source matters on a Telegram card — the card says SHOP REVIEW; a review form for visitors who are not signed in; a fixed or made-up rating on a product page; offering anything for a review (the **Review request** rule)
 
 **Store reply**:
 Our public reply to a **Shop review** (`product_reviews.store_reply`), shown under it on the product page while the review is approved. Set by replying to the review's **Review card** in Telegram (unless the reply is a **Team note**), on a pending or approved review, by someone allowed Reply to shop reviews; it goes up at once, with no draft or Post step. Replying again replaces it; Remove reply on the card takes it down.
@@ -1327,7 +1328,7 @@ _Avoid_: "conversion tracking" or "the tag" (GTM and the browser `purchase` even
 
 **Premium Mpillow**: `split_hero_dual_media` → `trust_strip` → `split_hero`(overseas) → `icon_list` → `feature_carousel` → `firmness_compare` → `split_hero`(accessory) → `spec_table` → `measurement_grid` → `packaging_block` → `video_section` ×2 → `commitment_cards` → `help_contact`
 
-**Mbolster**: `purchase_panel` → `split_hero`(about) → `size_guide_split` → `packaging_block` → `outcome_grid` → `testimonial_card` → `feature_carousel`(story) → `split_hero`(discover)
+**Mbolster**: `purchase_panel` → `split_hero`(about) → `size_guide_split` → `packaging_block` → `outcome_grid` → `feature_carousel`(story) → `split_hero`(discover)
 
 **Cervical Neck Support** (nested slide-in — opened from Premium accessory CTA + neck-pains section; shell keeps "Back" footer): `media_intro` → `split_hero`(why) → `full_bleed_media`(comparison) → `feature_card_grid`(benefits) → `text_callout_block`(difference)
 

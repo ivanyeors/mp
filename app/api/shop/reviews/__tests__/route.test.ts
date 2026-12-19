@@ -62,6 +62,9 @@ const OTHER = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
 const PRODUCT = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const MY_ORDER = "11111111-1111-4111-8111-111111111111";
 const THEIR_ORDER = "22222222-2222-4222-8222-222222222222";
+const PREMIUM = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
+const RESULT_ORDER = "33333333-3333-4333-8333-333333333333";
+const OLDER_RESULT_ORDER = "44444444-4444-4444-8444-444444444444";
 
 const { GET, POST } = await import("@/app/api/shop/reviews/route");
 const author = await import("@/app/api/shop/reviews/author/route");
@@ -103,6 +106,17 @@ beforeEach(() => {
     orders: [
       { id: MY_ORDER, customer_id: CUSTOMER, order_items: [{ product_variants: { product_id: PRODUCT } }] },
       { id: THEIR_ORDER, customer_id: OTHER, order_items: [{ product_variants: { product_id: PRODUCT } }] },
+      { id: RESULT_ORDER, customer_id: CUSTOMER, order_items: [{ product_variants: null }] },
+    ],
+    products: [
+      { id: PRODUCT, slug: "ear-comfort-pad" },
+      { id: PREMIUM, slug: "mpillow-premium" },
+    ],
+    customer_purchase_lines: [
+      { customer_id: CUSTOMER, order_id: RESULT_ORDER, product_type: "pillow", tier: "premium", paid_at: "2026-12-01T00:00:00Z" },
+      { customer_id: CUSTOMER, order_id: OLDER_RESULT_ORDER, product_type: "pillow", tier: "premium", paid_at: "2026-06-01T00:00:00Z" },
+      { customer_id: CUSTOMER, order_id: MY_ORDER, product_type: "pillow", tier: "basic", paid_at: "2026-11-01T00:00:00Z" },
+      { customer_id: OTHER, order_id: THEIR_ORDER, product_type: "pillow", tier: "premium", paid_at: "2026-11-01T00:00:00Z" },
     ],
   };
 });
@@ -201,6 +215,50 @@ describe("POST /api/shop/reviews", () => {
     h.getAuthUser.mockResolvedValue({ id: "auth-1", email: "me@x.test" });
     const res = await post({ product_id: PRODUCT, author_name: "Ada", rating: 5, body: "x".repeat(5001) });
     expect(res.status).toBe(400);
+  });
+});
+
+describe("POST /api/shop/reviews for a Premium Mpillow, Basic Mpillow or Mbolster", () => {
+  beforeEach(() => h.getAuthUser.mockResolvedValue({ id: "auth-1", email: "me@x.test" }));
+
+  it("stores a buyer's newest paid order of that product line, so the review shows as verified", async () => {
+    const res = await post({ product_id: PREMIUM, rating: 5, body: "Fits well" });
+    expect(res.status).toBe(201);
+    expect(h.inserted[0]).toMatchObject({ product_id: PREMIUM, customer_id: CUSTOMER, order_id: RESULT_ORDER, status: "pending" });
+    expect(await res.json()).not.toHaveProperty("row.order_id");
+  });
+
+  it("saves a non-buyer's review without an order, so it is not verified", async () => {
+    h.link.mockResolvedValue({ id: "ffffffff-ffff-4fff-8fff-ffffffffffff", first_name: "Sam", last_name: null });
+    const res = await post({ product_id: PREMIUM, rating: 4 });
+    expect(res.status).toBe(201);
+    expect(h.inserted[0]).toMatchObject({ product_id: PREMIUM, order_id: null, status: "pending" });
+  });
+
+  it("takes a Result line's order, which has no variant, instead of refusing it", async () => {
+    const res = await post({ product_id: PREMIUM, order_id: RESULT_ORDER, rating: 5 });
+    expect(res.status).toBe(201);
+    expect(h.inserted[0]).toMatchObject({ order_id: RESULT_ORDER });
+  });
+
+  it("checks a client order_id against the purchase lines of this product line, not the order's variants", async () => {
+    const basicOrder = await post({ product_id: PREMIUM, order_id: MY_ORDER, rating: 5 });
+    const theirs = await post({ product_id: PREMIUM, order_id: THEIR_ORDER, rating: 5 });
+    expect([basicOrder.status, theirs.status]).toEqual([403, 403]);
+    expect(h.inserted).toHaveLength(0);
+  });
+
+  it("refuses to guess when the purchase lines can't be read", async () => {
+    delete h.tables.customer_purchase_lines;
+    const res = await post({ product_id: PREMIUM, rating: 5 });
+    expect(res.status).toBe(500);
+    expect(h.inserted).toHaveLength(0);
+  });
+
+  it("leaves an ordinary accessory's review as it was: no order unless one is named and holds it", async () => {
+    const plain = await post({ product_id: PRODUCT, rating: 5 });
+    expect(plain.status).toBe(201);
+    expect(h.inserted[0]).toMatchObject({ product_id: PRODUCT, order_id: null });
   });
 });
 

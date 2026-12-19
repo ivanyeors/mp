@@ -252,7 +252,6 @@ export type Messages = {
       heroDescription: string;
       zoomLabel: string;
       salePriceLabel: string;
-      reviewCountLabel: string;
       sizeLabel: string;
       sizePlaceholder: string;
       sizes: string[];
@@ -272,13 +271,6 @@ export type Messages = {
       fillingsTitle: string;
       fillingsDescription: string;
       packagingNote: string;
-      reviewsTitle: string;
-      reviewsBasedOn: string;
-      reviewTitle: string;
-      reviewText: string;
-      reviewAttribution: string;
-      ratingBreakdown: string;
-      stars: string[];
       modularTitle: string;
       modularDescription: string;
       customiseTitle: string;
@@ -522,6 +514,27 @@ export type Messages = {
       apiConfig: string;
       apiActive: string;
     };
+  };
+  reviews: {
+    title: string;
+    reviewCount: string;
+    reviewCountOne: string;
+    rated: string;
+    stars: string;
+    breakdown: string;
+    starRow: string;
+    starRowOne: string;
+    checked: string;
+    verified: string;
+    verifiedSize: string;
+    reply: string;
+    showAll: string;
+    showFewer: string;
+    empty: string;
+    emptyHint: string;
+    writeReview: string;
+    readReviews: string;
+    products: { "mpillow-premium": string; "mpillow-basic": string; mbolster: string };
   };
   pay: {
     title: string;
