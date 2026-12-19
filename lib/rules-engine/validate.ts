@@ -1,8 +1,17 @@
 import { catalogDef, catalogKeys } from "./catalog";
 import { FLOW_LABELS } from "./flow-labels";
-import { graphInputLimits, limitIsEmpty } from "./input-limits";
+import {
+  bandsNoShopperReaches,
+  graphInputLimits,
+  HUMAN_LIMITS,
+  limitIsEmpty,
+  limitText,
+  NO_LIMIT,
+} from "./input-limits";
+import { CM_PER_INCH } from "./units";
 import { BOLSTER_LENGTHS, PILLOW_SIZES } from "./types";
 import type {
+  BandUnit,
   RangeBand,
   RangeNode,
   RuleFlow,
@@ -81,6 +90,25 @@ function bandsValid(bands: RangeBand[]): { ok: true } | { ok: false; message: st
     }
   }
   return { ok: true };
+}
+
+export function unreachableBandsMessage(
+  inputKey: string,
+  bands: readonly RangeBand[],
+  unit: BandUnit,
+): string {
+  const human = HUMAN_LIMITS[inputKey] ?? NO_LIMIT;
+  const what = inputKey.replace(/_cm$/, "").replace(/_/g, " ");
+  const inText = limitText(human, CM_PER_INCH, 2, "in");
+  const cmText = limitText(human, 1, 1, "cm");
+  const [shown, typed, other] =
+    unit === "cm" ? ["cm", "inches", "inches"] : ["inches", "centimetres", "cm"];
+  const names = bands.map((b) => `"${b.label}"`);
+  const which =
+    names.length === 1
+      ? `band ${names[0]}`
+      : `bands ${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+  return `No shopper reaches ${which}: a shopper's ${what} is ${inText} (${cmText}). These bands are in ${shown}; if you typed ${typed}, switch them to ${other} and type them again.`;
 }
 
 function reachableFrom(
@@ -206,6 +234,16 @@ export function validateForPublish(
       }
       const bv = bandsValid((n as RangeNode).bands);
       if (!bv.ok) errors.push(err(n.id, "band-invalid", bv.message));
+      const unreachable = bandsNoShopperReaches(n.inputKey, n.bands);
+      if (unreachable.length > 0) {
+        errors.push(
+          err(
+            n.id,
+            "band-unreachable",
+            unreachableBandsMessage(n.inputKey, unreachable, n.unit ?? "in"),
+          ),
+        );
+      }
     }
     if (n.type === "flow-route") {
       if (n.targetFlow === flow) {
