@@ -4,8 +4,12 @@ import { withLocale } from "@/lib/i18n/routing";
 import { getAuthUser } from "@/lib/auth/user";
 import { linkCustomerToAuthUser } from "@/lib/auth/customer-identity";
 import { supabaseAdmin } from "@/lib/supabase/server";
-import { homeReaders, loadAccountHome } from "@/lib/account-home/load";
+import { homeReaders, loadAccountHome, tileRead } from "@/lib/account-home/load";
+import { loadPillowYear } from "@/lib/account-home/pillow-year";
 import { AccountHome } from "@/components/account/home/account-home";
+import { pillowYearSlot } from "@/components/account/home/pillow-year";
+import { pointsMonthLineSlot } from "@/components/account/home/points-month-line";
+import { upNextSlot } from "@/components/account/home/up-next";
 
 function initialsFrom(name: string, email: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
@@ -35,8 +39,10 @@ export default async function AccountHomePage({
   const phone = customer.phone?.trim() || null;
   const googleLinked = (user.identities ?? []).some((i) => i.provider === "google");
   const now = new Date();
+  const admin = supabaseAdmin();
+  const yearRead = tileRead("pillow year", () => loadPillowYear(admin, customer.id, now));
   const data = await loadAccountHome(
-    homeReaders({ admin: supabaseAdmin(), customer: { id: customer.id, email }, googleLinked, now }),
+    homeReaders({ admin, customer: { id: customer.id, email }, googleLinked, now }),
   );
 
   return (
@@ -51,13 +57,13 @@ export default async function AccountHomePage({
       locale={locale}
       now={now}
 
-      upNext={null}
+      upNext={upNextSlot(await yearRead, data, locale)}
 
-      pointsMonthLine={null}
+      pointsMonthLine={pointsMonthLineSlot(await yearRead, data)}
 
       sleepLog={null}
 
-      pillowYear={null}
+      pillowYear={pillowYearSlot(await yearRead, data, locale)}
 
       careCalendar={null}
 
