@@ -62,6 +62,8 @@ import { FLOW_LABELS, FLOW_OPTIONS } from "@/lib/rules-engine/flow-labels";
 import {
   graphToRf,
   newNodeId,
+  problemLine,
+  publishProblems,
   rfToGraph,
   withOverlay,
   type RuleNodeData,
@@ -124,7 +126,12 @@ const PALETTE_GROUPS: {
 
 const MENU_TRIGGER_PHONE = "transition-colors active:bg-press max-md:min-h-11 max-md:px-3";
 
-const PANEL_TITLES = { add: "Add node", node: "Node", simulate: "Simulate" } as const;
+const PANEL_TITLES = {
+  add: "Add node",
+  node: "Node",
+  simulate: "Simulate",
+  publish: "Can't publish yet",
+} as const;
 
 const NODE_TYPE_LABELS = Object.fromEntries(
   PALETTE_GROUPS.flatMap((g) => g.items.map((i) => [i.type, i.label])),
@@ -282,6 +289,7 @@ function WorkbenchInner({ flow }: { flow: RuleFlow }) {
       setViewingVersion(null);
       setReadOnly(false);
       setPublishErrors([]);
+      setPanel((p) => (p === "publish" ? null : p));
       setSimulation(null);
       const seed: EngineInputs = {};
       for (const def of inputCatalog(flow)) {
@@ -500,12 +508,33 @@ function WorkbenchInner({ flow }: { flow: RuleFlow }) {
     requestAnimationFrame(() => void fitView({ padding: 0.2 }));
   }, [edges, fitView, nodes, readOnly, setNodes]);
 
+  const problems = useMemo(
+    () => publishProblems(publishErrors, nodes.map((n) => n.data.rule)),
+    [publishErrors, nodes],
+  );
+
+  const blockPublish = (errs: ValidationError[], graph: RuleGraphJson) => {
+    setPublishErrors(errs);
+    setPanel("publish");
+    const list = publishProblems(errs, graph.nodes);
+    const more = list.length > 1 ? ` (and ${list.length - 1} more)` : "";
+    toast.error(`Publish blocked: ${list.length} problem${list.length === 1 ? "" : "s"}`, {
+      description: list[0] ? `${problemLine(list[0])}${more}` : undefined,
+    });
+  };
+
+  const showNode = (id: string) => {
+    setNodes((ns) => ns.map((n) => ({ ...n, selected: n.id === id })));
+    setSelectedId(id);
+    setPanel("node");
+    void fitView({ nodes: [{ id }], padding: 0.6, maxZoom: 1.25, duration: 300 });
+  };
+
   const publish = async () => {
     const graph = currentGraph();
     const localErrs = validateForPublish(flow, graph);
     if (localErrs.length) {
-      setPublishErrors(localErrs);
-      toast.error(`Publish blocked: ${localErrs.length} error(s)`);
+      blockPublish(localErrs, graph);
       return;
     }
     const saveRes = await fetch(apiBase(flow), {
@@ -521,8 +550,8 @@ function WorkbenchInner({ flow }: { flow: RuleFlow }) {
     const data = await res.json();
     if (!res.ok || !data.ok) {
       const errs: ValidationError[] = data.errors ?? [];
-      setPublishErrors(errs);
-      toast.error(getApiErrorMessage(data.error, "Publish failed"));
+      if (errs.length) blockPublish(errs, graph);
+      else toast.error(getApiErrorMessage(data.error, "Publish failed"));
       return;
     }
     setPublishErrors([]);
@@ -865,7 +894,42 @@ function WorkbenchInner({ flow }: { flow: RuleFlow }) {
                 <X className="size-4" />
               </Button>
             </div>
-            {panel === "add" ? (
+            {panel === "publish" ? (
+              <div className="flex min-h-0 flex-1 flex-col">
+                <div className="min-h-0 flex-1 space-y-2 overflow-y-auto p-3">
+                  <p className="text-xs text-muted-foreground">
+                    Fix {problems.length === 1 ? "this" : "these"}, then publish again. Click a
+                    node&apos;s name to go to it.
+                  </p>
+                  <ul className="space-y-1.5">
+                    {problems.map((p) => (
+                      <li
+                        key={p.key}
+                        className="space-y-0.5 rounded-md border border-destructive/40 bg-destructive/5 px-2.5 py-2 text-xs"
+                      >
+                        {p.nodeId ? (
+                          <button
+                            type="button"
+                            className="font-medium text-destructive underline-offset-2 hover:underline"
+                            onClick={() => showNode(p.nodeId!)}
+                          >
+                            {p.where}
+                          </button>
+                        ) : (
+                          <div className="font-medium text-destructive">Whole graph</div>
+                        )}
+                        <p className="leading-snug">{p.message}</p>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+                <div className="shrink-0 border-t p-3">
+                  <Button type="button" size="sm" className="w-full" onClick={() => void publish()}>
+                    Publish again
+                  </Button>
+                </div>
+              </div>
+            ) : panel === "add" ? (
               <div className="min-h-0 space-y-3 overflow-y-auto p-3">
                 {PALETTE_GROUPS.map((group) => (
                   <div key={group.label} className="space-y-1.5">
