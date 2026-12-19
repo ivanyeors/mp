@@ -1572,6 +1572,30 @@ describe("A Dropped Result: Save assignment keeps it in Dropped, Request payment
     expect(R(ANCHOR)).toMatchObject({ status: "assigned", assigned_tier: "premium", final_amount: PILLOW_QUOTE });
   });
 
+  it("Save assignment does not write Staff's build over a customer's new submit that landed while it ran", async () => {
+    expect((await holdSkip()).status).toBe(200);
+    f.db.faults.push({
+      table: "mp_config_responses",
+      op: "update",
+      error: { code: "XX000", message: "unused" },
+      when: (patch) => {
+        if ((patch as Row | null)?.assigned_size !== "M") return false;
+        Object.assign(R(ANCHOR), { suggested_size: "L", suggested_tier: "basic", updated_at: "2026-12-19T09:00:00.000Z" });
+        return false;
+      },
+    });
+
+    const raced = await assignPillow();
+    expect(raced.status).toBe(409);
+    expect(String(raced.body.error)).toMatch(/changed while you were saving/);
+    expect(R(ANCHOR)).toMatchObject({ status: "held", suggested_size: "L", suggested_tier: "basic" });
+    expect([R(ANCHOR).assigned_size ?? null, R(ANCHOR).final_amount ?? null]).toEqual([null, null]);
+    f.db.faults.length = 0;
+
+    expect((await requestPayment(ANCHOR)).status).toBe(400);
+    expect(ready()).toHaveLength(0);
+  });
+
   it("did not pay: saving keeps the Result's earlier assigned_at and its reason", async () => {
     expect((await holdSkip()).status).toBe(200);
     const before = "2026-10-01T00:00:00.000Z";
@@ -1796,10 +1820,24 @@ describe("A Dropped Result: Save assignment keeps it in Dropped, Request payment
       ]);
     }
     expect(R(ANCHOR)).toMatchObject({ suggested_size: "L", suggested_tier: "basic" });
+    expect([R(ANCHOR).filling_template_id ?? null, R(ANCHOR).filling_fingerprint ?? null]).toEqual([null, null]);
+    expect(f.rows("result_filling_placements").filter((p) => p.result_id === ANCHOR)).toEqual([]);
     const asked = await requestPayment(ANCHOR);
     expect(asked.status).toBe(400);
     expect(String(asked.body.error)).toMatch(/Save the assignment first/);
     expect(ready()).toHaveLength(0);
+  });
+
+  it("a customer who submits Staff's saved build again keeps the mix Staff laid out for it", async () => {
+    expect((await holdPair()).status).toBe(200);
+    await assignPillow();
+    await assignBolster();
+    const mix = structuredClone(f.rows("result_filling_placements").filter((p) => p.result_id === ANCHOR));
+    expect(R(ANCHOR).filling_template_id).toBe(7);
+
+    expect((await holdPair()).status).toBe(200);
+    expect(R(ANCHOR)).toMatchObject({ suggested_size: "M", suggested_tier: "premium", filling_template_id: 7 });
+    expect(f.rows("result_filling_placements").filter((p) => p.result_id === ANCHOR)).toEqual(mix);
   });
 
   it("Request payment waits while the other build of a pair is still being built (held in To do)", async () => {

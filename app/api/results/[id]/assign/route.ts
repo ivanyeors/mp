@@ -127,7 +127,7 @@ export async function POST(
   const { data: row, error: loadErr } = await admin
     .from("mp_config_responses")
     .select(
-      "id, status, source, product_type, suggested_size, suggested_tier, suggested_length, preference_lines, addon_lines, shipping_method, shipping_address, shipping_rate, authorized_amount, currency, payment_intent_id, filling_template_id, customer_email, access_token, measured_by_type, coupon_code, coupon_terms, paired_build_id, created_at, order_id, topup_paid_at, assigned_at",
+      "id, status, source, product_type, suggested_size, suggested_tier, suggested_length, preference_lines, addon_lines, shipping_method, shipping_address, shipping_rate, authorized_amount, currency, payment_intent_id, filling_template_id, customer_email, access_token, measured_by_type, coupon_code, coupon_terms, paired_build_id, created_at, order_id, topup_paid_at, assigned_at, updated_at",
     )
     .eq("id", id)
     .maybeSingle();
@@ -430,7 +430,7 @@ export async function POST(
     fingerprint = decision.fillingFingerprint;
   }
 
-  const { data: updatedRows, error: updateErr } = await admin
+  const saving = admin
     .from("mp_config_responses")
     .update({
       assigned_size: assignedSize,
@@ -443,14 +443,20 @@ export async function POST(
       ...(fingerprint !== undefined ? { filling_fingerprint: fingerprint } : {}),
     })
     .eq("id", id)
-    .eq("status", "held")
-    .select("id");
+    .eq("status", "held");
+  const { data: updatedRows, error: updateErr } = await (staysDropped
+    ? saving.eq("updated_at", row.updated_at)
+    : saving
+  ).select("id");
 
   if (updateErr) {
     return NextResponse.json({ error: updateErr.message }, { status: 500 });
   }
   if (!updatedRows?.length) {
-    return NextResponse.json({ error: "This Result has already moved on" }, { status: 409 });
+    return NextResponse.json(
+      { error: staysDropped ? "This Result changed while you were saving. Refresh and save again." : "This Result has already moved on" },
+      { status: 409 },
+    );
   }
 
   if (placementRows) {
