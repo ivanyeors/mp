@@ -210,6 +210,7 @@ export async function POST(
   let placementRows: Array<{ section: string; sub_section: string; slot: number; item_id: number; row_index?: number | null; insert_order?: number | null; offset_x_mm?: number | null; offset_y_mm?: number | null }> | null =
     input.placements ?? null;
   let tplPlacementRows: Array<PillowPlacementRow | BolsterPlacementRow> = [];
+  let templateHasNoLayout = false;
   if (placementRows) {
     const { data: tplPl, error: tplPlErr } = await admin
       .from(isBolster ? "bolster_template_placements" : "filling_template_placements")
@@ -226,6 +227,7 @@ export async function POST(
         );
       }
       placementRows = null;
+      templateHasNoLayout = true;
     } else {
       const cats = await lookupPlacementKinds(admin, placementRows.map((r) => r.item_id));
       if (!cats.ok) return NextResponse.json({ error: cats.error }, { status: 400 });
@@ -440,7 +442,7 @@ export async function POST(
       final_amount: finalAmount,
       status: savedStatus,
       ...(staysDropped ? {} : { assigned_at: new Date().toISOString() }),
-      ...(fingerprint !== undefined ? { filling_fingerprint: fingerprint } : {}),
+      ...(templateHasNoLayout ? { filling_fingerprint: null } : fingerprint !== undefined ? { filling_fingerprint: fingerprint } : {}),
     })
     .eq("id", id)
     .eq("status", "held");
@@ -457,6 +459,14 @@ export async function POST(
       { error: staysDropped ? "This Result changed while you were saving. Refresh and save again." : "This Result has already moved on" },
       { status: 409 },
     );
+  }
+
+  if (templateHasNoLayout) {
+    const { error: clearErr } = await admin
+      .from(isBolster ? "result_bolster_filling_placements" : "result_filling_placements")
+      .delete()
+      .eq("result_id", id);
+    if (clearErr) return NextResponse.json({ error: clearErr.message }, { status: 500 });
   }
 
   if (placementRows) {

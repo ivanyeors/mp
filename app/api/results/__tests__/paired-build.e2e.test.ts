@@ -1596,6 +1596,18 @@ describe("A Dropped Result: Save assignment keeps it in Dropped, Request payment
     expect(ready()).toHaveLength(0);
   });
 
+  it("MONEY: Save assignment with a template that has no layout drops the layout stored before it", async () => {
+    expect((await holdSkip()).status).toBe(200);
+    Object.assign(R(ANCHOR), { filling_fingerprint: "fp-m" });
+    f.rows("result_filling_placements").push({ result_id: ANCHOR, section: "center", sub_section: "front", slot: 1, item_id: 55 });
+
+    const saved = await assignPillow({ placements: [] });
+    expect(saved.status, JSON.stringify(saved.body)).toBe(200);
+    expect(R(ANCHOR)).toMatchObject({ status: "held", assigned_size: "M", assigned_tier: "premium", filling_template_id: 7 });
+    expect(R(ANCHOR).filling_fingerprint ?? null).toBeNull();
+    expect(f.rows("result_filling_placements").filter((p) => p.result_id === ANCHOR)).toEqual([]);
+  });
+
   it("did not pay: saving keeps the Result's earlier assigned_at and its reason", async () => {
     expect((await holdSkip()).status).toBe(200);
     const before = "2026-10-01T00:00:00.000Z";
