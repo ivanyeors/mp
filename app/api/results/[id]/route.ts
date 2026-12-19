@@ -16,6 +16,7 @@ import { authorizeResultAccess, resultEmailForCaller, signedInWithResultEmail } 
 import { needsCustomerFinish } from "@/lib/results/needs-customer-finish";
 import { derivePackList } from "@/lib/spatial-fillings";
 import { listConfigUploads } from "@/lib/config-upload";
+import { asTheCustomerSees } from "@/lib/results/dropped-assignment";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -312,7 +313,7 @@ export async function GET(
     const { data: partners } = await partnerQuery;
     const partner = pickPartner(partners ?? [], row.id);
     if (partner) {
-      const partnerPublic: Record<string, unknown> = { ...partner, customer_email: await resultEmailForCaller(partner) };
+      const partnerPublic: Record<string, unknown> = { ...asTheCustomerSees(partner), customer_email: await resultEmailForCaller(partner) };
       delete partnerPublic.customer_id;
       delete partnerPublic.data;
       delete partnerPublic.shipping_address;
@@ -327,7 +328,7 @@ export async function GET(
   }
   const needs_finish = needsCustomerFinish(row);
   const collect_at = collectLocationOf(row.shipping_address)?.name ?? null;
-  const publicRow = { ...row, customer_email: await resultEmailForCaller(row) };
+  const publicRow = { ...asTheCustomerSees(row), customer_email: await resultEmailForCaller(row) };
   delete (publicRow as { data?: unknown }).data;
   delete (publicRow as { access_token?: string }).access_token;
   delete (publicRow as { customer_id?: string }).customer_id;

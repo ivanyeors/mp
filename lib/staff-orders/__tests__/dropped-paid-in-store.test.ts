@@ -150,7 +150,7 @@ vi.mock("@/lib/locations", () => ({
 const { GET, POST } = await import("@/app/api/results/[id]/paid-in-store/route");
 const { attachHoldPaymentIntent } = await import("@/lib/authorization-hold");
 const { isAwaitingCard } = await import("@/lib/results/awaiting-card");
-const { planOrderFromResult } = await import("@/lib/staff-orders/from-result");
+const { createOrderFromResult, planOrderFromResult } = await import("@/lib/staff-orders/from-result");
 const { supabaseAdmin } = await import("@/lib/supabase/server");
 const { bucketFor, resultStage } = await import("@/lib/results/result-stage");
 
@@ -497,12 +497,25 @@ describe("recording a Saved, not bought Result as paid in store", () => {
 
   it("if the fill fails, it gets its saved price back and still reads Saved, not bought", async () => {
     seed([staffSaved()]);
-    h.broken = (table, patch) => table === "mp_config_responses" && "assigned_size" in patch;
+    h.broken = (table, patch) => table === "mp_config_responses" && "assigned_size" in patch && "authorized_amount" in patch;
     expect((await record()).status).toBe(500);
     expect(h.db.orders).toEqual([]);
     expect(result(PILLOW)).toMatchObject({ status: "held", order_id: null, final_amount: 300, assigned_size: "L", assigned_at: null });
     const { paidInStoreReason } = await import("@/lib/results/paid-in-store-rules");
     expect(paidInStoreReason(result(PILLOW) as never)).toBe("saved_not_bought");
+  });
+
+  it("if the configurator's Pay fails after filling it in, the build Staff saved comes back with its price", async () => {
+    seed([staffSaved()]);
+    h.broken = (table, patch) => {
+      if (table !== "mp_config_responses" || !("authorized_amount" in patch) || patch.final_amount == null) return false;
+      Object.assign(result(PILLOW), patch);
+      return true;
+    };
+    const made = await createOrderFromResult(supabaseAdmin(), PILLOW, { userId: "staff-user", email: "staff@mpillow.test" });
+    expect(made).toMatchObject({ ok: false, status: 500 });
+    expect(h.db.orders).toEqual([]);
+    expect(result(PILLOW)).toMatchObject({ status: "held", order_id: null, final_amount: 300, assigned_size: "L", assigned_tier: "basic", assigned_at: null });
   });
 
   it("the configurator's Pay builds what the device shows, not a build saved earlier on the Results page", async () => {

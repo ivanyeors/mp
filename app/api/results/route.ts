@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/auth/user";
 import { linkCustomerToAuthUser } from "@/lib/auth/customer-identity";
 import { supabaseAdmin } from "@/lib/supabase/server";
+import { asTheCustomerSees } from "@/lib/results/dropped-assignment";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -58,5 +59,5 @@ export async function GET() {
     },
   );
 
-  return NextResponse.json({ rows });
+  return NextResponse.json({ rows: rows.map(asTheCustomerSees) });
 }

@@ -1603,9 +1603,17 @@ describe("A Dropped Result: Save assignment keeps it in Dropped, Request payment
     expect((await assignBolster()).body).toMatchObject({ status: "held", staysDropped: true });
     expect(ready()).toHaveLength(0);
 
+    const before = (await status(ANCHOR)).body.result;
+    expect(before).toMatchObject({ status: "held", assigned_size: null, assigned_tier: null, final_amount: null });
+    expect(before.paired.partner).toMatchObject({ status: "held", assigned_length: null, final_amount: null, authorized_amount: BOLSTER_QUOTE });
+    expect([R(ANCHOR).final_amount, R(COMP).assigned_length]).toEqual([PILLOW_QUOTE, "medium"]);
+
     const asked = await requestPayment(COMP);
     expect(asked.status, JSON.stringify(asked.body)).toBe(200);
     expect([R(ANCHOR).status, R(COMP).status]).toEqual(["assigned", "assigned"]);
+    const after = (await status(ANCHOR)).body.result;
+    expect(after).toMatchObject({ status: "assigned", assigned_size: "M", assigned_tier: "premium", final_amount: PILLOW_QUOTE });
+    expect(after.paired.partner).toMatchObject({ status: "assigned", assigned_length: "medium", final_amount: BOLSTER_QUOTE });
     expect([bucketOf(ANCHOR), bucketOf(COMP)]).toEqual(["waiting", "waiting"]);
     expect(ready()).toHaveLength(1);
     expect(plain(ready()[0].text)).toContain(`/results/${ANCHOR}?token=${TOKEN}`);

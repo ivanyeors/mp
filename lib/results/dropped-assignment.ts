@@ -23,3 +23,12 @@ export function hasSavedAssignment(row: SavedAssignmentRow): boolean {
 export function awaitsPaymentRequest(row: DroppedAssignRow & SavedAssignmentRow, now: Date = new Date()): boolean {
   return assignKeepsDropped(row, now) && hasSavedAssignment(row) && !row.topup_paid_at;
 }
+
+const UNSENT_BUILD = ["assigned_size", "assigned_tier", "assigned_length", "final_amount"] as const;
+
+export function asTheCustomerSees<T extends { status: string | null }>(row: T): T {
+  if (row.status !== "held") return row;
+  const shown: Record<string, unknown> = { ...row };
+  for (const key of UNSENT_BUILD) if (key in shown) shown[key] = null;
+  return shown as T;
+}

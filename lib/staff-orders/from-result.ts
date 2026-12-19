@@ -170,11 +170,27 @@ async function buyerOf(
   };
 }
 
-type Before = Pick<FromResultRow, "status" | "assigned_at" | "authorized_amount" | "archived_at" | "final_amount" | "shipping_method" | "shipping_rate" | "shipping_address">;
+type Before = Pick<
+  FromResultRow,
+  | "status"
+  | "assigned_at"
+  | "assigned_size"
+  | "assigned_tier"
+  | "assigned_length"
+  | "authorized_amount"
+  | "archived_at"
+  | "final_amount"
+  | "shipping_method"
+  | "shipping_rate"
+  | "shipping_address"
+>;
 
 const beforeOf = (row: FromResultRow): Before => ({
   status: row.status,
   assigned_at: row.assigned_at ?? null,
+  assigned_size: row.assigned_size,
+  assigned_tier: row.assigned_tier,
+  assigned_length: row.assigned_length,
   authorized_amount: row.authorized_amount ?? null,
   archived_at: row.archived_at ?? null,
   final_amount: row.final_amount ?? null,
@@ -342,7 +358,16 @@ export async function createOrderFromResult(
       }
       let back = admin
         .from("mp_config_responses")
-        .update({ status: was.status, order_id: null, final_amount: was.final_amount ?? null, assigned_at: was.assigned_at, ...delivery(was) })
+        .update({
+          status: was.status,
+          order_id: null,
+          final_amount: was.final_amount ?? null,
+          assigned_at: was.assigned_at,
+          assigned_size: was.assigned_size,
+          assigned_tier: was.assigned_tier,
+          assigned_length: was.assigned_length,
+          ...delivery(was),
+        })
         .eq("id", id)
         .eq("order_id", orderId);
       if (onlyStatus) back = back.eq("status", onlyStatus);

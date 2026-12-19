@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { rowDropReason } from "../drop-reason";
-import { assignKeepsDropped, awaitsPaymentRequest, hasSavedAssignment } from "../dropped-assignment";
+import { asTheCustomerSees, assignKeepsDropped, awaitsPaymentRequest, hasSavedAssignment } from "../dropped-assignment";
 import { bucketFor, resultStage } from "../result-stage";
 import { dropRuleMatrix } from "./drop-rule-matrix";
 
@@ -66,5 +66,30 @@ describe("hasSavedAssignment", () => {
     expect(hasSavedAssignment({ ...saved, assigned_tier: null })).toBe(false);
     expect(hasSavedAssignment({ ...saved, product_type: "bolster" })).toBe(false);
     expect(hasSavedAssignment({ ...saved, product_type: "bolster", assigned_size: null, assigned_tier: null, assigned_length: "medium" })).toBe(true);
+  });
+});
+
+describe("the customer sees a build only once Request payment sends it", () => {
+  const row = { id: "r1", suggested_size: "M", ...saved, assigned_size: "L", assigned_tier: "basic", final_amount: 300 };
+
+  it("hides the build and price Staff saved on a Result still held, and keeps the customer's own suggestion", () => {
+    expect(asTheCustomerSees({ ...row, status: "held" })).toEqual({
+      ...row,
+      status: "held",
+      assigned_size: null,
+      assigned_tier: null,
+      assigned_length: null,
+      final_amount: null,
+    });
+  });
+
+  it("shows it once sent, and after the customer answered or it ran out", () => {
+    for (const status of ["assigned", "accepted", "captured", "declined", "expired", "awaiting_payment"]) {
+      expect(asTheCustomerSees({ ...row, status })).toEqual({ ...row, status });
+    }
+  });
+
+  it("adds no field the row did not have", () => {
+    expect(Object.keys(asTheCustomerSees({ status: "held", final_amount: 300 }))).toEqual(["status", "final_amount"]);
   });
 });
