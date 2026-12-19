@@ -6,7 +6,8 @@
 # (it must be idempotent). The views it drops and creates again to grow
 # points_settings() must come back exactly as they were: definition, options
 # and grants. Then supabase/tests/points-activity/assert-activity.sql: each
-# kind pays once (twice, at once, after a delete, a no-show or a second link),
+# kind pays once (twice, at once, after a delete, a no-show or a second link;
+# a whole wash fewer than 300 days, before or after, from one ticked is refused),
 # partners, Points off and an amount of 0 pay nothing while the tick and the
 # night are still kept, a review pays only when approved, with its Order, of
 # a pillow or bolster that Order holds, the Milestone bonus bar does not move,

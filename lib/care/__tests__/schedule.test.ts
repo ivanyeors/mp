@@ -56,6 +56,20 @@ describe("the wash schedule, wash day Friday", () => {
     expect(washDates(account({ pillows: [NOV, AUG] }), "2026-12-18", "2026-08-01", "2027-08-19").some((w) => w.task === "whole")).toBe(false);
   });
 
+  it("offers and pays the whole wash on every anniversary: 364 or 371 days apart, 359 across a change of wash day", () => {
+    let input = account({ pillows: [{ arrivedOn: "2025-12-02" }] });
+    const paid: string[] = [];
+    for (let year = 0; year < 5; year++) {
+      if (year === 3) input = { ...input, washDay: 7, washDaySetOn: "2029-01-01" };
+      const next = upcomingWash(input, paid.at(-1) ?? "2026-01-01", "whole")!;
+      expect(findWash(input, next.dueOn, "whole", next.dueOn)).toMatchObject({ state: "open", pillows: 1, points: 5 });
+      input = { ...input, ticks: [...input.ticks, tick("whole", next.dueOn)] };
+      paid.push(next.dueOn);
+    }
+    expect(paid).toEqual(["2026-12-04", "2027-12-03", "2028-12-08", "2029-12-02", "2030-12-08"]);
+    expect(paid.slice(1).map((d, i) => (Date.parse(d) - Date.parse(paid[i]!)) / 86_400_000)).toEqual([364, 371, 359, 371]);
+  });
+
   it("moves the whole wash to the next earliest pillow when that is the earliest still held", () => {
     expect(upcomingWash(account(), "2026-12-18", "whole")?.dueOn).toBe("2027-11-26");
   });
@@ -829,21 +843,131 @@ describe("loadCareState keeps each person's start once, and nothing Staff or a l
     }
   });
 
-  it("keeps a pillow's first delivery day when Staff later change the order's delivery date, through a new name", async () => {
+  it("keeps a pillow's first delivery day when Staff later move the order's delivery date later or earlier, through a new name", async () => {
+    for (const [movedTo, movedOn] of [
+      ["2026-12-20T04:00:00Z", "2026-12-20"],
+      ["2026-12-01T04:00:00Z", "2026-12-01"],
+    ]) {
+      const db: FakeDb = {
+        customers: [{ id: ME, wash_day: 5 }],
+        customer_sleepers: [{ id: "s-mum", customer_id: ME, name: "Mum", created_at: "2026-08-01T04:00:00Z" }],
+        ...deliveredHere("2026-12-10T04:00:00Z"),
+      };
+      expect(byWhom(await care(db, "2026-12-12"))).toEqual([["i-9", null, "delivered", "2026-12-10"]]);
+      db.orders![0]!.delivered_at = movedTo;
+      answer(db, "i-9", "s-mum");
+      expect(byWhom(await care(db, "2026-12-15"))).toEqual([["i-9", "s-mum", "delivered", "2026-12-10"]]);
+      const later = await care(db, "2026-12-21");
+      expect(byWhom(later)).toEqual([["i-9", "s-mum", "delivered", "2026-12-10"]]);
+      expect(later.pillows[0]).toMatchObject({ deliveredOn: movedOn });
+      expect([findWash(later, "2026-12-21", "sheets", "2026-12-04"), findWash(later, "2026-12-21", "sheets", "2026-12-18")]).toMatchObject([
+        null,
+        { state: "open", pillows: 1, points: 1 },
+      ]);
+      expect(kept(db)).toEqual([[null, "i-9", 1, "2026-12-10", "delivered"]]);
+    }
+  });
+
+  const tickWhole = (db: FakeDb, dueOn: string, pillows = 1) => {
+    db.care_ticks = [...(db.care_ticks ?? []), { customer_id: ME, task: "whole", due_on: dueOn, pillows }];
+    db.points_ledger = [...(db.points_ledger ?? []), { customer_id: ME, kind: "care_done", activity_key: `whole:${dueOn}`, points: 5 * pillows }];
+  };
+  const wholeWashes = (input: CareInput, today: string, from: string, to: string) =>
+    washDates(input, today, from, to)
+      .filter((w) => w.task === "whole")
+      .map(brief);
+  const openWhole = (input: CareInput, today: string) => openWashes(input, today).filter((w) => w.task === "whole");
+
+  it("pays no second whole wash within 300 days when a re-adjustment on 7 Dec 2026 puts the holder on record from a 10 Nov 2025 fitting: Fri 13 Nov 2026 is not offered, Fri 12 Nov 2027 is", async () => {
+    const db: FakeDb = {
+      customers: [{ id: ME, wash_day: 5 }],
+      customer_fittings: [{ id: "f-1", customer_id: ME, sleeper_id: null, fitted_at: "2025-11-10T03:00:00Z" }],
+      customer_pillows: [],
+      ...deliveredHere("2025-12-02T04:00:00Z"),
+      care_ticks: [],
+      points_ledger: [],
+    };
+    expect(findWash(await care(db, "2026-12-04"), "2026-12-04", "whole", "2026-12-04")).toMatchObject({ state: "open", pillows: 1, points: 5 });
+    tickWhole(db, "2026-12-04");
+    db.customer_pillows = [{ customer_id: ME, sleeper_id: null, linked_at: "2026-12-07T03:00:00Z" }];
+    const after = await care(db, "2026-12-07");
+    expect(byWhom(after)).toEqual([["i-9", null, "fitted", "2025-11-10"]]);
+    expect(openWhole(after, "2026-12-07")).toEqual([]);
+    expect(findWash(after, "2026-12-07", "whole", "2026-11-13")).toBeNull();
+    expect(wholeWashes(after, "2026-12-07", "2026-11-01", "2028-01-31")).toEqual(["2026-12-04 whole done", "2027-11-12 whole ahead"]);
+    expect(upcomingWash(after, "2026-12-07", "whole")).toMatchObject({ dueOn: "2027-11-12", pillows: 1, points: 5 });
+    for (const day of [1, 2, 3, 4, 6, 7] as const) expect(washesClosedBy(after, "2026-12-07", day).filter((w) => w.task === "whole")).toEqual([]);
+    expect(findWash(await care(db, "2027-11-12"), "2027-11-12", "whole", "2027-11-12")).toMatchObject({ state: "open", pillows: 1, points: 5 });
+  });
+
+  it("pays no second whole wash within 300 days when Staff back-date a new order's delivery to 10 Nov 2025 before its first load", async () => {
+    const db: FakeDb = {
+      customers: [{ id: ME, wash_day: 5 }],
+      customer_purchase_lines: [
+        { customer_id: ME, product_type: "pillow", tier: "premium", order_id: "o-1", order_item_id: "i-1", paid_at: "2025-11-25T04:00:00Z" },
+        { customer_id: ME, product_type: "pillow", tier: "basic", order_id: "o-2", order_item_id: "i-2", paid_at: "2026-12-01T04:00:00Z" },
+      ],
+      order_items: [
+        { id: "i-1", quantity: 1, returned_quantity: 0 },
+        { id: "i-2", quantity: 1, returned_quantity: 0 },
+      ],
+      orders: [{ id: "o-1", customer_id: ME, delivered_at: "2025-12-02T04:00:00Z" }],
+      order_item_sleepers: [],
+      care_ticks: [],
+      points_ledger: [],
+    };
+    expect(findWash(await care(db, "2026-12-04"), "2026-12-04", "whole", "2026-12-04")).toMatchObject({ state: "open", pillows: 1, points: 5 });
+    tickWhole(db, "2026-12-04");
+    db.orders!.push({ id: "o-2", customer_id: ME, delivered_at: "2025-11-10T04:00:00Z" });
+    const after = await care(db, "2026-12-07");
+    expect(byWhom(after)).toEqual([
+      ["i-2", null, "delivered", "2025-11-10"],
+      ["i-1", null, "delivered", "2025-12-02"],
+    ]);
+    expect(openWhole(after, "2026-12-07")).toEqual([]);
+    expect(findWash(after, "2026-12-07", "whole", "2026-11-13")).toBeNull();
+    expect(wholeWashes(after, "2026-12-07", "2026-11-01", "2028-01-31")).toEqual(["2026-12-04 whole done", "2027-11-12 whole ahead"]);
+    expect(upcomingWash(after, "2026-12-07", "whole")).toMatchObject({ dueOn: "2027-11-12", pillows: 2, points: 10 });
+  });
+
+  it("never pays a whole wash twice within 300 days when Staff unlink Mum, link her again and unlink her again", async () => {
     const db: FakeDb = {
       customers: [{ id: ME, wash_day: 5 }],
       customer_sleepers: [{ id: "s-mum", customer_id: ME, name: "Mum", created_at: "2026-08-01T04:00:00Z" }],
-      ...deliveredHere("2026-12-10T04:00:00Z"),
+      customer_pillows: [{ customer_id: ME, sleeper_id: "s-mum", linked_at: "2026-09-01T03:00:00Z" }],
+      ...deliveredHere("2026-12-16T04:00:00Z", { sleeperId: "s-mum" }),
+      care_ticks: [],
+      points_ledger: [],
     };
-    expect(byWhom(await care(db, "2026-12-12"))).toEqual([["i-9", null, "delivered", "2026-12-10"]]);
-    db.orders![0]!.delivered_at = "2026-12-20T04:00:00Z";
-    answer(db, "i-9", "s-mum");
-    expect(byWhom(await care(db, "2026-12-15"))).toEqual([["i-9", "s-mum", "delivered", "2026-12-10"]]);
-    const later = await care(db, "2026-12-21");
-    expect(byWhom(later)).toEqual([["i-9", "s-mum", "delivered", "2026-12-10"]]);
-    expect(later.pillows[0]).toMatchObject({ deliveredOn: "2026-12-20" });
-    expect(findWash(later, "2026-12-21", "sheets", "2026-12-18")).toMatchObject({ state: "open", pillows: 1, points: 1 });
-    expect(kept(db)).toEqual([[null, "i-9", 1, "2026-12-10", "delivered"]]);
+    const whole = async (today: string) => wholeWashes(await care(db, today), today, "2027-09-01", "2029-01-31");
+    expect(byWhom(await care(db, "2026-12-17"))).toEqual([["i-9", "s-mum", "linked", "2026-09-01"]]);
+    expect(await whole("2027-09-03")).toEqual(["2027-09-03 whole open", "2028-09-01 whole ahead"]);
+    tickWhole(db, "2027-09-03");
+    db.customer_pillows = [];
+    expect(await whole("2027-09-06")).toEqual(["2027-09-03 whole done", "2028-12-22 whole ahead"]);
+    expect(openWhole(await care(db, "2027-12-17"), "2027-12-17")).toEqual([]);
+    db.customer_pillows = [{ customer_id: ME, sleeper_id: "s-mum", linked_at: "2027-09-10T03:00:00Z" }];
+    expect(await whole("2027-09-10")).toEqual(["2027-09-03 whole done", "2028-09-01 whole ahead"]);
+    expect(await whole("2028-09-01")).toEqual(["2027-09-03 whole done", "2028-09-01 whole open"]);
+    tickWhole(db, "2028-09-01");
+    db.customer_pillows = [];
+    expect(await whole("2028-09-04")).toEqual(["2027-09-03 whole done", "2028-09-01 whole done"]);
+    expect(openWhole(await care(db, "2028-12-22"), "2028-12-22")).toEqual([]);
+  });
+
+  it("does not offer Fri 4 Dec 2026 after the 23 Oct 2026 whole wash was ticked and Staff delete the fitting that put a Shopify-era holder on record", async () => {
+    const db = shopifyEraPillow(false);
+    db.customer_fittings = [{ id: "f-9", customer_id: ME, sleeper_id: null, fitted_at: "2025-11-01T03:00:00Z" }];
+    const on23Oct = await care(db, "2026-10-23");
+    expect(byWhom(on23Oct)).toEqual([["i-9", null, "imported", "2025-10-20"]]);
+    expect(findWash(on23Oct, "2026-10-23", "whole", "2026-10-23")).toMatchObject({ state: "open", pillows: 1, points: 5 });
+    tickWhole(db, "2026-10-23");
+    db.customer_fittings = [];
+    const on4Dec = await care(db, "2026-12-04");
+    expect(byWhom(on4Dec)).toEqual([["i-9", null, "delivered", "2025-12-04"]]);
+    expect(findWash(on4Dec, "2026-12-04", "whole", "2026-12-04")).toBeNull();
+    expect(openWhole(on4Dec, "2026-12-04")).toEqual([]);
+    expect(upcomingWash(on4Dec, "2026-12-04", "whole")).toMatchObject({ dueOn: "2027-12-10", pillows: 1, points: 5 });
   });
 
   it("reads back the start it has just kept in the same render, where Next shares an identical read made without a signal", async () => {

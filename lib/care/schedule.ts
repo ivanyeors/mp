@@ -9,6 +9,8 @@ export const DEFAULT_WASH_DAY: WashDay = 5;
 
 export const WHOLE_WASH_OPEN_DAYS = 35;
 
+export const WHOLE_WASH_MIN_GAP_DAYS = 300;
+
 export type WashState = "ahead" | "open" | "done" | "moved_on";
 
 export type CareTick = { task: WashTask; dueOn: SgDay; pillows: number; points: number };
@@ -110,7 +112,8 @@ function lastOpenOn(input: CareInput, task: WashTask, dueOn: SgDay): SgDay {
   return addDays(slotOnOrAfter(input, task, addDays(dueOn, 1))!, -1);
 }
 
-const sameRound = (a: SgDay, b: SgDay) => Math.abs(dayMs(a) - dayMs(b)) < 7 * DAY_MS;
+const tickedTooClose = (task: WashTask, ticked: SgDay, dueOn: SgDay) =>
+  Math.abs(dayMs(ticked) - dayMs(dueOn)) < (task === "whole" ? WHOLE_WASH_MIN_GAP_DAYS : 7) * DAY_MS;
 
 function pillowsDue(input: CareInput, d: SgDay): number {
   return input.pillows.filter((p) => firstDueOn(p.arrivedOn, input.washDay) <= d).length;
@@ -121,7 +124,7 @@ export function washDates(input: CareInput, today: SgDay, from: SgDay, to: SgDay
   for (const task of WASH_TASKS) {
     const ticks = input.ticks.filter((t) => t.task === task);
     for (const dueOn of slotsBetween(input, task, from, to)) {
-      if (ticks.some((t) => sameRound(t.dueOn, dueOn))) continue;
+      if (ticks.some((t) => tickedTooClose(task, t.dueOn, dueOn))) continue;
       const pillows = pillowsDue(input, dueOn);
       if (pillows === 0) continue;
       const last = lastOpenOn(input, task, dueOn);
@@ -170,7 +173,7 @@ export function washesClosedBy(input: CareInput, today: SgDay, day: WashDay): Cl
 }
 
 export function upcomingWash(input: CareInput, today: SgDay, task: WashTask): Wash | null {
-  return washDates(input, today, addDays(today, 1), addDays(today, 400)).find((w) => w.task === task) ?? null;
+  return washDates(input, today, addDays(today, 1), addDays(today, 2 * 366)).find((w) => w.task === task) ?? null;
 }
 
 export function monthOf(d: SgDay): SgMonth {

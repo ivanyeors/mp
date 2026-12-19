@@ -229,6 +229,11 @@ begin
                        'case:' || to_char(today - 20, 'YYYY-MM-DD'), 'whole:' || to_char(today - 9, 'YYYY-MM-DD'))),
          'the same round writes no entry';
 
+  assert pg_temp.refused(format('select record_care_tick(%L, %L, %L, 1)', ann, 'whole', today - 24)), 'a whole wash 21 days before one ticked';
+  assert pg_temp.refused(format('select record_care_tick(%L, %L, %L, 1)', ann, 'whole', today - 302)), 'a whole wash 299 days before one ticked';
+  assert not exists (select 1 from care_ticks where customer_id = ann and task = 'whole' and due_on in (today - 24, today - 302)), 'a refused whole wash writes no tick';
+  assert record_care_tick(ann, 'whole', today - 303, 1) = 5, 'a whole wash 300 days before one ticked pays';
+
   assert pg_temp.refused(format('select record_care_tick(%L, %L, %L, 1)', ann, 'sheets', today + 1)), 'a wash still ahead';
   assert pg_temp.refused(format('select record_care_tick(%L, %L, %L, 0)', ann, 'sheets', today - 7)), 'no pillows';
   assert pg_temp.refused(format('select record_care_tick(%L, %L, %L, 4)', ann, 'sheets', today - 7)), 'more pillows than Ann holds (the bolster and the unpaid one do not count)';
@@ -310,6 +315,9 @@ begin
   assert record_care_tick(cy, 'sheets', today - 7, 2) = 2, 'Cy: her linked pillow and Dan''s fitted one, 1 each';
   assert (select note from t_act where who = 'Cy' and kind = 'care_done') = 'Cover sheets, ' || to_char(today - 7, 'FMDD Mon YYYY') || ', 2 pillows',
          'Cy: the entry counts both';
+  assert record_care_tick(cy, 'whole', today - 400, 1) = 5, 'Cy: a whole wash';
+  assert pg_temp.refused(format('select record_care_tick(%L, %L, %L, 1)', cy, 'whole', today - 200)), 'Cy: a whole wash 200 days after one ticked';
+  assert record_care_tick(cy, 'whole', today - 100, 1) = 5, 'Cy: a whole wash 300 days after one ticked pays';
   assert pg_temp.refused(format('select record_care_tick(%L, %L, %L, 1)', ed, 'sheets', today - 7)), 'Ed: a fitting with no Shopify-era order is no pillow';
 
   update customers set wash_day = 6, wash_day_set_on = today - 4 where id = fay;
@@ -519,7 +527,7 @@ declare
   v_activity integer;
 begin
   select sum(points) into v_activity from t_act where who = 'Ann';
-  assert v_activity = (3 + 6 + 5 + 3 + 3 + 3) + (5 + 5) + 2 + 50 + (100 + 100) + 50, 'Ann''s activity points: ' || v_activity;
+  assert v_activity = (3 + 6 + 5 + 5 + 3 + 3 + 3) + (5 + 5) + 2 + 50 + (100 + 100) + 50, 'Ann''s activity points: ' || v_activity;
   assert (select earned from points_milestone_progress where customer_id = ann) = 100, 'activity points never move the Milestone bonus bar';
   assert grant_milestone_bonuses_for(ann) = 0, 'no milestone bonus from activity points';
   assert (select available from points_balance(ann)) = 100 + v_activity, 'activity points are usable at once';

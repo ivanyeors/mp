@@ -290,6 +290,32 @@ describe("markWashDone after Staff re-save a link", () => {
   });
 });
 
+describe("markWashDone for a whole wash whose date moved after it was ticked", () => {
+  it("refuses Fri 13 Nov 2026 after the 4 Dec 2026 whole wash was ticked and a re-adjustment on 7 Dec puts the holder on record from a 10 Nov 2025 fitting, and pays Fri 12 Nov 2027", async () => {
+    h.db.customer_purchase_lines = [
+      { customer_id: ME, product_type: "pillow", tier: "premium", order_id: "o-1", order_item_id: "i-1", paid_at: "2025-11-25T04:00:00Z" },
+    ];
+    h.db.order_items = [{ id: "i-1", quantity: 1, returned_quantity: 0 }];
+    h.db.orders = [{ id: "o-1", customer_id: ME, delivered_at: "2025-12-02T04:00:00Z" }];
+    h.db.customer_fittings = [{ id: "f-1", customer_id: ME, sleeper_id: null, fitted_at: "2025-11-10T03:00:00Z" }];
+    h.db.care_ticks = [];
+    h.db.points_ledger = [];
+    at("2026-12-04T04:00:00Z");
+    expect(await markWashDone("whole", "2026-12-04")).toMatchObject({ ok: true });
+
+    h.db.customer_pillows = [{ customer_id: ME, sleeper_id: null, linked_at: "2026-12-07T03:00:00Z" }];
+    at("2026-12-07T04:00:00Z");
+    expect(await markWashDone("whole", "2026-11-13")).toEqual({ ok: false, error: "This wash can't be ticked today." });
+
+    at("2027-11-12T04:00:00Z");
+    expect(await markWashDone("whole", "2027-11-12")).toMatchObject({ ok: true });
+    expect(rpcCalls("record_care_tick").map((c) => [c.args.p_task, c.args.p_due_on, c.args.p_pillows])).toEqual([
+      ["whole", "2026-12-04", 1],
+      ["whole", "2027-11-12", 1],
+    ]);
+  });
+});
+
 describe("markWashDone when a pillow is named for someone else", () => {
   it("pays the 11 Dec sheets and the 20 Nov case for P1 alone after P1, delivered 18 Aug and kept as the holder's, is named Mum's on 17 Dec and P2 came on 16 Dec", async () => {
     h.db.customer_sleepers = [{ id: "s-mum", customer_id: ME, name: "Mum", created_at: "2026-08-01T04:00:00Z" }];

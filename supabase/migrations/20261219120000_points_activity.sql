@@ -22,7 +22,10 @@
 --    never opens a wash that had already moved on. Not granted to
 --    authenticated: the server reads them.
 -- 3. care_ticks: the Customer's Mark done on one wash date, one per Customer,
---    task and round (no two of a task within 6 days, record_care_tick).
+--    task and round (no two of a task within 6 days, record_care_tick), and
+--    no two whole washes fewer than 300 days apart: a whole wash whose date
+--    moved (a start lent back once, a person put on record or taken off it)
+--    is never paid again within the year.
 --    Kept when it pays nothing (Points off, a partner, an amount of 0), so
 --    the calendar still shows it done. points_ledger_id is the care_done
 --    entry that paid it.
@@ -344,9 +347,10 @@ grant select on public.admin_points_summary to service_role;
 -- migrated_customers.shopify_orders_count). One tick per round:
 -- a tick of the same task within 6 days of one already there (the same wash,
 -- or the same round moved by a change of wash day) writes nothing and returns
--- 0, as sameRound in lib/care/schedule.ts. The Customer's row is locked
--- first, so two ticks at once on different days cannot both pass that check.
--- The tick is kept when it pays nothing.
+-- 0, and a whole wash fewer than 300 days from a whole wash already ticked is
+-- refused, as tickedTooClose in lib/care/schedule.ts. The Customer's row is
+-- locked first, so two ticks at once on different days cannot both pass
+-- those checks. The tick is kept when it pays nothing.
 create or replace function public.record_care_tick(
   p_customer_id uuid,
   p_task        text,
@@ -404,6 +408,15 @@ begin
        and abs(t.due_on - p_due_on) < 7
   ) then
     return 0;
+  end if;
+  if p_task = 'whole' and exists (
+    select 1 from care_ticks t
+     where t.customer_id = p_customer_id
+       and t.task = 'whole'
+       and abs(t.due_on - p_due_on) < 300
+  ) then
+    raise exception 'record_care_tick: a whole wash was ticked fewer than 300 days from %', p_due_on
+      using errcode = 'check_violation';
   end if;
   if p_due_on < (select c.wash_day_set_on from customers c where c.id = p_customer_id) then
     raise exception 'record_care_tick: the wash of % was due before the wash day changed', p_due_on
