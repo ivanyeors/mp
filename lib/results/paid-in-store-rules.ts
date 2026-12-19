@@ -1,11 +1,16 @@
 import { rowDropReason, type DropRowFacts } from "@/lib/results/drop-reason";
 import type { DropReasonKind } from "@/lib/results/drop-reason-kinds";
 
-export const PAID_IN_STORE_REASONS: ReadonlySet<DropReasonKind> = new Set<DropReasonKind>(["did_not_pay", "saved_not_bought"]);
+export const PAID_IN_STORE_REASONS: ReadonlySet<DropReasonKind> = new Set<DropReasonKind>([
+  "did_not_pay",
+  "saved_not_bought",
+  "card_step",
+]);
 
 export type PaidInStoreFacts = {
   status?: string | null;
   source?: string | null;
+  attribution_source?: string | null;
   payment_intent_id?: string | null;
   created_at: string | null;
   order_id?: string | null;
@@ -39,12 +44,17 @@ const PAID_ON_THEIR_OWN_DEVICE = new Set(["staff_assisted"]);
 export function offersPaidInStore(rows: readonly PaidInStoreFacts[], now: Date = new Date()): boolean {
   return (
     rows.length > 0 &&
-    rows.every((row) => !PAID_ON_THEIR_OWN_DEVICE.has(row.source ?? "") && paidInStoreReason(row, now) !== null)
+    rows.every(
+      (row) =>
+        !PAID_ON_THEIR_OWN_DEVICE.has(row.source ?? "") &&
+        row.attribution_source !== "assist" &&
+        paidInStoreReason(row, now) !== null,
+    )
   );
 }
 
 export function notPaidInStoreReason(row: PaidInStoreFacts, now: Date = new Date()): string {
   const reads = rowDropReason(dropFacts(row), now)?.label;
-  const only = "Only a Dropped Result that reads Did not pay or Saved, not bought can be recorded as paid in store.";
+  const only = "Only a Dropped Result that reads Did not pay, Saved, not bought or Left at the card step can be recorded as paid in store.";
   return reads ? `${only} This one reads ${reads}.` : `${only} This one isn't Dropped.`;
 }
