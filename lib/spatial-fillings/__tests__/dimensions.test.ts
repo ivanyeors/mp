@@ -99,6 +99,49 @@ describe("pouchKey", () => {
     expect(pouchKey({ name: "Cervical Neck Support", category: "accessories", size: "M" })).toBe("neck/m");
     expect(pouchKey({ name: "Latex", subtype: null })).toBe("other/latex");
   });
+
+  it("keys 6D++ apart from 6D+ (S++ is its own filling)", () => {
+    expect(pouchKey({ name: "6D++", subtype: null, size: "S" })).toBe("6d++/s");
+    expect(pouchKey({ name: "filling", subtype: "6D++ (S)" })).toBe("6d++/s");
+    expect(pouchKey({ name: "6D+", subtype: null, size: "S" })).toBe("6d+/s");
+    expect(pouchKey({ name: "6D", subtype: null, size: "S" })).toBe("6d/s");
+  });
+});
+
+describe("the owner's filling sizes (19-12-2026), entered as they sit in a Size M pillow", () => {
+  const sized = (name: string, size: string) => resolveDims({ name, subtype: null, size }).dims;
+  const S = { flatWidthMm: 250, flatLengthMm: 250, widthMm: 175, lengthMm: 175, thicknessMm: 140, minThicknessMm: 40, minWidthMm: 147 };
+  const M = { flatWidthMm: 300, flatLengthMm: 300, widthMm: 210, lengthMm: 210, thicknessMm: 168, minThicknessMm: 48, minWidthMm: 176 };
+  const L = { flatWidthMm: 350, flatLengthMm: 350, widthMm: 245, lengthMm: 245, thicknessMm: 196, minThicknessMm: 56, minWidthMm: 206 };
+
+  it("is 25 / 30 / 35 cm sewn, filled to 70 % of that, 14 cm thick at S growing by the sewn-size ratio", () => {
+    expect(sized("6D", "S")).toEqual(S);
+    expect(sized("6D+", "S")).toEqual(S);
+    expect(sized("6D++", "S")).toEqual(S);
+    expect(sized("6D", "M")).toEqual(M);
+    expect(sized("6D", "L")).toEqual(L);
+    expect(sized("6D+", "L")).toEqual(L);
+  });
+
+  it("stays labelled unmeasured until someone saves real numbers on the Dimensions tab", () => {
+    for (const [name, size] of [["6D", "S"], ["6D++", "S"], ["6D", "M"], ["6D+", "L"]]) {
+      expect(resolveDims({ name, subtype: null, size })).toMatchObject({ source: "fallback", measuredOn: null });
+    }
+  });
+
+  it("scales the S pouch into every pillow Size by that Size's own proportions to M", () => {
+    const rows = PILLOW_SIZES.map((size) => {
+      const s = pouchAtSize(sized("6D", "S"), sizeFactors(PILLOW_DIMENSIONS[size]));
+      return [size, Math.round(s.widthMm), Math.round(s.lengthMm), Math.round(s.thicknessMm)];
+    });
+    expect(rows).toEqual([
+      ["XS", 150, 162, 92],
+      ["S", 160, 175, 116],
+      ["M", 175, 175, 140],
+      ["L", 189, 186, 163],
+      ["XL", 207, 194, 186],
+    ]);
+  });
 });
 
 describe("resolveDims", () => {
@@ -113,7 +156,7 @@ describe("resolveDims", () => {
   });
 
   it("uses the family fallback for an unmeasured pouch and the generic pouch for an unknown type", () => {
-    const sixD = resolveDims({ name: "filling", subtype: "6D (L)" });
+    const sixD = resolveDims({ name: "filling", subtype: "6D (XL)" });
     expect(sixD.source).toBe("fallback");
     expect(sixD.dims.widthMm).toBe(POUCH_FAMILY_FALLBACKS["6d"].widthMm);
     const latex = resolveDims({ name: "Latex", subtype: null });

@@ -133,18 +133,25 @@ describe("placing an Ear Comfort Pad", () => {
 });
 
 describe("its dimensions", () => {
-  it("keys as ear/one-size unsized, and by size when it has one", () => {
-    expect(pouchKey({ name: "Ear Comfort Pad", size: null })).toBe(EAR_PAD_KEY);
-    expect(pouchKey({ name: "Ear Comfort Pad", size: "-" })).toBe(EAR_PAD_KEY);
+  it("keys an unsized pad as the M pad (it replaced the one-size pad), and by size when it has one", () => {
+    expect(EAR_PAD_KEY).toBe("ear/m");
+    expect(pouchKey({ name: "Ear Comfort Pad", size: null })).toBe("ear/m");
+    expect(pouchKey({ name: "Ear Comfort Pad", size: "-" })).toBe("ear/m");
+    expect(pouchKey({ name: "Ear Comfort Pad", size: "M" })).toBe("ear/m");
     expect(pouchKey({ name: "Ear Comfort Pad", size: "L" })).toBe("ear/l");
   });
 
-  it("resolves to its own fallback until measured, and is a row on the Dimensions tab", () => {
-    const r = resolveDims({ name: "Ear Comfort Pad", category: "accessories" });
-    expect(r).toMatchObject({ key: EAR_PAD_KEY, kind: "pouch", source: "fallback" });
-    expect(r.dims).toMatchObject({ widthMm: 180, lengthMm: 180, thicknessMm: 40, minThicknessMm: 18 });
-    const row = pouchCatalog(CODE_REGISTRY).find((p) => p.key === EAR_PAD_KEY);
-    expect(row).toMatchObject({ label: "Ear Comfort Pad", source: "unmeasured", dims: r.dims });
+  it("comes in M (30 cm sewn) and L (35 cm sewn), each a row on the Dimensions tab and still unmeasured", () => {
+    const m = resolveDims({ name: "Ear Comfort Pad", category: "accessories" });
+    const l = resolveDims({ name: "Ear Comfort Pad", size: "L", category: "accessories" });
+    expect(m).toMatchObject({ key: "ear/m", kind: "pouch", source: "fallback" });
+    expect(m.dims).toMatchObject({ widthMm: 210, lengthMm: 210, flatWidthMm: 300, thicknessMm: 168, minThicknessMm: 48 });
+    expect(l.dims).toMatchObject({ widthMm: 245, lengthMm: 245, flatWidthMm: 350, thicknessMm: 196, minThicknessMm: 56 });
+    const rows = pouchCatalog(CODE_REGISTRY).filter((p) => p.key.startsWith("ear/"));
+    expect(rows.map((r) => [r.key, r.label, r.source])).toEqual([
+      ["ear/m", "Ear Comfort Pad (M) · 120 g", "unmeasured"],
+      ["ear/l", "Ear Comfort Pad (L) · 155 g", "unmeasured"],
+    ]);
   });
 
   it("takes a Settings row over the fallback", () => {

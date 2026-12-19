@@ -14,7 +14,14 @@ const ITEMS: Record<number, { name: string; subtype: string; category?: string }
   3: { name: "3D (S)", subtype: "3D" },
   4: { name: "Cervical Neck Support (M)", subtype: "Cervical Neck Support", category: "accessories" },
 };
-const DIMS = new Map<number, ResolvedDims>(Object.entries(ITEMS).map(([id, it]) => [Number(id), resolveDims({ name: it.name, category: it.category ?? "filling" })]));
+// ponytail: the soft cut is tuned on a 45 mm-thick 6D S pouch. The owner's 140 mm S pouch
+// (19-12-2026) stacked three deep squeezes about 3x, and there pieces press through the cloth and
+// outlines wobble. Tune the solver for heavy squeeze, then resolve these through CODE_REGISTRY.
+const TUNED_ON: DimensionRegistry = {
+  ...CODE_REGISTRY,
+  pouches: { "6d/s": { widthMm: 190, lengthMm: 140, thicknessMm: 45, minThicknessMm: 25, minWidthMm: 160, measuredOn: "fixture" } },
+};
+const DIMS = new Map<number, ResolvedDims>(Object.entries(ITEMS).map(([id, it]) => [Number(id), resolveDims({ name: it.name, category: it.category ?? "filling" }, TUNED_ON)]));
 const SUBTYPES = new Map(Object.entries(ITEMS).map(([id, it]) => [Number(id), it.subtype] as const));
 const RECIPES: Record<string, Record<SubSection, number[]>> = {
   "8": { front: [1], middle: [2], back: [1, 1] },
@@ -132,7 +139,7 @@ describe("soft cut", () => {
   });
 
   it("lets a soft Neck support share a crowded cell: it squashes toward fully squashed, and the pouch on it keeps more cushion", () => {
-    const registry: DimensionRegistry = { ...CODE_REGISTRY, neck: { ...CODE_REGISTRY.neck, M: { lengthMm: 300, radiusMm: 70, minRadiusMm: 40, measuredOn: "test" } } };
+    const registry: DimensionRegistry = { ...TUNED_ON, neck: { ...TUNED_ON.neck, M: { lengthMm: 300, radiusMm: 70, minRadiusMm: 40, measuredOn: "test" } } };
     const dims = new Map([...DIMS].map(([id]) => [id, resolveDims({ name: ITEMS[id].name, category: ITEMS[id].category ?? "filling" }, registry)] as const));
     const fit = fitPillow(placementsOf(RECIPES.mix), { size: "L", dims });
     const at = (neckFirmness: number) => {

@@ -196,7 +196,44 @@ export type BolsterDimensions = { lengthMm: number; diameterMm: number };
 
 export type Measured<T> = T & { measuredOn: string | null };
 
-export const POUCH_DIMENSIONS: Readonly<Record<string, Measured<PouchDimensions>>> = {};
+const S_SEWN_MM = 250;
+const S_THICKNESS_MM = 140;
+const S_MIN_THICKNESS_MM = 40;
+const FILLED_SHARE_OF_SEWN = 0.7;
+const MIN_WIDTH_SHARE = 0.84;
+
+// ponytail: owner's first estimate (19-12-2026): filled size is 70 % of the sewn square, and
+// thickness grows from the S pouch's 140 / 40 mm by the sewn-size ratio. Unmeasured until the
+// owner saves real numbers per entry on the Dimensions tab, which override these.
+function sewnPouch(sewnMm: number): Measured<PouchDimensions> {
+  const filledMm = Math.round(sewnMm * FILLED_SHARE_OF_SEWN);
+  const grow = sewnMm / S_SEWN_MM;
+  return {
+    widthMm: filledMm,
+    lengthMm: filledMm,
+    thicknessMm: Math.round(S_THICKNESS_MM * grow),
+    minThicknessMm: Math.round(S_MIN_THICKNESS_MM * grow),
+    minWidthMm: Math.round(filledMm * MIN_WIDTH_SHARE),
+    flatWidthMm: sewnMm,
+    flatLengthMm: sewnMm,
+    measuredOn: null,
+  };
+}
+
+const SEWN_S = sewnPouch(250);
+const SEWN_M = sewnPouch(300);
+const SEWN_L = sewnPouch(350);
+
+export const POUCH_DIMENSIONS: Readonly<Record<string, Measured<PouchDimensions>>> = {
+  "6d/s": SEWN_S,
+  "6d+/s": SEWN_S,
+  "6d++/s": SEWN_S,
+  "6d/m": SEWN_M,
+  "6d/l": SEWN_L,
+  "6d+/l": SEWN_L,
+  "ear/m": SEWN_M,
+  "ear/l": SEWN_L,
+};
 
 export const POUCH_FAMILY_FALLBACKS: Readonly<Record<string, Measured<PouchDimensions>>> = {
   "3d": {
@@ -271,7 +308,7 @@ export type ResolvedDims = {
   measuredOn: string | null;
 };
 
-const DENSITY = /^\s*(\d+D)(\+)?/i;
+const DENSITY = /^\s*(\d+D)(\+*)/i;
 const SIZE_TOKENS = new Set(["xs", "s", "m", "l", "xl"]);
 const VARIANT_ALIASES: Readonly<Record<string, string>> = { fold: "folded" };
 
@@ -291,7 +328,7 @@ export type DimensionItemLike = {
   category?: string | null;
 };
 
-export const EAR_PAD_KEY = "ear/one-size";
+export const EAR_PAD_KEY = "ear/m";
 
 export function pouchKey(item: DimensionItemLike): string {
   const descriptor = fillingDescriptor({ name: item.name, subtype: item.subtype ?? null });

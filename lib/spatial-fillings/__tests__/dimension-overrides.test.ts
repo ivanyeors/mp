@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { LOFT_ALLOWANCE, POUCH_FAMILY_FALLBACKS, resolveDims } from "../dimensions";
+import { LOFT_ALLOWANCE, POUCH_DIMENSIONS, POUCH_FAMILY_FALLBACKS, resolveDims } from "../dimensions";
 import {
   effectiveRegistry,
   loftAllowance,
@@ -46,6 +46,10 @@ describe("effectiveRegistry", () => {
   it("leaves a key with no row on the code value and an unknown key on its family fallback", () => {
     const registry = effectiveRegistry([row("6d/l")], [], null);
     expect(resolveDims({ name: "filling", subtype: "6D (S)" }, registry)).toMatchObject({
+      source: "fallback",
+      dims: { widthMm: POUCH_DIMENSIONS["6d/s"].widthMm },
+    });
+    expect(resolveDims({ name: "filling", subtype: "6D (XL)" }, registry)).toMatchObject({
       source: "fallback",
       dims: { widthMm: POUCH_FAMILY_FALLBACKS["6d"].widthMm },
     });

@@ -23,9 +23,9 @@ export type SampleItem = {
 export const SOFT_BODY_SAMPLE_ITEMS: readonly SampleItem[] = [
   { id: 1, name: "6D (S)", subtype: "6D", size: "S" },
   { id: 2, name: "6D Fold (S)", subtype: "6D", size: "S", label: "6D Fold" },
-  { id: 3, name: "3D (S)", subtype: "3D", size: "S" },
+  { id: 3, name: "6D+ (S)", subtype: "6D+", size: "S" },
   { id: 4, name: "Cervical Neck Support (M)", subtype: "Cervical Neck Support", category: "accessories", size: "M" },
-  { id: 5, name: "Ear Comfort Pad", subtype: "Ear Comfort Pad", category: "accessories", size: null },
+  { id: 5, name: "Ear Comfort Pad (M)", subtype: "Ear Comfort Pad", category: "accessories", size: "M" },
 ];
 
 export type SampleRecipe = {
@@ -125,6 +125,6 @@ export function sampleItemMaps(registry: DimensionRegistry = CODE_REGISTRY): {
   return {
     itemSubtypes: new Map(items.map((i) => [i.id, i.label ?? i.subtype])),
     itemSizes: new Map(items.map((i) => [i.id, i.size])),
-    itemDims: new Map(items.map((i) => [i.id, resolveDims({ name: i.name, category: i.category ?? "filling" }, registry)])),
+    itemDims: new Map(items.map((i) => [i.id, resolveDims({ name: i.name, size: i.size, category: i.category ?? "filling" }, registry)])),
   };
 }

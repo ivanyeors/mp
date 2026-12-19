@@ -7,7 +7,7 @@ export type FillingItemLike = {
   size: string | null;
 };
 
-const DENSITY = /^\s*(\d+D)(\+)?/i;
+const DENSITY = /^\s*(\d+D)(\+*)/i;
 
 export const NECK_SUPPORT = /cervical|neck support/i;
 
@@ -35,8 +35,8 @@ export function fillingFamily(descriptor: string | null): { key: string; label: 
   const m = s.match(DENSITY);
   if (!m) return { key: "other", label: "Other" };
   const density = m[1].toUpperCase();
-  const premium = Boolean(m[2]) || s.endsWith("+");
-  const label = premium ? `${density}+` : density;
+  const pluses = m[2].length || (s.endsWith("+") ? 1 : 0);
+  const label = density + "+".repeat(pluses);
   return { key: label.toLowerCase(), label };
 }
 
@@ -89,7 +89,7 @@ function familyRank(key: string): number {
   if (key === "neck") return 1000;
   if (key === "ear") return 1001;
   const density = Number(key.match(/^(\d+)d/)?.[1] ?? 0);
-  return density + (key.endsWith("+") ? 0.5 : 0);
+  return density + (key.match(/\+/g)?.length ?? 0) * 0.25;
 }
 
 export function fillingItemsToSunburst(items: FillingItemLike[]): SunburstNode[] {

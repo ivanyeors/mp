@@ -21,7 +21,7 @@ describe("calibrationSheet", () => {
     expect(sheet.footprints.length).toBeGreaterThanOrEqual(12);
     expect(sheet.neck.map((n) => n.label)).toEqual(["Neck support XS", "Neck support S", "Neck support M", "Neck support L"]);
     expect(sheet.unmeasured).not.toContain("6D (L)");
-    expect(sheet.unmeasured).toContain("6D (S)");
+    expect(sheet.unmeasured).toContain("6D (S) · 40 g");
     expect(calibrationSheet(CODE_REGISTRY).unmeasured.length).toBe(sheet.footprints.length + sheet.neck.length);
   });
 

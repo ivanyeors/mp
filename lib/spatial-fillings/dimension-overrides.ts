@@ -102,19 +102,20 @@ export type NeckCatalogEntry = {
 };
 
 export const POUCH_CATALOG: readonly { key: string; label: string }[] = [
-  { key: "3d/s", label: "3D (S)" },
-  { key: "6d/s", label: "6D (S)" },
-  { key: "6d/m", label: "6D (M)" },
-  { key: "6d/l", label: "6D (L)" },
+  { key: "6d/s", label: "6D (S) · 40 g" },
+  { key: "6d/m", label: "6D (M) · 80 g" },
+  { key: "6d/l", label: "6D (L) · 100 g" },
   { key: "6d/xl", label: "6D (XL)" },
   { key: "6d/corner", label: "6D (Corner)" },
   { key: "6d/folded/s", label: "6D Fold S" },
   { key: "6d/folded/m", label: "6D Fold M" },
   { key: "6d/folded/l", label: "6D Fold L" },
-  { key: "6d+/s", label: "6D+ (S)" },
-  { key: "6d+/l", label: "6D+ (L)" },
+  { key: "6d+/s", label: "6D+ (S) · 50 g" },
+  { key: "6d+/l", label: "6D+ (L) · 120 g" },
   { key: "6d+/folded", label: "6D+ (Folded)" },
-  { key: "ear/one-size", label: "Ear Comfort Pad" },
+  { key: "6d++/s", label: "6D++ (S) · 65 g" },
+  { key: "ear/m", label: "Ear Comfort Pad (M) · 120 g" },
+  { key: "ear/l", label: "Ear Comfort Pad (L) · 155 g" },
 ];
 
 function fallbackFor(key: string): Measured<PouchDimensions> {

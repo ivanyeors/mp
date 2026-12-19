@@ -59,12 +59,12 @@ describe("recipePlacements", () => {
 describe("sampleItemMaps", () => {
   it("labels the fold apart from the plain 6D and resolves each Item as the testing preview did", () => {
     const { itemSubtypes, itemSizes, itemDims } = sampleItemMaps();
-    expect([...itemSubtypes]).toEqual([[1, "6D"], [2, "6D Fold"], [3, "3D"], [4, "Cervical Neck Support"], [5, "Ear Comfort Pad"]]);
+    expect([...itemSubtypes]).toEqual([[1, "6D"], [2, "6D Fold"], [3, "6D+"], [4, "Cervical Neck Support"], [5, "Ear Comfort Pad"]]);
     expect(itemSizes.get(4)).toBe("M");
-    expect(itemSizes.get(5)).toBeNull();
-    expect([1, 2, 3, 4, 5].map((id) => itemDims.get(id)?.key)).toEqual(["6d/s", "6d/s", "3d/s", "neck/m", "ear/one-size"]);
+    expect(itemSizes.get(5)).toBe("M");
+    expect([1, 2, 3, 4, 5].map((id) => itemDims.get(id)?.key)).toEqual(["6d/s", "6d/s", "6d+/s", "neck/m", "ear/m"]);
     expect(itemDims.get(4)?.kind).toBe("neck");
-    expect(itemDims.get(5)).toMatchObject({ kind: "pouch", source: "fallback", dims: { widthMm: 180, lengthMm: 180, thicknessMm: 40 } });
+    expect(itemDims.get(5)).toMatchObject({ kind: "pouch", source: "fallback", dims: { widthMm: 210, lengthMm: 210, thicknessMm: 168 } });
   });
 });
 
@@ -79,8 +79,8 @@ describe("registryFromCatalog", () => {
         measuredOn: "2026-10-01",
       },
       {
-        key: "3d/s",
-        label: "3D (S)",
+        key: "6d+/s",
+        label: "6D+ (S)",
         dims: { widthMm: 1, lengthMm: 1, thicknessMm: 1, minThicknessMm: 1, minWidthMm: 1 },
         source: "unmeasured",
         measuredOn: null,
@@ -94,7 +94,7 @@ describe("registryFromCatalog", () => {
     const registry = registryFromCatalog(payload);
     const { itemDims } = sampleItemMaps(registry);
     expect(itemDims.get(1)).toMatchObject({ source: "configured", dims: { widthMm: 200, thicknessMm: 50 } });
-    expect(itemDims.get(3)).toEqual(resolveDims({ name: "3D (S)", category: "filling" }));
+    expect(itemDims.get(3)).toEqual(resolveDims({ name: "6D+ (S)", size: "S", category: "filling" }));
     expect(itemDims.get(4)).toMatchObject({ kind: "neck", source: "configured", dims: { widthMm: 320, thicknessMm: 60 } });
     expect(registry.loftAllowance).toBe(0.15);
   });

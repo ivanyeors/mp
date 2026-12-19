@@ -14,6 +14,7 @@ export type FillingVisual = {
 };
 
 const FAMILY_COLORS: Record<string, string> = {
+  "6d++": "#b45309",
   "6d+": "#f59e0b",
   "6d": "#38bdf8",
   "3d": "#a78bfa",
