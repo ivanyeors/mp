@@ -15,6 +15,7 @@ vi.mock("@/lib/supabase/server", () => ({
         eq: () => b,
         select: () => b,
         single: async () => ({ data: { ...h.row }, error: null }),
+        maybeSingle: async () => ({ data: { ...h.row }, error: null }),
       };
       return b;
     },
@@ -36,6 +37,21 @@ describe("approving a Shop review from the Admin Panel", () => {
   it("pays the review's points through grant_review_checked", async () => {
     expect((await patch({ status: "approved" })).status).toBe(200);
     expect(h.rpc.mock.calls).toEqual([["grant_review_checked", { p_review_id: ID }]]);
+  });
+
+  it("pays when a rejected review is approved", async () => {
+    h.row.status = "rejected";
+    await patch({ status: "approved" });
+    expect(h.rpc.mock.calls).toEqual([["grant_review_checked", { p_review_id: ID }]]);
+  });
+
+  it("pays nothing for an edit of a review already approved, even one that sends approved again", async () => {
+    h.row.status = "approved";
+    expect((await patch({ author_name: "Mei T." })).status).toBe(200);
+    expect((await patch({ status: "approved" })).status).toBe(200);
+    expect((await patch({ status: "approved", rating: 5, title: "Better" })).status).toBe(200);
+    expect(h.row).toMatchObject({ status: "approved", author_name: "Mei T.", rating: 5, title: "Better" });
+    expect(h.rpc).not.toHaveBeenCalled();
   });
 
   it("pays nothing when the review is rejected or left pending", async () => {

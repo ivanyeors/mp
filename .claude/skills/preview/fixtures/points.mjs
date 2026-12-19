@@ -246,7 +246,8 @@ export default function points({ scenario, now }) {
       // 20261219120000_points_activity.sql: each pays its kind once, by activity_key, at the amount saved.
       record_care_tick: ({ p_customer_id, p_task, p_due_on, p_pillows }, { tables }) => {
         const ticks = (tables.care_ticks ??= []);
-        if (ticks.some((t) => t.customer_id === p_customer_id && t.task === p_task && t.due_on === p_due_on)) return 0;
+        const days = (a, b) => Math.abs(Date.parse(a) - Date.parse(b)) / 86_400_000;
+        if (ticks.some((t) => t.customer_id === p_customer_id && t.task === p_task && days(t.due_on, p_due_on) < 7)) return 0;
         const tick = { id: `tick-${ticks.length + 1}`, customer_id: p_customer_id, task: p_task, due_on: p_due_on, pillows: p_pillows, points_ledger_id: null, created_at: new Date().toISOString() };
         ticks.push(tick);
         const amount = setting(tables, `points_care_${p_task}`, { sheets: 1, case: 2, whole: 5 }[p_task] ?? 0);

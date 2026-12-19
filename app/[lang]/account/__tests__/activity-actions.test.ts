@@ -8,6 +8,7 @@ const h = vi.hoisted(() => ({
   sessionCustomerId: null as string | null,
   calls: [] as { fn: string; args: Record<string, unknown> }[],
   failMonth: false,
+  sameRound: false,
 }));
 
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
@@ -23,7 +24,7 @@ vi.mock("@/lib/supabase/server", async () => {
           const exists = h.db.care_ticks!.some(
             (t) => t.customer_id === args.p_customer_id && t.task === args.p_task && t.due_on === args.p_due_on,
           );
-          if (exists) return Promise.resolve({ data: 0, error: null });
+          if (exists || h.sameRound) return Promise.resolve({ data: 0, error: null });
           h.db.care_ticks!.push({ customer_id: args.p_customer_id, task: args.p_task, due_on: args.p_due_on, pillows: args.p_pillows });
           return Promise.resolve({ data: Number(args.p_pillows), error: null });
         }
@@ -58,6 +59,7 @@ beforeEach(() => {
   h.sessionCustomerId = ME;
   h.calls = [];
   h.failMonth = false;
+  h.sameRound = false;
   h.db = {
     customers: [
       { id: ME, wash_day: 5 },
@@ -165,6 +167,15 @@ describe("markWashDone", () => {
     at("2026-12-25T04:00:00Z");
     expect(await markWashDone("sheets", "2026-12-25")).toEqual({ ok: true, points: 2, monthPoints: 5 });
     expect(rpcCalls("grant_care_month").map((c) => c.args)).toEqual([{ p_customer_id: ME, p_month: "2026-12" }]);
+  });
+
+  it("does not pay the month for a tick the database turned down as the same round", async () => {
+    at("2026-12-25T04:00:00Z");
+    h.db.care_ticks!.push({ customer_id: ME, task: "sheets", due_on: "2026-12-18", pillows: 2 });
+    h.db.care_ticks!.push({ customer_id: ME, task: "case", due_on: "2026-12-18", pillows: 2 });
+    h.sameRound = true;
+    expect(await markWashDone("sheets", "2026-12-25")).toEqual({ ok: true, points: 0, monthPoints: 0 });
+    expect(h.calls.map((c) => c.fn)).toEqual(["record_care_tick"]);
   });
 
   it("keeps the tick when the month payment fails", async () => {

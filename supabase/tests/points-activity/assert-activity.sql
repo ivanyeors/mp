@@ -213,6 +213,15 @@ begin
   assert record_care_tick(ann, 'whole', today - 3, 1) = 5, 'whole: 5 per pillow';
   assert record_care_tick(ann, 'sheets', today, 3) = 3, 'today can be ticked';
 
+  assert record_care_tick(ann, 'sheets', today - 8, 3) = 0, 'six days after a ticked wash: the same round, nothing';
+  assert record_care_tick(ann, 'case', today - 20, 3) = 0, 'six days before a ticked case wash: the same round, nothing';
+  assert record_care_tick(ann, 'whole', today - 9, 1) = 0, 'six days before a ticked whole wash: the same round, nothing';
+  assert not exists (select 1 from care_ticks where customer_id = ann and (task, due_on) in
+                       (('sheets', today - 8), ('case', today - 20), ('whole', today - 9))), 'the same round writes no tick';
+  assert not exists (select 1 from t_act where activity_key in ('sheets:' || to_char(today - 8, 'YYYY-MM-DD'),
+                       'case:' || to_char(today - 20, 'YYYY-MM-DD'), 'whole:' || to_char(today - 9, 'YYYY-MM-DD'))),
+         'the same round writes no entry';
+
   assert pg_temp.refused(format('select record_care_tick(%L, %L, %L, 1)', ann, 'sheets', today + 1)), 'a wash still ahead';
   assert pg_temp.refused(format('select record_care_tick(%L, %L, %L, 0)', ann, 'sheets', today - 7)), 'no pillows';
   assert pg_temp.refused(format('select record_care_tick(%L, %L, %L, 4)', ann, 'sheets', today - 7)), 'more pillows than Ann holds (the bolster and the unpaid one do not count)';
@@ -378,12 +387,16 @@ begin
 end $$;
 
 -- ---------------------------------------------------------------- the races
-create temp table race_sql (name text primary key, q text, pays integer);
+create temp table race_sql (name text primary key, q text, q2 text, pays integer);
 insert into race_sql values
   ('tick', format('select record_care_tick(%L, %L, %L, 1)', '06060606-0000-4000-8000-000000000002', 'sheets',
-                  (now() at time zone 'Asia/Singapore')::date - 1), 1),
+                  (now() at time zone 'Asia/Singapore')::date - 1), null, 1),
+  ('round', format('select record_care_tick(%L, %L, %L, 1)', '06060606-0000-4000-8000-000000000002', 'case',
+                   (now() at time zone 'Asia/Singapore')::date - 9),
+            format('select record_care_tick(%L, %L, %L, 1)', '06060606-0000-4000-8000-000000000002', 'case',
+                   (now() at time zone 'Asia/Singapore')::date - 3), 2),
   ('sleep', format('select log_sleep_night(%L, %L, %L, %L, null)', '06060606-0000-4000-8000-000000000002',
-                   (now() at time zone 'Asia/Singapore')::date - 1, '23:00', '07:00'), 1);
+                   (now() at time zone 'Asia/Singapore')::date - 1, '23:00', '07:00'), null, 1);
 create temp table race_result (name text, pays integer, first integer, second integer, waited boolean);
 
 do $$
@@ -402,7 +415,7 @@ begin
     perform dblink_exec('a', 'begin');
     perform dblink_exec('b', 'begin');
     select t.g into v_a from dblink('a', r.q) as t(g integer);
-    perform dblink_send_query('b', r.q);
+    perform dblink_send_query('b', coalesce(r.q2, r.q));
     perform pg_sleep(0.5);
     v_busy := dblink_is_busy('b') = 1;
     perform dblink_exec('a', 'commit');
@@ -424,8 +437,10 @@ begin
     assert r.first = r.pays, 'race ' || r.name || ': the first pays, ' || r.first;
     assert r.second = 0, 'race ' || r.name || ': the second pays nothing, ' || r.second;
   end loop;
-  assert (select count(*) from race_result) = 2, 'both races ran';
-  assert (select count(*) from t_act where who = 'Bo') = 2, 'races: Bo has one tick entry and one night entry';
+  assert (select count(*) from race_result) = 3, 'every race ran';
+  assert (select count(*) from t_act where who = 'Bo') = 3, 'races: Bo has one sheets entry, one case entry and one night entry';
+  assert (select count(*) from care_ticks where customer_id = '06060606-0000-4000-8000-000000000002' and task = 'case') = 1,
+         'race round: one case tick of the two days';
 end $$;
 
 select 'activity points ok';

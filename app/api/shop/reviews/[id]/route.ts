@@ -27,6 +27,14 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
 
   const admin = supabaseAdmin();
 
+  const approving = parsed.data.status === "approved";
+  let wasApproved = false;
+  if (approving) {
+    const { data: before, error: beforeError } = await admin.from("product_reviews").select("status").eq("id", id).maybeSingle();
+    if (beforeError) return NextResponse.json({ error: beforeError.message }, { status: 500 });
+    wasApproved = before?.status === "approved";
+  }
+
   const { data, error } = await admin
     .from("product_reviews")
     .update(parsed.data)
@@ -35,7 +43,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
     .single();
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
-  if (data?.status === "approved") await grantReviewChecked(admin, id);
+  if (approving && !wasApproved && data?.status === "approved") await grantReviewChecked(admin, id);
   return NextResponse.json({ ok: true, row: data });
 }
 

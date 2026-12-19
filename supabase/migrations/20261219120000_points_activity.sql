@@ -19,9 +19,10 @@
 --    setting (app/[lang]/account/activity-actions.ts). Not granted to
 --    authenticated: the server reads it.
 -- 3. care_ticks: the Customer's Mark done on one wash date, one per Customer,
---    task and date. Kept when it pays nothing (Points off, a partner, an
---    amount of 0), so the calendar still shows it done. points_ledger_id is
---    the care_done entry that paid it.
+--    task and round (no two of a task within 6 days, record_care_tick).
+--    Kept when it pays nothing (Points off, a partner, an amount of 0), so
+--    the calendar still shows it done. points_ledger_id is the care_done
+--    entry that paid it.
 -- 4. sleep_nights: the Customer's Sleep log, one row per night (the evening it
 --    began). Private: read only by the Customer's own page
 --    (lib/sleep/server.ts), never by a Staff page or an export.
@@ -309,9 +310,12 @@ grant select on public.admin_points_summary to service_role;
 
 -- A Tick. Refuses a wash still ahead (Singapore today), and a pillow count
 -- below 1 or above the pillows the Customer holds; the caller passes the
--- count its schedule worked out (lib/care/schedule.ts). A second tick of the
--- same wash writes nothing and returns 0. The tick is kept when it pays
--- nothing.
+-- count its schedule worked out (lib/care/schedule.ts). One tick per round:
+-- a tick of the same task within 6 days of one already there (the same wash,
+-- or the same round moved by a change of wash day) writes nothing and returns
+-- 0, as sameRound in lib/care/schedule.ts. The Customer's row is locked
+-- first, so two ticks at once on different days cannot both pass that check.
+-- The tick is kept when it pays nothing.
 create or replace function public.record_care_tick(
   p_customer_id uuid,
   p_task        text,
@@ -349,6 +353,16 @@ begin
   if p_pillows is null or p_pillows < 1 or p_pillows > v_held then
     raise exception 'record_care_tick: % pillows, and the Customer holds %', p_pillows, v_held
       using errcode = 'check_violation';
+  end if;
+
+  perform 1 from customers where id = p_customer_id for update;
+  if exists (
+    select 1 from care_ticks t
+     where t.customer_id = p_customer_id
+       and t.task = p_task
+       and abs(t.due_on - p_due_on) < 7
+  ) then
+    return 0;
   end if;
 
   insert into care_ticks (customer_id, task, due_on, pillows)

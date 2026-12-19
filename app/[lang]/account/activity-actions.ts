@@ -5,7 +5,7 @@ import { z } from "zod";
 
 import { sgDate } from "@/lib/analytics/sg-calendar";
 import { NO_CARE_POINTS, WASH_TASKS, findWash, isWashDay, monthComplete, monthOf } from "@/lib/care/schedule";
-import { grantCareMonth, loadCareState, recordCareTick, saveWashDay } from "@/lib/care/server";
+import { grantCareMonth, loadCareState, loadCareTicks, recordCareTick, saveWashDay } from "@/lib/care/server";
 import { saveGoogleReviewClaim } from "@/lib/reviews/account-reviews";
 import { getCurrentCustomerId } from "@/lib/shop/customer-addresses";
 import { SleepLogSchema, isLoggableNight } from "@/lib/sleep/nights";
@@ -47,7 +47,7 @@ export async function markWashDone(task: unknown, dueOn: unknown): Promise<WashD
 
     const points = await recordCareTick(admin, customerId, wash);
     const month = monthOf(wash.dueOn);
-    const ticked = { ...input, ticks: [...input.ticks, { task: wash.task, dueOn: wash.dueOn, pillows: wash.pillows, points }] };
+    const ticked = { ...input, ticks: await loadCareTicks(admin, customerId) };
     let monthPoints = 0;
     if (monthComplete(ticked, day, month)) {
       monthPoints = await grantCareMonth(admin, customerId, month).catch((e: unknown) => {
