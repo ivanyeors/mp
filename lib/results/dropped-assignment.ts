@@ -14,10 +14,13 @@ export type SavedAssignmentRow = {
   final_amount: number | string | null;
 };
 
-export function hasSavedAssignment(row: SavedAssignmentRow): boolean {
-  if (row.final_amount == null) return false;
+export function hasAssignedBuild(row: Omit<SavedAssignmentRow, "final_amount">): boolean {
   if (row.product_type === "bolster") return Boolean(row.assigned_length);
   return Boolean(row.assigned_size && row.assigned_tier);
+}
+
+export function hasSavedAssignment(row: SavedAssignmentRow): boolean {
+  return row.final_amount != null && hasAssignedBuild(row);
 }
 
 export type StoredBuild = { size: string | null; tier: string | null; length: string | null };
@@ -25,16 +28,15 @@ export type StoredBuild = { size: string | null; tier: string | null; length: st
 type BuildColumn = "assigned_size" | "assigned_tier" | "assigned_length" | "suggested_size" | "suggested_tier" | "suggested_length";
 
 export function buildOfStoredMix(
-  row: Pick<SavedAssignmentRow, "product_type" | "final_amount"> & { [K in BuildColumn]?: string | null },
+  row: Pick<SavedAssignmentRow, "product_type"> & { [K in BuildColumn]?: string | null },
 ): StoredBuild {
-  const staffSaved = hasSavedAssignment({
+  const assigned = hasAssignedBuild({
     product_type: row.product_type,
-    final_amount: row.final_amount,
     assigned_size: row.assigned_size ?? null,
     assigned_tier: row.assigned_tier ?? null,
     assigned_length: row.assigned_length ?? null,
   });
-  return staffSaved
+  return assigned
     ? { size: row.assigned_size ?? null, tier: row.assigned_tier ?? null, length: row.assigned_length ?? null }
     : { size: row.suggested_size ?? null, tier: row.suggested_tier ?? null, length: row.suggested_length ?? null };
 }

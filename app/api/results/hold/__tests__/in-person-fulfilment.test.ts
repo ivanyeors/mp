@@ -18,6 +18,7 @@ const h = vi.hoisted(() => ({
   createOrder: vi.fn(),
   sendPaymentRequest: vi.fn(),
   bolsterMix: [] as Array<Record<string, unknown>>,
+  onUpdate: null as null | ((patch: Record<string, unknown>) => void),
 }));
 
 vi.mock("@/lib/supabase/server", () => ({
@@ -51,6 +52,7 @@ vi.mock("@/lib/supabase/server", () => ({
           h.rows.set(payload.id as string, { ...payload });
           return [{ ...payload }];
         }
+        if (op === "update") h.onUpdate?.(payload);
         if (op === "update" && h.loseRace) return [];
         const hit = [...h.rows.values()].filter((r) => filters.every((f) => f(r)));
         for (const r of hit) {
@@ -197,6 +199,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   h.rows.clear();
   h.loseRace = false;
+  h.onUpdate = null;
   h.rows.set(ID, {
     id: ID,
     status: null,
@@ -453,6 +456,27 @@ describe("POST /api/staff-orders/from-result refuses before anything is written"
       expect(res.status).toBe(400);
       expect(await res.json()).toMatchObject({ error: "Lay out the fillings before paying." });
       expect(h.bolsterMix).toEqual([{ result_id: COMPANION, slot: 1, item_id: 9 }]);
+      expect(h.createOrder).not.toHaveBeenCalled();
+    });
+
+    it("MONEY: after its unpaid Order was cancelled, the mix belongs to the Order's build (L), so Pay for M is refused", async () => {
+      h.rows.set(ID, { ...h.rows.get(ID)!, ...staffSaved, final_amount: null });
+      const res = await pay();
+      expect(res.status).toBe(400);
+      expect(await res.json()).toMatchObject({ error: "Lay out the fillings before paying." });
+      expect(h.createOrder).not.toHaveBeenCalled();
+    });
+
+    it("MONEY: a Save assignment on the Mbolster that lands while Pay runs is not written over", async () => {
+      savedCompanion();
+      h.rows.set(COMPANION, { ...h.rows.get(COMPANION)!, updated_at: "t1" });
+      h.onUpdate = (patch) => {
+        if (patch.product_type !== "bolster") return;
+        Object.assign(h.rows.get(COMPANION)!, { assigned_length: "long", final_amount: 180, filling_template_id: 12, updated_at: "t2" });
+      };
+      const res = await pay(paired("medium"));
+      expect(res.status).toBe(409);
+      expect(h.rows.get(COMPANION)).toMatchObject({ assigned_length: "long", final_amount: 180, filling_template_id: 12 });
       expect(h.createOrder).not.toHaveBeenCalled();
     });
 

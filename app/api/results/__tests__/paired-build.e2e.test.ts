@@ -1874,6 +1874,17 @@ describe("A Dropped Result: Save assignment keeps it in Dropped, Request payment
     expect(f.rows("result_filling_placements").filter((p) => p.result_id === ANCHOR)).toEqual([]);
   });
 
+  it("MONEY: after an unpaid Order is cancelled, its build's layout is dropped when the customer submits another build", async () => {
+    expect((await holdSkip()).status).toBe(200);
+    Object.assign(R(ANCHOR), { assigned_size: "L", assigned_tier: "basic", final_amount: null, filling_template_id: 7 });
+    f.rows("result_filling_placements").push({ result_id: ANCHOR, section: "center", sub_section: "front", slot: 1, item_id: 55 });
+
+    expect((await holdSkip()).status).toBe(200);
+    expect(R(ANCHOR)).toMatchObject({ suggested_size: "M", suggested_tier: "premium" });
+    expect(R(ANCHOR).filling_template_id ?? null).toBeNull();
+    expect(f.rows("result_filling_placements").filter((p) => p.result_id === ANCHOR)).toEqual([]);
+  });
+
   it("a customer who submits Staff's saved build again keeps the mix Staff laid out for it", async () => {
     expect((await holdPair()).status).toBe(200);
     await assignPillow();

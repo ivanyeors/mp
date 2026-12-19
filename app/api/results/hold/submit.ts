@@ -376,11 +376,12 @@ export async function submitResult(
     suggested_length: string | null;
     assigned_length: string | null;
     final_amount: number | string | null;
+    updated_at: string | null;
   } | null = null;
   if (paired) {
     const { data, error } = await admin
       .from("mp_config_responses")
-      .select("status, paired_build_id, payment_intent_id, filling_fingerprint, filling_template_id, suggested_length, assigned_length, final_amount")
+      .select("status, paired_build_id, payment_intent_id, filling_fingerprint, filling_template_id, suggested_length, assigned_length, final_amount, updated_at")
       .eq("id", paired.responseId)
       .maybeSingle();
     if (error) return NextResponse.json({ error: error.message }, { status: 500 });
@@ -1100,15 +1101,16 @@ export async function submitResult(
           : null,
       paired_build_id: resultId,
     };
+    let companionUpdate = admin
+      .from("mp_config_responses")
+      .update(companionRow)
+      .eq("id", paired.responseId)
+      .eq("paired_build_id", resultId)
+      .eq("status", "held")
+      .is("payment_intent_id", null);
+    if (companionPrior?.updated_at) companionUpdate = companionUpdate.eq("updated_at", companionPrior.updated_at);
     const companionWrite = companionPrior
-      ? await admin
-          .from("mp_config_responses")
-          .update(companionRow)
-          .eq("id", paired.responseId)
-          .eq("paired_build_id", resultId)
-          .eq("status", "held")
-          .is("payment_intent_id", null)
-          .select("id")
+      ? await companionUpdate.select("id")
       : await admin.from("mp_config_responses").insert(companionRow).select("id");
     if (companionWrite.error) {
       return NextResponse.json({ error: companionWrite.error.message }, { status: 500 });

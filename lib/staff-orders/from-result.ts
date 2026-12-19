@@ -5,7 +5,7 @@ import { findOrCreateCustomerId, newCustomerFields } from "@/lib/crm/customisati
 import { DEFAULT_LOCALE, isSupportedLocale, type Locale } from "@/lib/i18n/locales";
 import { transitionResult } from "@/lib/result-lifecycle";
 import { ASSIGNED_BUILD_COLUMNS, loadAssignedBuild, type AssignedBuildOk } from "@/lib/results/assigned-build";
-import { hasSavedAssignment } from "@/lib/results/dropped-assignment";
+import { hasAssignedBuild } from "@/lib/results/dropped-assignment";
 import { normaliseResultEmail } from "@/lib/results/owner";
 import { isCompanion } from "@/lib/results/paired-build";
 import { hasEnded } from "@/lib/results/queue-pairs";
@@ -118,7 +118,7 @@ function collectedAt(row: FromResultRow, at: CollectLocation, recipient: string)
 }
 
 function asBuilt(row: FromResultRow, from: FromResultOptions["from"]): FromResultRow {
-  if (from === "dropped_result" && hasSavedAssignment({ ...row, final_amount: row.final_amount ?? null })) return row;
+  if (from === "dropped_result" && hasAssignedBuild(row)) return row;
   const bolster = row.product_type === "bolster";
   return {
     ...row,

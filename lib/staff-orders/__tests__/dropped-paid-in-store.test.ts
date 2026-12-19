@@ -495,6 +495,13 @@ describe("recording a Saved, not bought Result as paid in store", () => {
     expect(result(PILLOW)).toMatchObject({ suggested_size: "M", assigned_size: "L", assigned_tier: "basic" });
   });
 
+  it("MONEY: one reopened from a cancelled unpaid Order is recorded with that Order's build, which its layout was laid out for", async () => {
+    seed([droppedPillow({ assigned_size: "L", assigned_tier: "basic", final_amount: null })]);
+    expect((await record({ total: await quotedTotal() })).status).toBe(200);
+    onlyOrder();
+    expect(result(PILLOW)).toMatchObject({ suggested_size: "M", suggested_tier: "premium", assigned_size: "L", assigned_tier: "basic" });
+  });
+
   it("if the fill fails, it gets its saved price back and still reads Saved, not bought", async () => {
     seed([staffSaved()]);
     h.broken = (table, patch) => table === "mp_config_responses" && "assigned_size" in patch && "authorized_amount" in patch;
