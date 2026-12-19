@@ -14,6 +14,8 @@ import { upNextSlot } from "@/components/account/home/up-next";
 import { loadPillowYearHome } from "./pillow-year-home";
 import { loadHomeReviews } from "@/lib/account-home/reviews";
 import { yourReviewsSlot } from "@/components/account/home/your-reviews";
+import { loadSleepHome } from "./sleep-home";
+import { sleepLogSlot } from "@/components/account/home/sleep-log";
 
 function initialsFrom(name: string, email: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
@@ -47,6 +49,7 @@ export default async function AccountHomePage({
   const careRead = tileRead("care", () => loadCareHome(admin, customer.id, now));
   const yearRead = tileRead("pillow year", () => loadPillowYearHome(admin, customer.id, now));
   const reviewsRead = tileRead("reviews", () => loadHomeReviews(admin, customer.id));
+  const sleepRead = tileRead("sleep", () => loadSleepHome(admin, customer.id, now));
   const data = await loadAccountHome(
     homeReaders({ admin, customer: { id: customer.id, email }, googleLinked, now }),
   );
@@ -67,7 +70,7 @@ export default async function AccountHomePage({
 
       pointsMonthLine={pointsMonthLineSlot(await yearRead, data)}
 
-      sleepLog={null}
+      sleepLog={sleepLogSlot(await sleepRead, data, locale)}
 
       pillowYear={pillowYearSlot(await yearRead, data, locale)}
 
