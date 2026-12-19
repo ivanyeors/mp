@@ -35,10 +35,13 @@ a real Sale.**
   is paid by its customer from the finish page, and a Partner-assisted one keeps its card hold.
 - **A card step that never finished.** Recording passes a build whose card step started
   (`authorized_amount`) only while it has no card; the configurator's Pay in-store still waits for
-  the card. The claim needs no card and the amount it read, so a card that lands first wins. One
-  that lands after finds the Result captured: the card link no longer opens Checkout, and an open
-  Checkout page that completes is refused and its hold released, so nothing is charged. After 7
-  days the sweep moves it to *Hold expired*, which is not offered.
+  the card, and a Partner-assisted Result is not offered. The claim takes every build in one
+  statement, each with no card, so a card that lands first wins and never lands on one build of a
+  pair alone. Each build's card-step amount is then cleared: the Result holds no card request, so a
+  fallback Order cancelled unpaid reopens it as *Did not pay*. A card that lands after finds the
+  Result captured: the card link no longer opens Checkout, and an open Checkout page that completes
+  is refused and its hold released, so nothing is charged. After 7 days the sweep moves an
+  unrecorded one to *Hold expired*, which is not offered.
 - **Where.** In *Link customer…*'s confirm step, a box *They paid in store: record a paid order*;
   ticked, the button reads *Link and record payment*. It links first, then records; a refused
   record leaves the link and says why. And *Record in-store payment…* in the row menu on Results

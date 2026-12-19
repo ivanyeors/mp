@@ -264,7 +264,7 @@ describe("Record in-store payment… on the Results row menu", () => {
     expect(recordItems().length).toBeGreaterThanOrEqual(2);
   });
 
-  it("is offered on Left at the card step, but not once its card arrived", async () => {
+  it("is offered on Left at the card step, but not once its card arrived, nor on a Partner-assisted one", async () => {
     await mount([cardStep(8)]);
     expect(table()).toContain("Left at the card step");
     expect(recordItems().length).toBeGreaterThan(0);
@@ -273,6 +273,13 @@ describe("Record in-store payment… on the Results row menu", () => {
     host.remove();
 
     await mount([cardStep(9, { payment_intent_id: "pi_9" })]);
+    expect(recordItems()).toHaveLength(0);
+    act(() => root?.unmount());
+    root = null;
+    host.remove();
+
+    await mount([cardStep(10, { attribution_source: "assist" })]);
+    expect(table()).toContain("Left at the card step");
     expect(recordItems()).toHaveLength(0);
   });
 

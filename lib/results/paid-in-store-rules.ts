@@ -10,6 +10,7 @@ export const PAID_IN_STORE_REASONS: ReadonlySet<DropReasonKind> = new Set<DropRe
 export type PaidInStoreFacts = {
   status?: string | null;
   source?: string | null;
+  attribution_source?: string | null;
   payment_intent_id?: string | null;
   created_at: string | null;
   order_id?: string | null;
@@ -43,7 +44,12 @@ const PAID_ON_THEIR_OWN_DEVICE = new Set(["staff_assisted"]);
 export function offersPaidInStore(rows: readonly PaidInStoreFacts[], now: Date = new Date()): boolean {
   return (
     rows.length > 0 &&
-    rows.every((row) => !PAID_ON_THEIR_OWN_DEVICE.has(row.source ?? "") && paidInStoreReason(row, now) !== null)
+    rows.every(
+      (row) =>
+        !PAID_ON_THEIR_OWN_DEVICE.has(row.source ?? "") &&
+        row.attribution_source !== "assist" &&
+        paidInStoreReason(row, now) !== null,
+    )
   );
 }
 

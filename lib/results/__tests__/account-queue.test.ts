@@ -133,6 +133,11 @@ describe("Record in-store payment… on the Customer page", () => {
     expect(resultActions(entryOf([carded], "k"), [], ORDERS, NOW).recordPayment).toBe(false);
   });
 
+  it("is not offered on a Partner-assisted one at the card step, which keeps its card hold", () => {
+    const partner = row("p", { status: "held", source: "online_purchase", authorized_amount: 510, attribution_source: "assist" });
+    expect(resultActions(entryOf([partner], "p"), [], ORDERS, NOW).recordPayment).toBe(false);
+  });
+
   it("is not offered on an Assisted one, which its customer pays from the finish page", () => {
     expect(resultActions(entryOf([didNotPay("a", { source: "staff_assisted" })], "a"), [], ORDERS, NOW).recordPayment).toBe(false);
   });

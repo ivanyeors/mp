@@ -163,10 +163,11 @@ async function buyerOf(
   };
 }
 
-type Before = Pick<FromResultRow, "assigned_at" | "shipping_method" | "shipping_rate" | "shipping_address">;
+type Before = Pick<FromResultRow, "assigned_at" | "authorized_amount" | "shipping_method" | "shipping_rate" | "shipping_address">;
 
 const beforeOf = (row: FromResultRow): Before => ({
   assigned_at: row.assigned_at ?? null,
+  authorized_amount: row.authorized_amount ?? null,
   shipping_method: row.shipping_method,
   shipping_rate: row.shipping_rate,
   shipping_address: row.shipping_address,
@@ -314,12 +315,14 @@ export async function createOrderFromResult(
   const orderId = order.id as string;
   const memberIds = members.map((m) => m.row.id);
 
+  const filled = new Set<string>();
   const giveBack = async (onlyStatus?: string) => {
     for (const id of memberIds) {
       const was = before.get(id)!;
+      const ours = filled.has(id) ? { authorized_amount: was.authorized_amount, ...delivery(was) } : {};
       let back = admin
         .from("mp_config_responses")
-        .update({ status: "held", order_id: null, final_amount: null, assigned_at: was.assigned_at, ...delivery(was) })
+        .update({ status: "held", order_id: null, final_amount: null, assigned_at: was.assigned_at, ...ours })
         .eq("id", id)
         .eq("order_id", orderId);
       if (onlyStatus) back = back.eq("status", onlyStatus);
@@ -349,29 +352,37 @@ export async function createOrderFromResult(
     { action: "order" },
   );
   if (!life.ok) return undo(500, life.error);
+  const changed = "This customisation changed while its order was being made. Reload and try again.";
+  const { data: claimed, error: claimErr } = await admin
+    .from("mp_config_responses")
+    .update({ status: life.status, order_id: orderId, assigned_at: now.toISOString() })
+    .in("id", memberIds)
+    .eq("status", "held")
+    .is("payment_intent_id", null)
+    .is("order_id", null)
+    .select("id");
+  if (claimErr) return undo(500, claimErr.message);
+  if (claimed?.length !== memberIds.length) return undo(409, changed);
   for (const m of members) {
-    let claim = admin
+    let fill = admin
       .from("mp_config_responses")
       .update({
-        status: life.status,
-        order_id: orderId,
         assigned_size: m.row.assigned_size,
         assigned_tier: m.row.assigned_tier,
         assigned_length: m.row.assigned_length,
-        assigned_at: now.toISOString(),
         final_amount: round2(m.build.pricing.total),
+        authorized_amount: null,
         ...delivery(m.row),
       })
       .eq("id", m.row.id)
-      .eq("status", "held")
-      .is("payment_intent_id", null)
-      .is("order_id", null);
-    claim = m.row.authorized_amount == null ? claim.is("authorized_amount", null) : claim.eq("authorized_amount", m.row.authorized_amount);
-    claim = m.row.customer_id == null ? claim.is("customer_id", null) : claim.eq("customer_id", m.row.customer_id);
-    claim = m.row.customer_email == null ? claim.is("customer_email", null) : claim.eq("customer_email", m.row.customer_email);
-    const { data: claimed, error: claimErr } = await claim.select("id");
-    if (claimErr) return undo(500, claimErr.message);
-    if (!claimed?.length) return undo(409, "This customisation changed while its order was being made. Reload and try again.");
+      .eq("order_id", orderId);
+    fill = m.row.authorized_amount == null ? fill.is("authorized_amount", null) : fill.eq("authorized_amount", m.row.authorized_amount);
+    fill = m.row.customer_id == null ? fill.is("customer_id", null) : fill.eq("customer_id", m.row.customer_id);
+    fill = m.row.customer_email == null ? fill.is("customer_email", null) : fill.eq("customer_email", m.row.customer_email);
+    const { data: done, error: fillErr } = await fill.select("id");
+    if (fillErr) return undo(500, fillErr.message);
+    if (!done?.length) return undo(409, changed);
+    filled.add(m.row.id);
   }
 
   const { data: still, error: stillErr } = await admin.from("orders").select("status, paid_at").eq("id", orderId).maybeSingle();

@@ -27,8 +27,14 @@ and was dropped.
   paid; the reason is shown, as for the other two.
 - The record path (`from: "dropped_result"`, the quote too) no longer refuses a build whose card
   step started (`authorized_amount` set). The configurator's own **Pay in-store** still does.
-- The claim still needs `payment_intent_id` null, and now needs the `authorized_amount` it read, so
-  a card that lands while the Order is being made wins and nothing is kept.
+- The claim takes every build of the Result in one statement, as the card-hold write does, each
+  still with no card. A card that lands first wins and nothing is kept, and a card can never land on
+  one build of a pair between two claims. Each build then fills in its price, needing the
+  `authorized_amount` it read, and that amount is cleared: the Result holds no card request any
+  more, so a fallback Order cancelled unpaid later reopens it as *Did not pay* with the card link
+  shut, and the Result page shows no hold. An undo gives the amount back only to a build it cleared.
+- A **Partner-assisted** Result at the card step is not offered: Pay in-store's refusal holds (it
+  keeps its card hold), and the row menus and popup now know it (`attribution_source` is loaded).
 
 ## Why a card that arrives later is safe
 
@@ -53,4 +59,11 @@ and was dropped.
 - [x] Once its card arrived it is not offered (it is in *To do*) and the server refuses it.
 - [x] A card landing between the price check and the claim wins; no Order is kept.
 - [x] The configurator's Pay in-store still refuses a Result whose card step started.
+- [x] A Paired build with both builds at the card step is one Order; no card lands on one build
+  between the two builds' claims.
+- [x] A card step started again with another amount before the claim is refused and keeps its new
+  amount; an undo after one build filled in gives that build its amount back.
+- [x] Once recorded the Result has no card-step amount: a cancelled fallback Order reopens it as
+  *Did not pay*, not awaiting a card.
+- [x] A Partner-assisted Result at the card step is not offered.
 - [x] The Results row menu and the Customer page offer it; each wrong version above fails a test.
