@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
-import { loadComposedSellable } from "@/lib/results/composed-sellable";
+import { getDefaultFillingTemplateId, loadComposedSellable } from "@/lib/results/composed-sellable";
+import { BOLSTER_LENGTHS } from "@/lib/results/addons";
+import { bolsterLengthOfVariant, variantForBolsterLength } from "@/lib/shop/bolster-variant";
 import { z } from "zod";
 import { supabaseAdmin } from "@/lib/supabase/server";
 import { getFillingRecommendation, getRecommendationFromMeasurements, getBolsterRecommendation, getBomTemplates, getAvailableFillings, getSizeBallparkFromMeasurements, getSizeBallparkFromPreferences } from "@/lib/shop/customization-llm";
@@ -63,6 +65,7 @@ const BolsterRecommendRequestSchema = z.object({
     height_cm: z.number().positive(),
     sleep_position: z.string(),
   }),
+  length: z.enum(BOLSTER_LENGTHS).optional(),
 });
 
 export async function POST(req: Request) {
@@ -111,10 +114,11 @@ async function handleRecommend(req: Request) {
         long: "long",
       };
       const fromRecord = recommendation.recommendation_record?.size;
-      const bolsterVariant =
+      const recommendedVariant =
         (fromRecord && sizeToVariant[String(fromRecord)]) ||
         sizeToVariant[recommendation.recommended_size] ||
         "medium";
+      const bolsterVariant = bolsterParsed.data.length ?? recommendedVariant;
 
       const { data: bolsterProducts } = await admin
         .from("products")
@@ -128,15 +132,11 @@ async function handleRecommend(req: Request) {
       if (bolsterProduct) {
         const { data: variants } = await admin
           .from("product_variants")
-          .select("id, product_id, price, currency, title, sku")
+          .select("id, product_id, price, currency, title, sku, option1")
           .eq("product_id", bolsterProduct.id)
           .eq("is_active", true);
 
-        variant = (variants ?? []).find((v: { title: string | null; sku: string | null }) =>
-          v.title?.toLowerCase().includes(recommendation.recommended_size.toLowerCase()) ||
-          v.title?.toLowerCase().includes(bolsterVariant) ||
-          v.sku?.toLowerCase().includes(bolsterVariant)
-        ) ?? variants?.[0] ?? null;
+        variant = variantForBolsterLength(variants ?? [], bolsterVariant as BolsterVariant);
       }
 
       const { data: bomLines } = await admin
@@ -233,11 +233,17 @@ async function handleRecommend(req: Request) {
         .select("subtype, color");
       const dimension_overrides = await loadDimensionOverrides(admin);
       const availableFillings = await getAvailableFillings();
+      const default_template_id = await getDefaultFillingTemplateId(admin, {
+        productType: "bolster",
+        length: bolsterVariant as BolsterVariant,
+      });
 
       return NextResponse.json({
         ok: true,
         product_type: "bolster",
         bolster_variant: bolsterVariant,
+        recommended_bolster_variant: recommendedVariant,
+        default_template_id,
         ecom_product: bolsterProduct ? {
           id: bolsterProduct.id,
           slug: bolsterProduct.slug,
@@ -460,32 +466,11 @@ const ApplyRequestSchema = z.object({
   llm_metadata: z.record(z.string(), z.unknown()).optional(),
 });
 
-const SIZE_TO_BOLSTER_VARIANT: Record<string, BolsterVariant> = {
-  S: "short",
-  M: "medium",
-  L: "long",
-  short: "short",
-  medium: "medium",
-  long: "long",
-};
-
 function resolveBolsterVariantFromVariant(
   explicit: BolsterVariant | undefined,
   variant: { title: string | null; option1: string | null; sku: string | null }
 ): BolsterVariant | null {
-  if (explicit) return explicit;
-
-  for (const field of [variant.option1, variant.title, variant.sku]) {
-    if (!field) continue;
-    const lower = field.toLowerCase();
-    if (lower.includes("short") || /\bs\b/.test(lower)) return "short";
-    if (lower.includes("long") || /\bl\b/.test(lower)) return "long";
-    if (lower.includes("medium") || /\bm\b/.test(lower)) return "medium";
-    const mapped = SIZE_TO_BOLSTER_VARIANT[field.toUpperCase()];
-    if (mapped) return mapped;
-  }
-
-  return null;
+  return explicit ?? bolsterLengthOfVariant(variant);
 }
 
 async function handleApply(req: Request) {

@@ -49,7 +49,10 @@ vi.mock("@/lib/supabase/server", () => ({
     },
   }),
 }));
-vi.mock("@/lib/results/composed-sellable", () => ({ loadComposedSellable: h.loadComposedSellable }));
+vi.mock("@/lib/results/composed-sellable", () => ({
+  loadComposedSellable: h.loadComposedSellable,
+  getDefaultFillingTemplateId: async () => null,
+}));
 vi.mock("@/lib/shop/customization-llm", () => ({
   getFillingRecommendation: async () => ({
     recommended_size: "XS",

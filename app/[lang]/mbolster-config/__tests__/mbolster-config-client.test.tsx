@@ -26,23 +26,25 @@ vi.mock("next/dynamic", () => ({
     };
   },
 }));
-vi.mock("@/components/ui/particles", () => ({ Particles: () => null }));
-vi.mock("@/components/ui/shadcn-io/dot-pattern", () => ({ DotPattern: () => null }));
 vi.mock("@/components/spatial/xray-bolster", () => ({ XrayBolster: () => null }));
 vi.mock("@/components/spatial/xray-section-dock", () => ({ XraySectionDock: () => null }));
 vi.mock("@/components/configurator/config-image-upload", () => ({ ConfigImageUpload: () => null }));
 
 const panelRenders = vi.hoisted(() => [] as { length: string; template: number | null; slots: number[] }[]);
+const panelApplyLength = vi.hoisted(() => ({ current: null as null | ((next: "short" | "medium" | "long") => Promise<void>) }));
 vi.mock("@/components/configurator/staff-assist-bolster-panel", () => ({
   StaffAssistBolsterPanel: ({
     length,
     placements,
     loadedTemplate,
+    onApplyLength,
   }: {
     length: string;
     placements: { slot: number; itemId: number }[];
     loadedTemplate: { id: number } | null;
+    onApplyLength: (next: "short" | "medium" | "long") => Promise<void>;
   }) => {
+    panelApplyLength.current = onApplyLength;
     panelRenders.push({ length, template: loadedTemplate?.id ?? null, slots: placements.map((p) => p.itemId) });
     return <div data-assist-length={length} data-assist-template={loadedTemplate?.id ?? ""} />;
   },
@@ -67,20 +69,27 @@ const SHIPPING: Record<string, ReturnType<typeof shippingMethod>[]> = {
 };
 
 const TEMPLATE_FOR: Record<string, { id: number; itemId: number }> = {
+  short: { id: 10, itemId: 500 },
   medium: { id: 11, itemId: 501 },
   long: { id: 12, itemId: 502 },
 };
+const PRICE_FOR: Record<string, number> = { short: 130, medium: 80, long: 230 };
+const CASE_FOR: Record<string, number> = { short: 6, medium: 7, long: 9 };
 
-const recommendation = (length: string) => ({
+const recommendation = (length: string, recommended = length) => ({
   ok: true,
   product_type: "bolster",
   bolster_variant: length,
-  recommendation: { recommended_size: length, recommended_kind: "bolster", filling_lines: [], summary: "", explanation: "" },
-  pillow_product: { id: 1, size: length, kind: "bolster" },
-  variant: { id: "v1", product_id: "p1", price: 80, currency: "SGD" },
+  recommended_bolster_variant: recommended,
+  default_template_id: TEMPLATE_FOR[length].id,
+  recommendation: { recommended_size: recommended, recommended_kind: "bolster", filling_lines: [], summary: "", explanation: "" },
+  pillow_product: { id: 1, size: recommended, kind: "bolster" },
+  variant: { id: `v-${length}`, product_id: "p1", price: PRICE_FOR[length], currency: "SGD" },
   components: {
     covers: [],
-    cases: [{ item_id: 7, category: "case", name: "Linen case", stock_available: 5, unit_price: 0, base_quantity: 1 }],
+    cases: [
+      { item_id: CASE_FOR[length], category: "case", name: "Linen case", stock_available: 5, unit_price: 0, base_quantity: 1 },
+    ],
     protectors: [],
     packaging: [],
   },
@@ -93,17 +102,27 @@ const recommendation = (length: string) => ({
     },
   ],
   available_fillings: [],
-  recommendation_record: { flow: "mbolster", size: length, templateId: TEMPLATE_FOR[length].id, flowRoute: null },
+  recommendation_record: { flow: "mbolster", size: recommended, templateId: TEMPLATE_FOR[recommended].id, flowRoute: null },
 });
 
 type Held = { url: string; answer: (body: unknown) => Promise<void> };
 let held: Held[] = [];
 let holdShipping = false;
+let addonsFor: Record<string, unknown[]> = {};
+let addonsGate: Promise<void> | null = null;
+let addonsFailFor = new Set<string>();
+let noTemplateFor = new Set<string>();
+let customizeBodies: Array<{ length?: string; bolster_preferences: { height_cm: number } }> = [];
 const answered = (body: unknown) => ({ ok: true, status: 200, json: async () => body });
 
 beforeEach(() => {
   held = [];
   holdShipping = false;
+  addonsFor = {};
+  addonsGate = null;
+  addonsFailFor = new Set();
+  noTemplateFor = new Set();
+  customizeBodies = [];
   window.localStorage.clear();
   window.sessionStorage.clear();
   window.history.replaceState({}, "", "/en-sg/mbolster-config");
@@ -120,10 +139,19 @@ beforeEach(() => {
       }
       if (url === "/api/shop/shipping/countries") return answered({ countries: ["SG", "MY"] });
       if (url === "/api/account/addresses") return answered({ signedIn: false, addresses: [] });
-      if (url.startsWith("/api/results/addons")) return answered({ addons: [] });
+      if (url.startsWith("/api/results/addons")) {
+        const length = new URL(url, "http://x").searchParams.get("length") ?? "";
+        if (addonsGate) await addonsGate;
+        if (addonsFailFor.has(length)) return { ok: false, status: 500, json: async () => ({ error: "down" }) };
+        return answered({ addons: addonsFor[length] ?? [] });
+      }
       if (url === "/api/shop/customize") {
         const body = JSON.parse(String(init?.body ?? "{}"));
-        return answered(recommendation(body.bolster_preferences.height_cm >= 180 ? "long" : "medium"));
+        customizeBodies.push(body);
+        const recommended = body.bolster_preferences.height_cm >= 180 ? "long" : "medium";
+        const length = body.length ?? recommended;
+        const served = recommendation(length, recommended);
+        return answered(noTemplateFor.has(length) ? { ...served, templates: [], default_template_id: null } : served);
       }
       return answered({});
     }),
@@ -301,6 +329,226 @@ describe("MbolsterConfigClient staff assist mix", () => {
     await sizeAt("190");
     expect(panelRenders.at(-1)).toEqual({ length: "long", template: 12, slots: [502] });
     expect(panelRenders.filter((r) => r.length === "long" && r.slots.includes(501))).toEqual([]);
+  });
+});
+
+describe("MbolsterConfigClient staff changes the length", () => {
+  const camel = (itemId: number) => ({ item_id: itemId, name: "Camel", msrp: 25, currency: "SGD", size: null });
+  const pairedAt170 = (bolster: Record<string, unknown> = {}) => {
+    window.history.replaceState({}, "", "/en-sg/mbolster-config?paired=1");
+    window.sessionStorage.setItem(
+      PAIRED_HANDOFF_KEY,
+      JSON.stringify({
+        v: 2,
+        anchorId: "anchor-1",
+        companionId: "companion-1",
+        sleepPosition: "side",
+        reason: "",
+        configPath: "/mp-config",
+        pillow: { label: "Mpillow", ballpark: 200, currency: "SGD" },
+        bolster: { heightUnit: "cm", heightCm: "170", addonIds: [185], addonQuantities: { 185: 2 }, ...bolster },
+      }),
+    );
+  };
+  const handoff = () => JSON.parse(window.sessionStorage.getItem(PAIRED_HANDOFF_KEY) ?? "null");
+  const lengthCard = () => host.querySelector("[data-buy-flow-section=length]")?.textContent ?? "";
+  const toPreview = async () => {
+    await until(() => heightInput());
+    typeField(heightInput(), "170");
+    await click(byLabel("Continue")!);
+    await until(() => host.querySelector("[data-assist-length]"));
+    await settle();
+  };
+  const switchTo = async (length: "short" | "medium" | "long") => {
+    await act(async () => panelApplyLength.current!(length));
+    await settle();
+    await settle();
+  };
+
+  beforeEach(() => {
+    addonsFor = { medium: [camel(185)], long: [camel(186)] };
+  });
+
+  it("prices, cases, add-ons and the starting mix all follow the length Staff picks", async () => {
+    panelRenders.length = 0;
+    pairedAt170();
+    await mount(<MbolsterConfigClient info={INFO} discoverySourceOptions={[]} staffAssist />);
+    await toPreview();
+    expect(panelRenders.at(-1)).toEqual({ length: "medium", template: 11, slots: [501] });
+    expect(lengthCard()).toContain("SGD 80.00");
+    expect(handoff().bolster).toMatchObject({ caseId: 7, addonIds: [185] });
+
+    await switchTo("long");
+
+    expect(customizeBodies.at(-1)).toMatchObject({ length: "long", bolster_preferences: { height_cm: 170 } });
+    expect(panelRenders.at(-1)).toEqual({ length: "long", template: 12, slots: [502] });
+    expect(lengthCard()).toContain("SGD 230.00");
+    expect(lengthCard()).toContain("Medium is recommended for 170 cm");
+    expect(handoff().bolster).toMatchObject({
+      length: "long",
+      caseId: 9,
+      addonIds: [186],
+      addonQuantities: { 186: 2 },
+    });
+
+    await click(byLabel("Add Mbolster")!);
+    expect(handoff().choice.bolster).toMatchObject({
+      suggestedLength: "long",
+      preferenceLines: [{ item_id: 9, quantity: 1, category: "case" }],
+      addonLines: [{ item_id: 186, quantity: 2 }],
+    });
+    expect(handoff().choice.summary.label).toBe("Mbolster · long");
+  });
+
+  it("keeps the picked length after a reload of the paired step", async () => {
+    pairedAt170({ length: "long", caseId: 9 });
+    const stored = handoff();
+    window.sessionStorage.setItem(
+      PAIRED_HANDOFF_KEY,
+      JSON.stringify({
+        ...stored,
+        choice: {
+          bolster: {
+            responseId: "companion-1",
+            suggestedLength: "long",
+            measurements: { height_cm: 170, sleep_position: "side" },
+            preferenceLines: [{ item_id: 9, quantity: 1, category: "case" }],
+            addonLines: [],
+          },
+          summary: { label: "Mbolster · long", lines: [], ballpark: null, currency: "SGD" },
+        },
+      }),
+    );
+    panelRenders.length = 0;
+    await mount(<MbolsterConfigClient info={INFO} discoverySourceOptions={[]} staffAssist />);
+    await until(() => host.querySelector("[data-assist-length]"));
+    await settle();
+
+    expect(customizeBodies.at(-1)).toMatchObject({ length: "long" });
+    expect(panelRenders.at(-1)?.length).toBe("long");
+    expect(lengthCard()).toContain("SGD 230.00");
+  });
+
+  it("comes back at the picked length after a cancelled hold", async () => {
+    restoreToPreview("SG");
+    const key = holdCancelDraftKey("mbolster");
+    window.localStorage.setItem(
+      key,
+      JSON.stringify({ ...JSON.parse(window.localStorage.getItem(key)!), bolsterLength: "long" }),
+    );
+    window.history.replaceState({}, "", "/en-sg/mbolster-config?hold_cancelled=1");
+    await mount(<MbolsterConfigClient info={INFO} discoverySourceOptions={[]} staffAssist />);
+    await until(() => lengthCard().includes("SGD 230.00"));
+
+    expect(customizeBodies.at(-1)).toMatchObject({ length: "long" });
+    expect(lengthCard()).toContain("Medium is recommended for 170 cm");
+    expect(JSON.parse(window.localStorage.getItem(key)!).bolsterLength).toBe("long");
+  });
+
+  it("goes back to following the height once Staff picks the recommended length or the height changes", async () => {
+    pairedAt170();
+    await mount(<MbolsterConfigClient info={INFO} discoverySourceOptions={[]} staffAssist />);
+    await toPreview();
+    await switchTo("long");
+    expect(handoff().bolster.length).toBe("long");
+
+    await switchTo("medium");
+    expect(handoff().bolster.length).toBeUndefined();
+    expect(lengthCard()).toContain("Recommended for 170 cm");
+
+    await switchTo("short");
+    expect(handoff().bolster.length).toBe("short");
+    await click(byLabel("Back")!);
+    await toPreview();
+    expect(customizeBodies.at(-1)?.length).toBeUndefined();
+    expect(panelRenders.at(-1)?.length).toBe("medium");
+    expect(handoff().bolster.length).toBeUndefined();
+  });
+
+  it("shows nothing of the new length, and cannot be added, until its add-ons have arrived too", async () => {
+    pairedAt170();
+    await mount(<MbolsterConfigClient info={INFO} discoverySourceOptions={[]} staffAssist />);
+    await toPreview();
+    let release!: () => void;
+    addonsGate = new Promise((resolve) => (release = resolve));
+
+    let switching!: Promise<void>;
+    await act(async () => {
+      switching = panelApplyLength.current!("long");
+    });
+    await settle();
+
+    expect(customizeBodies.at(-1)).toMatchObject({ length: "long" });
+    expect(lengthCard()).toContain("SGD 80.00");
+    expect(byLabel("Add Mbolster")!.hasAttribute("disabled")).toBe(true);
+    expect(handoff().bolster).toMatchObject({ caseId: 7, addonIds: [185] });
+    expect(handoff().bolster.length).toBeUndefined();
+
+    await act(async () => {
+      release();
+      await switching;
+    });
+    await settle();
+
+    expect(lengthCard()).toContain("SGD 230.00");
+    expect(byLabel("Add Mbolster")!.hasAttribute("disabled")).toBe(false);
+    expect(handoff().bolster).toMatchObject({ length: "long", caseId: 9, addonIds: [186], addonQuantities: { 186: 2 } });
+  });
+
+  it("keeps the length, price and add-ons as they were when the new length's add-ons fail to load", async () => {
+    pairedAt170();
+    await mount(<MbolsterConfigClient info={INFO} discoverySourceOptions={[]} staffAssist />);
+    await toPreview();
+    addonsFailFor.add("long");
+
+    await switchTo("long");
+
+    expect(lengthCard()).toContain("SGD 80.00");
+    expect(panelRenders.at(-1)?.length).toBe("medium");
+    expect(handoff().bolster).toMatchObject({ caseId: 7, addonIds: [185], addonQuantities: { 185: 2 } });
+    expect(handoff().bolster.length).toBeUndefined();
+    expect(byLabel("Add Mbolster")!.hasAttribute("disabled")).toBe(false);
+  });
+
+  it("sends no add-on it cannot show when the add-ons fail to load", async () => {
+    addonsFailFor.add("medium");
+    pairedAt170();
+    await mount(<MbolsterConfigClient info={INFO} discoverySourceOptions={[]} staffAssist />);
+    await toPreview();
+
+    expect(handoff().bolster.addonIds ?? []).toEqual([]);
+    await click(byLabel("Add Mbolster")!);
+    expect(handoff().choice.bolster.addonLines).toEqual([]);
+  });
+
+  it("loads a length's starting mix again after a visit to a length that has none", async () => {
+    panelRenders.length = 0;
+    noTemplateFor.add("long");
+    pairedAt170();
+    await mount(<MbolsterConfigClient info={INFO} discoverySourceOptions={[]} staffAssist />);
+    await toPreview();
+    expect(panelRenders.at(-1)).toEqual({ length: "medium", template: 11, slots: [501] });
+
+    await switchTo("long");
+    expect(panelRenders.at(-1)).toEqual({ length: "long", template: null, slots: [] });
+
+    await switchTo("medium");
+    expect(panelRenders.at(-1)).toEqual({ length: "medium", template: 11, slots: [501] });
+  });
+
+  it("calls a picked length chosen, not recommended, on the recommendation step", async () => {
+    restoreToPreview("SG");
+    window.history.replaceState({}, "", "/en-sg/mbolster-config?hold_cancelled=1");
+    await mount(<MbolsterConfigClient info={INFO} discoverySourceOptions={[]} staffAssist />);
+    await until(() => lengthCard().includes("SGD 80.00"));
+
+    await switchTo("long");
+    await click(byLabel("Back")!);
+    await until(() => host.textContent?.includes("Chosen length"));
+
+    expect(host.textContent).not.toContain("Recommended length");
+    expect(host.textContent).toContain("Medium is recommended for your height");
+    expect(host.textContent).toContain("SGD 230.00");
   });
 });
 

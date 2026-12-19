@@ -100,6 +100,49 @@ export function recheckSelectionsForSize(input: SizeRecheckInput): SizeRecheckRe
   return { coverId, caseId, addonIds, clearedNames, keptOutOfStockNames };
 }
 
+export type NamedOption = { item_id: number; name: string };
+
+export type LengthCarryInput = {
+  caseId: number | null;
+  addonIds: readonly number[];
+  addonQuantities: Readonly<Record<number, number>>;
+  fromCases: readonly NamedOption[];
+  toCases: readonly NamedOption[];
+  fromAddons: readonly NamedOption[];
+  toAddons: readonly NamedOption[];
+};
+
+export type LengthCarryResult = {
+  caseId: number | null;
+  addonIds: number[];
+  addonQuantities: Record<number, number>;
+  clearedNames: string[];
+};
+
+const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+
+export function carrySelectionsToLength(input: LengthCarryInput): LengthCarryResult {
+  const clearedNames: string[] = [];
+  const carry = (id: number, from: readonly NamedOption[], to: readonly NamedOption[]): number | null => {
+    if (to.some((o) => o.item_id === id)) return id;
+    const name = from.find((o) => o.item_id === id)?.name ?? `Item #${id}`;
+    const twin = to.find((o) => sameName(o.name, name));
+    if (!twin) clearedNames.push(name);
+    return twin?.item_id ?? null;
+  };
+
+  const caseId = input.caseId == null ? null : carry(input.caseId, input.fromCases, input.toCases);
+  const addonIds: number[] = [];
+  const addonQuantities: Record<number, number> = {};
+  for (const id of input.addonIds) {
+    const next = carry(id, input.fromAddons, input.toAddons);
+    if (next == null || addonIds.includes(next)) continue;
+    addonIds.push(next);
+    if (input.addonQuantities[id] != null) addonQuantities[next] = input.addonQuantities[id]!;
+  }
+  return { caseId, addonIds, addonQuantities, clearedNames };
+}
+
 export type TemplateSuggestion = { size: string; templateId: number };
 
 export function templateSuggestion(

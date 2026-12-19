@@ -67,6 +67,16 @@ assert.equal(
   undefined,
   "an Mbolster for another companion is not this pair's answer",
 );
+assert.equal(
+  parsePairedHandoff({ ...handoff, bolster: { heightCm: "170", length: "long" } })?.bolster?.length,
+  "long",
+  "a length Staff picked survives the trip back to step 2",
+);
+assert.equal(
+  parsePairedHandoff({ ...handoff, bolster: { heightCm: "170", length: "extra-long" } })?.bolster?.length,
+  undefined,
+  "a length the shop does not sell is dropped, so step 2 sizes from height",
+);
 assert.equal(parsePairedHandoff({ ...handoff, v: 1 }), null, "the v1 hand-off (contact before the Mbolster) is refused");
 assert.equal(parsePairedHandoff({ ...handoff, configPath: "https://evil.test" }), null, "only a local return path");
 assert.equal(parsePairedHandoff({ ...handoff, companionId: "" }), null, "needs a companion id");
