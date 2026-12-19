@@ -38,6 +38,10 @@ describe("money paths", () => {
       "lib/sleep/server.ts",
       "lib/points/activity.ts",
       "app/[lang]/account/activity-actions.ts",
+      "lib/reviews/shop-reviews.ts",
+      "app/api/shop/reviews/[id]/route.ts",
+      "app/api/settings/readjustments/[id]/route.ts",
+      "lib/crm/google-review-links.ts",
     ]) {
       expect(matches(file, money), file).toBe(true);
     }

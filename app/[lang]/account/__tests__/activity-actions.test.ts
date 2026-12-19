@@ -9,6 +9,7 @@ const h = vi.hoisted(() => ({
   calls: [] as { fn: string; args: Record<string, unknown> }[],
   failMonth: false,
   sameRound: false,
+  failTicksReload: false,
 }));
 
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
@@ -40,6 +41,17 @@ vi.mock("@/lib/supabase/server", async () => {
   };
 });
 
+vi.mock("@/lib/care/server", async (importOriginal) => {
+  const real = await importOriginal<typeof import("@/lib/care/server")>();
+  return {
+    ...real,
+    loadCareTicks: (...args: Parameters<typeof real.loadCareTicks>) =>
+      h.failTicksReload && h.calls.some((c) => c.fn === "record_care_tick")
+        ? Promise.reject(new Error("statement timeout"))
+        : real.loadCareTicks(...args),
+  };
+});
+
 const actions = await import("../activity-actions");
 const { markWashDone, setWashDay, logSleep, deleteSleepLog, claimGoogleReview } = actions;
 
@@ -60,6 +72,7 @@ beforeEach(() => {
   h.calls = [];
   h.failMonth = false;
   h.sameRound = false;
+  h.failTicksReload = false;
   h.db = {
     customers: [
       { id: ME, wash_day: 5 },
@@ -188,6 +201,17 @@ describe("markWashDone", () => {
     expect(h.calls.map((c) => c.fn)).toEqual(["record_care_tick", "grant_care_month"]);
     expect(h.db.care_ticks!.map((t) => t.due_on)).toContain("2026-12-25");
     expect(error).toHaveBeenCalledWith("[care] month points failed", expect.stringContaining("timeout"));
+    error.mockRestore();
+  });
+  it("keeps the tick and its points when the read after it fails", async () => {
+    at("2026-12-25T04:00:00Z");
+    h.db.care_ticks!.push({ customer_id: ME, task: "sheets", due_on: "2026-12-18", pillows: 2 });
+    h.db.care_ticks!.push({ customer_id: ME, task: "case", due_on: "2026-12-18", pillows: 2 });
+    h.failTicksReload = true;
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    expect(await markWashDone("sheets", "2026-12-25")).toEqual({ ok: true, points: 2, monthPoints: 0 });
+    expect(h.calls.map((c) => c.fn)).toEqual(["record_care_tick"]);
+    expect(error).toHaveBeenCalledWith("[care] month points failed", "statement timeout");
     error.mockRestore();
   });
 });

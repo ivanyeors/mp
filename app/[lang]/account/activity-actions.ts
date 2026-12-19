@@ -1,10 +1,11 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 
 import { sgDate } from "@/lib/analytics/sg-calendar";
-import { NO_CARE_POINTS, WASH_TASKS, findWash, isWashDay, monthComplete, monthOf } from "@/lib/care/schedule";
+import { NO_CARE_POINTS, WASH_TASKS, findWash, isWashDay, monthComplete, monthOf, type CareInput, type SgDay, type SgMonth } from "@/lib/care/schedule";
 import { grantCareMonth, loadCareState, loadCareTicks, recordCareTick, saveWashDay } from "@/lib/care/server";
 import { saveGoogleReviewClaim } from "@/lib/reviews/account-reviews";
 import { getCurrentCustomerId } from "@/lib/shop/customer-addresses";
@@ -31,6 +32,11 @@ function done<T extends object>(result: T): { ok: true } & T {
   return { ok: true, ...result };
 }
 
+async function payMonthIfComplete(admin: SupabaseClient, customerId: string, input: CareInput, day: SgDay, month: SgMonth): Promise<number> {
+  const ticked = { ...input, ticks: await loadCareTicks(admin, customerId) };
+  return monthComplete(ticked, day, month) ? grantCareMonth(admin, customerId, month) : 0;
+}
+
 export async function markWashDone(task: unknown, dueOn: unknown): Promise<WashDoneResult> {
   const parsed = WashRef.safeParse({ task, dueOn });
   if (!parsed.success) return { ok: false, error: "Choose a wash to tick." };
@@ -46,15 +52,10 @@ export async function markWashDone(task: unknown, dueOn: unknown): Promise<WashD
     if (wash?.state !== "open") return { ok: false, error: "This wash can't be ticked today." };
 
     const points = await recordCareTick(admin, customerId, wash);
-    const month = monthOf(wash.dueOn);
-    const ticked = { ...input, ticks: await loadCareTicks(admin, customerId) };
-    let monthPoints = 0;
-    if (monthComplete(ticked, day, month)) {
-      monthPoints = await grantCareMonth(admin, customerId, month).catch((e: unknown) => {
-        console.error("[care] month points failed", e instanceof Error ? e.message : e);
-        return 0;
-      });
-    }
+    const monthPoints = await payMonthIfComplete(admin, customerId, input, day, monthOf(wash.dueOn)).catch((e: unknown) => {
+      console.error("[care] month points failed", e instanceof Error ? e.message : e);
+      return 0;
+    });
     return done({ points, monthPoints });
   } catch (e) {
     console.error("[care] tick failed", e instanceof Error ? e.message : e);
