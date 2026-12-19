@@ -15,7 +15,7 @@ import { ASSIGNED_BUILD_COLUMNS, loadAssignedBuild, type AssignedBuildOk } from 
 import { discountRowOf } from "@/lib/results/discount";
 import { assignKeepsDropped, awaitsPaymentRequest } from "@/lib/results/dropped-assignment";
 import { needsCustomerFinish } from "@/lib/results/needs-customer-finish";
-import { pickPartner } from "@/lib/results/paired-build";
+import { pairAuthorized, pickPartner } from "@/lib/results/paired-build";
 import { getPublicOrigin } from "@/lib/site-url";
 import { supabaseAdmin } from "@/lib/supabase/server";
 
@@ -37,8 +37,12 @@ const pairLine = (r: {
 
 type Refusal = { ok: false; status: number; error: string };
 
-async function waitingPartner(admin: Admin, row: { id: string; paired_build_id: string | null }) {
-  if (!row.paired_build_id) return { ok: true as const, paired: null };
+async function waitingPartner(
+  admin: Admin,
+  row: { id: string; paired_build_id: string | null; authorized_amount: number | string | null; payment_intent_id: string | null },
+) {
+  const alone = { ok: true as const, paired: null, pairHold: null };
+  if (!row.paired_build_id) return alone;
   const { data: others, error } = await admin
     .from("mp_config_responses")
     .select(ROW_COLUMNS)
@@ -46,11 +50,20 @@ async function waitingPartner(admin: Admin, row: { id: string; paired_build_id: 
     .neq("id", row.id);
   if (error) return { ok: false as const, status: 500, error: error.message };
   const partner = pickPartner(others ?? [], row.id);
-  const paired =
-    partner?.status === "assigned" && partner.final_amount != null
-      ? { label: pairLine(partner), total: Number(partner.final_amount) }
-      : null;
-  return { ok: true as const, paired };
+  if (partner?.status === "held" && awaitsPaymentRequest(partner)) {
+    const name = buildName(partner);
+    return {
+      ok: false as const,
+      status: 409,
+      error: `The ${name} is still in Dropped. Press Request payment on the ${name} to send both builds together.`,
+    };
+  }
+  if (partner?.status !== "assigned" || partner.final_amount == null) return alone;
+  return {
+    ok: true as const,
+    paired: { label: pairLine(partner), total: Number(partner.final_amount) },
+    pairHold: pairAuthorized([row, partner].filter((m) => m.payment_intent_id)),
+  };
 }
 
 function shortagesOf(row: { source: string | null; shipping_address: unknown }, build: AssignedBuildOk) {
@@ -222,32 +235,34 @@ export async function POST(
   const storedFinal = row.final_amount != null ? Number(row.final_amount) : null;
   let paired: { label: string; total: number } | null = null;
   let priceChanged: { saved: number; sent: number } | null = null;
+  let pairHold: number | null = null;
   if (fromDropped) {
     const moved = await moveOutOfDropped(admin, row, build);
     if (!moved.ok) return NextResponse.json({ error: moved.error }, { status: moved.status });
     paired = moved.paired;
     if (moved.saved !== moved.sent) priceChanged = { saved: moved.saved, sent: moved.sent };
-  } else if (storedFinal == null || Math.abs(storedFinal - build.pricing.total) >= 0.005) {
-    const { data: updated, error: priceErr } = await admin
-      .from("mp_config_responses")
-      .update({ final_amount: build.pricing.total })
-      .eq("id", id)
-      .eq("status", "assigned")
-      .is("order_id", null)
-      .select("id");
-    if (priceErr) return NextResponse.json({ error: priceErr.message }, { status: 500 });
-    repriced = updated?.length ? "updated" : "skipped";
-    if (repriced === "skipped") {
-      return NextResponse.json(
-        { error: "This Result moved on — reload it before requesting payment again" },
-        { status: 409 },
-      );
-    }
-  }
-  if (!fromDropped) {
+  } else {
     const partner = await waitingPartner(admin, row);
     if (!partner.ok) return NextResponse.json({ error: partner.error }, { status: partner.status });
     paired = partner.paired;
+    pairHold = partner.pairHold;
+    if (storedFinal == null || Math.abs(storedFinal - build.pricing.total) >= 0.005) {
+      const { data: updated, error: priceErr } = await admin
+        .from("mp_config_responses")
+        .update({ final_amount: build.pricing.total })
+        .eq("id", id)
+        .eq("status", "assigned")
+        .is("order_id", null)
+        .select("id");
+      if (priceErr) return NextResponse.json({ error: priceErr.message }, { status: 500 });
+      repriced = updated?.length ? "updated" : "skipped";
+      if (repriced === "skipped") {
+        return NextResponse.json(
+          { error: "This Result moved on — reload it before requesting payment again" },
+          { status: 409 },
+        );
+      }
+    }
   }
 
   const label = (itemId: number) => build.nameByItem.get(itemId) ?? `Item #${itemId}`;
@@ -283,13 +298,14 @@ export async function POST(
       tax: build.pricing.tax,
       total: build.pricing.total,
       currency: row.currency ?? "SGD",
-      authorized: row.authorized_amount != null && row.payment_intent_id ? Number(row.authorized_amount) : null,
+      authorized: paired ? pairHold : row.authorized_amount != null && row.payment_intent_id ? Number(row.authorized_amount) : null,
     },
   };
 
   const needsFinish = needsCustomerFinish(row);
+  const updatedEmail = repriced === "updated" && !needsFinish && !paired;
   const rendered =
-    repriced === "updated" && !needsFinish
+    updatedEmail
       ? renderResultUpdatedEmail({ ...spec, previousTotal: storedFinal }, await loadEmailCopy(RESULT_EMAIL_COPY.updated))
       : renderResultAssignedEmail({ ...spec, needsFinish, paired }, await loadEmailCopy(RESULT_EMAIL_COPY.assigned));
 
@@ -313,7 +329,7 @@ export async function POST(
     emailStatus,
     statusUrl: link,
     repriced,
-    emailTemplate: repriced === "updated" && !needsFinish ? "updated" : "assigned",
+    emailTemplate: updatedEmail ? "updated" : "assigned",
     finalAmount: build.pricing.total,
     currency: row.currency ?? "SGD",
     status: "assigned",

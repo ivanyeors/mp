@@ -1688,6 +1688,12 @@ describe("A Dropped Result: Save assignment keeps it in Dropped, Request payment
     expect([R(ANCHOR).status, R(COMP).status]).toEqual(["assigned", "held"]);
     expect(ready()).toHaveLength(0);
 
+    const wrongBuild = await requestPayment(ANCHOR);
+    expect(wrongBuild.status).toBe(409);
+    expect(String(wrongBuild.body.error)).toMatch(/Mbolster is still in Dropped\. Press Request payment on the Mbolster/);
+    expect([R(ANCHOR).status, R(COMP).status]).toEqual(["assigned", "held"]);
+    expect(ready()).toHaveLength(0);
+
     const finish = await requestPayment(COMP);
     expect(finish.status, JSON.stringify(finish.body)).toBe(200);
     expect([R(ANCHOR).status, R(COMP).status]).toEqual(["assigned", "assigned"]);
@@ -1695,6 +1701,32 @@ describe("A Dropped Result: Save assignment keeps it in Dropped, Request payment
     expect(ready()).toHaveLength(1);
     expect(plain(ready()[0].text)).toContain(`/results/${ANCHOR}?token=${TOKEN}`);
     expect(plain(ready()[0].text)).toContain("Total for both: SGD 500.50");
+  });
+
+  it("MONEY: Request payment again on a pair with a card hold emails both builds and the one hold that covers both", async () => {
+    await pairAssigned();
+    for (const again of [ANCHOR, COMP]) {
+      const resent = await requestPayment(again);
+      expect(resent.status, JSON.stringify(resent.body)).toBe(200);
+      const email = plain(ready().at(-1)!.text);
+      expect(email).toContain(`/results/${ANCHOR}?token=${TOKEN}`);
+      expect(email).toContain("Total for both: SGD 500.50");
+      expect(email).toContain(`Authorized hold: SGD ${PAIR_QUOTE.toFixed(2)}`);
+    }
+  });
+
+  it("MONEY: a pair repriced by Request payment gets both builds' new total and the pair's hold, never one build's balance", async () => {
+    await pairAssigned();
+    h.pillowBase = 320;
+    const asked = await requestPayment(ANCHOR);
+    expect(asked.status, JSON.stringify(asked.body)).toBe(200);
+    const pillowWithGst = Math.round((PILLOW_QUOTE + 20 * 1.09) * 100) / 100;
+    expect(asked.body).toMatchObject({ repriced: "updated", emailTemplate: "assigned", finalAmount: pillowWithGst });
+    expect(R(ANCHOR).final_amount).toBe(pillowWithGst);
+    const email = plain(ready().at(-1)!.text);
+    expect(email).toContain(`Total for both: SGD ${(pillowWithGst + BOLSTER_QUOTE).toFixed(2)}`);
+    expect(email).toContain(`Authorized hold: SGD ${PAIR_QUOTE.toFixed(2)}`);
+    expect(email).not.toMatch(/Balance to pay/);
   });
 
   it("MONEY: when the second build cannot move, the first goes back to Dropped with its saved price, and nothing is emailed", async () => {
