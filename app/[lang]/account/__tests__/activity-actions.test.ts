@@ -57,6 +57,7 @@ const { markWashDone, setWashDay, logSleep, deleteSleepLog, claimGoogleReview } 
 
 const ME = "aaaaaaaa-0000-4000-8000-000000000001";
 const OTHER = "aaaaaaaa-0000-4000-8000-000000000002";
+const PREMIUM = "bbbbbbbb-0000-4000-8000-000000000001";
 
 const sentWithId = <A extends unknown[], R>(fn: (...a: A) => R) => fn as unknown as (...a: [...A, string]) => R;
 
@@ -96,6 +97,8 @@ beforeEach(() => {
       { customer_id: ME, night: "2026-12-16", bedtime: "23:00:00", woke_at: "07:00:00" },
       { customer_id: OTHER, night: "2026-12-16", bedtime: "22:00:00", woke_at: "06:00:00" },
     ],
+    products: [{ id: PREMIUM, slug: "mpillow-premium" }],
+    product_reviews: [{ id: "r-me", customer_id: ME, product_id: PREMIUM, status: "pending", rating: 4, created_at: "2026-12-16T02:00:00.000Z" }],
     google_review_claims: [],
   };
   at("2026-12-18T04:00:00Z");
@@ -243,9 +246,44 @@ describe("logSleep and deleteSleepLog", () => {
 });
 
 describe("claimGoogleReview", () => {
+  const WRITE_FIRST = { ok: false, error: "Write a review on mpillow.com first." };
+  const reviewOf = (status: string, rating = 4) => ({
+    id: `r-${status}`,
+    customer_id: ME,
+    product_id: PREMIUM,
+    status,
+    rating,
+    created_at: "2026-12-16T02:00:00.000Z",
+  });
+
   it("writes the claim once", async () => {
     await claimGoogleReview();
     await claimGoogleReview();
+    expect(h.db.google_review_claims).toEqual([expect.objectContaining({ customer_id: ME })]);
+  });
+
+  it.each([
+    ["no review", []],
+    ["only a rejected review", [reviewOf("rejected", 5)]],
+    ["only another Customer's review", [{ ...reviewOf("approved"), customer_id: OTHER }]],
+  ])("refuses a Customer with %s and writes nothing", async (_, reviews) => {
+    h.db.product_reviews = reviews;
+    expect(await claimGoogleReview()).toEqual(WRITE_FIRST);
+    expect(h.db.google_review_claims).toEqual([]);
+  });
+
+  it("refuses a review of a product the Customer did not buy", async () => {
+    h.db.customer_purchase_lines = h.db.customer_purchase_lines!.filter((l) => l.customer_id !== ME);
+    expect(await claimGoogleReview()).toEqual(WRITE_FIRST);
+    expect(h.db.google_review_claims).toEqual([]);
+  });
+
+  it.each([
+    ["pending", 1],
+    ["approved", 5],
+  ])("accepts a Customer with a %s review (%i stars)", async (status, rating) => {
+    h.db.product_reviews = [reviewOf(status, rating)];
+    expect(await claimGoogleReview()).toEqual({ ok: true });
     expect(h.db.google_review_claims).toEqual([expect.objectContaining({ customer_id: ME })]);
   });
 });

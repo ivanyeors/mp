@@ -7,7 +7,7 @@ import { z } from "zod";
 import { sgDate } from "@/lib/analytics/sg-calendar";
 import { NO_CARE_POINTS, WASH_TASKS, findWash, isWashDay, monthComplete, monthOf, type CareInput, type SgDay, type SgMonth } from "@/lib/care/schedule";
 import { grantCareMonth, loadCareState, loadCareTicks, recordCareTick, saveWashDay } from "@/lib/care/server";
-import { saveGoogleReviewClaim } from "@/lib/reviews/account-reviews";
+import { googleStepReview, loadAccountReviews, saveGoogleReviewClaim } from "@/lib/reviews/account-reviews";
 import { getCurrentCustomerId } from "@/lib/shop/customer-addresses";
 import { SleepLogSchema, isLoggableNight } from "@/lib/sleep/nights";
 import { deleteSleepNights, logSleepNight } from "@/lib/sleep/server";
@@ -105,8 +105,11 @@ export async function deleteSleepLog(): Promise<ActivityResult> {
 export async function claimGoogleReview(): Promise<ActivityResult> {
   const customerId = await getCurrentCustomerId();
   if (!customerId) return SIGNED_OUT;
+  const admin = supabaseAdmin();
   try {
-    await saveGoogleReviewClaim(supabaseAdmin(), customerId);
+    const { products } = await loadAccountReviews(admin, customerId);
+    if (!googleStepReview(products)) return { ok: false, error: "Write a review on mpillow.com first." };
+    await saveGoogleReviewClaim(admin, customerId);
     return done({});
   } catch (e) {
     console.error("[reviews] Google claim failed", e instanceof Error ? e.message : e);

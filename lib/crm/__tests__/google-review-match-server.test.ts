@@ -231,6 +231,12 @@ describe("the Customer's Reviews card", () => {
     expect(bob.request).toBeNull();
     expect(bob.shop.map((s) => s.status)).toEqual(["pending"]);
   });
+
+  it("reads only this Customer's claim to have posted a Google review", async () => {
+    db.google_review_claims = [{ customer_id: BOB_LEE, claimed_at: "2026-12-19T03:00:00.000Z" }];
+    expect((await readCustomerReviews(admin, BOB_LEE)).googleClaimedAt).toBe("2026-12-19T03:00:00.000Z");
+    expect((await readCustomerReviews(admin, JANE)).googleClaimedAt).toBeNull();
+  });
 });
 
 describe("counts", () => {

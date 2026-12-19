@@ -82,6 +82,7 @@ const reviews: CustomerReviewsData = {
   ],
   request: null,
   possible: [],
+  googleClaimedAt: null,
 };
 
 const mount = async () => {

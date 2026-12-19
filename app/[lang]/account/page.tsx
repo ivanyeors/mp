@@ -4,8 +4,10 @@ import { withLocale } from "@/lib/i18n/routing";
 import { getAuthUser } from "@/lib/auth/user";
 import { linkCustomerToAuthUser } from "@/lib/auth/customer-identity";
 import { supabaseAdmin } from "@/lib/supabase/server";
-import { homeReaders, loadAccountHome } from "@/lib/account-home/load";
+import { homeReaders, loadAccountHome, tileRead } from "@/lib/account-home/load";
+import { loadHomeReviews } from "@/lib/account-home/reviews";
 import { AccountHome } from "@/components/account/home/account-home";
+import { yourReviewsSlot } from "@/components/account/home/your-reviews";
 
 function initialsFrom(name: string, email: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
@@ -35,6 +37,8 @@ export default async function AccountHomePage({
   const phone = customer.phone?.trim() || null;
   const googleLinked = (user.identities ?? []).some((i) => i.provider === "google");
   const now = new Date();
+  const admin = supabaseAdmin();
+  const reviewsRead = tileRead("reviews", () => loadHomeReviews(admin, customer.id));
   const data = await loadAccountHome(
     homeReaders({ admin: supabaseAdmin(), customer: { id: customer.id, email }, googleLinked, now }),
   );
@@ -61,7 +65,7 @@ export default async function AccountHomePage({
 
       careCalendar={null}
 
-      yourReviews={null}
+      yourReviews={yourReviewsSlot(await reviewsRead, data.pillows, locale)}
 
       washDay={null}
     />

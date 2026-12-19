@@ -93,6 +93,11 @@ export async function loadAccountReviews(admin: SupabaseClient, customerId: stri
   return { products, google };
 }
 
+export function googleStepReview(products: readonly AccountProductReview[]): AccountProductReview | null {
+  const sent = products.filter((p) => p.state === "pending" || p.state === "approved");
+  return sent.sort((a, b) => (b.reviewedAt ?? "").localeCompare(a.reviewedAt ?? ""))[0] ?? null;
+}
+
 export async function saveGoogleReviewClaim(admin: SupabaseClient, customerId: string): Promise<void> {
   const { data, error } = await admin.from("google_review_claims").select("customer_id").eq("customer_id", customerId).maybeSingle();
   if (error) throw new Error(`Could not save the Google review: ${error.message}`);
