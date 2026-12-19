@@ -19,6 +19,14 @@ const STAGE_TINT: Record<LifecycleStage, string> = {
     lost: "border-rose-200 bg-rose-50 text-rose-900 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-200",
 };
 
+export const STAGE_DOT: Record<LifecycleStage, string> = {
+    lead: "bg-muted-foreground/60",
+    new: "bg-sky-500",
+    loyal: "bg-emerald-500",
+    at_risk: "bg-amber-500",
+    lost: "bg-rose-500",
+};
+
 export const UNDATED_NOTE = "No dates yet";
 export const UNDATED_TITLE = "Placed by their Shopify-era order count: no fitting record dates their purchase.";
 
