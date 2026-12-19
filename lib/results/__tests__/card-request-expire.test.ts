@@ -88,6 +88,15 @@ describe("expireCardRequests", () => {
     expect(status("a")).toBe("expired");
   });
 
+  it("closes a pair whose only saved build was cancelled", async () => {
+    const { status } = await run([
+      awaiting("p", { paired_build_id: "p" }),
+      awaiting("b", { paired_build_id: "p", final_amount: 163.5, status: "cancelled" }),
+    ]);
+    expect(status("p")).toBe("expired");
+    expect(status("b")).toBe("cancelled");
+  });
+
   it("keeps a pair once Staff saved either build", async () => {
     const { status } = await run([
       awaiting("p", { paired_build_id: "p" }),

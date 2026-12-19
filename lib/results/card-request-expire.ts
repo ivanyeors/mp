@@ -17,7 +17,7 @@ export async function expireCardRequests(admin: SupabaseClient, now: Date = new 
     const lapsedLeads = (lapsed ?? []).filter((r) => r.paired_build_id == null || r.paired_build_id === r.id);
     const pairIds = lapsedLeads.filter((r) => r.paired_build_id != null).map((r) => String(r.id));
     const { data: savedMates, error: savedError } = pairIds.length
-      ? await admin.from("mp_config_responses").select("paired_build_id").in("paired_build_id", pairIds).not("final_amount", "is", null)
+      ? await admin.from("mp_config_responses").select("paired_build_id").in("paired_build_id", pairIds).eq("status", "held").not("final_amount", "is", null)
       : { data: [], error: null };
     if (savedError) return { ok: false, error: savedError.message };
     const staffSaved = new Set((savedMates ?? []).map((r) => String(r.paired_build_id)));

@@ -17,15 +17,19 @@ vi.mock("@/lib/supabase/server", () => ({
   supabaseAdmin: () => ({
     from: (table: string) => {
       let update: Row | null = null;
+      const wanted: Array<[string, unknown]> = [];
       const b = {
         select: () => b,
-        eq: () => b,
+        eq: (c: string, v: unknown) => (wanted.push([c, v]), b),
         is: () => b,
         in: () => b,
         update: (p: Row) => ((update = p), b),
         maybeSingle: async () => ({ data: table === "mp_config_responses" ? { ...h.result } : null, error: null }),
         then: (res: (v: unknown) => unknown) => {
           if (table === "items") return Promise.resolve({ data: [{ id: 1, category: "cover" }], error: null }).then(res);
+          if (update && wanted.some(([c, v]) => (h.result[c] ?? null) !== v)) {
+            return Promise.resolve({ data: [], error: null }).then(res);
+          }
           if (update) {
             h.updates.push(update);
             h.result = { ...h.result, ...update };
@@ -82,5 +86,20 @@ describe("POST /api/results/[id]/reconfigure — who the pillow is for", () => {
   it("keeps the person already on the Result", async () => {
     expect((await reconfigure({ name: "Mum", pillowFor: "other", sleeperId: MUM })).status).toBe(200);
     expect(h.updates[0].data).toEqual({ name: "Mum", pillowFor: "other", sleeperId: MUM });
+  });
+});
+
+describe("POST /api/results/[id]/reconfigure on a Dropped Result", () => {
+  it("MONEY: does not write Staff's build over a customer's new submit that landed while it ran", async () => {
+    const { loadAssignedBuild } = await import("@/lib/results/assigned-build");
+    h.result = { ...h.result, status: "held", updated_at: "t1", suggested_size: "M" };
+    vi.mocked(loadAssignedBuild).mockImplementationOnce(async () => {
+      h.result = { ...h.result, suggested_size: "L", updated_at: "t2" };
+      return { ok: true, shortages: [], pricing: { total: 200 } } as never;
+    });
+    const res = await reconfigure({});
+    expect(res.status).toBe(409);
+    expect(h.updates).toEqual([]);
+    expect(h.result).toMatchObject({ suggested_size: "L", updated_at: "t2" });
   });
 });
