@@ -5,7 +5,9 @@ import { getAuthUser } from "@/lib/auth/user";
 import { linkCustomerToAuthUser } from "@/lib/auth/customer-identity";
 import { supabaseAdmin } from "@/lib/supabase/server";
 import { homeReaders, loadAccountHome, tileRead } from "@/lib/account-home/load";
+import { loadCareHome } from "@/lib/account-home/care-load";
 import { AccountHome } from "@/components/account/home/account-home";
+import { careCalendarSlot, washDaySlot } from "@/components/account/home/care-calendar";
 import { pillowYearSlot } from "@/components/account/home/pillow-year";
 import { pointsMonthLineSlot } from "@/components/account/home/points-month-line";
 import { upNextSlot } from "@/components/account/home/up-next";
@@ -44,6 +46,7 @@ export default async function AccountHomePage({
   const googleLinked = (user.identities ?? []).some((i) => i.provider === "google");
   const now = new Date();
   const admin = supabaseAdmin();
+  const careRead = tileRead("care", () => loadCareHome(admin, customer.id, now));
   const yearRead = tileRead("pillow year", () => loadPillowYearHome(admin, customer.id, now));
   const reviewsRead = tileRead("reviews", () => loadHomeReviews(admin, customer.id));
   const sleepRead = tileRead("sleep", () => loadSleepHome(admin, customer.id, now));
@@ -71,11 +74,11 @@ export default async function AccountHomePage({
 
       pillowYear={pillowYearSlot(await yearRead, data, locale)}
 
-      careCalendar={null}
+      careCalendar={careCalendarSlot(await careRead, data.pillows, locale)}
 
       yourReviews={yourReviewsSlot(await reviewsRead, data.pillows, locale)}
 
-      washDay={null}
+      washDay={washDaySlot(await careRead, data.pillows)}
     />
   );
 }

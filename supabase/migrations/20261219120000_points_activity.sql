@@ -15,11 +15,17 @@
 --    The ledger keeps the key after the Sleep log is deleted, so a deleted
 --    night never pays again.
 -- 2. customers.wash_day: the account's one Wash day, ISO weekday (1 Monday to
---    7 Sunday), default 5, Friday. Written only by the Customer's Wash day
---    setting (app/[lang]/account/activity-actions.ts). Not granted to
---    authenticated: the server reads it.
+--    7 Sunday), default 5, Friday; and wash_day_set_on, the Singapore day it
+--    last changed (null: never). Both written only by the Customer's Wash day
+--    setting (app/[lang]/account/activity-actions.ts). A wash due before that
+--    day and not ticked has moved on and can't be ticked, so changing the day
+--    never opens a wash that had already moved on. Not granted to
+--    authenticated: the server reads them.
 -- 3. care_ticks: the Customer's Mark done on one wash date, one per Customer,
---    task and round (no two of a task within 6 days, record_care_tick).
+--    task and round (no two of a task within 6 days, record_care_tick), and
+--    no two whole washes fewer than 300 days apart: a whole wash whose date
+--    moved (a start lent back once, a person put on record or taken off it)
+--    is never paid again within the year.
 --    Kept when it pays nothing (Points off, a partner, an amount of 0), so
 --    the calendar still shows it done. points_ledger_id is the care_done
 --    entry that paid it.
@@ -44,13 +50,31 @@
 --      grant_review_checked(review)                               review_checked
 --      grant_google_review_linked(customer)                       google_review_linked
 --
+-- 8. care_starts: the day washes start, set once and never changed after,
+--    so a later delivery, fitting, Staff link save, re-adjustment or fitting
+--    edit never moves the wash dates (owner, 2026-12-19). One row per person
+--    on record (the account holder, sleeper_id null, or a Sleeper; no
+--    pillow): their Pillow on record's start, never a delivery. One row per
+--    delivered pillow (order_item_id, unit; no person): its delivery day,
+--    so a Staff edit of the order's delivery date never moves it.
+--    lib/care/server.ts lends a person's start on record, while they are on
+--    record, to the earliest-delivered pillow they hold when it reads them.
+--    Filled here once with the person rows for everyone with a Pillow on
+--    record: the import date on an account with Shopify-era orders (the
+--    one-time setup), else that person's earliest Fitting record, else the
+--    Staff link's date. Every other row is added by lib/care/server.ts the
+--    first time it sees one (insert, on conflict do nothing); after this,
+--    only the account holder of an imported account starts on the import
+--    date. The server may read and insert, never update or delete.
+--
 -- None moves the Milestone bonus: points_milestone_progress counts only earn
 -- and clawback (ADR 0069 h). None is taken back.
 --
 -- Server-only: RLS on, nothing granted to anon or authenticated on the
 -- tables, the column or the functions. Idempotent. Safe before the code: no
--- row is written until the code calls these functions, and the recreated
--- views are unchanged (scripts/check-points-activity-sql.sh).
+-- row is written until the code calls these functions but care_starts, which
+-- no code before this reads, and the recreated views are unchanged
+-- (scripts/check-points-activity-sql.sh).
 
 -- ---------------------------------------------------------------------
 -- 1. The ledger: six kinds and the activity key
@@ -97,6 +121,11 @@ alter table public.customers
 
 comment on column public.customers.wash_day is
   'The account''s one Wash day, ISO weekday (1 Monday to 7 Sunday), default Friday (ADR 0069 b). Written only by the Customer''s Wash day setting.';
+
+alter table public.customers add column if not exists wash_day_set_on date null;
+
+comment on column public.customers.wash_day_set_on is
+  'The Singapore day the Wash day last changed, null if never. A wash due before it and not ticked has moved on: record_care_tick refuses it. Written only by the Customer''s Wash day setting.';
 
 -- ---------------------------------------------------------------------
 -- 3. Ticks
@@ -308,14 +337,20 @@ grant select on public.admin_points_summary to service_role;
 -- 7. The writers
 -- ---------------------------------------------------------------------
 
--- A Tick. Refuses a wash still ahead (Singapore today), and a pillow count
--- below 1 or above the pillows the Customer holds; the caller passes the
--- count its schedule worked out (lib/care/schedule.ts). One tick per round:
+-- A Tick. Refuses a wash still ahead (Singapore today), a wash due before the
+-- Wash day last changed (customers.wash_day_set_on), and a pillow count below
+-- 1 or above the pillows the Customer can hold; the caller passes the count
+-- its schedule worked out (lib/care/schedule.ts, lib/care/server.ts). The most
+-- it can be: each pillow bought here and not returned, and one for each person
+-- on the account with a Pillow on record from a Staff link (customer_pillows)
+-- or from a Fitting record with a Shopify-era order (customer_fittings and
+-- migrated_customers.shopify_orders_count). One tick per round:
 -- a tick of the same task within 6 days of one already there (the same wash,
 -- or the same round moved by a change of wash day) writes nothing and returns
--- 0, as sameRound in lib/care/schedule.ts. The Customer's row is locked
--- first, so two ticks at once on different days cannot both pass that check.
--- The tick is kept when it pays nothing.
+-- 0, and a whole wash fewer than 300 days from a whole wash already ticked is
+-- refused, as tickedTooClose in lib/care/schedule.ts. The Customer's row is
+-- locked first, so two ticks at once on different days cannot both pass
+-- those checks. The tick is kept when it pays nothing.
 create or replace function public.record_care_tick(
   p_customer_id uuid,
   p_task        text,
@@ -350,6 +385,16 @@ begin
     join order_items i on i.id = c.order_item_id
    where c.customer_id = p_customer_id
      and c.product_type = 'pillow';
+  select v_held + count(*)::integer
+    into v_held
+    from (
+      select l.sleeper_id from customer_pillows l where l.customer_id = p_customer_id
+      union
+      select f.sleeper_id from customer_fittings f
+       where f.customer_id = p_customer_id
+         and exists (select 1 from migrated_customers m
+                      where m.customer_id = p_customer_id and m.shopify_orders_count > 0)
+    ) on_record;
   if p_pillows is null or p_pillows < 1 or p_pillows > v_held then
     raise exception 'record_care_tick: % pillows, and the Customer holds %', p_pillows, v_held
       using errcode = 'check_violation';
@@ -363,6 +408,19 @@ begin
        and abs(t.due_on - p_due_on) < 7
   ) then
     return 0;
+  end if;
+  if p_task = 'whole' and exists (
+    select 1 from care_ticks t
+     where t.customer_id = p_customer_id
+       and t.task = 'whole'
+       and abs(t.due_on - p_due_on) < 300
+  ) then
+    raise exception 'record_care_tick: a whole wash was ticked fewer than 300 days from %', p_due_on
+      using errcode = 'check_violation';
+  end if;
+  if p_due_on < (select c.wash_day_set_on from customers c where c.id = p_customer_id) then
+    raise exception 'record_care_tick: the wash of % was due before the wash day changed', p_due_on
+      using errcode = 'check_violation';
   end if;
 
   insert into care_ticks (customer_id, task, due_on, pillows)
@@ -642,3 +700,61 @@ $$;
 
 revoke execute on function public.grant_google_review_linked(uuid) from public, anon, authenticated;
 grant execute on function public.grant_google_review_linked(uuid) to service_role;
+
+-- ---------------------------------------------------------------------
+-- 8. When each person's washes start
+-- ---------------------------------------------------------------------
+create table if not exists public.care_starts (
+  id            uuid primary key default gen_random_uuid(),
+  customer_id   uuid not null references public.customers(id) on delete cascade,
+  sleeper_id    uuid null,
+  order_item_id uuid null references public.order_items(id) on delete cascade,
+  unit          integer null check (unit >= 1),
+  starts_on     date not null,
+  source        text not null check (source in ('delivered', 'imported', 'fitted', 'linked')),
+  created_at    timestamptz not null default now(),
+  constraint care_starts_key unique nulls not distinct (customer_id, sleeper_id, order_item_id, unit),
+  constraint care_starts_pillow check ((order_item_id is null) = (unit is null)),
+  constraint care_starts_source check ((order_item_id is not null) = (source = 'delivered')),
+  constraint care_starts_pillow_no_person check (order_item_id is null or sleeper_id is null),
+  constraint care_starts_sleeper_fkey foreign key (sleeper_id, customer_id)
+    references public.customer_sleepers (id, customer_id) on delete cascade
+);
+
+alter table public.care_starts enable row level security;
+revoke all on public.care_starts from anon, authenticated, service_role;
+grant select, insert on public.care_starts to service_role;
+
+comment on table public.care_starts is
+  'The Singapore day washes start, set once and never changed (owner, 2026-12-19). No pillow (order_item_id null): a person''s Pillow on record (sleeper_id null: the account holder), never a delivery. With a pillow (no person): its delivery day, one row per pillow. Person rows written by this migration for everyone with a Pillow on record, then every row by lib/care/server.ts the first time it works one out. Server-only.';
+
+insert into public.care_starts (customer_id, sleeper_id, starts_on, source)
+select p.customer_id, p.sleeper_id, s.starts_on, s.source
+  from (
+    select l.customer_id, l.sleeper_id from public.customer_pillows l
+    union
+    select f.customer_id, f.sleeper_id
+      from public.customer_fittings f
+      join public.migrated_customers m on m.customer_id = f.customer_id and m.shopify_orders_count > 0
+  ) p
+  cross join lateral (
+    select c.starts_on, c.source
+      from (
+        select (m.imported_at at time zone 'Asia/Singapore')::date, 'imported', 1
+          from public.migrated_customers m
+         where m.customer_id = p.customer_id and m.shopify_orders_count > 0
+        union all
+        select min((f.fitted_at at time zone 'Asia/Singapore')::date), 'fitted', 2
+          from public.customer_fittings f
+         where f.customer_id = p.customer_id and f.sleeper_id is not distinct from p.sleeper_id
+        having count(*) > 0
+        union all
+        select (l.linked_at at time zone 'Asia/Singapore')::date, 'linked', 3
+          from public.customer_pillows l
+         where l.customer_id = p.customer_id and l.sleeper_id is not distinct from p.sleeper_id
+      ) c (starts_on, source, rank)
+     order by c.rank
+     limit 1
+  ) s
+ where s.starts_on <= (now() at time zone 'Asia/Singapore')::date
+on conflict (customer_id, sleeper_id, order_item_id, unit) do nothing;

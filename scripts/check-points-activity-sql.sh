@@ -6,11 +6,16 @@
 # (it must be idempotent). The views it drops and creates again to grow
 # points_settings() must come back exactly as they were: definition, options
 # and grants. Then supabase/tests/points-activity/assert-activity.sql: each
-# kind pays once (twice, at once, after a delete, a no-show or a second link),
+# kind pays once (twice, at once, after a delete, a no-show or a second link;
+# a whole wash fewer than 300 days, before or after, from one ticked is refused,
+# also when the two are ticked at once),
 # partners, Points off and an amount of 0 pay nothing while the tick and the
 # night are still kept, a review pays only when approved, with its Order, of
 # a pillow or bolster that Order holds, the Milestone bonus bar does not move,
-# and one function writes each kind.
+# one function writes each kind, and care_starts is filled once with person
+# rows only (import date, else earliest fitting, else link), kept on a second
+# run, a person row never a delivery, one row per pillow holding only its
+# delivery, and only read and added to by the server.
 #
 #   ./scripts/check-points-activity-sql.sh
 #   TARGET=/path/to/variant.sql ./scripts/check-points-activity-sql.sh
@@ -75,5 +80,5 @@ for m in $(ls supabase/migrations/*.sql | sort); do
   fi
   n=$((n + 1))
 done
-"${PSQL[@]}" -t -A -f "$ASSERT" || { echo "FAIL: $ASSERT"; exit 1; }
+"${PSQL[@]}" -t -A -v target="$DIR/target.sql" -f "$ASSERT" || { echo "FAIL: $ASSERT"; exit 1; }
 echo "activity points sql ok ($n migrations; $TARGET twice)"

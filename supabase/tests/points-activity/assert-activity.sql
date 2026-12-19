@@ -9,7 +9,7 @@
 -- a partner (ACT-3). Each kind is paid by its one function; each is called
 -- twice, and after a delete, a no-show or a second link, and pays once. The
 -- races run two real sessions over dblink, the second blocked behind the
--- first's uncommitted call.
+-- first's uncommitted call; a whole wash 21 days after the other's is refused.
 
 \set ON_ERROR_STOP 1
 set client_min_messages = error;
@@ -129,16 +129,23 @@ begin
     assert has_function_privilege('service_role', f, 'execute'), 'service_role cannot execute ' || f;
   end loop;
 
-  foreach f in array array['public.care_ticks', 'public.sleep_nights', 'public.google_review_claims'] loop
+  foreach f in array array['public.care_ticks', 'public.sleep_nights', 'public.google_review_claims', 'public.care_starts'] loop
     foreach k in array array['select', 'insert', 'update', 'delete'] loop
       assert not has_table_privilege('anon', f, k), 'anon may ' || k || ' ' || f;
       assert not has_table_privilege('authenticated', f, k), 'authenticated may ' || k || ' ' || f;
     end loop;
     assert (select relrowsecurity from pg_class where oid = f::regclass), 'no RLS on ' || f;
   end loop;
+  assert has_table_privilege('service_role', 'public.care_starts', 'select'), 'service_role cannot read care_starts';
+  assert has_table_privilege('service_role', 'public.care_starts', 'insert'), 'service_role cannot add to care_starts';
+  assert not has_table_privilege('service_role', 'public.care_starts', 'update'), 'service_role may change a start';
+  assert not has_table_privilege('service_role', 'public.care_starts', 'delete'), 'service_role may delete a start';
+  assert not exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'care_starts'), 'a policy opens care_starts';
   assert not has_column_privilege('authenticated', 'public.customers', 'wash_day', 'select'), 'authenticated reads wash_day';
   assert not has_column_privilege('authenticated', 'public.customers', 'wash_day', 'update'), 'authenticated writes wash_day';
   assert not has_column_privilege('anon', 'public.customers', 'wash_day', 'select'), 'anon reads wash_day';
+  assert not has_column_privilege('authenticated', 'public.customers', 'wash_day_set_on', 'select'), 'authenticated reads wash_day_set_on';
+  assert not has_column_privilege('authenticated', 'public.customers', 'wash_day_set_on', 'update'), 'authenticated writes wash_day_set_on';
 
   -- One function in the database writes each kind.
   foreach k in array array['care_done', 'care_month', 'sleep_logged', 'visit_attended', 'review_checked', 'google_review_linked'] loop
@@ -222,6 +229,11 @@ begin
                        'case:' || to_char(today - 20, 'YYYY-MM-DD'), 'whole:' || to_char(today - 9, 'YYYY-MM-DD'))),
          'the same round writes no entry';
 
+  assert pg_temp.refused(format('select record_care_tick(%L, %L, %L, 1)', ann, 'whole', today - 24)), 'a whole wash 21 days before one ticked';
+  assert pg_temp.refused(format('select record_care_tick(%L, %L, %L, 1)', ann, 'whole', today - 302)), 'a whole wash 299 days before one ticked';
+  assert not exists (select 1 from care_ticks where customer_id = ann and task = 'whole' and due_on in (today - 24, today - 302)), 'a refused whole wash writes no tick';
+  assert record_care_tick(ann, 'whole', today - 303, 1) = 5, 'a whole wash 300 days before one ticked pays';
+
   assert pg_temp.refused(format('select record_care_tick(%L, %L, %L, 1)', ann, 'sheets', today + 1)), 'a wash still ahead';
   assert pg_temp.refused(format('select record_care_tick(%L, %L, %L, 0)', ann, 'sheets', today - 7)), 'no pillows';
   assert pg_temp.refused(format('select record_care_tick(%L, %L, %L, 4)', ann, 'sheets', today - 7)), 'more pillows than Ann holds (the bolster and the unpaid one do not count)';
@@ -266,6 +278,141 @@ begin
   assert grant_care_month(ann, '2025-07') = 0, 'an amount of 0: no month bonus';
   update site_settings set value = '5' where key = 'points_care_month';
   assert not exists (select 1 from t_act where kind = 'care_month' and activity_key = '2025-07'), 'amount 0 wrote no entry';
+end $$;
+
+-- ---------------------------------------------------------------- pillows on record
+-- Cy was a Shopify customer and bought nothing here: Staff linked her pillow,
+-- and her Sleeper Dan has a Fitting record. Each is one pillow (lib/care/
+-- server.ts), so she can tick two and no more. Ed has a fitting but no
+-- Shopify-era order and no link: no pillow on record, nothing to tick. Fay
+-- changed her Wash day four days ago: a wash due before that never ticks.
+insert into customer_import_batches (id, source, file_name, file_sha256, rows_total, exported_at)
+values ('06060606-6000-4000-8000-0000000000b0', 'shopify_customers_csv', 'assert-activity.csv', repeat('e', 64), 1, '2026-10-20');
+insert into customers (id, email, first_name) values
+  ('06060606-0000-4000-8000-000000000004', 'cy@assertactivity.test', 'Cy'),
+  ('06060606-0000-4000-8000-000000000005', 'ed@assertactivity.test', 'Ed'),
+  ('06060606-0000-4000-8000-000000000006', 'fay@assertactivity.test', 'Fay');
+insert into migrated_customers (customer_id, batch_id, created_by_import, email_marketing_at_export, exported_at, shopify_orders_count)
+values ('06060606-0000-4000-8000-000000000004', '06060606-6000-4000-8000-0000000000b0', true, 'no', '2026-10-20', 2);
+insert into customer_sleepers (id, customer_id, name, created_by) values
+  ('06060606-7000-4000-8000-000000000001', '06060606-0000-4000-8000-000000000004', 'Dan', 'staff');
+insert into customer_pillows (customer_id, sleeper_id, pillow_size) values
+  ('06060606-0000-4000-8000-000000000004', null, 'M'),
+  ('06060606-0000-4000-8000-000000000006', null, 'S');
+insert into customer_fittings (customer_id, sleeper_id, source, created_customer, fitted_at) values
+  ('06060606-0000-4000-8000-000000000004', '06060606-7000-4000-8000-000000000001', 'staff', false, now() - interval '40 days'),
+  ('06060606-0000-4000-8000-000000000004', '06060606-7000-4000-8000-000000000001', 'staff', false, now() - interval '20 days'),
+  ('06060606-0000-4000-8000-000000000005', null, 'staff', false, now() - interval '40 days');
+
+do $$
+declare
+  cy    constant uuid := '06060606-0000-4000-8000-000000000004';
+  ed    constant uuid := '06060606-0000-4000-8000-000000000005';
+  fay   constant uuid := '06060606-0000-4000-8000-000000000006';
+  today constant date := (now() at time zone 'Asia/Singapore')::date;
+begin
+  assert pg_temp.refused(format('select record_care_tick(%L, %L, %L, 3)', cy, 'sheets', today - 7)), 'Cy: three pillows, and she holds two';
+  assert record_care_tick(cy, 'sheets', today - 7, 2) = 2, 'Cy: her linked pillow and Dan''s fitted one, 1 each';
+  assert (select note from t_act where who = 'Cy' and kind = 'care_done') = 'Cover sheets, ' || to_char(today - 7, 'FMDD Mon YYYY') || ', 2 pillows',
+         'Cy: the entry counts both';
+  assert record_care_tick(cy, 'whole', today - 400, 1) = 5, 'Cy: a whole wash';
+  assert pg_temp.refused(format('select record_care_tick(%L, %L, %L, 1)', cy, 'whole', today - 200)), 'Cy: a whole wash 200 days after one ticked';
+  assert record_care_tick(cy, 'whole', today - 100, 1) = 5, 'Cy: a whole wash 300 days after one ticked pays';
+  assert pg_temp.refused(format('select record_care_tick(%L, %L, %L, 1)', ed, 'sheets', today - 7)), 'Ed: a fitting with no Shopify-era order is no pillow';
+
+  update customers set wash_day = 6, wash_day_set_on = today - 4 where id = fay;
+  assert pg_temp.refused(format('select record_care_tick(%L, %L, %L, 1)', fay, 'case', today - 5)), 'Fay: due before the wash day changed';
+  assert not exists (select 1 from care_ticks where customer_id = fay), 'Fay: the refused tick writes nothing';
+  assert record_care_tick(fay, 'sheets', today - 4, 1) = 1, 'Fay: due on the day it changed ticks';
+  assert record_care_tick(fay, 'sheets', today - 4, 1) = 0, 'Fay: and once only';
+end $$;
+
+-- ---------------------------------------------------------------- care starts
+-- Filled once by the migration for everyone with a Pillow on record, run
+-- again here over these fixtures (it is idempotent). Cy's account has
+-- Shopify-era orders, imported 50 days ago: her pillow and Dan's start then,
+-- whatever Dan's fittings say. Gus has no Shopify-era order: his earliest
+-- fitting, not the newer one. Hal has only a Staff link. Ed is on no record.
+-- Fay already has a start: it is kept.
+insert into customers (id, email, first_name) values
+  ('06060606-0000-4000-8000-000000000007', 'gus@assertactivity.test', 'Gus'),
+  ('06060606-0000-4000-8000-000000000008', 'hal@assertactivity.test', 'Hal');
+insert into customer_pillows (customer_id, sleeper_id, pillow_size, linked_at) values
+  ('06060606-0000-4000-8000-000000000007', null, 'M', now() - interval '5 days'),
+  ('06060606-0000-4000-8000-000000000008', null, 'L', now() - interval '15 days');
+insert into customer_fittings (customer_id, sleeper_id, source, created_customer, fitted_at) values
+  ('06060606-0000-4000-8000-000000000007', null, 'staff', false, now() - interval '60 days'),
+  ('06060606-0000-4000-8000-000000000007', null, 'staff', false, now() - interval '10 days');
+update migrated_customers set imported_at = now() - interval '50 days' where customer_id = '06060606-0000-4000-8000-000000000004';
+insert into care_starts (customer_id, sleeper_id, starts_on, source)
+values ('06060606-0000-4000-8000-000000000006', null, '2026-01-02', 'linked');
+
+\i :target
+
+do $$
+declare
+  today constant date := (now() at time zone 'Asia/Singapore')::date;
+  got   text[];
+begin
+  select array_agg(c.first_name || coalesce('/' || s.name, '') || ' ' || cs.source || ' ' || (today - cs.starts_on) order by c.first_name, s.name nulls first)
+    into got
+    from care_starts cs
+    join customers c on c.id = cs.customer_id
+    left join customer_sleepers s on s.id = cs.sleeper_id
+   where c.email like '%@assertactivity.test';
+  assert got = array['Cy imported 50', 'Cy/Dan imported 50', 'Fay linked ' || (today - date '2026-01-02'), 'Gus fitted 60', 'Hal linked 15'],
+         'care starts: ' || array_to_string(got, ', ');
+end $$;
+
+-- The backfill writes person rows only, never a pillow row.
+do $$
+begin
+  assert not exists (select 1 from care_starts where order_item_id is not null or unit is not null), 'the backfill wrote a pillow row';
+end $$;
+
+-- The server's own write, as the service role: insert, on conflict do
+-- nothing. Gus's start on record stays; two pillows of his get a row each,
+-- naming no person; a second row for the same pillow is not kept. Changing a
+-- start is refused.
+set role service_role;
+insert into care_starts (customer_id, sleeper_id, order_item_id, unit, starts_on, source) values
+  ('06060606-0000-4000-8000-000000000007', null, null, null, (now() at time zone 'Asia/Singapore')::date, 'linked'),
+  ('06060606-0000-4000-8000-000000000007', null, '06060606-2000-4000-8000-000000000001', 1, (now() at time zone 'Asia/Singapore')::date - 3, 'delivered'),
+  ('06060606-0000-4000-8000-000000000007', null, '06060606-2000-4000-8000-000000000001', 2, (now() at time zone 'Asia/Singapore')::date - 3, 'delivered')
+on conflict (customer_id, sleeper_id, order_item_id, unit) do nothing;
+insert into care_starts (customer_id, sleeper_id, order_item_id, unit, starts_on, source) values
+  ('06060606-0000-4000-8000-000000000007', null, '06060606-2000-4000-8000-000000000001', 1, (now() at time zone 'Asia/Singapore')::date, 'delivered')
+on conflict (customer_id, sleeper_id, order_item_id, unit) do nothing;
+do $$
+begin
+  begin
+    update care_starts set starts_on = starts_on + 1 where customer_id = '06060606-0000-4000-8000-000000000007';
+    raise exception 'service_role changed a start';
+  exception when insufficient_privilege then null;
+  end;
+end $$;
+reset role;
+
+do $$
+declare
+  gus   constant uuid := '06060606-0000-4000-8000-000000000007';
+  item  constant uuid := '06060606-2000-4000-8000-000000000001';
+  today constant date := (now() at time zone 'Asia/Singapore')::date;
+  got   text[];
+begin
+  select array_agg(coalesce(cs.unit::text, 'on record') || ' ' || cs.source || ' ' || (today - cs.starts_on) order by cs.unit nulls first)
+    into got
+    from care_starts cs
+   where cs.customer_id = gus;
+  assert got = array['on record fitted 60', '1 delivered 3', '2 delivered 3'], 'care starts kept: ' || array_to_string(got, ', ');
+  assert pg_temp.refused(format('insert into care_starts (customer_id, order_item_id, starts_on, source) values (%L, %L, %L, %L)',
+                                gus, item, today, 'delivered')), 'a pillow row with no unit';
+  assert pg_temp.refused(format('insert into care_starts (customer_id, sleeper_id, starts_on, source) values (%L, %L, %L, %L)',
+                                '06060606-0000-4000-8000-000000000005', null, today, 'delivered')), 'a start on record that is a delivery';
+  assert pg_temp.refused(format('insert into care_starts (customer_id, order_item_id, unit, starts_on, source) values (%L, %L, %L, %L, %L)',
+                                gus, item, 3, today - 60, 'fitted')), 'a pillow row that is not a delivery';
+  assert pg_temp.refused(format('insert into care_starts (customer_id, sleeper_id, order_item_id, unit, starts_on, source) values (%L, %L, %L, %L, %L, %L)',
+                                '06060606-0000-4000-8000-000000000004', '06060606-7000-4000-8000-000000000001', item, 4, today - 3, 'delivered')), 'a pillow row that names a person';
 end $$;
 
 -- ---------------------------------------------------------------- sleep
@@ -380,24 +527,28 @@ declare
   v_activity integer;
 begin
   select sum(points) into v_activity from t_act where who = 'Ann';
-  assert v_activity = (3 + 6 + 5 + 3 + 3 + 3) + (5 + 5) + 2 + 50 + (100 + 100) + 50, 'Ann''s activity points: ' || v_activity;
+  assert v_activity = (3 + 6 + 5 + 5 + 3 + 3 + 3) + (5 + 5) + 2 + 50 + (100 + 100) + 50, 'Ann''s activity points: ' || v_activity;
   assert (select earned from points_milestone_progress where customer_id = ann) = 100, 'activity points never move the Milestone bonus bar';
   assert grant_milestone_bonuses_for(ann) = 0, 'no milestone bonus from activity points';
   assert (select available from points_balance(ann)) = 100 + v_activity, 'activity points are usable at once';
 end $$;
 
 -- ---------------------------------------------------------------- the races
-create temp table race_sql (name text primary key, q text, q2 text, pays integer);
+create temp table race_sql (name text primary key, q text, q2 text, pays integer, refused text);
 insert into race_sql values
   ('tick', format('select record_care_tick(%L, %L, %L, 1)', '06060606-0000-4000-8000-000000000002', 'sheets',
-                  (now() at time zone 'Asia/Singapore')::date - 1), null, 1),
+                  (now() at time zone 'Asia/Singapore')::date - 1), null, 1, null),
   ('round', format('select record_care_tick(%L, %L, %L, 1)', '06060606-0000-4000-8000-000000000002', 'case',
                    (now() at time zone 'Asia/Singapore')::date - 9),
             format('select record_care_tick(%L, %L, %L, 1)', '06060606-0000-4000-8000-000000000002', 'case',
-                   (now() at time zone 'Asia/Singapore')::date - 3), 2),
+                   (now() at time zone 'Asia/Singapore')::date - 3), 2, null),
+  ('whole', format('select record_care_tick(%L, %L, %L, 1)', '06060606-0000-4000-8000-000000000002', 'whole',
+                   (now() at time zone 'Asia/Singapore')::date - 30),
+            format('select record_care_tick(%L, %L, %L, 1)', '06060606-0000-4000-8000-000000000002', 'whole',
+                   (now() at time zone 'Asia/Singapore')::date - 9), 5, '%a whole wash was ticked fewer than 300 days from%'),
   ('sleep', format('select log_sleep_night(%L, %L, %L, %L, null)', '06060606-0000-4000-8000-000000000002',
-                   (now() at time zone 'Asia/Singapore')::date - 1, '23:00', '07:00'), null, 1);
-create temp table race_result (name text, pays integer, first integer, second integer, waited boolean);
+                   (now() at time zone 'Asia/Singapore')::date - 1, '23:00', '07:00'), null, 1, null);
+create temp table race_result (name text, pays integer, first integer, second integer, waited boolean, error text, refused text);
 
 do $$
 declare
@@ -408,6 +559,7 @@ declare
   v_a    integer;
   v_b    integer;
   v_busy boolean;
+  v_err  text;
 begin
   for r in select * from race_sql order by name loop
     perform dblink_connect('a', conn);
@@ -419,12 +571,14 @@ begin
     perform pg_sleep(0.5);
     v_busy := dblink_is_busy('b') = 1;
     perform dblink_exec('a', 'commit');
-    select t.g into v_b from dblink_get_result('b') as t(g integer);
-    perform t.g from dblink_get_result('b') as t(g integer);
+    v_b := null;
+    select t.g into v_b from dblink_get_result('b', false) as t(g integer);
+    v_err := dblink_error_message('b');
+    perform t.g from dblink_get_result('b', false) as t(g integer);
     perform dblink_exec('b', 'commit');
     perform dblink_disconnect('a');
     perform dblink_disconnect('b');
-    insert into race_result values (r.name, r.pays, v_a, v_b, v_busy);
+    insert into race_result values (r.name, r.pays, v_a, v_b, v_busy, v_err, r.refused);
   end loop;
 end $$;
 
@@ -435,10 +589,17 @@ begin
   for r in select * from race_result loop
     assert r.waited, 'race ' || r.name || ': the second did not wait on the first';
     assert r.first = r.pays, 'race ' || r.name || ': the first pays, ' || r.first;
-    assert r.second = 0, 'race ' || r.name || ': the second pays nothing, ' || r.second;
+    if r.refused is null then
+      assert r.second = 0 and r.error = 'OK', 'race ' || r.name || ': the second pays nothing, ' || coalesce(r.second::text, r.error);
+    else
+      assert r.second is null and r.error like r.refused,
+             'race ' || r.name || ': the second is refused, ' || coalesce(r.second::text, r.error);
+    end if;
   end loop;
-  assert (select count(*) from race_result) = 3, 'every race ran';
-  assert (select count(*) from t_act where who = 'Bo') = 3, 'races: Bo has one sheets entry, one case entry and one night entry';
+  assert (select count(*) from race_result) = 4, 'every race ran';
+  assert (select count(*) from t_act where who = 'Bo') = 4, 'races: Bo has one sheets, one case, one whole and one night entry';
+  assert (select array_agg(due_on) from care_ticks where customer_id = '06060606-0000-4000-8000-000000000002' and task = 'whole')
+         = array[(now() at time zone 'Asia/Singapore')::date - 30], 'race whole: only the first whole wash is ticked';
   assert (select count(*) from care_ticks where customer_id = '06060606-0000-4000-8000-000000000002' and task = 'case') = 1,
          'race round: one case tick of the two days';
 end $$;

@@ -232,12 +232,14 @@ for (const [vname, vopts] of viewports) {
         // An icon-only button has no text, so its accessible name comes last,
         // named exactly first: a clickable row (role=button) carries its
         // buttons' names too, so "Result actions" would otherwise click the row.
-        // A checkbox (a grid card's "Select <name>") after that.
+        // A checkbox (a grid card's "Select <name>") after that, then a radio named
+        // exactly this (a day chip labelled "Wednesday" that shows "Wed").
         const tab = page.getByRole("tab", { name: c, exact: true }).filter({ visible: true });
         const text = page.getByText(c, { exact: false }).filter({ visible: true });
         const namedButton = page.getByRole("button", { name: c, exact: true }).filter({ visible: true });
         const button = page.getByRole("button", { name: c }).filter({ visible: true });
         const checkbox = page.getByRole("checkbox", { name: c, exact: true }).filter({ visible: true });
+        const radio = page.getByRole("radio", { name: c, exact: true }).filter({ visible: true });
         const target = (await tab.count())
           ? tab.first()
           : (await text.count())
@@ -248,7 +250,9 @@ for (const [vname, vopts] of viewports) {
                 ? button.first()
                 : (await checkbox.count())
                   ? checkbox.first()
-                  : text.first();
+                  : (await radio.count())
+                    ? radio.first()
+                    : text.first();
         await target.click({ timeout: 15_000 });
         await settle(page);
       }
