@@ -35,12 +35,17 @@ const home = (nights: SleepNight[], over: Partial<SleepHome> = {}): SleepHome =>
 const holder: HomePerson = {
   key: "holder",
   name: null,
-  pillow: { view: { size: "M" } as OwnPillowView, product: "Premium Mpillow", tier: "premium", arrivedOn: "2026-11-20", orderNumber: "MP-10482" },
+  pillow: { view: { size: "M" } as OwnPillowView, product: "Premium Mpillow", tier: "premium", arrivedOn: "2026-11-20", orderNumber: "MP-10482", orderItemId: "i-premium" },
   bolsters: [],
 };
 const pillows = { people: [holder], unnamed: null, names: [], namesOrderNumber: null };
-const booked: HomeVisits = { next: null, readjustments: [{ on: "2027-01-05T06:30:00Z", detail: "Premium Mpillow · Size M" }], visitPoints: 50 };
-const none: HomeVisits = { next: null, readjustments: [], visitPoints: 50 };
+const booked: HomeVisits = {
+  next: null,
+  upcoming: [],
+  readjustments: [{ on: "2027-01-05T06:30:00Z", detail: "Premium Mpillow · Size M", orderItemId: "i-premium" }],
+  visitPoints: 50,
+};
+const none: HomeVisits = { next: null, upcoming: [], readjustments: [], visitPoints: 50 };
 
 const render = (h: SleepHome, visits: HomeVisits | null = booked) =>
   renderToStaticMarkup(<>{sleepLogSlot(h, { visits, pillows }, "en-US")}</>);

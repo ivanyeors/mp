@@ -63,7 +63,7 @@ const person = (name: string | null, tier: "basic" | "premium" | null, arrivedOn
   key: name ?? "you",
   name,
   pillow: tier
-    ? { view: { size: "S" } as OwnPillowView, product: tier === "basic" ? "Basic Mpillow" : "Premium Mpillow", tier, arrivedOn, orderNumber: "MP-1" }
+    ? { view: { size: "S" } as OwnPillowView, product: tier === "basic" ? "Basic Mpillow" : "Premium Mpillow", tier, arrivedOn, orderNumber: "MP-1", orderItemId: null }
     : null,
   bolsters: bolster ? [{ key: "b-1#1", arrivedOn, orderNumber: "MP-1" }] : [],
 });

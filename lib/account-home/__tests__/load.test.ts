@@ -71,6 +71,7 @@ const booking = (kind: MyBooking["kind"], startsAt: string, detail: string | nul
   partySize: 1,
   changeable: true,
   feeDueAtVisit: null,
+  orderItemId: detail ? `i-${detail}` : null,
 });
 
 const readers = (admin = fakeAdmin({ site_settings: [{ value: "75" }] })) =>
@@ -113,9 +114,10 @@ describe("homeReaders: visits", () => {
     const visits = await readers().visits();
     expect(visits?.next?.kind).toBe("customisation");
     expect(visits?.readjustments).toEqual([
-      { on: "2027-01-05T06:30:00Z", detail: "Premium Mpillow · Size M" },
-      { on: "2027-01-08T02:00:00Z", detail: "Basic Mpillow · Size S" },
+      { on: "2027-01-05T06:30:00Z", detail: "Premium Mpillow · Size M", orderItemId: "i-Premium Mpillow · Size M" },
+      { on: "2027-01-08T02:00:00Z", detail: "Basic Mpillow · Size S", orderItemId: "i-Basic Mpillow · Size S" },
     ]);
+    expect(visits?.upcoming.map((b) => b.kind)).toEqual(["customisation", "readjustment", "readjustment"]);
   });
 
   it("offers the visit points setting while points are live", async () => {

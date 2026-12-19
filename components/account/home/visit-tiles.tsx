@@ -12,9 +12,11 @@ import { PointsBadge, Tile, TileHeading, TileLink } from "./tile";
 export function NextVisitTile({
   visits,
   links,
+  whose = "your",
 }: {
   visits: HomeVisits;
   links: { bookings: string; book: string };
+  whose?: string;
 }) {
   const next = visits.next;
   const earns = next?.kind === "readjustment" && visits.visitPoints > 0 ? visits.visitPoints : 0;
@@ -53,7 +55,7 @@ export function NextVisitTile({
         </div>
       </div>
       <div className="space-y-1 text-sm text-muted-foreground">
-        {next.detail ? <p>{/\bM(pillow|bolster)\b/.test(next.detail) ? `For your ${next.detail}.` : `${next.detail}.`}</p> : null}
+        {next.detail ? <p>{/\bM(pillow|bolster)\b/.test(next.detail) ? `For ${whose} ${next.detail}.` : `${next.detail}.`}</p> : null}
         {next.changeable ? <p>{`Change it until ${dayLabel(changeUntil)}.`}</p> : null}
         {next.feeDueAtVisit ? <p>{`Fee ${formatDollarsShort(next.feeDueAtVisit)}, paid in person at your visit.`}</p> : null}
         {earns ? (
@@ -101,7 +103,7 @@ function DaysRing({ left, of }: { left: number; of: number }) {
   );
 }
 
-export function ComplimentaryTile({ window: w, bookHref }: { window: HomeComplimentary; bookHref: string }) {
+export function ComplimentaryTile({ window: w, bookHref, name = null }: { window: HomeComplimentary; bookHref: string; name?: string | null }) {
   const visits = Math.max(w.freeVisits, 1);
   return (
     <Tile name="complimentary" className="flex flex-col gap-4">
@@ -109,7 +111,8 @@ export function ComplimentaryTile({ window: w, bookHref }: { window: HomeComplim
       <div className="flex flex-col items-start gap-3 sm:flex-row sm:items-center">
         <DaysRing left={w.daysLeft} of={w.windowDays} />
         <div className="min-w-0">
-          <p className={cn("font-semibold", w.bookedFor && "max-sm:hidden")}>
+          {name ? <p className="font-semibold">{`${name}'s pillow`}</p> : null}
+          <p className={cn("font-semibold", w.bookedFor && "max-sm:hidden", name && "text-sm font-normal text-muted-foreground")}>
             {w.bookedFor ? `${w.daysLeft} ${w.daysLeft === 1 ? "day" : "days"} left` : `1 complimentary visit until ${shortDate(w.freeUntil)}`}
           </p>
           <p className={cn("text-sm text-muted-foreground", w.bookedFor && "max-sm:font-medium max-sm:text-foreground")}>
@@ -131,7 +134,7 @@ export function ComplimentaryTile({ window: w, bookHref }: { window: HomeComplim
           </p>
         ) : (
           <Button asChild variant="outline" size="sm">
-            <Link href={bookHref}>Book your visit</Link>
+            <Link href={bookHref}>{name ? `Book ${name}'s visit` : "Book your visit"}</Link>
           </Button>
         )}
       </div>

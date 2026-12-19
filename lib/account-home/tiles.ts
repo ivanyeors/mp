@@ -30,6 +30,7 @@ export type HomePillow = {
   tier: PillowTier | null;
   arrivedOn: string | null;
   orderNumber: string | null;
+  orderItemId: string | null;
 };
 
 export type HomeBolster = { key: string; arrivedOn: string | null; orderNumber: string | null };
@@ -43,11 +44,12 @@ export type HomePillows = {
   namesOrderNumber: string | null;
 };
 
-export type BookedReadjustment = { on: string; detail: string | null };
+export type BookedReadjustment = { on: string; detail: string | null; orderItemId: string | null };
 
-export type HomeVisits = { next: MyBooking | null; readjustments: BookedReadjustment[]; visitPoints: number };
+export type HomeVisits = { next: MyBooking | null; upcoming: MyBooking[]; readjustments: BookedReadjustment[]; visitPoints: number };
 
 export type HomeComplimentary = {
+  orderItemId: string | null;
   product: string;
   freeUntil: string;
   daysLeft: number;
@@ -114,13 +116,15 @@ export type PurchaseFacts = {
   orders: { id: string; orderNumber: string | null; deliveredAt: string | null }[];
 };
 
+export type HeldUnit = { orderItemId: string; productType: string; heldBy: string | null };
+
 export function pillowProduct(tier: string | null): string {
   return tier === "premium" ? "Premium Mpillow" : tier === "basic" ? "Basic Mpillow" : "Mpillow";
 }
 
 const asTier = (v: string | null): PillowTier | null => (v === "basic" || v === "premium" ? v : null);
 
-export function homePeople(cards: readonly ProfilePersonCard[], facts: PurchaseFacts): HomePerson[] {
+export function homePeople(cards: readonly ProfilePersonCard[], facts: PurchaseFacts, held: readonly HeldUnit[] = []): HomePerson[] {
   const orderById = new Map(facts.orders.map((o) => [o.id, o]));
   const orderByNumber = new Map(facts.orders.flatMap((o) => (o.orderNumber ? [[o.orderNumber, o] as const] : [])));
   const lineByItem = new Map(facts.lines.map((l) => [l.orderItemId, l]));
@@ -131,7 +135,13 @@ export function homePeople(cards: readonly ProfilePersonCard[], facts: PurchaseF
     if (card.pillow) {
       const order = card.pillow.source === "order" && card.pillow.orderNumber ? orderByNumber.get(card.pillow.orderNumber) : undefined;
       const lines = order ? facts.lines.filter((l) => l.orderId === order.id && l.productType === "pillow") : [];
-      const line = lines.find((l) => l.size === card.pillow?.size) ?? lines[0];
+      const sleeperId = card.name === null ? null : card.key;
+      const theirs = new Set(held.filter((u) => u.productType === "pillow" && u.heldBy === sleeperId).map((u) => u.orderItemId));
+      const line =
+        lines.find((l) => theirs.has(l.orderItemId) && l.size === card.pillow?.size) ??
+        lines.find((l) => theirs.has(l.orderItemId)) ??
+        lines.find((l) => l.size === card.pillow?.size) ??
+        lines[0];
       const tier = asTier(line?.tier ?? null);
       pillow = {
         view: card.pillow,
@@ -139,6 +149,7 @@ export function homePeople(cards: readonly ProfilePersonCard[], facts: PurchaseF
         tier,
         arrivedOn: arrived(order),
         orderNumber: order?.orderNumber ?? null,
+        orderItemId: line?.orderItemId ?? null,
       };
     }
     const bolsters = card.bolsters.map((b) => {
@@ -150,10 +161,6 @@ export function homePeople(cards: readonly ProfilePersonCard[], facts: PurchaseF
   });
 }
 
-export function pillowLabel(pillow: Pick<HomePillow, "product" | "view">): string {
-  return pillow.view.size ? `${pillow.product} · Size ${pillow.view.size}` : pillow.product;
-}
-
 export function readjustmentsBooked(
   people: readonly HomePerson[],
   bookings: readonly BookedReadjustment[],
@@ -161,20 +168,29 @@ export function readjustmentsBooked(
   const open = [...bookings].sort((a, b) => a.on.localeCompare(b.on));
   return Object.fromEntries(
     people.map((p) => {
-      if (!p.pillow) return [p.key, null];
-      const label = pillowLabel(p.pillow);
-      const at = open.findIndex((b) => b.detail === label);
+      const line = p.pillow?.orderItemId;
+      if (!line) return [p.key, null];
+      const at = open.findIndex((b) => b.orderItemId === line);
       return [p.key, at < 0 ? null : (open.splice(at, 1)[0]?.on ?? null)];
     }),
   );
 }
 
-export type FillingsWarranty = { product: string; name: string | null; arrivedOn: string; until: string };
+export function lineHolders(people: readonly HomePerson[], orderItemId: string | null): string[] {
+  if (!orderItemId) return [];
+  return people.flatMap((p) =>
+    p.pillow?.orderItemId === orderItemId || p.bolsters.some((b) => b.key.split("#")[0] === orderItemId) ? [p.key] : [],
+  );
+}
+
+export type FillingsWarranty = { key: string; product: string; name: string | null; arrivedOn: string; until: string };
 
 export function fillingsWarranties(people: readonly HomePerson[]): FillingsWarranty[] {
   const covered = people.flatMap((p) => [
-    ...(p.pillow?.tier === "premium" && p.pillow.arrivedOn ? [{ product: p.pillow.product, name: p.name, arrivedOn: p.pillow.arrivedOn }] : []),
-    ...p.bolsters.flatMap((b) => (b.arrivedOn ? [{ product: "Mbolster", name: p.name, arrivedOn: b.arrivedOn }] : [])),
+    ...(p.pillow?.tier === "premium" && p.pillow.arrivedOn
+      ? [{ key: p.key, product: p.pillow.product, name: p.name, arrivedOn: p.pillow.arrivedOn }]
+      : []),
+    ...p.bolsters.flatMap((b) => (b.arrivedOn ? [{ key: p.key, product: "Mbolster", name: p.name, arrivedOn: b.arrivedOn }] : [])),
   ]);
   return covered
     .map((c) => ({ ...c, until: addYears(c.arrivedOn, WARRANTY_YEARS) }))
@@ -187,6 +203,7 @@ export function complimentaryWindow(
 ): HomeComplimentary | null {
   const { purchases, policy, today } = context;
   const shape = (p: (typeof purchases)[number], freeUntil: string, booked: string | null): HomeComplimentary => ({
+    orderItemId: p.orderItemId,
     product: pillowProduct(p.tier),
     freeUntil,
     daysLeft: daysFrom(today, freeUntil),

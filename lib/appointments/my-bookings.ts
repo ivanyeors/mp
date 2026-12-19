@@ -18,11 +18,13 @@ export type MyBooking = {
   partySize: number;
   changeable: boolean;
   feeDueAtVisit: number | null;
+  orderItemId: string | null;
 };
 
 type ReadjustmentRow = {
   id: string;
   calendar_event_id: string;
+  order_item_id?: string | null;
   start_at: string;
   end_at: string;
   location_id: string | null;
@@ -66,6 +68,7 @@ export function mergeMyBookings(input: {
       partySize: 1,
       changeable: changeWindowOpen(startsAt, now),
       feeDueAtVisit: feeDueAtVisit(r) ? Number(r.fee_amount) : null,
+      orderItemId: r.order_item_id ? String(r.order_item_id) : null,
     });
   }
   const listed = new Set(out.map((b) => b.eventId));
@@ -84,6 +87,7 @@ export function mergeMyBookings(input: {
       partySize: ev.partySize,
       changeable: changeWindowOpen(ev.startsAt, now),
       feeDueAtVisit: null,
+      orderItemId: null,
     });
   }
   return out.sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt));
@@ -101,7 +105,7 @@ export async function listMyBookings(
   const now = deps.now ?? new Date();
   const admin = deps.admin ?? supabaseAdmin();
   const columns =
-    "id, calendar_event_id, start_at, end_at, location_id, location_name, product_label, complimentary, fee_amount, fee_order_id";
+    "id, calendar_event_id, order_item_id, start_at, end_at, location_id, location_name, product_label, complimentary, fee_amount, fee_order_id";
   const [{ data, error }, events] = await Promise.all([
     admin
       .from("readjustment_bookings")

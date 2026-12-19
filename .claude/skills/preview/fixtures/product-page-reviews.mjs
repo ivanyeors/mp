@@ -18,6 +18,8 @@
 //
 // Every name and word is made up.
 
+import { isAccountHome } from "./account-home.mjs";
+
 const JAMIE = "cust-preview-owner";
 const JAMIE_ORDER = "00000000-0000-4000-8000-00000000b495";
 
@@ -67,7 +69,7 @@ export default function productPageReviews({ scenario, now }) {
         updated_at: ago(30),
       })),
       product_reviews: [
-        ...(scenario === "account-home"
+        ...(isAccountHome(scenario)
           ? []
           : [
               review(PREMIUM, {

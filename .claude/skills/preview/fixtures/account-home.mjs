@@ -15,7 +15,16 @@
 //    660 from MP-10482 not usable until 30 days after its delivery, so the
 //    milestone bar reads 61 more points to the 1,000 bonus.
 //
-// In this scenario Jamie's other sample rows (customer-pillows.mjs,
+// `--scenario account-home-people` is the same account with four people on it
+// (PRD-account-home slice 09, the Showing row), as design/people-*.html draw it:
+// You (the holder, renamed Alex in reviews.mjs so there is one Jamie) with the
+// Premium Mpillow M, Mum with the Basic Mpillow S, Dad with a second Premium
+// Mpillow M from MP-10482 and Jamie with its Mbolster. Your complimentary visit
+// is booked; Dad's is still open. Mum and Dad have no fitting on file.
+//
+//   preview shoot --scenario account-home-people /account --click "Mum"
+//
+// In these scenarios Jamie's other sample rows (customer-pillows.mjs,
 // sleepers-account.mjs, points.mjs, fittings.mjs) step aside. points.mjs reads
 // homeLedger and homeCandidates below, so its balance and milestone views count them.
 //
@@ -23,6 +32,9 @@
 // (fixtures/analytics.mjs): 63 Cervical Neck Support L, 67 6D S, 68 6D M, 69 3D S, 73 6D Fold S.
 
 export const ACCOUNT_HOME = "account-home";
+export const ACCOUNT_HOME_PEOPLE = "account-home-people";
+
+export const isAccountHome = (scenario) => scenario === ACCOUNT_HOME || scenario === ACCOUNT_HOME_PEOPLE;
 
 const JAMIE = "cust-preview-owner";
 const EMAIL = "owner@preview.local";
@@ -32,14 +44,21 @@ const STUDIO = "00000000-0000-4000-8000-0000000a0006";
 
 const MUM = "00000000-0000-4000-8000-0000005e0a01";
 const DAD = "00000000-0000-4000-8000-0000005e0a02";
+const JAMIE_SLEEPER = "00000000-0000-4000-8000-0000005e0a03";
 const NEW_ORDER = "00000000-0000-4000-8000-0000000a4820";
 const OLD_ORDER = "00000000-0000-4000-8000-0000000a2170";
 const NEW_PILLOW = `${NEW_ORDER}-pillow`;
 const NEW_BOLSTER = `${NEW_ORDER}-bolster`;
+const DAD_PILLOW = `${NEW_ORDER}-pillow-dad`;
 const OLD_PILLOW = `${OLD_ORDER}-pillow`;
 const PILLOW_RESULT = "00000000-0000-4000-b500-0000000a4821";
 const BOLSTER_DRAFT = "00000000-0000-4000-b500-0000000a4822";
-const NAMED = ["00000000-0000-4000-8000-0000000a48a1", "00000000-0000-4000-8000-0000000a48a2", "00000000-0000-4000-8000-0000000a48a3"];
+const NAMED = [
+  "00000000-0000-4000-8000-0000000a48a1",
+  "00000000-0000-4000-8000-0000000a48a2",
+  "00000000-0000-4000-8000-0000000a48a3",
+  "00000000-0000-4000-8000-0000000a48a4",
+];
 
 const DAY = 86_400_000;
 const sgtDay = (t) => new Date(t + 8 * 3_600_000).toISOString().slice(0, 10);
@@ -67,7 +86,7 @@ function dates(now) {
   };
 }
 
-export function homeLedger(now) {
+export function homeLedger(now, scenario = ACCOUNT_HOME) {
   const d = dates(now);
   const entry = (id, kind, points, day, extra) => ({
     id,
@@ -87,6 +106,7 @@ export function homeLedger(now) {
     entry(NAMED[0], "pillow_named", 10, d.delivered, { order_id: NEW_ORDER, note: "Order MP-10482" }),
     entry(NAMED[1], "pillow_named", 10, d.delivered, { order_id: NEW_ORDER, note: "Order MP-10482" }),
     entry(NAMED[2], "pillow_named", 10, shift(d.oldDelivered, 2), { order_id: OLD_ORDER, note: "Order MP-10217" }),
+    ...(scenario === ACCOUNT_HOME_PEOPLE ? [entry(NAMED[3], "pillow_named", 10, d.delivered, { order_id: NEW_ORDER, note: "Order MP-10482" })] : []),
   ];
 }
 
@@ -138,7 +158,8 @@ function pillowSnapshot(resultId, size, tier, placements) {
 }
 
 export default function accountHome({ scenario, now }) {
-  if (scenario !== ACCOUNT_HOME) return {};
+  if (!isAccountHome(scenario)) return {};
+  const people = scenario === ACCOUNT_HOME_PEOPLE;
   const d = dates(now);
   const order = (id, number, paid, delivered, total) => ({
     id,
@@ -189,8 +210,8 @@ export default function accountHome({ scenario, now }) {
           sku: "RESULT-M-premium",
           product_title: "Custom Mpillow M premium",
           variant_title: "M · premium tier",
-          unit_price: 520,
-          total_price: 520,
+          unit_price: people ? 260 : 520,
+          total_price: people ? 260 : 520,
           unit_cost: 96,
           total_cost: 96,
           customization_snapshot: pillowSnapshot(PILLOW_RESULT, "M", "premium", [
@@ -201,6 +222,24 @@ export default function accountHome({ scenario, now }) {
             ...SIDE("right"),
           ]),
         }),
+        ...(people
+          ? [
+              line(DAD_PILLOW, NEW_ORDER, d.paid, {
+                sku: "RESULT-M-premium",
+                product_title: "Custom Mpillow M premium",
+                variant_title: "M · premium tier",
+                unit_price: 260,
+                total_price: 260,
+                unit_cost: 96,
+                total_cost: 96,
+                customization_snapshot: pillowSnapshot("res-home-dad", "M", "premium", [
+                  ...SIDE("left"),
+                  placement("center", "middle", 68, 1),
+                  ...SIDE("right"),
+                ]),
+              }),
+            ]
+          : []),
         line(NEW_BOLSTER, NEW_ORDER, d.paid, {
           sku: "RESULT-BOLSTER",
           product_title: "Custom Mbolster",
@@ -243,11 +282,13 @@ export default function accountHome({ scenario, now }) {
       customer_sleepers: [
         { id: MUM, customer_id: JAMIE, name: "Mum", created_by: "customer", created_at: atSgt(shift(d.oldDelivered, 2), "20:00") },
         { id: DAD, customer_id: JAMIE, name: "Dad", created_by: "customer", created_at: atSgt(d.delivered, "20:00") },
+        ...(people ? [{ id: JAMIE_SLEEPER, customer_id: JAMIE, name: "Jamie", created_by: "customer", created_at: atSgt(d.delivered, "20:05") }] : []),
       ],
       order_item_sleepers: [
         answer(NEW_PILLOW, null, NAMED[0], d.delivered),
-        answer(NEW_BOLSTER, DAD, NAMED[1], d.delivered),
+        answer(NEW_BOLSTER, people ? JAMIE_SLEEPER : DAD, NAMED[1], d.delivered),
         answer(OLD_PILLOW, MUM, NAMED[2], shift(d.oldDelivered, 2)),
+        ...(people ? [answer(DAD_PILLOW, DAD, NAMED[3], d.delivered)] : []),
       ],
       readjustment_bookings: [
         {
@@ -270,7 +311,7 @@ export default function accountHome({ scenario, now }) {
           location_name: "Mpillow Studio",
           start_at: atSgt(d.visit, "14:30"),
           end_at: atSgt(d.visit, "15:00"),
-          guest_name: "Jamie Lim",
+          guest_name: people ? "Alex Lim" : "Jamie Lim",
           phone: "+6591230042",
           email: EMAIL,
           calendar_event_id: "ev-preview-home-readjust",

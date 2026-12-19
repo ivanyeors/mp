@@ -144,7 +144,7 @@ export function homeReaders(input: {
     ]);
     const newestOrder = [...asked.orders].sort((a, b) => b.paidAt.localeCompare(a.paidAt))[0];
     return {
-      people: homePeople(profile.cards, facts),
+      people: homePeople(profile.cards, facts, asked.units),
       unnamed: profile.unnamed
         ? { pillows: profile.unnamed.pillows, bolsters: profile.unnamed.bolsters, orderNumber: profile.unnamed.firstOrderNumber }
         : null,
@@ -169,7 +169,10 @@ export function homeReaders(input: {
     ]);
     return {
       next: bookings[0] ?? null,
-      readjustments: bookings.flatMap((b) => (b.kind === "readjustment" ? [{ on: b.startsAt, detail: b.detail }] : [])),
+      upcoming: bookings,
+      readjustments: bookings.flatMap((b) =>
+        b.kind === "readjustment" ? [{ on: b.startsAt, detail: b.detail, orderItemId: b.orderItemId }] : [],
+      ),
       visitPoints: offered,
     };
   };

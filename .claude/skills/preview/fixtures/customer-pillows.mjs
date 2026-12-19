@@ -35,6 +35,8 @@
 // Made-up recipes; the Items are the catalog's (fixtures/analytics.mjs): 55 6D L,
 // 57 6D+ L, 60 6D+ S, 63 Cervical Neck Support L, 67 6D S, 68 6D M, 69 3D S, 73 6D Fold S.
 
+import { isAccountHome } from "./account-home.mjs";
+
 const TYPE_12 = 512;
 const TYPE_8A = 514;
 const SOPHIE = "00000000-0000-4000-8000-0000000000a5";
@@ -153,7 +155,7 @@ export default function customerPillows({ scenario, now }) {
       snapshot: builtPillow("res-preview-ben", "L", jamieBuild.slice(0, 5)),
     }),
   ];
-  if (scenario !== "pillow-from-shopify" && scenario !== "pillow-not-bought" && scenario !== "account-home") {
+  if (scenario !== "pillow-from-shopify" && scenario !== "pillow-not-bought" && !isAccountHome(scenario)) {
     orders.push(
       pillowOrder({
         id: "00000000-0000-4000-8000-00000000b001",
@@ -196,7 +198,7 @@ export default function customerPillows({ scenario, now }) {
     tables: {
       // The owner's own upcoming re-adjustments, fee due in person at the visit, for
       // Account > Bookings and /appointments/confirmed?booking=00000000-0000-4000-8000-0000000aab01.
-      readjustment_bookings: scenario === "account-home" ? [] : [
+      readjustment_bookings: isAccountHome(scenario) ? [] : [
         {
           id: "00000000-0000-4000-8000-0000000aab01",
           customer_id: JAMIE,

@@ -1,0 +1,126 @@
+import { describe, expect, it } from "vitest";
+import { buildPillowYear, personWashes, type PillowYear, type YearRow } from "../pillow-year";
+import { bolstersOnly, byShowing, narrowYear, nothingOn, showingChips, type Showing } from "../showing";
+import type { HomePerson } from "../tiles";
+import { PEOPLE_FOUR, peopleData, peopleInput, peopleRead } from "./people-sample";
+
+const rowsOf = (year: PillowYear): YearRow[] => [...year.earlier, ...year.past, ...year.today, ...year.upcoming, ...year.later];
+const keys = (year: PillowYear) => rowsOf(year).map((r) => r.key);
+
+const year = buildPillowYear(peopleInput());
+const at = (showing: Showing) => narrowYear(year, showing);
+
+const WASHES_YOU_MUM_DAD = [
+  "tick:sheets:2026-11-27",
+  "tick:sheets:2026-12-04",
+  "wash:sheets:2026-12-18",
+  "wash:case:2026-12-18",
+  "wash:sheets:2026-12-25",
+  "wash:sheets:2027-01-01",
+  "wash:whole:2027-08-20",
+];
+
+describe("narrowing the page to one person, on the four-person sample", () => {
+  it("keeps every row with Everyone, the account's own rows included", () => {
+    expect(keys(at(null))).toEqual(expect.arrayContaining(["month:2026-11", "release:MP-10482"]));
+    expect(keys(at(null))).toHaveLength(20);
+    expect(at(null).counts.all).toBe(14);
+    expect(at(null)).toBe(year);
+  });
+
+  it("keeps for each person only the rows tagged with them", () => {
+    expect(keys(at("holder")).sort()).toEqual(
+      [...WASHES_YOU_MUM_DAD, "sleep:2026-11-24", "sleep:2026-12-12", "log-sleep", "write-review:p-premium", "booking:e1", "checkup:2027-11-20"].sort(),
+    );
+    expect(keys(at("s-mum")).sort()).toEqual([...WASHES_YOU_MUM_DAD, "tick:sheets:2026-11-20", "tick:case:2026-11-20", "review:p-basic"].sort());
+    expect(keys(at("s-dad")).sort()).toEqual([...WASHES_YOU_MUM_DAD, "write-review:p-premium", "booking:e-dad", "checkup:2027-11-20"].sort());
+    expect(keys(at("s-jamie"))).toEqual(["write-review:p-bolster"]);
+  });
+
+  it("counts the timeline rows (earlier activities aside) for each person", () => {
+    expect([null, "holder", "s-mum", "s-dad", "s-jamie"].map((s) => at(s).counts.all)).toEqual([14, 10, 6, 8, 1]);
+    expect([null, "holder", "s-mum", "s-dad", "s-jamie"].map((s) => at(s).today.length)).toEqual([5, 4, 2, 3, 1]);
+  });
+
+  it("tags a wash to every person whose pillow it covers, and names them all", () => {
+    const sheets = year.today.find((r) => r.key === "wash:sheets:2026-12-18")!;
+    expect(sheets.people).toEqual(["holder", "s-mum", "s-dad"]);
+    expect(sheets.meta).toBe("You, Mum and Dad · weekly");
+    expect(year.earlier.find((r) => r.key === "tick:sheets:2026-11-20")).toMatchObject({ people: ["s-mum"], meta: "Mum's pillow" });
+  });
+
+  it("tags a review prompt to every person with that product, and a visit to the person whose pillow it is for", () => {
+    expect(year.today.find((r) => r.key === "write-review:p-premium")?.people).toEqual(["holder", "s-dad"]);
+    expect(year.today.find((r) => r.key === "write-review:p-bolster")?.people).toEqual(["s-jamie"]);
+    expect(year.upcoming.find((r) => r.key === "booking:e1")?.people).toEqual(["holder"]);
+    expect(year.upcoming.find((r) => r.key === "booking:e-dad")?.people).toEqual(["s-dad"]);
+  });
+
+  it("gives a person with only an Mbolster no care rows and nothing up next", () => {
+    expect(rowsOf(at("s-jamie")).some((r) => r.filter === "care")).toBe(false);
+    expect(at("s-jamie").upNext).toBeNull();
+    expect(at("s-jamie").counts.care).toBe(0);
+  });
+
+  it("takes Up next from that person's own rows, and the points stay what the tick pays the whole account", () => {
+    expect(at("s-mum").upNext).toMatchObject({ key: "wash:sheets:2026-12-18", points: { points: 3, note: "to earn" } });
+    expect(at("s-dad").upNextRows.map((r) => r.key)).toEqual(["wash:sheets:2026-12-18", "wash:case:2026-12-18", "booking:e-dad"]);
+  });
+
+  it("works the earlier summary and the filter counts out again for the person", () => {
+    expect(at("s-mum").earlierBy.all).toEqual({ count: 4, points: 9, since: "2026-11-20" });
+    expect(at("s-mum").counts).toEqual({ all: 6, care: 5, sleep: 0, shop: 1, visits: 0 });
+  });
+});
+
+describe("a person with only an Mbolster", () => {
+  const jamie = PEOPLE_FOUR[3]!;
+
+  it("has nothing on the calendar, and says why", () => {
+    expect(bolstersOnly(jamie)).toBe(true);
+    expect(nothingOn(jamie)).toEqual({
+      key: "s-jamie",
+      name: "Jamie",
+      title: "Nothing on Jamie's calendar",
+      meta: "An Mbolster has no wash dates and is not re-adjusted. Its fillings warranty runs until 20 Nov 2036.",
+    });
+    expect(nothingOn(PEOPLE_FOUR[0]!).title).toBe("Nothing on your calendar");
+  });
+
+  it("has no wash due on the person card, while each pillow shows its own share", () => {
+    const due = personWashes(peopleRead(), peopleData())!;
+    expect(due["s-jamie"]).toBeUndefined();
+    expect(due["s-mum"]).toEqual({ when: "today", on: "2026-12-18", what: "Sheets and case", points: 3 });
+    expect(due.holder).toEqual({ when: "today", on: "2026-12-18", what: "Sheets and case", points: 3 });
+  });
+});
+
+describe("the Showing row", () => {
+  const person = (i: number): Pick<HomePerson, "key" | "name"> => ({ key: `p${i}`, name: i === 0 ? null : `Name ${i}` });
+
+  it("is not there with one person on the account", () => {
+    expect(showingChips([person(0)])).toBeNull();
+    expect(showingChips([])).toBeNull();
+  });
+
+  it("shows every name for two to five people", () => {
+    expect(showingChips([0, 1].map(person))?.chips.map((c) => c.label)).toEqual(["You", "Name 1"]);
+    const five = showingChips([0, 1, 2, 3, 4].map(person))!;
+    expect(five.chips).toHaveLength(5);
+    expect(five.more).toEqual([]);
+  });
+
+  it("shows four names and puts the rest under more from six people", () => {
+    const six = showingChips([0, 1, 2, 3, 4, 5].map(person))!;
+    expect(six.chips.map((c) => c.label)).toEqual(["You", "Name 1", "Name 2", "Name 3"]);
+    expect(six.more.map((c) => c.label)).toEqual(["Name 4", "Name 5"]);
+  });
+
+  it("renders a part once for every person it looks the same for", () => {
+    const groups = byShowing(PEOPLE_FOUR, (s) => (s === "s-jamie" ? "none" : "wash"), (v) => v);
+    expect(groups).toEqual([
+      { value: "wash", showing: [null, "holder", "s-mum", "s-dad"] },
+      { value: "none", showing: ["s-jamie"] },
+    ]);
+  });
+});

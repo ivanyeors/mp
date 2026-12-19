@@ -33,6 +33,7 @@ const pillow = (arrivedOn: string | null): HomePerson["pillow"] => ({
   tier: "premium",
   arrivedOn,
   orderNumber: "MP-10482",
+  orderItemId: null,
 });
 
 const household = (people: HomePerson[]): HomePillows => ({ people, unnamed: null, names: [], namesOrderNumber: null });

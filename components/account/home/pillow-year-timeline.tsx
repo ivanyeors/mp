@@ -19,8 +19,10 @@ import {
 import { Button } from "@/components/ui/button";
 import { calendarParts, shortDate } from "@/lib/account-home/dates";
 import type { EarlierSummary, PillowYear, YearFilter, YearIcon, YearPoints, YearRow } from "@/lib/account-home/pillow-year";
+import { narrowYear, type NothingOn } from "@/lib/account-home/showing";
 import { cn } from "@/lib/utils";
 import { MarkDone } from "./mark-done";
+import { useShowing } from "./showing";
 import { PointsBadge, Tile } from "./tile";
 
 type Filter = "all" | YearFilter;
@@ -217,7 +219,11 @@ function Earlier({ rows, summary, thisMonth }: { rows: readonly YearRow[]; summa
   );
 }
 
-function TodayCard({ rows, today, known }: { rows: readonly YearRow[]; today: string; known: boolean }) {
+function thingsLine(n: number, forWhom: string | null): string {
+  return `${n} ${n === 1 ? "thing" : "things"} ${forWhom === null ? "you can do now" : `for ${forWhom}`}`;
+}
+
+function TodayCard({ rows, today, known, forWhom }: { rows: readonly YearRow[]; today: string; known: boolean; forWhom: string | null }) {
   const firstWash = rows.findIndex((r) => r.action?.kind === "wash");
   return (
     <Event on={today} today thisMonth={today.slice(0, 7)}>
@@ -225,7 +231,7 @@ function TodayCard({ rows, today, known }: { rows: readonly YearRow[]; today: st
         <p className="flex items-center gap-2 px-1 pb-2 text-sm text-muted-foreground">
           <span className="rounded-full bg-blue-600 px-2 py-0.5 text-xs font-semibold text-white">Today</span>
           {rows.length > 0
-            ? `${rows.length} ${rows.length === 1 ? "thing" : "things"} you can do now`
+            ? thingsLine(rows.length, forWhom)
             : known
               ? "Nothing to do today."
               : null}
@@ -242,18 +248,41 @@ function TodayCard({ rows, today, known }: { rows: readonly YearRow[]; today: st
   );
 }
 
+function QuietRow({ nothing, today, dated }: { nothing: NothingOn; today: string; dated: boolean }) {
+  return (
+    <Event on={dated ? today : null} today={dated} thisMonth={today.slice(0, 7)}>
+      <div data-section="nothing-on" className="flex items-center gap-3 rounded-xl border border-dashed px-3 py-2.5 sm:px-4">
+        <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground">
+          <CalendarDays className="size-4" aria-hidden="true" />
+        </span>
+        <div className="min-w-0">
+          <p className="text-sm font-medium leading-snug">{nothing.title}</p>
+          {nothing.meta ? <p className="mt-0.5 text-xs leading-snug text-muted-foreground">{nothing.meta}</p> : null}
+        </div>
+      </div>
+    </Event>
+  );
+}
+
 export function PillowYearTimeline({
-  year,
+  year: everyone,
   today,
   earns,
   footer,
+  quiet = [],
 }: {
   year: PillowYear;
   today: string;
   earns: boolean;
   footer: ReactNode;
+  quiet?: readonly NothingOn[];
 }) {
-  const [filter, setFilter] = useState<Filter>("all");
+  const [picked, setFilter] = useState<Filter>("all");
+  const { showing } = useShowing();
+  const year = narrowYear(everyone, showing);
+  const person = showing === null ? null : (quiet.find((q) => q.key === showing) ?? null);
+  const filter: Filter = picked === "all" || year.counts[picked] > 0 ? picked : "all";
+  const nothingAhead = person !== null && !year.upcoming.length && !year.later.length;
   const thisMonth = today.slice(0, 7);
   const shown = (r: YearRow) => filter === "all" || r.filter === filter;
   const earlierRows = year.earlier.filter(shown);
@@ -304,7 +333,10 @@ export function PillowYearTimeline({
               <RowCard row={row} />
             </Event>
           ))}
-          {filter === "all" || todayRows.length ? <TodayCard rows={todayRows} today={today} known={year.todayKnown} /> : null}
+          {(filter === "all" && !(nothingAhead && !year.today.length)) || todayRows.length ? (
+            <TodayCard rows={todayRows} today={today} known={year.todayKnown} forWhom={person ? (person.name ?? "you") : null} />
+          ) : null}
+          {nothingAhead && person && filter === "all" ? <QuietRow nothing={person} today={today} dated={!year.today.length} /> : null}
           {rowsWithDates(upcoming).map(({ row, showDate }) => (
             <Event key={row.key} on={showDate ? row.on : null} thisMonth={thisMonth}>
               <RowCard row={row} />

@@ -45,6 +45,7 @@ const person = (
           tier: "premium",
           arrivedOn: pillowArrived,
           orderNumber: pillow.orderNumber === undefined ? "MP-10482" : pillow.orderNumber,
+          orderItemId: null,
         },
   bolsters: Array.from({ length: bolsters }, (_, i) => ({ key: `${name}-b${i}`, arrivedOn: "2026-11-20", orderNumber: "MP-10482" })),
 });

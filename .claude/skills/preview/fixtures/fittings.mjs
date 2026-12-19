@@ -10,6 +10,7 @@
 // leaves Jamie's fitting to account-home.mjs.
 
 import { POINTS_CUSTOMER } from "./points.mjs";
+import { isAccountHome } from "./account-home.mjs";
 
 /** The preview Owner's own Customer row (reviews.mjs). */
 const OWN_CUSTOMER = "cust-preview-owner";
@@ -108,7 +109,7 @@ export default function fittings({ scenario, now }) {
           referred_by: null, serviced_by: "Sophie", serviced_by_staff_id: SOPHIE, recorded_by_user_id: null,
           notes: "Re-measured at her re-adjustment visit.", drive_files: [], other_answers: {},
         },
-      ].filter((f) => scenario !== "account-home" || f.customer_id !== OWN_CUSTOMER),
+      ].filter((f) => !isAccountHome(scenario) || f.customer_id !== OWN_CUSTOMER),
       customer_fitting_photos: ["front", "side"].map((view, k) => ({
         id: `00000000-0000-4000-8000-0000000000f${k + 1}`, fitting_id: RECORDED, view, data_url: SAMPLE_PHOTO, uploaded_at: ago(12),
       })),

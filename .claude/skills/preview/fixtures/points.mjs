@@ -25,9 +25,9 @@
 //    card's total is usable plus not usable yet.
 //  - `--scenario points-usable-only`: nothing on its way, only usable points.
 //  - `--scenario points-none`: Jamie has no points at all.
-//  - `--scenario account-home`: Jamie's points are account-home.mjs's.
+//  - `--scenario account-home` (and `account-home-people`): Jamie's points are account-home.mjs's.
 
-import { ACCOUNT_HOME, homeCandidates, homeLedger } from "./account-home.mjs";
+import { homeCandidates, homeLedger, isAccountHome } from "./account-home.mjs";
 
 export const POINTS_CUSTOMER = "00000000-0000-4000-8000-0000000000c7";
 const JAMIE = "cust-preview-owner";
@@ -52,9 +52,9 @@ export default function points({ scenario, now }) {
   const bonusOnly = scenario === "points-bonus-only";
   const usableOnly = scenario === "points-usable-only";
   const none = scenario === "points-none";
-  const home = scenario === ACCOUNT_HOME;
+  const home = isAccountHome(scenario);
   const jamie = home
-    ? homeLedger(now)
+    ? homeLedger(now, scenario)
     : none
     ? []
     : bonusOnly

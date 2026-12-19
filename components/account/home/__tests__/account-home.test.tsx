@@ -43,7 +43,7 @@ const people: HomePerson[] = [
   {
     key: "holder",
     name: null,
-    pillow: { view, product: "Premium Mpillow", tier: "premium", arrivedOn: "2026-11-20", orderNumber: "MP-10482" },
+    pillow: { view, product: "Premium Mpillow", tier: "premium", arrivedOn: "2026-11-20", orderNumber: "MP-10482", orderItemId: "i-premium" },
     bolsters: [],
   },
   { key: "s-dad", name: "Dad", pillow: null, bolsters: [{ key: "i-bolster#1", arrivedOn: "2026-11-20", orderNumber: "MP-10482" }] },
@@ -61,6 +61,7 @@ const booking = (kind: MyBooking["kind"], over: Partial<MyBooking> = {}): MyBook
   partySize: 1,
   changeable: true,
   feeDueAtVisit: null,
+  orderItemId: kind === "readjustment" ? "i-premium" : null,
   ...over,
 });
 
@@ -72,8 +73,21 @@ const data: AccountHomeData = {
     milestones: null,
   },
   pillows: { people, unnamed: null, names: ["Dad"], namesOrderNumber: "MP-10482" },
-  visits: { next: booking("readjustment"), readjustments: [{ on: "2027-01-05T06:30:00Z", detail: "Premium Mpillow · Size M" }], visitPoints: 50 },
-  complimentary: { product: "Premium Mpillow", freeUntil: "2027-01-13", daysLeft: 26, windowDays: 60, freeVisits: 1, bookedFor: null },
+  visits: {
+    next: booking("readjustment"),
+    upcoming: [booking("readjustment")],
+    readjustments: [{ on: "2027-01-05T06:30:00Z", detail: "Premium Mpillow · Size M", orderItemId: "i-premium" }],
+    visitPoints: 50,
+  },
+  complimentary: {
+    orderItemId: "i-premium",
+    product: "Premium Mpillow",
+    freeUntil: "2027-01-13",
+    daysLeft: 26,
+    windowDays: 60,
+    freeVisits: 1,
+    bookedFor: null,
+  },
   latestOrder: {
     number: "MP-10482",
     stage: "delivered",
@@ -189,7 +203,7 @@ describe("AccountHome", () => {
 
 describe("Next visit: points for attending", () => {
   const tile = (kind: MyBooking["kind"], visitPoints: number) =>
-    text(renderToStaticMarkup(<NextVisitTile visits={{ next: booking(kind), readjustments: [], visitPoints }} links={{ bookings: "/b", book: "/a" }} />));
+    text(renderToStaticMarkup(<NextVisitTile visits={{ next: booking(kind), upcoming: [booking(kind)], readjustments: [], visitPoints }} links={{ bookings: "/b", book: "/a" }} />));
 
   it("shows +50 when you attend for a re-adjustment while visit points are on", () => {
     expect(tile("readjustment", 50)).toContain("+50 points when you attend");
@@ -220,8 +234,8 @@ describe("Your pillows", () => {
     expect(bolster).toContain("Mbolster");
     expect(bolster).not.toContain("data-xray");
     expect(bolster).not.toContain("data-drawing");
-    expect(text(bolster)).toContain("10-year fillings warranty");
-    expect(text(bolster)).toContain("Covered until 20 Nov 2036");
+    expect(text(bolster)).toContain("10-year fillings warranty until 20 Nov 2036");
+    expect(text(bolster)).toContain("No wash dates for an Mbolster");
   });
 
   it("shows the warranty on a bolster not delivered yet", () => {
@@ -290,7 +304,14 @@ describe("Your pillows: booked re-adjustments", () => {
   const mum: HomePerson = {
     key: "s-mum",
     name: "Mum",
-    pillow: { view: { ...view, size: "S", orderNumber: "MP-10217" }, product: "Basic Mpillow", tier: "basic", arrivedOn: "2026-08-22", orderNumber: "MP-10217" },
+    pillow: {
+      view: { ...view, size: "S", orderNumber: "MP-10217" },
+      product: "Basic Mpillow",
+      tier: "basic",
+      arrivedOn: "2026-08-22",
+      orderNumber: "MP-10217",
+      orderItemId: "i-basic",
+    },
     bolsters: [],
   };
   const home = (visits: NonNullable<AccountHomeData["visits"]>, who: HomePerson[] = people) =>
@@ -299,7 +320,8 @@ describe("Your pillows: booked re-adjustments", () => {
   it("shows the pillow's booking when a customisation visit comes first", () => {
     const html = home({
       next: booking("customisation", { startsAt: "2026-12-28T02:00:00Z" }),
-      readjustments: [{ on: "2027-01-05T06:30:00Z", detail: "Premium Mpillow · Size M" }],
+      upcoming: [booking("customisation", { startsAt: "2026-12-28T02:00:00Z" }), booking("readjustment")],
+      readjustments: [{ on: "2027-01-05T06:30:00Z", detail: "Premium Mpillow · Size M", orderItemId: "i-premium" }],
       visitPoints: 50,
     });
     expect(text(cardIn(html, "holder"))).toContain("Re-adjustment booked · Tue 5 Jan");
@@ -311,9 +333,10 @@ describe("Your pillows: booked re-adjustments", () => {
     const html = home(
       {
         next: booking("readjustment"),
+        upcoming: [booking("readjustment"), booking("readjustment", { eventId: "e2", startsAt: "2027-01-08T02:00:00Z", orderItemId: "i-basic" })],
         readjustments: [
-          { on: "2027-01-05T06:30:00Z", detail: "Premium Mpillow · Size M" },
-          { on: "2027-01-08T02:00:00Z", detail: "Basic Mpillow · Size S" },
+          { on: "2027-01-05T06:30:00Z", detail: "Premium Mpillow · Size M", orderItemId: "i-premium" },
+          { on: "2027-01-08T02:00:00Z", detail: "Basic Mpillow · Size S", orderItemId: "i-basic" },
         ],
         visitPoints: 50,
       },
@@ -324,10 +347,13 @@ describe("Your pillows: booked re-adjustments", () => {
     expect(text(html)).not.toContain("Book a re-adjustment");
   });
 
-  it("offers a booking to a pillow with none", () => {
-    const html = home({ next: null, readjustments: [], visitPoints: 50 }, [people[0]!, mum]);
-    expect(text(cardIn(html, "holder"))).toContain("Book a re-adjustment");
+  it("offers a booking to a pillow with none, the complimentary one where its window is open", () => {
+    const html = home({ next: null, upcoming: [], readjustments: [], visitPoints: 50 }, [people[0]!, mum]);
+    expect(text(cardIn(html, "holder"))).toContain("Complimentary re-adjustment until Wed 13 Jan · Book");
+    expect(cardIn(html, "holder")).toContain("/en-sg/appointments?type=readjustment&amp;item=i-premium");
     expect(text(cardIn(html, "s-mum"))).toContain("Book a re-adjustment");
+    expect(cardIn(html, "s-mum")).toContain("/en-sg/appointments?type=readjustment&amp;item=i-basic");
+    expect(text(cardIn(html, "s-mum"))).not.toContain("Complimentary");
   });
 });
 

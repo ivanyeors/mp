@@ -21,7 +21,7 @@
 //
 // Made-up people, dates and figures.
 
-import { ACCOUNT_HOME, homeCandidates, homeLedger } from "./account-home.mjs";
+import { ACCOUNT_HOME_PEOPLE, homeCandidates, homeLedger, isAccountHome } from "./account-home.mjs";
 
 // product-page-reviews.mjs's Basic Mpillow.
 const BASIC_PRODUCT = "00000000-0000-4000-8000-0000000000c2";
@@ -34,7 +34,8 @@ const shift = (day, days) => sgtDay(Date.parse(`${day}T12:00:00+08:00`) + days *
 const isThirdWeekday = (day) => Number(day.slice(8, 10)) >= 15 && Number(day.slice(8, 10)) <= 21;
 
 export default function accountHomeYear({ scenario, now }) {
-  if (scenario !== ACCOUNT_HOME) return {};
+  if (!isAccountHome(scenario)) return {};
+  const pillows = scenario === ACCOUNT_HOME_PEOPLE ? 3 : 2;
   const earn = homeLedger(now).find((e) => e.kind === "earn");
   const jamie = earn.customer_id;
   const oldOrder = earn.order_id;
@@ -44,8 +45,8 @@ export default function accountHomeYear({ scenario, now }) {
   const ticks = [
     { task: "sheets", dueOn: delivered, pillows: 1, each: 1 },
     ...(isThirdWeekday(delivered) ? [{ task: "case", dueOn: delivered, pillows: 1, each: 2 }] : []),
-    { task: "sheets", dueOn: shift(delivered, 7), pillows: 2, each: 1 },
-    { task: "sheets", dueOn: shift(delivered, 14), pillows: 2, each: 1 },
+    { task: "sheets", dueOn: shift(delivered, 7), pillows, each: 1 },
+    { task: "sheets", dueOn: shift(delivered, 14), pillows, each: 1 },
   ];
   const entry = (id, kind, points, activityKey, createdAt, note = null) => ({
     id,
