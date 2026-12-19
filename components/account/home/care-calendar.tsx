@@ -414,10 +414,10 @@ export function careCalendarSlot(care: CareHome | null, pillows: HomePillows | n
   const view = careView(care, pillows);
   if (!view) return null;
   if (view !== "calendar") {
-    const bolsters = pillows ? coversLine(pillows.people.map((p) => ({ ...p, pillow: null })), 0, care.today) : null;
+    const bolsters = pillows ? coversLine(pillows.people, []) : null;
     return <CareCalendarEmpty view={view} washDay={care.washDay} bolsters={bolsters} />;
   }
-  const covers = pillows ? coversLine(pillows.people, care.pillows.length, care.today) : null;
+  const covers = coversLine(pillows?.people ?? [], care.pillows);
   return <CareCalendar care={care} covers={covers} guide={withLocale("/mp-care", locale)} />;
 }
 

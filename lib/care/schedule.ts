@@ -19,6 +19,7 @@ export const NO_CARE_POINTS: CareAmounts = { sheets: 0, case: 0, whole: 0 };
 
 export type CareInput = {
   washDay: WashDay;
+  washDaySetOn: SgDay | null;
   pillows: readonly { arrivedOn: SgDay }[];
   ticks: readonly CareTick[];
   amounts: CareAmounts;
@@ -124,7 +125,8 @@ export function washDates(input: CareInput, today: SgDay, from: SgDay, to: SgDay
       const pillows = pillowsDue(input, dueOn);
       if (pillows === 0) continue;
       const last = lastOpenOn(input, task, dueOn);
-      const state: WashState = dueOn > today ? "ahead" : today <= last ? "open" : "moved_on";
+      const beforeDayChanged = input.washDaySetOn !== null && dueOn < input.washDaySetOn;
+      const state: WashState = dueOn > today ? "ahead" : today <= last && !beforeDayChanged ? "open" : "moved_on";
       out.push({ task, dueOn, pillows, state, points: state === "moved_on" ? 0 : input.amounts[task] * pillows, lastOpenOn: last });
     }
     for (const t of ticks) {

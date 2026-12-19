@@ -18,7 +18,7 @@ export async function GET(req: Request) {
   if (!customerId) return new Response("Sign in to add your wash days to a calendar.", { status: 401, headers: NO_STORE });
 
   const now = new Date();
-  let ics: string;
+  let ics: string | null;
   try {
     const state = await loadCareState(supabaseAdmin(), customerId, sgDate(now));
     ics = careCalendarIcs(
@@ -30,6 +30,9 @@ export async function GET(req: Request) {
     return new Response("Could not make the calendar file. Please try again.", { status: 500, headers: NO_STORE });
   }
 
+  if (ics === null) {
+    return new Response("No wash dates yet. They start when a pillow arrives.", { status: 404, headers: NO_STORE });
+  }
   return new Response(ics, {
     headers: {
       ...NO_STORE,

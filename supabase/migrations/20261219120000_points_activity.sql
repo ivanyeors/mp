@@ -15,9 +15,12 @@
 --    The ledger keeps the key after the Sleep log is deleted, so a deleted
 --    night never pays again.
 -- 2. customers.wash_day: the account's one Wash day, ISO weekday (1 Monday to
---    7 Sunday), default 5, Friday. Written only by the Customer's Wash day
---    setting (app/[lang]/account/activity-actions.ts). Not granted to
---    authenticated: the server reads it.
+--    7 Sunday), default 5, Friday; and wash_day_set_on, the Singapore day it
+--    last changed (null: never). Both written only by the Customer's Wash day
+--    setting (app/[lang]/account/activity-actions.ts). A wash due before that
+--    day and not ticked has moved on and can't be ticked, so changing the day
+--    never opens a wash that had already moved on. Not granted to
+--    authenticated: the server reads them.
 -- 3. care_ticks: the Customer's Mark done on one wash date, one per Customer,
 --    task and round (no two of a task within 6 days, record_care_tick).
 --    Kept when it pays nothing (Points off, a partner, an amount of 0), so
@@ -97,6 +100,11 @@ alter table public.customers
 
 comment on column public.customers.wash_day is
   'The account''s one Wash day, ISO weekday (1 Monday to 7 Sunday), default Friday (ADR 0069 b). Written only by the Customer''s Wash day setting.';
+
+alter table public.customers add column if not exists wash_day_set_on date null;
+
+comment on column public.customers.wash_day_set_on is
+  'The Singapore day the Wash day last changed, null if never. A wash due before it and not ticked has moved on: record_care_tick refuses it. Written only by the Customer''s Wash day setting.';
 
 -- ---------------------------------------------------------------------
 -- 3. Ticks
@@ -308,9 +316,14 @@ grant select on public.admin_points_summary to service_role;
 -- 7. The writers
 -- ---------------------------------------------------------------------
 
--- A Tick. Refuses a wash still ahead (Singapore today), and a pillow count
--- below 1 or above the pillows the Customer holds; the caller passes the
--- count its schedule worked out (lib/care/schedule.ts). One tick per round:
+-- A Tick. Refuses a wash still ahead (Singapore today), a wash due before the
+-- Wash day last changed (customers.wash_day_set_on), and a pillow count below
+-- 1 or above the pillows the Customer can hold; the caller passes the count
+-- its schedule worked out (lib/care/schedule.ts, lib/care/server.ts). The most
+-- it can be: each pillow bought here and not returned, and one for each person
+-- on the account with a Pillow on record from a Staff link (customer_pillows)
+-- or from a Fitting record with a Shopify-era order (customer_fittings and
+-- migrated_customers.shopify_orders_count). One tick per round:
 -- a tick of the same task within 6 days of one already there (the same wash,
 -- or the same round moved by a change of wash day) writes nothing and returns
 -- 0, as sameRound in lib/care/schedule.ts. The Customer's row is locked
@@ -350,6 +363,16 @@ begin
     join order_items i on i.id = c.order_item_id
    where c.customer_id = p_customer_id
      and c.product_type = 'pillow';
+  select v_held + count(*)::integer
+    into v_held
+    from (
+      select l.sleeper_id from customer_pillows l where l.customer_id = p_customer_id
+      union
+      select f.sleeper_id from customer_fittings f
+       where f.customer_id = p_customer_id
+         and exists (select 1 from migrated_customers m
+                      where m.customer_id = p_customer_id and m.shopify_orders_count > 0)
+    ) on_record;
   if p_pillows is null or p_pillows < 1 or p_pillows > v_held then
     raise exception 'record_care_tick: % pillows, and the Customer holds %', p_pillows, v_held
       using errcode = 'check_violation';
@@ -363,6 +386,10 @@ begin
        and abs(t.due_on - p_due_on) < 7
   ) then
     return 0;
+  end if;
+  if p_due_on < (select c.wash_day_set_on from customers c where c.id = p_customer_id) then
+    raise exception 'record_care_tick: the wash of % was due before the wash day changed', p_due_on
+      using errcode = 'check_violation';
   end if;
 
   insert into care_ticks (customer_id, task, due_on, pillows)

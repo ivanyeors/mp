@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { careMonth, careNext, careStrip, careView, coversLine, type CareHome } from "@/lib/account-home/care";
-import type { HomePerson } from "@/lib/account-home/tiles";
+import type { HomePerson, HomePillow } from "@/lib/account-home/tiles";
 import { isoWeekday, type CareTick } from "@/lib/care/schedule";
 
 const FRI_18_DEC = "2026-12-18";
@@ -12,27 +12,39 @@ const ticks: CareTick[] = [
   { task: "sheets", dueOn: "2026-12-04", pillows: 2, points: 2 },
 ];
 
+const YOU = { sleeperId: null };
+const MUM = { sleeperId: "Mum" };
+
 const sampleCare = (over: Partial<CareHome> = {}): CareHome => ({
   today: FRI_18_DEC,
   washDay: 5,
-  pillows: [{ arrivedOn: "2026-08-18" }, { arrivedOn: "2026-11-20" }],
+  washDaySetOn: null,
+  pillows: [
+    { arrivedOn: "2026-08-18", person: MUM },
+    { arrivedOn: "2026-11-20", person: YOU },
+  ],
   ticks,
   amounts: { sheets: 1, case: 2, whole: 5 },
   ...over,
 });
 
-const person = (name: string | null, pillowArrived: string | null | "none", bolsters = 0): HomePerson => ({
-  key: name ?? "holder",
+const person = (
+  name: string | null,
+  pillowArrived: string | null | "none",
+  bolsters = 0,
+  pillow: { source?: "order" | "linked" | "fitting"; orderNumber?: string | null } = {},
+): HomePerson => ({
+  key: name ?? "buyer",
   name,
   pillow:
     pillowArrived === "none"
       ? null
       : {
-          view: {} as never,
+          view: { source: pillow.source ?? "order" } as HomePillow["view"],
           product: "Premium Mpillow",
           tier: "premium",
           arrivedOn: pillowArrived,
-          orderNumber: "MP-10482",
+          orderNumber: pillow.orderNumber === undefined ? "MP-10482" : pillow.orderNumber,
         },
   bolsters: Array.from({ length: bolsters }, (_, i) => ({ key: `${name}-b${i}`, arrivedOn: "2026-11-20", orderNumber: "MP-10482" })),
 });
@@ -122,36 +134,59 @@ describe("careNext", () => {
 });
 
 describe("coversLine", () => {
+  const at = (sleeperId: string | null) => ({ arrivedOn: "2026-11-20", person: { sleeperId } });
+  const unnamed = { arrivedOn: "2026-11-20", person: null };
+
   it("reads as the mockup for your pillow, Mum's and a bolster", () => {
     const people = [person(null, "2026-11-20"), person("Mum", "2026-08-18"), person("Jamie", "none", 1)];
-    expect(coversLine(people, 2, FRI_18_DEC)).toBe("Covers your pillow and Mum's. Jamie's Mbolster has no wash dates.");
+    expect(coversLine(people, sampleCare().pillows)).toBe("Covers your pillow and Mum's. Jamie's Mbolster has no wash dates.");
   });
 
-  it("lists everyone, puts you first, and counts pillows without a name", () => {
-    expect(coversLine([person("Mum", "2026-08-18"), person(null, "2026-11-20"), person("Dad", "2026-11-20")], 3, FRI_18_DEC)).toBe(
-      "Covers your pillow, Mum's and Dad's.",
+  it("names the pillows the schedule counts, a re-adjusted one with no delivery date included", () => {
+    const people = [person(null, null, 0, { source: "linked", orderNumber: null }), person("Mum", "2026-08-18")];
+    expect(coversLine(people, [at("Mum"), at(null)])).toBe("Covers your pillow and Mum's.");
+    expect(coversLine([person(null, null, 0, { source: "fitting", orderNumber: null })], [at(null)])).toBe("Covers your pillow.");
+  });
+
+  it("lists everyone, puts you first, and counts pillows it can't name", () => {
+    const family = [person("Mum", "2026-08-18"), person(null, "2026-11-20"), person("Dad", "2026-11-20")];
+    expect(coversLine(family, [at("Mum"), at("Dad"), at(null)])).toBe("Covers your pillow, Mum's and Dad's.");
+    expect(coversLine([person(null, "2026-11-20")], [at(null), unnamed])).toBe("Covers your pillow and 1 more.");
+    expect(coversLine([person(null, "2026-11-20")], [at(null), at("someone-gone")])).toBe("Covers your pillow and 1 more.");
+    expect(coversLine([person(null, "2026-11-20"), person("Mum", "2026-08-18")], [at(null), at(null), at("Mum")])).toBe(
+      "Covers your pillows and Mum's.",
     );
-    expect(coversLine([person(null, "2026-11-20")], 2, FRI_18_DEC)).toBe("Covers your pillow and 1 more.");
-    expect(coversLine([person("Mum", "2026-08-18")], 1, FRI_18_DEC)).toBe("Covers Mum's pillow.");
-    expect(coversLine([], 2, FRI_18_DEC)).toBe("Covers every pillow on the account.");
+    expect(coversLine([person("Mum", "2026-08-18")], [at("Mum")])).toBe("Covers Mum's pillow.");
+    expect(coversLine([], [unnamed, unnamed])).toBe("Covers every pillow on the account.");
   });
 
-  it("leaves out a pillow that has not arrived and names every bolster", () => {
+  it("leaves out a pillow the schedule does not count and names every bolster", () => {
     const people = [person(null, "2026-12-24", 1), person("Mum", "2026-08-18"), person("Dad", "none", 2)];
-    expect(coversLine(people, 1, FRI_18_DEC)).toBe("Covers Mum's pillow. Your and Dad's Mbolsters have no wash dates.");
+    expect(coversLine(people, [at("Mum")])).toBe("Covers Mum's pillow. Your and Dad's Mbolsters have no wash dates.");
+    expect(coversLine(people, [])).toBe("Your and Dad's Mbolsters have no wash dates.");
   });
 });
 
 describe("careView", () => {
   const today = { today: FRI_18_DEC };
-  it("is the calendar while a pillow is held", () => {
-    expect(careView({ ...today, pillows: [{ arrivedOn: "2026-11-20" }] }, null)).toBe("calendar");
+  const none = { ...today, pillows: [] };
+  it("is the calendar while a pillow is counted", () => {
+    expect(careView({ ...today, pillows: [{ arrivedOn: "2026-11-20", person: YOU }] }, null)).toBe("calendar");
   });
   it("is the empty state for bolsters only or a pillow on its way, and nothing with nothing bought", () => {
-    expect(careView({ ...today, pillows: [] }, { people: [person("Dad", "none", 1)], unnamed: null })).toBe("bolsters");
-    expect(careView({ ...today, pillows: [] }, { people: [person(null, null)], unnamed: null })).toBe("coming");
-    expect(careView({ ...today, pillows: [] }, { people: [], unnamed: { pillows: 1, bolsters: 0 } })).toBe("coming");
-    expect(careView({ ...today, pillows: [] }, { people: [], unnamed: null })).toBeNull();
-    expect(careView({ ...today, pillows: [] }, null)).toBeNull();
+    expect(careView(none, { people: [person("Dad", "none", 1)], unnamed: null })).toBe("bolsters");
+    expect(careView(none, { people: [person(null, null)], unnamed: null })).toBe("coming");
+    expect(careView(none, { people: [person(null, "2026-12-24")], unnamed: null })).toBe("coming");
+    expect(careView(none, { people: [], unnamed: { pillows: 1, bolsters: 0 } })).toBe("coming");
+    expect(careView(none, { people: [], unnamed: null })).toBeNull();
+    expect(careView(none, null)).toBeNull();
+  });
+  it("never calls a pillow with no delivery here on its way: only an order that is not delivered yet", () => {
+    const linked = person(null, null, 0, { source: "linked", orderNumber: null });
+    const fitted = person(null, null, 0, { source: "fitting", orderNumber: null });
+    const noOrder = person(null, null, 0, { source: "order", orderNumber: null });
+    expect(careView(none, { people: [linked], unnamed: null })).toBeNull();
+    expect(careView(none, { people: [fitted, person("Dad", "none", 1)], unnamed: null })).toBe("bolsters");
+    expect(careView(none, { people: [noOrder], unnamed: null })).toBeNull();
   });
 });

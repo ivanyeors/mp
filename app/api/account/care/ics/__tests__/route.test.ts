@@ -47,16 +47,16 @@ beforeEach(() => {
       { id: OTHER, wash_day: 3 },
     ],
     customer_purchase_lines: [
-      { customer_id: ME, product_type: "pillow", tier: "premium", order_id: "o-1", order_item_id: "i-1" },
-      { customer_id: OTHER, product_type: "pillow", tier: "basic", order_id: "o-2", order_item_id: "i-2" },
+      { customer_id: ME, product_type: "pillow", tier: "premium", order_id: "o-1", order_item_id: "i-1", paid_at: "2026-11-14T04:00:00Z" },
+      { customer_id: OTHER, product_type: "pillow", tier: "basic", order_id: "o-2", order_item_id: "i-2", paid_at: "2026-05-28T04:00:00Z" },
     ],
     order_items: [
       { id: "i-1", quantity: 2, returned_quantity: 0 },
       { id: "i-2", quantity: 1, returned_quantity: 0 },
     ],
     orders: [
-      { id: "o-1", delivered_at: "2026-11-20T04:00:00Z" },
-      { id: "o-2", delivered_at: "2026-06-02T04:00:00Z" },
+      { id: "o-1", customer_id: ME, delivered_at: "2026-11-20T04:00:00Z" },
+      { id: "o-2", customer_id: OTHER, delivered_at: "2026-06-02T04:00:00Z" },
     ],
     care_ticks: [],
     points_ledger: [],
@@ -91,11 +91,26 @@ describe("GET /api/account/care/ics", () => {
     expect(cal.children[0]!.props.get("DESCRIPTION")).toContain("http://localhost:3000/en-sg/account");
   });
 
-  it("serves an empty calendar to a Customer with no pillow", async () => {
+  it("serves no file to a Customer with no pillow: a calendar with no event is not valid", async () => {
     h.db.customer_purchase_lines = h.db.customer_purchase_lines!.filter((l) => l.customer_id !== ME);
     const res = await get();
+    expect(res.status).toBe(404);
+    expect(res.headers.get("content-type")).not.toContain("text/calendar");
+    expect(await res.text()).toBe("No wash dates yet. They start when a pillow arrives.");
+  });
+
+  it("serves a Shopify-era Customer's linked pillow from the day they were imported", async () => {
+    h.db.customer_purchase_lines = h.db.customer_purchase_lines!.filter((l) => l.customer_id !== ME);
+    h.db.migrated_customers = [{ customer_id: ME, shopify_orders_count: 2, imported_at: "2026-10-19T17:00:00Z" }];
+    h.db.customer_pillows = [{ customer_id: ME, sleeper_id: null, linked_at: "2026-12-01T03:00:00Z" }];
+    const res = await get();
     expect(res.status).toBe(200);
-    expect(parseIcs(await res.text()).children).toEqual([]);
+    const cal = parseIcs(await res.text());
+    expect(cal.children.map((e) => [e.props.get("DTSTART;VALUE=DATE"), e.props.get("RRULE")])).toEqual([
+      ["20261025", "FREQ=WEEKLY;BYDAY=SU"],
+      ["20261115", "FREQ=MONTHLY;BYDAY=3SU"],
+      ["20271024", "FREQ=YEARLY;BYMONTH=10;BYMONTHDAY=20,21,22,23,24,25,26;BYDAY=SU"],
+    ]);
   });
 
   it("says so and serves no file when the read fails", async () => {

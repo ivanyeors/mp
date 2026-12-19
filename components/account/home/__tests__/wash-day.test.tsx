@@ -64,9 +64,11 @@ beforeEach(() => {
       { id: ME, wash_day: 5 },
       { id: OTHER, wash_day: 5 },
     ],
-    customer_purchase_lines: [{ customer_id: ME, product_type: "pillow", tier: "premium", order_id: "o-1", order_item_id: "i-1" }],
+    customer_purchase_lines: [
+      { customer_id: ME, product_type: "pillow", tier: "premium", order_id: "o-1", order_item_id: "i-1", paid_at: "2026-11-14T04:00:00Z" },
+    ],
     order_items: [{ id: "i-1", quantity: 2, returned_quantity: 0 }],
-    orders: [{ id: "o-1", delivered_at: "2026-11-20T04:00:00Z" }],
+    orders: [{ id: "o-1", customer_id: ME, delivered_at: "2026-11-20T04:00:00Z" }],
     care_ticks: [],
     points_ledger: [],
     site_settings: [],

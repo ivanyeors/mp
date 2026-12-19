@@ -71,9 +71,11 @@ export function careRules(input: CareInput): CareRule[] {
 
 const icsDate = (d: SgDay) => d.replaceAll("-", "");
 
-export function careCalendarIcs(input: CareInput, opts: { customerId: string; accountUrl: string; now: Date }): string {
+export function careCalendarIcs(input: CareInput, opts: { customerId: string; accountUrl: string; now: Date }): string | null {
+  const rules = careRules(input);
+  if (!rules.length) return null;
   const stamp = toIcsUtc(opts.now.toISOString());
-  const events = careRules(input).flatMap((r) => [
+  const events = rules.flatMap((r) => [
     "BEGIN:VEVENT",
     `UID:${escapeIcsText(`care-${r.id}-${opts.customerId}@mpillow.com`)}`,
     `DTSTAMP:${stamp}`,

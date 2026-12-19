@@ -68,7 +68,7 @@ export async function setWashDay(day: unknown): Promise<ActivityResult> {
   const customerId = await getCurrentCustomerId();
   if (!customerId) return SIGNED_OUT;
   try {
-    await saveWashDay(supabaseAdmin(), customerId, day);
+    await saveWashDay(supabaseAdmin(), customerId, day, today());
     return done({});
   } catch (e) {
     console.error("[care] wash day failed", e instanceof Error ? e.message : e);

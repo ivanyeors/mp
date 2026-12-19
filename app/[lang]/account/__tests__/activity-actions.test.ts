@@ -53,6 +53,9 @@ vi.mock("@/lib/care/server", async (importOriginal) => {
 });
 
 const actions = await import("../activity-actions");
+const { fakeSupabaseAdmin } = await import("@/lib/supabase/__tests__/fake-admin");
+const { loadCareState } = await import("@/lib/care/server");
+const { findWash } = await import("@/lib/care/schedule");
 const { markWashDone, setWashDay, logSleep, deleteSleepLog, claimGoogleReview } = actions;
 
 const ME = "aaaaaaaa-0000-4000-8000-000000000001";
@@ -80,16 +83,16 @@ beforeEach(() => {
       { id: OTHER, wash_day: 5 },
     ],
     customer_purchase_lines: [
-      { customer_id: ME, product_type: "pillow", tier: "premium", order_id: "o-1", order_item_id: "i-1" },
-      { customer_id: OTHER, product_type: "pillow", tier: "premium", order_id: "o-2", order_item_id: "i-2" },
+      { customer_id: ME, product_type: "pillow", tier: "premium", order_id: "o-1", order_item_id: "i-1", paid_at: "2026-11-14T04:00:00Z" },
+      { customer_id: OTHER, product_type: "pillow", tier: "premium", order_id: "o-2", order_item_id: "i-2", paid_at: "2026-11-14T04:00:00Z" },
     ],
     order_items: [
       { id: "i-1", quantity: 2, returned_quantity: 0 },
       { id: "i-2", quantity: 5, returned_quantity: 0 },
     ],
     orders: [
-      { id: "o-1", delivered_at: "2026-11-20T04:00:00Z" },
-      { id: "o-2", delivered_at: "2026-11-20T04:00:00Z" },
+      { id: "o-1", customer_id: ME, delivered_at: "2026-11-20T04:00:00Z" },
+      { id: "o-2", customer_id: OTHER, delivered_at: "2026-11-20T04:00:00Z" },
     ],
     care_ticks: [{ customer_id: ME, task: "sheets", due_on: "2026-12-04", pillows: 2 }],
     points_ledger: [{ customer_id: ME, kind: "care_done", activity_key: "sheets:2026-12-04", points: 2 }],
@@ -219,11 +222,66 @@ describe("markWashDone", () => {
   });
 });
 
+describe("markWashDone for a pillow with no delivery here", () => {
+  const SHOPIFY = "aaaaaaaa-0000-4000-8000-000000000003";
+
+  beforeEach(() => {
+    h.sessionCustomerId = SHOPIFY;
+    h.db.customers!.push({ id: SHOPIFY, wash_day: 5 });
+    h.db.migrated_customers = [{ customer_id: SHOPIFY, shopify_orders_count: 2, imported_at: "2026-10-19T17:00:00Z" }];
+    h.db.customer_pillows = [{ customer_id: SHOPIFY, sleeper_id: null, linked_at: "2026-12-01T03:00:00Z" }];
+  });
+
+  it("ticks a Shopify-era Customer's linked pillow with the one pillow the calendar showed", async () => {
+    const state = await loadCareState(fakeSupabaseAdmin(h.db) as never, SHOPIFY, "2026-12-18");
+    const shown = findWash({ ...state, amounts: { sheets: 1, case: 2, whole: 5 } }, "2026-12-18", "case", "2026-12-18");
+    expect(shown).toMatchObject({ state: "open", pillows: 1, points: 2 });
+
+    expect(await markWashDone("case", "2026-12-18")).toEqual({ ok: true, points: 1, monthPoints: 0 });
+    expect(rpcCalls("record_care_tick").map((c) => c.args)).toEqual([
+      { p_customer_id: SHOPIFY, p_task: "case", p_due_on: "2026-12-18", p_pillows: shown!.pillows },
+    ]);
+  });
+
+  it("counts the person once when a pillow delivered here joins the linked one", async () => {
+    h.db.customer_purchase_lines!.push({
+      customer_id: SHOPIFY, product_type: "pillow", tier: "basic", order_id: "o-3", order_item_id: "i-3", paid_at: "2026-11-30T04:00:00Z",
+    });
+    h.db.order_items!.push({ id: "i-3", quantity: 1, returned_quantity: 0 });
+    h.db.orders!.push({ id: "o-3", customer_id: SHOPIFY, delivered_at: "2026-12-04T04:00:00Z" });
+    expect(await markWashDone("sheets", "2026-12-18")).toEqual({ ok: true, points: 1, monthPoints: 0 });
+    expect(rpcCalls("record_care_tick").map((c) => c.args.p_pillows)).toEqual([1]);
+  });
+});
+
 describe("setWashDay", () => {
   it("takes a day from 1 to 7 only", async () => {
     for (const bad of [0, 8, 2.5, "5", null]) expect(await setWashDay(bad)).toEqual({ ok: false, error: "Choose a day of the week." });
     expect(await setWashDay(1)).toEqual({ ok: true });
     expect(h.db.customers!.find((c) => c.id === ME)?.wash_day).toBe(1);
+  });
+
+  it("keeps the Singapore day it changed, and not when the same day is saved again", async () => {
+    at("2026-12-17T17:30:00Z");
+    expect(await setWashDay(6)).toEqual({ ok: true });
+    expect(h.db.customers!.map((c) => [c.id, c.wash_day, c.wash_day_set_on ?? null])).toEqual([
+      [ME, 6, "2026-12-18"],
+      [OTHER, 5, null],
+    ]);
+    at("2026-12-20T04:00:00Z");
+    expect(await setWashDay(6)).toEqual({ ok: true });
+    expect(h.db.customers!.find((c) => c.id === ME)?.wash_day_set_on).toBe("2026-12-18");
+  });
+
+  it("never reopens a wash that had moved on, and the new day's washes tick as usual", async () => {
+    h.db.orders!.find((o) => o.id === "o-1")!.delivered_at = "2026-08-18T04:00:00Z";
+    expect(await setWashDay(6)).toEqual({ ok: true });
+    expect(await markWashDone("case", "2026-11-21")).toEqual({ ok: false, error: "This wash can't be ticked today." });
+    expect(h.calls).toEqual([]);
+
+    at("2026-12-19T04:00:00Z");
+    expect(await markWashDone("sheets", "2026-12-19")).toEqual({ ok: true, points: 2, monthPoints: 0 });
+    expect(rpcCalls("record_care_tick").map((c) => [c.args.p_due_on, c.args.p_pillows])).toEqual([["2026-12-19", 2]]);
   });
 });
 

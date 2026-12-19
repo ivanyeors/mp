@@ -46,6 +46,7 @@ export type CheckupOffer = { months: number; fee: string | null };
 export type PillowYearRead = {
   today: SgDay;
   washDay: WashDay;
+  washDaySetOn: SgDay | null;
   pillows: HeldPillow[];
   ticks: CareTick[];
   amounts: EarnAmounts;
@@ -209,8 +210,14 @@ export function pillowYearInput(
   };
 }
 
-export function careInput(read: Pick<PillowYearRead, "washDay" | "pillows" | "ticks">, amounts: EarnAmounts): CareInput {
-  return { washDay: read.washDay, pillows: read.pillows.map((p) => ({ arrivedOn: p.arrivedOn })), ticks: read.ticks, amounts: careAmounts(amounts) };
+export function careInput(read: Pick<PillowYearRead, "washDay" | "washDaySetOn" | "pillows" | "ticks">, amounts: EarnAmounts): CareInput {
+  return {
+    washDay: read.washDay,
+    washDaySetOn: read.washDaySetOn,
+    pillows: read.pillows.map((p) => ({ arrivedOn: p.arrivedOn })),
+    ticks: read.ticks,
+    amounts: careAmounts(amounts),
+  };
 }
 
 const WASH_TITLE: Record<WashTask, string> = {

@@ -9,5 +9,5 @@ import type { CareHome } from "./care";
 export async function loadCareHome(admin: SupabaseClient, customerId: string, now: Date): Promise<CareHome> {
   const today = sgDate(now);
   const [state, amounts] = await Promise.all([loadCareState(admin, customerId, today), readActivityAmounts(admin, customerId)]);
-  return { today, washDay: state.washDay, pillows: state.pillows, ticks: state.ticks, amounts: careAmounts(amounts) };
+  return { today, ...state, amounts: careAmounts(amounts) };
 }

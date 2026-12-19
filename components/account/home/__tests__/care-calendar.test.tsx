@@ -12,7 +12,11 @@ const TODAY = "2026-12-18";
 const care = (over: Partial<CareHome> = {}): CareHome => ({
   today: TODAY,
   washDay: 5,
-  pillows: [{ arrivedOn: "2026-08-18" }, { arrivedOn: "2026-11-20" }],
+  washDaySetOn: null,
+  pillows: [
+    { arrivedOn: "2026-08-18", person: { sleeperId: "mum" } },
+    { arrivedOn: "2026-11-20", person: { sleeperId: null } },
+  ],
   ticks: [
     { task: "sheets", dueOn: "2026-11-20", pillows: 1, points: 1 },
     { task: "case", dueOn: "2026-11-20", pillows: 1, points: 2 },
@@ -24,7 +28,7 @@ const care = (over: Partial<CareHome> = {}): CareHome => ({
 });
 
 const pillow = (arrivedOn: string | null): HomePerson["pillow"] => ({
-  view: {} as never,
+  view: { source: "order" } as NonNullable<HomePerson["pillow"]>["view"],
   product: "Premium Mpillow",
   tier: "premium",
   arrivedOn,
@@ -34,7 +38,7 @@ const pillow = (arrivedOn: string | null): HomePerson["pillow"] => ({
 const household = (people: HomePerson[]): HomePillows => ({ people, unnamed: null, names: [], namesOrderNumber: null });
 
 const sample = household([
-  { key: "holder", name: null, pillow: pillow("2026-11-20"), bolsters: [] },
+  { key: "buyer", name: null, pillow: pillow("2026-11-20"), bolsters: [] },
   { key: "mum", name: "Mum", pillow: pillow("2026-08-18"), bolsters: [] },
   { key: "jamie", name: "Jamie", pillow: null, bolsters: [{ key: "b#1", arrivedOn: "2026-11-20", orderNumber: "MP-10482" }] },
 ]);
@@ -93,6 +97,15 @@ describe("the care calendar on the sample account, Fri 18 Dec 2026", () => {
     expect(words(doc.querySelector('[data-care="covers"]'))).toBe("Covers your pillow and Mum's. Jamie's Mbolster has no wash dates.");
   });
 
+  it("names a re-adjusted pillow the schedule counts, though it has no delivery date of its own", () => {
+    const readjusted = household([
+      { key: "buyer", name: null, pillow: { ...pillow(null)!, view: { source: "linked" } as never, orderNumber: null }, bolsters: [] },
+      { key: "mum", name: "Mum", pillow: pillow("2026-08-18"), bolsters: [] },
+    ]);
+    const shown = dom(careCalendarSlot(care(), readjusted, "en-US"));
+    expect(words(shown.querySelector('[data-care="covers"]'))).toBe("Covers your pillow and Mum's.");
+  });
+
   it("draws the phone month with done +2, moved, due today and the next Friday", () => {
     const day = (d: string) => doc.querySelector(`[data-care="month"] td[data-day="${d}"]`);
     expect(day("2026-12-04")?.getAttribute("data-look")).toBe("done");
@@ -142,6 +155,16 @@ describe("the empty state", () => {
     expect(words(doc.body)).toContain("Wash dates start on the first Friday after a pillow arrives");
     expect(doc.querySelector("table")).toBeNull();
     expect(washDaySlot(care({ pillows: [], ticks: [] }), coming)).not.toBeNull();
+  });
+
+  it("never says a pillow with no delivery here is on its way", () => {
+    const linked = household([
+      { key: "buyer", name: null, pillow: { ...pillow(null)!, view: { source: "linked" } as never, orderNumber: null }, bolsters: [] },
+      { key: "dad", name: "Dad", pillow: null, bolsters: [{ key: "b#1", arrivedOn: "2026-11-20", orderNumber: "MP-10482" }] },
+    ]);
+    const doc = dom(careCalendarSlot(care({ pillows: [], ticks: [] }), linked, "en-US"));
+    expect(words(doc.body)).not.toContain("after a pillow arrives, and show here");
+    expect(words(doc.body)).toContain("Dad's Mbolster has no wash dates.");
   });
 
   it("is no tile at all when the read failed or nothing was bought", () => {

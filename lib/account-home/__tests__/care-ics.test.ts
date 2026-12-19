@@ -9,6 +9,7 @@ const OPTS = { customerId: "cust-1", accountUrl: "https://www.mpillow.com/en-sg/
 
 const input = (washDay: WashDay, arrivals: string[]): CareInput => ({
   washDay,
+  washDaySetOn: null,
   pillows: arrivals.map((arrivedOn) => ({ arrivedOn })),
   ticks: [{ task: "sheets", dueOn: "2026-12-04", pillows: 2, points: 2 }],
   amounts: NO_CARE_POINTS,
@@ -55,7 +56,7 @@ function datesOf(care: CareInput, until: string): Record<WashTask, string[]> {
 
 describe("the care calendar file", () => {
   it("has the three recurring rules on the wash day, each from the first date a pillow is due", () => {
-    const cal = parseIcs(careCalendarIcs(input(5, ["2026-08-18", "2026-11-20"]), OPTS));
+    const cal = parseIcs(careCalendarIcs(input(5, ["2026-08-18", "2026-11-20"]), OPTS)!);
     expect(cal.children.map((e) => [e.props.get("SUMMARY"), e.props.get("DTSTART;VALUE=DATE"), e.props.get("RRULE")])).toEqual([
       ["Mpillow: wash the cover sheets", "20260821", "FREQ=WEEKLY;BYDAY=FR"],
       ["Mpillow: wash the pillow cases", "20260821", "FREQ=MONTHLY;BYDAY=3FR"],
@@ -64,7 +65,7 @@ describe("the care calendar file", () => {
   });
 
   it("follows the wash day chosen", () => {
-    const cal = parseIcs(careCalendarIcs(input(7, ["2026-08-18", "2026-11-20"]), OPTS));
+    const cal = parseIcs(careCalendarIcs(input(7, ["2026-08-18", "2026-11-20"]), OPTS)!);
     expect(cal.children.map((e) => [e.props.get("DTSTART;VALUE=DATE"), e.props.get("RRULE")])).toEqual([
       ["20260823", "FREQ=WEEKLY;BYDAY=SU"],
       ["20260920", "FREQ=MONTHLY;BYDAY=3SU"],
@@ -74,7 +75,7 @@ describe("the care calendar file", () => {
   });
 
   it("gives every event a stable id, a stamp, one whole day and a folded description", () => {
-    const text = careCalendarIcs(input(5, ["2026-11-20"]), OPTS);
+    const text = careCalendarIcs(input(5, ["2026-11-20"]), OPTS)!;
     const sheets = parseIcs(text).children[0]!;
     expect(sheets.props.get("UID")).toBe("care-sheets-cust-1@mpillow.com");
     expect(sheets.props.get("DTSTAMP")).toBe("20261218T040000Z");
@@ -85,10 +86,14 @@ describe("the care calendar file", () => {
     expect(text).toContain("\r\n ");
   });
 
-  it("is an empty calendar with no pillow", () => {
-    const cal = parseIcs(careCalendarIcs(input(5, []), OPTS));
-    expect(cal.children).toEqual([]);
+  it("is no file at all with no pillow: a calendar needs an event", () => {
+    expect(careCalendarIcs(input(5, []), OPTS)).toBeNull();
     expect(careRules(input(5, []))).toEqual([]);
+  });
+
+  it("starts each rule on the first date a pillow is due whenever the wash day changed", () => {
+    const changed = { ...input(6, ["2026-08-18"]), washDaySetOn: "2026-12-18" };
+    expect(careRules(changed).map((r) => [r.task, r.start])).toEqual(careRules(input(6, ["2026-08-18"])).map((r) => [r.task, r.start]));
   });
 
   const ARRIVALS = ["2026-08-18", "2026-08-28", "2026-04-27", "2026-12-29", "2026-01-31", "2026-03-26"];
@@ -97,7 +102,7 @@ describe("the care calendar file", () => {
       for (const day of [1, 2, 3, 4, 5, 6, 7] as WashDay[]) {
         const care = input(day, [arrived, "2026-11-20"]);
         const until = addDays(arrived, 12 * 366);
-        expect(fileDates(careCalendarIcs(care, OPTS), until), `wash day ${day}`).toEqual(datesOf(care, until));
+        expect(fileDates(careCalendarIcs(care, OPTS)!, until), `wash day ${day}`).toEqual(datesOf(care, until));
       }
     });
   }
@@ -107,7 +112,7 @@ describe("the care calendar file", () => {
       for (const day of [1, 2, 3, 4, 5, 6, 7] as WashDay[]) {
         const care = input(day, [arrived]);
         const until = addDays(arrived, 30 * 366);
-        const file = fileDates(careCalendarIcs(care, OPTS), until).whole;
+        const file = fileDates(careCalendarIcs(care, OPTS)!, until).whole;
         const schedule = datesOf(care, until).whole;
         expect(schedule.filter((d) => !file.includes(d)), `wash day ${day}`).toEqual([]);
         for (const extra of file.filter((d) => !schedule.includes(d))) {

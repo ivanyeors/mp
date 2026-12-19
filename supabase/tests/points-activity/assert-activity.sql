@@ -139,6 +139,8 @@ begin
   assert not has_column_privilege('authenticated', 'public.customers', 'wash_day', 'select'), 'authenticated reads wash_day';
   assert not has_column_privilege('authenticated', 'public.customers', 'wash_day', 'update'), 'authenticated writes wash_day';
   assert not has_column_privilege('anon', 'public.customers', 'wash_day', 'select'), 'anon reads wash_day';
+  assert not has_column_privilege('authenticated', 'public.customers', 'wash_day_set_on', 'select'), 'authenticated reads wash_day_set_on';
+  assert not has_column_privilege('authenticated', 'public.customers', 'wash_day_set_on', 'update'), 'authenticated writes wash_day_set_on';
 
   -- One function in the database writes each kind.
   foreach k in array array['care_done', 'care_month', 'sleep_logged', 'visit_attended', 'review_checked', 'google_review_linked'] loop
@@ -266,6 +268,50 @@ begin
   assert grant_care_month(ann, '2025-07') = 0, 'an amount of 0: no month bonus';
   update site_settings set value = '5' where key = 'points_care_month';
   assert not exists (select 1 from t_act where kind = 'care_month' and activity_key = '2025-07'), 'amount 0 wrote no entry';
+end $$;
+
+-- ---------------------------------------------------------------- pillows on record
+-- Cy was a Shopify customer and bought nothing here: Staff linked her pillow,
+-- and her Sleeper Dan has a Fitting record. Each is one pillow (lib/care/
+-- server.ts), so she can tick two and no more. Ed has a fitting but no
+-- Shopify-era order and no link: no pillow on record, nothing to tick. Fay
+-- changed her Wash day four days ago: a wash due before that never ticks.
+insert into customer_import_batches (id, source, file_name, file_sha256, rows_total, exported_at)
+values ('06060606-6000-4000-8000-0000000000b0', 'shopify_customers_csv', 'assert-activity.csv', repeat('e', 64), 1, '2026-10-20');
+insert into customers (id, email, first_name) values
+  ('06060606-0000-4000-8000-000000000004', 'cy@assertactivity.test', 'Cy'),
+  ('06060606-0000-4000-8000-000000000005', 'ed@assertactivity.test', 'Ed'),
+  ('06060606-0000-4000-8000-000000000006', 'fay@assertactivity.test', 'Fay');
+insert into migrated_customers (customer_id, batch_id, created_by_import, email_marketing_at_export, exported_at, shopify_orders_count)
+values ('06060606-0000-4000-8000-000000000004', '06060606-6000-4000-8000-0000000000b0', true, 'no', '2026-10-20', 2);
+insert into customer_sleepers (id, customer_id, name, created_by) values
+  ('06060606-7000-4000-8000-000000000001', '06060606-0000-4000-8000-000000000004', 'Dan', 'staff');
+insert into customer_pillows (customer_id, sleeper_id, pillow_size) values
+  ('06060606-0000-4000-8000-000000000004', null, 'M'),
+  ('06060606-0000-4000-8000-000000000006', null, 'S');
+insert into customer_fittings (customer_id, sleeper_id, source, created_customer, fitted_at) values
+  ('06060606-0000-4000-8000-000000000004', '06060606-7000-4000-8000-000000000001', 'staff', false, now() - interval '40 days'),
+  ('06060606-0000-4000-8000-000000000004', '06060606-7000-4000-8000-000000000001', 'staff', false, now() - interval '20 days'),
+  ('06060606-0000-4000-8000-000000000005', null, 'staff', false, now() - interval '40 days');
+
+do $$
+declare
+  cy    constant uuid := '06060606-0000-4000-8000-000000000004';
+  ed    constant uuid := '06060606-0000-4000-8000-000000000005';
+  fay   constant uuid := '06060606-0000-4000-8000-000000000006';
+  today constant date := (now() at time zone 'Asia/Singapore')::date;
+begin
+  assert pg_temp.refused(format('select record_care_tick(%L, %L, %L, 3)', cy, 'sheets', today - 7)), 'Cy: three pillows, and she holds two';
+  assert record_care_tick(cy, 'sheets', today - 7, 2) = 2, 'Cy: her linked pillow and Dan''s fitted one, 1 each';
+  assert (select note from t_act where who = 'Cy' and kind = 'care_done') = 'Cover sheets, ' || to_char(today - 7, 'FMDD Mon YYYY') || ', 2 pillows',
+         'Cy: the entry counts both';
+  assert pg_temp.refused(format('select record_care_tick(%L, %L, %L, 1)', ed, 'sheets', today - 7)), 'Ed: a fitting with no Shopify-era order is no pillow';
+
+  update customers set wash_day = 6, wash_day_set_on = today - 4 where id = fay;
+  assert pg_temp.refused(format('select record_care_tick(%L, %L, %L, 1)', fay, 'case', today - 5)), 'Fay: due before the wash day changed';
+  assert not exists (select 1 from care_ticks where customer_id = fay), 'Fay: the refused tick writes nothing';
+  assert record_care_tick(fay, 'sheets', today - 4, 1) = 1, 'Fay: due on the day it changed ticks';
+  assert record_care_tick(fay, 'sheets', today - 4, 1) = 0, 'Fay: and once only';
 end $$;
 
 -- ---------------------------------------------------------------- sleep

@@ -14,7 +14,9 @@ import {
 } from "@/lib/care/schedule";
 import type { HomePerson } from "./tiles";
 
-export type CareHome = CareInput & { today: SgDay };
+export type CarePillow = { arrivedOn: SgDay; person: { sleeperId: string | null } | null };
+
+export type CareHome = Omit<CareInput, "pillows"> & { pillows: readonly CarePillow[]; today: SgDay };
 
 export const WEEKDAYS: Record<WashDay, { short: string; long: string }> = {
   1: { short: "Mon", long: "Monday" },
@@ -133,17 +135,34 @@ function listed(items: readonly string[]): string {
   return `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`;
 }
 
-export function coversLine(people: readonly HomePerson[], heldPillows: number, today: SgDay): string | null {
-  const holderFirst = [...people].sort((a, b) => Number(a.name !== null) - Number(b.name !== null));
-  const covered = holderFirst.filter((p) => p.pillow?.arrivedOn && p.pillow.arrivedOn <= today);
-  const owners = covered.map((p, i) => `${p.name === null ? "your" : `${p.name}'s`}${i === 0 ? " pillow" : ""}`);
-  const more = heldPillows - covered.length;
-  const pillows = owners.length
-    ? `Covers ${listed(more > 0 ? [...owners, `${more} more`] : owners)}.`
-    : heldPillows > 0
+type Owner = { name: string | null; at: number; pillows: number };
+
+export function coversLine(people: readonly HomePerson[], pillows: readonly CarePillow[]): string | null {
+  const ownerOf = (person: CarePillow["person"]): Omit<Owner, "pillows"> | null => {
+    if (!person) return null;
+    if (person.sleeperId === null) return { name: null, at: -1 };
+    const at = people.findIndex((h) => h.key === person.sleeperId);
+    return at < 0 ? null : { name: people[at]!.name, at };
+  };
+  const owners = new Map<number, Owner>();
+  let more = 0;
+  for (const p of pillows) {
+    const owner = ownerOf(p.person);
+    if (!owner) more += 1;
+    else owners.set(owner.at, { ...owner, pillows: (owners.get(owner.at)?.pillows ?? 0) + 1 });
+  }
+  const named = [...owners.values()].sort((a, b) => a.at - b.at);
+  const words = named.map((o, i) => {
+    const whose = o.name === null ? "your" : `${o.name}'s`;
+    return i === 0 ? `${whose} ${o.pillows === 1 ? "pillow" : "pillows"}` : whose;
+  });
+  const covered = words.length
+    ? `Covers ${listed(more > 0 ? [...words, `${more} more`] : words)}.`
+    : more > 0
       ? "Covers every pillow on the account."
       : null;
 
+  const holderFirst = [...people].sort((a, b) => Number(a.name !== null) - Number(b.name !== null));
   const withBolsters = holderFirst.filter((p) => p.bolsters.length > 0);
   const bolsterCount = withBolsters.reduce((n, p) => n + p.bolsters.length, 0);
   const bolsterOwners = withBolsters.map((p) => (p.name === null ? "Your" : `${p.name}'s`));
@@ -151,7 +170,7 @@ export function coversLine(people: readonly HomePerson[], heldPillows: number, t
     ? `${listed(bolsterOwners)} ${bolsterCount === 1 ? "Mbolster has" : "Mbolsters have"} no wash dates.`
     : null;
 
-  return [pillows, bolsters].filter(Boolean).join(" ") || null;
+  return [covered, bolsters].filter(Boolean).join(" ") || null;
 }
 
 export type CareView = "calendar" | "coming" | "bolsters";
@@ -162,8 +181,9 @@ export function careView(
 ): CareView | null {
   if (care.pillows.length) return "calendar";
   const people = pillows?.people ?? [];
-  const coming =
-    people.some((p) => p.pillow && (!p.pillow.arrivedOn || p.pillow.arrivedOn > care.today)) || (pillows?.unnamed?.pillows ?? 0) > 0;
+  const onItsWay = (p: HomePerson) =>
+    p.pillow?.view.source === "order" && p.pillow.orderNumber !== null && (!p.pillow.arrivedOn || p.pillow.arrivedOn > care.today);
+  const coming = people.some(onItsWay) || (pillows?.unnamed?.pillows ?? 0) > 0;
   if (coming) return "coming";
   return people.some((p) => p.bolsters.length) || (pillows?.unnamed?.bolsters ?? 0) > 0 ? "bolsters" : null;
 }

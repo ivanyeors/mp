@@ -101,9 +101,10 @@ export function sampleRead(over: Partial<PillowYearRead> = {}): PillowYearRead {
   return {
     today: TODAY,
     washDay: 5,
+    washDaySetOn: null,
     pillows: [
-      { orderId: "o-old", orderItemId: "i-basic", unit: 1, tier: "basic", arrivedOn: "2026-08-18" },
-      { orderId: "o-new", orderItemId: "i-premium", unit: 1, tier: "premium", arrivedOn: "2026-11-20" },
+      { start: "delivered", orderId: "o-old", orderItemId: "i-basic", unit: 1, tier: "basic", arrivedOn: "2026-08-18", person: { sleeperId: "mum" } },
+      { start: "delivered", orderId: "o-new", orderItemId: "i-premium", unit: 1, tier: "premium", arrivedOn: "2026-11-20", person: { sleeperId: null } },
     ],
     ticks: TICKS,
     amounts: AMOUNTS,
@@ -111,9 +112,9 @@ export function sampleRead(over: Partial<PillowYearRead> = {}): PillowYearRead {
     nights: NIGHTS,
     reviews: {
       products: [
-        { slug: "mpillow-premium", productId: "p-premium", path: "/mpillow-premium", state: "none", reviewId: null, reviewedAt: null, pointsPaid: false },
-        { slug: "mpillow-basic", productId: "p-basic", path: "/mpillow-basic", state: "pending", reviewId: "r1", reviewedAt: at("2026-12-16", "21:10"), pointsPaid: false },
-        { slug: "mbolster", productId: "p-bolster", path: "/bolster", state: "none", reviewId: null, reviewedAt: null, pointsPaid: false },
+        { slug: "mpillow-premium", productId: "p-premium", path: "/mpillow-premium", state: "none", reviewId: null, reviewedAt: null, verified: false, pointsPaid: false, pointsEarned: 0 },
+        { slug: "mpillow-basic", productId: "p-basic", path: "/mpillow-basic", state: "pending", reviewId: "r1", reviewedAt: at("2026-12-16", "21:10"), verified: false, pointsPaid: false, pointsEarned: 0 },
+        { slug: "mbolster", productId: "p-bolster", path: "/bolster", state: "none", reviewId: null, reviewedAt: null, verified: false, pointsPaid: false, pointsEarned: 0 },
       ],
       google: { claimed: false, claimedAt: null, paid: false },
     },
