@@ -69,9 +69,6 @@ function parseEmbeds(cols: string): Embed[] {
   return out;
 }
 
-let lastCreatedAt = 0;
-const createdNow = () => new Date((lastCreatedAt = Math.max(Date.now(), lastCreatedAt + 1))).toISOString();
-
 export function fakeSupabaseAdmin(db: FakeDb, opts: { maxRows?: number } = {}) {
   return {
     from(table: string) {
@@ -223,7 +220,7 @@ export function fakeSupabaseAdmin(db: FakeDb, opts: { maxRows?: number } = {}) {
           const hit = all.find((r) => keys.every((k) => (r[k] ?? null) === (row[k] ?? null)));
           if (hit && o.ignoreDuplicates) continue;
           if (hit) Object.assign(hit, row);
-          else all.push({ id: `${table}-${all.length + 1}`, created_at: createdNow(), ...row });
+          else all.push({ id: `${table}-${all.length + 1}`, ...row });
           upserted.push(hit ?? all[all.length - 1]);
         }
         return q;

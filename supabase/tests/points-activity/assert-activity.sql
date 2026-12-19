@@ -363,8 +363,9 @@ begin
 end $$;
 
 -- The server's own write, as the service role: insert, on conflict do
--- nothing. Gus's start on record stays; two pillows of his get a row each;
--- a second row for the same pillow is not kept. Changing a start is refused.
+-- nothing. Gus's start on record stays; two pillows of his get a row each,
+-- naming no person; a second row for the same pillow is not kept. Changing a
+-- start is refused.
 set role service_role;
 insert into care_starts (customer_id, sleeper_id, order_item_id, unit, starts_on, source) values
   ('06060606-0000-4000-8000-000000000007', null, null, null, (now() at time zone 'Asia/Singapore')::date, 'linked'),
@@ -402,6 +403,8 @@ begin
                                 '06060606-0000-4000-8000-000000000005', null, today, 'delivered')), 'a start on record that is a delivery';
   assert pg_temp.refused(format('insert into care_starts (customer_id, order_item_id, unit, starts_on, source) values (%L, %L, %L, %L, %L)',
                                 gus, item, 3, today - 60, 'fitted')), 'a pillow row that is not a delivery';
+  assert pg_temp.refused(format('insert into care_starts (customer_id, sleeper_id, order_item_id, unit, starts_on, source) values (%L, %L, %L, %L, %L, %L)',
+                                '06060606-0000-4000-8000-000000000004', '06060606-7000-4000-8000-000000000001', item, 4, today - 3, 'delivered')), 'a pillow row that names a person';
 end $$;
 
 -- ---------------------------------------------------------------- sleep

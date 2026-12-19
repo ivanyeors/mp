@@ -45,14 +45,7 @@ type OrderRow = { id: string; delivered_at: string | null };
 type LinkRow = { sleeper_id: string | null; linked_at: string };
 type FittingRow = { id: string; sleeper_id: string | null; fitted_at: string };
 type MigratedRow = { shopify_orders_count: number | string | null; imported_at: string | null };
-type StartRow = {
-  sleeper_id: string | null;
-  order_item_id: string | null;
-  unit: number | string | null;
-  starts_on: string;
-  source: string;
-  created_at: string | null;
-};
+type StartRow = { sleeper_id: string | null; order_item_id: string | null; unit: number | string | null; starts_on: string; source: string };
 type TickRow = { task: string; due_on: string; pillows: number | string };
 type EntryRow = { activity_key: string | null; points: number | string };
 
@@ -82,8 +75,7 @@ type OnRecord = { start: Exclude<PillowStart, "delivered">; on: SgDay };
 type Start = { start: PillowStart; on: SgDay };
 type PillowRef = { orderItemId: string; unit: number };
 type NewStart = { sleeperId: string | null; pillow: PillowRef | null; start: Start };
-type Kept = Start & { keptAt: number };
-type KeptStarts = { people: Map<string | null, Kept>; pillows: Map<string, Kept> };
+type KeptStarts = { people: Map<string | null, Start>; delivered: Map<string, SgDay> };
 
 function onRecordStart(
   person: { sleeperId: string | null; link: LinkRow | null; fittings: FittingRow[] },
@@ -95,25 +87,14 @@ function onRecordStart(
   return person.link ? { start: "linked", on: sgDate(person.link.linked_at) } : null;
 }
 
-const pillowKey = (sleeperId: string | null, pillow: PillowRef) => `${sleeperId ?? ""}|${pillow.orderItemId}#${pillow.unit}`;
-
-const microseconds = (timestamp: string | null): number => {
-  const ms = Date.parse(timestamp ?? "");
-  const beyondMs = /\.\d{3}(\d{1,3})/.exec(timestamp ?? "")?.[1] ?? "";
-  return ms * 1000 + Number(beyondMs.padEnd(3, "0"));
-};
+const unitKey = (pillow: { orderItemId: string | null; unit: number }) => `${pillow.orderItemId}#${pillow.unit}`;
 
 function keptStarts(rows: readonly StartRow[] | null): KeptStarts {
-  const kept: KeptStarts = { people: new Map(), pillows: new Map() };
+  const kept: KeptStarts = { people: new Map(), delivered: new Map() };
   for (const r of rows ?? []) {
-    const start: Kept = {
-      start: PILLOW_STARTS.find((s) => s === r.source) ?? "linked",
-      on: String(r.starts_on).slice(0, 10),
-      keptAt: microseconds(r.created_at),
-    };
-    const sleeperId = r.sleeper_id ?? null;
-    if (r.order_item_id) kept.pillows.set(pillowKey(sleeperId, { orderItemId: String(r.order_item_id), unit: count(r.unit) }), start);
-    else kept.people.set(sleeperId, start);
+    const on = String(r.starts_on).slice(0, 10);
+    if (r.order_item_id) kept.delivered.set(unitKey({ orderItemId: String(r.order_item_id), unit: count(r.unit) }), on);
+    else kept.people.set(r.sleeper_id ?? null, { start: PILLOW_STARTS.find((s) => s === r.source) ?? "linked", on });
   }
   return kept;
 }
@@ -123,7 +104,7 @@ const unmemoized = () => new AbortController().signal;
 async function readStarts(admin: SupabaseClient, customerId: string): Promise<KeptStarts> {
   const { data, error } = await admin
     .from("care_starts")
-    .select("sleeper_id, order_item_id, unit, starts_on, source, created_at")
+    .select("sleeper_id, order_item_id, unit, starts_on, source")
     .eq("customer_id", customerId)
     .abortSignal(unmemoized());
   if (error) throw new Error(`Could not read when the washes start: ${error.message}`);
@@ -177,31 +158,30 @@ export async function loadHeldPillows(admin: SupabaseClient, customerId: string,
     fittingSleepers: new Map(fittingRows.map((f) => [String(f.id), f.sleeper_id ?? null])),
   });
   const personOf = new Map(
-    people.flatMap((p) => p.bought.map((b) => [`${b.orderItemId}#${b.unit}`, { sleeperId: p.sleeper?.id ?? null }] as const)),
+    people.flatMap((p) => p.bought.map((b) => [unitKey(b), { sleeperId: p.sleeper?.id ?? null }] as const)),
   );
   const tierOf = new Map(((tiers.data ?? []) as TierRow[]).map((t) => [String(t.order_item_id), asTier(t.tier)]));
   const arrivedOf = new Map(
     ((orders.data ?? []) as OrderRow[]).flatMap((o) => (o.delivered_at ? [[String(o.id), sgDate(o.delivered_at)] as const] : [])),
   );
 
-  const ordered = bought.bought
-    .flatMap((b): HeldPillow[] => {
-      const arrivedOn = arrivedOf.get(b.orderId);
-      if (!arrivedOn || arrivedOn > today) return [];
-      return [
-        {
-          start: "delivered",
-          orderId: b.orderId,
-          orderItemId: b.orderItemId,
-          unit: b.unit,
-          tier: tierOf.get(b.orderItemId) ?? null,
-          arrivedOn,
-          deliveredOn: arrivedOn,
-          person: personOf.get(`${b.orderItemId}#${b.unit}`) ?? null,
-        },
-      ];
-    })
-    .sort(byArrival);
+  const ordered = bought.bought.flatMap((b): HeldPillow[] => {
+    const deliveredOn = arrivedOf.get(b.orderId);
+    const arrivedOn = firstRead.delivered.get(unitKey(b)) ?? deliveredOn;
+    if (!deliveredOn || !arrivedOn || arrivedOn > today) return [];
+    return [
+      {
+        start: "delivered",
+        orderId: b.orderId,
+        orderItemId: b.orderItemId,
+        unit: b.unit,
+        tier: tierOf.get(b.orderItemId) ?? null,
+        arrivedOn,
+        deliveredOn,
+        person: personOf.get(unitKey(b)) ?? null,
+      },
+    ];
+  });
 
   const migratedRow = (migrated.data as MigratedRow | null) ?? null;
   const shopifyOrders = migratedRow ? count(migratedRow.shopify_orders_count) : null;
@@ -215,34 +195,26 @@ export async function loadHeldPillows(admin: SupabaseClient, customerId: string,
     }),
   );
 
-  let kept = firstRead;
-  const newPeople = [...onRecord].flatMap(([sleeperId, from]): NewStart[] =>
-    !kept.people.has(sleeperId) && from && from.on <= today ? [{ sleeperId, pillow: null, start: from }] : [],
-  );
-  if (newPeople.length) kept = await keepStarts(admin, customerId, newPeople);
+  const newStarts = [
+    ...[...onRecord].flatMap(([sleeperId, from]): NewStart[] =>
+      !firstRead.people.has(sleeperId) && from && from.on <= today ? [{ sleeperId, pillow: null, start: from }] : [],
+    ),
+    ...ordered.flatMap((p): NewStart[] =>
+      p.orderItemId && !firstRead.delivered.has(unitKey(p))
+        ? [{ sleeperId: null, pillow: { orderItemId: p.orderItemId, unit: p.unit }, start: { start: "delivered", on: p.arrivedOn } }]
+        : [],
+    ),
+  ];
+  const kept = newStarts.length ? await keepStarts(admin, customerId, newStarts) : firstRead;
 
-  const ownedBy = (p: HeldPillow) => (p.person && p.orderItemId ? { sleeperId: p.person.sleeperId, pillow: { orderItemId: p.orderItemId, unit: p.unit } } : null);
-  const newPillows = ordered.flatMap((p): NewStart[] => {
-    const owned = ownedBy(p);
-    return owned && !kept.pillows.has(pillowKey(owned.sleeperId, owned.pillow)) ? [{ ...owned, start: { start: "delivered", on: p.arrivedOn } }] : [];
-  });
-  if (newPillows.length) kept = await keepStarts(admin, customerId, newPillows);
-
-  const seen = ordered.map((p) => {
-    const owned = ownedBy(p);
-    const row = owned ? kept.pillows.get(pillowKey(owned.sleeperId, owned.pillow)) : undefined;
-    return { pillow: row ? { ...p, arrivedOn: row.on } : p, keptAt: row?.keptAt ?? NaN };
-  });
+  const delivered = ordered.map((p) => ({ ...p, arrivedOn: kept.delivered.get(unitKey(p)) ?? p.arrivedOn }));
   const firstHeld = new Map<string | null, HeldPillow>();
-  for (const { pillow } of [...seen].sort((a, b) => byDelivery(a.pillow, b.pillow))) {
-    if (pillow.person && !firstHeld.has(pillow.person.sleeperId)) firstHeld.set(pillow.person.sleeperId, pillow);
-  }
+  for (const p of [...delivered].sort(byDelivery)) if (p.person && !firstHeld.has(p.person.sleeperId)) firstHeld.set(p.person.sleeperId, p);
 
-  const held = seen.map(({ pillow, keptAt }): HeldPillow => {
-    const sleeperId = pillow.person?.sleeperId ?? null;
-    const lends = pillow.person && onRecord.has(sleeperId) && firstHeld.get(sleeperId) === pillow;
-    const from = lends ? kept.people.get(sleeperId) : undefined;
-    return from && keptAt >= from.keptAt && from.on < pillow.arrivedOn ? { ...pillow, start: from.start, arrivedOn: from.on } : pillow;
+  const held = delivered.map((p): HeldPillow => {
+    const sleeperId = p.person?.sleeperId ?? null;
+    const from = p.person && onRecord.has(sleeperId) && firstHeld.get(sleeperId) === p ? kept.people.get(sleeperId) : undefined;
+    return from && from.on < p.arrivedOn ? { ...p, start: from.start, arrivedOn: from.on } : p;
   });
   const alone = [...onRecord.keys()].flatMap((sleeperId): HeldPillow[] => {
     const from = kept.people.get(sleeperId);
