@@ -4,7 +4,8 @@
 # (20261219103000_authenticated_least_privilege.sql). Applies every
 # migration to a throwaway local Postgres holding Supabase's stand-ins,
 # default privileges included (supabase/tests/supabase-stand-in.sql), that
-# one twice (it must be idempotent), loads
+# one twice (it must be idempotent) and just after policies made outside the
+# migrations (supabase/tests/rls-open-policies/live-drift.sql), loads
 # supabase/tests/rls-open-policies/fixture.sql, then the assertions there:
 #   - no policy lets anon or authenticated in with a bare `true`, apart from
 #     a short list of public-read catalog tables; RLS is on everywhere; no
@@ -47,6 +48,7 @@ PSQL=(psql -h "$DIR" -p "$PORT" -U postgres -d postgres -v ON_ERROR_STOP=1 -q -X
 n=0
 for m in $(ls supabase/migrations/*.sql | sort); do
   if [ "$m" = "$TARGET" ]; then
+    "${PSQL[@]}" -1 -f "$TESTS/live-drift.sql" >/dev/null
     "${PSQL[@]}" -1 -f "$m" >/dev/null || { echo "FAIL: $m (pass 1)"; exit 1; }
   fi
   "${PSQL[@]}" -1 -f "$m" >/dev/null || { echo "FAIL: $m"; exit 1; }

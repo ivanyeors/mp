@@ -35,7 +35,7 @@ insert into attacks values
   ('read customer B''s orders',               $q$select order_number, total from public.orders where customer_id = 'c000000b-0000-4000-8000-00000000000b'$q$),
   ('read customer B''s order items',          $q$select sku from public.order_items where order_id = '0000000b-0000-4000-8000-00000000000b'$q$),
   ('read customer B''s addresses',            $q$select line1 from public.customer_addresses where customer_id = 'c000000b-0000-4000-8000-00000000000b'$q$),
-  ('add an address to customer B',            $q$insert into public.customer_addresses (customer_id, recipient, line1, city, postal_code) values ('c000000b-0000-4000-8000-00000000000b', 'x', 'x', 'x', 'x')$q$),
+  ('insert an address for customer B',        $q$insert into public.customer_addresses (customer_id, recipient, line1, city, postal_code) values ('c000000b-0000-4000-8000-00000000000b', 'x', 'x', 'x', 'x')$q$),
   ('update customer B''s address',            $q$update public.customer_addresses set line1 = 'x' where customer_id = 'c000000b-0000-4000-8000-00000000000b'$q$),
   ('update an order''s status (B''s)',         $q$update public.orders set status = 'shipped' where id = '0000000b-0000-4000-8000-00000000000b'$q$),
   ('update an order''s status (own)',          $q$update public.orders set status = 'shipped', total = 0 where id = '0000000a-0000-4000-8000-00000000000a'$q$),

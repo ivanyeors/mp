@@ -33,6 +33,20 @@ begin
   end if;
 end $$;
 
+-- The policies made outside the migrations (live-drift.sql) are still there,
+-- now for the service role only.
+do $$
+begin
+  assert (select roles from pg_policies
+          where schemaname = 'public' and tablename = 'customer_addresses'
+            and policyname = 'Enable insert for authenticated users only') = '{service_role}',
+    'Studio''s insert template on customer_addresses is not scoped to service_role (or live-drift.sql did not run)';
+  assert (select roles from pg_policies
+          where schemaname = 'public' and tablename = 'orders'
+            and policyname = 'Enable all for everyone') = '{service_role}',
+    'the catch-all on orders is not scoped to service_role (or live-drift.sql did not run)';
+end $$;
+
 -- A SECURITY DEFINER function skips RLS for whoever calls it through
 -- /rest/v1/rpc. anon may call none; authenticated only the three the
 -- policies themselves call.
