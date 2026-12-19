@@ -2,6 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { getLocation, readCollectStudios } from "@/lib/locations";
 import { CHANGED, pairOf, RESULT_COLUMNS, type ResultRow } from "@/lib/results/customer-link-rows";
+import { hasEnded, productLabel } from "@/lib/results/queue-pairs";
 import type { DropReasonKind } from "@/lib/results/drop-reason-kinds";
 import { normaliseResultEmail } from "@/lib/results/owner";
 import { notPaidInStoreReason, paidInStoreReason } from "@/lib/results/paid-in-store-rules";
@@ -9,6 +10,8 @@ import type { CollectLocation } from "@/lib/shipping/self-collect";
 import { createOrderFromResult, planOrderFromResult, type FromResultActor } from "@/lib/staff-orders/from-result";
 import { markStaffOrderPaid } from "@/lib/staff-orders/mark-paid";
 import type { PaidHow } from "@/lib/staff-orders/shared";
+import { checkStripePayment } from "@/lib/staff-orders/stripe-payments";
+import { getStripe } from "@/lib/stripe/client";
 
 export type PaidInStoreStudio = { id: string; name: string; address: string };
 
@@ -23,7 +26,7 @@ export type PaidInStoreQuote = {
   studioId: string;
 };
 
-export type PaidInStoreInput = { studioId: string; paid: PaidHow; sendReceipt: boolean };
+export type PaidInStoreInput = { studioId: string; paid: PaidHow; sendReceipt: boolean; total: number };
 
 export type PaidInStoreRecorded = {
   ok: true;
@@ -46,7 +49,7 @@ export type PaidInStoreRefused = {
   resultIds?: string[];
 };
 
-type Anchor = ResultRow & { location_id: string | null };
+type Anchor = ResultRow & { location_id: string | null; currency: string | null };
 type Recordable = { ok: true; anchor: Anchor; carried: ResultRow[]; reason: DropReasonKind };
 
 const refuse = (status: number, error: string, orderId?: string): PaidInStoreRefused => ({
@@ -55,8 +58,6 @@ const refuse = (status: number, error: string, orderId?: string): PaidInStoreRef
   error,
   ...(orderId ? { orderId } : {}),
 });
-
-const STILL_ARCHIVED = "The customisation is still archived: unarchive it to see it under Done.";
 
 const UNPRICEABLE = (why: string) => `This build can't be priced (${why}), so it can't be recorded as paid.`;
 
@@ -72,19 +73,25 @@ async function recordable(admin: SupabaseClient, resultId: string, now: Date): P
   if (!anchorRow) return refuse(409, CHANGED);
   const waiting = pair.find((m) => m.order_id);
   if (waiting) return refuse(409, "This customisation already has an order. Open it to see how it stands.", waiting.order_id!);
-  const carried = pair.filter((m) => m.id === anchorRow.id || m.status === "held");
+  const carried = pair.filter((m) => m.id === anchorRow.id || !hasEnded(m));
   for (const m of carried) {
-    if (!paidInStoreReason(m, now)) return refuse(409, notPaidInStoreReason(m, now));
+    if (paidInStoreReason(m, now)) continue;
+    const why = notPaidInStoreReason(m, now);
+    return refuse(409, m.id === resultId ? why : `Both builds of a Paired build must qualify, and its ${productLabel(m)} doesn't. ${why}`);
   }
   const { data: located, error: locErr } = await admin
     .from("mp_config_responses")
-    .select("location_id")
+    .select("location_id, currency")
     .eq("id", anchorRow.id)
     .maybeSingle();
   if (locErr) return refuse(500, locErr.message);
   return {
     ok: true,
-    anchor: { ...anchorRow, location_id: (located?.location_id as string | null | undefined) ?? null },
+    anchor: {
+      ...anchorRow,
+      location_id: (located?.location_id as string | null | undefined) ?? null,
+      currency: (located?.currency as string | null | undefined) ?? null,
+    },
     carried,
     reason: paidInStoreReason(anchorRow, now)!,
   };
@@ -146,7 +153,25 @@ export async function recordPaidInStore(
   }
   const collectAt: CollectLocation = { id: studio.id, name: studio.name, address: studio.address, postal_code: studio.postalCode };
 
-  const made = await createOrderFromResult(admin, found.anchor.id, actor, now, { collectAt, from: "dropped_result" });
+  if (input.paid.kind === "stripe") {
+    let stripe: ReturnType<typeof getStripe>;
+    try {
+      stripe = getStripe();
+    } catch {
+      return refuse(503, "Stripe isn't connected here, so a Stripe payment can't be checked.");
+    }
+    const checked = await checkStripePayment(admin, stripe, input.paid.payment_intent_id, {
+      amount: input.total,
+      currency: found.anchor.currency ?? "SGD",
+    });
+    if (!checked.ok) return refuse(checked.status, checked.error);
+  }
+
+  const made = await createOrderFromResult(admin, found.anchor.id, actor, now, {
+    collectAt,
+    from: "dropped_result",
+    expectedTotal: input.total,
+  });
   if (!made.ok) return refuse(made.status, made.status === 400 ? UNPRICEABLE(made.error) : made.error, made.orderId);
 
   const marked = await markStaffOrderPaid(admin, made.orderId, input.paid, actor, now, {
@@ -168,11 +193,6 @@ export async function recordPaidInStore(
       resultIds: made.resultIds,
     };
   }
-  const { error: unarchiveErr } = await admin
-    .from("mp_config_responses")
-    .update({ archived_at: null })
-    .in("id", made.resultIds)
-    .not("archived_at", "is", null);
   return {
     ok: true,
     orderId: made.orderId,
@@ -181,6 +201,6 @@ export async function recordPaidInStore(
     paidAt: marked.paidAt,
     method: marked.method,
     resultIds: made.resultIds,
-    warnings: unarchiveErr ? [...marked.warnings, STILL_ARCHIVED] : marked.warnings,
+    warnings: marked.warnings,
   };
 }

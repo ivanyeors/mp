@@ -15,7 +15,7 @@ import { pointsWereReturned } from "@/lib/staff-orders/points";
 import { settleResultOrder } from "@/lib/staff-orders/result-settlement";
 import { OUTSIDE_STRIPE_METHOD_LABELS, OUTSIDE_STRIPE_SOURCE } from "@/lib/ecommerce/outside-stripe";
 import { PAYABLE_STATUSES, type PaidHow } from "@/lib/staff-orders/shared";
-import { ledgerOwners, takenElsewhere, unfitReason } from "@/lib/staff-orders/stripe-payments";
+import { checkStripePayment, ledgerOwners } from "@/lib/staff-orders/stripe-payments";
 import { checkoutState, retrieveCheckout } from "@/lib/stripe/close-checkout";
 
 export type MarkPaidActor = { userId: string; email: string };
@@ -95,17 +95,13 @@ async function stripePayment(
   paymentIntentId: string,
   actor: MarkPaidActor,
 ): Promise<Payment | MarkPaidOutcome> {
-  let intent: Stripe.PaymentIntent;
-  try {
-    intent = await stripe.paymentIntents.retrieve(paymentIntentId, { expand: ["latest_charge"] });
-  } catch (err) {
-    return refuse(502, `Stripe could not find that payment: ${errorText(err)}`);
-  }
-  const unfit = unfitReason(intent, { amount: Number(order.total), currency: order.currency ?? "SGD", orderId: order.id });
-  if (unfit) return refuse(409, unfit);
-  if ((await takenElsewhere(admin, [intent.id], order.id)).has(intent.id)) {
-    return refuse(409, "That Stripe payment already belongs to another order or customisation.");
-  }
+  const checked = await checkStripePayment(admin, stripe, paymentIntentId, {
+    amount: Number(order.total),
+    currency: order.currency ?? "SGD",
+    orderId: order.id,
+  });
+  if (!checked.ok) return refuse(checked.status, checked.error);
+  const { intent } = checked;
   const charge = typeof intent.latest_charge === "object" ? intent.latest_charge : null;
   const paidAt = (await paymentIntentCapturedAt(stripe, intent.id)) ?? stripeTime(charge?.created ?? intent.created);
   return {

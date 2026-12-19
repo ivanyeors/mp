@@ -7,6 +7,7 @@ import { transitionResult } from "@/lib/result-lifecycle";
 import { ASSIGNED_BUILD_COLUMNS, loadAssignedBuild, type AssignedBuildOk } from "@/lib/results/assigned-build";
 import { normaliseResultEmail } from "@/lib/results/owner";
 import { isCompanion } from "@/lib/results/paired-build";
+import { hasEnded } from "@/lib/results/queue-pairs";
 import { collectionAddress, isSelfCollectAddress, type CollectLocation } from "@/lib/shipping/self-collect";
 import { MIN_CHARGE, PAYABLE_STATUSES, payLinkExpiry } from "@/lib/staff-orders/shared";
 import { insertResultOrderItems, type ResultOrderMember } from "@/lib/staff-orders/result-lines";
@@ -31,6 +32,7 @@ export type FromResultOutcome =
 export type FromResultOptions = {
   collectAt?: CollectLocation;
   from?: "review_step" | "dropped_result";
+  expectedTotal?: number;
 };
 
 export type Refusal = Extract<FromResultOutcome, { ok: false }>;
@@ -202,7 +204,7 @@ export async function planOrderFromResult(
       .neq("id", anchorRow.id);
     if (error) return refuse(500, error.message);
     const waiting = ((companions ?? []) as unknown as FromResultRow[]).filter(
-      (c) => c.status === "held" || c.status === "awaiting_payment" || c.payment_intent_id,
+      (c) => !hasEnded(c) && (c.status === "held" || c.status === "awaiting_payment" || c.payment_intent_id),
     );
     if (waiting.length > 1) return refuse(409, "This Paired build has changed. Reload and try again.");
     mateRow = waiting[0] ?? null;
@@ -261,6 +263,12 @@ export async function createOrderFromResult(
   const plan = await planOrderFromResult(admin, resultId, opts);
   if (!plan.ok) return plan;
   const { anchorRow, mateRow, before, members, totals, handOverOnPayment } = plan;
+  if (opts.expectedTotal !== undefined && round2(opts.expectedTotal) !== round2(totals.total)) {
+    return refuse(
+      409,
+      `The price is now S$${totals.total.toFixed(2)}, not the S$${opts.expectedTotal.toFixed(2)} shown: Costings changed since this was opened. Open it again to see the new price.`,
+    );
+  }
   const delivery = (row: Before) =>
     opts.collectAt
       ? { shipping_method: row.shipping_method, shipping_rate: row.shipping_rate, shipping_address: row.shipping_address }

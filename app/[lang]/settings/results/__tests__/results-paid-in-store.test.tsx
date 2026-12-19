@@ -308,7 +308,7 @@ describe("Record in-store payment… on the Results row menu", () => {
       {
         url: `/api/results/${id(1)}/paid-in-store`,
         method: "POST",
-        body: { studioId: "studio-1", paid: { kind: "outside", method: "cash", note: "Receipt 0042" }, sendReceipt: true },
+        body: { studioId: "studio-1", paid: { kind: "outside", method: "cash", note: "Receipt 0042" }, sendReceipt: true, total: 436 },
       },
     ]);
     expect(dialog()).toBeNull();
@@ -403,7 +403,7 @@ describe("They paid in store in the Link customer popup", () => {
       `/api/results/${id(1)}/customer`,
       `/api/results/${id(1)}/paid-in-store`,
     ]);
-    expect(records()[0]!.body).toEqual({ studioId: "studio-2", paid: { kind: "outside", method: "cash" }, sendReceipt: true });
+    expect(records()[0]!.body).toEqual({ studioId: "studio-2", paid: { kind: "outside", method: "cash" }, sendReceipt: true, total: 436 });
     expect(dialog()).toBeNull();
     expect(h.toast.success).toHaveBeenCalledWith("Linked to Jorge Lim. Order #MP-1042 recorded as paid.", expect.anything());
     expect(reloaded()).toBe(true);

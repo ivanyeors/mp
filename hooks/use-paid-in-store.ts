@@ -70,6 +70,6 @@ export function usePaidInStore(resultId: string, wanted: boolean): PaidInStore {
     draft,
     studioId,
     setDraft,
-    input: studioId && paid ? { studioId, paid, sendReceipt: !draft.noReceipt } : null,
+    input: ready && studioId && paid ? { studioId, paid, sendReceipt: !draft.noReceipt, total: ready.total } : null,
   };
 }

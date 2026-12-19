@@ -16,6 +16,7 @@ const h = vi.hoisted(() => ({
   audit: vi.fn(),
   invoice: vi.fn(),
   broken: null as null | ((table: string, patch: Record<string, unknown>) => boolean),
+  intents: new Map<string, Record<string, unknown>>(),
 }));
 
 vi.mock("@/lib/supabase/server", async () => {
@@ -57,7 +58,16 @@ vi.mock("@/lib/auth/admin", () => ({
   }),
 }));
 vi.mock("@/lib/stripe/client", () => ({
-  getStripe: () => ({ checkout: { sessions: { retrieve: async (id: string) => ({ id, status: "expired" }), expire: async () => ({}) } } }),
+  getStripe: () => ({
+    checkout: { sessions: { retrieve: async (id: string) => ({ id, status: "expired" }), expire: async () => ({}) } },
+    paymentIntents: {
+      retrieve: async (id: string) => {
+        const intent = h.intents.get(id);
+        if (!intent) throw new Error(`No such payment_intent: ${id}`);
+        return intent;
+      },
+    },
+  }),
 }));
 vi.mock("@/lib/results/composed-sellable", async (orig) => ({
   ...(await orig<typeof import("@/lib/results/composed-sellable")>()),
@@ -267,18 +277,46 @@ const onlyOrder = () => {
 const quote = (id = PILLOW) => GET(new Request(`https://x.test/api/results/${id}/paid-in-store`), { params: Promise.resolve({ id }) });
 
 const CASH = { kind: "outside", method: "cash", note: "Receipt 0042" };
+const PILLOW_TOTAL = 436;
 
 const record = (body: Row = {}, id = PILLOW) =>
   POST(
     new Request(`https://x.test/api/results/${id}/paid-in-store`, {
       method: "POST",
-      body: JSON.stringify({ studioId: "studio-1", paid: CASH, sendReceipt: true, ...body }),
+      body: JSON.stringify({ studioId: "studio-1", paid: CASH, sendReceipt: true, total: PILLOW_TOTAL, ...body }),
     }),
     { params: Promise.resolve({ id }) },
   );
 
+const quotedTotal = async (id = PILLOW) => ((await (await quote(id)).json()) as { total: number }).total;
+
+const PAID_ON_STRIPE = 1_796_200_000;
+
+function stripeIntent(id: string, amount: number, over: Row = {}) {
+  h.intents.set(id, {
+    id,
+    status: "succeeded",
+    currency: "sgd",
+    amount_received: Math.round(amount * 100),
+    created: PAID_ON_STRIPE,
+    capture_method: "automatic",
+    metadata: {},
+    latest_charge: {
+      id: `ch_${id}`,
+      created: PAID_ON_STRIPE,
+      captured: true,
+      refunded: false,
+      amount_refunded: 0,
+      disputed: false,
+      balance_transaction: null,
+    },
+    ...over,
+  });
+}
+
 beforeEach(() => {
   vi.clearAllMocks();
+  h.intents.clear();
   h.broken = null;
   h.perms = ["results", "orders"];
   h.coupon.mockResolvedValue(true);
@@ -342,20 +380,39 @@ describe("recording a Did not pay Result as paid in store", () => {
     expect(onlyOrder().shipping_address).toMatchObject({ collect_location: { id: "studio-1" } });
   });
 
-  it("takes an archived Result out of the archive, so it shows under Done", async () => {
-    seed([droppedPillow({ archived_at: "2026-12-10T02:00:00.000Z" })]);
-    expect((await record()).status).toBe(200);
-    expect(result(PILLOW).archived_at).toBeNull();
+  it("a Stripe payment for the right amount is recorded at Stripe's time", async () => {
+    seed([droppedPillow()]);
+    stripeIntent("pi_right", PILLOW_TOTAL);
+    const res = await record({ paid: { kind: "stripe", payment_intent_id: "pi_right" } });
+    expect(res.status).toBe(200);
+    expect(onlyOrder()).toMatchObject({
+      status: "delivered",
+      payment_method: "stripe",
+      payment_reference: "pi_right",
+      paid_at: new Date(PAID_ON_STRIPE * 1000).toISOString(),
+    });
   });
 
   it("a Paired build is one Order carrying both builds", async () => {
     seed([droppedPillow({ paired_build_id: PILLOW }), droppedBolster(COMPANION, { paired_build_id: PILLOW })]);
-    const body = await (await record({}, COMPANION)).json();
+    const total = await quotedTotal(COMPANION);
+    expect(total).toBeGreaterThan(PILLOW_TOTAL);
+    const body = await (await record({ total }, COMPANION)).json();
     const order = onlyOrder();
     expect(body).toMatchObject({ ok: true, resultIds: [PILLOW, COMPANION] });
     const builds = h.db.order_items.filter((i) => i.order_id === order.id && i.kind !== "service");
     expect(builds.map((b) => (b.customization_snapshot as { result_id: string }).result_id)).toEqual([PILLOW, COMPANION]);
     for (const id of [PILLOW, COMPANION]) expect(result(id)).toMatchObject({ status: "captured", order_id: order.id });
+  });
+
+  it("a Paired build whose other build has ended is recorded on its own, as the Results list shows it", async () => {
+    seed([
+      droppedPillow({ paired_build_id: PILLOW }),
+      droppedBolster(COMPANION, { paired_build_id: PILLOW, status: "declined", payment_intent_id: "pi_gone" }),
+    ]);
+    const body = await (await record()).json();
+    expect(body).toMatchObject({ ok: true, resultIds: [PILLOW], total: PILLOW_TOTAL });
+    expect(result(COMPANION)).toMatchObject({ status: "declined", order_id: null });
   });
 
   it("pressed twice at once, makes one Order", async () => {
@@ -387,9 +444,10 @@ describe("recording a Did not pay Result as paid in store", () => {
 
   it("if a pair's second claim fails, the first build gets back its delivery and still reads Did not pay", async () => {
     seed([droppedPillow({ paired_build_id: PILLOW }), droppedBolster(COMPANION, { paired_build_id: PILLOW })]);
+    const total = await quotedTotal();
     let claims = 0;
     h.broken = (table, patch) => table === "mp_config_responses" && patch.status === "awaiting_payment" && ++claims === 2;
-    expect((await record()).status).toBe(500);
+    expect((await record({ total })).status).toBe(500);
     expect(claims).toBe(2);
     expect(h.db.orders).toEqual([]);
     expect(result(PILLOW)).toMatchObject({
@@ -429,6 +487,51 @@ describe("what it refuses, making nothing", () => {
     expect(h.db.orders).toEqual([]);
     expect(h.emails).not.toHaveBeenCalled();
     expect(h.audit).not.toHaveBeenCalled();
+  });
+
+  it("a price that changed since the popup opened", async () => {
+    seed([droppedPillow()]);
+    const res = await record({ total: 400 });
+    expect(res.status).toBe(409);
+    expect((await res.json()).error).toContain("The price is now S$436.00, not the S$400.00 shown");
+    expect(h.db.orders).toEqual([]);
+    expect(result(PILLOW)).toMatchObject({ status: "held", order_id: null });
+    expect(h.audit).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["for another amount", () => stripeIntent("pi_x", 400), "That Stripe payment is for SGD 400.00"],
+    ["refunded", () => stripeIntent("pi_x", PILLOW_TOTAL, { latest_charge: { refunded: true, amount_refunded: 43600 } }), "refunded"],
+    ["that Stripe can't find", () => undefined, "Stripe could not find that payment"],
+  ])("a Stripe payment %s, checked before any Order is made", async (_why, given, says) => {
+    seed([droppedPillow()]);
+    given();
+    const res = await record({ paid: { kind: "stripe", payment_intent_id: "pi_x" } });
+    expect([409, 502]).toContain(res.status);
+    expect((await res.json()).error).toContain(says);
+    expect(h.db.orders).toEqual([]);
+    expect(result(PILLOW)).toMatchObject({ status: "held", order_id: null });
+  });
+
+  it("a Stripe payment another order already holds", async () => {
+    seed([droppedPillow()]);
+    stripeIntent("pi_taken", PILLOW_TOTAL);
+    h.db.orders.push({ id: "order-other", payment_reference: "pi_taken" });
+    const res = await record({ paid: { kind: "stripe", payment_intent_id: "pi_taken" } });
+    expect(res.status).toBe(409);
+    expect((await res.json()).error).toContain("already belongs to another order");
+    expect(h.db.orders.map((o) => o.id)).toEqual(["order-other"]);
+  });
+
+  it("a Paired build whose other build is still a Draft", async () => {
+    seed([
+      droppedPillow({ paired_build_id: PILLOW }),
+      droppedBolster(COMPANION, { paired_build_id: PILLOW, status: null, assigned_at: null }),
+    ]);
+    const res = await record();
+    expect(res.status).toBe(409);
+    expect((await res.json()).error).toContain("Both builds of a Paired build must qualify, and its Mbolster doesn't.");
+    expect(h.db.orders).toEqual([]);
   });
 
   it("says which reason it reads", async () => {

@@ -17,6 +17,7 @@ const BodySchema = z.object({
   studioId: z.string().trim().min(1, "Pick the studio it was collected at").max(64),
   paid: PaidHowSchema,
   sendReceipt: z.boolean(),
+  total: z.number().finite().nonnegative(),
 });
 
 async function staff() {

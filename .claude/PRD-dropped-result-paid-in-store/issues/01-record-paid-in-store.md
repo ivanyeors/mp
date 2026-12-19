@@ -18,9 +18,12 @@ Self-collect Order on the Result's account, dated when the Result was made.
   Order goes to, the date it will be dated, our studios with an address and which one to start on
   (the Result's Location when it is one of them).
 - `POST /api/results/[id]/paid-in-store` (`results` and `orders`), body
-  `{ studioId, paid: PaidHow, sendReceipt }`:
-  - Refuses unless every build of the Result (both of a **Paired build**) is Dropped as *Did not
-    pay* or *Saved, not bought*, has an email or a Customer, and can be priced.
+  `{ studioId, paid: PaidHow, sendReceipt, total }`:
+  - Refuses unless every build of the Result (both of a **Paired build**, leaving out one that has
+    ended, as the Results list does) is Dropped as *Did not pay* or *Saved, not bought*, has an
+    email or a Customer, and can be priced.
+  - Refuses, making nothing, when the total priced now is not the `total` the popup showed, and
+    checks a Stripe payment against that total before the Order is made.
   - `createOrderFromResult` with a Self-collect override: the Order and the Result's claim carry the
     studio's collection address, no shipping method, no shipping charge. If the claim is undone,
     each Result gets back what it had (its delivery, its `assigned_at`), so a *Did not pay* Result
@@ -29,14 +32,16 @@ Self-collect Order on the Result's account, dated when the Result was made.
     `created_at` (never later than now); a Stripe payment keeps Stripe's own time. The timeline and
     the ledger's metadata say it was dated by the customisation. `sendReceipt: false` sends neither
     the order confirmation nor the payment receipt.
-  - Once paid, the Results are unarchived, so an archived one shows under *Done*.
+  - An archived Result comes out of the archive once its Order claims it: the database's
+    `unarchive_moved_result` trigger does that for any Result whose status or Order changes.
   - Pay in-store's refusals still hold: an Assisted Result (its customer pays from the finish
     page) and a Partner-assisted one are refused with that reason.
   - The Order made and not marked paid is returned with its id, so Staff can finish it on the Order
     page. Audit Log: `order.staff_create_from_result` (with `pay: "dropped_in_store"`) and
     `order.mark_paid`, as the two existing routes write.
-- Nothing changes for the configurator's Pay and Pay in-store, or for the Order page's *Mark as
-  paid*.
+- Nothing changes for the configurator's Pay, or for the Order page's *Mark as paid*. Pay in-store
+  no longer carries a pair's build that has ended (declined, expired, cancelled) into the Order: it
+  used to refuse such a pair as holding a card hold.
 
 ## Acceptance criteria
 
@@ -54,4 +59,9 @@ Self-collect Order on the Result's account, dated when the Result was made.
       comes back.
 - [x] A Stripe payment is dated by Stripe, not by the Result.
 - [x] The configurator's existing undo keeps working (the from-result tests pass unchanged).
-- [x] An archived Result is unarchived once paid.
+- [x] A total that changed since the popup opened, and a Stripe payment for another amount,
+      refused or already taken, are refused with nothing made.
+- [x] A Paired build whose other build is a Draft is refused; one whose other build has ended is
+      recorded on its own.
+- [x] An archived Result comes out of the archive (checked on Postgres: the trigger clears
+      `archived_at` when the claim changes the status).

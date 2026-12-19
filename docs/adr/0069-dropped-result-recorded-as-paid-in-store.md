@@ -48,8 +48,14 @@ a real Sale.**
 - **The receipt is optional.** *Don't email a receipt*, unticked by default: ticked, neither the
   order confirmation nor the payment receipt is sent, and the Order's timeline says so.
 - **Priced now** from **Costings**, with the discount the Result saved. Nobody types an amount (ADR
-  0001).
-- **Out of the archive.** An archived Result is unarchived, so it shows under *Done*.
+  0001). The popup sends back the total it showed; if Costings changed since, nothing is made and
+  Staff open it again to see the new price. A Stripe payment is checked against that total before
+  the Order is made.
+- **Both builds or neither.** Every build of a **Paired build** that has not ended must read *Did
+  not pay* or *Saved, not bought*, the same pair the Results list shows. A build that has ended
+  (declined, expired, cancelled) is left out, and the other is recorded on its own.
+- **Out of the archive.** An archived Result comes out of the archive and shows under *Done*: the
+  database does that for any Result whose status or Order changes (`unarchive_moved_result`).
 - **No new state.** If marking it paid fails after the Order is made, it is an ordinary unpaid Pay
   in-store Order: the Result is in *To do* and Staff finish it on the Order page, which the error
   names. Two presses at once make one Order, by the claim Pay already relies on.
