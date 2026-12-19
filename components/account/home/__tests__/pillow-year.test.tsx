@@ -17,9 +17,9 @@ const text = (html: string) =>
 const render = (node: React.ReactNode) => (node ? renderToStaticMarkup(<>{node}</>) : null);
 
 const section = (html: string, attr: string, end = "</section>") => {
-  const start = html.indexOf(attr);
-  if (start < 0) return null;
-  return html.slice(start, html.indexOf(end, start));
+  const at = html.indexOf(attr);
+  if (at < 0) return null;
+  return html.slice(html.lastIndexOf("<", at), html.indexOf(end, at));
 };
 
 describe("Your pillow year section", () => {
@@ -66,6 +66,42 @@ describe("Your pillow year section", () => {
     const done = text(render(pillowYearSlot(read, sampleData(), "en-US"))!);
     expect(done).toContain("Month complete+5");
     expect(done).not.toContain("Tick all 4");
+  });
+});
+
+describe("when a read failed", () => {
+  const quietDay = (over: Parameters<typeof sampleRead>[0] = {}) => {
+    const read = sampleRead({
+      today: "2026-12-19",
+      ticks: [
+        ...sampleRead().ticks,
+        { task: "sheets", dueOn: "2026-12-18", pillows: 2, points: 2 },
+        { task: "case", dueOn: "2026-12-18", pillows: 2, points: 4 },
+      ],
+      nights: [...sampleRead().nights!, "2026-12-17", "2026-12-18"],
+      reviews: {
+        ...sampleRead().reviews!,
+        products: sampleRead().reviews!.products.map((p) => ({ ...p, state: "pending" as const, reviewId: `r-${p.productId}`, reviewedAt: "2026-12-16T13:10:00Z" })),
+      },
+      ...over,
+    });
+    return render(pillowYearSlot(read, sampleData(), "en-US"))!;
+  };
+  const todayLine = (html: string) => text(section(html, 'data-section="today-card"', "</li>")!);
+
+  it("says Nothing to do today only when the sleep log and reviews were read", () => {
+    expect(todayLine(quietDay())).toBe("TodayNothing to do today.");
+    expect(todayLine(quietDay({ nights: null }))).toBe("Today");
+    expect(todayLine(quietDay({ reviews: null }))).toBe("Today");
+  });
+
+  it("leaves a stamp out when the read behind it failed", () => {
+    const html = render(pillowYearSlot(sampleRead({ attended: null }), sampleData({ pillows: null }), "en-US"))!;
+    const tile = text(section(html, 'data-tile="stamps"')!);
+    expect(tile).toContain("1 of 3 · just for fun");
+    expect(tile).not.toContain("Named every pillow");
+    expect(tile).not.toContain("Check-up done");
+    expect(tile).toContain("First sleep week");
   });
 });
 

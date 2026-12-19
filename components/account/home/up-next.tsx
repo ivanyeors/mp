@@ -36,7 +36,14 @@ export function UpNext({ row, today }: { row: YearRow; today: string }) {
           {row.points ? <PointsBadge points={row.points.points} suffix={row.points.note === "when you attend" ? "when you attend" : undefined} /> : null}
         </div>
         {action?.kind === "wash" ? (
-          <MarkDone task={action.task} dueOn={action.dueOn} what={row.title.toLowerCase()} primary className="max-lg:w-full" />
+          <MarkDone
+            key={`${action.task}:${action.dueOn}`}
+            task={action.task}
+            dueOn={action.dueOn}
+            what={row.title.toLowerCase()}
+            primary
+            className="max-lg:w-full"
+          />
         ) : action ? (
           <Button asChild size="sm" variant="outline" className="shrink-0 max-lg:w-full">
             <Link href={action.href}>{action.label}</Link>

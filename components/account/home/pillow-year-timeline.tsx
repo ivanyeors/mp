@@ -211,16 +211,18 @@ function Earlier({ rows, summary, thisMonth }: { rows: readonly YearRow[]; summa
   );
 }
 
-function TodayCard({ rows, today }: { rows: readonly YearRow[]; today: string }) {
+function TodayCard({ rows, today, known }: { rows: readonly YearRow[]; today: string; known: boolean }) {
   const firstWash = rows.findIndex((r) => r.action?.kind === "wash");
   return (
     <Event on={today} today thisMonth={today.slice(0, 7)}>
       <div data-section="today-card" className="rounded-2xl border border-blue-300 bg-blue-50/60 p-2.5 sm:p-3 dark:border-blue-400/40 dark:bg-blue-500/[0.06]">
         <p className="flex items-center gap-2 px-1 pb-2 text-sm text-muted-foreground">
           <span className="rounded-full bg-blue-600 px-2 py-0.5 text-xs font-semibold text-white">Today</span>
-          {rows.length === 0
-            ? "Nothing to do today."
-            : `${rows.length} ${rows.length === 1 ? "thing" : "things"} you can do now`}
+          {rows.length > 0
+            ? `${rows.length} ${rows.length === 1 ? "thing" : "things"} you can do now`
+            : known
+              ? "Nothing to do today."
+              : null}
         </p>
         {rows.length ? (
           <div className="space-y-2">
@@ -296,7 +298,7 @@ export function PillowYearTimeline({
               <RowCard row={row} />
             </Event>
           ))}
-          {filter === "all" || todayRows.length ? <TodayCard rows={todayRows} today={today} /> : null}
+          {filter === "all" || todayRows.length ? <TodayCard rows={todayRows} today={today} known={year.todayKnown} /> : null}
           {rowsWithDates(upcoming).map(({ row, showDate }) => (
             <Event key={row.key} on={showDate ? row.on : null} thisMonth={thisMonth}>
               <RowCard row={row} />

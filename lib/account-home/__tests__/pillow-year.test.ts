@@ -227,3 +227,44 @@ describe("stamps", () => {
 });
 
 const NIGHTS_SIX = ["2026-12-01", "2026-12-02", "2026-12-03", "2026-12-04", "2026-12-05", "2026-12-06"];
+
+describe("the month a point belongs to", () => {
+  const lateTick = sampleRead({
+    ticks: [...sampleRead().ticks, { task: "sheets", dueOn: "2026-12-25", pillows: 2, points: 2 }],
+    history: [
+      ...HISTORY,
+      { id: "care-late", kind: "care_done", points: 2, activityKey: "sheets:2026-12-25", note: null, createdAt: "2027-01-05T02:00:00Z" },
+      { id: "month-dec", kind: "care_month", points: 5, activityKey: "2026-12", note: null, createdAt: "2027-01-05T02:00:01Z" },
+    ],
+  });
+
+  it("puts December's month bonus in December, with the wash that earned it, even when ticked on 5 Jan", () => {
+    const january = thisMonth({ ...lateTick, today: "2027-01-05" }, AMOUNTS);
+    expect(january.points).toBe(0);
+    expect(january.lines).toEqual([]);
+    const december = thisMonth({ ...lateTick, today: "2026-12-31" }, AMOUNTS);
+    expect(december.lines[0]).toEqual({ label: "Care, every pillow", points: 2 + 2 + 5 });
+    expect(december.bonus).toEqual({ state: "complete", points: 5 });
+  });
+});
+
+describe("a read that failed", () => {
+  const keys = (s: ReturnType<typeof stamps>) => s.map((x) => x.key);
+
+  it("leaves out the stamps it would decide, rather than showing them as not collected", () => {
+    expect(keys(stamps(sampleRead(), null))).toEqual(["sleep-week", "fresh-weeks", "whole-wash", "checkup"]);
+    expect(keys(stamps(sampleRead({ nights: null, history: [] }), sampleData().pillows))).toEqual(["named", "fresh-weeks", "whole-wash", "checkup"]);
+    expect(keys(stamps(sampleRead({ attended: null }), sampleData().pillows))).toEqual(["named", "sleep-week", "fresh-weeks", "whole-wash"]);
+  });
+
+  it("keeps a stamp the ledger already shows as collected", () => {
+    const fromLedger = stamps(sampleRead({ nights: null }), sampleData().pillows).find((s) => s.key === "sleep-week");
+    expect(fromLedger).toEqual({ key: "sleep-week", label: "First sleep week", collected: true });
+  });
+
+  it("doesn't let Today claim to be complete when the sleep log or the reviews couldn't be read", () => {
+    expect(buildPillowYear(sampleInput()).todayKnown).toBe(true);
+    expect(buildPillowYear(sampleInput(sampleRead({ nights: null }))).todayKnown).toBe(false);
+    expect(buildPillowYear(sampleInput(sampleRead({ reviews: null }))).todayKnown).toBe(false);
+  });
+});

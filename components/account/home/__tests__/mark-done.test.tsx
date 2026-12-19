@@ -90,6 +90,41 @@ describe("Mark done", () => {
   });
 });
 
+describe("after a tick, the page comes back with the next wash", () => {
+  const sheetsTicked = () =>
+    sampleRead({ ticks: [...sampleRead().ticks, { task: "sheets", dueOn: "2026-12-18", pillows: 2, points: 2 }] });
+
+  it("gives Up next's new wash its own Mark done, not the one just pressed", async () => {
+    actions.markWashDone.mockResolvedValue({ ok: true, points: 2, monthPoints: 0 });
+    show(upNextSlot(sampleRead(), sampleData(), "en-US"));
+    await click(markDone(host)[0]!);
+    expect(markDone(host)[0]?.textContent).toBe("Done · +2");
+
+    show(upNextSlot(sheetsTicked(), sampleData(), "en-US"));
+
+    expect(host.querySelector("h2")?.textContent).toBe("Wash the pillow cases");
+    const [button] = markDone(host);
+    expect(button?.textContent).toBe("Mark done");
+    expect(button?.disabled).toBe(false);
+    actions.markWashDone.mockClear();
+    await click(button!);
+    expect(actions.markWashDone).toHaveBeenCalledExactlyOnceWith("case", "2026-12-18");
+  });
+
+  it("keeps the Today card's cases button pressable once the sheets row has gone", async () => {
+    actions.markWashDone.mockResolvedValue({ ok: true, points: 2, monthPoints: 0 });
+    show(timeline());
+    await click(host.querySelector('[data-row="wash:sheets:2026-12-18"] [data-action="mark-done"]')!);
+
+    show(<PillowYearTimeline year={buildPillowYear(sampleInput(sheetsTicked()))} today={TODAY} earns footer={null} />);
+
+    const [button] = markDone(host.querySelector('[data-section="today-card"]')!);
+    expect(button?.closest("[data-row]")?.getAttribute("data-row")).toBe("wash:case:2026-12-18");
+    expect(button?.disabled).toBe(false);
+    expect(button?.getAttribute("aria-label")).toBe("Mark done, wash the pillow cases");
+  });
+});
+
 describe("filter chips", () => {
   it("show only that filter's rows, as many as the chip says", async () => {
     show(timeline());

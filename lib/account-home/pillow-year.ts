@@ -25,7 +25,6 @@ import { readPointsSettings } from "@/lib/points/server";
 import { formatDollarsShort } from "@/lib/points/value";
 import { loadAccountReviews, type AccountReviews } from "@/lib/reviews/account-reviews";
 import { REVIEWED_PRODUCTS, type ReviewedProductSlug } from "@/lib/reviews/product-page-reviews";
-import { loadSleepNights } from "@/lib/sleep/server";
 import { dayLabel, daysFrom, shortDate, sgtDay, timeLabel } from "./dates";
 import { tileRead } from "./load";
 import type { AccountHomeData, HomePerson } from "./tiles";
@@ -34,7 +33,7 @@ export const RECENT_DAYS = 7;
 export const WASHES_AHEAD_DAYS = 14;
 export const NEAR_DAYS = 60;
 export const REVIEW_AFTER_DAYS = 14;
-const NIGHTS_READ = 366;
+export const PILLOW_YEAR_NIGHTS = 366;
 
 export type EarnAmounts = ActivityAmounts & { namePillow: number };
 
@@ -92,7 +91,12 @@ async function readCheckupOffer(admin: SupabaseClient): Promise<CheckupOffer | n
   return settings.enabled ? { months: settings.months, fee: fee.fee } : null;
 }
 
-export async function loadPillowYear(admin: SupabaseClient, customerId: string, now: Date): Promise<PillowYearRead> {
+export async function loadPillowYear(
+  admin: SupabaseClient,
+  customerId: string,
+  now: Date,
+  sleepNights: Promise<SgDay[] | null>,
+): Promise<PillowYearRead> {
   const today = sgtDay(now);
   const [care, settings, history, nights, reviews, attended, delivered, checkup] = await Promise.all([
     loadCareState(admin, customerId, today),
@@ -100,7 +104,7 @@ export async function loadPillowYear(admin: SupabaseClient, customerId: string, 
     // ponytail: the whole activity history, one ledger row per wash, night or visit (a few hundred a year).
     // Read since a date and keep a running total once an account holds thousands.
     readActivityHistory(admin, customerId, new Date(0)),
-    tileRead("sleep nights", () => loadSleepNights(admin, customerId, NIGHTS_READ)),
+    sleepNights,
     tileRead("reviews", () => loadAccountReviews(admin, customerId)),
     tileRead("visits attended", () => readAttendedVisits(admin, customerId)),
     tileRead("orders delivered", () => readDeliveredOrders(admin, customerId, recentFrom(today))),
@@ -111,7 +115,7 @@ export async function loadPillowYear(admin: SupabaseClient, customerId: string, 
     ...care,
     amounts: { ...activityAmounts(settings, { partner: false }), namePillow: settings.enabled ? Math.max(0, settings.namePillow) : 0 },
     history,
-    nights: nights ? nights.map((n) => n.night) : null,
+    nights,
     reviews,
     attended,
     delivered,
@@ -181,6 +185,7 @@ export type PillowYear = {
   earlierBy: Record<"all" | YearFilter, EarlierSummary | null>;
   past: YearRow[];
   today: YearRow[];
+  todayKnown: boolean;
   upcoming: YearRow[];
   later: YearRow[];
   laterHeading: string;
@@ -267,6 +272,10 @@ function activityDay(e: ActivityEntry): SgDay {
   if (e.kind === "care_done") return key.slice(key.indexOf(":") + 1, key.indexOf(":") + 11);
   if (e.kind === "sleep_logged") return key.slice(0, 10);
   return sgtDay(e.createdAt);
+}
+
+function activityMonth(e: ActivityEntry): SgMonth {
+  return e.kind === "care_month" && e.activityKey && /^\d{4}-\d{2}$/.test(e.activityKey) ? e.activityKey : monthOf(activityDay(e));
 }
 
 const entriesOf = (history: readonly ActivityEntry[], kind: ActivityKind) => history.filter((e) => e.kind === kind);
@@ -634,6 +643,7 @@ export function buildPillowYear(input: PillowYearInput): PillowYear {
     },
     past,
     today: todayRows,
+    todayKnown: read.nights !== null && read.reviews !== null,
     upcoming,
     later,
     laterHeading: laterHeading(later),
@@ -671,7 +681,7 @@ export type ThisMonth = {
 
 export function thisMonth(read: PillowYearRead, amounts: EarnAmounts): ThisMonth {
   const month = monthOf(read.today);
-  const entries = read.history.filter((e) => monthOf(activityDay(e)) === month);
+  const entries = read.history.filter((e) => activityMonth(e) === month);
   const sum = (kinds: readonly ActivityKind[]) => entries.filter((e) => kinds.includes(e.kind)).reduce((n, e) => n + e.points, 0);
   const nights = entries.filter((e) => e.kind === "sleep_logged").length;
   const lines: MonthLine[] = [
@@ -741,11 +751,12 @@ export function stamps(read: PillowYearRead, pillows: Pick<NonNullable<AccountHo
   const ticks = (task: WashTask) => read.ticks.filter((t) => t.task === task).length;
   const visits = new Set([...(read.attended ?? []).map((v) => v.id), ...entriesOf(read.history, "visit_attended").map((e) => e.activityKey ?? e.id)]);
   const units = (pillows?.people ?? []).filter((p) => p.pillow || p.bolsters.length).length;
+  const unlessUnread = (stamp: Stamp, readFailed: boolean) => (readFailed && !stamp.collected ? [] : [stamp]);
   return [
-    { key: "named", label: "Named every pillow", collected: Boolean(pillows && units > 0 && !pillows.unnamed) },
-    { key: "sleep-week", label: "First sleep week", collected: nights.size >= SLEEP_WEEK_NIGHTS },
+    ...(pillows ? [{ key: "named", label: "Named every pillow", collected: units > 0 && !pillows.unnamed }] : []),
+    ...unlessUnread({ key: "sleep-week", label: "First sleep week", collected: nights.size >= SLEEP_WEEK_NIGHTS }, read.nights === null),
     { key: "fresh-weeks", label: "Four fresh weeks", collected: ticks("sheets") >= FRESH_WEEKS },
     { key: "whole-wash", label: "First whole wash", collected: ticks("whole") > 0 },
-    { key: "checkup", label: "Check-up done", collected: visits.size > 0 },
+    ...unlessUnread({ key: "checkup", label: "Check-up done", collected: visits.size > 0 }, read.attended === null),
   ];
 }
