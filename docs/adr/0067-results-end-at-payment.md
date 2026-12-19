@@ -131,6 +131,10 @@ the hold and then failed before the Order, or made the Order and failed before l
   *Dropped* by itself. Amended 2026-12-19 (owner): *Save assignment* is not such a move. It saves
   the build and its price, and the Result stays on *Dropped* with its reason and is not emailed.
   *Request payment* moves it to *Waiting on customer* and emails the build; a **Paired build**
-  goes once both builds are saved, both at once.
+  goes once both builds are saved, both at once. Request payment on either build of a pair, one
+  already on *Waiting on customer* included, is refused while the other is still held, so the
+  customer is never emailed one build of two. A Result left at the card step with a saved build
+  is not expired by the 7-day card-step sweep: it stays on *Dropped* until Staff press *Request
+  payment*, **Pay** or *Cancel result*.
 - The glossary gains **Dropped Result**; **Result**, **Draft Result** and **Archived Result** no
   longer name the old tabs.
