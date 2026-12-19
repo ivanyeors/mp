@@ -5,6 +5,7 @@ import { sendChatTranscript, type TranscriptHandoff, type TranscriptReason } fro
 import { replyInGroup, sendGroupMessage } from "@/lib/telegram/bot-api";
 import { claudeConfigured } from "@/lib/ai/claude";
 import { readChatAiSettings } from "@/lib/ai/settings";
+import { RECENT_TEAM_CHAT_DAYS } from "@/lib/ai/chat-settings";
 import {
   chatRef,
   renderChatEndedNote,
@@ -17,7 +18,7 @@ import {
 } from "./chat-notices";
 import type { TeamNow } from "./team-hours";
 import { teamNow } from "./team-now";
-import { RECENT_TEAM_CHAT_DAYS, chatHandlerAtStart } from "./chat-ai-rollout";
+import { chatHandlerAtStart } from "./chat-ai-rollout";
 import { harnessState, readChatHarness } from "./chat-experts";
 import { maskSensitive } from "./mask";
 import { linkedCustomerId } from "./chat-lookups";
@@ -326,6 +327,7 @@ async function hadRecentTeamChat(email: string, now: string): Promise<boolean> {
     .select("id")
     .ilike("email", escapeLikePattern(email))
     .eq("handler", "team")
+    .not("team_replied_at", "is", null)
     .gte("last_message_at", since)
     .limit(1);
   if (error) throw new Error(error.message);

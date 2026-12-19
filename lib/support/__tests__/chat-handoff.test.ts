@@ -120,7 +120,7 @@ const chat = await import("@/lib/support/chat");
 const { replyToCustomer } = await import("@/lib/support/chat-ai");
 const { handleChatReplyUpdate } = await import("@/lib/support/chat-telegram");
 const { MP_CONFIG_TELEGRAM_CHAT_ID } = await import("@/lib/telegram/notify");
-const { summariseChatAiUsage, chatAiUsageLines } = await import("@/lib/support/chat-ai-usage");
+const { summariseChatAiUsage, chatAiUsageView } = await import("@/lib/support/chat-ai-usage");
 const { HANDOFF_REASON_LABEL } = await import("@/lib/support/chat-notices");
 const { POST: handoffRoute } = await import("@/app/api/support/chat/[id]/handoff/route");
 
@@ -684,7 +684,7 @@ describe("the Handoffs-by-reason figures", () => {
     expect(u.handoffs.map((x) => x.reason)).toEqual(reasons);
     expect(u.handoffs.every((x) => x.count === 1)).toBe(true);
     for (const r of reasons) expect(HANDOFF_REASON_LABEL[r]).toBeTruthy();
-    expect(chatAiUsageLines(u)[1]).toContain(`${reasons.length} handed to the team`);
+    expect(chatAiUsageView(u).handoffs.reduce((n, h) => n + h.count, 0)).toBe(reasons.length);
   });
 });
 

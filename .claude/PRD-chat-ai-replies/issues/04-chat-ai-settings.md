@@ -70,9 +70,9 @@ or `bucket(chatId) < sharePercent`, where `bucket` is the first 8 hex digits of
 `sha256(chatId)` as an integer mod 100. `startChat` (`lib/support/chat.ts:211`) reads the settings
 and `claudeConfigured()` (`lib/ai/claude.ts:39`) and writes `handler` on insert; a settings read
 failure gives `team`. `recentTeamChat` is true when another chat with the same lowercased email has
-`handler = 'team'` and `last_message_at` within the last 7 days: the AI would start without what
-the team said and could contradict it, so the new chat goes to the team (no Handoff reason; it
-never was the AI's).
+`handler = 'team'`, a Team reply (`team_replied_at` set) and `last_message_at` within the last 7
+days: the AI would start without what the team said and could contradict it, so the new chat goes
+to the team (no Handoff reason; it never was the AI's).
 
 ## Acceptance criteria
 

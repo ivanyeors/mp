@@ -1,6 +1,5 @@
-import type { ChatAiSettings } from "@/lib/ai/chat-settings";
+import { RECENT_TEAM_CHAT_DAYS, type ChatAiSettings } from "@/lib/ai/chat-settings";
 import { CHAT_MAX_MESSAGES } from "./chat";
-import { RECENT_TEAM_CHAT_DAYS } from "./chat-ai-rollout";
 import { LOOKUP_PROOF_MAX_AGE_MS } from "./chat-lookups";
 import { CARD_REMOVED, NRIC_REMOVED } from "./mask";
 
@@ -28,14 +27,15 @@ export const GATE_RULES = [
   },
   {
     id: "recent_team_chat",
-    title: "A recent chat with the team",
-    description: () => `Someone who chatted with the team in the last ${RECENT_TEAM_CHAT_DAYS} days goes straight to the team again.`,
+    title: "A recent Team reply",
+    description: () =>
+      `If the team replied to a chat from the same email in the last ${RECENT_TEAM_CHAT_DAYS} days, the new chat goes straight to the team. A chat nobody on the team answered does not count.`,
   },
   {
     id: "test_emails",
     title: "Test emails",
     description: (s: GateSettings) =>
-      `${s.testEmails.length === 1 ? "1 address is" : `${n(s.testEmails.length)} addresses are`} on the Test emails list. Their chats get AI replies whatever the share or an unapproved Fixed reply, unless the switch, Claude's setup, a recent chat with the team or a broken file sends them to the team.`,
+      `${s.testEmails.length === 1 ? "1 address is" : `${n(s.testEmails.length)} addresses are`} on the Test emails list. Their chats get AI replies whatever the share or an unapproved Fixed reply, unless the switch, Claude's setup, a recent Team reply or a broken file sends them to the team.`,
   },
   {
     id: "unapproved",

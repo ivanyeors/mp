@@ -62,9 +62,9 @@ const tracedFor = (route: string) =>
     .flatMap(([, includes]) => includes);
 
 describe("company/chat reaches every page and route that can read the chat harness", () => {
-  it("follows imports to readChatHarness: the chat routes and the Settings page that costs the Router", () => {
+  it("follows imports to readChatHarness: the chat routes and the Analytics page that costs the Router", () => {
     expect(readers()).toEqual(
-      expect.arrayContaining(["/api/support/chat", "/api/support/chat/[id]/messages", "/[lang]/settings/general", "/[lang]/settings/company/agents", "/[lang]/settings/company/agents/chat/[id]"]),
+      expect.arrayContaining(["/api/support/chat", "/api/support/chat/[id]/messages", "/[lang]/settings/analytics", "/[lang]/settings/company/agents", "/[lang]/settings/company/agents/chat/[id]"]),
     );
   });
 

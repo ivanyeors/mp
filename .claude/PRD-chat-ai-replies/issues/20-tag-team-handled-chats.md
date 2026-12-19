@@ -16,7 +16,7 @@ chat after its Handoff, has no Router call.
 ## What the figures miss today
 
 - Chats that start with the team: the rollout share below 100%, a chat from an email the team
-  handled in the last 7 days, the switch off, or a broken `company/chat/` file (PRD,
+  replied to in the last 7 days, the switch off, or a broken `company/chat/` file (PRD,
   "Implementation decisions", Handler).
 - Every customer message after a Handoff, which is often where the hard questions are.
 
