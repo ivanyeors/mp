@@ -4,8 +4,10 @@ import { withLocale } from "@/lib/i18n/routing";
 import { getAuthUser } from "@/lib/auth/user";
 import { linkCustomerToAuthUser } from "@/lib/auth/customer-identity";
 import { supabaseAdmin } from "@/lib/supabase/server";
-import { homeReaders, loadAccountHome } from "@/lib/account-home/load";
+import { homeReaders, loadAccountHome, tileRead } from "@/lib/account-home/load";
+import { loadCareHome } from "@/lib/account-home/care-load";
 import { AccountHome } from "@/components/account/home/account-home";
+import { careCalendarSlot, washDaySlot } from "@/components/account/home/care-calendar";
 
 function initialsFrom(name: string, email: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
@@ -35,8 +37,10 @@ export default async function AccountHomePage({
   const phone = customer.phone?.trim() || null;
   const googleLinked = (user.identities ?? []).some((i) => i.provider === "google");
   const now = new Date();
+  const admin = supabaseAdmin();
+  const careRead = tileRead("care", () => loadCareHome(admin, customer.id, now));
   const data = await loadAccountHome(
-    homeReaders({ admin: supabaseAdmin(), customer: { id: customer.id, email }, googleLinked, now }),
+    homeReaders({ admin, customer: { id: customer.id, email }, googleLinked, now }),
   );
 
   return (
@@ -59,11 +63,11 @@ export default async function AccountHomePage({
 
       pillowYear={null}
 
-      careCalendar={null}
+      careCalendar={careCalendarSlot(await careRead, data.pillows, locale)}
 
       yourReviews={null}
 
-      washDay={null}
+      washDay={washDaySlot(await careRead, data.pillows)}
     />
   );
 }
