@@ -126,6 +126,13 @@ describe("Record in-store payment… on the Customer page", () => {
     expect(resultActions(entryOf([savedNotBought("s")], "s"), [], ORDERS, NOW).recordPayment).toBe(true);
   });
 
+  it("is offered on Left at the card step: Staff judge whether its customer paid at the counter", () => {
+    const cardStep = row("c", { status: "held", source: "online_purchase", authorized_amount: 510 });
+    expect(resultActions(entryOf([cardStep], "c"), [], ORDERS, NOW).recordPayment).toBe(true);
+    const carded = row("k", { status: "held", source: "online_purchase", authorized_amount: 510, payment_intent_id: "pi_k" });
+    expect(resultActions(entryOf([carded], "k"), [], ORDERS, NOW).recordPayment).toBe(false);
+  });
+
   it("is not offered on an Assisted one, which its customer pays from the finish page", () => {
     expect(resultActions(entryOf([didNotPay("a", { source: "staff_assisted" })], "a"), [], ORDERS, NOW).recordPayment).toBe(false);
   });

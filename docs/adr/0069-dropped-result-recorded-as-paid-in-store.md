@@ -1,4 +1,4 @@
-# A Dropped Result that reads Did not pay or Saved, not bought can be recorded as paid in store
+# A Dropped Result that reads Did not pay, Saved, not bought or Left at the card step can be recorded as paid in store
 
 Status: Proposed (owner decisions 2026-12-19; PRD `dropped-result-paid-in-store`). The decisions
 are the owner's; the record waits for the owner to read it.
@@ -12,7 +12,9 @@ marked paid outside Stripe is dated when Staff mark it) and ADR 0067 (a **Droppe
 A customer sometimes pays at the counter for a customisation the platform still holds as unpaid.
 Staff press **Pay**, the customer pays the shop's printed PayNow QR or in cash, nobody presses *Mark
 as paid*, and the link expires: the Order is cancelled and the Result reads *Did not pay*. Or Staff
-press *Save without purchasing* and take the money anyway: *Saved, not bought*.
+press *Save without purchasing* and take the money anyway: *Saved, not bought*. Or a customer Staff
+measured reaches the card step on the Staff device and pays at the counter instead of entering a
+card: *Left at the card step*.
 
 Nothing on Results turned such a Result into a paid Order: only the review step makes an Order from
 a Result. Results could link it to a **Customer**, but it stayed unpaid. The Customer page shows
@@ -23,13 +25,20 @@ an order and link to the customer as well. so yes it will be recorded as sale, p
 
 ## Decision
 
-**Staff record the in-store payment of a Dropped Result whose every build reads *Did not pay* or
-*Saved, not bought*. One press makes the Pay in-store Order (ADR 0066) and marks it paid (ADR 0056):
+**Staff record the in-store payment of a Dropped Result whose every build reads *Did not pay*, *Saved, not bought* or *Left at the card step*. One press makes the Pay in-store Order (ADR 0066) and marks it paid (ADR 0056):
 a real Sale.**
 
-- **Which.** Only those two reasons. *Stopped at …*, *Left at the card step*, *Declined*, *Hold
-  expired* and *Cancelled* are not offered. Pay in-store's refusals still hold: an Assisted Result
+- **Which.** Only those three reasons. *Stopped at …*, *Declined*, *Hold expired* and *Cancelled*
+  are not offered. Staff judge whether the customer paid: the owner (2026-12-19) added *Left at the
+  card step* for "the assisted in-store real person that paid", and that day every unarchived
+  Dropped Result Staff had measured read it. Pay in-store's refusals still hold: an Assisted Result
   is paid by its customer from the finish page, and a Partner-assisted one keeps its card hold.
+- **A card step that never finished.** Recording passes a build whose card step started
+  (`authorized_amount`) only while it has no card; the configurator's Pay in-store still waits for
+  the card. The claim needs no card and the amount it read, so a card that lands first wins. One
+  that lands after finds the Result captured: the card link no longer opens Checkout, and an open
+  Checkout page that completes is refused and its hold released, so nothing is charged. After 7
+  days the sweep moves it to *Hold expired*, which is not offered.
 - **Where.** In *Link customer…*'s confirm step, a box *They paid in store: record a paid order*;
   ticked, the button reads *Link and record payment*. It links first, then records; a refused
   record leaves the link and says why. And *Record in-store payment…* in the row menu on Results
@@ -51,8 +60,8 @@ a real Sale.**
   0001). The popup sends back the total it showed; if Costings changed since, nothing is made and
   Staff open it again to see the new price. A Stripe payment is checked against that total before
   the Order is made.
-- **Both builds or neither.** Every build of a **Paired build** that has not ended must read *Did
-  not pay* or *Saved, not bought*, the same pair the Results list shows. A build that has ended
+- **Both builds or neither.** Every build of a **Paired build** that has not ended must read one
+  of the three, the same pair the Results list shows. A build that has ended
   (declined, expired, cancelled) is left out, and the other is recorded on its own.
 - **Out of the archive.** An archived Result comes out of the archive and shows under *Done*: the
   database does that for any Result whose status or Order changes (`unarchive_moved_result`).

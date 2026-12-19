@@ -1,7 +1,11 @@
 import { rowDropReason, type DropRowFacts } from "@/lib/results/drop-reason";
 import type { DropReasonKind } from "@/lib/results/drop-reason-kinds";
 
-export const PAID_IN_STORE_REASONS: ReadonlySet<DropReasonKind> = new Set<DropReasonKind>(["did_not_pay", "saved_not_bought"]);
+export const PAID_IN_STORE_REASONS: ReadonlySet<DropReasonKind> = new Set<DropReasonKind>([
+  "did_not_pay",
+  "saved_not_bought",
+  "card_step",
+]);
 
 export type PaidInStoreFacts = {
   status?: string | null;
@@ -45,6 +49,6 @@ export function offersPaidInStore(rows: readonly PaidInStoreFacts[], now: Date =
 
 export function notPaidInStoreReason(row: PaidInStoreFacts, now: Date = new Date()): string {
   const reads = rowDropReason(dropFacts(row), now)?.label;
-  const only = "Only a Dropped Result that reads Did not pay or Saved, not bought can be recorded as paid in store.";
+  const only = "Only a Dropped Result that reads Did not pay, Saved, not bought or Left at the card step can be recorded as paid in store.";
   return reads ? `${only} This one reads ${reads}.` : `${only} This one isn't Dropped.`;
 }

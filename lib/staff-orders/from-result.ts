@@ -82,12 +82,17 @@ const refuse = (status: number, error: string, orderId?: string): Refusal => ({
   ...(orderId ? { orderId } : {}),
 });
 
-export function whyNotPayableInPerson(row: FromResultRow): Refusal | null {
+export function whyNotPayableInPerson(
+  row: FromResultRow,
+  from: NonNullable<FromResultOptions["from"]> = "review_step",
+): Refusal | null {
   if (row.order_id) return refuse(409, "This customisation already has an order.", row.order_id);
   if (row.payment_intent_id) return refuse(409, "This customisation has a card hold, so it is paid by Accept.");
   if (row.source === "staff_assisted") return refuse(409, "An Assisted customisation is paid by its customer from the finish page.");
   if (row.attribution_source === "assist") return refuse(409, "A Partner-assisted customisation keeps its card hold.");
-  if (row.authorized_amount != null) return refuse(409, "A card hold was started for this customisation. Wait for it, or cancel it first.");
+  if (row.authorized_amount != null && from === "review_step") {
+    return refuse(409, "A card hold was started for this customisation. Wait for it, or cancel it first.");
+  }
   const life = transitionResult(
     { status: row.status as "held", filling_template_id: row.filling_template_id, payment_intent_id: row.payment_intent_id },
     { action: "order" },
@@ -192,7 +197,7 @@ export async function planOrderFromResult(
     ? ((await load(first.paired_build_id as string)).data as unknown as FromResultRow | null)
     : first;
   if (!anchorRow) return refuse(404, "Customisation not found");
-  const notPayable = whyNotPayableInPerson(anchorRow);
+  const notPayable = whyNotPayableInPerson(anchorRow, opts.from);
   if (notPayable) return notPayable;
 
   let mateRow: FromResultRow | null = null;
@@ -209,7 +214,7 @@ export async function planOrderFromResult(
     if (waiting.length > 1) return refuse(409, "This Paired build has changed. Reload and try again.");
     mateRow = waiting[0] ?? null;
     if (mateRow) {
-      const mateRefusal = whyNotPayableInPerson(mateRow);
+      const mateRefusal = whyNotPayableInPerson(mateRow, opts.from);
       if (mateRefusal) return mateRefusal;
     }
   }
@@ -360,8 +365,8 @@ export async function createOrderFromResult(
       .eq("id", m.row.id)
       .eq("status", "held")
       .is("payment_intent_id", null)
-      .is("authorized_amount", null)
       .is("order_id", null);
+    claim = m.row.authorized_amount == null ? claim.is("authorized_amount", null) : claim.eq("authorized_amount", m.row.authorized_amount);
     claim = m.row.customer_id == null ? claim.is("customer_id", null) : claim.eq("customer_id", m.row.customer_id);
     claim = m.row.customer_email == null ? claim.is("customer_email", null) : claim.eq("customer_email", m.row.customer_email);
     const { data: claimed, error: claimErr } = await claim.select("id");

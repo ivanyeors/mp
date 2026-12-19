@@ -148,6 +148,10 @@ vi.mock("@/lib/locations", () => ({
 }));
 
 const { GET, POST } = await import("@/app/api/results/[id]/paid-in-store/route");
+const { attachHoldPaymentIntent } = await import("@/lib/authorization-hold");
+const { isAwaitingCard } = await import("@/lib/results/awaiting-card");
+const { planOrderFromResult } = await import("@/lib/staff-orders/from-result");
+const { supabaseAdmin } = await import("@/lib/supabase/server");
 const { bucketFor, resultStage } = await import("@/lib/results/result-stage");
 
 const PILLOW = "a1a1a1a1-0000-4000-8000-000000000001";
@@ -482,10 +486,63 @@ describe("recording a Saved, not bought Result as paid in store", () => {
   });
 });
 
+describe("recording a Result left at the card step as paid in store", () => {
+  const cardStep = (extra: Row = {}) =>
+    droppedPillow({ source: "online_purchase", authorized_amount: 510, assigned_at: null, assigned_size: null, assigned_tier: null, ...extra });
+  const lateCard = (pi: string) =>
+    ({ id: "cs_late", status: "complete", payment_intent: pi, amount_total: 51000, currency: "sgd", metadata: { result_id: PILLOW } }) as never;
+
+  it("quotes and records it at today's Costings price as Self-collect, and a card that arrives later is not attached", async () => {
+    seed([cardStep()]);
+    const res = await quote();
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ reason: "card_step", total: PILLOW_TOTAL });
+
+    expect((await record()).status).toBe(200);
+    expect(onlyOrder()).toMatchObject({ status: "delivered", paid_at: MADE_AT, total: PILLOW_TOTAL });
+    expect(result(PILLOW)).toMatchObject({ status: "captured", order_id: onlyOrder().id, payment_intent_id: null });
+    expect(isAwaitingCard(result(PILLOW) as never)).toBe(false);
+
+    const attached = await attachHoldPaymentIntent(supabaseAdmin(), lateCard("pi_late"));
+    expect(attached).toMatchObject({ ok: false, alreadyAttached: false });
+    expect(result(PILLOW).payment_intent_id).toBeNull();
+  });
+
+  it("refuses once its card arrived, making nothing", async () => {
+    seed([cardStep()]);
+    expect(await attachHoldPaymentIntent(supabaseAdmin(), lateCard("pi_first"))).toMatchObject({ ok: true });
+    const res = await record();
+    expect(res.status).toBe(409);
+    expect(h.db.orders).toEqual([]);
+    expect(result(PILLOW)).toMatchObject({ status: "held", payment_intent_id: "pi_first" });
+  });
+
+  it("a card that lands while the order is being made wins: the claim misses, and nothing is kept", async () => {
+    seed([cardStep()]);
+    h.broken = (table, patch) => {
+      if (table === "mp_config_responses" && patch.order_id && result(PILLOW).payment_intent_id == null) {
+        result(PILLOW).payment_intent_id = "pi_raced";
+      }
+      return false;
+    };
+    const res = await record();
+    expect(res.status).toBe(409);
+    expect(h.db.orders).toEqual([]);
+    expect(result(PILLOW)).toMatchObject({ status: "held", order_id: null, payment_intent_id: "pi_raced", authorized_amount: 510 });
+    expect(h.audit).not.toHaveBeenCalled();
+  });
+
+  it("is still refused by the configurator's own Pay in-store, which waits for the card", async () => {
+    seed([cardStep()]);
+    const plan = await planOrderFromResult(supabaseAdmin(), PILLOW);
+    expect(plan).toMatchObject({ ok: false, status: 409, error: expect.stringContaining("A card hold was started") });
+  });
+});
+
 describe("what it refuses, making nothing", () => {
   it.each([
     ["a Draft (Stopped at …)", { status: null, assigned_at: null }],
-    ["Left at the card step", { authorized_amount: 444, assigned_at: null }],
+    ["Left at the card step, once its card arrived (not Dropped)", { source: "online_purchase", authorized_amount: 444, payment_intent_id: "pi_x", assigned_at: null }],
     ["Declined", { status: "declined", payment_intent_id: "pi_x" }],
     ["Hold expired", { status: "expired", payment_intent_id: "pi_x" }],
     ["Cancelled", { status: "cancelled" }],
