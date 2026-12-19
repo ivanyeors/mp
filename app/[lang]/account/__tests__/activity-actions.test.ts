@@ -1,0 +1,216 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { FakeDb } from "@/lib/supabase/__tests__/fake-admin";
+
+type Call = { fn: string; args: Record<string, unknown> };
+
+const h = vi.hoisted(() => ({
+  db: {} as FakeDb,
+  sessionCustomerId: null as string | null,
+  calls: [] as { fn: string; args: Record<string, unknown> }[],
+  failMonth: false,
+}));
+
+vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
+vi.mock("@/lib/shop/customer-addresses", () => ({ getCurrentCustomerId: () => Promise.resolve(h.sessionCustomerId) }));
+vi.mock("@/lib/supabase/server", async () => {
+  const { fakeSupabaseAdmin } = await import("@/lib/supabase/__tests__/fake-admin");
+  return {
+    supabaseAdmin: () => ({
+      ...fakeSupabaseAdmin(h.db),
+      rpc: (fn: string, args: Record<string, unknown>) => {
+        h.calls.push({ fn, args });
+        if (fn === "record_care_tick") {
+          const exists = h.db.care_ticks!.some(
+            (t) => t.customer_id === args.p_customer_id && t.task === args.p_task && t.due_on === args.p_due_on,
+          );
+          if (exists) return Promise.resolve({ data: 0, error: null });
+          h.db.care_ticks!.push({ customer_id: args.p_customer_id, task: args.p_task, due_on: args.p_due_on, pillows: args.p_pillows });
+          return Promise.resolve({ data: Number(args.p_pillows), error: null });
+        }
+        if (fn === "grant_care_month")
+          return Promise.resolve(h.failMonth ? { data: null, error: { code: "57014", message: "timeout" } } : { data: 5, error: null });
+        if (fn === "log_sleep_night") {
+          h.db.sleep_nights!.push({ customer_id: args.p_customer_id, night: args.p_night, bedtime: args.p_bedtime, woke_at: args.p_woke_at });
+          return Promise.resolve({ data: 1, error: null });
+        }
+        return Promise.resolve({ data: null, error: { code: "42883", message: `rpc ${fn} is not faked` } });
+      },
+    }),
+  };
+});
+
+const actions = await import("../activity-actions");
+const { markWashDone, setWashDay, logSleep, deleteSleepLog, claimGoogleReview } = actions;
+
+const ME = "aaaaaaaa-0000-4000-8000-000000000001";
+const OTHER = "aaaaaaaa-0000-4000-8000-000000000002";
+
+const sentWithId = <A extends unknown[], R>(fn: (...a: A) => R) => fn as unknown as (...a: [...A, string]) => R;
+
+function at(iso: string) {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date(iso));
+}
+
+const rpcCalls = (fn: string): Call[] => h.calls.filter((c) => c.fn === fn);
+
+beforeEach(() => {
+  h.sessionCustomerId = ME;
+  h.calls = [];
+  h.failMonth = false;
+  h.db = {
+    customers: [
+      { id: ME, wash_day: 5 },
+      { id: OTHER, wash_day: 5 },
+    ],
+    customer_purchase_lines: [
+      { customer_id: ME, product_type: "pillow", tier: "premium", order_id: "o-1", order_item_id: "i-1" },
+      { customer_id: OTHER, product_type: "pillow", tier: "premium", order_id: "o-2", order_item_id: "i-2" },
+    ],
+    order_items: [
+      { id: "i-1", quantity: 2, returned_quantity: 0 },
+      { id: "i-2", quantity: 5, returned_quantity: 0 },
+    ],
+    orders: [
+      { id: "o-1", delivered_at: "2026-11-20T04:00:00Z" },
+      { id: "o-2", delivered_at: "2026-11-20T04:00:00Z" },
+    ],
+    care_ticks: [{ customer_id: ME, task: "sheets", due_on: "2026-12-04", pillows: 2 }],
+    points_ledger: [{ customer_id: ME, kind: "care_done", activity_key: "sheets:2026-12-04", points: 2 }],
+    sleep_nights: [
+      { customer_id: ME, night: "2026-12-16", bedtime: "23:00:00", woke_at: "07:00:00" },
+      { customer_id: OTHER, night: "2026-12-16", bedtime: "22:00:00", woke_at: "06:00:00" },
+    ],
+    google_review_claims: [],
+  };
+  at("2026-12-18T04:00:00Z");
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+describe("every activity action", () => {
+  it("refuses a signed-out caller and writes nothing", async () => {
+    h.sessionCustomerId = null;
+    const before = JSON.stringify(h.db);
+    const results = [
+      await markWashDone("sheets", "2026-12-18"),
+      await setWashDay(7),
+      await logSleep("2026-12-17", "23:00", "07:00", "just_right"),
+      await deleteSleepLog(),
+      await claimGoogleReview(),
+    ];
+    for (const r of results) expect(r).toEqual({ ok: false, error: "Please sign in again." });
+    expect(h.calls).toEqual([]);
+    expect(JSON.stringify(h.db)).toBe(before);
+  });
+
+  it("acts for the signed-in Customer whatever customer id is sent", async () => {
+    expect(await sentWithId(markWashDone)("sheets", "2026-12-18", OTHER)).toEqual({ ok: true, points: 2, monthPoints: 0 });
+    expect(rpcCalls("record_care_tick")[0].args).toEqual({ p_customer_id: ME, p_task: "sheets", p_due_on: "2026-12-18", p_pillows: 2 });
+
+    expect(await sentWithId(setWashDay)(7, OTHER)).toEqual({ ok: true });
+    expect(h.db.customers!.map((c) => [c.id, c.wash_day])).toEqual([
+      [ME, 7],
+      [OTHER, 5],
+    ]);
+
+    expect(await sentWithId(logSleep)("2026-12-17", "23:30", "07:15", "too_high", OTHER)).toEqual({ ok: true, points: 1 });
+    expect(rpcCalls("log_sleep_night")[0].args).toEqual({
+      p_customer_id: ME,
+      p_night: "2026-12-17",
+      p_bedtime: "23:30",
+      p_woke_at: "07:15",
+      p_feel: "too_high",
+    });
+
+    expect(await sentWithId(claimGoogleReview)(OTHER)).toEqual({ ok: true });
+    expect(h.db.google_review_claims!.map((c) => c.customer_id)).toEqual([ME]);
+
+    expect(await sentWithId(deleteSleepLog)(OTHER)).toEqual({ ok: true });
+    expect(h.db.sleep_nights!.map((n) => n.customer_id)).toEqual([OTHER]);
+  });
+});
+
+describe("markWashDone", () => {
+  it("ticks an open wash with the pillow count the server works out", async () => {
+    expect(await markWashDone("case", "2026-12-18")).toEqual({ ok: true, points: 2, monthPoints: 0 });
+    expect(rpcCalls("record_care_tick").map((c) => c.args.p_pillows)).toEqual([2]);
+  });
+
+  it("refuses a wash that is ahead", async () => {
+    expect(await markWashDone("sheets", "2026-12-25")).toEqual({ ok: false, error: "This wash can't be ticked today." });
+    expect(h.calls).toEqual([]);
+  });
+
+  it("refuses a wash that has moved on", async () => {
+    expect(await markWashDone("sheets", "2026-12-11")).toEqual({ ok: false, error: "This wash can't be ticked today." });
+    expect(h.calls).toEqual([]);
+  });
+
+  it("refuses a wash already ticked, a date with no wash and a task that does not exist", async () => {
+    expect(await markWashDone("sheets", "2026-12-04")).toEqual({ ok: false, error: "This wash is already ticked." });
+    expect(await markWashDone("sheets", "2026-12-17")).toEqual({ ok: false, error: "This wash can't be ticked today." });
+    expect(await markWashDone("whole", "2026-12-18")).toEqual({ ok: false, error: "This wash can't be ticked today." });
+    expect(await markWashDone("towels", "2026-12-18")).toEqual({ ok: false, error: "Choose a wash to tick." });
+    expect(h.calls).toEqual([]);
+  });
+
+  it("pays the month only with the tick that leaves no wash of the month open or ahead", async () => {
+    await markWashDone("sheets", "2026-12-18");
+    await markWashDone("case", "2026-12-18");
+    expect(rpcCalls("grant_care_month")).toEqual([]);
+
+    at("2026-12-25T04:00:00Z");
+    expect(await markWashDone("sheets", "2026-12-25")).toEqual({ ok: true, points: 2, monthPoints: 5 });
+    expect(rpcCalls("grant_care_month").map((c) => c.args)).toEqual([{ p_customer_id: ME, p_month: "2026-12" }]);
+  });
+
+  it("keeps the tick when the month payment fails", async () => {
+    at("2026-12-25T04:00:00Z");
+    h.db.care_ticks!.push({ customer_id: ME, task: "sheets", due_on: "2026-12-18", pillows: 2 });
+    h.db.care_ticks!.push({ customer_id: ME, task: "case", due_on: "2026-12-18", pillows: 2 });
+    h.failMonth = true;
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    expect(await markWashDone("sheets", "2026-12-25")).toEqual({ ok: true, points: 2, monthPoints: 0 });
+    expect(h.calls.map((c) => c.fn)).toEqual(["record_care_tick", "grant_care_month"]);
+    expect(h.db.care_ticks!.map((t) => t.due_on)).toContain("2026-12-25");
+    expect(error).toHaveBeenCalledWith("[care] month points failed", expect.stringContaining("timeout"));
+    error.mockRestore();
+  });
+});
+
+describe("setWashDay", () => {
+  it("takes a day from 1 to 7 only", async () => {
+    for (const bad of [0, 8, 2.5, "5", null]) expect(await setWashDay(bad)).toEqual({ ok: false, error: "Choose a day of the week." });
+    expect(await setWashDay(1)).toEqual({ ok: true });
+    expect(h.db.customers!.find((c) => c.id === ME)?.wash_day).toBe(1);
+  });
+});
+
+describe("logSleep and deleteSleepLog", () => {
+  it("logs last night or the night before, nothing else", async () => {
+    expect(await logSleep("2026-12-16", "23:00", "07:00", null)).toEqual({ ok: true, points: 1 });
+    expect(await logSleep("2026-12-15", "23:00", "07:00", null)).toEqual({ ok: false, error: "Log last night or the night before." });
+    expect(await logSleep("2026-12-18", "23:00", "07:00", null)).toEqual({ ok: false, error: "Log last night or the night before." });
+    expect(await logSleep("2026-12-17", "25:00", "07:00", null)).toEqual({ ok: false, error: "Add when you went to bed and woke up." });
+    expect(await logSleep("2026-12-17", "23:00", "07:00", "great")).toEqual({ ok: false, error: "Add when you went to bed and woke up." });
+    expect(rpcCalls("log_sleep_night")).toHaveLength(1);
+  });
+
+  it("deletes every night of the sleep log and leaves the points", async () => {
+    h.db.points_ledger!.push({ customer_id: ME, kind: "sleep_logged", activity_key: "2026-12-16", points: 1 });
+    await deleteSleepLog();
+    expect(h.db.sleep_nights!.filter((n) => n.customer_id === ME)).toEqual([]);
+    expect(h.db.points_ledger!.map((e) => e.kind)).toEqual(["care_done", "sleep_logged"]);
+  });
+});
+
+describe("claimGoogleReview", () => {
+  it("writes the claim once", async () => {
+    await claimGoogleReview();
+    await claimGoogleReview();
+    expect(h.db.google_review_claims).toEqual([expect.objectContaining({ customer_id: ME })]);
+  });
+});

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { supabaseAdmin } from "@/lib/supabase/server";
 import { requireAdmin } from "@/lib/auth/admin";
+import { grantReviewChecked } from "@/lib/points/activity";
 
 export const runtime = "nodejs";
 
@@ -34,6 +35,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
     .single();
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+  if (data?.status === "approved") await grantReviewChecked(admin, id);
   return NextResponse.json({ ok: true, row: data });
 }
 

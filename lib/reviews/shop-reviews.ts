@@ -1,5 +1,6 @@
 import { supabaseAdmin } from "@/lib/supabase/server";
 import { DEFAULT_LOCALE } from "@/lib/i18n/locales";
+import { grantReviewChecked } from "@/lib/points/activity";
 import { renderShopReviewCard, type ShopReviewForCard } from "@/lib/reviews/cards";
 import type { Actor } from "@/lib/reviews/google-actions";
 import { checkReplyText } from "@/lib/reviews/reply-rules";
@@ -83,6 +84,7 @@ export async function moderateShopReview(
     .eq("id", id)
     .eq("status", "pending")
     .select("id");
+  if (data?.length && decision === "approved") await grantReviewChecked(supabaseAdmin(), id);
   const review = await loadShopReviewForCard(id);
   if (!data?.length || !review) return { ok: false, review };
   return { ok: true, review };

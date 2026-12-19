@@ -51,6 +51,7 @@ const cases = [
       "account_providers",
       "marketing_email_source",
       "marketing_email_updated_at",
+      "wash_day",
     ],
     roles: ["authenticated"],
   },

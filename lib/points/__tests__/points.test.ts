@@ -5,7 +5,15 @@ import { DEFAULT_RETURN_WINDOW_DAYS } from "@/lib/rma/eligibility";
 import { isPartnerMatch, type PartnerMatchRow } from "../partner";
 import { SEEDED_MILESTONES } from "../milestones";
 import { claimBonusOffer } from "../offer";
-import { POINTS_DEFAULTS, PointsSettingsSchema, pointsSettingsFromRows, pointsSettingsToRows, profilePointsView } from "../settings";
+import {
+  ACTIVITY_AMOUNT_FIELDS,
+  POINTS_DEFAULTS,
+  POINTS_SETTING_KEYS,
+  PointsSettingsSchema,
+  pointsSettingsFromRows,
+  pointsSettingsToRows,
+  profilePointsView,
+} from "../settings";
 import { POINTS_PER_DOLLAR, formatDollars, formatEarnRate, formatPoints, formatPointsCount, pointsToDollars } from "../value";
 
 const MIGRATION = readFileSync(join(process.cwd(), "supabase/migrations/20261021120000_points_ledger.sql"), "utf8");
@@ -77,6 +85,36 @@ describe("settings", () => {
     expect(PointsSettingsSchema.safeParse({ ...base, namePillow: 2.5 }).success).toBe(false);
     expect(PointsSettingsSchema.safeParse({ ...base, namePillow: -1 }).success).toBe(false);
     expect(PointsSettingsSchema.safeParse({ ...base, namePillow: 1001 }).success).toBe(false);
+  });
+
+  it("pays the eight activity amounts by default, read alike in SQL and TypeScript (ADR 0069)", () => {
+    const activity = readFileSync(join(process.cwd(), "supabase/migrations/20261219120000_points_activity.sql"), "utf8");
+    const seeded = {
+      careSheets: ["points_care_sheets", 1],
+      careCase: ["points_care_case", 2],
+      careWhole: ["points_care_whole", 5],
+      careMonth: ["points_care_month", 5],
+      sleepNight: ["points_sleep_night", 1],
+      visit: ["points_visit", 50],
+      review: ["points_review", 100],
+      googleReview: ["points_google_review", 50],
+    } as const;
+    expect(ACTIVITY_AMOUNT_FIELDS).toEqual(Object.keys(seeded));
+    for (const [field, [key, value]] of Object.entries(seeded) as [keyof typeof seeded, (typeof seeded)[keyof typeof seeded]][]) {
+      expect(POINTS_DEFAULTS[field], field).toBe(value);
+      expect(POINTS_SETTING_KEYS[field], field).toBe(key);
+      expect(activity, key).toContain(`('${key}', '${value}')`);
+      expect(activity, key).toContain(`where key = '${key}'), ${value})`);
+      expect(pointsSettingsFromRows([{ key, value: " 7 " }])[field], key).toBe(7);
+      for (const bad of ["ten", "-5", "2.5", "", "1234567"]) {
+        expect(pointsSettingsFromRows([{ key, value: bad }])[field], `${key} ${bad}`).toBe(value);
+      }
+      expect(pointsSettingsToRows({ ...POINTS_DEFAULTS, [field]: 0 }).upsert).toContainEqual({ key, value: "0" });
+      const base = { ...POINTS_DEFAULTS, launchAt: "2026-11-01T00:00:00+08:00" };
+      expect(PointsSettingsSchema.safeParse({ ...base, [field]: 0 }).success, field).toBe(true);
+      expect(PointsSettingsSchema.safeParse({ ...base, [field]: 1000 }).success, field).toBe(true);
+      for (const bad of [2.5, -1, 1001]) expect(PointsSettingsSchema.safeParse({ ...base, [field]: bad }).success, `${field} ${bad}`).toBe(false);
+    }
   });
 
   it("has no expiry: no setting, and the row is deleted", () => {
