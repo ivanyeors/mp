@@ -38,6 +38,7 @@ export default async function ResultsRoute({
       canOpenCustomers={hasPermission(ctx, "customers")}
       canLinkCustomers={hasPermission(ctx, "customers-edit")}
       canNamePillows={hasPermission(ctx, "customer-fittings")}
+      canMarkPaid={hasPermission(ctx, "orders")}
     />
   );
 }

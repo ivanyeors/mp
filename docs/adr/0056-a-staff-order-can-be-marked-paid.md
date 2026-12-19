@@ -2,7 +2,9 @@
 
 Status: Accepted (owner, 2026-11-23). Amended by
 [ADR 0066](0066-in-person-customisation-paid-at-the-counter.md) (2026-12-16): the Order made for a
-Staff-device customisation may be marked paid, which settles its **Result**.
+Staff-device customisation may be marked paid, which settles its **Result**. Amended by
+[ADR 0069](0069-dropped-result-recorded-as-paid-in-store.md) (2026-12-19): an in-store payment
+recorded for a **Dropped Result** is dated at the Result's creation when it was paid outside Stripe.
 
 Amends ADR 0048 (a Staff order is paid only through its Payment link) and ADR 0036 (a Sale is an
 Order Stripe has charged).

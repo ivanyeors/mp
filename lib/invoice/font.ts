@@ -14,4 +14,5 @@ export const INVOICE_ROUTE_GLOBS = [
   "/api/stripe/webhook",
   "/api/staff-orders",
   "/api/staff-orders/*/mark-paid",
+  "/api/results/*/paid-in-store",
 ];

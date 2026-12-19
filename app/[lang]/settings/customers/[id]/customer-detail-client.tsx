@@ -762,6 +762,7 @@ export function CustomerDetailClient({
                                 resultFittings={initialData?.resultFittings}
                                 results={initialData?.results}
                                 canLinkResults={canLinkResults}
+                                canRecordPayments={canCreateOrder}
                             />
                             <CustomerBolsterCard customerId={customer.id} bolster={initialData?.bolster} canFit={canFit} />
                             {!hasPillowSection ? (

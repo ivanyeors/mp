@@ -42,7 +42,7 @@ export type QueueEntry<R extends QueueRow, M extends QueueMember<R> = QueueMembe
 
 const ENDED = new Set(["declined", "expired", "cancelled"]);
 
-const hasEnded = (row: QueueRow) => ENDED.has(row.status ?? "");
+export const hasEnded = (row: { status?: string | null }) => ENDED.has(row.status ?? "");
 
 export function productLabel(row: {
   product_type?: string | null;

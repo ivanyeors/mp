@@ -33,7 +33,7 @@ export const ShippingAddressInputSchema = z.object({
 });
 export type ShippingAddressInput = z.infer<typeof ShippingAddressInputSchema>;
 
-type CollectLocation = { id: string; name: string; address: string | null; postal_code: string | null };
+export type CollectLocation = { id: string; name: string; address: string | null; postal_code: string | null };
 
 export function collectionAddress(location: CollectLocation, recipient: string) {
   return {

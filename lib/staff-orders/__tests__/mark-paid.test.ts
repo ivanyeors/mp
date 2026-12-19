@@ -249,6 +249,52 @@ describe("marking a Staff order paid outside Stripe", () => {
   });
 });
 
+describe("the options a Dropped Result's in-store payment marks paid with", () => {
+  const MADE = new Date("2026-11-10T03:00:00.000Z");
+
+  it("dates an outside-Stripe payment when the customisation was made, and says so", async () => {
+    const id = await made();
+    const out = await markStaffOrderPaid(admin(), id, CASH, ACTOR, NOW, { outsideDatedAt: { at: MADE, because: "result_created" } });
+    expect(out).toMatchObject({ ok: true, paidAt: MADE.toISOString() });
+    expect(order(id).paid_at).toBe(MADE.toISOString());
+    expect(ledger(id)).toEqual([
+      expect.objectContaining({
+        type: "charge",
+        occurred_at: MADE.toISOString(),
+        metadata: expect.objectContaining({ dated_by: "result_created", marked_at: NOW.toISOString() }),
+      }),
+    ]);
+    const confirmed = h.db.order_timeline.find((t) => t.order_id === id && t.event_type === "payment_confirmed");
+    expect(String(confirmed?.message)).toContain("Dated 10 Nov 2026, when the customisation was made.");
+  });
+
+  it("never dates it later than now", async () => {
+    const id = await made();
+    const later = new Date(NOW.getTime() + 86_400_000);
+    const out = await markStaffOrderPaid(admin(), id, CASH, ACTOR, NOW, { outsideDatedAt: { at: later, because: "result_created" } });
+    expect(out).toMatchObject({ ok: true, paidAt: NOW.toISOString() });
+  });
+
+  it("dates a Stripe payment by Stripe, whatever the customisation's date", async () => {
+    const id = await made();
+    intent("pi_dated");
+    const out = await markStaffOrderPaid(admin(), id, { kind: "stripe", payment_intent_id: "pi_dated" }, ACTOR, NOW, {
+      outsideDatedAt: { at: MADE, because: "result_created" },
+    });
+    expect(out).toMatchObject({ ok: true, paidAt: new Date(PAID_ON_STRIPE * 1000).toISOString() });
+  });
+
+  it("sends no email when Staff say not to, notes it, and still settles everything else", async () => {
+    const id = await made();
+    const out = await markStaffOrderPaid(admin(), id, CASH, ACTOR, NOW, { sendEmails: false });
+    expect(out).toMatchObject({ ok: true, warnings: [] });
+    expect(h.emails).not.toHaveBeenCalled();
+    expect(timeline(id)).toEqual(expect.arrayContaining(["payment_confirmed", "receipt_not_sent"]));
+    expect(ledger(id)).toHaveLength(1);
+    expect(h.deduct).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe("marking a Staff order paid by a Stripe payment", () => {
   it("dates the sale by Stripe's time and records the payment's id", async () => {
     const id = await made();

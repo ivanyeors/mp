@@ -39,6 +39,30 @@ export function unfitReason(intent: Stripe.PaymentIntent, want: WantedPayment): 
   return null;
 }
 
+export type StripePaymentCheck =
+  | { ok: true; intent: Stripe.PaymentIntent }
+  | { ok: false; status: number; error: string };
+
+export async function checkStripePayment(
+  admin: SupabaseClient,
+  stripe: Pick<Stripe, "paymentIntents">,
+  paymentIntentId: string,
+  want: WantedPayment,
+): Promise<StripePaymentCheck> {
+  let intent: Stripe.PaymentIntent;
+  try {
+    intent = await stripe.paymentIntents.retrieve(paymentIntentId, { expand: ["latest_charge"] });
+  } catch (err) {
+    return { ok: false, status: 502, error: `Stripe could not find that payment: ${err instanceof Error ? err.message : String(err)}` };
+  }
+  const unfit = unfitReason(intent, want);
+  if (unfit) return { ok: false, status: 409, error: unfit };
+  if ((await takenElsewhere(admin, [intent.id], want.orderId)).has(intent.id)) {
+    return { ok: false, status: 409, error: "That Stripe payment already belongs to another order or customisation." };
+  }
+  return { ok: true, intent };
+}
+
 function methodLabel(charge: Stripe.Charge | null): string | null {
   const details = charge?.payment_method_details;
   if (!details) return null;
