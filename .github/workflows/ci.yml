@@ -131,7 +131,7 @@ jobs:
                 ;;
             esac
             case "$f" in
-              supabase/*|supabase/tests/chat-ai-replies/*|scripts/check-in-person-points-sql.sh|scripts/check-points-customisation-earn-sql.sh|scripts/check-result-unlink-sql.sh|scripts/check-dropped-filter-sql.sh|scripts/check-result-link-marks-sql.sh|scripts/check-chat-ai-sender-sql.sh|scripts/check-chat-ai-testers-sql.sh|scripts/check-chat-ai-reply-sql.sh|scripts/check-chat-handoff-sql.sh|scripts/check-chat-router-sql.sh|scripts/check-chat-email-proof-sql.sh|scripts/check-chat-composer-sql.sh|scripts/check-chat-marks-sql.sh|scripts/check-chat-topic-months-sql.sh|scripts/check-chat-theme-months-sql.sh|lib/results/result-stage.ts|lib/results/drop-reason*.ts|lib/results/__tests__/drop-rule-matrix.ts|lib/results/queue-pairs.ts|lib/crm/*.check.ts|lib/crm/customer-filters.ts|lib/crm/customer-overview.ts|lib/crm/segment-rules.ts|lib/email-campaigns/rules.ts|lib/email-campaigns/store.ts)
+              supabase/*|supabase/tests/chat-ai-replies/*|scripts/check-rls-open-policies-sql.sh|scripts/check-in-person-points-sql.sh|scripts/check-points-customisation-earn-sql.sh|scripts/check-result-unlink-sql.sh|scripts/check-dropped-filter-sql.sh|scripts/check-result-link-marks-sql.sh|scripts/check-chat-ai-sender-sql.sh|scripts/check-chat-ai-testers-sql.sh|scripts/check-chat-ai-reply-sql.sh|scripts/check-chat-handoff-sql.sh|scripts/check-chat-router-sql.sh|scripts/check-chat-email-proof-sql.sh|scripts/check-chat-composer-sql.sh|scripts/check-chat-marks-sql.sh|scripts/check-chat-topic-months-sql.sh|scripts/check-chat-theme-months-sql.sh|lib/results/result-stage.ts|lib/results/drop-reason*.ts|lib/results/__tests__/drop-rule-matrix.ts|lib/results/queue-pairs.ts|lib/crm/*.check.ts|lib/crm/customer-filters.ts|lib/crm/customer-overview.ts|lib/crm/segment-rules.ts|lib/email-campaigns/rules.ts|lib/email-campaigns/store.ts)
                 echo "$f is exercised by the SQL checks"
                 sql=true
                 ;;
@@ -321,6 +321,9 @@ jobs:
       # SQL against rowDropReason, and the Customer overview's filters.
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
+
+      - name: Client roles reach only their own rows
+        run: ./scripts/check-rls-open-policies-sql.sh
 
       - name: In-person points
         run: ./scripts/check-in-person-points-sql.sh
