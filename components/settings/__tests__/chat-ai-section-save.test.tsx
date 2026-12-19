@@ -85,13 +85,6 @@ describe("saving the website chat AI panel", () => {
     expect(host.textContent).toContain("Test emails only");
   });
 
-  it("opens the note on marks from the info button", async () => {
-    await mount();
-    await click(byLabel("About these figures")!);
-    await settle();
-    expect(document.body.textContent).toContain("Chats and marks are deleted after 12 months.");
-  });
-
   it("shows no AI-off note when nothing was changed", async () => {
     await mount();
     answer(500, { error: "Couldn't save the website chat AI settings. Nothing was changed.", aiOff: false });

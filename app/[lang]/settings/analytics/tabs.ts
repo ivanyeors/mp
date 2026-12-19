@@ -1,4 +1,4 @@
-export const ANALYTICS_TABS = ["sales", "stock", "customers", "traffic"] as const;
+export const ANALYTICS_TABS = ["sales", "stock", "customers", "traffic", "ai-chat"] as const;
 export type AnalyticsTab = (typeof ANALYTICS_TABS)[number];
 
 export const ANALYTICS_TAB_LABELS: Record<AnalyticsTab, string> = {
@@ -6,6 +6,7 @@ export const ANALYTICS_TAB_LABELS: Record<AnalyticsTab, string> = {
   stock: "Stock & builds",
   customers: "Customers",
   traffic: "Traffic & search",
+  "ai-chat": "AI chat",
 };
 
 export const ANALYTICS_TAB_QUESTIONS: Record<AnalyticsTab, string> = {
@@ -13,6 +14,7 @@ export const ANALYTICS_TAB_QUESTIONS: Record<AnalyticsTab, string> = {
   stock: "How did stock move, and what goes into each build?",
   customers: "Who customises with us, and what stops people buying?",
   traffic: "How do people find the site, and where do they go next?",
+  "ai-chat": "How did the AI do in website chats?",
 };
 
 export function analyticsTabText(tab: AnalyticsTab, canSeeCost: boolean): { label: string; question: string } {

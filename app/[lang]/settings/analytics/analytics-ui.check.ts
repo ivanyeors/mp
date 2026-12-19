@@ -21,7 +21,10 @@ assert.match(actions, /expandPath/);
 assert.match(actions, /loadPageTransitionsFromDb/);
 assert.match(actions, /loadSalesReport/);
 
-assert.match(tabs, /"sales", "stock", "customers", "traffic"/);
+assert.match(tabs, /"sales", "stock", "customers", "traffic", "ai-chat"/);
+assert.match(client, /<TabsContent value="ai-chat"[\s\S]*?<AiChatTab from=\{period\.from\} to=\{period\.to\} \/>/);
+const aiChatActions = readFileSync(join(dir, "ai-chat-actions.ts"), "utf8");
+assert.match(aiChatActions, /export async function getAiChatFigures[\s\S]*?\{\n  await assertAdmin\("analytics"\);/);
 assert.match(client, /<TabsContent value="sales"[\s\S]*?<SalesTab/);
 assert.match(client, /<TabsContent value="stock"[\s\S]*?<StockTab/);
 assert.match(client, /function StockTab[\s\S]*?Inventory movement[\s\S]*?<ProductConfigurationCard/);

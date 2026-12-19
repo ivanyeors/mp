@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
-import { ChatAiPanel, chatAiFormFrom, chatAiSettingsFromForm, shareWords } from "../chat-ai-section";
+import { AI_CHAT_FIGURES_PATH, ChatAiPanel, chatAiFormFrom, chatAiSettingsFromForm, shareWords } from "../chat-ai-section";
+import { parseAnalyticsTab } from "@/app/[lang]/settings/analytics/tabs";
 import { CHAT_AI_DEFAULTS, ChatAiSettingsSchema, RECENT_TEAM_CHAT_DAYS } from "@/lib/ai/chat-settings";
-import type { ChatAiMonth } from "@/lib/support/chat-ai-usage";
 
-const render = (opts: { configured?: boolean; enabled?: boolean; sharePercent?: number; month?: ChatAiMonth | null } = {}) =>
+const render = (opts: { configured?: boolean; enabled?: boolean; sharePercent?: number } = {}) =>
   renderToStaticMarkup(
     <ChatAiPanel
       value={chatAiFormFrom({ ...CHAT_AI_DEFAULTS, enabled: opts.enabled ?? false, sharePercent: opts.sharePercent ?? 0 })}
@@ -12,25 +12,8 @@ const render = (opts: { configured?: boolean; enabled?: boolean; sharePercent?: 
       configured={opts.configured ?? true}
       saving={false}
       onSave={() => {}}
-      {...("month" in opts ? { month: opts.month } : {})}
     />,
   );
-
-const topic = { toTeam: 0, toTeamWhy: "", blocked: 0, blockedWhy: "", unhelpful: 0, wrong: 0, sentAsTwo: null };
-const month: ChatAiMonth = {
-  replies: 137,
-  fixedReplies: 16,
-  cost: "US$0.24",
-  uncosted: 0,
-  handoffs: [
-    { label: "Needs the team to act", count: 12 },
-    { label: "Asked for a person", count: 3 },
-  ],
-  topics: [
-    { ...topic, name: "Product and sizing", replies: 54, toTeam: 6, toTeamWhy: "3 not in the Chat knowledge, 3 the AI failed", unhelpful: 8, wrong: 3 },
-    { ...topic, name: "Two-part replies", replies: 27, sentAsTwo: 3 },
-  ],
-};
 
 describe("the website chat AI panel", () => {
   it("names each setting in a few plain words", () => {
@@ -43,7 +26,6 @@ describe("the website chat AI panel", () => {
       "Per chat",
       "Per day, whole site",
       "Per day, one person",
-      "No AI replies yet this month.",
     ]) {
       expect(html).toContain(label);
     }
@@ -79,26 +61,18 @@ describe("the website chat AI panel", () => {
   });
 });
 
-describe("this month's figures on the panel", () => {
-  it("shows tiles, a bar per handoff reason and a row per topic, and says so when it couldn't read them", () => {
-    const html = render({ month });
-    for (const text of ["AI replies", "137", "16 fixed", "To the team", "15", "US$0.24", "Why it went to the team", "Needs the team to act", "Product and sizing", "3 sent as two"]) {
-      expect(html).toContain(text);
-    }
-    expect(html).toContain('title="3 not in the Chat knowledge, 3 the AI failed"');
-    expect(html).not.toContain("No AI replies yet this month.");
-    expect(render({ month: null })).toContain("Couldn&#x27;t read this month&#x27;s figures.");
+describe("the panel's figures", () => {
+  it("live on Analytics, behind a link to the AI chat tab", () => {
+    const html = render();
+    expect(html).toContain('href="/en-sg/settings/analytics?tab=ai-chat"');
+    expect(html).toContain("AI chat figures in Analytics");
+    expect(parseAnalyticsTab(new URL(AI_CHAT_FIGURES_PATH, "https://x").searchParams.get("tab") ?? "")).toBe("ai-chat");
+    expect(html).not.toContain("This month");
   });
 
-  it("draws each bar against the largest in its chart", () => {
-    const shares = [...render({ month }).matchAll(/width:calc\(\(100% - 3rem\) \* ([\d.]+)\)/g)].map((m) => Number(m[1]));
-    expect(shares).toEqual([1, 0.25, 1, 0.5]);
-  });
-
-  it("keeps the notes on marks and limits behind an info button", () => {
-    const html = render({ month });
-    expect(html).toContain('aria-label="About these figures"');
+  it("keeps the note on limits behind an info button", () => {
+    const html = render();
     expect(html).toContain('aria-label="About the limits"');
-    expect(html).not.toContain("deleted after 12 months");
+    expect(html).not.toContain("Day means the last 24 hours");
   });
 });

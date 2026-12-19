@@ -26,6 +26,7 @@ import {
   type InventoryMovementRow,
   type MpConfigMetricBreakdown,
 } from "./actions";
+import { AiChatTab } from "./AiChatTab";
 import { SalesTab } from "./SalesTab";
 import { ANALYTICS_TABS, analyticsTabText, parseAnalyticsTab, type AnalyticsTab } from "./tabs";
 
@@ -329,7 +330,7 @@ export default function AnalyticsClient({
         <div className="flex items-center gap-1.5">
           <h1>Analytics</h1>
           <InfoTip label="About Analytics">
-            Four views, each for one question. The period applies to every tab except Search visibility, which keeps
+            Five views, each for one question. The period applies to every tab except Search visibility, which keeps
             its own range. Months are Singapore calendar months.
           </InfoTip>
         </div>
@@ -365,6 +366,9 @@ export default function AnalyticsClient({
           />
           <SearchHealthCard />
           <ProspectJourney from={period.from} to={period.to} />
+        </TabsContent>
+        <TabsContent value="ai-chat" className="pt-4">
+          <AiChatTab from={period.from} to={period.to} />
         </TabsContent>
       </Tabs>
     </div>

@@ -1,7 +1,9 @@
 "use client";
 
 import { useCallback, useState } from "react";
-import { CircleAlert, ChevronDown } from "lucide-react";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { ChartColumn, CircleAlert, ChevronDown } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -19,7 +21,8 @@ import {
   testEmailsFromText,
   type ChatAiSettings,
 } from "@/lib/ai/chat-settings";
-import type { ChatAiMonth } from "@/lib/support/chat-ai-usage";
+import { DEFAULT_LOCALE } from "@/lib/i18n/locales";
+import { getLocaleFromPathname, withLocale } from "@/lib/i18n/routing";
 
 export type ChatAiForm = Omit<ChatAiSettings, "testEmails"> & { testEmailsText: string };
 
@@ -35,13 +38,10 @@ export const chatAiSettingsFromForm = (f: ChatAiForm): ChatAiSettings => {
 
 type WholeField = keyof typeof CHAT_AI_RANGE;
 
-export const CHAT_MARKS_NOTE =
-  "Unhelpful is the customer's mark. Wrong is the team's (/wrong in Telegram). Both count in the month of the reply. Chats and marks are deleted after 12 months.";
+export const AI_CHAT_FIGURES_PATH = "/settings/analytics?tab=ai-chat";
 
 export const LIMITS_NOTE =
   "Every AI try counts, even one passed to the team. Day means the last 24 hours. Past a limit, chats go to the team.";
-
-export const EMPTY_MONTH: ChatAiMonth = { replies: 0, fixedReplies: 0, cost: "US$0.00", uncosted: 0, handoffs: [], topics: [] };
 
 export function shareWords(percent: number): string {
   if (percent >= 100) return "Every new chat";
@@ -51,107 +51,6 @@ export function shareWords(percent: number): string {
 
 const count = (n: number) => n.toLocaleString("en-SG");
 
-function Bar({ value, peak }: { value: number; peak: number }) {
-  return (
-    <div className="flex min-w-0 flex-1 items-center gap-2">
-      <div
-        aria-hidden
-        className="h-2 shrink-0 rounded-r-[4px] bg-foreground/60"
-        style={{ width: `calc((100% - 3rem) * ${peak ? value / peak : 0})` }}
-      />
-      <span className="text-xs tabular-nums">{count(value)}</span>
-    </div>
-  );
-}
-
-function Tile({ label, value, sub }: { label: string; value: string; sub?: string }) {
-  return (
-    <div className="min-w-0 rounded-md border p-3">
-      <p className="text-xs text-muted-foreground">{label}</p>
-      <p className="mt-1 text-xl font-semibold">{value}</p>
-      {sub && <p className="text-xs text-muted-foreground">{sub}</p>}
-    </div>
-  );
-}
-
-const TOPIC_GRID = "grid grid-cols-4 items-center gap-x-2 gap-y-1 sm:grid-cols-[minmax(0,1fr)_repeat(4,4.5rem)]";
-const TOPIC_STATS = [
-  ["toTeam", "To team"],
-  ["blocked", "Blocked"],
-  ["unhelpful", "Unhelpful"],
-  ["wrong", "Wrong"],
-] as const;
-
-const quiet = (n: number) => (n ? count(n) : <span className="text-muted-foreground/50">–</span>);
-
-function MonthFigures({ month }: { month: ChatAiMonth }) {
-  const toTeam = month.handoffs.reduce((n, h) => n + h.count, 0);
-  if (month.replies === 0 && toTeam === 0) return <p className="text-sm text-muted-foreground">No AI replies yet this month.</p>;
-  const handoffPeak = Math.max(0, ...month.handoffs.map((h) => h.count));
-  const topicPeak = Math.max(0, ...month.topics.map((t) => t.replies));
-  return (
-    <div className="grid min-w-0 gap-5">
-      <div className="grid grid-cols-3 gap-2">
-        <Tile label="AI replies" value={count(month.replies)} sub={month.fixedReplies ? `${count(month.fixedReplies)} fixed` : undefined} />
-        <Tile label="To the team" value={count(toTeam)} />
-        <Tile label="Cost" value={month.cost} />
-      </div>
-      {month.uncosted > 0 && (
-        <p className="flex items-start gap-2 text-xs">
-          <CircleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-600 dark:text-amber-400" aria-hidden />
-          {count(month.uncosted)} not costed: model not in the price list.
-        </p>
-      )}
-
-      {month.handoffs.length > 0 && (
-        <div className="min-w-0">
-          <h4 className="text-xs font-medium text-muted-foreground">Why it went to the team</h4>
-          <ul className="mt-2 grid gap-2">
-            {month.handoffs.map((h) => (
-              <li key={h.label} className="flex min-w-0 flex-col gap-1 text-sm sm:flex-row sm:items-center sm:gap-3">
-                <span className="min-w-0 sm:w-52 sm:shrink-0">{h.label}</span>
-                <Bar value={h.count} peak={handoffPeak} />
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-
-      {month.topics.length > 0 && (
-        <div className="min-w-0">
-          <div className={`${TOPIC_GRID} pb-2 text-xs font-medium text-muted-foreground`}>
-            <span className="col-span-4 mb-1 sm:col-span-1 sm:mb-0">Replies by topic</span>
-            {TOPIC_STATS.map(([, label]) => (
-              <span key={label} className="text-right">
-                {label}
-              </span>
-            ))}
-          </div>
-          <ul>
-            {month.topics.map((t) => (
-              <li key={t.name} className={`${TOPIC_GRID} border-t py-2 text-sm`}>
-                <div className="col-span-4 flex min-w-0 flex-col gap-1 sm:col-span-1 sm:flex-row sm:items-center sm:gap-3">
-                  <span className="min-w-0 sm:w-48 sm:shrink-0">
-                    {t.name}
-                    {t.sentAsTwo ? <span className="text-xs text-muted-foreground"> · {count(t.sentAsTwo)} sent as two</span> : null}
-                  </span>
-                  <Bar value={t.replies} peak={topicPeak} />
-                </div>
-                {TOPIC_STATS.map(([key, label]) => (
-                  <span key={key} className="text-right tabular-nums" title={(key === "toTeam" ? t.toTeamWhy : key === "blocked" ? t.blockedWhy : "") || undefined}>
-                    <span className="sr-only">{label}: </span>
-                    {quiet(t[key])}
-                  </span>
-                ))}
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-    </div>
-  );
-}
-
 export function ChatAiPanel({
   value,
   onChange,
@@ -159,9 +58,7 @@ export function ChatAiPanel({
   aiOff = false,
   saving,
   onSave,
-  month = EMPTY_MONTH,
 }: {
-  month?: ChatAiMonth | null;
   value: ChatAiForm;
   onChange: (next: ChatAiForm) => void;
   configured: boolean;
@@ -169,6 +66,7 @@ export function ChatAiPanel({
   saving: boolean;
   onSave: () => void;
 }) {
+  const pathname = usePathname();
   const set = (patch: Partial<ChatAiForm>) => onChange({ ...value, ...patch });
   const share = Number.isNaN(value.sharePercent) ? 0 : value.sharePercent;
 
@@ -263,13 +161,13 @@ export function ChatAiPanel({
         </div>
       </div>
 
-      <div className="grid min-w-0 gap-3 border-t pt-4">
-        <div className="flex items-center gap-1.5">
-          <h3 className="text-sm font-medium">This month</h3>
-          <InfoTip label="About these figures">{CHAT_MARKS_NOTE}</InfoTip>
-        </div>
-        {month ? <MonthFigures month={month} /> : <p className="text-sm text-muted-foreground">Couldn&apos;t read this month&apos;s figures.</p>}
-      </div>
+      <Link
+        href={withLocale(AI_CHAT_FIGURES_PATH, getLocaleFromPathname(pathname ?? "/") ?? DEFAULT_LOCALE)}
+        className="inline-flex w-fit items-center gap-1.5 text-sm underline underline-offset-2"
+      >
+        <ChartColumn className="h-4 w-4" aria-hidden />
+        AI chat figures in Analytics
+      </Link>
 
       <div>
         <Button type="button" size="sm" disabled={saving} onClick={onSave}>
@@ -280,7 +178,7 @@ export function ChatAiPanel({
   );
 }
 
-export type ChatAiInitial = { settings: ChatAiSettings; month?: ChatAiMonth | null } | { error: string };
+export type ChatAiInitial = { settings: ChatAiSettings } | { error: string };
 
 export function ChatAiSection({ configured, initial }: { configured: boolean; initial: ChatAiInitial }) {
   const [open, setOpen] = useState(false);
@@ -339,7 +237,6 @@ export function ChatAiSection({ configured, initial }: { configured: boolean; in
             aiOff={aiOff}
             saving={saving}
             onSave={() => void save()}
-            month={initial.month ?? null}
           />
         )}
       </CollapsibleContent>
