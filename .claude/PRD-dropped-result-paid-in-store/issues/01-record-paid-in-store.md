@@ -29,6 +29,9 @@ Self-collect Order on the Result's account, dated when the Result was made.
     `created_at` (never later than now); a Stripe payment keeps Stripe's own time. The timeline and
     the ledger's metadata say it was dated by the customisation. `sendReceipt: false` sends neither
     the order confirmation nor the payment receipt.
+  - Once paid, the Results are unarchived, so an archived one shows under *Done*.
+  - Pay in-store's refusals still hold: an Assisted Result (its customer pays from the finish
+    page) and a Partner-assisted one are refused with that reason.
   - The Order made and not marked paid is returned with its id, so Staff can finish it on the Order
     page. Audit Log: `order.staff_create_from_result` (with `pay: "dropped_in_store"`) and
     `order.mark_paid`, as the two existing routes write.
@@ -51,3 +54,4 @@ Self-collect Order on the Result's account, dated when the Result was made.
       comes back.
 - [x] A Stripe payment is dated by Stripe, not by the Result.
 - [x] The configurator's existing undo keeps working (the from-result tests pass unchanged).
+- [x] An archived Result is unarchived once paid.
