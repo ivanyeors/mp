@@ -9,8 +9,8 @@ import { customerFilterParams } from "@/lib/crm/customer-filters";
 import type { LifecycleStage } from "@/lib/crm/lifecycle-stage";
 import type { LifecycleSummary } from "@/lib/crm/lifecycle-summary";
 import type { ReturningSummary } from "@/lib/crm/returning-customers";
-import { LifecycleChart } from "../customers/lifecycle-card";
-import { ReturningCustomersCard } from "../customers/returning-customers-card";
+import { LifecycleChart } from "./LifecycleChart";
+import { ReturningCustomersCard } from "./ReturningCustomersCard";
 import { getRetention } from "./retention-actions";
 
 type StageHref = ((stage: LifecycleStage) => string) | null;

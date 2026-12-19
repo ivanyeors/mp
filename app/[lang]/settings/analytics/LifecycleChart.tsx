@@ -1,13 +1,9 @@
 "use client";
 
-import { useState, type CSSProperties } from "react";
-import { ChevronDown } from "lucide-react";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { InfoTip } from "@/components/ui/info-tip";
+import type { CSSProperties } from "react";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { LIFECYCLE_STAGE_SHORT_RULE, type LifecycleStage } from "@/lib/crm/lifecycle-stage";
 import {
-    lifecycleStageOf,
     type LifecyclePart,
     type LifecyclePartKey,
     type LifecycleShade,
@@ -15,7 +11,7 @@ import {
     type LifecycleSummary,
 } from "@/lib/crm/lifecycle-summary";
 import { cn } from "@/lib/utils";
-import { UNDATED_TITLE } from "./lifecycle-stage-badge";
+import { UNDATED_TITLE } from "../customers/lifecycle-stage-badge";
 import { stackedPartStyle } from "./stacked-bar";
 
 const HUE: Record<LifecycleStage, string> = { lead: "lead", new: "new", loyal: "loyal", at_risk: "risk", lost: "lost" };
@@ -161,21 +157,12 @@ const ROW_GRID =
     "grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-1.5 " +
     "@4xl:grid-cols-[15rem_minmax(0,1fr)_5.5rem_4rem] @4xl:items-start @4xl:gap-x-5 @4xl:gap-y-0";
 
-function rowHint(active: boolean, inPlace: boolean): string {
-    if (!inPlace) return "Open them in Customers.";
-    return active ? "Showing them in the list; choose again to show everyone." : "Show them in the list.";
-}
-
 export function LifecycleChart({
     summary,
-    activeStage = null,
     stageHref,
-    onChooseStage,
 }: {
     summary: LifecycleSummary;
-    activeStage?: LifecycleStage | null;
     stageHref: ((stage: LifecycleStage) => string) | null;
-    onChooseStage?: (stage: LifecycleStage) => void;
 }) {
     const anyUndated = summary.stages.some((s) => s.undated > 0);
     return (
@@ -188,7 +175,6 @@ export function LifecycleChart({
             </div>
             <ol className="-mx-2 space-y-0.5" aria-label="Customer lifecycle">
                 {summary.stages.map((row) => {
-                    const active = activeStage === row.stage;
                     const cells = (
                         <>
                             <div className="col-start-1 row-start-1 min-w-0">
@@ -222,21 +208,10 @@ export function LifecycleChart({
                             {stageHref ? (
                                 <a
                                     href={stageHref(row.stage)}
-                                    onClick={
-                                        onChooseStage
-                                            ? (e) => {
-                                                  if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
-                                                  e.preventDefault();
-                                                  onChooseStage(row.stage);
-                                              }
-                                            : undefined
-                                    }
-                                    aria-label={`${lifecycleRowSummary(row)} ${rowHint(active, Boolean(onChooseStage))}`}
-                                    aria-current={active ? "true" : undefined}
+                                    aria-label={`${lifecycleRowSummary(row)} Open them in Customers.`}
                                     className={cn(
                                         ROW_GRID,
                                         "rounded-md px-2 py-2 outline-none transition-colors hover:bg-muted/60 active:bg-press focus-visible:ring-2 focus-visible:ring-ring",
-                                        active && "bg-muted ring-1 ring-border",
                                     )}
                                 >
                                     {cells}
@@ -257,72 +232,5 @@ export function LifecycleChart({
                 </p>
             ) : null}
         </div>
-    );
-}
-
-export function LifecycleCard({
-    summary,
-    activeStage,
-    stageHref,
-    onChooseStage,
-}: {
-    summary: LifecycleSummary;
-    activeStage: LifecycleStage | null;
-    stageHref: (stage: LifecycleStage) => string;
-    onChooseStage: (stage: LifecycleStage) => void;
-}) {
-    const [open, setOpen] = useState(false);
-    if (summary.total < 1) return null;
-    const loyal = lifecycleStageOf(summary, "loyal");
-    return (
-        <Card className={cn("max-md:gap-1", !open && "gap-1")}>
-            <CardHeader className={cn("pb-3 max-md:pb-0", !open && "pb-0")}>
-                <CardTitle className="text-base flex items-center gap-1.5">
-                    Customer lifecycle
-                    <InfoTip label="About the customer lifecycle">
-                        <p>
-                            Every customer is in one stage, read from their purchases, their attended re-adjustment
-                            bookings and their email consent, and nothing else. It is checked in order: Lost, Lead, At
-                            risk, Loyal, New.
-                        </p>
-                        <p>
-                            Each bar is the stage&apos;s share of all customers, split by where they are within it.
-                            Customers move both ways: an At risk customer who buys again is Loyal again.
-                        </p>
-                        <p>Choose a stage to list its customers below; the count is what the list shows.</p>
-                    </InfoTip>
-                </CardTitle>
-                <CardDescription className={cn("max-md:hidden", !open && "hidden")}>
-                    {`Where each of your ${n(summary.total)} customers is now. Choose a stage to list them.`}
-                </CardDescription>
-            </CardHeader>
-            <CardContent className="max-md:space-y-0">
-                <button
-                    type="button"
-                    onClick={() => setOpen((o) => !o)}
-                    aria-expanded={open}
-                    className="-mx-2 flex min-h-11 w-[calc(100%+1rem)] items-center justify-between gap-2 rounded-md px-2 text-left text-sm outline-none transition-colors hover:bg-muted/60 active:bg-press focus-visible:ring-2 focus-visible:ring-ring"
-                >
-                    <span className="min-w-0">
-                        <span className="font-semibold tabular-nums">{n(summary.total)}</span>
-                        {" customers, "}
-                        <span className="font-semibold tabular-nums">{`${n(loyal.customers)} (${loyal.share})`}</span>
-                        {" Loyal"}
-                    </span>
-                    <ChevronDown
-                        className={cn("size-4 shrink-0 text-muted-foreground transition-transform", open && "rotate-180")}
-                        aria-hidden
-                    />
-                </button>
-                <div className={cn("pt-2 max-md:pb-3", !open && "hidden")}>
-                    <LifecycleChart
-                        summary={summary}
-                        activeStage={activeStage}
-                        stageHref={stageHref}
-                        onChooseStage={onChooseStage}
-                    />
-                </div>
-            </CardContent>
-        </Card>
     );
 }

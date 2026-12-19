@@ -11,7 +11,7 @@ import type { Locale } from "@/lib/i18n/locales";
 import { withLocale } from "@/lib/i18n/routing";
 import { cn } from "@/lib/utils";
 import { EmailPreview, type PreviewDevice, type PreviewScheme } from "../email-preview";
-import { LIFECYCLE_PALETTE_CLASS } from "../../customers/lifecycle-card";
+import { LIFECYCLE_PALETTE_CLASS } from "../../analytics/LifecycleChart";
 import { renderFunnelEmails, type FunnelRender } from "./actions";
 import { bandSizes, campaignNamesOf, canOpenWith, cardRenderKeys, countText, MAX_RENDER_KEYS, stageEmailCounts } from "./funnel-format";
 import { EmailFlow, type FlowCtx, type PreviewTarget, type Renders } from "./funnel-flow";
