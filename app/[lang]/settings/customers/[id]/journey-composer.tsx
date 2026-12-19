@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { DatePicker } from "@/components/ui/date-picker";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
@@ -227,7 +228,7 @@ function FollowUpForm({
                     <Label htmlFor="followup-due" className="text-xs text-muted-foreground">
                         Due
                     </Label>
-                    <Input id="followup-due" type="date" value={dueOn} onChange={(e) => setDueChoice(e.target.value)} className="w-40" />
+                    <DatePicker id="followup-due" value={dueOn} onChange={setDueChoice} className="w-44" />
                 </div>
                 <div className="min-w-0 space-y-1">
                     <Label className="text-xs text-muted-foreground">For</Label>

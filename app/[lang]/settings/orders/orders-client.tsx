@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { DateRangePicker } from "@/components/ui/date-picker";
 import { Badge } from "@/components/ui/badge";
 import {
     Select,
@@ -207,10 +208,6 @@ export default function SettingsOrdersPage({
     const [dateFrom, setDateFrom] = useState("");
     const [dateTo, setDateTo] = useState("");
     const [page, setPage] = useState(1);
-    const dateRangeError =
-        dateFrom && dateTo && dateFrom > dateTo
-            ? "From date must be on or before To date."
-            : null;
 
     const [orders, setOrders] = useState<OrderRow[]>(initialData?.list?.rows ?? []);
     const [total, setTotal] = useState(initialData?.list?.total ?? 0);
@@ -237,8 +234,6 @@ export default function SettingsOrdersPage({
 
     const skipStatsFetch = useRef(Boolean(initialData?.dashboard));
     const skipOrdersFetch = useRef(Boolean(initialData?.list));
-    const summaryStats = dateRangeError ? null : stats;
-    const summaryStatsLoading = dateRangeError ? false : statsLoading;
 
     const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
     useEffect(() => {
@@ -257,7 +252,6 @@ export default function SettingsOrdersPage({
             skipStatsFetch.current = false;
             return;
         }
-        if (dateRangeError) return;
 
         const params = new URLSearchParams();
         if (dateFrom) params.set("date_from", dateFrom);
@@ -276,18 +270,11 @@ export default function SettingsOrdersPage({
         return () => {
             cancelled = true;
         };
-    }, [dateFrom, dateTo, dateRangeError, statsReload]);
+    }, [dateFrom, dateTo, statsReload]);
 
     const latestOrdersRequest = useRef(0);
     const fetchOrders = useCallback(async () => {
         const request = ++latestOrdersRequest.current;
-        if (dateRangeError) {
-            setOrders([]);
-            setTotal(0);
-            setLoading(false);
-            return;
-        }
-
         setLoading(true);
         const params = new URLSearchParams();
         if (debouncedSearch) params.set("search", debouncedSearch);
@@ -312,7 +299,7 @@ export default function SettingsOrdersPage({
         setOrders(rows);
         setTotal(count);
         setLoading(false);
-    }, [debouncedSearch, statusFilter, customOnly, attention, dateFrom, dateTo, dateRangeError, page]);
+    }, [debouncedSearch, statusFilter, customOnly, attention, dateFrom, dateTo, page]);
 
     useEffect(() => {
         if (skipOrdersFetch.current) {
@@ -387,31 +374,31 @@ export default function SettingsOrdersPage({
                 <StatTile
                     icon={ShoppingCart}
                     label="Total orders"
-                    value={summaryStats ? String(summaryStats.total_orders) : "—"}
-                    loading={summaryStatsLoading}
+                    value={stats ? String(stats.total_orders) : "—"}
+                    loading={statsLoading}
                 />
                 <StatTile
                     icon={DollarSign}
                     label="Revenue"
-                    value={summaryStats ? formatSGD(summaryStats.revenue) : "—"}
-                    loading={summaryStatsLoading}
+                    value={stats ? formatSGD(stats.revenue) : "—"}
+                    loading={statsLoading}
                 />
                 <StatTile
                     icon={TrendingUp}
                     label="Avg order value"
-                    value={summaryStats ? formatSGD(summaryStats.avg_order_value) : "—"}
-                    loading={summaryStatsLoading}
+                    value={stats ? formatSGD(stats.avg_order_value) : "—"}
+                    loading={statsLoading}
                 />
-                {canSeeCost && !summaryStatsLoading && summaryStats && (
+                {canSeeCost && !statsLoading && stats && (
                     <StatTile
                         icon={TrendingUp}
                         label="Gross margin"
                         value={
                             <>
-                                {formatSGD(summaryStats.total_gross_margin ?? 0)}
-                                {summaryStats.avg_margin_pct != null && (
+                                {formatSGD(stats.total_gross_margin ?? 0)}
+                                {stats.avg_margin_pct != null && (
                                     <span className="ml-1 text-xs font-normal text-muted-foreground">
-                                        ({formatMarginPct(summaryStats.avg_margin_pct)} avg)
+                                        ({formatMarginPct(stats.avg_margin_pct)} avg)
                                     </span>
                                 )}
                             </>
@@ -421,8 +408,8 @@ export default function SettingsOrdersPage({
                 <StatTile
                     icon={Clock}
                     label="Pending orders"
-                    value={summaryStats ? String(summaryStats.pending_orders) : "—"}
-                    loading={summaryStatsLoading}
+                    value={stats ? String(stats.pending_orders) : "—"}
+                    loading={statsLoading}
                 />
             </div>
 
@@ -472,38 +459,17 @@ export default function SettingsOrdersPage({
                     </Button>
                 </div>
 
-                <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-row sm:items-center">
-                    <Input
-                        type="date"
-                        value={dateFrom}
-                        onChange={(e) => {
-                            setDateFrom(e.target.value);
-                            setPage(1);
-                            setStatsLoading(true);
-                        }}
-                        max={dateTo || undefined}
-                        className="w-full sm:w-40"
-                        aria-label="From date"
-                    />
-                    <span className="text-muted-foreground text-sm hidden sm:inline">to</span>
-                    <Input
-                        type="date"
-                        value={dateTo}
-                        onChange={(e) => {
-                            setDateTo(e.target.value);
-                            setPage(1);
-                            setStatsLoading(true);
-                        }}
-                        min={dateFrom || undefined}
-                        className="w-full sm:w-40"
-                        aria-label="To date"
-                    />
-                </div>
-                {dateRangeError && (
-                    <p role="alert" className="basis-full text-sm text-destructive">
-                        {dateRangeError}
-                    </p>
-                )}
+                <DateRangePicker
+                    value={{ from: dateFrom, to: dateTo }}
+                    onChange={(next) => {
+                        setDateFrom(next.from);
+                        setDateTo(next.to);
+                        setPage(1);
+                        setStatsLoading(true);
+                    }}
+                    clearable
+                    aria-label="Order dates"
+                />
             </div>
 
             {loading ? (
