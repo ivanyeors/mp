@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import {
   Archive,
   ArchiveRestore,
+  Banknote,
   MoreVertical,
   RefreshCw,
   Send,
@@ -99,8 +100,10 @@ import { MeasuredBySelect } from "@/components/results/measured-by-select";
 import { droppedCustomersHref, droppedMarketing, type DroppedMarketing } from "@/lib/results/dropped-marketing";
 import { resultAwaitsPayment } from "@/components/results/awaiting-payment-note";
 import { LinkCustomerDialog, type LinkedResult } from "./link-customer-dialog";
+import { RecordPaidInStoreDialog } from "./record-paid-in-store-dialog";
 import { UnlinkCustomerDialog, type UnlinkedResults } from "./unlink-customer-dialog";
 import { normaliseResultEmail } from "@/lib/results/owner";
+import { offersPaidInStore } from "@/lib/results/paid-in-store-rules";
 
 type YesNoEmpty = "yes" | "no" | "";
 
@@ -267,11 +270,13 @@ export default function ResultsPage({
   canOpenCustomers = false,
   canLinkCustomers = false,
   canNamePillows = false,
+  canMarkPaid = false,
 }: {
   initialData?: ResultsInitialData;
   canOpenCustomers?: boolean;
   canLinkCustomers?: boolean;
   canNamePillows?: boolean;
+  canMarkPaid?: boolean;
 }) {
   const router = useRouter();
   const pathname = usePathname() ?? "/";
@@ -320,6 +325,7 @@ export default function ResultsPage({
   const [deleteTarget, setDeleteTarget] = useState<MpConfigResponseRow | null>(null);
   const [linking, setLinking] = useState<ResultsEntry | null>(null);
   const [unlinking, setUnlinking] = useState<ResultsEntry | null>(null);
+  const [recording, setRecording] = useState<ResultsEntry | null>(null);
   const [askMeasuredBy, setAskMeasuredBy] = useState<AskMeasuredBy | null>(null);
   const [askedValue, setAskedValue] = useState("");
   const [askBusy, setAskBusy] = useState(false);
@@ -842,12 +848,16 @@ export default function ResultsPage({
   const telegramLabel = (row: MpConfigResponseRow) =>
     sending[row.id] ? "Sending…" : row.is_final ? "Sent to group" : "Send to Telegram";
 
+  const paidInStoreOffered = (entry: ResultsEntry) =>
+    canMarkPaid && offersPaidInStore(entryMembers(entry).map((m) => m.row));
+
   const rowMenu = (entry: ResultsEntry, isDeleting: boolean, withTelegram: boolean) => {
     const row = entry.lead.row;
     const archived = archivedIds.has(row.id);
     const archiveBlocked = archived ? null : entryArchiveRefusal(entry);
     const linkable = canLinkCustomers && entryMembers(entry).every((m) => memberBucket(m) === "dropped");
     const unlinkable = canLinkCustomers && entryMembers(entry).some((m) => m.row.staff_linked);
+    const recordable = paidInStoreOffered(entry) && Boolean(row.customer_email?.trim() || row.customer_id);
     return (
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
@@ -884,6 +894,12 @@ export default function ResultsPage({
             <DropdownMenuItem onSelect={() => setUnlinking(entry)}>
               <UserMinus className="h-4 w-4" />
               Unlink customer…
+            </DropdownMenuItem>
+          ) : null}
+          {recordable ? (
+            <DropdownMenuItem onSelect={() => setRecording(entry)}>
+              <Banknote className="h-4 w-4" />
+              Record in-store payment…
             </DropdownMenuItem>
           ) : null}
           {withTelegram ? (
@@ -1167,8 +1183,22 @@ export default function ResultsPage({
           pair={entryMembers(linking).length > 1}
           resultName={safeString(linking.lead.row.data?.name) || null}
           canNamePillows={canNamePillows}
+          canRecordPayment={paidInStoreOffered(linking)}
           onClose={() => setLinking(null)}
           onLinked={linkedCustomer}
+          onRecorded={() => void load("replace")}
+        />
+      ) : null}
+
+      {recording ? (
+        <RecordPaidInStoreDialog
+          resultId={recording.lead.row.id}
+          pair={entryMembers(recording).length > 1}
+          onClose={() => setRecording(null)}
+          onRecorded={() => {
+            setRecording(null);
+            void load("replace");
+          }}
         />
       ) : null}
 

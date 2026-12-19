@@ -56,6 +56,8 @@ const refuse = (status: number, error: string, orderId?: string): PaidInStoreRef
   ...(orderId ? { orderId } : {}),
 });
 
+const STILL_ARCHIVED = "The customisation is still archived: unarchive it to see it under Done.";
+
 const UNPRICEABLE = (why: string) => `This build can't be priced (${why}), so it can't be recorded as paid.`;
 
 const hasBuyer = (anchor: ResultRow) => Boolean(normaliseResultEmail(anchor.customer_email) || anchor.customer_id);
@@ -166,6 +168,11 @@ export async function recordPaidInStore(
       resultIds: made.resultIds,
     };
   }
+  const { error: unarchiveErr } = await admin
+    .from("mp_config_responses")
+    .update({ archived_at: null })
+    .in("id", made.resultIds)
+    .not("archived_at", "is", null);
   return {
     ok: true,
     orderId: made.orderId,
@@ -174,6 +181,6 @@ export async function recordPaidInStore(
     paidAt: marked.paidAt,
     method: marked.method,
     resultIds: made.resultIds,
-    warnings: marked.warnings,
+    warnings: unarchiveErr ? [...marked.warnings, STILL_ARCHIVED] : marked.warnings,
   };
 }

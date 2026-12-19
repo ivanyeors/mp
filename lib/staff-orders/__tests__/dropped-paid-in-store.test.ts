@@ -342,6 +342,12 @@ describe("recording a Did not pay Result as paid in store", () => {
     expect(onlyOrder().shipping_address).toMatchObject({ collect_location: { id: "studio-1" } });
   });
 
+  it("takes an archived Result out of the archive, so it shows under Done", async () => {
+    seed([droppedPillow({ archived_at: "2026-12-10T02:00:00.000Z" })]);
+    expect((await record()).status).toBe(200);
+    expect(result(PILLOW).archived_at).toBeNull();
+  });
+
   it("a Paired build is one Order carrying both builds", async () => {
     seed([droppedPillow({ paired_build_id: PILLOW }), droppedBolster(COMPANION, { paired_build_id: PILLOW })]);
     const body = await (await record({}, COMPANION)).json();
