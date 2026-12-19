@@ -17,7 +17,7 @@ demoable path through the layers it touches.
 | [01](01-crm-sidebar-group.md) · [#337](https://github.com/ivanyeors/mp/issues/337) | One CRM group in the sidebar, in loop order | AFK | **built** | none |
 | [02](02-hand-off-links.md) · [#338](https://github.com/ivanyeors/mp/issues/338) | Hand-offs: every page in the loop links to the next | AFK | **built** (`claude/crm-loop-handoffs-dropoff`) | 01 |
 | [03](03-lifecycle-stage.md) · [#339](https://github.com/ivanyeors/mp/issues/339) | A lifecycle stage on every Customer: Lead, New, Loyal, At risk, Lost | AFK | **built** (`claude/crm-loop-handoffs-dropoff`), reworked into the funnel 2026-10-28 | none (decisions 1 and 4 settled) |
-| [04](04-stage-chips.md) · [#340](https://github.com/ivanyeors/mp/issues/340) | Stage chips above the Customers list, counted live | AFK | not started | 03 |
+| [04](04-stage-chips.md) · [#340](https://github.com/ivanyeors/mp/issues/340) | Stage chips above the Customers list, counted live | AFK | **chips built** (slice 13); *Email this stage* to do | 03 |
 | [05](05-next-step-on-customer.md) · [#341](https://github.com/ivanyeors/mp/issues/341) | The next step on the Customer | AFK | **built** | 03 |
 | [06](06-retention-numbers.md) · [#342](https://github.com/ivanyeors/mp/issues/342) | The scorecard: is the loop working? | AFK | **headline built**; the other metrics to do | 03 |
 | [07](07-stage-playbooks.md) · [#343](https://github.com/ivanyeors/mp/issues/343) | Playbooks: a ready-written campaign for each stage | AFK, then HITL | **built**; the owner approved all four (2026-11-01) | 02, 03 |
@@ -25,8 +25,8 @@ demoable path through the layers it touches.
 | [09](09-shopify-order-history.md) · [#345](https://github.com/ivanyeors/mp/issues/345) | Shopify-era order history, settled once, for the same lifecycle | AFK, then HITL | **not planned** (2026-12-03): Shopify is no longer in use; never built | owner confirms the ADR 0029 amendment |
 | [10](10-ask-why-they-left.md) · [#346](https://github.com/ivanyeors/mp/issues/346) | Ask why they left, and close the loop | part 1 AFK, part 2 HITL | **part 1 built** (`claude/crm-loop-handoffs-dropoff`) | none (part 1) |
 | [11](11-why-they-unsubscribe.md) · [#352](https://github.com/ivanyeors/mp/issues/352) | Ask why they unsubscribe, and keep it on the Lost Customer | AFK, then HITL | **built**; the owner approved the answers (2026-11-01) | 03 |
-| [12](12-retention-tab-on-analytics.md) | A Retention tab on Analytics: the lifecycle chart and returning customers, moved off Customers (owner, 2026-12-19) | AFK | in progress | none |
-| [13](13-customers-list-top.md) | The top of the Customers list: search first, stage chips (most of 04), Segments on one line (owner, 2026-12-19) | AFK | in progress | none |
+| [12](12-retention-tab-on-analytics.md) | A Retention tab on Analytics: the lifecycle chart and returning customers, moved off Customers (owner, 2026-12-19) | AFK | **built** | none |
+| [13](13-customers-list-top.md) | The top of the Customers list: search first, stage chips (most of 04), Segments on one line (owner, 2026-12-19) | AFK | **built** | none |
 
 ## Dependency graph
 

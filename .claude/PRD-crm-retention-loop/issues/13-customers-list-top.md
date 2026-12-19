@@ -2,7 +2,7 @@
 
 **Issue:** not filed
 **Type:** AFK
-**Status:** in progress (2026-12-19)
+**Status:** **built** (2026-12-19)
 **Blocked by:** none (builds most of 04; runs beside 12)
 **Labels:** `enhancement`, `P2`, `area:admin`
 
@@ -66,17 +66,29 @@ imports and the `returning` prop), and `getReturningCustomers()` in `page.tsx`. 
 - No search on phone numbers: it needs a migration of `customer_overview.search_text`.
 - No *Email this stage* (04's campaign hand-off).
 
+## As built (2026-12-19)
+
+- `customers/stage-chips.tsx` draws the chips. `customers-client.tsx` orders the tab as toolbar, chips,
+  Segments, filter summary, list. `segments-row.tsx` collapses to 5 (plus the chosen one).
+  `customers-page-tabs.tsx` has the one *Import* menu.
+- The placeholder is *Search name or email*: the longer one was cut off on a 390 px phone.
+- With long Segment names, five chips can take two lines on a desktop; that is the fixed count,
+  not a measurement.
+- On a phone the chosen stage chip is scrolled into view (a ref callback, no effect).
+- **Tests:** `customers/__tests__/customers-list-top-render.test.tsx`,
+  `customers-list-top-mount.test.tsx`; `import/__tests__/page-gate.test.tsx` checks the menu.
+
 ## Acceptance criteria
 
-- [ ] On the Customers tab the search box comes before the stage chips, the Segments and the list.
+- [x] On the Customers tab the search box comes before the stage chips, the Segments and the list.
   Neither *Customer lifecycle* nor *Returning customers* renders on the page.
-- [ ] The stage chips show *All* and the five stages in order, with counts from the summary, and
+- [x] The stage chips show *All* and the five stages in order, with counts from the summary, and
   "—" when it failed.
-- [ ] Choosing a chip filters the list to that stage and marks it active. Choosing it again or
+- [x] Choosing a chip filters the list to that stage and marks it active. Choosing it again or
   *All* clears the filter. Each chip's href opens the same filter.
-- [ ] With more than 5 Segments, 5 show plus the chosen one and *+N more*, which expands to all.
-- [ ] The clear (×) button empties the search and the list returns to unfiltered.
-- [ ] *Import* is one menu with the items the viewer may use.
-- [ ] `04-stage-chips.md` says what is built and that *Email this stage* is still to build.
-- [ ] Desktop and phone screenshots: on a phone the search box is on the first screen, and the
+- [x] With more than 5 Segments, 5 show plus the chosen one and *+N more*, which expands to all.
+- [x] The clear (×) button empties the search and the list returns to unfiltered.
+- [x] *Import* is one menu with the items the viewer may use.
+- [x] `04-stage-chips.md` says what is built and that *Email this stage* is still to build.
+- [x] Desktop and phone screenshots: on a phone the search box is on the first screen, and the
   chip row scrolls sideways without widening the page.

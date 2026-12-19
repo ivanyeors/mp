@@ -2,7 +2,7 @@
 
 **Issue:** not filed
 **Type:** AFK
-**Status:** in progress (2026-12-19)
+**Status:** **built** (2026-12-19)
 **Blocked by:** none (03 and 06's headline are built)
 **Labels:** `enhancement`, `P2`, `area:admin`, `area:analytics`
 
@@ -53,14 +53,29 @@ cohort table under it. Choosing *At risk* opens the Customers list filtered to A
   from `../customers/…` for now.
 - No new metrics from slice 06's list.
 
+## As built (2026-12-19)
+
+- `analytics/RetentionTab.tsx` loads `getRetention()` (`analytics/retention-actions.ts`, guarded by
+  `assertAdmin("analytics")`) through `hooks/use-keyed-load.ts`, and draws the lifecycle card, always
+  open, above `ReturningCustomersCard`. A failed part reads "Couldn't load …" with *Try again*.
+- After slice 13 merged, the chart and the card moved to where they render:
+  `analytics/LifecycleChart.tsx` (was `customers/lifecycle-card.tsx`; the collapsible
+  `LifecycleCard` and the in-list filtering mode are gone, since the stage chips replaced them),
+  `analytics/ReturningCustomersCard.tsx` and `analytics/stacked-bar.ts`. The Email funnel imports
+  `LIFECYCLE_PALETTE_CLASS` from `LifecycleChart.tsx`.
+- On a 390 px phone the six tabs fold into the tab list's own menu button, as every Analytics tab
+  does at that width.
+- **Tests:** `analytics/__tests__/retention-tab.test.tsx`, `retention-actions.test.ts`,
+  `lifecycle-chart-render.test.tsx`; `analytics/analytics-ui.check.ts`.
+
 ## Acceptance criteria
 
-- [ ] `?tab=retention` opens a *Retention* tab after *Customers*, with the question above.
-- [ ] The tab shows the lifecycle chart, open, with one row per stage in funnel order, and the
+- [x] `?tab=retention` opens a *Retention* tab after *Customers*, with the question above.
+- [x] The tab shows the lifecycle chart, open, with one row per stage in funnel order, and the
   Returning customers card under it.
-- [ ] With `customers`, each stage row links to the Customers list filtered to that stage. Without
+- [x] With `customers`, each stage row links to the Customers list filtered to that stage. Without
   it, no row is a link.
-- [ ] The action refuses a caller without `analytics`.
-- [ ] A failed read shows "Couldn't load", never zero or a blank card.
-- [ ] Desktop and phone screenshots: six tabs fit or scroll on a 390 px phone without widening the
+- [x] The action refuses a caller without `analytics`.
+- [x] A failed read shows "Couldn't load", never zero or a blank card.
+- [x] Desktop and phone screenshots: six tabs fit or scroll on a 390 px phone without widening the
   page, and both cards read correctly.
