@@ -755,6 +755,19 @@ describe("recording a Result whose hold expired with no card hold as paid in sto
     expect(result(PILLOW)).toMatchObject({ status: "expired", order_id: null, authorized_amount: 510, archived_at: filed });
   });
 
+  it("an archived card step whose card lands during the record stays out of the archive, since the record never claimed it", async () => {
+    seed([droppedPillow({ source: "online_purchase", authorized_amount: 510, assigned_at: null, archived_at: "2026-12-15T02:00:00.000Z" })]);
+    h.broken = (table, patch) => {
+      if (table === "mp_config_responses" && patch.order_id && result(PILLOW).payment_intent_id == null) {
+        Object.assign(result(PILLOW), { payment_intent_id: "pi_raced", archived_at: null });
+      }
+      return false;
+    };
+    expect((await record()).status).toBe(409);
+    expect(h.db.orders).toEqual([]);
+    expect(result(PILLOW)).toMatchObject({ status: "held", payment_intent_id: "pi_raced", archived_at: null });
+  });
+
   it("the review step's own planner still takes only a held Result", async () => {
     seed([ranOut({ source: "manual", authorized_amount: null })]);
     const plan = await planOrderFromResult(supabaseAdmin(), PILLOW);

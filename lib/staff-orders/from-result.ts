@@ -342,8 +342,8 @@ export async function createOrderFromResult(
         .eq("id", id)
         .eq("order_id", orderId);
       if (onlyStatus) back = back.eq("status", onlyStatus);
-      await back;
-      if (was.archived_at) {
+      const { data: reverted } = await back.select("id");
+      if (was.archived_at && reverted?.length) {
         await admin
           .from("mp_config_responses")
           .update({ archived_at: was.archived_at })
