@@ -38,7 +38,14 @@ type Refusal = { ok: false; status: number; error: string };
 
 async function moveOutOfDropped(
   admin: Admin,
-  row: { id: string; paired_build_id: string | null; filling_template_id: number | null; payment_intent_id: string | null; assigned_at: string | null },
+  row: {
+    id: string;
+    paired_build_id: string | null;
+    filling_template_id: number | null;
+    payment_intent_id: string | null;
+    assigned_at: string | null;
+    final_amount: number | string | null;
+  },
   total: number,
 ): Promise<{ ok: true; paired: { label: string; total: number } | null } | Refusal> {
   const life = transitionResult(
@@ -52,7 +59,8 @@ async function moveOutOfDropped(
     : { data: [], error: null };
   if (othersErr) return { ok: false, status: 500, error: othersErr.message };
 
-  const movers: Array<{ id: string; total: number; assigned_at: string | null }> = [{ id: row.id, total, assigned_at: row.assigned_at }];
+  type Mover = { id: string; total: number; assigned_at: string | null; final_amount: number | string | null };
+  const movers: Mover[] = [{ id: row.id, total, assigned_at: row.assigned_at, final_amount: row.final_amount }];
   for (const other of others ?? []) {
     if (other.status !== "held") continue;
     if (!awaitsPaymentRequest(other)) {
@@ -60,41 +68,33 @@ async function moveOutOfDropped(
     }
     const build = await loadAssignedBuild(admin, other);
     if (!build.ok) return { ok: false, status: 400, error: `${buildName(other)}: ${build.error}` };
-    movers.push({ id: other.id, total: build.pricing.total, assigned_at: other.assigned_at });
+    movers.push({ id: other.id, total: build.pricing.total, assigned_at: other.assigned_at, final_amount: other.final_amount });
   }
 
+  const now = new Date().toISOString();
+  const moved: Mover[] = [];
   for (const m of movers) {
-    const { data: priced, error: priceErr } = await admin
+    const { data: claimed, error: claimErr } = await admin
       .from("mp_config_responses")
-      .update({ final_amount: m.total })
+      .update({ status: life.status, assigned_at: now, final_amount: m.total })
       .eq("id", m.id)
       .eq("status", "held")
       .is("order_id", null)
+      .is("payment_intent_id", null)
       .select("id");
-    if (priceErr) return { ok: false, status: 500, error: priceErr.message };
-    if (!priced?.length) return { ok: false, status: 409, error: "This Result moved on — reload it before requesting payment" };
-  }
-
-  const ids = movers.map((m) => m.id);
-  const { data: claimed, error: claimErr } = await admin
-    .from("mp_config_responses")
-    .update({ status: life.status, assigned_at: new Date().toISOString() })
-    .in("id", ids)
-    .eq("status", "held")
-    .is("order_id", null)
-    .is("payment_intent_id", null)
-    .select("id");
-  if (claimErr) return { ok: false, status: 500, error: claimErr.message };
-  if (claimed?.length !== ids.length) {
-    const byId = new Map(movers.map((m) => [m.id, m]));
-    for (const c of claimed ?? []) {
-      await admin
-        .from("mp_config_responses")
-        .update({ status: "held", assigned_at: byId.get(c.id)?.assigned_at ?? null })
-        .eq("id", c.id)
-        .eq("status", life.status);
+    if (claimErr || !claimed?.length) {
+      for (const back of moved) {
+        await admin
+          .from("mp_config_responses")
+          .update({ status: "held", assigned_at: back.assigned_at, final_amount: back.final_amount })
+          .eq("id", back.id)
+          .eq("status", life.status);
+      }
+      return claimErr
+        ? { ok: false, status: 500, error: claimErr.message }
+        : { ok: false, status: 409, error: "This Result moved on — reload it before requesting payment" };
     }
-    return { ok: false, status: 409, error: "This Result moved on — reload it before requesting payment" };
+    moved.push(m);
   }
 
   const partner = pickPartner(others ?? [], row.id);

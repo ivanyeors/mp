@@ -1572,4 +1572,33 @@ describe("A Dropped Result: Save assignment keeps it in Dropped, Request payment
     expect(acc.status, JSON.stringify(acc.body)).toBe(200);
     expect(acc.body).toMatchObject({ needsTopUp: true, topUpAmount: PAIR_QUOTE });
   });
+
+  it("MONEY: when the second build cannot move, the first goes back to Dropped with its saved price, and nothing is emailed", async () => {
+    expect((await holdPair()).status).toBe(200);
+    await assignPillow();
+    await assignBolster();
+    expect([R(ANCHOR).final_amount, R(COMP).final_amount]).toEqual([PILLOW_QUOTE, BOLSTER_QUOTE]);
+    h.pillowBase = 320;
+    f.db.faults.push({
+      table: "mp_config_responses",
+      op: "update",
+      error: { code: "XX000", message: "connection reset" },
+      when: (patch) => (patch as Row).status === "assigned" && (patch as Row).final_amount === BOLSTER_QUOTE,
+    });
+
+    const asked = await requestPayment(ANCHOR);
+    expect(asked.status).toBe(500);
+    expect(R(ANCHOR)).toMatchObject({ status: "held", final_amount: PILLOW_QUOTE });
+    expect(R(ANCHOR).assigned_at ?? null).toBeNull();
+    expect(R(COMP)).toMatchObject({ status: "held", final_amount: BOLSTER_QUOTE });
+    expect([bucketOf(ANCHOR), bucketOf(COMP)]).toEqual(["dropped", "dropped"]);
+    expect(ready()).toHaveLength(0);
+
+    const retry = await requestPayment(ANCHOR);
+    expect(retry.status, JSON.stringify(retry.body)).toBe(200);
+    const pillowWithGst = Math.round((PILLOW_QUOTE + 20 * 1.09) * 100) / 100;
+    expect(R(ANCHOR).final_amount).toBe(pillowWithGst);
+    expect([R(ANCHOR).status, R(COMP).status]).toEqual(["assigned", "assigned"]);
+    expect(ready()).toHaveLength(1);
+  });
 });
