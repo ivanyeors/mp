@@ -38,7 +38,7 @@ export type FromResultOptions = {
 export type Refusal = Extract<FromResultOutcome, { ok: false }>;
 
 export const FROM_RESULT_COLUMNS =
-  `${ASSIGNED_BUILD_COLUMNS}, status, source, suggested_size, suggested_tier, suggested_length, payment_intent_id, authorized_amount, order_id, customer_id, customer_email, customer_phone, coupon_id, coupon_code, attribution_source, is_pre_order, data, assigned_at` as const;
+  `${ASSIGNED_BUILD_COLUMNS}, status, source, suggested_size, suggested_tier, suggested_length, payment_intent_id, authorized_amount, order_id, customer_id, customer_email, customer_phone, coupon_id, coupon_code, attribution_source, is_pre_order, data, assigned_at, archived_at` as const;
 
 export type FromResultRow = {
   id: string;
@@ -73,6 +73,7 @@ export type FromResultRow = {
   is_pre_order: boolean | null;
   data: unknown;
   assigned_at: string | null;
+  archived_at?: string | null;
 };
 
 const refuse = (status: number, error: string, orderId?: string): Refusal => ({
@@ -92,6 +93,9 @@ export function whyNotPayableInPerson(
   if (row.attribution_source === "assist") return refuse(409, "A Partner-assisted customisation keeps its card hold.");
   if (row.authorized_amount != null && from === "review_step") {
     return refuse(409, "A card hold was started for this customisation. Wait for it, or cancel it first.");
+  }
+  if (row.status === "expired" && from === "review_step") {
+    return refuse(409, "This customisation's hold expired. Record its in-store payment from Dropped on the Results page.");
   }
   const life = transitionResult(
     { status: row.status as "held", filling_template_id: row.filling_template_id, payment_intent_id: row.payment_intent_id },
@@ -163,11 +167,13 @@ async function buyerOf(
   };
 }
 
-type Before = Pick<FromResultRow, "assigned_at" | "authorized_amount" | "shipping_method" | "shipping_rate" | "shipping_address">;
+type Before = Pick<FromResultRow, "status" | "assigned_at" | "authorized_amount" | "archived_at" | "shipping_method" | "shipping_rate" | "shipping_address">;
 
 const beforeOf = (row: FromResultRow): Before => ({
+  status: row.status,
   assigned_at: row.assigned_at ?? null,
   authorized_amount: row.authorized_amount ?? null,
+  archived_at: row.archived_at ?? null,
   shipping_method: row.shipping_method,
   shipping_rate: row.shipping_rate,
   shipping_address: row.shipping_address,
@@ -209,8 +215,10 @@ export async function planOrderFromResult(
       .eq("paired_build_id", anchorRow.id)
       .neq("id", anchorRow.id);
     if (error) return refuse(500, error.message);
+    const ranOutTogether = (c: FromResultRow) => anchorRow.status === "expired" && c.status === "expired";
     const waiting = ((companions ?? []) as unknown as FromResultRow[]).filter(
-      (c) => !hasEnded(c) && (c.status === "held" || c.status === "awaiting_payment" || c.payment_intent_id),
+      (c) =>
+        ranOutTogether(c) || (!hasEnded(c) && (c.status === "held" || c.status === "awaiting_payment" || c.payment_intent_id)),
     );
     if (waiting.length > 1) return refuse(409, "This Paired build has changed. Reload and try again.");
     mateRow = waiting[0] ?? null;
@@ -330,11 +338,20 @@ export async function createOrderFromResult(
       }
       let back = admin
         .from("mp_config_responses")
-        .update({ status: "held", order_id: null, final_amount: null, assigned_at: was.assigned_at, ...delivery(was) })
+        .update({ status: was.status, order_id: null, final_amount: null, assigned_at: was.assigned_at, ...delivery(was) })
         .eq("id", id)
         .eq("order_id", orderId);
       if (onlyStatus) back = back.eq("status", onlyStatus);
-      await back;
+      const { data: reverted } = await back.select("id");
+      if (was.archived_at && reverted?.length) {
+        await admin
+          .from("mp_config_responses")
+          .update({ archived_at: was.archived_at })
+          .eq("id", id)
+          .is("order_id", null)
+          .eq("status", String(was.status))
+          .is("archived_at", null);
+      }
     }
   };
 
@@ -361,11 +378,12 @@ export async function createOrderFromResult(
   );
   if (!life.ok) return undo(500, life.error);
   const changed = "This customisation changed while its order was being made. Reload and try again.";
+  const claimedFrom = [...new Set([...before.values()].map((was) => String(was.status)))];
   const { data: claimed, error: claimErr } = await admin
     .from("mp_config_responses")
     .update({ status: life.status, order_id: orderId, assigned_at: now.toISOString() })
     .in("id", memberIds)
-    .eq("status", "held")
+    .in("status", claimedFrom)
     .is("payment_intent_id", null)
     .is("order_id", null)
     .select("id");
