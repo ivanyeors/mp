@@ -15,6 +15,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { InfoTip } from "@/components/ui/info-tip";
 import { Input } from "@/components/ui/input";
+import { DateTimePicker } from "@/components/ui/date-picker";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
@@ -804,21 +805,24 @@ export function DiscountEditorClient({
                             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                                 <div className="space-y-1.5">
                                     <Label htmlFor="starts_at">Start date</Label>
-                                    <Input
+                                    <DateTimePicker
                                         id="starts_at"
-                                        type="datetime-local"
+                                        aria-label="Start date"
                                         value={form.starts_at}
-                                        onChange={(e) => set("starts_at", e.target.value)}
+                                        onChange={(v) => set("starts_at", v)}
+                                        clearable
                                     />
                                 </div>
 
                                 <div className="space-y-1.5">
                                     <Label htmlFor="expires_at">End date</Label>
-                                    <Input
+                                    <DateTimePicker
                                         id="expires_at"
-                                        type="datetime-local"
+                                        aria-label="End date"
                                         value={form.expires_at}
-                                        onChange={(e) => set("expires_at", e.target.value)}
+                                        onChange={(v) => set("expires_at", v)}
+                                        defaultTime="23:59"
+                                        clearable
                                     />
                                 </div>
                             </div>

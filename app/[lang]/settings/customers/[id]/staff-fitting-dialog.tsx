@@ -14,6 +14,7 @@ import {
     DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { DatePicker } from "@/components/ui/date-picker";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
@@ -138,12 +139,11 @@ export function StaffFittingDialog({
                     <div className="grid gap-4 sm:grid-cols-2">
                         <div className="space-y-1.5">
                             <Label htmlFor="fitting-date">Date of the fitting</Label>
-                            <Input
+                            <DatePicker
                                 id="fitting-date"
-                                type="date"
                                 max={todayInSingapore()}
                                 value={answers.fittedOn}
-                                onChange={(e) => set("fittedOn", e.target.value)}
+                                onChange={(v) => set("fittedOn", v)}
                             />
                         </div>
                         <div className="space-y-1.5">

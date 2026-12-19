@@ -104,6 +104,7 @@ const eslintConfig = defineConfig([
       "mp/no-effect": "error",
       "mp/no-comment": "error",
       "mp/telegram-link": "error",
+      "mp/no-native-date-input": "error",
       ...banModules(SHOPIFY, SCRIPTS),
     },
   },

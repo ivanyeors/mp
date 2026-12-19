@@ -6,6 +6,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { AlertTriangle, CheckCircle2, ChevronLeft, Download, Loader2, Lock, RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { DatePicker } from "@/components/ui/date-picker";
 import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Badge } from "@/components/ui/badge";
@@ -558,12 +559,7 @@ export function ImportPanel({
                 </div>
                 <div className="grid max-w-xs gap-1.5">
                     <Label htmlFor="import-exported-at">Exported from Shopify on</Label>
-                    <Input
-                        id="import-exported-at"
-                        type="date"
-                        value={exportedAt}
-                        onChange={(e) => setExportedAt(e.target.value)}
-                    />
+                    <DatePicker id="import-exported-at" value={exportedAt} onChange={setExportedAt} />
                     <p className="text-sm text-muted-foreground">
                         Recorded with each customer&apos;s marketing choice. It starts at the file&apos;s date.
                     </p>
