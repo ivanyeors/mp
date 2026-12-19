@@ -107,7 +107,7 @@ export function ChatAiPanel({
         </div>
         <p className="mt-1.5 text-xs text-muted-foreground">
           {value.enabled
-            ? `Hands to the team when stuck. Skips anyone who chatted with the team in the last ${RECENT_TEAM_CHAT_DAYS} days.`
+            ? `Hands to the team when stuck. Skips anyone the team replied to in the last ${RECENT_TEAM_CHAT_DAYS} days.`
             : "Off. Every chat goes to the team."}
         </p>
         {aiOff && (

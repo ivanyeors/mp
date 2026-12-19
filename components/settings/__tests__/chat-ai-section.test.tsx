@@ -32,8 +32,8 @@ describe("the website chat AI panel", () => {
     expect(html).toContain("Off. Every chat goes to the team.");
   });
 
-  it("says, when on, that a recent chat with the team skips the AI", () => {
-    expect(render({ enabled: true })).toContain(`Skips anyone who chatted with the team in the last ${RECENT_TEAM_CHAT_DAYS} days.`);
+  it("says, when on, that a recent Team reply skips the AI", () => {
+    expect(render({ enabled: true })).toContain(`Skips anyone the team replied to in the last ${RECENT_TEAM_CHAT_DAYS} days.`);
   });
 
   it("sets the share with a slider that says what the number means", () => {
