@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import { fakeSupabaseAdmin, type FakeDb } from "@/lib/supabase/__tests__/fake-admin";
 
-import { isLoggableNight, loggableNights, sleptMinutes, SleepLogSchema } from "../nights";
+import { isLoggableNight, loggableNights, sleepTimesError, sleptMinutes, SleepLogSchema } from "../nights";
 import { deleteSleepNights, loadSleepNights } from "../server";
 
 describe("the nights a Customer can log", () => {
@@ -18,7 +18,18 @@ describe("the nights a Customer can log", () => {
 
   it("count the time slept across midnight", () => {
     expect(sleptMinutes("23:30", "07:15")).toBe(465);
+    expect(sleptMinutes("23:30", "07:00") / 60).toBe(7.5);
     expect(sleptMinutes("01:00", "08:00")).toBe(420);
+  });
+
+  it("refuse a wake time before bedtime on the same evening, and no time slept at all", () => {
+    const log = (bedtime: string, wokeAt: string) => SleepLogSchema.safeParse({ night: "2026-12-17", bedtime, wokeAt, feel: null });
+    expect(log("23:30", "07:00").success).toBe(true);
+    expect(log("21:00", "13:00").success).toBe(true);
+    expect(sleepTimesError("23:30", "22:00")).toBe("That's more than 16 hours of sleep. Check bedtime and woke up.");
+    expect(log("23:30", "22:00").error?.issues).toEqual([expect.objectContaining({ path: ["wokeAt"], message: sleepTimesError("23:30", "22:00") })]);
+    expect(log("21:00", "13:01").success).toBe(false);
+    expect(log("23:30", "23:30").success).toBe(false);
   });
 
   it("take a 24-hour time and one of three feels, or none", () => {

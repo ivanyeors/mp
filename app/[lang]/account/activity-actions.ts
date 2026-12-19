@@ -78,7 +78,10 @@ export async function setWashDay(day: unknown): Promise<ActivityResult> {
 
 export async function logSleep(night: unknown, bedtime: unknown, wokeAt: unknown, feel: unknown): Promise<PointsResult> {
   const parsed = SleepLogSchema.safeParse({ night, bedtime, wokeAt, feel: feel ?? null });
-  if (!parsed.success) return { ok: false, error: "Add when you went to bed and woke up." };
+  if (!parsed.success) {
+    const times = parsed.error.issues.find((issue) => issue.code === "custom");
+    return { ok: false, error: times?.message ?? "Add when you went to bed and woke up." };
+  }
   if (!isLoggableNight(parsed.data.night, today())) return { ok: false, error: "Log last night or the night before." };
   const customerId = await getCurrentCustomerId();
   if (!customerId) return SIGNED_OUT;

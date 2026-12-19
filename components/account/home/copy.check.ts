@@ -37,6 +37,12 @@ const BANNED = [
   "heal(?:s|ed|ing)?",
   "treat(?:s|ed|ing|ments?)?",
   "improve your sleep",
+  "averages?",
+  "targets?",
+  "sleep quality",
+  "quality of (?:your )?sleep",
+  "(?:better|good|bad|poor|deep|restful) sleep",
+  "sleep better",
   "clinical(?:ly)?",
   "doctors?",
   "money pillow",
@@ -149,6 +155,8 @@ assert.deepEqual(bannedIn(`export const A = (n: string) => \`\${n}'s status\`;`)
 assert.deepEqual(bannedIn(`export const A = () => <p>Book a readjustment</p>;`).length, 1);
 assert.deepEqual(bannedIn(`export const A = () => <p>Points never expire.</p>;`).length, 1);
 assert.deepEqual(bannedIn(`export const A = () => <p>Book a re-adjustment</p>;`), []);
+assert.deepEqual(bannedIn(`export const A = () => <p>Your sleep quality, against your average and an 8 h target</p>;`).length, 3);
+assert.deepEqual(bannedIn(`export const A = () => <p>Log a night of good sleep</p>;`).length, 1);
 assert.deepEqual(bannedIn(`export const A = () => <p>Later in 2027, the theme and the shell</p>;`), []);
 assert.deepEqual(bannedIn(`const q = admin.from("readjustment_bookings").select("status, tier").eq("status", "booked");`), []);
 assert.deepEqual(bannedIn(`const q = rows.map((r) => r.status === "x" ? "Your status" : "");`).length, 1);

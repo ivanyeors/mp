@@ -234,6 +234,15 @@ describe("logSleep and deleteSleepLog", () => {
     expect(rpcCalls("log_sleep_night")).toHaveLength(1);
   });
 
+  it("refuses a wake time before bedtime on the same evening, saying why, and saves nothing", async () => {
+    expect(await logSleep("2026-12-17", "23:30", "22:00", "too_high")).toEqual({
+      ok: false,
+      error: "That's more than 16 hours of sleep. Check bedtime and woke up.",
+    });
+    expect(rpcCalls("log_sleep_night")).toEqual([]);
+    expect(await logSleep("2026-12-17", "23:30", "07:00", "too_high")).toEqual({ ok: true, points: 1 });
+  });
+
   it("deletes every night of the sleep log and leaves the points", async () => {
     h.db.points_ledger!.push({ customer_id: ME, kind: "sleep_logged", activity_key: "2026-12-16", points: 1 });
     await deleteSleepLog();

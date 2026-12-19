@@ -4,8 +4,10 @@ import { withLocale } from "@/lib/i18n/routing";
 import { getAuthUser } from "@/lib/auth/user";
 import { linkCustomerToAuthUser } from "@/lib/auth/customer-identity";
 import { supabaseAdmin } from "@/lib/supabase/server";
-import { homeReaders, loadAccountHome } from "@/lib/account-home/load";
+import { homeReaders, loadAccountHome, tileRead } from "@/lib/account-home/load";
+import { loadSleepHome } from "./sleep-home";
 import { AccountHome } from "@/components/account/home/account-home";
+import { sleepLogSlot } from "@/components/account/home/sleep-log";
 
 function initialsFrom(name: string, email: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
@@ -35,6 +37,8 @@ export default async function AccountHomePage({
   const phone = customer.phone?.trim() || null;
   const googleLinked = (user.identities ?? []).some((i) => i.provider === "google");
   const now = new Date();
+  const admin = supabaseAdmin();
+  const sleepRead = tileRead("sleep", () => loadSleepHome(admin, customer.id, now));
   const data = await loadAccountHome(
     homeReaders({ admin: supabaseAdmin(), customer: { id: customer.id, email }, googleLinked, now }),
   );
@@ -55,7 +59,7 @@ export default async function AccountHomePage({
 
       pointsMonthLine={null}
 
-      sleepLog={null}
+      sleepLog={sleepLogSlot(await sleepRead, data, locale)}
 
       pillowYear={null}
 
