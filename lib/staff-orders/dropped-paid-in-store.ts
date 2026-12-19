@@ -73,7 +73,7 @@ async function recordable(admin: SupabaseClient, resultId: string, now: Date): P
   if (!anchorRow) return refuse(409, CHANGED);
   const waiting = pair.find((m) => m.order_id);
   if (waiting) return refuse(409, "This customisation already has an order. Open it to see how it stands.", waiting.order_id!);
-  const carried = pair.filter((m) => m.id === anchorRow.id || !hasEnded(m));
+  const carried = pair.filter((m) => m.id === anchorRow.id || m.id === resultId || !hasEnded(m));
   for (const m of carried) {
     if (paidInStoreReason(m, now)) continue;
     const why = notPaidInStoreReason(m, now);

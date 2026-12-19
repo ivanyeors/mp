@@ -435,17 +435,20 @@ restock arrives; nothing refuses it.
 **A Dropped Result recorded as paid in store** (ADR 0069) runs the same two
 steps from Results in one request: **`POST /api/results/[id]/paid-in-store`**
 (permissions `results` and `orders`; body `studioId`, `paid` as Mark as paid
-takes it, `sendReceipt`), `recordPaidInStore`
-(`lib/staff-orders/dropped-paid-in-store.ts`). Only for a Result whose every
-build reads *Did not pay* or *Saved, not bought*, with an email or a Customer.
+takes it, `sendReceipt`, and `total`, the price the popup showed),
+`recordPaidInStore` (`lib/staff-orders/dropped-paid-in-store.ts`). Only for a
+Result whose every build that has not ended reads *Did not pay* or *Saved, not
+bought*, with an email or a Customer. A Stripe payment is checked against
+`total` before anything is written, and `createOrderFromResult` refuses (409,
+nothing made) when Costings now prices it at anything but `total`.
 `createOrderFromResult` with `from: "dropped_result"` makes the Order
 Self-collect at the studio (the Result's delivery rewritten in the claim, and
 given back if the claim fails), then `markStaffOrderPaid` settles it at once:
 a payment outside Stripe is dated at the Result's `created_at` (`paid_at`, the
 ledger `occurred_at`, and `delivered_at` when handed over), a Stripe payment
 by Stripe; `sendReceipt: false` sends neither email. Stock, coupon, Points and
-`settleResultOrder` run as for any Mark as paid, and the Results are
-unarchived. If marking it paid fails, the Order stays unpaid for Mark as paid
+`settleResultOrder` run as for any Mark as paid. An archived Result leaves the
+archive when the claim changes its status (`unarchive_moved_result`). If marking it paid fails, the Order stays unpaid for Mark as paid
 on its page. `GET` on the same route prices it without writing.
 
 #### Points on the pay page (slice 06)

@@ -62,6 +62,7 @@ Self-collect Order on the Result's account, dated when the Result was made.
 - [x] A total that changed since the popup opened, and a Stripe payment for another amount,
       refused or already taken, are refused with nothing made.
 - [x] A Paired build whose other build is a Draft is refused; one whose other build has ended is
-      recorded on its own.
-- [x] An archived Result comes out of the archive (checked on Postgres: the trigger clears
-      `archived_at` when the claim changes the status).
+      recorded on its own, and asked for by the build that has ended, refused.
+- [x] An archived Result comes out of the archive
+      (`supabase/tests/result-archive/assert-unarchive-on-claim.sql`, run by
+      `scripts/check-dropped-filter-sql.sh`).

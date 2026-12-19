@@ -415,6 +415,18 @@ describe("recording a Did not pay Result as paid in store", () => {
     expect(result(COMPANION)).toMatchObject({ status: "declined", order_id: null });
   });
 
+  it("asked for by the build that has ended, refuses rather than recording the other", async () => {
+    seed([
+      droppedPillow({ paired_build_id: PILLOW }),
+      droppedBolster(COMPANION, { paired_build_id: PILLOW, status: "declined", payment_intent_id: "pi_gone" }),
+    ]);
+    const res = await record({}, COMPANION);
+    expect(res.status).toBe(409);
+    expect((await res.json()).error).toContain("This one reads Declined.");
+    expect((await quote(COMPANION)).status).toBe(409);
+    expect(h.db.orders).toEqual([]);
+  });
+
   it("pressed twice at once, makes one Order", async () => {
     seed([droppedPillow()]);
     const [a, b] = await Promise.all([record(), record()]);
@@ -501,6 +513,7 @@ describe("what it refuses, making nothing", () => {
 
   it.each([
     ["for another amount", () => stripeIntent("pi_x", 400), "That Stripe payment is for SGD 400.00"],
+    ["in another currency", () => stripeIntent("pi_x", PILLOW_TOTAL, { currency: "usd" }), "That Stripe payment is in USD"],
     ["refunded", () => stripeIntent("pi_x", PILLOW_TOTAL, { latest_charge: { refunded: true, amount_refunded: 43600 } }), "refunded"],
     ["that Stripe can't find", () => undefined, "Stripe could not find that payment"],
   ])("a Stripe payment %s, checked before any Order is made", async (_why, given, says) => {
