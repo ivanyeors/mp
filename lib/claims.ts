@@ -39,6 +39,11 @@ export const CLAIM_RULES: readonly ClaimRule[] = [
   },
   { name: "Science of Sleep (retired)", pattern: /science of sleep/i },
   {
+    name: "promises a refund or returns (no refunds on any product)",
+    pattern:
+      /\bmoney[- ]back\b|\bfull refunds?\b|\brefund guarantee\b|\b(?:free|easy|hassle[- ]free|\d+[- ]day) returns?\b|退款保证|无理由退|全额退款|包退/i,
+  },
+  {
     name: "zh: relieve, treat, cure, correct, rehab, endorse, guarantee, breathing or reduces pain",
     pattern:
       /缓解|(?<!物理)治疗|治愈|疗效|矫正|止痛|无痛|康复|处方|骨科枕|临床证明|临床验证|医生推荐|保证|顺畅的?呼吸|呼吸更|更易呼吸|呼吸顺畅|(?:减轻|减少|改善|舒缓|消除|解决)[^。，,；;]{0,8}(?:疼痛|不适|酸痛|痛)/,

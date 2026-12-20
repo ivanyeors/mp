@@ -33,10 +33,12 @@ is server-only, and the customer's own key cannot call the function.
 | `appointment` | the box on booking: a guest's customisation visit, a signed-in re-adjustment (free, or with a fee paid in person at the visit) | subscribe, only someone nobody has asked | `app/api/appointments/book` → `recordBoxConsentByEmail()`; `app/api/readjustments/book` → `recordBoxConsent()` |
 | `sign_in` | the box on **Sign in**'s Customer tab, ticked by default; recorded once the link, code or Google proves the address, never for a Staff login | subscribe, only someone nobody has asked | `completeSignIn()` (`lib/auth/complete-sign-in.ts`), from `/auth/callback`, `finishSignIn` and `/auth/confirm` (ADR 0041) |
 | `newsletter` | *Get our emails* in the site footer: the same sign-in link and code | subscribe, only someone nobody has asked; someone who unsubscribed is offered *Email me again* (`account`) | `completeSignIn()`, as above |
+| `explore_claim` | the box beside **Claim** on the Explore page, for a signed-in customer | subscribe, only someone nobody has asked | `claimExplorePoints()` (`app/[lang]/explore/actions.ts`) → `setMarketingEmail()` |
 | `account` | the customer, signed in, on their Profile, or *Email me again* after a footer sign-up | either way; the only source that re-subscribes | `app/[lang]/account/actions.ts` → `setMarketingEmail()` |
 | `unsubscribe_link` | the link in every campaign email; since slice 08 it names its send | unsubscribe | `app/api/email/unsubscribe` |
 | `complaint` | Resend reports a spam complaint on a campaign send, which it names | unsubscribe | `record_campaign_send_event()` (`20261031152709`), from `app/api/email/resend-webhook` |
 | `support` | Staff, at the customer's request, on the Customer page | unsubscribe only | `app/api/shop/customers/[id]/marketing-consent` |
+| `bounce` | Resend reports that a campaign send, which it names, bounced | unsubscribe, unless they are already unsubscribed (they keep the source they had) | `record_campaign_send_event()` (`20261207100000`), from `app/api/email/resend-webhook` |
 
 ## The boxes
 
