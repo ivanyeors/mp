@@ -3,7 +3,8 @@
 // rule an agent can miss, so it is a lint error wherever text is written:
 // string literals, template literals and JSX text, in product code, tests and
 // tooling alike. A regular expression is left alone, so a test may still
-// assert that copy does not say it.
+// assert that copy does not say it, and so is a `*.check.ts` script, where a
+// list of banned phrases has to spell the wrong name (eslint.config.mjs).
 
 const WRONG = /money[\s-]*pillows?/i;
 

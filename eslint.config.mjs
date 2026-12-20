@@ -142,8 +142,8 @@ const eslintConfig = defineConfig([
     files: TOOLING,
     rules: { "mp/no-effect": "off", "mp/no-comment": "off", ...banModules(SHOPIFY) },
   },
-  // The rule and its tests have to spell the wrong name to catch it.
-  { files: ["eslint-rules/**"], rules: { "mp/brand-name": "off" } },
+  // The rule, its tests and a check that bans the phrase have to spell the wrong name.
+  { files: ["eslint-rules/**", "**/*.check.ts"], rules: { "mp/brand-name": "off" } },
   // The one-time import and the cutover are run from scripts/.
   {
     files: ["scripts/**"],

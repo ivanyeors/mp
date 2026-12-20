@@ -42,7 +42,7 @@ function sourceFiles(dir: string): string[] {
 }
 
 export function writes(source: string, table: string): string[] {
-  const chain = new RegExp(`from\\(\\s*["'\`]${table}["'\`]\\s*\\)([^;]*?)\\.(insert|update|delete|upsert)\\(`, "g");
+  const chain = new RegExp(`from\\(\\s*["'\`]${table}["'\`]\\s*\\)((?:(?!\\.from\\()[^;])*?)\\.(insert|update|delete|upsert)\\(`, "g");
   return [...source.matchAll(chain)].map((match) => match[2]!);
 }
 
@@ -52,6 +52,7 @@ assert.deepEqual(writes("db.from('points_ledger').upsert(row);", "points_ledger"
 assert.deepEqual(writes('db.from("points_ledger").insert(row); db.from("orders").update(o);', "points_ledger"), ["insert"]);
 assert.deepEqual(writes('db.from("points_ledger").select("id").eq("kind", "earn");', "points_ledger"), []);
 assert.deepEqual(writes('db.from("orders").update(o);', "points_ledger"), []);
+assert.deepEqual(writes('const a = db.from("points_ledger").select("id")\nconst b = db.from("orders").update(o)', "points_ledger"), []);
 
 const files = ROOTS.flatMap(sourceFiles);
 const sources = new Map(files.map((file) => [file, readFileSync(file, "utf8")]));

@@ -173,7 +173,7 @@ const PRICE_TABLE_WRITERS: Record<string, Record<string, string>> = {
 
 function writersOf(table: string): string[] {
   const write = new RegExp(
-    `from\\(\\s*["'\`]${table}["'\`]\\s*\\)([^;]*?)\\.(insert|update|upsert|delete)\\(`,
+    `from\\(\\s*["'\`]${table}["'\`]\\s*\\)((?:(?!\\.from\\()[^;])*?)\\.(insert|update|upsert|delete)\\(`,
   );
   return grepFiles(`["'\`]${table}["'\`]`).filter(
     (f) => !/(^|\/)__tests__\/|\.test\.tsx?$/.test(f) && write.test(readFileSync(join(ROOT, f), "utf8")),
