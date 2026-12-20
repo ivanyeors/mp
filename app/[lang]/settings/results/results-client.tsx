@@ -104,7 +104,7 @@ import { LinkCustomerDialog, type LinkedResult } from "./link-customer-dialog";
 import { RecordPaidInStoreDialog } from "./record-paid-in-store-dialog";
 import { UnlinkCustomerDialog, type UnlinkedResults } from "./unlink-customer-dialog";
 import { normaliseResultEmail } from "@/lib/results/owner";
-import { offersPaidInStore } from "@/lib/results/paid-in-store-rules";
+import { PAID_IN_STORE_REFUSAL, paidInStoreRefusal } from "@/lib/results/paid-in-store-rules";
 import { draftToFinish } from "@/lib/results/dropped-assignment";
 
 type YesNoEmpty = "yes" | "no" | "";
@@ -850,8 +850,9 @@ export default function ResultsPage({
   const telegramLabel = (row: MpConfigResponseRow) =>
     sending[row.id] ? "Sending…" : row.is_final ? "Sent to group" : "Send to Telegram";
 
-  const paidInStoreOffered = (entry: ResultsEntry) =>
-    canMarkPaid && offersPaidInStore(entryMembers(entry).map((m) => m.row));
+  const whyNotRecordable = (entry: ResultsEntry) =>
+    canMarkPaid ? paidInStoreRefusal(entryMembers(entry).map((m) => m.row)) : PAID_IN_STORE_REFUSAL.noOrdersPermission;
+  const paidInStoreOffered = (entry: ResultsEntry) => whyNotRecordable(entry) === null;
 
   const rowMenu = (entry: ResultsEntry, isDeleting: boolean, withTelegram: boolean) => {
     const row = entry.lead.row;
@@ -1192,7 +1193,7 @@ export default function ResultsPage({
           pair={entryMembers(linking).length > 1}
           resultName={safeString(linking.lead.row.data?.name) || null}
           canNamePillows={canNamePillows}
-          canRecordPayment={paidInStoreOffered(linking)}
+          paidInStore={{ refusal: whyNotRecordable(linking) }}
           onClose={() => setLinking(null)}
           onLinked={linkedCustomer}
           onRecorded={() => void load("replace")}

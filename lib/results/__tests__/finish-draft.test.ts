@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { isGuestDraft } from "@/lib/draft-reminders";
 import { rowDropReason } from "../drop-reason";
+import { answersLabel, isOnlineDraft, resultSourceKey } from "../draft-progress";
 import { draftToFinish, finishesDraft } from "../dropped-assignment";
-import { notPaidInStoreReason, offersPaidInStore, paidInStoreReason } from "../paid-in-store-rules";
+import { notPaidInStoreReason, offersPaidInStore, PAID_IN_STORE_REFUSAL, paidInStoreReason } from "../paid-in-store-rules";
 import { rowAmount, rowBucket, type QueueRowInput } from "../queue-row";
 import { resultStage } from "../result-stage";
 import { dropRuleMatrix } from "./drop-rule-matrix";
@@ -67,8 +68,19 @@ describe("which Draft Staff may finish by hand", () => {
     expect(finishesDraft(draft({ order_id: "order-1" }), NOW)).toBe(false);
   });
 
-  it("is not offered for a Draft whose finished state would leave Dropped (an online purchase is To do once held)", () => {
-    expect(finishesDraft(draft({ source: "online_purchase" }), NOW)).toBe(false);
+  it("is offered on a guest's own online Draft too (owner, 2026-12-20: every Dropped Result), which then reads In store", () => {
+    const online = draft({
+      source: "manual",
+      measured_by_type: "by_user",
+      customer_email: "guest@example.com",
+      data: { name: "Guest", configurator: "full", step: "fillings" },
+    });
+    expect(isOnlineDraft(online)).toBe(true);
+    expect(resultSourceKey(online)).toBe("online_customization");
+    expect(finishesDraft(online, NOW)).toBe(true);
+    const after = finished(online);
+    expect(resultSourceKey(after)).toBe("manual");
+    expect(rowDropReason({ ...after, order: null }, NOW)?.label).toBe("Saved, not bought");
   });
 
   it("picks the Draft build of a Paired build, and nothing once both are finished", () => {
@@ -90,7 +102,9 @@ describe("a finished Draft", () => {
     const before = draft();
     expect(paidInStoreReason(before, NOW)).toBeNull();
     expect(offersPaidInStore([before], NOW)).toBe(false);
-    expect(notPaidInStoreReason(before, NOW)).toMatch(/Finish customisation… on Results and save its build first/);
+    expect(notPaidInStoreReason(before, NOW)).toBe(
+      "Finish customisation first: press Finish customisation… on Results and save its build, then record the payment.",
+    );
 
     const after = finished(before);
     expect(paidInStoreReason(after, NOW)).toBe("saved_not_bought");
@@ -120,5 +134,28 @@ describe("a finished Draft", () => {
     };
     expect(isGuestDraft(guest)).toBe(true);
     expect(isGuestDraft({ ...guest, status: "held" })).toBe(false);
+  });
+});
+
+describe("refusals name something Staff can do", () => {
+  it("an Assist link or Partner-assisted Draft is not told to Finish customisation…, which it is not offered", () => {
+    for (const [extra, says] of [
+      [{ source: "staff_assisted" }, PAID_IN_STORE_REFUSAL.assisted],
+      [{ attribution_source: "assist" }, PAID_IN_STORE_REFUSAL.partner],
+    ] as const) {
+      const row = draft(extra);
+      expect(finishesDraft(row, NOW)).toBe(false);
+      expect(notPaidInStoreReason(row, NOW)).toBe(says);
+    }
+    expect(finishesDraft(draft(), NOW)).toBe(true);
+    expect(notPaidInStoreReason(draft(), NOW)).toBe(PAID_IN_STORE_REFUSAL.finishFirst);
+  });
+});
+
+describe("the Answers line on the Result page", () => {
+  it("does not call a finished Result a Draft, whether or not its Telegram message was sent", () => {
+    expect(answersLabel({ status: null, is_final: false })).toBe("Draft, not submitted yet");
+    expect(answersLabel(finished(draft()) as { status: string; is_final?: boolean })).toBe("Finished by Staff");
+    expect(answersLabel({ status: "held", is_final: true })).toBe("Submitted");
   });
 });

@@ -34,6 +34,11 @@ a Customer).
    day: *Left at the card step* is offered too, for a customer who paid at the counter instead of
    entering a card (slice 03). Amended again that day: *Hold expired* with no card hold, a card
    step the 7-day sweep closed, is offered too (slice 04).
+   **Replaced 2026-12-20** (owner, slice 06): *every* Dropped Result, *Cancelled*, *Declined*,
+   *Hold expired* with or without a card hold and a finished Draft included, provided it has no open
+   or paid Order, no live card hold (Stripe says a recorded hold was released), is not Assist link or
+   Partner-assisted, and has a build that can be priced. Staff fill in a missing build first
+   (*Finish customisation…*, slice 05). The price still comes from Costings: nobody types one.
 2. **The Sale is dated when the Result was made** (`mp_config_responses.created_at`), not when
    Staff record it. This replaces ADR 0056's "dated by when Staff marked it" for this path only.
 3. **Always in store, never shipped.** The Order is **Self-collect** at one of our studios, with no
@@ -92,8 +97,14 @@ See [`issues/README.md`](issues/README.md).
 
 ## Out of scope
 
-- The other Dropped reasons (owner decision 1).
-- Finishing a build that cannot be priced (a *Saved, not bought* Result with no fillings chosen): the
-  option is refused with the reason.
+- ~~The other Dropped reasons (owner decision 1).~~ In scope since 2026-12-20 (slice 06).
+- Finishing an *ended* build that cannot be priced (a *Cancelled*, *Declined* or *Hold expired*
+  Result with no size, tier, length or fillings): refused with the reason; *Finish customisation…*
+  is for a Draft only (slice 05), and a held one is fixed with *Save assignment*. Open item for the
+  owner (slice 06).
+- Assist link and Partner-assisted Results: still paid by the customer or their card hold (2026-12-20).
+- A Staff device's *Save without purchasing* on a finished Draft's review step still overwrites its
+  answers and contact (not its build or price), as for any held *Saved, not bought* Result: open
+  item for the owner (2026-12-20).
 - Showing an unpaid linked Result's measurements on the Customer page: the paid Order is the way
   (owner, 2026-12-19).

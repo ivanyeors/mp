@@ -32,7 +32,7 @@ function Harness() {
         draft={draft}
         setDraft={setDraft}
         forSomeoneElse={false}
-        isFinal={false}
+        answers="Draft, not submitted yet"
         suggestionLoading={false}
         deleting={false}
         saving={false}

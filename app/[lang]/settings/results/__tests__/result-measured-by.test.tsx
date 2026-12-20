@@ -67,7 +67,7 @@ const mount = (row: Row, isFinal: boolean, staff: MeasuringStaff[] | null = STAF
         draft={DRAFT}
         setDraft={() => {}}
         forSomeoneElse={false}
-        isFinal={isFinal}
+        answers={isFinal ? "Submitted" : "Draft, not submitted yet"}
         suggestionLoading={false}
         deleting={false}
         saving={false}

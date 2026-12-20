@@ -19,11 +19,18 @@ export type ResultRow = {
   customer_id: string | null;
   customer_email: string | null;
   customer_phone: string | null;
+  attribution_source: string | null;
+  suggested_size: string | null;
+  suggested_tier: string | null;
+  suggested_length: string | null;
+  assigned_size: string | null;
+  assigned_tier: string | null;
+  assigned_length: string | null;
   data: unknown;
 };
 
 export const RESULT_COLUMNS =
-  "id, paired_build_id, product_type, status, source, payment_intent_id, created_at, order_id, topup_paid_at, authorized_amount, assigned_at, updated_at, customer_id, customer_email, customer_phone, data";
+  "id, paired_build_id, product_type, status, source, payment_intent_id, created_at, order_id, topup_paid_at, authorized_amount, assigned_at, updated_at, customer_id, customer_email, customer_phone, attribution_source, suggested_size, suggested_tier, suggested_length, assigned_size, assigned_tier, assigned_length, data";
 
 export const CUSTOMER_LINK_ACTION = "result.customer_link";
 export const CUSTOMER_UNLINK_ACTION = "result.customer_unlink";

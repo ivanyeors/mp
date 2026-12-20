@@ -436,12 +436,14 @@ restock arrives; nothing refuses it.
 steps from Results in one request: **`POST /api/results/[id]/paid-in-store`**
 (permissions `results` and `orders`; body `studioId`, `paid` as Mark as paid
 takes it, `sendReceipt`, and `total`, the price the popup showed),
-`recordPaidInStore` (`lib/staff-orders/dropped-paid-in-store.ts`). Only for a
-Result whose every build that has not ended reads *Did not pay*, *Saved, not
-bought*, *Left at the card step* or *Hold expired* with no card hold (a
-card-step amount, no balance paid online, no open reorder of it; not
-Partner-assisted), with an email or a Customer. An expired anchor carries
-every build of its pair. A Stripe payment is checked against
+`recordPaidInStore` (`lib/staff-orders/dropped-paid-in-store.ts`). For any
+Dropped Result (owner, 2026-12-20) with no open or paid Order, no balance paid
+online, no open reorder of an ended build, a build that can be priced, not
+Assist link or Partner-assisted, with an email or a Customer. A card hold it
+names must read `canceled` in Stripe (read at quote and at record); the claim
+takes `held`, `expired`, `cancelled` or `declined` only while that hold id is
+unchanged, and clears it. The builds carried are those Results shows together:
+a build that ended while its anchor did not is left out. A Stripe payment is checked against
 `total` before anything is written, and `createOrderFromResult` refuses (409,
 nothing made) when Costings now prices it at anything but `total`.
 `createOrderFromResult` with `from: "dropped_result"` claims every build in

@@ -17,6 +17,7 @@ const h = vi.hoisted(() => ({
   invoice: vi.fn(),
   broken: null as null | ((table: string, patch: Record<string, unknown>) => boolean),
   intents: new Map<string, Record<string, unknown>>(),
+  retrieved: [] as string[],
 }));
 
 vi.mock("@/lib/supabase/server", async () => {
@@ -62,6 +63,7 @@ vi.mock("@/lib/stripe/client", () => ({
     checkout: { sessions: { retrieve: async (id: string) => ({ id, status: "expired" }), expire: async () => ({}) } },
     paymentIntents: {
       retrieve: async (id: string) => {
+        h.retrieved.push(id);
         const intent = h.intents.get(id);
         if (!intent) throw new Error(`No such payment_intent: ${id}`);
         return intent;
@@ -153,6 +155,8 @@ const { isAwaitingCard } = await import("@/lib/results/awaiting-card");
 const { createOrderFromResult, planOrderFromResult } = await import("@/lib/staff-orders/from-result");
 const { supabaseAdmin } = await import("@/lib/supabase/server");
 const { bucketFor, resultStage } = await import("@/lib/results/result-stage");
+const { PAID_IN_STORE_REFUSAL } = await import("@/lib/results/paid-in-store-rules");
+const { HOLD_REFUSAL } = await import("@/lib/staff-orders/dropped-paid-in-store");
 
 const PILLOW = "a1a1a1a1-0000-4000-8000-000000000001";
 const COMPANION = "c3c3c3c3-0000-4000-8000-000000000003";
@@ -292,6 +296,7 @@ const record = (body: Row = {}, id = PILLOW) =>
     { params: Promise.resolve({ id }) },
   );
 
+const stripeRetrieves = () => [...h.retrieved];
 const quotedTotal = async (id = PILLOW) => ((await (await quote(id)).json()) as { total: number }).total;
 
 const PAID_ON_STRIPE = 1_796_200_000;
@@ -321,6 +326,7 @@ function stripeIntent(id: string, amount: number, over: Row = {}) {
 beforeEach(() => {
   vi.clearAllMocks();
   h.intents.clear();
+  h.retrieved.length = 0;
   h.broken = null;
   h.perms = ["results", "orders"];
   h.coupon.mockResolvedValue(true);
@@ -426,7 +432,7 @@ describe("recording a Did not pay Result as paid in store", () => {
     ]);
     const res = await record({}, COMPANION);
     expect(res.status).toBe(409);
-    expect((await res.json()).error).toContain("This one reads Declined.");
+    expect((await res.json()).error).toBe("This Mbolster has ended but its Mpillow has not. Record the Mpillow, which is recorded on its own.");
     expect((await quote(COMPANION)).status).toBe(409);
     expect(h.db.orders).toEqual([]);
   });
@@ -518,7 +524,9 @@ describe("recording a Saved, not bought Result as paid in store", () => {
     seed([finishedDraft({ status: null, assigned_size: null, assigned_tier: null, final_amount: null })]);
     const res = await record();
     expect(res.status).toBe(409);
-    expect((await res.json()).error).toContain("press Finish customisation… on Results and save its build first");
+    expect((await res.json()).error).toBe(
+      "Finish customisation first: press Finish customisation… on Results and save its build, then record the payment.",
+    );
     expect(h.db.orders).toEqual([]);
   });
 
@@ -750,12 +758,13 @@ describe("recording a Result whose hold expired with no card hold as paid in sto
     }
   });
 
-  it("a Paired build whose other build was cancelled is refused, as the Results list shows them together", async () => {
+  it("a Paired build whose other build was cancelled is one Order carrying both, as the Results list shows them together", async () => {
     seed([ranOut({ paired_build_id: PILLOW }), bolsterRanOut({ status: "cancelled" })]);
-    const res = await record();
-    expect(res.status).toBe(409);
-    expect((await res.json()).error).toContain("Both builds of a Paired build must qualify, and its Mbolster doesn't.");
-    expect(h.db.orders).toEqual([]);
+    const total = await quotedTotal();
+    expect(total).toBeGreaterThan(PILLOW_TOTAL);
+    const body = await (await record({ total })).json();
+    expect(body).toMatchObject({ ok: true, resultIds: [PILLOW, COMPANION] });
+    for (const id of [PILLOW, COMPANION]) expect(result(id)).toMatchObject({ status: "captured", order_id: onlyOrder().id });
   });
 
   it("if the pair's second build fails to fill in, both go back to Hold expired with their card-step amounts", async () => {
@@ -782,18 +791,20 @@ describe("recording a Result whose hold expired with no card hold as paid in sto
     expect(result(PILLOW)).toMatchObject({ status: "cancelled", order_id: null });
   });
 
-  it.each([
-    ["its card was held", { payment_intent_id: "pi_x" }],
-    ["its balance was paid online", { topup_paid_at: LINK_DROPPED_AT }],
-    ["it never reached the card step", { authorized_amount: null }],
-  ])("refuses one where %s, making nothing", async (why, extra) => {
-    seed([ranOut(extra)]);
+  it("refuses one whose balance was paid online, making nothing", async () => {
+    seed([ranOut({ topup_paid_at: LINK_DROPPED_AT })]);
     const res = await record();
     expect(res.status).toBe(409);
-    expect((await res.json()).error).toContain(`This one reads Hold expired, but ${why}.`);
+    expect((await res.json()).error).toBe(PAID_IN_STORE_REFUSAL.balancePaid);
     expect((await quote()).status).toBe(409);
     expect(h.db.orders).toEqual([]);
     expect(result(PILLOW)).toMatchObject({ status: "expired", order_id: null });
+  });
+
+  it("records one that never reached the card step (owner, 2026-12-20: every Dropped Result)", async () => {
+    seed([ranOut({ authorized_amount: null })]);
+    expect((await record()).status).toBe(200);
+    expect(result(PILLOW)).toMatchObject({ status: "captured", order_id: onlyOrder().id });
   });
 
   it("refuses one the customer ordered again online while that order is open, and allows it once that one has ended", async () => {
@@ -861,10 +872,175 @@ describe("recording a Result whose hold expired with no card hold as paid in sto
     expect(result(PILLOW)).toMatchObject({ status: "held", payment_intent_id: "pi_raced", archived_at: null });
   });
 
-  it("the review step's own planner still takes only a held Result", async () => {
-    seed([ranOut({ source: "manual", authorized_amount: null })]);
+  it.each(["expired", "cancelled", "declined"])("the review step's own planner still takes only a held Result, not one %s", async (status) => {
+    seed([ranOut({ status, source: "manual", authorized_amount: null })]);
     const plan = await planOrderFromResult(supabaseAdmin(), PILLOW);
-    expect(plan).toMatchObject({ ok: false, status: 409, error: expect.stringContaining("hold expired") });
+    expect(plan).toMatchObject({ ok: false, status: 409, error: expect.stringContaining("has ended") });
+  });
+});
+
+describe("recording a Cancelled or Declined Result as paid in store (owner, 2026-12-20: every Dropped Result)", () => {
+  const ended = (status: string, extra: Row = {}) => droppedPillow({ status, source: "online_purchase", ...extra });
+  const endedBolster = (status: string, extra: Row = {}) =>
+    droppedBolster(COMPANION, { paired_build_id: PILLOW, status, source: "online_purchase", ...extra });
+  const held = (id: string, status: string) => h.intents.set(id, { id, status });
+
+  it.each(["cancelled", "declined"])("one %s that never had a card hold is one paid, Self-collect Order dated at the Result", async (status) => {
+    seed([ended(status)]);
+    const q = await (await quote()).json();
+    expect(q).toMatchObject({ reason: status, total: PILLOW_TOTAL, datedAt: MADE_AT });
+    expect(stripeRetrieves()).toEqual([]);
+    expect((await record()).status).toBe(200);
+    expect(onlyOrder()).toMatchObject({ status: "delivered", paid_at: MADE_AT, total: PILLOW_TOTAL });
+    expect(result(PILLOW)).toMatchObject({ status: "captured", order_id: onlyOrder().id });
+  });
+
+  it.each(["cancelled", "declined", "expired"])("one %s whose card hold Stripe shows released is recorded, and no longer names that hold", async (status) => {
+    seed([ended(status, { payment_intent_id: "pi_released" })]);
+    held("pi_released", "canceled");
+    expect((await quote()).status).toBe(200);
+    expect((await record()).status).toBe(200);
+    expect(result(PILLOW)).toMatchObject({ status: "captured", order_id: onlyOrder().id, payment_intent_id: null });
+    expect(stripeRetrieves()).toContain("pi_released");
+  });
+
+  it.each([
+    ["still authorised (a Force cancel whose release failed)", "requires_capture", 409, HOLD_REFUSAL.live],
+    ["charged", "succeeded", 409, HOLD_REFUSAL.charged],
+    ["still processing", "processing", 409, HOLD_REFUSAL.unsettled("processing")],
+    ["waiting on the customer", "requires_action", 409, HOLD_REFUSAL.unsettled("requires_action")],
+  ])("MONEY: one whose card hold is %s is refused with that reason, and nothing is written", async (_why, stripeStatus, code, says) => {
+    seed([ended("cancelled", { payment_intent_id: "pi_held" })]);
+    held("pi_held", stripeStatus);
+    const before = { ...result(PILLOW) };
+    const res = await record();
+    expect(res.status).toBe(code);
+    expect((await res.json()).error).toBe(says);
+    expect((await (await quote()).json()).error).toBe(says);
+    expect(h.db.orders).toEqual([]);
+    expect(result(PILLOW)).toEqual(before);
+    expect(h.audit).not.toHaveBeenCalled();
+  });
+
+  it("MONEY: one whose card hold Stripe can't answer for is refused, never guessed released", async () => {
+    seed([ended("cancelled", { payment_intent_id: "pi_unknown" })]);
+    const res = await record();
+    expect(res.status).toBe(502);
+    expect((await res.json()).error).toContain("Couldn't check its card hold with Stripe");
+    expect(h.db.orders).toEqual([]);
+    expect(result(PILLOW)).toMatchObject({ status: "cancelled", payment_intent_id: "pi_unknown", order_id: null });
+  });
+
+  it("MONEY: a hold released in Stripe but replaced on the Result before the claim is not claimed", async () => {
+    seed([ended("cancelled", { payment_intent_id: "pi_released" })]);
+    held("pi_released", "canceled");
+    h.broken = (table, patch) => {
+      if (table === "mp_config_responses" && patch.order_id) result(PILLOW).payment_intent_id = "pi_new";
+      return false;
+    };
+    expect((await record()).status).toBe(409);
+    expect(h.db.orders).toEqual([]);
+    expect(result(PILLOW)).toMatchObject({ status: "cancelled", payment_intent_id: "pi_new", order_id: null });
+  });
+
+  it("MONEY: an Order made from a cancelled one and not marked paid leaves it awaiting payment in To do, not cancelled", async () => {
+    seed([ended("cancelled", { payment_intent_id: "pi_released" })]);
+    held("pi_released", "canceled");
+    h.broken = (table, patch) => table === "orders" && patch.status === "confirmed";
+    const res = await record();
+    expect(res.status).toBe(500);
+    const order = onlyOrder();
+    const row = result(PILLOW) as Parameters<typeof resultStage>[0] & Row;
+    expect(row).toMatchObject({ status: "awaiting_payment", order_id: order.id, payment_intent_id: null });
+    expect(bucketFor({ ...row, ...resultStage(row), order: { status: "pending", paid_at: null } })).toBe("to_do");
+  });
+
+  it.each(["cancelled", "declined"])("MONEY: if the fill fails after the claim, one %s gets its status, hold and build back and no Order is kept", async (status) => {
+    seed([ended(status, { payment_intent_id: "pi_released", assigned_at: LINK_DROPPED_AT })]);
+    held("pi_released", "canceled");
+    h.broken = (table, patch) => table === "mp_config_responses" && patch.final_amount != null;
+    expect((await record()).status).toBe(500);
+    expect(h.db.orders).toEqual([]);
+    expect(result(PILLOW)).toMatchObject({
+      status,
+      order_id: null,
+      payment_intent_id: "pi_released",
+      assigned_at: LINK_DROPPED_AT,
+      shipping_method: "standard",
+      shipping_address: ADDRESS,
+    });
+  });
+
+  it("pressed twice at once on a cancelled one, makes one Order", async () => {
+    seed([ended("cancelled")]);
+    const [a, b] = await Promise.all([record(), record()]);
+    expect([a.status, b.status].sort()).toEqual([200, 409]);
+    onlyOrder();
+    expect(result(PILLOW)).toMatchObject({ status: "captured" });
+  });
+
+  it("a Paired build cancelled together is one Order carrying both builds, asked for by either", async () => {
+    for (const asked of [PILLOW, COMPANION]) {
+      seed([ended("cancelled", { paired_build_id: PILLOW, payment_intent_id: "pi_pair" }), endedBolster("cancelled", { payment_intent_id: "pi_pair" })]);
+      held("pi_pair", "canceled");
+      const total = await quotedTotal(asked);
+      expect(total).toBeGreaterThan(PILLOW_TOTAL);
+      const body = await (await record({ total }, asked)).json();
+      expect(body).toMatchObject({ ok: true, resultIds: [PILLOW, COMPANION] });
+      for (const id of [PILLOW, COMPANION]) expect(result(id)).toMatchObject({ status: "captured", order_id: onlyOrder().id, payment_intent_id: null });
+    }
+  });
+
+  it("MONEY: a Paired build is never recorded with one build silently left out", async () => {
+    seed([ended("cancelled", { paired_build_id: PILLOW }), endedBolster("declined")]);
+    const made = await createOrderFromResult(supabaseAdmin(), PILLOW, { userId: "u", email: "s@x" }, new Date(), {
+      from: "dropped_result",
+      carries: [PILLOW, COMPANION, "e7e7e7e7-0000-4000-8000-000000000007"],
+    });
+    expect(made).toMatchObject({ ok: false, status: 409, error: "This Paired build has changed. Reload and try again." });
+    expect(h.db.orders).toEqual([]);
+    expect(result(PILLOW)).toMatchObject({ status: "cancelled", order_id: null });
+  });
+
+  it("a Paired build with one build cancelled and the other not qualifying is refused, naming the build", async () => {
+    seed([ended("cancelled", { paired_build_id: PILLOW }), endedBolster("cancelled", { source: "staff_assisted" })]);
+    const res = await record();
+    expect(res.status).toBe(409);
+    expect((await res.json()).error).toBe(`Both builds of a Paired build must qualify, and its Mbolster doesn't. ${PAID_IN_STORE_REFUSAL.assisted}`);
+    expect(h.db.orders).toEqual([]);
+  });
+
+  it("a companion cancelled on its own beside an open Mpillow is left out, and the Mpillow recorded alone", async () => {
+    seed([droppedPillow({ paired_build_id: PILLOW }), endedBolster("cancelled")]);
+    const body = await (await record()).json();
+    expect(body).toMatchObject({ ok: true, resultIds: [PILLOW], total: PILLOW_TOTAL });
+    expect(result(COMPANION)).toMatchObject({ status: "cancelled", order_id: null });
+  });
+
+  it.each(["cancelled", "declined"])("refuses one %s that the customer ordered again online while that order is open", async (status) => {
+    const again = { ...droppedPillow(), id: "e5e5e5e5-0000-4000-8000-000000000005", reordered_from: PILLOW, status: "assigned" };
+    seed([ended(status), again]);
+    const res = await record();
+    expect(res.status).toBe(409);
+    expect((await res.json()).error).toContain("The customer ordered this again online");
+    expect(h.db.orders).toEqual([]);
+  });
+
+  it("one with no build to price is refused before any Order is made, saying what to do", async () => {
+    seed([ended("cancelled", { assigned_size: null, assigned_tier: null, suggested_size: null, suggested_tier: null })]);
+    const res = await record();
+    expect(res.status).toBe(409);
+    expect((await res.json()).error).toBe(PAID_IN_STORE_REFUSAL.noBuild);
+    expect(h.db.orders).toEqual([]);
+  });
+
+  it("one with no fillings is refused as unpriceable, saying an ended one can't be rebuilt here", async () => {
+    seed([ended("cancelled", { assigned_at: null })], false);
+    const res = await record();
+    expect(res.status).toBe(400);
+    expect((await res.json()).error).toMatch(/can't be priced .*An ended customisation can't be rebuilt here/);
+    expect(h.db.orders).toEqual([]);
+    expect(result(PILLOW)).toMatchObject({ status: "cancelled", order_id: null });
   });
 });
 
@@ -872,9 +1048,6 @@ describe("what it refuses, making nothing", () => {
   it.each([
     ["a Draft (Stopped at …)", { status: null, assigned_at: null }],
     ["Left at the card step, once its card arrived (not Dropped)", { source: "online_purchase", authorized_amount: 444, payment_intent_id: "pi_x", assigned_at: null }],
-    ["Declined", { status: "declined", payment_intent_id: "pi_x" }],
-    ["Hold expired, once its card was held", { status: "expired", source: "online_purchase", authorized_amount: 444, payment_intent_id: "pi_x" }],
-    ["Cancelled", { status: "cancelled" }],
     ["an online build waiting to be assigned (not Dropped)", { source: "online_purchase", assigned_at: null }],
     ["a Result with an order waiting for payment", { status: "awaiting_payment", order_id: "order-x" }],
     ["a Result with no email", { customer_id: null, customer_email: null }],
@@ -933,9 +1106,18 @@ describe("what it refuses, making nothing", () => {
     expect(h.db.orders).toEqual([]);
   });
 
-  it("says which reason it reads", async () => {
-    seed([droppedPillow({ status: "declined", payment_intent_id: "pi_x" })]);
-    expect((await (await record()).json()).error).toContain("This one reads Declined.");
+  it.each([
+    ["an Assisted one", { source: "staff_assisted" }, PAID_IN_STORE_REFUSAL.assisted],
+    ["a Partner-assisted one", { attribution_source: "assist" }, PAID_IN_STORE_REFUSAL.partner],
+    ["a Draft", { status: null, assigned_at: null }, PAID_IN_STORE_REFUSAL.finishFirst],
+    ["one with a live card hold that has not ended", { source: "online_purchase", payment_intent_id: "pi_x", assigned_at: null, status: "held" }, PAID_IN_STORE_REFUSAL.notDropped],
+  ])("says why for %s, in the words the popup shows", async (_why, extra, says) => {
+    seed([droppedPillow({ status: "cancelled", ...extra })]);
+    const res = await record();
+    expect(res.status).toBe(409);
+    expect((await res.json()).error).toBe(says);
+    expect((await (await quote()).json()).error).toBe(says);
+    expect(h.db.orders).toEqual([]);
   });
 
   it("a build with no fillings chosen cannot be priced", async () => {
@@ -994,9 +1176,9 @@ describe("the quote the popup shows", () => {
   });
 
   it("gives the reason it can't be recorded", async () => {
-    seed([droppedPillow({ status: "cancelled" })]);
+    seed([droppedPillow({ status: "cancelled", source: "staff_assisted" })]);
     const res = await quote();
     expect(res.status).toBe(409);
-    expect((await res.json()).error).toContain("This one reads Cancelled.");
+    expect((await res.json()).error).toBe(PAID_IN_STORE_REFUSAL.assisted);
   });
 });

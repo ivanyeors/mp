@@ -28,7 +28,26 @@ slice brings "Finishing a build that cannot be priced" (the PRD's *Out of scope*
 - `POST /api/results/[id]/assign` takes such a Draft: writes `held` with the build and the price from
   Costings, keeps `assigned_at` empty, emails no one, claims on `status is null` and `updated_at`.
   The Result reads *Saved, not bought*; record-as-paid then works unchanged.
-- An unfinished Draft's record-as-paid refusal tells Staff to finish it first.
+- An unfinished Draft's record-as-paid refusal tells Staff to finish it first; an Assist link or
+  Partner-assisted Draft is told why instead (it is not offered *Finish customisation…*).
+
+## A guest's own online Draft (corrected 2026-12-20)
+
+Every Draft in the database has `source = 'manual'` (the column default); an online Draft is told
+apart by `data.configurator` (`isOnlineDraft`). So *Finish customisation…* is offered on a guest's
+own online Draft too, which fits the owner's "Every Dropped Result". Once Staff finish it: the
+guest's **Continue link** and the configurator's autosave refuse it, **Draft reminders** stop, and
+its channel on Results reads *In store*. A Staff device still on its review step can press *Save
+without purchasing*, which overwrites its answers, email and phone (not its build or price), as for
+any held *Saved, not bought* Result; that is an open item for the owner.
+
+## Limits to tell the owner
+
+- A finished Draft is priced with the default cover and case and no add-ons: the panel has no input
+  for them.
+- A stuck Mpillow plus Mbolster sale can have only its Mpillow finished: no Mbolster row exists
+  before the hold.
+- The measurement fee applies only when the Draft already has `measured_by_type = "staff"`.
 
 ## Acceptance criteria
 
@@ -42,5 +61,7 @@ slice brings "Finishing a build that cannot be priced" (the PRD's *Out of scope*
   refused with "finish it first" (`dropped-paid-in-store.test.ts`, `finish-draft.test.ts`).
 - [x] No new status.
 - [x] A Paired build is offered record-as-paid only once both builds are finished.
-- [x] A finished Draft gets no Draft reminder and the configurator cannot overwrite it.
-- [x] *Cancelled*, *Declined* and *Hold expired* with a card hold are unchanged.
+- [x] A finished Draft gets no Draft reminder, and the customer's own link and autosave cannot
+  overwrite it (a Staff device's *Save without purchasing* still can: see above).
+- [x] *Cancelled*, *Declined* and *Hold expired* with a card hold are unchanged (in this slice;
+  slice 06 then offers them).

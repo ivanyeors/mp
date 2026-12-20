@@ -4,7 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { click, settle, typeField } from "@/components/block-editor/__tests__/dom";
-import { paidInStoreReason } from "@/lib/results/paid-in-store-rules";
+import { PAID_IN_STORE_REFUSAL, paidInStoreReason } from "@/lib/results/paid-in-store-rules";
 
 const h = vi.hoisted(() => ({ push: vi.fn(), toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn(), info: vi.fn() } }));
 
@@ -120,13 +120,16 @@ const didNotPay = (n: number, extra: Record<string, unknown> = {}) =>
     dropped_marketing: { state: "no_consent" },
     ...extra,
   });
+const BUILT = { suggested_size: "M", suggested_tier: "premium" };
 const savedNotBought = (n: number, extra: Record<string, unknown> = {}) =>
-  row(n, { status: "held", source: "online_customization", data: { name: "Jorge" }, ...extra });
+  row(n, { status: "held", source: "online_customization", data: { name: "Jorge" }, ...BUILT, ...extra });
 const cardStep = (n: number, extra: Record<string, unknown> = {}) =>
-  row(n, { status: "held", source: "online_purchase", authorized_amount: 510, customer_email: "ada@example.com", ...extra });
+  row(n, { status: "held", source: "online_purchase", authorized_amount: 510, customer_email: "ada@example.com", ...BUILT, ...extra });
 const ranOut = (n: number, extra: Record<string, unknown> = {}) => cardStep(n, { status: "expired", ...extra });
-const declined = (n: number) =>
-  row(n, { status: "declined", source: "online_purchase", payment_intent_id: `pi_${n}`, customer_email: "ada@example.com" });
+const declined = (n: number, extra: Record<string, unknown> = {}) =>
+  row(n, { status: "declined", source: "online_purchase", payment_intent_id: `pi_${n}`, customer_email: "ada@example.com", ...BUILT, ...extra });
+const cancelled = (n: number, extra: Record<string, unknown> = {}) =>
+  row(n, { status: "cancelled", source: "online_purchase", customer_email: "ada@example.com", data: { name: "Cancelled walk in" }, ...BUILT, ...extra });
 
 const QUOTE = {
   ok: true,
@@ -251,11 +254,12 @@ async function pickJorge() {
 }
 
 describe("the sample rows read the reasons these tests are about", () => {
-  it("Did not pay, Saved, not bought, and two that are neither", () => {
+  it("Did not pay, Saved, not bought, Declined, Cancelled, and a Draft that is not recordable until finished", () => {
     expect(paidInStoreReason(didNotPay(1))).toBe("did_not_pay");
     expect(paidInStoreReason(savedNotBought(2))).toBe("saved_not_bought");
     expect(paidInStoreReason(row(3))).toBeNull();
-    expect(paidInStoreReason(declined(4))).toBeNull();
+    expect(paidInStoreReason(declined(4))).toBe("declined");
+    expect(paidInStoreReason(cancelled(7))).toBe("cancelled");
     expect(paidInStoreReason(cardStep(5))).toBe("card_step");
     expect(paidInStoreReason(ranOut(6))).toBe("hold_expired");
   });
@@ -286,7 +290,7 @@ describe("Record in-store payment… on the Results row menu", () => {
     expect(recordItems()).toHaveLength(0);
   });
 
-  it("is offered on Hold expired with no card hold, but not once its card was held", async () => {
+  it("is offered on Hold expired with or without a card hold: the server asks Stripe whether that hold was released", async () => {
     await mount([ranOut(11)]);
     expect(table()).toContain("Hold expired");
     expect(recordItems().length).toBeGreaterThan(0);
@@ -296,6 +300,29 @@ describe("Record in-store payment… on the Results row menu", () => {
 
     await mount([ranOut(12, { payment_intent_id: "pi_12" })]);
     expect(table()).toContain("Hold expired");
+    expect(recordItems().length).toBeGreaterThan(0);
+  });
+
+  it("is offered on Cancelled and Declined (owner, 2026-12-20: every Dropped Result)", async () => {
+    await mount([cancelled(13)]);
+    expect(table()).toContain("Cancelled");
+    expect(recordItems().length).toBeGreaterThan(0);
+    act(() => root?.unmount());
+    root = null;
+    host.remove();
+
+    await mount([declined(14)]);
+    expect(table()).toContain("Declined");
+    expect(recordItems().length).toBeGreaterThan(0);
+  });
+
+  it("is not offered on a Cancelled one with no build to price, or an Assisted or Partner-assisted Cancelled one", async () => {
+    await mount([
+      cancelled(15, { suggested_size: null, suggested_tier: null }),
+      cancelled(16, { source: "staff_assisted" }),
+      cancelled(17, { attribution_source: "assist" }),
+    ]);
+    expect(table()).toContain("Cancelled");
     expect(recordItems()).toHaveLength(0);
   });
 
@@ -305,8 +332,8 @@ describe("Record in-store payment… on the Results row menu", () => {
     expect(recordItems()).toHaveLength(0);
   });
 
-  it("is not offered on another Dropped reason, or on one with no customer yet: Link customer… is", async () => {
-    await mount([row(3), declined(4), savedNotBought(5)]);
+  it("is not offered on a Draft, or on one with no customer yet: Link customer… is", async () => {
+    await mount([row(3), savedNotBought(5), row(4)]);
     expect(menuItems("Link customer…").length).toBeGreaterThanOrEqual(3);
     expect(recordItems()).toHaveLength(0);
   });
@@ -404,20 +431,65 @@ describe("Record in-store payment… on the Results row menu", () => {
 });
 
 describe("They paid in store in the Link customer popup", () => {
-  it("is not offered without the Orders permission, or on a Dropped reason that can't be paid", async () => {
-    await mount([savedNotBought(1)], { canMarkPaid: false });
+  const noRecordLine = () => dialog()!.querySelector("[data-no-record]")?.textContent ?? null;
+  const linkConfirm = async (rows: unknown[], opts: { canMarkPaid?: boolean } = {}) => {
+    if (root) {
+      act(() => root?.unmount());
+      root = null;
+      host.remove();
+    }
+    await mount(rows, opts);
     await click(menuItems("Link customer…")[0]!);
     await pickJorge();
-    expect(dialog()!.textContent).not.toContain("They paid in store");
-    act(() => root?.unmount());
-    root = null;
-    host.remove();
+  };
 
-    await mount([row(2)]);
-    await click(menuItems("Link customer…")[0]!);
-    await pickJorge();
+  it("is not offered without the Orders permission, or on a Result that can't be paid, and says why in one line", async () => {
+    await linkConfirm([savedNotBought(1)], { canMarkPaid: false });
+    expect(dialog()!.textContent).not.toContain("They paid in store");
+    expect(noRecordLine()).toBe(`Can't record an in-store payment here: ${PAID_IN_STORE_REFUSAL.noOrdersPermission}`);
+
+    await linkConfirm([row(2)]);
     expect(dialog()!.textContent).toContain("Link Jorge Lim to this Result?");
     expect(dialog()!.textContent).not.toContain("They paid in store");
+    expect(noRecordLine()).toBe(`Can't record an in-store payment here: ${PAID_IN_STORE_REFUSAL.finishFirst}`);
+  });
+
+  it.each([
+    ["an Assisted one", () => cancelled(3, { source: "staff_assisted", customer_email: null }), PAID_IN_STORE_REFUSAL.assisted],
+    ["an Assist link Draft", () => row(9, { source: "staff_assisted" }), PAID_IN_STORE_REFUSAL.assisted],
+    ["a Partner-assisted Draft", () => row(10, { attribution_source: "assist" }), PAID_IN_STORE_REFUSAL.partner],
+    ["a Partner-assisted one", () => cancelled(4, { attribution_source: "assist", customer_email: null }), PAID_IN_STORE_REFUSAL.partner],
+    ["one with no build to price", () => cancelled(5, { suggested_size: null, suggested_tier: null, customer_email: null }), PAID_IN_STORE_REFUSAL.noBuild],
+    ["one whose balance was paid online", () => ranOut(6, { topup_paid_at: MADE_AT, customer_email: null }), PAID_IN_STORE_REFUSAL.balancePaid],
+  ])("on %s, the confirm step says why there is no box", async (_why, make, says) => {
+    await linkConfirm([make()]);
+    expect(dialog()!.textContent).not.toContain("They paid in store");
+    expect(noRecordLine()).toBe(`Can't record an in-store payment here: ${says}`);
+    expect(inDialog("Link customer")).toBeDefined();
+  });
+
+  it("on a Cancelled one, offers the box and no reason line, and records after linking", async () => {
+    await linkConfirm([cancelled(7, { customer_email: null })]);
+    expect(noRecordLine()).toBeNull();
+    await act(async () => box("They paid in store").click());
+    await settle();
+    expect(quotes()).toHaveLength(1);
+    await click(option("outside:cash"));
+    await click(inDialog("Link and record payment")!);
+    await settle();
+    expect(calls.filter((c) => c.method === "POST").map((c) => c.url)).toEqual([
+      `/api/results/${id(7)}/customer`,
+      `/api/results/${id(7)}/paid-in-store`,
+    ]);
+  });
+
+  it("on a Cancelled one whose card is still held, the quote's refusal shows and nothing can be recorded", async () => {
+    quoteAnswer = { status: 409, body: { error: "A card is still held: release that hold in Stripe first, then record the payment." } };
+    await linkConfirm([cancelled(8, { payment_intent_id: "pi_8", customer_email: null })]);
+    await act(async () => box("They paid in store").click());
+    await settle();
+    expect(dialog()!.querySelector('[role="alert"]')?.textContent).toContain("A card is still held");
+    expect(inDialog("Link and record payment")!.disabled).toBe(true);
   });
 
   it("ticked, prices it, then links first and records second, with the receipt going to the picked email", async () => {

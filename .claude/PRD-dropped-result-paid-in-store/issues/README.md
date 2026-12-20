@@ -4,7 +4,7 @@ A breakdown of the PRD (`../dropped-result-paid-in-store-prd.md`).
 
 - **Tracker:** not filed on GitHub. Slices 01 and 02 merged to `main` (PR 666, 2026-12-19);
   slice 03 merged (PR 670, 2026-12-19); slice 04 is on its own branch.
-- **Owner decisions:** settled 2026-12-19.
+- **Owner decisions:** settled 2026-12-19; decision 1 replaced 2026-12-20 ("Every Dropped Result", slice 06).
 - **Money:** slice 01 changes how an Order is made and marked paid. It gets the `reviewer`
   subagent and the owner's review before merge (`.claude/rules/money.md`).
 
@@ -17,6 +17,7 @@ A breakdown of the PRD (`../dropped-result-paid-in-store-prd.md`).
 | [03](03-left-at-the-card-step.md) | Record a *Left at the card step* Result as paid in store | AFK, money | built | 01, 02 |
 | [04](04-hold-expired-no-card-hold.md) | Record a *Hold expired* Result with no card hold as paid in store | AFK, money | built | 03 |
 | [05](05-finish-a-stuck-draft.md) | Finish a stuck Draft by hand, so it can be recorded as paid in store | AFK, money | built | 04 |
+| [06](06-every-dropped-result.md) | Record any Dropped Result as paid in store, Cancelled and Declined included | AFK, money | built | 05 |
 
 ## Dependency graph
 
@@ -29,4 +30,8 @@ graph TD
   s01 --> s02
   s02 --> s03
   s03 --> s04
+  s05[05 Finish a stuck Draft]
+  s06[06 Every Dropped Result]
+  s04 --> s05
+  s05 --> s06
 ```

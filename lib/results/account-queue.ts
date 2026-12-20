@@ -3,13 +3,19 @@ import { resultPerson, type ResultPerson } from "@/lib/customer-pillow/result-sl
 import { resultUnit, type StaffUnit } from "@/lib/customer-pillow/staff";
 import type { ResultSizingPhoto } from "@/lib/results/admin/sizing-photos";
 import { entryArchiveRefusal, isArchivedEntry } from "./archive";
-import { offersPaidInStore } from "./paid-in-store-rules";
+import { offersPaidInStore, type PaidInStoreFacts } from "./paid-in-store-rules";
 import { stageRows, QUEUE_TABS, type QueueTab, type StageableRow, type StagedMember } from "./queue-counts";
 import { entryBuckets, entryMembers, groupPairs, memberBucket, type QueueEntry } from "./queue-pairs";
 import { rowStatus, type QueueRowFacts, type RowStatus } from "./queue-row";
 
+type BuildFacts = Pick<
+  PaidInStoreFacts,
+  "suggested_size" | "suggested_tier" | "suggested_length" | "assigned_size" | "assigned_tier" | "assigned_length"
+>;
+
 export type AccountQueueRow = StageableRow &
-  QueueRowFacts & {
+  QueueRowFacts &
+  BuildFacts & {
     id: string;
     data?: unknown;
     source?: string | null;

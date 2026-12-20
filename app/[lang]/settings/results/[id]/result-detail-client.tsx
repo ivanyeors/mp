@@ -106,7 +106,7 @@ import {
   selectAssignHintSource,
 } from "@/lib/rules-engine";
 import { InfoTip } from "@/components/ui/info-tip";
-import { hasMeasurements } from "@/lib/results/draft-progress";
+import { answersLabel, hasMeasurements } from "@/lib/results/draft-progress";
 import type { AddonDisplayRow } from "@/lib/results/addons";
 
 function formatOrderMoney(amount: number | null, currency: string | null): string {
@@ -1744,7 +1744,7 @@ export default function ResultDetailPage({
                 ? "Confirm or change the length and choose a bolster filling template."
                 : "Confirm or change the size and tier and choose a filling template."}{" "}
               {finishingDraft
-                ? "Measurements can be missing: use what you measured by hand. Saving prices the build from Costings and keeps it in Dropped as Saved, not bought, emailing no one, and the configurator can no longer change it. Then record their in-store payment from Results."
+                ? "Measurements can be missing: use what you measured by hand. Saving prices the build from Costings and keeps it in Dropped as Saved, not bought, emailing no one, and the customer's own link can no longer change it. Then record their in-store payment from Results."
                 : row.status === "held" && savingKeepsDropped
                 ? "This Result is in Dropped: saving keeps it there and emails no one. Request payment emails the customer and moves it to Waiting on customer."
                 : "Saving emails the customer."}
@@ -2182,7 +2182,7 @@ export default function ResultDetailPage({
           draft={draft}
           setDraft={setDraft}
           forSomeoneElse={pillowForOf(row.data) === "other"}
-          isFinal={row.is_final}
+          answers={answersLabel(row)}
           suggestionLoading={suggestionLoading}
           deleting={deleting}
           saving={saving}

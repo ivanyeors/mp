@@ -97,7 +97,7 @@ export function ResultMeasurementsCard({
   draft,
   setDraft,
   forSomeoneElse,
-  isFinal,
+  answers,
   suggestionLoading,
   deleting,
   saving,
@@ -109,7 +109,7 @@ export function ResultMeasurementsCard({
   draft: MeasurementData;
   setDraft: Dispatch<SetStateAction<MeasurementData>>;
   forSomeoneElse: boolean;
-  isFinal: boolean;
+  answers: string;
   suggestionLoading: boolean;
   deleting: boolean;
   saving: boolean;
@@ -213,7 +213,7 @@ export function ResultMeasurementsCard({
             </Field>
           ) : null}
           <Field label="Answers">
-            <div className="text-sm text-muted-foreground">{isFinal ? "Submitted" : "Draft, not submitted yet"}</div>
+            <div className="text-sm text-muted-foreground">{answers}</div>
           </Field>
         </div>
 

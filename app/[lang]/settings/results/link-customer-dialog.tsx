@@ -110,7 +110,7 @@ export function LinkCustomerDialog({
   pair,
   resultName,
   canNamePillows,
-  canRecordPayment = false,
+  paidInStore,
   preset,
   onClose,
   onLinked,
@@ -120,7 +120,7 @@ export function LinkCustomerDialog({
   pair: boolean;
   resultName: string | null;
   canNamePillows: boolean;
-  canRecordPayment?: boolean;
+  paidInStore?: { refusal: string | null };
   preset?: LinkPreset;
   onClose: () => void;
   onLinked: (linked: LinkedResult) => void;
@@ -135,7 +135,8 @@ export function LinkCustomerDialog({
   const [busy, setBusy] = useState(false);
   const [errors, setErrors] = useState<Errors>({});
   const [recordIt, setRecordIt] = useState(false);
-  const offerRecord = canRecordPayment && !preset;
+  const offerRecord = Boolean(paidInStore && paidInStore.refusal === null && !preset);
+  const noRecordBecause = preset ? null : (paidInStore?.refusal ?? null);
   const paid = usePaidInStore(resultId, offerRecord && recordIt);
   const announce = useAnnouncePaidInStore();
   const latestPick = useRef<string | null>(null);
@@ -365,6 +366,10 @@ export function LinkCustomerDialog({
               </label>
               {recordIt ? <PaidInStoreFields id="link-paid" paid={paid} email={picked.email} /> : null}
             </div>
+          ) : noRecordBecause ? (
+            <p data-no-record className="rounded-md border border-dashed p-3 text-xs text-muted-foreground">
+              Can&apos;t record an in-store payment here: {noRecordBecause}
+            </p>
           ) : null}
 
           {errors.form ? (

@@ -48,6 +48,7 @@ per screenshot, `ok` or `PROBLEM` with what went wrong.
 | `--signed-out` | No session, as a visitor sees it |
 | `--scenario <name>` | Load a fixture scenario for this run, e.g. `empty-sales` (no orders) |
 | `--click "<text>"` | Click the first element with this text before the shot (a visible tab named exactly this comes first; with no text match, a visible button with this accessible name, for icon-only buttons (named exactly first, so "Result actions" is the menu button, not a clickable row holding it), then a checkbox named exactly this, such as a media card's "Select hero.webp", then a radio named exactly this, such as the wash day chip "Wednesday"). Repeat for several |
+| `--click "fill:<label>=<text>"` | Type into the visible field with this exact label instead of clicking, e.g. `"fill:Find by name, email or mobile=mei"` |
 | `--wait-for "<text>"` | Wait until this text shows before the shot |
 | `--element "<css>"` | Crop to one element, e.g. `"[data-slot=card]:has-text('Margin')"` |
 | `--viewport-only` | The first screen only, not the full page |

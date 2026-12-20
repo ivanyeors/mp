@@ -227,6 +227,14 @@ for (const [vname, vopts] of viewports) {
       status = res?.status() ?? null;
       await settle(page);
       for (const c of shot.clicks ?? []) {
+        const filling = /^fill:(.+?)=(.*)$/s.exec(c);
+        if (filling) {
+          const [, field, value] = filling;
+          await page.getByLabel(field, { exact: true }).filter({ visible: true }).first().fill(value, { timeout: 15_000 });
+          await page.waitForTimeout(600);
+          await settle(page);
+          continue;
+        }
         // A visible tab named exactly this wins over earlier text that only contains
         // it: on a product page "Reviews" is the tab, not "4.5 (2 reviews)" above it.
         // An icon-only button has no text, so its accessible name comes last,
