@@ -11,6 +11,8 @@ import type { Result } from "./round";
 import { RULES } from "./rules";
 import { BOARD_VERSIONS, SIM_VERSION } from "./version";
 
+export { tapsDigest } from "./audit";
+
 export const DEADLINE_MS = 128000;
 export const TAP_TOLERANCE_MS = 250;
 export const BOARD_LIMIT = 20;
@@ -50,10 +52,6 @@ export function parseTaps(value: unknown): number[] | null {
     out.push(n === 0 ? 0 : n);
   }
   return out;
-}
-
-export function tapsDigest(taps: readonly number[]): string {
-  return createHash("sha256").update(`[${taps.join(",")}]`).digest("hex");
 }
 
 export function weekResetsAt(now: number): string {

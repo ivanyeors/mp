@@ -97,7 +97,11 @@ sequenceDiagram
 - **Names are read at read time.** The board shows first name and last initial from
   `customers`, so a rename or a deletion shows at once. No run stores a name.
 - **Audit.** `pnpm star-catch:audit` re-runs every stored run from (sim version, seed, taps) and
-  reports any whose stored total differs.
+  reports any whose stored total differs. It reads `star_catch_runs` with the service role
+  (`NEXT_PUBLIC_SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` from `.env.local`) and writes nothing;
+  it checks each digest against its taps, prints one line per mismatch (the run id and what
+  differs, never the taps or the owner), counts runs of a sim version the code no longer has, and
+  exits 1 on any mismatch. `--from-json <file>` audits rows exported as a JSON array instead.
 
 ## Preview fixtures
 

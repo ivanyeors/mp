@@ -11,7 +11,7 @@ const DIR = join(process.cwd(), "lib/star-catch");
 const CORE = ["field.ts", "prng.ts", "rules.ts", "schedule.ts", "path.ts", "round.ts"];
 const VIEW = ["view.ts"];
 const PLAIN = ["version.ts"];
-const SERVER = ["server.ts", "plausible.ts"];
+const SERVER = ["server.ts", "plausible.ts", "audit.ts"];
 const CLIENT = ["store.ts"];
 const SKIPPED = ["determinism.check.ts"];
 const CORE_MODULES = new Set(CORE.map((f) => `./${f.slice(0, -3)}`));

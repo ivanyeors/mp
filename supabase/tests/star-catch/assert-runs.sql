@@ -88,6 +88,8 @@ begin
     'a tap within the 250 ms tolerance';
   select * into r from star_catch_runs where id = run1;
   assert r.status = 'finished' and r.score = 120 and r.stats = '{"score": 120}' and r.eligible and r.flags = 0, 'stored once';
+  assert r.finished_at = now() and r.started_at = now() - interval '58800 milliseconds' and r.deadline_at = now() + interval '128 seconds',
+    'the finish is stamped by the database clock and moves neither the start nor the deadline';
   assert r.taps_sha256 = encode(sha256(convert_to('[1000,400,300,2000,800,200,59000,100,100]', 'UTF8')), 'hex'),
     'the digest is the SHA-256 of the canonical tap list, as the action works it out';
   assert (select elapsed_ms from star_catch_run(run1, a, null)) between 58800 and 59800, 'elapsed on the database clock';

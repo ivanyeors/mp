@@ -47,4 +47,51 @@ begin
   reset role;
 end $$;
 
+-- What a browser holding the anon key or a signed-in session would try: every star_catch_ function
+-- called, and every statement on every table, as anon and as authenticated. Each is refused.
+do $$
+declare
+  who text;
+  t text;
+  f record;
+  stmt text;
+  tried integer := 0;
+begin
+  foreach who in array array['anon', 'authenticated'] loop
+    for f in select p.oid::regprocedure as sig, p.proname,
+                    (select string_agg('null::' || format_type(a, null), ', ')
+                       from unnest(p.proargtypes::oid[]) a) as args
+               from pg_proc p
+              where p.pronamespace = 'public'::regnamespace and p.proname like 'star\_catch\_%' loop
+      stmt := format('select * from public.%I(%s)', f.proname, coalesce(f.args, ''));
+      execute format('set local role %I', who);
+      begin
+        execute stmt;
+        reset role;
+        assert false, who || ' called ' || f.sig;
+      exception when insufficient_privilege then reset role;
+      end;
+      tried := tried + 1;
+    end loop;
+    foreach t in array array['star_catch_runs', 'star_catch_blocks', 'star_catch_hidden'] loop
+      foreach stmt in array array[
+        format('select count(*) from public.%I', t),
+        format('insert into public.%I default values', t),
+        format('update public.%I set customer_id = customer_id', t),
+        format('delete from public.%I', t),
+        format('truncate public.%I', t)] loop
+        execute format('set local role %I', who);
+        begin
+          execute stmt;
+          reset role;
+          assert false, who || ': ' || stmt;
+        exception when insufficient_privilege then reset role;
+        end;
+        tried := tried + 1;
+      end loop;
+    end loop;
+  end loop;
+  assert tried = 2 * (14 + 15), 'every function and every statement tried as both roles, ' || tried;
+end $$;
+
 select 'star catch privileges ok';
