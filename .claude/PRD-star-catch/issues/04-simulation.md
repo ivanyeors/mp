@@ -2,7 +2,7 @@
 
 **Issue:** not filed
 **Type:** AFK
-**Status:** to build
+**Status:** built (merged 2026-12-20; balance as measured: first round median 1,300, flawless median 11,220; accepted, not retuned)
 **Blocked by:** none
 **Labels:** `enhancement`, `area:explore`
 
@@ -59,8 +59,9 @@ the rules and numbers. Where they differ the PRD's *Reconciled decisions* wins. 
     `20 x max(0, floor(100 x catches / (catches + emptyTaps)) - 60)`. Rainbow sweep: all 4
     caught, +1,000. `score` = catches + steady aim + sweep.
   - Rainbow loss (for the result): for each escaped rainbow, `150 x multiplier(combo at its
-    end time)` plus the stardust of every catch in the following 6,000 ms that was not
-    doubled; +1,000 when exactly one escaped.
+    end time)`; plus the stardust of every catch that was not doubled and falls in the
+    6,000 ms after at least one escaped rainbow (each catch once, however many windows it is
+    in); +1,000 when exactly one escaped.
 - **`Result`**: `score`, `catchScore`, `steadyAim`, `sweep`, `rainbowLoss`, `caught`,
   `escaped` and `spawned` per kind (spawned = spawn time before the end), `emptyTaps`,
   `nearMisses`, `bestCombo`, `taps`. **Events**: `catch` (with points, combo, multiplier,
