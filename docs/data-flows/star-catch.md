@@ -38,7 +38,9 @@ sequenceDiagram
 | **Start** | `startStarCatch` | a run row in `star_catch_runs`: owner (Customer id, or the SHA-256 of the guest cookie), a seed the database draws, field, sim version, `started_at` and `deadline_at` on the database clock | a stale sim version (`stale`); a start limit or three open rounds (`busy`); `star_catch_enabled` off (`off`) |
 | **Finish** | `finishStarCatch` | the taps, their SHA-256, the total, the stats, the flags and `eligible`, once, in `star_catch_finish` | a run that is not the caller's, taps that are malformed, out of order, too close, too many, outside the field or later than the database clock allows (`rejected`); a run past its deadline (`expired`) |
 | **Claim** | `claimStarCatchRuns`, after **Sign in**, on `/explore?stars=1` | `star_catch_claim`: a guest's finished rounds from the last 30 days get the Customer id, and the guest hash is cleared in the same `UPDATE`; open ones are deleted | signed out (`signed_out`); no rounds to move (`nothing`) |
-| **Board** | `readStarCatchBoard` (this week or all time) | nothing: a query, `star_catch_board`, over each Customer's best eligible run | skips Customers with no first name, hidden ones (`star_catch_hidden`) and blocked ones (`star_catch_blocks`) |
+| **Board** | `readStarCatchBoard` (this week or all time) | nothing: a query, `star_catch_board`, over each Customer's best eligible run, and the viewer line from `star_catch_viewer` | skips Customers with no first name, hidden ones (`star_catch_hidden`) and blocked ones (`star_catch_blocks`) |
+| **Name** | `saveStarCatchName({ first, last })`, the name step | `star_catch_set_name`: `first_name`, and `last_name` when one is given, only where the account has no usable one (empty, blank or an email) | signed out (`signed_out`); Staff or a partner (`not_customer`); anything but letters of any script, spaces, hyphens and apostrophes, a first name of 0 or more than 30, a last name over 30 (`invalid`); a sixth save in 10 minutes per Customer (`unavailable`) |
+| **Hide** | `setStarCatchHidden({ hidden })` | `star_catch_set_hidden` for the caller's own Customer: a row in `star_catch_hidden`, or none | a choice that is not true or false (`rejected`); signed out; Staff or a partner (`not_customer`); a 21st change in 10 minutes per Customer (`unavailable`) |
 
 - **A repeat finish** with the same taps gets the stored result back; any other taps get
   `rejected`. Two finishes at once: the second waits on the row lock and then matches nothing.
@@ -46,8 +48,18 @@ sequenceDiagram
   stores; neither is sent to it. It refuses a tap that is not a whole number.
 - **One owner per call.** Every function that takes a Customer id and a guest key hash answers
   only when exactly one of them is given. A signed-in Customer acts as that Customer; their guest
-  rounds reach them only through the claim. A signed-in Staff member plays under a guest key and
-  is never moved onto the board.
+  rounds reach them only through the claim. A signed-in Staff member or partner plays under a
+  guest key and is never moved onto the board: the result says `notCustomer: true` with no
+  "would be" place, the board's `viewer` is `{ kind: "not_customer" }`, the claim moves nothing,
+  and the name and hide actions answer `not_customer`. The page shows "Staff and partner
+  accounts are not on the leaderboard."
+- **The viewer line.** Every board reply carries `viewer`: `{ kind: "guest" }`,
+  `{ kind: "customer", shownAs, hidden }` (so the page can say "You are hidden from the
+  leaderboard." and offer "Show me on the leaderboard") or `{ kind: "not_customer" }`.
+- **The name step** answers the name as the board shows it ("First L."), the Customer's place,
+  best and the row above this week (from the board, `null` when not on it) and whether they are
+  on the board at all (a hidden or blocked Customer is not). No action takes a customer id;
+  the hide acts on the signed-in Customer only.
 - **The result screen** reads `star_catch_standing` for the finished run: the owner's best before
   it (a claimed round counts from when it was claimed), the name they are shown by, whether this
   round counts on the board, their place and best this week and the row above, and where the
@@ -65,6 +77,18 @@ sequenceDiagram
   `customers`, so a rename or a deletion shows at once. No run stores a name.
 - **Audit.** `pnpm star-catch:audit` re-runs every stored run from (sim version, seed, taps) and
   reports any whose stored total differs.
+
+## Preview fixtures
+
+`.claude/skills/preview/fixtures/star-catch.mjs` keeps the fake and these fixtures (its header
+has the commands):
+
+| Fixture | How the page gets it |
+|---|---|
+| A guest with a finished round (3,960, "would be 4th") | `--signed-out --cookie mp_sc_guest=<PREVIEW_GUEST_KEY>`; in Playwright, add that cookie to the context |
+| A Customer with no first name | `--as sc-nameless@preview.local` |
+| A Customer ranked 47th | `--scenario star-catch-crowded --as sc-47th@preview.local` |
+| An empty week | `--scenario star-catch-empty-week` |
 
 ## Access
 

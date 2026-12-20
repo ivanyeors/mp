@@ -2,6 +2,8 @@ import type {
   StarCatchBoardReply,
   StarCatchClaimReply,
   StarCatchFinishReply,
+  StarCatchHideReply,
+  StarCatchNameReply,
   StarCatchPlaced,
   StarCatchStartReply,
 } from "@/app/[lang]/explore/star-catch-actions";
@@ -11,8 +13,6 @@ import { RULES } from "../rules";
 import {
   createStarCatchStore,
   type BoardRange,
-  type StarCatchHideReply,
-  type StarCatchNameReply,
   type StarCatchSnapshot,
   type StarCatchStore,
 } from "../store";
@@ -141,6 +141,7 @@ export function placed(result: Result, extra: Partial<StarCatchPlaced> = {}): St
   return {
     result,
     guest: false,
+    notCustomer: false,
     best: { before: null, isNew: true },
     week: WEEK,
     wouldRank: null,
@@ -164,6 +165,7 @@ export function boardOk(range: BoardRange, best: number | null = null): StarCatc
     best,
     wouldRank: null,
     resetsAt: "2026-12-21T00:00:00+08:00",
+    viewer: { kind: "customer", shownAs: "Ivan Y.", hidden: false },
   };
 }
 

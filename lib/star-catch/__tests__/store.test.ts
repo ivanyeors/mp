@@ -1134,9 +1134,9 @@ describe("after a round", () => {
     expect(r.snap()).toMatchObject({ phase: "name", saving: false, failed: "failed" });
     r.store.saveName("Ivan", "Yeo");
     const week = { rank: 4, best: 8800, above: { name: "Mei T.", score: 9000 } };
-    await r.name.reply({ state: "saved", shownAs: "Late answer", week: null });
+    await r.name.reply({ state: "saved", shownAs: "Late answer", week: null, onBoard: true });
     expect(r.snap()).toMatchObject({ phase: "name", saving: true });
-    await r.name.reply({ state: "saved", shownAs: "Ivan Y.", week });
+    await r.name.reply({ state: "saved", shownAs: "Ivan Y.", week, onBoard: true });
     expect(r.name.inputs.at(-1)).toEqual({ first: "Ivan", last: "Yeo" });
     expect(r.snap()).toMatchObject({
       phase: "result",
@@ -1144,6 +1144,32 @@ describe("after a round", () => {
     });
     r.store.editName();
     expect(phase(r)).toBe("result");
+  });
+
+  it("name: a saved name for a hidden Customer stays off the board, as the reply says", async () => {
+    const r = rig({ withName: true });
+    await toResult(r, { needsName: true, shownAs: null, onBoard: false, week: null });
+    r.store.saveName("Ivan", "Yeo");
+    await r.name.reply({ state: "saved", shownAs: "Ivan Y.", week: null, onBoard: false });
+    expect(r.snap()).toMatchObject({ phase: "result", placed: { shownAs: "Ivan Y.", week: null, onBoard: false, needsName: false } });
+  });
+
+  it("name and hide: not_customer is a failed save, never a crash", async () => {
+    const r = rig({ withName: true, withHide: true });
+    await toResult(r, { needsName: true, shownAs: null, onBoard: false });
+    r.store.saveName("Ivan", "Yeo");
+    await r.name.reply({ state: "not_customer" });
+    expect(r.snap()).toMatchObject({ phase: "name", saving: false, failed: "failed" });
+    const q = rig({ withHide: true });
+    q.store.open();
+    await q.board.reply(boardOk("all"));
+    q.store.openBoard("week");
+    await q.board.reply(boardOk("week"));
+    for (const reply of [{ state: "not_customer" }, { state: "rejected" }] as const) {
+      q.store.setHidden(true);
+      await q.hide.reply(reply);
+      expect(q.snap()).toMatchObject({ phase: "board", hiding: "failed" });
+    }
   });
 
   it("hide: saved re-reads the board; a failure is shown; absent action fails softly", async () => {
@@ -1179,6 +1205,7 @@ describe("malformed and unknown replies go to that call's failure state", () => 
     ["claimed without a result", () => ({ state: "claimed", moved: 1, ...placed(result()), result: { score: 1 } })],
     ["claimed without moved", () => ({ state: "claimed", ...placed(result()) })],
     ["claimed with a bad week", () => ({ state: "claimed", moved: 1, ...placed(result()), week: { rank: "1" } })],
+    ["claimed without notCustomer", () => ({ state: "claimed", moved: 1, ...placed(result()), notCustomer: undefined })],
     ["an unknown state", () => ({ state: "maybe" })],
     ["no body", () => undefined],
   ])("claim: %s is error: claim", async (_, make) => {
@@ -1194,6 +1221,9 @@ describe("malformed and unknown replies go to that call's failure state", () => 
     ["a row without a name", () => ({ ...boardOk("week"), rows: [{ rank: 1, score: 3, you: false }] })],
     ["no resetsAt", () => ({ ...boardOk("week"), resetsAt: undefined })],
     ["a string best", () => ({ ...boardOk("week"), best: "10" })],
+    ["no viewer", () => ({ ...boardOk("week"), viewer: undefined })],
+    ["an unknown viewer", () => ({ ...boardOk("week"), viewer: { kind: "admin" } })],
+    ["a customer viewer without hidden", () => ({ ...boardOk("week"), viewer: { kind: "customer", shownAs: null } })],
     ["an unknown state", () => ({ state: "maybe" })],
     ["no body", () => null],
   ])("board: %s is a failed board, and the card's best is left alone", async (_, make) => {
@@ -1208,8 +1238,9 @@ describe("malformed and unknown replies go to that call's failure state", () => 
   });
 
   it.each([
-    ["a numeric shownAs", { state: "saved", shownAs: 5, week: null }],
-    ["a malformed week", { state: "saved", shownAs: "Ivan Y.", week: { rank: 1 } }],
+    ["a numeric shownAs", { state: "saved", shownAs: 5, week: null, onBoard: true }],
+    ["a malformed week", { state: "saved", shownAs: "Ivan Y.", week: { rank: 1 }, onBoard: true }],
+    ["no onBoard", { state: "saved", shownAs: "Ivan Y.", week: null }],
     ["an unknown state", { state: "maybe" }],
   ])("name: %s is a failed save", async (_, reply) => {
     vi.spyOn(console, "error").mockImplementation(() => undefined);

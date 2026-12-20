@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import fc from "fast-check";
 import ts from "typescript";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createStarCatchDb } from "@/.claude/skills/preview/fixtures/star-catch.mjs";
@@ -22,6 +23,7 @@ const h = vi.hoisted(() => ({
   cookieSets: [] as { name: string; value: string; options: Record<string, unknown> }[],
   user: null as { id: string; email: string; email_confirmed_at: string } | null,
   staff: false,
+  partner: false,
   customerId: null as string | null,
   linked: "cccccccc-0000-4000-8000-000000000001",
   ip: "203.0.113.9",
@@ -47,6 +49,7 @@ vi.mock("next/headers", () => ({
 }));
 vi.mock("@/lib/auth/user", () => ({ getAuthUser: async () => h.user, getAuthIdentity: async () => h.user }));
 vi.mock("@/lib/auth/admin", () => ({ getAdminContext: async () => (h.staff ? { memberId: "member" } : null) }));
+vi.mock("@/lib/auth/partner", () => ({ getPartnerContext: async () => (h.partner ? { partnerId: "partner-1", status: "approved" } : null) }));
 vi.mock("@/lib/shop/customer-addresses", () => ({ getCurrentCustomerId: async () => h.customerId }));
 vi.mock("@/lib/auth/customer-identity", () => ({
   linkCustomerToAuthUser: async () => {
@@ -80,7 +83,7 @@ vi.mock("@/lib/supabase/server", () => ({
 }));
 
 const actions = await import("../star-catch-actions");
-const { startStarCatch, finishStarCatch, claimStarCatchRuns, readStarCatchBoard } = actions;
+const { startStarCatch, finishStarCatch, claimStarCatchRuns, readStarCatchBoard, saveStarCatchName, setStarCatchHidden } = actions;
 
 const ACTIONS_FILE = join(process.cwd(), "app/[lang]/explore/star-catch-actions.ts");
 const OTHER_GUEST = "B".repeat(43);
@@ -88,18 +91,22 @@ const sha = (s: string) => createHash("sha256").update(s).digest("hex");
 const finishes = () => (h.db.calls as Call[]).filter((c) => c.name === "star_catch_finish");
 const runOf = (id: string) => h.db.runs.get(id) as Record<string, unknown>;
 
-function signIn(customer: Customer | null, staff = false) {
+function signIn(customer: Customer | null, staff = false, partner = false) {
   h.user = { id: "auth-1", email: "player@x.test", email_confirmed_at: "2026-01-01T00:00:00Z" };
   h.staff = staff;
+  h.partner = partner;
   h.customerId = customer?.id ?? null;
-  if (customer && !h.customers.some((c) => c.id === customer.id)) h.customers.push(customer);
+  if (customer && !h.customers.some((c) => c.id === customer.id)) h.customers.push({ ...customer });
 }
 
 function signOut() {
   h.user = null;
   h.staff = false;
+  h.partner = false;
   h.customerId = null;
 }
+
+const stored = (id: string) => h.customers.find((c) => c.id === id)!;
 
 function aimed(seed: number, field: FieldId, opts: { dx?: number; dy?: number; until?: number; reaction?: number } = {}): number[] {
   const { dx = 7, dy = 7, until = 59000, reaction = 350 } = opts;
@@ -572,7 +579,18 @@ describe("what the result screen is told", () => {
     expect(runOf(r.runId).flags).not.toBe(0);
     expect(runOf(r.runId).eligible).toBe(false);
     expect(done).toMatchObject({ state: "done", result: replay(RULES, r.seed, "wide", taps)!.result, week: null, onBoard: false });
-    expect(Object.keys(done).sort()).toEqual(["best", "guest", "needsName", "onBoard", "result", "shownAs", "state", "week", "wouldRank"]);
+    expect(Object.keys(done).sort()).toEqual([
+      "best",
+      "guest",
+      "needsName",
+      "notCustomer",
+      "onBoard",
+      "result",
+      "shownAs",
+      "state",
+      "week",
+      "wouldRank",
+    ]);
     expect(JSON.stringify(done)).not.toMatch(/flag|eligible/i);
   });
 
@@ -721,6 +739,8 @@ describe("no action takes a score, a name, a customer id or a guest hash from th
     finishStarCatch: ["runId", "taps"],
     claimStarCatchRuns: ["lang"],
     readStarCatchBoard: ["range"],
+    saveStarCatchName: ["first", "last"],
+    setStarCatchHidden: ["hidden"],
   };
 
   it("reads every exported action's parameters from the source", () => {
@@ -760,5 +780,454 @@ describe("no action takes a score, a name, a customer id or a guest hash from th
     }
     const scores = finishes().map((c) => c.args.p_score);
     expect(scores).toEqual([replay(RULES, r.seed, "wide", taps)!.result.score, 0]);
+  });
+});
+
+describe("claimStarCatchRuns, a second time", () => {
+  it("even with the old cookie put back, a second claim moves nothing and leaves the rounds where they are", async () => {
+    const r = await startedRound();
+    h.now += 61000;
+    await finishStarCatch({ runId: r.runId, taps: aimed(r.seed, "wide") });
+    const key = h.jar.get("mp_sc_guest")!;
+    signIn(IVAN);
+    expect(await claimStarCatchRuns({ lang: "en-US" })).toMatchObject({ state: "claimed", moved: 1 });
+    h.jar.set("mp_sc_guest", key);
+    expect(await claimStarCatchRuns({ lang: "en-US" })).toEqual({ state: "nothing" });
+    signIn(MEI);
+    h.jar.set("mp_sc_guest", key);
+    expect(await claimStarCatchRuns({ lang: "en-US" })).toEqual({ state: "nothing" });
+    expect(runOf(r.runId).customer_id).toBe(IVAN.id);
+    const claims = (h.db.calls as Call[]).filter((c) => c.name === "star_catch_claim");
+    expect(claims).toHaveLength(3);
+  });
+});
+
+describe("saveStarCatchName", () => {
+  const BLANK: Customer = { id: "aaaaaaaa-0000-4000-8000-000000000010", email: "blank@x.test", first_name: null, last_name: null };
+  const save = (first: unknown, last: unknown = "") => saveStarCatchName({ first, last } as never);
+  const setNames = () => (h.db.calls as Call[]).filter((c) => c.name === "star_catch_set_name");
+
+  it("signed out, a guest with a cookie, Staff or a partner: nothing is written", async () => {
+    await startedRound();
+    expect(await save("Ivan", "Yeo")).toEqual({ state: "signed_out" });
+    signIn(BLANK, true);
+    expect(await save("Ivan", "Yeo")).toEqual({ state: "not_customer" });
+    signIn(BLANK, false, true);
+    expect(await save("Ivan", "Yeo")).toEqual({ state: "not_customer" });
+    expect(setNames()).toEqual([]);
+    expect(stored(BLANK.id).first_name).toBeNull();
+  });
+
+  it.each<[string, unknown, unknown]>([
+    ["digits", "Ivan2", ""],
+    ["digits in the last name", "Ivan", "Yeo 3"],
+    ["an email address", "ivan@x.test", ""],
+    ["an email address as the last name", "Ivan", "ivan@x.test"],
+    ["a fullwidth at sign", "ivan\uFF20x", ""],
+    ["31 characters", "a".repeat(31), ""],
+    ["a last name of 31 characters", "Ivan", "b".repeat(31)],
+    ["an empty first name", "", "Yeo"],
+    ["a first name of spaces", "   ", "Yeo"],
+    ["a first name of format characters", "\u200B\u200D", "Yeo"],
+    ["punctuation only", "-'", ""],
+    ["other punctuation", "Ivan!", ""],
+    ["an emoji", "Ivan 🙂", ""],
+    ["a number for a name", 42, ""],
+    ["a list", ["Ivan"], ""],
+    ["no first name at all", undefined, "Yeo"],
+    ["a last name that is not text", "Ivan", 7],
+  ])("refuses %s, and writes nothing", async (_label, first, last) => {
+    signIn(BLANK);
+    expect(await save(first, last)).toEqual({ state: "invalid" });
+    expect(setNames()).toEqual([]);
+    expect(stored(BLANK.id)).toMatchObject({ first_name: null, last_name: null });
+  });
+
+  it.each<[string, string, string, string]>([
+    ["Chinese", "伟明", "陈", "伟明 陈."],
+    ["Tamil (the initial is the first code point, as in SQL)", "முருகன்", "செல்வம்", "முருகன் ச."],
+    ["accented Latin", "Zoë", "Ångström", "Zoë Å."],
+    ["a hyphen", "Mary-Jane", "Watson-Lee", "Mary-Jane W."],
+    ["apostrophes", "D'Arcy", "O\u2019Neill", "D'Arcy O."],
+    ["a space inside", "Hui Min", "Tan", "Hui Min T."],
+    ["30 characters each", "y".repeat(30), "z".repeat(30), `${"y".repeat(16)} Z.`],
+    ["no last name", "Kai", "", "Kai"],
+    ["spaces around", "  Kai  ", "  Lim ", "Kai L."],
+  ])("accepts %s and answers the name the board shows", async (_label, first, last, shown) => {
+    signIn(BLANK);
+    const reply = await save(first, last);
+    expect(reply).toEqual({ state: "saved", shownAs: shown, week: null, onBoard: false });
+    expect(stored(BLANK.id).first_name).toBe(first.trim());
+    expect(stored(BLANK.id).last_name).toBe(last.trim() === "" ? null : last.trim());
+  });
+
+  it("with a round this week, the reply places them: rank, best and the row above, on the board", async () => {
+    signIn(MEI);
+    const m = await startedRound();
+    h.now += 61000;
+    await finishStarCatch({ runId: m.runId, taps: aimed(m.seed, "wide") });
+    signIn(BLANK);
+    const r = await startedRound();
+    h.now += 61000;
+    const done = await finishStarCatch({ runId: r.runId, taps: aimed(r.seed, "wide", { until: 20000 }) });
+    expect(done).toMatchObject({ state: "done", needsName: true, onBoard: false });
+    const reply = await save("Nadia", "Rahman");
+    expect(reply).toEqual({
+      state: "saved",
+      shownAs: "Nadia R.",
+      week: { rank: 2, best: runOf(r.runId).score, above: { name: "Mei T.", score: runOf(m.runId).score } },
+      onBoard: true,
+    });
+    const board = await readStarCatchBoard({ range: "week" });
+    expect(board.state === "ok" && board.rows.find((row) => row.you)).toMatchObject({ rank: 2, name: "Nadia R." });
+  });
+
+  it("a hidden Customer who names themselves is told they are not on the board", async () => {
+    signIn(BLANK);
+    const r = await startedRound();
+    h.now += 61000;
+    await finishStarCatch({ runId: r.runId, taps: aimed(r.seed, "wide") });
+    expect(await setStarCatchHidden({ hidden: true })).toEqual({ state: "saved", hidden: true });
+    expect(await save("Nadia", "")).toEqual({ state: "saved", shownAs: "Nadia", week: null, onBoard: false });
+  });
+
+  it.each<[string, Partial<Customer>, string, string, Partial<Customer>, string]>([
+    ["a first name", { first_name: "Ivan" }, "Mallory", "Evil", { first_name: "Ivan", last_name: "Evil" }, "Ivan E."],
+    ["a last name", { last_name: "Yeo" }, "Mallory", "Evil", { first_name: "Mallory", last_name: "Yeo" }, "Mallory Y."],
+    ["both", { first_name: "Ivan", last_name: "Yeo" }, "Mallory", "Evil", { first_name: "Ivan", last_name: "Yeo" }, "Ivan Y."],
+  ])("never overwrites %s already on the account", async (_label, has, first, last, after, shown) => {
+    const c = { ...BLANK, ...has };
+    signIn(c);
+    expect(await save(first, last)).toMatchObject({ state: "saved", shownAs: shown });
+    expect(stored(c.id)).toMatchObject(after);
+    expect(stored(c.id).email).toBe(BLANK.email);
+  });
+
+  it("an empty last name leaves the stored last name alone, and a later save fills it once", async () => {
+    signIn(BLANK);
+    await save("Kai", "");
+    expect(stored(BLANK.id)).toMatchObject({ first_name: "Kai", last_name: null });
+    await save("Other", "Tan");
+    expect(stored(BLANK.id)).toMatchObject({ first_name: "Kai", last_name: "Tan" });
+    await save("Other", "Lim");
+    expect(stored(BLANK.id)).toMatchObject({ first_name: "Kai", last_name: "Tan" });
+  });
+
+  it("5 saves in 10 minutes per Customer; the 6th is unavailable and writes nothing; another Customer is not held", async () => {
+    signIn(BLANK);
+    for (let i = 0; i < 5; i += 1) expect((await save("Kai", "")).state).toBe("saved");
+    h.customers.find((c) => c.id === BLANK.id)!.first_name = null;
+    expect(await save("Kai", "")).toEqual({ state: "unavailable" });
+    expect(stored(BLANK.id).first_name).toBeNull();
+    expect(setNames()).toHaveLength(5);
+    expect(h.rateCalls.filter((c) => c.bucket === "star-catch-name").every((c) => c.key === BLANK.id)).toBe(true);
+    signIn(NAMELESS);
+    expect(await save("Nadia", "")).toMatchObject({ state: "saved", shownAs: "Nadia" });
+  });
+
+  it("a database failure is unavailable, never a throw", async () => {
+    signIn(BLANK);
+    h.broken.add("star_catch_set_name");
+    expect(await save("Kai", "")).toEqual({ state: "unavailable" });
+  });
+
+  it("for any sequence of saves, the stored names are the first valid non-empty values ever saved", async () => {
+    const valid = fc.constantFrom("Ivan", "Mei", "伟明", "முருகன்", "Zoë", "Mary-Jane", "O'Neill", "Hui Min");
+    const invalid = fc.constantFrom("", "  ", "Ivan2", "a@b.c", "x".repeat(31), "\u200B");
+    const part = fc.oneof(valid, invalid);
+    await fc.assert(
+      fc.asyncProperty(
+        fc.option(valid, { nil: null }),
+        fc.option(valid, { nil: null }),
+        fc.array(fc.record({ first: part, last: fc.oneof(part, fc.constant("")) }), { maxLength: 12 }),
+        async (first0, last0, saves) => {
+          h.hits = new Map();
+          h.customers = [];
+          const c: Customer = { ...BLANK, first_name: first0, last_name: last0 };
+          signIn(c);
+          let first: string | null = first0;
+          let last: string | null = last0;
+          const clean = (v: string) => v.replace(/[\u00AD\u061C\u180E\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]/g, "").trim();
+          const ok = (v: string, required: boolean) =>
+            clean(v) === "" ? !required : [...clean(v)].length <= 30 && /^[\p{L}\p{M}' -]+$/u.test(clean(v)) && /\p{L}/u.test(v);
+          for (const s of saves) {
+            h.hits = new Map();
+            const reply = await save(s.first, s.last);
+            const accepted = ok(s.first, true) && ok(s.last, false);
+            expect(reply.state).toBe(accepted ? "saved" : "invalid");
+            if (!accepted) continue;
+            first ??= clean(s.first);
+            if (clean(s.last) !== "") last ??= clean(s.last);
+          }
+          expect(stored(c.id).first_name).toBe(first);
+          expect(stored(c.id).last_name).toBe(last);
+        },
+      ),
+      { numRuns: 120 },
+    );
+  });
+});
+
+describe("setStarCatchHidden", () => {
+  const hiddenCalls = () => (h.db.calls as Call[]).filter((c) => c.name === "star_catch_set_hidden");
+
+  async function onTheBoard(c: Customer) {
+    signIn(c);
+    const r = await startedRound();
+    h.now += 61000;
+    await finishStarCatch({ runId: r.runId, taps: aimed(r.seed, "wide") });
+  }
+
+  it("signed out, Staff or a partner: nothing is written; a choice that is not true or false is rejected", async () => {
+    expect(await setStarCatchHidden({ hidden: true })).toEqual({ state: "signed_out" });
+    signIn(IVAN, true);
+    expect(await setStarCatchHidden({ hidden: true })).toEqual({ state: "not_customer" });
+    signIn(IVAN, false, true);
+    expect(await setStarCatchHidden({ hidden: true })).toEqual({ state: "not_customer" });
+    signIn(IVAN);
+    for (const bad of [undefined, null, "true", 1, {}]) {
+      expect(await setStarCatchHidden({ hidden: bad } as never)).toEqual({ state: "rejected" });
+    }
+    expect(await setStarCatchHidden(undefined as never)).toEqual({ state: "rejected" });
+    expect(hiddenCalls()).toEqual([]);
+  });
+
+  it("acts on the caller's own Customer only: a customerId in the input is ignored", async () => {
+    await onTheBoard(MEI);
+    signIn(IVAN);
+    const reply = await setStarCatchHidden({ hidden: true, customerId: MEI.id, p_customer_id: MEI.id } as never);
+    expect(reply).toEqual({ state: "saved", hidden: true });
+    expect(hiddenCalls().map((c) => c.args.p_customer_id)).toEqual([IVAN.id]);
+    expect([...h.db.hidden]).toEqual([IVAN.id]);
+    signOut();
+    const board = await readStarCatchBoard({ range: "week" });
+    expect(board.state === "ok" && board.rows.map((r) => r.name)).toEqual(["Mei T."]);
+  });
+
+  it("hide then show: the row leaves the board for another viewer and comes back; the viewer line follows", async () => {
+    await onTheBoard(MEI);
+    await onTheBoard(IVAN);
+    const names = async () => {
+      const b = await readStarCatchBoard({ range: "all" });
+      return b.state === "ok" ? b.rows.map((r) => r.name).sort() : null;
+    };
+    signIn(MEI);
+    expect(await names()).toEqual(["Ivan Y.", "Mei T."]);
+    signIn(IVAN);
+    expect(await setStarCatchHidden({ hidden: true })).toEqual({ state: "saved", hidden: true });
+    expect(await readStarCatchBoard({ range: "week" })).toMatchObject({ viewer: { kind: "customer", shownAs: "Ivan Y.", hidden: true } });
+    signIn(MEI);
+    expect(await names()).toEqual(["Mei T."]);
+    signOut();
+    expect(await names()).toEqual(["Mei T."]);
+    signIn(IVAN);
+    expect(await setStarCatchHidden({ hidden: false })).toEqual({ state: "saved", hidden: false });
+    expect(await readStarCatchBoard({ range: "week" })).toMatchObject({ viewer: { kind: "customer", hidden: false } });
+    signIn(MEI);
+    expect(await names()).toEqual(["Ivan Y.", "Mei T."]);
+  });
+
+  it("20 changes in 10 minutes per Customer, then unavailable; a database failure is unavailable", async () => {
+    signIn(IVAN);
+    for (let i = 0; i < 20; i += 1) expect((await setStarCatchHidden({ hidden: i % 2 === 0 })).state).toBe("saved");
+    expect(await setStarCatchHidden({ hidden: true })).toEqual({ state: "unavailable" });
+    expect(hiddenCalls()).toHaveLength(20);
+    signIn(MEI);
+    h.broken.add("star_catch_set_hidden");
+    expect(await setStarCatchHidden({ hidden: true })).toEqual({ state: "unavailable" });
+  });
+});
+
+describe("Staff and partners: told they are not on the leaderboard", () => {
+  it.each([
+    ["Staff", true, false],
+    ["a partner", false, true],
+  ])("%s: the result and the board say not_customer, offer no place, and nothing moves onto the board", async (_l, staff, partner) => {
+    signIn(IVAN, staff, partner);
+    const r = await startedRound();
+    expect(runOf(r.runId).customer_id).toBeNull();
+    h.now += 61000;
+    const done = await finishStarCatch({ runId: r.runId, taps: aimed(r.seed, "wide") });
+    expect(done).toMatchObject({ state: "done", guest: true, notCustomer: true, wouldRank: null, onBoard: false, needsName: false });
+    const board = await readStarCatchBoard({ range: "week" });
+    expect(board).toMatchObject({ state: "ok", viewer: { kind: "not_customer" }, wouldRank: null, rows: [] });
+    expect(await claimStarCatchRuns({ lang: "en-US" })).toEqual({ state: "nothing" });
+    expect(runOf(r.runId).customer_id).toBeNull();
+  });
+
+  it("a guest and a Customer get their own viewer line", async () => {
+    expect(await readStarCatchBoard({ range: "week" })).toMatchObject({ viewer: { kind: "guest" } });
+    signIn(NAMELESS);
+    expect(await readStarCatchBoard({ range: "week" })).toMatchObject({ viewer: { kind: "customer", shownAs: null, hidden: false } });
+  });
+});
+
+describe("what a reply may hold: every reply the fake can give", () => {
+  const LONG: Customer = {
+    id: "aaaaaaaa-0000-4000-8000-000000000020",
+    email: "long@x.test",
+    first_name: "Bartholomew-Alexander",
+    last_name: "Montgomery-Smythe",
+  };
+  const EMAILISH: Customer = { id: "aaaaaaaa-0000-4000-8000-000000000021", email: "e@x.test", first_name: "eve@x.test", last_name: "a@b.c" };
+  const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
+  const EMAIL = /[@\uFF20\uFE6B]/;
+  const SHOWN = /^.{1,16}( .\.)?$/u;
+  const RESULT_KEYS = Object.keys(replay(RULES, 1, "wide", [])!.result).sort();
+  const PLACED = ["best", "guest", "needsName", "notCustomer", "onBoard", "result", "shownAs", "week", "wouldRank"];
+  const KEYS: Record<string, Record<string, string[]>> = {
+    board: {
+      ok: ["best", "players", "range", "resetsAt", "rows", "state", "viewer", "wouldRank"],
+      rejected: ["state"],
+      unavailable: ["state"],
+    },
+    finish: { done: [...PLACED, "state"], rejected: ["state"], expired: ["state"], stale: ["state"], unavailable: ["state"] },
+    claim: { claimed: [...PLACED, "moved", "state"], nothing: ["state"], signed_out: ["state"], unavailable: ["state"] },
+    name: {
+      saved: ["onBoard", "shownAs", "state", "week"],
+      invalid: ["state"],
+      signed_out: ["state"],
+      not_customer: ["state"],
+      unavailable: ["state"],
+    },
+    hide: { saved: ["hidden", "state"], rejected: ["state"], signed_out: ["state"], not_customer: ["state"], unavailable: ["state"] },
+  };
+  const VIEWER: Record<string, string[]> = { guest: ["kind"], customer: ["hidden", "kind", "shownAs"], not_customer: ["kind"] };
+  const keys = (o: object) => Object.keys(o).sort();
+
+  function names(reply: Record<string, unknown>): string[] {
+    const out: string[] = [];
+    if (typeof reply.shownAs === "string") out.push(reply.shownAs);
+    const week = reply.week as { above: { name: string } | null } | null | undefined;
+    if (week?.above) out.push(week.above.name);
+    for (const r of (reply.rows as { name: string }[] | undefined) ?? []) out.push(r.name);
+    const viewer = reply.viewer as { shownAs?: string | null } | undefined;
+    if (typeof viewer?.shownAs === "string") out.push(viewer.shownAs);
+    return out;
+  }
+
+  function strings(v: unknown): string[] {
+    if (typeof v === "string") return [v];
+    if (Array.isArray(v)) return v.flatMap(strings);
+    if (v && typeof v === "object") return Object.values(v).flatMap(strings);
+    return [];
+  }
+
+  function check(kind: string, reply: Record<string, unknown>, seen: Set<string>) {
+    const state = String(reply.state);
+    seen.add(`${kind}:${state}`);
+    expect(KEYS[kind][state], `${kind} ${state}`).toBeDefined();
+    expect(keys(reply), `${kind} ${state}`).toEqual([...KEYS[kind][state]].sort());
+    if (reply.result) expect(keys(reply.result as object)).toEqual(RESULT_KEYS);
+    if (reply.best && typeof reply.best === "object") expect(keys(reply.best as object)).toEqual(["before", "isNew"]);
+    if (reply.week) {
+      const week = reply.week as { above: object | null };
+      expect(keys(week)).toEqual(["above", "best", "rank"]);
+      if (week.above) expect(keys(week.above)).toEqual(["name", "score"]);
+    }
+    if (reply.wouldRank && typeof reply.wouldRank === "object") expect(keys(reply.wouldRank as object)).toEqual(["all", "week"]);
+    for (const row of (reply.rows as object[] | undefined) ?? []) expect(keys(row)).toEqual(["name", "rank", "score", "you"]);
+    if (reply.viewer) {
+      const viewer = reply.viewer as { kind: string };
+      expect(keys(viewer)).toEqual(VIEWER[viewer.kind]);
+      seen.add(`viewer:${viewer.kind}`);
+    }
+    for (const s of strings(reply)) {
+      expect(s, `${kind} ${state}`).not.toMatch(EMAIL);
+      expect(s, `${kind} ${state}`).not.toMatch(UUID);
+    }
+    for (const n of names(reply)) expect(n).toMatch(SHOWN);
+    const text = JSON.stringify(reply);
+    for (const c of h.customers) {
+      if (c.last_name && [...c.last_name].length > 1) expect(text).not.toContain(c.last_name);
+      expect(text).not.toContain(c.email);
+      expect(text).not.toContain(c.id);
+    }
+  }
+
+  it("asserts each reply's exact keys, and no email, id or full last name, over every state", async () => {
+    const seen = new Set<string>();
+    const log = async (kind: string, p: Promise<object>) => {
+      const reply = (await p) as Record<string, unknown>;
+      check(kind, reply, seen);
+      return reply;
+    };
+    const boards = async () => {
+      await log("board", readStarCatchBoard({ range: "week" }));
+      await log("board", readStarCatchBoard({ range: "all" }));
+    };
+    const play = async (until = 59000) => {
+      const r = await startedRound();
+      h.now += 61000;
+      await log("finish", finishStarCatch({ runId: r.runId, taps: aimed(r.seed, "wide", { until }) }));
+      return r;
+    };
+
+    await boards();
+    const g1 = await play(20000);
+    await play(8000);
+    await boards();
+    const key = h.jar.get("mp_sc_guest")!;
+    await log("claim", claimStarCatchRuns({ lang: "en-US" }));
+    await log("name", saveStarCatchName({ first: "Ivan", last: "Yeo" }));
+    await log("hide", setStarCatchHidden({ hidden: true }));
+
+    for (const c of [MEI, IVAN, LONG, EMAILISH]) {
+      h.jar.clear();
+      signIn(c);
+      await play();
+      await boards();
+    }
+    signIn(IVAN);
+    h.jar.set("mp_sc_guest", key);
+    await log("claim", claimStarCatchRuns({ lang: "en-US" }));
+    await log("claim", claimStarCatchRuns({ lang: "en-US" }));
+    await boards();
+
+    signIn(NAMELESS);
+    await play();
+    await log("name", saveStarCatchName({ first: "Nadia", last: "Rahman-Abdullah" }));
+    await log("name", saveStarCatchName({ first: "x@y.z", last: "" }));
+    await boards();
+    await log("hide", setStarCatchHidden({ hidden: true }));
+    await boards();
+    await log("hide", setStarCatchHidden({ hidden: false }));
+    await log("hide", setStarCatchHidden({ hidden: "yes" } as never));
+    signIn(EMAILISH);
+    await log("name", saveStarCatchName({ first: "Eve", last: "Ong" }));
+    await boards();
+
+    signIn(IVAN, true);
+    await play();
+    await boards();
+    await log("name", saveStarCatchName({ first: "Ivan", last: "" }));
+    await log("hide", setStarCatchHidden({ hidden: true }));
+    signOut();
+
+    await log("finish", finishStarCatch({ runId: g1.runId, taps: [1, 2] }));
+    const late = await startedRound();
+    h.now += 200000;
+    await log("finish", finishStarCatch({ runId: late.runId, taps: [] }));
+    const stale = await startedRound();
+    h.db.runs.get(stale.runId)!.sim_version = 0;
+    await log("finish", finishStarCatch({ runId: stale.runId, taps: [] }));
+    await log("board", readStarCatchBoard({ range: "ever" } as never));
+    h.broken.add("star_catch_board");
+    h.broken.add("star_catch_finish");
+    h.broken.add("star_catch_claim");
+    h.broken.add("star_catch_set_name");
+    h.broken.add("star_catch_set_hidden");
+    await log("board", readStarCatchBoard({ range: "week" }));
+    const broken = await startedRound();
+    await log("finish", finishStarCatch({ runId: broken.runId, taps: [] }));
+    signIn(MEI);
+    h.jar.set("mp_sc_guest", "C".repeat(43));
+    await log("claim", claimStarCatchRuns({ lang: "en-US" }));
+    await log("name", saveStarCatchName({ first: "Mei", last: "" }));
+    await log("hide", setStarCatchHidden({ hidden: true }));
+
+    const want = Object.entries(KEYS).flatMap(([kind, states]) => Object.keys(states).map((s) => `${kind}:${s}`));
+    expect([...seen].filter((s) => !s.startsWith("viewer:")).sort()).toEqual(want.sort());
+    expect([...seen].filter((s) => s.startsWith("viewer:")).sort()).toEqual(["viewer:customer", "viewer:guest", "viewer:not_customer"]);
   });
 });

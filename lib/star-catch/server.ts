@@ -2,6 +2,7 @@ import { createHash, randomBytes } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { getAdminContext } from "@/lib/auth/admin";
 import { linkCustomerToAuthUser } from "@/lib/auth/customer-identity";
+import { getPartnerContext } from "@/lib/auth/partner";
 import { getAuthUser } from "@/lib/auth/user";
 import { DEFAULT_LOCALE, isSupportedLocale } from "@/lib/i18n/locales";
 import { getCurrentCustomerId } from "@/lib/shop/customer-addresses";
@@ -67,19 +68,47 @@ export interface Owner {
   guestHash: string | null;
 }
 
-export async function resolveOwner(opts: { lang: unknown; cookieKey: unknown; link: boolean }): Promise<Owner> {
-  const guestHash = isGuestKey(opts.cookieKey) ? guestKeyHash(opts.cookieKey) : null;
-  const user = await getAuthUser();
-  if (!user || (await getAdminContext())) return { customerId: null, guestHash };
-  const locale = typeof opts.lang === "string" && isSupportedLocale(opts.lang) ? opts.lang : DEFAULT_LOCALE;
-  const current = await getCurrentCustomerId();
-  if (current) return { customerId: current, guestHash: null };
-  if (!opts.link) return { customerId: null, guestHash };
-  return { customerId: (await linkCustomerToAuthUser(user, { locale })).id, guestHash: null };
+export interface Caller extends Owner {
+  signedIn: boolean;
+  notCustomer: boolean;
 }
 
-export async function isStaffUser(): Promise<boolean> {
-  return Boolean(await getAdminContext());
+export async function isNotCustomer(): Promise<boolean> {
+  return Boolean(await getAdminContext()) || Boolean(await getPartnerContext());
+}
+
+export async function resolveOwner(opts: { lang: unknown; cookieKey: unknown; link: boolean }): Promise<Caller> {
+  const guestHash = isGuestKey(opts.cookieKey) ? guestKeyHash(opts.cookieKey) : null;
+  const user = await getAuthUser();
+  if (!user) return { customerId: null, guestHash, signedIn: false, notCustomer: false };
+  if (await isNotCustomer()) return { customerId: null, guestHash, signedIn: true, notCustomer: true };
+  const locale = typeof opts.lang === "string" && isSupportedLocale(opts.lang) ? opts.lang : DEFAULT_LOCALE;
+  const current = await getCurrentCustomerId();
+  if (current) return { customerId: current, guestHash: null, signedIn: true, notCustomer: false };
+  if (!opts.link) return { customerId: null, guestHash, signedIn: true, notCustomer: false };
+  return { customerId: (await linkCustomerToAuthUser(user, { locale })).id, guestHash: null, signedIn: true, notCustomer: false };
+}
+
+export const NAME_MAX = 30;
+const FORMAT_CHARS = /[\u00AD\u061C\u180E\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]/g;
+const NAME_CHARS = /^[\p{L}\p{M}' \u2019-]*$/u;
+const HAS_LETTER = /\p{L}/u;
+
+export function cleanName(value: string): string {
+  return value.replace(FORMAT_CHARS, "").replace(/[\p{Cc}\s]+/gu, " ").trim();
+}
+
+function nameOk(value: string, required: boolean): boolean {
+  const length = [...value].length;
+  if (length === 0) return !required;
+  return length <= NAME_MAX && NAME_CHARS.test(value) && HAS_LETTER.test(value);
+}
+
+export function parseName(first: unknown, last: unknown): { first: string; last: string } | null {
+  if (typeof first !== "string" || (last !== undefined && last !== null && typeof last !== "string")) return null;
+  const f = cleanName(first);
+  const l = cleanName(typeof last === "string" ? last : "");
+  return nameOk(f, true) && nameOk(l, false) ? { first: f, last: l } : null;
 }
 
 async function call<T>(db: Db, fn: string, args: Record<string, unknown>): Promise<T> {
@@ -244,13 +273,13 @@ export async function readStanding(db: Db, runId: string, owner: Owner): Promise
   };
 }
 
-export async function readViewer(db: Db, owner: Owner): Promise<{ best: number | null; shownAs: string | null }> {
-  const row = await first<{ best: number | null; shown_as: string | null }>(db, "star_catch_viewer", {
+export async function readViewer(db: Db, owner: Owner): Promise<{ best: number | null; shownAs: string | null; hidden: boolean }> {
+  const row = await first<{ best: number | null; shown_as: string | null; hidden: boolean | null }>(db, "star_catch_viewer", {
     p_customer_id: owner.customerId,
     p_guest_key_hash: owner.guestHash,
     p_sim_versions: BOARD_VERSIONS,
   });
-  return { best: num(row?.best), shownAs: row?.shown_as ?? null };
+  return { best: num(row?.best), shownAs: row?.shown_as ?? null, hidden: row?.hidden === true };
 }
 
 export interface BoardRow {
@@ -275,4 +304,22 @@ export async function readBoard(db: Db, customerId: string | null, week: boolean
 
 export async function readPlace(db: Db, score: number, week: boolean): Promise<number> {
   return Number(await call<number | string>(db, "star_catch_place", { p_score: score, p_week: week, p_sim_versions: BOARD_VERSIONS }));
+}
+
+export async function setName(db: Db, customerId: string, name: { first: string; last: string }): Promise<string | null> {
+  const shown = await call<string | null>(db, "star_catch_set_name", { p_customer_id: customerId, p_first: name.first, p_last: name.last });
+  return typeof shown === "string" && shown !== "" ? shown : null;
+}
+
+export async function setHidden(db: Db, customerId: string, hidden: boolean): Promise<boolean> {
+  const now = await call<boolean | null>(db, "star_catch_set_hidden", { p_customer_id: customerId, p_hidden: hidden });
+  if (typeof now !== "boolean") throw new Error("star_catch_set_hidden gave no answer");
+  return now;
+}
+
+export function weekOf(rows: readonly BoardRow[]): { rank: number; best: number; above: { name: string; score: number } | null } | null {
+  const mine = rows.find((r) => r.you);
+  if (!mine) return null;
+  const above = rows.find((r) => r.rank === mine.rank - 1);
+  return { rank: mine.rank, best: mine.score, above: above ? { name: above.name, score: above.score } : null };
 }

@@ -2,12 +2,27 @@
 // function of 20261221100000_star_catch.sql, keeping rounds in memory with
 // the same rules (one owner, three open rounds, one finish, the owner check,
 // the deadline and the database clock, a repeat with the same taps gets the
-// stored result), and three Customers already on the leaderboard. The action
-// tests (app/[lang]/explore/__tests__/star-catch-actions.test.ts) run the
-// actions against createStarCatchDb, so this is the same fake they prove.
+// stored result, a name is filled only where none is stored, a hidden
+// Customer leaves the board for everyone), and three Customers already on the
+// leaderboard. The action tests (app/[lang]/explore/__tests__/star-catch-actions.test.ts)
+// run the actions against createStarCatchDb, so this is the same fake they prove.
 // Every name and total is made up.
 //
 //   preview start, then play a round on /explore; the board shows Mei T., Arjun K. and Hana L.
+//
+// The leaderboard fixtures (slice 10). A fixture is chosen by who signs in
+// (`--as`), by the guest cookie, or by `--scenario`:
+//
+//   a guest with a finished round   --signed-out --cookie mp_sc_guest=<PREVIEW_GUEST_KEY>
+//                                   (3,960 stardust 5 minutes ago, "would be 4th"; sign in
+//                                   as any Customer below and ?stars=1 claims it)
+//   a Customer with no first name   --as sc-nameless@preview.local (one round of 2,640, not listed)
+//   a Customer ranked 47th          --scenario star-catch-crowded --as sc-47th@preview.local
+//                                   (Priya N., 2,050; 46 made-up players above; 4th without the scenario)
+//   an empty week                   --scenario star-catch-empty-week (every round before Monday
+//                                   00:00 Singapore time: This week is empty, All time is not)
+//
+//   preview shoot --scenario star-catch-crowded --as sc-47th@preview.local /explore
 
 import { createHash, randomInt, randomUUID } from "node:crypto";
 
@@ -157,9 +172,13 @@ export function createStarCatchDb(opts = {}) {
       return place(p_score, Boolean(p_week), p_sim_versions);
     },
     star_catch_viewer({ p_customer_id = null, p_guest_key_hash = null, p_sim_versions }) {
-      if (!one(p_customer_id, p_guest_key_hash)) return [{ best: null, shown_as: null }];
+      if (!one(p_customer_id, p_guest_key_hash)) return [{ best: null, shown_as: null, hidden: false }];
       const mine = [...runs.values()].filter((r) => r.status === "finished" && p_sim_versions.includes(r.sim_version) && owns(r, p_customer_id, p_guest_key_hash));
-      return [{ best: mine.length ? Math.max(...mine.map((r) => r.score)) : null, shown_as: p_customer_id ? nameOf(p_customer_id) : null }];
+      return [{
+        best: mine.length ? Math.max(...mine.map((r) => r.score)) : null,
+        shown_as: p_customer_id ? nameOf(p_customer_id) : null,
+        hidden: p_customer_id != null && hidden.has(p_customer_id),
+      }];
     },
     star_catch_standing({ p_run_id, p_customer_id = null, p_guest_key_hash = null, p_sim_versions }) {
       const run = runs.get(p_run_id);
@@ -193,6 +212,11 @@ export function createStarCatchDb(opts = {}) {
     },
     star_catch_set_hidden({ p_customer_id, p_hidden }) {
       if (p_customer_id == null || p_hidden == null) invalid("A Customer and a choice");
+      if (p_hidden && !customer(p_customer_id)) {
+        const e = new Error("insert or update on table \"star_catch_hidden\" violates foreign key constraint");
+        e.code = "23503";
+        throw e;
+      }
       if (p_hidden) hidden.add(p_customer_id);
       else hidden.delete(p_customer_id);
       return hidden.has(p_customer_id);
@@ -222,21 +246,69 @@ export const SEEDED_PLAYERS = [
   { id: "5c000000-0000-4000-8000-000000000003", email: "hana@preview.local", first_name: "Hana", last_name: "Lim", score: 4170 },
 ];
 
-export default function starCatch({ now }) {
+export const PREVIEW_GUEST_KEY = "previewStarCatchGuestKey_000000000000000000";
+export const GUEST_SCORE = 3960;
+export const NAMELESS = {
+  id: "5c200000-0000-4000-8000-000000000001", auth: "5c300000-0000-4000-8000-000000000001",
+  email: "sc-nameless@preview.local", first_name: null, last_name: null, score: 2640,
+};
+export const PLAYER_47 = {
+  id: "5c200000-0000-4000-8000-000000000002", auth: "5c300000-0000-4000-8000-000000000002",
+  email: "sc-47th@preview.local", first_name: "Priya", last_name: "Nair", score: 2050,
+};
+
+const CROWD_FIRST = ["Aiden", "Bao", "Chloe", "Dinesh", "Elif", "Farah", "Goh", "Hui Min", "Isaac", "Jun", "Kavya", "Liam", "Mira"];
+const CROWD_LAST = ["Ang", "Bose", "Chua", "Das", "Ee", "Foo", "Gan", "Ho", "Iyer", "Jeyaratnam", "Koh"];
+
+export function crowd(count) {
+  return Array.from({ length: count }, (_, i) => ({
+    id: `5c400000-0000-4000-8000-${String(i + 1).padStart(12, "0")}`,
+    email: `crowd${i + 1}@preview.local`,
+    first_name: CROWD_FIRST[i % CROWD_FIRST.length],
+    last_name: CROWD_LAST[(i * 7) % CROWD_LAST.length],
+    score: 10400 - i * 190,
+  }));
+}
+
+export function statsFor(score) {
+  const rainbow = score >= 6000 ? 3 : score >= 3000 ? 2 : 1;
+  const gold = Math.min(6, Math.floor(score / 1500));
+  const steadyAim = Math.floor(score / 20);
+  return {
+    score, catchScore: score - steadyAim, steadyAim, sweep: 0, rainbowLoss: (4 - rainbow) * 300,
+    caught: { star: Math.floor(score / 60), gold, rainbow }, escaped: { star: 12, gold: 6 - gold, rainbow: 4 - rainbow },
+    spawned: { star: Math.floor(score / 60) + 12, gold: 6, rainbow: 4 }, emptyTaps: 3, nearMisses: 2, bestCombo: 18, taps: Math.floor(score / 60) + gold + rainbow + 3,
+  };
+}
+
+function seededRun(id, owner, score, finishedAt, seed) {
+  return {
+    id, customer_id: owner.customer_id ?? null, guest_key_hash: owner.guest_key_hash ?? null, status: "finished", sim_version: 1,
+    field: "wide", seed, started_at: finishedAt - 61_000, deadline_at: finishedAt + 67_000, finished_at: finishedAt, taps: [],
+    taps_sha256: sha("[]"), score, stats: statsFor(score), eligible: true, flags: 0, claimed_at: null,
+  };
+}
+
+export default function starCatch({ scenario, now }) {
   let tables = { customers: [] };
   let settings = [];
   const db = createStarCatchDb({
     customers: () => tables.customers ?? [],
     enabled: () => (settings.find((s) => s.key === "star_catch_enabled")?.value ?? "true").trim().toLowerCase() === "true",
   });
-  SEEDED_PLAYERS.forEach((p, i) => {
-    const at = now.getTime() - (i + 1) * 600_000;
-    db.runs.set(`5c100000-0000-4000-8000-00000000000${i + 1}`, {
-      id: `5c100000-0000-4000-8000-00000000000${i + 1}`, customer_id: p.id, guest_key_hash: null, status: "finished", sim_version: 1,
-      field: "wide", seed: 20261220 + i, started_at: at - 61_000, deadline_at: at + 67_000, finished_at: at, taps: [],
-      taps_sha256: sha("[]"), score: p.score, stats: { score: p.score }, eligible: true, flags: 0, claimed_at: null,
-    });
+  const t = now.getTime();
+  const lastWeek = weekStart(t) - DAY;
+  const at = (minutesAgo) => (scenario === "star-catch-empty-week" ? lastWeek - minutesAgo * 60_000 : t - minutesAgo * 60_000);
+  const players = [...SEEDED_PLAYERS, ...(scenario === "star-catch-crowded" ? crowd(43) : []), PLAYER_47];
+  players.forEach((p, i) => {
+    const id = `5c100000-0000-4000-8000-${String(i + 1).padStart(12, "0")}`;
+    db.runs.set(id, seededRun(id, { customer_id: p.id }, p.score, at((i + 1) * 2), 20261220 + i));
   });
+  const nameless = "5c110000-0000-4000-8000-000000000001";
+  db.runs.set(nameless, seededRun(nameless, { customer_id: NAMELESS.id }, NAMELESS.score, at(30), 20261230));
+  const guest = "5c120000-0000-4000-8000-000000000001";
+  db.runs.set(guest, seededRun(guest, { guest_key_hash: sha(PREVIEW_GUEST_KEY) }, GUEST_SCORE, at(5), 20261231));
+
   const bound = Object.fromEntries(
     Object.entries(db.rpc).map(([name, fn]) => [name, (args, ctx) => {
       tables = ctx.tables;
@@ -244,12 +316,14 @@ export default function starCatch({ now }) {
       return fn(args);
     }]),
   );
+  const customer = (p) => ({
+    id: p.id, auth_user_id: p.auth ?? null, email: p.email, first_name: p.first_name, last_name: p.last_name, locale: "en-US",
+    created_at: now.toISOString(), updated_at: now.toISOString(),
+  });
   return {
+    users: [NAMELESS, PLAYER_47].map((p) => ({ id: p.auth, email: p.email, user_metadata: {} })),
     tables: {
-      customers: SEEDED_PLAYERS.map((p) => ({
-        id: p.id, email: p.email, first_name: p.first_name, last_name: p.last_name, locale: "en-US",
-        created_at: now.toISOString(), updated_at: now.toISOString(),
-      })),
+      customers: [...players, NAMELESS].map(customer),
       site_settings: [{ key: "star_catch_enabled", value: "true" }],
     },
     rpc: bound,

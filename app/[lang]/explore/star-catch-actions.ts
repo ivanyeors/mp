@@ -15,8 +15,8 @@ import {
   guestKeyHash,
   isGuestKey,
   isRunId,
-  isStaffUser,
   newGuestKey,
+  parseName,
   parseTaps,
   readBoard,
   readPlace,
@@ -24,21 +24,28 @@ import {
   readStanding,
   readViewer,
   resolveOwner,
+  setHidden,
+  setName,
   startRun,
   TAP_TOLERANCE_MS,
   tapsDigest,
+  weekOf,
   weekResetsAt,
+  type Caller,
   type Owner,
   type Standing,
 } from "@/lib/star-catch/server";
 import { SIM_VERSION } from "@/lib/star-catch/version";
 import { supabaseAdmin } from "@/lib/supabase/server";
 
+export type StarCatchWeek = { rank: number; best: number; above: { name: string; score: number } | null };
+
 export type StarCatchPlaced = {
   result: Result;
   guest: boolean;
+  notCustomer: boolean;
   best: { before: number | null; isNew: boolean };
-  week: { rank: number; best: number; above: { name: string; score: number } | null } | null;
+  week: StarCatchWeek | null;
   wouldRank: { week: number; all: number } | null;
   shownAs: string | null;
   needsName: boolean;
@@ -66,6 +73,11 @@ export type StarCatchClaimReply =
   | { state: "signed_out" }
   | { state: "unavailable" };
 
+export type StarCatchViewer =
+  | { kind: "guest" }
+  | { kind: "customer"; shownAs: string | null; hidden: boolean }
+  | { kind: "not_customer" };
+
 export type StarCatchBoardReply =
   | {
       state: "ok";
@@ -75,8 +87,23 @@ export type StarCatchBoardReply =
       best: number | null;
       wouldRank: number | null;
       resetsAt: string;
+      viewer: StarCatchViewer;
     }
   | { state: "rejected" }
+  | { state: "unavailable" };
+
+export type StarCatchNameReply =
+  | { state: "saved"; shownAs: string; week: StarCatchWeek | null; onBoard: boolean }
+  | { state: "invalid" }
+  | { state: "signed_out" }
+  | { state: "not_customer" }
+  | { state: "unavailable" };
+
+export type StarCatchHideReply =
+  | { state: "saved"; hidden: boolean }
+  | { state: "rejected" }
+  | { state: "signed_out" }
+  | { state: "not_customer" }
   | { state: "unavailable" };
 
 const TEN_MINUTES = 10 * 60 * 1000;
@@ -100,16 +127,23 @@ async function limited(limits: { bucket: string; key: string; windowMs: number; 
   return (await Promise.all(limits.map((l) => rateLimitExceeded(l)))).some(Boolean);
 }
 
-function placed(result: Result, guest: boolean, s: Standing | null): StarCatchPlaced {
+function viewerOf(owner: Caller, viewer: { shownAs: string | null; hidden: boolean }): StarCatchViewer {
+  if (owner.notCustomer) return { kind: "not_customer" };
+  if (owner.customerId === null) return { kind: "guest" };
+  return { kind: "customer", shownAs: viewer.shownAs, hidden: viewer.hidden };
+}
+
+function placed(result: Result, guest: boolean, s: Standing | null, notCustomer = false): StarCatchPlaced {
   const before = s?.bestBefore ?? null;
   const onBoard = !guest && s?.onBoard === true;
   const shownAs = guest ? null : (s?.shownAs ?? null);
   return {
     result,
     guest,
+    notCustomer,
     best: { before, isNew: s !== null && (before === null ? result.score > 0 : result.score > before) },
     week: onBoard && s?.weekRank != null && s.weekBest != null ? { rank: s.weekRank, best: s.weekBest, above: s.above } : null,
-    wouldRank: guest && s ? { week: s.wouldWeek, all: s.wouldAll } : null,
+    wouldRank: guest && !notCustomer && s ? { week: s.wouldWeek, all: s.wouldAll } : null,
     shownAs,
     needsName: !guest && s !== null && shownAs === null,
     onBoard,
@@ -211,7 +245,7 @@ export async function finishStarCatch(input: { runId: string; taps: number[] }):
 
     if (row.status === "finished") {
       if (row.tapsSha256 !== tapsDigest(taps) || !row.result) return { state: "rejected" };
-      return { state: "done", ...placed(row.result, guest, await standingOrNull(runId, owner)) };
+      return { state: "done", ...placed(row.result, guest, await standingOrNull(runId, owner), owner.notCustomer) };
     }
     if (row.simVersion !== SIM_VERSION) return { state: "stale" };
     if (row.expired) return { state: "expired" };
@@ -225,7 +259,7 @@ export async function finishStarCatch(input: { runId: string; taps: number[] }):
     if (finished.reason === "expired") return { state: "expired" };
     if (finished.reason !== "finished" && finished.reason !== "replayed") return { state: "rejected" };
     const result = finished.result ?? played.result;
-    return { state: "done", ...placed(result, guest, await standingOrNull(runId, owner)) };
+    return { state: "done", ...placed(result, guest, await standingOrNull(runId, owner), owner.notCustomer) };
   } catch (e) {
     return failed("finish", e);
   }
@@ -240,10 +274,10 @@ export async function claimStarCatchRuns(input: { lang: string }): Promise<StarC
     if (!(await getAuthUser())) return { state: "signed_out" };
     const jar = await cookies();
     const key = jar.get(GUEST_COOKIE)?.value;
-    if (!isGuestKey(key) || (await isStaffUser())) return { state: "nothing" };
+    if (!isGuestKey(key)) return { state: "nothing" };
 
     const owner = await resolveOwner({ lang, cookieKey: key, link: true });
-    if (!owner.customerId) return { state: "nothing" };
+    if (owner.notCustomer || !owner.customerId) return { state: "nothing" };
     const db = supabaseAdmin();
     const claim = await claimRuns(db, owner.customerId, guestKeyHash(key));
     if (claim.moved === 0 || !claim.bestRunId) {
@@ -271,7 +305,8 @@ export async function readStarCatchBoard(input: { range: "week" | "all" }): Prom
     const db = supabaseAdmin();
     const week = range === "week";
     const [board, viewer] = await Promise.all([readBoard(db, owner.customerId, week), readViewer(db, owner)]);
-    const wouldRank = owner.customerId === null && viewer.best !== null ? await readPlace(db, viewer.best, week) : null;
+    const wouldRank =
+      owner.customerId === null && !owner.notCustomer && viewer.best !== null ? await readPlace(db, viewer.best, week) : null;
     return {
       state: "ok",
       range,
@@ -280,8 +315,54 @@ export async function readStarCatchBoard(input: { range: "week" | "all" }): Prom
       best: viewer.best,
       wouldRank,
       resetsAt: weekResetsAt(Date.now()),
+      viewer: viewerOf(owner, viewer),
     };
   } catch (e) {
     return failed("board", e);
+  }
+}
+
+async function customerCaller(): Promise<{ state: "signed_out" | "not_customer" } | { state: "ok"; customerId: string }> {
+  const owner = await resolveOwner({ lang: null, cookieKey: null, link: true });
+  if (owner.notCustomer) return { state: "not_customer" };
+  if (!owner.signedIn || !owner.customerId) return { state: "signed_out" };
+  return { state: "ok", customerId: owner.customerId };
+}
+
+export async function saveStarCatchName(input: { first: string; last: string }): Promise<StarCatchNameReply> {
+  try {
+    const { first, last } = fieldsOf(input);
+    const caller = await customerCaller();
+    if (caller.state !== "ok") return { state: caller.state };
+    const { customerId } = caller;
+    if (await limited([{ bucket: "star-catch-name", key: customerId, windowMs: TEN_MINUTES, max: 5 }])) {
+      return { state: "unavailable" };
+    }
+    const name = parseName(first, last);
+    if (!name) return { state: "invalid" };
+
+    const db = supabaseAdmin();
+    const shownAs = await setName(db, customerId, name);
+    if (shownAs === null) return { state: "unavailable" };
+    const [week, all] = await Promise.all([readBoard(db, customerId, true), readBoard(db, customerId, false)]);
+    return { state: "saved", shownAs, week: weekOf(week.rows), onBoard: all.rows.some((r) => r.you) };
+  } catch (e) {
+    return failed("name", e);
+  }
+}
+
+export async function setStarCatchHidden(input: { hidden: boolean }): Promise<StarCatchHideReply> {
+  try {
+    const { hidden } = fieldsOf(input);
+    if (typeof hidden !== "boolean") return { state: "rejected" };
+    const caller = await customerCaller();
+    if (caller.state !== "ok") return { state: caller.state };
+    const { customerId } = caller;
+    if (await limited([{ bucket: "star-catch-hide", key: customerId, windowMs: TEN_MINUTES, max: 20 }])) {
+      return { state: "unavailable" };
+    }
+    return { state: "saved", hidden: await setHidden(supabaseAdmin(), customerId, hidden) };
+  } catch (e) {
+    return failed("hide", e);
   }
 }

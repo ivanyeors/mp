@@ -34,13 +34,21 @@ function loadPlaywright() {
 // ---------------------------------------------------------------- options --
 
 const argv = process.argv.slice(2);
-const opt = { paths: [], clicks: [], desktop: true, phone: true, fullPage: true, keepOverlays: false, dark: false, signedOut: false };
+const opt = { paths: [], clicks: [], cookies: [], desktop: true, phone: true, fullPage: true, keepOverlays: false, dark: false, signedOut: false };
 for (let i = 0; i < argv.length; i++) {
   const a = argv[i];
   const next = () => argv[++i];
   if (a === "--out") opt.out = next();
   else if (a === "--as") opt.as = next();
   else if (a === "--signed-out") opt.signedOut = true;
+  else if (a === "--cookie") {
+    const m = /^([\w-]+)=(.*)$/.exec(next() ?? "");
+    if (!m) {
+      console.error("--cookie takes NAME=VALUE, e.g. --cookie mp_sc_guest=<key>");
+      process.exit(2);
+    }
+    opt.cookies.push([m[1], m[2]]);
+  }
   else if (a === "--desktop") opt.phone = false;
   else if (a === "--phone") opt.desktop = false;
   else if (a === "--width") {
@@ -201,7 +209,11 @@ const viewports = [
   ...(opt.desktop ? [[opt.width ? `desktop-${opt.width}` : "desktop", { viewport: { width: opt.width ?? 1440, height: 900 }, deviceScaleFactor: 1 }]] : []),
   ...(opt.phone ? [["phone", { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }]] : []),
 ];
-const cookies = await sessionCookies();
+const sessionJar = await sessionCookies();
+const cookies = [
+  ...sessionJar,
+  ...opt.cookies.map(([name, value]) => ({ name, value, domain: new URL(appUrl).hostname, path: "/", sameSite: "Lax", httpOnly: true, secure: false })),
+];
 const notesBefore = (await (await fetch(`${supabaseUrl}/__preview/notes`)).json()).length;
 const results = [];
 
@@ -290,7 +302,7 @@ for (const [vname, vopts] of viewports) {
     }
     const finalUrl = page.url();
     if (status && status >= 400) problems.unshift(`HTTP ${status} for the page`);
-    if (cookies.length && /\/account\/login/.test(finalUrl) && !/\/account\/login/.test(url)) {
+    if (sessionJar.length && /\/account\/login/.test(finalUrl) && !/\/account\/login/.test(url)) {
       problems.unshift(`redirected to sign-in (${finalUrl.slice(appUrl.length)}): the session was not accepted`);
     }
     const serverErrors = readNewLog(logFrom)

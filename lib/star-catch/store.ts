@@ -2,6 +2,8 @@ import type {
   StarCatchBoardReply,
   StarCatchClaimReply,
   StarCatchFinishReply,
+  StarCatchHideReply,
+  StarCatchNameReply,
   StarCatchPlaced,
   StarCatchStartReply,
 } from "@/app/[lang]/explore/star-catch-actions";
@@ -12,14 +14,6 @@ import { SIM_VERSION } from "./version";
 import { viewToField, type ViewRect } from "./view";
 
 export type BoardRange = "week" | "all";
-
-export type StarCatchNameReply =
-  | { state: "saved"; shownAs: string; week: StarCatchPlaced["week"] }
-  | { state: "invalid" }
-  | { state: "signed_out" }
-  | { state: "unavailable" };
-
-export type StarCatchHideReply = { state: "saved"; hidden: boolean } | { state: "signed_out" } | { state: "unavailable" };
 
 export type StarCatchBoard = Extract<StarCatchBoardReply, { state: "ok" }>;
 export type StarCatchDone = Extract<StarCatchFinishReply, { state: "done" }>;
@@ -261,7 +255,7 @@ function isWeek(v: unknown): boolean {
 }
 
 export function isPlaced(v: unknown): v is StarCatchPlaced {
-  if (!isObj(v) || !isResult(v.result) || typeof v.guest !== "boolean") return false;
+  if (!isObj(v) || !isResult(v.result) || typeof v.guest !== "boolean" || typeof v.notCustomer !== "boolean") return false;
   if (!isObj(v.best) || !intOrNull(v.best.before) || typeof v.best.isNew !== "boolean") return false;
   if (!isWeek(v.week)) return false;
   if (v.wouldRank !== null && !(isObj(v.wouldRank) && isInt(v.wouldRank.week) && isInt(v.wouldRank.all))) return false;
@@ -272,9 +266,16 @@ export function isPlaced(v: unknown): v is StarCatchPlaced {
   );
 }
 
+function isViewer(v: unknown): boolean {
+  if (!isObj(v)) return false;
+  if (v.kind === "guest" || v.kind === "not_customer") return true;
+  return v.kind === "customer" && (v.shownAs === null || typeof v.shownAs === "string") && typeof v.hidden === "boolean";
+}
+
 function isBoard(v: unknown, range: BoardRange): v is StarCatchBoard {
   return (
     isObj(v) &&
+    isViewer(v.viewer) &&
     v.range === range &&
     Array.isArray(v.rows) &&
     v.rows.every(
@@ -879,7 +880,7 @@ export function createStarCatchStore(deps: StarCatchDeps): StarCatchStore {
           if (nameTok !== my || snap.phase !== "name") return;
           switch (reply?.state) {
             case "saved":
-              if (typeof reply.shownAs !== "string" || !isWeek(reply.week)) {
+              if (typeof reply.shownAs !== "string" || !isWeek(reply.week) || typeof reply.onBoard !== "boolean") {
                 malformed();
                 return failed("failed");
               }
@@ -887,7 +888,7 @@ export function createStarCatchStore(deps: StarCatchDeps): StarCatchStore {
               clrT("reply");
               set({
                 phase: "result",
-                placed: { ...base.placed, shownAs: reply.shownAs, week: reply.week, onBoard: true, needsName: false },
+                placed: { ...base.placed, shownAs: reply.shownAs, week: reply.week, onBoard: reply.onBoard, needsName: false },
                 from: base.from,
                 local: base.local,
               });
@@ -895,6 +896,7 @@ export function createStarCatchStore(deps: StarCatchDeps): StarCatchStore {
             case "invalid":
               return failed("invalid");
             case "signed_out":
+            case "not_customer":
             case "unavailable":
               return failed("failed");
             default:
@@ -937,7 +939,9 @@ export function createStarCatchStore(deps: StarCatchDeps): StarCatchStore {
               clrT("reply");
               loadBoard(range, back);
               return;
+            case "rejected":
             case "signed_out":
+            case "not_customer":
             case "unavailable":
               return failed();
             default:

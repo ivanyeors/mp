@@ -264,18 +264,21 @@ returns bigint language sql stable security definer set search_path = public as 
   select 1 + count(*) from star_catch_bests(p_week, p_sim_versions) b where b.score >= p_score;
 $$;
 
--- The player's own best (every finished round of theirs, ranked or not) and the name they are shown by.
--- Nulls unless the caller is exactly one of a Customer and a guest key.
+-- The player's own best (every finished round of theirs, ranked or not), the name they are shown by and
+-- whether they hid themselves. Nulls (and not hidden) unless the caller is exactly one of a Customer and a
+-- guest key.
+drop function if exists public.star_catch_viewer(uuid, text, integer[]);
 create or replace function public.star_catch_viewer(p_customer_id uuid, p_guest_key_hash text, p_sim_versions integer[])
-returns table (best integer, shown_as text)
+returns table (best integer, shown_as text, hidden boolean)
 language sql stable security definer set search_path = public as $$
   select (select max(r.score) from star_catch_runs r
            where r.status = 'finished' and r.sim_version = any (p_sim_versions)
              and (r.customer_id = p_customer_id or r.guest_key_hash = p_guest_key_hash)),
-         (select star_catch_display_name(c.first_name, c.last_name) from customers c where c.id = p_customer_id)
+         (select star_catch_display_name(c.first_name, c.last_name) from customers c where c.id = p_customer_id),
+         exists (select 1 from star_catch_hidden h where h.customer_id = p_customer_id)
    where num_nonnulls(p_customer_id, p_guest_key_hash) = 1
   union all
-  select null::integer, null::text where num_nonnulls(p_customer_id, p_guest_key_hash) <> 1;
+  select null::integer, null::text, false where num_nonnulls(p_customer_id, p_guest_key_hash) <> 1;
 $$;
 
 -- What the result screen shows for one finished round of the caller's: its total and stats as stored,

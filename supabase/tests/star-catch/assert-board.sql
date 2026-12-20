@@ -126,9 +126,15 @@ begin
   assert (select name from star_catch_board(null, false, 20, v1) where rank = 1) = 'Hidden O.', 'and is first';
   assert star_catch_set_hidden(h, true) and star_catch_set_hidden(h, true), 'hiding twice is fine';
   assert (select count(*) from star_catch_board(null, false, 20, v1) where name = 'Hidden O.') = 0, 'and gone again';
+  assert (select hidden from star_catch_viewer(h, null, v1)), 'the viewer line says Hidden is hidden';
   assert star_catch_set_hidden(a, true);
   assert (select count(*) from star_catch_board(a, true, 20, v1) where is_viewer) = 0, 'a hidden viewer has no row of their own';
+  assert (select hidden from star_catch_viewer(a, null, v1)), 'and is told so';
   perform star_catch_set_hidden(a, false);
+  assert not (select hidden from star_catch_viewer(a, null, v1)), 'shown again';
+  assert not (select hidden from star_catch_viewer(null, gx, v1)), 'a guest is never hidden';
+  assert not (select hidden from star_catch_viewer(null, null, v1)), 'nobody is not hidden';
+  assert not (select hidden from star_catch_viewer(h, gx, v1)), 'two owners: not hidden';
 
   -- ------------------------------------------------------------ names
   assert star_catch_display_name('  Ivan  ', 'yeo') = 'Ivan Y.', 'trimmed, initial in capitals';
