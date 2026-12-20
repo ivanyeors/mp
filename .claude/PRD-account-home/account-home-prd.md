@@ -1,6 +1,6 @@
 # PRD — Account home: your pillows, your pillow year, and points for looking after them
 
-**Status:** specified 2026-12-19. Slices in [`issues/`](issues/README.md).
+**Status:** built 2026-12-20, awaiting owner review. Slices in [`issues/`](issues/README.md).
 **Issue:** not filed.
 **Owner request (2026-12-19):** the approved account home designs (Design canvas, pages *Final
 design* and *Several people*), then "write PRD, then fan to worker agents to build, show me final

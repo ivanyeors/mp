@@ -13,13 +13,13 @@ A breakdown of the PRD (`../account-home-prd.md`). Each slice can be shown worki
 | # | Title | Type | Status | Blocked by |
 |---|-------|------|--------|------------|
 | [01](01-glossary-and-adr.md) | Glossary, ADR 0069, loyalty PRD amendment | AFK | built | none |
-| [02](02-points-and-data.md) | Data, wash schedule and the six point kinds | AFK, owner review (`supabase/`, Points) | specified | 01 |
-| [03](03-page-shell.md) | The page without the sidebar, on the data we have, and the copy check | AFK | specified | 01 |
-| [04](04-care-calendar.md) | Care calendar, wash day, Add to calendar | AFK | specified | 02, 03 |
-| [05](05-sleep-log.md) | Sleep log and the firmness nudge | AFK | specified | 02, 03 |
-| [06](06-your-reviews.md) | Your reviews tile and the Google step | AFK | specified | 02, 03 |
-| [08](08-pillow-year.md) | Up next, Your pillow year, This month, Ways to earn, Stamps | AFK | specified | 02, 03 |
-| [09](09-several-people.md) | Several people: the Showing row | AFK | specified | 04, 05, 06, 08 |
+| [02](02-points-and-data.md) | Data, wash schedule and the six point kinds | AFK, owner review (`supabase/`, Points) | built | 01 |
+| [03](03-page-shell.md) | The page without the sidebar, on the data we have, and the copy check | AFK | built | 01 |
+| [04](04-care-calendar.md) | Care calendar, wash day, Add to calendar | AFK | built | 02, 03 |
+| [05](05-sleep-log.md) | Sleep log and the firmness nudge | AFK | built | 02, 03 |
+| [06](06-your-reviews.md) | Your reviews tile and the Google step | AFK | built | 02, 03 |
+| [08](08-pillow-year.md) | Up next, Your pillow year, This month, Ways to earn, Stamps | AFK | built | 02, 03 |
+| [09](09-several-people.md) | Several people: the Showing row | AFK | built | 04, 05, 06, 08 |
 
 There is no slice 07: visit points are in 02 (the grant on *Attended*) and 03 (the "+50 when you
 attend" line).
