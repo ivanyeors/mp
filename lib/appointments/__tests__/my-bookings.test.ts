@@ -113,6 +113,21 @@ describe("mergeMyBookings", () => {
     expect(out).toEqual([]);
   });
 
+  it("carries the order line a re-adjustment is for, and none for a customisation visit or a pillow not listed", () => {
+    const out = mergeMyBookings({
+      readjustments: [row({ order_item_id: "item-1" }), row({ id: "bk-2", calendar_event_id: "ev-u", order_item_id: null })],
+      events: [event()],
+      locationNames: names,
+      settings,
+      now: NOW,
+    });
+    expect(out.map((b) => [b.eventId, b.orderItemId])).toEqual([
+      ["ev-r", "item-1"],
+      ["ev-u", null],
+      ["ev-c", null],
+    ]);
+  });
+
   it("still lists re-adjustments when Google can't be reached", () => {
     const out = mergeMyBookings({ readjustments: [row()], events: null, locationNames: names, settings, now: NOW });
     expect(out.map((b) => b.eventId)).toEqual(["ev-r"]);

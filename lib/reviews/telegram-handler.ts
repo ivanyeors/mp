@@ -211,13 +211,15 @@ async function handleCallback(cq: NonNullable<ReviewTelegramUpdate["callback_que
   if (parsed.source === "shop") {
     const decision = parsed.action === "approve" ? "approved" : "rejected";
     const result = await moderateShopReview(parsed.id, decision, { chatId: MP_CONFIG_TELEGRAM_CHAT_ID, messageId });
+    const refusal = result.ok ? null : result.message;
     if (!result.review) {
-      await answerCallback(cq.id, "This review no longer exists.", true);
+      await answerCallback(cq.id, refusal ?? "This review no longer exists.", true);
       return;
     }
     await answerCallback(
       cq.id,
-      result.ok ? (decision === "approved" ? "Approved — it's on the product page." : "Rejected.") : `Already ${result.review.status}.`,
+      result.ok ? (decision === "approved" ? "Approved — it's on the product page." : "Rejected.") : (refusal ?? `Already ${result.review.status}.`),
+      Boolean(refusal),
     );
     await showShopCard(result.review, messageId, result.ok ? auth.actor.name : null);
     return;

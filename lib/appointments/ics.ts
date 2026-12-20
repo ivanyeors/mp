@@ -19,7 +19,7 @@ export function toIcsUtc(iso: string): string {
   );
 }
 
-function esc(v: string): string {
+export function escapeIcsText(v: string): string {
   return v
     .replace(/\\/g, "\\\\")
     .replace(/;/g, "\\;")
@@ -27,24 +27,48 @@ function esc(v: string): string {
     .replace(/\r\n|\r|\n/g, "\\n");
 }
 
+const utf8Octets = (ch: string) => {
+  const cp = ch.codePointAt(0) ?? 0;
+  return cp < 0x80 ? 1 : cp < 0x800 ? 2 : cp < 0x10000 ? 3 : 4;
+};
+
+export function foldIcsLine(line: string): string {
+  const parts: string[] = [];
+  let part = "";
+  let octets = 0;
+  for (const ch of line) {
+    const n = utf8Octets(ch);
+    if (octets + n > (parts.length ? 74 : 75)) {
+      parts.push(part);
+      part = "";
+      octets = 0;
+    }
+    part += ch;
+    octets += n;
+  }
+  parts.push(part);
+  return parts.join("\r\n ");
+}
+
+export function icsFile(lines: readonly string[]): string {
+  return lines.map(foldIcsLine).join("\r\n") + "\r\n";
+}
+
 export function buildVEvent(input: VEventInput): string {
   const dtstamp = toIcsUtc(input.stampIso ?? input.startIso);
-  // ponytail: no line-folding. RFC 5545 SHOULDs fold at 75 octets and LOCATION/DESCRIPTION
-  // can exceed that, but iOS/Google/Outlook all parse unfolded lines. Add folding only if a
-  // strict validator ever enters the loop.
   const lines = [
     "BEGIN:VCALENDAR",
     "VERSION:2.0",
     "PRODID:-//Mpillow//Appointments//EN",
     "BEGIN:VEVENT",
-    `UID:${esc(input.uid)}`,
+    `UID:${escapeIcsText(input.uid)}`,
     `DTSTAMP:${dtstamp}`,
     `DTSTART:${toIcsUtc(input.startIso)}`,
     `DTEND:${toIcsUtc(input.endIso)}`,
-    `SUMMARY:${esc(input.summary)}`,
+    `SUMMARY:${escapeIcsText(input.summary)}`,
   ];
-  if (input.location) lines.push(`LOCATION:${esc(input.location)}`);
-  if (input.description) lines.push(`DESCRIPTION:${esc(input.description)}`);
+  if (input.location) lines.push(`LOCATION:${escapeIcsText(input.location)}`);
+  if (input.description) lines.push(`DESCRIPTION:${escapeIcsText(input.description)}`);
   lines.push("END:VEVENT", "END:VCALENDAR");
-  return lines.join("\r\n") + "\r\n";
+  return icsFile(lines);
 }

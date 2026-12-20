@@ -263,7 +263,7 @@ export async function readCustomerReviews(admin: SupabaseClient, customerId: str
       .eq("template", REVIEW_REQUEST_TEMPLATE)
       .eq("entity_id", customerId);
 
-  const [links, shop, request, emails, whatsapp, possible] = await Promise.all([
+  const [links, shop, request, emails, whatsapp, possible, claim] = await Promise.all([
     admin
       .from("customer_google_reviews")
       .select(
@@ -284,8 +284,9 @@ export async function readCustomerReviews(admin: SupabaseClient, customerId: str
     ledger("customer_emails"),
     ledger("customer_whatsapp"),
     possibleForCustomer(admin, customerId),
+    admin.from("google_review_claims").select("claimed_at").eq("customer_id", customerId).maybeSingle(),
   ]);
-  const failed = links.error ?? shop.error ?? request.error ?? emails.error ?? whatsapp.error;
+  const failed = links.error ?? shop.error ?? request.error ?? emails.error ?? whatsapp.error ?? claim.error;
   if (failed) throw new Error(failed.message);
   const listingUrl = googleReviewsUrl();
 
@@ -337,6 +338,7 @@ export async function readCustomerReviews(admin: SupabaseClient, customerId: str
         )
       : null,
     possible,
+    googleClaimedAt: (claim.data as { claimed_at: string } | null)?.claimed_at ?? null,
   };
 }
 

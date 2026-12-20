@@ -43,23 +43,6 @@ export const mbolsterSlideSections = [
   { type: "packaging_block", key: "package", contentKey: "mbolsterPackage", borderTop: true },
   { type: "outcome_grid", key: "size-outcomes", contentKey: "sizeOutcomes", borderTop: true },
   {
-    key: "reviews",
-    type: "testimonial_card",
-    contentKey: "reviews",
-    image: slideImage("/IMG_5110.webp", {
-      alt: "Mbolster photo",
-      sizes: "(max-width: 768px) 100vw, 640px",
-    }),
-    ratingRows: [
-      { starIndex: 0, percent: "0%" },
-      { starIndex: 1, percent: "100%" },
-      { starIndex: 2, percent: "0%" },
-      { starIndex: 3, percent: "0%" },
-      { starIndex: 4, percent: "0%" },
-    ],
-    borderTop: true,
-  },
-  {
     key: "story",
     type: "feature_carousel",
     contentKey: "story",

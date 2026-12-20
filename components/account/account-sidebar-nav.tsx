@@ -47,7 +47,7 @@ type NavItem = {
 };
 
 const NAV_ITEMS: NavItem[] = [
-  { href: "/account", label: "Profile", tooltip: "Profile", Icon: UserRound },
+  { href: "/account", label: "Home", tooltip: "Account home", Icon: UserRound },
   { href: "/results", label: "Results", tooltip: "My results", Icon: ClipboardList },
   { href: "/account/orders", label: "Orders", tooltip: "Order history", Icon: ShoppingCart },
   { href: "/account/bookings", label: "Bookings", tooltip: "Upcoming bookings", Icon: CalendarDays },
@@ -56,7 +56,7 @@ const NAV_ITEMS: NavItem[] = [
 
 type AuthStatus = "checking" | "authed" | "unauth";
 
-const BARE_ROUTES = new Set(["/account/login", "/account/welcome"]);
+const BARE_ROUTES = new Set(["/account", "/account/login", "/account/welcome"]);
 
 function isResultsRoute(basePathname: string): boolean {
   return basePathname === "/results" || basePathname.startsWith("/results/");

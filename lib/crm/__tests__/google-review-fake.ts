@@ -103,6 +103,14 @@ export function fakeReviewsAdmin(db: FakeDb, opts: { now?: () => string } = {}) 
         reject(args);
         return result("rejected");
       }
+      if (name === "grant_google_review_linked") {
+        const ledger = (db.points_ledger ??= []);
+        const customer = args.p_customer_id;
+        const paid = ledger.some((e) => e.customer_id === customer && e.kind === "google_review_linked");
+        if (paid || !links().some((l) => l.customer_id === customer)) return result(0);
+        ledger.push({ customer_id: customer, kind: "google_review_linked", points: 50, activity_key: "google" });
+        return result(50);
+      }
       throw new Error(`fakeReviewsAdmin: rpc ${name} is not faked`);
     },
   };

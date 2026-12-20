@@ -1,0 +1,985 @@
+<!DOCTYPE html>
+<html lang="en-SG">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Your Mpillow · Account</title>
+<style>
+@font-face{font-family:"Figtree";src:url("../../../public/fonts/figtree/figtree-400.woff") format("woff");font-weight:400;font-style:normal;font-display:block}
+@font-face{font-family:"Figtree";src:url("../../../public/fonts/figtree/figtree-500.woff") format("woff");font-weight:500;font-style:normal;font-display:block}
+@font-face{font-family:"Figtree";src:url("../../../public/fonts/figtree/figtree-600.woff") format("woff");font-weight:600;font-style:normal;font-display:block}
+@font-face{font-family:"Figtree";src:url("../../../public/fonts/figtree/figtree-700.woff") format("woff");font-weight:700;font-style:normal;font-display:block}
+*{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#0a0a0a;--bar:#0d0d0d;--card:#171717;--inset:#111111;--chip:#262626;
+  --fg:#fafafa;--muted:#a1a1a1;--faint:#8f8f8f;
+  --border:rgba(255,255,255,.09);--border-2:rgba(255,255,255,.15);
+  --ink:#7ab2ff;--blue:rgb(72,142,236);--glow:102,167,255;--r:10px;
+  --brand:linear-gradient(rgb(0,23,54) 0%,rgb(43,105,188) 100%);
+  --sheen:inset 1px 1px 1.8px rgba(194,220,255,.5),inset -4px 13px 28.4px rgba(102,167,255,.5);
+}
+html{background:var(--bg);color:var(--fg);font-family:"Figtree",system-ui,sans-serif;line-height:1.5;-webkit-font-smoothing:antialiased;scroll-behavior:smooth}
+a{color:inherit;text-decoration:none}
+button,input{font:inherit;color:inherit}
+input[type="time"]{color-scheme:dark}
+.num{font-variant-numeric:tabular-nums}
+.ic{flex:none;display:block}
+.nw{white-space:nowrap}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.muted{color:var(--muted)}
+.link{color:var(--ink);font-weight:500;display:inline-flex;align-items:center;gap:4px}
+.chip{display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 9px;border-radius:999px;background:var(--chip);font-size:12px;font-weight:500;color:#e5e5e5;white-space:nowrap}
+.chip-blue{background:rgba(var(--glow),.14);color:#a9cbff}
+.pts{display:inline-flex;align-items:center;gap:4px;height:24px;padding:0 9px 0 7px;border-radius:999px;background:rgba(var(--glow),.14);color:#a9cbff;font-size:12.5px;font-weight:600;white-space:nowrap;font-variant-numeric:tabular-nums}
+.pts .ic{color:#a9cbff}
+.earned{display:inline-flex;align-items:center;gap:4px;font-size:12.5px;color:var(--muted);font-weight:500;white-space:nowrap;font-variant-numeric:tabular-nums}
+
+/* care calendar states, shared */
+.c{display:inline-grid;place-items:center;width:28px;height:28px;border-radius:50%;position:relative;vertical-align:middle}
+.c-done{background:#d4d4d4;color:#0a0a0a}
+.c-due{background:var(--brand);box-shadow:var(--sheen),0 0 0 5px rgba(var(--glow),.22),0 0 16px rgba(var(--glow),.5);color:#fff}
+.c-due::after{content:"";width:8px;height:8px;border-radius:50%;background:#fff}
+.c-next{box-shadow:inset 0 0 0 2px var(--ink)}
+.c-up{box-shadow:inset 0 0 0 2px rgba(255,255,255,.28)}
+.c-moved{border:2px dashed rgba(255,255,255,.45);color:#d4d4d4}
+.c-arrived{border-radius:8px;background:var(--chip);color:#d4d4d4;box-shadow:inset 0 0 0 1px var(--border-2)}
+.cal-legend{display:flex;flex-wrap:wrap;gap:8px 16px;font-size:13px;color:#d4d4d4}
+.cal-legend span{display:inline-flex;align-items:center;gap:7px}
+.cal-legend .c{width:18px;height:18px}
+.cal-legend .c-due{box-shadow:var(--sheen)}
+.cal-legend .c-due::after{width:6px;height:6px}
+.seg{display:inline-flex;padding:3px;border-radius:999px;background:var(--inset);border:1px solid var(--border)}
+.seg label{position:relative;cursor:pointer}
+.seg input{position:absolute;opacity:0;inset:0;margin:0;cursor:pointer}
+.seg span{display:inline-flex;align-items:center;justify-content:center;border-radius:999px;font-weight:500;color:var(--muted)}
+.seg input:checked + span{background:#262626;color:var(--fg);box-shadow:inset 0 0 0 1px var(--border-2)}
+.seg input:focus-visible + span{outline:2px solid var(--ink);outline-offset:2px}
+
+html{font-size:14px}
+body{min-width:1024px}
+
+/* top bar */
+.bar{position:sticky;top:0;z-index:20;background:rgba(10,10,10,.86);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-bottom:1px solid var(--border)}
+.bar-in{max-width:1168px;margin:0 auto;padding:0 24px;height:64px;display:flex;align-items:center;gap:20px}
+.brand{display:flex;align-items:baseline;gap:8px;white-space:nowrap}
+.brand b{font-weight:700;font-size:18px;letter-spacing:-.03em}
+.brand span{color:var(--muted);font-size:13.5px}
+.anchors{display:flex;gap:4px;margin:0 auto;padding:3px;border-radius:999px;background:var(--inset);border:1px solid var(--border)}
+.anchors a{height:32px;display:inline-flex;align-items:center;padding:0 13px;border-radius:999px;font-size:13.5px;color:#d4d4d4;font-weight:500;white-space:nowrap}
+.anchors a[aria-current="true"]{background:#262626;color:var(--fg);box-shadow:inset 0 0 0 1px var(--border-2)}
+.bar-end{display:flex;align-items:center;gap:8px}
+.pts-pill{display:inline-flex;align-items:center;gap:7px;height:36px;padding:0 14px 0 6px;border-radius:999px;background:var(--brand);box-shadow:var(--sheen),0 0 16px -2px rgba(var(--glow),.45);font-size:13.5px;font-weight:600;color:#fff;font-variant-numeric:tabular-nums;white-space:nowrap}
+.pts-pill i{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;background:rgba(255,255,255,.14);font-style:normal}
+.menu{position:relative}
+.menu summary{list-style:none;cursor:pointer}
+.menu summary::-webkit-details-marker{display:none}
+.avatar{width:36px;height:36px;border-radius:50%;background:var(--chip);display:grid;place-items:center;font-size:12px;font-weight:600;box-shadow:inset 0 0 0 1px var(--border-2)}
+.menu ul{position:absolute;right:0;top:44px;width:200px;list-style:none;background:var(--card);border:1px solid var(--border-2);border-radius:var(--r);padding:6px}
+.menu li a{display:flex;align-items:center;gap:10px;height:36px;padding:0 10px;border-radius:6px;font-size:13.5px}
+.icon-btn{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;color:#d4d4d4;border:1px solid var(--border)}
+
+/* main */
+.main{padding:32px 24px 64px}
+.wrap{max-width:1120px;margin:0 auto}
+.hello{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:32px;margin-bottom:24px;scroll-margin-top:90px}
+.eyebrow{color:var(--muted);font-size:13px;font-weight:500;margin-bottom:6px}
+h1{font-size:34px;line-height:1.12;font-weight:600;letter-spacing:-.025em}
+.hello p.sub{color:var(--muted);margin-top:8px;font-size:15px}
+.upnext{display:flex;align-items:center;gap:14px;background:var(--card);border:1px solid rgba(var(--glow),.3);border-radius:999px;padding:8px 8px 8px 10px;box-shadow:0 0 0 4px rgba(var(--glow),.05),0 12px 36px -18px rgba(var(--glow),.55)}
+.upnext-ic{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;background:rgba(var(--glow),.12);color:var(--ink);box-shadow:inset 0 0 0 1px rgba(var(--glow),.3)}
+.upnext-txt{display:flex;flex-direction:column;line-height:1.3;padding-right:4px}
+.upnext-txt small{font-size:12px;color:var(--ink);font-weight:600;letter-spacing:.02em}
+.upnext-txt b{font-weight:600;font-size:15px}
+.upnext-txt span{color:var(--muted);font-size:13px}
+
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;height:36px;padding:0 15px;border-radius:999px;border:1px solid var(--border-2);background:rgba(255,255,255,.03);font-size:13.5px;font-weight:500;white-space:nowrap;cursor:pointer;color:var(--fg)}
+.btn-primary{background:#fafafa;color:#0a0a0a;border-color:#fafafa}
+.btn-sm{height:30px;padding:0 12px;font-size:13px}
+.btn-icon{width:36px;padding:0}
+.btn-sm.btn-icon{width:30px}
+.btn-on{background:#fff;color:rgb(0,23,54);border-color:#fff}
+
+.bento{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px}
+.tile{background:var(--card);border:1px solid var(--border);border-radius:var(--r);padding:20px;display:flex;flex-direction:column;min-width:0;box-shadow:inset 0 1px 0 rgba(255,255,255,.03)}
+.head{display:flex;align-items:center;gap:8px;min-height:30px}
+.head h2{font-size:13.5px;font-weight:500;color:#d4d4d4}
+.head > .ic{color:var(--muted)}
+.head .end{margin-left:auto;display:flex;gap:8px;align-items:center}
+.faint{color:var(--faint)}
+.small-note{font-size:12.5px;color:var(--muted);margin-top:12px;line-height:1.45}
+section[id],div[id]{scroll-margin-top:84px}
+
+/* pillow hero */
+.t-pillow{grid-column:1 / span 2;grid-row:1 / span 2;padding:22px}
+.t-points{grid-column:3 / span 2;grid-row:1}
+.t-sleep{grid-column:3 / span 2;grid-row:2}
+.people{display:flex;gap:6px;padding:3px;border-radius:999px;background:var(--inset);border:1px solid var(--border)}
+.person{height:30px;padding:0 12px 0 4px;border-radius:999px;border:0;background:transparent;color:var(--muted);display:inline-flex;align-items:center;gap:7px;font-size:13px;font-weight:500;cursor:pointer}
+.person i{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;font-style:normal;font-size:10.5px;font-weight:600;background:var(--chip);color:#e5e5e5}
+.person[aria-pressed="true"]{background:#262626;color:var(--fg);box-shadow:inset 0 0 0 1px var(--border-2)}
+.person[aria-pressed="true"] i{background:var(--brand);box-shadow:var(--sheen);color:#fff}
+.p-title{margin-top:18px}
+.p-title h3{font-size:24px;font-weight:600;letter-spacing:-.02em;line-height:1.15}
+.p-meta{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;align-items:center}
+.p-meta .faint{font-size:13px}
+.xray-panel{margin-top:18px;flex:1;border-radius:8px;background:var(--inset);border:1px solid var(--border);display:grid;place-items:center;padding:20px 12px 14px;position:relative;overflow:hidden}
+.xray-panel .dots{position:absolute;inset:0}
+.xray-panel .xray{position:relative;max-width:100%;height:auto}
+.xray-panel .cap{position:absolute;left:14px;top:12px;font-size:12px;color:var(--faint);font-weight:500}
+.legend{list-style:none;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:16px}
+.legend li{display:flex;flex-direction:column;gap:1px;padding-left:2px;font-size:13px;font-weight:500;white-space:nowrap}
+.legend li span{display:flex;align-items:center;gap:7px}
+.legend li span::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--t)}
+.legend li small{color:var(--muted);font-size:12px;font-weight:400;padding-left:15px;font-variant-numeric:tabular-nums}
+.p-foot{display:flex;align-items:center;gap:10px;margin-top:16px;padding-top:16px;border-top:1px solid var(--border)}
+.firm{display:flex;align-items:center;gap:12px;margin-top:12px;padding:12px 14px;border-radius:8px;background:var(--inset);border:1px solid var(--border);font-size:13px;color:var(--muted);line-height:1.4}
+.firm .ic{color:#d4d4d4}
+.firm b{color:var(--fg);font-weight:500}
+.firm .link{margin-left:auto;white-space:nowrap;font-size:13.5px}
+
+/* points */
+.t-points{position:relative;overflow:hidden;isolation:isolate;background:linear-gradient(155deg,rgb(0,23,54) 0%,rgb(10,52,110) 55%,rgb(43,105,188) 100%);border-color:rgba(var(--glow),.35);box-shadow:var(--sheen),0 18px 50px -18px rgba(var(--glow),.55)}
+.t-points .rings{position:absolute;right:-70px;bottom:-110px;z-index:-1}
+.t-points .head h2,.t-points .head > .ic{color:#eaf2ff}
+.ptsrow{display:flex;align-items:flex-end;gap:28px;margin-top:8px}
+.pts-total{font-size:56px;font-weight:600;letter-spacing:-.035em;line-height:.95;font-variant-numeric:tabular-nums}
+.pts-total small{font-size:15px;font-weight:500;letter-spacing:0;color:#eaf2ff;margin-left:6px}
+.split{display:flex;gap:22px;padding-bottom:4px}
+.split div{display:flex;flex-direction:column;line-height:1.25}
+.split dt{font-size:12.5px;color:#eaf2ff}
+.split dd{font-size:17px;font-weight:600;font-variant-numeric:tabular-nums}
+.pts-line{margin-top:12px;font-size:13.5px;color:#e6efff}
+.pts-line b{color:#fff;font-weight:600}
+.act-line{display:flex;align-items:center;gap:10px;margin-top:12px;padding:7px 8px 7px 7px;border-radius:999px;background:rgba(255,255,255,.08);box-shadow:inset 0 0 0 1px rgba(255,255,255,.12);font-size:13.5px;color:#fff}
+.act-line .plus{display:inline-flex;align-items:center;height:24px;padding:0 9px;border-radius:999px;background:#fff;color:rgb(0,23,54);font-weight:700;font-variant-numeric:tabular-nums}
+.act-line a{margin-left:auto;display:inline-flex;align-items:center;gap:4px;font-weight:600;white-space:nowrap}
+.ladder{margin-top:auto;padding-top:16px}
+.ladder-top{display:flex;justify-content:space-between;font-size:13px;color:#fff;margin-bottom:10px}
+.ladder-top b{font-weight:600}
+.track{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.seg-b{height:6px;border-radius:999px;background:rgba(255,255,255,.16);position:relative;overflow:hidden}
+.seg-b i{position:absolute;inset:0 auto 0 0;border-radius:999px}
+.seg-b .done{background:#fff}
+.seg-b .pend{background:rgba(255,255,255,.5)}
+.marks{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:7px;font-size:12px;color:#fff;font-variant-numeric:tabular-nums}
+.marks span{text-align:right}
+.marks b{font-weight:600}
+
+/* sleep */
+.sleep-grid{display:grid;grid-template-columns:236px minmax(0,1fr);gap:20px;margin-top:12px}
+.sl-when{font-size:13px;color:var(--muted);font-weight:500}
+.times{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
+.field label{display:block;font-size:12px;color:var(--muted);font-weight:500;margin-bottom:4px}
+.field input{width:100%;height:36px;border-radius:8px;border:1px solid var(--border-2);background:var(--inset);padding:0 8px;font-size:14px;font-variant-numeric:tabular-nums}
+.feel{border:0;margin-top:12px}
+.feel legend{font-size:12px;color:var(--muted);font-weight:500;margin-bottom:6px}
+.feel .seg{display:flex}
+.feel .seg label{flex:1}
+.feel .seg span{height:30px;width:100%;font-size:12.5px}
+.sl-actions{display:flex;align-items:center;gap:10px;margin-top:12px}
+.chart{display:flex;flex-direction:column}
+.chart-top{display:flex;justify-content:space-between;font-size:12px;color:var(--muted);font-weight:500}
+.bars{display:grid;grid-template-columns:repeat(7,1fr);gap:8px;height:118px;align-items:end;margin-top:8px;border-bottom:1px solid var(--border-2);position:relative}
+.bars .gl{position:absolute;left:0;right:0;border-top:1px dashed rgba(255,255,255,.1);font-size:10.5px;color:var(--faint)}
+.bar-c{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;position:relative}
+.bar-c i{display:block;width:100%;max-width:22px;border-radius:4px 4px 0 0;background:var(--blue)}
+.bar-c.empty i{background:transparent;border:1.5px dashed rgba(255,255,255,.35);border-bottom:0}
+.bar-c .mk{color:#d4d4d4;margin-bottom:2px}
+.xlab{display:grid;grid-template-columns:repeat(7,1fr);gap:8px;margin-top:6px;text-align:center;font-size:11.5px;line-height:1.25}
+.xlab span{color:var(--muted)}
+.xlab b{display:block;font-weight:600;color:#e5e5e5;font-variant-numeric:tabular-nums}
+.chart-key{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);margin-top:8px}
+.nudge{display:grid;grid-template-columns:auto 1fr;align-items:start;gap:4px 12px;margin-top:14px;padding:12px 14px;border-radius:8px;background:rgba(var(--glow),.07);border:1px solid rgba(var(--glow),.22);font-size:13px;color:#d4d4d4;line-height:1.4}
+.nudge b{color:var(--fg);font-weight:600}
+.nudge .ic{margin-top:2px}
+.nudge .acts{grid-column:2;display:flex;gap:8px;margin-top:8px}
+.privacy{display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--muted);margin-top:auto;padding-top:12px}
+.privacy .link{margin-left:auto;font-size:12.5px}
+
+/* earn */
+.section{margin-top:40px}
+.sec-head{display:flex;align-items:flex-end;justify-content:space-between;gap:24px;margin-bottom:16px}
+.sec-head .eyebrow{margin-bottom:4px;color:var(--ink);font-weight:600;font-size:12px;letter-spacing:.06em}
+.sec-head h2{font-size:24px;font-weight:600;letter-spacing:-.02em;line-height:1.2}
+.sec-head p{color:var(--muted);margin-top:4px;font-size:14px}
+.filters{display:flex;gap:6px}
+.filters label{position:relative}
+.filters input{position:absolute;opacity:0;inset:0;margin:0;cursor:pointer}
+.filters span{display:inline-flex;align-items:center;height:32px;padding:0 14px;border-radius:999px;border:1px solid var(--border-2);font-size:13px;font-weight:500;color:#d4d4d4}
+.filters input:checked + span{background:#fafafa;color:#0a0a0a;border-color:#fafafa}
+.filters input:focus-visible + span{outline:2px solid var(--ink);outline-offset:2px}
+.earn:has(#f-care:checked) .yr [data-k]:not([data-k~="care"]),
+.earn:has(#f-sleep:checked) .yr [data-k]:not([data-k~="sleep"]),
+.earn:has(#f-shop:checked) .yr [data-k]:not([data-k~="shop"]),
+.earn:has(#f-visits:checked) .yr [data-k]:not([data-k~="visits"]){display:none}
+.earn-grid{display:grid;grid-template-columns:minmax(0,1fr) 344px;gap:16px;align-items:stretch}
+.yr-foot{margin-top:auto;margin-left:8px;padding:14px 0 0 0;border-top:1px solid var(--border);display:flex;align-items:center;gap:10px;font-size:13px;color:var(--muted);line-height:1.45}
+.yr-foot .ic{color:#d4d4d4;flex:none}
+.yr-foot .link{margin-left:auto;white-space:nowrap;font-size:13px}
+.yr{list-style:none;position:relative;padding:4px 0}
+.ev::before,.later-sep::before{content:"";position:absolute;left:87px;top:16px;bottom:-26px;width:2px;background:repeating-linear-gradient(180deg,rgba(255,255,255,.22) 0 4px,transparent 4px 9px)}
+.ev.past::before{background:rgba(255,255,255,.3)}
+.later-sep{position:relative}
+.later-sep::before{top:-10px;bottom:-10px}
+.yr > li:last-child::before{display:none}
+.ev{display:grid;grid-template-columns:70px 36px minmax(0,1fr);align-items:start;position:relative}
+.ev + .ev{margin-top:10px}
+.dt{text-align:right;padding-top:6px;line-height:1}
+.dt b{display:block;font-size:26px;font-weight:600;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+.dt small{display:block;font-size:11px;font-weight:600;letter-spacing:.08em;color:var(--muted);margin-top:5px}
+.dt.sm b{font-size:16px;letter-spacing:-.01em}
+.nd{justify-self:center;margin-top:12px;width:12px;height:12px;border-radius:50%;background:var(--card);box-shadow:inset 0 0 0 2px rgba(255,255,255,.4);position:relative;z-index:1}
+.nd.past{background:#8f8f8f;box-shadow:none;width:10px;height:10px;margin-top:13px}
+.nd.now{width:18px;height:18px;margin-top:10px;background:#fafafa;box-shadow:0 0 0 5px rgba(var(--glow),.25),0 0 18px 3px rgba(var(--glow),.6)}
+.act{display:grid;grid-template-columns:34px minmax(0,1fr) auto auto;align-items:center;gap:12px;padding:9px 12px;border-radius:8px;border:1px solid var(--border);background:rgba(255,255,255,.015)}
+.act + .act{margin-top:6px}
+.a-ic{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;background:var(--chip);color:#e5e5e5}
+.act b{display:block;font-weight:500;font-size:14px;line-height:1.3}
+.act span.mt{display:block;color:var(--muted);font-size:12.5px;line-height:1.35}
+.act .nobtn{width:0}
+.past .act{border-color:transparent;background:transparent;padding-top:6px;padding-bottom:6px}
+.past .act b{color:#d4d4d4;font-weight:400}
+.past .a-ic{background:transparent;box-shadow:inset 0 0 0 1px var(--border-2);color:var(--muted);width:30px;height:30px}
+.earlier{border-radius:8px;border:1px dashed var(--border-2)}
+.earlier summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:10px;height:42px;padding:0 12px;font-size:13.5px;color:#d4d4d4}
+.earlier summary::-webkit-details-marker{display:none}
+.earlier summary .link{margin-left:auto;font-size:13.5px}
+.today-card{border:1px solid rgba(var(--glow),.4);border-radius:var(--r);background:rgba(var(--glow),.05);padding:12px;box-shadow:0 0 0 4px rgba(var(--glow),.05)}
+.today-card .tc-head{display:flex;align-items:center;gap:8px;padding:2px 2px 10px;font-size:13px;color:var(--muted)}
+.today-card .tc-head .tag{display:inline-flex;align-items:center;height:22px;padding:0 9px;border-radius:999px;background:var(--brand);box-shadow:var(--sheen);color:#fff;font-weight:600;font-size:12px}
+.today-card .act{background:var(--card)}
+.dt.today b{color:var(--ink);font-size:34px}
+.dt.today small{color:var(--ink)}
+.later-sep{display:grid;grid-template-columns:70px 36px minmax(0,1fr);margin-top:18px}
+.later-sep span{grid-column:3;font-size:11.5px;font-weight:600;letter-spacing:.1em;color:var(--muted)}
+.later .act{padding-top:7px;padding-bottom:7px}
+.later .a-ic{width:30px;height:30px}
+
+.earn-side{display:flex;flex-direction:column;gap:16px}
+.month-big{display:flex;align-items:baseline;gap:8px;margin-top:8px}
+.month-big b{font-size:34px;font-weight:600;letter-spacing:-.03em;font-variant-numeric:tabular-nums;line-height:1}
+.month-big span{color:var(--muted);font-size:13px}
+.prog-top{display:flex;justify-content:space-between;font-size:13px;margin-top:14px}
+.prog-top span{color:var(--muted);font-variant-numeric:tabular-nums}
+.prog{height:8px;border-radius:999px;background:rgba(255,255,255,.08);margin-top:8px;overflow:hidden}
+.prog i{display:block;height:100%;width:40%;border-radius:999px;background:var(--blue)}
+.mini-rows{list-style:none;margin-top:12px;border-top:1px solid var(--border);padding-top:8px}
+.mini-rows li{display:flex;justify-content:space-between;font-size:13px;padding:4px 0;color:#d4d4d4}
+.mini-rows li span{color:var(--muted);font-variant-numeric:tabular-nums}
+.ways{list-style:none;margin-top:8px}
+.ways li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;padding:8px 0;border-top:1px solid var(--border);align-items:center}
+.ways li:first-child{border-top:0}
+.ways b{font-weight:500;font-size:13.5px;line-height:1.3}
+.ways span{grid-column:1;font-size:12px;color:var(--muted);line-height:1.3}
+.ways .pts{grid-column:2;grid-row:1 / span 2}
+.how{margin-top:10px;border-top:1px solid var(--border);padding-top:10px}
+.how summary{list-style:none;cursor:pointer;font-size:13px;font-weight:600;display:flex;align-items:center;justify-content:space-between}
+.how summary::-webkit-details-marker{display:none}
+.how ul{margin-top:8px;padding-left:16px;font-size:12.5px;color:var(--muted);line-height:1.5}
+.stamps{list-style:none;display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin-top:12px}
+.stamps li{display:flex;flex-direction:column;align-items:center;text-align:center;gap:6px;font-size:11.5px;line-height:1.25;color:#e5e5e5;font-weight:500}
+.stamps li i{width:46px;height:46px;border-radius:50%;display:grid;place-items:center;background:var(--brand);box-shadow:var(--sheen),0 0 14px -2px rgba(var(--glow),.5);color:#fff;font-style:normal;position:relative}
+.stamps li i::after{content:"";position:absolute;inset:-4px;border-radius:50%;border:1px dashed rgba(var(--glow),.45)}
+.stamps li.no{color:var(--muted)}
+.stamps li.no i{background:transparent;box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.22);color:var(--faint)}
+.stamps li.no i::after{display:none}
+.stamps small{font-size:11px;color:var(--faint);font-weight:400}
+
+/* care calendar */
+.cal-card{padding:22px 22px 18px}
+.cal-head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px}
+.cal-head .eyebrow{color:var(--ink);font-weight:600;font-size:12px;letter-spacing:.06em;margin-bottom:4px}
+.cal-head h2{font-size:24px;font-weight:600;letter-spacing:-.02em}
+.cal-head p{font-size:14px;color:var(--muted);margin-top:4px;max-width:46em}
+.cal-tools{display:flex;align-items:center;gap:10px;flex:none}
+.strip{width:100%;border-collapse:separate;border-spacing:0;margin-top:18px;table-layout:fixed}
+.strip th,.strip td{padding:0;text-align:center}
+.strip col.lab{width:170px}
+.strip thead .mon th{font-size:11.5px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);text-align:left;padding:0 0 4px 8px;border-left:1px solid var(--border)}
+.strip thead .mon th.blank{border-left:0}
+.strip thead .wk th{font-size:12px;font-weight:500;color:var(--muted);padding:2px 0 10px;font-variant-numeric:tabular-nums}
+.strip thead .wk th.now{color:var(--ink);font-weight:700}
+.strip tbody th{text-align:left;padding:12px 8px 12px 0;font-weight:600;font-size:14px;border-top:1px solid var(--border)}
+.strip tbody th small{display:block;font-size:12px;font-weight:500;color:var(--muted)}
+.strip tbody td{border-top:1px solid var(--border);height:78px;position:relative;vertical-align:middle}
+.strip .nowcol{background:rgba(var(--glow),.07)}
+.strip thead .wk th.nowcol{border-radius:8px 8px 0 0}
+.strip tbody tr:last-child td.nowcol{border-radius:0 0 8px 8px}
+.strip .d{display:block;font-size:11.5px;color:var(--muted);margin-top:4px;font-variant-numeric:tabular-nums;line-height:1.1}
+.strip .d.due{color:var(--ink);font-weight:700}
+.strip .cp{display:block;font-size:11px;color:#a9cbff;font-weight:600;font-variant-numeric:tabular-nums;line-height:1.2}
+.yearly-row td{background-image:linear-gradient(90deg,rgba(255,255,255,.22) 55%,transparent 0);background-size:8px 2px;background-repeat:repeat-x;background-position:0 50%}
+.yearly-row td.end{text-align:right}
+.yearly-line{display:inline-flex;align-items:center;gap:8px;padding:4px 0 4px 12px;background:var(--card);font-size:13px;color:#d4d4d4;white-space:nowrap}
+.yearly-line b{font-weight:600;color:var(--fg)}
+.covers{display:flex;align-items:center;gap:8px;margin-top:14px;font-size:13px;color:#d4d4d4}
+.covers .ic{color:var(--muted)}
+.cal-foot{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-top:14px;padding-top:14px;border-top:1px solid var(--border)}
+.cal-foot .note{font-size:12.5px;color:var(--muted)}
+
+/* small tiles */
+.big-date{display:flex;gap:14px;align-items:center;margin-top:14px}
+.cal{width:56px;flex:none;border-radius:10px;overflow:hidden;border:1px solid var(--border-2);text-align:center;background:var(--inset)}
+.cal small{display:block;background:var(--brand);box-shadow:var(--sheen);font-size:11px;font-weight:600;letter-spacing:.06em;padding:3px 0;color:#fff}
+.cal b{display:block;font-size:22px;font-weight:600;line-height:1.25;padding-top:3px;font-variant-numeric:tabular-nums}
+.cal span{display:block;font-size:11.5px;color:var(--muted);padding-bottom:5px}
+.kv b{display:block;font-weight:600;font-size:15px;line-height:1.3}
+.kv span{display:block;color:var(--muted);font-size:13px;line-height:1.4}
+.tile-actions{margin-top:auto;padding-top:14px;display:flex;gap:8px;align-items:center}
+.tile-actions .link{margin-left:auto;font-size:13px}
+.ring-row{display:flex;align-items:center;gap:14px;margin-top:14px}
+.ring{position:relative;width:76px;height:76px;flex:none}
+.ring svg{display:block}
+.ring div{position:absolute;inset:0;display:grid;place-content:center;text-align:center;line-height:1}
+.ring b{font-size:22px;font-weight:600;font-variant-numeric:tabular-nums}
+.ring small{font-size:11px;color:var(--muted);margin-top:3px}
+.ok-line{display:flex;align-items:center;gap:7px;font-size:13px;font-weight:500;margin-top:auto;padding-top:14px}
+.ok-line .dot{width:20px;height:20px;border-radius:50%;display:grid;place-items:center;background:rgba(var(--glow),.16);color:var(--ink)}
+.order-no{font-size:20px;font-weight:600;letter-spacing:-.01em;margin-top:12px;font-variant-numeric:tabular-nums}
+.order-items{color:var(--muted);font-size:13px;margin-top:2px}
+.steps{list-style:none;display:grid;grid-template-columns:repeat(4,1fr);margin-top:16px}
+.steps li{display:flex;flex-direction:column;align-items:center;gap:6px;position:relative;font-size:11.5px;color:#d4d4d4;font-weight:500}
+.steps li::before{content:"";position:absolute;top:9px;right:50%;width:100%;height:2px;background:var(--blue)}
+.steps li:first-child::before{display:none}
+.steps li i{width:20px;height:20px;border-radius:50%;display:grid;place-items:center;background:var(--blue);color:#fff;position:relative;z-index:1}
+.steps li small{font-size:11px;color:var(--muted);font-weight:400;margin-top:-4px;font-variant-numeric:tabular-nums}
+.w-big{font-size:30px;font-weight:600;letter-spacing:-.02em;margin-top:12px;line-height:1.1;font-variant-numeric:tabular-nums}
+.w-big small{font-size:14px;font-weight:500;color:var(--muted);letter-spacing:0;margin-left:4px}
+.w-foot{margin-top:auto;padding-top:14px;display:flex;flex-direction:column}
+.w-bar{height:6px;border-radius:999px;background:rgba(255,255,255,.08);position:relative}
+.w-bar i{position:absolute;left:0;top:0;bottom:0;width:8px;border-radius:999px;background:var(--blue)}
+.w-ends{display:flex;justify-content:space-between;font-size:12px;color:var(--muted);margin-top:6px;font-variant-numeric:tabular-nums}
+.t-fit{grid-column:1 / span 2}
+.t-results{grid-column:3 / span 2}
+.fit-sub{color:var(--muted);font-size:13px;margin-top:4px}
+.fit{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-top:14px}
+.m{border:1px solid var(--border);border-radius:8px;padding:12px;background:var(--inset);display:flex;flex-direction:column;position:relative}
+.m .m-letter{position:absolute;top:10px;left:10px;width:20px;height:20px;border-radius:5px;display:grid;place-items:center;background:#1b2a3f;color:#a9cbff;font-weight:600;font-size:12.5px}
+.fit-art{display:block;height:72px;width:auto;margin:2px auto 12px}
+.m dt{font-size:12.5px;color:var(--muted);font-weight:500;white-space:nowrap}
+.m-val{font-size:26px;font-weight:600;letter-spacing:-.02em;margin-top:6px;line-height:1;font-variant-numeric:tabular-nums}
+.m-val small{font-size:13px;color:var(--muted);font-weight:500;margin-left:3px;letter-spacing:0}
+.res{list-style:none;margin-top:10px}
+.res li{display:grid;grid-template-columns:40px minmax(0,1fr) auto;gap:12px;align-items:center;padding:11px 0;border-top:1px solid var(--border)}
+.res li:first-child{border-top:0}
+.r-ic{width:40px;height:40px;border-radius:10px;background:var(--inset);border:1px solid var(--border);display:grid;place-items:center;color:var(--muted)}
+.res b,.new-res b{display:block;font-weight:500;line-height:1.3}
+.res div > span,.new-res span span{display:block;font-size:12.5px;color:var(--muted)}
+.new-res{margin-top:auto;display:grid;grid-template-columns:40px minmax(0,1fr) auto;gap:12px;align-items:center;padding:12px;border-radius:8px;border:1px dashed var(--border-2)}
+.new-res > .ic{color:var(--ink)}
+.new-res .r-ic{background:rgba(var(--glow),.12);color:var(--ink);border-color:transparent}
+
+/* your reviews */
+.t-reviews{grid-column:1 / -1}
+.rv-grid{display:grid;grid-template-columns:minmax(0,1fr) 476px;gap:24px;margin-top:6px;align-items:start}
+.rv-list{list-style:none}
+.rv-list li{display:grid;grid-template-columns:40px minmax(0,1fr) auto;gap:12px;align-items:center;padding:12px 0;border-top:1px solid var(--border)}
+.rv-list li:first-child{border-top:0}
+.rv-ic{width:40px;height:40px;border-radius:10px;background:var(--inset);border:1px solid var(--border);display:grid;place-items:center;color:#d4d4d4}
+.rv-list b{display:flex;align-items:center;gap:8px;min-height:24px;font-weight:500;line-height:1.3}
+.rv-list .st{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;margin-top:3px;font-size:12.5px;color:var(--muted)}
+.rv-end{display:flex;align-items:center;gap:10px}
+.rv-each{font-size:12.5px;color:var(--faint)}
+.chip-wait{background:rgba(242,179,107,.14);color:#f5cb96}
+.chip-wait .ic{color:#f5cb96}
+.g-card{border-radius:10px;border:1px solid var(--border-2);background:var(--inset);padding:16px}
+.g-for{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);margin-bottom:8px}
+.g-top{display:flex;align-items:center;gap:10px}
+.g-top b{font-size:15px;font-weight:600}
+.g-top .pts{margin-left:auto}
+.g-card > p{font-size:13px;color:#d4d4d4;margin-top:6px;line-height:1.5}
+.g-acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.g-card .small-print{font-size:12px;color:var(--muted);margin-top:10px;line-height:1.45}
+.rv-foot{display:flex;gap:8px;align-items:center;margin-top:14px;padding-top:12px;border-top:1px solid var(--border);font-size:12.5px;color:var(--muted)}
+.rv-foot .ic{color:var(--muted)}
+
+/* settings */
+.settings{margin-top:40px;padding-top:22px;border-top:1px solid var(--border)}
+.settings-head{display:flex;align-items:center;gap:10px;margin-bottom:14px}
+.settings-head h2{font-size:15px;font-weight:600}
+.settings-head p{color:var(--muted);font-size:13px}
+.settings-head .btn{margin-left:auto}
+.set-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px}
+.set{border:1px solid var(--border);border-radius:var(--r);padding:16px;display:flex;flex-direction:column;gap:10px}
+.set h3{font-size:13.5px;font-weight:500;display:flex;align-items:center;gap:8px;color:#e5e5e5}
+.set h3 .ic{color:var(--muted)}
+.set p{font-size:13px;color:var(--muted);line-height:1.45}
+.set .link{margin-top:auto;font-size:13.5px}
+.toggle{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:13px;cursor:pointer}
+.toggle input{position:absolute;opacity:0;width:1px;height:1px}
+.toggle .sw{width:36px;height:20px;border-radius:999px;background:#333;position:relative;flex:none;box-shadow:inset 0 0 0 1px var(--border-2)}
+.toggle .sw::after{content:"";position:absolute;top:3px;left:3px;width:14px;height:14px;border-radius:50%;background:#a3a3a3}
+.toggle input:checked + .sw{background:var(--blue);box-shadow:none}
+.toggle input:checked + .sw::after{left:19px;background:#fff}
+.toggle input:focus-visible + .sw{outline:2px solid var(--ink);outline-offset:2px}
+.gbadge{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:500}
+.gbadge .dot{width:7px;height:7px;border-radius:50%;background:#97c4a6}
+</style>
+</head>
+<body>
+<header class="bar">
+  <div class="bar-in">
+    <a class="brand" href="/account"><b>Mpillow</b><span aria-hidden="true">·</span><span>Your account</span></a>
+    <nav class="anchors" aria-label="On this page">
+      <a href="#today" aria-current="true">Today</a>
+      <a href="#earn">Earn</a>
+      <a href="#care">Care</a>
+      <a href="#pillows">Pillows</a>
+      <a href="#orders">Orders &amp; visits</a>
+      <a href="#settings">Settings</a>
+    </nav>
+    <div class="bar-end">
+      <a class="pts-pill" href="#points"><i><svg class="ic" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M18.09 10.37A6 6 0 1 1 10.34 18"/><path d="M7 6h1v4"/><path d="m16.71 13.88.7.71-2.82 2.82"/></svg></i>1,004 points</a>
+      <details class="menu">
+        <summary class="avatar" aria-label="Account menu for Mpillow Singapore">MS</summary>
+        <ul>
+          <li><a href="/account/results"><svg class="ic" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="8" height="4" x="8" y="2" rx="1" ry="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="M12 11h4"/><path d="M12 16h4"/><path d="M8 11h.01"/><path d="M8 16h.01"/></svg>Results</a></li>
+          <li><a href="/account/orders"><svg class="ic" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="21" r="1"/><circle cx="19" cy="21" r="1"/><path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12"/></svg>Orders</a></li>
+          <li><a href="/account/bookings"><svg class="ic" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2v4"/><path d="M16 2v4"/><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M3 10h18"/></svg>Bookings</a></li>
+          <li><a href="/account/addresses"><svg class="ic" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0"/><circle cx="12" cy="10" r="3"/></svg>Addresses</a></li>
+          <li><a href="/account/sign-out"><svg class="ic" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" x2="9" y1="12" y2="12"/></svg>Sign out</a></li>
+        </ul>
+      </details>
+      <a class="icon-btn" href="/shop" aria-label="Close your account and go back to the shop"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></a>
+    </div>
+  </div>
+</header>
+
+<main class="main">
+  <div class="wrap">
+    <header class="hello" id="today">
+      <div>
+        <p class="eyebrow">Friday, 18 December</p>
+        <h1>Good evening, Mpillow Singapore</h1>
+        <p class="sub">Your pillows, care and points, all on one page.</p>
+      </div>
+      <section class="upnext" aria-label="Up next">
+        <span class="upnext-ic"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h3"/><path d="M17 6h.01"/><rect width="18" height="20" x="3" y="2" rx="2"/><circle cx="12" cy="13" r="5"/><path d="M12 18a2.5 2.5 0 0 0 0-5 2.5 2.5 0 0 1 0-5"/></svg></span>
+        <span class="upnext-txt"><small>UP NEXT</small><b>Wash the cover sheets</b><span>Your pillow and Mum's · weekly · due today</span></span>
+        <span class="pts"><svg class="ic" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M18.09 10.37A6 6 0 1 1 10.34 18"/><path d="M7 6h1v4"/><path d="m16.71 13.88.7.71-2.82 2.82"/></svg>+2</span>
+        <button class="btn btn-primary" type="button"><svg class="ic" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>Mark done</button>
+      </section>
+    </header>
+
+    <div class="bento" id="pillows">
+      <section class="tile t-pillow" aria-labelledby="pillow-h">
+        <div class="head">
+          <svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 20v-8a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v8"/><path d="M4 10V6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v4"/><path d="M12 4v6"/><path d="M2 18h20"/></svg><h2 id="pillow-h">Your pillows</h2>
+          <div class="end people" role="group" aria-label="Whose pillow">
+            <button class="person" type="button" aria-pressed="true"><i aria-hidden="true">Y</i>You</button>
+            <button class="person" type="button" aria-pressed="false"><i aria-hidden="true">M</i>Mum</button>
+            <button class="person" type="button" aria-pressed="false"><i aria-hidden="true">J</i>Jamie</button>
+          </div>
+        </div>
+        <div class="p-title">
+          <h3>Premium Mpillow</h3>
+          <div class="p-meta">
+            <span class="chip">Size M</span>
+            <span class="chip">Side Balance mix</span>
+            <span class="faint num">Delivered 20 Nov 2026 · Order MP-10482</span>
+          </div>
+        </div>
+        <div class="xray-panel">
+          <svg class="dots" width="100%" height="100%" aria-hidden="true"><defs><pattern id="dp" width="16" height="16" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r="1" fill="#ffffff" fill-opacity=".06"/></pattern></defs><rect width="100%" height="100%" fill="url(#dp)"/></svg>
+          <span class="cap">X-ray · top view</span>
+          <svg class="xray" viewBox="-8 -30 456 269.7" width="456" height="269.7" role="img" aria-label="Top view of the pillow: left side, centre and right side sections with their filling layers, and the neck support area at the front">
+    <defs><clipPath id="xr-you-clip"><path d="M40.7 0.0L47.5 0.6L53.9 2.2L59.2 4.8L63.9 8.4L66.8 11.7L69.2 15.3L75.2 28.5L80.4 37.1L86.5 44.5L93.5 50.6L98.0 53.6L104.6 57.0L104.1 56.6L103.8 56.6L104.2 57.1L105.5 57.7L105.2 57.2L108.8 58.6L113.9 59.7L123.2 60.7L128.3 60.4L133.8 59.5L138.9 58.1L143.7 56.2L148.3 53.8L152.3 51.2L159.5 44.7L164.4 38.3L169.0 29.3L171.5 22.9L173.2 16.9L175.4 3.6L176.9 1.3L179.0 0.2L259.0 0.0L261.0 0.5L262.7 1.8L263.9 4.0L264.7 11.0L265.8 16.2L269.7 27.8L275.2 38.4L280.2 44.8L287.1 51.2L294.5 55.8L299.6 57.7L305.9 59.4L310.9 60.2L316.2 60.5L324.8 59.8L332.8 57.9L341.3 53.8L348.8 48.5L355.7 41.5L360.7 34.7L365.4 26.2L369.5 16.7L372.0 12.5L375.9 8.1L381.1 4.2L386.7 1.6L393.8 0.2L405.6 0.1L409.0 0.5L412.9 1.6L418.0 4.2L422.7 8.1L426.5 13.0L429.7 19.0L432.2 26.0L434.9 36.9L437.1 48.7L438.6 58.7L439.6 69.4L440.0 78.1L439.2 93.9L437.6 106.4L434.9 122.2L432.5 132.9L430.3 139.9L424.7 152.7L418.1 163.5L410.7 172.9L401.0 182.3L390.6 190.0L378.8 196.6L366.8 201.2L354.8 204.1L344.0 205.3L329.0 205.7L318.4 205.2L308.4 203.9L301.9 202.4L296.1 200.3L276.4 189.8L269.7 186.8L262.8 184.3L256.7 182.6L249.5 181.2L240.8 180.4L231.3 180.0L199.3 180.4L190.6 181.1L182.1 182.6L174.7 184.8L166.7 188.0L146.0 198.8L140.6 201.3L133.9 203.2L125.1 204.8L111.0 205.7L92.0 205.1L80.6 203.3L69.1 200.0L62.1 197.2L55.4 193.9L48.4 189.7L42.5 185.6L36.9 181.0L31.7 176.0L26.9 170.7L22.3 164.8L18.2 158.8L14.7 152.5L11.8 146.6L8.9 139.3L6.1 129.8L2.2 107.0L0.1 86.1L0.0 78.4L0.5 68.0L1.8 55.5L3.9 41.5L6.7 28.0L8.8 20.7L11.3 15.2L14.1 10.7L17.6 7.0L21.1 4.3L25.5 2.1L29.7 0.8L34.4 0.2Z"/></clipPath></defs>
+    <path d="M40.7 0.0L47.5 0.6L53.9 2.2L59.2 4.8L63.9 8.4L66.8 11.7L69.2 15.3L75.2 28.5L80.4 37.1L86.5 44.5L93.5 50.6L98.0 53.6L104.6 57.0L104.1 56.6L103.8 56.6L104.2 57.1L105.5 57.7L105.2 57.2L108.8 58.6L113.9 59.7L123.2 60.7L128.3 60.4L133.8 59.5L138.9 58.1L143.7 56.2L148.3 53.8L152.3 51.2L159.5 44.7L164.4 38.3L169.0 29.3L171.5 22.9L173.2 16.9L175.4 3.6L176.9 1.3L179.0 0.2L259.0 0.0L261.0 0.5L262.7 1.8L263.9 4.0L264.7 11.0L265.8 16.2L269.7 27.8L275.2 38.4L280.2 44.8L287.1 51.2L294.5 55.8L299.6 57.7L305.9 59.4L310.9 60.2L316.2 60.5L324.8 59.8L332.8 57.9L341.3 53.8L348.8 48.5L355.7 41.5L360.7 34.7L365.4 26.2L369.5 16.7L372.0 12.5L375.9 8.1L381.1 4.2L386.7 1.6L393.8 0.2L405.6 0.1L409.0 0.5L412.9 1.6L418.0 4.2L422.7 8.1L426.5 13.0L429.7 19.0L432.2 26.0L434.9 36.9L437.1 48.7L438.6 58.7L439.6 69.4L440.0 78.1L439.2 93.9L437.6 106.4L434.9 122.2L432.5 132.9L430.3 139.9L424.7 152.7L418.1 163.5L410.7 172.9L401.0 182.3L390.6 190.0L378.8 196.6L366.8 201.2L354.8 204.1L344.0 205.3L329.0 205.7L318.4 205.2L308.4 203.9L301.9 202.4L296.1 200.3L276.4 189.8L269.7 186.8L262.8 184.3L256.7 182.6L249.5 181.2L240.8 180.4L231.3 180.0L199.3 180.4L190.6 181.1L182.1 182.6L174.7 184.8L166.7 188.0L146.0 198.8L140.6 201.3L133.9 203.2L125.1 204.8L111.0 205.7L92.0 205.1L80.6 203.3L69.1 200.0L62.1 197.2L55.4 193.9L48.4 189.7L42.5 185.6L36.9 181.0L31.7 176.0L26.9 170.7L22.3 164.8L18.2 158.8L14.7 152.5L11.8 146.6L8.9 139.3L6.1 129.8L2.2 107.0L0.1 86.1L0.0 78.4L0.5 68.0L1.8 55.5L3.9 41.5L6.7 28.0L8.8 20.7L11.3 15.2L14.1 10.7L17.6 7.0L21.1 4.3L25.5 2.1L29.7 0.8L34.4 0.2Z" fill="#121417"/>
+    <g clip-path="url(#xr-you-clip)"><rect x="0" y="0" width="139" height="205.7" fill="#8db4d4" fill-opacity=".07"/><rect x="5" y="5" width="129" height="58.6" rx="12" fill="#8db4d4" fill-opacity=".09" stroke="#8db4d4" stroke-opacity=".6" stroke-width="1"/><rect x="12" y="12" width="115" height="44.6" rx="10" fill="#8db4d4" fill-opacity=".09" stroke="#8db4d4" stroke-opacity=".6" stroke-width="1"/><rect x="19" y="19" width="101" height="30.6" rx="8" fill="#8db4d4" fill-opacity=".09" stroke="#8db4d4" stroke-opacity=".6" stroke-width="1"/><rect x="5" y="73.6" width="129" height="58.6" rx="12" fill="#8db4d4" fill-opacity=".09" stroke="#8db4d4" stroke-opacity=".6" stroke-width="1"/><rect x="12" y="80.6" width="115" height="44.6" rx="10" fill="#8db4d4" fill-opacity=".09" stroke="#8db4d4" stroke-opacity=".6" stroke-width="1"/><rect x="19" y="87.6" width="101" height="30.6" rx="8" fill="#8db4d4" fill-opacity=".09" stroke="#8db4d4" stroke-opacity=".6" stroke-width="1"/><rect x="5" y="142.1" width="129" height="58.6" rx="12" fill="#8db4d4" fill-opacity=".09" stroke="#8db4d4" stroke-opacity=".6" stroke-width="1"/><rect x="12" y="149.1" width="115" height="44.6" rx="10" fill="#8db4d4" fill-opacity=".09" stroke="#8db4d4" stroke-opacity=".6" stroke-width="1"/><rect x="19" y="156.1" width="101" height="30.6" rx="8" fill="#8db4d4" fill-opacity=".09" stroke="#8db4d4" stroke-opacity=".6" stroke-width="1"/><rect x="139" y="0" width="162" height="205.7" fill="#97c4a6" fill-opacity=".07"/><rect x="144" y="5" width="152" height="58.6" rx="12" fill="#97c4a6" fill-opacity=".09" stroke="#97c4a6" stroke-opacity=".6" stroke-width="1"/><rect x="151" y="12" width="138" height="44.6" rx="10" fill="#97c4a6" fill-opacity=".09" stroke="#97c4a6" stroke-opacity=".6" stroke-width="1"/><rect x="144" y="73.6" width="152" height="58.6" rx="12" fill="#97c4a6" fill-opacity=".09" stroke="#97c4a6" stroke-opacity=".6" stroke-width="1"/><rect x="151" y="80.6" width="138" height="44.6" rx="10" fill="#97c4a6" fill-opacity=".09" stroke="#97c4a6" stroke-opacity=".6" stroke-width="1"/><rect x="144" y="142.1" width="152" height="58.6" rx="12" fill="#97c4a6" fill-opacity=".09" stroke="#97c4a6" stroke-opacity=".6" stroke-width="1"/><rect x="151" y="149.1" width="138" height="44.6" rx="10" fill="#97c4a6" fill-opacity=".09" stroke="#97c4a6" stroke-opacity=".6" stroke-width="1"/><rect x="301" y="0" width="139" height="205.7" fill="#d4bb8c" fill-opacity=".07"/><rect x="306" y="5" width="129" height="58.6" rx="12" fill="#d4bb8c" fill-opacity=".09" stroke="#d4bb8c" stroke-opacity=".6" stroke-width="1"/><rect x="313" y="12" width="115" height="44.6" rx="10" fill="#d4bb8c" fill-opacity=".09" stroke="#d4bb8c" stroke-opacity=".6" stroke-width="1"/><rect x="320" y="19" width="101" height="30.6" rx="8" fill="#d4bb8c" fill-opacity=".09" stroke="#d4bb8c" stroke-opacity=".6" stroke-width="1"/><rect x="306" y="73.6" width="129" height="58.6" rx="12" fill="#d4bb8c" fill-opacity=".09" stroke="#d4bb8c" stroke-opacity=".6" stroke-width="1"/><rect x="313" y="80.6" width="115" height="44.6" rx="10" fill="#d4bb8c" fill-opacity=".09" stroke="#d4bb8c" stroke-opacity=".6" stroke-width="1"/><rect x="320" y="87.6" width="101" height="30.6" rx="8" fill="#d4bb8c" fill-opacity=".09" stroke="#d4bb8c" stroke-opacity=".6" stroke-width="1"/><rect x="306" y="142.1" width="129" height="58.6" rx="12" fill="#d4bb8c" fill-opacity=".09" stroke="#d4bb8c" stroke-opacity=".6" stroke-width="1"/><rect x="313" y="149.1" width="115" height="44.6" rx="10" fill="#d4bb8c" fill-opacity=".09" stroke="#d4bb8c" stroke-opacity=".6" stroke-width="1"/><rect x="320" y="156.1" width="101" height="30.6" rx="8" fill="#d4bb8c" fill-opacity=".09" stroke="#d4bb8c" stroke-opacity=".6" stroke-width="1"/><rect x="179.5" y="7.2" width="81" height="42.5" rx="21.3" fill="#c0a3dd" fill-opacity=".28" stroke="#c0a3dd" stroke-width="1.5"/><g stroke="#ffffff" stroke-opacity=".16" stroke-dasharray="3 4" stroke-width="1"><line x1="139" y1="0" x2="139" y2="205.7"/><line x1="301" y1="0" x2="301" y2="205.7"/><line x1="0" y1="68.6" x2="440" y2="68.6"/><line x1="0" y1="137.1" x2="440" y2="137.1"/></g></g>
+    <path d="M40.7 0.0L47.5 0.6L53.9 2.2L59.2 4.8L63.9 8.4L66.8 11.7L69.2 15.3L75.2 28.5L80.4 37.1L86.5 44.5L93.5 50.6L98.0 53.6L104.6 57.0L104.1 56.6L103.8 56.6L104.2 57.1L105.5 57.7L105.2 57.2L108.8 58.6L113.9 59.7L123.2 60.7L128.3 60.4L133.8 59.5L138.9 58.1L143.7 56.2L148.3 53.8L152.3 51.2L159.5 44.7L164.4 38.3L169.0 29.3L171.5 22.9L173.2 16.9L175.4 3.6L176.9 1.3L179.0 0.2L259.0 0.0L261.0 0.5L262.7 1.8L263.9 4.0L264.7 11.0L265.8 16.2L269.7 27.8L275.2 38.4L280.2 44.8L287.1 51.2L294.5 55.8L299.6 57.7L305.9 59.4L310.9 60.2L316.2 60.5L324.8 59.8L332.8 57.9L341.3 53.8L348.8 48.5L355.7 41.5L360.7 34.7L365.4 26.2L369.5 16.7L372.0 12.5L375.9 8.1L381.1 4.2L386.7 1.6L393.8 0.2L405.6 0.1L409.0 0.5L412.9 1.6L418.0 4.2L422.7 8.1L426.5 13.0L429.7 19.0L432.2 26.0L434.9 36.9L437.1 48.7L438.6 58.7L439.6 69.4L440.0 78.1L439.2 93.9L437.6 106.4L434.9 122.2L432.5 132.9L430.3 139.9L424.7 152.7L418.1 163.5L410.7 172.9L401.0 182.3L390.6 190.0L378.8 196.6L366.8 201.2L354.8 204.1L344.0 205.3L329.0 205.7L318.4 205.2L308.4 203.9L301.9 202.4L296.1 200.3L276.4 189.8L269.7 186.8L262.8 184.3L256.7 182.6L249.5 181.2L240.8 180.4L231.3 180.0L199.3 180.4L190.6 181.1L182.1 182.6L174.7 184.8L166.7 188.0L146.0 198.8L140.6 201.3L133.9 203.2L125.1 204.8L111.0 205.7L92.0 205.1L80.6 203.3L69.1 200.0L62.1 197.2L55.4 193.9L48.4 189.7L42.5 185.6L36.9 181.0L31.7 176.0L26.9 170.7L22.3 164.8L18.2 158.8L14.7 152.5L11.8 146.6L8.9 139.3L6.1 129.8L2.2 107.0L0.1 86.1L0.0 78.4L0.5 68.0L1.8 55.5L3.9 41.5L6.7 28.0L8.8 20.7L11.3 15.2L14.1 10.7L17.6 7.0L21.1 4.3L25.5 2.1L29.7 0.8L34.4 0.2Z" fill="none" stroke="#e8eef7" stroke-opacity=".7" stroke-width="1.5" stroke-linejoin="round"/>
+    <g class="xr-label" font-size="12" font-weight="500" text-anchor="middle">
+      <text x="69.5" y="227.7" fill="#8db4d4">Left side</text>
+      <text x="220" y="227.7" fill="#97c4a6">Centre</text>
+      <text x="370.5" y="227.7" fill="#d4bb8c">Right side</text>
+      <text x="220" y="-14" fill="#c0a3dd">Neck support area</text>
+    </g>
+    <line x1="220" y1="-9" x2="220" y2="9.2" stroke="#c0a3dd" stroke-opacity=".7" stroke-width="1"/>
+  </svg>
+        </div>
+        <ul class="legend" aria-label="What's inside, by section">
+          <li style="--t:#8db4d4"><span>Left side</span><small>3 layers</small></li>
+          <li style="--t:#97c4a6"><span>Centre</span><small>2 layers</small></li>
+          <li style="--t:#d4bb8c"><span>Right side</span><small>3 layers</small></li>
+          <li style="--t:#c0a3dd"><span>Neck support</span><small>1 piece</small></li>
+        </ul>
+        <div class="p-foot">
+          <a class="btn" href="/account/pillow-guide.pdf"><svg class="ic" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M12 18v-6"/><path d="m9 15 3 3 3-3"/></svg>Pillow guide (PDF)</a>
+          <a class="btn" href="#orders"><svg class="ic" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2v4"/><path d="M16 2v4"/><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M3 10h18"/></svg>Re-adjustment booked · Tue 5 Jan</a>
+        </div>
+        <p class="firm"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 7h-9"/><path d="M14 17H5"/><circle cx="17" cy="17" r="3"/><circle cx="7" cy="7" r="3"/></svg><span><b>Softer or firmer?</b> You can change the firmness yourself at home, no visit needed.</span><a class="link" href="/mp-care#firmness">Show me<svg class="ic" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></a></p>
+      </section>
+
+      <section class="tile t-points" id="points" aria-labelledby="points-h">
+        <svg class="rings" width="300" height="300" viewBox="0 0 300 300" aria-hidden="true"><defs><filter id="bl1" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="30"/></filter></defs><g fill="none" stroke="#fff"><circle cx="150" cy="150" r="148" stroke-opacity=".08"/><circle cx="150" cy="150" r="108" stroke-opacity=".1"/><circle cx="150" cy="150" r="68" stroke-opacity=".13"/></g><circle cx="150" cy="150" r="120" fill="rgb(102,167,255)" fill-opacity=".14" filter="url(#bl1)"/></svg>
+        <div class="head">
+          <svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M18.09 10.37A6 6 0 1 1 10.34 18"/><path d="M7 6h1v4"/><path d="m16.71 13.88.7.71-2.82 2.82"/></svg><h2 id="points-h">Points</h2>
+          <div class="end"><a class="btn btn-sm btn-on" href="/shop">Shop<svg class="ic" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></a></div>
+        </div>
+        <div class="ptsrow">
+          <p class="pts-total">1,004<small>points</small></p>
+          <dl class="split">
+            <div><dt>Usable</dt><dd>344</dd></div>
+            <div><dt>Not usable yet</dt><dd>660</dd></div>
+          </dl>
+        </div>
+        <p class="pts-line"><b>S$3.44</b> usable now off shop orders. The other 660 become usable on <b class="nw">Sun 20 Dec</b>, 30 days after delivery.</p>
+        <p class="act-line"><span class="plus">+18</span>points from activities this month<a href="#earn">Ways to earn<svg class="ic" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></a></p>
+        <div class="ladder">
+          <div class="ladder-top"><span><b class="num">61</b> more points from orders for your next bonus</span><b>+100 points</b></div>
+          <div class="track" aria-hidden="true">
+            <span class="seg-b"><i class="pend" style="width:93.9%"></i><i class="done" style="width:27.9%"></i></span>
+            <span class="seg-b"></span><span class="seg-b"></span><span class="seg-b"></span>
+          </div>
+          <div class="marks" aria-hidden="true"><span><b>1,000</b></span><span>2,500</span><span>5,000</span><span>10,000</span></div>
+          <p class="sr">939 of 1,000 points earned from orders: 279 usable and 660 not usable yet. Points from activities do not count towards this bonus.</p>
+        </div>
+      </section>
+
+      <section class="tile t-sleep" aria-labelledby="sleep-h">
+        <div class="head"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg><h2 id="sleep-h">Sleep log</h2><div class="end"><span class="pts"><svg class="ic" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M18.09 10.37A6 6 0 1 1 10.34 18"/><path d="M7 6h1v4"/><path d="m16.71 13.88.7.71-2.82 2.82"/></svg>+1 a night, up to 7 a week</span></div></div>
+        <div class="sleep-grid">
+          <form class="sl-form" action="/account/sleep" method="post">
+            <p class="sl-when">Last night · Thu 17 Dec</p>
+            <div class="times">
+              <div class="field"><label for="bed">Bedtime</label><input id="bed" type="time" value="23:15"></div>
+              <div class="field"><label for="wake">Woke up</label><input id="wake" type="time" value="07:05"></div>
+            </div>
+            <fieldset class="feel">
+              <legend>How did your pillow feel?</legend>
+              <div class="seg">
+                <label><input type="radio" name="feel" value="low"><span>Too low</span></label>
+                <label><input type="radio" name="feel" value="right" checked><span>Just right</span></label>
+                <label><input type="radio" name="feel" value="high"><span>Too high</span></label>
+              </div>
+            </fieldset>
+            <div class="sl-actions"><button class="btn btn-primary btn-sm" type="submit">Log sleep</button><span class="pts"><svg class="ic" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M18.09 10.37A6 6 0 1 1 10.34 18"/><path d="M7 6h1v4"/><path d="m16.71 13.88.7.71-2.82 2.82"/></svg>+1</span></div>
+          </form>
+          <div class="chart">
+  <div class="chart-top"><span>Last 7 nights · hours</span><span class="num">6 of 7 logged</span></div>
+  <div class="bars" aria-hidden="true">
+    <span class="gl" style="bottom:80%"><span style="position:relative;top:-14px">8 h</span></span>
+    <div class="bar-c"><i style="height:74.0%"></i></div><div class="bar-c"><i style="height:81.0%"></i></div><div class="bar-c"><i style="height:76.0%"></i></div><div class="bar-c"><span class="mk"><svg class="ic" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m18 15-6-6-6 6"/></svg></span><i style="height:68.0%"></i></div><div class="bar-c"><span class="mk"><svg class="ic" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m18 15-6-6-6 6"/></svg></span><i style="height:72.0%"></i></div><div class="bar-c"><span class="mk"><svg class="ic" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m18 15-6-6-6 6"/></svg></span><i style="height:65.0%"></i></div><div class="bar-c empty"><i style="height:45%"></i></div>
+  </div>
+  <div class="xlab" aria-hidden="true"><span>F 11<b>7.4</b></span><span>S 12<b>8.1</b></span><span>S 13<b>7.6</b></span><span>M 14<b>6.8</b></span><span>T 15<b>7.2</b></span><span>W 16<b>6.5</b></span><span>T 17<b>–</b></span></div>
+  <table class="sr"><caption>Hours slept, last 7 nights</caption><tr><th>Night</th><th>Hours</th><th>Pillow felt</th></tr><tr><td>11 Dec</td><td>7.4</td><td>Just right</td></tr><tr><td>12 Dec</td><td>8.1</td><td>Just right</td></tr><tr><td>13 Dec</td><td>7.6</td><td>Just right</td></tr><tr><td>14 Dec</td><td>6.8</td><td>Too high</td></tr><tr><td>15 Dec</td><td>7.2</td><td>Too high</td></tr><tr><td>16 Dec</td><td>6.5</td><td>Too high</td></tr><tr><td>17 Dec</td><td>Not logged yet</td><td></td></tr></table>
+  <p class="chart-key"><svg class="ic" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m18 15-6-6-6 6"/></svg>Pillow felt too high that night</p>
+</div>
+        </div>
+        <div class="nudge"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 7h-9"/><path d="M14 17H5"/><circle cx="17" cy="17" r="3"/><circle cx="7" cy="7" r="3"/></svg><span><b>Felt too high on 3 nights this week.</b> You can change the firmness at home, or we can re-adjust it at your visit.</span>
+          <span class="acts"><a class="btn btn-sm" href="/mp-care#firmness">Change the firmness at home</a><a class="btn btn-sm" href="#orders">Your re-adjustment · Tue 5 Jan</a></span></div>
+        <p class="privacy"><svg class="ic" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>Only you can see your sleep log. Delete it any time.<a class="link" href="/account/sleep/delete">Delete sleep log</a></p>
+      </section>
+    </div>
+
+    <!-- EARN: pillow year -->
+    <section class="section earn" id="earn" aria-labelledby="earn-h">
+      <div class="sec-head">
+        <div>
+          <p class="eyebrow">EARN</p>
+          <h2 id="earn-h">Your pillow year</h2>
+          <p>Care, sleep, visits and fresh accessories, in date order. Each one earns points.</p>
+        </div>
+        <div class="filters" role="radiogroup" aria-label="Show activities">
+          <label><input type="radio" name="f" id="f-all" checked><span>All</span></label>
+          <label><input type="radio" name="f" id="f-care"><span>Care</span></label>
+          <label><input type="radio" name="f" id="f-sleep"><span>Sleep</span></label>
+          <label><input type="radio" name="f" id="f-shop"><span>Shop</span></label>
+          <label><input type="radio" name="f" id="f-visits"><span>Visits</span></label>
+        </div>
+      </div>
+      <div class="earn-grid">
+        <div class="tile" style="padding:18px 20px 18px 12px">
+          <ol class="yr">
+            <li class="ev past" data-k="care sleep"><div class="dt"></div><span class="nd past" aria-hidden="true"></span><div><details class="earlier"><summary><svg class="ic" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span><b style="font-weight:600">25 earlier activities</b> · <span class="num">+32 points</span> · since 17 Nov</span><span class="link">Show<svg class="ic" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span></summary></details></div></li>
+            <li class="ev past" data-k="sleep"><div class="dt sm"><b>14–16</b><small>DEC</small></div><span class="nd past" aria-hidden="true"></span><div><div class="act " data-k="sleep"><span class="a-ic"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg></span><div><b>Logged 3 nights of sleep</b><span class="mt">Mon to Wed</span></div><span class="earned"><svg class="ic" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>+3 earned</span><span class="nobtn"></span></div></div></li>
+            <li class="ev past" data-k="shop"><div class="dt"><b>16</b><small>DEC · WED</small></div><span class="nd past" aria-hidden="true"></span><div><div class="act " data-k="shop"><span class="a-ic"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z"/></svg></span><div><b>Sent a review of Mum's Basic Mpillow</b><span class="mt">Waiting for our check · usually within 2 days</span></div><span class="pts"><svg class="ic" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M18.09 10.37A6 6 0 1 1 10.34 18"/><path d="M7 6h1v4"/><path d="m16.71 13.88.7.71-2.82 2.82"/></svg>+100 once checked</span><span class="nobtn"></span></div></div></li>
+            <li class="ev is-today" data-k="care sleep"><div class="dt today"><b>18</b><small>DEC · FRI</small></div><span class="nd now" aria-hidden="true"></span><div><div class="today-card"><p class="tc-head"><span class="tag">Today</span>3 things you can do now</p>
+                <div class="act " data-k="care"><span class="a-ic"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h3"/><path d="M17 6h.01"/><rect width="18" height="20" x="3" y="2" rx="2"/><circle cx="12" cy="13" r="5"/><path d="M12 18a2.5 2.5 0 0 0 0-5 2.5 2.5 0 0 1 0-5"/></svg></span><div><b>Wash the cover sheets</b><span class="mt">Your pillow and Mum's · weekly</span></div><span class="pts"><svg class="ic" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M18.09 10.37A6 6 0 1 1 10.34 18"/><path d="M7 6h1v4"/><path d="m16.71 13.88.7.71-2.82 2.82"/></svg>+2</span><button class="btn btn-primary btn-sm" type="button"><svg class="ic" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>Mark done</button></div>
+                <div class="act " data-k="care"><span class="a-ic"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h3"/><path d="M17 6h.01"/><rect width="18" height="20" x="3" y="2" rx="2"/><circle cx="12" cy="13" r="5"/><path d="M12 18a2.5 2.5 0 0 0 0-5 2.5 2.5 0 0 1 0-5"/></svg></span><div><b>Wash the pillow cases</b><span class="mt">Your pillow and Mum's · monthly</span></div><span class="pts"><svg class="ic" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M18.09 10.37A6 6 0 1 1 10.34 18"/><path d="M7 6h1v4"/><path d="m16.71 13.88.7.71-2.82 2.82"/></svg>+4</span><button class="btn btn-sm" type="button">Mark done</button></div>
+                <div class="act " data-k="sleep"><span class="a-ic"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg></span><div><b>Log last night's sleep</b><span class="mt">Bedtime, wake time and how your pillow felt</span></div><span class="pts"><svg class="ic" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M18.09 10.37A6 6 0 1 1 10.34 18"/><path d="M7 6h1v4"/><path d="m16.71 13.88.7.71-2.82 2.82"/></svg>+1</span><a class="btn btn-sm" href="#sleep-h">Log sleep</a></div>
+              </div></div></li>
+            <li class="ev " data-k="shop"><div class="dt"></div><span class="nd " aria-hidden="true"></span><div><div class="act " data-k="shop"><span class="a-ic"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z"/></svg></span><div><b>Review your Premium Mpillow</b><span class="mt">You've slept on it 4 weeks · shows on the Premium Mpillow page once our team has checked it</span></div><span class="pts"><svg class="ic" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M18.09 10.37A6 6 0 1 1 10.34 18"/><path d="M7 6h1v4"/><path d="m16.71 13.88.7.71-2.82 2.82"/></svg>+100</span><a class="btn btn-sm" href="/account/reviews/new?product=premium">Write a review</a></div></div></li>
+            <li class="ev " data-k="shop"><div class="dt"><b>20</b><small>DEC · SUN</small></div><span class="nd " aria-hidden="true"></span><div><div class="act " data-k="shop"><span class="a-ic"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M18.09 10.37A6 6 0 1 1 10.34 18"/><path d="M7 6h1v4"/><path d="m16.71 13.88.7.71-2.82 2.82"/></svg></span><div><b>660 points become usable</b><span class="mt">From order MP-10482, 30 days after delivery</span></div><span class="chip chip-blue num">1,004 usable</span><a class="btn btn-sm" href="/shop">Shop</a></div></div></li>
+            <li class="ev " data-k="care"><div class="dt"><b>25</b><small>DEC · FRI</small></div><span class="nd " aria-hidden="true"></span><div><div class="act " data-k="care"><span class="a-ic"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h3"/><path d="M17 6h.01"/><rect width="18" height="20" x="3" y="2" rx="2"/><circle cx="12" cy="13" r="5"/><path d="M12 18a2.5 2.5 0 0 0 0-5 2.5 2.5 0 0 1 0-5"/></svg></span><div><b>Wash the cover sheets</b><span class="mt">Your pillow and Mum's · weekly</span></div><span class="pts"><svg class="ic" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M18.09 10.37A6 6 0 1 1 10.34 18"/><path d="M7 6h1v4"/><path d="m16.71 13.88.7.71-2.82 2.82"/></svg>+2</span><span class="nobtn"></span></div></div></li>
+            <li class="ev " data-k="visits"><div class="dt"><b>5</b><small>JAN · TUE</small></div><span class="nd " aria-hidden="true"></span><div><div class="act " data-k="visits"><span class="a-ic"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2v4"/><path d="M16 2v4"/><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M3 10h18"/></svg></span><div><b>Re-adjustment visit</b><span class="mt">2:30 pm, Mpillow Studio · complimentary · points when you attend</span></div><span class="pts"><svg class="ic" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M18.09 10.37A6 6 0 1 1 10.34 18"/><path d="M7 6h1v4"/><path d="m16.71 13.88.7.71-2.82 2.82"/></svg>+50</span><a class="btn btn-sm" href="#orders">Change</a></div></div></li>
+            <li class="ev " data-k="shop"><div class="dt"><b>18</b><small>FEB · THU</small></div><span class="nd " aria-hidden="true"></span><div><div class="act " data-k="shop"><span class="a-ic"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/></svg></span><div><b>Fresh cover sheets for Mum's pillow</b><span class="mt">Replacement window opens, 6 months after delivery · S$[PRICE]</span></div><span class="pts"><svg class="ic" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M18.09 10.37A6 6 0 1 1 10.34 18"/><path d="M7 6h1v4"/><path d="m16.71 13.88.7.71-2.82 2.82"/></svg>+50 bonus</span><a class="btn btn-sm" href="/shop/cover-sheets">Shop</a></div></div></li>
+            <li class="later-sep" aria-hidden="true"><span>LATER IN 2027</span></li>
+            <li class="ev later" data-k="shop"><div class="dt"><b>20</b><small>MAY</small></div><span class="nd " aria-hidden="true"></span><div><div class="act " data-k="shop"><span class="a-ic"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/></svg></span><div><b>Fresh cover sheets for your pillow</b><span class="mt">6 months after delivery</span></div><span class="pts"><svg class="ic" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M18.09 10.37A6 6 0 1 1 10.34 18"/><path d="M7 6h1v4"/><path d="m16.71 13.88.7.71-2.82 2.82"/></svg>+50 bonus</span><a class="btn btn-sm" href="/shop/cover-sheets">Shop</a></div></div></li>
+            <li class="ev later" data-k="shop"><div class="dt"><b>18</b><small>AUG</small></div><span class="nd " aria-hidden="true"></span><div><div class="act " data-k="shop"><span class="a-ic"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/></svg></span><div><b>Fresh case or protector for Mum's pillow</b><span class="mt">Pillow Case or Pillow Protector, in its window · S$[PRICE]</span></div><span class="pts"><svg class="ic" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M18.09 10.37A6 6 0 1 1 10.34 18"/><path d="M7 6h1v4"/><path d="m16.71 13.88.7.71-2.82 2.82"/></svg>+50 bonus</span><span class="nobtn"></span></div></div></li>
+            <li class="ev later" data-k="care"><div class="dt"><b>20</b><small>AUG · FRI</small></div><span class="nd " aria-hidden="true"></span><div><div class="act " data-k="care"><span class="a-ic"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h3"/><path d="M17 6h.01"/><rect width="18" height="20" x="3" y="2" rx="2"/><circle cx="12" cy="13" r="5"/><path d="M12 18a2.5 2.5 0 0 0 0-5 2.5 2.5 0 0 1 0-5"/></svg></span><div><b>Whole wash, both pillows</b><span class="mt">Once a year, together · +5 each pillow</span></div><span class="pts"><svg class="ic" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M18.09 10.37A6 6 0 1 1 10.34 18"/><path d="M7 6h1v4"/><path d="m16.71 13.88.7.71-2.82 2.82"/></svg>+10</span><span class="nobtn"></span></div></div></li>
+            <li class="ev later" data-k="visits"><div class="dt"><b>20</b><small>NOV</small></div><span class="nd " aria-hidden="true"></span><div><div class="act " data-k="visits"><span class="a-ic"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></svg></span><div><b>Your yearly check-up</b><span class="mt">+50 when you attend · fee S$[FEE], paid in person at your visit</span></div><span class="pts"><svg class="ic" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M18.09 10.37A6 6 0 1 1 10.34 18"/><path d="M7 6h1v4"/><path d="m16.71 13.88.7.71-2.82 2.82"/></svg>+50</span><a class="btn btn-sm" href="/book/check-up">Book</a></div></div></li>
+          </ol>
+          <p class="yr-foot"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2v4"/><path d="M16 2v4"/><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M3 10h18"/></svg><span>Washes fall on your wash day, Friday. Other dates come from the day each pillow arrived and from your bookings. Tick a wash any day before the next one is due.</span><a class="link" href="/mp-care">Our care guide<svg class="ic" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></a></p>
+        </div>
+
+        <aside class="earn-side" aria-label="Your points from activities">
+          <section class="tile" aria-labelledby="month-h">
+            <div class="head"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"/><path d="M20 3v4"/><path d="M22 5h-4"/><path d="M4 17v2"/><path d="M5 18H3"/></svg><h2 id="month-h">This month</h2><div class="end"><span class="faint" style="font-size:13px">December</span></div></div>
+            <p class="month-big"><b>+18</b><span>points from activities so far</span></p>
+            <div class="prog-top"><b style="font-weight:500">1 of 4 washes</b><span>+2 so far</span></div>
+            <div class="prog" role="img" aria-label="1 of 4 washes done this month"><i></i></div>
+            <p class="small-note" style="margin-top:8px">Tick all 4 for <b style="color:var(--fg);font-weight:600">+5 more</b>. A wash that moves on isn't counted, so there's nothing to catch up on.</p>
+            <ul class="mini-rows">
+              <li>Care, every pillow<span>+2</span></li>
+              <li>Sleep, 16 nights logged<span>+16</span></li>
+            </ul>
+          </section>
+
+          <section class="tile" aria-labelledby="ways-h">
+            <div class="head"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M18.09 10.37A6 6 0 1 1 10.34 18"/><path d="M7 6h1v4"/><path d="m16.71 13.88.7.71-2.82 2.82"/></svg><h2 id="ways-h">Ways to earn</h2></div>
+            <ul class="ways">
+              <li><b>Wash the cover sheets</b><span>Once a week, each pillow</span><span class="pts"><svg class="ic" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M18.09 10.37A6 6 0 1 1 10.34 18"/><path d="M7 6h1v4"/><path d="m16.71 13.88.7.71-2.82 2.82"/></svg>+1</span></li>
+              <li><b>Wash the pillow case</b><span>Once a month, each pillow</span><span class="pts"><svg class="ic" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M18.09 10.37A6 6 0 1 1 10.34 18"/><path d="M7 6h1v4"/><path d="m16.71 13.88.7.71-2.82 2.82"/></svg>+2</span></li>
+              <li><b>Wash the whole pillow</b><span>Once a year, each pillow</span><span class="pts"><svg class="ic" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M18.09 10.37A6 6 0 1 1 10.34 18"/><path d="M7 6h1v4"/><path d="m16.71 13.88.7.71-2.82 2.82"/></svg>+5</span></li>
+              <li><b>Tick a whole month of care</b><span>Every wash due that month</span><span class="pts"><svg class="ic" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M18.09 10.37A6 6 0 1 1 10.34 18"/><path d="M7 6h1v4"/><path d="m16.71 13.88.7.71-2.82 2.82"/></svg>+5</span></li>
+              <li><b>Log your sleep</b><span>Last night or the night before, up to 7 a week</span><span class="pts"><svg class="ic" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M18.09 10.37A6 6 0 1 1 10.34 18"/><path d="M7 6h1v4"/><path d="m16.71 13.88.7.71-2.82 2.82"/></svg>+1</span></li>
+              <li><b>Attend a re-adjustment or check-up</b><span>Given when you attend, not when you book</span><span class="pts"><svg class="ic" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M18.09 10.37A6 6 0 1 1 10.34 18"/><path d="M7 6h1v4"/><path d="m16.71 13.88.7.71-2.82 2.82"/></svg>+50</span></li>
+              <li><b>Fresh accessories on schedule</b><span>Bonus when you buy one in its window, on top of order points</span><span class="pts"><svg class="ic" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M18.09 10.37A6 6 0 1 1 10.34 18"/><path d="M7 6h1v4"/><path d="m16.71 13.88.7.71-2.82 2.82"/></svg>+50</span></li>
+              <li><b>Tell us who a pillow is for</b><span>Each pillow or bolster</span><span class="pts"><svg class="ic" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M18.09 10.37A6 6 0 1 1 10.34 18"/><path d="M7 6h1v4"/><path d="m16.71 13.88.7.71-2.82 2.82"/></svg>+10</span></li>
+              <li><b>Review what you bought</b><span>On mpillow.com, once per product, whatever the stars</span><span class="pts"><svg class="ic" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M18.09 10.37A6 6 0 1 1 10.34 18"/><path d="M7 6h1v4"/><path d="m16.71 13.88.7.71-2.82 2.82"/></svg>+100</span></li>
+              <li><b>Share your review on Google</b><span>Once, whatever the stars</span><span class="pts"><svg class="ic" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M18.09 10.37A6 6 0 1 1 10.34 18"/><path d="M7 6h1v4"/><path d="m16.71 13.88.7.71-2.82 2.82"/></svg>+50</span></li>
+            </ul>
+            <details class="how">
+              <summary>How points work<svg class="ic" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary>
+              <ul>
+                <li>100 points = S$1 off a shop order.</li>
+                <li>Care and sleep points are usable at once.</li>
+                <li>Order points and the fresh-accessory bonus become usable 30 days after delivery.</li>
+                <li>Milestone bonuses count only points earned from orders. Points from activities don't move that bar.</li>
+                <li>Review points land once our team has checked the review, whatever the stars.</li>
+                <li>Your points stay until you use them.</li>
+              </ul>
+            </details>
+          </section>
+
+          <section class="tile" aria-labelledby="stamps-h">
+            <div class="head"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 22h14"/><path d="M19.27 13.73A2.5 2.5 0 0 0 17.5 13h-11A2.5 2.5 0 0 0 4 15.5V17a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-1.5c0-.66-.26-1.3-.73-1.77Z"/><path d="M14 13V8.5C14 7 15 7 15 5a3 3 0 0 0-3-3c-1.69 0-3 1-3 3s1 2 1 3.5V13"/></svg><h2 id="stamps-h">Stamps</h2><div class="end"><span class="faint" style="font-size:12.5px">3 of 5 · just for fun</span></div></div>
+            <ul class="stamps">
+              <li><i><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg></i>Named every pillow</li>
+              <li><i><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg></i>First sleep week</li>
+              <li><i><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"/><path d="M20 3v4"/><path d="M22 5h-4"/><path d="M4 17v2"/><path d="M5 18H3"/></svg></i>Four fresh weeks</li>
+              <li class="no"><i><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h3"/><path d="M17 6h.01"/><rect width="18" height="20" x="3" y="2" rx="2"/><circle cx="12" cy="13" r="5"/><path d="M12 18a2.5 2.5 0 0 0 0-5 2.5 2.5 0 0 1 0-5"/></svg></i>First whole wash<span class="sr">, not yet</span></li>
+              <li class="no"><i><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></svg></i>Check-up done<span class="sr">, not yet</span></li>
+            </ul>
+          </section>
+        </aside>
+      </div>
+    </section>
+
+    <!-- CARE CALENDAR -->
+    <section class="section tile cal-card" id="care" aria-labelledby="cal-h">
+      <div class="cal-head">
+        <div>
+          <p class="eyebrow">CARE</p>
+          <h2 id="cal-h">Care calendar</h2>
+          <p>One wash day for every pillow: Fridays. Tick a wash when it's done and its points land at once, for each pillow. One that isn't ticked moves on to the next date, nothing to catch up on.</p>
+        </div>
+        <div class="cal-tools">
+          <a class="btn btn-sm" href="/account/settings#wash-day">Wash day: Friday</a>
+          <a class="btn btn-sm" href="/account/care.ics"><svg class="ic" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2v4"/><path d="M16 2v4"/><path d="M21 13V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h8"/><path d="M3 10h18"/><path d="M16 19h6"/><path d="M19 16v6"/></svg>Add to calendar</a>
+        </div>
+      </div>
+      <p class="covers"><svg class="ic" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>Covers your pillow and Mum's. Jamie's Mbolster has no wash dates.</p>
+      <table class="strip">
+    <caption class="sr">Care calendar for your pillow and Mum's, washed together on Fridays, 12 weeks from 16 November 2026. Your pillow arrived on Friday 20 November.</caption>
+    <colgroup><col class="lab"><col span="12"></colgroup>
+    <thead>
+      <tr class="mon"><th class="blank"></th><th colspan="3" scope="colgroup">Nov</th><th colspan="4" scope="colgroup">Dec</th><th colspan="4" scope="colgroup">Jan</th><th colspan="1" scope="colgroup">Feb</th></tr>
+      <tr class="wk"><th><span class="sr">Task</span></th><th scope="col">16</th><th scope="col">23</th><th scope="col">30</th><th scope="col">7</th><th scope="col" class="now nowcol">Today</th><th scope="col">21</th><th scope="col">28</th><th scope="col">4</th><th scope="col">11</th><th scope="col">18</th><th scope="col">25</th><th scope="col">1</th></tr>
+    </thead>
+    <tbody>
+      <tr><th scope="row">Cover sheets<small>Fridays · +1 each</small></th><td><span class="c c-done"><svg class="ic" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" stroke-width="3"><path d="M20 6 9 17l-5-5"/></svg></span><span class="d">20</span><span class="cp">+1</span><span class="sr">Fri 20 Nov, done for Mum's pillow, 1 point; the others arrived that day</span></td><td><span class="c c-done"><svg class="ic" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" stroke-width="3"><path d="M20 6 9 17l-5-5"/></svg></span><span class="d">27</span><span class="cp">+2</span><span class="sr">Fri 27 Nov, done for your pillow and Mum's, 2 points</span></td><td><span class="c c-done"><svg class="ic" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" stroke-width="3"><path d="M20 6 9 17l-5-5"/></svg></span><span class="d">4</span><span class="cp">+2</span><span class="sr">Fri 4 Dec, done for your pillow and Mum's, 2 points</span></td><td><span class="c c-moved"><svg class="ic" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 10 20 15 15 20"/><path d="M4 4v7a4 4 0 0 0 4 4h12"/></svg></span><span class="d">11</span><span class="sr">Fri 11 Dec, moved on to today</span></td><td class="nowcol"><span class="c c-due"></span><span class="d due">18</span><span class="sr">Fri 18 Dec, due today</span></td><td><span class="c c-next"></span><span class="d">25</span><span class="sr">Fri 25 Dec, next</span></td><td><span class="c c-up"></span><span class="d">1</span></td><td><span class="c c-up"></span><span class="d">8</span></td><td><span class="c c-up"></span><span class="d">15</span></td><td><span class="c c-up"></span><span class="d">22</span></td><td><span class="c c-up"></span><span class="d">29</span></td><td><span class="c c-up"></span><span class="d">5</span></td></tr>
+      <tr><th scope="row">Pillow cases<small>Third Friday · +2 each</small></th><td><span class="c c-done"><svg class="ic" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" stroke-width="3"><path d="M20 6 9 17l-5-5"/></svg></span><span class="d">Fri 20</span><span class="cp">+2</span><span class="sr">Fri 20 Nov, done for Mum's pillow, 2 points</span></td><td></td><td></td><td></td><td class="nowcol"><span class="c c-due"></span><span class="d due">Fri 18</span><span class="sr">Fri 18 Dec, due today</span></td><td></td><td></td><td></td><td><span class="c c-up"></span><span class="d">Fri 15</span><span class="sr">Fri 15 Jan</span></td><td></td><td></td><td></td></tr>
+      <tr class="yearly-row"><th scope="row">Whole pillow<small>Yearly, together · +5 each</small></th><td></td><td></td><td></td><td></td><td class="nowcol"></td><td></td><td></td><td colspan="5" class="end"><span class="yearly-line">Next: <b>Fri 20 Aug 2027</b></span></td></tr>
+    </tbody>
+  </table>
+      <div class="cal-foot">
+        <div class="cal-legend" aria-label="Legend">
+          <span><i class="c c-done"><svg class="ic" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" stroke-width="3"><path d="M20 6 9 17l-5-5"/></svg></i>Done</span>
+          <span><i class="c c-due"></i>Due today</span>
+          <span><i class="c c-next"></i>Next</span>
+          <span><i class="c c-up"></i>Coming up</span>
+          <span><i class="c c-moved"></i>Moved on</span>
+          <span class="note">Blue figures are points a tick earned.</span>
+        </div>
+        <a class="link" href="/mp-care" style="font-size:13.5px">Our care guide<svg class="ic" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></a>
+      </div>
+    </section>
+
+    <!-- ORDERS & VISITS -->
+    <div class="bento section" id="orders">
+      <section class="tile" aria-labelledby="visit-h">
+        <div class="head"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2v4"/><path d="M16 2v4"/><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M3 10h18"/></svg><h2 id="visit-h">Next visit</h2><div class="end"><span class="pts"><svg class="ic" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M18.09 10.37A6 6 0 1 1 10.34 18"/><path d="M7 6h1v4"/><path d="m16.71 13.88.7.71-2.82 2.82"/></svg>+50</span></div></div>
+        <div class="big-date">
+          <div class="cal"><small>JAN</small><b>5</b><span>Tue</span></div>
+          <div class="kv"><b>Re-adjustment</b><span>2:30 pm</span><span>Mpillow Studio</span></div>
+        </div>
+        <p class="small-note">Complimentary for your Premium Mpillow. Change it until <span class="nw">Mon 4 Jan</span>. Points land when you attend.</p>
+        <div class="tile-actions">
+          <a class="btn btn-sm" href="/account/bookings">Change</a>
+          <a class="btn btn-sm btn-icon" href="/account/bookings/visit.ics" aria-label="Add the visit to your calendar"><svg class="ic" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2v4"/><path d="M16 2v4"/><path d="M21 13V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h8"/><path d="M3 10h18"/><path d="M16 19h6"/><path d="M19 16v6"/></svg></a>
+          <a class="link" href="/account/bookings">All bookings<svg class="ic" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></a>
+        </div>
+      </section>
+
+      <section class="tile" aria-labelledby="comp-h">
+        <div class="head"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="8" width="18" height="4" rx="1"/><path d="M12 8v13"/><path d="M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7"/><path d="M7.5 8a2.5 2.5 0 0 1 0-5A4.8 8 0 0 1 12 8a4.8 8 0 0 1 4.5-5 2.5 2.5 0 0 1 0 5"/></svg><h2 id="comp-h">Complimentary re-adjustment</h2></div>
+        <div class="ring-row">
+          <div class="ring"><svg width="76" height="76" viewBox="0 0 76 76" aria-hidden="true"><circle cx="38" cy="38" r="34.5" fill="none" stroke="rgba(255,255,255,.08)" stroke-width="7"/><circle cx="38" cy="38" r="34.5" fill="none" stroke="rgb(72,142,236)" stroke-width="7" stroke-linecap="round" stroke-dasharray="93.9 216.8" transform="rotate(-90 38 38)"/></svg><div><b>26</b><small>days</small></div></div>
+          <div class="kv"><b>26 days left</b><span class="nw">Until Wed 13 Jan</span></div>
+        </div>
+        <p class="small-note">One per Premium Mpillow, when the visit is within 60 days of purchase.</p>
+        <p class="ok-line"><span class="dot"><svg class="ic" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></span>Booked for Tue 5 Jan</p>
+      </section>
+
+      <section class="tile" aria-labelledby="order-h">
+        <div class="head"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z"/><path d="M12 22V12"/><path d="m3.3 7 7.703 4.734a2 2 0 0 0 1.994 0L20.7 7"/><path d="m7.5 4.27 9 5.15"/></svg><h2 id="order-h">Latest order</h2><div class="end"><span class="chip chip-blue">Delivered</span></div></div>
+        <p class="order-no">MP-10482</p>
+        <p class="order-items">Premium Mpillow · Size M<br>Mbolster · Medium</p>
+        <ol class="steps" aria-label="Order progress">
+          <li><i><svg class="ic" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></i>Paid<small>14 Nov</small></li>
+          <li><i><svg class="ic" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></i>Packed<small>16 Nov</small></li>
+          <li><i><svg class="ic" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></i>Shipped<small>18 Nov</small></li>
+          <li><i><svg class="ic" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></i>Delivered<small>20 Nov</small></li>
+        </ol>
+        <div class="tile-actions"><a class="link" style="margin-left:0" href="/account/orders/MP-10482">Order details<svg class="ic" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></a><a class="link" href="/account/orders">All orders<svg class="ic" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></a></div>
+      </section>
+
+      <section class="tile" aria-labelledby="war-h">
+        <div class="head"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></svg><h2 id="war-h">Fillings warranty</h2></div>
+        <p class="w-big">10<small>years</small></p>
+        <p class="small-note" style="margin-top:6px">On the fillings of your Premium Mpillow. Covered until <span class="num nw" style="color:var(--fg)">20 Nov 2036</span>.</p>
+        <div class="w-foot">
+          <div class="w-bar" aria-hidden="true"><i></i></div>
+          <div class="w-ends"><span>Nov 2026</span><span>Nov 2036</span></div>
+          <a class="link" href="/policies/warranty" style="margin-top:12px;font-size:13.5px">Warranty terms<svg class="ic" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></a>
+        </div>
+      </section>
+
+      <section class="tile t-fit" aria-labelledby="fit-h">
+        <div class="head"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21.3 15.3a2.4 2.4 0 0 1 0 3.4l-2.6 2.6a2.4 2.4 0 0 1-3.4 0L2.7 8.7a2.41 2.41 0 0 1 0-3.4l2.6-2.6a2.41 2.41 0 0 1 3.4 0Z"/><path d="m14.5 12.5 2-2"/><path d="m11.5 9.5 2-2"/><path d="m8.5 6.5 2-2"/><path d="m17.5 15.5 2-2"/></svg><h2 id="fit-h">Your fit card</h2><div class="end"><span class="chip chip-blue">Recommended size M</span></div></div>
+        <p class="fit-sub num">In-store fitting · Sun 8 Nov 2026 · Mpillow Studio · fitted by Aisyah</p>
+        <dl class="fit">
+          <div class="m"><svg class="fit-art" aria-hidden="true" focusable="false" viewBox="0 0 131 138" fill="none" xmlns="http://www.w3.org/2000/svg">
+<path d="M9.63354 101.414V0.499983" stroke="#8f8f8f" stroke-miterlimit="10" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="7 7"/>
+<path d="M121.062 101.414V0.499983" stroke="#8f8f8f" stroke-miterlimit="10" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="7 7"/>
+<g filter="url(#filter0_ii_98_25)">
+<path d="M0 131.172C-0.00011442 135.295 2.46187 137.331 5.80953 137.331L123.431 137.331C127.976 137.331 130.641 137.331 130.641 132.561C130.641 126.496 131.677 116.136 124.711 108.571C117.204 100.42 109.99 97.5252 100.957 94.7853C88.8488 91.112 78.1103 85.4745 78.1103 78.9967C78.1103 75.7847 78.7322 74.0173 81.6143 69.6255C84.1368 65.7817 84.5042 60.4383 85.1632 56.8144C85.8221 53.1901 88.271 55.9347 90.6869 50.9929C93.1028 46.0507 92.6214 34.7646 89.83 35.7711V29.344C89.83 19.1652 85.7271 4.07924 63.0167 4.07924C40.3063 4.07924 37.9725 26.9417 38.4115 31.5543C38.8509 36.1667 38.2727 35.579 36.5154 37.4463C34.2574 39.8456 35.4173 48.5383 37.6186 51.7485C38.9626 53.7077 41.0474 54.3973 42.3653 56.1542C43.6832 57.9116 44.5342 65.16 47.9417 69.6255C50.5588 73.0551 51.6358 75.7829 51.6358 78.9967C51.6358 86.2449 43.3653 89.3371 25.7397 94.7853C11.6279 98.5666 0 110.697 0 127.387V131.172Z" fill="url(#paint0_linear_98_25)"/>
+</g>
+<path d="M9.6333 104.543V92.3345" stroke="#ffffff" stroke-miterlimit="10" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M121.062 104.543V92.3345" stroke="#ffffff" stroke-miterlimit="10" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M9.63354 99.2692H121.062" stroke="#ffffff" stroke-miterlimit="10" stroke-linecap="round" stroke-linejoin="round"/>
+<defs>
+<filter id="filter0_ii_98_25" x="-1" y="4.07922" width="131.695" height="139.252" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+<feFlood flood-opacity="0" result="BackgroundImageFix"/>
+<feBlend mode="normal" in="SourceGraphic" in2="BackgroundImageFix" result="shape"/>
+<feColorMatrix in="SourceAlpha" type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 127 0" result="hardAlpha"/>
+<feOffset dx="-1" dy="6"/>
+<feGaussianBlur stdDeviation="7.8"/>
+<feComposite in2="hardAlpha" operator="arithmetic" k2="-1" k3="1"/>
+<feColorMatrix type="matrix" values="0 0 0 0 0.4 0 0 0 0 0.654902 0 0 0 0 1 0 0 0 0.3 0"/>
+<feBlend mode="normal" in2="shape" result="effect1_innerShadow_98_25"/>
+<feColorMatrix in="SourceAlpha" type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 127 0" result="hardAlpha"/>
+<feOffset dy="1"/>
+<feGaussianBlur stdDeviation="1.3"/>
+<feComposite in2="hardAlpha" operator="arithmetic" k2="-1" k3="1"/>
+<feColorMatrix type="matrix" values="0 0 0 0 0.760784 0 0 0 0 0.862745 0 0 0 0 1 0 0 0 0.58 0"/>
+<feBlend mode="normal" in2="effect1_innerShadow_98_25" result="effect2_innerShadow_98_25"/>
+</filter>
+<linearGradient id="paint0_linear_98_25" x1="65.3476" y1="137.331" x2="65.3476" y2="-10.4842" gradientUnits="userSpaceOnUse">
+<stop stop-color="#001736"/>
+<stop offset="1" stop-color="#2B69BC"/>
+</linearGradient>
+</defs>
+</svg><dt><span class="m-letter">A</span>Shoulder length</dt><dd class="m-val">6.5<small>in</small></dd></div>
+          <div class="m"><svg class="fit-art" aria-hidden="true" focusable="false" viewBox="0 0 123 134" fill="none" xmlns="http://www.w3.org/2000/svg">
+<path d="M12.4075 132.732V2.88067" stroke="#8f8f8f" stroke-miterlimit="10" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="7 7"/>
+<g filter="url(#filter0_ii_98_26)">
+<path d="M19.7924 112.186C14.05 121.283 12.3052 131.011 12.3052 131.011L12.4075 132.732L91.04 132.844L91.706 131.395C90.4571 129.673 89.2791 128.185 88.1777 126.844C83.3668 120.987 81.6214 112.836 78.3132 112.186C77.2862 108.82 76.2662 108.156 75.8075 107.749C75.0678 105.86 75.2526 104.422 75.0678 100.17C74.9722 97.9684 76.6651 96.7754 77.2862 95.7327C78.0867 94.3891 77.6052 92.5472 78.7495 91.2961C84.6655 84.8255 82.0332 81.5043 83.6677 80.7795C85.3025 80.0548 85.035 80.7587 88.1777 80.5736C94.8244 80.1825 97.781 80.9027 99.8246 78.9098C101.868 76.917 102.082 76.6358 101.673 73.9183C101.265 71.201 100.856 71.1231 101.673 70.0358C102.491 68.9489 102.536 64.9479 101.514 64.2235C100.493 63.4988 101.656 64.2023 102.598 62.8263C103.321 61.769 104.524 60.5596 103.707 58.2045C102.889 55.8495 106.355 57.6663 107.002 57.1876C108.331 56.2051 108.36 56.6935 109.623 55.0618C111.546 52.5756 108.339 49.6339 106.295 46.3729C104.389 43.3307 101.858 42.121 101.858 38.2389C101.858 37.5313 103.167 36.8838 103.152 36.2053C103.067 32.254 100.476 28.396 99.2701 24.7435C98.0635 21.0911 97.1112 16.492 93.7239 11.9875C86.3675 2.20471 69.1571 -3.95518 53.4228 2.92873C37.6882 9.81298 32.5488 24.0206 32.5488 38.8099C32.5488 55.1401 41.9805 61.5101 41.7759 69.4813C41.4134 83.6189 32.4468 93.9444 29.4053 98.6907C26.2035 103.688 21.3872 109.659 19.7924 112.186Z" fill="url(#paint0_linear_98_26)"/>
+</g>
+<path d="M12.3052 78.6314V66.423" stroke="#ffffff" stroke-miterlimit="10" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M42.9111 78.6314V66.423" stroke="#ffffff" stroke-miterlimit="10" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M12.3052 72.5263H42.9112" stroke="#ffffff" stroke-miterlimit="10" stroke-linecap="round" stroke-linejoin="round"/>
+<defs>
+<filter id="filter0_ii_98_26" x="11.3052" y="0" width="98.9092" height="138.844" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+<feFlood flood-opacity="0" result="BackgroundImageFix"/>
+<feBlend mode="normal" in="SourceGraphic" in2="BackgroundImageFix" result="shape"/>
+<feColorMatrix in="SourceAlpha" type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 127 0" result="hardAlpha"/>
+<feOffset dx="-1" dy="6"/>
+<feGaussianBlur stdDeviation="7.8"/>
+<feComposite in2="hardAlpha" operator="arithmetic" k2="-1" k3="1"/>
+<feColorMatrix type="matrix" values="0 0 0 0 0.4 0 0 0 0 0.654902 0 0 0 0 1 0 0 0 0.3 0"/>
+<feBlend mode="normal" in2="shape" result="effect1_innerShadow_98_26"/>
+<feColorMatrix in="SourceAlpha" type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 127 0" result="hardAlpha"/>
+<feOffset dy="1"/>
+<feGaussianBlur stdDeviation="1.3"/>
+<feComposite in2="hardAlpha" operator="arithmetic" k2="-1" k3="1"/>
+<feColorMatrix type="matrix" values="0 0 0 0 0.760784 0 0 0 0 0.862745 0 0 0 0 1 0 0 0 0.58 0"/>
+<feBlend mode="normal" in2="effect1_innerShadow_98_26" result="effect2_innerShadow_98_26"/>
+</filter>
+<linearGradient id="paint0_linear_98_26" x1="61.2598" y1="132.844" x2="61.2598" y2="-14.5189" gradientUnits="userSpaceOnUse">
+<stop stop-color="#001736"/>
+<stop offset="1" stop-color="#2B69BC"/>
+</linearGradient>
+</defs>
+</svg><dt><span class="m-letter">B</span>Neck to back</dt><dd class="m-val">2.75<small>in</small></dd></div>
+          <div class="m"><svg class="fit-art" aria-hidden="true" focusable="false" viewBox="0 0 122 134" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g filter="url(#filter0_ii_98_72)">
+<path d="M19.3173 112.186C13.5749 121.283 11.8301 131.011 11.8301 131.011L11.9324 132.732L90.5649 132.844L91.2309 131.395C89.982 129.673 88.804 128.185 87.7026 126.844C82.8917 120.987 81.1463 112.836 77.8381 112.186C76.8111 108.82 75.7911 108.156 75.3324 107.749C74.5927 105.86 74.7775 104.422 74.5927 100.17C74.4971 97.9684 76.19 96.7754 76.8111 95.7327C77.6116 94.389 77.1301 92.5471 78.2744 91.296C84.1904 84.8254 81.5581 81.5042 83.1926 80.7795C84.8274 80.0548 84.5599 80.7586 87.7026 80.5735C94.3493 80.1825 97.3059 80.9027 99.3495 78.9098C101.393 76.9169 101.607 76.6358 101.198 73.9182C100.79 71.201 100.381 71.123 101.198 70.0358C102.016 68.9489 102.061 64.9478 101.039 64.2235C100.018 63.4987 101.181 64.2022 102.122 62.8262C102.845 61.7689 104.049 60.5595 103.232 58.2045C102.414 55.8494 105.88 57.6663 106.527 57.1875C107.855 56.205 107.885 56.6935 109.148 55.0617C111.071 52.5755 107.863 49.6339 105.82 46.3728C103.914 43.3306 101.383 42.1209 101.383 38.2389C101.383 37.5312 102.692 36.8837 102.677 36.2053C102.591 32.254 100.001 28.3959 98.795 24.7435C97.5884 21.091 96.6361 16.4919 93.2488 11.9874C85.8924 2.20465 68.682 -3.95525 52.9477 2.92867C37.2131 9.81292 32.0737 24.0205 32.0737 38.8098C32.0737 55.14 41.5054 61.51 41.3008 69.4812C40.9383 83.6188 31.9717 93.9444 28.9302 98.6906C25.7284 103.688 20.9121 109.659 19.3173 112.186Z" fill="url(#paint0_linear_98_72)"/>
+</g>
+<path d="M11.9324 132.844V2.99267" stroke="#8f8f8f" stroke-miterlimit="10" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="7 7"/>
+<path d="M11.8301 45.0269V32.8184" stroke="#ffffff" stroke-miterlimit="10" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M32.2068 45.0269V32.8184" stroke="#ffffff" stroke-miterlimit="10" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M11.8301 38.9227H32.2066" stroke="#ffffff" stroke-miterlimit="10" stroke-linecap="round" stroke-linejoin="round"/>
+<defs>
+<filter id="filter0_ii_98_72" x="10.8301" y="0" width="98.9092" height="138.844" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+<feFlood flood-opacity="0" result="BackgroundImageFix"/>
+<feBlend mode="normal" in="SourceGraphic" in2="BackgroundImageFix" result="shape"/>
+<feColorMatrix in="SourceAlpha" type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 127 0" result="hardAlpha"/>
+<feOffset dx="-1" dy="6"/>
+<feGaussianBlur stdDeviation="7.8"/>
+<feComposite in2="hardAlpha" operator="arithmetic" k2="-1" k3="1"/>
+<feColorMatrix type="matrix" values="0 0 0 0 0.4 0 0 0 0 0.654902 0 0 0 0 1 0 0 0 0.3 0"/>
+<feBlend mode="normal" in2="shape" result="effect1_innerShadow_98_72"/>
+<feColorMatrix in="SourceAlpha" type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 127 0" result="hardAlpha"/>
+<feOffset dy="1"/>
+<feGaussianBlur stdDeviation="1.3"/>
+<feComposite in2="hardAlpha" operator="arithmetic" k2="-1" k3="1"/>
+<feColorMatrix type="matrix" values="0 0 0 0 0.760784 0 0 0 0 0.862745 0 0 0 0 1 0 0 0 0.58 0"/>
+<feBlend mode="normal" in2="effect1_innerShadow_98_72" result="effect2_innerShadow_98_72"/>
+</filter>
+<linearGradient id="paint0_linear_98_72" x1="60.7847" y1="132.844" x2="60.7847" y2="-14.519" gradientUnits="userSpaceOnUse">
+<stop stop-color="#001736"/>
+<stop offset="1" stop-color="#2B69BC"/>
+</linearGradient>
+</defs>
+</svg><dt><span class="m-letter">C</span>Head to back</dt><dd class="m-val">1.5<small>in</small></dd></div>
+          <div class="m"><svg class="fit-art" aria-hidden="true" focusable="false" viewBox="0 0 122 134" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g filter="url(#filter0_ii_98_74)">
+<path d="M31.578 112.186C25.8356 121.283 24.0908 131.011 24.0908 131.011L24.1931 132.732L102.826 132.844L103.492 131.395C102.243 129.673 101.065 128.185 99.9634 126.844C95.1524 120.987 93.407 112.836 90.0988 112.186C89.0718 108.82 88.0518 108.156 87.5932 107.749C86.8535 105.86 87.0382 104.422 86.8535 100.17C86.7578 97.9684 88.4508 96.7754 89.0718 95.7327C89.8724 94.389 89.3909 92.5471 90.5351 91.296C96.4511 84.8254 93.8188 81.5042 95.4533 80.7795C97.0882 80.0548 96.8206 80.7586 99.9634 80.5735C106.61 80.1825 109.567 80.9027 111.61 78.9098C113.654 76.9169 113.868 76.6358 113.459 73.9182C113.05 71.201 112.642 71.123 113.459 70.0358C114.276 68.9489 114.322 64.9478 113.3 64.2235C112.278 63.4987 113.442 64.2022 114.383 62.8262C115.106 61.7689 116.31 60.5595 115.492 58.2045C114.675 55.8494 118.141 57.6663 118.788 57.1875C120.116 56.205 120.146 56.6935 121.408 55.0617C123.332 52.5755 120.124 49.6339 118.08 46.3728C116.174 43.3306 113.644 42.1209 113.644 38.2389C113.644 37.5312 114.953 36.8837 114.938 36.2053C114.852 32.254 112.262 28.3959 111.056 24.7435C109.849 21.091 108.897 16.4919 105.51 11.9874C98.1532 2.20465 80.9427 -3.95525 65.2085 2.92867C49.4739 9.81292 44.3344 24.0205 44.3344 38.8098C44.3344 55.14 53.7661 61.51 53.5616 69.4812C53.199 83.6188 44.2325 93.9444 41.191 98.6906C37.9891 103.688 33.1729 109.659 31.578 112.186Z" fill="url(#paint0_linear_98_74)"/>
+</g>
+<path d="M24.0908 70.6378H51.945" stroke="#8f8f8f" stroke-miterlimit="10" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="7 7"/>
+<path d="M24.0911 110.099H61.0188" stroke="#8f8f8f" stroke-miterlimit="10" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="7 7"/>
+<path d="M30.7707 110.099H18.5623" stroke="#ffffff" stroke-miterlimit="10" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M30.7707 70.6378H18.5623" stroke="#ffffff" stroke-miterlimit="10" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M24.6663 110.099L24.6663 70.6369" stroke="#ffffff" stroke-miterlimit="10" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M4.40182 73.781C3.86849 73.781 3.41249 73.6876 3.03382 73.501C2.66049 73.3143 2.35916 73.0716 2.12982 72.773C1.90049 72.4743 1.73249 72.1516 1.62582 71.805C1.51916 71.453 1.46582 71.1143 1.46582 70.789V70.613C1.46582 70.261 1.51916 69.909 1.62582 69.557C1.73782 69.205 1.90849 68.885 2.13782 68.597C2.36716 68.309 2.66582 68.077 3.03382 67.901C3.40182 67.725 3.84182 67.637 4.35382 67.637C4.87649 67.637 5.32449 67.7276 5.69782 67.909C6.07116 68.0903 6.36716 68.3436 6.58582 68.669C6.80449 68.9943 6.93782 69.3783 6.98582 69.821H6.18582C6.14316 69.4903 6.03649 69.2183 5.86582 69.005C5.69516 68.7863 5.47916 68.6236 5.21782 68.517C4.96182 68.4103 4.67382 68.357 4.35382 68.357C4.00716 68.357 3.70316 68.4183 3.44182 68.541C3.18049 68.6583 2.96182 68.8263 2.78582 69.045C2.61516 69.2583 2.48449 69.5063 2.39382 69.789C2.30849 70.0716 2.26582 70.3783 2.26582 70.709C2.26582 71.0236 2.30849 71.3223 2.39382 71.605C2.48449 71.8876 2.61782 72.1383 2.79382 72.357C2.97516 72.5756 3.19916 72.749 3.46582 72.877C3.73249 72.9996 4.04449 73.061 4.40182 73.061C4.90316 73.061 5.32449 72.9356 5.66582 72.685C6.00716 72.4343 6.21516 72.0716 6.28982 71.597H7.08982C7.03649 71.997 6.90049 72.3623 6.68182 72.693C6.46849 73.0236 6.16982 73.2876 5.78582 73.485C5.40716 73.6823 4.94582 73.781 4.40182 73.781ZM9.0092 73.637V68.181L9.3612 68.453H7.7132V67.797H9.7772V73.637H9.0092Z" fill="white"/>
+<g filter="url(#filter1_ii_98_74)">
+<path d="M76.8897 115.125C69.4837 110.844 59.9411 109.645 53.2119 111.63C39.6499 116.11 34.5364 125.309 34.5364 132.934H64.5076H92.7431C89.9659 125.656 84.2957 119.407 76.8897 115.125Z" fill="url(#paint1_linear_98_74)"/>
+</g>
+<path d="M3.76182 118.362C3.27649 118.362 2.86316 118.282 2.52182 118.122C2.18049 117.962 1.91916 117.74 1.73782 117.458C1.55649 117.175 1.46582 116.855 1.46582 116.498H2.24982C2.24982 116.674 2.29516 116.85 2.38582 117.026C2.48182 117.202 2.63916 117.348 2.85782 117.466C3.08182 117.583 3.38316 117.642 3.76182 117.642C4.11382 117.642 4.40182 117.591 4.62582 117.49C4.84982 117.383 5.01516 117.247 5.12182 117.082C5.22849 116.911 5.28182 116.727 5.28182 116.53C5.28182 116.29 5.17782 116.092 4.96982 115.938C4.76182 115.778 4.45782 115.679 4.05782 115.642L3.40982 115.586C2.89249 115.543 2.47916 115.383 2.16982 115.106C1.86049 114.828 1.70582 114.463 1.70582 114.01C1.70582 113.652 1.79116 113.34 1.96182 113.074C2.13782 112.807 2.38049 112.599 2.68982 112.45C2.99916 112.295 3.35916 112.218 3.76982 112.218C4.17516 112.218 4.53249 112.292 4.84182 112.442C5.15116 112.591 5.39116 112.802 5.56182 113.074C5.73782 113.34 5.82582 113.66 5.82582 114.034H5.04182C5.04182 113.847 4.99649 113.671 4.90582 113.506C4.82049 113.34 4.68449 113.204 4.49782 113.098C4.31116 112.991 4.06849 112.938 3.76982 112.938C3.48182 112.938 3.24182 112.988 3.04982 113.09C2.86316 113.191 2.72182 113.324 2.62582 113.49C2.53516 113.65 2.48982 113.823 2.48982 114.01C2.48982 114.223 2.57249 114.412 2.73782 114.578C2.90316 114.743 3.14849 114.839 3.47382 114.866L4.12182 114.922C4.52182 114.954 4.86582 115.039 5.15382 115.178C5.44716 115.311 5.67116 115.492 5.82582 115.722C5.98582 115.946 6.06582 116.215 6.06582 116.53C6.06582 116.887 5.96982 117.204 5.77782 117.482C5.58582 117.759 5.31649 117.975 4.96982 118.13C4.62316 118.284 4.22049 118.362 3.76182 118.362ZM7.26945 118.218V112.378H8.03745V115.866H7.84545C7.84545 115.444 7.89878 115.082 8.00545 114.778C8.11745 114.468 8.28811 114.231 8.51745 114.066C8.74678 113.9 9.04011 113.818 9.39745 113.818H9.42945C9.94145 113.818 10.3281 113.988 10.5894 114.33C10.8508 114.666 10.9814 115.148 10.9814 115.778V118.218H10.2134V115.618C10.2134 115.271 10.1148 115.002 9.91745 114.81C9.72545 114.618 9.47478 114.522 9.16545 114.522C8.82411 114.522 8.54945 114.636 8.34145 114.866C8.13878 115.09 8.03745 115.386 8.03745 115.754V118.218H7.26945ZM14.3546 118.362C13.9813 118.362 13.6533 118.298 13.3706 118.17C13.088 118.042 12.848 117.874 12.6506 117.666C12.4586 117.452 12.312 117.215 12.2106 116.954C12.1146 116.692 12.0666 116.426 12.0666 116.154V116.01C12.0666 115.738 12.1173 115.471 12.2186 115.21C12.32 114.943 12.4693 114.706 12.6666 114.498C12.864 114.284 13.104 114.116 13.3866 113.994C13.6693 113.866 13.992 113.802 14.3546 113.802C14.7173 113.802 15.04 113.866 15.3226 113.994C15.6053 114.116 15.8453 114.284 16.0426 114.498C16.24 114.706 16.3893 114.943 16.4906 115.21C16.592 115.471 16.6426 115.738 16.6426 116.01V116.154C16.6426 116.426 16.592 116.692 16.4906 116.954C16.3946 117.215 16.248 117.452 16.0506 117.666C15.8586 117.874 15.6213 118.042 15.3386 118.17C15.056 118.298 14.728 118.362 14.3546 118.362ZM14.3546 117.674C14.6746 117.674 14.9466 117.604 15.1706 117.466C15.4 117.322 15.5733 117.13 15.6906 116.89C15.8133 116.65 15.8746 116.38 15.8746 116.082C15.8746 115.778 15.8133 115.506 15.6906 115.266C15.568 115.026 15.392 114.836 15.1626 114.698C14.9386 114.559 14.6693 114.49 14.3546 114.49C14.0453 114.49 13.776 114.559 13.5466 114.698C13.3173 114.836 13.1413 115.026 13.0186 115.266C12.896 115.506 12.8346 115.778 12.8346 116.082C12.8346 116.38 12.8933 116.65 13.0106 116.89C13.1333 117.13 13.3066 117.322 13.5306 117.466C13.76 117.604 14.0346 117.674 14.3546 117.674ZM19.2729 118.346C18.7662 118.346 18.3769 118.18 18.1049 117.85C17.8329 117.519 17.6969 117.042 17.6969 116.418V113.938H18.4649V116.57C18.4649 116.906 18.5556 117.17 18.7369 117.362C18.9182 117.548 19.1636 117.642 19.4729 117.642C19.7929 117.642 20.0542 117.54 20.2569 117.338C20.4596 117.13 20.5609 116.847 20.5609 116.49V113.938H21.3289V118.218H20.7209V116.386H20.8169C20.8169 116.807 20.7609 117.164 20.6489 117.458C20.5369 117.746 20.3689 117.967 20.1449 118.122C19.9262 118.271 19.6462 118.346 19.3049 118.346H19.2729ZM22.8643 118.218V112.378H23.6323V118.218H22.8643ZM22.2723 112.986V112.378H23.6323V112.986H22.2723ZM26.8894 118.362C26.5854 118.362 26.3054 118.306 26.0494 118.194C25.7934 118.082 25.5694 117.924 25.3774 117.722C25.1907 117.519 25.0441 117.284 24.9374 117.018C24.8361 116.751 24.7854 116.463 24.7854 116.154V116.01C24.7854 115.706 24.8361 115.42 24.9374 115.154C25.0387 114.887 25.1801 114.652 25.3614 114.45C25.5481 114.247 25.7667 114.09 26.0174 113.978C26.2734 113.86 26.5561 113.802 26.8654 113.802C27.1907 113.802 27.4867 113.871 27.7534 114.01C28.0201 114.143 28.2387 114.354 28.4094 114.642C28.5801 114.93 28.6761 115.303 28.6974 115.762L28.3774 115.25V112.378H29.1454V118.218H28.5374V116.322H28.7614C28.7401 116.807 28.6387 117.202 28.4574 117.506C28.2761 117.804 28.0467 118.023 27.7694 118.162C27.4974 118.295 27.2041 118.362 26.8894 118.362ZM26.9934 117.69C27.2547 117.69 27.4921 117.631 27.7054 117.514C27.9187 117.396 28.0894 117.228 28.2174 117.01C28.3454 116.786 28.4094 116.524 28.4094 116.226V115.858C28.4094 115.564 28.3427 115.316 28.2094 115.114C28.0814 114.906 27.9081 114.748 27.6894 114.642C27.4761 114.53 27.2414 114.474 26.9854 114.474C26.7027 114.474 26.4521 114.54 26.2334 114.674C26.0201 114.807 25.8521 114.994 25.7294 115.234C25.6121 115.474 25.5534 115.756 25.5534 116.082C25.5534 116.407 25.6147 116.692 25.7374 116.938C25.8601 117.178 26.0307 117.364 26.2494 117.498C26.4681 117.626 26.7161 117.69 26.9934 117.69ZM32.437 118.362C32.0637 118.362 31.741 118.298 31.469 118.17C31.197 118.042 30.9757 117.874 30.805 117.666C30.6343 117.452 30.5063 117.215 30.421 116.954C30.341 116.692 30.301 116.426 30.301 116.154V116.01C30.301 115.732 30.341 115.463 30.421 115.202C30.5063 114.94 30.6343 114.706 30.805 114.498C30.9757 114.284 31.1917 114.116 31.453 113.994C31.7197 113.866 32.0317 113.802 32.389 113.802C32.853 113.802 33.2343 113.903 33.533 114.106C33.837 114.303 34.061 114.559 34.205 114.874C34.3543 115.188 34.429 115.524 34.429 115.882V116.226H30.637V115.65H33.869L33.693 115.962C33.693 115.658 33.645 115.396 33.549 115.178C33.453 114.954 33.309 114.78 33.117 114.658C32.925 114.535 32.6823 114.474 32.389 114.474C32.085 114.474 31.8317 114.543 31.629 114.682C31.4317 114.82 31.2823 115.01 31.181 115.25C31.085 115.49 31.037 115.767 31.037 116.082C31.037 116.386 31.085 116.66 31.181 116.906C31.2823 117.146 31.437 117.338 31.645 117.482C31.853 117.62 32.117 117.69 32.437 117.69C32.773 117.69 33.045 117.615 33.253 117.466C33.4663 117.316 33.5943 117.143 33.637 116.946H34.357C34.2983 117.239 34.181 117.492 34.005 117.706C33.829 117.919 33.6077 118.082 33.341 118.194C33.0743 118.306 32.773 118.362 32.437 118.362ZM35.5194 118.218V113.946H36.1274V115.706H36.0954C36.0954 115.082 36.2314 114.626 36.5034 114.338C36.7808 114.044 37.1941 113.898 37.7434 113.898H37.8874V114.586H37.6154C37.1888 114.586 36.8608 114.7 36.6314 114.93C36.4021 115.154 36.2874 115.479 36.2874 115.906V118.218H35.5194Z" fill="white"/>
+<defs>
+<filter id="filter0_ii_98_74" x="23.0908" y="0" width="98.9092" height="138.844" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+<feFlood flood-opacity="0" result="BackgroundImageFix"/>
+<feBlend mode="normal" in="SourceGraphic" in2="BackgroundImageFix" result="shape"/>
+<feColorMatrix in="SourceAlpha" type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 127 0" result="hardAlpha"/>
+<feOffset dx="-1" dy="6"/>
+<feGaussianBlur stdDeviation="7.8"/>
+<feComposite in2="hardAlpha" operator="arithmetic" k2="-1" k3="1"/>
+<feColorMatrix type="matrix" values="0 0 0 0 0.4 0 0 0 0 0.654902 0 0 0 0 1 0 0 0 0.3 0"/>
+<feBlend mode="normal" in2="shape" result="effect1_innerShadow_98_74"/>
+<feColorMatrix in="SourceAlpha" type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 127 0" result="hardAlpha"/>
+<feOffset dy="1"/>
+<feGaussianBlur stdDeviation="1.3"/>
+<feComposite in2="hardAlpha" operator="arithmetic" k2="-1" k3="1"/>
+<feColorMatrix type="matrix" values="0 0 0 0 0.760784 0 0 0 0 0.862745 0 0 0 0 1 0 0 0 0.58 0"/>
+<feBlend mode="normal" in2="effect1_innerShadow_98_74" result="effect2_innerShadow_98_74"/>
+</filter>
+<filter id="filter1_ii_98_74" x="33.5364" y="110.699" width="59.2068" height="28.2356" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+<feFlood flood-opacity="0" result="BackgroundImageFix"/>
+<feBlend mode="normal" in="SourceGraphic" in2="BackgroundImageFix" result="shape"/>
+<feColorMatrix in="SourceAlpha" type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 127 0" result="hardAlpha"/>
+<feOffset dx="-1" dy="6"/>
+<feGaussianBlur stdDeviation="7.8"/>
+<feComposite in2="hardAlpha" operator="arithmetic" k2="-1" k3="1"/>
+<feColorMatrix type="matrix" values="0 0 0 0 0.4 0 0 0 0 0.654902 0 0 0 0 1 0 0 0 0.3 0"/>
+<feBlend mode="normal" in2="shape" result="effect1_innerShadow_98_74"/>
+<feColorMatrix in="SourceAlpha" type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 127 0" result="hardAlpha"/>
+<feOffset dy="1"/>
+<feGaussianBlur stdDeviation="1.3"/>
+<feComposite in2="hardAlpha" operator="arithmetic" k2="-1" k3="1"/>
+<feColorMatrix type="matrix" values="0 0 0 0 0.760784 0 0 0 0 0.862745 0 0 0 0 1 0 0 0 0.58 0"/>
+<feBlend mode="normal" in2="effect1_innerShadow_98_74" result="effect2_innerShadow_98_74"/>
+</filter>
+<linearGradient id="paint0_linear_98_74" x1="73.0454" y1="132.844" x2="73.0454" y2="-14.519" gradientUnits="userSpaceOnUse">
+<stop stop-color="#001736"/>
+<stop offset="1" stop-color="#2B69BC"/>
+</linearGradient>
+<linearGradient id="paint1_linear_98_74" x1="73.3228" y1="110.099" x2="73.3228" y2="135.43" gradientUnits="userSpaceOnUse">
+<stop stop-color="#2B69BC"/>
+<stop offset="1" stop-color="#001736"/>
+</linearGradient>
+</defs>
+</svg><dt><span class="m-letter">D</span>Neck length</dt><dd class="m-val">3.5<small>in</small></dd></div>
+        </dl>
+      </section>
+
+      <section class="tile t-results" aria-labelledby="res-h">
+        <div class="head"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="8" height="4" x="8" y="2" rx="1" ry="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="M12 11h4"/><path d="M12 16h4"/><path d="M8 11h.01"/><path d="M8 16h.01"/></svg><h2 id="res-h">Your customisations</h2><div class="end"><a class="link" style="font-size:13.5px" href="/account/results">All results<svg class="ic" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></a></div></div>
+        <ul class="res">
+          <li><span class="r-ic"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 7h-9"/><path d="M14 17H5"/><circle cx="17" cy="17" r="3"/><circle cx="7" cy="7" r="3"/></svg></span><div><b>Mbolster · Long</b><span>Draft · saved Wed 2 Dec</span></div><a class="btn btn-sm" href="/account/results/r-2091">Continue</a></li>
+          <li><span class="r-ic"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></span><div><b>Premium Mpillow · Size M</b><span>Ordered · MP-10482</span></div><a class="btn btn-sm" href="/account/results/r-1988">View</a></li>
+        </ul>
+        <a class="new-res" href="/configure"><span class="r-ic"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"/><path d="M20 3v4"/><path d="M22 5h-4"/><path d="M4 17v2"/><path d="M5 18H3"/></svg></span><span><b>Design another pillow or bolster</b><span>Try mixes online, save a draft, finish it any time.</span></span><svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></a>
+      </section>
+
+      <section class="tile t-reviews" id="reviews" aria-labelledby="rv-h">
+        <div class="head"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z"/></svg><h2 id="rv-h">Your reviews</h2><div class="end"><span class="rv-each">Once per product · +100 each</span></div></div>
+        <div class="rv-grid">
+          <div>
+            <ul class="rv-list">
+              <li><span class="rv-ic"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 20v-8a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v8"/><path d="M4 10V6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v4"/><path d="M12 4v6"/><path d="M2 18h20"/></svg></span><div><b>Premium Mpillow</b><p class="st">Your pillow · delivered 20 Nov · not reviewed yet</p></div><div class="rv-end"><span class="pts"><svg class="ic" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M18.09 10.37A6 6 0 1 1 10.34 18"/><path d="M7 6h1v4"/><path d="m16.71 13.88.7.71-2.82 2.82"/></svg>+100</span><a class="btn btn-sm" href="/account/reviews/new?product=premium">Write a review</a></div></li>
+              <li><span class="rv-ic"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 20v-8a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v8"/><path d="M4 10V6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v4"/><path d="M12 4v6"/><path d="M2 18h20"/></svg></span><div><b>Basic Mpillow<span class="chip chip-wait"><svg class="ic" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>Waiting for our check</span></b><p class="st">Mum's pillow · sent Wed 16 Dec · usually checked within 2 days</p></div><div class="rv-end"><span class="pts"><svg class="ic" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M18.09 10.37A6 6 0 1 1 10.34 18"/><path d="M7 6h1v4"/><path d="m16.71 13.88.7.71-2.82 2.82"/></svg>+100 once checked</span></div></li>
+              <li><span class="rv-ic"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 20v-8a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v8"/><path d="M4 10V6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v4"/><path d="M12 4v6"/><path d="M2 18h20"/></svg></span><div><b>Mbolster</b><p class="st">Jamie's · not reviewed yet</p></div><div class="rv-end"><span class="pts"><svg class="ic" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M18.09 10.37A6 6 0 1 1 10.34 18"/><path d="M7 6h1v4"/><path d="m16.71 13.88.7.71-2.82 2.82"/></svg>+100</span><a class="btn btn-sm" href="/account/reviews/new?product=mbolster">Write a review</a></div></li>
+            </ul>
+          </div>
+          <section class="g-card" aria-labelledby="g-h">
+            <p class="g-for"><svg class="ic" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z"/></svg>For your Basic Mpillow review · sent Wed 16 Dec</p>
+            <div class="g-top"><b id="g-h">Share it on Google too</b><span class="pts"><svg class="ic" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M18.09 10.37A6 6 0 1 1 10.34 18"/><path d="M7 6h1v4"/><path d="m16.71 13.88.7.71-2.82 2.82"/></svg>+50</span></div>
+            <p>Your review helps people find the studio on Google Maps. Paste it there as it is, or write it your own way.</p>
+            <div class="g-acts">
+              <button class="btn btn-sm" type="button"><svg class="ic" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>Copy my review</button>
+              <a class="btn btn-sm" href="https://g.page/r/[STUDIO_ID]/review"><svg class="ic" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h11"/></svg>Open Google Maps</a>
+              <button class="btn btn-sm" type="button"><svg class="ic" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>I've posted it</button>
+            </div>
+            <p class="small-print">+50 once our team finds it on Google, whatever the stars. One Google review per account.</p>
+          </section>
+        </div>
+        <p class="rv-foot"><svg class="ic" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></svg><span>Our team checks every review before it shows on the product page. Points land once it's checked, whatever the stars.</span></p>
+      </section>
+    </div>
+
+    <section class="settings" id="settings" aria-labelledby="set-h">
+      <div class="settings-head">
+        <h2 id="set-h">Settings</h2>
+        <p>you@example.com · 8123 4567</p>
+        <button class="btn btn-sm" type="button"><svg class="ic" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" x2="9" y1="12" y2="12"/></svg>Sign out</button>
+      </div>
+      <div class="set-grid">
+        <div class="set">
+          <h3><svg class="ic" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><polyline points="10 17 15 12 10 7"/><line x1="15" x2="3" y1="12" y2="12"/></svg>How you sign in</h3>
+          <span class="gbadge"><span class="dot" aria-hidden="true"></span>Google, linked</span>
+          <p>No passwords. You can also have us email you a link and a 6-digit code.</p>
+        </div>
+        <div class="set">
+          <h3><svg class="ic" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/></svg>Aftercare messages</h3>
+          <label class="toggle"><span>Emails after a purchase</span><input type="checkbox" checked><span class="sw" aria-hidden="true"></span></label>
+          <label class="toggle"><span>WhatsApp</span><input type="checkbox"><span class="sw" aria-hidden="true"></span></label>
+          <p>A review request after delivery, and a yearly check-up reminder.</p>
+        </div>
+        <div class="set">
+          <h3><svg class="ic" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></svg>Marketing email</h3>
+          <label class="toggle"><span>News from Mpillow</span><input type="checkbox"><span class="sw" aria-hidden="true"></span></label>
+          <p>New products and studio news. Turn it off any time.</p>
+        </div>
+        <div class="set">
+          <h3><svg class="ic" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0"/><circle cx="12" cy="10" r="3"/></svg>Addresses</h3>
+          <p>1 saved address, used for delivery.</p>
+          <a class="link" href="/account/addresses">Manage addresses<svg class="ic" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></a>
+        </div>
+      </div>
+    </section>
+  </div>
+</main>
+</body>
+</html>

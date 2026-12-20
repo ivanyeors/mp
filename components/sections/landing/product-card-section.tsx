@@ -3,6 +3,8 @@ import { Card, CardContent, CardFooter } from "@/components/ui/card";
 import { MbolsterLearnMoreSlideIn } from "@/components/slide-in-pages/mbolster-learn-more-slide-in";
 import { ProductRatingBadge } from "@/components/shop/review-stars";
 import type { ReviewAggregate } from "@/lib/seo/review-aggregate";
+import { REVIEWED_PRODUCTS } from "@/lib/reviews/product-page-reviews";
+import { ratedLabel } from "@/lib/reviews/review-copy";
 import { SlidersHorizontal } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
@@ -49,7 +51,11 @@ export function ProductCardSection({ section, messages: m, locale, images, price
                   <p className="text-muted-foreground leading-relaxed">{description}</p>
                   {bolsterRating ? (
                     <div className="pt-1">
-                      <ProductRatingBadge aggregate={bolsterRating} />
+                      <ProductRatingBadge
+                        aggregate={bolsterRating}
+                        href={`${withLocale(REVIEWED_PRODUCTS.mbolster.path, locale)}#reviews`}
+                        label={ratedLabel(m.reviews, bolsterRating.average, bolsterRating.count)}
+                      />
                     </div>
                   ) : null}
                 </div>

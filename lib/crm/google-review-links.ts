@@ -18,6 +18,15 @@ export type LinkResult =
 
 const isMissingReference = (e: { code?: string } | null) => e?.code === "23503";
 
+async function grantGoogleReviewPoints(admin: SupabaseClient, customerId: string): Promise<void> {
+  try {
+    const { error } = await admin.rpc("grant_google_review_linked", { p_customer_id: customerId });
+    if (error) throw new Error(error.message);
+  } catch (e) {
+    console.error("[points] grant_google_review_linked failed", e instanceof Error ? e.message : e);
+  }
+}
+
 export async function linkGoogleReview(
   admin: SupabaseClient,
   input: { reviewId: string; customerId: string; how: LinkHow; profileId: string | null },
@@ -32,7 +41,10 @@ export async function linkGoogleReview(
   if (error) throw new Error(`link_google_review: ${error.message}`);
   const row = ((data ?? []) as LinkRow[])[0];
   if (!row) return { ok: false, reason: "not_found" };
-  if (row.linked) return { ok: true, link: { customerId: row.customer_id, how: row.how, linkedAt: row.linked_at } };
+  if (row.linked) {
+    await grantGoogleReviewPoints(admin, row.customer_id);
+    return { ok: true, link: { customerId: row.customer_id, how: row.how, linkedAt: row.linked_at } };
+  }
 
   const { data: holder } = await admin
     .from("customers")
