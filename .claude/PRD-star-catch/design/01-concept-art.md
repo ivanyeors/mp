@@ -143,7 +143,7 @@ and G as the places to stare at the stars.
 | **C** | 0.45, 0.8 | 734, 636 | the game | A, D, E |
 | A | 1.45, 0.75 | 852, 632 | graze | C, B, D |
 | B | 2.35, 0.4 | 951, 627 | stargaze, far right | A, D |
-| D | 1.7, 0.25 | 875, 625 | graze, under the knoll | A, B, C |
+| D | 1.7, 0.35 | 875, 625 | graze, under the knoll | A, B, C |
 | E | -0.35, 0.1 | 644, 635 | graze | C, F, H |
 | F | -1.15, 0.2 | 553, 644 | graze, among the flowers | E, G |
 | G | -1.5, -0.45 | 525, 634 | stargaze, far left | F, H |
