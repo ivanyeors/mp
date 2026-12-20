@@ -29,6 +29,10 @@ export interface StarFxStats {
   power: number;
   flying: number;
   lead: [number, number] | null;
+  hole: boolean;
+  sparks: number;
+  rings: number;
+  cues: number;
 }
 
 export interface StarFx {
@@ -46,6 +50,9 @@ export interface StarFx {
   beat(strength?: number): void;
   go(): void;
   finish(counts: { star: number; gold: number; rainbow: number }): void;
+  cue(x: number, y: number): void;
+  clear(): void;
+  active(): boolean;
   update(dt: number, t: number): void;
   setQuality(q: 0 | 1 | 2): void;
   stats(): StarFxStats;
@@ -120,14 +127,14 @@ export type QualityState = { quality: 0 | 1 | 2; ceiling: 0 | 1 | 2; avgMs: numb
 
 export function qualityStep(s: QualityState, dt: number): boolean {
   s.avgMs += (dt * 1000 - s.avgMs) * 0.1;
-  s.slow = s.avgMs > 22 ? s.slow + 1 : 0;
-  s.fast = s.avgMs < 14 ? s.fast + 1 : 0;
+  s.slow = s.avgMs > 36 ? s.slow + 1 : 0;
+  s.fast = s.avgMs < 20 ? s.fast + 1 : 0;
   if (s.slow >= 45 && s.quality > 0) {
     s.quality = (s.quality - 1) as 0 | 1;
     s.slow = 0;
     return true;
   }
-  if (s.fast >= 300 && s.quality < s.ceiling) {
+  if (s.fast >= 120 && s.quality < s.ceiling) {
     s.quality = (s.quality + 1) as 1 | 2;
     s.fast = 0;
     return true;
@@ -347,6 +354,8 @@ void main() {
     c = uAnchor;
     h *= 1.7;
     z = uHoleZ;
+  } else if (type > 4.5) {
+    h *= mix(1.0, 0.35 + 0.65 * sqrt(clamp(k, 0.0, 1.0)), uMotion);
   } else if (type > 2.5 && type < 3.5) {
     c = uAnchor + aO.xy + aO.zw * age + vec2(sin(uTime * 0.7 + aC.w * 20.0) * 4.0, 0.0);
   }
@@ -364,6 +373,7 @@ varying vec2 vUv;
 varying vec4 vC;
 varying vec4 vK;
 uniform float uTime, uNight, uMotion;
+vec3 hue(float h) { return 0.56 + 0.44 * cos(6.2831853 * (h + vec3(0.0, 0.33, 0.67))); }
 
 void main() {
   float r = length(vUv), k = clamp(vK.x, 0.0, 1.0), type = vK.y;
@@ -393,6 +403,15 @@ void main() {
     float ring = (1.0 - smoothstep(0.0, 0.075, abs(r - R * 1.13))) * beam;
     float glow = exp(-max(r - R, 0.0) * 7.0) * 0.4 * step(R, r);
     col = vec3(0.02, 0.02, 0.07) * a + (mix(vec3(1.0), vC.rgb, 0.45) * ring + vC.rgb * glow) * open;
+  } else if (type > 4.5) {
+    float soft = exp(-r * r * 7.0);
+    vec3 tint = mix(vec3(1.0), hue(vC.w + k * 0.8), 0.35);
+    float c = cos(k * 2.5 + vC.w * 6.28), s = sin(k * 2.5 + vC.w * 6.28);
+    vec2 q = abs(mat2(c, -s, s, c) * vUv);
+    float spark = max(0.0, 1.0 - (sqrt(q.x) + sqrt(q.y)) * 1.1);
+    float edge = smoothstep(0.0, 0.15, k) * (1.0 - smoothstep(0.8, 1.0, k));
+    float tw = 0.75 + 0.25 * sin(k * 31.0 + vC.w * 20.0);
+    col = mix(vC.rgb * soft * 0.45, tint * (spark * spark * 3.0 * tw + soft * 0.35) * edge, uMotion);
   } else {
     col = vC.rgb * exp(-r * r * 4.0) * (1.0 - k) * (1.0 - k) * (1.0 - smoothstep(0.8, 1.0, r));
   }
@@ -633,6 +652,7 @@ export function createStarFx(deps: { reducedMotion: boolean; onLand?: (kind: Kin
   let burstDirty = true;
   let burstUntil = -1;
   let done = false;
+  let drawing = false;
 
   const emit = (type: number, x: number, y: number, vx: number, vy: number, life: number, size: number, colour: Rgb3, seed = rand(), delay = 0) => {
     const slot = ringSlots.next();
@@ -685,6 +705,20 @@ export function createStarFx(deps: { reducedMotion: boolean; onLand?: (kind: Kin
     else pending = pending ? { start: pending.start, until: Math.max(pending.until, w.until), kind: Math.max(pending.kind, kind) as Kind } : { ...w, kind };
   };
 
+  const liveBursts = () => {
+    const t = burstBuf.attrs.aT;
+    const out = { hole: false, sparks: 0, rings: 0, cues: 0 };
+    for (let i = HOLE; i < POOL; i += 1) {
+      const age = time - t.getX(i);
+      if (age < 0 || age > t.getY(i) || t.getY(i) <= 0) continue;
+      const type = t.getW(i);
+      if (type === 2) out.hole = true;
+      else if (type === 1) out.sparks += 1;
+      else if (type === 0) out.rings += 1;
+      else if (type === 5) out.cues += 1;
+    }
+    return out;
+  };
   const applyQuality = () => {
     trailUniforms.uSegs.value = q.quality === 2 ? SEGS : SEGS / 2;
     wellUniforms.uStreak.value = q.quality === 2 ? 1 : 0;
@@ -875,7 +909,7 @@ export function createStarFx(deps: { reducedMotion: boolean; onLand?: (kind: Kin
     update(dt, t) {
       time = t;
       shared.uTime.value = t;
-      if (qualityStep(q, dt)) applyQuality();
+      if (drawing && dt > 0 && qualityStep(q, dt)) applyQuality();
       if (pending && time >= holeUntil) {
         if (pending.until > time) putHole(Math.max(time, pending.start), pending.until, pending.kind);
         pending = null;
@@ -998,6 +1032,22 @@ export function createStarFx(deps: { reducedMotion: boolean; onLand?: (kind: Kin
       stars.visible = nStar > 0;
       trails.visible = nTrail > 0;
       bursts.visible = (night > 0.5 && moving && q.quality === 2) || t < burstUntil;
+      drawing = stars.visible || trails.visible || t < burstUntil || well.visible || sky.uWarp.value !== 0;
+    },
+    cue(x, y) {
+      const m = 12;
+      emit(5, Math.min(view.x - m, Math.max(m, x)), Math.min(view.y - m, Math.max(m, y)), 0, 0, 0.4, 16 * unit, rgb("#e9e4ff"), rand());
+    },
+    clear() {
+      live.clear();
+      ghosts.length = 0;
+      taken.clear();
+      done = false;
+      for (let i = HOLE + 1; i < POOL; i += 1) if (burstBuf.attrs.aT.getW(i) === 5) burstBuf.attrs.aT.setY(i, 0);
+      burstDirty = true;
+    },
+    active() {
+      return drawing;
     },
     stats() {
       return {
@@ -1010,6 +1060,7 @@ export function createStarFx(deps: { reducedMotion: boolean; onLand?: (kind: Kin
         power: wellUniforms.uPower.value,
         flying: absorbs.filter((o) => !o.landed && !o.pulse).length,
         lead: stars.visible ? [starBuf.attrs.aA.getX(0), starBuf.attrs.aA.getY(0)] : null,
+        ...liveBursts(),
       };
     },
     dispose() {

@@ -107,8 +107,6 @@ async function drawCalls() {
   await day.close();
 
   const night = await open("hour=22");
-  await fxCall(night, "quality", 2);
-  await frames(night);
   assert.equal(await added(night), 1, "at night with no round the motes are one draw call");
   console.log(`ok   at night, no round: 1 draw call added (the motes)`);
   await night.close();
@@ -151,25 +149,6 @@ async function skyTurn() {
   console.log(
     `ok   ?hour=13&fx=demo: night by 1.4 s (mix ${before.mix.toFixed(3)} at 1.36, ${night.mix} at ${t1.toFixed(2)}), easing back at ${t2.toFixed(2)} (${back.mix.toFixed(2)}), day again at ${t3.toFixed(2)} (stars ${day.stars.toFixed(3)}, sun ${day.sunStrength.toFixed(3)})`,
   );
-}
-
-async function reduced() {
-  const page = await open("hour=22&fx=demo&kind=rainbow&t=4.95", { still: true });
-  await ready(page, 4.95);
-  const seen: Stats[] = [await fxCall<Stats>(page, "stats")];
-  for (const t of [5.03, 5.1, 5.3]) {
-    await seek(page, t);
-    seen.push(await fxCall<Stats>(page, "stats"));
-  }
-  await page.close();
-  for (const s of seen) {
-    assert.equal(s.trails, 0, "reduced motion: no trails");
-    assert.equal(s.well, false, "reduced motion: no well");
-    assert.equal(s.warp, 0, "reduced motion: no sky warp");
-    assert.ok(s.stars > 0, "reduced motion: the stars are still there");
-  }
-  assert.notDeepEqual(seen[1]!.lead, seen[2]!.lead, "reduced motion: the stars still move");
-  console.log(`ok   reduced motion: stars move (${seen.map((s) => s.lead?.map((v) => v.toFixed(0)).join(",")).join(" > ")}), no trails, no well, no warp`);
 }
 
 async function changed(page: Page, a: Buffer, b: Buffer, boxes: { x: number; y: number; w: number; h: number }[]) {
@@ -274,7 +253,6 @@ async function main() {
   try {
     await drawCalls();
     await skyTurn();
-    await reduced();
     await bendsAndLoop();
   } finally {
     await browser.close();

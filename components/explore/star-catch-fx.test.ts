@@ -94,26 +94,34 @@ describe("turnDir", () => {
 });
 
 describe("qualityStep", () => {
-  const state = (over: Partial<QualityState> = {}): QualityState => ({ quality: 2, ceiling: 2, avgMs: 30, slow: 0, fast: 0, ...over });
+  const state = (over: Partial<QualityState> = {}): QualityState => ({ quality: 2, ceiling: 2, avgMs: 40, slow: 0, fast: 0, ...over });
 
-  it("drops a tier after 45 frames over 22 ms, not 44", () => {
+  it("drops a tier after 45 frames over 36 ms, not 44", () => {
     const s = state();
-    for (let i = 0; i < 44; i += 1) qualityStep(s, 0.03);
+    for (let i = 0; i < 44; i += 1) qualityStep(s, 0.04);
     expect(s.quality).toBe(2);
-    expect(qualityStep(s, 0.03)).toBe(true);
+    expect(qualityStep(s, 0.04)).toBe(true);
     expect(s.quality).toBe(1);
-    for (let i = 0; i < 45; i += 1) qualityStep(s, 0.03);
+    for (let i = 0; i < 45; i += 1) qualityStep(s, 0.04);
     expect(s.quality).toBe(0);
-    for (let i = 0; i < 200; i += 1) qualityStep(s, 0.03);
+    for (let i = 0; i < 200; i += 1) qualityStep(s, 0.04);
     expect(s.quality).toBe(0);
   });
 
-  it("raises a tier after 300 frames under 14 ms, not 299", () => {
-    const s = state({ quality: 0, avgMs: 8 });
-    for (let i = 0; i < 299; i += 1) qualityStep(s, 0.008);
+  it("holds the top tier on a phone capped at 30 fps", () => {
+    const s = state({ avgMs: 16 });
+    for (let i = 0; i < 2000; i += 1) qualityStep(s, 1 / 30);
+    expect(s.quality).toBe(2);
+  });
+
+  it("raises a tier after 120 frames under 20 ms, not 119, so a 60 Hz display climbs back", () => {
+    const s = state({ quality: 0, avgMs: 1000 / 60 });
+    for (let i = 0; i < 119; i += 1) qualityStep(s, 1 / 60);
     expect(s.quality).toBe(0);
-    qualityStep(s, 0.008);
+    qualityStep(s, 1 / 60);
     expect(s.quality).toBe(1);
+    for (let i = 0; i < 120; i += 1) qualityStep(s, 1 / 60);
+    expect(s.quality).toBe(2);
   });
 
   it("never rises above the ceiling", () => {
@@ -122,13 +130,37 @@ describe("qualityStep", () => {
     expect(s.quality).toBe(1);
   });
 
-  it("a frame between 14 and 22 ms resets both counts", () => {
+  it("a frame between 20 and 36 ms resets both counts", () => {
     const s = state();
-    for (let i = 0; i < 44; i += 1) qualityStep(s, 0.03);
-    s.avgMs = 16;
-    qualityStep(s, 0.016);
-    for (let i = 0; i < 44; i += 1) qualityStep(s, 0.03);
+    for (let i = 0; i < 44; i += 1) qualityStep(s, 0.04);
+    s.avgMs = 28;
+    qualityStep(s, 0.028);
+    for (let i = 0; i < 44; i += 1) qualityStep(s, 0.04);
     expect(s.quality).toBe(2);
+  });
+});
+
+describe("the quality governor in createStarFx", () => {
+  it("starts at the top tier and samples only while the effects draw a round: slow frames by day or with only motes change nothing", () => {
+    const fx = createStarFx({ reducedMotion: false });
+    fx.resize(390, 844);
+    fx.setAnchor(195, 560, 30);
+    expect(fx.stats().quality).toBe(2);
+    let t = 0;
+    fx.setNight(0);
+    for (let i = 0; i < 300; i += 1) fx.update(0.1, (t += 0.1));
+    expect(fx.stats().quality).toBe(2);
+    fx.setNight(1);
+    for (let i = 0; i < 300; i += 1) fx.update(0.1, (t += 0.1));
+    expect(fx.stats().quality).toBe(2);
+    expect(fx.active()).toBe(false);
+    for (let i = 0; i < 60; i += 1) {
+      fx.setStars([{ id: 1, kind: 0, x: 100, y: 100, vx: 0, vy: 50, age: 0.5 }]);
+      fx.update(0.1, (t += 0.1));
+    }
+    expect(fx.active()).toBe(true);
+    expect(fx.stats().quality).toBeLessThan(2);
+    fx.dispose();
   });
 });
 
@@ -300,6 +332,80 @@ describe("the hole", () => {
     FX_DEMO_BURST.slice(1).forEach((b, i) => expect(b.at - FX_DEMO_BURST[i]!.at).toBeCloseTo(0.7, 9));
     expect(parseFxDemo("demo", "5", "burst", undefined)).toMatchObject({ kind: 0, burst: true });
     expect(parseFxDemo("demo", "5", "gold", undefined)).toMatchObject({ kind: 1, burst: false });
+  });
+});
+
+describe("clear and cue", () => {
+  const star = (id: number, kind: Kind, x: number): StarIn => ({ id, kind, x, y: 120, vx: 0, vy: 200, age: 0.5 });
+
+  it("clear drops live stars at once with no escape cue; absorbs in flight still land; the next round starts clean", () => {
+    const onLand = vi.fn();
+    const fx = createStarFx({ reducedMotion: false, onLand });
+    fx.resize(1440, 900);
+    fx.setAnchor(720, 600, 44);
+    fx.setStars([star(1, 0, 100), star(2, 0, 300), star(3, 2, 500), star(4, 1, 700)]);
+    fx.update(1 / 60, 1);
+    expect(fx.stats().stars).toBe(4);
+    fx.absorb(4);
+    fx.clear();
+    fx.update(1 / 60, 1.02);
+    expect(fx.stats().stars).toBe(1);
+    expect(fx.stats().trails).toBe(1);
+    const before = fx.stats().rings;
+    fx.setStars([]);
+    fx.update(1 / 60, 1.04);
+    expect(fx.stats().rings).toBe(before);
+    expect(fx.stats().trails).toBe(1);
+    for (let t = 1.04; t < 2; t += 1 / 60) {
+      fx.setStars([]);
+      fx.update(1 / 60, t);
+    }
+    expect(onLand).toHaveBeenCalledWith(1);
+    expect(fx.stats().stars).toBe(0);
+    expect(fx.stats().trails).toBe(0);
+    fx.setStars([star(9, 0, 100)]);
+    fx.update(1 / 60, 2.1);
+    expect(fx.stats().stars).toBe(1);
+    fx.dispose();
+  });
+
+  it("clear after setStars leaves no star drawn on the next frame, and no ghost trails", () => {
+    const fx = createStarFx({ reducedMotion: false });
+    fx.resize(1440, 900);
+    fx.setAnchor(720, 600, 44);
+    fx.setStars([star(1, 0, 100), star(2, 2, 500)]);
+    fx.update(1 / 60, 1);
+    fx.clear();
+    fx.update(1 / 60, 1.02);
+    expect(fx.stats().stars).toBe(0);
+    expect(fx.stats().trails).toBe(0);
+    expect(fx.stats().rings).toBe(0);
+    fx.dispose();
+  });
+
+  it("cue twinkles for 400 ms in one burst slot, kept inside the view, and nothing after", () => {
+    for (const reducedMotion of [false, true]) {
+      const fx = createStarFx({ reducedMotion });
+      fx.resize(390, 844);
+      fx.setAnchor(195, 560, 30);
+      fx.setNight(0);
+      fx.update(1 / 60, 1);
+      fx.cue(-30, 200);
+      fx.update(1 / 60, 1.01);
+      expect(fx.stats().cues).toBe(1);
+      expect(fx.stats().bursts).toBe(true);
+      const bursts = fx.over.children.find((o) => o.renderOrder === 22) as unknown as { geometry: { attributes: Record<string, { count: number; getX(i: number): number; getY(i: number): number; getW(i: number): number }> } };
+      const { aO, aT } = bursts.geometry.attributes;
+      const slot = Array.from({ length: aT!.count }, (_, i) => i).find((i) => aT!.getW(i) === 5)!;
+      expect(aT!.getY(slot)).toBeCloseTo(0.4, 6);
+      expect(aO!.getX(slot)).toBeGreaterThanOrEqual(0);
+      fx.update(1 / 60, 1.39);
+      expect(fx.stats().cues).toBe(1);
+      fx.update(1 / 60, 1.42);
+      expect(fx.stats().cues).toBe(0);
+      expect(fx.stats().bursts).toBe(false);
+      fx.dispose();
+    }
   });
 });
 

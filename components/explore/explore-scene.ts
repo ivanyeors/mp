@@ -15,7 +15,7 @@ export interface ExploreScene {
   sheepAnchor(): { x: number; y: number; woolR: number };
   fieldFloor(): number;
   setFlowersPickable(on: boolean): void;
-  fx: Pick<StarFx, "setStars" | "catchAt" | "miss" | "absorb" | "beat" | "go" | "finish">;
+  fx: Pick<StarFx, "setStars" | "catchAt" | "miss" | "absorb" | "beat" | "go" | "finish" | "cue" | "clear">;
   setRound(on: boolean): void;
   dispose(): void;
 }
@@ -227,7 +227,7 @@ varying vec2 vP;
 uniform vec3 uBalls[8];
 uniform vec3 uLit, uShade, uHaze;
 uniform vec2 uLightPos, uRes;
-uniform float uAspect, uFade, uSeed;
+uniform float uAspect, uFade, uSeed, uShow;
 ${NOISE}
 float field(vec2 p) {
   float f = 0.0;
@@ -264,7 +264,7 @@ void main() {
   lit = smoothstep(0.34, 0.5, lit + (dab - 0.5) * 0.34);
   vec3 col = mix(uShade * (1.0 + (dab - 0.5) * 0.07), uLit, lit);
   col = mix(col, uShade * 0.92, under * 0.3);
-  gl_FragColor = vec4(mix(col, uHaze, uFade), alpha);
+  gl_FragColor = vec4(mix(col, uHaze, uFade), alpha * uShow);
 }`;
 
 const LAND_TONE = `
@@ -829,7 +829,7 @@ export function createExploreScene(host: HTMLElement, options: ExploreSceneOptio
     while (balls.length < 8) balls.push(new THREE.Vector3(0, -9, 0));
     return balls.slice(0, 8);
   };
-  const addCloud = (pass: number, x: number, y: number, z: number, size: number, fade: number, parent: THREE.Object3D) => {
+  const addCloud = (pass: number, x: number, y: number, z: number, size: number, fade: number, parent: THREE.Object3D, show = { value: 1 }) => {
     const material = keep(
       new THREE.ShaderMaterial({
         vertexShader: CLOUD_VERT,
@@ -845,6 +845,7 @@ export function createExploreScene(host: HTMLElement, options: ExploreSceneOptio
           uAspect: shared.uAspect,
           uFade: { value: fade },
           uSeed: { value: cloudRandom() * 40 },
+          uShow: show,
         },
         transparent: true,
         depthWrite: false,
@@ -859,6 +860,7 @@ export function createExploreScene(host: HTMLElement, options: ExploreSceneOptio
   };
   const fairClouds = new THREE.Group();
   const rainClouds = new THREE.Group();
+  const rainShow = { value: 1 };
   scene.add(fairClouds, rainClouds);
   for (const [x, y, z, s, f] of [
     [-46, 15, -118, 4.6, 0.55],
@@ -885,7 +887,7 @@ export function createExploreScene(host: HTMLElement, options: ExploreSceneOptio
     [58, 17, -86, 5.8, 0.38],
     [-70, 15, -92, 5.6, 0.42],
   ] as const) {
-    addCloud(FRONT, x, y, z, s, f, rainClouds);
+    addCloud(FRONT, x, y, z, s, f, rainClouds, rainShow);
   }
   rainClouds.visible = false;
 
@@ -1872,7 +1874,8 @@ export function createExploreScene(host: HTMLElement, options: ExploreSceneOptio
     fx.setNight(p.stars);
     const raining = skyState.raining && !round.on;
     rainTarget = raining ? 0.42 : 0;
-    rainClouds.visible = skyState.raining && round.mix < 0.5;
+    rainClouds.visible = skyState.raining && round.mix < 1;
+    rainShow.value = 1 - round.mix;
     placeBodies();
   };
   const setRound = (on: boolean) => {
@@ -1882,6 +1885,7 @@ export function createExploreScene(host: HTMLElement, options: ExploreSceneOptio
     round.to = on ? 1 : 0;
     round.elapsed = 0;
     round.duration = options.reducedMotion ? ROUND_STILL_MS : on ? ROUND_IN_MS : ROUND_OUT_MS;
+    if (!on) fx.clear();
     paint();
     dirty = true;
   };
@@ -1954,7 +1958,15 @@ export function createExploreScene(host: HTMLElement, options: ExploreSceneOptio
         api: fx,
         stats: () => fx.stats(),
         setRound: (on: boolean) => setRound(on),
-        round: () => ({ on: round.on, mix: round.mix, stars: shownPalette?.stars ?? 0, sunStrength: shownPalette?.sunStrength ?? 0 }),
+        round: () => ({
+          on: round.on,
+          mix: round.mix,
+          stars: shownPalette?.stars ?? 0,
+          sunStrength: shownPalette?.sunStrength ?? 0,
+          rainClouds: rainClouds.visible ? rainShow.value : 0,
+          rain: rain.visible ? (rainUniforms.uOpacity!.value as number) : 0,
+        }),
+        frames: () => renderer.info.render.frame,
         demoTime: () => demo?.time() ?? null,
         wool: () => aimFx(),
         shown: (on: boolean) => {
@@ -2052,7 +2064,7 @@ export function createExploreScene(host: HTMLElement, options: ExploreSceneOptio
 
     const opacity = rainUniforms.uOpacity!.value as number;
     const nextOpacity = opacity + (rainTarget - opacity) * Math.min(1, dt * 1.5);
-    rainUniforms.uOpacity!.value = Math.abs(rainTarget - nextOpacity) < 0.004 ? rainTarget : nextOpacity;
+    rainUniforms.uOpacity!.value = Math.min(Math.abs(rainTarget - nextOpacity) < 0.004 ? rainTarget : nextOpacity, 0.42 * (1 - round.mix));
     rain.visible = moving && (rainUniforms.uOpacity!.value as number) > 0.01;
 
     for (const f of flowers) {
@@ -2116,7 +2128,7 @@ export function createExploreScene(host: HTMLElement, options: ExploreSceneOptio
       camera.position.y = CAM_Y + lift;
       camera.updateMatrixWorld();
     }
-    return animating || round.on || round.mix > 0;
+    return animating || round.on || fx.active();
   };
 
   const frame = () => {
@@ -2225,6 +2237,8 @@ export function createExploreScene(host: HTMLElement, options: ExploreSceneOptio
       beat: (strength) => fx.beat(strength),
       go: () => fx.go(),
       finish: (counts) => fx.finish(counts),
+      cue: (x, y) => fx.cue(x, y),
+      clear: () => fx.clear(),
     },
     setRound,
     dispose() {

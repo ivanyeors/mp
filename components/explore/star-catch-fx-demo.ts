@@ -191,6 +191,7 @@ export function createFxDemo(deps: {
           live.push(starAt(s, T));
         }
       }
+      for (const c of list) if (c.kind === 2 && c.t0 - 0.4 > prev && c.t0 - 0.4 <= T) fx.cue(c.x, c.y);
       fx.setStars(live);
       events.forEach(([at, fn], i) => {
         if (at > prev && at <= T && !fired.has(i)) {
