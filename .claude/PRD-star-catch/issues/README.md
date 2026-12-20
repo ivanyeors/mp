@@ -16,7 +16,7 @@ A breakdown of the PRD (`../star-catch-prd.md`). Each slice can be shown working
 | [02](02-scene-relayout.md) | The island in the centre, the hero text gone | AFK | built | none |
 | [03](03-account-home-explore-card.md) | "Step into Explore" on the account home | AFK | built | none |
 | [04](04-simulation.md) | The simulation: `lib/star-catch/` | AFK | built | none |
-| [05](05-database-and-actions.md) | Runs in the database, and the server actions | AFK, owner applies the migration | to build | 04 |
+| [05](05-database-and-actions.md) | Runs in the database, and the server actions | AFK, owner applies the migration | built | 04 |
 | [06](06-the-sheep.md) | The sheep | AFK | to build | 02 |
 | [07](07-star-effects.md) | Stars, trails and the absorb | AFK | to build | 06 |
 | [08](08-client-store.md) | The client store | AFK | to build | 04, 05 |
