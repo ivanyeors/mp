@@ -77,6 +77,7 @@ export function fakeSupabaseAdmin(db: FakeDb, opts: { maxRows?: number } = {}) {
       let removing = false;
       let head = false;
       let inserted: Row | null = null;
+      let upserted: Row[] | null = null;
       let embeds: Embed[] = [];
       const sorts: { col: string; asc: boolean }[] = [];
       let limit: number | null = null;
@@ -95,7 +96,9 @@ export function fakeSupabaseAdmin(db: FakeDb, opts: { maxRows?: number } = {}) {
         return copy;
       };
       const rows = () => {
-        let r = inserted
+        let r = upserted
+          ? upserted
+          : inserted
           ? [inserted]
           : (db[table] ??= []).filter(
               (row) => filters.every((f) => f(row)) && embeds.every((e) => !e.inner || embedded(row, e) !== null),
@@ -209,6 +212,20 @@ export function fakeSupabaseAdmin(db: FakeDb, opts: { maxRows?: number } = {}) {
           return Promise.resolve({ data: head ? null : page.map(out), count: r.length, error: null }).then(resolve, reject);
         },
       };
+      const upsert = (input: Row | Row[], o: { onConflict?: string; ignoreDuplicates?: boolean } = {}) => {
+        const keys = (o.onConflict ?? "id").split(",").map((k) => k.trim());
+        const all = (db[table] ??= []);
+        upserted = [];
+        for (const row of Array.isArray(input) ? input : [input]) {
+          const hit = all.find((r) => keys.every((k) => (r[k] ?? null) === (row[k] ?? null)));
+          if (hit && o.ignoreDuplicates) continue;
+          if (hit) Object.assign(hit, row);
+          else all.push({ id: `${table}-${all.length + 1}`, ...row });
+          upserted.push(hit ?? all[all.length - 1]);
+        }
+        return q;
+      };
+      Object.assign(q, { upsert, abortSignal: () => q });
       return q;
     },
   };

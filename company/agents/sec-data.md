@@ -5,11 +5,11 @@ parent: security
 kind: agent
 status: Live
 order: 29
-cadence: 'Weekly, Wednesday 8:53am'
+cadence: 'Weekly, Wednesday 8:09am'
 tasks:
-  - name: Agent · Supabase data-leak audit
-    trigger: trig_01JkjBuY7wXEktub8FNb52wj
-    schedule: CRON_TZ=Asia/Singapore 53 8 * * 3
+  - name: Agent · Security weekly scans
+    trigger: trig_01Msv1ChZ2d2n7UWcxnGc9jU
+    schedule: CRON_TZ=Asia/Singapore 9 8 * * 3
     loader: drive
 mission: 'Supabase advisors, RLS coverage, storage bucket policies, service-role key exposure.'
 framework: Data exposure first
@@ -21,7 +21,7 @@ approvals: Policy change proposals
 
 # Supabase data-leak audit
 
-Reports to Security Lead → Agent 0 → the founder. Runs every Wednesday, 8:53am SGT. Covers the 7 days before the run.
+Reports to Security Lead → Agent 0 → the founder. Runs every Wednesday, 8:09am SGT, in one scheduled run with the other three weekly security agents (manual section 13). Covers the 7 days before the run.
 
 ## Start here
 

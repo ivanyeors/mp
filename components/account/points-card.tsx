@@ -55,7 +55,7 @@ function PointsShell({ children }: { children: ReactNode }) {
 const HERO_BLUE = "linear-gradient(135deg, rgb(0, 23, 54) 0%, rgb(7, 55, 120) 55%, rgb(43, 105, 188) 100%)";
 const HERO_SHEEN = "inset 1px 1px 1.8px 0px rgba(194, 220, 255, 0.5), inset -4px 13px 28.4px 0px rgba(102, 167, 255, 0.25)";
 
-function PointsHero({ children }: { children: ReactNode }) {
+export function PointsHero({ children }: { children: ReactNode }) {
   return (
     <div className="relative isolate overflow-hidden p-5 text-white sm:p-6" style={{ backgroundImage: HERO_BLUE }} data-section="points-hero">
       <span aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10" style={{ boxShadow: HERO_SHEEN }} />

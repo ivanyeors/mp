@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 // @ts-expect-error -- plain .mjs hook, no type declarations
 import { blockedMessage, commandsIn, destructiveSql, verdict } from "./guard.mjs";
@@ -167,6 +168,35 @@ describe("database", () => {
     expect(destructiveSql("alter table items drop constraint items_pk")).toBeNull();
     expect(destructiveSql("drop policy p on items; drop index i; drop function f()")).toBeNull();
     expect(destructiveSql("-- drop table customers\nselect 1")).toBeNull();
+  });
+
+  it("tells a granted or revoked TRUNCATE privilege from emptying a table", () => {
+    expect(destructiveSql("truncate table public.item_prices")).toMatch(/empties/);
+    expect(destructiveSql("revoke select on items from anon; truncate items")).toMatch(/empties/);
+    expect(destructiveSql("revoke truncate on items from anon; truncate items")).toMatch(/empties/);
+    expect(destructiveSql("do $$ begin execute 'truncate ' || t; end $$")).toMatch(/empties/);
+    expect(destructiveSql("do $$ begin execute format('truncate public.%I', t); end $$")).toMatch(/empties/);
+    expect(destructiveSql("do $$ begin execute format('revoke select on %I from anon; truncate %I', t, t); end $$")).toMatch(/empties/);
+
+    expect(destructiveSql("revoke truncate, references, trigger on table public.customer_addresses from anon, authenticated")).toBeNull();
+    expect(destructiveSql("grant truncate on items to service_role")).toBeNull();
+    expect(destructiveSql("revoke grant option for truncate on items from staff")).toBeNull();
+    expect(destructiveSql("grant select (id, name), truncate on items to staff")).toBeNull();
+    expect(
+      destructiveSql(
+        "alter default privileges for role postgres in schema public revoke insert, update, delete, truncate, references, trigger on tables from authenticated",
+      ),
+    ).toBeNull();
+    expect(
+      destructiveSql(
+        "do $$ begin execute format('revoke insert, update, delete, truncate on table public.%I from anon, authenticated', t); end $$",
+      ),
+    ).toBeNull();
+    const leastPrivilege = readFileSync(
+      new URL("../../supabase/migrations/20261219103000_authenticated_least_privilege.sql", import.meta.url),
+      "utf8",
+    );
+    expect(mcp("mcp__Supabase__apply_migration", leastPrivilege)).toBeNull();
   });
 
   it("checks Supabase MCP SQL, and lets other SQL through", () => {

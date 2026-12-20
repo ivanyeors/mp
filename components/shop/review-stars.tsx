@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { Star } from "lucide-react";
 import type { ReviewAggregate } from "@/lib/seo/review-aggregate";
 
@@ -28,21 +29,45 @@ export function ReviewStars({
   );
 }
 
+export function RatingStars({ rating, label, size = 16 }: { rating: number; label: string; size?: number }) {
+  return (
+    <div className="inline-flex shrink-0">
+      <ReviewStars rating={rating} size={size} />
+      <span className="sr-only">{label}</span>
+    </div>
+  );
+}
+
 export function ProductRatingBadge({
   aggregate,
   size = 14,
+  href,
+  label,
 }: {
   aggregate: ReviewAggregate;
   size?: number;
+  href?: string;
+  label?: string;
 }) {
   if (aggregate.count < 1) return null;
 
-  return (
-    <div className="flex items-center gap-1.5 text-sm text-muted-foreground">
+  const content = (
+    <>
       <ReviewStars rating={aggregate.average} size={size} />
-      <span>
+      <span aria-hidden={label ? true : undefined}>
         {aggregate.average.toFixed(1)} ({aggregate.count})
       </span>
-    </div>
+      {label ? <span className="sr-only">{label}</span> : null}
+    </>
+  );
+  return href ? (
+    <Link
+      href={href}
+      className="inline-flex items-center gap-1.5 text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
+    >
+      {content}
+    </Link>
+  ) : (
+    <div className="flex items-center gap-1.5 text-sm text-muted-foreground">{content}</div>
   );
 }

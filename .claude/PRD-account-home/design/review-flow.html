@@ -1,0 +1,431 @@
+<!DOCTYPE html>
+<html lang="en-SG">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=1440">
+<title>Reviews · the customer's side</title>
+<style>
+@font-face{font-family:"Figtree";src:url("../../../public/fonts/figtree/figtree-400.woff") format("woff");font-weight:400;font-style:normal;font-display:block}
+@font-face{font-family:"Figtree";src:url("../../../public/fonts/figtree/figtree-500.woff") format("woff");font-weight:500;font-style:normal;font-display:block}
+@font-face{font-family:"Figtree";src:url("../../../public/fonts/figtree/figtree-600.woff") format("woff");font-weight:600;font-style:normal;font-display:block}
+@font-face{font-family:"Figtree";src:url("../../../public/fonts/figtree/figtree-700.woff") format("woff");font-weight:700;font-style:normal;font-display:block}
+*{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#0a0a0a;--bar:#0d0d0d;--card:#171717;--inset:#111111;--chip:#262626;
+  --fg:#fafafa;--muted:#a1a1a1;--faint:#8f8f8f;
+  --border:rgba(255,255,255,.09);--border-2:rgba(255,255,255,.15);
+  --ink:#7ab2ff;--blue:rgb(72,142,236);--glow:102,167,255;--r:10px;
+  --brand:linear-gradient(rgb(0,23,54) 0%,rgb(43,105,188) 100%);
+  --sheen:inset 1px 1px 1.8px rgba(194,220,255,.5),inset -4px 13px 28.4px rgba(102,167,255,.5);
+}
+html{background:var(--bg);color:var(--fg);font-family:"Figtree",system-ui,sans-serif;line-height:1.5;-webkit-font-smoothing:antialiased;scroll-behavior:smooth}
+a{color:inherit;text-decoration:none}
+button,input{font:inherit;color:inherit}
+input[type="time"]{color-scheme:dark}
+.num{font-variant-numeric:tabular-nums}
+.ic{flex:none;display:block}
+.nw{white-space:nowrap}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.muted{color:var(--muted)}
+.link{color:var(--ink);font-weight:500;display:inline-flex;align-items:center;gap:4px}
+.chip{display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 9px;border-radius:999px;background:var(--chip);font-size:12px;font-weight:500;color:#e5e5e5;white-space:nowrap}
+.chip-blue{background:rgba(var(--glow),.14);color:#a9cbff}
+.pts{display:inline-flex;align-items:center;gap:4px;height:24px;padding:0 9px 0 7px;border-radius:999px;background:rgba(var(--glow),.14);color:#a9cbff;font-size:12.5px;font-weight:600;white-space:nowrap;font-variant-numeric:tabular-nums}
+.pts .ic{color:#a9cbff}
+.earned{display:inline-flex;align-items:center;gap:4px;font-size:12.5px;color:var(--muted);font-weight:500;white-space:nowrap;font-variant-numeric:tabular-nums}
+
+/* care calendar states, shared */
+.c{display:inline-grid;place-items:center;width:28px;height:28px;border-radius:50%;position:relative;vertical-align:middle}
+.c-done{background:#d4d4d4;color:#0a0a0a}
+.c-due{background:var(--brand);box-shadow:var(--sheen),0 0 0 5px rgba(var(--glow),.22),0 0 16px rgba(var(--glow),.5);color:#fff}
+.c-due::after{content:"";width:8px;height:8px;border-radius:50%;background:#fff}
+.c-next{box-shadow:inset 0 0 0 2px var(--ink)}
+.c-up{box-shadow:inset 0 0 0 2px rgba(255,255,255,.28)}
+.c-moved{border:2px dashed rgba(255,255,255,.45);color:#d4d4d4}
+.c-arrived{border-radius:8px;background:var(--chip);color:#d4d4d4;box-shadow:inset 0 0 0 1px var(--border-2)}
+.cal-legend{display:flex;flex-wrap:wrap;gap:8px 16px;font-size:13px;color:#d4d4d4}
+.cal-legend span{display:inline-flex;align-items:center;gap:7px}
+.cal-legend .c{width:18px;height:18px}
+.cal-legend .c-due{box-shadow:var(--sheen)}
+.cal-legend .c-due::after{width:6px;height:6px}
+.seg{display:inline-flex;padding:3px;border-radius:999px;background:var(--inset);border:1px solid var(--border)}
+.seg label{position:relative;cursor:pointer}
+.seg input{position:absolute;opacity:0;inset:0;margin:0;cursor:pointer}
+.seg span{display:inline-flex;align-items:center;justify-content:center;border-radius:999px;font-weight:500;color:var(--muted)}
+.seg input:checked + span{background:#262626;color:var(--fg);box-shadow:inset 0 0 0 1px var(--border-2)}
+.seg input:focus-visible + span{outline:2px solid var(--ink);outline-offset:2px}
+
+body{background:var(--bg);padding:56px 64px 80px}
+.page-h{max-width:900px}
+.page-h .eyebrow{font-size:12px;font-weight:600;letter-spacing:.08em;color:var(--ink)}
+.page-h h1{font-size:34px;font-weight:600;letter-spacing:-.02em;margin-top:6px}
+.page-h p{font-size:15px;color:var(--muted);margin-top:6px}
+.step{display:grid;grid-template-columns:860px 390px;gap:62px;margin-top:56px;align-items:start}
+.step.one-col{grid-template-columns:1fr}
+.cap{display:flex;align-items:baseline;gap:12px;grid-column:1 / -1;border-top:1px solid var(--border);padding-top:22px}
+.cap b{display:inline-grid;place-items:center;width:28px;height:28px;border-radius:50%;background:var(--chip);font-size:13px;font-weight:600;flex:none;transform:translateY(-2px)}
+.cap h2{font-size:20px;font-weight:600;letter-spacing:-.01em}
+.cap p{font-size:14px;color:var(--muted);margin-left:auto;max-width:560px;text-align:right}
+.lbl{font-size:12px;font-weight:600;letter-spacing:.08em;color:var(--faint);margin-bottom:10px}
+.col{min-width:0}
+.tile{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:20px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:40px;padding:0 16px;border-radius:999px;border:1px solid var(--border-2);background:transparent;font-size:14px;font-weight:500;cursor:pointer;white-space:nowrap}
+.btn-primary{background:#fafafa;color:#0a0a0a;border-color:#fafafa;font-weight:600}
+.btn-sm{height:34px;padding:0 14px;font-size:13.5px}
+.btn-block{display:flex;width:100%;height:48px;font-size:15px}
+.chip-ok{background:rgba(111,214,181,.14);color:#9fe6cf}
+.chip-wait{background:rgba(242,179,107,.14);color:#f5cb96}
+
+.stars-s{display:inline-flex;gap:2px;vertical-align:-2px}
+.stars-s i{display:block;font-style:normal;position:relative}
+.stars-s .s-on{color:#f5c451}
+.stars-s .s-on .ic{fill:#f5c451}
+.stars-s .s-off{color:#5c5c5c}
+.stars-s .s-part .s-on{position:absolute;inset:0}
+
+/* timeline row (as on the account page) */
+.act{display:grid;grid-template-columns:36px minmax(0,1fr) auto auto;align-items:center;gap:12px;padding:12px 14px;border-radius:10px;border:1px solid var(--border);background:var(--card)}
+.a-ic{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;background:var(--chip);color:#e5e5e5}
+.act b{display:block;font-size:15px;font-weight:500}
+.act .mt{display:block;font-size:13px;color:var(--muted);line-height:1.4}
+
+/* your reviews list */
+.rv-list{list-style:none;margin-top:6px}
+.rv-list li{display:grid;grid-template-columns:40px minmax(0,1fr) auto;gap:12px;align-items:center;padding:14px 0;border-top:1px solid var(--border)}
+.rv-list li:first-child{border-top:0}
+.rv-ic{width:40px;height:40px;border-radius:10px;background:var(--inset);border:1px solid var(--border);display:grid;place-items:center;color:#d4d4d4}
+.rv-list b{display:block;font-size:15px;font-weight:600}
+.rv-list .st{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;margin-top:4px;font-size:13px;color:var(--muted)}
+.rv-end{display:flex;align-items:center;gap:10px}
+.tile-h{display:flex;align-items:center;gap:10px;font-size:15px;font-weight:600}
+.tile-h .ic{color:var(--muted)}
+.tile-h .end{margin-left:auto;font-weight:500;font-size:13px;color:var(--muted)}
+
+/* dialog on a dimmed page */
+.bd{border-radius:16px;background:#050505 radial-gradient(circle at 30% 0%,rgba(var(--glow),.08),transparent 60%);border:1px solid var(--border);padding:36px;display:grid;justify-items:center}
+.dlg{width:640px;background:var(--card);border:1px solid var(--border-2);border-radius:16px;box-shadow:0 30px 80px rgba(0,0,0,.7)}
+.dlg-h{display:flex;align-items:flex-start;gap:12px;padding:22px 24px 0}
+.dlg-h h3{font-size:22px;font-weight:600;letter-spacing:-.01em}
+.dlg-h p{font-size:13.5px;color:var(--muted);margin-top:2px}
+.dlg-h .x{margin-left:auto;width:36px;height:36px;border-radius:50%;display:grid;place-items:center;color:#d4d4d4;border:0;background:transparent}
+.dlg-b{padding:18px 24px 6px}
+.dlg-f{display:flex;align-items:center;gap:10px;padding:16px 24px 22px;border-top:1px solid var(--border);margin-top:14px}
+.dlg-f .note{font-size:12.5px;color:var(--muted);margin-right:auto;max-width:300px;line-height:1.4}
+
+/* form */
+fieldset{border:0;min-width:0}
+.field{margin-top:18px}
+.field:first-child{margin-top:0}
+.field > legend,.field > label.fl{display:block;font-size:14px;font-weight:600;margin-bottom:8px;padding:0}
+.opt{font-weight:500;color:var(--muted);font-size:13px}
+.req{font-weight:500;color:var(--muted);font-size:13px}
+.stars-row{display:flex;align-items:center;gap:14px}
+.stars{display:inline-flex;flex-direction:row-reverse;gap:2px}
+.stars input{position:absolute;opacity:0;width:1px;height:1px}
+.stars label{width:44px;height:44px;display:grid;place-items:center;border-radius:10px;cursor:pointer;color:#5c5c5c}
+.stars label .ic{fill:transparent}
+.stars input:checked ~ label{color:#f5c451}
+.stars input:checked ~ label .ic{fill:#f5c451}
+.stars input:focus-visible + label{outline:2px solid var(--ink);outline-offset:1px}
+.rate-word{font-size:14px;color:#d4d4d4}
+textarea{width:100%;min-height:118px;resize:vertical;border-radius:10px;border:1px solid var(--border-2);background:var(--inset);color:var(--fg);font:inherit;font-size:15px;line-height:1.5;padding:12px 14px}
+textarea:focus-visible{outline:2px solid var(--ink);outline-offset:1px}
+.hint{font-size:12.5px;color:var(--muted);margin-top:6px;display:flex;justify-content:space-between;gap:10px}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chips label{position:relative}
+.chips input{position:absolute;opacity:0;inset:0;margin:0;cursor:pointer}
+.chips span{display:inline-flex;align-items:center;height:44px;padding:0 16px;border-radius:999px;border:1px solid var(--border-2);font-size:14px;color:#d4d4d4}
+.chips input:checked + span{background:#262626;color:var(--fg);box-shadow:inset 0 0 0 1px rgba(255,255,255,.35);border-color:transparent}
+.chips input:focus-visible + span{outline:2px solid var(--ink);outline-offset:2px}
+.photo{display:flex;align-items:center;gap:12px;min-height:64px;padding:10px 14px;border-radius:10px;border:1px dashed var(--border-2);cursor:pointer;font-size:14px;font-weight:500;color:#d4d4d4;position:relative}
+.photo input{position:absolute;opacity:0;width:1px;height:1px}
+.photo small{display:block;font-size:12.5px;color:var(--muted);font-weight:400}
+.photo .pi{width:40px;height:40px;border-radius:8px;background:var(--chip);display:grid;place-items:center;flex:none}
+.chose{display:grid;grid-template-columns:120px minmax(0,1fr);gap:14px;align-items:center;padding:12px 14px;border-radius:10px;background:var(--inset);border:1px solid var(--border)}
+.chose .xr{display:grid;place-items:center}
+.chose .xray{width:120px;height:auto}
+.chose b{display:block;font-size:14.5px;font-weight:600}
+.chose .ln{font-size:13px;color:var(--muted);margin-top:2px;line-height:1.45}
+.chose .why{font-size:12.5px;color:var(--faint);margin-top:6px}
+.by{display:flex;align-items:center;gap:10px;margin-top:16px;font-size:13.5px;color:#d4d4d4}
+.by .av{width:32px;height:32px;border-radius:50%;background:var(--chip);display:grid;place-items:center;font-size:12.5px;font-weight:600}
+.by small{color:var(--muted);font-size:12.5px}
+.check-line{display:flex;gap:10px;align-items:flex-start;margin-top:14px;padding:12px 14px;border-radius:10px;background:rgba(var(--glow),.08);border:1px solid rgba(var(--glow),.22);font-size:13.5px;color:#d9e8ff;line-height:1.45}
+.check-line .ic{color:#a9cbff;margin-top:2px}
+
+/* sent + google */
+.sent{display:flex;gap:14px;align-items:flex-start}
+.sent-ic{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;background:rgba(111,214,181,.14);color:#9fe6cf;flex:none}
+.sent h4{font-size:18px;font-weight:600}
+.sent p{font-size:14px;color:#d4d4d4;margin-top:4px;line-height:1.5}
+.sent .row{display:flex;gap:8px;align-items:center;margin-top:10px;flex-wrap:wrap}
+.g-card{margin-top:18px;border-radius:12px;border:1px solid var(--border-2);background:var(--inset);padding:16px}
+.g-top{display:flex;align-items:center;gap:10px}
+.g-top b{font-size:16px;font-weight:600}
+.g-top .pts{margin-left:auto}
+.g-card p{font-size:13.5px;color:#d4d4d4;margin-top:6px;line-height:1.5}
+.g-acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.small-print{font-size:12px;color:var(--muted);margin-top:10px;line-height:1.45}
+.g-quote .stars-s{margin-right:6px}
+.g-quote{margin-top:10px;padding:10px 12px;border-radius:8px;background:var(--card);border:1px solid var(--border);font-size:13px;color:#d4d4d4;line-height:1.5}
+.checking{display:flex;align-items:center;gap:12px;padding:14px 16px;border-radius:12px;border:1px solid var(--border-2);background:var(--inset)}
+.checking .ci{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;background:rgba(242,179,107,.14);color:#f5cb96;flex:none}
+.checking b{display:block;font-size:15px;font-weight:600}
+.checking span{display:block;font-size:13px;color:var(--muted);margin-top:2px;line-height:1.4}
+
+/* phone frames */
+.phone{width:390px;border-radius:28px;border:1px solid var(--border-2);background:var(--bg);overflow:hidden;box-shadow:0 20px 50px rgba(0,0,0,.6)}
+.ph-bar{display:flex;align-items:center;gap:8px;height:56px;padding:0 8px 0 16px;border-bottom:1px solid var(--border);background:var(--bar)}
+.ph-bar b{font-size:16px;font-weight:600}
+.ph-bar .x{margin-left:auto;width:44px;height:44px;display:grid;place-items:center;border:0;background:transparent;color:#d4d4d4}
+.ph-body{padding:16px}
+.ph-foot{padding:12px 16px 18px;border-top:1px solid var(--border);display:grid;gap:8px}
+.phone .btn{height:48px;font-size:15px}
+.phone .btn-sm{height:44px}
+.phone .dlg-h{padding:0}
+.phone .chose{grid-template-columns:88px minmax(0,1fr)}
+.phone .chose .xray{width:88px}
+.phone .stars label{width:48px;height:48px}
+.phone .stars-row{flex-wrap:wrap;gap:6px 12px}
+.phone .act{grid-template-columns:36px minmax(0,1fr) auto;row-gap:8px}
+.phone .act .pts{grid-column:2;justify-self:start}
+.phone .act .btn{grid-column:3;grid-row:1 / span 2}
+.phone .g-acts .btn{flex:1 1 100%}
+.phone .rv-list li{grid-template-columns:40px minmax(0,1fr)}
+.phone .rv-end{grid-column:2}
+
+/* product page preview */
+.pp{border-radius:16px;border:1px solid var(--border);background:#0c0c0c;padding:28px 32px}
+.pp-h{display:flex;align-items:flex-end;gap:24px}
+.pp-h h3{font-size:24px;font-weight:600;letter-spacing:-.01em}
+.pp-h .avg{display:flex;align-items:center;gap:10px;margin-top:6px;font-size:14px;color:#d4d4d4}
+.pp-h .avg b{font-size:28px;font-weight:600;color:var(--fg)}
+.pp-h .note{margin-left:auto;font-size:13px;color:var(--muted);max-width:330px;text-align:right;line-height:1.45}
+.rv{margin-top:20px;border-top:1px solid var(--border);padding-top:20px;display:grid;grid-template-columns:220px minmax(0,1fr);gap:28px}
+.rv-who b{display:block;font-size:15px;font-weight:600}
+.rv-who .ver{display:inline-flex;align-items:center;gap:5px;font-size:12.5px;color:#9fe6cf;margin-top:4px}
+.rv-who dl{margin-top:10px;font-size:13px;color:var(--muted);line-height:1.6}
+.rv-who dt{display:inline;color:var(--faint)}
+.rv-who dd{display:inline;margin:0;color:#d4d4d4}
+.rv-who dd::after{content:"";display:block}
+.rv-main .when{font-size:13px;color:var(--muted);margin-left:8px}
+.rv-main p.txt{font-size:15px;line-height:1.6;color:#e5e5e5;margin-top:8px;max-width:640px}
+.rv-main .chips-s{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}
+.disc{display:flex;align-items:center;gap:6px;margin-top:12px;font-size:12.5px;color:var(--muted)}
+.reply{margin-top:14px;padding:12px 14px;border-radius:10px;background:var(--card);border:1px solid var(--border);max-width:640px}
+.reply b{display:flex;align-items:center;gap:6px;font-size:13px;font-weight:600}
+.reply b .ic{color:var(--muted)}
+.reply p{font-size:14px;color:#d4d4d4;margin-top:4px;line-height:1.5}
+.ann{font-size:12.5px;color:var(--faint);margin-top:14px}
+</style>
+</head>
+<body>
+<header class="page-h">
+  <p class="eyebrow">REVIEWS</p>
+  <h1>Reviewing a pillow or bolster</h1>
+  <p>The customer's side, from the account page to the product page. Our team checks every review before it shows. All figures and names are sample data.</p>
+</header>
+
+<section class="step" aria-label="Step 1">
+  <div class="cap"><b>1</b><h2>Where it starts</h2><p>Four weeks after delivery, a row joins the pillow year. Later, Your reviews shows where each one is.</p></div>
+  <div class="col">
+    <p class="lbl">ACCOUNT PAGE · PILLOW YEAR, TODAY</p>
+    <div class="act"><span class="a-ic"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z"/></svg></span><div><b>Review your Premium Mpillow</b><span class="mt">You've slept on it 4 weeks · shows on the Premium Mpillow page once our team has checked it</span></div><span class="pts"><svg class="ic" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M18.09 10.37A6 6 0 1 1 10.34 18"/><path d="M7 6h1v4"/><path d="m16.71 13.88.7.71-2.82 2.82"/></svg>+100</span><a class="btn btn-sm" href="#write">Write a review</a></div>
+    <p class="lbl" style="margin-top:26px">ACCOUNT PAGE · A FEW WEEKS LATER</p>
+    <section class="tile" aria-labelledby="yr-d">
+  <div class="tile-h"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z"/></svg><span id="yr-d">Your reviews</span><span class="end">Once per product · +100 each</span></div>
+  <ul class="rv-list">
+    <li><span class="rv-ic"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 20v-8a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v8"/><path d="M4 10V6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v4"/><path d="M12 4v6"/><path d="M2 18h20"/></svg></span><div><b>Premium Mpillow</b><p class="st"><span class="chip chip-ok"><svg class="ic" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>Showing on the Premium Mpillow page</span><span class="stars-s" role="img" aria-label="4 out of 5 stars"><i class="s-on"><svg class="ic" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z"/></svg></i><i class="s-on"><svg class="ic" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z"/></svg></i><i class="s-on"><svg class="ic" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z"/></svg></i><i class="s-on"><svg class="ic" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z"/></svg></i><i class="s-off"><svg class="ic" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z"/></svg></i></span></p></div><div class="rv-end"><span class="earned"><svg class="ic" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>+100 earned</span><a class="btn btn-sm" href="/premium-mpillow#reviews">View</a></div></li>
+    <li><span class="rv-ic"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 20v-8a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v8"/><path d="M4 10V6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v4"/><path d="M12 4v6"/><path d="M2 18h20"/></svg></span><div><b>Mbolster</b><p class="st"><span class="chip chip-wait"><svg class="ic" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>Waiting for our check</span><span>usually within 2 days</span></p></div><div class="rv-end"><span class="pts"><svg class="ic" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M18.09 10.37A6 6 0 1 1 10.34 18"/><path d="M7 6h1v4"/><path d="m16.71 13.88.7.71-2.82 2.82"/></svg>+100 once checked</span></div></li>
+    <li><span class="rv-ic"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 20v-8a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v8"/><path d="M4 10V6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v4"/><path d="M12 4v6"/><path d="M2 18h20"/></svg></span><div><b>Basic Mpillow</b><p class="st">Mum's pillow · not reviewed yet</p></div><div class="rv-end"><span class="pts"><svg class="ic" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M18.09 10.37A6 6 0 1 1 10.34 18"/><path d="M7 6h1v4"/><path d="m16.71 13.88.7.71-2.82 2.82"/></svg>+100</span><a class="btn btn-sm" href="/account/reviews/new?product=basic">Write a review</a></div></li>
+  </ul>
+</section>
+  </div>
+  <div class="col">
+    <p class="lbl">PHONE</p>
+    <div class="phone"><div class="ph-body">
+      <div class="act"><span class="a-ic"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z"/></svg></span><div><b>Review your Premium Mpillow</b><span class="mt">4 weeks on it · checked by our team before it shows</span></div><span class="pts"><svg class="ic" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M18.09 10.37A6 6 0 1 1 10.34 18"/><path d="M7 6h1v4"/><path d="m16.71 13.88.7.71-2.82 2.82"/></svg>+100</span><a class="btn btn-sm" href="#write">Write</a></div>
+      <div style="height:14px"></div>
+      <section class="tile" aria-labelledby="yr-p">
+  <div class="tile-h"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z"/></svg><span id="yr-p">Your reviews</span></div>
+  <ul class="rv-list">
+    <li><span class="rv-ic"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 20v-8a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v8"/><path d="M4 10V6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v4"/><path d="M12 4v6"/><path d="M2 18h20"/></svg></span><div><b>Premium Mpillow</b><p class="st"><span class="chip chip-ok"><svg class="ic" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>Showing on the Premium Mpillow page</span><span class="stars-s" role="img" aria-label="4 out of 5 stars"><i class="s-on"><svg class="ic" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z"/></svg></i><i class="s-on"><svg class="ic" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z"/></svg></i><i class="s-on"><svg class="ic" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z"/></svg></i><i class="s-on"><svg class="ic" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z"/></svg></i><i class="s-off"><svg class="ic" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z"/></svg></i></span></p></div><div class="rv-end"><span class="earned"><svg class="ic" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>+100 earned</span><a class="btn btn-sm" href="/premium-mpillow#reviews">View</a></div></li>
+    <li><span class="rv-ic"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 20v-8a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v8"/><path d="M4 10V6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v4"/><path d="M12 4v6"/><path d="M2 18h20"/></svg></span><div><b>Mbolster</b><p class="st"><span class="chip chip-wait"><svg class="ic" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>Waiting for our check</span><span>usually within 2 days</span></p></div><div class="rv-end"><span class="pts"><svg class="ic" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M18.09 10.37A6 6 0 1 1 10.34 18"/><path d="M7 6h1v4"/><path d="m16.71 13.88.7.71-2.82 2.82"/></svg>+100 once checked</span></div></li>
+    <li><span class="rv-ic"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 20v-8a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v8"/><path d="M4 10V6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v4"/><path d="M12 4v6"/><path d="M2 18h20"/></svg></span><div><b>Basic Mpillow</b><p class="st">Mum's pillow · not reviewed yet</p></div><div class="rv-end"><span class="pts"><svg class="ic" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M18.09 10.37A6 6 0 1 1 10.34 18"/><path d="M7 6h1v4"/><path d="m16.71 13.88.7.71-2.82 2.82"/></svg>+100</span><a class="btn btn-sm" href="/account/reviews/new?product=basic">Write a review</a></div></li>
+  </ul>
+</section>
+    </div></div>
+  </div>
+</section>
+
+<section class="step" id="write" aria-label="Step 2">
+  <div class="cap"><b>2</b><h2>Write the review</h2><p>Stars and a few sentences are all it needs. What they chose comes from the order, so nobody types it in.</p></div>
+  <div class="col">
+    <p class="lbl">DESKTOP · DIALOG</p>
+    <div class="bd"><form class="dlg" aria-labelledby="d-h">
+      <div class="dlg-h"><div><h3 id="d-h">Review your Premium Mpillow</h3><p>Delivered 20 Nov 2026 · Order MP-10482</p></div><button class="x" type="button" aria-label="Close"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button></div>
+      <div class="dlg-b">
+  <fieldset class="field">
+    <legend>Your rating <span class="req">· required</span></legend>
+    <div class="stars-row"><div class="stars" role="radiogroup" aria-label="Your rating, required">
+  <input type="radio" name="d-r" id="d-r-5" value="5" required><label for="d-r-5" aria-label="5 stars"><svg class="ic" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z"/></svg></label><input type="radio" name="d-r" id="d-r-4" value="4" required checked><label for="d-r-4" aria-label="4 stars"><svg class="ic" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z"/></svg></label><input type="radio" name="d-r" id="d-r-3" value="3" required><label for="d-r-3" aria-label="3 stars"><svg class="ic" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z"/></svg></label><input type="radio" name="d-r" id="d-r-2" value="2" required><label for="d-r-2" aria-label="2 stars"><svg class="ic" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z"/></svg></label><input type="radio" name="d-r" id="d-r-1" value="1" required><label for="d-r-1" aria-label="1 star"><svg class="ic" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z"/></svg></label>
+</div><span class="rate-word">4 of 5</span></div>
+  </fieldset>
+  <div class="field">
+    <label class="fl" for="d-t">How does it feel?</label>
+    <textarea id="d-t" name="text" minlength="30" required aria-describedby="d-th">I sleep on my side and my old pillow went flat by morning. We tried a few mixes at the studio and went with the Side Balance mix. Four weeks in, it still feels the same height every night.</textarea>
+    <p class="hint" id="d-th"><span>What you chose, how you sleep, how it feels after a few weeks.</span><span class="nw num">188 characters · at least 30</span></p>
+  </div>
+  <fieldset class="field">
+    <legend>How do you sleep? <span class="opt">· optional</span></legend>
+    <div class="chips">
+      <label><input type="radio" name="d-sl" value="0" checked><span>On my side</span></label><label><input type="radio" name="d-sl" value="1"><span>On my back</span></label><label><input type="radio" name="d-sl" value="2"><span>On my front</span></label><label><input type="radio" name="d-sl" value="3"><span>A mix</span></label>
+    </div>
+  </fieldset>
+  <div class="field">
+    <label class="photo"><input type="file" accept="image/*" multiple><span class="pi"><svg class="ic" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 5h6"/><path d="M19 2v6"/><path d="M21 11.5V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h7.5"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/><circle cx="9" cy="9" r="2"/></svg></span><span>Add photos<small>Optional, up to 3</small></span></label>
+  </div>
+  <div class="field"><div class="chose">
+  <div class="xr"><svg class="xray" viewBox="-6 -6 132 68.1" width="132" height="68.1" role="img" aria-label="Top view of the pillow: left side, centre and right side sections with their filling layers, and the neck support area at the front">
+    <defs><clipPath id="d-x-clip"><path d="M11.1 0.0L13.0 0.2L14.7 0.6L16.1 1.3L17.4 2.3L18.2 3.2L18.9 4.2L20.5 7.8L21.9 10.1L23.6 12.1L25.5 13.8L26.7 14.6L28.5 15.5L28.4 15.4L28.3 15.4L28.4 15.6L28.8 15.7L28.7 15.6L29.7 16.0L31.1 16.3L33.6 16.5L35.0 16.5L36.5 16.2L37.9 15.8L39.2 15.3L40.4 14.7L41.5 14.0L43.5 12.2L44.8 10.4L46.1 8.0L46.8 6.2L47.2 4.6L47.8 1.0L48.2 0.3L48.8 0.0L70.6 0.0L71.2 0.1L71.6 0.5L72.0 1.1L72.2 3.0L72.5 4.4L73.6 7.6L75.0 10.5L76.4 12.2L78.3 14.0L80.3 15.2L81.7 15.7L83.4 16.2L84.8 16.4L86.2 16.5L88.6 16.3L90.8 15.8L93.1 14.7L95.1 13.2L97.0 11.3L98.4 9.5L99.7 7.1L100.8 4.6L101.5 3.4L102.5 2.2L103.9 1.2L105.5 0.4L107.4 0.1L110.6 0.0L111.6 0.1L112.6 0.4L114.0 1.1L115.3 2.2L116.3 3.5L117.2 5.2L117.9 7.1L118.6 10.1L119.2 13.3L119.6 16.0L119.9 18.9L120.0 21.3L119.8 25.6L119.3 29.0L118.6 33.3L118.0 36.3L117.4 38.2L115.8 41.6L114.0 44.6L112.0 47.1L109.4 49.7L106.5 51.8L103.3 53.6L100.0 54.9L96.8 55.7L93.8 56.0L89.7 56.1L86.8 56.0L84.1 55.6L82.3 55.2L80.7 54.6L75.4 51.8L73.5 50.9L71.7 50.3L70.0 49.8L68.0 49.4L65.7 49.2L63.1 49.1L54.3 49.2L52.0 49.4L49.7 49.8L47.6 50.4L45.5 51.3L39.8 54.2L38.3 54.9L36.5 55.4L34.1 55.8L30.3 56.1L25.1 55.9L22.0 55.4L18.8 54.5L16.9 53.8L15.1 52.9L13.2 51.7L11.6 50.6L10.1 49.4L8.6 48.0L7.3 46.6L6.1 44.9L5.0 43.3L4.0 41.6L3.2 40.0L2.4 38.0L1.7 35.4L0.6 29.2L0.0 23.5L0.0 21.4L0.1 18.6L0.5 15.1L1.1 11.3L1.8 7.6L2.4 5.6L3.1 4.1L3.9 2.9L4.8 1.9L5.8 1.2L7.0 0.6L8.1 0.2L9.4 0.0Z"/></clipPath></defs>
+    <path d="M11.1 0.0L13.0 0.2L14.7 0.6L16.1 1.3L17.4 2.3L18.2 3.2L18.9 4.2L20.5 7.8L21.9 10.1L23.6 12.1L25.5 13.8L26.7 14.6L28.5 15.5L28.4 15.4L28.3 15.4L28.4 15.6L28.8 15.7L28.7 15.6L29.7 16.0L31.1 16.3L33.6 16.5L35.0 16.5L36.5 16.2L37.9 15.8L39.2 15.3L40.4 14.7L41.5 14.0L43.5 12.2L44.8 10.4L46.1 8.0L46.8 6.2L47.2 4.6L47.8 1.0L48.2 0.3L48.8 0.0L70.6 0.0L71.2 0.1L71.6 0.5L72.0 1.1L72.2 3.0L72.5 4.4L73.6 7.6L75.0 10.5L76.4 12.2L78.3 14.0L80.3 15.2L81.7 15.7L83.4 16.2L84.8 16.4L86.2 16.5L88.6 16.3L90.8 15.8L93.1 14.7L95.1 13.2L97.0 11.3L98.4 9.5L99.7 7.1L100.8 4.6L101.5 3.4L102.5 2.2L103.9 1.2L105.5 0.4L107.4 0.1L110.6 0.0L111.6 0.1L112.6 0.4L114.0 1.1L115.3 2.2L116.3 3.5L117.2 5.2L117.9 7.1L118.6 10.1L119.2 13.3L119.6 16.0L119.9 18.9L120.0 21.3L119.8 25.6L119.3 29.0L118.6 33.3L118.0 36.3L117.4 38.2L115.8 41.6L114.0 44.6L112.0 47.1L109.4 49.7L106.5 51.8L103.3 53.6L100.0 54.9L96.8 55.7L93.8 56.0L89.7 56.1L86.8 56.0L84.1 55.6L82.3 55.2L80.7 54.6L75.4 51.8L73.5 50.9L71.7 50.3L70.0 49.8L68.0 49.4L65.7 49.2L63.1 49.1L54.3 49.2L52.0 49.4L49.7 49.8L47.6 50.4L45.5 51.3L39.8 54.2L38.3 54.9L36.5 55.4L34.1 55.8L30.3 56.1L25.1 55.9L22.0 55.4L18.8 54.5L16.9 53.8L15.1 52.9L13.2 51.7L11.6 50.6L10.1 49.4L8.6 48.0L7.3 46.6L6.1 44.9L5.0 43.3L4.0 41.6L3.2 40.0L2.4 38.0L1.7 35.4L0.6 29.2L0.0 23.5L0.0 21.4L0.1 18.6L0.5 15.1L1.1 11.3L1.8 7.6L2.4 5.6L3.1 4.1L3.9 2.9L4.8 1.9L5.8 1.2L7.0 0.6L8.1 0.2L9.4 0.0Z" fill="#121417"/>
+    <g clip-path="url(#d-x-clip)"><rect x="0" y="0" width="37.9" height="56.1" fill="#8db4d4" fill-opacity=".07"/><rect x="5" y="5" width="27.9" height="8.7" rx="8" fill="#8db4d4" fill-opacity=".09" stroke="#8db4d4" stroke-opacity=".6" stroke-width="1"/><rect x="5" y="23.7" width="27.9" height="8.7" rx="8" fill="#8db4d4" fill-opacity=".09" stroke="#8db4d4" stroke-opacity=".6" stroke-width="1"/><rect x="5" y="42.4" width="27.9" height="8.7" rx="8" fill="#8db4d4" fill-opacity=".09" stroke="#8db4d4" stroke-opacity=".6" stroke-width="1"/><rect x="37.9" y="0" width="44.2" height="56.1" fill="#97c4a6" fill-opacity=".07"/><rect x="42.9" y="5" width="34.2" height="8.7" rx="8" fill="#97c4a6" fill-opacity=".09" stroke="#97c4a6" stroke-opacity=".6" stroke-width="1"/><rect x="42.9" y="23.7" width="34.2" height="8.7" rx="8" fill="#97c4a6" fill-opacity=".09" stroke="#97c4a6" stroke-opacity=".6" stroke-width="1"/><rect x="42.9" y="42.4" width="34.2" height="8.7" rx="8" fill="#97c4a6" fill-opacity=".09" stroke="#97c4a6" stroke-opacity=".6" stroke-width="1"/><rect x="82.1" y="0" width="37.9" height="56.1" fill="#d4bb8c" fill-opacity=".07"/><rect x="87.1" y="5" width="27.9" height="8.7" rx="8" fill="#d4bb8c" fill-opacity=".09" stroke="#d4bb8c" stroke-opacity=".6" stroke-width="1"/><rect x="87.1" y="23.7" width="27.9" height="8.7" rx="8" fill="#d4bb8c" fill-opacity=".09" stroke="#d4bb8c" stroke-opacity=".6" stroke-width="1"/><rect x="87.1" y="42.4" width="27.9" height="8.7" rx="8" fill="#d4bb8c" fill-opacity=".09" stroke="#d4bb8c" stroke-opacity=".6" stroke-width="1"/><rect x="49" y="2" width="22.1" height="11.6" rx="5.8" fill="#c0a3dd" fill-opacity=".28" stroke="#c0a3dd" stroke-width="1.5"/><g stroke="#ffffff" stroke-opacity=".16" stroke-dasharray="3 4" stroke-width="1"><line x1="37.9" y1="0" x2="37.9" y2="56.1"/><line x1="82.1" y1="0" x2="82.1" y2="56.1"/><line x1="0" y1="18.7" x2="120" y2="18.7"/><line x1="0" y1="37.4" x2="120" y2="37.4"/></g></g>
+    <path d="M11.1 0.0L13.0 0.2L14.7 0.6L16.1 1.3L17.4 2.3L18.2 3.2L18.9 4.2L20.5 7.8L21.9 10.1L23.6 12.1L25.5 13.8L26.7 14.6L28.5 15.5L28.4 15.4L28.3 15.4L28.4 15.6L28.8 15.7L28.7 15.6L29.7 16.0L31.1 16.3L33.6 16.5L35.0 16.5L36.5 16.2L37.9 15.8L39.2 15.3L40.4 14.7L41.5 14.0L43.5 12.2L44.8 10.4L46.1 8.0L46.8 6.2L47.2 4.6L47.8 1.0L48.2 0.3L48.8 0.0L70.6 0.0L71.2 0.1L71.6 0.5L72.0 1.1L72.2 3.0L72.5 4.4L73.6 7.6L75.0 10.5L76.4 12.2L78.3 14.0L80.3 15.2L81.7 15.7L83.4 16.2L84.8 16.4L86.2 16.5L88.6 16.3L90.8 15.8L93.1 14.7L95.1 13.2L97.0 11.3L98.4 9.5L99.7 7.1L100.8 4.6L101.5 3.4L102.5 2.2L103.9 1.2L105.5 0.4L107.4 0.1L110.6 0.0L111.6 0.1L112.6 0.4L114.0 1.1L115.3 2.2L116.3 3.5L117.2 5.2L117.9 7.1L118.6 10.1L119.2 13.3L119.6 16.0L119.9 18.9L120.0 21.3L119.8 25.6L119.3 29.0L118.6 33.3L118.0 36.3L117.4 38.2L115.8 41.6L114.0 44.6L112.0 47.1L109.4 49.7L106.5 51.8L103.3 53.6L100.0 54.9L96.8 55.7L93.8 56.0L89.7 56.1L86.8 56.0L84.1 55.6L82.3 55.2L80.7 54.6L75.4 51.8L73.5 50.9L71.7 50.3L70.0 49.8L68.0 49.4L65.7 49.2L63.1 49.1L54.3 49.2L52.0 49.4L49.7 49.8L47.6 50.4L45.5 51.3L39.8 54.2L38.3 54.9L36.5 55.4L34.1 55.8L30.3 56.1L25.1 55.9L22.0 55.4L18.8 54.5L16.9 53.8L15.1 52.9L13.2 51.7L11.6 50.6L10.1 49.4L8.6 48.0L7.3 46.6L6.1 44.9L5.0 43.3L4.0 41.6L3.2 40.0L2.4 38.0L1.7 35.4L0.6 29.2L0.0 23.5L0.0 21.4L0.1 18.6L0.5 15.1L1.1 11.3L1.8 7.6L2.4 5.6L3.1 4.1L3.9 2.9L4.8 1.9L5.8 1.2L7.0 0.6L8.1 0.2L9.4 0.0Z" fill="none" stroke="#e8eef7" stroke-opacity=".7" stroke-width="1.5" stroke-linejoin="round"/>
+    
+  </svg></div>
+  <div><b>What you chose</b><p class="ln">Premium Mpillow · Size M · Side Balance mix<br>Left side 3 layers · Centre 2 · Right side 3 · Neck support 1 piece</p><p class="why">From order MP-10482. It shows with your review, so others can see what you chose.</p></div>
+</div></div>
+  <p class="by"><span class="av" aria-hidden="true">MS</span><span>Shown as <b>Mpillow S.</b> <small>· first name and initial, from your account</small></span></p>
+  <p class="check-line"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></svg><span>Our team checks every review before it shows. Your +100 points land once it's checked, whatever the stars.</span></p></div>
+      <div class="dlg-f"><button class="btn" type="button">Not now</button><span class="note"></span><button class="btn btn-primary" type="submit">Send review</button></div>
+    </form></div>
+  </div>
+  <div class="col">
+    <p class="lbl">PHONE · FULL SCREEN</p>
+    <form class="phone" aria-labelledby="p-h">
+      <div class="ph-bar"><b id="p-h">Review your Premium Mpillow</b><button class="x" type="button" aria-label="Close"><svg class="ic" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button></div>
+      <div class="ph-body">
+  <fieldset class="field">
+    <legend>Your rating <span class="req">· required</span></legend>
+    <div class="stars-row"><div class="stars" role="radiogroup" aria-label="Your rating, required">
+  <input type="radio" name="p-r" id="p-r-5" value="5" required><label for="p-r-5" aria-label="5 stars"><svg class="ic" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z"/></svg></label><input type="radio" name="p-r" id="p-r-4" value="4" required checked><label for="p-r-4" aria-label="4 stars"><svg class="ic" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z"/></svg></label><input type="radio" name="p-r" id="p-r-3" value="3" required><label for="p-r-3" aria-label="3 stars"><svg class="ic" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z"/></svg></label><input type="radio" name="p-r" id="p-r-2" value="2" required><label for="p-r-2" aria-label="2 stars"><svg class="ic" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z"/></svg></label><input type="radio" name="p-r" id="p-r-1" value="1" required><label for="p-r-1" aria-label="1 star"><svg class="ic" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z"/></svg></label>
+</div><span class="rate-word">4 of 5</span></div>
+  </fieldset>
+  <div class="field">
+    <label class="fl" for="p-t">How does it feel?</label>
+    <textarea id="p-t" name="text" minlength="30" required aria-describedby="p-th">I sleep on my side and my old pillow went flat by morning. We tried a few mixes at the studio and went with the Side Balance mix. Four weeks in, it still feels the same height every night.</textarea>
+    <p class="hint" id="p-th"><span>What you chose, how you sleep, how it feels after a few weeks.</span><span class="nw num">188 characters · at least 30</span></p>
+  </div>
+  <fieldset class="field">
+    <legend>How do you sleep? <span class="opt">· optional</span></legend>
+    <div class="chips">
+      <label><input type="radio" name="p-sl" value="0" checked><span>On my side</span></label><label><input type="radio" name="p-sl" value="1"><span>On my back</span></label><label><input type="radio" name="p-sl" value="2"><span>On my front</span></label><label><input type="radio" name="p-sl" value="3"><span>A mix</span></label>
+    </div>
+  </fieldset>
+  <div class="field">
+    <label class="photo"><input type="file" accept="image/*" multiple><span class="pi"><svg class="ic" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 5h6"/><path d="M19 2v6"/><path d="M21 11.5V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h7.5"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/><circle cx="9" cy="9" r="2"/></svg></span><span>Add photos<small>Optional, up to 3</small></span></label>
+  </div>
+  <div class="field"><div class="chose">
+  <div class="xr"><svg class="xray" viewBox="-6 -6 100 53.1" width="100" height="53.1" role="img" aria-label="Top view of the pillow: left side, centre and right side sections with their filling layers, and the neck support area at the front">
+    <defs><clipPath id="p-x-clip"><path d="M8.1 0.0L9.5 0.1L10.8 0.4L11.8 1.0L12.8 1.7L13.4 2.3L13.8 3.1L15.0 5.7L16.1 7.4L17.3 8.9L18.7 10.1L19.6 10.7L20.9 11.4L20.8 11.3L20.8 11.3L20.8 11.4L21.1 11.5L21.0 11.4L21.8 11.7L22.8 11.9L24.6 12.1L25.7 12.1L26.8 11.9L27.8 11.6L28.7 11.2L29.7 10.8L30.5 10.2L31.9 8.9L32.9 7.7L33.8 5.9L34.3 4.6L34.6 3.4L35.1 0.7L35.4 0.3L35.8 0.0L51.8 0.0L52.2 0.1L52.5 0.4L52.8 0.8L52.9 2.2L53.2 3.2L53.9 5.6L55.0 7.7L56.0 9.0L57.4 10.2L58.9 11.2L59.9 11.5L61.2 11.9L62.2 12.0L63.2 12.1L65.0 12.0L66.6 11.6L68.3 10.8L69.8 9.7L71.1 8.3L72.1 6.9L73.1 5.2L73.9 3.3L74.4 2.5L75.2 1.6L76.2 0.8L77.3 0.3L78.8 0.0L81.1 0.0L81.8 0.1L82.6 0.3L83.6 0.8L84.5 1.6L85.3 2.6L85.9 3.8L86.4 5.2L87.0 7.4L87.4 9.7L87.7 11.7L87.9 13.9L88.0 15.6L87.8 18.8L87.5 21.3L87.0 24.4L86.5 26.6L86.1 28.0L84.9 30.5L83.6 32.7L82.1 34.6L80.2 36.5L78.1 38.0L75.8 39.3L73.4 40.2L71.0 40.8L68.8 41.1L65.8 41.1L63.7 41.0L61.7 40.8L60.4 40.5L59.2 40.1L55.3 38.0L53.9 37.4L52.6 36.9L51.3 36.5L49.9 36.2L48.2 36.1L46.3 36.0L39.9 36.1L38.1 36.2L36.4 36.5L34.9 37.0L33.3 37.6L29.2 39.8L28.1 40.3L26.8 40.6L25.0 41.0L22.2 41.1L18.4 41.0L16.1 40.7L13.8 40.0L12.4 39.4L11.1 38.8L9.7 37.9L8.5 37.1L7.4 36.2L6.3 35.2L5.4 34.1L4.5 33.0L3.6 31.8L2.9 30.5L2.4 29.3L1.8 27.9L1.2 26.0L0.4 21.4L0.0 17.2L0.0 15.7L0.1 13.6L0.4 11.1L0.8 8.3L1.3 5.6L1.8 4.1L2.3 3.0L2.8 2.1L3.5 1.4L4.2 0.9L5.1 0.4L5.9 0.2L6.9 0.0Z"/></clipPath></defs>
+    <path d="M8.1 0.0L9.5 0.1L10.8 0.4L11.8 1.0L12.8 1.7L13.4 2.3L13.8 3.1L15.0 5.7L16.1 7.4L17.3 8.9L18.7 10.1L19.6 10.7L20.9 11.4L20.8 11.3L20.8 11.3L20.8 11.4L21.1 11.5L21.0 11.4L21.8 11.7L22.8 11.9L24.6 12.1L25.7 12.1L26.8 11.9L27.8 11.6L28.7 11.2L29.7 10.8L30.5 10.2L31.9 8.9L32.9 7.7L33.8 5.9L34.3 4.6L34.6 3.4L35.1 0.7L35.4 0.3L35.8 0.0L51.8 0.0L52.2 0.1L52.5 0.4L52.8 0.8L52.9 2.2L53.2 3.2L53.9 5.6L55.0 7.7L56.0 9.0L57.4 10.2L58.9 11.2L59.9 11.5L61.2 11.9L62.2 12.0L63.2 12.1L65.0 12.0L66.6 11.6L68.3 10.8L69.8 9.7L71.1 8.3L72.1 6.9L73.1 5.2L73.9 3.3L74.4 2.5L75.2 1.6L76.2 0.8L77.3 0.3L78.8 0.0L81.1 0.0L81.8 0.1L82.6 0.3L83.6 0.8L84.5 1.6L85.3 2.6L85.9 3.8L86.4 5.2L87.0 7.4L87.4 9.7L87.7 11.7L87.9 13.9L88.0 15.6L87.8 18.8L87.5 21.3L87.0 24.4L86.5 26.6L86.1 28.0L84.9 30.5L83.6 32.7L82.1 34.6L80.2 36.5L78.1 38.0L75.8 39.3L73.4 40.2L71.0 40.8L68.8 41.1L65.8 41.1L63.7 41.0L61.7 40.8L60.4 40.5L59.2 40.1L55.3 38.0L53.9 37.4L52.6 36.9L51.3 36.5L49.9 36.2L48.2 36.1L46.3 36.0L39.9 36.1L38.1 36.2L36.4 36.5L34.9 37.0L33.3 37.6L29.2 39.8L28.1 40.3L26.8 40.6L25.0 41.0L22.2 41.1L18.4 41.0L16.1 40.7L13.8 40.0L12.4 39.4L11.1 38.8L9.7 37.9L8.5 37.1L7.4 36.2L6.3 35.2L5.4 34.1L4.5 33.0L3.6 31.8L2.9 30.5L2.4 29.3L1.8 27.9L1.2 26.0L0.4 21.4L0.0 17.2L0.0 15.7L0.1 13.6L0.4 11.1L0.8 8.3L1.3 5.6L1.8 4.1L2.3 3.0L2.8 2.1L3.5 1.4L4.2 0.9L5.1 0.4L5.9 0.2L6.9 0.0Z" fill="#121417"/>
+    <g clip-path="url(#p-x-clip)"><rect x="0" y="0" width="27.8" height="41.1" fill="#8db4d4" fill-opacity=".07"/><rect x="27.8" y="0" width="32.4" height="41.1" fill="#97c4a6" fill-opacity=".07"/><rect x="60.2" y="0" width="27.8" height="41.1" fill="#d4bb8c" fill-opacity=".07"/><rect x="35.9" y="1.4" width="16.2" height="8.5" rx="4.3" fill="#c0a3dd" fill-opacity=".28" stroke="#c0a3dd" stroke-width="1.5"/><g stroke="#ffffff" stroke-opacity=".16" stroke-dasharray="3 4" stroke-width="1"><line x1="27.8" y1="0" x2="27.8" y2="41.1"/><line x1="60.2" y1="0" x2="60.2" y2="41.1"/><line x1="0" y1="13.7" x2="88" y2="13.7"/><line x1="0" y1="27.4" x2="88" y2="27.4"/></g></g>
+    <path d="M8.1 0.0L9.5 0.1L10.8 0.4L11.8 1.0L12.8 1.7L13.4 2.3L13.8 3.1L15.0 5.7L16.1 7.4L17.3 8.9L18.7 10.1L19.6 10.7L20.9 11.4L20.8 11.3L20.8 11.3L20.8 11.4L21.1 11.5L21.0 11.4L21.8 11.7L22.8 11.9L24.6 12.1L25.7 12.1L26.8 11.9L27.8 11.6L28.7 11.2L29.7 10.8L30.5 10.2L31.9 8.9L32.9 7.7L33.8 5.9L34.3 4.6L34.6 3.4L35.1 0.7L35.4 0.3L35.8 0.0L51.8 0.0L52.2 0.1L52.5 0.4L52.8 0.8L52.9 2.2L53.2 3.2L53.9 5.6L55.0 7.7L56.0 9.0L57.4 10.2L58.9 11.2L59.9 11.5L61.2 11.9L62.2 12.0L63.2 12.1L65.0 12.0L66.6 11.6L68.3 10.8L69.8 9.7L71.1 8.3L72.1 6.9L73.1 5.2L73.9 3.3L74.4 2.5L75.2 1.6L76.2 0.8L77.3 0.3L78.8 0.0L81.1 0.0L81.8 0.1L82.6 0.3L83.6 0.8L84.5 1.6L85.3 2.6L85.9 3.8L86.4 5.2L87.0 7.4L87.4 9.7L87.7 11.7L87.9 13.9L88.0 15.6L87.8 18.8L87.5 21.3L87.0 24.4L86.5 26.6L86.1 28.0L84.9 30.5L83.6 32.7L82.1 34.6L80.2 36.5L78.1 38.0L75.8 39.3L73.4 40.2L71.0 40.8L68.8 41.1L65.8 41.1L63.7 41.0L61.7 40.8L60.4 40.5L59.2 40.1L55.3 38.0L53.9 37.4L52.6 36.9L51.3 36.5L49.9 36.2L48.2 36.1L46.3 36.0L39.9 36.1L38.1 36.2L36.4 36.5L34.9 37.0L33.3 37.6L29.2 39.8L28.1 40.3L26.8 40.6L25.0 41.0L22.2 41.1L18.4 41.0L16.1 40.7L13.8 40.0L12.4 39.4L11.1 38.8L9.7 37.9L8.5 37.1L7.4 36.2L6.3 35.2L5.4 34.1L4.5 33.0L3.6 31.8L2.9 30.5L2.4 29.3L1.8 27.9L1.2 26.0L0.4 21.4L0.0 17.2L0.0 15.7L0.1 13.6L0.4 11.1L0.8 8.3L1.3 5.6L1.8 4.1L2.3 3.0L2.8 2.1L3.5 1.4L4.2 0.9L5.1 0.4L5.9 0.2L6.9 0.0Z" fill="none" stroke="#e8eef7" stroke-opacity=".7" stroke-width="1.5" stroke-linejoin="round"/>
+    
+  </svg></div>
+  <div><b>What you chose</b><p class="ln">Premium Mpillow · Size M · Side Balance mix<br>Left side 3 layers · Centre 2 · Right side 3 · Neck support 1 piece</p><p class="why">From order MP-10482. It shows with your review, so others can see what you chose.</p></div>
+</div></div>
+  <p class="by"><span class="av" aria-hidden="true">MS</span><span>Shown as <b>Mpillow S.</b> <small>· first name and initial, from your account</small></span></p>
+  <p class="check-line"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></svg><span>Our team checks every review before it shows. Your +100 points land once it's checked, whatever the stars.</span></p></div>
+      <div class="ph-foot"><button class="btn btn-primary btn-block" type="submit">Send review</button><button class="btn btn-block" type="button">Not now</button></div>
+    </form>
+  </div>
+</section>
+
+<section class="step" aria-label="Step 3">
+  <div class="cap"><b>3</b><h2>Sent, then Google</h2><p>The Google step is offered to everyone who sends a review, whatever the stars. It never asks for a good one.</p></div>
+  <div class="col">
+    <p class="lbl">DESKTOP · SAME DIALOG, AFTER SENDING</p>
+    <div class="bd"><div class="dlg" role="dialog" aria-labelledby="s-h">
+      <div class="dlg-h"><div><h3 id="s-h">Review your Premium Mpillow</h3></div><button class="x" type="button" aria-label="Close"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button></div>
+      <div class="dlg-b"><div class="sent"><span class="sent-ic"><svg class="ic" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></span><div>
+  <h4>Thanks for your review</h4>
+  <p>Our team checks it before it shows on the Premium Mpillow page, usually within 2 days.</p>
+  <div class="row"><span class="chip chip-wait"><svg class="ic" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>Waiting for our check</span><span class="pts"><svg class="ic" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M18.09 10.37A6 6 0 1 1 10.34 18"/><path d="M7 6h1v4"/><path d="m16.71 13.88.7.71-2.82 2.82"/></svg>+100 once it's checked</span></div>
+</div></div><section class="g-card" aria-labelledby="g-h-d">
+  <div class="g-top"><b id="g-h-d">Share it on Google too</b><span class="pts"><svg class="ic" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M18.09 10.37A6 6 0 1 1 10.34 18"/><path d="M7 6h1v4"/><path d="m16.71 13.88.7.71-2.82 2.82"/></svg>+50</span></div>
+  <p>Your review helps people find the studio on Google Maps. Paste it there as it is, or write it your own way.</p>
+  <div class="g-quote"><span class="stars-s" role="img" aria-label="4 out of 5 stars"><i class="s-on"><svg class="ic" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z"/></svg></i><i class="s-on"><svg class="ic" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z"/></svg></i><i class="s-on"><svg class="ic" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z"/></svg></i><i class="s-on"><svg class="ic" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z"/></svg></i><i class="s-off"><svg class="ic" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z"/></svg></i></span>I sleep on my side and my old pillow went flat by morning. We tried a few mixes at the studio and went with the Side Bal…</div>
+  <div class="g-acts">
+    <button class="btn btn-sm" type="button"><svg class="ic" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>Copy my review</button>
+    <a class="btn btn-sm" href="https://g.page/r/[STUDIO_ID]/review"><svg class="ic" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h11"/></svg>Open Google Maps</a>
+    <button class="btn btn-sm" type="button"><svg class="ic" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>I've posted it</button>
+  </div>
+  <p class="small-print">+50 once our team finds it on Google, whatever the stars. One Google review per account.</p>
+</section></div>
+      <div class="dlg-f"><span class="note">You can find this later under Your reviews.</span><button class="btn btn-primary" type="button">Done</button></div>
+    </div></div>
+  </div>
+  <div class="col">
+    <p class="lbl">PHONE</p>
+    <div class="phone">
+      <div class="ph-bar"><b>Review sent</b><button class="x" type="button" aria-label="Close"><svg class="ic" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button></div>
+      <div class="ph-body"><div class="sent"><span class="sent-ic"><svg class="ic" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></span><div>
+  <h4>Thanks for your review</h4>
+  <p>Our team checks it before it shows on the Premium Mpillow page, usually within 2 days.</p>
+  <div class="row"><span class="chip chip-wait"><svg class="ic" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>Waiting for our check</span><span class="pts"><svg class="ic" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M18.09 10.37A6 6 0 1 1 10.34 18"/><path d="M7 6h1v4"/><path d="m16.71 13.88.7.71-2.82 2.82"/></svg>+100 once it's checked</span></div>
+</div></div><section class="g-card" aria-labelledby="g-h-p">
+  <div class="g-top"><b id="g-h-p">Share it on Google too</b><span class="pts"><svg class="ic" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M18.09 10.37A6 6 0 1 1 10.34 18"/><path d="M7 6h1v4"/><path d="m16.71 13.88.7.71-2.82 2.82"/></svg>+50</span></div>
+  <p>Your review helps people find the studio on Google Maps. Paste it there as it is, or write it your own way.</p>
+  <div class="g-quote"><span class="stars-s" role="img" aria-label="4 out of 5 stars"><i class="s-on"><svg class="ic" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z"/></svg></i><i class="s-on"><svg class="ic" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z"/></svg></i><i class="s-on"><svg class="ic" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z"/></svg></i><i class="s-on"><svg class="ic" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z"/></svg></i><i class="s-off"><svg class="ic" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z"/></svg></i></span>I sleep on my side and my old pillow went flat by morning. We tried a …</div>
+  <div class="g-acts">
+    <button class="btn btn-sm" type="button"><svg class="ic" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>Copy my review</button>
+    <a class="btn btn-sm" href="https://g.page/r/[STUDIO_ID]/review"><svg class="ic" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h11"/></svg>Open Google Maps</a>
+    <button class="btn btn-sm" type="button"><svg class="ic" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>I've posted it</button>
+  </div>
+  <p class="small-print">+50 once our team finds it on Google, whatever the stars. One Google review per account.</p>
+</section></div>
+      <div class="ph-foot"><button class="btn btn-primary btn-block" type="button">Done</button></div>
+    </div>
+  </div>
+</section>
+
+<section class="step" aria-label="Step 4">
+  <div class="cap"><b>4</b><h2>After "I've posted it"</h2><p>The Google card turns into a waiting line. Our team matches the review on the studio's Google page, then the +50 lands.</p></div>
+  <div class="col">
+    <p class="lbl">DESKTOP · IN PLACE OF THE GOOGLE CARD</p>
+    <div class="tile"><div class="checking"><span class="ci"><svg class="ic" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg></span><div><b>Checking Google · +50 once we find it</b><span>We look for your review on the studio's Google Maps page, usually within a week. Nothing else to do.</span></div></div></div>
+  </div>
+  <div class="col">
+    <p class="lbl">PHONE</p>
+    <div class="phone"><div class="ph-body"><div class="checking"><span class="ci"><svg class="ic" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg></span><div><b>Checking Google · +50 once we find it</b><span>We look for your review on the studio's Google Maps page, usually within a week. Nothing else to do.</span></div></div></div></div>
+  </div>
+</section>
+
+<section class="step one-col" aria-label="Step 5">
+  <div class="cap"><b>5</b><h2>What a new visitor sees</h2><p>Once our team approves it, on the Premium Mpillow page. A compact preview: the product-page layout is designed separately.</p></div>
+  <div class="col">
+    <div class="pp">
+      <div class="pp-h">
+        <div><h3>What people say about the Premium Mpillow</h3><p class="avg"><b>4.7</b><span class="stars-s" role="img" aria-label="4.7 out of 5 stars"><i class="s-on"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z"/></svg></i><i class="s-on"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z"/></svg></i><i class="s-on"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z"/></svg></i><i class="s-on"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z"/></svg></i><i class="s-part"><span class="s-off"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z"/></svg></span><span class="s-on" style="clip-path:inset(0 30% 0 0)"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z"/></svg></span></i></span><span>from 38 reviews</span></p></div>
+        <p class="note">Every review is checked by our team before it shows. "Verified purchase" means we found their order.</p>
+      </div>
+      <article class="rv">
+        <div class="rv-who">
+          <b>Mpillow S.</b>
+          <span class="ver"><svg class="ic" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.85 8.62a4 4 0 0 1 4.78-4.77 4 4 0 0 1 6.74 0 4 4 0 0 1 4.78 4.78 4 4 0 0 1 0 6.74 4 4 0 0 1-4.77 4.78 4 4 0 0 1-6.75 0 4 4 0 0 1-4.78-4.77 4 4 0 0 1 0-6.76Z"/><path d="m9 12 2 2 4-4"/></svg>Verified purchase</span>
+          <dl><dt>Pillow </dt><dd>Premium Mpillow · Size M</dd><dt>Mix </dt><dd>Side Balance</dd><dt>Sleeps </dt><dd>On their side</dd><dt>Bought </dt><dd>Nov 2026</dd></dl>
+        </div>
+        <div class="rv-main">
+          <p><span class="stars-s" role="img" aria-label="4 out of 5 stars"><i class="s-on"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z"/></svg></i><i class="s-on"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z"/></svg></i><i class="s-on"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z"/></svg></i><i class="s-on"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z"/></svg></i><i class="s-off"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z"/></svg></i></span><span class="when">Reviewed 18 Dec 2026</span></p>
+          <p class="txt">I sleep on my side and my old pillow went flat by morning. We tried a few mixes at the studio and went with the Side Balance mix. Four weeks in, it still feels the same height every night.</p>
+          <p class="disc"><svg class="ic" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M18.09 10.37A6 6 0 1 1 10.34 18"/><path d="M7 6h1v4"/><path d="m16.71 13.88.7.71-2.82 2.82"/></svg>Got 100 points for reviewing</p>
+          <div class="reply"><b><svg class="ic" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 17 4 12 9 7"/><path d="M20 18v-2a4 4 0 0 0-4-4H4"/></svg>Reply from Mpillow</b><p>Thank you for coming in to try the mixes. If the height ever changes, bring it by and we'll check the fillings with you.</p></div>
+        </div>
+      </article>
+    </div>
+    <p class="ann">Sample figures. The average and count are the approved reviews shown on the page.</p>
+  </div>
+</section>
+</body>
+</html>

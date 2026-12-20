@@ -375,6 +375,9 @@ terms are advertised anyway:
   Bonus milestones (slice 09) are not tiers: each pays a one-time bonus and changes nothing else.
 - **Points for reviews.** Google's policy forbids rewarding reviews, and so does the CRM
   (*Review request*).
+  *Amended 2026-12-19 (owner, ADR 0070):* the account page pays for a Shop review once Staff
+  approve it and for a Linked Google review, whatever the stars; the Review request still
+  offers nothing. See `PRD-account-home`.
 - **Referral rewards.** They need their own PRD. Partner attribution (ADR 0015) already owns
   referral codes.
 - **Cashing out, transferring, gifting or buying points.** Keeping them out keeps points a

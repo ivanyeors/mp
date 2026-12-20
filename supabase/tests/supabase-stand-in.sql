@@ -1,6 +1,7 @@
 -- What Supabase gives a project before its first migration, as far as the
--- migrations in supabase/migrations reach: the API roles, the auth, storage
--- and cron schemas, and `customers_data`, a table made in the dashboard
+-- migrations in supabase/migrations reach: the API roles and the default
+-- privileges they get on new tables, the auth, storage and cron schemas, and
+-- `customers_data`, a table made in the dashboard
 -- before migrations were kept. For checks that apply every migration to a
 -- throwaway local Postgres (scripts/check-bounce-unsubscribes-sql.sh). Never
 -- run against a real project.
@@ -15,6 +16,12 @@ create schema if not exists extensions;
 create schema if not exists storage;
 create schema if not exists cron;
 grant usage on schema public, extensions to anon, authenticated, service_role;
+-- Supabase's default privileges: a table, sequence or function a migration
+-- (run as postgres) makes in public starts with every permission for the API
+-- roles, so a migration that keeps a role out must revoke it itself.
+alter default privileges for role postgres in schema public grant all on tables to anon, authenticated, service_role;
+alter default privileges for role postgres in schema public grant all on sequences to anon, authenticated, service_role;
+alter default privileges for role postgres in schema public grant all on functions to anon, authenticated, service_role;
 
 create table if not exists auth.users (
   id uuid primary key default gen_random_uuid(),

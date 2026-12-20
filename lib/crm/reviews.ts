@@ -142,6 +142,7 @@ export type CustomerReviewsData = {
   shop: ShopReviewSummary[];
   request: ReviewRequestSummary | null;
   possible: Array<{ review: GoogleReviewSummary; reason: string }>;
+  googleClaimedAt: string | null;
 };
 
 export type CurrentGoogleReviewLink = {

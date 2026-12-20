@@ -573,8 +573,9 @@ A review of the business on Google Maps, kept as a `google_reviews` row keyed by
 _Avoid_: the Places API testimonials on the landing page (`lib/google/places-reviews.ts` — Google's top five, read once a week, read-only, never stored)
 
 **Shop review**:
-A review a signed-in **Customer** leaves on a **Storefront product** (`product_reviews`). Only a signed-in **Customer** can write one (no purchase needed), and its byline is that **Customer**'s name ("Jane D."), never typed in. Starts `pending`; a **Shop moderator** approves it onto the product page or rejects it. It may carry our **Store reply**.
-_Avoid_: "product review" when the source matters on a Telegram card — the card says SHOP REVIEW; a review form for visitors who are not signed in
+A review a signed-in **Customer** leaves on a **Storefront product** (`product_reviews`). Only a signed-in **Customer** can write one (no purchase needed), and its byline is that **Customer**'s name ("Jane D."), never typed in. Starts `pending`; a **Shop moderator** approves it onto the product page or rejects it, and never edits what the customer wrote. Only approved reviews are ever read for a page. It may carry our **Store reply**.
+A review of a customised build (a **Result** line has no **Variant**) is a Shop review of its product line's **Storefront product**: `mpillow-premium` (Premium Mpillow), `mpillow-basic` (Basic Mpillow) or `mbolster` (Mbolster). For those three the server looks for the writer's paid line of that product type and **Tier** in `customer_purchase_lines` and stores its Order as `order_id` (the newest, or the one the client named if it is one of theirs); the client never decides it (PRD-product-page-reviews). A review whose `order_id` is backed by such a line shows "Verified purchase", with that line's size for a pillow. They show on the product's learn page (`/mpillow-premium`, `/mpillow-basic`, `/bolster`: a rating summary under the lede and a `#reviews` section with the form at `#write-review`), up to three on the home page ahead of the Google testimonials (the newest approved with text, any stars), and the account order page links each of those lines to `#write-review`. `order_id`, `customer_id` and the email never reach the browser, and Google reviews are never counted into these averages.
+_Avoid_: "product review" when the source matters on a Telegram card — the card says SHOP REVIEW; a review form for visitors who are not signed in; a fixed or made-up rating on a product page; offering anything for a review (the **Review request** rule)
 
 **Store reply**:
 Our public reply to a **Shop review** (`product_reviews.store_reply`), shown under it on the product page while the review is approved. Set by replying to the review's **Review card** in Telegram (unless the reply is a **Team note**), on a pending or approved review, by someone allowed Reply to shop reviews; it goes up at once, with no draft or Post step. Replying again replaces it; Remove reply on the card takes it down.
@@ -628,7 +629,7 @@ _Avoid_: calling it marketing, or gating it on **Marketing consent** (migration 
 
 **Review request**:
 The one message, by email and (when they opted in) WhatsApp, that asks a **Customer** for a **Google review**, with an unconditional *"need anything else? message us"* line. It goes once per Customer, ever, to every eligible Customer alike.
-_Avoid_: choosing who is asked by satisfaction, returns or ratings, or offering anything for a review — both break Google's review policy
+_Avoid_: choosing who is asked by satisfaction, returns or ratings, or offering anything for a review — both break Google's review policy. The message itself still offers nothing; the account page's **Activity points** for a Shop review and a **Linked Google review** (ADR 0070, owner, 2026-12-19) are never mentioned in it
 
 **Linked Google review**:
 A **Google review** that **Staff** have confirmed belongs to a **Customer**. Google never says who wrote a review, so the code only suggests a match, from the name and the timing of a **Review request**.
@@ -677,6 +678,34 @@ _Avoid_: "tier", "level" or "status" (nothing changes after a milestone but the 
 **Points expiry**:
 Retired (owner, 2026-10-31; ADR 0030 amendment). Points never expire: a balance is kept however long it is between orders, no reminder is sent about it, and no date is shown beside it.
 _Avoid_: an expiry date, a "use them before" reminder, or any copy that implies points lapse
+
+**Activity points**:
+Points for looking after a pillow and for using the account page (ADR 0070), each kind written by one database function and paid once per its `points_ledger.activity_key`: `care_done` (a **Tick**, per pillow: cover sheets 1, pillow case 2, whole pillow 5), `care_month` (**Month complete**, 5), `sleep_logged` (a night in the **Sleep log**, 1), `visit_attended` (a **Re-adjustment booking** Staff mark *Attended*, 50), `review_checked` (a **Shop review** of a product the Customer bought, once Staff approve it, whatever the stars, 100 once per product) and `google_review_linked` (a **Linked Google review**, 50 once per account). Each amount is a `site_settings` key; 0 turns it off and hides its offer. Usable at once, never taken back, nothing for partners, and never counted towards a **Milestone bonus**.
+_Avoid_: "rewards", "game", "streak", "score"; paying for a review when it is written, or for *I've posted it*; counting them towards a Milestone bonus
+
+**Wash day**:
+The one weekday a **Customer**'s pillows are washed on (`customers.wash_day`, ISO 1 to 7, default 5, Friday), for every pillow on the account (owner, 2026-12-19: "no one will wash in different dates"). Cover sheets fall on every wash day, the pillow case on the third wash day of each month, and the whole pillow once a year on the first wash day on or after the anniversary of the earliest pillow still held, every pillow together. A pillow is due from the first wash day after it started: the day it was delivered here or, for a **Pillow on record**, its start on record. On an account with Shopify-era orders, everyone on record when the starts were first filled starts on the import date, a one-time setup; after that only the account holder of such an account does, and anyone else starts from their own earliest **Fitting record**, else the Staff link's date (owner, 2026-12-19: Dad, first fitted in March 2027, starts on his fitting date). Each person counts once. A person on record lends their start on record to one pillow: the earliest delivered of the pillows they hold now (same day: the lower order item, then unit), which starts from the earlier of its delivery and that start. Every other pillow, and a pillow no one is named for, starts from its own delivery; a person on record holding no pillow delivered here has one pillow from their start on record. Which pillow carries the start is worked out each time the page is read, so it follows renaming, returns and Staff unlinking: while the person is on record their start stays counted, on another pillow of theirs or alone, whatever is renamed or returned. A kept start is lent only while the person is on record: for someone Staff unlink it is lent to no pillow until they are linked again, and a person who no longer holds a pillow drops out. Starts are kept in `care_starts` and never changed (owner, 2026-12-19): the stored value itself never changes, only which pillow it is lent to, if any. A person's start on record is kept at the first page load after they are on record and that day has come (for everyone on record when the table was added, by the migration), and a later fitting, Staff link save, **Re-adjustment**, or fitting edit or delete never moves it; a pillow's delivery day is kept once per pillow at the first page load after it is delivered, and a later Staff change to the order's delivery date never moves it. Nothing else depends on when a page loads. When Staff first put someone on record after a pillow of theirs was delivered, and their start on record is earlier, that pillow's start moves back to it once, and the whole wash's anniversary moves with it: a whole wash then open and not ticked closes, and one already ticked stays paid; the next comes on the new anniversary only if that is at least 300 days after the last whole wash done, else on the anniversary after. No two whole washes are fewer than 300 days apart: a whole wash dated within 300 days, before or after, of one already ticked is not offered or shown, and is never among the washes a wash day change would close, and the database refuses its tick. So a whole wash whose date moves after it was ticked (a start lent back, Staff unlinking someone or linking them again, a fitting deleted, an earlier pillow returned, a new order delivered with an earlier date) is never paid twice in a year. An ordinary year never meets the rule: each anniversary's whole wash comes at least 359 days after the last. Changing the wash day moves on every wash not ticked that fell due before the change (`customers.wash_day_set_on`); the account page asks first when a change would close a wash, open now or still ahead, naming each by its date and its points, and the save is refused if a wash would close that the page did not name (owner, 2026-12-19). A bolster has no wash dates.
+_Avoid_: a wash day per person or per pillow; wash dates for an **Mbolster**
+
+**Tick**:
+The Customer's *Mark done* on one wash date (`care_ticks`: task, date, how many pillows it covered). One tick covers every pillow due that day and pays `care_done` per pillow. A wash can be ticked from its date until the day before the next wash of the same kind (the whole pillow: 35 days). A tick is kept even when it pays nothing.
+_Avoid_: one tick per pillow; ticking a wash still ahead
+
+**Moved on**:
+A wash not ticked by the time it closes. It earns nothing and is shown as moved on, never as missed, late or overdue; the next date stands.
+_Avoid_: "missed", "overdue", "late", a red state, a streak count
+
+**Month complete**:
+Every wash of a calendar month that has not moved on is ticked. Paid once per account and month (`care_month`), by the tick that leaves none of that month's washes open or ahead.
+_Avoid_: counting a moved-on wash against the Customer
+
+**Sleep log**:
+The Customer's own record of a night (`sleep_nights`: the evening it began, bedtime, wake time, and how the pillow felt: too low, just right or too high), for last night or the night before. Private: server-only, never on a Staff page. The Customer can delete it all; the ledger keeps the night's date, so a deleted night never pays again. It holds no score and the page draws no health conclusion from it; three nights in seven that felt too high or too low point to changing the firmness or a **Re-adjustment**.
+_Avoid_: "sleep score", "sleep quality", "improve your sleep"; showing it to Staff
+
+**Stamp**:
+A mark on the account page for something done once (named every pillow, a first week of sleep logged, four fresh weeks, a first whole wash, a check-up attended). Worked out from the records each time; nothing is stored and no points are paid.
+_Avoid_: "badge", "level", "achievement unlocked"
 
 ## Email marketing (PRD-email-marketing, PRD-campaign-email-editor, PRD-email-funnel, ADR 0036, ADR 0054)
 
@@ -1234,3 +1263,51 @@ _Avoid_: revenue − Ad spend (that ignores what the goods cost); showing it to 
 **Conversion upload**:
 Sending a paid **Order** to Google Ads as a conversion, daily through the Data Manager API (`ad_conversion_uploads` records each `sent`, `failed` or `skipped`). Sent when the Visit that paid, or any Visit of the same person (same **Customer** or email, never device signals) in the 90 days before `paid_at`, carried a Google click id; the latest such click goes, with the Order total in SGD, `paid_at`, the Order number as transaction id and, when there is an email, its SHA-256 hash (enhanced conversions). The readable email never leaves the server; the table keeps neither email nor hash. Refunds are not sent back (v1). It is the primary Google Ads conversion; a GA4 `purchase` import is secondary (ADR 0062).
 _Avoid_: "conversion tracking" or "the tag" (GTM and the browser `purchase` event, which Google hears separately); "offline conversion import" for a file upload in the Google Ads UI; treating the upload count as the **Google Ads Order** count (it also sends cross-device purchases)
+
+**Answer lede**:
+A direct-answer block immediately after the page H1 (or H2 on sectioned pages). Stored as optional `seo_answer` on **Storefront product** and blog content; falls back to `seo_description` then `description`. Primary pattern for AEO/GEO fact density. Industry “TL;DR” / key-takeaways guidance maps to **Answer lede** — same field, same placement; do not add a second summary UI.
+- **Home hero** (`home.hero.seoAnswer`): **28–40 words**, hard **≤4 lines** (`line-clamp-4`) — layout over the product image wins; still answer-first for extractors.
+- **Other surfaces** (config shells, guides, PDP): prefer **40–60 words** (featured-snippet peak).
+_Avoid_: burying the answer below fold or inside client-only modals; building a separate TL;DR / key-takeaways component; shipping a hero wall of text over the product image
+
+**Copy fit (layout + SEO)**:
+Marketing strings must fit the surface they render in — keyword intent does not excuse overflow. Hard bands for en-US **home hero**:
+- **Hero H1**: **≤2 lines** → 4–8 words and ≤55 characters (`line-clamp-2`). May be a brand tagline; then Singapore / cervical / neck **must** appear in the Answer lede.
+- **Hero subtitle**: optional; ≤12 words when present (omit rather than repeat the lede).
+- **Hero Answer lede (`seoAnswer`)**: **≤4 lines** → 28–40 words (`line-clamp-4`).
+- **Meta title** (separate from H1): 50–60 characters for SERP display; may differ from on-page H1.
+- **Card / section blurbs**: ≤18 words unless the surface is a long-form slide body.
+Canvas Recommended supplies keyword intent; if a Recommended string breaks a band, **compress** — do not drop required intents (Singapore / cervical / neck pain where the surface requires them). They may live in the lede when the H1 is at the 2-line cap.
+_Avoid_: treating canvas Recommended as a license to ignore layout; removing `line-clamp-2` / `line-clamp-4` from the hero; stuffing every keyword into the H1
+
+**Global FAQ**:
+The site-wide Q&A catalog at `/faq` (`faq_categories` / `faq_items`), managed under Settings → FAQ. Covers warranty, shipping, care, and other cross-page topics. Public API `/api/faq` and `FAQPage` JSON-LD on `/faq`.
+_Avoid_: putting page-specific buyer prompts (fit, product differences, configurator process) only here when they belong on the ranking URL as a **Page FAQ**
+
+**Page FAQ**:
+A Q&A list owned by one **FAQ surface**, rendered on that surface’s URL as a compact accordion with `FAQPage` JSON-LD when visible items exist. Stored in `faq_page_sets` / `faq_page_items`, independent of **Global FAQ** — no shared rows in v1 (same question may be copied into both catalogs).
+_Avoid_: conflating with **Global FAQ** (`/faq`); hardcoding page Q&A in TS like guide hubs; dumping the full Global FAQ catalog onto a commercial page
+
+**FAQ surface**:
+The page identity a **Page FAQ** set is keyed to: `home` | `mp-config` | `mbolster-config` | `product:{productId}` (`productId` = **Storefront product** UUID). Home placement is via page-builder `faq` section; PDPs and configurator **SEO shells** auto-show when the surface has ≥1 visible item.
+_Avoid_: inventing surface keys outside that set; tying Page FAQ sets to Global FAQ category IDs
+
+**Editorial hub**:
+An indexable `/guides/{topic}` marketing page for mid-funnel queries (e.g. neck pain Singapore). Contains answer lede, curated internal links, and FAQ JSON-LD. Commercial CTAs point to `mp-config` / `mbolster-config` — not duplicate shop landing pages.
+_Avoid_: using hubs as a second customisation funnel
+
+**SEO shell**:
+Server-rendered crawlable intro (H1, answer lede, JSON-LD) prepended above a client-heavy configurator (`mp-config`, `mbolster-config`). Metadata via server `generateMetadata`.
+_Avoid_: noindexing the actual conversion path
+
+**Curated llms index**:
+The `/llms.txt` file as a concise AI crawler guide (brand, product taxonomy, key URLs, target queries) — not a full mirror of blog/FAQ bodies.
+_Avoid_: dumping entire blog content into llms.txt
+
+**AEO**:
+Answer Engine Optimization — structuring pages so AI answer engines (Perplexity, ChatGPT search, Google AI Overviews) can extract direct, cite-worthy facts.
+_Avoid_: conflating with paid ads or traditional link-building only
+
+**GEO**:
+Generative Engine Optimization — same goal as AEO for generative search citations; share answer-first content and JSON-LD infrastructure.
+_Avoid_: treating GEO as a separate codebase from SEO

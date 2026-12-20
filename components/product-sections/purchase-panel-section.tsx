@@ -19,7 +19,6 @@ type PurchasePanelMessages = {
   heroDescription: string;
   zoomLabel: string;
   salePriceLabel: string;
-  reviewCountLabel: string;
   sizeLabel: string;
   sizePlaceholder: string;
   sizes: string[];
@@ -129,7 +128,6 @@ export function PurchasePanelSection({
             <div>
               <div className="text-sm font-medium text-muted-foreground">{m.salePriceLabel}</div>
               <div className="text-3xl font-bold tabular-nums">{price}</div>
-              <div className="mt-1 text-sm text-muted-foreground">{m.reviewCountLabel}</div>
             </div>
 
             <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:flex-wrap">

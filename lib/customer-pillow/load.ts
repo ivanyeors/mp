@@ -73,7 +73,7 @@ async function linkedByName(admin: SupabaseClient, link: LinkRow): Promise<strin
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-async function loadBoughtPillows(
+export async function loadBoughtPillows(
   admin: SupabaseClient,
   customerId: string,
 ): Promise<

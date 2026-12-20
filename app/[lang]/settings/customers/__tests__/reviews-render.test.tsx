@@ -177,6 +177,7 @@ const DATA: CustomerReviewsData = {
       reason: "full name; asked 11 days before",
     },
   ],
+  googleClaimedAt: null,
 };
 
 const body = (data: CustomerReviewsData, canEdit: boolean) =>
@@ -215,11 +216,34 @@ describe("the Reviews card", () => {
   });
 
   it("says when there is nothing yet", () => {
-    const html = body({ ok: true, google: [], shop: [], request: null, possible: [] }, true);
+    const html = body({ ok: true, google: [], shop: [], request: null, possible: [], googleClaimedAt: null }, true);
     expect(html).toContain("No Google review linked.");
     expect(html).toContain("No shop reviews.");
     expect(html).toContain("Not asked.");
     expect(body({ ...DATA, request: { ...DATA.request!, clickedAt: null, clickCount: 0 } }, true)).toContain("· not clicked");
+  });
+});
+
+describe("a Customer who says they posted a Google review", () => {
+  const CLAIM = "Says they posted a Google review on";
+  const claimedAt = "2026-12-19T03:00:00.000Z";
+
+  it("tells Staff the day of the claim when no Google review is linked", () => {
+    const html = body({ ...DATA, google: [], googleClaimedAt: claimedAt }, false);
+    expect(html).toContain(`${CLAIM} 19 Dec`);
+    expect(html).toContain("No Google review linked.");
+  });
+
+  it("says nothing once a Google review is linked", () => {
+    expect(body({ ...DATA, googleClaimedAt: claimedAt }, true)).not.toContain(CLAIM);
+  });
+
+  it("says nothing without a claim", () => {
+    expect(body({ ...DATA, google: [], googleClaimedAt: null }, true)).not.toContain(CLAIM);
+  });
+
+  it("dates the claim by the Singapore day", () => {
+    expect(body({ ...DATA, google: [], googleClaimedAt: "2026-12-18T17:30:00.000Z" }, false)).toContain(`${CLAIM} 19 Dec`);
   });
 });
 

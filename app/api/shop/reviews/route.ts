@@ -6,6 +6,7 @@ import { linkCustomerToAuthUser } from "@/lib/auth/customer-identity";
 import { notifyNewShopReview } from "@/lib/reviews/shop-reviews";
 import { shopReviewByline } from "@/lib/reviews/shop-review-byline";
 import { PUBLIC_REVIEW_COLUMNS, readApprovedReviews } from "@/lib/reviews/approved-reviews";
+import { isReviewedProductSlug, verifiedOrderIds } from "@/lib/reviews/product-page-reviews";
 
 export const runtime = "nodejs";
 
@@ -57,11 +58,32 @@ export async function POST(req: Request) {
   }
   const admin = supabaseAdmin();
 
-  if (parsed.data.order_id) {
+  const { data: product, error: productError } = await admin
+    .from("products")
+    .select("slug")
+    .eq("id", parsed.data.product_id)
+    .maybeSingle();
+  if (productError) {
+    console.error("[shop/reviews] product read failed", productError.message);
+    return NextResponse.json({ error: "Failed to submit review" }, { status: 500 });
+  }
+
+  let orderId = parsed.data.order_id;
+  if (isReviewedProductSlug(product?.slug)) {
+    const bought = await verifiedOrderIds(admin, customer.id, product.slug).catch((err: unknown) => {
+      console.error("[shop/reviews] purchase read failed", err instanceof Error ? err.message : err);
+      return null;
+    });
+    if (!bought) return NextResponse.json({ error: "Failed to submit review" }, { status: 500 });
+    if (orderId && !bought.includes(orderId)) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
+    orderId ??= bought[0] ?? null;
+  } else if (orderId) {
     const { data: order } = await admin
       .from("orders")
       .select("id, order_items(product_variants(product_id))")
-      .eq("id", parsed.data.order_id)
+      .eq("id", orderId)
       .eq("customer_id", customer.id)
       .maybeSingle();
     const items = (order?.order_items ?? []) as unknown as { product_variants: { product_id: string } | null }[];
@@ -72,7 +94,13 @@ export async function POST(req: Request) {
 
   const { data, error } = await admin
     .from("product_reviews")
-    .insert({ ...parsed.data, author_name: shopReviewByline(customer), customer_id: customer.id, status: "pending" })
+    .insert({
+      ...parsed.data,
+      order_id: orderId,
+      author_name: shopReviewByline(customer),
+      customer_id: customer.id,
+      status: "pending",
+    })
     .select(PUBLIC_REVIEW_COLUMNS)
     .single();
   if (error) {

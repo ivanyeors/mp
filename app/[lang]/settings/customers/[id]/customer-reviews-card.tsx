@@ -129,13 +129,20 @@ export function CustomerReviewsBody({
     onReject?: (reviewId: string) => void;
     onAnswered?: () => void;
 }) {
-    const { google, shop, request, possible } = data;
+    const { google, shop, request, possible, googleClaimedAt } = data;
     return (
         <>
             <section className="space-y-2" aria-label="Google review">
                 <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Google</p>
                 {google.length === 0 ? (
-                    <p className="text-muted-foreground">No Google review linked.</p>
+                    <>
+                        <p className="text-muted-foreground">No Google review linked.</p>
+                        {googleClaimedAt ? (
+                            <p suppressHydrationWarning>
+                                Says they posted a Google review on {reviewShortDate(googleClaimedAt)}
+                            </p>
+                        ) : null}
+                    </>
                 ) : (
                     google.map((r) => (
                         <div key={r.id} className="space-y-1.5 rounded-lg border p-3">
