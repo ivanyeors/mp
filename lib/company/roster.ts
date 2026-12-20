@@ -88,6 +88,14 @@ export function companyProblems(company: Company): string[] {
     if (a.kind !== "dept" && !/^#{2,3} Finish\b/m.test(a.body)) problems.push(`${a.id}: body has no "## Finish" section`);
     if (/BODY_PENDING/.test(a.body)) problems.push(`${a.id}: body not written`);
   }
+  const tasks = new Map<string, AgentTask>();
+  for (const a of company.agents) {
+    for (const t of a.tasks ?? []) {
+      const first = tasks.get(t.trigger);
+      if (!first) tasks.set(t.trigger, t);
+      else if (first.name !== t.name || first.schedule !== t.schedule) problems.push(`${a.id}: task ${t.trigger} has another name or schedule in another agent's file`);
+    }
+  }
   const seen = new Set<string>();
   for (const a of company.agents) {
     let node: Agent | undefined = a;

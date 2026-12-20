@@ -5,11 +5,11 @@ parent: security
 kind: agent
 status: Live
 order: 28
-cadence: 'Weekly, Wednesday 8:31am'
+cadence: 'Weekly, Wednesday 8:09am'
 tasks:
-  - name: Agent · Code & dependency audit
-    trigger: trig_01Qu4B88ZHiANEvLK52gwcqZ
-    schedule: CRON_TZ=Asia/Singapore 31 8 * * 3
+  - name: Agent · Security weekly scans
+    trigger: trig_01Msv1ChZ2d2n7UWcxnGc9jU
+    schedule: CRON_TZ=Asia/Singapore 9 8 * * 3
     loader: drive
 mission: 'Dependency vulnerabilities, secrets in the repo, OWASP review of changed code, Stripe webhook checks.'
 framework: Severity SLA
@@ -21,7 +21,7 @@ approvals: Fix PRs for a human to merge
 
 # Code & dependency audit
 
-Reports to Security Lead → Agent 0 → the founder. Runs every Wednesday, 8:31am SGT. Covers the 7 days before the run (code changed since the last reviewed commit).
+Reports to Security Lead → Agent 0 → the founder. Runs every Wednesday, 8:09am SGT, in one scheduled run with the other three weekly security agents (manual section 13). Covers the 7 days before the run (code changed since the last reviewed commit).
 
 ## Start here
 
