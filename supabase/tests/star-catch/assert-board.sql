@@ -21,7 +21,8 @@ $$;
 
 do $$
 declare
-  a uuid; b uuid; c uuid; d uuid; e uuid; f uuid; h uuid; k uuid; s uuid; x uuid;
+  a uuid; b uuid; c uuid; d uuid; e uuid; f uuid; h uuid; k uuid; s uuid; x uuid; bl uuid; z2 uuid; viewer uuid;
+  i integer;
   gx text := encode(sha256('guest-x'::bytea), 'hex');
   monday timestamptz := date_trunc('week', now() at time zone 'Asia/Singapore') at time zone 'Asia/Singapore';
   t0 timestamptz;
@@ -39,6 +40,8 @@ begin
   insert into customers (email, first_name, last_name) values ('h@sc.test', 'Hidden', 'One') returning id into h;
   insert into customers (email, first_name, last_name) values ('k@sc.test', 'Blocked', 'One') returning id into k;
   insert into customers (email, first_name, last_name) values ('s@sc.test', '   ', null) returning id into s;
+  insert into customers (email, first_name, last_name) values ('bl@sc.test', '  ', 'Blank') returning id into bl;
+  insert into customers (email, first_name, last_name) values ('z2@sc.test', null, null) returning id into z2;
 
   b500 := pg_temp.fin(b, null, 500, t0);
   a500 := pg_temp.fin(a, null, 500, t0 + interval '1 second');
@@ -53,6 +56,7 @@ begin
   perform pg_temp.fin(k, null, 2500, t0);
   perform pg_temp.fin(b, null, 5000, t0, true, 2);
   g700 := pg_temp.fin(null, gx, 700, t0);
+  perform pg_temp.fin(bl, null, 2600, t0);
   insert into star_catch_hidden (customer_id) values (h);
   insert into star_catch_blocks (customer_id) values (k);
 
@@ -60,7 +64,7 @@ begin
   assert (select array_agg(name order by rank) from star_catch_board(null, false, 20, v1))
          = array['Ann L.', 'Mei T.', 'Ivan Y.', 'Zed Q.'],
     'all time: best per Customer, equal totals by the earlier finish; a later worse round, a flagged one, '
-    || 'another sim version, no first name, an email for a name, hidden and blocked are all absent';
+    || 'another sim version, no first name, a blank first name, an email for a name, hidden and blocked are all absent';
   assert (select score from star_catch_board(null, false, 20, v1) where name = 'Ivan Y.') = 500, 'Ivan''s best is 500';
   assert (select bool_and(players = 4) from star_catch_board(null, false, 20, v1)), 'players counts everyone ranked';
   assert (select array_agg(name order by rank) from star_catch_board(null, false, 20, array[1, 2]))
@@ -76,7 +80,6 @@ begin
     from star_catch_board(f, false, 1, v1);
   assert r.ranks = array[1, 3, 4] and r.you = array[false, false, true],
     'the top row, the row above the viewer and the viewer''s own';
-  assert (select count(*) from star_catch_board(f, false, 500, v1)) = 4, 'the limit is at most 100';
 
   -- ------------------------------------------------------------ where a total would stand
   assert star_catch_place(500, false, v1) = 4, 'an equal total stands after its holders';
@@ -94,10 +97,12 @@ begin
   -- ------------------------------------------------------------ the result screen's standing
   select * into r from star_catch_standing(a500, a, null, v1);
   assert r.score = 500 and r.stats = '{"score": 500}' and r.best_before is null, 'Ivan''s first round: no best before';
+  assert r.week_best = 500, 'his best this week';
   assert r.on_board and r.week_rank = 2 and r.above_name = 'Mei T.' and r.above_score = 500, 'second this week, under Mei';
   assert r.shown_as = 'Ivan Y.', 'shown as Ivan Y.';
   select * into r from star_catch_standing(a300, a, null, v1);
   assert r.best_before = 500 and r.week_rank = 2, 'a later, worse round: the best before it is 500';
+  assert r.week_best = 500, 'and the owner''s best this week is still 500';
   select * into r from star_catch_standing(b500, b, null, v1);
   assert r.week_rank = 1 and r.above_name is null and r.above_score is null, 'first: nobody above';
   select * into r from star_catch_standing(aflag, a, null, v1);
@@ -109,7 +114,7 @@ begin
   select * into r from star_catch_standing(d2000, d, null, v1);
   assert not r.on_board and r.shown_as is null, 'nameless: not on the board';
   select * into r from star_catch_standing(g700, null, gx, v1);
-  assert not r.on_board and r.shown_as is null and r.week_rank is null, 'a guest is not on the board';
+  assert not r.on_board and r.shown_as is null and r.week_rank is null and r.week_best is null, 'a guest is not on the board';
   assert r.would_week = 1 and r.would_all = 2, 'and would stand 1st this week, 2nd of all time';
   assert (select count(*) from star_catch_standing(a500, b, null, v1)) = 0, 'no row for someone else''s round';
   assert (select count(*) from star_catch_standing(g700, null, null, v1)) = 0, 'no row for nobody';
@@ -135,6 +140,14 @@ begin
   assert char_length(star_catch_display_name(repeat('x', 40), 'Yeo')) <= 19, '16 characters and an initial at most';
   assert star_catch_display_name('伟明', '陈') = '伟明 陈.', 'any script';
   assert star_catch_display_name('Iv' || chr(10) || 'an', 'Yeo') = 'Iv an Y.', 'a newline is a space';
+  assert star_catch_display_name(U&'\200D', 'Yeo') is null, 'a zero-width joiner alone is no name';
+  assert star_catch_display_name(U&'Na\200Ddia', null) = 'Nadia', 'a zero-width joiner inside is dropped';
+  assert star_catch_display_name(U&'\202EAna', null) = 'Ana', 'a right-to-left override is dropped';
+  assert star_catch_display_name(U&'\00AD\061C\180E\200B\200C\200E\200F\202A\202B\202C\202D\2060\2066\2069\FEFF', 'X') is null,
+    'a name made only of format characters is no name';
+  assert star_catch_display_name(U&'a\FF20b.com', 'Yeo') is null, 'a fullwidth at sign is an email';
+  assert star_catch_display_name(U&'a\FE6Bb.com', 'Yeo') is null, 'a small at sign is an email';
+  assert star_catch_display_name('Ivan', U&'\202Eyeo') = 'Ivan Y.', 'the initial skips format characters too';
 
   -- ------------------------------------------------------------ the name step
   assert star_catch_set_name(d, 'Nadia', 'Rahman') = 'Nadia N.', 'an empty first name is filled; a real last name is kept';
@@ -152,8 +165,54 @@ begin
     assert false, '31 characters are refused';
   exception when invalid_parameter_value then null;
   end;
+  begin
+    perform star_catch_set_name(f, 'Zed', repeat('q', 31));
+    assert false, 'a last name of 31 characters is refused';
+  exception when invalid_parameter_value then null;
+  end;
+  begin
+    perform star_catch_set_name(z2, U&'\200D\200B', 'Quill');
+    assert false, 'a first name of only format characters is refused';
+  exception when invalid_parameter_value then null;
+  end;
+  begin
+    perform star_catch_set_name(z2, 'kai@x.test', 'Quill');
+    assert false, 'a first name the board would not show is refused';
+  exception when invalid_parameter_value then null;
+  end;
+  begin
+    perform star_catch_set_hidden(a, null);
+    assert false, 'hidden must be true or false';
+  exception when invalid_parameter_value then null;
+  end;
+  begin
+    perform star_catch_set_hidden(null, true);
+    assert false, 'hiding needs a Customer';
+  exception when invalid_parameter_value then null;
+  end;
+  assert star_catch_set_name(z2, '  Kai  ', '') = 'Kai', 'an empty last name is fine';
+  assert (select last_name from customers where id = z2) is null, 'and leaves last_name as it was';
+  assert star_catch_set_name(z2, 'Other', 'Tan') = 'Kai T.', 'a real first name stays; an empty last name is filled later';
+  assert star_catch_set_name(bl, repeat('y', 30), repeat('z', 30)) = repeat('y', 16) || ' B.', '30 characters each is allowed';
+  assert (select first_name from customers where id = bl) = repeat('y', 30), 'and stored whole';
+  update customers set first_name = '  ' where id = bl;
   assert (select array_agg(name order by rank) from star_catch_board(null, false, 20, v1))
          = array['Nadia N.', 'Eve M.', 'Ann L.', 'Mei T.', 'Ivan Y.', 'Zed Q.'], 'named, they are listed';
+
+  -- ------------------------------------------------------------ at most 100 rows
+  for i in 1..105 loop
+    insert into customers (email, first_name, last_name) values ('p' || i || '@sc.test', 'P' || i, 'Many') returning id into x;
+    perform pg_temp.fin(x, null, 100000 - i, t0);
+    if i = 103 then viewer := x; end if;
+  end loop;
+  select count(*) as n, count(distinct rank) as ranks, max(rank) as top, bool_or(rank = 101) as has101,
+         array_agg(rank::integer order by rank) filter (where rank > 100) as tail,
+         array_agg(rank::integer) filter (where is_viewer) as you, max(players) as players into r
+    from star_catch_board(viewer, false, 500, v1);
+  assert r.n = 102 and r.ranks = 102, 'asked for 500: the top 100, the row above the viewer and the viewer, once each';
+  assert r.tail = array[102, 103] and not r.has101 and r.you = array[103], 'rank 102 above the viewer at 103, and no 101';
+  assert r.players = 111, 'players counts all 111 ranked';
+  assert (select count(*) from star_catch_board(null, false, 500, v1)) = 100, 'with no viewer, 100';
 end $$;
 
 rollback;

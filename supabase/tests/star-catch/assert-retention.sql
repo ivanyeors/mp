@@ -25,7 +25,8 @@ declare
   a uuid; z uuid;
   g text := encode(sha256('guest-r'::bytea), 'hex');
   dead uuid; alive uuid; g29 uuid; g31 uuid; best uuid; beaten uuid; flagged uuid; recent uuid; v2best uuid;
-  tie_first uuid; tie_later uuid;
+  tie_first uuid; tie_later uuid; w uuid;
+  same timestamptz := now() - interval '45 days';
 begin
   insert into customers (email, first_name, last_name) values ('a@sc.test', 'Ivan', 'Yeo') returning id into a;
   insert into customers (email, first_name, last_name) values ('z@sc.test', 'Zoe', 'Lim') returning id into z;
@@ -43,6 +44,9 @@ begin
   v2best := pg_temp.fin(a, null, 50, now() - interval '40 days', true, 2);
   tie_first := pg_temp.fin(z, null, 500, now() - interval '45 days');
   tie_later := pg_temp.fin(z, null, 500, now() - interval '40 days');
+  insert into customers (email, first_name, last_name) values ('w@sc.test', 'Wei', 'Ng') returning id into w;
+  perform pg_temp.fin(w, null, 700, same);
+  perform pg_temp.fin(w, null, 700, same);
 
   perform star_catch_sweep();
   assert not exists (select 1 from star_catch_runs where id = dead), 'an open round a day past its deadline goes';
@@ -56,8 +60,10 @@ begin
   assert exists (select 1 from star_catch_runs where id = v2best), 'the best of another sim version stays';
   assert exists (select 1 from star_catch_runs where id = tie_first) and not exists (select 1 from star_catch_runs where id = tie_later),
     'of two equal totals the earlier one is the best';
+  assert (select count(*) from star_catch_runs where customer_id = w) = 1, 'of two equal rounds at the same moment exactly one stays';
   perform star_catch_sweep();
   assert (select count(*) from star_catch_runs where customer_id = a) = 3, 'a second sweep changes nothing';
+  assert (select count(*) from star_catch_runs where customer_id = w) = 1, 'and it stays';
 
   insert into star_catch_blocks (customer_id) values (a);
   insert into star_catch_hidden (customer_id) values (a);

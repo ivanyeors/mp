@@ -181,7 +181,6 @@ export async function finishRun(
     p_customer_id: owner.customerId,
     p_guest_key_hash: owner.guestHash,
     p_taps: taps,
-    p_last_tap_ms: taps.length >= 3 ? taps[taps.length - 3] : 0,
     p_tolerance_ms: TAP_TOLERANCE_MS,
     p_score: result.score,
     p_stats: result,
@@ -207,6 +206,7 @@ export interface Standing {
   shownAs: string | null;
   onBoard: boolean;
   weekRank: number | null;
+  weekBest: number | null;
   above: { name: string; score: number } | null;
   wouldWeek: number;
   wouldAll: number;
@@ -219,6 +219,7 @@ export async function readStanding(db: Db, runId: string, owner: Owner): Promise
     shown_as: string | null;
     on_board: boolean | null;
     week_rank: number | string | null;
+    week_best: number | null;
     above_name: string | null;
     above_score: number | null;
     would_week: number | string;
@@ -236,6 +237,7 @@ export async function readStanding(db: Db, runId: string, owner: Owner): Promise
     shownAs: row.shown_as ?? null,
     onBoard: row.on_board === true,
     weekRank: num(row.week_rank),
+    weekBest: num(row.week_best),
     above: row.above_name !== null && row.above_name !== undefined ? { name: row.above_name, score: Number(row.above_score) } : null,
     wouldWeek: Number(row.would_week),
     wouldAll: Number(row.would_all),

@@ -16,12 +16,18 @@ const canonical = (taps) => `[${taps.join(",")}]`;
 const DAY = 86_400_000;
 const SGT = 8 * 3_600_000;
 
+const FORMAT = /[\u00AD\u061C\u180E\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]/g;
+const AT = /[@\uFF20\uFE6B]/;
+
+export function cleanName(s) {
+  return String(s ?? "").replace(FORMAT, "").replace(/[\p{Cc}\s]+/gu, " ").trim();
+}
+
 export function displayName(first, last) {
-  const clean = (s) => String(s ?? "").replace(/[\p{Cc}\s]+/gu, " ").trim();
-  const f0 = clean(first);
-  const l0 = clean(last);
-  const f = f0.includes("@") ? "" : [...f0].slice(0, 16).join("").trim();
-  const l = l0.includes("@") ? "" : [...l0].slice(0, 1).join("").toUpperCase();
+  const f0 = cleanName(first);
+  const l0 = cleanName(last);
+  const f = AT.test(f0) ? "" : [...f0].slice(0, 16).join("").trim();
+  const l = AT.test(l0) ? "" : [...l0].slice(0, 1).join("").toUpperCase();
   if (!f) return null;
   return l ? `${f} ${l}.` : f;
 }
@@ -41,7 +47,8 @@ export function createStarCatchDb(opts = {}) {
   const blocks = new Set();
   const hidden = new Set();
   const calls = [];
-  const owns = (r, c, g) => (c != null && r.customer_id === c) || (g != null && r.guest_key_hash === g);
+  const one = (c, g) => (c == null) !== (g == null);
+  const owns = (r, c, g) => one(c, g) && ((c != null && r.customer_id === c) || (g != null && r.guest_key_hash === g));
   const customer = (id) => customers().find((c) => c.id === id) ?? null;
   const nameOf = (id) => {
     const c = customer(id);
@@ -99,11 +106,12 @@ export function createStarCatchDb(opts = {}) {
         expired: r.status === "open" && t > r.deadline_at, taps_sha256: r.taps_sha256, score: r.score, stats: r.stats, eligible: r.eligible,
       }];
     },
-    star_catch_finish({ p_run_id, p_customer_id = null, p_guest_key_hash = null, p_taps, p_last_tap_ms, p_tolerance_ms, p_score, p_stats, p_flags }) {
+    star_catch_finish({ p_run_id, p_customer_id = null, p_guest_key_hash = null, p_taps, p_tolerance_ms, p_score, p_stats, p_flags }) {
       if (!Array.isArray(p_taps) || p_taps.length % 3 !== 0 || p_taps.length > 1800 || !(p_score >= 0) || !p_stats
-          || !(p_tolerance_ms >= 0 && p_tolerance_ms <= 1000)) {
-        invalid("A finish carries a tap list, a total and the stats");
+          || !(p_tolerance_ms >= 0 && p_tolerance_ms <= 1000) || !p_taps.every((n) => Number.isSafeInteger(n))) {
+        invalid("A finish carries a tap list of whole numbers, a total and the stats");
       }
+      const lastTap = p_taps.length ? p_taps[p_taps.length - 3] : 0;
       const digest = sha(canonical(p_taps));
       const r = runs.get(p_run_id);
       const t = now();
@@ -114,7 +122,7 @@ export function createStarCatchDb(opts = {}) {
           : [{ reason: "gone", score: null, stats: null, eligible: null }];
       }
       if (t > r.deadline_at) return [{ reason: "expired", score: null, stats: null, eligible: null }];
-      if ((p_last_tap_ms ?? 0) > t - r.started_at + p_tolerance_ms) return [{ reason: "early", score: null, stats: null, eligible: null }];
+      if (lastTap > t - r.started_at + p_tolerance_ms) return [{ reason: "early", score: null, stats: null, eligible: null }];
       Object.assign(r, {
         status: "finished", finished_at: t, taps: [...p_taps], taps_sha256: digest, score: p_score,
         stats: structuredClone(p_stats), flags: p_flags ?? 0, eligible: (p_flags ?? 0) === 0 && !blocks.has(r.customer_id),
@@ -149,6 +157,7 @@ export function createStarCatchDb(opts = {}) {
       return place(p_score, Boolean(p_week), p_sim_versions);
     },
     star_catch_viewer({ p_customer_id = null, p_guest_key_hash = null, p_sim_versions }) {
+      if (!one(p_customer_id, p_guest_key_hash)) return [{ best: null, shown_as: null }];
       const mine = [...runs.values()].filter((r) => r.status === "finished" && p_sim_versions.includes(r.sim_version) && owns(r, p_customer_id, p_guest_key_hash));
       return [{ best: mine.length ? Math.max(...mine.map((r) => r.score)) : null, shown_as: p_customer_id ? nameOf(p_customer_id) : null }];
     },
@@ -161,25 +170,29 @@ export function createStarCatchDb(opts = {}) {
       const week = bests(true, p_sim_versions);
       const mine = listed ? week.find((k) => k.customer_id === run.customer_id) : undefined;
       const above = mine ? week.find((k) => k.rank === mine.rank - 1) : undefined;
+      const joined = (o) => o.claimed_at ?? o.finished_at;
       const before = [...runs.values()].filter((o) => o.status === "finished" && o.id !== run.id && p_sim_versions.includes(o.sim_version)
-        && o.finished_at <= run.finished_at && owns(o, run.customer_id, run.guest_key_hash));
+        && joined(o) <= joined(run) && owns(o, run.customer_id, run.guest_key_hash));
       return [{
         score: run.score, stats: run.stats, best_before: before.length ? Math.max(...before.map((o) => o.score)) : null,
-        shown_as: name, on_board: listed, week_rank: mine?.rank ?? null, above_name: above?.name ?? null, above_score: above?.score ?? null,
+        shown_as: name, on_board: listed, week_rank: mine?.rank ?? null, week_best: mine?.score ?? null, above_name: above?.name ?? null, above_score: above?.score ?? null,
         would_week: place(run.score, true, p_sim_versions), would_all: place(run.score, false, p_sim_versions),
       }];
     },
     star_catch_set_name({ p_customer_id, p_first, p_last }) {
-      const f = String(p_first ?? "").trim();
-      const l = String(p_last ?? "").trim();
-      if (f.length < 1 || f.length > 30 || l.length < 1 || l.length > 30) invalid("A name is 1 to 30 characters");
+      const f = cleanName(p_first);
+      const l = cleanName(p_last);
+      if ([...f].length < 1 || [...f].length > 30 || [...l].length > 30 || displayName(f, null) === null) {
+        invalid("A first name of 1 to 30 letters, and a last name of 30 at most");
+      }
       const c = customer(p_customer_id);
       if (!c) return null;
       if (displayName(c.first_name, null) === null) c.first_name = f;
-      if (displayName(c.last_name, null) === null) c.last_name = l;
+      if (l !== "" && displayName(c.last_name, null) === null) c.last_name = l;
       return displayName(c.first_name, c.last_name);
     },
     star_catch_set_hidden({ p_customer_id, p_hidden }) {
+      if (p_customer_id == null || p_hidden == null) invalid("A Customer and a choice");
       if (p_hidden) hidden.add(p_customer_id);
       else hidden.delete(p_customer_id);
       return hidden.has(p_customer_id);
@@ -189,6 +202,9 @@ export function createStarCatchDb(opts = {}) {
     },
     star_catch_display_name({ p_first, p_last }) {
       return displayName(p_first, p_last);
+    },
+    star_catch_clean_name({ p_name }) {
+      return cleanName(p_name);
     },
   };
   const traced = Object.fromEntries(

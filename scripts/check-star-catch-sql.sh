@@ -58,7 +58,7 @@ sleep 0.3
 pids=()
 for i in 0 1 2 3 4 5; do
   taps="[$((1000 + (i % 3) * 100)), 400, 300]"
-  "${PSQL[@]}" -t -A -c "select reason from star_catch_finish('$run', '$owner', null, '$taps', 1200, 250, 10, '{\"score\": 10}', 0)" \
+  "${PSQL[@]}" -t -A -c "select reason from star_catch_finish('$run', '$owner', null, '$taps', 250, 10, '{\"score\": 10}', 0)" \
     >"$DIR/race.$i" &
   pids+=($!)
 done

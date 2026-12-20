@@ -47,6 +47,8 @@ create table if not exists public.star_catch_runs (
 );
 create index if not exists star_catch_runs_best_idx on public.star_catch_runs (customer_id, score desc, finished_at)
   where status = 'finished' and eligible and customer_id is not null;
+create index if not exists star_catch_runs_own_best_idx on public.star_catch_runs (customer_id, score desc)
+  where status = 'finished' and customer_id is not null;
 create index if not exists star_catch_runs_open_idx on public.star_catch_runs (customer_id) where status = 'open';
 create index if not exists star_catch_runs_guest_idx on public.star_catch_runs (guest_key_hash) where guest_key_hash is not null;
 alter table public.star_catch_runs enable row level security;
@@ -69,15 +71,24 @@ create table if not exists public.star_catch_hidden (
 alter table public.star_catch_hidden enable row level security;
 revoke all on public.star_catch_hidden from anon, authenticated;
 
--- The name on the board: first name (16 characters at most) and last initial. Null without a usable first name.
+-- A name as typed, made safe to show: Unicode format characters (zero-width joiners, bidirectional
+-- overrides, soft hyphens, the byte order mark) removed, control characters and runs of spaces made one
+-- space, trimmed.
+create or replace function public.star_catch_clean_name(p_name text)
+returns text language sql immutable set search_path = public as $$
+  select btrim(regexp_replace(
+           regexp_replace(coalesce(p_name, ''), '[\u00AD\u061C\u180E\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]', '', 'g'),
+           '[[:cntrl:][:space:]]+', ' ', 'g'));
+$$;
+
+-- The name on the board: first name (16 characters at most) and last initial. Null without a usable
+-- first name; anything with an at sign (also the fullwidth and small ones) is taken for an email.
 create or replace function public.star_catch_display_name(p_first text, p_last text)
 returns text language sql immutable set search_path = public as $$
-  with c as (
-    select btrim(regexp_replace(coalesce(p_first, ''), '[[:cntrl:][:space:]]+', ' ', 'g')) as f,
-           btrim(regexp_replace(coalesce(p_last, ''), '[[:cntrl:][:space:]]+', ' ', 'g')) as l),
+  with c as (select star_catch_clean_name(p_first) as f, star_catch_clean_name(p_last) as l),
   n as (
-    select case when c.f like '%@%' then '' else btrim(left(c.f, 16)) end as f,
-           case when c.l like '%@%' then '' else upper(left(c.l, 1)) end as l from c)
+    select case when c.f ~ '[@\uFF20\uFE6B]' then '' else btrim(left(c.f, 16)) end as f,
+           case when c.l ~ '[@\uFF20\uFE6B]' then '' else upper(left(c.l, 1)) end as l from c)
   select case when n.f = '' then null else n.f || case when n.l = '' then '' else ' ' || n.l || '.' end end from n;
 $$;
 
@@ -126,7 +137,8 @@ begin
 end;
 $$;
 
--- What the server needs to replay a round, or its stored result. No row unless the caller owns it.
+-- What the server needs to replay a round, or its stored result. No row unless the caller, named by
+-- exactly one of a Customer id and a guest key hash, owns it.
 create or replace function public.star_catch_run(p_run_id uuid, p_customer_id uuid, p_guest_key_hash text)
 returns table (status text, sim_version integer, field text, seed bigint, elapsed_ms bigint, expired boolean,
                taps_sha256 text, score integer, stats jsonb, eligible boolean)
@@ -134,28 +146,39 @@ language sql stable security definer set search_path = public as $$
   select r.status, r.sim_version, r.field, r.seed, floor(extract(epoch from (now() - r.started_at)) * 1000)::bigint,
          r.status = 'open' and now() > r.deadline_at, r.taps_sha256, r.score, r.stats, r.eligible
     from star_catch_runs r
-   where r.id = p_run_id and (r.customer_id = p_customer_id or r.guest_key_hash = p_guest_key_hash);
+   where r.id = p_run_id and num_nonnulls(p_customer_id, p_guest_key_hash) = 1
+     and (r.customer_id = p_customer_id or r.guest_key_hash = p_guest_key_hash);
 $$;
 
--- The one write of a result. The digest of the taps is worked out here, from the taps themselves.
--- reason: 'finished' (this call flipped the row), 'replayed' (already finished with these same taps:
--- the stored result comes back, nothing changes), or why not: 'gone' (no such round for this owner, or
--- finished with other taps), 'expired' (past its deadline), 'early' (a tap ahead of the database clock).
+-- The one write of a result. The digest of the taps and the time of the last tap are worked out here,
+-- from the taps themselves. reason: 'finished' (this call flipped the row), 'replayed' (already finished
+-- with these same taps: the stored result comes back, nothing changes), or why not: 'gone' (no such round
+-- for this one owner, or finished with other taps), 'expired' (past its deadline), 'early' (a tap ahead of
+-- the database clock).
 create or replace function public.star_catch_finish(
   p_run_id uuid, p_customer_id uuid, p_guest_key_hash text, p_taps jsonb,
-  p_last_tap_ms integer, p_tolerance_ms integer, p_score integer, p_stats jsonb, p_flags integer)
+  p_tolerance_ms integer, p_score integer, p_stats jsonb, p_flags integer)
 returns table (reason text, score integer, stats jsonb, eligible boolean)
 language plpgsql volatile security definer set search_path = public as $$
 declare
   r        record;
+  v_n      integer;
+  v_last   numeric;
   v_digest text;
 begin
   if p_taps is null or jsonb_typeof(p_taps) <> 'array' or jsonb_array_length(p_taps) % 3 <> 0
      or jsonb_array_length(p_taps) > 1800 or p_score is null or p_score < 0 or p_stats is null
-     or p_tolerance_ms is null or p_tolerance_ms not between 0 and 1000 then
-    raise exception 'A finish carries a tap list, a total and the stats' using errcode = 'invalid_parameter_value';
+     or p_tolerance_ms is null or p_tolerance_ms not between 0 and 1000
+     or exists (select 1 from jsonb_array_elements(p_taps) e(v)
+                 where jsonb_typeof(e.v) <> 'number' or e.v::text !~ '^-?[0-9]{1,16}$') then
+    raise exception 'A finish carries a tap list of whole numbers, a total and the stats' using errcode = 'invalid_parameter_value';
   end if;
+  v_n := jsonb_array_length(p_taps);
+  v_last := case when v_n = 0 then 0 else (p_taps ->> (v_n - 3))::numeric end;
   v_digest := encode(sha256(convert_to(replace(p_taps::text, ' ', ''), 'UTF8')), 'hex');
+  if num_nonnulls(p_customer_id, p_guest_key_hash) <> 1 then
+    return query select 'gone'::text, null::integer, null::jsonb, null::boolean; return;
+  end if;
   update star_catch_runs u
      set status = 'finished', finished_at = now(), taps = p_taps, taps_sha256 = v_digest,
          score = p_score, stats = p_stats, flags = coalesce(p_flags, 0),
@@ -164,7 +187,7 @@ begin
    where u.id = p_run_id and u.status = 'open'
      and (u.customer_id = p_customer_id or u.guest_key_hash = p_guest_key_hash)
      and now() <= u.deadline_at
-     and coalesce(p_last_tap_ms, 0) <= extract(epoch from (now() - u.started_at)) * 1000 + p_tolerance_ms
+     and v_last <= extract(epoch from (now() - u.started_at)) * 1000 + p_tolerance_ms
   returning u.score, u.stats, u.eligible into r;
   if found then
     return query select 'finished'::text, r.score, r.stats, r.eligible; return;
@@ -242,27 +265,34 @@ returns bigint language sql stable security definer set search_path = public as 
 $$;
 
 -- The player's own best (every finished round of theirs, ranked or not) and the name they are shown by.
+-- Nulls unless the caller is exactly one of a Customer and a guest key.
 create or replace function public.star_catch_viewer(p_customer_id uuid, p_guest_key_hash text, p_sim_versions integer[])
 returns table (best integer, shown_as text)
 language sql stable security definer set search_path = public as $$
   select (select max(r.score) from star_catch_runs r
            where r.status = 'finished' and r.sim_version = any (p_sim_versions)
              and (r.customer_id = p_customer_id or r.guest_key_hash = p_guest_key_hash)),
-         (select star_catch_display_name(c.first_name, c.last_name) from customers c where c.id = p_customer_id);
+         (select star_catch_display_name(c.first_name, c.last_name) from customers c where c.id = p_customer_id)
+   where num_nonnulls(p_customer_id, p_guest_key_hash) = 1
+  union all
+  select null::integer, null::text where num_nonnulls(p_customer_id, p_guest_key_hash) <> 1;
 $$;
 
 -- What the result screen shows for one finished round of the caller's: its total and stats as stored,
--- the owner's best before it, the name they are shown by, whether this round counts on the board, and
--- for a round that does, the owner's place this week and the row directly above (none at 1st). Where
--- this total would stand this week and of all time (shown to a guest). No row unless the caller owns it.
+-- the owner's best before it (rounds that were theirs by then: a claimed round counts from when it was
+-- claimed), the name they are shown by, whether this round counts on the board, and for a round that
+-- does, the owner's place this week, their best this week and the row directly above (none at 1st).
+-- Where this total would stand this week and of all time (shown to a guest). No row unless the caller,
+-- named by exactly one of a Customer id and a guest key hash, owns it.
 create or replace function public.star_catch_standing(
   p_run_id uuid, p_customer_id uuid, p_guest_key_hash text, p_sim_versions integer[])
 returns table (score integer, stats jsonb, best_before integer, shown_as text, on_board boolean,
-               week_rank bigint, above_name text, above_score integer, would_week bigint, would_all bigint)
+               week_rank bigint, week_best integer, above_name text, above_score integer,
+               would_week bigint, would_all bigint)
 language sql stable security definer set search_path = public as $$
   with run as (
     select r.* from star_catch_runs r
-     where r.id = p_run_id and r.status = 'finished'
+     where r.id = p_run_id and r.status = 'finished' and num_nonnulls(p_customer_id, p_guest_key_hash) = 1
        and (r.customer_id = p_customer_id or r.guest_key_hash = p_guest_key_hash)),
   who as (
     select star_catch_display_name(c.first_name, c.last_name) as name,
@@ -277,15 +307,16 @@ language sql stable security definer set search_path = public as $$
            and run.eligible and run.sim_version = any (p_sim_versions) as yes
       from run),
   mine as (
-    select w.rank from week w join run on w.customer_id = run.customer_id where (select yes from listed))
+    select w.rank, w.score from week w join run on w.customer_id = run.customer_id where (select yes from listed))
   select run.score, run.stats,
          (select max(o.score) from star_catch_runs o
            where o.status = 'finished' and o.id <> run.id and o.sim_version = any (p_sim_versions)
-             and o.finished_at <= run.finished_at
+             and coalesce(o.claimed_at, o.finished_at) <= coalesce(run.claimed_at, run.finished_at)
              and (o.customer_id = run.customer_id or o.guest_key_hash = run.guest_key_hash)),
          (select w.name from who w),
          (select yes from listed),
          (select m.rank from mine m),
+         (select m.score from mine m),
          (select k.name from week k where k.rank = (select m.rank - 1 from mine m)),
          (select k.score from week k where k.rank = (select m.rank - 1 from mine m)),
          star_catch_place(run.score, true, p_sim_versions),
@@ -293,18 +324,23 @@ language sql stable security definer set search_path = public as $$
     from run;
 $$;
 
--- The name step: fills first_name and last_name only where the account has no usable one. Returns the shown name.
+-- The name step: fills first_name, and last_name when one is given, only where the account has no usable
+-- one. The first name is 1 to 30 characters once cleaned and must make a name the board can show; the last
+-- name 0 to 30. Returns the shown name.
 create or replace function public.star_catch_set_name(p_customer_id uuid, p_first text, p_last text)
 returns text language plpgsql volatile security definer set search_path = public as $$
 declare
-  v_name text;
+  v_first text := star_catch_clean_name(p_first);
+  v_last  text := star_catch_clean_name(p_last);
+  v_name  text;
 begin
-  if char_length(btrim(coalesce(p_first, ''))) not between 1 and 30 or char_length(btrim(coalesce(p_last, ''))) not between 1 and 30 then
-    raise exception 'A name is 1 to 30 characters' using errcode = 'invalid_parameter_value';
+  if char_length(v_first) not between 1 and 30 or char_length(v_last) > 30
+     or star_catch_display_name(v_first, null) is null then
+    raise exception 'A first name of 1 to 30 letters, and a last name of 30 at most' using errcode = 'invalid_parameter_value';
   end if;
   update customers c
-     set first_name = case when star_catch_display_name(c.first_name, null) is null then btrim(p_first) else c.first_name end,
-         last_name = case when star_catch_display_name(c.last_name, null) is null then btrim(p_last) else c.last_name end
+     set first_name = case when star_catch_display_name(c.first_name, null) is null then v_first else c.first_name end,
+         last_name = case when v_last <> '' and star_catch_display_name(c.last_name, null) is null then v_last else c.last_name end
    where c.id = p_customer_id
   returning star_catch_display_name(c.first_name, c.last_name) into v_name;
   return v_name;
