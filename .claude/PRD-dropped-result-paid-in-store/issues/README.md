@@ -16,6 +16,7 @@ A breakdown of the PRD (`../dropped-result-paid-in-store-prd.md`).
 | [02](02-link-dialog-and-row-menu.md) | The link popup's *Paid in store* option, and *Record in-store payment…* in the row menus | AFK | built | 01 |
 | [03](03-left-at-the-card-step.md) | Record a *Left at the card step* Result as paid in store | AFK, money | built | 01, 02 |
 | [04](04-hold-expired-no-card-hold.md) | Record a *Hold expired* Result with no card hold as paid in store | AFK, money | built | 03 |
+| [05](05-finish-a-stuck-draft.md) | Finish a stuck Draft by hand, so it can be recorded as paid in store | AFK, money | built | 04 |
 
 ## Dependency graph
 

@@ -1619,6 +1619,84 @@ describe("A Dropped Result: Save assignment keeps it in Dropped, Request payment
     expect(dropOf(ANCHOR)).toBe("Did not pay");
   });
 
+  const staffDraft = (extra: Row = {}) =>
+    Object.assign(R(ANCHOR), {
+      source: "manual",
+      measured_by_type: "staff",
+      customer_email: "ada@x.test",
+      updated_at: T0.toISOString(),
+      data: { name: "Ada" },
+      ...extra,
+    });
+
+  it("a Draft Staff finish by hand: saves the build and price, reads Saved, not bought, stays Dropped, emails no one and takes no card", async () => {
+    staffDraft();
+    expect(dropOf(ANCHOR)).toMatch(/^Stopped at|^Saw their recommendation/);
+
+    const saved = await assignPillow();
+    expect(saved.status, JSON.stringify(saved.body)).toBe(200);
+    expect(saved.body).toMatchObject({ status: "held", staysDropped: true, finishedDraft: true, emailStatus: "skipped" });
+    expect(R(ANCHOR)).toMatchObject({ status: "held", source: "manual", assigned_size: "M", assigned_tier: "premium", filling_template_id: 7 });
+    expect(Number(R(ANCHOR).final_amount)).toBeGreaterThan(0);
+    expect(R(ANCHOR).assigned_at ?? null).toBeNull();
+    expect(R(ANCHOR).payment_intent_id ?? null).toBeNull();
+    expect(bucketOf(ANCHOR)).toBe("dropped");
+    expect(dropOf(ANCHOR)).toBe("Saved, not bought");
+    expect(h.emails).toHaveLength(0);
+    expect(sessionsCreated()).toHaveLength(0);
+
+    expect((await assignPillow({ assignedTier: "basic" })).body).toMatchObject({ status: "held", staysDropped: true, finishedDraft: false });
+    expect(R(ANCHOR)).toMatchObject({ status: "held", assigned_tier: "basic" });
+    expect(h.emails).toHaveLength(0);
+  });
+
+  it("a Draft with no measurements is finished too: Staff measured by hand", async () => {
+    staffDraft({ data: {}, suggested_size: null, suggested_tier: null });
+    expect((await assignPillow()).body).toMatchObject({ status: "held", staysDropped: true, finishedDraft: true });
+    expect(dropOf(ANCHOR)).toBe("Saved, not bought");
+  });
+
+  it("an Mbolster Draft is finished with its length", async () => {
+    staffDraft({ product_type: "bolster" });
+    const saved = await assign(ANCHOR, { assignedLength: "medium", fillingTemplateId: 8 });
+    expect(saved.status, JSON.stringify(saved.body)).toBe(200);
+    expect(R(ANCHOR)).toMatchObject({ status: "held", assigned_length: "medium" });
+    expect(dropOf(ANCHOR)).toBe("Saved, not bought");
+  });
+
+  it.each([
+    ["an Assist link Draft", { source: "staff_assisted" }],
+    ["a Partner-assisted Draft", { attribution_source: "assist" }],
+    ["a Draft with an Order", { order_id: "0d060000-0000-4000-8000-0000000000aa" }],
+  ])("refuses %s, writing nothing", async (_why, extra) => {
+    staffDraft(extra);
+    const refused = await assignPillow();
+    expect(refused.status).toBe(400);
+    expect(String(refused.body.error)).toMatch(/can't be finished by Staff/);
+    expect(R(ANCHOR).status ?? null).toBeNull();
+    expect(R(ANCHOR).final_amount ?? null).toBeNull();
+    expect(h.emails).toHaveLength(0);
+  });
+
+  it("does not finish a Draft the configurator saved again while it ran", async () => {
+    staffDraft();
+    f.db.faults.push({
+      table: "mp_config_responses",
+      op: "update",
+      error: { code: "XX000", message: "unused" },
+      when: (patch) => {
+        if ((patch as Row | null)?.assigned_size !== "M") return false;
+        Object.assign(R(ANCHOR), { data: { name: "Ada", step: "preview" }, updated_at: "2026-10-05T03:00:00.000Z" });
+        return false;
+      },
+    });
+    const raced = await assignPillow();
+    expect(raced.status).toBe(409);
+    expect(R(ANCHOR).status ?? null).toBeNull();
+    expect(R(ANCHOR).final_amount ?? null).toBeNull();
+    f.db.faults.length = 0;
+  });
+
   it("a Result in To do still goes to Waiting on customer on Save assignment", async () => {
     await heldAndPaid({ skip: true });
     expect(bucketOf(ANCHOR)).toBe("to_do");

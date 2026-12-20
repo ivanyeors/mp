@@ -6,12 +6,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { click, settle, typeField } from "@/components/block-editor/__tests__/dom";
 import { paidInStoreReason } from "@/lib/results/paid-in-store-rules";
 
-const h = vi.hoisted(() => ({ toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn(), info: vi.fn() } }));
+const h = vi.hoisted(() => ({ push: vi.fn(), toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn(), info: vi.fn() } }));
 
 vi.mock("next/navigation", () => ({
   usePathname: () => "/en-sg/settings/results",
   useSearchParams: () => new URLSearchParams(),
-  useRouter: () => ({ push: () => {}, replace: () => {}, refresh: () => {} }),
+  useRouter: () => ({ push: h.push, replace: () => {}, refresh: () => {} }),
 }));
 vi.mock("sonner", () => ({ toast: h.toast }));
 vi.mock("@/components/admin/assist-link-card", () => ({ AssistLinkCard: () => null }));
@@ -157,6 +157,7 @@ beforeEach(() => {
   recordAnswer = { status: 200, body: { ok: true, orderId: "o-1", orderNumber: "MP-1042", total: 436, warnings: [] } };
   linkAnswer = null;
   for (const fn of Object.values(h.toast)) fn.mockReset();
+  h.push.mockReset();
   vi.stubGlobal(
     "fetch",
     vi.fn((input: string, init?: RequestInit) => {
@@ -492,5 +493,48 @@ describe("They paid in store in the Link customer popup", () => {
     expect(records()).toHaveLength(0);
     expect(quotes()).toHaveLength(0);
     expect(h.toast.success).toHaveBeenCalledWith("Linked to Jorge Lim.");
+  });
+});
+
+describe("Finish customisation… on the Results row menu", () => {
+  const finishItems = () => menuItems("Finish customisation…");
+  const finished = (n: number, extra: Record<string, unknown> = {}) =>
+    row(n, { status: "held", assigned_size: "L", assigned_tier: "basic", final_amount: 300, currency: "SGD", customer_email: "ada@example.com", ...extra });
+  const remount = async (rows: unknown[]) => {
+    act(() => root?.unmount());
+    root = null;
+    host.remove();
+    await mount(rows);
+  };
+
+  it("is offered on a Draft that stopped, and opens its Result page ready to choose the build", async () => {
+    await mount([row(3)]);
+    expect(table()).toMatch(/Stopped at|Saw their recommendation/);
+    expect(table()).toContain("—");
+    expect(recordItems()).toHaveLength(0);
+    await click(finishItems()[0]!);
+    expect(h.push).toHaveBeenCalledWith(`/en-sg/settings/results/${id(3)}?finish=1#assignment`);
+  });
+
+  it("is not offered on an Assist link or Partner-assisted Draft, on another Dropped reason, or once finished", async () => {
+    await mount([row(4, { source: "staff_assisted" }), row(5, { attribution_source: "assist" }), savedNotBought(6), declined(7)]);
+    expect(finishItems()).toHaveLength(0);
+    await remount([finished(8)]);
+    expect(finishItems()).toHaveLength(0);
+  });
+
+  it("once finished, the row shows its build and amount and offers Record in-store payment…", async () => {
+    await mount([finished(9)]);
+    expect(table()).toContain("Saved, not bought");
+    expect(table()).toMatch(/300/);
+    expect(table()).not.toMatch(/Not sized yet/i);
+    expect(recordItems().length).toBeGreaterThan(0);
+  });
+
+  it("a finished Draft gets the They paid in store box in Link customer…", async () => {
+    await mount([finished(10, { customer_email: null })]);
+    await click(menuItems("Link customer…")[0]!);
+    await pickJorge();
+    expect(dialog()!.textContent).toContain("They paid in store");
   });
 });

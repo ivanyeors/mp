@@ -20,10 +20,13 @@ export const runtime = "nodejs";
 
 export default async function ResultDetailRoute({
   params,
+  searchParams,
 }: {
   params: Promise<{ lang: string; id: string }>;
+  searchParams?: Promise<{ finish?: string | string[] }>;
 }) {
   const { lang, id } = await params;
+  const finish = (await searchParams)?.finish;
   const locale: Locale = isSupportedLocale(lang) ? lang : DEFAULT_LOCALE;
 
   const ctx = await requireAdminPage("results", locale);
@@ -102,6 +105,7 @@ export default async function ResultDetailRoute({
     canViewCustomers: hasPermission(ctx, "customers"),
     canEditCustomer: hasPermission(ctx, "customers-edit"),
     customerLinkedByStaff,
+    finishRequested: finish === "1",
     staff: staff ? (hasPermission(ctx, "users") ? staff : withoutLoginEmails(staff)) : null,
   };
 

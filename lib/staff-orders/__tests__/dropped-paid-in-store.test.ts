@@ -488,6 +488,53 @@ describe("recording a Saved, not bought Result as paid in store", () => {
 
   const staffSaved = () => droppedPillow({ assigned_at: null, assigned_size: "L", assigned_tier: "basic", final_amount: 300 });
 
+  const finishedDraft = (extra: Row = {}) =>
+    droppedPillow({
+      assigned_at: null,
+      suggested_size: null,
+      suggested_tier: null,
+      assigned_size: "L",
+      assigned_tier: "basic",
+      final_amount: 300,
+      shipping_method: null,
+      shipping_address: null,
+      data: {},
+      ...extra,
+    });
+
+  it("records a Draft Staff finished by hand with the build they saved, as Self-collect, dated at the Result, and moves it to Done", async () => {
+    seed([finishedDraft()]);
+    const total = await quotedTotal();
+    const res = await record({ total });
+    expect(res.status, JSON.stringify(await res.clone().json())).toBe(200);
+    expect(onlyOrder()).toMatchObject({ status: "delivered", paid_at: MADE_AT, total });
+    expect(result(PILLOW)).toMatchObject({ assigned_size: "L", assigned_tier: "basic" });
+    const r = result(PILLOW);
+    const facts = { ...r, order: { status: "delivered", delivered_at: null, paid_at: MADE_AT } } as never;
+    expect(bucketFor({ ...resultStage(facts), ...(facts as object) } as never)).toBe("done");
+  });
+
+  it("refuses a Draft not yet finished, telling Staff to finish it first", async () => {
+    seed([finishedDraft({ status: null, assigned_size: null, assigned_tier: null, final_amount: null })]);
+    const res = await record();
+    expect(res.status).toBe(409);
+    expect((await res.json()).error).toContain("press Finish customisation… on Results and save its build first");
+    expect(h.db.orders).toEqual([]);
+  });
+
+  it("records a Paired build once its Draft companion is finished too, as one Order", async () => {
+    const companion = (extra: Row) =>
+      droppedBolster(COMPANION, { paired_build_id: PILLOW, assigned_at: null, final_amount: 135, ...extra });
+    seed([finishedDraft({ paired_build_id: PILLOW }), companion({ status: null, assigned_length: null, final_amount: null })]);
+    expect((await record()).status).toBe(409);
+    expect(h.db.orders).toEqual([]);
+
+    seed([finishedDraft({ paired_build_id: PILLOW }), companion({})]);
+    expect((await record({ total: await quotedTotal() })).status).toBe(200);
+    expect(onlyOrder()).toMatchObject({ status: "delivered" });
+    expect(result(COMPANION).order_id).toBe(result(PILLOW).order_id);
+  });
+
   it("records the build Staff saved on it, not the suggested one", async () => {
     seed([staffSaved()]);
     expect((await record()).status).toBe(200);

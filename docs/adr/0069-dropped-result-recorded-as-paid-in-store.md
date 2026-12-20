@@ -94,3 +94,37 @@ a real Sale.**
   changed since.
 - A *Did not pay* Result keeps its cancelled Order; the paid one has a new order number.
 - The receipt goes to the Order's email, the linked account's.
+
+## Amended 2026-12-20: a Draft Staff finish by hand
+
+The owner (2026-12-20): "some dropped results also doesnt show the amount, can we get another
+worker to find a way to allow staff to manually 'finish' the customisation flow, because there are
+some scenarios where the customization gets stuck and they have to move on to manually pay."
+
+Those rows are **Draft Results** made on a Staff device: the configurator stopped (*Stopped at …* or
+*Saw their recommendation*), the customer paid at the counter anyway, and the Draft had no build and
+no price, so Results showed "Not sized yet" and "—" and nothing could be recorded as paid. Owner
+decision 1 above left *Stopped at …* out; this request amends it.
+
+- **Finish customisation… on Results.** A Draft on *Dropped* has *Finish customisation…* in its row
+  menu (`results`). It opens the Result page on its assignment panel, where Staff choose the build as
+  for any Result (Mpillow: size and tier; Mbolster: length; the Filling Template and its fillings)
+  and press *Save assignment*. Measurements may be missing: Staff measured by hand.
+- **It lands in a state that exists.** Saving writes `status = held` with the build and its price
+  from **Costings**, `assigned_at` left empty, the same state *Save without purchasing* leaves. It
+  reads *Saved, not bought* and stays on *Dropped*, so every rule written for that reason applies
+  unchanged: *Record in-store payment…* and the *They paid in store* box in *Link customer…* are
+  offered, and recording makes the paid Pay in-store Order exactly as above. No new status, no
+  migration.
+- **It moves no money.** No email to anyone, no card hold, no Order. The save is refused when the
+  configurator saved the Draft again while it ran (`updated_at`).
+- **Once finished it is no longer a Draft.** The configurator's autosave and the **Continue link**
+  refuse a non-null status, and a **Draft reminder** goes only to `status is null`.
+- **Not offered** on an Assist link Draft (`source = staff_assisted`), a Partner-assisted one
+  (`attribution_source = assist`), or one with a card hold or an Order; the assign endpoint refuses
+  them too. A Draft whose held state would leave *Dropped* (an online purchase, which held is *To
+  do*) is not offered either.
+- **A Paired build:** each build is finished on its own, and record-as-paid is offered only once both
+  are, as before ("both builds or neither").
+- **An unfinished Draft is still refused** record-as-paid, with a reason telling Staff to press
+  *Finish customisation…* first.

@@ -9,6 +9,7 @@ import {
   ArchiveRestore,
   Banknote,
   MoreVertical,
+  PencilRuler,
   RefreshCw,
   Send,
   SquareArrowOutUpRight,
@@ -104,6 +105,7 @@ import { RecordPaidInStoreDialog } from "./record-paid-in-store-dialog";
 import { UnlinkCustomerDialog, type UnlinkedResults } from "./unlink-customer-dialog";
 import { normaliseResultEmail } from "@/lib/results/owner";
 import { offersPaidInStore } from "@/lib/results/paid-in-store-rules";
+import { draftToFinish } from "@/lib/results/dropped-assignment";
 
 type YesNoEmpty = "yes" | "no" | "";
 
@@ -858,6 +860,7 @@ export default function ResultsPage({
     const linkable = canLinkCustomers && entryMembers(entry).every((m) => memberBucket(m) === "dropped");
     const unlinkable = canLinkCustomers && entryMembers(entry).some((m) => m.row.staff_linked);
     const recordable = paidInStoreOffered(entry) && Boolean(row.customer_email?.trim() || row.customer_id);
+    const finishId = draftToFinish(entryMembers(entry).map((m) => m.row));
     return (
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
@@ -894,6 +897,12 @@ export default function ResultsPage({
             <DropdownMenuItem onSelect={() => setUnlinking(entry)}>
               <UserMinus className="h-4 w-4" />
               Unlink customer…
+            </DropdownMenuItem>
+          ) : null}
+          {finishId ? (
+            <DropdownMenuItem onSelect={() => router.push(`${to(`/settings/results/${finishId}`)}?finish=1#assignment`)}>
+              <PencilRuler className="h-4 w-4" />
+              Finish customisation…
             </DropdownMenuItem>
           ) : null}
           {recordable ? (
