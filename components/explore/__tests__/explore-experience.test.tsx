@@ -8,18 +8,21 @@ import { skyAt } from "@/lib/explore/sky";
 import type { ExploreSceneOptions } from "../explore-scene";
 
 const actions = vi.hoisted(() => ({ claimExplorePoints: vi.fn(), pickExploreFlower: vi.fn() }));
-const scene = vi.hoisted(() => ({ options: null as ExploreSceneOptions | null, sheep: { state: "idle", setState: (() => undefined) as (s: string) => void } }));
+const scene = await vi.hoisted(async () => (await import("../star-catch/__tests__/fake-scene")).fakeScene());
 vi.mock("@/app/[lang]/explore/actions", () => actions);
 vi.mock("@/lib/auth/sign-in-actions", () => ({ resubscribeMe: vi.fn() }));
 vi.mock("next/image", () => ({ default: () => null }));
 vi.mock("next/link", () => ({ default: ({ children, href }: { children: React.ReactNode; href: string }) => <a href={href}>{children}</a> }));
 vi.mock("../explore-claim-dialog", () => ({ ExploreClaimDialog: ({ open, stage }: { open: boolean; stage: string }) => (open ? <div data-claim={stage} /> : null) }));
 vi.mock("../explore-flower-dialog", () => ({ ExploreFlowerDialog: ({ popup }: { popup: { kind: string } | null }) => (popup ? <div data-flower={popup.kind} /> : null) }));
+vi.mock("@/app/[lang]/explore/star-catch-actions", () => ({
+  startStarCatch: vi.fn(() => new Promise(() => undefined)),
+  finishStarCatch: vi.fn(() => new Promise(() => undefined)),
+  claimStarCatchRuns: vi.fn(() => new Promise(() => undefined)),
+  readStarCatchBoard: vi.fn(() => new Promise(() => undefined)),
+}));
 vi.mock("../explore-scene", () => ({
-  createExploreScene: (_host: HTMLElement, options: ExploreSceneOptions) => {
-    scene.options = options;
-    return { setSky: () => undefined, setFlowers: () => undefined, popFlower: () => 0, dispose: () => undefined, sheep: scene.sheep };
-  },
+  createExploreScene: (_host: HTMLElement, options: ExploreSceneOptions) => scene.create(options),
 }));
 
 import { ExploreExperience } from "../explore-experience";
@@ -49,14 +52,12 @@ const props = (over: Partial<Props> = {}): Props => ({
 let host: HTMLDivElement;
 let root: Root;
 beforeEach(() => {
-  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval"] });
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "performance"] });
   vi.stubGlobal("fetch", () => new Promise(() => undefined));
   window.matchMedia = ((media: string) => ({ matches: false, media })) as unknown as typeof window.matchMedia;
   actions.claimExplorePoints.mockReset().mockResolvedValue({ state: "error" });
   actions.pickExploreFlower.mockReset().mockResolvedValue({ state: "picked", points: 2, balance: 2 });
-  scene.options = null;
-  scene.sheep.state = "idle";
-  scene.sheep.setState = vi.fn((s: string) => void (scene.sheep.state = s === "wander" ? "graze" : s));
+  scene.reset();
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
@@ -181,46 +182,49 @@ describe("ExploreExperience", () => {
         scene.options!.onSheepArrive?.();
       });
     const wait = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
-    const wanders = () => (scene.sheep.setState as ReturnType<typeof vi.fn>).mock.calls.filter(([s]) => s === "wander").length;
+    const wanders = () => scene.sheep.setState.mock.calls.filter(([s]) => s === "wander").length;
+    const card = () => document.querySelector("[data-star-catch-card]");
 
-    it("faces the viewer for 4 s at the centre, then wanders again", async () => {
+    it("walks to the centre, and the card opens 200 ms after it arrives, never before", async () => {
       await load();
       await tap();
       expect(scene.sheep.setState).toHaveBeenCalledWith("noticed");
+      await wait(1000);
+      expect(card()).toBeNull();
       await arrive();
-      await wait(3900);
-      expect(wanders()).toBe(0);
-      await wait(200);
-      expect(wanders()).toBe(1);
-    });
-
-    it("leaves the sheep alone if it is doing something else by then", async () => {
-      await load();
-      await tap();
-      await arrive();
-      scene.sheep.state = "aim";
-      await wait(5000);
+      await wait(150);
+      expect(card()).toBeNull();
+      await wait(60);
+      expect(card()?.getAttribute("data-star-catch-card")).toBe("invited");
+      await wait(10_000);
       expect(wanders()).toBe(0);
     });
 
-    it("a second tap starts the 4 s again", async () => {
-      await load();
-      await tap();
-      await arrive();
-      await wait(3000);
-      await tap();
-      await wait(2000);
-      expect(wanders()).toBe(0);
-      await arrive();
-      await wait(4100);
-      expect(wanders()).toBe(1);
-    });
-
-    it("an arrival nobody asked for starts nothing", async () => {
+    it("an arrival nobody asked for opens nothing", async () => {
       await load();
       await arrive();
       await wait(5000);
+      expect(card()).toBeNull();
       expect(wanders()).toBe(0);
+    });
+
+    it("closing the card, or a second tap on the sheep, sends it wandering again", async () => {
+      await load();
+      await tap();
+      await arrive();
+      await wait(300);
+      const close = document.querySelector<HTMLButtonElement>('[data-star-catch-card] button[aria-label="Close"]')!;
+      await act(async () => close.click());
+      expect(card()).toBeNull();
+      expect(wanders()).toBe(1);
+      await wait(600);
+      await tap();
+      await arrive();
+      await wait(300);
+      expect(card()).not.toBeNull();
+      await tap();
+      expect(card()).toBeNull();
+      expect(wanders()).toBe(2);
     });
 
     it("stops the timer when the page goes", async () => {
@@ -230,8 +234,6 @@ describe("ExploreExperience", () => {
       act(() => root.unmount());
       root = createRoot(host);
       expect(vi.getTimerCount()).toBe(0);
-      await wait(5000);
-      expect(wanders()).toBe(0);
     });
   });
 });

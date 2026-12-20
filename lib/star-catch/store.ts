@@ -8,7 +8,8 @@ import type {
   StarCatchStartReply,
 } from "@/app/[lang]/explore/star-catch-actions";
 import { FIELDS, type FieldId } from "./field";
-import { advance, createRound, end, replay, tap, type Result, type Round, type SimEvent } from "./round";
+import { starX, starY } from "./path";
+import { advance, createRound, end, replay, tap, tapAllowed, type Result, type Round, type SimEvent } from "./round";
 import { multiplier, RULES } from "./rules";
 import { SIM_VERSION } from "./version";
 import { viewToField, type ViewRect } from "./view";
@@ -140,6 +141,24 @@ export const LAST_ATTEMPT_GAP_MS = 2000;
 export const PENDING_SKEW_MS = 5000;
 export const EPOCH_STAMP_MS = 1000;
 export const TAP_CLAMP_MS = 40;
+export const TAP_LATE_MS = 250;
+
+function catchesAt(round: Round, t: number, x: number, y: number): boolean {
+  if (!tapAllowed(round, t, x, y)) return false;
+  const rules = round.rules;
+  for (const s of round.stars) {
+    if (s.spawnMs > t) break;
+    if (round.caught[s.index] || s.endMs <= t) continue;
+    for (const lag of rules.hitLagsMs) {
+      const e = t - lag - s.spawnMs;
+      if (e < 0) continue;
+      const dx = starX(s, e) - x;
+      const dy = starY(s, e) - y;
+      if (dx * dx + dy * dy <= s.radius * s.radius) return true;
+    }
+  }
+  return false;
+}
 export const COUNT_FROM_S = 5;
 
 interface Pending {
@@ -1006,7 +1025,9 @@ export function createStarCatchStore(deps: StarCatchDeps): StarCatchStore {
       const r = l.round;
       if (ev < r.lockUntil) return null;
       const t = Math.max(ev, r.now, r.lastTapMs + RULES.minTapGapMs);
-      if (t - ev > TAP_CLAMP_MS) return null;
+      const late = t - ev;
+      if (late > TAP_LATE_MS) return null;
+      if (late > TAP_CLAMP_MS && !catchesAt(r, t, p.x, p.y)) return null;
       if (!tap(r, t, p.x, p.y)) return null;
       l.taps.push(t, p.x, p.y);
       const event = r.events[r.events.length - 1];
@@ -1128,9 +1149,8 @@ export function createStarCatchStore(deps: StarCatchDeps): StarCatchStore {
         snap.phase === "board" ||
         (snap.phase === "error" && (snap.error === "refused" || snap.error === "save-gone"));
       if (!again) return;
-      const use = validRect(r) ? r : rect;
-      if (validRect(use)) {
-        begin(use);
+      if (validRect(r)) {
+        begin(r);
         return;
       }
       reset();

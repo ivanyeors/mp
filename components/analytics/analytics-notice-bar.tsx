@@ -66,6 +66,7 @@ export function AnalyticsNoticeBar() {
       <div
         ref={barRef}
         role="status"
+        data-visit-notice=""
         className="pointer-events-auto flex w-full max-w-md items-center gap-3 rounded-lg border bg-background/95 px-4 py-3 text-sm shadow-sm backdrop-blur supports-[backdrop-filter]:bg-background/80"
       >
         <p className="min-w-0 flex-1 text-muted-foreground">

@@ -64,10 +64,12 @@ async function ready(page: Page, t: number) {
 }
 
 async function added(page: Page) {
-  const on = await fxCall<number>(page, "shown", true);
-  const off = await fxCall<number>(page, "shown", false);
-  await fxCall<number>(page, "shown", true);
-  return on - off;
+  for (let i = 0; ; i += 1) {
+    const on = await fxCall<number>(page, "shown", true);
+    const off = await fxCall<number>(page, "shown", false);
+    const again = await fxCall<number>(page, "shown", true);
+    if (again === on || i === 5) return on - off;
+  }
 }
 
 async function notBlank(page: Page, label: string) {
