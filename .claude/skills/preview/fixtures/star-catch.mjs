@@ -214,7 +214,7 @@ export default function starCatch({ now }) {
     enabled: () => (settings.find((s) => s.key === "star_catch_enabled")?.value ?? "true").trim().toLowerCase() === "true",
   });
   SEEDED_PLAYERS.forEach((p, i) => {
-    const at = now.getTime() - (i + 1) * 3_600_000;
+    const at = now.getTime() - (i + 1) * 600_000;
     db.runs.set(`5c100000-0000-4000-8000-00000000000${i + 1}`, {
       id: `5c100000-0000-4000-8000-00000000000${i + 1}`, customer_id: p.id, guest_key_hash: null, status: "finished", sim_version: 1,
       field: "wide", seed: 20261220 + i, started_at: at - 61_000, deadline_at: at + 67_000, finished_at: at, taps: [],
