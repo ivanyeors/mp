@@ -31,6 +31,8 @@ export type TransitionResult =
   | { ok: true; status: ResultStatus; releaseHold: boolean }
   | { ok: false; error: string };
 
+const ORDERABLE = new Set<ResultStatus>(["held", "expired", "cancelled", "declined"]);
+
 export function transitionResult(
   state: ResultState,
   transition: Transition,
@@ -78,7 +80,7 @@ export function transitionResult(
       };
     }
     case "order": {
-      if ((state.status !== "held" && state.status !== "expired") || state.payment_intent_id) {
+      if (!ORDERABLE.has(state.status) || state.payment_intent_id) {
         return { ok: false, error: `Cannot make an unpaid Order from status ${state.status}${state.payment_intent_id ? " with a hold" : ""}` };
       }
       return { ok: true, status: "awaiting_payment", releaseHold: false };

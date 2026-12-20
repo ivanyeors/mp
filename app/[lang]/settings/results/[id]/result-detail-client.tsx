@@ -33,7 +33,7 @@ import { XraySectionDock } from "@/components/spatial/xray-section-dock";
 import { EAR_PAD, fillingLabel, NECK_SUPPORT, PLACEABLE_ITEMS_OR } from "@/lib/spatial-fillings/filling-groups";
 import { useElementWidth } from "@/hooks/use-element-width";
 import { fillingMixMode } from "@/lib/results/filling-mix";
-import { assignKeepsDropped, awaitsPaymentRequest } from "@/lib/results/dropped-assignment";
+import { assignKeepsDropped, awaitsPaymentRequest, finishesDraft } from "@/lib/results/dropped-assignment";
 import type { ResultFillingMixPayload } from "@/lib/results/admin/filling-mix";
 import { FillingMixWorkbench, WorkbenchTile } from "./filling-mix-workbench";
 import { ResultCustomerPanel } from "./result-customer-panel";
@@ -106,7 +106,7 @@ import {
   selectAssignHintSource,
 } from "@/lib/rules-engine";
 import { InfoTip } from "@/components/ui/info-tip";
-import { hasMeasurements } from "@/lib/results/draft-progress";
+import { answersLabel, hasMeasurements } from "@/lib/results/draft-progress";
 import type { AddonDisplayRow } from "@/lib/results/addons";
 
 function formatOrderMoney(amount: number | null, currency: string | null): string {
@@ -181,6 +181,7 @@ type MpConfigResponseRow = {
   filling_fingerprint?: string | null;
   paired_build_id?: string | null;
   paired_result_id?: string | null;
+  attribution_source?: string | null;
 };
 
 type BomLine = {
@@ -282,6 +283,7 @@ export type ResultDetailInitialData = {
   canViewCustomers?: boolean;
   canEditCustomer?: boolean;
   customerLinkedByStaff?: boolean;
+  finishRequested?: boolean;
   staff?: MeasuringStaff[] | null;
 };
 
@@ -384,6 +386,7 @@ export default function ResultDetailPage({
   const id = params?.id;
 
   const [seed] = useState(() => deriveSeed(initialData));
+  const [finishing, setFinishing] = useState(initialData?.finishRequested === true);
   const customer = initialData?.customer ?? null;
 
   const [loading, setLoading] = useState(!initialData?.detail);
@@ -499,7 +502,10 @@ export default function ResultDetailPage({
   const isBolster = row ? isMbolsterResult(row) : false;
   const measured = hasMeasurements(row?.data);
   const sizeKey = productType === "bolster" ? assignLength : assignSize;
-  const mixMode = row ? fillingMixMode(row) : "view";
+  const finishable = row ? finishesDraft(row) : false;
+  const finishingDraft = finishable && finishing;
+  if (finishingDraft && productType === "bolster" && !assignLength) setAssignLength("medium");
+  const mixMode = row ? (finishingDraft ? "assign" : fillingMixMode(row)) : "view";
   const canEditMix = mixMode !== "view";
 
   const scope = `${productType}:${assignSize}:${assignTier}:${assignLength}`;
@@ -872,7 +878,9 @@ export default function ResultDetailPage({
       const payload = await res.json().catch(() => null);
       if (!res.ok) throw new Error(payload?.error ?? "Couldn't save the assignment.");
       toast.success(
-        payload?.staysDropped
+        payload?.finishedDraft
+          ? "Customisation finished. It stays in Dropped as Saved, not bought: record their in-store payment from Results."
+          : payload?.staysDropped
           ? "Assignment saved. It stays in Dropped until you request payment."
           : payload?.emailStatus === "sent"
             ? "Assigned and emailed to the customer"
@@ -1709,15 +1717,35 @@ export default function ResultDetailPage({
         />
       ) : null}
 
-      {(row.status === "held" || row.status === "assigned") && (
+      {finishable && !finishing ? (
+        <Card id="assignment" className="p-4 space-y-3 scroll-mt-20">
+          <div>
+            <div className="text-sm font-medium">Finish customisation</div>
+            <p className="text-sm text-muted-foreground">
+              This customisation stopped before it was finished. If the customer is buying anyway, choose their
+              build here: it is priced from Costings and stays in Dropped as Saved, not bought, emailing no one.
+              Then record their in-store payment from Results.
+            </p>
+          </div>
+          <div>
+            <Button type="button" variant="secondary" onClick={() => setFinishing(true)}>
+              Finish customisation…
+            </Button>
+          </div>
+        </Card>
+      ) : null}
+
+      {(row.status === "held" || row.status === "assigned" || finishingDraft) && (
         <Card id="assignment" className="p-4 space-y-4 scroll-mt-20">
           <div>
-            <div className="text-sm font-medium">Assignment</div>
+            <div className="text-sm font-medium">{finishingDraft ? "Finish customisation" : "Assignment"}</div>
             <p className="text-sm text-muted-foreground">
               {productType === "bolster"
                 ? "Confirm or change the length and choose a bolster filling template."
                 : "Confirm or change the size and tier and choose a filling template."}{" "}
-              {row.status === "held" && savingKeepsDropped
+              {finishingDraft
+                ? "Measurements can be missing: use what you measured by hand. Saving prices the build from Costings and keeps it in Dropped as Saved, not bought, emailing no one, and the customer's own link can no longer change it. Then record their in-store payment from Results."
+                : row.status === "held" && savingKeepsDropped
                 ? "This Result is in Dropped: saving keeps it there and emails no one. Request payment emails the customer and moves it to Waiting on customer."
                 : "Saving emails the customer."}
             </p>
@@ -1950,7 +1978,7 @@ export default function ResultDetailPage({
         </Card>
       )}
 
-      {(mixMode === "draft" || (hasSavedMix && row.status !== "held" && row.status !== "assigned")) && (
+      {!finishingDraft && (mixMode === "draft" || (hasSavedMix && row.status !== "held" && row.status !== "assigned")) && (
         <Card id="filling-mix" className="p-4 space-y-4 scroll-mt-20">
           <div>
             <div className="flex items-baseline justify-between gap-4">
@@ -2154,7 +2182,7 @@ export default function ResultDetailPage({
           draft={draft}
           setDraft={setDraft}
           forSomeoneElse={pillowForOf(row.data) === "other"}
-          isFinal={row.is_final}
+          answers={answersLabel(row)}
           suggestionLoading={suggestionLoading}
           deleting={deleting}
           saving={saving}

@@ -75,3 +75,8 @@ export function hasMeasurements(stored: unknown): boolean {
     return typeof v === "string" && v.trim() !== "" && Number.isFinite(Number(v));
   });
 }
+
+export function answersLabel(row: { status?: string | null; is_final?: boolean | null }): string {
+  if (row.status == null) return "Draft, not submitted yet";
+  return row.is_final ? "Submitted" : "Finished by Staff";
+}

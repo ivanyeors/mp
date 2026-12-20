@@ -34,6 +34,8 @@ export type FromResultOptions = {
   collectAt?: CollectLocation;
   from?: "review_step" | "dropped_result";
   expectedTotal?: number;
+  releasedHold?: string | null;
+  carries?: readonly string[];
 };
 
 export type Refusal = Extract<FromResultOutcome, { ok: false }>;
@@ -85,22 +87,26 @@ const refuse = (status: number, error: string, orderId?: string): Refusal => ({
   ...(orderId ? { orderId } : {}),
 });
 
-export function whyNotPayableInPerson(
-  row: FromResultRow,
-  from: NonNullable<FromResultOptions["from"]> = "review_step",
-): Refusal | null {
+const liveHoldOf = (row: FromResultRow, opts: FromResultOptions): string | null =>
+  row.payment_intent_id && !(opts.from === "dropped_result" && hasEnded(row) && row.payment_intent_id === opts.releasedHold)
+    ? row.payment_intent_id
+    : null;
+
+export function whyNotPayableInPerson(row: FromResultRow, opts: FromResultOptions = {}): Refusal | null {
+  const from = opts.from ?? "review_step";
+  const hold = liveHoldOf(row, opts);
   if (row.order_id) return refuse(409, "This customisation already has an order.", row.order_id);
-  if (row.payment_intent_id) return refuse(409, "This customisation has a card hold, so it is paid by Accept.");
+  if (hold) return refuse(409, "This customisation has a card hold, so it is paid by Accept.");
   if (row.source === "staff_assisted") return refuse(409, "An Assisted customisation is paid by its customer from the finish page.");
   if (row.attribution_source === "assist") return refuse(409, "A Partner-assisted customisation keeps its card hold.");
   if (row.authorized_amount != null && from === "review_step") {
     return refuse(409, "A card hold was started for this customisation. Wait for it, or cancel it first.");
   }
-  if (row.status === "expired" && from === "review_step") {
-    return refuse(409, "This customisation's hold expired. Record its in-store payment from Dropped on the Results page.");
+  if (hasEnded(row) && from === "review_step") {
+    return refuse(409, "This customisation has ended. Record its in-store payment from Dropped on the Results page.");
   }
   const life = transitionResult(
-    { status: row.status as "held", filling_template_id: row.filling_template_id, payment_intent_id: row.payment_intent_id },
+    { status: row.status as "held", filling_template_id: row.filling_template_id, payment_intent_id: hold },
     { action: "order" },
   );
   if (!life.ok) return refuse(409, `This customisation can't be paid at the counter now: ${life.error}.`);
@@ -173,6 +179,7 @@ async function buyerOf(
 type Before = Pick<
   FromResultRow,
   | "status"
+  | "payment_intent_id"
   | "assigned_at"
   | "assigned_size"
   | "assigned_tier"
@@ -187,6 +194,7 @@ type Before = Pick<
 
 const beforeOf = (row: FromResultRow): Before => ({
   status: row.status,
+  payment_intent_id: row.payment_intent_id,
   assigned_at: row.assigned_at ?? null,
   assigned_size: row.assigned_size,
   assigned_tier: row.assigned_tier,
@@ -224,7 +232,7 @@ export async function planOrderFromResult(
     ? ((await load(first.paired_build_id as string)).data as unknown as FromResultRow | null)
     : first;
   if (!anchorRow) return refuse(404, "Customisation not found");
-  const notPayable = whyNotPayableInPerson(anchorRow, opts.from);
+  const notPayable = whyNotPayableInPerson(anchorRow, opts);
   if (notPayable) return notPayable;
 
   let mateRow: FromResultRow | null = null;
@@ -235,15 +243,15 @@ export async function planOrderFromResult(
       .eq("paired_build_id", anchorRow.id)
       .neq("id", anchorRow.id);
     if (error) return refuse(500, error.message);
-    const ranOutTogether = (c: FromResultRow) => anchorRow.status === "expired" && c.status === "expired";
+    const endedTogether = (c: FromResultRow) => hasEnded(anchorRow) && hasEnded(c);
     const waiting = ((companions ?? []) as unknown as FromResultRow[]).filter(
       (c) =>
-        ranOutTogether(c) || (!hasEnded(c) && (c.status === "held" || c.status === "awaiting_payment" || c.payment_intent_id)),
+        endedTogether(c) || (!hasEnded(c) && (c.status === "held" || c.status === "awaiting_payment" || c.payment_intent_id)),
     );
     if (waiting.length > 1) return refuse(409, "This Paired build has changed. Reload and try again.");
     mateRow = waiting[0] ?? null;
     if (mateRow) {
-      const mateRefusal = whyNotPayableInPerson(mateRow, opts.from);
+      const mateRefusal = whyNotPayableInPerson(mateRow, opts);
       if (mateRefusal) return mateRefusal;
     }
   }
@@ -297,6 +305,10 @@ export async function createOrderFromResult(
   const plan = await planOrderFromResult(admin, resultId, opts);
   if (!plan.ok) return plan;
   const { anchorRow, mateRow, before, members, totals, handOverOnPayment } = plan;
+  const planned = members.map((m) => m.row.id);
+  if (opts.carries && (opts.carries.length !== planned.length || !opts.carries.every((id) => planned.includes(id)))) {
+    return refuse(409, "This Paired build has changed. Reload and try again.");
+  }
   if (opts.expectedTotal !== undefined && round2(opts.expectedTotal) !== round2(totals.total)) {
     return refuse(
       409,
@@ -360,6 +372,7 @@ export async function createOrderFromResult(
         .from("mp_config_responses")
         .update({
           status: was.status,
+          payment_intent_id: was.payment_intent_id,
           order_id: null,
           final_amount: was.final_amount ?? null,
           assigned_at: was.assigned_at,
@@ -384,8 +397,26 @@ export async function createOrderFromResult(
     }
   };
 
+  let claimTried = false;
   const undo = async (status: number, error: string): Promise<FromResultOutcome> => {
-    await giveBack();
+    if (claimTried) {
+      await giveBack();
+      const { data: stillClaimed, error: readErr } = await admin.from("mp_config_responses").select("id").eq("order_id", orderId);
+      if (readErr) {
+        return refuse(
+          status,
+          `${error} Order ${String(order.order_number)} was made and it couldn't be confirmed that its customisation was put back, so the Order is kept unpaid. Don't take payment on it yet: open the Result first. If the Result shows this Order, open the Order and press Mark as paid, or cancel it. If it doesn't, cancel the Order.`,
+          orderId,
+        );
+      }
+      if (stillClaimed?.length) {
+        return refuse(
+          status,
+          `${error} Order ${String(order.order_number)} was made but its customisation could not be put back, so the Order is kept unpaid: open it and press Mark as paid, or cancel it.`,
+          orderId,
+        );
+      }
+    }
     await admin.from("orders").delete().eq("id", orderId);
     return refuse(status, error);
   };
@@ -409,12 +440,17 @@ export async function createOrderFromResult(
   const changed = "This customisation changed while its order was being made. Reload and try again.";
   const claimedFrom = [...new Set([...before.values()].map((was) => String(was.status)))];
   // ponytail: one statement claims both builds of a pair, so a card cannot land between two claims, but it checks only status, not each build's updated_at, so a Save assignment on a Dropped Result in another tab in the same instant is not refused: the Order is built as planned and the Result keeps the newer layout. Upgrade: claim through an RPC that checks every build's updated_at in one transaction.
-  const { data: claimed, error: claimErr } = await admin
+  const heldBefore = [...new Set([...before.values()].map((was) => was.payment_intent_id ?? null))];
+  const released = heldBefore.length === 1 ? heldBefore[0] : undefined;
+  if (released === undefined || (released !== null && released !== opts.releasedHold)) return undo(409, changed);
+  const anyBuild = admin
     .from("mp_config_responses")
-    .update({ status: life.status, order_id: orderId, assigned_at: now.toISOString() })
+    .update({ status: life.status, order_id: orderId, assigned_at: now.toISOString(), payment_intent_id: null })
     .in("id", memberIds)
-    .in("status", claimedFrom)
-    .is("payment_intent_id", null)
+    .in("status", claimedFrom);
+  const claiming = opts.from === "dropped_result" ? anyBuild.is("topup_paid_at", null) : anyBuild;
+  claimTried = true;
+  const { data: claimed, error: claimErr } = await (released ? claiming.eq("payment_intent_id", released) : claiming.is("payment_intent_id", null))
     .is("order_id", null)
     .select("id");
   if (claimErr) return undo(500, claimErr.message);

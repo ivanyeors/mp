@@ -203,12 +203,15 @@ describe("transitionResult", () => {
 describe("an in-person customisation's Order (ADR 0066)", () => {
   const awaiting: ResultState = { status: "awaiting_payment", filling_template_id: null, payment_intent_id: null };
 
-  it("only a held or Hold expired Result with no card hold gets an unpaid Order", () => {
+  it("only a held or ended (Hold expired, Cancelled, Declined) Result with no card hold gets an unpaid Order", () => {
     expect(transitionResult(heldReviewOnly, { action: "order" })).toEqual({ ok: true, status: "awaiting_payment", releaseHold: false });
     expect(transitionResult({ ...heldReviewOnly, status: "expired" }, { action: "order" })).toEqual({ ok: true, status: "awaiting_payment", releaseHold: false });
     expect(transitionResult({ ...heldWithHold, status: "expired" }, { action: "order" }).ok).toBe(false);
-    expect(transitionResult({ ...heldReviewOnly, status: "declined" }, { action: "order" }).ok).toBe(false);
-    expect(transitionResult({ ...heldReviewOnly, status: "cancelled" }, { action: "order" }).ok).toBe(false);
+    expect(transitionResult({ ...heldReviewOnly, status: "declined" }, { action: "order" })).toEqual({ ok: true, status: "awaiting_payment", releaseHold: false });
+    expect(transitionResult({ ...heldReviewOnly, status: "cancelled" }, { action: "order" })).toEqual({ ok: true, status: "awaiting_payment", releaseHold: false });
+    expect(transitionResult({ ...heldWithHold, status: "cancelled" }, { action: "order" }).ok).toBe(false);
+    expect(transitionResult({ ...heldWithHold, status: "declined" }, { action: "order" }).ok).toBe(false);
+    expect(transitionResult({ ...heldReviewOnly, status: "captured" }, { action: "order" }).ok).toBe(false);
     expect(transitionResult(heldWithHold, { action: "order" }).ok).toBe(false);
     expect(transitionResult({ ...heldReviewOnly, status: "assigned" }, { action: "order" }).ok).toBe(false);
     expect(transitionResult(awaiting, { action: "order" }).ok).toBe(false);

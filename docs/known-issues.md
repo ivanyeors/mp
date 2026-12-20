@@ -63,8 +63,16 @@ as the webhook's own "refund or settle it by hand" alert suggests), neither
 nobody is told. Accept checks only the intent's status and `amount_received`,
 which a refund does not change, so it can still treat the payment as paid.
 
+Since 2026-12-20 a `declined`, `expired` or `cancelled` Result can carry the
+stamp too: the webhook stamps a Balance payment that lands after the Result
+ended, so it cannot also be recorded as paid in store (ADR 0069). A refund does
+not clear that stamp either, so the ended Result stays refused for
+record-as-paid, and that payment cannot be picked as the Stripe payment of
+another Order (`takenElsewhere` in `lib/staff-orders/stripe-payments.ts`).
+
 **If you fix it:** have Accept refuse an intent whose charge has refunds, and
-alert Staff when a succeeded refund matches no Order.
+alert Staff when a succeeded refund matches no Order. Clear the stamp on an
+ended Result when its Balance payment is fully refunded.
 
 ## A refund webhook that fails after its ledger row loses its side effects
 

@@ -6,6 +6,35 @@ export function assignKeepsDropped(row: DroppedAssignRow, now: Date = new Date()
   return row.status === "held" && rowDropReason({ ...row, order: null }, now) != null;
 }
 
+export type DraftFinishRow = Partial<DroppedAssignRow> & { created_at: string | null; attribution_source?: string | null };
+
+const FINISHED_BY_THEIR_OWN_DEVICE = new Set(["staff_assisted"]);
+
+export function finishesDraft(draft: DraftFinishRow, now: Date = new Date()): boolean {
+  const row: DroppedAssignRow = {
+    status: draft.status ?? null,
+    source: draft.source ?? null,
+    payment_intent_id: draft.payment_intent_id ?? null,
+    created_at: draft.created_at,
+    order_id: draft.order_id ?? null,
+    topup_paid_at: draft.topup_paid_at ?? null,
+    authorized_amount: draft.authorized_amount ?? null,
+    assigned_at: draft.assigned_at ?? null,
+  };
+  return (
+    row.status == null &&
+    !row.order_id &&
+    !row.payment_intent_id &&
+    !FINISHED_BY_THEIR_OWN_DEVICE.has(row.source ?? "") &&
+    draft.attribution_source !== "assist" &&
+    rowDropReason({ ...row, order: null }, now)?.kind === "stopped" &&
+    assignKeepsDropped({ ...row, status: "held" }, now)
+  );
+}
+
+export const DRAFT_NOT_FINISHABLE =
+  "This customisation can't be finished by Staff: an Assist link or Partner-assisted one is finished by its customer, and one with a card hold or an Order is followed up there.";
+
 export type SavedAssignmentRow = {
   product_type: string | null;
   assigned_size: string | null;
@@ -53,4 +82,8 @@ export function asTheCustomerSees<T extends { status: string | null }>(row: T): 
   const shown: Record<string, unknown> = { ...row };
   for (const key of UNSENT_BUILD) if (key in shown) shown[key] = null;
   return shown as T;
+}
+
+export function draftToFinish<R extends DraftFinishRow & { id: string }>(members: readonly R[], now: Date = new Date()): string | null {
+  return members.find((m) => finishesDraft(m, now))?.id ?? null;
 }

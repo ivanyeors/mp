@@ -8,7 +8,7 @@ import { needsCustomerFinish } from "@/lib/results/needs-customer-finish";
 import { filterSelectableFillingTemplates } from "@/lib/filling-templates";
 import { loadTemplateKeys } from "@/lib/filling-templates/membership";
 import { transitionResult } from "@/lib/result-lifecycle";
-import { assignKeepsDropped } from "@/lib/results/dropped-assignment";
+import { assignKeepsDropped, DRAFT_NOT_FINISHABLE, finishesDraft } from "@/lib/results/dropped-assignment";
 import { decideFillingAssign } from "@/lib/results/filling-assign";
 import {
   derivePackList,
@@ -127,7 +127,7 @@ export async function POST(
   const { data: row, error: loadErr } = await admin
     .from("mp_config_responses")
     .select(
-      "id, status, source, product_type, suggested_size, suggested_tier, suggested_length, preference_lines, addon_lines, shipping_method, shipping_address, shipping_rate, authorized_amount, currency, payment_intent_id, filling_template_id, customer_email, access_token, measured_by_type, coupon_code, coupon_terms, paired_build_id, created_at, order_id, topup_paid_at, assigned_at, updated_at",
+      "id, status, source, product_type, suggested_size, suggested_tier, suggested_length, preference_lines, addon_lines, shipping_method, shipping_address, shipping_rate, authorized_amount, currency, payment_intent_id, filling_template_id, customer_email, access_token, measured_by_type, coupon_code, coupon_terms, paired_build_id, created_at, order_id, topup_paid_at, assigned_at, updated_at, attribution_source",
     )
     .eq("id", id)
     .maybeSingle();
@@ -192,7 +192,11 @@ export async function POST(
     );
   }
 
-  if (row.status !== "held") {
+  const finishing = finishesDraft(row);
+  if (row.status == null && !finishing) {
+    return NextResponse.json({ error: DRAFT_NOT_FINISHABLE }, { status: 400 });
+  }
+  if (row.status !== "held" && !finishing) {
     return NextResponse.json(
       { error: `Cannot assign from status ${row.status ?? "unset"}` },
       { status: 400 },
@@ -249,7 +253,7 @@ export async function POST(
   if (!lifecycle.ok) {
     return NextResponse.json({ error: lifecycle.error }, { status: 400 });
   }
-  const staysDropped = assignKeepsDropped(row);
+  const staysDropped = finishing || assignKeepsDropped(row);
   const savedStatus = staysDropped ? "held" : lifecycle.status;
 
   const composed = await loadComposedSellable(
@@ -444,11 +448,11 @@ export async function POST(
       ...(staysDropped ? {} : { assigned_at: new Date().toISOString() }),
       ...(templateHasNoLayout ? { filling_fingerprint: null } : fingerprint !== undefined ? { filling_fingerprint: fingerprint } : {}),
     })
-    .eq("id", id)
-    .eq("status", "held");
+    .eq("id", id);
+  const fromStatus = finishing ? saving.is("status", null) : saving.eq("status", "held");
   const { data: updatedRows, error: updateErr } = await (staysDropped
-    ? saving.eq("updated_at", row.updated_at)
-    : saving
+    ? fromStatus.eq("updated_at", row.updated_at)
+    : fromStatus
   ).select("id");
 
   if (updateErr) {
@@ -557,6 +561,7 @@ export async function POST(
     resultId: id,
     status: savedStatus,
     staysDropped,
+    finishedDraft: finishing,
     assignedSize,
     assignedTier,
     assignedLength,
