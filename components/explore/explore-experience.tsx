@@ -9,6 +9,7 @@ import { claimExplorePoints, pickExploreFlower } from "@/app/[lang]/explore/acti
 import { ExploreClaimDialog, type ClaimStage } from "@/components/explore/explore-claim-dialog";
 import { ExploreFlowerDialog, type FlowerPopup } from "@/components/explore/explore-flower-dialog";
 import type { ExploreScene } from "@/components/explore/explore-scene";
+import type { SheepState } from "@/components/explore/star-catch-sheep-motion";
 import { resubscribeMe } from "@/lib/auth/sign-in-actions";
 import { LOGO_SRC } from "@/lib/brand-logo";
 import { countdownParts, EXPLORE_LAUNCH_LABEL } from "@/lib/explore/launch";
@@ -62,6 +63,7 @@ export function ExploreExperience({
   finishClaim,
   finishFlower,
   look,
+  sheepHold = null,
 }: {
   locale: Locale;
   serverNow: number;
@@ -77,6 +79,7 @@ export function ExploreExperience({
   finishClaim: boolean;
   finishFlower: number | null;
   look: Look;
+  sheepHold?: SheepState | null;
 }) {
   const links = useMemo(
     () => ({
@@ -228,6 +231,21 @@ export function ExploreExperience({
   };
   const pickFlower = useEffectEvent((index: number, at: { x: number; y: number }) => void onFlower(index, at));
 
+  const sheepRest = useRef(0);
+  const heldSheep = useRef(sheepHold);
+  const greetSheep = () => {
+    const scene = sceneRef.current;
+    if (!scene) return;
+    window.clearTimeout(sheepRest.current);
+    scene.sheep.setState("noticed");
+  };
+  const sheepArrived = () => {
+    window.clearTimeout(sheepRest.current);
+    sheepRest.current = window.setTimeout(() => sceneRef.current?.sheep.setState("wander"), 4000);
+  };
+  const onSheep = useEffectEvent(() => greetSheep());
+  const onSheepArrive = useEffectEvent(() => sheepArrived());
+
   const skyRef = useRef(sky);
   const flowersRef = useRef(flowers);
   useEffect(() => {
@@ -249,6 +267,10 @@ export function ExploreExperience({
         scene = createExploreScene(hostRef.current, {
           reducedMotion,
           onFlower: (index, at) => pickFlower(index, at),
+          onSheep: () => onSheep(),
+          onSheepArrive: () => onSheepArrive(),
+          sheepHold: heldSheep.current,
+          dev: process.env.NODE_ENV !== "production",
         });
         scene.setSky(skyRef.current);
         scene.setFlowers(flowersRef.current.count, flowersRef.current.picked);
@@ -424,6 +446,15 @@ export function ExploreExperience({
             }}
           >
             Pick a flower
+          </button>
+        ) : null}
+        {sceneOn ? (
+          <button
+            type="button"
+            className="pointer-events-auto sr-only rounded-full bg-white px-4 py-2 text-sm font-medium text-[#0d1b33] shadow-lg focus:not-sr-only focus:absolute focus:bottom-28 focus:right-5"
+            onClick={greetSheep}
+          >
+            Say hello to the sheep
           </button>
         ) : null}
 

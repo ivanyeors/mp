@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import { ExploreExperience } from "@/components/explore/explore-experience";
 import { LoadingUntilReady } from "@/components/mpillow-loading";
 import { getAuthUser } from "@/lib/auth/user";
+import { isHeldSheepState } from "@/components/explore/star-catch-sheep-motion";
 import { EXPLORE_LAUNCH_AT } from "@/lib/explore/launch";
 import { skyAt } from "@/lib/explore/sky";
 import { NO_FLOWERS, readExploreFlowers, readExploreViewer } from "@/lib/explore/viewer";
@@ -23,7 +24,7 @@ const SINGAPORE = { lat: 1.35, lon: 103.82 };
 
 type ExplorePageProps = {
   params: Promise<{ lang: string }>;
-  searchParams: Promise<{ claim?: string; flower?: string; hour?: string; rain?: string; bloom?: string; launched?: string }>;
+  searchParams: Promise<{ claim?: string; flower?: string; hour?: string; rain?: string; bloom?: string; launched?: string; sheep?: string }>;
 };
 
 export default async function ExplorePage(props: ExplorePageProps) {
@@ -39,7 +40,7 @@ export default async function ExplorePage(props: ExplorePageProps) {
 
 async function Explore({ params, searchParams }: ExplorePageProps) {
   const { lang } = await params;
-  const { claim, flower, hour, rain, bloom, launched } = await searchParams;
+  const { claim, flower, hour, rain, bloom, launched, sheep } = await searchParams;
   const locale: Locale = isSupportedLocale(lang) ? lang : DEFAULT_LOCALE;
   const admin = supabaseAdmin();
 
@@ -54,6 +55,7 @@ async function Explore({ params, searchParams }: ExplorePageProps) {
   const hourValue = hour != null && hour !== "" ? Number(hour) : NaN;
   const bloomValue = process.env.NODE_ENV !== "production" && bloom ? Math.floor(Number(bloom)) : NaN;
   const now = new Date();
+  const sheepHold = process.env.NODE_ENV !== "production" && sheep && isHeldSheepState(sheep) ? sheep : null;
   const flowerValue = flower != null && /^[0-4]$/.test(flower) ? Number(flower) : null;
 
   return (
@@ -75,6 +77,7 @@ async function Explore({ params, searchParams }: ExplorePageProps) {
         hour: Number.isFinite(hourValue) && hourValue >= 0 && hourValue <= 24 ? hourValue : null,
         rain: rain === "1" ? true : rain === "0" ? false : null,
       }}
+      sheepHold={sheepHold}
     />
   );
 }
