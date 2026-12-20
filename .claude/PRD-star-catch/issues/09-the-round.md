@@ -2,7 +2,7 @@
 
 **Issue:** not filed
 **Type:** AFK
-**Status:** to build
+**Status:** built (merged 2026-12-20; 13 live checks pass one at a time)
 **Blocked by:** 06, 07, 08
 **Labels:** `enhancement`, `area:explore`
 

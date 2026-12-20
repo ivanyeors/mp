@@ -2,7 +2,7 @@
 
 **Issue:** not filed
 **Type:** AFK
-**Status:** to build
+**Status:** server half built (name and hide actions, viewer line, fixtures); screens to build
 **Blocked by:** 09
 **Labels:** `enhancement`, `area:explore`, `security`
 

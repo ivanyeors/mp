@@ -20,8 +20,8 @@ A breakdown of the PRD (`../star-catch-prd.md`). Each slice can be shown working
 | [06](06-the-sheep.md) | The sheep | AFK | built | 02 |
 | [07](07-star-effects.md) | Stars, trails and the absorb | AFK | built | 06 |
 | [08](08-client-store.md) | The client store | AFK | built | 04, 05 |
-| [09](09-the-round.md) | The round: from a tap on the sheep to a counted total | AFK | to build | 06, 07, 08 |
-| [10](10-leaderboard-and-accounts.md) | The leaderboard, the guest's way onto it, and the name | AFK | to build | 09 |
+| [09](09-the-round.md) | The round: from a tap on the sheep to a counted total | AFK | built | 06, 07, 08 |
+| [10](10-leaderboard-and-accounts.md) | The leaderboard, the guest's way onto it, and the name | AFK | server half built | 09 |
 | [11](11-hardening.md) | Hardening: try to cheat it, re-derive every score, final screens | AFK | to build | 10 |
 
 ## Waves
