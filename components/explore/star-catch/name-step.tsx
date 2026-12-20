@@ -40,7 +40,7 @@ export function NameStep({ stage, onSave, onSkip }: { stage: Stage; onSave(first
       }}
     >
       <DialogHeader className="text-left">
-        <DialogTitle data-slot="dialog-title" tabIndex={-1} className="outline-none" ref={focusNow}>
+        <DialogTitle data-slot="dialog-title" tabIndex={-1} className="text-xl font-semibold outline-none" ref={focusNow}>
           {COPY.name.title}
         </DialogTitle>
         <DialogDescription>{COPY.name.body}</DialogDescription>

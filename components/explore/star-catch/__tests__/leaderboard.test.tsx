@@ -51,7 +51,7 @@ const NOW = Date.parse("2026-12-20T22:00:00+08:00");
 const RUN = "11111111-2222-4333-8444-555555555555";
 const SEED = 424242;
 const props = (over: Partial<ComponentProps<typeof ExploreExperience>> = {}): ComponentProps<typeof ExploreExperience> => ({
-  locale: "en-SG",
+  locale: "en-US",
   serverNow: NOW,
   launchAt: NOW - 1000,
   initialSky: skyAt(new Date(NOW), { lat: 1.35, lon: 103.8 }),
@@ -343,7 +343,7 @@ describe("the return after sign-in", () => {
     expect(document.activeElement).toBe($("[data-slot=dialog-title]"));
     expect(window.location.search).toBe("?hour=22");
     expect(actions.claimStarCatchRuns).toHaveBeenCalledTimes(1);
-    expect(actions.claimStarCatchRuns).toHaveBeenCalledWith({ lang: "en-SG" });
+    expect(actions.claimStarCatchRuns).toHaveBeenCalledWith({ lang: "en-US" });
     await act(async () => answer(claimed({ best: { before: null, isNew: true }, week: { rank: 4, best: 3960, above: { name: "Hana L.", score: 7000 } } })));
     await wait(10);
     expect(stage()).toBe("result");

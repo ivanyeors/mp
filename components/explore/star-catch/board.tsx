@@ -16,6 +16,9 @@ type Row = StarCatchBoard["rows"][number];
 
 const MEDAL = ["#ffd76a", "#c9d3e6", "#e0a57a"];
 const TOP = 20;
+const STUCK =
+  "sticky bottom-0 z-10 border-t bg-background after:absolute after:inset-x-0 after:top-full after:h-[calc(1rem+var(--safe-bottom))] after:bg-background md:after:h-6";
+const ABOVE = "relative z-20";
 const QUIET_LINK =
   "min-h-11 self-start rounded-md px-1 text-left text-sm text-muted-foreground underline underline-offset-4 outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring aria-disabled:opacity-50";
 
@@ -61,7 +64,7 @@ function Pinned({ board }: { board: StarCatchBoard }) {
   if (mine && mine.rank > TOP) {
     const above = board.rows.find((r) => r.rank === mine.rank - 1) ?? null;
     return (
-      <div data-part="pinned" className="sticky bottom-0 -mx-1 flex flex-col gap-1 border-t bg-background px-1 pb-1 pt-2 text-sm">
+      <div data-part="pinned" className={cn(STUCK, "-mx-1 flex flex-col gap-1 px-1 pb-1 pt-2 text-sm")}>
         <div className="flex h-11 items-center bg-muted font-medium">
           <span className="w-12 shrink-0 pr-2 text-right tabular-nums">{mine.rank}</span>
           <span className="flex min-w-0 flex-1 items-baseline gap-1 pl-1 pr-2">
@@ -82,7 +85,7 @@ function Pinned({ board }: { board: StarCatchBoard }) {
   if (mine) return null;
   if (v.kind === "guest" && board.best !== null && board.wouldRank !== null) {
     return (
-      <p data-part="pinned" className="sticky bottom-0 border-t bg-background py-2 text-sm font-medium">
+      <p data-part="pinned" className={cn(STUCK, "py-2 text-sm font-medium")}>
         {COPY.board.guest(board.best, board.wouldRank)}
       </p>
     );
@@ -147,7 +150,7 @@ export function Board({
   return (
     <>
       <DialogHeader className="text-left">
-        <DialogTitle data-slot="dialog-title" tabIndex={-1} className="outline-none" ref={focusNow}>
+        <DialogTitle data-slot="dialog-title" tabIndex={-1} className="text-xl font-semibold outline-none" ref={focusNow}>
           {COPY.board.title}
         </DialogTitle>
         <DialogDescription>{COPY.board.desc}</DialogDescription>
@@ -183,12 +186,12 @@ export function Board({
             <span className="sr-only">{COPY.board.loading}</span>
           </p>
         )}
-        {stage.range === "week" ? <p className="text-xs text-muted-foreground">{COPY.board.noteWeek}</p> : null}
+        {stage.range === "week" ? <p className={cn(ABOVE, "text-xs text-muted-foreground")}>{COPY.board.noteWeek}</p> : null}
         {canHide ? (
           <button
             type="button"
             data-action="hide"
-            className={QUIET_LINK}
+            className={cn(ABOVE, QUIET_LINK)}
             aria-disabled={stage.hiding === "saving" || loading || undefined}
             onClick={() => {
               if (stage.hiding !== "saving" && !loading) onHide(!viewer.hidden);
@@ -198,12 +201,12 @@ export function Board({
           </button>
         ) : null}
         {stage.hiding === "failed" ? (
-          <p className="text-sm text-destructive" role="alert">
+          <p className={cn(ABOVE, "text-sm text-destructive")} role="alert">
             {COPY.board.hideFailed}
           </p>
         ) : null}
       </div>
-      <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+      <div className={cn(ABOVE, "flex flex-col-reverse gap-2 sm:flex-row sm:justify-end")}>
         {stage.back === "result" ? (
           <Button variant="outline" size="lg" className="min-h-11" onClick={onBack} data-action="back">
             {COPY.board.back}

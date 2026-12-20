@@ -21,6 +21,7 @@ export const COUNT_MS = 900;
 export type DialogStage = Extract<StarCatchSnapshot, { phase: "result" | "error" | "board" | "name" | "claiming" }>;
 
 export const TITLE = "outline-none";
+const HEADING = "text-xl font-semibold outline-none";
 export const focusNow = (el: HTMLElement | null) => el?.focus();
 
 export function bestLine(placed: StarCatchPlaced): string | null {
@@ -186,7 +187,7 @@ function Claiming() {
   return (
     <DialogHeader className="items-center py-6 text-center">
       <Loader2 aria-hidden="true" className="size-6 animate-spin text-muted-foreground motion-reduce:animate-none" />
-      <DialogTitle data-slot="dialog-title" tabIndex={-1} className={TITLE} ref={focusNow}>
+      <DialogTitle data-slot="dialog-title" tabIndex={-1} className={HEADING} ref={focusNow}>
         {COPY.claim.working}
       </DialogTitle>
       <DialogDescription className="sr-only">{COPY.claim.working}</DialogDescription>
@@ -199,7 +200,7 @@ function ErrorStage({ stage, onAgain, onRetry, onClose }: { stage: Extract<Dialo
   return (
     <>
       <DialogHeader className="text-left">
-        <DialogTitle data-slot="dialog-title" tabIndex={-1} className={TITLE} ref={focusNow}>
+        <DialogTitle data-slot="dialog-title" tabIndex={-1} className={HEADING} ref={focusNow}>
           {error.title}
         </DialogTitle>
         <DialogDescription role="alert">{error.body}</DialogDescription>
