@@ -24,7 +24,7 @@ function promoteWarnings(configs) {
 }
 
 const SHOPIFY_MESSAGE =
-  "Nothing new integrates with Shopify (CLAUDE.md, 'Shopify is being replaced'). " +
+  "Nothing new integrates with Shopify: this platform replaces it (owner, 2026-10-21). " +
   "The Shopify integration is removed; what is left is the one-time customer import " +
   "(lib/customer-migration/) and the cutover (ADR 0029), run from scripts/. " +
   "Build this on this platform's own data instead.";

@@ -118,7 +118,7 @@ describe("no inline config", () => {
 });
 
 describe("Shopify and scripts/ imports in the config", () => {
-  it("reports a Shopify import in lib/ with the CLAUDE.md reason", async () => {
+  it("reports a Shopify import in lib/ with the reason", async () => {
     const [message] = (await lint("lib/x.ts", shopify)).filter((m) => m.ruleId === "no-restricted-imports");
     expect(message.severity).toBe(2);
     expect(message.message).toContain("Nothing new integrates with Shopify");
