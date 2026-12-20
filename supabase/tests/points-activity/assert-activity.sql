@@ -122,6 +122,7 @@ begin
     'public.log_sleep_night(uuid, date, time, time, text)',
     'public.grant_visit_attended(uuid)',
     'public.grant_review_checked(uuid)',
+    'public.approve_shop_review(uuid, text[])',
     'public.grant_google_review_linked(uuid)'
   ] loop
     assert not has_function_privilege('anon', f, 'execute'), 'anon executes ' || f;
@@ -602,6 +603,39 @@ begin
          = array[(now() at time zone 'Asia/Singapore')::date - 30], 'race whole: only the first whole wash is ticked';
   assert (select count(*) from care_ticks where customer_id = '06060606-0000-4000-8000-000000000002' and task = 'case') = 1,
          'race round: one case tick of the two days';
+end $$;
+
+-- ---------------------------------------------------------------- approve and pay at once
+-- approve_shop_review() moves a review into approved and pays in one
+-- transaction: a grant that fails leaves the review as it was, so approving
+-- it again pays. It never moves a review already approved.
+do $$
+declare
+  bo_r constant uuid := '06060606-4000-4000-8000-000000000010';
+  basic_on_premium constant uuid := '06060606-4000-4000-8000-000000000009';
+begin
+  update product_reviews set status = 'pending' where id = bo_r;
+  begin
+    create or replace function grant_review_checked(p_review_id uuid) returns integer
+      language plpgsql as $f$ begin raise exception 'grant down'; end $f$;
+    perform approve_shop_review(bo_r, array['pending']);
+    raise exception 'approve_shop_review went on past a failed grant';
+  exception when others then
+    assert sqlerrm = 'grant down', 'the failed grant is what stopped it: ' || sqlerrm;
+  end;
+  assert (select status::text from product_reviews where id = bo_r) = 'pending', 'a failed grant leaves the review pending';
+  assert not exists (select 1 from t_act where who = 'Bo' and kind = 'review_checked'), 'and pays nothing';
+  assert approve_shop_review(bo_r, array['pending']) = 100, 'approving it again pays';
+  assert (select status::text from product_reviews where id = bo_r) = 'approved', 'and approves it';
+  assert approve_shop_review(bo_r, array['pending', 'rejected', 'approved']) is null, 'never from approved';
+  assert (select count(*) from t_act where who = 'Bo' and kind = 'review_checked') = 1, 'one entry for Bo''s review';
+
+  update product_reviews set status = 'rejected' where id = basic_on_premium;
+  assert approve_shop_review(basic_on_premium, array['pending']) is null, 'only from the statuses given';
+  assert (select status::text from product_reviews where id = basic_on_premium) = 'rejected', 'so it stays rejected';
+  assert approve_shop_review(basic_on_premium, array['pending', 'rejected']) = 0, 'from rejected, paying nothing for a product the Order lacks';
+  assert (select status::text from product_reviews where id = basic_on_premium) = 'approved', 'and approved all the same';
+  assert approve_shop_review('ffffffff-0000-4000-8000-000000000000', array['pending']) is null, 'no such review';
 end $$;
 
 select 'activity points ok';

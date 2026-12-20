@@ -31,7 +31,7 @@ const h = vi.hoisted(() => ({
   replyInGroup: vi.fn(),
   replyInChat: vi.fn(),
   sendGroupCard: vi.fn(),
-  rpc: vi.fn<(fn: string, args: Record<string, unknown>) => Promise<{ data: unknown; error: null }>>(async () => ({ data: 100, error: null })),
+  rpc: vi.fn<(fn: string, args: Record<string, unknown>) => Promise<{ data: unknown; error: null }>>(),
 }));
 
 vi.mock("@/lib/supabase/server", () => ({ supabaseAdmin: () => h.db }));
@@ -82,6 +82,16 @@ function say(from: { id: number }, text: string, opts: { replyTo?: number; chat?
 
 const post = (version = 2) => encodeReviewCallback({ source: "google", action: "post", id: REVIEW_ID, version });
 const lastAlert = () => h.answerCallback.mock.calls.at(-1);
+
+async function approveShopReviewInTables(fn: string, args: Record<string, unknown>) {
+  const row = (h.tables.product_reviews ?? []).find((r) => r.id === args.p_review_id);
+  const from = args.p_from as string[];
+  if (fn !== "approve_shop_review" || !row || row.status === "approved" || !from.includes(row.status as string)) {
+    return { data: null, error: null };
+  }
+  row.status = "approved";
+  return { data: 100, error: null };
+}
 const lastEditText = () => String((h.editGroupCard.mock.calls.at(-1)?.[1] as { text?: string } | undefined)?.text ?? "");
 
 beforeEach(() => {
@@ -151,6 +161,7 @@ beforeEach(() => {
     ],
     products: [{ id: "p1", slug: "mpillow-basic", content: { "en-US": { title: "Mpillow Basic" } } }],
   };
+  h.rpc.mockImplementation(approveShopReviewInTables);
   h.db = { ...createFakeSupabase(h.tables), rpc: h.rpc };
 });
 
@@ -445,11 +456,31 @@ describe("shop review moderation", () => {
     expect(h.rpc).not.toHaveBeenCalled();
   });
 
-  it("pays the review's points once, on approval only", async () => {
+  it("approves and pays in one call that only moves a pending review, so a second tap pays nothing", async () => {
     await tap(SAM, approve);
-    expect(h.rpc.mock.calls).toEqual([["grant_review_checked", { p_review_id: SHOP_ID }]]);
     await tap(SAM, approve);
-    expect(h.rpc).toHaveBeenCalledTimes(1);
+    expect(h.rpc.mock.calls).toEqual([
+      ["approve_shop_review", { p_review_id: SHOP_ID, p_from: ["pending"] }],
+      ["approve_shop_review", { p_review_id: SHOP_ID, p_from: ["pending"] }],
+    ]);
+    expect(await h.rpc.mock.results[1].value).toEqual({ data: null, error: null });
+    expect(lastAlert()?.[1]).toBe("Already approved.");
+  });
+
+  it("leaves the review pending and says so when its points fail, so the next Approve pays", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    h.rpc.mockImplementationOnce(() => Promise.reject(new Error("network")));
+    await tap(SAM, approve);
+    expect(h.tables.product_reviews[0].status).toBe("pending");
+    expect(lastAlert()?.[1]).toMatch(/could not be paid.*Approve it again/);
+    expect(lastAlert()?.[2]).toBe(true);
+    expect(lastEditText()).not.toContain("Approved by");
+
+    await tap(SAM, approve);
+    expect(h.tables.product_reviews[0].status).toBe("approved");
+    expect(h.rpc).toHaveBeenCalledTimes(2);
+    expect(lastEditText()).toContain("✅ Approved by Sam");
+    error.mockRestore();
   });
 
   it("pays nothing for a rejected review", async () => {

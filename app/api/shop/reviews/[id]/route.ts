@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { supabaseAdmin } from "@/lib/supabase/server";
 import { requireAdmin } from "@/lib/auth/admin";
-import { grantReviewChecked } from "@/lib/points/activity";
+import { approveShopReview, REVIEW_POINTS_FAILED } from "@/lib/reviews/shop-reviews";
 
 export const runtime = "nodejs";
 
@@ -26,24 +26,19 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
   }
 
   const admin = supabaseAdmin();
-
-  const approving = parsed.data.status === "approved";
-  let wasApproved = false;
-  if (approving) {
-    const { data: before, error: beforeError } = await admin.from("product_reviews").select("status").eq("id", id).maybeSingle();
-    if (beforeError) return NextResponse.json({ error: beforeError.message }, { status: 500 });
-    wasApproved = before?.status === "approved";
+  const { status, ...fields } = parsed.data;
+  const approving = status === "approved";
+  const changes = approving ? fields : parsed.data;
+  if (Object.keys(changes).length) {
+    const { error } = await admin.from("product_reviews").update(changes).eq("id", id);
+    if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+  }
+  if (approving && (await approveShopReview(admin, id, ["pending", "rejected"])) === "failed") {
+    return NextResponse.json({ error: REVIEW_POINTS_FAILED }, { status: 502 });
   }
 
-  const { data, error } = await admin
-    .from("product_reviews")
-    .update(parsed.data)
-    .eq("id", id)
-    .select("*")
-    .single();
-
+  const { data, error } = await admin.from("product_reviews").select("*").eq("id", id).single();
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
-  if (approving && !wasApproved && data?.status === "approved") await grantReviewChecked(admin, id);
   return NextResponse.json({ ok: true, row: data });
 }
 

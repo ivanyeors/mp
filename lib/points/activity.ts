@@ -86,7 +86,3 @@ async function grant(admin: SupabaseClient, fn: string, args: Record<string, unk
 export function grantVisitAttended(admin: SupabaseClient, bookingId: string): Promise<number> {
   return grant(admin, "grant_visit_attended", { p_booking_id: bookingId });
 }
-
-export function grantReviewChecked(admin: SupabaseClient, reviewId: string): Promise<number> {
-  return grant(admin, "grant_review_checked", { p_review_id: reviewId });
-}

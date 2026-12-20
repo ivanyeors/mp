@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from "vitest";
 import { codeOf } from "@/lib/crm/__tests__/import-closure";
 import { fakeSupabaseAdmin, type FakeDb } from "@/lib/supabase/__tests__/fake-admin";
 
-import { activityAmounts, grantReviewChecked, grantVisitAttended, NO_ACTIVITY_POINTS, readActivityHistory } from "../activity";
+import { activityAmounts, grantVisitAttended, NO_ACTIVITY_POINTS, readActivityHistory } from "../activity";
 import { ACTIVITY_KINDS, POINTS_KIND_LABEL } from "../kinds";
 import { POINTS_DEFAULTS } from "../settings";
 
@@ -30,10 +30,14 @@ describe("one writer per activity kind", () => {
     ["grant_care_month", "lib/care/server.ts"],
     ["log_sleep_night", "lib/sleep/server.ts"],
     ["grant_visit_attended", "lib/points/activity.ts"],
-    ["grant_review_checked", "lib/points/activity.ts"],
+    ["approve_shop_review", "lib/reviews/shop-reviews.ts"],
     ["grant_google_review_linked", "lib/crm/google-review-links.ts"],
   ])("calls %s from %s only", (fn, file) => {
     expect(filesMatching(new RegExp(`["']${fn}["']`))).toEqual([file]);
+  });
+
+  it("pays a review only inside approve_shop_review, never by calling grant_review_checked on its own", () => {
+    expect(filesMatching(/["']grant_review_checked["']/)).toEqual([]);
   });
 
   it("never writes points_ledger, care_ticks or sleep_nights directly", () => {
@@ -107,27 +111,23 @@ describe("readActivityHistory", () => {
   });
 });
 
-describe("the grants Staff actions call", () => {
-  it("return the points written", async () => {
+describe("the grant Staff's Attended calls", () => {
+  it("returns the points written", async () => {
     const rpc = vi.fn(async () => ({ data: 50, error: null }));
     const admin = { rpc } as unknown as SupabaseClient;
     expect(await grantVisitAttended(admin, "b-1")).toBe(50);
-    expect(await grantReviewChecked(admin, "r-1")).toBe(50);
-    expect(rpc.mock.calls).toEqual([
-      ["grant_visit_attended", { p_booking_id: "b-1" }],
-      ["grant_review_checked", { p_review_id: "r-1" }],
-    ]);
+    expect(rpc.mock.calls).toEqual([["grant_visit_attended", { p_booking_id: "b-1" }]]);
   });
 
-  it("log a failure and return 0, never throw", async () => {
+  it("logs a failure and returns 0, never throws", async () => {
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
     const failing = { rpc: async () => ({ data: null, error: { message: "boom" } }) } as unknown as SupabaseClient;
     const throwing = { rpc: () => Promise.reject(new Error("network")) } as unknown as SupabaseClient;
     expect(await grantVisitAttended(failing, "b-1")).toBe(0);
-    expect(await grantReviewChecked(throwing, "r-1")).toBe(0);
+    expect(await grantVisitAttended(throwing, "b-2")).toBe(0);
     expect(error.mock.calls).toEqual([
       ["[points] grant_visit_attended failed", "boom"],
-      ["[points] grant_review_checked failed", "network"],
+      ["[points] grant_visit_attended failed", "network"],
     ]);
     error.mockRestore();
   });

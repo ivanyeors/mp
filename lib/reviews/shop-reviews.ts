@@ -1,6 +1,6 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabaseAdmin } from "@/lib/supabase/server";
 import { DEFAULT_LOCALE } from "@/lib/i18n/locales";
-import { grantReviewChecked } from "@/lib/points/activity";
 import { renderShopReviewCard, type ShopReviewForCard } from "@/lib/reviews/cards";
 import type { Actor } from "@/lib/reviews/google-actions";
 import { checkReplyText } from "@/lib/reviews/reply-rules";
@@ -70,23 +70,47 @@ export async function notifyNewShopReview(id: string): Promise<void> {
 
 type ShopReviewResult = { ok: true; review: ShopReviewForCard } | { ok: false; review: ShopReviewForCard | null; message?: string };
 
+export const REVIEW_POINTS_FAILED = "The review's points could not be paid, so it is still waiting for a decision. Approve it again.";
+
+export async function approveShopReview(
+  admin: SupabaseClient,
+  id: string,
+  from: ("pending" | "rejected")[],
+): Promise<"approved" | "unchanged" | "failed"> {
+  try {
+    const { data, error } = await admin.rpc("approve_shop_review", { p_review_id: id, p_from: from });
+    if (error) throw new Error(error.message);
+    return data === null ? "unchanged" : "approved";
+  } catch (e) {
+    console.error("[reviews] approve_shop_review failed", e instanceof Error ? e.message : e);
+    return "failed";
+  }
+}
+
 export async function moderateShopReview(
   id: string,
   decision: "approved" | "rejected",
   card?: { chatId: number; messageId: number },
 ): Promise<ShopReviewResult> {
-  const { data } = await supabaseAdmin()
-    .from("product_reviews")
-    .update({
-      status: decision,
-      ...(card ? { telegram_chat_id: card.chatId, telegram_message_id: card.messageId } : {}),
-    })
-    .eq("id", id)
-    .eq("status", "pending")
-    .select("id");
-  if (data?.length && decision === "approved") await grantReviewChecked(supabaseAdmin(), id);
+  const admin = supabaseAdmin();
+  const cardIds = card ? { telegram_chat_id: card.chatId, telegram_message_id: card.messageId } : {};
+  let moved: boolean;
+  if (decision === "approved") {
+    const approved = await approveShopReview(admin, id, ["pending"]);
+    if (approved === "failed") return { ok: false, review: await loadShopReviewForCard(id), message: REVIEW_POINTS_FAILED };
+    moved = approved === "approved";
+    if (moved && card) await admin.from("product_reviews").update(cardIds).eq("id", id);
+  } else {
+    const { data } = await admin
+      .from("product_reviews")
+      .update({ status: decision, ...cardIds })
+      .eq("id", id)
+      .eq("status", "pending")
+      .select("id");
+    moved = Boolean(data?.length);
+  }
   const review = await loadShopReviewForCard(id);
-  if (!data?.length || !review) return { ok: false, review };
+  if (!moved || !review) return { ok: false, review };
   return { ok: true, review };
 }
 

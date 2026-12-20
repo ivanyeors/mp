@@ -352,7 +352,7 @@ describe("siblings read product_reviews, not the missing reviews table", () => {
     const patch = await moderation.PATCH(
       new Request("http://x/api/shop/reviews/r-pending", {
         method: "PATCH",
-        body: JSON.stringify({ status: "approved" }),
+        body: JSON.stringify({ status: "rejected" }),
       }),
       params,
     );

@@ -278,11 +278,13 @@ export default function points({ scenario, now }) {
         if (!b || b.status !== "attended" || !b.customer_id) return 0;
         return pay(tables, b.customer_id, "visit_attended", p_booking_id, setting(tables, "points_visit", 50), `Re-adjustment visit, ${b.product_label ?? ""}`)?.points ?? 0;
       },
-      grant_review_checked: ({ p_review_id }, { tables }) => {
+      grant_review_checked: ({ p_review_id }, { tables }) => reviewChecked(tables, p_review_id),
+      // 20261220020000_approve_shop_review.sql: moves the review into approved from one of p_from, then pays.
+      approve_shop_review: ({ p_review_id, p_from }, { tables }) => {
         const r = (tables.product_reviews ?? []).find((x) => x.id === p_review_id);
-        const slug = (tables.products ?? []).find((p) => p.id === r?.product_id)?.slug;
-        if (!r || r.status !== "approved" || !r.customer_id || !r.order_id || !["mpillow-premium", "mpillow-basic", "mbolster"].includes(slug)) return 0;
-        return pay(tables, r.customer_id, "review_checked", r.product_id, setting(tables, "points_review", 100), `Review of ${slug}`)?.points ?? 0;
+        if (!r || r.status === "approved" || !p_from.includes(r.status)) return null;
+        r.status = "approved";
+        return reviewChecked(tables, p_review_id);
       },
       grant_google_review_linked: ({ p_customer_id }, { tables }) => {
         if (!(tables.customer_google_reviews ?? []).some((l) => l.customer_id === p_customer_id)) return 0;
@@ -290,6 +292,13 @@ export default function points({ scenario, now }) {
       },
     },
   };
+}
+
+function reviewChecked(tables, reviewId) {
+  const r = (tables.product_reviews ?? []).find((x) => x.id === reviewId);
+  const slug = (tables.products ?? []).find((p) => p.id === r?.product_id)?.slug;
+  if (!r || r.status !== "approved" || !r.customer_id || !r.order_id || !["mpillow-premium", "mpillow-basic", "mbolster"].includes(slug)) return 0;
+  return pay(tables, r.customer_id, "review_checked", r.product_id, setting(tables, "points_review", 100), `Review of ${slug}`)?.points ?? 0;
 }
 
 function setting(tables, key, fallback) {

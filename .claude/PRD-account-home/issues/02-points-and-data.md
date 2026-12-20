@@ -44,7 +44,10 @@ to grow `points_settings()` and recreate the views that read it):
   `app/api/settings/readjustments/[id]/route.ts`) calls `grant_visit_attended`. A failed grant
   logs and never undoes the status change.
 - Staff's *Approve* on a Shop review (find it from `lib/reviews/shop-reviews.ts` and the
-  Telegram card handler) calls `grant_review_checked`.
+  Telegram card handler) calls `approve_shop_review` (migration
+  `20261220020000_approve_shop_review.sql`), which moves the review into approved and calls
+  `grant_review_checked` in one transaction: a grant that fails leaves the review as it was,
+  so approving it again pays. It never moves a review already approved, so an edit never pays.
 - `link_google_review()`'s caller (`lib/crm/google-review-links.ts`) calls
   `grant_google_review_linked` after a link. Keep its guard test passing.
 
