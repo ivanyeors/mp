@@ -155,4 +155,14 @@ describe("ExploreExperience", () => {
     expect(float.style.left).toBe(`${1440 * 0.36}px`);
     expect(float.style.top).toBe(`${900 * 0.63}px`);
   });
+
+  it("on an upright phone the float sits over the island there", async () => {
+    Object.assign(window, { innerWidth: 390, innerHeight: 844 });
+    await act(async () => root.render(<ExploreExperience {...props({ signedIn: false, pointsLive: false })} />));
+    const pick = [...host.querySelectorAll("button")].find((b) => b.textContent === "Pick a flower")!;
+    await act(async () => pick.click());
+    const float = host.querySelector<HTMLElement>("[role=status]")!;
+    expect(parseFloat(float.style.left)).toBeCloseTo(390 * 0.27, 3);
+    expect(parseFloat(float.style.top)).toBeCloseTo(844 * 0.71, 3);
+  });
 });

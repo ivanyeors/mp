@@ -106,10 +106,10 @@ describe("the walk graph", () => {
   });
 
   it("says no to the knoll, the flowers, the stones, the reeds and the sea", () => {
-    expect(walkable(2.2, -1.5)).toBe(false);
+    expect(walkable(1.7, 0.25)).toBe(false);
     expect(walkable(-1.2, 0.95)).toBe(false);
     expect(walkable(0.1, -1.2)).toBe(false);
-    expect(walkable(0.05, -0.6)).toBe(false);
+    expect(walkable(-1.3, -0.95)).toBe(false);
     expect(walkable(0, 2)).toBe(false);
   });
 });
