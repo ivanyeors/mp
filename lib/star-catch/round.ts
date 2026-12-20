@@ -238,13 +238,16 @@ function rainbowLoss(round: Round): number {
   const r = round.rules;
   let loss = 0;
   let escaped = 0;
+  const ends: number[] = [];
   for (const ev of round.events) {
     if (ev.type !== "escape" || ev.kind !== "rainbow") continue;
     escaped += 1;
     loss += r.kinds.rainbow.value * ev.mult;
-    for (const c of round.events) {
-      if (c.type === "catch" && !c.rush && c.t >= ev.t && c.t < ev.t + r.rush.ms) loss += c.points;
-    }
+    ends.push(ev.t);
+  }
+  for (const c of round.events) {
+    if (c.type !== "catch" || c.rush) continue;
+    if (ends.some((t) => c.t >= t && c.t < t + r.rush.ms)) loss += c.points;
   }
   if (escaped === 1) loss += r.bonus.sweep;
   return loss;

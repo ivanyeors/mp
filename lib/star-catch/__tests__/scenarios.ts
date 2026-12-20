@@ -176,6 +176,17 @@ add("rainbow loss, two escaped", 1100, BOTH, (p) => {
   p.catchStar(r3, earliest(p, r3.spawnMs + 300));
 });
 
+add("rainbow loss, two escaped with overlapping windows", 1150, BOTH, (p) => {
+  const [r0, r1, r2, r3] = p.stars("rainbow");
+  if (r1.endMs >= r0.endMs + RULES.rush.ms - 400) throw new Unfit("windows do not overlap enough");
+  catchCommon(p, 1, r0.endMs, r1.endMs);
+  catchCommon(p, 1, r1.endMs, r0.endMs + RULES.rush.ms);
+  const t2 = earliest(p, r2.spawnMs + 300);
+  if (t2 < r1.endMs + RULES.rush.ms) throw new Unfit("r2 inside r1's window");
+  p.catchStar(r2, t2);
+  p.catchStar(r3, earliest(p, r3.spawnMs + 300));
+});
+
 add("rainbow at its spawn ms and at endMs - 1, and a tap at endMs", 1200, BOTH, (p) => {
   const [r0, r1, r2] = p.stars("rainbow");
   p.catchStar(r0, r0.spawnMs);

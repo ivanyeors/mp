@@ -199,6 +199,23 @@ describe.each(FIELD_IDS)("version 1 rules on %s", (field) => {
     expect(result.rainbowLoss).toBe(150 + 20 + 150 + 10);
   });
 
+  it("a catch inside two escaped rainbows' windows counts once", () => {
+    const { result, catches, events } = scenario("rainbow loss, two escaped with overlapping windows", field);
+    const [e0, e1] = events.filter((e) => e.type === "escape" && e.kind === "rainbow");
+    expect(e1.t).toBeLessThan(e0.t + 6000);
+    const stars = catches.filter((e) => e.kind === "star");
+    expect(stars.map((e) => [e.points, e.rush])).toEqual([
+      [10, false],
+      [10, false],
+    ]);
+    expect(stars[0].t).toBeGreaterThanOrEqual(e0.t);
+    expect(stars[0].t).toBeLessThan(e1.t);
+    expect(stars[1].t).toBeGreaterThanOrEqual(e1.t);
+    expect(stars[1].t).toBeLessThan(e0.t + 6000);
+    expect(result.escaped.rainbow).toBe(2);
+    expect(result.rainbowLoss).toBe(150 + 150 + 10 + 10);
+  });
+
   it("catches a rainbow at its spawn ms and at endMs - 1, but not at endMs", () => {
     const { events, round } = scenario("rainbow at its spawn ms and at endMs - 1, and a tap at endMs", field);
     const [r0, r1, r2] = round.stars.filter((s) => s.kind === "rainbow");
