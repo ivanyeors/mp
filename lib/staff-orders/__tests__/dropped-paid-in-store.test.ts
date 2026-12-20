@@ -795,7 +795,7 @@ describe("recording a Result whose hold expired with no card hold as paid in sto
     seed([ranOut({ topup_paid_at: LINK_DROPPED_AT })]);
     const res = await record();
     expect(res.status).toBe(409);
-    expect((await res.json()).error).toBe(PAID_IN_STORE_REFUSAL.balancePaid);
+    expect((await res.json()).error).toBe(PAID_IN_STORE_REFUSAL.balancePaidAndEnded);
     expect((await quote()).status).toBe(409);
     expect(h.db.orders).toEqual([]);
     expect(result(PILLOW)).toMatchObject({ status: "expired", order_id: null });
@@ -977,12 +977,24 @@ describe("recording a Cancelled or Declined Result as paid in store (owner, 2026
       seed([ended(status, { topup_payment_intent_id: "pi_topup", topup_paid_at: LINK_DROPPED_AT })]);
       for (const res of [await quote(), await record()]) {
         expect(res.status).toBe(409);
-        expect((await res.json()).error).toBe(PAID_IN_STORE_REFUSAL.balancePaid);
+        expect((await res.json()).error).toBe(PAID_IN_STORE_REFUSAL.balancePaidAndEnded);
       }
       expect(h.db.orders).toEqual([]);
       expect(result(PILLOW)).toMatchObject({ status, order_id: null });
     },
   );
+
+  it("MONEY: a Balance payment that lands online between the check and the claim is not claimed", async () => {
+    seed([ended("cancelled")]);
+    h.broken = (table, patch) => {
+      if (table === "mp_config_responses" && patch.order_id) result(PILLOW).topup_paid_at = LINK_DROPPED_AT;
+      return false;
+    };
+    expect((await record()).status).toBe(409);
+    expect(h.db.orders).toEqual([]);
+    expect(result(PILLOW)).toMatchObject({ status: "cancelled", order_id: null, topup_paid_at: LINK_DROPPED_AT });
+  });
+
 
   it("MONEY: if putting a build back fails after the claim, its unpaid Order is kept in To do rather than deleted", async () => {
     seed([ended("cancelled", { payment_intent_id: "pi_released" })]);

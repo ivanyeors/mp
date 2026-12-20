@@ -32,6 +32,8 @@ export const PAID_IN_STORE_REFUSAL = {
   partner: "Partner-assisted results are paid by their card hold, so they can't be recorded as paid in store.",
   finishFirst: "Finish customisation first: press Finish customisation… on Results and save its build, then record the payment.",
   balancePaid: "Its balance was already paid online, so recording it would take the money twice. Settle it on its Result page.",
+  balancePaidAndEnded:
+    "Its balance was paid online, so recording it would take the money twice. It has ended, so refund that payment in Stripe or settle it by hand. For an in-store sale, make a new customisation for them on a Staff device and press Pay in-store.",
   cardHeld: "A card is still held: cancel the Result to release it first, then record the payment.",
   noBuild:
     "It has no build to price: no size and tier (Mpillow) or length (Mbolster) was ever chosen. Make a new customisation for them on a Staff device and press Pay in-store.",
@@ -71,7 +73,9 @@ export function paidInStoreVerdict(row: PaidInStoreFacts, now: Date = new Date()
   if (PAID_ON_THEIR_OWN_DEVICE.has(row.source ?? "")) return no(PAID_IN_STORE_REFUSAL.assisted);
   if (row.attribution_source === "assist") return no(PAID_IN_STORE_REFUSAL.partner);
   if (reads.kind === "stopped") return no(PAID_IN_STORE_REFUSAL.finishFirst);
-  if (row.topup_paid_at) return no(PAID_IN_STORE_REFUSAL.balancePaid);
+  if (row.topup_paid_at) {
+    return no(hasEnded(row) ? PAID_IN_STORE_REFUSAL.balancePaidAndEnded : PAID_IN_STORE_REFUSAL.balancePaid);
+  }
   if (row.payment_intent_id && !hasEnded(row)) return no(PAID_IN_STORE_REFUSAL.cardHeld);
   if (!hasBuildToPrice(row)) return no(PAID_IN_STORE_REFUSAL.noBuild);
   return { ok: true, reason: reads.kind, holdToCheck: row.payment_intent_id ?? null };

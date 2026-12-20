@@ -67,6 +67,13 @@ Results stay excluded.
 
 ## Open
 
+- **A kept unpaid Order has no audit entry.** When an undo cannot put a build back, the Order is
+  kept unpaid and Staff are told. That refusal carries the Order id but not its number, so
+  `order.staff_create_from_result` is not written to the audit log and the Order has no
+  "Order made by" timeline line. Found in the second money review (2026-12-20), left open.
+- **A reopened Result misses the late-payment stamp.** If an ended Result is resubmitted on the
+  configurator before its late Balance payment lands, it is `held` when the payment arrives, so
+  the webhook records only the generic failure and does not stamp it. Same review, left open.
 - **A Balance payment paid after the Result was recorded in store (Scenario A).** Accept opens a
   Balance payment Checkout and leaves the Result `assigned`. If Staff cancel it, record it as paid
   in store, and the customer then pays that still-open Checkout, the money lands in Stripe with the

@@ -450,9 +450,10 @@ nothing made) when Costings now prices it at anything but `total`.
 `createOrderFromResult` with `from: "dropped_result"` claims every build in
 one update (status, `order_id`, `assigned_at`, and `payment_intent_id`
 cleared; each still in one of the statuses the plan read, `held`, `expired`,
-`cancelled` or `declined`, and each still with no card or with exactly the hold
-Stripe said was released, so a card hold attaching at the same moment wins or
-loses for the whole pair), then
+`cancelled` or `declined`, each still with no card or with exactly the hold
+Stripe said was released, and each still with no balance paid online
+(`topup_paid_at`), so a card hold attaching or a Balance payment landing at
+the same moment wins or loses for the whole pair), then
 fills in each build: its price, the Self-collect delivery at the studio, and
 `authorized_amount` cleared, so a card step leaves no card request behind. An
 undo gives back the status, the hold id (`payment_intent_id`), the delivery,
@@ -460,7 +461,9 @@ undo gives back the status, the hold id (`payment_intent_id`), the delivery,
 the fill cleared it, the card-step amount, then deletes the Order. If a build
 could not be put back, the Order is kept unpaid instead of deleted: the Result
 stays `awaiting_payment` in *To do*, and cancelling that Order reopens it as
-*Did not pay* (`held`, with no hold id). Then `markStaffOrderPaid` settles it at once:
+*Did not pay* (`held`, with no hold id). If the read that confirms the put-back
+fails, the Order is also kept and Staff are told to open the Result before
+taking payment on it. Then `markStaffOrderPaid` settles it at once:
 a payment outside Stripe is dated at the Result's `created_at` (`paid_at`, the
 ledger `occurred_at`, and `delivered_at` when handed over), a Stripe payment
 by Stripe; `sendReceipt: false` sends neither email. Stock, coupon, Points and

@@ -397,15 +397,25 @@ export async function createOrderFromResult(
     }
   };
 
+  let claimTried = false;
   const undo = async (status: number, error: string): Promise<FromResultOutcome> => {
-    await giveBack();
-    const { data: stillClaimed, error: readErr } = await admin.from("mp_config_responses").select("id").eq("order_id", orderId);
-    if (readErr || stillClaimed?.length) {
-      return refuse(
-        status,
-        `${error} Order ${String(order.order_number)} was made but its customisation could not be put back, so the Order is kept unpaid: open it and press Mark as paid, or cancel it.`,
-        orderId,
-      );
+    if (claimTried) {
+      await giveBack();
+      const { data: stillClaimed, error: readErr } = await admin.from("mp_config_responses").select("id").eq("order_id", orderId);
+      if (readErr) {
+        return refuse(
+          status,
+          `${error} Order ${String(order.order_number)} was made and it couldn't be confirmed that its customisation was put back, so the Order is kept unpaid. Don't take payment on it yet: open the Result first. If the Result shows this Order, open the Order and press Mark as paid, or cancel it. If it doesn't, cancel the Order.`,
+          orderId,
+        );
+      }
+      if (stillClaimed?.length) {
+        return refuse(
+          status,
+          `${error} Order ${String(order.order_number)} was made but its customisation could not be put back, so the Order is kept unpaid: open it and press Mark as paid, or cancel it.`,
+          orderId,
+        );
+      }
     }
     await admin.from("orders").delete().eq("id", orderId);
     return refuse(status, error);
@@ -433,11 +443,13 @@ export async function createOrderFromResult(
   const heldBefore = [...new Set([...before.values()].map((was) => was.payment_intent_id ?? null))];
   const released = heldBefore.length === 1 ? heldBefore[0] : undefined;
   if (released === undefined || (released !== null && released !== opts.releasedHold)) return undo(409, changed);
-  const claiming = admin
+  const anyBuild = admin
     .from("mp_config_responses")
     .update({ status: life.status, order_id: orderId, assigned_at: now.toISOString(), payment_intent_id: null })
     .in("id", memberIds)
     .in("status", claimedFrom);
+  const claiming = opts.from === "dropped_result" ? anyBuild.is("topup_paid_at", null) : anyBuild;
+  claimTried = true;
   const { data: claimed, error: claimErr } = await (released ? claiming.eq("payment_intent_id", released) : claiming.is("payment_intent_id", null))
     .is("order_id", null)
     .select("id");

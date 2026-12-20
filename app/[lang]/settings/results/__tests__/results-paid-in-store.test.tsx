@@ -460,7 +460,7 @@ describe("They paid in store in the Link customer popup", () => {
     ["a Partner-assisted Draft", () => row(10, { attribution_source: "assist" }), PAID_IN_STORE_REFUSAL.partner],
     ["a Partner-assisted one", () => cancelled(4, { attribution_source: "assist", customer_email: null }), PAID_IN_STORE_REFUSAL.partner],
     ["one with no build to price", () => cancelled(5, { suggested_size: null, suggested_tier: null, customer_email: null }), PAID_IN_STORE_REFUSAL.noBuild],
-    ["one whose balance was paid online", () => ranOut(6, { topup_paid_at: MADE_AT, customer_email: null }), PAID_IN_STORE_REFUSAL.balancePaid],
+    ["one whose balance was paid online", () => ranOut(6, { topup_paid_at: MADE_AT, customer_email: null }), PAID_IN_STORE_REFUSAL.balancePaidAndEnded],
   ])("on %s, the confirm step says why there is no box", async (_why, make, says) => {
     await linkConfirm([make()]);
     expect(dialog()!.textContent).not.toContain("They paid in store");
