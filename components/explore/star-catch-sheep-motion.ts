@@ -168,11 +168,12 @@ export function poseAt(state: ShownState, tau: number, ctx: PoseContext, out: Po
 
 export type Walker = { x: number; z: number; yaw: number; phase: number };
 
-export function walkStep(w: Walker, goal: { x: number; z: number }, gait: Gait, size: number, since: number, dt: number): boolean {
+export function walkStep(w: Walker, goal: { x: number; z: number }, gait: Gait, size: number, since: number, dt: number, beyond = 0): boolean {
   const dx = goal.x - w.x;
   const dz = goal.z - w.z;
-  const dist = Math.hypot(dx, dz);
-  if (dist < 0.04 * size) return true;
+  const near = Math.hypot(dx, dz);
+  if (near < 0.04 * size) return true;
+  const dist = near + beyond;
   const off = wrap(Math.atan2(dx, dz) - w.yaw);
   w.yaw += clamp(off, -TURN[gait] * dt, TURN[gait] * dt);
   const along = Math.max(0, Math.cos(off));
@@ -186,8 +187,11 @@ export function walkStep(w: Walker, goal: { x: number; z: number }, gait: Gait, 
 
 export type WaypointLike<Id extends string = string> = { id: Id; x: number; z: number; links: readonly Id[] };
 
+export const PATH_STEP = 0.02;
+
 export function clearPath(walkable: (x: number, z: number) => boolean, ax: number, az: number, bx: number, bz: number): boolean {
-  for (let k = 1; k <= 6; k += 1) if (!walkable(ax + ((bx - ax) * k) / 6, az + ((bz - az) * k) / 6)) return false;
+  const n = Math.max(6, Math.ceil(Math.hypot(bx - ax, bz - az) / PATH_STEP));
+  for (let k = 1; k <= n; k += 1) if (!walkable(ax + ((bx - ax) * k) / n, az + ((bz - az) * k) / n)) return false;
   return true;
 }
 
@@ -213,3 +217,114 @@ export function nextWaypoint<Id extends string>(
 }
 
 export const flareLevel = (left: number, strength: number) => Math.max(left, strength);
+
+export type Spot = { x: number; z: number };
+const far = (a: Spot, b: Spot) => Math.hypot(a.x - b.x, a.z - b.z);
+
+export function graphDistances<Id extends string>(waypoints: readonly WaypointLike<Id>[], from: Id): { dist: Map<Id, number>; prev: Map<Id, Id> } {
+  const dist = new Map<Id, number>(waypoints.map((w) => [w.id, Infinity]));
+  const prev = new Map<Id, Id>();
+  const byId = new Map(waypoints.map((w) => [w.id, w]));
+  dist.set(from, 0);
+  const open = new Set<Id>(waypoints.map((w) => w.id));
+  while (open.size) {
+    let u: Id | null = null;
+    for (const id of open) if (u === null || dist.get(id)! < dist.get(u)!) u = id;
+    if (u === null || dist.get(u) === Infinity) break;
+    open.delete(u);
+    const wu = byId.get(u)!;
+    for (const v of wu.links) {
+      const wv = byId.get(v);
+      if (!wv || !open.has(v)) continue;
+      const d = dist.get(u)! + far(wu, wv);
+      if (d < dist.get(v)!) {
+        dist.set(v, d);
+        prev.set(v, u);
+      }
+    }
+  }
+  return { dist, prev };
+}
+
+export function routeLength(from: Spot, route: readonly Spot[]): number {
+  let total = 0;
+  let at = from;
+  for (const p of route) {
+    total += far(at, p);
+    at = p;
+  }
+  return total;
+}
+
+export function nearestWaypoint<Id extends string>(to: Spot, waypoints: readonly WaypointLike<Id>[]): WaypointLike<Id> {
+  return waypoints.reduce((best, w) => (far(w, to) < far(best, to) ? w : best));
+}
+
+export function routeTo<Id extends string>(
+  from: Spot,
+  to: Spot,
+  waypoints: readonly WaypointLike<Id>[],
+  walkable: (x: number, z: number) => boolean,
+): Spot[] {
+  if (clearPath(walkable, from.x, from.z, to.x, to.z)) return [{ x: to.x, z: to.z }];
+  const exits = waypoints.filter((w) => far(w, to) < 1e-6 || clearPath(walkable, w.x, w.z, to.x, to.z));
+  const entries = waypoints.filter((w) => far(w, from) < 1e-6 || clearPath(walkable, from.x, from.z, w.x, w.z));
+  let best: { cost: number; path: Spot[] } | null = null;
+  for (const exit of exits) {
+    const { dist, prev } = graphDistances(waypoints, exit.id);
+    for (const entry of entries) {
+      const cost = far(from, entry) + dist.get(entry.id)! + far(exit, to);
+      if (!Number.isFinite(cost) || (best && cost >= best.cost)) continue;
+      const path: Spot[] = [];
+      let id: Id | undefined = entry.id;
+      while (id !== undefined) {
+        const w = waypoints.find((p) => p.id === id)!;
+        if (far(w, from) > 1e-6) path.push({ x: w.x, z: w.z });
+        id = id === exit.id ? undefined : prev.get(id);
+      }
+      if (far(exit, to) > 1e-6) path.push({ x: to.x, z: to.z });
+      best = { cost, path: path.length ? path : [{ x: to.x, z: to.z }] };
+    }
+  }
+  return best?.path ?? [{ x: to.x, z: to.z }];
+}
+
+export const TOUCH_REACH = 24;
+
+export const sheepReach = (radiusPx: number, touch: boolean) => (touch ? Math.max(radiusPx, TOUCH_REACH) : radiusPx);
+
+export type Circle = { x: number; y: number; r: number };
+export const onSheep = (tap: { x: number; y: number }, sheep: Circle, touch: boolean) =>
+  Math.hypot(tap.x - sheep.x, tap.y - sheep.y) <= sheepReach(sheep.r, touch);
+
+export type Target = { kind: "sheep" } | { kind: "flower"; index: number };
+
+export type FlowerSpot = { index: number; x: number; y: number };
+
+export function pickTarget(tap: { x: number; y: number }, sheep: { inside: boolean; x: number; y: number } | null, flowers: readonly FlowerSpot[]): Target | null {
+  let best: Target | null = null;
+  let bestD = Infinity;
+  if (sheep?.inside) {
+    best = { kind: "sheep" };
+    bestD = Math.hypot(tap.x - sheep.x, tap.y - sheep.y);
+  }
+  for (const f of flowers) {
+    const d = Math.hypot(tap.x - f.x, tap.y - f.y);
+    if (d < bestD) {
+      best = { kind: "flower", index: f.index };
+      bestD = d;
+    }
+  }
+  return best;
+}
+
+export function pointerState(
+  at: { x: number; y: number },
+  sheep: Circle,
+  flowers: readonly FlowerSpot[],
+  touch: boolean,
+  hoverable: boolean,
+): { cursor: boolean; hover: boolean } {
+  const got = pickTarget(at, { inside: onSheep(at, sheep, touch), x: sheep.x, y: sheep.y }, flowers);
+  return { cursor: got !== null, hover: hoverable && got?.kind === "sheep" };
+}

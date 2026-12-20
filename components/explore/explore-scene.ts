@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import type { Rgb, SkyState } from "@/lib/explore/sky";
-import { createSheep, WOOL_RADIUS, type Sheep, type SheepState } from "@/components/explore/star-catch-sheep";
+import { createSheep, SHEEP_HIT_R, WOOL_RADIUS, type Sheep, type SheepState } from "@/components/explore/star-catch-sheep";
+import { onSheep, pickTarget, pointerState, type Circle, type FlowerSpot } from "@/components/explore/star-catch-sheep-motion";
 
 export interface ExploreScene {
   setSky(sky: SkyState): void;
@@ -1712,22 +1713,38 @@ export function createExploreScene(host: HTMLElement, options: ExploreSceneOptio
     return true;
   };
 
+  const toScreen = (v: THREE.Vector3) => {
+    v.project(camera);
+    return { x: ((v.x + 1) / 2) * width, y: ((1 - v.y) / 2) * height };
+  };
   const raycaster = new THREE.Raycaster();
   raycaster.layers.set(FRONT);
   const pointer = new THREE.Vector2();
+  const fine = typeof window.matchMedia === "function" ? window.matchMedia("(pointer: fine)").matches : true;
   let flowersPickable = true;
   let hovering = false;
+  let pressedWith = "mouse";
+  let seenAt: { x: number; y: number; touch: boolean; hoverable: boolean; flowers: FlowerSpot[] } | null = null;
+  let seenSheep: Circle | null = null;
   const facing = new THREE.Plane();
   const seen = new THREE.Vector3();
-  const under = (ev: PointerEvent | MouseEvent): { flower: number; sheep: boolean } => {
-    const rect = renderer.domElement.getBoundingClientRect();
-    pointer.set(((ev.clientX - rect.left) / rect.width) * 2 - 1, -((ev.clientY - rect.top) / rect.height) * 2 + 1);
+  const sheepCircle = (): Circle => {
+    const c = sheep.hit.getWorldPosition(new THREE.Vector3());
+    const edge = c.clone().add(new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion).multiplyScalar(SHEEP_HIT_R * sheep.root.scale.x * cliff.scale.x));
+    const a = toScreen(c);
+    const b = toScreen(edge);
+    return { x: a.x, y: a.y, r: Math.hypot(b.x - a.x, b.y - a.y) };
+  };
+  const flowersAt = (x: number, y: number): FlowerSpot[] => {
+    if (!flowersPickable) return [];
+    pointer.set((x / width) * 2 - 1, -(y / height) * 2 + 1);
     raycaster.setFromCamera(pointer, camera);
-    const live: THREE.Object3D[] = flowersPickable ? flowers.filter((f) => f.shown && !f.picked && f.scale > 0.6).map((f) => f.hit) : [];
-    live.push(sheep.hit);
-    const first = raycaster.intersectObjects(live, false)[0];
-    if (!first) return { flower: -1, sheep: false };
-    return first.object.userData.sheep ? { flower: -1, sheep: true } : { flower: first.object.userData.flower as number, sheep: false };
+    const live = flowers.filter((f) => f.shown && !f.picked && f.scale > 0.6).map((f) => f.hit);
+    return raycaster.intersectObjects(live, false).map((h) => ({ index: h.object.userData.flower as number, ...toScreen(h.object.getWorldPosition(new THREE.Vector3())) }));
+  };
+  const local = (ev: MouseEvent) => {
+    const rect = renderer.domElement.getBoundingClientRect();
+    return { x: ev.clientX - rect.left, y: ev.clientY - rect.top };
   };
   const unhover = () => {
     if (!hovering) return;
@@ -1735,31 +1752,57 @@ export function createExploreScene(host: HTMLElement, options: ExploreSceneOptio
     sheep.setHover(false);
     sheep.lookAt(null);
   };
-  const onMove = (ev: PointerEvent) => {
-    const got = under(ev);
-    renderer.domElement.style.cursor = got.flower >= 0 || got.sheep ? "pointer" : "";
-    if (got.sheep && (ev.pointerType === "mouse" || ev.pointerType === "pen")) {
+  const showPointer = () => {
+    if (!seenAt) return;
+    seenSheep = sheepCircle();
+    const live = seenAt.flowers.filter((f) => flowers[f.index]?.shown && !flowers[f.index]?.picked);
+    const got = pointerState(seenAt, seenSheep, live, seenAt.touch, seenAt.hoverable);
+    renderer.domElement.style.cursor = got.cursor ? "pointer" : "";
+    if (got.hover) {
       hovering = true;
       sheep.setHover(true);
+      const rect = renderer.domElement.getBoundingClientRect();
+      pointer.set((seenAt.x / rect.width) * 2 - 1, -(seenAt.y / rect.height) * 2 + 1);
+      raycaster.setFromCamera(pointer, camera);
       facing.setFromNormalAndCoplanarPoint(camera.getWorldDirection(seen).negate(), sheep.root.getWorldPosition(new THREE.Vector3()));
       if (raycaster.ray.intersectPlane(facing, seen)) sheep.lookAt(seen);
     } else unhover();
   };
+  const followPointer = () => {
+    if (!seenAt || !seenSheep) return;
+    const now = sheepCircle();
+    if (Math.abs(now.x - seenSheep.x) + Math.abs(now.y - seenSheep.y) + Math.abs(now.r - seenSheep.r) > 0.25) showPointer();
+  };
+  const onMove = (ev: PointerEvent) => {
+    const at = local(ev);
+    const touch = ev.pointerType !== "mouse" || !fine;
+    seenAt = { ...at, touch, hoverable: ev.pointerType === "mouse" || ev.pointerType === "pen", flowers: flowersAt(at.x, at.y) };
+    showPointer();
+  };
+  const onDown = (ev: PointerEvent) => {
+    pressedWith = ev.pointerType;
+  };
+  const onLeave = () => {
+    seenAt = null;
+    seenSheep = null;
+    renderer.domElement.style.cursor = "";
+    unhover();
+  };
   const onClick = (ev: MouseEvent) => {
-    const got = under(ev);
-    if (got.sheep) {
+    const at = local(ev);
+    const touch = pressedWith !== "mouse" || !fine;
+    const circle = sheepCircle();
+    const got = pickTarget(at, { inside: onSheep(at, circle, touch), x: circle.x, y: circle.y }, flowersAt(at.x, at.y));
+    if (got?.kind === "sheep") {
       unhover();
       options.onSheep({ x: ev.clientX, y: ev.clientY });
-    } else if (got.flower >= 0) options.onFlower(got.flower, { x: ev.clientX, y: ev.clientY });
+    } else if (got?.kind === "flower") options.onFlower(got.index, { x: ev.clientX, y: ev.clientY });
   };
   renderer.domElement.addEventListener("pointermove", onMove);
-  renderer.domElement.addEventListener("pointerleave", unhover);
+  renderer.domElement.addEventListener("pointerdown", onDown);
+  renderer.domElement.addEventListener("pointerleave", onLeave);
   renderer.domElement.addEventListener("click", onClick);
 
-  const toScreen = (v: THREE.Vector3) => {
-    v.project(camera);
-    return { x: ((v.x + 1) / 2) * width, y: ((1 - v.y) / 2) * height };
-  };
   const sheepAnchor = () => {
     cliff.updateMatrixWorld(true);
     const top = toScreen(sheep.headTop(new THREE.Vector3()));
@@ -1799,6 +1842,19 @@ export function createExploreScene(host: HTMLElement, options: ExploreSceneOptio
       anchor: sheepAnchor,
       floor: fieldFloor,
       calls: () => calls,
+      drawCalls: () => {
+        const blowing = windLines.map((w) => w.mesh.visible);
+        for (const w of windLines) w.mesh.visible = false;
+        draw();
+        const withSheep = calls;
+        sheep.root.visible = false;
+        draw();
+        const without = calls;
+        sheep.root.visible = true;
+        windLines.forEach((w, i) => (w.mesh.visible = blowing[i]!));
+        draw();
+        return { withSheep, without };
+      },
       time: () => shared.uTime.value,
       body: () => toScreen(sheep.root.localToWorld(new THREE.Vector3(0, 0.47, 0))),
       flowers: () => flowers.map((f) => (f.shown && !f.picked && f.scale > 0.6 ? toScreen(f.hit.getWorldPosition(new THREE.Vector3())) : null)),
@@ -1823,7 +1879,7 @@ export function createExploreScene(host: HTMLElement, options: ExploreSceneOptio
             right = Math.max(right, p.x);
           }
         });
-        return { top, bottom, left, right, width: right - left, height: bottom - top };
+        return { top, bottom, left, right, width: right - left, height: bottom - top, hit: sheepCircle() };
       },
       showSheep: (on: boolean) => {
         sheep.root.visible = on;
@@ -1899,6 +1955,7 @@ export function createExploreScene(host: HTMLElement, options: ExploreSceneOptio
       }
     }
     if (sheep.update(dt, t)) animating = true;
+    followPointer();
 
     for (let i = loose.length - 1; i >= 0; i -= 1) {
       const p = loose[i]!;
@@ -2034,7 +2091,8 @@ export function createExploreScene(host: HTMLElement, options: ExploreSceneOptio
       document.removeEventListener("visibilitychange", onVisibility);
       window.clearTimeout(settleTimer);
       renderer.domElement.removeEventListener("pointermove", onMove);
-      renderer.domElement.removeEventListener("pointerleave", unhover);
+      renderer.domElement.removeEventListener("pointerdown", onDown);
+      renderer.domElement.removeEventListener("pointerleave", onLeave);
       renderer.domElement.removeEventListener("click", onClick);
       sheep.dispose();
       for (const d of disposables) d.dispose();

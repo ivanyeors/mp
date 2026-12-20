@@ -231,17 +231,27 @@ export function ExploreExperience({
   };
   const pickFlower = useEffectEvent((index: number, at: { x: number; y: number }) => void onFlower(index, at));
 
-  const sheepRest = useRef(0);
+  const sheepRest = useRef({ timer: 0, greeted: 0, pending: false });
   const heldSheep = useRef(sheepHold);
   const greetSheep = () => {
     const scene = sceneRef.current;
     if (!scene) return;
-    window.clearTimeout(sheepRest.current);
+    const rest = sheepRest.current;
+    window.clearTimeout(rest.timer);
+    rest.greeted += 1;
+    rest.pending = true;
     scene.sheep.setState("noticed");
   };
   const sheepArrived = () => {
-    window.clearTimeout(sheepRest.current);
-    sheepRest.current = window.setTimeout(() => sceneRef.current?.sheep.setState("wander"), 4000);
+    const rest = sheepRest.current;
+    if (!rest.pending) return;
+    rest.pending = false;
+    const greeting = rest.greeted;
+    window.clearTimeout(rest.timer);
+    rest.timer = window.setTimeout(() => {
+      const sheep = sceneRef.current?.sheep;
+      if (sheep && rest.greeted === greeting && sheep.state === "idle") sheep.setState("wander");
+    }, 4000);
   };
   const onSheep = useEffectEvent(() => greetSheep());
   const onSheepArrive = useEffectEvent(() => sheepArrived());
@@ -260,6 +270,7 @@ export function ExploreExperience({
   useEffect(() => {
     let cancelled = false;
     let scene: ExploreScene | null = null;
+    const rest = sheepRest.current;
     const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     import("@/components/explore/explore-scene")
       .then(({ createExploreScene }) => {
@@ -280,6 +291,7 @@ export function ExploreExperience({
       .catch(() => {});
     return () => {
       cancelled = true;
+      window.clearTimeout(rest.timer);
       scene?.dispose();
       sceneRef.current = null;
     };
