@@ -1,6 +1,7 @@
 import type { FieldId } from "../field";
 import { RULES } from "../rules";
 import { tapAllowed, type SimEvent } from "../round";
+import type { Star } from "../schedule";
 import { d2At, findSeed, inField, play, posAt, Unfit, type Played } from "./helpers";
 
 type Catch = SimEvent & { type: "catch" };
@@ -220,6 +221,66 @@ add("a gold beats a nearer common star", 1300, BOTH, (p) => {
     }
   }
   throw new Unfit("no overlap");
+});
+
+function contest(p: Played, winKind: Star["kind"], loseKind: Star["kind"]) {
+  const pairs: [Star, Star][] = [];
+  for (const a of p.stars(winKind)) for (const b of p.stars(loseKind)) if (a.index !== b.index) pairs.push([a, b]);
+  for (const [win, lose] of pairs) {
+    const from = Math.max(win.spawnMs, lose.spawnMs) + 60;
+    const to = Math.min(win.endMs, lose.endMs) - 60;
+    for (let t = from; t < to; t += 10) {
+      const wp = posAt(win, t);
+      const lp = posAt(lose, t);
+      const dx = lp.x - wp.x;
+      const dy = lp.y - wp.y;
+      if (dx * dx + dy * dy < 400) continue;
+      const k = winKind === loseKind ? 4 : 6;
+      const x = Math.floor((wp.x * (10 - k) + lp.x * k) / 10);
+      const y = Math.floor((wp.y * (10 - k) + lp.y * k) / 10);
+      if (!inField(p.field, x, y)) continue;
+      const dw = d2At(win, t, x, y);
+      const dl = d2At(lose, t, x, y);
+      if (dw > win.radius * win.radius || dl > lose.radius * lose.radius) continue;
+      if (winKind === loseKind ? dw >= dl : dl >= dw) continue;
+      const others = p.round.stars.some(
+        (s) => s !== win && s !== lose && s.spawnMs <= t && t < s.endMs && d2At(s, t, x, y) <= 4 * s.radius * s.radius,
+      );
+      if (others) continue;
+      const ev = p.press(t, x, y);
+      if (ev.type !== "catch" || ev.star !== win.index) throw new Unfit("wrong winner");
+      return;
+    }
+  }
+  throw new Unfit("no overlap");
+}
+
+add("a rainbow beats a nearer gold", 1400, BOTH, (p) => contest(p, "rainbow", "gold"));
+add("a rainbow beats a nearer common star", 1500, BOTH, (p) => contest(p, "rainbow", "star"));
+
+add("a tap outside the radius now but inside it 16 to 48 ms ago catches", 1700, BOTH, (p) => {
+  for (const s of p.stars("star")) {
+    for (const de of [400, 700, 1000]) {
+      const t = s.spawnMs + de;
+      const now = posAt(s, t);
+      const back = posAt(s, t - 48);
+      const dx = back.x - now.x;
+      const dy = back.y - now.y;
+      const len = Math.sqrt(dx * dx + dy * dy);
+      if (len < 8) continue;
+      const x = back.x + Math.round((dx * (s.radius - 2)) / len);
+      const y = back.y + Math.round((dy * (s.radius - 2)) / len);
+      const lag0 = (now.x - x) ** 2 + (now.y - y) ** 2;
+      if (!inField(p.field, x, y) || lag0 <= s.radius * s.radius || d2At(s, t, x, y) > s.radius * s.radius) continue;
+      const others = p.round.stars.some(
+        (o) => o !== s && o.spawnMs <= t && t < o.endMs && d2At(o, t, x, y) <= 4 * o.radius * o.radius,
+      );
+      if (others) continue;
+      p.press(t, x, y);
+      return;
+    }
+  }
+  throw new Unfit("no lag case");
 });
 
 export function buildCases(): Built[] {

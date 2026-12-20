@@ -1,5 +1,5 @@
 import fc from "fast-check";
-import { describe, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { FIELDS, type FieldId } from "../field";
 import { starX, starY } from "../path";
 import { RULES } from "../rules";
@@ -11,9 +11,9 @@ const seedArb = fc.integer({ min: 0, max: 0xffffffff });
 const fieldArb = fc.constantFrom<FieldId>("wide", "tall");
 
 const stepArb = fc.record({
-  dt: fc.integer({ min: 0, max: 600 }),
+  dt: fc.integer({ min: 0, max: 300 }),
   frame: fc.boolean(),
-  aim: fc.integer({ min: 0, max: 3 }),
+  aim: fc.integer({ min: 0, max: 4 }),
   x: fc.integer({ min: -30, max: 1630 }),
   y: fc.integer({ min: -30, max: 1230 }),
   side: fc.integer({ min: -3, max: 3 }),
@@ -21,17 +21,21 @@ const stepArb = fc.record({
 
 type Step = { dt: number; frame: boolean; aim: number; x: number; y: number; side: number };
 
+const playArb = fc.array(stepArb, { minLength: 50, maxLength: 400, size: "max" });
+
 function aimed(round: Round, t: number, step: Step) {
   if (step.aim === 0) return { x: step.x, y: step.y };
   const live = round.stars.filter((s) => s.spawnMs <= t && t < s.endMs && !round.caught[s.index]);
   if (live.length === 0) return { x: step.x, y: step.y };
-  const s = live[(step.x + 30) % live.length];
+  const ranked = live.filter((s) => s.kind !== "star");
+  const pool = step.aim === 4 && ranked.length > 0 ? ranked : live;
+  const s = pool[(step.x + 30) % pool.length];
   const e = t - s.spawnMs;
   const off = step.aim === 2 ? Math.floor((s.radius * (10 + step.side * 3)) / 10) : step.aim === 3 ? step.side * 7 : 0;
   return { x: starX(s, e) + off, y: starY(s, e) };
 }
 
-function playLive(seed: number, field: FieldId, steps: Step[]) {
+function playSteps(seed: number, field: FieldId, steps: Step[]) {
   const live = createRound(RULES, seed, field);
   const taps: number[] = [];
   let t = 0;
@@ -44,6 +48,11 @@ function playLive(seed: number, field: FieldId, steps: Step[]) {
     const { x, y } = aimed(live, t, st);
     if (tap(live, t, x, y)) taps.push(t, x, y);
   }
+  return { live, taps };
+}
+
+function playLive(seed: number, field: FieldId, steps: Step[]) {
+  const { live, taps } = playSteps(seed, field, steps);
   return { live, taps, result: end(live) };
 }
 
@@ -64,12 +73,23 @@ function bigAt(s: Star, e: number, p0: number, p1: number, p2: number): number {
   return Number(floorDiv(U * BigInt(p0) + E * BigInt(p2), L));
 }
 
-describe("simulation properties", () => {
+describe("simulation properties", { timeout: 120000 }, () => {
   it("(a) live equals replay: the accepted taps replay to the same result and events", () => {
+    const seen = { rainbow: 0, gold: 0, x3: 0, x5: 0, near: 0, rush: 0, empty: 0, steady: 0, sweep: 0 };
     fc.assert(
-      fc.property(seedArb, fieldArb, fc.array(stepArb, { maxLength: 400 }), (seed, field, steps) => {
+      fc.property(seedArb, fieldArb, playArb, (seed, field, steps) => {
         const { live, taps, result } = playLive(seed, field, steps);
         const again = replay(RULES, seed, field, taps);
+        const catches = live.events.filter((e) => e.type === "catch");
+        if (catches.some((e) => e.kind === "rainbow")) seen.rainbow += 1;
+        if (catches.some((e) => e.kind === "gold")) seen.gold += 1;
+        if (catches.some((e) => e.mult >= 3)) seen.x3 += 1;
+        if (catches.some((e) => e.mult === 5)) seen.x5 += 1;
+        if (catches.some((e) => e.rush)) seen.rush += 1;
+        if (live.events.some((e) => e.type === "near")) seen.near += 1;
+        if (live.events.some((e) => e.type === "empty")) seen.empty += 1;
+        if (result.steadyAim > 0) seen.steady += 1;
+        if (result.sweep > 0) seen.sweep += 1;
         return (
           again !== null &&
           JSON.stringify(again.result) === JSON.stringify(result) &&
@@ -78,6 +98,14 @@ describe("simulation properties", () => {
       }),
       RUNS,
     );
+    expect(seen.rainbow).toBeGreaterThan(100);
+    expect(seen.gold).toBeGreaterThan(100);
+    expect(seen.x3).toBeGreaterThan(100);
+    expect(seen.near).toBeGreaterThan(100);
+    expect(seen.rush).toBeGreaterThan(50);
+    expect(seen.empty).toBeGreaterThan(100);
+    expect(seen.steady).toBeGreaterThan(10);
+    expect(seen.sweep).toBeGreaterThan(10);
   });
 
   it("(b) starX and starY equal BigInt floor division", () => {
@@ -97,14 +125,33 @@ describe("simulation properties", () => {
     );
   });
 
-  it("(c) catchScore is the sum of catch points, score adds the bonuses, and is a multiple of 10", () => {
+  it("(c) the score is the catch points plus bonuses recomputed from the events, a multiple of 10", () => {
+    const b = RULES.bonus;
     fc.assert(
-      fc.property(seedArb, fieldArb, fc.array(stepArb, { maxLength: 400 }), (seed, field, steps) => {
+      fc.property(seedArb, fieldArb, playArb, (seed, field, steps) => {
         const { live, result } = playLive(seed, field, steps);
-        const sum = live.events.reduce((n, e) => n + (e.type === "catch" ? e.points : 0), 0);
+        const caught = { star: 0, gold: 0, rainbow: 0 };
+        let sum = 0;
+        let empties = 0;
+        for (const e of live.events) {
+          if (e.type === "catch") {
+            caught[e.kind] += 1;
+            sum += e.points;
+          }
+          if (e.type === "empty") empties += 1;
+        }
+        const n = caught.star + caught.gold + caught.rainbow;
+        const steady = n >= 20 ? 20 * Math.max(0, Math.floor((100 * n) / (n + empties)) - 60) : 0;
+        const sweep = caught.rainbow === 4 ? 1000 : 0;
         return (
+          b.steadyMinCatches === 20 &&
+          b.sweep === 1000 &&
           sum === result.catchScore &&
-          result.score === result.catchScore + result.steadyAim + result.sweep &&
+          JSON.stringify(caught) === JSON.stringify(result.caught) &&
+          empties === result.emptyTaps &&
+          steady === result.steadyAim &&
+          sweep === result.sweep &&
+          result.score === sum + steady + sweep &&
           result.score % 10 === 0 &&
           result.rainbowLoss % 10 === 0
         );
@@ -113,31 +160,80 @@ describe("simulation properties", () => {
     );
   });
 
-  it("(d) a tap that tapAllowed refuses changes nothing", () => {
+  it("(d) every kind of refused tap leaves a round in play exactly as it was", () => {
+    const kinds = ["left", "right", "top", "bottom", "fraction", "before now", "lockout", "gap", "max taps", "ended"] as const;
+    const exercised = new Map<string, number>();
     fc.assert(
       fc.property(
         seedArb,
         fieldArb,
-        fc.array(stepArb, { maxLength: 200 }),
-        fc.integer({ min: -100, max: 60100 }),
-        fc.integer({ min: -50, max: 1650 }),
-        fc.integer({ min: -50, max: 1250 }),
-        (seed, field, steps, t, x, y) => {
-          const { live } = playLive(seed, field, steps);
-          live.ended = false;
-          const allowed = tapAllowed(live, t, x, y);
+        fc.array(stepArb, { minLength: 10, maxLength: 150, size: "max" }),
+        fc.constantFrom(...kinds),
+        fc.nat(),
+        (seed, field, steps, kind, k) => {
+          const { w, h } = FIELDS[field];
+          const { live } = playSteps(seed, field, steps);
+          let t = Math.max(live.now, live.lastTapMs + RULES.minTapGapMs, live.lockUntil);
+          if (t >= RULES.durationMs - 1000) return true;
+          advance(live, t);
+          const x = k % (w + 1);
+          const y = k % (h + 1);
+          let tx = x;
+          let ty = y;
+          if (kind === "left") tx = -1 - (k % 40);
+          if (kind === "right") tx = w + 1 + (k % 40);
+          if (kind === "top") ty = -1 - (k % 40);
+          if (kind === "bottom") ty = h + 1 + (k % 40);
+          if (kind === "fraction") {
+            if (k % 3 === 0) t += 0.5;
+            else if (k % 3 === 1) tx += 0.25;
+            else ty += 0.75;
+          }
+          if (kind === "before now") {
+            if (live.now < 1) return true;
+            t = live.now - 1 - (k % live.now);
+          }
+          if (kind === "lockout") {
+            let spot: { x: number; y: number } | null = null;
+            for (let sy = 0; sy <= h && !spot; sy += 50) {
+              for (let sx = 0; sx <= w && !spot; sx += 50) {
+                const clear = live.stars.every((s) => {
+                  if (s.spawnMs > t || t >= s.endMs) return true;
+                  for (const lag of RULES.hitLagsMs) {
+                    const e = t - lag - s.spawnMs;
+                    if (e < 0) continue;
+                    const dx = starX(s, e) - sx;
+                    const dy = starY(s, e) - sy;
+                    if (dx * dx + dy * dy <= 4 * s.radius * s.radius) return false;
+                  }
+                  return true;
+                });
+                if (clear) spot = { x: sx, y: sy };
+              }
+            }
+            if (!spot || !tap(live, t, spot.x, spot.y) || live.events[live.events.length - 1].type !== "empty") return true;
+            t += RULES.minTapGapMs + (k % (RULES.combo.emptyLockMs - RULES.minTapGapMs));
+          }
+          if (kind === "gap") {
+            if (!tap(live, t, x, y)) return true;
+            t += 1 + (k % (RULES.minTapGapMs - 1));
+          }
+          if (kind === "max taps") live.taps = RULES.maxTaps;
+          if (kind === "ended") end(live);
+          exercised.set(kind, (exercised.get(kind) ?? 0) + 1);
           const before = JSON.stringify(live);
-          const ok = tap(live, t, x, y);
-          return ok === allowed && (ok || JSON.stringify(live) === before);
+          const events = live.events.length;
+          return !tapAllowed(live, t, tx, ty) && !tap(live, t, tx, ty) && JSON.stringify(live) === before && live.events.length === events;
         },
       ),
       RUNS,
     );
+    for (const kind of kinds) expect(exercised.get(kind) ?? 0, kind).toBeGreaterThan(50);
   });
 
-  it("(d') refused taps in a live round leave it exactly as it was", () => {
+  it("(d') refused taps met during play leave the round exactly as it was", () => {
     fc.assert(
-      fc.property(seedArb, fieldArb, fc.array(stepArb, { maxLength: 300 }), (seed, field, steps) => {
+      fc.property(seedArb, fieldArb, playArb, (seed, field, steps) => {
         const live = createRound(RULES, seed, field);
         let t = 0;
         for (const st of steps) {

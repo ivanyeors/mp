@@ -2,9 +2,10 @@ import { describe, expect, it } from "vitest";
 import { FIELDS, type FieldId } from "../field";
 import { multiplier, RULES } from "../rules";
 import { createRound, end, replay, tap, tapAllowed, type SimEvent } from "../round";
+import { starX, starY } from "../path";
 import { buildStars } from "../schedule";
 import golden from "./golden.json";
-import { d2At } from "./helpers";
+import { d2At, play, posAt } from "./helpers";
 
 type Catch = SimEvent & { type: "catch" };
 const FIELD_IDS: FieldId[] = ["wide", "tall"];
@@ -236,6 +237,133 @@ describe.each(FIELD_IDS)("version 1 rules on %s", (field) => {
     const star = round.stars.find((s) => s.kind === "star" && s.spawnMs <= t && t < s.endMs && d2At(s, t, x, y) <= s.radius * s.radius);
     expect(star).toBeDefined();
     expect(d2At(star!, t, x, y)).toBeLessThan(catches[0].d2);
+  });
+
+  it.each([
+    ["a rainbow beats a nearer gold", "gold"],
+    ["a rainbow beats a nearer common star", "star"],
+  ] as const)("%s", (name, loser) => {
+    const { c, catches, round } = scenario(name, field);
+    const [t, x, y] = c.taps;
+    expect(catches.map((e) => e.kind)).toEqual(["rainbow"]);
+    const other = round.stars.find(
+      (s) => s.kind === loser && s.spawnMs <= t && t < s.endMs && d2At(s, t, x, y) <= s.radius * s.radius,
+    );
+    expect(other).toBeDefined();
+    expect(d2At(other!, t, x, y)).toBeLessThan(catches[0].d2);
+    expect(round.caught[other!.index]).toBe(false);
+  });
+
+  function twoStars(xa: number, xb: number) {
+    const r = createRound(RULES, 1, field);
+    const make = (index: number, x: number) => ({
+      index,
+      kind: "star" as const,
+      spawnMs: 1000,
+      lifeMs: 2000,
+      endMs: 3000,
+      radius: RULES.kinds.star.radius[field],
+      curve: false,
+      x0: x,
+      y0: 0,
+      x1: 0,
+      y1: 0,
+      x2: x,
+      y2: h,
+    });
+    r.stars = [make(0, xa), make(1, xb)];
+    r.escapeOrder = [0, 1];
+    r.caught = [false, false];
+    r.nextEscape = 0;
+    return r;
+  }
+
+  it("of two common stars in reach the smaller d2 wins, whatever the index", () => {
+    const mid = Math.floor(h / 2);
+    const r = twoStars(530, 470);
+    expect(tap(r, 2000, 490, mid)).toBe(true);
+    const ev = r.events[r.events.length - 1] as Catch;
+    expect(ev.type).toBe("catch");
+    expect(ev.star).toBe(1);
+    expect(d2At(r.stars[0], 2000, 490, mid)).toBeLessThanOrEqual(r.stars[0].radius ** 2);
+    expect(ev.d2).toBeLessThan(d2At(r.stars[0], 2000, 490, mid));
+  });
+
+  it("with equal d2 the lower index wins", () => {
+    const mid = Math.floor(h / 2);
+    for (const [xa, xb] of [
+      [470, 530],
+      [530, 470],
+    ]) {
+      const r = twoStars(xa, xb);
+      expect(d2At(r.stars[0], 2000, 500, mid)).toBe(d2At(r.stars[1], 2000, 500, mid));
+      expect(tap(r, 2000, 500, mid)).toBe(true);
+      const ev = r.events[r.events.length - 1] as Catch;
+      expect([ev.type, ev.star]).toEqual(["catch", 0]);
+    }
+  });
+
+  it("a tap outside the radius at lag 0 but inside it at a later lag catches, and would not with lag 0 only", () => {
+    const { c, catches, round } = scenario("a tap outside the radius now but inside it 16 to 48 ms ago catches", field);
+    const [t, x, y] = c.taps;
+    expect(catches.length).toBe(1);
+    const s = round.stars[catches[0].star];
+    const now = { x: starX(s, t - s.spawnMs), y: starY(s, t - s.spawnMs) };
+    expect((now.x - x) ** 2 + (now.y - y) ** 2).toBeGreaterThan(s.radius * s.radius);
+    expect(catches[0].d2).toBeLessThanOrEqual(s.radius * s.radius);
+    const lagFree = replay({ ...RULES, hitLagsMs: [0] }, c.seed, field, c.taps)!;
+    expect(lagFree.events.some((e) => e.type === "catch")).toBe(false);
+  });
+
+  it("caps taps at maxTaps through replay; 600 legal taps cannot be reached under v1, so the cap is shown on the densest legal play", () => {
+    const p = play(3, field);
+    const r = p.round;
+    let t = 0;
+    while (t < RULES.durationMs) {
+      const rainbow = r.stars.find((s) => s.kind === "rainbow" && s.spawnMs <= t && t < s.endMs);
+      let done = false;
+      if (rainbow) {
+        const pos = posAt(rainbow, t);
+        const off = Math.floor((rainbow.radius * 15) / 10);
+        for (const [dx, dy] of [[0, -off], [0, off], [-off, 0], [off, 0]]) {
+          const x = pos.x + dx;
+          const y = pos.y + dy;
+          if (!tapAllowed(r, t, x, y)) continue;
+          const clear = r.stars.every((s) => s === rainbow || !(s.spawnMs <= t && t < s.endMs) || d2At(s, t, x, y) > s.radius * s.radius);
+          if (clear && d2At(rainbow, t, x, y) > rainbow.radius * rainbow.radius) {
+            p.press(t, x, y);
+            done = true;
+            break;
+          }
+        }
+      }
+      if (!done) {
+        const target = r.stars.find((s) => s.kind === "star" && p.canCatch(s, t));
+        if (target) {
+          p.catchStar(target, t);
+          done = true;
+        }
+      }
+      if (!done) {
+        const spot = p.emptySpot(t);
+        if (spot && tapAllowed(r, t, spot.x, spot.y)) {
+          p.press(t, spot.x, spot.y);
+          done = true;
+        }
+      }
+      t = done ? Math.max(t + RULES.minTapGapMs, r.lockUntil) : t + 1;
+    }
+    const k = p.taps.length / 3;
+    expect(r.nearMisses).toBeGreaterThan(150);
+    expect(k).toBeGreaterThan(400);
+    expect(k).toBeLessThan(RULES.maxTaps);
+    expect(replay(RULES, 3, field, p.taps)).not.toBeNull();
+    expect(replay({ ...RULES, maxTaps: k }, 3, field, p.taps)).not.toBeNull();
+    expect(replay({ ...RULES, maxTaps: k - 1 }, 3, field, p.taps)).toBeNull();
+    const full = createRound(RULES, 3, field);
+    full.taps = RULES.maxTaps - 1;
+    expect(tap(full, 100, 0, 0)).toBe(true);
+    expect(tapAllowed(full, 400, 0, 0)).toBe(false);
   });
 
   it("refuses taps outside the field, off the integers, out of time, or past the cap", () => {
