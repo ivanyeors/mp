@@ -16,6 +16,7 @@ import {
   isGuestKey,
   isRunId,
   newGuestKey,
+  ownCustomerId,
   parseName,
   parseTaps,
   readBoard,
@@ -322,7 +323,11 @@ export async function readStarCatchBoard(input: { range: "week" | "all" }): Prom
   }
 }
 
-async function customerCaller(): Promise<{ state: "signed_out" | "not_customer" } | { state: "ok"; customerId: string }> {
+async function customerCaller(
+  keepOwnRow: boolean,
+): Promise<{ state: "signed_out" | "not_customer" } | { state: "ok"; customerId: string }> {
+  const own = keepOwnRow ? await ownCustomerId() : null;
+  if (own) return { state: "ok", customerId: own };
   const owner = await resolveOwner({ lang: null, cookieKey: null, link: true });
   if (owner.notCustomer) return { state: "not_customer" };
   if (!owner.signedIn || !owner.customerId) return { state: "signed_out" };
@@ -332,7 +337,10 @@ async function customerCaller(): Promise<{ state: "signed_out" | "not_customer" 
 export async function saveStarCatchName(input: { first: string; last: string }): Promise<StarCatchNameReply> {
   try {
     const { first, last } = fieldsOf(input);
-    const caller = await customerCaller();
+    if (await limited([{ bucket: "star-catch-name-ip", key: await callerIp(), windowMs: TEN_MINUTES, max: 30 }])) {
+      return { state: "unavailable" };
+    }
+    const caller = await customerCaller(false);
     if (caller.state !== "ok") return { state: caller.state };
     const { customerId } = caller;
     if (await limited([{ bucket: "star-catch-name", key: customerId, windowMs: TEN_MINUTES, max: 5 }])) {
@@ -355,7 +363,10 @@ export async function setStarCatchHidden(input: { hidden: boolean }): Promise<St
   try {
     const { hidden } = fieldsOf(input);
     if (typeof hidden !== "boolean") return { state: "rejected" };
-    const caller = await customerCaller();
+    if (await limited([{ bucket: "star-catch-hide-ip", key: await callerIp(), windowMs: TEN_MINUTES, max: 30 }])) {
+      return { state: "unavailable" };
+    }
+    const caller = await customerCaller(true);
     if (caller.state !== "ok") return { state: caller.state };
     const { customerId } = caller;
     if (await limited([{ bucket: "star-catch-hide", key: customerId, windowMs: TEN_MINUTES, max: 20 }])) {

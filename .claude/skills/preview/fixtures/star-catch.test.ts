@@ -1,16 +1,22 @@
 import { createHash } from "node:crypto";
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { isResult } from "@/lib/star-catch/store";
-import starCatch, { GUEST_SCORE, NAMELESS, PLAYER_47, PREVIEW_GUEST_KEY } from "./star-catch.mjs";
+import starCatch, { GUEST_SCORE, NAMELESS, PLAYER_47, PREVIEW_GUEST_KEY, weekStart } from "./star-catch.mjs";
 
 type Rpc = Record<string, (args: Record<string, unknown>, ctx: { tables: Record<string, unknown[]> }) => unknown>;
 type Row = Record<string, unknown>;
 
-const NOW = new Date();
 const V = [1];
+const PINNED: [string, string][] = [
+  ["mid-week (Wednesday 12:00 Singapore time)", "2026-12-23T04:00:00Z"],
+  ["Monday 00:03 Singapore time", "2026-12-27T16:03:00Z"],
+  ["Monday 00:30 Singapore time", "2026-12-27T16:30:00Z"],
+  ["Sunday 23:59 Singapore time", "2026-12-27T15:59:00Z"],
+  ["the very start of a week", "2026-12-27T16:00:00Z"],
+];
 
 function load(scenario = "default") {
-  const out = starCatch({ scenario, now: NOW }) as { tables: Record<string, unknown[]>; rpc: Rpc; users: { id: string; email: string }[] };
+  const out = starCatch({ scenario, now: new Date() }) as { tables: Record<string, unknown[]>; rpc: Rpc; users: { id: string; email: string }[] };
   const ctx = { tables: structuredClone(out.tables) };
   const call = (fn: string, args: Record<string, unknown>) => out.rpc[fn](args, ctx) as Row[];
   return { ...out, ctx, call };
@@ -20,7 +26,32 @@ const guestHash = createHash("sha256").update(PREVIEW_GUEST_KEY).digest("hex");
 const board = (f: ReturnType<typeof load>, week: boolean, customer: string | null = null) =>
   f.call("star_catch_board", { p_customer_id: customer, p_week: week, p_limit: 20, p_sim_versions: V });
 
-describe("the leaderboard preview fixtures", () => {
+describe.each(PINNED)("the leaderboard preview fixtures at %s", (_label, at) => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(at));
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("every seeded round of this week finishes inside the Singapore week and not after now", () => {
+    const now = Date.now();
+    for (const scenario of ["default", "star-catch-crowded"]) {
+      const f = load(scenario);
+      const finished = (f.ctx.tables.customers as { id: string }[]).flatMap((c) =>
+        f.call("star_catch_bests", { p_week: false, p_sim_versions: V }).filter((b) => b.customer_id === c.id),
+      );
+      expect(finished.length).toBeGreaterThan(0);
+      for (const b of finished) {
+        const t = Date.parse(String(b.finished_at));
+        expect(t).toBeGreaterThanOrEqual(weekStart(now));
+        expect(t).toBeLessThanOrEqual(now);
+      }
+      expect(board(f, true).length).toBe(board(f, false).length);
+    }
+  });
+
   it("a guest with a finished round: the cookie key is a valid guest key and owns one round of 3,960 that would be 4th", () => {
     expect(PREVIEW_GUEST_KEY).toMatch(/^[A-Za-z0-9_-]{43}$/);
     const f = load();

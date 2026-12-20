@@ -32,3 +32,18 @@ create table if not exists customers (
   last_name    text,
   created_at   timestamptz not null default now()
 );
+-- auth_user_id as 0037_customer_auth.sql added it; admin_users (0038_admin_rbac.sql) and
+-- partner_users (20260728000000_partner_users.sql) with the columns the leaderboard reads.
+alter table customers add column if not exists auth_user_id uuid unique;
+create table if not exists admin_users (
+  id           uuid primary key default gen_random_uuid(),
+  auth_user_id uuid unique,
+  email        text not null,
+  is_active    boolean not null default true
+);
+create table if not exists partner_users (
+  id                 uuid primary key default gen_random_uuid(),
+  auth_user_id       uuid unique,
+  email              text not null,
+  application_status text not null default 'pending' check (application_status in ('pending','approved','rejected'))
+);

@@ -221,5 +221,72 @@ begin
   assert (select count(*) from star_catch_board(null, false, 500, v1)) = 100, 'with no viewer, 100';
 end $$;
 
+-- Staff and approved partners are not Customers: a listed Customer who becomes one leaves every board,
+-- place and standing, and comes back when that ends. Pending and rejected applicants stay.
+do $$
+declare
+  u uuid := gen_random_uuid();
+  w uuid; other uuid; run uuid; r record;
+  v1 integer[] := array[1];
+  monday timestamptz := date_trunc('week', now() at time zone 'Asia/Singapore') at time zone 'Asia/Singapore';
+  t0 timestamptz := greatest(date_trunc('week', now() at time zone 'Asia/Singapore') at time zone 'Asia/Singapore'
+                             + interval '1 minute', now() - interval '10 minutes');
+  listed boolean;
+begin
+  delete from star_catch_runs;
+  delete from star_catch_hidden;
+  delete from star_catch_blocks;
+  insert into customers (email, first_name, last_name, auth_user_id) values ('w@sc.test', 'Wen', 'Ho', u) returning id into w;
+  insert into customers (email, first_name, last_name, auth_user_id) values ('o@sc.test', 'Olu', 'Ade', gen_random_uuid())
+    returning id into other;
+  run := pg_temp.fin(w, null, 9000, t0);
+  perform pg_temp.fin(other, null, 5000, t0);
+
+  create temp table cases (label text, admin_active boolean, partner_status text, gone boolean) on commit drop;
+  insert into cases values
+    ('nothing', null, null, false), ('active Staff', true, null, true), ('inactive Staff', false, null, false),
+    ('approved partner', null, 'approved', true), ('pending partner', null, 'pending', false),
+    ('rejected partner', null, 'rejected', false);
+  for r in select * from cases loop
+    delete from admin_users; delete from partner_users;
+    if r.admin_active is not null then insert into admin_users (auth_user_id, email, is_active) values (u, 'w@sc.test', r.admin_active); end if;
+    if r.partner_status is not null then
+      insert into partner_users (auth_user_id, email, application_status) values (u, 'w@sc.test', r.partner_status);
+    end if;
+    assert star_catch_not_customer(w) = r.gone, r.label || ': not a Customer?';
+    listed := not r.gone;
+    assert exists (select 1 from star_catch_board(null, true, 20, v1) where name = 'Wen H.') = listed, r.label || ': this week';
+    assert exists (select 1 from star_catch_board(null, false, 20, v1) where name = 'Wen H.') = listed, r.label || ': all time';
+    assert exists (select 1 from star_catch_board(w, false, 20, v1) where is_viewer) = listed, r.label || ': their own row';
+    assert (select max(players) from star_catch_board(null, false, 20, v1)) = 2 - r.gone::integer, r.label || ': players';
+    assert star_catch_place(8000, true, v1) = 2 - r.gone::integer, r.label || ': places count them or not';
+    assert (select week_rank from star_catch_standing(
+              (select id from star_catch_runs where customer_id = other), other, null, v1)) = 2 - r.gone::integer,
+      r.label || ': the rank of the Customer below';
+    assert (select above_name from star_catch_standing(
+              (select id from star_catch_runs where customer_id = other), other, null, v1)) is not distinct from
+           case when r.gone then null else 'Wen H.' end, r.label || ': the rival line';
+    select * into r from star_catch_standing(run, w, null, v1);
+    assert r.on_board = listed and (r.week_rank is not null) = listed, 'their own standing';
+  end loop;
+  assert not star_catch_not_customer(gen_random_uuid()), 'no such Customer';
+  update customers set auth_user_id = null where id = w;
+  insert into admin_users (auth_user_id, email, is_active) values (null, 'w@sc.test', true);
+  assert not star_catch_not_customer(w), 'a Customer with no sign-in is a Customer';
+
+  -- ------------------------------------------------------------ cleaning: no-break spaces, Hangul fillers, initials
+  assert star_catch_display_name(U&'\00A0\2007\202F', 'X') is null, 'no-break spaces alone are no name';
+  assert star_catch_display_name(U&'Iv\00A0an', U&'\202FYeo') = 'Iv an Y.', 'a no-break space is a space';
+  assert star_catch_display_name(U&'\3164', 'X') is null and star_catch_display_name(U&'\115F\1160\FFA0', 'X') is null,
+    'Hangul fillers alone are no name';
+  begin
+    perform star_catch_set_name(w, U&'\3164', '');
+    assert false, 'a first name of a Hangul filler is refused';
+  exception when invalid_parameter_value then null;
+  end;
+  assert star_catch_display_name('Zoë', 'ångström') = 'Zoë Å.', 'a non-ASCII lowercase initial in capitals';
+  assert star_catch_display_name('Ivan', 'ölund') = 'Ivan Ö.', 'and another';
+end $$;
+
 rollback;
 select 'star catch board ok';

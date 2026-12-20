@@ -31,11 +31,11 @@ const canonical = (taps) => `[${taps.join(",")}]`;
 const DAY = 86_400_000;
 const SGT = 8 * 3_600_000;
 
-const FORMAT = /[\u00AD\u061C\u180E\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]/g;
+const FORMAT = /[\u00AD\u061C\u115F\u1160\u180E\u200B-\u200F\u202A-\u202E\u2060-\u2069\u3164\uFEFF\uFFA0]/g;
 const AT = /[@\uFF20\uFE6B]/;
 
 export function cleanName(s) {
-  return String(s ?? "").replace(FORMAT, "").replace(/[\p{Cc}\s]+/gu, " ").trim();
+  return String(s ?? "").replace(FORMAT, "").replace(/[\p{Cc}\s\u00A0\u2007\u202F]+/gu, " ").trim();
 }
 
 export function displayName(first, last) {
@@ -58,6 +58,8 @@ export function createStarCatchDb(opts = {}) {
   const drawSeed = opts.drawSeed ?? (() => randomInt(0, 2 ** 32));
   const customers = opts.customers ?? (() => []);
   const enabled = opts.enabled ?? (() => true);
+  const adminUsers = opts.adminUsers ?? (() => []);
+  const partnerUsers = opts.partnerUsers ?? (() => []);
   const runs = new Map();
   const blocks = new Set();
   const hidden = new Set();
@@ -65,6 +67,12 @@ export function createStarCatchDb(opts = {}) {
   const one = (c, g) => (c == null) !== (g == null);
   const owns = (r, c, g) => one(c, g) && ((c != null && r.customer_id === c) || (g != null && r.guest_key_hash === g));
   const customer = (id) => customers().find((c) => c.id === id) ?? null;
+  const notCustomer = (id) => {
+    const auth = customer(id)?.auth_user_id;
+    if (!auth) return false;
+    return adminUsers().some((a) => a.auth_user_id === auth && a.is_active !== false)
+      || partnerUsers().some((p) => p.auth_user_id === auth && p.application_status === "approved");
+  };
   const nameOf = (id) => {
     const c = customer(id);
     return c ? displayName(c.first_name, c.last_name) : null;
@@ -80,7 +88,7 @@ export function createStarCatchDb(opts = {}) {
     const best = new Map();
     for (const r of runs.values()) {
       if (r.status !== "finished" || !r.eligible || !r.customer_id || !versions.includes(r.sim_version)) continue;
-      if (blocks.has(r.customer_id) || hidden.has(r.customer_id) || !nameOf(r.customer_id)) continue;
+      if (blocks.has(r.customer_id) || hidden.has(r.customer_id) || notCustomer(r.customer_id) || !nameOf(r.customer_id)) continue;
       if (week && r.finished_at < from) continue;
       const b = best.get(r.customer_id);
       if (!b || r.score > b.score || (r.score === b.score && (r.finished_at < b.finished_at || (r.finished_at === b.finished_at && r.id < b.id)))) {
@@ -185,6 +193,7 @@ export function createStarCatchDb(opts = {}) {
       if (!run || run.status !== "finished" || !owns(run, p_customer_id, p_guest_key_hash)) return [];
       const name = run.customer_id ? nameOf(run.customer_id) : null;
       const listed = Boolean(run.customer_id) && name !== null && !blocks.has(run.customer_id) && !hidden.has(run.customer_id)
+        && !notCustomer(run.customer_id)
         && run.eligible && p_sim_versions.includes(run.sim_version);
       const week = bests(true, p_sim_versions);
       const mine = listed ? week.find((k) => k.customer_id === run.customer_id) : undefined;
@@ -289,25 +298,32 @@ function seededRun(id, owner, score, finishedAt, seed) {
   };
 }
 
+export function seedTimes(nowMs, n, lastWeek) {
+  const from = weekStart(nowMs);
+  if (lastWeek) return (k) => from - DAY - k * 60_000;
+  const span = Math.min(nowMs - from, (n + 1) * 120_000);
+  return (k) => nowMs - Math.floor((span * k) / (n + 1));
+}
+
 export default function starCatch({ scenario, now }) {
   let tables = { customers: [] };
   let settings = [];
   const db = createStarCatchDb({
     customers: () => tables.customers ?? [],
+    adminUsers: () => tables.admin_users ?? [],
+    partnerUsers: () => tables.partner_users ?? [],
     enabled: () => (settings.find((s) => s.key === "star_catch_enabled")?.value ?? "true").trim().toLowerCase() === "true",
   });
-  const t = now.getTime();
-  const lastWeek = weekStart(t) - DAY;
-  const at = (minutesAgo) => (scenario === "star-catch-empty-week" ? lastWeek - minutesAgo * 60_000 : t - minutesAgo * 60_000);
   const players = [...SEEDED_PLAYERS, ...(scenario === "star-catch-crowded" ? crowd(43) : []), PLAYER_47];
+  const at = seedTimes(now.getTime(), players.length + 2, scenario === "star-catch-empty-week");
   players.forEach((p, i) => {
     const id = `5c100000-0000-4000-8000-${String(i + 1).padStart(12, "0")}`;
-    db.runs.set(id, seededRun(id, { customer_id: p.id }, p.score, at((i + 1) * 2), 20261220 + i));
+    db.runs.set(id, seededRun(id, { customer_id: p.id }, p.score, at(i + 2), 20261220 + i));
   });
   const nameless = "5c110000-0000-4000-8000-000000000001";
-  db.runs.set(nameless, seededRun(nameless, { customer_id: NAMELESS.id }, NAMELESS.score, at(30), 20261230));
+  db.runs.set(nameless, seededRun(nameless, { customer_id: NAMELESS.id }, NAMELESS.score, at(players.length + 2), 20261230));
   const guest = "5c120000-0000-4000-8000-000000000001";
-  db.runs.set(guest, seededRun(guest, { guest_key_hash: sha(PREVIEW_GUEST_KEY) }, GUEST_SCORE, at(5), 20261231));
+  db.runs.set(guest, seededRun(guest, { guest_key_hash: sha(PREVIEW_GUEST_KEY) }, GUEST_SCORE, at(1), 20261231));
 
   const bound = Object.fromEntries(
     Object.entries(db.rpc).map(([name, fn]) => [name, (args, ctx) => {

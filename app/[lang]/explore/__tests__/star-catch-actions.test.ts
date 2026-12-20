@@ -10,7 +10,9 @@ import { starX, starY } from "@/lib/star-catch/path";
 import { createRound, replay, tap } from "@/lib/star-catch/round";
 import { RULES } from "@/lib/star-catch/rules";
 
-type Customer = { id: string; email: string; first_name: string | null; last_name: string | null };
+type Customer = { id: string; email: string; first_name: string | null; last_name: string | null; auth_user_id?: string | null };
+type PartnerRow = { id: string; auth_user_id: string | null; email: string; application_status: string; partner_id: string | null };
+type PartnerStatus = "approved" | "pending" | "rejected";
 type Call = { name: string; args: Record<string, unknown> };
 
 const h = vi.hoisted(() => ({
@@ -21,9 +23,11 @@ const h = vi.hoisted(() => ({
   customers: [] as Customer[],
   jar: new Map<string, string>(),
   cookieSets: [] as { name: string; value: string; options: Record<string, unknown> }[],
-  user: null as { id: string; email: string; email_confirmed_at: string } | null,
+  user: null as { id: string; email: string; email_confirmed_at: string; last_sign_in_at: string } | null,
   staff: false,
-  partner: false,
+  adminUsers: [] as { auth_user_id: string; is_active: boolean }[],
+  partnerUsers: [] as PartnerRow[],
+  lookups: 0,
   customerId: null as string | null,
   linked: "cccccccc-0000-4000-8000-000000000001",
   ip: "203.0.113.9",
@@ -47,18 +51,76 @@ vi.mock("next/headers", () => ({
   }),
   headers: async () => new Headers({ "x-forwarded-for": `${h.ip}, 10.0.0.1` }),
 }));
-vi.mock("@/lib/auth/user", () => ({ getAuthUser: async () => h.user, getAuthIdentity: async () => h.user }));
-vi.mock("@/lib/auth/admin", () => ({ getAdminContext: async () => (h.staff ? { memberId: "member" } : null) }));
-vi.mock("@/lib/auth/partner", () => ({ getPartnerContext: async () => (h.partner ? { partnerId: "partner-1", status: "approved" } : null) }));
-vi.mock("@/lib/shop/customer-addresses", () => ({ getCurrentCustomerId: async () => h.customerId }));
-vi.mock("@/lib/auth/customer-identity", () => ({
+vi.mock("@/lib/auth/user", () => ({
+  getAuthUser: async () => {
+    h.lookups += 1;
+    return h.user;
+  },
+  getAuthIdentity: async () => h.user,
+}));
+vi.mock("@/lib/auth/admin", () => ({
+  getAdminContext: async () => {
+    h.lookups += 1;
+    const user = h.user;
+    const staff = h.staff || (user !== null && h.adminUsers.some((a) => a.auth_user_id === user.id && a.is_active));
+    return staff ? { memberId: "member" } : null;
+  },
+}));
+vi.mock("@/lib/shop/customer-addresses", () => ({
+  getCurrentCustomerId: async () => {
+    h.lookups += 1;
+    return h.customerId;
+  },
+}));
+vi.mock("@/lib/auth/customer-identity", async (original) => ({
+  ...(await original<typeof import("@/lib/auth/customer-identity")>()),
   linkCustomerToAuthUser: async () => {
+    h.lookups += 1;
     h.customerId = h.linked;
     return { id: h.linked };
   },
 }));
+
+function partnerTable() {
+  const filters: ((row: PartnerRow) => boolean)[] = [];
+  let patch: Partial<PartnerRow> | null = null;
+  const unlike = (p: string) => p.replace(/\\([\\%_])/g, "$1").toLowerCase();
+  const matches = () => h.partnerUsers.filter((r) => filters.every((f) => f(r)));
+  const q = {
+    select: () => q,
+    update: (values: Partial<PartnerRow>) => {
+      patch = values;
+      return q;
+    },
+    eq: (col: string, v: unknown) => {
+      filters.push((r) => (r as Record<string, unknown>)[col] === v);
+      return q;
+    },
+    is: (col: string, v: unknown) => {
+      filters.push((r) => ((r as Record<string, unknown>)[col] ?? null) === v);
+      return q;
+    },
+    ilike: (col: string, pattern: string) => {
+      filters.push((r) => String((r as Record<string, unknown>)[col] ?? "").toLowerCase() === unlike(pattern));
+      return q;
+    },
+    maybeSingle: async () => {
+      h.lookups += 1;
+      return { data: matches()[0] ?? null, error: null };
+    },
+    then: (resolve: (v: { data: null; error: null }) => void) => {
+      if (patch) for (const r of matches()) Object.assign(r, patch);
+      resolve({ data: null, error: null });
+    },
+  };
+  return q;
+}
 vi.mock("@/lib/supabase/server", () => ({
   supabaseAdmin: () => ({
+    from: (table: string) => {
+      if (table !== "partner_users") throw new Error(`no table ${table} in this test`);
+      return partnerTable();
+    },
     rpc: async (fn: string, args: Record<string, unknown>) => {
       const wire = JSON.parse(JSON.stringify(args)) as Record<string, unknown>;
       if (fn === "rate_limit_hit") {
@@ -91,18 +153,28 @@ const sha = (s: string) => createHash("sha256").update(s).digest("hex");
 const finishes = () => (h.db.calls as Call[]).filter((c) => c.name === "star_catch_finish");
 const runOf = (id: string) => h.db.runs.get(id) as Record<string, unknown>;
 
-function signIn(customer: Customer | null, staff = false, partner = false) {
-  h.user = { id: "auth-1", email: "player@x.test", email_confirmed_at: "2026-01-01T00:00:00Z" };
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+function signIn(customer: Customer | null, staff = false, partner: PartnerStatus | null = null, signedInDaysAgo = 0) {
+  const id = customer ? `auth-${customer.id}` : "auth-nobody";
+  h.user = {
+    id,
+    email: customer?.email ?? "nobody@x.test",
+    email_confirmed_at: "2026-01-01T00:00:00Z",
+    last_sign_in_at: new Date(Date.now() - signedInDaysAgo * DAY_MS).toISOString(),
+  };
   h.staff = staff;
-  h.partner = partner;
+  h.partnerUsers = h.partnerUsers.filter((p) => p.auth_user_id !== id);
+  if (partner) {
+    h.partnerUsers.push({ id: `p-${id}`, auth_user_id: id, email: h.user.email, application_status: partner, partner_id: null });
+  }
   h.customerId = customer?.id ?? null;
-  if (customer && !h.customers.some((c) => c.id === customer.id)) h.customers.push({ ...customer });
+  if (customer && !h.customers.some((c) => c.id === customer.id)) h.customers.push({ ...customer, auth_user_id: id });
 }
 
 function signOut() {
   h.user = null;
   h.staff = false;
-  h.partner = false;
   h.customerId = null;
 }
 
@@ -144,8 +216,18 @@ beforeEach(() => {
   h.broken = new Set();
   h.failOnce = new Set();
   h.onRpc = null;
+  h.adminUsers = [];
+  h.partnerUsers = [];
+  h.lookups = 0;
   signOut();
-  h.db = createStarCatchDb({ now: () => h.now, drawSeed: () => h.seed, customers: () => h.customers, enabled: () => h.enabled });
+  h.db = createStarCatchDb({
+    now: () => h.now,
+    drawSeed: () => h.seed,
+    customers: () => h.customers,
+    enabled: () => h.enabled,
+    adminUsers: () => h.adminUsers,
+    partnerUsers: () => h.partnerUsers,
+  });
   vi.spyOn(console, "error").mockImplementation(() => {});
 });
 
@@ -812,7 +894,9 @@ describe("saveStarCatchName", () => {
     expect(await save("Ivan", "Yeo")).toEqual({ state: "signed_out" });
     signIn(BLANK, true);
     expect(await save("Ivan", "Yeo")).toEqual({ state: "not_customer" });
-    signIn(BLANK, false, true);
+    signIn(BLANK, false, "approved");
+    expect(await save("Ivan", "Yeo")).toEqual({ state: "not_customer" });
+    signIn(BLANK, false, "approved", 8);
     expect(await save("Ivan", "Yeo")).toEqual({ state: "not_customer" });
     expect(setNames()).toEqual([]);
     expect(stored(BLANK.id).first_name).toBeNull();
@@ -931,40 +1015,121 @@ describe("saveStarCatchName", () => {
     expect(await save("Kai", "")).toEqual({ state: "unavailable" });
   });
 
-  it("for any sequence of saves, the stored names are the first valid non-empty values ever saved", async () => {
-    const valid = fc.constantFrom("Ivan", "Mei", "伟明", "முருகன்", "Zoë", "Mary-Jane", "O'Neill", "Hui Min");
-    const invalid = fc.constantFrom("", "  ", "Ivan2", "a@b.c", "x".repeat(31), "\u200B");
-    const part = fc.oneof(valid, invalid);
+  it("for any sequence of saves over a mixed alphabet: first accepted value wins, accepted names keep the rules, refused ones write nothing", async () => {
+    const ALPHABET = [
+      ..."aZéÅ伟明ம்กิप्रा민م",
+      "\u0300", "\u0301", "\u0302", "\u0BCD", "\u0E34", "\u093E", "\u0489",
+      "1", "\u0663", "-", "'", "\u2019", ".", "@", "\uFF20", "!",
+      "\u200B", "\u200D", "\u3164", "\u034F", "\uFE0F", "\u00AD", "\uFEFF",
+      " ", "\u00A0", "\t",
+    ];
+    const text = fc.array(fc.constantFrom(...ALPHABET), { maxLength: 34 }).map((a) => a.join(""));
+    const named = fc.constantFrom("Ivan", "Mei", "Tan");
+    const MARKS4 = /\p{M}{4,}/u;
+    function keepsTheRules(v: string) {
+      expect([...v].length).toBeGreaterThanOrEqual(1);
+      expect([...v].length).toBeLessThanOrEqual(30);
+      expect(v).toMatch(/\p{L}/u);
+      expect(v).not.toMatch(/\p{Nd}/u);
+      expect(v).not.toMatch(/[@\uFF20\uFE6B]/);
+      expect(v).not.toMatch(/\p{Default_Ignorable_Code_Point}/u);
+      expect(v).not.toMatch(MARKS4);
+      expect(v).toBe(v.trim());
+    }
+    let accepted = 0;
     await fc.assert(
       fc.asyncProperty(
-        fc.option(valid, { nil: null }),
-        fc.option(valid, { nil: null }),
-        fc.array(fc.record({ first: part, last: fc.oneof(part, fc.constant("")) }), { maxLength: 12 }),
+        fc.option(named, { nil: null }),
+        fc.option(named, { nil: null }),
+        fc.array(fc.record({ first: fc.oneof(text, named), last: fc.oneof(text, fc.constant("")) }), { maxLength: 12 }),
         async (first0, last0, saves) => {
-          h.hits = new Map();
           h.customers = [];
           const c: Customer = { ...BLANK, first_name: first0, last_name: last0 };
           signIn(c);
           let first: string | null = first0;
           let last: string | null = last0;
-          const clean = (v: string) => v.replace(/[\u00AD\u061C\u180E\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]/g, "").trim();
-          const ok = (v: string, required: boolean) =>
-            clean(v) === "" ? !required : [...clean(v)].length <= 30 && /^[\p{L}\p{M}' -]+$/u.test(clean(v)) && /\p{L}/u.test(v);
           for (const s of saves) {
             h.hits = new Map();
+            const writes = setNames().length;
             const reply = await save(s.first, s.last);
-            const accepted = ok(s.first, true) && ok(s.last, false);
-            expect(reply.state).toBe(accepted ? "saved" : "invalid");
-            if (!accepted) continue;
-            first ??= clean(s.first);
-            if (clean(s.last) !== "") last ??= clean(s.last);
+            const now = stored(c.id);
+            if (reply.state === "invalid") {
+              expect(setNames().length).toBe(writes);
+              expect(now).toMatchObject({ first_name: first, last_name: last });
+              continue;
+            }
+            expect(reply.state).toBe("saved");
+            accepted += 1;
+            if (first === null) {
+              expect(now.first_name).not.toBeNull();
+              keepsTheRules(now.first_name!);
+              first = now.first_name;
+            }
+            expect(now.first_name).toBe(first);
+            if (last === null && now.last_name !== null) {
+              keepsTheRules(now.last_name);
+              last = now.last_name;
+            }
+            expect(now.last_name).toBe(last);
           }
-          expect(stored(c.id).first_name).toBe(first);
-          expect(stored(c.id).last_name).toBe(last);
         },
       ),
-      { numRuns: 120 },
+      { numRuns: 300 },
     );
+    expect(accepted).toBeGreaterThan(0);
+  });
+
+  it.each<[string, string, string]>([
+    ["a Hangul filler", "\u3164", ""],
+    ["a Hangul choseong filler", "\u115F", ""],
+    ["a Hangul jungseong filler", "\u1160", ""],
+    ["a halfwidth Hangul filler", "\uFFA0", ""],
+    ["a Hangul filler after a letter", "Kai\u3164", ""],
+    ["a Hangul filler as the last name", "Kai", "\u3164"],
+    ["fifteen enclosing marks", `Z${"\u0489".repeat(15)}`, ""],
+    ["one enclosing mark", "Z\u0489", ""],
+    ["four stacked marks", "Z\u0300\u0301\u0302\u0303", ""],
+    ["stacked marks in the last name", "Kai", "Z\u0300\u0301\u0302\u0303\u0304"],
+    ["a combining grapheme joiner", "A\u034F", ""],
+    ["a variation selector", "A\uFE00", ""],
+    ["an emoji variation selector", "A\uFE0F", ""],
+    ["a zero-width joiner inside", "Na\u200Ddia", ""],
+    ["a soft hyphen inside", "Na\u00ADdia", ""],
+  ])("refuses %s, and writes nothing", async (_label, first, last) => {
+    signIn(BLANK);
+    expect(await save(first, last)).toEqual({ state: "invalid" });
+    expect(setNames()).toEqual([]);
+    expect(stored(BLANK.id)).toMatchObject({ first_name: null, last_name: null });
+  });
+
+  it.each<[string, string, string, string]>([
+    ["Thai", "สมชาย", "ศิริพร", "สมชาย ศ."],
+    ["Thai with two marks on one letter", "ศิริพร", "", "ศิริพร"],
+    ["Hindi", "प्रिया", "शर्मा", "प्रिया श."],
+    ["Vietnamese, composed", "Nguyễn", "Văn", "Nguyễn V."],
+    ["Vietnamese, decomposed", "Nguyễn".normalize("NFD"), "", "Nguyễn".normalize("NFD")],
+    ["Korean", "민준", "김", "민준 김."],
+    ["Arabic", "محمد", "علي", "محمد ع."],
+    ["three marks in a row", "Za\u0300\u0301\u0302", "", "Za\u0300\u0301\u0302"],
+  ])("accepts %s", async (_label, first, last, shown) => {
+    signIn(BLANK);
+    expect(await save(first, last)).toEqual({ state: "saved", shownAs: shown, week: null, onBoard: false });
+    expect(stored(BLANK.id).first_name).toBe(first);
+  });
+
+  it("past 30 calls in 10 minutes from one IP, unavailable before any sign-in, Customer or partner lookup", async () => {
+    signIn(BLANK);
+    h.hits.set(`star-catch-name-ip|${h.ip}`, 30);
+    h.lookups = 0;
+    expect(await save("Kai", "")).toEqual({ state: "unavailable" });
+    expect(h.lookups).toBe(0);
+    expect(h.db.calls).toEqual([]);
+    h.hits.set(`star-catch-hide-ip|${h.ip}`, 30);
+    expect(await setStarCatchHidden({ hidden: true })).toEqual({ state: "unavailable" });
+    expect(h.lookups).toBe(0);
+    expect(h.db.calls).toEqual([]);
+    h.hits.clear();
+    expect((await save("Kai", "")).state).toBe("saved");
   });
 });
 
@@ -978,12 +1143,13 @@ describe("setStarCatchHidden", () => {
     await finishStarCatch({ runId: r.runId, taps: aimed(r.seed, "wide") });
   }
 
-  it("signed out, Staff or a partner: nothing is written; a choice that is not true or false is rejected", async () => {
+  it("signed out, or Staff or an approved partner with no Customer row: nothing is written; a choice that is not true or false is rejected", async () => {
     expect(await setStarCatchHidden({ hidden: true })).toEqual({ state: "signed_out" });
-    signIn(IVAN, true);
+    signIn(null, true);
     expect(await setStarCatchHidden({ hidden: true })).toEqual({ state: "not_customer" });
-    signIn(IVAN, false, true);
+    signIn(null, false, "approved");
     expect(await setStarCatchHidden({ hidden: true })).toEqual({ state: "not_customer" });
+    expect(h.customerId).toBeNull();
     signIn(IVAN);
     for (const bad of [undefined, null, "true", 1, {}]) {
       expect(await setStarCatchHidden({ hidden: bad } as never)).toEqual({ state: "rejected" });
@@ -1039,11 +1205,12 @@ describe("setStarCatchHidden", () => {
 });
 
 describe("Staff and partners: told they are not on the leaderboard", () => {
-  it.each([
-    ["Staff", true, false],
-    ["a partner", false, true],
-  ])("%s: the result and the board say not_customer, offer no place, and nothing moves onto the board", async (_l, staff, partner) => {
-    signIn(IVAN, staff, partner);
+  it.each<[string, boolean, PartnerStatus | null, number]>([
+    ["Staff", true, null, 0],
+    ["an approved partner", false, "approved", 0],
+    ["an approved partner signed in 8 days ago", false, "approved", 8],
+  ])("%s: the result and the board say not_customer, offer no place, and nothing moves onto the board", async (_l, staff, partner, days) => {
+    signIn(IVAN, staff, partner, days);
     const r = await startedRound();
     expect(runOf(r.runId).customer_id).toBeNull();
     h.now += 61000;
@@ -1202,6 +1369,9 @@ describe("what a reply may hold: every reply the fake can give", () => {
     await boards();
     await log("name", saveStarCatchName({ first: "Ivan", last: "" }));
     await log("hide", setStarCatchHidden({ hidden: true }));
+    signIn(null, false, "approved");
+    await log("hide", setStarCatchHidden({ hidden: true }));
+    await boards();
     signOut();
 
     await log("finish", finishStarCatch({ runId: g1.runId, taps: [1, 2] }));
@@ -1229,5 +1399,91 @@ describe("what a reply may hold: every reply the fake can give", () => {
     const want = Object.entries(KEYS).flatMap(([kind, states]) => Object.keys(states).map((s) => `${kind}:${s}`));
     expect([...seen].filter((s) => !s.startsWith("viewer:")).sort()).toEqual(want.sort());
     expect([...seen].filter((s) => s.startsWith("viewer:")).sort()).toEqual(["viewer:customer", "viewer:guest", "viewer:not_customer"]);
+  });
+});
+
+describe("who counts as a Customer: Staff and approved partners leave the board, applicants stay", () => {
+  type Case = [string, { admin?: boolean; partner?: PartnerStatus; days?: number }, boolean];
+  const CASES: Case[] = [
+    ["a plain Customer", {}, true],
+    ["a Customer who became active Staff", { admin: true }, false],
+    ["a Customer whose Staff row is inactive", { admin: false }, true],
+    ["a Customer who became an approved partner", { partner: "approved" }, false],
+    ["an approved partner whose sign-in is 8 days old", { partner: "approved", days: 8 }, false],
+    ["a pending partner applicant", { partner: "pending" }, true],
+    ["a rejected partner applicant", { partner: "rejected" }, true],
+    ["a pending applicant whose sign-in is 8 days old", { partner: "pending", days: 8 }, true],
+  ];
+
+  it.each(CASES)("%s: every board, place, rival line and the viewer line agree", async (_label, become, listed) => {
+    signIn(MEI);
+    const m = await startedRound();
+    h.now += 61000;
+    await finishStarCatch({ runId: m.runId, taps: aimed(m.seed, "wide") });
+    signIn(IVAN);
+    const i = await startedRound();
+    const ivanTaps = aimed(i.seed, "wide", { until: 15000 });
+    h.now += 61000;
+    await finishStarCatch({ runId: i.runId, taps: ivanTaps });
+    signOut();
+    const g = await startedRound();
+    h.now += 61000;
+    await finishStarCatch({ runId: g.runId, taps: aimed(g.seed, "wide", { until: 8000 }) });
+    const guestKey = h.jar.get("mp_sc_guest")!;
+
+    const meiAuth = `auth-${MEI.id}`;
+    if (become.admin !== undefined) h.adminUsers.push({ auth_user_id: meiAuth, is_active: become.admin });
+    signIn(MEI, false, become.partner ?? null, become.days ?? 0);
+    const mine = await readStarCatchBoard({ range: "week" });
+    expect(mine.state === "ok" && mine.viewer).toEqual(
+      listed ? { kind: "customer", shownAs: "Mei T.", hidden: false } : { kind: "not_customer" },
+    );
+
+    signOut();
+    h.jar.set("mp_sc_guest", guestKey);
+    for (const range of ["week", "all"] as const) {
+      const b = await readStarCatchBoard({ range });
+      if (b.state !== "ok") throw new Error(b.state);
+      expect(b.rows.map((r) => r.name)).toEqual(listed ? ["Mei T.", "Ivan Y."] : ["Ivan Y."]);
+      expect(b.players).toBe(listed ? 2 : 1);
+      expect(b.wouldRank).toBe(listed ? 3 : 2);
+    }
+    h.jar.clear();
+    signIn(IVAN);
+    const again = await finishStarCatch({ runId: i.runId, taps: ivanTaps });
+    expect(again.state === "done" && again.week).toEqual({
+      rank: listed ? 2 : 1,
+      best: runOf(i.runId).score,
+      above: listed ? { name: "Mei T.", score: runOf(m.runId).score } : null,
+    });
+  });
+
+  it("hide always acts on the caller's own Customer row, whatever their class: applicant, approved partner, Staff", async () => {
+    signIn(MEI);
+    const m = await startedRound();
+    h.now += 61000;
+    await finishStarCatch({ runId: m.runId, taps: aimed(m.seed, "wide") });
+    signIn(MEI, false, "pending");
+    expect(await setStarCatchHidden({ hidden: true })).toEqual({ state: "saved", hidden: true });
+    signIn(MEI, false, "rejected");
+    expect(await setStarCatchHidden({ hidden: false })).toEqual({ state: "saved", hidden: false });
+    signIn(MEI, false, "approved");
+    expect(await setStarCatchHidden({ hidden: true })).toEqual({ state: "saved", hidden: true });
+    signIn(MEI, false, "approved", 8);
+    expect(await setStarCatchHidden({ hidden: false })).toEqual({ state: "saved", hidden: false });
+    signIn(MEI, true);
+    expect(await setStarCatchHidden({ hidden: true })).toEqual({ state: "saved", hidden: true });
+    const calls = (h.db.calls as Call[]).filter((c) => c.name === "star_catch_set_hidden");
+    expect(calls.map((c) => c.args.p_customer_id)).toEqual([MEI.id, MEI.id, MEI.id, MEI.id, MEI.id]);
+    expect([...h.db.hidden]).toEqual([MEI.id]);
+  });
+
+  it("a partner row found by email is linked and read with its status, as the sign-in does", async () => {
+    signIn(MEI);
+    h.partnerUsers.push({ id: "p-mail", auth_user_id: null, email: MEI.email, application_status: "approved", partner_id: null });
+    expect(await saveStarCatchName({ first: "Mei", last: "" })).toEqual({ state: "not_customer" });
+    expect(h.partnerUsers[0].auth_user_id).toBe(`auth-${MEI.id}`);
+    h.partnerUsers[0].application_status = "pending";
+    expect((await saveStarCatchName({ first: "Mei", last: "" })).state).toBe("saved");
   });
 });

@@ -2,7 +2,7 @@ import { createHash, randomBytes } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { getAdminContext } from "@/lib/auth/admin";
 import { linkCustomerToAuthUser } from "@/lib/auth/customer-identity";
-import { getPartnerContext } from "@/lib/auth/partner";
+import { loadPartnerRow } from "@/lib/auth/partner";
 import { getAuthUser } from "@/lib/auth/user";
 import { DEFAULT_LOCALE, isSupportedLocale } from "@/lib/i18n/locales";
 import { getCurrentCustomerId } from "@/lib/shop/customer-addresses";
@@ -74,7 +74,14 @@ export interface Caller extends Owner {
 }
 
 export async function isNotCustomer(): Promise<boolean> {
-  return Boolean(await getAdminContext()) || Boolean(await getPartnerContext());
+  if (await getAdminContext()) return true;
+  const user = await getAuthUser();
+  if (!user) return false;
+  return (await loadPartnerRow(user))?.application_status === "approved";
+}
+
+export async function ownCustomerId(): Promise<string | null> {
+  return (await getAuthUser()) ? await getCurrentCustomerId() : null;
 }
 
 export async function resolveOwner(opts: { lang: unknown; cookieKey: unknown; link: boolean }): Promise<Caller> {
@@ -90,18 +97,22 @@ export async function resolveOwner(opts: { lang: unknown; cookieKey: unknown; li
 }
 
 export const NAME_MAX = 30;
-const FORMAT_CHARS = /[\u00AD\u061C\u180E\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]/g;
-const NAME_CHARS = /^[\p{L}\p{M}' \u2019-]*$/u;
-const HAS_LETTER = /\p{L}/u;
+export const MAX_MARKS_IN_A_ROW = 3;
+const IGNORABLE = /\p{DI}/u;
+const NAME_CHARS = /^[\p{L}\p{Mn}\p{Mc}' \u2019-]*$/u;
+const LETTER = /(?!\p{DI})\p{L}/u;
+const MARK_RUN = new RegExp(`[\\p{Mn}\\p{Mc}]{${MAX_MARKS_IN_A_ROW + 1},}`, "u");
 
-export function cleanName(value: string): string {
-  return value.replace(FORMAT_CHARS, "").replace(/[\p{Cc}\s]+/gu, " ").trim();
+function cleanName(value: string): string | null {
+  if (IGNORABLE.test(value)) return null;
+  return value.replace(/\s+/gu, " ").trim();
 }
 
-function nameOk(value: string, required: boolean): boolean {
+function nameOk(value: string | null, required: boolean): value is string {
+  if (value === null) return false;
   const length = [...value].length;
   if (length === 0) return !required;
-  return length <= NAME_MAX && NAME_CHARS.test(value) && HAS_LETTER.test(value);
+  return length <= NAME_MAX && NAME_CHARS.test(value) && LETTER.test(value) && !MARK_RUN.test(value);
 }
 
 export function parseName(first: unknown, last: unknown): { first: string; last: string } | null {
