@@ -2,6 +2,7 @@
 
 import type { StarCatchGame } from "@/hooks/use-star-catch";
 import { useCountUp } from "@/hooks/use-count-up";
+import type { Locale } from "@/lib/i18n/locales";
 import type { StarCatchSnapshot } from "@/lib/star-catch/store";
 import { cn } from "@/lib/utils";
 
@@ -9,8 +10,9 @@ import { Callouts } from "./callouts";
 import { COPY, n } from "./copy";
 import { Hud } from "./hud";
 import { InviteCard } from "./invite-card";
-import { COUNT_MS, ResultDialog } from "./result-dialog";
+import { COUNT_MS, ResultDialog, type DialogHandlers, type DialogStage } from "./result-dialog";
 
+const DIALOG = new Set<StarCatchSnapshot["phase"]>(["result", "error", "board", "name", "claiming"]);
 const ROUND = new Set<StarCatchSnapshot["phase"]>(["starting", "playing", "finishing"]);
 const STYLE =
   "@keyframes sc-go{0%{opacity:0;transform:translate(-50%,-50%) scale(.92)}15%{opacity:1;transform:translate(-50%,-50%) scale(1)}100%{opacity:0;transform:translate(-50%,-50%) scale(1.04)}}" +
@@ -32,12 +34,28 @@ function Counting({ total, animate, at }: { total: number; animate: boolean; at:
 
 const focusField = (el: HTMLElement | null) => el?.focus({ preventScroll: true });
 
-export function StarCatch({ game }: { game: StarCatchGame }) {
+export function StarCatch({ game, locale }: { game: StarCatchGame; locale: Locale }) {
   const { snap, rect } = game;
   const inRound = ROUND.has(snap.phase);
   const centre = rect ? { x: rect.ox + rect.width / 2, y: rect.oy + rect.height * 0.42 } : { x: 0, y: 0 };
   const at = rect ? centre : { x: typeof window === "undefined" ? 0 : window.innerWidth / 2, y: typeof window === "undefined" ? 0 : window.innerHeight * 0.4 };
-  const stage = snap.phase === "result" || snap.phase === "error" ? snap : null;
+  const stage = DIALOG.has(snap.phase) ? (snap as DialogStage) : null;
+  const handlers: DialogHandlers = {
+    guarded: game.guarded,
+    fromBoard: game.backFromBoard,
+    onAgain: game.again,
+    onRetry: game.retry,
+    onClose: game.dismiss,
+    onCloseFocus: game.focusReturn,
+    onBoard: game.openBoard,
+    onRange: game.range,
+    onBack: game.closeBoard,
+    onHide: game.setHidden,
+    onSaveName: game.saveName,
+    onSkipName: game.skipName,
+    onEditName: game.editName,
+    onSignIn: game.signIn,
+  };
   return (
     <>
       <InviteCard
@@ -47,6 +65,7 @@ export function StarCatch({ game }: { game: StarCatchGame }) {
         onStart={game.start}
         onHowTo={game.howto}
         onBack={game.back}
+        onBoard={game.openBoard}
         onClose={game.dismiss}
         onCloseFocus={game.focusReturn}
       />
@@ -100,15 +119,7 @@ export function StarCatch({ game }: { game: StarCatchGame }) {
         </div>
       ) : null}
       {snap.phase === "finishing" ? <Counting total={snap.local.score} animate={!game.reducedMotion} at={at} /> : null}
-      <ResultDialog
-        stage={stage}
-        reducedMotion={game.reducedMotion}
-        guarded={game.guarded}
-        onAgain={game.again}
-        onRetry={game.retry}
-        onClose={game.dismiss}
-        onCloseFocus={game.focusReturn}
-      />
+      <ResultDialog stage={stage} lang={locale} reducedMotion={game.reducedMotion} handlers={handlers} />
     </>
   );
 }

@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { cookies } from "next/headers";
 
 import { ExploreExperience } from "@/components/explore/explore-experience";
 import { LoadingUntilReady } from "@/components/mpillow-loading";
@@ -14,6 +15,7 @@ import { readPointsSettings } from "@/lib/points/server";
 import { POINTS_DEFAULTS, pointsLive } from "@/lib/points/settings";
 import { readWelcomeSteps, welcomeOffer } from "@/lib/points/welcome";
 import { englishOnlyPageMetadata } from "@/lib/seo/page-meta";
+import { GUEST_COOKIE } from "@/lib/star-catch/server";
 import { getCurrentCustomerId } from "@/lib/shop/customer-addresses";
 import { supabaseAdmin } from "@/lib/supabase/server";
 
@@ -25,7 +27,7 @@ const SINGAPORE = { lat: 1.35, lon: 103.82 };
 
 type ExplorePageProps = {
   params: Promise<{ lang: string }>;
-  searchParams: Promise<{ claim?: string; flower?: string; hour?: string; rain?: string; bloom?: string; launched?: string; sheep?: string; fx?: string; t?: string; kind?: string; q?: string }>;
+  searchParams: Promise<{ claim?: string; flower?: string; hour?: string; rain?: string; bloom?: string; launched?: string; sheep?: string; fx?: string; t?: string; kind?: string; q?: string; stars?: string }>;
 };
 
 export default async function ExplorePage(props: ExplorePageProps) {
@@ -41,11 +43,11 @@ export default async function ExplorePage(props: ExplorePageProps) {
 
 async function Explore({ params, searchParams }: ExplorePageProps) {
   const { lang } = await params;
-  const { claim, flower, hour, rain, bloom, launched, sheep, fx, t, kind, q } = await searchParams;
+  const { claim, flower, hour, rain, bloom, launched, sheep, fx, t, kind, q, stars } = await searchParams;
   const locale: Locale = isSupportedLocale(lang) ? lang : DEFAULT_LOCALE;
   const admin = supabaseAdmin();
 
-  const [settings, user] = await Promise.all([readPointsSettings(admin).catch(() => POINTS_DEFAULTS), getAuthUser()]);
+  const [settings, user, jar] = await Promise.all([readPointsSettings(admin).catch(() => POINTS_DEFAULTS), getAuthUser(), cookies()]);
   const offer = settings.enabled ? welcomeOffer(await readWelcomeSteps(admin).catch(() => [])) : null;
   const customerId = user ? await getCurrentCustomerId() : null;
   const [viewer, flowers] = await Promise.all([
@@ -75,6 +77,7 @@ async function Explore({ params, searchParams }: ExplorePageProps) {
       flowers={bloomValue >= 1 && bloomValue <= 5 ? { count: bloomValue, picked: [], givesPoints: false } : flowers}
       finishClaim={claim === "1" && Boolean(user)}
       finishFlower={user ? flowerValue : null}
+      claimStars={stars === "1" && Boolean(user) && jar.has(GUEST_COOKIE)}
       look={{
         hour: Number.isFinite(hourValue) && hourValue >= 0 && hourValue <= 24 ? hourValue : null,
         rain: rain === "1" ? true : rain === "0" ? false : null,

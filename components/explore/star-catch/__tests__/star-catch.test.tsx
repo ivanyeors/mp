@@ -18,6 +18,8 @@ const actions = vi.hoisted(() => ({
   finishStarCatch: vi.fn(),
   claimStarCatchRuns: vi.fn(() => new Promise(() => undefined)),
   readStarCatchBoard: vi.fn(() => new Promise(() => undefined)),
+  saveStarCatchName: vi.fn(() => new Promise(() => undefined)),
+  setStarCatchHidden: vi.fn(() => new Promise(() => undefined)),
 }));
 const ga = vi.hoisted(() => ({ trackGaEvent: vi.fn(() => true) }));
 const scene = await vi.hoisted(async () => (await import("./fake-scene")).fakeScene());
@@ -588,11 +590,11 @@ describe("Star catch, when the field stops fitting", () => {
 });
 
 describe("Star catch, focus and keys", () => {
-  it("the card opens with Start focused, and tabs Start, How to play, Close", async () => {
+  it("the card opens with Start focused, and tabs Start, How to play, Leaderboard, Close", async () => {
     await invite();
     expect(document.activeElement).toBe(button("Start"));
     const order = [...$("[data-star-catch-card]")!.querySelectorAll("button")].map((b) => b.getAttribute("data-action"));
-    expect(order).toEqual(["start", "howto", "close"]);
+    expect(order).toEqual(["start", "howto", "board", "close"]);
   });
 
   it("the field takes focus once: focus stays on Leave across re-renders, and the second press leaves", async () => {

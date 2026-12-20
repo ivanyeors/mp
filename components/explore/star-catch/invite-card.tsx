@@ -11,6 +11,8 @@ import { RAINBOW_FILL } from "./hud";
 import { COPY } from "./copy";
 
 const focus = (el: HTMLElement | null) => el?.focus();
+const TEXT_LINK =
+  "min-h-11 shrink-0 rounded-md px-1 text-sm text-muted-foreground underline underline-offset-4 outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring";
 
 function Dot({ kind }: { kind: "star" | "gold" | "rainbow" }) {
   return (
@@ -33,6 +35,7 @@ export function InviteCard({
   onStart,
   onHowTo,
   onBack,
+  onBoard,
   onClose,
   onCloseFocus,
 }: {
@@ -42,6 +45,7 @@ export function InviteCard({
   onStart(): void;
   onHowTo(): void;
   onBack(): void;
+  onBoard(): void;
   onClose(): void;
   onCloseFocus(e: Event): void;
 }) {
@@ -109,15 +113,13 @@ export function InviteCard({
             <p>{COPY.invite.body}</p>
             <p className="sr-only">{COPY.invite.sr}</p>
             {best !== null ? <p className="font-medium tabular-nums">{COPY.invite.best(best)}</p> : null}
-            <div className="flex items-center gap-3">
-              {start}
-              <button
-                type="button"
-                onClick={onHowTo}
-                data-action="howto"
-                className="min-h-11 shrink-0 rounded-md px-1 text-sm text-muted-foreground underline underline-offset-4 outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
-              >
+            <div className="flex items-center gap-3">{start}</div>
+            <div className="-my-1 flex items-center justify-between gap-3">
+              <button type="button" onClick={onHowTo} data-action="howto" className={TEXT_LINK}>
                 {COPY.invite.howto}
+              </button>
+              <button type="button" onClick={onBoard} data-action="board" className={TEXT_LINK}>
+                {COPY.invite.board}
               </button>
             </div>
           </div>
