@@ -116,7 +116,7 @@ export interface StarCatchStore {
   pointerDown(clientX: number, clientY: number, timeStamp: number): SimEvent | null;
   frame(): StarCatchFrame | null;
   leave(): void;
-  retry(): void;
+  retry(rect?: ViewRect): void;
   openBoard(range: BoardRange): void;
   closeBoard(): void;
   setHidden(hidden: boolean): void;
@@ -1074,7 +1074,7 @@ export function createStarCatchStore(deps: StarCatchDeps): StarCatchStore {
       }
       toHidden();
     }, undefined),
-    retry: guard(() => {
+    retry: guard((r?: ViewRect) => {
       if (snap.phase === "board" && snap.board === "failed") {
         loadBoard(snap.range, snap.back);
         return;
@@ -1083,7 +1083,13 @@ export function createStarCatchStore(deps: StarCatchDeps): StarCatchStore {
       switch (snap.error) {
         case "start":
         case "rest":
-          if (rect) begin(rect);
+          if (validRect(r)) {
+            begin(r);
+            return;
+          }
+          reset();
+          set({ phase: "invited", best: knownBest });
+          askBest();
           return;
         case "stale":
           deps.reload();

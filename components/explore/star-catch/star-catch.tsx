@@ -93,7 +93,7 @@ export function StarCatch({ game, locale }: { game: StarCatchGame; locale: Local
         />
       ) : null}
       {inRound ? <Callouts key={`c${game.round}`} pool={game.pool} /> : null}
-      {snap.phase === "starting" && snap.step === "countdown" ? (
+      {snap.phase === "starting" && snap.step === "countdown" && !game.off ? (
         <div data-part="ready" className={cn(BIG, "text-3xl")} style={{ left: at.x, top: at.y }}>
           {COPY.start.ready}
         </div>
@@ -113,7 +113,7 @@ export function StarCatch({ game, locale }: { game: StarCatchGame; locale: Local
           </div>
         </>
       ) : null}
-      {inRound && game.off ? (
+      {(snap.phase === "starting" || snap.phase === "playing") && game.off ? (
         <div data-part="turn-back" className={cn(BIG, "max-w-[80vw] whitespace-normal text-xl")} style={{ left: at.x, top: at.y }}>
           {COPY.round.turnBack}
         </div>

@@ -129,7 +129,7 @@ export function useStarCatch({
   const helloRef = useRef<HTMLButtonElement | null>(null);
   const sceneRef = useRef<ExploreScene | null>(scene);
   const rectRef = useRef<ViewRect | null>(null);
-  const live = useRef({ pending: false, timer: 0, entry: "sheep" as SheepEntry, found: false, rounds: 0, finished: 0, openedAt: 0, dismissedAt: -Infinity, vw: 0, vh: 0, off: false, field: null as FieldId | null });
+  const live = useRef({ pending: false, timer: 0, entry: "sheep" as SheepEntry, found: false, rounds: 0, finished: null as { result: object; rounds: number } | null, openedAt: 0, dismissedAt: -Infinity, vw: 0, vh: 0, off: false, field: null as FieldId | null });
   const dev = useRef<Dev>({ runId: null, taps: [] });
   const after = useRef({ range: "week" as BoardRange, fromBoard: false, claimed: false, signInFor: null as StarCatchPlaced | null });
 
@@ -218,7 +218,7 @@ export function useStarCatch({
         state.pending = true;
         sc?.sheep.setState("noticed");
       }
-      if (!ROUND_PHASES.has(next.phase) && state.off) {
+      if ((!ROUND_PHASES.has(next.phase) || next.phase === "finishing") && state.off) {
         state.off = false;
         setOff(false);
       }
@@ -240,8 +240,8 @@ export function useStarCatch({
         state.rounds += 1;
         trackGaEvent({ name: "star_catch_start", params: { signed_in: signedIn, field: next.field, round: state.rounds } });
       }
-      if (next.phase === "result" && next.from === "round" && state.finished !== state.rounds) {
-        state.finished = state.rounds;
+      if ((next.phase === "result" || next.phase === "name") && next.from === "round" && (state.finished?.result !== next.placed.result || state.finished.rounds !== state.rounds)) {
+        state.finished = { result: next.placed.result, rounds: state.rounds };
         trackGaEvent({
           name: "star_catch_finish",
           params: {
@@ -282,6 +282,7 @@ export function useStarCatch({
       window.clearTimeout(claimTimer);
       unsubscribe();
       setPlayed(false);
+      setOff(false);
       if (held.getSnapshot().phase !== "hidden") {
         rest();
         sceneRef.current?.sheep.setState("wander");
@@ -306,6 +307,7 @@ export function useStarCatch({
       return;
     }
     const state = live.current;
+    if (s.phase === "finishing") return;
     if (ROUND_PHASES.has(s.phase)) {
       const kind = "field" in s ? s.field : (rectRef.current?.field ?? state.field);
       const next = kind ? measureField(sc, kind).rect : null;
@@ -452,7 +454,7 @@ export function useStarCatch({
   const pointerDown = useCallback(
     (e: PointerEvent<HTMLElement>) => {
       e.preventDefault();
-      if (e.pointerType === "mouse" && (e.button !== 0 || !e.isPrimary)) return;
+      if (e.button !== 0 || (e.pointerType === "mouse" && !e.isPrimary)) return;
       box.bridge?.tap(e.clientX, e.clientY, e.timeStamp);
     },
     [box],
@@ -478,8 +480,10 @@ export function useStarCatch({
 
   const focusReturn = useCallback(
     (e: Event) => {
-      if (box.store?.getSnapshot().phase !== "hidden") {
+      const phase = box.store?.getSnapshot().phase;
+      if (phase !== "hidden") {
         e.preventDefault();
+        if (phase && ROUND_PHASES.has(phase)) document.querySelector<HTMLElement>("[data-part=field]")?.focus({ preventScroll: true });
         return;
       }
       if (live.current.entry !== "keyboard" || !helloRef.current) return;
@@ -495,7 +499,23 @@ export function useStarCatch({
   const howto = useCallback(() => box.store?.showHowTo(), [box]);
   const back = useCallback(() => box.store?.closeHowTo(), [box]);
   const leave = useCallback(() => box.store?.leave(), [box]);
-  const retry = useCallback(() => box.store?.retry(), [box]);
+  const retry = useCallback(() => {
+    const store = box.store;
+    const s = store?.getSnapshot();
+    if (!store || !s) return;
+    if (s.phase !== "error" || (s.error !== "start" && s.error !== "rest")) {
+      store.retry();
+      return;
+    }
+    const sc = sceneRef.current;
+    const r = sc ? measureField(sc).rect : null;
+    if (r) {
+      rectRef.current = r;
+      live.current.field = r.field;
+      setRect(r);
+    }
+    store.retry(r ?? undefined);
+  }, [box]);
   const openBoard = useCallback(() => box.store?.openBoard(after.current.range), [box]);
   const range = useCallback((r: BoardRange) => box.store?.openBoard(r), [box]);
   const closeBoard = useCallback(() => box.store?.closeBoard(), [box]);

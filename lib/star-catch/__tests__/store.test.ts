@@ -265,7 +265,7 @@ describe("starting", () => {
     r.store.start(rectFor("wide"));
     await r.start.reply({ state: "unavailable" });
     expect(phase(r)).toBe("error:start");
-    r.store.retry();
+    r.store.retry(rectFor("wide"));
     expect(phase(r)).toBe("starting:request");
     expect(r.start.count).toBe(2);
     await r.start.reply(started(SEED));
@@ -278,7 +278,7 @@ describe("starting", () => {
     r.store.open();
     r.store.start(rectFor("wide"));
     await r.start.reply({ state: "busy" });
-    r.store.retry();
+    r.store.retry(rectFor("wide"));
     expect(r.start.count).toBe(2);
     await r.start.reply({ state: "stale" });
     r.store.retry();
@@ -1176,6 +1176,24 @@ describe("after a round", () => {
       await r.finish.reply({ state });
       r.store.playAgain(rectFor("tall"));
       expect(phase(r)).toBe("starting:request");
+    }
+  });
+
+  it("Try again after a failed or held start never reuses the old rect: with none given it goes to the card; with one it starts on that one", async () => {
+    for (const state of ["unavailable", "busy"] as const) {
+      const r = rig();
+      r.store.open();
+      r.store.start(rectFor("tall"));
+      await r.start.reply({ state });
+      expect(phase(r)).toBe(state === "busy" ? "error:rest" : "error:start");
+      r.store.retry();
+      expect(r.snap()).toMatchObject({ phase: "invited" });
+      expect(r.start.count).toBe(1);
+      r.store.start(rectFor("wide"));
+      await r.start.reply({ state });
+      r.store.retry(rectFor("wide"));
+      expect(phase(r)).toBe("starting:request");
+      expect(r.start.calls.at(-1)?.input).toMatchObject({ field: "wide" });
     }
   });
 

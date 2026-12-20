@@ -156,11 +156,9 @@ describe("bridge: escapes", () => {
   it("escapes delivered after the round ended play no effect: the cheer and the counting line stay", () => {
     const s = r.round.stars.filter((x) => x.kind === "rainbow").at(-1)!;
     r.frame(59_000);
-    r.frame(60_000, [], [{ type: "end" }]);
-    expect(r.live.textContent).toBe(COPY.live.time);
     r.fake.sheep.setState.mockClear();
     r.round.ended = true;
-    r.frame(60_300, [escapeOf(s, 60_000)]);
+    r.frame(60_000, [escapeOf(s, 60_000)], [{ type: "end" }]);
     expect(r.fake.sheep.setState).not.toHaveBeenCalledWith("sulk");
     expect(r.live.textContent).toBe(COPY.live.time);
     expect(r.wordTexts()).not.toContain(COPY.call.away);
