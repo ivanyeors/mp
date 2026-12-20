@@ -34,6 +34,7 @@ const LIVE = new Set([
   "app/[lang]/mp-config/configurator-page-faq.check.ts",
   "app/[lang]/shop/[slug]/pdp-page-faq.check.ts",
   "components/explore/explore-resize.check.ts",
+  "components/explore/star-catch-fx.check.ts",
   "components/explore/star-catch-sheep-still.check.ts",
   "components/explore/star-catch-sheep-touch.check.ts",
   "components/explore/star-catch-sheep.check.ts",

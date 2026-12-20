@@ -1,7 +1,9 @@
 import * as THREE from "three";
-import type { Rgb, SkyState } from "@/lib/explore/sky";
+import { skyPalette, type Rgb, type SkyPalette, type SkyState } from "@/lib/explore/sky";
 import { createSheep, SHEEP_HIT_R, WOOL_RADIUS, type Sheep, type SheepState } from "@/components/explore/star-catch-sheep";
 import { onSheep, pickTarget, pointerState, type Circle, type FlowerSpot } from "@/components/explore/star-catch-sheep-motion";
+import { createStarFx, ROUND_IN_MS, ROUND_OUT_MS, ROUND_STILL_MS, roundEase, SKY_WARP_GLSL, type StarFx } from "@/components/explore/star-catch-fx";
+import { createFxDemo, type FxDemoOptions } from "@/components/explore/star-catch-fx-demo";
 
 export interface ExploreScene {
   setSky(sky: SkyState): void;
@@ -13,6 +15,8 @@ export interface ExploreScene {
   sheepAnchor(): { x: number; y: number; woolR: number };
   fieldFloor(): number;
   setFlowersPickable(on: boolean): void;
+  fx: Pick<StarFx, "setStars" | "catchAt" | "miss" | "absorb" | "beat" | "go" | "finish">;
+  setRound(on: boolean): void;
   dispose(): void;
 }
 
@@ -23,6 +27,7 @@ export interface ExploreSceneOptions {
   onSheepArrive?: () => void;
   sheepHold?: SheepState | null;
   dev?: boolean;
+  fxDemo?: FxDemoOptions | null;
 }
 
 const PETALS_PER_FLOWER = 7;
@@ -56,6 +61,7 @@ const RISE_SECONDS = 3.6;
 const RISE_FROM = 202;
 
 const v3 = (c: Rgb) => new THREE.Vector3(c[0], c[1], c[2]);
+const ROUND_SKY = skyPalette(-18, false);
 const hex = (h: string) => {
   const n = parseInt(h.slice(1), 16);
   return new THREE.Vector3(((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255);
@@ -98,6 +104,8 @@ varying vec2 vNdc;
 uniform vec3 uTop, uMid, uHorizon, uGlow;
 uniform vec2 uSunPos;
 uniform float uHorizonY, uAspect, uTime, uStars, uSunStrength;
+uniform vec3 uWell;
+uniform float uWarp;
 
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 
@@ -108,7 +116,7 @@ void main() {
 
   // Stars: one, sometimes, per cell of a grid, twinkling.
   if (uStars > 0.01) {
-    vec2 g = vNdc * vec2(uAspect, 1.0) * 30.0;
+${SKY_WARP_GLSL}
     vec2 id = floor(g);
     float r = hash(id);
     if (r > 0.9) {
@@ -116,7 +124,7 @@ void main() {
       float d = length(fract(g) - 0.5 - off);
       float size = 0.035 + 0.06 * hash(id + 3.7);
       float twinkle = 0.65 + 0.35 * sin(uTime * (0.8 + r * 2.4) + r * 40.0);
-      col += vec3(1.0, 0.97, 0.9) * smoothstep(size, 0.0, d) * twinkle * uStars * smoothstep(0.02, 0.35, h);
+      col += vec3(1.0, 0.97, 0.9) * smoothstep(size, 0.0, d) * twinkle * uStars * max(smoothstep(0.02, 0.35, h), min(abs(wk), 1.0) * 0.85);
     }
   }
 
@@ -721,7 +729,11 @@ export function createExploreScene(host: HTMLElement, options: ExploreSceneOptio
     uSeaY: { value: 0 },
   };
 
+  const fx = createStarFx({ reducedMotion: options.reducedMotion, onLand: (kind) => sheep.flare(kind === 0 ? 0.6 : kind === 1 ? 1.0 : 1.6) });
+  disposables.push(fx);
+
   const skyUniforms: Uniforms = {
+    ...fx.sky,
     uTop: { value: new THREE.Vector3() },
     uMid: { value: new THREE.Vector3() },
     uHorizon: { value: new THREE.Vector3() },
@@ -1505,7 +1517,7 @@ export function createExploreScene(host: HTMLElement, options: ExploreSceneOptio
   });
   cliff.add(sheep.root);
   {
-    const hold = options.sheepHold;
+    const hold = options.sheepHold ?? (options.dev && options.fxDemo ? "idle" : null);
     if (hold) {
       sheep.place(ISLAND_CENTRE.x, ISLAND_CENTRE.z, 0);
       sheep.setState(hold, hold === "noticed" || hold === "cheer" || hold === "sulk" ? { then: hold } : {});
@@ -1520,6 +1532,7 @@ export function createExploreScene(host: HTMLElement, options: ExploreSceneOptio
     }
   }
   into(FRONT, cliff);
+  scene.add(into(FRONT, fx.front), into(OVER, fx.over));
 
   type Petal = {
     mesh: THREE.Mesh;
@@ -1629,6 +1642,9 @@ export function createExploreScene(host: HTMLElement, options: ExploreSceneOptio
   let settleTimer = 0;
   let portrait = false;
   let skyState: SkyState | null = null;
+  let shownPalette: SkyPalette | null = null;
+  let cameraLift = 0;
+  const round = { on: false, mix: 0, from: 0, to: 0, elapsed: 0, duration: 1 };
   const probe = new THREE.Vector3();
   const wheel = { x: 0.5, y: -0.2, r: 0.66, ry: 0.66 };
   let horizonPx = 0;
@@ -1654,8 +1670,8 @@ export function createExploreScene(host: HTMLElement, options: ExploreSceneOptio
     (seaUniforms.uGlitterPos!.value as THREE.Vector2).copy(lightAt);
     shared.uLightPos.value.copy(lightAt);
     const low = 1 - Math.min(1, Math.max(0, (lightHeight - 0.15) / 0.7));
-    seaUniforms.uGlitter!.value =
-      lightHeight > -0.04 ? (sunUp ? (0.25 + 0.6 * low) * skyState.palette.sunStrength : 0.5 * skyState.moon.lit * skyState.palette.stars) : 0;
+    const palette = shownPalette ?? skyState.palette;
+    seaUniforms.uGlitter!.value = lightHeight > -0.04 ? (sunUp ? (0.25 + 0.6 * low) * palette.sunStrength : 0.5 * skyState.moon.lit * palette.stars) : 0;
     shared.uLight.value.set(lightAt.x * 0.9, 0.35 + Math.max(0, lightHeight) * 0.9, 0.55).normalize();
     bodyUniforms.uSunR!.value = (portrait ? 0.092 : 0.14) * (1 + 0.16 * low);
     bodyUniforms.uMoonR!.value = portrait ? 0.08 : 0.12;
@@ -1693,6 +1709,8 @@ export function createExploreScene(host: HTMLElement, options: ExploreSceneOptio
 
     windHalf.value.set(10 * half * aspect, 10 * half);
     windSize.value = portrait ? 0.5 : Math.min(1.15, Math.max(0.8, aspect / 1.6));
+    fx.resize(width, height);
+    cameraLift = 0;
     placeBodies();
   };
 
@@ -1821,6 +1839,53 @@ export function createExploreScene(host: HTMLElement, options: ExploreSceneOptio
     return toScreen(top).y - 8;
   };
 
+  const toward = (a: Rgb, b: Rgb, n: number): Rgb => [a[0] + (b[0] - a[0]) * n, a[1] + (b[1] - a[1]) * n, a[2] + (b[2] - a[2]) * n];
+  const nightFor = (p: SkyPalette, n: number): SkyPalette => {
+    if (n <= 0) return p;
+    const out = { ...p, stars: p.stars + (ROUND_SKY.stars - p.stars) * n, sunStrength: p.sunStrength * (1 - n) };
+    for (const key of ["top", "mid", "horizon", "sun", "glow", "cloud", "cloudShade", "seaDeep", "seaShallow", "tint"] as const) out[key] = toward(p[key], ROUND_SKY[key], n);
+    return out;
+  };
+  const paint = () => {
+    if (!skyState) return;
+    const p = nightFor(skyState.palette, round.mix);
+    shownPalette = p;
+    (skyUniforms.uTop!.value as THREE.Vector3).copy(v3(p.top));
+    (skyUniforms.uMid!.value as THREE.Vector3).copy(v3(p.mid));
+    (skyUniforms.uHorizon!.value as THREE.Vector3).copy(v3(p.horizon));
+    (skyUniforms.uGlow!.value as THREE.Vector3).copy(v3(p.glow));
+    (bodyUniforms.uSun!.value as THREE.Vector3).copy(v3(p.sun));
+    skyUniforms.uStars!.value = p.stars;
+    skyUniforms.uSunStrength!.value = p.sunStrength;
+    bodyUniforms.uMoonPhase!.value = skyState.moon.phase;
+    bodyUniforms.uMoonShow!.value = Math.min(1, p.stars * 1.8);
+    (seaUniforms.uDeep!.value as THREE.Vector3).copy(v3(p.seaDeep));
+    (seaUniforms.uShallow!.value as THREE.Vector3).copy(v3(p.seaShallow));
+    shared.uTint.value.copy(v3(p.tint));
+    shared.uHaze.value.copy(v3(p.horizon));
+    shared.uCloud.value.copy(v3(p.cloud));
+    shared.uCloudShade.value.copy(v3(p.cloudShade));
+    shared.uSeaLight.value.copy(v3(p.seaShallow));
+    windColor.value.copy(v3(p.cloud)).lerp(new THREE.Vector3(1, 1, 1), 0.5);
+    for (const w of windLines) w.uniforms.uOpacity!.value = 0.5 - 0.22 * p.stars;
+    sheep.setNight(p.stars);
+    fx.setNight(p.stars);
+    const raining = skyState.raining && !round.on;
+    rainTarget = raining ? 0.42 : 0;
+    rainClouds.visible = skyState.raining && round.mix < 0.5;
+    placeBodies();
+  };
+  const setRound = (on: boolean) => {
+    if (round.on === on) return;
+    round.on = on;
+    round.from = round.mix;
+    round.to = on ? 1 : 0;
+    round.elapsed = 0;
+    round.duration = options.reducedMotion ? ROUND_STILL_MS : on ? ROUND_IN_MS : ROUND_OUT_MS;
+    paint();
+    dirty = true;
+  };
+
   const clock = new THREE.Clock();
   let rainTarget = 0;
   let disposed = false;
@@ -1885,22 +1950,79 @@ export function createExploreScene(host: HTMLElement, options: ExploreSceneOptio
         sheep.root.visible = on;
         dirty = true;
       },
+      fx: {
+        api: fx,
+        stats: () => fx.stats(),
+        setRound: (on: boolean) => setRound(on),
+        round: () => ({ on: round.on, mix: round.mix, stars: shownPalette?.stars ?? 0, sunStrength: shownPalette?.sunStrength ?? 0 }),
+        demoTime: () => demo?.time() ?? null,
+        wool: () => aimFx(),
+        shown: (on: boolean) => {
+          fx.over.visible = on;
+          fx.front.visible = on;
+          draw();
+          return calls;
+        },
+        quality: (q: 0 | 1 | 2) => fx.setQuality(q),
+        unwarp: (on: boolean) => {
+          unwarped = on;
+          if (on) fx.sky.uWarp.value = 0;
+          draw();
+          return calls;
+        },
+        run: (seconds: number) => {
+          for (let i = 0; i * (1 / 60) < seconds; i += 1) advance(1 / 60);
+          draw();
+          return calls;
+        },
+      },
     };
   }
 
-  const frame = () => {
-    if (disposed) return;
-    if (fit()) dirty = true;
-    const dt = Math.min(0.05, clock.getDelta());
+  const woolAt = new THREE.Vector3();
+  const woolBehind = new THREE.Vector3();
+  const woolEdge = new THREE.Vector3();
+  const across = new THREE.Vector3();
+  let fxTime = 0;
+  let unwarped = false;
+  const aimFx = () => {
+    sheep.root.updateWorldMatrix(true, false);
+    sheep.root.localToWorld(woolAt.set(0, 0.47, 0));
+    const reach = WOOL_RADIUS * sheep.root.scale.x * cliff.scale.x;
+    woolBehind.copy(woolAt).sub(camera.position).normalize().multiplyScalar(0.5).add(woolAt);
+    woolEdge.copy(woolAt).add(across.set(1, 0, 0).applyQuaternion(camera.quaternion).multiplyScalar(reach));
+    const z = woolBehind.project(camera).z;
+    const a = toScreen(woolAt);
+    const b = toScreen(woolEdge);
+    const r = Math.max(1, Math.hypot(b.x - a.x, b.y - a.y));
+    fx.setAnchor(a.x, a.y, r, z);
+    return { x: a.x, y: a.y, woolR: r, pxPerUnit: r / reach };
+  };
+  const demo =
+    options.dev && options.fxDemo
+      ? createFxDemo({ fx, setRound, view: () => ({ width, height }), floor: () => fieldFloor(), kind: options.fxDemo.kind })
+      : null;
+  if (demo && options.fxDemo) fx.setQuality(options.fxDemo.quality);
+  let demoReady = false;
+
+  const advance = (dt: number): boolean => {
     if (moving) shared.uTime.value += dt;
     const t = shared.uTime.value;
     let animating = false;
 
+    if (round.mix !== round.to) {
+      round.elapsed += dt * 1000;
+      round.mix = round.elapsed >= round.duration ? round.to : roundEase(round.from, round.to, round.elapsed, round.duration);
+      paint();
+      animating = true;
+    }
+
     if (skyState) {
       const rise = moving && shown.started ? 1 - Math.min(1, (shown.risen += dt) / RISE_SECONDS) : 0;
       const back = shown.from * rise * rise * rise;
-      const sunTo = skyState.sun.wheel + back;
-      const moonTo = skyState.moon.wheel + back;
+      const toRound = (real: number, at: number) => real + (nearest(real, at) - real) * round.mix;
+      const sunTo = toRound(skyState.sun.wheel, 270) + back;
+      const moonTo = toRound(skyState.moon.wheel, portrait ? 20 : 55) + back;
       const ease = moving ? Math.min(1, dt * 3) : 1;
       const nextSun = shown.sun + (nearest(shown.sun, sunTo) - shown.sun) * (rise > 0 ? 1 : ease);
       const nextMoon = shown.moon + (nearest(shown.moon, moonTo) - shown.moon) * (rise > 0 ? 1 : ease);
@@ -1917,7 +2039,7 @@ export function createExploreScene(host: HTMLElement, options: ExploreSceneOptio
       }
       for (const w of windLines) {
         const since = (((t - w.line.after) % w.line.every) + w.line.every) % w.line.every;
-        const blowing = t > w.line.after && since < 2.8;
+        const blowing = t > w.line.after && since < 2.8 && round.mix === 0;
         w.mesh.visible = blowing;
         if (blowing) w.uniforms.uHead!.value = (since / 2.8) * 1.45 - 0.04;
       }
@@ -1978,6 +2100,33 @@ export function createExploreScene(host: HTMLElement, options: ExploreSceneOptio
       }
     }
 
+    const aim = aimFx();
+    demo?.step(dt);
+    fxTime += dt;
+    fx.update(dt, fxTime);
+    if (unwarped) fx.sky.uWarp.value = 0;
+    const lift = fx.glow.kick / aim.pxPerUnit;
+    if (lift !== cameraLift) {
+      cameraLift = lift;
+      camera.position.y = CAM_Y + lift;
+      camera.updateMatrixWorld();
+    }
+    return animating || round.on || round.mix > 0;
+  };
+
+  const frame = () => {
+    if (disposed) return;
+    if (fit()) dirty = true;
+    let dt = Math.min(0.05, clock.getDelta());
+    const hold = demo && options.fxDemo ? options.fxDemo.t : null;
+    if (demo && hold != null) {
+      if (!demoReady && skyState) {
+        demoReady = true;
+        while (demo.time() < hold - 1e-6) advance(Math.min(1 / 60, hold - demo.time()));
+      }
+      dt = 0;
+    }
+    const animating = advance(dt);
     if (moving || dirty || animating) {
       draw();
       dirty = false;
@@ -2006,29 +2155,7 @@ export function createExploreScene(host: HTMLElement, options: ExploreSceneOptio
         shown.moon = sky.moon.wheel + shown.from;
         shown.started = true;
       }
-      const p = sky.palette;
-      (skyUniforms.uTop!.value as THREE.Vector3).copy(v3(p.top));
-      (skyUniforms.uMid!.value as THREE.Vector3).copy(v3(p.mid));
-      (skyUniforms.uHorizon!.value as THREE.Vector3).copy(v3(p.horizon));
-      (skyUniforms.uGlow!.value as THREE.Vector3).copy(v3(p.glow));
-      (bodyUniforms.uSun!.value as THREE.Vector3).copy(v3(p.sun));
-      skyUniforms.uStars!.value = p.stars;
-      skyUniforms.uSunStrength!.value = p.sunStrength;
-      bodyUniforms.uMoonPhase!.value = sky.moon.phase;
-      bodyUniforms.uMoonShow!.value = Math.min(1, p.stars * 1.8);
-      (seaUniforms.uDeep!.value as THREE.Vector3).copy(v3(p.seaDeep));
-      (seaUniforms.uShallow!.value as THREE.Vector3).copy(v3(p.seaShallow));
-      shared.uTint.value.copy(v3(p.tint));
-      shared.uHaze.value.copy(v3(p.horizon));
-      shared.uCloud.value.copy(v3(p.cloud));
-      shared.uCloudShade.value.copy(v3(p.cloudShade));
-      shared.uSeaLight.value.copy(v3(p.seaShallow));
-      windColor.value.copy(v3(p.cloud)).lerp(new THREE.Vector3(1, 1, 1), 0.5);
-      for (const w of windLines) w.uniforms.uOpacity!.value = 0.5 - 0.22 * p.stars;
-      sheep.setNight(p.stars);
-      rainTarget = sky.raining ? 0.42 : 0;
-      rainClouds.visible = sky.raining;
-      placeBodies();
+      paint();
       dirty = true;
     },
     setFlowers(count, picked) {
@@ -2085,6 +2212,16 @@ export function createExploreScene(host: HTMLElement, options: ExploreSceneOptio
       flowersPickable = on;
       if (!on) renderer.domElement.style.cursor = "";
     },
+    fx: {
+      setStars: (list) => fx.setStars(list),
+      catchAt: (x, y, kind) => fx.catchAt(x, y, kind),
+      miss: (x, y) => fx.miss(x, y),
+      absorb: (id) => fx.absorb(id),
+      beat: (strength) => fx.beat(strength),
+      go: () => fx.go(),
+      finish: (counts) => fx.finish(counts),
+    },
+    setRound,
     dispose() {
       disposed = true;
       renderer.setAnimationLoop(null);
