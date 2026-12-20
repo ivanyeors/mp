@@ -87,7 +87,10 @@ Fix, from the repo root:
 If this is a login address you use elsewhere, it is not a git
 identity — run the script above rather than adding it to ALLOWED.
 Widen ALLOWED only when a new person joins the Vercel team
-(Settings -> Members). See CLAUDE.md, "Commit author".
+(Settings -> Members). scripts/git-identity says why.
+
+A commit made in a cloud session keeps the session's own committer
+(noreply@anthropic.com), which signs it; only the AUTHOR is checked.
 
 To push anyway and accept no preview build: git push --no-verify
 ---------------------------------------------------------------

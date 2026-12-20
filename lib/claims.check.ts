@@ -32,6 +32,10 @@ const MUST_FLAG = [
   "Clinically-proven design.",
   "Recommended by our physiotherapist.",
   "A posture corrector for sleep.",
+  "30-day money-back promise.",
+  "Free returns on every pillow.",
+  "Not happy? Get a full refund.",
+  "7天无理由退货",
 ];
 const MUST_PASS = [
   "A supportive shape that keeps your neck comfortable all night.",
@@ -46,6 +50,8 @@ const MUST_PASS = [
   "Treat yourself to better sleep.",
   "支撑垫填补颈部下方的空间，整夜减轻颈部肌肉的负担。",
   "承托稳定、姿势舒适，减少夜间翻身，睡得更安稳。",
+  "Our no-refund policy and what we offer instead.",
+  "The fee for a cancelled visit is refunded.",
 ];
 for (const text of MUST_FLAG) assert.ok(findClaims(text).length > 0, `claims list misses: ${text}`);
 for (const text of MUST_PASS) assert.deepEqual(findClaims(text), [], `claims list over-matches: ${text}`);

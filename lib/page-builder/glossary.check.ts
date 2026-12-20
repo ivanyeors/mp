@@ -23,7 +23,8 @@ for (const [term, mustSay] of TERMS) {
 }
 
 const marketing = ctx.indexOf("\n## Marketing\n");
-const afterMarketing = ctx.indexOf("\n## ", marketing + 1);
+const nextSection = ctx.indexOf("\n## ", marketing + 1);
+const afterMarketing = nextSection === -1 ? ctx.length : nextSection;
 assert.ok(marketing !== -1, "## Marketing section exists");
 for (const [term] of TERMS) {
   const at = ctx.indexOf(`\n${term}:\n`);
@@ -43,10 +44,5 @@ assert.match(preview, /customisation preview/, "Preview mode distinguishes the c
 assert.match(preview, /draft mode/, "Preview mode records why Next draft mode is not used");
 
 assert.match(ctx, /^\*\*Section\*\* \(pillow fillings\):$/m, "pillow Section entry is intact");
-
-const ambiguities = ctx.slice(ctx.indexOf("\n## Flagged ambiguities\n"));
-assert.match(ambiguities, /Landing draft storage — resolved:/, "draft storage decision recorded");
-assert.match(ambiguities, /Landing preview transport — resolved:/, "preview transport decision recorded");
-assert.match(ambiguities, /per-row drafts preserve the concurrency/, "draft storage reason recorded");
 
 console.log(`landing-glossary self-check ok (${TERMS.length}/${TERMS.length} terms)`);

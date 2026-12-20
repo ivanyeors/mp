@@ -360,7 +360,7 @@ Extra configuration controls on the customisation preview (**Your Custom Mpillow
 _Avoid_: co-browse / remote assist; requiring a **Customer** Sign-in for in-store customisation; duplicating this editor as a third surface beyond preview + **Result** assign; showing assist chrome to non-Staff; moving **Add-on** *selection* off the right rail (left only *previews* selected add-ons); **Assisted customisation** (customer alone on their own device, no card, **Staff** building afterwards — this mode is its opposite: one shared device, **Staff** driving, paid in full at the end of the session); an **Authorization hold**, Accept or a card typed into the Staff device (ADR 0066); "Proceed" or "Send to customer's phone" for its buttons (they are **Pay** and **Pay in-store**); making the device's signed-in login the buyer
 
 **X-ray filling editor**:
-Staff-only left-column interaction on the pillow silhouette: an “x-ray” / cutaway art direction that reveals internal **Sections**. Hover highlights the three **Sections**; click dives into that section’s **sub-sections** to add/remove inventory filling **Placements** (max 5 per **cell**). Not shown to guests.
+Staff-only left-column interaction on the pillow silhouette: an “x-ray” / cutaway art direction that reveals internal **Sections**. Hover highlights the three **Sections**; click dives into that section’s **sub-sections** to add/remove inventory filling **Placements** (max 5 per **Layer**, 25 per **cell**). Not shown to guests.
 _Avoid_: treating this as a shopper-facing game; requiring WebGL/3D unless research proves 2D SVG insufficient
 
 **Assist link**:
@@ -975,7 +975,7 @@ _Avoid_: "buy a label" in Staff-facing copy (Staff create and print labels; the 
 - Every used **Filling configuration** is tracked for analytics; **Unpromoted configurations** are ranked by usage to guide **Promote**.
 - With **Staff assist mode**, the **Result** receives a spatial **Filling configuration** snapshot when **Pay** or **Pay in-store** is pressed (ADR 0066), and its Order's build lines carry it; without assist (guest), the snapshot is first set at Admin Panel assign. `filling_template_id` is optional and only on exact catalog match.
 - After assign, Admin Panel revisions are what the shopper reviews; on **Accept** or **Decline** the **Result** keeps that **Filling configuration** snapshot for records/analytics. Payment Stripe-capture happens only on Accept (when a hold exists) — not on Decline. A **Staff** device's Result has no Accept or Decline: its Order is paid in full (ADR 0066).
-- One **Filling Template** (or **Filling configuration**) owns all nine **cells**. Pack list / stock / COGS = flattened inventory **Item** lines derived from placements (**A**). Per-**cell** editor: inventory-linked fillings only; UI starts at 1 piece, max 5 pieces per cell in v1.
+- One **Filling Template** (or **Filling configuration**) owns all nine **cells**. Pack list / stock / COGS = flattened inventory **Item** lines derived from placements (**A**). Per-**cell** editor: inventory-linked fillings only; UI starts at 1 piece, max 5 pieces per Layer and 25 per cell.
 - Spatial persistence — resolved (**B** refined / **Q10-A**): dedicated **placement** rows are the “where” source of truth; flat pack list is always derived; **Warehouse template** stays non-filling (ADR 0003).
 - Analytics is retrospective P&L over this site's **Sales** only, dated by Stripe's time for the money, in Singapore calendar months. Margin % is gross margin over costed revenue; a sale with no cost is reported as uncosted, never as $0 cost (ADR 0036). On-hand stock value KPIs (inventory at cost, potential MSRP revenue, unrealized margin, weighted margin %) live on **Costings** as-of-now, not on Analytics.
 - A platform **Order** line's COGS is frozen at sale from the stock it took: the Items its sale deducts, fillings included.
@@ -986,92 +986,6 @@ _Avoid_: "buy a label" in Staff-facing copy (Staff create and print labels; the 
 - Each flow (Premium Mpillow, Basic Mpillow, Mbolster) has exactly one **Rule graph** (draft + published versions); all recommendation callers (online ballpark, in-store suggestion, basic recommend) evaluate the published version
 - A **Recommendation record** on a **Result** references the **Rule graph** version that produced it; the recommended template becomes the assign hint, and the filling snapshot rules from **Staff assist mode** / Admin Panel assign are unchanged
 - Sold tier is flow-scoped: a **Rule graph** advises (**Tier suggestion**) or routes with consent (**Flow route** → **Upsell card**) but never changes the held product or amount on its own
-
-## Example dialogue
-
-> **Dev:** "Can I type a price on the product editor for an accessory?"
-> **Domain expert:** "No — publish a **Sellable item** from inventory. Its **MSRP** in **Costings** is the price customers see."
->
-> **Dev:** "What if we clear the MSRP on that item?"
-> **Domain expert:** "The **Storefront product** is archived on the next sync. Restore the MSRP and it comes back as a draft — we never delete it."
->
-> **Dev:** "Customer finished mp-config. What happens next?"
-> **Domain expert:** "We create a **Result** with an **Authorization hold**. The operator assigns size×**tier** and a **Filling Template** on the platform. The customer sees the final build, Accepts, we capture payment, and the **Result** becomes an **Order** for production."
->
-> **Dev:** "Can the customer pick the protector or fillings?"
-> **Domain expert:** "No. Protector is owned on the **Composed sellable** BOM (pillow by **tier**, bolster by **length**). Fillings come only from the **Filling Template**. **Customer preference** is cover + case on **Mpillow**; **case only** on **Mbolster** (Bolster Case — no covers in inventory)."
->
-> **Dev:** "What if the operator doesn't pick a filling mix at assign?"
-> **Domain expert:** "Assign is blocked until they confirm one. The UI shows the **Default Filling Template** for that **Composed sellable** as a hint, plus a short preview of its filling lines (variant, qty). They must actively select — usually the default, sometimes an override."
->
-> **Dev:** "What does the operator see while assigning?"
-> **Domain expert:** "Two sections: **Product** (size×tier, non-filling lines — mostly read-only) and **Filling mix** (default hint, dropdown, variant/qty preview). Both update when size or tier changes. Save only after they confirm a filling template."
->
-> **Dev:** "Should PDP care questions live in Global FAQ or on the product page?"
-> **Domain expert:** "Both can mention care, but the ranking URL needs a **Page FAQ** on that **FAQ surface** (`product:{id}`). **Global FAQ** stays the `/faq` catalog — independent rows, no shared IDs in v1."
->
-> **Dev:** "Industry says add a TL;DR under the H1. New component?"
-> **Domain expert:** "No — that's the **Answer lede**. Fill `seo_answer` (or the home/configurator lede field). Do not ship a second summary block."
->
-> **Dev:** "Staff still need a separate Settings login page, right?"
-> **Domain expert:** "No — one **Sign in** at `/account/login`. After the session, **Staff** go to the **Admin Panel**; everyone else is a **Customer** on **Profile**. Keep the `/settings` path; just don't call it Settings in the UI."
->
-> **Dev:** "In-store, can Staff edit fillings on the same Your Custom Mpillow page the shopper is using?"
-> **Domain expert:** "Yes — **Staff assist mode** on that shared device when **Staff** is signed in. No second login for the shopper, no remote co-browse."
->
-> **Dev:** "Can they Save as template from the configurator?"
-> **Domain expert:** "No. Assist can change the **Filling configuration** for this session. Creating or **Promote**-ing a **Filling Template** is Admin Panel only. Analytics tracks every used mix so Staff can promote the most common **Unpromoted configurations** later."
->
-> **Dev:** "Does the Result store the template id or the actual mix?"
-> **Domain expert:** "The full spatial **Filling configuration** snapshot. Template id is optional, only when that snapshot still exactly matches a catalog **Filling Template**."
->
-> **Dev:** "Guest on mp-config with no Staff login — do they see filling editors?"
-> **Domain expert:** "No. Normal preview only. Fillings are set later in the Admin Panel (or at **Pay** / **Pay in-store** if the session was **Staff assist mode**, ADR 0066)."
->
-> **Dev:** "Staff changes the mix in the Admin Panel after hold, customer Declines — do we keep the mix?"
-> **Domain expert:** "Yes. Accept and Decline both retain the **Filling configuration** snapshot for records. Decline does not Stripe-capture."
->
-> **Dev:** "Is a Filling Template just a flat BOM?"
-> **Domain expert:** "No — it stores **where** each filling piece goes (**Section** + **sub-section** + slot). The flat BOM is a projection for stock/COGS. Same **Item** can appear up to five times in one **cell**. See ADR 0008."
->
-> **Dev:** "Where do assist controls sit on Your Custom Mpillow?"
-> **Domain expert:** "Left: spatial fillings (and size×tier if Staff changes size). Right: cover, case, add-ons, and the rest of the purchase inputs — same as the guest preview."
->
-> **Dev:** "Staff changes size and the chosen case isn’t made in that size?"
-> **Domain expert:** "If it’s not offered for that size, clear it and make them re-pick. If it’s offered but stock is 0, keep it and use the normal out-of-stock / **Pre-order** path."
->
-> **Dev:** "Where do cover overlays get assigned?"
-> **Domain expert:** "**Product Visualize** on the Products page — pick a **Media Asset** per cover/case **Item**. The Your Custom Mpillow preview shows that overlay when the shopper selects the option: the case's, since the case is what the pillow wears, unless the shopper switches on **Show on pillow** beside Cover Style to see the cover instead."
->
-> **Dev:** "Pre-order waiting — do we show weeks?"
-> **Domain expert:** "No numeric ETA in v1. Fixed copy: we’ll reach out shortly via WhatsApp. Restock automation email is separate."
->
-> **Dev:** "Add-ons on left or right?"
-> **Domain expert:** "Select on the right. Left only shows images of the *selected* add-ons under the pillow so you can see what you picked."
->
-> **Dev:** "How do Staff edit fillings on the pillow?"
-> **Domain expert:** "**X-ray filling editor** — hover the three **Sections**, click to dive into **sub-sections**, place inventory fillings. Guests never see that mode."
->
-> **Dev:** "Should Analytics pull Shopify sales live from the Admin API?"
-> **Domain expert:** "No — Analytics does not read Shopify at all. It tracks this site's **Sales**, dated by Stripe. On-hand stock value belongs on **Costings**, not Analytics."
->
-> **Dev:** "Is **Entry source** the same as **Discovery source**?"
-> **Domain expert:** "No — **Entry source** is UTM/referrer/Direct at **Visit** start. **Discovery source** is the questionnaire answer on the **Result**."
->
-> **Dev:** "Can we merge two **Visitors** on the same IP into one person?"
-> **Domain expert:** "Only after email or **Customer** Sign-in. Until then each browser stays its own **Visitor**; roommates must not share identity."
->
-> **Dev:** "What should Staff look at first on Analytics — converters or leavers?"
-> **Domain expert:** "**Prospects** and **Drop-off**. Paid **Orders** are the muted minority until Staff opt in."
->
-> **Dev:** "Where do I change the shoulder-to-size thresholds?"
-> **Domain expert:** "On the flow's **Rule graph** in the **Rules Engine** — edit the **Range node**, test in the panel, **Publish**. Never back in code; the published graph is the only authority."
->
-> **Dev:** "The Basic graph decided this shopper should get Premium — do we switch their product?"
-> **Domain expert:** "No. A **Flow route** shows the **Upsell card**. If they accept, their answers carry over and we collect only the neck measurements; if they decline, the same-flow **Fallback** result stands. The hold amount is always what they confirmed."
->
-> **Dev:** "Does the engine's template pick go straight to production?"
-> **Domain expert:** "No — it's a **Recommendation record**. Guest snapshots stay null until assign; the operator sees the engine's template as the hint with its **Evaluation trace** and still confirms. An assist-session mix outranks it."
 
 ## Configure (settings)
 
@@ -1350,24 +1264,6 @@ _Avoid_: revenue − Ad spend (that ignores what the goods cost); showing it to 
 Sending a paid **Order** to Google Ads as a conversion, daily through the Data Manager API (`ad_conversion_uploads` records each `sent`, `failed` or `skipped`). Sent when the Visit that paid, or any Visit of the same person (same **Customer** or email, never device signals) in the 90 days before `paid_at`, carried a Google click id; the latest such click goes, with the Order total in SGD, `paid_at`, the Order number as transaction id and, when there is an email, its SHA-256 hash (enhanced conversions). The readable email never leaves the server; the table keeps neither email nor hash. Refunds are not sent back (v1). It is the primary Google Ads conversion; a GA4 `purchase` import is secondary (ADR 0062).
 _Avoid_: "conversion tracking" or "the tag" (GTM and the browser `purchase` event, which Google hears separately); "offline conversion import" for a file upload in the Google Ads UI; treating the upload count as the **Google Ads Order** count (it also sends cross-device purchases)
 
-## Learn-more slide-in section recipes (approved)
-
-**Basic Mpillow**: `split_hero` → `firmness_compare` → `feature_carousel` → `size_guide_split` → `video_section`
-
-**Premium Mpillow**: `split_hero_dual_media` → `trust_strip` → `split_hero`(overseas) → `icon_list` → `feature_carousel` → `firmness_compare` → `split_hero`(accessory) → `spec_table` → `measurement_grid` → `packaging_block` → `video_section` ×2 → `commitment_cards` → `help_contact`
-
-**Mbolster**: `purchase_panel` → `split_hero`(about) → `size_guide_split` → `packaging_block` → `outcome_grid` → `feature_carousel`(story) → `split_hero`(discover)
-
-**Cervical Neck Support** (nested slide-in — opened from Premium accessory CTA + neck-pains section; shell keeps "Back" footer): `media_intro` → `split_hero`(why) → `full_bleed_media`(comparison) → `feature_card_grid`(benefits) → `text_callout_block`(difference)
-
-**Content preservation (non-negotiable)**: Refactor is layout/template extraction only. All existing i18n copy, images, videos, and section content must be retained — reorder allowed per approved recipes; do not delete or omit content that exists today.
-
-**Agent catalog**: TypeScript types in `lib/product-slide-sections/` (source of truth) + agent playbook at `docs/marketing-page/product-slide-sections.md`. Templates are reusable code blocks; Staff reorder, hide and edit them per sub page in the Page Builder (**Slide-in section**, ADR 0046).
-
-**Size Matters**: `press_quote` → `split_hero`(size matters) → `measure_carousel` → `split_hero`(head shapes) → `split_hero`(why unique) → `split_hero`(sleep position) → `split_hero`(configurations)
-
-**Ambassadors**: `split_hero`(hero) → `split_hero`(all builds) → `split_hero`(ambassadors, collapsible awards) → `typed_quote` → `video_section`(split)
-
 **Answer lede**:
 A direct-answer block immediately after the page H1 (or H2 on sectioned pages). Stored as optional `seo_answer` on **Storefront product** and blog content; falls back to `seo_description` then `description`. Primary pattern for AEO/GEO fact density. Industry “TL;DR” / key-takeaways guidance maps to **Answer lede** — same field, same placement; do not add a second summary UI.
 - **Home hero** (`home.hero.seoAnswer`): **28–40 words**, hard **≤4 lines** (`line-clamp-4`) — layout over the product image wins; still answer-first for extractors.
@@ -1415,89 +1311,3 @@ _Avoid_: conflating with paid ads or traditional link-building only
 **GEO**:
 Generative Engine Optimization — same goal as AEO for generative search citations; share answer-first content and JSON-LD infrastructure.
 _Avoid_: treating GEO as a separate codebase from SEO
-
-**Slide-in template architecture (approved)**:
-Shared React components in `components/sections/product/` receive JSONB-serializable content props. Code config files now (`lib/product-slide-sections/`); same `{ type, content }` shape can move to DB/settings later. May reuse layout patterns from landing components but **do not modify landing pages** — slide-in refactor only.
-_Avoid_: changing `components/sections/landing/`, homepage page builder, or `landing_sections` in this exercise
-
-## Flagged ambiguities
-- "Customer" vs "Sleeper" — resolved (ADR 0065): the **Customer** is the account (one email, one sign-in, the buyer); a **Sleeper** is a person that account's pillows and bolsters are for, known only by a name. A pillow is the buyer's when no Sleeper is tied to it. Never create a Customer for a Sleeper, and never call the account holder a Sleeper.
-- Pre-order preview waiting copy — resolved: fixed i18n promises WhatsApp reach-out shortly (implemented in `preOrderWaitingCopy`); restock automation stays email for now.
-- "admin" on the customisation page — resolved: product language is **Staff**; UI capability is **Staff assist mode** (shared in-store device, preview only when signed in as **Staff**).
-- Mpillow spatial fillings — resolved: **Section** = left | center | right; **sub-section** = front | middle | back → nine **cells**. A **cell** may hold **multiple** filling **Item** lines (stuffing). Prefer these short names over “Filling section/cell”. Band id is **front** (not top) to match the LLM model API.
-- Assist-session “Save as template” — resolved for v1: **no**. Catalog **Filling Template** create/**Promote** only in **Admin Panel**. Assist mutates the live **Filling configuration**; analytics tracks all used mixes and ranks **Unpromoted configurations** for later **Promote**.
-- **Result** filling truth — resolved: full spatial **Filling configuration** snapshot; optional `filling_template_id` only on exact catalog match.
-- Snapshot write timing — resolved (**A**): with **Staff assist mode**, from the session mix when **Pay** or **Pay in-store** is pressed (no hold since ADR 0066); without assist, at Admin Panel assign. Post-hold edits stay in Admin Panel (no Result-reopen assist in v1). Accept and Decline both retain the snapshot for records; Decline ≠ Stripe-capture.
-- Snapshot semantics — resolved (yes/yes): an edit that diverges from the loaded **Filling Template** clears `filling_template_id` immediately (snapshot is sole truth); a guest hold carries a **null** filling snapshot until Admin Panel assign writes it.
-- Mbolster scope — resolved: included in v1. Same x-ray effect, case overlays, and add-on image cards as Mpillow, but **its own spatial schema**: one long compartment, **no piece cap** in v1, no left/center/right or sub-section enums borrowed from Mpillow. Filling **Items** come from the same inventory; pack list still derived from placements (ADR 0008 applies to both).
-- Inventory math — resolved (**A**): flatten nine **cells** to item totals for stock/COGS; spatial layout is placement + analytics. One template = all nine cells and **where** each piece goes. Cell editor: inventory **Items** only; max **5 pieces per cell**; same Item may repeat (e.g. 5× 6D Small); UI starts with 1; each persisted row is one piece (qty 1).
-- Left-packed default **Filling Templates** — resolved: fixed **by hand**, never by a migration. All ten default pillow templates are not **Spatially authored** (eight sit entirely in `left`; the two XL templates spill 1–2 pieces into `center`; none uses `right`), because the 2026-07-24 backfill invented their **Placements** from flat legacy lines. An automatic re-spread was considered and rejected: it would be a guess about a physical product, and a guess that *looks* authored is worse than an artefact that is labelled. So the build ships detection plus an advisory warning, and **Staff** author the ten in the **X-ray editor**. The backfill migration is not reverted or edited — it is idempotent and skips templates that already have **Placements**. Timing: production carries no **Result** filling snapshot or fingerprint yet, so re-authoring invalidates nothing; after the first real hold, moving a piece between **cells** changes the canonical fingerprint and regroups **Unpromoted configuration** ranking.
-- Spatial persistence — resolved: dedicated placement rows (e.g. `filling_template_placements`) = **where**; pack list always **derived** (not a second editable filling BOM); **Warehouse template** remains non-filling. Exact table/column names left to implementation; Result snapshot copies placement rows. ADR: `docs/adr/0008-spatial-filling-placements.md`.
-- **Staff assist** layout — resolved: left = fillings (+ size×**tier** when changed in assist); right = existing cover/case/**Add-on**/checkout inputs. On size change, re-check size-scoped cover/case/**Add-on** eligibility: auto-clear when the **Item** is not offered for that size; if offered but stock is 0, keep selection and use existing out-of-stock / **Pre-order** signals (**C**).
-- Assist size×tier change vs placements — resolved (**A**): clears current **Placements** (confirm dialog first) and loads the new size's **Default Filling Template** as the starting mix — same size-scoping rule as **Result** assign.
-- Unpromoted ranking surface — resolved (**A**): inside Configure → **Filling Config tab**, segmented per product card and size; **Promote** in place. No separate Analytics surface in v1.
-- Configure drawer → page — resolved: product cards open a full **Configure product page** with breadcrumbs instead of the slide-in drawer (glossary references to “drawer” describe the old UX).
-- `/mp-basic` scope — resolved: **yes**, all preview features (**Staff assist mode**, x-ray editor, overlays, add-on cards) apply to the basic flow too — one shared preview surface; tier only scopes which composed sellables and **Filling Templates** load.
-- "price" was used for both the editable Costings field and the storefront mirror — resolved: **MSRP** is the source; `product_variants.price` is the mirror.
-- "placeholder" was used for both the grey hint in an empty field and `{order_number}` in an **Email template** — resolved (owner, 2026-10-29): a **Placeholder** is the hint, never saved, tested or sent; a **Variable** is what the platform fills in when the email is sent. The code's `placeholders` field (`lib/email/copy.ts`) keeps its name; what Staff read says Variable (PRD-campaign-email-editor slice 14).
-- "kind" was used for basic/premium — resolved: human-facing language is **tier**. Existing DB columns may remain `kind` / `pillow_kind`; UI, emails, and new human-facing API field labels use `tier`.
-- **Filling Template** (filling-only Configure BOM template, operator-selected) vs **Composed sellable** (size×tier or length BOM owning packaging/protector defaults and sell **MSRP**) vs **Storefront product** (shop listing projection) — three different things; do not conflate.
-- Protector is owned on the **Composed sellable** BOM, not a **Customer preference**. Fillings come from **Filling Templates** only.
-- Mbolster “covers” — resolved: inventory/Configure have **Bolster Case** + **Bolster Protector** (plus packaging/etc.); no cover category. **Customer preference** on mbolster-config is case only; customise UI must not show Cover Style or require `selectedCover`.
-- Customise “sold out / low stock / still pay” — resolved: **Pre-order** when a required preference line on-hand is 0 **or** composed sellable buildable is 0. Preview CTA is **live**; **Result** mode is **sticky** at hold create; **automated** restock email to **`held`/`assigned`** Pre-order Results when stock recovers (idempotent; no manual send in v1). Scope: Mpillow + Mbolster. Waiting-time copy: fixed i18n — promise is **WhatsApp reach-out shortly** (not numeric ETA; **Q13b-A**). Restock notice channel stays email unless separately changed. No separate ops queue in v1. Hold CTA: Proceed vs Pre-order (not “Purchase”). Packaged inside **UX polish Jul 2026** PRD (single backlog; Pre-order is vertical slices within it, not a separate PRD). ADR: `docs/adr/0005-pre-order-authorization-hold.md`.
-- Cover/case overlays on configurator — resolved (**C**): **Product Visualize** on the Products page maps **Items** → **Media Asset** overlays (optional fit); **Item** supplies card thumbnails; preview reflects the mapping when cover/case changes.
-- **Add-on** cards — resolved (**A** + clarify): selection stays on the **right**; left shows image previews of *selected* add-ons under the silhouette (desktop row / mobile stack). **Item** primary **Media Asset** supplies the image.
-- **X-ray filling editor** — resolved as Staff-only left silhouette interaction: hover → 3 **Sections**; click → dive into **sub-sections** / **Placements**. Art direction = x-ray/cutaway of fillings inside the pillow shape.
-- X-ray implementation — resolved (**A** + amendments): layered interactive SVG. Designer-exported silhouette + per-cell boundary paths become `clipPath` regions; each filling type = one fluid path asset tagged by item subtype + color; blobs conform via nested clipping; deterministic 1–5 compressed-but-distinct layout per cell; `framer-motion`/`gsap` (installed) for hover/dive; **`flubber` approved** as the one new dependency (shape morphs), installed when the editor is built. Gooey merge rejected as default (piece count must stay legible). Guardrails ADR: `docs/adr/0009-xray-filling-visuals.md`.
-- Filling-type → shape + color map — resolved (**C** extended): shape defaults in code config now; **Product Visualize** surfaces the mapping read/write for **color** (shape stays designer/code). Migrate shape editing into Product Visualize only if shapes churn without deploys.
-- Marketing app dock scroll — resolved: hide on scroll-down, show on scroll-up / near top, **and** show when near document bottom; configurator post-welcome `dock-hidden` unchanged. Trim excess bottom padding that double-counts dock clearance.
-- Mbolster (i) FAQ dismiss — resolved: **`hideClose` + inline close below the FAQ accordion** (scrolls with content), matching Mpillow FAQ — not a fixed/corner X.
-- Mbolster height “can’t type `.`” — resolved as AFK bug: input round-trips through `parseFloat`/`toDisplayHeight` on every keystroke so intermediate values like `1.` become `1`. Keep a draft display string while typing; normalize/clamp on blur or Continue.
-- Pre-order trade-offs — ADR written: `docs/adr/0005-pre-order-authorization-hold.md`.
-- Orders date-range **sales** report — resolved: filter list + dashboard summary by **`paid_at`** (not `created_at`). Unpaid/pending without `paid_at` fall outside the sales window. Analytics dates a **Sale** by Stripe's charge time in the money ledger (ADR 0036).
-- Analytics live Shopify API vs DB — resolved: DB-only via **Shopify order mirror**; channel toggle; gap lines = **Others**. ADR: `docs/adr/0006-analytics-db-channel-facts.md`. Superseded 2026-10-29: Analytics reads this site's **Sales** only, dated by Stripe (ADR 0036). On-hand inventory value KPIs → **Costings** (as-of-now).
-- Mpillow/Mbolster “Stripe API issue” on deploy — resolved: missing **`STRIPE_SECRET_KEY`** on the deployed Vercel env (localhost had it). Operator fixed env; **no code slice** in this PRD for that failure. Still remove bolster **cover** preference requirement as a separate customise correctness slice.
-- "media" / landing slot images vs **Media Asset** — slot overrides and slide-in config paths are consumers; the library record is the **Media Asset**. Hybrid refs: new attachments prefer Asset id; legacy URL strings still count toward **Used**.
-- “TL;DR” / key takeaways vs **Answer lede** — resolved: same pattern; industry synonym only, no second UI.
-- “FAQ” alone is ambiguous — resolved: **Global FAQ** = `/faq` catalog; **Page FAQ** = per-**FAQ surface** embed. Independent catalogs in v1.
-- Marketing “ambassador” was overloaded — resolved: **Consumer ambassador** (home/Skyjin & Piggie) vs **Local Ambassador (clinical)** (`/our-partners`).
-- Single “Elusive Sleeper” persona vs roadmap trio — resolved: Elusive Sleeper is the shared pain pattern; canonical audiences are **Affluent Wellness / Pain Sufferer**, **Tech Neck professional**, **Multi-generational family**.
-- “How did you hear about us?” / referral / lead source — resolved: domain term is **Discovery source** (not referral; avoids partner/voucher collision). Forms settings edit option lists only — not a customization-steps CMS.
-- Traffic “from” vs “how did you hear” — resolved: **Entry source** (machine, **Visit** start) ≠ **Discovery source** (self-reported on **Result**).
-- Anonymous browser vs shopper account — resolved: **Visitor** until deterministic merge to email/**Customer**; **Prospect** = **Visitor** with no paid **Order**. No “Customer journey” label (collides with **Appointment**). ADR: `docs/adr/0007-first-party-journey-analytics.md`. One tab is the exception by the owner's choice (2026-11-15): the Customer page's **Journey** tab, which shows the **Customer timeline** as **Chapters**; the concept keeps its name.
-- Prospect journey “expand” was overloaded — resolved: **Section dive** (`divePath`) = Houdini-style enter into a page’s section network (focused canvas; siblings hidden; Entry/Exit ports; breadcrumb `Journey / {page}` + Up/`U`/Esc to leave). API still loads section children via `expandPath` when dived; UI never injects `#` children into the page circle. **Expanded node** = click a page/Converted node to grow dig-in in place — **no side/split drawer**; multiple dig-ins may be open for compare (`detailPaths`). Do not use “expand” alone without saying **Section dive** vs **Expanded node**. Entering dig-in: node body click (toggle); canvas click / Esc clears dig-ins. Entering dive: on-node chevron (stops propagation). Diving clears dig-ins. Filters + Arrange + Fit live **inside** the canvas toolbar with the breadcrumb.
-- Prospect journey has two views — resolved (owner, 2026-12-02; ADR 0007 amendment, slice **17**): **Flow** (default) = one column per step of a **Visit**, read **From entry** (Entry source → Landing page → 2nd page …) or **To exit** (… → Last page → Outcome); a page a Visit returns to appears again in the later column; each column shows its top 5 and folds the rest into **Other**; the red end of a bar is the **Drop-off** there. **Page map** = the unique-node transition graph (loops, dashed re-entry, colour by country, **Section dive**, **Expanded node**). Say **Flow** or **Page map**, not "the graph" or "the Sankey". An expanded node in either view lists its top 5 with shares. Picking a bar in Flow follows the Visits through it; that is not an **Expanded node** (nothing grows on the canvas; the lists sit under the chart).
-- Exit section links — resolved: in **Expanded node**, exit sections are storefront **anchor links** `{origin}/{lang}{path}#{sectionId}` (open new tab). Admin Panel `[lang]` supplies the locale. Tagged surfaces must expose matching HTML `id` equal to `data-section` / `data-step` so the hash scrolls to the block.
-- Expanded node dig-in content — resolved: median dwell, exit sections, **Time on page** (was “dwell samples”), **Routes** (was “sample paths”), return timeline, plus **exit section share %** of that page’s drop-offs and **outbound top transitions** (to → count). Human section titles deferred unless a slug→label map already exists. Converted dig-in stays its own fields (last-touch Entry source, duration, value, short path).
-- Time on page dig-in — resolved: answers “what’s the **shape** of time on this page?” (not campaign trend). UI label **Time on page**; viz = **line histogram** (frequency over bins, not bar chips) of per-Visit page dwells. Bin width = **10 seconds**; X spans **0 → max** with left always 0. Axis **caps at 10 minutes**; dwells beyond that land in a final **≥10m** overflow bin. Reference markers: **median** = solid vertical line (aligned with node chrome KPI), **mean** = dotted vertical line; tiny legend. Median/mean computed on raw samples. If no overflow, right edge = observed max ceiled to 10s. Replaces chip-list “Dwell samples”. Trend-over-range deferred.
-- Routes dig-in — resolved: answers “which **Visit page sequences** through this node are common?” UI label **Routes** (avoid “sample paths”). Aggregate identical sequences; viz = **bar chart** ranked by count. Idle: bars + short rank (`1`…`N`) only — no path text. Hover tooltip: full route + count, page names via existing **`labelPath`** (`Home` for `/`, else path — no separate pretty-name map). Default show top **5**; dig-in **chevron expands to top 10** max.
-- Return timeline dig-in viz — deferred: keep text list (prior Drop-off → here + gap). Node chrome already has return hits + median gap; no new chart until Staff need it.
-- Expanded node load — resolved: graph aggregates and node dig-in fetch separately. Node click does not refetch the transition graph; a thin detail action loads dig-in per open path (filters still applied). Graph reloads only on date range / filters / **Section dive** / Include converted changes.
-- Journey sinks dig-in — resolved: **Converted** uses **Expanded node** in place with Converted-specific fields. **Drop-off** remains non-expandable; page-node dig-in covers exits that feed the sink.
-- Section child dig-in — resolved: inside **Section dive**, section child nodes and Entry/Exit ports stay compact chrome only. **Expanded node** dig-in is page-level (not while dived) for page nodes + **Converted** only.
-- Expanded node build tracking — resolved: AFK slice **14** (`.claude/PRD-prospect-journey-analytics/issues/14-expanded-node-dig-in.md`); do not reopen slice 07. PRD story 19 amended to **Expanded node**.
-- Dig-in viz + Section expand chrome — resolved: AFK slice **15** (`.claude/PRD-prospect-journey-analytics/issues/15-dig-in-viz-section-expand-chrome.md`); do not reopen slice 14.
-- Three sizing engines disagreed (shop `SIZE_MAP` vs in-store XS–XL bands vs basic recommend) — resolved: the **Rules Engine**'s published **Rule graph** per flow is the single authority; seeds use the in-store XS–XL shoulder bands; legacy engines retire after seeding (mp-maker legacy untouched). ADR `docs/adr/0010-rules-engine-single-recommendation-authority.md`; PRD `.claude/PRD-rules-engine/`.
-- Engine recommendation vs filling snapshot — resolved: engine output is a **Recommendation record** (advice + trace); the **Filling configuration** snapshot rules are unchanged (null for guests until assign; assist mix wins). The assign hint upgrades to the engine-recommended template.
-- Measurement unit default — resolved: display/authoring default is **inches** (onsite practice); canonical storage stays cm. All engine inputs are **required** (pain areas gains a "None" chip; photos stay optional); the old silent defaults (shoulder 40, neck 8/10/10) are removed.
-- Upsell/cross-sell between flows — resolved: **Flow route** terminals + **Upsell card** (consent, carry-over, gap-fill steps), always resolved before the Stripe hold; sold tier stays flow-scoped; every Flow route needs a same-flow **Fallback** sibling (publish-validated).
-- Partner vs studio vs booking place — resolved: one domain term **Location** (`type: own | partner`) stored as **additive columns on the `partners` table** (no rename; prod-safe). Auto **Source** channel badge is untouched; operators add an editable **Location** per **Result**. **Local Ambassador (clinical)** = `type='partner'` **Location** on `/our-partners`. Booking is first-party (**Location** picker + one shared availability + Google `events.insert` stamping the Location address); the Google iframe retires. ADRs: `docs/adr/0012-locations-unified-partner-model.md`, `docs/adr/0013-custom-multi-location-booking.md`.
-- Calendar "accept/decline" vs **Result** Accept/Decline — resolved: new term **Appointment RSVP status** (the guest's Google `responseStatus`, read live from the attendee; not the shopper *build* Accept → capture → **Order**). Shown as a status **pill** + type label in the **Admin Panel** calendar. Prereqs: **email required** (guest always an attendee) + `sendUpdates: "all"` on `events.insert`/reschedule (so Google actually sends the invite the customer responds to). See glossary. (Q1/Q2 Jul 2026.)
-- Guest "add to their own calendar" (item ②) — resolved: a **Save to calendar** button on the booking confirmation screen serving a hand-built `.ics` (`text/calendar`, no new dependency) — on phones this triggers the native add-sheet (iPhone) / intent chooser (Android), no per-provider dropdown. Complements the Google invite email, which already carries an addable `.ics` for any provider once `sendUpdates: "all"` is on.
-- Booking "dupe" — resolved: the reported dupe was **two stacked slide-in drawers** (booking Sheet opened on top of a learn-more slide-in; the flow also mounted twice — global `BookAppointmentHost` + an inline hero `BookAppointmentSheet`). Fix: booking converts from **Sheet** to a page route **`/[lang]/appointments`** (`?type=customisation|readjustment`), fronted by a **pill overlay** (Customise/Readjust, styled after the hero tier pills) before navigation; direct load with no `type` renders the same pills inline. All 7 entry points navigate instead of `openBookAppointmentSheet()`; host + inline sheet + `mpillow:open-book-appointment` event removed. Backend unchanged. ADR 0013 amendment (2026-07-27).
-- Landing draft storage — resolved: **Section draft** state lives in nullable draft columns on
-  `landing_sections`, not in a separate draft table or a single shared whole-page draft row. Reason:
-  per-row drafts preserve the concurrency the current per-row writes already have (a shared row makes
-  two **Staff** clobber each other across the whole page), and keeping drafts on the same row means
-  `lib/media/replace.ts` and the **Used / unused** scan reach them by widening the selected columns
-  rather than learning a new table. **Publish snapshot** history is a separate append-only table,
-  written by the publish function and never on the render path.
-- Landing preview transport — resolved: same-origin `iframe` of the real landing route under
-  **Preview mode**, with selection and scroll as direct DOM reads against the frame. Cross-origin
-  machinery (message protocols, content-source-map encoding) is unnecessary because the storefront and
-  **Admin Panel** share an origin — which also means adding a `frame-ancestors` CSP or splitting the
-  origins would break the Page Builder, and is worth an ADR before anyone tries.
-- Landing "Publish" was overloaded — resolved: **Publish** (landing) applies **Section drafts** to the
-  live landing page. It is not **Rule graph** publish, not storefront publishing of a **Sellable
-  item**, and not **Promote** (fillings). Say which one in prose whenever the surface is ambiguous.
-- Google Ads Order vs Conversion upload — resolved (owner, 2026-12-06; ADR 0062): a **Google Ads Order** is attributed by the Visit that paid, or the first Visit under the switch, and is what Analytics counts. The **Conversion upload** is wider on purpose: it also sends an Order whose Google click was on an earlier Visit of the same person within 90 days, so Google bids on cross-device purchases. Google's figure can be higher than the card's; the card is the one Staff decide on.

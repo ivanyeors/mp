@@ -5,7 +5,7 @@
 #
 # It runs against the preview skill's app: the real `next dev` on this branch,
 # a stand-in Supabase on made-up data, and every real key withheld
-# (.claude/skills/preview/SKILL.md). Random clicking there cannot place an
+# (.claude/skills/preview/preview). Random clicking there cannot place an
 # order, send an email or reach Stripe. Never point it at a deployed site.
 #
 #   scripts/bombadil/run [--as owner|visitor] [--time-limit 5m] [--start PATH] [--out DIR]

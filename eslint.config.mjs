@@ -24,10 +24,14 @@ function promoteWarnings(configs) {
 }
 
 const SHOPIFY_MESSAGE =
-  "Nothing new integrates with Shopify (CLAUDE.md, 'Shopify is being replaced'). " +
+  "Nothing new integrates with Shopify: this platform replaces it (owner, 2026-10-21). " +
   "The Shopify integration is removed; what is left is the one-time customer import " +
   "(lib/customer-migration/) and the cutover (ADR 0029), run from scripts/. " +
   "Build this on this platform's own data instead.";
+
+const SHOPIFY_TABLE_MESSAGE =
+  "The shopify_* tables keep old rows only and nothing reads or writes them (analytics tracks this " +
+  "site's sales, dated by Stripe: ADR 0036). Use this platform's own tables.";
 
 const SCRIPTS_MESSAGE =
   "Product code does not import from scripts/: those are one-off operational scripts, not a library, " +
@@ -66,6 +70,10 @@ function banModules(...bans) {
         { selector: `CallExpression[callee.name='require'] > Literal[value=/${esq(regex)}/]`, message },
         { selector: `CallExpression[callee.name='require'] > TemplateLiteral > TemplateElement[value.cooked=/${esq(regex)}/]`, message },
       ]),
+      // The shopify_* tables keep old rows only: nothing queries them.
+      ...(bans.includes(SHOPIFY)
+        ? [{ selector: "CallExpression[callee.property.name='from'] > Literal.arguments:first-child[value=/^shopify_/]", message: SHOPIFY_TABLE_MESSAGE }]
+        : []),
     ],
   };
 }
@@ -105,6 +113,7 @@ const eslintConfig = defineConfig([
       "mp/no-comment": "error",
       "mp/telegram-link": "error",
       "mp/no-native-date-input": "error",
+      "mp/brand-name": "error",
       ...banModules(SHOPIFY, SCRIPTS),
     },
   },
@@ -133,6 +142,8 @@ const eslintConfig = defineConfig([
     files: TOOLING,
     rules: { "mp/no-effect": "off", "mp/no-comment": "off", ...banModules(SHOPIFY) },
   },
+  // The rule, its tests and a check that bans the phrase have to spell the wrong name.
+  { files: ["eslint-rules/**", "**/*.check.ts"], rules: { "mp/brand-name": "off" } },
   // The one-time import and the cutover are run from scripts/.
   {
     files: ["scripts/**"],
