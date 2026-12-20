@@ -7,6 +7,15 @@ export const clock = (seconds: number) => {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 };
 
+export function ordinal(v: number): string {
+  const tens = v % 100;
+  const ones = v % 10;
+  const suffix = tens >= 11 && tens <= 13 ? "th" : ones === 1 ? "st" : ones === 2 ? "nd" : ones === 3 ? "rd" : "th";
+  return `${n(v)}${suffix}`;
+}
+
+export const stop = (name: string) => (/[.!?]$/u.test(name) ? "" : ".");
+
 export const COPY = {
   sheepButton: "Say hello to the sheep",
   invite: {
@@ -15,8 +24,9 @@ export const COPY = {
     best: (v: number) => `Your best: ${n(v)} stardust`,
     start: "Start",
     howto: "How to play",
+    board: "Leaderboard",
     close: "Close",
-    sr: "Star catch is played by tapping or clicking. How to play is open to everyone.",
+    sr: "Star catch is played by tapping or clicking. How to play and the leaderboard are open to everyone.",
     upright: "Turn your phone upright to play",
   },
   howto: {
@@ -58,6 +68,7 @@ export const COPY = {
   finish: { counting: "Counting your stardust" },
   result: {
     eyebrow: "Round over",
+    eyebrowPlaced: "Your stardust is on the leaderboard",
     total: (v: number) => `${n(v)} stardust`,
     best: "A new personal best!",
     first: "Your first round. This is the one to beat.",
@@ -75,8 +86,65 @@ export const COPY = {
     awayOne: (loss: number) => `1 rainbow star got away, and about ${n(loss)} stardust with it.`,
     awayMany: (count: number, loss: number) => `${n(count)} rainbow stars got away, and about ${n(loss)} stardust with them.`,
     sweepLine: "All 4 rainbow stars caught.",
+    rank: (place: number) => `${ordinal(place)} this week.`,
+    top20: (place: number) => `${ordinal(place)} this week, in the top 20.`,
+    second: "2nd this week. One name above you.",
+    third: "3rd this week. Two names above you.",
+    lead: "You lead the leaderboard this week.",
+    rival: (gap: number) => `${n(gap)} more stardust passes`,
+    rivalBest: (gap: number) => `${n(gap)} more than your best passes`,
+    shown: "Shown as",
+    addName: "Add your name to join the leaderboard",
+    notCustomer: "Staff and partner accounts are not on the leaderboard.",
     again: "Play again",
+    board: "Leaderboard",
     close: "Close",
+  },
+  guest: {
+    title: (v: number) => `Put ${n(v)} stardust on the leaderboard`,
+    body: (place: number) =>
+      `That round would be ${ordinal(place)} this week. Sign in or create your account to save it under your name. You will be shown by your first name and the first letter of your last name.`,
+    submit: "Email me a sign-in code",
+    tip: "Tip: enter the 6-digit code on this screen, so this round comes with you.",
+    kept: "This round is kept on this browser for 30 days.",
+  },
+  claim: {
+    working: "Placing your stardust",
+    lower: (v: number) => `Your account already has a better round: ${n(v)} stardust.`,
+  },
+  board: {
+    title: "Leaderboard",
+    desc: "Best round per player.",
+    week: "This week",
+    all: "All time",
+    cols: { place: "Place", name: "Name", stardust: "Stardust" },
+    you: "(You)",
+    pinned: "You,",
+    noteWeek: "A new week starts every Monday at 00:00, Singapore time.",
+    emptyWeek: "No one is on the leaderboard yet this week. The first round takes the top place.",
+    emptyAll: "No one is on the leaderboard yet. The first round takes the top place.",
+    guest: (best: number, place: number) => `Your best: ${n(best)} stardust. Sign in to take ${ordinal(place)} place.`,
+    noRound: "Play a round to join the leaderboard.",
+    hidden: "You are hidden from the leaderboard.",
+    hide: "Hide me from the leaderboard",
+    show: "Show me on the leaderboard",
+    hideFailed: "That did not save. Try again.",
+    failed: "The leaderboard did not load.",
+    loading: "Loading the leaderboard",
+    play: "Play",
+    playAgain: "Play again",
+    back: "Back",
+  },
+  name: {
+    title: "What name goes on the leaderboard?",
+    body: "We show your first name and the first letter of your last name. This also saves the name to your account.",
+    first: "First name",
+    last: "Last name",
+    shown: "Shown as",
+    save: "Save and join the leaderboard",
+    skip: "Not now",
+    invalid: "A name can hold letters, spaces, hyphens and apostrophes, up to 30. Try typing it again.",
+    failed: "That did not save. Try again.",
   },
   error: {
     retry: "Try again",

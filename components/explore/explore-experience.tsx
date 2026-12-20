@@ -66,6 +66,7 @@ export function ExploreExperience({
   flowers: initialFlowers,
   finishClaim,
   finishFlower,
+  claimStars = false,
   look,
   sheepHold = null,
   fxDemo = null,
@@ -83,6 +84,7 @@ export function ExploreExperience({
   flowers: ExploreFlowers;
   finishClaim: boolean;
   finishFlower: number | null;
+  claimStars?: boolean;
   look: Look;
   sheepHold?: SheepState | null;
   fxDemo?: FxDemoOptions | null;
@@ -240,11 +242,11 @@ export function ExploreExperience({
 
   const heldSheep = useRef(sheepHold);
   const demoFx = useRef(fxDemo);
-  const game = useStarCatch({ scene, lang: locale, signedIn });
+  const game = useStarCatch({ scene, lang: locale, signedIn, claimStars });
   const onSheep = useEffectEvent(() => game.sheep("sheep"));
   const onSheepArrive = useEffectEvent(() => game.arrive());
   const phase = game.snap.phase;
-  const quiet = phase === "hidden" || phase === "invited" || phase === "howto";
+  const quiet = phase === "hidden" || phase === "invited" || phase === "howto" || !game.played;
 
   const skyRef = useRef(sky);
   const flowersRef = useRef(flowers);
@@ -487,7 +489,7 @@ export function ExploreExperience({
         </span>
       ))}
 
-      <StarCatch game={game} />
+      <StarCatch game={game} locale={locale} />
 
       <ExploreClaimDialog
         open={open}

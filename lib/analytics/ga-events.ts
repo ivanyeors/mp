@@ -23,7 +23,9 @@ export type GaEvent =
     }
   | { name: "star_catch_found"; params: { entry: "sheep" | "keyboard" } }
   | { name: "star_catch_start"; params: { signed_in: boolean; field: "wide" | "tall"; round: number } }
-  | { name: "star_catch_finish"; params: { stardust: number; rainbows: number; personal_best: boolean; signed_in: boolean } };
+  | { name: "star_catch_finish"; params: { stardust: number; rainbows: number; personal_best: boolean; signed_in: boolean } }
+  | { name: "star_catch_sign_in"; params: { stardust: number } }
+  | { name: "star_catch_placed"; params: { via: "sign_in" | "name" } };
 
 function send(event: GaEvent, extra: Record<string, unknown> = {}): boolean {
   if (typeof window === "undefined") return false;

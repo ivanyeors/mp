@@ -20,6 +20,8 @@ vi.mock("@/app/[lang]/explore/star-catch-actions", () => ({
   finishStarCatch: vi.fn(() => new Promise(() => undefined)),
   claimStarCatchRuns: vi.fn(() => new Promise(() => undefined)),
   readStarCatchBoard: vi.fn(() => new Promise(() => undefined)),
+  saveStarCatchName: vi.fn(() => new Promise(() => undefined)),
+  setStarCatchHidden: vi.fn(() => new Promise(() => undefined)),
 }));
 vi.mock("../explore-scene", () => ({
   createExploreScene: (_host: HTMLElement, options: ExploreSceneOptions) => scene.create(options),

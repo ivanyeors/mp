@@ -7,7 +7,8 @@ import { skyAt } from "@/lib/explore/sky";
 import { placed } from "@/lib/star-catch/__tests__/store-rig";
 import { replay, type Result } from "@/lib/star-catch/round";
 import { RULES } from "@/lib/star-catch/rules";
-import type { StarCatchHud } from "@/lib/star-catch/store";
+import { PENDING_KEY, type StarCatchHud } from "@/lib/star-catch/store";
+import { SIM_VERSION } from "@/lib/star-catch/version";
 import type { ExploreSceneOptions } from "../../explore-scene";
 import { createBridge, createPool, stepCallout } from "../bridge";
 import { ComboChip, Hud, RainbowPips } from "../hud";
@@ -18,6 +19,8 @@ const actions = vi.hoisted(() => ({
   finishStarCatch: vi.fn(),
   claimStarCatchRuns: vi.fn(() => new Promise(() => undefined)),
   readStarCatchBoard: vi.fn(() => new Promise(() => undefined)),
+  saveStarCatchName: vi.fn(() => new Promise(() => undefined)),
+  setStarCatchHidden: vi.fn(() => new Promise(() => undefined)),
 }));
 const ga = vi.hoisted(() => ({ trackGaEvent: vi.fn(() => true) }));
 const scene = await vi.hoisted(async () => (await import("./fake-scene")).fakeScene());
@@ -588,11 +591,11 @@ describe("Star catch, when the field stops fitting", () => {
 });
 
 describe("Star catch, focus and keys", () => {
-  it("the card opens with Start focused, and tabs Start, How to play, Close", async () => {
+  it("the card opens with Start focused, and tabs Start, How to play, Leaderboard, Close", async () => {
     await invite();
     expect(document.activeElement).toBe(button("Start"));
     const order = [...$("[data-star-catch-card]")!.querySelectorAll("button")].map((b) => b.getAttribute("data-action"));
-    expect(order).toEqual(["start", "howto", "close"]);
+    expect(order).toEqual(["start", "howto", "board", "close"]);
   });
 
   it("the field takes focus once: focus stays on Leave across re-renders, and the second press leaves", async () => {
@@ -719,5 +722,132 @@ describe("Star catch, analytics", () => {
     expect(scene.sheep.setState).toHaveBeenLastCalledWith("wander");
     expect($("[data-part=hud]")).toBeNull();
     expect($("[data-page-ui]")?.getAttribute("data-page-ui")).toBe("on");
+  });
+});
+
+describe("Star catch, second review", () => {
+  it("Try again after a failed start measures afresh: a field that no longer fits goes to the card and starts nothing", async () => {
+    actions.startStarCatch.mockResolvedValueOnce({ state: "unavailable" });
+    await invite();
+    await click(button("Start"));
+    await wait(1000);
+    expect($('[data-star-catch="error:start"]')).not.toBeNull();
+    scene.floor = 88 + 200;
+    await click(button("Try again"));
+    await wait(0);
+    expect(actions.startStarCatch).toHaveBeenCalledTimes(1);
+    expect(dev().snapshot()?.phase).toBe("invited");
+  });
+
+  it("Try again after a held start, once the phone is turned, starts on the new field, not the old one", async () => {
+    actions.startStarCatch.mockResolvedValueOnce({ state: "busy" });
+    await invite();
+    await click(button("Start"));
+    await wait(1000);
+    expect($('[data-star-catch="error:rest"]')).not.toBeNull();
+    scene.portrait = true;
+    scene.floor = 650;
+    resize(390, 844);
+    await click(button("Try again"));
+    await wait(0);
+    expect(actions.startStarCatch).toHaveBeenCalledTimes(2);
+    expect(actions.startStarCatch).toHaveBeenLastCalledWith({ field: "tall", sim: 1, lang: "en-US" });
+  });
+
+  it("after Try again and after Play again the field holds focus, and Escape acts on the round", async () => {
+    actions.startStarCatch.mockResolvedValueOnce({ state: "unavailable" });
+    await invite();
+    await click(button("Start"));
+    await wait(1000);
+    await click(button("Try again"));
+    await wait(50);
+    expect(document.activeElement?.getAttribute("data-part")).toBe("field");
+    actions.finishStarCatch.mockResolvedValue(done(result()));
+    await frames(1600);
+    await frames(61_200);
+    await wait(900);
+    await click(button("Play again"));
+    await wait(50);
+    expect(document.activeElement?.getAttribute("data-part")).toBe("field");
+    await frames(2000);
+    expect(dev().snapshot()?.phase).toBe("playing");
+    act(() => void document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })));
+    expect(button("Press again to leave")).toBeTruthy();
+  });
+
+  it("the turn-back line never shows while counting, and never replaces the Time announcement", async () => {
+    await play();
+    await frames(60_100);
+    expect($("[data-part=counting]")).not.toBeNull();
+    const live = $("[aria-live=polite]")!;
+    expect(live.textContent).toBe("Time. Counting your stardust.");
+    scene.floor = 300;
+    resize(844, 390);
+    await frames(300);
+    expect($("[data-part=turn-back]")).toBeNull();
+    expect(live.textContent).toBe("Time. Counting your stardust.");
+  });
+
+  it("in the countdown the turn-back line replaces Ready instead of overlapping it", async () => {
+    await invite();
+    await click(button("Start"));
+    await wait(0);
+    act(() => scene.frame());
+    expect($("[data-part=ready]")).not.toBeNull();
+    scene.floor = 300;
+    resize(844, 390);
+    act(() => scene.frame());
+    await wait(0);
+    expect($("[data-part=turn-back]")).not.toBeNull();
+    expect($("[data-part=ready]")).toBeNull();
+  });
+
+  it("a save resumed after a reload sends star_catch_finish exactly once", async () => {
+    window.localStorage.setItem(
+      PENDING_KEY,
+      JSON.stringify({ v: SIM_VERSION, runId: RUN, seed: SEED, field: "wide", taps: [], endedAt: Date.now() - 1000 }),
+    );
+    actions.finishStarCatch.mockResolvedValue(done(result()));
+    await act(async () => root.render(<ExploreExperience {...props()} />));
+    await wait(2000);
+    expect(dev().snapshot()?.phase).toBe("result");
+    const finishes = () => ga.trackGaEvent.mock.calls.filter((c) => (c as unknown as [{ name: string }])[0].name === "star_catch_finish");
+    expect(finishes()).toHaveLength(1);
+    act(() => dev().board(true));
+    act(() => dev().board(false));
+    await wait(50);
+    expect(finishes()).toHaveLength(1);
+  });
+
+  it("a pen's barrel or eraser button is not a tap; the pen's tip is", async () => {
+    await play();
+    const field = $("[data-part=field]")!;
+    press(field, { pointerType: "pen", button: 2 });
+    press(field, { pointerType: "pen", button: 5 });
+    press(field, { pointerType: "touch", button: 1 });
+    expect(dev().taps()).toHaveLength(0);
+    press(field, { pointerType: "pen", button: 0, x: 600, y: 300 });
+    expect(dev().taps()).toHaveLength(1);
+  });
+
+  it("a sign-in change while the field does not fit clears the turn-back line for the next round", async () => {
+    await play();
+    scene.floor = 300;
+    resize(844, 390);
+    await frames(200);
+    expect($("[data-part=turn-back]")).not.toBeNull();
+    await act(async () => root.render(<ExploreExperience {...props()} signedIn />));
+    await wait(0);
+    expect($("[data-part=turn-back]")).toBeNull();
+    scene.floor = 640;
+    resize(1440, 900);
+    await wait(600);
+    await act(async () => scene.options!.onSheep({ x: 1, y: 1 }));
+    await act(async () => scene.options!.onSheepArrive?.());
+    await wait(250);
+    await click(button("Start"));
+    await wait(0);
+    await frames(1600);
+    expect($("[data-part=turn-back]")).toBeNull();
   });
 });

@@ -47,7 +47,11 @@ export async function shot(page: Page, opts: Opts, name: string) {
   if (held) await page.evaluate(() => (window as unknown as { __held: Animation[] }).__held.forEach((a) => a.play()));
 }
 
-export async function open(browser: Browser, opts: Opts): Promise<{ context: BrowserContext; page: Page; cdp: CDPSession }> {
+export async function open(
+  browser: Browser,
+  opts: Opts,
+  prepare?: (context: BrowserContext) => Promise<void>,
+): Promise<{ context: BrowserContext; page: Page; cdp: CDPSession }> {
   const context = await browser.newContext({
     viewport: { width: opts.width, height: opts.height },
     deviceScaleFactor: opts.scale ?? (SHOTS ? 2 : 1),
@@ -67,6 +71,7 @@ export async function open(browser: Browser, opts: Opts): Promise<{ context: Bro
     };
     w.dataLayer = layer;
   });
+  if (prepare) await prepare(context);
   const page = await context.newPage();
   page.on("pageerror", (e) => console.log(`pageerror: ${e.message}`));
   await page.goto(`${URL}?launched=1&rain=0&${opts.query ?? "hour=22"}`, { waitUntil: "load" });
@@ -425,15 +430,24 @@ export async function fullRound(browser: Browser, opts: Opts) {
   await shot(page, opts, "result");
   const stored = await storedScore(context, runId);
   report(opts, played, total, stored);
-  await page.locator('[data-star-catch="result"]').getByRole("button", { name: "Close" }).first().click();
-  await page.waitForFunction(() => !document.querySelector("[data-star-catch]"), null, { timeout: 10_000 });
+  await page.waitForTimeout(900);
+  await page.locator('[data-star-catch="result"]').getByRole("button", { name: "Play again" }).click();
+  await page.waitForFunction(() => (window as unknown as { __starCatch: { round: { snapshot(): { phase: string } } } }).__starCatch.round.snapshot().phase === "playing", null, {
+    timeout: 30_000,
+  });
+  assert.equal(await where(), "field", "after Play again the field holds focus for round 2");
+  await page.keyboard.press("Escape");
+  assert.equal((await snapshot(page)).phase, "playing", "the first Escape in round 2 arms Leave");
+  await page.keyboard.press("Escape");
+  await page.waitForFunction(() => !document.querySelector("[data-part=field]"), null, { timeout: 10_000 });
+  assert.equal((await snapshot(page)).phase, "hidden", "the second Escape in round 2 leaves");
   await page.waitForFunction(() => (window as unknown as { __starCatch: { fx: { round(): { mix: number } } } }).__starCatch.fx.round().mix === 0, null, { timeout: 20_000 });
   await page.waitForTimeout(500);
   const restAfter = await rest(page);
-  assert.deepEqual(restAfter, restBefore, "after closing, the page is back to its resting state");
-  assert.doesNotMatch(await words(page), FORBIDDEN, "after closing, nothing in the page names the game");
+  assert.deepEqual(restAfter, restBefore, "after leaving round 2, the page is back to its resting state");
+  assert.doesNotMatch(await words(page), FORBIDDEN, "after leaving round 2, nothing in the page names the game");
   await shot(page, opts, "after-close");
-  console.log(`ok   ${opts.label}: during the round the header is inert and unreachable, Tab reaches only Leave and the field, focus held on Leave for 2 s, no request before the tap, the field blocks the menu${opts.phone ? ", pinch and swipe" : ""}; after closing the page is as before the tap`);
+  console.log(`ok   ${opts.label}: during the round the header is inert and unreachable, Tab reaches only Leave and the field, focus held on Leave for 2 s, no request before the tap, the field blocks the menu${opts.phone ? ", pinch and swipe" : ""}; after Play again the field holds focus and Escape leaves round 2; after that the page is as before the tap`);
   await context.close();
 }
 

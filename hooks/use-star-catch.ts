@@ -2,14 +2,22 @@
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent, type PointerEvent } from "react";
 
-import { claimStarCatchRuns, finishStarCatch, readStarCatchBoard, startStarCatch } from "@/app/[lang]/explore/star-catch-actions";
+import {
+  claimStarCatchRuns,
+  finishStarCatch,
+  readStarCatchBoard,
+  saveStarCatchName,
+  setStarCatchHidden,
+  startStarCatch,
+  type StarCatchPlaced,
+} from "@/app/[lang]/explore/star-catch-actions";
 import type { ExploreScene } from "@/components/explore/explore-scene";
 import { createBridge, createPool, type Bridge, type CalloutPool, type TapRecord } from "@/components/explore/star-catch/bridge";
 import { COPY } from "@/components/explore/star-catch/copy";
 import { holdFinishing } from "@/components/explore/star-catch/hold";
 import { trackGaEvent } from "@/lib/analytics/ga-events";
 import type { FieldId } from "@/lib/star-catch/field";
-import { createStarCatchStore, type StarCatchSnapshot, type StarCatchStore } from "@/lib/star-catch/store";
+import { createStarCatchStore, type BoardRange, type StarCatchSnapshot, type StarCatchStore } from "@/lib/star-catch/store";
 import { fieldRect, type ViewRect } from "@/lib/star-catch/view";
 
 export const CARD_DELAY_MS = 200;
@@ -97,19 +105,33 @@ function subscribeMotion(cb: () => void) {
   return () => q.removeEventListener?.("change", cb);
 }
 
-export function useStarCatch({ scene, lang, signedIn }: { scene: ExploreScene | null; lang: string; signedIn: boolean }) {
+export const STARS_PARAM = "stars";
+
+export function useStarCatch({
+  scene,
+  lang,
+  signedIn,
+  claimStars = false,
+}: {
+  scene: ExploreScene | null;
+  lang: string;
+  signedIn: boolean;
+  claimStars?: boolean;
+}) {
   const [box] = useState(createBox);
   const [pool] = useState<CalloutPool>(createPool);
   const [card, setCard] = useState<CardState | null>(null);
   const [rect, setRect] = useState<ViewRect | null>(null);
   const [round, setRound] = useState(0);
   const [off, setOff] = useState(false);
+  const [played, setPlayed] = useState(false);
   const reducedMotion = useSyncExternalStore(subscribeMotion, reduced, () => false);
   const helloRef = useRef<HTMLButtonElement | null>(null);
   const sceneRef = useRef<ExploreScene | null>(scene);
   const rectRef = useRef<ViewRect | null>(null);
-  const live = useRef({ pending: false, timer: 0, entry: "sheep" as SheepEntry, found: false, rounds: 0, finished: 0, openedAt: 0, dismissedAt: -Infinity, vw: 0, vh: 0, off: false, field: null as FieldId | null });
+  const live = useRef({ pending: false, timer: 0, entry: "sheep" as SheepEntry, found: false, rounds: 0, finished: null as { result: object; rounds: number } | null, openedAt: 0, dismissedAt: -Infinity, vw: 0, vh: 0, off: false, field: null as FieldId | null });
   const dev = useRef<Dev>({ runId: null, taps: [] });
+  const after = useRef({ range: "week" as BoardRange, fromBoard: false, claimed: false, signInFor: null as StarCatchPlaced | null });
 
   useEffect(() => {
     sceneRef.current = scene;
@@ -129,6 +151,8 @@ export function useStarCatch({ scene, lang, signedIn }: { scene: ExploreScene | 
         finish: finishStarCatch,
         claim: claimStarCatchRuns,
         board: readStarCatchBoard,
+        name: saveStarCatchName,
+        hide: setStarCatchHidden,
       },
       lang,
       now: () => performance.now(),
@@ -163,6 +187,7 @@ export function useStarCatch({ scene, lang, signedIn }: { scene: ExploreScene | 
       onTap: isDev ? (r) => void dev.current.taps.push(r) : undefined,
     });
     const state = live.current;
+    const seen = after.current;
     const rest = () => {
       window.clearTimeout(state.timer);
       bridge.clear();
@@ -178,6 +203,7 @@ export function useStarCatch({ scene, lang, signedIn }: { scene: ExploreScene | 
       const from = prev;
       prev = next;
       box.emit();
+      if (next.phase === "board") seen.range = next.range;
       if (next.phase === from.phase) return;
       const sc = sceneRef.current;
       if (next.phase === "invited" && from.phase === "hidden" && !state.found) {
@@ -192,11 +218,19 @@ export function useStarCatch({ scene, lang, signedIn }: { scene: ExploreScene | 
         state.pending = true;
         sc?.sheep.setState("noticed");
       }
-      if (!ROUND_PHASES.has(next.phase) && state.off) {
+      if ((!ROUND_PHASES.has(next.phase) || next.phase === "finishing") && state.off) {
         state.off = false;
         setOff(false);
       }
+      seen.fromBoard = from.phase === "board" && next.phase === "result";
+      if (from.phase === "claiming" && (next.phase === "result" || next.phase === "name")) {
+        trackGaEvent({ name: "star_catch_placed", params: { via: "sign_in" } });
+      }
+      if (from.phase === "name" && next.phase === "result" && !next.placed.needsName) {
+        trackGaEvent({ name: "star_catch_placed", params: { via: "name" } });
+      }
       if (next.phase === "starting") {
+        setPlayed(true);
         sc?.setRound(true);
         sc?.setFlowersPickable(false);
         sc?.sheep.setState("aim");
@@ -206,8 +240,8 @@ export function useStarCatch({ scene, lang, signedIn }: { scene: ExploreScene | 
         state.rounds += 1;
         trackGaEvent({ name: "star_catch_start", params: { signed_in: signedIn, field: next.field, round: state.rounds } });
       }
-      if (next.phase === "result" && next.from === "round" && state.finished !== state.rounds) {
-        state.finished = state.rounds;
+      if ((next.phase === "result" || next.phase === "name") && next.from === "round" && (state.finished?.result !== next.placed.result || state.finished.rounds !== state.rounds)) {
+        state.finished = { result: next.placed.result, rounds: state.rounds };
         trackGaEvent({
           name: "star_catch_finish",
           params: {
@@ -220,7 +254,6 @@ export function useStarCatch({ scene, lang, signedIn }: { scene: ExploreScene | 
       }
       if (from.phase === "playing" && next.phase !== "hidden") bridge.end(next.phase === "finishing" ? next.local.caught : { star: 0, gold: 0, rainbow: 0 });
       if (DIALOG_PHASES.has(next.phase) && !DIALOG_PHASES.has(from.phase)) state.openedAt = performance.now();
-      if (next.phase === "name") created.skipName();
       if (next.phase === "hidden") {
         rest();
         state.pending = false;
@@ -228,12 +261,28 @@ export function useStarCatch({ scene, lang, signedIn }: { scene: ExploreScene | 
         setRect(null);
         setOff(false);
         setCard(null);
+        setPlayed(false);
         if (state.entry === "keyboard") window.setTimeout(() => helloRef.current?.focus(), 0);
       }
     });
     box.attach({ store: created, bridge, view: held });
+    const url = new URL(window.location.href);
+    if (url.searchParams.has(STARS_PARAM)) {
+      url.searchParams.delete(STARS_PARAM);
+      window.history.replaceState(window.history.state, "", url);
+    }
+    const claimTimer =
+      claimStars && !seen.claimed
+        ? window.setTimeout(() => {
+            seen.claimed = true;
+            created.claim();
+          }, 0)
+        : 0;
     return () => {
+      window.clearTimeout(claimTimer);
       unsubscribe();
+      setPlayed(false);
+      setOff(false);
       if (held.getSnapshot().phase !== "hidden") {
         rest();
         sceneRef.current?.sheep.setState("wander");
@@ -243,7 +292,7 @@ export function useStarCatch({ scene, lang, signedIn }: { scene: ExploreScene | 
       held.dispose();
       created.dispose();
     };
-  }, [box, pool, lang, signedIn]);
+  }, [box, pool, lang, signedIn, claimStars]);
 
   const snap = useSyncExternalStore(box.subscribe, box.snapshot, hiddenSnapshot);
   const ready = useSyncExternalStore(box.subscribe, box.ready, notReady) && scene !== null;
@@ -258,6 +307,7 @@ export function useStarCatch({ scene, lang, signedIn }: { scene: ExploreScene | 
       return;
     }
     const state = live.current;
+    if (s.phase === "finishing") return;
     if (ROUND_PHASES.has(s.phase)) {
       const kind = "field" in s ? s.field : (rectRef.current?.field ?? state.field);
       const next = kind ? measureField(sc, kind).rect : null;
@@ -404,7 +454,7 @@ export function useStarCatch({ scene, lang, signedIn }: { scene: ExploreScene | 
   const pointerDown = useCallback(
     (e: PointerEvent<HTMLElement>) => {
       e.preventDefault();
-      if (e.pointerType === "mouse" && (e.button !== 0 || !e.isPrimary)) return;
+      if (e.button !== 0 || (e.pointerType === "mouse" && !e.isPrimary)) return;
       box.bridge?.tap(e.clientX, e.clientY, e.timeStamp);
     },
     [box],
@@ -430,8 +480,10 @@ export function useStarCatch({ scene, lang, signedIn }: { scene: ExploreScene | 
 
   const focusReturn = useCallback(
     (e: Event) => {
-      if (box.store?.getSnapshot().phase !== "hidden") {
+      const phase = box.store?.getSnapshot().phase;
+      if (phase !== "hidden") {
         e.preventDefault();
+        if (phase && ROUND_PHASES.has(phase)) document.querySelector<HTMLElement>("[data-part=field]")?.focus({ preventScroll: true });
         return;
       }
       if (live.current.entry !== "keyboard" || !helloRef.current) return;
@@ -447,7 +499,37 @@ export function useStarCatch({ scene, lang, signedIn }: { scene: ExploreScene | 
   const howto = useCallback(() => box.store?.showHowTo(), [box]);
   const back = useCallback(() => box.store?.closeHowTo(), [box]);
   const leave = useCallback(() => box.store?.leave(), [box]);
-  const retry = useCallback(() => box.store?.retry(), [box]);
+  const retry = useCallback(() => {
+    const store = box.store;
+    const s = store?.getSnapshot();
+    if (!store || !s) return;
+    if (s.phase !== "error" || (s.error !== "start" && s.error !== "rest")) {
+      store.retry();
+      return;
+    }
+    const sc = sceneRef.current;
+    const r = sc ? measureField(sc).rect : null;
+    if (r) {
+      rectRef.current = r;
+      live.current.field = r.field;
+      setRect(r);
+    }
+    store.retry(r ?? undefined);
+  }, [box]);
+  const openBoard = useCallback(() => box.store?.openBoard(after.current.range), [box]);
+  const range = useCallback((r: BoardRange) => box.store?.openBoard(r), [box]);
+  const closeBoard = useCallback(() => box.store?.closeBoard(), [box]);
+  const setHidden = useCallback((hidden: boolean) => box.store?.setHidden(hidden), [box]);
+  const saveName = useCallback((first: string, last: string) => box.store?.saveName(first, last), [box]);
+  const skipName = useCallback(() => box.store?.skipName(), [box]);
+  const editName = useCallback(() => box.store?.editName(), [box]);
+  const backFromBoard = useCallback(() => after.current.fromBoard, []);
+  const signIn = useCallback(() => {
+    const s = box.store?.getSnapshot();
+    if (s?.phase !== "result" || !s.placed.guest || after.current.signInFor === s.placed) return;
+    after.current.signInFor = s.placed;
+    trackGaEvent({ name: "star_catch_sign_in", params: { stardust: s.placed.result.score } });
+  }, [box]);
 
   return {
     snap,
@@ -468,6 +550,16 @@ export function useStarCatch({ scene, lang, signedIn }: { scene: ExploreScene | 
     back,
     leave,
     retry,
+    openBoard,
+    range,
+    closeBoard,
+    setHidden,
+    saveName,
+    skipName,
+    editName,
+    backFromBoard,
+    signIn,
+    played,
     pointerDown,
     keyDown,
     guarded,
