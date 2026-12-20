@@ -3,6 +3,7 @@ import { act, type ComponentProps } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { EXPLORE_LAUNCH_LABEL } from "@/lib/explore/launch";
 import { skyAt } from "@/lib/explore/sky";
 import type { ExploreSceneOptions } from "../explore-scene";
 
@@ -102,15 +103,56 @@ describe("ExploreExperience", () => {
     expect(window.location.search).toBe("");
   });
 
-  it("before launch, a button below the main action goes to the home page; after launch Enter Mpillow does", async () => {
-    const homeButton = () => [...host.querySelectorAll("a")].find((a) => a.textContent === "Go to home page");
-    await act(async () => root.render(<ExploreExperience {...props({ locale: "zh-CN" })} />));
-    expect(homeButton()?.getAttribute("href")).toBe("/zh-sg");
-    const main = [...host.querySelectorAll("button")].find((b) => b.textContent === "Sign in or create an account")!;
-    expect(main.compareDocumentPosition(homeButton()!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-
+  it("after launch, there is no hero: one Enter Mpillow link to the locale home, in the header", async () => {
     await act(async () => root.render(<ExploreExperience {...props({ locale: "zh-CN", serverNow: NOW, launchAt: NOW - 1000 })} />));
-    expect(homeButton()).toBeUndefined();
-    expect([...host.querySelectorAll("a")].find((a) => a.textContent === "Enter Mpillow")?.getAttribute("href")).toBe("/zh-sg");
+    expect(host.textContent).not.toContain("The wait is over");
+    expect(host.textContent).not.toContain("Our new home is open");
+    expect(host.textContent).not.toContain("Sign up or sign in");
+    expect(host.querySelector("[role=timer]")).toBeNull();
+    const enter = [...host.querySelectorAll("a")].filter((a) => a.textContent === "Enter Mpillow");
+    expect(enter).toHaveLength(1);
+    expect(enter[0]!.getAttribute("href")).toBe("/zh-sg");
+    expect(enter[0]!.closest("header")).not.toBeNull();
+    expect([...host.querySelectorAll("a")].find((a) => a.textContent === "Home page")).toBeUndefined();
+    const h1 = host.querySelectorAll("h1");
+    expect(h1).toHaveLength(1);
+    expect(h1[0]!.textContent).toBe("Mpillow is now live");
+    expect(h1[0]!.className).toContain("sr-only");
+    const signIn = [...host.querySelectorAll("header button")].find((b) => b.textContent === "Sign in")!;
+    await act(async () => (signIn as HTMLButtonElement).click());
+    expect(host.querySelector("[data-claim]")?.getAttribute("data-claim")).toBe("offer");
+  });
+
+  it("before launch, the header has a Home page pill and the strip has the countdown, the launch label and the claim button", async () => {
+    await act(async () => root.render(<ExploreExperience {...props({ locale: "zh-CN" })} />));
+    const home = [...host.querySelectorAll("a")].find((a) => a.textContent === "Home page");
+    expect(home?.getAttribute("href")).toBe("/zh-sg");
+    expect(home?.closest("header")).not.toBeNull();
+    expect([...host.querySelectorAll("a")].find((a) => a.textContent === "Enter Mpillow")).toBeUndefined();
+    expect(host.querySelector("[role=timer]")?.getAttribute("aria-label")).toMatch(/^1 days, 0 hours, 0 minutes and 0 seconds until the launch$/);
+    expect(host.textContent).toContain(EXPLORE_LAUNCH_LABEL);
+    expect(host.querySelector("h1")?.textContent).toBe("Our new home opens in");
+    const main = [...host.querySelectorAll("button")].find((b) => b.textContent === "Sign in or create an account")!;
+    expect(main.closest("header")).toBeNull();
+    await act(async () => main.click());
+    expect(host.querySelector("[data-claim]")?.getAttribute("data-claim")).toBe("offer");
+  });
+
+  it("before launch, a Customer who can claim sees the claim button and how many are left", async () => {
+    const offer = { left: 400, current: { points: 500, allocation: 1000 } } as unknown as Props["offer"];
+    await act(async () => root.render(<ExploreExperience {...props({ offer })} />));
+    expect([...host.querySelectorAll("button")].some((b) => b.textContent === "Claim my welcome points")).toBe(true);
+    expect(host.textContent).toContain("400 of 1,000 left at 500 points");
+  });
+
+  it("a flower picked without a pointer floats up over the island, not the old cliff", async () => {
+    Object.assign(window, { innerWidth: 1440, innerHeight: 900 });
+    await act(async () => root.render(<ExploreExperience {...props({ signedIn: false, pointsLive: false })} />));
+    const pick = [...host.querySelectorAll("button")].find((b) => b.textContent === "Pick a flower")!;
+    await act(async () => pick.click());
+    const float = host.querySelector<HTMLElement>("[role=status]")!;
+    expect(float.textContent).toBe("A flower for you");
+    expect(float.style.left).toBe(`${1440 * 0.36}px`);
+    expect(float.style.top).toBe(`${900 * 0.63}px`);
   });
 });

@@ -5,6 +5,8 @@ export interface ExploreScene {
   setSky(sky: SkyState): void;
   setFlowers(count: number, picked: readonly number[]): void;
   popFlower(index: number): number;
+  horizonY(): number;
+  portrait(): boolean;
   dispose(): void;
 }
 
@@ -21,8 +23,8 @@ const PETAL_FADE = 0.35;
 
 const CAM_Y = 2.2;
 const CAM_Z = 14;
-const CLIFF_Z = 7;
 const SEA_FAR = 230;
+const SUNK = 0.7;
 export const MAX_FLOWERS = 5;
 
 // ponytail: a fixed budget, not one measured from the GPU; if big screens look soft, raise it or
@@ -407,6 +409,7 @@ void main() {
   col = mix(col, uRockDeep, 0.7 * (1.0 - smoothstep(0.0, 0.22, vDepth - hang(p, uDrape))));
   // And darker where a boulder goes into the ground.
   col = mix(col, uRockDeep, 0.5 * vShade);
+  col *= 1.0 - 0.25 * (1.0 - smoothstep(uSeaY, uSeaY + 0.15, p.y));
   gl_FragColor = vec4(col * uTint, 1.0);
 }`;
 
@@ -516,6 +519,23 @@ uniform vec3 uColor;
 uniform float uOpacity;
 void main() { gl_FragColor = vec4(uColor, vAlpha * uOpacity); }`;
 
+const FOAM_VERT = `
+attribute vec2 aOut;
+attribute float aEdge;
+uniform float uTime;
+varying float vAlpha;
+void main() {
+  vec3 p = position + vec3(aOut.x, 0.0, aOut.y) * aEdge * 0.04 * sin(uTime * 1.5708);
+  vAlpha = 0.5 * (1.0 - aEdge);
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
+}`;
+
+const FOAM_FRAG = `
+precision highp float;
+varying float vAlpha;
+uniform vec3 uColor;
+void main() { gl_FragColor = vec4(uColor, vAlpha); }`;
+
 type Uniforms = Record<string, THREE.IUniform>;
 
 const FLOWER_COLOURS = ["#ff9cc2", "#fff6f0", "#ffd45c", "#b9a6ff", "#ff9078"];
@@ -538,10 +558,126 @@ const STONES = [
 
 const WIND_LINES = [
   { x: -0.95, y: 0.34, length: 6.4, wave: 0.22, curl: 0.34, every: 9.5, after: 1.2 },
-  { x: -0.55, y: -0.08, length: 5.2, wave: 0.16, curl: 0, every: 12, after: 5.4 },
+  { x: -0.55, y: 0.14, length: 5.2, wave: 0.16, curl: 0, every: 12, after: 5.4 },
   { x: -0.2, y: 0.55, length: 5.8, wave: 0.2, curl: 0.28, every: 14, after: 8.8 },
-  { x: -1.05, y: -0.3, length: 6.8, wave: 0.14, curl: 0, every: 11, after: 3.1 },
+  { x: -1.05, y: -0.02, length: 6.8, wave: 0.14, curl: 0, every: 11, after: 3.1 },
 ] as const;
+
+const ease = (a: number, b: number, v: number) => {
+  const t = Math.min(1, Math.max(0, (v - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+};
+
+type Rib = { from: number; to: number; stand: number; lean: number };
+type Bluff = { x: number; z: number; ribs: Rib[]; reach: (rib: Rib, column: number) => number; rim: (a: number) => number; top: (x: number, z: number) => number };
+const AROUND = 64;
+const bluff = (x: number, z: number, shape: (a: number) => number, top: (x: number, z: number) => number, seed: number): Bluff => {
+  const r = rng(seed);
+  const ribs: Rib[] = [];
+  for (let c = 0; c < AROUND; ) {
+    const cleft = r() < 0.13;
+    const wide = Math.min(AROUND - c, cleft ? 1 : 2 + Math.floor(r() * 4));
+    ribs.push({ from: c, to: c + wide, stand: cleft ? -0.2 : (r() - 0.5) * 0.2, lean: cleft ? 0 : (r() - 0.5) * 0.14 });
+    c += wide;
+  }
+  const reach = (rib: Rib, column: number) => shape((column / AROUND) * Math.PI * 2) + rib.stand + rib.lean * ((column - rib.from) / (rib.to - rib.from) - 0.5);
+  const rim = (a: number) => {
+    const column = ((((a / (Math.PI * 2)) % 1) + 1) % 1) * AROUND;
+    return reach(ribs.find((rib) => column >= rib.from && column < rib.to) ?? ribs[0]!, column);
+  };
+  return { x, z, ribs, reach, rim, top };
+};
+const ROLL = 0.04;
+const onTop = (b: Bluff, x: number, z: number) => {
+  const s = Math.hypot(x - b.x, z - b.z) / b.rim(Math.atan2(z - b.z, x - b.x));
+  return { y: b.top(x, z) - ROLL * ease(0.8, 1, s), s };
+};
+const outline = (left: number, right: number, front: number, back: number, k: number) => (a: number) => {
+  const c = Math.cos(a);
+  const s = Math.sin(a);
+  const oval = 1 / Math.hypot(c / (c < 0 ? left : right), s / (s > 0 ? front : back));
+  return oval * (1 + 0.07 * Math.sin(a * 3 + k) + 0.045 * Math.sin(a * 5 + k * 2.3) + 0.025 * Math.sin(a * 9 + k * 0.7));
+};
+const PATCH = bluff(
+  0,
+  0,
+  outline(2.75, 3.2, 1.5, 2.3, 0.5),
+  (x, z) => 1.78 + 0.05 * (x + 2.75) + 0.055 * (1.5 - z) + 0.04 * Math.sin(x * 1.7 + 0.4) * Math.sin(z * 1.3 + 1.1),
+  29,
+);
+const RIDGE = bluff(2.2, -1.5, outline(1.5, 1.2, 1.3, 1.5, 2.1), (x, z) => 2.34 + 0.04 * (x - 0.5) + 0.05 * Math.sin(x * 1.3 + 2) * Math.sin(z * 1.1), 31);
+
+const REEDS = [
+  [0.05, -0.6, 0.78],
+  [0.3, -0.9, 0.6],
+  [-1.05, -1.25, 0.7],
+  [-2.05, -0.6, 0.55],
+  [-1.9, -0.75, 0.72],
+  [1.25, -0.2, 0.62],
+  [-1.3, -0.95, 0.5],
+  [2.95, 0.05, 0.66],
+  [2.7, -1.0, 0.58],
+] as const;
+
+export const ISLAND_CENTRE = { x: 0.45, z: 0.8 } as const;
+
+export type WaypointId = "C" | "A" | "B" | "D" | "E" | "F" | "G" | "H";
+export type Waypoint = { id: WaypointId; x: number; z: number; use: "game" | "graze" | "stargaze"; links: readonly WaypointId[] };
+export const WAYPOINTS: readonly Waypoint[] = [
+  { id: "C", x: 0.45, z: 0.8, use: "game", links: ["A", "D", "E"] },
+  { id: "A", x: 1.45, z: 0.75, use: "graze", links: ["C", "B", "D"] },
+  { id: "B", x: 2.35, z: 0.4, use: "stargaze", links: ["A", "D"] },
+  { id: "D", x: 1.7, z: 0.35, use: "graze", links: ["A", "B", "C"] },
+  { id: "E", x: -0.35, z: 0.1, use: "graze", links: ["C", "F", "H"] },
+  { id: "F", x: -1.15, z: 0.2, use: "graze", links: ["E", "G"] },
+  { id: "G", x: -1.5, z: -0.45, use: "stargaze", links: ["F", "H"] },
+  { id: "H", x: -0.8, z: -0.75, use: "graze", links: ["G", "E"] },
+];
+
+export function walkable(x: number, z: number): boolean {
+  return (
+    onTop(PATCH, x, z).s <= 0.72 &&
+    onTop(RIDGE, x, z).s >= 1.25 &&
+    FLOWERS.every((f) => Math.hypot(f.x - x, f.z - z) >= 0.45) &&
+    STONES.every((s) => ((x - s.x) / (s.wide + 0.3)) ** 2 + ((z - s.z) / (s.deep + 0.3)) ** 2 > 1) &&
+    REEDS.every(([rx, rz]) => Math.hypot(rx - x, rz - z) >= 0.35)
+  );
+}
+
+export type IslandLayout = {
+  portrait: boolean;
+  fov: number;
+  horizonNdc: number;
+  scale: number;
+  position: readonly [number, number, number];
+  horizonY: number;
+  wheel: { x: number; r: number; ry: number };
+};
+
+export function islandLayout(width: number, height: number): IslandLayout {
+  const aspect = width / height;
+  const portrait = aspect < 0.85;
+  const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+  const fov = portrait ? 50 : 38;
+  const horizonNdc = portrait ? -0.3 : -0.2;
+  const half = Math.tan((fov * Math.PI) / 360);
+  const tilt = Math.atan(-horizonNdc * half);
+  const up = -CAM_Y * Math.cos(tilt) - SEA_FAR * Math.sin(tilt);
+  const ahead = SEA_FAR * Math.cos(tilt) - CAM_Y * Math.sin(tilt);
+  const horizon = up / ahead / half;
+  const scale = portrait ? 0.75 * clamp(aspect / 0.462, 0.85, 1.4) : 1.04 * clamp(aspect / 1.6, 0.72, 1.15);
+  const frontZ = portrait ? 1.67 : 3.3;
+  const r = portrait ? Math.min(0.34, 0.8 * aspect) : Math.min(0.68, 0.42 * aspect);
+  return {
+    portrait,
+    fov,
+    horizonNdc,
+    scale,
+    position: [-0.33 * scale, -SUNK * scale, frontZ - 1.6 * scale],
+    horizonY: ((1 - horizon) / 2) * height,
+    wheel: portrait ? { x: 0, r, ry: 0.44 } : { x: 0.5, r, ry: r },
+  };
+}
 
 export function createExploreScene(host: HTMLElement, options: ExploreSceneOptions): ExploreScene {
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, powerPreference: "low-power" });
@@ -735,10 +871,6 @@ export function createExploreScene(host: HTMLElement, options: ExploreSceneOptio
   scene.add(cliff);
   const landRandom = rng(11);
   const between = (a: number, b: number) => a + (b - a) * landRandom();
-  const ease = (a: number, b: number, v: number) => {
-    const t = Math.min(1, Math.max(0, (v - a) / (b - a)));
-    return t * t * (3 - 2 * t);
-  };
   const up = new THREE.Vector3(0, 1, 0);
 
   const landUniforms = {
@@ -761,30 +893,6 @@ export function createExploreScene(host: HTMLElement, options: ExploreSceneOptio
     uLandInv: shared.uLandInv,
   };
 
-  type Rib = { from: number; to: number; stand: number; lean: number };
-  type Bluff = { x: number; z: number; ribs: Rib[]; reach: (rib: Rib, column: number) => number; rim: (a: number) => number; top: (x: number, z: number) => number };
-  const AROUND = 64;
-  const bluff = (x: number, z: number, shape: (a: number) => number, top: (x: number, z: number) => number, seed: number): Bluff => {
-    const r = rng(seed);
-    const ribs: Rib[] = [];
-    for (let c = 0; c < AROUND; ) {
-      const cleft = r() < 0.13;
-      const wide = Math.min(AROUND - c, cleft ? 1 : 2 + Math.floor(r() * 4));
-      ribs.push({ from: c, to: c + wide, stand: cleft ? -0.2 : (r() - 0.5) * 0.2, lean: cleft ? 0 : (r() - 0.5) * 0.14 });
-      c += wide;
-    }
-    const reach = (rib: Rib, column: number) => shape((column / AROUND) * Math.PI * 2) + rib.stand + rib.lean * ((column - rib.from) / (rib.to - rib.from) - 0.5);
-    const rim = (a: number) => {
-      const column = ((((a / (Math.PI * 2)) % 1) + 1) % 1) * AROUND;
-      return reach(ribs.find((rib) => column >= rib.from && column < rib.to) ?? ribs[0]!, column);
-    };
-    return { x, z, ribs, reach, rim, top };
-  };
-  const ROLL = 0.04;
-  const onTop = (b: Bluff, x: number, z: number) => {
-    const s = Math.hypot(x - b.x, z - b.z) / b.rim(Math.atan2(z - b.z, x - b.x));
-    return { y: b.top(x, z) - ROLL * ease(0.8, 1, s), s };
-  };
   const normalOn = (b: Bluff, x: number, z: number) => {
     const e = 0.04;
     return new THREE.Vector3(onTop(b, x - e, z).y - onTop(b, x + e, z).y, 2 * e, onTop(b, x, z - e).y - onTop(b, x, z + e).y).normalize();
@@ -992,20 +1100,6 @@ export function createExploreScene(host: HTMLElement, options: ExploreSceneOptio
     return rock.mesh(drape);
   };
 
-  const outline = (left: number, right: number, front: number, back: number, k: number) => (a: number) => {
-    const c = Math.cos(a);
-    const s = Math.sin(a);
-    const oval = 1 / Math.hypot(c / (c < 0 ? left : right), s / (s > 0 ? front : back));
-    return oval * (1 + 0.07 * Math.sin(a * 3 + k) + 0.045 * Math.sin(a * 5 + k * 2.3) + 0.025 * Math.sin(a * 9 + k * 0.7));
-  };
-  const PATCH = bluff(
-    0,
-    0,
-    outline(2.75, 3.2, 1.5, 2.3, 0.5),
-    (x, z) => 1.78 + 0.05 * (x + 2.75) + 0.055 * (1.5 - z) + 0.04 * Math.sin(x * 1.7 + 0.4) * Math.sin(z * 1.3 + 1.1),
-    29,
-  );
-  const RIDGE = bluff(4.2, -1.6, outline(3.75, 3.75, 2.9, 2.9, 2.1), (x, z) => 2.34 + 0.04 * (x - 0.5) + 0.05 * Math.sin(x * 1.3 + 2) * Math.sin(z * 1.1), 31);
   const land = (b: Bluff, seed: number, drape: number) => {
     const turf = keep(
       new THREE.ShaderMaterial({
@@ -1020,9 +1114,54 @@ export function createExploreScene(host: HTMLElement, options: ExploreSceneOptio
   land(PATCH, 17, 0);
   land(RIDGE, 43, 0.12);
 
+  const foamMat = keep(
+    new THREE.ShaderMaterial({
+      vertexShader: FOAM_VERT,
+      fragmentShader: FOAM_FRAG,
+      uniforms: { uTime: shared.uTime, uColor: shared.uCloud },
+      transparent: true,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    }),
+  );
+  for (const b of [PATCH, RIDGE]) {
+    const steps = 160;
+    const position: number[] = [];
+    const out: number[] = [];
+    const edge: number[] = [];
+    const index: number[] = [];
+    for (let i = 0; i <= steps; i += 1) {
+      const a = (i / steps) * Math.PI * 2;
+      const dx = Math.cos(a);
+      const dz = Math.sin(a);
+      const r = b.rim(a);
+      for (const [far, e] of [
+        [r * 0.96, 0],
+        [r * 1.04, 0],
+        [r * 1.04 + 0.14, 1],
+      ] as const) {
+        position.push(b.x + dx * far, SUNK + 0.01, b.z + dz * far);
+        out.push(dx, dz);
+        edge.push(e);
+      }
+      if (i < steps) {
+        const k = i * 3;
+        index.push(k, k + 3, k + 1, k + 1, k + 3, k + 4, k + 1, k + 4, k + 2, k + 2, k + 4, k + 5);
+      }
+    }
+    const geometry = keep(new THREE.BufferGeometry());
+    geometry.setAttribute("position", new THREE.Float32BufferAttribute(position, 3));
+    geometry.setAttribute("aOut", new THREE.Float32BufferAttribute(out, 2));
+    geometry.setAttribute("aEdge", new THREE.Float32BufferAttribute(edge, 1));
+    geometry.setIndex(index);
+    const foam = new THREE.Mesh(geometry, foamMat);
+    foam.frustumCulled = false;
+    cliff.add(foam);
+  }
+
   const underRidge = (x: number, z: number) => onTop(RIDGE, x, z).s < 1.03;
   const ground = (x: number, z: number) => (onTop(RIDGE, x, z).s < 1 ? onTop(RIDGE, x, z).y : onTop(PATCH, x, z).y);
-  const SEEN = 2.6;
+  const offStage = (x: number, z: number) => Math.hypot(x - ISLAND_CENTRE.x, z - ISLAND_CENTRE.z) > 0.6;
 
   {
     const rock = gatherRock();
@@ -1136,17 +1275,17 @@ export function createExploreScene(host: HTMLElement, options: ExploreSceneOptio
   const lawn = (b: Bluff, count: number) => {
     for (let n = 0, tries = 0; n < count && tries < count * 8; tries += 1) {
       const [x, z] = spot(b);
-      if (x > SEEN || !open(x, z) || (b === PATCH && underRidge(x, z))) continue;
+      if (!open(x, z) || (b === PATCH && underRidge(x, z))) continue;
       const tuft = 0.75 + 0.5 * Math.sin(x * 3.1) * Math.sin(z * 2.7);
       sow(b, x, z, between(0.09, 0.22) * tuft * (landRandom() < 0.12 ? 1.9 : 1));
       n += 1;
     }
   };
   lawn(PATCH, 3600);
-  lawn(RIDGE, 520);
+  lawn(RIDGE, 900);
   for (let n = 0, tries = 0; n < 22 && tries < 400; tries += 1) {
     const [x, z] = spot(PATCH, 0.9);
-    if (x > SEEN || underRidge(x, z) || !open(x, z) || !clear(x, z, 0.4)) continue;
+    if (underRidge(x, z) || !open(x, z) || !clear(x, z, 0.4) || !offStage(x, z)) continue;
     const height = between(0.32, 0.6);
     const count = 9 + Math.floor(landRandom() * 9);
     for (let k = 0; k < count; k += 1) {
@@ -1164,7 +1303,7 @@ export function createExploreScene(host: HTMLElement, options: ExploreSceneOptio
       const r = b.rim(a);
       const x = b.x + out.x * r;
       const z = b.z + out.z * r;
-      if (x > SEEN || (b === PATCH && underRidge(x, z))) continue;
+      if (b === PATCH && underRidge(x, z)) continue;
       const down = between(0, 0.12);
       const stand = 0.02 + Math.min(down, 0.07) * 0.3;
       const long = landRandom() < 0.25;
@@ -1179,7 +1318,7 @@ export function createExploreScene(host: HTMLElement, options: ExploreSceneOptio
     }
   };
   fringe(PATCH, 1100);
-  fringe(RIDGE, 260);
+  fringe(RIDGE, 500);
 
   const bladeMat = keep(
     new THREE.ShaderMaterial({
@@ -1231,7 +1370,7 @@ export function createExploreScene(host: HTMLElement, options: ExploreSceneOptio
     const turn = new THREE.Euler();
     for (let n = 0, tries = 0; n < 11 && tries < 400; tries += 1) {
       const [x, z] = spot(PATCH, 0.88);
-      if (x > SEEN || underRidge(x, z) || !open(x, z) || !clear(x, z, 0.32)) continue;
+      if (underRidge(x, z) || !open(x, z) || !clear(x, z, 0.32) || !offStage(x, z)) continue;
       const size = between(0.6, 1.6);
       const count = 4 + Math.floor(landRandom() * 4);
       const root = new THREE.Vector3(x, ground(x, z), z);
@@ -1251,15 +1390,7 @@ export function createExploreScene(host: HTMLElement, options: ExploreSceneOptio
 
   const reedMat = toon("#e9c56a", hex("#b98b48"));
   const reeds: THREE.Group[] = [];
-  for (const [x, z, tall] of [
-    [0.3, -0.2, 0.78],
-    [0.5, -0.05, 0.6],
-    [-1.05, -1.25, 0.7],
-    [-2.05, -0.6, 0.55],
-    [-1.9, -0.75, 0.72],
-    [0.95, 0.4, 0.62],
-    [-0.15, 0.2, 0.5],
-  ] as const) {
+  for (const [x, z, tall] of REEDS) {
     const root = new THREE.Group();
     const stalk = new THREE.Mesh(stemGeo, stemMat);
     stalk.scale.set(0.7, tall, 0.7);
@@ -1463,7 +1594,8 @@ export function createExploreScene(host: HTMLElement, options: ExploreSceneOptio
   let portrait = false;
   let skyState: SkyState | null = null;
   const probe = new THREE.Vector3();
-  const wheel = { x: 0.4, y: -0.2, r: 0.66 };
+  const wheel = { x: 0.5, y: -0.2, r: 0.66, ry: 0.66 };
+  let horizonPx = 0;
   const shown = { sun: 270, moon: 90, started: false, risen: 0, from: 0 };
 
   const nearest = (from: number, to: number) => from + ((((to - from) % 360) + 540) % 360) - 180;
@@ -1473,7 +1605,7 @@ export function createExploreScene(host: HTMLElement, options: ExploreSceneOptio
     const aspect = shared.uAspect.value;
     const at = (degrees: number, out: THREE.Vector2) => {
       const a = (degrees * Math.PI) / 180;
-      out.set(wheel.x + (Math.cos(a) * wheel.r) / aspect, wheel.y + Math.sin(a) * wheel.r);
+      out.set(wheel.x + (Math.cos(a) * wheel.r) / aspect, wheel.y + Math.sin(a) * wheel.ry);
     };
     at(shown.sun, skyUniforms.uSunPos!.value as THREE.Vector2);
     at(shown.moon, bodyUniforms.uMoonPos!.value as THREE.Vector2);
@@ -1495,14 +1627,15 @@ export function createExploreScene(host: HTMLElement, options: ExploreSceneOptio
 
   const layout = () => {
     const aspect = width / height;
-    portrait = aspect < 0.85;
+    const plan = islandLayout(width, height);
+    portrait = plan.portrait;
+    horizonPx = plan.horizonY;
     renderer.setDrawingBufferSize(width, height, pixelRatio);
-    camera.fov = portrait ? 50 : 38;
+    camera.fov = plan.fov;
     camera.aspect = aspect;
     const half = Math.tan((camera.fov * Math.PI) / 360);
-    const horizonNdc = portrait ? -0.3 : -0.2;
     camera.position.set(0, CAM_Y, CAM_Z);
-    camera.rotation.set(Math.atan(-horizonNdc * half), 0, 0);
+    camera.rotation.set(Math.atan(-plan.horizonNdc * half), 0, 0);
     camera.updateProjectionMatrix();
     camera.updateMatrixWorld();
 
@@ -1512,22 +1645,13 @@ export function createExploreScene(host: HTMLElement, options: ExploreSceneOptio
     renderer.getDrawingBufferSize(shared.uRes.value);
 
     wheel.y = probe.y;
-    if (portrait) {
-      wheel.x = 0;
-      wheel.r = Math.min(0.32, 0.8 * aspect);
-    } else {
-      wheel.x = 0.4;
-      wheel.r = Math.min(0.68, 0.42 * aspect);
-    }
+    Object.assign(wheel, plan.wheel);
 
-    const halfWidth = (CAM_Z - CLIFF_Z) * half * aspect;
-    const scale = portrait ? 0.44 : 0.78 * Math.min(1, Math.max(0.72, aspect / 1.6));
-    const sunk = portrait ? 0 : 0.35;
-    cliff.scale.setScalar(scale);
-    cliff.position.set(halfWidth - (portrait ? 0.45 : 1.1) * scale, -sunk * scale, CLIFF_Z);
+    cliff.scale.setScalar(plan.scale);
+    cliff.position.set(...plan.position);
     shared.uLandOrigin.value.copy(cliff.position);
-    shared.uLandInv.value = 1 / scale;
-    shared.uSeaY.value = sunk;
+    shared.uLandInv.value = 1 / plan.scale;
+    shared.uSeaY.value = SUNK;
 
     windHalf.value.set(10 * half * aspect, 10 * half);
     windSize.value = portrait ? 0.5 : Math.min(1.15, Math.max(0.8, aspect / 1.6));
@@ -1769,6 +1893,8 @@ export function createExploreScene(host: HTMLElement, options: ExploreSceneOptio
       }
       return Math.round((longest + PETAL_REST + PETAL_FADE) * 1000);
     },
+    horizonY: () => horizonPx,
+    portrait: () => portrait,
     dispose() {
       disposed = true;
       renderer.setAnimationLoop(null);
