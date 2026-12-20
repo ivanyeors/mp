@@ -13,6 +13,7 @@ import {
   type HomePerson,
   type HomeUnit,
 } from "../tiles";
+import { pillowOwners, whoHolds } from "../showing";
 import { DEFAULT_VISIT_POINTS, visitPointsFrom } from "../visit-points";
 
 const view = (over: Partial<OwnPillowView> = {}): OwnPillowView => ({
@@ -41,6 +42,8 @@ const facts = {
     { id: "o-old", orderNumber: "MP-10217", deliveredAt: null },
   ],
 };
+
+const unitFor = (orderItemId: string, person: string | null, unit = 1): HomeUnit => ({ orderItemId, unit, productType: "pillow", tier: null, person });
 
 describe("visitPointsFrom", () => {
   it("reads the setting, and falls back to 50 when it is missing or not a number", () => {
@@ -83,10 +86,7 @@ describe("homePeople", () => {
         { orderId: "o-new", orderItemId: "i-dad", productType: "pillow", tier: "premium", size: "M" },
       ],
     };
-    const held = [
-      { orderItemId: "i-dad", unit: 1, productType: "pillow", heldBy: "s-dad" },
-      { orderItemId: "i-you", unit: 1, productType: "pillow", heldBy: null },
-    ];
+    const held = [unitFor("i-dad", "s-dad"), unitFor("i-you", "holder")];
     expect(homePeople(twoOnOneOrder, sameSize, held).map((p) => p.pillow?.orderItemId)).toEqual(["i-you", "i-dad"]);
   });
 
@@ -95,10 +95,7 @@ describe("homePeople", () => {
       { key: "holder", name: null, pillow: view(), bolsters: [] },
       { key: "s-mum", name: "Mum", pillow: view({ source: "linked", orderNumber: null, size: "S", readjusted: true }), bolsters: [] },
     ];
-    const held = [
-      { orderItemId: "i-pillow-m", unit: 1, productType: "pillow", heldBy: null },
-      { orderItemId: "i-old", unit: 1, productType: "pillow", heldBy: "s-mum" },
-    ];
+    const held = [unitFor("i-pillow-m", "holder"), unitFor("i-old", "s-mum")];
     const withOld = { ...facts, orders: [facts.orders[0]!, { id: "o-old", orderNumber: "MP-10217", deliveredAt: "2026-08-20T03:00:00Z" }] };
     expect(homePeople(linked, withOld, held)[1]?.pillow).toMatchObject({
       product: "Basic Mpillow",
@@ -108,6 +105,69 @@ describe("homePeople", () => {
       orderItemId: "i-old",
     });
     expect(homePeople(linked, withOld, [])[1]?.pillow).toMatchObject({ product: "Mpillow", tier: null, orderItemId: null });
+  });
+
+  describe("a card from a Staff link or a fitting takes order facts only from the one delivered line of its size the person holds", () => {
+    const blank = { product: "Mpillow", tier: null, arrivedOn: null, orderNumber: null, orderItemId: null };
+    const linkedM: ProfilePersonCard[] = [
+      { key: "holder", name: null, pillow: view({ source: "linked", orderNumber: null, size: "M", readjusted: true }), bolsters: [] },
+    ];
+    const second = { orderId: "o-600", orderItemId: "i-600", productType: "pillow", tier: "premium", size: "M" };
+    const first = { orderId: "o-old", orderItemId: "i-old-m", productType: "pillow", tier: "basic", size: "M" };
+    const unanswered = (ids: string[]) => ids.map((orderItemId) => ({ orderItemId, unit: 1, productType: "pillow", heldBy: null }));
+    const ownOrders = (ids: string[]) => pillowOwners({ sleepers: [], bought: ids.map((orderItemId) => ({ orderItemId, unit: 1, resultId: null })), answers: [], forOthers: new Set() });
+
+    it("skips a second size-M pillow, MP-10600, paid but not delivered and listed first, for the delivered one", () => {
+      const both = {
+        lines: [second, first],
+        orders: [
+          { id: "o-600", orderNumber: "MP-10600", deliveredAt: null },
+          { id: "o-old", orderNumber: "MP-10217", deliveredAt: "2026-08-20T03:00:00Z" },
+        ],
+      };
+      const ids = ["i-600", "i-old-m"];
+      expect(whoHolds(linkedM, both, unanswered(ids), ownOrders(ids)).people[0]?.pillow).toMatchObject({
+        product: "Basic Mpillow",
+        tier: "basic",
+        arrivedOn: "2026-08-20",
+        orderNumber: "MP-10217",
+        orderItemId: "i-old-m",
+      });
+
+      const onlyNew = { lines: [second], orders: [both.orders[0]!] };
+      const people = whoHolds(linkedM, onlyNew, unanswered(["i-600"]), ownOrders(["i-600"])).people;
+      expect(people[0]?.pillow).toMatchObject(blank);
+      expect(fillingsWarranties(people)).toEqual([]);
+    });
+
+    it("claims no Premium Mpillow on a fitting card for a pillow bought through a Result for someone else that nobody has answered", () => {
+      const fitting: ProfilePersonCard[] = [{ key: "holder", name: null, pillow: view({ source: "fitting", orderNumber: null, size: "M" }), bolsters: [] }];
+      const gift = {
+        lines: [{ orderId: "o-gift", orderItemId: "i-gift", productType: "pillow", tier: "premium", size: "M" }],
+        orders: [{ id: "o-gift", orderNumber: "MP-10611", deliveredAt: "2026-12-11T03:00:00Z" }],
+      };
+      const bought = [{ orderItemId: "i-gift", unit: 1, resultId: "res-gift" }];
+      const forOthers = new Set(["res-gift"]);
+      const nobody = whoHolds(fitting, gift, unanswered(["i-gift"]), pillowOwners({ sleepers: [], bought, answers: [], forOthers }));
+      expect(nobody.units.map((u) => u.person)).toEqual([null]);
+      expect(nobody.people[0]?.pillow).toMatchObject(blank);
+      expect(fillingsWarranties(nobody.people)).toEqual([]);
+
+      const answers = [{ orderItemId: "i-gift", unit: 1, sleeperId: null, removedAt: null }];
+      const theirs = whoHolds(fitting, gift, unanswered(["i-gift"]), pillowOwners({ sleepers: [], bought, answers, forOthers }));
+      expect(theirs.people[0]?.pillow).toMatchObject({ product: "Premium Mpillow", tier: "premium", arrivedOn: "2026-12-11", orderNumber: "MP-10611", orderItemId: "i-gift" });
+    });
+
+    it("leaves the facts blank when the person holds two delivered lines of the card's size, and fills them from Mum's one", () => {
+      const linkedMum: ProfilePersonCard[] = [
+        { key: "holder", name: null, pillow: view(), bolsters: [] },
+        { key: "s-mum", name: "Mum", pillow: view({ source: "linked", orderNumber: null, size: "S", readjusted: true }), bolsters: [] },
+      ];
+      const delivered = { ...facts, orders: [facts.orders[0]!, { id: "o-old", orderNumber: "MP-10217", deliveredAt: "2026-08-20T03:00:00Z" }] };
+      expect(homePeople(linkedMum, delivered, [unitFor("i-old", "s-mum")])[1]?.pillow).toMatchObject({ orderNumber: "MP-10217", orderItemId: "i-old" });
+      expect(homePeople(linkedMum, delivered, [unitFor("i-old", "s-mum"), unitFor("i-pillow-s", "s-mum")])[1]?.pillow).toMatchObject(blank);
+      expect(homePeople(linkedMum, delivered, [unitFor("i-old", "s-mum"), unitFor("i-old", "s-mum", 2)])[1]?.pillow).toMatchObject({ orderItemId: "i-old" });
+    });
   });
 
   it("matches a bolster by its order line, and leaves a pillow from a fitting without tier or arrival", () => {

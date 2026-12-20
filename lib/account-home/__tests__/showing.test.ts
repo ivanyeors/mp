@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { buildPillowYear, personWashes, type PillowYear, type YearRow } from "../pillow-year";
-import { bolstersOnly, byShowing, homeUnits, narrowYear, nothingOn, showingChips, withHeldPillows, type Showing } from "../showing";
-import { readjustmentsBooked, type HomePerson } from "../tiles";
-import { DAD_OTHER_LINE, MUM_VISIT, PEOPLE_FOUR, dadTwoLines, linkedMum, peopleData, peopleInput, peopleRead, sharedLine } from "./people-sample";
+import { bolstersOnly, byShowing, homeUnits, narrowYear, nothingOn, pillowOwners, showingChips, type Showing } from "../showing";
+import { lineHolder, readjustmentsBooked, type HomePerson } from "../tiles";
+import { DAD_OTHER_LINE, MUM_VISIT, PEOPLE_FOUR, dadTwoLines, giftPillow, linkedMum, peopleData, peopleInput, peopleRead, sharedLine } from "./people-sample";
 import { NEXT_VISIT, sampleInput } from "./pillow-year-sample";
 
 const rowsOf = (year: PillowYear): YearRow[] => [...year.earlier, ...year.past, ...year.today, ...year.upcoming, ...year.later];
@@ -170,37 +170,68 @@ describe("whose a visit, a complimentary visit and a review prompt are, from the
     });
   });
 
-  it("reads who holds each unit from the answers, and the care read has the last word on a pillow", () => {
-    const people = PEOPLE_FOUR;
+  it.each([
+    ["before", false],
+    ["after", true],
+  ])("gives a pillow bought for someone else, with Who is this for? unanswered, to nobody, %s it arrives", (_when, delivered) => {
+    const sample = giftPillow(delivered);
+    const { units } = sample.data.pillows!;
+    expect(units.find((u) => u.orderItemId === "i-gift")?.person).toBeNull();
+    expect(units.find((u) => u.orderItemId === "i-dad")?.person).toBe("s-dad");
+    expect(lineHolder(units, "i-gift")).toBeNull();
+    const y = built(sample);
+    expect(row(y, "complimentary")).toMatchObject({ title: "Book your complimentary re-adjustment", people: [] });
+    expect(keys(narrowYear(y, "holder"))).not.toContain("complimentary");
+  });
+
+  it("reads who holds each pillow by the care read's rule, and each bolster from its answer", () => {
+    const owners = pillowOwners({
+      sleepers: [
+        { id: "s-mum", name: "Mum" },
+        { id: "s-dad", name: "Dad" },
+      ],
+      bought: [
+        { orderItemId: "i-own", unit: 1, resultId: "res-own" },
+        { orderItemId: "i-gift", unit: 1, resultId: "res-gift" },
+        { orderItemId: "i-gift", unit: 2, resultId: "res-gift" },
+        { orderItemId: "i-basic", unit: 1, resultId: null },
+        { orderItemId: "i-taken", unit: 1, resultId: "res-taken" },
+        { orderItemId: "i-gone", unit: 1, resultId: null },
+      ],
+      answers: [
+        { orderItemId: "i-gift", unit: 2, sleeperId: "s-dad", removedAt: null },
+        { orderItemId: "i-basic", unit: 1, sleeperId: "s-mum", removedAt: null },
+        { orderItemId: "i-taken", unit: 1, sleeperId: "s-mum", removedAt: "2026-12-01T00:00:00Z" },
+        { orderItemId: "i-gone", unit: 1, sleeperId: "s-removed", removedAt: null },
+      ],
+      forOthers: new Set(["res-gift", "res-taken"]),
+    });
+    expect(Object.fromEntries(owners)).toEqual({ "i-own#1": null, "i-gift#2": "s-dad", "i-basic#1": "s-mum", "i-taken#1": null });
+
     const units = homeUnits(
-      people,
+      PEOPLE_FOUR,
       [
-        { orderItemId: "i-premium", unit: 1, productType: "pillow", heldBy: null },
+        { orderItemId: "i-own", unit: 1, productType: "pillow", heldBy: null },
+        { orderItemId: "i-gift", unit: 1, productType: "pillow", heldBy: null },
+        { orderItemId: "i-gift", unit: 2, productType: "pillow", heldBy: "s-dad" },
         { orderItemId: "i-basic", unit: 1, productType: "pillow", heldBy: "s-mum" },
         { orderItemId: "i-bolster", unit: 1, productType: "bolster", heldBy: "s-jamie" },
-        { orderItemId: "i-gone", unit: 1, productType: "pillow", heldBy: "s-removed" },
+        { orderItemId: "i-bolster", unit: 2, productType: "bolster", heldBy: "s-removed" },
         { orderItemId: "i-case", unit: 1, productType: "accessory", heldBy: null },
       ],
       [
-        { orderItemId: "i-premium", tier: "premium" },
+        { orderItemId: "i-own", tier: "premium" },
         { orderItemId: "i-basic", tier: "basic" },
       ],
+      owners,
     );
     expect(units).toEqual([
-      { orderItemId: "i-premium", unit: 1, productType: "pillow", tier: "premium", person: "holder" },
+      { orderItemId: "i-own", unit: 1, productType: "pillow", tier: "premium", person: "holder" },
+      { orderItemId: "i-gift", unit: 1, productType: "pillow", tier: null, person: null },
+      { orderItemId: "i-gift", unit: 2, productType: "pillow", tier: null, person: "s-dad" },
       { orderItemId: "i-basic", unit: 1, productType: "pillow", tier: "basic", person: "s-mum" },
       { orderItemId: "i-bolster", unit: 1, productType: "bolster", tier: null, person: "s-jamie" },
-      { orderItemId: "i-gone", unit: 1, productType: "pillow", tier: null, person: null },
+      { orderItemId: "i-bolster", unit: 2, productType: "bolster", tier: null, person: null },
     ]);
-    const data = { pillows: { people, units, unnamed: null, names: [], namesOrderNumber: null } };
-    const forSomeoneElse = withHeldPillows(data, {
-      pillows: [
-        { orderItemId: "i-premium", unit: 1, person: null },
-        { orderItemId: "i-basic", unit: 1, person: { sleeperId: "s-dad" } },
-        { orderItemId: null, unit: 1, person: { sleeperId: "s-mum" } },
-      ],
-    });
-    expect(forSomeoneElse.pillows.units.map((u) => u.person)).toEqual([null, "s-dad", "s-jamie", null]);
-    expect(withHeldPillows(data, null)).toBe(data);
   });
 });

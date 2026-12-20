@@ -12,7 +12,6 @@ import { pillowYearSlot } from "@/components/account/home/pillow-year";
 import { pointsMonthLineSlot } from "@/components/account/home/points-month-line";
 import { upNextSlot } from "@/components/account/home/up-next";
 import { personWashes } from "@/lib/account-home/pillow-year";
-import { withHeldPillows } from "@/lib/account-home/showing";
 import { loadPillowYearHome } from "./pillow-year-home";
 import { loadHomeReviews } from "@/lib/account-home/reviews";
 import { yourReviewsSlot } from "@/components/account/home/your-reviews";
@@ -52,10 +51,7 @@ export default async function AccountHomePage({
   const yearRead = tileRead("pillow year", () => loadPillowYearHome(admin, customer.id, now));
   const reviewsRead = tileRead("reviews", () => loadHomeReviews(admin, customer.id));
   const sleepRead = tileRead("sleep", () => loadSleepHome(admin, customer.id, now));
-  const data = withHeldPillows(
-    await loadAccountHome(homeReaders({ admin, customer: { id: customer.id, email }, googleLinked, now })),
-    await yearRead,
-  );
+  const data = await loadAccountHome(homeReaders({ admin, customer: { id: customer.id, email }, googleLinked, now }));
 
   return (
     <AccountHome

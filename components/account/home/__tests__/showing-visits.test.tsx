@@ -4,7 +4,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PillowYearRead } from "@/lib/account-home/pillow-year";
-import { dadTwoLines, linkedMum, sharedLine } from "@/lib/account-home/__tests__/people-sample";
+import { dadTwoLines, giftPillow, linkedMum, sharedLine } from "@/lib/account-home/__tests__/people-sample";
 import type { AccountHomeData } from "@/lib/account-home/tiles";
 
 vi.mock("@/app/[lang]/account/activity-actions", () => ({ markWashDone: vi.fn(), setWashDay: vi.fn() }));
@@ -61,6 +61,7 @@ const chip = (label: string) =>
 const rows = () => visible('[data-tile="pillow-year"] [data-row]').map((r) => r.getAttribute("data-row"));
 const nextVisit = () => visible('[data-tile="next-visit"]').map(words);
 const card = (key: string) => words(visible(`[data-person="${key}"]`)[0]);
+const complimentaryTiles = () => visible('[data-tile="complimentary"]');
 
 describe("visits narrowed to a person by the order lines they hold", () => {
   it("shows Mum, whose card is the re-adjusted link, her attended visit, next visit, booked line and review prompt", () => {
@@ -105,5 +106,21 @@ describe("visits narrowed to a person by the order lines they hold", () => {
     act(() => chip("You").click());
     expect(rows()).not.toContain("booking:e1");
     expect(nextVisit()[0]).toContain("Nothing booked yet");
+  });
+
+  it.each([
+    ["before", false],
+    ["after", true],
+  ])("shows the complimentary visit of a pillow bought for someone else, not yet answered, under Everyone only, %s it arrives", (_when, delivered) => {
+    renderHome(giftPillow(delivered));
+    expect(card("holder")).toContain("Book a re-adjustment");
+    expect(complimentaryTiles()).toHaveLength(1);
+    expect(rows()).toContain("complimentary");
+    expect(card("holder")).not.toContain("Complimentary re-adjustment until");
+
+    act(() => chip("You").click());
+    expect(complimentaryTiles()).toHaveLength(0);
+    expect(rows()).not.toContain("complimentary");
+    expect(card("holder")).not.toContain("Complimentary re-adjustment until");
   });
 });

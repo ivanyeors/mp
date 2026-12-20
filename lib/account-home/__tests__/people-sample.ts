@@ -1,5 +1,6 @@
 import type { CareTick } from "@/lib/care/schedule";
 import type { MyBooking } from "@/lib/appointments/my-bookings";
+import { homeUnits, pillowOwners } from "../showing";
 import type { HomePerson, HomeUnit } from "../tiles";
 import { NEXT_VISIT, PEOPLE, cardUnits, sampleData, sampleInput, sampleRead } from "./pillow-year-sample";
 import type { PillowYearInput, PillowYearRead } from "../pillow-year";
@@ -162,6 +163,56 @@ export function sharedLine(first: "holder" | "s-dad"): { read: PillowYearRead; d
       },
       visits: booked([NEXT_VISIT]),
       complimentary: { ...data.complimentary!, bookedFor: null },
+    },
+  };
+}
+
+export function giftPillow(delivered: boolean): { read: PillowYearRead; data: ReturnType<typeof sampleData> } {
+  const base = peopleRead();
+  const data = peopleData();
+  const units = homeUnits(
+    PEOPLE_FOUR,
+    [
+      { orderItemId: "i-premium", unit: 1, productType: "pillow", heldBy: null },
+      { orderItemId: "i-basic", unit: 1, productType: "pillow", heldBy: "s-mum" },
+      { orderItemId: "i-dad", unit: 1, productType: "pillow", heldBy: "s-dad" },
+      { orderItemId: "i-gift", unit: 1, productType: "pillow", heldBy: null },
+      { orderItemId: "i-bolster", unit: 1, productType: "bolster", heldBy: "s-jamie" },
+    ],
+    [
+      { orderItemId: "i-premium", tier: "premium" },
+      { orderItemId: "i-basic", tier: "basic" },
+      { orderItemId: "i-dad", tier: "premium" },
+      { orderItemId: "i-gift", tier: "premium" },
+    ],
+    pillowOwners({
+      sleepers: [
+        { id: "s-mum", name: "Mum" },
+        { id: "s-dad", name: "Dad" },
+        { id: "s-jamie", name: "Jamie" },
+      ],
+      bought: [
+        { orderItemId: "i-premium", unit: 1, resultId: "res-you" },
+        { orderItemId: "i-basic", unit: 1, resultId: null },
+        { orderItemId: "i-dad", unit: 1, resultId: "res-dad" },
+        { orderItemId: "i-gift", unit: 1, resultId: "res-gift" },
+      ],
+      answers: [
+        { orderItemId: "i-premium", unit: 1, sleeperId: null, removedAt: null },
+        { orderItemId: "i-basic", unit: 1, sleeperId: "s-mum", removedAt: null },
+        { orderItemId: "i-dad", unit: 1, sleeperId: "s-dad", removedAt: null },
+      ],
+      forOthers: new Set(["res-dad", "res-gift"]),
+    }),
+  );
+  const arrived = { start: "delivered" as const, orderId: "o-gift", orderItemId: "i-gift", unit: 1, tier: "premium" as const, arrivedOn: "2026-12-11", deliveredOn: "2026-12-11", person: null };
+  return {
+    read: { ...base, pillows: delivered ? [...base.pillows, arrived] : base.pillows },
+    data: {
+      ...data,
+      pillows: { ...data.pillows!, units },
+      visits: booked([]),
+      complimentary: { ...data.complimentary!, orderItemId: "i-gift", bookedFor: null },
     },
   };
 }

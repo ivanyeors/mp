@@ -1,4 +1,5 @@
 import type { MyBooking } from "@/lib/appointments/my-bookings";
+import { pillowSizeKey } from "@/lib/customer-pillow/match";
 import type { OwnPillowView } from "@/lib/customer-pillow/view";
 import { FITTING_MEASUREMENTS, type FittingAnswersView } from "@/lib/fitting-import/view";
 import type { MarketingEmailState } from "@/lib/marketing-consent/state";
@@ -127,8 +128,9 @@ export function pillowProduct(tier: string | null): string {
 
 export const asTier = (v: string | null): PillowTier | null => (v === "basic" || v === "premium" ? v : null);
 
-export function homePeople(cards: readonly ProfilePersonCard[], facts: PurchaseFacts, held: readonly HeldUnit[] = []): HomePerson[] {
+export function homePeople(cards: readonly ProfilePersonCard[], facts: PurchaseFacts, units: readonly HomeUnit[] = []): HomePerson[] {
   const orderById = new Map(facts.orders.map((o) => [o.id, o]));
+  const pillowLines = facts.lines.filter((l) => l.productType === "pillow");
   const orderByNumber = new Map(facts.orders.flatMap((o) => (o.orderNumber ? [[o.orderNumber, o] as const] : [])));
   const lineByItem = new Map(facts.lines.map((l) => [l.orderItemId, l]));
   const arrived = (order: { deliveredAt: string | null } | undefined) => (order?.deliveredAt ? sgtDate(order.deliveredAt) : null);
@@ -136,17 +138,23 @@ export function homePeople(cards: readonly ProfilePersonCard[], facts: PurchaseF
   return cards.map((card) => {
     let pillow: HomePillow | null = null;
     if (card.pillow) {
-      const sleeperId = card.name === null ? null : card.key;
-      const theirs = new Set(held.filter((u) => u.productType === "pillow" && u.heldBy === sleeperId).map((u) => u.orderItemId));
+      const size = card.pillow.size;
+      const theirs = new Set(units.filter((u) => u.productType === "pillow" && u.person === card.key).map((u) => u.orderItemId));
       const fromOrder = card.pillow.source === "order" && card.pillow.orderNumber ? orderByNumber.get(card.pillow.orderNumber) : undefined;
-      const lines = fromOrder
-        ? facts.lines.filter((l) => l.orderId === fromOrder.id && l.productType === "pillow")
-        : facts.lines.filter((l) => l.productType === "pillow" && theirs.has(l.orderItemId));
-      const line =
-        lines.find((l) => theirs.has(l.orderItemId) && l.size === card.pillow?.size) ??
-        lines.find((l) => theirs.has(l.orderItemId)) ??
-        lines.find((l) => l.size === card.pillow?.size) ??
-        lines[0];
+      let line: PurchaseFacts["lines"][number] | undefined;
+      if (fromOrder) {
+        const lines = pillowLines.filter((l) => l.orderId === fromOrder.id);
+        line =
+          lines.find((l) => theirs.has(l.orderItemId) && l.size === size) ??
+          lines.find((l) => theirs.has(l.orderItemId)) ??
+          lines.find((l) => l.size === size) ??
+          lines[0];
+      } else {
+        const delivered = pillowLines.filter(
+          (l) => theirs.has(l.orderItemId) && arrived(orderById.get(l.orderId)) !== null && (size === null || pillowSizeKey(l.size) === size),
+        );
+        line = new Set(delivered.map((l) => l.orderItemId)).size === 1 ? delivered[0] : undefined;
+      }
       const order = fromOrder ?? (line ? orderById.get(line.orderId) : undefined);
       const tier = asTier(line?.tier ?? null);
       pillow = {
