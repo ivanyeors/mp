@@ -81,8 +81,11 @@ async function guestToBoard(browser: Browser) {
   await page.click('[data-star-catch="result"] button:has-text("Email me a sign-in code")');
   await page.fill('[data-star-catch="result"] input[inputmode=numeric]', "123456");
   await page.click('[data-star-catch="result"] button:has-text("Verify code")');
-  await page.waitForURL((u) => u.pathname === APP.pathname, { timeout: 60_000 });
-  await page.waitForSelector('[data-star-catch="result"] [data-part=eyebrow]', { timeout: 60_000 });
+  await page.waitForFunction(
+    (text) => document.querySelector('[data-star-catch="result"] [data-part=eyebrow]')?.textContent === text,
+    "Your stardust is on the leaderboard",
+    { timeout: 60_000 },
+  );
   const url = new URL(page.url());
   assert.equal(url.pathname, APP.pathname, "the sign-in returns to /explore");
   assert.equal(url.searchParams.has("stars"), false, `the stars parameter is gone from the address bar (${page.url()})`);
