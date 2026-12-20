@@ -79,6 +79,19 @@ export class Port<I, R> {
     c.resolve(r);
     await flush();
   }
+  async answer(pick: (input: I, index: number) => boolean, r: R): Promise<void> {
+    const i = this.calls.findIndex((c, index) => pick(c.input, index));
+    if (i < 0) throw new Error("no such call waiting");
+    const [c] = this.calls.splice(i, 1);
+    c.resolve(r);
+    await flush();
+  }
+  async replyLast(r: R): Promise<void> {
+    const c = this.calls.pop();
+    if (!c) throw new Error("no call waiting");
+    c.resolve(r);
+    await flush();
+  }
   async fail(e: unknown = new Error("network")): Promise<void> {
     const c = this.calls.shift();
     if (!c) throw new Error("no call waiting");
@@ -101,6 +114,7 @@ export class MemoryStorage {
 }
 
 export const RUN_ID = "0b6f7a6e-5f2a-4c1e-9a43-1d2e3f4a5b6c";
+export const RUN_B = "7c2d9e10-3b4a-4f5e-8d6c-0a1b2c3d4e5f";
 
 export function rectFor(field: FieldId): ViewRect {
   return field === "wide"

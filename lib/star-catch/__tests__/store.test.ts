@@ -4,7 +4,7 @@ import ts from "typescript";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { FieldId } from "../field";
 import { starX, starY } from "../path";
-import { replay, type SimEvent } from "../round";
+import { replay, type Result, type SimEvent } from "../round";
 import { RULES } from "../rules";
 import { buildStars, type Star } from "../schedule";
 import { PENDING_KEY, type StarCatchSnapshot } from "../store";
@@ -19,6 +19,7 @@ import {
   MemoryStorage,
   rectFor,
   rig,
+  RUN_B,
   RUN_ID,
   serverFinish,
   started,
@@ -546,15 +547,16 @@ describe("playing", () => {
     expect(phase(r)).toBe("finishing");
   });
 
-  it("a hidden tab (no frame calls) still ends the round and sends exactly { runId, taps }", async () => {
+  it("a hidden tab (no frame calls) still ends the round at 60 s and sends exactly { runId, taps }", async () => {
     const r = rig();
     await toPlaying(r, SEED);
     await r.clock.advance(1000);
     r.store.frame();
     const spot = emptyClient("wide", 1000);
     r.store.pointerDown(spot.x, spot.y, r.clock.t);
-    await r.clock.advance(RULES.durationMs - 1000 + 49);
+    await r.clock.advance(RULES.durationMs - 1000 - 1);
     expect(r.finish.count).toBe(0);
+    expect(phase(r)).toBe("playing");
     await r.clock.advance(1);
     expect(phase(r)).toBe("finishing");
     expect(r.finish.count).toBe(1);
@@ -564,23 +566,74 @@ describe("playing", () => {
     expect(payload.taps).toHaveLength(3);
     expect(payload.taps[0]).toBe(1000);
     const pending = JSON.parse(r.storage.getItem(PENDING_KEY) ?? "null");
-    expect(pending).toMatchObject({ v: SIM_VERSION, runId: RUN_ID, taps: payload.taps });
-    expect(pending.local).toEqual(replay(RULES, SEED, "wide", payload.taps)?.result);
+    expect(Object.keys(pending).sort()).toEqual(["endedAt", "field", "runId", "seed", "taps", "v"]);
+    expect(pending).toMatchObject({ v: SIM_VERSION, runId: RUN_ID, seed: SEED, field: "wide", taps: payload.taps });
     const f = r.store.frame();
     expect(f?.t).toBe(RULES.durationMs);
     expect(f?.cues).toEqual([{ type: "end" }]);
   });
 
-  it("a frame at 60 s ends the round without waiting for the timer, and taps after it are not taps", async () => {
+  it("taps after 60 s are not taps", async () => {
     const r = rig();
     await toPlaying(r, SEED);
     await r.clock.advance(RULES.durationMs);
-    expect(phase(r)).toBe("playing");
-    r.store.frame();
     expect(phase(r)).toBe("finishing");
     expect(r.store.pointerDown(400, 300, r.clock.t)).toBeNull();
     expect(r.finish.inputs[0].taps).toEqual([]);
   });
+
+  it("with no frames for 5 s the HUD clock still moves each second, and the next frame has every event of those 5 s once", async () => {
+    const r = rig();
+    await toPlaying(r, SEED);
+    r.store.frame();
+    const seconds: number[] = [];
+    r.store.subscribe(() => {
+      const s = r.snap();
+      if (s.phase === "playing" && s.hud.secondsLeft !== seconds.at(-1)) seconds.push(s.hud.secondsLeft);
+    });
+    await r.clock.advance(5000);
+    expect(seconds).toEqual([59, 58, 57, 56, 55]);
+    const expected = buildStars(RULES, SEED, "wide")
+      .filter((s) => s.endMs <= 5000)
+      .sort((a, b) => a.endMs - b.endMs || a.index - b.index)
+      .map((s) => s.index);
+    expect(expected.length).toBeGreaterThan(0);
+    const f = r.store.frame();
+    expect(f?.events.map((e) => (e.type === "escape" ? e.star : -1))).toEqual(expected);
+    expect(r.store.frame()?.events).toEqual([]);
+  });
+
+  it("with no frames the rainbow pips still turn to away", async () => {
+    const r = rig();
+    await toPlaying(r, SEED);
+    const first = buildStars(RULES, SEED, "wide").find((s) => s.kind === "rainbow");
+    if (!first) throw new Error("no rainbow");
+    await r.clock.advance(first.endMs + 1000);
+    expect(playing(r).hud.rainbows[0]).toBe("away");
+  });
+
+  describe("the field is fixed from start until the round is over", () => {
+    async function check(r: Rig, refuseAt: "request" | "countdown" | "playing") {
+      r.store.open();
+      r.store.start(rectFor("wide"));
+      if (refuseAt === "request") r.store.setRect(rectFor("tall"));
+      await r.start.reply(started(SEED));
+      if (refuseAt === "countdown") r.store.setRect(rectFor("tall"));
+      await r.clock.advance(1500);
+      if (refuseAt === "playing") r.store.setRect(rectFor("tall"));
+      await r.clock.advance(2000);
+      r.store.frame();
+      const spot = emptyClient("wide", 2000);
+      const units = { x: Math.round(spot.x / 0.5), y: Math.round((spot.y - 100) / 0.5) };
+      expect(r.store.pointerDown(spot.x, spot.y, r.clock.t)).toMatchObject({ type: "empty" });
+      await endRound(r);
+      expect(r.finish.inputs[0].taps).toEqual([2000, units.x, units.y]);
+    }
+    it.each(["request", "countdown", "playing"] as const)("a tall rect during %s is refused", async (at) => {
+      await check(rig(), at);
+    });
+  });
+
 });
 
 describe("finishing", () => {
@@ -697,54 +750,164 @@ describe("finishing", () => {
     expect(r.finish.count).toBe(3);
   });
 
-  it("never two finishes in flight: a call that hangs past the window becomes error: save, and its late done is accepted", async () => {
+  it("a finish that never answers times out after 12 s and is retried by itself; a late done from it is still accepted", async () => {
+    const r = rig();
+    await toFinishing(r);
+    const sentAt = r.finish.calls[0].at;
+    await r.clock.advance(sentAt + 12000 - r.clock.t - 1);
+    expect(r.finish.count).toBe(1);
+    await r.clock.advance(1);
+    expect(r.snap()).toMatchObject({ phase: "finishing", retrying: true });
+    await r.clock.advance(1000);
+    expect(r.finish.count).toBe(2);
+    const local = (r.snap() as Extract<StarCatchSnapshot, { phase: "finishing" }>).local;
+    await r.finish.answer((_, i) => i === 0, { state: "rejected" });
+    expect(phase(r)).toBe("finishing");
+    expect(r.storage.getItem(PENDING_KEY)).not.toBeNull();
+    await r.finish.answer((_, i) => i === 0, done(local));
+    expect(phase(r)).toBe("result");
+    expect(r.storage.getItem(PENDING_KEY)).toBeNull();
+  });
+
+  it("a hung call past the window becomes error: save, and its late done is accepted", async () => {
     const r = rig();
     await toFinishing(r);
     await r.clock.advance(55000);
-    expect(r.finish.count).toBe(1);
     expect(phase(r)).toBe("error:save");
+    expect(r.finish.count).toBeGreaterThan(1);
     const s = r.snap() as Extract<StarCatchSnapshot, { phase: "error" }>;
     await r.finish.reply(done(s.local as never));
     expect(phase(r)).toBe("result");
   });
 
-  it("try again after error: save sends again, waits 10 s, and can still be answered done or expired", async () => {
+  it("try again after error: save always sends a new call, even when every call hangs, until expired", async () => {
     const r = rig();
     await toFinishing(r);
-    await r.finish.fail();
-    await r.clock.advance(56000);
-    while (r.finish.calls.length > 0) await r.finish.fail();
-    await r.clock.advance(60000);
+    await r.clock.advance(70000);
     expect(phase(r)).toBe("error:save");
     const count = r.finish.count;
     r.store.retry();
     expect(r.snap()).toMatchObject({ phase: "finishing", retrying: true });
     expect(r.finish.count).toBe(count + 1);
-    await r.finish.reply({ state: "unavailable" });
+    await r.finish.replyLast({ state: "unavailable" });
     expect(phase(r)).toBe("error:save");
     r.store.retry();
-    await r.clock.advance(9999);
+    expect(r.finish.count).toBe(count + 2);
+    await r.clock.advance(11999);
     expect(phase(r)).toBe("finishing");
     await r.clock.advance(1);
     expect(phase(r)).toBe("error:save");
     r.store.retry();
-    expect(r.finish.count).toBe(count + 2);
-    await r.finish.reply({ state: "expired" });
+    expect(r.finish.count).toBe(count + 3);
+    await r.finish.replyLast({ state: "expired" });
     expect(phase(r)).toBe("error:save-gone");
     r.store.retry();
     expect(phase(r)).toBe("error:save-gone");
   });
 
-  it("closing after error: save keeps the pending save for a reload", async () => {
+  it("a call that times out late in the window is followed by one last attempt", async () => {
+    const r = rig();
+    await toFinishing(r);
+    const ended = r.finish.calls[0].at;
+    let hung = false;
+    while (!hung) {
+      await r.clock.advance(250);
+      const c = r.finish.calls[0];
+      if (!c) continue;
+      if (c.at - ended >= 39000) hung = true;
+      else await r.finish.fail();
+    }
+    const hungAt = r.finish.calls[0].at;
+    const count = r.finish.count;
+    await r.clock.advance(hungAt + 12000 - r.clock.t);
+    expect(r.finish.count).toBe(count + 1);
+    expect(r.finish.calls.at(-1)?.at).toBe(hungAt + 12000);
+    expect(phase(r)).toBe("finishing");
+  });
+
+  it("online in the last seconds of the window, and in error: save, sends at once", async () => {
+    const r = rig();
+    await toFinishing(r);
+    const ended = r.finish.calls[0].at;
+    while (r.clock.t - ended < 50000) {
+      await r.clock.advance(250);
+      while (r.finish.calls.length > 0) await r.finish.fail();
+    }
+    expect(phase(r)).toBe("finishing");
+    const count = r.finish.count;
+    await r.online();
+    expect(r.finish.count).toBe(count + 1);
+    await r.finish.fail();
+    await r.clock.advance(6000);
+    expect(phase(r)).toBe("error:save");
+    await r.online();
+    expect(r.finish.count).toBe(count + 2);
+    const s = r.snap() as Extract<StarCatchSnapshot, { phase: "error" }>;
+    await r.finish.reply(done(s.local as never));
+    expect(phase(r)).toBe("result");
+  });
+
+  it("closing after error: save keeps the pending save for a reload; a late done still clears it", async () => {
     const r = rig();
     await toFinishing(r);
     await r.clock.advance(55000);
     r.store.dismiss();
     expect(phase(r)).toBe("hidden");
     expect(r.storage.getItem(PENDING_KEY)).not.toBeNull();
-    await r.finish.reply({ state: "rejected" });
+    await r.finish.replyLast({ state: "rejected" });
+    expect(r.storage.getItem(PENDING_KEY)).not.toBeNull();
+    const local = replay(RULES, SEED, "wide", [])?.result as Result;
+    await r.finish.replyLast(done(local));
     expect(phase(r)).toBe("hidden");
     expect(r.storage.getItem(PENDING_KEY)).toBeNull();
+  });
+
+  it("a late answer from run A during run B is ignored and leaves B's pending save alone", async () => {
+    const r = rig();
+    await toFinishing(r);
+    await r.clock.advance(56000);
+    r.store.dismiss();
+    r.store.open();
+    r.store.start(rectFor("wide"));
+    await r.start.reply(started(SEED + 1, "wide", { runId: RUN_B } as never));
+    await r.clock.advance(1500 + RULES.durationMs + 100);
+    expect(phase(r)).toBe("finishing");
+    const pendingB = r.storage.getItem(PENDING_KEY);
+    expect(JSON.parse(pendingB ?? "null")).toMatchObject({ runId: RUN_B });
+    const a = (r.snap() as Extract<StarCatchSnapshot, { phase: "finishing" }>).local;
+    await r.finish.answer((input) => input.runId === RUN_ID, done(a));
+    await r.finish.answer((input) => input.runId === RUN_ID, { state: "rejected" });
+    while (r.finish.calls.some((c) => c.input.runId === RUN_ID)) {
+      await r.finish.answer((input) => input.runId === RUN_ID, { state: "expired" });
+    }
+    expect(phase(r)).toBe("finishing");
+    expect(r.storage.getItem(PENDING_KEY)).toBe(pendingB);
+    await r.finish.answer((input) => input.runId === RUN_B, done(a));
+    expect(phase(r)).toBe("result");
+    expect(r.storage.getItem(PENDING_KEY)).toBeNull();
+  });
+
+  it.each([
+    ["no result", (l: Result) => ({ ...done(l), result: undefined })],
+    ["a result missing its counts", (l: Result) => ({ ...done(l), result: { score: l.score } })],
+    ["a malformed best", (l: Result) => ({ ...done(l), best: null })],
+    ["a week without best", (l: Result) => ({ ...done(l), week: { rank: 1, above: null } })],
+    ["an unknown state", () => ({ state: "maintenance" })],
+    ["no body", () => null],
+  ])("a finish reply with %s counts as a failed attempt: pending kept, retried, logged", async (_, make) => {
+    const err = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const r = rig();
+    await toFinishing(r);
+    const local = (r.snap() as Extract<StarCatchSnapshot, { phase: "finishing" }>).local;
+    await r.finish.reply(make(local) as never);
+    expect(err).toHaveBeenCalledWith("[star-catch] malformed reply");
+    expect(err).toHaveBeenCalledTimes(1);
+    expect(r.snap()).toMatchObject({ phase: "finishing", retrying: true });
+    expect(r.storage.getItem(PENDING_KEY)).not.toBeNull();
+    await r.clock.advance(1000);
+    expect(r.finish.count).toBe(2);
+    await r.finish.reply(done(local));
+    expect(phase(r)).toBe("result");
   });
 
   it("a store created with a pending save younger than 55 s resumes it", async () => {
@@ -771,27 +934,75 @@ describe("finishing", () => {
     expect(storage.getItem(PENDING_KEY)).toBeNull();
   });
 
-  it("a pending save 55 s old or more, from another sim version, or unreadable is dropped", async () => {
-    for (const [age, v, raw] of [
-      [55000, SIM_VERSION, null],
-      [60000, SIM_VERSION, null],
-      [-5000, SIM_VERSION, null],
-      [1000, SIM_VERSION + 1, null],
-      [1000, SIM_VERSION, "{not json"],
-      [1000, SIM_VERSION, JSON.stringify({ v: SIM_VERSION, runId: RUN_ID, taps: [1, 2], local: { score: 1 }, endedAt: 0 })],
-    ] as const) {
+  describe("a pending save is rebuilt from its own taps and checked field by field", () => {
+    const TAPS = [1000, 10, 10];
+    function entry(clock: Clock, change: Record<string, unknown> = {}) {
+      return { v: SIM_VERSION, runId: RUN_ID, seed: SEED, field: "wide", taps: TAPS, endedAt: clock.epoch() - 1000, ...change };
+    }
+    function load(change: Record<string, unknown> | string, clock = new Clock()) {
       const storage = new MemoryStorage();
+      storage.setItem(PENDING_KEY, typeof change === "string" ? change : JSON.stringify(entry(clock, change)));
+      return { r: rig({ storage, clock }), storage };
+    }
+
+    it("a good entry resumes", () => {
+      const { r } = load({});
+      expect(phase(r)).toBe("finishing");
+      expect(r.finish.inputs).toEqual([{ runId: RUN_ID, taps: TAPS }]);
+    });
+
+    it("an entry a little in the future (clock skew) resumes", () => {
       const clock = new Clock();
-      const local = replay(RULES, SEED, "wide", [])?.result;
-      storage.setItem(
-        PENDING_KEY,
-        raw ?? JSON.stringify({ v, runId: RUN_ID, taps: [], local, endedAt: clock.epoch() - age }),
-      );
-      const r = rig({ storage, clock });
+      const { r } = load({ endedAt: clock.epoch() + 4000 }, clock);
+      expect(phase(r)).toBe("finishing");
+    });
+
+    it.each([
+      ["another sim version", { v: SIM_VERSION + 1 }],
+      ["no version", { v: undefined }],
+      ["a run id that is not a uuid", { runId: "run-1" }],
+      ["a numeric run id", { runId: 5 }],
+      ["a negative seed", { seed: -1 }],
+      ["a seed past uint32", { seed: 2 ** 32 }],
+      ["a fractional seed", { seed: 1.5 }],
+      ["a string seed", { seed: "1" }],
+      ["an unknown field", { field: "square" }],
+      ["taps not in threes", { taps: [1000, 10, 10, 1200] }],
+      ["a fractional tap", { taps: [1000, 10, 10.5] }],
+      ["a string tap", { taps: ["1000", 10, 10] }],
+      ["an unsafe integer tap", { taps: [1000, 10, 2 ** 60] }],
+      ["taps the round refuses", { taps: [2000, 10, 10, 1000, 10, 10] }],
+      ["a tap outside the field", { taps: [1000, 10, 900] }],
+      ["taps that are not a list", { taps: "1000,10,10" }],
+      ["an end in the future", { endedAt: 10_000_000_000_000 }],
+      ["an end that is not a number", { endedAt: "now" }],
+      ["an end 55 s ago", { endedAt: 1_800_000_000_000 + 10_000 - 55000 }],
+    ])("an entry with %s is dropped", (_, change) => {
+      const { r, storage } = load(change as Record<string, unknown>);
       expect(phase(r)).toBe("hidden");
       expect(r.finish.count).toBe(0);
       expect(storage.getItem(PENDING_KEY)).toBeNull();
-    }
+    });
+
+    it("unreadable JSON is dropped", () => {
+      const { r, storage } = load("{not json");
+      expect(phase(r)).toBe("hidden");
+      expect(storage.getItem(PENDING_KEY)).toBeNull();
+    });
+
+    it("a stored total is never shown: the counting screen shows the entry's own replay", () => {
+      const caught = buildStars(RULES, SEED, "wide").find((s) => s.kind === "star");
+      if (!caught) throw new Error("no star");
+      const e = 600;
+      const taps = [caught.spawnMs + e, starX(caught, e), starY(caught, e)];
+      const own = replay(RULES, SEED, "wide", taps)?.result;
+      const { r } = load({ taps, local: { score: 999999 }, score: 999999 });
+      const s = r.snap() as Extract<StarCatchSnapshot, { phase: "finishing" }>;
+      expect(s.phase).toBe("finishing");
+      expect(s.local).toEqual(own);
+      expect(s.local.score).not.toBe(999999);
+      expect(s.local.caught.star).toBe(own?.caught.star);
+    });
   });
 
   it("a store with no storage at all, or one that throws, still plays and saves", async () => {
@@ -852,6 +1063,28 @@ describe("after a round", () => {
     r.store.openBoard("week");
     r.store.playAgain(rectFor("tall"));
     expect(r.snap()).toEqual({ phase: "starting", field: "tall", step: "request" });
+  });
+
+  it("play again with no rect ever given goes to the card: after a resumed save, and from the card's leaderboard", async () => {
+    const clock = new Clock();
+    const storage = new MemoryStorage();
+    storage.setItem(
+      PENDING_KEY,
+      JSON.stringify({ v: SIM_VERSION, runId: RUN_ID, seed: SEED, field: "wide", taps: [], endedAt: clock.epoch() - 1000 }),
+    );
+    const r = rig({ storage, clock });
+    await r.finish.reply(done(replay(RULES, SEED, "wide", [])?.result as Result, { best: { before: 700, isNew: false } }));
+    expect(phase(r)).toBe("result");
+    r.store.playAgain();
+    expect(r.snap()).toEqual({ phase: "invited", best: 700 });
+    r.store.start(rectFor("wide"));
+    expect(phase(r)).toBe("starting:request");
+
+    const q = rig();
+    q.store.open();
+    q.store.openBoard("week");
+    q.store.playAgain();
+    expect(phase(q)).toBe("invited");
   });
 
   it("play again after a refused or expired run", async () => {
@@ -939,6 +1172,83 @@ describe("after a round", () => {
   });
 });
 
+describe("malformed and unknown replies go to that call's failure state", () => {
+  const result = () => replay(RULES, SEED, "wide", []) ?.result as Result;
+
+  it.each([
+    ["claimed without a result", () => ({ state: "claimed", moved: 1, ...placed(result()), result: { score: 1 } })],
+    ["claimed without moved", () => ({ state: "claimed", ...placed(result()) })],
+    ["claimed with a bad week", () => ({ state: "claimed", moved: 1, ...placed(result()), week: { rank: "1" } })],
+    ["an unknown state", () => ({ state: "maybe" })],
+    ["no body", () => undefined],
+  ])("claim: %s is error: claim", async (_, make) => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const r = rig();
+    r.store.claim();
+    await r.claim.reply(make() as never);
+    expect(phase(r)).toBe("error:claim");
+  });
+
+  it.each([
+    ["rows that are not a list", () => ({ ...boardOk("week"), rows: "none" })],
+    ["a row without a name", () => ({ ...boardOk("week"), rows: [{ rank: 1, score: 3, you: false }] })],
+    ["no resetsAt", () => ({ ...boardOk("week"), resetsAt: undefined })],
+    ["a string best", () => ({ ...boardOk("week"), best: "10" })],
+    ["an unknown state", () => ({ state: "maybe" })],
+    ["no body", () => null],
+  ])("board: %s is a failed board, and the card's best is left alone", async (_, make) => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const r = rig();
+    r.store.open();
+    await r.board.reply({ ...(make() as object), range: "all" } as never);
+    expect(r.snap()).toEqual({ phase: "invited", best: null });
+    r.store.openBoard("week");
+    await r.board.reply(make() as never);
+    expect(r.snap()).toMatchObject({ phase: "board", board: "failed" });
+  });
+
+  it.each([
+    ["a numeric shownAs", { state: "saved", shownAs: 5, week: null }],
+    ["a malformed week", { state: "saved", shownAs: "Ivan Y.", week: { rank: 1 } }],
+    ["an unknown state", { state: "maybe" }],
+  ])("name: %s is a failed save", async (_, reply) => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const r = rig({ withName: true });
+    await toPlaying(r, SEED);
+    await endRound(r);
+    await r.finish.reply(done(result(), { needsName: true, shownAs: null, onBoard: false }));
+    r.store.saveName("Ivan", "Yeo");
+    await r.name.reply(reply as never);
+    expect(r.snap()).toMatchObject({ phase: "name", saving: false, failed: "failed" });
+  });
+
+  it.each([
+    ["no hidden flag", { state: "saved" }],
+    ["an unknown state", { state: "maybe" }],
+  ])("hide: %s is a failed hide", async (_, reply) => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const r = rig({ withHide: true });
+    r.store.open();
+    r.store.openBoard("week");
+    await r.board.reply(boardOk("all"));
+    await r.board.reply(boardOk("week"));
+    r.store.setHidden(true);
+    await r.hide.reply(reply as never);
+    expect(r.snap()).toMatchObject({ phase: "board", hiding: "failed" });
+  });
+
+  it("start: a started reply with a bad seed or best is error: start", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    for (const extra of [{ seed: -1 }, { seed: 1.5 }, { best: "10" }, { runId: 7 }]) {
+      const r = rig();
+      r.store.open();
+      r.store.start(rectFor("wide"));
+      await r.start.reply(started(SEED, "wide", extra as never));
+      expect(phase(r)).toBe("error:start");
+    }
+  });
+});
+
 describe("claiming", () => {
   it("claimed goes to the result from the claim; needsName to the name step", async () => {
     const result = replay(RULES, SEED, "wide", [])?.result;
@@ -991,66 +1301,150 @@ describe("claiming", () => {
 });
 
 describe("calls that are not valid do nothing and never throw", () => {
-  it("every method in every reachable phase leaves an unrelated phase's snapshot as it was", async () => {
-    const calls: [string, (r: Rig) => void][] = [
-      ["open", (r) => r.store.open()],
-      ["showHowTo", (r) => r.store.showHowTo()],
-      ["closeHowTo", (r) => r.store.closeHowTo()],
-      ["dismiss", (r) => r.store.dismiss()],
-      ["start", (r) => r.store.start(rectFor("wide"))],
-      ["setRect", (r) => r.store.setRect(rectFor("wide"))],
-      ["pointerDown", (r) => r.store.pointerDown(100, 200, r.clock.t)],
-      ["frame", (r) => r.store.frame()],
-      ["leave", (r) => r.store.leave()],
-      ["retry", (r) => r.store.retry()],
-      ["openBoard", (r) => r.store.openBoard("week")],
-      ["closeBoard", (r) => r.store.closeBoard()],
-      ["setHidden", (r) => r.store.setHidden(true)],
-      ["claim", (r) => r.store.claim()],
-      ["saveName", (r) => r.store.saveName("A", "B")],
-      ["skipName", (r) => r.store.skipName()],
-      ["editName", (r) => r.store.editName()],
-      ["playAgain", (r) => r.store.playAgain()],
-    ];
-    const valid: Record<string, string[]> = {
-      hidden: ["open", "claim", "setRect", "frame"],
-      "starting:request": ["dismiss", "setRect", "frame"],
-      finishing: ["setRect", "frame"],
-      "error:refused": ["dismiss", "playAgain", "setRect", "frame"],
-      claiming: ["dismiss", "setRect", "frame"],
-    };
-    const reach: Record<string, (r: Rig) => Promise<void>> = {
-      hidden: async () => undefined,
-      "starting:request": async (r) => {
+  const calls: [string, (r: Rig) => void][] = [
+    ["open", (r) => r.store.open()],
+    ["showHowTo", (r) => r.store.showHowTo()],
+    ["closeHowTo", (r) => r.store.closeHowTo()],
+    ["dismiss", (r) => r.store.dismiss()],
+    ["start", (r) => r.store.start(rectFor("wide"))],
+    ["setRect", (r) => r.store.setRect(rectFor("wide"))],
+    ["pointerDown", (r) => r.store.pointerDown(100, 200, r.clock.t)],
+    ["frame", (r) => r.store.frame()],
+    ["leave", (r) => r.store.leave()],
+    ["retry", (r) => r.store.retry()],
+    ["openBoard", (r) => r.store.openBoard("week")],
+    ["closeBoard", (r) => r.store.closeBoard()],
+    ["setHidden", (r) => r.store.setHidden(true)],
+    ["claim", (r) => r.store.claim()],
+    ["saveName", (r) => r.store.saveName("A", "B")],
+    ["skipName", (r) => r.store.skipName()],
+    ["editName", (r) => r.store.editName()],
+    ["playAgain", (r) => r.store.playAgain()],
+  ];
+
+  async function finished(r: Rig, extra = {}) {
+    await toPlaying(r, SEED);
+    await endRound(r);
+    const s = r.snap() as Extract<StarCatchSnapshot, { phase: "finishing" }>;
+    await r.finish.reply(done(s.local, extra));
+  }
+
+  async function startAnswer(r: Rig, state: "busy" | "stale" | "off" | "unavailable") {
+    r.store.open();
+    r.store.start(rectFor("wide"));
+    await r.start.reply({ state });
+  }
+
+  const reach: Record<string, [(r: Rig) => Promise<void>, string[]]> = {
+    hidden: [async () => undefined, ["open", "claim"]],
+    invited: [async (r) => r.store.open(), ["showHowTo", "dismiss", "start", "openBoard"]],
+    howto: [
+      async (r) => {
+        r.store.open();
+        r.store.showHowTo();
+      },
+      ["closeHowTo", "dismiss", "start", "openBoard"],
+    ],
+    "starting:request": [
+      async (r) => {
         r.store.open();
         r.store.start(rectFor("wide"));
       },
-      finishing: async (r) => {
+      ["dismiss"],
+    ],
+    "starting:countdown": [
+      async (r) => {
+        r.store.open();
+        r.store.start(rectFor("wide"));
+        await r.start.reply(started(SEED));
+      },
+      ["dismiss"],
+    ],
+    playing: [async (r) => toPlaying(r, SEED), ["leave"]],
+    finishing: [
+      async (r) => {
         await toPlaying(r, SEED);
         await endRound(r);
       },
-      "error:refused": async (r) => {
+      [],
+    ],
+    result: [async (r) => finished(r), ["dismiss", "openBoard", "playAgain"]],
+    name: [
+      async (r) => finished(r, { needsName: true, shownAs: null, onBoard: false }),
+      ["dismiss", "saveName", "skipName"],
+    ],
+    board: [
+      async (r) => {
+        r.store.open();
+        await r.board.reply(boardOk("all"));
+        r.store.openBoard("week");
+        await r.board.reply(boardOk("week"));
+      },
+      ["dismiss", "closeBoard", "openBoard", "playAgain", "setHidden"],
+    ],
+    claiming: [async (r) => r.store.claim(), ["dismiss"]],
+    "error:start": [async (r) => startAnswer(r, "unavailable"), ["dismiss", "retry"]],
+    "error:rest": [async (r) => startAnswer(r, "busy"), ["dismiss", "retry"]],
+    "error:off": [async (r) => startAnswer(r, "off"), ["dismiss"]],
+    "error:stale": [async (r) => startAnswer(r, "stale"), ["dismiss"]],
+    "error:save": [
+      async (r) => {
+        r.finish.auto = () => ({ state: "unavailable" });
+        await toPlaying(r, SEED);
+        await endRound(r);
+        await r.clock.advance(56000);
+      },
+      ["dismiss", "retry"],
+    ],
+    "error:save-gone": [
+      async (r) => {
+        await toPlaying(r, SEED);
+        await endRound(r);
+        await r.finish.reply({ state: "expired" });
+      },
+      ["dismiss", "playAgain"],
+    ],
+    "error:refused": [
+      async (r) => {
         await toPlaying(r, SEED);
         await endRound(r);
         await r.finish.reply({ state: "rejected" });
       },
-      claiming: async (r) => {
+      ["dismiss", "playAgain"],
+    ],
+    "error:claim": [
+      async (r) => {
         r.store.claim();
+        await r.claim.reply({ state: "unavailable" });
       },
-    };
-    for (const [name, get] of Object.entries(reach)) {
-      for (const [method, run] of calls) {
-        if (valid[name].includes(method)) continue;
-        const r = rig();
-        await get(r);
-        expect(phase(r)).toBe(name);
-        const before = r.snap();
-        expect(() => run(r)).not.toThrow();
-        await flush();
-        expect(r.snap(), `${method} in ${name}`).toBe(before);
-      }
+      ["dismiss", "retry"],
+    ],
+  };
+
+  it.each(Object.keys(reach))("in %s, every call that is not valid leaves the snapshot as it was and none throws", async (name) => {
+    const [get, valid] = reach[name];
+    for (const [method, run] of calls) {
+      const r = rig();
+      await get(r);
+      expect(phase(r)).toBe(name);
+      const before = r.snap();
+      expect(() => run(r)).not.toThrow();
+      await flush();
+      if (valid.includes(method)) expect(r.snap(), `${method} in ${name}`).not.toBe(before);
+      else expect(r.snap(), `${method} in ${name}`).toBe(before);
     }
   });
+
+  it.each(["error:refused", "error:save-gone", "error:start", "error:rest", "error:stale", "error:off", "error:save", "error:claim"])(
+    "dismiss from %s reaches hidden",
+    async (name) => {
+      const r = rig();
+      await reach[name][0](r);
+      r.store.dismiss();
+      expect(phase(r)).toBe("hidden");
+      expect(r.store.frame()).toBeNull();
+    },
+  );
 
   it("garbage arguments never throw", async () => {
     const r = rig();
