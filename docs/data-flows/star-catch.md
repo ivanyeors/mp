@@ -42,6 +42,12 @@ sequenceDiagram
 
 - **A repeat finish** with the same taps gets the stored result back; any other taps get
   `rejected`. Two finishes at once: the second waits on the row lock and then matches nothing.
+  The taps' SHA-256 is worked out by `star_catch_finish` from the taps it stores, not sent to it.
+- **The result screen** reads `star_catch_standing` for the finished run: the owner's best before
+  it, the name they are shown by, whether this round counts on the board, their place this week
+  and the row above, and where the total would stand (shown to a guest). A flagged round gets the
+  same answer as a hidden one: no place. A signed-in Staff member plays under a guest key and is
+  never moved onto the board.
 - **Flags are silent.** A flagged run is stored, scored and shown to its player, with
   `eligible = false`, and is never ranked. No reply says it was flagged.
 - **Names are read at read time.** The board shows first name and last initial from
