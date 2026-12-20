@@ -971,6 +971,31 @@ describe("recording a Cancelled or Declined Result as paid in store (owner, 2026
     });
   });
 
+  it.each(["cancelled", "declined", "expired"])(
+    "MONEY: one %s whose Balance payment landed online after it ended is refused as paid online, at quote and record",
+    async (status) => {
+      seed([ended(status, { topup_payment_intent_id: "pi_topup", topup_paid_at: LINK_DROPPED_AT })]);
+      for (const res of [await quote(), await record()]) {
+        expect(res.status).toBe(409);
+        expect((await res.json()).error).toBe(PAID_IN_STORE_REFUSAL.balancePaid);
+      }
+      expect(h.db.orders).toEqual([]);
+      expect(result(PILLOW)).toMatchObject({ status, order_id: null });
+    },
+  );
+
+  it("MONEY: if putting a build back fails after the claim, its unpaid Order is kept in To do rather than deleted", async () => {
+    seed([ended("cancelled", { payment_intent_id: "pi_released" })]);
+    held("pi_released", "canceled");
+    h.broken = (table, patch) =>
+      table === "mp_config_responses" && (patch.final_amount != null || patch.status === "cancelled");
+    expect((await record()).status).toBe(500);
+    const order = onlyOrder();
+    const row = result(PILLOW) as Parameters<typeof resultStage>[0] & Row;
+    expect(row).toMatchObject({ status: "awaiting_payment", order_id: order.id });
+    expect(bucketFor({ ...row, ...resultStage(row), order: { status: "pending", paid_at: null } })).toBe("to_do");
+  });
+
   it("pressed twice at once on a cancelled one, makes one Order", async () => {
     seed([ended("cancelled")]);
     const [a, b] = await Promise.all([record(), record()]);

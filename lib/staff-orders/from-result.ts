@@ -399,6 +399,14 @@ export async function createOrderFromResult(
 
   const undo = async (status: number, error: string): Promise<FromResultOutcome> => {
     await giveBack();
+    const { data: stillClaimed, error: readErr } = await admin.from("mp_config_responses").select("id").eq("order_id", orderId);
+    if (readErr || stillClaimed?.length) {
+      return refuse(
+        status,
+        `${error} Order ${String(order.order_number)} was made but its customisation could not be put back, so the Order is kept unpaid: open it and press Mark as paid, or cancel it.`,
+        orderId,
+      );
+    }
     await admin.from("orders").delete().eq("id", orderId);
     return refuse(status, error);
   };

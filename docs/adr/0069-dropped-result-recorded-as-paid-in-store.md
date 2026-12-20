@@ -167,7 +167,21 @@ Rules settled for it:
   `cancelled` or `declined`; the lifecycle's `order` transition now takes the last two too, with no
   live hold), only while `payment_intent_id` is still the hold Stripe said was released (or still
   empty), and clears it, so the captured Result names no card. An undo gives both the status and the
-  hold id back. A card cannot land on an ended Result: the card attach takes only `held`.
+  hold id back and deletes the Order, but only when every build was put back; otherwise the Order is
+  kept unpaid and the Result stays `awaiting_payment` in *To do*, as when marking paid fails. A
+  fallback unpaid Order that Staff cancel reopens the Result as *Did not pay* (`held`, no hold id),
+  whatever it read before, as for *Hold expired*. A card cannot land on an ended Result: the card
+  attach takes only `held`.
+- **A Balance payment that lands after the Result ended.** Accept opens a Balance payment Checkout
+  and leaves the Result `assigned`; Staff can then cancel or decline it while that Checkout is
+  still open. The webhook now also stamps `topup_payment_intent_id` and `topup_paid_at` on a
+  `declined`, `expired` or `cancelled` Result with no Order (still recording a webhook failure, since
+  the money must be settled by hand), so record-as-paid refuses it as "balance paid online". If the
+  Balance payment lands after the Result was recorded as paid in store (it already has an Order),
+  the webhook failure says the customer paid twice and the online payment needs refunding. Open for
+  the owner: the Checkout itself stays open until Stripe expires it. The fuller fix stores the
+  Balance payment Checkout session id on the Result and expires it at Cancel, Decline, the expiry
+  sweep and the record claim; it needs a database column.
 - **Paired build (replaces "Both builds or neither").** The builds carried are the ones the Results
   list shows together: the anchor and its partner, except a partner that ended while the anchor has
   not (a companion dropped at Accept, ADR 0026, or cancelled on its own), which is left out and the

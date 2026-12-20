@@ -55,7 +55,10 @@ Results stay excluded.
   `account-queue.test.ts`, `dropped-paid-in-store.test.ts`).
 - [x] A possibly-live hold is refused, never guessed (`dropped-paid-in-store.test.ts`, MONEY tests).
 - [x] Recording is unchanged: one Order, paid, Self-collect, dated at the Result, Costings price.
-- [x] Undo gives `cancelled`/`declined`/`expired` back with the hold id; two presses make one Order.
+- [x] Undo gives `cancelled`/`declined`/`expired` back with the hold id; if a build can't be put
+  back the unpaid Order is kept in *To do* instead of deleted; two presses make one Order.
+- [x] An ended Result whose Balance payment landed online is refused as "balance paid online"
+  (`dropped-paid-in-store.test.ts`, `late-balance-payment.test.ts`).
 - [x] An unpriceable build never reaches Order creation; the refusal says what to do.
 - [x] A pair is never recorded with a listed build left out.
 - [x] The reorder exclusion holds for every ended reason.
@@ -63,6 +66,20 @@ Results stay excluded.
 - [x] No new status, table or migration.
 
 ## Open
+
+- **A Balance payment paid after the Result was recorded in store (Scenario A).** Accept opens a
+  Balance payment Checkout and leaves the Result `assigned`. If Staff cancel it, record it as paid
+  in store, and the customer then pays that still-open Checkout, the money lands in Stripe with the
+  Result already on a paid Order. The webhook records a failure saying the customer has paid twice
+  and the online payment needs refunding; nothing refunds it automatically. The fuller fix: store
+  the Balance payment Checkout session id on the Result and expire it at Cancel, Decline, the
+  expiry sweep and the record claim. That needs a database column, so it is left to the owner.
+  (Scenario B, paid online before Staff record it, is closed: the webhook stamps the ended Result
+  and record-as-paid refuses it as "balance paid online".)
+- **Existing, not changed here:** resubmitting an ended Result from the configurator
+  (`app/api/results/hold/submit.ts`) writes `held` with `payment_intent_id` null, so a
+  Force-cancelled Result whose release failed loses its live hold id and could then be recorded
+  with no Stripe check.
 
 - An ended Result with no priceable build cannot be finished by hand: *Finish customisation…*
   writes `held` from a Draft, and extending it to an ended status would reopen that Result.

@@ -438,7 +438,8 @@ steps from Results in one request: **`POST /api/results/[id]/paid-in-store`**
 takes it, `sendReceipt`, and `total`, the price the popup showed),
 `recordPaidInStore` (`lib/staff-orders/dropped-paid-in-store.ts`). For any
 Dropped Result (owner, 2026-12-20) with no open or paid Order, no balance paid
-online, no open reorder of an ended build, a build that can be priced, not
+online (`topup_paid_at`; the webhook also stamps a Balance payment that lands
+after the Result ended, and records it as a failure to settle by hand), no open reorder of an ended build, a build that can be priced, not
 Assist link or Partner-assisted, with an email or a Customer. A card hold it
 names must read `canceled` in Stripe (read at quote and at record); the claim
 takes `held`, `expired`, `cancelled` or `declined` only while that hold id is
@@ -447,14 +448,19 @@ a build that ended while its anchor did not is left out. A Stripe payment is che
 `total` before anything is written, and `createOrderFromResult` refuses (409,
 nothing made) when Costings now prices it at anything but `total`.
 `createOrderFromResult` with `from: "dropped_result"` claims every build in
-one update (status, `order_id`, `assigned_at`; each still with no card and in
-one of the statuses the plan read, `held` or `expired`, so a card hold
-attaching at the same moment wins or loses for the whole pair), then
+one update (status, `order_id`, `assigned_at`, and `payment_intent_id`
+cleared; each still in one of the statuses the plan read, `held`, `expired`,
+`cancelled` or `declined`, and each still with no card or with exactly the hold
+Stripe said was released, so a card hold attaching at the same moment wins or
+loses for the whole pair), then
 fills in each build: its price, the Self-collect delivery at the studio, and
 `authorized_amount` cleared, so a card step leaves no card request behind. An
-undo gives back the status, the delivery, `archived_at` (in its own write,
-after the trigger has cleared it) and, where the fill cleared it, the
-card-step amount. Then `markStaffOrderPaid` settles it at once:
+undo gives back the status, the hold id (`payment_intent_id`), the delivery,
+`archived_at` (in its own write, after the trigger has cleared it) and, where
+the fill cleared it, the card-step amount, then deletes the Order. If a build
+could not be put back, the Order is kept unpaid instead of deleted: the Result
+stays `awaiting_payment` in *To do*, and cancelling that Order reopens it as
+*Did not pay* (`held`, with no hold id). Then `markStaffOrderPaid` settles it at once:
 a payment outside Stripe is dated at the Result's `created_at` (`paid_at`, the
 ledger `occurred_at`, and `delivered_at` when handed over), a Stripe payment
 by Stripe; `sendReceipt: false` sends neither email. Stock, coupon, Points and

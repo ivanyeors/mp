@@ -86,6 +86,34 @@ async function orderIdForIntent(admin: SupabaseClient, paymentIntentId: string):
   return (charge?.order_id as string | undefined) ?? null;
 }
 
+const ENDED_RESULT = ["declined", "expired", "cancelled"];
+
+async function stampBalancePaidLate(
+  admin: SupabaseClient,
+  event: Stripe.Event,
+  resultId: string,
+  paymentIntent: string,
+): Promise<string> {
+  const { data: ended, error: endedError } = await admin
+    .from("mp_config_responses")
+    .update({ topup_payment_intent_id: paymentIntent, topup_paid_at: stripeEventTime(event) })
+    .eq("id", resultId)
+    .in("status", ENDED_RESULT)
+    .is("order_id", null)
+    .is("topup_payment_intent_id", null)
+    .select("id, status");
+  if (endedError) throw new Error(`Top-up stamp failed for Result ${resultId}: ${endedError.message}`);
+  const stampedEnded = (ended ?? [])[0] as { status: string } | undefined;
+  if (stampedEnded) {
+    return `Balance payment ${paymentIntent} for Result ${resultId} arrived after the Result had ended (${stampedEnded.status}). It is marked paid online on the Result, so it can't be recorded as paid in store. Refund or settle it by hand.`;
+  }
+  const { data: now } = await admin.from("mp_config_responses").select("status, order_id").eq("id", resultId).maybeSingle();
+  if (now?.order_id) {
+    return `Balance payment ${paymentIntent} for Result ${resultId} arrived after the Result already had Order ${now.order_id}: the customer has paid twice. Refund this online payment.`;
+  }
+  return `Balance payment ${paymentIntent} for Result ${resultId} arrived after the Result left assigned/accepted. Refund or settle it by hand.`;
+}
+
 async function recordWebhookFailure(
   admin: SupabaseClient,
   event: Stripe.Event,
@@ -291,7 +319,7 @@ export async function POST(req: Request) {
                 .select("id");
               if (stampError) throw new Error(`Top-up stamp failed for Result ${resultId}: ${stampError.message}`);
               if (!stamped?.length) {
-                const detail = `Balance payment ${paymentIntent} for Result ${resultId} arrived after the Result left assigned/accepted. Refund or settle it by hand.`;
+                const detail = await stampBalancePaidLate(admin, event, resultId, paymentIntent);
                 console.error(`[stripe/webhook] ${detail}`);
                 await recordWebhookFailure(admin, event, detail);
               }
