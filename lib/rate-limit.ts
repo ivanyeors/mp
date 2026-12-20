@@ -56,12 +56,12 @@ export async function tooManyRequests(
   return results.some(Boolean) ? NextResponse.json({ error: message }, { status: 429 }) : null;
 }
 
+export function ipFromHeaders(h: Pick<Headers, "get">): string {
+  return h.get("x-forwarded-for")?.split(",")[0]?.trim() || h.get("x-real-ip") || "unknown";
+}
+
 export function clientIp(req: Request): string {
-  return (
-    req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
-    req.headers.get("x-real-ip") ||
-    "unknown"
-  );
+  return ipFromHeaders(req.headers);
 }
 
 export function resetRateLimits(): void {

@@ -1,0 +1,241 @@
+// Star catch (PRD-star-catch, ADR 0071): stand-ins for every star_catch_
+// function of 20261221100000_star_catch.sql, keeping rounds in memory with
+// the same rules (one owner, three open rounds, one finish, the owner check,
+// the deadline and the database clock, a repeat with the same taps gets the
+// stored result), and three Customers already on the leaderboard. The action
+// tests (app/[lang]/explore/__tests__/star-catch-actions.test.ts) run the
+// actions against createStarCatchDb, so this is the same fake they prove.
+// Every name and total is made up.
+//
+//   preview start, then play a round on /explore; the board shows Mei T., Arjun K. and Hana L.
+
+import { createHash, randomInt, randomUUID } from "node:crypto";
+
+const sha = (s) => createHash("sha256").update(s).digest("hex");
+const canonical = (taps) => `[${taps.join(",")}]`;
+const DAY = 86_400_000;
+const SGT = 8 * 3_600_000;
+
+export function displayName(first, last) {
+  const clean = (s) => String(s ?? "").replace(/[\p{Cc}\s]+/gu, " ").trim();
+  const f0 = clean(first);
+  const l0 = clean(last);
+  const f = f0.includes("@") ? "" : [...f0].slice(0, 16).join("").trim();
+  const l = l0.includes("@") ? "" : [...l0].slice(0, 1).join("").toUpperCase();
+  if (!f) return null;
+  return l ? `${f} ${l}.` : f;
+}
+
+export function weekStart(nowMs) {
+  const local = new Date(nowMs + SGT);
+  const since = (local.getUTCDay() + 6) % 7;
+  return Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate()) - since * DAY - SGT;
+}
+
+export function createStarCatchDb(opts = {}) {
+  const now = opts.now ?? (() => Date.now());
+  const drawSeed = opts.drawSeed ?? (() => randomInt(0, 2 ** 32));
+  const customers = opts.customers ?? (() => []);
+  const enabled = opts.enabled ?? (() => true);
+  const runs = new Map();
+  const blocks = new Set();
+  const hidden = new Set();
+  const calls = [];
+  const owns = (r, c, g) => (c != null && r.customer_id === c) || (g != null && r.guest_key_hash === g);
+  const customer = (id) => customers().find((c) => c.id === id) ?? null;
+  const nameOf = (id) => {
+    const c = customer(id);
+    return c ? displayName(c.first_name, c.last_name) : null;
+  };
+  const invalid = (message) => {
+    const e = new Error(message);
+    e.code = "22023";
+    throw e;
+  };
+
+  const bests = (week, versions) => {
+    const from = weekStart(now());
+    const best = new Map();
+    for (const r of runs.values()) {
+      if (r.status !== "finished" || !r.eligible || !r.customer_id || !versions.includes(r.sim_version)) continue;
+      if (blocks.has(r.customer_id) || hidden.has(r.customer_id) || !nameOf(r.customer_id)) continue;
+      if (week && r.finished_at < from) continue;
+      const b = best.get(r.customer_id);
+      if (!b || r.score > b.score || (r.score === b.score && (r.finished_at < b.finished_at || (r.finished_at === b.finished_at && r.id < b.id)))) {
+        best.set(r.customer_id, r);
+      }
+    }
+    return [...best.values()]
+      .sort((a, b) => b.score - a.score || a.finished_at - b.finished_at || (a.id < b.id ? -1 : 1))
+      .map((r, i) => ({ customer_id: r.customer_id, run_id: r.id, score: r.score, finished_at: r.finished_at, name: nameOf(r.customer_id), rank: i + 1 }));
+  };
+  const place = (score, week, versions) => 1 + bests(week, versions).filter((b) => b.score >= score).length;
+
+  const rpc = {
+    star_catch_start({ p_customer_id = null, p_guest_key_hash = null, p_field, p_sim_version, p_deadline_ms }) {
+      if ((p_customer_id == null) === (p_guest_key_hash == null) || !(p_deadline_ms >= 1000 && p_deadline_ms <= 600000)) {
+        invalid("A round has one owner and a deadline");
+      }
+      if (p_field !== "wide" && p_field !== "tall") invalid("field");
+      if (!enabled()) return [{ run_id: null, seed: null, reason: "off" }];
+      const t = now();
+      const open = [...runs.values()].filter((r) => r.status === "open" && r.deadline_at > t && owns(r, p_customer_id, p_guest_key_hash));
+      if (open.length >= 3) return [{ run_id: null, seed: null, reason: "busy" }];
+      const id = randomUUID();
+      const seed = drawSeed();
+      runs.set(id, {
+        id, customer_id: p_customer_id, guest_key_hash: p_customer_id ? null : p_guest_key_hash, status: "open",
+        sim_version: p_sim_version, field: p_field, seed, started_at: t, deadline_at: t + p_deadline_ms,
+        finished_at: null, taps: null, taps_sha256: null, score: null, stats: null, eligible: true, flags: 0, claimed_at: null,
+      });
+      return [{ run_id: id, seed, reason: "started" }];
+    },
+    star_catch_run({ p_run_id, p_customer_id = null, p_guest_key_hash = null }) {
+      const r = runs.get(p_run_id);
+      if (!r || !owns(r, p_customer_id, p_guest_key_hash)) return [];
+      const t = now();
+      return [{
+        status: r.status, sim_version: r.sim_version, field: r.field, seed: r.seed, elapsed_ms: Math.floor(t - r.started_at),
+        expired: r.status === "open" && t > r.deadline_at, taps_sha256: r.taps_sha256, score: r.score, stats: r.stats, eligible: r.eligible,
+      }];
+    },
+    star_catch_finish({ p_run_id, p_customer_id = null, p_guest_key_hash = null, p_taps, p_last_tap_ms, p_tolerance_ms, p_score, p_stats, p_flags }) {
+      if (!Array.isArray(p_taps) || p_taps.length % 3 !== 0 || p_taps.length > 1800 || !(p_score >= 0) || !p_stats
+          || !(p_tolerance_ms >= 0 && p_tolerance_ms <= 1000)) {
+        invalid("A finish carries a tap list, a total and the stats");
+      }
+      const digest = sha(canonical(p_taps));
+      const r = runs.get(p_run_id);
+      const t = now();
+      if (!r || !owns(r, p_customer_id, p_guest_key_hash)) return [{ reason: "gone", score: null, stats: null, eligible: null }];
+      if (r.status === "finished") {
+        return r.taps_sha256 === digest
+          ? [{ reason: "replayed", score: r.score, stats: r.stats, eligible: r.eligible }]
+          : [{ reason: "gone", score: null, stats: null, eligible: null }];
+      }
+      if (t > r.deadline_at) return [{ reason: "expired", score: null, stats: null, eligible: null }];
+      if ((p_last_tap_ms ?? 0) > t - r.started_at + p_tolerance_ms) return [{ reason: "early", score: null, stats: null, eligible: null }];
+      Object.assign(r, {
+        status: "finished", finished_at: t, taps: [...p_taps], taps_sha256: digest, score: p_score,
+        stats: structuredClone(p_stats), flags: p_flags ?? 0, eligible: (p_flags ?? 0) === 0 && !blocks.has(r.customer_id),
+      });
+      return [{ reason: "finished", score: r.score, stats: r.stats, eligible: r.eligible }];
+    },
+    star_catch_claim({ p_customer_id, p_guest_key_hash }) {
+      if (!p_customer_id || !p_guest_key_hash) return [{ moved: 0, best_run_id: null }];
+      const t = now();
+      for (const r of [...runs.values()]) if (r.guest_key_hash === p_guest_key_hash && r.status === "open") runs.delete(r.id);
+      const moved = [...runs.values()].filter((r) => r.guest_key_hash === p_guest_key_hash && r.status === "finished" && r.finished_at > t - 30 * DAY);
+      for (const r of moved) {
+        Object.assign(r, { customer_id: p_customer_id, guest_key_hash: null, claimed_at: t, eligible: r.eligible && !blocks.has(p_customer_id) });
+      }
+      moved.sort((a, b) => b.score - a.score || a.finished_at - b.finished_at || (a.id < b.id ? -1 : 1));
+      return [{ moved: moved.length, best_run_id: moved[0]?.id ?? null }];
+    },
+    star_catch_bests({ p_week, p_sim_versions }) {
+      return bests(Boolean(p_week), p_sim_versions).map((b) => ({
+        customer_id: b.customer_id, run_id: b.run_id, score: b.score, finished_at: new Date(b.finished_at).toISOString(), name: b.name,
+      }));
+    },
+    star_catch_board({ p_customer_id = null, p_week, p_limit, p_sim_versions }) {
+      const ranked = bests(Boolean(p_week), p_sim_versions);
+      const limit = Math.min(Math.max(p_limit ?? 20, 1), 100);
+      const mine = ranked.find((k) => k.customer_id === p_customer_id);
+      return ranked
+        .filter((k) => k.rank <= limit || k === mine || (mine && k.rank === mine.rank - 1))
+        .map((k) => ({ rank: k.rank, name: k.name, score: k.score, is_viewer: k === mine, players: ranked.length }));
+    },
+    star_catch_place({ p_score, p_week, p_sim_versions }) {
+      return place(p_score, Boolean(p_week), p_sim_versions);
+    },
+    star_catch_viewer({ p_customer_id = null, p_guest_key_hash = null, p_sim_versions }) {
+      const mine = [...runs.values()].filter((r) => r.status === "finished" && p_sim_versions.includes(r.sim_version) && owns(r, p_customer_id, p_guest_key_hash));
+      return [{ best: mine.length ? Math.max(...mine.map((r) => r.score)) : null, shown_as: p_customer_id ? nameOf(p_customer_id) : null }];
+    },
+    star_catch_standing({ p_run_id, p_customer_id = null, p_guest_key_hash = null, p_sim_versions }) {
+      const run = runs.get(p_run_id);
+      if (!run || run.status !== "finished" || !owns(run, p_customer_id, p_guest_key_hash)) return [];
+      const name = run.customer_id ? nameOf(run.customer_id) : null;
+      const listed = Boolean(run.customer_id) && name !== null && !blocks.has(run.customer_id) && !hidden.has(run.customer_id)
+        && run.eligible && p_sim_versions.includes(run.sim_version);
+      const week = bests(true, p_sim_versions);
+      const mine = listed ? week.find((k) => k.customer_id === run.customer_id) : undefined;
+      const above = mine ? week.find((k) => k.rank === mine.rank - 1) : undefined;
+      const before = [...runs.values()].filter((o) => o.status === "finished" && o.id !== run.id && p_sim_versions.includes(o.sim_version)
+        && o.finished_at <= run.finished_at && owns(o, run.customer_id, run.guest_key_hash));
+      return [{
+        score: run.score, stats: run.stats, best_before: before.length ? Math.max(...before.map((o) => o.score)) : null,
+        shown_as: name, on_board: listed, week_rank: mine?.rank ?? null, above_name: above?.name ?? null, above_score: above?.score ?? null,
+        would_week: place(run.score, true, p_sim_versions), would_all: place(run.score, false, p_sim_versions),
+      }];
+    },
+    star_catch_set_name({ p_customer_id, p_first, p_last }) {
+      const f = String(p_first ?? "").trim();
+      const l = String(p_last ?? "").trim();
+      if (f.length < 1 || f.length > 30 || l.length < 1 || l.length > 30) invalid("A name is 1 to 30 characters");
+      const c = customer(p_customer_id);
+      if (!c) return null;
+      if (displayName(c.first_name, null) === null) c.first_name = f;
+      if (displayName(c.last_name, null) === null) c.last_name = l;
+      return displayName(c.first_name, c.last_name);
+    },
+    star_catch_set_hidden({ p_customer_id, p_hidden }) {
+      if (p_hidden) hidden.add(p_customer_id);
+      else hidden.delete(p_customer_id);
+      return hidden.has(p_customer_id);
+    },
+    star_catch_sweep() {
+      return null;
+    },
+    star_catch_display_name({ p_first, p_last }) {
+      return displayName(p_first, p_last);
+    },
+  };
+  const traced = Object.fromEntries(
+    Object.entries(rpc).map(([name, fn]) => [name, (args) => {
+      calls.push({ name, args: structuredClone(args) });
+      return fn(args);
+    }]),
+  );
+  return { rpc: traced, runs, blocks, hidden, calls };
+}
+
+export const SEEDED_PLAYERS = [
+  { id: "5c000000-0000-4000-8000-000000000001", email: "mei@preview.local", first_name: "Mei", last_name: "Tan", score: 11240 },
+  { id: "5c000000-0000-4000-8000-000000000002", email: "arjun@preview.local", first_name: "Arjun", last_name: "Kumar", score: 8630 },
+  { id: "5c000000-0000-4000-8000-000000000003", email: "hana@preview.local", first_name: "Hana", last_name: "Lim", score: 4170 },
+];
+
+export default function starCatch({ now }) {
+  let tables = { customers: [] };
+  let settings = [];
+  const db = createStarCatchDb({
+    customers: () => tables.customers ?? [],
+    enabled: () => (settings.find((s) => s.key === "star_catch_enabled")?.value ?? "true").trim().toLowerCase() === "true",
+  });
+  SEEDED_PLAYERS.forEach((p, i) => {
+    const at = now.getTime() - (i + 1) * 600_000;
+    db.runs.set(`5c100000-0000-4000-8000-00000000000${i + 1}`, {
+      id: `5c100000-0000-4000-8000-00000000000${i + 1}`, customer_id: p.id, guest_key_hash: null, status: "finished", sim_version: 1,
+      field: "wide", seed: 20261220 + i, started_at: at - 61_000, deadline_at: at + 67_000, finished_at: at, taps: [],
+      taps_sha256: sha("[]"), score: p.score, stats: { score: p.score }, eligible: true, flags: 0, claimed_at: null,
+    });
+  });
+  const bound = Object.fromEntries(
+    Object.entries(db.rpc).map(([name, fn]) => [name, (args, ctx) => {
+      tables = ctx.tables;
+      settings = ctx.tables.site_settings ?? [];
+      return fn(args);
+    }]),
+  );
+  return {
+    tables: {
+      customers: SEEDED_PLAYERS.map((p) => ({
+        id: p.id, email: p.email, first_name: p.first_name, last_name: p.last_name, locale: "en-US",
+        created_at: now.toISOString(), updated_at: now.toISOString(),
+      })),
+      site_settings: [{ key: "star_catch_enabled", value: "true" }],
+    },
+    rpc: bound,
+  };
+}

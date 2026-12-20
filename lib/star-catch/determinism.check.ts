@@ -11,6 +11,7 @@ const DIR = join(process.cwd(), "lib/star-catch");
 const CORE = ["field.ts", "prng.ts", "rules.ts", "schedule.ts", "path.ts", "round.ts"];
 const VIEW = ["view.ts"];
 const PLAIN = ["version.ts"];
+const SERVER = ["server.ts", "plausible.ts"];
 const SKIPPED = ["determinism.check.ts"];
 const CORE_MODULES = new Set(CORE.map((f) => `./${f.slice(0, -3)}`));
 
@@ -239,7 +240,7 @@ function listFiles(): string[] {
   return readdirSync(DIR).filter((f) => !statSync(join(DIR, f)).isDirectory());
 }
 
-const unclassified = listFiles().filter((f) => ![...CORE, ...VIEW, ...PLAIN, ...SKIPPED].includes(f));
+const unclassified = listFiles().filter((f) => ![...CORE, ...VIEW, ...PLAIN, ...SERVER, ...SKIPPED].includes(f));
 assert.deepEqual(
   unclassified,
   [],
