@@ -85,6 +85,10 @@ Results stay excluded.
   expiry sweep and the record claim. That needs a database column, so it is left to the owner.
   (Scenario B, paid online before Staff record it, is closed: the webhook stamps the ended Result
   and record-as-paid refuses it as "balance paid online".)
+  Owner, 2026-12-20: once Staff have marked it paid, a customer who presses Accept is sent to that
+  paid Order. Accept already does this (a `captured` Result answers with its Order and opens no
+  payment page; pinned in `app/api/results/[id]/accept/__tests__/topup-email.test.ts`). What is
+  left is only a Stripe payment page the customer already had open before Staff recorded it.
 - **Existing, not changed here:** resubmitting an ended Result from the configurator
   (`app/api/results/hold/submit.ts`) writes `held` with `payment_intent_id` null, so a
   Force-cancelled Result whose release failed loses its live hold id and could then be recorded

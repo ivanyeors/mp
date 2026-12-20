@@ -93,7 +93,7 @@ export function MeasuredByField({
       staff={staff ?? []}
       disabled={disabled}
       onChange={onChange}
-      className="w-full"
+      className="w-full min-w-0"
     />
   );
 }

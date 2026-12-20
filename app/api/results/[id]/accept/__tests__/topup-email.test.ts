@@ -157,3 +157,22 @@ describe("POST /api/results/[id]/accept — the Balance payment checkout is the 
     expect(await res.json()).toMatchObject({ error: expect.any(String) });
   });
 });
+
+describe("POST /api/results/[id]/accept — a Result Staff already recorded as paid in store", () => {
+  it("MONEY: sends the customer to that paid Order and opens no payment page", async () => {
+    h.db.mp_config_responses = [assignedRow({ status: "captured", order_id: "order-in-store", payment_intent_id: null })];
+    const res = await accept();
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ ok: true, status: "captured", orderId: "order-in-store" });
+    expect(h.createTopUpCheckout).not.toHaveBeenCalled();
+    expect(h.db.mp_config_responses[0]).toMatchObject({ status: "captured", order_id: "order-in-store", topup_paid_at: null });
+  });
+
+  it("MONEY: opens no payment page while its in-store Order still waits to be marked paid", async () => {
+    h.db.mp_config_responses = [assignedRow({ status: "awaiting_payment", order_id: "order-in-store", payment_intent_id: null })];
+    const res = await accept();
+    expect(res.status).toBe(400);
+    expect(await res.json()).toMatchObject({ orderId: "order-in-store" });
+    expect(h.createTopUpCheckout).not.toHaveBeenCalled();
+  });
+});
