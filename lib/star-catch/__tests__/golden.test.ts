@@ -26,7 +26,7 @@ describe("golden vectors", () => {
   });
 
   it("cover the cases the issue lists", () => {
-    expect(cases.length).toBe(42);
+    expect(cases.length).toBe(48);
   });
 
   for (const c of cases) {
