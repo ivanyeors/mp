@@ -369,3 +369,43 @@ describe("Latest order", () => {
     expect(text(html.split("</h2>")[1]?.split("<h3")[0] ?? "")).toBe(badge);
   });
 });
+
+describe("Step into Explore", () => {
+  const exploreSection = (html: string) => html.slice(html.indexOf('data-tile="explore"'), html.indexOf('id="settings"'));
+  const phoneOrders = (html: string) => [...html.matchAll(/max-lg:order-(\d+)/g)].map((m) => Number(m[1]));
+
+  it("links to Explore after Orders & visits and above Settings", () => {
+    const html = render(data);
+    const card = exploreSection(html);
+    expect(html.indexOf('id="orders-visits"')).toBeGreaterThan(-1);
+    expect(html.indexOf('data-tile="explore"')).toBeGreaterThan(html.indexOf('id="orders-visits"'));
+    expect(html.indexOf('data-tile="explore"')).toBeLessThan(html.indexOf('id="settings"'));
+    expect(card).toContain('href="/en-sg/explore"');
+    expect(text(card)).toContain("Step into Explore");
+    expect(text(card)).toContain("A quiet island by the sea. The sky there follows yours.");
+    expect(card).toContain('alt=""');
+    expect(card.match(/<a /g)).toHaveLength(1);
+  });
+
+  it("comes after Orders & visits and before Settings on phones too", () => {
+    const html = render(data);
+    const explore = html.match(/data-tile="explore" class="[^"]*max-lg:order-(\d+)/)?.[1];
+    const settings = html.match(/id="settings"[^>]*class="[^"]*max-lg:order-(\d+)/)?.[1];
+    const ordersVisits = html.match(/id="orders-visits"[^>]*class="[^"]*max-lg:order-(\d+)/)?.[1];
+    expect([Number(ordersVisits), Number(explore), Number(settings)]).toEqual([9, 10, 11]);
+    expect(Math.max(...phoneOrders(html.slice(0, html.indexOf('data-tile="explore"'))))).toBeLessThan(10);
+  });
+
+  it("shows for a Customer whose tiles are all empty, linked to their locale", () => {
+    const html = renderToStaticMarkup(
+      <AccountHome
+        data={{ points: null, pillows: null, visits: null, complimentary: null, latestOrder: null, fit: null, customisations: null, settings: null }}
+        customer={{ firstName: null, name: "", initials: "", contact: "" }}
+        locale="zh-CN"
+        now={NOW}
+      />,
+    );
+    expect(exploreSection(html)).toContain('href="/zh-sg/explore"');
+    expect(html).not.toContain('href="#explore"');
+  });
+});

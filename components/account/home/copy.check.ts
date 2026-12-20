@@ -9,6 +9,7 @@ const ROOT = process.cwd();
 const HOME = join(ROOT, "components/account/home");
 const HOME_LIB = join(ROOT, "lib/account-home");
 const PAGE = join(ROOT, "app/[lang]/account/page.tsx");
+const EXPLORE_CARD = join(ROOT, "components/explore/explore-card.tsx");
 const MIGRATIONS = join(ROOT, "supabase/migrations");
 
 const BANNED = [
@@ -178,7 +179,7 @@ function sources(dir: string): string[] {
   });
 }
 
-const files = [...sources(HOME), ...sources(HOME_LIB), PAGE];
+const files = [...sources(HOME), ...sources(HOME_LIB), PAGE, EXPLORE_CARD];
 assert.ok(files.length > 5, `the copy check found only ${files.length} files to read`);
 assert.ok(files.some((f) => f.endsWith("lib/account-home/tiles.ts")), "the copy check must read lib/account-home/tiles.ts");
 
