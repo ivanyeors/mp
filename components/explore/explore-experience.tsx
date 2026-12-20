@@ -33,6 +33,12 @@ function skyMoment(look: Look): Date {
   return d;
 }
 
+function floatAnchor() {
+  const w = window.innerWidth;
+  const h = window.innerHeight;
+  return w < 0.85 * h ? { x: w * 0.27, y: h * 0.71 } : { x: w * 0.36, y: h * 0.63 };
+}
+
 function placeFromClock(): Place {
   let zone: string | null = null;
   try {
@@ -267,7 +273,7 @@ export function ExploreExperience({
       url.searchParams.delete("flower");
       window.history.replaceState(window.history.state, "", url);
       if (finishFlower >= flowersRef.current.count) return;
-      pickFlower(finishFlower, { x: window.innerWidth * 0.72, y: window.innerHeight * 0.55 });
+      pickFlower(finishFlower, floatAnchor());
     };
     const timer = window.setTimeout(go, sceneOn ? 1100 : 2500);
     return () => window.clearTimeout(timer);
@@ -293,7 +299,7 @@ export function ExploreExperience({
           dark ? "text-[#0d1b33]" : "text-white",
         )}
       >
-        <header className="flex items-center justify-between gap-3">
+        <header className="flex items-center justify-between gap-2">
           <Link
             href={links.home}
             aria-label="Mpillow home"
@@ -301,135 +307,112 @@ export function ExploreExperience({
           >
             <Image src={LOGO_SRC} unoptimized alt="Mpillow" width={44} height={44} className="size-11 object-contain" priority />
           </Link>
-          {signedIn ? (
-            <Link
-              href={links.account}
-              className="pointer-events-auto inline-flex min-h-11 items-center rounded-full px-3 text-sm font-medium underline-offset-4 hover:underline"
+          <div className="flex items-center gap-1 sm:gap-2">
+            {launched ? (
+              <Link
+                href={links.home}
+                className={cn(
+                  "pointer-events-auto inline-flex h-10 items-center gap-1.5 rounded-full px-4 text-sm font-medium shadow-[0_10px_30px_-12px_rgba(0,0,0,0.5)] transition-transform active:scale-[0.97] motion-reduce:transition-none max-[379px]:px-3",
+                  dark ? "bg-[#0d1b33] text-white" : "bg-white text-[#0d1b33]",
+                )}
+              >
+                Enter Mpillow
+                <ArrowRight className="size-4 max-[379px]:hidden" aria-hidden="true" />
+              </Link>
+            ) : (
+              <Link
+                href={links.home}
+                className={cn(
+                  "pointer-events-auto inline-flex h-10 items-center gap-1.5 rounded-full px-4 text-sm font-medium backdrop-blur-sm transition-transform active:scale-[0.97] motion-reduce:transition-none max-[379px]:px-3",
+                  dark ? "border border-[#0d1b33]/40 bg-white/40 text-[#0d1b33]" : "border border-white/50 bg-white/10 text-white",
+                )}
+              >
+                <House className="size-4 max-[379px]:hidden" aria-hidden="true" />
+                Home page
+              </Link>
+            )}
+            {signedIn ? (
+              <Link
+                href={links.account}
+                aria-label="My account"
+                className="pointer-events-auto inline-flex min-h-11 items-center rounded-full px-3 text-sm font-medium underline-offset-4 hover:underline"
+              >
+                <span className="max-[379px]:hidden">My account</span>
+                <span className="hidden max-[379px]:inline">Account</span>
+              </Link>
+            ) : (
+              <button
+                type="button"
+                onClick={openPopup}
+                className="pointer-events-auto inline-flex min-h-11 items-center rounded-full px-3 text-sm font-medium underline-offset-4 hover:underline"
+              >
+                Sign in
+              </button>
+            )}
+          </div>
+        </header>
+
+        {launched ? (
+          <h1 className="sr-only">Mpillow is now live</h1>
+        ) : (
+          <div
+            className={cn(
+              "absolute left-1/2 top-[calc(env(safe-area-inset-top)+4.75rem)] flex w-[min(22rem,calc(100vw-2.5rem))] -translate-x-1/2 flex-col items-center text-center lg:top-[calc(env(safe-area-inset-top)+1.5rem)]",
+              dark ? "[text-shadow:0_0_28px_rgba(255,255,255,0.6)]" : "[text-shadow:0_1px_22px_rgba(6,10,36,0.55)]",
+            )}
+          >
+            <h1 className="text-[13px] font-medium sm:text-sm">Our new home opens in</h1>
+            <div
+              className="mt-1.5 flex items-start gap-[clamp(0.5rem,2vw,1rem)] tabular-nums"
+              role="timer"
+              aria-label={`${left.days} days, ${left.hours} hours, ${left.minutes} minutes and ${left.seconds} seconds until the launch`}
             >
-              My account
-            </Link>
-          ) : (
+              {(
+                [
+                  [String(left.days), "days"],
+                  [two(left.hours), "hours"],
+                  [two(left.minutes), "min"],
+                  [two(left.seconds), "sec"],
+                ] as const
+              ).map(([value, label]) => (
+                <div key={label} className="flex flex-col items-center" aria-hidden="true">
+                  <span className="text-[clamp(1.75rem,min(7vw,5.5vh),2.75rem)] font-semibold leading-none tracking-tight tabular-nums">{value}</span>
+                  <span className="mt-1 text-[10px] font-medium uppercase tracking-[0.16em] opacity-80">{label}</span>
+                </div>
+              ))}
+            </div>
+            <p className="mt-1.5 text-[11px] opacity-85">{EXPLORE_LAUNCH_LABEL}</p>
             <button
               type="button"
               onClick={openPopup}
-              className="pointer-events-auto inline-flex min-h-11 items-center rounded-full px-3 text-sm font-medium underline-offset-4 hover:underline"
-            >
-              Sign in
-            </button>
-          )}
-        </header>
-
-        <div
-          className={cn(
-            "mt-[7vh] flex flex-col items-center text-center lg:mt-0 lg:flex-1 lg:items-start lg:justify-center lg:pb-[14vh] lg:text-left",
-            dark ? "[text-shadow:0_0_28px_rgba(255,255,255,0.6)]" : "[text-shadow:0_1px_22px_rgba(6,10,36,0.55)]",
-          )}
-        >
-          {left.done ? (
-            <>
-              <p className="text-base font-medium sm:text-lg">The wait is over</p>
-              <h1 className="mt-3 text-[clamp(2.75rem,min(11vw,13vh),6rem)] font-semibold leading-none tracking-tight">
-                Mpillow is now live.
-              </h1>
-              <p className="mt-4 max-w-md text-base sm:text-lg">Our new home is open. Come on in.</p>
-            </>
-          ) : (
-            <>
-              <h1 className="text-base font-medium sm:text-lg">Our new home opens in</h1>
-              <div
-                className="mt-3 flex items-start gap-[clamp(0.6rem,2.4vw,1.75rem)] tabular-nums"
-                role="timer"
-                aria-label={`${left.days} days, ${left.hours} hours, ${left.minutes} minutes and ${left.seconds} seconds until the launch`}
-              >
-                {(
-                  [
-                    [String(left.days), "days"],
-                    [two(left.hours), "hours"],
-                    [two(left.minutes), "min"],
-                    [two(left.seconds), "sec"],
-                  ] as const
-                ).map(([value, label]) => (
-                  <div key={label} className="flex flex-col items-center lg:items-start" aria-hidden="true">
-                    <span className="text-[clamp(2.5rem,min(12vw,13vh),6.5rem)] font-semibold leading-none tracking-tight">{value}</span>
-                    <span className="mt-2 text-[11px] font-medium uppercase tracking-[0.18em] opacity-80 sm:text-xs">{label}</span>
-                  </div>
-                ))}
-              </div>
-              <p className="mt-4 text-sm opacity-90 sm:text-base">{EXPLORE_LAUNCH_LABEL}</p>
-            </>
-          )}
-
-          <div className="pointer-events-auto mt-7 flex flex-col items-center gap-3 [text-shadow:none] lg:items-start">
-            <div className="flex flex-wrap items-center justify-center gap-3 lg:justify-start">
-              {left.done ? (
-                <Link
-                  href={links.home}
-                  className={cn(
-                    "inline-flex h-12 items-center gap-2 rounded-button px-7 text-base font-medium shadow-[0_10px_30px_-12px_rgba(0,0,0,0.5)] transition-transform active:scale-[0.97] motion-reduce:transition-none",
-                    dark ? "bg-[#0d1b33] text-white" : "bg-white text-[#0d1b33]",
-                  )}
-                >
-                  Enter Mpillow
-                  <ArrowRight className="size-4" aria-hidden="true" />
-                </Link>
-              ) : null}
-              {launched && signedIn ? null : (
-                <button
-                  type="button"
-                  onClick={openPopup}
-                  className={cn(
-                    "inline-flex h-12 items-center rounded-button px-6 text-base font-medium transition-transform active:scale-[0.97] motion-reduce:transition-none",
-                    left.done
-                      ? dark
-                        ? "border border-[#0d1b33]/40 bg-white/40 text-[#0d1b33] backdrop-blur-sm"
-                        : "border border-white/50 bg-white/10 text-white backdrop-blur-sm"
-                      : dark
-                        ? "bg-[#0d1b33] text-white shadow-[0_10px_30px_-12px_rgba(0,0,0,0.5)]"
-                        : "bg-white text-[#0d1b33] shadow-[0_10px_30px_-12px_rgba(0,0,0,0.5)]",
-                  )}
-                >
-                  {launched
-                    ? "Sign up or sign in"
-                    : holdsPoints
-                      ? `My points: ${number(viewer?.points ?? 0)}`
-                      : canClaim
-                        ? "Claim my welcome points"
-                        : pointsOn
-                          ? "Sign in or create an account"
-                          : "Sign in for an early look"}
-                </button>
+              className={cn(
+                "pointer-events-auto mt-3 inline-flex h-10 items-center rounded-button px-5 text-sm font-medium shadow-[0_10px_30px_-12px_rgba(0,0,0,0.5)] transition-transform [text-shadow:none] active:scale-[0.97] motion-reduce:transition-none",
+                dark ? "bg-[#0d1b33] text-white" : "bg-white text-[#0d1b33]",
               )}
-            </div>
+            >
+              {holdsPoints
+                ? `My points: ${number(viewer?.points ?? 0)}`
+                : canClaim
+                  ? "Claim my welcome points"
+                  : pointsOn
+                    ? "Sign in or create an account"
+                    : "Sign in for an early look"}
+            </button>
             {canClaim && offer?.current ? (
-              <div className={cn("w-64 max-w-full", dark ? "[text-shadow:0_0_18px_rgba(255,255,255,0.7)]" : "[text-shadow:0_1px_14px_rgba(6,10,36,0.6)]")}>
-                <div
-                  className={cn("h-1 w-full overflow-hidden rounded-full", dark ? "bg-[#0d1b33]/20" : "bg-white/30")}
-                  aria-hidden="true"
-                >
+              <div className={cn("mt-2 flex w-48 flex-col items-center", dark ? "[text-shadow:0_0_18px_rgba(255,255,255,0.7)]" : "[text-shadow:0_1px_14px_rgba(6,10,36,0.6)]")}>
+                <div className={cn("h-1 w-48 overflow-hidden rounded-full", dark ? "bg-[#0d1b33]/20" : "bg-white/30")} aria-hidden="true">
                   <div
                     className={cn("h-full rounded-full transition-[width] duration-700 ease-out motion-reduce:transition-none", dark ? "bg-[#0d1b33]" : "bg-white")}
                     style={{ width: `${Math.max(share * 100, 2)}%` }}
                   />
                 </div>
-                <p className="mt-2 whitespace-nowrap text-sm font-medium tabular-nums">
+                <p className="mt-1.5 whitespace-nowrap text-xs font-medium tabular-nums">
                   {number(offer.left)} of {number(offer.current.allocation)} left at {number(offer.current.points)} points
                 </p>
               </div>
             ) : null}
-            {launched ? null : (
-              <Link
-                href={links.home}
-                className={cn(
-                  "inline-flex h-11 items-center gap-2 rounded-button px-5 text-sm font-medium backdrop-blur-sm transition-transform active:scale-[0.97] motion-reduce:transition-none",
-                  dark ? "border border-[#0d1b33]/40 bg-white/40 text-[#0d1b33]" : "border border-white/50 bg-white/10 text-white",
-                )}
-              >
-                <House className="size-4" aria-hidden="true" />
-                Go to home page
-              </Link>
-            )}
           </div>
-        </div>
+        )}
 
         {flowers.count - flowers.picked.length > 0 ? (
           <button
@@ -437,7 +420,7 @@ export function ExploreExperience({
             className="pointer-events-auto sr-only rounded-full bg-white px-4 py-2 text-sm font-medium text-[#0d1b33] shadow-lg focus:not-sr-only focus:absolute focus:bottom-16 focus:right-5"
             onClick={() => {
               const next = Array.from({ length: flowers.count }, (_, i) => i).find((i) => !flowers.picked.includes(i));
-              if (next != null) void onFlower(next, { x: window.innerWidth * 0.72, y: window.innerHeight * 0.55 });
+              if (next != null) void onFlower(next, floatAnchor());
             }}
           >
             Pick a flower

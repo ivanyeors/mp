@@ -63,7 +63,7 @@ async function drag() {
 async function flowers() {
   const url = `${URL}?bloom=3&hour=10&rain=0`;
   const portrait = { width: 600, height: 900 };
-  const clip = { x: 400, y: 600, width: 200, height: 250 };
+  const clip = { x: 80, y: 550, width: 220, height: 150 };
   const grown = async (page: Page) => {
     let last = Buffer.alloc(0);
     for (let i = 0; i < 40; i += 1) {
