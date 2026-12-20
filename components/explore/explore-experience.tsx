@@ -9,6 +9,7 @@ import { claimExplorePoints, pickExploreFlower } from "@/app/[lang]/explore/acti
 import { ExploreClaimDialog, type ClaimStage } from "@/components/explore/explore-claim-dialog";
 import { ExploreFlowerDialog, type FlowerPopup } from "@/components/explore/explore-flower-dialog";
 import type { ExploreScene } from "@/components/explore/explore-scene";
+import type { FxDemoOptions } from "@/components/explore/star-catch-fx-demo";
 import type { SheepState } from "@/components/explore/star-catch-sheep-motion";
 import { resubscribeMe } from "@/lib/auth/sign-in-actions";
 import { LOGO_SRC } from "@/lib/brand-logo";
@@ -64,6 +65,7 @@ export function ExploreExperience({
   finishFlower,
   look,
   sheepHold = null,
+  fxDemo = null,
 }: {
   locale: Locale;
   serverNow: number;
@@ -80,6 +82,7 @@ export function ExploreExperience({
   finishFlower: number | null;
   look: Look;
   sheepHold?: SheepState | null;
+  fxDemo?: FxDemoOptions | null;
 }) {
   const links = useMemo(
     () => ({
@@ -233,6 +236,7 @@ export function ExploreExperience({
 
   const sheepRest = useRef(0);
   const heldSheep = useRef(sheepHold);
+  const demoFx = useRef(fxDemo);
   const greetSheep = () => {
     const scene = sceneRef.current;
     if (!scene) return;
@@ -270,6 +274,7 @@ export function ExploreExperience({
           onSheep: () => onSheep(),
           onSheepArrive: () => onSheepArrive(),
           sheepHold: heldSheep.current,
+          fxDemo: demoFx.current,
           dev: process.env.NODE_ENV !== "production",
         });
         scene.setSky(skyRef.current);

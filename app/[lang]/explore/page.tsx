@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import { ExploreExperience } from "@/components/explore/explore-experience";
 import { LoadingUntilReady } from "@/components/mpillow-loading";
 import { getAuthUser } from "@/lib/auth/user";
+import { parseFxDemo } from "@/components/explore/star-catch-fx-demo";
 import { isHeldSheepState } from "@/components/explore/star-catch-sheep-motion";
 import { EXPLORE_LAUNCH_AT } from "@/lib/explore/launch";
 import { skyAt } from "@/lib/explore/sky";
@@ -24,7 +25,7 @@ const SINGAPORE = { lat: 1.35, lon: 103.82 };
 
 type ExplorePageProps = {
   params: Promise<{ lang: string }>;
-  searchParams: Promise<{ claim?: string; flower?: string; hour?: string; rain?: string; bloom?: string; launched?: string; sheep?: string }>;
+  searchParams: Promise<{ claim?: string; flower?: string; hour?: string; rain?: string; bloom?: string; launched?: string; sheep?: string; fx?: string; t?: string; kind?: string; q?: string }>;
 };
 
 export default async function ExplorePage(props: ExplorePageProps) {
@@ -40,7 +41,7 @@ export default async function ExplorePage(props: ExplorePageProps) {
 
 async function Explore({ params, searchParams }: ExplorePageProps) {
   const { lang } = await params;
-  const { claim, flower, hour, rain, bloom, launched, sheep } = await searchParams;
+  const { claim, flower, hour, rain, bloom, launched, sheep, fx, t, kind, q } = await searchParams;
   const locale: Locale = isSupportedLocale(lang) ? lang : DEFAULT_LOCALE;
   const admin = supabaseAdmin();
 
@@ -56,6 +57,7 @@ async function Explore({ params, searchParams }: ExplorePageProps) {
   const bloomValue = process.env.NODE_ENV !== "production" && bloom ? Math.floor(Number(bloom)) : NaN;
   const now = new Date();
   const sheepHold = process.env.NODE_ENV !== "production" && sheep && isHeldSheepState(sheep) ? sheep : null;
+  const fxDemo = process.env.NODE_ENV !== "production" ? parseFxDemo(fx, t, kind, q) : null;
   const flowerValue = flower != null && /^[0-4]$/.test(flower) ? Number(flower) : null;
 
   return (
@@ -78,6 +80,7 @@ async function Explore({ params, searchParams }: ExplorePageProps) {
         rain: rain === "1" ? true : rain === "0" ? false : null,
       }}
       sheepHold={sheepHold}
+      fxDemo={fxDemo}
     />
   );
 }
