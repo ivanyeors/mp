@@ -280,6 +280,27 @@ const run = (sheep: Made, seconds: number, clock: { t: number }, each?: (changed
 const byId = new Map(WAYPOINTS.map((w) => [w.id, w]));
 
 describe("reduced motion holds the sheep still", () => {
+  it("a sulk while aiming shows still, then goes back to aim after the same 0.9 s", () => {
+    const sheep = makeSheep(true);
+    const clock = { t: 0 };
+    sheep.setState("noticed");
+    run(sheep, 1, clock);
+    sheep.setState("aim");
+    run(sheep, 0.5, clock);
+    expect(sheep.state).toBe("aim");
+    sheep.setState("sulk");
+    expect(sheep.state).toBe("idle");
+    run(sheep, 0.5, clock);
+    sheep.setState("sulk");
+    run(sheep, 0.8, clock);
+    expect(sheep.state).toBe("idle");
+    run(sheep, 0.2, clock);
+    expect(sheep.state).toBe("aim");
+    run(sheep, 3, clock);
+    expect(sheep.state).toBe("aim");
+    sheep.dispose();
+  });
+
   it.each(["idle", "graze", "stargaze", "aim"] as const)("after a tap, %s does not move between samples seconds apart", (state) => {
     const sheep = makeSheep(true);
     const clock = { t: 0 };

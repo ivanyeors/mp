@@ -1,0 +1,107 @@
+import assert from "node:assert/strict";
+
+import type { Page } from "playwright";
+
+import { open, runLive, toCard, type Opts } from "./star-catch-round.check";
+
+type Sample = { phase: string; t: number | null; bar: number | null; floor: number | null; lowest: number | null };
+
+const sample = (page: Page) =>
+  page.evaluate(() => {
+    const r = (window as unknown as {
+      __starCatch: { round: { snapshot(): { phase: string }; time(): number | null; stars(l: number): { y: number }[]; field(): { oy: number; height: number } | null } };
+    }).__starCatch.round;
+    const bar = document.querySelector("[data-visit-notice]")?.getBoundingClientRect().top ?? null;
+    const f = r.field();
+    const ys = r.stars(0).map((s) => s.y);
+    return { phase: r.snapshot().phase, t: r.time(), bar, floor: f ? f.oy + f.height : null, lowest: ys.length ? Math.max(...ys) : null };
+  }) as Promise<Sample>;
+
+async function dismissRefits(browser: import("playwright").Browser, opts: Opts) {
+  const { context, page } = await open(browser, opts);
+  await page.waitForSelector("[data-visit-notice]", { timeout: 30_000 });
+  await page.getByRole("button", { name: "Say hello to the sheep" }).focus();
+  await page.keyboard.press("Enter");
+  await page.waitForSelector("[data-star-catch-card]", { timeout: 30_000 });
+  await page.click('[data-star-catch-card] [data-action="start"]');
+  await page.waitForFunction(() => (window as unknown as { __starCatch: { round: { snapshot(): { phase: string } } } }).__starCatch.round.snapshot().phase === "playing", null, {
+    timeout: 30_000,
+  });
+  const before = await sample(page);
+  assert.ok(before.bar !== null && before.floor !== null, "the notice and the field are both there");
+  assert.ok(Math.abs(before.floor - (before.bar - 8)) < 1, `here the notice sets the floor: 8 px above it (floor ${before.floor}, notice top ${before.bar})`);
+  await page.getByRole("button", { name: "Got it" }).click();
+  await page.waitForFunction(() => !document.querySelector("[data-visit-notice]"), null, { timeout: 10_000 });
+  await page.waitForTimeout(300);
+  const after = await sample(page);
+  assert.ok(after.floor !== null && after.floor > before.floor + 5, `after Got it the field is re-fitted lower (${before.floor} then ${after.floor})`);
+  console.log(`ok   ${opts.label}: the notice sets the floor at ${before.floor.toFixed(1)} (its top ${before.bar.toFixed(1)}); after Got it the field re-fits to ${after.floor.toFixed(1)}`);
+  await context.close();
+}
+
+async function withNotice(browser: import("playwright").Browser, opts: Opts) {
+  const { context, page } = await open(browser, opts);
+  await page.waitForSelector("[data-visit-notice]", { timeout: 30_000 });
+  const barTop = await page.evaluate(() => document.querySelector("[data-visit-notice]")!.getBoundingClientRect().top);
+  await toCard(page, opts);
+  const reach = await page.evaluate(() => {
+    const s = document.querySelector('[data-star-catch-card] [data-action="start"]')!.getBoundingClientRect();
+    const hit = document.elementFromPoint(s.left + s.width / 2, s.top + s.height / 2);
+    return { bottom: s.bottom, hit: Boolean(hit?.closest('[data-action="start"]')) };
+  });
+  assert.ok(reach.hit, "with the notice showing, Start is the element under its own centre");
+  assert.ok(reach.bottom <= barTop, `Start sits above the notice (${reach.bottom} > ${barTop})`);
+  await page.touchscreen.tap(...(await page.evaluate(() => {
+    const s = document.querySelector('[data-star-catch-card] [data-action="start"]')!.getBoundingClientRect();
+    return [s.left + s.width / 2, s.top + s.height / 2] as [number, number];
+  })));
+  await page.waitForFunction(() => (window as unknown as { __starCatch: { round: { snapshot(): { phase: string } } } }).__starCatch.round.snapshot().phase === "playing", null, {
+    timeout: 30_000,
+  });
+
+  let samples = 0;
+  let stars = 0;
+  let worst = -Infinity;
+  let floorWithBar: number | null = null;
+  let floorAfter: number | null = null;
+  let dismissed = false;
+  const started = Date.now();
+  for (;;) {
+    const s = await sample(page);
+    if (s.phase !== "playing") break;
+    if (Date.now() - started > 100_000) throw new Error("the round did not end within 100 s of wall time");
+    if (s.t === null || s.floor === null) continue;
+    if (s.bar !== null) {
+      floorWithBar = s.floor;
+      assert.ok(s.floor <= s.bar - 8 + 0.5, `the field ends 8 px above the notice (floor ${s.floor}, notice top ${s.bar})`);
+      if (s.lowest !== null) {
+        stars += 1;
+        worst = Math.max(worst, s.lowest - s.bar);
+        assert.ok(s.lowest < s.bar, `every star's drawn centre stays above the notice (star at ${s.lowest}, notice top ${s.bar})`);
+      }
+      samples += 1;
+      if (s.t > 30_000 && !dismissed) {
+        dismissed = true;
+        await page.getByRole("button", { name: "Got it" }).click();
+      }
+    } else if (dismissed) {
+      floorAfter = s.floor;
+    }
+    await page.waitForTimeout(40);
+  }
+  assert.ok(samples > 20 && stars > 20, `enough samples while the notice showed (${samples}, ${stars} with stars)`);
+  assert.ok(floorWithBar !== null && floorAfter !== null && floorAfter >= floorWithBar, `dismissing the notice never raises the field's floor (${floorWithBar} then ${floorAfter})`);
+  console.log(
+    `ok   ${opts.label}: with the notice showing, Start is reachable above it and for ${samples} samples of the round every star stayed above it ` +
+      `(closest ${(-worst).toFixed(1)} px above); after Got it the floor moved from ${floorWithBar?.toFixed(1)} to ${floorAfter?.toFixed(1)}`,
+  );
+  await context.close();
+}
+
+runLive([
+  (b) => dismissRefits(b, { width: 720, height: 540, phone: true, label: "phone-landscape" }),
+  (b) => withNotice(b, { width: 390, height: 844, phone: true, label: "phone-notice" }),
+]).catch((err) => {
+  console.error(err);
+  process.exit(1);
+});

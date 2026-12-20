@@ -469,6 +469,7 @@ export function createSheep(deps: SheepDeps): Sheep {
   let since = 0;
   let wander = false;
   let resume: SheepState = "idle";
+  let stillHold = 0;
   let until = Infinity;
   let goal: { path: Spot[]; face?: number; report: boolean; id: string | null; budget: number } | null = null;
   let gait: Gait = "stroll";
@@ -597,6 +598,8 @@ export function createSheep(deps: SheepDeps): Sheep {
         until = 2 + random() * 3;
         return;
       }
+      const holding = stillHold > 0;
+      stillHold = 0;
       if (reducedMotion && STILL[next]) {
         if (next === "walkToCentre" || next === "noticed") {
           api.place(centre.x, centre.z, 0);
@@ -604,6 +607,14 @@ export function createSheep(deps: SheepDeps): Sheep {
           onArrive();
         }
         if (next === "cheer") api.flare(0.6);
+        if (next === "sulk" || next === "cheer") {
+          resume = opts.then ?? (holding ? resume : wasWander ? "wander" : next === "cheer" && state === "aim" ? "idle" : state);
+          goal = null;
+          enter("idle");
+          stillHold = HOLD[next] ?? 0;
+          until = stillHold;
+          return;
+        }
         next = STILL[next]!;
       }
       if (next === "walkToCentre") return go(centre.x, centre.z, { gait: "trot", then: "idle", face: 0, report: true });
@@ -713,7 +724,10 @@ export function createSheep(deps: SheepDeps): Sheep {
 
       if (since >= until) {
         if (wander) nextIdle();
-        else if (HOLD[state]) {
+        else if (stillHold > 0) {
+          stillHold = 0;
+          api.setState(resume);
+        } else if (HOLD[state]) {
           const back = resume;
           if (state === "cheer") yawTo = 0;
           api.setState(back, back === state ? { then: back } : {});

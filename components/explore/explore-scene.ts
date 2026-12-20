@@ -17,6 +17,8 @@ export interface ExploreScene {
   setFlowersPickable(on: boolean): void;
   fx: Pick<StarFx, "setStars" | "catchAt" | "miss" | "absorb" | "beat" | "go" | "finish" | "cue" | "clear">;
   setRound(on: boolean): void;
+  onFrame(hook: (() => void) | null): void;
+  sheepLook(at: { x: number; y: number } | null): void;
   dispose(): void;
 }
 
@@ -1967,8 +1969,18 @@ export function createExploreScene(host: HTMLElement, options: ExploreSceneOptio
           rain: rain.visible ? (rainUniforms.uOpacity!.value as number) : 0,
         }),
         frames: () => renderer.info.render.frame,
+        hold: (on: boolean) => {
+          if (on) return renderer.setAnimationLoop(null);
+          clock.getDelta();
+          renderer.setAnimationLoop(frame);
+        },
         demoTime: () => demo?.time() ?? null,
         wool: () => aimFx(),
+        trails: (on: boolean) => {
+          const trail = fx.over.children[0];
+          if (trail) trail.visible = on;
+          draw();
+        },
         shown: (on: boolean) => {
           fx.over.visible = on;
           fx.front.visible = on;
@@ -2131,9 +2143,11 @@ export function createExploreScene(host: HTMLElement, options: ExploreSceneOptio
     return animating || round.on || fx.active();
   };
 
+  let frameHook: (() => void) | null = null;
   const frame = () => {
     if (disposed) return;
     if (fit()) dirty = true;
+    frameHook?.();
     let dt = Math.min(0.05, clock.getDelta());
     const hold = demo && options.fxDemo ? options.fxDemo.t : null;
     if (demo && hold != null) {
@@ -2241,8 +2255,19 @@ export function createExploreScene(host: HTMLElement, options: ExploreSceneOptio
       clear: () => fx.clear(),
     },
     setRound,
+    onFrame(hook) {
+      frameHook = hook;
+    },
+    sheepLook(at) {
+      if (!at) return sheep.lookAt(null);
+      pointer.set((at.x / width) * 2 - 1, -(at.y / height) * 2 + 1);
+      raycaster.setFromCamera(pointer, camera);
+      facing.setFromNormalAndCoplanarPoint(camera.getWorldDirection(seen).negate(), sheep.root.getWorldPosition(new THREE.Vector3()));
+      if (raycaster.ray.intersectPlane(facing, seen)) sheep.lookAt(seen);
+    },
     dispose() {
       disposed = true;
+      frameHook = null;
       renderer.setAnimationLoop(null);
       document.removeEventListener("visibilitychange", onVisibility);
       window.clearTimeout(settleTimer);

@@ -104,11 +104,14 @@ async function tap(browser: Browser) {
   await frames(page);
   assert.equal(await cursor(page), false, "with the mouse still where the sheep was, the cursor is no longer a pointer once the sheep has trotted away");
   console.log("ok   the cursor clears under a still mouse once the sheep has gone");
-  await page.waitForTimeout(3000);
-  assert.equal((await seen(page)).state, "idle", "it keeps facing the viewer for a while");
-  await page.waitForTimeout(1500);
-  assert.equal((await seen(page)).state, "graze", "then it wanders again, grazing first");
-  console.log("ok   after 4 s facing the viewer, the sheep wanders again");
+  await page.waitForSelector("[data-star-catch-card]", { timeout: 10_000 });
+  await page.waitForTimeout(5000);
+  assert.equal((await seen(page)).state, "idle", "while the card is open the sheep holds at the centre, facing the viewer");
+  await page.keyboard.press("Escape");
+  await page.waitForFunction(() => !document.querySelector("[data-star-catch-card]"), null, { timeout: 5000 });
+  await page.waitForTimeout(500);
+  assert.equal((await seen(page)).state, "graze", "once the card is closed it wanders again, grazing first");
+  console.log("ok   the sheep holds at the centre while the card is open, and wanders again when it closes");
   const words = await page.evaluate(() => {
     const out: string[] = [];
     const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);

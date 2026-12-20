@@ -9,8 +9,11 @@ import { claimExplorePoints, pickExploreFlower } from "@/app/[lang]/explore/acti
 import { ExploreClaimDialog, type ClaimStage } from "@/components/explore/explore-claim-dialog";
 import { ExploreFlowerDialog, type FlowerPopup } from "@/components/explore/explore-flower-dialog";
 import type { ExploreScene } from "@/components/explore/explore-scene";
+import { StarCatch } from "@/components/explore/star-catch/star-catch";
+import { COPY as STAR_CATCH } from "@/components/explore/star-catch/copy";
 import type { FxDemoOptions } from "@/components/explore/star-catch-fx-demo";
 import type { SheepState } from "@/components/explore/star-catch-sheep-motion";
+import { useStarCatch } from "@/hooks/use-star-catch";
 import { resubscribeMe } from "@/lib/auth/sign-in-actions";
 import { LOGO_SRC } from "@/lib/brand-logo";
 import { countdownParts, EXPLORE_LAUNCH_LABEL } from "@/lib/explore/launch";
@@ -111,7 +114,8 @@ export function ExploreExperience({
   const [weather, setWeather] = useState<{ raining: boolean; place: Place | null }>({ raining: false, place: null });
   const sceneRef = useRef<ExploreScene | null>(null);
   const hostRef = useRef<HTMLDivElement | null>(null);
-  const [sceneOn, setSceneOn] = useState(false);
+  const [scene, setScene] = useState<ExploreScene | null>(null);
+  const sceneOn = scene !== null;
 
   useEffect(() => {
     let cancelled = false;
@@ -234,31 +238,13 @@ export function ExploreExperience({
   };
   const pickFlower = useEffectEvent((index: number, at: { x: number; y: number }) => void onFlower(index, at));
 
-  const sheepRest = useRef({ timer: 0, greeted: 0, pending: false });
   const heldSheep = useRef(sheepHold);
   const demoFx = useRef(fxDemo);
-  const greetSheep = () => {
-    const scene = sceneRef.current;
-    if (!scene) return;
-    const rest = sheepRest.current;
-    window.clearTimeout(rest.timer);
-    rest.greeted += 1;
-    rest.pending = true;
-    scene.sheep.setState("noticed");
-  };
-  const sheepArrived = () => {
-    const rest = sheepRest.current;
-    if (!rest.pending) return;
-    rest.pending = false;
-    const greeting = rest.greeted;
-    window.clearTimeout(rest.timer);
-    rest.timer = window.setTimeout(() => {
-      const sheep = sceneRef.current?.sheep;
-      if (sheep && rest.greeted === greeting && sheep.state === "idle") sheep.setState("wander");
-    }, 4000);
-  };
-  const onSheep = useEffectEvent(() => greetSheep());
-  const onSheepArrive = useEffectEvent(() => sheepArrived());
+  const game = useStarCatch({ scene, lang: locale, signedIn });
+  const onSheep = useEffectEvent(() => game.sheep("sheep"));
+  const onSheepArrive = useEffectEvent(() => game.arrive());
+  const phase = game.snap.phase;
+  const quiet = phase === "hidden" || phase === "invited" || phase === "howto";
 
   const skyRef = useRef(sky);
   const flowersRef = useRef(flowers);
@@ -274,7 +260,6 @@ export function ExploreExperience({
   useEffect(() => {
     let cancelled = false;
     let scene: ExploreScene | null = null;
-    const rest = sheepRest.current;
     const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     import("@/components/explore/explore-scene")
       .then(({ createExploreScene }) => {
@@ -291,12 +276,11 @@ export function ExploreExperience({
         scene.setSky(skyRef.current);
         scene.setFlowers(flowersRef.current.count, flowersRef.current.picked);
         sceneRef.current = scene;
-        setSceneOn(true);
+        setScene(scene);
       })
       .catch(() => {});
     return () => {
       cancelled = true;
-      window.clearTimeout(rest.timer);
       scene?.dispose();
       sceneRef.current = null;
     };
@@ -323,7 +307,8 @@ export function ExploreExperience({
 
   return (
     <main
-      className="fixed inset-0 overflow-hidden standalone:bottom-auto standalone:h-lvh"
+      className="fixed inset-0 overflow-hidden standalone:bottom-auto standalone:h-lvh data-[round]:overscroll-none"
+      data-round={quiet ? undefined : ""}
       style={{ background: skyCss(sky.palette) }}
       data-sky-ink={sky.ink}
       data-scene={sceneOn ? "on" : "off"}
@@ -333,7 +318,11 @@ export function ExploreExperience({
       <div ref={hostRef} className="absolute inset-0" aria-hidden="true" />
 
       <div
+        inert={!quiet}
+        data-page-ui={quiet ? "on" : "off"}
         className={cn(
+          !quiet && "invisible opacity-0",
+          "transition-[opacity,visibility,color] motion-reduce:transition-none",
           "pointer-events-none absolute inset-0 flex flex-col standalone:bottom-auto standalone:h-dvh px-5 pb-[calc(1rem+env(safe-area-inset-bottom))] pt-[calc(1rem+env(safe-area-inset-top))] transition-colors duration-700 sm:px-8 lg:px-[7vw]",
           dark ? "text-[#0d1b33]" : "text-white",
         )}
@@ -453,7 +442,7 @@ export function ExploreExperience({
           </div>
         )}
 
-        {flowers.count - flowers.picked.length > 0 ? (
+        {quiet && flowers.count - flowers.picked.length > 0 ? (
           <button
             type="button"
             className="pointer-events-auto sr-only rounded-full bg-white px-4 py-2 text-sm font-medium text-[#0d1b33] shadow-lg focus:not-sr-only focus:absolute focus:bottom-16 focus:right-5"
@@ -465,13 +454,14 @@ export function ExploreExperience({
             Pick a flower
           </button>
         ) : null}
-        {sceneOn ? (
+        {game.ready && phase === "hidden" ? (
           <button
+            ref={(el) => game.hello(el)}
             type="button"
             className="pointer-events-auto sr-only rounded-full bg-white px-4 py-2 text-sm font-medium text-[#0d1b33] shadow-lg focus:not-sr-only focus:absolute focus:bottom-28 focus:right-5"
-            onClick={greetSheep}
+            onClick={() => game.sheep("keyboard")}
           >
-            Say hello to the sheep
+            {STAR_CATCH.sheepButton}
           </button>
         ) : null}
 
@@ -496,6 +486,8 @@ export function ExploreExperience({
           {f.text}
         </span>
       ))}
+
+      <StarCatch game={game} />
 
       <ExploreClaimDialog
         open={open}

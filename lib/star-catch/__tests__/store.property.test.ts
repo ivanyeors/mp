@@ -5,7 +5,7 @@ import { starX, starY } from "../path";
 import { replay, type SimEvent } from "../round";
 import { RULES } from "../rules";
 import type { Star } from "../schedule";
-import type { StarCatchSnapshot } from "../store";
+import { TAP_CLAMP_MS, TAP_LATE_MS, type StarCatchSnapshot } from "../store";
 import { fieldToView, fitField } from "../view";
 import { done, flush, rig, started } from "./store-rig";
 
@@ -29,7 +29,7 @@ const stepArb: fc.Arbitrary<Step> = fc.record({
   side: fc.integer({ min: -3, max: 3 }),
   px: fc.double({ min: -0.1, max: 1.1, noNaN: true }),
   py: fc.double({ min: -0.1, max: 1.1, noNaN: true }),
-  lag: fc.integer({ min: 0, max: 70 }),
+  lag: fc.integer({ min: 0, max: 400 }),
   stamp: fc.constantFrom<0 | 1 | 2>(0, 0, 0, 0, 1, 2),
 });
 
@@ -51,7 +51,7 @@ function liveStars(stars: readonly Star[], caught: readonly boolean[], t: number
 
 describe("store property", () => {
   it("the taps the store recorded replay to the result it showed, whatever the taps and frame times", async () => {
-    const seen = { gold: 0, rainbow: 0, star: 0, empty: 0, near: 0, refused: 0, late: 0, fullLength: 0, runs: 0 };
+    const seen = { gold: 0, rainbow: 0, star: 0, empty: 0, near: 0, refused: 0, late: 0, lateCatch: 0, tooLate: 0, fullLength: 0, runs: 0 };
     await fc.assert(
       fc.asyncProperty(caseArb, async ({ seed, field, region, steps }) => {
         const rect = fitField(region, field);
@@ -70,12 +70,14 @@ describe("store property", () => {
         const frameEvents: SimEvent[] = [];
         const accepted: SimEvent[] = [];
         let lastT = 0;
+        let t0 = 0;
         for (const step of steps) {
           await r.clock.advance(step.dt);
           const f = r.store.frame();
           if (f) {
             frameEvents.push(...f.events);
             lastT = Math.floor(f.t);
+            t0 = r.clock.t - f.t;
           }
           if (step.frame || !f || r.store.getSnapshot().phase !== "playing") continue;
           const t = Math.floor(f.t);
@@ -102,6 +104,15 @@ describe("store property", () => {
           const ev = r.store.pointerDown(cx, cy, stamp);
           if (ev) accepted.push(ev);
           else seen.refused += 1;
+          if (ev && step.stamp === 0) {
+            const late = ev.t - Math.floor(stamp - t0);
+            expect(late).toBeLessThanOrEqual(TAP_LATE_MS + 1);
+            if (late > TAP_CLAMP_MS + 1) {
+              expect(ev.type).toBe("catch");
+              seen.lateCatch += 1;
+            }
+          }
+          if (!ev && step.stamp === 0 && step.lag > TAP_LATE_MS) seen.tooLate += 1;
         }
         await r.clock.advance(RULES.durationMs + 2000);
         await flush();
@@ -149,5 +160,7 @@ describe("store property", () => {
     expect(seen.refused).toBeGreaterThan(0);
     expect(seen.fullLength).toBeGreaterThan(100);
     expect(seen.late).toBeGreaterThan(100);
+    expect(seen.lateCatch).toBeGreaterThan(0);
+    expect(seen.tooLate).toBeGreaterThan(0);
   }, 120_000);
 });

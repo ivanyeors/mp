@@ -453,6 +453,87 @@ describe("playing", () => {
     expect(b).toMatchObject({ t: 4020 });
   });
 
+  it("a press 40 to 250 ms late counts only when it catches: on a star it is a catch at the round's time", async () => {
+    const r = rig();
+    await toPlaying(r, SEED);
+    await r.clock.advance(4000);
+    r.store.frame();
+    await r.clock.advance(100);
+    const f = r.store.frame();
+    if (!f) throw new Error("no frame");
+    const s = liveAt(f.round.stars, f.round.caught, 4100).find((x) => x.kind === "star");
+    if (!s) throw new Error("no star");
+    const c = fieldToView(rectFor("wide"), starX(s, 4100 - s.spawnMs), starY(s, 4100 - s.spawnMs));
+    expect(r.store.pointerDown(c.x, c.y, r.clock.t - 100)).toMatchObject({ type: "catch", t: 4100, star: s.index });
+    expect(r.store.frame()?.round.taps).toBe(1);
+  });
+
+  it("a press 100 ms late on empty sky is dropped with no combo step and no lockout", async () => {
+    const r = rig();
+    await toPlaying(r, SEED);
+    await r.clock.advance(4000);
+    r.store.frame();
+    const f = r.store.frame();
+    if (!f) throw new Error("no frame");
+    const live = liveAt(f.round.stars, f.round.caught, 4000).filter((x) => x.kind === "star");
+    expect(tapStar(r, "wide", live[0], 4000)).toMatchObject({ type: "catch", combo: 1 });
+    await r.clock.advance(100);
+    r.store.frame();
+    const spot = emptyClient("wide", 4100);
+    expect(r.store.pointerDown(spot.x, spot.y, r.clock.t - 100)).toBeNull();
+    const after = r.store.frame();
+    expect(after?.round.taps).toBe(1);
+    expect(after?.round.emptyTaps).toBe(0);
+    expect(after?.round.combo).toBe(1);
+    expect(after?.round.lockUntil).toBeLessThanOrEqual(4100);
+    expect(r.store.pointerDown(spot.x, spot.y, r.clock.t)).toMatchObject({ type: "empty", t: 4100 });
+  });
+
+  it("a press more than 250 ms late is dropped even on a star", async () => {
+    const r = rig();
+    await toPlaying(r, SEED);
+    await r.clock.advance(4000);
+    r.store.frame();
+    await r.clock.advance(300);
+    const f = r.store.frame();
+    if (!f) throw new Error("no frame");
+    const s = liveAt(f.round.stars, f.round.caught, 4300).find((x) => x.kind === "star");
+    if (!s) throw new Error("no star");
+    const c = fieldToView(rectFor("wide"), starX(s, 4300 - s.spawnMs), starY(s, 4300 - s.spawnMs));
+    expect(r.store.pointerDown(c.x, c.y, r.clock.t - 300)).toBeNull();
+    expect(r.store.frame()?.round.taps).toBe(0);
+    expect(r.store.pointerDown(c.x, c.y, r.clock.t - 251)).toBeNull();
+    expect(r.store.pointerDown(c.x, c.y, r.clock.t - 250)).toMatchObject({ type: "catch", t: 4300 });
+  });
+
+  it("a late press still keeps the lockout and the gap between taps", async () => {
+    const r = rig();
+    await toPlaying(r, SEED);
+    await r.clock.advance(3000);
+    r.store.frame();
+    const spot = emptyClient("wide", 3000);
+    expect(r.store.pointerDown(spot.x, spot.y, r.clock.t)?.type).toBe("empty");
+    await r.clock.advance(300);
+    let f = r.store.frame();
+    if (!f) throw new Error("no frame");
+    const s = liveAt(f.round.stars, f.round.caught, 3300).find((x) => x.kind === "star");
+    if (!s) throw new Error("no star");
+    const c = fieldToView(rectFor("wide"), starX(s, 3300 - s.spawnMs), starY(s, 3300 - s.spawnMs));
+    expect(r.store.pointerDown(c.x, c.y, r.clock.t - 100)).toBeNull();
+    expect(r.store.frame()?.round.taps).toBe(1);
+
+    await r.clock.advance(1700);
+    r.store.frame();
+    f = r.store.frame();
+    if (!f) throw new Error("no frame");
+    const live = liveAt(f.round.stars, f.round.caught, 5000).filter((x) => x.kind === "star");
+    expect(live.length).toBeGreaterThanOrEqual(2);
+    expect(tapStar(r, "wide", live[0], 5000)).toMatchObject({ type: "catch", t: 5000 });
+    const at = 5000 + RULES.minTapGapMs;
+    const d = fieldToView(rectFor("wide"), starX(live[1], at - live[1].spawnMs), starY(live[1], at - live[1].spawnMs));
+    expect(r.store.pointerDown(d.x, d.y, r.clock.t - 60)).toMatchObject({ type: "catch", t: at, star: live[1].index });
+  });
+
   it("an epoch timestamp (old Safari) is read as now, and a timestamp ahead of now never dates a tap in the future", async () => {
     const r = rig();
     await toPlaying(r, SEED);
@@ -1048,10 +1129,10 @@ describe("after a round", () => {
     expect(phase(r)).toBe("hidden");
   });
 
-  it("play again from the result and from the board goes straight to starting with the last rect", async () => {
+  it("play again from the result and from the board goes straight to starting with a fresh rect", async () => {
     const r = rig();
     await toResult(r);
-    r.store.playAgain();
+    r.store.playAgain(rectFor("wide"));
     expect(r.snap()).toEqual({ phase: "starting", field: "wide", step: "request" });
     expect(r.start.count).toBe(2);
     await r.start.reply(started(SEED + 1));
@@ -1093,9 +1174,20 @@ describe("after a round", () => {
       await toPlaying(r, SEED);
       await endRound(r);
       await r.finish.reply({ state });
-      r.store.playAgain();
+      r.store.playAgain(rectFor("tall"));
       expect(phase(r)).toBe("starting:request");
     }
+  });
+
+  it("play again with no fitting rect never reuses the last round's rect: it goes to the card and starts nothing", async () => {
+    const r = rig();
+    await toResult(r, { best: { before: 700, isNew: false } });
+    const starts = r.start.count;
+    r.store.playAgain();
+    expect(r.snap()).toMatchObject({ phase: "invited" });
+    expect(r.start.count).toBe(starts);
+    r.store.playAgain(undefined);
+    expect(r.start.count).toBe(starts);
   });
 
   it("the best known after a round is offered on the next card", async () => {
