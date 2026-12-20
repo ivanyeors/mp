@@ -286,6 +286,56 @@ describe("Inventory part drawer", () => {
   });
 });
 
+describe("Inventory filling conversion", () => {
+  const BASE_6D = item(9, "filling", "6D", "S");
+  const FOLD_6D = { ...item(8, "filling", "6D Fold", "S"), alteration_of_item_id: 9, alteration_name: "Fold" };
+  const stockIn = (label: "6D" | "6D Fold") =>
+    [...dialog()!.querySelectorAll<HTMLInputElement>('input[aria-label^="Stock in for "]')].find((input) => {
+      const name = input.getAttribute("aria-label")!.replace("Stock in for ", "");
+      return label === "6D Fold" ? name.startsWith("6D Fold") : name.startsWith("6D ") && !name.startsWith("6D Fold");
+    })!;
+
+  async function openFillingsWithBaseOnHand(onHand: number) {
+    db.tables.inventory_balances = [
+      ...db.tables.inventory_balances,
+      { item_id: 9, on_hand: onHand },
+      { item_id: 8, on_hand: 0 },
+    ];
+    await realtimeReload([SILK, SATIN, HOLLOW, VACUUM, FOLD_6D, BASE_6D]);
+    await click(tile("Fillings")!);
+  }
+
+  it("counts the base stocked in by the same save and stocks it in before converting", async () => {
+    const { receiveStock } = await import("../actions");
+    vi.mocked(receiveStock).mockClear();
+    await openFillingsWithBaseOnHand(1);
+
+    typeField(stockIn("6D Fold"), "4");
+    typeField(stockIn("6D"), "3");
+    expect(dialog()!.textContent).toContain("Takes 4 out of 6D Fillings (S) (4 → 0), counting the 3 being stocked in.");
+    const save = buttonIn(dialog(), "Save")!;
+    expect(save.disabled).toBe(false);
+
+    await click(save);
+    await settle();
+    expect(vi.mocked(receiveStock).mock.calls.map(([args]) => args)).toEqual([
+      { itemId: 9, quantity: 3 },
+      { itemId: 8, quantity: 4 },
+    ]);
+  });
+
+  it("refuses a save that converts more than the base and its stock in hold", async () => {
+    await openFillingsWithBaseOnHand(1);
+
+    typeField(stockIn("6D Fold"), "5");
+    typeField(stockIn("6D"), "3");
+    expect(dialog()!.querySelector('[role="alert"]')?.textContent).toBe(
+      "Only 4 of 6D Fillings (S) on hand, counting the 3 being stocked in, so 5 can't be converted.",
+    );
+    expect(buttonIn(dialog(), "Save")!.disabled).toBe(true);
+  });
+});
+
 describe("Inventory stock out sale id", () => {
   async function addCustomPillowToStockOut() {
     await openCustomPillow();

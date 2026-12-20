@@ -36,6 +36,9 @@ function sgMonths(now, n) {
 
 const at = (start, end, r) => new Date(start.getTime() + Math.floor(r() * Math.max(1, end.getTime() - start.getTime())));
 
+// Fillings made by altering another, as in Inventory: stock in converts from the base.
+const ALTERATION_OF = { 70: [69, "Round"], 72: [67, "Corner"], 73: [67, "Fold"] };
+
 export default function analytics({ scenario, now }) {
   const r = rng(36);
   const months = sgMonths(now, 6);
@@ -47,7 +50,8 @@ export default function analytics({ scenario, now }) {
       const [id, name, size, category, subtype] = s.split("|");
       // A case's fabric family picks its premium Costings row (`items.price_family`).
       const price_family = category === "pillow_case" ? (/fibrecool/i.test(name) ? "fibrecool" : /linen/i.test(name) ? "linen" : null) : null;
-      return { id: Number(id), name: name || null, size: size || null, category: category || null, subtype: subtype || null, price_family, cost_price: null, is_active: true };
+      const [alteration_of_item_id, alteration_name] = ALTERATION_OF[id] ?? [null, null];
+      return { id: Number(id), name: name || null, size: size || null, category: category || null, subtype: subtype || null, price_family, cost_price: null, is_active: true, alteration_of_item_id, alteration_name };
     });
 
   // Stock ledger: an opening balance before the period, deliveries and use inside it.

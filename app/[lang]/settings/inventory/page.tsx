@@ -17,6 +17,7 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Separator } from "@/components/ui/separator";
 import { collectLowStockCategories } from "@/lib/inventory/part-category-low-stock";
+import { conversionPlan, stockInOrder, type BaseConversion } from "@/lib/inventory/alteration-stock";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { ChevronDown, ChevronRight, CircleDollarSign, ImageIcon, Package, PackageMinus, PackagePlus, Plus, RotateCw, Trash2 } from "lucide-react";
 import {
@@ -2285,6 +2286,15 @@ function FamilyPushBar({ name, family, canSeeCost, onPush }: {
   );
 }
 
+function conversionHint(conversion: BaseConversion, baseName: string): string {
+  const available = conversion.onHand + conversion.received;
+  const counting = conversion.received > 0 ? `, counting the ${conversion.received} being stocked in` : "";
+  if (conversion.short) {
+    return `Only ${Math.max(0, available)} of ${baseName} on hand${counting}, so ${conversion.converting} can't be converted.`;
+  }
+  return `Takes ${conversion.converting} out of ${baseName} (${available} → ${conversion.after})${counting}.`;
+}
+
 function PartDrawer({ open, onOpenChange, group, balances, onReceive, onSell, onSelectVariant, onDelete, onRename, costing, onPush }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -2432,17 +2442,19 @@ function PartDrawer({ open, onOpenChange, group, balances, onReceive, onSell, on
     }
   };
 
+  const stockInLines = (group?.items ?? [])
+    .map((item) => ({ item, quantity: parseInt(qtyByItem[item.id] || "0", 10) }))
+    .filter((line) => line.quantity > 0);
+
   const onSaveAll = async () => {
-    const entriesIn = Object.entries(qtyByItem)
-      .map(([id, raw]) => ({ id: Number(id), qty: parseInt((raw || '0'), 10) }))
-      .filter(e => e.qty > 0);
+    const entriesIn = stockInOrder(stockInLines);
     const entriesOut = Object.entries(outQtyByItem)
       .map(([id, raw]) => ({ id: Number(id), qty: parseInt((raw || '0'), 10) }))
       .filter(e => e.qty > 0);
     if (entriesIn.length === 0 && entriesOut.length === 0) return;
     setSaving(true);
     try {
-      for (const e of entriesIn) await onReceive(e.id, e.qty);
+      for (const e of entriesIn) await onReceive(e.item.id, e.quantity);
       for (const e of entriesOut) await onSell(e.id, e.qty);
       setQtyByItem({});
       setOutQtyByItem({});
@@ -2458,13 +2470,8 @@ function PartDrawer({ open, onOpenChange, group, balances, onReceive, onSell, on
     Object.values(qtyByItem).some(v => (parseInt((v || '0'), 10) > 0)) ||
     Object.values(outQtyByItem).some(v => (parseInt((v || '0'), 10) > 0));
 
-  const convertingByBase = new Map<number, number>();
-  (group?.items ?? []).forEach((it) => {
-    const qty = parseInt(qtyByItem[it.id] || "0", 10);
-    if (it.category !== "filling" || !it.alteration_of_item_id || !(qty > 0)) return;
-    convertingByBase.set(it.alteration_of_item_id, (convertingByBase.get(it.alteration_of_item_id) ?? 0) + qty);
-  });
-  const overdrawsBase = Array.from(convertingByBase).some(([baseId, qty]) => qty > (balances[baseId] ?? 0));
+  const conversions = conversionPlan(stockInLines, (itemId) => balances[itemId] ?? 0);
+  const overdrawsBase = [...conversions.values()].some((conversion) => conversion.short);
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
@@ -2542,13 +2549,9 @@ function PartDrawer({ open, onOpenChange, group, balances, onReceive, onSell, on
                       const baseItem = baseId ? group?.items.find((it) => it.id === baseId) : undefined;
                       const baseName = baseItem ? getInventoryItemDisplayLabel(baseItem) : "the base filling";
                       const baseOnHand = baseId ? (balances[baseId] ?? 0) : 0;
-                      const converting = baseId ? (convertingByBase.get(baseId) ?? 0) : 0;
-                      const baseShort = converting > baseOnHand;
-                      const baseHint = baseShort
-                        ? `Only ${Math.max(0, baseOnHand)} of ${baseName} on hand, so ${converting} can't be converted.`
-                        : converting > 0
-                          ? `Takes ${converting} out of ${baseName} (${baseOnHand} → ${baseOnHand - converting}).`
-                          : `Made from ${baseName} (${baseOnHand} on hand). Stock in converts from it.`;
+                      const conversion = baseId ? conversions.get(baseId) : undefined;
+                      const baseShort = conversion?.short ?? false;
+                      const baseHint = conversion ? conversionHint(conversion, baseName) : `Made from ${baseName} (${baseOnHand} on hand). Stock in converts from it.`;
                       const isRenaming = renamingId === variant.id;
                       return (
                         <div key={variant.id} className="group relative rounded border p-3">
