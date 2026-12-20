@@ -8,6 +8,7 @@ const URL = process.env.EXPLORE_URL ?? "http://localhost:3100/en-sg/explore";
 const { chromium } = createRequire(path.resolve("package.json"))("playwright") as typeof import("playwright");
 
 type Stats = { quality: number; stars: number; trails: number; well: boolean; bursts: boolean; warp: number; power: number; flying: number; lead: [number, number] | null };
+type Wool = { x: number; y: number; woolR: number; face: { x: number; y: number } };
 type Round = { on: boolean; mix: number; stars: number; sunStrength: number };
 type Hook = {
   calls(): number;
@@ -19,7 +20,7 @@ type Hook = {
     run(seconds: number): number;
     unwarp(on: boolean): number;
     quality(q: 0 | 1 | 2): void;
-    wool(): { x: number; y: number; woolR: number };
+    wool(): Wool;
   };
 };
 
@@ -199,6 +200,24 @@ async function changed(page: Page, a: Buffer, b: Buffer, boxes: { x: number; y: 
   );
 }
 
+async function faceClear(page: Page, viewport: { width: number; height: number }, w: Wool) {
+  const rim = (at: Wool) => at.y + 0.2 * 1.3 * at.woolR;
+  assert.ok(rim(w) <= w.face.y + 0.5, `${viewport.width}: idle, an ordinary star's hole rim (${rim(w).toFixed(1)}) clears the top of the face (${w.face.y.toFixed(1)})`);
+  const face = { x: Math.round(w.face.x - 0.4 * w.woolR), y: Math.round(w.face.y), w: Math.round(0.8 * w.woolR), h: Math.round(0.55 * w.woolR) };
+  const withFx = await page.screenshot();
+  await fxCall<number>(page, "shown", false);
+  const without = await page.screenshot();
+  await fxCall<number>(page, "shown", true);
+  const [d] = await changed(page, withFx, without, [face]);
+  assert.ok(d! <= face.w * face.h * 0.2, `${viewport.width}: mid rainbow absorb, the effects change at most a fifth of the face (${d} of ${face.w * face.h} pixels)`);
+  console.log(`ok   ${viewport.width}x${viewport.height}: idle, the hole sits above the face (rim ${rim(w).toFixed(1)} <= face top ${w.face.y.toFixed(1)}); mid rainbow absorb the effects change ${d} of ${face.w * face.h} face pixels`);
+  await page.evaluate(() => (window as unknown as { __starCatch: { sheep: { setState(s: string): void } } }).__starCatch.sheep.setState("aim"));
+  await fxCall(page, "run", 0.6);
+  const aim = await fxCall<Wool>(page, "wool");
+  assert.ok(rim(aim) <= aim.face.y + 0.5, `${viewport.width}: aim, the hole rim (${rim(aim).toFixed(1)}) clears the top of the face (${aim.face.y.toFixed(1)})`);
+  console.log(`ok   ${viewport.width}x${viewport.height}: aim, the hole sits above the face (rim ${rim(aim).toFixed(1)} <= face top ${aim.face.y.toFixed(1)})`);
+}
+
 async function bendsAndLoop() {
   for (const viewport of [
     { width: 1440, height: 900 },
@@ -209,7 +228,7 @@ async function bendsAndLoop() {
     await ready(page, 5.9);
     const s = await fxCall<Stats>(page, "stats");
     assert.ok(s.warp > 0.5, `t=5.9: the sky warp is strong (${s.warp.toFixed(2)})`);
-    const w = await fxCall<{ x: number; y: number; woolR: number }>(page, "wool");
+    const w = await fxCall<Wool>(page, "wool");
     const near = { x: Math.max(0, Math.round(w.x - 160)), y: Math.max(0, Math.round(w.y - 230)), w: 320, h: 150 };
     near.w = Math.min(near.w, viewport.width - near.x);
     const far = { x: 0, y: 0, w: Math.min(260, viewport.width), h: 60 };
@@ -222,6 +241,7 @@ async function bendsAndLoop() {
     assert.ok(n! >= 6, `${viewport.width}: the sky's own stars move near the sheep during an absorb (${n} pixels changed above the sheep)`);
     assert.ok(f! * 4 <= n!, `${viewport.width}: and far less far from it (${f} pixels in the far corner, ${n} near)`);
     console.log(`ok   ${viewport.width}x${viewport.height}: the sky's stars bend near the sheep at t=5.9 (warp ${s.warp.toFixed(2)}, ${n} pixels changed in the sky above the sheep, ${f} in the far corner)`);
+    await faceClear(page, viewport, w);
 
     const seen = { stars: 0, trails: 0, well: false, flying: 0, warp: 0 };
     let wrapped = false;

@@ -37,7 +37,7 @@ export interface StarFx {
   sky: { uWell: THREE.IUniform<THREE.Vector3>; uWarp: THREE.IUniform<number> };
   glow: { value: number; tint: [number, number, number]; kick: number };
   resize(cssWidth: number, cssHeight: number): void;
-  setAnchor(x: number, y: number, woolR: number, ndcZ?: number): void;
+  setAnchor(x: number, y: number, woolR: number, ndcZ?: number, holeZ?: number): void;
   setNight(n: number): void;
   setStars(list: readonly StarIn[]): void;
   catchAt(x: number, y: number, kind: Kind): void;
@@ -82,6 +82,19 @@ export const POOL = 128;
 export const MOTES = 10;
 export const HOLE = MOTES;
 export const TRANSIENT = POOL - MOTES - 1;
+export const HOLE_R = [0.2, 0.32, 0.49] as const;
+export const HOLE_RIM = 1.3;
+const HOLE_SIZE = 0.56 * 1.7;
+
+export function holeWindow(kind: Kind, now: number, land: number): { start: number; until: number } {
+  if (kind === 0) return { start: Math.max(now, land - 0.12), until: land + 0.1 };
+  if (kind === 1) return { start: Math.max(now, land - 0.3), until: land + 0.15 };
+  return { start: now, until: land + 0.18 };
+}
+
+export function woolAnchor(back: { x: number; y: number }, faceTop: { x: number; y: number }, woolR: number): { x: number; y: number } {
+  return { x: back.x, y: Math.min(back.y, faceTop.y - HOLE_R[0] * HOLE_RIM * woolR) };
+}
 
 export function spiralAt(
   a: { r0: number; th0: number; turn: number },
@@ -315,12 +328,13 @@ attribute vec4 aO;
 attribute vec4 aT;
 attribute vec4 aC;
 uniform vec2 uView, uAnchor;
-uniform float uTime, uMotion;
+uniform float uTime, uMotion, uHoleZ;
 varying vec2 vUv;
 varying vec4 vC;
 varying vec4 vK;
 void main() {
   float type = aT.w, life = aT.y;
+  float z = -0.999;
   float age = uTime - aT.x;
   if (type > 2.5 && type < 3.5) age = mod(uTime + aC.w * life, life);
   float k = age / life;
@@ -332,6 +346,7 @@ void main() {
   } else if (type > 1.5 && type < 2.5) {
     c = uAnchor;
     h *= 1.7;
+    z = uHoleZ;
   } else if (type > 2.5 && type < 3.5) {
     c = uAnchor + aO.xy + aO.zw * age + vec2(sin(uTime * 0.7 + aC.w * 20.0) * 4.0, 0.0);
   }
@@ -340,7 +355,7 @@ void main() {
   vUv = position.xy;
   vC = aC;
   vK = vec4(k, type, age, life);
-  gl_Position = vec4(p.x / uView.x * 2.0 - 1.0, 1.0 - p.y / uView.y * 2.0, 0.0, 1.0);
+  gl_Position = vec4(p.x / uView.x * 2.0 - 1.0, 1.0 - p.y / uView.y * 2.0, z, 1.0);
 }`;
 
 const BURST_FRAG = `
@@ -358,7 +373,7 @@ void main() {
     float rr = 0.93 * mix(1.0, 1.0 - pow(1.0 - k, 3.0), uMotion);
     float th = mix(0.09, 0.02, k);
     float band = 1.0 - smoothstep(th * 0.35, th, abs(r - rr));
-    col = vC.rgb * (band + exp(-abs(r - rr) * 9.0) * 0.25 * step(r, rr)) * pow(1.0 - k, 1.5);
+    col = vC.rgb * (band + exp(-abs(r - rr) * 9.0) * 0.25 * step(r, rr)) * pow(1.0 - k, 1.5) * smoothstep(0.05, 0.4, rr);
   } else if (type < 1.5 || (type > 2.5 && type < 3.5)) {
     float c = cos(vC.w * 6.28), s = sin(vC.w * 6.28);
     vec2 q = abs(mat2(c, -s, s, c) * vUv);
@@ -367,9 +382,9 @@ void main() {
     float fade = type < 1.5 ? 1.0 - k : sn * sn * 0.4 * uNight;
     col = vC.rgb * (g * g * 5.0 + exp(-r * r * 9.0) * 0.6) * fade;
   } else if (type < 2.5) {
-    float o = clamp(vK.z / 0.12, 0.0, 1.0) - 1.0;
+    float o = clamp(vK.z / min(0.12, vK.w * 0.35), 0.0, 1.0) - 1.0;
     float open = 1.0 + 2.7 * o * o * o + 1.7 * o * o;
-    open *= 1.0 - smoothstep(vK.w - 0.18, vK.w, vK.z);
+    open *= 1.0 - smoothstep(vK.w - min(0.18, vK.w * 0.4), vK.w, vK.z);
     float R = 0.56 * open;
     float aa = fwidth(r) * 1.2;
     a = (1.0 - smoothstep(R - aa, R + aa, r)) * 0.95;
@@ -569,8 +584,8 @@ export function createStarFx(deps: { reducedMotion: boolean; onLand?: (kind: Kin
   const trails = new THREE.Mesh(trailBuf.geo, material(TRAIL_VERT, TRAIL_FRAG, trailUniforms));
 
   const burstBuf = instanced(quad, [["aO", 4], ["aT", 4], ["aC", 4]] as const, POOL);
-  const burstUniforms = { ...shared, uNight: { value: 0 } };
-  const bursts = new THREE.Mesh(burstBuf.geo, material(BURST_VERT, BURST_FRAG, burstUniforms));
+  const burstUniforms = { ...shared, uNight: { value: 0 }, uHoleZ: { value: 0 } };
+  const bursts = new THREE.Mesh(burstBuf.geo, material(BURST_VERT, BURST_FRAG, burstUniforms, true));
   burstBuf.geo.instanceCount = POOL;
 
   const wellUniforms = {
@@ -610,7 +625,10 @@ export function createStarFx(deps: { reducedMotion: boolean; onLand?: (kind: Kin
   const absorbs: Absorb[] = [];
   const ghosts: Ghost[] = [];
   const ringSlots = burstRing();
+  let holeStart = -1;
   let holeUntil = -1;
+  let holeKind: Kind = 0;
+  let pending: { start: number; until: number; kind: Kind } | null = null;
   let exhale = -10;
   let burstDirty = true;
   let burstUntil = -1;
@@ -643,28 +661,28 @@ export function createStarFx(deps: { reducedMotion: boolean; onLand?: (kind: Kin
       const a = rand() * Math.PI * 2;
       const d = woolR * (0.9 + rand() * 0.9);
       const on = moving && q.quality === 2 && i < (unit > 1.1 ? 10 : 8);
-      burstBuf.attrs.aO.setXYZW(i, Math.cos(a) * d, Math.sin(a) * d * 0.7 - woolR * 0.2, (rand() - 0.5) * 3, -(6 + rand() * 4));
+      burstBuf.attrs.aO.setXYZW(i, Math.cos(a) * d, Math.sin(a) * d * 0.7 + woolR * 0.7, (rand() - 0.5) * 3, -(6 + rand() * 4));
       burstBuf.attrs.aT.setXYZW(i, 0, 3 + rand() * 2, on ? (2 + rand() * 1.5) * unit : 0, 3);
       const c = rgb(i % 2 ? "#8ff5ea" : "#bfe9ff");
       burstBuf.attrs.aC.setXYZW(i, c[0], c[1], c[2], rand());
     }
     burstDirty = true;
   };
-  const openHole = (until: number, kind: Kind) => {
+  const putHole = (start: number, until: number, kind: Kind) => {
     const c = rgb(KIND[kind].tint);
-    const size = woolR * 0.4 * (1 + 0.15 * kind);
-    const t = burstBuf.attrs.aT;
-    if (time < holeUntil) {
-      holeUntil = Math.max(holeUntil, until);
-      t.setY(HOLE, holeUntil - t.getX(HOLE));
-      t.setZ(HOLE, Math.max(t.getZ(HOLE), size));
-    } else {
-      holeUntil = until;
-      t.setXYZW(HOLE, time, until - time, size, 2);
-    }
+    holeStart = start;
+    holeUntil = until;
+    holeKind = kind;
+    burstBuf.attrs.aT.setXYZW(HOLE, start, until - start, (woolR * HOLE_R[kind]) / HOLE_SIZE, 2);
     burstBuf.attrs.aC.setXYZW(HOLE, c[0], c[1], c[2], 0);
-    burstUntil = Math.max(burstUntil, holeUntil);
+    burstUntil = Math.max(burstUntil, until);
     burstDirty = true;
+  };
+  const openHole = (kind: Kind, land: number) => {
+    const w = holeWindow(kind, time, land);
+    if (holeUntil <= time) putHole(w.start, w.until, kind);
+    else if (w.start <= holeUntil) putHole(Math.min(holeStart, w.start), Math.max(holeUntil, w.until), Math.max(holeKind, kind) as Kind);
+    else pending = pending ? { start: pending.start, until: Math.max(pending.until, w.until), kind: Math.max(pending.kind, kind) as Kind } : { ...w, kind };
   };
 
   const applyQuality = () => {
@@ -718,8 +736,9 @@ export function createStarFx(deps: { reducedMotion: boolean; onLand?: (kind: Kin
       trailUniforms.uUnit.value = unit;
       seedMotes();
     },
-    setAnchor(x, y, r, ndcZ = 0) {
+    setAnchor(x, y, r, ndcZ = 0, holeZ = ndcZ) {
       anchor.set(x, y);
+      burstUniforms.uHoleZ.value = holeZ;
       woolR = r;
       wellUniforms.uRad.value = Math.min(230, Math.max(120, 3.4 * r));
       wellUniforms.uDepth.value = ndcZ;
@@ -820,7 +839,7 @@ export function createStarFx(deps: { reducedMotion: boolean; onLand?: (kind: Kin
         const old = flying[0]!;
         old.t0 = Math.min(old.t0, time - HIT_STOP - old.dur);
       }
-      if (q.quality > 0) openHole(time + HIT_STOP + k.dur + 0.18, l.kind);
+      if (q.quality > 0) openHole(l.kind, time + HIT_STOP + k.dur);
       return Math.round((HIT_STOP + k.dur) * 1000);
     },
     beat(strength = 1) {
@@ -830,7 +849,7 @@ export function createStarFx(deps: { reducedMotion: boolean; onLand?: (kind: Kin
     go() {
       done = false;
       ring(anchor.x, anchor.y, 110 * unit, 0.5, "#bfe9ff", 0.9);
-      spray(anchor.x, anchor.y - woolR * 0.4, 10, 220 * unit, ["#7cf3e6", "#ffffff"], 6 * unit, 0.6, -Math.PI * 0.9, Math.PI * 0.8);
+      spray(anchor.x, anchor.y, 10, 220 * unit, ["#7cf3e6", "#ffffff"], 6 * unit, 0.6, -Math.PI * 0.9, Math.PI * 0.8);
       pulse(0.5);
     },
     finish(counts) {
@@ -843,7 +862,7 @@ export function createStarFx(deps: { reducedMotion: boolean; onLand?: (kind: Kin
       if (counts.rainbow > 0) hexes.push(...RAMP);
       ring(anchor.x, anchor.y, 270 * unit, moving ? 0.8 : 0.4, "#7cf3e6", 1);
       ring(anchor.x, anchor.y, 190 * unit, 0.7, "#ffffff", 0.8, 0.08);
-      spray(anchor.x, anchor.y - woolR * 0.3, 40, 420 * unit, hexes, 8 * unit, 0.9, -Math.PI, Math.PI);
+      spray(anchor.x, anchor.y, 40, 420 * unit, hexes, 8 * unit, 0.9, -Math.PI, Math.PI);
       pulse(1.2, 0.7);
       exhale = time;
     },
@@ -857,6 +876,10 @@ export function createStarFx(deps: { reducedMotion: boolean; onLand?: (kind: Kin
       time = t;
       shared.uTime.value = t;
       if (qualityStep(q, dt)) applyQuality();
+      if (pending && time >= holeUntil) {
+        if (pending.until > time) putHole(Math.max(time, pending.start), pending.until, pending.kind);
+        pending = null;
+      }
       nStar = 0;
       nTrail = 0;
       for (const [, l] of live) {
@@ -928,7 +951,7 @@ export function createStarFx(deps: { reducedMotion: boolean; onLand?: (kind: Kin
                 ring(anchor.x, anchor.y, k.shock * unit * 0.72, 0.55, "#d47bff", 0.8, 0.06);
                 ring(anchor.x, anchor.y, k.shock * unit * 0.5, 0.5, "#4fc3ff", 0.7, 0.12);
               }
-              spray(anchor.x, anchor.y - woolR * 0.2, k.sparks, (150 + 60 * a.kind) * unit, a.kind === 2 ? RAMP : [k.sparkA, k.sparkB, "#7cf3e6"], 6 * unit, 0.55, -Math.PI * 0.95, Math.PI * 0.9);
+              spray(anchor.x, anchor.y, k.sparks, (150 + 60 * a.kind) * unit, a.kind === 2 ? RAMP : [k.sparkA, k.sparkB, "#7cf3e6"], 6 * unit, 0.55, -Math.PI * 0.95, Math.PI * 0.9);
             }
             onLand?.(a.kind);
           }

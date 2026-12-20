@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { skyPalette, type Rgb, type SkyPalette, type SkyState } from "@/lib/explore/sky";
 import { createSheep, SHEEP_HIT_R, WOOL_RADIUS, type Sheep, type SheepState } from "@/components/explore/star-catch-sheep";
 import { onSheep, pickTarget, pointerState, type Circle, type FlowerSpot } from "@/components/explore/star-catch-sheep-motion";
-import { createStarFx, ROUND_IN_MS, ROUND_OUT_MS, ROUND_STILL_MS, roundEase, SKY_WARP_GLSL, type StarFx } from "@/components/explore/star-catch-fx";
+import { createStarFx, ROUND_IN_MS, ROUND_OUT_MS, ROUND_STILL_MS, roundEase, SKY_WARP_GLSL, type StarFx, woolAnchor } from "@/components/explore/star-catch-fx";
 import { createFxDemo, type FxDemoOptions } from "@/components/explore/star-catch-fx-demo";
 
 export interface ExploreScene {
@@ -729,7 +729,7 @@ export function createExploreScene(host: HTMLElement, options: ExploreSceneOptio
     uSeaY: { value: 0 },
   };
 
-  const fx = createStarFx({ reducedMotion: options.reducedMotion, onLand: (kind) => sheep.flare(kind === 0 ? 0.6 : kind === 1 ? 1.0 : 1.6) });
+  const fx = createStarFx({ reducedMotion: options.reducedMotion, onLand: (kind) => sheep.flare(kind === 0 ? 0.35 : kind === 1 ? 1.0 : 1.6) });
   disposables.push(fx);
 
   const skyUniforms: Uniforms = {
@@ -1981,6 +1981,8 @@ export function createExploreScene(host: HTMLElement, options: ExploreSceneOptio
 
   const woolAt = new THREE.Vector3();
   const woolBehind = new THREE.Vector3();
+  const woolBack = new THREE.Vector3();
+  const faceAt = new THREE.Vector3();
   const woolEdge = new THREE.Vector3();
   const across = new THREE.Vector3();
   let fxTime = 0;
@@ -1992,15 +1994,18 @@ export function createExploreScene(host: HTMLElement, options: ExploreSceneOptio
     woolBehind.copy(woolAt).sub(camera.position).normalize().multiplyScalar(0.5).add(woolAt);
     woolEdge.copy(woolAt).add(across.set(1, 0, 0).applyQuaternion(camera.quaternion).multiplyScalar(reach));
     const z = woolBehind.project(camera).z;
-    const a = toScreen(woolAt);
+    const holeZ = sheep.root.localToWorld(woolBack.set(0, 0.47 + 0.45 * WOOL_RADIUS, 0.2)).project(camera).z;
+    const wool = toScreen(woolAt);
     const b = toScreen(woolEdge);
-    const r = Math.max(1, Math.hypot(b.x - a.x, b.y - a.y));
-    fx.setAnchor(a.x, a.y, r, z);
-    return { x: a.x, y: a.y, woolR: r, pxPerUnit: r / reach };
+    const r = Math.max(1, Math.hypot(b.x - wool.x, b.y - wool.y));
+    const face = toScreen(sheep.faceTop(faceAt));
+    const a = woolAnchor(toScreen(sheep.root.localToWorld(woolBack.set(0, 0.47 + 0.45 * WOOL_RADIUS, -0.1))), face, r);
+    fx.setAnchor(a.x, a.y, r, z, holeZ);
+    return { x: a.x, y: a.y, woolR: r, pxPerUnit: r / reach, wool, face };
   };
   const demo =
     options.dev && options.fxDemo
-      ? createFxDemo({ fx, setRound, view: () => ({ width, height }), floor: () => fieldFloor(), kind: options.fxDemo.kind })
+      ? createFxDemo({ fx, setRound, view: () => ({ width, height }), floor: () => fieldFloor(), kind: options.fxDemo.kind, burst: options.fxDemo.burst })
       : null;
   if (demo && options.fxDemo) fx.setQuality(options.fxDemo.quality);
   let demoReady = false;

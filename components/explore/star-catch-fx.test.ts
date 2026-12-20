@@ -4,6 +4,9 @@ import {
   burstRing,
   createStarFx,
   HOLE,
+  HOLE_R,
+  HOLE_RIM,
+  holeWindow,
   MAX_FLYING,
   POOL,
   qualityStep,
@@ -12,12 +15,14 @@ import {
   starIn,
   TRANSIENT,
   turnDir,
+  woolAnchor,
   type Kind,
   type QualityState,
   type StarIn,
 } from "@/components/explore/star-catch-fx";
 import type { Star } from "@/lib/star-catch/schedule";
 import { fitField, fieldToView, starPosF } from "@/lib/star-catch/view";
+import { FX_DEMO_BURST, parseFxDemo } from "@/components/explore/star-catch-fx-demo";
 
 const anchor = { x: 700, y: 560 };
 const orbit = 1.15 * 44;
@@ -224,6 +229,77 @@ describe("createStarFx", () => {
     fx.update(1 / 60, 0.1);
     expect(visible()).toBe(1);
     fx.dispose();
+  });
+});
+
+describe("the hole", () => {
+  it("is 0.20, 0.32 and 0.49 of the wool's radius for star, gold and rainbow", () => {
+    expect([...HOLE_R]).toEqual([0.2, 0.32, 0.49]);
+  });
+
+  it("opens for at most 220 ms around an ordinary star's landing, longer for gold, the whole flight for a rainbow", () => {
+    const star = holeWindow(0, 1, 1.58);
+    expect(star.until - star.start).toBeLessThanOrEqual(0.22 + 1e-9);
+    expect(star.start).toBeLessThan(1.58);
+    expect(star.until).toBeGreaterThan(1.58);
+    const gold = holeWindow(1, 1, 1.76);
+    expect(gold.until - gold.start).toBeGreaterThan(0.22);
+    expect(gold.start).toBeGreaterThan(1);
+    expect(holeWindow(2, 1, 2.01)).toEqual({ start: 1, until: 2.01 + 0.18 });
+  });
+
+  it("anchors on the wool's upper back, lifted until an ordinary star's hole clears the top of the face", () => {
+    const woolR = 30;
+    const face = { x: 700, y: 588 };
+    const low = woolAnchor({ x: 702, y: 590 }, face, woolR);
+    expect(low.x).toBe(702);
+    expect(low.y + HOLE_R[0] * HOLE_RIM * woolR).toBeCloseTo(face.y, 9);
+    expect(woolAnchor({ x: 702, y: 560 }, face, woolR)).toEqual({ x: 702, y: 560 });
+  });
+
+  function holeOf(fx: ReturnType<typeof createStarFx>) {
+    const bursts = fx.over.children.find((o) => o.renderOrder === 22) as unknown as { geometry: { attributes: Record<string, { getX(i: number): number; getY(i: number): number; getZ(i: number): number }> } };
+    const t = bursts.geometry.attributes.aT!;
+    return { start: t.getX(HOLE), life: t.getY(HOLE), size: t.getZ(HOLE) };
+  }
+
+  it("in eight catches 700 ms apart with one gold, each star's hole is 0.20 woolR and open at most 220 ms, the gold's 0.32 woolR", () => {
+    const fx = createStarFx({ reducedMotion: false });
+    fx.resize(1440, 900);
+    fx.setAnchor(720, 580, 30, 0.5, 0.4);
+    const seen = new Map<number, { start: number; life: number; r: number }>();
+    let t = 0;
+    let next = 0;
+    while (t < 10) {
+      t += 1 / 60;
+      fx.setStars(FX_DEMO_BURST.slice(next).map((c, j) => ({ id: next + j + 1, kind: c.kind, x: 300 + j * 40, y: 100, vx: 0, vy: 200, age: 0.5 })));
+      fx.update(1 / 60, t);
+      while (next < FX_DEMO_BURST.length && t >= FX_DEMO_BURST[next]!.at) {
+        fx.absorb(next + 1);
+        next += 1;
+      }
+      const h = holeOf(fx);
+      if (h.life > 0) seen.set(h.start, { start: h.start, life: h.life, r: (h.size * 0.56 * 1.7) / 30 });
+    }
+    const holes = [...seen.values()];
+    expect(holes).toHaveLength(8);
+    const stars = holes.filter((h) => Math.abs(h.r - 0.2) < 1e-6);
+    const gold = holes.filter((h) => Math.abs(h.r - 0.32) < 1e-6);
+    expect(stars).toHaveLength(7);
+    expect(gold).toHaveLength(1);
+    for (const h of stars) expect(h.life).toBeLessThanOrEqual(0.22 + 1e-6);
+    holes.sort((a, b) => a.start - b.start);
+    holes.slice(1).forEach((h, i) => expect(h.start).toBeGreaterThanOrEqual(holes[i]!.start + holes[i]!.life - 1e-6));
+    fx.dispose();
+  });
+
+  it("the burst demo is eight ordinary catches 700 ms apart with one gold", () => {
+    expect(FX_DEMO_BURST).toHaveLength(8);
+    expect(FX_DEMO_BURST.filter((b) => b.kind === 1)).toHaveLength(1);
+    expect(FX_DEMO_BURST.filter((b) => b.kind === 0)).toHaveLength(7);
+    FX_DEMO_BURST.slice(1).forEach((b, i) => expect(b.at - FX_DEMO_BURST[i]!.at).toBeCloseTo(0.7, 9));
+    expect(parseFxDemo("demo", "5", "burst", undefined)).toMatchObject({ kind: 0, burst: true });
+    expect(parseFxDemo("demo", "5", "gold", undefined)).toMatchObject({ kind: 1, burst: false });
   });
 });
 
