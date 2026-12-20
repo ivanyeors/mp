@@ -1,18 +1,20 @@
 import type { Kind, StarFx, StarIn } from "@/components/explore/star-catch-fx";
 
-export type FxDemoOptions = { t: number | null; kind: Kind; quality: 0 | 1 | 2 };
+export type FxDemoOptions = { t: number | null; kind: Kind; quality: 0 | 1 | 2; burst: boolean };
 
 export const FX_DEMO_LOOP = 16;
 export const FX_DEMO_ROUND_OFF = 14.2;
+export const FX_DEMO_BURST = Array.from({ length: 8 }, (_, i) => ({ at: 4 + 0.7 * i, kind: (i === 3 ? 1 : 0) as Kind }));
 
 type Path = { id: number; kind: Kind; t0: number; life: number; x: number; y: number; vx: number; vy: number; ax: number; ay: number };
 
 export function parseFxDemo(fx: string | undefined, t: string | undefined, kind: string | undefined, q: string | undefined): FxDemoOptions | null {
   if (fx !== "demo") return null;
   const at = t != null && t !== "" ? Number(t) : NaN;
-  const k = ["star", "gold", "rainbow"].indexOf(kind ?? "rainbow");
+  const burst = kind === "burst";
+  const k = burst ? 0 : ["star", "gold", "rainbow"].indexOf(kind ?? "rainbow");
   const level = q === "0" ? 0 : q === "1" ? 1 : 2;
-  return { t: Number.isFinite(at) && at >= 0 ? Math.min(at, FX_DEMO_LOOP) : null, kind: (k < 0 ? 2 : k) as Kind, quality: level };
+  return { t: Number.isFinite(at) && at >= 0 ? Math.min(at, FX_DEMO_LOOP) : null, kind: (k < 0 ? 2 : k) as Kind, quality: level, burst };
 }
 
 function seeded(seed: number) {
@@ -31,8 +33,11 @@ export function createFxDemo(deps: {
   view(): { width: number; height: number };
   floor(): number;
   kind: Kind;
+  burst?: boolean;
 }) {
   const { fx, kind } = deps;
+  const burst = deps.burst === true;
+  let burstPaths: Path[] = [];
   let T = 0;
   let started = false;
   let over = false;
@@ -85,6 +90,12 @@ export function createFxDemo(deps: {
     if (kind !== 2) curve(3.9, 1.1, [W + 30, H * 0.1], [W * 0.45, H * 0.0], [-30, H * 0.4]);
     else line(1, 3.6, W + 24, H * 0.08, W * 0.3, floor, 330 * unit);
     curve(7.9, 1.1, [-30, H * 0.08], [W * 0.62, H * 0.1], [W + 30, H * 0.5]);
+    burstPaths = burst
+      ? FX_DEMO_BURST.map((b, i) => {
+          const x0 = W * (0.15 + 0.7 * ((i * 0.37 + 0.1) % 1));
+          return line(b.kind, b.at - 0.8, x0, -24, x0 + W * (i % 2 ? 0.08 : -0.08), floor, (b.kind === 1 ? 330 : 170) * unit);
+        })
+      : [];
     list = out;
   };
 
@@ -107,7 +118,7 @@ export function createFxDemo(deps: {
     let best: StarIn | null = null;
     let bd = Infinity;
     for (const s of list) {
-      if (s.kind !== k || caught.has(s.id) || s === featured || t < s.t0 + 0.4 || t > s.t0 + s.life - 0.5) continue;
+      if (s.kind !== k || caught.has(s.id) || s === featured || burstPaths.includes(s) || t < s.t0 + 0.4 || t > s.t0 + s.life - 0.5) continue;
       const p = starAt(s, t);
       const d = Math.hypot(p.x - x, p.y - y);
       if (d < bd) {
@@ -131,11 +142,15 @@ export function createFxDemo(deps: {
     [1.6, () => fx.go()],
     [2.9, (t) => grab(nearest(0, size().width * 0.72, size().height * 0.3, t))],
     [3.7, () => fx.miss(size().width * 0.62, size().height * 0.22)],
-    [5.0, (t) => featured && grab(starAt(featured, t))],
-    [9.3, (t) => grab(nearest(0, size().width * 0.25, size().height * 0.35, t))],
-    [9.52, (t) => grab(nearest(0, size().width * 0.7, size().height * 0.25, t))],
-    [9.74, (t) => grab(nearest(1, size().width * 0.5, size().height * 0.3, t) ?? nearest(0, size().width * 0.5, size().height * 0.2, t))],
-    [9.96, (t) => grab(nearest(0, size().width * 0.5, size().height * 0.4, t))],
+    ...((burst
+      ? FX_DEMO_BURST.map((b, i) => [b.at, (t: number) => burstPaths[i] && grab(starAt(burstPaths[i], t))])
+      : [
+          [5.0, (t: number) => featured && grab(starAt(featured, t))],
+          [9.3, (t: number) => grab(nearest(0, size().width * 0.25, size().height * 0.35, t))],
+          [9.52, (t: number) => grab(nearest(0, size().width * 0.7, size().height * 0.25, t))],
+          [9.74, (t: number) => grab(nearest(1, size().width * 0.5, size().height * 0.3, t) ?? nearest(0, size().width * 0.5, size().height * 0.2, t))],
+          [9.96, (t: number) => grab(nearest(0, size().width * 0.5, size().height * 0.4, t))],
+        ]) as [number, (t: number) => void][]),
     [11.5, () => fx.beat(1)],
     [12.5, () => fx.beat(1)],
     [13.5, () => fx.beat(1.4)],
@@ -176,6 +191,7 @@ export function createFxDemo(deps: {
           live.push(starAt(s, T));
         }
       }
+      for (const c of list) if (c.kind === 2 && c.t0 - 0.4 > prev && c.t0 - 0.4 <= T) fx.cue(c.x, c.y);
       fx.setStars(live);
       events.forEach(([at, fn], i) => {
         if (at > prev && at <= T && !fired.has(i)) {

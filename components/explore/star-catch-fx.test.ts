@@ -4,6 +4,9 @@ import {
   burstRing,
   createStarFx,
   HOLE,
+  HOLE_R,
+  HOLE_RIM,
+  holeWindow,
   MAX_FLYING,
   POOL,
   qualityStep,
@@ -12,12 +15,14 @@ import {
   starIn,
   TRANSIENT,
   turnDir,
+  woolAnchor,
   type Kind,
   type QualityState,
   type StarIn,
 } from "@/components/explore/star-catch-fx";
 import type { Star } from "@/lib/star-catch/schedule";
 import { fitField, fieldToView, starPosF } from "@/lib/star-catch/view";
+import { FX_DEMO_BURST, parseFxDemo } from "@/components/explore/star-catch-fx-demo";
 
 const anchor = { x: 700, y: 560 };
 const orbit = 1.15 * 44;
@@ -89,26 +94,34 @@ describe("turnDir", () => {
 });
 
 describe("qualityStep", () => {
-  const state = (over: Partial<QualityState> = {}): QualityState => ({ quality: 2, ceiling: 2, avgMs: 30, slow: 0, fast: 0, ...over });
+  const state = (over: Partial<QualityState> = {}): QualityState => ({ quality: 2, ceiling: 2, avgMs: 40, slow: 0, fast: 0, ...over });
 
-  it("drops a tier after 45 frames over 22 ms, not 44", () => {
+  it("drops a tier after 45 frames over 36 ms, not 44", () => {
     const s = state();
-    for (let i = 0; i < 44; i += 1) qualityStep(s, 0.03);
+    for (let i = 0; i < 44; i += 1) qualityStep(s, 0.04);
     expect(s.quality).toBe(2);
-    expect(qualityStep(s, 0.03)).toBe(true);
+    expect(qualityStep(s, 0.04)).toBe(true);
     expect(s.quality).toBe(1);
-    for (let i = 0; i < 45; i += 1) qualityStep(s, 0.03);
+    for (let i = 0; i < 45; i += 1) qualityStep(s, 0.04);
     expect(s.quality).toBe(0);
-    for (let i = 0; i < 200; i += 1) qualityStep(s, 0.03);
+    for (let i = 0; i < 200; i += 1) qualityStep(s, 0.04);
     expect(s.quality).toBe(0);
   });
 
-  it("raises a tier after 300 frames under 14 ms, not 299", () => {
-    const s = state({ quality: 0, avgMs: 8 });
-    for (let i = 0; i < 299; i += 1) qualityStep(s, 0.008);
+  it("holds the top tier on a phone capped at 30 fps", () => {
+    const s = state({ avgMs: 16 });
+    for (let i = 0; i < 2000; i += 1) qualityStep(s, 1 / 30);
+    expect(s.quality).toBe(2);
+  });
+
+  it("raises a tier after 120 frames under 20 ms, not 119, so a 60 Hz display climbs back", () => {
+    const s = state({ quality: 0, avgMs: 1000 / 60 });
+    for (let i = 0; i < 119; i += 1) qualityStep(s, 1 / 60);
     expect(s.quality).toBe(0);
-    qualityStep(s, 0.008);
+    qualityStep(s, 1 / 60);
     expect(s.quality).toBe(1);
+    for (let i = 0; i < 120; i += 1) qualityStep(s, 1 / 60);
+    expect(s.quality).toBe(2);
   });
 
   it("never rises above the ceiling", () => {
@@ -117,13 +130,37 @@ describe("qualityStep", () => {
     expect(s.quality).toBe(1);
   });
 
-  it("a frame between 14 and 22 ms resets both counts", () => {
+  it("a frame between 20 and 36 ms resets both counts", () => {
     const s = state();
-    for (let i = 0; i < 44; i += 1) qualityStep(s, 0.03);
-    s.avgMs = 16;
-    qualityStep(s, 0.016);
-    for (let i = 0; i < 44; i += 1) qualityStep(s, 0.03);
+    for (let i = 0; i < 44; i += 1) qualityStep(s, 0.04);
+    s.avgMs = 28;
+    qualityStep(s, 0.028);
+    for (let i = 0; i < 44; i += 1) qualityStep(s, 0.04);
     expect(s.quality).toBe(2);
+  });
+});
+
+describe("the quality governor in createStarFx", () => {
+  it("starts at the top tier and samples only while the effects draw a round: slow frames by day or with only motes change nothing", () => {
+    const fx = createStarFx({ reducedMotion: false });
+    fx.resize(390, 844);
+    fx.setAnchor(195, 560, 30);
+    expect(fx.stats().quality).toBe(2);
+    let t = 0;
+    fx.setNight(0);
+    for (let i = 0; i < 300; i += 1) fx.update(0.1, (t += 0.1));
+    expect(fx.stats().quality).toBe(2);
+    fx.setNight(1);
+    for (let i = 0; i < 300; i += 1) fx.update(0.1, (t += 0.1));
+    expect(fx.stats().quality).toBe(2);
+    expect(fx.active()).toBe(false);
+    for (let i = 0; i < 60; i += 1) {
+      fx.setStars([{ id: 1, kind: 0, x: 100, y: 100, vx: 0, vy: 50, age: 0.5 }]);
+      fx.update(0.1, (t += 0.1));
+    }
+    expect(fx.active()).toBe(true);
+    expect(fx.stats().quality).toBeLessThan(2);
+    fx.dispose();
   });
 });
 
@@ -224,6 +261,151 @@ describe("createStarFx", () => {
     fx.update(1 / 60, 0.1);
     expect(visible()).toBe(1);
     fx.dispose();
+  });
+});
+
+describe("the hole", () => {
+  it("is 0.20, 0.32 and 0.49 of the wool's radius for star, gold and rainbow", () => {
+    expect([...HOLE_R]).toEqual([0.2, 0.32, 0.49]);
+  });
+
+  it("opens for at most 220 ms around an ordinary star's landing, longer for gold, the whole flight for a rainbow", () => {
+    const star = holeWindow(0, 1, 1.58);
+    expect(star.until - star.start).toBeLessThanOrEqual(0.22 + 1e-9);
+    expect(star.start).toBeLessThan(1.58);
+    expect(star.until).toBeGreaterThan(1.58);
+    const gold = holeWindow(1, 1, 1.76);
+    expect(gold.until - gold.start).toBeGreaterThan(0.22);
+    expect(gold.start).toBeGreaterThan(1);
+    expect(holeWindow(2, 1, 2.01)).toEqual({ start: 1, until: 2.01 + 0.18 });
+  });
+
+  it("anchors on the wool's upper back, lifted until an ordinary star's hole clears the top of the face", () => {
+    const woolR = 30;
+    const face = { x: 700, y: 588 };
+    const low = woolAnchor({ x: 702, y: 590 }, face, woolR);
+    expect(low.x).toBe(702);
+    expect(low.y + HOLE_R[0] * HOLE_RIM * woolR).toBeCloseTo(face.y, 9);
+    expect(woolAnchor({ x: 702, y: 560 }, face, woolR)).toEqual({ x: 702, y: 560 });
+  });
+
+  function holeOf(fx: ReturnType<typeof createStarFx>) {
+    const bursts = fx.over.children.find((o) => o.renderOrder === 22) as unknown as { geometry: { attributes: Record<string, { getX(i: number): number; getY(i: number): number; getZ(i: number): number }> } };
+    const t = bursts.geometry.attributes.aT!;
+    return { start: t.getX(HOLE), life: t.getY(HOLE), size: t.getZ(HOLE) };
+  }
+
+  it("in eight catches 700 ms apart with one gold, each star's hole is 0.20 woolR and open at most 220 ms, the gold's 0.32 woolR", () => {
+    const fx = createStarFx({ reducedMotion: false });
+    fx.resize(1440, 900);
+    fx.setAnchor(720, 580, 30, 0.5, 0.4);
+    const seen = new Map<number, { start: number; life: number; r: number }>();
+    let t = 0;
+    let next = 0;
+    while (t < 10) {
+      t += 1 / 60;
+      fx.setStars(FX_DEMO_BURST.slice(next).map((c, j) => ({ id: next + j + 1, kind: c.kind, x: 300 + j * 40, y: 100, vx: 0, vy: 200, age: 0.5 })));
+      fx.update(1 / 60, t);
+      while (next < FX_DEMO_BURST.length && t >= FX_DEMO_BURST[next]!.at) {
+        fx.absorb(next + 1);
+        next += 1;
+      }
+      const h = holeOf(fx);
+      if (h.life > 0) seen.set(h.start, { start: h.start, life: h.life, r: (h.size * 0.56 * 1.7) / 30 });
+    }
+    const holes = [...seen.values()];
+    expect(holes).toHaveLength(8);
+    const stars = holes.filter((h) => Math.abs(h.r - 0.2) < 1e-6);
+    const gold = holes.filter((h) => Math.abs(h.r - 0.32) < 1e-6);
+    expect(stars).toHaveLength(7);
+    expect(gold).toHaveLength(1);
+    for (const h of stars) expect(h.life).toBeLessThanOrEqual(0.22 + 1e-6);
+    holes.sort((a, b) => a.start - b.start);
+    holes.slice(1).forEach((h, i) => expect(h.start).toBeGreaterThanOrEqual(holes[i]!.start + holes[i]!.life - 1e-6));
+    fx.dispose();
+  });
+
+  it("the burst demo is eight ordinary catches 700 ms apart with one gold", () => {
+    expect(FX_DEMO_BURST).toHaveLength(8);
+    expect(FX_DEMO_BURST.filter((b) => b.kind === 1)).toHaveLength(1);
+    expect(FX_DEMO_BURST.filter((b) => b.kind === 0)).toHaveLength(7);
+    FX_DEMO_BURST.slice(1).forEach((b, i) => expect(b.at - FX_DEMO_BURST[i]!.at).toBeCloseTo(0.7, 9));
+    expect(parseFxDemo("demo", "5", "burst", undefined)).toMatchObject({ kind: 0, burst: true });
+    expect(parseFxDemo("demo", "5", "gold", undefined)).toMatchObject({ kind: 1, burst: false });
+  });
+});
+
+describe("clear and cue", () => {
+  const star = (id: number, kind: Kind, x: number): StarIn => ({ id, kind, x, y: 120, vx: 0, vy: 200, age: 0.5 });
+
+  it("clear drops live stars at once with no escape cue; absorbs in flight still land; the next round starts clean", () => {
+    const onLand = vi.fn();
+    const fx = createStarFx({ reducedMotion: false, onLand });
+    fx.resize(1440, 900);
+    fx.setAnchor(720, 600, 44);
+    fx.setStars([star(1, 0, 100), star(2, 0, 300), star(3, 2, 500), star(4, 1, 700)]);
+    fx.update(1 / 60, 1);
+    expect(fx.stats().stars).toBe(4);
+    fx.absorb(4);
+    fx.clear();
+    fx.update(1 / 60, 1.02);
+    expect(fx.stats().stars).toBe(1);
+    expect(fx.stats().trails).toBe(1);
+    const before = fx.stats().rings;
+    fx.setStars([]);
+    fx.update(1 / 60, 1.04);
+    expect(fx.stats().rings).toBe(before);
+    expect(fx.stats().trails).toBe(1);
+    for (let t = 1.04; t < 2; t += 1 / 60) {
+      fx.setStars([]);
+      fx.update(1 / 60, t);
+    }
+    expect(onLand).toHaveBeenCalledWith(1);
+    expect(fx.stats().stars).toBe(0);
+    expect(fx.stats().trails).toBe(0);
+    fx.setStars([star(9, 0, 100)]);
+    fx.update(1 / 60, 2.1);
+    expect(fx.stats().stars).toBe(1);
+    fx.dispose();
+  });
+
+  it("clear after setStars leaves no star drawn on the next frame, and no ghost trails", () => {
+    const fx = createStarFx({ reducedMotion: false });
+    fx.resize(1440, 900);
+    fx.setAnchor(720, 600, 44);
+    fx.setStars([star(1, 0, 100), star(2, 2, 500)]);
+    fx.update(1 / 60, 1);
+    fx.clear();
+    fx.update(1 / 60, 1.02);
+    expect(fx.stats().stars).toBe(0);
+    expect(fx.stats().trails).toBe(0);
+    expect(fx.stats().rings).toBe(0);
+    fx.dispose();
+  });
+
+  it("cue twinkles for 400 ms in one burst slot, kept inside the view, and nothing after", () => {
+    for (const reducedMotion of [false, true]) {
+      const fx = createStarFx({ reducedMotion });
+      fx.resize(390, 844);
+      fx.setAnchor(195, 560, 30);
+      fx.setNight(0);
+      fx.update(1 / 60, 1);
+      fx.cue(-30, 200);
+      fx.update(1 / 60, 1.01);
+      expect(fx.stats().cues).toBe(1);
+      expect(fx.stats().bursts).toBe(true);
+      const bursts = fx.over.children.find((o) => o.renderOrder === 22) as unknown as { geometry: { attributes: Record<string, { count: number; getX(i: number): number; getY(i: number): number; getW(i: number): number }> } };
+      const { aO, aT } = bursts.geometry.attributes;
+      const slot = Array.from({ length: aT!.count }, (_, i) => i).find((i) => aT!.getW(i) === 5)!;
+      expect(aT!.getY(slot)).toBeCloseTo(0.4, 6);
+      expect(aO!.getX(slot)).toBeGreaterThanOrEqual(0);
+      fx.update(1 / 60, 1.39);
+      expect(fx.stats().cues).toBe(1);
+      fx.update(1 / 60, 1.42);
+      expect(fx.stats().cues).toBe(0);
+      expect(fx.stats().bursts).toBe(false);
+      fx.dispose();
+    }
   });
 });
 

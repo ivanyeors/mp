@@ -250,6 +250,7 @@ const HEAD_LUMPS = [
 ] as const;
 const TAIL_LUMPS = [[0, 0.02, -0.06, 0.095]] as const;
 const HEAD_TOP = new THREE.Vector3(0, 0.285, -0.02);
+const FACE_TOP = new THREE.Vector3(0, 0.11, 0.16);
 export const WOOL_RADIUS = 0.42;
 export const SHEEP_HIT_R = 0.6;
 
@@ -290,6 +291,7 @@ export type Sheep = {
   setHover(on: boolean): void;
   setSize(scale: number): void;
   headTop(out: THREE.Vector3): THREE.Vector3;
+  faceTop(out: THREE.Vector3): THREE.Vector3;
   restHeadTop(out: THREE.Vector3): THREE.Vector3;
   dispose(): void;
 };
@@ -658,6 +660,10 @@ export function createSheep(deps: SheepDeps): Sheep {
     headTop(out) {
       root.updateMatrixWorld(true);
       return head.localToWorld(out.copy(HEAD_TOP));
+    },
+    faceTop(out) {
+      root.updateMatrixWorld(true);
+      return head.localToWorld(out.copy(FACE_TOP));
     },
     restHeadTop(out) {
       return out.copy(restTop);

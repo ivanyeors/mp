@@ -348,8 +348,11 @@ as fireflies, not as a game. None by day, in reduced motion, or below quality 2.
   while absorbing, a rainbow shockwave up to 60% for half a second (three cheap rings).
 - Quality `2`: all. `1`: 8 trail segments, half the sparks, no well streaks, motes or extra rings.
   `0`: also no ordinary-star trails, well, hole or sky warp.
-- Rule, inside `update`: `avg += (dt - avg) * 0.1`; `avg > 22 ms` for 45 frames drops a tier,
-  `avg < 14 ms` for 300 frames raises one, never above `setQuality(q)`.
+- Rule, inside `update`: every scene starts at the top tier. Frames are sampled only while the
+  effects draw a round (stars, trails, bursts, the well or the warp; not by day, not for the motes,
+  not on a held frame): `avg += (dt - avg) * 0.1`; `avg > 36 ms` for 45 frames drops a tier,
+  `avg < 20 ms` for 120 frames raises one, never above `setQuality(q)`. A 60 Hz display climbs back
+  and a phone capped at 30 fps keeps the top tier.
 
 ## 8. Reduced motion
 
