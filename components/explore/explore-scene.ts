@@ -1907,7 +1907,7 @@ export function createExploreScene(host: HTMLElement, options: ExploreSceneOptio
       calls += renderer.info.render.calls;
     }
   };
-  if (options.dev) {
+  if (options.dev && process.env.NODE_ENV !== "production") {
     (window as unknown as { __starCatch?: unknown }).__starCatch = {
       sheep,
       anchor: sheepAnchor,
@@ -2028,7 +2028,7 @@ export function createExploreScene(host: HTMLElement, options: ExploreSceneOptio
     return { x: a.x, y: a.y, woolR: r, pxPerUnit: r / reach, wool, face };
   };
   const demo =
-    options.dev && options.fxDemo
+    options.dev && options.fxDemo && process.env.NODE_ENV !== "production"
       ? createFxDemo({ fx, setRound, view: () => ({ width, height }), floor: () => fieldFloor(), kind: options.fxDemo.kind, burst: options.fxDemo.burst })
       : null;
   if (demo && options.fxDemo) fx.setQuality(options.fxDemo.quality);

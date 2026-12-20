@@ -220,6 +220,8 @@ begin
   assert r.tail = array[102, 103] and not r.has101 and r.you = array[103], 'rank 102 above the viewer at 103, and no 101';
   assert r.players = 111, 'players counts all 111 ranked';
   assert (select count(*) from star_catch_board(null, false, 500, v1)) = 100, 'with no viewer, 100';
+  assert (select count(*) from star_catch_board(null, false, 10000, v1)) = 100, 'asked for 10,000 rows: 100';
+  assert (select count(*) from star_catch_board(null, false, -5, v1)) = 1, 'a negative limit is one row';
 end $$;
 
 -- Staff and approved partners are not Customers: a listed Customer who becomes one leaves every board,
