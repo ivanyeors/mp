@@ -340,14 +340,14 @@ export async function saveStarCatchName(input: { first: string; last: string }):
     if (await limited([{ bucket: "star-catch-name-ip", key: await callerIp(), windowMs: TEN_MINUTES, max: 30 }])) {
       return { state: "unavailable" };
     }
+    const name = parseName(first, last);
+    if (!name) return { state: "invalid" };
     const caller = await customerCaller(false);
     if (caller.state !== "ok") return { state: caller.state };
     const { customerId } = caller;
     if (await limited([{ bucket: "star-catch-name", key: customerId, windowMs: TEN_MINUTES, max: 5 }])) {
       return { state: "unavailable" };
     }
-    const name = parseName(first, last);
-    if (!name) return { state: "invalid" };
 
     const db = supabaseAdmin();
     const shownAs = await setName(db, customerId, name);

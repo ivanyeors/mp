@@ -71,27 +71,22 @@ create table if not exists public.star_catch_hidden (
 alter table public.star_catch_hidden enable row level security;
 revoke all on public.star_catch_hidden from anon, authenticated;
 
--- A name as typed, made safe to show: Unicode format characters (zero-width joiners, bidirectional
--- overrides, soft hyphens, the byte order mark) and the Hangul fillers removed, control characters, no-break
--- spaces and runs of spaces made one space, trimmed.
+-- A name as typed, made safe to show: Unicode format characters (bidirectional overrides, soft hyphens,
+-- zero-width spaces, the byte order mark) and the Hangul fillers removed, control characters, no-break
+-- spaces and runs of spaces made one space, a zero-width joiner or non-joiner kept only right after a letter
+-- or mark (never first, never after a space, never doubled), trimmed.
 create or replace function public.star_catch_clean_name(p_name text)
 returns text language sql immutable set search_path = public as $$
-  select btrim(regexp_replace(
-           regexp_replace(coalesce(p_name, ''),
-                          '[\u00AD\u061C\u115F\u1160\u180E\u200B-\u200F\u202A-\u202E\u2060-\u2069\u3164\uFEFF\uFFA0]', '', 'g'),
-           '[[:cntrl:][:space:]\u00A0\u2007\u202F]+', ' ', 'g'));
+  select btrim(regexp_replace(regexp_replace(
+           regexp_replace(
+             regexp_replace(coalesce(p_name, ''),
+                            '[\u00AD\u061C\u115F\u1160\u180E\u200B\u200E\u200F\u202A-\u202E\u2060-\u2069\u3164\uFEFF\uFFA0]', '', 'g'),
+             '[[:cntrl:][:space:]\u00A0\u2007\u202F]+', ' ', 'g'),
+           '^[\u200C\u200D]+', ''),
+           '([ \u200C\u200D])[\u200C\u200D]+', '\1', 'g'));
 $$;
 
--- Staff (an active admin_users row) and approved partners are not Customers: never on the board, however
--- their rounds got there. Pending and rejected partner applicants are Customers.
-create or replace function public.star_catch_not_customer(p_customer_id uuid)
-returns boolean language sql stable security definer set search_path = public as $$
-  select exists (
-    select 1 from customers c
-     where c.id = p_customer_id and c.auth_user_id is not null
-       and (exists (select 1 from admin_users a where a.auth_user_id = c.auth_user_id and coalesce(a.is_active, false))
-            or exists (select 1 from partner_users p where p.auth_user_id = c.auth_user_id and p.application_status = 'approved')));
-$$;
+drop function if exists public.star_catch_not_customer(uuid);
 
 -- The name on the board: first name (16 characters at most) and last initial. Null without a usable
 -- first name; anything with an at sign (also the fullwidth and small ones) is taken for an email.
@@ -240,8 +235,9 @@ end;
 $$;
 
 -- Each listed Customer's best eligible round, for all time or since Monday 00:00 in Singapore. Equal
--- scores: the earlier finish first. Not listed: no usable first name, hidden, blocked, Staff or an approved
--- partner.
+-- scores: the earlier finish first. Not listed: no usable first name, hidden, blocked, active Staff by
+-- login, or an approved partner by login, email or verified backup email (the matches of
+-- is_partner_customer and loadPartnerRow).
 create or replace function public.star_catch_bests(p_week boolean, p_sim_versions integer[])
 returns table (customer_id uuid, run_id uuid, score integer, finished_at timestamptz, name text)
 language sql stable security definer set search_path = public as $$
@@ -254,7 +250,11 @@ language sql stable security definer set search_path = public as $$
           or r.finished_at >= date_trunc('week', now() at time zone 'Asia/Singapore') at time zone 'Asia/Singapore')
      and not exists (select 1 from star_catch_blocks b where b.customer_id = r.customer_id)
      and not exists (select 1 from star_catch_hidden h where h.customer_id = r.customer_id)
-     and not star_catch_not_customer(r.customer_id)
+     and not exists (select 1 from admin_users a where a.auth_user_id = c.auth_user_id and coalesce(a.is_active, false))
+     and not exists (select 1 from partner_users pu where pu.application_status = 'approved'
+                       and ((c.auth_user_id is not null and pu.auth_user_id = c.auth_user_id)
+                            or lower(btrim(pu.email)) = lower(btrim(c.email))
+                            or (pu.backup_email_verified and lower(btrim(pu.backup_email)) = lower(btrim(c.email)))))
    order by r.customer_id, r.score desc, r.finished_at, r.id;
 $$;
 
@@ -315,7 +315,11 @@ language sql stable security definer set search_path = public as $$
     select star_catch_display_name(c.first_name, c.last_name) as name,
            not exists (select 1 from star_catch_blocks b where b.customer_id = c.id)
              and not exists (select 1 from star_catch_hidden h where h.customer_id = c.id)
-             and not star_catch_not_customer(c.id) as visible
+             and not exists (select 1 from admin_users a where a.auth_user_id = c.auth_user_id and coalesce(a.is_active, false))
+             and not exists (select 1 from partner_users pu where pu.application_status = 'approved'
+                               and ((c.auth_user_id is not null and pu.auth_user_id = c.auth_user_id)
+                                    or lower(btrim(pu.email)) = lower(btrim(c.email))
+                                    or (pu.backup_email_verified and lower(btrim(pu.backup_email)) = lower(btrim(c.email))))) as visible
       from run join customers c on c.id = run.customer_id),
   week as (
     select b.customer_id, b.name, b.score, row_number() over (order by b.score desc, b.finished_at, b.run_id) as rank

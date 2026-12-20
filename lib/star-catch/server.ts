@@ -97,30 +97,97 @@ export async function resolveOwner(opts: { lang: unknown; cookieKey: unknown; li
 }
 
 export const NAME_MAX = 30;
-export const MAX_MARKS_IN_A_ROW = 3;
-const IGNORABLE = /\p{DI}/u;
-const NAME_CHARS = /^[\p{L}\p{Mn}\p{Mc}' \u2019-]*$/u;
-const LETTER = /(?!\p{DI})\p{L}/u;
-const MARK_RUN = new RegExp(`[\\p{Mn}\\p{Mc}]{${MAX_MARKS_IN_A_ROW + 1},}`, "u");
+export const MAX_NONSPACING_MARKS_IN_A_ROW = 3;
+export const MAX_MARKS_IN_A_ROW = 6;
+export const FALLBACK_NAME = "Star catcher";
 
-function cleanName(value: string): string | null {
-  if (IGNORABLE.test(value)) return null;
-  return value.replace(/\s+/gu, " ").trim();
+const IS_LETTER = /^\p{L}$/u;
+const IS_IGNORABLE = /^\p{DI}$/u;
+const IS_NONSPACING = /^\p{Mn}$/u;
+const IS_SPACING = /^\p{Mc}$/u;
+const IS_SPACE = /^\s$/u;
+const PUNCTUATION = new Set(["-", "'", "\u2019"]);
+const JOINERS = new Set(["\u200C", "\u200D"]);
+
+type Kind = "letter" | "mark" | "joiner" | "space" | "punct";
+
+function scanName(value: string): { kept: string; dropped: boolean } {
+  const out: { ch: string; kind: Kind }[] = [];
+  let dropped = false;
+  let nonspacing = 0;
+  let marks = 0;
+  const drop = () => {
+    dropped = true;
+  };
+  for (const ch of value) {
+    const last = out.at(-1)?.kind;
+    if (JOINERS.has(ch)) {
+      if (last === "letter" || last === "mark") out.push({ ch, kind: "joiner" });
+      else drop();
+    } else if (IS_IGNORABLE.test(ch)) {
+      drop();
+    } else if (IS_LETTER.test(ch)) {
+      out.push({ ch, kind: "letter" });
+      nonspacing = 0;
+      marks = 0;
+    } else if (IS_NONSPACING.test(ch) || IS_SPACING.test(ch)) {
+      const nonspacingMark = IS_NONSPACING.test(ch);
+      const fits = marks < MAX_MARKS_IN_A_ROW && (!nonspacingMark || nonspacing < MAX_NONSPACING_MARKS_IN_A_ROW);
+      if ((last === "letter" || last === "mark") && fits) {
+        out.push({ ch, kind: "mark" });
+        marks += 1;
+        nonspacing = nonspacingMark ? nonspacing + 1 : 0;
+      } else drop();
+    } else if (IS_SPACE.test(ch)) {
+      if (ch !== " ") drop();
+      if (out.length > 0 && last !== "space") out.push({ ch: " ", kind: "space" });
+      nonspacing = 0;
+      marks = 0;
+    } else if (PUNCTUATION.has(ch)) {
+      out.push({ ch, kind: "punct" });
+      nonspacing = 0;
+      marks = 0;
+    } else drop();
+  }
+  while (out.at(-1)?.kind === "space") out.pop();
+  return { kept: out.map((c) => c.ch).join(""), dropped };
+}
+
+function hasLetter(value: string): boolean {
+  for (const ch of value) if (IS_LETTER.test(ch) && !IS_IGNORABLE.test(ch)) return true;
+  return false;
+}
+
+function cleanTyped(value: string): string | null {
+  for (const ch of value) if (IS_IGNORABLE.test(ch) && !JOINERS.has(ch)) return null;
+  const collapsed = value.replace(/\s+/gu, " ").trim();
+  const { kept, dropped } = scanName(collapsed);
+  return dropped || kept !== collapsed ? null : kept;
 }
 
 function nameOk(value: string | null, required: boolean): value is string {
   if (value === null) return false;
   const length = [...value].length;
   if (length === 0) return !required;
-  return length <= NAME_MAX && NAME_CHARS.test(value) && LETTER.test(value) && !MARK_RUN.test(value);
+  return length <= NAME_MAX && hasLetter(value);
 }
 
 export function parseName(first: unknown, last: unknown): { first: string; last: string } | null {
   if (typeof first !== "string" || (last !== undefined && last !== null && typeof last !== "string")) return null;
-  const f = cleanName(first);
-  const l = cleanName(typeof last === "string" ? last : "");
+  const f = cleanTyped(first);
+  const l = cleanTyped(typeof last === "string" ? last : "");
   return nameOk(f, true) && nameOk(l, false) ? { first: f, last: l } : null;
 }
+
+export function publicName(name: string): string {
+  const parts = /^([\s\S]+) ([\s\S])\.$/u.exec(name);
+  const first = scanName(parts ? parts[1] : name).kept;
+  const initial = parts && IS_LETTER.test(parts[2]) && !IS_IGNORABLE.test(parts[2]) ? parts[2] : null;
+  const shown = hasLetter(first) ? first : FALLBACK_NAME;
+  return initial ? `${shown} ${initial}.` : shown;
+}
+
+const shownName = (name: string | null | undefined): string | null => (name === null || name === undefined ? null : publicName(name));
 
 async function call<T>(db: Db, fn: string, args: Record<string, unknown>): Promise<T> {
   const { data, error } = await db.rpc(fn, args);
@@ -274,11 +341,11 @@ export async function readStanding(db: Db, runId: string, owner: Owner): Promise
   return {
     result: asResult(row.stats),
     bestBefore: num(row.best_before),
-    shownAs: row.shown_as ?? null,
+    shownAs: shownName(row.shown_as),
     onBoard: row.on_board === true,
     weekRank: num(row.week_rank),
     weekBest: num(row.week_best),
-    above: row.above_name !== null && row.above_name !== undefined ? { name: row.above_name, score: Number(row.above_score) } : null,
+    above: row.above_name !== null && row.above_name !== undefined ? { name: publicName(row.above_name), score: Number(row.above_score) } : null,
     wouldWeek: Number(row.would_week),
     wouldAll: Number(row.would_all),
   };
@@ -290,7 +357,7 @@ export async function readViewer(db: Db, owner: Owner): Promise<{ best: number |
     p_guest_key_hash: owner.guestHash,
     p_sim_versions: BOARD_VERSIONS,
   });
-  return { best: num(row?.best), shownAs: row?.shown_as ?? null, hidden: row?.hidden === true };
+  return { best: num(row?.best), shownAs: shownName(row?.shown_as), hidden: row?.hidden === true };
 }
 
 export interface BoardRow {
@@ -308,7 +375,7 @@ export async function readBoard(db: Db, customerId: string | null, week: boolean
   );
   const list = Array.isArray(rows) ? rows : [];
   return {
-    rows: list.map((r) => ({ rank: Number(r.rank), name: String(r.name), score: Number(r.score), you: r.is_viewer === true })),
+    rows: list.map((r) => ({ rank: Number(r.rank), name: publicName(String(r.name)), score: Number(r.score), you: r.is_viewer === true })),
     players: list.length > 0 ? Number(list[0].players) : 0,
   };
 }
@@ -319,7 +386,7 @@ export async function readPlace(db: Db, score: number, week: boolean): Promise<n
 
 export async function setName(db: Db, customerId: string, name: { first: string; last: string }): Promise<string | null> {
   const shown = await call<string | null>(db, "star_catch_set_name", { p_customer_id: customerId, p_first: name.first, p_last: name.last });
-  return typeof shown === "string" && shown !== "" ? shown : null;
+  return typeof shown === "string" && shown !== "" ? publicName(shown) : null;
 }
 
 export async function setHidden(db: Db, customerId: string, hidden: boolean): Promise<boolean> {

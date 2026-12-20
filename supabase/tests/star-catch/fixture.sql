@@ -45,5 +45,7 @@ create table if not exists partner_users (
   id                 uuid primary key default gen_random_uuid(),
   auth_user_id       uuid unique,
   email              text not null,
-  application_status text not null default 'pending' check (application_status in ('pending','approved','rejected'))
+  application_status text not null default 'pending' check (application_status in ('pending','approved','rejected')),
+  backup_email          text,
+  backup_email_verified boolean not null default false
 );

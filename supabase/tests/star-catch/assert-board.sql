@@ -147,7 +147,8 @@ begin
   assert star_catch_display_name('伟明', '陈') = '伟明 陈.', 'any script';
   assert star_catch_display_name('Iv' || chr(10) || 'an', 'Yeo') = 'Iv an Y.', 'a newline is a space';
   assert star_catch_display_name(U&'\200D', 'Yeo') is null, 'a zero-width joiner alone is no name';
-  assert star_catch_display_name(U&'Na\200Ddia', null) = 'Nadia', 'a zero-width joiner inside is dropped';
+  assert star_catch_display_name(U&'Na\200Ddia', null) = U&'Na\200Ddia', 'a zero-width joiner inside is kept';
+  assert star_catch_display_name(U&'Na\200Bdia', null) = 'Nadia', 'a zero-width space inside is dropped';
   assert star_catch_display_name(U&'\202EAna', null) = 'Ana', 'a right-to-left override is dropped';
   assert star_catch_display_name(U&'\00AD\061C\180E\200B\200C\200E\200F\202A\202B\202C\202D\2060\2066\2069\FEFF', 'X') is null,
     'a name made only of format characters is no name';
@@ -253,7 +254,6 @@ begin
     if r.partner_status is not null then
       insert into partner_users (auth_user_id, email, application_status) values (u, 'w@sc.test', r.partner_status);
     end if;
-    assert star_catch_not_customer(w) = r.gone, r.label || ': not a Customer?';
     listed := not r.gone;
     assert exists (select 1 from star_catch_board(null, true, 20, v1) where name = 'Wen H.') = listed, r.label || ': this week';
     assert exists (select 1 from star_catch_board(null, false, 20, v1) where name = 'Wen H.') = listed, r.label || ': all time';
@@ -269,10 +269,25 @@ begin
     select * into r from star_catch_standing(run, w, null, v1);
     assert r.on_board = listed and (r.week_rank is not null) = listed, 'their own standing';
   end loop;
-  assert not star_catch_not_customer(gen_random_uuid()), 'no such Customer';
+  delete from admin_users; delete from partner_users;
+
+  -- an approved partner matched by email or by a verified backup email, as loadPartnerRow matches them
+  insert into partner_users (auth_user_id, email, application_status, backup_email, backup_email_verified)
+    values (gen_random_uuid(), 'p@x.test', 'approved', 'W@SC.test ', true);
+  assert not exists (select 1 from star_catch_board(null, false, 20, v1) where name = 'Wen H.'),
+    'a verified backup email of an approved partner takes the Customer off the board';
+  assert not (select on_board from star_catch_standing(run, w, null, v1)), 'and out of their own standing';
+  update partner_users set backup_email_verified = false;
+  assert exists (select 1 from star_catch_board(null, false, 20, v1) where name = 'Wen H.'), 'an unverified backup email does not';
+  update partner_users set application_status = 'pending', backup_email_verified = true;
+  assert exists (select 1 from star_catch_board(null, false, 20, v1) where name = 'Wen H.'), 'a pending applicant stays';
+  update partner_users set application_status = 'approved', backup_email = null, email = ' w@SC.TEST', auth_user_id = null;
+  assert not exists (select 1 from star_catch_board(null, false, 20, v1) where name = 'Wen H.'), 'the partner email, any case';
+  delete from partner_users;
   update customers set auth_user_id = null where id = w;
   insert into admin_users (auth_user_id, email, is_active) values (null, 'w@sc.test', true);
-  assert not star_catch_not_customer(w), 'a Customer with no sign-in is a Customer';
+  assert exists (select 1 from star_catch_board(null, false, 20, v1) where name = 'Wen H.'),
+    'a Customer with no sign-in is not Staff by email alone';
 
   -- ------------------------------------------------------------ cleaning: no-break spaces, Hangul fillers, initials
   assert star_catch_display_name(U&'\00A0\2007\202F', 'X') is null, 'no-break spaces alone are no name';
@@ -286,6 +301,21 @@ begin
   end;
   assert star_catch_display_name('Zoë', 'ångström') = 'Zoë Å.', 'a non-ASCII lowercase initial in capitals';
   assert star_catch_display_name('Ivan', 'ölund') = 'Ivan Ö.', 'and another';
+
+  -- ------------------------------------------------------------ joiners inside a name are kept
+  delete from admin_users;
+  assert star_catch_clean_name(U&'\0DC1\0DCA\200D\0DBB\0DD3') = U&'\0DC1\0DCA\200D\0DBB\0DD3', 'Sinhala keeps its joiner';
+  assert star_catch_clean_name(U&'\0639\0644\06CC\200C\0631\0636\0627') = U&'\0639\0644\06CC\200C\0631\0636\0627',
+    'Persian keeps its non-joiner';
+  assert star_catch_clean_name(U&'\0C30\0C3E\0C2E\0C4D\200C') = U&'\0C30\0C3E\0C2E\0C4D\200C', 'Telugu keeps a final non-joiner';
+  assert star_catch_clean_name(U&'\200DAna') = 'Ana', 'a leading joiner goes';
+  assert star_catch_clean_name(U&'An\200D\200Da') = U&'An\200Da', 'a doubled joiner is one';
+  assert star_catch_clean_name(U&'Ana \200DLee') = 'Ana Lee', 'a joiner after a space goes';
+  assert star_catch_display_name(U&'\200D\200C\3164\00A0\200B', 'X') is null, 'only joiners, fillers and blanks: no name';
+  update customers set first_name = null, last_name = null where id = w;
+  assert star_catch_set_name(w, U&'\0DB4\0DCA\200D\0DBB\0DC3\0DCF\0DAF\0DCA', 'Silva')
+         = U&'\0DB4\0DCA\200D\0DBB\0DC3\0DCF\0DAF\0DCA S.', 'Sinhala, saved and shown';
+  assert (select first_name from customers where id = w) = U&'\0DB4\0DCA\200D\0DBB\0DC3\0DCF\0DAF\0DCA', 'stored with its joiner';
 end $$;
 
 rollback;

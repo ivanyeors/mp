@@ -9,9 +9,18 @@ import { FIELDS, type FieldId } from "@/lib/star-catch/field";
 import { starX, starY } from "@/lib/star-catch/path";
 import { createRound, replay, tap } from "@/lib/star-catch/round";
 import { RULES } from "@/lib/star-catch/rules";
+import { FALLBACK_NAME, publicName } from "@/lib/star-catch/server";
 
 type Customer = { id: string; email: string; first_name: string | null; last_name: string | null; auth_user_id?: string | null };
-type PartnerRow = { id: string; auth_user_id: string | null; email: string; application_status: string; partner_id: string | null };
+type PartnerRow = {
+  id: string;
+  auth_user_id: string | null;
+  email: string;
+  application_status: string;
+  partner_id: string | null;
+  backup_email?: string | null;
+  backup_email_verified?: boolean;
+};
 type PartnerStatus = "approved" | "pending" | "rejected";
 type Call = { name: string; args: Record<string, unknown> };
 
@@ -884,6 +893,64 @@ describe("claimStarCatchRuns, a second time", () => {
   });
 });
 
+const ALPHABET = [
+  ..."aZéÅ伟明ம்กิप्रा민مကျော်",
+  "\u0300", "\u0301", "\u0302", "\u0BCD", "\u0E34", "\u093E", "\u0489", "\u102C", "\u103A",
+  "1", "\u0663", "-", "'", "\u2019", ".", "@", "\uFF20", "!", "\u2800", "\u2605", "$",
+  "\u200B", "\u200C", "\u200D", "\u3164", "\u034F", "\uFE0F", "\u00AD", "\uFEFF", "\u202E",
+  " ", "\u00A0", "\t",
+];
+
+function shapeProblem(v: string): string | null {
+  const cps = [...v];
+  let prev: "letter" | "mark" | "joiner" | "space" | "punct" | null = null;
+  let nonspacing = 0;
+  let marks = 0;
+  let letters = 0;
+  for (let i = 0; i < cps.length; i += 1) {
+    const ch = cps[i];
+    if (/\p{Nd}/u.test(ch)) return `a digit at ${i}`;
+    if (/\p{S}/u.test(ch)) return `a symbol at ${i}`;
+    if (/\p{Me}/u.test(ch)) return `an enclosing mark at ${i}`;
+    if (ch === "\u200C" || ch === "\u200D") {
+      if (prev !== "letter" && prev !== "mark") return `a joiner not after a letter or mark at ${i}`;
+      prev = "joiner";
+      continue;
+    }
+    if (/\p{DI}/u.test(ch)) return `a default-ignorable code point at ${i}`;
+    if (/\p{L}/u.test(ch)) {
+      letters += 1;
+      prev = "letter";
+      nonspacing = 0;
+      marks = 0;
+    } else if (/\p{Mn}|\p{Mc}/u.test(ch)) {
+      if (prev !== "letter" && prev !== "mark") return `a mark with no letter at ${i}`;
+      marks += 1;
+      nonspacing = /\p{Mn}/u.test(ch) ? nonspacing + 1 : 0;
+      if (nonspacing > 3) return `more than 3 non-spacing marks at ${i}`;
+      if (marks > 6) return `more than 6 marks at ${i}`;
+      prev = "mark";
+    } else if (ch === " ") {
+      if (i === 0 || i === cps.length - 1 || prev === "space") return `a stray space at ${i}`;
+      prev = "space";
+      nonspacing = 0;
+      marks = 0;
+    } else if (ch === "-" || ch === "'" || ch === "\u2019") {
+      prev = "punct";
+      nonspacing = 0;
+      marks = 0;
+    } else return `a code point outside the class at ${i}: U+${ch.codePointAt(0)!.toString(16)}`;
+  }
+  return letters > 0 ? null : "no letter";
+}
+
+function displayProblem(name: string): string | null {
+  if (!/^.{1,16}( .\.)?$/u.test(name)) return "not First L. in 16";
+  const m = /^(.+) (.)\.$/u.exec(name);
+  if (m && !/\p{L}/u.test(m[2])) return "an initial that is not a letter";
+  return shapeProblem(m ? m[1] : name);
+}
+
 describe("saveStarCatchName", () => {
   const BLANK: Customer = { id: "aaaaaaaa-0000-4000-8000-000000000010", email: "blank@x.test", first_name: null, last_name: null };
   const save = (first: unknown, last: unknown = "") => saveStarCatchName({ first, last } as never);
@@ -997,9 +1064,12 @@ describe("saveStarCatchName", () => {
     expect(stored(BLANK.id)).toMatchObject({ first_name: "Kai", last_name: "Tan" });
   });
 
-  it("5 saves in 10 minutes per Customer; the 6th is unavailable and writes nothing; another Customer is not held", async () => {
+  it("5 valid saves in 10 minutes per Customer; mistypes never count; the 6th valid save is unavailable and writes nothing", async () => {
     signIn(BLANK);
+    for (let i = 0; i < 8; i += 1) expect((await save(`Kai${i}`, "")).state).toBe("invalid");
+    expect(h.rateCalls.filter((c) => c.bucket === "star-catch-name")).toEqual([]);
     for (let i = 0; i < 5; i += 1) expect((await save("Kai", "")).state).toBe("saved");
+    expect((await save("Kai2", "")).state).toBe("invalid");
     h.customers.find((c) => c.id === BLANK.id)!.first_name = null;
     expect(await save("Kai", "")).toEqual({ state: "unavailable" });
     expect(stored(BLANK.id).first_name).toBeNull();
@@ -1016,25 +1086,14 @@ describe("saveStarCatchName", () => {
   });
 
   it("for any sequence of saves over a mixed alphabet: first accepted value wins, accepted names keep the rules, refused ones write nothing", async () => {
-    const ALPHABET = [
-      ..."aZéÅ伟明ம்กิप्रा민م",
-      "\u0300", "\u0301", "\u0302", "\u0BCD", "\u0E34", "\u093E", "\u0489",
-      "1", "\u0663", "-", "'", "\u2019", ".", "@", "\uFF20", "!",
-      "\u200B", "\u200D", "\u3164", "\u034F", "\uFE0F", "\u00AD", "\uFEFF",
-      " ", "\u00A0", "\t",
-    ];
     const text = fc.array(fc.constantFrom(...ALPHABET), { maxLength: 34 }).map((a) => a.join(""));
     const named = fc.constantFrom("Ivan", "Mei", "Tan");
-    const MARKS4 = /\p{M}{4,}/u;
     function keepsTheRules(v: string) {
       expect([...v].length).toBeGreaterThanOrEqual(1);
       expect([...v].length).toBeLessThanOrEqual(30);
-      expect(v).toMatch(/\p{L}/u);
-      expect(v).not.toMatch(/\p{Nd}/u);
       expect(v).not.toMatch(/[@\uFF20\uFE6B]/);
-      expect(v).not.toMatch(/\p{Default_Ignorable_Code_Point}/u);
-      expect(v).not.toMatch(MARKS4);
       expect(v).toBe(v.trim());
+      expect(shapeProblem(v), v).toBeNull();
     }
     let accepted = 0;
     await fc.assert(
@@ -1093,7 +1152,12 @@ describe("saveStarCatchName", () => {
     ["a combining grapheme joiner", "A\u034F", ""],
     ["a variation selector", "A\uFE00", ""],
     ["an emoji variation selector", "A\uFE0F", ""],
-    ["a zero-width joiner inside", "Na\u200Ddia", ""],
+    ["a zero-width space inside", "Na\u200Bdia", ""],
+    ["a byte order mark inside", "Na\uFEFFdia", ""],
+    ["a leading joiner", "\u200DNadia", ""],
+    ["a doubled joiner", "Na\u200D\u200Ddia", ""],
+    ["a joiner after a space", "Nadia \u200DLee", ""],
+    ["only joiners", "\u200C\u200D", ""],
     ["a soft hyphen inside", "Na\u00ADdia", ""],
   ])("refuses %s, and writes nothing", async (_label, first, last) => {
     signIn(BLANK);
@@ -1110,7 +1174,19 @@ describe("saveStarCatchName", () => {
     ["Vietnamese, decomposed", "Nguyễn".normalize("NFD"), "", "Nguyễn".normalize("NFD")],
     ["Korean", "민준", "김", "민준 김."],
     ["Arabic", "محمد", "علي", "محمد ع."],
-    ["three marks in a row", "Za\u0300\u0301\u0302", "", "Za\u0300\u0301\u0302"],
+    ["three non-spacing marks in a row", "Za\u0300\u0301\u0302", "", "Za\u0300\u0301\u0302"],
+    ["Burmese, Kyaw", "ကျော်", "", "ကျော်"],
+    ["Burmese, Myo", "မျိုး", "", "မျိုး"],
+    ["Burmese, Phyo", "ဖြိုး", "", "ဖြိုး"],
+    ["Burmese, Myaw (five marks)", "မျှော်", "", "မျှော်"],
+    ["Khmer", "សុខា", "", "សុខា"],
+    ["Bengali", "প্রিয়া", "", "প্রিয়া"],
+    ["Malayalam", "ശ്രീജ", "", "ശ്രീജ"],
+    ["Sinhala, Sri (a joiner)", "ශ්\u200Dරී", "", "ශ්\u200Dරී"],
+    ["Sinhala, Prasad (a joiner)", "ප්\u200Dරසාද්", "", "ප්\u200Dරසාද්"],
+    ["Persian, Alireza (a non-joiner)", "علی\u200Cرضا", "", "علی\u200Cرضا"],
+    ["Telugu, Ram (a final non-joiner)", "రామ్\u200C", "", "రామ్\u200C"],
+    ["a joiner between Latin letters", "Na\u200Ddia", "", "Na\u200Ddia"],
   ])("accepts %s", async (_label, first, last, shown) => {
     signIn(BLANK);
     expect(await save(first, last)).toEqual({ state: "saved", shownAs: shown, week: null, onBoard: false });
@@ -1485,5 +1561,145 @@ describe("who counts as a Customer: Staff and approved partners leave the board,
     expect(h.partnerUsers[0].auth_user_id).toBe(`auth-${MEI.id}`);
     h.partnerUsers[0].application_status = "pending";
     expect((await saveStarCatchName({ first: "Mei", last: "" })).state).toBe("saved");
+  });
+});
+
+describe("publicName: every name that leaves the server", () => {
+  const JUNK: [string, string, string][] = [
+    ["a Braille blank", "\u2800", FALLBACK_NAME],
+    ["a stack of enclosing marks", `Z${"\u0489".repeat(15)}`, "Z"],
+    ["stacked non-spacing marks", `Z${"\u0300".repeat(8)}`, "Z\u0300\u0300\u0300"],
+    ["digits", "12345", FALLBACK_NAME],
+    ["symbols", "\u2605\u2605 $$", FALLBACK_NAME],
+    ["a name with digits", "Kai99", "Kai"],
+    ["a contact name with a dot and a comma", "Tan, A.B. & Co", "Tan AB Co"],
+    ["a Hangul filler", "\u3164", FALLBACK_NAME],
+  ];
+
+  it.each(JUNK)("%s is shown cleaned or as Star catcher", (_label, stored, shown) => {
+    expect(publicName(stored)).toBe(shown);
+    expect(displayProblem(publicName(stored))).toBeNull();
+  });
+
+  it("a clean name passes byte for byte, with its initial", () => {
+    for (const n of ["Mei T.", "Ivan", "伟明 陈.", "ශ්\u200Dරී P.", "علی\u200Cرضا", "రామ్\u200C K.", "Mary-Jane O.", "D'Arcy", "ကျော်"]) {
+      expect(publicName(n)).toBe(n);
+    }
+    expect(publicName("Ivan 3.")).toBe("Ivan");
+    expect(publicName("\u2800 Y.")).toBe(`${FALLBACK_NAME} Y.`);
+  });
+
+  it("for any string, the shown name keeps the class, the caps and a letter", () => {
+    const anyText = fc.oneof(
+      fc.string({ unit: "binary", maxLength: 24 }),
+      fc.array(fc.constantFrom(...ALPHABET), { maxLength: 24 }).map((a) => a.join("")),
+    );
+    fc.assert(
+      fc.property(anyText, fc.option(fc.constantFrom("Y.", "3.", "\u0300.", "\u2800."), { nil: null }), (first, initial) => {
+        const shown = publicName(initial ? `${first} ${initial}` : first);
+        expect(shapeProblem(shown.replace(/ (.)\.$/u, "")), JSON.stringify(shown)).toBeNull();
+      }),
+      { numRuns: 2000 },
+    );
+  });
+
+  it.each(JUNK)("%s stored on an account: board rows, the rival line, finish, claim, name and the viewer line all show it cleaned", async (_l, junk, shown) => {
+    const JUNKY: Customer = { id: "aaaaaaaa-0000-4000-8000-000000000030", email: "j@x.test", first_name: junk, last_name: "Ong" };
+    const want = junk === "\u3164" ? null : `${shown} O.`;
+    signIn(JUNKY);
+    const j = await startedRound();
+    h.now += 61000;
+    expect(await finishStarCatch({ runId: j.runId, taps: aimed(j.seed, "wide") })).toMatchObject({ state: "done", shownAs: want });
+    expect(await readStarCatchBoard({ range: "week" })).toMatchObject({ viewer: { kind: "customer", shownAs: want } });
+
+    signIn(IVAN);
+    const i = await startedRound();
+    h.now += 61000;
+    const mine = await finishStarCatch({ runId: i.runId, taps: aimed(i.seed, "wide", { until: 3000 }) });
+    const board = await readStarCatchBoard({ range: "all" });
+    const names = board.state === "ok" ? board.rows.map((row) => row.name) : [];
+    for (const n of names) expect(displayProblem(n), n).toBeNull();
+    expect(names.includes(want ?? "")).toBe(want !== null);
+    expect(mine.state === "done" && (mine.week?.above?.name ?? null)).toBe(want);
+
+    signOut();
+    const g = await startedRound();
+    h.now += 61000;
+    await finishStarCatch({ runId: g.runId, taps: aimed(g.seed, "wide", { until: 2000 }) });
+    signIn(JUNKY);
+    expect(await claimStarCatchRuns({ lang: "en-US" })).toMatchObject({ state: "claimed", shownAs: want });
+    expect(await saveStarCatchName({ first: "Other", last: "" })).toMatchObject({ state: "saved", shownAs: want ?? "Other O." });
+  });
+
+  it("for any stored first and last name, every name in board, finish and viewer replies keeps the class", async () => {
+    const OTHER: Customer = { id: "aaaaaaaa-0000-4000-8000-000000000031", email: "o@x.test", first_name: "x", last_name: "y" };
+    signIn(OTHER);
+    const o = await startedRound();
+    const oTaps = aimed(o.seed, "wide");
+    h.now += 61000;
+    await finishStarCatch({ runId: o.runId, taps: oTaps });
+    signIn(IVAN);
+    const i = await startedRound();
+    const iTaps = aimed(i.seed, "wide", { until: 4000 });
+    h.now += 61000;
+    await finishStarCatch({ runId: i.runId, taps: iTaps });
+    const anyName = fc.oneof(
+      fc.string({ unit: "binary", maxLength: 40 }),
+      fc.array(fc.constantFrom(...ALPHABET), { maxLength: 40 }).map((a) => a.join("")),
+    );
+    await fc.assert(
+      fc.asyncProperty(anyName, fc.option(anyName, { nil: null }), async (first, last) => {
+        h.hits = new Map();
+        Object.assign(stored(OTHER.id), { first_name: first, last_name: last });
+        const replies: Record<string, unknown>[] = [];
+        signIn(OTHER);
+        replies.push(await readStarCatchBoard({ range: "week" }), await finishStarCatch({ runId: o.runId, taps: oTaps }));
+        signIn(IVAN);
+        replies.push(await readStarCatchBoard({ range: "all" }), await finishStarCatch({ runId: i.runId, taps: iTaps }));
+        for (const reply of replies) {
+          const names: string[] = [];
+          if (typeof reply.shownAs === "string") names.push(reply.shownAs);
+          const week = reply.week as { above: { name: string } | null } | null | undefined;
+          if (week?.above) names.push(week.above.name);
+          for (const row of (reply.rows as { name: string }[] | undefined) ?? []) names.push(row.name);
+          const v = reply.viewer as { shownAs?: string | null } | undefined;
+          if (typeof v?.shownAs === "string") names.push(v.shownAs);
+          for (const n of names) expect(displayProblem(n), JSON.stringify([first, last, n])).toBeNull();
+        }
+      }),
+      { numRuns: 150 },
+    );
+  });
+});
+
+describe("a partner by verified backup email", () => {
+  it("is not a Customer in every action and leaves the board, as the database says; hide still works on their row", async () => {
+    const C2: Customer = { id: "aaaaaaaa-0000-4000-8000-000000000040", email: "b@y.test", first_name: "Bea", last_name: "Yap" };
+    signIn(C2);
+    const r = await startedRound();
+    h.now += 61000;
+    await finishStarCatch({ runId: r.runId, taps: aimed(r.seed, "wide") });
+    signOut();
+    expect((await readStarCatchBoard({ range: "all" })).state === "ok").toBe(true);
+    expect(await readStarCatchBoard({ range: "all" })).toMatchObject({ rows: [{ name: "Bea Y." }] });
+
+    h.partnerUsers.push({
+      id: "p-backup", auth_user_id: null, email: "p@x.test", application_status: "approved", partner_id: null,
+      backup_email: "B@Y.test", backup_email_verified: true,
+    });
+    expect(await readStarCatchBoard({ range: "all" })).toMatchObject({ rows: [], players: 0 });
+    signIn(C2);
+    expect(h.partnerUsers.find((p) => p.id === "p-backup")).toBeDefined();
+    expect(await readStarCatchBoard({ range: "week" })).toMatchObject({ viewer: { kind: "not_customer" }, rows: [] });
+    expect(await saveStarCatchName({ first: "Bea", last: "" })).toEqual({ state: "not_customer" });
+    const again = await startedRound();
+    expect(runOf(again.runId).customer_id).toBeNull();
+    expect(await setStarCatchHidden({ hidden: true })).toEqual({ state: "saved", hidden: true });
+
+    h.partnerUsers[h.partnerUsers.length - 1].backup_email_verified = false;
+    expect(await saveStarCatchName({ first: "Bea", last: "" })).toMatchObject({ state: "saved" });
+    expect(await setStarCatchHidden({ hidden: false })).toEqual({ state: "saved", hidden: false });
+    signOut();
+    expect(await readStarCatchBoard({ range: "all" })).toMatchObject({ rows: [{ name: "Bea Y." }] });
   });
 });

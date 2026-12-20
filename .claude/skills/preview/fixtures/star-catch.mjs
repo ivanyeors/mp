@@ -31,11 +31,16 @@ const canonical = (taps) => `[${taps.join(",")}]`;
 const DAY = 86_400_000;
 const SGT = 8 * 3_600_000;
 
-const FORMAT = /[\u00AD\u061C\u115F\u1160\u180E\u200B-\u200F\u202A-\u202E\u2060-\u2069\u3164\uFEFF\uFFA0]/g;
+const FORMAT = /[\u00AD\u061C\u115F\u1160\u180E\u200B\u200E\u200F\u202A-\u202E\u2060-\u2069\u3164\uFEFF\uFFA0]/g;
 const AT = /[@\uFF20\uFE6B]/;
 
 export function cleanName(s) {
-  return String(s ?? "").replace(FORMAT, "").replace(/[\p{Cc}\s\u00A0\u2007\u202F]+/gu, " ").trim();
+  return String(s ?? "")
+    .replace(FORMAT, "")
+    .replace(/[\p{Cc}\s\u00A0\u2007\u202F]+/gu, " ")
+    .replace(/^[\u200C\u200D]+/u, "")
+    .replace(/([ \u200C\u200D])[\u200C\u200D]+/gu, "$1")
+    .trim();
 }
 
 export function displayName(first, last) {
@@ -67,11 +72,14 @@ export function createStarCatchDb(opts = {}) {
   const one = (c, g) => (c == null) !== (g == null);
   const owns = (r, c, g) => one(c, g) && ((c != null && r.customer_id === c) || (g != null && r.guest_key_hash === g));
   const customer = (id) => customers().find((c) => c.id === id) ?? null;
+  const same = (a, b) => a != null && b != null && String(a).trim().toLowerCase() === String(b).trim().toLowerCase();
   const notCustomer = (id) => {
-    const auth = customer(id)?.auth_user_id;
-    if (!auth) return false;
-    return adminUsers().some((a) => a.auth_user_id === auth && a.is_active !== false)
-      || partnerUsers().some((p) => p.auth_user_id === auth && p.application_status === "approved");
+    const c = customer(id);
+    if (!c) return false;
+    const auth = c.auth_user_id ?? null;
+    return (auth !== null && adminUsers().some((a) => a.auth_user_id === auth && a.is_active !== false))
+      || partnerUsers().some((p) => p.application_status === "approved"
+        && ((auth !== null && p.auth_user_id === auth) || same(p.email, c.email) || (p.backup_email_verified === true && same(p.backup_email, c.email))));
   };
   const nameOf = (id) => {
     const c = customer(id);
