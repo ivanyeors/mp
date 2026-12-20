@@ -8,9 +8,10 @@ import {
   homePeople,
   homeResults,
   latestOrder,
-  lineHolders,
+  lineHolder,
   readjustmentsBooked,
   type HomePerson,
+  type HomeUnit,
 } from "../tiles";
 import { DEFAULT_VISIT_POINTS, visitPointsFrom } from "../visit-points";
 
@@ -83,10 +84,30 @@ describe("homePeople", () => {
       ],
     };
     const held = [
-      { orderItemId: "i-dad", productType: "pillow", heldBy: "s-dad" },
-      { orderItemId: "i-you", productType: "pillow", heldBy: null },
+      { orderItemId: "i-dad", unit: 1, productType: "pillow", heldBy: "s-dad" },
+      { orderItemId: "i-you", unit: 1, productType: "pillow", heldBy: null },
     ];
     expect(homePeople(twoOnOneOrder, sameSize, held).map((p) => p.pillow?.orderItemId)).toEqual(["i-you", "i-dad"]);
+  });
+
+  it("keeps the line, tier and delivery of a pillow the person holds once Staff re-adjusted it and the card shows the link", () => {
+    const linked: ProfilePersonCard[] = [
+      { key: "holder", name: null, pillow: view(), bolsters: [] },
+      { key: "s-mum", name: "Mum", pillow: view({ source: "linked", orderNumber: null, size: "S", readjusted: true }), bolsters: [] },
+    ];
+    const held = [
+      { orderItemId: "i-pillow-m", unit: 1, productType: "pillow", heldBy: null },
+      { orderItemId: "i-old", unit: 1, productType: "pillow", heldBy: "s-mum" },
+    ];
+    const withOld = { ...facts, orders: [facts.orders[0]!, { id: "o-old", orderNumber: "MP-10217", deliveredAt: "2026-08-20T03:00:00Z" }] };
+    expect(homePeople(linked, withOld, held)[1]?.pillow).toMatchObject({
+      product: "Basic Mpillow",
+      tier: "basic",
+      arrivedOn: "2026-08-20",
+      orderNumber: "MP-10217",
+      orderItemId: "i-old",
+    });
+    expect(homePeople(linked, withOld, [])[1]?.pillow).toMatchObject({ product: "Mpillow", tier: null, orderItemId: null });
   });
 
   it("matches a bolster by its order line, and leaves a pillow from a fitting without tier or arrival", () => {
@@ -197,66 +218,79 @@ describe("latestOrder", () => {
   });
 });
 
-describe("readjustmentsBooked", () => {
-  const premium: HomePerson = {
-    key: "holder",
-    name: null,
-    pillow: { view: view(), product: "Premium Mpillow", tier: "premium", arrivedOn: "2026-11-20", orderNumber: "MP-10482", orderItemId: "i-you" },
+describe("matching a booking to a person by the order lines they hold", () => {
+  const person = (key: string, name: string | null, orderItemId: string | null): HomePerson => ({
+    key,
+    name,
+    pillow: { view: view(), product: "Premium Mpillow", tier: "premium", arrivedOn: "2026-11-20", orderNumber: "MP-10482", orderItemId },
     bolsters: [],
-  };
-  const basic: HomePerson = {
-    key: "s-mum",
-    name: "Mum",
-    pillow: {
-      view: view({ size: "S", orderNumber: "MP-10217" }),
-      product: "Basic Mpillow",
-      tier: "basic",
-      arrivedOn: null,
-      orderNumber: "MP-10217",
-      orderItemId: "i-mum",
-    },
-    bolsters: [],
-  };
+  });
+  const unit = (orderItemId: string, n: number, who: string | null, productType: HomeUnit["productType"] = "pillow"): HomeUnit => ({
+    orderItemId,
+    unit: n,
+    productType,
+    tier: productType === "pillow" ? "premium" : null,
+    person: who,
+  });
+  const at = (on: string, orderItemId: string | null) => ({ on, detail: "Premium Mpillow · Size M", orderItemId });
+  const you = person("holder", null, "i-you");
+  const mum = person("s-mum", "Mum", "i-mum");
   const dad: HomePerson = { key: "s-dad", name: "Dad", pillow: null, bolsters: [{ key: "i-bolster#1", arrivedOn: null, orderNumber: "MP-1" }] };
-  const brother: HomePerson = { ...premium, key: "s-ben", name: "Ben", pillow: { ...premium.pillow!, orderItemId: "i-ben" } };
+  const units = [unit("i-you", 1, "holder"), unit("i-mum", 1, "s-mum"), unit("i-bolster", 1, "s-dad", "bolster")];
 
-  it("gives each pillow its own earliest booking, matched by its order line", () => {
+  it("gives each person their own earliest booking, matched by the line they hold", () => {
     expect(
-      readjustmentsBooked(
-        [premium, basic, dad],
-        [
-          { on: "2027-02-01T06:30:00Z", detail: "Premium Mpillow · Size M", orderItemId: "i-you" },
-          { on: "2027-01-08T02:00:00Z", detail: "Basic Mpillow · Size S", orderItemId: "i-mum" },
-          { on: "2027-01-05T06:30:00Z", detail: "Premium Mpillow · Size M", orderItemId: "i-you" },
-        ],
-      ),
+      readjustmentsBooked([you, mum, dad], units, [
+        at("2027-02-01T06:30:00Z", "i-you"),
+        at("2027-01-08T02:00:00Z", "i-mum"),
+        at("2027-01-05T06:30:00Z", "i-you"),
+      ]),
     ).toEqual({ holder: "2027-01-05T06:30:00Z", "s-mum": "2027-01-08T02:00:00Z", "s-dad": null });
   });
 
   it("tells two pillows of the same product and size apart by their order line", () => {
-    expect(
-      readjustmentsBooked([premium, brother], [{ on: "2027-01-05T06:30:00Z", detail: "Premium Mpillow · Size M", orderItemId: "i-ben" }]),
-    ).toEqual({ holder: null, "s-ben": "2027-01-05T06:30:00Z" });
+    const ben = person("s-ben", "Ben", "i-ben");
+    expect(readjustmentsBooked([you, ben], [unit("i-you", 1, "holder"), unit("i-ben", 1, "s-ben")], [at("2027-01-05T06:30:00Z", "i-ben")])).toEqual({
+      holder: null,
+      "s-ben": "2027-01-05T06:30:00Z",
+    });
   });
 
-  it("books no pillow from a booking with no order line, and one booking covers one pillow", () => {
-    expect(readjustmentsBooked([premium, basic], [{ on: "2027-01-05T06:30:00Z", detail: "Premium Mpillow · Size M", orderItemId: null }])).toEqual({
+  it("books nobody from a booking with no order line, or on a line nobody on the account holds", () => {
+    expect(readjustmentsBooked([you, mum], units, [at("2027-01-05T06:30:00Z", null), at("2027-01-06T06:30:00Z", "i-unlisted")])).toEqual({
       holder: null,
       "s-mum": null,
     });
-    const twin: HomePerson = { ...premium, key: "s-sam", name: "Sam" };
-    expect(readjustmentsBooked([premium, twin], [{ on: "2027-01-05T06:30:00Z", detail: "Premium Mpillow · Size M", orderItemId: "i-you" }])).toEqual({
-      holder: "2027-01-05T06:30:00Z",
-      "s-sam": null,
+  });
+
+  it("finds Mum by the line she holds when her card, re-adjusted by Staff, carries no order line", () => {
+    const linkedMum = person("s-mum", "Mum", null);
+    expect(readjustmentsBooked([you, linkedMum], units, [at("2027-01-08T02:00:00Z", "i-mum")])).toEqual({
+      holder: null,
+      "s-mum": "2027-01-08T02:00:00Z",
     });
   });
 
-  it("finds whose pillow or bolster an order line is", () => {
-    expect(lineHolders([premium, basic, dad, brother], "i-mum")).toEqual(["s-mum"]);
-    expect(lineHolders([premium, basic, dad, brother], "i-bolster")).toEqual(["s-dad"]);
-    expect(lineHolders([premium, basic, dad, { ...premium, key: "s-sam", name: "Sam" }], "i-you")).toEqual(["holder", "s-sam"]);
-    expect(lineHolders([premium, basic, dad], null)).toEqual([]);
-    expect(lineHolders([premium, basic, dad], "i-unlisted")).toEqual([]);
+  it("finds a person who holds two lines by the line their card did not pick", () => {
+    const both = [...units, unit("i-dad-2", 1, "s-mum")];
+    expect(readjustmentsBooked([you, mum], both, [at("2027-01-12T02:00:00Z", "i-dad-2")])).toEqual({ holder: null, "s-mum": "2027-01-12T02:00:00Z" });
+  });
+
+  it("gives a booking on a line several people hold to the first holder in unit order, and only to them", () => {
+    const twin = person("s-dad", "Dad", "i-you");
+    const youFirst = [unit("i-you", 2, "s-dad"), unit("i-you", 1, "holder")];
+    const dadFirst = [unit("i-you", 2, "holder"), unit("i-you", 1, "s-dad")];
+    expect(readjustmentsBooked([you, twin], youFirst, [at("2027-01-05T06:30:00Z", "i-you")])).toEqual({ holder: "2027-01-05T06:30:00Z", "s-dad": null });
+    expect(readjustmentsBooked([you, twin], dadFirst, [at("2027-01-05T06:30:00Z", "i-you")])).toEqual({ holder: null, "s-dad": "2027-01-05T06:30:00Z" });
+    expect(lineHolder(youFirst, "i-you")).toBe("holder");
+    expect(lineHolder(dadFirst, "i-you")).toBe("s-dad");
+  });
+
+  it("skips a unit nobody is named for, and names no one for no line", () => {
+    expect(lineHolder([unit("i-you", 1, null), unit("i-you", 2, "s-dad")], "i-you")).toBe("s-dad");
+    expect(lineHolder(units, "i-bolster")).toBe("s-dad");
+    expect(lineHolder(units, null)).toBeNull();
+    expect(lineHolder(units, "i-unlisted")).toBeNull();
   });
 });
 

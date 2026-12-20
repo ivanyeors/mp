@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { buildPillowYear, personWashes, type PillowYear, type YearRow } from "../pillow-year";
-import { bolstersOnly, byShowing, narrowYear, nothingOn, showingChips, type Showing } from "../showing";
-import type { HomePerson } from "../tiles";
-import { PEOPLE_FOUR, peopleData, peopleInput, peopleRead } from "./people-sample";
+import { bolstersOnly, byShowing, homeUnits, narrowYear, nothingOn, showingChips, withHeldPillows, type Showing } from "../showing";
+import { readjustmentsBooked, type HomePerson } from "../tiles";
+import { DAD_OTHER_LINE, MUM_VISIT, PEOPLE_FOUR, dadTwoLines, linkedMum, peopleData, peopleInput, peopleRead, sharedLine } from "./people-sample";
+import { NEXT_VISIT, sampleInput } from "./pillow-year-sample";
 
 const rowsOf = (year: PillowYear): YearRow[] => [...year.earlier, ...year.past, ...year.today, ...year.upcoming, ...year.later];
 const keys = (year: PillowYear) => rowsOf(year).map((r) => r.key);
@@ -122,5 +123,84 @@ describe("the Showing row", () => {
       { value: "wash", showing: [null, "holder", "s-mum", "s-dad"] },
       { value: "none", showing: ["s-jamie"] },
     ]);
+  });
+});
+
+describe("whose a visit, a complimentary visit and a review prompt are, from the order lines each person holds", () => {
+  const built = ({ read, data }: ReturnType<typeof linkedMum>) => buildPillowYear(sampleInput(read, data));
+  const row = (y: PillowYear, key: string) => rowsOf(y).find((r) => r.key === key);
+
+  it("shows Mum her attended visit, her next visit and the Basic Mpillow review when her card is the re-adjusted link with no order line", () => {
+    const sample = linkedMum();
+    expect(sample.data.pillows!.people.find((p) => p.key === "s-mum")?.pillow).toMatchObject({ orderItemId: null, tier: null });
+    const y = built(sample);
+    expect(row(y, "visit:v-mum")).toMatchObject({ on: "2026-12-01", people: ["s-mum"] });
+    expect(row(y, "booking:e-mum")).toMatchObject({ on: "2027-01-08", people: ["s-mum"] });
+    expect(row(y, "write-review:p-basic")).toMatchObject({ title: "Review Mum's Basic Mpillow", people: ["s-mum"] });
+    expect(keys(narrowYear(y, "s-mum"))).toEqual(expect.arrayContaining(["visit:v-mum", "booking:e-mum", "write-review:p-basic"]));
+    const { people, units } = sample.data.pillows!;
+    expect(readjustmentsBooked(people, units, sample.data.visits!.readjustments)["s-mum"]).toBe(MUM_VISIT.startsAt);
+  });
+
+  it("shows a person who holds two lines the visit booked on the line their card did not pick", () => {
+    const sample = dadTwoLines();
+    expect(sample.data.pillows!.people.find((p) => p.key === "s-dad")?.pillow?.orderItemId).toBe("i-dad");
+    const y = built(sample);
+    expect(row(y, "booking:e-dad-s")?.people).toEqual(["s-dad"]);
+    expect(keys(narrowYear(y, "s-dad"))).toContain("booking:e-dad-s");
+    const { people, units } = sample.data.pillows!;
+    expect(readjustmentsBooked(people, units, sample.data.visits!.readjustments)["s-dad"]).toBe(DAD_OTHER_LINE.startsAt);
+  });
+
+  it("gives a booking and the complimentary visit on a line two people hold to the first holder in unit order", () => {
+    const youFirst = built(sharedLine("holder"));
+    expect(row(youFirst, "booking:e1")?.people).toEqual(["holder"]);
+    expect(keys(narrowYear(youFirst, "s-dad"))).not.toContain("booking:e1");
+    expect(row(youFirst, "complimentary")).toMatchObject({ title: "Book your complimentary re-adjustment", people: ["holder"] });
+
+    const dadFirst = built(sharedLine("s-dad"));
+    expect(row(dadFirst, "booking:e1")?.people).toEqual(["s-dad"]);
+    expect(keys(narrowYear(dadFirst, "holder"))).not.toContain("booking:e1");
+    expect(row(dadFirst, "complimentary")).toMatchObject({ title: "Book Dad's complimentary re-adjustment", people: ["s-dad"] });
+
+    const { people, units } = sharedLine("holder").data.pillows!;
+    expect(readjustmentsBooked(people, units, [{ on: NEXT_VISIT.startsAt, detail: null, orderItemId: "i-premium" }])).toMatchObject({
+      holder: NEXT_VISIT.startsAt,
+      "s-dad": null,
+    });
+  });
+
+  it("reads who holds each unit from the answers, and the care read has the last word on a pillow", () => {
+    const people = PEOPLE_FOUR;
+    const units = homeUnits(
+      people,
+      [
+        { orderItemId: "i-premium", unit: 1, productType: "pillow", heldBy: null },
+        { orderItemId: "i-basic", unit: 1, productType: "pillow", heldBy: "s-mum" },
+        { orderItemId: "i-bolster", unit: 1, productType: "bolster", heldBy: "s-jamie" },
+        { orderItemId: "i-gone", unit: 1, productType: "pillow", heldBy: "s-removed" },
+        { orderItemId: "i-case", unit: 1, productType: "accessory", heldBy: null },
+      ],
+      [
+        { orderItemId: "i-premium", tier: "premium" },
+        { orderItemId: "i-basic", tier: "basic" },
+      ],
+    );
+    expect(units).toEqual([
+      { orderItemId: "i-premium", unit: 1, productType: "pillow", tier: "premium", person: "holder" },
+      { orderItemId: "i-basic", unit: 1, productType: "pillow", tier: "basic", person: "s-mum" },
+      { orderItemId: "i-bolster", unit: 1, productType: "bolster", tier: null, person: "s-jamie" },
+      { orderItemId: "i-gone", unit: 1, productType: "pillow", tier: null, person: null },
+    ]);
+    const data = { pillows: { people, units, unnamed: null, names: [], namesOrderNumber: null } };
+    const forSomeoneElse = withHeldPillows(data, {
+      pillows: [
+        { orderItemId: "i-premium", unit: 1, person: null },
+        { orderItemId: "i-basic", unit: 1, person: { sleeperId: "s-dad" } },
+        { orderItemId: null, unit: 1, person: { sleeperId: "s-mum" } },
+      ],
+    });
+    expect(forSomeoneElse.pillows.units.map((u) => u.person)).toEqual([null, "s-dad", "s-jamie", null]);
+    expect(withHeldPillows(data, null)).toBe(data);
   });
 });

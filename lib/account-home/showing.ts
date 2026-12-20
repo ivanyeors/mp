@@ -1,6 +1,6 @@
 import { addYears, dateLabel } from "./dates";
 import type { EarlierSummary, PillowYear, YearCounts, YearFilter, YearRow } from "./pillow-year";
-import { WARRANTY_YEARS, type HomePerson } from "./tiles";
+import { WARRANTY_YEARS, asTier, type HeldUnit, type HomePerson, type HomePillows, type HomeUnit } from "./tiles";
 
 export type Showing = string | null;
 
@@ -64,6 +64,49 @@ export function holderKey(people: readonly Pick<HomePerson, "key" | "name">[]): 
 export function personKeyOf(people: readonly Pick<HomePerson, "key" | "name">[], sleeperId: string | null): string | null {
   if (sleeperId === null) return holderKey(people);
   return people.some((p) => p.key === sleeperId) ? sleeperId : null;
+}
+
+export function homeUnits(
+  people: readonly Pick<HomePerson, "key" | "name">[],
+  held: readonly HeldUnit[],
+  lines: readonly { orderItemId: string; tier: string | null }[],
+): HomeUnit[] {
+  const tierOf = new Map(lines.map((l) => [l.orderItemId, asTier(l.tier)]));
+  return held.flatMap((u): HomeUnit[] =>
+    u.productType === "pillow" || u.productType === "bolster"
+      ? [
+          {
+            orderItemId: u.orderItemId,
+            unit: u.unit,
+            productType: u.productType,
+            tier: u.productType === "pillow" ? (tierOf.get(u.orderItemId) ?? null) : null,
+            person: personKeyOf(people, u.heldBy),
+          },
+        ]
+      : [],
+  );
+}
+
+type HeldPillowPerson = { orderItemId: string | null; unit: number; person: { sleeperId: string | null } | null };
+
+export function withHeldPillows<T extends { pillows: HomePillows | null }>(data: T, read: { pillows: readonly HeldPillowPerson[] } | null): T {
+  if (!read || !data.pillows) return data;
+  const { people, units } = data.pillows;
+  const held = new Map<string, HeldPillowPerson["person"]>(
+    read.pillows.flatMap((p) => (p.orderItemId ? [[`${p.orderItemId}#${p.unit}`, p.person] as const] : [])),
+  );
+  return {
+    ...data,
+    pillows: {
+      ...data.pillows,
+      units: units.map((u) => {
+        const key = `${u.orderItemId}#${u.unit}`;
+        if (u.productType !== "pillow" || !held.has(key)) return u;
+        const person = held.get(key);
+        return { ...u, person: person ? personKeyOf(people, person.sleeperId) : null };
+      }),
+    },
+  };
 }
 
 export function earlierSummary(rows: readonly YearRow[]): EarlierSummary | null {

@@ -5,12 +5,13 @@ import type { PillowDue } from "@/lib/account-home/pillow-year";
 import { bookFor, byShowing, possessiveOf, type Showing } from "@/lib/account-home/showing";
 import {
   fillingsWarranties,
-  lineHolders,
+  lineHolder,
   readjustmentsBooked,
   type AccountHomeData,
   type FillingsWarranty,
   type HomeComplimentary,
   type HomePerson,
+  type HomeUnit,
   type HomeVisits,
 } from "@/lib/account-home/tiles";
 import type { Locale } from "@/lib/i18n/locales";
@@ -50,15 +51,15 @@ const SECTION_SHOWING = "scroll-mt-52 lg:scroll-mt-40";
 
 type VisitsFor = { visits: HomeVisits | null; complimentary: HomeComplimentary | null; warranty: FillingsWarranty | null };
 
-function whoseLine(people: readonly HomePerson[], orderItemId: string | null): HomePerson | null {
-  const holders = lineHolders(people, orderItemId);
-  return holders.length === 1 ? (people.find((p) => p.key === holders[0]) ?? null) : null;
+function whoseLine(people: readonly HomePerson[], units: readonly HomeUnit[], orderItemId: string | null): HomePerson | null {
+  const who = lineHolder(units, orderItemId);
+  return people.find((p) => p.key === who) ?? null;
 }
 
-function visitsFor(data: AccountHomeData, people: readonly HomePerson[], showing: Showing): VisitsFor {
+function visitsFor(data: AccountHomeData, people: readonly HomePerson[], units: readonly HomeUnit[], showing: Showing): VisitsFor {
   const warranties = fillingsWarranties(people);
   if (showing === null) return { visits: data.visits, complimentary: data.complimentary, warranty: warranties[0] ?? null };
-  const theirs = (orderItemId: string | null) => lineHolders(people, orderItemId).includes(showing);
+  const theirs = (orderItemId: string | null) => lineHolder(units, orderItemId) === showing;
   const next = data.visits?.upcoming.find((b) => theirs(b.orderItemId)) ?? null;
   return {
     visits: data.visits ? { ...data.visits, next } : null,
@@ -71,12 +72,14 @@ function VisitsRow({
   row,
   data,
   people,
+  units,
   today,
   links,
 }: {
   row: VisitsFor;
   data: AccountHomeData;
   people: readonly HomePerson[];
+  units: readonly HomeUnit[];
   today: string;
   links: { bookings: string; book: string; readjustment: string; terms: string; order: string | null; orders: string };
 }) {
@@ -84,8 +87,8 @@ function VisitsRow({
   const count = [visits, complimentary, data.latestOrder, warranty].filter(Boolean).length;
   if (!count) return null;
   const pairOnPhone = Boolean(complimentary) && Boolean(warranty);
-  const bookedFor = visits?.next ? whoseLine(people, visits.next.orderItemId) : null;
-  const freeFor = complimentary ? whoseLine(people, complimentary.orderItemId) : null;
+  const bookedFor = visits?.next ? whoseLine(people, units, visits.next.orderItemId) : null;
+  const freeFor = complimentary ? whoseLine(people, units, complimentary.orderItemId) : null;
   return (
     <div className={cn("grid grid-cols-2 gap-4", VISIT_COLUMNS[count])}>
       {visits ? (
@@ -151,17 +154,18 @@ export function AccountHome({
 
   const pillows = data.pillows;
   const people = pillows?.people ?? [];
+  const units = pillows?.units ?? [];
   const showPillows = people.length > 0 || Boolean(pillows?.unnamed);
-  const readjustmentOn = data.visits ? readjustmentsBooked(people, data.visits.readjustments) : undefined;
+  const readjustmentOn = data.visits ? readjustmentsBooked(people, units, data.visits.readjustments) : undefined;
   const several = people.length > 1;
   const SECTION_AT = several ? SECTION_SHOWING : SECTION;
   const visitRows = several
     ? byShowing(
         people,
-        (showing) => visitsFor(data, people, showing),
+        (showing) => visitsFor(data, people, units, showing),
         (row) => [row.visits?.next?.eventId ?? "-", row.complimentary?.orderItemId ?? "-", row.warranty ? `${row.warranty.key}:${row.warranty.product}` : "-"].join("|"),
       )
-    : [{ value: visitsFor(data, people, null), showing: [null] }];
+    : [{ value: visitsFor(data, people, units, null), showing: [null] }];
   const visitTiles = [data.visits, data.complimentary, data.latestOrder, fillingsWarranties(people)[0]].filter(Boolean).length;
   const visitLinks = {
     bookings: links.bookings,
@@ -219,6 +223,7 @@ export function AccountHome({
                       readjustmentOn={readjustmentOn}
                       due={pillowDue}
                       complimentary={data.complimentary}
+                      complimentaryFor={data.complimentary ? lineHolder(units, data.complimentary.orderItemId) : null}
                       links={{
                         bookings: links.bookings,
                         book: to("/appointments?type=readjustment"),
@@ -251,10 +256,10 @@ export function AccountHome({
             {several
               ? visitRows.map(({ value, showing }) => (
                   <ShownFor key={showing.map((s) => s ?? "everyone").join(" ")} showing={showing}>
-                    <VisitsRow row={value} data={data} people={people} today={today} links={visitLinks} />
+                    <VisitsRow row={value} data={data} people={people} units={units} today={today} links={visitLinks} />
                   </ShownFor>
                 ))
-              : visitRows.map(({ value }) => <VisitsRow key="everyone" row={value} data={data} people={people} today={today} links={visitLinks} />)}
+              : visitRows.map(({ value }) => <VisitsRow key="everyone" row={value} data={data} people={people} units={units} today={today} links={visitLinks} />)}
             {data.fit || data.customisations ? (
               <div className="grid gap-4 lg:grid-cols-2">
                 {data.fit ? <FitCard people={data.fit.people} everyone={people} bookFitting={to("/appointments?type=customisation")} /> : null}

@@ -21,6 +21,10 @@
 // Premium Mpillow M, Mum with the Basic Mpillow S, Dad with a second Premium
 // Mpillow M from MP-10482 and Jamie with its Mbolster. Your complimentary visit
 // is booked; Dad's is still open. Mum and Dad have no fitting on file.
+// Mum's pillow is past its free visits: you brought it in 19 days ago (paid in
+// person, the visit's points not yet paid), where Sophie re-adjusted it (a 3D S
+// under the centre's 6D M), so her card is that link and not the order; her next
+// visit is booked 19 days out. Choosing Mum still shows both visits on her line.
 //
 //   preview shoot --scenario account-home-people /account --click "Mum"
 //
@@ -83,6 +87,8 @@ function dates(now) {
     oldPaid: shift(today, -122),
     oldDelivered: shift(today, -118),
     visit: nearest(shift(today, 17), 2, 1),
+    mumVisited: shift(today, -19),
+    mumVisit: shift(today, 19),
   };
 }
 
@@ -154,6 +160,38 @@ function pillowSnapshot(resultId, size, tier, placements) {
     build_lines: [],
     cogs: 96,
     pricing: { goods: 520, services: 0, subtotal: 520 },
+  };
+}
+
+function mumVisit(id, day, status, d) {
+  return {
+    id,
+    customer_id: JAMIE,
+    purchase_source: "platform",
+    order_item_id: OLD_PILLOW,
+    unlisted_where: null,
+    unlisted_reference: null,
+    product_label: "Basic Mpillow · Size S",
+    product_type: "pillow",
+    tier: "basic",
+    purchase_paid_at: atSgt(d.oldPaid, "11:20"),
+    order_number: "MP-10217",
+    complimentary: false,
+    complimentary_seq: null,
+    fee_amount: 30,
+    fee_order_id: null,
+    location_id: STUDIO,
+    location_name: "Mpillow Studio",
+    start_at: atSgt(day, "11:00"),
+    end_at: atSgt(day, "11:30"),
+    guest_name: "Alex Lim",
+    phone: "+6591230042",
+    email: EMAIL,
+    calendar_event_id: `ev-preview-home-mum-${status}`,
+    status,
+    hold_expires_at: null,
+    created_at: atSgt(shift(day, -7), "20:00"),
+    updated_at: atSgt(status === "attended" ? day : shift(day, -7), "20:00"),
   };
 }
 
@@ -291,6 +329,7 @@ export default function accountHome({ scenario, now }) {
         ...(people ? [answer(DAD_PILLOW, DAD, NAMED[3], d.delivered)] : []),
       ],
       readjustment_bookings: [
+        ...(people ? [mumVisit("00000000-0000-4000-8000-0000000a4b02", d.mumVisited, "attended", d), mumVisit("00000000-0000-4000-8000-0000000a4b03", d.mumVisit, "booked", d)] : []),
         {
           id: "00000000-0000-4000-8000-0000000a4b01",
           customer_id: JAMIE,
@@ -321,6 +360,25 @@ export default function accountHome({ scenario, now }) {
           updated_at: atSgt(shift(d.delivered, 5), "21:00"),
         },
       ],
+      customer_pillows: people
+        ? [
+            {
+              customer_id: JAMIE,
+              sleeper_id: MUM,
+              pillow_size: "S",
+              filling_template_id: TYPE_8A,
+              filling_placements: [
+                placement("left", "middle", 67, 1),
+                { ...placement("center", "middle", 68, 1), row_index: 0 },
+                { ...placement("center", "middle", 69, 2), slot: 2, row_index: 1 },
+                placement("right", "middle", 67, 1),
+              ],
+              linked_by_user_id: null,
+              linked_by_profile_id: SOPHIE,
+              linked_at: atSgt(d.mumVisited, "11:40"),
+            },
+          ]
+        : [],
       customer_fittings: [
         {
           id: "00000000-0000-4000-8000-0000000a4f01",

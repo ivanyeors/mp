@@ -29,7 +29,7 @@ import type { MyBooking } from "@/lib/appointments/my-bookings";
 import { dayLabel, daysFrom, shortDate, sgtDay, timeLabel } from "./dates";
 import { tileRead } from "./load";
 import { bookFor, countRows, earlierByFilter, holderKey, laterHeading, personKeyOf, possessiveOf } from "./showing";
-import { lineHolders, type AccountHomeData, type HomePerson } from "./tiles";
+import { lineHolder, type AccountHomeData, type HomePerson, type HomeUnit } from "./tiles";
 
 export const RECENT_DAYS = 7;
 export const WASHES_AHEAD_DAYS = 14;
@@ -173,6 +173,7 @@ export type PillowYearInput = {
   live: boolean;
   amounts: EarnAmounts;
   people: readonly HomePerson[];
+  units: readonly HomeUnit[];
   bookings: readonly MyBooking[];
   complimentary: AccountHomeData["complimentary"];
   pending: readonly YearPending[];
@@ -207,6 +208,7 @@ export function pillowYearInput(
     live: data.points?.view === "live",
     amounts: earnAmounts(read, data),
     people: data.pillows?.people ?? [],
+    units: data.pillows?.units ?? [],
     bookings: data.visits?.upcoming ?? (data.visits?.next ? [data.visits.next] : []),
     complimentary: data.complimentary,
     pending: data.points?.view === "live" ? data.points.pending : [],
@@ -270,6 +272,11 @@ function namesOf(people: readonly HomePerson[], keys: readonly string[]): (strin
   return people.flatMap((p) => (keys.includes(p.key) ? [p.name] : []));
 }
 
+const bookedFor = (units: readonly HomeUnit[], orderItemId: string | null): string[] => {
+  const who = lineHolder(units, orderItemId);
+  return who ? [who] : [];
+};
+
 const holderOnly = (people: readonly HomePerson[]): string[] => {
   const holder = holderKey(people);
   return holder ? [holder] : [];
@@ -318,10 +325,11 @@ function productArrivals(read: PillowYearRead, people: readonly HomePerson[]): P
   const out: ProductArrival[] = [];
   for (const slug of Object.keys(REVIEWED_PRODUCTS) as ReviewedProductSlug[]) {
     const product = REVIEWED_PRODUCTS[slug];
+    const held = new Set(
+      read.pillows.flatMap((p) => (p.tier === product.tier && p.deliveredOn && p.person ? [personKeyOf(people, p.person.sleeperId)] : [])),
+    );
     const holders =
-      product.productType === "bolster"
-        ? people.filter((p) => p.bolsters.some((b) => b.arrivedOn))
-        : people.filter((p) => p.pillow?.tier === product.tier && p.pillow.arrivedOn);
+      product.productType === "bolster" ? people.filter((p) => p.bolsters.some((b) => b.arrivedOn)) : people.filter((p) => held.has(p.key));
     const days = [
       ...(product.productType === "bolster"
         ? holders.flatMap((p) => p.bolsters.flatMap((b) => (b.arrivedOn ? [b.arrivedOn] : [])))
@@ -460,7 +468,7 @@ function activityRows(input: PillowYearInput, arrivals: readonly ProductArrival[
       points: earned(entry?.points ?? 0),
       action: null,
       count: 1,
-      people: lineHolders(people, visit?.orderItemId ?? null),
+      people: bookedFor(input.units, visit?.orderItemId ?? null),
     });
   }
   return rows;
@@ -538,8 +546,8 @@ function reviewRows(input: PillowYearInput, arrivals: readonly ProductArrival[])
 function complimentaryRow(input: PillowYearInput): YearRow | null {
   const { complimentary: c, amounts, links, read, people } = input;
   if (!c || c.bookedFor || c.daysLeft < 0) return null;
-  const holders = lineHolders(people, c.orderItemId);
-  const whose = holders.length === 1 ? possessive(people.find((p) => p.key === holders[0])?.name ?? null) : "your";
+  const holders = bookedFor(input.units, c.orderItemId);
+  const whose = holders[0] ? possessive(people.find((p) => p.key === holders[0])?.name ?? null) : "your";
   return {
     key: "complimentary",
     on: read.today,
@@ -569,7 +577,7 @@ function visitRow(input: PillowYearInput, next: MyBooking): YearRow {
     points: next.kind === "readjustment" && amounts.visit > 0 ? { points: amounts.visit, note: "when you attend" } : null,
     action: next.changeable ? { kind: "link", label: "Change", short: "Change", href: links.bookings } : null,
     count: 1,
-    people: lineHolders(input.people, next.orderItemId),
+    people: bookedFor(input.units, next.orderItemId),
   };
 }
 

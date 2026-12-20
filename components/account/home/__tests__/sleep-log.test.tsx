@@ -2,6 +2,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import type { SleepHome } from "@/lib/account-home/sleep";
 import type { HomePerson, HomeVisits } from "@/lib/account-home/tiles";
+import { cardUnits } from "@/lib/account-home/__tests__/pillow-year-sample";
 import type { OwnPillowView } from "@/lib/customer-pillow/view";
 import { withLocale } from "@/lib/i18n/routing";
 import type { SleepFeel, SleepNight } from "@/lib/sleep/nights";
@@ -38,7 +39,7 @@ const holder: HomePerson = {
   pillow: { view: { size: "M" } as OwnPillowView, product: "Premium Mpillow", tier: "premium", arrivedOn: "2026-11-20", orderNumber: "MP-10482", orderItemId: "i-premium" },
   bolsters: [],
 };
-const pillows = { people: [holder], unnamed: null, names: [], namesOrderNumber: null };
+const pillows = { people: [holder], units: cardUnits([holder]), unnamed: null, names: [], namesOrderNumber: null };
 const booked: HomeVisits = {
   next: null,
   upcoming: [],

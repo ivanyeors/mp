@@ -25,6 +25,7 @@ import {
   type HomePoints,
   type PurchaseFacts,
 } from "./tiles";
+import { homeUnits } from "./showing";
 import { readVisitPoints } from "./visit-points";
 
 export type HomeReaders = { [K in keyof AccountHomeData]: () => Promise<AccountHomeData[K]> };
@@ -143,8 +144,10 @@ export function homeReaders(input: {
       readPurchaseFacts(admin, customer.id),
     ]);
     const newestOrder = [...asked.orders].sort((a, b) => b.paidAt.localeCompare(a.paidAt))[0];
+    const people = homePeople(profile.cards, facts, asked.units);
     return {
-      people: homePeople(profile.cards, facts, asked.units),
+      people,
+      units: homeUnits(people, asked.units, facts.lines),
       unnamed: profile.unnamed
         ? { pillows: profile.unnamed.pillows, bolsters: profile.unnamed.bolsters, orderNumber: profile.unnamed.firstOrderNumber }
         : null,

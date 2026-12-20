@@ -13,13 +13,25 @@ import { isShown, personLabel, showingChips, type Showing } from "@/lib/account-
 import type { HomePerson } from "@/lib/account-home/tiles";
 import { cn } from "@/lib/utils";
 
-type ShowingState = { showing: Showing; choose: (showing: Showing) => void };
+type ShowingState = { showing: Showing; choose: (showing: Showing) => void; show: (showing: Showing) => void };
 
-const ShowingContext = createContext<ShowingState>({ showing: null, choose: () => undefined });
+const ShowingContext = createContext<ShowingState>({ showing: null, choose: () => undefined, show: () => undefined });
+
+const EVERYONE = "everyone";
+
+function focusChip(showing: Showing) {
+  const want = showing ?? EVERYONE;
+  const chips = [...document.querySelectorAll<HTMLElement>("[data-showing-chip]")];
+  (chips.find((c) => c.dataset.showingChip === want) ?? chips.find((c) => c.dataset.showingChip === "more"))?.focus();
+}
 
 export function ShowingProvider({ children }: { children: ReactNode }) {
   const [showing, choose] = useState<Showing>(null);
-  return <ShowingContext.Provider value={{ showing, choose }}>{children}</ShowingContext.Provider>;
+  const show = (next: Showing) => {
+    choose(next);
+    focusChip(next);
+  };
+  return <ShowingContext.Provider value={{ showing, choose, show }}>{children}</ShowingContext.Provider>;
 }
 
 export function useShowing(): ShowingState {
@@ -95,7 +107,13 @@ export function ShowingRow({ people, className }: { people: readonly Pick<HomePe
           aria-labelledby="home-showing-label"
           className="-mx-4 flex min-w-0 flex-1 gap-2 overflow-x-auto px-4 [mask-image:linear-gradient(to_right,black_85%,transparent)] lg:mx-0 lg:flex-none lg:overflow-visible lg:px-0 lg:[mask-image:none]"
         >
-          <button type="button" aria-pressed={showing === null} onClick={() => choose(null)} className={cn(CHIP, chipLook(showing === null))}>
+          <button
+            type="button"
+            data-showing-chip={EVERYONE}
+            aria-pressed={showing === null}
+            onClick={() => choose(null)}
+            className={cn(CHIP, chipLook(showing === null))}
+          >
             <AvatarStack people={people} />
             Everyone
           </button>
@@ -103,6 +121,7 @@ export function ShowingRow({ people, className }: { people: readonly Pick<HomePe
             <button
               key={c.key}
               type="button"
+              data-showing-chip={c.key}
               aria-pressed={showing === c.key}
               onClick={() => choose(c.key)}
               className={cn(CHIP, chipLook(showing === c.key))}
@@ -114,7 +133,7 @@ export function ShowingRow({ people, className }: { people: readonly Pick<HomePe
           {chips.more.length ? (
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <button type="button" className={cn(CHIP, !inMore && "pl-4", chipLook(inMore !== null))}>
+                <button type="button" data-showing-chip="more" className={cn(CHIP, !inMore && "pl-4", chipLook(inMore !== null))}>
                   {inMore ? <PersonAvatar label={inMore.label} tone={toneOf(people, inMore.key)} /> : null}
                   {inMore ? inMore.label : `${chips.more.length} more`}
                   <ChevronDown className="size-4" aria-hidden="true" />
@@ -152,11 +171,11 @@ export function WholeAccountNote({ className }: { className?: string }) {
 }
 
 export function ShowEveryone({ className }: { className?: string }) {
-  const { choose } = useShowing();
+  const { show } = useShowing();
   return (
     <button
       type="button"
-      onClick={() => choose(null)}
+      onClick={() => show(null)}
       className={cn("inline-flex min-h-11 items-center gap-1 text-sm font-medium text-brand-ink md:min-h-8", className)}
     >
       Show everyone

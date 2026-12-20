@@ -4,7 +4,7 @@ import type { OwnPillowView } from "@/lib/customer-pillow/view";
 import type { ActivityEntry } from "@/lib/points/activity";
 import { addDays } from "@/lib/care/schedule";
 import { pillowYearInput, type EarnAmounts, type PillowYearInput, type PillowYearRead, type YearLinks } from "../pillow-year";
-import type { AccountHomeData, HomePerson } from "../tiles";
+import type { AccountHomeData, HomePerson, HomeUnit } from "../tiles";
 
 export const TODAY = "2026-12-18";
 
@@ -51,6 +51,19 @@ export const PEOPLE: HomePerson[] = [
   },
   { key: "s-dad", name: "Dad", pillow: null, bolsters: [{ key: "i-bolster#1", arrivedOn: "2026-11-20", orderNumber: "MP-10482" }] },
 ];
+
+export function cardUnits(people: readonly HomePerson[]): HomeUnit[] {
+  return people.flatMap((p): HomeUnit[] => [
+    ...(p.pillow?.orderItemId ? [{ orderItemId: p.pillow.orderItemId, unit: 1, productType: "pillow" as const, tier: p.pillow.tier, person: p.key }] : []),
+    ...p.bolsters.map((b) => ({
+      orderItemId: b.key.split("#")[0]!,
+      unit: Number(b.key.split("#")[1] ?? 1),
+      productType: "bolster" as const,
+      tier: null,
+      person: p.key,
+    })),
+  ]);
+}
 
 export const TICKS: CareTick[] = [
   { task: "sheets", dueOn: "2026-11-20", pillows: 1, points: 1 },
@@ -140,7 +153,7 @@ export function sampleData(over: Partial<AccountHomeData> = {}): Pick<AccountHom
       readjustments: [{ on: NEXT_VISIT.startsAt, detail: NEXT_VISIT.detail, orderItemId: NEXT_VISIT.orderItemId }],
       visitPoints: 50,
     },
-    pillows: { people: PEOPLE, unnamed: null, names: ["Mum", "Dad"], namesOrderNumber: "MP-10482" },
+    pillows: { people: PEOPLE, units: cardUnits(PEOPLE), unnamed: null, names: ["Mum", "Dad"], namesOrderNumber: "MP-10482" },
     complimentary: { product: "Premium Mpillow", freeUntil: "2027-01-19", daysLeft: 32, windowDays: 60, freeVisits: 1, bookedFor: "2027-01-05T06:30:00Z", orderItemId: "i-premium" },
     ...over,
   };

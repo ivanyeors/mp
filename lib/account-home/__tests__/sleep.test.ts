@@ -13,6 +13,7 @@ import {
   type SleepHome,
 } from "../sleep";
 import type { HomePerson, HomePillows, HomeVisits } from "../tiles";
+import { cardUnits } from "./pillow-year-sample";
 
 const TODAY = "2026-12-19";
 
@@ -78,7 +79,7 @@ const person = (key: string, name: string | null, product = "Premium Mpillow"): 
   pillow: { view, product, tier: "premium", arrivedOn: "2026-11-20", orderNumber: "MP-10482", orderItemId: `i-${key}` },
   bolsters: [],
 });
-const pillows = (people: HomePerson[]): HomePillows => ({ people, unnamed: null, names: [], namesOrderNumber: null });
+const pillows = (people: HomePerson[]): HomePillows => ({ people, units: cardUnits(people), unnamed: null, names: [], namesOrderNumber: null });
 const visits = (readjustments: HomeVisits["readjustments"]): HomeVisits => ({ next: null, upcoming: [], readjustments, visitPoints: 50 });
 
 describe("the re-adjustment the nudge links", () => {

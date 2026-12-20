@@ -37,8 +37,11 @@ export type HomeBolster = { key: string; arrivedOn: string | null; orderNumber: 
 
 export type HomePerson = { key: string; name: string | null; pillow: HomePillow | null; bolsters: HomeBolster[] };
 
+export type HomeUnit = { orderItemId: string; unit: number; productType: "pillow" | "bolster"; tier: PillowTier | null; person: string | null };
+
 export type HomePillows = {
   people: HomePerson[];
+  units: HomeUnit[];
   unnamed: { pillows: number; bolsters: number; orderNumber: string } | null;
   names: string[];
   namesOrderNumber: string | null;
@@ -116,13 +119,13 @@ export type PurchaseFacts = {
   orders: { id: string; orderNumber: string | null; deliveredAt: string | null }[];
 };
 
-export type HeldUnit = { orderItemId: string; productType: string; heldBy: string | null };
+export type HeldUnit = { orderItemId: string; unit: number; productType: string; heldBy: string | null };
 
 export function pillowProduct(tier: string | null): string {
   return tier === "premium" ? "Premium Mpillow" : tier === "basic" ? "Basic Mpillow" : "Mpillow";
 }
 
-const asTier = (v: string | null): PillowTier | null => (v === "basic" || v === "premium" ? v : null);
+export const asTier = (v: string | null): PillowTier | null => (v === "basic" || v === "premium" ? v : null);
 
 export function homePeople(cards: readonly ProfilePersonCard[], facts: PurchaseFacts, held: readonly HeldUnit[] = []): HomePerson[] {
   const orderById = new Map(facts.orders.map((o) => [o.id, o]));
@@ -133,15 +136,18 @@ export function homePeople(cards: readonly ProfilePersonCard[], facts: PurchaseF
   return cards.map((card) => {
     let pillow: HomePillow | null = null;
     if (card.pillow) {
-      const order = card.pillow.source === "order" && card.pillow.orderNumber ? orderByNumber.get(card.pillow.orderNumber) : undefined;
-      const lines = order ? facts.lines.filter((l) => l.orderId === order.id && l.productType === "pillow") : [];
       const sleeperId = card.name === null ? null : card.key;
       const theirs = new Set(held.filter((u) => u.productType === "pillow" && u.heldBy === sleeperId).map((u) => u.orderItemId));
+      const fromOrder = card.pillow.source === "order" && card.pillow.orderNumber ? orderByNumber.get(card.pillow.orderNumber) : undefined;
+      const lines = fromOrder
+        ? facts.lines.filter((l) => l.orderId === fromOrder.id && l.productType === "pillow")
+        : facts.lines.filter((l) => l.productType === "pillow" && theirs.has(l.orderItemId));
       const line =
         lines.find((l) => theirs.has(l.orderItemId) && l.size === card.pillow?.size) ??
         lines.find((l) => theirs.has(l.orderItemId)) ??
         lines.find((l) => l.size === card.pillow?.size) ??
         lines[0];
+      const order = fromOrder ?? (line ? orderById.get(line.orderId) : undefined);
       const tier = asTier(line?.tier ?? null);
       pillow = {
         view: card.pillow,
@@ -161,26 +167,23 @@ export function homePeople(cards: readonly ProfilePersonCard[], facts: PurchaseF
   });
 }
 
-export function readjustmentsBooked(
-  people: readonly HomePerson[],
-  bookings: readonly BookedReadjustment[],
-): Record<string, string | null> {
-  const open = [...bookings].sort((a, b) => a.on.localeCompare(b.on));
-  return Object.fromEntries(
-    people.map((p) => {
-      const line = p.pillow?.orderItemId;
-      if (!line) return [p.key, null];
-      const at = open.findIndex((b) => b.orderItemId === line);
-      return [p.key, at < 0 ? null : (open.splice(at, 1)[0]?.on ?? null)];
-    }),
-  );
+export function lineHolder(units: readonly HomeUnit[], orderItemId: string | null): string | null {
+  if (!orderItemId) return null;
+  const held = units.filter((u) => u.orderItemId === orderItemId && u.person !== null).sort((a, b) => a.unit - b.unit);
+  return held[0]?.person ?? null;
 }
 
-export function lineHolders(people: readonly HomePerson[], orderItemId: string | null): string[] {
-  if (!orderItemId) return [];
-  return people.flatMap((p) =>
-    p.pillow?.orderItemId === orderItemId || p.bolsters.some((b) => b.key.split("#")[0] === orderItemId) ? [p.key] : [],
-  );
+export function readjustmentsBooked(
+  people: readonly HomePerson[],
+  units: readonly HomeUnit[],
+  bookings: readonly BookedReadjustment[],
+): Record<string, string | null> {
+  const booked: Record<string, string | null> = Object.fromEntries(people.map((p) => [p.key, null]));
+  for (const b of [...bookings].sort((x, y) => x.on.localeCompare(y.on))) {
+    const who = lineHolder(units, b.orderItemId);
+    if (who !== null && booked[who] === null) booked[who] = b.on;
+  }
+  return booked;
 }
 
 export type FillingsWarranty = { key: string; product: string; name: string | null; arrivedOn: string; until: string };

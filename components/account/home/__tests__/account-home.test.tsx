@@ -4,6 +4,7 @@ import type { MyBooking } from "@/lib/appointments/my-bookings";
 import type { OwnPillowView } from "@/lib/customer-pillow/view";
 import { loadAccountHome, type HomeReaders } from "@/lib/account-home/load";
 import type { AccountHomeData, HomePerson } from "@/lib/account-home/tiles";
+import { cardUnits } from "@/lib/account-home/__tests__/pillow-year-sample";
 import { AccountHome } from "../account-home";
 import { PillowsTile } from "../pillows-tile";
 import { LatestOrderTile, NextVisitTile } from "../visit-tiles";
@@ -72,7 +73,7 @@ const data: AccountHomeData = {
     pending: [{ orderId: "o1", orderNumber: "MP-10482", points: 660, releaseAt: "2026-12-20T03:00:00Z" }],
     milestones: null,
   },
-  pillows: { people, unnamed: null, names: ["Dad"], namesOrderNumber: "MP-10482" },
+  pillows: { people, units: cardUnits(people), unnamed: null, names: ["Dad"], namesOrderNumber: "MP-10482" },
   visits: {
     next: booking("readjustment"),
     upcoming: [booking("readjustment")],
@@ -315,7 +316,7 @@ describe("Your pillows: booked re-adjustments", () => {
     bolsters: [],
   };
   const home = (visits: NonNullable<AccountHomeData["visits"]>, who: HomePerson[] = people) =>
-    render({ ...data, pillows: { ...data.pillows!, people: who }, visits });
+    render({ ...data, pillows: { ...data.pillows!, people: who, units: cardUnits(who) }, visits });
 
   it("shows the pillow's booking when a customisation visit comes first", () => {
     const html = home({

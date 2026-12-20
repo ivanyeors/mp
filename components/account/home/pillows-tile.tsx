@@ -243,6 +243,7 @@ function PersonCard({
   due,
   readjustmentOn,
   complimentary,
+  complimentaryFor,
   links,
 }: {
   person: HomePerson;
@@ -250,15 +251,16 @@ function PersonCard({
   due: PillowDue | null;
   readjustmentOn: Booked;
   complimentary: HomeComplimentary | null;
+  complimentaryFor: string | null;
   links: PillowsTileLinks;
 }) {
-  const { choose } = useShowing();
+  const { show } = useShowing();
   const label = personLabel(person);
   const pillow = person.pillow;
   const firstBolster = person.bolsters.find((b) => b.arrivedOn)?.arrivedOn ?? null;
   const booked = readjustmentOn ? (readjustmentOn[person.key] ?? null) : undefined;
   const free =
-    pillow && complimentary && !complimentary.bookedFor && complimentary.daysLeft >= 0 && complimentary.orderItemId === pillow.orderItemId
+    pillow && complimentary && !complimentary.bookedFor && complimentary.daysLeft >= 0 && complimentaryFor === person.key
       ? complimentary
       : null;
   return (
@@ -321,7 +323,7 @@ function PersonCard({
       </ul>
       <button
         type="button"
-        onClick={() => choose(person.key)}
+        onClick={() => show(person.key)}
         className="mt-auto inline-flex min-h-11 items-center justify-end gap-1 border-t pt-2 text-sm font-medium text-brand-ink md:min-h-9"
       >
         {person.name === null ? "Show only you" : `Show only ${person.name}`}
@@ -369,12 +371,14 @@ export function PillowsTile({
   readjustmentOn,
   due = null,
   complimentary = null,
+  complimentaryFor = null,
   links,
 }: {
   people: HomePerson[];
   readjustmentOn: Booked;
   due?: Readonly<Record<string, PillowDue>> | null;
   complimentary?: HomeComplimentary | null;
+  complimentaryFor?: string | null;
   links: PillowsTileLinks;
 }) {
   const { showing } = useShowing();
@@ -427,6 +431,7 @@ export function PillowsTile({
                 due={due?.[p.key] ?? null}
                 readjustmentOn={readjustmentOn}
                 complimentary={complimentary}
+                complimentaryFor={complimentaryFor}
                 links={links}
               />
             ))}

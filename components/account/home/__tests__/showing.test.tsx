@@ -170,6 +170,46 @@ describe("the Showing row", () => {
     expect(visible("[data-person]")).toHaveLength(4);
   });
 
+  it("moves focus to the chosen person's chip after Show only, and to Everyone after Show everyone", () => {
+    renderPage();
+    const press = (label: string) => {
+      const button = [...host.querySelectorAll<HTMLButtonElement>("button")].find((b) => shown(b) && words(b) === label)!;
+      button.focus();
+      expect(document.activeElement).toBe(button);
+      act(() => button.click());
+    };
+    press("Show only Dad");
+    expect(document.activeElement).toBe(chip("Dad"));
+    expect(document.activeElement).not.toBe(document.body);
+    press("Show everyone");
+    expect(document.activeElement).toBe(chip("Everyone"));
+    press("Show only you");
+    expect(document.activeElement).toBe(chip("You"));
+    expect(chip("You").getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("moves focus to the more menu, now named for them, when the person chosen is under more", () => {
+    const six = [
+      ...PEOPLE_FOUR,
+      { ...PEOPLE_FOUR[2]!, key: "s-ahma", name: "Ah Ma" },
+      { ...PEOPLE_FOUR[2]!, key: "s-sam", name: "Sam" },
+    ];
+    act(() =>
+      root.render(
+        <ShowingProvider>
+          <ShowingRow people={six} />
+          <PillowsTile people={six} readjustmentOn={{}} links={{ bookings: "/b", book: "/a?type=readjustment", care: "/c", terms: "/t" }} />
+        </ShowingProvider>,
+      ),
+    );
+    const showSam = [...host.querySelectorAll<HTMLButtonElement>("button")].find((b) => words(b) === "Show only Sam")!;
+    showSam.focus();
+    act(() => showSam.click());
+    const more = host.querySelector<HTMLButtonElement>('[data-showing-chip="more"]')!;
+    expect(document.activeElement).toBe(more);
+    expect(words(more)).toBe("SSam");
+  });
+
   it("shows each pillow what is due for it on its card, with no button to tick it there", () => {
     renderPage();
     const mum = visible('[data-person="s-mum"]')[0]!;
