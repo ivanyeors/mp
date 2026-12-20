@@ -19,6 +19,8 @@
 //
 // Made-up names and orders; the Items are the catalog's (fixtures/analytics.mjs).
 
+import { isAccountHome } from "./account-home.mjs";
+
 const JAMIE = "cust-preview-owner";
 const TYPE_8A = 514;
 const ORDER = "00000000-0000-4000-8000-00000000b495";
@@ -40,7 +42,7 @@ const placement = (section, subSection, itemId, order) => ({
 });
 
 export default function sleepersAccount({ scenario, now }) {
-  if (scenario === "pillow-from-shopify" || scenario === "pillow-not-bought" || scenario === "account-home") return {};
+  if (scenario === "pillow-from-shopify" || scenario === "pillow-not-bought" || isAccountHome(scenario)) return {};
   const ago = (days) => new Date(now.getTime() - days * 86_400_000).toISOString();
   const paid = ago(4);
   const line = (over) => ({

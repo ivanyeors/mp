@@ -15,11 +15,13 @@ import {
   type StripCell,
 } from "@/lib/account-home/care";
 import { dayLabel } from "@/lib/account-home/dates";
-import type { HomePillows } from "@/lib/account-home/tiles";
+import { bolstersOnly, possessiveOf, showingValues } from "@/lib/account-home/showing";
+import type { HomePerson, HomePillows } from "@/lib/account-home/tiles";
 import type { CareAmounts, SgDay, WashDay, WashTask } from "@/lib/care/schedule";
 import type { Locale } from "@/lib/i18n/locales";
 import { withLocale } from "@/lib/i18n/routing";
 import { cn } from "@/lib/utils";
+import { ShownFor } from "./showing";
 import { Tile } from "./tile";
 import { WashDaySetting } from "./wash-day";
 
@@ -410,8 +412,20 @@ function CareCalendarEmpty({ view, washDay, bolsters }: { view: "coming" | "bols
   );
 }
 
-export function careCalendarSlot(care: CareHome | null, pillows: HomePillows | null, locale: Locale): ReactNode {
-  if (!care) return null;
+function NothingOnCalendar({ person }: { person: HomePerson }) {
+  const titleId = `care-calendar-title-${person.key}`;
+  return (
+    <Tile name="care-calendar" data-care="nothing-on" aria-labelledby={titleId}>
+      <p className="text-xs font-semibold uppercase tracking-wider text-brand-ink">Care</p>
+      <h2 id={titleId} className="mt-1 text-xl font-semibold tracking-tight lg:text-2xl">
+        {`Nothing on ${possessiveOf(person)} calendar`}
+      </h2>
+      <p className="mt-1 max-w-prose text-sm text-muted-foreground">An Mbolster has no wash dates. Choose Everyone to see the wash days.</p>
+    </Tile>
+  );
+}
+
+function calendarTile(care: CareHome, pillows: HomePillows | null, locale: Locale): ReactNode {
   const view = careView(care, pillows);
   if (!view) return null;
   if (view !== "calendar") {
@@ -420,6 +434,25 @@ export function careCalendarSlot(care: CareHome | null, pillows: HomePillows | n
   }
   const covers = coversLine(pillows?.people ?? [], care.pillows);
   return <CareCalendar care={care} covers={covers} guide={withLocale("/mp-care", locale)} />;
+}
+
+export function careCalendarSlot(care: CareHome | null, pillows: HomePillows | null, locale: Locale): ReactNode {
+  if (!care) return null;
+  const tile = calendarTile(care, pillows, locale);
+  const people = pillows?.people ?? [];
+  const quiet = people.length > 1 ? people.filter(bolstersOnly) : [];
+  if (!tile || !quiet.length) return tile;
+  const keys = new Set(quiet.map((p) => p.key));
+  return (
+    <>
+      <ShownFor showing={showingValues(people).filter((s) => s === null || !keys.has(s))}>{tile}</ShownFor>
+      {quiet.map((p) => (
+        <ShownFor key={p.key} showing={[p.key]}>
+          <NothingOnCalendar person={p} />
+        </ShownFor>
+      ))}
+    </>
+  );
 }
 
 export function washDaySlot(care: CareHome | null, pillows: HomePillows | null): ReactNode {

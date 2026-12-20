@@ -8,7 +8,7 @@ import type { HomePerson } from "../tiles";
 const person = (name: string | null, tier: "basic" | "premium" | null, arrivedOn: string | null, bolsters = 0): HomePerson => ({
   key: name ?? "you",
   name,
-  pillow: tier ? { view: { size: "M" } as OwnPillowView, product: "x", tier, arrivedOn, orderNumber: null } : null,
+  pillow: tier ? { view: { size: "M" } as OwnPillowView, product: "x", tier, arrivedOn, orderNumber: null, orderItemId: null } : null,
   bolsters: Array.from({ length: bolsters }, (_, i) => ({ key: `b#${i}`, arrivedOn, orderNumber: null })),
 });
 

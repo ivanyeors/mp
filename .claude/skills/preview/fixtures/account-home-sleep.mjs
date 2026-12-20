@@ -15,7 +15,7 @@
 // activity rows in the ledger, which the Earn section's fixture owns.
 // Made-up nights and times.
 
-import { ACCOUNT_HOME } from "./account-home.mjs";
+import { isAccountHome } from "./account-home.mjs";
 
 const JAMIE = "cust-preview-owner";
 const DAY = 86_400_000;
@@ -33,7 +33,7 @@ const NIGHTS = [
 ];
 
 export default function accountHomeSleep({ scenario, now }) {
-  if (scenario !== ACCOUNT_HOME) return {};
+  if (!isAccountHome(scenario)) return {};
   return {
     tables: {
       sleep_nights: NIGHTS.map(({ daysAgo, bedtime, wokeAt, feel }) => {

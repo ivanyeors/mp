@@ -17,7 +17,7 @@
 //
 // Made-up words and dates.
 
-import { ACCOUNT_HOME } from "./account-home.mjs";
+import { isAccountHome } from "./account-home.mjs";
 
 // account-home.mjs's Jamie and MP-10217, product-page-reviews.mjs's Basic Mpillow.
 const JAMIE = "cust-preview-owner";
@@ -29,7 +29,7 @@ const sgtDay = (t) => new Date(t + 8 * 3_600_000).toISOString().slice(0, 10);
 const atSgt = (day, time) => new Date(`${day}T${time}:00+08:00`).toISOString();
 
 export default function accountHomeReviews({ scenario, now }) {
-  if (scenario !== ACCOUNT_HOME) return {};
+  if (!isAccountHome(scenario)) return {};
   const sent = sgtDay(now.getTime() - 3 * DAY);
   return {
     tables: {

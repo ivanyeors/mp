@@ -67,7 +67,7 @@ export default function reviews({ scenario, now }) {
           id: "cust-preview-owner",
           auth_user_id: OWNER.id,
           email: OWNER.email,
-          first_name: nameless ? null : "Jamie",
+          first_name: nameless ? null : scenario === "account-home-people" ? "Alex" : "Jamie",
           last_name: nameless ? null : "Lim",
           created_at: ago(90),
           updated_at: ago(1),

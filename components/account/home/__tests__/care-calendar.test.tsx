@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import type { CareHome } from "@/lib/account-home/care";
 import type { HomePerson, HomePillows } from "@/lib/account-home/tiles";
+import { cardUnits } from "@/lib/account-home/__tests__/pillow-year-sample";
 import { careCalendarSlot, washDaySlot } from "../care-calendar";
 
 vi.mock("@/app/[lang]/account/activity-actions", () => ({ setWashDay: vi.fn() }));
@@ -33,9 +34,10 @@ const pillow = (arrivedOn: string | null): HomePerson["pillow"] => ({
   tier: "premium",
   arrivedOn,
   orderNumber: "MP-10482",
+  orderItemId: null,
 });
 
-const household = (people: HomePerson[]): HomePillows => ({ people, unnamed: null, names: [], namesOrderNumber: null });
+const household = (people: HomePerson[]): HomePillows => ({ people, units: cardUnits(people), unnamed: null, names: [], namesOrderNumber: null });
 
 const sample = household([
   { key: "buyer", name: null, pillow: pillow("2026-11-20"), bolsters: [] },

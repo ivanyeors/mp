@@ -4,7 +4,7 @@ import type { OwnPillowView } from "@/lib/customer-pillow/view";
 import type { ActivityEntry } from "@/lib/points/activity";
 import { addDays } from "@/lib/care/schedule";
 import { pillowYearInput, type EarnAmounts, type PillowYearInput, type PillowYearRead, type YearLinks } from "../pillow-year";
-import type { AccountHomeData, HomePerson } from "../tiles";
+import type { AccountHomeData, HomePerson, HomeUnit } from "../tiles";
 
 export const TODAY = "2026-12-18";
 
@@ -42,15 +42,28 @@ const view: OwnPillowView = {
 };
 
 export const PEOPLE: HomePerson[] = [
-  { key: "holder", name: null, pillow: { view, product: "Premium Mpillow", tier: "premium", arrivedOn: "2026-11-20", orderNumber: "MP-10482" }, bolsters: [] },
+  { key: "holder", name: null, pillow: { view, product: "Premium Mpillow", tier: "premium", arrivedOn: "2026-11-20", orderNumber: "MP-10482", orderItemId: "i-premium" }, bolsters: [] },
   {
     key: "s-mum",
     name: "Mum",
-    pillow: { view: { ...view, size: "S", orderNumber: "MP-10217" }, product: "Basic Mpillow", tier: "basic", arrivedOn: "2026-08-18", orderNumber: "MP-10217" },
+    pillow: { view: { ...view, size: "S", orderNumber: "MP-10217" }, product: "Basic Mpillow", tier: "basic", arrivedOn: "2026-08-18", orderNumber: "MP-10217", orderItemId: "i-basic" },
     bolsters: [],
   },
   { key: "s-dad", name: "Dad", pillow: null, bolsters: [{ key: "i-bolster#1", arrivedOn: "2026-11-20", orderNumber: "MP-10482" }] },
 ];
+
+export function cardUnits(people: readonly HomePerson[]): HomeUnit[] {
+  return people.flatMap((p): HomeUnit[] => [
+    ...(p.pillow?.orderItemId ? [{ orderItemId: p.pillow.orderItemId, unit: 1, productType: "pillow" as const, tier: p.pillow.tier, person: p.key }] : []),
+    ...p.bolsters.map((b) => ({
+      orderItemId: b.key.split("#")[0]!,
+      unit: Number(b.key.split("#")[1] ?? 1),
+      productType: "bolster" as const,
+      tier: null,
+      person: p.key,
+    })),
+  ]);
+}
 
 export const TICKS: CareTick[] = [
   { task: "sheets", dueOn: "2026-11-20", pillows: 1, points: 1 },
@@ -95,6 +108,7 @@ export const NEXT_VISIT: MyBooking = {
   partySize: 1,
   changeable: true,
   feeDueAtVisit: null,
+  orderItemId: "i-premium",
 };
 
 export function sampleRead(over: Partial<PillowYearRead> = {}): PillowYearRead {
@@ -103,7 +117,7 @@ export function sampleRead(over: Partial<PillowYearRead> = {}): PillowYearRead {
     washDay: 5,
     washDaySetOn: null,
     pillows: [
-      { start: "delivered", orderId: "o-old", orderItemId: "i-basic", unit: 1, tier: "basic", arrivedOn: "2026-08-18", deliveredOn: "2026-08-18", person: { sleeperId: "mum" } },
+      { start: "delivered", orderId: "o-old", orderItemId: "i-basic", unit: 1, tier: "basic", arrivedOn: "2026-08-18", deliveredOn: "2026-08-18", person: { sleeperId: "s-mum" } },
       { start: "delivered", orderId: "o-new", orderItemId: "i-premium", unit: 1, tier: "premium", arrivedOn: "2026-11-20", deliveredOn: "2026-11-20", person: { sleeperId: null } },
     ],
     ticks: TICKS,
@@ -133,9 +147,14 @@ export function sampleData(over: Partial<AccountHomeData> = {}): Pick<AccountHom
       pending: [{ orderId: "o-new", orderNumber: "MP-10482", points: 660, releaseAt: "2026-12-20T07:00:00Z" }],
       milestones: null,
     },
-    visits: { next: NEXT_VISIT, readjustments: [{ on: NEXT_VISIT.startsAt, detail: NEXT_VISIT.detail }], visitPoints: 50 },
-    pillows: { people: PEOPLE, unnamed: null, names: ["Mum", "Dad"], namesOrderNumber: "MP-10482" },
-    complimentary: { product: "Premium Mpillow", freeUntil: "2027-01-19", daysLeft: 32, windowDays: 60, freeVisits: 1, bookedFor: "2027-01-05T06:30:00Z" },
+    visits: {
+      next: NEXT_VISIT,
+      upcoming: [NEXT_VISIT],
+      readjustments: [{ on: NEXT_VISIT.startsAt, detail: NEXT_VISIT.detail, orderItemId: NEXT_VISIT.orderItemId }],
+      visitPoints: 50,
+    },
+    pillows: { people: PEOPLE, units: cardUnits(PEOPLE), unnamed: null, names: ["Mum", "Dad"], namesOrderNumber: "MP-10482" },
+    complimentary: { product: "Premium Mpillow", freeUntil: "2027-01-19", daysLeft: 32, windowDays: 60, freeVisits: 1, bookedFor: "2027-01-05T06:30:00Z", orderItemId: "i-premium" },
     ...over,
   };
 }

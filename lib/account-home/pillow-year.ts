@@ -25,9 +25,11 @@ import { readPointsSettings } from "@/lib/points/server";
 import { formatDollarsShort } from "@/lib/points/value";
 import { loadAccountReviews, type AccountReviews } from "@/lib/reviews/account-reviews";
 import { REVIEWED_PRODUCTS, type ReviewedProductSlug } from "@/lib/reviews/product-page-reviews";
+import type { MyBooking } from "@/lib/appointments/my-bookings";
 import { dayLabel, daysFrom, shortDate, sgtDay, timeLabel } from "./dates";
 import { tileRead } from "./load";
-import type { AccountHomeData, HomePerson } from "./tiles";
+import { bookFor, countRows, earlierByFilter, holderKey, laterHeading, personKeyOf, possessiveOf } from "./showing";
+import { lineHolder, type AccountHomeData, type HomePerson, type HomeUnit } from "./tiles";
 
 export const RECENT_DAYS = 7;
 export const WASHES_AHEAD_DAYS = 14;
@@ -39,7 +41,7 @@ export type EarnAmounts = ActivityAmounts & { namePillow: number };
 
 export const NO_EARN_POINTS: EarnAmounts = { ...NO_ACTIVITY_POINTS, namePillow: 0 };
 
-export type AttendedVisit = { id: string; on: SgDay; product: string | null };
+export type AttendedVisit = { id: string; on: SgDay; product: string | null; orderItemId: string | null };
 export type DeliveredOrder = { number: string; on: SgDay };
 export type CheckupOffer = { months: number; fee: string | null };
 
@@ -61,15 +63,16 @@ export type PillowYearRead = {
 async function readAttendedVisits(admin: SupabaseClient, customerId: string): Promise<AttendedVisit[]> {
   const { data, error } = await admin
     .from("readjustment_bookings")
-    .select("id, start_at, product_label")
+    .select("id, start_at, product_label, order_item_id")
     .eq("customer_id", customerId)
     .eq("status", "attended")
     .order("start_at", { ascending: true });
   if (error) throw new Error(`Could not read the visits: ${error.message}`);
-  return ((data ?? []) as { id: string; start_at: string; product_label: string | null }[]).map((r) => ({
+  return ((data ?? []) as { id: string; start_at: string; product_label: string | null; order_item_id: string | null }[]).map((r) => ({
     id: String(r.id),
     on: sgtDay(r.start_at),
     product: r.product_label,
+    orderItemId: r.order_item_id ? String(r.order_item_id) : null,
   }));
 }
 
@@ -134,7 +137,6 @@ export function earnAmounts(read: Pick<PillowYearRead, "amounts">, data: Pick<Ac
 }
 
 export type YearFilter = "care" | "sleep" | "shop" | "visits";
-export const YEAR_FILTERS: readonly YearFilter[] = ["care", "sleep", "shop", "visits"];
 
 export type YearIcon = "wash" | "sleep" | "review" | "visit" | "order" | "points" | "month" | "checkup" | "gift";
 
@@ -153,6 +155,7 @@ export type YearRow = {
   points: YearPoints | null;
   action: YearAction | null;
   count: number;
+  people: string[];
 };
 
 export type YearLinks = {
@@ -170,7 +173,8 @@ export type PillowYearInput = {
   live: boolean;
   amounts: EarnAmounts;
   people: readonly HomePerson[];
-  next: NonNullable<AccountHomeData["visits"]>["next"];
+  units: readonly HomeUnit[];
+  bookings: readonly MyBooking[];
   complimentary: AccountHomeData["complimentary"];
   pending: readonly YearPending[];
   links: YearLinks;
@@ -182,6 +186,7 @@ export type EarlierSummary = { count: number; points: number; since: SgDay };
 
 export type PillowYear = {
   upNext: YearRow | null;
+  upNextRows: YearRow[];
   earlier: YearRow[];
   earlierBy: Record<"all" | YearFilter, EarlierSummary | null>;
   past: YearRow[];
@@ -203,7 +208,8 @@ export function pillowYearInput(
     live: data.points?.view === "live",
     amounts: earnAmounts(read, data),
     people: data.pillows?.people ?? [],
-    next: data.visits?.next ?? null,
+    units: data.pillows?.units ?? [],
+    bookings: data.visits?.upcoming ?? (data.visits?.next ? [data.visits.next] : []),
     complimentary: data.complimentary,
     pending: data.points?.view === "live" ? data.points.pending : [],
     links,
@@ -238,7 +244,7 @@ const toEarn = (points: number): YearPoints | null => (points > 0 ? { points, no
 const earned = (points: number): YearPoints | null => (points > 0 ? { points, note: "earned" } : null);
 
 function possessive(name: string | null): string {
-  return name === null ? "your" : `${name}'s`;
+  return possessiveOf({ name });
 }
 
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -252,9 +258,29 @@ export function pillowsLabel(names: readonly (string | null)[], pillows: number)
   return `${list.slice(0, -1).join(", ")} and ${list.at(-1)}`;
 }
 
-function namesDue(people: readonly HomePerson[], washDay: WashDay, on: SgDay): (string | null)[] {
-  return people.flatMap((p) => (p.pillow?.arrivedOn && firstDueOn(p.pillow.arrivedOn, washDay) <= on ? [p.name] : []));
+export function washPeople(read: Pick<PillowYearRead, "pillows" | "washDay">, people: readonly HomePerson[], on: SgDay): string[] {
+  const due = new Set(
+    read.pillows.flatMap((p) => {
+      const key = p.person && firstDueOn(p.arrivedOn, read.washDay) <= on ? personKeyOf(people, p.person.sleeperId) : null;
+      return key ? [key] : [];
+    }),
+  );
+  return people.flatMap((p) => (due.has(p.key) ? [p.key] : []));
 }
+
+function namesOf(people: readonly HomePerson[], keys: readonly string[]): (string | null)[] {
+  return people.flatMap((p) => (keys.includes(p.key) ? [p.name] : []));
+}
+
+const bookedFor = (units: readonly HomeUnit[], orderItemId: string | null): string[] => {
+  const who = lineHolder(units, orderItemId);
+  return who ? [who] : [];
+};
+
+const holderOnly = (people: readonly HomePerson[]): string[] => {
+  const holder = holderKey(people);
+  return holder ? [holder] : [];
+};
 
 function wholeTitle(pillows: number): string {
   return pillows <= 1 ? WASH_TITLE.whole : `Whole wash, ${pillows === 2 ? "both" : "every"} pillow${pillows === 2 ? "s" : ""}`;
@@ -293,22 +319,23 @@ function byDate(a: YearRow, b: YearRow): number {
   return a.on === b.on ? BY_FILTER[a.filter] - BY_FILTER[b.filter] : a.on < b.on ? -1 : 1;
 }
 
-type ProductArrival = { slug: ReviewedProductSlug; arrivedOn: SgDay; names: (string | null)[] };
+type ProductArrival = { slug: ReviewedProductSlug; arrivedOn: SgDay; names: (string | null)[]; people: string[] };
 
 function productArrivals(read: PillowYearRead, people: readonly HomePerson[]): ProductArrival[] {
   const out: ProductArrival[] = [];
   for (const slug of Object.keys(REVIEWED_PRODUCTS) as ReviewedProductSlug[]) {
     const product = REVIEWED_PRODUCTS[slug];
+    const held = new Set(
+      read.pillows.flatMap((p) => (p.tier === product.tier && p.deliveredOn && p.person ? [personKeyOf(people, p.person.sleeperId)] : [])),
+    );
     const holders =
-      product.productType === "bolster"
-        ? people.filter((p) => p.bolsters.some((b) => b.arrivedOn))
-        : people.filter((p) => p.pillow?.tier === product.tier && p.pillow.arrivedOn);
+      product.productType === "bolster" ? people.filter((p) => p.bolsters.some((b) => b.arrivedOn)) : people.filter((p) => held.has(p.key));
     const days = [
       ...(product.productType === "bolster"
         ? holders.flatMap((p) => p.bolsters.flatMap((b) => (b.arrivedOn ? [b.arrivedOn] : [])))
         : read.pillows.flatMap((p) => (p.tier === product.tier && p.deliveredOn ? [p.deliveredOn] : []))),
     ].sort();
-    if (days[0]) out.push({ slug, arrivedOn: days[0], names: holders.map((p) => p.name) });
+    if (days[0]) out.push({ slug, arrivedOn: days[0], names: holders.map((p) => p.name), people: holders.map((p) => p.key) });
   }
   return out;
 }
@@ -322,21 +349,27 @@ function productOf(arrivals: readonly ProductArrival[], slug: ReviewedProductSlu
   return `${names.length === 1 ? possessive(names[0]!) : "your"} ${productName(slug)}`;
 }
 
+const productPeople = (arrivals: readonly ProductArrival[], slug: ReviewedProductSlug): string[] =>
+  arrivals.find((a) => a.slug === slug)?.people ?? [];
+
 function activityRows(input: PillowYearInput, arrivals: readonly ProductArrival[]): YearRow[] {
   const { read, amounts, people } = input;
-  const who = (on: SgDay, pillows: number) => pillowsLabel(namesDue(people, read.washDay, on), pillows);
-  const rows: YearRow[] = read.ticks.map((t) => ({
-    key: `tick:${t.task}:${t.dueOn}`,
-    on: t.dueOn,
-    until: null,
-    filter: "care",
-    icon: "wash",
-    title: WASHED_TITLE[t.task],
-    meta: who(t.dueOn, t.pillows),
-    points: earned(t.points),
-    action: null,
-    count: 1,
-  }));
+  const rows: YearRow[] = read.ticks.map((t) => {
+    const covered = washPeople(read, people, t.dueOn);
+    return {
+      key: `tick:${t.task}:${t.dueOn}`,
+      on: t.dueOn,
+      until: null,
+      filter: "care",
+      icon: "wash",
+      title: WASHED_TITLE[t.task],
+      meta: pillowsLabel(namesOf(people, covered), t.pillows),
+      points: earned(t.points),
+      action: null,
+      count: 1,
+      people: covered,
+    };
+  });
 
   for (const e of entriesOf(read.history, "care_month")) {
     rows.push({
@@ -350,6 +383,7 @@ function activityRows(input: PillowYearInput, arrivals: readonly ProductArrival[
       points: earned(e.points),
       action: null,
       count: 1,
+      people: [],
     });
   }
 
@@ -377,6 +411,7 @@ function activityRows(input: PillowYearInput, arrivals: readonly ProductArrival[
       points: earned(run.reduce((n, night) => n + (sleepPaid.get(night) ?? 0), 0)),
       action: null,
       count: run.length,
+      people: holderOnly(people),
     });
   }
 
@@ -397,6 +432,7 @@ function activityRows(input: PillowYearInput, arrivals: readonly ProductArrival[
       points: waiting ? { points: amounts.review, note: "once checked" } : earned(paid),
       action: null,
       count: 1,
+      people: productPeople(arrivals, p.slug),
     });
   }
 
@@ -412,6 +448,7 @@ function activityRows(input: PillowYearInput, arrivals: readonly ProductArrival[
       points: earned(e.points),
       action: null,
       count: 1,
+      people: [],
     });
   }
 
@@ -431,6 +468,7 @@ function activityRows(input: PillowYearInput, arrivals: readonly ProductArrival[
       points: earned(entry?.points ?? 0),
       action: null,
       count: 1,
+      people: bookedFor(input.units, visit?.orderItemId ?? null),
     });
   }
   return rows;
@@ -438,7 +476,8 @@ function activityRows(input: PillowYearInput, arrivals: readonly ProductArrival[
 
 function washRow(wash: Wash, input: PillowYearInput): YearRow {
   const { read, people } = input;
-  const who = pillowsLabel(namesDue(people, read.washDay, wash.dueOn), wash.pillows);
+  const covered = washPeople(read, people, wash.dueOn);
+  const who = pillowsLabel(namesOf(people, covered), wash.pillows);
   return {
     key: `wash:${wash.task}:${wash.dueOn}`,
     on: wash.dueOn,
@@ -450,6 +489,7 @@ function washRow(wash: Wash, input: PillowYearInput): YearRow {
     points: toEarn(wash.points),
     action: wash.state === "open" ? { kind: "wash", task: wash.task, dueOn: wash.dueOn } : null,
     count: 1,
+    people: covered,
   };
 }
 
@@ -473,6 +513,7 @@ function sleepRow(input: PillowYearInput): YearRow | null {
     points: toEarn(amounts.sleepNight),
     action: { kind: "link", label: "Log sleep", short: "Log", href: links.sleepLog },
     count: 1,
+    people: holderOnly(input.people),
   };
 }
 
@@ -496,31 +537,34 @@ function reviewRows(input: PillowYearInput, arrivals: readonly ProductArrival[])
         points: p.pointsPaid ? null : toEarn(amounts.review),
         action: { kind: "link", label: "Write a review", short: "Write", href: links.review(p.path) },
         count: 1,
+        people: productPeople(arrivals, p.slug),
       },
     ];
   });
 }
 
 function complimentaryRow(input: PillowYearInput): YearRow | null {
-  const { complimentary: c, amounts, links, read } = input;
+  const { complimentary: c, amounts, links, read, people } = input;
   if (!c || c.bookedFor || c.daysLeft < 0) return null;
+  const holders = bookedFor(input.units, c.orderItemId);
+  const whose = holders[0] ? possessive(people.find((p) => p.key === holders[0])?.name ?? null) : "your";
   return {
     key: "complimentary",
     on: read.today,
     until: null,
     filter: "visits",
     icon: "gift",
-    title: "Book your complimentary re-adjustment",
-    meta: `For your ${c.product} · until ${dayLabel(c.freeUntil)}`,
+    title: `Book ${whose} complimentary re-adjustment`,
+    meta: `For ${whose} ${c.product} · until ${dayLabel(c.freeUntil)}`,
     points: amounts.visit > 0 ? { points: amounts.visit, note: "when you attend" } : null,
-    action: { kind: "link", label: "Book", short: "Book", href: links.book },
+    action: { kind: "link", label: "Book", short: "Book", href: bookFor(links.book, c.orderItemId) },
     count: 1,
+    people: holders,
   };
 }
 
-function visitRow(input: PillowYearInput): YearRow | null {
-  const { next, amounts, links } = input;
-  if (!next) return null;
+function visitRow(input: PillowYearInput, next: MyBooking): YearRow {
+  const { amounts, links } = input;
   const fee = next.feeDueAtVisit ? `fee ${formatDollarsShort(next.feeDueAtVisit)}, paid in person at your visit` : null;
   return {
     key: `booking:${next.eventId}`,
@@ -533,26 +577,31 @@ function visitRow(input: PillowYearInput): YearRow | null {
     points: next.kind === "readjustment" && amounts.visit > 0 ? { points: amounts.visit, note: "when you attend" } : null,
     action: next.changeable ? { kind: "link", label: "Change", short: "Change", href: links.bookings } : null,
     count: 1,
+    people: bookedFor(input.units, next.orderItemId),
   };
 }
 
+function checkupOf(pillow: Pick<HeldPillow, "tier" | "deliveredOn">, months: number, today: SgDay): SgDay | null {
+  if (pillow.tier !== "premium" || !pillow.deliveredOn) return null;
+  let k = 1;
+  while (addMonths(pillow.deliveredOn, k * months) <= today) k++;
+  return addMonths(pillow.deliveredOn, k * months);
+}
+
 export function nextCheckup(pillows: readonly Pick<HeldPillow, "tier" | "deliveredOn">[], months: number, today: SgDay): SgDay | null {
-  const dates = pillows
-    .flatMap((p) => (p.tier === "premium" && p.deliveredOn ? [p.deliveredOn] : []))
-    .map((deliveredOn) => {
-      let k = 1;
-      while (addMonths(deliveredOn, k * months) <= today) k++;
-      return addMonths(deliveredOn, k * months);
-    })
-    .sort();
-  return dates[0] ?? null;
+  return pillows.flatMap((p) => checkupOf(p, months, today) ?? []).sort()[0] ?? null;
 }
 
 function checkupRow(input: PillowYearInput): YearRow | null {
   const { read, amounts, links } = input;
   if (!read.checkup) return null;
-  const on = nextCheckup(read.pillows, read.checkup.months, read.today);
+  const months = read.checkup.months;
+  const on = nextCheckup(read.pillows, months, read.today);
   if (!on) return null;
+  const due = read.pillows.flatMap((p) => {
+    const key = p.person && checkupOf(p, months, read.today) === on ? personKeyOf(input.people, p.person.sleeperId) : null;
+    return key ? [key] : [];
+  });
   return {
     key: `checkup:${on}`,
     on,
@@ -564,6 +613,7 @@ function checkupRow(input: PillowYearInput): YearRow | null {
     points: amounts.visit > 0 ? { points: amounts.visit, note: "when you attend" } : null,
     action: { kind: "link", label: "Book", short: "Book", href: links.book },
     count: 1,
+    people: input.people.flatMap((p) => (due.includes(p.key) ? [p.key] : [])),
   };
 }
 
@@ -585,15 +635,10 @@ function pendingRows(input: PillowYearInput): YearRow[] {
         points: null,
         action: { kind: "link", label: "Shop", short: "Shop", href: links.shop },
         count: 1,
+        people: [],
       },
     ];
   });
-}
-
-function countRows(rows: readonly YearRow[]): YearCounts {
-  const counts: YearCounts = { all: rows.length, care: 0, sleep: 0, shop: 0, visits: 0 };
-  for (const r of rows) counts[r.filter]++;
-  return counts;
 }
 
 export function buildPillowYear(input: PillowYearInput): PillowYear {
@@ -617,37 +662,38 @@ export function buildPillowYear(input: PillowYearInput): PillowYear {
       points: null,
       action: null,
       count: 1,
+      people: [],
     }),
   );
   const past = [...activities, ...delivered].filter((r) => r.on >= recent && r.on <= today).sort(byDate);
 
   const open = openWashes(care, today).map((w) => washRow(w, input));
   const sleep = sleepRow(input);
-  const visit = visitRow(input);
+  const visits = input.bookings.map((b) => visitRow(input, b));
   const todayRows = [
     ...open,
     ...(sleep ? [sleep] : []),
     ...reviewRows(input, arrivals),
-    ...[complimentaryRow(input), visit?.on === today ? visit : null].filter((r) => r !== null),
+    ...[complimentaryRow(input)].filter((r) => r !== null),
+    ...visits.filter((v) => v.on === today),
   ];
 
   const ahead = washDates(care, today, addDays(today, 1), addDays(today, WASHES_AHEAD_DAYS)).map((w) => washRow(w, input));
   const whole = upcomingWash(care, today, "whole");
   const wholeRow = whole && !ahead.some((r) => r.key === `wash:whole:${whole.dueOn}`) ? [washRow(whole, input)] : [];
-  const future = [...ahead, ...wholeRow, ...pendingRows(input), ...[visit, checkupRow(input)].filter((r) => r !== null)]
+  const future = [...ahead, ...wholeRow, ...pendingRows(input), ...visits, ...[checkupRow(input)].filter((r) => r !== null)]
     .filter((r) => r.on > today)
     .sort(byDate);
   const nearUntil = addDays(today, NEAR_DAYS);
   const upcoming = future.filter((r) => r.on <= nearUntil);
   const later = future.filter((r) => r.on > nearUntil);
 
+  const upNextRows = [...open, ...(sleep ? [sleep] : []), ...visits];
   return {
-    upNext: open[0] ?? sleep ?? visit,
+    upNext: upNextRows[0] ?? null,
+    upNextRows,
     earlier,
-    earlierBy: {
-      all: earlierSummary(earlier),
-      ...(Object.fromEntries(YEAR_FILTERS.map((f) => [f, earlierSummary(earlier.filter((r) => r.filter === f))])) as Record<YearFilter, EarlierSummary | null>),
-    },
+    earlierBy: earlierByFilter(earlier),
     past,
     today: todayRows,
     todayKnown: read.nights !== null && read.reviews !== null,
@@ -658,23 +704,49 @@ export function buildPillowYear(input: PillowYearInput): PillowYear {
   };
 }
 
+export type PillowDue = { when: "today" | "now" | "next"; on: SgDay; what: string; points: number };
+
+const DUE_ONE: Record<WashTask, string> = { sheets: "Cover sheets", case: "Pillow case", whole: "Whole pillow" };
+const DUE_SOME: Record<WashTask, string> = { sheets: "sheets", case: "case", whole: "whole pillow" };
+
+export function dueWhat(tasks: readonly WashTask[]): string {
+  const order: WashTask[] = ["sheets", "case", "whole"];
+  const some = order.filter((t) => tasks.includes(t));
+  if (some.length === 1) return DUE_ONE[some[0]!];
+  const words = some.map((t) => DUE_SOME[t]);
+  return capital(`${words.slice(0, -1).join(", ")} and ${words[words.length - 1]}`);
+}
+
+export function personWashes(read: PillowYearRead | null, data: Pick<AccountHomeData, "points" | "visits" | "pillows">): Record<string, PillowDue> | null {
+  if (!read) return null;
+  const people = data.pillows?.people ?? [];
+  const care = careInput(read, earnAmounts(read, data));
+  const today = read.today;
+  const open = openWashes(care, today);
+  const ahead = washDates(care, today, addDays(today, 1), addDays(today, WASHES_AHEAD_DAYS)).filter((w) => w.state === "ahead");
+  const out: Record<string, PillowDue> = {};
+  for (const person of people) {
+    const held = (on: SgDay) =>
+      read.pillows.filter((p) => p.person && personKeyOf(people, p.person.sleeperId) === person.key && firstDueOn(p.arrivedOn, read.washDay) <= on)
+        .length;
+    const theirOpen = open.filter((w) => held(w.dueOn) > 0);
+    const nextOn = ahead.find((w) => held(w.dueOn) > 0)?.dueOn;
+    const due = theirOpen.length ? theirOpen : ahead.filter((w) => w.dueOn === nextOn);
+    if (!due.length) continue;
+    out[person.key] = {
+      when: !theirOpen.length ? "next" : theirOpen.every((w) => w.dueOn === today) ? "today" : "now",
+      on: due[0]!.dueOn,
+      what: dueWhat(due.map((w) => w.task)),
+      points: due.reduce((n, w) => n + care.amounts[w.task] * held(w.dueOn), 0),
+    };
+  }
+  return out;
+}
+
 export function isEmptyYear(year: PillowYear): boolean {
   return !year.earlier.length && !year.past.length && !year.today.length && !year.upcoming.length && !year.later.length;
 }
 
-export function earlierSummary(rows: readonly YearRow[]): EarlierSummary | null {
-  if (!rows.length) return null;
-  return {
-    count: rows.reduce((n, r) => n + r.count, 0),
-    points: rows.reduce((n, r) => n + (r.points?.note === "earned" ? r.points.points : 0), 0),
-    since: rows.reduce((min, r) => (r.on < min ? r.on : min), rows[0]!.on),
-  };
-}
-
-export function laterHeading(rows: readonly YearRow[]): string {
-  const years = new Set(rows.map((r) => r.on.slice(0, 4)));
-  return years.size === 1 ? `Later in ${[...years][0]}` : "Later";
-}
 
 export type MonthLine = { label: string; points: number };
 

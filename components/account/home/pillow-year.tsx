@@ -13,6 +13,7 @@ import {
   type PillowYearRead,
   type YearLinks,
 } from "@/lib/account-home/pillow-year";
+import { nothingOn } from "@/lib/account-home/showing";
 import type { AccountHomeData } from "@/lib/account-home/tiles";
 import type { WashDay } from "@/lib/care/schedule";
 import type { Locale } from "@/lib/i18n/locales";
@@ -70,6 +71,7 @@ export function PillowYearSection({ read, data, locale }: { read: PillowYearRead
   const ways = waysToEarn(input.amounts);
   const earns = ways.length > 0;
   const month = thisMonth(read, input.amounts);
+  const people = data.pillows?.people ?? [];
   return (
     <div className="flex flex-col gap-4 lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,22rem)] lg:items-start">
       <aside aria-label="Your points from activities" className="flex flex-col gap-4 lg:col-start-2 lg:row-start-2">
@@ -82,6 +84,7 @@ export function PillowYearSection({ read, data, locale }: { read: PillowYearRead
         today={read.today}
         earns={earns}
         footer={read.pillows.length ? <CareGuideFooter washDay={read.washDay} href={withLocale("/mp-care", locale)} /> : null}
+        quiet={people.length > 1 ? people.map(nothingOn) : []}
       />
     </div>
   );

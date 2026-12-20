@@ -8,10 +8,10 @@ import {
   stamps,
   thisMonth,
   waysToEarn,
-  YEAR_FILTERS,
   type PillowYear,
   type YearRow,
 } from "../pillow-year";
+import { YEAR_FILTERS } from "../showing";
 import { AMOUNTS, HISTORY, sampleData, sampleInput, sampleRead, TODAY } from "./pillow-year-sample";
 
 const rowsOf = (year: PillowYear): YearRow[] => [...year.past, ...year.today, ...year.upcoming, ...year.later];
@@ -113,7 +113,7 @@ describe("buildPillowYear on the sample account, Fri 18 Dec 2026", () => {
     expect(open.today.find((r) => r.key === "complimentary")).toMatchObject({
       title: "Book your complimentary re-adjustment",
       points: { points: 50, note: "when you attend" },
-      action: { href: "/en-sg/appointments?type=readjustment" },
+      action: { href: "/en-sg/appointments?type=readjustment&item=i-premium" },
     });
     expect(buildPillowYear(sampleInput()).today.some((r) => r.key === "complimentary")).toBe(false);
   });
@@ -230,7 +230,7 @@ describe("stamps", () => {
     expect(collected(stamps(sampleRead(), { ...sampleData().pillows!, unnamed: { pillows: 1, bolsters: 0, orderNumber: "MP-1" } }))).toEqual(["sleep-week"]);
     const busy = sampleRead({
       ticks: [...sampleRead().ticks, { task: "sheets", dueOn: "2026-12-18", pillows: 2, points: 2 }, { task: "whole", dueOn: "2027-08-20", pillows: 2, points: 10 }],
-      attended: [{ id: "b1", on: "2026-12-01", product: "Premium Mpillow · Size M" }],
+      attended: [{ id: "b1", on: "2026-12-01", product: "Premium Mpillow · Size M", orderItemId: "i-premium" }],
     });
     expect(collected(stamps(busy, sampleData().pillows))).toEqual(["named", "sleep-week", "fresh-weeks", "whole-wash", "checkup"]);
     expect(collected(stamps(sampleRead({ nights: NIGHTS_SIX, history: [] }), null))).toEqual([]);

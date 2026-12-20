@@ -3,6 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { readProfileAftercare } from "@/lib/aftercare/preferences";
 import { listMyBookings } from "@/lib/appointments/my-bookings";
 import { getAppointmentSettings } from "@/lib/appointments/settings-store";
+import { loadBoughtPillows } from "@/lib/customer-pillow/load";
 import { loadOwnPillows } from "@/lib/customer-pillow/own";
 import { listOwnFittings } from "@/lib/fitting-import/records";
 import { readBookingLocations } from "@/lib/locations";
@@ -17,7 +18,6 @@ import { settleProfile } from "@/lib/sleepers/profile";
 import {
   complimentaryWindow,
   homeFittings,
-  homePeople,
   homeResults,
   latestOrder,
   type AccountHomeData,
@@ -25,6 +25,7 @@ import {
   type HomePoints,
   type PurchaseFacts,
 } from "./tiles";
+import { pillowOwners, whoHolds } from "./showing";
 import { readVisitPoints } from "./visit-points";
 
 export type HomeReaders = { [K in keyof AccountHomeData]: () => Promise<AccountHomeData[K]> };
@@ -132,7 +133,7 @@ export function homeReaders(input: {
   };
 
   const pillows = async (): Promise<HomePillows> => {
-    const [profile, asked, facts] = await Promise.all([
+    const [profile, asked, facts, bought] = await Promise.all([
       settleProfile(
         fittings()
           .catch(() => [])
@@ -141,10 +142,15 @@ export function homeReaders(input: {
       ),
       units(),
       readPurchaseFacts(admin, customer.id),
+      loadBoughtPillows(admin, customer.id),
     ]);
+    if (!bought.ok) throw new Error(`Could not read the pillows: ${bought.error}`);
+    const owners = pillowOwners({ sleepers: asked.sleepers, bought: bought.bought, answers: bought.answers, forOthers: bought.forOthers });
+    const { people, units: held } = whoHolds(profile.cards, facts, asked.units, owners);
     const newestOrder = [...asked.orders].sort((a, b) => b.paidAt.localeCompare(a.paidAt))[0];
     return {
-      people: homePeople(profile.cards, facts),
+      people,
+      units: held,
       unnamed: profile.unnamed
         ? { pillows: profile.unnamed.pillows, bolsters: profile.unnamed.bolsters, orderNumber: profile.unnamed.firstOrderNumber }
         : null,
@@ -169,7 +175,10 @@ export function homeReaders(input: {
     ]);
     return {
       next: bookings[0] ?? null,
-      readjustments: bookings.flatMap((b) => (b.kind === "readjustment" ? [{ on: b.startsAt, detail: b.detail }] : [])),
+      upcoming: bookings,
+      readjustments: bookings.flatMap((b) =>
+        b.kind === "readjustment" ? [{ on: b.startsAt, detail: b.detail, orderItemId: b.orderItemId }] : [],
+      ),
       visitPoints: offered,
     };
   };
