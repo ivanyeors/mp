@@ -91,11 +91,8 @@ pull request from merging itself (`.github/workflows/auto-merge.yml`). Each
 line is one quoted pattern of plain path segments, `*` within a segment and
 `**` as a whole segment; a line it cannot read stops every auto-merge.
 
-- Costings is the single source of sell price. Storefront prices are projected
-  from it, never typed in.
 - Read `docs/data-flows/purchases-to-inventory.md` before changing how a
   payment becomes an order and takes stock.
 - A change here gets a second, independent check before the owner merges:
   run the `reviewer` subagent on the diff, and say in the pull request that it
   touches money.
-- Exercise Stripe in test mode. Live-mode runs are blocked for Claude.

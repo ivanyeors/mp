@@ -100,8 +100,9 @@ jobs:
             Before you post a finding, try to disprove it by reading the surrounding code. Post
             it only if you can state the inputs or state that produce the wrong result.
 
-            Then say which rung of the risk ladder in CLAUDE.md this is (docs and copy only,
-            ordinary, or money), and for money, whether the second check is recorded.
+            Then say which risk this is (docs and copy only, ordinary, or money: the paths in
+            .claude/rules/money.md), and for money, whether the second check by the `reviewer`
+            subagent is recorded in the pull request.
 
             Post every inline comment for specific lines first. Then post exactly one summary
             with `gh pr comment`, and post it last: nothing after it, no second summary. Its
