@@ -1,10 +1,10 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useDebouncedCallback } from "@/hooks/use-debounced-callback";
 import { useRouter, usePathname } from "next/navigation";
-import { User, Search, Loader2, Mail, SlidersHorizontal, Smartphone } from "lucide-react";
+import { User, Search, Loader2, Mail, SlidersHorizontal, Smartphone, X } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -56,10 +56,8 @@ import {
 } from "@/lib/crm/segment-rules";
 import { CustomerFilterSummary, CustomerSortSelect, MEGA_FILTER_KEYS } from "./customer-filters-panel";
 import { LifecycleStageBadge, LifecycleStageCell, lifecycleNote } from "./lifecycle-stage-badge";
-import { LifecycleCard } from "./lifecycle-card";
-import { ReturningCustomersCard } from "./returning-customers-card";
-import type { ReturningSummary } from "@/lib/crm/returning-customers";
 import { SegmentsRow } from "./segments-row";
+import { StageChips } from "./stage-chips";
 import type { CampaignFilterOption } from "@/lib/email-campaigns/store";
 
 const LIMIT = 20;
@@ -190,7 +188,7 @@ export function CustomersClient({
     initialFilters,
     ignoredFilters = [],
     lifecycle = null,
-    returning = null,
+    retentionHref,
     initialSegments,
     campaigns = [],
     canEdit = false,
@@ -200,7 +198,7 @@ export function CustomersClient({
     initialFilters?: Partial<CustomerListFilters>;
     ignoredFilters?: readonly CustomerFilterParam[];
     lifecycle?: LifecycleSummary | null;
-    returning?: ReturningSummary | null;
+    retentionHref?: string;
     initialSegments?: CustomerSegment[];
     campaigns?: readonly CampaignFilterOption[];
     canEdit?: boolean;
@@ -213,6 +211,7 @@ export function CustomersClient({
 
     const [filters, setFilters] = useState<CustomerListFilters>(() => ({ ...DEFAULT_CUSTOMER_FILTERS, ...initialFilters }));
     const [search, setSearch] = useState(filters.search ?? "");
+    const searchBox = useRef<HTMLInputElement>(null);
     const [page, setPage] = useState(1);
     const [segmentId, setSegmentId] = useState<string | null>(() => {
         const now = segmentParams(filters);
@@ -264,6 +263,10 @@ export function CustomersClient({
         }
         applyFilters((f) => clearCustomerFilter(f, key));
     };
+    const clearSearch = () => {
+        clearFilter("search");
+        searchBox.current?.focus();
+    };
     const clearAll = () => {
         pushSearch.cancel();
         setSearch("");
@@ -281,6 +284,9 @@ export function CustomersClient({
     const onlyStage = filters.stage.length === 1 ? filters.stage[0]! : null;
     const activeStage = (LIFECYCLE_STAGES as readonly string[]).includes(onlyStage ?? "") ? (onlyStage as LifecycleStage) : null;
     const chooseStage = (stage: LifecycleStage) => changeFilters({ stage: activeStage === stage ? [] : [stage] });
+    const chooseAllStages = () => {
+        if (filters.stage.length) changeFilters({ stage: [] });
+    };
     const stageHref = (stage: LifecycleStage) =>
         `${to("/settings/customers")}?${customerFilterParams({ stage: [stage] }).toString()}`;
 
@@ -323,36 +329,28 @@ export function CustomersClient({
 
     return (
         <div className="space-y-4 md:space-y-6">
-            {lifecycle && (
-                <LifecycleCard
-                    summary={lifecycle}
-                    activeStage={activeStage}
-                    stageHref={stageHref}
-                    onChooseStage={chooseStage}
-                />
-            )}
-            {returning ? <ReturningCustomersCard summary={returning} /> : null}
-
-            <SegmentsRow
-                initialSegments={initialSegments}
-                canEdit={canEdit}
-                newCampaignPath={canEmail ? to("/settings/campaigns/new") : undefined}
-                params={segmentParams(filters)}
-                activeId={segmentId}
-                listPath={to("/settings/customers")}
-                onChoose={chooseSegment}
-                onSelect={setSegmentId}
-            />
-
             <div className="flex items-center gap-2 sm:gap-3">
-                <div className="relative min-w-0 flex-1 md:max-w-sm">
-                    <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground pointer-events-none" />
+                <div className="relative min-w-0 flex-1 md:max-w-xl">
+                    <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
                     <Input
-                        placeholder="Search by name or email…"
+                        ref={searchBox}
+                        type="search"
+                        aria-label="Search customers"
+                        placeholder="Search name or email"
                         value={search}
                         onChange={(e) => typeSearch(e.target.value)}
-                        className="pl-9"
+                        className={cn("pl-9 [&::-webkit-search-cancel-button]:appearance-none", search && "pr-9 max-md:pr-11")}
                     />
+                    {search ? (
+                        <button
+                            type="button"
+                            aria-label="Clear search"
+                            onClick={clearSearch}
+                            className="absolute right-0 top-1/2 inline-flex size-9 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground outline-none transition-colors hover:text-foreground active:bg-press focus-visible:ring-2 focus-visible:ring-ring max-md:size-11"
+                        >
+                            <X className="h-4 w-4" aria-hidden />
+                        </button>
+                    ) : null}
                 </div>
                 <div className="ml-auto hidden md:block">
                     <CustomerSortSelect value={filters.sort} onChange={changeSort} />
@@ -367,6 +365,28 @@ export function CustomersClient({
                     </Link>
                 </Button>
             </div>
+
+            <StageChips
+                summary={lifecycle}
+                activeStage={activeStage}
+                allActive={filters.stage.length === 0}
+                allHref={to("/settings/customers")}
+                stageHref={stageHref}
+                onChooseStage={chooseStage}
+                onChooseAll={chooseAllStages}
+                retentionHref={retentionHref}
+            />
+
+            <SegmentsRow
+                initialSegments={initialSegments}
+                canEdit={canEdit}
+                newCampaignPath={canEmail ? to("/settings/campaigns/new") : undefined}
+                params={segmentParams(filters)}
+                activeId={segmentId}
+                listPath={to("/settings/customers")}
+                onChoose={chooseSegment}
+                onSelect={setSegmentId}
+            />
 
             <CustomerFilterSummary
                 filters={filters}

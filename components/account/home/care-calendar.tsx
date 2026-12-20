@@ -342,7 +342,7 @@ function CareCalendar({ care, covers, guide }: { care: CareHome; covers: string 
               <a href="#wash-day">{washDayLabel}</a>
             </Button>
             <Button asChild variant="outline" size="sm">
-              <a href={CARE_ICS_PATH}>
+              <a href={CARE_ICS_PATH} download="mpillow-wash-days.ics">
                 <CalendarPlus aria-hidden="true" />
                 Add to calendar
               </a>
@@ -387,7 +387,7 @@ function CareCalendar({ care, covers, guide }: { care: CareHome; covers: string 
           <a href="#wash-day">{washDayLabel}</a>
         </Button>
         <Button asChild variant="outline" className="w-full">
-          <a href={CARE_ICS_PATH}>
+          <a href={CARE_ICS_PATH} download="mpillow-wash-days.ics">
             <CalendarPlus aria-hidden="true" />
             Add care dates to my calendar
           </a>

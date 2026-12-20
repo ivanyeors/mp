@@ -1,5 +1,5 @@
 -- Points for looking after a pillow, logging sleep, visits and reviews
--- (ADR 0069; .claude/PRD-account-home/issues/02-points-and-data.md).
+-- (ADR 0070; .claude/PRD-account-home/issues/02-points-and-data.md).
 --
 -- 1. points_ledger gains six kinds, each positive: care_done, care_month,
 --    sleep_logged, visit_attended, review_checked and google_review_linked;
@@ -68,7 +68,7 @@
 --    date. The server may read and insert, never update or delete.
 --
 -- None moves the Milestone bonus: points_milestone_progress counts only earn
--- and clawback (ADR 0069 h). None is taken back.
+-- and clawback (ADR 0070 h). None is taken back.
 --
 -- Server-only: RLS on, nothing granted to anon or authenticated on the
 -- tables, the column or the functions. Idempotent. Safe before the code: no
@@ -110,7 +110,7 @@ create unique index if not exists points_ledger_one_per_activity
   where activity_key is not null;
 
 comment on column public.points_ledger.activity_key is
-  'What an activity entry paid for (ADR 0069): care_done <task>:<date>, care_month <month>, sleep_logged <night>, visit_attended <booking id>, review_checked <product id>, google_review_linked google. Unique per Customer and kind.';
+  'What an activity entry paid for (ADR 0070): care_done <task>:<date>, care_month <month>, sleep_logged <night>, visit_attended <booking id>, review_checked <product id>, google_review_linked google. Unique per Customer and kind.';
 
 -- ---------------------------------------------------------------------
 -- 2. The Wash day
@@ -120,7 +120,7 @@ alter table public.customers
     constraint customers_wash_day_check check (wash_day between 1 and 7);
 
 comment on column public.customers.wash_day is
-  'The account''s one Wash day, ISO weekday (1 Monday to 7 Sunday), default Friday (ADR 0069 b). Written only by the Customer''s Wash day setting.';
+  'The account''s one Wash day, ISO weekday (1 Monday to 7 Sunday), default Friday (ADR 0070 b). Written only by the Customer''s Wash day setting.';
 
 alter table public.customers add column if not exists wash_day_set_on date null;
 
@@ -145,7 +145,7 @@ alter table public.care_ticks enable row level security;
 revoke all on public.care_ticks from anon, authenticated;
 
 comment on table public.care_ticks is
-  'A Tick: the Customer''s Mark done on one wash date, covering every pillow due that day (ADR 0069). Written only by record_care_tick(). Server-only.';
+  'A Tick: the Customer''s Mark done on one wash date, covering every pillow due that day (ADR 0070). Written only by record_care_tick(). Server-only.';
 
 -- ---------------------------------------------------------------------
 -- 4. The Sleep log
@@ -165,7 +165,7 @@ alter table public.sleep_nights enable row level security;
 revoke all on public.sleep_nights from anon, authenticated;
 
 comment on table public.sleep_nights is
-  'The Sleep log: the Customer''s own nights (ADR 0069 d). Private: read only by the Customer''s own page, never by Staff. The Customer can delete it all.';
+  'The Sleep log: the Customer''s own nights (ADR 0070 d). Private: read only by the Customer''s own page, never by Staff. The Customer can delete it all.';
 
 -- ---------------------------------------------------------------------
 -- 5. I've posted it
@@ -179,7 +179,7 @@ alter table public.google_review_claims enable row level security;
 revoke all on public.google_review_claims from anon, authenticated;
 
 comment on table public.google_review_claims is
-  'The Customer said they posted their review on Google (ADR 0069 g). Pays nothing: Staff look for it and link it. Server-only.';
+  'The Customer said they posted their review on Google (ADR 0070 g). Pays nothing: Staff look for it and link it. Server-only.';
 
 -- ---------------------------------------------------------------------
 -- 6. The amounts

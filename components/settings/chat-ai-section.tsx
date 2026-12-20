@@ -1,11 +1,14 @@
 "use client";
 
 import { useCallback, useState } from "react";
-import { CircleAlert, ChevronDown } from "lucide-react";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { ChartColumn, CircleAlert, ChevronDown } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
@@ -14,9 +17,12 @@ import {
   CHAT_AI_DEFAULTS,
   CHAT_AI_RANGE,
   CHAT_AI_TEST_EMAILS_MAX,
+  RECENT_TEAM_CHAT_DAYS,
   testEmailsFromText,
   type ChatAiSettings,
 } from "@/lib/ai/chat-settings";
+import { DEFAULT_LOCALE } from "@/lib/i18n/locales";
+import { getLocaleFromPathname, withLocale } from "@/lib/i18n/routing";
 
 export type ChatAiForm = Omit<ChatAiSettings, "testEmails"> & { testEmailsText: string };
 
@@ -32,8 +38,18 @@ export const chatAiSettingsFromForm = (f: ChatAiForm): ChatAiSettings => {
 
 type WholeField = keyof typeof CHAT_AI_RANGE;
 
-export const CHAT_MARKS_NOTE =
-  "Marked unhelpful (by the customer) and marked wrong (by the team, /wrong in Telegram) are counted in the month of the reply, not the month of the mark. They cover the last 12 months: a chat and its marks are deleted at 12 months.";
+export const AI_CHAT_FIGURES_PATH = "/settings/analytics?tab=ai-chat";
+
+export const LIMITS_NOTE =
+  "Every AI try counts, even one passed to the team. Day means the last 24 hours. Past a limit, chats go to the team.";
+
+export function shareWords(percent: number): string {
+  if (percent >= 100) return "Every new chat";
+  if (percent <= 0) return "Test emails only";
+  return `${percent} in 100 new chats`;
+}
+
+const count = (n: number) => n.toLocaleString("en-SG");
 
 export function ChatAiPanel({
   value,
@@ -42,9 +58,7 @@ export function ChatAiPanel({
   aiOff = false,
   saving,
   onSave,
-  usage = ["No AI replies yet this month."],
 }: {
-  usage?: string[] | null;
   value: ChatAiForm;
   onChange: (next: ChatAiForm) => void;
   configured: boolean;
@@ -52,9 +66,11 @@ export function ChatAiPanel({
   saving: boolean;
   onSave: () => void;
 }) {
+  const pathname = usePathname();
   const set = (patch: Partial<ChatAiForm>) => onChange({ ...value, ...patch });
+  const share = Number.isNaN(value.sharePercent) ? 0 : value.sharePercent;
 
-  const wholeInput = (id: string, label: string, field: WholeField, hint: string) => {
+  const wholeInput = (id: string, label: string, field: WholeField) => {
     const range = CHAT_AI_RANGE[field];
     return (
       <div className="grid min-w-0 gap-1.5">
@@ -68,13 +84,15 @@ export function ChatAiPanel({
           value={Number.isNaN(value[field]) ? "" : value[field]}
           onChange={(e) => set({ [field]: e.target.value === "" ? NaN : Number(e.target.value) })}
         />
-        <p className="text-xs text-muted-foreground">{hint}</p>
+        <p className="text-xs text-muted-foreground">
+          {count(range.min)}–{count(range.max)}
+        </p>
       </div>
     );
   };
 
   return (
-    <div className="grid min-w-0 gap-4">
+    <div className="grid min-w-0 gap-6">
       {!configured && (
         <p role="status" className="flex items-start gap-2 text-sm">
           <CircleAlert className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" aria-hidden />
@@ -85,12 +103,12 @@ export function ChatAiPanel({
       <div>
         <div className="flex items-center gap-2">
           <Switch id="chat-ai-enabled" checked={value.enabled} onCheckedChange={(v) => set({ enabled: v })} />
-          <Label htmlFor="chat-ai-enabled">AI replies to new website chats</Label>
+          <Label htmlFor="chat-ai-enabled">AI answers new chats</Label>
         </div>
         <p className="mt-1.5 text-xs text-muted-foreground">
           {value.enabled
-            ? "On. New chats in the share below, and chats from the testing emails, go to the AI."
-            : "Off. Every new chat goes to the team, as today."}
+            ? `Hands to the team when stuck. Skips anyone the team replied to in the last ${RECENT_TEAM_CHAT_DAYS} days.`
+            : "Off. Every chat goes to the team."}
         </p>
         {aiOff && (
           <p role="alert" className="mt-1.5 flex items-start gap-2 text-xs text-destructive">
@@ -100,55 +118,56 @@ export function ChatAiPanel({
         )}
       </div>
 
-      <div className="grid min-w-0 gap-4 sm:grid-cols-2">
-        {wholeInput(
-          "chat-ai-share",
-          "Share of new chats (%)",
-          "sharePercent",
-          "0 to 100. A chat is in or out from its first message. 0 means only the emails below.",
-        )}
-        <div className="grid min-w-0 gap-1.5 sm:col-span-2">
-          <Label htmlFor="chat-ai-test-emails">Always on for these emails (for testing)</Label>
-          <Textarea
-            id="chat-ai-test-emails"
-            rows={3}
-            placeholder="you@example.com"
-            value={value.testEmailsText}
-            onChange={(e) => set({ testEmailsText: e.target.value })}
-          />
-          <p className="text-xs text-muted-foreground">
-            One per line, up to {CHAT_AI_TEST_EMAILS_MAX}. Chats from these get the AI whatever the share, while the switch is on.
-          </p>
+      <div className="grid min-w-0 gap-2.5 sm:max-w-xl">
+        <div className="flex items-baseline justify-between gap-3">
+          <span id="chat-ai-share-label" className="text-sm font-medium">
+            Chats the AI answers
+          </span>
+          <span className="text-xl font-semibold">{share}%</span>
         </div>
-        {wholeInput("chat-ai-replies-per-chat", "AI replies in one chat", "repliesPerChat", "1 to 50. After that the chat goes to the team.")}
-        <div className="hidden sm:block" />
-        {wholeInput(
-          "chat-ai-attempts-per-day",
-          "AI reply attempts a day, all chats",
-          "attemptsPerDay",
-          "1 to 5000. An attempt counts even when it gives no reply.",
-        )}
-        {wholeInput(
-          "chat-ai-attempts-per-email",
-          "AI reply attempts a day, one email",
-          "attemptsPerEmailPerDay",
-          "1 to 500. An attempt counts even when it gives no reply.",
-        )}
+        <Slider
+          id="chat-ai-share"
+          value={[share]}
+          min={0}
+          max={100}
+          step={5}
+          onValueChange={([v]) => set({ sharePercent: v })}
+          thumbProps={{ "aria-labelledby": "chat-ai-share-label", "aria-valuetext": `${share}%, ${shareWords(share)}` }}
+        />
+        <p className="text-xs text-muted-foreground">{shareWords(share)}</p>
       </div>
 
-      <div className="min-w-0 border-t pt-4">
-        <h3 className="text-sm font-medium">This month</h3>
-        {usage ? (
-          usage.map((line) => (
-            <p key={line} className="mt-1 text-sm text-muted-foreground">
-              {line}
-            </p>
-          ))
-        ) : (
-          <p className="mt-1 text-sm text-muted-foreground">Couldn&apos;t read this month&apos;s figures.</p>
-        )}
-        <p className="mt-2 text-xs text-muted-foreground">{CHAT_MARKS_NOTE}</p>
+      <div className="grid min-w-0 gap-1.5">
+        <Label htmlFor="chat-ai-test-emails">Test emails</Label>
+        <Textarea
+          id="chat-ai-test-emails"
+          rows={3}
+          placeholder="you@example.com"
+          value={value.testEmailsText}
+          onChange={(e) => set({ testEmailsText: e.target.value })}
+        />
+        <p className="text-xs text-muted-foreground">One per line, up to {CHAT_AI_TEST_EMAILS_MAX}. Get the AI even at 0%.</p>
       </div>
+
+      <div className="grid min-w-0 gap-2">
+        <div className="flex items-center gap-1.5">
+          <h3 className="text-sm font-medium">Max AI replies</h3>
+          <InfoTip label="About the limits">{LIMITS_NOTE}</InfoTip>
+        </div>
+        <div className="grid min-w-0 gap-4 sm:grid-cols-3">
+          {wholeInput("chat-ai-replies-per-chat", "Per chat", "repliesPerChat")}
+          {wholeInput("chat-ai-attempts-per-day", "Per day, whole site", "attemptsPerDay")}
+          {wholeInput("chat-ai-attempts-per-email", "Per day, one person", "attemptsPerEmailPerDay")}
+        </div>
+      </div>
+
+      <Link
+        href={withLocale(AI_CHAT_FIGURES_PATH, getLocaleFromPathname(pathname ?? "/") ?? DEFAULT_LOCALE)}
+        className="inline-flex w-fit items-center gap-1.5 text-sm underline underline-offset-2"
+      >
+        <ChartColumn className="h-4 w-4" aria-hidden />
+        AI chat figures in Analytics
+      </Link>
 
       <div>
         <Button type="button" size="sm" disabled={saving} onClick={onSave}>
@@ -159,7 +178,7 @@ export function ChatAiPanel({
   );
 }
 
-export type ChatAiInitial = { settings: ChatAiSettings; usage?: string[] | null } | { error: string };
+export type ChatAiInitial = { settings: ChatAiSettings } | { error: string };
 
 export function ChatAiSection({ configured, initial }: { configured: boolean; initial: ChatAiInitial }) {
   const [open, setOpen] = useState(false);
@@ -198,8 +217,8 @@ export function ChatAiSection({ configured, initial }: { configured: boolean; in
           <h2 className="text-sm font-medium">Website chat AI</h2>
         </CollapsibleTrigger>
         <InfoTip label="About website chat AI">
-          Claude can answer new chats on the website from what the site publishes, and hands a chat to the team
-          when it can&apos;t. Choose which new chats get it and how much it may do.
+          Claude answers new website chats from what the site publishes, and passes a chat to the team when it
+          can&apos;t help. Here you choose which chats it answers and set its limits.
         </InfoTip>
         <CollapsibleTrigger aria-label="Toggle website chat AI" className="flex flex-1 justify-end self-stretch">
           <ChevronDown
@@ -218,7 +237,6 @@ export function ChatAiSection({ configured, initial }: { configured: boolean; in
             aiOff={aiOff}
             saving={saving}
             onSave={() => void save()}
-            usage={initial.usage ?? null}
           />
         )}
       </CollapsibleContent>

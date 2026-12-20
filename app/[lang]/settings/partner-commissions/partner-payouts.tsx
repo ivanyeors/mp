@@ -5,6 +5,7 @@ import { PAYOUT_IMAGE_ALLOWED_MIME } from "@/lib/payout-upload/limits";
 import { recordPayoutAction } from "./payout-actions";
 import { RecordPayoutToggle } from "./record-payout-toggle";
 import { InfoTip } from "@/components/ui/info-tip";
+import { DatePicker } from "@/components/ui/date-picker";
 
 type PartnerRow = { id: string; name: string | null };
 type DetailsRow = {
@@ -188,13 +189,7 @@ export async function PartnerPayouts() {
 
                   <label className="flex flex-col gap-1 text-sm">
                     <span className="text-muted-foreground">Paid on</span>
-                    <input
-                      type="date"
-                      name="paid_on"
-                      defaultValue={today()}
-                      required
-                      className="h-9 max-md:min-h-11 rounded-md border bg-background px-2 text-base md:text-sm"
-                    />
+                    <DatePicker name="paid_on" defaultValue={today()} />
                   </label>
 
                   <label className="flex flex-col gap-1 text-sm">

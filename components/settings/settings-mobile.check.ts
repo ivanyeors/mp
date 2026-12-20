@@ -76,7 +76,8 @@ assert.match(select, /cn\(className, "inset-x-0 w-full min-w-0 max-w-none px-0 p
 assert.match(settingsNav, /overflow-x-clip md:overflow-x-visible/);
 assert.match(settingsNav, /pb-\[calc\(0\.75rem\+var\(--app-dock-clearance\)\)\]/);
 
-assert.match(analytics, /inline-flex min-h-11 flex-1 items-center justify-center[^"]*active:bg-press sm:flex-none/);
+assert.match(analytics, /<DateRangePicker unit="month"/);
+assert.match(read("components/ui/date-picker.tsx"), /inline-flex min-h-11 flex-1 items-center justify-center[^"]*active:bg-press sm:flex-none/);
 assert.ok((journey.match(/className="h-8 w-full min-h-8 text-xs"/g) ?? []).length >= 2, "journey: compact full-width filters");
 assert.match(journey, /top-\[calc\(0\.5rem\+var\(--safe-top\)\)\]/);
 
@@ -106,8 +107,8 @@ const results = read("app/[lang]/settings/results/results-client.tsx");
 const orders = read("app/[lang]/settings/orders/orders-client.tsx");
 assert.doesNotMatch(results, /opacity-0 group-hover:opacity-100/);
 assert.match(results, /min-h-11 min-w-11/);
-assert.match(orders, /grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-row/);
-assert.match(orders, /w-full sm:w-40/);
+assert.match(orders, /<DateRangePicker[\s\S]{0,400}aria-label="Order dates"/);
+assert.match(read("components/ui/date-picker.tsx"), /inline-flex min-h-11 w-full items-center[^"]*sm:w-auto/);
 
 const CAN_HOVER = "[@media(hover:hover)_and_(pointer:fine)]:";
 for (const [file, slot] of [

@@ -27,6 +27,8 @@ const BUILT = {
   premiumL: "00000000-0000-4000-8000-0000005fb002",
   basicM: "00000000-0000-4000-8000-0000005fb003",
   bolsterM: "00000000-0000-4000-8000-0000005fb004",
+  bolsterS: "00000000-0000-4000-8000-0000005fb005",
+  bolsterL: "00000000-0000-4000-8000-0000005fb006",
 };
 const BOLSTER_TEMPLATE = 601;
 // A second cover for size M and a second case for a medium bolster, so the build
@@ -182,6 +184,9 @@ export default function staffOrders({ now }) {
         builtVariant(BUILT.premiumM, "prod-pillow-premium", "M", 320, { option1: "M", pillow_product_id: 8 }),
         builtVariant(BUILT.premiumL, "prod-pillow-premium", "L", 340, { option1: "L", pillow_product_id: 9 }),
         builtVariant(BUILT.bolsterM, "prod-bolster", "Medium", 190, { option1: "medium" }),
+        // Every length on sale, so the configurator shows each length's own price when Staff change it.
+        builtVariant(BUILT.bolsterS, "prod-bolster", "Short", 130, { option1: "short" }),
+        builtVariant(BUILT.bolsterL, "prod-bolster", "Long", 230, { option1: "long" }),
       ],
       // The recipe of each: its cover and case (Satin White, Natural White Linen), and
       // the bolster's case. Premium M and L are priced by results.mjs.
@@ -216,6 +221,8 @@ export default function staffOrders({ now }) {
         { key: "product:pillow:8:fibrecool", kind: "pillow", product_id: 8, variant: "fibrecool", msrp: 345, currency: "SGD" },
         { key: "product:pillow:3", kind: "pillow", product_id: 3, variant: null, msrp: 220, currency: "SGD" },
         { key: "product:bolster:medium", kind: "bolster", product_id: null, variant: "medium", msrp: 190, currency: "SGD" },
+        { key: "product:bolster:short", kind: "bolster", product_id: null, variant: "short", msrp: 130, currency: "SGD" },
+        { key: "product:bolster:long", kind: "bolster", product_id: null, variant: "long", msrp: 230, currency: "SGD" },
       ],
       bolster_length_config: [{ variant: "medium", default_filling_template_id: BOLSTER_TEMPLATE }],
       bom_templates: [

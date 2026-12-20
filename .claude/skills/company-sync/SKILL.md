@@ -40,6 +40,14 @@ Drive folders (owner sg@mpillow.com):
    `tasks` with `loader: drive`, its prompt must be the loader in
    `company/README.md` with that agent's name and id. Fix any
    that differ with `update_trigger` (prompt only).
+   A trigger listed by several agents is one task for all of them: its
+   prompt is the second loader in `company/README.md` ("One task for several
+   agents"), naming those agents in their `order`, and its name and schedule
+   are the frontmatter's. Copy `manual.md` to Drive before giving a task that
+   prompt, since it stops when the manual has no section 13.
+   A task whose trigger no frontmatter lists any more has been replaced:
+   pause it with `update_trigger` (`enabled` false), never delete it, and
+   only once the task that replaces it holds its new prompt.
    A new agent with no scheduled task yet: ask the user before creating one.
    A task the user created in the claude.ai app (not by an agent) refuses
    `update_trigger`: give the user the loader text to paste into it there.

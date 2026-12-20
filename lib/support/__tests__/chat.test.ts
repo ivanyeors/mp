@@ -157,7 +157,7 @@ describe("the handler a chat starts with", () => {
   };
   const teamChatFrom = (email: string, daysAgo: number, handler: "ai" | "team" = "team") => {
     const t = new Date(T0.getTime() - daysAgo * 86_400_000).toISOString();
-    h.db.support_chats.push({ id: `earlier-${daysAgo}`, email, handler, status: "ended", created_at: t, last_message_at: t });
+    h.db.support_chats.push({ id: `earlier-${daysAgo}`, email, handler, status: "ended", created_at: t, last_message_at: t, team_replied_at: t });
   };
 
   it("is the team while the switch is off", async () => {
@@ -195,6 +195,18 @@ describe("the handler a chat starts with", () => {
     h.db.support_chats = [];
     teamChatFrom("JANE@example.com", 8);
     expect(chatRow((await start("Hi")).chat.id).handler).toBe("ai");
+  });
+
+  it("is the AI after a team chat from the same email that nobody on the team answered, and the team once someone does", async () => {
+    const { chat: unanswered } = await start("Hi");
+    expect(chatRow(unanswered.id)).toMatchObject({ handler: "team", team_replied_at: null });
+
+    settingsOn();
+    expect(chatRow((await start("Hi again", { now: at(60) })).chat.id).handler).toBe("ai");
+
+    await chat.recordStaffReply({ replyToTelegramId: 100, telegramMessageId: 300, staffName: "Darren", body: "Hi Jane", now: at(120) });
+    expect(chatRow(unanswered.id).team_replied_at).toBe(at(120).toISOString());
+    expect(chatRow((await start("Hi a third time", { now: at(180) })).chat.id).handler).toBe("team");
   });
 
   it("is the team for an address with * (a LIKE pattern can't match its own row), without looking it up", async () => {

@@ -200,3 +200,12 @@ describe("mp/positioned-scroller in the config", () => {
     expect(await rules("app/[lang]/settings/rma/page.tsx", panel)).not.toContain("mp/positioned-scroller");
   });
 });
+
+describe("mp/no-native-date-input in the config", () => {
+  const native = 'export const F = () => <input type="date" />;\n';
+  it("reports a browser date input in app/, components/ and components/ui/", async () => {
+    for (const file of ["app/[lang]/settings/x.tsx", "components/x.tsx", "components/ui/x.tsx"]) {
+      expect(await rules(file, native), file).toContain("mp/no-native-date-input");
+    }
+  });
+});

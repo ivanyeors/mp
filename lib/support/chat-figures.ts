@@ -172,25 +172,57 @@ export function figureName(name: string, harness: ChatHarness): string {
 
 const plural = (n: number, one: string, many: string) => `${n.toLocaleString("en-SG")} ${n === 1 ? one : many}`;
 
-export function chatExpertFigureLines(figures: readonly ChatExpertFigures[], harness: ChatHarness): string[] {
+function inHarnessOrder(figures: readonly ChatExpertFigures[], harness: ChatHarness): ChatExpertFigures[] {
   const order = harness.ok ? harness.experts.map((e) => e.id) : [];
   const rank = (name: string) => (order.includes(name) ? order.indexOf(name) : order.length);
-  return [...figures]
-    .sort((a, b) => rank(a.name) - rank(b.name) || a.name.localeCompare(b.name))
-    .map((f) => {
-      const handed = Object.entries(f.handoffs) as [HandoffReason, number][];
-      const discarded = Object.entries(f.discards) as [CheckerRuleId, number][];
-      const handedTotal = handed.reduce((n, [, c]) => n + c, 0);
-      const discardedTotal = discarded.reduce((n, [, c]) => n + c, 0);
-      return [
-        `${figureName(f.name, harness)}: ${plural(f.replies, "reply", "replies")}`,
-        ...(f.fellBack !== undefined && f.replies > 0
-          ? [`${f.fellBack} sent as the two answers (${Math.round((100 * f.fellBack) / f.replies)}%)`]
-          : []),
-        ...(handedTotal ? [`${handedTotal} handed off (${handed.map(([r, c]) => `${c} ${HANDOFF_REASON_LABEL[r]}`).join(", ")})`] : []),
-        ...(discardedTotal ? [`${discardedTotal} discarded by the Checker (${discarded.map(([r, c]) => `${c} ${r}`).join(", ")})`] : []),
-        ...(f.unhelpful ? [`${f.unhelpful} marked unhelpful by the customer`] : []),
-        ...(f.wrong ? [`${f.wrong} marked wrong by the team`] : []),
-      ].join(", ");
-    });
+  return [...figures].sort((a, b) => rank(a.name) - rank(b.name) || a.name.localeCompare(b.name));
+}
+
+export function chatExpertFigureLines(figures: readonly ChatExpertFigures[], harness: ChatHarness): string[] {
+  return inHarnessOrder(figures, harness).map((f) => {
+    const handed = Object.entries(f.handoffs) as [HandoffReason, number][];
+    const discarded = Object.entries(f.discards) as [CheckerRuleId, number][];
+    const handedTotal = handed.reduce((n, [, c]) => n + c, 0);
+    const discardedTotal = discarded.reduce((n, [, c]) => n + c, 0);
+    return [
+      `${figureName(f.name, harness)}: ${plural(f.replies, "reply", "replies")}`,
+      ...(f.fellBack !== undefined && f.replies > 0
+        ? [`${f.fellBack} sent as the two answers (${Math.round((100 * f.fellBack) / f.replies)}%)`]
+        : []),
+      ...(handedTotal ? [`${handedTotal} handed off (${handed.map(([r, c]) => `${c} ${HANDOFF_REASON_LABEL[r]}`).join(", ")})`] : []),
+      ...(discardedTotal ? [`${discardedTotal} discarded by the Checker (${discarded.map(([r, c]) => `${c} ${r}`).join(", ")})`] : []),
+      ...(f.unhelpful ? [`${f.unhelpful} marked unhelpful by the customer`] : []),
+      ...(f.wrong ? [`${f.wrong} marked wrong by the team`] : []),
+    ].join(", ");
+  });
+}
+
+export type ChatTopicRow = {
+  name: string;
+  replies: number;
+  toTeam: number;
+  toTeamWhy: string;
+  blocked: number;
+  blockedWhy: string;
+  unhelpful: number;
+  wrong: number;
+  sentAsTwo: number | null;
+};
+
+export function chatExpertTopics(figures: readonly ChatExpertFigures[], harness: ChatHarness): ChatTopicRow[] {
+  return inHarnessOrder(figures, harness).map((f) => {
+    const handed = Object.entries(f.handoffs) as [HandoffReason, number][];
+    const discarded = Object.entries(f.discards) as [CheckerRuleId, number][];
+    return {
+      name: figureName(f.name, harness),
+      replies: f.replies,
+      toTeam: handed.reduce((n, [, c]) => n + c, 0),
+      toTeamWhy: handed.map(([r, c]) => `${c} ${HANDOFF_REASON_LABEL[r]}`).join(", "),
+      blocked: discarded.reduce((n, [, c]) => n + c, 0),
+      blockedWhy: discarded.map(([r, c]) => `${c} ${r}`).join(", "),
+      unhelpful: f.unhelpful,
+      wrong: f.wrong,
+      sentAsTwo: f.fellBack ?? null,
+    };
+  });
 }

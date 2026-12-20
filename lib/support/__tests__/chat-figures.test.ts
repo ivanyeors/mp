@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { fakeSupabaseAdmin, type FakeDb } from "@/lib/supabase/__tests__/fake-admin";
 import { CHAT_HARNESS_DIR, parseChatHarness } from "../chat-experts";
-import { chatExpertFigureLines, chatExpertFigures, discardRule, monthRange, singaporeMonth } from "../chat-figures";
+import { chatExpertFigureLines, chatExpertFigures, chatExpertTopics, discardRule, monthRange, singaporeMonth } from "../chat-figures";
 
 const IN = "2026-12-10T04:00:00.000Z";
 const NOVEMBER = "2026-11-30T15:59:00.000Z";
@@ -104,6 +104,11 @@ describe("chatExpertFigures", () => {
       "Orders and delivery: 1 reply, 1 handed off (1 an order to check), 1 marked unhelpful by the customer",
       "Health Flag: 1 reply",
     ]);
+    expect(chatExpertTopics(figures, parseChatHarness(CHAT_HARNESS_DIR))).toEqual([
+      { name: "Product and sizing", replies: 3, toTeam: 1, toTeamWhy: "1 the AI failed", blocked: 1, blockedWhy: "1 price", unhelpful: 0, wrong: 1, sentAsTwo: null },
+      { name: "Orders and delivery", replies: 1, toTeam: 1, toTeamWhy: "1 an order to check", blocked: 0, blockedWhy: "", unhelpful: 1, wrong: 0, sentAsTwo: null },
+      { name: "Health Flag", replies: 1, toTeam: 0, toTeamWhy: "", blocked: 0, blockedWhy: "", unhelpful: 0, wrong: 0, sentAsTwo: null },
+    ]);
   });
 });
 
@@ -143,6 +148,7 @@ describe("two-part replies (slice 16)", () => {
     const harness = parseChatHarness(CHAT_HARNESS_DIR);
     expect(chatExpertFigureLines(figures, harness)).toContain("Two-part replies: 4 replies, 1 sent as the two answers (25%)");
     expect(chatExpertFigureLines(figures, harness)).toContain("Product and sizing: 5 replies, 2 handed off (2 the AI failed), 1 discarded by the Checker (1 price)");
+    expect(chatExpertTopics(figures, harness).find((t) => t.name === "Two-part replies")).toMatchObject({ replies: 4, sentAsTwo: 1 });
   });
 
   it("an open part's detail keeps the failing part's Checker rule in front of its question", () => {

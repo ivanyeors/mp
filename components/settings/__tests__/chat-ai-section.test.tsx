@@ -1,35 +1,50 @@
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
-import { ChatAiPanel, chatAiFormFrom, chatAiSettingsFromForm } from "../chat-ai-section";
-import { CHAT_AI_DEFAULTS, ChatAiSettingsSchema } from "@/lib/ai/chat-settings";
+import { AI_CHAT_FIGURES_PATH, ChatAiPanel, chatAiFormFrom, chatAiSettingsFromForm, shareWords } from "../chat-ai-section";
+import { parseAnalyticsTab } from "@/app/[lang]/settings/analytics/tabs";
+import { CHAT_AI_DEFAULTS, ChatAiSettingsSchema, RECENT_TEAM_CHAT_DAYS } from "@/lib/ai/chat-settings";
 
-const render = (opts: { configured?: boolean; enabled?: boolean; usage?: string[] | null } = {}) =>
+const render = (opts: { configured?: boolean; enabled?: boolean; sharePercent?: number } = {}) =>
   renderToStaticMarkup(
     <ChatAiPanel
-      value={chatAiFormFrom({ ...CHAT_AI_DEFAULTS, enabled: opts.enabled ?? false })}
+      value={chatAiFormFrom({ ...CHAT_AI_DEFAULTS, enabled: opts.enabled ?? false, sharePercent: opts.sharePercent ?? 0 })}
       onChange={() => {}}
       configured={opts.configured ?? true}
       saving={false}
       onSave={() => {}}
-      {...("usage" in opts ? { usage: opts.usage } : {})}
     />,
   );
 
 describe("the website chat AI panel", () => {
-  it("names each setting in plain words", () => {
+  it("names each setting in a few plain words", () => {
     const html = render();
     for (const label of [
-      "AI replies to new website chats",
-      "Share of new chats",
-      "Always on for these emails (for testing)",
-      "AI replies in one chat",
-      "AI reply attempts a day, all chats",
-      "AI reply attempts a day, one email",
-      "No AI replies yet this month.",
+      "AI answers new chats",
+      "Chats the AI answers",
+      "Test emails",
+      "Max AI replies",
+      "Per chat",
+      "Per day, whole site",
+      "Per day, one person",
     ]) {
       expect(html).toContain(label);
     }
-    expect(html).toContain("Off. Every new chat goes to the team");
+    expect(html).toContain("Off. Every chat goes to the team.");
+  });
+
+  it("says, when on, that a recent Team reply skips the AI", () => {
+    expect(render({ enabled: true })).toContain(`Skips anyone the team replied to in the last ${RECENT_TEAM_CHAT_DAYS} days.`);
+  });
+
+  it("sets the share with a slider that says what the number means", () => {
+    const html = render({ sharePercent: 40 });
+    expect(html).toContain('role="slider"');
+    expect(html).toContain("right:60%");
+    expect(html).toContain('aria-valuetext="40%, 40 in 100 new chats"');
+    expect(html).toContain("40%");
+    expect(html).toContain("40 in 100 new chats");
+    expect(html).not.toContain('id="chat-ai-share" type="number"');
+    expect([0, 40, 100].map(shareWords)).toEqual(["Test emails only", "40 in 100 new chats", "Every new chat"]);
   });
 
   it("says so when Claude is not configured", () => {
@@ -46,20 +61,18 @@ describe("the website chat AI panel", () => {
   });
 });
 
-describe("this month's figures on the panel", () => {
-  it("shows the lines the page read, and says so when it couldn't read them", () => {
-    expect(render({ usage: ["3 AI replies, about US$0.12", "1 handed to the team: 1 the AI failed"] })).toContain(
-      "1 handed to the team: 1 the AI failed",
-    );
-    expect(render({ usage: null })).toContain("Couldn&#x27;t read this month&#x27;s figures.");
+describe("the panel's figures", () => {
+  it("live on Analytics, behind a link to the AI chat tab", () => {
+    const html = render();
+    expect(html).toContain('href="/en-sg/settings/analytics?tab=ai-chat"');
+    expect(html).toContain("AI chat figures in Analytics");
+    expect(parseAnalyticsTab(new URL(AI_CHAT_FIGURES_PATH, "https://x").searchParams.get("tab") ?? "")).toBe("ai-chat");
+    expect(html).not.toContain("This month");
   });
 
-  it("says the marks cover the last 12 months, with the figures read or not", () => {
-    for (const usage of [["General: 3 replies, 1 marked wrong by the team"], null]) {
-      const html = render({ usage });
-      expect(html).toContain("last 12 months");
-      expect(html).toContain("counted in the month of the reply, not the month of the mark");
-      expect(html).toContain("/wrong in Telegram");
-    }
+  it("keeps the note on limits behind an info button", () => {
+    const html = render();
+    expect(html).toContain('aria-label="About the limits"');
+    expect(html).not.toContain("Day means the last 24 hours");
   });
 });

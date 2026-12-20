@@ -83,7 +83,7 @@ describe("pointsTermsSections", () => {
   });
 });
 
-describe("points for care, sleep, visits and reviews in the terms (ADR 0069)", () => {
+describe("points for care, sleep, visits and reviews in the terms (ADR 0070)", () => {
   it("states each rule with the seeded amounts", () => {
     const t = text();
     for (const rule of [

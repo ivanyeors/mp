@@ -7,6 +7,7 @@ import nextTs from "eslint-config-next/typescript";
 import { describe, it } from "vitest";
 import noComment from "./no-comment.mjs";
 import noEffect from "./no-effect.mjs";
+import noNativeDateInput from "./no-native-date-input.mjs";
 import positionedScroller from "./positioned-scroller.mjs";
 import telegramLink from "./telegram-link.mjs";
 
@@ -183,5 +184,25 @@ tester.run("mp/positioned-scroller", positionedScroller, {
     { code: '<aside className="lg:overflow-y-auto" />;', errors: [unpositioned(1)] },
     { code: "<div className={`max-h-64 overflow-x-auto ${gap}`} />;", errors: [unpositioned(1)] },
     { code: '<div className={clsx("flex-1", "overflow-y-scroll")} />;', errors: [unpositioned(1)] },
+  ],
+});
+
+const nativeDate = (type: string) => ({ messageId: "nativeDate", line: 1, data: { type } });
+
+tester.run("mp/no-native-date-input", noNativeDateInput, {
+  valid: [
+    '<DatePicker value={day} onChange={setDay} />;',
+    '<Input type="time" value={start} />;',
+    '<input type="text" name="date" />;',
+    '<Input type="number" />;',
+    "<input type={kind} />;",
+    'const field = { type: "date" };',
+  ],
+  invalid: [
+    { code: '<input type="date" />;', errors: [nativeDate("date")] },
+    { code: '<Input type="datetime-local" value={v} />;', errors: [nativeDate("datetime-local")] },
+    { code: "<Input type={'month'} />;", errors: [nativeDate("month")] },
+    { code: "<input type={`week`} />;", errors: [nativeDate("week")] },
+    { code: '<input type="Date" />;', errors: [nativeDate("Date")] },
   ],
 });

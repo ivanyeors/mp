@@ -10,7 +10,7 @@ screen before we merge the PR".
 `review-flow.html` (reviews). Open them in a browser; they are static and all figures are sample
 data. Their notes are `design/NOTES-final.md`, `design/NOTES-people.md` and
 `design/SPEC-19dec.md`. Where this PRD and a note differ, this PRD wins.
-**Decision record:** ADR 0069 (points for care, sleep, visits and reviews).
+**Decision record:** ADR 0070 (points for care, sleep, visits and reviews).
 **Builds on:** ADR 0030 (Points), ADR 0065 (Sleepers), ADR 0028 (CRM, Linked Google review),
 `PRD-product-page-reviews` (Shop reviews on the product pages, staff check every review).
 
@@ -50,9 +50,9 @@ as they are; each is one setting or one constant, and the owner can change it in
    round has *moved on*. It is never shown as missed, late or overdue, and there is no streak.
 5. **The month bonus counts only washes that have not moved on.** "1 of 4 washes … Tick all 4
    for +5 more."
-6. **Reviews pay whatever the stars**, once Staff approve the review (ADR 0069 f). The Google
+6. **Reviews pay whatever the stars**, once Staff approve the review (ADR 0070 f). The Google
    step is offered to everyone who wrote a review, and pays when Staff link their Google review
-   (ADR 0069 g). The risk was explained to the owner, who chose it.
+   (ADR 0070 g). The risk was explained to the owner, who chose it.
 7. **Several people on one account** (approved): a *Showing* row (Everyone, then one chip per
    person) narrows Up next, the pillow cards, the timeline and the visits row. Points, the sleep
    log, orders, the care calendar and settings stay the account's. No row for one person; from
@@ -61,7 +61,7 @@ as they are; each is one setting or one constant, and the owner can change it in
 9. **A visit pays when Staff mark it attended** (design default), from the booking panel that
    already has *Attended*.
 10. **Activity points never move the Milestone bonus** and are usable at once (design defaults;
-    ADR 0069 h).
+    ADR 0070 h).
 11. **The fee for a re-adjustment or check-up** reads "paid in person at your visit", with the
     real fee from the service prices.
 
@@ -188,13 +188,13 @@ reads "paid in person at your visit".
 - **A weekly feel check for the other people** on the account.
 - **Points for a customisation appointment**: it lives only in Google Calendar, with no
   *attended* record.
-- **Taking activity points back.** None are clawed back (ADR 0069 h).
+- **Taking activity points back.** None are clawed back (ADR 0070 h).
 - **Translating the account page.**
 - **Any change to the Review request** email or WhatsApp. It still offers nothing.
 
 ## Risks
 
-- **Google may remove rewarded reviews and restrict the profile** (ADR 0069, Consequences).
+- **Google may remove rewarded reviews and restrict the profile** (ADR 0070, Consequences).
   `points_google_review` = 0 stops it at once.
 - **A tick is the Customer's word.** Amounts are small; the ledger shows any pattern.
 - **The sleep log is personal.** It is server-only, never on a Staff page, deletable by the

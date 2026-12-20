@@ -87,7 +87,7 @@ describe("settings", () => {
     expect(PointsSettingsSchema.safeParse({ ...base, namePillow: 1001 }).success).toBe(false);
   });
 
-  it("pays the eight activity amounts by default, read alike in SQL and TypeScript (ADR 0069)", () => {
+  it("pays the eight activity amounts by default, read alike in SQL and TypeScript (ADR 0070)", () => {
     const activity = readFileSync(join(process.cwd(), "supabase/migrations/20261219120000_points_activity.sql"), "utf8");
     const seeded = {
       careSheets: ["points_care_sheets", 1],

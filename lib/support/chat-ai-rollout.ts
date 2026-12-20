@@ -4,8 +4,6 @@ import type { ChatHandler } from "./chat";
 import type { HarnessState } from "./chat-experts";
 import type { GateRuleId } from "./chat-gate";
 
-export const RECENT_TEAM_CHAT_DAYS = 7;
-
 export function rolloutBucket(chatId: string): number {
   return parseInt(createHash("sha256").update(chatId).digest("hex").slice(0, 8), 16) % 100;
 }

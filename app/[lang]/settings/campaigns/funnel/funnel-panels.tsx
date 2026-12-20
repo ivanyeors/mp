@@ -12,7 +12,7 @@ import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, Table
 import { CAMPAIGN_AUDIENCE_LABEL } from "@/lib/email-campaigns/rules";
 import type { FunnelResultRow, FunnelSegmentView, FunnelStageView, FunnelView, StepState } from "@/lib/email-funnel/model";
 import { cn } from "@/lib/utils";
-import { LIFECYCLE_PALETTE_CLASS } from "../../customers/lifecycle-card";
+import { LIFECYCLE_PALETTE_CLASS } from "../../analytics/LifecycleChart";
 import { countText, resultCells, segmentChips, stillCounting } from "./funnel-format";
 
 const n = (v: number) => v.toLocaleString("en-SG");

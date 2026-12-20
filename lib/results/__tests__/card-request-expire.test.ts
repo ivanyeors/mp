@@ -80,4 +80,29 @@ describe("expireCardRequests", () => {
     expect(status("p")).toBe("held");
     expect(status("b")).toBe("held");
   });
+
+  it("keeps a Result whose build Staff saved, so Request payment can still send it", async () => {
+    const { result, status } = await run([awaiting("saved", { final_amount: 337 }), awaiting("a")]);
+    expect(result).toEqual({ ok: true, expired: 1 });
+    expect(status("saved")).toBe("held");
+    expect(status("a")).toBe("expired");
+  });
+
+  it("closes a pair whose only saved build was cancelled", async () => {
+    const { status } = await run([
+      awaiting("p", { paired_build_id: "p" }),
+      awaiting("b", { paired_build_id: "p", final_amount: 163.5, status: "cancelled" }),
+    ]);
+    expect(status("p")).toBe("expired");
+    expect(status("b")).toBe("cancelled");
+  });
+
+  it("keeps a pair once Staff saved either build", async () => {
+    const { status } = await run([
+      awaiting("p", { paired_build_id: "p" }),
+      awaiting("b", { paired_build_id: "p", final_amount: 163.5 }),
+    ]);
+    expect(status("p")).toBe("held");
+    expect(status("b")).toBe("held");
+  });
 });

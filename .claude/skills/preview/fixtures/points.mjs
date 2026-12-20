@@ -81,7 +81,7 @@ export default function points({ scenario, now }) {
     entry("pts-m-6", POINTS_CUSTOMER, "spend", -1000, 1, { order_id: POINTS_ORDER }),
     // ADR 0065: Mei said who a pillow on an earlier order is for.
     entry("pts-m-7", POINTS_CUSTOMER, "pillow_named", 10, 0, { order_id: "pts-order-m1", note: "Order MP-20388, unit 2" }),
-    // ADR 0069: Mei looked after her pillows, logged a night, came to a visit and had a review approved.
+    // ADR 0070: Mei looked after her pillows, logged a night, came to a visit and had a review approved.
     entry("pts-m-8", POINTS_CUSTOMER, "care_done", 2, 0, { activity_key: "sheets:2026-12-18", note: "Cover sheets, 18 Dec 2026, 2 pillows" }),
     entry("pts-m-9", POINTS_CUSTOMER, "sleep_logged", 1, 0, { activity_key: "2026-12-17" }),
     entry("pts-m-10", POINTS_CUSTOMER, "visit_attended", 50, 0, { activity_key: "pts-booking-m1", note: "Re-adjustment visit, Premium Mpillow · Size M" }),
@@ -116,7 +116,7 @@ export default function points({ scenario, now }) {
         { key: "points_claim_bonus", value: "1000" },
         { key: "points_claim_bonus_months", value: "3" },
         { key: "points_name_pillow", value: "10" },
-        // ADR 0069: points for care, sleep, visits and reviews, at the seeded amounts.
+        // ADR 0070: points for care, sleep, visits and reviews, at the seeded amounts.
         { key: "points_care_sheets", value: "1" },
         { key: "points_care_case", value: "2" },
         { key: "points_care_whole", value: "5" },

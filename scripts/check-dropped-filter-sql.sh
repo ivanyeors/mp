@@ -8,6 +8,9 @@
 # against the Results Dropped tab on the same rows, a Customer who paid after
 # dropping left out, an unsubscribed one listed and never a campaign
 # recipient, and the restated Customer overview's other columns unchanged.
+# Then supabase/tests/result-archive/assert-unarchive-on-claim.sql: an
+# archived Dropped Result recorded as paid in store leaves the archive when
+# its Order claims it (ADR 0069).
 #
 #   ./scripts/check-dropped-filter-sql.sh
 #
@@ -48,3 +51,5 @@ export CRM_CHECK_DATABASE_URL="postgresql://postgres@/postgres?host=$DIR&port=$P
 for check in lib/crm/dropped-filter.check.ts lib/crm/lifecycle-stage.check.ts lib/crm/reach-filters.check.ts lib/crm/purchase-lines.check.ts; do
   node_modules/.bin/tsx "$check"
 done
+ARCHIVE=supabase/tests/result-archive/assert-unarchive-on-claim.sql
+"${PSQL[@]}" -t -A -f "$ARCHIVE" || { echo "FAIL: $ARCHIVE"; exit 1; }

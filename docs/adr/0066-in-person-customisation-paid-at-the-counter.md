@@ -4,6 +4,8 @@ Status: Accepted (owner, 2026-12-16; PRD `in-person-customisation-payment`).
 
 *Amended by [ADR 0067](0067-results-end-at-payment.md) (2026-12-17): the Result no longer shows *Awaiting payment*. While its Payment link is unpaid it is in *Waiting on customer*; while a **Pay in-store** Order waits for *Mark as paid* it is in *To do*; once paid it is *Done*, and an unpaid Order cancelled or expired makes it *Dropped*.*
 
+*Amended by [ADR 0069](0069-dropped-result-recorded-as-paid-in-store.md) (2026-12-19): a **Dropped Result** that reads *Did not pay*, *Saved, not bought*, *Left at the card step* or *Hold expired* with no card hold can be recorded as paid in store from Results, which makes this Pay in-store Order, always Self-collect, and marks it paid in one press. Pay in-store also no longer carries a Paired build's build that has ended (declined, expired, cancelled) into the Order; it used to refuse such a pair as holding a card hold.*
+
 *Amended 2026-12-17 (owner: "in store, stock can go negative"; PRD `in-store-collection`): making the Order no longer checks the stock count. A Self-collect Order is handed over at payment unless its **Result** was saved as a **Pre-order**, which the count still decides when the Result is saved (a chosen cover or case at zero or below, or a build the stock cannot make). A Pre-order is marked delivered with *Mark as collected* on the Order page. See the Self-collect decision below.*
 
 Amends ADR 0002 (who gets an **Authorization hold**), ADR 0056 (*Still not possible*: marking a

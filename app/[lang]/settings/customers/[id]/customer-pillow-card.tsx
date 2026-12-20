@@ -75,6 +75,7 @@ export function CustomerPillowCard({
     resultFittings,
     results,
     canLinkResults = false,
+    canRecordPayments = false,
 }: {
     customerId: string;
     people: StaffPeopleResult | undefined;
@@ -84,6 +85,7 @@ export function CustomerPillowCard({
     resultFittings?: ResultFittingsResult;
     results?: AccountQueue | null;
     canLinkResults?: boolean;
+    canRecordPayments?: boolean;
 }) {
     const [people, setPeople] = useState<StaffPeople | null>(initial ?? null);
     const [served, setServed] = useState(initial);
@@ -115,6 +117,7 @@ export function CustomerPillowCard({
                     forLine={forLine}
                     canLink={canLinkResults}
                     canFit={canEdit}
+                    canRecordPayment={canRecordPayments}
                     onWhose={(unit) => setWhose({ kind: "unit", unit })}
                 />
             </div>

@@ -361,3 +361,30 @@ outlines". Projections are labelled "projection" with their assumption.
 End every run with a 3–5 line summary: status, headline, decisions for the founder,
 drafts created, anything that failed, and the report link. Put critical alerts
 first.
+
+## 13. One run for several agents
+
+Some scheduled tasks do the work of several agents in one run, one after the
+other. The task's own text names the agents and their order. In such a run:
+
+- You are one agent at a time. For each, do sections 4 to 12 as that agent
+  alone: read its file, its last report and its tracker, do its steps, then
+  file its report, drafts and tracker under its own id. Finish one agent and
+  file its report before you start the next, so a run that is cut short loses
+  only the agents it had not reached.
+- One report per agent, named and laid out exactly as if it had run alone.
+  Never merge two agents' reports, numbers, findings or trackers, and never
+  file anything under another agent's id. Everyone who reads a report finds it
+  by its id.
+- An agent's file governs only its own part: its sources, its limits and its
+  extra rules. A limit (requests per host, queries per run) counts that
+  agent's own work. Sections 1 to 11 of this manual hold all through.
+- What an earlier agent in the run already fetched (a clone of the
+  repository, a page, a query result) may be used again by a later agent whose
+  own file names the same source. Do not fetch it twice.
+- A step that fails belongs to the agent it failed in: note it under that
+  agent's Data gaps and carry on. When an agent's whole part cannot be done,
+  file its report with Status: Failed and the reason if you can, then go on to
+  the next agent.
+- End the run with each agent's section 12 summary, in the run's order, each
+  under the agent's name. Critical alerts from any of them go first.

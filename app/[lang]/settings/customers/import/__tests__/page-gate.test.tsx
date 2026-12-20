@@ -118,7 +118,7 @@ describe("/settings/customers/import", () => {
   });
 });
 
-describe("the Import from Shopify button on Customers", () => {
+describe("Import from Shopify on Customers", () => {
   const searchParams = Promise.resolve({});
 
   it.each(Object.keys(ROLE_ROWS) as RoleKey[])("is offered to %s only when the role holds customer-import", async (role) => {
@@ -131,16 +131,28 @@ describe("the Import from Shopify button on Customers", () => {
     expect(page.props.importHref !== undefined).toBe(role === "owner" || role === "admin");
   });
 
-  it("renders only with an importHref", () => {
+  it("renders the Import menu only with an importHref (its items: customers-list-top-mount.test.tsx)", () => {
     const tabs = (importHref?: string) =>
       renderToStaticMarkup(
         <CustomersPageTabs initialView="list" canEdit={false} canEditOnlineResult={false} importHref={importHref}>
           <div />
         </CustomersPageTabs>,
       );
-    const withButton = tabs("/en/settings/customers/import");
-    expect(withButton).toContain("Import from Shopify");
-    expect(withButton).toMatch(/href="[^"]*\/settings\/customers\/import"/);
-    expect(tabs()).not.toContain("Import from Shopify");
+    const importMenu = /<button[^>]*aria-haspopup="menu"[^>]*>(?:<svg[\s\S]*?<\/svg>)?Import</;
+    expect(tabs("/en/settings/customers/import")).toMatch(importMenu);
+    expect(tabs()).not.toMatch(importMenu);
+  });
+});
+
+describe("Lifecycle and retention link on Customers (PRD-crm-retention-loop 13)", () => {
+  const searchParams = Promise.resolve({});
+  type ListProps = { retentionHref?: string; returning?: unknown };
+
+  it.each(["owner", "manager", "fulfilment"] as const)("points %s at Analytics' Retention tab only with analytics", async (role) => {
+    signInAs(role);
+    const page = (await CustomersPage({ params, searchParams })) as ReactElement<{ children: ReactElement<ListProps> }>;
+    const list = page.props.children.props;
+    expect(list.retentionHref).toBe(role === "fulfilment" ? undefined : "/en-sg/settings/analytics?tab=retention");
+    expect("returning" in list).toBe(false);
   });
 });

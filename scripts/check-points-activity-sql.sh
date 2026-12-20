@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Points for care, sleep, visits and reviews (ADR 0069;
+# Points for care, sleep, visits and reviews (ADR 0070;
 # .claude/PRD-account-home/issues/02-points-and-data.md). Applies every
 # migration to a throwaway local Postgres holding Supabase's stand-ins
 # (supabase/tests/supabase-stand-in.sql), the activity points migration twice

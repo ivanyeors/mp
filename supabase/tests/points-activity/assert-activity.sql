@@ -1,4 +1,4 @@
--- Points for care, sleep, visits and reviews (ADR 0069; issue
+-- Points for care, sleep, visits and reviews (ADR 0070; issue
 -- .claude/PRD-account-home/issues/02-points-and-data.md), asserted against
 -- real Postgres with every migration applied
 -- (scripts/check-points-activity-sql.sh). A throwaway local database only,

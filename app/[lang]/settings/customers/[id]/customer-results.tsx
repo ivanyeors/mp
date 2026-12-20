@@ -4,7 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { Archive, ArchiveRestore, MoreVertical, Receipt, Send, UserMinus, UserRound } from "lucide-react";
+import { Archive, ArchiveRestore, Banknote, MoreVertical, Receipt, Send, UserMinus, UserRound } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -35,6 +35,7 @@ import { orderStatusLabel } from "@/lib/shop/order-display";
 import type { OrderStatus } from "@/lib/types/ecommerce";
 import { UnitsFor } from "../../orders/[id]/order-people";
 import { LinkCustomerDialog } from "../../results/link-customer-dialog";
+import { RecordPaidInStoreDialog } from "../../results/record-paid-in-store-dialog";
 import { ResultSizingPhotosCard } from "../../results/[id]/result-sizing-photos-card";
 import { UnlinkCustomerDialog } from "../../results/unlink-customer-dialog";
 
@@ -48,7 +49,7 @@ const TONE_CLASS: Record<Tone, string> = {
 
 export type AccountHolder = { id: string; name: string; email: string; phone: string | null };
 
-type Open = { kind: "link" | "unlink"; entry: AccountEntry } | null;
+type Open = { kind: "link" | "unlink" | "record"; entry: AccountEntry } | null;
 
 function choiceFor(person: ResultPerson): string {
     if ("someoneElse" in person || "newName" in person) return "other";
@@ -81,6 +82,7 @@ export function AccountResultList({
     forLine,
     canLink,
     canFit,
+    canRecordPayment = false,
     onWhose,
 }: {
     entries: AccountEntry[];
@@ -91,6 +93,7 @@ export function AccountResultList({
     forLine?: (entry: AccountEntry) => string;
     canLink: boolean;
     canFit: boolean;
+    canRecordPayment?: boolean;
     onWhose: (unit: StaffUnit) => void;
 }) {
     const router = useRouter();
@@ -146,9 +149,10 @@ export function AccountResultList({
                         entry.statuses[0]!.status.text === entry.statuses[1]!.status.text &&
                         entry.statuses[0]!.status.note?.text === entry.statuses[1]!.status.note?.text;
                     const statuses = same ? entry.statuses.slice(0, 1) : entry.statuses;
-                    const { payable, whoseUnit: unit, relink, unlink } = resultActions(entry, units, {
+                    const { payable, whoseUnit: unit, relink, unlink, recordPayment } = resultActions(entry, units, {
                         customersEdit: canLink,
                         customerFittings: canFit,
+                        orders: canRecordPayment,
                     });
                     const photos = members.filter((m) => m.photos === null || (m.photos?.length ?? 0) > 0);
                     return (
@@ -245,6 +249,12 @@ export function AccountResultList({
                                                     Unlink customer…
                                                 </DropdownMenuItem>
                                             ) : null}
+                                            {recordPayment ? (
+                                                <DropdownMenuItem onSelect={() => setOpen({ kind: "record", entry })}>
+                                                    <Banknote className="h-4 w-4" />
+                                                    Record in-store payment…
+                                                </DropdownMenuItem>
+                                            ) : null}
                                         </DropdownMenuContent>
                                     </DropdownMenu>
                                 </div>
@@ -279,6 +289,13 @@ export function AccountResultList({
                 />
             ) : open?.kind === "unlink" ? (
                 <UnlinkCustomerDialog resultId={open.entry.entry.lead.row.id} onClose={() => setOpen(null)} onUnlinked={changed} />
+            ) : open?.kind === "record" ? (
+                <RecordPaidInStoreDialog
+                    resultId={open.entry.entry.lead.row.id}
+                    pair={open.entry.entry.companion !== null}
+                    onClose={() => setOpen(null)}
+                    onRecorded={changed}
+                />
             ) : null}
         </>
     );

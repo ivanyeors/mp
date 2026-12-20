@@ -48,7 +48,7 @@ with no Stripe id and `metadata.source = 'outside_stripe'`.
   | Result Balance payment | Accept | the same, for the Balance payment's intent |
   | Refund | `charge.refunded`, or `refund.updated` for one that settles later (PayNow) | the refund's `created` |
   | Staff order marked paid by a Stripe payment | `markStaffOrderPaid` | the payment's capture (`paymentIntentCapturedAt`) |
-  | Staff order marked paid outside Stripe | `markStaffOrderPaid` | when Staff marked it |
+  | Staff order marked paid outside Stripe | `markStaffOrderPaid` | when Staff marked it; for a Dropped Result recorded as paid in store, the Result's `created_at` (ADR 0069) |
   | Refund recorded by hand (paid outside Stripe) | `recordOutsideRefund` | when Staff recorded it |
   | Dispute loss and fee, refund reversal | `charge.dispute.closed`, `refund.failed` | the event's `created` |
 

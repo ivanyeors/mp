@@ -1,4 +1,4 @@
-// The Customer lifecycle chart on the Customers page: the rows of
+// The Customer lifecycle chart (Analytics, Retention tab) and the stage chips on the Customers page: the rows of
 // `admin_customer_lifecycle_counts`, made up. One row per (stage, sub-status,
 // no dates yet), as the function groups the Customer overview.
 //

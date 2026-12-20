@@ -36,6 +36,8 @@ export const CHAT_AI_RANGE = {
 
 export const CHAT_AI_TEST_EMAILS_MAX = 20;
 
+export const RECENT_TEAM_CHAT_DAYS = 7;
+
 export const CHAT_AI_TESTERS_TABLE = "support_chat_ai_testers";
 
 // ponytail: one model at Low effort, as AI_MODELS lists one; add a model and effort setting here when it lists two.

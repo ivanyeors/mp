@@ -31,7 +31,7 @@ const CHAT_HARNESS_ROUTES = [
   "/api/support/chat/[id]/messages",
   "/api/telegram/webhook",
   "/api/cron/results-sla",
-  "/[lang]/settings/general",
+  "/[lang]/settings/analytics",
   "/[lang]/settings/company/agents/chat/[id]",
 ];
 

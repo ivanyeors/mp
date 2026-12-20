@@ -114,6 +114,79 @@ describe("the actions a Result offers on the Customer page", () => {
   });
 });
 
+describe("Record in-store payment… on the Customer page", () => {
+  const ORDERS: ResultRights = { ...EVERYTHING, orders: true };
+  const didNotPay = (id: string, over: Partial<AccountQueueRow> = {}) =>
+    row(id, { status: "held", source: "manual", assigned_at: ago(2), ...over });
+  const savedNotBought = (id: string, over: Partial<AccountQueueRow> = {}) =>
+    row(id, { status: "held", source: "online_customization", ...over });
+
+  it("is offered on Did not pay and Saved, not bought, to Staff with Orders", () => {
+    expect(resultActions(entryOf([didNotPay("d")], "d"), [], ORDERS, NOW).recordPayment).toBe(true);
+    expect(resultActions(entryOf([savedNotBought("s")], "s"), [], ORDERS, NOW).recordPayment).toBe(true);
+  });
+
+  it("is offered on Left at the card step: Staff judge whether its customer paid at the counter", () => {
+    const cardStep = row("c", { status: "held", source: "online_purchase", authorized_amount: 510 });
+    expect(resultActions(entryOf([cardStep], "c"), [], ORDERS, NOW).recordPayment).toBe(true);
+    const carded = row("k", { status: "held", source: "online_purchase", authorized_amount: 510, payment_intent_id: "pi_k" });
+    expect(resultActions(entryOf([carded], "k"), [], ORDERS, NOW).recordPayment).toBe(false);
+  });
+
+  it("is offered on Hold expired with no card hold, but not once its card was held or its balance paid online", () => {
+    const ranOut = row("x", { status: "expired", source: "online_purchase", authorized_amount: 510 });
+    expect(resultActions(entryOf([ranOut], "x"), [], ORDERS, NOW).recordPayment).toBe(true);
+    const carded = row("y", { status: "expired", source: "online_purchase", authorized_amount: 510, payment_intent_id: "pi_y" });
+    expect(resultActions(entryOf([carded], "y"), [], ORDERS, NOW).recordPayment).toBe(false);
+    const toppedUp = row("z", { status: "expired", source: "online_purchase", authorized_amount: 510, topup_paid_at: ago(1) });
+    expect(resultActions(entryOf([toppedUp], "z"), [], ORDERS, NOW).recordPayment).toBe(false);
+  });
+
+  it("is not offered on a Partner-assisted one at the card step, which keeps its card hold", () => {
+    const partner = row("p", { status: "held", source: "online_purchase", authorized_amount: 510, attribution_source: "assist" });
+    expect(resultActions(entryOf([partner], "p"), [], ORDERS, NOW).recordPayment).toBe(false);
+  });
+
+  it("is not offered on an Assisted one, which its customer pays from the finish page", () => {
+    expect(resultActions(entryOf([didNotPay("a", { source: "staff_assisted" })], "a"), [], ORDERS, NOW).recordPayment).toBe(false);
+  });
+
+  it("is not offered without Orders", () => {
+    expect(resultActions(entryOf([didNotPay("d")], "d"), [], EVERYTHING, NOW).recordPayment).toBe(false);
+  });
+
+  it("needs an email or a customer on the Result", () => {
+    const none = didNotPay("d", { customer_email: null, customer_id: null });
+    expect(resultActions(entryOf([none], "d"), [], ORDERS, NOW).recordPayment).toBe(false);
+    const idOnly = didNotPay("d", { customer_email: null });
+    expect(resultActions(entryOf([idOnly], "d"), [], ORDERS, NOW).recordPayment).toBe(true);
+  });
+
+  it("is not offered on another Dropped reason, one waiting on its Order, or a paid one", () => {
+    expect(resultActions(entryOf([dropped("x")], "x"), [], ORDERS, NOW).recordPayment).toBe(false);
+    const declined = row("dec", { status: "declined", payment_intent_id: "pi_dec" });
+    expect(resultActions(entryOf([declined], "dec"), [], ORDERS, NOW).recordPayment).toBe(false);
+    const ordered = didNotPay("o", { status: "awaiting_payment", order_id: "o-o" });
+    expect(resultActions(entryOf([ordered], "o"), [], ORDERS, NOW).recordPayment).toBe(false);
+    expect(resultActions(entryOf([paid("p")], "p"), [], ORDERS, NOW).recordPayment).toBe(false);
+  });
+
+  it("on a pair, only when both builds read one of the two reasons", () => {
+    const both = [
+      didNotPay("pillow", { paired_build_id: "pillow" }),
+      didNotPay("bolster", { paired_build_id: "pillow", product_type: "bolster" }),
+    ];
+    expect(resultActions(entryOf(both, "pillow"), [], ORDERS, NOW).recordPayment).toBe(true);
+    const mixed = [
+      didNotPay("pillow", { paired_build_id: "pillow" }),
+      row("bolster", { paired_build_id: "pillow", product_type: "bolster", status: "assigned", assigned_at: ago(1) }),
+    ];
+    const entry = entryOf(mixed, "pillow");
+    expect(entry.entry.companion?.row.id).toBe("bolster");
+    expect(resultActions(entry, [], ORDERS, NOW).recordPayment).toBe(false);
+  });
+});
+
 describe("a Paired build on the Customer page", () => {
   const anchor = row("pillow", {
     paired_build_id: "pillow",

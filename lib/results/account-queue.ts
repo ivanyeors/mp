@@ -3,6 +3,7 @@ import { resultPerson, type ResultPerson } from "@/lib/customer-pillow/result-sl
 import { resultUnit, type StaffUnit } from "@/lib/customer-pillow/staff";
 import type { ResultSizingPhoto } from "@/lib/results/admin/sizing-photos";
 import { entryArchiveRefusal, isArchivedEntry } from "./archive";
+import { offersPaidInStore } from "./paid-in-store-rules";
 import { stageRows, QUEUE_TABS, type QueueTab, type StageableRow, type StagedMember } from "./queue-counts";
 import { entryBuckets, entryMembers, groupPairs, memberBucket, type QueueEntry } from "./queue-pairs";
 import { rowStatus, type QueueRowFacts, type RowStatus } from "./queue-row";
@@ -12,6 +13,7 @@ export type AccountQueueRow = StageableRow &
     id: string;
     data?: unknown;
     source?: string | null;
+    attribution_source?: string | null;
     customer_id?: string | null;
     staff_linked?: boolean | null;
     photos?: ResultSizingPhoto[] | null;
@@ -48,16 +50,22 @@ export function accountEntries<R extends AccountQueueRow>(rows: readonly R[], no
   });
 }
 
-export type ResultRights = { customersEdit: boolean; customerFittings: boolean };
+export type ResultRights = { customersEdit: boolean; customerFittings: boolean; orders?: boolean };
 
 export type ResultActions = {
   payable: boolean;
   whoseUnit: StaffUnit | null;
   relink: boolean;
   unlink: boolean;
+  recordPayment: boolean;
 };
 
-export function resultActions(entry: AccountEntry, units: readonly StaffUnit[], rights: ResultRights): ResultActions {
+export function resultActions(
+  entry: AccountEntry,
+  units: readonly StaffUnit[],
+  rights: ResultRights,
+  now: Date = new Date(),
+): ResultActions {
   const lead = entry.entry.lead.row;
   const whoseUnit = rights.customerFittings ? resultUnit(units, lead.id) : null;
   return {
@@ -65,6 +73,10 @@ export function resultActions(entry: AccountEntry, units: readonly StaffUnit[], 
     whoseUnit,
     relink: !whoseUnit && rights.customersEdit && rights.customerFittings && entry.dropped,
     unlink: rights.customersEdit && entry.staffLinked,
+    recordPayment:
+      Boolean(rights.orders) &&
+      Boolean(lead.customer_email?.trim() || lead.customer_id) &&
+      offersPaidInStore(entryMembers(entry.entry).map((m) => m.row), now),
   };
 }
 

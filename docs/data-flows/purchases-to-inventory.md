@@ -432,6 +432,34 @@ A Pre-order (short stock) in-person Order still takes its stock at payment
 (owner, 2026-12-16), so the short items' `on_hand` goes below zero until the
 restock arrives; nothing refuses it.
 
+**A Dropped Result recorded as paid in store** (ADR 0069) runs the same two
+steps from Results in one request: **`POST /api/results/[id]/paid-in-store`**
+(permissions `results` and `orders`; body `studioId`, `paid` as Mark as paid
+takes it, `sendReceipt`, and `total`, the price the popup showed),
+`recordPaidInStore` (`lib/staff-orders/dropped-paid-in-store.ts`). Only for a
+Result whose every build that has not ended reads *Did not pay*, *Saved, not
+bought*, *Left at the card step* or *Hold expired* with no card hold (a
+card-step amount, no balance paid online, no open reorder of it; not
+Partner-assisted), with an email or a Customer. An expired anchor carries
+every build of its pair. A Stripe payment is checked against
+`total` before anything is written, and `createOrderFromResult` refuses (409,
+nothing made) when Costings now prices it at anything but `total`.
+`createOrderFromResult` with `from: "dropped_result"` claims every build in
+one update (status, `order_id`, `assigned_at`; each still with no card and in
+one of the statuses the plan read, `held` or `expired`, so a card hold
+attaching at the same moment wins or loses for the whole pair), then
+fills in each build: its price, the Self-collect delivery at the studio, and
+`authorized_amount` cleared, so a card step leaves no card request behind. An
+undo gives back the status, the delivery, `archived_at` (in its own write,
+after the trigger has cleared it) and, where the fill cleared it, the
+card-step amount. Then `markStaffOrderPaid` settles it at once:
+a payment outside Stripe is dated at the Result's `created_at` (`paid_at`, the
+ledger `occurred_at`, and `delivered_at` when handed over), a Stripe payment
+by Stripe; `sendReceipt: false` sends neither email. Stock, coupon, Points and
+`settleResultOrder` run as for any Mark as paid. An archived Result leaves the
+archive when the claim changes its status (`unarchive_moved_result`). If marking it paid fails, the Order stays unpaid for Mark as paid
+on its page. `GET` on the same route prices it without writing.
+
 #### Points on the pay page (slice 06)
 
 The in-person Order's `/pay/[token]` page may take points, by its own

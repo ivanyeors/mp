@@ -1,13 +1,9 @@
 "use client";
 
-import { useState, type CSSProperties } from "react";
-import { ChevronDown } from "lucide-react";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { InfoTip } from "@/components/ui/info-tip";
+import type { CSSProperties } from "react";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { LIFECYCLE_STAGE_SHORT_RULE, type LifecycleStage } from "@/lib/crm/lifecycle-stage";
 import {
-    lifecycleStageOf,
     type LifecyclePart,
     type LifecyclePartKey,
     type LifecycleShade,
@@ -15,7 +11,7 @@ import {
     type LifecycleSummary,
 } from "@/lib/crm/lifecycle-summary";
 import { cn } from "@/lib/utils";
-import { UNDATED_TITLE } from "./lifecycle-stage-badge";
+import { UNDATED_TITLE } from "../customers/lifecycle-stage-badge";
 import { stackedPartStyle } from "./stacked-bar";
 
 const HUE: Record<LifecycleStage, string> = { lead: "lead", new: "new", loyal: "loyal", at_risk: "risk", lost: "lost" };
@@ -163,14 +159,10 @@ const ROW_GRID =
 
 export function LifecycleChart({
     summary,
-    activeStage,
     stageHref,
-    onChooseStage,
 }: {
     summary: LifecycleSummary;
-    activeStage: LifecycleStage | null;
-    stageHref: (stage: LifecycleStage) => string;
-    onChooseStage: (stage: LifecycleStage) => void;
+    stageHref: ((stage: LifecycleStage) => string) | null;
 }) {
     const anyUndated = summary.stages.some((s) => s.undated > 0);
     return (
@@ -183,49 +175,50 @@ export function LifecycleChart({
             </div>
             <ol className="-mx-2 space-y-0.5" aria-label="Customer lifecycle">
                 {summary.stages.map((row) => {
-                    const active = activeStage === row.stage;
+                    const cells = (
+                        <>
+                            <div className="col-start-1 row-start-1 min-w-0">
+                                <p className="flex items-center gap-2 text-sm font-medium leading-tight">
+                                    <span
+                                        className="size-2.5 shrink-0 rounded-full"
+                                        style={{ background: colour(row.stage, 3) }}
+                                        aria-hidden
+                                    />
+                                    {row.label}
+                                </p>
+                                <p className="mt-0.5 pl-[18px] text-xs text-muted-foreground" title={`${row.rule}.`}>
+                                    {LIFECYCLE_STAGE_SHORT_RULE[row.stage]}
+                                </p>
+                            </div>
+                            <div className="col-span-2 row-start-2 @4xl:col-span-1 @4xl:col-start-2 @4xl:row-start-1">
+                                <LifecycleBar row={row} total={summary.total} />
+                                <PartsLegend row={row} />
+                            </div>
+                            <p className="col-start-2 row-start-1 text-right text-sm font-semibold leading-tight tabular-nums @4xl:col-start-3">
+                                {n(row.customers)}
+                                <span className="ml-1.5 text-xs font-normal text-muted-foreground @4xl:hidden">{row.share}</span>
+                            </p>
+                            <p className="hidden text-right text-sm leading-tight tabular-nums @4xl:col-start-4 @4xl:row-start-1 @4xl:block">
+                                {row.share}
+                            </p>
+                        </>
+                    );
                     return (
                         <li key={row.stage} data-stage={row.stage}>
-                            <a
-                                href={stageHref(row.stage)}
-                                onClick={(e) => {
-                                    if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
-                                    e.preventDefault();
-                                    onChooseStage(row.stage);
-                                }}
-                                aria-label={`${lifecycleRowSummary(row)} ${active ? "Showing them in the list; choose again to show everyone." : "Show them in the list."}`}
-                                aria-current={active ? "true" : undefined}
-                                className={cn(
-                                    ROW_GRID,
-                                    "rounded-md px-2 py-2 outline-none transition-colors hover:bg-muted/60 active:bg-press focus-visible:ring-2 focus-visible:ring-ring",
-                                    active && "bg-muted ring-1 ring-border",
-                                )}
-                            >
-                                <div className="col-start-1 row-start-1 min-w-0">
-                                    <p className="flex items-center gap-2 text-sm font-medium leading-tight">
-                                        <span
-                                            className="size-2.5 shrink-0 rounded-full"
-                                            style={{ background: colour(row.stage, 3) }}
-                                            aria-hidden
-                                        />
-                                        {row.label}
-                                    </p>
-                                    <p className="mt-0.5 pl-[18px] text-xs text-muted-foreground" title={`${row.rule}.`}>
-                                        {LIFECYCLE_STAGE_SHORT_RULE[row.stage]}
-                                    </p>
-                                </div>
-                                <div className="col-span-2 row-start-2 @4xl:col-span-1 @4xl:col-start-2 @4xl:row-start-1">
-                                    <LifecycleBar row={row} total={summary.total} />
-                                    <PartsLegend row={row} />
-                                </div>
-                                <p className="col-start-2 row-start-1 text-right text-sm font-semibold leading-tight tabular-nums @4xl:col-start-3">
-                                    {n(row.customers)}
-                                    <span className="ml-1.5 text-xs font-normal text-muted-foreground @4xl:hidden">{row.share}</span>
-                                </p>
-                                <p className="hidden text-right text-sm leading-tight tabular-nums @4xl:col-start-4 @4xl:row-start-1 @4xl:block">
-                                    {row.share}
-                                </p>
-                            </a>
+                            {stageHref ? (
+                                <a
+                                    href={stageHref(row.stage)}
+                                    aria-label={`${lifecycleRowSummary(row)} Open them in Customers.`}
+                                    className={cn(
+                                        ROW_GRID,
+                                        "rounded-md px-2 py-2 outline-none transition-colors hover:bg-muted/60 active:bg-press focus-visible:ring-2 focus-visible:ring-ring",
+                                    )}
+                                >
+                                    {cells}
+                                </a>
+                            ) : (
+                                <div className={cn(ROW_GRID, "px-2 py-2")}>{cells}</div>
+                            )}
                         </li>
                     );
                 })}
@@ -239,72 +232,5 @@ export function LifecycleChart({
                 </p>
             ) : null}
         </div>
-    );
-}
-
-export function LifecycleCard({
-    summary,
-    activeStage,
-    stageHref,
-    onChooseStage,
-}: {
-    summary: LifecycleSummary;
-    activeStage: LifecycleStage | null;
-    stageHref: (stage: LifecycleStage) => string;
-    onChooseStage: (stage: LifecycleStage) => void;
-}) {
-    const [open, setOpen] = useState(false);
-    if (summary.total < 1) return null;
-    const loyal = lifecycleStageOf(summary, "loyal");
-    return (
-        <Card className={cn("max-md:gap-1", !open && "gap-1")}>
-            <CardHeader className={cn("pb-3 max-md:pb-0", !open && "pb-0")}>
-                <CardTitle className="text-base flex items-center gap-1.5">
-                    Customer lifecycle
-                    <InfoTip label="About the customer lifecycle">
-                        <p>
-                            Every customer is in one stage, read from their purchases, their attended re-adjustment
-                            bookings and their email consent, and nothing else. It is checked in order: Lost, Lead, At
-                            risk, Loyal, New.
-                        </p>
-                        <p>
-                            Each bar is the stage&apos;s share of all customers, split by where they are within it.
-                            Customers move both ways: an At risk customer who buys again is Loyal again.
-                        </p>
-                        <p>Choose a stage to list its customers below; the count is what the list shows.</p>
-                    </InfoTip>
-                </CardTitle>
-                <CardDescription className={cn("max-md:hidden", !open && "hidden")}>
-                    {`Where each of your ${n(summary.total)} customers is now. Choose a stage to list them.`}
-                </CardDescription>
-            </CardHeader>
-            <CardContent className="max-md:space-y-0">
-                <button
-                    type="button"
-                    onClick={() => setOpen((o) => !o)}
-                    aria-expanded={open}
-                    className="-mx-2 flex min-h-11 w-[calc(100%+1rem)] items-center justify-between gap-2 rounded-md px-2 text-left text-sm outline-none transition-colors hover:bg-muted/60 active:bg-press focus-visible:ring-2 focus-visible:ring-ring"
-                >
-                    <span className="min-w-0">
-                        <span className="font-semibold tabular-nums">{n(summary.total)}</span>
-                        {" customers, "}
-                        <span className="font-semibold tabular-nums">{`${n(loyal.customers)} (${loyal.share})`}</span>
-                        {" Loyal"}
-                    </span>
-                    <ChevronDown
-                        className={cn("size-4 shrink-0 text-muted-foreground transition-transform", open && "rotate-180")}
-                        aria-hidden
-                    />
-                </button>
-                <div className={cn("pt-2 max-md:pb-3", !open && "hidden")}>
-                    <LifecycleChart
-                        summary={summary}
-                        activeStage={activeStage}
-                        stageHref={stageHref}
-                        onChooseStage={onChooseStage}
-                    />
-                </div>
-            </CardContent>
-        </Card>
     );
 }

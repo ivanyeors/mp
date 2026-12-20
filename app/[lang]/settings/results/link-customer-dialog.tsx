@@ -1,13 +1,14 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { Loader2, UserPlus } from "lucide-react";
+import { BadgeCheck, Loader2, UserPlus } from "lucide-react";
 import { toast } from "sonner";
 
 import { OrderCustomerDialog, type OrderCustomer } from "@/app/[lang]/settings/orders/order-customer-dialog";
 import { SingleSelectOptionRows } from "@/components/configurator/single-select-option-rows";
 import { MarketingBox } from "@/components/results/marketing-box";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
   DialogContent,
@@ -18,11 +19,14 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { usePaidInStore } from "@/hooks/use-paid-in-store";
 import { pillowForChoices, SLEEPER_CHOICE } from "@/lib/configurator/pillow-for-picker";
 import type { Sleeper } from "@/lib/customer-pillow/people";
 import { findSleeperByName, SLEEPER_NAME_MAX } from "@/lib/customer-pillow/staff";
 import { isMarketingEmailState, type MarketingEmailState } from "@/lib/marketing-consent/state";
 import { measuredForSomeoneElse } from "@/lib/results/result-customer";
+import { PaidInStoreFields, postPaidInStore } from "./paid-in-store-fields";
+import { useAnnouncePaidInStore } from "./record-paid-in-store-dialog";
 
 export type LinkedResult = {
   resultIds: string[];
@@ -106,17 +110,21 @@ export function LinkCustomerDialog({
   pair,
   resultName,
   canNamePillows,
+  canRecordPayment = false,
   preset,
   onClose,
   onLinked,
+  onRecorded,
 }: {
   resultId: string;
   pair: boolean;
   resultName: string | null;
   canNamePillows: boolean;
+  canRecordPayment?: boolean;
   preset?: LinkPreset;
   onClose: () => void;
   onLinked: (linked: LinkedResult) => void;
+  onRecorded?: () => void;
 }) {
   const [picked, setPicked] = useState<OrderCustomer | null>(preset?.customer ?? null);
   const [names, setNames] = useState<Names | null>(preset ? { holder: preset.holder, sleepers: preset.sleepers, failed: false } : null);
@@ -126,6 +134,10 @@ export function LinkCustomerDialog({
   const [marketing, setMarketing] = useState(!preset);
   const [busy, setBusy] = useState(false);
   const [errors, setErrors] = useState<Errors>({});
+  const [recordIt, setRecordIt] = useState(false);
+  const offerRecord = canRecordPayment && !preset;
+  const paid = usePaidInStore(resultId, offerRecord && recordIt);
+  const announce = useAnnouncePaidInStore();
   const latestPick = useRef<string | null>(null);
 
   const pick = async (customer: OrderCustomer) => {
@@ -183,6 +195,11 @@ export function LinkCustomerDialog({
       setErrors({ person: unanswered });
       return;
     }
+    const paidInput = offerRecord && recordIt ? paid.input : null;
+    if (offerRecord && recordIt && !paidInput) {
+      setErrors({ form: "Say how it was paid, or untick They paid in store." });
+      return;
+    }
     setErrors({});
     setBusy(true);
     const body: LinkBody = {
@@ -210,8 +227,16 @@ export function LinkCustomerDialog({
         );
         return;
       }
-      onLinked(answer);
       const done = preset ? "Saved who it's for." : `Linked to ${picked.name}.`;
+      if (paidInput) {
+        const recorded = await postPaidInStore(resultId, paidInput);
+        onLinked(answer);
+        if (recorded.ok || recorded.orderId) onRecorded?.();
+        announce(recorded, recorded.ok ? done : `${done} The payment wasn't recorded:`);
+        if (answer.notice) toast.warning(answer.notice);
+        return;
+      }
+      onLinked(answer);
       if (answer.notice) toast.warning(`${done} ${answer.notice}`);
       else toast.success(done);
     } finally {
@@ -221,7 +246,7 @@ export function LinkCustomerDialog({
 
   return (
     <Dialog open onOpenChange={(open) => (!open && !busy ? onClose() : undefined)}>
-      <DialogContent className="max-w-lg">
+      <DialogContent className="max-h-[90dvh] max-w-lg overflow-y-auto">
         <DialogHeader>
           <DialogTitle>
             {preset ? "Change who it's for" : `Link ${picked.name} to ${pair ? "this Mpillow and Mbolster" : "this Result"}?`}
@@ -320,6 +345,28 @@ export function LinkCustomerDialog({
 
           <MarketingBox checked={marketing} onCheckedChange={setMarketing} />
 
+          {offerRecord ? (
+            <div className="space-y-3">
+              <label className="flex items-start gap-2.5 rounded-md border p-3">
+                <Checkbox
+                  checked={recordIt}
+                  onCheckedChange={(v) => {
+                    setRecordIt(v === true);
+                    setErrors((was) => ({ ...was, form: undefined }));
+                  }}
+                  className="mt-0.5"
+                />
+                <span className="space-y-0.5">
+                  <span className="block text-sm">They paid in store: record a paid order</span>
+                  <span className="block text-xs text-muted-foreground">
+                    Its fittings and photos then show on their Customer page.
+                  </span>
+                </span>
+              </label>
+              {recordIt ? <PaidInStoreFields id="link-paid" paid={paid} email={picked.email} /> : null}
+            </div>
+          ) : null}
+
           {errors.form ? (
             <p role="alert" className="text-sm text-destructive">
               {errors.form}
@@ -332,10 +379,16 @@ export function LinkCustomerDialog({
             </Button>
             <Button
               type="submit"
-              disabled={busy || loadingNames}
+              disabled={busy || loadingNames || (offerRecord && recordIt && !paid.input)}
             >
-              {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <UserPlus className="h-4 w-4" />}
-              {preset ? "Save" : "Link customer"}
+              {busy ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : offerRecord && recordIt ? (
+                <BadgeCheck className="h-4 w-4" />
+              ) : (
+                <UserPlus className="h-4 w-4" />
+              )}
+              {preset ? "Save" : offerRecord && recordIt ? "Link and record payment" : "Link customer"}
             </Button>
           </DialogFooter>
         </form>
