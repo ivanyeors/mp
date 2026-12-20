@@ -45,6 +45,7 @@ import {
   costingsHrefFor,
   describeCostingGaps,
   familyKey,
+  familyTitle,
   needsCosting,
   unsyncedSizes,
   waitingOnCostings,
@@ -60,7 +61,8 @@ import {
   InventoryItemLabel,
   getInventoryItemDisplayLabel,
   getInventoryItemLabelParts,
-  getInventoryVariantName,
+  getInventoryFamilyName,
+  getInventorySizeLabel,
 } from "./item-label";
 
 const ITEM_CATEGORIES = [
@@ -107,7 +109,6 @@ type AddInventoryDraft = {
   category: ItemCategory;
   name: string;
   size?: string;
-  subtype?: string;
   alterationOfItemId?: number;
   alterationName?: string;
   initialStock: number;
@@ -118,7 +119,6 @@ type AddInventoryEntry = {
   category: ItemCategory;
   name: string;
   size: string;
-  subtype: string;
   alterationBaseName: string;
   alterationOfItemId: string;
   alterationName: string;
@@ -132,9 +132,8 @@ const NO_PRICES: CostingPrices = { costCents: null, msrpCents: null };
 
 const createDefaultEntry = (): AddInventoryEntry => ({
   category: "cover",
-  name: "cover",
+  name: "",
   size: "M",
-  subtype: "",
   alterationBaseName: "",
   alterationOfItemId: "",
   alterationName: "",
@@ -444,7 +443,6 @@ export default function InventoryPage() {
         category: draft.category,
         name: draft.name,
         size: draft.size,
-        subtype: draft.subtype,
         alterationOfItemId: draft.alterationOfItemId,
         alterationName: draft.alterationName,
         initialStock: draft.initialStock,
@@ -1261,6 +1259,63 @@ const handleDeleteItem = useCallback(async (itemId: number) => {
   );
 }
 
+const sizeKey = (size: string | null | undefined) => {
+  const trimmed = (size ?? "").trim().toUpperCase();
+  return trimmed === "-" ? "" : trimmed;
+};
+
+function familyNamesIn(items: Item[], category: ItemCategory): string[] {
+  const names = new Set(items.filter((it) => it.category === category).map((it) => it.name.trim()).filter(Boolean));
+  return [...names].sort((a, b) => a.localeCompare(b));
+}
+
+function sameFamily(items: Item[], category: ItemCategory, name: string) {
+  const typed = name.trim();
+  const matches = items.filter((it) => it.category === category && it.name.trim().toLowerCase() === typed.toLowerCase());
+  const exact = matches.filter((it) => it.name.trim() === typed);
+  const otherSpelling = exact.length === 0 ? (matches[0]?.name.trim() ?? null) : null;
+  return { exact, otherSpelling };
+}
+
+function sizeAlreadyAdded(items: Item[], category: ItemCategory, name: string, size: string): string | null {
+  const { exact } = sameFamily(items, category, name);
+  if (!exact.some((it) => sizeKey(it.size) === sizeKey(size))) return null;
+  const sized = sizeKey(size) ? ` already has size ${sizeKey(size)}` : " already exists";
+  return `${familyTitle(category, name.trim())}${sized}. Stock in on it instead.`;
+}
+
+function NewItemPreview({ category, name, size, items }: { category: ItemCategory; name: string; size: string; items: Item[] }) {
+  const typed = name.trim();
+  if (!typed) return null;
+  const title = familyTitle(category, typed);
+  const sizeLabel = sizeKey(size);
+  const { exact, otherSpelling } = sameFamily(items, category, typed);
+  const taken = sizeAlreadyAdded(items, category, typed, size);
+  const otherSizes = exact.map((it) => getInventorySizeLabel(it)).filter(Boolean).join(", ");
+  const warning = "text-amber-700 dark:text-amber-300";
+  return (
+    <div className="space-y-1 rounded-md border border-dashed p-3 text-xs" aria-live="polite">
+      <p>
+        Shows as <span className="font-semibold">{title}</span>
+        {sizeLabel ? <>, size <span className="font-semibold">{sizeLabel}</span></> : null}
+      </p>
+      {otherSpelling ? (
+        <p className={warning}>
+          {`"${otherSpelling}" already exists. Type it the same way to add a size to it; this spelling makes a separate product.`}
+        </p>
+      ) : taken ? (
+        <p className={warning}>{taken}</p>
+      ) : exact.length > 0 ? (
+        <p className="text-muted-foreground">
+          {otherSizes ? `Adds a size to ${title}, which has ${otherSizes}.` : `Joins ${title}.`}
+        </p>
+      ) : (
+        <p className="text-muted-foreground">A new product. Sizes you add later under this name join it.</p>
+      )}
+    </div>
+  );
+}
+
 function AddInventoryDrawer({ open, onOpenChange, onCreate, onCreated, items, canSeeCost }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -1345,14 +1400,6 @@ function AddInventoryDrawer({ open, onOpenChange, onCreate, onCreated, items, ca
     setEntries((prev) =>
       prev.map((entry, idx) => {
         if (idx !== index) return entry;
-        const trimmedName = entry.name.trim();
-        const defaultName =
-          nextCategory === "packaging"
-            ? ""
-            : nextCategory === "filling"
-              ? ""
-              : nextCategory;
-
         let nextSize: string;
         if (SIZED_CATEGORIES.includes(nextCategory)) {
           const normalized = entry.size.trim().toUpperCase();
@@ -1365,14 +1412,11 @@ function AddInventoryDrawer({ open, onOpenChange, onCreate, onCreated, items, ca
           nextSize = "-";
         }
 
-        const nextSubtype = nextCategory === "filling" ? "" : entry.subtype;
-
         return {
           ...entry,
           category: nextCategory,
-          name: trimmedName !== "" ? entry.name : defaultName,
+          name: entry.name,
           size: nextSize,
-          subtype: nextSubtype,
           alterationBaseName: "",
           alterationOfItemId: "",
           alterationName: "",
@@ -1424,7 +1468,11 @@ function AddInventoryDrawer({ open, onOpenChange, onCreate, onCreated, items, ca
         return;
       }
 
-      const trimmedSubtype = entry.subtype.trim();
+      const taken = entry.category === "filling" ? null : sizeAlreadyAdded(items, entry.category, trimmedName, normalizedSizeInput);
+      if (taken) {
+        setErrorMessage(`Item ${index + 1}: ${taken}`);
+        return;
+      }
 
       if (entry.category === "filling" && baseItem) {
         const baseSize = (baseItem.size ?? "").trim().toUpperCase();
@@ -1463,10 +1511,6 @@ function AddInventoryDrawer({ open, onOpenChange, onCreate, onCreated, items, ca
       if (normalizedSizeInput) {
         const shouldUppercase = SIZED_CATEGORIES.includes(entry.category) || entry.category === "filling";
         payload.size = shouldUppercase ? normalizedSizeInput.toUpperCase() : normalizedSizeInput;
-      }
-
-      if (trimmedSubtype) {
-        payload.subtype = trimmedSubtype;
       }
 
       if (entry.category === "filling" && baseItem) {
@@ -1605,7 +1649,7 @@ function AddInventoryDrawer({ open, onOpenChange, onCreate, onCreated, items, ca
                 <div className="grid gap-4 sm:grid-cols-2">
                   <div className="space-y-1">
                     <label className="text-sm font-medium" htmlFor={`add-item-name-${index}`}>
-                      Variant name
+                      Name
                     </label>
                     <Input
                       id={`add-item-name-${index}`}
@@ -1637,10 +1681,21 @@ function AddInventoryDrawer({ open, onOpenChange, onCreate, onCreated, items, ca
                           : "e.g. Linen Luxe"
                       }
                       autoComplete="off"
+                      list={entry.category === "filling" ? undefined : `add-item-names-${index}`}
                     />
-                    <p className="text-xs text-muted-foreground">
-                      This is the variant name shown alongside category and size.
-                    </p>
+                    {entry.category === "filling" ? null : (
+                      <datalist id={`add-item-names-${index}`}>
+                        {familyNamesIn(items, entry.category).map((name) => (
+                          <option key={name} value={name} />
+                        ))}
+                      </datalist>
+                    )}
+                    {entry.category === "filling" ? null : (
+                      <p className="text-xs text-muted-foreground">
+                        {SIZED_CATEGORIES.includes(entry.category) ? "Colour and style, e.g. Green Full. " : ""}
+                        Each size is its own item under this name.
+                      </p>
+                    )}
                   </div>
                   {SIZED_CATEGORIES.includes(entry.category) ? (
                     <div className="space-y-1">
@@ -1806,33 +1861,9 @@ function AddInventoryDrawer({ open, onOpenChange, onCreate, onCreated, items, ca
                     )
                   )}
                 </div>
-                {entry.category !== "filling" ? (
-                  <div className="space-y-1">
-                    <label className="text-sm font-medium" htmlFor={`add-item-subtype-${index}`}>
-                      Subtype (optional)
-                    </label>
-                    <Input
-                      id={`add-item-subtype-${index}`}
-                      value={entry.subtype}
-                      onChange={(event) => {
-                        const value = event.target.value;
-                        setEntries((prev) =>
-                          prev.map((item, idx) =>
-                            idx === index
-                              ? {
-                                  ...item,
-                                  subtype: value,
-                                }
-                              : item,
-                          ),
-                        );
-                        setErrorMessage(null);
-                      }}
-                      placeholder="Variant or descriptor"
-                      autoComplete="off"
-                    />
-                  </div>
-                ) : null}
+                {entry.category === "filling" ? null : (
+                  <NewItemPreview category={entry.category} name={entry.name} size={entry.size} items={items} />
+                )}
                 <Separator />
                 {entry.category === "filling" ? (
                   <div className="space-y-1">
@@ -2345,7 +2376,7 @@ function PartDrawer({ open, onOpenChange, group, balances, onReceive, onSell, on
     const order: string[] = [];
 
     for (const variant of list) {
-      const nameKey = getInventoryVariantName(variant).trim() || "Item";
+      const nameKey = getInventoryFamilyName(variant).trim() || "Item";
       if (!groupsMap.has(nameKey)) order.push(nameKey);
       const bucket = groupsMap.get(nameKey) ?? [];
       bucket.push(variant);
@@ -2378,7 +2409,7 @@ function PartDrawer({ open, onOpenChange, group, balances, onReceive, onSell, on
       setRenameError("Name is required");
       return;
     }
-    const currentName = (variant.name?.trim() ?? "") || getInventoryVariantName(variant);
+    const currentName = (variant.name?.trim() ?? "") || getInventoryFamilyName(variant);
     if (nextName === currentName) {
       setRenamingId(null);
       setRenameValue("");

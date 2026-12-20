@@ -340,9 +340,56 @@ describe("Inventory add drawer", () => {
     expect(dialog()).toBeNull();
 
     await click(buttonIn(document.body, "Add inventory item")!);
-    expect(document.querySelector<HTMLInputElement>("#add-item-name-0")!.value).toBe("cover");
+    expect(document.querySelector<HTMLInputElement>("#add-item-name-0")!.value).toBe("");
     expect(document.querySelector("#add-item-name-1")).toBeNull();
     expect(dialog()!.textContent).not.toContain("Name is required");
+  });
+
+  it("asks for no subtype, which nothing would show, and previews what a new name becomes", async () => {
+    await click(buttonIn(document.body, "Add inventory item")!);
+    expect(document.querySelector("#add-item-subtype-0")).toBeNull();
+    expect(dialog()!.textContent).not.toContain("Subtype");
+
+    typeField(document.querySelector<HTMLInputElement>("#add-item-name-0")!, "Green Full");
+    expect(dialog()!.textContent).toContain("Shows as Green Full Cover, size M");
+    expect(dialog()!.textContent).toContain("A new product.");
+  });
+
+  it("offers the category's names and says when a name adds a size to one", async () => {
+    await click(buttonIn(document.body, "Add inventory item")!);
+    const options = [...document.querySelectorAll<HTMLOptionElement>("#add-item-names-0 option")].map((o) => o.value);
+    expect(options).toEqual(["Satin", "Silk"]);
+
+    typeField(document.querySelector<HTMLInputElement>("#add-item-name-0")!, "Satin");
+    expect(dialog()!.textContent).toContain("Adds a size to Satin Cover, which has S.");
+  });
+
+  it("refuses a size the name already has, before anything is sent", async () => {
+    const { addInventoryItem } = await import("../actions");
+    await click(buttonIn(document.body, "Add inventory item")!);
+    typeField(document.querySelector<HTMLInputElement>("#add-item-name-0")!, "Silk");
+    expect(dialog()!.textContent).toContain("Silk Cover already has size M. Stock in on it instead.");
+
+    await act(async () => void dialog()!.querySelector("form")!.requestSubmit());
+    expect(dialog()!.textContent).toContain("Item 1: Silk Cover already has size M. Stock in on it instead.");
+    expect(addInventoryItem).not.toHaveBeenCalled();
+  });
+
+  it("warns when a name differs from an existing one only by its capitals", async () => {
+    await click(buttonIn(document.body, "Add inventory item")!);
+    typeField(document.querySelector<HTMLInputElement>("#add-item-name-0")!, "silk");
+    expect(dialog()!.textContent).toContain('"Silk" already exists. Type it the same way to add a size to it');
+  });
+});
+
+describe("Inventory item label", () => {
+  it("shows a stored subtype on the item while its family keeps the name alone", async () => {
+    await realtimeReload([SILK, SATIN, HOLLOW, VACUUM, item(6, "cover", "Green", "M", "Full Cover")]);
+    await click(tile("Covers")!);
+    const covers = dialogTitled("Covers")!;
+    expect(covers.textContent).toContain("Green (Full Cover)");
+    expect(buttonIn(covers, "Toggle Green")).not.toBeNull();
+    expect(buttonIn(covers, "Toggle Green (Full Cover)")).toBeNull();
   });
 });
 

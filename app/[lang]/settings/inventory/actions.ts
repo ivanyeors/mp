@@ -11,7 +11,7 @@ import { alterationBaseId, assertConvertible, stockInRows, type StockItem } from
 import { setProductBaseImage, syncItemImageToProducts } from '@/lib/ecommerce/item-image-sync'
 import { resolveAddonImageUrls } from '@/lib/results/addon-images'
 import { listInventoryFamilies } from '@/lib/ecommerce/shop-listings'
-import { familiesWithoutCost, toCents, withoutCost, type CostingPrices, type InventoryFamily } from '@/lib/ecommerce/inventory-families'
+import { familiesWithoutCost, familyTitle, toCents, withoutCost, type CostingPrices, type InventoryFamily } from '@/lib/ecommerce/inventory-families'
 
 const ItemQtySchema = z.object({
   itemId: z.number().int().positive(),
@@ -51,7 +51,6 @@ const AddItemSchema = z.object({
   category: CategoryEnum,
   name: z.string().trim().min(1, 'Name is required').max(120),
   size: z.string().trim().min(1, 'Size must not be empty').max(60).optional(),
-  subtype: z.string().trim().min(1, 'Subtype must not be empty').max(120).optional(),
   alterationOfItemId: z
     .union([z.number(), z.string()])
     .transform((v) => {
@@ -128,6 +127,18 @@ async function onHandOf(admin: ReturnType<typeof supabaseAdmin>, itemId: number)
   const { data, error } = await admin.from('inventory_balances').select('on_hand').eq('item_id', itemId).maybeSingle()
   if (error) throw new Error(error.message)
   return Number(data?.on_hand ?? 0)
+}
+
+async function clearStockLeftOnDelete(admin: ReturnType<typeof supabaseAdmin>, itemId: number) {
+  const leftover = await onHandOf(admin, itemId)
+  if (leftover === 0) return
+  const { error } = await admin.from('inventory_transactions').insert({
+    item_id: itemId,
+    quantity_signed: -leftover,
+    reason: 'adjustment',
+    metadata: { cleared_on_re_add: true },
+  })
+  if (error) throw new Error(error.message)
 }
 
 // ponytail: read-then-insert, so two conversions from the same base at the same instant can both
@@ -447,7 +458,6 @@ export async function addInventoryItem(input: z.infer<typeof AddItemSchema>) {
           : rawSize
       )
       : null
-  const normalizedSubtype = parsed.subtype?.trim() ? parsed.subtype.trim() : null
   const normalizedName = parsed.name
   const normalizedAlterationName = parsed.alterationName?.trim() ? parsed.alterationName.trim() : null
 
@@ -489,13 +499,22 @@ export async function addInventoryItem(input: z.infer<typeof AddItemSchema>) {
     if (priceErr) throw new Error(priceErr.message)
   }
 
+  const alreadyThere = 'That name already has this size. Stock in on it instead.'
+  let sameSize = admin.from('items').select('id').eq('category', parsed.category).eq('name', normalizedName).eq('is_active', true)
+  sameSize = normalizedSize === null ? sameSize.is('size', null) : sameSize.eq('size', normalizedSize)
+  const { data: sameSizeRows, error: sameSizeErr } = await sameSize
+  if (sameSizeErr) throw new Error(sameSizeErr.message)
+  if (Array.isArray(sameSizeRows) && sameSizeRows.length > 0) {
+    throw new Error(`${familyTitle(parsed.category, normalizedName)} ${normalizedSize ? `already has size ${normalizedSize}` : 'already exists'}. Stock in on it instead.`)
+  }
+
   const { data: item, error: insertErr } = await admin
     .from('items')
     .insert({
       category: parsed.category,
       name: normalizedName,
       size: normalizedSize,
-      subtype: normalizedSubtype,
+      subtype: null,
       alteration_of_item_id: parsed.alterationOfItemId ?? null,
       alteration_name: normalizedAlterationName,
       is_active: true,
@@ -513,7 +532,7 @@ export async function addInventoryItem(input: z.infer<typeof AddItemSchema>) {
         .eq('name', normalizedName)
 
       q = normalizedSize === null ? q.is('size', null) : q.eq('size', normalizedSize)
-      q = normalizedSubtype === null ? q.is('subtype', null) : q.eq('subtype', normalizedSubtype)
+      q = q.is('subtype', null)
 
       const { data: existing, error: existingErr } = await q.maybeSingle<ExistingItemRow>()
       if (existingErr) throw new Error(existingErr.message)
@@ -532,6 +551,7 @@ export async function addInventoryItem(input: z.infer<typeof AddItemSchema>) {
         if (reviveErr) throw new Error(reviveErr.message)
 
         await savePrices(Number(revived.id))
+        await clearStockLeftOnDelete(admin, Number(revived.id))
 
         if (parsed.initialStock > 0) {
           await insertStockIn(
@@ -544,7 +564,7 @@ export async function addInventoryItem(input: z.infer<typeof AddItemSchema>) {
         return { ok: true, item: revived }
       }
 
-      throw new Error('An item with the same category, size, subtype, and name already exists.')
+      throw new Error(alreadyThere)
     }
     throw new Error(insertErr.message)
   }
