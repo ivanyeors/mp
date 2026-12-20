@@ -229,6 +229,14 @@ export function commandsIn(cmd, depth = 0) {
 
 // ------------------------------------------------------------------ sql ----
 
+const PRIVILEGE =
+  "(?:all(?: privileges)?|select|insert|update|delete|truncate|references|trigger|maintain|usage|create|connect|temporary|temp|execute|set|alter system)(?: ?\\([^)]*\\))?";
+// "grant/revoke truncate on t" names a privilege; it empties nothing.
+const PRIVILEGE_LIST = new RegExp(
+  `\\b(?:grant|revoke) (?:grant option for )?${PRIVILEGE}(?: ?, ?${PRIVILEGE})* on\\b`,
+  "g",
+);
+
 /** Why this SQL destroys data for good, or null. */
 export function destructiveSql(sql) {
   const text = String(sql)
@@ -240,7 +248,7 @@ export function destructiveSql(sql) {
     if (!s) continue;
     const short = s.length > 80 ? `${s.slice(0, 80)}…` : s;
     if (/\bdrop (table|schema|database)\b/.test(s)) return `drops a table, schema or database: "${short}"`;
-    if (/\btruncate\b/.test(s)) return `empties a table: "${short}"`;
+    if (/\btruncate\b/.test(s.replace(PRIVILEGE_LIST, " "))) return `empties a table: "${short}"`;
     if (/\balter table\b.*?\bdrop (?!constraint\b|default\b|not null\b|identity\b|expression\b)/.test(s))
       return `drops a column: "${short}"`;
     if (/\bdelete from\b/.test(s) && !/\bwhere\b/.test(s)) return `deletes every row: "${short}"`;
