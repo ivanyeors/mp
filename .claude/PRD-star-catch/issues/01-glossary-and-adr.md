@@ -2,7 +2,7 @@
 
 **Issue:** not filed
 **Type:** AFK
-**Status:** to build
+**Status:** built 2026-12-20
 **Blocked by:** none
 **Labels:** `documentation`, `area:explore`
 

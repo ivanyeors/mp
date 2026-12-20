@@ -12,7 +12,7 @@ A breakdown of the PRD (`../star-catch-prd.md`). Each slice can be shown working
 
 | # | Title | Type | Status | Blocked by |
 |---|-------|------|--------|------------|
-| [01](01-glossary-and-adr.md) | Glossary, ADR 0071, dated lines | AFK | to build | none |
+| [01](01-glossary-and-adr.md) | Glossary, ADR 0071, dated lines | AFK | built | none |
 | [02](02-scene-relayout.md) | The island in the centre, the hero text gone | AFK | to build | none |
 | [03](03-account-home-explore-card.md) | "Step into Explore" on the account home | AFK | built | none |
 | [04](04-simulation.md) | The simulation: `lib/star-catch/` | AFK | to build | none |
