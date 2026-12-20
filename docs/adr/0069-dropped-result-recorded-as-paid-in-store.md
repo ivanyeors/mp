@@ -178,7 +178,10 @@ Rules settled for it:
   `declined`, `expired` or `cancelled` Result with no Order (still recording a webhook failure, since
   the money must be settled by hand), so record-as-paid refuses it as "balance paid online". If the
   Balance payment lands after the Result was recorded as paid in store (it already has an Order),
-  the webhook failure says the customer paid twice and the online payment needs refunding. Open for
+  the webhook failure names that Order and says that, if it is paid, the customer paid twice and the
+  online payment needs refunding. It says nothing when the payment is the one the customer's own
+  Accept already put on the Result and its Order, so a late webhook never asks for a refund of a
+  payment that was used. Open for
   the owner: the Checkout itself stays open until Stripe expires it. The fuller fix stores the
   Balance payment Checkout session id on the Result and expires it at Cancel, Decline, the expiry
   sweep and the record claim; it needs a database column.

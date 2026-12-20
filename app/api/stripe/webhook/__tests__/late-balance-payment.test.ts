@@ -108,13 +108,29 @@ describe("Stripe webhook: a Balance payment that lands late", () => {
     },
   );
 
-  it("MONEY: on a Result that already has an Order, says the customer paid twice and the online payment needs refunding", async () => {
+  it("MONEY: on a Result whose Order this payment is not part of, says a paid Order means the customer paid twice and the online payment needs refunding", async () => {
     seed({ status: "captured", order_id: "order-77" });
     expect((await balancePaid()).status).toBe(200);
     expect(h.rows.get(ID)).toMatchObject({ topup_payment_intent_id: null, topup_paid_at: null });
+    expect(h.failures).toHaveLength(1);
     expect(String(h.failures[0]!.error)).toBe(
-      "Balance payment pi_topup for Result aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa arrived after the Result already had Order order-77: the customer has paid twice. Refund this online payment.",
+      "Balance payment pi_topup for Result aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa arrived after the Result already had Order order-77, which this payment is not part of. If that Order is paid, the customer has paid twice: refund this online payment.",
     );
+  });
+
+  it("MONEY: never asks for a refund of the Balance payment the customer's own Accept already put on the Result and its Order", async () => {
+    seed({ status: "captured", order_id: "order-77", topup_payment_intent_id: "pi_topup", topup_paid_at: "2026-12-01T00:00:00.000Z" });
+    expect((await balancePaid()).status).toBe(200);
+    expect(h.rows.get(ID)).toMatchObject({ topup_payment_intent_id: "pi_topup", topup_paid_at: "2026-12-01T00:00:00.000Z" });
+    expect(h.failures).toEqual([]);
+  });
+
+  it("says the same thing when Stripe sends the late payment of an ended Result a second time", async () => {
+    seed({ status: "cancelled" });
+    await balancePaid();
+    await balancePaid();
+    expect(h.failures).toHaveLength(2);
+    expect(String(h.failures[1]!.error)).toBe(String(h.failures[0]!.error));
   });
 
   it("does not overwrite a Balance payment already stamped on an ended Result", async () => {

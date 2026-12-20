@@ -88,12 +88,15 @@ async function orderIdForIntent(admin: SupabaseClient, paymentIntentId: string):
 
 const ENDED_RESULT = ["declined", "expired", "cancelled"];
 
-async function stampBalancePaidLate(
+const endedBalanceDetail = (paymentIntent: string, resultId: string, status: string) =>
+  `Balance payment ${paymentIntent} for Result ${resultId} arrived after the Result had ended (${status}). It is marked paid online on the Result, so it can't be recorded as paid in store. Refund or settle it by hand.`;
+
+async function lateBalancePaymentToSettle(
   admin: SupabaseClient,
   event: Stripe.Event,
   resultId: string,
   paymentIntent: string,
-): Promise<string> {
+): Promise<string | null> {
   const { data: ended, error: endedError } = await admin
     .from("mp_config_responses")
     .update({ topup_payment_intent_id: paymentIntent, topup_paid_at: stripeEventTime(event) })
@@ -104,12 +107,20 @@ async function stampBalancePaidLate(
     .select("id, status");
   if (endedError) throw new Error(`Top-up stamp failed for Result ${resultId}: ${endedError.message}`);
   const stampedEnded = (ended ?? [])[0] as { status: string } | undefined;
-  if (stampedEnded) {
-    return `Balance payment ${paymentIntent} for Result ${resultId} arrived after the Result had ended (${stampedEnded.status}). It is marked paid online on the Result, so it can't be recorded as paid in store. Refund or settle it by hand.`;
+  if (stampedEnded) return endedBalanceDetail(paymentIntent, resultId, stampedEnded.status);
+  const { data: now, error: nowError } = await admin
+    .from("mp_config_responses")
+    .select("status, order_id, topup_payment_intent_id")
+    .eq("id", resultId)
+    .maybeSingle();
+  if (nowError) throw new Error(`Top-up read failed for Result ${resultId}: ${nowError.message}`);
+  const alreadyOnTheResult = now?.topup_payment_intent_id === paymentIntent;
+  if (alreadyOnTheResult && now?.order_id) return null;
+  if (alreadyOnTheResult && ENDED_RESULT.includes(String(now?.status))) {
+    return endedBalanceDetail(paymentIntent, resultId, String(now?.status));
   }
-  const { data: now } = await admin.from("mp_config_responses").select("status, order_id").eq("id", resultId).maybeSingle();
   if (now?.order_id) {
-    return `Balance payment ${paymentIntent} for Result ${resultId} arrived after the Result already had Order ${now.order_id}: the customer has paid twice. Refund this online payment.`;
+    return `Balance payment ${paymentIntent} for Result ${resultId} arrived after the Result already had Order ${now.order_id}, which this payment is not part of. If that Order is paid, the customer has paid twice: refund this online payment.`;
   }
   return `Balance payment ${paymentIntent} for Result ${resultId} arrived after the Result left assigned/accepted. Refund or settle it by hand.`;
 }
@@ -319,9 +330,11 @@ export async function POST(req: Request) {
                 .select("id");
               if (stampError) throw new Error(`Top-up stamp failed for Result ${resultId}: ${stampError.message}`);
               if (!stamped?.length) {
-                const detail = await stampBalancePaidLate(admin, event, resultId, paymentIntent);
-                console.error(`[stripe/webhook] ${detail}`);
-                await recordWebhookFailure(admin, event, detail);
+                const detail = await lateBalancePaymentToSettle(admin, event, resultId, paymentIntent);
+                if (detail) {
+                  console.error(`[stripe/webhook] ${detail}`);
+                  await recordWebhookFailure(admin, event, detail);
+                }
               }
             }
             break;

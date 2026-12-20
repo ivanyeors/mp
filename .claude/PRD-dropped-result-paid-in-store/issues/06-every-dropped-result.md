@@ -70,8 +70,10 @@ Results stay excluded.
 - **A Balance payment paid after the Result was recorded in store (Scenario A).** Accept opens a
   Balance payment Checkout and leaves the Result `assigned`. If Staff cancel it, record it as paid
   in store, and the customer then pays that still-open Checkout, the money lands in Stripe with the
-  Result already on a paid Order. The webhook records a failure saying the customer has paid twice
-  and the online payment needs refunding; nothing refunds it automatically. The fuller fix: store
+  Result already on a paid Order. The webhook records a failure naming that Order and saying that,
+  if it is paid, the customer has paid twice and the online payment needs refunding; nothing
+  refunds it automatically. (It records nothing when the payment is the one Accept itself already
+  put on the Result and its Order.) The fuller fix: store
   the Balance payment Checkout session id on the Result and expire it at Cancel, Decline, the
   expiry sweep and the record claim. That needs a database column, so it is left to the owner.
   (Scenario B, paid online before Staff record it, is closed: the webhook stamps the ended Result
