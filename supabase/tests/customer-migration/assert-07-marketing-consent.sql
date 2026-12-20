@@ -26,8 +26,9 @@ begin
     'the source is Staff-facing';
   assert not has_column_privilege('authenticated', 'public.customers', 'marketing_email_updated_at', 'select'),
     'the date is Staff-facing';
-  -- Writing it with their own key is refused by RLS (no update policy on
-  -- customers); asserted as the customer below.
+  -- Writing it with their own key is refused: no UPDATE on customers for
+  -- authenticated (20261219103000) and no update policy; asserted as the
+  -- customer below.
   assert not exists (select 1 from pg_policies where tablename = 'customers' and cmd in ('UPDATE', 'ALL')
                        and roles && array['authenticated', 'public']::name[]),
     'no customer policy lets them update their row';
@@ -210,8 +211,14 @@ do $$
 begin
   perform set_config('request.jwt.claim.sub', '07070707-0000-4000-8000-0000000000a1', true);
   assert (select marketing_email from customers) = 'subscribed', 'own row: subscribed';
-  update customers set marketing_email = 'unsubscribed', marketing_email_source = 'account',
-                       marketing_email_updated_at = now();
+  -- Refused outright since 20261219103000 (no UPDATE on customers); before
+  -- it, RLS let it touch no row. Either way nothing changes.
+  begin
+    update customers set marketing_email = 'unsubscribed', marketing_email_source = 'account',
+                         marketing_email_updated_at = now();
+  exception when insufficient_privilege then
+    null;
+  end;
 end $$;
 reset role;
 do $$
