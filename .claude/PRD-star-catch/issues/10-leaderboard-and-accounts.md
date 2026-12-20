@@ -38,7 +38,8 @@ not listed.
 - **Name step (D2)**: a new action `saveStarCatchName({ first, last })` in
   `star-catch-actions.ts`: signed-in Customer only; letters (any script), spaces, hyphens and
   apostrophes, 1 to 30 after trimming, last name optional; writes `first_name` and
-  `last_name` only where the stored value is empty (never overwrites a name); rate limited
+  `last_name` only where the stored value is empty (never overwrites a name), through
+  `star_catch_set_name` (slice 05); rate limited
   (5 per 10 minutes per Customer); returns the display name. "Not now" keeps the run and
   shows "Add your name to join the leaderboard".
 - **Hide**: a quiet link under the leaderboard for a signed-in Customer, "Hide me from the

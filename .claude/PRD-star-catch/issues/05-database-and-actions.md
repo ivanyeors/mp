@@ -14,24 +14,29 @@ score or a name, and no table is reachable from the browser.
 
 ## What to build
 
-Design: `../design/03-game-engineering.md` sections 3 to 7 and 9. The migration text in
-section 5 was run twice on Postgres 16 with the assertions of section 7; start from it. PRD
-changes to apply on top:
+Design: `../design/03-game-engineering.md` sections 3 to 7 and 9 (the file was revised after
+the PRD was reconciled: it now encodes the rules of `05` and carries SQL for the viewer and the
+name). Its migration text in section 5 passed its own assertions on Postgres 16; start from it.
+Where it differs from the PRD, the PRD wins. The differences to apply:
 
+- **`DEADLINE_MS = 128000`** (60 s round, 8 s start, 60 s grace), not 189000.
+- **Guest rounds are kept 30 days**: the cookie's `maxAge`, the sweep, the claim window and
+  the tests, wherever the spec says 7 days.
+- **Countdown 1,500 ms** from the start reply to t0 (the spec says 1,000).
 - **Migration** `supabase/migrations/20261221100000_star_catch.sql`, idempotent (run twice).
   Check it against the real schema first (`site_settings`, `customers.first_name` /
   `last_name`): read the migrations that create them.
-  - `star_catch_display_name` returns `''` when there is no usable first name (no
-    "Stargazer"); `star_catch_bests`, `star_catch_board` and `star_catch_place` skip Customers
-    whose display name is empty.
+  - A Customer with no usable first name is not listed (the spec's `star_catch_bests` already
+    ranks named Customers only; never "Stargazer").
   - New table `star_catch_hidden (customer_id primary key references customers on delete
     cascade, created_at)`, RLS on, nothing granted: a Customer who hid themselves. Bests,
     board and place skip them. New function `star_catch_set_hidden(p_customer_id, p_hidden)`.
-  - New function `star_catch_standing(p_customer_id, p_guest_key_hash, p_run_id,
-    p_sim_versions)` for the result screen: the owner's best score before this run (all time,
-    any eligibility, same owner), and for a Customer on the week board their rank, and the
-    display name and score of the row directly above (null at rank 1).
-  - Retention: guest rows and the claim window are 30 days, as written.
+  - The result screen needs: the owner's best before this run, and for a Customer on the week
+    board their rank and the display name and score of the row directly above (null at rank
+    1). Use the spec's `star_catch_viewer` and the board's row above the viewer; add a function
+    only if they do not cover it.
+  - `star_catch_set_name` as in the spec (fills `first_name` / `last_name` only where empty);
+    the action that calls it is slice 10.
 - **`lib/star-catch/server.ts`**: constants (`DEADLINE_MS = 128000`, `TAP_TOLERANCE_MS = 250`,
   `BOARD_LIMIT = 20`, `GUEST_COOKIE`), the guest key and its hash, owner resolution, the RPC
   wrappers. **`lib/star-catch/plausible.ts`**: the three flags of `03` section 4 (use the

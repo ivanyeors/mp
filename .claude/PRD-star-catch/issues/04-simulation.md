@@ -24,8 +24,8 @@ the rules and numbers. Where they differ the PRD's *Reconciled decisions* wins. 
 - **Fields:** `wide` 1600 x 800, `tall` 900 x 1200.
 - **Rules, version 1** (shape the `Rules` type to hold these; the `03` baseline values and its
   combo and fever fields are replaced):
-  - Round 60,000 ms. `maxTaps` 600, `minTapGapMs` 50, `tapMargin` 40, `hitLagsMs`
-    `[0, 16, 32, 48]`.
+  - Round 60,000 ms. `maxTaps` 600, `minTapGapMs` 20, `hitLagsMs` `[0, 16, 32, 48]`. There
+    is no tap margin: a tap with `x` outside `0..w` or `y` outside `0..h` is not allowed.
   - `star`: value 10; radius 64 wide, 102 tall; first spawn at 800; next gap
     `1000 - floor(t / 125) + j`, `j` in -100..99; `life = 2800 - floor(t / 100)`; spawns only
     if `t + life <= 60000`; a line from `(x0, -r)` to `(x2, h + r)`, `x0` in 8%..92% of the
@@ -43,14 +43,15 @@ the rules and numbers. Where they differ the PRD's *Reconciled decisions* wins. 
     the lags, `d2 <= radius²`); rainbow before gold before star, then smallest `d2`, then
     lowest index.
   - Near miss: a tap that catches nothing but is within `2 x radius` of an alive rainbow (same
-    lags). A `near` event; no effect on anything.
+    lags). A `near` event; no effect on anything, and no lockout after it.
   - Empty tap: any other tap that catches nothing. Combo falls to the bottom of the step
     below (x1 or x2 to 0, x3 to 5, x4 to 12, x5 to 21) and taps in the next 250 ms are not
     allowed (`tapAllowed` false, so they are never recorded).
-  - Combo: +1 per catch; steps at 5, 12, 21, 32 give x2, x3, x4, x5. A gold catch moves the
-    combo to the next step it has not reached (0 to 5, 7 to 12, 15 to 21, 25 to 32; at 32 or
-    more, +1). No escape breaks a combo.
-  - Stardust per catch: `value x multiplier(combo after this catch) x (2 if t < rushUntil)`.
+  - Combo: +1 per catch; steps at 5, 12, 21, 32 give x2, x3, x4, x5. No escape breaks a combo.
+  - Stardust per catch: `value x multiplier(combo after its +1) x (2 if t < rushUntil)`.
+  - A gold catch is scored like any catch (the multiplier after its +1), and then the combo
+    moves up to the first step above what it was before the catch, when there is one (0 to 5,
+    7 to 12, 15 to 21, 25 to 32; at 32 or more it stays at the +1).
     A rainbow catch is scored with the rush state from before it, then sets
     `rushUntil = t + 6000` (restarts, never stacks).
   - End: `end()` advances to 60,000; stars alive then are neither caught nor escaped.
