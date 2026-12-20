@@ -387,6 +387,12 @@ describe("Step into Explore", () => {
     expect(card.match(/<a /g)).toHaveLength(1);
   });
 
+  it("says only its title and body, nothing of what waits on the island", () => {
+    const visible = text(render(data).match(/<section data-tile="explore"[^>]*>(.*?)<\/section>/)?.[1] ?? "");
+    expect(visible).toBe("Step into ExploreA quiet island by the sea. The sky there follows yours.");
+    expect(visible).not.toMatch(/sheep|stars?|play|catch/i);
+  });
+
   it("comes after Orders & visits and before Settings on phones too", () => {
     const html = render(data);
     const explore = html.match(/data-tile="explore" class="[^"]*max-lg:order-(\d+)/)?.[1];
