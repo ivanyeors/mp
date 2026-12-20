@@ -6,7 +6,7 @@ import type {
   StarCatchStartReply,
 } from "@/app/[lang]/explore/star-catch-actions";
 import { FIELDS, type FieldId } from "./field";
-import { advance, createRound, end, tap, type Result, type Round, type SimEvent } from "./round";
+import { advance, createRound, end, replay, tap, type Result, type Round, type SimEvent } from "./round";
 import { multiplier, RULES } from "./rules";
 import { SIM_VERSION } from "./version";
 import { viewToField, type ViewRect } from "./view";
@@ -141,7 +141,9 @@ export const REPLY_TIMEOUT_MS = 8000;
 export const LEAVE_ARM_MS = 3000;
 export const SAVE_WINDOW_MS = 55000;
 export const SAVE_BACKOFF_MS: readonly number[] = [1000, 2000, 4000, 8000];
-export const MANUAL_RETRY_WAIT_MS = 10000;
+export const FINISH_TIMEOUT_MS = 12000;
+export const LAST_ATTEMPT_GAP_MS = 2000;
+export const PENDING_SKEW_MS = 5000;
 export const EPOCH_STAMP_MS = 1000;
 export const TAP_CLAMP_MS = 40;
 export const COUNT_FROM_S = 5;
@@ -149,13 +151,15 @@ export const COUNT_FROM_S = 5;
 interface Pending {
   v: number;
   runId: string;
+  seed: number;
+  field: FieldId;
   taps: number[];
-  local: Result;
   endedAt: number;
 }
 
 interface Live {
   runId: string;
+  seed: number;
   field: FieldId;
   round: Round;
   taps: number[];
@@ -173,12 +177,16 @@ interface Saving {
   taps: number[];
   local: Result;
   deadline: number;
-  inFlight: boolean;
+  inFlight: number;
+  calls: number;
+  lastSentAt: number;
   attempt: number;
   manual: boolean;
 }
 
-type TimerName = "reply" | "beat1" | "beat2" | "go" | "end" | "leave" | "wait" | "window" | "manual";
+type TimerName = "reply" | "beat1" | "beat2" | "go" | "end" | "second" | "leave" | "wait" | "window" | "finish";
+
+const RUN_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const HIDDEN: StarCatchSnapshot = { phase: "hidden" };
 
@@ -222,15 +230,92 @@ function comboStep(combo: number): { done: number; size: number } | null {
   return null;
 }
 
-function parsePending(raw: string | null): Pending | null {
+function isObj(v: unknown): v is Record<string, unknown> {
+  return typeof v === "object" && v !== null && !Array.isArray(v);
+}
+
+function intOrNull(v: unknown): boolean {
+  return v === null || isInt(v);
+}
+
+function isPerKind(v: unknown): boolean {
+  return isObj(v) && isInt(v.star) && isInt(v.gold) && isInt(v.rainbow);
+}
+
+const RESULT_INTS = ["score", "catchScore", "steadyAim", "sweep", "rainbowLoss", "emptyTaps", "nearMisses", "bestCombo", "taps"];
+
+export function isResult(v: unknown): v is Result {
+  return (
+    isObj(v) &&
+    RESULT_INTS.every((k) => isInt(v[k])) &&
+    isPerKind(v.caught) &&
+    isPerKind(v.escaped) &&
+    isPerKind(v.spawned)
+  );
+}
+
+function isWeek(v: unknown): boolean {
+  if (v === null) return true;
+  if (!isObj(v) || !isInt(v.rank) || !isInt(v.best)) return false;
+  return v.above === null || (isObj(v.above) && typeof v.above.name === "string" && isInt(v.above.score));
+}
+
+export function isPlaced(v: unknown): v is StarCatchPlaced {
+  if (!isObj(v) || !isResult(v.result) || typeof v.guest !== "boolean") return false;
+  if (!isObj(v.best) || !intOrNull(v.best.before) || typeof v.best.isNew !== "boolean") return false;
+  if (!isWeek(v.week)) return false;
+  if (v.wouldRank !== null && !(isObj(v.wouldRank) && isInt(v.wouldRank.week) && isInt(v.wouldRank.all))) return false;
+  return (
+    (v.shownAs === null || typeof v.shownAs === "string") &&
+    typeof v.needsName === "boolean" &&
+    typeof v.onBoard === "boolean"
+  );
+}
+
+function isBoard(v: unknown, range: BoardRange): v is StarCatchBoard {
+  return (
+    isObj(v) &&
+    v.range === range &&
+    Array.isArray(v.rows) &&
+    v.rows.every(
+      (row: unknown) =>
+        isObj(row) &&
+        isInt(row.rank) &&
+        typeof row.name === "string" &&
+        isInt(row.score) &&
+        typeof row.you === "boolean",
+    ) &&
+    isInt(v.players) &&
+    intOrNull(v.best) &&
+    intOrNull(v.wouldRank) &&
+    typeof v.resetsAt === "string"
+  );
+}
+
+function isSeed(v: unknown): v is number {
+  return isInt(v) && v >= 0 && v <= 0xffffffff;
+}
+
+function isTapList(v: unknown): v is number[] {
+  return (
+    Array.isArray(v) &&
+    v.length % 3 === 0 &&
+    v.length <= RULES.maxTaps * 3 &&
+    v.every((n) => typeof n === "number" && Number.isSafeInteger(n))
+  );
+}
+
+function parsePending(raw: string | null, epoch: number): (Pending & { local: Result }) | null {
   if (!raw) return null;
   try {
-    const p = JSON.parse(raw) as Partial<Pending> | null;
-    if (!p || typeof p !== "object") return null;
-    if (p.v !== SIM_VERSION || typeof p.runId !== "string" || typeof p.endedAt !== "number") return null;
-    if (!Array.isArray(p.taps) || p.taps.length % 3 !== 0 || !p.taps.every(isInt)) return null;
-    if (!p.local || typeof p.local !== "object" || !isInt(p.local.score)) return null;
-    return p as Pending;
+    const p: unknown = JSON.parse(raw);
+    if (!isObj(p)) return null;
+    if (p.v !== SIM_VERSION || typeof p.runId !== "string" || !RUN_ID.test(p.runId)) return null;
+    if (!isSeed(p.seed) || (p.field !== "wide" && p.field !== "tall") || !isTapList(p.taps)) return null;
+    if (typeof p.endedAt !== "number" || !Number.isFinite(p.endedAt) || p.endedAt > epoch + PENDING_SKEW_MS) return null;
+    const played = replay(RULES, p.seed, p.field, p.taps);
+    if (!played) return null;
+    return { v: p.v, runId: p.runId, seed: p.seed, field: p.field, taps: p.taps, endedAt: p.endedAt, local: played.result };
   } catch {
     return null;
   }
@@ -328,9 +413,9 @@ export function createStarCatchStore(deps: StarCatchDeps): StarCatchStore {
     };
   }
 
-  function readPending(): Pending | null {
+  function readPending(): (Pending & { local: Result }) | null {
     try {
-      return parsePending(deps.storage?.getItem(PENDING_KEY) ?? null);
+      return parsePending(deps.storage?.getItem(PENDING_KEY) ?? null, deps.epoch());
     } catch {
       return null;
     }
@@ -373,6 +458,15 @@ export function createStarCatchStore(deps: StarCatchDeps): StarCatchStore {
   function toHidden(): void {
     reset();
     set(HIDDEN);
+  }
+
+  function malformed(): void {
+    console.error("[star-catch] malformed reply");
+  }
+
+  function fixedField(): FieldId | null {
+    if (snap.phase === "starting" || snap.phase === "playing") return snap.field;
+    return null;
   }
 
   function fail(error: StarCatchError, local: Result | null = null): void {
@@ -439,12 +533,11 @@ export function createStarCatchStore(deps: StarCatchDeps): StarCatchStore {
       return;
     }
     if (advanceRound) advance(l.round, Math.floor(t));
-    const left = Math.ceil((RULES.durationMs - Math.floor(t)) / 1000);
-    if (left <= COUNT_FROM_S && left < l.counted) {
-      l.counted = left;
-      cues.push({ type: "count", secondsLeft: left });
-    }
     refreshHud();
+    if (!timers.has("second")) {
+      const next = l.t0 + (Math.floor(Math.max(0, t) / 1000) + 1) * 1000;
+      setT("second", next - now, () => sync(true));
+    }
   }
 
   function begin(r: ViewRect): void {
@@ -472,13 +565,18 @@ export function createStarCatchStore(deps: StarCatchDeps): StarCatchStore {
     switch (reply?.state) {
       case "started": {
         if (reply.field !== field || reply.durationMs !== RULES.durationMs) return fail("stale");
-        if (typeof reply.runId !== "string" || !isInt(reply.seed)) return fail("start");
-        if (reply.best !== null && isInt(reply.best)) knownBest = reply.best;
+        if (typeof reply.runId !== "string" || !isSeed(reply.seed) || !intOrNull(reply.best)) {
+          malformed();
+          return fail("start");
+        }
+        if (!rect || rect.field !== field) return fail("start");
+        if (reply.best !== null) knownBest = reply.best;
         const now = deps.now();
         live = {
           runId: reply.runId,
+          seed: reply.seed,
           field,
-          round: createRound(RULES, reply.seed >>> 0, field),
+          round: createRound(RULES, reply.seed, field),
           taps: [],
           replyAt: now,
           t0: now + COUNTDOWN_MS,
@@ -512,24 +610,35 @@ export function createStarCatchStore(deps: StarCatchDeps): StarCatchStore {
   }
 
   function unknownState(reply: never, fallback: () => void): void {
-    report(new Error(`unknown reply ${JSON.stringify(reply)}`));
+    void reply;
+    malformed();
     fallback();
   }
 
   function finishRound(): void {
     const l = live;
     if (!l || l.round.ended) return;
-    for (const name of ["beat1", "beat2", "go", "end", "leave"] as const) clrT(name);
+    for (const name of ["beat1", "beat2", "go", "end", "second", "leave"] as const) clrT(name);
     l.leaveArmed = false;
     const local = end(l.round);
     cues.push({ type: "end" });
     const taps = l.taps.slice();
-    writePending({ v: SIM_VERSION, runId: l.runId, taps, local, endedAt: deps.epoch() });
+    writePending({ v: SIM_VERSION, runId: l.runId, seed: l.seed, field: l.field, taps, endedAt: deps.epoch() });
     beginSaving(l.runId, taps, local, deps.now() + SAVE_WINDOW_MS);
   }
 
   function beginSaving(runId: string, taps: number[], local: Result, deadline: number): void {
-    const s: Saving = { runId, taps, local, deadline, inFlight: false, attempt: 0, manual: false };
+    const s: Saving = {
+      runId,
+      taps,
+      local,
+      deadline,
+      inFlight: 0,
+      calls: 0,
+      lastSentAt: -Infinity,
+      attempt: 0,
+      manual: false,
+    };
     saving = s;
     set({ phase: "finishing", local, retrying: false });
     setT("window", deadline - deps.now(), () => {
@@ -542,11 +651,18 @@ export function createStarCatchStore(deps: StarCatchDeps): StarCatchStore {
 
   function send(s: Saving): void {
     if (saving !== s || s.inFlight) return;
-    s.inFlight = true;
+    const id = ++s.calls;
+    s.inFlight = id;
+    s.lastSentAt = deps.now();
     clrT("wait");
+    setT("finish", FINISH_TIMEOUT_MS, () => {
+      if (s.inFlight !== id) return;
+      s.inFlight = 0;
+      failedAttempt(s);
+    });
     call(() => deps.actions.finish({ runId: s.runId, taps: s.taps.slice() })).then(
-      (reply) => safe(() => onFinish(s, reply)),
-      () => safe(() => onFinish(s, { state: "unavailable" })),
+      (reply) => safe(() => onFinish(s, id, reply)),
+      () => safe(() => onFinish(s, id, { state: "unavailable" })),
     );
   }
 
@@ -554,19 +670,28 @@ export function createStarCatchStore(deps: StarCatchDeps): StarCatchStore {
     removePending(s.runId);
     if (saving !== s) return;
     saving = null;
-    clrT("wait");
-    clrT("window");
-    clrT("manual");
+    for (const name of ["wait", "window", "finish"] as const) clrT(name);
   }
 
-  function onFinish(s: Saving, reply: StarCatchFinishReply): void {
-    s.inFlight = false;
+  function onFinish(s: Saving, id: number, reply: StarCatchFinishReply): void {
+    const latest = s.inFlight === id;
+    if (latest) {
+      s.inFlight = 0;
+      if (saving === s) clrT("finish");
+    }
     const current = saving === s && (snap.phase === "finishing" || (snap.phase === "error" && snap.error === "save"));
+    const failed = () => {
+      if (latest && current) failedAttempt(s);
+    };
     switch (reply?.state) {
       case "done": {
+        if (!isPlaced(reply)) {
+          malformed();
+          return failed();
+        }
         settle(s);
         if (!current) return;
-        if (reply.result?.score !== s.local.score) console.warn("[star-catch] verdict mismatch");
+        if (reply.result.score !== s.local.score) console.warn("[star-catch] verdict mismatch");
         noteBest(reply);
         if (reply.needsName) {
           set({ phase: "name", placed: reply, from: "round", local: s.local, saving: false, failed: null });
@@ -576,31 +701,23 @@ export function createStarCatchStore(deps: StarCatchDeps): StarCatchStore {
         return;
       }
       case "rejected":
-        settle(s);
-        if (current) fail("refused", s.local);
-        return;
       case "expired":
-        settle(s);
-        if (current) fail("save-gone", s.local);
-        return;
       case "stale":
+        if (!latest) return;
         settle(s);
-        if (current) fail("stale", s.local);
+        if (current) fail(reply.state === "rejected" ? "refused" : reply.state === "expired" ? "save-gone" : "stale", s.local);
         return;
       case "unavailable":
-        if (current) unsaved(s);
-        return;
+        return failed();
       default:
-        return unknownState(reply, () => {
-          if (current) unsaved(s);
-        });
+        return unknownState(reply, failed);
     }
   }
 
-  function unsaved(s: Saving): void {
+  function failedAttempt(s: Saving): void {
+    if (saving !== s) return;
     if (s.manual) {
       s.manual = false;
-      clrT("manual");
       fail("save", s.local);
       return;
     }
@@ -608,25 +725,25 @@ export function createStarCatchStore(deps: StarCatchDeps): StarCatchStore {
     const delay = SAVE_BACKOFF_MS[Math.min(s.attempt, SAVE_BACKOFF_MS.length - 1)];
     s.attempt += 1;
     if (snap.retrying !== true) set({ phase: "finishing", local: s.local, retrying: true });
-    if (deps.now() + delay >= s.deadline) return;
-    setT("wait", delay, () => send(s));
+    const now = deps.now();
+    if (now + delay < s.deadline) {
+      setT("wait", delay, () => send(s));
+      return;
+    }
+    const last = Math.max(now, s.deadline - FINISH_TIMEOUT_MS);
+    if (last < s.deadline && last - s.lastSentAt >= LAST_ATTEMPT_GAP_MS) setT("wait", last - now, () => send(s));
   }
 
   function manualRetry(s: Saving): void {
     s.manual = true;
     set({ phase: "finishing", local: s.local, retrying: true });
-    setT("manual", MANUAL_RETRY_WAIT_MS, () => {
-      if (saving !== s || !s.manual) return;
-      s.manual = false;
-      fail("save", s.local);
-    });
     send(s);
   }
 
   function online(): void {
     const s = saving;
-    if (!s || s.inFlight || !timers.has("wait")) return;
-    send(s);
+    if (!s || s.inFlight) return;
+    if (snap.phase === "finishing" || (snap.phase === "error" && snap.error === "save")) send(s);
   }
 
   function loadBoard(range: BoardRange, back: "result" | null): void {
@@ -647,7 +764,10 @@ export function createStarCatchStore(deps: StarCatchDeps): StarCatchStore {
           if (boardTok !== my || snap.phase !== "board") return;
           switch (reply?.state) {
             case "ok":
-              if (reply.range !== range) return failed();
+              if (!isBoard(reply, range)) {
+                malformed();
+                return failed();
+              }
               boardTok = 0;
               clrT("reply");
               if (reply.best !== null) knownBest = reply.best;
@@ -670,7 +790,7 @@ export function createStarCatchStore(deps: StarCatchDeps): StarCatchStore {
     call(() => deps.actions.board({ range: "all" })).then(
       (reply) =>
         safe(() => {
-          if (reply?.state !== "ok") {
+          if (reply?.state !== "ok" || !isBoard(reply, "all")) {
             bestAsked = false;
             return;
           }
@@ -704,6 +824,10 @@ export function createStarCatchStore(deps: StarCatchDeps): StarCatchStore {
           if (claimTok !== my || snap.phase !== "claiming") return;
           switch (reply?.state) {
             case "claimed":
+              if (!isPlaced(reply) || !isInt(reply.moved)) {
+                malformed();
+                return failed();
+              }
               claimTok = 0;
               clrT("reply");
               noteBest(reply);
@@ -755,6 +879,10 @@ export function createStarCatchStore(deps: StarCatchDeps): StarCatchStore {
           if (nameTok !== my || snap.phase !== "name") return;
           switch (reply?.state) {
             case "saved":
+              if (typeof reply.shownAs !== "string" || !isWeek(reply.week)) {
+                malformed();
+                return failed("failed");
+              }
               nameTok = 0;
               clrT("reply");
               set({
@@ -801,6 +929,10 @@ export function createStarCatchStore(deps: StarCatchDeps): StarCatchStore {
           if (hideTok !== my || snap.phase !== "board") return;
           switch (reply?.state) {
             case "saved":
+              if (typeof reply.hidden !== "boolean") {
+                malformed();
+                return failed();
+              }
               hideTok = 0;
               clrT("reply");
               loadBoard(range, back);
@@ -852,7 +984,8 @@ export function createStarCatchStore(deps: StarCatchDeps): StarCatchStore {
     }, undefined),
     setRect: guard((r: ViewRect) => {
       if (!validRect(r)) return;
-      if (live && !live.round.ended && r.field !== live.field) return;
+      const fixed = fixedField();
+      if (fixed !== null && r.field !== fixed) return;
       rect = r;
     }, undefined),
     pointerDown: guard((clientX: number, clientY: number, timeStamp: number): SimEvent | null => {
@@ -884,6 +1017,13 @@ export function createStarCatchStore(deps: StarCatchDeps): StarCatchStore {
       const l = live;
       if (!l) return null;
       const raw = deps.now() - l.t0;
+      if (snap.phase === "playing") {
+        const left = Math.ceil((RULES.durationMs - Math.floor(raw)) / 1000);
+        if (left <= COUNT_FROM_S && left < l.counted) {
+          l.counted = left;
+          cues.push({ type: "count", secondsLeft: left });
+        }
+      }
       const t = l.round.ended ? RULES.durationMs : Math.min(raw, RULES.durationMs);
       const events = l.round.events.slice(l.sent);
       l.sent = l.round.events.length;
@@ -985,8 +1125,13 @@ export function createStarCatchStore(deps: StarCatchDeps): StarCatchStore {
         (snap.phase === "error" && (snap.error === "refused" || snap.error === "save-gone"));
       if (!again) return;
       const use = validRect(r) ? r : rect;
-      if (!validRect(use)) return;
-      begin(use);
+      if (validRect(use)) {
+        begin(use);
+        return;
+      }
+      reset();
+      set({ phase: "invited", best: knownBest });
+      askBest();
     }, undefined),
     dispose: () => {
       if (disposed) return;
@@ -1010,8 +1155,8 @@ export function createStarCatchStore(deps: StarCatchDeps): StarCatchStore {
 
   const pending = readPending();
   if (pending) {
-    const age = deps.epoch() - pending.endedAt;
-    if (age >= 0 && age < SAVE_WINDOW_MS) {
+    const age = Math.max(0, deps.epoch() - pending.endedAt);
+    if (age < SAVE_WINDOW_MS) {
       safe(() => beginSaving(pending.runId, pending.taps, pending.local, deps.now() + SAVE_WINDOW_MS - age));
     } else {
       removePending(null);
