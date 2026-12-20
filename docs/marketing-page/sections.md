@@ -2,7 +2,7 @@
 
 Use this document as the **single source of truth** when implementing or editing **page sections** (marketing sections, landing sections, stacked blocks).
 
-This doc is **sections-only**. For layout primitives outside section work, see `layout.md` in this folder.
+This doc is **sections-only**.
 
 ---
 
@@ -149,7 +149,7 @@ export function MarketingSection({
 ```
 
 Implementation notes:
-- **Media must reserve space** using `AspectRatio` (per `layout.md`) to avoid CLS.
+- **Media must reserve space** using `AspectRatio` to avoid CLS.
 - **CTA hit targets** should remain comfortable; prefer `h-11` (44px) as a safe baseline.
 - **Theme safety**: use tokens/classes that work in light and dark.
 

@@ -5,6 +5,7 @@
 import { RuleTester } from "eslint";
 import nextTs from "eslint-config-next/typescript";
 import { describe, it } from "vitest";
+import brandName from "./brand-name.mjs";
 import noComment from "./no-comment.mjs";
 import noEffect from "./no-effect.mjs";
 import noNativeDateInput from "./no-native-date-input.mjs";
@@ -204,5 +205,24 @@ tester.run("mp/no-native-date-input", noNativeDateInput, {
     { code: "<Input type={'month'} />;", errors: [nativeDate("month")] },
     { code: "<input type={`week`} />;", errors: [nativeDate("week")] },
     { code: '<input type="Date" />;', errors: [nativeDate("Date")] },
+  ],
+});
+
+const brand = (found: string) => ({ messageId: "brand", data: { found } });
+
+tester.run("mp/brand-name", brandName, {
+  valid: [
+    'const name = "Mpillow Premium";',
+    "const line = `Your ${size} Mbolster`;",
+    "const el = <p>Mpillow Basic</p>;",
+    "expect(words).not.toMatch(/money pillow/i);",
+    'const unrelated = "pillow money";',
+  ],
+  invalid: [
+    { code: 'const name = "Money Pillow";', errors: [brand("Money Pillow")] },
+    { code: 'const name = "the moneypillow shop";', errors: [brand("moneypillow")] },
+    { code: "const line = `Money-Pillows for ${who}`;", errors: [brand("Money-Pillows")] },
+    { code: "const el = <p>Welcome to Money  Pillow</p>;", errors: [brand("Money  Pillow")] },
+    { code: 'const el = <img alt="A Money Pillow" />;', errors: [brand("Money Pillow")] },
   ],
 });

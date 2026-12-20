@@ -16,6 +16,6 @@ changed="$("$(dirname "$0")/ui-snapshot" | grep -vxF -f .preview/seen | cut -d '
 count="$(printf '%s\n' "$changed" | wc -l | tr -d ' ')"
 list="$(printf '%s\n' "$changed" | head -5 | paste -sd ',' - | sed 's/,/, /g')"
 [ "$count" -gt 5 ] && list="$list and $((count - 5)) more"
-reason="You changed files that render pages people see ($list) and have not looked at them since. Run the preview skill: \`.claude/skills/preview/preview shoot <each page you changed>\` (see .claude/skills/preview/SKILL.md), read the screenshots, fix anything that looks wrong, and send them to the user with SendUserFile before you finish. If nothing visible changed, run \`.claude/skills/preview/preview skip \"<why>\"\` and say so in one line."
+reason="You changed files that render pages people see ($list) and have not looked at them since. Run \`.claude/skills/preview/preview shoot <each page you changed>\` (\`.claude/skills/preview/preview\` alone lists its commands), read the screenshots, fix anything that looks wrong, and send them to the user with SendUserFile before you finish. If nothing visible changed, run \`.claude/skills/preview/preview skip \"<why>\"\` and say so in one line."
 printf '{"decision":"block","reason":%s}\n' "$(printf '%s' "$reason" | sed 's/\\/\\\\/g; s/"/\\"/g; s/^/"/; s/$/"/')"
 exit 0

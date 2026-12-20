@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Run the real app on sample data and screenshot it. See SKILL.md.
+# Run the real app on sample data and screenshot it.
 #
 #   preview map [words]                 every page: its name, route and shoot command
 #   preview shoot [options] <page>...   start if needed, then screenshot each page
