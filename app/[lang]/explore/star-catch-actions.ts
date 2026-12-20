@@ -38,7 +38,7 @@ export type StarCatchPlaced = {
   result: Result;
   guest: boolean;
   best: { before: number | null; isNew: boolean };
-  week: { rank: number; above: { name: string; score: number } | null } | null;
+  week: { rank: number; best: number; above: { name: string; score: number } | null } | null;
   wouldRank: { week: number; all: number } | null;
   shownAs: string | null;
   needsName: boolean;
@@ -108,12 +108,24 @@ function placed(result: Result, guest: boolean, s: Standing | null): StarCatchPl
     result,
     guest,
     best: { before, isNew: s !== null && (before === null ? result.score > 0 : result.score > before) },
-    week: onBoard && s?.weekRank != null ? { rank: s.weekRank, above: s.above } : null,
+    week: onBoard && s?.weekRank != null && s.weekBest != null ? { rank: s.weekRank, best: s.weekBest, above: s.above } : null,
     wouldRank: guest && s ? { week: s.wouldWeek, all: s.wouldAll } : null,
     shownAs,
     needsName: !guest && s !== null && shownAs === null,
     onBoard,
   };
+}
+
+async function standingWithRetries(runId: string, owner: Owner): Promise<Standing | null> {
+  let last: unknown = null;
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    try {
+      return await readStanding(supabaseAdmin(), runId, owner);
+    } catch (e) {
+      last = e;
+    }
+  }
+  throw last;
 }
 
 async function standingOrNull(runId: string, owner: Owner): Promise<Standing | null> {
@@ -131,22 +143,21 @@ export async function startStarCatch(input: { field: FieldId; sim: number; lang:
     if (!isFieldId(field) || typeof sim !== "number" || !Number.isInteger(sim)) return { state: "rejected" };
     if (sim !== SIM_VERSION) return { state: "stale" };
 
+    const ip = await callerIp();
+    if (await limited([{ bucket: "star-catch-start-ip", key: ip, windowMs: TEN_MINUTES, max: 40 }])) return { state: "busy" };
+
     const jar = await cookies();
     const owner = await resolveOwner({ lang, cookieKey: jar.get(GUEST_COOKIE)?.value, link: true });
-    const newKey = owner.customerId || owner.guestHash ? null : newGuestKey();
+    const known = owner.customerId ?? (owner.guestHash ? `g:${owner.guestHash}` : null);
+    const held = known
+      ? await limited([
+          { bucket: "star-catch-start-owner", key: known, windowMs: TEN_MINUTES, max: 12 },
+          { bucket: "star-catch-start-owner-day", key: known, windowMs: DAY, max: 200 },
+        ])
+      : await limited([{ bucket: "star-catch-start-new-ip", key: ip, windowMs: TEN_MINUTES, max: 10 }]);
+    if (held) return { state: "busy" };
+    const newKey = known ? null : newGuestKey();
     const runOwner: Owner = { customerId: owner.customerId, guestHash: newKey ? guestKeyHash(newKey) : owner.guestHash };
-    const ownerKey = runOwner.customerId ?? `g:${runOwner.guestHash}`;
-
-    const ip = await callerIp();
-    if (
-      await limited([
-        { bucket: "star-catch-start-ip", key: ip, windowMs: TEN_MINUTES, max: 40 },
-        { bucket: "star-catch-start-owner", key: ownerKey, windowMs: TEN_MINUTES, max: 12 },
-        { bucket: "star-catch-start-owner-day", key: ownerKey, windowMs: DAY, max: 200 },
-      ])
-    ) {
-      return { state: "busy" };
-    }
 
     const db = supabaseAdmin();
     const run = await startRun(db, runOwner, field);
@@ -239,7 +250,7 @@ export async function claimStarCatchRuns(input: { lang: string }): Promise<StarC
       jar.delete(GUEST_COOKIE);
       return { state: "nothing" };
     }
-    const standing = await readStanding(db, claim.bestRunId, owner);
+    const standing = await standingWithRetries(claim.bestRunId, owner);
     if (!standing) throw new Error("a claimed round has no standing");
     jar.delete(GUEST_COOKIE);
     return { state: "claimed", moved: claim.moved, ...placed(standing.result, false, standing) };

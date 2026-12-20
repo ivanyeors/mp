@@ -26,7 +26,10 @@ const h = vi.hoisted(() => ({
   linked: "cccccccc-0000-4000-8000-000000000001",
   ip: "203.0.113.9",
   hits: new Map<string, number>(),
+  rateCalls: [] as { bucket: string; key: string }[],
   broken: new Set<string>(),
+  failOnce: new Set<string>(),
+  onRpc: null as null | ((fn: string) => Promise<void> | void),
 }));
 
 vi.mock("next/headers", () => ({
@@ -56,11 +59,14 @@ vi.mock("@/lib/supabase/server", () => ({
     rpc: async (fn: string, args: Record<string, unknown>) => {
       const wire = JSON.parse(JSON.stringify(args)) as Record<string, unknown>;
       if (fn === "rate_limit_hit") {
+        h.rateCalls.push({ bucket: String(wire.p_bucket), key: String(wire.p_key) });
         const key = `${wire.p_bucket}|${wire.p_key}`;
         const n = (h.hits.get(key) ?? 0) + 1;
         h.hits.set(key, n);
         return { data: n > Number(wire.p_max), error: null };
       }
+      if (h.onRpc) await h.onRpc(fn);
+      if (h.failOnce.delete(fn)) return { data: null, error: { message: `timeout in ${fn}` } };
       if (h.broken.has(fn)) return { data: null, error: { message: `Could not find the function public.${fn}`, code: "PGRST202" } };
       const impl = (h.db.rpc as Record<string, (a: Record<string, unknown>) => unknown>)[fn];
       if (!impl) return { data: null, error: { message: `no ${fn}` } };
@@ -127,7 +133,10 @@ beforeEach(() => {
   h.jar = new Map();
   h.cookieSets = [];
   h.hits = new Map();
+  h.rateCalls = [];
   h.broken = new Set();
+  h.failOnce = new Set();
+  h.onRpc = null;
   signOut();
   h.db = createStarCatchDb({ now: () => h.now, drawSeed: () => h.seed, customers: () => h.customers, enabled: () => h.enabled });
   vi.spyOn(console, "error").mockImplementation(() => {});
@@ -205,6 +214,44 @@ describe("startStarCatch", () => {
     h.hits.clear();
     h.hits.set(`star-catch-start-owner|${MEI.id}`, 12);
     expect(await startStarCatch({ field: "wide", sim: 1, lang: "en-US" })).toEqual({ state: "busy" });
+  });
+
+  it("a cookie-less start mints a key only within 10 new keys per IP in 10 minutes", async () => {
+    for (let i = 0; i < 10; i += 1) {
+      h.jar.clear();
+      await startedRound();
+    }
+    h.jar.clear();
+    expect(await startStarCatch({ field: "wide", sim: 1, lang: "en-US" })).toEqual({ state: "busy" });
+    expect(h.cookieSets).toHaveLength(10);
+    expect(h.db.runs.size).toBe(10);
+    expect(h.rateCalls.some((c) => c.bucket.startsWith("star-catch-start-owner"))).toBe(false);
+  });
+
+  it("over the IP limit nothing else is counted, minted or written", async () => {
+    h.hits.set(`star-catch-start-ip|${h.ip}`, 40);
+    expect(await startStarCatch({ field: "wide", sim: 1, lang: "en-US" })).toEqual({ state: "busy" });
+    expect(h.rateCalls).toEqual([{ bucket: "star-catch-start-ip", key: h.ip }]);
+    expect(h.cookieSets).toHaveLength(0);
+    expect(h.db.calls).toEqual([]);
+  });
+
+  it("a guest who keeps the cookie is held to three open rounds, 12 starts in 10 minutes and 200 a day", async () => {
+    await startedRound();
+    const owner = `g:${sha(h.jar.get("mp_sc_guest")!)}`;
+    await startedRound();
+    await startedRound();
+    expect(await startStarCatch({ field: "wide", sim: 1, lang: "en-US" })).toEqual({ state: "busy" });
+    expect(h.cookieSets).toHaveLength(1);
+    h.now += 129000;
+    expect((await startStarCatch({ field: "wide", sim: 1, lang: "en-US" })).state).toBe("started");
+    expect(h.hits.get(`star-catch-start-owner|${owner}`)).toBe(4);
+    h.hits.set(`star-catch-start-owner|${owner}`, 12);
+    expect(await startStarCatch({ field: "wide", sim: 1, lang: "en-US" })).toEqual({ state: "busy" });
+    h.hits.delete(`star-catch-start-owner|${owner}`);
+    h.hits.set(`star-catch-start-owner-day|${owner}`, 200);
+    expect(await startStarCatch({ field: "wide", sim: 1, lang: "en-US" })).toEqual({ state: "busy" });
+    expect(h.rateCalls.filter((c) => c.bucket === "star-catch-start-new-ip")).toHaveLength(1);
   });
 
   it("a missing database function is unavailable, never a throw", async () => {
@@ -430,6 +477,57 @@ describe("finishStarCatch: the verdict is the server's replay", () => {
     });
   });
 
+  it("two finishes at once with different legal taps: one done, one rejected, and the stored total is the winner's", async () => {
+    signIn(IVAN);
+    const r = await startedRound();
+    const full = aimed(r.seed, "wide");
+    const part = aimed(r.seed, "wide", { until: 20000 });
+    expect(replay(RULES, r.seed, "wide", part)!.result.score).not.toBe(replay(RULES, r.seed, "wide", full)!.result.score);
+    h.now += 61000;
+    let reads = 0;
+    let release: () => void = () => {};
+    const bothRead = new Promise<void>((resolve) => (release = resolve));
+    h.onRpc = async (fn) => {
+      if (fn !== "star_catch_run") return;
+      reads += 1;
+      if (reads === 2) release();
+      await bothRead;
+    };
+    const [x, y] = await Promise.all([finishStarCatch({ runId: r.runId, taps: full }), finishStarCatch({ runId: r.runId, taps: part })]);
+    expect(finishes()).toHaveLength(2);
+    expect(x.state).toBe("done");
+    expect(y).toEqual({ state: "rejected" });
+    const stored = runOf(r.runId).score;
+    expect(stored).toBe(replay(RULES, r.seed, "wide", full)!.result.score);
+    expect(x.state === "done" && x.result.score).toBe(stored);
+  });
+
+  it("the database's own clock check answers early: rejected", async () => {
+    signIn(IVAN);
+    const r = await startedRound();
+    const taps = aimed(r.seed, "wide", { until: 20000 });
+    h.now += taps[taps.length - 3] + 100;
+    h.onRpc = (fn) => {
+      if (fn === "star_catch_finish") h.now -= 1000;
+    };
+    expect(await finishStarCatch({ runId: r.runId, taps })).toEqual({ state: "rejected" });
+    expect(finishes()).toHaveLength(1);
+    expect(runOf(r.runId).status).toBe("open");
+  });
+
+  it("the database's own deadline answers expired: expired", async () => {
+    signIn(IVAN);
+    const r = await startedRound();
+    const taps = aimed(r.seed, "wide");
+    h.now += 127900;
+    h.onRpc = (fn) => {
+      if (fn === "star_catch_finish") h.now += 200;
+    };
+    expect(await finishStarCatch({ runId: r.runId, taps })).toEqual({ state: "expired" });
+    expect(finishes()).toHaveLength(1);
+    expect(runOf(r.runId).status).toBe("open");
+  });
+
   it("a database failure is unavailable and stores nothing", async () => {
     signIn(IVAN);
     const r = await startedRound();
@@ -452,12 +550,17 @@ describe("what the result screen is told", () => {
     h.now += 61000;
     const first = await finishStarCatch({ runId: a.runId, taps: aimed(a.seed, "wide", { until: 15000 }) });
     expect(first).toMatchObject({ state: "done", onBoard: true, best: { before: null, isNew: true } });
-    expect(first.state === "done" && first.week).toEqual({ rank: 2, above: { name: "Mei T.", score: meiScore } });
+    expect(first.state === "done" && first.week).toEqual({
+      rank: 2,
+      best: runOf(a.runId).score,
+      above: { name: "Mei T.", score: meiScore },
+    });
     const b = await startedRound();
     h.now += 61000;
     const second = await finishStarCatch({ runId: b.runId, taps: aimed(b.seed, "wide", { until: 5000 }) });
     expect(second.state === "done" && second.best.before).toBe(runOf(a.runId).score);
     expect(second.state === "done" && second.best.isNew).toBe(false);
+    expect(second.state === "done" && second.week?.best).toBe(runOf(a.runId).score);
   });
 
   it("a flagged round answers like a clean one, with no place; nothing says flagged", async () => {
@@ -533,6 +636,41 @@ describe("claimStarCatchRuns", () => {
     h.jar.set("mp_sc_guest", key);
   });
 
+  it("a standing read that fails once is tried again, so the player still sees the claimed round", async () => {
+    await guestRound();
+    signIn(IVAN);
+    h.failOnce.add("star_catch_standing");
+    expect(await claimStarCatchRuns({ lang: "en-US" })).toMatchObject({ state: "claimed", moved: 1 });
+    expect(h.failOnce.size).toBe(0);
+    expect(h.jar.has("mp_sc_guest")).toBe(false);
+  });
+
+  it("a claimed round counts from when it was claimed: a better round already on the account is the best before", async () => {
+    const guest = await guestRound(10000);
+    const key = h.jar.get("mp_sc_guest")!;
+    h.jar.delete("mp_sc_guest");
+    h.now += 86400000;
+    signIn(IVAN);
+    const elsewhere = await startedRound();
+    h.now += 61000;
+    await finishStarCatch({ runId: elsewhere.runId, taps: aimed(elsewhere.seed, "wide") });
+    const better = runOf(elsewhere.runId).score as number;
+    expect(better).toBeGreaterThan(runOf(guest.runId).score as number);
+    h.now += 86400000;
+    h.jar.set("mp_sc_guest", key);
+    const claimed = await claimStarCatchRuns({ lang: "en-US" });
+    expect(claimed).toMatchObject({ state: "claimed", moved: 1, best: { before: better, isNew: false } });
+  });
+
+  it("past the read limit a claim is unavailable and moves nothing", async () => {
+    const g = await guestRound();
+    signIn(IVAN);
+    h.hits.set(`star-catch-read-ip|${h.ip}`, 30);
+    expect(await claimStarCatchRuns({ lang: "en-US" })).toEqual({ state: "unavailable" });
+    expect(runOf(g.runId).customer_id).toBeNull();
+    expect(h.jar.has("mp_sc_guest")).toBe(true);
+  });
+
   it("a failure keeps the cookie for the next page load", async () => {
     await guestRound();
     signIn(IVAN);
@@ -562,6 +700,12 @@ describe("readStarCatchBoard", () => {
     h.now += 61000;
     await finishStarCatch({ runId: g.runId, taps: aimed(g.seed, "wide", { until: 5000 }) });
     expect(await readStarCatchBoard({ range: "all" })).toMatchObject({ state: "ok", wouldRank: 2, best: runOf(g.runId).score });
+  });
+
+  it("past the read limit the board is unavailable", async () => {
+    h.hits.set(`star-catch-read-ip|${h.ip}`, 30);
+    expect(await readStarCatchBoard({ range: "all" })).toEqual({ state: "unavailable" });
+    expect(h.db.calls).toEqual([]);
   });
 
   it("a missing table is unavailable", async () => {

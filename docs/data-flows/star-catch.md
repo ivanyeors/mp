@@ -42,12 +42,23 @@ sequenceDiagram
 
 - **A repeat finish** with the same taps gets the stored result back; any other taps get
   `rejected`. Two finishes at once: the second waits on the row lock and then matches nothing.
-  The taps' SHA-256 is worked out by `star_catch_finish` from the taps it stores, not sent to it.
+  `star_catch_finish` works out the taps' SHA-256 and the time of the last tap from the taps it
+  stores; neither is sent to it. It refuses a tap that is not a whole number.
+- **One owner per call.** Every function that takes a Customer id and a guest key hash answers
+  only when exactly one of them is given. A signed-in Customer acts as that Customer; their guest
+  rounds reach them only through the claim. A signed-in Staff member plays under a guest key and
+  is never moved onto the board.
 - **The result screen** reads `star_catch_standing` for the finished run: the owner's best before
-  it, the name they are shown by, whether this round counts on the board, their place this week
-  and the row above, and where the total would stand (shown to a guest). A flagged round gets the
-  same answer as a hidden one: no place. A signed-in Staff member plays under a guest key and is
-  never moved onto the board.
+  it (a claimed round counts from when it was claimed), the name they are shown by, whether this
+  round counts on the board, their place and best this week and the row above, and where the
+  total would stand (shown to a guest). A flagged round gets the same answer as a hidden one: no
+  place.
+- **Start limits.** The per-IP limit is checked first. A start that needs a new guest key is
+  counted per IP (10 new keys in 10 minutes), since a key that does not exist yet has nothing to
+  count; a known Customer or guest key is held to 12 starts in 10 minutes, 200 a day and three
+  open rounds.
+- **Names.** Unicode format characters (zero-width and bidirectional marks) are removed before a
+  name is shown or saved, and a fullwidth or small at sign counts as an email.
 - **Flags are silent.** A flagged run is stored, scored and shown to its player, with
   `eligible = false`, and is never ranked. No reply says it was flagged.
 - **Names are read at read time.** The board shows first name and last initial from

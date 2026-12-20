@@ -24,7 +24,8 @@ declare
   g2 text := encode(sha256('guest-g2'::bytea), 'hex');
   gk text := encode(sha256('guest-k'::bytea), 'hex');
   at1 timestamptz := now() - interval '3 days';
-  r1 uuid; r2 uuid; old uuid; flagged uuid; open1 uuid; other uuid; kr uuid;
+  r1 uuid; r2 uuid; old uuid; d29 uuid; flagged uuid; open1 uuid; other uuid; kr uuid; mon uuid;
+  gs text := encode(sha256('guest-s'::bytea), 'hex');
   r record;
 begin
   insert into customers (email, first_name, last_name) values ('a@sc.test', 'Ivan', 'Yeo') returning id into a;
@@ -36,11 +37,12 @@ begin
   r2 := pg_temp.fin(null, g, 1200, now() - interval '1 day');
   flagged := pg_temp.fin(null, g, 9000, now() - interval '2 days', 1);
   old := pg_temp.fin(null, g, 5000, now() - interval '31 days');
+  d29 := pg_temp.fin(null, g, 600, now() - interval '29 days');
   open1 := (select s.run_id from star_catch_start(null, g, 'wide', 1, 128000) s);
   other := pg_temp.fin(null, g2, 300, now() - interval '1 day');
 
   select * into r from star_catch_claim(a, g);
-  assert r.moved = 3, 'three finished rounds from the last 30 days move';
+  assert r.moved = 4, 'four finished rounds from the last 30 days move, one of them 29 days old';
   assert r.best_run_id = flagged, 'the best of them comes back (a flagged one is still its player''s best)';
   assert (select customer_id from star_catch_runs where id = r1) = a and (select guest_key_hash from star_catch_runs where id = r1) is null,
     'moved, and the guest key cleared';
@@ -50,6 +52,7 @@ begin
   assert (select eligible from star_catch_runs where id = r2), 'a clean one stays eligible';
   assert not exists (select 1 from star_catch_runs where id = open1), 'an open round under the key is dropped';
   assert (select guest_key_hash from star_catch_runs where id = old) = g, 'a round over 30 days old stays where it was';
+  assert (select customer_id from star_catch_runs where id = d29) = a, 'a round 29 days old moved';
   assert (select array_agg(name || ':' || score) from star_catch_board(null, false, 20, array[1])) = array['Ivan Y.:1200'],
     'the moved best eligible round is on the board';
 
@@ -69,6 +72,14 @@ begin
   kr := pg_temp.fin(null, gk, 700, now() - interval '1 hour');
   perform star_catch_claim(k, gk);
   assert not (select eligible from star_catch_runs where id = kr), 'a blocked Customer''s claimed rounds are never ranked';
+
+  -- A guest round of 1,500 on Monday; signed in elsewhere, 2,000 on Tuesday; claimed on Wednesday.
+  mon := pg_temp.fin(null, gs, 1500, now() - interval '2 days');
+  perform pg_temp.fin(b, null, 2000, now() - interval '1 day');
+  assert (select best_run_id from star_catch_claim(b, gs)) = mon, 'Monday''s round is claimed';
+  select * into r from star_catch_standing(mon, b, null, array[1]);
+  assert r.score = 1500 and r.best_before = 2000,
+    'a claimed round counts from when it was claimed: the 2,000 was already theirs, so 1,500 is no new best';
 end $$;
 
 rollback;

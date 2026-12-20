@@ -31,7 +31,7 @@ begin
     assert not has_function_privilege('authenticated', f, 'execute'), f || ': not authenticated';
     assert has_function_privilege('service_role', f, 'execute'), f || ': service_role';
   end loop;
-  assert n = 13, 'thirteen star_catch_ functions, found ' || n;
+  assert n = 14, 'fourteen star_catch_ functions, found ' || n;
 
   set local role authenticated;
   begin
