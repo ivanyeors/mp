@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { UnnamedUnitsNote } from "@/components/account/unnamed-units-note";
+import { ExploreCard } from "@/components/explore/explore-card";
 import { longDay, sgtDay, sgtHour } from "@/lib/account-home/dates";
 import type { PillowDue } from "@/lib/account-home/pillow-year";
 import { bookFor, byShowing, possessiveOf, type Showing } from "@/lib/account-home/showing";
@@ -274,7 +275,11 @@ export function AccountHome({
             <div className="empty:hidden">{yourReviews}</div>
           </section>
 
-          <section id="settings" aria-labelledby="home-settings-title" className={cn(SECTION_AT, "border-t pt-8 max-lg:order-10 lg:mt-8")}>
+          <section data-tile="explore" className="max-lg:order-10 lg:mt-4">
+            <ExploreCard size="small" locale={locale} />
+          </section>
+
+          <section id="settings" aria-labelledby="home-settings-title" className={cn(SECTION_AT, "border-t pt-8 max-lg:order-11 lg:mt-8")}>
             <SettingsRow
               settings={data.settings}
               contact={customer.contact}
