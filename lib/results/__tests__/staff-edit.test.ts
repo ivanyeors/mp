@@ -101,10 +101,11 @@ describe("request-payment", () => {
     expect(src).toMatch(/\.is\("order_id", null\)/);
   });
 
-  it("sends the update template only when the price actually moved", () => {
-    expect(src).toMatch(/repriced === "updated" && !needsFinish\s*\?\s*renderResultUpdatedEmail/);
+  it("sends the update template only when the price actually moved, and never for a pair, whose email must show both builds", () => {
+    expect(src).toMatch(/const updatedEmail = repriced === "updated" && !needsFinish && !paired;/);
+    expect(src).toMatch(/updatedEmail\s*\?\s*renderResultUpdatedEmail/);
     expect(src).toMatch(
-      /:\s*renderResultAssignedEmail\(\{ \.\.\.spec, needsFinish \}, await loadEmailCopy\(RESULT_EMAIL_COPY\.assigned\)\)/,
+      /:\s*renderResultAssignedEmail\(\s*\{ \.\.\.spec, needsFinish, paired, previousTotal: fromDropped \? null : \(priceChanged\?\.saved \?\? null\) \},\s*await loadEmailCopy\(RESULT_EMAIL_COPY\.assigned\),?\s*\)/,
     );
   });
 

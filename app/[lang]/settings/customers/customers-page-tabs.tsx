@@ -2,8 +2,14 @@
 
 import { useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
-import { Upload } from "lucide-react";
+import { ChevronDown, Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { InfoTip } from "@/components/ui/info-tip";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import type { AftercareCardData } from "@/lib/aftercare/settings";
@@ -80,24 +86,27 @@ export function CustomersPageTabs({
           </InfoTip>
         </div>
         {(importHref || importFittingsHref) && (
-          <div className="flex flex-wrap gap-2">
-            {importHref && (
-              <Button size="sm" variant="outline" asChild>
-                <Link href={importHref}>
-                  <Upload className="mr-1.5 h-4 w-4" />
-                  Import from Shopify
-                </Link>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button size="sm" variant="outline">
+                <Upload className="h-4 w-4" aria-hidden />
+                Import
+                <ChevronDown className="h-4 w-4" aria-hidden />
               </Button>
-            )}
-            {importFittingsHref && (
-              <Button size="sm" variant="outline" asChild>
-                <Link href={importFittingsHref}>
-                  <Upload className="mr-1.5 h-4 w-4" />
-                  Import fittings
-                </Link>
-              </Button>
-            )}
-          </div>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              {importHref && (
+                <DropdownMenuItem asChild className="max-md:min-h-11">
+                  <Link href={importHref}>Customers from Shopify</Link>
+                </DropdownMenuItem>
+              )}
+              {importFittingsHref && (
+                <DropdownMenuItem asChild className="max-md:min-h-11">
+                  <Link href={importFittingsHref}>Fittings</Link>
+                </DropdownMenuItem>
+              )}
+            </DropdownMenuContent>
+          </DropdownMenu>
         )}
       </div>
 

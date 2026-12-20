@@ -10,6 +10,14 @@ export const POINTS_SETTING_KEYS = {
   claimBonus: "points_claim_bonus",
   claimBonusMonths: "points_claim_bonus_months",
   namePillow: "points_name_pillow",
+  careSheets: "points_care_sheets",
+  careCase: "points_care_case",
+  careWhole: "points_care_whole",
+  careMonth: "points_care_month",
+  sleepNight: "points_sleep_night",
+  visit: "points_visit",
+  review: "points_review",
+  googleReview: "points_google_review",
   milestones: "points_milestones",
   inPersonNoticeAt: "points_in_person_notice_at",
 } as const;
@@ -25,6 +33,14 @@ export interface PointsSettings {
   claimBonus: number;
   claimBonusMonths: number;
   namePillow: number;
+  careSheets: number;
+  careCase: number;
+  careWhole: number;
+  careMonth: number;
+  sleepNight: number;
+  visit: number;
+  review: number;
+  googleReview: number;
   milestones: PointsMilestone[];
   inPersonNoticeAt: string | null;
 }
@@ -38,6 +54,14 @@ export const POINTS_DEFAULTS: PointsSettings = {
   claimBonus: 1000,
   claimBonusMonths: 3,
   namePillow: 10,
+  careSheets: 1,
+  careCase: 2,
+  careWhole: 5,
+  careMonth: 5,
+  sleepNight: 1,
+  visit: 50,
+  review: 100,
+  googleReview: 50,
   milestones: [],
   inPersonNoticeAt: null,
 };
@@ -47,9 +71,29 @@ const num = (v: string | undefined, ok: (n: number) => boolean, fallback: number
   return Number.isFinite(n) && ok(n) ? n : fallback;
 };
 
+export const ACTIVITY_AMOUNT_FIELDS = [
+  "careSheets",
+  "careCase",
+  "careWhole",
+  "careMonth",
+  "sleepNight",
+  "visit",
+  "review",
+  "googleReview",
+] as const satisfies readonly (keyof PointsSettings)[];
+export type ActivityAmountField = (typeof ACTIVITY_AMOUNT_FIELDS)[number];
+
+const wholeAmount = (n: number) => Number.isInteger(n) && n >= 0 && n <= 999_999;
+
+const sixDigits = (v: string | undefined, fallback: number) => {
+  const t = v?.trim();
+  return t && /^\d{1,6}$/.test(t) ? Number(t) : fallback;
+};
+
 export function pointsSettingsFromRows(rows: readonly { key: string; value: string | null }[]): PointsSettings {
   const get = (k: string) => rows.find((r) => r.key === k)?.value ?? undefined;
   const launch = get(POINTS_SETTING_KEYS.launchAt)?.trim();
+  const amount = (f: ActivityAmountField) => sixDigits(get(POINTS_SETTING_KEYS[f]), POINTS_DEFAULTS[f]);
   return {
     enabled: get(POINTS_SETTING_KEYS.enabled)?.trim().toLowerCase() === "true",
     launchAt: launch && /^\d{4}-\d{2}-\d{2}/.test(launch) && Number.isFinite(Date.parse(launch)) ? new Date(launch).toISOString() : null,
@@ -58,7 +102,15 @@ export function pointsSettingsFromRows(rows: readonly { key: string; value: stri
     maxShare: num(get(POINTS_SETTING_KEYS.maxShare), (n) => n >= 0 && n <= 1, POINTS_DEFAULTS.maxShare),
     claimBonus: num(get(POINTS_SETTING_KEYS.claimBonus), (n) => Number.isInteger(n) && n >= 0, POINTS_DEFAULTS.claimBonus),
     claimBonusMonths: num(get(POINTS_SETTING_KEYS.claimBonusMonths), (n) => Number.isInteger(n) && n >= 0, POINTS_DEFAULTS.claimBonusMonths),
-    namePillow: num(get(POINTS_SETTING_KEYS.namePillow), (n) => Number.isInteger(n) && n >= 0 && n <= 999_999, POINTS_DEFAULTS.namePillow),
+    namePillow: num(get(POINTS_SETTING_KEYS.namePillow), wholeAmount, POINTS_DEFAULTS.namePillow),
+    careSheets: amount("careSheets"),
+    careCase: amount("careCase"),
+    careWhole: amount("careWhole"),
+    careMonth: amount("careMonth"),
+    sleepNight: amount("sleepNight"),
+    visit: amount("visit"),
+    review: amount("review"),
+    googleReview: amount("googleReview"),
     milestones: parseMilestones(get(POINTS_SETTING_KEYS.milestones)),
     inPersonNoticeAt: dayOrNull(get(POINTS_SETTING_KEYS.inPersonNoticeAt)),
   };
@@ -94,6 +146,8 @@ export function profilePointsView(s: Pick<PointsSettings, "enabled" | "launchAt"
   return s.launchAt === null || Date.parse(s.launchAt) > now.getTime() ? "soon" : "off";
 }
 
+const activityAmount = z.number().int("Whole points.").min(0, "At least 0.").max(1000, "At most 1,000 points (S$10).");
+
 export const PointsSettingsSchema = z
   .object({
     enabled: z.boolean(),
@@ -108,7 +162,15 @@ export const PointsSettingsSchema = z
     maxShare: z.number().gt(0, "Above 0%.").max(1, "At most 100%."),
     claimBonus: z.number().int().min(0).max(100000).refine((n) => n % 100 === 0, "Use whole dollars: a multiple of 100."),
     claimBonusMonths: z.number().int().min(1, "At least 1 month.").max(24, "At most 24 months."),
-    namePillow: z.number().int("Whole points.").min(0, "At least 0.").max(1000, "At most 1,000 points (S$10)."),
+    namePillow: activityAmount,
+    careSheets: activityAmount,
+    careCase: activityAmount,
+    careWhole: activityAmount,
+    careMonth: activityAmount,
+    sleepNight: activityAmount,
+    visit: activityAmount,
+    review: activityAmount,
+    googleReview: activityAmount,
     milestones: z
       .array(
         z.object({
@@ -143,6 +205,7 @@ export function pointsSettingsToRows(s: PointsSettings): { upsert: { key: string
     { key: POINTS_SETTING_KEYS.claimBonus, value: String(s.claimBonus) },
     { key: POINTS_SETTING_KEYS.claimBonusMonths, value: String(s.claimBonusMonths) },
     { key: POINTS_SETTING_KEYS.namePillow, value: String(s.namePillow) },
+    ...ACTIVITY_AMOUNT_FIELDS.map((f) => ({ key: POINTS_SETTING_KEYS[f], value: String(s[f]) })),
     { key: POINTS_SETTING_KEYS.milestones, value: formatMilestones(s.milestones) },
   ];
   const remove: string[] = [];

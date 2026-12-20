@@ -5,6 +5,7 @@ import dynamic from "next/dynamic";
 import { AlertTriangle, ArrowDownRight, ArrowUpRight, Minus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { DatePicker } from "@/components/ui/date-picker";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -495,13 +496,13 @@ export function AnnotationsPanel({ annotations, onChange }: { annotations: Annot
         <div className="text-xs text-muted-foreground">No annotations in this range.</div>
       )}
       <form
-        className="grid gap-2 sm:grid-cols-[9rem_9rem_1fr_1fr_auto]"
+        className="grid gap-2 sm:grid-cols-[11rem_9rem_1fr_1fr_auto]"
         onSubmit={(e) => {
           e.preventDefault();
           add();
         }}
       >
-        <Input type="date" value={date} max={today} onChange={(e) => setDate(e.target.value)} aria-label="Date" />
+        <DatePicker value={date} max={today} onChange={setDate} aria-label="Date" />
         <select
           value={category}
           onChange={(e) => setCategory(e.target.value)}

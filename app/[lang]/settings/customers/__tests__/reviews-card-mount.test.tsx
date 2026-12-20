@@ -47,6 +47,7 @@ const DATA: CustomerReviewsData = {
   ],
   request: null,
   possible: [],
+  googleClaimedAt: null,
 };
 
 const mount = async (initialData: CustomerReviewsData | null, onCount: (n: number) => void) => {

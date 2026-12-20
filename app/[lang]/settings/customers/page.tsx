@@ -5,7 +5,6 @@ import { withLocale } from "@/lib/i18n/routing";
 import { listAdminCustomers } from "@/lib/ecommerce/admin/customers";
 import { customerFilterParams, parseCustomerFilters, searchParamsFromRecord } from "@/lib/crm/customer-filters";
 import { getLifecycleSummary } from "@/lib/crm/lifecycle-summary-server";
-import { getReturningCustomers } from "@/lib/crm/returning-customers-server";
 import { getSiteSettings } from "@/lib/site-settings";
 import { SLA_SETTING_KEYS, parseSlaSettings } from "@/lib/sla-reminders";
 import { readTelegramUpdates } from "@/lib/crm/telegram-updates-server";
@@ -47,10 +46,9 @@ export default async function SettingsCustomersPage({
     const first = { ...filters, page: 1, limit: LIMIT };
 
     const followUpScope = parseFollowUpScope(scope);
-    const [customers, lifecycle, returning, segments, campaigns, telegramUpdates, aftercare, followUps] = await Promise.all([
+    const [customers, lifecycle, segments, campaigns, telegramUpdates, aftercare, followUps] = await Promise.all([
         listAdminCustomers(customerFilterParams(first, { paging: true })),
         getLifecycleSummary(),
-        getReturningCustomers(),
         listSegments().catch(() => undefined),
         listCampaignFilterOptions(supabaseAdmin(), filters.campaign ? [filters.campaign.id] : []).catch(() => []),
         view === "settings" ? readTelegramUpdatesCard() : Promise.resolve(undefined),
@@ -89,7 +87,9 @@ export default async function SettingsCustomersPage({
                 initialFilters={first}
                 ignoredFilters={ignored}
                 lifecycle={lifecycle}
-                returning={returning}
+                retentionHref={
+                    hasPermission(ctx, "analytics") ? withLocale("/settings/analytics?tab=retention", locale) : undefined
+                }
                 initialSegments={segments}
                 campaigns={campaigns}
                 canEdit={canEdit}

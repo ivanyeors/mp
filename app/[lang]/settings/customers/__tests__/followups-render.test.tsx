@@ -88,7 +88,7 @@ describe("Follow-ups on the Customer page", () => {
   it("has the form in the composer, with tomorrow and you as defaults", () => {
     const html = form();
     for (const c of FORM_CONTROLS) expect(html, c).toContain(c);
-    expect(html).toContain('value="2026-10-22"');
+    expect(html).toContain("Thu, 22 Oct 2026");
   });
 
   it("renders Done, Reassign and delete on Now for customers-edit", () => {

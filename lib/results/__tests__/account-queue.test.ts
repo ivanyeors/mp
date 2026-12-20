@@ -126,6 +126,27 @@ describe("Record in-store payment… on the Customer page", () => {
     expect(resultActions(entryOf([savedNotBought("s")], "s"), [], ORDERS, NOW).recordPayment).toBe(true);
   });
 
+  it("is offered on Left at the card step: Staff judge whether its customer paid at the counter", () => {
+    const cardStep = row("c", { status: "held", source: "online_purchase", authorized_amount: 510 });
+    expect(resultActions(entryOf([cardStep], "c"), [], ORDERS, NOW).recordPayment).toBe(true);
+    const carded = row("k", { status: "held", source: "online_purchase", authorized_amount: 510, payment_intent_id: "pi_k" });
+    expect(resultActions(entryOf([carded], "k"), [], ORDERS, NOW).recordPayment).toBe(false);
+  });
+
+  it("is offered on Hold expired with no card hold, but not once its card was held or its balance paid online", () => {
+    const ranOut = row("x", { status: "expired", source: "online_purchase", authorized_amount: 510 });
+    expect(resultActions(entryOf([ranOut], "x"), [], ORDERS, NOW).recordPayment).toBe(true);
+    const carded = row("y", { status: "expired", source: "online_purchase", authorized_amount: 510, payment_intent_id: "pi_y" });
+    expect(resultActions(entryOf([carded], "y"), [], ORDERS, NOW).recordPayment).toBe(false);
+    const toppedUp = row("z", { status: "expired", source: "online_purchase", authorized_amount: 510, topup_paid_at: ago(1) });
+    expect(resultActions(entryOf([toppedUp], "z"), [], ORDERS, NOW).recordPayment).toBe(false);
+  });
+
+  it("is not offered on a Partner-assisted one at the card step, which keeps its card hold", () => {
+    const partner = row("p", { status: "held", source: "online_purchase", authorized_amount: 510, attribution_source: "assist" });
+    expect(resultActions(entryOf([partner], "p"), [], ORDERS, NOW).recordPayment).toBe(false);
+  });
+
   it("is not offered on an Assisted one, which its customer pays from the finish page", () => {
     expect(resultActions(entryOf([didNotPay("a", { source: "staff_assisted" })], "a"), [], ORDERS, NOW).recordPayment).toBe(false);
   });

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { groupByPerson } from "@/lib/results/account-results";
+import { groupByPerson, loadAccountResults } from "@/lib/results/account-results";
+import { fakeSupabaseAdmin } from "@/lib/supabase/__tests__/fake-admin";
 
 const sleepers = [
   { id: "s-mum", name: "Mum" },
@@ -63,6 +64,35 @@ describe("groupByPerson", () => {
       ["For you", ["mine"]],
       ["For Mum", ["mum"]],
       ["For someone else", ["blank", "gone"]],
+    ]);
+  });
+});
+
+describe("loadAccountResults", () => {
+  it("shows the customer's own choice, not a build Staff saved on a Result still held, until it is sent", async () => {
+    const base = {
+      customer_id: "c1",
+      customer_email: null,
+      source: "online_purchase",
+      data: {},
+      product_type: "pillow",
+      suggested_size: "M",
+      suggested_tier: "premium",
+      suggested_length: null,
+      assigned_size: "L",
+      assigned_tier: "basic",
+      assigned_length: null,
+    };
+    const db = {
+      mp_config_responses: [
+        { ...base, id: "saved", status: "held", created_at: "2026-12-19T02:00:00Z" },
+        { ...base, id: "sent", status: "assigned", created_at: "2026-12-19T01:00:00Z" },
+      ],
+    };
+    const { people } = await loadAccountResults(fakeSupabaseAdmin(db) as never, { id: "c1", email: null });
+    expect(people.flatMap((p) => p.results.map((r) => [r.id, r.product, r.fit]))).toEqual([
+      ["saved", "Mpillow Premium", "Size M"],
+      ["sent", "Mpillow Basic", "Size L"],
     ]);
   });
 });

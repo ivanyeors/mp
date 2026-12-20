@@ -33,6 +33,13 @@ describe("the company folder", () => {
     }
   });
 
+  it("runs the four weekly security agents as one scheduled task, each still an agent of its own", () => {
+    const weekly = company.agents.filter((x) => x.parent === "security");
+    expect(weekly.map((x) => x.id)).toEqual(["sec-surface", "sec-code", "sec-data", "sec-threat"]);
+    expect(new Set(weekly.flatMap((x) => (x.tasks ?? []).map((t) => t.trigger)))).toEqual(new Set(["trig_01Msv1ChZ2d2n7UWcxnGc9jU"]));
+    for (const a of weekly) expect(a.body, a.id).toContain(`_${a.id}_weekly.md`);
+  });
+
   it("aligns every agent key result to an OKR that exists", () => {
     const ids = new Set(company.okrs.map((o) => o.id));
     for (const o of company.okrs.filter((x) => x.parent)) expect(ids.has(o.parent!), o.id).toBe(true);
@@ -57,6 +64,16 @@ describe("companyProblems", () => {
       "y: body not written",
       'OKR y-1: parent "KR9.9" is not an OKR',
     ]);
+  });
+
+  it("names a shared task whose schedule differs between the agents that list it", () => {
+    const later = TASK.replace("0 9 * * 1", "30 9 * * 1");
+    const dir = fixture({
+      "ceo.md": agent(`id: ceo\nname: Agent 0\nparent: null\nkind: ceo\nstatus: Live\norder: 0\n${TASK}`),
+      "x.md": agent(`id: x\nname: X\nparent: ceo\nkind: agent\nstatus: Live\norder: 1\n${TASK}`),
+      "y.md": agent(`id: y\nname: Y\nparent: ceo\nkind: agent\nstatus: Live\norder: 2\n${later}`),
+    });
+    expect(companyProblems(readCompany(dir))).toEqual(["y: task trig_01abc has another name or schedule in another agent's file"]);
   });
 
   it("refuses a file whose id does not match its name, or an unknown kind", () => {

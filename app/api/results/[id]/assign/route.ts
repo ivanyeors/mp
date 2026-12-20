@@ -8,6 +8,7 @@ import { needsCustomerFinish } from "@/lib/results/needs-customer-finish";
 import { filterSelectableFillingTemplates } from "@/lib/filling-templates";
 import { loadTemplateKeys } from "@/lib/filling-templates/membership";
 import { transitionResult } from "@/lib/result-lifecycle";
+import { assignKeepsDropped } from "@/lib/results/dropped-assignment";
 import { decideFillingAssign } from "@/lib/results/filling-assign";
 import {
   derivePackList,
@@ -25,7 +26,7 @@ import {
 import { priceResult } from "@/lib/result-pricing";
 import { placedChargeLines, priceComposedBuild, resolvePreferences } from "@/lib/pricing/composed-price";
 import { loadResultServiceLines, sumServiceLines } from "@/lib/pricing/service-lines";
-import { pairAuthorized, pickPartner } from "@/lib/results/paired-build";
+import { holdAtAccept, pickPartner } from "@/lib/results/paired-build";
 import { resultShippingAndTax } from "@/lib/results/shipping";
 import { discountRowOf, resultCouponPricing } from "@/lib/results/discount";
 import { getEmailTransport } from "@/lib/email";
@@ -126,7 +127,7 @@ export async function POST(
   const { data: row, error: loadErr } = await admin
     .from("mp_config_responses")
     .select(
-      "id, status, source, product_type, suggested_size, suggested_tier, suggested_length, preference_lines, addon_lines, shipping_method, shipping_address, shipping_rate, authorized_amount, currency, payment_intent_id, filling_template_id, customer_email, access_token, measured_by_type, coupon_code, coupon_terms, paired_build_id",
+      "id, status, source, product_type, suggested_size, suggested_tier, suggested_length, preference_lines, addon_lines, shipping_method, shipping_address, shipping_rate, authorized_amount, currency, payment_intent_id, filling_template_id, customer_email, access_token, measured_by_type, coupon_code, coupon_terms, paired_build_id, created_at, order_id, topup_paid_at, assigned_at, updated_at",
     )
     .eq("id", id)
     .maybeSingle();
@@ -209,6 +210,7 @@ export async function POST(
   let placementRows: Array<{ section: string; sub_section: string; slot: number; item_id: number; row_index?: number | null; insert_order?: number | null; offset_x_mm?: number | null; offset_y_mm?: number | null }> | null =
     input.placements ?? null;
   let tplPlacementRows: Array<PillowPlacementRow | BolsterPlacementRow> = [];
+  let templateHasNoLayout = false;
   if (placementRows) {
     const { data: tplPl, error: tplPlErr } = await admin
       .from(isBolster ? "bolster_template_placements" : "filling_template_placements")
@@ -225,6 +227,7 @@ export async function POST(
         );
       }
       placementRows = null;
+      templateHasNoLayout = true;
     } else {
       const cats = await lookupPlacementKinds(admin, placementRows.map((r) => r.item_id));
       if (!cats.ok) return NextResponse.json({ error: cats.error }, { status: 400 });
@@ -246,6 +249,8 @@ export async function POST(
   if (!lifecycle.ok) {
     return NextResponse.json({ error: lifecycle.error }, { status: 400 });
   }
+  const staysDropped = assignKeepsDropped(row);
+  const savedStatus = staysDropped ? "held" : lifecycle.status;
 
   const composed = await loadComposedSellable(
     admin,
@@ -427,7 +432,7 @@ export async function POST(
     fingerprint = decision.fillingFingerprint;
   }
 
-  const { data: updatedRows, error: updateErr } = await admin
+  const saving = admin
     .from("mp_config_responses")
     .update({
       assigned_size: assignedSize,
@@ -435,19 +440,33 @@ export async function POST(
       assigned_length: assignedLength,
       filling_template_id: persistedTemplateId,
       final_amount: finalAmount,
-      status: lifecycle.status,
-      assigned_at: new Date().toISOString(),
-      ...(fingerprint !== undefined ? { filling_fingerprint: fingerprint } : {}),
+      status: savedStatus,
+      ...(staysDropped ? {} : { assigned_at: new Date().toISOString() }),
+      ...(templateHasNoLayout ? { filling_fingerprint: null } : fingerprint !== undefined ? { filling_fingerprint: fingerprint } : {}),
     })
     .eq("id", id)
-    .eq("status", "held")
-    .select("id");
+    .eq("status", "held");
+  const { data: updatedRows, error: updateErr } = await (staysDropped
+    ? saving.eq("updated_at", row.updated_at)
+    : saving
+  ).select("id");
 
   if (updateErr) {
     return NextResponse.json({ error: updateErr.message }, { status: 500 });
   }
   if (!updatedRows?.length) {
-    return NextResponse.json({ error: "This Result has already moved on" }, { status: 409 });
+    return NextResponse.json(
+      { error: staysDropped ? "This Result changed while you were saving. Refresh and save again." : "This Result has already moved on" },
+      { status: 409 },
+    );
+  }
+
+  if (templateHasNoLayout) {
+    const { error: clearErr } = await admin
+      .from(isBolster ? "result_bolster_filling_placements" : "result_filling_placements")
+      .delete()
+      .eq("result_id", id);
+    if (clearErr) return NextResponse.json({ error: clearErr.message }, { status: 500 });
   }
 
   if (placementRows) {
@@ -492,14 +511,15 @@ export async function POST(
   if (row.paired_build_id) {
     const { data: members } = await admin
       .from("mp_config_responses")
-      .select("id, status, product_type, assigned_size, assigned_tier, assigned_length, final_amount, authorized_amount, payment_intent_id")
+      .select("id, status, paired_build_id, product_type, assigned_size, assigned_tier, assigned_length, final_amount, authorized_amount, payment_intent_id")
       .eq("paired_build_id", row.paired_build_id);
     const partner = pickPartner(members ?? [], id);
+    const acceptsOn = (members ?? []).find((m) => m.id === row.paired_build_id);
     pairStillBuilding = partner?.status === "held";
     emailResultId = row.paired_build_id;
     emailPricing = {
       ...pricingBreakdown,
-      authorized: pairAuthorized((members ?? []).filter((m) => m.payment_intent_id)),
+      authorized: acceptsOn ? holdAtAccept(acceptsOn, members ?? []) : null,
     };
     if (partner?.status === "assigned" && partner.final_amount != null) {
       pairedLine = {
@@ -513,7 +533,7 @@ export async function POST(
   }
 
   let emailStatus: "sent" | "failed" | "skipped" = "skipped";
-  if (row.customer_email && row.access_token && !pairStillBuilding) {
+  if (row.customer_email && row.access_token && !pairStillBuilding && !staysDropped) {
     emailStatus = await sendAssignedEmail({
       to: row.customer_email,
       resultId: emailResultId,
@@ -535,7 +555,8 @@ export async function POST(
   return NextResponse.json({
     ok: true,
     resultId: id,
-    status: lifecycle.status,
+    status: savedStatus,
+    staysDropped,
     assignedSize,
     assignedTier,
     assignedLength,

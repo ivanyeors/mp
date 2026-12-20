@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState, type MouseEvent } from "react";
+import { useCallback, useEffect, useId, useState, type MouseEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AlertTriangle, Bookmark, Loader2, Mail, MoreHorizontal } from "lucide-react";
@@ -34,6 +34,7 @@ import {
 } from "@/lib/crm/segment-rules";
 
 const SEGMENTS_URL = "/api/settings/customers/segments";
+const SEGMENTS_SHOWN = 5;
 
 async function readError(res: Response, fallback: string): Promise<string> {
     const payload = await res.json().catch(() => null);
@@ -46,7 +47,7 @@ async function fetchSegments(): Promise<CustomerSegment[]> {
     return ((await res.json()) as { rows: CustomerSegment[] }).rows;
 }
 
-const plainClick = (e: MouseEvent) => e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey;
+export const plainClick = (e: MouseEvent) => e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey;
 
 type NameDialog = { mode: "create" } | { mode: "rename"; segment: CustomerSegment };
 
@@ -77,6 +78,8 @@ export function SegmentsRow({
     const [name, setName] = useState("");
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState<string | null>(null);
+    const [expanded, setExpanded] = useState(false);
+    const chipsId = useId();
 
     const reload = useCallback(async () => {
         try {
@@ -110,6 +113,11 @@ export function SegmentsRow({
     const offerUpdate = canEdit && filtered && active !== null && (changed || active.needsReview);
     const offerSave = canEdit && filtered && active === null;
     const emailActive = active && !changed ? segmentCampaignHref(newCampaignPath, active) : null;
+
+    const firstFew = list.slice(0, SEGMENTS_SHOWN);
+    const collapsed = active && !firstFew.some((s) => s.id === active.id) ? [...firstFew, active] : firstFew;
+    const more = list.length - collapsed.length;
+    const shown = expanded ? list : collapsed;
 
     if (!list.length && !offerSave && !loadFailed) return null;
 
@@ -186,12 +194,15 @@ export function SegmentsRow({
     return (
         <section aria-label="Segments" className="space-y-2">
             <div className="flex flex-wrap items-center gap-2">
-                <div className="flex items-center gap-2 max-md:-mx-3 max-md:w-[calc(100%+1.5rem)] max-md:overflow-x-auto max-md:px-3 md:contents">
+                <div
+                    id={chipsId}
+                    className="flex items-center gap-2 max-md:-mx-3 max-md:w-[calc(100%+1.5rem)] max-md:overflow-x-auto max-md:px-3 md:contents"
+                >
                     <span className="inline-flex shrink-0 items-center gap-1 text-sm text-muted-foreground">
                         <Bookmark className="h-3.5 w-3.5" />
                         Segments
                     </span>
-                    {list.map((s) => {
+                    {shown.map((s) => {
                         const isActive = active?.id === s.id;
                         const emailHref = segmentCampaignHref(newCampaignPath, s);
                         const hasMenu = canEdit || emailHref !== null;
@@ -270,6 +281,18 @@ export function SegmentsRow({
                             </span>
                         );
                     })}
+                    {more > 0 && (
+                        <button
+                            type="button"
+                            aria-expanded={expanded}
+                            aria-controls={chipsId}
+                            aria-label={expanded ? "Show fewer Segments" : `Show ${more} more Segments`}
+                            onClick={() => setExpanded((open) => !open)}
+                            className="inline-flex min-h-8 shrink-0 items-center rounded-full px-3 text-sm font-medium text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground active:bg-press focus-visible:ring-2 focus-visible:ring-ring max-md:min-h-11"
+                        >
+                            {expanded ? "Show fewer" : `+${more} more`}
+                        </button>
+                    )}
                 </div>
                 {loadFailed && <span className="text-sm text-muted-foreground">Segments could not be loaded.</span>}
                 {offerSave && (

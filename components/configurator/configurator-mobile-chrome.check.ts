@@ -44,7 +44,9 @@ for (const src of [mp, bolster]) {
 assert.match(mp, /currentStep !== "welcome" && !isMobile/);
 assert.match(mp, /ConfiguratorMobileCloseBar/);
 
-assert.match(bolster, /!isMobile && \([\s\S]*?Particles[\s\S]*?DotPattern/);
+for (const src of [mp, bolster]) {
+  assert.doesNotMatch(src, /<Particles|<DotPattern/, "the preview stage has no particle field or dot grid behind the x-ray");
+}
 assert.match(bolster, /state\.step !== "welcome" && isMobile/);
 
 assert.equal(configuratorOuterPadClassName, "p-4 max-md:px-3");

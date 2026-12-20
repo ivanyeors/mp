@@ -1,4 +1,4 @@
-import { parseAddonQuantities } from "@/lib/results/addons";
+import { isBolsterLength, parseAddonQuantities, type BolsterLength } from "@/lib/results/addons";
 import {
   parsePillowAssistDraft,
   type PillowAssistDraft,
@@ -39,6 +39,7 @@ export type HoldCancelDraft = {
   heightUnit?: "cm" | "m" | "in";
   heightCm?: string;
   sleepPosition?: "side" | "stomach" | "other" | null;
+  bolsterLength?: BolsterLength;
   selections: HoldPrepSelections;
   staffAssist?: PillowAssistDraft;
 };
@@ -143,6 +144,9 @@ export function parseHoldCancelDraft(raw: unknown): HoldCancelDraft | null {
       d.sleepPosition === null
         ? d.sleepPosition
         : undefined,
+    ...(isBolsterLength(d.bolsterLength)
+      ? { bolsterLength: d.bolsterLength }
+      : {}),
     selections,
     ...(staffAssist ? { staffAssist } : {}),
   };

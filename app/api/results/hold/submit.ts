@@ -78,6 +78,7 @@ import { getAdminContext, requireAdmin } from "@/lib/auth/admin";
 import { hasPermission } from "@/lib/auth/permissions";
 import { getPublicOrigin } from "@/lib/site-url";
 import { isAwaitingCard, savedWithoutCard } from "@/lib/results/awaiting-card";
+import { buildOfStoredMix } from "@/lib/results/dropped-assignment";
 import { MIN_CHARGE } from "@/lib/staff-orders/shared";
 import { errorTextWithoutStripeRequestId } from "@/lib/stripe/error-text";
 import {
@@ -311,7 +312,7 @@ export async function submitResult(
     ? await admin
         .from("mp_config_responses")
         .select(
-          "source, attribution_source, status, access_token, customer_id, customer_email, order_id, payment_intent_id, measured_by_type, measured_by_staff_id, paired_build_id, authorized_amount, filling_template_id, product_type, suggested_size, suggested_tier, suggested_length",
+          "source, attribution_source, status, access_token, customer_id, customer_email, order_id, payment_intent_id, measured_by_type, measured_by_staff_id, paired_build_id, authorized_amount, filling_template_id, product_type, suggested_size, suggested_tier, suggested_length, assigned_size, assigned_tier, assigned_length, final_amount, updated_at",
         )
         .eq("id", input.responseId)
         .maybeSingle()
@@ -373,11 +374,14 @@ export async function submitResult(
     filling_fingerprint: string | null;
     filling_template_id: number | null;
     suggested_length: string | null;
+    assigned_length: string | null;
+    final_amount: number | string | null;
+    updated_at: string | null;
   } | null = null;
   if (paired) {
     const { data, error } = await admin
       .from("mp_config_responses")
-      .select("status, paired_build_id, payment_intent_id, filling_fingerprint, filling_template_id, suggested_length")
+      .select("status, paired_build_id, payment_intent_id, filling_fingerprint, filling_template_id, suggested_length, assigned_length, final_amount, updated_at")
       .eq("id", paired.responseId)
       .maybeSingle();
     if (error) return NextResponse.json({ error: error.message }, { status: 500 });
@@ -773,14 +777,16 @@ export async function submitResult(
     return NextResponse.json({ error: PRICING_UNAVAILABLE_MESSAGE, code: "pricing_unavailable" }, { status: 409 });
   }
   const holdTotal = companion ? round2(priced.total + companion.total) : priced.total;
+  const anchorMixBuild = assisted ? buildOfStoredMix(assisted) : null;
+  const anchorBuildUnchanged =
+    assisted?.product_type === productType &&
+    anchorMixBuild?.size === (input.suggestedSize ?? null) &&
+    anchorMixBuild?.tier === (input.suggestedTier ?? null) &&
+    anchorMixBuild?.length === (input.suggestedLength ?? null);
+  const dropsStaleMix = !fillingSnapshot && !anchorBuildUnchanged && assisted?.status === "held";
   if (mode === "in_person") {
     const savedMix = async (table: string, id: string | undefined) =>
       id ? ((await admin.from(table).select("result_id").eq("result_id", id)).data?.length ?? 0) > 0 : false;
-    const anchorBuildUnchanged =
-      assisted?.product_type === productType &&
-      (assisted.suggested_size ?? null) === (input.suggestedSize ?? null) &&
-      (assisted.suggested_tier ?? null) === (input.suggestedTier ?? null) &&
-      (assisted.suggested_length ?? null) === (input.suggestedLength ?? null);
     const anchorHasMix =
       fillingSnapshot != null ||
       (anchorBuildUnchanged &&
@@ -789,7 +795,8 @@ export async function submitResult(
     const companionHasMix =
       !paired ||
       companionSnapshot != null ||
-      (companionPrior?.suggested_length === paired.suggestedLength &&
+      (companionPrior != null &&
+        buildOfStoredMix({ ...companionPrior, product_type: "bolster" }).length === paired.suggestedLength &&
         (companionPrior.filling_template_id != null ||
           (await savedMix("result_bolster_filling_placements", paired.responseId))));
     if (!anchorHasMix || !companionHasMix) {
@@ -908,6 +915,10 @@ export async function submitResult(
     suggested_size: productType === "pillow" ? input.suggestedSize! : null,
     suggested_tier: productType === "pillow" ? input.suggestedTier! : null,
     suggested_length: productType === "bolster" ? input.suggestedLength! : null,
+    assigned_size: null,
+    assigned_tier: null,
+    assigned_length: null,
+    final_amount: null,
     preference_lines: preferenceLines,
     addon_lines: addonLines,
     shipping_method: shippingMethod?.slug ?? null,
@@ -939,7 +950,9 @@ export async function submitResult(
           filling_fingerprint: fillingSnapshot.fingerprint,
           filling_template_id: fillingSnapshot.fillingTemplateId,
         }
-      : {}),
+      : dropsStaleMix
+        ? { filling_fingerprint: null, filling_template_id: null }
+        : {}),
   };
 
   const returnLocale = localeFromRequestCookie(req);
@@ -1006,12 +1019,20 @@ export async function submitResult(
       assisted.payment_intent_id == null
         ? update.is("payment_intent_id", null)
         : update.eq("payment_intent_id", assisted.payment_intent_id);
+    if (assisted.status === "held" && assisted.updated_at) update = update.eq("updated_at", assisted.updated_at);
     write = await update.select("id");
   } else {
     write = await admin.from("mp_config_responses").insert(row).select("id");
   }
   const notWritten = resultWriteRefusal(write);
   if (notWritten) return notWritten;
+  if (dropsStaleMix) {
+    // ponytail: the row and its placements are separate writes, so a failed delete here leaves the old build's placements, which the build loader prefers over a template. Upgrade: write the row and its placements in one RPC.
+    const staleMixTable =
+      assisted?.product_type === "bolster" ? "result_bolster_filling_placements" : "result_filling_placements";
+    const { error: staleMixErr } = await admin.from(staleMixTable).delete().eq("result_id", resultId);
+    if (staleMixErr) return NextResponse.json({ error: staleMixErr.message }, { status: 500 });
+  }
 
   if (assisted?.paired_build_id === resultId) {
     const keep = paired?.responseId ?? resultId;
@@ -1080,15 +1101,16 @@ export async function submitResult(
           : null,
       paired_build_id: resultId,
     };
+    let companionUpdate = admin
+      .from("mp_config_responses")
+      .update(companionRow)
+      .eq("id", paired.responseId)
+      .eq("paired_build_id", resultId)
+      .eq("status", "held")
+      .is("payment_intent_id", null);
+    if (companionPrior?.updated_at) companionUpdate = companionUpdate.eq("updated_at", companionPrior.updated_at);
     const companionWrite = companionPrior
-      ? await admin
-          .from("mp_config_responses")
-          .update(companionRow)
-          .eq("id", paired.responseId)
-          .eq("paired_build_id", resultId)
-          .eq("status", "held")
-          .is("payment_intent_id", null)
-          .select("id")
+      ? await companionUpdate.select("id")
       : await admin.from("mp_config_responses").insert(companionRow).select("id");
     if (companionWrite.error) {
       return NextResponse.json({ error: companionWrite.error.message }, { status: 500 });

@@ -1,10 +1,8 @@
-import { limitText, narrowLimit, withinLimit } from "@/lib/rules-engine/input-limits";
+import { HUMAN_HEIGHT, limitText, narrowLimit, withinLimit } from "@/lib/rules-engine/input-limits";
 import type { CmLimit } from "@/lib/rules-engine/types";
 import { CM_PER_INCH, cmToInches, inchesToCm, roundCm } from "@/lib/rules-engine/units";
 
 export type HeightUnit = "cm" | "m" | "in";
-
-const HUMAN_HEIGHT: CmLimit = { minCm: 80, maxCm: 250 };
 
 export function heightLimit(engineLimit?: CmLimit): CmLimit {
   return engineLimit ? narrowLimit(HUMAN_HEIGHT, engineLimit) : HUMAN_HEIGHT;

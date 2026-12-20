@@ -3,6 +3,7 @@
 
 import noComment from "./no-comment.mjs";
 import noEffect from "./no-effect.mjs";
+import noNativeDateInput from "./no-native-date-input.mjs";
 import positionedScroller from "./positioned-scroller.mjs";
 import telegramLink from "./telegram-link.mjs";
 
@@ -11,6 +12,7 @@ const plugin = {
   rules: {
     "no-comment": noComment,
     "no-effect": noEffect,
+    "no-native-date-input": noNativeDateInput,
     "positioned-scroller": positionedScroller,
     "telegram-link": telegramLink,
   },

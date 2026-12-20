@@ -11,6 +11,7 @@ import {
 import { getAdminContext, requireAdmin } from "@/lib/auth/admin";
 import { recordAdminAction } from "@/lib/auth/audit";
 import { addOrderTimelineEvent } from "@/lib/ecommerce/orders";
+import { grantVisitAttended } from "@/lib/points/activity";
 import { STAFF_ACTIONS, type StaffAction } from "@/lib/readjustment/lifecycle";
 import { refundCancelledReadjustment } from "@/lib/readjustment/refund";
 import { getSiteSettings } from "@/lib/site-settings";
@@ -152,6 +153,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       { readjustment_booking_id: id },
     ).catch(() => {});
   }
+
+  if (action === "attended") await grantVisitAttended(admin, id);
 
   await recordAdminAction({
     actor: await getAdminContext(),

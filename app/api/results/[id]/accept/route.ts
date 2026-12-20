@@ -17,10 +17,10 @@ import { needsCustomerFinish } from "@/lib/results/needs-customer-finish";
 import { settleResult } from "@/lib/results/settlement";
 import {
   companionAtAccept,
+  holdAtAccept,
   isAnchor,
   isCompanion,
   liveCompanions,
-  pairAuthorized,
   pickPartner,
 } from "@/lib/results/paired-build";
 import { createResultOrder, RESULT_ORDER_COLUMNS, resultOrderTotals } from "@/lib/results/result-order";
@@ -164,13 +164,7 @@ export async function POST(
     );
   }
 
-  const authorized = !row.payment_intent_id
-    ? null
-    : isAnchor(row)
-      ? pairAuthorized(companion ? [row, companion] : [row])
-      : row.authorized_amount != null
-        ? Number(row.authorized_amount)
-        : null;
+  const authorized = holdAtAccept(row, companions);
   const totals = resultOrderTotals(
     { row, build },
     mate && mateBuild?.ok ? { row: mate, build: mateBuild } : null,

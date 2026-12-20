@@ -18,6 +18,7 @@ const h = vi.hoisted(() => ({
   createOrder: vi.fn(),
   sendPaymentRequest: vi.fn(),
   bolsterMix: [] as Array<Record<string, unknown>>,
+  onUpdate: null as null | ((patch: Record<string, unknown>) => void),
 }));
 
 vi.mock("@/lib/supabase/server", () => ({
@@ -51,6 +52,7 @@ vi.mock("@/lib/supabase/server", () => ({
           h.rows.set(payload.id as string, { ...payload });
           return [{ ...payload }];
         }
+        if (op === "update") h.onUpdate?.(payload);
         if (op === "update" && h.loseRace) return [];
         const hit = [...h.rows.values()].filter((r) => filters.every((f) => f(r)));
         for (const r of hit) {
@@ -197,6 +199,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   h.rows.clear();
   h.loseRace = false;
+  h.onUpdate = null;
   h.rows.set(ID, {
     id: ID,
     status: null,
@@ -424,6 +427,66 @@ describe("POST /api/staff-orders/from-result refuses before anything is written"
       expect(h.rows.get(ID)?.status).toBeNull();
       expect(h.customerForCustomisation).not.toHaveBeenCalled();
       expect(h.createOrder).not.toHaveBeenCalled();
+    });
+
+    const staffSaved = { status: "held", assigned_size: "L", assigned_tier: "premium", assigned_length: null, final_amount: 420 };
+
+    it("MONEY: the Mpillow's mix was saved with Staff's build (L), so Pay for the customer's M is refused, nothing written", async () => {
+      h.rows.set(ID, { ...h.rows.get(ID)!, ...staffSaved });
+      const before = structuredClone(h.rows.get(ID));
+      const res = await pay();
+      expect(res.status).toBe(400);
+      expect(await res.json()).toMatchObject({ error: "Lay out the fillings before paying." });
+      expect(h.rows.get(ID)).toEqual(before);
+      expect(h.createOrder).not.toHaveBeenCalled();
+    });
+
+    it("Pay for the build Staff saved, with no mix re-sent, uses the mix saved with it", async () => {
+      h.rows.set(ID, { ...h.rows.get(ID)!, ...staffSaved });
+      const res = await pay({ suggestedSize: "L" });
+      expect(res.status).toBe(500);
+      expect(h.createOrder).toHaveBeenCalledTimes(1);
+      expect(h.rows.get(ID)).toMatchObject({ suggested_size: "L", suggested_tier: "premium", filling_template_id: 7 });
+    });
+
+    it("MONEY: the Mbolster's mix was saved with Staff's long, so Pay for medium is refused, its mix untouched", async () => {
+      savedCompanion();
+      h.rows.set(COMPANION, { ...h.rows.get(COMPANION)!, assigned_length: "long", final_amount: 180 });
+      const res = await pay(paired("medium"));
+      expect(res.status).toBe(400);
+      expect(await res.json()).toMatchObject({ error: "Lay out the fillings before paying." });
+      expect(h.bolsterMix).toEqual([{ result_id: COMPANION, slot: 1, item_id: 9 }]);
+      expect(h.createOrder).not.toHaveBeenCalled();
+    });
+
+    it("MONEY: after its unpaid Order was cancelled, the mix belongs to the Order's build (L), so Pay for M is refused", async () => {
+      h.rows.set(ID, { ...h.rows.get(ID)!, ...staffSaved, final_amount: null });
+      const res = await pay();
+      expect(res.status).toBe(400);
+      expect(await res.json()).toMatchObject({ error: "Lay out the fillings before paying." });
+      expect(h.createOrder).not.toHaveBeenCalled();
+    });
+
+    it("MONEY: a Save assignment on the Mbolster that lands while Pay runs is not written over", async () => {
+      savedCompanion();
+      h.rows.set(COMPANION, { ...h.rows.get(COMPANION)!, updated_at: "t1" });
+      h.onUpdate = (patch) => {
+        if (patch.product_type !== "bolster") return;
+        Object.assign(h.rows.get(COMPANION)!, { assigned_length: "long", final_amount: 180, filling_template_id: 12, updated_at: "t2" });
+      };
+      const res = await pay(paired("medium"));
+      expect(res.status).toBe(409);
+      expect(h.rows.get(COMPANION)).toMatchObject({ assigned_length: "long", final_amount: 180, filling_template_id: 12 });
+      expect(h.createOrder).not.toHaveBeenCalled();
+    });
+
+    it("Pay for the Mbolster length Staff saved uses the mix saved with it", async () => {
+      savedCompanion();
+      h.rows.set(COMPANION, { ...h.rows.get(COMPANION)!, assigned_length: "long", final_amount: 180 });
+      const res = await pay(paired("long"));
+      expect(res.status).toBe(500);
+      expect(h.createOrder).toHaveBeenCalledTimes(1);
+      expect(h.bolsterMix).toEqual([{ result_id: COMPANION, slot: 1, item_id: 9 }]);
     });
 
     it("the same build pressed again with no mix re-sent goes through and keeps both mixes", async () => {

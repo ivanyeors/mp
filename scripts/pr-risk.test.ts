@@ -30,6 +30,24 @@ describe("money paths", () => {
     expect(money).toContain("app/*/shop/checkout/**");
   });
 
+  it("covers the account home's modules that decide what points pay (slice 02 review, 2026-12-19)", () => {
+    for (const file of [
+      "lib/care/schedule.ts",
+      "lib/care/server.ts",
+      "lib/sleep/nights.ts",
+      "lib/sleep/server.ts",
+      "lib/points/activity.ts",
+      "app/[lang]/account/activity-actions.ts",
+      "lib/reviews/shop-reviews.ts",
+      "app/api/shop/reviews/[id]/route.ts",
+      "app/api/settings/readjustments/[id]/route.ts",
+      "lib/crm/google-review-links.ts",
+    ]) {
+      expect(matches(file, money), file).toBe(true);
+    }
+    expect(matches("app/[lang]/account/who-is-this-for-actions.ts", ["app/*/account/activity-actions.ts"])).toBe(false);
+  });
+
   it("is null when there is no list, never an empty list", () => {
     expect(parseMoneyPaths("# Money\n")).toBeNull();
     expect(parseMoneyPaths("---\ntitle: x\n---\n")).toBeNull();

@@ -464,7 +464,7 @@ describe("createOrderFromResult: what it makes and refuses", () => {
     expect(result(PILLOW)).toMatchObject({ status: "held", order_id: null, customer_email: "earlier@example.com" });
   });
 
-  it("a Paired build whose second claim fails leaves the first Result as it was: no Order, no assigned_at, still To do", async () => {
+  it("a Paired build whose other build ends just before the claim leaves the first Result as it was: no Order, no assigned_at, still To do", async () => {
     seed([pillowResult({ paired_build_id: PILLOW }), bolsterResult(COMPANION, { paired_build_id: PILLOW })]);
     const base = supabaseAdmin() as unknown as { from: (t: string) => Record<string, (...a: unknown[]) => unknown> };
     let claims = 0;
@@ -475,7 +475,7 @@ describe("createOrderFromResult: what it makes and refuses", () => {
         if (table !== "mp_config_responses") return q;
         const update = q.update.bind(q);
         q.update = (patch: unknown) => {
-          if ((patch as Row).status === "awaiting_payment" && ++claims === 2) {
+          if ((patch as Row).status === "awaiting_payment" && ++claims === 1) {
             for (const r of h.db.mp_config_responses) if (r.id !== PILLOW && r.order_id == null) r.status = "cancelled";
           }
           return update(patch);
@@ -485,7 +485,7 @@ describe("createOrderFromResult: what it makes and refuses", () => {
     };
     const made = await createOrderFromResult(racing as never, PILLOW, STAFF);
     expect(made).toMatchObject({ ok: false, status: 409 });
-    expect(claims).toBe(2);
+    expect(claims).toBe(1);
     expect(h.db.orders).toEqual([]);
     const first = result(PILLOW);
     expect(first).toMatchObject({ status: "held", order_id: null, final_amount: null, assigned_at: null });

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { supabaseAdmin } from "@/lib/supabase/server";
 import { requireAdmin } from "@/lib/auth/admin";
+import { approveShopReview, REVIEW_POINTS_FAILED } from "@/lib/reviews/shop-reviews";
 
 export const runtime = "nodejs";
 
@@ -25,14 +26,18 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
   }
 
   const admin = supabaseAdmin();
+  const { status, ...fields } = parsed.data;
+  const approving = status === "approved";
+  const changes = approving ? fields : parsed.data;
+  if (Object.keys(changes).length) {
+    const { error } = await admin.from("product_reviews").update(changes).eq("id", id);
+    if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+  }
+  if (approving && (await approveShopReview(admin, id, ["pending", "rejected"])) === "failed") {
+    return NextResponse.json({ error: REVIEW_POINTS_FAILED }, { status: 502 });
+  }
 
-  const { data, error } = await admin
-    .from("product_reviews")
-    .update(parsed.data)
-    .eq("id", id)
-    .select("*")
-    .single();
-
+  const { data, error } = await admin.from("product_reviews").select("*").eq("id", id).single();
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
   return NextResponse.json({ ok: true, row: data });
 }

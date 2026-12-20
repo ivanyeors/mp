@@ -450,7 +450,6 @@ export function ProductSlideSectionRenderer({
               heroDescription: string;
               zoomLabel: string;
               salePriceLabel: string;
-              reviewCountLabel: string;
               sizeLabel: string;
               sizePlaceholder: string;
               sizes: string[];

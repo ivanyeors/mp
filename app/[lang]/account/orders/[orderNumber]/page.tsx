@@ -37,6 +37,7 @@ import { loadReadjustmentContext } from "@/lib/readjustment/purchases";
 import { collectLocationOf } from "@/lib/shipping/self-collect";
 import { loadCustomerUnits } from "@/lib/sleepers/load";
 import { readNamePillowEarn } from "@/lib/points/name-pillow";
+import { REVIEWED_PRODUCTS, reviewedProductForLine } from "@/lib/reviews/product-page-reviews";
 import { WhoIsThisForSection } from "@/components/account/who-is-this-for-section";
 import { removeWhoIsThisFor, saveWhoIsThisFor } from "../../who-is-this-for-actions";
 
@@ -107,13 +108,26 @@ export default async function AccountOrderDetailPage({
   const refundRequestStatus = order.refund_request_status ?? null;
 
   const admin = supabaseAdmin();
-  const [alreadyReturned, settings, points, named, nameEarn] = await Promise.all([
+  const [alreadyReturned, settings, points, named, nameEarn, purchaseLines] = await Promise.all([
     openReturnedQtyByOrder(admin, order.id),
     getSiteSettings(["rma_return_window_days"]),
     readOrderPoints(admin, order).catch(() => null),
     loadCustomerUnits(admin, customer.id, order.id).catch(() => null),
     readNamePillowEarn(admin, customer.id, order.id).catch(() => null),
+    (async () => {
+      const { data } = await admin
+        .from("customer_purchase_lines")
+        .select("order_item_id, product_type, tier")
+        .eq("order_id", order.id)
+        .eq("customer_id", customer.id);
+      return (data ?? []) as Array<{ order_item_id: string; product_type: string | null; tier: string | null }>;
+    })().catch(() => []),
   ]);
+  const reviewPathByItem = new Map<string, string>();
+  for (const line of purchaseLines) {
+    const slug = reviewedProductForLine(line);
+    if (slug) reviewPathByItem.set(line.order_item_id, `${withLocale(REVIEWED_PRODUCTS[slug].path, locale)}#write-review`);
+  }
   const { discount: couponDiscount, pointsUsed } = splitOrderDiscount(order.discount_amount, order.points_spent);
   const returnWindowDays =
     Number(settings.rma_return_window_days) || DEFAULT_RETURN_WINDOW_DAYS;
@@ -259,6 +273,14 @@ export default async function AccountOrderDetailPage({
                       <span className="rounded-full border px-2 py-0.5 font-normal text-muted-foreground">
                         {quoteBadge(quoteByItem.get(item.id)!, readjustT, locale)}
                       </span>
+                    </Link>
+                  ) : null}
+                  {reviewPathByItem.has(item.id) ? (
+                    <Link
+                      href={reviewPathByItem.get(item.id)!}
+                      className="mt-2 flex w-fit text-xs font-medium text-primary hover:underline"
+                    >
+                      Write a review
                     </Link>
                   ) : null}
                 </div>

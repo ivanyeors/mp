@@ -1,4 +1,4 @@
-import { parseAddonQuantities } from "@/lib/results/addons";
+import { isBolsterLength, parseAddonQuantities, type BolsterLength } from "@/lib/results/addons";
 import { parseRecommendationRecord } from "@/lib/rules-engine/recommendation-record";
 import { withJourneyOnAccept, withJourneyOnDecline } from "@/lib/rules-engine/journey";
 import type { RuleFlow } from "@/lib/rules-engine/types";
@@ -41,6 +41,7 @@ export type PairedPillowSummary = {
 export type PairedBolsterAnswers = {
   heightUnit?: string;
   heightCm?: string;
+  length?: BolsterLength;
   caseId?: number | null;
   addonIds?: number[];
   addonQuantities?: Record<number, number>;
@@ -107,10 +108,11 @@ function parsePairedChoice(raw: unknown, companionId: string): PairedChoice | un
 }
 
 function parseBolsterAnswers(raw: object): PairedBolsterAnswers {
-  const { assist, ...answers } = raw as PairedBolsterAnswers;
+  const { assist, length, ...answers } = raw as PairedBolsterAnswers;
   const parsed = parseBolsterAssistDraft(assist);
   return {
     ...answers,
+    ...(isBolsterLength(length) ? { length } : {}),
     ...(answers.addonQuantities ? { addonQuantities: parseAddonQuantities(answers.addonQuantities) } : {}),
     ...(parsed ? { assist: parsed } : {}),
   };

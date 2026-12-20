@@ -1,7 +1,17 @@
 import { catalogDef, catalogKeys } from "./catalog";
-import { graphInputLimits, limitIsEmpty } from "./input-limits";
+import { FLOW_LABELS } from "./flow-labels";
+import {
+  bandsNoShopperReaches,
+  graphInputLimits,
+  HUMAN_LIMITS,
+  limitIsEmpty,
+  limitText,
+  NO_LIMIT,
+} from "./input-limits";
+import { CM_PER_INCH } from "./units";
 import { BOLSTER_LENGTHS, PILLOW_SIZES } from "./types";
 import type {
+  BandUnit,
   RangeBand,
   RangeNode,
   RuleFlow,
@@ -46,7 +56,7 @@ function findCycleNode(graph: RuleGraphJson): string | null {
 }
 
 function bandsValid(bands: RangeBand[]): { ok: true } | { ok: false; message: string } {
-  if (bands.length === 0) return { ok: false, message: "Range has no bands" };
+  if (bands.length === 0) return { ok: false, message: "This Range has no bands. Add at least one band." };
   const sorted = [...bands].sort((a, b) => {
     const am = a.minCm ?? Number.NEGATIVE_INFINITY;
     const bm = b.minCm ?? Number.NEGATIVE_INFINITY;
@@ -57,23 +67,48 @@ function bandsValid(bands: RangeBand[]): { ok: true } | { ok: false; message: st
     const min = b.minCm ?? Number.NEGATIVE_INFINITY;
     const max = b.maxCm ?? Number.POSITIVE_INFINITY;
     if (!(min < max)) {
-      return { ok: false, message: `Band "${b.label}" has min >= max` };
+      return {
+        ok: false,
+        message: `Band "${b.label}" has a Min that is not below its Max. Lower its Min or raise its Max.`,
+      };
     }
     if (i > 0) {
       const prev = sorted[i - 1]!;
       const prevMax = prev.maxCm ?? Number.POSITIVE_INFINITY;
       if (prevMax > min) {
-        return { ok: false, message: `Bands "${prev.label}" and "${b.label}" overlap` };
+        return {
+          ok: false,
+          message: `Bands "${prev.label}" and "${b.label}" overlap. Set the Min of "${b.label}" to the Max of "${prev.label}".`,
+        };
       }
       if (prevMax < min) {
         return {
           ok: false,
-          message: `Gap between bands "${prev.label}" and "${b.label}"`,
+          message: `There is a gap between bands "${prev.label}" and "${b.label}". Set the Min of "${b.label}" to the Max of "${prev.label}".`,
         };
       }
     }
   }
   return { ok: true };
+}
+
+export function unreachableBandsMessage(
+  inputKey: string,
+  bands: readonly RangeBand[],
+  unit: BandUnit,
+): string {
+  const human = HUMAN_LIMITS[inputKey] ?? NO_LIMIT;
+  const what = inputKey.replace(/_cm$/, "").replace(/_/g, " ");
+  const inText = limitText(human, CM_PER_INCH, 2, "in");
+  const cmText = limitText(human, 1, 1, "cm");
+  const [shown, typed, other] =
+    unit === "cm" ? ["cm", "inches", "inches"] : ["inches", "centimetres", "cm"];
+  const names = bands.map((b) => `"${b.label}"`);
+  const which =
+    names.length === 1
+      ? `band ${names[0]}`
+      : `bands ${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+  return `No shopper reaches ${which}: a shopper's ${what} is ${inText} (${cmText}). These bands are in ${shown}; if you typed ${typed}, switch them to ${other} and type them again.`;
 }
 
 function reachableFrom(
@@ -145,16 +180,32 @@ export function validateForPublish(
   const keys = catalogKeys(flow);
   const nodes = new Map(graph.nodes.map((n) => [n.id, n]));
   const ids = new Set(graph.nodes.map((n) => n.id));
+  const product = FLOW_LABELS[flow];
+  const sizeWord = flow === "mbolster" ? "length" : "size";
+  const fallbackIds = graph.nodes.filter((n) => n.type === "fallback").map((n) => n.id);
 
   for (const e of graph.edges) {
     if (!ids.has(e.source) || !ids.has(e.target)) {
-      errors.push(err(e.source, "dangling-edge", `Edge ${e.id} references missing node`));
+      const kept = ids.has(e.source) ? e.source : ids.has(e.target) ? e.target : null;
+      errors.push(
+        err(
+          kept,
+          "dangling-edge",
+          "A connection leads to a node that was deleted. Delete that connection and draw it again.",
+        ),
+      );
     }
   }
 
   const cycleAt = findCycleNode(graph);
   if (cycleAt) {
-    errors.push(err(cycleAt, "cycle", "Graph contains a cycle"));
+    errors.push(
+      err(
+        cycleAt,
+        "cycle",
+        "A path loops back to this node. Remove one connection in the loop so every path runs one way.",
+      ),
+    );
   }
 
   for (const n of graph.nodes) {
@@ -162,21 +213,47 @@ export function validateForPublish(
       const key = n.inputKey;
       if (!keys.has(key)) {
         errors.push(
-          err(n.id, "off-catalog-input", `Input "${key}" is not in the ${flow} catalog`),
+          err(
+            n.id,
+            "off-catalog-input",
+            `"${key}" is not a ${product} measurement or answer. Pick another in the Node panel.`,
+          ),
         );
       }
     }
     if (n.type === "range") {
       const def = catalogDef(flow, n.inputKey);
       if (def && def.valueType !== "number") {
-        errors.push(err(n.id, "range-non-numeric", `Range on non-numeric input "${n.inputKey}"`));
+        errors.push(
+          err(
+            n.id,
+            "range-non-numeric",
+            `A Range needs a measurement, but "${n.inputKey}" is an answer. Pick a measurement, or use a Match node.`,
+          ),
+        );
       }
       const bv = bandsValid((n as RangeNode).bands);
       if (!bv.ok) errors.push(err(n.id, "band-invalid", bv.message));
+      const unreachable = bandsNoShopperReaches(n.inputKey, n.bands);
+      if (unreachable.length > 0) {
+        errors.push(
+          err(
+            n.id,
+            "band-unreachable",
+            unreachableBandsMessage(n.inputKey, unreachable, n.unit ?? "in"),
+          ),
+        );
+      }
     }
     if (n.type === "flow-route") {
       if (n.targetFlow === flow) {
-        errors.push(err(n.id, "flow-route-self", "Flow route must target a different flow"));
+        errors.push(
+          err(
+            n.id,
+            "flow-route-self",
+            `This Flow route leads back to ${product}. Pick a different product to send the shopper to.`,
+          ),
+        );
       }
       const sib = nodes.get(n.fallbackSiblingId);
       if (!sib || sib.type !== "fallback") {
@@ -184,7 +261,9 @@ export function validateForPublish(
           err(
             n.id,
             "flow-route-no-fallback",
-            "Flow route requires a same-flow Fallback sibling",
+            fallbackIds.length > 0
+              ? `A shopper who declines this upsell needs a Fallback to land on. Set "Fallback sibling id" to "${fallbackIds[0]}".`
+              : `A shopper who declines this upsell needs a Fallback to land on. Add a Fallback, then put its id in "Fallback sibling id".`,
           ),
         );
       }
@@ -201,19 +280,43 @@ export function validateForPublish(
     const src = nodes.get(e.source);
     if (src?.type === "range") {
       if (!e.handle) {
-        errors.push(err(e.source, "range-edge-no-band", `Range edge ${e.id} must connect from a band handle`));
+        errors.push(
+          err(
+            e.source,
+            "range-edge-no-band",
+            "A connection leaves this Range without a band. Delete it and drag from a band's dot instead.",
+          ),
+        );
       } else if (!bandIds.get(e.source)?.has(e.handle)) {
-        errors.push(err(e.source, "range-edge-bad-band", `Range edge ${e.id} uses band "${e.handle}" that is not on this Range`));
+        errors.push(
+          err(
+            e.source,
+            "range-edge-bad-band",
+            `A connection leaves this Range from band "${e.handle}", which is no longer on it. Delete that connection and draw it from a current band.`,
+          ),
+        );
       }
     }
     if (src?.type === "match" && !e.handle) {
-      errors.push(err(e.source, "match-edge-no-value", `Match edge ${e.id} must connect from a value handle`));
+      errors.push(
+        err(
+          e.source,
+          "match-edge-no-value",
+          "A connection leaves this Match without a value. Delete it and drag from a value's dot instead.",
+        ),
+      );
     }
   }
 
   const fallbacks = graph.nodes.filter((n) => n.type === "fallback");
   if (fallbacks.length === 0) {
-    errors.push(err(null, "no-fallback", "Graph must include a Fallback terminal"));
+    errors.push(
+      err(
+        null,
+        "no-fallback",
+        `The graph has no Fallback, the answer used when no path matches. Add one (Add node, then Fallback) and pick its ${sizeWord}. It needs no connections.`,
+      ),
+    );
   }
 
   const inputIds = graph.nodes.filter((n) => n.type === "input").map((n) => n.id);
@@ -223,7 +326,13 @@ export function validateForPublish(
     if (!reachable.has(fb.id)) {
       const hasInbound = graph.edges.some((e) => e.target === fb.id);
       if (hasInbound && !reachable.has(fb.id)) {
-        errors.push(err(fb.id, "unreachable-fallback", "Fallback is not reachable"));
+        errors.push(
+          err(
+            fb.id,
+            "unreachable-fallback",
+            "A connection runs into this Fallback, but no Input leads to it. Delete that connection: a Fallback needs none.",
+          ),
+        );
       }
     }
   }
@@ -249,7 +358,13 @@ export function validateForPublish(
   for (const n of graph.nodes) {
     if (TERMINAL_TYPES.has(n.type)) continue;
     if (reachable.has(n.id) && !canReachTerminal.has(n.id)) {
-      errors.push(err(n.id, "non-terminating", "Path from this node never reaches a terminal"));
+      errors.push(
+        err(
+          n.id,
+          "non-terminating",
+          "Nothing after this node gives an answer. Connect it on to a Size, Template, Tier or Fallback, or delete it.",
+        ),
+      );
     }
   }
 
@@ -261,13 +376,17 @@ export function validateForPublish(
         err(
           n.id,
           "wrong-size-template",
-          `Template scoped to ${n.size} but path resolves size ${pathSize}`,
+          `This Template is for ${n.size}, but the Size before it gives ${pathSize}. Make them the same.`,
         ),
       );
     }
     if (pathSize == null) {
       errors.push(
-        err(n.id, "wrong-size-template", "Template output is not preceded by a Size output"),
+        err(
+          n.id,
+          "wrong-size-template",
+          "No Size comes before this Template. Connect a Size node into it.",
+        ),
       );
     }
   }
@@ -278,15 +397,29 @@ export function validateForPublish(
     if (n.type !== "template-by-size") continue;
     const slots = Object.entries(n.templates).filter(([, id]) => id);
     if (slots.length === 0) {
-      errors.push(err(n.id, "template-by-size-empty", "Choose a template for at least one size"));
+      errors.push(
+        err(n.id, "template-by-size-empty", `Pick a template for at least one ${sizeWord}.`),
+      );
     }
     for (const [s] of slots) {
       if (!flowSizes.includes(s)) {
-        errors.push(err(n.id, "template-by-size-bad-size", `"${s}" is not a ${flow} size`));
+        errors.push(
+          err(
+            n.id,
+            "template-by-size-bad-size",
+            `"${s}" is not a ${product} ${sizeWord}. Clear the template in that slot.`,
+          ),
+        );
       }
     }
     if (!hasSizeOutput) {
-      errors.push(err(n.id, "template-by-size-no-size", "No Size output in the graph to choose a template"));
+      errors.push(
+        err(
+          n.id,
+          "template-by-size-no-size",
+          `This node picks a template by ${sizeWord}, but no Size node is in the graph. Add a Size before it.`,
+        ),
+      );
     }
   }
 
@@ -297,7 +430,7 @@ export function validateForPublish(
       err(
         first?.id ?? null,
         "range-limits-disjoint",
-        `The Range nodes on "${key}" share no value, so no shopper could enter one`,
+        `The Range nodes on "${key}" share no value, so no shopper could enter one. Widen their bands so they overlap.`,
       ),
     );
   }

@@ -67,7 +67,7 @@ export function LandingSection({
       return <MarqueeSection section={section} images={images} />;
 
     case "stories":
-      return <StoriesSectionWrapper messages={messages} preview={preview} />;
+      return <StoriesSectionWrapper messages={messages} locale={locale} preview={preview} />;
 
     case "pick_your_mpillow":
       return (

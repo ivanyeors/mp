@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { click, settle, typeField } from "@/components/block-editor/__tests__/dom";
+import { click, settle } from "@/components/block-editor/__tests__/dom";
 import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -89,8 +89,13 @@ async function chooseStatus(value: string) {
     el.dispatchEvent(new Event("change", { bubbles: true }));
   });
 }
-async function setDate(label: "From date" | "To date", value: string) {
-  typeField(document.querySelector<HTMLInputElement>(`input[aria-label="${label}"]`)!, value);
+const now = new Date();
+const thisMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+async function setDate(edge: "Start date" | "End date", ymd: string) {
+  const pill = document.querySelector('[data-slot="date-range-picker"]')!;
+  const button = [...pill.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent?.startsWith(`${edge}:`));
+  await click(button!);
+  await click(document.querySelector<HTMLButtonElement>(`td[data-day="${ymd}"] button`)!);
   await settle();
 }
 async function goToPage(n: number) {
@@ -118,8 +123,8 @@ describe("Orders list", () => {
     await goToPage(3);
     await requests[0].answer([row("P3")]);
 
-    await setDate("From date", "2026-11-01");
-    expect(requests.slice(1).map((r) => `${r.params.get("page")}:${r.params.get("date_from")}`)).toEqual(["1:2026-11-01"]);
+    await setDate("Start date", `${thisMonth}-01`);
+    expect(requests.slice(1).map((r) => `${r.params.get("page")}:${r.params.get("date_from")}`)).toEqual([`1:${thisMonth}-01`]);
     await requests[1].answer([row("D1")]);
     expect(activePage()).toBe("1");
   });
@@ -144,14 +149,11 @@ describe("Orders list", () => {
     expect(tableRows()).toEqual([expect.stringContaining("#P3")]);
   });
 
-  it("keeps the list empty when a request answers after the dates were made invalid", async () => {
-    await goToPage(2);
-    await setDate("To date", "2026-11-01");
-    await setDate("From date", "2026-11-10");
-    expect(document.body.textContent).toContain("From date must be on or before To date.");
-    for (const request of [...requests].reverse()) await request.answer([row("LATE")]);
-    expect(tableRows()).toEqual([]);
-    expect(document.body.textContent).toContain("No orders match your filters.");
+  it("never asks for an end before the start: a later start moves the end with it", async () => {
+    await setDate("End date", `${thisMonth}-05`);
+    await setDate("Start date", `${thisMonth}-20`);
+    const last = requests.at(-1)!.params;
+    expect([last.get("date_from"), last.get("date_to")]).toEqual([`${thisMonth}-20`, `${thisMonth}-20`]);
   });
 });
 

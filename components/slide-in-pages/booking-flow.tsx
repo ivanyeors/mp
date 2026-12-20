@@ -1,14 +1,13 @@
 "use client";
 
 import * as React from "react";
-import { CalendarIcon, Check, MapPin } from "lucide-react";
+import { Check, MapPin } from "lucide-react";
 
 import { Button, buttonVariants } from "@/components/ui/button";
-import { Calendar } from "@/components/ui/calendar";
+import { DatePicker } from "@/components/ui/date-picker";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useRouter } from "next/navigation";
 
@@ -47,13 +46,6 @@ function sgtToday(): string {
 function parseYmdLocal(ymd: string): Date {
   const [y, m, d] = ymd.split("-").map(Number);
   return new Date(y, m - 1, d);
-}
-
-function formatYmdLocal(d: Date): string {
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, "0");
-  const day = String(d.getDate()).padStart(2, "0");
-  return `${y}-${m}-${day}`;
 }
 
 function dateLabel(ymd: string): string {
@@ -493,37 +485,21 @@ export function BookingFlow({
 
       <div className="flex flex-col gap-2">
         <Label htmlFor="booking-date">{t.dateLabel}</Label>
-        <Popover open={dateOpen} onOpenChange={(open) => void openDatePicker(open)}>
-          <PopoverTrigger asChild>
-            <Button
-              id="booking-date"
-              type="button"
-              variant="field"
-              className={cn("w-full justify-start font-normal", !date && "text-muted-foreground")}
-            >
-              <CalendarIcon className="mr-2 size-4 shrink-0" />
-              {date ? dateLabel(date) : t.datePlaceholder}
-            </Button>
-          </PopoverTrigger>
-          <PopoverContent className="w-auto p-0" align="start">
-            <Calendar
-              mode="single"
-              captionLayout="dropdown"
-              selected={date ? parseYmdLocal(date) : undefined}
-              showOutsideDays={false}
-              month={shownMonth}
-              onMonthChange={(m) => {
-                setShownMonth(m);
-                void openDays.load(m);
-              }}
-              onSelect={(d) => {
-                if (d) setDate(formatYmdLocal(d));
-                setDateOpen(false);
-              }}
-              disabled={[{ before: parseYmdLocal(sgtToday()) }, openDays.noOpenTime]}
-            />
-          </PopoverContent>
-        </Popover>
+        <DatePicker
+          id="booking-date"
+          value={date}
+          onChange={setDate}
+          placeholder={t.datePlaceholder}
+          min={sgtToday()}
+          disabledDays={openDays.noOpenTime}
+          month={shownMonth}
+          onMonthChange={(m) => {
+            setShownMonth(m);
+            void openDays.load(m);
+          }}
+          open={dateOpen}
+          onOpenChange={(open) => void openDatePicker(open)}
+        />
       </div>
 
       <div className="flex flex-col gap-2" aria-live="polite">

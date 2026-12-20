@@ -20,6 +20,7 @@ export default async function AnalyticsPage({
       initialTab={parseAnalyticsTab(tab)}
       canSeeCost={hasPermission(ctx, "costings")}
       canSeeDocs={hasPermission(ctx, "docs")}
+      canSeeCustomers={hasPermission(ctx, "customers")}
     />
   );
 }

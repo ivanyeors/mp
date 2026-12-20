@@ -5,6 +5,7 @@ import { findOrCreateCustomerId, newCustomerFields } from "@/lib/crm/customisati
 import { DEFAULT_LOCALE, isSupportedLocale, type Locale } from "@/lib/i18n/locales";
 import { transitionResult } from "@/lib/result-lifecycle";
 import { ASSIGNED_BUILD_COLUMNS, loadAssignedBuild, type AssignedBuildOk } from "@/lib/results/assigned-build";
+import { hasAssignedBuild } from "@/lib/results/dropped-assignment";
 import { normaliseResultEmail } from "@/lib/results/owner";
 import { isCompanion } from "@/lib/results/paired-build";
 import { hasEnded } from "@/lib/results/queue-pairs";
@@ -38,7 +39,7 @@ export type FromResultOptions = {
 export type Refusal = Extract<FromResultOutcome, { ok: false }>;
 
 export const FROM_RESULT_COLUMNS =
-  `${ASSIGNED_BUILD_COLUMNS}, status, source, suggested_size, suggested_tier, suggested_length, payment_intent_id, authorized_amount, order_id, customer_id, customer_email, customer_phone, coupon_id, coupon_code, attribution_source, is_pre_order, data, assigned_at` as const;
+  `${ASSIGNED_BUILD_COLUMNS}, status, source, suggested_size, suggested_tier, suggested_length, payment_intent_id, authorized_amount, order_id, customer_id, customer_email, customer_phone, coupon_id, coupon_code, attribution_source, is_pre_order, data, assigned_at, archived_at, final_amount` as const;
 
 export type FromResultRow = {
   id: string;
@@ -73,6 +74,8 @@ export type FromResultRow = {
   is_pre_order: boolean | null;
   data: unknown;
   assigned_at: string | null;
+  archived_at?: string | null;
+  final_amount?: number | string | null;
 };
 
 const refuse = (status: number, error: string, orderId?: string): Refusal => ({
@@ -82,12 +85,20 @@ const refuse = (status: number, error: string, orderId?: string): Refusal => ({
   ...(orderId ? { orderId } : {}),
 });
 
-export function whyNotPayableInPerson(row: FromResultRow): Refusal | null {
+export function whyNotPayableInPerson(
+  row: FromResultRow,
+  from: NonNullable<FromResultOptions["from"]> = "review_step",
+): Refusal | null {
   if (row.order_id) return refuse(409, "This customisation already has an order.", row.order_id);
   if (row.payment_intent_id) return refuse(409, "This customisation has a card hold, so it is paid by Accept.");
   if (row.source === "staff_assisted") return refuse(409, "An Assisted customisation is paid by its customer from the finish page.");
   if (row.attribution_source === "assist") return refuse(409, "A Partner-assisted customisation keeps its card hold.");
-  if (row.authorized_amount != null) return refuse(409, "A card hold was started for this customisation. Wait for it, or cancel it first.");
+  if (row.authorized_amount != null && from === "review_step") {
+    return refuse(409, "A card hold was started for this customisation. Wait for it, or cancel it first.");
+  }
+  if (row.status === "expired" && from === "review_step") {
+    return refuse(409, "This customisation's hold expired. Record its in-store payment from Dropped on the Results page.");
+  }
   const life = transitionResult(
     { status: row.status as "held", filling_template_id: row.filling_template_id, payment_intent_id: row.payment_intent_id },
     { action: "order" },
@@ -106,7 +117,8 @@ function collectedAt(row: FromResultRow, at: CollectLocation, recipient: string)
   return { ...row, shipping_method: null, shipping_rate: null, shipping_address: collectionAddress(at, recipient) };
 }
 
-function asBuilt(row: FromResultRow): FromResultRow {
+function asBuilt(row: FromResultRow, from: FromResultOptions["from"]): FromResultRow {
+  if (from === "dropped_result" && hasAssignedBuild(row)) return row;
   const bolster = row.product_type === "bolster";
   return {
     ...row,
@@ -158,10 +170,30 @@ async function buyerOf(
   };
 }
 
-type Before = Pick<FromResultRow, "assigned_at" | "shipping_method" | "shipping_rate" | "shipping_address">;
+type Before = Pick<
+  FromResultRow,
+  | "status"
+  | "assigned_at"
+  | "assigned_size"
+  | "assigned_tier"
+  | "assigned_length"
+  | "authorized_amount"
+  | "archived_at"
+  | "final_amount"
+  | "shipping_method"
+  | "shipping_rate"
+  | "shipping_address"
+>;
 
 const beforeOf = (row: FromResultRow): Before => ({
+  status: row.status,
   assigned_at: row.assigned_at ?? null,
+  assigned_size: row.assigned_size,
+  assigned_tier: row.assigned_tier,
+  assigned_length: row.assigned_length,
+  authorized_amount: row.authorized_amount ?? null,
+  archived_at: row.archived_at ?? null,
+  final_amount: row.final_amount ?? null,
   shipping_method: row.shipping_method,
   shipping_rate: row.shipping_rate,
   shipping_address: row.shipping_address,
@@ -192,7 +224,7 @@ export async function planOrderFromResult(
     ? ((await load(first.paired_build_id as string)).data as unknown as FromResultRow | null)
     : first;
   if (!anchorRow) return refuse(404, "Customisation not found");
-  const notPayable = whyNotPayableInPerson(anchorRow);
+  const notPayable = whyNotPayableInPerson(anchorRow, opts.from);
   if (notPayable) return notPayable;
 
   let mateRow: FromResultRow | null = null;
@@ -203,20 +235,22 @@ export async function planOrderFromResult(
       .eq("paired_build_id", anchorRow.id)
       .neq("id", anchorRow.id);
     if (error) return refuse(500, error.message);
+    const ranOutTogether = (c: FromResultRow) => anchorRow.status === "expired" && c.status === "expired";
     const waiting = ((companions ?? []) as unknown as FromResultRow[]).filter(
-      (c) => !hasEnded(c) && (c.status === "held" || c.status === "awaiting_payment" || c.payment_intent_id),
+      (c) =>
+        ranOutTogether(c) || (!hasEnded(c) && (c.status === "held" || c.status === "awaiting_payment" || c.payment_intent_id)),
     );
     if (waiting.length > 1) return refuse(409, "This Paired build has changed. Reload and try again.");
     mateRow = waiting[0] ?? null;
     if (mateRow) {
-      const mateRefusal = whyNotPayableInPerson(mateRow);
+      const mateRefusal = whyNotPayableInPerson(mateRow, opts.from);
       if (mateRefusal) return mateRefusal;
     }
   }
 
   const originals = [anchorRow, ...(mateRow ? [mateRow] : [])];
   const recipient = recipientOf(anchorRow);
-  const rows = originals.map(asBuilt).map((row) => (opts.collectAt ? collectedAt(row, opts.collectAt, recipient) : row));
+  const rows = originals.map((row) => asBuilt(row, opts.from)).map((row) => (opts.collectAt ? collectedAt(row, opts.collectAt, recipient) : row));
   const members: Array<ResultOrderMember & { row: FromResultRow }> = [];
   for (const row of rows) {
     const build = await loadAssignedBuild(admin, row);
@@ -312,13 +346,41 @@ export async function createOrderFromResult(
   const giveBack = async (onlyStatus?: string) => {
     for (const id of memberIds) {
       const was = before.get(id)!;
+      if (was.authorized_amount != null) {
+        let amount = admin
+          .from("mp_config_responses")
+          .update({ authorized_amount: was.authorized_amount })
+          .eq("id", id)
+          .eq("order_id", orderId)
+          .is("authorized_amount", null);
+        if (onlyStatus) amount = amount.eq("status", onlyStatus);
+        await amount;
+      }
       let back = admin
         .from("mp_config_responses")
-        .update({ status: "held", order_id: null, final_amount: null, assigned_at: was.assigned_at, ...delivery(was) })
+        .update({
+          status: was.status,
+          order_id: null,
+          final_amount: was.final_amount ?? null,
+          assigned_at: was.assigned_at,
+          assigned_size: was.assigned_size,
+          assigned_tier: was.assigned_tier,
+          assigned_length: was.assigned_length,
+          ...delivery(was),
+        })
         .eq("id", id)
         .eq("order_id", orderId);
       if (onlyStatus) back = back.eq("status", onlyStatus);
-      await back;
+      const { data: reverted } = await back.select("id");
+      if (was.archived_at && reverted?.length) {
+        await admin
+          .from("mp_config_responses")
+          .update({ archived_at: was.archived_at })
+          .eq("id", id)
+          .is("order_id", null)
+          .eq("status", String(was.status))
+          .is("archived_at", null);
+      }
     }
   };
 
@@ -344,29 +406,38 @@ export async function createOrderFromResult(
     { action: "order" },
   );
   if (!life.ok) return undo(500, life.error);
+  const changed = "This customisation changed while its order was being made. Reload and try again.";
+  const claimedFrom = [...new Set([...before.values()].map((was) => String(was.status)))];
+  // ponytail: one statement claims both builds of a pair, so a card cannot land between two claims, but it checks only status, not each build's updated_at, so a Save assignment on a Dropped Result in another tab in the same instant is not refused: the Order is built as planned and the Result keeps the newer layout. Upgrade: claim through an RPC that checks every build's updated_at in one transaction.
+  const { data: claimed, error: claimErr } = await admin
+    .from("mp_config_responses")
+    .update({ status: life.status, order_id: orderId, assigned_at: now.toISOString() })
+    .in("id", memberIds)
+    .in("status", claimedFrom)
+    .is("payment_intent_id", null)
+    .is("order_id", null)
+    .select("id");
+  if (claimErr) return undo(500, claimErr.message);
+  if (claimed?.length !== memberIds.length) return undo(409, changed);
   for (const m of members) {
-    let claim = admin
+    let fill = admin
       .from("mp_config_responses")
       .update({
-        status: life.status,
-        order_id: orderId,
         assigned_size: m.row.assigned_size,
         assigned_tier: m.row.assigned_tier,
         assigned_length: m.row.assigned_length,
-        assigned_at: now.toISOString(),
         final_amount: round2(m.build.pricing.total),
+        authorized_amount: null,
         ...delivery(m.row),
       })
       .eq("id", m.row.id)
-      .eq("status", "held")
-      .is("payment_intent_id", null)
-      .is("authorized_amount", null)
-      .is("order_id", null);
-    claim = m.row.customer_id == null ? claim.is("customer_id", null) : claim.eq("customer_id", m.row.customer_id);
-    claim = m.row.customer_email == null ? claim.is("customer_email", null) : claim.eq("customer_email", m.row.customer_email);
-    const { data: claimed, error: claimErr } = await claim.select("id");
-    if (claimErr) return undo(500, claimErr.message);
-    if (!claimed?.length) return undo(409, "This customisation changed while its order was being made. Reload and try again.");
+      .eq("order_id", orderId);
+    fill = m.row.authorized_amount == null ? fill.is("authorized_amount", null) : fill.eq("authorized_amount", m.row.authorized_amount);
+    fill = m.row.customer_id == null ? fill.is("customer_id", null) : fill.eq("customer_id", m.row.customer_id);
+    fill = m.row.customer_email == null ? fill.is("customer_email", null) : fill.eq("customer_email", m.row.customer_email);
+    const { data: done, error: fillErr } = await fill.select("id");
+    if (fillErr) return undo(500, fillErr.message);
+    if (!done?.length) return undo(409, changed);
   }
 
   const { data: still, error: stillErr } = await admin.from("orders").select("status, paid_at").eq("id", orderId).maybeSingle();

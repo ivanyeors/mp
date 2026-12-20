@@ -61,7 +61,7 @@ describe("the Import step", () => {
     const html = panel([]);
     expect(html).toContain("Import 3,300 customers");
     expect(html).toContain("Import without addresses");
-    expect(html).toMatch(/type="date"[^>]*value="2026-10-19"|value="2026-10-19"[^>]*type="date"/);
+    expect(html).toMatch(/<button(?=[^>]*data-slot="date-picker")(?=[^>]*id="import-exported-at")[^>]*>[\s\S]*?Mon, 19 Oct 2026/);
     expect(html).toContain("Type IMPORT to confirm");
     expect(html).toMatch(/<button[^>]*disabled=""[^>]*>Import 3,300 customers/);
   });

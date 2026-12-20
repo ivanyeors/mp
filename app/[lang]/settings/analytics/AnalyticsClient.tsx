@@ -4,16 +4,14 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { CalendarIcon, RefreshCw } from "lucide-react";
-import { endOfMonth, format, startOfMonth, subMonths } from "date-fns";
+import { RefreshCw } from "lucide-react";
+import { endOfMonth, startOfMonth, subMonths } from "date-fns";
 import { Button } from "@/components/ui/button";
-import { Calendar } from "@/components/ui/calendar";
+import { DateRangePicker, formatYmd, parseYmd, type DateRange } from "@/components/ui/date-picker";
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { InfoTip } from "@/components/ui/info-tip";
-import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { useIsMobile } from "@/hooks/use-mobile";
 import { partCategoryLabel } from "@/lib/analytics/sold-lines";
 import { sgMonthRangeIso } from "@/lib/analytics/sg-calendar";
 import { GOOGLE_ADS_GUIDE_PATH } from "@/lib/admin-docs/google-ads";
@@ -27,8 +25,9 @@ import {
   type MpConfigMetricBreakdown,
 } from "./actions";
 import { AiChatTab } from "./AiChatTab";
+import { RetentionTab } from "./RetentionTab";
 import { SalesTab } from "./SalesTab";
-import { ANALYTICS_TABS, analyticsTabText, parseAnalyticsTab, type AnalyticsTab } from "./tabs";
+import { ANALYTICS_TABS, RETENTION_PERIOD_NOTE, analyticsTabText, parseAnalyticsTab, type AnalyticsTab } from "./tabs";
 
 const CardSkeleton = () => <div className="min-h-[360px] w-full animate-pulse rounded-xl bg-muted" />;
 const ProductConfigurationCard = dynamic(() => import("./ProductConfigurationCard").then((m) => m.ProductConfigurationCard), { ssr: false, loading: CardSkeleton });
@@ -43,83 +42,9 @@ const MpConfigMetricsStackedBarVisx = dynamic(() => import("./MpConfigMetricsSta
 
 type Period = { from: string; to: string; dateRange: { from: Date; to: Date } };
 
-function periodOf(range: { from: Date; to: Date }): Period {
-  const iso = sgMonthRangeIso(format(range.from, "yyyy-MM"), format(range.to, "yyyy-MM"));
-  return { ...iso, dateRange: range };
-}
-
-function PeriodPicker({
-  value,
-  onChange,
-}: {
-  value: { from: Date; to: Date };
-  onChange: (next: { from: Date; to: Date }) => void;
-}) {
-  const isMobile = useIsMobile();
-  const [open, setOpen] = useState(false);
-  const [edge, setEdge] = useState<"from" | "to">("to");
-
-  const select = (range: { from?: Date; to?: Date } | undefined) => {
-    if (!range?.from && !range?.to) return;
-    const changedFrom = range.from && range.from.getTime() !== value.from.getTime() ? range.from : null;
-    const changedTo = range.to && range.to.getTime() !== value.to.getTime() ? range.to : null;
-    const picked =
-      edge === "from" ? (changedFrom ?? changedTo ?? range.from ?? range.to) : (changedTo ?? changedFrom ?? range.to ?? range.from);
-    if (!picked) return;
-    let from = value.from;
-    let to = value.to;
-    if (edge === "from") {
-      from = startOfMonth(picked);
-      if (from > to) to = endOfMonth(from);
-    } else {
-      to = endOfMonth(picked);
-      if (to < from) from = startOfMonth(to);
-    }
-    onChange({ from, to });
-    setOpen(false);
-  };
-
-  const edgeButton = (which: "from" | "to") => (
-    <button
-      type="button"
-      className={[
-        "inline-flex min-h-11 flex-1 items-center justify-center rounded-md px-2 text-xs font-medium transition-colors active:bg-press sm:flex-none",
-        open && edge === which ? "bg-muted text-foreground" : "text-muted-foreground hover:bg-muted/60 hover:text-foreground",
-      ].join(" ")}
-      onClick={() => {
-        setEdge(which);
-        setOpen(true);
-      }}
-    >
-      {format(which === "from" ? value.from : value.to, "MMM yyyy")}
-    </button>
-  );
-
-  return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverAnchor asChild>
-        <div className="inline-flex min-h-11 w-full items-center gap-1 rounded-lg border bg-background p-1 sm:w-auto">
-          <CalendarIcon className="ml-1 h-4 w-4 text-muted-foreground" aria-hidden />
-          <span className="sr-only">Period</span>
-          {edgeButton("from")}
-          <span className="px-1 text-muted-foreground">to</span>
-          {edgeButton("to")}
-        </div>
-      </PopoverAnchor>
-      <PopoverContent className="w-auto p-0" align={isMobile ? "center" : "end"}>
-        <div className="border-b px-4 py-2 text-xs text-muted-foreground">
-          Editing {edge === "from" ? "first" : "last"} month
-        </div>
-        <Calendar
-          mode="range"
-          selected={{ from: value.from, to: value.to }}
-          onSelect={select}
-          numberOfMonths={isMobile ? 1 : 2}
-          defaultMonth={edge === "from" ? value.from : value.to}
-        />
-      </PopoverContent>
-    </Popover>
-  );
+function periodOf(range: DateRange): Period {
+  const iso = sgMonthRangeIso(range.from.slice(0, 7), range.to.slice(0, 7));
+  return { ...iso, dateRange: { from: parseYmd(range.from), to: parseYmd(range.to) } };
 }
 
 function StockTab({ period, costingsHref }: { period: Period; costingsHref: string }) {
@@ -302,17 +227,19 @@ export default function AnalyticsClient({
   initialTab = "sales",
   canSeeCost,
   canSeeDocs = false,
+  canSeeCustomers = false,
 }: {
   initialTab?: AnalyticsTab;
   canSeeCost: boolean;
   canSeeDocs?: boolean;
+  canSeeCustomers?: boolean;
 }) {
   const pathname = usePathname() ?? "/";
   const locale = getLocaleFromPathname(pathname) ?? DEFAULT_LOCALE;
   const [tab, setTab] = useState<AnalyticsTab>(initialTab);
-  const [range, setRange] = useState<{ from: Date; to: Date }>(() => ({
-    from: startOfMonth(subMonths(new Date(), 5)),
-    to: endOfMonth(new Date()),
+  const [range, setRange] = useState<DateRange>(() => ({
+    from: formatYmd(startOfMonth(subMonths(new Date(), 5))),
+    to: formatYmd(endOfMonth(new Date())),
   }));
   const period = useMemo(() => periodOf(range), [range]);
 
@@ -330,11 +257,12 @@ export default function AnalyticsClient({
         <div className="flex items-center gap-1.5">
           <h1>Analytics</h1>
           <InfoTip label="About Analytics">
-            Five views, each for one question. The period applies to every tab except Search visibility, which keeps
-            its own range. Months are Singapore calendar months.
+            Six views, each for one question. The period applies to every tab except Search visibility, which keeps
+            its own range, and Retention, which keeps to today and to first-purchase months. Months are Singapore
+            calendar months.
           </InfoTip>
         </div>
-        <PeriodPicker value={range} onChange={setRange} />
+        <DateRangePicker unit="month" value={range} onChange={setRange} aria-label="Period" />
       </div>
 
       <Tabs value={tab} onValueChange={selectTab}>
@@ -346,6 +274,7 @@ export default function AnalyticsClient({
           ))}
         </TabsList>
         <p className="pt-2 text-sm text-muted-foreground">{analyticsTabText(tab, canSeeCost).question}</p>
+        {tab === "retention" ? <p className="pt-1 text-xs text-muted-foreground">{RETENTION_PERIOD_NOTE}</p> : null}
 
         <TabsContent value="sales" className="pt-4">
           <SalesTab from={period.from} to={period.to} dateRange={period.dateRange} canSeeCost={canSeeCost} />
@@ -355,6 +284,9 @@ export default function AnalyticsClient({
         </TabsContent>
         <TabsContent value="customers" className="pt-4">
           <CustomersTab period={period} />
+        </TabsContent>
+        <TabsContent value="retention" className="pt-4">
+          <RetentionTab customersHref={canSeeCustomers ? withLocale("/settings/customers", locale) : null} />
         </TabsContent>
         <TabsContent value="traffic" className="grid grid-cols-1 gap-6 pt-4">
           <SearchVisibilityCard />

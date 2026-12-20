@@ -7,11 +7,12 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { InfoTip } from "@/components/ui/info-tip";
 import { Input } from "@/components/ui/input";
+import { DatePicker, DateTimePicker } from "@/components/ui/date-picker";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { MAX_MILESTONES, milestoneCostRows, type PointsMilestone } from "@/lib/points/milestones";
 import type { PointsSummary } from "@/lib/points/server";
-import { inPersonPointsFrom, type PointsSettings } from "@/lib/points/settings";
+import { inPersonPointsFrom, type ActivityAmountField, type PointsSettings } from "@/lib/points/settings";
 import { formatDollarsShort, formatEarnRate, formatPoints } from "@/lib/points/value";
 import { PastPurchasePoints } from "./past-purchase-points";
 
@@ -31,6 +32,29 @@ function inPersonNoticeHint(noticeAt: string | null): string {
     const day = new Intl.DateTimeFormat("en-SG", { day: "numeric", month: "long", year: "numeric", timeZone: "Asia/Singapore" }).format(from);
     return `Customers can use points on an in-person Order's pay page from ${day}, 30 days after this.`;
 }
+
+const OFF = "0 pays none and takes it off the customer's account page.";
+
+const ACTIVITY_FIELDS: { field: ActivityAmountField; label: string; hint: (amount: string) => string }[] = [
+    { field: "careSheets", label: "Points for ticking a cover sheets wash", hint: (a) => `${a} per pillow, each wash day. ${OFF}` },
+    { field: "careCase", label: "Points for ticking a pillow case wash", hint: (a) => `${a} per pillow, on the third wash day of each month. ${OFF}` },
+    { field: "careWhole", label: "Points for ticking a whole pillow wash", hint: (a) => `${a} per pillow, once a year. ${OFF}` },
+    { field: "careMonth", label: "Points for every wash of a month ticked", hint: (a) => `${a}, once a month, per account. ${OFF}` },
+    { field: "sleepNight", label: "Points for logging a night's sleep", hint: (a) => `${a} per night, last night or the night before. ${OFF}` },
+    { field: "visit", label: "Points for a re-adjustment visit", hint: (a) => `${a}, once per visit, when Staff mark it Attended. ${OFF}` },
+    {
+        field: "review",
+        label: "Points for a Shop review",
+        hint: (a) => `${a}, once per product bought, when Staff approve the review, whatever the stars. ${OFF}`,
+    },
+    {
+        field: "googleReview",
+        label: "Points for a Google review",
+        hint: (a) => `${a}, once per customer, when Staff link their Google review. ${OFF}`,
+    },
+];
+
+const fieldId = (field: ActivityAmountField) => `points-${field.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}`;
 
 function NumberField({
     id,
@@ -238,11 +262,12 @@ export function PointsSettingsCard() {
                         <div className="grid gap-4 sm:grid-cols-2">
                             <div className="space-y-1.5">
                                 <Label htmlFor="points-launch">Launch (Singapore time)</Label>
-                                <Input
+                                <DateTimePicker
                                     id="points-launch"
-                                    type="datetime-local"
+                                    aria-label="Launch (Singapore time)"
                                     value={toSgInput(settings.launchAt)}
-                                    onChange={(e) => set("launchAt", fromSgInput(e.target.value))}
+                                    onChange={(v) => set("launchAt", fromSgInput(v))}
+                                    clearable
                                 />
                                 <p className="text-xs text-muted-foreground">Only orders paid from then earn points.</p>
                             </div>
@@ -290,13 +315,23 @@ export function PointsSettingsCard() {
                                 value={settings.namePillow}
                                 onChange={(n) => set("namePillow", n)}
                             />
+                            {ACTIVITY_FIELDS.map(({ field, label, hint }) => (
+                                <NumberField
+                                    key={field}
+                                    id={fieldId(field)}
+                                    label={label}
+                                    hint={hint(formatPoints(settings[field]))}
+                                    value={settings[field]}
+                                    onChange={(n) => set(field, n)}
+                                />
+                            ))}
                             <div className="space-y-1.5">
                                 <Label htmlFor="points-in-person-notice">Customers told about points in the shop on</Label>
-                                <Input
+                                <DatePicker
                                     id="points-in-person-notice"
-                                    type="date"
                                     value={settings.inPersonNoticeAt ?? ""}
-                                    onChange={(e) => set("inPersonNoticeAt", e.target.value || null)}
+                                    onChange={(v) => set("inPersonNoticeAt", v || null)}
+                                    clearable
                                 />
                                 <p className="text-xs text-muted-foreground">
                                     {inPersonNoticeHint(settings.inPersonNoticeAt)}
