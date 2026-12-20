@@ -2,7 +2,7 @@
 
 **Issue:** not filed
 **Type:** AFK
-**Status:** to build
+**Status:** built (merged as 3664ff8d). Follow-up in hand: the hole moves off the sheep's face onto the wool and is sized by kind.
 **Blocked by:** 06
 **Labels:** `enhancement`, `area:explore`
 
