@@ -4,7 +4,7 @@
 // errors, server errors, tables the page read that have no sample rows).
 // Exits 1 when a page failed, so a broken page is never mistaken for a picture.
 //
-// Called by `preview shoot`; see SKILL.md for the options.
+// Called by `preview shoot`; its options are the `--` flags read below.
 
 import { createRequire } from "node:module";
 import { mkdirSync, readFileSync, statSync, writeFileSync, existsSync, openSync, readSync, closeSync } from "node:fs";

@@ -51,26 +51,3 @@ not a requirement here. The only Shopify work is leaving it: the one-time
 customer import and the cutover (ADR 0029); the `shopify_*` tables keep old
 rows only. Shopify-era facts become this platform's data, settled once during
 the migration rather than carried by a feature.
-
-## How work is done here
-
-- Pick the simplest thing that works: no abstraction, dependency or
-  boilerplate nobody asked for, and deletion over addition. A deliberate
-  shortcut gets a `ponytail:` comment naming its ceiling and the upgrade path.
-  That simplicity never extends to validation at trust boundaries, error
-  handling that prevents data loss, security or accessibility.
-- Before starting, say what done looks like and split the work into tasks that
-  each have a pass/fail check. Pick a check that fails the plausible wrong
-  version, not only one that passes the right one, and show its actual output
-  (a test run, a screenshot), because nobody watched it run. Non-trivial logic
-  leaves one runnable check behind: a `*.test.ts` (vitest) or a `*.check.ts`
-  (an assert script, run by `pnpm checks`).
-- **A correction becomes a check**: when the owner or a reviewer corrects an
-  agent, the fix lands as a lint rule, test, check or hook in the same pull
-  request. A new line in this file is the last resort.
-- A pull request fills in `.github/pull_request_template.md`.
-- `./scripts/graphify explain "<table, function or /page>"` lists exact
-  writers, readers and callers with file:line, and `graphify-out/DATA_LAYER.md`
-  lists every writer of each table (`docs/graphify.md`). The graph can lag the
-  code, so confirm in the source; refresh or commit `graphify-out/` only when
-  asked.

@@ -93,6 +93,3 @@ line is one quoted pattern of plain path segments, `*` within a segment and
 
 - Read `docs/data-flows/purchases-to-inventory.md` before changing how a
   payment becomes an order and takes stock.
-- A change here gets a second, independent check before the owner merges:
-  run the `reviewer` subagent on the diff, and say in the pull request that it
-  touches money.

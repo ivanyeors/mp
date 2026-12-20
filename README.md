@@ -17,7 +17,7 @@ pnpm dev
 ```
 
 The app runs at http://localhost:3000. To see pages on made-up sample data
-without any real keys, use the preview skill: `.claude/skills/preview/SKILL.md`.
+without any real keys, run `.claude/skills/preview/preview shoot <page>`.
 
 ## Check it
 

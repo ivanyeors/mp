@@ -7,8 +7,8 @@
 // does not.
 //
 // Allowed:
-// - a `ponytail:` comment (CLAUDE.md: a deliberate shortcut names its
-//   ceiling and upgrade path): a `//` run or a block whose first text starts
+// - a `ponytail:` comment (a deliberate shortcut names its ceiling and
+//   upgrade path): a `//` run or a block whose first text starts
 //   with `ponytail:`, up to PONYTAIL_LINES lines; lines past that are
 //   reported like any other;
 // - the directive comments a tool acts on that this codebase really has
