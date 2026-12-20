@@ -554,6 +554,19 @@ export const realSys = {
   },
 };
 
+/**
+ * What Claude reads when a call is blocked. The second sentence used to be a
+ * paragraph in CLAUDE.md ("Safety rails"); it is said here instead, at the one
+ * moment it applies.
+ */
+export function blockedMessage(why) {
+  return (
+    `Blocked by .claude/hooks/guard.mjs: ${why}\n` +
+    "This is blocked on purpose. Tell the user what you meant to do " +
+    "and why; do not reach the same result another way (a different tool, a script, a subagent).\n"
+  );
+}
+
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
   let why = null;
   try {
@@ -562,7 +575,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
     process.exit(0);
   }
   if (why) {
-    process.stderr.write(`Blocked by .claude/hooks/guard.mjs: ${why}\n`);
+    process.stderr.write(blockedMessage(why));
     process.exit(2);
   }
 }

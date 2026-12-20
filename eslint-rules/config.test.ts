@@ -162,6 +162,18 @@ describe("Shopify and scripts/ imports in the config", () => {
     }
   });
 
+  it("reports a query on a shopify_* table in product code and tooling, not in scripts/", async () => {
+    const query = 'export const rows = (db: { from: (t: string) => unknown }) => db.from("shopify_orders");\n';
+    const mine = 'export const rows = (db: { from: (t: string) => unknown }) => db.from("orders");\n';
+    for (const file of ["lib/x.ts", "app/api/x/route.ts", ".claude/hooks/x.ts"]) {
+      const messages = (await lint(file, query)).filter((m) => m.ruleId === "no-restricted-syntax");
+      expect(messages.map((m) => m.severity), file).toEqual([2]);
+      expect(messages[0].message).toContain("keep old rows only");
+    }
+    expect(await rules("scripts/x.ts", query)).not.toContain("no-restricted-syntax");
+    expect(await rules("lib/x.ts", mine)).not.toContain("no-restricted-syntax");
+  });
+
   it("bans product code from importing scripts/", async () => {
     const messages = (await lint("lib/x.ts", importFrom("@/scripts/shopify-bridge"))).filter((m) => m.ruleId === "no-restricted-imports");
     expect(messages.map((m) => m.message).join()).toContain("does not import from scripts/");
@@ -207,5 +219,25 @@ describe("mp/no-native-date-input in the config", () => {
     for (const file of ["app/[lang]/settings/x.tsx", "components/x.tsx", "components/ui/x.tsx"]) {
       expect(await rules(file, native), file).toContain("mp/no-native-date-input");
     }
+  });
+});
+
+describe("mp/brand-name in the config", () => {
+  const wrong = 'export const title = "Money Pillow";\n';
+
+  it("reports the wrong brand name in product code, tests, tooling and scripts, and says the right one", async () => {
+    for (const file of ["app/x.tsx", "lib/i18n/messages/x.ts", "lib/__tests__/x.test.ts", "scripts/x.ts", ".claude/hooks/x.mjs"]) {
+      const messages = (await lint(file, wrong)).filter((m) => m.ruleId === "mp/brand-name");
+      expect(messages.map((m) => m.severity), file).toEqual([2]);
+      expect(messages[0].message).toContain('Write "Mpillow"');
+    }
+  });
+
+  it("is off only where the rule and its tests spell the wrong name", async () => {
+    expect(await rules("eslint-rules/x.test.ts", wrong)).not.toContain("mp/brand-name");
+  });
+
+  it("leaves the right name alone", async () => {
+    expect(await rules("app/x.tsx", 'export const title = "Mpillow";\n')).not.toContain("mp/brand-name");
   });
 });

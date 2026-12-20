@@ -29,6 +29,10 @@ const SHOPIFY_MESSAGE =
   "(lib/customer-migration/) and the cutover (ADR 0029), run from scripts/. " +
   "Build this on this platform's own data instead.";
 
+const SHOPIFY_TABLE_MESSAGE =
+  "The shopify_* tables keep old rows only and nothing reads or writes them (analytics tracks this " +
+  "site's sales, dated by Stripe: ADR 0036). Use this platform's own tables.";
+
 const SCRIPTS_MESSAGE =
   "Product code does not import from scripts/: those are one-off operational scripts, not a library, " +
   "and scripts/ is exempt from the Shopify ban, so an import from there is a way around it. " +
@@ -66,6 +70,10 @@ function banModules(...bans) {
         { selector: `CallExpression[callee.name='require'] > Literal[value=/${esq(regex)}/]`, message },
         { selector: `CallExpression[callee.name='require'] > TemplateLiteral > TemplateElement[value.cooked=/${esq(regex)}/]`, message },
       ]),
+      // The shopify_* tables keep old rows only: nothing queries them.
+      ...(bans.includes(SHOPIFY)
+        ? [{ selector: "CallExpression[callee.property.name='from'] > Literal.arguments:first-child[value=/^shopify_/]", message: SHOPIFY_TABLE_MESSAGE }]
+        : []),
     ],
   };
 }
@@ -105,6 +113,7 @@ const eslintConfig = defineConfig([
       "mp/no-comment": "error",
       "mp/telegram-link": "error",
       "mp/no-native-date-input": "error",
+      "mp/brand-name": "error",
       ...banModules(SHOPIFY, SCRIPTS),
     },
   },
@@ -133,6 +142,8 @@ const eslintConfig = defineConfig([
     files: TOOLING,
     rules: { "mp/no-effect": "off", "mp/no-comment": "off", ...banModules(SHOPIFY) },
   },
+  // The rule and its tests have to spell the wrong name to catch it.
+  { files: ["eslint-rules/**"], rules: { "mp/brand-name": "off" } },
   // The one-time import and the cutover are run from scripts/.
   {
     files: ["scripts/**"],

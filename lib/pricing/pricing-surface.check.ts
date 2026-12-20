@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 
 const ROOT = process.cwd();
 
@@ -155,3 +157,44 @@ console.log(
   `pricing-surface.check: ok — ${readers.length} price-table readers, ` +
     `${MUST_PRICE_THROUGH.length + SHOP_SURFACES.length + SHOP_MONEY_PATHS.length} surfaces on the shared rule`,
 );
+
+const PRICE_TABLE_WRITERS: Record<string, Record<string, string>> = {
+  product_prices: {
+    "app/[lang]/settings/costings/save/route.ts": "Costings saves the sell price of a configuration",
+  },
+  service_prices: {
+    "app/[lang]/settings/costings/save/route.ts": "Costings saves service fees",
+  },
+  item_prices: {
+    "app/[lang]/settings/costings/save/route.ts": "Costings saves an Item's MSRP and cost",
+    "app/[lang]/settings/inventory/actions.ts": "the Inventory page saves an Item's cost and clears a deleted Item's prices",
+  },
+};
+
+function writersOf(table: string): string[] {
+  const write = new RegExp(
+    `from\\(\\s*["'\`]${table}["'\`]\\s*\\)([^;]*?)\\.(insert|update|upsert|delete)\\(`,
+  );
+  return grepFiles(`["'\`]${table}["'\`]`).filter(
+    (f) => !/(^|\/)__tests__\/|\.test\.tsx?$/.test(f) && write.test(readFileSync(join(ROOT, f), "utf8")),
+  );
+}
+
+for (const [table, allowed] of Object.entries(PRICE_TABLE_WRITERS)) {
+  const writers = writersOf(table);
+  const unexpectedWriters = writers.filter((f) => !(f in allowed));
+  assert.deepEqual(
+    unexpectedWriters,
+    [],
+    `New writer(s) of ${table}: ${unexpectedWriters.join(", ")}.\n` +
+      "Costings is the single source of sell price (ADR 0001): a price is typed on the Costings page " +
+      "and projected from there, never written by another surface. If the owner decided this file may " +
+      "write it, add it to PRICE_TABLE_WRITERS with the reason.",
+  );
+  const vanishedWriters = Object.keys(allowed).filter((f) => !writers.includes(f));
+  assert.deepEqual(
+    vanishedWriters,
+    [],
+    `PRICE_TABLE_WRITERS lists files that no longer write ${table}: ${vanishedWriters.join(", ")}. Remove them.`,
+  );
+}

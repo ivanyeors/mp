@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 // @ts-expect-error -- plain .mjs hook, no type declarations
-import { commandsIn, destructiveSql, verdict } from "./guard.mjs";
+import { blockedMessage, commandsIn, destructiveSql, verdict } from "./guard.mjs";
 
 type Sys = {
   dirty: (dir: string, paths?: string[]) => boolean;
@@ -321,5 +321,16 @@ describe("scripts that reach real people or live money", () => {
     expect(bash("npx tsx scripts/whatsapp-templates.ts")).toBeNull();
     expect(bash("cat scripts/customer-migration-send.ts")).toBeNull();
     expect(bash("grep -n wave scripts/customer-migration-send.ts")).toBeNull();
+  });
+});
+
+describe("what a blocked call is told", () => {
+  it("gives the reason, then says to tell the user and not to find another route", () => {
+    const why = bash("git push --force origin claude/feature");
+    expect(why).toBeTruthy();
+    const message = blockedMessage(why) as string;
+    expect(message.startsWith(`Blocked by .claude/hooks/guard.mjs: ${why}\n`)).toBe(true);
+    expect(message).toContain("Tell the user what you meant to do");
+    expect(message).toContain("do not reach the same result another way");
   });
 });
