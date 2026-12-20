@@ -8,7 +8,7 @@ import { skyAt } from "@/lib/explore/sky";
 import type { ExploreSceneOptions } from "../explore-scene";
 
 const actions = vi.hoisted(() => ({ claimExplorePoints: vi.fn(), pickExploreFlower: vi.fn() }));
-const scene = vi.hoisted(() => ({ options: null as ExploreSceneOptions | null }));
+const scene = vi.hoisted(() => ({ options: null as ExploreSceneOptions | null, sheep: { state: "idle", setState: (() => undefined) as (s: string) => void } }));
 vi.mock("@/app/[lang]/explore/actions", () => actions);
 vi.mock("@/lib/auth/sign-in-actions", () => ({ resubscribeMe: vi.fn() }));
 vi.mock("next/image", () => ({ default: () => null }));
@@ -18,7 +18,7 @@ vi.mock("../explore-flower-dialog", () => ({ ExploreFlowerDialog: ({ popup }: { 
 vi.mock("../explore-scene", () => ({
   createExploreScene: (_host: HTMLElement, options: ExploreSceneOptions) => {
     scene.options = options;
-    return { setSky: () => undefined, setFlowers: () => undefined, popFlower: () => 0, dispose: () => undefined };
+    return { setSky: () => undefined, setFlowers: () => undefined, popFlower: () => 0, dispose: () => undefined, sheep: scene.sheep };
   },
 }));
 
@@ -55,6 +55,8 @@ beforeEach(() => {
   actions.claimExplorePoints.mockReset().mockResolvedValue({ state: "error" });
   actions.pickExploreFlower.mockReset().mockResolvedValue({ state: "picked", points: 2, balance: 2 });
   scene.options = null;
+  scene.sheep.state = "idle";
+  scene.sheep.setState = vi.fn((s: string) => void (scene.sheep.state = s === "wander" ? "graze" : s));
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
@@ -164,5 +166,72 @@ describe("ExploreExperience", () => {
     const float = host.querySelector<HTMLElement>("[role=status]")!;
     expect(parseFloat(float.style.left)).toBeCloseTo(390 * 0.27, 3);
     expect(parseFloat(float.style.top)).toBeCloseTo(844 * 0.71, 3);
+  });
+
+  describe("the sheep after a tap", () => {
+    const load = async () => {
+      await act(async () => root.render(<ExploreExperience {...props({ launchAt: NOW - 1000 })} />));
+      await settle();
+      expect(scene.options).not.toBeNull();
+    };
+    const tap = () => act(async () => scene.options!.onSheep({ x: 1, y: 1 }));
+    const arrive = () =>
+      act(async () => {
+        scene.sheep.state = "idle";
+        scene.options!.onSheepArrive?.();
+      });
+    const wait = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+    const wanders = () => (scene.sheep.setState as ReturnType<typeof vi.fn>).mock.calls.filter(([s]) => s === "wander").length;
+
+    it("faces the viewer for 4 s at the centre, then wanders again", async () => {
+      await load();
+      await tap();
+      expect(scene.sheep.setState).toHaveBeenCalledWith("noticed");
+      await arrive();
+      await wait(3900);
+      expect(wanders()).toBe(0);
+      await wait(200);
+      expect(wanders()).toBe(1);
+    });
+
+    it("leaves the sheep alone if it is doing something else by then", async () => {
+      await load();
+      await tap();
+      await arrive();
+      scene.sheep.state = "aim";
+      await wait(5000);
+      expect(wanders()).toBe(0);
+    });
+
+    it("a second tap starts the 4 s again", async () => {
+      await load();
+      await tap();
+      await arrive();
+      await wait(3000);
+      await tap();
+      await wait(2000);
+      expect(wanders()).toBe(0);
+      await arrive();
+      await wait(4100);
+      expect(wanders()).toBe(1);
+    });
+
+    it("an arrival nobody asked for starts nothing", async () => {
+      await load();
+      await arrive();
+      await wait(5000);
+      expect(wanders()).toBe(0);
+    });
+
+    it("stops the timer when the page goes", async () => {
+      await load();
+      await tap();
+      await arrive();
+      act(() => root.unmount());
+      root = createRoot(host);
+      expect(vi.getTimerCount()).toBe(0);
+      await wait(5000);
+      expect(wanders()).toBe(0);
+    });
   });
 });

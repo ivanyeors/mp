@@ -7,9 +7,13 @@ import {
   flareLevel,
   GAZE,
   HOLD,
+  nearestWaypoint,
   nextWaypoint,
   POSES,
   REST,
+  routeLength,
+  routeTo,
+  SPEED,
   ss,
   TAU,
   walkStep,
@@ -19,6 +23,7 @@ import {
   type PoseContext,
   type SheepState,
   type ShownState,
+  type Spot,
   type Walker,
   type WaypointLike,
 } from "@/components/explore/star-catch-sheep-motion";
@@ -246,6 +251,7 @@ const HEAD_LUMPS = [
 const TAIL_LUMPS = [[0, 0.02, -0.06, 0.095]] as const;
 const HEAD_TOP = new THREE.Vector3(0, 0.285, -0.02);
 export const WOOL_RADIUS = 0.42;
+export const SHEEP_HIT_R = 0.6;
 
 const CREAM = hexv("#fff0dc");
 const MUZZLE = hexv("#fffaf0");
@@ -440,7 +446,7 @@ export function createSheep(deps: SheepDeps): Sheep {
   pool.renderOrder = 1;
   root.add(pool);
 
-  const hit = new THREE.Mesh(keep(new THREE.SphereGeometry(0.6, 10, 8)), keep(new THREE.MeshBasicMaterial({ visible: false })));
+  const hit = new THREE.Mesh(keep(new THREE.SphereGeometry(SHEEP_HIT_R, 10, 8)), keep(new THREE.MeshBasicMaterial({ visible: false })));
   hit.position.set(0, 0.46, 0.06);
   hit.userData.sheep = true;
   root.add(hit);
@@ -462,7 +468,7 @@ export function createSheep(deps: SheepDeps): Sheep {
   let wander = false;
   let resume: SheepState = "idle";
   let until = Infinity;
-  let goal: { x: number; z: number; face?: number; report: boolean; id: string | null } | null = null;
+  let goal: { path: Spot[]; face?: number; report: boolean; id: string | null; budget: number } | null = null;
   let gait: Gait = "stroll";
   let after: SheepState = "idle";
   let here: string | null = waypointAt(centre.x, centre.z)?.id ?? null;
@@ -481,14 +487,19 @@ export function createSheep(deps: SheepDeps): Sheep {
   let hover = 0;
   let hoverTo = 0;
   let lastHop = -1;
+  let changed = true;
+  let wasWander = false;
   const ctx: PoseContext = { phase: 0, gaze: "stars" };
   const pose = { ...REST };
   const from = { ...REST };
   const to = { ...REST };
   const tmp = new THREE.Vector3();
 
+  const stillTau = () => (state === "stargaze" ? GAZE[ctx.gaze].period : 0);
   const enter = (next: ShownState, opts: { gaze?: Gaze } = {}) => {
     Object.assign(from, pose);
+    from.spin = wrap(from.spin);
+    changed = true;
     state = next;
     since = 0;
     lastHop = -1;
@@ -498,9 +509,17 @@ export function createSheep(deps: SheepDeps): Sheep {
       yawTo = (wrap(me.yaw) < 0 ? -1 : 1) * GAZE[ctx.gaze].yaw;
     }
   };
-  const go = (px: number, pz: number, opts: { gait?: Gait; then?: SheepState; face?: number; report?: boolean; id?: string | null }) => {
-    goal = { x: px, z: pz, face: opts.face, report: !!opts.report, id: opts.id ?? waypointAt(px, pz)?.id ?? null };
+  const go = (px: number, pz: number, opts: { gait?: Gait; then?: SheepState; face?: number; report?: boolean; id?: string | null; direct?: boolean }) => {
     gait = opts.gait ?? "stroll";
+    const path = opts.direct ? [{ x: px, z: pz }] : routeTo(me, { x: px, z: pz }, waypoints, walkable);
+    const length = routeLength(me, path);
+    goal = {
+      path,
+      face: opts.face,
+      report: !!opts.report,
+      id: opts.id ?? waypointAt(px, pz)?.id ?? null,
+      budget: (1.5 * length) / (SPEED[gait] * size) + 3 + 0.3 * path.length,
+    };
     after = opts.then ?? "idle";
     yawTo = null;
     previous = here;
@@ -514,7 +533,7 @@ export function createSheep(deps: SheepDeps): Sheep {
       if (wander) until = 4 + random() * 5;
       return;
     }
-    go(next.x, next.z, { gait: "stroll", then, id: next.id });
+    go(next.x, next.z, { gait: "stroll", then, id: next.id, direct: true });
   };
   const arriveIdle = (id: string | null) => {
     const use = waypoints.find((w) => w.id === id)?.use;
@@ -553,6 +572,7 @@ export function createSheep(deps: SheepDeps): Sheep {
       root.scale.setScalar(s);
     },
     place(px, pz, facing = me.yaw) {
+      changed = true;
       me.x = px;
       me.z = pz;
       me.yaw = facing;
@@ -565,6 +585,8 @@ export function createSheep(deps: SheepDeps): Sheep {
       }
     },
     setState(next, opts = {}) {
+      changed = true;
+      wasWander = wander;
       if (reducedMotion && next === "wander") next = "idle";
       wander = next === "wander";
       if (next === "wander") {
@@ -585,12 +607,20 @@ export function createSheep(deps: SheepDeps): Sheep {
       if (next === "walkToCentre") return go(centre.x, centre.z, { gait: "trot", then: "idle", face: 0, report: true });
       if (next === "stroll") return stroll("stroll");
       if (next === "sulk" || next === "cheer" || next === "noticed")
-        resume = opts.then ?? (next === "noticed" ? "walkToCentre" : next === "cheer" ? "idle" : state === "sulk" ? resume : state);
+        resume =
+          opts.then ??
+          (next === "noticed" ? "walkToCentre" : state === "sulk" || state === "cheer" ? resume : wasWander ? "wander" : next === "cheer" && state === "aim" ? "idle" : state);
       goal = null;
       enter(next, opts);
       if (opts.face !== undefined) yawTo = opts.face;
     },
     walkTo(px, pz, opts = {}) {
+      changed = true;
+      if (!walkable(px, pz)) {
+        const w = nearestWaypoint({ x: px, z: pz }, waypoints);
+        px = w.x;
+        pz = w.z;
+      }
       if (reducedMotion) {
         api.place(px, pz, opts.face ?? me.yaw);
         wander = false;
@@ -602,6 +632,8 @@ export function createSheep(deps: SheepDeps): Sheep {
       go(px, pz, { ...opts, report: true });
     },
     lookAt(point) {
+      if (point ? look?.equals(point) : !look) return;
+      changed = true;
       look = point ? (look ?? new THREE.Vector3()).copy(point) : null;
     },
     flare(strength) {
@@ -612,12 +644,15 @@ export function createSheep(deps: SheepDeps): Sheep {
       }
     },
     setCharge(v) {
+      if (charge !== clamp(v, 0, 1)) changed = true;
       charge = clamp(v, 0, 1);
     },
     setNight(v) {
+      if (own.uNight.value !== clamp(v, 0, 1)) changed = true;
       own.uNight.value = clamp(v, 0, 1);
     },
     setHover(on) {
+      if (hoverTo !== (on ? 1 : 0)) changed = true;
       hoverTo = on ? 1 : 0;
     },
     headTop(out) {
@@ -630,23 +665,33 @@ export function createSheep(deps: SheepDeps): Sheep {
     update(dt, t) {
       since += dt;
 
+      const arrive = (g: NonNullable<typeof goal>) => {
+        goal = null;
+        here = g.id;
+        if (after === "stroll") stroll("stroll");
+        else if (after === "wander") {
+          wander = true;
+          arriveIdle(g.id);
+        } else {
+          enter(after === "walkToCentre" ? "idle" : after);
+          if (wander) until = 4 + random() * 5;
+        }
+        if (g.face !== undefined) yawTo = g.face;
+        if (g.report) onArrive();
+      };
       if (goal) {
         const g = goal;
-        const arrived = walkStep(me, g, gait, size, since, dt);
+        const next = g.path[0]!;
+        const reached = walkStep(me, next, gait, size, since, dt, routeLength(next, g.path.slice(1)));
         ctx.phase = me.phase;
-        if (arrived) {
-          goal = null;
-          here = g.id;
-          if (after === "stroll") stroll("stroll");
-          else if (after === "wander") {
-            wander = true;
-            arriveIdle(g.id);
-          } else {
-            enter(after);
-            if (wander) until = 4 + random() * 5;
-          }
-          if (g.face !== undefined) yawTo = g.face;
-          if (g.report) onArrive();
+        if (reached) {
+          g.path.shift();
+          if (g.path.length === 0) arrive(g);
+        } else if (since > g.budget) {
+          const last = g.path[g.path.length - 1]!;
+          me.x = last.x;
+          me.z = last.z;
+          arrive(g);
         }
       } else if (state === "aim" && look) {
         if (Math.abs(lookSide) > 0.35) side = Math.sign(lookSide);
@@ -654,18 +699,12 @@ export function createSheep(deps: SheepDeps): Sheep {
       }
       if (!goal && yawTo !== null) {
         const off = wrap(yawTo - me.yaw);
-        const rate = reducedMotion ? 99 : state === "aim" ? 6 : 2.4;
-        me.yaw += clamp(off, -rate * dt, rate * dt);
-        if (Math.abs(off) < 0.001) yawTo = state === "aim" ? yawTo : null;
+        const rate = state === "aim" ? 6 : 2.4;
+        if (reducedMotion) me.yaw = yawTo;
+        else me.yaw += clamp(off, -rate * dt, rate * dt);
+        if (reducedMotion || Math.abs(off) < 0.001) yawTo = state === "aim" ? yawTo : null;
       }
 
-      if (goal && since > 12) {
-        goal = null;
-        here = null;
-        if (after === "wander") wander = true;
-        enter(after === "stroll" || after === "wander" ? "graze" : after);
-        if (wander) until = 4 + random() * 5;
-      }
       if (since >= until) {
         if (wander) nextIdle();
         else if (HOLD[state]) {
@@ -676,12 +715,13 @@ export function createSheep(deps: SheepDeps): Sheep {
       }
 
       for (const k of CHANNELS) to[k] = REST[k];
-      POSES[state](to, since, ctx);
+      POSES[state](to, reducedMotion ? stillTau() : since, ctx);
       if (state === "cheer" && !reducedMotion) {
         const n = Math.floor(since / 0.44);
         if (n !== lastHop && n >= 1 && n <= 3) api.flare(0.5);
         lastHop = n;
       }
+      if (reducedMotion) t = 0;
       to.sy += 0.012 * Math.sin((TAU * t) / 3.2);
       if (to.blink === 0) to.blink = every(t, 3.4, 0.5, 0.13);
       to.earL -= 0.55 * every(t, 5.3, 1.1, 0.18);
@@ -706,12 +746,11 @@ export function createSheep(deps: SheepDeps): Sheep {
       to.headYaw += (lookYaw - to.headYaw) * lookOn;
       to.neck += (0.55 * lookPitch - to.neck) * lookOn;
       to.head += (0.45 * lookPitch - to.head) * lookOn;
-      const hoverWas = hover;
       hover += (hoverTo - hover) * (reducedMotion ? 1 : 1 - Math.exp(-10 * dt));
       to.earL -= 0.35 * hover;
       to.earR -= 0.35 * hover;
 
-      const mixed = reducedMotion ? ss(0, 0.25, since) : ss(0, 0.22, since);
+      const mixed = reducedMotion ? 1 : ss(0, 0.22, since);
       for (const k of CHANNELS) pose[k] = from[k] + (to[k] - from[k]) * mixed;
 
       hitAt += dt;
@@ -745,7 +784,6 @@ export function createSheep(deps: SheepDeps): Sheep {
       own.uHeadM.value.multiplyMatrices(neck.matrix, head.matrix);
       own.uTailM.value.copy(tail.matrix);
 
-      const glowWas = own.uGlow.value;
       if (reducedMotion) flareV += (flareTo - flareV) * Math.min(1, dt / 0.12);
       else flareV = Math.max(flareV, flareTo);
       flareTo *= Math.exp(-dt / (reducedMotion ? 0.6 : 0.35));
@@ -754,9 +792,9 @@ export function createSheep(deps: SheepDeps): Sheep {
       own.uGlow.value = flareV + pose.pulse + 0.12 * hover;
       own.uCharge.value = charge * (1 - 0.6 * pose.dim);
 
-      return (
-        !reducedMotion || !!goal || mixed < 1 || flareV > 0 || flareTo > 0 || Math.abs(hover - hoverWas) > 1e-4 || Math.abs(own.uGlow.value - glowWas) > 1e-4 || lookOn % 1 !== 0
-      );
+      const redraw = !reducedMotion || changed || flareV > 0 || flareTo > 0;
+      changed = false;
+      return redraw;
     },
     dispose() {
       root.removeFromParent();
