@@ -45,12 +45,38 @@ const BANNED_IDENTIFIERS = new Set([
   "Infinity",
   "NaN",
   "require",
+  "self",
+  "global",
   "ArrayBuffer",
   "SharedArrayBuffer",
   "DataView",
 ]);
 const TYPED_ARRAY = /^(Big)?(Int|Uint|Float)\d+(Clamped)?Array$/;
 const BANNED_METHODS = new Set(["toFixed", "toPrecision", "toLocaleString", "localeCompare", "toString"]);
+const BANNED_MEMBERS = new Set([
+  "constructor",
+  "prototype",
+  "__proto__",
+  "Math",
+  "Date",
+  "Function",
+  "eval",
+  "globalThis",
+  "self",
+  "global",
+  "window",
+  "performance",
+  "crypto",
+  "process",
+  "Reflect",
+  "Object",
+  "JSON",
+  "Number",
+  "BigInt",
+  "Intl",
+  "Symbol",
+  "Promise",
+]);
 
 type Kind = "core" | "view";
 
@@ -125,6 +151,20 @@ export function violations(text: string, kind: Kind, name = "snippet.ts"): strin
       }
     }
     if (ts.isPropertyAccessExpression(node) && BANNED_METHODS.has(node.name.text)) at(node, `.${node.name.text}`);
+    if (ts.isPropertyAccessExpression(node) && BANNED_MEMBERS.has(node.name.text) && !isTypePosition(node)) {
+      at(node, `member .${node.name.text}`);
+    }
+    if (ts.isElementAccessExpression(node) && ts.isStringLiteralLike(node.argumentExpression)) {
+      const key = node.argumentExpression.text;
+      if (BANNED_MEMBERS.has(key) || BANNED_METHODS.has(key) || BANNED_IDENTIFIERS.has(key)) at(node, `member ["${key}"]`);
+    }
+    if (ts.isMetaProperty(node)) at(node, "import.meta or new.target");
+    if (node.kind === ts.SyntaxKind.ThisKeyword) at(node, "this");
+    if (ts.isPrefixUnaryExpression(node)) {
+      if (node.operator === ts.SyntaxKind.PlusToken) at(node, "unary +");
+      const plain = ts.isNumericLiteral(node.operand) || ts.isIdentifier(node.operand) || ts.isPropertyAccessExpression(node.operand);
+      if (node.operator === ts.SyntaxKind.MinusToken && !plain) at(node, "unary - on something other than a number literal, name or member");
+    }
     if (ts.isCallExpression(node)) {
       if (node.expression.kind === ts.SyntaxKind.ImportKeyword) at(node, "dynamic import");
       const callee = node.expression;
@@ -205,6 +245,22 @@ const BAD_CORE: [string, string][] = [
   ["package import", 'import fc from "fast-check"; export const a = fc;'],
   ["dynamic import", 'export const a = import("./rules");'],
   ["export default", "export default 1;"],
+  ["self.Math.random", "export const a = self.Math.random();"],
+  ["self.Date.now", "export const a = self.Date.now();"],
+  ["global", "export const a = global.x;"],
+  ["constructor chain", 'export const a = [].constructor.constructor("return Date.now()")();'],
+  ["constructor by index", 'export const a = ([] as never)["constructor"];'],
+  ["__proto__", "export const a = ({}).__proto__;"],
+  ["Date through an allowed object", "export function f(o: { Date: { now(): number } }) { return o.Date.now(); }"],
+  ["Math through another object", "export function f(o: { Math: { random(): number } }) { return o.Math.random(); }"],
+  ["import.meta", "export const a = import.meta.url;"],
+  ["this", "export function f(this: { Date: number }) { return this; }"],
+  ["unary + on a string", 'export const a = +"0.5";'],
+  ["unary - on a string", 'export const a = -"0.5";'],
+  ["unary - on a call", "export function f(g: () => number) { return -g(); }"],
+  ["Number(", 'export const a = Number("0.5");'],
+  ["parseInt", 'export const a = parseInt("5", 10);'],
+  ["parseFloat", 'export const a = parseFloat("0.5");'],
   ["top-level let", "export let a = 1;"],
   ["top-level var", "var a = 1; export const b = a;"],
 ];
@@ -215,7 +271,7 @@ const GOOD_CORE: string[] = [
   "export function f(a: number, b: number) { return Math.floor(a / b); }",
   "export function f(xs: number[]) { return xs.slice().sort((p, q) => p - q || 0); }",
   "export function f(a: number) { let b = a >>> 0; b ^= Math.imul(b, 0x9e3779b1); return Math.max(0, Math.min(b, 10)); }",
-  "export interface S { date: number; window: number }\nexport function f(s: S) { return s.window + s.date; }",
+  "export interface S { dateMs: number; windows: number }\nexport function f(s: S) { return s.windows + s.dateMs - -s.dateMs + -1; }",
   "export type T = Omit<{ a: number; b: number }, \"a\">;",
   "export function f() { for (;;) { let i = 0; i += 1; if (i > 2) break; } return 0; }",
 ];
