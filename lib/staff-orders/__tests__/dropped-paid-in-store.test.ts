@@ -16,6 +16,7 @@ const h = vi.hoisted(() => ({
   audit: vi.fn(),
   invoice: vi.fn(),
   broken: null as null | ((table: string, patch: Record<string, unknown>) => boolean),
+  unreadable: null as null | ((table: string, columns: string) => boolean),
   intents: new Map<string, Record<string, unknown>>(),
   retrieved: [] as string[],
 }));
@@ -31,16 +32,21 @@ vi.mock("@/lib/supabase/server", async () => {
         from(table: string) {
           const q = base.from(table);
           const update = q.update.bind(q);
-          q.update = (patch: unknown) => {
-            if (h.broken?.(table, patch as Record<string, unknown>)) {
-              const failing: Record<string, unknown> = {};
-              for (const m of ["select", "eq", "neq", "is", "in"]) failing[m] = () => failing;
-              failing.then = (resolve: (v: unknown) => unknown) =>
-                Promise.resolve({ data: null, error: { message: "connection reset" } }).then(resolve);
-              return failing;
-            }
-            return update(patch);
+          const read = q.select.bind(q);
+          let writing = false;
+          const failed = () => {
+            const failing: Record<string, unknown> = {};
+            for (const m of ["select", "eq", "neq", "is", "in"]) failing[m] = () => failing;
+            failing.then = (resolve: (v: unknown) => unknown) =>
+              Promise.resolve({ data: null, error: { message: "connection reset" } }).then(resolve);
+            return failing;
           };
+          q.update = (patch: unknown) => {
+            writing = true;
+            return h.broken?.(table, patch as Record<string, unknown>) ? failed() : update(patch);
+          };
+          q.select = (columns: unknown) =>
+            !writing && h.unreadable?.(table, String(columns)) ? failed() : read(columns);
           return q;
         },
       };
@@ -328,6 +334,7 @@ beforeEach(() => {
   h.intents.clear();
   h.retrieved.length = 0;
   h.broken = null;
+  h.unreadable = null;
   h.perms = ["results", "orders"];
   h.coupon.mockResolvedValue(true);
   h.stats.mockResolvedValue(undefined);
@@ -1006,6 +1013,36 @@ describe("recording a Cancelled or Declined Result as paid in store (owner, 2026
     const row = result(PILLOW) as Parameters<typeof resultStage>[0] & Row;
     expect(row).toMatchObject({ status: "awaiting_payment", order_id: order.id });
     expect(bucketFor({ ...row, ...resultStage(row), order: { status: "pending", paid_at: null } })).toBe("to_do");
+  });
+
+  it("MONEY: if the put-back can't be confirmed, the Order is kept and Staff are told to open the Result before taking payment", async () => {
+    seed([ended("cancelled")]);
+    let fillFailed = false;
+    h.broken = (table, patch) => {
+      if (table !== "mp_config_responses" || patch.final_amount == null) return false;
+      fillFailed = true;
+      return true;
+    };
+    h.unreadable = (table, columns) => fillFailed && table === "mp_config_responses" && columns === "id";
+    const res = await record();
+    expect(res.status).toBe(500);
+    const body = await res.json();
+    expect(body.error).toContain("Don't take payment on it yet: open the Result first.");
+    expect(body.orderId).toBe(onlyOrder().id);
+    expect(result(PILLOW)).toMatchObject({ status: "cancelled", order_id: null });
+  });
+
+  it("MONEY: an Order that fails before any build is claimed is deleted, never kept for Staff to mark paid", async () => {
+    seed([ended("cancelled", { paired_build_id: PILLOW, payment_intent_id: "pi_pair" }), endedBolster("cancelled")]);
+    h.unreadable = (table, columns) => table === "mp_config_responses" && columns === "id";
+    const made = await createOrderFromResult(supabaseAdmin(), PILLOW, { userId: "u", email: "s@x" }, new Date(), {
+      from: "dropped_result",
+      releasedHold: "pi_pair",
+    });
+    expect(made).toMatchObject({ ok: false, status: 409 });
+    expect(made).not.toHaveProperty("orderId");
+    expect(h.db.orders).toEqual([]);
+    for (const id of [PILLOW, COMPANION]) expect(result(id)).toMatchObject({ status: "cancelled", order_id: null });
   });
 
   it("pressed twice at once on a cancelled one, makes one Order", async () => {
