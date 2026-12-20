@@ -1,0 +1,69 @@
+# Star catch: how a round becomes a place on the leaderboard
+
+How a **Round** of **Star catch** on the **Explore page** is started, finished, moved to a
+**Customer** after sign-in, and read back as the **Leaderboard**. Why it works this way is
+ADR 0071.
+
+Terms follow `CONTEXT.md`. Written from the PRD (`.claude/PRD-star-catch/star-catch-prd.md`) and
+the design (`.claude/PRD-star-catch/design/03-game-engineering.md`) on 2026-12-20, before the
+code. Check it against `app/[lang]/explore/star-catch-actions.ts`, `lib/star-catch/` and the
+`star_catch` migration once they land, and correct this page where they differ.
+
+## The rule
+
+The browser never sends a score or a name. It sends only where and when it tapped. Every total
+is the server's replay of those taps against the seed the database drew.
+
+```mermaid
+sequenceDiagram
+  participant B as Browser
+  participant A as Server action
+  participant D as Database
+  B->>A: startStarCatch(field, sim)
+  A->>D: star_catch_start(owner, field, SIM_VERSION, deadline)
+  D-->>A: run id, seed (drawn here), started_at
+  A-->>B: run id, seed (sets mp_sc_guest for a new guest)
+  Note over B: 1.5 s countdown, 60 s round,<br/>the same simulation draws the stars
+  B->>A: finishStarCatch(run id, taps)
+  A->>D: star_catch_run(run id, owner)
+  A->>A: replay(seed, taps), plausibility flags
+  A->>D: star_catch_finish(...): one UPDATE where status = 'open'
+  A-->>B: the server's total, places or where a guest would rank
+```
+
+## Every step
+
+| Step | Who calls | Writes | Refuses |
+|---|---|---|---|
+| **Start** | `startStarCatch` | a run row in `star_catch_runs`: owner (Customer id, or the SHA-256 of the guest cookie), a seed the database draws, field, sim version, `started_at` and `deadline_at` on the database clock | a stale sim version (`stale`); a start limit or three open rounds (`busy`); `star_catch_enabled` off (`off`) |
+| **Finish** | `finishStarCatch` | the taps, their SHA-256, the total, the stats, the flags and `eligible`, once, in `star_catch_finish` | a run that is not the caller's, taps that are malformed, out of order, too close, too many, outside the field or later than the database clock allows (`rejected`); a run past its deadline (`expired`) |
+| **Claim** | `claimStarCatchRuns`, after **Sign in**, on `/explore?stars=1` | `star_catch_claim`: a guest's finished rounds from the last 30 days get the Customer id, and the guest hash is cleared in the same `UPDATE`; open ones are deleted | signed out (`signed_out`); no rounds to move (`nothing`) |
+| **Board** | `readStarCatchBoard` (this week or all time) | nothing: a query, `star_catch_board`, over each Customer's best eligible run | skips Customers with no first name, hidden ones (`star_catch_hidden`) and blocked ones (`star_catch_blocks`) |
+
+- **A repeat finish** with the same taps gets the stored result back; any other taps get
+  `rejected`. Two finishes at once: the second waits on the row lock and then matches nothing.
+- **Flags are silent.** A flagged run is stored, scored and shown to its player, with
+  `eligible = false`, and is never ranked. No reply says it was flagged.
+- **Names are read at read time.** The board shows first name and last initial from
+  `customers`, so a rename or a deletion shows at once. No run stores a name.
+- **Audit.** `pnpm star-catch:audit` re-runs every stored run from (sim version, seed, taps) and
+  reports any whose stored total differs.
+
+## Access
+
+The tables have RLS on and no policy. Nothing is granted to `anon` or `authenticated`, and every
+function is for `service_role` only. The actions use `supabaseAdmin()`. Every action returns
+`unavailable` instead of throwing, so a missing table never breaks the page.
+
+## Kept
+
+- Open runs: until a day past their deadline, then deleted (`star_catch_sweep`).
+- Guest runs and the `mp_sc_guest` cookie: 30 days.
+- A Customer's runs: 35 days, then only their best eligible run per sim version.
+- Not stored with a run: IP, user agent or name. `rate_limit_hits` holds the IP for at most a
+  day, as for every limited route.
+
+## Not connected
+
+Star catch writes nothing to `points_ledger` and nothing to any money path. **Stardust** is not
+**Points** (ADR 0071 (a)).

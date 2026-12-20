@@ -5,6 +5,8 @@ Status: Accepted (PRD `loyalty-points`, 2026-10-21). Amended by [ADR 0065](0065-
 is this for?* in their account; it does not count toward the Milestone bonus (t). Amended by
 [ADR 0066](0066-in-person-customisation-paid-at-the-counter.md) (2026-12-16): points may be spent
 on an in-person customisation's Order, on its pay page after sign-in, never by *Pay in-store*.
+Amended by [ADR 0071](0071-star-catch-server-replayed-scoring.md) (2026-12-20): the Explore
+page loses its hero text and "Enter Mpillow" moves to the header (decision 23).
 
 Customers buy a pillow every two to four years and accessories in between. The Shopify migration
 needed a reason to sign in, and the Welcome-back voucher (ADR 0029 (g)) gave one only at the
@@ -388,6 +390,11 @@ to the home page. From then it offers no claim (owner, 2026-11-17): a visitor ge
 in", a plain sign-in that goes on to the home page, and someone signed in gets only "Enter Mpillow".
 Both hosts are still the Shopify store until their DNS moves (slice 10 of the
 customer migration), so the redirect takes effect only from then.
+
+*Amended by [ADR 0071](0071-star-catch-server-replayed-scoring.md) (2026-12-20): the page's hero
+text is removed and "Enter Mpillow" moves to the header as a small pill; the island is centred
+(ADR 0071 (f)). The launch is now 15 December 2026, 23:59 Singapore time
+(`lib/explore/launch.ts`), not 31 December.*
 
 **What it costs now.** At most S$994 in Welcome bonuses, plus at most S$5 per Customer who finds
 the flowers. Settings → Discounts → Points counts both, as before.
