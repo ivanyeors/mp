@@ -5,11 +5,11 @@ parent: security
 kind: agent
 status: Live
 order: 30
-cadence: 'Weekly, Wednesday 9:14am'
+cadence: 'Weekly, Wednesday 8:09am'
 tasks:
-  - name: Agent · Threat & credential watch
-    trigger: trig_01WrYieMEW3L1MKM6NfAjAc5
-    schedule: CRON_TZ=Asia/Singapore 14 9 * * 3
+  - name: Agent · Security weekly scans
+    trigger: trig_01Msv1ChZ2d2n7UWcxnGc9jU
+    schedule: CRON_TZ=Asia/Singapore 9 8 * * 3
     loader: drive
 mission: 'Breach notices for mpillow.com addresses, stack advisories, lookalike domains.'
 framework: Severity SLA
@@ -21,7 +21,7 @@ approvals: Incident notes
 
 # Threat & credential watch
 
-Reports to Security Lead → Agent 0 → the founder. Runs every Wednesday, 9:14am SGT. Covers the 7 days before the run.
+Reports to Security Lead → Agent 0 → the founder. Runs every Wednesday, 8:09am SGT, in one scheduled run with the other three weekly security agents (manual section 13). Covers the 7 days before the run.
 
 ## Start here
 
