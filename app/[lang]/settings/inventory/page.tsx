@@ -135,6 +135,7 @@ type Group = { key: string; title: string; items: Item[] };
 type CostingState = {
   canSeeCost: boolean;
   canSetCost: boolean;
+  canPushToProducts: boolean;
   prices: Record<number, CostingPrices>;
   families: InventoryFamily[];
 };
@@ -2291,12 +2292,12 @@ function FamilyPipelineActions({ name, variants, prices, canSeeCost, family, to 
   );
 }
 
-function FamilyPushBar({ name, family, canSeeCost, onPush, canEdit }: {
+function FamilyPushBar({ name, family, canSeeCost, onPush, canPush }: {
   name: string;
   family: InventoryFamily | null;
   canSeeCost: boolean;
   onPush: (family: InventoryFamily) => void;
-  canEdit: boolean;
+  canPush: boolean;
 }) {
   if (!family || family.push === "pushed") return null;
   const unsynced = unsyncedSizes(family.category, family.sizes);
@@ -2323,7 +2324,7 @@ function FamilyPushBar({ name, family, canSeeCost, onPush, canEdit }: {
             : "Priced in Costings. Ready for Products."}
         </p>
       )}
-      {canEdit ? (
+      {canPush ? (
         <Button
           type="button"
           size="sm"
@@ -2659,7 +2660,13 @@ function PartDrawer({ open, onOpenChange, group, balances, onReceive, onSell, on
                   </button>
                 </CollapsibleTrigger>
                 </div>
-                <FamilyPushBar name={name} family={familyOf(variants)} canSeeCost={costing?.canSeeCost === true} onPush={onPush} canEdit={canEdit} />
+                <FamilyPushBar
+                  name={name}
+                  family={familyOf(variants)}
+                  canSeeCost={costing?.canSeeCost === true}
+                  onPush={onPush}
+                  canPush={canEdit && costing?.canPushToProducts === true}
+                />
                 <CollapsibleContent>
                   <div className="space-y-3 border-t p-3">
                     {variants.map((variant) => {

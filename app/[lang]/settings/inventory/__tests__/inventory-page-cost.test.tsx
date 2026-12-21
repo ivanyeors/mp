@@ -9,6 +9,7 @@ type Row = Record<string, unknown>;
 type CostingState = {
   canSeeCost: boolean;
   canSetCost: boolean;
+  canPushToProducts: boolean;
   prices: Record<number, CostingPrices>;
   families: InventoryFamily[];
 };
@@ -133,6 +134,7 @@ describe("Inventory for a role with inventory but not costings", () => {
   const hidden: CostingState = {
     canSeeCost: false,
     canSetCost: false,
+    canPushToProducts: true,
     prices: { 1: { costCents: null, msrpCents: 3900, costHidden: true }, 2: { costCents: null, msrpCents: 4200 } },
     families: [
       coverFamily("Silk", { itemId: 1, size: "M", costCents: null, msrpCents: 3900, costHidden: true, productId: null }),
@@ -177,6 +179,7 @@ describe("Inventory for a role with costings keeps today's view", () => {
   const visible: CostingState = {
     canSeeCost: true,
     canSetCost: true,
+    canPushToProducts: true,
     prices: { 1: { costCents: 1250, msrpCents: 3900 }, 2: { costCents: null, msrpCents: null } },
     families: [
       coverFamily("Silk", { itemId: 1, size: "M", costCents: 1250, msrpCents: 3900, productId: null }),
@@ -208,6 +211,7 @@ describe("Inventory for a role with costings keeps today's view", () => {
 const seesCost: CostingState = {
   canSeeCost: true,
   canSetCost: true,
+  canPushToProducts: true,
   prices: { 1: { costCents: 1250, msrpCents: 3900 }, 2: { costCents: null, msrpCents: null } },
   families: [
     coverFamily("Silk", { itemId: 1, size: "M", costCents: 1250, msrpCents: 3900, productId: null }),
@@ -265,6 +269,17 @@ describe("Inventory without Inventory Edit", () => {
     expect(texts).toContain("Rename");
     expect(texts).toContain("Save");
     expect(drawer.querySelectorAll('button[aria-label^="Delete "]')).toHaveLength(2);
+  });
+});
+
+describe("Inventory for a role with Inventory Edit but not Products Edit", () => {
+  it("shows the push bar's state with no Push to Products button", async () => {
+    await mountWith({ ...seesCost, canPushToProducts: false });
+    const drawer = await openCovers();
+    expect(drawer.querySelectorAll('input[aria-label^="Stock in for"]')).toHaveLength(2);
+    expect(buttonIn(drawer, "Push Silk to Products")).toBeNull();
+    expect(drawer.querySelector('button[aria-label$=" to Products"]')).toBeNull();
+    expect(drawer.textContent).toContain("Ready for Products");
   });
 });
 

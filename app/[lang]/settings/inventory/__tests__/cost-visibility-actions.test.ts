@@ -111,6 +111,7 @@ describe("a role with inventory but not costings (Staff)", () => {
   it("gets no item cost from getInventoryCostingState, in prices or in families", async () => {
     const state = await getInventoryCostingState();
     expect(state.canSeeCost).toBe(false);
+    expect(state.canPushToProducts).toBe(false);
     expect(state.prices[1]).toEqual({ costCents: null, msrpCents: 3900, costHidden: true });
     expect(state.families[0]!.sizes[0]).toMatchObject({ costCents: null, msrpCents: 3900, costHidden: true });
     expect(JSON.stringify(state)).not.toContain("1250");
@@ -160,6 +161,7 @@ describe("a role with inventory and costings (Manager) keeps today's behaviour",
     const state = await getInventoryCostingState();
     expect(state.canSeeCost).toBe(true);
     expect(state.canSetCost).toBe(true);
+    expect(state.canPushToProducts).toBe(true);
     expect(state.prices[1]).toEqual({ costCents: 1250, msrpCents: 3900 });
     expect(state.families[0]!.sizes[0]).toMatchObject({ costCents: 1250, msrpCents: 3900 });
   });

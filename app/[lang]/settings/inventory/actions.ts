@@ -411,12 +411,14 @@ export async function getItemImageUrls(): Promise<Record<number, string>> {
 export async function getInventoryCostingState(): Promise<{
   canSeeCost: boolean
   canSetCost: boolean
+  canPushToProducts: boolean
   prices: Record<number, CostingPrices>
   families: InventoryFamily[]
 }> {
   const ctx = await assertAdmin('inventory')
   const canSeeCost = hasPermission(ctx, 'costings')
   const canSetCost = hasPermission(ctx, 'costings-edit')
+  const canPushToProducts = hasPermission(ctx, 'products-edit')
   const admin = supabaseAdmin()
   const [{ data, error }, families] = await Promise.all([
     admin.from('item_prices').select('item_id, cost_price, msrp'),
@@ -428,7 +430,13 @@ export async function getInventoryCostingState(): Promise<{
     const price = { costCents: toCents(row.cost_price), msrpCents: toCents(row.msrp) }
     prices[Number(row.item_id)] = canSeeCost ? price : withoutCost(price)
   }
-  return { canSeeCost, canSetCost, prices, families: canSeeCost ? families : familiesWithoutCost(families) }
+  return {
+    canSeeCost,
+    canSetCost,
+    canPushToProducts,
+    prices,
+    families: canSeeCost ? families : familiesWithoutCost(families),
+  }
 }
 
 const COMPOSED_PRODUCT_SLUGS = ['mpillow-basic', 'mpillow-premium', 'mbolster'] as const
