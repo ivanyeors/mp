@@ -56,7 +56,7 @@ From the developer's side:
 | `result.order_link`, `result.order_unlink`, `result.created_for_order` | Other | `POST/DELETE /api/shop/orders/[id]/mp-config-link` |
 | `result.dropped_by_order_cancel` | Other | `POST /api/shop/orders/[id]/cancel`, or `PATCH /api/shop/orders/[id]` to `cancelled`, when cancelling an unpaid in-store Order drops its Result |
 
-Not recorded: a Draft autosave (Staff or guest), customer actions (accept, decline, card hold, reorder), system writes (webhook, crons). A reorder's copied `measured_by_staff_id` is not counted as work on the new Result (the reader counts Measured from `result.measured_by_*` rows when they exist, and from the column only for Results created before the release date).
+Not recorded: a Draft autosave (Staff or guest), customer actions (accept, decline, card hold, reorder), system writes (webhook, crons). A reorder's copied `measured_by_staff_id` is not counted as work on the new Result (Reorders are left out; Measured comes from each Result's Measured by column as it is now, per Owner decision 5, and `result.measured_by_*` rows credit nobody).
 
 ## User Stories
 
@@ -77,7 +77,7 @@ Not recorded: a Draft autosave (Staff or guest), customer actions (accept, decli
 - **Pairs:** an action on a **Paired build** records one row per Result it changed.
 - **Reader** (`lib/staff/staff-work.ts`), pure aggregation over fetched rows so it is unit-testable:
   - Input: date range (default last 30 days), optional profile id, page cursor.
-  - Rows: `admin_audit_log` where `entity_type in ('mp_config_response','result')` and `action like 'result.%'` and `created_at` in range; plus `mp_config_responses` created in range for Measured by (pre-release fallback) and `assisted_by_admin_id`.
+  - Rows: `admin_audit_log` where `entity_type in ('mp_config_response','result')` and `action like 'result.%'` and `created_at` in range; plus `mp_config_responses` created in range for Measured by (the column as it is now, Owner decision 5) and `assisted_by_admin_id`.
   - Attribution key: `actor_profile_id` → the profile; null → "Nobody chosen" under the login resolved from `actor_id` → `admin_users.auth_user_id`.
   - Output: `{ profiles: [{ profileId|null, name, login: {memberId, email}, counts: {measured, built, payment, other}, results: n, lastWorkedAt }], totals, since }` and, per profile, `{ rows: [{ resultId, customerName, customerEmail, kinds[], actions[], status (Result's bucket), lastAt }], nextCursor }`.
   - Archived profiles keep their name. Deleted Results show "Result deleted" without a link.
@@ -91,7 +91,7 @@ Not recorded: a Draft autosave (Staff or guest), customer actions (accept, decli
 | Every Staff write path records | `lib/results/__tests__/staff-work-record-coverage.test.ts` (AST): every exported `POST`/`PUT`/`PATCH`/`DELETE` under `app/api/results/**`, `app/api/staff-orders/**`, `app/api/shop/orders/[id]/mp-config-link`, `app/api/shop/orders/[id]/cancel` and the Staff branch of `app/api/mp-config/responses` either calls `recordResultWork` or is a named exception with its reason (customer-only routes, `sla-settings`). Shown failing on the old code. |
 | Profile on personal logins | `lib/auth/__tests__/audit.test.ts`: a login with one live profile and no cookie writes `actor_profile_id`; a shared login with no cookie writes null. |
 | Route rows | One route test per new action: the insert carries `entity_type='mp_config_response'`, the Result id, the action, and the acting profile. |
-| Reader | `lib/staff/__tests__/staff-work.test.ts`: counts by kind; "Nobody chosen" bucket; pre-release Measured by fallback without double counting; pairs; archived profile name; pagination. |
+| Reader | `lib/staff/__tests__/staff-work.test.ts`: counts by kind; "Nobody chosen" bucket; Measured follows the Result's current Measured by; pairs; archived profile name; pagination. |
 | Access | Server action 403 without `users-staff-work`; Roles page render test: no Staff work data or panel without the key (Owner/Admin have it; a custom role with `users-roles` doesn't). |
 | Look | Preview screenshots (desktop, phone) as Owner, as a shared login, and as a custom role with `users-roles` but not `users-staff-work`. |
 
