@@ -142,6 +142,7 @@ const PAGES: readonly PageRow[] = [
       `${ANALYTICS}/site-health-actions.ts getPageSpeed`,
       `${ANALYTICS}/site-health-actions.ts getBingVisibility`,
       `${ANALYTICS}/site-health-actions.ts getStrikingDistance`,
+      `${ANALYTICS}/star-catch-actions.ts getStarCatchFigures`,
       `${ANALYTICS}/unsubscribe-reasons-actions.ts getUnsubscribeReasons`,
     ],
     finds: [
