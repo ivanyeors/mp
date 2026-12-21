@@ -44,7 +44,7 @@ const normalizeNameOrFallback = (value: string | null | undefined, fallbackCateg
 export const getInventoryCategoryTitle = (category: string): string =>
   CATEGORY_TITLES[category as keyof typeof CATEGORY_TITLES] ?? humanizeText(category);
 
-export const getInventoryVariantName = (item: InventoryItemLike): string => {
+export const getInventoryFamilyName = (item: InventoryItemLike): string => {
   const trimmedSubtype = item.subtype?.trim();
   if (item.category === "filling") {
     const nameLabel = normalizeNameOrFallback(item.name, "filling");
@@ -53,6 +53,13 @@ export const getInventoryVariantName = (item: InventoryItemLike): string => {
     return "Filling";
   }
   return normalizeNameOrFallback(item.name, item.category);
+};
+
+export const getInventoryItemName = (item: InventoryItemLike): string => {
+  const name = getInventoryFamilyName(item);
+  const subtype = item.subtype?.trim();
+  if (item.category === "filling" || !subtype) return name;
+  return `${name} (${subtype})`;
 };
 
 export const getInventorySizeLabel = (item: InventoryItemLike): string | null => {
@@ -64,7 +71,7 @@ export const getInventorySizeLabel = (item: InventoryItemLike): string | null =>
 };
 
 export const getInventoryItemLabelParts = (item: InventoryItemLike) => {
-  const variant = getInventoryVariantName(item);
+  const variant = getInventoryItemName(item);
   const categoryTitle = getInventoryCategoryTitle(item.category);
   const sizeLabel = getInventorySizeLabel(item);
   return { variant, categoryTitle, sizeLabel };

@@ -17,6 +17,9 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Separator } from "@/components/ui/separator";
 import { collectLowStockCategories } from "@/lib/inventory/part-category-low-stock";
+import { conversionPlan, stockInOrder, type BaseConversion } from "@/lib/inventory/alteration-stock";
+import { ITEM_USE_GROUPS, type ItemUse } from "@/lib/inventory/item-uses";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { ChevronDown, ChevronRight, CircleDollarSign, ImageIcon, Package, PackageMinus, PackagePlus, Plus, RotateCw, Trash2 } from "lucide-react";
 import {
@@ -27,6 +30,7 @@ import {
   listFillingTemplates,
   addInventoryItem,
   deleteInventoryItem,
+  listInventoryItemUses,
   renameInventoryItem,
   setItemsPrimaryImage,
   getItemImageUrls,
@@ -45,6 +49,7 @@ import {
   costingsHrefFor,
   describeCostingGaps,
   familyKey,
+  familyTitle,
   needsCosting,
   unsyncedSizes,
   waitingOnCostings,
@@ -60,7 +65,8 @@ import {
   InventoryItemLabel,
   getInventoryItemDisplayLabel,
   getInventoryItemLabelParts,
-  getInventoryVariantName,
+  getInventoryFamilyName,
+  getInventorySizeLabel,
 } from "./item-label";
 
 const ITEM_CATEGORIES = [
@@ -107,7 +113,6 @@ type AddInventoryDraft = {
   category: ItemCategory;
   name: string;
   size?: string;
-  subtype?: string;
   alterationOfItemId?: number;
   alterationName?: string;
   initialStock: number;
@@ -118,7 +123,6 @@ type AddInventoryEntry = {
   category: ItemCategory;
   name: string;
   size: string;
-  subtype: string;
   alterationBaseName: string;
   alterationOfItemId: string;
   alterationName: string;
@@ -132,9 +136,8 @@ const NO_PRICES: CostingPrices = { costCents: null, msrpCents: null };
 
 const createDefaultEntry = (): AddInventoryEntry => ({
   category: "cover",
-  name: "cover",
+  name: "",
   size: "M",
-  subtype: "",
   alterationBaseName: "",
   alterationOfItemId: "",
   alterationName: "",
@@ -444,7 +447,6 @@ export default function InventoryPage() {
         category: draft.category,
         name: draft.name,
         size: draft.size,
-        subtype: draft.subtype,
         alterationOfItemId: draft.alterationOfItemId,
         alterationName: draft.alterationName,
         initialStock: draft.initialStock,
@@ -694,15 +696,19 @@ export default function InventoryPage() {
     toast.success(`Received ${qty} unit(s)`);
   };
 
-const handleDeleteItem = useCallback(async (itemId: number) => {
+const handleDeleteItem = useCallback(async (itemId: number, removeFrom?: string[]): Promise<DeleteOutcome> => {
     try {
-      await deleteInventoryItem({ itemId });
-      toast.success("Item removed");
+      const result = await deleteInventoryItem({ itemId, removeFrom });
+      if (result && !result.ok) return { status: "in_use", uses: result.uses };
+      const removedFrom = result?.ok ? result.removedFrom : 0;
+      toast.success(removedFrom > 0 ? `Removed from ${removedFrom} ${removedFrom === 1 ? "place" : "places"} and deleted` : "Item removed");
       await load();
       notifyInventoryChange();
+      return { status: "deleted" };
     } catch (error) {
       const message = error instanceof Error ? error.message : "Couldn't delete the item.";
       toast.error(message);
+      return { status: "failed" };
     }
 }, [load, notifyInventoryChange]);
 
@@ -1261,6 +1267,63 @@ const handleDeleteItem = useCallback(async (itemId: number) => {
   );
 }
 
+const sizeKey = (size: string | null | undefined) => {
+  const trimmed = (size ?? "").trim().toUpperCase();
+  return trimmed === "-" ? "" : trimmed;
+};
+
+function familyNamesIn(items: Item[], category: ItemCategory): string[] {
+  const names = new Set(items.filter((it) => it.category === category).map((it) => it.name.trim()).filter(Boolean));
+  return [...names].sort((a, b) => a.localeCompare(b));
+}
+
+function sameFamily(items: Item[], category: ItemCategory, name: string) {
+  const typed = name.trim();
+  const matches = items.filter((it) => it.category === category && it.name.trim().toLowerCase() === typed.toLowerCase());
+  const exact = matches.filter((it) => it.name.trim() === typed);
+  const otherSpelling = exact.length === 0 ? (matches[0]?.name.trim() ?? null) : null;
+  return { exact, otherSpelling };
+}
+
+function sizeAlreadyAdded(items: Item[], category: ItemCategory, name: string, size: string): string | null {
+  const { exact } = sameFamily(items, category, name);
+  if (!exact.some((it) => sizeKey(it.size) === sizeKey(size))) return null;
+  const sized = sizeKey(size) ? ` already has size ${sizeKey(size)}` : " already exists";
+  return `${familyTitle(category, name.trim())}${sized}. Stock in on it instead.`;
+}
+
+function NewItemPreview({ category, name, size, items }: { category: ItemCategory; name: string; size: string; items: Item[] }) {
+  const typed = name.trim();
+  if (!typed) return null;
+  const title = familyTitle(category, typed);
+  const sizeLabel = sizeKey(size);
+  const { exact, otherSpelling } = sameFamily(items, category, typed);
+  const taken = sizeAlreadyAdded(items, category, typed, size);
+  const otherSizes = exact.map((it) => getInventorySizeLabel(it)).filter(Boolean).join(", ");
+  const warning = "text-amber-700 dark:text-amber-300";
+  return (
+    <div className="space-y-1 rounded-md border border-dashed p-3 text-xs" aria-live="polite">
+      <p>
+        Shows as <span className="font-semibold">{title}</span>
+        {sizeLabel ? <>, size <span className="font-semibold">{sizeLabel}</span></> : null}
+      </p>
+      {otherSpelling ? (
+        <p className={warning}>
+          {`"${otherSpelling}" already exists. Type it the same way to add a size to it; this spelling makes a separate product.`}
+        </p>
+      ) : taken ? (
+        <p className={warning}>{taken}</p>
+      ) : exact.length > 0 ? (
+        <p className="text-muted-foreground">
+          {otherSizes ? `Adds a size to ${title}, which has ${otherSizes}.` : `Joins ${title}.`}
+        </p>
+      ) : (
+        <p className="text-muted-foreground">A new product. Sizes you add later under this name join it.</p>
+      )}
+    </div>
+  );
+}
+
 function AddInventoryDrawer({ open, onOpenChange, onCreate, onCreated, items, canSeeCost }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -1345,14 +1408,6 @@ function AddInventoryDrawer({ open, onOpenChange, onCreate, onCreated, items, ca
     setEntries((prev) =>
       prev.map((entry, idx) => {
         if (idx !== index) return entry;
-        const trimmedName = entry.name.trim();
-        const defaultName =
-          nextCategory === "packaging"
-            ? ""
-            : nextCategory === "filling"
-              ? ""
-              : nextCategory;
-
         let nextSize: string;
         if (SIZED_CATEGORIES.includes(nextCategory)) {
           const normalized = entry.size.trim().toUpperCase();
@@ -1365,14 +1420,11 @@ function AddInventoryDrawer({ open, onOpenChange, onCreate, onCreated, items, ca
           nextSize = "-";
         }
 
-        const nextSubtype = nextCategory === "filling" ? "" : entry.subtype;
-
         return {
           ...entry,
           category: nextCategory,
-          name: trimmedName !== "" ? entry.name : defaultName,
+          name: entry.name,
           size: nextSize,
-          subtype: nextSubtype,
           alterationBaseName: "",
           alterationOfItemId: "",
           alterationName: "",
@@ -1424,7 +1476,11 @@ function AddInventoryDrawer({ open, onOpenChange, onCreate, onCreated, items, ca
         return;
       }
 
-      const trimmedSubtype = entry.subtype.trim();
+      const taken = entry.category === "filling" ? null : sizeAlreadyAdded(items, entry.category, trimmedName, normalizedSizeInput);
+      if (taken) {
+        setErrorMessage(`Item ${index + 1}: ${taken}`);
+        return;
+      }
 
       if (entry.category === "filling" && baseItem) {
         const baseSize = (baseItem.size ?? "").trim().toUpperCase();
@@ -1463,10 +1519,6 @@ function AddInventoryDrawer({ open, onOpenChange, onCreate, onCreated, items, ca
       if (normalizedSizeInput) {
         const shouldUppercase = SIZED_CATEGORIES.includes(entry.category) || entry.category === "filling";
         payload.size = shouldUppercase ? normalizedSizeInput.toUpperCase() : normalizedSizeInput;
-      }
-
-      if (trimmedSubtype) {
-        payload.subtype = trimmedSubtype;
       }
 
       if (entry.category === "filling" && baseItem) {
@@ -1605,7 +1657,7 @@ function AddInventoryDrawer({ open, onOpenChange, onCreate, onCreated, items, ca
                 <div className="grid gap-4 sm:grid-cols-2">
                   <div className="space-y-1">
                     <label className="text-sm font-medium" htmlFor={`add-item-name-${index}`}>
-                      Variant name
+                      Name
                     </label>
                     <Input
                       id={`add-item-name-${index}`}
@@ -1637,10 +1689,21 @@ function AddInventoryDrawer({ open, onOpenChange, onCreate, onCreated, items, ca
                           : "e.g. Linen Luxe"
                       }
                       autoComplete="off"
+                      list={entry.category === "filling" ? undefined : `add-item-names-${index}`}
                     />
-                    <p className="text-xs text-muted-foreground">
-                      This is the variant name shown alongside category and size.
-                    </p>
+                    {entry.category === "filling" ? null : (
+                      <datalist id={`add-item-names-${index}`}>
+                        {familyNamesIn(items, entry.category).map((name) => (
+                          <option key={name} value={name} />
+                        ))}
+                      </datalist>
+                    )}
+                    {entry.category === "filling" ? null : (
+                      <p className="text-xs text-muted-foreground">
+                        {SIZED_CATEGORIES.includes(entry.category) ? "Colour and style, e.g. Green Full. " : ""}
+                        Each size is its own item under this name.
+                      </p>
+                    )}
                   </div>
                   {SIZED_CATEGORIES.includes(entry.category) ? (
                     <div className="space-y-1">
@@ -1806,33 +1869,9 @@ function AddInventoryDrawer({ open, onOpenChange, onCreate, onCreated, items, ca
                     )
                   )}
                 </div>
-                {entry.category !== "filling" ? (
-                  <div className="space-y-1">
-                    <label className="text-sm font-medium" htmlFor={`add-item-subtype-${index}`}>
-                      Subtype (optional)
-                    </label>
-                    <Input
-                      id={`add-item-subtype-${index}`}
-                      value={entry.subtype}
-                      onChange={(event) => {
-                        const value = event.target.value;
-                        setEntries((prev) =>
-                          prev.map((item, idx) =>
-                            idx === index
-                              ? {
-                                  ...item,
-                                  subtype: value,
-                                }
-                              : item,
-                          ),
-                        );
-                        setErrorMessage(null);
-                      }}
-                      placeholder="Variant or descriptor"
-                      autoComplete="off"
-                    />
-                  </div>
-                ) : null}
+                {entry.category === "filling" ? null : (
+                  <NewItemPreview category={entry.category} name={entry.name} size={entry.size} items={items} />
+                )}
                 <Separator />
                 {entry.category === "filling" ? (
                   <div className="space-y-1">
@@ -2254,6 +2293,77 @@ function FamilyPushBar({ name, family, canSeeCost, onPush }: {
   );
 }
 
+function conversionHint(conversion: BaseConversion, baseName: string): string {
+  const available = conversion.onHand + conversion.received;
+  const counting = conversion.received > 0 ? `, counting the ${conversion.received} being stocked in` : "";
+  if (conversion.short) {
+    return `Only ${Math.max(0, available)} of ${baseName} on hand${counting}, so ${conversion.converting} can't be converted.`;
+  }
+  return `Takes ${conversion.converting} out of ${baseName} (${available} → ${conversion.after})${counting}.`;
+}
+
+type DeleteOutcome = { status: "deleted" } | { status: "failed" } | { status: "in_use"; uses: ItemUse[] };
+type ItemInUse = { itemId: number; description: string; uses: ItemUse[]; changed?: boolean };
+
+function ItemInUseDialog({ inUse, removing, onKeep, onRemoveAll }: {
+  inUse: ItemInUse | null;
+  removing: boolean;
+  onKeep: () => void;
+  onRemoveAll: () => void;
+}) {
+  const uses = inUse?.uses ?? [];
+  const removable = uses.filter((use) => use.removable);
+  const inShop = uses.length - removable.length;
+  return (
+    <Dialog open={inUse !== null} onOpenChange={(next) => { if (!next && !removing) onKeep(); }}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>{inUse?.description} is still in use</DialogTitle>
+          <DialogDescription>
+            {`Builds and orders take it from stock through ${uses.length === 1 ? "this" : `these ${uses.length}`}. Deleting it would hide stock that keeps going down.`}
+          </DialogDescription>
+        </DialogHeader>
+        {inUse?.changed ? (
+          <p role="alert" className="text-sm text-destructive">
+            Something else started using it after this opened. This is the list now.
+          </p>
+        ) : null}
+        <div className="space-y-3 text-sm">
+          {ITEM_USE_GROUPS.map(({ kind, heading }) => {
+            const inGroup = uses.filter((use) => use.kind === kind);
+            if (inGroup.length === 0) return null;
+            return (
+              <section key={kind} aria-label={heading}>
+                <h3 className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{heading}</h3>
+                <ul className="mt-1 list-disc space-y-0.5 pl-5">
+                  {inGroup.map((use) => (
+                    <li key={use.key}>{use.label}</li>
+                  ))}
+                </ul>
+              </section>
+            );
+          })}
+        </div>
+        {inShop > 0 ? (
+          <p className="text-sm text-amber-700 dark:text-amber-400">
+            {"It's also in Products. Take it off that product there first: deleting here never changes Products."}
+          </p>
+        ) : null}
+        <DialogFooter>
+          <Button variant="outline" onClick={onKeep} disabled={removing}>
+            {"Don't delete"}
+          </Button>
+          {removable.length > 0 ? (
+            <Button variant="destructive" onClick={onRemoveAll} disabled={removing || inShop > 0}>
+              {removing ? "Removing…" : removable.length === 1 ? "Remove and delete" : `Remove from all ${removable.length} and delete`}
+            </Button>
+          ) : null}
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 function PartDrawer({ open, onOpenChange, group, balances, onReceive, onSell, onSelectVariant, onDelete, onRename, costing, onPush }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -2262,7 +2372,7 @@ function PartDrawer({ open, onOpenChange, group, balances, onReceive, onSell, on
   onReceive: (itemId: number, qty: number) => Promise<void>;
   onSell: (itemId: number, qty: number) => Promise<void>;
   onSelectVariant: (itemId: number) => void;
-  onDelete: (itemId: number) => Promise<void>;
+  onDelete: (itemId: number, removeFrom?: string[]) => Promise<DeleteOutcome>;
   onRename: (itemId: number, name: string) => Promise<void>;
   costing: CostingState | null;
   onPush: (family: InventoryFamily) => void;
@@ -2283,6 +2393,8 @@ function PartDrawer({ open, onOpenChange, group, balances, onReceive, onSell, on
   const [outQtyByItem, setOutQtyByItem] = useState<Record<number, string>>({});
   const [saving, setSaving] = useState(false);
   const [deletingId, setDeletingId] = useState<number | null>(null);
+  const [inUse, setInUse] = useState<ItemInUse | null>(null);
+  const [removingUses, setRemovingUses] = useState(false);
   const [renamingId, setRenamingId] = useState<number | null>(null);
   const [renameValue, setRenameValue] = useState("");
   const [renameSaving, setRenameSaving] = useState(false);
@@ -2345,7 +2457,7 @@ function PartDrawer({ open, onOpenChange, group, balances, onReceive, onSell, on
     const order: string[] = [];
 
     for (const variant of list) {
-      const nameKey = getInventoryVariantName(variant).trim() || "Item";
+      const nameKey = getInventoryFamilyName(variant).trim() || "Item";
       if (!groupsMap.has(nameKey)) order.push(nameKey);
       const bucket = groupsMap.get(nameKey) ?? [];
       bucket.push(variant);
@@ -2378,7 +2490,7 @@ function PartDrawer({ open, onOpenChange, group, balances, onReceive, onSell, on
       setRenameError("Name is required");
       return;
     }
-    const currentName = (variant.name?.trim() ?? "") || getInventoryVariantName(variant);
+    const currentName = (variant.name?.trim() ?? "") || getInventoryFamilyName(variant);
     if (nextName === currentName) {
       setRenamingId(null);
       setRenameValue("");
@@ -2401,17 +2513,19 @@ function PartDrawer({ open, onOpenChange, group, balances, onReceive, onSell, on
     }
   };
 
+  const stockInLines = (group?.items ?? [])
+    .map((item) => ({ item, quantity: parseInt(qtyByItem[item.id] || "0", 10) }))
+    .filter((line) => line.quantity > 0);
+
   const onSaveAll = async () => {
-    const entriesIn = Object.entries(qtyByItem)
-      .map(([id, raw]) => ({ id: Number(id), qty: parseInt((raw || '0'), 10) }))
-      .filter(e => e.qty > 0);
+    const entriesIn = stockInOrder(stockInLines);
     const entriesOut = Object.entries(outQtyByItem)
       .map(([id, raw]) => ({ id: Number(id), qty: parseInt((raw || '0'), 10) }))
       .filter(e => e.qty > 0);
     if (entriesIn.length === 0 && entriesOut.length === 0) return;
     setSaving(true);
     try {
-      for (const e of entriesIn) await onReceive(e.id, e.qty);
+      for (const e of entriesIn) await onReceive(e.item.id, e.quantity);
       for (const e of entriesOut) await onSell(e.id, e.qty);
       setQtyByItem({});
       setOutQtyByItem({});
@@ -2427,13 +2541,8 @@ function PartDrawer({ open, onOpenChange, group, balances, onReceive, onSell, on
     Object.values(qtyByItem).some(v => (parseInt((v || '0'), 10) > 0)) ||
     Object.values(outQtyByItem).some(v => (parseInt((v || '0'), 10) > 0));
 
-  const convertingByBase = new Map<number, number>();
-  (group?.items ?? []).forEach((it) => {
-    const qty = parseInt(qtyByItem[it.id] || "0", 10);
-    if (it.category !== "filling" || !it.alteration_of_item_id || !(qty > 0)) return;
-    convertingByBase.set(it.alteration_of_item_id, (convertingByBase.get(it.alteration_of_item_id) ?? 0) + qty);
-  });
-  const overdrawsBase = Array.from(convertingByBase).some(([baseId, qty]) => qty > (balances[baseId] ?? 0));
+  const conversions = conversionPlan(stockInLines, (itemId) => balances[itemId] ?? 0);
+  const overdrawsBase = [...conversions.values()].some((conversion) => conversion.short);
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
@@ -2511,13 +2620,9 @@ function PartDrawer({ open, onOpenChange, group, balances, onReceive, onSell, on
                       const baseItem = baseId ? group?.items.find((it) => it.id === baseId) : undefined;
                       const baseName = baseItem ? getInventoryItemDisplayLabel(baseItem) : "the base filling";
                       const baseOnHand = baseId ? (balances[baseId] ?? 0) : 0;
-                      const converting = baseId ? (convertingByBase.get(baseId) ?? 0) : 0;
-                      const baseShort = converting > baseOnHand;
-                      const baseHint = baseShort
-                        ? `Only ${Math.max(0, baseOnHand)} of ${baseName} on hand, so ${converting} can't be converted.`
-                        : converting > 0
-                          ? `Takes ${converting} out of ${baseName} (${baseOnHand} → ${baseOnHand - converting}).`
-                          : `Made from ${baseName} (${baseOnHand} on hand). Stock in converts from it.`;
+                      const conversion = baseId ? conversions.get(baseId) : undefined;
+                      const baseShort = conversion?.short ?? false;
+                      const baseHint = conversion ? conversionHint(conversion, baseName) : `Made from ${baseName} (${baseOnHand} on hand). Stock in converts from it.`;
                       const isRenaming = renamingId === variant.id;
                       return (
                         <div key={variant.id} className="group relative rounded border p-3">
@@ -2627,11 +2732,19 @@ function PartDrawer({ open, onOpenChange, group, balances, onReceive, onSell, on
                             onClick={async (event) => {
                               event.preventDefault();
                               event.stopPropagation();
-                              const confirmed = typeof window === 'undefined' ? true : window.confirm(`Delete ${description}? This cannot be undone.`);
-                              if (!confirmed) return;
                               setDeletingId(variant.id);
                               try {
-                                await onDelete(variant.id);
+                                const { uses } = await listInventoryItemUses({ itemId: variant.id });
+                                if (uses.length > 0) {
+                                  setInUse({ itemId: variant.id, description, uses });
+                                  return;
+                                }
+                                const confirmed = typeof window === 'undefined' ? true : window.confirm(`Delete ${description}? This cannot be undone.`);
+                                if (!confirmed) return;
+                                const outcome = await onDelete(variant.id);
+                                if (outcome.status === "in_use") setInUse({ itemId: variant.id, description, uses: outcome.uses, changed: true });
+                              } catch (error) {
+                                toast.error(error instanceof Error ? error.message : "Couldn't check where it's used.");
                               } finally {
                                 setDeletingId(null);
                               }
@@ -2655,6 +2768,22 @@ function PartDrawer({ open, onOpenChange, group, balances, onReceive, onSell, on
             </Button>
           </div>
         </SheetFooter>
+        <ItemInUseDialog
+          inUse={inUse}
+          removing={removingUses}
+          onKeep={() => setInUse(null)}
+          onRemoveAll={async () => {
+            if (!inUse) return;
+            setRemovingUses(true);
+            try {
+              const outcome = await onDelete(inUse.itemId, inUse.uses.filter((use) => use.removable).map((use) => use.key));
+              if (outcome.status === "in_use") setInUse({ ...inUse, uses: outcome.uses, changed: true });
+              else if (outcome.status === "deleted") setInUse(null);
+            } finally {
+              setRemovingUses(false);
+            }
+          }}
+        />
       </SheetContent>
     </Sheet>
   );

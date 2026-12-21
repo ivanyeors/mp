@@ -36,6 +36,9 @@ function sgMonths(now, n) {
 
 const at = (start, end, r) => new Date(start.getTime() + Math.floor(r() * Math.max(1, end.getTime() - start.getTime())));
 
+// Fillings made by altering another, as in Inventory: stock in converts from the base.
+const ALTERATION_OF = { 70: [69, "Round"], 72: [67, "Corner"], 73: [67, "Fold"] };
+
 export default function analytics({ scenario, now }) {
   const r = rng(36);
   const months = sgMonths(now, 6);
@@ -47,7 +50,8 @@ export default function analytics({ scenario, now }) {
       const [id, name, size, category, subtype] = s.split("|");
       // A case's fabric family picks its premium Costings row (`items.price_family`).
       const price_family = category === "pillow_case" ? (/fibrecool/i.test(name) ? "fibrecool" : /linen/i.test(name) ? "linen" : null) : null;
-      return { id: Number(id), name: name || null, size: size || null, category: category || null, subtype: subtype || null, price_family, cost_price: null, is_active: true };
+      const [alteration_of_item_id, alteration_name] = ALTERATION_OF[id] ?? [null, null];
+      return { id: Number(id), name: name || null, size: size || null, category: category || null, subtype: subtype || null, price_family, cost_price: null, is_active: true, alteration_of_item_id, alteration_name };
     });
 
   // Stock ledger: an opening balance before the period, deliveries and use inside it.
@@ -64,6 +68,15 @@ export default function analytics({ scenario, now }) {
       if (used) inventory_transactions.push({ id: tx++, item_id: item.id, quantity_signed: -used, created_at: at(mo.start, mo.end, r).toISOString(), reason: "sale" });
     }
   }
+
+  // A filling deleted from Inventory with stock left on it, like the live 3D-S of
+  // September 2025: Analytics leaves it out, as Inventory does.
+  const deletedAt = new Date(first.getTime() - 30 * 86400e3).toISOString();
+  items.push({ id: 9016, name: "filling", size: null, category: "filling", subtype: "3D-S", price_family: null, cost_price: null, is_active: false, alteration_of_item_id: null, alteration_name: null });
+  inventory_transactions.push(
+    { id: tx++, item_id: 9016, quantity_signed: 1000, created_at: deletedAt, reason: "receive" },
+    { id: tx++, item_id: 9016, quantity_signed: -330, created_at: deletedAt, reason: "sale" },
+  );
 
   // Results answers (Customers tab).
   const pick = (xs) => xs[Math.floor(r() * xs.length)];

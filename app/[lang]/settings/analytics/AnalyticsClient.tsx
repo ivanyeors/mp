@@ -86,9 +86,9 @@ function StockTab({ period, costingsHref }: { period: Period; costingsHref: stri
           <div className="flex items-center gap-1.5">
             <CardTitle>Inventory movement</CardTitle>
             <InfoTip label="About Inventory movement">
-              Opening stock, what came in and went out by category, and closing stock, from every movement in the stock
-              ledger. The closing figure for this month matches the Inventory page. Click a category to drill into size,
-              then type.
+              Opening stock, what came in and went out by category, and closing stock, from the stock ledger of the items
+              in Inventory. Deleted items are left out, so the closing figure for this month matches the Inventory page.
+              Click a category to drill into size, then type.
             </InfoTip>
           </div>
           <CardAction>
