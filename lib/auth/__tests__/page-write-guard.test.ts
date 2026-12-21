@@ -1,0 +1,562 @@
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { basename, join, relative } from "node:path";
+import ts from "typescript";
+import { describe, expect, it } from "vitest";
+import { editKeyOf } from "@/lib/auth/page-tabs";
+import { ADMIN_PERMISSIONS, applyRequires, isPermission, type Permission } from "@/lib/auth/permissions";
+
+const S = "app/[lang]/settings";
+
+type Part = {
+  readonly paths: readonly string[];
+  readonly view: Permission;
+  readonly edit: Permission;
+  readonly optional?: true;
+};
+
+type PageRow = {
+  readonly page: string;
+  readonly view: Permission;
+  readonly edit: Permission | null;
+  readonly paths: readonly string[];
+  readonly tabs?: readonly Part[];
+  readonly reads?: readonly string[];
+  readonly writeGets?: readonly string[];
+  readonly finds?: readonly string[];
+};
+
+const ANALYTICS = `${S}/analytics`;
+
+const PAGES: readonly PageRow[] = [
+  {
+    page: "Customers",
+    view: "customers",
+    edit: "customers-edit",
+    paths: ["app/api/shop/customers", "app/api/settings/customers", `${S}/customers`],
+    finds: [
+      "app/api/shop/customers/route.ts POST",
+      "app/api/shop/customers/[id]/route.ts PATCH",
+      "app/api/shop/customers/[id]/addresses/route.ts POST",
+      "app/api/shop/customers/[id]/notes/route.ts POST",
+      "app/api/shop/customers/[id]/notes/[noteId]/route.ts DELETE",
+      "app/api/shop/customers/[id]/marketing-consent/route.ts POST",
+      "app/api/shop/customers/[id]/followups/route.ts POST",
+      "app/api/shop/customers/[id]/followups/[followupId]/route.ts PATCH",
+      "app/api/shop/customers/[id]/followups/[followupId]/route.ts DELETE",
+      "app/api/settings/customers/segments/route.ts POST",
+      "app/api/settings/customers/segments/[segmentId]/route.ts PATCH",
+      "app/api/settings/customers/google-reviews/[reviewId]/link/route.ts POST",
+      "app/api/settings/customers/google-reviews/[reviewId]/link/route.ts DELETE",
+      "app/api/settings/customers/google-reviews/[reviewId]/rejections/route.ts POST",
+    ],
+  },
+  {
+    page: "General",
+    view: "api-configs",
+    edit: "api-configs-edit",
+    paths: [
+      `${S}/general`,
+      "app/api/settings/api-configs",
+      "app/api/settings/claude-key",
+      "app/api/settings/ai-writing",
+      "app/api/settings/chat-ai",
+    ],
+    finds: [
+      "app/api/settings/api-configs/route.ts POST",
+      "app/api/settings/api-configs/route.ts PATCH",
+      "app/api/settings/api-configs/route.ts DELETE",
+      "app/api/settings/claude-key/route.ts PUT",
+      "app/api/settings/claude-key/route.ts DELETE",
+      "app/api/settings/ai-writing/route.ts PUT",
+      "app/api/settings/chat-ai/route.ts PUT",
+    ],
+  },
+  {
+    page: "Users & permissions",
+    view: "users",
+    edit: "users-edit",
+    paths: [`${S}/users`, "app/api/admin/users", "app/api/staff", "app/api/social-inbox"],
+    tabs: [
+      { paths: ["app/api/admin/roles"], view: "users-roles", edit: "users-roles-edit" },
+      { paths: [`${S}/users/staff-work-actions.ts`], view: "users-staff-work", edit: "users-staff-work", optional: true },
+    ],
+    writeGets: ["app/api/social-inbox/tiktok/connect/route.ts GET", "app/api/social-inbox/tiktok/callback/route.ts GET"],
+    finds: [
+      "app/api/admin/users/route.ts POST",
+      "app/api/admin/users/[id]/route.ts PATCH",
+      "app/api/admin/users/[id]/route.ts DELETE",
+      "app/api/admin/users/[id]/resend-invite/route.ts POST",
+      "app/api/staff/route.ts POST",
+      "app/api/staff/[id]/route.ts PATCH",
+      "app/api/staff/telegram-operators/route.ts POST",
+      "app/api/staff/telegram-operators/[id]/route.ts PATCH",
+      "app/api/staff/telegram-operators/[id]/route.ts DELETE",
+      "app/api/staff/telegram-operators/preview/route.ts POST",
+      "app/api/social-inbox/meta/connect/route.ts POST",
+      "app/api/social-inbox/tiktok/connect/route.ts GET",
+      "app/api/social-inbox/tiktok/callback/route.ts GET",
+      "app/api/admin/roles/route.ts POST",
+      "app/api/admin/roles/[id]/route.ts PATCH",
+      "app/api/admin/roles/[id]/route.ts DELETE",
+    ],
+  },
+  {
+    page: "Appointments",
+    view: "appointments",
+    edit: "appointments-edit",
+    paths: [`${S}/appointments`, "app/api/settings/appointments", "app/api/settings/readjustments"],
+    finds: [
+      "app/api/settings/appointments/route.ts PUT",
+      "app/api/settings/appointments/locations/route.ts PATCH",
+      "app/api/settings/appointments/blocks/route.ts POST",
+      "app/api/settings/appointments/blocks/route.ts DELETE",
+      "app/api/settings/readjustments/[id]/route.ts POST",
+    ],
+  },
+  {
+    page: "Analytics",
+    view: "analytics",
+    edit: "analytics-edit",
+    paths: [ANALYTICS],
+    reads: [
+      `${ANALYTICS}/actions.ts getSalesReport`,
+      `${ANALYTICS}/actions.ts getMpConfigMetricsBreakdown`,
+      `${ANALYTICS}/actions.ts getInventoryMovementWaterfall`,
+      `${ANALYTICS}/actions.ts getProspectJourneyTransitions`,
+      `${ANALYTICS}/actions.ts getProspectJourneyNodeDetails`,
+      `${ANALYTICS}/actions.ts getProspectJourneyFlow`,
+      `${ANALYTICS}/ai-chat-actions.ts getAiChatFigures`,
+      `${ANALYTICS}/drop-off-actions.ts getDropOffReasons`,
+      `${ANALYTICS}/google-ads-actions.ts getGoogleAdsReport`,
+      `${ANALYTICS}/links-actions.ts getAuthority`,
+      `${ANALYTICS}/links-actions.ts getReferringDomains`,
+      `${ANALYTICS}/retention-actions.ts getRetention`,
+      `${ANALYTICS}/seo-actions.ts getSearchVisibility`,
+      `${ANALYTICS}/seo-actions.ts getChannelMix`,
+      `${ANALYTICS}/seo-actions.ts getCrawlerActivity`,
+      `${ANALYTICS}/seo-actions.ts getSeoAnnotations`,
+      `${ANALYTICS}/seo-actions.ts getSearchQueries`,
+      `${ANALYTICS}/seo-actions.ts getPageIndexing`,
+      `${ANALYTICS}/seo-actions.ts getAiAnswers`,
+      `${ANALYTICS}/site-health-actions.ts getSiteHealth`,
+      `${ANALYTICS}/site-health-actions.ts getPageSpeed`,
+      `${ANALYTICS}/site-health-actions.ts getBingVisibility`,
+      `${ANALYTICS}/site-health-actions.ts getStrikingDistance`,
+      `${ANALYTICS}/unsubscribe-reasons-actions.ts getUnsubscribeReasons`,
+    ],
+    finds: [
+      `${ANALYTICS}/seo-actions.ts createSeoAnnotation`,
+      `${ANALYTICS}/seo-actions.ts deleteSeoAnnotation`,
+      `${ANALYTICS}/seo-actions.ts addTargetQuery`,
+      `${ANALYTICS}/seo-actions.ts removeTargetQuery`,
+      `${ANALYTICS}/seo-actions.ts importAiReports`,
+      `${ANALYTICS}/links-actions.ts addCompetitor`,
+      `${ANALYTICS}/links-actions.ts removeCompetitor`,
+    ],
+  },
+  { page: "Audit log", view: "audit-log", edit: null, paths: [`${S}/audit-log`] },
+  { page: "Documentation", view: "docs", edit: null, paths: [`${S}/docs`] },
+];
+
+const WRITE_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
+const SINGLE_KEY_GUARDS = new Set(["requireAdmin", "requireAdminContext", "assertAdmin"]);
+const ANY_KEY_GUARDS = new Set(["requireAnyAdmin", "assertAnyAdmin"]);
+
+type Guard = { fn: string; keys: string[] };
+type WritePath = {
+  name: string;
+  kind: "route" | "action";
+  line: number;
+  guards: Guard[];
+  unreadable?: string;
+};
+
+type FnBody = ts.ConciseBody | undefined;
+
+const isFunctionLike = (n: ts.Node | undefined): n is ts.ArrowFunction | ts.FunctionExpression =>
+  !!n && (ts.isArrowFunction(n) || ts.isFunctionExpression(n));
+
+const exported = (n: ts.Node) =>
+  ts.canHaveModifiers(n) && (ts.getModifiers(n) ?? []).some((m) => m.kind === ts.SyntaxKind.ExportKeyword);
+
+const isDefault = (n: ts.Node) =>
+  ts.canHaveModifiers(n) && (ts.getModifiers(n) ?? []).some((m) => m.kind === ts.SyntaxKind.DefaultKeyword);
+
+function startsWithUseServer(statements: readonly ts.Statement[]): boolean {
+  for (const s of statements) {
+    if (!ts.isExpressionStatement(s) || !ts.isStringLiteral(s.expression)) return false;
+    if (s.expression.text === "use server") return true;
+  }
+  return false;
+}
+
+function writePaths(fileName: string, src: string, writeGets: ReadonlySet<string> = new Set()): WritePath[] {
+  const sf = ts.createSourceFile(
+    fileName,
+    src,
+    ts.ScriptTarget.Latest,
+    true,
+    fileName.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS,
+  );
+  const lineOf = (n: ts.Node) => sf.getLineAndCharacterOfPosition(n.getStart(sf)).line + 1;
+  const isRoute = /^route\.tsx?$/.test(basename(fileName));
+  const useServerFile = startsWithUseServer(sf.statements);
+
+  const locals = new Map<string, FnBody>();
+  const strings = new Map<string, string>();
+  for (const s of sf.statements) {
+    if (ts.isFunctionDeclaration(s) && s.name) locals.set(s.name.text, s.body);
+    if (ts.isVariableStatement(s)) {
+      for (const d of s.declarationList.declarations) {
+        if (!ts.isIdentifier(d.name)) continue;
+        let init = d.initializer;
+        if (init && ts.isAsExpression(init)) init = init.expression;
+        if (isFunctionLike(init)) locals.set(d.name.text, init.body);
+        else if (init && ts.isStringLiteralLike(init)) strings.set(d.name.text, init.text);
+      }
+    }
+  }
+
+  const literalKeys = (arg: ts.Expression | undefined): string[] => {
+    if (!arg) return [];
+    if (ts.isStringLiteralLike(arg)) return [arg.text];
+    if (ts.isIdentifier(arg) && strings.has(arg.text)) return [strings.get(arg.text)!];
+    if (ts.isArrayLiteralExpression(arg)) return arg.elements.flatMap((e) => literalKeys(e));
+    return [];
+  };
+
+  const guardsIn = (body: FnBody, seen = new Set<string>()): Guard[] => {
+    const out: Guard[] = [];
+    const visit = (n: ts.Node) => {
+      if (ts.isCallExpression(n) && ts.isIdentifier(n.expression)) {
+        const fn = n.expression.text;
+        if (SINGLE_KEY_GUARDS.has(fn) || ANY_KEY_GUARDS.has(fn)) out.push({ fn, keys: literalKeys(n.arguments[0]) });
+        else if (locals.has(fn) && !seen.has(fn)) {
+          seen.add(fn);
+          out.push(...guardsIn(locals.get(fn), seen));
+        }
+      }
+      ts.forEachChild(n, visit);
+    };
+    if (body) visit(body);
+    return out;
+  };
+
+  const paths: WritePath[] = [];
+  const add = (name: string, kind: WritePath["kind"], at: ts.Node, body: FnBody, unreadable?: string) =>
+    paths.push({ name, kind, line: lineOf(at), guards: unreadable ? [] : guardsIn(body), unreadable });
+
+  const entry = (name: string): WritePath["kind"] | null =>
+    isRoute && (WRITE_METHODS.has(name) || writeGets.has(name)) ? "route" : useServerFile ? "action" : null;
+  const anyEntry: WritePath["kind"] | null = isRoute ? "route" : useServerFile ? "action" : null;
+
+  for (const s of sf.statements) {
+    if (ts.isFunctionDeclaration(s) && exported(s)) {
+      const name = isDefault(s) ? "default" : (s.name?.text ?? "default");
+      const kind = entry(name);
+      if (kind) add(name, kind, s, s.body);
+    } else if (ts.isVariableStatement(s) && exported(s)) {
+      for (const d of s.declarationList.declarations) {
+        if (!ts.isIdentifier(d.name)) {
+          if (anyEntry) add(d.name.getText(sf), anyEntry, d, undefined, "a destructured export; write each handler in this file");
+          continue;
+        }
+        const kind = entry(d.name.text);
+        if (!kind) continue;
+        let init = d.initializer;
+        if (init && ts.isAsExpression(init)) init = init.expression;
+        if (isFunctionLike(init)) add(d.name.text, kind, d, init.body);
+        else add(d.name.text, kind, d, undefined, "not a function written in this file");
+      }
+    } else if (ts.isExportDeclaration(s) && !s.isTypeOnly && !(s.exportClause && ts.isNamedExports(s.exportClause))) {
+      if (anyEntry) add("*", anyEntry, s, undefined, "export * hides its handlers; write each handler in this file");
+    } else if (ts.isExportDeclaration(s) && !s.isTypeOnly && s.exportClause && ts.isNamedExports(s.exportClause)) {
+      for (const spec of s.exportClause.elements) {
+        if (spec.isTypeOnly) continue;
+        const kind = entry(spec.name.text);
+        if (!kind) continue;
+        const local = (spec.propertyName ?? spec.name).text;
+        if (s.moduleSpecifier || !locals.has(local)) {
+          add(spec.name.text, kind, spec, undefined, "re-exported; define the handler in this file");
+        } else add(spec.name.text, kind, spec, locals.get(local));
+      }
+    } else if (ts.isExportAssignment(s) && useServerFile) {
+      if (isFunctionLike(s.expression)) add("default", "action", s, s.expression.body);
+      else add("default", "action", s, undefined, "not a function written in this file");
+    }
+  }
+
+  if (!useServerFile) {
+    const visit = (n: ts.Node) => {
+      if (
+        (ts.isFunctionDeclaration(n) || ts.isFunctionExpression(n) || ts.isArrowFunction(n) || ts.isMethodDeclaration(n)) &&
+        n.body &&
+        ts.isBlock(n.body) &&
+        startsWithUseServer(n.body.statements)
+      ) {
+        const named = n.name && ts.isIdentifier(n.name) ? n.name.text : null;
+        const holder = ts.isVariableDeclaration(n.parent) && ts.isIdentifier(n.parent.name) ? n.parent.name.text : null;
+        add(named ?? holder ?? "(inline action)", "action", n, n.body);
+      }
+      ts.forEachChild(n, visit);
+    };
+    visit(sf);
+  }
+
+  return paths;
+}
+
+const reaches = (key: string, edit: Permission) => isPermission(key) && applyRequires([key]).has(edit);
+
+const EDIT_KEYS: ReadonlySet<Permission> = new Set(ADMIN_PERMISSIONS.flatMap((k) => editKeyOf(k) ?? []));
+const reachesAnEdit = (key: string) => isPermission(key) && [...applyRequires([key])].some((k) => EDIT_KEYS.has(k));
+
+const checksEdit = (p: WritePath, edit: Permission) =>
+  !p.unreadable &&
+  p.guards.some(
+    (g) => g.keys.some((k) => reaches(k, edit)) && (SINGLE_KEY_GUARDS.has(g.fn) || g.keys.every(reachesAnEdit)),
+  );
+
+const checksView = (p: WritePath, view: Permission) =>
+  !p.unreadable && p.guards.length > 0 && p.guards.every((g) => g.keys.includes(view) && !g.keys.some(reachesAnEdit));
+
+const leftOnView = (p: WritePath, view: Permission, edit: Permission) =>
+  p.guards.some((g) => g.keys.includes(view)) && !checksEdit(p, edit);
+
+function sourceFiles(dir: string): string[] {
+  const full = join(process.cwd(), dir);
+  if (!existsSync(full)) return [];
+  if (!statSync(full).isDirectory()) return [full];
+  return readdirSync(full).flatMap((name) => {
+    if (name === "__tests__" || name === "node_modules" || name.startsWith(".")) return [];
+    const child = join(dir, name);
+    if (statSync(join(process.cwd(), child)).isDirectory()) return sourceFiles(child);
+    return /\.tsx?$/.test(name) && !/\.(test|spec|check)\.tsx?$/.test(name) ? [join(process.cwd(), child)] : [];
+  });
+}
+
+const WRITE_GETS = new Map<string, Set<string>>();
+for (const row of PAGES) {
+  for (const entry of row.writeGets ?? []) {
+    const [file, name] = entry.split(" ");
+    WRITE_GETS.set(file, new Set([...(WRITE_GETS.get(file) ?? []), name]));
+  }
+}
+const READS = new Set(PAGES.flatMap((r) => r.reads ?? []));
+
+type Found = WritePath & { file: string; id: string };
+
+const scanAll = (files: string[]): Found[] =>
+  files.flatMap((f) => {
+    const file = relative(process.cwd(), f);
+    return writePaths(f, readFileSync(f, "utf8"), WRITE_GETS.get(file)).map((p) => ({ ...p, file, id: `${file} ${p.name}` }));
+  });
+
+const scan = (files: string[]) => scanAll(files).filter((p) => !READS.has(p.id));
+
+const within = (file: string, path: string) => file === path || file.startsWith(`${path}/`);
+
+type Owner = { readonly view: Permission; readonly edit: Permission; readonly label: string };
+
+function partsOf(row: PageRow): { paths: readonly string[]; owner: Owner; optional?: true }[] {
+  const tabs = (row.tabs ?? []).map((t) => ({
+    paths: t.paths,
+    optional: t.optional,
+    owner: { view: t.view, edit: t.edit, label: `${row.page} › ${t.view}` },
+  }));
+  return row.edit ? [{ paths: row.paths, owner: { view: row.view, edit: row.edit, label: row.page } }, ...tabs] : tabs;
+}
+
+function ownerOf(row: PageRow, file: string): Owner | null {
+  let best: { length: number; owner: Owner } | null = null;
+  for (const part of partsOf(row)) {
+    for (const path of part.paths) {
+      if (within(file, path) && path.length > (best?.length ?? -1)) best = { length: path.length, owner: part.owner };
+    }
+  }
+  return best?.owner ?? null;
+}
+
+const describeGuards = (p: WritePath) => (p.unreadable ? p.unreadable : JSON.stringify(p.guards.map((g) => g.keys)));
+
+describe("every page in the table agrees with the catalog", () => {
+  it.each(PAGES.map((r) => [r.page, r] as const))("%s", (_page, row) => {
+    expect(editKeyOf(row.view) ?? null, `${row.page}'s Edit key in the catalog`).toBe(row.edit);
+    for (const tab of row.tabs ?? []) {
+      expect(applyRequires([tab.edit]).has(tab.view), `${tab.edit} requires ${tab.view}`).toBe(true);
+      expect(applyRequires([tab.view]).has(row.view), `${tab.view} requires ${row.view}`).toBe(true);
+    }
+    for (const part of [{ paths: row.paths }, ...(row.tabs ?? [])]) {
+      if ("optional" in part && part.optional) continue;
+      for (const path of part.paths) expect(existsSync(join(process.cwd(), path)), `${path} exists`).toBe(true);
+    }
+  });
+});
+
+describe("each page's write paths check its Edit key (or its tab's)", () => {
+  it.each(PAGES.map((r) => [r.page, r] as const))("%s", (_page, row) => {
+    const files = [...new Set([...row.paths, ...(row.tabs ?? []).flatMap((t) => t.paths)].flatMap(sourceFiles))];
+    const all = scanAll(files);
+    const found = all.filter((p) => !READS.has(p.id));
+    const ids = found.map((p) => p.id);
+
+    for (const read of row.reads ?? []) {
+      const p = all.find((x) => x.id === read);
+      expect(p, `${read} is listed as a read; it must exist`).toBeDefined();
+      const view = ownerOf(row, p!.file)?.view ?? row.view;
+      expect(checksView(p!, view), `${read} reads, so it checks ${view} and no Edit key; checks ${describeGuards(p!)}`).toBe(
+        true,
+      );
+    }
+    expect(ids, "a pass is not an empty scan").toEqual(expect.arrayContaining([...(row.finds ?? [])]));
+
+    if (!row.edit) {
+      expect(ids, `${row.page} has nothing to change, so it has no write path`).toEqual([]);
+      return;
+    }
+
+    const unreadable = found.filter((p) => p.unreadable).map((p) => `${p.file}:${p.line} ${p.name}: ${p.unreadable}`);
+    expect(unreadable, "write paths the test cannot read").toEqual([]);
+
+    const onView = found.flatMap((p) => {
+      const owner = ownerOf(row, p.file)!;
+      return checksEdit(p, owner.edit) ? [] : [`${p.file}:${p.line} ${p.name} needs ${owner.edit}, checks ${describeGuards(p)}`];
+    });
+    expect(onView, `${row.page}: these write paths are still on the View key`).toEqual([]);
+  });
+});
+
+describe("no write anywhere is left on a listed View key", () => {
+  const owners: Owner[] = PAGES.flatMap((row) => partsOf(row).map((p) => p.owner)).filter((o) => o.view !== o.edit);
+  const literal = new RegExp(`["'](${owners.map((o) => o.view).join("|")})["']`);
+  const candidates = ["app", "lib", "components"].flatMap(sourceFiles).filter((f) => literal.test(readFileSync(f, "utf8")));
+
+  it("scans the files that name the keys", () => {
+    expect(candidates.length).toBeGreaterThan(0);
+  });
+
+  it.each(owners.map((o) => [o.view, o] as const))("every write that checks %s also checks its Edit key", (_view, owner) => {
+    const left = scan(candidates)
+      .filter((p) => leftOnView(p, owner.view, owner.edit))
+      .map((p) => `${p.file}:${p.line} ${p.name}`);
+    expect(left, `these writes check "${owner.view}" (see it) instead of "${owner.edit}" (change it)`).toEqual([]);
+  });
+});
+
+describe("writePaths and checksEdit", () => {
+  const one = (src: string, file = "app/api/shop/customers/x/route.ts", gets?: ReadonlySet<string>) => writePaths(file, src, gets);
+  const ok = (src: string, file?: string) => one(src, file).map((p) => checksEdit(p, "customers-edit"));
+
+  it("fails a write handler that checks customers, passes one that checks customers-edit", () => {
+    expect(ok(`export async function POST() { const d = await requireAdmin("customers"); if (d) return d; }`)).toEqual([false]);
+    expect(ok(`export async function POST() { const d = await requireAdmin("customers-edit"); if (d) return d; }`)).toEqual([true]);
+    expect(ok(`export async function DELETE() { const ctx = await requireAdminContext("customers-edit"); }`)).toEqual([true]);
+  });
+
+  it("passes a key whose requires reach the Edit key, fails one that does not", () => {
+    expect(ok(`export async function POST() { await requireAdmin("customer-import"); }`)).toEqual([true]);
+    const roles = one(`export async function PATCH() { await requireAdminContext("users-roles"); }`);
+    expect(roles.map((p) => checksEdit(p, "users-roles-edit"))).toEqual([false]);
+    expect(roles.map((p) => checksEdit(p, "users-edit"))).toEqual([false]);
+  });
+
+  it("checks each handler on its own, not the file", () => {
+    const src = `
+      export async function PATCH() { await requireAdmin("customers"); }
+      export async function DELETE() { await requireAdmin("customers-edit"); }`;
+    expect(one(src).map((p) => [p.name, checksEdit(p, "customers-edit")])).toEqual([["PATCH", false], ["DELETE", true]]);
+  });
+
+  it("ignores reads, and fails a write with no guard or another page's key", () => {
+    expect(one(`export async function GET() { await requireAdmin("customers"); }`)).toEqual([]);
+    expect(ok(`export async function PUT() { return new Response(null); }`)).toEqual([false]);
+    expect(ok(`export async function POST() { await requireAdmin("orders"); }`)).toEqual([false]);
+  });
+
+  it("reads a GET as a write only where the table says it writes", () => {
+    const src = `export async function GET() { await requireAdminContext("users"); }`;
+    expect(one(src, "app/api/x/route.ts")).toEqual([]);
+    expect(one(src, "app/api/x/route.ts", new Set(["GET"])).map((p) => [p.name, checksEdit(p, "users-edit")])).toEqual([
+      ["GET", false],
+    ]);
+  });
+
+  it("accepts an any-of guard only when every key it lists reaches an Edit key", () => {
+    expect(ok(`export async function POST() { await requireAnyAdmin(["customers-edit", "orders"]); }`)).toEqual([false]);
+    expect(ok(`export async function POST() { await requireAnyAdmin(["customers-edit", "orders-edit"]); }`)).toEqual([true]);
+    expect(ok(`export async function POST() { await assertAnyAdmin(["orders-edit", "customer-import"]); }`)).toEqual([true]);
+    expect(ok(`export async function POST() { await requireAnyAdmin(["orders-edit", "inventory-edit"]); }`)).toEqual([false]);
+  });
+
+  it("passes a read only on its View key", () => {
+    const read = (guard: string) =>
+      one(`"use server"; export async function getX() { await ${guard}; }`, `${ANALYTICS}/x.ts`).map((p) =>
+        checksView(p, "analytics"),
+      );
+    expect(read(`assertAdmin("analytics")`)).toEqual([true]);
+    expect(read(`assertAnyAdmin(["analytics", "orders"])`)).toEqual([true]);
+    expect(read(`assertAdmin("analytics-edit")`)).toEqual([false]);
+    expect(read(`assertAnyAdmin(["analytics", "orders-edit"])`)).toEqual([false]);
+    expect(read(`assertAdmin("orders")`)).toEqual([false]);
+    expect(one(`"use server"; export async function getX() { return 1; }`, `${ANALYTICS}/x.ts`).map((p) => checksView(p, "analytics"))).toEqual([false]);
+  });
+
+  it("follows a helper and a key constant in the same file", () => {
+    expect(ok(`async function edit() { await assertAdmin("customers-edit"); }
+      export async function PATCH() { await edit(); }`)).toEqual([true]);
+    expect(ok(`async function see() { await assertAdmin("customers"); }
+      export async function PATCH() { await see(); }`)).toEqual([false]);
+    expect(ok(`const PERM = "customers-edit" as const;
+      export async function POST() { await requireAdmin(PERM); }`)).toEqual([true]);
+  });
+
+  it("reads const handlers and local re-exports, and refuses what it cannot read", () => {
+    expect(ok(`export const POST = async () => { await requireAdmin("customers"); };`)).toEqual([false]);
+    expect(ok(`export const POST = async () => { await requireAdmin("customers-edit"); };`)).toEqual([true]);
+    expect(ok(`async function h() { await requireAdmin("customers"); } export { h as PUT };`)).toEqual([false]);
+    expect(one(`export { POST } from "./shared";`)[0].unreadable).toMatch(/re-exported/);
+    expect(one(`export const DELETE = makeHandler("customers-edit");`)[0].unreadable).toMatch(/not a function/);
+    expect(one(`export const { POST } = makeRoute("customers-edit");`)[0].unreadable).toMatch(/destructured/);
+    expect(one(`"use server"; export const [addNote] = actions;`, `${S}/customers/actions.ts`)[0].unreadable).toMatch(/destructured/);
+    expect(one(`export * from "./shared";`)[0].unreadable).toMatch(/export \*/);
+    expect(one(`export * as handlers from "./shared";`)[0].unreadable).toMatch(/export \*/);
+    expect(one(`"use server"; export * from "./shared";`, `${S}/customers/actions.ts`)[0].unreadable).toMatch(/export \*/);
+    expect(one(`export type * from "./types"; export type { T } from "./types";`)).toEqual([]);
+    expect(one(`export const { a } = x; export * from "./y";`, "lib/x.ts")).toEqual([]);
+  });
+
+  it("treats every export of a use-server file as a write, and only those", () => {
+    const src = `"use server";
+      async function helper() { return 1; }
+      export async function addNote() { await assertAdmin("customers"); }
+      export async function archiveSegment() { await assertAdmin("customers-edit"); }`;
+    const paths = one(src, "app/[lang]/settings/customers/actions.ts");
+    expect(paths.map((p) => [p.name, p.kind, checksEdit(p, "customers-edit")])).toEqual([
+      ["addNote", "action", false],
+      ["archiveSegment", "action", true],
+    ]);
+  });
+
+  it("finds an inline server action in a page", () => {
+    const src = `export default async function Page() {
+      async function save(form: FormData) { "use server"; await assertAdmin("customers"); }
+      return null;
+    }`;
+    const paths = one(src, "app/[lang]/settings/customers/[id]/page.tsx");
+    expect(paths.map((p) => [p.name, checksEdit(p, "customers-edit")])).toEqual([["save", false]]);
+  });
+
+  it("a page's default export is not a write; a route file's non-method exports are not either", () => {
+    expect(one(`export default async function Page() { await requireAdminPage("customers", "en"); }`, "app/x/page.tsx")).toEqual([]);
+    expect(one(`export const runtime = "nodejs"; export async function GET() {}`)).toEqual([]);
+  });
+
+  it("a tab's files answer to the tab's Edit key, the rest of the page to the page's", () => {
+    const users = PAGES.find((r) => r.page === "Users & permissions")!;
+    expect(ownerOf(users, "app/api/admin/roles/[id]/route.ts")?.edit).toBe("users-roles-edit");
+    expect(ownerOf(users, "app/api/admin/users/route.ts")?.edit).toBe("users-edit");
+    expect(ownerOf(users, `${S}/users/staff-work-actions.ts`)?.edit).toBe("users-staff-work");
+    expect(ownerOf(users, `${S}/users/members-tab.tsx`)?.edit).toBe("users-edit");
+    expect(ownerOf(users, "app/api/staff-orders/route.ts")).toBeNull();
+  });
+});

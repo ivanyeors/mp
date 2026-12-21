@@ -59,7 +59,7 @@ const getRequests = () => fetchMock.mock.calls.filter(([, init]) => !init?.metho
 describe("AI writing section", () => {
   it("shows the saved settings and this month's use", async () => {
     answer(200, { ok: true, settings, configured: true, usage });
-    await mount(<AiWritingSection configured initial={{ settings, usage }} />);
+    await mount(<AiWritingSection canEdit configured initial={{ settings, usage }} />);
     expect(host.querySelector<HTMLInputElement>("#ai-writing-limit-day")?.value).toBe("42");
     expect(host.textContent).toContain("Claude is configured");
     expect(host.textContent).toContain("4 drafts");
@@ -67,13 +67,13 @@ describe("AI writing section", () => {
 
   it("asks the browser for nothing on mount: the page hands the settings in", async () => {
     answer(200, { ok: true, settings, configured: true, usage });
-    await mount(<AiWritingSection configured initial={{ settings, usage }} />);
+    await mount(<AiWritingSection canEdit configured initial={{ settings, usage }} />);
     expect(getRequests()).toEqual([]);
   });
 
   it("says the settings could not be read, and shows no form to save over them", async () => {
     answer(500, { error: AI_WRITING_READ_FAILED });
-    await mount(<AiWritingSection configured initial={{ error: AI_WRITING_READ_FAILED }} />);
+    await mount(<AiWritingSection canEdit configured initial={{ error: AI_WRITING_READ_FAILED }} />);
     expect(host.textContent).toContain(AI_WRITING_READ_FAILED);
     expect(host.querySelector("#ai-writing-enabled")).toBeNull();
   });

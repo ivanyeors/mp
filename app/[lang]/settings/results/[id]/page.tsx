@@ -107,6 +107,7 @@ export default async function ResultDetailRoute({
     customerLinkedByStaff,
     finishRequested: finish === "1",
     staff: staff ? (hasPermission(ctx, "users") ? staff : withoutLoginEmails(staff)) : null,
+    ownerOrAdmin: ctx.grantsAll,
   };
 
   return <ResultDetailPage initialData={initialData} />;

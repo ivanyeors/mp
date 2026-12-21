@@ -58,7 +58,9 @@ export function ChatAiPanel({
   aiOff = false,
   saving,
   onSave,
+  readOnly = false,
 }: {
+  readOnly?: boolean;
   value: ChatAiForm;
   onChange: (next: ChatAiForm) => void;
   configured: boolean;
@@ -83,6 +85,7 @@ export function ChatAiPanel({
           max={range.max}
           value={Number.isNaN(value[field]) ? "" : value[field]}
           onChange={(e) => set({ [field]: e.target.value === "" ? NaN : Number(e.target.value) })}
+          disabled={readOnly}
         />
         <p className="text-xs text-muted-foreground">
           {count(range.min)}–{count(range.max)}
@@ -102,7 +105,12 @@ export function ChatAiPanel({
 
       <div>
         <div className="flex items-center gap-2">
-          <Switch id="chat-ai-enabled" checked={value.enabled} onCheckedChange={(v) => set({ enabled: v })} />
+          <Switch
+            id="chat-ai-enabled"
+            checked={value.enabled}
+            onCheckedChange={(v) => set({ enabled: v })}
+            disabled={readOnly}
+          />
           <Label htmlFor="chat-ai-enabled">AI answers new chats</Label>
         </div>
         <p className="mt-1.5 text-xs text-muted-foreground">
@@ -131,6 +139,7 @@ export function ChatAiPanel({
           min={0}
           max={100}
           step={5}
+          disabled={readOnly}
           onValueChange={([v]) => set({ sharePercent: v })}
           thumbProps={{ "aria-labelledby": "chat-ai-share-label", "aria-valuetext": `${share}%, ${shareWords(share)}` }}
         />
@@ -145,6 +154,7 @@ export function ChatAiPanel({
           placeholder="you@example.com"
           value={value.testEmailsText}
           onChange={(e) => set({ testEmailsText: e.target.value })}
+          disabled={readOnly}
         />
         <p className="text-xs text-muted-foreground">One per line, up to {CHAT_AI_TEST_EMAILS_MAX}. Get the AI even at 0%.</p>
       </div>
@@ -169,18 +179,28 @@ export function ChatAiPanel({
         AI chat figures in Analytics
       </Link>
 
-      <div>
-        <Button type="button" size="sm" disabled={saving} onClick={onSave}>
-          {saving ? "Saving…" : "Save website chat AI"}
-        </Button>
-      </div>
+      {readOnly ? null : (
+        <div>
+          <Button type="button" size="sm" disabled={saving} onClick={onSave}>
+            {saving ? "Saving…" : "Save website chat AI"}
+          </Button>
+        </div>
+      )}
     </div>
   );
 }
 
 export type ChatAiInitial = { settings: ChatAiSettings } | { error: string };
 
-export function ChatAiSection({ configured, initial }: { configured: boolean; initial: ChatAiInitial }) {
+export function ChatAiSection({
+  canEdit,
+  configured,
+  initial,
+}: {
+  canEdit: boolean;
+  configured: boolean;
+  initial: ChatAiInitial;
+}) {
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState<ChatAiForm>(chatAiFormFrom("settings" in initial ? initial.settings : CHAT_AI_DEFAULTS));
   const [saving, setSaving] = useState(false);
@@ -231,6 +251,7 @@ export function ChatAiSection({ configured, initial }: { configured: boolean; in
           <p className="text-xs text-destructive">{initial.error}</p>
         ) : (
           <ChatAiPanel
+            readOnly={!canEdit}
             value={form}
             onChange={setForm}
             configured={configured}

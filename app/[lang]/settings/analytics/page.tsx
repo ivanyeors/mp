@@ -21,6 +21,7 @@ export default async function AnalyticsPage({
       canSeeCost={hasPermission(ctx, "costings")}
       canSeeDocs={hasPermission(ctx, "docs")}
       canSeeCustomers={hasPermission(ctx, "customers")}
+      canEdit={hasPermission(ctx, "analytics-edit")}
     />
   );
 }

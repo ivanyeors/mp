@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import type { SocialInboxStatus } from "@/lib/social-inbox/status";
 
-export function SocialInboxCard() {
+export function SocialInboxCard({ canEdit }: { canEdit: boolean }) {
   const [status, setStatus] = useState<SocialInboxStatus | null>(null);
   const [failed, setFailed] = useState(false);
   const [connectingMeta, setConnectingMeta] = useState(false);
@@ -119,7 +119,7 @@ export function SocialInboxCard() {
                     : "Not all set up yet (below). Open this tab on the production site to connect them."
               }
               action={
-                meta?.webhookUrl ? (
+                canEdit && meta?.webhookUrl ? (
                   <Button variant="outline" size="sm" disabled={connectingMeta} onClick={connectMeta}>
                     {connectingMeta ? (
                       <Loader2 className="mr-2 h-4 w-4 animate-spin" />
@@ -143,7 +143,7 @@ export function SocialInboxCard() {
                   : "Set TIKTOK_APP_ID and TIKTOK_APP_SECRET first (OPS checklist, part 2)."
             }
             action={
-              tiktok?.appConfigured ? (
+              canEdit && tiktok?.appConfigured ? (
                 <Button
                   variant="outline"
                   size="sm"

@@ -182,10 +182,12 @@ function ReferralProblem({ problem }: { problem: ReferringDomainsData["referralP
 
 export function ReferringDomainsView({
   data,
+  canEdit,
   loading = false,
   onImported,
 }: {
   data: ReferringDomainsData;
+  canEdit: boolean;
   loading?: boolean;
   onImported: () => void;
 }) {
@@ -195,11 +197,12 @@ export function ReferringDomainsView({
     return (
       <div className="space-y-4">
         <div className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">
-          No links yet. Bing&apos;s backlinks arrive after the weekly Bing run, sites that send us visitors are added by the
-          daily job, and Search Console&apos;s Links export can be uploaded below.
+          {canEdit
+            ? "No links yet. Bing's backlinks arrive after the weekly Bing run, sites that send us visitors are added by the daily job, and Search Console's Links export can be uploaded below."
+            : "No links yet. Bing's backlinks arrive after the weekly Bing run, and sites that send us visitors are added by the daily job."}
         </div>
         <ReferralProblem problem={data.referralProblem} />
-        <LinksUpload onImported={onImported} />
+        {canEdit ? <LinksUpload onImported={onImported} /> : null}
       </div>
     );
   }
@@ -266,12 +269,12 @@ export function ReferringDomainsView({
         </div>
       </div>
 
-      <LinksUpload onImported={onImported} />
+      {canEdit ? <LinksUpload onImported={onImported} /> : null}
     </div>
   );
 }
 
-export function ReferringDomainsPanel({ range }: { range: SearchHealthRange }) {
+export function ReferringDomainsPanel({ range, canEdit }: { range: SearchHealthRange; canEdit: boolean }) {
   const { data, error, loading, last, reload } = useKeyedLoad(range, () => getReferringDomains({ range }));
   if (error) {
     return (
@@ -285,5 +288,5 @@ export function ReferringDomainsPanel({ range }: { range: SearchHealthRange }) {
   }
   const view = data ?? last;
   if (!view) return <Skeleton className="h-40 w-full" />;
-  return <ReferringDomainsView data={view} loading={loading} onImported={reload} />;
+  return <ReferringDomainsView data={view} canEdit={canEdit} loading={loading} onImported={reload} />;
 }

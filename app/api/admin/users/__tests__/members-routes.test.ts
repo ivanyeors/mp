@@ -81,7 +81,7 @@ beforeEach(() => {
     admin_roles: [
       role(R.owner, "owner", [], true),
       role(R.admin, "admin", [], true),
-      role(R.people, "people", ["users", "orders", "results"]),
+      role(R.people, "people", ["users", "users-edit", "orders", "results"]),
       role(R.orders, "orders", ["orders"]),
       role(R.media, "media", ["media", "page-builder"]),
     ],
@@ -96,6 +96,42 @@ beforeEach(() => {
     mp_staff: [],
     mp_config_responses: [],
   };
+});
+
+describe("Members routes: users to read, users-edit to change", () => {
+  beforeEach(() => {
+    h.db.admin_roles.push(role("00000000-0000-4000-8000-0000000000a8", "viewer", ["users", "orders"]));
+    h.db.admin_users.push(
+      member("viewer1", "viewer@x.test", "00000000-0000-4000-8000-0000000000a8"),
+      member("inv3", "invited@x.test", R.orders, { auth_user_id: null }),
+    );
+  });
+  const call = (fn: typeof DELETE, id: string) =>
+    fn(new Request(`https://x.test/api/admin/users/${id}`, { method: "POST" }), { params: Promise.resolve({ id }) });
+
+  it("users without users-edit lists Members, and every change is 403 with nothing written", async () => {
+    signIn("viewer1");
+    expect((await GET()).status).toBe(200);
+    const before = JSON.stringify(h.db.admin_users);
+    for (const res of [
+      await patch("orders1", { is_active: false }),
+      await patch("orders1", { role_id: R.people }),
+      await invite({ email: "n@x.test", role_id: R.orders }),
+      await call(DELETE, "inv3"),
+      await call(RESEND, "inv3"),
+    ]) {
+      expect(res.status).toBe(403);
+      expect(await res.json()).toEqual({ error: "Forbidden" });
+    }
+    expect(JSON.stringify(h.db.admin_users)).toBe(before);
+    expect(h.db.admin_audit_log).toEqual([]);
+    expect(h.send).not.toHaveBeenCalled();
+  });
+
+  it("users-edit is served", async () => {
+    signIn("people1");
+    expect((await patch("orders1", { is_active: false })).status).toBe(200);
+  });
 });
 
 describe("PATCH /api/admin/users/[id]", () => {
@@ -139,7 +175,7 @@ describe("PATCH /api/admin/users/[id]", () => {
   });
 
   it("a narrower manager with users-roles is told which pages", async () => {
-    h.db.admin_roles.push(role("00000000-0000-4000-8000-0000000000a7", "lead", ["users", "users-roles", "orders"]));
+    h.db.admin_roles.push(role("00000000-0000-4000-8000-0000000000a7", "lead", ["users", "users-edit", "users-roles", "orders"]));
     h.db.admin_users.push(member("lead2", "lead2@x.test", "00000000-0000-4000-8000-0000000000a7"));
     signIn("lead2");
     const res = await patch("orders1", { role_id: R.media });

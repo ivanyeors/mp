@@ -30,13 +30,13 @@ const base = {
 let container: HTMLDivElement;
 let root: Root;
 
-async function render(booking: Record<string, unknown>) {
+async function render(booking: Record<string, unknown>, canEdit = true) {
   vi.stubGlobal(
     "fetch",
     vi.fn(async () => new Response(JSON.stringify({ ok: true, booking }), { status: 200 })),
   );
   await act(async () => {
-    root.render(<ReadjustmentPanel bookingId={booking.id as string} />);
+    root.render(<ReadjustmentPanel bookingId={booking.id as string} canEdit={canEdit} />);
   });
   await settle();
   return container.textContent ?? "";
@@ -113,5 +113,20 @@ describe("ReadjustmentPanel money", () => {
       fee_order_status: "confirmed",
     });
     expect(text).toContain("Refund from the Order");
+  });
+});
+
+describe("ReadjustmentPanel without appointments-edit", () => {
+  const buttons = () => [...container.querySelectorAll("button")].map((b) => b.textContent);
+
+  it("shows the visit but no attended, no-show or cancel actions", async () => {
+    const text = await render(base, false);
+    expect(text).toContain("Collect SGD 30.00 at the visit");
+    expect(buttons()).toEqual([]);
+  });
+
+  it("offers the actions to an editor", async () => {
+    await render(base, true);
+    expect(buttons()).toEqual(expect.arrayContaining(["Mark attended", "No-show", "Cancel booking"]));
   });
 });

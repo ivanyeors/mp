@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { FakeDb } from "@/lib/supabase/__tests__/fake-admin";
 
-type Staff = { userId: string; email: string; memberId: string };
+type Staff = { userId: string; email: string; memberId: string; grantsAll?: boolean };
 
 const h = vi.hoisted(() => ({
   db: {} as FakeDb,
@@ -196,9 +196,9 @@ describe("Staff work on a Result from the configurator", () => {
     ]);
   });
 
-  it("Staff editing a submitted Result records the changed measurements, Measured by and Location", async () => {
+  it("an Admin editing a submitted Result records the changed measurements, Measured by and Location", async () => {
     seed({ status: "held", is_final: true });
-    h.staff = STAFF;
+    h.staff = { ...STAFF, grantsAll: true };
     const res = await post({
       data: { ...MEASURED, shoulderLength: "42", notes: "" },
       measuredBy: { type: "staff", staffId: JESS },

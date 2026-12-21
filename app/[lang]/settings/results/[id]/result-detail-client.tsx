@@ -57,7 +57,7 @@ import {
 } from "@/lib/results/admin/detail-pair";
 import { resultContactEditable, type ResultCustomerSummary } from "@/lib/results/result-customer";
 import { MeasuredByField } from "@/components/results/measured-by-select";
-import { measuredByColumns, parseMeasuredBy, type MeasuringStaff } from "@/lib/results/measured-by";
+import { measuredByColumns, measuredByLock, parseMeasuredBy, type MeasuringStaff } from "@/lib/results/measured-by";
 import { ResultMeasuredByCard } from "./result-measured-by-card";
 import { FinishOrderCard } from "./finish-order-card";
 
@@ -285,6 +285,7 @@ export type ResultDetailInitialData = {
   customerLinkedByStaff?: boolean;
   finishRequested?: boolean;
   staff?: MeasuringStaff[] | null;
+  ownerOrAdmin?: boolean;
 };
 
 function deriveSeed(initialData: ResultDetailInitialData | undefined) {
@@ -1500,12 +1501,14 @@ export default function ResultDetailPage({
     );
   };
 
+  const measuredByRule = measuredByLock(row, initialData?.ownerOrAdmin === true);
   const measuredByInput = (
     <MeasuredByField
       id="measured-by"
       row={row}
       staff={initialData?.staff ?? null}
-      disabled={row.is_final || savingMeasuredBy}
+      disabled={measuredByRule.locked || savingMeasuredBy}
+      staffOnly={measuredByRule.staffOnly}
       onChange={(v) => void changeMeasuredBy(v)}
     />
   );
@@ -2175,7 +2178,7 @@ export default function ResultDetailPage({
           {paired?.role === "anchor" ? (
             <AnchorAnswersCard answers={paired.answers} anchorHref={to(`/settings/results/${paired.id}`)} />
           ) : null}
-          <ResultMeasuredByCard locked={row.is_final}>{measuredByInput}</ResultMeasuredByCard>
+          <ResultMeasuredByCard note={measuredByRule.note}>{measuredByInput}</ResultMeasuredByCard>
         </>
       ) : (
         <ResultMeasurementsCard
@@ -2189,7 +2192,7 @@ export default function ResultDetailPage({
           onRefreshSuggestion={refreshSuggestion}
           onDelete={resultAwaitsPayment(row) ? undefined : deleteRow}
           measuredBy={measuredByInput}
-          measuredByLocked={row.is_final}
+          measuredByNote={measuredByRule.note}
         />
       )}
 
