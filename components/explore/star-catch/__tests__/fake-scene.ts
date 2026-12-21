@@ -19,6 +19,7 @@ export function fakeScene() {
     hook: null as (() => void) | null,
     floor: 640,
     portrait: false,
+    fail: false,
     sheep,
     fx: { setStars: vi.fn(), catchAt: vi.fn(), miss: vi.fn(), absorb: vi.fn(() => 300), beat: vi.fn(), go: vi.fn(), finish: vi.fn(), cue: vi.fn(), clear: vi.fn() },
     setRound: vi.fn(),
@@ -29,6 +30,7 @@ export function fakeScene() {
       scene.hook = null;
       scene.floor = 640;
       scene.portrait = false;
+      scene.fail = false;
       sheep.state = "idle";
       sheep.setState.mockClear();
       for (const f of Object.values(scene.fx)) f.mockClear();
@@ -36,6 +38,7 @@ export function fakeScene() {
       scene.setFlowersPickable.mockClear();
     },
     create(options: ExploreSceneOptions) {
+      if (scene.fail) throw new Error("WebGL is not available");
       scene.options = options;
       return {
         setSky: () => undefined,

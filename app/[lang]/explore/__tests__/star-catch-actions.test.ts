@@ -302,6 +302,9 @@ describe("startStarCatch", () => {
   it("switched off, busy after three open rounds, busy past the start limits", async () => {
     h.enabled = false;
     expect(await startStarCatch({ field: "wide", sim: 1, lang: "en-US" })).toEqual({ state: "off" });
+    expect(h.db.runs.size).toBe(0);
+    expect(h.cookieSets).toEqual([]);
+    expect(h.jar.size).toBe(0);
     h.enabled = true;
     signIn(IVAN);
     for (let i = 0; i < 3; i += 1) await startedRound();

@@ -107,6 +107,13 @@ function subscribeMotion(cb: () => void) {
 
 export const STARS_PARAM = "stars";
 
+function stripStars() {
+  const url = new URL(window.location.href);
+  if (!url.searchParams.has(STARS_PARAM)) return;
+  url.searchParams.delete(STARS_PARAM);
+  window.history.replaceState(null, "", url);
+}
+
 export function useStarCatch({
   scene,
   lang,
@@ -129,9 +136,15 @@ export function useStarCatch({
   const helloRef = useRef<HTMLButtonElement | null>(null);
   const sceneRef = useRef<ExploreScene | null>(scene);
   const rectRef = useRef<ViewRect | null>(null);
-  const live = useRef({ pending: false, timer: 0, entry: "sheep" as SheepEntry, found: false, rounds: 0, finished: null as { result: object; rounds: number } | null, openedAt: 0, dismissedAt: -Infinity, vw: 0, vh: 0, off: false, field: null as FieldId | null });
+  const live = useRef({ pending: false, timer: 0, entry: "sheep" as SheepEntry, found: false, rounds: 0, finished: null as { result: object; rounds: number } | null, openedAt: 0, dismissedAt: -Infinity, vw: 0, vh: 0, off: false, field: null as FieldId | null, leftClaim: false });
   const dev = useRef<Dev>({ runId: null, taps: [] });
   const after = useRef({ range: "week" as BoardRange, fromBoard: false, claimed: false, signInFor: null as StarCatchPlaced | null });
+  const [claimAtMount] = useState(claimStars);
+  const signedInRef = useRef(signedIn);
+
+  useEffect(() => {
+    signedInRef.current = signedIn;
+  }, [signedIn]);
 
   useEffect(() => {
     sceneRef.current = scene;
@@ -215,8 +228,22 @@ export function useStarCatch({
         setRect(null);
         setOff(false);
         setCard(null);
-        state.pending = true;
-        sc?.sheep.setState("noticed");
+        setPlayed(false);
+        if (sc) {
+          state.pending = true;
+          sc.sheep.setState("noticed");
+        } else {
+          window.setTimeout(() => {
+            if (!state.pending && created.getSnapshot().phase === "invited") created.dismiss();
+          }, 0);
+        }
+      }
+      if (from.phase === "claiming" && next.phase !== "claiming") {
+        if (next.phase !== "error" && !state.leftClaim) {
+          seen.claimed = true;
+          stripStars();
+        }
+        state.leftClaim = false;
       }
       if ((!ROUND_PHASES.has(next.phase) || next.phase === "finishing") && state.off) {
         state.off = false;
@@ -238,7 +265,7 @@ export function useStarCatch({
       }
       if (next.phase === "playing" && from.phase === "starting") {
         state.rounds += 1;
-        trackGaEvent({ name: "star_catch_start", params: { signed_in: signedIn, field: next.field, round: state.rounds } });
+        trackGaEvent({ name: "star_catch_start", params: { signed_in: signedInRef.current, field: next.field, round: state.rounds } });
       }
       if ((next.phase === "result" || next.phase === "name") && next.from === "round" && (state.finished?.result !== next.placed.result || state.finished.rounds !== state.rounds)) {
         state.finished = { result: next.placed.result, rounds: state.rounds };
@@ -251,6 +278,12 @@ export function useStarCatch({
             signed_in: !next.placed.guest,
           },
         });
+      }
+      if (from.phase === "starting" && next.phase === "error") {
+        rest();
+        setRect(null);
+        setPlayed(false);
+        sc?.sheep.setState("idle");
       }
       if (from.phase === "playing" && next.phase !== "hidden") bridge.end(next.phase === "finishing" ? next.local.caught : { star: 0, gold: 0, rainbow: 0 });
       if (DIALOG_PHASES.has(next.phase) && !DIALOG_PHASES.has(from.phase)) state.openedAt = performance.now();
@@ -266,18 +299,8 @@ export function useStarCatch({
       }
     });
     box.attach({ store: created, bridge, view: held });
-    const url = new URL(window.location.href);
-    if (url.searchParams.has(STARS_PARAM)) {
-      url.searchParams.delete(STARS_PARAM);
-      window.history.replaceState(window.history.state, "", url);
-    }
-    const claimTimer =
-      claimStars && !seen.claimed
-        ? window.setTimeout(() => {
-            seen.claimed = true;
-            created.claim();
-          }, 0)
-        : 0;
+    const claims = claimAtMount && !seen.claimed;
+    const claimTimer = window.setTimeout(() => (claims ? created.claim() : stripStars()), 0);
     return () => {
       window.clearTimeout(claimTimer);
       unsubscribe();
@@ -292,7 +315,7 @@ export function useStarCatch({
       held.dispose();
       created.dispose();
     };
-  }, [box, pool, lang, signedIn, claimStars]);
+  }, [box, pool, lang, claimAtMount]);
 
   const snap = useSyncExternalStore(box.subscribe, box.snapshot, hiddenSnapshot);
   const ready = useSyncExternalStore(box.subscribe, box.ready, notReady) && scene !== null;
@@ -448,6 +471,7 @@ export function useStarCatch({
 
   const dismiss = useCallback(() => {
     live.current.dismissedAt = performance.now();
+    if (box.store?.getSnapshot().phase === "claiming") live.current.leftClaim = true;
     box.store?.dismiss();
   }, [box]);
 

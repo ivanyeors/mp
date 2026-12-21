@@ -163,7 +163,7 @@ export const COPY = {
 
 export const ERRORS: Record<StarCatchError, { title: string; body: string; action: "retry" | "again" | null }> = {
   start: { title: "The round could not start.", body: "Check your connection and try again.", action: "retry" },
-  off: { title: "The round could not start.", body: "Check your connection and try again.", action: null },
+  off: { title: "The stars are not out right now.", body: "Come back a little later.", action: null },
   rest: { title: "Time for a short rest.", body: "That was a lot of rounds in a row. Try again in a few minutes.", action: "retry" },
   stale: { title: "The round could not start.", body: "This page is out of date. Try again to load the latest.", action: "retry" },
   save: { title: "Your stardust is not saved yet.", body: "The round is still on this screen. Check your connection and try again.", action: "retry" },

@@ -112,7 +112,7 @@ function Result({
   const claimed = from === "claim";
   const lower = claimed && placed.best.before !== null && placed.best.before > r.score ? COPY.claim.lower(placed.best.before) : null;
   const status = lower ?? best;
-  const guest = placed.guest && !placed.notCustomer && r.score > 0 && placed.wouldRank !== null;
+  const guest = placed.guest && !placed.notCustomer && r.score > 0;
   const rows: [string, string][] = [
     [COPY.result.stars, COPY.result.of(r.caught.star, r.spawned.star)],
     [COPY.result.gold, COPY.result.of(r.caught.gold, r.spawned.gold)],

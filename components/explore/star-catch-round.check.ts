@@ -51,7 +51,7 @@ export async function open(
   browser: Browser,
   opts: Opts,
   prepare?: (context: BrowserContext) => Promise<void>,
-): Promise<{ context: BrowserContext; page: Page; cdp: CDPSession }> {
+): Promise<{ context: BrowserContext; page: Page; cdp: CDPSession; sent: Sent }> {
   const context = await browser.newContext({
     viewport: { width: opts.width, height: opts.height },
     deviceScaleFactor: opts.scale ?? (SHOTS ? 2 : 1),
@@ -73,6 +73,7 @@ export async function open(
   });
   if (prepare) await prepare(context);
   const page = await context.newPage();
+  const sent = watchRequests(page);
   page.on("pageerror", (e) => console.log(`pageerror: ${e.message}`));
   await page.goto(`${URL}?launched=1&rain=0&${opts.query ?? "hour=22"}`, { waitUntil: "load" });
   await page.waitForSelector('main[data-scene="on"] canvas', { timeout: 90_000 });
@@ -83,7 +84,7 @@ export async function open(
     window.addEventListener("contextmenu", (e) => w.__menus.push(e.defaultPrevented));
   });
   const cdp = await context.newCDPSession(page);
-  return { context, page, cdp };
+  return { context, page, cdp, sent };
 }
 
 export type Sent = { at: number; what: string }[];
@@ -126,6 +127,7 @@ export async function rest(page: Page) {
   return page.evaluate(() => {
     const ui = document.querySelector<HTMLElement>("[data-page-ui]")!;
     const link = document.querySelector<HTMLElement>("header a")!;
+    const header = document.querySelector<HTMLElement>("header")!;
     const r = link.getBoundingClientRect();
     const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
     const h = (window as unknown as { __starCatch: { fx: { round(): { on: boolean; mix: number } } } }).__starCatch;
@@ -134,6 +136,9 @@ export async function rest(page: Page) {
       inert: ui.hasAttribute("inert"),
       opacity: getComputedStyle(ui).opacity,
       headerClickable: Boolean(hit && link.contains(hit)),
+      headerShown: header.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && header.getBoundingClientRect().height > 0,
+      marked: document.querySelector("[data-round]") !== null,
+      dialog: document.querySelector("[data-star-catch],[role=dialog]") !== null,
       hello: [...document.querySelectorAll("button")].some((b) => b.textContent === "Say hello to the sheep"),
       gameParts: document.querySelectorAll("[data-part],[data-star-catch],[data-star-catch-card]").length,
       round: h.fx.round(),
@@ -212,6 +217,35 @@ function choose(stars: Star[], field: Field, taken: Set<number>, lead: number, s
   );
   ok.sort((a, b) => RARE[a.kind] - RARE[b.kind] || Math.hypot(a.vx, a.vy) - Math.hypot(b.vx, b.vy));
   return ok[0] ?? null;
+}
+
+const tapCount = (page: Page) => page.evaluate(() => (window as unknown as { __starCatch: { round: { taps(): unknown[] } } }).__starCatch.round.taps().length);
+
+export async function catchOne(page: Page, cdp: CDPSession, opts: Opts, low = false) {
+  let target: Star | null = null;
+  for (let i = 0; i < 100 && !target; i += 1) {
+    const r = await read(page, 120);
+    if (r.phase !== "playing" || !r.field) return { target: null, tries: 0, caught: false };
+    const f = r.field;
+    target = low
+      ? (r.stars
+          .filter((q) => q.end > 600 && q.x > f.ox + 8 && q.x < f.ox + f.width - 8 && q.y > f.oy + f.height * 0.6 && q.y < f.oy + f.height - 12)
+          .sort((a, b) => b.y - a.y)[0] ?? null)
+      : choose(r.stars, f, new Set(), 120, new Set());
+    if (!target) await page.waitForTimeout(50);
+  }
+  if (!target) return { target: null, tries: 0, caught: false };
+  for (let tries = 1; tries <= 2; tries += 1) {
+    const r = await read(page, 60);
+    const now = r.stars.find((q) => q.id === target.id);
+    if (!now) return { target, tries, caught: false };
+    const before = await tapCount(page);
+    await press(cdp, opts, now.x, now.y, "left", !!opts.phone);
+    await page.waitForTimeout(80);
+    const last = (await read(page, 0)).last;
+    if ((await tapCount(page)) === before + 1 && last?.event?.type === "catch" && last.event.star === target.id) return { target: { ...target, x: now.x, y: now.y }, tries, caught: true };
+  }
+  return { target, tries: 2, caught: false };
 }
 
 export type Played = {
@@ -344,13 +378,17 @@ export function report(opts: Opts, p: Played, total: number, stored: number) {
 }
 
 export async function fullRound(browser: Browser, opts: Opts) {
-  const { context, page, cdp } = await open(browser, opts);
-  const sent = watchRequests(page);
+  const { context, page, cdp, sent } = await open(browser, opts);
   await dismissNotice(page);
   await page.waitForTimeout(800);
   const before = await words(page);
   assert.doesNotMatch(before, FORBIDDEN, "nothing in the page names the game before the sheep is tapped");
   const restBefore = await rest(page);
+  assert.deepEqual(
+    { marked: restBefore.marked, dialog: restBefore.dialog, headerShown: restBefore.headerShown, ui: restBefore.ui, inert: restBefore.inert },
+    { marked: false, dialog: false, headerShown: true, ui: "on", inert: false },
+    "before the tap no round is marked, no dialog is open and the header shows",
+  );
   await shot(page, opts, "before-tap");
   await page.waitForTimeout(1500);
   assert.deepEqual(sent, [], "no server action or analytics request before the sheep is tapped");
@@ -412,9 +450,18 @@ export async function fullRound(browser: Browser, opts: Opts) {
   assert.equal(field.touch, "none", "the field takes no scroll, pinch or double-tap zoom");
   assert.equal(field.select, "none", "the field selects no text");
   assert.ok(field.w === opts.width && field.h === opts.height, "the field covers the viewport");
-  await press(cdp, opts, 8, opts.height - 8, "right");
+  const tapsNow = () => page.evaluate(() => (window as unknown as { __starCatch: { round: { taps(): unknown[] } } }).__starCatch.round.taps().length);
+  const tapsBefore = await tapsNow();
+  const aim = await page.evaluate(() => {
+    const r = (window as unknown as { __starCatch: { round: { field(): { ox: number; oy: number; width: number; height: number } | null } } }).__starCatch.round;
+    const f = r.field()!;
+    return { x: f.ox + f.width / 2, y: f.oy + f.height / 2 };
+  });
+  await press(cdp, opts, aim.x, aim.y, "right");
+  await page.waitForTimeout(100);
   const menus = await page.evaluate(() => (window as unknown as { __menus: boolean[] }).__menus);
   assert.ok(menus.length > 0 && menus.every(Boolean), `a right click's menu is prevented (${JSON.stringify(menus)})`);
+  assert.equal(await tapsNow(), tapsBefore, "a right click inside the field records no tap");
   if (opts.phone) {
     await cdp.send("Input.synthesizePinchGesture", { x: opts.width / 2, y: opts.height / 2, scaleFactor: 2, gestureSourceType: "touch" });
     await cdp.send("Input.synthesizeScrollGesture", { x: opts.width / 2, y: opts.height / 2, yDistance: -300, gestureSourceType: "touch" });
@@ -444,6 +491,9 @@ export async function fullRound(browser: Browser, opts: Opts) {
   await page.waitForFunction(() => (window as unknown as { __starCatch: { fx: { round(): { mix: number } } } }).__starCatch.fx.round().mix === 0, null, { timeout: 20_000 });
   await page.waitForTimeout(500);
   const restAfter = await rest(page);
+  assert.equal(restAfter.marked, false, "after leaving round 2, no element carries data-round");
+  assert.equal(restAfter.dialog, false, "after leaving round 2, no dialog is open");
+  assert.equal(restAfter.headerShown, true, "after leaving round 2, the header shows");
   assert.deepEqual(restAfter, restBefore, "after leaving round 2, the page is back to its resting state");
   assert.doesNotMatch(await words(page), FORBIDDEN, "after leaving round 2, nothing in the page names the game");
   await shot(page, opts, "after-close");
