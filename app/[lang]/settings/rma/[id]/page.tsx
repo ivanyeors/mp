@@ -123,7 +123,12 @@ export default async function RmaDetailPage({
   const isRefund = rma.resolution === "refund";
   const refundByHand = Boolean(rma.orders) && paidOutsideStripe(rma.orders!) && !rma.orders!.payment_reference;
   const canEdit = hasPermission(ctx, "returns-edit");
-  const hasActions = canEdit && next.length > 0;
+  const canRefund = hasPermission(ctx, "returns-refund");
+  const offersRefund = canRefund && isRefund && next.includes("refunded");
+  const offersOther = next.some(
+    (s) => s === "approved" || s === "instructions_sent" || s === "received" || s === "rejected" || (s === "completed" && !isRefund),
+  );
+  const hasActions = canEdit && (offersRefund || offersOther);
   const customerHref =
     rma.customers?.id && hasPermission(ctx, "customers") ? to(`/settings/customers/${rma.customers.id}`) : null;
   const orderHref = rma.orders?.id && hasPermission(ctx, "orders") ? to(`/settings/orders/${rma.orders.id}`) : null;
@@ -274,7 +279,7 @@ export default async function RmaDetailPage({
                 </button>
               </form>
             ) : null}
-            {next.includes("refunded") && isRefund ? (
+            {offersRefund ? (
               <form action={issueRmaRefundForm.bind(null, rma.id)} className="w-full md:w-auto">
                 <button type="submit" className={rmaPrimaryAction}>
                   {refundByHand ? "Record refund" : "Issue refund"}
@@ -282,7 +287,7 @@ export default async function RmaDetailPage({
               </form>
             ) : null}
           </PageActions>
-          {next.includes("refunded") && isRefund && refundByHand ? (
+          {offersRefund && refundByHand ? (
             <p className="text-xs text-muted-foreground">
               This order was paid outside Stripe, so no money is sent. Return it the way it came, then record the
               refund here.

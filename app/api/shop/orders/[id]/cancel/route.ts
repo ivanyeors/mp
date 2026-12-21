@@ -19,7 +19,7 @@ import { currentStaff, recordResultWork, resultIdsOfOrder } from "@/lib/results/
 export const runtime = "nodejs";
 
 export async function POST(_req: Request, { params }: { params: Promise<{ id: string }> }) {
-  const denied = await requireAdmin("orders");
+  const denied = await requireAdmin("orders-edit");
   if (denied) return denied;
 
   const { id: orderId } = await params;
@@ -95,6 +95,9 @@ export async function POST(_req: Request, { params }: { params: Promise<{ id: st
   }
 
   if (isPaidOrder(order)) {
+    const refundDenied = await requireAdmin("orders-refund");
+    if (refundDenied) return refundDenied;
+
     const remaining = refundableAmount(order);
     if (remaining <= 0) {
       return NextResponse.json({ error: "Nothing left to refund" }, { status: 400 });

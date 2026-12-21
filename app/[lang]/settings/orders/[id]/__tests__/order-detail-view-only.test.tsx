@@ -62,7 +62,7 @@ const ADDRESS = {
   country: "SG",
 };
 
-const mount = async (canEdit: boolean, order: Record<string, unknown>, link = false) => {
+const mount = async (canEdit: boolean, order: Record<string, unknown>, link = false, canRefund = canEdit) => {
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
@@ -70,6 +70,7 @@ const mount = async (canEdit: boolean, order: Record<string, unknown>, link = fa
     root!.render(
       <OrderDetailPage
         canEdit={canEdit}
+        canRefund={canRefund}
         initialData={{
           order: {
             ok: true,
