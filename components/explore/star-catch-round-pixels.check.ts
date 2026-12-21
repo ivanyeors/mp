@@ -161,7 +161,7 @@ async function pixels(browser: Browser, opts: Opts) {
           return why ?? false;
         },
         { at, rare: [...rare], gap: ALONE + 20 },
-        { timeout: 70_000, polling: 50 },
+        { timeout: 70_000, polling: "raf" },
       )
       .then((h) => h.jsonValue())) as "late" | "moment" | "rare";
     if (why === "late") break;
@@ -226,7 +226,7 @@ async function pixels(browser: Browser, opts: Opts) {
   console.log(
     `ok   ${opts.label}: ${judged.length} stars inside the field located in ${held} held frames ` +
       `(skipped: ${skipped.crowded} crowded, ${skipped.edge} at an edge, ${skipped.moon} over the moon, ${skipped.faint} faint while fading in or out, ${found.length - judged.length} below the field's floor on their way out); ` +
-      ["star", "gold", "rainbow"].map((k) => `${k} ${by(k).length} max ${Math.max(0, ...by(k).map((f) => f.d)).toFixed(2)} px`).join(", ") +
+      ["star", "gold", "rainbow", "turquoise"].map((k) => `${k} ${by(k).length} max ${Math.max(0, ...by(k).map((f) => f.d)).toFixed(2)} px`).join(", ") +
       `; ${judged.filter((f) => f.d <= CLOSE).length} of ${judged.length} within ${CLOSE} px, median ${median.toFixed(2)} px, worst ${worst.toFixed(2)} px; a star moves a median ${mid(perFrame).toFixed(1)} px a frame; ` +
       `with the trails drawn the same frames would read worst ${Math.max(...judged.map((f) => f.trailD)).toFixed(2)} px; weakest peak ${Math.min(...judged.map((f) => f.peak - f.floor)).toFixed(0)} over the sky`,
   );

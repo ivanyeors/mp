@@ -23,7 +23,7 @@ async function hideThenShow(browser: Browser) {
   }
   const mine = rows.find((r) => r.you);
   assert.ok(mine && mine.name === NAME && mine.text.includes("(You)"), `${NAME} starts on the board, marked (You) (${JSON.stringify(rows)})`);
-  let seen = await boardEverywhere(other.page, opts);
+  let seen = await boardEverywhere(other.page, opts, false, true);
   assert.ok(seen.week.includes(NAME) && seen.all.includes(NAME), `a signed-out browser sees ${NAME} on both tabs before the hide`);
 
   await me.page.click('[data-action="hide"]');
@@ -32,14 +32,14 @@ async function hideThenShow(browser: Browser) {
   assert.equal(await link(me.page), "Show me on the leaderboard");
   rows = await boardRows(me.page);
   assert.equal(rows.some((r) => r.you || r.name === NAME), false, "hidden: the row is gone from her own board");
-  seen = await boardEverywhere(other.page, opts);
+  seen = await boardEverywhere(other.page, opts, false, true);
   assert.equal(seen.week.includes(NAME), false, `hidden: a second, signed-out browser does not see ${NAME} anywhere on This week (${seen.week})`);
   assert.equal(seen.all.includes(NAME), false, `hidden: a second, signed-out browser does not see ${NAME} anywhere on All time (${seen.all})`);
 
   await me.page.click('[data-action="hide"]');
   await me.page.waitForSelector("[data-you]", { timeout: 20_000 });
   assert.equal(await link(me.page), "Hide me from the leaderboard");
-  seen = await boardEverywhere(other.page, opts);
+  seen = await boardEverywhere(other.page, opts, false, true);
   assert.ok(seen.week.includes(NAME) && seen.all.includes(NAME) && !seen.week.includes("(You)"), `shown again: the signed-out browser sees ${NAME} on both tabs, not as (You)`);
   console.log(`ok   hide: ${NAME} leaves the board for herself and, on both tabs, for a second, signed-out browser ("You are hidden from the leaderboard."); show: the row returns for both`);
   await me.context.close();

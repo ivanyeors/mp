@@ -2,7 +2,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createRound, type Round, type SimEvent } from "@/lib/star-catch/round";
-import { RULES } from "@/lib/star-catch/rules";
+import { RULES, type StarKind } from "@/lib/star-catch/rules";
 import type { StarCatchCue, StarCatchFrame } from "@/lib/star-catch/store";
 import { fitField, type ViewRect } from "@/lib/star-catch/view";
 import type { ExploreScene } from "../../explore-scene";
@@ -25,6 +25,8 @@ function rig(opts: { reducedMotion?: boolean } = {}) {
   const words = Array.from({ length: 2 }, () => document.createElement("span"));
   taps.forEach((el, i) => pool.putAt("taps", i)(el));
   words.forEach((el, i) => pool.putAt("words", i)(el));
+  const mash = document.createElement("span");
+  pool.put("mash")(mash);
   const round: Round = createRound(RULES, SEED, "wide");
   const queue: { t: number; events: SimEvent[]; cues: StarCatchCue[] }[] = [];
   let now = 1000;
@@ -50,11 +52,11 @@ function rig(opts: { reducedMotion?: boolean } = {}) {
     bridge.frame();
   };
   const wordTexts = () => words.map((w) => w.textContent ?? "");
-  return { fake, scene, pool, live, taps, words, round, store, bridge, frame, next, wordTexts, setNow: (t: number) => (now = 1000 + t) };
+  return { fake, scene, pool, live, taps, words, mash, round, store, bridge, frame, next, wordTexts, setNow: (t: number) => (now = 1000 + t) };
 }
 
-const firstOf = (r: Rig, kind: "star" | "gold" | "rainbow", from = 0) => r.round.stars.find((s) => s.kind === kind && s.spawnMs >= from)!;
-const catchOf = (star: { index: number; kind: "star" | "gold" | "rainbow" }, t: number, combo = 1): SimEvent => ({
+const firstOf = (r: Rig, kind: StarKind, from = 0) => r.round.stars.find((s) => s.kind === kind && s.spawnMs >= from)!;
+const catchOf = (star: { index: number; kind: StarKind }, t: number, combo = 1, hits = 1): SimEvent => ({
   type: "catch",
   t,
   tap: 0,
@@ -65,8 +67,9 @@ const catchOf = (star: { index: number; kind: "star" | "gold" | "rainbow" }, t: 
   mult: 1,
   rush: false,
   d2: 0,
+  hits,
 });
-const escapeOf = (star: { index: number; kind: "star" | "gold" | "rainbow" }, t: number): SimEvent => ({ type: "escape", t, star: star.index, kind: star.kind, combo: 0, mult: 1 });
+const escapeOf = (star: { index: number; kind: StarKind }, t: number): SimEvent => ({ type: "escape", t, star: star.index, kind: star.kind, combo: 0, mult: 1 });
 
 let r: Rig;
 beforeEach(() => {
@@ -109,7 +112,36 @@ describe("bridge: catches", () => {
     for (const s of rainbows.slice(0, 2)) {
       for (let t = s.spawnMs - RULES.kinds.rainbow.cueMs; t < s.spawnMs; t += 50) r.frame(t);
     }
-    expect(r.fake.fx.cue).toHaveBeenCalledTimes(2);
+    expect(r.fake.fx.cue.mock.calls.filter((c: unknown[]) => c[2] === 2)).toHaveLength(2);
+  });
+
+  it("a gold star is announced by its own short cue, once, where it enters the field", () => {
+    for (const g of r.round.stars.filter((s) => s.kind === "gold")) {
+      for (let t = g.spawnMs - RULES.kinds.gold.cueMs; t < g.spawnMs; t += 40) r.frame(t);
+    }
+    const gold = r.fake.fx.cue.mock.calls.filter((c: unknown[]) => c[2] === 1) as [number, number, number][];
+    expect(RULES.kinds.gold.cueMs).toBeGreaterThan(0);
+    expect(gold).toHaveLength(5);
+    for (const [x, y] of gold) {
+      expect(x).toBeGreaterThanOrEqual(RECT.ox - 1e-9);
+      expect(x).toBeLessThanOrEqual(RECT.ox + RECT.width + 1e-9);
+      expect(y).toBeGreaterThanOrEqual(RECT.oy - 1e-9);
+      expect(y).toBeLessThanOrEqual(RECT.oy + RECT.height + 1e-9);
+    }
+  });
+
+  it("each kind is cued at its own lead: a gold star not before its shorter cue begins", () => {
+    const longest = Math.max(...Object.values(RULES.kinds).map((k) => k.cueMs));
+    const lead = RULES.kinds.gold.cueMs;
+    expect(lead).toBeLessThan(longest);
+    const goldCues = () => r.fake.fx.cue.mock.calls.filter((c: unknown[]) => c[2] === 1).length;
+    const golds = r.round.stars.filter((s) => s.kind === "gold");
+    golds.forEach((g, i) => {
+      for (const t of [g.spawnMs - longest, g.spawnMs - Math.floor((longest + lead) / 2), g.spawnMs - lead - 1]) r.frame(t);
+      expect(goldCues()).toBe(i);
+      r.frame(g.spawnMs - lead);
+      expect(goldCues()).toBe(i + 1);
+    });
   });
 
   it("word callouts: at most two on screen, the newest replacing the oldest", () => {
@@ -123,6 +155,22 @@ describe("bridge: catches", () => {
     r.bridge.tap(10, 10, 0);
     expect(r.words).toHaveLength(2);
     expect(r.wordTexts().sort()).toEqual(["So close", "So close"]);
+  });
+});
+
+describe("bridge: word callouts while mashing", () => {
+  it("a word that lands where one is still showing replaces it in place, so combo steps taken by mashing never stack", () => {
+    const s = firstOf(r, "turquoise");
+    const t = s.spawnMs + 800;
+    r.frame(t);
+    for (let i = 1; i <= 13; i += 1) {
+      r.round.hits[s.index] = i;
+      r.next.tap = catchOf(s, t + i * 60, i, i);
+      r.bridge.tap(400, 300, 0);
+      r.setNow(t + i * 60);
+    }
+    const shown = r.words.filter((w) => (w.textContent ?? "") !== "");
+    expect(shown.map((w) => w.textContent)).toEqual([COPY.call.combo(3)]);
   });
 });
 
@@ -169,6 +217,87 @@ describe("bridge: escapes", () => {
     const s = firstOf(q, "rainbow");
     q.frame(s.endMs + 10, [escapeOf(s, s.endMs)]);
     expect(q.fake.sheep.setState).toHaveBeenCalledWith("sulk");
+  });
+});
+
+describe("bridge: turquoise stars", () => {
+  const HITS = RULES.kinds.turquoise.hits;
+  const mashTo = (q: Rig, s: { index: number; kind: StarKind }, t: number, n: number) => {
+    for (let i = 1; i <= n; i += 1) {
+      q.round.hits[s.index] = i;
+      q.next.tap = catchOf(s, t + i * 100, i, i);
+      q.bridge.tap(400 + i, 300, 0);
+    }
+  };
+
+  it("each tap short of the last nudges the star and replays one small +n, with no word, no absorb and nothing said", () => {
+    const s = firstOf(r, "turquoise");
+    const t = s.spawnMs + 800;
+    r.frame(t);
+    r.live.textContent = "";
+    mashTo(r, s, t, 12);
+    expect(r.fake.fx.nudge).toHaveBeenCalledTimes(12);
+    expect(r.fake.fx.nudge).toHaveBeenLastCalledWith(s.index, 412, 300);
+    expect(r.fake.fx.catchAt).not.toHaveBeenCalled();
+    expect(r.fake.fx.absorb).not.toHaveBeenCalled();
+    expect(r.mash.textContent).toBe(COPY.call.turquoiseTap(RULES.kinds.turquoise.value));
+    expect(r.taps.every((el) => (el.textContent ?? "") === "")).toBe(true);
+    expect(r.wordTexts().filter((w) => w.startsWith("Turquoise"))).toEqual([]);
+    expect(r.live.textContent).toBe("");
+  });
+
+  it("no tap count shows by the star while it is mashed: the pool has no place for one", () => {
+    const s = firstOf(r, "turquoise");
+    const t = s.spawnMs + 800;
+    r.frame(t);
+    mashTo(r, s, t, 7);
+    r.frame(t + 800);
+    expect(Object.keys(r.pool)).not.toContain("count");
+    const shown = [...r.taps, ...r.words, r.mash, r.live].map((el) => el.textContent ?? "");
+    expect(shown.filter((text) => /\d+\s*\/\s*\d+/.test(text))).toEqual([]);
+  });
+
+  it("the last tap absorbs it, shows the star's whole stardust once, and says it once", () => {
+    const s = firstOf(r, "turquoise");
+    const t = s.spawnMs + 800;
+    r.frame(t);
+    r.live.textContent = "";
+    mashTo(r, s, t, HITS - 1);
+    expect(r.live.textContent).toBe("");
+    r.round.hits[s.index] = HITS;
+    r.next.tap = catchOf(s, t + HITS * 100, HITS, HITS);
+    r.bridge.tap(500, 300, 0);
+    expect(r.fake.fx.catchAt).toHaveBeenCalledTimes(1);
+    expect(r.fake.fx.catchAt.mock.calls[0]![2]).toBe(3);
+    expect(r.fake.fx.absorb).toHaveBeenCalledWith(s.index);
+    expect(r.fake.fx.nudge).toHaveBeenCalledTimes(HITS - 1);
+    const sum = HITS * RULES.kinds.turquoise.value;
+    expect(r.wordTexts()).toContain(COPY.call.turquoise(sum));
+    expect(r.live.textContent).toBe(COPY.live.turquoise(sum));
+  });
+
+  it("one that sets is said once, with its taps, and the sheep does not sulk", () => {
+    const s = firstOf(r, "turquoise");
+    r.frame(s.spawnMs + 800);
+    mashTo(r, s, s.spawnMs + 800, 20);
+    r.frame(s.endMs + 10, [escapeOf(s, s.endMs)]);
+    expect(r.live.textContent).toBe(COPY.live.turquoiseAway(20));
+    expect(r.fake.sheep.setState).not.toHaveBeenCalledWith("sulk");
+    expect(r.wordTexts()).not.toContain(COPY.call.away);
+    const untouched = r.round.stars.filter((x) => x.kind === "turquoise")[1]!;
+    r.frame(untouched.endMs - 50);
+    r.frame(untouched.endMs + 10, [escapeOf(untouched, untouched.endMs)]);
+    expect(r.live.textContent).toBe(COPY.live.turquoiseAway(0));
+  });
+
+  it("the round's end passes turquoise catches to the finish", () => {
+    const s = firstOf(r, "turquoise");
+    r.frame(s.spawnMs + 800);
+    mashTo(r, s, s.spawnMs + 800, 3);
+    r.frame(s.spawnMs + 900);
+    r.round.caughtBy.turquoise = 1;
+    r.frame(60_000, [], [{ type: "end" }]);
+    expect(r.fake.fx.finish).toHaveBeenCalledWith(expect.objectContaining({ turquoise: 1 }));
   });
 });
 

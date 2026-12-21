@@ -4,7 +4,7 @@ import { pathToFileURL } from "node:url";
 
 import type { Browser, BrowserContext, Page } from "playwright";
 
-import { dismissNotice, open, play, result, runLive, shot, startRound, toCard, type Opts } from "./star-catch-round.check";
+import { dismissNotice, open, play, result, runLive, shot, startRound, toCard, waitForStart, type Opts } from "./star-catch-round.check";
 
 const APP = new URL(process.env.EXPLORE_URL ?? "http://localhost:3100/en-sg/explore");
 const DB = process.env.PREVIEW_SUPABASE_URL ?? `http://127.0.0.1:${process.env.PREVIEW_SUPABASE_PORT ?? "54329"}`;
@@ -48,19 +48,28 @@ export async function boardRows(page: Page) {
   );
 }
 
-export async function boardFromCard(page: Page, opts: Opts) {
-  await toCard(page, opts);
-  await page.click('[data-star-catch-card] [data-action="board"]');
+export async function boardOnCard(page: Page, firstTime = false) {
+  await waitForStart(page);
+  if (firstTime) {
+    assert.equal(await page.$('[data-star-catch-card] [data-action="board"]'), null, "a browser that has not played has no Leaderboard on the card, so the check opens the board through the dev hook");
+    await page.evaluate(() => (window as unknown as { __starCatch: { round: { board(open: boolean): void } } }).__starCatch.round.board(true));
+  } else {
+    await page.click('[data-star-catch-card] [data-action="board"]');
+  }
   await stage(page, "board");
+}
+
+export async function boardFromCard(page: Page, opts: Opts, firstTime = false) {
+  await toCard(page, opts);
+  await boardOnCard(page, firstTime);
   return boardRows(page);
 }
 
-export async function boardEverywhere(page: Page, opts: Opts, onCard = false) {
+export async function boardEverywhere(page: Page, opts: Opts, onCard = false, firstTime = false) {
   if (onCard) {
-    await page.click('[data-star-catch-card] [data-action="board"]');
-    await stage(page, "board");
+    await boardOnCard(page, firstTime);
   } else {
-    await boardFromCard(page, opts);
+    await boardFromCard(page, opts, firstTime);
   }
   const read = async (tab: string) => {
     await page.getByRole("tab", { name: tab }).click();

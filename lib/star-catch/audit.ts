@@ -1,11 +1,18 @@
 import { createHash } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { isFieldId } from "./field";
+import { isFieldId, type FieldId } from "./field";
 import { replay, type Result } from "./round";
-import { RULES, type Rules } from "./rules";
+import { RULES } from "./rules";
+import { replay as replayV1, type Result as ResultV1 } from "./v1/round";
+import { RULES as RULES_V1 } from "./v1/rules";
 import { SIM_VERSION } from "./version";
 
-export const AUDIT_SIMS: Readonly<Record<number, Rules>> = { [SIM_VERSION]: RULES };
+export type Replay = (seed: number, field: FieldId, taps: readonly number[]) => { result: Result | ResultV1 } | null;
+
+export const AUDIT_SIMS: Readonly<Record<number, Replay>> = {
+  1: (seed, field, taps) => replayV1(RULES_V1, seed, field, taps),
+  [SIM_VERSION]: (seed, field, taps) => replay(RULES, seed, field, taps),
+};
 
 export const AUDIT_COLUMNS = "id, sim_version, field, seed, taps, taps_sha256, score, stats";
 
@@ -47,16 +54,16 @@ function canonical(value: unknown): string {
   return JSON.stringify(value);
 }
 
-function statsDiffer(stored: unknown, replayed: Result): string[] {
+function statsDiffer(stored: unknown, replayed: Result | ResultV1): string[] {
   const kept = stored && typeof stored === "object" && !Array.isArray(stored) ? (stored as Record<string, unknown>) : {};
   const keys = [...new Set([...Object.keys(kept), ...Object.keys(replayed)])].sort();
   return keys.filter((k) => canonical(kept[k]) !== canonical((replayed as unknown as Record<string, unknown>)[k]));
 }
 
-export function auditRun(row: FinishedRunRow, sims: Readonly<Record<number, Rules>> = AUDIT_SIMS): RunVerdict {
+export function auditRun(row: FinishedRunRow, sims: Readonly<Record<number, Replay>> = AUDIT_SIMS): RunVerdict {
   const version = Number(row.sim_version);
-  const rules = Object.hasOwn(sims, version) ? sims[version] : undefined;
-  if (!rules) return { kind: "skipped", simVersion: version };
+  const sim = Object.hasOwn(sims, version) ? sims[version] : undefined;
+  if (!sim) return { kind: "skipped", simVersion: version };
 
   const reasons: string[] = [];
   const taps = wholeNumbers(row.taps);
@@ -67,7 +74,7 @@ export function auditRun(row: FinishedRunRow, sims: Readonly<Record<number, Rule
   if (!Number.isSafeInteger(seed) || seed < 0 || seed > 4294967295) reasons.push("the stored seed is not a 32-bit seed");
   if (reasons.length > 0) return { kind: "mismatch", reasons };
 
-  const played = replay(rules, seed, row.field as "wide" | "tall", taps!);
+  const played = sim(seed, row.field as FieldId, taps!);
   if (!played) return { kind: "mismatch", reasons: ["the stored taps do not replay (a tap the rules refuse)"] };
   const score = row.score === null ? null : Number(row.score);
   if (score !== played.result.score) reasons.push(`score stored ${score ?? "none"}, replayed ${played.result.score}`);
@@ -76,7 +83,7 @@ export function auditRun(row: FinishedRunRow, sims: Readonly<Record<number, Rule
   return reasons.length > 0 ? { kind: "mismatch", reasons } : { kind: "ok" };
 }
 
-export function auditRuns(rows: readonly FinishedRunRow[], sims: Readonly<Record<number, Rules>> = AUDIT_SIMS): AuditSummary {
+export function auditRuns(rows: readonly FinishedRunRow[], sims: Readonly<Record<number, Replay>> = AUDIT_SIMS): AuditSummary {
   const summary: AuditSummary = { checked: 0, ok: 0, skipped: new Map(), mismatches: [] };
   for (const row of rows) {
     const verdict = auditRun(row, sims);

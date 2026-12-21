@@ -20,13 +20,14 @@ interface Case {
 const cases = golden.cases as Case[];
 
 describe("golden vectors", () => {
-  it("were written for this SIM_VERSION and this core source", () => {
+  it("were written for this SIM_VERSION (2) and this core source", () => {
+    expect(SIM_VERSION).toBe(2);
     expect(golden.sim).toBe(SIM_VERSION);
     expect(golden.sourceSha256).toBe(coreSourceSha256());
   });
 
   it("cover the cases the issue lists", () => {
-    expect(cases.length).toBe(48);
+    expect(cases.length).toBe(56);
   });
 
   for (const c of cases) {

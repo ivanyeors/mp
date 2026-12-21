@@ -10,6 +10,7 @@ import { starX, starY } from "@/lib/star-catch/path";
 import { createRound, replay, tap } from "@/lib/star-catch/round";
 import { RULES } from "@/lib/star-catch/rules";
 import { FALLBACK_NAME, publicName } from "@/lib/star-catch/server";
+import { SIM_VERSION } from "@/lib/star-catch/version";
 
 type Customer = { id: string; email: string; first_name: string | null; last_name: string | null; auth_user_id?: string | null };
 type PartnerRow = {
@@ -208,7 +209,7 @@ function aimed(seed: number, field: FieldId, opts: { dx?: number; dy?: number; u
 }
 
 async function startedRound(field: FieldId = "wide") {
-  const r = await startStarCatch({ field, sim: 1, lang: "en-US" });
+  const r = await startStarCatch({ field, sim: SIM_VERSION, lang: "en-US" });
   if (r.state !== "started") throw new Error(`not started: ${r.state}`);
   return r;
 }
@@ -285,36 +286,37 @@ describe("startStarCatch", () => {
   it.each([
     ["no input", undefined],
     ["a string", "wide"],
-    ["an unknown field", { field: "square", sim: 1, lang: "en-US" }],
-    ["a field that is not a string", { field: ["wide"], sim: 1, lang: "en-US" }],
-    ["a fractional sim", { field: "wide", sim: 1.5, lang: "en-US" }],
-    ["a sim as text", { field: "wide", sim: "1", lang: "en-US" }],
+    ["an unknown field", { field: "square", sim: SIM_VERSION, lang: "en-US" }],
+    ["a field that is not a string", { field: ["wide"], sim: SIM_VERSION, lang: "en-US" }],
+    ["a fractional sim", { field: "wide", sim: SIM_VERSION + 0.5, lang: "en-US" }],
+    ["a sim as text", { field: "wide", sim: String(SIM_VERSION), lang: "en-US" }],
   ])("refuses %s", async (_label, input) => {
     expect(await startStarCatch(input as never)).toEqual({ state: "rejected" });
     expect(h.db.runs.size).toBe(0);
   });
 
   it("another sim version is stale", async () => {
-    expect(await startStarCatch({ field: "wide", sim: 2, lang: "en-US" })).toEqual({ state: "stale" });
+    expect(await startStarCatch({ field: "wide", sim: SIM_VERSION + 1, lang: "en-US" })).toEqual({ state: "stale" });
+    expect(await startStarCatch({ field: "wide", sim: 1, lang: "en-US" })).toEqual({ state: "stale" });
     expect(h.db.runs.size).toBe(0);
   });
 
   it("switched off, busy after three open rounds, busy past the start limits", async () => {
     h.enabled = false;
-    expect(await startStarCatch({ field: "wide", sim: 1, lang: "en-US" })).toEqual({ state: "off" });
+    expect(await startStarCatch({ field: "wide", sim: SIM_VERSION, lang: "en-US" })).toEqual({ state: "off" });
     expect(h.db.runs.size).toBe(0);
     expect(h.cookieSets).toEqual([]);
     expect(h.jar.size).toBe(0);
     h.enabled = true;
     signIn(IVAN);
     for (let i = 0; i < 3; i += 1) await startedRound();
-    expect(await startStarCatch({ field: "wide", sim: 1, lang: "en-US" })).toEqual({ state: "busy" });
+    expect(await startStarCatch({ field: "wide", sim: SIM_VERSION, lang: "en-US" })).toEqual({ state: "busy" });
     signIn(MEI);
     h.hits.set(`star-catch-start-ip|${h.ip}`, 40);
-    expect(await startStarCatch({ field: "wide", sim: 1, lang: "en-US" })).toEqual({ state: "busy" });
+    expect(await startStarCatch({ field: "wide", sim: SIM_VERSION, lang: "en-US" })).toEqual({ state: "busy" });
     h.hits.clear();
     h.hits.set(`star-catch-start-owner|${MEI.id}`, 12);
-    expect(await startStarCatch({ field: "wide", sim: 1, lang: "en-US" })).toEqual({ state: "busy" });
+    expect(await startStarCatch({ field: "wide", sim: SIM_VERSION, lang: "en-US" })).toEqual({ state: "busy" });
   });
 
   it("a cookie-less start mints a key only within 10 new keys per IP in 10 minutes", async () => {
@@ -323,7 +325,7 @@ describe("startStarCatch", () => {
       await startedRound();
     }
     h.jar.clear();
-    expect(await startStarCatch({ field: "wide", sim: 1, lang: "en-US" })).toEqual({ state: "busy" });
+    expect(await startStarCatch({ field: "wide", sim: SIM_VERSION, lang: "en-US" })).toEqual({ state: "busy" });
     expect(h.cookieSets).toHaveLength(10);
     expect(h.db.runs.size).toBe(10);
     expect(h.rateCalls.some((c) => c.bucket.startsWith("star-catch-start-owner"))).toBe(false);
@@ -331,7 +333,7 @@ describe("startStarCatch", () => {
 
   it("over the IP limit nothing else is counted, minted or written", async () => {
     h.hits.set(`star-catch-start-ip|${h.ip}`, 40);
-    expect(await startStarCatch({ field: "wide", sim: 1, lang: "en-US" })).toEqual({ state: "busy" });
+    expect(await startStarCatch({ field: "wide", sim: SIM_VERSION, lang: "en-US" })).toEqual({ state: "busy" });
     expect(h.rateCalls).toEqual([{ bucket: "star-catch-start-ip", key: h.ip }]);
     expect(h.cookieSets).toHaveLength(0);
     expect(h.db.calls).toEqual([]);
@@ -342,22 +344,22 @@ describe("startStarCatch", () => {
     const owner = `g:${sha(h.jar.get("mp_sc_guest")!)}`;
     await startedRound();
     await startedRound();
-    expect(await startStarCatch({ field: "wide", sim: 1, lang: "en-US" })).toEqual({ state: "busy" });
+    expect(await startStarCatch({ field: "wide", sim: SIM_VERSION, lang: "en-US" })).toEqual({ state: "busy" });
     expect(h.cookieSets).toHaveLength(1);
     h.now += 129000;
-    expect((await startStarCatch({ field: "wide", sim: 1, lang: "en-US" })).state).toBe("started");
+    expect((await startStarCatch({ field: "wide", sim: SIM_VERSION, lang: "en-US" })).state).toBe("started");
     expect(h.hits.get(`star-catch-start-owner|${owner}`)).toBe(4);
     h.hits.set(`star-catch-start-owner|${owner}`, 12);
-    expect(await startStarCatch({ field: "wide", sim: 1, lang: "en-US" })).toEqual({ state: "busy" });
+    expect(await startStarCatch({ field: "wide", sim: SIM_VERSION, lang: "en-US" })).toEqual({ state: "busy" });
     h.hits.delete(`star-catch-start-owner|${owner}`);
     h.hits.set(`star-catch-start-owner-day|${owner}`, 200);
-    expect(await startStarCatch({ field: "wide", sim: 1, lang: "en-US" })).toEqual({ state: "busy" });
+    expect(await startStarCatch({ field: "wide", sim: SIM_VERSION, lang: "en-US" })).toEqual({ state: "busy" });
     expect(h.rateCalls.filter((c) => c.bucket === "star-catch-start-new-ip")).toHaveLength(1);
   });
 
   it("a missing database function is unavailable, never a throw", async () => {
     h.broken.add("star_catch_start");
-    expect(await startStarCatch({ field: "wide", sim: 1, lang: "en-US" })).toEqual({ state: "unavailable" });
+    expect(await startStarCatch({ field: "wide", sim: SIM_VERSION, lang: "en-US" })).toEqual({ state: "unavailable" });
     expect(h.cookieSets).toHaveLength(0);
   });
 });
@@ -529,7 +531,7 @@ describe("finishStarCatch: the verdict is the server's replay", () => {
   it("step 6: a round of another sim version is stale", async () => {
     signIn(IVAN);
     const r = await startedRound();
-    runOf(r.runId).sim_version = 2;
+    runOf(r.runId).sim_version = 1;
     h.now += 61000;
     expect(await finishStarCatch({ runId: r.runId, taps: [] })).toEqual({ state: "stale" });
   });

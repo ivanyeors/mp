@@ -5,7 +5,8 @@ import { join } from "node:path";
 import ts from "typescript";
 import { FIELD_IDS, FIELDS } from "./field";
 import { KINDS, RULES, type Rules } from "./rules";
-import { SIM_SOURCE_SHA256, SIM_VERSION } from "./version";
+import { buildStars } from "./schedule";
+import { FROZEN_SOURCE_SHA256, SIM_SOURCE_SHA256, SIM_VERSION } from "./version";
 
 const DIR = join(process.cwd(), "lib/star-catch");
 const CORE = ["field.ts", "prng.ts", "rules.ts", "schedule.ts", "path.ts", "round.ts"];
@@ -293,8 +294,8 @@ for (const code of GOOD_CORE) assert.deepEqual(violations(code, "core"), [], `co
 for (const [label, code] of BAD_VIEW) assert.notDeepEqual(violations(code, "view"), [], `view should reject (${label}): ${code}`);
 for (const code of GOOD_VIEW) assert.deepEqual(violations(code, "view"), [], `view should accept: ${code}`);
 
-function listFiles(): string[] {
-  return readdirSync(DIR).filter((f) => !statSync(join(DIR, f)).isDirectory());
+function listFiles(dir = DIR): string[] {
+  return readdirSync(dir).filter((f) => !statSync(join(dir, f)).isDirectory());
 }
 
 const unclassified = listFiles().filter((f) => ![...CORE, ...VIEW, ...PLAIN, ...SERVER, ...CLIENT, ...SKIPPED].includes(f));
@@ -305,10 +306,21 @@ assert.deepEqual(
     "Add each to CORE (deterministic, hashed), VIEW (floats allowed, never imported by core) or another list here, with its rules.",
 );
 
-const read = (f: string) => readFileSync(join(DIR, f), "utf8").replace(/\r\n/g, "\n");
+const folders = readdirSync(DIR).filter((f) => statSync(join(DIR, f)).isDirectory() && f !== "__tests__");
+assert.deepEqual(
+  folders.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)),
+  Object.keys(FROZEN_SOURCE_SHA256).map((v) => `v${v}`),
+  "lib/star-catch has a folder that is not a frozen simulation version named in FROZEN_SOURCE_SHA256 (version.ts).",
+);
+
+const read = (f: string, dir = DIR) => readFileSync(join(dir, f), "utf8").replace(/\r\n/g, "\n");
 const broken: string[] = [];
 for (const f of [...CORE, ...PLAIN]) broken.push(...violations(read(f), "core", f));
 for (const f of VIEW) broken.push(...violations(read(f), "view", f));
+for (const v of Object.keys(FROZEN_SOURCE_SHA256)) {
+  const dir = join(DIR, `v${v}`);
+  for (const f of CORE) broken.push(...violations(read(f, dir), "core", `v${v}/${f}`));
+}
 assert.deepEqual(
   broken,
   [],
@@ -316,38 +328,65 @@ assert.deepEqual(
     `environment. Rewrite these without the banned construct:\n${broken.join("\n")}`,
 );
 
+function sourceHash(dir: string): string {
+  const hash = createHash("sha256");
+  for (const f of CORE) hash.update(`${f}\n${read(f, dir)}\n`);
+  return hash.digest("hex");
+}
+
+for (const [v, sha] of Object.entries(FROZEN_SOURCE_SHA256)) {
+  const dir = join(DIR, `v${v}`);
+  assert.deepEqual(listFiles(dir).sort(), [...CORE].sort(), `v${v}/ holds exactly the core files of sim version ${v}.`);
+  assert.equal(
+    sourceHash(dir),
+    sha,
+    `v${v}/ is the frozen core of sim version ${v}, which stored runs are re-derived with. Its source must not change: restore it.`,
+  );
+  assert.ok(Number(v) < SIM_VERSION, `frozen version ${v} must be older than SIM_VERSION ${SIM_VERSION}.`);
+}
+
 const TWO_53 = 9007199254740992;
 const TWO_20 = 1048576;
 const sp = RULES.spawn;
+const sky = RULES.sky;
 
 function bounds(rules: Rules) {
-  const maxLife = Math.max(sp.star.lifeBase, sp.gold.lifeMs, sp.rainbow.lifeMs);
+  const maxLife = Math.max(sp.star.lifeMs[1], sp.gold.lifeMs[1], sp.rainbow.lifeMs[1], sp.turquoise.lifeMs[1]);
   let maxCoord = 0;
   let maxBelow = 0;
   let maxD2 = 0;
+  let maxDepth = 0;
   for (const field of FIELD_IDS) {
     const { w, h } = FIELDS[field];
-    const short = Math.min(w, h);
+    const hz = sky.horizon[field];
     const maxRadius = Math.max(...KINDS.map((k) => rules.kinds[k].radius[field]));
     maxCoord = Math.max(maxCoord, w + maxRadius, h + maxRadius);
     maxD2 = Math.max(maxD2, (w + 2 * maxRadius) ** 2 + (h + 2 * maxRadius) ** 2);
+    maxDepth = Math.max(maxDepth, (100 - sky.farPct) * hz, maxRadius * 100, 100 * w);
     const pctOf = (n: number, p: number) => Math.floor((n * p) / 100);
+    const spread = sp.star.lifeMs[1] - sp.star.lifeMs[0];
     const spans = [
-      pctOf(w, sp.star.bandPct[1]) - pctOf(w, sp.star.bandPct[0]) + 1,
-      2 * pctOf(w, sp.star.driftPct) + 1,
+      Math.floor(spread / 2) + 1,
+      spread - Math.floor(spread / 2) + 1,
       sp.star.jitter[1] - sp.star.jitter[0] + 1,
-      2 * pctOf(w, sp.gold.bowPct) + 1,
+      sp.gold.lifeMs[1] - sp.gold.lifeMs[0] + 1,
+      sp.rainbow.lifeMs[1] - sp.rainbow.lifeMs[0] + 1,
+      sp.turquoise.lifeMs[1] - sp.turquoise.lifeMs[0] + 1,
       ...sp.gold.windows.map(([a, b]) => b - a),
       ...sp.rainbow.windows.map(([a, b]) => b - a),
-      sp.rainbow.shapes.length,
+      ...sp.turquoise.windows.map(([a, b]) => b - a),
+      sky.starts.side + sky.starts.top + sky.starts.high,
       2,
-      w + 1,
-      h + 1,
-      pctOf(short, sp.rainbow.liftPct[1]) - pctOf(short, sp.rainbow.liftPct[0]) + 1,
+      pctOf(w, sky.bandPct[1]) - pctOf(w, sky.bandPct[0]) + 1,
+      pctOf(w, sky.bandPct[1]) - pctOf(w, sky.reachPct) + 1,
+      pctOf(hz, sky.sidePct[1]) - pctOf(hz, sky.sidePct[0]) + 1,
+      pctOf(hz, sky.highPct[1]) - pctOf(hz, sky.highPct[0]) + 1,
+      sky.turnPct[1] - sky.turnPct[0] + 1,
+      sky.dropPct[1] - sky.dropPct[0] + 1,
     ];
     maxBelow = Math.max(maxBelow, ...spans);
   }
-  return { maxLife, maxCoord, maxBelow, maxD2 };
+  return { maxLife, maxCoord, maxBelow, maxD2, maxDepth };
 }
 
 const b = bounds(RULES);
@@ -356,7 +395,12 @@ assert.ok(
   `maxLifeMs² x maxCoord x 4 = ${b.maxLife * b.maxLife * b.maxCoord * 4} is not below 2^53: path products would lose precision.`,
 );
 assert.ok(b.maxBelow <= TWO_20, `a below(n) has n = ${b.maxBelow} > 2^20: next() x n could pass 2^52.`);
-assert.ok(b.maxD2 * 4 < TWO_53, "a squared tap distance could pass 2^53.");
+assert.ok(b.maxD2 * 4 * RULES.nearFactor ** 2 < TWO_53, "a squared tap distance or reach could pass 2^53.");
+assert.ok(b.maxDepth < TWO_53, "a depth or control-point product could pass 2^53.");
+assert.ok(
+  sp.star.lifeMs[1] * sp.star.paceBase < TWO_53 && Math.floor(RULES.durationMs / sp.star.paceDiv) < sp.star.paceBase,
+  "the pace factor must stay positive and its product safe.",
+);
 const maxMult = RULES.combo.steps.length + 1;
 const maxValue = Math.max(...KINDS.map((k) => RULES.kinds[k].value));
 assert.ok(
@@ -365,35 +409,44 @@ assert.ok(
 );
 assert.ok(RULES.durationMs + RULES.rush.ms + RULES.combo.emptyLockMs < TWO_53);
 for (const k of KINDS) for (const f of FIELD_IDS) assert.ok(Number.isSafeInteger(RULES.kinds[k].radius[f]));
+for (const k of KINDS) {
+  const hits = RULES.kinds[k].hits;
+  assert.ok(Number.isSafeInteger(hits) && hits >= 1, `${k}: a star is caught after a whole number of taps, at least one.`);
+}
 
+assert.ok(sky.farPct > 0 && sky.farPct <= 100, "farPct is a share of the size at the top.");
+assert.ok(sky.turnPct[0] >= 0 && sky.turnPct[1] <= 100 && sky.dropPct[0] >= 0 && sky.dropPct[1] < 100, "control points stay between start and end.");
 for (const field of FIELD_IDS) {
-  const { w, h } = FIELDS[field];
-  const short = Math.min(w, h);
-  const pad = Math.floor((short * sp.rainbow.padPct) / 100);
-  for (const [px, py] of sp.rainbow.shapes) {
-    const dx = Math.floor((short * px) / 1000);
-    const dy = Math.floor((short * py) / 1000);
-    const c2 = (dx * dx + dy * dy) * 10000;
-    const lo = sp.rainbow.chordPct[0] * sp.rainbow.chordPct[0] * short * short;
-    const hi = sp.rainbow.chordPct[1] * sp.rainbow.chordPct[1] * short * short;
-    assert.ok(c2 >= lo && c2 <= hi, `rainbow shape ${px},${py} on ${field}: chord outside ${sp.rainbow.chordPct.join("..")}% of ${short}`);
-    assert.ok(dx + 2 * pad <= w && dy + 2 * pad <= h, `rainbow shape ${px},${py} does not fit inside the ${field} field`);
+  const hz = sky.horizon[field];
+  assert.ok(Number.isSafeInteger(hz) && hz > 0 && hz <= FIELDS[field].h, `the ${field} horizon is a line inside the field.`);
+  for (let seed = 0; seed < 300; seed += 1) {
+    for (const s of buildStars(RULES, seed * 2654435761 >>> 0, field)) {
+      const at = `seed ${seed} ${field} star ${s.index}`;
+      assert.equal(s.y2, hz, `${at}: ends on the horizon`);
+      assert.ok(s.y0 <= s.y1 && s.y1 <= s.y2, `${at}: never moves upward`);
+      assert.ok(Math.min(s.x0, s.x2) <= s.x1 && s.x1 <= Math.max(s.x0, s.x2), `${at}: never turns back sideways`);
+      assert.ok(s.y0 < Math.floor((hz * 41) / 100), `${at}: starts in the upper sky`);
+      assert.ok(s.endMs <= RULES.durationMs, `${at}: ends by the end of the round`);
+    }
   }
 }
 
-const hash = createHash("sha256");
-for (const f of CORE) hash.update(`${f}\n${read(f)}\n`);
-const actual = hash.digest("hex");
 assert.equal(
-  actual,
+  sourceHash(DIR),
   SIM_SOURCE_SHA256,
-  `The simulation's core source changed (SHA-256 ${actual}, version.ts says ${SIM_SOURCE_SHA256}). ` +
+  `The simulation's core source changed (SHA-256 ${sourceHash(DIR)}, version.ts says ${SIM_SOURCE_SHA256}). ` +
     `Stored runs are re-scored with the code of their version, so unless no result for any input can change, ` +
+    `freeze the old core (copy the core files to v<old version>/ and add its hash to FROZEN_SOURCE_SHA256), ` +
     `bump SIM_VERSION (now ${SIM_VERSION}), regenerate __tests__/golden.json, and then set SIM_SOURCE_SHA256 to the new hash.`,
 );
 
 const golden = JSON.parse(readFileSync(join(DIR, "__tests__/golden.json"), "utf8")) as { sim: number; sourceSha256: string };
 assert.equal(golden.sim, SIM_VERSION, "__tests__/golden.json was written for another SIM_VERSION: regenerate it.");
-assert.equal(golden.sourceSha256, actual, "__tests__/golden.json was written from other core source: regenerate it.");
+assert.equal(golden.sourceSha256, sourceHash(DIR), "__tests__/golden.json was written from other core source: regenerate it.");
+for (const [v, sha] of Object.entries(FROZEN_SOURCE_SHA256)) {
+  const frozen = JSON.parse(readFileSync(join(DIR, `__tests__/golden-v${v}.json`), "utf8")) as { sim: number; sourceSha256: string };
+  assert.equal(frozen.sim, Number(v), `__tests__/golden-v${v}.json is the golden file of sim version ${v}.`);
+  assert.equal(frozen.sourceSha256, sha, `__tests__/golden-v${v}.json was written from the frozen v${v}/ core.`);
+}
 
 console.log("determinism.check.ts: ok");

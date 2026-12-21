@@ -15,12 +15,15 @@ import type { ExploreScene } from "@/components/explore/explore-scene";
 import { createBridge, createPool, type Bridge, type CalloutPool, type TapRecord } from "@/components/explore/star-catch/bridge";
 import { COPY } from "@/components/explore/star-catch/copy";
 import { holdFinishing } from "@/components/explore/star-catch/hold";
+import { createPoemSync } from "@/components/explore/star-catch/sky-poem";
 import { trackGaEvent } from "@/lib/analytics/ga-events";
 import type { FieldId } from "@/lib/star-catch/field";
+import type { StarKind } from "@/lib/star-catch/rules";
 import { createStarCatchStore, type BoardRange, type StarCatchSnapshot, type StarCatchStore } from "@/lib/star-catch/store";
 import { fieldRect, type ViewRect } from "@/lib/star-catch/view";
 
 export const CARD_DELAY_MS = 200;
+export const START_DELAY_MS = 3000;
 export const DIALOG_GUARD_MS = 800;
 export const HUD_TALL_PX = 84;
 export const HUD_WIDE_PX = 88;
@@ -30,7 +33,14 @@ const ROUND_PHASES = new Set<StarCatchSnapshot["phase"]>(["starting", "playing",
 const DIALOG_PHASES = new Set<StarCatchSnapshot["phase"]>(["result", "error", "name", "board", "claiming"]);
 
 export type SheepEntry = "sheep" | "keyboard";
-export type CardState = { anchor: { x: number; y: number }; rect: ViewRect | null };
+export type CardState = { anchor: { x: number; y: number }; rect: ViewRect | null; poem: number; ready: boolean; sky: boolean; lost: boolean };
+
+export function nextPoem(prev: number | null, count: number, rand: number): number {
+  const r = Number.isFinite(rand) ? Math.min(Math.max(rand, 0), 0.999999) : 0;
+  if (prev === null || count < 2) return Math.floor(r * count);
+  const pick = Math.floor(r * (count - 1));
+  return pick >= prev ? pick + 1 : pick;
+}
 
 type View = { getSnapshot(): StarCatchSnapshot; dispose(): void };
 
@@ -128,6 +138,12 @@ export function useStarCatch({
   const [box] = useState(createBox);
   const [pool] = useState<CalloutPool>(createPool);
   const [card, setCard] = useState<CardState | null>(null);
+  const [poemSync] = useState(() =>
+    createPoemSync(
+      () => performance.now(),
+      () => setCard((c) => (c?.sky ? { ...c, sky: false, lost: true } : c)),
+    ),
+  );
   const [rect, setRect] = useState<ViewRect | null>(null);
   const [round, setRound] = useState(0);
   const [off, setOff] = useState(false);
@@ -136,7 +152,7 @@ export function useStarCatch({
   const helloRef = useRef<HTMLButtonElement | null>(null);
   const sceneRef = useRef<ExploreScene | null>(scene);
   const rectRef = useRef<ViewRect | null>(null);
-  const live = useRef({ pending: false, timer: 0, entry: "sheep" as SheepEntry, found: false, rounds: 0, finished: null as { result: object; rounds: number } | null, openedAt: 0, dismissedAt: -Infinity, vw: 0, vh: 0, off: false, field: null as FieldId | null, leftClaim: false });
+  const live = useRef({ pending: false, timer: 0, entry: "sheep" as SheepEntry, found: false, rounds: 0, finished: null as { result: object; rounds: number } | null, openedAt: 0, dismissedAt: -Infinity, poem: null as number | null, reveal: 0, cardTok: 0, vw: 0, vh: 0, off: false, field: null as FieldId | null, leftClaim: false });
   const dev = useRef<Dev>({ runId: null, taps: [] });
   const after = useRef({ range: "week" as BoardRange, fromBoard: false, claimed: false, signInFor: null as StarCatchPlaced | null });
   const [claimAtMount] = useState(claimStars);
@@ -223,7 +239,7 @@ export function useStarCatch({
         state.found = true;
         trackGaEvent({ name: "star_catch_found", params: { entry: state.entry } });
       }
-      if ((next.phase === "invited" || next.phase === "howto") && from.phase !== "hidden" && from.phase !== "invited" && from.phase !== "howto") {
+      if (next.phase === "invited" && from.phase !== "hidden" && from.phase !== "invited") {
         rest();
         setRect(null);
         setOff(false);
@@ -285,7 +301,7 @@ export function useStarCatch({
         setPlayed(false);
         sc?.sheep.setState("idle");
       }
-      if (from.phase === "playing" && next.phase !== "hidden") bridge.end(next.phase === "finishing" ? next.local.caught : { star: 0, gold: 0, rainbow: 0 });
+      if (from.phase === "playing" && next.phase !== "hidden") bridge.end(next.phase === "finishing" ? next.local.caught : { star: 0, gold: 0, rainbow: 0, turquoise: 0 });
       if (DIALOG_PHASES.has(next.phase) && !DIALOG_PHASES.has(from.phase)) state.openedAt = performance.now();
       if (next.phase === "hidden") {
         rest();
@@ -303,6 +319,7 @@ export function useStarCatch({
     const claimTimer = window.setTimeout(() => (claims ? created.claim() : stripStars()), 0);
     return () => {
       window.clearTimeout(claimTimer);
+      window.clearTimeout(state.reveal);
       unsubscribe();
       setPlayed(false);
       setOff(false);
@@ -325,8 +342,8 @@ export function useStarCatch({
     const store = box.store;
     const s = store?.getSnapshot();
     if (!sc || !store || !s) return;
-    if (s.phase === "invited" || s.phase === "howto") {
-      setCard((c) => (c ? { anchor: sc.sheepAnchor(), rect: measureField(sc).rect } : c));
+    if (s.phase === "invited") {
+      setCard((c) => (c ? { ...c, anchor: sc.sheepAnchor(), rect: measureField(sc).rect } : c));
       return;
     }
     const state = live.current;
@@ -368,6 +385,7 @@ export function useStarCatch({
     const state = live.current;
     scene.onFrame(() => {
       box.bridge?.frame();
+      poemSync.frame(scene.poem);
       if (state.vw !== window.innerWidth || state.vh !== window.innerHeight) {
         const first = state.vw === 0;
         state.vw = window.innerWidth;
@@ -376,7 +394,7 @@ export function useStarCatch({
       }
     });
     return () => scene.onFrame(null);
-  }, [box, scene, refit]);
+  }, [box, scene, refit, poemSync]);
 
   useEffect(() => {
     if (!scene || typeof MutationObserver === "undefined") return;
@@ -395,7 +413,7 @@ export function useStarCatch({
       simAt: (index: number, t: number) => box.bridge?.simAt(index, t) ?? null,
       time: () => box.bridge?.time() ?? null,
       lastFrameT: () => box.bridge?.lastFrameT() ?? null,
-      radius: (kind: "star" | "gold" | "rainbow") => box.bridge?.radius(kind) ?? 0,
+      radius: (kind: StarKind, clientY?: number) => box.bridge?.radius(kind, clientY) ?? 0,
       field: () => box.bridge?.field() ?? null,
       runId: () => dev.current.runId,
       taps: () => dev.current.taps.map((t) => ({ ...t })),
@@ -415,7 +433,7 @@ export function useStarCatch({
       const s = store?.getSnapshot();
       if (!store || !sc || !s) return;
       const state = live.current;
-      if (s.phase === "invited" || s.phase === "howto") {
+      if (s.phase === "invited") {
         state.dismissedAt = performance.now();
         store.dismiss();
         return;
@@ -439,8 +457,15 @@ export function useStarCatch({
     state.timer = window.setTimeout(() => {
       const sc = sceneRef.current;
       const s = box.store?.getSnapshot();
-      if (!sc || !s || (s.phase !== "invited" && s.phase !== "howto")) return;
-      setCard({ anchor: sc.sheepAnchor(), rect: measureField(sc).rect });
+      if (!sc || !s || s.phase !== "invited") return;
+      const poem = nextPoem(state.poem, COPY.invite.poems.length, Math.random());
+      const tok = ++state.cardTok;
+      state.poem = poem;
+      window.clearTimeout(state.reveal);
+      state.reveal = window.setTimeout(() => {
+        if (state.cardTok === tok) setCard((c) => (c && !c.ready ? { ...c, ready: true } : c));
+      }, START_DELAY_MS);
+      setCard({ anchor: sc.sheepAnchor(), rect: measureField(sc).rect, poem, ready: false, sky: sc.poem?.drawable() === true, lost: false });
     }, CARD_DELAY_MS);
   }, [box]);
 
@@ -517,11 +542,17 @@ export function useStarCatch({
     [box],
   );
 
+  const poemEl = useCallback(
+    (el: HTMLElement | null) => {
+      poemSync.attach(el);
+      return () => poemSync.attach(null);
+    },
+    [poemSync],
+  );
+
   const hello = useCallback((el: HTMLButtonElement | null) => {
     helloRef.current = el;
   }, []);
-  const howto = useCallback(() => box.store?.showHowTo(), [box]);
-  const back = useCallback(() => box.store?.closeHowTo(), [box]);
   const leave = useCallback(() => box.store?.leave(), [box]);
   const retry = useCallback(() => {
     const store = box.store;
@@ -558,20 +589,19 @@ export function useStarCatch({
   return {
     snap,
     ready,
-    card: snap.phase === "invited" || snap.phase === "howto" ? card : null,
+    card: snap.phase === "invited" ? card : null,
     rect,
     round,
     off,
     reducedMotion,
     pool,
     hello,
+    poemEl,
     sheep,
     arrive,
     start,
     again,
     dismiss,
-    howto,
-    back,
     leave,
     retry,
     openBoard,
