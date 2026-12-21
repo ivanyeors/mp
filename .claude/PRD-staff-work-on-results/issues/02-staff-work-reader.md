@@ -3,7 +3,7 @@
 Type: AFK
 Parent: PRD `staff-work-on-results`
 Triage: blocked by slice 01 (vocabulary) and `permissions-view-edit` slice 01 (the `users-staff-work` key)
-Status: todo
+Status: done 2026-12-21 (built, reviewer passed)
 User stories covered: 1, 2, 3, 7, 9
 
 ## What to build
