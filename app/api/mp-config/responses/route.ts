@@ -466,7 +466,7 @@ export async function POST(req: Request) {
 
   if (
     parsed.data.measuredBy?.type === "staff" &&
-    parsed.data.measuredBy.staffId !== (existing?.measured_by_staff_id ?? null) &&
+    (pairMovesTo || parsed.data.measuredBy.staffId !== (existing?.measured_by_staff_id ?? null)) &&
     !(await isPickableStaffProfile(parsed.data.measuredBy.staffId))
   ) {
     return NextResponse.json(

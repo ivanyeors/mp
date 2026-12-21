@@ -359,6 +359,22 @@ describe("on a submitted Paired build, the Owner's or Admin's pick names both bu
     ]);
   });
 
+  it.each([
+    ["the Mpillow", ID, COMPANION],
+    ["the Mbolster", COMPANION, ID],
+  ])("never moves the partner onto an archived profile re-picked on %s", async (_side, from, partner) => {
+    pair();
+    row(from).measured_by_staff_id = OLD_HAND;
+    row(partner).measured_by_staff_id = JESS;
+    h.ctx = OWNER;
+    const before = structuredClone(h.db.mp_config_responses!);
+    const res = await post(toStaff(OLD_HAND), from);
+    expect(res.status).toBe(400);
+    expect((await res.json()).error).toBe("That staff profile is archived or no longer exists. Pick another.");
+    expect(h.db.mp_config_responses).toEqual(before);
+    expect(work()).toEqual([]);
+  });
+
   it("only an Owner or Admin repairs the partner that way", async () => {
     pair();
     row(ID).measured_by_staff_id = JESS;
@@ -408,11 +424,16 @@ describe("a submitted Result cannot go back to a draft, which would lift the loc
     expect(work()).toEqual([]);
   });
 
-  it("refuses un-sending and switching in one request", async () => {
+  it.each([
+    ["keeping the same Staff profile", toStaff(WEI)],
+    ["switching to the customer", toCustomer],
+  ])("refuses un-sending in one request, %s", async (_how, measuredBy) => {
     seed({ status: "held", order_id: null, final_amount: null });
     h.ctx = OWNER;
     const before = structuredClone(result());
-    expect((await send({ isFinal: false, measuredBy: toCustomer })).status).toBe(400);
+    const res = await send({ isFinal: false, measuredBy });
+    expect(res.status).toBe(400);
+    expect((await res.json()).error).toBe("This Result was sent, so it can't go back to a draft.");
     expect(result()).toEqual(before);
     expect(measurementServiceKey(result())).toBe("measurement_premium");
     expect(work()).toEqual([]);
