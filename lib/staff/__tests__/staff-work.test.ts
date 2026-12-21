@@ -215,10 +215,9 @@ describe("summariseStaffWork", () => {
     expect(s.totals.nobodyChosen).toBe(4);
   });
 
-  it("lands a personal login's rows from before the release on its one profile, with or without a profile on the row", () => {
+  it("lands a personal login's rows on its one profile, with or without a profile on the row", () => {
     const s = summariseStaffWork(
       facts({
-        recordedSince: sgt("2026-12-10"),
         audit: [
           row(unpicked("m-priya"), "result.cancel", "r1", sgt("2026-12-02")),
           row(by("p-priya"), "result.assign", "r2", sgt("2026-12-03")),
@@ -501,13 +500,21 @@ describe("work on a row that names no Staff profile", () => {
     expect(s.totals.nobodyChosen).toBe(1);
   });
 
-  it("after the release, goes to Nobody chosen even on a login with one profile", () => {
+  it("after the release, goes to the one profile a login had then, and to Nobody chosen when it had two", () => {
     const s = summariseStaffWork(
-      facts({ recordedSince: sgt("2026-12-10"), audit: [row(unpicked("m-leon"), "result.archive", "r1", sgt("2026-12-10"))] }),
+      facts({
+        recordedSince: sgt("2026-12-10"),
+        audit: [
+          row(unpicked("m-leon"), "result.archive", "r1", sgt("2026-12-10")),
+          row(unpicked("m-front"), "result.archive", "r2", sgt("2026-12-11")),
+        ],
+      }),
       "all",
     );
-    expect(seat(s, "leon@example.com", "Leon")).toMatchObject({ results: 0 });
-    expect(seat(s, "leon@example.com", "Nobody chosen")).toMatchObject({ profileId: null, results: 1, counts: { ...zero, other: 1 } });
+    expect(seat(s, "leon@example.com", "Leon")).toMatchObject({ profileId: "p-leon", results: 1, counts: { ...zero, other: 1 } });
+    expect(seat(s, "leon@example.com", "Nobody chosen")).toBeUndefined();
+    expect(seat(s, "front@example.com", "Nobody chosen")).toMatchObject({ profileId: null, results: 1, counts: { ...zero, other: 1 } });
+    expect(seat(s, "front@example.com", "Eve")).toMatchObject({ results: 0 });
     expect(s.totals.nobodyChosen).toBe(1);
   });
 

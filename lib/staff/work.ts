@@ -198,7 +198,6 @@ type Ledger = {
 function staffWorkLedger(facts: StaffWorkFacts): Ledger {
   const { start, end } = staffWorkBounds(facts.range);
   const inRange = (at: string) => at >= start && at < end;
-  const release = facts.recordedSince ? instant(facts.recordedSince) : null;
   const resultsById = new Map(facts.results.map((r) => [r.id, r]));
   const recordedPair = new Map<string, string>();
   for (const row of facts.audit) {
@@ -234,9 +233,7 @@ function staffWorkLedger(facts: StaffWorkFacts): Ledger {
     const login =
       (row.actor_id ? loginByAuth.get(row.actor_id) : undefined) ??
       (row.actor_email ? loginByEmail.get(row.actor_email.toLowerCase()) : undefined);
-    if (!login) return null;
-    const at = instant(row.created_at);
-    return release !== null && at >= release ? { memberId: login.id, profileId: null } : onLogin(login.id, at);
+    return login ? onLogin(login.id, instant(row.created_at)) : null;
   };
 
   const workers = new Map<string, Worker>();
