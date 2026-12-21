@@ -3,7 +3,7 @@
 Type: AFK
 Parent: PRD `staff-work-on-results` (Owner decision 5)
 Triage: ready; independent of slices 02 and 03
-Status: todo
+Status: done 2026-12-21 (built, money reviewer passed)
 User stories covered: 1, 7
 
 Owner, 2026-12-21: "just allow admin to have override to which staff does the customisation for the user for simplicity, no need to over complicate things" / "override meaning choose which [staff] does the customisation for the customer".
