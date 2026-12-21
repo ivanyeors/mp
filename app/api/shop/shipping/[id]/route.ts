@@ -30,7 +30,7 @@ const UpdateShippingMethodSchema = z.object({
   .refine(collectIsFlat, COLLECT_FLAT_ERROR);
 
 export async function PATCH(req: Request, { params }: { params: Promise<{ id: string }> }) {
-  const denied = await requireAdmin("shipping");
+  const denied = await requireAdmin("shipping-edit");
   if (denied) return denied;
 
   const { id } = await params;
@@ -61,7 +61,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
 }
 
 export async function DELETE(_req: Request, { params }: { params: Promise<{ id: string }> }) {
-  const denied = await requireAdmin("shipping");
+  const denied = await requireAdmin("shipping-edit");
   if (denied) return denied;
 
   const { id } = await params;

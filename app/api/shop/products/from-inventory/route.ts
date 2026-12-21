@@ -31,7 +31,7 @@ export async function GET() {
 }
 
 export async function POST(req: Request) {
-  const denied = await requireAdmin("products");
+  const denied = await requireAdmin("products-edit");
   if (denied) return denied;
 
   const parsed = PushSchema.safeParse(await req.json().catch(() => null));

@@ -114,6 +114,108 @@ const PAGES: readonly PageRow[] = [
     ],
   },
   {
+    page: "Products",
+    view: "products",
+    edit: "products-edit",
+    paths: [`${S}/products`, "app/api/shop/products", "app/api/stripe/sync", "app/api/shop/reviews/[id]"],
+    tabs: [{ paths: [`${S}/categories`, "app/api/shop/categories"], view: "products", edit: "categories" }],
+    finds: [
+      `${S}/products/actions.ts deleteProduct`,
+      `${S}/products/actions.ts deleteProducts`,
+      `${S}/products/actions.ts syncProductsFromInventory`,
+      "app/api/shop/products/[id]/route.ts PATCH",
+      "app/api/shop/products/[id]/route.ts DELETE",
+      "app/api/shop/products/[id]/ai/route.ts POST",
+      "app/api/shop/products/[id]/images/route.ts POST",
+      "app/api/shop/products/[id]/images/[imageId]/route.ts DELETE",
+      "app/api/shop/products/[id]/images/reorder/route.ts PUT",
+      "app/api/shop/products/[id]/variants/route.ts POST",
+      "app/api/shop/products/[id]/variants/[variantId]/route.ts PATCH",
+      "app/api/shop/products/[id]/variants/[variantId]/route.ts DELETE",
+      "app/api/shop/products/from-inventory/route.ts POST",
+      "app/api/shop/products/listings/route.ts PATCH",
+      "app/api/shop/products/resync-prices/route.ts POST",
+      "app/api/shop/products/sync-inventory/route.ts POST",
+      "app/api/stripe/sync/route.ts POST",
+      "app/api/shop/reviews/[id]/route.ts PATCH",
+      "app/api/shop/reviews/[id]/route.ts DELETE",
+      `${S}/categories/actions.ts deleteCategory`,
+      `${S}/categories/actions.ts reorderCategories`,
+      "app/api/shop/categories/route.ts POST",
+      "app/api/shop/categories/[id]/route.ts PATCH",
+      "app/api/shop/categories/[id]/route.ts DELETE",
+      "app/api/shop/categories/reorder/route.ts PUT",
+    ],
+  },
+  {
+    page: "Configure",
+    view: "configure",
+    edit: "configure-edit",
+    paths: [
+      `${S}/inventory/configure`,
+      `${S}/product-builder/mappings`,
+      `${S}/product-builder/dimensions`,
+      `${S}/product-builder/soft-body`,
+      `${S}/product-builder/filling-visuals`,
+    ],
+    finds: [
+      `${S}/inventory/configure/save/route.ts POST`,
+      `${S}/inventory/configure/templates/route.ts POST`,
+      `${S}/inventory/configure/templates/route.ts DELETE`,
+      `${S}/inventory/configure/templates/[templateId]/route.ts PUT`,
+      `${S}/inventory/configure/templates/[templateId]/fork/route.ts POST`,
+      `${S}/inventory/configure/templates/apply/route.ts POST`,
+      `${S}/inventory/configure/unpromoted/route.ts POST`,
+      `${S}/product-builder/mappings/route.ts POST`,
+      `${S}/product-builder/mappings/route.ts DELETE`,
+      `${S}/product-builder/dimensions/route.ts POST`,
+      `${S}/product-builder/dimensions/route.ts DELETE`,
+      `${S}/product-builder/soft-body/route.ts POST`,
+      `${S}/product-builder/soft-body/route.ts DELETE`,
+      `${S}/product-builder/filling-visuals/route.ts POST`,
+      `${S}/product-builder/filling-visuals/route.ts DELETE`,
+    ],
+  },
+  {
+    page: "Rules Engine",
+    view: "rules-engine",
+    edit: "rules-engine-edit",
+    paths: [`${S}/product-builder/rules-engine`, "app/api/settings/rules-engine"],
+    reads: ["app/api/settings/rules-engine/[flow]/evaluate/route.ts POST"],
+    finds: [
+      "app/api/settings/rules-engine/[flow]/route.ts PUT",
+      "app/api/settings/rules-engine/[flow]/publish/route.ts POST",
+      "app/api/settings/rules-engine/[flow]/versions/[id]/restore/route.ts POST",
+    ],
+  },
+  {
+    page: "Shipping",
+    view: "shipping",
+    edit: "shipping-edit",
+    paths: [
+      `${S}/shipping`,
+      "app/api/shop/shipping/route.ts",
+      "app/api/shop/shipping/[id]",
+      "app/api/shop/shipping/settings/test",
+    ],
+    tabs: [
+      {
+        paths: [`${S}/shipping/couriers`, "app/api/settings/easyship", "app/api/shop/shipping/settings/route.ts"],
+        view: "shipping-couriers",
+        edit: "shipping-couriers-edit",
+      },
+    ],
+    reads: ["app/api/shop/shipping/settings/test/route.ts POST"],
+    finds: [
+      "app/api/shop/shipping/route.ts POST",
+      "app/api/shop/shipping/[id]/route.ts PATCH",
+      "app/api/shop/shipping/[id]/route.ts DELETE",
+      "app/api/settings/easyship/route.ts PUT",
+      "app/api/settings/easyship/route.ts POST",
+      "app/api/shop/shipping/settings/route.ts PUT",
+    ],
+  },
+  {
     page: "Analytics",
     view: "analytics",
     edit: "analytics-edit",
@@ -159,7 +261,8 @@ const PAGES: readonly PageRow[] = [
 ];
 
 const WRITE_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
-const SINGLE_KEY_GUARDS = new Set(["requireAdmin", "requireAdminContext", "assertAdmin"]);
+const SINGLE_KEY_GUARDS = new Set(["requireAdmin", "requireAdminContext", "assertAdmin", "requireBearerOrAdmin"]);
+const KEY_ARGUMENT: Readonly<Record<string, number>> = { requireBearerOrAdmin: 2 };
 const ANY_KEY_GUARDS = new Set(["requireAnyAdmin", "assertAnyAdmin"]);
 
 type Guard = { fn: string; keys: string[] };
@@ -230,7 +333,7 @@ function writePaths(fileName: string, src: string, writeGets: ReadonlySet<string
     const visit = (n: ts.Node) => {
       if (ts.isCallExpression(n) && ts.isIdentifier(n.expression)) {
         const fn = n.expression.text;
-        if (SINGLE_KEY_GUARDS.has(fn) || ANY_KEY_GUARDS.has(fn)) out.push({ fn, keys: literalKeys(n.arguments[0]) });
+        if (SINGLE_KEY_GUARDS.has(fn) || ANY_KEY_GUARDS.has(fn)) out.push({ fn, keys: literalKeys(n.arguments[KEY_ARGUMENT[fn] ?? 0]) });
         else if (locals.has(fn) && !seen.has(fn)) {
           seen.add(fn);
           out.push(...guardsIn(locals.get(fn), seen));
@@ -549,6 +652,16 @@ describe("writePaths and checksEdit", () => {
   it("a page's default export is not a write; a route file's non-method exports are not either", () => {
     expect(one(`export default async function Page() { await requireAdminPage("customers", "en"); }`, "app/x/page.tsx")).toEqual([]);
     expect(one(`export const runtime = "nodejs"; export async function GET() {}`)).toEqual([]);
+  });
+
+  it("reads a bearer-or-admin guard's key from its third argument", () => {
+    const guard = (key: string) =>
+      `const change = (req: Request) => requireBearerOrAdmin(req, "EASYSHIP_SYNC_TOKEN", "${key}");
+      export async function PUT(req: Request) { const denied = await change(req); if (denied) return denied; }`;
+    const shipping = (key: string) => one(guard(key), "app/api/settings/easyship/route.ts").map((p) => checksEdit(p, "shipping-couriers-edit"));
+    expect(shipping("shipping-couriers")).toEqual([false]);
+    expect(shipping("shipping-edit")).toEqual([false]);
+    expect(shipping("shipping-couriers-edit")).toEqual([true]);
   });
 
   it("a tab's files answer to the tab's Edit key, the rest of the page to the page's", () => {

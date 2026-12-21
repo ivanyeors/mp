@@ -150,7 +150,7 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
-  const denied = await requireAdmin('configure')
+  const denied = await requireAdmin('configure-edit')
   if (denied) return denied
 
   const json = await req.json().catch(() => null)

@@ -5,7 +5,7 @@ import { requireAnyAdmin } from "@/lib/auth/admin";
 export const runtime = "nodejs";
 
 export async function POST() {
-  const denied = await requireAnyAdmin(["products", "inventory"]);
+  const denied = await requireAnyAdmin(["products-edit", "inventory-edit"]);
   if (denied) return denied;
 
   try {

@@ -25,7 +25,7 @@ export async function GET() {
 }
 
 export async function PATCH(req: Request) {
-  const denied = await requireAdmin("products");
+  const denied = await requireAdmin("products-edit");
   if (denied) return denied;
 
   const parsed = ToggleSchema.safeParse(await req.json().catch(() => null));

@@ -96,7 +96,7 @@ async function templateSizes(locale: Locale, templateId: number): Promise<{ ok: 
 async function canConfigure(): Promise<boolean> {
     const res = await fetch("/api/admin/context", { cache: "no-store" });
     const json = (await res.json().catch(() => null)) as { permissions?: unknown } | null;
-    return Array.isArray(json?.permissions) && json.permissions.includes("configure");
+    return Array.isArray(json?.permissions) && json.permissions.includes("configure-edit");
 }
 
 function sizesLabel(kind: FillingKind, keys: readonly string[]): string {

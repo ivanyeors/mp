@@ -224,11 +224,11 @@ describe("DELETE", () => {
 });
 
 describe("guard", () => {
-  it("asks for Configure's key on every method and returns its denial untouched", async () => {
+  it("asks for Configure's View key to read and its Edit key to write, and returns the denial untouched", async () => {
     h.denied = NextResponse.json({ error: "Forbidden" }, { status: 403 });
     const responses = [await GET(), await post({ settings: tuned }), await DELETE()];
     for (const res of responses) expect(res.status).toBe(403);
-    expect(h.requireAdmin.mock.calls).toEqual([["configure"], ["configure"], ["configure"]]);
+    expect(h.requireAdmin.mock.calls).toEqual([["configure"], ["configure-edit"], ["configure-edit"]]);
     expect(h.upserts).toHaveLength(0);
     expect(h.deletes).toHaveLength(0);
   });

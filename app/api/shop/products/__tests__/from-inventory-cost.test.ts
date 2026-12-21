@@ -46,7 +46,7 @@ vi.mock("@/lib/ecommerce/shop-listings", () => ({
 
 const { GET, POST } = await import("@/app/api/shop/products/from-inventory/route");
 
-const MARKETING: Permission[] = ["products", "media", "page-builder", "blogs"];
+const MARKETING: Permission[] = ["products", "products-edit", "media", "page-builder", "blogs"];
 const signInWith = (permissions: Iterable<Permission>) => {
   h.permissions = new Set(permissions);
 };
