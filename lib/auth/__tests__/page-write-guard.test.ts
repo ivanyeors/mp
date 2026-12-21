@@ -4,7 +4,7 @@ import ts from "typescript";
 import { describe, expect, it } from "vitest";
 import { editKeyOf } from "@/lib/auth/page-tabs";
 import { ADMIN_PERMISSIONS, applyRequires, isPermission, type Permission } from "@/lib/auth/permissions";
-import { GUARD_KIND, kindOf, refusalLeaves, type RefusalLeaves } from "./guard-use";
+import { firstWrite, GUARD_KIND, kindOf, onEveryPath, refusalLeaves, returnsBefore, type RefusalLeaves } from "./guard-use";
 import { refundPathsIn, STAFF_REFUND_PATHS } from "./refund-paths";
 
 const S = "app/[lang]/settings";
@@ -416,7 +416,6 @@ const PAGES: readonly PageRow[] = [
     ],
     staff: [
       "app/api/results/[id]/finish/route.ts POST",
-      "app/api/results/hold/route.ts POST",
       "app/api/mp-config/responses/route.ts POST",
       "app/api/mp-config/photos/route.ts POST",
     ],
@@ -593,7 +592,7 @@ const SINGLE_KEY_GUARDS = new Set(["requireAdmin", "requireAdminContext", "asser
 const KEY_ARGUMENT: Readonly<Record<string, number>> = { requireBearerOrAdmin: 2 };
 const RESULT_ACCESS = "requireResultAccess";
 
-type Guard = { fn: string; keys: string[]; enforced: boolean };
+type Guard = { fn: string; keys: string[]; enforced: boolean; why?: string };
 type WritePath = {
   name: string;
   kind: "route" | "action";
@@ -612,7 +611,7 @@ type Module = {
   readonly exports: Map<string, string>;
 };
 type Read = (file: string) => string | undefined;
-type GuardFound = { fn: string; keys: string[]; leaves: RefusalLeaves | null };
+type GuardFound = { fn: string; keys: string[]; leaves: RefusalLeaves | null; misplaced?: string; skippable?: string };
 
 const isFunctionLike = (n: ts.Node | undefined): n is ts.ArrowFunction | ts.FunctionExpression =>
   !!n && (ts.isArrowFunction(n) || ts.isFunctionExpression(n));
@@ -716,6 +715,18 @@ function guardReader(read: Read) {
     return other && fn ? { mod: other, fn } : null;
   };
 
+  const misplaced = (call: ts.Node, fn: Fn): string | undefined => {
+    const write = firstWrite(call, fn);
+    return write && `that runs after \`${write.getText().replace(/\s+/g, " ").slice(0, 60)}\``;
+  };
+
+  const skippable = (call: ts.Node, fn: Fn): string | undefined =>
+    !onEveryPath(call, fn)
+      ? "that does not run on every path through its helper"
+      : returnsBefore(call, fn)
+        ? "that its helper can return before"
+        : undefined;
+
   const guardsIn = (mod: Module, fn: Fn, followImports: boolean, open = new Set<Fn>()): GuardFound[] => {
     const out: GuardFound[] = [];
     const visit = (n: ts.Node) => {
@@ -723,11 +734,13 @@ function guardReader(read: Read) {
         const name = n.expression.text;
         const kind = GUARD_KIND[name];
         const helper = kind ? null : helperOf(mod, name, followImports);
-        if (kind) out.push({ fn: name, keys: keysOf(mod, name, n), leaves: refusalLeaves(n, kind, fn) });
+        if (kind) out.push({ fn: name, keys: keysOf(mod, name, n), leaves: refusalLeaves(n, kind, fn), misplaced: misplaced(n, fn), skippable: skippable(n, fn) });
         else if (helper && !open.has(helper.fn)) {
           open.add(helper.fn);
           for (const g of guardsIn(helper.mod, helper.fn, followImports && helper.mod === mod, open)) {
-            out.push({ ...g, leaves: g.leaves && refusalLeaves(n, kindOf(g.leaves), fn) });
+            const why = g.misplaced ?? g.skippable;
+            const passed = g.leaves && !why ? kindOf(g.leaves) : null;
+            out.push({ ...g, leaves: passed && refusalLeaves(n, passed, fn), misplaced: why ?? misplaced(n, fn), skippable: skippable(n, fn) });
           }
           open.delete(helper.fn);
         }
@@ -755,7 +768,11 @@ function writePaths(
   const useServerFile = startsWithUseServer(sf.statements);
 
   const guardsOf = (fn: Fn): Guard[] =>
-    reader.guardsIn(mod, fn, true).map((g) => ({ fn: g.fn, keys: g.keys, enforced: g.leaves !== null }));
+    reader.guardsIn(mod, fn, true).map((g) =>
+      g.leaves !== null && !g.misplaced
+        ? { fn: g.fn, keys: g.keys, enforced: true }
+        : { fn: g.fn, keys: g.keys, enforced: false, why: g.misplaced ?? "whose answer it does not act on" },
+    );
 
   const paths: WritePath[] = [];
   const add = (name: string, kind: WritePath["kind"], at: ts.Node, fn: Fn | undefined, unreadable?: string) =>
@@ -901,7 +918,7 @@ function ownerOf(row: PageRow, file: string, name?: string): Owner | null {
 const describeGuards = (p: WritePath) =>
   p.unreadable
     ? p.unreadable
-    : p.guards.map((g) => `${g.fn}(${JSON.stringify(g.keys)})${g.enforced ? "" : " whose answer it does not act on"}`).join(", ") ||
+    : p.guards.map((g) => `${g.fn}(${JSON.stringify(g.keys)})${g.enforced ? "" : ` ${g.why}`}`).join(", ") ||
       "no guard";
 
 describe("every page in the table agrees with the catalog", () => {
@@ -1081,11 +1098,27 @@ describe("writePaths and checksEdit", () => {
     }
     for (const acted of [
       `const denied = await requireAdmin("customers-edit"); if (denied) return denied;`,
-      `const denied = await requireAdmin("customers-edit"); if (denied) { log(denied); return denied; }`,
       `const denied = await requireAdmin("customers-edit"); if (denied) throw denied;`,
+      `const denied = await requireAdmin("customers-edit"); if (denied) { return denied; }`,
       `if (await requireAdmin("customers-edit")) return refused();`,
     ]) {
       expect(patch(acted), acted).toEqual([true]);
+    }
+  });
+
+  it("counts an if only when it is taken on every refusal and leaves with the refusal", () => {
+    const patch = (use: string) => ok(`export async function PATCH() { ${use} await write(); }`);
+    for (const loose of [
+      `const d = await requireAdmin("customers-edit"); if (d?.status === 401) return d;`,
+      `const d = await requireAdmin("customers-edit"); if (!d) return d;`,
+      `if ((await requireAdmin("customers-edit")) && !isDraft) return refused();`,
+      `const d = await requireAdmin("customers-edit"); if (d && isDraft) return d;`,
+      `const d = await requireAdmin("customers-edit"); if (d) return answer(d);`,
+      `const d = await requireAdmin("customers-edit"); if (d) { await audit(d); return d; }`,
+      `const d = await requireAdmin("customers-edit"); if (!d.ok) return d.response;`,
+      `if (!(await requireAdmin("customers-edit"))) return refused();`,
+    ]) {
+      expect.soft(patch(loose), loose).toEqual([false]);
     }
   });
 
@@ -1097,6 +1130,14 @@ describe("writePaths and checksEdit", () => {
       ).map((p) => checksEdit(p, "results-edit"));
     expect(result(`await write();`)).toEqual([false]);
     expect(result(`if (!access.ok) return access.response; await write();`)).toEqual([true]);
+    for (const loose of [
+      `if (access.ok && access.mode === "owner") return ownerReply(access); await write();`,
+      `if (!access.ok) return ownerReply(access); await write();`,
+      `if (access) return access.response; await write();`,
+      `if (!access.ok && draft) return access.response; await write();`,
+    ]) {
+      expect.soft(result(loose), loose).toEqual([false]);
+    }
   });
 
   it("passes a throwing guard only when it is awaited and no catch drops its refusal", () => {
@@ -1124,9 +1165,18 @@ describe("writePaths and checksEdit", () => {
   });
 
   it("follows a guard's answer out of a helper to where the helper is called", () => {
-    const returning = `async function staff() { const denied = await requireAdmin("customers-edit"); if (denied) return { denied }; return {}; }`;
+    const returning = `async function staff() { const denied = await requireAdmin("customers-edit"); if (denied) return denied; return null; }`;
     expect(ok(`${returning} export async function POST() { await staff(); await write(); }`)).toEqual([false]);
-    expect(ok(`${returning} export async function POST() { const who = await staff(); if (who.denied) return who.denied; await write(); }`)).toEqual([true]);
+    expect(ok(`${returning} export async function POST() { const who = await staff(); if (who) return who; await write(); }`)).toEqual([true]);
+    const wrapped = `async function staff() { const denied = await requireAdmin("customers-edit"); if (denied) return { denied }; return {}; }`;
+    expect(ok(`${wrapped} export async function POST() { const who = await staff(); if (who.denied) return who.denied; await write(); }`)).toEqual([true]);
+    expect(ok(`${wrapped} export async function POST() { const who = await staff(); if (who.denied) return answer(who); await write(); }`)).toEqual([false]);
+    expect(ok(`${wrapped} export async function POST() { const who = await staff(); if (who.ctx) return who.denied; await write(); }`)).toEqual([false]);
+    const instance = (guard: string) =>
+      `async function staff() { let ctx; try { ctx = await ${guard}; } catch (denied) { if (denied instanceof NextResponse) return denied; throw denied; } return ctx; }`;
+    const unlink = `export async function POST() { const ctx = await staff(); if (ctx instanceof NextResponse) return ctx; await write(); }`;
+    expect(ok(`${instance(`requireAdminContext("customers-edit")`)} ${unlink}`)).toEqual([true]);
+    expect(ok(`${instance(`assertAdmin("customers-edit")`)} ${unlink}`)).toEqual([false]);
     const passed = `const change = () => requireAdmin("customers-edit");`;
     expect(ok(`${passed} export async function PUT() { await change(); }`)).toEqual([false]);
     expect(ok(`${passed} export async function PUT() { const d = await change(); if (d) return d; }`)).toEqual([true]);
@@ -1158,6 +1208,66 @@ describe("writePaths and checksEdit", () => {
     expect(route(`import { gate } from "./gate"; export async function POST() { await gate(); }`)).toEqual([false]);
     expect(route(`import { deeper } from "@/lib/customers/gate"; export async function POST() { const d = await deeper(); if (d) return d; }`)).toEqual([
       false,
+    ]);
+  });
+
+  it("credits a helper's guard only when it runs on every path through the helper, before anything that may write", () => {
+    const files: Record<string, string> = {
+      "lib/customers/submit.ts": `
+        export async function always(input) { const body = await input.json(); const d = await requireAdmin("customers-edit"); if (d) return d; return save(body); }
+        export async function onlyIf(input) { if (input.id) { const d = await requireAdmin("customers-edit"); if (d) return d; } return save(input); }
+        export async function afterReturn(input) { if (!input.id) return save(input); const d = await requireAdmin("customers-edit"); if (d) return d; return null; }
+        export async function inLoop(ids) { for (const id of ids) { const d = await requireAdmin("customers-edit"); if (d) return d; } return null; }
+        export async function inSwitch(input) { switch (input.kind) { case "a": { const d = await requireAdmin("customers-edit"); if (d) return d; } } return null; }
+        export async function inCatch(input) { try { await load(input); } catch { await assertAdmin("customers-edit"); } }
+        export async function inAnd(input) { input.id && (await assertAdmin("customers-edit")); }
+        export async function inTernary(input) { input.id ? await assertAdmin("customers-edit") : await load(input); }
+        export async function swallowed(input) { try { await assertAdmin("customers-edit"); } catch (e) { return null; } }
+        export async function ended(input) { if (await requireAdmin("customers-edit")) return null; return null; }
+        export async function late(input) { await save(input); const d = await requireAdmin("customers-edit"); if (d) return d; return null; }`,
+    };
+    const route = (name: string) =>
+      writePaths(
+        "app/api/shop/customers/x/route.ts",
+        `import { ${name} } from "@/lib/customers/submit"; export async function POST(req) { const d = await ${name}(req); if (d) return d; await write(); }`,
+        new Set(),
+        (file) => files[file],
+      ).map((p) => checksEdit(p, "customers-edit"));
+    expect(route("always")).toEqual([true]);
+    for (const name of ["onlyIf", "afterReturn", "inLoop", "inSwitch", "inCatch", "inAnd", "inTernary", "swallowed", "ended", "late"]) {
+      expect.soft(route(name), name).toEqual([false]);
+    }
+    const local = `async function onlyIf(input) { if (input.id) { const d = await requireAdmin("customers-edit"); if (d) return d; } return null; }`;
+    expect(ok(`${local} export async function POST(req) { const d = await onlyIf(req); if (d) return d; await write(); }`)).toEqual([false]);
+  });
+
+  it("credits a guard in the write itself only when it runs before anything that may write", () => {
+    const guard = `const d = await requireAdmin("customers-edit"); if (d) return d;`;
+    const patch = (body: string) => ok(`export async function PATCH(req, { params }) { ${body} }`);
+    expect(patch(`${guard} await write();`)).toEqual([true]);
+    for (const before of [
+      `const body = await req.json();`,
+      `const form = await req.formData();`,
+      `const { id } = await params;`,
+      `const settings = await getSiteSettings(["rma_return_address"]);`,
+      `const { data } = await admin.from("rma_requests").select("resolution").eq("id", id).maybeSingle();`,
+      `const caller = await loadSignedInCustomer();`,
+      `const body = await req.json().catch(() => null);`,
+      `await assertAdmin("customers");`,
+    ]) {
+      expect.soft(patch(`${before} ${guard} await write();`), before).toEqual([true]);
+    }
+    for (const misplaced of [
+      `await write(); ${guard}`,
+      `await admin.from("customers").update(patch).eq("id", id).select().single(); ${guard}`,
+      `await admin.from("customers").delete().eq("id", id); ${guard}`,
+      `await getStripe().refunds.create({}); ${guard}`,
+      `await Promise.all([write()]); ${guard}`,
+    ]) {
+      expect.soft(patch(misplaced), misplaced).toEqual([false]);
+    }
+    expect(one(`export async function PATCH() { await write(); ${guard} }`)[0].guards).toEqual([
+      { fn: "requireAdmin", keys: ["customers-edit"], enforced: false, why: "that runs after `await write()`" },
     ]);
   });
 

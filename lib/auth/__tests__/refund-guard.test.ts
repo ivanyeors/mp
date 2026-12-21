@@ -512,6 +512,26 @@ describe("the refund checker", () => {
     expect(kept.problems()).toEqual([]);
   });
 
+  it("fails a refund check whose if is not taken on every refusal, or does not leave with the refusal", () => {
+    for (const use of [
+      `const d = await requireAdmin("orders-refund"); if (d?.status === 401) return d;`,
+      `const d = await requireAdmin("orders-refund"); if (!d) return d;`,
+      `const d = await requireAdmin("orders-refund"); if (d && mode === "owner") return ownerReply(d);`,
+      `if ((await requireAdmin("orders-refund")) && !isDraft) return refused();`,
+      `const d = await requireAdmin("orders-refund"); if (d) return answer(d);`,
+      `const d = await requireAdmin("orders-refund"); if (d) { await audit(d); return d; }`,
+    ]) {
+      const bad = route(`${IMPORTS} export async function POST() { ${use} await refundPayment({}); }`);
+      expect.soft(bad.problems().join("\n"), use).toMatch(/without orders-refund/);
+    }
+    for (const use of [
+      `const d = await requireAdmin("orders-refund"); if (d) return d;`,
+      `const d = await requireAdmin("orders-refund"); if (d) throw d;`,
+    ]) {
+      expect.soft(route(`${IMPORTS} export async function POST() { ${use} await refundPayment({}); }`).problems(), use).toEqual([]);
+    }
+  });
+
   it("fails a guard that is not awaited: its refusal would land after the refund, unhandled", () => {
     for (const call of [
       `assertAdmin("orders-refund");`,
