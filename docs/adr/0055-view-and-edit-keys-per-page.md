@@ -32,8 +32,9 @@ directions were weighed:
 - **A tab gets its own keys only if it is a different job or shows different data**:
   `<page>-<tab>` (View, requires the page) and `<page>-<tab>-edit` where it has writes. Every other
   tab follows its page. Which key is which tab is declared in `lib/auth/page-tabs.ts`
-  ([ADR 0073](0073-in-page-tabs-are-declared-once.md)); without its View key a tab is not shown,
-  its `?tab=` falls back to the first visible tab, and its data is not loaded.
+  ([ADR 0073](0073-in-page-tabs-are-declared-once.md)). From the slice that moves its page onto that
+  registry, a tab without its View key is not shown, its `?tab=` falls back to the first visible
+  tab, and its data is not loaded; until then the tab shows to everyone holding its page.
 - **Edit always comes with View** through `requires`, so the matrix stays boolean. The subset rule
   ("you cannot grant what you do not hold") and `togglePermission` work unchanged.
 - **Pages with no writes have no Edit key** (Audit log, Docs, Showroom). Shopify link gets none

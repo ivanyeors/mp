@@ -35,17 +35,17 @@ for PRD `staff-work-on-results` (`research/permissions.md` §1.5, §2, §6) foun
   - its data is never loaded on the server, and its routes and actions refuse with the tab's key
     through the existing guards (`requireAdmin`, `requireAdminPage`), so the guard tests see them.
 - **A tab with an `editKey`, without it,** is read-only (`canEditTab`), and its writes require it.
-- **The Roles screen reads the same registry.** `permissionRows()` turns the catalog and the
-  registry into rows: a page row with View and Edit ticks (`-edit` keys are a tick, never a row),
-  its tab rows indented under it with the registry's label, Edit-only rows (Refund money, Send,
-  Categories, Customer import) and View-only rows (Documentation, Audit log, Staff work on Results)
-  with one tick.
+- **The Roles screen reads the same registry** (from PRD `permissions-view-edit` slice 03a).
+  `permissionRows()` turns the catalog and the registry into rows: a page row with View and Edit
+  ticks (`-edit` keys are a tick, never a row), its tab rows indented under it with the registry's
+  label, Edit-only rows (Refund money, Send, Categories, Customer import) and View-only rows
+  (Documentation, Audit log, Staff work on Results) with one tick.
 - **`permissionRows()` is the Roles screen's row model** (coordinator for the owner, 2026-12-21).
-  The Roles screen renders it; there is no second row model and no `under` / `editOf` catalog
-  fields. Rows come in tree order with `depth` (0 to 2) and `parent`, so the screen renders them as
-  they are. A key's page comes from the registry, the `-edit` naming rule, or its first `requires`;
-  a key whose first `requires` is a tab row sits at depth 2 under that row (Staff work under Roles,
-  as the approved Roles design draws it).
+  The Roles screen renders it from slice 03a; there is no second row model and no `under` /
+  `editOf` catalog fields. Rows come in tree order with `depth` (0 to 2) and `parent`, so the
+  screen renders them as they are. A key's page comes from the registry, the `-edit` naming rule,
+  or its first `requires`; a key whose first `requires` is a tab row sits at depth 2 under that row
+  (Staff work under Roles, as the approved Roles design draws it).
 - **The module is pure**, with no server imports, so server pages and client components share it.
 
 ## Consequences
@@ -53,6 +53,8 @@ for PRD `staff-work-on-results` (`research/permissions.md` §1.5, §2, §6) foun
 - A tab row's tab disappears for a role without its key, and its data stays on the server.
   Users moves onto `resolveTab` in PRD `permissions-view-edit` slice 03a (`listRoles()` loads only
   with `users-roles`); Couriers and Send follow in slices 05 and 07.
+- Until slice 03a the Roles screen does not read `permissionRows()`: it lists the catalog flat
+  within each group, shows each key's label but not its `unlocks` line, and does not indent tab rows.
 - `lib/auth/__tests__/page-tabs.test.ts` fails if a registry key is not a catalog tab key whose
   `requires` reach its page, or if a catalog tab key of a listed page is missing from the registry.
   Staff work (`users-staff-work`) is the one named exception: it is a panel inside Roles, not a tab.
