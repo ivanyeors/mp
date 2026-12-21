@@ -255,7 +255,8 @@ export function createBridge(deps: BridgeDeps) {
     const { w, h } = FIELDS[rect.field];
     for (const due of r.stars) {
       if (due.spawnMs - CUE_LEAD_MS > t) break;
-      if (t >= due.spawnMs || cued.has(due.index) || RULES.kinds[due.kind].cueMs === 0) continue;
+      const lead = RULES.kinds[due.kind].cueMs;
+      if (lead === 0 || t < due.spawnMs - lead || t >= due.spawnMs || cued.has(due.index)) continue;
       cued.add(due.index);
       const p = fieldToView(rect, Math.min(w, Math.max(0, due.x0)), Math.min(h, Math.max(0, due.y0)));
       deps.scene()?.fx.cue(p.x, p.y, KIND_OF[due.kind]);

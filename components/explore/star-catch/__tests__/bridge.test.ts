@@ -127,6 +127,20 @@ describe("bridge: catches", () => {
     }
   });
 
+  it("each kind is cued at its own lead: a gold star not before its shorter cue begins", () => {
+    const longest = Math.max(...Object.values(RULES.kinds).map((k) => k.cueMs));
+    const lead = RULES.kinds.gold.cueMs;
+    expect(lead).toBeLessThan(longest);
+    const goldCues = () => r.fake.fx.cue.mock.calls.filter((c: unknown[]) => c[2] === 1).length;
+    const golds = r.round.stars.filter((s) => s.kind === "gold");
+    golds.forEach((g, i) => {
+      for (const t of [g.spawnMs - longest, g.spawnMs - Math.floor((longest + lead) / 2), g.spawnMs - lead - 1]) r.frame(t);
+      expect(goldCues()).toBe(i);
+      r.frame(g.spawnMs - lead);
+      expect(goldCues()).toBe(i + 1);
+    });
+  });
+
   it("word callouts: at most two on screen, the newest replacing the oldest", () => {
     const g = firstOf(r, "gold");
     r.frame(g.spawnMs + 100);

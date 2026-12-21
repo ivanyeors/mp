@@ -50,17 +50,23 @@ for a in "$TESTS"/assert-*.sql; do
 done
 
 # The audit: rounds started and finished through the functions, with taps the
-# simulation played on the seed the database drew.
+# simulation played on the seed the database drew. They are stored as the sim
+# version of the code that plays the taps, so the audit replays them with it.
+SIM="$(pnpm exec tsx supabase/tests/star-catch/honest-run.ts --sim)"
+[[ "$SIM" =~ ^[0-9]+$ ]] || { echo "FAIL: honest-run.ts --sim printed '$SIM'"; exit 1; }
 finished_rows() { "${PSQL[@]}" -t -A -c "select count(*) from star_catch_runs where status = 'finished'"; }
 [ "$(finished_rows)" = 0 ] || { echo "FAIL: the audit step expects no finished rounds left by the asserts"; exit 1; }
 honest_round() {
   local email="$1" field="$2" run seed json reason
   run="$("${PSQL[@]}" -t -A -c "
     insert into customers (email, first_name, last_name) values ('$email', 'Audit', 'Ed');
-    select run_id from star_catch_start((select id from customers where email = '$email'), null, '$field', 1, 128000);" | tail -1)"
+    select run_id from star_catch_start((select id from customers where email = '$email'), null, '$field', $SIM, 128000);" | tail -1)"
   "${PSQL[@]}" -c "update star_catch_runs set started_at = now() - interval '61 seconds' where id = '$run'"
   seed="$("${PSQL[@]}" -t -A -c "select seed from star_catch_runs where id = '$run'")"
   json="$(pnpm exec tsx supabase/tests/star-catch/honest-run.ts "$seed" "$field")"
+  stored="$("${PSQL[@]}" -t -A -c "select sim_version from star_catch_runs where id = '$run'")"
+  played="$(printf '%s' "$json" | node -e 'let s="";process.stdin.on("data",(d)=>(s+=d)).on("end",()=>console.log(JSON.parse(s).sim))')"
+  [ "$stored" = "$played" ] || { echo "FAIL: the round is stored as sim $stored but its taps were played by sim $played"; exit 1; }
   reason="$("${PSQL[@]}" -t -A -v run="$run" -v j="$json" <<'SQL'
 select reason from star_catch_finish(:'run', (select customer_id from star_catch_runs where id = :'run'), null,
   (:'j')::jsonb -> 'taps', 250, ((:'j')::jsonb ->> 'score')::integer, (:'j')::jsonb -> 'stats', 0);
