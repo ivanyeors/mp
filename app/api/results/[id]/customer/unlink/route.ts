@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireAdminContext, type AdminContext } from "@/lib/auth/admin";
 import { hasPermission } from "@/lib/auth/permissions";
+import { PERMISSION_REFUSAL } from "@/lib/auth/refusal";
 import { planUnlink, preview, unlinkResult } from "@/lib/results/customer-unlink";
 import { supabaseAdmin } from "@/lib/supabase/server";
 
@@ -15,7 +16,7 @@ async function staff(): Promise<AdminContext | NextResponse> {
     if (denied instanceof NextResponse) return denied;
     throw denied;
   }
-  return hasPermission(ctx, "customers-edit") ? ctx : NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  return hasPermission(ctx, "customers-edit") ? ctx : NextResponse.json({ error: PERMISSION_REFUSAL }, { status: 403 });
 }
 
 export async function GET(_req: Request, { params }: { params: Promise<{ id: string }> }) {

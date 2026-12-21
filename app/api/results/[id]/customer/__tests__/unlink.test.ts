@@ -51,7 +51,7 @@ vi.mock("@/lib/auth/admin", async () => {
   return {
     requireAdminContext: async (key: string) => {
       if (!h.ctx) throw R.json({ error: "Unauthorized" }, { status: 401 });
-      if (!h.ctx.permissions.has(key)) throw R.json({ error: "Forbidden" }, { status: 403 });
+      if (!h.ctx.permissions.has(key)) throw R.json({ error: "You don't have permission to change this" }, { status: 403 });
       return h.ctx;
     },
   };
@@ -190,7 +190,9 @@ describe("Unlink: who may", () => {
     await linkTo(JORGE);
     const linked = structuredClone(rowOf());
     h.ctx!.permissions = new Set(["results", "results-edit", "customers"]);
-    expect((await doUnlink()).status).toBe(403);
+    const refused = await doUnlink();
+    expect(refused.status).toBe(403);
+    expect(await refused.json()).toEqual({ error: "You don't have permission to change this" });
     expect((await look()).status).toBe(403);
     h.ctx!.permissions = new Set(["customers", "customers-edit"]);
     expect((await doUnlink()).status).toBe(403);

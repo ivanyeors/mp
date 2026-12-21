@@ -225,7 +225,7 @@ describe("DELETE", () => {
 
 describe("guard", () => {
   it("asks for Configure's View key to read and its Edit key to write, and returns the denial untouched", async () => {
-    h.denied = NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    h.denied = NextResponse.json({ error: "You don't have permission to change this" }, { status: 403 });
     const responses = [await GET(), await post({ settings: tuned }), await DELETE()];
     for (const res of responses) expect(res.status).toBe(403);
     expect(h.requireAdmin.mock.calls).toEqual([["configure"], ["configure-edit"], ["configure-edit"]]);

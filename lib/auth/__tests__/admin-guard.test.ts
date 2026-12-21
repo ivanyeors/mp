@@ -20,7 +20,8 @@ vi.mock("@/lib/supabase/server", async () => {
   return { supabaseAdmin: () => fakeSupabaseAdmin(h.db) };
 });
 
-const { requireAdmin, requireAnyAdmin, requireAdminPage, assertAdmin, getAdminContext } = await import("@/lib/auth/admin");
+const { requireAdmin, requireAnyAdmin, requireAdminContext, requireAdminPage, assertAdmin, assertAnyAdmin, getAdminContext } =
+  await import("@/lib/auth/admin");
 const { ADMIN_PERMISSIONS, ROLE_PERMISSIONS } = await import("@/lib/auth/permissions");
 
 const role = (id: string, key: string, permissions: string[], grantsAll = false) => ({
@@ -96,9 +97,9 @@ describe("assertAdmin (server-action guard)", () => {
     await expect(assertAdmin("orders")).rejects.toThrow("Unauthorized");
   });
 
-  it("throws Forbidden when the role lacks the permission", async () => {
+  it("throws that they may not change it when the role lacks the permission", async () => {
     signedInAs("r-viewer");
-    await expect(assertAdmin("products")).rejects.toThrow("Forbidden");
+    await expect(assertAdmin("products")).rejects.toThrow("You don't have permission to change this");
   });
 
   it("returns the admin context on success", async () => {
@@ -106,6 +107,34 @@ describe("assertAdmin (server-action guard)", () => {
     const ctx = await assertAdmin("audit-log");
     expect(ctx).toMatchObject({ memberId: "m-1", roleKey: "owner", isOwner: true, grantsAll: true });
     expect(ctx.email).toBe("person@example.com");
+  });
+});
+
+describe("a refusal for a missing key says so in words, from every shared guard", () => {
+  const REFUSAL = "You don't have permission to change this";
+  const thrown = async (attempt: Promise<unknown>) => attempt.then(() => null, (e: unknown) => e);
+
+  it("answers 403 with the words, and keeps the { error } shape", async () => {
+    signedInAs("r-viewer");
+    for (const denied of [await requireAdmin("products"), await requireAnyAdmin(["products", "inventory"])]) {
+      expect(denied?.status).toBe(403);
+      expect(await denied?.json()).toEqual({ error: REFUSAL });
+    }
+    const response = (await thrown(requireAdminContext("products"))) as Response;
+    expect(response.status).toBe(403);
+    expect(await response.json()).toEqual({ error: REFUSAL });
+    for (const attempt of [assertAdmin("products"), assertAnyAdmin(["products", "inventory"])]) {
+      expect(((await thrown(attempt)) as Error).message).toBe(REFUSAL);
+    }
+  });
+
+  it("still answers Unauthorized (401) when nobody is signed in", async () => {
+    signedOut();
+    const denied = await requireAdmin("products");
+    expect(denied?.status).toBe(401);
+    expect(await denied?.json()).toEqual({ error: "Unauthorized" });
+    expect(((await thrown(requireAdminContext("products"))) as Response).status).toBe(401);
+    expect(((await thrown(assertAnyAdmin(["products"]))) as Error).message).toBe("Unauthorized");
   });
 });
 

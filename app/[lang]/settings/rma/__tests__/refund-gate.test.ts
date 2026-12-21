@@ -102,10 +102,10 @@ describe("Issue refund on a return checks returns-refund", () => {
   it.each([
     ["issueRmaRefund", () => actions.issueRmaRefund(RMA)],
     ["issueRmaRefundForm", () => actions.issueRmaRefundForm(RMA, new FormData())],
-  ])("%s throws Forbidden for Returns Edit without Refund money, and Stripe is not asked", async (_name, issue) => {
+  ])("%s is refused for Returns Edit without Refund money, and Stripe is not asked", async (_name, issue) => {
     signIn("editor");
     const before = JSON.stringify(h.db);
-    await expect(issue()).rejects.toThrow("Forbidden");
+    await expect(issue()).rejects.toThrow("You don't have permission to change this");
     expect(h.refundPayment).not.toHaveBeenCalled();
     expect(h.record).not.toHaveBeenCalled();
     expect(JSON.stringify(h.db)).toBe(before);

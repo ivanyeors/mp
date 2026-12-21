@@ -37,6 +37,7 @@ vi.mock("@/lib/media-assets/drive", async (importOriginal) => ({
 const landingSections = await import("@/app/api/landing-sections/route");
 const landingPublish = await import("@/app/api/landing-sections/publish/route");
 const slideInSection = await import("@/app/api/slide-in-sections/[page]/[slug]/route");
+const slideInPublish = await import("@/app/api/slide-in-sections/[page]/publish/route");
 const tiktok = await import("@/app/api/tiktok/resolve/route");
 const partnersApi = await import("@/app/api/partners/route");
 const partnersPage = await import("@/app/api/partners-page/route");
@@ -67,18 +68,21 @@ const form = (fields: Record<string, string>) => {
 };
 
 type Outcome = "refused" | "served";
+const REFUSAL = "You don't have permission to change this";
+async function answered(res: Response): Promise<Outcome> {
+  expect(res.status, "signed in, so never 401").not.toBe(401);
+  if (res.status !== 403) return "served";
+  expect(await res.clone().json(), "a refusal says why").toEqual({ error: REFUSAL });
+  return "refused";
+}
 async function outcome(attempt: () => Promise<unknown>): Promise<Outcome> {
   try {
     const res = await attempt();
-    if (res instanceof Response) {
-      expect(res.status, "signed in, so never 401").not.toBe(401);
-      return res.status === 403 ? "refused" : "served";
-    }
-    return "served";
+    return res instanceof Response ? answered(res) : "served";
   } catch (err) {
-    if (err instanceof Response) return err.status === 403 ? "refused" : "served";
+    if (err instanceof Response) return answered(err);
     if (err instanceof Error && err.message === "Unauthorized") throw err;
-    return err instanceof Error && err.message === "Forbidden" ? "refused" : "served";
+    return err instanceof Error && err.message === REFUSAL ? "refused" : "served";
   }
 }
 
@@ -94,6 +98,8 @@ const WRITES: Record<string, { view: Permission; edit: Permission; attempts: (()
         slideInSection.PATCH(json("/api/slide-in-sections/size-matters/header", "PATCH", { visible: true }), {
           params: Promise.resolve({ page: "nope", slug: "nope" }),
         }),
+      () => slideInPublish.POST(new Request("http://x", { method: "POST" }), { params: Promise.resolve({ page: "nope" }) }),
+      () => slideInPublish.DELETE(new Request("http://x", { method: "DELETE" }), { params: Promise.resolve({ page: "nope" }) }),
       () => tiktok.POST(json("/api/tiktok/resolve", "POST", {})),
     ],
   },
@@ -258,10 +264,10 @@ describe("Products › Categories uploads the images it picks", () => {
 });
 
 describe("Partner commissions View cannot record a payout", () => {
-  it("partner-commissions alone is refused recordPayoutAction with Forbidden", async () => {
+  it("partner-commissions alone is refused recordPayoutAction, in words", async () => {
     signInWith(["partner-commissions"]);
     await expect(payouts.recordPayoutAction(form({ partner_id: ID, amount: "10.00", paid_on: "2026-12-21" }))).rejects.toThrow(
-      "Forbidden",
+      REFUSAL,
     );
   });
 });

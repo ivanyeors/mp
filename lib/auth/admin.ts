@@ -7,6 +7,7 @@ import { escapeLikePattern } from "@/lib/auth/customer-identity";
 import { withLocale } from "@/lib/i18n/routing";
 import { createStaffProfile, defaultProfileName } from "@/lib/staff/admin";
 import { DEFAULT_LOCALE, type Locale } from "@/lib/i18n/locales";
+import { PERMISSION_REFUSAL } from "@/lib/auth/refusal";
 import {
   hasPermission,
   isBootstrapEmail,
@@ -139,7 +140,7 @@ export async function requireAdmin(permission: Permission): Promise<NextResponse
   const ctx = await getAdminContext();
   if (!ctx) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   if (!hasPermission(ctx, permission)) {
-    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    return NextResponse.json({ error: PERMISSION_REFUSAL }, { status: 403 });
   }
   return null;
 }
@@ -148,7 +149,7 @@ export async function requireAnyAdmin(permissions: Permission[]): Promise<NextRe
   const ctx = await getAdminContext();
   if (!ctx) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   if (!permissions.some((permission) => hasPermission(ctx, permission))) {
-    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    return NextResponse.json({ error: PERMISSION_REFUSAL }, { status: 403 });
   }
   return null;
 }
@@ -167,7 +168,7 @@ export async function requireAdminContext(permission: Permission): Promise<Admin
   const ctx = await getAdminContext();
   if (!ctx) throw NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   if (!hasPermission(ctx, permission)) {
-    throw NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    throw NextResponse.json({ error: PERMISSION_REFUSAL }, { status: 403 });
   }
   return ctx;
 }
@@ -175,7 +176,7 @@ export async function requireAdminContext(permission: Permission): Promise<Admin
 export async function assertAdmin(permission: Permission): Promise<AdminContext> {
   const ctx = await getAdminContext();
   if (!ctx) throw new Error("Unauthorized");
-  if (!hasPermission(ctx, permission)) throw new Error("Forbidden");
+  if (!hasPermission(ctx, permission)) throw new Error(PERMISSION_REFUSAL);
   return ctx;
 }
 
@@ -183,7 +184,7 @@ export async function assertAnyAdmin(permissions: Permission[]): Promise<AdminCo
   const ctx = await getAdminContext();
   if (!ctx) throw new Error("Unauthorized");
   if (!permissions.some((permission) => hasPermission(ctx, permission))) {
-    throw new Error("Forbidden");
+    throw new Error(PERMISSION_REFUSAL);
   }
   return ctx;
 }

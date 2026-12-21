@@ -135,19 +135,19 @@ describe("Email campaigns: drafting takes campaigns-edit, sending takes campaign
 
   it.each(SENDS)("campaigns-edit without campaigns-send is refused to %s, and nothing is sent or changed", async (_what, send) => {
     signIn("writer");
-    await expect(send()).rejects.toThrow("Forbidden");
+    await expect(send()).rejects.toThrow("You don't have permission to change this");
     expect(h.writes).toEqual([]);
   });
 
   it("campaigns alone is refused a save, and nothing changes", async () => {
     signIn("viewer");
-    await expect(actions.saveCampaign(ID, renamed(started))).rejects.toThrow("Forbidden");
+    await expect(actions.saveCampaign(ID, renamed(started))).rejects.toThrow("You don't have permission to change this");
     expect(h.writes).toEqual([]);
   });
 
   it("campaigns-edit without campaigns-send is refused archiving a started campaign, which would stop its sending", async () => {
     signIn("writer");
-    await expect(actions.archiveCampaignAction(ID)).rejects.toThrow("Forbidden");
+    await expect(actions.archiveCampaignAction(ID)).rejects.toThrow("You don't have permission to change this");
     expect(h.writes).toEqual([]);
   });
 

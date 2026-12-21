@@ -107,8 +107,8 @@ describe("every apply, resume and undo action checks customer-import", () => {
   });
 
   it.each(EVERY_ACTION)("%s touches nothing for a caller without it", async (_name, call) => {
-    h.denied = "Forbidden";
-    await expect(call()).rejects.toThrow("Forbidden");
+    h.denied = "You don't have permission to change this";
+    await expect(call()).rejects.toThrow("You don't have permission to change this");
     expect(h.calls).toEqual([]);
     expect(recordAdminAction).not.toHaveBeenCalled();
   });

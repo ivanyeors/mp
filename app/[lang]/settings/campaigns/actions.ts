@@ -5,6 +5,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { assertAdmin } from "@/lib/auth/admin";
 import { hasPermission } from "@/lib/auth/permissions";
+import { PERMISSION_REFUSAL } from "@/lib/auth/refusal";
 import { recordAdminAction } from "@/lib/auth/audit";
 import { outsideTestRecipients, readTestRecipients, TEST_RECIPIENT_REFUSAL } from "@/lib/auth/test-recipients";
 import { CAMPAIGN_TEST_AUDIT_ACTION } from "@/lib/customer-migration/campaign-ledger";
@@ -248,7 +249,7 @@ export async function archiveCampaignAction(id: string): Promise<{ ok: true } | 
   const ctx = await assertAdmin("campaigns-edit");
   const campaign = await loadCampaign(id);
   if (!campaign) return NOT_FOUND;
-  if (campaign.lockedAt && !campaign.completedAt && !hasPermission(ctx, "campaigns-send")) throw new Error("Forbidden");
+  if (campaign.lockedAt && !campaign.completedAt && !hasPermission(ctx, "campaigns-send")) throw new Error(PERMISSION_REFUSAL);
   try {
     await archiveCampaign(supabaseAdmin(), id);
   } catch (err) {
