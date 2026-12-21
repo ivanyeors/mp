@@ -24,6 +24,7 @@ import {
 import { LINK_MARKS, linkMarksOf, normaliseResultEmail } from "@/lib/results/owner";
 import { productLabel } from "@/lib/results/queue-pairs";
 import { customerDisplayName } from "@/lib/results/result-customer";
+import { withPairedBuild } from "@/lib/results/staff-work-vocabulary";
 
 const Before = z.object({
   customer_id: z.string().nullable(),
@@ -435,6 +436,7 @@ export async function unlinkResult(admin: SupabaseClient, ctx: AdminContext, id:
 
   const writes = plan.members.map((member) => ({
     id: member.row.id,
+    pairedBuildId: member.row.paired_build_id,
     was: { status: member.row.status, customer_email: member.row.customer_email, updated_at: member.row.updated_at },
     set: restorePatch(member),
     seen: {
@@ -472,7 +474,7 @@ export async function unlinkResult(admin: SupabaseClient, ctx: AdminContext, id:
   }
 
   let audited = true;
-  for (const { id: entityId, set, seen } of writes) {
+  for (const { id: entityId, pairedBuildId, set, seen } of writes) {
     const { data: answers, ...contact } = set;
     const recorded = await adminActionRecorded({
       actor: ctx,
@@ -480,7 +482,7 @@ export async function unlinkResult(admin: SupabaseClient, ctx: AdminContext, id:
       entityType: "result",
       entityId,
       before: seen,
-      after: {
+      after: withPairedBuild({
         ...contact,
         ...pillowForFacts(answers),
         account: plan.account.id,
@@ -503,7 +505,7 @@ export async function unlinkResult(admin: SupabaseClient, ctx: AdminContext, id:
         points: plan.order
           ? { taken: moved.points_taken ?? 0, short: moved.points_short ?? 0, entries: moved.entries ?? [] }
           : null,
-      },
+      }, pairedBuildId),
     });
     audited &&= recorded;
   }

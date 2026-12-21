@@ -119,7 +119,7 @@ function project(table: string, r: Row, sel: string | null): Row {
       continue;
     }
     const [alias, col] = tok.includes(":") ? tok.split(":").map((s) => s.trim()) : [tok, tok];
-    out[alias] = structuredClone(r[col]);
+    out[alias] = structuredClone(field(r, col));
   }
   return out;
 }

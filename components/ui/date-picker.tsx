@@ -11,17 +11,14 @@ import { Button } from "@/components/ui/button"
 import { Calendar } from "@/components/ui/calendar"
 import { Input } from "@/components/ui/input"
 import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
+import { isYmd } from "@/lib/format/ymd"
 
 // Every date the platform asks for goes through DatePicker, DateRangePicker or
 // DateTimePicker, never a browser <input type="date|datetime-local|month|week">
 // (lint: mp/no-native-date-input). Values are the strings those inputs gave:
 // "yyyy-MM-dd" for a day, "yyyy-MM-ddTHH:mm" for a day and a time, "" for none.
 
-const YMD = /^\d{4}-\d{2}-\d{2}$/
-
-export function isYmd(value: string | undefined): value is string {
-  return !!value && YMD.test(value)
-}
+export { isYmd }
 
 export function parseYmd(ymd: string): Date {
   const [y, m, d] = ymd.split("-").map(Number)

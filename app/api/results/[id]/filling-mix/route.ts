@@ -7,6 +7,7 @@ import { lookupPlacementKinds } from "@/lib/bom-sanitizer";
 import { loadResultFillingMix } from "@/lib/results/admin/filling-mix";
 import { draftMixVerdict } from "@/lib/results/filling-mix";
 import { buildFillingSnapshot } from "@/lib/results/filling-snapshot";
+import { withPairedBuild } from "@/lib/results/staff-work-vocabulary";
 import {
   MAX_LAYERS_PER_CELL,
   MAX_OFFSET_MM,
@@ -73,7 +74,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
   const admin = supabaseAdmin();
   const { data: row, error: loadErr } = await admin
     .from("mp_config_responses")
-    .select("id, status, order_id, product_type, filling_fingerprint, filling_template_id")
+    .select("id, status, order_id, product_type, filling_fingerprint, filling_template_id, paired_build_id")
     .eq("id", id)
     .maybeSingle();
   if (loadErr) return NextResponse.json({ error: loadErr.message }, { status: 500 });
@@ -132,12 +133,15 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
     entityType: "mp_config_response",
     entityId: id,
     before: { filling_fingerprint: row.filling_fingerprint ?? null, filling_template_id: row.filling_template_id ?? null },
-    after: {
-      filling_fingerprint: snapshot.fingerprint,
-      filling_template_id: snapshot.fillingTemplateId,
-      pieces: snapshot.rows.length,
-      tier: input.tier,
-    },
+    after: withPairedBuild(
+      {
+        filling_fingerprint: snapshot.fingerprint,
+        filling_template_id: snapshot.fillingTemplateId,
+        pieces: snapshot.rows.length,
+        tier: input.tier,
+      },
+      row.paired_build_id,
+    ),
   });
 
   return NextResponse.json({

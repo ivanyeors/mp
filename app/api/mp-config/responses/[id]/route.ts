@@ -18,6 +18,7 @@ import {
 import { requireResultAccess } from "@/lib/results/access";
 import { isAwaitingCard } from "@/lib/results/awaiting-card";
 import { recordResultWork } from "@/lib/results/staff-work-record";
+import { withPairedBuild } from "@/lib/results/staff-work-vocabulary";
 
 export const runtime = "nodejs";
 
@@ -135,6 +136,7 @@ export async function DELETE(req: NextRequest, ctx: { params: Promise<{ id: stri
     entityType: "mp_config_response",
     entityId: parsedParams.data.id,
     before: { status: row?.status ?? null, payment_intent_id: row?.payment_intent_id ?? null },
+    after: withPairedBuild(undefined, row?.paired_build_id),
   });
   await recordResultWork({
     ctx: actor,
@@ -142,6 +144,7 @@ export async function DELETE(req: NextRequest, ctx: { params: Promise<{ id: stri
     action: "result.cancel",
     before: { status: plan?.partner?.status ?? null },
     after: { status: "cancelled", paired_with: parsedParams.data.id, because: "result.delete" },
+    pairedBuildId: row?.paired_build_id ?? null,
   });
 
   return NextResponse.json({ ok: true });
