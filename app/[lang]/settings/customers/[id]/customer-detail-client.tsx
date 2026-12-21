@@ -145,6 +145,7 @@ export function CustomerDetailClient({
     canOpenOrders = false,
     canRecordPayments = false,
     canLinkResults = false,
+    canEditResults = false,
     viewer,
     initialTab = "journey",
 }: {
@@ -156,6 +157,7 @@ export function CustomerDetailClient({
     canOpenOrders?: boolean;
     canRecordPayments?: boolean;
     canLinkResults?: boolean;
+    canEditResults?: boolean;
     viewer: JourneyViewer;
     initialTab?: CustomerTab;
 }) {
@@ -738,6 +740,7 @@ export function CustomerDetailClient({
                             <CustomerJourney
                                 customerId={customer.id}
                                 canEdit={canEdit}
+                                canViewInvoice={canOpenOrders}
                                 canSendInvoice={canCreateOrder}
                                 viewer={viewer}
                                 initialNotes={initialData ? initialData.notes : null}
@@ -766,6 +769,7 @@ export function CustomerDetailClient({
                                 resultFittings={initialData?.resultFittings}
                                 results={initialData?.results}
                                 canLinkResults={canLinkResults}
+                                canEditResults={canEditResults}
                                 canRecordPayments={canRecordPayments}
                             />
                             <CustomerBolsterCard customerId={customer.id} bolster={initialData?.bolster} canFit={canFit} />
