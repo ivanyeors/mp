@@ -13,7 +13,7 @@ import { recordAdminAction } from "@/lib/auth/audit";
 import { addOrderTimelineEvent } from "@/lib/ecommerce/orders";
 import { grantVisitAttended } from "@/lib/points/activity";
 import { STAFF_ACTIONS, type StaffAction } from "@/lib/readjustment/lifecycle";
-import { refundCancelledReadjustment, staffCancelMayRefund } from "@/lib/readjustment/refund";
+import { refundCancelledReadjustment } from "@/lib/readjustment/refund";
 import { getSiteSettings } from "@/lib/site-settings";
 import { supabaseAdmin } from "@/lib/supabase/server";
 
@@ -74,15 +74,6 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       { error: `A booking that is ${before.status} cannot be marked ${action.replace("_", "-")}` },
       { status: 409 },
     );
-  }
-
-  const paidFee = {
-    complimentary: before.complimentary as boolean,
-    fee_order_id: (before.fee_order_id as string | null) ?? null,
-  };
-  if (action === "cancel" && staffCancelMayRefund(paidFee, before.status as string)) {
-    const refundDenied = await requireAdmin("orders-refund");
-    if (refundDenied) return refundDenied;
   }
 
   const admin = supabaseAdmin();

@@ -111,12 +111,12 @@ const PAGES: readonly PageRow[] = [
     view: "appointments",
     edit: "appointments-edit",
     paths: [`${S}/appointments`, "app/api/settings/appointments", "app/api/settings/readjustments"],
-    refunds: refundPathsIn("app/api/settings/readjustments"),
     finds: [
       "app/api/settings/appointments/route.ts PUT",
       "app/api/settings/appointments/locations/route.ts PATCH",
       "app/api/settings/appointments/blocks/route.ts POST",
       "app/api/settings/appointments/blocks/route.ts DELETE",
+      "app/api/settings/readjustments/[id]/route.ts POST",
     ],
   },
   {

@@ -49,17 +49,6 @@ export function cancellationRefund(
   return sgtDate(now) < sgtDate(booking.start_at) ? "refund" : "staff_decides";
 }
 
-export function staffCancelMayRefund(
-  booking: Pick<CancelledBooking, "complimentary" | "fee_order_id">,
-  cancelledFrom: string,
-): boolean {
-  return (
-    !booking.complimentary &&
-    !!booking.fee_order_id &&
-    (cancelledFrom === "booked" || cancelledFrom === "needs_reschedule")
-  );
-}
-
 export type Fee = { amount: number; currency: string; orderNumber: string | null };
 
 export type RefundOutcome =

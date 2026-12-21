@@ -3,7 +3,7 @@ import { join, posix } from "node:path";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
 import { applyRequires, isPermission, type Permission } from "@/lib/auth/permissions";
-import { NOT_STAFF, STAFF_REFUND_PATHS, type StaffRefundPath } from "./refund-paths";
+import { NOT_STAFF, ON_ANOTHER_KEY, STAFF_REFUND_PATHS, type StaffRefundPath } from "./refund-paths";
 
 const ROOTS = ["app", "lib", "components"];
 const SINKS = ["lib/stripe/refunds.ts#refundPayment", "lib/ecommerce/outside-refund.ts#recordOutsideRefund"];
@@ -365,17 +365,14 @@ function project(texts: ReadonlyMap<string, string>) {
     return out;
   };
 
-  const isDecision = (t: ts.Expression, decision: string | undefined) =>
-    !!decision && ts.isCallExpression(t) && ts.isIdentifier(t.expression) && t.expression.text === decision;
-
-  const branchesAllow = (g: ts.Node, site: ts.Node, body: ts.Node, decision: string | undefined) => {
+  const branchesAllow = (g: ts.Node, site: ts.Node, body: ts.Node) => {
     const terms = pathTerms(site, body);
     let child: ts.Node = g;
     for (let a = g.parent; a !== body; child = a, a = a.parent) {
       if (!a) return false;
       if (contains(child, site)) return true;
       if (ts.isIfStatement(a) && child === a.thenStatement) {
-        if (conjuncts(a.expression).every((t) => terms.has(textOf(t)) || isDecision(t, decision))) continue;
+        if (conjuncts(a.expression).every((t) => terms.has(textOf(t)))) continue;
         return false;
       }
       if (!TRANSPARENT(a)) return false;
@@ -383,31 +380,29 @@ function project(texts: ReadonlyMap<string, string>) {
     return true;
   };
 
-  const covered = (m: Mod, body: ts.Node, site: ts.Node, want: Permission, decision: string | undefined) =>
-    guardCallsIn(m, body).some(
-      (g) => g.call.end <= site.getStart() && holds(g, want) && enforced(g) && branchesAllow(g.call, site, body, decision),
-    );
+  const covered = (m: Mod, body: ts.Node, site: ts.Node, want: Permission) =>
+    guardCallsIn(m, body).some((g) => g.call.end <= site.getStart() && holds(g, want) && enforced(g) && branchesAllow(g.call, site, body));
 
-  const unguarded = (m: Mod, fn: ts.Node, want: Permission, decision: string | undefined, seen = new Set<ts.Node>()): ts.Node[] => {
+  const unguarded = (m: Mod, fn: ts.Node, want: Permission, seen = new Set<ts.Node>()): ts.Node[] => {
     if (seen.has(fn)) return [];
     seen.add(fn);
     return sitesIn(m, fn)
       .filter((s) => {
         const local = s.local ? m.tops.get(s.local) : undefined;
-        if (local && unguarded(m, local, want, decision, seen).length === 0) return false;
-        return !covered(m, bodyOf(fn), s.node, want, decision);
+        if (local && unguarded(m, local, want, seen).length === 0) return false;
+        return !covered(m, bodyOf(fn), s.node, want);
       })
       .map((s) => s.node);
   };
 
-  const problems = (entry: Entry, path: Pick<StaffRefundPath, "edit" | "refund" | "decidedBy">): string[] => {
+  const problems = (entry: Entry, path: Pick<StaffRefundPath, "edit" | "refund">): string[] => {
     const out: string[] = [];
     const guards = allGuards(entry.mod, entry.fn);
     if (!guards.some((g) => holds(g, path.edit))) out.push(`checks no key that reaches ${path.edit}`);
     const weak = guards.filter((g) => !holds(g, path.edit) && !holds(g, path.refund));
     for (const g of weak) out.push(`checks ${JSON.stringify(g.keys)}, which reaches neither ${path.edit} nor ${path.refund}`);
     const line = (n: ts.Node) => entry.mod.sf.getLineAndCharacterOfPosition(n.getStart()).line + 1;
-    for (const s of unguarded(entry.mod, entry.fn, path.refund, path.decidedBy?.fn)) {
+    for (const s of unguarded(entry.mod, entry.fn, path.refund)) {
       out.push(`line ${line(s)} sends money back (${textOf(s).slice(0, 60)}) without ${path.refund} checked first on its branch`);
     }
     return out;
@@ -439,7 +434,9 @@ describe("every staff path that sends money back checks a Refund money key", () 
 
   it("finds exactly the staff paths listed in refund-paths.ts, through helpers too", () => {
     const staff = found.map((e) => e.id).filter((id) => !notStaff(id));
-    expect(staff.sort(), "list a new path in lib/auth/__tests__/refund-paths.ts").toEqual(STAFF_REFUND_PATHS.map((p) => p.id).sort());
+    expect(staff.sort(), "list a new path in lib/auth/__tests__/refund-paths.ts").toEqual(
+      [...STAFF_REFUND_PATHS.map((p) => p.id), ...ON_ANOTHER_KEY.map((p) => p.id)].sort(),
+    );
   });
 
   it.each(STAFF_REFUND_PATHS.map((p) => [p.id, p] as const))("%s", (_id, path) => {
@@ -457,10 +454,11 @@ describe("every staff path that sends money back checks a Refund money key", () 
     for (const e of left) expect(repo.allGuards(e.mod, e.fn).map((g) => g.keys), `${e.id}: ${notStaff(e.id)!.why}`).toEqual([]);
   });
 
-  it("a decision the check trusts belongs to the readjustment cancel only", () => {
-    expect(STAFF_REFUND_PATHS.filter((p) => p.decidedBy).map((p) => [p.id, p.decidedBy!.fn])).toEqual([
-      ["app/api/settings/readjustments/[id]/route.ts POST", "staffCancelMayRefund"],
-    ]);
+  it.each(ON_ANOTHER_KEY.map((p) => [p.id, p] as const))("%s refunds on its own Edit key, checked before every refund", (_id, path) => {
+    expect(path.why.length).toBeGreaterThan(20);
+    const entry = byId.get(path.id);
+    expect(entry, `${path.id} must still reach a refund`).toBeDefined();
+    expect(repo.problems(entry!, { edit: path.key, refund: path.key }), path.why).toEqual([]);
   });
 });
 
@@ -539,8 +537,6 @@ describe("the refund checker", () => {
       if (${siteIf}) { await refundPayment({}); } }`;
     expect(route(src(`action === "cancel"`, `action === "cancel" && moved`)).problems()).toEqual([]);
     expect(route(src(`action === "cancel" && mayRefund(b)`, `action === "cancel"`)).problems()).not.toEqual([]);
-    expect(route(src(`action === "cancel" && mayRefund(b)`, `action === "cancel"`)).problems({ ...ORDERS, decidedBy: { fn: "mayRefund", why: "test" } })).toEqual([]);
-    expect(route(src(`action === "attended" && mayRefund(b)`, `action === "cancel"`)).problems({ ...ORDERS, decidedBy: { fn: "mayRefund", why: "test" } })).not.toEqual([]);
   });
 
   it("passes a form action that calls a guarded action, and fails one that calls an unguarded helper", () => {

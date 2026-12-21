@@ -49,7 +49,7 @@ const PAGES: [string[], Permission[]][] = [
   [[`${S}/costings`], ["costings"]],
   [[`${S}/page-builder`, "app/api/landing-sections"], ["page-builder"]],
   [["app/api/site-settings"], ["media"]],
-  [[`${S}/appointments`, "app/api/settings/appointments", "app/api/settings/readjustments"], ["appointments", "appointments-edit", "orders-refund"]],
+  [[`${S}/appointments`, "app/api/settings/appointments", "app/api/settings/readjustments"], ["appointments", "appointments-edit"]],
   [[`${S}/rma`], ["returns", "returns-edit", "returns-refund"]],
   [[`${S}/docs`], ["docs"]],
   [

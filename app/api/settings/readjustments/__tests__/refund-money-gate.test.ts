@@ -26,10 +26,7 @@ vi.mock("@/lib/appointments/settings", () => ({ APPOINTMENT_SETTING_KEYS: [], pa
 vi.mock("@/lib/site-settings", () => ({ getSiteSettings: vi.fn(async () => ({})) }));
 vi.mock("@/lib/ecommerce/orders", () => ({ addOrderTimelineEvent: vi.fn(async () => undefined) }));
 vi.mock("@/lib/points/activity", () => ({ grantVisitAttended: vi.fn(async () => undefined) }));
-vi.mock("@/lib/readjustment/refund", async (orig) => ({
-  ...(await orig<typeof import("@/lib/readjustment/refund")>()),
-  refundCancelledReadjustment: h.refund,
-}));
+vi.mock("@/lib/readjustment/refund", () => ({ refundCancelledReadjustment: h.refund }));
 vi.mock("@/lib/supabase/server", async () => {
   const { fakeSupabaseAdmin } = await import("@/lib/supabase/__tests__/fake-admin");
   return { supabaseAdmin: () => fakeSupabaseAdmin(h.db) };
@@ -63,10 +60,10 @@ const booking = () => h.db.readjustment_bookings[0]!;
 const seed = (row: Record<string, unknown>) => {
   h.db = {
     admin_roles: [
+      role("r-view", ["appointments"]),
       role("r-appointments", ["appointments", "appointments-edit"]),
-      role("r-refund", ["appointments", "appointments-edit", "orders", "orders-edit", "orders-refund"]),
     ],
-    admin_users: [member("scheduler", "r-appointments"), member("refunder", "r-refund")],
+    admin_users: [member("viewer", "r-view"), member("scheduler", "r-appointments")],
     readjustment_bookings: [{ ...row }],
     orders: [{ id: "fee-order-1", order_number: "MP-FEE-1", status: "confirmed" }],
   };
@@ -78,42 +75,31 @@ beforeEach(() => {
   seed(PAID);
 });
 
-describe("Cancelling a paid re-adjustment visit needs Refund money on Orders", () => {
+describe("Cancelling a paid re-adjustment visit stays with Appointments Edit", () => {
   it.each([["booked"], ["needs_reschedule"]])(
-    "answers 403 to Appointments Edit without orders-refund on a paid %s visit, before anything changes",
+    "lets a day-one Appointments role [appointments, appointments-edit] cancel a paid %s visit, its fee refunded as before",
     async (status) => {
       seed({ ...PAID, status });
       signIn("scheduler");
-      expect((await act("cancel")).status).toBe(403);
-      expect(h.deleteEvent).not.toHaveBeenCalled();
-      expect(h.cancelAppointment).not.toHaveBeenCalled();
-      expect(h.refund).not.toHaveBeenCalled();
-      expect(booking().status).toBe(status);
+      expect((await act("cancel")).status).toBe(200);
+      expect(booking().status).toBe("cancelled");
+      expect(h.deleteEvent).toHaveBeenCalledWith("ev-1");
+      expect(h.refund).toHaveBeenCalledTimes(1);
+      expect(h.refund).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({ id: ID, complimentary: false, fee_order_id: "fee-order-1", start_at: PAID.start_at }),
+        status,
+        "staff",
+      );
     },
   );
 
-  it("cancels it, and its fee is settled, for Refund money", async () => {
-    signIn("refunder");
-    expect((await act("cancel")).status).toBe(200);
-    expect(booking().status).toBe("cancelled");
-    expect(h.refund).toHaveBeenCalledTimes(1);
-  });
-
-  it.each([
-    ["a free visit", { complimentary: true, fee_order_id: null }],
-    ["a visit with no fee Order", { fee_order_id: null }],
-    ["a no-show", { status: "no_show" }],
-  ])("lets Appointments Edit cancel %s, which sends no money back", async (_what, extra) => {
-    seed({ ...PAID, ...extra });
-    signIn("scheduler");
-    expect((await act("cancel")).status).toBe(200);
-    expect(booking().status).toBe("cancelled");
-  });
-
-  it("lets Appointments Edit mark a paid visit attended", async () => {
-    signIn("scheduler");
-    expect((await act("attended")).status).toBe(200);
-    expect(booking().status).toBe("attended");
+  it("answers 403 to Appointments without Edit, before anything changes", async () => {
+    signIn("viewer");
+    expect((await act("cancel")).status).toBe(403);
+    expect(h.deleteEvent).not.toHaveBeenCalled();
+    expect(h.cancelAppointment).not.toHaveBeenCalled();
     expect(h.refund).not.toHaveBeenCalled();
+    expect(booking().status).toBe("booked");
   });
 });

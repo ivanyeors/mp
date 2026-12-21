@@ -5,7 +5,6 @@ export type StaffRefundPath = {
   readonly what: string;
   readonly edit: Permission;
   readonly refund: Permission;
-  readonly decidedBy?: { readonly fn: string; readonly why: string };
 };
 
 export const STAFF_REFUND_PATHS: readonly StaffRefundPath[] = [
@@ -45,15 +44,13 @@ export const STAFF_REFUND_PATHS: readonly StaffRefundPath[] = [
     edit: "returns-edit",
     refund: "returns-refund",
   },
+];
+
+export const ON_ANOTHER_KEY: readonly { readonly id: string; readonly key: Permission; readonly why: string }[] = [
   {
     id: "app/api/settings/readjustments/[id]/route.ts POST",
-    what: "Cancel a paid re-adjustment visit: its fee Order is refunded (attended, no-show and a free visit take Edit)",
-    edit: "appointments-edit",
-    refund: "orders-refund",
-    decidedBy: {
-      fn: "staffCancelMayRefund",
-      why: "the refund is decided inside refundCancelledReadjustment; staffCancelMayRefund is true for every booking a Staff cancel can refund (lib/readjustment/__tests__/staff-cancel-refund.test.ts)",
-    },
+    key: "appointments-edit",
+    why: "Re-adjustment cancel stays on appointments-edit: it refunds by the fixed cancellation rules, and moving it needs a production check that every Appointments role also holds Orders (owner's call)",
   },
 ];
 

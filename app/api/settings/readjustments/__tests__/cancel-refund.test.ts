@@ -29,10 +29,7 @@ vi.mock("@/lib/appointments/settings", () => ({
 }));
 vi.mock("@/lib/site-settings", () => ({ getSiteSettings: vi.fn(async () => ({})) }));
 vi.mock("@/lib/ecommerce/orders", () => ({ addOrderTimelineEvent: vi.fn(async () => {}) }));
-vi.mock("@/lib/readjustment/refund", async (orig) => ({
-  ...(await orig<typeof import("@/lib/readjustment/refund")>()),
-  refundCancelledReadjustment: h.refund,
-}));
+vi.mock("@/lib/readjustment/refund", () => ({ refundCancelledReadjustment: h.refund }));
 vi.mock("@/lib/supabase/server", () => ({
   supabaseAdmin: () => ({
     from: (table: string) => {
