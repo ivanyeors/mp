@@ -3,7 +3,7 @@
 Type: AFK
 Parent: PRD `permissions-view-edit` (open items from slice 04)
 Triage: blocked by 05, 06, 07, 08, 12
-Status: done 2026-12-21 (built; reviewer round 2 pending. `pnpm test`'s one failure, lint-baseline's root-commit test, comes from the shallow clone and not this slice)
+Status: done 2026-12-21 (built, reviewer passed after round 2. `pnpm test`'s one failure, lint-baseline's root-commit test, comes from the shallow clone and not this slice)
 User stories covered: 6, 7
 
 ## What to build
