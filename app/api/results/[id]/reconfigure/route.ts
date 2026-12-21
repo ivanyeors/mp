@@ -9,6 +9,7 @@ import { addonCategoryAllowed } from "@/lib/results/addons";
 import { AddonLineSchema, PreferenceLineSchema } from "@/lib/results/finish-schemas";
 import { ShippingAddressInputSchema, resolveShippingAddress } from "@/lib/shipping/self-collect";
 import { staffEditableResult } from "@/lib/results/staff-edit";
+import { currentStaff, recordResultWork } from "@/lib/results/staff-work-record";
 import { quoteResultShipping, resultParcelTypes, sameQuoteDestination } from "@/lib/results/shipping";
 import {
   itemMatchesPreferenceRole,
@@ -286,6 +287,14 @@ export async function POST(
     );
     if (insErr) return NextResponse.json({ error: insErr.message }, { status: 500 });
   }
+
+  await recordResultWork({
+    ctx: await currentStaff(),
+    resultIds: [id],
+    action: "result.reconfigure",
+    before: { filling_template_id: row.filling_template_id },
+    after: { status: row.status, filling_template_id: persistedTemplateId, final_amount: build.pricing.total },
+  });
 
   return NextResponse.json({
     ok: true,

@@ -9,6 +9,7 @@ import { cardRequestExpiry, cardRequestPath, isAwaitingCard } from "@/lib/result
 import { cardHoldLines } from "@/lib/results/card-hold-lines";
 import { renewCardRequest } from "@/lib/results/card-request-expire";
 import { heldResultLabel } from "@/lib/results/hold-authorised";
+import { currentStaff, recordResultWork } from "@/lib/results/staff-work-record";
 import { getPublicOrigin } from "@/lib/site-url";
 import { supabaseAdmin } from "@/lib/supabase/server";
 
@@ -111,5 +112,11 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     console.error(`[results/card-request] email failed for ${anchorId}`, e);
     return NextResponse.json({ error: "The email could not be sent. Copy the link instead." }, { status: 502 });
   }
+  await recordResultWork({
+    ctx: await currentStaff(),
+    resultIds: [anchorId, companion?.id],
+    action: "result.card_request",
+    after: { sent_to: anchor.customer_email, resent: true },
+  });
   return NextResponse.json({ ok: true, sentTo: anchor.customer_email });
 }

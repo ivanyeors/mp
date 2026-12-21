@@ -4,6 +4,7 @@ import { supabaseAdmin } from "@/lib/supabase/server";
 import { requireResultAccess } from "@/lib/results/access";
 import { ASSIGNED_BUILD_COLUMNS, loadAssignedBuild } from "@/lib/results/assigned-build";
 import { needsCustomerFinish } from "@/lib/results/needs-customer-finish";
+import { currentStaff, recordResultWork } from "@/lib/results/staff-work-record";
 import { quoteResultShipping, resultParcelTypes } from "@/lib/results/shipping";
 import { addonCategoryAllowed, addonLinesAtCustomerFinish } from "@/lib/results/addons";
 import { AddonLineSchema, PreferenceLineSchema } from "@/lib/results/finish-schemas";
@@ -150,6 +151,15 @@ export async function POST(
       { error: "This build has already been finished" },
       { status: 409 },
     );
+  }
+
+  if (access.mode === "staff") {
+    await recordResultWork({
+      ctx: await currentStaff(),
+      resultIds: [id],
+      action: "result.finish_for_customer",
+      after: { shipping_method: finished.shipping_method, final_amount: build.pricing.total },
+    });
   }
 
   return NextResponse.json({

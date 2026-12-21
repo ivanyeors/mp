@@ -5,6 +5,7 @@ import { requireAdmin } from "@/lib/auth/admin";
 import { lookupPlacementKinds } from "@/lib/bom-sanitizer";
 import { assembleBuild, findStockShortages, preferenceRoleOf } from "@/lib/build-assembly";
 import { needsCustomerFinish } from "@/lib/results/needs-customer-finish";
+import { currentStaff, recordResultWork } from "@/lib/results/staff-work-record";
 import { filterSelectableFillingTemplates } from "@/lib/filling-templates";
 import { loadTemplateKeys } from "@/lib/filling-templates/membership";
 import { transitionResult } from "@/lib/result-lifecycle";
@@ -555,6 +556,21 @@ export async function POST(
       paired: pairedLine,
     });
   }
+
+  await recordResultWork({
+    ctx: await currentStaff(),
+    resultIds: [id],
+    action: "result.assign",
+    before: { status: row.status, filling_template_id: row.filling_template_id },
+    after: {
+      status: savedStatus,
+      finished_draft: finishing,
+      stays_dropped: staysDropped,
+      filling_template_id: persistedTemplateId,
+      final_amount: finalAmount,
+      email: emailStatus,
+    },
+  });
 
   return NextResponse.json({
     ok: true,

@@ -5,6 +5,7 @@ import { type CollectAt, InPersonSchema, submitResult } from "@/app/api/results/
 import { getAdminContext, requireAdmin } from "@/lib/auth/admin";
 import { recordAdminAction } from "@/lib/auth/audit";
 import { getLocation } from "@/lib/locations";
+import { recordResultWork } from "@/lib/results/staff-work-record";
 import { getPublicOrigin } from "@/lib/site-url";
 import { createOrderFromResult } from "@/lib/staff-orders/from-result";
 import { payLinkUrl } from "@/lib/staff-orders/link";
@@ -97,6 +98,12 @@ export async function POST(req: Request) {
     entityId: created.orderId,
     before: null,
     after: { order_number: created.orderNumber, result_ids: created.resultIds, total: created.total, pay: how.data.pay },
+  });
+  await recordResultWork({
+    ctx,
+    resultIds: created.resultIds,
+    action: how.data.pay === "link" ? "result.pay_link_made" : "result.pay_in_store_made",
+    after: { order_id: created.orderId, order_number: created.orderNumber, total: created.total, pay: how.data.pay },
   });
 
   const origin = getPublicOrigin(req);

@@ -20,6 +20,7 @@ import { loadSignedInCustomer } from "@/lib/customer-pillow/own";
 import { PILLOW_FOR_KEYS, answeredByStaff, changesPillowFor } from "@/lib/customer-pillow/pillow-for";
 import { LINK_MARKS, LINKED_PHONE, normaliseResultEmail } from "@/lib/results/owner";
 import { requireResultAccess } from "@/lib/results/access";
+import { configuratorWork, currentStaff, recordResultWork } from "@/lib/results/staff-work-record";
 import { clientIp, rateLimitExceeded } from "@/lib/rate-limit";
 import { listMpConfigResponses } from "@/lib/results/admin/responses-list";
 import { listConfigUploads } from "@/lib/config-upload";
@@ -333,7 +334,7 @@ export async function POST(req: Request) {
   const { data: existing, error: existingErr } = await admin
     .from("mp_config_responses")
     .select(
-      "data,is_final,measured_by_type,measured_by_staff_id,payment_intent_id,source,status,access_token,customer_id,customer_email,customer_phone,order_id",
+      "data,is_final,measured_by_type,measured_by_staff_id,payment_intent_id,source,status,access_token,customer_id,customer_email,customer_phone,order_id,location_id",
     )
     .eq("id", id)
     .maybeSingle();
@@ -504,6 +505,18 @@ export async function POST(req: Request) {
 
   const { error } = await admin.from("mp_config_responses").upsert(row, { onConflict: "id" });
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+
+  const staffWork = configuratorWork({
+    autosave: parsed.data.autosave === true,
+    existing,
+    saved: row,
+    sentKeys: Object.keys(sentData),
+    finalized: isFinal && !wasFinal,
+  });
+  if (staffWork.length > 0) {
+    const staff = await currentStaff();
+    for (const work of staffWork) await recordResultWork({ ctx: staff, resultIds: [id], ...work });
+  }
 
   if (draftEmail) {
     await customerForCustomisation(
