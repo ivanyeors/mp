@@ -9,8 +9,11 @@ import { ADMIN_PERMISSIONS, type Permission } from "@/lib/auth/permissions";
 import { directoryRoles } from "@/lib/auth/role-summary";
 import { TELEGRAM_ACTIONS } from "@/lib/telegram/roles";
 import type { TelegramLinkRow } from "@/lib/telegram/operators";
+import type { StaffWorkSummary } from "@/lib/staff/work";
 
+const work = vi.hoisted(() => ({ loadStaffWorkSummary: vi.fn(), loadStaffWorkResults: vi.fn() }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() } }));
+vi.mock("../staff-work-actions", () => work);
 
 const { UsersClient } = await import("../users-client");
 
@@ -77,12 +80,16 @@ function mount({
   tab = "roles",
   scope = "all",
   telegram = [],
+  members = MEMBERS,
+  staffWork,
 }: {
   actor?: Actor;
   roles?: RoleRow[];
   tab?: "members" | "profiles" | "roles" | "telegram";
   scope?: string;
   telegram?: TelegramLinkRow[];
+  members?: MemberRow[];
+  staffWork?: StaffWorkSummary;
 } = {}) {
   const host = document.createElement("div");
   document.body.append(host);
@@ -95,9 +102,10 @@ function mount({
         actor={actor}
         canEdit={actor.permissions.includes("users-edit")}
         canEditRoles={actor.permissions.includes("users-roles-edit")}
-        canSeeStaffWork={false}
-        initialRolesView={{ scope, lens: "access", profile: null }}
-        initialMembers={MEMBERS}
+        canSeeStaffWork={!!staffWork}
+        initialRolesView={{ scope, lens: staffWork ? "work" : "access", profile: null }}
+        initialStaffWork={staffWork ?? null}
+        initialMembers={members}
         initialRoles={wire(actor, roles)}
         initialProfiles={[
           { id: "p2", name: "Dee", memberId: "m2", memberEmail: "desk@x.test", archivedAt: null, createdAt: "", updatedAt: "" },
@@ -204,6 +212,74 @@ describe("Members and Invite follow the server's roles after a Roles-tab change"
     await settle();
     await openTab("Members");
     expect(await rolesOfferedFor("desk@x.test")).toEqual(expect.arrayContaining(["Night shift", "Late shift"]));
+  });
+});
+
+describe("the role in view on Roles is deleted elsewhere", () => {
+  const INVITED: MemberRow = {
+    id: "m3",
+    email: "new@x.test",
+    roleId: "r-desk",
+    status: "invited",
+    isActive: true,
+    createdAt: "2026-06-01T00:00:00Z",
+    lastSignInAt: null,
+    inviteSentAt: null,
+  };
+  const workOf = (results: number, roleId: string, roleName: string): StaffWorkSummary => ({
+    range: { from: "2026-11-22", to: "2026-12-21" },
+    recordedSince: null,
+    totals: { results, profilesActive: 1, measuredByStaff: results, measuredByCustomer: 0, built: 0, nobodyChosen: 0 },
+    logins: [
+      {
+        memberId: "m2",
+        email: "desk@x.test",
+        roleId,
+        roleName,
+        shared: false,
+        deactivated: false,
+        profiles: [
+          {
+            profileId: "p2",
+            name: "Dee",
+            archived: false,
+            results,
+            counts: { measured: results, built: 0, payment: 0, other: 0 },
+            latestAt: "2026-12-20T00:00:00.000Z",
+          },
+        ],
+      },
+    ],
+  });
+  const rolesPanel = () => document.querySelector('nav[aria-label="Roles"]')!.closest('[role="tabpanel"]')!;
+
+  it("after Members reloads the directory without it, Roles comes back on All roles, loaded for All roles, with no role in the URL", async () => {
+    work.loadStaffWorkSummary.mockReset().mockResolvedValue(workOf(9, "r-desk", "Desk"));
+    vi.stubGlobal("confirm", () => true);
+    window.history.replaceState(null, "", "/en-sg/settings/users?tab=roles&role=r-spare&show=work");
+    mount({ scope: "r-spare", staffWork: workOf(2, "r-spare", "Spare"), members: [...MEMBERS, INVITED] });
+    expect(rolesPanel().querySelector("h2")!.textContent).toBe("Spare");
+    expect(rolesPanel().textContent).toContain("Results worked on2");
+
+    await openTab("Members");
+    expect(window.location.search).toBe("?tab=members");
+    await click(buttonText("Revoke")!);
+    await settle();
+    expect(directoryReplies).toHaveLength(1);
+    await act(async () => directoryReplies[0]([OWNER_ROLE, DESK]));
+    await settle();
+    expect(window.location.search).toBe("?tab=members");
+    expect(work.loadStaffWorkSummary).toHaveBeenCalledTimes(1);
+    expect(work.loadStaffWorkSummary).toHaveBeenLastCalledWith({ from: "2026-11-22", to: "2026-12-21", scope: "all" });
+
+    await openTab("Roles");
+    const url = new URL(window.location.href);
+    expect(url.searchParams.get("tab")).toBe("roles");
+    expect(url.searchParams.has("role")).toBe(false);
+    expect(url.searchParams.get("show")).toBe("work");
+    expect(rolesPanel().querySelector("h2")!.textContent).toBe("All roles");
+    expect(rolesPanel().textContent).toContain("Results worked on9");
+    expect(rolesPanel().textContent).not.toContain("Results worked on2");
   });
 });
 
