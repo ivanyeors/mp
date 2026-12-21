@@ -50,7 +50,7 @@ function mount({ pointsLive = true }: { pointsLive?: boolean } = {}) {
   act(() =>
     root!.render(
       <>
-        <CampaignEditor campaign={null} draft={newCampaignDraft(undefined, [])} stats={null} segments={[]} staffEmail="owner@mpillow.com" pointsLive={pointsLive} />
+        <CampaignEditor canEdit canSend campaign={null} draft={newCampaignDraft(undefined, [])} stats={null} segments={[]} staffEmail="owner@mpillow.com" pointsLive={pointsLive} />
         <Toaster />
       </>,
     ),

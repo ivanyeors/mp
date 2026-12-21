@@ -115,7 +115,7 @@ export function FunnelClient({
         to,
         canOpen,
         open,
-        canArrange: permissions.includes("campaigns") && permissions.includes("customers-edit"),
+        canArrange: permissions.includes("campaigns-edit") && permissions.includes("customers-edit"),
         shown,
         toggle,
     };

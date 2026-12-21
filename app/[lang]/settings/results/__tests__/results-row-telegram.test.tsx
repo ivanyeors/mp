@@ -102,6 +102,16 @@ const row = (n: number, extra: Record<string, unknown> = {}) => ({
   ...extra,
 });
 
+const DRAFT = { status: null, payment_intent_id: null, authorized_amount: null, source: "manual", created_at: "2026-12-10T02:00:00Z" };
+const HAND_FINISHED = {
+  ...DRAFT,
+  status: "held",
+  product_type: "pillow",
+  assigned_size: "M",
+  assigned_tier: "premium",
+  final_amount: 436,
+};
+
 type Post = { id: string; isFinal?: boolean; measuredBy?: { type: string; staffId?: string } };
 let posts: Post[] = [];
 let holdSends = false;
@@ -143,7 +153,7 @@ const mount = async (rows: unknown[], tab = "to_do") => {
   root = createRoot(host);
   await act(async () =>
     root!.render(
-      <ResultsPage
+      <ResultsPage canEdit
         initialData={{
           responses: { ok: true, rows: rows as never, locations: [{ id: LOCATION, name: "Mpillow Studio" }], count: rows.length, limit: 200, offset: 0 },
           staff: { ok: true, rows: [{ id: STAFF_ID, name: "Wei", memberId: "m1" }] },
@@ -169,6 +179,7 @@ const rowButton = (rowId: string, text: string) => {
 const menuItems = (text: string) =>
   [...host.querySelectorAll("[data-row-menu] [data-menu-item]")].filter((b) => b.textContent?.trim() === text) as HTMLButtonElement[];
 const dialog = () => host.querySelector("[data-dialog]");
+const options = () => [...dialog()!.querySelectorAll("[data-option]")].map((o) => o.getAttribute("data-option"));
 const pick = async (value: string) =>
   act(async () => (dialog()!.querySelector(`[data-option="${value}"]`) as HTMLElement).click());
 const saveAndSend = async () =>
@@ -181,12 +192,14 @@ const press = async (b: HTMLElement | undefined) => {
 };
 
 describe("Send to Telegram from the Results list", () => {
-  it("on a To do row with nobody chosen, asks who measured, saves it, then sends once", async () => {
-    await mount([row(1)]);
-    await press(rowButton(id(1), "Send to Telegram"));
+  it("on a Draft with nobody chosen, offers the customer and every Staff profile, saves the pick, then sends once", async () => {
+    await mount([row(1, DRAFT)], "dropped");
+    await press(menuItems("Send to Telegram")[0]);
 
     expect(posts).toEqual([]);
     expect(dialog()?.querySelector("h2")?.textContent).toBe("Who measured?");
+    expect(options()).toEqual(["by_user", `staff:${STAFF_ID}`]);
+    expect(dialog()?.textContent).not.toContain("counts as the customer's");
     const confirm = [...dialog()!.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Save and send")!;
     expect(confirm.disabled).toBe(true);
 
@@ -199,10 +212,27 @@ describe("Send to Telegram from the Results list", () => {
     ]);
     expect(dialog()).toBeNull();
 
-    const sent = rowButton(id(1), "Sent to group");
-    expect(sent?.disabled).toBe(true);
-    await act(async () => sent!.click());
+    const sent = menuItems("Sent to group");
+    expect(sent.length).toBeGreaterThan(0);
+    for (const item of sent) expect(item.disabled).toBe(true);
     expect(posts.filter((p) => p.isFinal)).toHaveLength(1);
+  });
+
+  it("on a Result Staff finished by hand with nobody recorded, offers only the customer, says why, and sends it", async () => {
+    await mount([row(30, HAND_FINISHED)], "dropped");
+    await press(menuItems("Send to Telegram")[0]);
+
+    expect(options()).toEqual(["by_user"]);
+    expect(dialog()?.textContent).toContain(
+      "Finished without anyone recorded as measuring, so it counts as the customer's and carries no measurement fee.",
+    );
+    await saveAndSend();
+
+    expect(posts.map((p) => ({ id: p.id, isFinal: p.isFinal ?? null, measuredBy: p.measuredBy ?? null }))).toEqual([
+      { id: id(30), isFinal: null, measuredBy: { type: "by_user" } },
+      { id: id(30), isFinal: true, measuredBy: null },
+    ]);
+    expect(dialog()).toBeNull();
   });
 
   it("sends at once, without asking, when Measured by is already set", async () => {
@@ -235,30 +265,52 @@ describe("Send to Telegram from the Results list", () => {
     expect(posts).toEqual([expect.objectContaining({ id: id(5), isFinal: true })]);
   });
 
-  it("bulk: skips sent rows, asks once, and applies the answer only to selected rows that have none", async () => {
-    await mount([
-      row(6, { is_final: true, measured_by_type: "by_user" }),
-      row(7, { measured_by_type: "staff", measured_by_staff_id: STAFF_ID }),
-      row(8),
-      row(9),
-    ]);
+  it("bulk: skips sent rows, asks once, applies the Staff pick only to Drafts, and sends a finished one as the customer's", async () => {
+    await mount(
+      [
+        row(6, { ...DRAFT, is_final: true, measured_by_type: "by_user" }),
+        row(7, { ...DRAFT, measured_by_type: "staff", measured_by_staff_id: STAFF_ID }),
+        row(8, DRAFT),
+        row(9, DRAFT),
+        row(31, HAND_FINISHED),
+      ],
+      "dropped",
+    );
     await act(async () => (host.querySelector('[aria-label="Select all rows"]') as HTMLInputElement).click());
     await press(outsideMenus("Send to Telegram").find((b) => !b.closest("tr")));
 
-    expect(dialog()?.textContent).toContain("2 of the 3 results to send have nobody chosen");
+    expect(dialog()?.textContent).toContain("2 of the 4 results to send have nobody chosen");
+    expect(dialog()?.textContent).toContain(
+      "Customer 31: finished without anyone recorded as measuring, so it counts as the customer's and carries no measurement fee. Sent as by user.",
+    );
+    expect(options()).toEqual(["by_user", `staff:${STAFF_ID}`]);
     expect(posts).toEqual([]);
-    await pick("by_user");
+    await pick(`staff:${STAFF_ID}`);
     await saveAndSend();
 
     const saved = posts.filter((p) => p.measuredBy).map((p) => [p.id, p.measuredBy]);
     expect(saved).toEqual([
-      [id(8), { type: "by_user" }],
-      [id(9), { type: "by_user" }],
+      [id(8), { type: "staff", staffId: STAFF_ID }],
+      [id(9), { type: "staff", staffId: STAFF_ID }],
+      [id(31), { type: "by_user" }],
     ]);
     const sentIds = posts.filter((p) => p.isFinal).map((p) => p.id);
-    expect(sentIds.sort()).toEqual([id(7), id(8), id(9)]);
+    expect(sentIds.sort()).toEqual([id(7), id(8), id(9), id(31)]);
     expect(posts.some((p) => p.id === id(6))).toBe(false);
     expect(dialog()).toBeNull();
+  });
+
+  it("names a finished Result only an Owner or Admin can give a Staff profile, and does not send it", async () => {
+    await mount([row(32, { ...HAND_FINISHED, measured_by_type: "staff" }), row(33, DRAFT)], "dropped");
+    await act(async () => (host.querySelector('[aria-label="Select all rows"]') as HTMLInputElement).click());
+    await press(outsideMenus("Send to Telegram").find((b) => !b.closest("tr")));
+
+    expect(dialog()?.textContent).toContain("Not sent: Customer 32. Only an Owner or Admin can choose who measured it, on the Result.");
+    await pick("by_user");
+    await saveAndSend();
+
+    expect(posts.some((p) => p.id === id(32))).toBe(false);
+    expect(posts.filter((p) => p.isFinal).map((p) => p.id)).toEqual([id(33)]);
   });
 
   it("a Paired build is one row and sends its anchor", async () => {

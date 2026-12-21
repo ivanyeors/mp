@@ -150,7 +150,7 @@ const mount = async (rows: unknown[], opts: { tab?: string; canLinkCustomers?: b
   root = createRoot(host);
   await act(async () =>
     root!.render(
-      <ResultsPage
+      <ResultsPage canEdit
         initialData={{
           responses: { ok: true, rows: rows as never, locations: [], count: rows.length, limit: 200, offset: 0 },
           staff: { ok: true, rows: [] },

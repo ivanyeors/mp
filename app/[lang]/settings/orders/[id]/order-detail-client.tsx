@@ -214,8 +214,10 @@ function normalizeOrderRow(row: Record<string, unknown>): Order {
 
 export default function OrderDetailPage({
     initialData,
+    canEdit,
 }: {
     initialData?: OrderDetailInitialData;
+    canEdit: boolean;
 }) {
     const pathname = usePathname() ?? "/";
     const locale = getLocaleFromPathname(pathname) ?? DEFAULT_LOCALE;
@@ -746,6 +748,7 @@ export default function OrderDetailPage({
             link={paymentLink}
             live={watching ? paymentWatch : null}
             compact={!cardOnTop}
+            canEdit={canEdit}
             onPaid={() => void refreshAfterPayment()}
         />
     ) : null;
@@ -929,7 +932,7 @@ export default function OrderDetailPage({
                                     <p className="pt-1 text-xs text-muted-foreground">{orderEarnLine(initialData.pointsEarn)}</p>
                                 ) : null}
                             </div>
-                            {canRestock && (
+                            {canEdit && canRestock && (
                                 <Dialog
                                     open={restockOpen}
                                     onOpenChange={(next) => {
@@ -1264,6 +1267,7 @@ export default function OrderDetailPage({
                                 </Button>
                             )}
 
+                            {canEdit ? (
                             <div className="flex gap-2 pt-2 border-t">
                                 <Input
                                     placeholder="Add a note to this order…"
@@ -1289,6 +1293,7 @@ export default function OrderDetailPage({
                                     )}
                                 </Button>
                             </div>
+                            ) : null}
                         </CardContent>
                     </Card>
                 </div>
@@ -1314,6 +1319,7 @@ export default function OrderDetailPage({
                                 </p>
                             ) : null}
                             <OrderJourney order={order} />
+                            {canEdit ? (
                             <div className="flex gap-2 border-t pt-3">
                                 <Select
                                     value={newStatus}
@@ -1353,6 +1359,7 @@ export default function OrderDetailPage({
                                     )}
                                 </Button>
                             </div>
+                            ) : null}
                         </CardContent>
                     </Card>
 
@@ -1448,7 +1455,7 @@ export default function OrderDetailPage({
                                                             <ExternalLink className="h-3.5 w-3.5" />
                                                         </Link>
                                                     </Button>
-                                                    {resultAwaitsPayment(r) ? null : (
+                                                    {!canEdit || resultAwaitsPayment(r) ? null : (
                                                         <Button
                                                             size="icon"
                                                             variant="ghost"
@@ -1467,6 +1474,7 @@ export default function OrderDetailPage({
                             ) : (
                                 <p className="text-sm text-muted-foreground">No linked result.</p>
                             )}
+                            {canEdit ? (
                             <div className="flex gap-2">
                                 <Dialog open={linkDialogOpen} onOpenChange={(open) => {
                                     setLinkDialogOpen(open);
@@ -1546,6 +1554,7 @@ export default function OrderDetailPage({
                                     Create result
                                 </Button>
                             </div>
+                            ) : null}
                         </CardContent>
                     </Card>
 
@@ -1612,9 +1621,10 @@ export default function OrderDetailPage({
                         <CardContent className="space-y-3">
                             <EasyshipFulfilment
                                 order={order}
+                                canEdit={canEdit}
                                 onChanged={() => Promise.all([fetchOrder(), fetchTimeline()])}
                             />
-                            {fulfilment === "await_payment" ? (
+                            {!canEdit && fulfilment ? null : fulfilment === "await_payment" ? (
                                 <p className="text-sm text-muted-foreground">
                                     {collectLocation
                                         ? "Mark it as collected once the order is paid."
@@ -1763,6 +1773,8 @@ export default function OrderDetailPage({
                                     <span className="text-muted-foreground">Stock</span>
                                     {order.inventory_deducted_at ? (
                                         <span>Deducted {formatDate(order.inventory_deducted_at)}</span>
+                                    ) : !canEdit ? (
+                                        <span>Not deducted</span>
                                     ) : (
                                         <Button
                                             size="sm"
@@ -1800,7 +1812,7 @@ export default function OrderDetailPage({
                                     {order.refund_request_note && (
                                         <p className="text-xs">{order.refund_request_note}</p>
                                     )}
-                                    {pendingRefundRequest && (
+                                    {canEdit && pendingRefundRequest && (
                                         <>
                                             <label className="flex items-start gap-2 text-xs cursor-pointer max-md:min-h-11 max-md:items-center max-md:gap-3">
                                                 <input
@@ -1853,6 +1865,7 @@ export default function OrderDetailPage({
                             {actionError && cancelOpen && (
                                 <p className="text-sm text-destructive pt-1">{actionError}</p>
                             )}
+                            {canEdit ? (
                             <div className="flex flex-col gap-2 pt-2 border-t">
                                 {canRecordRefund && (
                                     <RecordRefundDialog
@@ -1912,6 +1925,7 @@ export default function OrderDetailPage({
                                     </Dialog>
                                 )}
                             </div>
+                            ) : null}
                         </CardContent>
                     </Card>
 
@@ -1985,7 +1999,9 @@ export default function OrderDetailPage({
                                 onChange={(e) => setInternalNotes(e.target.value)}
                                 rows={4}
                                 className="resize-none"
+                                readOnly={!canEdit}
                             />
+                            {canEdit ? (
                             <Button
                                 size="sm"
                                 variant="outline"
@@ -2000,6 +2016,7 @@ export default function OrderDetailPage({
                                 )}
                                 Save notes
                             </Button>
+                            ) : null}
                         </CardContent>
                     </Card>
                 </div>

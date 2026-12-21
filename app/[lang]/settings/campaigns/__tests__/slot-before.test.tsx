@@ -93,7 +93,7 @@ function open() {
   act(() =>
     root!.render(
       <>
-        <CampaignEditor
+        <CampaignEditor canEdit canSend
           campaign={null}
           draft={{ ...EMPTY_CAMPAIGN_DRAFT, name: "New", audience: "segment", segmentId: id(2) }}
           stats={null}

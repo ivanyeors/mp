@@ -8,7 +8,7 @@ import { COVER_ID, REQUEST, draftAnswer } from "@/lib/email-campaigns/__tests__/
 type Row = Record<string, unknown>;
 
 const h = vi.hoisted(() => ({
-  permissions: new Set<string>(["campaigns"]),
+  permissions: new Set<string>(["campaigns", "campaigns-edit"]),
   tables: {} as Record<string, Record<string, unknown>[]>,
   reads: [] as string[],
   writes: [] as string[],
@@ -114,7 +114,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   resetRateLimits();
   vi.spyOn(console, "error").mockImplementation(() => {});
-  h.permissions = new Set(["campaigns"]);
+  h.permissions = new Set(["campaigns", "campaigns-edit"]);
   h.tables = {
     site_settings: [],
     customers: [{ id: "c1", first_name: "Mei Ling", last_name: "Tan", email: "meiling.tan@example.com" }],
@@ -129,8 +129,8 @@ beforeEach(() => {
 });
 
 describe("POST /api/campaigns/ai-draft", () => {
-  it("checks the campaigns permission first, before anything is read or asked", async () => {
-    h.permissions = new Set(["customers"]);
+  it("checks campaigns-edit first, before anything is read or asked", async () => {
+    h.permissions = new Set(["campaigns"]);
     const fake = useClaude([{ text: draftAnswer() }]);
     const res = await post();
     expect(res.status).toBe(403);

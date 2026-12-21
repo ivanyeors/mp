@@ -104,7 +104,12 @@ const PAID = {
   updated_at: "2026-12-16T02:00:00Z",
 };
 
-const mount = async (ownerOrAdmin: boolean, response: Record<string, unknown> = {}) => {
+const PAID_ORDER = {
+  order_number: "MP-20261216-0005",
+  order: { id: "o1", total: 396, currency: "SGD", status: "delivered", paid_at: "2026-12-16T03:00:00Z", delivered_at: null },
+};
+
+const mount = async (ownerOrAdmin: boolean, response: Record<string, unknown> = {}, order: Record<string, unknown> = PAID_ORDER) => {
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
@@ -115,12 +120,12 @@ const mount = async (ownerOrAdmin: boolean, response: Record<string, unknown> = 
           {
             detail: {
               response: { ...PAID, ...response },
-              order_number: "MP-20261216-0005",
-              order: { id: "o1", total: 396, currency: "SGD", status: "delivered", paid_at: "2026-12-16T03:00:00Z", delivered_at: null },
+              ...order,
               suggestion: null,
             },
             assignPrep: null,
             fillingItems: [],
+            canEdit: true,
             fillingMix: null,
             staff: STAFF,
             ownerOrAdmin,
@@ -185,5 +190,49 @@ describe("Measured by on a Result not yet sent to the group", () => {
     expect(picker()?.disabled).toBe(false);
     expect(options()).toEqual(["by user", "Wei", "Jess"]);
     expect(field().textContent).not.toMatch(/stays as sent|measurement fee/);
+  });
+});
+
+describe("Measured by on a Result Staff finished by hand", () => {
+  const HAND_FINISHED = { is_final: false, status: "held", order_id: null, final_amount: 436 };
+  const NO_ORDER = { order_number: null, order: null };
+
+  it("is locked for a custom role, saying only an Owner or Admin can change it", async () => {
+    await mount(false, HAND_FINISHED, NO_ORDER);
+    expect(picker()?.disabled).toBe(true);
+    expect(field().textContent).toContain("Finished by Staff, so only an Owner or Admin can change who measured.");
+    expect(field().textContent).not.toContain("stays as sent");
+  });
+
+  it("stays locked for a custom role after Request payment moves it on", async () => {
+    await mount(false, { ...HAND_FINISHED, status: "assigned" }, NO_ORDER);
+    expect(picker()?.disabled).toBe(true);
+  });
+
+  it("is open to an Owner or Admin among Staff profiles only, says why, and saves the pick", async () => {
+    await mount(true, HAND_FINISHED, NO_ORDER);
+    expect(picker()?.disabled).toBe(false);
+    expect(options()).toEqual(["Wei", "Jess"]);
+    expect(field().textContent).toContain(
+      "Finished by Staff, so only another Staff profile can be picked: switching to the customer would change the measurement fee.",
+    );
+    await choose("Jess");
+    expect(posts).toEqual([{ id: "r1", data: {}, measuredBy: { type: "staff", staffId: JESS } }]);
+  });
+
+  it("stays locked for an Owner or Admin when the customer measured, with the fee as the reason", async () => {
+    await mount(true, { ...HAND_FINISHED, measured_by_type: "by_user", measured_by_staff_id: null }, NO_ORDER);
+    expect(picker()?.disabled).toBe(true);
+    expect(field().textContent).toContain("Measured by the customer, so it stays: switching to Staff would add the measurement fee.");
+  });
+
+  it("is the same Mbolster card, locked for a custom role", async () => {
+    await mount(
+      false,
+      { ...HAND_FINISHED, product_type: "bolster", suggested_size: null, suggested_tier: null, assigned_size: null, assigned_tier: null, assigned_length: "medium" },
+      NO_ORDER,
+    );
+    expect(picker()?.disabled).toBe(true);
+    expect(field().textContent).toContain("only an Owner or Admin can change who measured");
   });
 });

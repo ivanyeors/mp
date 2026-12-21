@@ -12,11 +12,12 @@ const h = vi.hoisted(() => ({
   markPaid: vi.fn(),
   listPayments: vi.fn(),
   stripeDown: false,
+  asked: [] as string[],
 }));
 
 vi.mock("@/lib/auth/admin", () => ({
   requireAdmin: async (permission: string) => {
-    expect(permission).toBe("orders");
+    h.asked.push(permission);
     if (h.denied) return NextResponse.json({ error: "no" }, { status: Number(h.denied) });
     return null;
   },
@@ -69,6 +70,7 @@ beforeEach(() => {
   process.env.NEXT_PUBLIC_SITE_URL = "https://custom.mpillow.com";
   resetRateLimits();
   h.denied = null;
+  h.asked = [];
   vi.clearAllMocks();
   h.quote.mockResolvedValue({
     ok: true,
@@ -87,17 +89,18 @@ beforeEach(() => {
   h.stripeDown = false;
 });
 
-describe("Staff routes need the orders permission", () => {
+describe("Staff routes need the orders permission, and orders-edit to change anything", () => {
   it.each([
-    ["create", () => create(post("/api/staff-orders", body))],
-    ["quote", () => quote(post("/api/staff-orders/quote", body))],
-    ["options", () => options(new Request(`https://x.test/api/staff-orders/options?customer_id=${CUSTOMER}`))],
-    ["send", () => send(post("/api/staff-orders/order-1/send"), { params: Promise.resolve({ id: "order-1" }) })],
-    ["mark paid", () => markPaid(post("/api/staff-orders/order-1/mark-paid", CASH), { params: Promise.resolve({ id: "order-1" }) })],
-    ["Stripe payments", () => stripePayments(new Request("https://x.test/api/staff-orders/stripe-payments?amount=39"))],
-  ])("%s answers 403 without it, and touches nothing", async (_name, call) => {
+    ["create", "orders-edit", () => create(post("/api/staff-orders", body))],
+    ["quote", "orders-edit", () => quote(post("/api/staff-orders/quote", body))],
+    ["options", "orders", () => options(new Request(`https://x.test/api/staff-orders/options?customer_id=${CUSTOMER}`))],
+    ["send", "orders-edit", () => send(post("/api/staff-orders/order-1/send"), { params: Promise.resolve({ id: "order-1" }) })],
+    ["mark paid", "orders-edit", () => markPaid(post("/api/staff-orders/order-1/mark-paid", CASH), { params: Promise.resolve({ id: "order-1" }) })],
+    ["Stripe payments", "orders", () => stripePayments(new Request("https://x.test/api/staff-orders/stripe-payments?amount=39"))],
+  ])("%s answers 403 without %s, and touches nothing", async (_name, key, call) => {
     h.denied = "403";
     expect((await call()).status).toBe(403);
+    expect(h.asked).toEqual([key]);
     expect(h.quote).not.toHaveBeenCalled();
     expect(h.create).not.toHaveBeenCalled();
     expect(h.send).not.toHaveBeenCalled();

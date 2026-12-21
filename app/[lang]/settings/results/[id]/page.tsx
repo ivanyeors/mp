@@ -67,7 +67,7 @@ export default async function ResultDetailRoute({
   const staffPromise = listStaffProfiles({ includeArchived: true }).catch(() => null);
 
   const staffLinkedPromise =
-    response && response.customer_id && hasPermission(ctx, "customers-edit")
+    response && response.customer_id && hasPermission(ctx, "customers-edit") && hasPermission(ctx, "results-edit")
       ? staffLinkedIds(supabaseAdmin(), [String(response.id)])
           .then((ids) => ids.has(String(response.id)))
           .catch(() => false)
@@ -102,8 +102,9 @@ export default async function ResultDetailRoute({
     customerId,
     customer,
     sizingPhotos,
+    canEdit: hasPermission(ctx, "results-edit"),
     canViewCustomers: hasPermission(ctx, "customers"),
-    canEditCustomer: hasPermission(ctx, "customers-edit"),
+    canEditCustomer: hasPermission(ctx, "customers-edit") && hasPermission(ctx, "results-edit"),
     customerLinkedByStaff,
     finishRequested: finish === "1",
     staff: staff ? (hasPermission(ctx, "users") ? staff : withoutLoginEmails(staff)) : null,

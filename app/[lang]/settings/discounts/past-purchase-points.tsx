@@ -22,11 +22,13 @@ export function PastPurchasePoints({
     unsavedRate,
     pointsOn,
     onGranted,
+    canEdit,
 }: {
     savedRate: number | null;
     unsavedRate: number | null;
     pointsOn: boolean;
     onGranted: () => void;
+    canEdit: boolean;
 }) {
     const [preview, setPreview] = useState<PastPurchasePreview | null>(null);
     const [error, setError] = useState<string | null>(null);
@@ -142,7 +144,7 @@ export function PastPurchasePoints({
                         </p>
                     ) : null}
 
-                    {preview.customers > 0 ? (
+                    {canEdit && preview.customers > 0 ? (
                         <Button variant="outline" onClick={() => setConfirming(true)} disabled={rateChanged}>
                             Give points for past purchases…
                         </Button>

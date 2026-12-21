@@ -101,7 +101,7 @@ function mount(draft: CampaignDraft = DRAFT, ai: AiWritingAvailability = ON) {
   act(() =>
     root!.render(
       <>
-        <CampaignEditor campaign={SAVED} draft={draft} stats={null} segments={[]} staffEmail="owner@mpillow.com" ai={ai} />
+        <CampaignEditor canEdit canSend campaign={SAVED} draft={draft} stats={null} segments={[]} staffEmail="owner@mpillow.com" ai={ai} />
         <Toaster />
       </>,
     ),

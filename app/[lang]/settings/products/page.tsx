@@ -1,5 +1,6 @@
 import { DEFAULT_LOCALE, isSupportedLocale, type Locale } from "@/lib/i18n/locales";
 import { requireAdminPage } from "@/lib/auth/admin";
+import { canEditTab, resolveTab } from "@/lib/auth/page-tabs";
 import { hasPermission } from "@/lib/auth/permissions";
 import { listAdminProducts } from "@/lib/ecommerce/admin/products";
 import { getCategoryTree } from "@/lib/ecommerce/categories";
@@ -41,7 +42,9 @@ export default async function SettingsProductsPage({
         <ProductsClient
             initialData={initialData}
             categories={categoryTree as Category[]}
-            initialTab={tab === "categories" || tab === "shop" ? tab : "products"}
+            initialTab={resolveTab("products", tab, ctx.permissions) ?? "products"}
+            canEdit={hasPermission(ctx, "products-edit")}
+            canEditCategories={canEditTab("products", "categories", ctx.permissions)}
             stripeMode={stripeMode()}
             canUpload={hasPermission(ctx, "media-edit")}
         />

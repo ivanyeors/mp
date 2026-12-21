@@ -112,7 +112,7 @@ export async function POST(
   req: Request,
   { params }: { params: Promise<{ id: string }> },
 ) {
-  const denied = await requireAdmin("results");
+  const denied = await requireAdmin("results-edit");
   if (denied) return denied;
 
   const { id } = await params;

@@ -65,7 +65,9 @@ export function SeoCard({
   offer,
   onRun,
   onClear,
+  canEdit,
 }: {
+  canEdit: boolean;
   slug: string;
   onSlug: (slug: string) => void;
   slugLocked: boolean;
@@ -95,57 +97,59 @@ export function SeoCard({
       <TabsContent key={l.code} value={l.code} className="space-y-4 pt-3">
         {mine ? <SeoOfferView key={mine.status} offer={mine} onUse={apply} onTryAgain={() => onRun(mine.request)} onDiscard={onClear} /> : null}
         <SearchPreview locale={l.code} slug={slug} c={c} />
-        <div className="space-y-1.5">
-          <div className="flex items-baseline justify-between gap-2">
-            <Label htmlFor={`seo-title-${l.code}`}>SEO title</Label>
-            <Meter n={displayWidth(productPageTitle(name))} range={PRODUCT_SEO_TARGETS.title} title="How wide the whole title is in search results, the brand included" />
+        <fieldset disabled={!canEdit} className="min-w-0 space-y-4">
+          <div className="space-y-1.5">
+            <div className="flex items-baseline justify-between gap-2">
+              <Label htmlFor={`seo-title-${l.code}`}>SEO title</Label>
+              <Meter n={displayWidth(productPageTitle(name))} range={PRODUCT_SEO_TARGETS.title} title="How wide the whole title is in search results, the brand included" />
+            </div>
+            <Input
+              id={`seo-title-${l.code}`}
+              value={c.seo_title ?? ""}
+              onChange={(e) => update(l.code, "seo_title", e.target.value)}
+              placeholder={c.title?.trim() || "Defaults to the product title"}
+              aria-describedby={`seo-title-${l.code}-hint`}
+            />
+            <p id={`seo-title-${l.code}-hint`} className="text-xs text-muted-foreground">
+              {name.includes(PRODUCT_TITLE_BRAND) ? "Names the brand, so it shows as written." : `“${PRODUCT_TITLE_SUFFIX.trim()}” is added after it.`} Empty uses the product title.
+            </p>
           </div>
-          <Input
-            id={`seo-title-${l.code}`}
-            value={c.seo_title ?? ""}
-            onChange={(e) => update(l.code, "seo_title", e.target.value)}
-            placeholder={c.title?.trim() || "Defaults to the product title"}
-            aria-describedby={`seo-title-${l.code}-hint`}
-          />
-          <p id={`seo-title-${l.code}-hint`} className="text-xs text-muted-foreground">
-            {name.includes(PRODUCT_TITLE_BRAND) ? "Names the brand, so it shows as written." : `“${PRODUCT_TITLE_SUFFIX.trim()}” is added after it.`} Empty uses the product title.
-          </p>
-        </div>
-        <div className="space-y-1.5">
-          <div className="flex items-baseline justify-between gap-2">
-            <Label htmlFor={`seo-answer-${l.code}`}>Answer lede</Label>
-            <Meter n={countWords(c.seo_answer ?? "", l.counts)} range={lede} unit={l.counts} />
+          <div className="space-y-1.5">
+            <div className="flex items-baseline justify-between gap-2">
+              <Label htmlFor={`seo-answer-${l.code}`}>Answer lede</Label>
+              <Meter n={countWords(c.seo_answer ?? "", l.counts)} range={lede} unit={l.counts} />
+            </div>
+            <Textarea
+              id={`seo-answer-${l.code}`}
+              value={c.seo_answer ?? ""}
+              onChange={(e) => update(l.code, "seo_answer", e.target.value)}
+              placeholder="A direct answer to “What is this?”, shown under the product title"
+              rows={5}
+              aria-describedby={`seo-answer-${l.code}-hint`}
+            />
+            <p id={`seo-answer-${l.code}-hint`} className="text-xs text-muted-foreground">
+              What AI answers quote. Aim for {lede.min} to {lede.max} {l.counts}.
+            </p>
           </div>
-          <Textarea
-            id={`seo-answer-${l.code}`}
-            value={c.seo_answer ?? ""}
-            onChange={(e) => update(l.code, "seo_answer", e.target.value)}
-            placeholder="A direct answer to “What is this?”, shown under the product title"
-            rows={5}
-            aria-describedby={`seo-answer-${l.code}-hint`}
-          />
-          <p id={`seo-answer-${l.code}-hint`} className="text-xs text-muted-foreground">
-            What AI answers quote. Aim for {lede.min} to {lede.max} {l.counts}.
-          </p>
-        </div>
-        <div className="space-y-1.5">
-          <div className="flex items-baseline justify-between gap-2">
-            <Label htmlFor={`seo-desc-${l.code}`}>SEO description</Label>
-            <Meter n={displayWidth(c.seo_description ?? "")} range={PRODUCT_SEO_TARGETS.description} title="How wide it is in search results" />
+          <div className="space-y-1.5">
+            <div className="flex items-baseline justify-between gap-2">
+              <Label htmlFor={`seo-desc-${l.code}`}>SEO description</Label>
+              <Meter n={displayWidth(c.seo_description ?? "")} range={PRODUCT_SEO_TARGETS.description} title="How wide it is in search results" />
+            </div>
+            <Textarea
+              id={`seo-desc-${l.code}`}
+              value={c.seo_description ?? ""}
+              onChange={(e) => update(l.code, "seo_description", e.target.value)}
+              placeholder="Defaults to the short description"
+              rows={3}
+              aria-describedby={`seo-desc-${l.code}-hint`}
+            />
+            <p id={`seo-desc-${l.code}-hint`} className="text-xs text-muted-foreground">
+              Under the title in search results. Aim for {PRODUCT_SEO_TARGETS.description.min} to {PRODUCT_SEO_TARGETS.description.max}
+              {l.counts === "characters" ? " (a Chinese character counts as two)" : ""}.
+            </p>
           </div>
-          <Textarea
-            id={`seo-desc-${l.code}`}
-            value={c.seo_description ?? ""}
-            onChange={(e) => update(l.code, "seo_description", e.target.value)}
-            placeholder="Defaults to the short description"
-            rows={3}
-            aria-describedby={`seo-desc-${l.code}-hint`}
-          />
-          <p id={`seo-desc-${l.code}-hint`} className="text-xs text-muted-foreground">
-            Under the title in search results. Aim for {PRODUCT_SEO_TARGETS.description.min} to {PRODUCT_SEO_TARGETS.description.max}
-            {l.counts === "characters" ? " (a Chinese character counts as two)" : ""}.
-          </p>
-        </div>
+        </fieldset>
       </TabsContent>
     );
   };
@@ -171,7 +175,7 @@ export function SeoCard({
                 onChange={(e) => onSlug(e.target.value)}
                 placeholder="product-slug"
                 className="text-base md:text-sm"
-                disabled={slugLocked}
+                disabled={slugLocked || !canEdit}
                 aria-describedby={slugLocked ? "slug-input-hint" : undefined}
               />
               {slugLocked ? (
@@ -200,7 +204,7 @@ export function SeoCard({
                     })}
                   </TabsList>
                 </div>
-                {ai.on ? <GenerateSeo ai={ai} locale={locale} content={content} offer={offer} onRun={onRun} onStop={onClear} /> : null}
+                {ai.on && canEdit ? <GenerateSeo ai={ai} locale={locale} content={content} offer={offer} onRun={onRun} onStop={onClear} /> : null}
               </div>
               {PRODUCT_LOCALES.map(tab)}
             </Tabs>

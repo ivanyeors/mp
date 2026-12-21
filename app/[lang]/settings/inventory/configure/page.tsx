@@ -1,6 +1,5 @@
 import { DEFAULT_LOCALE, isSupportedLocale, type Locale } from "@/lib/i18n/locales";
 import { requireAdminPage } from "@/lib/auth/admin";
-import { hasPermission } from "@/lib/auth/permissions";
 
 import { ConfigureClient, type ConfigureTab } from "./configure-client";
 
@@ -15,11 +14,6 @@ export default async function ConfigureInventoryPage({
 }) {
   const [{ lang }, { tab }] = await Promise.all([params, searchParams]);
   const locale: Locale = isSupportedLocale(lang) ? lang : DEFAULT_LOCALE;
-  const ctx = await requireAdminPage("configure", locale);
-  return (
-    <ConfigureClient
-      initialTab={TABS.find((t) => t === tab) ?? "products"}
-      canUpload={hasPermission(ctx, "media-edit")}
-    />
-  );
+  await requireAdminPage("configure", locale);
+  return <ConfigureClient initialTab={TABS.find((t) => t === tab) ?? "products"} />;
 }

@@ -50,7 +50,7 @@ const apiRoutes = [
   "app/api/settings/rules-engine/[flow]/evaluate/route.ts",
 ];
 for (const r of apiRoutes) {
-  assert.match(read(r), /requireAdminContext\("rules-engine"\)/);
+  assert.match(read(r), /requireAdminContext\("rules-engine(-edit)?"\)/);
 }
 
 const draftRoute = read("app/api/settings/rules-engine/[flow]/route.ts");

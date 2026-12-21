@@ -44,7 +44,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
 }
 
 export async function PATCH(req: Request, { params }: { params: Promise<{ id: string }> }) {
-  const denied = await requireAdmin("orders");
+  const denied = await requireAdmin("orders-edit");
   if (denied) return denied;
 
   const { id } = await params;

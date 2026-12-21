@@ -11,7 +11,7 @@ vi.mock("@/lib/auth/admin", () => ({
     userId: "auth-solo",
     email: "solo@mpillow.test",
     memberId: "m-solo",
-    permissions: new Set(["results", "orders"]),
+    permissions: new Set(["results", "results-edit", "orders", "orders-edit"]),
   }),
 }));
 vi.mock("@/lib/staff-orders/dropped-paid-in-store", () => ({ recordPaidInStore: h.record, quotePaidInStore: vi.fn() }));

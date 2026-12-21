@@ -71,6 +71,7 @@ vi.mock("@/lib/supabase/client", () => {
 });
 
 const { default: InventoryPage } = await import("../page");
+const { PageCanEditProvider } = await import("@/components/settings/page-can-edit");
 
 const item = (id: number, category: string, name: string, size: string | null, subtype: string | null = null) => ({
   id,
@@ -113,7 +114,13 @@ beforeEach(async () => {
   const host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
-  act(() => root!.render(<InventoryPage />));
+  act(() =>
+    root!.render(
+      <PageCanEditProvider canEdit>
+        <InventoryPage />
+      </PageCanEditProvider>,
+    ),
+  );
   await until(() => tile("Custom pillow"));
 });
 afterEach(async () => {

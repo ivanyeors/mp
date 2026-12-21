@@ -136,6 +136,7 @@ const mount = async (fillingMix: unknown = null) => {
               { id: 12, name: "M soft" },
             ]),
             fillingItems: [],
+            canEdit: true,
             fillingMix,
           } as never
         }

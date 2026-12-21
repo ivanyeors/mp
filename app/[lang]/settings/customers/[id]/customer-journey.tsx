@@ -115,6 +115,7 @@ export type JourneyViewer = { userId: string; grantsAll: boolean };
 export function CustomerJourney({
     customerId,
     canEdit,
+    canViewInvoice = false,
     canSendInvoice = false,
     viewer,
     initialNotes,
@@ -130,6 +131,7 @@ export function CustomerJourney({
 }: {
     customerId: string;
     canEdit: boolean;
+    canViewInvoice?: boolean;
     canSendInvoice?: boolean;
     viewer: JourneyViewer;
     initialNotes: CustomerNote[] | null;
@@ -307,7 +309,7 @@ export function CustomerJourney({
     };
 
     const entryActions = (entry: ShownTimelineEntry): ReactNode => {
-        if (entry.kind === "order.paid") return canSendInvoice ? <InvoiceActions orderId={entry.ref.id} /> : null;
+        if (entry.kind === "order.paid") return canViewInvoice ? <InvoiceActions orderId={entry.ref.id} canSend={canSendInvoice} /> : null;
         if (!canEdit) return null;
         if (entry.kind === "note.added") {
             const note = notes.find((n) => n.id === entry.ref.id);

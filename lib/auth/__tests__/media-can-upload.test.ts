@@ -1,4 +1,4 @@
-import { isValidElement, type ReactElement } from "react";
+import type { ReactElement } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Permission } from "@/lib/auth/permissions";
 
@@ -30,9 +30,6 @@ vi.mock("@/lib/ecommerce/admin/products", () => ({
 vi.mock("@/lib/ecommerce/categories", () => ({ getCategoryTree: async () => [] }));
 vi.mock("@/lib/ai/page-availability", () => ({ readAiWritingAvailability: async () => ({ available: false }) }));
 vi.mock("@/lib/stripe/mode", () => ({ stripeMode: () => "test" }));
-vi.mock("@/app/[lang]/settings/inventory/configure/configure-client", () => ({ ConfigureClient: () => null }));
-
-const { MediaUploadProvider } = await import("@/components/ui/media-upload");
 
 type Loader = () => Promise<{ default: unknown }>;
 type Page = (props: { params: Promise<Record<string, string>>; searchParams: Promise<Record<string, string>> }) => Promise<unknown>;
@@ -56,7 +53,6 @@ const PAGES: [string, Permission[], Loader, Record<string, string>?, Record<stri
   ["New blog post", ["blogs", "blogs-edit"], () => import("@/app/[lang]/settings/blogs/[id]/page"), { id: "new" }],
   ["Products (Categories tab)", ["products", "categories"], () => import("@/app/[lang]/settings/products/page")],
   ["Product", ["products", "products-edit"], () => import("@/app/[lang]/settings/products/[id]/page"), { id: ID }],
-  ["Configure", ["configure", "configure-edit"], () => import("@/app/[lang]/settings/inventory/configure/page")],
 ];
 
 beforeEach(() => {
@@ -70,17 +66,4 @@ describe("each page that mounts the image picker hands it canUpload from media-e
       expect(await canUploadOf(load, [...keys, "media", "media-edit"], params, query)).toBe(true);
     });
   }
-
-  it("Inventory: its layout hands the picker canUpload from media-edit, since its page is a client file", async () => {
-    const { default: InventoryLayout } = await import("@/app/[lang]/settings/inventory/layout");
-    for (const [permissions, canUpload] of [
-      [["inventory", "media"], false],
-      [["inventory", "media", "media-edit"], true],
-    ] as const) {
-      h.permissions = new Set(permissions);
-      const tree = await InventoryLayout({ children: "page" });
-      expect(isValidElement(tree) && tree.type).toBe(MediaUploadProvider);
-      expect((tree as ReactElement<{ canUpload: boolean }>).props.canUpload).toBe(canUpload);
-    }
-  });
 });

@@ -28,8 +28,13 @@ const route = readFileSync("app/[lang]/settings/product-builder/filling-visuals/
 assert.doesNotMatch(route, /shape\s*:/i, "API accepts no shape field — color only");
 assert.equal(
   route.match(/const denied = await requireAdmin\('configure'\)/g)?.length,
-  3,
-  "GET, POST, and DELETE are admin-gated (settings-route policy)",
+  1,
+  "GET is gated by the View key (settings-route policy)",
+);
+assert.equal(
+  route.match(/const denied = await requireAdmin\('configure-edit'\)/g)?.length,
+  2,
+  "POST and DELETE are gated by the Edit key",
 );
 assert.match(route, /export async function GET/, "read path for the settings table");
 

@@ -48,7 +48,7 @@ export async function GET() {
 }
 
 export async function PUT(req: Request) {
-  const denied = await requireAdmin("results");
+  const denied = await requireAdmin("results-edit");
   if (denied) return denied;
 
   const body = await req.json().catch(() => null);

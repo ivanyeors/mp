@@ -56,7 +56,7 @@ function mount(campaign: Campaign) {
   const host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
-  act(() => root!.render(<CampaignEditor campaign={campaign} draft={campaign} stats={null} segments={[STAFF, RECENT, OWNERS]} staffEmail="owner@mpillow.com" />));
+  act(() => root!.render(<CampaignEditor canEdit canSend campaign={campaign} draft={campaign} stats={null} segments={[STAFF, RECENT, OWNERS]} staffEmail="owner@mpillow.com" />));
 }
 
 const chips = () => [...document.querySelectorAll("[aria-label='Segments left out'] li")].map((li) => li.textContent?.trim());

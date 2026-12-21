@@ -4,6 +4,7 @@ import { isDeepStrictEqual } from "node:util";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { assertAdmin } from "@/lib/auth/admin";
+import { hasPermission } from "@/lib/auth/permissions";
 import { recordAdminAction } from "@/lib/auth/audit";
 import { outsideTestRecipients, readTestRecipients, TEST_RECIPIENT_REFUSAL } from "@/lib/auth/test-recipients";
 import { CAMPAIGN_TEST_AUDIT_ACTION } from "@/lib/customer-migration/campaign-ledger";
@@ -135,7 +136,7 @@ export async function saveCampaign(
   id: string | null,
   input: CampaignDraftInput,
 ): Promise<{ ok: true; id: string } | Failure> {
-  const ctx = await assertAdmin("campaigns");
+  const ctx = await assertAdmin("campaigns-edit");
   const parsed = parseDraft(input);
   if (!parsed.ok) return parsed;
   const admin = supabaseAdmin();
@@ -181,7 +182,7 @@ export async function saveCampaign(
 }
 
 export async function duplicateCampaign(id: string): Promise<{ ok: true; id: string } | Failure> {
-  const ctx = await assertAdmin("campaigns");
+  const ctx = await assertAdmin("campaigns-edit");
   const source = await loadCampaign(id);
   if (!source) return NOT_FOUND;
   const name = `Copy of ${source.name}`.slice(0, 80);
@@ -244,9 +245,10 @@ export async function previewStarters(): Promise<{ ok: true; previews: Record<st
 }
 
 export async function archiveCampaignAction(id: string): Promise<{ ok: true } | Failure> {
-  const ctx = await assertAdmin("campaigns");
+  const ctx = await assertAdmin("campaigns-edit");
   const campaign = await loadCampaign(id);
   if (!campaign) return NOT_FOUND;
+  if (campaign.lockedAt && !campaign.completedAt && !hasPermission(ctx, "campaigns-send")) throw new Error("Forbidden");
   try {
     await archiveCampaign(supabaseAdmin(), id);
   } catch (err) {
@@ -265,7 +267,7 @@ export async function archiveCampaignAction(id: string): Promise<{ ok: true } | 
 export type CompleteAnswer = { ok: true; completedAt: string; final: boolean } | Failure;
 
 export async function completeCampaignAction(id: string): Promise<CompleteAnswer> {
-  const ctx = await assertAdmin("campaigns");
+  const ctx = await assertAdmin("campaigns-send");
   const campaign = await loadCampaign(id);
   if (!campaign) return NOT_FOUND;
   const blocked = completeBlocker(campaign);
@@ -329,7 +331,7 @@ export async function previewCampaign(
 export type PlacedCampaignImage = { assetId: string; url: string; width: number; height: number; hasAlpha: boolean };
 
 export async function placeCampaignImage(assetId: string): Promise<{ ok: true; image: PlacedCampaignImage } | Failure> {
-  await assertAdmin("campaigns");
+  await assertAdmin("campaigns-edit");
   if (typeof assetId !== "string" || !UUID.test(assetId)) return { ok: false, error: "That is not an image from the Media Library." };
   const { ensureEmailRenditions } = await import("@/lib/media-assets/email-renditions");
   try {
@@ -385,7 +387,7 @@ export async function sendCampaignTestAction(
   to: string[],
   { language = DEFAULT_LOCALE }: { language?: Locale } = {},
 ): Promise<{ ok: true; sent: number; failed: { to: string; error: string }[] } | Failure> {
-  const ctx = await assertAdmin("campaigns");
+  const ctx = await assertAdmin("campaigns-edit");
   const campaign = await loadCampaign(id);
   if (!campaign || campaign.archivedAt) return NOT_FOUND;
   if (!Array.isArray(to) || to.length > MAX_TEST_RECIPIENTS) {
@@ -413,7 +415,7 @@ export type WaveAnswer =
   | Failure;
 
 export async function planCampaignWave(id: string, req: WaveRequest, start = false): Promise<WaveAnswer> {
-  const ctx = await assertAdmin("campaigns");
+  const ctx = await assertAdmin("campaigns-send");
   const campaign = await loadCampaign(id);
   if (!campaign || campaign.archivedAt) return NOT_FOUND;
   if (campaign.completedAt) return { ok: false, error: COMPLETED_REFUSAL };
@@ -463,7 +465,7 @@ export async function sendCampaignBatchAction(
   id: string,
   batch: { wave: string; customerIds: string[]; retryFailed?: boolean; failuresInARow?: number },
 ): Promise<({ ok: true } & BatchResult) | Failure> {
-  await assertAdmin("campaigns");
+  await assertAdmin("campaigns-send");
   const campaign = await loadCampaign(id);
   if (!campaign) return NOT_FOUND;
   const ids = Array.isArray(batch.customerIds) ? batch.customerIds.filter((c) => typeof c === "string" && UUID.test(c)) : [];
@@ -492,7 +494,7 @@ export type KeepSendingChange =
 const CAP_ERROR = `A day's cap is 1 to ${KEEP_SENDING_MAX_CAP}.`;
 
 export async function changeKeepSending(id: string, change: KeepSendingChange): Promise<KeepSendingAnswer> {
-  const ctx = await assertAdmin("campaigns");
+  const ctx = await assertAdmin("campaigns-send");
   const campaign = await loadCampaign(id);
   if (!campaign || campaign.archivedAt) return NOT_FOUND;
   if (campaign.completedAt) return { ok: false, error: COMPLETED_REFUSAL };

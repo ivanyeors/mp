@@ -72,7 +72,15 @@ const TABS = ["connection", "addresses", "boxes", "rules", "tracking", "webhook"
 
 const statusLineOnPhone = "max-md:rounded-none max-md:border-0 max-md:bg-transparent max-md:py-0 max-md:shadow-none";
 
-export default function EasyshipSettingsPage({ initial, initialTab }: { initial?: EasyshipInitial; initialTab?: string }) {
+export default function EasyshipSettingsPage({
+  initial,
+  initialTab,
+  canEdit,
+}: {
+  initial?: EasyshipInitial;
+  initialTab?: string;
+  canEdit: boolean;
+}) {
   const [settings, setSettings] = useState<EasyshipSettings>(initial?.settings ?? DEFAULT_SETTINGS);
   const [seeded, setSeeded] = useState(!!initial?.settings);
   const [sync, setSync] = useState<SyncView>(initial?.sync ?? EMPTY_SYNC);
@@ -148,17 +156,19 @@ export default function EasyshipSettingsPage({ initial, initialTab }: { initial?
             <p className="text-sm text-muted-foreground">Account {sync.easyship_company_id}.</p>
           )}
         </div>
-        <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
-          <Button variant="outline" onClick={importLive} disabled={!!busy}>
-            {spin("import") ?? <Download className="h-4 w-4" />} <span>Import<span className="max-sm:sr-only"> from courier account</span></span>
-          </Button>
-          <Button variant="outline" onClick={syncNow} disabled={!!busy || !seeded}>
-            {spin("sync") ?? <RefreshCw className="h-4 w-4" />} Sync now
-          </Button>
-          <Button className="col-span-2" onClick={save} disabled={!!busy}>
-            {spin("save") ?? <Save className="h-4 w-4" />} Save &amp; sync
-          </Button>
-        </div>
+        {canEdit ? (
+          <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
+            <Button variant="outline" onClick={importLive} disabled={!!busy}>
+              {spin("import") ?? <Download className="h-4 w-4" />} <span>Import<span className="max-sm:sr-only"> from courier account</span></span>
+            </Button>
+            <Button variant="outline" onClick={syncNow} disabled={!!busy || !seeded}>
+              {spin("sync") ?? <RefreshCw className="h-4 w-4" />} Sync now
+            </Button>
+            <Button className="col-span-2" onClick={save} disabled={!!busy}>
+              {spin("save") ?? <Save className="h-4 w-4" />} Save &amp; sync
+            </Button>
+          </div>
+        ) : null}
       </div>
 
       {settingsError && (
@@ -192,26 +202,35 @@ export default function EasyshipSettingsPage({ initial, initialTab }: { initial?
         </TabsList>
 
         <TabsContent value="connection" forceMount className="mt-4 data-[state=inactive]:hidden">
-          <EasyshipPanel onShowAddresses={() => setTab("addresses")} />
+          <EasyshipPanel onShowAddresses={() => setTab("addresses")} canEdit={canEdit} />
         </TabsContent>
 
         <TabsContent value="tracking" className="mt-4">
-          <TrackingSection settings={settings} update={update} />
+          <fieldset disabled={!canEdit} className="min-w-0">
+            <TrackingSection settings={settings} update={update} />
+          </fieldset>
         </TabsContent>
         <TabsContent value="addresses" className="mt-4">
-          <AddressesSection addresses={settings.addresses} update={update} />
+          <fieldset disabled={!canEdit} className="min-w-0">
+            <AddressesSection addresses={settings.addresses} update={update} canEdit={canEdit} />
+          </fieldset>
         </TabsContent>
         <TabsContent value="boxes" className="mt-4">
-          <BoxesSection boxes={settings.boxes} boxForType={settings.box_for_type} update={update} />
+          <fieldset disabled={!canEdit} className="min-w-0">
+            <BoxesSection boxes={settings.boxes} boxForType={settings.box_for_type} update={update} canEdit={canEdit} />
+          </fieldset>
         </TabsContent>
         <TabsContent value="rules" className="mt-4">
           <ShippingRulesEditor
             rules={settings.shipping_rules}
             onChange={(rules) => update((d) => { d.shipping_rules = rules; })}
+            canEdit={canEdit}
           />
         </TabsContent>
         <TabsContent value="webhook" className="mt-4">
-          <WebhookSection webhook={settings.webhook} endpoint={endpoint} sync={sync} update={update} />
+          <fieldset disabled={!canEdit} className="min-w-0">
+            <WebhookSection webhook={settings.webhook} endpoint={endpoint} sync={sync} update={update} />
+          </fieldset>
         </TabsContent>
       </Tabs>
     </div>
@@ -369,7 +388,7 @@ const ADDRESS_FIELDS: Array<{ key: AddressTextKey; label: string; max: number; n
   { key: "country_alpha2", label: "Country (ISO-2)", max: 2 },
 ];
 
-function AddressesSection({ addresses, update }: { addresses: EasyshipAddress[]; update: Update }) {
+function AddressesSection({ addresses, update, canEdit }: { addresses: EasyshipAddress[]; update: Update; canEdit: boolean }) {
   return (
     <div className="space-y-4">
       <p className="text-sm text-muted-foreground">
@@ -381,14 +400,16 @@ function AddressesSection({ addresses, update }: { addresses: EasyshipAddress[];
           <CardContent className="space-y-4 py-5">
             <div className="flex items-center justify-between">
               <h3 className="font-medium">{a.company_name || a.line_1 || `Address ${i + 1}`}</h3>
-              <Button
-                variant="ghost"
-                size="sm"
-                aria-label="Remove address"
-                onClick={() => update((d) => { d.addresses.splice(i, 1); })}
-              >
-                <Trash2 className="h-4 w-4" />
-              </Button>
+              {canEdit ? (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  aria-label="Remove address"
+                  onClick={() => update((d) => { d.addresses.splice(i, 1); })}
+                >
+                  <Trash2 className="h-4 w-4" />
+                </Button>
+              ) : null}
             </div>
             <div className="grid gap-3 sm:grid-cols-2">
               {ADDRESS_FIELDS.map((f) => (
@@ -422,9 +443,11 @@ function AddressesSection({ addresses, update }: { addresses: EasyshipAddress[];
           </CardContent>
         </Card>
       ))}
-      <Button variant="outline" onClick={() => update((d) => { d.addresses.push(structuredClone(BLANK_ADDRESS)); })}>
-        <Plus className="h-4 w-4" /> Add address
-      </Button>
+      {canEdit ? (
+        <Button variant="outline" onClick={() => update((d) => { d.addresses.push(structuredClone(BLANK_ADDRESS)); })}>
+          <Plus className="h-4 w-4" /> Add address
+        </Button>
+      ) : null}
     </div>
   );
 }
@@ -442,10 +465,12 @@ function BoxesSection({
   boxes,
   boxForType,
   update,
+  canEdit,
 }: {
   boxes: EasyshipSettings["boxes"];
   boxForType: EasyshipSettings["box_for_type"];
   update: Update;
+  canEdit: boolean;
 }) {
   const renaming = useRef("");
   const remap = (d: EasyshipSettings, from: string, to: string | null) => {
@@ -496,14 +521,16 @@ function BoxesSection({
                   />
                 </div>
               ))}
-              <Button
-                variant="ghost"
-                size="sm"
-                aria-label="Remove box"
-                onClick={() => update((d) => { remap(d, d.boxes[i].name, null); d.boxes.splice(i, 1); })}
-              >
-                <Trash2 className="h-4 w-4" />
-              </Button>
+              {canEdit ? (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  aria-label="Remove box"
+                  onClick={() => update((d) => { remap(d, d.boxes[i].name, null); d.boxes.splice(i, 1); })}
+                >
+                  <Trash2 className="h-4 w-4" />
+                </Button>
+              ) : null}
             </div>
             <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
               <span className="text-xs text-muted-foreground">Used for</span>
@@ -550,12 +577,14 @@ function BoxesSection({
           </CardContent>
         </Card>
       ))}
-      <Button
-        variant="outline"
-        onClick={() => update((d) => { d.boxes.push({ name: "", outer_length: 0, outer_width: 0, outer_height: 0, weight: 0 }); })}
-      >
-        <Plus className="h-4 w-4" /> Add box
-      </Button>
+      {canEdit ? (
+        <Button
+          variant="outline"
+          onClick={() => update((d) => { d.boxes.push({ name: "", outer_length: 0, outer_width: 0, outer_height: 0, weight: 0 }); })}
+        >
+          <Plus className="h-4 w-4" /> Add box
+        </Button>
+      ) : null}
     </div>
   );
 }

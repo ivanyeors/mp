@@ -16,7 +16,7 @@ export const maxDuration = 120;
 export async function POST(req: Request) {
   let ctx;
   try {
-    ctx = await requireAdminContext("campaigns");
+    ctx = await requireAdminContext("campaigns-edit");
   } catch (res) {
     return res as NextResponse;
   }

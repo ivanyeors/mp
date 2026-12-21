@@ -103,7 +103,7 @@ afterEach(() => {
 
 type Extra = { count?: number; counts?: Record<string, number>; countsError?: string };
 const page = (rows: unknown[], extra: Extra) => (
-  <ResultsPage
+  <ResultsPage canEdit
     initialData={{
       responses: { ok: true, rows: rows as never, locations: [], count: extra.count ?? rows.length, limit: 200, offset: 0 },
       staff: { ok: true, rows: [] },

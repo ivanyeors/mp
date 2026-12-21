@@ -5,7 +5,7 @@ import { supabaseAdmin } from "@/lib/supabase/server";
 import { assertAdmin } from "@/lib/auth/admin";
 
 async function requireAuth() {
-  await assertAdmin("discounts");
+  await assertAdmin("discounts-edit");
 }
 
 export async function deleteCoupon(id: string) {

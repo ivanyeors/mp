@@ -582,3 +582,98 @@ describe("empty Staff work", () => {
     expect(h.onShowProfiles).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("the role in view is deleted elsewhere", () => {
+  const DESK_ONLY: StaffWorkSummary = {
+    ...SUMMARY,
+    totals: { results: 7, profilesActive: 2, measuredByStaff: 3, measuredByCustomer: 4, built: 5, nobodyChosen: 2 },
+    logins: [SUMMARY.logins[0]!],
+  };
+  const WITHOUT_DESK = ROLES.filter((r) => r.id !== "r-desk");
+  const onViewChange = vi.fn();
+
+  function show(roles: RoleRow[], lens: RolesLens = "work") {
+    if (!root) {
+      const host = document.createElement("div");
+      document.body.append(host);
+      root = createRoot(host);
+    }
+    act(() =>
+      root!.render(
+        <RolesTab
+          actor={OWNER}
+          roles={roles}
+          members={MEMBERS}
+          profiles={[]}
+          canEditRoles
+          canSeeStaffWork
+          initialView={{ scope: "r-desk", lens, profile: null }}
+          initialStaffWork={lens === "work" ? DESK_ONLY : null}
+          setRoles={() => {}}
+          onShowMembers={h.onShowMembers}
+          onShowProfiles={h.onShowProfiles}
+          onViewChange={onViewChange}
+        />,
+      ),
+    );
+  }
+
+  const railCurrent = () => document.querySelector('nav[aria-label="Roles"] [aria-current="true"]')?.textContent ?? null;
+  const heading = () => document.querySelector("h2")?.textContent ?? null;
+
+  beforeEach(() => onViewChange.mockReset());
+
+  it("Staff work falls back to All roles: the rail, header, summary and profile agree, and All roles is loaded", async () => {
+    window.history.replaceState(null, "", "/en-sg/settings/users?tab=roles&role=r-desk&show=work");
+    show(ROLES);
+    expect(railCurrent()).toMatch(/^Desk/);
+    expect(heading()).toBe("Desk");
+    expect(text()).toContain("Results worked on7by 2 Staff profiles");
+    await press(button("Open Amy's Results"));
+    expect(document.querySelector("h3")!.textContent).toBe("Amy");
+
+    show(WITHOUT_DESK);
+    await settle();
+
+    expect(h.loadStaffWorkSummary).toHaveBeenCalledTimes(1);
+    expect(h.loadStaffWorkSummary).toHaveBeenLastCalledWith({ from: "2026-11-22", to: "2026-12-21", scope: "all" });
+    expect(railCurrent()).toMatch(/^All roles/);
+    expect(heading()).toBe("All roles");
+    expect(text()).toContain("2 roles · 0 Members · 0 Staff profiles");
+    expect(document.querySelector("h3")).toBeNull();
+    expect(text()).toContain("Results worked on9by 3 Staff profiles");
+    expect(text()).not.toContain("Results worked on7");
+    expect([...document.querySelectorAll('th[scope="rowgroup"]')].map((th) => th.textContent)).toEqual([
+      "studio@example.comDeskShared login · 3 profiles",
+      "priya@example.comLeadPersonal login",
+    ]);
+    const url = new URL(window.location.href);
+    expect(url.searchParams.has("role")).toBe(false);
+    expect(url.searchParams.get("show")).toBe("work");
+    expect(onViewChange).toHaveBeenLastCalledWith({ scope: "all", lens: "work" });
+  });
+
+  it("while another page tab owns the URL, the fallback leaves that URL alone and still tells the page", async () => {
+    window.history.replaceState(null, "", "/en-sg/settings/users?tab=members");
+    show(ROLES);
+    show(WITHOUT_DESK);
+    await settle();
+    expect(window.location.search).toBe("?tab=members");
+    expect(onViewChange).toHaveBeenLastCalledWith({ scope: "all", lens: "work" });
+    expect(h.loadStaffWorkSummary).toHaveBeenLastCalledWith({ from: "2026-11-22", to: "2026-12-21", scope: "all" });
+  });
+
+  it("on Access it shows All roles and loads nothing until Staff work opens, then loads All roles", async () => {
+    show(ROLES, "access");
+    expect(heading()).toBe("Desk");
+    show(WITHOUT_DESK, "access");
+    await settle();
+    expect(heading()).toBe("All roles");
+    expect(text()).toContain("Compare what each role can open and change.");
+    expect(h.loadStaffWorkSummary).not.toHaveBeenCalled();
+    expect(onViewChange).toHaveBeenLastCalledWith({ scope: "all", lens: "access" });
+    await openLens("Staff work");
+    expect(h.loadStaffWorkSummary).toHaveBeenCalledTimes(1);
+    expect(h.loadStaffWorkSummary).toHaveBeenLastCalledWith({ from: "2026-11-22", to: "2026-12-21", scope: "all" });
+  });
+});

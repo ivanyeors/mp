@@ -95,8 +95,11 @@ export default async function CustomerDetailPage({
             canEdit={hasPermission(ctx, "customers-edit")}
             canFit={hasPermission(ctx, "customer-fittings")}
             canImport={hasPermission(ctx, "customer-import")}
-            canCreateOrder={hasPermission(ctx, "orders")}
-            canLinkResults={canSeeResults && hasPermission(ctx, "customers-edit")}
+            canCreateOrder={hasPermission(ctx, "orders-edit")}
+            canOpenOrders={hasPermission(ctx, "orders")}
+            canRecordPayments={hasPermission(ctx, "orders-edit") && hasPermission(ctx, "results-edit")}
+            canLinkResults={hasPermission(ctx, "results-edit") && hasPermission(ctx, "customers-edit")}
+            canEditResults={hasPermission(ctx, "results-edit")}
             viewer={{ userId: ctx.userId, grantsAll: ctx.grantsAll }}
             initialTab={parseCustomerTab(tabParam)}
         />

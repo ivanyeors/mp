@@ -44,7 +44,8 @@ const { default: ResultDetailRoute } = await import("../[id]/page");
 const open = async (...keys: string[]) => {
   h.permissions = new Set(["results", ...keys]);
   const el = await ResultDetailRoute({ params: Promise.resolve({ lang: "en-US", id: "r1" }) });
-  return (el as { props: { initialData: { customerId: string | null } } }).props.initialData;
+  return (el as { props: { initialData: { customerId: string | null; canEdit: boolean; canEditCustomer?: boolean } } }).props
+    .initialData;
 };
 
 beforeEach(() => {
@@ -68,5 +69,19 @@ describe("Result page: Open customer", () => {
       throw new Error("network");
     });
     expect((await open("customers")).customerId).toBeNull();
+  });
+});
+
+describe("Result page: canEdit follows Results Edit", () => {
+  it("is read-only for Results alone, even with Customers Edit", async () => {
+    const data = await open("customers", "customers-edit");
+    expect(data.canEdit).toBe(false);
+    expect(data.canEditCustomer).toBe(false);
+  });
+
+  it("can edit with Results Edit, and link a customer only with Customers Edit too", async () => {
+    expect((await open("results-edit")).canEdit).toBe(true);
+    expect((await open("results-edit", "customers")).canEditCustomer).toBe(false);
+    expect((await open("results-edit", "customers", "customers-edit")).canEditCustomer).toBe(true);
   });
 });

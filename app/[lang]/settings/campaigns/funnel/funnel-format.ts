@@ -239,9 +239,13 @@ export function zoneWords(move: PageMove, nameOf: (id: string) => string): strin
     return move.before ? `${head}, then “${nameOf(move.before)}”` : head;
 }
 
+const WRITES_A_CAMPAIGN = "/settings/campaigns/new";
+
 export function canOpenWith(permissions: readonly string[]): (href: string) => boolean {
     return (href) => {
-        const key = permissionForHref(href.split("?")[0]);
+        const path = href.split("?")[0];
+        if (path === WRITES_A_CAMPAIGN) return permissions.includes("campaigns-edit");
+        const key = permissionForHref(path);
         return !key || permissions.includes(key);
     };
 }

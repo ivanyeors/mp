@@ -32,7 +32,7 @@ type ResultRow = {
 type OrderRow = { id: string; status: string | null; delivered_at: string | null; needs_attention: boolean | null };
 
 export async function POST(req: NextRequest) {
-  const denied = await requireAdmin("results");
+  const denied = await requireAdmin("results-edit");
   if (denied) return denied;
 
   const parsed = BodySchema.safeParse(await req.json().catch(() => null));

@@ -38,7 +38,7 @@ export async function GET(req: Request) {
   }
 
   const staffCtx = await getAdminContext();
-  const forStaff = Boolean(staffCtx && hasPermission(staffCtx, "results"));
+  const forStaff = Boolean(staffCtx && hasPermission(staffCtx, "results-edit"));
 
   const admin = supabaseAdmin();
   const { data: items, error } = await admin

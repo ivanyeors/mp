@@ -228,17 +228,17 @@ const page = readFileSync("app/[lang]/mp-config/page.tsx", "utf8");
 assert.match(page, /getAdminContext/, "server page resolves the Staff check");
 assert.match(
   page,
-  /hasPermission\(staffCtx, "results"\)/,
-  "assist mode needs the results permission, not mere back-office membership",
+  /hasPermission\(staffCtx, "results-edit"\)/,
+  "assist mode needs Results Edit, not mere back-office membership",
 );
 assert.match(
   page,
-  /staffAssist=\{Boolean\(staffCtx && hasPermission\(staffCtx, "results"\)\)\}/,
+  /staffAssist=\{Boolean\(staffCtx && hasPermission\(staffCtx, "results-edit"\)\)\}/,
   "page passes the gate as a boolean prop",
 );
 assert.match(
   readFileSync("app/[lang]/mbolster-config/page.tsx", "utf8"),
-  /staffAssist=\{Boolean\(staffCtx && hasPermission\(staffCtx, "results"\)\)\}/,
+  /staffAssist=\{Boolean\(staffCtx && hasPermission\(staffCtx, "results-edit"\)\)\}/,
   "bolster surface gates assist the same way",
 );
 
@@ -318,8 +318,8 @@ for (const route of [
 const assistRoute = readFileSync("app/api/mp-config/assist/route.ts", "utf8");
 assert.match(
   assistRoute,
-  /export async function POST[\s\S]*?requireAdmin\("inventory"\)/,
-  "POST /assist requires the inventory permission, not just Staff",
+  /export async function POST[\s\S]*?requireAdmin\("configure-edit"\)/,
+  "POST /assist saves a Filling Template, so it requires Configure's Edit, not just Staff",
 );
 assert.match(
   assistRoute,
@@ -333,10 +333,10 @@ assert.match(
 );
 
 for (const role of ADMIN_ROLES) {
-  if (!roleHasPermission(role, "results")) continue;
+  if (!roleHasPermission(role, "results-edit")) continue;
   assert.ok(
-    roleHasPermission(role, "inventory"),
-    `role "${role}" can enter assist mode but cannot save a template — either grant it inventory, or hide the Save control behind the permission`,
+    roleHasPermission(role, "configure-edit"),
+    `role "${role}" can enter assist mode but cannot save a template — either grant it configure-edit, or hide the Save control behind the permission`,
   );
 }
 

@@ -59,7 +59,7 @@ const SoftBodySection = dynamic(
 
 export type ConfigureTab = "products" | "visualize" | "dimensions" | "soft-body";
 
-export function ConfigureClient({ initialTab, canUpload }: { initialTab: ConfigureTab; canUpload: boolean }) {
+export function ConfigureClient({ initialTab }: { initialTab: ConfigureTab }) {
   const pathname = usePathname() ?? "/";
   const locale = getLocaleFromPathname(pathname) ?? DEFAULT_LOCALE;
   const settingsPath = useCallback(
@@ -117,7 +117,7 @@ export function ConfigureClient({ initialTab, canUpload }: { initialTab: Configu
           <TabsTrigger value="soft-body">Soft body</TabsTrigger>
         </TabsList>
         <TabsContent value="visualize" className="mt-6">
-          <ProductVisualize canUpload={canUpload} />
+          <ProductVisualize />
         </TabsContent>
         <TabsContent value="dimensions" className="mt-6">
           <DimensionsSection settingsPath={settingsPath} />

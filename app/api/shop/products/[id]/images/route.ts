@@ -15,7 +15,7 @@ const CreateImageSchema = z.object({
 });
 
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
-  const denied = await requireAdmin("products");
+  const denied = await requireAdmin("products-edit");
   if (denied) return denied;
 
   const { id } = await params;

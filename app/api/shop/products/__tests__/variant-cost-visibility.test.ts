@@ -20,6 +20,7 @@ vi.mock("@/lib/auth/admin", () => {
       h.permissions.has(permission) ? null : NextResponse.json({ error: "Forbidden" }, { status: 403 }),
     ),
     adminCanSeeCost: vi.fn(async () => h.permissions.has("costings")),
+    adminCanSetCost: vi.fn(async () => h.permissions.has("costings-edit")),
     requireAdminPage: vi.fn(async () => ctx()),
   };
 });
@@ -84,7 +85,7 @@ const { default: ProductsPage } = await import("@/app/[lang]/settings/products/p
 const { default: ProductEditorPage } = await import("@/app/[lang]/settings/products/[id]/page");
 const { default: DiscountEditorPage } = await import("@/app/[lang]/settings/discounts/[id]/page");
 
-const MARKETING: Permission[] = ["products", "categories", "media", "page-builder", "blogs"];
+const MARKETING: Permission[] = ["products", "products-edit", "categories", "media", "page-builder", "blogs"];
 const signInWith = (permissions: Iterable<Permission>) => {
   h.permissions = new Set(permissions);
 };

@@ -3,7 +3,7 @@
 Type: AFK
 Parent: PRD `staff-work-on-results` (slice 03 review)
 Triage: ready
-Status: todo
+Status: done 2026-12-21 (built, reviewer passed)
 User stories covered: 1, 2
 
 ## What to build

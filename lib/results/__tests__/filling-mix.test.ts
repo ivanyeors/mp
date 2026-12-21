@@ -62,8 +62,9 @@ describe("the page gates", () => {
 describe("the draft mix route", () => {
   const src = readFileSync("app/api/results/[id]/filling-mix/route.ts", "utf8");
 
-  it("is Staff-only with the results permission, for reading and writing", () => {
-    expect(src.match(/requireAdmin\("results"\)/g)?.length).toBe(2);
+  it("is Staff-only: results reads the mix, results-edit writes it", () => {
+    expect(src).toMatch(/export async function GET[\s\S]*?requireAdmin\("results"\)/);
+    expect(src).toMatch(/export async function POST[\s\S]*?requireAdmin\("results-edit"\)/);
   });
 
   it("shares the one draft rule rather than restating it", () => {

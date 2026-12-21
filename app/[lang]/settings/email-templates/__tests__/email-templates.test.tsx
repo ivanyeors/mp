@@ -198,6 +198,7 @@ describe("the editor", () => {
     const spec = ORDER_EMAIL_COPY.shipping;
     const html = renderToStaticMarkup(
       <EmailCopyEditor
+        canEdit
         spec={spec}
         groupLabel="Orders"
         variants={[
@@ -230,5 +231,67 @@ describe("the editor", () => {
     const page = (await EditorPage({ params: Promise.resolve({ lang: "en-US", id: "order.refund" }) })) as { props: { spec: { id: string } } };
     expect(page.props.spec.id).toBe("order.refund");
     await expect(EditorPage({ params: Promise.resolve({ lang: "en-US", id: "auth.admin_invite" }) })).rejects.toThrow("NOT_FOUND");
+  });
+});
+
+describe("View and Edit", () => {
+  const VIEW = ["email-templates"];
+  const EDIT = ["email-templates", "email-templates-edit"];
+
+  it("lets a role with View open the list and preview, and refuses save, reset and a test send", async () => {
+    h.permissions = new Set(VIEW);
+    await expect(ListPage({ params: Promise.resolve({ lang: "en-US" }) })).resolves.toBeTruthy();
+    expect((await actions.previewEmailCopy(ID, null, words())).ok).toBe(true);
+    await expect(actions.saveEmailCopy(ID, words({ heading: "Hello" }))).rejects.toThrow("Forbidden");
+    await expect(actions.resetEmailCopy(ID)).rejects.toThrow("Forbidden");
+    await expect(actions.sendEmailCopyTest(ID, null, words(), ["me@mpillow.com"])).rejects.toThrow("Forbidden");
+    expect(h.rows.size).toBe(0);
+    expect(h.sent).toEqual([]);
+    expect(h.audit).toEqual([]);
+  });
+
+  it("lets a role with Edit save, reset and send a test", async () => {
+    h.permissions = new Set(EDIT);
+    expect(await actions.saveEmailCopy(ID, words({ heading: "Hello" }))).toEqual({ ok: true });
+    expect(await actions.resetEmailCopy(ID)).toEqual({ ok: true });
+    expect(await actions.sendEmailCopyTest(ID, null, words(), ["me@mpillow.com"])).toEqual({ ok: true, sent: 1 });
+  });
+
+  it.each([
+    [VIEW, false],
+    [EDIT, true],
+  ])("hands the editor canEdit from email-templates-edit: %j", async (perms, canEdit) => {
+    h.permissions = new Set(perms);
+    const { default: EditorPage } = await import("../[id]/page");
+    const page = (await EditorPage({ params: Promise.resolve({ lang: "en-US", id: ID }) })) as { props: { canEdit: boolean } };
+    expect(page.props.canEdit).toBe(canEdit);
+  });
+
+  it("shows a role with View the words read-only, with no Save, original words, Variables or test send", async () => {
+    const { renderToStaticMarkup } = await import("react-dom/server");
+    const { EmailCopyEditor } = await import("../email-copy-editor");
+    const spec = ORDER_EMAIL_COPY.shipping;
+    const render = (canEdit: boolean) =>
+      renderToStaticMarkup(
+        <EmailCopyEditor
+          canEdit={canEdit}
+          spec={spec}
+          groupLabel="Orders"
+          variants={[{ id: "order.shipping", label: "Order shipped" }]}
+          saved={{ copy: { ...defaultEmailCopy(spec), heading: "On its way!" }, edited: ["heading"], updatedAt: null, updatedBy: null }}
+          readError={null}
+          staffEmail="owner@mpillow.com"
+        />,
+      );
+    const heading = (html: string) => html.match(/<div id="copy-heading"[^>]*>/)?.[0] ?? "";
+    const edit = render(true);
+    const view = render(false);
+    for (const text of [">Save<", "Use the original words", "Back to the original words", "Send a test", 'aria-label="Variables"']) {
+      expect(edit, text).toContain(text);
+      expect(view, text).not.toContain(text);
+    }
+    expect(heading(edit)).not.toContain("bg-muted/30");
+    expect(heading(view)).toContain("bg-muted/30");
+    expect(view).toContain("<p>On its way!</p>");
   });
 });

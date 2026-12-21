@@ -148,7 +148,7 @@ const SaveSchema = z
   });
 
 export async function POST(req: NextRequest) {
-  const denied = await requireAdmin("inventory");
+  const denied = await requireAdmin("configure-edit");
   if (denied) return denied;
 
   const json = await req.json().catch(() => null);

@@ -63,6 +63,7 @@ function NumberField({
     value,
     onChange,
     step = 1,
+    disabled,
 }: {
     id: string;
     label: string;
@@ -70,11 +71,12 @@ function NumberField({
     value: number;
     onChange: (n: number) => void;
     step?: number;
+    disabled: boolean;
 }) {
     return (
         <div className="space-y-1.5">
             <Label htmlFor={id}>{label}</Label>
-            <Input id={id} type="number" step={step} min={0} value={Number.isFinite(value) ? value : ""} onChange={(e) => onChange(Number(e.target.value))} />
+            <Input id={id} type="number" step={step} min={0} disabled={disabled} value={Number.isFinite(value) ? value : ""} onChange={(e) => onChange(Number(e.target.value))} />
             {hint ? <p className="text-xs text-muted-foreground">{hint}</p> : null}
         </div>
     );
@@ -84,10 +86,12 @@ function MilestonesField({
     milestones,
     earnPerDollar,
     onChange,
+    canEdit,
 }: {
     milestones: PointsMilestone[];
     earnPerDollar: number;
     onChange: (list: PointsMilestone[]) => void;
+    canEdit: boolean;
 }) {
     const costs = milestoneCostRows(milestones, earnPerDollar);
     const cost = (at: number) => costs.find((c) => c.at === at);
@@ -129,6 +133,7 @@ function MilestonesField({
                                         min={100}
                                         value={Number.isFinite(m.at) ? m.at : ""}
                                         onChange={(e) => setRow(i, { at: Number(e.target.value) })}
+                                        disabled={!canEdit}
                                     />
                                 </div>
                                 <div className="space-y-1.5">
@@ -140,17 +145,20 @@ function MilestonesField({
                                         min={100}
                                         value={Number.isFinite(m.bonus) ? m.bonus : ""}
                                         onChange={(e) => setRow(i, { bonus: Number(e.target.value) })}
+                                        disabled={!canEdit}
                                     />
                                 </div>
-                                <Button
-                                    type="button"
-                                    variant="outline"
-                                    size="icon"
-                                    aria-label={`Remove milestone ${i + 1}`}
-                                    onClick={() => onChange(milestones.filter((_, j) => j !== i))}
-                                >
-                                    <Trash2 className="h-4 w-4" />
-                                </Button>
+                                {canEdit ? (
+                                    <Button
+                                        type="button"
+                                        variant="outline"
+                                        size="icon"
+                                        aria-label={`Remove milestone ${i + 1}`}
+                                        onClick={() => onChange(milestones.filter((_, j) => j !== i))}
+                                    >
+                                        <Trash2 className="h-4 w-4" />
+                                    </Button>
+                                ) : null}
                                 {c ? (
                                     <p className="col-span-3 text-xs text-muted-foreground">
                                         {formatPoints(m.bonus)}.{" "}
@@ -166,15 +174,17 @@ function MilestonesField({
             ) : (
                 <p className="text-sm text-muted-foreground">No milestones: customers earn only on what they pay.</p>
             )}
-            <Button type="button" variant="outline" size="sm" onClick={add} disabled={milestones.length >= MAX_MILESTONES}>
-                <Plus className="mr-1 h-4 w-4" />
-                Add a milestone
-            </Button>
+            {canEdit ? (
+                <Button type="button" variant="outline" size="sm" onClick={add} disabled={milestones.length >= MAX_MILESTONES}>
+                    <Plus className="mr-1 h-4 w-4" />
+                    Add a milestone
+                </Button>
+            ) : null}
         </div>
     );
 }
 
-export function PointsSettingsCard() {
+export function PointsSettingsCard({ canEdit }: { canEdit: boolean }) {
     const [settings, setSettings] = useState<PointsSettings | null>(null);
     const [saved, setSaved] = useState<PointsSettings | null>(null);
     const [summary, setSummary] = useState<PointsSummary | null>(null);
@@ -256,7 +266,7 @@ export function PointsSettingsCard() {
                                     Off: customers see nothing, and no order earns or spends.
                                 </p>
                             </div>
-                            <Switch id="points-enabled" checked={settings.enabled} onCheckedChange={(v) => set("enabled", v)} />
+                            <Switch id="points-enabled" checked={settings.enabled} onCheckedChange={(v) => set("enabled", v)} disabled={!canEdit} />
                         </div>
 
                         <div className="grid gap-4 sm:grid-cols-2">
@@ -268,6 +278,7 @@ export function PointsSettingsCard() {
                                     value={toSgInput(settings.launchAt)}
                                     onChange={(v) => set("launchAt", fromSgInput(v))}
                                     clearable
+                                    disabled={!canEdit}
                                 />
                                 <p className="text-xs text-muted-foreground">Only orders paid from then earn points.</p>
                             </div>
@@ -278,6 +289,7 @@ export function PointsSettingsCard() {
                                 value={settings.earnPerDollar}
                                 onChange={(n) => set("earnPerDollar", n)}
                                 step={0.5}
+                                disabled={!canEdit}
                             />
                             <NumberField
                                 id="points-min"
@@ -286,6 +298,7 @@ export function PointsSettingsCard() {
                                 value={settings.minRedeem}
                                 onChange={(n) => set("minRedeem", n)}
                                 step={100}
+                                disabled={!canEdit}
                             />
                             <NumberField
                                 id="points-share"
@@ -293,6 +306,7 @@ export function PointsSettingsCard() {
                                 value={Math.round(settings.maxShare * 100)}
                                 onChange={(n) => set("maxShare", n / 100)}
                                 step={5}
+                                disabled={!canEdit}
                             />
                             <NumberField
                                 id="points-bonus"
@@ -301,12 +315,14 @@ export function PointsSettingsCard() {
                                 value={settings.claimBonus}
                                 onChange={(n) => set("claimBonus", n)}
                                 step={100}
+                                disabled={!canEdit}
                             />
                             <NumberField
                                 id="points-bonus-months"
                                 label="Claim bonus window (months after our first email)"
                                 value={settings.claimBonusMonths}
                                 onChange={(n) => set("claimBonusMonths", n)}
+                                disabled={!canEdit}
                             />
                             <NumberField
                                 id="points-name-pillow"
@@ -314,6 +330,7 @@ export function PointsSettingsCard() {
                                 hint={`${formatPoints(settings.namePillow)} per pillow or bolster, once, when the customer saves who it is for in their account. 0 pays none.`}
                                 value={settings.namePillow}
                                 onChange={(n) => set("namePillow", n)}
+                                disabled={!canEdit}
                             />
                             {ACTIVITY_FIELDS.map(({ field, label, hint }) => (
                                 <NumberField
@@ -323,6 +340,7 @@ export function PointsSettingsCard() {
                                     hint={hint(formatPoints(settings[field]))}
                                     value={settings[field]}
                                     onChange={(n) => set(field, n)}
+                                    disabled={!canEdit}
                                 />
                             ))}
                             <div className="space-y-1.5">
@@ -332,6 +350,7 @@ export function PointsSettingsCard() {
                                     value={settings.inPersonNoticeAt ?? ""}
                                     onChange={(v) => set("inPersonNoticeAt", v || null)}
                                     clearable
+                                    disabled={!canEdit}
                                 />
                                 <p className="text-xs text-muted-foreground">
                                     {inPersonNoticeHint(settings.inPersonNoticeAt)}
@@ -343,18 +362,22 @@ export function PointsSettingsCard() {
                             milestones={settings.milestones}
                             earnPerDollar={settings.earnPerDollar}
                             onChange={(list) => set("milestones", list)}
+                            canEdit={canEdit}
                         />
 
-                        <Button onClick={save} disabled={saving}>
-                            {saving ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : null}
-                            Save
-                        </Button>
+                        {canEdit ? (
+                            <Button onClick={save} disabled={saving}>
+                                {saving ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : null}
+                                Save
+                            </Button>
+                        ) : null}
 
                         <PastPurchasePoints
                             savedRate={saved?.earnPerDollar ?? null}
                             unsavedRate={settings.earnPerDollar}
                             pointsOn={saved?.enabled ?? false}
                             onGranted={() => setReads((r) => r + 1)}
+                            canEdit={canEdit}
                         />
                     </>
                 )}

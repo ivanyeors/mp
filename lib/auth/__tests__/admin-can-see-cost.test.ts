@@ -15,7 +15,7 @@ vi.mock("@/lib/supabase/server", async () => {
   return { supabaseAdmin: () => fakeSupabaseAdmin(h.db) };
 });
 
-const { adminCanSeeCost } = await import("@/lib/auth/admin");
+const { adminCanSeeCost, adminCanSetCost } = await import("@/lib/auth/admin");
 const { ROLE_PERMISSIONS } = await import("@/lib/auth/permissions");
 
 const role = (id: string, key: string, permissions: string[], grantsAll = false) => ({
@@ -83,3 +83,30 @@ describe("adminCanSeeCost", () => {
     expect(await adminCanSeeCost()).toBe(false);
   });
 });
+
+describe("adminCanSetCost", () => {
+  it("is false when nobody is signed in", async () => {
+    expect(await adminCanSetCost()).toBe(false);
+  });
+
+  it("is false for a role that sees cost in Costings but cannot change it", async () => {
+    signedInAs("r-costings-only");
+    expect(await adminCanSeeCost()).toBe(true);
+    expect(await adminCanSetCost()).toBe(false);
+  });
+
+  it("is true for Costings Edit and for a role that grants everything", async () => {
+    signedInAs("r-manager");
+    expect(await adminCanSetCost()).toBe(true);
+    signedInAs("r-owner");
+    expect(await adminCanSetCost()).toBe(true);
+  });
+
+  it("is false for inventory and products roles without costings-edit", async () => {
+    signedInAs("r-fulfilment");
+    expect(await adminCanSetCost()).toBe(false);
+    signedInAs("r-marketing");
+    expect(await adminCanSetCost()).toBe(false);
+  });
+});
+

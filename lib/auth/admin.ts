@@ -158,6 +158,11 @@ export async function adminCanSeeCost(): Promise<boolean> {
   return ctx !== null && hasPermission(ctx, "costings");
 }
 
+export async function adminCanSetCost(): Promise<boolean> {
+  const ctx = await getAdminContext();
+  return ctx !== null && hasPermission(ctx, "costings-edit");
+}
+
 export async function requireAdminContext(permission: Permission): Promise<AdminContext> {
   const ctx = await getAdminContext();
   if (!ctx) throw NextResponse.json({ error: "Unauthorized" }, { status: 401 });

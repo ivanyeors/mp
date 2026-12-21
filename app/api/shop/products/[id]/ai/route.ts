@@ -14,7 +14,7 @@ export const maxDuration = 300;
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
   let ctx;
   try {
-    ctx = await requireAdminContext("products");
+    ctx = await requireAdminContext("products-edit");
   } catch (res) {
     return res as NextResponse;
   }

@@ -235,9 +235,11 @@ function couponToForm(c: Coupon): CouponForm {
 export function DiscountEditorClient({
     initialData,
     catalog,
+    canEdit,
 }: {
     initialData?: DiscountEditorInitialData;
     catalog: DiscountEditorCatalog;
+    canEdit: boolean;
 }) {
     const params = useParams();
     const rawId = Array.isArray(params.id) ? params.id[0] : (params.id as string);
@@ -448,17 +450,20 @@ export function DiscountEditorClient({
                                         }
                                         className="uppercase tracking-widest"
                                         placeholder="e.g. SAVE20"
+                                        disabled={!canEdit}
                                     />
-                                    <Button
-                                        type="button"
-                                        variant="outline"
-                                        size="icon"
-                                        className="min-h-11 min-w-11 shrink-0"
-                                        onClick={handleGenerate}
-                                        title="Generate random code"
-                                    >
-                                        <RefreshCw className="h-4 w-4" />
-                                    </Button>
+                                    {canEdit ? (
+                                        <Button
+                                            type="button"
+                                            variant="outline"
+                                            size="icon"
+                                            className="min-h-11 min-w-11 shrink-0"
+                                            onClick={handleGenerate}
+                                            title="Generate random code"
+                                        >
+                                            <RefreshCw className="h-4 w-4" />
+                                        </Button>
+                                    ) : null}
                                     <Button
                                         type="button"
                                         variant="outline"
@@ -486,7 +491,7 @@ export function DiscountEditorClient({
                                         set("discount_type", v as DiscountType)
                                     }
                                 >
-                                    <SelectTrigger id="discount_type">
+                                    <SelectTrigger id="discount_type" disabled={!canEdit}>
                                         <SelectValue />
                                     </SelectTrigger>
                                     <SelectContent>
@@ -519,6 +524,7 @@ export function DiscountEditorClient({
                                         step={form.discount_type === "percentage" ? "1" : "0.01"}
                                         value={form.discount_value}
                                         onChange={(e) => set("discount_value", e.target.value)}
+                                        disabled={!canEdit}
                                         placeholder={
                                             form.discount_type === "percentage" ? "e.g. 20" : "e.g. 10.00"
                                         }
@@ -554,6 +560,7 @@ export function DiscountEditorClient({
                                         onChange={(e) =>
                                             set("min_order_amount", e.target.value)
                                         }
+                                        disabled={!canEdit}
                                         className="pl-9"
                                         placeholder="e.g. 100.00"
                                     />
@@ -581,6 +588,7 @@ export function DiscountEditorClient({
                                             onChange={(e) =>
                                                 set("max_discount", e.target.value)
                                             }
+                                            disabled={!canEdit}
                                             className="pl-9"
                                             placeholder="e.g. 50.00"
                                         />
@@ -631,6 +639,7 @@ export function DiscountEditorClient({
                                                             onCheckedChange={() =>
                                                                 toggleAppliesToId("product_ids", product.id)
                                                             }
+                                                            disabled={!canEdit}
                                                             className="mt-0.5 max-md:mt-0"
                                                         />
                                                         <span>
@@ -675,6 +684,7 @@ export function DiscountEditorClient({
                                                             onCheckedChange={() =>
                                                                 toggleAppliesToId("category_ids", cat.id)
                                                             }
+                                                            disabled={!canEdit}
                                                             className="mt-0.5 max-md:mt-0"
                                                         />
                                                         <span>
@@ -710,6 +720,7 @@ export function DiscountEditorClient({
                                     step="1"
                                     value={form.usage_limit}
                                     onChange={(e) => set("usage_limit", e.target.value)}
+                                    disabled={!canEdit}
                                     placeholder="e.g. 100"
                                 />
                             </div>
@@ -728,6 +739,7 @@ export function DiscountEditorClient({
                                     onChange={(e) =>
                                         set("per_customer_limit", e.target.value)
                                     }
+                                    disabled={!canEdit}
                                     placeholder="No limit"
                                 />
                             </div>
@@ -753,6 +765,7 @@ export function DiscountEditorClient({
                                         value={form.starts_at}
                                         onChange={(v) => set("starts_at", v)}
                                         clearable
+                                        disabled={!canEdit}
                                     />
                                 </div>
 
@@ -765,6 +778,7 @@ export function DiscountEditorClient({
                                         onChange={(v) => set("expires_at", v)}
                                         defaultTime="23:59"
                                         clearable
+                                        disabled={!canEdit}
                                     />
                                 </div>
                             </div>
@@ -792,6 +806,7 @@ export function DiscountEditorClient({
                                     id="is_active"
                                     checked={form.is_active}
                                     onCheckedChange={(v) => set("is_active", v)}
+                                    disabled={!canEdit}
                                 />
                             </div>
 
@@ -809,18 +824,20 @@ export function DiscountEditorClient({
                                 </div>
                             )}
 
-                            <Button
-                                className="w-full max-md:hidden"
-                                onClick={handleSave}
-                                disabled={saving}
-                            >
-                                {saving ? (
-                                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                                ) : (
-                                    <Save className="mr-2 h-4 w-4" />
-                                )}
-                                {saving ? "Saving…" : "Save discount"}
-                            </Button>
+                            {canEdit ? (
+                                <Button
+                                    className="w-full max-md:hidden"
+                                    onClick={handleSave}
+                                    disabled={saving}
+                                >
+                                    {saving ? (
+                                        <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                                    ) : (
+                                        <Save className="mr-2 h-4 w-4" />
+                                    )}
+                                    {saving ? "Saving…" : "Save discount"}
+                                </Button>
+                            ) : null}
                         </CardContent>
                     </Card>
 
@@ -854,14 +871,16 @@ export function DiscountEditorClient({
                         {form.code ? <span className="font-medium tracking-widest text-foreground">{form.code}: </span> : null}
                         {buildSummary(form)}
                     </p>
-                    <Button size="lg" className="w-full" onClick={handleSave} disabled={saving}>
-                        {saving ? (
-                            <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                        ) : (
-                            <Save className="mr-2 h-4 w-4" />
-                        )}
-                        {saving ? "Saving…" : "Save discount"}
-                    </Button>
+                    {canEdit ? (
+                        <Button size="lg" className="w-full" onClick={handleSave} disabled={saving}>
+                            {saving ? (
+                                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                            ) : (
+                                <Save className="mr-2 h-4 w-4" />
+                            )}
+                            {saving ? "Saving…" : "Save discount"}
+                        </Button>
+                    ) : null}
                 </div>
             </MobileStickyActionBar>
         </div>

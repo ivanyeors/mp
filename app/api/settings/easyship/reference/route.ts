@@ -43,7 +43,7 @@ const readReference = unstable_cache(
 );
 
 export async function GET(req: Request) {
-  const denied = await requireBearerOrAdmin(req, "EASYSHIP_SYNC_TOKEN", "shipping");
+  const denied = await requireBearerOrAdmin(req, "EASYSHIP_SYNC_TOKEN", "shipping-couriers");
   if (denied) return denied;
   try {
     if (new URL(req.url).searchParams.get("refresh") === "1") invalidateTag("easyship-reference");

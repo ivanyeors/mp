@@ -181,7 +181,7 @@ const writes = () => h.calls.filter((c) => c.method !== "GET");
 
 beforeEach(() => {
     h.calls = [];
-    h.permissions = ["orders", "configure"];
+    h.permissions = ["orders", "configure", "configure-edit"];
     onSave.mockReset();
     vi.stubGlobal("fetch", answer);
 });
@@ -197,6 +197,16 @@ afterEach(() => {
 describe.each(kinds)("the $kind build's Filling Template buttons", ({ options, key, keys, sizes }) => {
     it("shows neither button to staff without the Configure permission", async () => {
         h.permissions = ["orders"];
+        await open(options);
+        await click(button("Add a filling"));
+
+        expect(adjusted()).toBe(true);
+        expect(button("Save as new template")).toBeNull();
+        expect(button("Override Firm")).toBeNull();
+    });
+
+    it("shows neither button to staff who can only view Configure", async () => {
+        h.permissions = ["orders", "configure"];
         await open(options);
         await click(button("Add a filling"));
 

@@ -83,12 +83,12 @@ const json = (body: unknown, status = 200) => NextResponse.json(body, { status }
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
   let ctx: AdminContext;
   try {
-    ctx = await requireAdminContext("customers-edit");
+    ctx = await requireAdminContext("results-edit");
   } catch (denied) {
     if (denied instanceof NextResponse) return denied;
     throw denied;
   }
-  if (!hasPermission(ctx, "results")) return json({ error: "Forbidden" }, 403);
+  if (!hasPermission(ctx, "customers-edit")) return json({ error: "Forbidden" }, 403);
 
   const { id } = await params;
   const parsed = BodySchema.safeParse(await req.json().catch(() => null));

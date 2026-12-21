@@ -44,7 +44,7 @@ async function send(url: string, method: string, body?: unknown): Promise<{ ok: 
         const json = (await res.json().catch(() => null)) as Answer;
         if (res.ok) return { ok: true, json };
         if (res.status === 401 || res.status === 403) {
-            return { ok: false, error: "Changing Filling Templates needs the Configure permission." };
+            return { ok: false, error: 'Changing Filling Templates needs the "Configure: make changes" permission.' };
         }
         return { ok: false, error: typeof json?.error === "string" ? json.error : "Could not save the Filling Template." };
     } catch {
@@ -96,7 +96,7 @@ async function templateSizes(locale: Locale, templateId: number): Promise<{ ok: 
 async function canConfigure(): Promise<boolean> {
     const res = await fetch("/api/admin/context", { cache: "no-store" });
     const json = (await res.json().catch(() => null)) as { permissions?: unknown } | null;
-    return Array.isArray(json?.permissions) && json.permissions.includes("configure");
+    return Array.isArray(json?.permissions) && json.permissions.includes("configure-edit");
 }
 
 function sizesLabel(kind: FillingKind, keys: readonly string[]): string {

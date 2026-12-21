@@ -209,15 +209,15 @@ function apiBase(flow: RuleFlow) {
   return `/api/settings/rules-engine/${flow}`;
 }
 
-export function RulesEngineWorkbench({ flow }: { flow: RuleFlow }) {
+export function RulesEngineWorkbench({ flow, canEdit }: { flow: RuleFlow; canEdit: boolean }) {
   return (
     <ReactFlowProvider>
-      <WorkbenchInner flow={flow} />
+      <WorkbenchInner flow={flow} canEdit={canEdit} />
     </ReactFlowProvider>
   );
 }
 
-function WorkbenchInner({ flow }: { flow: RuleFlow }) {
+function WorkbenchInner({ flow, canEdit }: { flow: RuleFlow; canEdit: boolean }) {
   const pathname = usePathname() ?? "/";
   const router = useRouter();
   const locale = getLocaleFromPathname(pathname) ?? DEFAULT_LOCALE;
@@ -235,7 +235,8 @@ function WorkbenchInner({ flow }: { flow: RuleFlow }) {
   const canvasRef = useRef<HTMLDivElement>(null);
   const dropPosRef = useRef<XYPosition>({ x: 120, y: 120 });
 
-  const [readOnly, setReadOnly] = useState(false);
+  const [versionView, setReadOnly] = useState(false);
+  const readOnly = versionView || !canEdit;
   const [viewingVersion, setViewingVersion] = useState<RuleGraphRow | null>(null);
   const [versions, setVersions] = useState<RuleGraphSummary[]>([]);
   const [saveState, setSaveState] = useState<"idle" | "saving" | "saved" | "error">("idle");
@@ -621,9 +622,11 @@ function WorkbenchInner({ flow }: { flow: RuleFlow }) {
     );
   }
 
-  const saveLabel = readOnly
+  const saveLabel = versionView
     ? `Read-only · v${viewingVersion?.version}`
-    : saveState === "saving"
+    : !canEdit
+      ? "Read-only"
+      : saveState === "saving"
       ? "Saving…"
       : saveState === "saved"
         ? "Draft saved"
@@ -703,7 +706,7 @@ function WorkbenchInner({ flow }: { flow: RuleFlow }) {
                   </MenubarRadioItem>
                 ))}
               </MenubarRadioGroup>
-              {viewingVersion ? (
+              {viewingVersion && canEdit ? (
                 <>
                   <MenubarSeparator />
                   <MenubarItem onClick={() => void restore(viewingVersion.id)}>
@@ -717,14 +720,18 @@ function WorkbenchInner({ flow }: { flow: RuleFlow }) {
           <MenubarMenu>
             <MenubarTrigger className={MENU_TRIGGER_PHONE}>Graph</MenubarTrigger>
             <MenubarContent>
-              <MenubarItem
-                disabled={!!viewingVersion}
-                onClick={() => void publish()}
-              >
-                Publish
-                <MenubarShortcut>⌘P</MenubarShortcut>
-              </MenubarItem>
-              <MenubarSeparator />
+              {canEdit ? (
+                <>
+                  <MenubarItem
+                    disabled={!!viewingVersion}
+                    onClick={() => void publish()}
+                  >
+                    Publish
+                    <MenubarShortcut>⌘P</MenubarShortcut>
+                  </MenubarItem>
+                  <MenubarSeparator />
+                </>
+              ) : null}
               <MenubarItem onClick={() => void fitView({ padding: 0.2 })}>
                 Fit view
               </MenubarItem>
@@ -762,7 +769,7 @@ function WorkbenchInner({ flow }: { flow: RuleFlow }) {
           {saveLabel}
         </span>
         <div className="flex-1" />
-        {viewingVersion ? (
+        {!canEdit ? null : viewingVersion ? (
           <Button
             type="button"
             variant="outline"
@@ -867,7 +874,7 @@ function WorkbenchInner({ flow }: { flow: RuleFlow }) {
             >
               Delete selected
             </ContextMenuItem>
-            {!viewingVersion ? (
+            {!viewingVersion && canEdit ? (
               <>
                 <ContextMenuSeparator />
                 <ContextMenuItem onClick={() => void publish()}>

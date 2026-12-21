@@ -3,7 +3,7 @@
 Type: AFK
 Parent: PRD `staff-work-on-results` (Owner decision 6)
 Triage: ready
-Status: todo
+Status: done 2026-12-21 (built, money reviewer passed after round 2)
 User stories covered: 1, 7
 
 Owner, 2026-12-21: "keep it simple, any result staff finish can always be changed by admin only".

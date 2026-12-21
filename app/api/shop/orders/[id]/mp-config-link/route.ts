@@ -31,7 +31,7 @@ const PostBodySchema = z.union([
 ]);
 
 export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string }> }) {
-  const denied = await requireAdmin("orders");
+  const denied = await requireAdmin("orders-edit");
   if (denied) return denied;
 
   const { id: orderId } = await ctx.params;
@@ -120,7 +120,7 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
 const DeleteBodySchema = z.object({ response_id: z.string().uuid() });
 
 export async function DELETE(req: NextRequest, ctx: { params: Promise<{ id: string }> }) {
-  const denied = await requireAdmin("orders");
+  const denied = await requireAdmin("orders-edit");
   if (denied) return denied;
 
   const { id: orderId } = await ctx.params;
