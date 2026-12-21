@@ -1,4 +1,4 @@
-export const LANDING_AUDITOR = { id: "00000000-0000-4000-8000-0000000000d8", email: "landing-auditor@preview.local" };
+export const LANDING_AUDITOR = { id: "00000000-0000-4000-8000-0000000000da", email: "landing-auditor@preview.local" };
 
 export default function landingViewOnly() {
   const at = "2026-01-05T02:00:00Z";
