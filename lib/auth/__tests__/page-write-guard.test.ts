@@ -4,6 +4,7 @@ import ts from "typescript";
 import { describe, expect, it } from "vitest";
 import { editKeyOf } from "@/lib/auth/page-tabs";
 import { ADMIN_PERMISSIONS, applyRequires, isPermission, type Permission } from "@/lib/auth/permissions";
+import { refundPathsIn, STAFF_REFUND_PATHS } from "./refund-paths";
 
 const S = "app/[lang]/settings";
 
@@ -440,11 +441,7 @@ const PAGES: readonly PageRow[] = [
     view: "orders",
     edit: "orders-edit",
     paths: [`${S}/orders`, "app/api/shop/orders", "app/api/staff-orders"],
-    refunds: [
-      "app/api/shop/orders/[id]/refund/route.ts POST",
-      "app/api/shop/orders/[id]/refund-request/route.ts POST",
-      "app/api/shop/orders/[id]/cancel/route.ts POST",
-    ],
+    refunds: refundPathsIn("app/api/shop/orders"),
     finds: [
       "app/api/shop/orders/[id]/route.ts PATCH",
       "app/api/shop/orders/[id]/fulfill/route.ts POST",
@@ -456,7 +453,6 @@ const PAGES: readonly PageRow[] = [
       "app/api/shop/orders/[id]/invoice/route.ts POST",
       "app/api/shop/orders/[id]/mp-config-link/route.ts POST",
       "app/api/shop/orders/[id]/mp-config-link/route.ts DELETE",
-      "app/api/shop/orders/[id]/record-refund/route.ts POST",
       "app/api/shop/orders/[id]/timeline/route.ts POST",
       "app/api/staff-orders/route.ts POST",
       "app/api/staff-orders/quote/route.ts POST",
@@ -470,7 +466,7 @@ const PAGES: readonly PageRow[] = [
     view: "returns",
     edit: "returns-edit",
     paths: [`${S}/rma`],
-    refunds: [`${S}/rma/actions.ts issueRmaRefund`, `${S}/rma/actions.ts issueRmaRefundForm`],
+    refunds: refundPathsIn(`${S}/rma`),
     finds: [
       `${S}/rma/actions.ts saveAdminNote`,
       `${S}/rma/actions.ts approveRma`,
@@ -786,7 +782,7 @@ for (const row of PAGES) {
   }
 }
 const READS = new Set(PAGES.flatMap((r) => r.reads ?? []));
-const ELSEWHERE = new Set(PAGES.flatMap((r) => [...(r.customer ?? []), ...(r.refunds ?? [])]));
+const ELSEWHERE = new Set([...PAGES.flatMap((r) => [...(r.customer ?? []), ...(r.refunds ?? [])]), ...STAFF_REFUND_PATHS.map((p) => p.id)]);
 
 type Found = WritePath & { file: string; id: string };
 

@@ -59,7 +59,7 @@ export const PERMISSION_CATALOG = [
   { key: "orders-edit", label: "Orders: make changes", group: "CRM", surface: "admin-panel", requires: ["orders"],
     unlocks: "Create, change, fulfil and cancel Orders, except sending money back" },
   { key: "orders-refund", label: "Refund money (Orders page)", group: "CRM", surface: "admin-panel", requires: ["orders", "orders-edit"],
-    unlocks: "Send money back to a customer from an Order, including by cancelling a paid one" },
+    unlocks: "Send money back to a customer from an Order, including by cancelling a paid one or recording a refund made outside Stripe" },
   { key: "returns", label: "Returns / RMA", group: "CRM", href: "/settings/rma", surface: "admin-panel",
     unlocks: "Every return request: its items, reason and status" },
   { key: "returns-edit", label: "Returns / RMA: make changes", group: "CRM", surface: "admin-panel", requires: ["returns"],

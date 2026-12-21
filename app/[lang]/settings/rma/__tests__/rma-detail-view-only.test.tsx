@@ -63,8 +63,8 @@ const CASES: [string, string, string[]][] = [
 ];
 
 describe("Return detail for a role with Returns and not Returns Edit", () => {
-  it.each(CASES)("a %s %s return offers its writes to returns-edit", async (status, resolution, writes) => {
-    const html = await render(status, resolution, "returns-edit");
+  it.each(CASES)("a %s %s return offers its writes to returns-edit and Refund money", async (status, resolution, writes) => {
+    const html = await render(status, resolution, "returns-edit", "returns-refund");
     for (const w of writes) expect(html, w).toContain(`>${w}</button>`);
     expect(html).toContain("<form");
   });

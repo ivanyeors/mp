@@ -5,7 +5,7 @@ const h = vi.hoisted(() => ({ denied: false, record: vi.fn(), audit: vi.fn() }))
 
 vi.mock("@/lib/auth/admin", () => ({
   requireAdmin: async (permission: string) => {
-    expect(permission).toBe("orders-edit");
+    expect(permission).toBe("orders-refund");
     return h.denied ? NextResponse.json({ error: "no" }, { status: 403 }) : null;
   },
   getAdminContext: async () => ({ userId: "staff-1", email: "staff@example.com", memberId: "m-1" }),
@@ -32,7 +32,7 @@ beforeEach(() => {
 });
 
 describe("POST /api/shop/orders/[id]/record-refund", () => {
-  it("needs the orders permission and records nothing without it", async () => {
+  it("needs Refund money (orders-refund) and records nothing without it", async () => {
     h.denied = true;
     expect((await call(GOOD)).status).toBe(403);
     expect(h.record).not.toHaveBeenCalled();

@@ -56,6 +56,7 @@ const mount = async (order: Record<string, unknown>) => {
     root!.render(
       <OrderDetailPage
         canEdit
+        canRefund
         initialData={{
           order: {
             ok: true,

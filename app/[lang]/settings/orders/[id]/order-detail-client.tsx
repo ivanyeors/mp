@@ -89,7 +89,7 @@ import { collectLocationOf } from "@/lib/shipping/self-collect";
 import { isSoldOrderStatus } from "@/lib/ecommerce/sold-status";
 import { orderStatusLabel } from "@/lib/shop/order-display";
 import { cn } from "@/lib/utils";
-import { refundableAmount } from "@/lib/ecommerce/admin-refund";
+import { isPaidOrder, refundableAmount } from "@/lib/ecommerce/admin-refund";
 import { EasyshipFulfilment } from "./easyship-fulfilment";
 import { fulfilmentAction } from "@/lib/ecommerce/fulfilment-action";
 import { AWAITING_PAYMENT, resultAwaitsPayment } from "@/components/results/awaiting-payment-note";
@@ -215,9 +215,11 @@ function normalizeOrderRow(row: Record<string, unknown>): Order {
 export default function OrderDetailPage({
     initialData,
     canEdit,
+    canRefund,
 }: {
     initialData?: OrderDetailInitialData;
     canEdit: boolean;
+    canRefund: boolean;
 }) {
     const pathname = usePathname() ?? "/";
     const locale = getLocaleFromPathname(pathname) ?? DEFAULT_LOCALE;
@@ -551,7 +553,8 @@ export default function OrderDetailPage({
         : false;
     const pendingRefundRequest = order?.refund_request_status === "requested";
 
-    const canRefund =
+    const stripeRefundable =
+        canRefund &&
         !!order?.payment_reference &&
         order.status !== "refunded" &&
         order.status !== "pending" &&
@@ -559,6 +562,7 @@ export default function OrderDetailPage({
         refundableRemaining > 0;
 
     const canRecordRefund =
+        canRefund &&
         !!order &&
         paidOutsideStripe(order) &&
         !order.payment_reference &&
@@ -569,7 +573,8 @@ export default function OrderDetailPage({
         !!order &&
         order.status !== "cancelled" &&
         order.status !== "refunded" &&
-        !isResultOrder;
+        !isResultOrder &&
+        (canRefund || !isPaidOrder(order));
 
     const canRestock =
         !!order &&
@@ -1814,34 +1819,38 @@ export default function OrderDetailPage({
                                     )}
                                     {canEdit && pendingRefundRequest && (
                                         <>
-                                            <label className="flex items-start gap-2 text-xs cursor-pointer max-md:min-h-11 max-md:items-center max-md:gap-3">
-                                                <input
-                                                    type="checkbox"
-                                                    className="mt-0.5"
-                                                    checked={returnAcknowledged}
-                                                    onChange={(e) =>
-                                                        setReturnAcknowledged(e.target.checked)
-                                                    }
-                                                />
-                                                <span>
-                                                    Customer returned the product in person
-                                                </span>
-                                            </label>
+                                            {canRefund && (
+                                                <label className="flex items-start gap-2 text-xs cursor-pointer max-md:min-h-11 max-md:items-center max-md:gap-3">
+                                                    <input
+                                                        type="checkbox"
+                                                        className="mt-0.5"
+                                                        checked={returnAcknowledged}
+                                                        onChange={(e) =>
+                                                            setReturnAcknowledged(e.target.checked)
+                                                        }
+                                                    />
+                                                    <span>
+                                                        Customer returned the product in person
+                                                    </span>
+                                                </label>
+                                            )}
                                             {actionError && (
                                                 <p className="text-sm text-destructive">{actionError}</p>
                                             )}
                                             <div className="flex flex-col gap-2">
-                                                <Button
-                                                    size="sm"
-                                                    className="w-full"
-                                                    disabled={decidingRefund || !returnAcknowledged}
-                                                    onClick={() => handleRefundRequestDecide("approve")}
-                                                >
-                                                    {decidingRefund ? (
-                                                        <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                                                    ) : null}
-                                                    Approve refund
-                                                </Button>
+                                                {canRefund && (
+                                                    <Button
+                                                        size="sm"
+                                                        className="w-full"
+                                                        disabled={decidingRefund || !returnAcknowledged}
+                                                        onClick={() => handleRefundRequestDecide("approve")}
+                                                    >
+                                                        {decidingRefund ? (
+                                                            <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                                                        ) : null}
+                                                        Approve refund
+                                                    </Button>
+                                                )}
                                                 <Button
                                                     size="sm"
                                                     variant="outline"
@@ -1856,7 +1865,7 @@ export default function OrderDetailPage({
                                     )}
                                 </div>
                             )}
-                            {isResultOrder && !order.refund_request_status && (
+                            {canRefund && isResultOrder && !order.refund_request_status && (
                                 <p className="text-xs text-muted-foreground pt-1">
                                     A charging mistake can be refunded below at any time. A refund
                                     for a returned customised product needs it back in person first.
@@ -1865,7 +1874,7 @@ export default function OrderDetailPage({
                             {actionError && cancelOpen && (
                                 <p className="text-sm text-destructive pt-1">{actionError}</p>
                             )}
-                            {canEdit ? (
+                            {canEdit && (canRecordRefund || stripeRefundable || canCancel) ? (
                             <div className="flex flex-col gap-2 pt-2 border-t">
                                 {canRecordRefund && (
                                     <RecordRefundDialog
@@ -1875,7 +1884,7 @@ export default function OrderDetailPage({
                                         onRecorded={() => void Promise.all([fetchOrder(), fetchTimeline()])}
                                     />
                                 )}
-                                {canRefund && (
+                                {stripeRefundable && (
                                     <RefundDialog
                                         order={order}
                                         isResultOrder={isResultOrder}
