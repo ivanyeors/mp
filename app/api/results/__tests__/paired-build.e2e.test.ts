@@ -152,6 +152,7 @@ const cronRoute = await import("@/app/api/cron/results-sla/route");
 const requestPaymentRoute = await import("@/app/api/results/[id]/request-payment/route");
 const { rowDropReason } = await import("@/lib/results/drop-reason");
 const { bucketFor, resultStage } = await import("@/lib/results/result-stage");
+const { measuredByLock, resultFinished } = await import("@/lib/results/measured-by");
 
 const ANCHOR = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const COMP = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
@@ -1630,12 +1631,17 @@ describe("A Dropped Result: Save assignment keeps it in Dropped, Request payment
     });
 
   it("a Draft Staff finish by hand: saves the build and price, reads Saved, not bought, stays Dropped, emails no one and takes no card", async () => {
-    staffDraft();
+    staffDraft({ measured_by_staff_id: "0d0a0000-0000-4000-8000-0000000000a1" });
     expect(dropOf(ANCHOR)).toMatch(/^Stopped at|^Saw their recommendation/);
+    expect(resultFinished(R(ANCHOR))).toBe(false);
 
     const saved = await assignPillow();
     expect(saved.status, JSON.stringify(saved.body)).toBe(200);
     expect(saved.body).toMatchObject({ status: "held", staysDropped: true, finishedDraft: true, emailStatus: "skipped" });
+    expect(R(ANCHOR)).toMatchObject({ is_final: false, measured_by_type: "staff", measured_by_staff_id: "0d0a0000-0000-4000-8000-0000000000a1" });
+    expect(resultFinished(R(ANCHOR))).toBe(true);
+    expect(measuredByLock(R(ANCHOR), false)).toMatchObject({ locked: true });
+    expect(measuredByLock(R(ANCHOR), true)).toMatchObject({ locked: false, staffOnly: true });
     expect(R(ANCHOR)).toMatchObject({ status: "held", source: "manual", assigned_size: "M", assigned_tier: "premium", filling_template_id: 7 });
     expect(Number(R(ANCHOR).final_amount)).toBeGreaterThan(0);
     expect(R(ANCHOR).assigned_at ?? null).toBeNull();

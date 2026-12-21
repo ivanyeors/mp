@@ -73,13 +73,17 @@ export function measuredByField(row: MeasuredByRow, staff: ReadonlyArray<Measuri
   return { editable: true };
 }
 
-export type SubmittedRow = MeasuredByRow & { is_final?: boolean | null };
+export type FinishedRow = MeasuredByRow & { is_final?: boolean | null; status?: string | null };
 
-export const STAFF_ONLY_ONCE_SUBMITTED =
-  "This Result was submitted, so who measured can only move between Staff profiles: switching between Staff and the customer would change the measurement fee.";
+export function resultFinished(row: Pick<FinishedRow, "is_final" | "status">): boolean {
+  return Boolean(row.is_final) || row.status != null;
+}
 
-export const OWNER_OR_ADMIN_ONCE_SUBMITTED =
-  "This Result was submitted, so only an Owner or Admin can change which Staff profile measured it.";
+export const STAFF_ONLY_ONCE_FINISHED =
+  "This Result was submitted or finished by Staff, so who measured can only move between Staff profiles: switching between Staff and the customer would change the measurement fee.";
+
+export const OWNER_OR_ADMIN_ONCE_FINISHED =
+  "This Result was submitted or finished by Staff, so only an Owner or Admin can change which Staff profile measured it.";
 
 const measuredByKind = (row: MeasuredByRow): MeasuredBy["type"] => (row.measured_by_type === "staff" ? "staff" : "by_user");
 
@@ -90,28 +94,31 @@ export function measuredByChange(row: MeasuredByRow, next: MeasuredBy): Measured
   return next.type === "staff" && next.staffId !== (row.measured_by_staff_id ?? null) ? "profile" : "none";
 }
 
-export async function submittedMeasuredByRefusal(
-  row: SubmittedRow,
+export async function finishedMeasuredByRefusal(
+  row: FinishedRow,
   next: MeasuredBy,
   ownerOrAdmin: () => Promise<boolean>,
 ): Promise<{ status: 400 | 403; error: string } | null> {
-  if (!row.is_final) return null;
+  if (!resultFinished(row)) return null;
   const change = measuredByChange(row, next);
-  if (change === "type") return { status: 400, error: STAFF_ONLY_ONCE_SUBMITTED };
+  if (change === "type") return { status: 400, error: STAFF_ONLY_ONCE_FINISHED };
   if (change === "none" || (await ownerOrAdmin())) return null;
-  return { status: 403, error: OWNER_OR_ADMIN_ONCE_SUBMITTED };
+  return { status: 403, error: OWNER_OR_ADMIN_ONCE_FINISHED };
 }
 
 export type MeasuredByLock = { locked: boolean; staffOnly: boolean; note: string | null };
 
-export function measuredByLock(row: SubmittedRow, ownerOrAdmin: boolean): MeasuredByLock {
-  if (!row.is_final) return { locked: false, staffOnly: false, note: null };
-  if (!ownerOrAdmin) return { locked: true, staffOnly: false, note: "Sent to the group, so it stays as sent." };
+export function measuredByLock(row: FinishedRow, ownerOrAdmin: boolean): MeasuredByLock {
+  if (!resultFinished(row)) return { locked: false, staffOnly: false, note: null };
+  if (!ownerOrAdmin) {
+    const note = row.is_final ? "Sent to the group, so it stays as sent." : "Finished by Staff, so only an Owner or Admin can change who measured.";
+    return { locked: true, staffOnly: false, note };
+  }
   if (measuredByKind(row) === "staff") {
     return {
       locked: false,
       staffOnly: true,
-      note: "Submitted, so only another Staff profile can be picked: switching to the customer would change the measurement fee.",
+      note: `${row.is_final ? "Submitted" : "Finished by Staff"}, so only another Staff profile can be picked: switching to the customer would change the measurement fee.`,
     };
   }
   return {
