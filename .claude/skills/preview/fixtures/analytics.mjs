@@ -69,6 +69,15 @@ export default function analytics({ scenario, now }) {
     }
   }
 
+  // A filling deleted from Inventory with stock left on it, like the live 3D-S of
+  // September 2025: Analytics leaves it out, as Inventory does.
+  const deletedAt = new Date(first.getTime() - 30 * 86400e3).toISOString();
+  items.push({ id: 9016, name: "filling", size: null, category: "filling", subtype: "3D-S", price_family: null, cost_price: null, is_active: false, alteration_of_item_id: null, alteration_name: null });
+  inventory_transactions.push(
+    { id: tx++, item_id: 9016, quantity_signed: 1000, created_at: deletedAt, reason: "receive" },
+    { id: tx++, item_id: 9016, quantity_signed: -330, created_at: deletedAt, reason: "sale" },
+  );
+
   // Results answers (Customers tab).
   const pick = (xs) => xs[Math.floor(r() * xs.length)];
   const mp_config_responses = [];

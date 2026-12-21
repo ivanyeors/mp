@@ -205,7 +205,7 @@ export async function getInventoryMovementWaterfall(input: {
   type ItemRow = { id: number | string; category: string | null; size: string | null; subtype: string | null; name: string | null };
   const itemById = new Map<number, ItemRow>();
   const itemRows = (await selectAllIn(itemIds, (chunk) =>
-    admin.from("items").select("id,category,size,subtype,name").in("id", chunk).order("id"),
+    admin.from("items").select("id,category,size,subtype,name").in("id", chunk).eq("is_active", true).order("id"),
   )) as ItemRow[];
   itemRows.forEach((r) => {
     const id = Number(r.id);
