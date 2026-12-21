@@ -130,22 +130,22 @@ describe("keeping the scene's poem on the page's words", () => {
   it("sends the letters once, again only when the words move, and takes the poem down when they go", () => {
     const show = vi.fn<(p: SkyPoem | null) => void>();
     let now = 1234;
-    const sync = createPoemSync(() => now);
+    const sync = createPoemSync(() => now, () => undefined);
     const { el, move } = page(COPY.invite.poems[0]);
-    sync.frame({ show });
+    sync.frame({ show, drawable: () => true });
     expect(show).not.toHaveBeenCalled();
     sync.attach(el);
     now = 2000;
-    sync.frame({ show });
+    sync.frame({ show, drawable: () => true });
     expect(show).toHaveBeenCalledTimes(1);
     const first = show.mock.calls[0][0]!;
     expect(first.since).toBe(1234);
     expect(first.glyphs.map((g) => g.ch).join("")).toBe(COPY.invite.poems[0].join("").replace(/ /g, ""));
     expect(first.box.left).toBe(200);
-    sync.frame({ show });
+    sync.frame({ show, drawable: () => true });
     expect(show).toHaveBeenCalledTimes(1);
     move(260);
-    sync.frame({ show });
+    sync.frame({ show, drawable: () => true });
     expect(show).toHaveBeenCalledTimes(2);
     expect(show.mock.calls[1][0]!.glyphs[0].x).toBe(260);
     expect(show.mock.calls[1][0]!.since).toBe(1234);
@@ -156,18 +156,66 @@ describe("keeping the scene's poem on the page's words", () => {
 
   it("takes the poem down as soon as the poem starts to close", () => {
     const show = vi.fn<(p: SkyPoem | null) => void>();
-    const sync = createPoemSync(() => 0);
+    const sync = createPoemSync(() => 0, () => undefined);
     const wrap = document.createElement("div");
     wrap.dataset.state = "open";
     const { el } = page(COPY.invite.poems[1]);
     wrap.append(el);
     document.body.append(wrap);
     sync.attach(el);
-    sync.frame({ show });
+    sync.frame({ show, drawable: () => true });
     expect(show.mock.calls.at(-1)?.[0]).not.toBeNull();
     wrap.dataset.state = "closed";
-    sync.frame({ show });
+    sync.frame({ show, drawable: () => true });
     expect(show).toHaveBeenLastCalledWith(null);
     wrap.remove();
+  });
+
+  it("sends the letters again when only the sky's ink or the reveal changes, with nothing moved", () => {
+    const show = vi.fn<(p: SkyPoem | null) => void>();
+    const sync = createPoemSync(() => 0, () => undefined);
+    const { el } = page(COPY.invite.poems[3]);
+    const target = { show, drawable: () => true };
+    sync.attach(el);
+    sync.frame(target);
+    expect(show.mock.calls.at(-1)?.[0]?.ink).toBe("light");
+    el.dataset.ink = "dark";
+    sync.frame(target);
+    expect(show).toHaveBeenCalledTimes(2);
+    expect(show.mock.calls.at(-1)?.[0]?.ink).toBe("dark");
+    el.dataset.reveal = "still";
+    sync.frame(target);
+    expect(show).toHaveBeenCalledTimes(3);
+    expect(show.mock.calls.at(-1)?.[0]?.still).toBe(true);
+    sync.frame(target);
+    expect(show).toHaveBeenCalledTimes(3);
+    el.remove();
+  });
+
+  it("when the scene stops being able to draw, it takes the poem down and says so once, and never goes back for that opening", () => {
+    const show = vi.fn<(p: SkyPoem | null) => void>();
+    const onLost = vi.fn();
+    const sync = createPoemSync(() => 0, onLost);
+    const { el, move } = page(COPY.invite.poems[4]);
+    let can = true;
+    const target = { show, drawable: () => can };
+    sync.attach(el);
+    sync.frame(target);
+    expect(show).toHaveBeenCalledTimes(1);
+    can = false;
+    sync.frame(target);
+    expect(show).toHaveBeenLastCalledWith(null);
+    expect(onLost).toHaveBeenCalledTimes(1);
+    can = true;
+    move(400);
+    for (let i = 0; i < 5; i += 1) sync.frame(target);
+    expect(onLost).toHaveBeenCalledTimes(1);
+    expect(show).toHaveBeenCalledTimes(2);
+    sync.attach(null);
+    sync.attach(el);
+    sync.frame(target);
+    expect(show).toHaveBeenCalledTimes(3);
+    expect(show.mock.calls.at(-1)?.[0]).not.toBeNull();
+    el.remove();
   });
 });

@@ -43,10 +43,12 @@ export function InviteCard({
   onCloseFocus(e: Event): void;
 }) {
   const readId = useId();
+  const hintId = useId();
   const lines = card ? COPY.invite.poems[card.poem] : null;
   const written = lines ? writePoem(lines) : null;
   const ready = card?.ready === true;
   const sky = card?.sky === true && !reducedMotion;
+  const still = reducedMotion || card?.lost === true;
   const canStart = card?.rect != null;
   const link =
     ink === "dark"
@@ -86,7 +88,7 @@ export function InviteCard({
         sideOffset={6}
         collisionPadding={16}
         aria-label={COPY.invite.title}
-        aria-describedby={readId}
+        aria-describedby={`${readId} ${hintId}`}
         data-typography-scope="app"
         data-star-catch-card="invited"
         data-start={ready ? "shown" : "waiting"}
@@ -99,7 +101,7 @@ export function InviteCard({
           ref={sky ? poemRef : undefined}
           aria-hidden="true"
           data-part="poem"
-          data-reveal={reducedMotion ? "still" : "letters"}
+          data-reveal={still ? "still" : "letters"}
           data-ink={ink}
           className={cn("px-2 text-[17px] italic leading-[1.5] tracking-[0.01em]", BIG, sky ? "invisible" : GLOW[ink])}
         >
@@ -114,8 +116,8 @@ export function InviteCard({
                         key={k}
                         data-letter
                         data-at={l.at}
-                        className={cn(!reducedMotion && !sky && "animate-in fade-in-0 fill-mode-both motion-reduce:animate-none")}
-                        style={reducedMotion || sky ? undefined : { animationDelay: `${l.at}ms`, animationDuration: `${LETTER_FADE_MS}ms` }}
+                        className={cn(!still && !sky && "animate-in fade-in-0 fill-mode-both motion-reduce:animate-none")}
+                        style={still || sky ? undefined : { animationDelay: `${l.at}ms`, animationDuration: `${LETTER_FADE_MS}ms` }}
                       >
                         {l.ch}
                       </span>
@@ -128,6 +130,9 @@ export function InviteCard({
         </p>
         <p id={readId} data-part="poem-read" className="sr-only whitespace-pre-line">
           {lines?.join("\n")}
+        </p>
+        <p id={hintId} data-part="poem-hint" className="sr-only">
+          {COPY.invite.sr}
         </p>
         <div className="mt-2 flex min-h-5 items-center">
           {best !== null ? (

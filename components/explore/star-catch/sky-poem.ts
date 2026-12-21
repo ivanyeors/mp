@@ -98,14 +98,15 @@ export function paintPoem(ctx: Painter, poem: SkyPoem, elapsed: number, scale: n
   return writing;
 }
 
-export type PoemTarget = { show(poem: SkyPoem | null): void };
+export type PoemTarget = { show(poem: SkyPoem | null): void; drawable(): boolean };
 
-export function createPoemSync(now: () => number) {
+export function createPoemSync(now: () => number, onLost: () => void) {
   let el: HTMLElement | null = null;
   let target: PoemTarget | null = null;
   let since = 0;
   let key = "";
   let shown = false;
+  let lost = false;
   const hide = () => {
     if (!shown) return;
     shown = false;
@@ -116,15 +117,22 @@ export function createPoemSync(now: () => number) {
     attach(next: HTMLElement | null) {
       el = next;
       since = now();
-      if (!next) hide();
+      if (next) lost = false;
+      else hide();
     },
     frame(to: PoemTarget | null) {
       target = to;
-      if (!el || !to) return;
+      if (!el || !to || lost) return;
       if (!el.isConnected || el.closest('[data-state="closed"]')) return hide();
+      if (!to.drawable()) {
+        lost = true;
+        hide();
+        onLost();
+        return;
+      }
       const r = el.getBoundingClientRect();
       const fonts = typeof document.fonts === "undefined" ? "" : document.fonts.status;
-      const next = `${r.left},${r.top},${r.width},${r.height},${fonts}`;
+      const next = `${r.left},${r.top},${r.width},${r.height},${fonts},${el.dataset.ink},${el.dataset.reveal}`;
       if (next === key) return;
       key = next;
       shown = true;

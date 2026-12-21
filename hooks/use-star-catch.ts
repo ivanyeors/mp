@@ -33,7 +33,7 @@ const ROUND_PHASES = new Set<StarCatchSnapshot["phase"]>(["starting", "playing",
 const DIALOG_PHASES = new Set<StarCatchSnapshot["phase"]>(["result", "error", "name", "board", "claiming"]);
 
 export type SheepEntry = "sheep" | "keyboard";
-export type CardState = { anchor: { x: number; y: number }; rect: ViewRect | null; poem: number; ready: boolean; sky: boolean };
+export type CardState = { anchor: { x: number; y: number }; rect: ViewRect | null; poem: number; ready: boolean; sky: boolean; lost: boolean };
 
 export function nextPoem(prev: number | null, count: number, rand: number): number {
   const r = Number.isFinite(rand) ? Math.min(Math.max(rand, 0), 0.999999) : 0;
@@ -137,8 +137,13 @@ export function useStarCatch({
 }) {
   const [box] = useState(createBox);
   const [pool] = useState<CalloutPool>(createPool);
-  const [poemSync] = useState(() => createPoemSync(() => performance.now()));
   const [card, setCard] = useState<CardState | null>(null);
+  const [poemSync] = useState(() =>
+    createPoemSync(
+      () => performance.now(),
+      () => setCard((c) => (c?.sky ? { ...c, sky: false, lost: true } : c)),
+    ),
+  );
   const [rect, setRect] = useState<ViewRect | null>(null);
   const [round, setRound] = useState(0);
   const [off, setOff] = useState(false);
@@ -460,7 +465,7 @@ export function useStarCatch({
       state.reveal = window.setTimeout(() => {
         if (state.cardTok === tok) setCard((c) => (c && !c.ready ? { ...c, ready: true } : c));
       }, START_DELAY_MS);
-      setCard({ anchor: sc.sheepAnchor(), rect: measureField(sc).rect, poem, ready: false, sky: sc.poem?.drawable() === true });
+      setCard({ anchor: sc.sheepAnchor(), rect: measureField(sc).rect, poem, ready: false, sky: sc.poem?.drawable() === true, lost: false });
     }, CARD_DELAY_MS);
   }, [box]);
 

@@ -105,7 +105,10 @@ const look = (page: Page) =>
       at: performance.now() - (window as unknown as { __cardAt: number }).__cardAt,
       draw: card.dataset.draw ?? "",
       lines: lines.map((l) => l.textContent ?? ""),
-      read: document.getElementById(card.getAttribute("aria-describedby") ?? "")?.textContent ?? "",
+      read: (card.getAttribute("aria-describedby") ?? "")
+        .split(" ")
+        .map((id) => document.getElementById(id)?.textContent ?? "")
+        .join("|"),
       hidden: poem.getAttribute("aria-hidden") === "true",
       fontPx: parseFloat(getComputedStyle(poem).fontSize),
       alphas: sky
@@ -146,7 +149,11 @@ export async function poemInSky(browser: Browser, opts: Opts & { page?: boolean 
   assert.equal(early.draw, draw, `${opts.label}: ${draw === "sky" ? "the poem is drawn in the scene, between the clouds" : why}`);
   assert.equal(early.lines.length, 3, `${opts.label}: a three-line poem (${JSON.stringify(early.lines)})`);
   assert.ok(early.hidden, `${opts.label}: the letters are hidden from assistive tech`);
-  assert.equal(early.read, early.lines.join("\n"), `${opts.label}: the poem is given once, whole, to a screen reader, from the start`);
+  assert.equal(
+    early.read,
+    `${early.lines.join("\n")}|Star catch is played by tapping or clicking. Start appears after the poem.`,
+    `${opts.label}: the poem is given once, whole, to a screen reader, from the start, then the hint that Start is coming`,
+  );
   assert.equal(early.focus, "region", `${opts.label}: the poem's labelled region holds focus`);
   const [lo, hi] = opts.width >= 640 && opts.height >= 560 ? [24, 30] : [16, 18];
   assert.ok(early.fontPx >= lo && early.fontPx <= hi, `${opts.label}: the words are ${early.fontPx}px, between ${lo} and ${hi}`);
@@ -273,6 +280,29 @@ export async function wordsWrapWhole(browser: Browser, opts: Opts) {
   await context.close();
 }
 
+export async function contextLost(browser: Browser, opts: Opts) {
+  const { context, page } = await open(browser, opts);
+  await dismissNotice(page);
+  await page.waitForTimeout(500);
+  await tapSheep(page, opts);
+  await until(page, 1200);
+  assert.equal((await look(page)).draw, "sky", `${opts.label}: the poem starts in the sky`);
+  await page.evaluate(() => {
+    const c = document.querySelector<HTMLCanvasElement>('main[data-scene="on"] canvas')!;
+    (c.getContext("webgl2") ?? c.getContext("webgl"))!.getExtension("WEBGL_lose_context")!.loseContext();
+  });
+  await page.waitForFunction(() => document.querySelector<HTMLElement>("[data-star-catch-card]")?.dataset.draw === "page", null, { timeout: 5000 });
+  await page.waitForTimeout(600);
+  const after = await look(page);
+  const visible = await page.evaluate(() => document.querySelector<HTMLElement>("[data-star-catch-card] [data-part=poem]")!.checkVisibility({ visibilityProperty: true, opacityProperty: true }));
+  await shot(page, opts, "context-lost");
+  assert.ok(visible && after.alphas.every((a) => a === 1), `${opts.label}: once the scene's context is lost the page text shows every letter (${after.alphas.filter((a) => a === 1).length}/${after.alphas.length})`);
+  await page.waitForSelector('[data-star-catch-card] [data-action="start"], [data-star-catch-card] [data-upright]', { timeout: 10_000 });
+  assert.equal((await look(page)).draw, "page", `${opts.label}: and it stays page text`);
+  console.log(`ok   ${opts.label}: with the WebGL context lost 1.2 s into the poem, the page text took over with all ${after.alphas.length} letters and stayed`);
+  await context.close();
+}
+
 export async function returningPoem(browser: Browser, opts: Opts) {
   const { context, page } = await open(browser, opts, (c) => signIn(c, RETURNING));
   await dismissNotice(page);
@@ -329,6 +359,7 @@ if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) 
     (b) => cloudOverWords(b, { width: 1440, height: 900, scale: 1, label: "poem-desktop" }),
     (b) => cloudOverWords(b, { width: 390, height: 844, phone: true, scale: 1, label: "poem-phone" }),
     (b) => wordsWrapWhole(b, { width: 1440, height: 900, scale: 1, label: "poem-desktop" }),
+    (b) => contextLost(b, { width: 1440, height: 900, scale: 1, label: "poem-desktop" }),
     (b) => landscapeFits(b, { width: 844, height: 390, phone: true, scale: 1, label: "poem-landscape" }),
     (b) => returningPoem(b, { width: 1440, height: 900, scale: 1, label: "poem-desktop" }),
     (b) => returningPoem(b, { width: 390, height: 844, phone: true, scale: 1, label: "poem-phone" }),
