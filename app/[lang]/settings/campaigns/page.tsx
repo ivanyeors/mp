@@ -82,6 +82,7 @@ export default async function EmailCampaignsPage({ params }: { params: Promise<{
     const locale: Locale = isSupportedLocale(lang) ? lang : DEFAULT_LOCALE;
     const ctx = await requireAdminPage("campaigns", locale);
     const to = (href: string) => withLocale(href, locale);
+    const canEdit = hasPermission(ctx, "campaigns-edit");
 
     let items: CampaignListItem[] = [];
     let error: string | null = null;
@@ -124,12 +125,14 @@ export default async function EmailCampaignsPage({ params }: { params: Promise<{
                         </p>
                     </InfoTip>
                 </div>
-                <Button asChild>
-                    <Link href={to("/settings/campaigns/new")}>
-                        <Plus className="mr-1 h-4 w-4" />
-                        New campaign
-                    </Link>
-                </Button>
+                {canEdit ? (
+                    <Button asChild>
+                        <Link href={to("/settings/campaigns/new")}>
+                            <Plus className="mr-1 h-4 w-4" />
+                            New campaign
+                        </Link>
+                    </Button>
+                ) : null}
             </div>
 
             <SendingStatusCard
@@ -150,9 +153,11 @@ export default async function EmailCampaignsPage({ params }: { params: Promise<{
                             No campaigns yet. Start with the one written for your Shopify
                             customers: read it, test it, then send it.
                         </p>
-                        <Button asChild>
-                            <Link href={to("/settings/campaigns/new")}>Write your first campaign</Link>
-                        </Button>
+                        {canEdit ? (
+                            <Button asChild>
+                                <Link href={to("/settings/campaigns/new")}>Write your first campaign</Link>
+                            </Button>
+                        ) : null}
                     </CardContent>
                 </Card>
             ) : (

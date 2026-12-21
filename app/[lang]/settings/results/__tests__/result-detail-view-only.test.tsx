@@ -136,6 +136,7 @@ describe("Result detail for a role with Results and not Results Edit", () => {
     expect(host.textContent).toContain("Result details");
     const shown = buttons();
     for (const write of WRITES) expect(shown).not.toContain(write);
+    expect(host.textContent).not.toContain("Reprices this result");
     expect(writesSent()).toEqual([]);
   });
 
@@ -162,5 +163,11 @@ describe("Result detail for a role with Results and not Results Edit", () => {
     expect(buttons()).toEqual(expect.arrayContaining(["Save", "Cancel result", "Edit configuration", "Save assignment"]));
     const measurements = [...host.querySelectorAll("fieldset")].find((f) => f.textContent?.includes("Shoulder length"))!;
     expect([...measurements.querySelectorAll("input")].some((i) => i.matches(":disabled"))).toBe(false);
+  });
+
+  it("offers Request payment, with what it does, to a role with Results Edit", async () => {
+    await mount(true, { status: "assigned", assigned_size: "M", assigned_tier: "basic", final_amount: 320 });
+    expect(buttons()).toContain("Request payment");
+    expect(host.textContent).toContain("Reprices this result");
   });
 });

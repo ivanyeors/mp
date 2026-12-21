@@ -233,3 +233,25 @@ describe("a role with orders and costings (Manager) keeps today's behaviour", ()
     expect(listHtml).toContain(">Margin<");
   });
 });
+
+describe("the Orders pages hand their clients canEdit from orders-edit", () => {
+  it("are read-only for Orders alone, even with Customers", async () => {
+    signInWith(["orders", "customers", "customers-edit"]);
+    const { detail, list, detailHtml, listHtml } = await pages();
+    expect(detail.props.canEdit).toBe(false);
+    expect(list.props.canCreateOrder).toBe(false);
+    expect(detailHtml).not.toContain("Save notes");
+    expect(listHtml).not.toContain("Create order");
+  });
+
+  it("can edit with Orders Edit, and start a new order with Customers too", async () => {
+    signInWith(["orders", "orders-edit"]);
+    expect((await pages()).detail.props.canEdit).toBe(true);
+    expect((await pages()).list.props.canCreateOrder).toBe(false);
+    signInWith(["orders", "orders-edit", "customers"]);
+    const { list, detailHtml, listHtml } = await pages();
+    expect(list.props.canCreateOrder).toBe(true);
+    expect(detailHtml).toContain("Save notes");
+    expect(listHtml).toContain("Create order");
+  });
+});

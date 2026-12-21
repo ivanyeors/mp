@@ -1,4 +1,5 @@
 import { notFound } from "next/navigation";
+import { canEditTab } from "@/lib/auth/page-tabs";
 import { requireAdminPage } from "@/lib/auth/admin";
 import { readTestRecipients } from "@/lib/auth/test-recipients";
 import { hasPermission } from "@/lib/auth/permissions";
@@ -67,6 +68,8 @@ export default async function EmailCampaignPage({
             segmentsUnread={!segments}
             canCreateSegments={hasPermission(ctx, "customers-edit")}
             final={final ? { finalAt: final.finalAt, countedAt: final.countedAt } : null}
+            canEdit={hasPermission(ctx, "campaigns-edit")}
+            canSend={canEditTab("campaigns", "send", ctx.permissions)}
         />
     );
 }

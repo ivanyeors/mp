@@ -142,6 +142,8 @@ export function CustomerDetailClient({
     canFit = false,
     canImport = false,
     canCreateOrder = false,
+    canOpenOrders = false,
+    canRecordPayments = false,
     canLinkResults = false,
     viewer,
     initialTab = "journey",
@@ -151,6 +153,8 @@ export function CustomerDetailClient({
     canFit?: boolean;
     canImport?: boolean;
     canCreateOrder?: boolean;
+    canOpenOrders?: boolean;
+    canRecordPayments?: boolean;
     canLinkResults?: boolean;
     viewer: JourneyViewer;
     initialTab?: CustomerTab;
@@ -762,7 +766,7 @@ export function CustomerDetailClient({
                                 resultFittings={initialData?.resultFittings}
                                 results={initialData?.results}
                                 canLinkResults={canLinkResults}
-                                canRecordPayments={canCreateOrder}
+                                canRecordPayments={canRecordPayments}
                             />
                             <CustomerBolsterCard customerId={customer.id} bolster={initialData?.bolster} canFit={canFit} />
                             {!hasPillowSection ? (
@@ -773,7 +777,7 @@ export function CustomerDetailClient({
                         </TabsContent>
 
                         <TabsContent value="orders" forceMount className="data-[state=inactive]:hidden">
-                            <AccountOrdersCard orders={initialData?.orders} canOpen={canCreateOrder} />
+                            <AccountOrdersCard orders={initialData?.orders} canOpen={canOpenOrders} />
                         </TabsContent>
 
                         <TabsContent value="reviews" forceMount className="data-[state=inactive]:hidden">

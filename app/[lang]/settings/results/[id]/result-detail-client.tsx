@@ -1798,21 +1798,23 @@ export default function ResultDetailPage({
                 </div>
               </div>
 
-              <div className="space-y-2 border-t pt-3">
-                {requestPaymentControls}
-                <p className="text-sm text-muted-foreground">
-                  Reprices this result from its current configuration, emails the
-                  customer and gives you their link to paste into WhatsApp. It&apos;s safe
-                  to press twice, because the same build reprices to the same total.
-                </p>
-                <p className="text-sm text-muted-foreground">
-                  If the price changed since they were last told (after{" "}
-                  <span className="font-medium">Edit configuration</span>), they get
-                  &ldquo;your build has been updated&rdquo;, showing the old total
-                  beside the new one and what their card covers. Otherwise it re-sends
-                  the build-ready email.
-                </p>
-              </div>
+              {requestPaymentControls ? (
+                <div className="space-y-2 border-t pt-3">
+                  {requestPaymentControls}
+                  <p className="text-sm text-muted-foreground">
+                    Reprices this result from its current configuration, emails the
+                    customer and gives you their link to paste into WhatsApp. It&apos;s safe
+                    to press twice, because the same build reprices to the same total.
+                  </p>
+                  <p className="text-sm text-muted-foreground">
+                    If the price changed since they were last told (after{" "}
+                    <span className="font-medium">Edit configuration</span>), they get
+                    &ldquo;your build has been updated&rdquo;, showing the old total
+                    beside the new one and what their card covers. Otherwise it re-sends
+                    the build-ready email.
+                  </p>
+                </div>
+              ) : null}
 
               {hasSavedMix && (
                 <Collapsible defaultOpen className="rounded-lg border">

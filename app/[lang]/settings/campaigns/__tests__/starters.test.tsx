@@ -102,7 +102,7 @@ function mount(campaign: Campaign | null, draft: CampaignDraft, ai?: AiWritingAv
   act(() =>
     root!.render(
       <>
-        <CampaignEditor
+        <CampaignEditor canEdit canSend
           campaign={campaign}
           draft={draft}
           stats={null}

@@ -330,6 +330,15 @@ describe("the Customer page shows each person's Results with the status Results 
     expect(host.querySelector(`[data-order="${ORDER_1}"]`)!.textContent).toContain("Mpillow · For Ethan");
   });
 
+  it("opens the account's Orders with Orders alone, and offers Create order only with Orders Edit", async () => {
+    const viewOnly = await renderPage();
+    expect(viewOnly.querySelector(`[data-order="${ORDER_1}"] a`)?.getAttribute("href")).toContain(`/settings/orders/${ORDER_1}`);
+    expect(viewOnly.textContent).not.toContain("Create order");
+
+    h.permissions = [...h.permissions, "orders-edit"];
+    expect((await renderPage()).textContent).toContain("Create order");
+  });
+
   it("with results, reads the account's Results and their photos", async () => {
     await renderPage();
     expect(resultReads().filter((columns) => columns.includes("status")).length).toBeGreaterThan(0);

@@ -11,7 +11,7 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: () => {}, replace: () => {}, refresh: () => {} }),
 }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn(), info: vi.fn() } }));
-vi.mock("@/components/admin/assist-link-card", () => ({ AssistLinkCard: () => null }));
+vi.mock("@/components/admin/assist-link-card", () => ({ AssistLinkCard: () => <div data-assist-link /> }));
 vi.mock("@/components/ui/dropdown-menu", () => ({
   DropdownMenu: ({ children }: { children: ReactNode }) => <div>{children}</div>,
   DropdownMenuTrigger: () => null,
@@ -149,8 +149,9 @@ const selectRow = async () =>
 const WRITES = ["Assign build", "Send to Telegram", "Request payment", "Archive result", "Delete result", "Set location", "Archive", "Delete"];
 
 describe("Results list for a role with Results and not Results Edit", () => {
-  it("offers only reads: Open and Customer in the menu, Open as the row action, Export CSV for a selection", async () => {
+  it("offers only reads: Open and Customer in the menu, Open as the row action, Export CSV for a selection, and no assist link", async () => {
     await mount(false);
+    expect(host.querySelector("[data-assist-link]")).toBeNull();
     expect([...new Set(texts("[data-row-menu] [data-menu-item]"))]).toEqual(["Open result", "Customer…"]);
     expect([...rowButtons()].map((b) => b.textContent?.trim())).toEqual(["Open"]);
 
@@ -161,8 +162,9 @@ describe("Results list for a role with Results and not Results Edit", () => {
     expect(writes).toEqual([]);
   });
 
-  it("offers the writes to a role with Results Edit", async () => {
+  it("offers the writes, and the assist link, to a role with Results Edit", async () => {
     await mount(true);
+    expect(host.querySelector("[data-assist-link]")).not.toBeNull();
     expect(texts("[data-row-menu] [data-menu-item]")).toEqual(
       expect.arrayContaining(["Request payment", "Archive result", "Delete result"]),
     );

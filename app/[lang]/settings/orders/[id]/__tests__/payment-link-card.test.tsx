@@ -62,6 +62,7 @@ const props = (over: Partial<Props> = {}): Props => ({
   link: LINK,
   live: null,
   compact: false,
+  canEdit: true,
   onPaid: () => {},
   ...over,
 });

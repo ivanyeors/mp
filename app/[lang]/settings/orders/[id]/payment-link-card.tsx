@@ -155,6 +155,7 @@ export function PaymentLinkCard({
     link,
     live,
     compact,
+    canEdit,
     onPaid,
 }: {
     orderId: string;
@@ -163,6 +164,7 @@ export function PaymentLinkCard({
     link: PaymentLinkCardData;
     live: PayLinkLive | null;
     compact: boolean;
+    canEdit: boolean;
     onPaid: () => void;
 }) {
     const [data, setData] = useState(link);
@@ -398,40 +400,44 @@ export function PaymentLinkCard({
                                     {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
                                 </Button>
                             </div>
-                            <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-                                <Button
-                                    type="button"
-                                    variant="secondary"
-                                    className="w-full md:w-auto"
-                                    onClick={() => void resend()}
-                                    disabled={sending}
-                                >
-                                    {sending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
-                                    {view.kind === "expired"
-                                        ? everSent
-                                            ? "Renew and email again"
-                                            : "Renew and email it"
-                                        : everSent
-                                          ? "Email the link again"
-                                          : "Email the link"}
-                                </Button>
-                                <p className="text-xs text-muted-foreground">
-                                    {view.kind === "expired" ? "Renewing" : everSent ? "Sending it again" : "Sending it"} gives
-                                    it another {PAY_LINK_LIFETIME_DAYS} days.
-                                </p>
-                            </div>
-                            <div className="flex flex-col gap-3 border-t pt-3 md:flex-row md:items-center md:justify-between">
-                                <p className="text-xs text-muted-foreground md:max-w-md">
-                                    Paid by the shop’s printed QR, cash, transfer or the card reader instead? Check the money
-                                    reached us, then record it here. A payment through this link records itself.
-                                </p>
-                                <MarkPaidDialog
-                                    orderId={orderId}
-                                    orderNumber={order.order_number}
-                                    total={Number(order.total)}
-                                    onPaid={onPaid}
-                                />
-                            </div>
+                            {canEdit ? (
+                                <>
+                                    <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+                                        <Button
+                                            type="button"
+                                            variant="secondary"
+                                            className="w-full md:w-auto"
+                                            onClick={() => void resend()}
+                                            disabled={sending}
+                                        >
+                                            {sending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
+                                            {view.kind === "expired"
+                                                ? everSent
+                                                    ? "Renew and email again"
+                                                    : "Renew and email it"
+                                                : everSent
+                                                  ? "Email the link again"
+                                                  : "Email the link"}
+                                        </Button>
+                                        <p className="text-xs text-muted-foreground">
+                                            {view.kind === "expired" ? "Renewing" : everSent ? "Sending it again" : "Sending it"} gives
+                                            it another {PAY_LINK_LIFETIME_DAYS} days.
+                                        </p>
+                                    </div>
+                                    <div className="flex flex-col gap-3 border-t pt-3 md:flex-row md:items-center md:justify-between">
+                                        <p className="text-xs text-muted-foreground md:max-w-md">
+                                            Paid by the shop’s printed QR, cash, transfer or the card reader instead? Check the money
+                                            reached us, then record it here. A payment through this link records itself.
+                                        </p>
+                                        <MarkPaidDialog
+                                            orderId={orderId}
+                                            orderNumber={order.order_number}
+                                            total={Number(order.total)}
+                                            onPaid={onPaid}
+                                        />
+                                    </div>
+                                </>
+                            ) : null}
                         </>
                     ) : view.kind === "paidByLink" ? (
                         <>

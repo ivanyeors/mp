@@ -79,7 +79,7 @@ function mount() {
   const host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
-  act(() => root!.render(<CampaignEditor campaign={SAVED} draft={SAVED} stats={null} segments={[]} staffEmail="owner@mpillow.com" />));
+  act(() => root!.render(<CampaignEditor canEdit canSend campaign={SAVED} draft={SAVED} stats={null} segments={[]} staffEmail="owner@mpillow.com" />));
 }
 
 const button = (label: string) => [...document.querySelectorAll("button")].find((b) => b.textContent?.trim() === label) ?? null;

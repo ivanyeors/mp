@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 import { requireAdminPage } from "@/lib/auth/admin";
+import { hasPermission } from "@/lib/auth/permissions";
 import { readTestRecipients } from "@/lib/auth/test-recipients";
 import { editableEmail, groupLabel, readSavedCopy, type SavedCopy } from "@/lib/email/copy-admin";
 import { defaultEmailCopy } from "@/lib/email/copy";
@@ -34,6 +35,7 @@ export default async function EmailTemplatePage({ params }: { params: Promise<{ 
             readError={readError}
             staffEmail={ctx.email}
             testRecipients={await readTestRecipients(ctx.email)}
+            canEdit={hasPermission(ctx, "email-templates-edit")}
         />
     );
 }

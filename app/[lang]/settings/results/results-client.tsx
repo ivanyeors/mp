@@ -1250,7 +1250,7 @@ export default function ResultsPage({
         </div>
       </div>
 
-      <AssistLinkCard />
+      {canEdit ? <AssistLinkCard /> : null}
 
       <div className="flex flex-col gap-2 md:gap-3">
         <Tabs value={tab} onValueChange={(v) => showView({ tab: v as ResultsTab })}>

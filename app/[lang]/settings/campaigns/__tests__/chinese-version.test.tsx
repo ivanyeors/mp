@@ -80,7 +80,7 @@ function mount(content: CampaignContent = ENGLISH, ai: AiWritingAvailability = O
   act(() =>
     root!.render(
       <>
-        <CampaignEditor campaign={saved(content)} draft={draftOf(content)} stats={null} segments={[]} staffEmail="owner@mpillow.com" ai={ai} />
+        <CampaignEditor canEdit canSend campaign={saved(content)} draft={draftOf(content)} stats={null} segments={[]} staffEmail="owner@mpillow.com" ai={ai} />
         <Toaster />
       </>,
     ),

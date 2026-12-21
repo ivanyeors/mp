@@ -63,7 +63,7 @@ function mount(campaign: Campaign | null, draft: CampaignDraft) {
   act(() =>
     root!.render(
       <>
-        <CampaignEditor campaign={campaign} draft={draft} stats={null} segments={[]} staffEmail="owner@mpillow.com" />
+        <CampaignEditor canEdit canSend campaign={campaign} draft={draft} stats={null} segments={[]} staffEmail="owner@mpillow.com" />
         <Toaster />
       </>,
     ),
