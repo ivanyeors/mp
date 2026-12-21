@@ -225,6 +225,28 @@ describe("ticking", () => {
     expect(editorRow("orders")!.textContent).toContain("View: yes");
     expect(editorRow("orders")!.textContent).toContain("Edit: no");
   });
+
+  it("without users-roles-edit, All roles is marks too, with no Save anywhere", () => {
+    mount({ scope: "all", canEditRoles: false });
+    expect(text()).toContain("Desk");
+    expect(document.querySelectorAll('[role="checkbox"]')).toHaveLength(0);
+    expect([...document.querySelectorAll('[role="switch"]')].map((s) => s.id)).toEqual(["compare-only-differences"]);
+    expect([...document.querySelectorAll("button")].filter((b) => /^Save\b/.test(b.textContent?.trim() ?? ""))).toEqual([]);
+    expect(buttonText("New role")).toBeNull();
+  });
+
+  it("a roles editor without orders-edit can tick Orders View for another role but not Orders Edit", () => {
+    mount({
+      actor: { ...EDITOR, permissions: new Set<Permission>(["users", "users-edit", "users-roles", "users-roles-edit", "orders"]) },
+      scope: "r-desk",
+    });
+    expect(box("Desk: Orders, View")!.disabled).toBe(false);
+    const edit = box("Desk: Orders, Edit")!;
+    expect(edit.disabled).toBe(true);
+    expect(document.getElementById(edit.getAttribute("aria-describedby")!)?.textContent).toBe("Your role doesn't have this page.");
+    click(edit);
+    expect(checked("Desk: Orders, Edit")).toBe("false");
+  });
 });
 
 describe("saving", () => {

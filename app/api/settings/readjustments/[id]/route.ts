@@ -59,7 +59,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
 const ActionSchema = z.object({ action: z.enum(Object.keys(STAFF_ACTIONS) as [StaffAction, ...StaffAction[]]) });
 
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
-  const denied = await requireAdmin("appointments");
+  const denied = await requireAdmin("appointments-edit");
   if (denied) return denied;
   const { id } = await params;
   const parsed = ActionSchema.safeParse(await req.json().catch(() => null));

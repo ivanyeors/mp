@@ -11,7 +11,7 @@ const MAX_BLOCK_MS = 31 * 24 * 60 * 60 * 1000;
 const PostSchema = z.object({ start: z.string().min(1), end: z.string().min(1) });
 
 export async function POST(req: Request) {
-  const denied = await requireAdmin("appointments");
+  const denied = await requireAdmin("appointments-edit");
   if (denied) return denied;
 
   const parsed = PostSchema.safeParse(await req.json().catch(() => null));
@@ -34,7 +34,7 @@ export async function POST(req: Request) {
 }
 
 export async function DELETE(req: Request) {
-  const denied = await requireAdmin("appointments");
+  const denied = await requireAdmin("appointments-edit");
   if (denied) return denied;
 
   const id = new URL(req.url).searchParams.get("id");

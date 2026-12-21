@@ -1,5 +1,6 @@
 import { DEFAULT_LOCALE, isSupportedLocale, type Locale } from "@/lib/i18n/locales";
 import { requireAdminPage } from "@/lib/auth/admin";
+import { hasPermission } from "@/lib/auth/permissions";
 import { readApiConfigs, toClientApiConfig } from "@/lib/settings/api-configs";
 import { claudeCredentialSource } from "@/lib/ai/claude";
 import { readAiWritingSettings, readChatAiSettings } from "@/lib/ai/settings";
@@ -16,7 +17,7 @@ export default async function GeneralSettingsRoute({
 }) {
   const { lang } = await params;
   const locale: Locale = isSupportedLocale(lang) ? lang : DEFAULT_LOCALE;
-  await requireAdminPage("api-configs", locale);
+  const ctx = await requireAdminPage("api-configs", locale);
 
   const [configs, claudeCredentials, aiWritingRead, aiUsage, chatAiRead] = await Promise.all([
     readApiConfigs()
@@ -34,6 +35,7 @@ export default async function GeneralSettingsRoute({
   ]);
   return (
     <GeneralSettingsPage
+      canEdit={hasPermission(ctx, "api-configs-edit")}
       initialData={configs ?? undefined}
       claudeCredentials={claudeCredentials}
       aiWriting={aiWritingRead.ok ? { settings: aiWritingRead.settings, usage: aiUsage } : { error: aiWritingRead.error }}

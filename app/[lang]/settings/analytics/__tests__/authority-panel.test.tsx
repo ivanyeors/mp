@@ -56,7 +56,7 @@ function uncreditedFigures(html: string, figures: string[]) {
 
 describe("Domain Rating panel", () => {
   it("shows every Domain Rating figure next to the linked 'Domain Rating by Ahrefs' credit", () => {
-    const html = renderToString(<AuthorityView data={DATA} onChange={() => {}} />);
+    const html = renderToString(<AuthorityView canEdit data={DATA} onChange={() => {}} />);
     expect(DR_CREDIT).toEqual({ text: "Domain Rating by Ahrefs", href: "https://ahrefs.com/" });
     const { shown, missing } = uncreditedFigures(html, FIGURES);
     expect(shown).toEqual([...FIGURES].sort());
@@ -66,6 +66,7 @@ describe("Domain Rating panel", () => {
   it("says when our figure and the competitors' figures arrive, and how to add a competitor", () => {
     const html = renderToString(
       <AuthorityView
+        canEdit
         data={{ ...DATA, own: { ...DATA.own, current: null, date: null, change: null, series: [] }, competitors: [] }}
         onChange={() => {}}
       />,
@@ -85,7 +86,7 @@ describe("Domain Rating panel", () => {
       change: null,
       overLimit: false,
     }));
-    const $ = load(renderToString(<AuthorityView data={{ ...DATA, competitors: twenty }} onChange={() => {}} />));
+    const $ = load(renderToString(<AuthorityView canEdit data={{ ...DATA, competitors: twenty }} onChange={() => {}} />));
     expect($("body").text()).toContain("After the next weekly run");
     expect($("body").text()).toContain("20 is the most Ahrefs' licence allows");
     expect($('button[type="submit"]').attr("disabled")).toBeDefined();
@@ -93,7 +94,7 @@ describe("Domain Rating panel", () => {
 
   it("shows no figure for a competitor over the limit, saying it is not asked for", () => {
     const over = { domain: "late.sg", label: null, current: 44, date: "2026-11-02", change: 1, overLimit: true };
-    const $ = load(renderToString(<AuthorityView data={{ ...DATA, competitors: [...DATA.competitors, over] }} onChange={() => {}} />));
+    const $ = load(renderToString(<AuthorityView canEdit data={{ ...DATA, competitors: [...DATA.competitors, over] }} onChange={() => {}} />));
     expect($("body").text()).toContain("Not asked: over the limit of 20, remove one to include it");
     expect($("[data-dr]").filter((_, el) => $(el).text() === "44").length).toBe(0);
   });

@@ -228,11 +228,13 @@ export default function AnalyticsClient({
   canSeeCost,
   canSeeDocs = false,
   canSeeCustomers = false,
+  canEdit = false,
 }: {
   initialTab?: AnalyticsTab;
   canSeeCost: boolean;
   canSeeDocs?: boolean;
   canSeeCustomers?: boolean;
+  canEdit?: boolean;
 }) {
   const pathname = usePathname() ?? "/";
   const locale = getLocaleFromPathname(pathname) ?? DEFAULT_LOCALE;
@@ -289,14 +291,14 @@ export default function AnalyticsClient({
           <RetentionTab customersHref={canSeeCustomers ? withLocale("/settings/customers", locale) : null} />
         </TabsContent>
         <TabsContent value="traffic" className="grid grid-cols-1 gap-6 pt-4">
-          <SearchVisibilityCard />
+          <SearchVisibilityCard canEdit={canEdit} />
           <GoogleAdsCard
             from={period.from}
             to={period.to}
             canSeeCost={canSeeCost}
             setupGuideHref={canSeeDocs ? withLocale(GOOGLE_ADS_GUIDE_PATH, locale) : null}
           />
-          <SearchHealthCard />
+          <SearchHealthCard canEdit={canEdit} />
           <ProspectJourney from={period.from} to={period.to} />
         </TabsContent>
         <TabsContent value="ai-chat" className="pt-4">

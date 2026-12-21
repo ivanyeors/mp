@@ -120,6 +120,7 @@ export function UsersClient({
   initialTab,
   tabs,
   actor: serializedActor,
+  canEdit,
   canEditRoles,
   canSeeStaffWork,
   initialRolesView,
@@ -131,6 +132,7 @@ export function UsersClient({
   initialTab: UsersTab;
   tabs: readonly UsersTabDef[];
   actor: SerializedActor;
+  canEdit: boolean;
   canEditRoles: boolean;
   canSeeStaffWork: boolean;
   initialRolesView: RolesView;
@@ -202,6 +204,7 @@ export function UsersClient({
         <TabsContent value="members" className="pt-4">
           <MembersTab
             actor={actor}
+            canEdit={canEdit}
             members={directory.members}
             setMembers={directory.setMembers}
             roles={directory.roles}
@@ -221,6 +224,7 @@ export function UsersClient({
         </TabsContent>
         <TabsContent value="profiles" className="space-y-6 pt-4">
           <ProfilesTab
+            canEdit={canEdit}
             members={directory.members}
             roles={directory.roles}
             profiles={profiles.rows}
@@ -248,6 +252,7 @@ export function UsersClient({
         <TabsContent value="telegram" forceMount className="pt-4 data-[state=inactive]:hidden">
           <TelegramAccessTab
             actor={actor}
+            canEdit={canEdit}
             links={links}
             setLinks={setLinks}
             profiles={profiles.rows}

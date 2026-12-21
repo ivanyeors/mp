@@ -12,7 +12,7 @@ export const dynamic = "force-dynamic";
 export async function PUT(req: Request) {
   let ctx;
   try {
-    ctx = await requireAdminContext("api-configs");
+    ctx = await requireAdminContext("api-configs-edit");
   } catch (res) {
     return res as NextResponse;
   }
@@ -51,7 +51,7 @@ export async function PUT(req: Request) {
 export async function DELETE() {
   let ctx;
   try {
-    ctx = await requireAdminContext("api-configs");
+    ctx = await requireAdminContext("api-configs-edit");
   } catch (res) {
     return res as NextResponse;
   }

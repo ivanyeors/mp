@@ -56,11 +56,15 @@ describe("links actions", () => {
     h.admins = 0;
   });
 
-  it("checks the Analytics permission first in every action", () => {
+  it("checks the Analytics permission first in every action, and Analytics Edit before a change", () => {
     const source = readFileSync(new URL("../links-actions.ts", import.meta.url), "utf8");
     const actions = [...source.matchAll(/export async function (\w+).*\{\n\s*(.*)/g)];
-    expect(actions.map((m) => m[1])).toEqual(["getAuthority", "addCompetitor", "removeCompetitor", "getReferringDomains"]);
-    for (const [, name, first] of actions) expect({ name, first }).toEqual({ name, first: 'await assertAdmin("analytics");' });
+    expect(actions.map(([, name, first]) => ({ name, first }))).toEqual([
+      { name: "getAuthority", first: 'await assertAdmin("analytics");' },
+      { name: "addCompetitor", first: 'await assertAdmin("analytics-edit");' },
+      { name: "removeCompetitor", first: 'await assertAdmin("analytics-edit");' },
+      { name: "getReferringDomains", first: 'await assertAdmin("analytics");' },
+    ]);
   });
 
   it("stores a competitor as its bare host, active, replacing an earlier row for it", async () => {

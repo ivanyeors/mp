@@ -49,12 +49,20 @@ const PAGES: [string[], Permission[]][] = [
   [[`${S}/costings`], ["costings"]],
   [[`${S}/page-builder`, "app/api/landing-sections"], ["page-builder"]],
   [["app/api/site-settings"], ["media"]],
-  [[`${S}/appointments`, "app/api/settings/appointments"], ["appointments"]],
+  [[`${S}/appointments`, "app/api/settings/appointments", "app/api/settings/readjustments"], ["appointments", "appointments-edit"]],
   [[`${S}/rma`], ["returns"]],
   [[`${S}/docs`], ["docs"]],
-  [[`${S}/general`, "app/api/settings/api-configs", "app/api/settings/ai-writing"], ["api-configs"]],
+  [
+    [`${S}/general`, "app/api/settings/api-configs", "app/api/settings/ai-writing", "app/api/settings/claude-key", "app/api/settings/chat-ai"],
+    ["api-configs", "api-configs-edit"],
+  ],
   [[`${S}/campaigns`, "app/api/campaigns"], ["campaigns"]],
-  [[`${S}/users`, "app/api/admin/users", "app/api/admin/roles", "app/api/staff/telegram-operators", "app/api/staff/[id]"], ["users"]],
+  [
+    [`${S}/users`, "app/api/admin/users", "app/api/staff/telegram-operators", "app/api/staff/[id]", "app/api/social-inbox"],
+    ["users", "users-edit", "users-roles", "users-roles-edit", "users-staff-work"],
+  ],
+  [["app/api/admin/roles"], ["users-roles", "users-roles-edit"]],
+  [[`${S}/analytics`], ["analytics", "analytics-edit"]],
   [[`${S}/inventory/actions.ts`], ["inventory"]],
 ];
 

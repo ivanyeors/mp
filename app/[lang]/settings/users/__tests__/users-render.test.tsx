@@ -45,6 +45,7 @@ function render(tab: "members" | "roles" | "profiles" | "telegram", more: Partia
       initialTab={tab}
       tabs={ALL_TABS}
       actor={actor}
+      canEdit
       canEditRoles
       canSeeStaffWork
       initialRolesView={ALL_ROLES}

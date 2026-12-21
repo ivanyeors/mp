@@ -85,11 +85,11 @@ function typeInto(input: HTMLInputElement, value: string) {
 describe("Domain Rating panel when loading fails", () => {
   it("shows the error with Try again instead of the previous range's figures, and recovers on Try again", async () => {
     actions.getAuthority.mockResolvedValueOnce(AUTHORITY);
-    await render(<AuthorityPanel range="3m" />);
+    await render(<AuthorityPanel range="3m" canEdit />);
     await until(() => container.querySelector("[data-dr]"));
 
     actions.getAuthority.mockRejectedValueOnce(new Error("Ahrefs snapshots: timeout"));
-    await render(<AuthorityPanel range="28d" />);
+    await render(<AuthorityPanel range="28d" canEdit />);
     const shown = await until(alert);
     expect(shown.textContent).toContain("Domain Rating could not load: Ahrefs snapshots: timeout");
     expect(container.querySelector("[data-dr]")).toBeNull();
@@ -103,7 +103,7 @@ describe("Domain Rating panel when loading fails", () => {
 
   it("announces a refused competitor as an alert", async () => {
     actions.addCompetitor.mockResolvedValueOnce({ ok: false, error: "That is our own site. Its Domain Rating is tracked already." });
-    await render(<AuthorityView data={AUTHORITY} onChange={() => {}} />);
+    await render(<AuthorityView canEdit data={AUTHORITY} onChange={() => {}} />);
     typeInto(container.querySelector<HTMLInputElement>('input[aria-label="Competitor\'s website"]')!, "mpillow.com");
     await click(button("Track")!);
     const shown = await until(alert);
@@ -114,11 +114,11 @@ describe("Domain Rating panel when loading fails", () => {
 describe("Referring domains panel when loading fails", () => {
   it("shows the error with Try again instead of the previous range's counts, and recovers on Try again", async () => {
     actions.getReferringDomains.mockResolvedValueOnce(LINKS);
-    await render(<ReferringDomainsPanel range="3m" />);
+    await render(<ReferringDomainsPanel range="3m" canEdit />);
     await until(() => container.textContent?.includes("Linking to us"));
 
     actions.getReferringDomains.mockRejectedValueOnce(new Error("seo_backlinks read: timeout"));
-    await render(<ReferringDomainsPanel range="28d" />);
+    await render(<ReferringDomainsPanel range="28d" canEdit />);
     const shown = await until(alert);
     expect(shown.textContent).toContain("Referring domains could not load: seo_backlinks read: timeout");
     expect(container.textContent).not.toContain("Linking to us");
@@ -132,7 +132,7 @@ describe("Referring domains panel when loading fails", () => {
   it("announces Importing… politely and a failed upload as an alert", async () => {
     let finish!: (r: unknown) => void;
     actions.importAiReports.mockReturnValueOnce(new Promise((r) => (finish = r)));
-    await render(<ReferringDomainsView data={LINKS} onImported={() => {}} />);
+    await render(<ReferringDomainsView canEdit data={LINKS} onImported={() => {}} />);
 
     const input = container.querySelector<HTMLInputElement>("#links-report-upload")!;
     Object.defineProperty(input, "files", { configurable: true, value: [new File(["x"], "links.csv", { type: "text/csv" })] });
@@ -153,11 +153,11 @@ describe("Referring domains panel when the referral job failed", () => {
 
   it("says so beside the counts, and on the empty state too", async () => {
     const said = "The daily job that adds sites from referral visits had a problem on 5 Dec 2026: refused to delete links";
-    await render(<ReferringDomainsView data={{ ...LINKS, referralProblem: problem }} onImported={() => {}} />);
+    await render(<ReferringDomainsView canEdit data={{ ...LINKS, referralProblem: problem }} onImported={() => {}} />);
     expect(container.textContent).toContain(said);
-    await render(<ReferringDomainsView data={{ ...LINKS, hasData: false, referralProblem: problem }} onImported={() => {}} />);
+    await render(<ReferringDomainsView canEdit data={{ ...LINKS, hasData: false, referralProblem: problem }} onImported={() => {}} />);
     expect(container.textContent).toContain(said);
-    await render(<ReferringDomainsView data={LINKS} onImported={() => {}} />);
+    await render(<ReferringDomainsView canEdit data={LINKS} onImported={() => {}} />);
     expect(container.textContent).not.toContain("had a problem");
   });
 });

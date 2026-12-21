@@ -35,6 +35,7 @@ import { cn } from "@/lib/utils";
 import { InfoTip } from "@/components/ui/info-tip";
 
 type Props = {
+  canEdit: boolean;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   settings: AppointmentSettings;
@@ -62,9 +63,11 @@ type SheetTab = "locations" | "availability" | "booking" | "whatsapp" | "calenda
 function AvailabilityEditor({
   value,
   onChange,
+  readOnly,
 }: {
   value: WeeklyAvailability;
   onChange: (next: WeeklyAvailability) => void;
+  readOnly: boolean;
 }) {
   const setDay = (dow: number, windows: AvailabilityWindow[]) =>
     onChange(value.map((d, i) => (i === dow ? windows : d)));
@@ -127,22 +130,24 @@ function AvailabilityEditor({
                         )
                       }
                     />
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon"
-                      className="min-h-11 min-w-11 shrink-0 md:min-h-8 md:min-w-8"
-                      aria-label={`Remove ${WEEKDAY_LABELS[dow]} window ${i + 1}`}
-                      onClick={() => setDay(dow, windows.filter((_, j) => j !== i))}
-                    >
-                      <X className="size-4" />
-                    </Button>
+                    {readOnly ? null : (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        className="min-h-11 min-w-11 shrink-0 md:min-h-8 md:min-w-8"
+                        aria-label={`Remove ${WEEKDAY_LABELS[dow]} window ${i + 1}`}
+                        onClick={() => setDay(dow, windows.filter((_, j) => j !== i))}
+                      >
+                        <X className="size-4" />
+                      </Button>
+                    )}
                   </div>
                 ))
               ) : (
                 <p className="py-2 text-xs text-muted-foreground">Closed</p>
               )}
-              {open ? (
+              {open && !readOnly ? (
                 <div className="flex flex-wrap gap-1">
                   <Button
                     type="button"
@@ -184,6 +189,7 @@ function AvailabilityEditor({
 }
 
 export function AppointmentsSettingsSheet({
+  canEdit,
   open,
   onOpenChange,
   settings,
@@ -328,11 +334,11 @@ export function AppointmentsSettingsSheet({
             ))}
           </TabsList>
 
-          <div className="min-h-0 flex-1 overflow-y-auto px-1 pb-2">
+          <fieldset disabled={!canEdit} className="min-h-0 min-w-0 flex-1 overflow-y-auto px-1 pb-2">
             <TabsContent value="locations" className="space-y-3">
               <SectionHeading
                 title="Bookable locations"
-                hint={`${bookableCount} of ${addressed.length} taking bookings. Switches apply at once.`}
+                hint={`${bookableCount} of ${addressed.length} taking bookings.${canEdit ? " Switches apply at once." : ""}`}
               />
               {addressed.length === 0 ? (
                 <p className="rounded-md border border-dashed border-border p-3 text-sm text-muted-foreground">
@@ -393,11 +399,12 @@ export function AppointmentsSettingsSheet({
               <SectionHeading
                 title="Weekly hours (SGT)"
                 info="One shared schedule for every location, like Google Calendar's appointment availability."
-                hint="Saved with the button below."
+                hint={canEdit ? "Saved with the button below." : undefined}
               />
               <AvailabilityEditor
                 value={draft.availability}
                 onChange={(availability) => setDraft((p) => ({ ...p, availability }))}
+                readOnly={!canEdit}
               />
               {availabilityError ? (
                 <p role="alert" className="text-xs text-destructive">
@@ -447,7 +454,7 @@ export function AppointmentsSettingsSheet({
             </TabsContent>
 
             <TabsContent value="booking" className="space-y-4">
-              <SectionHeading title="Booking" hint="Saved with the button below." />
+              <SectionHeading title="Booking" hint={canEdit ? "Saved with the button below." : undefined} />
               <div className="grid gap-1.5">
                 <Label htmlFor="venue">Default venue</Label>
                 <Input
@@ -551,7 +558,7 @@ export function AppointmentsSettingsSheet({
 
               <SectionHeading
                 title="WhatsApp slot offers"
-                hint="How reschedule offers are built. Saved with the button below."
+                hint={`How reschedule offers are built.${canEdit ? " Saved with the button below." : ""}`}
               />
               <div className="grid gap-1.5">
                 <Label htmlFor="lookahead">Slot lookahead (days)</Label>
@@ -588,7 +595,7 @@ export function AppointmentsSettingsSheet({
             </TabsContent>
 
             <TabsContent value="calendar" className="space-y-4">
-              <SectionHeading title="Calendar" hint="Saved with the button below." />
+              <SectionHeading title="Calendar" hint={canEdit ? "Saved with the button below." : undefined} />
               <label
                 htmlFor="show-cancelled"
                 className="flex min-h-11 cursor-pointer items-center justify-between gap-3 rounded-md border border-border px-3 py-2 transition-colors active:bg-press"
@@ -608,19 +615,21 @@ export function AppointmentsSettingsSheet({
                 />
               </label>
             </TabsContent>
-          </div>
+          </fieldset>
         </Tabs>
 
-        <SheetFooter>
-          <Button
-            type="button"
-            className="min-h-11 md:min-h-9"
-            disabled={saving || !!availabilityError}
-            onClick={() => void save()}
-          >
-            {saving ? "Saving…" : "Save"}
-          </Button>
-        </SheetFooter>
+        {canEdit ? (
+          <SheetFooter>
+            <Button
+              type="button"
+              className="min-h-11 md:min-h-9"
+              disabled={saving || !!availabilityError}
+              onClick={() => void save()}
+            >
+              {saving ? "Saving…" : "Save"}
+            </Button>
+          </SheetFooter>
+        ) : null}
       </SheetContent>
     </Sheet>
   );
