@@ -30,7 +30,7 @@
     "stripe:listen": "stripe listen --forward-to localhost:3000/api/stripe/webhook"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "^0.131.0",
+    "@anthropic-ai/sdk": "^1.22.0",
     "@dnd-kit/dom": "0.5.3",
     "@dnd-kit/react": "^0.5.3",
     "@fullcalendar/core": "^6.1.22",
