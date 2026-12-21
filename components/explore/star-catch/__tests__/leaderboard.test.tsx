@@ -38,10 +38,12 @@ vi.mock("../../explore-scene", () => ({
   createExploreScene: (_host: HTMLElement, options: ExploreSceneOptions) => scene.create(options),
 }));
 
-import { useStarCatch } from "@/hooks/use-star-catch";
+import { CARD_DELAY_MS, START_DELAY_MS, useStarCatch } from "@/hooks/use-star-catch";
 import { ExploreExperience } from "../../explore-experience";
 import type { ExploreScene } from "../../explore-scene";
 import { StarCatch } from "../star-catch";
+
+const OPEN_MS = CARD_DELAY_MS + 50 + START_DELAY_MS;
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 globalThis.ResizeObserver ??= class {
@@ -177,7 +179,7 @@ async function invite() {
   await render();
   await act(async () => scene.options!.onSheep({ x: 1, y: 1 }));
   await act(async () => scene.options!.onSheepArrive?.());
-  await wait(250);
+  await wait(OPEN_MS);
 }
 
 async function boardFromCard(reply?: StarCatchBoardReply) {
@@ -486,7 +488,7 @@ describe("the leaderboard", () => {
     await wait(600);
     await act(async () => scene.options!.onSheep({ x: 1, y: 1 }));
     await act(async () => scene.options!.onSheepArrive?.());
-    await wait(250);
+    await wait(OPEN_MS);
     await click($('[data-star-catch-card] [data-action="board"]'));
     await wait(10);
     expect(actions.readStarCatchBoard).toHaveBeenLastCalledWith({ range: "all" });
@@ -752,7 +754,7 @@ describe("review fixes", () => {
     await wait(900);
     await click(button("Play again"));
     await act(async () => scene.options!.onSheepArrive?.());
-    await wait(250);
+    await wait(OPEN_MS);
     expect($("[data-star-catch-card]")).toBeTruthy();
     expect($("[data-round]")).toBeNull();
     await click($('[data-star-catch-card] [data-action="board"]'));
@@ -767,7 +769,7 @@ describe("review fixes", () => {
     await render({ signedIn: true, claimStars: false });
     await act(async () => scene.options!.onSheep({ x: 1, y: 1 }));
     await act(async () => scene.options!.onSheepArrive?.());
-    await wait(250);
+    await wait(OPEN_MS);
     await click(button("Start"));
     await wait(0);
     await frames(1600);
@@ -871,7 +873,7 @@ describe("second review", () => {
     await render({ signedIn: from, claimStars: false });
     await act(async () => scene.options!.onSheep({ x: 1, y: 1 }));
     await act(async () => scene.options!.onSheepArrive?.());
-    await wait(250);
+    await wait(OPEN_MS);
     await click(button("Start"));
     await wait(0);
     await frames(1600);

@@ -22,6 +22,7 @@ import { createStarCatchStore, type BoardRange, type StarCatchSnapshot, type Sta
 import { fieldRect, type ViewRect } from "@/lib/star-catch/view";
 
 export const CARD_DELAY_MS = 200;
+export const START_DELAY_MS = 3000;
 export const DIALOG_GUARD_MS = 800;
 export const HUD_TALL_PX = 84;
 export const HUD_WIDE_PX = 88;
@@ -31,7 +32,14 @@ const ROUND_PHASES = new Set<StarCatchSnapshot["phase"]>(["starting", "playing",
 const DIALOG_PHASES = new Set<StarCatchSnapshot["phase"]>(["result", "error", "name", "board", "claiming"]);
 
 export type SheepEntry = "sheep" | "keyboard";
-export type CardState = { anchor: { x: number; y: number }; rect: ViewRect | null };
+export type CardState = { anchor: { x: number; y: number }; rect: ViewRect | null; poem: number; ready: boolean };
+
+export function nextPoem(prev: number | null, count: number, rand: number): number {
+  const r = Number.isFinite(rand) ? Math.min(Math.max(rand, 0), 0.999999) : 0;
+  if (prev === null || count < 2) return Math.floor(r * count);
+  const pick = Math.floor(r * (count - 1));
+  return pick >= prev ? pick + 1 : pick;
+}
 
 type View = { getSnapshot(): StarCatchSnapshot; dispose(): void };
 
@@ -137,7 +145,7 @@ export function useStarCatch({
   const helloRef = useRef<HTMLButtonElement | null>(null);
   const sceneRef = useRef<ExploreScene | null>(scene);
   const rectRef = useRef<ViewRect | null>(null);
-  const live = useRef({ pending: false, timer: 0, entry: "sheep" as SheepEntry, found: false, rounds: 0, finished: null as { result: object; rounds: number } | null, openedAt: 0, dismissedAt: -Infinity, vw: 0, vh: 0, off: false, field: null as FieldId | null, leftClaim: false });
+  const live = useRef({ pending: false, timer: 0, entry: "sheep" as SheepEntry, found: false, rounds: 0, finished: null as { result: object; rounds: number } | null, openedAt: 0, dismissedAt: -Infinity, poem: null as number | null, reveal: 0, cardTok: 0, vw: 0, vh: 0, off: false, field: null as FieldId | null, leftClaim: false });
   const dev = useRef<Dev>({ runId: null, taps: [] });
   const after = useRef({ range: "week" as BoardRange, fromBoard: false, claimed: false, signInFor: null as StarCatchPlaced | null });
   const [claimAtMount] = useState(claimStars);
@@ -304,6 +312,7 @@ export function useStarCatch({
     const claimTimer = window.setTimeout(() => (claims ? created.claim() : stripStars()), 0);
     return () => {
       window.clearTimeout(claimTimer);
+      window.clearTimeout(state.reveal);
       unsubscribe();
       setPlayed(false);
       setOff(false);
@@ -327,7 +336,7 @@ export function useStarCatch({
     const s = store?.getSnapshot();
     if (!sc || !store || !s) return;
     if (s.phase === "invited") {
-      setCard((c) => (c ? { anchor: sc.sheepAnchor(), rect: measureField(sc).rect } : c));
+      setCard((c) => (c ? { ...c, anchor: sc.sheepAnchor(), rect: measureField(sc).rect } : c));
       return;
     }
     const state = live.current;
@@ -441,7 +450,14 @@ export function useStarCatch({
       const sc = sceneRef.current;
       const s = box.store?.getSnapshot();
       if (!sc || !s || s.phase !== "invited") return;
-      setCard({ anchor: sc.sheepAnchor(), rect: measureField(sc).rect });
+      const poem = nextPoem(state.poem, COPY.invite.poems.length, Math.random());
+      const tok = ++state.cardTok;
+      state.poem = poem;
+      window.clearTimeout(state.reveal);
+      state.reveal = window.setTimeout(() => {
+        if (state.cardTok === tok) setCard((c) => (c && !c.ready ? { ...c, ready: true } : c));
+      }, START_DELAY_MS);
+      setCard({ anchor: sc.sheepAnchor(), rect: measureField(sc).rect, poem, ready: false });
     }, CARD_DELAY_MS);
   }, [box]);
 

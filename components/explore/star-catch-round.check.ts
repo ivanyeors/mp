@@ -160,6 +160,10 @@ export async function toCard(page: Page, opts: Opts) {
   await page.waitForTimeout(400);
 }
 
+export async function waitForStart(page: Page) {
+  await page.waitForSelector('[data-star-catch-card] [data-action="start"], [data-star-catch-card] [data-upright]', { timeout: 15_000 });
+}
+
 export async function startRound(page: Page) {
   await page.click('[data-star-catch-card] [data-action="start"]');
   await page.waitForFunction(() => (window as unknown as { __starCatch: { round: { snapshot(): { phase: string } } } }).__starCatch.round.snapshot().phase === "playing", null, {
@@ -447,6 +451,7 @@ export async function fullRound(browser: Browser, opts: Opts) {
   assert.deepEqual(sent, [], "no server action or analytics request before the sheep is tapped");
   assert.deepEqual(await gaEvents(page), [], "no star_catch analytics event before the sheep is tapped");
   await toCard(page, opts);
+  await waitForStart(page);
   await shot(page, opts, "card");
   const card = await page.evaluate(() => {
     const r = document.querySelector("[data-star-catch-card]")!.getBoundingClientRect();
@@ -456,7 +461,7 @@ export async function fullRound(browser: Browser, opts: Opts) {
   assert.deepEqual(
     await page.$$eval("[data-star-catch-card] [data-action]", (els) => els.map((e) => e.getAttribute("data-action"))),
     ["start", "board", "close"],
-    "the card offers Start, Leaderboard and Close, and nothing that explains the game",
+    "once Start appears the card offers Start, Leaderboard and Close, and nothing that explains the game",
   );
   assert.doesNotMatch(await page.locator("[data-star-catch-card]").innerText(), /how to play/i, "the card has no How to play");
   await page.click('[data-star-catch-card] [data-action="start"]');

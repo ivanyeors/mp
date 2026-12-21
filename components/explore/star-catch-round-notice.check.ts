@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 
 import type { Page } from "playwright";
 
-import { catchOne, open, runLive, toCard, type Opts } from "./star-catch-round.check";
+import { catchOne, open, runLive, toCard, waitForStart, type Opts } from "./star-catch-round.check";
 
 type Sample = { phase: string; t: number | null; bar: number | null; floor: number | null; scene: number; lowest: number | null };
 
@@ -50,6 +50,7 @@ async function withNotice(browser: import("playwright").Browser, opts: Opts) {
   await page.waitForSelector("[data-visit-notice]", { timeout: 30_000 });
   const barTop = await page.evaluate(() => document.querySelector("[data-visit-notice]")!.getBoundingClientRect().top);
   await toCard(page, opts);
+  await waitForStart(page);
   const reach = await page.evaluate(() => {
     const s = document.querySelector('[data-star-catch-card] [data-action="start"]')!.getBoundingClientRect();
     const hit = document.elementFromPoint(s.left + s.width / 2, s.top + s.height / 2);

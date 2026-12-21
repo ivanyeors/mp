@@ -11,8 +11,12 @@ import { PENDING_KEY, type StarCatchHud } from "@/lib/star-catch/store";
 import { SIM_VERSION } from "@/lib/star-catch/version";
 import type { ExploreSceneOptions } from "../../explore-scene";
 import { createBridge, createPool, stepCallout } from "../bridge";
+import { COPY } from "../copy";
 import { ComboChip, Hud, RainbowPips } from "../hud";
-import { fieldFloor } from "@/hooks/use-star-catch";
+import { LINE_DELAY_MS, LINE_FADE_MS } from "../invite-card";
+import { CARD_DELAY_MS, fieldFloor, START_DELAY_MS } from "@/hooks/use-star-catch";
+
+const OPEN_MS = CARD_DELAY_MS + 50 + START_DELAY_MS;
 
 const actions = vi.hoisted(() => ({
   startStarCatch: vi.fn(),
@@ -120,7 +124,7 @@ async function invite() {
   await wait(0);
   await act(async () => scene.options!.onSheep({ x: 1, y: 1 }));
   await act(async () => scene.options!.onSheepArrive?.());
-  await wait(250);
+  await wait(OPEN_MS);
 }
 
 async function play() {
@@ -146,7 +150,7 @@ describe("Star catch, hidden", () => {
     expect(pageWords()).not.toMatch(FORBIDDEN);
     await act(async () => scene.options!.onSheep({ x: 1, y: 1 }));
     await act(async () => scene.options!.onSheepArrive?.());
-    await wait(250);
+    await wait(OPEN_MS);
     expect($("[data-star-catch-card]")?.textContent).toContain("Star catch");
     await click(button("Close"));
     await wait(500);
@@ -196,8 +200,8 @@ describe("Star catch, the card", () => {
     await wait(0);
     await click(button("Say hello to the sheep"));
     await act(async () => scene.options!.onSheepArrive?.());
-    await wait(250);
-    expect(document.activeElement).toBe(button("Start"));
+    await wait(OPEN_MS);
+    expect(document.activeElement).toBe($("[data-star-catch-card] h2"));
     await click(button("Leaderboard"));
     await wait(0);
     expect($("[data-star-catch-card]")).toBeNull();
@@ -209,7 +213,7 @@ describe("Star catch, the card", () => {
     await wait(0);
     await click(button("Say hello to the sheep"));
     await act(async () => scene.options!.onSheepArrive?.());
-    await wait(250);
+    await wait(OPEN_MS);
     await click(button("Start"));
     await wait(0);
     expect(actions.startStarCatch).toHaveBeenCalledWith({ field: "wide", sim: SIM_VERSION, lang: "en-US" });
@@ -221,8 +225,119 @@ describe("Star catch, the card", () => {
     await wait(0);
     await click(button("Say hello to the sheep"));
     await act(async () => scene.options!.onSheepArrive?.());
-    await wait(250);
+    await wait(OPEN_MS);
     expect(ga.trackGaEvent).toHaveBeenCalledWith({ name: "star_catch_found", params: { entry: "keyboard" } });
+  });
+});
+
+describe("Star catch, the poem card", () => {
+  const lines = () => [...document.querySelectorAll<HTMLElement>("[data-star-catch-card] [data-part=poem] [data-line]")];
+  const poem = () => lines().map((l) => l.textContent);
+  const actionsOnCard = () => [...document.querySelectorAll("[data-star-catch-card] [data-action]")].map((e) => e.getAttribute("data-action"));
+  async function arrive() {
+    await act(async () => root.render(<ExploreExperience {...props()} />));
+    await wait(0);
+    await act(async () => scene.options!.onSheep({ x: 1, y: 1 }));
+    await act(async () => scene.options!.onSheepArrive?.());
+    await wait(CARD_DELAY_MS + 10);
+  }
+
+  it("opening shows a whole haiku at once for a screen reader, and the card is described by it", async () => {
+    await arrive();
+    const card = $("[data-star-catch-card]")!;
+    expect(poem()).toHaveLength(3);
+    expect(COPY.invite.poems.map((p) => [...p])).toContainEqual(poem());
+    const described = document.getElementById(card.getAttribute("aria-describedby")!);
+    expect(described?.getAttribute("data-part")).toBe("poem");
+    expect(described?.textContent).toBe(poem().join(""));
+    expect(card.textContent).not.toContain("Help the sheep");
+  });
+
+  it("a new opening never shows the poem just shown, even when chance would pick it", async () => {
+    vi.spyOn(Math, "random").mockReturnValue(0);
+    await arrive();
+    const seen = [poem().join(" / ")];
+    for (let i = 0; i < 6; i += 1) {
+      await click(button("Close"));
+      await wait(600);
+      await act(async () => scene.options!.onSheep({ x: 1, y: 1 }));
+      await act(async () => scene.options!.onSheepArrive?.());
+      await wait(CARD_DELAY_MS + 10);
+      seen.push(poem().join(" / "));
+    }
+    for (let i = 1; i < seen.length; i += 1) expect(seen[i]).not.toBe(seen[i - 1]);
+    vi.mocked(Math.random).mockRestore();
+  });
+
+  it("Start is not in the card for 3 s, then appears in a polite live region and starts the round", async () => {
+    await arrive();
+    const live = $("[data-star-catch-card] [data-part=actions]")!;
+    expect(live.getAttribute("aria-live")).toBe("polite");
+    expect(button("Start")).toBeUndefined();
+    expect(actionsOnCard()).toEqual(["close"]);
+    expect(live.textContent).toBe("");
+    await wait(START_DELAY_MS - 100);
+    expect(button("Start")).toBeUndefined();
+    expect($('[data-action="start"]')).toBeNull();
+    expect($("[data-star-catch-card]")?.getAttribute("data-start")).toBe("waiting");
+    await wait(100);
+    expect(live.querySelector('[data-action="start"]')).toBe(button("Start"));
+    expect($("[data-star-catch-card]")?.getAttribute("data-start")).toBe("shown");
+    expect(actions.startStarCatch).not.toHaveBeenCalled();
+    await click(button("Start"));
+    await wait(0);
+    expect(actions.startStarCatch).toHaveBeenCalledTimes(1);
+  });
+
+  it("Close works before Start appears, and nothing starts or shows up afterwards", async () => {
+    await arrive();
+    await wait(500);
+    await click(button("Close"));
+    await wait(0);
+    expect($("[data-star-catch-card]")).toBeNull();
+    await wait(START_DELAY_MS);
+    expect($("[data-star-catch-card]")).toBeNull();
+    expect(button("Start")).toBeUndefined();
+    expect(actions.startStarCatch).not.toHaveBeenCalled();
+  });
+
+  it("the 3 s start over with each opening: a card reopened late in the first one's wait still waits its own 3 s", async () => {
+    await arrive();
+    await wait(2000);
+    await click(button("Close"));
+    await wait(600);
+    await act(async () => scene.options!.onSheep({ x: 1, y: 1 }));
+    await act(async () => scene.options!.onSheepArrive?.());
+    await wait(CARD_DELAY_MS + 10);
+    await wait(START_DELAY_MS - 300);
+    expect(button("Start")).toBeUndefined();
+    await wait(300);
+    expect(button("Start")).toBeTruthy();
+  });
+
+  it("with motion, the lines appear one after another", async () => {
+    await arrive();
+    expect($("[data-part=poem]")?.getAttribute("data-reveal")).toBe("lines");
+    const delays = lines().map((l) => parseInt(l.style.animationDelay, 10));
+    expect(delays).toEqual([...LINE_DELAY_MS]);
+    expect(delays[2] + LINE_FADE_MS).toBeLessThan(START_DELAY_MS);
+    expect(lines().every((l) => l.className.includes("animate-in"))).toBe(true);
+  });
+
+  it("with reduced motion the lines show at once, still, and Start still waits 3 s", async () => {
+    window.matchMedia = ((media: string) => ({ matches: media.includes("reduce"), media })) as unknown as typeof window.matchMedia;
+    await arrive();
+    expect($("[data-part=poem]")?.getAttribute("data-reveal")).toBe("still");
+    expect(lines()).toHaveLength(3);
+    for (const l of lines()) {
+      expect(l.style.animationDelay).toBe("");
+      expect(l.className).not.toContain("animate-in");
+    }
+    await wait(START_DELAY_MS - 100);
+    expect(button("Start")).toBeUndefined();
+    await wait(100);
+    expect(button("Start")).toBeTruthy();
+    expect(button("Start")!.parentElement!.className).not.toContain("animate-in");
   });
 });
 
@@ -587,7 +702,7 @@ describe("Star catch, when the field stops fitting", () => {
     expect(scene.setRound).toHaveBeenLastCalledWith(false);
     expect(scene.sheep.setState).toHaveBeenCalledWith("noticed");
     await act(async () => scene.options!.onSheepArrive?.());
-    await wait(250);
+    await wait(OPEN_MS);
     expect($("[data-star-catch-card]")).not.toBeNull();
     expect(button("Start")).toBeUndefined();
     expect($("[data-upright]")?.textContent).toBe("Turn your phone upright to play");
@@ -622,9 +737,10 @@ describe("Star catch, when the field stops fitting", () => {
 });
 
 describe("Star catch, focus and keys", () => {
-  it("the card opens with Start focused, and tabs Start, Leaderboard, Close", async () => {
+  it("the card opens on its title, Start's arrival does not take focus, and the tab order is Start, Leaderboard, Close", async () => {
     await invite();
-    expect(document.activeElement).toBe(button("Start"));
+    expect(document.activeElement).toBe($("[data-star-catch-card] h2"));
+    expect(document.activeElement?.textContent).toBe("Star catch");
     const order = [...$("[data-star-catch-card]")!.querySelectorAll("button")].map((b) => b.getAttribute("data-action"));
     expect(order).toEqual(["start", "board", "close"]);
   });
@@ -670,10 +786,10 @@ describe("Star catch, focus and keys", () => {
     const openCard = async () => {
       await click(hello());
       await act(async () => scene.options!.onSheepArrive?.());
-      await wait(250);
+      await wait(OPEN_MS);
     };
     await openCard();
-    expect(document.activeElement).toBe(button("Start"));
+    expect(document.activeElement).toBe($("[data-star-catch-card] h2"));
     await click(button("Close"));
     await wait(50);
     expect(document.activeElement).toBe(hello());
@@ -878,7 +994,7 @@ describe("Star catch, second review", () => {
     await wait(600);
     await act(async () => scene.options!.onSheep({ x: 1, y: 1 }));
     await act(async () => scene.options!.onSheepArrive?.());
-    await wait(250);
+    await wait(OPEN_MS);
     await click(button("Start"));
     await wait(0);
     await frames(1600);
