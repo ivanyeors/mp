@@ -18,9 +18,10 @@ const stepArb = fc.record({
   y: fc.integer({ min: -30, max: 1230 }),
   side: fc.integer({ min: -3, max: 3 }),
   turquoise: fc.integer({ min: 0, max: 4 }),
+  chase: fc.integer({ min: 0, max: 2 }),
 });
 
-type Step = { dt: number; frame: boolean; aim: number; x: number; y: number; side: number; turquoise: number };
+type Step = { dt: number; frame: boolean; aim: number; x: number; y: number; side: number; turquoise: number; chase: number };
 
 const playArb = fc.array(stepArb, { minLength: 50, maxLength: 400, size: "max" });
 
@@ -31,8 +32,9 @@ function aimed(round: Round, t: number, step: Step) {
   const mash = step.turquoise === 0 && turquoise.length > 0 && alive.every((s) => s.kind !== "rainbow");
   const live = mash ? turquoise : alive.filter((s) => s.kind !== "turquoise");
   if (live.length === 0) return { x: step.x, y: step.y };
-  const ranked = live.filter((s) => s.kind !== "star");
-  const pool = step.aim === 4 && ranked.length > 0 ? ranked : live;
+  const rainbows = live.filter((s) => s.kind === "rainbow");
+  const ranked = rainbows.length > 0 ? rainbows : live.filter((s) => s.kind !== "star");
+  const pool = step.aim === 4 && ranked.length > 0 ? ranked : step.chase > 0 && rainbows.length > 0 ? rainbows : live;
   const s = pool[(step.x + 30) % pool.length];
   const e = t - s.spawnMs;
   const off = step.aim === 2 ? Math.floor((s.radius * (10 + step.side * 3)) / 10) : step.aim === 3 ? step.side * 7 : 0;
