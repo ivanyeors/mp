@@ -98,7 +98,7 @@ export function paintPoem(ctx: Painter, poem: SkyPoem, elapsed: number, scale: n
   return writing;
 }
 
-export type PoemTarget = { show(poem: SkyPoem | null): void; drawable(): boolean };
+export type PoemTarget = { show(poem: SkyPoem | null, fade?: boolean): void; drawable(): boolean };
 
 export function createPoemSync(now: () => number, onLost: () => void) {
   let el: HTMLElement | null = null;
@@ -107,11 +107,11 @@ export function createPoemSync(now: () => number, onLost: () => void) {
   let key = "";
   let shown = false;
   let lost = false;
-  const hide = () => {
+  const hide = (fade = false) => {
     if (!shown) return;
     shown = false;
     key = "";
-    target?.show(null);
+    target?.show(null, fade);
   };
   return {
     attach(next: HTMLElement | null) {
@@ -123,7 +123,9 @@ export function createPoemSync(now: () => number, onLost: () => void) {
     frame(to: PoemTarget | null) {
       target = to;
       if (!el || !to || lost) return;
-      if (!el.isConnected || el.closest('[data-state="closed"]')) return hide();
+      if (!el.isConnected) return hide();
+      const closing = el.closest<HTMLElement>('[data-state="closed"]');
+      if (closing) return hide(closing.dataset.leave === "fade");
       if (!to.drawable()) {
         lost = true;
         hide();

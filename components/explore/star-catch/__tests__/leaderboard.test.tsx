@@ -423,7 +423,7 @@ describe("the return after sign-in", () => {
 });
 
 describe("the leaderboard", () => {
-  it("D1 from the card: title, tabs, the top 20 with medals, the viewer's row marked (You), the weekly note, Play", async () => {
+  it("D1 from the card: title, tabs, the top 20 with medals, the viewer's row marked (You), Play; no weekly note", async () => {
     await boardFromCard(board({ rows: top(20, 4), players: 30, best: 8520 }));
     expect(stage()).toBe("board");
     expect(document.activeElement).toBe($("[data-slot=dialog-title]"));
@@ -434,10 +434,10 @@ describe("the leaderboard", () => {
     expect([...document.querySelectorAll("[data-medal]")].map((m) => m.getAttribute("data-medal"))).toEqual(["1", "2", "3"]);
     const you = $("[data-you]")!;
     expect(you.textContent).toBe("4Priya N.(You)8,520");
-    expect(you.className).toContain("bg-muted");
+    expect(you.className).toContain("font-semibold");
     expect(you.querySelector("bdi")?.className).toContain("truncate");
     expect([...document.querySelectorAll("thead th")].map((t) => t.textContent)).toEqual(["Place", "Name", "Stardust"]);
-    expect(text()).toContain("A new week starts every Monday at 00:00, Singapore time.");
+    expect(text()).not.toContain("A new week starts");
     expect($("[data-part=pinned]")).toBeNull();
     expect(button("Play")).toBeTruthy();
     expect(button("Back")).toBeUndefined();
@@ -448,7 +448,7 @@ describe("the leaderboard", () => {
     await boardFromCard(board({ rows, players: 60, best: 1370 }));
     expect(document.querySelectorAll("[data-row]")).toHaveLength(20);
     const pinned = $("[data-part=pinned]")!;
-    expect(pinned.className).toContain("sticky");
+    expect(pinned.closest("[data-part=scroll]")).toBeNull();
     expect(pinned.textContent).toContain("47You, Priya N.1,370");
     expect($("[data-part=rival]")?.textContent).toBe("160 more stardust passes Sam O.");
   });
@@ -464,10 +464,12 @@ describe("the leaderboard", () => {
     expect($("[data-part=no-round]")?.textContent).toBe("Play a round to join the leaderboard.");
   });
 
-  it("empty this week and empty of all time; the note only on This week; the tab reads its own range", async () => {
+  it("empty this week and empty of all time: nothing drawn, said only to a screen reader; no note; the tab reads its own range", async () => {
     actions.readStarCatchBoard.mockImplementation(async ({ range }: { range: "week" | "all" }) => board({ range, rows: [], players: 0 }));
     await boardFromCard();
-    expect($("[data-part=empty]")?.textContent).toBe("No one is on the leaderboard yet this week. The first round takes the top place.");
+    expect($("[data-part=empty]")?.textContent).toBe("No one is on the leaderboard yet this week.");
+    expect($("[data-part=empty]")?.className).toBe("sr-only");
+    expect(text()).not.toContain("The first round takes the top place");
     const all = [...document.querySelectorAll<HTMLButtonElement>("[role=tab]")].find((t) => t.textContent === "All time")!;
     await act(async () => {
       all.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, button: 0 }));
@@ -476,7 +478,8 @@ describe("the leaderboard", () => {
     });
     await wait(10);
     expect(actions.readStarCatchBoard).toHaveBeenLastCalledWith({ range: "all" });
-    expect($("[data-part=empty]")?.textContent).toBe("No one is on the leaderboard yet. The first round takes the top place.");
+    expect($("[data-part=empty]")?.textContent).toBe("No one is on the leaderboard yet.");
+    expect($("[data-part=empty]")?.className).toBe("sr-only");
     expect(text()).not.toContain("A new week starts");
   });
 
@@ -512,10 +515,34 @@ describe("the leaderboard", () => {
     expect(document.querySelectorAll("[data-row]").length).toBeGreaterThan(0);
   });
 
-  it("Staff and partners: the not-a-Customer line and no hide link", async () => {
+  it("Staff and partners: no not-a-Customer line on the board, and no hide link", async () => {
     await boardFromCard(board({ viewer: { kind: "not_customer" } }));
-    expect($("[data-part=not-customer]")?.textContent).toBe("Staff and partner accounts are not on the leaderboard.");
+    expect($("[data-part=not-customer]")).toBeNull();
+    expect(text()).not.toContain("Staff and partner accounts");
     expect($("[data-action=hide]")).toBeNull();
+  });
+
+  it("no card: no dialog surface or overlay, the words sit at the left of the scene, and Close is for the keyboard only", async () => {
+    await boardFromCard(board({ rows: top(5) }));
+    const panel = dialog()!;
+    expect(panel.getAttribute("data-slot")).toBeNull();
+    expect(document.querySelector("[data-slot=dialog-content]")).toBeNull();
+    expect(panel.className).toContain("left-0");
+    expect(panel.className).not.toMatch(/\bbg-background\b|\bborder\b|\bshadow-lg\b/);
+    expect([...panel.querySelectorAll("[data-action=close]")].map((c) => c.className.split(" ")[0])).toEqual(["sr-only"]);
+    expect(button("Close")).toBeTruthy();
+  });
+
+  it("a tap away fades the board off and goes back to the page", async () => {
+    await boardFromCard(board({ rows: top(5) }));
+    await wait(900);
+    await act(async () => {
+      document.body.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0 }));
+      document.body.dispatchEvent(new MouseEvent("click", { bubbles: true, button: 0 }));
+    });
+    await wait(50);
+    expect(dialog()).toBeNull();
+    expect($("[data-page-ui]")?.getAttribute("data-page-ui")).toBe("on");
   });
 
   it("hide, then show: each saves, then the board is read again; hidden says so in place of the row", async () => {

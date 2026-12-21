@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { START_DELAY_MS } from "@/hooks/use-star-catch";
 import { COPY } from "../copy";
 import { createPoemSync, letterAlpha, LETTER_FADE_MS, LETTER_STEP_MS, paintPoem, POEM_PAD, writePoem, type Painter, type SkyPoem } from "../sky-poem";
+import { createPoemLayer, POEM_FADE_MS } from "../sky-poem-layer";
 
 function fakeCtx() {
   const drawn: { ch: string; x: number; y: number; alpha: number; fill: string }[] = [];
@@ -150,25 +151,33 @@ describe("keeping the scene's poem on the page's words", () => {
     expect(show.mock.calls[1][0]!.glyphs[0].x).toBe(260);
     expect(show.mock.calls[1][0]!.since).toBe(1234);
     sync.attach(null);
-    expect(show).toHaveBeenLastCalledWith(null);
+    expect(show).toHaveBeenLastCalledWith(null, false);
     el.remove();
   });
 
-  it("takes the poem down as soon as the poem starts to close", () => {
-    const show = vi.fn<(p: SkyPoem | null) => void>();
-    const sync = createPoemSync(() => 0, () => undefined);
-    const wrap = document.createElement("div");
-    wrap.dataset.state = "open";
-    const { el } = page(COPY.invite.poems[1]);
-    wrap.append(el);
-    document.body.append(wrap);
-    sync.attach(el);
-    sync.frame({ show, drawable: () => true });
-    expect(show.mock.calls.at(-1)?.[0]).not.toBeNull();
-    wrap.dataset.state = "closed";
-    sync.frame({ show, drawable: () => true });
-    expect(show).toHaveBeenLastCalledWith(null);
-    wrap.remove();
+  it("takes the poem down as soon as the poem starts to close, fading it only when the card fades", () => {
+    for (const [leave, fade] of [
+      ["cut", false],
+      ["fade", true],
+    ] as const) {
+      const show = vi.fn<(p: SkyPoem | null, fade?: boolean) => void>();
+      const sync = createPoemSync(() => 0, () => undefined);
+      const wrap = document.createElement("div");
+      wrap.dataset.state = "open";
+      wrap.dataset.leave = leave;
+      const { el } = page(COPY.invite.poems[1]);
+      wrap.append(el);
+      document.body.append(wrap);
+      sync.attach(el);
+      sync.frame({ show, drawable: () => true });
+      expect(show.mock.calls.at(-1)?.[0]).not.toBeNull();
+      wrap.dataset.state = "closed";
+      sync.frame({ show, drawable: () => true });
+      expect(show).toHaveBeenLastCalledWith(null, fade);
+      sync.frame({ show, drawable: () => true });
+      expect(show.mock.calls.filter((c) => c[0] === null)).toHaveLength(1);
+      wrap.remove();
+    }
   });
 
   it("sends the letters again when only the sky's ink or the reveal changes, with nothing moved", () => {
@@ -204,7 +213,7 @@ describe("keeping the scene's poem on the page's words", () => {
     expect(show).toHaveBeenCalledTimes(1);
     can = false;
     sync.frame(target);
-    expect(show).toHaveBeenLastCalledWith(null);
+    expect(show).toHaveBeenLastCalledWith(null, false);
     expect(onLost).toHaveBeenCalledTimes(1);
     can = true;
     move(400);
@@ -217,5 +226,42 @@ describe("keeping the scene's poem on the page's words", () => {
     expect(show).toHaveBeenCalledTimes(3);
     expect(show.mock.calls.at(-1)?.[0]).not.toBeNull();
     el.remove();
+  });
+});
+
+describe("the sky's poem leaving", () => {
+  it("fades out over the card's own fade after a tap away, goes at once otherwise, and comes back whole when shown again mid-fade", () => {
+    const { ctx } = fakeCtx();
+    const spy = vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(ctx as unknown as CanvasRenderingContext2D);
+    const layer = createPoemLayer();
+    const alpha = () => layer.mesh.material.uniforms.uAlpha.value as number;
+    const view = { left: 0, top: 0, width: 800, height: 600 };
+    const poem = poemOf(COPY.invite.poems[0], { still: true });
+
+    layer.show(poem, view, 1, 0);
+    expect(layer.state(0).shown).toBe(true);
+    layer.show(null, view, 1, 1000, true);
+    expect(layer.state(1000)).toMatchObject({ shown: true, fading: true });
+    expect(layer.step(1000 + POEM_FADE_MS / 2)).toBe(true);
+    expect(alpha()).toBeCloseTo(0.5);
+    expect(layer.step(1000 + POEM_FADE_MS)).toBe(true);
+    expect(layer.state(1000 + POEM_FADE_MS)).toMatchObject({ shown: false, fading: false, box: null });
+    expect(alpha()).toBe(1);
+    expect(layer.step(1000 + POEM_FADE_MS + 16)).toBe(false);
+
+    layer.show(poem, view, 1, 2000);
+    layer.show(null, view, 1, 2000);
+    expect(layer.state(2000)).toMatchObject({ shown: false, fading: false });
+
+    layer.show(poem, view, 1, 3000);
+    layer.show(null, view, 1, 3000, true);
+    layer.step(3100);
+    expect(alpha()).toBeLessThan(1);
+    layer.show(poem, view, 1, 3200);
+    expect(layer.state(3200)).toMatchObject({ shown: true, fading: false });
+    expect(alpha()).toBe(1);
+
+    layer.dispose();
+    spy.mockRestore();
   });
 });

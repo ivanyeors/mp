@@ -239,11 +239,11 @@ export async function cloudOverWords(browser: Browser, opts: Opts) {
   assert.ok(start.start?.hit && start.start.visible, `${opts.label}: with a cloud over the words, Start is still the element under its own centre`);
   const close = await page.evaluate(() => {
     const c = document.querySelector<HTMLElement>('[data-star-catch-card] [data-action="close"]')!.getBoundingClientRect();
-    return Boolean(document.elementFromPoint(c.left + c.width / 2, c.top + c.height / 2)?.closest('[data-action="close"]'));
+    return c.width <= 1 && c.height <= 1;
   });
-  assert.ok(close, `${opts.label}: and so is Close`);
+  assert.ok(close, `${opts.label}: and no Close is drawn: a tap away closes the card, and Close is for the keyboard only`);
   await hold(page, false);
-  console.log(`ok   ${opts.label}: a front cloud placed over the start of line 2 hides ${covered.length} letters ("${covered.join("")}") while ${seen.length} others still show; Start and Close stay on top and clickable`);
+  console.log(`ok   ${opts.label}: a front cloud placed over the start of line 2 hides ${covered.length} letters ("${covered.join("")}") while ${seen.length} others still show; Start stays on top and clickable, and no Close is drawn`);
   await context.close();
 }
 

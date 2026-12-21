@@ -214,6 +214,28 @@ describe("Star catch, the card", () => {
     expect(button("How to play")).toBeUndefined();
   });
 
+  it("the card sits in the middle of the screen, not on the sheep; no X is drawn, Close is for the keyboard only, and a tap away fades it off", async () => {
+    await invite();
+    const card = $("[data-star-catch-card]")!;
+    expect(card.closest("[data-radix-popper-content-wrapper]")).toBeNull();
+    expect(card.className).toMatch(/\bfixed\b/);
+    expect(card.className).toMatch(/\bleft-1\/2\b/);
+    expect(card.className).toMatch(/\btop-1\/2\b/);
+    expect(card.querySelector("svg")).toBeNull();
+    const close = card.querySelector<HTMLElement>("[data-action=close]")!;
+    expect(close.className.split(" ")[0]).toBe("sr-only");
+    expect(close.className).toContain("focus-visible:not-sr-only");
+    expect(card.getAttribute("data-leave")).toBe("fade");
+    expect(card.className).toContain("data-[state=closed]:fade-out-0");
+    await wait(0);
+    await act(async () => {
+      document.body.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0 }));
+      document.body.dispatchEvent(new MouseEvent("click", { bubbles: true, button: 0 }));
+    });
+    expect($("[data-star-catch-card]")).toBeNull();
+    expect(actions.startStarCatch).not.toHaveBeenCalled();
+  });
+
   it("from the hidden button, the card opens and the Leaderboard link opens the leaderboard", async () => {
     actions.readStarCatchBoard.mockResolvedValueOnce(bestBoard);
     await act(async () => root.render(<ExploreExperience {...props()} />));
