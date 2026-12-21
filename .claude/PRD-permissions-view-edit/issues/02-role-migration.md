@@ -17,7 +17,7 @@ A migration `supabase/migrations/<ts>_view_edit_keys.sql`:
 - It only adds keys, never removes them. It is idempotent: `array(select distinct unnest(...))`, ordered, so a second run changes nothing.
 - It never grants `users-staff-work` (PRD `staff-work-on-results`, owner decision 1: off for custom roles on day one). It grants `users-roles` and `users-roles-edit` to every custom role holding `users`, like every other tab row.
 - It covers the keys slice 01 actually added (re-read the catalog on its branch; the 2026-12-21 amendment added keys for pages created since 2026-11-22).
-- Owner decisions 2026-12-21 (slice 09's "needs owner" rows): every custom role holding `inventory` or `configure` also gets `media` (and `media-edit` where it gets that page's Edit), because those pages now require Media for the image picker; every custom role holding `inventory` gets `configure` and `configure-edit`, because saving a Filling Template from staff assist moves to `configure-edit` (slice 06) and those roles can do it today.
+- Owner decisions 2026-12-21 (slice 09's "needs owner" rows): the Media grant for roles holding `inventory` or `configure` is **not** in this migration: it moved to slice 08 (2026-12-21, slice 01 review), because until 08 plain `media` still allows every Media upload, change and delete and `/api/site-settings` writes; every custom role holding `inventory` gets `configure` and `configure-edit`, because saving a Filling Template from staff assist moves to `configure-edit` (slice 06) and those roles can do it today.
 - It names the live roles it expects in a comment.
 - Before applying, re-read the live roles. If any role differs from what this slice records, stop and ask.
 

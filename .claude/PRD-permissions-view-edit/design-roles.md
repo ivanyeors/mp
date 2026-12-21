@@ -482,6 +482,8 @@ The server loads Staff work only when `canSeeStaffWork && tab === "roles" && len
 
 ### Row model (`lib/auth/access-rows.ts`, pure, unit-tested)
 
+> **Decided after slice 01 (2026-12-21), supersedes this subsection and the matching parts of §4 and §9:** there are no `under` / `editOf` catalog fields, no full-path catalog labels (only the two refund keys say which page: "Refund money (Orders page)" / "(Returns page)") and no `lib/auth/access-rows.ts`. The row model is `permissionRows()` in `lib/auth/page-tabs.ts` (ADR 0073), which already returns View/Edit cells, indented tab rows, edit-only Refund money rows with the short label, and Staff work at depth 2 under Roles. Slice 03a renders it and adds only what the screen needs on top (e.g. `rowChanges`, the "New" badge) next to the component, not in the catalog.
+
 ```ts
 type AccessCellKey = { key: Permission } | { follows: Permission } | null;
 type AccessRow = {
@@ -618,6 +620,8 @@ Action labels and kinds (`lib/staff/work-kinds.ts`):
 ---
 
 ## 9. Slice split (UI build)
+
+> See the note under §6 Row model: 3a renders `permissionRows()`; read `access-rows.ts`, `under`/`editOf` and full-path labels below as superseded.
 
 Both slices are ACCESS paths (`scripts/pr-risk.mjs`), so each waits for the owner. Both depend on PRD slice 01 (catalog: Edit keys, tab rows, refund rows, `unlocks`, `under`/`editOf`, full-path labels, and `users-staff-work` with `requires: ["users-roles", "results"]`).
 

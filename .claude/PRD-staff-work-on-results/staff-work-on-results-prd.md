@@ -54,7 +54,7 @@ From the developer's side:
 | `result.cancel`, `result.archive`, `result.unarchive`, `result.delete`, `result.finish_order` (exist) | Other | as today |
 | `result.customer_link`, `result.customer_unlink` (exist, `entity_type = 'result'`) | Other | as today; the reader accepts both entity types, writers are not renamed (the link-marks backfill and the Customer timeline read them) |
 | `result.order_link`, `result.order_unlink`, `result.created_for_order` | Other | `POST/DELETE /api/shop/orders/[id]/mp-config-link` |
-| `result.dropped_by_order_cancel` | Other | `POST /api/shop/orders/[id]/cancel` when cancelling an unpaid in-store Order drops its Result |
+| `result.dropped_by_order_cancel` | Other | `POST /api/shop/orders/[id]/cancel`, or `PATCH /api/shop/orders/[id]` to `cancelled`, when cancelling an unpaid in-store Order drops its Result |
 
 Not recorded: a Draft autosave (Staff or guest), customer actions (accept, decline, card hold, reorder), system writes (webhook, crons). A reorder's copied `measured_by_staff_id` is not counted as work on the new Result (the reader counts Measured from `result.measured_by_*` rows when they exist, and from the column only for Results created before the release date).
 
