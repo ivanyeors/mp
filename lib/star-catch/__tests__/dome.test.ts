@@ -98,14 +98,14 @@ describe("the sky dome: where stars fly", () => {
 });
 
 describe("speeds", () => {
-  const lives: Record<Star["kind"], number[]> = { star: [], gold: [], rainbow: [] };
+  const lives: Record<Star["kind"], number[]> = { star: [], gold: [], rainbow: [], turquoise: [] };
   const early: number[] = [];
   const late: number[] = [];
-  const counts: Record<Star["kind"], number[]> = { star: [], gold: [], rainbow: [] };
+  const counts: Record<Star["kind"], number[]> = { star: [], gold: [], rainbow: [], turquoise: [] };
   for (let i = 0; i < 400; i += 1) {
     for (const field of FIELD_IDS) {
       const stars = buildStars(RULES, seedOf(i), field);
-      for (const k of ["star", "gold", "rainbow"] as const) counts[k].push(stars.filter((s) => s.kind === k).length);
+      for (const k of ["star", "gold", "rainbow", "turquoise"] as const) counts[k].push(stars.filter((s) => s.kind === k).length);
       for (const s of stars) {
         lives[s.kind].push(s.lifeMs);
         if (s.kind === "star" && s.spawnMs < 15000) early.push(s.lifeMs);
@@ -145,11 +145,30 @@ describe("speeds", () => {
     expect(RULES.kinds.rainbow.cueMs).toBeGreaterThan(0);
   });
 
-  it("keeps about today's counts: 73 to 80 ordinary, 5 gold, 4 rainbow, every one ending by 60 s", () => {
+  it("turquoise stars are slow, 6 to 8 s, slower than any ordinary star, and never two at once", () => {
+    const l = lives.turquoise;
+    expect(Math.min(...l)).toBeGreaterThanOrEqual(6000);
+    expect(Math.min(...l)).toBeLessThan(6050);
+    expect(Math.max(...l)).toBeLessThanOrEqual(8000);
+    expect(Math.max(...l)).toBeGreaterThan(7950);
+    expect(new Set(l).size).toBeGreaterThan(500);
+    expect(Math.min(...l)).toBeGreaterThan(Math.max(...lives.star));
+    for (let i = 0; i < 400; i += 1) {
+      for (const field of FIELD_IDS) {
+        const [a, b] = buildStars(RULES, seedOf(i), field).filter((s) => s.kind === "turquoise");
+        expect(a.endMs).toBeLessThanOrEqual(b.spawnMs);
+        expect(b.endMs).toBeLessThanOrEqual(RULES.durationMs);
+      }
+    }
+    expect(RULES.kinds.turquoise.cueMs).toBe(0);
+  });
+
+  it("keeps about today's counts: 73 to 80 ordinary, 5 gold, 4 rainbow, 2 turquoise, every one ending by 60 s", () => {
     expect(Math.min(...counts.star)).toBeGreaterThanOrEqual(73);
     expect(Math.max(...counts.star)).toBeLessThanOrEqual(80);
     expect(new Set(counts.gold)).toEqual(new Set([5]));
     expect(new Set(counts.rainbow)).toEqual(new Set([4]));
+    expect(new Set(counts.turquoise)).toEqual(new Set([2]));
     for (let i = 0; i < 50; i += 1) for (const s of buildStars(RULES, seedOf(i), "tall")) expect(s.endMs).toBeLessThanOrEqual(RULES.durationMs);
   });
 });

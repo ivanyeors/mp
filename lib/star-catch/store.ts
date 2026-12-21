@@ -243,8 +243,12 @@ function intOrNull(v: unknown): boolean {
   return v === null || isInt(v);
 }
 
+function intOrAbsent(v: unknown): boolean {
+  return v === undefined || isInt(v);
+}
+
 function isPerKind(v: unknown): boolean {
-  return isObj(v) && isInt(v.star) && isInt(v.gold) && isInt(v.rainbow);
+  return isObj(v) && isInt(v.star) && isInt(v.gold) && isInt(v.rainbow) && intOrAbsent(v.turquoise);
 }
 
 const RESULT_INTS = ["score", "catchScore", "steadyAim", "sweep", "rainbowLoss", "emptyTaps", "nearMisses", "bestCombo", "taps"];
@@ -253,10 +257,31 @@ export function isResult(v: unknown): v is Result {
   return (
     isObj(v) &&
     RESULT_INTS.every((k) => isInt(v[k])) &&
+    intOrAbsent(v.turquoiseTaps) &&
     isPerKind(v.caught) &&
     isPerKind(v.escaped) &&
     isPerKind(v.spawned)
   );
+}
+
+type Kinds = Result["caught"];
+type Older = Omit<Result, "turquoiseTaps" | "caught" | "escaped" | "spawned"> & {
+  turquoiseTaps?: number;
+  caught: Omit<Kinds, "turquoise"> & { turquoise?: number };
+  escaped: Omit<Kinds, "turquoise"> & { turquoise?: number };
+  spawned: Omit<Kinds, "turquoise"> & { turquoise?: number };
+};
+
+const kinds = (k: Older["caught"]): Kinds => ({ ...k, turquoise: k.turquoise ?? 0 });
+
+function withTurquoise<T extends StarCatchPlaced>(placed: T): T {
+  const r: Older = placed.result;
+  const whole = [r.caught, r.escaped, r.spawned].every((k) => k.turquoise !== undefined) && r.turquoiseTaps !== undefined;
+  if (whole) return placed;
+  return {
+    ...placed,
+    result: { ...r, turquoiseTaps: r.turquoiseTaps ?? 0, caught: kinds(r.caught), escaped: kinds(r.escaped), spawned: kinds(r.spawned) },
+  };
 }
 
 function isWeek(v: unknown): boolean {
@@ -705,10 +730,11 @@ export function createStarCatchStore(deps: StarCatchDeps): StarCatchStore {
         if (!current) return;
         if (reply.result.score !== s.local.score) console.warn("[star-catch] verdict mismatch");
         noteBest(reply);
-        if (reply.needsName) {
-          set({ phase: "name", placed: reply, from: "round", local: s.local, saving: false, failed: null });
+        const placed = withTurquoise(reply);
+        if (placed.needsName) {
+          set({ phase: "name", placed, from: "round", local: s.local, saving: false, failed: null });
         } else {
-          set({ phase: "result", placed: reply, from: "round", local: s.local });
+          set({ phase: "result", placed, from: "round", local: s.local });
         }
         return;
       }
@@ -835,7 +861,7 @@ export function createStarCatchStore(deps: StarCatchDeps): StarCatchStore {
         safe(() => {
           if (claimTok !== my || snap.phase !== "claiming") return;
           switch (reply?.state) {
-            case "claimed":
+            case "claimed": {
               if (!isPlaced(reply) || !isInt(reply.moved)) {
                 malformed();
                 return failed();
@@ -843,12 +869,14 @@ export function createStarCatchStore(deps: StarCatchDeps): StarCatchStore {
               claimTok = 0;
               clrT("reply");
               noteBest(reply);
-              if (reply.needsName) {
-                set({ phase: "name", placed: reply, from: "claim", local: null, saving: false, failed: null });
+              const placed = withTurquoise(reply);
+              if (placed.needsName) {
+                set({ phase: "name", placed, from: "claim", local: null, saving: false, failed: null });
               } else {
-                set({ phase: "result", placed: reply, from: "claim", local: null });
+                set({ phase: "result", placed, from: "claim", local: null });
               }
               return;
+            }
             case "nothing":
               claimTok = 0;
               clrT("reply");

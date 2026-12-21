@@ -3,11 +3,11 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { isFieldId, type FieldId } from "./field";
 import { replay, type Result } from "./round";
 import { RULES } from "./rules";
-import { replay as replayV1 } from "./v1/round";
+import { replay as replayV1, type Result as ResultV1 } from "./v1/round";
 import { RULES as RULES_V1 } from "./v1/rules";
 import { SIM_VERSION } from "./version";
 
-export type Replay = (seed: number, field: FieldId, taps: readonly number[]) => { result: Result } | null;
+export type Replay = (seed: number, field: FieldId, taps: readonly number[]) => { result: Result | ResultV1 } | null;
 
 export const AUDIT_SIMS: Readonly<Record<number, Replay>> = {
   1: (seed, field, taps) => replayV1(RULES_V1, seed, field, taps),
@@ -54,7 +54,7 @@ function canonical(value: unknown): string {
   return JSON.stringify(value);
 }
 
-function statsDiffer(stored: unknown, replayed: Result): string[] {
+function statsDiffer(stored: unknown, replayed: Result | ResultV1): string[] {
   const kept = stored && typeof stored === "object" && !Array.isArray(stored) ? (stored as Record<string, unknown>) : {};
   const keys = [...new Set([...Object.keys(kept), ...Object.keys(replayed)])].sort();
   return keys.filter((k) => canonical(kept[k]) !== canonical((replayed as unknown as Record<string, unknown>)[k]));

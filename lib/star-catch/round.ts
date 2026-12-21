@@ -1,6 +1,6 @@
 import { FIELDS, type FieldId } from "./field";
 import { reachAt, starX, starY } from "./path";
-import { KINDS, multiplier, type Rules, type StarKind } from "./rules";
+import { multiplier, type Rules, type StarKind } from "./rules";
 import { buildStars, type Star } from "./schedule";
 
 export type SimEvent =
@@ -15,6 +15,7 @@ export type SimEvent =
       mult: number;
       rush: boolean;
       d2: number;
+      hits: number;
     }
   | { type: "near"; t: number; tap: number; star: number; d2: number }
   | { type: "empty"; t: number; tap: number; combo: number }
@@ -31,6 +32,7 @@ export interface Result {
   caught: PerKind;
   escaped: PerKind;
   spawned: PerKind;
+  turquoiseTaps: number;
   emptyTaps: number;
   nearMisses: number;
   bestCombo: number;
@@ -44,6 +46,7 @@ export interface Round {
   escapeOrder: number[];
   nextEscape: number;
   caught: boolean[];
+  hits: number[];
   now: number;
   taps: number;
   lastTapMs: number;
@@ -54,6 +57,7 @@ export interface Round {
   catchScore: number;
   caughtBy: PerKind;
   escapedBy: PerKind;
+  turquoiseTaps: number;
   emptyTaps: number;
   nearMisses: number;
   events: SimEvent[];
@@ -61,7 +65,7 @@ export interface Round {
 }
 
 function zero(): PerKind {
-  return { star: 0, gold: 0, rainbow: 0 };
+  return { star: 0, gold: 0, rainbow: 0, turquoise: 0 };
 }
 
 function isInt(v: number): boolean {
@@ -80,6 +84,7 @@ export function createRound(rules: Rules, seed: number, field: FieldId): Round {
     escapeOrder,
     nextEscape: 0,
     caught: stars.map(() => false),
+    hits: stars.map(() => 0),
     now: 0,
     taps: 0,
     lastTapMs: -rules.minTapGapMs,
@@ -90,6 +95,7 @@ export function createRound(rules: Rules, seed: number, field: FieldId): Round {
     catchScore: 0,
     caughtBy: zero(),
     escapedBy: zero(),
+    turquoiseTaps: 0,
     emptyTaps: 0,
     nearMisses: 0,
     events: [],
@@ -213,17 +219,23 @@ export function tap(round: Round, t: number, x: number, y: number): boolean {
   }
 
   const s = round.stars[best];
+  const k = r.kinds[s.kind];
   const before = round.combo;
-  round.caught[best] = true;
+  round.hits[best] += 1;
+  const hits = round.hits[best];
+  if (hits >= k.hits) {
+    round.caught[best] = true;
+    round.caughtBy[s.kind] += 1;
+  }
   round.combo = before + 1;
   const mult = multiplier(r, round.combo);
   const rush = t < round.rushUntil;
-  const points = r.kinds[s.kind].value * mult * (rush ? r.rush.times : 1);
+  const points = k.value * mult * (rush ? r.rush.times : 1);
   if (s.kind === "gold") round.combo = Math.max(round.combo, firstStepAbove(r, before));
   if (s.kind === "rainbow") round.rushUntil = t + r.rush.ms;
+  if (s.kind === "turquoise") round.turquoiseTaps += 1;
   if (round.combo > round.bestCombo) round.bestCombo = round.combo;
   round.catchScore += points;
-  round.caughtBy[s.kind] += 1;
   round.events.push({
     type: "catch",
     t,
@@ -235,6 +247,7 @@ export function tap(round: Round, t: number, x: number, y: number): boolean {
     mult,
     rush,
     d2: bestD2,
+    hits,
   });
   return true;
 }
@@ -264,8 +277,7 @@ export function end(round: Round): Result {
   round.ended = true;
   const spawned = zero();
   for (const s of round.stars) if (s.spawnMs < r.durationMs) spawned[s.kind] += 1;
-  let catches = 0;
-  for (const k of KINDS) catches += round.caughtBy[k];
+  const catches = round.taps - round.emptyTaps - round.nearMisses;
   const b = r.bonus;
   const steadyAim =
     catches >= b.steadyMinCatches
@@ -281,6 +293,7 @@ export function end(round: Round): Result {
     caught: { ...round.caughtBy },
     escaped: { ...round.escapedBy },
     spawned,
+    turquoiseTaps: round.turquoiseTaps,
     emptyTaps: round.emptyTaps,
     nearMisses: round.nearMisses,
     bestCombo: round.bestCombo,

@@ -284,6 +284,65 @@ add("a tap outside the radius now but inside it 16 to 48 ms ago catches", 1700, 
   throw new Unfit("no lag case");
 });
 
+export function mash(p: Played, star: Star, n: number, from: number, gap = 60): Catch[] {
+  const out: Catch[] = [];
+  for (let t = earliest(p, from); out.length < n; t += gap) {
+    if (t >= star.endMs) throw new Unfit(`turquoise ${star.index}: ${out.length} of ${n} taps before it set`);
+    t = earliest(p, t);
+    if (p.canCatch(star, t)) out.push(p.catchStar(star, t));
+  }
+  return out;
+}
+
+add("turquoise: 50 taps catch it fully", 1800, BOTH, (p) => {
+  const tq = p.stars("turquoise")[0];
+  mash(p, tq, RULES.kinds.turquoise.hits, tq.spawnMs + 300);
+});
+
+add("turquoise: 49 taps, then it sets", 1900, BOTH, (p) => {
+  const tq = p.stars("turquoise")[1];
+  catchCommon(p, 6, tq.spawnMs - 4000, tq.spawnMs);
+  mash(p, tq, RULES.kinds.turquoise.hits - 1, tq.spawnMs + 300);
+});
+
+add("turquoise mashed in a rainbow rush", 2000, BOTH, (p) => {
+  for (const tq of p.stars("turquoise")) {
+    for (const rb of p.stars("rainbow")) {
+      if (rb.spawnMs < tq.spawnMs + 300 || rb.endMs > tq.endMs - 2000) continue;
+      mash(p, tq, 8, tq.spawnMs + 300, 90);
+      p.catchStar(rb, earliest(p, rb.spawnMs + Math.floor(rb.lifeMs / 3)));
+      mash(p, tq, 12, p.at, 90);
+      return;
+    }
+  }
+  throw new Unfit("no rainbow inside a turquoise star's flight");
+});
+
+function underTurquoise(p: Played, kind: Star["kind"]) {
+  for (const tq of p.stars("turquoise")) {
+    for (const o of p.stars(kind)) {
+      const from = Math.max(tq.spawnMs, o.spawnMs) + 60;
+      const to = Math.min(tq.endMs, o.endMs) - 60;
+      for (let t = Math.max(from, earliest(p, 0)); t < to; t += 10) {
+        const a = posAt(tq, t);
+        const b = posAt(o, t);
+        const x = Math.floor((a.x * 7 + b.x * 3) / 10);
+        const y = Math.floor((a.y * 7 + b.y * 3) / 10);
+        if (!inField(p.field, x, y) || hitAt(p.round, tq, t, x, y).hit < 0 || hitAt(p.round, o, t, x, y).hit < 0) continue;
+        if (d2At(tq, t, x, y) >= d2At(o, t, x, y)) continue;
+        const others = p.round.stars.some((s) => s !== tq && s !== o && s.spawnMs <= t && t < s.endMs && hitAt(p.round, s, t, x, y).near >= 0);
+        if (others) continue;
+        const ev = p.press(t, x, y);
+        if (ev.type !== "catch" || ev.star !== o.index) throw new Unfit("the turquoise star took the tap");
+        return;
+      }
+    }
+  }
+  throw new Unfit("no overlap with a turquoise star");
+}
+
+add("a common star under a tap nearer the turquoise star wins", 2100, BOTH, (p) => underTurquoise(p, "star"));
+
 export function buildCases(): Built[] {
   return SCENARIOS.map((s) => {
     const p = s.build.length === 0 ? play(s.from, s.field) : findSeed(s.from, s.field, s.build);

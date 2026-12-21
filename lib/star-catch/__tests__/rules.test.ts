@@ -52,9 +52,12 @@ describe.each(FIELD_IDS)("version 2 rules on %s", (field) => {
     expect(result.rainbowLoss).toBe(4 * 150);
   });
 
-  it("a tap on every star from 300 ms after it spawns is a flawless round", () => {
+  it("a tap on every star from 300 ms after it spawns is a flawless round, and one tap on a turquoise star leaves it to set", () => {
     const { result } = scenario("each star from 300 ms after it spawns, seed 20261220", field);
-    expect(result.caught).toEqual(result.spawned);
+    expect(result.caught).toEqual({ ...result.spawned, turquoise: 0 });
+    expect(result.spawned.turquoise).toBe(2);
+    expect(result.escaped).toEqual({ star: 0, gold: 0, rainbow: 0, turquoise: 2 });
+    expect(result.turquoiseTaps).toBe(2);
     expect(result.emptyTaps).toBe(0);
     expect(result.steadyAim).toBe(800);
     expect(result.sweep).toBe(1000);

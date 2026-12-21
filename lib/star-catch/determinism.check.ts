@@ -351,7 +351,7 @@ const sp = RULES.spawn;
 const sky = RULES.sky;
 
 function bounds(rules: Rules) {
-  const maxLife = Math.max(sp.star.lifeMs[1], sp.gold.lifeMs[1], sp.rainbow.lifeMs[1]);
+  const maxLife = Math.max(sp.star.lifeMs[1], sp.gold.lifeMs[1], sp.rainbow.lifeMs[1], sp.turquoise.lifeMs[1]);
   let maxCoord = 0;
   let maxBelow = 0;
   let maxD2 = 0;
@@ -371,8 +371,10 @@ function bounds(rules: Rules) {
       sp.star.jitter[1] - sp.star.jitter[0] + 1,
       sp.gold.lifeMs[1] - sp.gold.lifeMs[0] + 1,
       sp.rainbow.lifeMs[1] - sp.rainbow.lifeMs[0] + 1,
+      sp.turquoise.lifeMs[1] - sp.turquoise.lifeMs[0] + 1,
       ...sp.gold.windows.map(([a, b]) => b - a),
       ...sp.rainbow.windows.map(([a, b]) => b - a),
+      ...sp.turquoise.windows.map(([a, b]) => b - a),
       sky.starts.side + sky.starts.top + sky.starts.high,
       2,
       pctOf(w, sky.bandPct[1]) - pctOf(w, sky.bandPct[0]) + 1,
@@ -407,6 +409,10 @@ assert.ok(
 );
 assert.ok(RULES.durationMs + RULES.rush.ms + RULES.combo.emptyLockMs < TWO_53);
 for (const k of KINDS) for (const f of FIELD_IDS) assert.ok(Number.isSafeInteger(RULES.kinds[k].radius[f]));
+for (const k of KINDS) {
+  const hits = RULES.kinds[k].hits;
+  assert.ok(Number.isSafeInteger(hits) && hits >= 1, `${k}: a star is caught after a whole number of taps, at least one.`);
+}
 
 assert.ok(sky.farPct > 0 && sky.farPct <= 100, "farPct is a share of the size at the top.");
 assert.ok(sky.turnPct[0] >= 0 && sky.turnPct[1] <= 100 && sky.dropPct[0] >= 0 && sky.dropPct[1] < 100, "control points stay between start and end.");

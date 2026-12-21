@@ -1,8 +1,8 @@
 import type { FieldId } from "./field";
 
-export type StarKind = "star" | "gold" | "rainbow";
+export type StarKind = "star" | "gold" | "rainbow" | "turquoise";
 
-export const KINDS: readonly StarKind[] = ["star", "gold", "rainbow"];
+export const KINDS: readonly StarKind[] = ["star", "gold", "rainbow", "turquoise"];
 
 export type Span = readonly [number, number];
 
@@ -11,6 +11,7 @@ export interface KindRules {
   radius: Record<FieldId, number>;
   rank: number;
   cueMs: number;
+  hits: number;
 }
 
 export interface Sky {
@@ -48,6 +49,7 @@ export interface Rules {
     };
     gold: { windows: readonly Span[]; lifeMs: Span };
     rainbow: { windows: readonly Span[]; lifeMs: Span };
+    turquoise: { windows: readonly Span[]; lifeMs: Span };
   };
 }
 
@@ -57,9 +59,10 @@ export const RULES: Rules = {
   minTapGapMs: 20,
   hitLagsMs: [0, 16, 32, 48],
   kinds: {
-    star: { value: 10, radius: { wide: 64, tall: 102 }, rank: 1, cueMs: 0 },
-    gold: { value: 50, radius: { wide: 50, tall: 83 }, rank: 2, cueMs: 250 },
-    rainbow: { value: 150, radius: { wide: 44, tall: 69 }, rank: 3, cueMs: 400 },
+    star: { value: 10, radius: { wide: 64, tall: 102 }, rank: 1, cueMs: 0, hits: 1 },
+    gold: { value: 50, radius: { wide: 50, tall: 83 }, rank: 2, cueMs: 250, hits: 1 },
+    rainbow: { value: 150, radius: { wide: 44, tall: 69 }, rank: 3, cueMs: 400, hits: 1 },
+    turquoise: { value: 5, radius: { wide: 72, tall: 115 }, rank: 0, cueMs: 0, hits: 50 },
   },
   combo: { steps: [5, 12, 21, 32], emptyLockMs: 250 },
   nearFactor: 2,
@@ -104,6 +107,13 @@ export const RULES: Rules = {
         [51000, 53500],
       ],
       lifeMs: [400, 700],
+    },
+    turquoise: {
+      windows: [
+        [7000, 22000],
+        [30000, 44000],
+      ],
+      lifeMs: [6000, 8000],
     },
   },
 };

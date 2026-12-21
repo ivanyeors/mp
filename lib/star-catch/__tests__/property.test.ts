@@ -17,15 +17,19 @@ const stepArb = fc.record({
   x: fc.integer({ min: -30, max: 1630 }),
   y: fc.integer({ min: -30, max: 1230 }),
   side: fc.integer({ min: -3, max: 3 }),
+  turquoise: fc.integer({ min: 0, max: 4 }),
 });
 
-type Step = { dt: number; frame: boolean; aim: number; x: number; y: number; side: number };
+type Step = { dt: number; frame: boolean; aim: number; x: number; y: number; side: number; turquoise: number };
 
 const playArb = fc.array(stepArb, { minLength: 50, maxLength: 400, size: "max" });
 
 function aimed(round: Round, t: number, step: Step) {
   if (step.aim === 0) return { x: step.x, y: step.y };
-  const live = round.stars.filter((s) => s.spawnMs <= t && t < s.endMs && !round.caught[s.index]);
+  const alive = round.stars.filter((s) => s.spawnMs <= t && t < s.endMs && !round.caught[s.index]);
+  const turquoise = alive.filter((s) => s.kind === "turquoise");
+  const mash = step.turquoise === 0 && turquoise.length > 0 && alive.every((s) => s.kind !== "rainbow");
+  const live = mash ? turquoise : alive.filter((s) => s.kind !== "turquoise");
   if (live.length === 0) return { x: step.x, y: step.y };
   const ranked = live.filter((s) => s.kind !== "star");
   const pool = step.aim === 4 && ranked.length > 0 ? ranked : live;
@@ -75,7 +79,7 @@ function bigAt(s: Star, e: number, p0: number, p1: number, p2: number): number {
 
 describe("simulation properties", { timeout: 120000 }, () => {
   it("(a) live equals replay: the accepted taps replay to the same result and events", () => {
-    const seen = { rainbow: 0, gold: 0, x3: 0, x5: 0, near: 0, rush: 0, empty: 0, steady: 0, sweep: 0 };
+    const seen = { rainbow: 0, gold: 0, turquoise: 0, x3: 0, x5: 0, near: 0, rush: 0, empty: 0, steady: 0, sweep: 0 };
     fc.assert(
       fc.property(seedArb, fieldArb, playArb, (seed, field, steps) => {
         const { live, taps, result } = playLive(seed, field, steps);
@@ -83,6 +87,7 @@ describe("simulation properties", { timeout: 120000 }, () => {
         const catches = live.events.filter((e) => e.type === "catch");
         if (catches.some((e) => e.kind === "rainbow")) seen.rainbow += 1;
         if (catches.some((e) => e.kind === "gold")) seen.gold += 1;
+        if (catches.filter((e) => e.kind === "turquoise").length >= 5) seen.turquoise += 1;
         if (catches.some((e) => e.mult >= 3)) seen.x3 += 1;
         if (catches.some((e) => e.mult === 5)) seen.x5 += 1;
         if (catches.some((e) => e.rush)) seen.rush += 1;
@@ -100,6 +105,7 @@ describe("simulation properties", { timeout: 120000 }, () => {
     );
     expect(seen.rainbow).toBeGreaterThan(100);
     expect(seen.gold).toBeGreaterThan(100);
+    expect(seen.turquoise).toBeGreaterThan(100);
     expect(seen.x3).toBeGreaterThan(100);
     expect(seen.near).toBeGreaterThan(100);
     expect(seen.rush).toBeGreaterThan(50);
@@ -125,22 +131,28 @@ describe("simulation properties", { timeout: 120000 }, () => {
     );
   });
 
-  it("(c) the score is the catch points plus bonuses recomputed from the events, a multiple of 10", () => {
+  it("(c) the score is the catch points plus bonuses recomputed from the events, a multiple of 5", () => {
     const b = RULES.bonus;
     fc.assert(
       fc.property(seedArb, fieldArb, playArb, (seed, field, steps) => {
         const { live, result } = playLive(seed, field, steps);
-        const caught = { star: 0, gold: 0, rainbow: 0 };
+        const caught = { star: 0, gold: 0, rainbow: 0, turquoise: 0 };
+        const hits = new Map<number, number>();
+        let n = 0;
         let sum = 0;
         let empties = 0;
+        let turquoiseTaps = 0;
         for (const e of live.events) {
           if (e.type === "catch") {
-            caught[e.kind] += 1;
+            n += 1;
             sum += e.points;
+            hits.set(e.star, (hits.get(e.star) ?? 0) + 1);
+            if (e.hits !== hits.get(e.star)) return false;
+            if (e.hits === RULES.kinds[e.kind].hits) caught[e.kind] += 1;
+            if (e.kind === "turquoise") turquoiseTaps += 1;
           }
           if (e.type === "empty") empties += 1;
         }
-        const n = caught.star + caught.gold + caught.rainbow;
         const steady = n >= 20 ? 20 * Math.max(0, Math.floor((100 * n) / (n + empties)) - 60) : 0;
         const sweep = caught.rainbow === 4 ? 1000 : 0;
         return (
@@ -148,12 +160,13 @@ describe("simulation properties", { timeout: 120000 }, () => {
           b.sweep === 1000 &&
           sum === result.catchScore &&
           JSON.stringify(caught) === JSON.stringify(result.caught) &&
+          turquoiseTaps === result.turquoiseTaps &&
           empties === result.emptyTaps &&
           steady === result.steadyAim &&
           sweep === result.sweep &&
           result.score === sum + steady + sweep &&
-          result.score % 10 === 0 &&
-          result.rainbowLoss % 10 === 0
+          result.score % 5 === 0 &&
+          result.rainbowLoss % 5 === 0
         );
       }),
       RUNS,
@@ -253,7 +266,7 @@ describe("simulation properties", { timeout: 120000 }, () => {
   });
 
   it("(e) buildStars stays inside the bounds the check asserts, with fixed counts", () => {
-    const maxLife = Math.max(RULES.spawn.star.lifeMs[1], RULES.spawn.gold.lifeMs[1], RULES.spawn.rainbow.lifeMs[1]);
+    const maxLife = Math.max(RULES.spawn.star.lifeMs[1], RULES.spawn.gold.lifeMs[1], RULES.spawn.rainbow.lifeMs[1], RULES.spawn.turquoise.lifeMs[1]);
     fc.assert(
       fc.property(seedArb, fieldArb, (seed, field) => {
         const { w, h } = FIELDS[field];
@@ -261,7 +274,7 @@ describe("simulation properties", { timeout: 120000 }, () => {
         const stars = buildStars(RULES, seed, field);
         const count = (k: string) => stars.filter((s) => s.kind === k).length;
         const common = count("star");
-        if (count("gold") !== 5 || count("rainbow") !== 4 || common < 70 || common > 85) return false;
+        if (count("gold") !== 5 || count("rainbow") !== 4 || count("turquoise") !== 2 || common < 70 || common > 85) return false;
         for (const s of stars) {
           if (s.index !== stars.indexOf(s) || s.lifeMs > maxLife || s.lifeMs <= 0 || s.endMs > RULES.durationMs) return false;
           const coords = [s.x0, s.y0, s.x1, s.y1, s.x2, s.y2];

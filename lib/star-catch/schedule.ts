@@ -98,6 +98,15 @@ export function buildStars(rules: Rules, seed: number, field: FieldId): Star[] {
     out.push(star("rainbow", spawnMs, life, rainbowRadius, dome(c, sky, field, rainbowRadius)));
   }
 
+  const tq = rules.spawn.turquoise;
+  const turquoiseRadius = rules.kinds.turquoise.radius[field];
+  const d = rng(seed, 4);
+  for (const win of tq.windows) {
+    const spawnMs = win[0] + d.below(win[1] - win[0]);
+    const life = spanOf(d, tq.lifeMs);
+    out.push(star("turquoise", spawnMs, life, turquoiseRadius, dome(d, sky, field, turquoiseRadius)));
+  }
+
   const order = out.map((_, i) => i).sort((p, q) => out[p].spawnMs - out[q].spawnMs || p - q);
   return order.map((src, index) => ({ index, ...out[src] }));
 }
