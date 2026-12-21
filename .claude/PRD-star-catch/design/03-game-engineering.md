@@ -632,7 +632,7 @@ export interface StarCatchStore {
   without `week`. Claim → `error: claim`, cookie kept, tried again on the next load. Name → `name.failed`.
 - The store's methods never throw: a call that is not valid in the current phase is ignored.
 
-**For `05`:** two error stages need copy, `stale` ("Star catch was updated. Reload to play.") and `off` (the game is switched
+**For `05`:** two error stages need copy, `stale` ("The round could not start." / "This page is out of date. Try again to load the latest.", where Try again reloads the page) and `off` (the game is switched
 off: "The stars are not out right now." / "Come back a little later.", no button). `onBoard` cannot say that a run was flagged. With `hitLagsMs: [0]` a rainbow moves 20
 px in 50 ms of display latency against a 30 px radius; if device tests show taps landing behind it, `[0, 16, 32]` is the
 one-line fix (a `SIM_VERSION` bump).

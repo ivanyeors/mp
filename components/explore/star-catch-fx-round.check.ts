@@ -65,6 +65,7 @@ async function reducedRound() {
   assert.equal(seen.held, "", `reduced motion, round on, time not held: the scene keeps drawing (${seen.held})`);
   assert.equal(seen.extra, "", `reduced motion draws no hole, well, sparks, warp or trails (${seen.extra})`);
   assert.ok(seen.steps >= 4, `watched the round across ${seen.steps} quarter seconds`);
+  assert.ok(seen.t >= 6.4, `the watch reached the end of the catches (t=${seen.t.toFixed(2)})`);
   assert.ok(seen.rings > 0 && seen.stars > 0, `reduced motion: the stars and the rings still show (stars ${seen.stars}, rings ${seen.rings}, ${seen.looks} looks)`);
   console.log(`ok   reduced motion, round on: the scene kept drawing across ${seen.looks} looks to t=${seen.t.toFixed(2)}; stars ${seen.stars}, rings ${seen.rings}; never a hole, well, spark, warp or trail`);
 
