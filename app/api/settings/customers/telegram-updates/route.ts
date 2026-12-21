@@ -35,7 +35,7 @@ export async function GET() {
       settings,
       heldReminderTelegram: sla.remindTelegram,
       canEdit: hasPermission(ctx, "customers-edit"),
-      canEditOnlineResult: hasPermission(ctx, "customers-edit") && hasPermission(ctx, "results"),
+      canEditOnlineResult: hasPermission(ctx, "customers-edit") && hasPermission(ctx, "results-edit"),
     });
   } catch (err) {
     return NextResponse.json(
@@ -69,9 +69,9 @@ export async function PUT(req: Request) {
     );
   }
 
-  if (changesOnlineResultSwitch(current, parsed.data) && !hasPermission(ctx, "results")) {
+  if (changesOnlineResultSwitch(current, parsed.data) && !hasPermission(ctx, "results-edit")) {
     return NextResponse.json(
-      { error: "Changing the online Result update also needs the Results permission." },
+      { error: "Changing the online Result update also needs Results Edit." },
       { status: 403 },
     );
   }
