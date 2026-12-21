@@ -12,7 +12,7 @@ const h = vi.hoisted(() => ({
   updated: [] as [string, CampaignDraft][],
   segments: [] as CustomerSegment[],
   permission: [] as string[],
-  holds: ["campaigns", "customers", "customers-edit"] as string[],
+  holds: ["campaigns", "campaigns-edit", "customers", "customers-edit"] as string[],
   reads: 0,
 }));
 vi.mock("@/lib/auth/admin", () => ({
@@ -93,7 +93,7 @@ beforeEach(() => {
   h.created = [];
   h.updated = [];
   h.permission = [];
-  h.holds = ["campaigns", "customers", "customers-edit"];
+  h.holds = ["campaigns", "campaigns-edit", "customers", "customers-edit"];
   h.reads = 0;
   h.segments = [
     segment(FOLLOW_UP, "We miss you · didn't click", { campaign: `${A}:not-clicked` }),

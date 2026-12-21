@@ -323,7 +323,7 @@ export async function submitResult(
   }
   if (assisted) {
     const access = await requireResultAccess(assisted, input.token ?? null, {
-      staffPermissions: ["results"],
+      staffPermissions: ["results-edit"],
     });
     if (!access.ok) return access.response;
   }
@@ -585,7 +585,7 @@ export async function submitResult(
     }
   }
   const sellerCtx = await getAdminContext();
-  const staffSells = sellerCtx !== null && hasPermission(sellerCtx, "results");
+  const staffSells = sellerCtx !== null && hasPermission(sellerCtx, "results-edit");
   for (const line of input.addonLines) {
     const item = itemById.get(line.item_id);
     const cat = String(item?.category ?? "");
@@ -819,7 +819,7 @@ export async function submitResult(
       { status: 409 },
     );
   }
-  if (handover && (await requireAdmin("results"))) {
+  if (handover && (await requireAdmin("results-edit"))) {
     return NextResponse.json({ error: "Only Staff can send a card request" }, { status: 403 });
   }
 

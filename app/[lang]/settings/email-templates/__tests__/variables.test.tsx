@@ -78,7 +78,7 @@ function mount(email: EditableEmail, copy: EmailCopy = defaultEmailCopy(email.sp
   const saved: SavedCopy = { copy, edited: editedFields(email.spec, copy), updatedAt: null, updatedBy: null };
   act(() =>
     root!.render(
-      <EmailCopyEditor spec={email.spec} groupLabel="Orders" variants={email.variants} saved={saved} readError={null} staffEmail="owner@mpillow.com" />,
+      <EmailCopyEditor canEdit spec={email.spec} groupLabel="Orders" variants={email.variants} saved={saved} readError={null} staffEmail="owner@mpillow.com" />,
     ),
   );
 }

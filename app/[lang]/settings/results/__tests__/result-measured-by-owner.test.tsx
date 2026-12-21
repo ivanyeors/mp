@@ -125,6 +125,7 @@ const mount = async (ownerOrAdmin: boolean, response: Record<string, unknown> = 
             },
             assignPrep: null,
             fillingItems: [],
+            canEdit: true,
             fillingMix: null,
             staff: STAFF,
             ownerOrAdmin,

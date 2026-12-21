@@ -45,7 +45,7 @@ const mount = async (initial: ReviewSlaSettings | null) => {
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
-  await act(async () => root!.render(<StrictMode><ReviewSlaSection initial={initial} /></StrictMode>));
+  await act(async () => root!.render(<StrictMode><ReviewSlaSection initial={initial} canEdit /></StrictMode>));
   await settle();
   await click(byLabel("Toggle Review SLA")!);
 };

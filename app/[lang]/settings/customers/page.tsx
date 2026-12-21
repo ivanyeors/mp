@@ -65,7 +65,7 @@ export default async function SettingsCustomersPage({
         <CustomersPageTabs
             initialView={view}
             canEdit={canEdit}
-            canEditOnlineResult={canEdit && hasPermission(ctx, "results")}
+            canEditOnlineResult={canEdit && hasPermission(ctx, "results-edit")}
             telegramUpdates={telegramUpdates}
             aftercare={aftercare}
             followUpScope={followUpScope}
@@ -93,7 +93,7 @@ export default async function SettingsCustomersPage({
                 initialSegments={segments}
                 campaigns={campaigns}
                 canEdit={canEdit}
-                canEmail={hasPermission(ctx, "campaigns")}
+                canEmail={hasPermission(ctx, "campaigns-edit")}
             />
         </CustomersPageTabs>
     );

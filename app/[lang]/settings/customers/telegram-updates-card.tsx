@@ -140,7 +140,7 @@ export function TelegramUpdatesCard({
                       <p className="break-words text-xs text-muted-foreground italic">{d.example}</p>
                       {type === "online_result_held" && canEdit && !canEditOnlineResult ? (
                         <p className="text-xs text-muted-foreground">
-                          Changing this also needs the Results permission.
+                          Changing this also needs Results Edit.
                         </p>
                       ) : null}
                     </div>

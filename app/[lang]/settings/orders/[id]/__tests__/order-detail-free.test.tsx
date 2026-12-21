@@ -55,6 +55,7 @@ const mount = async (order: Record<string, unknown>) => {
   await act(async () =>
     root!.render(
       <OrderDetailPage
+        canEdit
         initialData={{
           order: {
             ok: true,

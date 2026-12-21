@@ -76,7 +76,7 @@ function reminderForm(r: Saved["paymentReminders"], prev: PaymentReminderForm): 
   };
 }
 
-export function ReviewSlaSection({ initial }: { initial: ReviewSlaSettings | null }) {
+export function ReviewSlaSection({ initial, canEdit }: { initial: ReviewSlaSettings | null; canEdit: boolean }) {
   const [open, setOpen] = useState(false);
   const [sla, setSla] = useState<SlaSettingsForm>(() => slaForm(initial?.settings, SLA_DEFAULTS));
   const [reminders, setReminders] = useState<PaymentReminderForm>(() =>
@@ -163,7 +163,7 @@ export function ReviewSlaSection({ initial }: { initial: ReviewSlaSettings | nul
             </Button>
           </div>
         ) : (
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <fieldset disabled={!canEdit} className="grid min-w-0 gap-4 sm:grid-cols-2 lg:grid-cols-3">
             <div className="grid gap-1.5">
               <Label htmlFor="sla-days">Working days (default 5)</Label>
               <Input
@@ -342,12 +342,14 @@ export function ReviewSlaSection({ initial }: { initial: ReviewSlaSettings | nul
                   : "Off. A guest who stops before paying gets no reminder. Their Draft still shows in Results with their email."}
               </p>
             </div>
-            <div className="sm:col-span-2 lg:col-span-3">
-              <Button type="button" size="sm" disabled={slaSaving} onClick={() => void saveSla()}>
-                {slaSaving ? "Saving…" : "Save settings"}
-              </Button>
-            </div>
-          </div>
+            {canEdit ? (
+              <div className="sm:col-span-2 lg:col-span-3">
+                <Button type="button" size="sm" disabled={slaSaving} onClick={() => void saveSla()}>
+                  {slaSaving ? "Saving…" : "Save settings"}
+                </Button>
+              </div>
+            ) : null}
+          </fieldset>
         )}
       </CollapsibleContent>
     </Collapsible>

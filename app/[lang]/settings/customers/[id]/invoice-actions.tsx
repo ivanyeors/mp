@@ -5,7 +5,7 @@ import { FileText, Loader2, Send } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 
-export function InvoiceActions({ orderId }: { orderId: string }) {
+export function InvoiceActions({ orderId, canSend }: { orderId: string; canSend: boolean }) {
     const [sending, setSending] = useState(false);
     const href = `/api/shop/orders/${orderId}/invoice`;
 
@@ -25,10 +25,12 @@ export function InvoiceActions({ orderId }: { orderId: string }) {
 
     return (
         <div className="flex flex-wrap gap-2">
-            <Button variant="outline" size="sm" className="h-8" onClick={() => void send()} disabled={sending}>
-                {sending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
-                Send invoice
-            </Button>
+            {canSend ? (
+                <Button variant="outline" size="sm" className="h-8" onClick={() => void send()} disabled={sending}>
+                    {sending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
+                    Send invoice
+                </Button>
+            ) : null}
             <Button variant="ghost" size="sm" className="h-8" asChild>
                 <a href={href} target="_blank" rel="noopener">
                     <FileText className="h-4 w-4" />

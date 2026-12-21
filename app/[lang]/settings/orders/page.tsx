@@ -56,7 +56,7 @@ export default async function OrdersPage({
       initialFilters={initialFilters}
       initialData={initialData}
       canSeeCost={canSeeCost}
-      canCreateOrder={hasPermission(ctx, "customers")}
+      canCreateOrder={hasPermission(ctx, "orders-edit") && hasPermission(ctx, "customers")}
       canCreateCustomer={hasPermission(ctx, "customers-edit")}
     />
   );

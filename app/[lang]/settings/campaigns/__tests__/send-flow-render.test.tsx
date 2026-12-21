@@ -149,7 +149,7 @@ describe("the Send card", () => {
   it("picks who gets the test from a list of Admin Panel logins, with no box to type an address in", () => {
     const campaign = { ...FIRST_CAMPAIGN_DRAFT, id: "5a1d3c2e-7b4f-4e6a-9c8d-0f1e2d3c4b5a", createdAt: "t", updatedAt: "t", lockedAt: null, archivedAt: null, createdBy: null };
     const html = renderToStaticMarkup(
-      <CampaignEditor campaign={campaign} draft={campaign} stats={null} segments={[]} staffEmail="Owner@mpillow.com" testRecipients={["owner@mpillow.com", "amy@mpillow.com"]} />,
+      <CampaignEditor canEdit canSend campaign={campaign} draft={campaign} stats={null} segments={[]} staffEmail="Owner@mpillow.com" testRecipients={["owner@mpillow.com", "amy@mpillow.com"]} />,
     );
     const control = /<(\w+)[^>]*\bid="c-test"[^>]*>/.exec(html);
     expect(control?.[1]).toBe("button");
@@ -171,7 +171,7 @@ describe("the Send card", () => {
     };
     const html = text(
       renderToStaticMarkup(
-        <CampaignEditor
+        <CampaignEditor canEdit canSend
           campaign={campaign}
           draft={campaign}
           stats={{ handed: 50, bounced: 1, complained: 0, failed: 0, pending: 0, waves: 1, firstSentAt: null, lastSentAt: null, linkClicks: 4, clicked: 7, clicks: 9, unsubscribed: 2, bought: 3, boughtAfterClick: 1, boughtTotal: 640, counting: 50, heldOut: 0 }}

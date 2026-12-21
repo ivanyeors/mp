@@ -50,7 +50,7 @@ export async function POST(
   if (!row) return NextResponse.json({ error: "Not found" }, { status: 404 });
 
   const access = await requireResultAccess(row, input.token ?? null, {
-    staffPermissions: ["results"],
+    staffPermissions: ["results-edit"],
   });
   if (!access.ok) return access.response;
 

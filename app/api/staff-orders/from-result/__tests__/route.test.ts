@@ -14,7 +14,7 @@ const h = vi.hoisted(() => ({
 }));
 
 vi.mock("@/lib/auth/admin", () => ({
-  requireAdmin: vi.fn(async (permission: string) => (permission === "orders" ? h.denied : null)),
+  requireAdmin: vi.fn(async (permission: string) => (permission === "orders-edit" ? h.denied : null)),
   getAdminContext: vi.fn(async () => ({ userId: "staff-user", email: "staff@mpillow.test", memberId: "m1" })),
 }));
 vi.mock("@/lib/auth/audit", () => ({ recordAdminAction: h.audit }));
@@ -96,7 +96,7 @@ beforeEach(() => {
 });
 
 describe("POST /api/staff-orders/from-result", () => {
-  it("needs the orders permission", async () => {
+  it("needs orders-edit", async () => {
     h.denied = NextResponse.json({ error: "Forbidden" }, { status: 403 });
     expect((await post("link")).status).toBe(403);
     expect(h.submit).not.toHaveBeenCalled();

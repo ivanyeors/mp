@@ -76,7 +76,7 @@ function mount(draft: CampaignDraft) {
   act(() =>
     root!.render(
       <>
-        <CampaignEditor campaign={saved(draft)} draft={draft} stats={null} segments={[]} staffEmail="owner@mpillow.com" />
+        <CampaignEditor canEdit canSend campaign={saved(draft)} draft={draft} stats={null} segments={[]} staffEmail="owner@mpillow.com" />
         <Toaster />
       </>,
     ),

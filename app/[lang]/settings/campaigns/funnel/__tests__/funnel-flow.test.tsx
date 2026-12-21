@@ -57,7 +57,7 @@ const facts: FunnelFacts = {
   switches: { draftReminders: true, reviewRequests: true, checkups: true, checkupMonths: 12 },
 };
 
-const OWNER = ["campaigns", "customers", "customers-edit", "email-templates", "api-configs"];
+const OWNER = ["campaigns", "campaigns-edit", "customers", "customers-edit", "email-templates", "api-configs"];
 let root: Root | null = null;
 let host: HTMLDivElement;
 async function show(view: FunnelView, stage: LifecycleStage = "lead", permissions: string[] = OWNER) {
@@ -125,8 +125,17 @@ describe("arranging the flow", () => {
     expect(document.body.textContent).toContain("“C” could not move: refused in these words.");
   });
 
+  it("gives campaigns without campaigns-edit nothing that writes: no grip, no Add a follow-up, no Add an email", async () => {
+    await show(buildFunnel(facts), "lead", ["campaigns", "customers", "customers-edit"]);
+    expect(host.querySelector('[aria-label^="Drag"]')).toBeNull();
+    const links = [...host.querySelectorAll("a")].map((l) => l.getAttribute("href") ?? "");
+    expect(links.filter((h) => h.includes("/settings/campaigns/new"))).toEqual([]);
+    expect([...host.querySelectorAll("button")].some((b) => b.textContent?.includes("Add as a draft"))).toBe(false);
+    expect(host.textContent).toContain("C");
+  });
+
   it("gives nobody without customers-edit a grip, a move, a condition or Add an email here, but keeps Add a follow-up", async () => {
-    await show(buildFunnel(facts), "lead", ["campaigns"]);
+    await show(buildFunnel(facts), "lead", ["campaigns", "campaigns-edit"]);
     expect(host.querySelector('[aria-label^="Drag"]')).toBeNull();
     expect(host.querySelector('[aria-label^="Who “"]')).toBeNull();
     const links = [...host.querySelectorAll("a")];

@@ -83,6 +83,7 @@ const mount = async ({ order, result, link }: Case) => {
   await act(async () =>
     root!.render(
       <OrderDetailPage
+        canEdit
         initialData={{
           order: {
             ok: true,

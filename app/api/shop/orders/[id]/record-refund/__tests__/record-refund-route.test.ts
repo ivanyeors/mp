@@ -5,7 +5,7 @@ const h = vi.hoisted(() => ({ denied: false, record: vi.fn(), audit: vi.fn() }))
 
 vi.mock("@/lib/auth/admin", () => ({
   requireAdmin: async (permission: string) => {
-    expect(permission).toBe("orders");
+    expect(permission).toBe("orders-edit");
     return h.denied ? NextResponse.json({ error: "no" }, { status: 403 }) : null;
   },
   getAdminContext: async () => ({ userId: "staff-1", email: "staff@example.com", memberId: "m-1" }),

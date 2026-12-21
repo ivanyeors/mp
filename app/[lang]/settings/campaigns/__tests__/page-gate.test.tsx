@@ -121,7 +121,7 @@ describe("the editor", () => {
     const { CampaignEditor } = await import("../campaign-editor");
     const { FIRST_CAMPAIGN_DRAFT } = await import("@/lib/email-campaigns/rules");
     const html = renderToStaticMarkup(
-      <CampaignEditor campaign={null} draft={FIRST_CAMPAIGN_DRAFT} stats={null} segments={[]} staffEmail="owner@mpillow.com" />,
+      <CampaignEditor canEdit canSend campaign={null} draft={FIRST_CAMPAIGN_DRAFT} stats={null} segments={[]} staffEmail="owner@mpillow.com" />,
     );
     expect(html).toContain("Our new website is here, with points waiting for you");
     expect(html).toContain("Sign in within 3 months of this email and we&#x27;ll add 1,000 points");

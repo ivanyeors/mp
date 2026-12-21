@@ -28,7 +28,7 @@ function checkWords(id: string, values: unknown) {
 }
 
 export async function saveEmailCopy(id: string, values: Record<string, string>): Promise<{ ok: true } | Failure> {
-  const ctx = await assertAdmin("email-templates");
+  const ctx = await assertAdmin("email-templates-edit");
   const checked = checkWords(id, values);
   if (!checked.ok) return checked;
   const admin = supabaseAdmin();
@@ -51,7 +51,7 @@ export async function saveEmailCopy(id: string, values: Record<string, string>):
 }
 
 export async function resetEmailCopy(id: string): Promise<{ ok: true } | Failure> {
-  const ctx = await assertAdmin("email-templates");
+  const ctx = await assertAdmin("email-templates-edit");
   const email = typeof id === "string" ? editableEmail(id) : null;
   if (!email) return NOT_FOUND;
   const admin = supabaseAdmin();
@@ -89,7 +89,7 @@ export async function sendEmailCopyTest(
   values: Record<string, string>,
   to: string[],
 ): Promise<{ ok: true; sent: number } | Failure> {
-  const ctx = await assertAdmin("email-templates");
+  const ctx = await assertAdmin("email-templates-edit");
   const checked = checkWords(id, values);
   if (!checked.ok) return checked;
   const addresses = [...new Set((Array.isArray(to) ? to : []).map((t) => emailAddressOf(t)).filter((t): t is string => Boolean(t)))];

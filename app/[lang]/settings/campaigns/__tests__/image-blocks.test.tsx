@@ -79,7 +79,7 @@ function mount(draft: CampaignDraft, over: Partial<Campaign> = {}) {
   act(() =>
     root!.render(
       <>
-        <CampaignEditor campaign={{ ...saved(draft), ...over }} draft={draft} stats={null} segments={[]} staffEmail="owner@mpillow.com" />
+        <CampaignEditor canEdit canSend campaign={{ ...saved(draft), ...over }} draft={draft} stats={null} segments={[]} staffEmail="owner@mpillow.com" />
         <Toaster />
       </>,
     ),

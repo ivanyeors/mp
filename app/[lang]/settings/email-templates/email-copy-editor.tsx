@@ -35,6 +35,7 @@ function WordsInput({
     variables,
     invalid,
     describedBy,
+    readOnly,
     onChange,
 }: {
     id: string;
@@ -43,6 +44,7 @@ function WordsInput({
     variables: readonly RichTextVariable[];
     invalid: boolean;
     describedBy?: string;
+    readOnly: boolean;
     onChange: (words: string) => void;
 }) {
     const value = useMemo(() => richTextFromWords(words, variables), [words, variables]);
@@ -57,6 +59,7 @@ function WordsInput({
             value={value}
             variables={variables}
             className={long ? (field.multiline ? "min-h-32" : "min-h-16") : undefined}
+            readOnly={readOnly}
             onChange={(next) => onChange(richTextWords(next))}
         />
     );
@@ -84,6 +87,7 @@ export function EmailCopyEditor({
     readError,
     staffEmail,
     testRecipients = [staffEmail.trim().toLowerCase()],
+    canEdit,
 }: {
     spec: EmailCopySpec;
     groupLabel: string;
@@ -92,6 +96,7 @@ export function EmailCopyEditor({
     readError: string | null;
     staffEmail: string;
     testRecipients?: string[];
+    canEdit: boolean;
 }) {
     const router = useRouter();
     const locale = getLocaleFromPathname(usePathname() ?? "") ?? DEFAULT_LOCALE;
@@ -193,7 +198,7 @@ export function EmailCopyEditor({
                         {f.label}
                         {f.optional ? <span className="font-normal text-muted-foreground"> (optional)</span> : null}
                     </Label>
-                    {changed ? (
+                    {changed && canEdit ? (
                         <button
                             type="button"
                             className="shrink-0 text-xs text-muted-foreground underline active:opacity-60 max-md:inline-flex max-md:min-h-11 max-md:items-center"
@@ -210,6 +215,7 @@ export function EmailCopyEditor({
                     variables={variables}
                     invalid={Boolean(errors[k])}
                     describedBy={note ? `${id}-note` : undefined}
+                    readOnly={!canEdit}
                     onChange={(words) => set(k, words)}
                 />
                 {note ? (
@@ -226,7 +232,8 @@ export function EmailCopyEditor({
         );
     };
 
-    const showSaveBar = dirty || busy === "save";
+    const showSaveBar = canEdit && (dirty || busy === "save");
+    const palette = canEdit && variables.length > 0;
 
     return (
         <VariableTargets>
@@ -253,8 +260,8 @@ export function EmailCopyEditor({
                     </p>
                 ) : null}
 
-                <div className={cn("grid gap-6", variables.length ? "lg:grid-cols-[12rem_minmax(0,1fr)_minmax(0,1fr)]" : "lg:grid-cols-2")}>
-                    {variables.length ? (
+                <div className={cn("grid gap-6", palette ? "lg:grid-cols-[12rem_minmax(0,1fr)_minmax(0,1fr)]" : "lg:grid-cols-2")}>
+                    {palette ? (
                         <aside className="max-lg:hidden" aria-label="Variables">
                             <div className="sticky top-4 space-y-2">
                                 <p className="text-sm font-medium">Variables</p>
@@ -269,7 +276,7 @@ export function EmailCopyEditor({
                                 <CardDescription>
                                     Order details, amounts, addresses and links are added by the platform and stay as they are.
                                 </CardDescription>
-                                {variables.length ? (
+                                {palette ? (
                                     <CardAction className="lg:hidden">
                                         <Button type="button" variant="outline" size="sm" onClick={() => setVariablesOpen(true)}>
                                             <Braces className="mr-1 h-4 w-4" />
@@ -294,40 +301,44 @@ export function EmailCopyEditor({
                                         {status.text}
                                     </p>
                                 ) : null}
-                                <div className="flex flex-wrap items-center gap-3">
-                                    <Button onClick={save} disabled={!dirty || busy !== null} className={showSaveBar ? "max-md:hidden" : undefined}>
-                                        {busy === "save" ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : null}
-                                        Save
-                                    </Button>
-                                    {savedEdited || differsFromOriginal ? (
-                                        <Button variant="outline" onClick={reset} disabled={busy !== null || !savedEdited}>
-                                            <RotateCcw className="mr-1 h-4 w-4" />
-                                            Back to the original words
+                                {canEdit ? (
+                                    <div className="flex flex-wrap items-center gap-3">
+                                        <Button onClick={save} disabled={!dirty || busy !== null} className={showSaveBar ? "max-md:hidden" : undefined}>
+                                            {busy === "save" ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : null}
+                                            Save
                                         </Button>
-                                    ) : null}
-                                    {!dirty ? <span className="text-xs text-muted-foreground">No unsaved changes</span> : null}
-                                </div>
+                                        {savedEdited || differsFromOriginal ? (
+                                            <Button variant="outline" onClick={reset} disabled={busy !== null || !savedEdited}>
+                                                <RotateCcw className="mr-1 h-4 w-4" />
+                                                Back to the original words
+                                            </Button>
+                                        ) : null}
+                                        {!dirty ? <span className="text-xs text-muted-foreground">No unsaved changes</span> : null}
+                                    </div>
+                                ) : null}
                             </CardContent>
                         </Card>
 
-                        <Card>
-                            <CardHeader>
-                                <CardTitle className="text-base">Send a test</CardTitle>
-                                <CardDescription>
-                                    Sends the words on screen, saved or not, with sample data and &ldquo;[Test]&rdquo; before the subject.
-                                </CardDescription>
-                            </CardHeader>
-                            <CardContent className="flex flex-col gap-3 sm:flex-row sm:items-end">
-                                <div className="min-w-0 flex-1 space-y-1.5">
-                                    <Label htmlFor="copy-test">Send to</Label>
-                                    <TestRecipientSelect id="copy-test" value={testTo} recipients={testRecipients} onChange={setTestTo} />
-                                </div>
-                                <Button variant="outline" onClick={sendTest} disabled={busy !== null}>
-                                    {busy === "test" ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <Send className="mr-1 h-4 w-4" />}
-                                    Send test
-                                </Button>
-                            </CardContent>
-                        </Card>
+                        {canEdit ? (
+                            <Card>
+                                <CardHeader>
+                                    <CardTitle className="text-base">Send a test</CardTitle>
+                                    <CardDescription>
+                                        Sends the words on screen, saved or not, with sample data and &ldquo;[Test]&rdquo; before the subject.
+                                    </CardDescription>
+                                </CardHeader>
+                                <CardContent className="flex flex-col gap-3 sm:flex-row sm:items-end">
+                                    <div className="min-w-0 flex-1 space-y-1.5">
+                                        <Label htmlFor="copy-test">Send to</Label>
+                                        <TestRecipientSelect id="copy-test" value={testTo} recipients={testRecipients} onChange={setTestTo} />
+                                    </div>
+                                    <Button variant="outline" onClick={sendTest} disabled={busy !== null}>
+                                        {busy === "test" ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <Send className="mr-1 h-4 w-4" />}
+                                        Send test
+                                    </Button>
+                                </CardContent>
+                            </Card>
+                        ) : null}
                     </div>
 
                     <Card className="min-w-0">
@@ -361,7 +372,7 @@ export function EmailCopyEditor({
                     </Card>
                 </div>
 
-                {variables.length ? (
+                {palette ? (
                     <Sheet open={variablesOpen} onOpenChange={setVariablesOpen}>
                         <SheetContent side="bottom" className="max-h-[85vh] overflow-y-auto">
                             <SheetHeader>

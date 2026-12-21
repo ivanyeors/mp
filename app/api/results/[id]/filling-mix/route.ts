@@ -61,7 +61,7 @@ export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> 
 }
 
 export async function POST(req: Request, ctx: { params: Promise<{ id: string }> }) {
-  const denied = await requireAdmin("results");
+  const denied = await requireAdmin("results-edit");
   if (denied) return denied;
   const parsedParams = ParamsSchema.safeParse(await ctx.params);
   if (!parsedParams.success) return NextResponse.json({ error: "Invalid id" }, { status: 400 });

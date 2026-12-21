@@ -53,7 +53,7 @@ assert.doesNotMatch(renderer, /MAX_PIECES_PER_CELL|Cell full/, "no pillow cap on
 
 const page = readFileSync(join(process.cwd(), "app", "[lang]", "mbolster-config", "page.tsx"), "utf8");
 assert.match(page, /getAdminContext\(\)/, "page runs the Staff check");
-assert.match(page, /staffAssist=\{Boolean\(staffCtx && hasPermission\(staffCtx, "results"\)\)\}/, "gate passed as a boolean prop, on the results permission");
+assert.match(page, /staffAssist=\{Boolean\(staffCtx && hasPermission\(staffCtx, "results-edit"\)\)\}/, "gate passed as a boolean prop, on Results Edit");
 
 const client = readFileSync(
   join(process.cwd(), "app", "[lang]", "mbolster-config", "mbolster-config-client.tsx"),

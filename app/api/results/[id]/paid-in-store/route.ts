@@ -22,11 +22,11 @@ const BodySchema = z.object({
 });
 
 async function staff() {
-  const denied = await requireAdmin("results");
+  const denied = await requireAdmin("results-edit");
   if (denied) return { denied };
   const ctx = await getAdminContext();
   if (!ctx) return { denied: NextResponse.json({ error: "Unauthorized" }, { status: 401 }) };
-  if (!hasPermission(ctx, "orders")) {
+  if (!hasPermission(ctx, "orders-edit")) {
     return { denied: NextResponse.json({ error: "Recording a payment needs the Orders permission." }, { status: 403 }) };
   }
   return { ctx };

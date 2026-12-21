@@ -376,7 +376,7 @@ export async function POST(req: Request) {
   if (existing) {
     const access = await requireResultAccess(existing, parsed.data.token ?? null, {
       draftOnly: true,
-      staffPermissions: ["results"],
+      staffPermissions: ["results-edit"],
     });
     if (!access.ok) return access.response;
     if (parsed.data.autosave && existing.status != null) {

@@ -108,7 +108,7 @@ export default async function MpConfigPage({ params, searchParams }: Props) {
     publishedInputLimits("basic-mpillow").catch(() => ({})),
   ]);
   const inputLimits = { "premium-mpillow": premiumLimits, "basic-mpillow": basicLimits };
-  const canTakePayment = Boolean(staffCtx && hasPermission(staffCtx, "results") && hasPermission(staffCtx, "orders"));
+  const canTakePayment = Boolean(staffCtx && hasPermission(staffCtx, "results-edit") && hasPermission(staffCtx, "orders-edit"));
   const studios = canTakePayment ? await readCollectStudios() : [];
 
   const info = {
@@ -156,7 +156,7 @@ export default async function MpConfigPage({ params, searchParams }: Props) {
       ) : (
       <MpConfigClient
         info={info}
-        staffAssist={Boolean(staffCtx && hasPermission(staffCtx, "results"))}
+        staffAssist={Boolean(staffCtx && hasPermission(staffCtx, "results-edit"))}
         canViewResults={Boolean(staffCtx && hasPermission(staffCtx, "results"))}
         assistCode={assistStaff?.code ?? null}
         askEmailFirst={!staffCtx}

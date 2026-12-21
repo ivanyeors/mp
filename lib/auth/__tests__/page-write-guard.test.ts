@@ -12,6 +12,7 @@ type Part = {
   readonly view: Permission;
   readonly edit: Permission;
   readonly optional?: true;
+  readonly only?: readonly string[];
 };
 
 type PageRow = {
@@ -23,9 +24,13 @@ type PageRow = {
   readonly reads?: readonly string[];
   readonly writeGets?: readonly string[];
   readonly finds?: readonly string[];
+  readonly customer?: readonly string[];
+  readonly staff?: readonly string[];
+  readonly refunds?: readonly string[];
 };
 
 const ANALYTICS = `${S}/analytics`;
+const CAMPAIGNS = `${S}/campaigns`;
 
 const PAGES: readonly PageRow[] = [
   {
@@ -256,6 +261,155 @@ const PAGES: readonly PageRow[] = [
       `${ANALYTICS}/links-actions.ts removeCompetitor`,
     ],
   },
+  {
+    page: "Results",
+    view: "results",
+    edit: "results-edit",
+    paths: [
+      `${S}/results`,
+      "app/api/results",
+      "app/api/mp-config/responses",
+      "app/api/mp-config/photos",
+      "app/api/mp-config/assist-link",
+    ],
+    writeGets: ["app/api/results/[id]/card-request/route.ts GET"],
+    customer: [
+      "app/api/results/[id]/accept/route.ts POST",
+      "app/api/results/[id]/decline/route.ts POST",
+      "app/api/results/[id]/card-hold/route.ts POST",
+      "app/api/results/[id]/reorder/route.ts POST",
+      "app/api/results/[id]/finish/route.ts POST",
+      "app/api/results/hold/route.ts POST",
+      "app/api/mp-config/responses/route.ts POST",
+      "app/api/mp-config/photos/route.ts POST",
+    ],
+    staff: [
+      "app/api/results/[id]/finish/route.ts POST",
+      "app/api/mp-config/responses/route.ts POST",
+      "app/api/mp-config/photos/route.ts POST",
+    ],
+    finds: [
+      "app/api/results/[id]/assign/route.ts POST",
+      "app/api/results/[id]/cancel/route.ts POST",
+      "app/api/results/[id]/card-request/route.ts GET",
+      "app/api/results/[id]/card-request/route.ts POST",
+      "app/api/results/[id]/customer/route.ts POST",
+      "app/api/results/[id]/customer/unlink/route.ts POST",
+      "app/api/results/[id]/filling-mix/route.ts POST",
+      "app/api/results/[id]/finish-order/route.ts POST",
+      "app/api/results/[id]/paid-in-store/route.ts POST",
+      "app/api/results/[id]/reconfigure/route.ts POST",
+      "app/api/results/[id]/request-payment/route.ts POST",
+      "app/api/results/archive/route.ts POST",
+      "app/api/results/sla-settings/route.ts PUT",
+      "app/api/mp-config/responses/[id]/route.ts DELETE",
+      "app/api/mp-config/assist-link/route.ts POST",
+    ],
+  },
+  {
+    page: "Orders",
+    view: "orders",
+    edit: "orders-edit",
+    paths: [`${S}/orders`, "app/api/shop/orders", "app/api/staff-orders"],
+    refunds: [
+      "app/api/shop/orders/[id]/refund/route.ts POST",
+      "app/api/shop/orders/[id]/refund-request/route.ts POST",
+      "app/api/shop/orders/[id]/cancel/route.ts POST",
+    ],
+    finds: [
+      "app/api/shop/orders/[id]/route.ts PATCH",
+      "app/api/shop/orders/[id]/fulfill/route.ts POST",
+      "app/api/shop/orders/[id]/collect/route.ts POST",
+      "app/api/shop/orders/[id]/deduct-stock/route.ts POST",
+      "app/api/shop/orders/[id]/restock/route.ts POST",
+      "app/api/shop/orders/[id]/easyship/route.ts POST",
+      "app/api/shop/orders/[id]/easyship/rates/route.ts POST",
+      "app/api/shop/orders/[id]/invoice/route.ts POST",
+      "app/api/shop/orders/[id]/mp-config-link/route.ts POST",
+      "app/api/shop/orders/[id]/mp-config-link/route.ts DELETE",
+      "app/api/shop/orders/[id]/record-refund/route.ts POST",
+      "app/api/shop/orders/[id]/timeline/route.ts POST",
+      "app/api/staff-orders/route.ts POST",
+      "app/api/staff-orders/quote/route.ts POST",
+      "app/api/staff-orders/from-result/route.ts POST",
+      "app/api/staff-orders/[id]/mark-paid/route.ts POST",
+      "app/api/staff-orders/[id]/send/route.ts POST",
+    ],
+  },
+  {
+    page: "Returns / RMA",
+    view: "returns",
+    edit: "returns-edit",
+    paths: [`${S}/rma`],
+    refunds: [`${S}/rma/actions.ts issueRmaRefund`, `${S}/rma/actions.ts issueRmaRefundForm`],
+    finds: [
+      `${S}/rma/actions.ts saveAdminNote`,
+      `${S}/rma/actions.ts approveRma`,
+      `${S}/rma/actions.ts rejectRma`,
+      `${S}/rma/actions.ts sendInstructions`,
+      `${S}/rma/actions.ts markReceived`,
+      `${S}/rma/actions.ts completeReturn`,
+      `${S}/rma/actions.ts approveRmaForm`,
+      `${S}/rma/actions.ts rejectRmaForm`,
+      `${S}/rma/actions.ts sendInstructionsForm`,
+      `${S}/rma/actions.ts markReceivedForm`,
+      `${S}/rma/actions.ts completeReturnForm`,
+      `${S}/rma/actions.ts saveAdminNoteForm`,
+    ],
+  },
+  {
+    page: "Email campaigns",
+    view: "campaigns",
+    edit: "campaigns-edit",
+    paths: [CAMPAIGNS, "app/api/campaigns"],
+    tabs: [
+      {
+        paths: [`${CAMPAIGNS}/actions.ts`],
+        only: ["planCampaignWave", "sendCampaignBatchAction", "changeKeepSending", "completeCampaignAction"],
+        view: "campaigns",
+        edit: "campaigns-send",
+      },
+    ],
+    reads: [
+      `${CAMPAIGNS}/actions.ts listPastCampaignsAction`,
+      `${CAMPAIGNS}/actions.ts findWantedSegmentAction`,
+      `${CAMPAIGNS}/actions.ts previewStarters`,
+      `${CAMPAIGNS}/actions.ts previewCampaign`,
+      `${CAMPAIGNS}/actions.ts findCampaignProducts`,
+      `${CAMPAIGNS}/actions.ts describeCampaignProducts`,
+      `${CAMPAIGNS}/actions.ts checkCampaignReadiness`,
+      `${CAMPAIGNS}/funnel/actions.ts renderFunnelEmails`,
+    ],
+    finds: [
+      `${CAMPAIGNS}/actions.ts saveCampaign`,
+      `${CAMPAIGNS}/actions.ts duplicateCampaign`,
+      `${CAMPAIGNS}/actions.ts archiveCampaignAction`,
+      `${CAMPAIGNS}/actions.ts placeCampaignImage`,
+      `${CAMPAIGNS}/actions.ts sendCampaignTestAction`,
+      `${CAMPAIGNS}/actions.ts planCampaignWave`,
+      `${CAMPAIGNS}/actions.ts sendCampaignBatchAction`,
+      `${CAMPAIGNS}/actions.ts changeKeepSending`,
+      `${CAMPAIGNS}/actions.ts completeCampaignAction`,
+      `${CAMPAIGNS}/ai-actions.ts keepAiDraft`,
+      `${CAMPAIGNS}/funnel/arrange-actions.ts moveFunnelEmail`,
+      `${CAMPAIGNS}/funnel/arrange-actions.ts addPlaybookDraft`,
+      "app/api/campaigns/ai-draft/route.ts POST",
+      "app/api/campaigns/ai-refine/route.ts POST",
+      "app/api/campaigns/ai-translate/route.ts POST",
+    ],
+  },
+  {
+    page: "Email templates",
+    view: "email-templates",
+    edit: "email-templates-edit",
+    paths: [`${S}/email-templates`],
+    reads: [`${S}/email-templates/actions.ts previewEmailCopy`],
+    finds: [
+      `${S}/email-templates/actions.ts saveEmailCopy`,
+      `${S}/email-templates/actions.ts resetEmailCopy`,
+      `${S}/email-templates/actions.ts sendEmailCopyTest`,
+    ],
+  },
   { page: "Audit log", view: "audit-log", edit: null, paths: [`${S}/audit-log`] },
   { page: "Documentation", view: "docs", edit: null, paths: [`${S}/docs`] },
 ];
@@ -264,6 +418,7 @@ const WRITE_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 const SINGLE_KEY_GUARDS = new Set(["requireAdmin", "requireAdminContext", "assertAdmin", "requireBearerOrAdmin"]);
 const KEY_ARGUMENT: Readonly<Record<string, number>> = { requireBearerOrAdmin: 2 };
 const ANY_KEY_GUARDS = new Set(["requireAnyAdmin", "assertAnyAdmin"]);
+const RESULT_ACCESS = "requireResultAccess";
 
 type Guard = { fn: string; keys: string[] };
 type WritePath = {
@@ -328,12 +483,21 @@ function writePaths(fileName: string, src: string, writeGets: ReadonlySet<string
     return [];
   };
 
+  const staffKeys = (opts: ts.Expression | undefined): string[] => {
+    if (!opts || !ts.isObjectLiteralExpression(opts)) return [];
+    const staff = opts.properties.find(
+      (p): p is ts.PropertyAssignment => ts.isPropertyAssignment(p) && p.name.getText(sf) === "staffPermissions",
+    );
+    return staff ? literalKeys(staff.initializer) : [];
+  };
+
   const guardsIn = (body: FnBody, seen = new Set<string>()): Guard[] => {
     const out: Guard[] = [];
     const visit = (n: ts.Node) => {
       if (ts.isCallExpression(n) && ts.isIdentifier(n.expression)) {
         const fn = n.expression.text;
         if (SINGLE_KEY_GUARDS.has(fn) || ANY_KEY_GUARDS.has(fn)) out.push({ fn, keys: literalKeys(n.arguments[KEY_ARGUMENT[fn] ?? 0]) });
+        else if (fn === RESULT_ACCESS) out.push({ fn, keys: staffKeys(n.arguments[2]) });
         else if (locals.has(fn) && !seen.has(fn)) {
           seen.add(fn);
           out.push(...guardsIn(locals.get(fn), seen));
@@ -446,6 +610,7 @@ for (const row of PAGES) {
   }
 }
 const READS = new Set(PAGES.flatMap((r) => r.reads ?? []));
+const ELSEWHERE = new Set(PAGES.flatMap((r) => [...(r.customer ?? []), ...(r.refunds ?? [])]));
 
 type Found = WritePath & { file: string; id: string };
 
@@ -455,24 +620,26 @@ const scanAll = (files: string[]): Found[] =>
     return writePaths(f, readFileSync(f, "utf8"), WRITE_GETS.get(file)).map((p) => ({ ...p, file, id: `${file} ${p.name}` }));
   });
 
-const scan = (files: string[]) => scanAll(files).filter((p) => !READS.has(p.id));
+const scan = (files: string[]) => scanAll(files).filter((p) => !READS.has(p.id) && !ELSEWHERE.has(p.id));
 
 const within = (file: string, path: string) => file === path || file.startsWith(`${path}/`);
 
 type Owner = { readonly view: Permission; readonly edit: Permission; readonly label: string };
 
-function partsOf(row: PageRow): { paths: readonly string[]; owner: Owner; optional?: true }[] {
+function partsOf(row: PageRow): { paths: readonly string[]; owner: Owner; optional?: true; only?: readonly string[] }[] {
   const tabs = (row.tabs ?? []).map((t) => ({
     paths: t.paths,
     optional: t.optional,
+    only: t.only,
     owner: { view: t.view, edit: t.edit, label: `${row.page} › ${t.view}` },
   }));
   return row.edit ? [{ paths: row.paths, owner: { view: row.view, edit: row.edit, label: row.page } }, ...tabs] : tabs;
 }
 
-function ownerOf(row: PageRow, file: string): Owner | null {
+function ownerOf(row: PageRow, file: string, name?: string): Owner | null {
   let best: { length: number; owner: Owner } | null = null;
   for (const part of partsOf(row)) {
+    if (part.only && !(name && part.only.includes(name))) continue;
     for (const path of part.paths) {
       if (within(file, path) && path.length > (best?.length ?? -1)) best = { length: path.length, owner: part.owner };
     }
@@ -500,13 +667,29 @@ describe("each page's write paths check its Edit key (or its tab's)", () => {
   it.each(PAGES.map((r) => [r.page, r] as const))("%s", (_page, row) => {
     const files = [...new Set([...row.paths, ...(row.tabs ?? []).flatMap((t) => t.paths)].flatMap(sourceFiles))];
     const all = scanAll(files);
-    const found = all.filter((p) => !READS.has(p.id));
+    const found = all.filter((p) => !READS.has(p.id) && !ELSEWHERE.has(p.id));
     const ids = found.map((p) => p.id);
+
+    for (const id of [...(row.customer ?? []), ...(row.refunds ?? [])]) {
+      expect(all.map((p) => p.id), `${id} is left to another check; it must exist`).toContain(id);
+    }
+
+    for (const id of row.staff ?? []) {
+      const p = all.find((x) => x.id === id);
+      expect(p, `${id} lets Staff in through ${RESULT_ACCESS}; it must exist`).toBeDefined();
+      const staff = p!.guards.filter((g) => g.fn === RESULT_ACCESS);
+      expect(staff.length, `${id} calls ${RESULT_ACCESS}`).toBeGreaterThan(0);
+      const edit = ownerOf(row, p!.file, p!.name)?.edit ?? row.edit!;
+      expect(
+        staff.filter((g) => !checksEdit({ ...p!, guards: [g] }, edit)).map((g) => g.keys),
+        `${id} lets Staff write a Result, so its staffPermissions reach ${edit}`,
+      ).toEqual([]);
+    }
 
     for (const read of row.reads ?? []) {
       const p = all.find((x) => x.id === read);
       expect(p, `${read} is listed as a read; it must exist`).toBeDefined();
-      const view = ownerOf(row, p!.file)?.view ?? row.view;
+      const view = ownerOf(row, p!.file, p!.name)?.view ?? row.view;
       expect(checksView(p!, view), `${read} reads, so it checks ${view} and no Edit key; checks ${describeGuards(p!)}`).toBe(
         true,
       );
@@ -522,7 +705,7 @@ describe("each page's write paths check its Edit key (or its tab's)", () => {
     expect(unreadable, "write paths the test cannot read").toEqual([]);
 
     const onView = found.flatMap((p) => {
-      const owner = ownerOf(row, p.file)!;
+      const owner = ownerOf(row, p.file, p.name)!;
       return checksEdit(p, owner.edit) ? [] : [`${p.file}:${p.line} ${p.name} needs ${owner.edit}, checks ${describeGuards(p)}`];
     });
     expect(onView, `${row.page}: these write paths are still on the View key`).toEqual([]);
@@ -530,7 +713,9 @@ describe("each page's write paths check its Edit key (or its tab's)", () => {
 });
 
 describe("no write anywhere is left on a listed View key", () => {
-  const owners: Owner[] = PAGES.flatMap((row) => partsOf(row).map((p) => p.owner)).filter((o) => o.view !== o.edit);
+  const owners: Owner[] = PAGES.flatMap((row) => partsOf(row).map((p) => p.owner)).filter(
+    (o, i, all) => o.view !== o.edit && all.findIndex((x) => x.view === o.view) === i,
+  );
   const literal = new RegExp(`["'](${owners.map((o) => o.view).join("|")})["']`);
   const candidates = ["app", "lib", "components"].flatMap(sourceFiles).filter((f) => literal.test(readFileSync(f, "utf8")));
 
@@ -589,6 +774,16 @@ describe("writePaths and checksEdit", () => {
     expect(ok(`export async function POST() { await requireAnyAdmin(["customers-edit", "orders-edit"]); }`)).toEqual([true]);
     expect(ok(`export async function POST() { await assertAnyAdmin(["orders-edit", "customer-import"]); }`)).toEqual([true]);
     expect(ok(`export async function POST() { await requireAnyAdmin(["orders-edit", "inventory-edit"]); }`)).toEqual([false]);
+  });
+
+  it("reads the Staff keys a Result write passes to requireResultAccess, and none when it passes none", () => {
+    const staff = (opts: string) =>
+      one(`export async function POST() { await requireResultAccess(row, token${opts}); }`, "app/api/results/x/route.ts").map(
+        (p) => [p.guards, checksEdit(p, "results-edit")],
+      );
+    expect(staff(`, { staffPermissions: ["results-edit"] }`)).toEqual([[[{ fn: "requireResultAccess", keys: ["results-edit"] }], true]]);
+    expect(staff(`, { draftOnly: true, staffPermissions: ["results"] }`)).toEqual([[[{ fn: "requireResultAccess", keys: ["results"] }], false]]);
+    expect(staff(``)).toEqual([[[{ fn: "requireResultAccess", keys: [] }], false]]);
   });
 
   it("passes a read only on its View key", () => {
@@ -671,5 +866,14 @@ describe("writePaths and checksEdit", () => {
     expect(ownerOf(users, `${S}/users/staff-work-actions.ts`)?.edit).toBe("users-staff-work");
     expect(ownerOf(users, `${S}/users/members-tab.tsx`)?.edit).toBe("users-edit");
     expect(ownerOf(users, "app/api/staff-orders/route.ts")).toBeNull();
+  });
+
+  it("a tab listed by its actions owns only those actions of a shared file", () => {
+    const campaigns = PAGES.find((r) => r.page === "Email campaigns")!;
+    expect(ownerOf(campaigns, `${CAMPAIGNS}/actions.ts`, "planCampaignWave")?.edit).toBe("campaigns-send");
+    expect(ownerOf(campaigns, `${CAMPAIGNS}/actions.ts`, "completeCampaignAction")?.edit).toBe("campaigns-send");
+    expect(ownerOf(campaigns, `${CAMPAIGNS}/actions.ts`, "saveCampaign")?.edit).toBe("campaigns-edit");
+    expect(ownerOf(campaigns, `${CAMPAIGNS}/actions.ts`)?.edit).toBe("campaigns-edit");
+    expect(ownerOf(campaigns, `${CAMPAIGNS}/funnel/arrange-actions.ts`, "planCampaignWave")?.edit).toBe("campaigns-edit");
   });
 });

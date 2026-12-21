@@ -47,7 +47,7 @@ const refuse = (status: number, error: string, extra: Record<string, unknown> = 
   NextResponse.json({ error, ...extra }, { status });
 
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
-  const denied = await requireAdmin("results");
+  const denied = await requireAdmin("results-edit");
   if (denied) return denied;
 
   const parsedParams = ParamsSchema.safeParse(await params);

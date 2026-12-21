@@ -175,7 +175,7 @@ const STAFF = {
   roleName: "Admin",
   isOwner: false,
   grantsAll: true,
-  permissions: new Set(["results", "orders"]),
+  permissions: new Set(["results", "results-edit", "orders", "orders-edit", "customers", "customers-edit"]),
   isBootstrap: false,
 };
 

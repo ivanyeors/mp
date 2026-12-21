@@ -122,7 +122,8 @@ export default async function RmaDetailPage({
   const next = nextStatuses(rma.status as RmaStatus);
   const isRefund = rma.resolution === "refund";
   const refundByHand = Boolean(rma.orders) && paidOutsideStripe(rma.orders!) && !rma.orders!.payment_reference;
-  const hasActions = next.length > 0;
+  const canEdit = hasPermission(ctx, "returns-edit");
+  const hasActions = canEdit && next.length > 0;
   const customerHref =
     rma.customers?.id && hasPermission(ctx, "customers") ? to(`/settings/customers/${rma.customers.id}`) : null;
   const orderHref = rma.orders?.id && hasPermission(ctx, "orders") ? to(`/settings/orders/${rma.orders.id}`) : null;
@@ -352,18 +353,28 @@ export default async function RmaDetailPage({
 
       <section className="rounded-lg border p-4">
         <h2 className="text-sm font-medium">Internal note (staff only)</h2>
-        <form action={saveAdminNoteForm.bind(null, rma.id)} className="mt-2 space-y-2">
+        {canEdit ? (
+          <form action={saveAdminNoteForm.bind(null, rma.id)} className="mt-2 space-y-2">
+            <textarea
+              name="note"
+              rows={4}
+              defaultValue={rma.admin_note ?? ""}
+              placeholder="Add an internal note visible only to staff…"
+              className="w-full resize-none rounded-md border bg-background p-2 text-base md:text-sm"
+            />
+            <button type="submit" className={rmaSecondaryAction}>
+              Save note
+            </button>
+          </form>
+        ) : (
           <textarea
-            name="note"
+            readOnly
             rows={4}
             defaultValue={rma.admin_note ?? ""}
-            placeholder="Add an internal note visible only to staff…"
-            className="w-full resize-none rounded-md border bg-background p-2 text-base md:text-sm"
+            aria-label="Internal note"
+            className="mt-2 w-full resize-none rounded-md border bg-muted/30 p-2 text-base md:text-sm"
           />
-          <button type="submit" className={rmaSecondaryAction}>
-            Save note
-          </button>
-        </form>
+        )}
       </section>
     </div>
   );

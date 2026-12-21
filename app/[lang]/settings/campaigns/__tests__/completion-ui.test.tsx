@@ -67,7 +67,7 @@ function mount(campaign: Campaign, props: { stats?: CampaignStats; final?: { fin
   act(() =>
     root!.render(
       <>
-        <CampaignEditor
+        <CampaignEditor canEdit canSend
           campaign={campaign}
           draft={campaign}
           stats={props.stats ?? SENT}

@@ -27,6 +27,7 @@ export function KeepSendingCard({
     audience,
     today,
     handed,
+    canChange,
     className,
 }: {
     campaignId: string;
@@ -35,6 +36,7 @@ export function KeepSendingCard({
     audience: string;
     today: number;
     handed: number;
+    canChange: boolean;
     className?: string;
 }) {
     const [state, setState] = useState<KeepSending>(initial ?? KEEP_SENDING_OFF);
@@ -96,7 +98,7 @@ export function KeepSendingCard({
                           : keepSendingPromise(Number(cap) || state.dailyCap)}
                 </CardDescription>
             </CardHeader>
-            {blocker ? null : (
+            {blocker || !canChange ? null : (
                 <CardContent className="space-y-4">
                     {state.on && state.pausedAt ? (
                         <p role="status" className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
