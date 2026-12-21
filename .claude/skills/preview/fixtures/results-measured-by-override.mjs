@@ -11,6 +11,17 @@
 //  - Aaron Lim measured himself and paid online: locked for the Owner too,
 //    because switching to Staff would add the measurement fee.
 //    preview shoot /settings/results/00000000-0000-4000-8d04-000000000102
+//  - Mei Chen's Draft stalled on a Staff device and Staff finished it by hand
+//    (Finish customisation…): held, never sent to the group, no Order. Slice
+//    05: only the Owner or Admin can move its Measured by, between Staff
+//    profiles; the floor lead sees it locked.
+//    preview shoot /settings/results/00000000-0000-4000-8d04-000000000103 --click '#measured-by'
+//    preview shoot --as floor@preview.local /settings/results/00000000-0000-4000-8d04-000000000103
+//  - Nadia Rahman's Draft was finished by hand with nobody recorded as
+//    measuring. The migrations make measured_by_type not null (default
+//    by_user), so this row only shows what Send to Telegram's "Who measured?"
+//    does if one ever has none: it offers only by user, and says why.
+//    preview shoot "/settings/results?tab=dropped&q=Nadia" --click "Result actions" --click "Send to Telegram"
 
 export const FLOOR = { id: "00000000-0000-4000-8d04-0000000000f1", email: "floor@preview.local" };
 
@@ -170,6 +181,58 @@ export default function resultsMeasuredByOverride({ now }) {
           paired_build_id: null,
           created_at: at(54),
           updated_at: at(50),
+        },
+        {
+          id: id(103),
+          data: { ...answers, name: "Mei Chen", shoulderLength: "39" },
+          is_final: false,
+          status: "held",
+          source: "manual",
+          product_type: "pillow",
+          suggested_size: "M",
+          suggested_tier: "premium",
+          assigned_size: "M",
+          assigned_tier: "premium",
+          assigned_at: null,
+          final_amount: 436,
+          currency: "SGD",
+          payment_intent_id: null,
+          authorized_amount: null,
+          order_id: null,
+          customer_id: null,
+          customer_email: "mei.chen@example.com",
+          measured_by_type: "staff",
+          measured_by_staff_id: WEI_LING,
+          location_id: STUDIO,
+          paired_build_id: null,
+          created_at: at(26),
+          updated_at: at(3),
+        },
+        {
+          id: id(104),
+          data: { ...answers, name: "Nadia Rahman", shoulderLength: "40" },
+          is_final: false,
+          status: "held",
+          source: "manual",
+          product_type: "pillow",
+          suggested_size: "M",
+          suggested_tier: "basic",
+          assigned_size: "M",
+          assigned_tier: "basic",
+          assigned_at: null,
+          final_amount: 298,
+          currency: "SGD",
+          payment_intent_id: null,
+          authorized_amount: null,
+          order_id: null,
+          customer_id: null,
+          customer_email: "nadia.rahman@example.com",
+          measured_by_type: null,
+          measured_by_staff_id: null,
+          location_id: STUDIO,
+          paired_build_id: null,
+          created_at: at(28),
+          updated_at: at(4),
         },
       ],
     },
