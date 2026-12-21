@@ -20,6 +20,7 @@ vi.mock("@/lib/auth/admin", () => {
       h.permissions.has(permission) ? null : NextResponse.json({ error: "Forbidden" }, { status: 403 }),
     ),
     adminCanSeeCost: vi.fn(async () => h.permissions.has("costings")),
+    adminCanSetCost: vi.fn(async () => h.permissions.has("costings-edit")),
     requireAdminPage: vi.fn(async () => ctx()),
   };
 });

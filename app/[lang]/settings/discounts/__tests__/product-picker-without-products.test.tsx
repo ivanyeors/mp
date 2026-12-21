@@ -52,7 +52,7 @@ const DISCOUNTS_ONLY = {
   name: "Promotions",
   is_system: false,
   grants_all: false,
-  permissions: ["discounts"],
+  permissions: ["discounts", "discounts-edit"],
 };
 const coupon = {
   id: "c1",

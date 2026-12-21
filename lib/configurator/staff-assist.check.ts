@@ -318,8 +318,8 @@ for (const route of [
 const assistRoute = readFileSync("app/api/mp-config/assist/route.ts", "utf8");
 assert.match(
   assistRoute,
-  /export async function POST[\s\S]*?requireAdmin\("inventory"\)/,
-  "POST /assist requires the inventory permission, not just Staff",
+  /export async function POST[\s\S]*?requireAdmin\("configure-edit"\)/,
+  "POST /assist saves a Filling Template, so it requires Configure's Edit, not just Staff",
 );
 assert.match(
   assistRoute,
@@ -335,8 +335,8 @@ assert.match(
 for (const role of ADMIN_ROLES) {
   if (!roleHasPermission(role, "results")) continue;
   assert.ok(
-    roleHasPermission(role, "inventory"),
-    `role "${role}" can enter assist mode but cannot save a template — either grant it inventory, or hide the Save control behind the permission`,
+    roleHasPermission(role, "configure-edit"),
+    `role "${role}" can enter assist mode but cannot save a template — either grant it configure-edit, or hide the Save control behind the permission`,
   );
 }
 

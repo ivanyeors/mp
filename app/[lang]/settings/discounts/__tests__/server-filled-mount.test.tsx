@@ -89,7 +89,7 @@ describe("Discounts list", () => {
   it("fetches nothing on mount in Strict Mode when the server sent the coupons", async () => {
     await mount(
       <StrictMode>
-        <DiscountsClient initialData={{ coupons: { ok: true, rows: [listCoupon], total: 1, page: 1, limit: 100 } }} />
+        <DiscountsClient initialData={{ coupons: { ok: true, rows: [listCoupon], total: 1, page: 1, limit: 100 } }} canEdit />
       </StrictMode>,
     );
     expect(urls()).toEqual([]);
@@ -97,7 +97,7 @@ describe("Discounts list", () => {
   });
 
   it("fetches the coupons on mount when the server read failed", async () => {
-    await mount(<DiscountsClient />);
+    await mount(<DiscountsClient canEdit />);
     expect(urls()).toEqual(["/api/shop/coupons?limit=100"]);
     expect(host.textContent).toContain("FROMAPI");
     expect(host.querySelector(".animate-spin")).toBeNull();
@@ -105,7 +105,7 @@ describe("Discounts list", () => {
 
   it("shows an empty list, not a spinner, when that fetch fails", async () => {
     fetchMock.mockRejectedValueOnce(new Error("offline"));
-    await mount(<DiscountsClient />);
+    await mount(<DiscountsClient canEdit />);
     expect(host.querySelector(".animate-spin")).toBeNull();
     expect(host.textContent).toContain("No discount codes yet.");
   });
@@ -115,7 +115,7 @@ describe("Discount editor", () => {
   it("fetches nothing on mount in Strict Mode when the server sent the coupon", async () => {
     await mount(
       <StrictMode>
-        <DiscountEditorClient initialData={editorData(coupon)} catalog={catalog} />
+        <DiscountEditorClient initialData={editorData(coupon)} catalog={catalog} canEdit />
       </StrictMode>,
     );
     expect(urls()).toEqual([]);
@@ -126,7 +126,7 @@ describe("Discount editor", () => {
     route.id = "new";
     await mount(
       <StrictMode>
-        <DiscountEditorClient initialData={editorData(null)} catalog={catalog} />
+        <DiscountEditorClient initialData={editorData(null)} catalog={catalog} canEdit />
       </StrictMode>,
     );
     expect(urls()).toEqual([]);
@@ -135,14 +135,14 @@ describe("Discount editor", () => {
 
   it("fetches nothing for a new discount whose coupon the server did not send", async () => {
     route.id = "new";
-    await mount(<DiscountEditorClient catalog={catalog} />);
+    await mount(<DiscountEditorClient catalog={catalog} canEdit />);
     expect(urls()).toEqual([]);
     expect(host.textContent).not.toContain("Couldn't load the discount.");
     expect(codeField().value).toBe("");
   });
 
   it("fetches only the coupon on mount when the server could not read it", async () => {
-    await mount(<DiscountEditorClient catalog={catalog} />);
+    await mount(<DiscountEditorClient catalog={catalog} canEdit />);
     expect(urls()).toEqual(["/api/shop/coupons/c1"]);
     expect(codeField().value).toBe("FROMAPI");
   });
@@ -151,7 +151,7 @@ describe("Discount editor", () => {
     fetchMock.mockImplementation(async (url: string) =>
       url.startsWith("/api/shop/coupons/") ? { ok: false, status: 404, json: async () => ({}) } : { ok: true, json: async () => ({ ok: true, rows: [] }) },
     );
-    await mount(<DiscountEditorClient catalog={catalog} />);
+    await mount(<DiscountEditorClient catalog={catalog} canEdit />);
     expect(host.querySelector(".animate-spin")).toBeNull();
     expect(host.textContent).toContain("Couldn't load the discount.");
   });

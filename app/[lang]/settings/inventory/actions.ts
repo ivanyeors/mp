@@ -100,7 +100,7 @@ const AddItemSchema = z.object({
 })
 
 export async function sellPart(input: z.infer<typeof ItemQtySchema>) {
-  await assertAdmin('inventory')
+  await assertAdmin('inventory-edit')
   const parsed = ItemQtySchema.parse(input)
   const admin = supabaseAdmin()
   const { error } = await admin.from('inventory_transactions').insert({
@@ -113,7 +113,7 @@ export async function sellPart(input: z.infer<typeof ItemQtySchema>) {
 }
 
 export async function receiveStock(input: z.infer<typeof ItemQtySchema>) {
-  await assertAdmin('inventory')
+  await assertAdmin('inventory-edit')
   const parsed = ItemQtySchema.parse(input)
   const admin = supabaseAdmin()
   const { data: item, error: itemErr } = await admin
@@ -157,7 +157,7 @@ async function insertStockIn(admin: ReturnType<typeof supabaseAdmin>, item: Stoc
 }
 
 export async function setThreshold(itemId: number, minLevel: number) {
-  await assertAdmin('inventory')
+  await assertAdmin('inventory-edit')
   const admin = supabaseAdmin()
   const { error } = await admin.from('item_thresholds').upsert({ item_id: itemId, min_level: minLevel })
   if (error) throw new Error(error.message)
@@ -220,7 +220,7 @@ async function templateBuildSaleRows(
 }
 
 export async function sellCart(input: z.input<typeof SellCartSchema>) {
-  await assertAdmin('inventory')
+  await assertAdmin('inventory-edit')
   const parsed = SellCartSchema.parse(input)
   const admin = supabaseAdmin()
 
@@ -300,7 +300,7 @@ export async function listInventoryItemUses(input: z.infer<typeof ItemIdSchema>)
 }
 
 export async function deleteInventoryItem(input: z.infer<typeof DeleteItemSchema>) {
-  await assertAdmin('inventory')
+  await assertAdmin('inventory-edit')
   const parsed = DeleteItemSchema.parse(input)
   const admin = supabaseAdmin()
 
@@ -335,7 +335,7 @@ export async function deleteInventoryItem(input: z.infer<typeof DeleteItemSchema
 }
 
 export async function renameInventoryItem(input: z.infer<typeof RenameItemSchema>) {
-  await assertAdmin('inventory')
+  await assertAdmin('inventory-edit')
   const parsed = RenameItemSchema.parse(input)
   const admin = supabaseAdmin()
   const normalizedName = parsed.name.trim()
@@ -368,7 +368,7 @@ const ItemsImageSchema = z.object({
 })
 
 export async function setItemsPrimaryImage(input: z.infer<typeof ItemsImageSchema>) {
-  await assertAdmin('inventory')
+  await assertAdmin('inventory-edit')
   const parsed = ItemsImageSchema.parse(input)
   const admin = supabaseAdmin()
   const { data: before, error: bErr } = await admin
@@ -410,10 +410,13 @@ export async function getItemImageUrls(): Promise<Record<number, string>> {
 
 export async function getInventoryCostingState(): Promise<{
   canSeeCost: boolean
+  canSetCost: boolean
   prices: Record<number, CostingPrices>
   families: InventoryFamily[]
 }> {
-  const canSeeCost = hasPermission(await assertAdmin('inventory'), 'costings')
+  const ctx = await assertAdmin('inventory')
+  const canSeeCost = hasPermission(ctx, 'costings')
+  const canSetCost = hasPermission(ctx, 'costings-edit')
   const admin = supabaseAdmin()
   const [{ data, error }, families] = await Promise.all([
     admin.from('item_prices').select('item_id, cost_price, msrp'),
@@ -425,7 +428,7 @@ export async function getInventoryCostingState(): Promise<{
     const price = { costCents: toCents(row.cost_price), msrpCents: toCents(row.msrp) }
     prices[Number(row.item_id)] = canSeeCost ? price : withoutCost(price)
   }
-  return { canSeeCost, prices, families: canSeeCost ? families : familiesWithoutCost(families) }
+  return { canSeeCost, canSetCost, prices, families: canSeeCost ? families : familiesWithoutCost(families) }
 }
 
 const COMPOSED_PRODUCT_SLUGS = ['mpillow-basic', 'mpillow-premium', 'mbolster'] as const
@@ -437,7 +440,7 @@ const ComposedImageSchema = z.object({
 })
 
 export async function setComposedProductImage(input: z.infer<typeof ComposedImageSchema>) {
-  await assertAdmin('inventory')
+  await assertAdmin('inventory-edit')
   const parsed = ComposedImageSchema.parse(input)
   const admin = supabaseAdmin()
   const { data: product, error } = await admin
@@ -467,9 +470,9 @@ export async function getComposedProductImageUrls(): Promise<Partial<Record<Comp
 }
 
 export async function addInventoryItem(input: z.infer<typeof AddItemSchema>) {
-  const canSeeCost = hasPermission(await assertAdmin('inventory'), 'costings')
+  const canSetCost = hasPermission(await assertAdmin('inventory-edit'), 'costings-edit')
   const parsed = AddItemSchema.parse(input)
-  if (!canSeeCost && parsed.costPrice !== undefined) {
+  if (!canSetCost && parsed.costPrice !== undefined) {
     throw new Error('Only staff with Costings access can set a cost price.')
   }
   const admin = supabaseAdmin()
@@ -519,7 +522,7 @@ export async function addInventoryItem(input: z.infer<typeof AddItemSchema>) {
     const cost_price = toCurrencyString(parsed.costPrice)
     if (msrp === null && cost_price === null) return
     const row: { item_id: number; msrp: string | null; cost_price?: string | null } = { item_id: itemId, msrp }
-    if (canSeeCost) row.cost_price = cost_price
+    if (canSetCost) row.cost_price = cost_price
     const { error: priceErr } = await admin.from('item_prices').upsert(row)
     if (priceErr) throw new Error(priceErr.message)
   }

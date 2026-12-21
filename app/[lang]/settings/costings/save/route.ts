@@ -462,7 +462,7 @@ async function saveServices(
 }
 
 export async function POST(req: Request) {
-  const denied = await requireAdmin("costings");
+  const denied = await requireAdmin("costings-edit");
   if (denied) return denied;
 
   let payload: z.infer<typeof PayloadSchema>;

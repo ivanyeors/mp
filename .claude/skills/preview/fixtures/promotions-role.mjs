@@ -21,7 +21,7 @@ export default function promotionsRole() {
           description: "FAQ, Discounts and Results, no Products or API configs",
           is_system: false,
           grants_all: false,
-          permissions: ["faq", "discounts", "results"],
+          permissions: ["faq", "discounts", "discounts-edit", "results"],
           created_at: at,
           updated_at: at,
         },

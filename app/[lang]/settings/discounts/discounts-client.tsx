@@ -93,8 +93,10 @@ function formatDateRange(starts_at: string | null, expires_at: string | null): s
 
 export function DiscountsClient({
     initialData,
+    canEdit,
 }: {
     initialData?: DiscountsInitialData;
+    canEdit: boolean;
 }) {
     const pathname = usePathname() ?? "/";
     const locale = getLocaleFromPathname(pathname) ?? DEFAULT_LOCALE;
@@ -129,16 +131,18 @@ export function DiscountsClient({
                         Manage discount codes and loyalty points.
                     </InfoTip>
                 </div>
-                <Button asChild size="sm" className="w-auto">
-                    <Link href={to("/settings/discounts/new")}>
-                        <Plus className="mr-2 h-4 w-4" />
-                        Add discount
-                    </Link>
-                </Button>
+                {canEdit ? (
+                    <Button asChild size="sm" className="w-auto">
+                        <Link href={to("/settings/discounts/new")}>
+                            <Plus className="mr-2 h-4 w-4" />
+                            Add discount
+                        </Link>
+                    </Button>
+                ) : null}
             </div>
 
             <div className="max-md:order-last">
-                <PointsSettingsCard />
+                <PointsSettingsCard canEdit={canEdit} />
             </div>
 
             {loading ? (
@@ -149,12 +153,14 @@ export function DiscountsClient({
                 <EmptyState
                     icon={Tag}
                     action={
-                        <Button asChild size="sm">
-                            <Link href={to("/settings/discounts/new")}>
-                                <Plus className="mr-2 h-4 w-4" />
-                                Add discount
-                            </Link>
-                        </Button>
+                        canEdit ? (
+                            <Button asChild size="sm">
+                                <Link href={to("/settings/discounts/new")}>
+                                    <Plus className="mr-2 h-4 w-4" />
+                                    Add discount
+                                </Link>
+                            </Button>
+                        ) : undefined
                     }
                 >
                     No discount codes yet.
