@@ -8,8 +8,7 @@ import type {
   StarCatchStartReply,
 } from "@/app/[lang]/explore/star-catch-actions";
 import { FIELDS, type FieldId } from "./field";
-import { starX, starY } from "./path";
-import { advance, createRound, end, replay, tap, tapAllowed, type Result, type Round, type SimEvent } from "./round";
+import { advance, createRound, end, replay, tap, tapAllowed, touch, type Result, type Round, type SimEvent } from "./round";
 import { multiplier, RULES } from "./rules";
 import { SIM_VERSION } from "./version";
 import { viewToField, type ViewRect } from "./view";
@@ -65,8 +64,7 @@ export type StarCatchError = "start" | "rest" | "off" | "stale" | "save" | "save
 
 export type StarCatchSnapshot =
   | { phase: "hidden" }
-  | { phase: "invited"; best: number | null }
-  | { phase: "howto"; best: number | null }
+  | { phase: "invited"; best: number | null; played: boolean }
   | { phase: "starting"; field: FieldId; step: "request" }
   | { phase: "starting"; field: FieldId; step: "countdown"; beat: 0 | 1 | 2 }
   | { phase: "playing"; field: FieldId; hud: StarCatchHud }
@@ -108,8 +106,6 @@ export interface StarCatchStore {
   getSnapshot(): StarCatchSnapshot;
   getServerSnapshot(): StarCatchSnapshot;
   open(): void;
-  showHowTo(): void;
-  closeHowTo(): void;
   dismiss(): void;
   start(rect: ViewRect): void;
   setRect(rect: ViewRect): void;
@@ -145,17 +141,10 @@ export const TAP_LATE_MS = 250;
 
 function catchesAt(round: Round, t: number, x: number, y: number): boolean {
   if (!tapAllowed(round, t, x, y)) return false;
-  const rules = round.rules;
   for (const s of round.stars) {
     if (s.spawnMs > t) break;
     if (round.caught[s.index] || s.endMs <= t) continue;
-    for (const lag of rules.hitLagsMs) {
-      const e = t - lag - s.spawnMs;
-      if (e < 0) continue;
-      const dx = starX(s, e) - x;
-      const dy = starY(s, e) - y;
-      if (dx * dx + dy * dy <= s.radius * s.radius) return true;
-    }
+    if (touch(round, s, t, x, y)[0] >= 0) return true;
   }
   return false;
 }
@@ -251,8 +240,12 @@ function intOrNull(v: unknown): boolean {
   return v === null || isInt(v);
 }
 
+function intOrAbsent(v: unknown): boolean {
+  return v === undefined || isInt(v);
+}
+
 function isPerKind(v: unknown): boolean {
-  return isObj(v) && isInt(v.star) && isInt(v.gold) && isInt(v.rainbow);
+  return isObj(v) && isInt(v.star) && isInt(v.gold) && isInt(v.rainbow) && intOrAbsent(v.turquoise);
 }
 
 const RESULT_INTS = ["score", "catchScore", "steadyAim", "sweep", "rainbowLoss", "emptyTaps", "nearMisses", "bestCombo", "taps"];
@@ -261,10 +254,31 @@ export function isResult(v: unknown): v is Result {
   return (
     isObj(v) &&
     RESULT_INTS.every((k) => isInt(v[k])) &&
+    intOrAbsent(v.turquoiseTaps) &&
     isPerKind(v.caught) &&
     isPerKind(v.escaped) &&
     isPerKind(v.spawned)
   );
+}
+
+type Kinds = Result["caught"];
+type Older = Omit<Result, "turquoiseTaps" | "caught" | "escaped" | "spawned"> & {
+  turquoiseTaps?: number;
+  caught: Omit<Kinds, "turquoise"> & { turquoise?: number };
+  escaped: Omit<Kinds, "turquoise"> & { turquoise?: number };
+  spawned: Omit<Kinds, "turquoise"> & { turquoise?: number };
+};
+
+const kinds = (k: Older["caught"]): Kinds => ({ ...k, turquoise: k.turquoise ?? 0 });
+
+function withTurquoise<T extends StarCatchPlaced>(placed: T): T {
+  const r: Older = placed.result;
+  const whole = [r.caught, r.escaped, r.spawned].every((k) => k.turquoise !== undefined) && r.turquoiseTaps !== undefined;
+  if (whole) return placed;
+  return {
+    ...placed,
+    result: { ...r, turquoiseTaps: r.turquoiseTaps ?? 0, caught: kinds(r.caught), escaped: kinds(r.escaped), spawned: kinds(r.spawned) },
+  };
 }
 
 function isWeek(v: unknown): boolean {
@@ -352,6 +366,7 @@ export function createStarCatchStore(deps: StarCatchDeps): StarCatchStore {
   let rect: ViewRect | null = null;
   let knownBest: number | null = null;
   let bestAsked = false;
+  let played = false;
   let live: Live | null = null;
   let saving: Saving | null = null;
   let lastResult: Extract<StarCatchSnapshot, { phase: "result" }> | null = null;
@@ -648,6 +663,7 @@ export function createStarCatchStore(deps: StarCatchDeps): StarCatchStore {
   }
 
   function beginSaving(runId: string, taps: number[], local: Result, deadline: number): void {
+    played = true;
     const s: Saving = {
       runId,
       taps,
@@ -713,10 +729,11 @@ export function createStarCatchStore(deps: StarCatchDeps): StarCatchStore {
         if (!current) return;
         if (reply.result.score !== s.local.score) console.warn("[star-catch] verdict mismatch");
         noteBest(reply);
-        if (reply.needsName) {
-          set({ phase: "name", placed: reply, from: "round", local: s.local, saving: false, failed: null });
+        const placed = withTurquoise(reply);
+        if (placed.needsName) {
+          set({ phase: "name", placed, from: "round", local: s.local, saving: false, failed: null });
         } else {
-          set({ phase: "result", placed: reply, from: "round", local: s.local });
+          set({ phase: "result", placed, from: "round", local: s.local });
         }
         return;
       }
@@ -816,7 +833,7 @@ export function createStarCatchStore(deps: StarCatchDeps): StarCatchStore {
           }
           if (reply.best === null) return;
           knownBest = reply.best;
-          if ((snap.phase === "invited" || snap.phase === "howto") && snap.best !== reply.best) {
+          if (snap.phase === "invited" && snap.best !== reply.best) {
             set({ ...snap, best: reply.best });
           }
         }),
@@ -843,7 +860,7 @@ export function createStarCatchStore(deps: StarCatchDeps): StarCatchStore {
         safe(() => {
           if (claimTok !== my || snap.phase !== "claiming") return;
           switch (reply?.state) {
-            case "claimed":
+            case "claimed": {
               if (!isPlaced(reply) || !isInt(reply.moved)) {
                 malformed();
                 return failed();
@@ -851,12 +868,14 @@ export function createStarCatchStore(deps: StarCatchDeps): StarCatchStore {
               claimTok = 0;
               clrT("reply");
               noteBest(reply);
-              if (reply.needsName) {
-                set({ phase: "name", placed: reply, from: "claim", local: null, saving: false, failed: null });
+              const placed = withTurquoise(reply);
+              if (placed.needsName) {
+                set({ phase: "name", placed, from: "claim", local: null, saving: false, failed: null });
               } else {
-                set({ phase: "result", placed: reply, from: "claim", local: null });
+                set({ phase: "result", placed, from: "claim", local: null });
               }
               return;
+            }
             case "nothing":
               claimTok = 0;
               clrT("reply");
@@ -987,21 +1006,15 @@ export function createStarCatchStore(deps: StarCatchDeps): StarCatchStore {
     getServerSnapshot: () => HIDDEN,
     open: guard(() => {
       if (snap.phase !== "hidden") return;
-      set({ phase: "invited", best: knownBest });
+      set({ phase: "invited", best: knownBest, played });
       askBest();
-    }, undefined),
-    showHowTo: guard(() => {
-      if (snap.phase === "invited") set({ phase: "howto", best: snap.best });
-    }, undefined),
-    closeHowTo: guard(() => {
-      if (snap.phase === "howto") set({ phase: "invited", best: snap.best });
     }, undefined),
     dismiss: guard(() => {
       if (snap.phase === "hidden" || snap.phase === "playing" || snap.phase === "finishing") return;
       toHidden();
     }, undefined),
     start: guard((r: ViewRect) => {
-      if (snap.phase !== "invited" && snap.phase !== "howto") return;
+      if (snap.phase !== "invited") return;
       if (!validRect(r)) return;
       begin(r);
     }, undefined),
@@ -1088,7 +1101,7 @@ export function createStarCatchStore(deps: StarCatchDeps): StarCatchStore {
             return;
           }
           reset();
-          set({ phase: "invited", best: knownBest });
+          set({ phase: "invited", best: knownBest, played });
           askBest();
           return;
         case "stale":
@@ -1119,7 +1132,7 @@ export function createStarCatchStore(deps: StarCatchDeps): StarCatchStore {
         loadBoard(range, snap.back);
         return;
       }
-      if (snap.phase === "invited" || snap.phase === "howto") loadBoard(range, null);
+      if (snap.phase === "invited") loadBoard(range, null);
     }, undefined),
     closeBoard: guard(() => {
       if (snap.phase !== "board") return;
@@ -1160,7 +1173,7 @@ export function createStarCatchStore(deps: StarCatchDeps): StarCatchStore {
         return;
       }
       reset();
-      set({ phase: "invited", best: knownBest });
+      set({ phase: "invited", best: knownBest, played });
       askBest();
     }, undefined),
     dispose: () => {

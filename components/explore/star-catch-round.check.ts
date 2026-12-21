@@ -16,11 +16,11 @@ const { chromium } = req("playwright") as typeof import("playwright");
 export const C = { x: 0.45, z: 0.8 };
 export const FORBIDDEN = /star catch|stardust|leaderboard/i;
 
-type Star = { id: number; kind: "star" | "gold" | "rainbow"; x: number; y: number; vx: number; vy: number; end: number };
+type Star = { id: number; kind: "star" | "gold" | "rainbow" | "turquoise"; x: number; y: number; vx: number; vy: number; end: number };
 type Field = { ox: number; oy: number; width: number; height: number; s: number; field: string };
-type SimEvent = { type: string; t: number; star?: number; kind?: string } | null;
+type SimEvent = { type: string; t: number; star?: number; kind?: string; hits?: number } | null;
 type TapRec = { x: number; y: number; at: number; stamp: number; event: SimEvent };
-type Read = { phase: string; t: number | null; stars: Star[]; hud: number | null; field: Field | null; last: TapRec | null; rush: boolean; away: boolean };
+type Read = { phase: string; t: number | null; stars: Star[]; hud: number | null; field: Field | null; last: TapRec | null; rush: boolean; away: boolean; tapCounts: string[] };
 type Aim = { id: number; kind: Star["kind"]; x: number; y: number; readT: number; lead: number };
 
 export type Opts = { width: number; height: number; phone?: boolean; still?: boolean; query?: string; scale?: number; label: string };
@@ -160,6 +160,10 @@ export async function toCard(page: Page, opts: Opts) {
   await page.waitForTimeout(400);
 }
 
+export async function waitForStart(page: Page) {
+  await page.waitForSelector('[data-star-catch-card] [data-action="start"], [data-star-catch-card] [data-upright]', { timeout: 15_000 });
+}
+
 export async function startRound(page: Page) {
   await page.click('[data-star-catch-card] [data-action="start"]');
   await page.waitForFunction(() => (window as unknown as { __starCatch: { round: { snapshot(): { phase: string } } } }).__starCatch.round.snapshot().phase === "playing", null, {
@@ -194,6 +198,9 @@ const read = (page: Page, lead: number) =>
       last: taps.length ? taps[taps.length - 1] : null,
       rush: document.querySelector<HTMLElement>("[data-part=hud]")?.dataset.rush === "1",
       away: words.includes("Got away"),
+      tapCounts: [...document.querySelectorAll<HTMLElement>("[data-callout]")]
+        .filter((e) => getComputedStyle(e).opacity !== "0" && /^\s*\d[\d,]*\s*\/\s*\d[\d,]*\s*$/.test(e.textContent ?? ""))
+        .map((e) => e.textContent ?? ""),
     };
   }, lead) as Promise<Read>;
 
@@ -202,7 +209,9 @@ const median = (xs: number[]) => {
   return s.length ? s[Math.floor(s.length / 2)]! : 0;
 };
 
-const RARE: Record<Star["kind"], number> = { rainbow: 0, gold: 1, star: 2 };
+const RARE: Record<Star["kind"], number> = { rainbow: 0, gold: 1, turquoise: 2, star: 3 };
+const MASH = 50;
+const LOCK_MS = 260;
 
 function choose(stars: Star[], field: Field, taken: Set<number>, lead: number, skip: Set<number>): Star | null {
   const ok = stars.filter(
@@ -255,6 +264,7 @@ export type Played = {
   catches: number;
   dists: { kind: string; d: number; r: number }[];
   rainbowsSeen: number;
+  turquoise: { taps: number; caught: number; gaveWay: number; tapCounts: string[] };
 };
 
 export async function play(page: Page, cdp: CDPSession, opts: Opts): Promise<Played> {
@@ -268,6 +278,9 @@ export async function play(page: Page, cdp: CDPSession, opts: Opts): Promise<Pla
   let lastCount = 0;
   const took = new Set<string>();
   const rainbows = new Set<number>();
+  const mashed = new Map<number, number>();
+  const seenAt = new Map<number, number>();
+  const tapCounts = new Set<string>();
   const started = Date.now();
   for (;;) {
     const r = await read(page, lead);
@@ -285,9 +298,24 @@ export async function play(page: Page, cdp: CDPSession, opts: Opts): Promise<Pla
       lead = Math.min(320, Math.max(20, median(recent)));
     }
     for (const s of r.stars) {
+      if (s.kind === "turquoise" && !seenAt.has(s.id) && s.x > r.field.ox + 40 && s.x < r.field.ox + r.field.width - 40) seenAt.set(s.id, r.t);
       if (s.kind !== "rainbow" || rainbows.has(s.id)) continue;
       rainbows.add(s.id);
       if (rainbows.size === 2) skip.add(s.id);
+    }
+    for (const c of r.tapCounts) tapCounts.add(c);
+    if (SHOTS) {
+      const fresh = r.stars.find((s) => s.kind === "turquoise" && !mashed.has(s.id));
+      const since = fresh ? seenAt.get(fresh.id) : undefined;
+      if (fresh && since === undefined) skip.add(fresh.id);
+      else if (fresh && since !== undefined && r.t - since < 1400) skip.add(fresh.id);
+      else if (fresh && since !== undefined) {
+        skip.delete(fresh.id);
+        if (!took.has("turquoise-flight")) {
+          took.add("turquoise-flight");
+          await shot(page, opts, "turquoise-flight");
+        }
+      }
     }
     if (SHOTS) {
       const kinds = new Set(r.stars.map((s) => s.kind));
@@ -297,15 +325,31 @@ export async function play(page: Page, cdp: CDPSession, opts: Opts): Promise<Pla
       else if (want("rainbow-rush", r.rush)) await shot(page, opts, "rainbow-rush");
       else if (want("got-away", r.away)) await shot(page, opts, "got-away");
       else if (want("absorb", r.t > 5000 && aims.length > 3 && r.last?.event?.type === "catch" && Date.now() % 3 === 0)) await shot(page, opts, "absorb");
+      else if (want("turquoise-mash", [...mashed.values()].some((n) => n >= 10))) await shot(page, opts, "turquoise-mash");
     }
-    const target = choose(r.stars, r.field, taken, lead, skip);
+    const locked = r.last?.event?.type === "empty" ? LOCK_MS - (r.t - r.last.event.t) : 0;
+    if (locked > 0) {
+      await page.waitForTimeout(locked);
+      continue;
+    }
+    const mashing = SHOTS ? choose(r.stars.filter((s) => s.kind === "turquoise"), r.field, taken, lead, skip) : null;
+    const target = mashing ?? choose(r.stars, r.field, taken, lead, skip);
     if (!target) {
       await page.waitForTimeout(20);
       continue;
     }
-    taken.add(target.id);
+    if (target.kind === "turquoise") {
+      const n = (mashed.get(target.id) ?? 0) + 1;
+      mashed.set(target.id, n);
+      if (n >= MASH) taken.add(target.id);
+    } else taken.add(target.id);
     aims.push({ id: target.id, kind: target.kind, x: target.x, y: target.y, readT: r.t, lead });
     await press(cdp, opts, target.x, target.y, "left", !!opts.phone);
+    if (SHOTS && target.kind === "turquoise" && mashed.get(target.id) === MASH && !took.has("turquoise-caught")) {
+      took.add("turquoise-caught");
+      await page.waitForTimeout(140);
+      await shot(page, opts, "turquoise-caught");
+    }
     if (SHOTS && !took.has("absorb") && target.kind !== "star" && r.t > 5000) {
       took.add("absorb");
       await page.waitForTimeout(120);
@@ -316,20 +360,32 @@ export async function play(page: Page, cdp: CDPSession, opts: Opts): Promise<Pla
   assert.equal(taps.length, aims.length, `every aimed click reached the field as one pointerdown (${taps.length} for ${aims.length})`);
   const checks = await page.evaluate(
     (pairs) => {
-      const r = (window as unknown as { __starCatch: { round: { simAt(i: number, t: number): { x: number; y: number } | null; radius(k: string): number } } }).__starCatch.round;
-      return pairs.map(([id, t, kind]) => ({ sim: t === null ? null : r.simAt(id as number, t as number), r: r.radius(kind as string) }));
+      const r = (window as unknown as { __starCatch: { round: { simAt(i: number, t: number): { x: number; y: number } | null; radius(k: string, y?: number): number } } }).__starCatch.round;
+      return pairs.map(([id, t, kind]) => {
+        const sim = t === null ? null : r.simAt(id as number, t as number);
+        return { sim, r: r.radius(kind as string, sim?.y) };
+      });
     },
     aims.map((a, i) => [a.id, taps[i]!.event?.t ?? null, a.kind] as [number, number | null, string]),
   );
   let catches = 0;
   const dists: Played["dists"] = [];
+  const turquoise = { taps: 0, caught: 0, gaveWay: 0, tapCounts: [...tapCounts] };
+  const gaveWay = (a: Aim, ev: TapRec["event"]) => a.kind === "turquoise" && ev?.type === "catch" && ev.kind !== "turquoise";
   aims.forEach((a, i) => {
     const ev = taps[i]!.event;
-    if (ev?.type === "catch" && ev.star === a.id) catches += 1;
+    if (gaveWay(a, ev)) turquoise.gaveWay += 1;
+    if (a.kind !== "turquoise" || ev?.type !== "catch" || ev.star !== a.id) return;
+    turquoise.taps += 1;
+    if (ev.hits === MASH) turquoise.caught += 1;
+  });
+  aims.forEach((a, i) => {
+    const ev = taps[i]!.event;
+    if (ev?.type === "catch" && (ev.star === a.id || gaveWay(a, ev))) catches += 1;
     const c = checks[i]!;
     if (c.sim) dists.push({ kind: a.kind, d: Math.hypot(c.sim.x - a.x, c.sim.y - a.y), r: c.r });
   });
-  return { aims, taps, maxHud, catches, dists, rainbowsSeen: rainbows.size };
+  return { aims, taps, maxHud, catches, dists, rainbowsSeen: rainbows.size, turquoise };
 }
 
 export async function storedScore(context: BrowserContext, runId: string) {
@@ -357,7 +413,7 @@ export function report(opts: Opts, p: Played, total: number, stored: number) {
   const accepted = p.taps.filter((t) => t.event !== null).length;
   const within = p.dists.filter((d) => d.d <= d.r).length / Math.max(1, p.dists.length);
   const ds = p.dists.map((d) => d.d);
-  const kinds = (["star", "gold", "rainbow"] as const).map((k) => {
+  const kinds = (["star", "gold", "rainbow", "turquoise"] as const).map((k) => {
     const idx = p.aims.flatMap((a, i) => (a.kind === k ? [i] : []));
     const caught = idx.filter((i) => p.taps[i]!.event?.type === "catch" && p.taps[i]!.event?.star === p.aims[i]!.id).length;
     return { k, aimed: idx.length, caught };
@@ -365,12 +421,15 @@ export function report(opts: Opts, p: Played, total: number, stored: number) {
   console.log(
     `ok   ${opts.label}: ${p.aims.length} ${opts.phone ? "touches" : "clicks"} aimed at a star's drawn centre, ${accepted} accepted, ${p.catches} catches (${(ratio * 100).toFixed(1)}%); ` +
       `drawn centre to scored position at the tap: median ${median(ds).toFixed(1)} px, max ${Math.max(...ds).toFixed(1)} px, ${(within * 100).toFixed(1)}% inside the radius; ` +
-      `by kind ${kinds.map((k) => `${k.k} ${k.caught}/${k.aimed}`).join(", ")}; ${p.rainbowsSeen} rainbows seen; dialog ${total}, fixture ${stored}, HUD max ${p.maxHud}`,
+      `by kind ${kinds.map((k) => `${k.k} ${k.caught}/${k.aimed}`).join(", ")}; ${p.rainbowsSeen} rainbows seen; ` +
+      `turquoise ${p.turquoise.taps} taps, ${p.turquoise.gaveWay} given way to a star in reach, ${p.turquoise.caught} caught in full, tap counts shown ${p.turquoise.tapCounts.length}; dialog ${total}, fixture ${stored}, HUD max ${p.maxHud}`,
   );
   assert.equal(total, stored, "the dialog's total is the fixture's stored score for the run");
   assert.ok(total > 0, "the round scored");
   assert.ok(p.maxHud <= total, `the HUD never showed more than the total (${p.maxHud} > ${total})`);
   for (const k of kinds) assert.ok(k.aimed > 0, `the chooser aimed at every kind (${k.k}: none)`);
+  assert.ok(p.turquoise.taps > 0, "the round tapped a turquoise star");
+  assert.deepEqual(p.turquoise.tapCounts, [], "no tap count showed by the turquoise star while it was tapped");
   if (SHOTS) return console.log(`note ${opts.label}: screenshot pass at device scale 2, catch rate not judged`);
   assert.ok(p.aims.length >= 25, `enough aimed clicks to judge (${p.aims.length})`);
   assert.ok(ratio >= 0.95, `at least 95% of aimed clicks are catches (${p.catches} of ${p.aims.length})`);
@@ -394,19 +453,19 @@ export async function fullRound(browser: Browser, opts: Opts) {
   assert.deepEqual(sent, [], "no server action or analytics request before the sheep is tapped");
   assert.deepEqual(await gaEvents(page), [], "no star_catch analytics event before the sheep is tapped");
   await toCard(page, opts);
+  await waitForStart(page);
   await shot(page, opts, "card");
   const card = await page.evaluate(() => {
     const r = document.querySelector("[data-star-catch-card]")!.getBoundingClientRect();
     return { top: r.top, left: r.left, right: r.right, bottom: r.bottom };
   });
   assert.ok(card.top >= 0 && card.left >= 0 && card.right <= opts.width && card.bottom <= opts.height, `the card is inside the viewport (${JSON.stringify(card)})`);
-  if (SHOTS) {
-    await page.click('[data-star-catch-card] [data-action="howto"]');
-    await page.waitForTimeout(400);
-    await shot(page, opts, "howto");
-    await page.getByRole("button", { name: "Back" }).click();
-    await page.waitForTimeout(300);
-  }
+  assert.deepEqual(
+    await page.$$eval("[data-star-catch-card] [data-action]", (els) => els.map((e) => e.getAttribute("data-action"))),
+    ["start", "close"],
+    "once Start appears a first-time visitor's card offers Start and Close: no Leaderboard before a first play, and nothing that explains the game",
+  );
+  assert.doesNotMatch(await page.locator("[data-star-catch-card]").innerText(), /how to play/i, "the card has no How to play");
   await page.click('[data-star-catch-card] [data-action="start"]');
   await page.waitForSelector("[data-part=ready]", { timeout: 30_000 });
   await shot(page, opts, "countdown");
@@ -497,7 +556,17 @@ export async function fullRound(browser: Browser, opts: Opts) {
   assert.deepEqual(restAfter, restBefore, "after leaving round 2, the page is back to its resting state");
   assert.doesNotMatch(await words(page), FORBIDDEN, "after leaving round 2, nothing in the page names the game");
   await shot(page, opts, "after-close");
-  console.log(`ok   ${opts.label}: during the round the header is inert and unreachable, Tab reaches only Leave and the field, focus held on Leave for 2 s, no request before the tap, the field blocks the menu${opts.phone ? ", pinch and swipe" : ""}; after Play again the field holds focus and Escape leaves round 2; after that the page is as before the tap`);
+  await toCard(page, opts);
+  await waitForStart(page);
+  await page.waitForSelector('[data-star-catch-card] [data-action="board"]', { timeout: 10_000 });
+  assert.deepEqual(
+    await page.$$eval("[data-star-catch-card] [data-action]", (els) => els.map((e) => e.getAttribute("data-action"))),
+    ["start", "board", "close"],
+    "after a round finished in this visit the card offers Start, Leaderboard and Close",
+  );
+  await shot(page, opts, "card-returning");
+  await page.keyboard.press("Escape");
+  console.log(`ok   ${opts.label}: during the round the header is inert and unreachable, Tab reaches only Leave and the field, focus held on Leave for 2 s, no request before the tap, the field blocks the menu${opts.phone ? ", pinch and swipe" : ""}; after Play again the field holds focus and Escape leaves round 2; after that the page is as before the tap, and the next card offers the Leaderboard`);
   await context.close();
 }
 

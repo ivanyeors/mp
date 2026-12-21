@@ -250,12 +250,35 @@ async function bendsAndLoop() {
   }
 }
 
+async function turquoise() {
+  for (const still of [false, true]) {
+    const errors: string[] = [];
+    const page = await open("hour=22&fx=demo&kind=turquoise&t=3.2", { errors, still });
+    await ready(page, 3.2);
+    const before = await fxCall<Stats>(page, "stats");
+    await fxCall(page, "run", 1.2);
+    const mashed = await fxCall<Stats>(page, "stats");
+    await fxCall(page, "run", 0.9);
+    const caught = await fxCall<Stats>(page, "stats");
+    await fxCall(page, "run", 2);
+    await frames(page);
+    const label = still ? "reduced motion" : "motion";
+    assert.ok(before.stars >= 1 && mashed.stars >= 1, `${label}: the turquoise star is drawn while it is tapped (${before.stars}, ${mashed.stars})`);
+    if (still) assert.ok(mashed.trails === 0 && caught.flying === 0, `${label}: no trail and nothing flies (${JSON.stringify(caught)})`);
+    else assert.ok(before.trails >= 1 && caught.flying >= 1, `${label}: its trail draws and the last tap sends it flying to the wool (${JSON.stringify(caught)})`);
+    assert.deepEqual(errors, [], `${label}: no shader, program or WebGL error with a turquoise star drawn, tapped and caught`);
+    console.log(`ok   turquoise demo, ${label}: drawn ${mashed.stars}, trails ${mashed.trails}, flying after the last tap ${caught.flying}, no shader or WebGL error`);
+    await page.close();
+  }
+}
+
 async function main() {
   browser = await chromium.launch();
   try {
     await drawCalls();
     await skyTurn();
     await bendsAndLoop();
+    await turquoise();
   } finally {
     await browser.close();
   }

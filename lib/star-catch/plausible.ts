@@ -18,8 +18,9 @@ export function plausibilityFlags(round: Round, taps: readonly number[]): number
   let flags = 0;
   const catches = round.events.filter((e) => e.type === "catch");
 
-  const centred = catches.filter((e) => e.d2 <= CENTRE_D2).length;
-  if (catches.length >= CENTRE_MIN_CATCHES && centred * 100 >= CENTRE_SHARE_PCT * catches.length) flags |= FLAG_DEAD_CENTRE;
+  const firsts = catches.filter((e) => e.hits === 1);
+  const centred = firsts.filter((e) => e.d2 <= CENTRE_D2).length;
+  if (firsts.length >= CENTRE_MIN_CATCHES && centred * 100 >= CENTRE_SHARE_PCT * firsts.length) flags |= FLAG_DEAD_CENTRE;
 
   let instant = 0;
   for (const c of catches) {

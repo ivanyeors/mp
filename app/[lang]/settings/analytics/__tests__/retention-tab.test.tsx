@@ -27,7 +27,7 @@ const view = (props: Partial<ViewProps> = {}) =>
 
 describe("the Retention tab", () => {
   it("comes after Customers, opens from ?tab=retention and asks its question", () => {
-    expect(ANALYTICS_TABS).toEqual(["sales", "stock", "customers", "retention", "traffic", "ai-chat"]);
+    expect(ANALYTICS_TABS.slice(0, 6)).toEqual(["sales", "stock", "customers", "retention", "traffic", "ai-chat"]);
     expect(parseAnalyticsTab("retention")).toBe("retention");
     expect(analyticsTabText("retention", false)).toEqual({
       label: "Retention",

@@ -26,8 +26,9 @@ import {
 } from "./actions";
 import { AiChatTab } from "./AiChatTab";
 import { RetentionTab } from "./RetentionTab";
+import { StarCatchTab } from "./StarCatchTab";
 import { SalesTab } from "./SalesTab";
-import { ANALYTICS_TABS, RETENTION_PERIOD_NOTE, analyticsTabText, parseAnalyticsTab, type AnalyticsTab } from "./tabs";
+import { ANALYTICS_TABS, RETENTION_PERIOD_NOTE, STAR_CATCH_PERIOD_NOTE, analyticsTabText, parseAnalyticsTab, type AnalyticsTab } from "./tabs";
 
 const CardSkeleton = () => <div className="min-h-[360px] w-full animate-pulse rounded-xl bg-muted" />;
 const ProductConfigurationCard = dynamic(() => import("./ProductConfigurationCard").then((m) => m.ProductConfigurationCard), { ssr: false, loading: CardSkeleton });
@@ -259,9 +260,9 @@ export default function AnalyticsClient({
         <div className="flex items-center gap-1.5">
           <h1>Analytics</h1>
           <InfoTip label="About Analytics">
-            Six views, each for one question. The period applies to every tab except Search visibility, which keeps
-            its own range, and Retention, which keeps to today and to first-purchase months. Months are Singapore
-            calendar months.
+            Seven views, each for one question. The period applies to every tab except Search visibility, which keeps
+            its own range, Retention, which keeps to today and to first-purchase months, and Star catch, which keeps to
+            its own week and all time. Months are Singapore calendar months.
           </InfoTip>
         </div>
         <DateRangePicker unit="month" value={range} onChange={setRange} aria-label="Period" />
@@ -277,6 +278,7 @@ export default function AnalyticsClient({
         </TabsList>
         <p className="pt-2 text-sm text-muted-foreground">{analyticsTabText(tab, canSeeCost).question}</p>
         {tab === "retention" ? <p className="pt-1 text-xs text-muted-foreground">{RETENTION_PERIOD_NOTE}</p> : null}
+        {tab === "star-catch" ? <p className="pt-1 text-xs text-muted-foreground">{STAR_CATCH_PERIOD_NOTE}</p> : null}
 
         <TabsContent value="sales" className="pt-4">
           <SalesTab from={period.from} to={period.to} dateRange={period.dateRange} canSeeCost={canSeeCost} />
@@ -303,6 +305,9 @@ export default function AnalyticsClient({
         </TabsContent>
         <TabsContent value="ai-chat" className="pt-4">
           <AiChatTab from={period.from} to={period.to} />
+        </TabsContent>
+        <TabsContent value="star-catch" className="pt-4">
+          <StarCatchTab customersHref={canSeeCustomers ? withLocale("/settings/customers", locale) : null} />
         </TabsContent>
       </Tabs>
     </div>

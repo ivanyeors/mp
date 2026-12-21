@@ -51,7 +51,7 @@ async function namelessToBoard(browser: Browser) {
   assert.equal(await page.textContent('[data-star-catch="result"] [data-part=shown]'), `Shown as ${shown}`, "the result says the saved name");
   const [own, seen] = await Promise.all([
     page.click('[data-star-catch="result"] [data-action="board"]').then(() => stage(page, "board")).then(() => boardRows(page)),
-    boardEverywhere(other.page, opts, true),
+    boardEverywhere(other.page, opts, true, true),
   ]);
   rows = own;
   const mine = rows.find((r) => r.you);

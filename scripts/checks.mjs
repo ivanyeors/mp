@@ -42,6 +42,7 @@ const LIVE = new Set([
   "components/explore/star-catch-fx.check.ts",
   "components/explore/star-catch-hide.check.ts",
   "components/explore/star-catch-name.check.ts",
+  "components/explore/star-catch-poem.check.ts",
   "components/explore/star-catch-round-notice.check.ts",
   "components/explore/star-catch-round-phone.check.ts",
   "components/explore/star-catch-round-pixels-hidpi.check.ts",

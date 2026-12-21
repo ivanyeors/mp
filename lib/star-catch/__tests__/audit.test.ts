@@ -2,14 +2,16 @@ import { describe, expect, it } from "vitest";
 import { auditReport, auditRun, auditRuns, readFinishedRuns, tapsDigest, type FinishedRunRow } from "../audit";
 import { replay } from "../round";
 import { RULES } from "../rules";
+import { SIM_VERSION } from "../version";
 import { aimedTaps } from "./bots";
+import goldenV1 from "./golden-v1.json";
 
 const SEED = 20261221;
 
 function honest(id: string, seed = SEED, field: "wide" | "tall" = "wide"): FinishedRunRow {
   const taps = aimedTaps(seed, field, { rainbows: true });
   const result = replay(RULES, seed, field, taps)!.result;
-  return { id, sim_version: 1, field, seed, taps, taps_sha256: tapsDigest(taps), score: result.score, stats: JSON.parse(JSON.stringify(result)) };
+  return { id, sim_version: SIM_VERSION, field, seed, taps, taps_sha256: tapsDigest(taps), score: result.score, stats: JSON.parse(JSON.stringify(result)) };
 }
 
 describe("auditRun", () => {
@@ -18,7 +20,7 @@ describe("auditRun", () => {
     expect(auditRun(row)).toEqual({ kind: "ok" });
     const stats = row.stats as Record<string, unknown>;
     const reordered = Object.fromEntries(Object.keys(stats).reverse().map((k) => [k, stats[k]]));
-    expect(auditRun({ ...row, seed: String(SEED), sim_version: "1", score: String(row.score), stats: reordered })).toEqual({ kind: "ok" });
+    expect(auditRun({ ...row, seed: String(SEED), sim_version: String(SIM_VERSION), score: String(row.score), stats: reordered })).toEqual({ kind: "ok" });
     expect(auditRun(honest("r2", 7, "tall"))).toEqual({ kind: "ok" });
   });
 
@@ -70,16 +72,45 @@ describe("auditRun", () => {
   });
 });
 
+describe("stored version 1 runs", () => {
+  const v1Rows = (goldenV1.cases as { name: string; seed: number; field: "wide" | "tall"; taps: number[]; result: { score: number } }[]).map(
+    (c, i): FinishedRunRow => ({
+      id: `v1-${i}`,
+      sim_version: 1,
+      field: c.field,
+      seed: c.seed,
+      taps: c.taps,
+      taps_sha256: tapsDigest(c.taps),
+      score: c.result.score,
+      stats: JSON.parse(JSON.stringify(c.result)),
+    }),
+  );
+
+  it("every version 1 golden round, stored as a row, still audits as matching with the frozen version 1 core", () => {
+    expect(SIM_VERSION).toBe(2);
+    const summary = auditRuns(v1Rows);
+    expect(summary).toMatchObject({ checked: 48, ok: 48, mismatches: [] });
+    expect(summary.skipped.size).toBe(0);
+  });
+
+  it("a version 1 row is judged by version 1 rules: tampered, or replayed as version 2, it does not match", () => {
+    const scored = v1Rows.find((r) => Number(r.score) > 0)!;
+    expect(auditRun({ ...scored, score: Number(scored.score) + 10 }).kind).toBe("mismatch");
+    const asV2 = v1Rows.filter((r) => auditRun({ ...r, sim_version: 2 }).kind === "mismatch");
+    expect(asV2.length).toBeGreaterThan(v1Rows.length / 2);
+  });
+});
+
 describe("auditRuns and the report", () => {
   it("names exactly the tampered run, counts the skipped ones, and prints no taps, key, email or name", () => {
-    const rows = [honest("run-honest"), { ...honest("run-tampered"), score: Number(honest("x").score) + 10 }, { ...honest("run-old"), sim_version: 2 }, { ...honest("run-older"), sim_version: 2 }];
+    const rows = [honest("run-honest"), { ...honest("run-tampered"), score: Number(honest("x").score) + 10 }, { ...honest("run-old"), sim_version: 98 }, { ...honest("run-older"), sim_version: 98 }];
     const summary = auditRuns(rows);
     expect(summary).toMatchObject({ checked: 2, ok: 1 });
     expect(summary.mismatches.map((m) => m.id)).toEqual(["run-tampered"]);
     const lines = auditReport(summary);
     expect(lines).toEqual([
       expect.stringMatching(/^mismatch run-tampered: score stored \d+, replayed \d+$/),
-      "star catch audit: 2 checked, 1 match, 1 mismatch; skipped 2 of sim version 2 (no longer in the code)",
+      "star catch audit: 2 checked, 1 match, 1 mismatch; skipped 2 of sim version 98 (no longer in the code)",
     ]);
     expect(lines.join("\n")).not.toMatch(/\[|@/);
   });

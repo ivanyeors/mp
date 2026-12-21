@@ -2,9 +2,9 @@ import * as THREE from "three";
 
 import type { Star } from "@/lib/star-catch/schedule";
 import type { StarKind } from "@/lib/star-catch/rules";
-import { starMotionF, fieldToView, type ViewRect } from "@/lib/star-catch/view";
+import { depthF, settingF, starMotionF, fieldToView, type ViewRect } from "@/lib/star-catch/view";
 
-export type Kind = 0 | 1 | 2;
+export type Kind = 0 | 1 | 2 | 3;
 
 export interface StarIn {
   id: number;
@@ -17,6 +17,7 @@ export interface StarIn {
   ay?: number;
   age: number;
   alpha?: number;
+  scale?: number;
 }
 
 export interface StarFxStats {
@@ -45,12 +46,13 @@ export interface StarFx {
   setNight(n: number): void;
   setStars(list: readonly StarIn[]): void;
   catchAt(x: number, y: number, kind: Kind): void;
+  nudge(id: number, x: number, y: number): void;
   miss(x: number, y: number): void;
   absorb(id: number): number;
   beat(strength?: number): void;
   go(): void;
-  finish(counts: { star: number; gold: number; rainbow: number }): void;
-  cue(x: number, y: number): void;
+  finish(counts: Readonly<Record<StarKind, number>>): void;
+  cue(x: number, y: number, kind?: Kind): void;
   clear(): void;
   active(): boolean;
   update(dt: number, t: number): void;
@@ -60,13 +62,15 @@ export interface StarFx {
 }
 
 export const RAMP = ["#ff5d73", "#ff9f45", "#ffe45c", "#6fe28a", "#4fc3ff", "#8f7bff", "#d47bff"] as const;
-export const KIND_OF: Record<StarKind, Kind> = { star: 0, gold: 1, rainbow: 2 };
+export const KIND_OF: Record<StarKind, Kind> = { star: 0, gold: 1, rainbow: 2, turquoise: 3 };
+export const TURQUOISE = "#29ebd9";
 
 export function starIn(rect: ViewRect, star: Star, eMs: number): StarIn {
   const m = starMotionF(star, eMs);
   const p = fieldToView(rect, m.x, m.y);
   const s = rect.s;
   const kind = KIND_OF[star.kind];
+  const depth = depthF(rect.field, m.y);
   return {
     id: star.index,
     kind,
@@ -77,7 +81,8 @@ export function starIn(rect: ViewRect, star: Star, eMs: number): StarIn {
     ax: m.ax * s * 1e6,
     ay: m.ay * s * 1e6,
     age: eMs / 1000,
-    alpha: kind === 2 ? 1 : Math.min(1, Math.max(0, (star.lifeMs - eMs) / 300)),
+    alpha: (0.4 + 0.6 * depth) * settingF(rect.field, m.y),
+    scale: depth,
   };
 }
 
@@ -89,13 +94,14 @@ export const POOL = 128;
 export const MOTES = 10;
 export const HOLE = MOTES;
 export const TRANSIENT = POOL - MOTES - 1;
-export const HOLE_R = [0.2, 0.32, 0.49] as const;
+export const HOLE_R = [0.2, 0.32, 0.49, 0.44] as const;
 export const HOLE_RIM = 1.3;
 const HOLE_SIZE = 0.56 * 1.7;
 
 export function holeWindow(kind: Kind, now: number, land: number): { start: number; until: number } {
   if (kind === 0) return { start: Math.max(now, land - 0.12), until: land + 0.1 };
   if (kind === 1) return { start: Math.max(now, land - 0.3), until: land + 0.15 };
+  if (kind === 3) return { start: Math.max(now, land - 0.45), until: land + 0.2 };
   return { start: now, until: land + 0.18 };
 }
 
@@ -172,7 +178,7 @@ varying float vAn;
 void main() {
   float kind = aB.x;
   float n = kind > 0.5 && kind < 1.5 ? 5.0 : 4.0;
-  float m = kind < 0.5 ? 3.1 : kind < 1.5 ? 3.0 : 3.5;
+  float m = kind < 0.5 ? 3.1 : kind < 1.5 ? 3.0 : kind < 2.5 ? 3.5 : 4.2;
   vAn = 3.14159265 / n;
   vCs = vec4(cos(vAn), sin(vAn), cos(3.14159265 / m), sin(3.14159265 / m));
   float pulse = 1.0 + uMotion * 0.08 * sin(uTime * (6.0 + 4.0 * aC.x) + aC.x * 40.0);
@@ -222,7 +228,7 @@ void main() {
     fill += vec3(1.0, 0.98, 0.85) * (1.0 - smoothstep(0.0, 0.16, abs((vUv.x - vUv.y) * 0.7 - sweep))) * 0.7 * step(d, -0.11);
     vec3 halo = vec3(1.0, 0.7, 0.28) * (exp(-r * r * 1.3) * 0.75 + exp(-r * r * 0.45) * 0.16);
     col = fill * body + halo * (1.0 - body);
-  } else {
+  } else if (kind < 2.5) {
     vec2 dg = vec2(vUv.x + vUv.y, vUv.y - vUv.x) * 0.7071;
     float d = min(sdStar(vUv, 1.7), sdStar(dg / 0.6, 1.0) * 0.6) - 0.06;
     body = 1.0 - smoothstep(-aa, aa, d);
@@ -231,6 +237,17 @@ void main() {
     vec3 fill = mix(vec3(1.0), rim, smoothstep(-0.16, 0.0, d) * 0.6);
     float fl = 0.92 + 0.08 * sin(t * 70.0 + seed * 9.0);
     vec3 halo = hue(ang * 2.0 - t * 1.4 + r * 0.35) * exp(-r * r * 0.7) * 0.85 * fl + vec3(1.0) * exp(-r * r * 2.6) * 0.7;
+    col = fill * body + halo * (1.0 - body);
+  } else {
+    vec3 turq = vec3(0.16, 0.92, 0.85);
+    vec2 dg = vec2(vUv.x + vUv.y, vUv.y - vUv.x) * 0.7071;
+    float d = min(sdStar(vUv, 1.35), sdStar(dg / 0.5, 1.0) * 0.5) - 0.05;
+    body = 1.0 - smoothstep(-aa, aa, d);
+    float tw = 0.78 + 0.22 * sin(t * 9.0 + seed * 30.0);
+    vec3 fill = mix(vec3(0.9, 1.0, 0.98), turq, smoothstep(-0.3, 0.0, d) * 0.85);
+    vec2 g = abs(vUv);
+    float glint = (exp(-g.x * 10.0) * exp(-g.y * 0.8) + exp(-g.y * 10.0) * exp(-g.x * 0.8)) * tw;
+    vec3 halo = turq * (exp(-r * r * 1.1) * 0.8 + exp(-r * r * 0.3) * 0.22) * tw + vec3(0.75, 1.0, 0.96) * glint * 0.45;
     col = fill * body + halo * (1.0 - body);
   }
   col = mix(col, vec3(1.0) * max(body, exp(-r * r * 0.9)), vK.z);
@@ -252,8 +269,8 @@ vec2 spiral(float g) {
 void main() {
   float kind = aR.x, size = aR.y, mode = aR.z;
   float u = min(position.x * 16.0, uSegs) / uSegs;
-  vec3 k = kind < 0.5 ? vec3(0.30, 30.0, 90.0) : kind < 1.5 ? vec3(0.34, 60.0, 150.0) : vec3(0.42, 240.0, 460.0);
-  float w = (kind < 0.5 ? 0.42 : kind < 1.5 ? 0.62 : 1.5) * size * pow(max(1.0 - u, 0.0), 0.6) * min(1.0, 0.3 + u * 10.0);
+  vec3 k = kind < 0.5 ? vec3(0.30, 30.0, 120.0) : kind < 1.5 ? vec3(0.34, 110.0, 340.0) : kind < 2.5 ? vec3(0.42, 260.0, 520.0) : vec3(1.1, 240.0, 560.0);
+  float w = (kind < 0.5 ? 0.42 : kind < 1.5 ? 0.62 : kind < 2.5 ? 1.5 : 1.1) * size * pow(max(1.0 - u, 0.0), 0.6) * min(1.0, 0.3 + u * 10.0);
   float len;
   vec2 c, tn;
   if (mode > 0.5 && mode < 1.5) {
@@ -270,7 +287,8 @@ void main() {
     len = sp * tau / max(u, 0.001);
   }
   vec2 n = normalize(vec2(-tn.y, tn.x) + vec2(1e-5));
-  if (kind > 1.5) c += n * sin(u * 9.0 - uTime * 8.0 + aR.w * 6.0) * size * 0.16 * u * uMotion;
+  if (kind > 1.5 && kind < 2.5) c += n * sin(u * 9.0 - uTime * 8.0 + aR.w * 6.0) * size * 0.16 * u * uMotion;
+  if (kind > 2.5) c += n * sin(u * 5.0 - uTime * 2.5 + aR.w * 6.0) * size * 0.22 * u * u * uMotion;
   vec2 p = c + n * position.y * w;
   vT = vec4(u, position.y, kind, aQ.w);
   vM = vec2(mode, aR.w);
@@ -304,6 +322,13 @@ void main() {
     float d = dust(vL, 7.0, 0.72, 9.0);
     col += vec3(1.0, 0.96, 0.8) * d * 1.6;
     a += d * tail * 0.9;
+  } else if (kind > 2.5) {
+    col = mix(vec3(0.88, 1.0, 0.98), vec3(0.16, 0.92, 0.85), smoothstep(0.0, 0.3, u));
+    col = mix(col, vec3(0.12, 0.62, 0.8), smoothstep(0.55, 1.0, u));
+    a = pow(tail, 1.7) * soft * soft * 0.5;
+    float d = dust(vL, 7.0, 0.62, 6.0) + dust(vL + vec2(3.5, 1.5), 12.0, 0.78, 3.0) * 0.8;
+    col += vec3(0.85, 1.0, 0.97) * d * 1.8;
+    a += d * pow(tail, 0.75) * 0.95;
   } else {
     float band = 1.0 - smoothstep(0.62, 0.7, abs(v));
     float b = clamp(v / 0.66 * 0.5 + 0.5, 0.0, 0.999) * 7.0;
@@ -493,15 +518,34 @@ type KindSpec = {
   sparkB: string;
   tint: string;
 };
-export const KIND: readonly [KindSpec, KindSpec, KindSpec] = [
+export const KIND: readonly [KindSpec, KindSpec, KindSpec, KindSpec] = [
   { size: 18, dur: 0.52, turn: 0.6, stretch: 2.0, peak: 0.6, tau: 0.22, well: 0.45, shock: 70, shockMs: 380, sparks: 6, kick: 0, ring: "#bfe6ff", sparkA: "#ffffff", sparkB: "#9fd8ff", tint: "#7cf3e6" },
   { size: 16, dur: 0.7, turn: 0.9, stretch: 2.4, peak: 1.0, tau: 0.38, well: 0.75, shock: 110, shockMs: 460, sparks: 10, kick: 2, ring: "#ffd45c", sparkA: "#fff3b0", sparkB: "#ffb347", tint: "#ffcf6b" },
   { size: 14, dur: 0.95, turn: 1.25, stretch: 2.4, peak: 1.6, tau: 0.65, well: 1.0, shock: 170, shockMs: 620, sparks: 18, kick: 4, ring: "#ffffff", sparkA: "#ffffff", sparkB: "#d47bff", tint: "#b9a6ff" },
+  { size: 21, dur: 1.05, turn: 1.4, stretch: 2.2, peak: 1.8, tau: 0.8, well: 1.1, shock: 190, shockMs: 700, sparks: 22, kick: 5, ring: TURQUOISE, sparkA: "#e6fffb", sparkB: TURQUOISE, tint: TURQUOISE },
 ];
+export const NUDGE_S = 0.09;
 const MAX_STARS = 32;
 const SEGS = 16;
 
-type Live = { id: number; kind: Kind; x: number; y: number; vx: number; vy: number; ax: number; ay: number; age: number; alpha: number; seed: number; seen: number };
+type Live = {
+  id: number;
+  kind: Kind;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  ax: number;
+  ay: number;
+  age: number;
+  alpha: number;
+  scale: number;
+  seed: number;
+  seen: number;
+  hitAt: number;
+  hitX: number;
+  hitY: number;
+};
 type Ghost = Live & { t0: number; life: number };
 type Absorb = {
   kind: Kind;
@@ -519,6 +563,7 @@ type Absorb = {
   rot0: number;
   pulse: number;
   tau: number;
+  scale: number;
 };
 const smooth = (x0: number, x1: number, v: number) => {
   const u = Math.min(1, Math.max(0, (v - x0) / (x1 - x0)));
@@ -749,6 +794,7 @@ export function createStarFx(deps: { reducedMotion: boolean; onLand?: (kind: Kin
     if (!moving) return 0;
     if (kind === 0) return seed * 6.28 + time * (seed > 0.5 ? 0.6 : -0.6);
     if (kind === 1) return Math.sin(time * 4 + seed * 20) * 0.3;
+    if (kind === 3) return seed * 6.28 + time * 0.4;
     return -Math.atan2(vy, vx);
   };
   const spawnScale = (age: number, kind: Kind) => {
@@ -757,7 +803,7 @@ export function createStarFx(deps: { reducedMotion: boolean; onLand?: (kind: Kin
     return 0.4 + 0.6 * k + 0.35 * Math.sin(k * Math.PI);
   };
   const pulse = (strength: number, tau = 0.25) =>
-    absorbs.push({ kind: 0, t0: time - 1, dur: 0, seed: 0, landed: true, at: time, still: false, x0: 0, y0: 0, r0: 0, th0: 0, turn: 0, rot0: 0, pulse: strength, tau });
+    absorbs.push({ kind: 0, t0: time - 1, dur: 0, seed: 0, landed: true, at: time, still: false, x0: 0, y0: 0, r0: 0, th0: 0, turn: 0, rot0: 0, pulse: strength, tau, scale: 1 });
 
   const api: StarFx = {
     over,
@@ -793,7 +839,7 @@ export function createStarFx(deps: { reducedMotion: boolean; onLand?: (kind: Kin
           if (taken.has(s.id)) continue;
           let l = live.get(s.id);
           if (!l) {
-            l = { id: s.id, kind: s.kind, x: 0, y: 0, vx: 0, vy: 0, ax: 0, ay: 0, age: 0, alpha: 1, seed: (s.id * 0.6180339887) % 1, seen: 0 };
+            l = { id: s.id, kind: s.kind, x: 0, y: 0, vx: 0, vy: 0, ax: 0, ay: 0, age: 0, alpha: 1, scale: 1, seed: (s.id * 0.6180339887) % 1, seen: 0, hitAt: -10, hitX: 0, hitY: 0 };
             live.set(s.id, l);
             if (s.kind === 2 && moving) emit(4, Math.min(view.x, Math.max(0, s.x)), Math.min(view.y, Math.max(0, s.y)), 0, 0, 0.22, 46 * unit, rgb("#ffffff"));
           }
@@ -806,6 +852,7 @@ export function createStarFx(deps: { reducedMotion: boolean; onLand?: (kind: Kin
           l.ay = s.ay ?? 0;
           l.age = s.age;
           l.alpha = s.alpha ?? 1;
+          l.scale = s.scale ?? 1;
           l.seen = frameNo;
         }
       }
@@ -814,9 +861,18 @@ export function createStarFx(deps: { reducedMotion: boolean; onLand?: (kind: Kin
         live.delete(id);
         if (!moving) {
           if (l.kind === 2) ring(Math.min(view.x - 12, Math.max(12, l.x)), Math.min(view.y - 12, Math.max(12, l.y)), 18 * unit, 0.4, "#8d86c0", 0.5);
+          if (l.kind === 3) ring(Math.min(view.x - 12, Math.max(12, l.x)), Math.min(view.y - 12, Math.max(12, l.y)), 22 * unit, 0.5, TURQUOISE, 0.5);
           continue;
         }
-        ghosts.push({ ...l, t0: time, life: l.kind === 2 ? 0.45 : 0.35 });
+        ghosts.push({ ...l, t0: time, life: l.kind === 2 ? 0.45 : l.kind === 3 ? 0.7 : 0.35 });
+        if (l.kind === 3) {
+          const ex = Math.min(view.x - 14, Math.max(14, l.x));
+          const ey = Math.min(view.y - 14, Math.max(14, l.y));
+          ring(ex, ey, 34 * unit, 0.7, TURQUOISE, 0.6);
+          for (let i = 0; i < (q.quality === 2 ? 8 : 4); i += 1) {
+            emit(1, ex + (rand() - 0.5) * 30, ey + (rand() - 0.5) * 30, (rand() - 0.5) * 50, -20 - rand() * 40, 0.7 + rand() * 0.4, (4 + rand() * 3) * unit, rgb(i % 2 ? TURQUOISE : "#e6fffb"), rand(), i * 0.05);
+          }
+        }
         if (l.kind === 2) {
           const ex = Math.min(view.x - 14, Math.max(14, l.x));
           const ey = Math.min(view.y - 14, Math.max(14, l.y));
@@ -834,13 +890,33 @@ export function createStarFx(deps: { reducedMotion: boolean; onLand?: (kind: Kin
         ring(x, y, 18 * unit, 0.2, k.ring);
         return;
       }
-      ring(x, y, (kind === 0 ? 34 : kind === 1 ? 44 : 58) * unit, kind === 2 ? 0.42 : 0.32, k.ring);
+      ring(x, y, (kind === 0 ? 34 : kind === 1 ? 44 : kind === 2 ? 58 : 76) * unit, kind >= 2 ? 0.42 : 0.32, k.ring);
       if (kind === 1 && q.quality === 2) ring(x, y, 28 * unit, 0.3, "#ffb347", 0.8, 0.06);
+      if (kind === 3 && q.quality > 0) {
+        ring(x, y, 52 * unit, 0.45, "#e6fffb", 0.9, 0.05);
+        ring(x, y, 104 * unit, 0.6, TURQUOISE, 0.7, 0.1);
+      }
       if (kind === 2 && q.quality === 2) {
         ring(x, y, 44 * unit, 0.4, "#d47bff", 0.9, 0.05);
         ring(x, y, 72 * unit, 0.5, "#4fc3ff", 0.7, 0.1);
       }
-      spray(x, y, kind === 0 ? 8 : kind === 1 ? 12 : 16, (kind === 2 ? 230 : 170) * unit, kind === 2 ? RAMP : [k.sparkA, k.sparkB], (kind === 2 ? 8 : 6.5) * unit, 0.45);
+      spray(x, y, kind === 0 ? 8 : kind === 1 ? 12 : kind === 2 ? 16 : 24, (kind >= 2 ? 230 : 170) * unit, kind === 2 ? RAMP : [k.sparkA, k.sparkB], (kind >= 2 ? 8 : 6.5) * unit, kind === 3 ? 0.6 : 0.45);
+    },
+    nudge(id, x, y) {
+      const l = live.get(id);
+      if (!moving) {
+        ring(x, y, 14 * unit, 0.16, TURQUOISE, 0.7);
+        return;
+      }
+      ring(x, y, 22 * unit, 0.22, TURQUOISE, 0.8);
+      if (q.quality > 0) spray(x, y, 5, 110 * unit, ["#e6fffb", TURQUOISE], 4.5 * unit, 0.3);
+      if (!l) return;
+      const dx = l.x - x;
+      const dy = l.y - y;
+      const d = Math.hypot(dx, dy) || 1;
+      l.hitAt = time;
+      l.hitX = dx / d;
+      l.hitY = dy / d;
     },
     miss(x, y) {
       ring(x, y, 14 * unit, 0.18, "#8f98c8", 0.45);
@@ -851,7 +927,7 @@ export function createStarFx(deps: { reducedMotion: boolean; onLand?: (kind: Kin
       live.delete(id);
       const k = KIND[l.kind];
       taken.set(id, time + 3);
-      const base = { kind: l.kind, t0: time, seed: l.seed, landed: false, at: 0, x0: l.x, y0: l.y, r0: 0, th0: 0, turn: 0, rot0: 0, pulse: 0, tau: 0 };
+      const base = { kind: l.kind, t0: time, seed: l.seed, landed: false, at: 0, x0: l.x, y0: l.y, r0: 0, th0: 0, turn: 0, rot0: 0, pulse: 0, tau: 0, scale: l.scale };
       if (!moving) {
         absorbs.push({ ...base, dur: 0.15, still: true });
         return 150;
@@ -894,6 +970,7 @@ export function createStarFx(deps: { reducedMotion: boolean; onLand?: (kind: Kin
       const hexes: string[] = ["#7cf3e6", "#ffffff"];
       if (counts.gold > 0) hexes.push("#ffd45c", "#ffb347");
       if (counts.rainbow > 0) hexes.push(...RAMP);
+      if (counts.turquoise > 0) hexes.push(TURQUOISE, "#e6fffb");
       ring(anchor.x, anchor.y, 270 * unit, moving ? 0.8 : 0.4, "#7cf3e6", 1);
       ring(anchor.x, anchor.y, 190 * unit, 0.7, "#ffffff", 0.8, 0.08);
       spray(anchor.x, anchor.y, 40, 420 * unit, hexes, 8 * unit, 0.9, -Math.PI, Math.PI);
@@ -918,10 +995,13 @@ export function createStarFx(deps: { reducedMotion: boolean; onLand?: (kind: Kin
       nTrail = 0;
       for (const [, l] of live) {
         const k = KIND[l.kind];
-        const size = k.size * unit * spawnScale(l.age, l.kind);
+        const hit = moving ? Math.exp(-Math.max(0, t - l.hitAt) / NUDGE_S) : 0;
+        const size = k.size * unit * l.scale * spawnScale(l.age, l.kind) * (1 + 0.28 * hit);
         const fadeIn = Math.min(1, l.age / 0.12);
-        putTrail(l.x, l.y, l.vx, l.vy, l.ax, l.ay, l.age, l.alpha * fadeIn, l.kind, k.size * unit, 0, l.seed);
-        putStar(l.x, l.y, size, rotOf(l.kind, l.seed, l.vx, l.vy), l.kind, l.alpha * fadeIn, 1, 0, l.seed, 0);
+        const nx = l.x + l.hitX * 6 * unit * hit;
+        const ny = l.y + l.hitY * 6 * unit * hit;
+        putTrail(l.x, l.y, l.vx, l.vy, l.ax, l.ay, l.age, l.alpha * fadeIn, l.kind, k.size * unit * l.scale, 0, l.seed);
+        putStar(nx, ny, size, rotOf(l.kind, l.seed, l.vx, l.vy), l.kind, l.alpha * fadeIn, 1, 0, l.seed, 0.55 * hit);
         if (!moving && l.kind === 2) putStar(l.x, l.y, size, 0.785, 2, 0.6 * l.alpha, 1, 0, l.seed, 0);
       }
       for (let i = ghosts.length - 1; i >= 0; i -= 1) {
@@ -934,7 +1014,7 @@ export function createStarFx(deps: { reducedMotion: boolean; onLand?: (kind: Kin
         const m = g.kind === 2 ? 0 : e;
         const x = g.x + g.vx * m + 0.5 * g.ax * m * m;
         const y = g.y + g.vy * m + 0.5 * g.ay * m * m;
-        putTrail(x, y, g.vx + g.ax * m, g.vy + g.ay * m, g.ax, g.ay, g.age + m, g.alpha * (1 - e / g.life), g.kind, KIND[g.kind].size * unit, g.kind === 2 ? 2 : 0, g.seed);
+        putTrail(x, y, g.vx + g.ax * m, g.vy + g.ay * m, g.ax, g.ay, g.age + m, g.alpha * (1 - e / g.life), g.kind, KIND[g.kind].size * unit * g.scale, g.kind === 2 ? 2 : 0, g.seed);
       }
       let flare = 0;
       let warp = 0;
@@ -955,14 +1035,14 @@ export function createStarFx(deps: { reducedMotion: boolean; onLand?: (kind: Kin
         const s = Math.min(1, Math.max(0, (t - a.t0 - (a.still ? 0 : HIT_STOP)) / a.dur));
         const c = rgb(k.tint);
         if (a.still) {
-          if (s < 1) putStar(a.x0, a.y0, k.size * unit, 0, a.kind, 1 - s, 1, 0, a.seed, 0);
+          if (s < 1) putStar(a.x0, a.y0, k.size * unit * a.scale, 0, a.kind, 1 - s, 1, 0, a.seed, 0);
         } else if (s < 1) {
           const g = Math.pow(s, 1.5);
           spiralAt(a, g, anchor, trailUniforms.uOrbit.value, tmp);
           spiralAt(a, Math.min(1, g + 0.004), anchor, trailUniforms.uOrbit.value, tmp2);
           const dir = Math.atan2(tmp2.y - tmp.y, tmp2.x - tmp.x);
           const stretch = 1 + (k.stretch - 1) * smooth(0.05, 0.7, s);
-          const shrink = 1 - 0.82 * smooth(0.4, 1, s);
+          const shrink = (1 - 0.82 * smooth(0.4, 1, s)) * (a.scale + (1 - a.scale) * smooth(0, 0.4, s));
           const pre = t - a.t0 < HIT_STOP;
           const fade = 1 - smooth(0.93, 1, s);
           putTrail(0, 0, shrink, 0, 0, 0, 1, fade, a.kind, k.size * unit, 1, a.seed, a.r0, a.th0, a.turn, g);
@@ -984,6 +1064,10 @@ export function createStarFx(deps: { reducedMotion: boolean; onLand?: (kind: Kin
               if (a.kind === 2 && q.quality === 2) {
                 ring(anchor.x, anchor.y, k.shock * unit * 0.72, 0.55, "#d47bff", 0.8, 0.06);
                 ring(anchor.x, anchor.y, k.shock * unit * 0.5, 0.5, "#4fc3ff", 0.7, 0.12);
+              }
+              if (a.kind === 3 && q.quality > 0) {
+                ring(anchor.x, anchor.y, k.shock * unit * 0.7, 0.6, "#e6fffb", 0.85, 0.07);
+                ring(anchor.x, anchor.y, k.shock * unit * 1.4, 0.9, TURQUOISE, 0.6, 0.14);
               }
               spray(anchor.x, anchor.y, k.sparks, (150 + 60 * a.kind) * unit, a.kind === 2 ? RAMP : [k.sparkA, k.sparkB, "#7cf3e6"], 6 * unit, 0.55, -Math.PI * 0.95, Math.PI * 0.9);
             }
@@ -1034,9 +1118,9 @@ export function createStarFx(deps: { reducedMotion: boolean; onLand?: (kind: Kin
       bursts.visible = (night > 0.5 && moving && q.quality === 2) || t < burstUntil;
       drawing = stars.visible || trails.visible || t < burstUntil || well.visible || sky.uWarp.value !== 0;
     },
-    cue(x, y) {
+    cue(x, y, kind = 2) {
       const m = 12;
-      emit(5, Math.min(view.x - m, Math.max(m, x)), Math.min(view.y - m, Math.max(m, y)), 0, 0, 0.4, 16 * unit, rgb("#e9e4ff"), rand());
+      emit(5, Math.min(view.x - m, Math.max(m, x)), Math.min(view.y - m, Math.max(m, y)), 0, 0, 0.4, 16 * unit, rgb(kind === 1 ? "#ffe7a3" : "#e9e4ff"), rand());
     },
     clear() {
       live.clear();

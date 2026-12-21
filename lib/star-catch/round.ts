@@ -1,6 +1,6 @@
 import { FIELDS, type FieldId } from "./field";
-import { starX, starY } from "./path";
-import { KINDS, multiplier, type Rules, type StarKind } from "./rules";
+import { reachAt, starX, starY } from "./path";
+import { multiplier, type Rules, type StarKind } from "./rules";
 import { buildStars, type Star } from "./schedule";
 
 export type SimEvent =
@@ -15,6 +15,7 @@ export type SimEvent =
       mult: number;
       rush: boolean;
       d2: number;
+      hits: number;
     }
   | { type: "near"; t: number; tap: number; star: number; d2: number }
   | { type: "empty"; t: number; tap: number; combo: number }
@@ -31,6 +32,7 @@ export interface Result {
   caught: PerKind;
   escaped: PerKind;
   spawned: PerKind;
+  turquoiseTaps: number;
   emptyTaps: number;
   nearMisses: number;
   bestCombo: number;
@@ -44,6 +46,7 @@ export interface Round {
   escapeOrder: number[];
   nextEscape: number;
   caught: boolean[];
+  hits: number[];
   now: number;
   taps: number;
   lastTapMs: number;
@@ -54,6 +57,7 @@ export interface Round {
   catchScore: number;
   caughtBy: PerKind;
   escapedBy: PerKind;
+  turquoiseTaps: number;
   emptyTaps: number;
   nearMisses: number;
   events: SimEvent[];
@@ -61,7 +65,7 @@ export interface Round {
 }
 
 function zero(): PerKind {
-  return { star: 0, gold: 0, rainbow: 0 };
+  return { star: 0, gold: 0, rainbow: 0, turquoise: 0 };
 }
 
 function isInt(v: number): boolean {
@@ -80,6 +84,7 @@ export function createRound(rules: Rules, seed: number, field: FieldId): Round {
     escapeOrder,
     nextEscape: 0,
     caught: stars.map(() => false),
+    hits: stars.map(() => 0),
     now: 0,
     taps: 0,
     lastTapMs: -rules.minTapGapMs,
@@ -90,6 +95,7 @@ export function createRound(rules: Rules, seed: number, field: FieldId): Round {
     catchScore: 0,
     caughtBy: zero(),
     escapedBy: zero(),
+    turquoiseTaps: 0,
     emptyTaps: 0,
     nearMisses: 0,
     events: [],
@@ -139,17 +145,24 @@ export function tapAllowed(round: Round, t: number, x: number, y: number): boole
   );
 }
 
-function nearestD2(rules: Rules, star: Star, t: number, x: number, y: number): number {
-  let best = -1;
+export function touch(round: Round, star: Star, t: number, x: number, y: number): readonly [number, number] {
+  const rules = round.rules;
+  const far = rules.nearFactor * rules.nearFactor;
+  let hit = -1;
+  let near = -1;
   for (const lag of rules.hitLagsMs) {
     const e = t - lag - star.spawnMs;
     if (e < 0) continue;
+    const sy = starY(star, e);
     const dx = starX(star, e) - x;
-    const dy = starY(star, e) - y;
+    const dy = sy - y;
     const d2 = dx * dx + dy * dy;
-    if (best < 0 || d2 < best) best = d2;
+    const reach = reachAt(rules.sky, round.field, star, sy);
+    const r2 = reach * reach;
+    if (d2 <= r2 && (hit < 0 || d2 < hit)) hit = d2;
+    if (d2 <= r2 * far && (near < 0 || d2 < near)) near = d2;
   }
-  return best;
+  return [hit, near];
 }
 
 function firstStepAbove(rules: Rules, combo: number): number {
@@ -173,10 +186,8 @@ export function tap(round: Round, t: number, x: number, y: number): boolean {
   for (const s of round.stars) {
     if (s.spawnMs > t) break;
     if (round.caught[s.index] || s.endMs <= t) continue;
-    const d2 = nearestD2(r, s, t, x, y);
-    if (d2 < 0) continue;
-    const reach = s.radius * s.radius;
-    if (d2 <= reach) {
+    const [d2, nd2] = touch(round, s, t, x, y);
+    if (d2 >= 0) {
       const rank = r.kinds[s.kind].rank;
       if (best < 0 || rank > bestRank || (rank === bestRank && d2 < bestD2)) {
         best = s.index;
@@ -186,9 +197,9 @@ export function tap(round: Round, t: number, x: number, y: number): boolean {
       continue;
     }
     if (s.kind !== "rainbow") continue;
-    if (d2 <= reach * r.nearFactor * r.nearFactor && (near < 0 || d2 < nearD2)) {
+    if (nd2 >= 0 && (near < 0 || nd2 < nearD2)) {
       near = s.index;
-      nearD2 = d2;
+      nearD2 = nd2;
     }
   }
 
@@ -208,17 +219,23 @@ export function tap(round: Round, t: number, x: number, y: number): boolean {
   }
 
   const s = round.stars[best];
+  const k = r.kinds[s.kind];
   const before = round.combo;
-  round.caught[best] = true;
+  round.hits[best] += 1;
+  const hits = round.hits[best];
+  if (hits >= k.hits) {
+    round.caught[best] = true;
+    round.caughtBy[s.kind] += 1;
+  }
   round.combo = before + 1;
   const mult = multiplier(r, round.combo);
   const rush = t < round.rushUntil;
-  const points = r.kinds[s.kind].value * mult * (rush ? r.rush.times : 1);
+  const points = k.value * mult * (rush ? r.rush.times : 1);
   if (s.kind === "gold") round.combo = Math.max(round.combo, firstStepAbove(r, before));
   if (s.kind === "rainbow") round.rushUntil = t + r.rush.ms;
+  if (s.kind === "turquoise") round.turquoiseTaps += 1;
   if (round.combo > round.bestCombo) round.bestCombo = round.combo;
   round.catchScore += points;
-  round.caughtBy[s.kind] += 1;
   round.events.push({
     type: "catch",
     t,
@@ -230,6 +247,7 @@ export function tap(round: Round, t: number, x: number, y: number): boolean {
     mult,
     rush,
     d2: bestD2,
+    hits,
   });
   return true;
 }
@@ -259,12 +277,11 @@ export function end(round: Round): Result {
   round.ended = true;
   const spawned = zero();
   for (const s of round.stars) if (s.spawnMs < r.durationMs) spawned[s.kind] += 1;
-  let catches = 0;
-  for (const k of KINDS) catches += round.caughtBy[k];
+  const starsHit = round.hits.filter((h) => h > 0).length;
   const b = r.bonus;
   const steadyAim =
-    catches >= b.steadyMinCatches
-      ? b.steadyPer * Math.max(0, Math.floor((100 * catches) / (catches + round.emptyTaps)) - b.steadyFloorPct)
+    starsHit >= b.steadyMinCatches
+      ? b.steadyPer * Math.max(0, Math.floor((100 * starsHit) / (starsHit + round.emptyTaps)) - b.steadyFloorPct)
       : 0;
   const sweep = round.caughtBy.rainbow === r.spawn.rainbow.windows.length ? b.sweep : 0;
   return {
@@ -276,6 +293,7 @@ export function end(round: Round): Result {
     caught: { ...round.caughtBy },
     escaped: { ...round.escapedBy },
     spawned,
+    turquoiseTaps: round.turquoiseTaps,
     emptyTaps: round.emptyTaps,
     nearMisses: round.nearMisses,
     bestCombo: round.bestCombo,

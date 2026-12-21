@@ -1,12 +1,12 @@
 import { createHash } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { isResult } from "@/lib/star-catch/store";
-import starCatch, { GUEST_SCORE, NAMELESS, PLAYER_47, PREVIEW_GUEST_KEY, weekStart } from "./star-catch.mjs";
+import starCatch, { BLOCKED, GUEST_SCORE, HIDING, NAMELESS, OTHER_GUESTS, PLAYER_47, PREVIEW_GUEST_KEY, weekStart } from "./star-catch.mjs";
 
 type Rpc = Record<string, (args: Record<string, unknown>, ctx: { tables: Record<string, unknown[]> }) => unknown>;
 type Row = Record<string, unknown>;
 
-const V = [1];
+const V = [2];
 const PINNED: [string, string][] = [
   ["mid-week (Wednesday 12:00 Singapore time)", "2026-12-23T04:00:00Z"],
   ["Monday 00:03 Singapore time", "2026-12-27T16:03:00Z"],
@@ -16,7 +16,12 @@ const PINNED: [string, string][] = [
 ];
 
 function load(scenario = "default") {
-  const out = starCatch({ scenario, now: new Date() }) as { tables: Record<string, unknown[]>; rpc: Rpc; users: { id: string; email: string }[] };
+  const out = starCatch({ scenario, now: new Date() }) as {
+    tables: Record<string, unknown[]>;
+    views: Record<string, () => Row[]>;
+    rpc: Rpc;
+    users: { id: string; email: string }[];
+  };
   const ctx = { tables: structuredClone(out.tables) };
   const call = (fn: string, args: Record<string, unknown>) => out.rpc[fn](args, ctx) as Row[];
   return { ...out, ctx, call };
@@ -128,5 +133,28 @@ describe.each(PINNED)("the leaderboard preview fixtures at %s", (_label, at) => 
     );
     expect(f.call("star_catch_set_hidden", { p_customer_id: PLAYER_47.id, p_hidden: false })).toBe(false);
     expect(board(f, true).map((r) => r.name)).toContain("Priya N.");
+  });
+
+  it("the Analytics rounds stay off the board, and the runs, blocks and hidden views show them", () => {
+    const f = load();
+    expect(board(f, false).map((r) => r.name)).toEqual(["Mei T.", "Arjun K.", "Hana L.", "Priya N."]);
+    expect(board(f, true).map((r) => r.score)).toEqual([11240, 8630, 4170, 2050]);
+    const runs = f.views.star_catch_runs();
+    expect(runs.every((r) => r.status === "finished" && typeof r.finished_at === "string")).toBe(true);
+    expect(runs.filter((r) => r.customer_id === BLOCKED.id)).toHaveLength(2);
+    expect(runs.filter((r) => r.customer_id === HIDING.id)).toHaveLength(2);
+    expect(runs.filter((r) => r.eligible === false).length).toBeGreaterThanOrEqual(3);
+    expect(new Set(runs.filter((r) => OTHER_GUESTS.includes(String(r.guest_key_hash))).map((r) => r.guest_key_hash)).size).toBe(3);
+    expect(runs.some((r) => Date.parse(String(r.finished_at)) < weekStart(Date.now()))).toBe(true);
+    expect(f.views.star_catch_blocks()).toEqual([expect.objectContaining({ customer_id: BLOCKED.id })]);
+    expect(f.views.star_catch_hidden()).toEqual([expect.objectContaining({ customer_id: HIDING.id })]);
+    expect(f.ctx.tables.customers).toEqual(expect.arrayContaining([expect.objectContaining({ id: BLOCKED.id }), expect.objectContaining({ id: HIDING.id })]));
+  });
+
+  it("star-catch-no-rounds: no round at all, so both boards and the runs are empty", () => {
+    const f = load("star-catch-no-rounds");
+    expect(board(f, true)).toEqual([]);
+    expect(board(f, false)).toEqual([]);
+    expect(f.views.star_catch_runs()).toEqual([]);
   });
 });

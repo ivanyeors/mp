@@ -7,6 +7,7 @@ import type { FieldId } from "@/lib/star-catch/field";
 import { FLAG_DEAD_CENTRE, FLAG_INSTANT } from "@/lib/star-catch/plausible";
 import { replay } from "@/lib/star-catch/round";
 import { RULES } from "@/lib/star-catch/rules";
+import { BOARD_VERSIONS, SIM_VERSION } from "@/lib/star-catch/version";
 import { admissible, aimedTaps } from "./bots";
 
 type Customer = { id: string; email: string; first_name: string | null; last_name: string | null; auth_user_id?: string | null };
@@ -142,7 +143,7 @@ const sha = (s: string) => createHash("sha256").update(s).digest("hex");
 const runOf = (id: string) => h.db.runs.get(id) as Run;
 const calls = () => h.db.calls as Call[];
 const DAY_MS = 24 * 60 * 60 * 1000;
-const START = { field: "wide" as FieldId, sim: 1, lang: "en-US" };
+const START = { field: "wide" as FieldId, sim: SIM_VERSION, lang: "en-US" };
 
 function customer(n: number, first: string | null, last: string | null): Customer {
   return { id: `aaaaaaaa-0000-4000-8000-${String(n).padStart(12, "0")}`, email: `c${n}@attack.test`, first_name: first, last_name: last };
@@ -173,7 +174,7 @@ function guest(key: string) {
 }
 
 function stored(): string {
-  const board = (week: boolean) => h.db.rpc.star_catch_bests({ p_week: week, p_sim_versions: [1] });
+  const board = (week: boolean) => h.db.rpc.star_catch_bests({ p_week: week, p_sim_versions: BOARD_VERSIONS });
   return JSON.stringify({
     runs: [...h.db.runs.values()],
     hidden: [...h.db.hidden],
@@ -214,7 +215,7 @@ function seedPlayers(n: number) {
     h.customers.push({ ...c, auth_user_id: null });
     const id = `bbbbbbbb-0000-4000-8000-${String(i).padStart(12, "0")}`;
     h.db.runs.set(id, {
-      id, customer_id: c.id, guest_key_hash: null, status: "finished", sim_version: 1, field: "wide", seed: i,
+      id, customer_id: c.id, guest_key_hash: null, status: "finished", sim_version: SIM_VERSION, field: "wide", seed: i,
       started_at: h.now - 70000, deadline_at: h.now + 58000, finished_at: h.now - 5000, taps: [], taps_sha256: sha("[]"),
       score: 5000 - i, stats: { score: 5000 - i }, eligible: true, flags: 0, claimed_at: null,
     });
@@ -368,14 +369,16 @@ describe("threat table, Stopped: each attack gets the reply it should and change
     signIn(IVAN);
     const r = await started();
     const radius = RULES.kinds.star.radius.wide;
-    const wide = aimedTaps(r.seed, "wide", { dx: radius + 20, dy: 0 });
+    const targets: number[] = [];
+    const wide = aimedTaps(r.seed, "wide", { dx: 0, dy: 0, normal: radius + 20, targets });
     h.now += 61000;
     const done = await finishStarCatch({ runId: r.runId, taps: wide });
     const expected = replay(RULES, r.seed, "wide", wide);
     if (expected === null) expect(done).toEqual({ state: "rejected" });
     else {
       expect(done.state === "done" && done.result.score).toBe(expected.result.score);
-      expect(expected.result.caught.star).toBe(0);
+      expect(targets.length).toBeGreaterThan(40);
+      expect(expected.events.filter((e) => e.type === "catch" && e.star === targets[e.tap])).toEqual([]);
     }
   });
 
@@ -434,14 +437,14 @@ describe("threat table, Stopped: each attack gets the reply it should and change
 
   it("Stale client after a rules change: a start with a forged sim is stale or rejected and writes nothing; an older run's finish is stale", async () => {
     signIn(IVAN);
-    for (const sim of [0, 2, 999, -1]) expect(await startStarCatch({ ...START, sim })).toEqual({ state: "stale" });
-    for (const sim of ["1", 1.5, null, Number.NaN, { valueOf: () => 1 }]) {
+    for (const sim of [0, 1, SIM_VERSION + 1, 999, -1]) expect(await startStarCatch({ ...START, sim })).toEqual({ state: "stale" });
+    for (const sim of [String(SIM_VERSION), 1.5, null, Number.NaN, { valueOf: () => SIM_VERSION }]) {
       expect(await startStarCatch({ ...START, sim } as never)).toEqual({ state: "rejected" });
     }
     expect(h.db.runs.size).toBe(0);
     expect(calls()).toEqual([]);
     const r = await started();
-    runOf(r.runId).sim_version = 2;
+    runOf(r.runId).sim_version = SIM_VERSION - 1;
     h.now += 61000;
     const before = stored();
     expect(await finishStarCatch({ runId: r.runId, taps: aimedTaps(r.seed, "wide") })).toEqual({ state: "stale" });
@@ -773,7 +776,7 @@ describe("Board reads", () => {
     expect(b.state === "ok" && b.rows.length).toBe(20);
     expect(b.state === "ok" && b.players).toBe(30);
     const boardCalls = calls().filter((c) => c.name === "star_catch_board");
-    expect(boardCalls.map((c) => [c.args.p_limit, c.args.p_sim_versions])).toEqual([[20, [1]]]);
+    expect(boardCalls.map((c) => [c.args.p_limit, c.args.p_sim_versions])).toEqual([[20, [...BOARD_VERSIONS]]]);
     for (const range of ["2027-W23", "next", 7, null, ["all"]]) {
       expect(await readStarCatchBoard({ range } as never)).toEqual({ state: "rejected" });
     }
@@ -782,7 +785,7 @@ describe("Board reads", () => {
   it("a run stored under another sim version (a forged or retired board version) is never ranked", async () => {
     signIn(IVAN);
     const { runId } = await played();
-    runOf(runId).sim_version = 2;
+    runOf(runId).sim_version = SIM_VERSION - 1;
     expect(await boardNames()).toEqual([]);
   });
 });

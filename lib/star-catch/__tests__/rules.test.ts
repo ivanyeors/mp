@@ -5,7 +5,7 @@ import { createRound, end, replay, tap, tapAllowed, type SimEvent } from "../rou
 import { starX, starY } from "../path";
 import { buildStars } from "../schedule";
 import golden from "./golden.json";
-import { d2At, play, posAt } from "./helpers";
+import { d2At, hitAt, play, posAt, reachNow } from "./helpers";
 
 type Catch = SimEvent & { type: "catch" };
 const FIELD_IDS: FieldId[] = ["wide", "tall"];
@@ -39,7 +39,7 @@ describe("multiplier", () => {
   });
 });
 
-describe.each(FIELD_IDS)("version 1 rules on %s", (field) => {
+describe.each(FIELD_IDS)("version 2 rules on %s", (field) => {
   const { w, h } = FIELDS[field];
 
   it("a round with no taps: everything escapes, four rainbows lost at x1, no sweep line", () => {
@@ -52,9 +52,12 @@ describe.each(FIELD_IDS)("version 1 rules on %s", (field) => {
     expect(result.rainbowLoss).toBe(4 * 150);
   });
 
-  it("a tap on every star 300 ms after it spawns is a flawless round", () => {
-    const { result } = scenario("each star 300 ms after it spawns, seed 20261220", field);
-    expect(result.caught).toEqual(result.spawned);
+  it("a tap on every star from 300 ms after it spawns is a flawless round, and one tap on a turquoise star leaves it to set", () => {
+    const { result } = scenario("each star from 300 ms after it spawns, seed 20261220", field);
+    expect(result.caught).toEqual({ ...result.spawned, turquoise: 0 });
+    expect(result.spawned.turquoise).toBe(2);
+    expect(result.escaped).toEqual({ star: 0, gold: 0, rainbow: 0, turquoise: 2 });
+    expect(result.turquoiseTaps).toBe(2);
     expect(result.emptyTaps).toBe(0);
     expect(result.steadyAim).toBe(800);
     expect(result.sweep).toBe(1000);
@@ -234,7 +237,7 @@ describe.each(FIELD_IDS)("version 1 rules on %s", (field) => {
     const { c, catches, round } = scenario("a gold beats a nearer common star", field);
     const [t, x, y] = c.taps;
     expect(catches[0].kind).toBe("gold");
-    const star = round.stars.find((s) => s.kind === "star" && s.spawnMs <= t && t < s.endMs && d2At(s, t, x, y) <= s.radius * s.radius);
+    const star = round.stars.find((s) => s.kind === "star" && s.spawnMs <= t && t < s.endMs && hitAt(round, s, t, x, y).hit >= 0);
     expect(star).toBeDefined();
     expect(d2At(star!, t, x, y)).toBeLessThan(catches[0].d2);
   });
@@ -247,7 +250,7 @@ describe.each(FIELD_IDS)("version 1 rules on %s", (field) => {
     const [t, x, y] = c.taps;
     expect(catches.map((e) => e.kind)).toEqual(["rainbow"]);
     const other = round.stars.find(
-      (s) => s.kind === loser && s.spawnMs <= t && t < s.endMs && d2At(s, t, x, y) <= s.radius * s.radius,
+      (s) => s.kind === loser && s.spawnMs <= t && t < s.endMs && hitAt(round, s, t, x, y).hit >= 0,
     );
     expect(other).toBeDefined();
     expect(d2At(other!, t, x, y)).toBeLessThan(catches[0].d2);
@@ -285,7 +288,7 @@ describe.each(FIELD_IDS)("version 1 rules on %s", (field) => {
     const ev = r.events[r.events.length - 1] as Catch;
     expect(ev.type).toBe("catch");
     expect(ev.star).toBe(1);
-    expect(d2At(r.stars[0], 2000, 490, mid)).toBeLessThanOrEqual(r.stars[0].radius ** 2);
+    expect(hitAt(r, r.stars[0], 2000, 490, mid).hit).toBeGreaterThanOrEqual(0);
     expect(ev.d2).toBeLessThan(d2At(r.stars[0], 2000, 490, mid));
   });
 
@@ -309,13 +312,13 @@ describe.each(FIELD_IDS)("version 1 rules on %s", (field) => {
     expect(catches.length).toBe(1);
     const s = round.stars[catches[0].star];
     const now = { x: starX(s, t - s.spawnMs), y: starY(s, t - s.spawnMs) };
-    expect((now.x - x) ** 2 + (now.y - y) ** 2).toBeGreaterThan(s.radius * s.radius);
-    expect(catches[0].d2).toBeLessThanOrEqual(s.radius * s.radius);
+    expect((now.x - x) ** 2 + (now.y - y) ** 2).toBeGreaterThan(reachNow(field, s, t) ** 2);
+    expect(catches[0].d2).toBeLessThanOrEqual(reachNow(field, s, t - 48) ** 2);
     const lagFree = replay({ ...RULES, hitLagsMs: [0] }, c.seed, field, c.taps)!;
     expect(lagFree.events.some((e) => e.type === "catch")).toBe(false);
   });
 
-  it("caps taps at maxTaps through replay; 600 legal taps cannot be reached under v1, so the cap is shown on the densest legal play", () => {
+  it("caps taps at maxTaps through replay; 600 legal taps cannot be reached under these rules, so the cap is shown on the densest legal play", () => {
     const p = play(3, field);
     const r = p.round;
     let t = 0;
@@ -324,13 +327,14 @@ describe.each(FIELD_IDS)("version 1 rules on %s", (field) => {
       let done = false;
       if (rainbow) {
         const pos = posAt(rainbow, t);
-        const off = Math.floor((rainbow.radius * 15) / 10);
+        const off = Math.floor((reachNow(field, rainbow, t) * 15) / 10);
         for (const [dx, dy] of [[0, -off], [0, off], [-off, 0], [off, 0]]) {
           const x = pos.x + dx;
           const y = pos.y + dy;
           if (!tapAllowed(r, t, x, y)) continue;
-          const clear = r.stars.every((s) => s === rainbow || !(s.spawnMs <= t && t < s.endMs) || d2At(s, t, x, y) > s.radius * s.radius);
-          if (clear && d2At(rainbow, t, x, y) > rainbow.radius * rainbow.radius) {
+          const clear = r.stars.every((s) => s === rainbow || !(s.spawnMs <= t && t < s.endMs) || hitAt(r, s, t, x, y).hit < 0);
+          const near = hitAt(r, rainbow, t, x, y);
+          if (clear && near.hit < 0 && near.near >= 0) {
             p.press(t, x, y);
             done = true;
             break;
@@ -354,8 +358,8 @@ describe.each(FIELD_IDS)("version 1 rules on %s", (field) => {
       t = done ? Math.max(t + RULES.minTapGapMs, r.lockUntil) : t + 1;
     }
     const k = p.taps.length / 3;
-    expect(r.nearMisses).toBeGreaterThan(150);
-    expect(k).toBeGreaterThan(400);
+    expect(r.nearMisses).toBeGreaterThan(80);
+    expect(k).toBeGreaterThan(380);
     expect(k).toBeLessThan(RULES.maxTaps);
     expect(replay(RULES, 3, field, p.taps)).not.toBeNull();
     expect(replay({ ...RULES, maxTaps: k }, 3, field, p.taps)).not.toBeNull();
@@ -390,33 +394,22 @@ describe.each(FIELD_IDS)("version 1 rules on %s", (field) => {
     expect(replay(RULES, 5, field, [100, 0])).toBeNull();
   });
 
-  it("draws paths as the issue states", () => {
-    const short = Math.min(w, h);
+  it("draws every path across the sky dome to the horizon, with its kind's radius and a life in its span", () => {
+    const hz = RULES.sky.horizon[field];
     for (let seed = 0; seed < 200; seed += 1) {
       for (const s of buildStars(RULES, seed, field)) {
-        if (s.kind === "rainbow") {
-          const c2 = (s.x2 - s.x0) ** 2 + (s.y2 - s.y0) ** 2;
-          expect(c2).toBeGreaterThanOrEqual(short * short);
-          expect(c2 * 100).toBeLessThanOrEqual(144 * short * short);
-          expect(s.y2).toBeGreaterThan(s.y0);
-          for (const [px, py] of [[s.x0, s.y0], [s.x1, s.y1], [s.x2, s.y2]]) {
-            expect(px >= 0 && px <= w && py >= 0 && py <= h).toBe(true);
-          }
-          continue;
-        }
-        expect(s.y0).toBe(-s.radius);
-        expect(s.y2).toBe(h + s.radius);
-        const lo = Math.floor((w * 8) / 100);
-        const hi = Math.floor((w * 92) / 100);
-        expect(s.x0 >= lo && s.x0 <= hi && s.x2 >= lo && s.x2 <= hi).toBe(true);
-        expect(Math.abs(s.x2 - s.x0)).toBeLessThanOrEqual(Math.floor((w * 12) / 100));
-        if (s.kind === "star") {
-          expect(s.lifeMs).toBe(2800 - Math.floor(s.spawnMs / 100));
-          expect(s.radius).toBe(field === "wide" ? 64 : 102);
-        } else {
-          expect(s.lifeMs).toBe(1700);
-          expect(Math.abs(s.x1 - Math.floor((s.x0 + s.x2) / 2))).toBeLessThanOrEqual(Math.floor(w / 4));
-        }
+        expect(s.curve).toBe(true);
+        expect(s.y2).toBe(hz);
+        expect(s.y0 <= s.y1 && s.y1 <= s.y2).toBe(true);
+        expect(s.radius).toBe(RULES.kinds[s.kind].radius[field]);
+        const side = s.x0 === -s.radius || s.x0 === w + s.radius;
+        if (!side) expect(s.x0 >= Math.floor((w * 6) / 100) && s.x0 <= Math.floor((w * 94) / 100)).toBe(true);
+        if (side) expect(s.y0 >= 0 && s.y0 <= Math.floor((hz * 40) / 100)).toBe(true);
+        else expect(s.y0 === -s.radius || (s.y0 >= Math.floor((hz * 4) / 100) && s.y0 <= Math.floor((hz * 30) / 100))).toBe(true);
+        expect(s.x2 >= Math.floor((w * 6) / 100) && s.x2 <= Math.floor((w * 94) / 100)).toBe(true);
+        const span = s.kind === "star" ? RULES.spawn.star.lifeMs : RULES.spawn[s.kind].lifeMs;
+        const floor = s.kind === "star" ? Math.floor((span[0] * (1000 - Math.floor(s.spawnMs / 400))) / 1000) : span[0];
+        expect(s.lifeMs >= floor && s.lifeMs <= span[1]).toBe(true);
       }
     }
   });
