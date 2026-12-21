@@ -9,7 +9,8 @@ import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
-import type { MemberRow, RoleRow } from "@/lib/auth/members";
+import type { MemberRow } from "@/lib/auth/members";
+import type { RoleSummary } from "@/lib/auth/role-summary";
 import type { StaffProfile } from "@/lib/staff/admin";
 
 async function send(url: string, method: "POST" | "PATCH", body: unknown): Promise<StaffProfile> {
@@ -33,7 +34,7 @@ export function ProfilesTab({
   onMoved,
 }: {
   members: MemberRow[];
-  roles: RoleRow[];
+  roles: readonly RoleSummary[];
   profiles: StaffProfile[];
   setProfiles: (update: (rows: StaffProfile[]) => StaffProfile[]) => void;
   linkedProfileIds: ReadonlySet<string>;

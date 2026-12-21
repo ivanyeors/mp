@@ -1,3 +1,4 @@
+import { visibleTabs } from "@/lib/auth/page-tabs";
 import {
   applyRequires,
   isPermission,
@@ -44,11 +45,23 @@ function beyondActor(actor: PolicyActor, keys: ReadonlySet<Permission>, grantsAl
   return [...keys].filter((k) => !actor.permissions.has(k));
 }
 
+export function seesRoleGrants(permissions: Iterable<Permission>): boolean {
+  return visibleTabs("users", permissions).some((t) => t.id === "roles");
+}
+
+const UNNAMED: Readonly<Record<string, string>> = {
+  assign: "You can't give a role with pages you don't have.",
+  "change a Member holding": "You can't change a Member whose role has pages you don't have.",
+};
+
 function subsetRefusal(actor: PolicyActor, role: RoleGrant, verb: string): Decision | null {
   const beyond = beyondActor(actor, permissionsForRoleRow(role), role.grants_all);
   if (beyond === "all") return refuse(403, `Only an Owner or Admin can ${verb} a role with every page.`);
-  if (beyond.length) return refuse(403, `You can't ${verb} a role with pages you don't have: ${labels(beyond)}.`);
-  return null;
+  if (!beyond.length) return null;
+  if (!seesRoleGrants(actor.permissions)) {
+    return refuse(403, UNNAMED[verb] ?? `You can't ${verb} a role with pages you don't have.`);
+  }
+  return refuse(403, `You can't ${verb} a role with pages you don't have: ${labels(beyond)}.`);
 }
 
 export function canAssignRole(actor: PolicyActor, role: PolicyRole): Decision {
@@ -58,11 +71,22 @@ export function canAssignRole(actor: PolicyActor, role: PolicyRole): Decision {
 
 export type MemberChange = { roleId?: string; isActive?: boolean };
 
-export function canUpdateMember(
-  actor: PolicyActor,
+export type RoleAnswers = { readonly key: string; readonly assign: Decision; readonly holder: Decision };
+
+function canChangeHolder(actor: PolicyActor, role: PolicyRole): Decision {
+  if (role.key === OWNER && !actor.isOwner) return refuse(403, "Only an Owner can change an Owner.");
+  return subsetRefusal(actor, role, "change a Member holding") ?? allow;
+}
+
+export function roleAnswers(actor: PolicyActor, role: PolicyRole): RoleAnswers {
+  return { key: role.key, assign: canAssignRole(actor, role), holder: canChangeHolder(actor, role) };
+}
+
+export function decideMemberUpdate(
+  actor: Pick<PolicyActor, "memberId">,
   target: PolicyMember,
   change: MemberChange,
-  roles: ReadonlyMap<string, PolicyRole>,
+  roles: ReadonlyMap<string, RoleAnswers>,
   activeOwners: number,
 ): Decision {
   if (target.id === actor.memberId) {
@@ -70,24 +94,30 @@ export function canUpdateMember(
   }
   const current = roles.get(target.roleId);
   if (!current) return refuse(404, "That Member's role no longer exists.");
-
-  const targetIsOwner = current.key === OWNER;
-  if (targetIsOwner && !actor.isOwner) return refuse(403, "Only an Owner can change an Owner.");
-  const overCurrent = subsetRefusal(actor, current, "change a Member holding");
-  if (overCurrent) return overCurrent;
+  if (!current.holder.ok) return current.holder;
 
   let next = current;
   if (change.roleId !== undefined && change.roleId !== target.roleId) {
     const role = roles.get(change.roleId);
     if (!role) return refuse(400, "That role no longer exists.");
-    const assign = canAssignRole(actor, role);
-    if (!assign.ok) return assign;
+    if (!role.assign.ok) return role.assign;
     next = role;
   }
 
-  const losesOwner = targetIsOwner && target.isActive && (next.key !== OWNER || change.isActive === false);
+  const losesOwner = current.key === OWNER && target.isActive && (next.key !== OWNER || change.isActive === false);
   if (losesOwner && activeOwners <= 1) return refuse(400, "There must be at least one active Owner.");
   return allow;
+}
+
+export function canUpdateMember(
+  actor: PolicyActor,
+  target: PolicyMember,
+  change: MemberChange,
+  roles: ReadonlyMap<string, PolicyRole>,
+  activeOwners: number,
+): Decision {
+  const answers = new Map([...roles].map(([id, role]) => [id, roleAnswers(actor, role)]));
+  return decideMemberUpdate(actor, target, change, answers, activeOwners);
 }
 
 export function normalizeRolePermissions(

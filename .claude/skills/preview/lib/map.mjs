@@ -6,7 +6,8 @@
 // sees them (the sidebars, the dock, the footer), else the page's own title
 // or <h1>, else the route itself. A dynamic route gets one working path when
 // the preview fixtures hold a record for it, and a page's tabs are listed
-// when its own folder spells them out as plain <TabsTrigger> text.
+// when its own folder spells them out as plain <TabsTrigger> text, or, for a
+// page that resolves its tab with the in-page tab registry, from that registry.
 //
 //   node .claude/skills/preview/lib/map.mjs [words]
 
@@ -104,6 +105,19 @@ function ownTitle(src) {
 }
 
 /**
+ * Tabs of a page that picks its tab with `resolveTab("<page>", …)`: the labels
+ * of `PAGE_TABS.<page>` in lib/auth/page-tabs.ts, in order. Those are the tabs
+ * an Owner sees; a role without a tab's key sees fewer.
+ */
+function registryTabs(pageSrc) {
+  const page = pageSrc.match(/\bresolveTab\(\s*"([a-z-]+)"/)?.[1];
+  if (!page) return null;
+  const src = readFileSync(join(repo, "lib/auth/page-tabs.ts"), "utf8");
+  const block = src.match(new RegExp(`\\n  ${page}: \\[([\\s\\S]*?)\\n  \\],`))?.[1];
+  return block ? [...block.matchAll(/\blabel: "([^"]+)"/g)].map((m) => m[1]) : null;
+}
+
+/**
  * Tabs a page's own folder states as plain text, e.g. `<TabsTrigger value="roles">Roles</TabsTrigger>`.
  * A file with any trigger whose text is not plain (a count, a variable, split
  * over lines) is skipped whole: a partial list would read as the full one.
@@ -160,7 +174,8 @@ export async function buildMap() {
     const route = routeOf(file);
     const dynamic = route.includes("[");
     const named = nav.filter((n) => n.href === route);
-    const own = ownTitle(readFileSync(file, "utf8"));
+    const src = readFileSync(file, "utf8");
+    const own = ownTitle(src);
     let example;
     if (dynamic) {
       const f = FIXTURE_PATHS[route];
@@ -177,7 +192,7 @@ export async function buildMap() {
       also: [...named.slice(1).map((n) => n.label), ...named.map((n) => n.tooltip), own].filter(Boolean),
       dynamic,
       example,
-      tabs: tabsIn(dirname(file)),
+      tabs: registryTabs(src) ?? tabsIn(dirname(file)),
     };
   });
   return pages.sort((a, b) => a.route.localeCompare(b.route));

@@ -41,6 +41,30 @@ assert.match(members, /hidden min-w-0 sm:block/);
 assert.match(staff, /flex flex-col gap-2 px-4 py-2\.5 sm:flex-row sm:items-center/);
 assert.match(staff, /min-w-0 break-all font-medium/);
 
+const rolesTab = read("app/[lang]/settings/users/roles-tab.tsx");
+const rolesEditor = read("app/[lang]/settings/users/roles-editor.tsx");
+const rolesCompare = read("app/[lang]/settings/users/roles-compare.tsx");
+const rolesHeader = read("app/[lang]/settings/users/roles-header.tsx");
+const rolesSaveBar = read("app/[lang]/settings/users/roles-save-bar.tsx");
+assert.match(rolesTab, /<aside className="sticky top-4 hidden lg:block">/, "roles-tab.tsx: the role rail is for lg and up only");
+assert.match(rolesTab, /<div className="hidden md:block lg:hidden">\s*<RolesScopeSelect/, "roles-tab.tsx: md to lg picks the role with a Select");
+assert.match(rolesCompare, /<MobileListRow key=\{s\.role\.id\} onClick=\{\(\) => onOpenRole\(s\.role\.id\)\}>/, "roles-compare.tsx: on a phone All roles is a list of roles to open");
+assert.match(rolesCompare, /className="min-h-11 w-full" onClick=\{onCompare\}/, "roles-compare.tsx: Compare two roles is a full-width 44px button");
+assert.match(rolesEditor, /<div className="space-y-3 md:hidden">\s*\{ACCESS_GROUPS\.map/, "roles-editor.tsx: phones get group cards, not the table");
+assert.match(rolesEditor, /"flex min-h-14 items-center gap-2 px-3 py-2"/, "roles-editor.tsx: each phone access row is at least 56px tall");
+assert.equal((rolesEditor.match(/control="switch"/g) ?? []).length, 2, "roles-editor.tsx: both phone ticks are Switches");
+assert.match(rolesHeader, /className="-ml-2 min-h-11 md:hidden" onClick=\{onBack\}/, "roles-header.tsx: a 44px back to All roles on phones");
+assert.match(rolesSaveBar, /sticky bottom-\[calc\(4rem\+var\(--safe-bottom\)\)\]/, "roles-save-bar.tsx: the save bar sits above the dock");
+for (const [name, src] of [
+  ["roles-tab", rolesTab],
+  ["roles-editor", rolesEditor],
+  ["roles-compare", rolesCompare],
+  ["roles-header", rolesHeader],
+  ["roles-cell", read("app/[lang]/settings/users/roles-cell.tsx")],
+] as const) {
+  assert.doesNotMatch(src, /\btitle=\{/, `${name}: a reason is never carried by a hover-only title`);
+}
+
 assert.match(appointments, /flex shrink-0 items-start justify-between gap-3/);
 assert.match(appointments, /<InfoTip label="About Appointments">/);
 

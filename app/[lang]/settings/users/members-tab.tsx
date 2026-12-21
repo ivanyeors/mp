@@ -19,8 +19,9 @@ import {
 import { defaultProfileName } from "@/lib/staff/profile-name";
 import { cn } from "@/lib/utils";
 import { formatAdminRelative } from "@/lib/format/admin-date";
-import type { MemberRow, MemberStatus, RoleRow } from "@/lib/auth/members";
-import { canAssignRole, canUpdateMember, type PolicyActor, type PolicyRole } from "@/lib/auth/role-policy";
+import type { MemberRow, MemberStatus } from "@/lib/auth/members";
+import { decideMemberUpdate, type PolicyActor } from "@/lib/auth/role-policy";
+import type { RoleSummary } from "@/lib/auth/role-summary";
 
 const STATUS_LABEL: Record<MemberStatus, string> = {
   invited: "Invited",
@@ -63,20 +64,17 @@ export function MembersTab({
   actor: PolicyActor;
   members: MemberRow[];
   setMembers: (rows: MemberRow[] | ((rows: MemberRow[]) => MemberRow[])) => void;
-  roles: RoleRow[];
+  roles: readonly RoleSummary[];
   loading: boolean;
   reload: () => Promise<void>;
 }) {
   const [busyId, setBusyId] = useState<string | null>(null);
   const [nowMs] = useState(() => Date.now());
 
-  const rolesById = useMemo(() => new Map<string, PolicyRole>(roles.map((r) => [r.id, r])), [roles]);
+  const rolesById = useMemo(() => new Map(roles.map((r) => [r.id, r])), [roles]);
   const ownerRoleId = roles.find((r) => r.key === "owner")?.id;
   const activeOwners = members.filter((m) => m.roleId === ownerRoleId && m.isActive).length;
-  const assignable = useMemo(
-    () => new Map(roles.map((r) => [r.id, canAssignRole(actor, r)])),
-    [actor, roles],
-  );
+  const assignable = useMemo(() => new Map(roles.map((r) => [r.id, r.assign])), [roles]);
 
   async function patch(member: MemberRow, body: { role_id?: string; is_active?: boolean }) {
     setBusyId(member.id);
@@ -98,8 +96,8 @@ export function MembersTab({
   }
 
   const rows = members.map((m) => {
-    const lock = canUpdateMember(actor, { id: m.id, roleId: m.roleId, isActive: m.isActive }, {}, rolesById, activeOwners);
-    const toggle = canUpdateMember(
+    const lock = decideMemberUpdate(actor, { id: m.id, roleId: m.roleId, isActive: m.isActive }, {}, rolesById, activeOwners);
+    const toggle = decideMemberUpdate(
       actor,
       { id: m.id, roleId: m.roleId, isActive: m.isActive },
       { isActive: !m.isActive },
@@ -312,7 +310,7 @@ function InviteDialog({
   assignable,
   onInvited,
 }: {
-  roles: RoleRow[];
+  roles: readonly RoleSummary[];
   assignable: Map<string, { ok: boolean }>;
   onInvited: () => Promise<void>;
 }) {
