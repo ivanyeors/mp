@@ -136,6 +136,34 @@ describe("staffWorkSummary", () => {
     expect(s.totals.measuredByStaff).toBe(2);
   });
 
+  it("credits the original Measured by of a Result changed after its dates, read from the earliest change row", async () => {
+    const R6 = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa6";
+    const R7 = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa7";
+    const made = { status: "held", paired_build_id: null, reordered_from: null, measured_by_staff_id: AMY, assisted_by_admin_id: null };
+    h.db.mp_config_responses!.push(
+      { id: R6, created_at: "2026-12-10T02:00:00.000Z", ...made },
+      { id: R7, created_at: "2026-12-11T02:00:00.000Z", ...made },
+    );
+    const staff = (id: string) => ({ measured_by_type: "staff", measured_by_staff_id: id });
+    h.db.admin_audit_log!.push(
+      audit("result.measured_by_change", R6, "2026-12-22T02:00:00.000Z", { before: staff(AMY), after: staff(AMY) }),
+      audit("result.measured_by_change", R6, "2026-12-20T02:00:00.000Z", { before: staff(BEN), after: staff(AMY) }),
+      audit("result.measured_by_set", R7, "2027-01-04T02:00:00.000Z", { before: null, after: staff(AMY) }),
+      audit("result.measured_by_change", R7, "2027-01-05T02:00:00.000Z", { before: staff(BEN), after: staff(AMY) }),
+    );
+    const s = await staffWorkSummary({ range: { from: "2026-12-01", to: "2026-12-15" }, scope: "all" });
+    const profiles = s.logins[0]!.profiles;
+    expect(profiles.find((p) => p.name === "Ben")).toMatchObject({ results: 2, counts: { measured: 2, built: 0, payment: 0, other: 0 } });
+    expect(profiles.find((p) => p.name === "Amy")!.counts.measured).toBe(0);
+    expect(s.totals.measuredByStaff).toBe(2);
+    expect(JSON.stringify(s)).not.toMatch(/measured_by_type|secret/);
+    const ben = await staffWorkResults({ range: { from: "2026-12-01", to: "2026-12-15" }, who: { memberId: STUDIO, profileId: BEN }, kind: "measured", cursor: null });
+    expect(ben.rows.map((r) => [r.resultId, r.actions])).toEqual([
+      [R6, [{ label: "Measured", at: "2026-12-10T02:00:00.000Z", fromMeasuredBy: true }]],
+      [R3, [{ label: "Measured", at: "2026-12-03T02:00:00.000Z", fromMeasuredBy: true }]],
+    ]);
+  });
+
   it("has no recording date before any new action was written", async () => {
     h.db.admin_audit_log = h.db.admin_audit_log!.filter((r) => r.action === "result.cancel");
     expect((await staffWorkSummary({ range: RANGE, scope: "all" })).recordedSince).toBeNull();

@@ -39,9 +39,8 @@ export const STAFF_WORK_ACTIONS = Object.keys(RESULT_WORK) as ResultWorkAction[]
 
 export const ACTIONS_STAFF_WORK_ADDED = STAFF_WORK_ACTIONS.filter((a) => !RECORDED_BEFORE_STAFF_WORK.has(a));
 
-const MEASURED_BY_ACTIONS: ResultWorkAction[] = ["result.measured_by_set", "result.measured_by_change"];
-
-const MEASURED_ROWS = new Set<string>(MEASURED_BY_ACTIONS);
+const MEASURED_BY_SET: ResultWorkAction = "result.measured_by_set";
+const MEASURED_BY_CHANGE: ResultWorkAction = "result.measured_by_change";
 
 export type StaffWorkRange = { from: string; to: string };
 
@@ -125,12 +124,14 @@ export type WorkRole = { id: string; name: string };
 
 export type WorkProfile = { id: string; name: string; admin_user_id: string; created_at: string; archived_at: string | null };
 
+export type MeasuredByRow = { entity_id: string; action: string; created_at: string; before: unknown };
+
 export type StaffWorkFacts = {
   range: StaffWorkRange;
   recordedSince: string | null;
   audit: readonly WorkAuditRow[];
   results: readonly WorkResultRow[];
-  measuredByRowIds: readonly string[];
+  measuredByHistory: readonly MeasuredByRow[];
   logins: readonly WorkLogin[];
   roles: readonly WorkRole[];
   profiles: readonly WorkProfile[];
@@ -253,8 +254,22 @@ function staffWorkLedger(facts: StaffWorkFacts): Ledger {
     if (done.at > worked.latestAt) worked.latestAt = done.at;
   };
 
-  const measuredRow = new Set<string>(facts.measuredByRowIds);
-  for (const row of facts.audit) if (row.entity_id && MEASURED_ROWS.has(row.action)) measuredRow.add(row.entity_id);
+  const setRow = new Set<string>();
+  const firstChange = new Map<string, MeasuredByRow>();
+  for (const row of [...facts.measuredByHistory, ...facts.audit]) {
+    if (row.entity_id && row.action === MEASURED_BY_SET) setRow.add(row.entity_id);
+  }
+  for (const row of facts.measuredByHistory) {
+    const seen = firstChange.get(row.entity_id);
+    if (row.action === MEASURED_BY_CHANGE && (!seen || instant(row.created_at) < instant(seen.created_at))) firstChange.set(row.entity_id, row);
+  }
+  const originalMeasuredBy = (r: WorkResultRow) => {
+    const change = firstChange.get(r.id);
+    if (!change) return { byStaff: Boolean(r.measured_by_staff_id), staffId: r.measured_by_staff_id };
+    const before = (change.before && typeof change.before === "object" ? change.before : {}) as Record<string, unknown>;
+    const staffId = typeof before.measured_by_staff_id === "string" ? before.measured_by_staff_id : null;
+    return { byStaff: before.measured_by_type === "staff", staffId };
+  };
   const audit = facts.audit
     .filter((row) => row.entity_id && isResultWorkAction(row.action) && inRange(instant(row.created_at)))
     .sort((a, b) => instant(a.created_at).localeCompare(instant(b.created_at)));
@@ -267,11 +282,11 @@ function staffWorkLedger(facts: StaffWorkFacts): Ledger {
   for (const r of facts.results) {
     const at = instant(r.created_at);
     if (!inRange(at) || r.reordered_from) continue;
-    if (!r.measured_by_staff_id && r.status != null) byCustomer.add(foldOf(r.id));
-    const measurer = ofProfile(r.measured_by_staff_id);
-    if (measurer && !measuredRow.has(r.id)) {
-      add(measurer, r.id, { action: "measured_by", ...MEASURED_BY_WORK, at, fromMeasuredBy: true });
-    }
+    const original = setRow.has(r.id) ? null : originalMeasuredBy(r);
+    const byStaff = original ? original.byStaff : Boolean(r.measured_by_staff_id);
+    if (!byStaff && r.status != null) byCustomer.add(foldOf(r.id));
+    const measurer = original?.byStaff ? ofProfile(original.staffId) : null;
+    if (measurer) add(measurer, r.id, { action: "measured_by", ...MEASURED_BY_WORK, at, fromMeasuredBy: true });
     if (r.assisted_by_admin_id && loginsById.has(r.assisted_by_admin_id)) {
       add(onLogin(r.assisted_by_admin_id, at), r.id, { action: "assist_link", ...ASSIST_LINK_WORK, at });
     }
@@ -438,7 +453,7 @@ export function staffWorkRows(
       exists: lead !== null,
       customerName: members.map((m) => text(m.customer_name)).find(Boolean) ?? null,
       customerEmail: members.map((m) => text(m.customer_email)).find(Boolean) ?? null,
-      paired: members.length > 1 || Boolean(lead?.paired_build_id) || item.ids.size > 1,
+      paired: members.length > 1 || Boolean(lead?.paired_build_id) || [...item.ids].some((id) => id !== item.resultId),
       reorder: Boolean(lead?.reordered_from),
       status,
       kinds: KINDS_OF_WORK.filter((k) => item.kinds.has(k)),
@@ -512,27 +527,25 @@ export async function loadStaffWorkFacts(range: StaffWorkRange, roles?: WorkRole
   )) as WorkResultRow[];
   for (const r of linked) results.set(r.id, r);
 
-  const measuredInRange = new Set(audit.filter((a) => MEASURED_ROWS.has(a.action)).map((a) => a.entity_id));
+  const setInRange = new Set(audit.filter((a) => a.action === MEASURED_BY_SET).map((a) => a.entity_id));
   const createdInRange = (r: WorkResultRow) => instant(r.created_at) >= start && instant(r.created_at) < end;
-  const unmeasured = [...results.values()]
-    .filter((r) => r.measured_by_staff_id && !r.reordered_from && !measuredInRange.has(r.id) && createdInRange(r))
-    .map((r) => r.id);
-  const measuredElsewhere = (await selectAllIn(unmeasured, (ids) =>
+  const unset = [...results.values()].filter((r) => !r.reordered_from && !setInRange.has(r.id) && createdInRange(r)).map((r) => r.id);
+  const measuredByHistory = (await selectAllIn(unset, (ids) =>
     admin
       .from("admin_audit_log")
-      .select("entity_id")
+      .select("entity_id, action, created_at, before")
       .eq("entity_type", RESULT_WORK_ENTITY)
-      .in("action", MEASURED_BY_ACTIONS)
+      .in("action", [MEASURED_BY_SET, MEASURED_BY_CHANGE])
       .in("entity_id", ids)
       .order("id"),
-  )) as Array<{ entity_id: string }>;
+  )) as MeasuredByRow[];
 
   return {
     range,
     recordedSince,
     audit,
     results: [...results.values()],
-    measuredByRowIds: [...new Set(measuredElsewhere.map((m) => m.entity_id))],
+    measuredByHistory,
     logins,
     roles: allRoles,
     profiles,

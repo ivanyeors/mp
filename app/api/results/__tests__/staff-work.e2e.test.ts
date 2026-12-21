@@ -528,14 +528,14 @@ describe("Staff work reads a Paired build as one Result after one of its builds 
       .rows("admin_audit_log")
       .filter((r) => r.entity_id === id)
       .map((r) => [r.action, (r.after as Row | null)?.paired_build_id]);
-  const read = async () => {
+  const read = async (who = { memberId: "member-solo", profileId: SOLO }) => {
     f.rows("admin_roles").push({ id: "r", key: "admin", name: "Admin" });
     f.rows("admin_users").push(
       { id: "member-solo", email: "solo@x.test", auth_user_id: "user-solo", is_active: true, role_id: "r" },
       { id: "member-studio", email: "studio@x.test", auth_user_id: "user-studio", is_active: true, role_id: "r" },
     );
     const summary = await staffWorkSummary({ range: DAY, scope: "all" });
-    const drill = await staffWorkResults({ range: DAY, who: { memberId: "member-solo", profileId: SOLO }, kind: "all", cursor: null });
+    const drill = await staffWorkResults({ range: DAY, who, kind: "all", cursor: null });
     return { summary, solo: summary.logins.find((l) => l.email === "solo@x.test")!.profiles, drill };
   };
 
@@ -567,6 +567,30 @@ describe("Staff work reads a Paired build as one Result after one of its builds 
     const { summary, solo, drill } = await read();
     expect(solo).toEqual([expect.objectContaining({ profileId: SOLO, results: 1, counts: { measured: 0, built: 1, payment: 0, other: 1 } })]);
     expect(summary.totals).toMatchObject({ results: 1, built: 1 });
+    expect(drill.rows).toEqual([
+      expect.objectContaining({ resultId: ANCHOR, exists: false, status: "Deleted", paired: true, customerEmail: "ada@x.test" }),
+    ]);
+  });
+
+  it("Jess saves only the Mbolster and Kai deletes the anchor: Jess's row is the anchor, paired, from the surviving Mbolster", async () => {
+    expect((await holdPair()).status).toBe(200);
+    h.cookie = JESS;
+    expect((await assignBolster(SHARED)).status).toBe(200);
+    h.cookie = KAI;
+    const deleted = await as(SHARED, () =>
+      call(responseRoute.DELETE(new Request(`${BASE}/api/mp-config/responses/${ANCHOR}`, { method: "DELETE" }) as never, params(ANCHOR))),
+    );
+    expect(deleted.status, JSON.stringify(deleted.body)).toBe(200);
+    expect(R(COMP)).toMatchObject({ status: "cancelled", paired_build_id: null });
+    expect(work()).toEqual([
+      row("result.assign", COMP, "studio@x.test", JESS),
+      row("result.delete", ANCHOR, "studio@x.test", KAI),
+      row("result.cancel", COMP, "studio@x.test", KAI),
+    ]);
+
+    const { summary, drill } = await read({ memberId: "member-studio", profileId: JESS });
+    const studio = summary.logins.find((l) => l.email === "studio@x.test")!.profiles;
+    expect(studio.find((p) => p.profileId === JESS)).toMatchObject({ results: 1, counts: { measured: 0, built: 1, payment: 0, other: 0 } });
     expect(drill.rows).toEqual([
       expect.objectContaining({ resultId: ANCHOR, exists: false, status: "Deleted", paired: true, customerEmail: "ada@x.test" }),
     ]);
