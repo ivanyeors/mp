@@ -50,6 +50,7 @@ vi.mock("@/lib/email-campaigns/store", async (importOriginal) => ({
     h.writes.push("saveKeepSending");
     return KEEP_SENDING_OFF;
   }),
+  archiveCampaign: vi.fn(async () => void h.writes.push("archiveCampaign")),
 }));
 
 const actions = await import("../actions");
@@ -142,6 +143,28 @@ describe("Email campaigns: drafting takes campaigns-edit, sending takes campaign
     signIn("viewer");
     await expect(actions.saveCampaign(ID, renamed(started))).rejects.toThrow("Forbidden");
     expect(h.writes).toEqual([]);
+  });
+
+  it("campaigns-edit without campaigns-send is refused archiving a started campaign, which would stop its sending", async () => {
+    signIn("writer");
+    await expect(actions.archiveCampaignAction(ID)).rejects.toThrow("Forbidden");
+    expect(h.writes).toEqual([]);
+  });
+
+  it.each([
+    ["a draft", { lockedAt: null, completedAt: null }],
+    ["a completed campaign", { completedAt: "2026-12-01T00:00:00Z" }],
+  ])("campaigns-edit without campaigns-send archives %s", async (_what, state) => {
+    signIn("writer");
+    h.campaign = { ...h.campaign, ...state };
+    expect(await actions.archiveCampaignAction(ID)).toEqual({ ok: true });
+    expect(h.writes).toEqual(["archiveCampaign"]);
+  });
+
+  it("campaigns-send archives a started campaign", async () => {
+    signIn("sender");
+    expect(await actions.archiveCampaignAction(ID)).toEqual({ ok: true });
+    expect(h.writes).toEqual(["archiveCampaign"]);
   });
 
   it("campaigns-send gets past the gate to complete and to change Keep sending", async () => {

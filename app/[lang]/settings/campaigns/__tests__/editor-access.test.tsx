@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
 vi.mock("../actions", () => ({
@@ -16,6 +17,12 @@ vi.mock("../actions", () => ({
 vi.mock("next/navigation", () => ({
   usePathname: () => "/en-sg/settings/campaigns/x",
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
+}));
+vi.mock("@/components/ui/dropdown-menu", () => ({
+  DropdownMenu: ({ children }: { children: ReactNode }) => <div>{children}</div>,
+  DropdownMenuTrigger: ({ children }: { children: ReactNode }) => <>{children}</>,
+  DropdownMenuContent: ({ children }: { children: ReactNode }) => <div data-more-menu>{children}</div>,
+  DropdownMenuItem: ({ children }: { children: ReactNode }) => <button type="button" data-menu-item>{children}</button>,
 }));
 
 const { CampaignEditor } = await import("../campaign-editor");
@@ -42,18 +49,26 @@ const render = (campaign: typeof DRAFT | typeof STARTED, can: { canEdit: boolean
 const text = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/\s+/g, " ");
 const button = (html: string, label: string) => new RegExp(`<button[^>]*>(?:(?!</button>).)*${label}`, "s").test(html);
 
+const menu = (html: string) => {
+  const more = html.slice(html.indexOf('aria-label="More: duplicate or archive"'));
+  const items = more.slice(more.indexOf("<div data-more-menu"), more.indexOf("</div>"));
+  return [...items.matchAll(/<button type="button" data-menu-item="true">([\s\S]*?)<\/button>/g)].map((m) => text(m[1]).trim());
+};
+
 const SEND = ["Check who it goes to", "Complete campaign"];
 const EDIT = ["Send test", "Duplicate to change it"];
 
 describe("the Campaign editor by role", () => {
   it("offers a started campaign's Send controls to campaigns-send", () => {
     const html = render(STARTED, { canEdit: true, canSend: true });
+    expect(menu(html)).toEqual(["Duplicate", "Archive"]);
     for (const label of [...SEND, ...EDIT]) expect(button(html, label), label).toBe(true);
     expect(html).toContain('id="keep-cap"');
   });
 
-  it("gives Edit without Send the test and Duplicate, and no Send button, Complete or Keep sending controls", () => {
+  it("gives Edit without Send the test and Duplicate, and no Send button, Complete, Archive or Keep sending controls", () => {
     const html = render(STARTED, { canEdit: true, canSend: false });
+    expect(menu(html)).toEqual(["Duplicate"]);
     for (const label of EDIT) expect(button(html, label), label).toBe(true);
     for (const label of SEND) expect(button(html, label), label).toBe(false);
     expect(html).not.toContain('id="keep-cap"');
@@ -61,8 +76,9 @@ describe("the Campaign editor by role", () => {
     expect(text(html)).toContain("Waves");
   });
 
-  it("lets Edit without Send save a draft, with no Send button", () => {
+  it("lets Edit without Send save and archive a draft, with no Send button", () => {
     const html = render(DRAFT, { canEdit: true, canSend: false });
+    expect(menu(html)).toEqual(["Duplicate", "Archive"]);
     expect(button(html, "Save changes")).toBe(true);
     expect(button(html, "Clear all")).toBe(true);
     expect(html).toContain('aria-label="Undo"');
