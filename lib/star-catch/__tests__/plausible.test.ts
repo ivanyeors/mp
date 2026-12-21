@@ -5,18 +5,24 @@ import { FLAG_DEAD_CENTRE, FLAG_INSTANT, FLAG_METRONOME, plausibilityFlags } fro
 import { rng } from "../prng";
 import { createRound, end, tap, type Round } from "../round";
 import { RULES } from "../rules";
+import { FAST_MASHER, HONEST_MASHER, mashPlan, mashTimes, runPlan, type Planned } from "./bots";
 import { inField } from "./helpers";
 
 const ROUNDS = 500;
 
 type Aim = (r: ReturnType<typeof rng>, star: Round["stars"][number]) => { t: number; dx: number; dy: number } | null;
+type Mash = (r: ReturnType<typeof rng>, field: FieldId, star: Round["stars"][number]) => Planned[];
 
-function play(seed: number, field: FieldId, aim: Aim, emptyEvery = 0): { round: Round; taps: number[] } {
+function play(seed: number, field: FieldId, aim: Aim, emptyEvery = 0, masher?: Mash): { round: Round; taps: number[] } {
   const round = createRound(RULES, seed, field);
   const r = rng(seed ^ 0x5eed, 9);
   const { w, h } = FIELDS[field];
-  const plan: { t: number; x: number; y: number }[] = [];
+  const plan: Planned[] = [];
   for (const star of round.stars) {
+    if (masher && star.kind === "turquoise") {
+      plan.push(...masher(r, field, star));
+      continue;
+    }
     const a = aim(r, star);
     if (!a) continue;
     let t = Math.min(a.t, star.endMs - 1);
@@ -25,12 +31,10 @@ function play(seed: number, field: FieldId, aim: Aim, emptyEvery = 0): { round: 
     if (e < 0 || t >= star.endMs) continue;
     const x = Math.min(w, Math.max(0, starX(star, e) + a.dx));
     const y = Math.min(h, Math.max(0, starY(star, e) + a.dy));
-    plan.push({ t, x, y });
+    plan.push({ t, x, y, star: star.kind === "turquoise" ? star.index : -1 });
   }
-  if (emptyEvery > 0) for (let t = 1500; t < 59000; t += emptyEvery + r.below(emptyEvery)) plan.push({ t, x: r.below(w + 1), y: r.below(h + 1) });
-  plan.sort((p, q) => p.t - q.t);
-  const taps: number[] = [];
-  for (const p of plan) if (tap(round, p.t, p.x, p.y)) taps.push(p.t, p.x, p.y);
+  if (emptyEvery > 0) for (let t = 1500; t < 59000; t += emptyEvery + r.below(emptyEvery)) plan.push({ t, x: r.below(w + 1), y: r.below(h + 1), star: -1 });
+  const taps = runPlan(round, plan);
   end(round);
   return { round, taps };
 }
@@ -57,15 +61,28 @@ const instant: Aim = (r, star) => {
   return { t: star.spawnMs + 30 + r.below(60), ...noisy(r, 0, 6) };
 };
 
-function rounds(aim: Aim, emptyEvery = 0): { flags: number; catches: number; score: number }[] {
+const honestMasher: Mash = (r, field, star) => mashPlan(r, field, star, HONEST_MASHER);
+const fastMasher: Mash = (r, field, star) => mashPlan(r, field, star, FAST_MASHER);
+
+const centreMasher: Mash = (r, field, star) =>
+  mashTimes(r, field, star, { ...HONEST_MASHER, gapMs: [100, 100], pausePct: 0 }).map((t) => ({
+    t,
+    star: star.index,
+    x: starX(star, t - star.spawnMs),
+    y: starY(star, t - star.spawnMs),
+  }));
+
+function rounds(aim: Aim, emptyEvery = 0, masher?: Mash) {
   const out = [];
   for (let i = 0; i < ROUNDS; i += 1) {
     const field: FieldId = i % 2 === 0 ? "wide" : "tall";
-    const { round, taps } = play(1000 + i * 7919, field, aim, emptyEvery);
+    const { round, taps } = play(1000 + i * 7919, field, aim, emptyEvery, masher);
     out.push({
       flags: plausibilityFlags(round, taps),
       catches: round.events.filter((e) => e.type === "catch").length,
       score: round.catchScore,
+      turquoiseTaps: round.turquoiseTaps,
+      turquoiseCaught: round.caughtBy.turquoise,
     });
   }
   return out;
@@ -78,9 +95,30 @@ describe("plausibility flags on synthetic rounds", () => {
     expect(Math.min(...all.map((r) => r.catches))).toBeGreaterThan(40);
   });
 
+  it("never flags an honest masher on turquoise stars (uneven gaps and pauses, off-centre, following the moving star) over 500 rounds", () => {
+    const all = rounds(human, 2500, honestMasher);
+    expect(all.filter((r) => r.flags !== 0)).toEqual([]);
+    const taps = all.map((r) => r.turquoiseTaps).sort((a, b) => a - b);
+    expect(taps[Math.floor(taps.length / 2)]).toBeGreaterThanOrEqual(60);
+  });
+
+  it("never flags a fast honest masher that catches turquoise stars fully over 500 rounds", () => {
+    const all = rounds(human, 2500, fastMasher);
+    expect(all.filter((r) => r.flags !== 0)).toEqual([]);
+    expect(all.filter((r) => r.turquoiseCaught > 0).length).toBeGreaterThan(ROUNDS / 2);
+    expect(all.filter((r) => r.turquoiseCaught === 2).length).toBeGreaterThan(ROUNDS / 10);
+  });
+
   it("always flags a bot that taps every star dead centre", () => {
     const all = rounds(centre);
     expect(all.every((r) => (r.flags & FLAG_DEAD_CENTRE) !== 0)).toBe(true);
+  });
+
+  it("always flags a bot that taps every star dead centre and mashes turquoise stars dead centre on a fixed beat", () => {
+    const all = rounds(centre, 0, centreMasher);
+    expect(all.every((r) => (r.flags & FLAG_DEAD_CENTRE) !== 0)).toBe(true);
+    expect(all.every((r) => (r.flags & FLAG_METRONOME) !== 0)).toBe(false);
+    expect(Math.min(...all.map((r) => r.turquoiseTaps))).toBeGreaterThan(40);
   });
 
   it("always flags a bot that taps stars faster than sight allows", () => {
