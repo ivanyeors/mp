@@ -52,13 +52,14 @@ assert.match(tree, /aria-label=\{`Drag \$\{title\} to reorder`\}/, "drag handle 
 assert.match(editorCode, /aria-pressed=\{locale === code\}/, "the language switch announces state");
 assert.match(editorCode, /aria-label="Editing language"/, "the language group is named");
 
-const sectionFiles = readdirSync(join(ROOT, "components/sections/landing")).filter((f) => f.endsWith(".tsx"));
+const sectionFiles = [
+  ...readdirSync(join(ROOT, "components/sections/landing"))
+    .filter((f) => f.endsWith(".tsx"))
+    .map((f) => join("components/sections/landing", f)),
+  "components/explore/explore-card.tsx",
+];
 for (const file of sectionFiles) {
-  assert.doesNotMatch(
-    readCode(join("components/sections/landing", file)),
-    /<img\s/,
-    `${file} uses next/image, not a raw img`,
-  );
+  assert.doesNotMatch(readCode(file), /<img\s/, `${file} uses next/image, not a raw img`);
 }
 
 console.log("page-builder-inspector self-check ok");

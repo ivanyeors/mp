@@ -34,11 +34,14 @@ assert.doesNotMatch(
 );
 assert.match(dispatcher, /CustomFullWidthImageSection/, "the inline case was extracted to a component");
 
-const sectionFiles = readdirSync(join(ROOT, "components/sections/landing")).filter(
-  (f) => f.endsWith(".tsx") && f !== "landing-section.tsx",
-);
+const sectionFiles = [
+  ...readdirSync(join(ROOT, "components/sections/landing"))
+    .filter((f) => f.endsWith(".tsx") && f !== "landing-section.tsx")
+    .map((f) => join("components/sections/landing", f)),
+  "components/explore/explore-card.tsx",
+];
 for (const file of sectionFiles) {
-  const src = read(join("components/sections/landing", file));
+  const src = read(file);
   assert.doesNotMatch(
     src,
     /resolveContentLocale|readLocalisedValue|isLocaleMap/,

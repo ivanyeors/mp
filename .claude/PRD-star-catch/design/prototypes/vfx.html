@@ -1,0 +1,396 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Star catch: effects prototype</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #0a0f2c; overflow: hidden; font-family: ui-rounded, "SF Pro Rounded", system-ui, sans-serif; }
+  canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  #pops { position: absolute; inset: 0; pointer-events: none; }
+  .pop { position: absolute; left: 0; top: 0; font-weight: 800; font-size: 20px; letter-spacing: 0.01em; white-space: nowrap; will-change: transform, opacity; text-shadow: 0 1px 0 rgba(10, 15, 44, 0.55), 0 0 12px rgba(10, 15, 44, 0.6); }
+  .pop small { font-size: 0.72em; font-weight: 700; margin-left: 0.3em; opacity: 0.9; }
+  #hud { position: absolute; left: 12px; bottom: 10px; color: #aab4e8; font: 12px/1.4 ui-monospace, monospace; opacity: 0.75; }
+</style>
+<script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js"}}</script>
+</head>
+<body>
+<div id="pops"></div>
+<div id="hud"></div>
+<script type="module">
+import * as THREE from "three";
+import { createStarFx, SKY_WARP_GLSL } from "./vfx-starfx.js";
+
+const params = new URLSearchParams(location.search);
+const freeze = params.has("t") ? Number(params.get("t")) : null;
+const featured = Math.max(0, ["star", "gold", "rainbow"].indexOf(params.get("kind") || "rainbow"));
+const reduced = params.get("rm") === "1";
+const quality = params.has("q") ? Number(params.get("q")) : 2;
+const hideHud = params.get("hud") === "0";
+
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, powerPreference: "low-power" });
+document.body.prepend(renderer.domElement);
+const scene = new THREE.Scene();
+const camera = new THREE.Camera();
+const hex = (h) => {
+  const n = parseInt(h.slice(1), 16);
+  return new THREE.Vector3(((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255);
+};
+
+const SCREEN_VERT = `
+varying vec2 vNdc;
+void main() {
+  vNdc = position.xy;
+  gl_Position = vec4(position.xy, 1.0, 1.0);
+}`;
+const SKY_FRAG = `
+precision highp float;
+varying vec2 vNdc;
+uniform vec3 uTop, uMid, uHorizon, uGlow;
+uniform vec3 uWell;
+uniform float uHorizonY, uAspect, uTime, uStars, uWarp;
+float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+void main() {
+  float h = clamp((vNdc.y - uHorizonY) / (1.0 - uHorizonY), 0.0, 1.0);
+  vec3 col = mix(uHorizon, uMid, smoothstep(0.0, 0.46, h));
+  col = mix(col, uTop, smoothstep(0.3, 1.0, h));
+  if (uStars > 0.01) {
+${SKY_WARP_GLSL}
+    vec2 id = floor(g);
+    float r = hash(id);
+    if (r > 0.9) {
+      vec2 off = (vec2(hash(id + 1.3), hash(id + 7.1)) - 0.5) * 0.7;
+      float d = length(fract(g) - 0.5 - off);
+      float size = 0.035 + 0.06 * hash(id + 3.7);
+      float twinkle = 0.65 + 0.35 * sin(uTime * (0.8 + r * 2.4) + r * 40.0);
+      col += vec3(1.0, 0.97, 0.9) * smoothstep(size, 0.0, d) * twinkle * uStars * smoothstep(0.02, 0.35, h);
+    }
+  }
+  gl_FragColor = vec4(col, 1.0);
+}`;
+const LAND_FRAG = `
+precision highp float;
+varying vec2 vNdc;
+uniform vec2 uView, uAnchor;
+uniform vec3 uDeep, uShallow, uTint;
+uniform float uHorizonY, uWool, uGlow, uTime;
+uniform vec3 uGlowTint;
+void main() {
+  vec2 p = (vNdc * 0.5 + 0.5) * uView;
+  p.y = uView.y - p.y;
+  vec4 col = vec4(0.0);
+  if (vNdc.y < uHorizonY) col = vec4(mix(uShallow, uDeep, clamp((uHorizonY - vNdc.y) * 2.2, 0.0, 1.0)), 1.0);
+  vec2 q = (p - uAnchor - vec2(0.0, uWool * 1.25)) / vec2(uWool * 4.6, uWool * 0.75);
+  float top = 1.0 - smoothstep(0.96, 1.0, length(q));
+  vec2 c = (p - uAnchor - vec2(0.0, uWool * 2.4)) / vec2(uWool * 3.9, uWool * 1.9);
+  float cliff = (1.0 - smoothstep(0.97, 1.0, length(c))) * step(uAnchor.y + uWool * 1.25, p.y);
+  col = mix(col, vec4(vec3(0.36, 0.3, 0.3) * uTint, 1.0), cliff);
+  col = mix(col, vec4(vec3(0.42, 0.78, 0.4) * uTint + uGlowTint * uGlow * 0.12, 1.0), top);
+  vec2 hd = (p - uAnchor - vec2(uWool * 0.95, uWool * 0.1)) / (uWool * 0.46);
+  vec2 lg = (p - uAnchor - vec2(0.0, uWool * 0.9));
+  float legs = step(abs(abs(lg.x) - uWool * 0.42), uWool * 0.1) * step(abs(lg.y), uWool * 0.32);
+  col = mix(col, vec4(vec3(0.16, 0.16, 0.3), 1.0), legs);
+  vec2 b = (p - uAnchor) / uWool;
+  float bump = 1.0 + 0.07 * sin(atan(b.y, b.x) * 9.0);
+  float r = length(b * vec2(0.86, 1.0)) / bump;
+  float body = 1.0 - smoothstep(0.96, 1.0, r);
+  float spark = step(0.93, fract(sin(dot(floor(b * 9.0 + vec2(uTime * 0.25, 0.0)), vec2(127.1, 311.7))) * 43758.5453));
+  vec3 wool = mix(vec3(0.16, 0.36, 0.8), vec3(0.3, 0.9, 0.88), (1.0 - smoothstep(0.1, 0.9, r + b.y * 0.3)));
+  wool += vec3(0.7, 1.0, 1.0) * spark * 0.35;
+  wool = wool * (0.55 + 0.3 * min(uGlow, 1.0)) + uGlowTint * min(uGlow, 1.2) * 0.4 + vec3(1.0) * max(uGlow - 1.0, 0.0) * 0.35;
+  float aura = exp(-max(r - 1.0, 0.0) * 2.2) * (0.16 + 0.42 * uGlow) * (1.0 - body);
+  col.rgb += mix(vec3(0.3, 0.85, 0.9), uGlowTint, min(uGlow, 1.0)) * aura;
+  col = mix(col, vec4(wool, 1.0), body);
+  float head = 1.0 - smoothstep(0.92, 1.0, length(hd * vec2(1.0, 0.82)));
+  col = mix(col, vec4(vec3(0.17, 0.17, 0.32), 1.0), head);
+  col.rgb = mix(col.rgb, vec3(1.0), (1.0 - smoothstep(0.12, 0.18, length(hd - vec2(0.3, -0.15)))) * head);
+  gl_FragColor = col;
+}`;
+
+const skyUniforms = {
+  uTop: { value: new THREE.Vector3() },
+  uMid: { value: new THREE.Vector3() },
+  uHorizon: { value: new THREE.Vector3() },
+  uGlow: { value: new THREE.Vector3() },
+  uHorizonY: { value: -0.2 },
+  uAspect: { value: 1 },
+  uTime: { value: 0 },
+  uStars: { value: 1 },
+};
+const fx = createStarFx({ THREE, reducedMotion: reduced });
+fx.setQuality(quality);
+Object.assign(skyUniforms, fx.sky);
+
+const screen = new THREE.PlaneGeometry(2, 2);
+const sky = new THREE.Mesh(screen, new THREE.ShaderMaterial({ vertexShader: SCREEN_VERT, fragmentShader: SKY_FRAG, uniforms: skyUniforms, depthTest: false, depthWrite: false }));
+sky.frustumCulled = false;
+sky.renderOrder = -10;
+const landUniforms = {
+  uView: { value: new THREE.Vector2(1, 1) },
+  uAnchor: { value: new THREE.Vector2() },
+  uDeep: { value: new THREE.Vector3() },
+  uShallow: { value: new THREE.Vector3() },
+  uTint: { value: new THREE.Vector3() },
+  uGlowTint: { value: new THREE.Vector3(0.49, 0.95, 0.9) },
+  uHorizonY: skyUniforms.uHorizonY,
+  uWool: { value: 30 },
+  uGlow: { value: 0.35 },
+  uTime: skyUniforms.uTime,
+};
+const land = new THREE.Mesh(screen, new THREE.ShaderMaterial({ vertexShader: SCREEN_VERT, fragmentShader: LAND_FRAG, uniforms: landUniforms, transparent: true, depthTest: false, depthWrite: false }));
+land.frustumCulled = false;
+land.renderOrder = 19.5;
+fx.front.children[0].material.depthTest = false;
+scene.add(sky, fx.front, land, fx.over);
+
+const DUSK = { top: "#33458f", mid: "#b56f9c", horizon: "#ffab73", glow: "#ffa26a", seaDeep: "#2a2f6e", seaShallow: "#e59a86", tint: "#d9b0c4" };
+const NIGHT = { top: "#0a0f2c", mid: "#151d4a", horizon: "#2c3470", glow: "#39407e", seaDeep: "#080d2a", seaShallow: "#1c2760", tint: "#5d6aa8" };
+const setNight = (n) => {
+  const m = (k) => hex(DUSK[k]).lerp(hex(NIGHT[k]), n);
+  skyUniforms.uTop.value.copy(m("top"));
+  skyUniforms.uMid.value.copy(m("mid"));
+  skyUniforms.uHorizon.value.copy(m("horizon"));
+  skyUniforms.uGlow.value.copy(m("glow"));
+  landUniforms.uDeep.value.copy(m("seaDeep"));
+  landUniforms.uShallow.value.copy(m("seaShallow"));
+  landUniforms.uTint.value.copy(m("tint"));
+  skyUniforms.uStars.value = 0.2 + 0.8 * n;
+  fx.setNight(n);
+};
+
+let W = 1;
+let H = 1;
+let unit = 1;
+const anchor = { x: 0, y: 0, r: 30 };
+const fit = () => {
+  W = window.innerWidth;
+  H = window.innerHeight;
+  const ratio = Math.min(window.devicePixelRatio || 1, 2, Math.max(1, Math.sqrt(6_000_000 / (W * H))));
+  renderer.setPixelRatio(ratio);
+  renderer.setSize(W, H, false);
+  const portrait = W / H < 0.85;
+  unit = Math.min(1.25, Math.max(1, Math.min(W, H * 0.6) / 390));
+  skyUniforms.uAspect.value = W / H;
+  skyUniforms.uHorizonY.value = portrait ? -0.3 : -0.2;
+  anchor.r = portrait ? 30 : 44;
+  anchor.x = W / 2;
+  anchor.y = H * (portrait ? 0.665 : 0.625);
+  landUniforms.uView.value.set(W, H);
+  landUniforms.uWool.value = anchor.r;
+  fx.resize(W, H);
+};
+fit();
+window.addEventListener("resize", fit);
+
+const seeded = (seed) => {
+  let s = seed >>> 0;
+  return () => {
+    s = (s + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(s ^ (s >>> 15), 1 | s);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+};
+
+const LOOP = 16;
+const buildRound = () => {
+  const r = seeded(11);
+  const list = [];
+  let id = 1;
+  const line = (kind, t0, x0, y0, x1, y1, speed) => {
+    const d = Math.hypot(x1 - x0, y1 - y0);
+    const life = d / speed;
+    list.push({ id: id++, kind, t0, life, x: x0, y: y0, vx: ((x1 - x0) / d) * speed, vy: ((y1 - y0) / d) * speed, ax: 0, ay: 0 });
+    return list[list.length - 1];
+  };
+  const curve = (t0, life, p0, p1, p2) => {
+    list.push({ id: id++, kind: 2, t0, life, x: p0[0], y: p0[1], vx: (2 * (p1[0] - p0[0])) / life, vy: (2 * (p1[1] - p0[1])) / life, ax: (2 * (p2[0] - 2 * p1[0] + p0[0])) / (life * life), ay: (2 * (p2[1] - 2 * p1[1] + p0[1])) / (life * life) });
+    return list[list.length - 1];
+  };
+  const floor = anchor.y - anchor.r * 2.2;
+  for (let t = 1.7; t < LOOP; t += 0.62) {
+    const x0 = W * (0.06 + 0.88 * r());
+    line(0, t + r() * 0.3, x0, -24, x0 + (r() - 0.5) * W * 0.3, floor, (150 + 60 * r()) * unit);
+  }
+  for (const t of [1.9, 5.6, 9.6, 12.2]) {
+    const left = r() > 0.5;
+    line(1, t, left ? -24 : W + 24, H * (0.05 + 0.2 * r()), left ? W * (0.55 + 0.4 * r()) : W * (0.05 + 0.4 * r()), floor, 330 * unit);
+  }
+  const tags = {};
+  const at = 5.0;
+  if (featured === 2) tags.featured = curve(at - 0.5, 1.1, [-30, H * 0.3], [W * 0.5, H * 0.02], [W + 30, H * 0.42]);
+  else if (featured === 1) tags.featured = line(1, at - 1.0, -24, H * 0.06, W * 0.75, floor, 330 * unit);
+  else tags.featured = line(0, at - 1.6, W * 0.24, -24, W * 0.3, floor, 170 * unit);
+  if (featured !== 2) curve(3.9, 1.1, [W + 30, H * 0.1], [W * 0.45, H * 0.0], [-30, H * 0.4]);
+  else {
+    const g = line(1, 3.6, W + 24, H * 0.08, W * 0.3, floor, 330 * unit);
+    g.keep = true;
+  }
+  tags.escaper = curve(7.9, 1.1, [-30, H * 0.08], [W * 0.62, H * 0.1], [W + 30, H * 0.5]);
+  return { list, tags };
+};
+let round = buildRound();
+
+const pops = document.getElementById("pops");
+const popNodes = [];
+const POP_COLOURS = ["#e8f6ff", "#ffd45c", "#ffffff"];
+const POP_TEXT = [["+10", ""], ["+50", ""], ["+250", "x3"]];
+const pop = (x, y, kind, t, combo) => {
+  const el = document.createElement("div");
+  el.className = "pop";
+  el.innerHTML = `${POP_TEXT[kind][0]}<small>${combo || POP_TEXT[kind][1]}</small>`;
+  el.style.color = POP_COLOURS[kind];
+  if (kind === 2) el.style.backgroundImage = "linear-gradient(90deg,#ff5d73,#ff9f45,#ffe45c,#6fe28a,#4fc3ff,#8f7bff,#d47bff)";
+  if (kind === 2) Object.assign(el.style, { webkitBackgroundClip: "text", backgroundClip: "text", color: "transparent", fontSize: "26px", textShadow: "none", filter: "drop-shadow(0 1px 0 rgba(10,15,44,.6))" });
+  pops.appendChild(el);
+  popNodes.push({ el, x, y, t0: t });
+};
+const drawPops = (t) => {
+  for (let i = popNodes.length - 1; i >= 0; i -= 1) {
+    const p = popNodes[i];
+    const k = (t - p.t0) / 0.7;
+    if (k > 1 || k < 0) {
+      p.el.remove();
+      popNodes.splice(i, 1);
+      continue;
+    }
+    const rise = reduced ? 0 : 36 * (1 - (1 - k) * (1 - k));
+    const scale = reduced ? 1 : 1 + 0.25 * Math.max(0, 1 - k * 6);
+    p.el.style.transform = `translate(${p.x}px, ${p.y - 26 - rise}px) translate(-50%, -50%) scale(${scale})`;
+    p.el.style.opacity = String(k < 0.6 ? 1 : 1 - (k - 0.6) / 0.4);
+  }
+};
+
+const starAt = (s, t) => {
+  const e = t - s.t0;
+  return { id: s.id, kind: s.kind, x: s.x + s.vx * e + 0.5 * s.ax * e * e, y: s.y + s.vy * e + 0.5 * s.ay * e * e, vx: s.vx + s.ax * e, vy: s.vy + s.ay * e, ax: s.ax, ay: s.ay, age: e, alpha: s.kind === 2 ? 1 : Math.min(1, (s.life - e) / 0.3) };
+};
+const caught = new Set();
+let T = 0;
+let fired = new Set();
+const nearest = (kind, x, y, t) => {
+  let best = null;
+  let bd = 1e9;
+  for (const s of round.list) {
+    if (s.kind !== kind || caught.has(s.id) || s === round.tags.featured || t < s.t0 + 0.4 || t > s.t0 + s.life - 0.5) continue;
+    const p = starAt(s, t);
+    const d = Math.hypot(p.x - x, p.y - y);
+    if (d < bd) {
+      bd = d;
+      best = p;
+    }
+  }
+  return best;
+};
+const grab = (p, t, combo) => {
+  if (!p) return;
+  caught.add(p.id);
+  fx.catchAt(p.x + 3, p.y + 2, p.kind);
+  fx.absorb(p.id);
+  pop(p.x, p.y, p.kind, t, combo);
+};
+const EVENTS = [
+  [0.1, () => fx.beat(1)],
+  [0.6, () => fx.beat(1)],
+  [1.1, () => fx.beat(1)],
+  [1.6, () => fx.go()],
+  [2.9, (t) => grab(nearest(0, W * 0.72, H * 0.3, t), t)],
+  [3.7, () => fx.miss(W * 0.62, H * 0.22)],
+  [5.0, (t) => grab(starAt(round.tags.featured, t), t)],
+  [9.3, (t) => grab(nearest(0, W * 0.25, H * 0.35, t), t)],
+  [9.52, (t) => grab(nearest(0, W * 0.7, H * 0.25, t), t, "x2")],
+  [9.74, (t) => grab(nearest(1, W * 0.5, H * 0.3, t) || nearest(0, W * 0.5, H * 0.2, t), t, "x3")],
+  [9.96, (t) => grab(nearest(0, W * 0.5, H * 0.4, t), t, "x4")],
+  [11.5, () => fx.beat(1)],
+  [12.5, () => fx.beat(1)],
+  [13.5, () => fx.beat(1.4)],
+  [14.0, () => {
+    fx.finish({ star: 5, gold: 1, rainbow: 1 });
+    over = true;
+  }],
+];
+let over = false;
+const ended = () => over;
+
+const step = (dt) => {
+  const prev = T;
+  T += dt;
+  const n = Math.min(1, T / 1.6);
+  setNight(n * n * (3 - 2 * n));
+  fx.setAnchor(anchor.x, anchor.y + fx.glow.kick, anchor.r);
+  landUniforms.uAnchor.value.set(anchor.x, anchor.y + fx.glow.kick);
+  const stars = [];
+  if (!ended()) {
+    for (const s of round.list) {
+      if (caught.has(s.id) || T < s.t0 || T > s.t0 + s.life) continue;
+      stars.push(starAt(s, T));
+    }
+  }
+  fx.setStars(stars);
+  EVENTS.forEach(([at, fn], i) => {
+    if (at > prev && at <= T && !fired.has(i)) {
+      fired.add(i);
+      fn(at);
+    }
+  });
+  fx.update(dt, T);
+  skyUniforms.uTime.value = reduced ? 0 : T;
+  landUniforms.uGlow.value = 0.15 + 0.2 * n + fx.glow.value;
+  landUniforms.uGlowTint.value.set(...fx.glow.tint);
+  drawPops(T);
+};
+const hud = document.getElementById("hud");
+if (hideHud) hud.remove();
+const render = () => {
+  renderer.render(scene, camera);
+  if (!hideHud) hud.textContent = `t ${T.toFixed(2)}s  kind ${["star", "gold", "rainbow"][featured]}  calls ${renderer.info.render.calls}`;
+};
+
+if (freeze !== null) {
+  while (T < freeze - 1e-6) step(Math.min(1 / 60, freeze - T));
+  render();
+  requestAnimationFrame(() => {
+    render();
+    window.__ready = true;
+  });
+} else {
+  let last = performance.now();
+  const loop = (now) => {
+    const dt = Math.min(0.05, (now - last) / 1000);
+    last = now;
+    step(dt);
+    if (T > LOOP) {
+      T = 0;
+      over = false;
+      fired = new Set();
+      caught.clear();
+      round = buildRound();
+    }
+    render();
+    requestAnimationFrame(loop);
+  };
+  requestAnimationFrame(loop);
+  window.__ready = true;
+}
+renderer.domElement.addEventListener("pointerdown", (ev) => {
+  let best = null;
+  let bd = 48;
+  for (const s of round.list) {
+    if (caught.has(s.id) || T < s.t0 || T > s.t0 + s.life) continue;
+    const p = starAt(s, T);
+    const d = Math.hypot(p.x - ev.clientX, p.y - ev.clientY);
+    if (d < bd) {
+      bd = d;
+      best = p;
+    }
+  }
+  if (best) {
+    caught.add(best.id);
+    fx.catchAt(ev.clientX, ev.clientY, best.kind);
+    fx.absorb(best.id);
+    pop(best.x, best.y, best.kind, T);
+  } else fx.miss(ev.clientX, ev.clientY);
+});
+</script>
+</body>
+</html>

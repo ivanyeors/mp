@@ -27,6 +27,7 @@
     "costings:sync": "npx tsx --env-file=.env.local scripts/costings-sync-prices.ts",
     "seo:gsc-backfill": "npx tsx --env-file=.env.local scripts/gsc-backfill.ts",
     "ai:eval-drafts": "npx tsx --env-file=.env.local scripts/eval-campaign-drafts.ts",
+    "star-catch:audit": "npx tsx --env-file=.env.local scripts/star-catch-audit.ts",
     "stripe:listen": "stripe listen --forward-to localhost:3000/api/stripe/webhook"
   },
   "dependencies": {
