@@ -3,7 +3,7 @@
 Type: AFK
 Parent: PRD `permissions-view-edit`
 Triage: ready (owner decision 5, 2026-11-22)
-Status: todo
+Status: done 2026-12-21 (built, money reviewer passed after round 2)
 User stories covered: 12, 13
 Owner review: **money**. Refund routes, `rma/actions.ts` and the refund dialog are in `.claude/rules/money.md`, so it needs the `reviewer` subagent's second check, and the owner merges.
 
