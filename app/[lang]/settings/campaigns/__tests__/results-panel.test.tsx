@@ -102,7 +102,7 @@ describe("CampaignResultsPanel: completion (ADR 0073)", () => {
     expect(text(html)).toContain("Still counting");
   });
 
-  it("once final, says when they were counted, and nothing is still counting", () => {
+  it("once final, says when they closed, and nothing is still counting", () => {
     const html = render({
       completion: {
         completedAt: "2026-10-01T00:00:00Z",
@@ -111,7 +111,7 @@ describe("CampaignResultsPanel: completion (ADR 0073)", () => {
       },
     });
     expect(html).toContain('data-results-state="final"');
-    expect(text(html)).toContain("These are its final results, counted on 31 Oct 2026");
+    expect(text(html)).toContain("These are its final results: they closed on 31 Oct 2026");
     expect(text(html)).not.toContain("Still counting");
     expect(text(html)).toContain("Sent 240");
   });

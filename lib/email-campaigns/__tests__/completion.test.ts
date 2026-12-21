@@ -52,10 +52,10 @@ describe("what the page says about its results", () => {
     );
   });
 
-  it("says when its final results were counted, and that they no longer move", () => {
+  it("says when its final results closed, and that they no longer move", () => {
     expect(completedBadge(final)).toBe("Completed · final");
-    expect(resultsStateLine(final, NOW)).toBe("Final results, counted 31 Oct 2026");
-    expect(resultsStateText(final, NOW)).toMatch(/final results, counted on 31 Oct 2026.*does not change them\.$/);
+    expect(resultsStateLine(final, NOW)).toBe("Final results, closed 31 Oct 2026");
+    expect(resultsStateText(final, NOW)).toMatch(/final results: they closed on 31 Oct 2026.*does not change them\.$/);
   });
 
   it("never calls live numbers final once the window closed without a snapshot", () => {

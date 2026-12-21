@@ -161,7 +161,8 @@ describe("completing a campaign from the editor", () => {
     mount(COMPLETED, { final: { finalAt: "2027-01-18T01:00:00Z", countedAt: "2027-01-18T02:00:00Z" }, tab: "results" });
     expect(badge()).toBe("Completed · final");
     expect(document.querySelector("[data-results-state]")?.getAttribute("data-results-state")).toBe("final");
-    expect(text()).toContain("These are its final results, counted on 18 Jan 2027");
+    expect(text()).toContain("These are its final results: they closed on 18 Jan 2027");
+    expect(button("Duplicate to send it again")).not.toBeNull();
     expect(button("Complete campaign")).toBeNull();
   });
 

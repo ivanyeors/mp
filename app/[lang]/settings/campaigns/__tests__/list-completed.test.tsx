@@ -77,7 +77,7 @@ describe("the campaigns list", () => {
     const html = await render();
     expect(html).toContain("Completed");
     expect(html).toContain("Measuring until 18 Jan 2099");
-    expect(html).toContain("Final results, counted 2 Dec 2026");
+    expect(html).toContain("Final results, closed 1 Dec 2026");
     expect(html).toContain("10%");
     expect(html).toContain("1.5%");
     expect(html).toContain("2.5%");

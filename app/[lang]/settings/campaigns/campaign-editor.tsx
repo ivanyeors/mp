@@ -1555,7 +1555,7 @@ export function CampaignEditor({
                     )}
                     <Button type="button" variant="outline" size="sm" onClick={() => void duplicate()} disabled={busy || sending}>
                         <Copy className="mr-1 h-4 w-4" />
-                        Duplicate to change it
+                        {completed ? "Duplicate to send it again" : "Duplicate to change it"}
                     </Button>
                 </div>
             ) : null}

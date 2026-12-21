@@ -50,7 +50,7 @@ export function completedBadge(completion: Completion | null): string | null {
 }
 
 export function resultsStateLine(completion: Completion, now: Date): string {
-  if (completion.final) return `Final results, counted ${date(completion.final.countedAt)}`;
+  if (completion.final) return `Final results, closed ${date(completion.final.finalAt)}`;
   const at = completion.resultsFinalAt;
   if (at && Date.parse(at) > now.getTime()) return `Measuring until ${date(at)}`;
   return at ? `Results closed ${date(at)}` : "Measuring";
@@ -62,8 +62,8 @@ export function resultsStateText(completion: Completion | null, now: Date): stri
       `${RESULT_WINDOW_DAYS} days after its last email.`;
   }
   if (completion.final) {
-    return `These are its final results, counted on ${date(completion.final.countedAt)}, ${RESULT_WINDOW_DAYS} days after its last email. ` +
-      "A refund, click or unsubscribe since then does not change them.";
+    return `These are its final results: they closed on ${date(completion.final.finalAt)}, when it was completed and ` +
+      `${RESULT_WINDOW_DAYS} days had passed since its last email. A refund, click or unsubscribe since then does not change them.`;
   }
   const at = completion.resultsFinalAt;
   if (at && Date.parse(at) > now.getTime()) {
