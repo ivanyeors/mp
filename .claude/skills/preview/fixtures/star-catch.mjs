@@ -23,6 +23,14 @@
 //                                   00:00 Singapore time: This week is empty, All time is not)
 //
 //   preview shoot --scenario star-catch-crowded --as sc-47th@preview.local /explore
+//
+// Analytics, Star catch tab (PRD-star-catch-2 slice 04): the runs, blocks and
+// hidden tables are views over the same rounds, and every scenario but the
+// empty one adds rounds that stay off the board (a blocked Customer, a hidden
+// one, flagged rounds, lower rounds of the listed players, guests, last week):
+//
+//   preview shoot --scenario star-catch-crowded "/settings/analytics?tab=star-catch"
+//   preview shoot --scenario star-catch-no-rounds "/settings/analytics?tab=star-catch"
 
 import { createHash, randomInt, randomUUID } from "node:crypto";
 
@@ -274,6 +282,14 @@ export const PLAYER_47 = {
   email: "sc-47th@preview.local", first_name: "Priya", last_name: "Nair", score: 2050,
 };
 
+export const BLOCKED = {
+  id: "5c200000-0000-4000-8000-000000000003", email: "sc-blocked@preview.local", first_name: "Rex", last_name: "Bott", score: 15880,
+};
+export const HIDING = {
+  id: "5c200000-0000-4000-8000-000000000004", email: "sc-hiding@preview.local", first_name: "Wen", last_name: "Lee", score: 6120,
+};
+export const OTHER_GUESTS = ["preview-guest-a", "preview-guest-b", "preview-guest-c"].map(sha);
+
 const CROWD_FIRST = ["Aiden", "Bao", "Chloe", "Dinesh", "Elif", "Farah", "Goh", "Hui Min", "Isaac", "Jun", "Kavya", "Liam", "Mira"];
 const CROWD_LAST = ["Ang", "Bose", "Chua", "Das", "Ee", "Foo", "Gan", "Ho", "Iyer", "Jeyaratnam", "Koh"];
 
@@ -313,6 +329,29 @@ export function seedTimes(nowMs, n, lastWeek) {
   return (k) => nowMs - Math.floor((span * k) / (n + 1));
 }
 
+function seedOffBoard(db, players, at, lastWeekAt) {
+  const run = (n, owner, score, finishedAt, more = {}) => {
+    const id = `5c130000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+    db.runs.set(id, { ...seededRun(id, owner, score, finishedAt, 20261300 + n), ...more });
+  };
+  players.forEach((p, i) => run(1 + i, { customer_id: p.id }, Math.floor(p.score * 0.6), at(i + 3)));
+  run(200, { customer_id: players[0].id }, 19990, at(2), { eligible: false, flags: 1 });
+  run(201, { customer_id: players[1].id }, 14200, lastWeekAt(1), { eligible: false, flags: 4 });
+  run(202, { customer_id: BLOCKED.id }, BLOCKED.score, at(3), { eligible: false });
+  run(203, { customer_id: BLOCKED.id }, 9100, lastWeekAt(2));
+  run(204, { customer_id: HIDING.id }, HIDING.score, at(4));
+  run(205, { customer_id: HIDING.id }, 3300, lastWeekAt(3));
+  OTHER_GUESTS.forEach((g, i) => {
+    run(300 + i, { guest_key_hash: g }, 1800 + i * 450, at(5 + i));
+    run(310 + i, { guest_key_hash: g }, 1200 + i * 300, lastWeekAt(4 + i));
+  });
+  run(320, { guest_key_hash: OTHER_GUESTS[0] }, 21000, at(6), { eligible: false, flags: 2 });
+  db.blocks.add(BLOCKED.id);
+  db.hidden.add(HIDING.id);
+}
+
+const iso = (ms) => (typeof ms === "number" ? new Date(ms).toISOString() : ms);
+
 export default function starCatch({ scenario, now }) {
   let tables = { customers: [] };
   let settings = [];
@@ -324,14 +363,18 @@ export default function starCatch({ scenario, now }) {
   });
   const players = [...SEEDED_PLAYERS, ...(scenario === "star-catch-crowded" ? crowd(43) : []), PLAYER_47];
   const at = seedTimes(now.getTime(), players.length + 2, scenario === "star-catch-empty-week");
-  players.forEach((p, i) => {
-    const id = `5c100000-0000-4000-8000-${String(i + 1).padStart(12, "0")}`;
-    db.runs.set(id, seededRun(id, { customer_id: p.id }, p.score, at(i + 2), 20261220 + i));
-  });
-  const nameless = "5c110000-0000-4000-8000-000000000001";
-  db.runs.set(nameless, seededRun(nameless, { customer_id: NAMELESS.id }, NAMELESS.score, at(players.length + 2), 20261230));
-  const guest = "5c120000-0000-4000-8000-000000000001";
-  db.runs.set(guest, seededRun(guest, { guest_key_hash: sha(PREVIEW_GUEST_KEY) }, GUEST_SCORE, at(1), 20261231));
+  const lastWeekAt = (k) => weekStart(now.getTime()) - 2 * DAY - k * 3_600_000;
+  if (scenario !== "star-catch-no-rounds") {
+    players.forEach((p, i) => {
+      const id = `5c100000-0000-4000-8000-${String(i + 1).padStart(12, "0")}`;
+      db.runs.set(id, seededRun(id, { customer_id: p.id }, p.score, at(i + 2), 20261220 + i));
+    });
+    const nameless = "5c110000-0000-4000-8000-000000000001";
+    db.runs.set(nameless, seededRun(nameless, { customer_id: NAMELESS.id }, NAMELESS.score, at(players.length + 2), 20261230));
+    const guest = "5c120000-0000-4000-8000-000000000001";
+    db.runs.set(guest, seededRun(guest, { guest_key_hash: sha(PREVIEW_GUEST_KEY) }, GUEST_SCORE, at(1), 20261231));
+    seedOffBoard(db, players, at, lastWeekAt);
+  }
 
   const bound = Object.fromEntries(
     Object.entries(db.rpc).map(([name, fn]) => [name, (args, ctx) => {
@@ -347,8 +390,15 @@ export default function starCatch({ scenario, now }) {
   return {
     users: [NAMELESS, PLAYER_47].map((p) => ({ id: p.auth, email: p.email, user_metadata: {} })),
     tables: {
-      customers: [...players, NAMELESS].map(customer),
+      customers: [...players, NAMELESS, BLOCKED, HIDING].map(customer),
       site_settings: [{ key: "star_catch_enabled", value: "true" }],
+    },
+    views: {
+      star_catch_runs: () => [...db.runs.values()].map((r) => ({
+        ...r, started_at: iso(r.started_at), deadline_at: iso(r.deadline_at), finished_at: iso(r.finished_at), claimed_at: iso(r.claimed_at),
+      })),
+      star_catch_blocks: () => [...db.blocks].map((customer_id) => ({ customer_id, note: null, created_at: now.toISOString() })),
+      star_catch_hidden: () => [...db.hidden].map((customer_id) => ({ customer_id, created_at: now.toISOString() })),
     },
     rpc: bound,
   };
