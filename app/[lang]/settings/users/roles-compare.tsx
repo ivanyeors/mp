@@ -3,7 +3,6 @@
 import { Fragment, useState } from "react";
 import { ArrowLeft, ChevronDown, Lock } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { InfoTip } from "@/components/ui/info-tip";
 import { Switch } from "@/components/ui/switch";
 import {
   DropdownMenu,
@@ -22,16 +21,18 @@ import type { PolicyActor } from "@/lib/auth/role-policy";
 import {
   ACCESS_GROUPS,
   cellOf,
+  lockedRows,
   pageCounts,
   plural,
   rowChanged,
+  rowDenied,
   rowDiffers,
   type AccessGroup,
   type AccessRow,
   type RoleMode,
 } from "./roles-access";
 import { AccessCellView } from "./roles-cell";
-import { CHANGED_ROW, PhoneGroup, RowLabel } from "./roles-editor";
+import { AccessIntro, CHANGED_ROW, LockedRowsLine, PhoneGroup, RowLabel } from "./roles-editor";
 import { UnsavedChip } from "./roles-rail";
 
 export type RoleAccessState = {
@@ -80,13 +81,7 @@ export function RolesCompare({
 
   return (
     <div className="space-y-3">
-      <div className="flex items-start gap-1.5">
-        <p className="text-sm text-muted-foreground">Compare what each role can open and change.</p>
-        <InfoTip label="About access">
-          Members get exactly the pages their role has. Ticking Edit ticks View. Unticking View unticks Edit and the rows
-          under it. New pages are off for custom roles until you turn them on.
-        </InfoTip>
-      </div>
+      <AccessIntro lead="Compare what each role can open and change." />
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
@@ -118,6 +113,7 @@ export function RolesCompare({
         </DropdownMenu>
         <OnlyDifferences id="compare-only-differences" checked={onlyDifferences} onChange={setOnlyDifferences} />
       </div>
+      <LockedRowsLine count={lockedRows(actor, columns)} />
       <p className="text-sm text-muted-foreground">
         Owner and Admin are built in and have every page.{" "}
         <Button variant="link" size="sm" className="h-auto p-0 align-baseline" onClick={() => setShowBuiltIn((v) => !v)}>
@@ -193,10 +189,15 @@ export function RolesCompare({
                         scope="row"
                         className={cn("sticky left-0 z-10 min-w-60 max-w-80 bg-background px-3 py-2 text-left font-normal", changed && CHANGED_ROW)}
                       >
-                        <RowLabel row={row} changed={changed} denied={false} roleId="compare" clamp />
+                        <RowLabel row={row} changed={changed} denied={rowDenied(actor, columns, row)} reasonScope="compare" clamp />
                       </th>
                       {columns.map((s) => {
-                        const shared = { roleId: s.role.id, roleName: s.role.name, busy: s.busy, onToggle: (k: Permission, on: boolean) => onToggle(s.role, k, on) };
+                        const shared = {
+                          reasonScope: "compare",
+                          roleName: s.role.name,
+                          busy: s.busy,
+                          onToggle: (k: Permission, on: boolean) => onToggle(s.role, k, on),
+                        };
                         const view = cellOf(s.mode, actor, s.current, row, "view");
                         if (group.single) {
                           return (

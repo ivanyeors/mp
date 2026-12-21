@@ -3,6 +3,7 @@ import { requireAdminPage } from "@/lib/auth/admin";
 import { listMembers, listRoles } from "@/lib/auth/members";
 import { resolveTab, visibleTabs } from "@/lib/auth/page-tabs";
 import { hasPermission } from "@/lib/auth/permissions";
+import { directoryRoles } from "@/lib/auth/role-summary";
 import { listStaffProfiles } from "@/lib/staff/admin";
 import { listTelegramLinks } from "@/lib/telegram/operators";
 import { UsersClient } from "./users-client";
@@ -22,12 +23,11 @@ export default async function UsersPermissionsPage({
   const ctx = await requireAdminPage("users", locale);
   const query = await searchParams;
   const tabs = visibleTabs("users", ctx.permissions);
-  const showsRoles = tabs.some((t) => t.id === "roles");
   const canSeeStaffWork = hasPermission(ctx, "users-staff-work");
 
   const [members, roles, profiles, operators] = await Promise.all([
     listMembers().catch(() => null),
-    showsRoles ? listRoles().catch(() => null) : null,
+    listRoles().catch(() => null),
     listStaffProfiles({ includeArchived: true }).catch(() => null),
     listTelegramLinks().catch(() => null),
   ]);
@@ -46,7 +46,7 @@ export default async function UsersPermissionsPage({
       canSeeStaffWork={canSeeStaffWork}
       initialRolesView={parseRolesView(query, { canSeeStaffWork, roleIds: roles?.map((r) => r.id) ?? [] })}
       initialMembers={members ?? undefined}
-      initialRoles={roles ?? undefined}
+      initialRoles={roles ? directoryRoles(ctx, roles) : undefined}
       initialProfiles={profiles ?? undefined}
       initialTelegram={operators ?? undefined}
     />

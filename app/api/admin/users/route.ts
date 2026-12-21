@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireAdminContext } from "@/lib/auth/admin";
 import { inviteMember, listMembers, listRoles } from "@/lib/auth/members";
+import { directoryRoles } from "@/lib/auth/role-summary";
 
 export const runtime = "nodejs";
 
@@ -12,14 +13,15 @@ const InviteSchema = z.object({
 });
 
 export async function GET() {
+  let ctx;
   try {
-    await requireAdminContext("users");
+    ctx = await requireAdminContext("users");
   } catch (denied) {
     return denied as NextResponse;
   }
   try {
     const [members, roles] = await Promise.all([listMembers(), listRoles()]);
-    return NextResponse.json({ ok: true, members, roles });
+    return NextResponse.json({ ok: true, members, roles: directoryRoles(ctx, roles) });
   } catch (err) {
     return NextResponse.json({ error: err instanceof Error ? err.message : "Failed to load" }, { status: 500 });
   }

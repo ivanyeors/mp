@@ -116,9 +116,14 @@ export function cellOf(
   return { kind: "checkbox", key, on };
 }
 
-export function lockedRows(mode: RoleMode, actor: PolicyActor, current: ReadonlySet<Permission>): number {
-  if (mode.kind !== "editable") return 0;
-  return ACCESS_ROWS.filter((r) => (["view", "edit"] as const).some((s) => cellOf(mode, actor, current, r, s).kind === "denied")).length;
+export type AccessColumn = { readonly mode: RoleMode; readonly current: ReadonlySet<Permission> };
+
+export function rowDenied(actor: PolicyActor, columns: readonly AccessColumn[], row: AccessRow): boolean {
+  return columns.some((c) => (["view", "edit"] as const).some((s) => cellOf(c.mode, actor, c.current, row, s).kind === "denied"));
+}
+
+export function lockedRows(actor: PolicyActor, columns: readonly AccessColumn[]): number {
+  return ACCESS_ROWS.filter((r) => rowDenied(actor, columns, r)).length;
 }
 
 const PAGE_ROWS = ACCESS_ROWS.filter((r) => r.depth === 0 && permissionEntry(r.key).surface === "admin-panel");

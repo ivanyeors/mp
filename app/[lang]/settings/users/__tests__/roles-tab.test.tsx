@@ -203,6 +203,11 @@ describe("ticking", () => {
     expect(box("Desk: Orders › Refund money, Edit")!.disabled).toBe(true);
     expect(box("Desk: Orders, Edit")!.disabled).toBe(false);
     expect(text()).toMatch(/You can only give what your own role has\. \d+ rows are locked\./);
+    const ids = [...document.querySelectorAll("[id^='denied-']")].map((e) => e.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    for (const s of document.querySelectorAll('[role="switch"][disabled]')) {
+      expect(document.getElementById(s.getAttribute("aria-describedby") ?? "")?.textContent).toBe("Your role doesn't have this page.");
+    }
   });
 
   it("a role holding pages the actor lacks is all marks, with the policy's words", () => {
@@ -285,8 +290,38 @@ describe("All roles: Compare", () => {
     await click(buttonText("All roles")!);
     await click(buttonText("Save 2 roles")!);
     await settle();
-    expect(fetches.map((f) => f.url)).toEqual(["/api/admin/roles/r-desk", "/api/admin/roles/r-lead"]);
+    const sent = fetches.map((f) => ({ ...f, body: { permissions: [...(f.body?.permissions ?? [])].sort() } }));
+    expect(sent).toEqual([
+      { url: "/api/admin/roles/r-desk", method: "PATCH", body: { permissions: ["analytics", "orders"] } },
+      {
+        url: "/api/admin/roles/r-lead",
+        method: "PATCH",
+        body: { permissions: ["orders", "users", "users-edit", "users-roles", "users-roles-edit"] },
+      },
+    ]);
     expect(toast.success).toHaveBeenCalledWith("Desk and Lead saved");
+  });
+
+  it("says Edit takes effect page by page", () => {
+    mount();
+    expect(text()).toContain("Compare what each role can open and change. Edit takes effect page by page.");
+  });
+
+  it("a tick the actor can't give carries its reason in Compare too, and the locked-rows line shows", async () => {
+    mount({ actor: EDITOR });
+    const desk = box("Desk: Costings, View")!;
+    expect(desk.disabled).toBe(true);
+    const reason = document.getElementById(desk.getAttribute("aria-describedby")!);
+    expect(reason?.textContent).toBe("Your role doesn't have this page.");
+    expect(document.getElementById(box("Lead: Costings, View")!.getAttribute("aria-describedby")!)).toBe(reason);
+    for (const b of document.querySelectorAll('table [role="checkbox"][disabled]')) {
+      expect(document.getElementById(b.getAttribute("aria-describedby") ?? "")?.textContent).toBe("Your role doesn't have this page.");
+    }
+    const lock = document.querySelector<HTMLButtonElement>('tr[data-row="costings"] [aria-label="Why Costings is locked"]')!;
+    await click(lock);
+    expect(document.querySelector('[role="dialog"]')?.textContent).toBe("Your role doesn't have this page.");
+    expect(document.querySelector('tr[data-row="orders"] [aria-label="Why Orders is locked"]')).toBeNull();
+    expect(text()).toMatch(/You can only give what your own role has\. \d+ rows are locked\./);
   });
 
   it("Show them adds Owner and Admin as locked columns", async () => {

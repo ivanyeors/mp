@@ -9,9 +9,9 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Select, SelectContent, SelectGroupLabel, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
 import { formatAdminDateTime } from "@/lib/format/admin-date";
-import type { MemberRow, RoleRow } from "@/lib/auth/members";
-import { ADMIN_PERMISSIONS } from "@/lib/auth/permissions";
+import type { MemberRow } from "@/lib/auth/members";
 import type { PolicyActor } from "@/lib/auth/role-policy";
+import type { RoleSummary } from "@/lib/auth/role-summary";
 import type { StaffProfile } from "@/lib/staff/admin";
 import type { TelegramLinkRow } from "@/lib/telegram/operators";
 import {
@@ -50,7 +50,7 @@ export function TelegramAccessTab({
   setLinks: (update: (rows: TelegramLinkRow[]) => TelegramLinkRow[]) => void;
   profiles: StaffProfile[];
   members: MemberRow[];
-  roles: RoleRow[];
+  roles: readonly RoleSummary[];
 }) {
   const [busyId, setBusyId] = useState<string | null>(null);
   const [issued, setIssued] = useState<IssuedCode | null>(null);
@@ -65,7 +65,7 @@ export function TelegramAccessTab({
     const profile = profileById.get(profileId);
     const member = profile ? memberById.get(profile.memberId) : undefined;
     const role = member ? roleById.get(member.roleId) : undefined;
-    const grants = new Set<string>(role ? (role.grants_all ? ADMIN_PERMISSIONS : role.permissions) : []);
+    const grants = new Set<string>(role?.telegramActions ?? []);
     return { profile, member, role, grants };
   };
 

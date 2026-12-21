@@ -213,6 +213,30 @@ describe("/api/admin/users", () => {
     expect(body.roles.find((r: { key: string }) => r.key === "orders").memberCount).toBe(2);
   });
 
+  it("GET without users-roles gives each role's name and answers, never its permissions", async () => {
+    signIn("people1");
+    const body = await (await GET()).json();
+    expect(body.roles.map((r: { key: string }) => r.key)).toEqual(["owner", "admin", "media", "orders", "people"]);
+    for (const r of body.roles) expect(Object.keys(r)).not.toContain("permissions");
+    const byKey = new Map(body.roles.map((r: { key: string }) => [r.key, r]));
+    expect(byKey.get("orders")).toMatchObject({ name: "Orders", assign: { ok: true }, holder: { ok: true }, telegramActions: [] });
+    expect(byKey.get("media")).toMatchObject({
+      assign: { ok: false, error: "You can't assign a role with pages you don't have: Media, Page Builder." },
+      holder: { ok: false, error: "You can't change a Member holding a role with pages you don't have: Media, Page Builder." },
+    });
+    expect(byKey.get("owner")).toMatchObject({ assign: { ok: false, error: "Only an Owner can grant Owner." } });
+  });
+
+  it("GET with users-roles keeps each role's permissions, alongside the same answers", async () => {
+    h.db.admin_roles.push(role("00000000-0000-4000-8000-0000000000a6", "lead", ["users", "users-roles", "orders"]));
+    h.db.admin_users.push(member("lead1", "lead@x.test", "00000000-0000-4000-8000-0000000000a6"));
+    signIn("lead1");
+    const body = await (await GET()).json();
+    for (const r of body.roles) expect(Array.isArray(r.permissions)).toBe(true);
+    expect(body.roles.find((r: { key: string }) => r.key === "media").permissions).toEqual(["media", "page-builder"]);
+    expect(body.roles.find((r: { key: string }) => r.key === "orders").assign).toEqual({ ok: true });
+  });
+
   it("POST invites: Invited row, first profile, email, audit", async () => {
     signIn("people1");
     const res = await invite({ email: "Kai.Lin@X.test", role_id: R.orders });

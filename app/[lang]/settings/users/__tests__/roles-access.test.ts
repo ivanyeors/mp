@@ -130,7 +130,7 @@ describe("cells", () => {
     expect(cellOf(mode, actor, held, rowOf("costings")!, "view").kind).toBe("denied");
     expect(cellOf(mode, actor, held, rowOf("users")!, "edit").kind).toBe("denied");
     const free = new Set(["users-roles", "orders"]);
-    expect(lockedRows(mode, actor, held)).toBe(ACCESS_ROWS.filter((r) => !free.has(r.key)).length);
+    expect(lockedRows(actor, [{ mode, current: held }])).toBe(ACCESS_ROWS.filter((r) => !free.has(r.key)).length);
   });
 
   it("pageCounts counts pages opened and changed, not tab rows or Telegram", () => {

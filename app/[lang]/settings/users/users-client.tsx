@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import type { MemberRow, RoleRow } from "@/lib/auth/members";
+import { hasGrants, type DirectoryRole } from "@/lib/auth/role-summary";
 import type { Permission } from "@/lib/auth/permissions";
 import type { PolicyActor } from "@/lib/auth/role-policy";
 import type { TelegramLinkRow } from "@/lib/telegram/operators";
@@ -22,26 +23,43 @@ export type SerializedActor = {
   permissions: Permission[];
 };
 
-function useDirectory(initialMembers?: MemberRow[], initialRoles?: RoleRow[]) {
+function useDirectory(initialMembers?: MemberRow[], initialRoles?: DirectoryRole[]) {
   const [members, setMembers] = useState<MemberRow[]>(initialMembers ?? []);
-  const [roles, setRoles] = useState<RoleRow[]>(initialRoles ?? []);
+  const [roles, setRoles] = useState<DirectoryRole[]>(initialRoles ?? []);
+  const [grants, setGrants] = useState<RoleRow[]>(() => (initialRoles ?? []).filter(hasGrants));
   const [loading, setLoading] = useState(!initialMembers || !initialRoles);
   const skipFirstFetch = useRef(initialMembers != null && initialRoles != null);
+
+  const fetchDirectory = useCallback(async () => {
+    const res = await fetch("/api/admin/users");
+    const payload = await res.json().catch(() => null);
+    if (!res.ok) throw new Error(payload?.error ?? "Couldn't load members.");
+    return { members: (payload?.members ?? []) as MemberRow[], roles: (payload?.roles ?? []) as DirectoryRole[] };
+  }, []);
 
   const reload = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await fetch("/api/admin/users");
-      const payload = await res.json().catch(() => null);
-      if (!res.ok) throw new Error(payload?.error ?? "Couldn't load members.");
-      setMembers((payload?.members ?? []) as MemberRow[]);
-      setRoles((payload?.roles ?? []) as RoleRow[]);
+      const next = await fetchDirectory();
+      setMembers(next.members);
+      setRoles(next.roles);
+      setGrants(next.roles.filter(hasGrants));
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Couldn't load members.");
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [fetchDirectory]);
+
+  const updateGrants = useCallback(
+    (update: (rows: RoleRow[]) => RoleRow[]) => {
+      setGrants(update);
+      void fetchDirectory()
+        .then((next) => setRoles(next.roles))
+        .catch((e: unknown) => toast.error(e instanceof Error ? e.message : "Couldn't load members."));
+    },
+    [fetchDirectory],
+  );
 
   useEffect(() => {
     if (skipFirstFetch.current) {
@@ -52,11 +70,11 @@ function useDirectory(initialMembers?: MemberRow[], initialRoles?: RoleRow[]) {
   }, [reload]);
 
   const counted = useMemo(
-    () => roles.map((r) => ({ ...r, memberCount: members.filter((m) => m.roleId === r.id).length })),
-    [roles, members],
+    () => grants.map((r) => ({ ...r, memberCount: members.filter((m) => m.roleId === r.id).length })),
+    [grants, members],
   );
 
-  return { members, setMembers, roles: counted, setRoles, loading, reload };
+  return { members, setMembers, roles, grants: counted, updateGrants, loading, reload };
 }
 
 function useProfiles(initial?: StaffProfile[]) {
@@ -106,7 +124,7 @@ export function UsersClient({
   canSeeStaffWork: boolean;
   initialRolesView: RolesView;
   initialMembers?: MemberRow[];
-  initialRoles?: RoleRow[];
+  initialRoles?: DirectoryRole[];
   initialProfiles?: StaffProfile[];
   initialTelegram?: TelegramLinkRow[];
 }) {
@@ -205,13 +223,13 @@ export function UsersClient({
           <TabsContent value="roles" forceMount className="pt-4 data-[state=inactive]:hidden">
             <RolesTab
               actor={actor}
-              roles={directory.roles}
+              roles={directory.grants}
               members={directory.members}
               profiles={profiles.rows}
               canEditRoles={canEditRoles}
               canSeeStaffWork={canSeeStaffWork}
               initialView={initialRolesView}
-              setRoles={directory.setRoles}
+              setRoles={directory.updateGrants}
               onShowMembers={() => selectTab("members")}
             />
           </TabsContent>

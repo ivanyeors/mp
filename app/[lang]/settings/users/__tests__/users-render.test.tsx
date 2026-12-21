@@ -4,6 +4,7 @@ import type { ReactElement } from "react";
 import type { MemberRow, RoleRow } from "@/lib/auth/members";
 import { visibleTabs } from "@/lib/auth/page-tabs";
 import { ADMIN_PERMISSIONS } from "@/lib/auth/permissions";
+import { directoryRoles } from "@/lib/auth/role-summary";
 import type { RolesView } from "../tabs";
 
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() } }));
@@ -33,6 +34,7 @@ const members: MemberRow[] = [
 ];
 
 const actor = { memberId: "m1", isOwner: true, grantsAll: true, permissions: [...ADMIN_PERMISSIONS] };
+const serverRoles = directoryRoles({ ...actor, permissions: new Set(ADMIN_PERMISSIONS) }, roles);
 const ALL_TABS = visibleTabs("users", ADMIN_PERMISSIONS).map(({ id, label }) => ({ id, label }));
 const ALL_ROLES: RolesView = { scope: "all", lens: "access", profile: null };
 const text = (el: ReactElement) => renderToString(el).replaceAll("<!-- -->", "");
@@ -47,7 +49,7 @@ function render(tab: "members" | "roles" | "profiles" | "telegram", more: Partia
       canSeeStaffWork
       initialRolesView={ALL_ROLES}
       initialMembers={members}
-      initialRoles={roles}
+      initialRoles={serverRoles}
       initialProfiles={[
         { id: "p1", name: "Kai Lin", memberId: "m1", memberEmail: "sg@mpillow.com", archivedAt: null, createdAt: "", updatedAt: "" },
         { id: "p2", name: "Old", memberId: "m1", memberEmail: "sg@mpillow.com", archivedAt: "2026-10-01", createdAt: "", updatedAt: "" },

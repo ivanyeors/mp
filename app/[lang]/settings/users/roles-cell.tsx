@@ -13,8 +13,8 @@ export const BUILT_IN_REASON = "Built in: always every page";
 
 export const sideName = (side: Side, single: boolean) => (single ? "Allowed" : side === "view" ? "View" : "Edit");
 
-export function deniedId(roleId: string, row: AccessRow) {
-  return `denied-${roleId}-${row.key.replace(/[^a-z0-9-]/gi, "-")}`;
+export function deniedId(scope: string, row: AccessRow) {
+  return `denied-${scope}-${row.key.replace(/[^a-z0-9-]/gi, "-")}`;
 }
 
 export function AccessCellView({
@@ -22,7 +22,7 @@ export function AccessCellView({
   row,
   side,
   single = false,
-  roleId,
+  reasonScope,
   roleName,
   control = "box",
   busy = false,
@@ -32,7 +32,7 @@ export function AccessCellView({
   row: AccessRow;
   side: Side;
   single?: boolean;
-  roleId: string;
+  reasonScope: string;
   roleName: string;
   control?: "box" | "switch";
   busy?: boolean;
@@ -45,7 +45,7 @@ export function AccessCellView({
   if (cell.kind === "checkbox" || cell.kind === "denied") {
     const label = `${roleName}: ${row.path}, ${name}`;
     const disabled = cell.kind === "denied" || busy;
-    const describedBy = cell.kind === "denied" ? deniedId(roleId, row) : undefined;
+    const describedBy = cell.kind === "denied" ? deniedId(reasonScope, row) : undefined;
     return control === "switch" ? (
       <Switch
         aria-label={label}
@@ -89,7 +89,7 @@ export function AccessCellView({
   );
 }
 
-export function DeniedTip({ roleId, row }: { roleId: string; row: AccessRow }) {
+export function DeniedTip({ scope, row }: { scope: string; row: AccessRow }) {
   return (
     <>
       <Popover>
@@ -103,7 +103,7 @@ export function DeniedTip({ roleId, row }: { roleId: string; row: AccessRow }) {
           {DENIED_REASON}
         </PopoverContent>
       </Popover>
-      <span id={deniedId(roleId, row)} className="sr-only">
+      <span id={deniedId(scope, row)} className="sr-only">
         {DENIED_REASON}
       </span>
     </>
