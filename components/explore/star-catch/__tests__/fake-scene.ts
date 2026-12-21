@@ -1,6 +1,7 @@
 import { vi } from "vitest";
 
 import type { ExploreSceneOptions } from "../../explore-scene";
+import type { SkyPoem } from "../sky-poem";
 
 export type FakeScene = ReturnType<typeof fakeScene>;
 
@@ -25,12 +26,15 @@ export function fakeScene() {
     setRound: vi.fn(),
     setFlowersPickable: vi.fn(),
     sheepLook: vi.fn(),
+    poem: { sky: true, show: vi.fn<(p: SkyPoem | null) => void>(), drawable: (): boolean => scene.poem.sky },
     reset() {
       scene.options = null;
       scene.hook = null;
       scene.floor = 640;
       scene.portrait = false;
       scene.fail = false;
+      scene.poem.sky = true;
+      scene.poem.show.mockClear();
       sheep.state = "idle";
       sheep.setState.mockClear();
       for (const f of Object.values(scene.fx)) f.mockClear();
@@ -55,6 +59,7 @@ export function fakeScene() {
         setRound: scene.setRound,
         onFrame: (h: (() => void) | null) => void (scene.hook = h),
         sheepLook: scene.sheepLook,
+        poem: { drawable: scene.poem.drawable, show: scene.poem.show },
       };
     },
     frame() {

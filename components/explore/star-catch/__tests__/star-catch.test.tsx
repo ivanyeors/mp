@@ -13,7 +13,7 @@ import type { ExploreSceneOptions } from "../../explore-scene";
 import { createBridge, createPool, stepCallout } from "../bridge";
 import { COPY } from "../copy";
 import { ComboChip, Hud, RainbowPips } from "../hud";
-import { LINE_DELAY_MS, LINE_FADE_MS } from "../invite-card";
+import { LETTER_FADE_MS, writePoem, type SkyPoem } from "../sky-poem";
 import { CARD_DELAY_MS, fieldFloor, START_DELAY_MS } from "@/hooks/use-star-catch";
 
 const OPEN_MS = CARD_DELAY_MS + 50 + START_DELAY_MS;
@@ -161,7 +161,7 @@ describe("Star catch, hidden", () => {
     await act(async () => scene.options!.onSheep({ x: 1, y: 1 }));
     await act(async () => scene.options!.onSheepArrive?.());
     await wait(OPEN_MS);
-    expect($("[data-star-catch-card]")?.textContent).toContain("Star catch");
+    expect($("[data-star-catch-card]")?.getAttribute("aria-label")).toBe("Star catch");
     await click(button("Close"));
     await wait(500);
     expect(pageWords()).not.toMatch(FORBIDDEN);
@@ -221,7 +221,7 @@ describe("Star catch, the card", () => {
     await click(button("Say hello to the sheep"));
     await act(async () => scene.options!.onSheepArrive?.());
     await wait(OPEN_MS);
-    expect(document.activeElement).toBe($("[data-star-catch-card] h2"));
+    expect(document.activeElement).toBe($("[data-star-catch-card]"));
     await click(button("Leaderboard"));
     await wait(0);
     expect($("[data-star-catch-card]")).toBeNull();
@@ -250,10 +250,16 @@ describe("Star catch, the card", () => {
   });
 });
 
-describe("Star catch, the poem card", () => {
+describe("Star catch, the poem in the sky", () => {
   const lines = () => [...document.querySelectorAll<HTMLElement>("[data-star-catch-card] [data-part=poem] [data-line]")];
+  const letters = () => [...document.querySelectorAll<HTMLElement>("[data-star-catch-card] [data-part=poem] [data-letter]")];
   const poem = () => lines().map((l) => l.textContent);
   const actionsOnCard = () => [...document.querySelectorAll("[data-star-catch-card] [data-action]")].map((e) => e.getAttribute("data-action"));
+  const shown = () => scene.poem.show.mock.calls.map(([p]) => p);
+  const readable = (el: Element): string =>
+    [...el.childNodes]
+      .map((n) => (n.nodeType === Node.TEXT_NODE ? (n.textContent ?? "") : n instanceof Element && n.getAttribute("aria-hidden") !== "true" ? readable(n) : ""))
+      .join("");
   async function arrive() {
     await act(async () => root.render(<ExploreExperience {...props()} />));
     await wait(0);
@@ -262,15 +268,36 @@ describe("Star catch, the poem card", () => {
     await wait(CARD_DELAY_MS + 10);
   }
 
-  it("opening shows a whole haiku at once for a screen reader, and the card is described by it", async () => {
+  it("a screen reader gets the whole poem once, in one piece, and none of the letters one by one", async () => {
     await arrive();
     const card = $("[data-star-catch-card]")!;
     expect(poem()).toHaveLength(3);
-    expect(COPY.invite.poems.map((p) => [...p])).toContainEqual(poem());
-    const described = document.getElementById(card.getAttribute("aria-describedby")!);
-    expect(described?.getAttribute("data-part")).toBe("poem");
-    expect(described?.textContent).toBe(poem().join(""));
+    const lines = COPY.invite.poems.find((p) => p.join("/") === poem().join("/"));
+    expect(lines).toBeDefined();
+    expect(card.getAttribute("aria-label")).toBe("Star catch");
+    expect(document.activeElement).toBe(card);
+    const read = document.getElementById(card.getAttribute("aria-describedby")!)!;
+    expect(read.getAttribute("data-part")).toBe("poem-read");
+    expect(read.textContent).toBe(lines!.join("\n"));
+    expect($("[data-star-catch-card] [data-part=poem]")?.getAttribute("aria-hidden")).toBe("true");
+    expect(letters().length).toBe(lines!.join("").replace(/ /g, "").length);
+    for (const l of letters()) expect(l.closest('[aria-hidden="true"]')).not.toBeNull();
+    const heard = readable(card);
+    for (const line of lines!) expect(heard.split(line)).toHaveLength(2);
     expect(card.textContent).not.toContain("Help the sheep");
+  });
+
+  it("words never break: each word is one unbreakable piece, and spaces fall only between words", async () => {
+    await arrive();
+    for (const line of lines()) {
+      const words = [...line.querySelectorAll<HTMLElement>("[data-word]")];
+      expect(words.map((w) => w.textContent).join(" ")).toBe(line.textContent);
+      for (const w of words) {
+        expect(w.className).toContain("whitespace-nowrap");
+        expect(w.className).toContain("inline-block");
+        expect(w.textContent).not.toContain(" ");
+      }
+    }
   });
 
   it("a new opening never shows the poem just shown, even when chance would pick it", async () => {
@@ -289,7 +316,7 @@ describe("Star catch, the poem card", () => {
     vi.mocked(Math.random).mockRestore();
   });
 
-  it("Start is not in the card for 3 s, then appears in a polite live region and starts the round", async () => {
+  it("Start is not on the page for 3 s, then appears in a polite live region, without taking focus, and starts the round", async () => {
     await arrive();
     const live = $("[data-star-catch-card] [data-part=actions]")!;
     expect(live.getAttribute("aria-live")).toBe("polite");
@@ -303,13 +330,14 @@ describe("Star catch, the poem card", () => {
     await wait(100);
     expect(live.querySelector('[data-action="start"]')).toBe(button("Start"));
     expect($("[data-star-catch-card]")?.getAttribute("data-start")).toBe("shown");
+    expect(document.activeElement).toBe($("[data-star-catch-card]"));
     expect(actions.startStarCatch).not.toHaveBeenCalled();
     await click(button("Start"));
     await wait(0);
     expect(actions.startStarCatch).toHaveBeenCalledTimes(1);
   });
 
-  it("Close works before Start appears, and nothing starts or shows up afterwards", async () => {
+  it("Close works before Start appears, Escape closes too, and nothing starts or shows up afterwards", async () => {
     await arrive();
     await wait(500);
     await click(button("Close"));
@@ -318,6 +346,15 @@ describe("Star catch, the poem card", () => {
     await wait(START_DELAY_MS);
     expect($("[data-star-catch-card]")).toBeNull();
     expect(button("Start")).toBeUndefined();
+    await wait(600);
+    await act(async () => scene.options!.onSheep({ x: 1, y: 1 }));
+    await act(async () => scene.options!.onSheepArrive?.());
+    await wait(CARD_DELAY_MS + 10);
+    const card = $("[data-star-catch-card]")!;
+    await act(async () => void card.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
+    await wait(0);
+    expect($("[data-star-catch-card]")).toBeNull();
+    await wait(START_DELAY_MS);
     expect(actions.startStarCatch).not.toHaveBeenCalled();
   });
 
@@ -335,29 +372,82 @@ describe("Star catch, the poem card", () => {
     expect(button("Start")).toBeTruthy();
   });
 
-  it("with motion, the lines appear one after another", async () => {
+  it("when the scene can draw, the poem is written in the sky: the page holds the words' places but shows none, and the scene gets every letter", async () => {
     await arrive();
-    expect($("[data-part=poem]")?.getAttribute("data-reveal")).toBe("lines");
-    const delays = lines().map((l) => parseInt(l.style.animationDelay, 10));
-    expect(delays).toEqual([...LINE_DELAY_MS]);
-    expect(delays[2] + LINE_FADE_MS).toBeLessThan(START_DELAY_MS);
-    expect(lines().every((l) => l.className.includes("animate-in"))).toBe(true);
+    expect($("[data-star-catch-card]")?.getAttribute("data-draw")).toBe("sky");
+    const p = $("[data-star-catch-card] [data-part=poem]")!;
+    expect(p.className).toContain("invisible");
+    for (const l of letters()) expect(l.className).not.toContain("animate-in");
+    act(() => scene.frame());
+    const sent = shown().filter((x): x is SkyPoem => x !== null);
+    expect(sent).toHaveLength(1);
+    expect(sent[0].glyphs.map((g) => g.ch).join("")).toBe(poem().join("").replace(/ /g, ""));
+    expect(sent[0].glyphs.map((g) => g.at)).toEqual(letters().map((l) => Number(l.dataset.at)));
+    expect(sent[0].still).toBe(false);
+    expect(sent[0].ink).toBe($("main")?.getAttribute("data-sky-ink"));
+    act(() => scene.frame());
+    expect(shown()).toHaveLength(1);
+    await click(button("Close"));
+    await wait(0);
+    act(() => scene.frame());
+    expect(shown().at(-1)).toBeNull();
   });
 
-  it("with reduced motion the lines show at once, still, and Start still waits 3 s", async () => {
-    window.matchMedia = ((media: string) => ({ matches: media.includes("reduce"), media })) as unknown as typeof window.matchMedia;
+  it("when the scene cannot draw it, the poem shows as page text in the same place, letter by letter", async () => {
+    scene.poem.sky = false;
     await arrive();
-    expect($("[data-part=poem]")?.getAttribute("data-reveal")).toBe("still");
-    expect(lines()).toHaveLength(3);
-    for (const l of lines()) {
-      expect(l.style.animationDelay).toBe("");
-      expect(l.className).not.toContain("animate-in");
+    expect($("[data-star-catch-card]")?.getAttribute("data-draw")).toBe("page");
+    const p = $("[data-star-catch-card] [data-part=poem]")!;
+    expect(p.className).not.toContain("invisible");
+    expect(p.getAttribute("data-reveal")).toBe("letters");
+    const at = letters().map((l) => Number(l.dataset.at));
+    for (let i = 1; i < at.length; i += 1) expect(at[i]).toBeGreaterThan(at[i - 1]);
+    for (const l of letters()) {
+      expect(l.className).toContain("animate-in");
+      expect(l.style.animationDelay).toBe(`${l.dataset.at}ms`);
+      expect(l.style.animationDuration).toBe(`${LETTER_FADE_MS}ms`);
     }
-    await wait(START_DELAY_MS - 100);
-    expect(button("Start")).toBeUndefined();
-    await wait(100);
-    expect(button("Start")).toBeTruthy();
-    expect(button("Start")!.parentElement!.className).not.toContain("animate-in");
+    expect(at.at(-1)! + LETTER_FADE_MS).toBeLessThan(START_DELAY_MS);
+    act(() => scene.frame());
+    expect(shown().filter((x) => x !== null)).toHaveLength(0);
+  });
+
+  it.each([true, false])(
+    "with reduced motion every letter shows at once, with no fade, as page text above the still clouds, and Start still waits 3 s (scene can draw: %s)",
+    async (sky) => {
+      window.matchMedia = ((media: string) => ({ matches: media.includes("reduce"), media })) as unknown as typeof window.matchMedia;
+      scene.poem.sky = sky;
+      await arrive();
+      const p = $("[data-star-catch-card] [data-part=poem]")!;
+      expect($("[data-star-catch-card]")?.getAttribute("data-draw")).toBe("page");
+      expect(p.className).not.toContain("invisible");
+      expect(p.getAttribute("data-reveal")).toBe("still");
+      expect(lines()).toHaveLength(3);
+      for (const l of letters()) {
+        expect(l.style.animationDelay).toBe("");
+        expect(l.className).not.toContain("animate-in");
+      }
+      act(() => scene.frame());
+      expect(shown().filter((x) => x !== null)).toHaveLength(0);
+      await wait(START_DELAY_MS - 100);
+      expect(button("Start")).toBeUndefined();
+      await wait(100);
+      expect(button("Start")).toBeTruthy();
+      expect(button("Start")!.parentElement!.className).not.toContain("animate-in");
+    },
+  );
+
+  it("every haiku is written before Start appears, with time to spare", () => {
+    for (const lines of COPY.invite.poems) {
+      const w = writePoem(lines);
+      expect(w.end).toBeLessThanOrEqual(START_DELAY_MS - 500);
+      expect(
+        w.lines
+          .flat(2)
+          .map((l) => l.ch)
+          .join(""),
+      ).toBe(lines.join("").replace(/ /g, ""));
+    }
   });
 });
 
@@ -757,11 +847,12 @@ describe("Star catch, when the field stops fitting", () => {
 });
 
 describe("Star catch, focus and keys", () => {
-  it("the card opens on its title, Start's arrival does not take focus, and the tab order is Start, Leaderboard, Close", async () => {
+  it("the poem opens with focus on its region, named Star catch and described by the poem; Start's arrival does not take focus, and the tab order is Start, Leaderboard, Close", async () => {
     actions.readStarCatchBoard.mockResolvedValueOnce(bestBoard);
     await invite();
-    expect(document.activeElement).toBe($("[data-star-catch-card] h2"));
-    expect(document.activeElement?.textContent).toBe("Star catch");
+    expect(document.activeElement).toBe($("[data-star-catch-card]"));
+    expect(document.activeElement?.getAttribute("aria-label")).toBe("Star catch");
+    expect(document.getElementById(document.activeElement!.getAttribute("aria-describedby")!)?.getAttribute("data-part")).toBe("poem-read");
     const order = [...$("[data-star-catch-card]")!.querySelectorAll("button")].map((b) => b.getAttribute("data-action"));
     expect(order).toEqual(["start", "board", "close"]);
   });
@@ -799,7 +890,7 @@ describe("Star catch, focus and keys", () => {
     expect(actions.finishStarCatch).not.toHaveBeenCalled();
   });
 
-  it("opened from Say hello: focus returns there after Close on the card, after Leave, and after the result's Close; the dialog opens on its title", async () => {
+  it("opened from Say hello: focus returns there after Close on the poem, after Leave, and after the result's Close; the dialog opens on its title", async () => {
     actions.finishStarCatch.mockResolvedValue(done(result()));
     await act(async () => root.render(<ExploreExperience {...props()} />));
     await wait(0);
@@ -810,7 +901,7 @@ describe("Star catch, focus and keys", () => {
       await wait(OPEN_MS);
     };
     await openCard();
-    expect(document.activeElement).toBe($("[data-star-catch-card] h2"));
+    expect(document.activeElement).toBe($("[data-star-catch-card]"));
     await click(button("Close"));
     await wait(50);
     expect(document.activeElement).toBe(hello());

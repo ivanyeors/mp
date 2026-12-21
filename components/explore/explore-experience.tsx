@@ -489,7 +489,7 @@ export function ExploreExperience({
         </span>
       ))}
 
-      <StarCatch game={game} locale={locale} />
+      <StarCatch game={game} locale={locale} ink={sky.ink} />
 
       <ExploreClaimDialog
         open={open}

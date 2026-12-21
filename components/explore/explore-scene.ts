@@ -4,6 +4,8 @@ import { createSheep, SHEEP_HIT_R, WOOL_RADIUS, type Sheep, type SheepState } fr
 import { onSheep, pickTarget, pointerState, type Circle, type FlowerSpot } from "@/components/explore/star-catch-sheep-motion";
 import { createStarFx, ROUND_IN_MS, ROUND_OUT_MS, ROUND_STILL_MS, roundEase, SKY_WARP_GLSL, type StarFx, woolAnchor } from "@/components/explore/star-catch-fx";
 import { createFxDemo, type FxDemoOptions } from "@/components/explore/star-catch-fx-demo";
+import type { SkyPoem } from "@/components/explore/star-catch/sky-poem";
+import { createPoemLayer } from "@/components/explore/star-catch/sky-poem-layer";
 
 export interface ExploreScene {
   setSky(sky: SkyState): void;
@@ -18,6 +20,7 @@ export interface ExploreScene {
   fx: Pick<StarFx, "setStars" | "catchAt" | "nudge" | "miss" | "absorb" | "beat" | "go" | "finish" | "cue" | "clear">;
   setRound(on: boolean): void;
   onFrame(hook: (() => void) | null): void;
+  poem: { drawable(): boolean; show(poem: SkyPoem | null): void };
   sheepLook(at: { x: number; y: number } | null): void;
   dispose(): void;
 }
@@ -893,6 +896,15 @@ export function createExploreScene(host: HTMLElement, options: ExploreSceneOptio
     addCloud(FRONT, x, y, z, s, f, rainClouds, rainShow);
   }
   rainClouds.visible = false;
+
+  const poem = createPoemLayer();
+  disposables.push(poem);
+  scene.add(into(FRONT, poem.mesh));
+  const showPoem = (next: SkyPoem | null) => {
+    const box = host.getBoundingClientRect();
+    poem.show(next, { left: box.left, top: box.top, width, height }, window.devicePixelRatio || 1, performance.now());
+    dirty = true;
+  };
 
   const cliff = new THREE.Group();
   scene.add(cliff);
@@ -1976,6 +1988,28 @@ export function createExploreScene(host: HTMLElement, options: ExploreSceneOptio
           renderer.setAnimationLoop(frame);
         },
         demoTime: () => demo?.time() ?? null,
+        poem: () => poem.state(performance.now()),
+        poemShown: (on: boolean) => {
+          poem.mesh.visible = on;
+          draw();
+        },
+        cover: (x: number, y: number) => {
+          const front = clouds.filter((c) => c.mesh.parent === fairClouds && c.mesh.layers.isEnabled(FRONT));
+          const corner = new THREE.Vector3();
+          const across = (c: (typeof clouds)[number]) => {
+            const a = toScreen(corner.set(c.mesh.position.x - c.mesh.scale.x / 2, c.mesh.position.y, c.mesh.position.z));
+            const b = toScreen(corner.set(c.mesh.position.x + c.mesh.scale.x / 2, c.mesh.position.y, c.mesh.position.z));
+            return b.x - a.x;
+          };
+          const cloud = front.reduce((a, b) => (across(b) < across(a) ? b : a));
+          pointer.set((x / width) * 2 - 1, -(y / height) * 2 + 1);
+          raycaster.setFromCamera(pointer, camera);
+          const plane = new THREE.Plane(new THREE.Vector3(0, 0, 1), -cloud.mesh.position.z);
+          const hit = raycaster.ray.intersectPlane(plane, new THREE.Vector3());
+          if (hit) cloud.mesh.position.set(hit.x, hit.y, cloud.mesh.position.z);
+          draw();
+          return { width: across(cloud), at: toScreen(cloud.mesh.position.clone()) };
+        },
         wool: () => aimFx(),
         trails: (on: boolean) => {
           const trail = fx.over.children[0];
@@ -2107,6 +2141,7 @@ export function createExploreScene(host: HTMLElement, options: ExploreSceneOptio
       }
     }
     if (sheep.update(dt, t)) animating = true;
+    if (poem.step(performance.now())) animating = true;
     followPointer();
 
     for (let i = loose.length - 1; i >= 0; i -= 1) {
@@ -2259,6 +2294,10 @@ export function createExploreScene(host: HTMLElement, options: ExploreSceneOptio
     setRound,
     onFrame(hook) {
       frameHook = hook;
+    },
+    poem: {
+      drawable: () => !disposed && poem.drawable() && fx.stats().quality > 0 && !renderer.getContext().isContextLost(),
+      show: showPoem,
     },
     sheepLook(at) {
       if (!at) return sheep.lookAt(null);

@@ -34,7 +34,7 @@ function Counting({ total, animate, at }: { total: number; animate: boolean; at:
 
 const focusField = (el: HTMLElement | null) => el?.focus({ preventScroll: true });
 
-export function StarCatch({ game, locale }: { game: StarCatchGame; locale: Locale }) {
+export function StarCatch({ game, locale, ink = "light" }: { game: StarCatchGame; locale: Locale; ink?: "light" | "dark" }) {
   const { snap, rect } = game;
   const inRound = ROUND.has(snap.phase);
   const centre = rect ? { x: rect.ox + rect.width / 2, y: rect.oy + rect.height * 0.42 } : { x: 0, y: 0 };
@@ -63,6 +63,8 @@ export function StarCatch({ game, locale }: { game: StarCatchGame; locale: Local
         best={snap.phase === "invited" ? snap.best : null}
         board={snap.phase === "invited" && (snap.best !== null || snap.played)}
         reducedMotion={game.reducedMotion}
+        ink={ink}
+        poemRef={game.poemEl}
         onStart={game.start}
         onBoard={game.openBoard}
         onClose={game.dismiss}

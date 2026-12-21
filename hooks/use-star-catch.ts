@@ -15,6 +15,7 @@ import type { ExploreScene } from "@/components/explore/explore-scene";
 import { createBridge, createPool, type Bridge, type CalloutPool, type TapRecord } from "@/components/explore/star-catch/bridge";
 import { COPY } from "@/components/explore/star-catch/copy";
 import { holdFinishing } from "@/components/explore/star-catch/hold";
+import { createPoemSync } from "@/components/explore/star-catch/sky-poem";
 import { trackGaEvent } from "@/lib/analytics/ga-events";
 import type { FieldId } from "@/lib/star-catch/field";
 import type { StarKind } from "@/lib/star-catch/rules";
@@ -32,7 +33,7 @@ const ROUND_PHASES = new Set<StarCatchSnapshot["phase"]>(["starting", "playing",
 const DIALOG_PHASES = new Set<StarCatchSnapshot["phase"]>(["result", "error", "name", "board", "claiming"]);
 
 export type SheepEntry = "sheep" | "keyboard";
-export type CardState = { anchor: { x: number; y: number }; rect: ViewRect | null; poem: number; ready: boolean };
+export type CardState = { anchor: { x: number; y: number }; rect: ViewRect | null; poem: number; ready: boolean; sky: boolean };
 
 export function nextPoem(prev: number | null, count: number, rand: number): number {
   const r = Number.isFinite(rand) ? Math.min(Math.max(rand, 0), 0.999999) : 0;
@@ -136,6 +137,7 @@ export function useStarCatch({
 }) {
   const [box] = useState(createBox);
   const [pool] = useState<CalloutPool>(createPool);
+  const [poemSync] = useState(() => createPoemSync(() => performance.now()));
   const [card, setCard] = useState<CardState | null>(null);
   const [rect, setRect] = useState<ViewRect | null>(null);
   const [round, setRound] = useState(0);
@@ -378,6 +380,7 @@ export function useStarCatch({
     const state = live.current;
     scene.onFrame(() => {
       box.bridge?.frame();
+      poemSync.frame(scene.poem);
       if (state.vw !== window.innerWidth || state.vh !== window.innerHeight) {
         const first = state.vw === 0;
         state.vw = window.innerWidth;
@@ -386,7 +389,7 @@ export function useStarCatch({
       }
     });
     return () => scene.onFrame(null);
-  }, [box, scene, refit]);
+  }, [box, scene, refit, poemSync]);
 
   useEffect(() => {
     if (!scene || typeof MutationObserver === "undefined") return;
@@ -457,7 +460,7 @@ export function useStarCatch({
       state.reveal = window.setTimeout(() => {
         if (state.cardTok === tok) setCard((c) => (c && !c.ready ? { ...c, ready: true } : c));
       }, START_DELAY_MS);
-      setCard({ anchor: sc.sheepAnchor(), rect: measureField(sc).rect, poem, ready: false });
+      setCard({ anchor: sc.sheepAnchor(), rect: measureField(sc).rect, poem, ready: false, sky: sc.poem?.drawable() === true });
     }, CARD_DELAY_MS);
   }, [box]);
 
@@ -534,6 +537,14 @@ export function useStarCatch({
     [box],
   );
 
+  const poemEl = useCallback(
+    (el: HTMLElement | null) => {
+      poemSync.attach(el);
+      return () => poemSync.attach(null);
+    },
+    [poemSync],
+  );
+
   const hello = useCallback((el: HTMLButtonElement | null) => {
     helloRef.current = el;
   }, []);
@@ -580,6 +591,7 @@ export function useStarCatch({
     reducedMotion,
     pool,
     hello,
+    poemEl,
     sheep,
     arrive,
     start,
