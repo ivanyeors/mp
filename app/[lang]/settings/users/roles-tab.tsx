@@ -57,6 +57,7 @@ export type RolesTabProps = {
   setRoles: (update: (roles: RoleRow[]) => RoleRow[]) => void;
   onShowMembers: () => void;
   onShowProfiles: () => void;
+  onViewChange?: (view: { scope: string; lens: RolesLens }) => void;
 };
 
 export function RolesTab({
@@ -71,6 +72,7 @@ export function RolesTab({
   setRoles,
   onShowMembers,
   onShowProfiles,
+  onViewChange,
 }: RolesTabProps) {
   const [picked, setPicked] = useState<string>(initialView.scope);
   const [lens, setLens] = useState<RolesLens>(initialView.lens);
@@ -93,6 +95,7 @@ export function RolesTab({
   const dirty = new Set(states.filter((s) => s.dirty).map((s) => s.role.id));
 
   const syncUrl = (next: { scope: string; lens: RolesLens }) => {
+    onViewChange?.(next);
     const url = new URL(window.location.href);
     for (const [k, v] of Object.entries(rolesViewQuery(next))) {
       if (v) url.searchParams.set(k, v);

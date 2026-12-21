@@ -14,7 +14,7 @@ import { ProfilesTab } from "./profiles-tab";
 import type { StaffProfile } from "@/lib/staff/admin";
 import type { StaffWorkSummary } from "@/lib/staff/work";
 import { TelegramAccessTab } from "./telegram-tab";
-import type { RolesView, UsersTab } from "./tabs";
+import { rolesViewQuery, type RolesView, type UsersTab } from "./tabs";
 import { InfoTip } from "@/components/ui/info-tip";
 
 export type SerializedActor = {
@@ -176,13 +176,18 @@ export function UsersClient({
     return counts;
   }, [profiles.rows]);
 
+  const rolesView = useRef<Pick<RolesView, "scope" | "lens">>(initialRolesView);
   const shows = (id: UsersTab) => tabs.some((t) => t.id === id);
   const selectTab = (next: string) => {
     const value = tabs.find((t) => t.id === next)?.id ?? tabs[0]?.id ?? "members";
     setTab(value);
     const url = new URL(window.location.href);
     url.searchParams.set("tab", value);
-    if (value !== "roles") for (const k of ["role", "show", "profile"]) url.searchParams.delete(k);
+    const query = value === "roles" ? rolesViewQuery(rolesView.current) : { role: null, show: null, profile: null };
+    for (const [k, v] of Object.entries(query)) {
+      if (v) url.searchParams.set(k, v);
+      else url.searchParams.delete(k);
+    }
     window.history.replaceState(null, "", url);
   };
 
@@ -251,6 +256,9 @@ export function UsersClient({
               setRoles={directory.updateGrants}
               onShowMembers={() => selectTab("members")}
               onShowProfiles={() => selectTab("profiles")}
+              onViewChange={(view) => {
+                rolesView.current = view;
+              }}
             />
           </TabsContent>
         ) : null}

@@ -15,10 +15,13 @@
 // they were in Working as: the "Nobody chosen" row.
 // supervisor@preview.local holds Supervisor: Users & permissions, Roles and
 // Results, not Staff work, so the Roles tab has no Staff work lens.
+// reviewer@preview.local holds Reviewer: the same plus Staff work, and no Edit
+// key, so the page is read-only and Staff work is still there.
 //   preview shoot '/settings/users?tab=roles&show=work'
 //   preview shoot --click Amy '/settings/users?tab=roles&show=work'
 //   preview shoot --scenario shared-login '/settings/users?tab=roles&show=work'
 //   preview shoot --as supervisor@preview.local '/settings/users?tab=roles&show=work'
+//   preview shoot --as reviewer@preview.local '/settings/users?tab=roles&show=work'
 
 const id = (n) => `00000000-0000-4000-8a05-${String(n).padStart(12, "0")}`;
 
@@ -26,15 +29,18 @@ export const STUDIO = { id: id(11), email: "studio@preview.local" };
 export const FARAH = { id: id(12), email: "farah@preview.local" };
 export const KAI = { id: id(13), email: "kai@preview.local" };
 export const SUPERVISOR = { id: id(14), email: "supervisor@preview.local" };
+export const REVIEWER = { id: id(15), email: "reviewer@preview.local" };
 
 const ROLE_STUDIO = id(901);
 const ROLE_MANAGER = id(902);
 const ROLE_SUPERVISOR = id(903);
+const ROLE_REVIEWER = id(904);
 
 const STUDIO_LOGIN = id(1);
 const FARAH_LOGIN = id(2);
 const KAI_LOGIN = id(3);
 const SUPERVISOR_LOGIN = id(4);
+const REVIEWER_LOGIN = id(5);
 
 const AMY = id(21);
 const BEN = id(22);
@@ -178,6 +184,7 @@ export default function staffWork({ scenario, now }) {
       { ...FARAH, user_metadata: { full_name: "Preview Farah" } },
       { ...KAI, user_metadata: { full_name: "Preview Kai" } },
       { ...SUPERVISOR, user_metadata: { full_name: "Preview Supervisor" } },
+      { ...REVIEWER, user_metadata: { full_name: "Preview Reviewer" } },
     ],
     tables: {
       admin_roles: [
@@ -190,12 +197,16 @@ export default function staffWork({ scenario, now }) {
         role(ROLE_SUPERVISOR, "supervisor", "Supervisor", "Sees roles and Results, not Staff work", [
           "users", "users-roles", "results",
         ]),
+        role(ROLE_REVIEWER, "reviewer", "Reviewer", "Sees roles, Results and Staff work, changes nothing", [
+          "users", "users-roles", "results", "users-staff-work",
+        ]),
       ],
       admin_users: [
         login(STUDIO_LOGIN, STUDIO, ROLE_STUDIO, "studio"),
         login(FARAH_LOGIN, FARAH, ROLE_MANAGER, "manager"),
         login(KAI_LOGIN, KAI, ROLE_STUDIO, "studio", false),
         login(SUPERVISOR_LOGIN, SUPERVISOR, ROLE_SUPERVISOR, "supervisor"),
+        login(REVIEWER_LOGIN, REVIEWER, ROLE_REVIEWER, "reviewer"),
       ],
       mp_staff: [
         profile(AMY, "Amy", STUDIO_LOGIN),

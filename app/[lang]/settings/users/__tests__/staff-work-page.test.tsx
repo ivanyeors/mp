@@ -73,8 +73,8 @@ beforeEach(() => {
 
 let root: Root | null = null;
 
-async function mount(el: ReactElement) {
-  window.history.replaceState(null, "", "/en-sg/settings/users");
+async function mount(el: ReactElement, query: Record<string, string>) {
+  window.history.replaceState(null, "", `/en-sg/settings/users?${new URLSearchParams(query)}`);
   const host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
@@ -87,6 +87,8 @@ async function openTab(name: string) {
   await act(async () => tab.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, button: 0 })));
   await settle();
 }
+
+const params = () => Object.fromEntries(new URL(window.location.href).searchParams);
 
 const selected = (name: string) =>
   [...document.querySelectorAll('[role="tab"]')].find((t) => t.textContent === name)?.getAttribute("aria-selected");
@@ -144,13 +146,14 @@ describe("Users & permissions page: Staff work is loaded on the server only for 
   });
 
   it.each<Record<string, string>>([{ show: "work" }, { tab: "members", show: "work" }])(
-    "%o then clicking Roles opens on Access, not on a load error, and Staff work loads when it is opened",
+    "%o then clicking Roles opens on Access, with a URL that says so, and Staff work loads when it is opened",
     async (query) => {
       const { el } = await open(ADMIN_PERMISSIONS, query, true);
-      await mount(el);
+      await mount(el, query);
       await openTab("Roles");
       expect(selected("Roles")).toBe("true");
       expect(selected("Access")).toBe("true");
+      expect(params()).toEqual({ tab: "roles" });
       expect(document.body.textContent).not.toContain("Couldn't load Staff work.");
       expect(document.body.textContent).toContain("Compare what each role can open and change.");
       expect(h.staffWorkSummary).not.toHaveBeenCalled();
@@ -160,8 +163,31 @@ describe("Users & permissions page: Staff work is loaded on the server only for 
       expect(h.staffWorkSummary).toHaveBeenCalledWith({ range: { from: "2026-11-22", to: "2026-12-21" }, scope: "all" });
       expect(document.body.textContent).toContain("Amy Sample");
       expect(document.body.textContent).not.toContain("Couldn't load Staff work.");
+      expect(params()).toEqual({ tab: "roles", show: "work" });
     },
   );
+
+  it("leaving Roles and coming back shows the same role and lens, and the URL says them again", async () => {
+    const query = { tab: "roles", role: "r-desk", show: "work" };
+    const { el } = await open(ADMIN_PERMISSIONS, query, true);
+    await mount(el, query);
+    expect(selected("Staff work")).toBe("true");
+
+    await openTab("Members");
+    expect(params()).toEqual({ tab: "members" });
+    await openTab("Roles");
+    expect(selected("Staff work")).toBe("true");
+    expect(document.body.textContent).toContain("Amy Sample");
+    expect(params()).toEqual(query);
+
+    await openTab("Access");
+    expect(params()).toEqual({ tab: "roles", role: "r-desk" });
+    await openTab("Telegram");
+    expect(params()).toEqual({ tab: "telegram" });
+    await openTab("Roles");
+    expect(selected("Access")).toBe("true");
+    expect(params()).toEqual({ tab: "roles", role: "r-desk" });
+  });
 
   it("a failed load renders the error with Try again, not an empty panel", async () => {
     h.staffWorkSummary.mockRejectedValueOnce(new Error("database down"));
