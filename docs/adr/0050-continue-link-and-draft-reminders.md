@@ -74,6 +74,7 @@ more.**
   General → Review SLA turns it off (`draft_reminders_enabled`). Staff can reword it under Email
   templates (*Finish your pillow reminder*); the button, its link, the reason line and the
   Unsubscribe link stay in code.
+  (2026-12-21: the switch moved to Results → Review SLA; PRD `permissions-view-edit`, decision 6.)
 
 ## Considered options
 

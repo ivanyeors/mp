@@ -166,7 +166,7 @@ describe("the review of slice 03", () => {
     for (const stage of ["lead", "new", "loyal", "at_risk", "lost"] as const) {
       await show(buildFunnel(withAutomatic), stage, ["campaigns"]);
       const links = [...host.querySelectorAll("a")].map((a) => a.getAttribute("href") ?? "");
-      expect(links.filter((h) => /\/settings\/(customers|general|email-templates)/.test(h)), stage).toEqual([]);
+      expect(links.filter((h) => /\/settings\/(customers|general|results|email-templates)/.test(h)), stage).toEqual([]);
       unmount();
     }
     await show(buildFunnel(withAutomatic), "new", ["campaigns"]);
@@ -292,13 +292,25 @@ describe("the second review of slice 03", () => {
       await show(buildFunnel(withAutomatic), stage, ["campaigns"]);
       await press(label);
       const links = [...(dialog()?.querySelectorAll("a") ?? [])].map((a) => a.getAttribute("href") ?? "");
-      expect(links.filter((h) => /\/settings\/(customers|general|email-templates)/.test(h)), stage).toEqual([]);
+      expect(links.filter((h) => /\/settings\/(customers|general|results|email-templates)/.test(h)), stage).toEqual([]);
       unmount();
     }
     await show(buildFunnel(withAutomatic), "new");
     await press("Preview Review request");
     const links = [...(dialog()?.querySelectorAll("a") ?? [])].map((a) => a.getAttribute("href") ?? "");
     expect(links).toContain("/en-sg/settings/customers?view=settings");
+    unmount();
+  });
+
+  it("sends a draft reminder's settings action to Review SLA on Results, for a role with Results only", async () => {
+    await show(buildFunnel(withAutomatic), "lead", ["campaigns", "results"]);
+    await press("Preview Finish your pillow · 1 day");
+    const settings = [...(dialog()?.querySelectorAll("a") ?? [])].filter((a) => a.textContent?.startsWith("Settings"));
+    expect(settings.map((a) => [a.textContent, a.getAttribute("href")])).toEqual([["Settings (Results → Review SLA)", "/en-sg/settings/results"]]);
+    unmount();
+    await show(buildFunnel(withAutomatic), "lead", ["campaigns", "api-configs"]);
+    await press("Preview Finish your pillow · 1 day");
+    expect([...(dialog()?.querySelectorAll("a") ?? [])].filter((a) => a.textContent?.startsWith("Settings"))).toEqual([]);
     unmount();
   });
 
