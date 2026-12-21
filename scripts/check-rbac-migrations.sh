@@ -42,7 +42,7 @@ for a in "${ASSERTS[@]}"; do
 done
 echo "rbac migrations ok (${#MIGRATIONS[@]} migrations, run twice)"
 
-VIEW_EDIT=supabase/migrations/20261221150000_view_edit_keys.sql
+VIEW_EDIT=supabase/migrations/20261221160000_view_edit_keys.sql
 "${PSQL[@]}" -f supabase/tests/rbac/view-edit-roles.sql >/dev/null
 node_modules/.bin/tsx supabase/tests/rbac/view-edit-fixture.ts | "${PSQL[@]}" >/dev/null
 "${PSQL[@]}" -c "create table rbac_before as select key, grants_all, permissions from admin_roles"

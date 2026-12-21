@@ -4,7 +4,7 @@ Breakdown of the PRD (`../permissions-view-edit-prd.md`). Each slice ships on it
 
 **Triage:** all slices ready. The owner answered every decision on 2026-11-22 (PRD "Owner decisions"). Decision 5 added slice 12, Refund money.
 
-**Amended 2026-12-21 (owner), with PRD `staff-work-on-results`:** build the whole PRD now. Slice 01 also adds the in-page tab registry (`lib/auth/page-tabs.ts`, ADR 0073), the `users-staff-work` key and the keys for pages added since 2026-11-22. Slice 03 becomes the Roles screen redesign (`../design-roles.md`), holding role access and the Staff work view ("should not be a new tab but the uxui and layout should be redesigned in the roles page"). Pages with a tab row hide it, refuse its `?tab=` and skip its data through the registry.
+**Amended 2026-12-21 (owner), with PRD `staff-work-on-results`:** build the whole PRD now. Slice 01 also adds the in-page tab registry (`lib/auth/page-tabs.ts`, ADR 0074), the `users-staff-work` key and the keys for pages added since 2026-11-22. Slice 03 becomes the Roles screen redesign (`../design-roles.md`), holding role access and the Staff work view ("should not be a new tab but the uxui and layout should be redesigned in the roles page"). Pages with a tab row hide it, refuse its `?tab=` and skip its data through the registry.
 
 **Build order (2026-12-21):**
 - Wave 1: 01, 09, 10 (reads and `costings` writes), and `staff-work-on-results` 01, in parallel.

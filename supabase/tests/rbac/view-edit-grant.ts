@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { permissionEntry, type PagePermission, type Permission } from "@/lib/auth/permissions";
 import { permissionRows, type PermissionRow } from "@/lib/auth/page-tabs";
 
-export const VIEW_EDIT_MIGRATION = "supabase/migrations/20261221150000_view_edit_keys.sql";
+export const VIEW_EDIT_MIGRATION = "supabase/migrations/20261221160000_view_edit_keys.sql";
 
 export const LEFT_AS_STORED: readonly Permission[] = ["customers-edit", "customer-fittings", "customer-import", "categories"];
 export const NEVER_GRANTED: readonly Permission[] = ["users-staff-work"];

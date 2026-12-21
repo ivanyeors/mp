@@ -43,6 +43,6 @@ Applying order: this migration goes **before** any slice that moves a guard (04â
 
 ## Rollout (reviewer, 2026-12-21)
 
-- A merge runs every new migration on the live database (`scripts/migration-data-change.check.ts`), so the merge applies this one. Applied by hand instead, record version `20261221150000`, or the merge runs it again and gives back anything unticked in between.
+- A merge runs every new migration on the live database (`scripts/migration-data-change.check.ts`), so the merge applies this one. Applied by hand instead, record version `20261221160000`, or the merge runs it again and gives back anything unticked in between.
 - Until the build with slice 01's catalog is promoted, saving a role in Users â€º Roles on mpillow.com drops the new keys (the old screen sends only keys it knows). Edit no role between applying and promoting; if one was edited, run the migration again before unticking anything.
 - Viewer gains Edit and Refund money on Orders and Returns: it can change and refund them today. Untick them after promoting if Viewer should only look.

@@ -1,7 +1,7 @@
 # Every Admin Panel page has a View key and an Edit key; a tab that is a different job gets its own
 
 Status: Accepted (owner, 2026-11-22; PRD `permissions-view-edit`). Amended by
-[ADR 0073](0073-in-page-tabs-are-declared-once.md) (owner, 2026-12-21): a page's tabs and their keys
+[ADR 0074](0074-in-page-tabs-are-declared-once.md) (owner, 2026-12-21): a page's tabs and their keys
 are declared once in `lib/auth/page-tabs.ts`, and a tab row's tab is hidden, refused and not loaded
 without its key.
 
@@ -32,7 +32,7 @@ directions were weighed:
 - **A tab gets its own keys only if it is a different job or shows different data**:
   `<page>-<tab>` (View, requires the page) and `<page>-<tab>-edit` where it has writes. Every other
   tab follows its page. Which key is which tab is declared in `lib/auth/page-tabs.ts`
-  ([ADR 0073](0073-in-page-tabs-are-declared-once.md)). From the slice that moves its page onto that
+  ([ADR 0074](0074-in-page-tabs-are-declared-once.md)). From the slice that moves its page onto that
   registry, a tab without its View key is not shown, its `?tab=` falls back to the first visible
   tab, and its data is not loaded; until then the tab shows to everyone holding its page.
 - **Edit always comes with View** through `requires`, so the matrix stays boolean. The subset rule
