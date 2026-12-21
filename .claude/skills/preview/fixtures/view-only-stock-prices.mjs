@@ -7,7 +7,7 @@
 //   preview shoot --as stockviewer@preview.local /settings/discounts
 //   preview shoot --as stockviewer@preview.local /settings/discounts/00000000-0000-4000-8000-00000000c001
 
-export const STOCK_VIEWER = { id: "00000000-0000-4000-8000-0000000000d6", email: "stockviewer@preview.local" };
+export const STOCK_VIEWER = { id: "00000000-0000-4000-8000-0000000000d7", email: "stockviewer@preview.local" };
 
 export default function viewOnlyStockPrices() {
   const at = "2026-01-05T02:00:00Z";
