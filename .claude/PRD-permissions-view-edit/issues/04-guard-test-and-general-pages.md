@@ -22,7 +22,7 @@ User stories covered: 6, 7, 11
    | Analytics | `analytics-edit` | `seo-actions.ts`, `actions.ts`, `drop-off-actions.ts`, `unsubscribe-reasons-actions.ts` writes. Pure reads in those files stay on `analytics`. |
    | Audit log, Docs, Showroom | none | The test asserts they have no write paths. |
 
-   **Role grants on the Members and Telegram tabs:** moved into slice 03a (2026-12-21, its review). Without `users-roles` the page and `GET /api/admin/users` send a slim role list (names and server-computed answers, no `permissions`). Keep that when moving the route's guard.
+   **Role grants on the Members and Telegram tabs:** moved into slice 03a (2026-12-21, its review). Without `users-roles` the page and `GET /api/admin/users` send a slim role list (names and server-computed answers, no `permissions`). Keep that when moving the route's guard. `GET /api/admin/roles` and `/api/admin/roles/[id]` still return every role's `permissions` to any `users` holder (reviewer, 2026-12-21): move the GETs to `users-roles` and the writes, whose responses carry full rows, to `users-roles-edit`, with a route test that a `users`-only caller gets 403 on the GET.
 
 3. **Subset rule check.** A role editor with `users-roles-edit` but not `orders-edit` cannot tick Orders Edit for another role. Covered by `role-policy.ts` unchanged; add one test.
 
