@@ -50,6 +50,7 @@ export default async function ProductEditorPage({
             canSeeCost={canSeeCost}
             canSetCost={hasPermission(ctx, "costings-edit")}
             canEdit={hasPermission(ctx, "products-edit")}
+            canUpload={hasPermission(ctx, "media-edit")}
         />
     );
 }

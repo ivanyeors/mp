@@ -18,7 +18,7 @@ function formatRate(row: Row): string {
   return `${rate} · cap ${cap}`;
 }
 
-export async function PartnerSelfPurchaseEditor() {
+export async function PartnerSelfPurchaseEditor({ canEdit }: { canEdit: boolean }) {
   const admin = supabaseAdmin();
   const { data } = await admin
     .from("partners")
@@ -72,6 +72,7 @@ export async function PartnerSelfPurchaseEditor() {
         </table>
       </div>
 
+      {canEdit ? (
       <form
         action={upsertSelfPurchaseRate}
         className="mt-8 grid max-w-xl grid-cols-1 gap-4 rounded-lg border p-4 sm:grid-cols-2"
@@ -135,6 +136,7 @@ export async function PartnerSelfPurchaseEditor() {
           </button>
         </div>
       </form>
+      ) : null}
     </div>
   );
 }

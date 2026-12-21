@@ -67,6 +67,7 @@ export default async function EmailCampaignPage({
             found={playbooksFound(matchable(segments ?? []))}
             segmentsUnread={!segments}
             canCreateSegments={hasPermission(ctx, "customers-edit")}
+            canUpload={hasPermission(ctx, "media-edit")}
             final={final ? { finalAt: final.finalAt, countedAt: final.countedAt } : null}
             canEdit={hasPermission(ctx, "campaigns-edit")}
             canSend={canEditTab("campaigns", "send", ctx.permissions)}

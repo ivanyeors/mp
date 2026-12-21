@@ -148,7 +148,7 @@ function click(el: HTMLElement | null) {
 
 describe("unsaved edits", () => {
   it("asks before closing with an edited name; Keep editing leaves the sheet open with the edit", async () => {
-    await mount(<MediaPage initialData={seeded()} />);
+    await mount(<MediaPage initialData={seeded()} canEdit />);
     await openSheet("Hero shot");
     type(field("asset-name")!, "Hero shot 2026");
 
@@ -168,7 +168,7 @@ describe("unsaved edits", () => {
   });
 
   it("closes without asking when nothing changed", async () => {
-    await mount(<MediaPage initialData={seeded()} />);
+    await mount(<MediaPage initialData={seeded()} canEdit />);
     await openSheet("Hero shot");
 
     press(document.body, "Escape");
@@ -177,7 +177,7 @@ describe("unsaved edits", () => {
   });
 
   it("keeps Save disabled until something changed, and treats tag order as no change", async () => {
-    await mount(<MediaPage initialData={seeded()} />);
+    await mount(<MediaPage initialData={seeded()} canEdit />);
     await openSheet("Hero shot");
     const save = buttonByText("Save", sheet()!)!;
     expect(save.disabled).toBe(true);
@@ -195,7 +195,7 @@ describe("unsaved edits", () => {
 
 describe("tags", () => {
   it("saves a typed tag when Save is pressed without Enter", async () => {
-    await mount(<MediaPage initialData={seeded()} />);
+    await mount(<MediaPage initialData={seeded()} canEdit />);
     await openSheet("Hero shot");
     type(field("asset-tag-input")!, "Summer ");
 
@@ -207,7 +207,7 @@ describe("tags", () => {
   });
 
   it("adds a typed tag when the field loses focus", async () => {
-    await mount(<MediaPage initialData={seeded()} />);
+    await mount(<MediaPage initialData={seeded()} canEdit />);
     await openSheet("Hero shot");
     const input = field("asset-tag-input")!;
     type(input, "beach");
@@ -221,7 +221,7 @@ describe("tags", () => {
 
 describe("moving between files", () => {
   it("moves to the next and previous file with the arrow keys, but not while typing", async () => {
-    await mount(<MediaPage initialData={seeded()} />);
+    await mount(<MediaPage initialData={seeded()} canEdit />);
     await openSheet("Hero shot");
 
     press(sheet()!, "ArrowRight");
@@ -235,7 +235,7 @@ describe("moving between files", () => {
   });
 
   it("asks before moving away from unsaved edits", async () => {
-    await mount(<MediaPage initialData={seeded()} />);
+    await mount(<MediaPage initialData={seeded()} canEdit />);
     await openSheet("Hero shot");
     type(field("asset-name")!, "Renamed");
 
@@ -249,7 +249,7 @@ describe("moving between files", () => {
 
 describe("delete", () => {
   it("asks before deleting an unused file, and Cancel sends no request", async () => {
-    await mount(<MediaPage initialData={seeded()} />);
+    await mount(<MediaPage initialData={seeded()} canEdit />);
     await until(() => (card("Side shot") ? true : null));
     await openMenu("Side shot");
     await choose("Delete");
@@ -266,7 +266,7 @@ describe("delete", () => {
   });
 
   it("deletes an unused file once Delete file is pressed", async () => {
-    await mount(<MediaPage initialData={seeded()} />);
+    await mount(<MediaPage initialData={seeded()} canEdit />);
     await until(() => (card("Side shot") ? true : null));
     await openMenu("Side shot");
     await choose("Delete");
@@ -276,7 +276,7 @@ describe("delete", () => {
   });
 
   it("asks before deleting from the sheet, and Cancel keeps the sheet open", async () => {
-    await mount(<MediaPage initialData={seeded()} />);
+    await mount(<MediaPage initialData={seeded()} canEdit />);
     await openSheet("Side shot");
     click(buttonByText("Delete", sheet()!));
 
@@ -288,7 +288,7 @@ describe("delete", () => {
   });
 
   it("titles the in-use dialog by kind, says what breaks, and offers Replace first only when there's another of that kind", async () => {
-    await mount(<MediaPage initialData={seeded()} />);
+    await mount(<MediaPage initialData={seeded()} canEdit />);
     await until(() => (card("Hero shot")?.textContent?.includes("1 use") ? true : null));
 
     await openMenu("Hero shot");
@@ -315,7 +315,7 @@ describe("delete", () => {
 
 describe("replace everywhere", () => {
   it("asks before writing, and Cancel sends no request", async () => {
-    await mount(<MediaPage initialData={seeded()} />);
+    await mount(<MediaPage initialData={seeded()} canEdit />);
     await until(() => (card("Hero shot")?.textContent?.includes("1 use") ? true : null));
     await openMenu("Hero shot");
     await choose("Replace everywhere");
@@ -333,7 +333,7 @@ describe("replace everywhere", () => {
   });
 
   it("writes once Replace is pressed on the chosen file", async () => {
-    await mount(<MediaPage initialData={seeded()} />);
+    await mount(<MediaPage initialData={seeded()} canEdit />);
     await until(() => (card("Hero shot")?.textContent?.includes("1 use") ? true : null));
     await openMenu("Hero shot");
     await choose("Replace everywhere");
@@ -351,7 +351,7 @@ describe("replace everywhere", () => {
 
   it("counts only the uses it can move, and says which keep the old file", async () => {
     heroUses = [blogUse, campaignUse];
-    await mount(<MediaPage initialData={seeded()} />);
+    await mount(<MediaPage initialData={seeded()} canEdit />);
     await until(() => (card("Hero shot")?.textContent?.includes("2 uses") ? true : null));
     await openMenu("Hero shot");
     await choose("Replace everywhere");
@@ -366,7 +366,7 @@ describe("replace everywhere", () => {
 
   it("offers nothing to replace when every use is one it can't move", async () => {
     heroUses = [campaignUse];
-    await mount(<MediaPage initialData={seeded()} />);
+    await mount(<MediaPage initialData={seeded()} canEdit />);
     await until(() => (card("Hero shot")?.textContent?.includes("1 use") ? true : null));
     await openMenu("Hero shot");
     await choose("Replace everywhere");
@@ -386,7 +386,7 @@ describe("replace everywhere", () => {
 describe("re-import from Drive", () => {
   it("says in the toast that the old file was kept, and why", async () => {
     reimported = { oldFileKept: true, oldFileKeptReason: "3 past orders show it" };
-    await mount(<MediaPage initialData={seeded()} />);
+    await mount(<MediaPage initialData={seeded()} canEdit />);
     await openSheet("Drive shot");
 
     click(buttonByText("Re-import from Drive", sheet()!));
@@ -398,7 +398,7 @@ describe("re-import from Drive", () => {
   });
 
   it("adds no description when the old file was removed", async () => {
-    await mount(<MediaPage initialData={seeded()} />);
+    await mount(<MediaPage initialData={seeded()} canEdit />);
     await openSheet("Drive shot");
 
     click(buttonByText("Re-import from Drive", sheet()!));
@@ -411,7 +411,7 @@ describe("re-import from Drive", () => {
 describe("used in", () => {
   it("links each use to where it is, in the current locale", async () => {
     nav.pathname = "/zh-sg/settings/media";
-    await mount(<MediaPage initialData={seeded()} />);
+    await mount(<MediaPage initialData={seeded()} canEdit />);
     await openSheet("Hero shot");
 
     const link = await until(() =>
@@ -423,7 +423,7 @@ describe("used in", () => {
 
 describe("file facts", () => {
   it("shows who added the file, and asks for no name when nobody is recorded", async () => {
-    await mount(<MediaPage initialData={seeded()} />);
+    await mount(<MediaPage initialData={seeded()} canEdit />);
     await openSheet("Hero shot");
     await until(() => (sheet()!.textContent?.includes("by Sam Tan") ? true : null));
     expect(sheet()!.textContent).toContain("image/webp");
@@ -438,7 +438,7 @@ describe("file facts", () => {
 
 describe("accessible names", () => {
   it("names every button and link in the sheet", async () => {
-    await mount(<MediaPage initialData={seeded()} />);
+    await mount(<MediaPage initialData={seeded()} canEdit />);
     await openSheet("Hero shot");
 
     const controls = [...sheet()!.querySelectorAll("button, a[href]")];
@@ -452,7 +452,7 @@ describe("accessible names", () => {
   });
 
   it("names the menu trigger and every menu item, and Open opens the sheet", async () => {
-    await mount(<MediaPage initialData={seeded()} />);
+    await mount(<MediaPage initialData={seeded()} canEdit />);
     await until(() => (card("Walkthrough")?.textContent?.includes("1 use") ? true : null));
     await openMenu("Walkthrough");
 
@@ -464,7 +464,7 @@ describe("accessible names", () => {
   });
 
   it("offers Download for a hosted image and no Replace everywhere when unused", async () => {
-    await mount(<MediaPage initialData={seeded()} />);
+    await mount(<MediaPage initialData={seeded()} canEdit />);
     await openMenu("Side shot");
     const items = [...document.querySelectorAll('[role="menuitem"]')].map(accessibleName);
     expect(items).toEqual(["Open", "Download", "Copy URL", "Delete"]);
@@ -473,7 +473,7 @@ describe("accessible names", () => {
 
 describe("paste a Drive link", () => {
   it("opens the file's details when it's already in the library", async () => {
-    await mount(<MediaPage initialData={seeded()} />);
+    await mount(<MediaPage initialData={seeded()} canEdit />);
     press(buttonByText("Add media")!, "Enter");
     await choose("Paste a Drive link");
 

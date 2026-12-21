@@ -7,7 +7,7 @@ import { assertAdmin } from "@/lib/auth/admin";
 import { recordAdminAction } from "@/lib/auth/audit";
 
 export async function upsertSelfPurchaseRate(formData: FormData): Promise<void> {
-  const actor = await assertAdmin("partner-commissions");
+  const actor = await assertAdmin("partner-commissions-edit");
   const admin = supabaseAdmin();
 
   const partnerId = (formData.get("partner_id") as string) || "";

@@ -75,11 +75,19 @@ function slugify(text: string): string {
     .replace(/^-+|-+$/g, "");
 }
 
-export function PageFaqsEmptyState({ surfaceKey }: { surfaceKey: string }) {
+export function PageFaqsEmptyState({ surfaceKey, canEdit = true }: { surfaceKey: string; canEdit?: boolean }) {
   return (
     <p className="rounded-lg border border-dashed p-6 text-sm text-muted-foreground" data-page-faq-empty>
-      No questions on this surface yet. Add one to show a Page FAQ embed on{" "}
-      <span className="font-medium text-foreground">{surfaceKey}</span>.
+      {canEdit ? (
+        <>
+          No questions on this surface yet. Add one to show a Page FAQ embed on{" "}
+          <span className="font-medium text-foreground">{surfaceKey}</span>.
+        </>
+      ) : (
+        <>
+          No questions on <span className="font-medium text-foreground">{surfaceKey}</span> yet.
+        </>
+      )}
     </p>
   );
 }
@@ -87,9 +95,11 @@ export function PageFaqsEmptyState({ surfaceKey }: { surfaceKey: string }) {
 export function PageFaqsPanel({
   locale,
   products,
+  canEdit,
 }: {
   locale: Locale;
   products: ProductPickerOption[] | null;
+  canEdit: boolean;
 }) {
   const [surfaceKey, setSurfaceKey] = useState("home");
   const [set, setSet] = useState<PageSet | null>(null);
@@ -107,16 +117,18 @@ export function PageFaqsPanel({
     const request = ++latestSetLoad.current;
     setLoading(true);
     try {
-      const ensure = await fetch("/api/page-faq/sets", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ surface_key: key }),
-      });
-      if (request !== latestSetLoad.current) return;
-      if (!ensure.ok) {
-        toast.error("Couldn't load the page FAQs.");
-        setSet(null);
-        return;
+      if (canEdit) {
+        const ensure = await fetch("/api/page-faq/sets", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ surface_key: key }),
+        });
+        if (request !== latestSetLoad.current) return;
+        if (!ensure.ok) {
+          toast.error("Couldn't load the page FAQs.");
+          setSet(null);
+          return;
+        }
       }
       const res = await fetch(`/api/page-faq/sets?surface_key=${encodeURIComponent(key)}`);
       const json = await res.json();
@@ -129,7 +141,7 @@ export function PageFaqsPanel({
     } finally {
       if (request === latestSetLoad.current) setLoading(false);
     }
-  }, []);
+  }, [canEdit]);
 
   useEffect(() => {
     loadSet(surfaceKey);
@@ -321,20 +333,23 @@ export function PageFaqsPanel({
             <h2 className="text-lg font-semibold">
               {set?.titles?.["en-US"] ?? "Page FAQs"}
             </h2>
-            <Button size="sm" variant="outline" onClick={addItem}>
-              <Plus className="mr-1.5 h-3.5 w-3.5" />
-              Add question
-            </Button>
+            {canEdit ? (
+              <Button size="sm" variant="outline" onClick={addItem}>
+                <Plus className="mr-1.5 h-3.5 w-3.5" />
+                Add question
+              </Button>
+            ) : null}
           </div>
 
           {(set?.items.length ?? 0) === 0 ? (
-            <PageFaqsEmptyState surfaceKey={surfaceKey} />
+            <PageFaqsEmptyState surfaceKey={surfaceKey} canEdit={canEdit} />
           ) : (
             <div className="space-y-2 max-md:space-y-0 max-md:divide-y max-md:border-y">
               {set!.items.map((item, index) => (
                 <PageItemEditor
                   key={item.id}
                   item={item}
+                  canEdit={canEdit}
                   canUp={index > 0}
                   canDown={index < set!.items.length - 1}
                   onMove={(dir) => moveItem(index, dir)}
@@ -353,6 +368,7 @@ export function PageFaqsPanel({
 
 function PageItemEditor({
   item,
+  canEdit,
   canUp,
   canDown,
   onMove,
@@ -361,6 +377,7 @@ function PageItemEditor({
   onToggleVisible,
 }: {
   item: PageItem;
+  canEdit: boolean;
   canUp: boolean;
   canDown: boolean;
   onMove: (dir: -1 | 1) => void;
@@ -383,6 +400,8 @@ function PageItemEditor({
       <div
         className={`flex items-center gap-2 rounded-md border px-3 py-2 max-md:rounded-none max-md:border-0 max-md:px-0 max-md:py-0.5 ${!item.visible ? "opacity-60" : ""}`}
       >
+        {canEdit ? (
+        <>
         <div className="flex flex-col max-md:hidden">
           <button
             type="button"
@@ -411,6 +430,8 @@ function PageItemEditor({
         >
           {item.visible ? <Eye className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />}
         </button>
+        </>
+        ) : null}
         <CollapsibleTrigger asChild>
           <button
             type="button"
@@ -428,6 +449,7 @@ function PageItemEditor({
             />
           </button>
         </CollapsibleTrigger>
+        {canEdit ? (
         <button
           type="button"
           onClick={onDelete}
@@ -436,11 +458,13 @@ function PageItemEditor({
         >
           <Trash2 className="h-3.5 w-3.5" />
         </button>
+        ) : null}
         <CollapsibleTrigger asChild>
           <button type="button" className="min-h-11 min-w-11 inline-flex items-center justify-center text-muted-foreground max-md:hidden">
             <ChevronDown className={`h-3.5 w-3.5 transition-transform ${open ? "rotate-180" : ""}`} />
           </button>
         </CollapsibleTrigger>
+        {canEdit ? (
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button
@@ -473,12 +497,13 @@ function PageItemEditor({
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
+        ) : null}
       </div>
       <CollapsibleContent>
         <div className="mt-2 space-y-3 rounded-md border bg-muted/20 p-3 max-md:mb-2 max-md:border-0">
           <div className="space-y-1.5">
             <Label className="text-xs">Slug</Label>
-            <Input value={slug} onChange={(e) => setSlug(slugify(e.target.value))} />
+            <Input value={slug} disabled={!canEdit} onChange={(e) => setSlug(slugify(e.target.value))} />
           </div>
           <Tabs defaultValue="en-US">
             <TabsList>
@@ -493,6 +518,7 @@ function PageItemEditor({
                 <div className="space-y-1.5">
                   <Label className="text-xs">Question</Label>
                   <Input
+                    disabled={!canEdit}
                     value={content[loc]?.question ?? ""}
                     onChange={(e) =>
                       setContent((prev) => ({
@@ -509,6 +535,7 @@ function PageItemEditor({
                   <Label className="text-xs">Answer (Markdown)</Label>
                   <Textarea
                     rows={5}
+                    disabled={!canEdit}
                     value={content[loc]?.answer ?? ""}
                     onChange={(e) =>
                       setContent((prev) => ({
@@ -524,9 +551,11 @@ function PageItemEditor({
               </TabsContent>
             ))}
           </Tabs>
-          <Button size="sm" onClick={() => onSave({ slug, content })}>
-            Save question
-          </Button>
+          {canEdit ? (
+            <Button size="sm" onClick={() => onSave({ slug, content })}>
+              Save question
+            </Button>
+          ) : null}
         </div>
       </CollapsibleContent>
     </Collapsible>

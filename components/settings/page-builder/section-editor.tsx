@@ -47,6 +47,8 @@ interface SectionEditorProps {
   onCancel: () => void;
   onDirtyChange?: (dirty: boolean) => void;
   onRemove: (() => void) | null;
+  readOnly?: boolean;
+  canUpload: boolean;
 }
 
 const LOCALE_LABELS: Record<Locale, string> = {
@@ -106,10 +108,12 @@ function ImageField({
   label,
   value,
   onChange,
+  canUpload,
 }: {
   label: string;
   value: string;
   onChange: (url: string, assetId?: string | null, alt?: string | null) => void;
+  canUpload: boolean;
 }) {
   return (
     <div className="space-y-1.5">
@@ -121,7 +125,7 @@ function ImageField({
           placeholder="Image URL or pick from media…"
           className="flex-1"
         />
-        <ImagePicker onSelect={(s) => onChange(s.url, s.assetId, s.alt)}>
+        <ImagePicker canUpload={canUpload} onSelect={(s) => onChange(s.url, s.assetId, s.alt)}>
           <Button type="button" variant="outline" size="sm">Browse</Button>
         </ImagePicker>
       </div>
@@ -313,7 +317,15 @@ function SeedCardsPrompt({ onSeed }: { onSeed: () => void }) {
   );
 }
 
-export function SectionEditor({ section, onSave, onCancel, onDirtyChange, onRemove }: SectionEditorProps) {
+export function SectionEditor({
+  section,
+  onSave,
+  onCancel,
+  onDirtyChange,
+  onRemove,
+  readOnly = false,
+  canUpload,
+}: SectionEditorProps) {
   const [content, setContent] = useState<Record<string, unknown>>({ ...section.content });
   const [locale, setLocale] = useState<Locale>(DEFAULT_LOCALE);
   const [confirming, setConfirming] = useState<null | "reset">(null);
@@ -328,6 +340,7 @@ export function SectionEditor({ section, onSave, onCancel, onDirtyChange, onRemo
       locale={locale}
       errors={showElementErrors ? elementFieldErrors(elementIssues) : {}}
       onChange={(next) => setContent((prev) => writeSectionElements(section.section_type, prev, next))}
+      readOnly={readOnly}
     />
   ) : null;
 
@@ -439,7 +452,7 @@ export function SectionEditor({ section, onSave, onCancel, onDirtyChange, onRemo
           .trim();
         return (
           <>
-            <ImageField label="Hero image" value={(content.image as string) ?? ""} onChange={setImage} />
+            <ImageField label="Hero image" value={(content.image as string) ?? ""} onChange={setImage} canUpload={canUpload} />
             <Field label="Image alt text"><Input value={get("alt")} onChange={(e) => set("alt", e.target.value)} placeholder="Describes the image for screen readers" /></Field>
             <Field label="Title prefix"><Input value={get("titlePrefix")} onChange={(e) => set("titlePrefix", e.target.value)} placeholder="Default copy" /></Field>
             <Field label="Title emphasis"><Input value={get("titleEmphasis")} onChange={(e) => set("titleEmphasis", e.target.value)} placeholder="Default copy" /></Field>
@@ -464,7 +477,7 @@ export function SectionEditor({ section, onSave, onCancel, onDirtyChange, onRemo
       case "text_image":
         return (
           <>
-            <ImageField label="Image" value={(content.image as string) ?? ""} onChange={setImage} />
+            <ImageField label="Image" value={(content.image as string) ?? ""} onChange={setImage} canUpload={canUpload} />
             <Field label="Image alt text"><Input value={get("alt")} onChange={(e) => set("alt", e.target.value)} placeholder="Defaults to the title" /></Field>
             <Field label="Title"><Input value={get("title")} onChange={(e) => set("title", e.target.value)} placeholder="Default copy" /></Field>
             <Field label="Description"><Textarea value={get("description")} onChange={(e) => set("description", e.target.value)} placeholder="Default copy" rows={3} /></Field>
@@ -474,7 +487,7 @@ export function SectionEditor({ section, onSave, onCancel, onDirtyChange, onRemo
 
       case "marquee":
         return (
-          <ImageField label="Marquee image" value={(content.image as string) ?? ""} onChange={setImage} />
+          <ImageField label="Marquee image" value={(content.image as string) ?? ""} onChange={setImage} canUpload={canUpload} />
         );
 
       case "stories":
@@ -499,7 +512,7 @@ export function SectionEditor({ section, onSave, onCancel, onDirtyChange, onRemo
       case "neck_pains":
         return (
           <>
-            <ImageField label="Image" value={(content.image as string) ?? ""} onChange={setImage} />
+            <ImageField label="Image" value={(content.image as string) ?? ""} onChange={setImage} canUpload={canUpload} />
             <Field label="Image alt text"><Input value={get("alt")} onChange={(e) => set("alt", e.target.value)} placeholder="Defaults to the title" /></Field>
             <Field label="Title"><Input value={get("title")} onChange={(e) => set("title", e.target.value)} placeholder="Default copy" /></Field>
             <Field label="Description"><Textarea value={get("description")} onChange={(e) => set("description", e.target.value)} placeholder="Default copy" rows={3} /></Field>
@@ -534,7 +547,7 @@ export function SectionEditor({ section, onSave, onCancel, onDirtyChange, onRemo
       case "product_card":
         return (
           <>
-            <ImageField label="Image" value={(content.image as string) ?? ""} onChange={setImage} />
+            <ImageField label="Image" value={(content.image as string) ?? ""} onChange={setImage} canUpload={canUpload} />
             <Field label="Title"><Input value={get("title")} onChange={(e) => set("title", e.target.value)} placeholder="Default copy" /></Field>
             <Field label="Description"><Textarea value={get("description")} onChange={(e) => set("description", e.target.value)} placeholder="Default copy" rows={3} /></Field>
             <Field label="Subtitle"><Input value={get("subtitle")} onChange={(e) => set("subtitle", e.target.value)} placeholder="Default copy" /></Field>
@@ -577,7 +590,7 @@ export function SectionEditor({ section, onSave, onCancel, onDirtyChange, onRemo
       case "founder_note":
         return (
           <>
-            <ImageField label="Founder image" value={(content.image as string) ?? ""} onChange={setImage} />
+            <ImageField label="Founder image" value={(content.image as string) ?? ""} onChange={setImage} canUpload={canUpload} />
             <Field label="Title"><Input value={get("title")} onChange={(e) => set("title", e.target.value)} placeholder="Default copy" /></Field>
             <Field label="Subtitle"><Input value={get("subtitle")} onChange={(e) => set("subtitle", e.target.value)} placeholder="Default copy" /></Field>
             <ParagraphsEditor
@@ -594,7 +607,7 @@ export function SectionEditor({ section, onSave, onCancel, onDirtyChange, onRemo
       case "explore":
         return (
           <>
-            <ImageField label="Image" value={(content.image as string) ?? ""} onChange={setImage} />
+            <ImageField label="Image" value={(content.image as string) ?? ""} onChange={setImage} canUpload={canUpload} />
             <Field label="Alt text"><Input value={get("alt")} onChange={(e) => set("alt", e.target.value)} placeholder="Default copy" /></Field>
             <Field label="Title"><Input value={get("title")} onChange={(e) => set("title", e.target.value)} placeholder="Default copy" /></Field>
             <Field label="Text"><Textarea value={get("body")} onChange={(e) => set("body", e.target.value)} placeholder="Default copy" rows={2} /></Field>
@@ -608,7 +621,7 @@ export function SectionEditor({ section, onSave, onCancel, onDirtyChange, onRemo
       case "custom_text_image":
         return (
           <>
-            <ImageField label="Image" value={(content.image as string) ?? ""} onChange={setImage} />
+            <ImageField label="Image" value={(content.image as string) ?? ""} onChange={setImage} canUpload={canUpload} />
             <Field label="Image alt text"><Input value={get("alt")} onChange={(e) => set("alt", e.target.value)} placeholder="Defaults to the heading" /></Field>
             {elementsField}
           </>
@@ -617,7 +630,7 @@ export function SectionEditor({ section, onSave, onCancel, onDirtyChange, onRemo
       case "custom_full_width_image":
         return (
           <>
-            <ImageField label="Image" value={(content.image as string) ?? ""} onChange={setImage} />
+            <ImageField label="Image" value={(content.image as string) ?? ""} onChange={setImage} canUpload={canUpload} />
             <Field label="Alt text"><Input value={get("alt")} onChange={(e) => set("alt", e.target.value)} /></Field>
           </>
         );
@@ -643,7 +656,7 @@ export function SectionEditor({ section, onSave, onCancel, onDirtyChange, onRemo
       case "shop_cta":
         return (
           <>
-            <ImageField label="Background image" value={(content.image as string) ?? ""} onChange={setImage} />
+            <ImageField label="Background image" value={(content.image as string) ?? ""} onChange={setImage} canUpload={canUpload} />
             {elementsField}
           </>
         );
@@ -680,7 +693,7 @@ export function SectionEditor({ section, onSave, onCancel, onDirtyChange, onRemo
         );
 
       case "tiktok_videos":
-        return <TikTokVideosEditor content={content} locale={locale} setContent={setContent} />;
+        return <TikTokVideosEditor content={content} locale={locale} setContent={setContent} canUpload={canUpload} />;
 
       default:
         return <p className="text-sm text-muted-foreground">No editable fields for this section type.</p>;
@@ -713,6 +726,19 @@ export function SectionEditor({ section, onSave, onCancel, onDirtyChange, onRemo
         </span>
       </div>
 
+      {readOnly ? (
+        <>
+          <fieldset disabled className="min-w-0 space-y-4">
+            {renderFields()}
+          </fieldset>
+          <div className="flex items-center gap-2 pt-2">
+            <Button onClick={onCancel} variant="outline" size="sm">
+              Close
+            </Button>
+          </div>
+        </>
+      ) : (
+      <>
       {renderFields()}
 
       <div className="flex items-center gap-2 pt-2">
@@ -758,6 +784,8 @@ export function SectionEditor({ section, onSave, onCancel, onDirtyChange, onRemo
           </p>
         )}
       </div>
+      </>
+      )}
 
       <Dialog open={confirming === "reset"} onOpenChange={(o) => !o && setConfirming(null)}>
         <DialogContent>

@@ -110,7 +110,7 @@ const seeded = () => ({
 });
 
 const openDuplicates = async () => {
-  await mount(<MediaPage initialData={seeded()} initialTab="duplicates" />);
+  await mount(<MediaPage initialData={seeded()} initialTab="duplicates" canEdit />);
   await until(() => document.querySelector("section[data-group-kind]") ?? document.querySelector("h2"));
 };
 
@@ -183,7 +183,7 @@ async function mergeWith(kind: "same" | "alike") {
 describe("Duplicates tab", () => {
   it("is a tab named with its count of groups at ?tab=duplicates, Same file groups first", async () => {
     expect(parseMediaTab("duplicates")).toBe("duplicates");
-    await mount(<MediaPage initialData={seeded()} />);
+    await mount(<MediaPage initialData={seeded()} canEdit />);
     await until(() => tabCount());
     expect(byRole("tab", "Duplicates, 2 groups")).toHaveLength(1);
     expect(tabCount()).toBe("2");
@@ -388,7 +388,7 @@ describe("Duplicates tab", () => {
 
   it("keeps the Library working, with no count, when duplicates can't be read, and Try again recovers", async () => {
     server.duplicatesStatus = 500;
-    await mount(<MediaPage initialData={seeded()} />);
+    await mount(<MediaPage initialData={seeded()} canEdit />);
     await until(() => (reads().groups > 0 ? true : null));
     await settle(20);
     expect(card("Hero.webp")).not.toBeNull();

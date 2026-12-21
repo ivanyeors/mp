@@ -113,7 +113,7 @@ const status = () => document.querySelector('[role="status"]')?.textContent;
 
 describe("library grid", () => {
   it("makes every card a button and gives every menu trigger and icon-only button a name", async () => {
-    await mount(<MediaPage initialData={seeded} />);
+    await mount(<MediaPage initialData={seeded} canEdit />);
 
     expect(cards()).toHaveLength(3);
     for (const { name } of assets) {
@@ -128,7 +128,7 @@ describe("library grid", () => {
   });
 
   it("names the folder, kind, usage, tag and sort comboboxes by label, not by their value", async () => {
-    await mount(<MediaPage initialData={seeded} />);
+    await mount(<MediaPage initialData={seeded} canEdit />);
     for (const name of ["Folder", "Kind", "Usage", "Tag", "Sort"]) {
       expect(byRole("combobox", name), name).toHaveLength(1);
     }
@@ -140,7 +140,7 @@ describe("library grid", () => {
   });
 
   it("shows kind, dimensions and size on each card", async () => {
-    await mount(<MediaPage initialData={seeded} />);
+    await mount(<MediaPage initialData={seeded} canEdit />);
     expect(card("Hero banner")!.textContent).toContain("2400×1600 · 312 KB");
     expect(card("Care guide")!.textContent).toContain("PDF · Drive link");
     await until(() => (badge("Hero banner") === "1 use" ? true : null));
@@ -148,7 +148,7 @@ describe("library grid", () => {
   });
 
   it("opens the actions menu from the keyboard and closes it with Escape", async () => {
-    await mount(<MediaPage initialData={seeded} />);
+    await mount(<MediaPage initialData={seeded} canEdit />);
     const trigger = byLabel<HTMLButtonElement>("Actions for Hero banner")!;
     expect(trigger.tabIndex).toBe(0);
     expect(trigger.disabled).toBe(false);
@@ -162,7 +162,7 @@ describe("library grid", () => {
   });
 
   it("opens a file's details from its card", async () => {
-    await mount(<MediaPage initialData={seeded} />);
+    await mount(<MediaPage initialData={seeded} canEdit />);
     act(() => cardButton("Care guide")!.click());
     const dialog = await until(() => document.querySelector('[role="dialog"]'));
     expect(dialog.textContent).toContain("Care guide");
@@ -171,7 +171,7 @@ describe("library grid", () => {
 
 describe("folder rail", () => {
   it("lists All media, Unfiled and each folder with its count", async () => {
-    await mount(<MediaPage initialData={seeded} />);
+    await mount(<MediaPage initialData={seeded} canEdit />);
     expect(railCount("All media")).toBe("3");
     expect(railCount("Unfiled")).toBe("1");
     expect(railCount("Campaign")).toBe("2");
@@ -183,7 +183,7 @@ describe("folder rail", () => {
   });
 
   it("creates a folder from a labelled inline field", async () => {
-    await mount(<MediaPage initialData={seeded} />);
+    await mount(<MediaPage initialData={seeded} canEdit />);
     act(() => buttonByText("New folder", document.querySelector('nav[aria-label="Folders"]')!)!.click());
     const input = document.querySelector<HTMLInputElement>("#new-folder-name")!;
     expect(document.querySelector('label[for="new-folder-name"]')?.textContent).toBe("New folder name");
@@ -197,7 +197,7 @@ describe("folder rail", () => {
   });
 
   it("renames a folder in a dialog", async () => {
-    await mount(<MediaPage initialData={seeded} />);
+    await mount(<MediaPage initialData={seeded} canEdit />);
     press(byLabel("Folder actions for Campaign")!, "Enter");
     act(() => menuItem("Rename")!.click());
     const input = await until(() => document.querySelector<HTMLInputElement>('[role="dialog"] #folder-name-field'));
@@ -211,7 +211,7 @@ describe("folder rail", () => {
   });
 
   it("deletes a folder after a confirm naming how many files go to Unfiled", async () => {
-    await mount(<MediaPage initialData={seeded} />);
+    await mount(<MediaPage initialData={seeded} canEdit />);
     press(byLabel("Folder actions for Campaign")!, "Enter");
     act(() => menuItem("Delete")!.click());
     const dialog = await until(() => document.querySelector('[role="dialog"]'));
@@ -238,7 +238,7 @@ describe("folder rail", () => {
 
 describe("toolbar", () => {
   it("searches name, alt text and tags, shows a chip, and clears it", async () => {
-    await mount(<MediaPage initialData={seeded} />);
+    await mount(<MediaPage initialData={seeded} canEdit />);
     const search = document.querySelector<HTMLInputElement>('input[aria-label="Search media"]')!;
     expect(search.placeholder).toBe("Search name, alt text or tag");
 
@@ -255,7 +255,7 @@ describe("toolbar", () => {
   });
 
   it("shows No files match with a Clear filters button that brings the files back", async () => {
-    await mount(<MediaPage initialData={seeded} />);
+    await mount(<MediaPage initialData={seeded} canEdit />);
     type(document.querySelector<HTMLInputElement>('input[aria-label="Search media"]')!, "nothing like this");
     expect(cards()).toHaveLength(0);
     const empty = [...document.querySelectorAll("h2")].find((h) => h.textContent === "No files match")!;
@@ -265,7 +265,7 @@ describe("toolbar", () => {
   });
 
   it("filters by usage, including Missing alt text", async () => {
-    await mount(<MediaPage initialData={seeded} />);
+    await mount(<MediaPage initialData={seeded} canEdit />);
     await until(() => (badge("Hero banner") === "1 use" ? true : null));
     press(byRole("combobox", "Usage")[0], "Enter");
     act(() => menuItem("Missing alt text")!.click());
@@ -274,7 +274,7 @@ describe("toolbar", () => {
   });
 
   it("switches to a list whose headers sort, and remembers the list view", async () => {
-    await mount(<MediaPage initialData={seeded} />);
+    await mount(<MediaPage initialData={seeded} canEdit />);
     act(() => byLabel("List view")!.click());
     expect(window.localStorage.getItem(LIBRARY_VIEW_KEY)).toBe("list");
     const rowNames = () => [...document.querySelectorAll("tbody tr td:nth-child(2) button")].map((b) => b.textContent);
@@ -290,7 +290,7 @@ describe("toolbar", () => {
     expect(rowNames()).toEqual(["Side sleep", "Hero banner", "Care guide"]);
 
     await unmount();
-    await mount(<MediaPage initialData={seeded} />);
+    await mount(<MediaPage initialData={seeded} canEdit />);
     expect(document.querySelector("table")).not.toBeNull();
     expect(cards()).toHaveLength(0);
   });
@@ -298,7 +298,7 @@ describe("toolbar", () => {
 
 describe("landing images tab", () => {
   it("picks a slot image from a searchable picker", async () => {
-    await mount(<MediaPage initialData={seeded} initialTab="landing" />);
+    await mount(<MediaPage initialData={seeded} initialTab="landing" canEdit />);
     act(() => byLabel("Choose image for Founder")!.click());
     const dialog = await until(() => document.querySelector('[role="dialog"]'));
     const picks = () => [...dialog.querySelectorAll<HTMLButtonElement>("button[aria-pressed]")].map((b) => b.getAttribute("aria-label"));
@@ -317,7 +317,7 @@ describe("landing images tab", () => {
   });
 
   it("resets a slot after a confirm dialog", async () => {
-    await mount(<MediaPage initialData={seeded} initialTab="landing" />);
+    await mount(<MediaPage initialData={seeded} initialTab="landing" canEdit />);
     const reset = await until(() => byLabel<HTMLButtonElement>("Reset Hero to the default image"));
     act(() => reset.click());
     const dialog = await until(() => document.querySelector('[role="dialog"]'));
@@ -338,7 +338,7 @@ describe("tabs", () => {
     });
 
   it("keeps the library's folder and search when switching to Landing images and back", async () => {
-    await mount(<MediaPage initialData={seeded} />);
+    await mount(<MediaPage initialData={seeded} canEdit />);
     act(() => railItem("Campaign")!.click());
     type(document.querySelector<HTMLInputElement>('input[aria-label="Search media"]')!, "side");
     expect(visibleNames()).toEqual(["Side sleep"]);

@@ -23,11 +23,13 @@ export type { MediaInitialData } from "./use-media-library";
 export default function MediaPage({
   initialData,
   initialTab = "library",
+  canEdit,
 }: {
   initialData?: MediaInitialData;
   initialTab?: MediaTab;
+  canEdit: boolean;
 }) {
-  const library = useMediaLibrary(initialData ?? null);
+  const library = useMediaLibrary(initialData ?? null, canEdit);
   const duplicates = useDuplicateGroups();
   const duplicateView = useDuplicateView(duplicates.groups, library.assets);
   const [tab, setTab] = useState<MediaTab>(initialTab);
@@ -39,7 +41,7 @@ export default function MediaPage({
   });
   const uploadFolder = tab === "library" ? (library.folders.find((f) => f.id === viewedFolder) ?? null) : null;
   const addFiles = (files: File[]) => uploads.add(files, uploadFolder?.id ?? null);
-  usePasteFiles(tab === "library", addFiles);
+  usePasteFiles(canEdit && tab === "library", addFiles);
 
   const selectTab = (next: string) => {
     const value = parseMediaTab(next);
@@ -55,12 +57,23 @@ export default function MediaPage({
     setOpenAssetId(id);
   };
 
-  const addMedia = (
+  const addMedia = canEdit ? (
     <AddMediaMenu
       folderId={uploadFolder?.id ?? null}
       onFiles={addFiles}
       onImported={library.upsertAsset}
       onOpenAsset={openAsset}
+    />
+  ) : null;
+
+  const libraryTab = (
+    <LibraryTab
+      library={library}
+      openAssetId={openAssetId}
+      onOpenAssetChange={setOpenAssetId}
+      onFolderChange={setViewedFolder}
+      addMedia={addMedia}
+      canEdit={canEdit}
     />
   );
 
@@ -89,35 +102,42 @@ export default function MediaPage({
           <TabsTrigger value="landing">Landing images</TabsTrigger>
         </TabsList>
         <TabsContent value="library" forceMount className="data-[state=inactive]:hidden">
-          <UploadDropZone folderName={uploadFolder?.name ?? null} onFiles={addFiles}>
-            <LibraryTab
-              library={library}
-              openAssetId={openAssetId}
-              onOpenAssetChange={setOpenAssetId}
-              onFolderChange={setViewedFolder}
-              addMedia={addMedia}
-            />
-          </UploadDropZone>
+          {canEdit ? (
+            <UploadDropZone folderName={uploadFolder?.name ?? null} onFiles={addFiles}>
+              {libraryTab}
+            </UploadDropZone>
+          ) : (
+            libraryTab
+          )}
         </TabsContent>
         <TabsContent value="duplicates">
-          <DuplicatesTab duplicates={duplicates} view={duplicateView} library={library} onOpenAsset={openAsset} />
+          <DuplicatesTab
+            duplicates={duplicates}
+            view={duplicateView}
+            library={library}
+            onOpenAsset={openAsset}
+            canEdit={canEdit}
+          />
         </TabsContent>
         <TabsContent value="landing">
           <LandingImagesTab
             assets={library.assets}
             loading={library.loading}
             onReferencesMoved={() => void library.referencesMoved()}
+            canEdit={canEdit}
           />
         </TabsContent>
       </Tabs>
 
-      <UploadQueuePanel
-        queue={uploads}
-        onUseExisting={(asset) => {
-          library.upsertAsset(asset);
-          openAsset(asset.id);
-        }}
-      />
+      {canEdit ? (
+        <UploadQueuePanel
+          queue={uploads}
+          onUseExisting={(asset) => {
+            library.upsertAsset(asset);
+            openAsset(asset.id);
+          }}
+        />
+      ) : null}
     </div>
   );
 }

@@ -15,7 +15,7 @@ import {
 import { sendPayoutMadeEmail } from "@/lib/email/partner";
 
 export async function recordPayoutAction(formData: FormData): Promise<void> {
-  const actor = await assertAdmin("partner-commissions");
+  const actor = await assertAdmin("partner-commissions-edit");
   const admin = supabaseAdmin();
 
   const partnerId = String(formData.get("partner_id") ?? "");

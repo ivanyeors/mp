@@ -6,7 +6,7 @@ import { assertAdmin } from "@/lib/auth/admin";
 import { recordAdminAction } from "@/lib/auth/audit";
 
 export async function upsertMilestoneRung(formData: FormData): Promise<void> {
-  const actor = await assertAdmin("partner-commissions");
+  const actor = await assertAdmin("partner-commissions-edit");
   const admin = supabaseAdmin();
 
   const tier = Number(formData.get("tier"));

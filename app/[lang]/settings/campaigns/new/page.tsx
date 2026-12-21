@@ -63,6 +63,7 @@ export default async function NewEmailCampaignPage({
             audienceNote={note}
             segmentsUnread={!segments}
             canCreateSegments={hasPermission(ctx, "customers-edit")}
+            canUpload={hasPermission(ctx, "media-edit")}
             slotBefore={slot}
             canEdit
             canSend={canEditTab("campaigns", "send", ctx.permissions)}

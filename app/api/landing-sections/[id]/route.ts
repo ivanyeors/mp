@@ -26,7 +26,7 @@ export async function PATCH(
 ) {
   let ctx;
   try {
-    ctx = await requireAdminContext("page-builder");
+    ctx = await requireAdminContext("page-builder-edit");
   } catch (res) {
     return res as NextResponse;
   }
@@ -143,7 +143,7 @@ export async function DELETE(
 ) {
   let ctx;
   try {
-    ctx = await requireAdminContext("page-builder");
+    ctx = await requireAdminContext("page-builder-edit");
   } catch (res) {
     return res as NextResponse;
   }

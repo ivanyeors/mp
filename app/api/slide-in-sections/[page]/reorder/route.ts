@@ -16,7 +16,7 @@ const ReorderSchema = z.object({ order: z.array(z.string().min(1).max(64)).min(1
 export async function PUT(req: Request, { params }: { params: Promise<{ page: string }> }) {
   let ctx;
   try {
-    ctx = await requireAdminContext("page-builder");
+    ctx = await requireAdminContext("page-builder-edit");
   } catch (res) {
     return res as NextResponse;
   }

@@ -4,7 +4,7 @@ import { useState, useCallback } from "react";
 import { toast } from "sonner";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Plus, Trash2, Pencil, Eye, EyeOff, Loader2, MoreHorizontal } from "lucide-react";
+import { Plus, Trash2, Pencil, Eye, EyeOff, FileText, Loader2, MoreHorizontal } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
     DropdownMenu,
@@ -33,7 +33,13 @@ export type BlogRow = {
 
 export type BlogsInitialData = { ok: true; rows: BlogRow[] };
 
-export default function SettingsBlogsPage({ initialData }: { initialData?: BlogsInitialData }) {
+export default function SettingsBlogsPage({
+    initialData,
+    canEdit,
+}: {
+    initialData?: BlogsInitialData;
+    canEdit: boolean;
+}) {
     const pathname = usePathname() ?? "/";
     const locale = getLocaleFromPathname(pathname) ?? DEFAULT_LOCALE;
     const to = (href: string) => withLocale(href, locale);
@@ -112,11 +118,13 @@ export default function SettingsBlogsPage({ initialData }: { initialData?: Blogs
                       </InfoTip>
                     </div>
                 </div>
-                <Button asChild size="sm">
-                    <Link href={to("/settings/blogs/new")}>
-                        <Plus className="mr-2 h-4 w-4" /> New post
-                    </Link>
-                </Button>
+                {canEdit ? (
+                    <Button asChild size="sm">
+                        <Link href={to("/settings/blogs/new")}>
+                            <Plus className="mr-2 h-4 w-4" /> New post
+                        </Link>
+                    </Button>
+                ) : null}
             </div>
 
             {loading ? (
@@ -143,6 +151,7 @@ export default function SettingsBlogsPage({ initialData }: { initialData?: Blogs
                                 key={post.id}
                                 href={to(`/settings/blogs/${post.id}`)}
                                 actions={
+                                    canEdit ? (
                                     <DropdownMenu>
                                         <DropdownMenuTrigger asChild>
                                             <Button
@@ -173,6 +182,7 @@ export default function SettingsBlogsPage({ initialData }: { initialData?: Blogs
                                             </DropdownMenuItem>
                                         </DropdownMenuContent>
                                     </DropdownMenu>
+                                    ) : undefined
                                 }
                             >
                                 <span className="block break-words font-medium">{getTitle(post)}</span>
@@ -205,10 +215,15 @@ export default function SettingsBlogsPage({ initialData }: { initialData?: Blogs
                                         </td>
                                         <td className="px-4 py-3 text-right space-x-1">
                                             <Button asChild variant="ghost" size="icon" className="min-h-11 min-w-11">
-                                                <Link href={to(`/settings/blogs/${post.id}`)}>
-                                                    <Pencil className="h-4 w-4" />
+                                                <Link
+                                                    href={to(`/settings/blogs/${post.id}`)}
+                                                    aria-label={`${canEdit ? "Edit" : "View"} ${getTitle(post)}`}
+                                                >
+                                                    {canEdit ? <Pencil className="h-4 w-4" /> : <FileText className="h-4 w-4" />}
                                                 </Link>
                                             </Button>
+                                            {canEdit ? (
+                                            <>
                                             <Button
                                                 variant="ghost"
                                                 size="icon"
@@ -226,6 +241,8 @@ export default function SettingsBlogsPage({ initialData }: { initialData?: Blogs
                                             >
                                                 <Trash2 className="h-4 w-4" />
                                             </Button>
+                                            </>
+                                            ) : null}
                                         </td>
                                     </tr>
                                 ))}

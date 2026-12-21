@@ -8,7 +8,7 @@ export const runtime = "nodejs";
 export async function POST(req: Request) {
   let memberId: string;
   try {
-    memberId = (await requireAdminContext("media")).memberId;
+    memberId = (await requireAdminContext("media-edit")).memberId;
   } catch (denied) {
     return denied as NextResponse;
   }

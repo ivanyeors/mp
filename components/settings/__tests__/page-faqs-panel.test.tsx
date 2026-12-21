@@ -82,7 +82,7 @@ const mount = async (products: ComponentProps<typeof PageFaqsPanel>["products"] 
   const host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
-  await act(async () => root!.render(<PageFaqsPanel locale="en-US" products={products} />));
+  await act(async () => root!.render(<PageFaqsPanel locale="en-US" products={products} canEdit />));
   await settle();
 };
 afterEach(async () => {

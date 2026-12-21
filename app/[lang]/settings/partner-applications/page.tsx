@@ -1,4 +1,5 @@
 import { requireAdminPage } from "@/lib/auth/admin";
+import { hasPermission } from "@/lib/auth/permissions";
 import { supabaseAdmin } from "@/lib/supabase/server";
 import { DEFAULT_LOCALE, isSupportedLocale, type Locale } from "@/lib/i18n/locales";
 import {
@@ -55,7 +56,8 @@ export default async function PartnerApplicationsPage({
 }) {
   const { lang } = await params;
   const locale: Locale = isSupportedLocale(lang) ? lang : DEFAULT_LOCALE;
-  await requireAdminPage("partner-applications", locale);
+  const ctx = await requireAdminPage("partner-applications", locale);
+  const canEdit = hasPermission(ctx, "partner-applications-edit");
 
   const { data } = await supabaseAdmin()
     .from("partner_users")
@@ -98,7 +100,7 @@ export default async function PartnerApplicationsPage({
                       {app.email}, applied {formatDate(app.created_at)}
                     </p>
                   </div>
-                  <ReviewActions id={app.id} companyName={q.companyName || app.email} />
+                  {canEdit ? <ReviewActions id={app.id} companyName={q.companyName || app.email} /> : null}
                 </CardHeader>
                 <CardContent>
                   <dl className="grid gap-x-6 gap-y-3 sm:grid-cols-2">

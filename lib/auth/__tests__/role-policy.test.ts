@@ -113,7 +113,7 @@ describe("roles", () => {
   it("normalizes: unknown keys refused, requires applied", () => {
     expect(normalizeRolePermissions(["faq", "nope"])).toMatchObject({ ok: false, status: 400 });
     expect(normalizeRolePermissions(["page-builder"])).toEqual({ ok: true, permissions: ["media", "page-builder"] });
-    expect(normalizeRolePermissions(["categories"])).toEqual({ ok: true, permissions: ["categories", "media", "products"] });
+    expect(normalizeRolePermissions(["categories"])).toEqual({ ok: true, permissions: ["categories", "media", "media-edit", "products"] });
   });
 
   it("built-in roles cannot be edited or deleted", () => {

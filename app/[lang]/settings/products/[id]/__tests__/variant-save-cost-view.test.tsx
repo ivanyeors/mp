@@ -140,6 +140,7 @@ async function editVariant(role: keyof typeof ROLES, change: { price?: string; c
         canSeeCost={perms.includes("costings")}
         canSetCost={perms.includes("costings-edit")}
         canEdit
+        canUpload
       />,
     ),
   );

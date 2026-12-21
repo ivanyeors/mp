@@ -20,6 +20,7 @@ export function SortableRow({
   index,
   label,
   className,
+  disabled = false,
   children,
 }: {
   id: string;
@@ -27,10 +28,11 @@ export function SortableRow({
   /** Named in the handle's aria-label, e.g. "Drag Bedok studio to reorder". */
   label: string;
   className?: string;
+  disabled?: boolean;
   children: (grip: ReactNode) => ReactNode;
 }) {
-  const { ref, isDragging, handleRef } = useSortable({ id, index });
-  const grip = (
+  const { ref, isDragging, handleRef } = useSortable({ id, index, disabled });
+  const grip = disabled ? null : (
     <button
       ref={handleRef}
       type="button"

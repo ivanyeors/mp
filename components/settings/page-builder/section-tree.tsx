@@ -84,6 +84,7 @@ interface RowProps<T extends TreeSection> {
   onMove: (section: T, direction: -1 | 1) => void;
   canDelete: (section: T) => boolean;
   typeLabel: (section: T) => string;
+  readOnly: boolean;
 }
 
 function SectionRow<T extends TreeSection>({
@@ -97,8 +98,9 @@ function SectionRow<T extends TreeSection>({
   onMove,
   canDelete,
   typeLabel,
+  readOnly,
 }: RowProps<T>) {
-  const { ref, isDragging, handleRef } = useSortable({ id: section.id, index });
+  const { ref, isDragging, handleRef } = useSortable({ id: section.id, index, disabled: readOnly });
   const isCustom = canDelete(section);
   const label = typeLabel(section);
   const title = sectionTitle(section);
@@ -114,6 +116,8 @@ function SectionRow<T extends TreeSection>({
       }`}
     >
       <div className="flex items-center gap-1 px-2 py-1.5 max-md:gap-2 max-md:px-1 max-md:py-1">
+        {readOnly ? null : (
+        <>
         <button
           ref={handleRef}
           className="inline-flex min-h-8 min-w-6 cursor-grab touch-none items-center justify-center rounded-md text-muted-foreground hover:text-foreground active:cursor-grabbing active:bg-press max-md:size-11"
@@ -149,6 +153,8 @@ function SectionRow<T extends TreeSection>({
         >
           {section.visible ? <Eye className="h-4 w-4" /> : <EyeOff className="h-4 w-4" />}
         </button>
+        </>
+        )}
 
         <button
           onClick={() => onSelect(section.slug)}
@@ -158,6 +164,8 @@ function SectionRow<T extends TreeSection>({
           <RowName title={title} label={label} hidden={!section.visible} />
         </button>
 
+        {readOnly ? null : (
+        <>
         {isCustom && (
           <button
             onClick={(e) => { e.stopPropagation(); onDelete(section); }}
@@ -199,6 +207,8 @@ function SectionRow<T extends TreeSection>({
             ) : null}
           </DropdownMenuContent>
         </DropdownMenu>
+        </>
+        )}
       </div>
     </div>
   );
@@ -215,6 +225,7 @@ export interface SectionTreeProps<T extends TreeSection> {
   canDelete?: (section: T) => boolean;
   typeLabel?: (section: T) => string;
   pinned?: { slug: string; title: string; label: string };
+  readOnly?: boolean;
 }
 
 function PinnedRow({
@@ -262,6 +273,7 @@ export function SectionTree<T extends TreeSection>({
   canDelete,
   typeLabel,
   pinned,
+  readOnly = false,
 }: SectionTreeProps<T>) {
   const deletable = canDelete ?? (onDelete ? isCustomLandingSection : () => false);
   const label = typeLabel ?? landingTypeLabel;
@@ -272,7 +284,7 @@ export function SectionTree<T extends TreeSection>({
   if (sections.length === 0) {
     return (
       <div className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">
-        No sections yet. Add one to get started.
+        {readOnly ? "No sections yet." : "No sections yet. Add one to get started."}
       </div>
     );
   }
@@ -294,6 +306,7 @@ export function SectionTree<T extends TreeSection>({
             onMove={onMove}
             canDelete={deletable}
             typeLabel={label}
+            readOnly={readOnly}
           />
         ))}
       </div>

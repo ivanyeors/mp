@@ -29,6 +29,7 @@ export function PublishHistory({
   onOpenChange,
   triggerClassName,
   endpoint = "/api/landing-sections/history",
+  readOnly = false,
 }: {
   pending: PendingSummary;
   onRestored: () => void;
@@ -36,6 +37,7 @@ export function PublishHistory({
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
   triggerClassName?: string;
+  readOnly?: boolean;
 }) {
   const [openState, setOpenState] = useState(false);
   const open = openProp ?? openState;
@@ -95,7 +97,9 @@ export function PublishHistory({
           <SheetHeader>
             <SheetTitle>Publish history</SheetTitle>
             <SheetDescription>
-              Restoring brings a version back as a draft. Nothing goes live until you publish it.
+              {readOnly
+                ? "Every version that was published, newest first."
+                : "Restoring brings a version back as a draft. Nothing goes live until you publish it."}
             </SheetDescription>
           </SheetHeader>
 
@@ -133,15 +137,17 @@ export function PublishHistory({
                     can&apos;t be brought back.
                   </p>
                 )}
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="mt-2"
-                  onClick={() => setConfirming(row)}
-                >
-                  <RotateCcw className="mr-1.5 h-3.5 w-3.5" />
-                  Restore
-                </Button>
+                {readOnly ? null : (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="mt-2"
+                    onClick={() => setConfirming(row)}
+                  >
+                    <RotateCcw className="mr-1.5 h-3.5 w-3.5" />
+                    Restore
+                  </Button>
+                )}
               </div>
             ))}
           </div>

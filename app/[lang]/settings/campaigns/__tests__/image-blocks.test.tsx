@@ -12,8 +12,8 @@ const RENDITION = { assetId: PHOTO, url: `https://mpillow.supabase.co/storage/v1
 
 const picker = vi.hoisted(() => ({ assetId: "6f1c2b9e-3d4a-4e8b-9c1d-2a3b4c5d6e7f" }));
 vi.mock("@/components/ui/image-picker", () => ({
-  ImagePicker: ({ onSelect, children }: { onSelect: (s: { assetId: string; url: string; alt?: string | null }) => void; children: ReactNode }) => (
-    <span onClickCapture={() => onSelect({ assetId: picker.assetId, url: "https://mpillow.supabase.co/storage/v1/object/public/media/photo_1.webp", alt: "A FibreCool cover on a bed" })}>
+  ImagePicker: ({ onSelect, children, canUpload }: { onSelect: (s: { assetId: string; url: string; alt?: string | null }) => void; children: ReactNode; canUpload: boolean }) => (
+    <span data-can-upload={String(canUpload)} onClickCapture={() => onSelect({ assetId: picker.assetId, url: "https://mpillow.supabase.co/storage/v1/object/public/media/photo_1.webp", alt: "A FibreCool cover on a bed" })}>
       {children}
     </span>
   ),
@@ -72,14 +72,14 @@ const saved = (draft: CampaignDraft): Campaign => ({
 });
 
 let root: Root | null = null;
-function mount(draft: CampaignDraft, over: Partial<Campaign> = {}) {
+function mount(draft: CampaignDraft, over: Partial<Campaign> = {}, canUpload = true) {
   const host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
   act(() =>
     root!.render(
       <>
-        <CampaignEditor canEdit canSend campaign={{ ...saved(draft), ...over }} draft={draft} stats={null} segments={[]} staffEmail="owner@mpillow.com" />
+        <CampaignEditor canEdit canSend campaign={{ ...saved(draft), ...over }} draft={draft} stats={null} segments={[]} staffEmail="owner@mpillow.com" canUpload={canUpload} />
         <Toaster />
       </>,
     ),
@@ -244,6 +244,35 @@ describe("an image block", () => {
     await settle();
     expect(actions.placeCampaignImage).toHaveBeenCalledWith(DROPPED);
     await until(() => image.querySelector<HTMLImageElement>("img"));
+  });
+
+  it("offers no upload to Staff without Media: make changes, and still lets them choose from the library", async () => {
+    const send = uploadsAnswer({ ok: true, asset: { id: UPLOADED, name: "x.png", hosted_url: "https://x.test/x.webp", created_at: "2026-11-23T00:00:00Z" } });
+    mount(draftWith(CONTENT), {}, false);
+    await addBlock("Image");
+    const image = card(1);
+    expect(image.textContent).toContain("Choose an image from the Media Library.");
+    expect(image.textContent).not.toContain("upload one");
+    expect(button("Upload an image")).toBeNull();
+    expect(image.querySelector('input[type="file"]')).toBeNull();
+    expect(image.querySelector("[data-can-upload]")!.getAttribute("data-can-upload")).toBe("false");
+
+    const drop = new Event("drop", { bubbles: true, cancelable: true });
+    Object.assign(drop, { dataTransfer: { files: [new File(["x"], "poster.jpg", { type: "image/jpeg" })], types: ["Files"] } });
+    await act(async () => void image.querySelector(".border-dashed")!.dispatchEvent(drop));
+    await settle();
+    expect(send).not.toHaveBeenCalled();
+
+    picker.assetId = "8e9f0a1b-2c3d-4e5f-8a6b-7c8d9e0f1a2b";
+    await chooseImage();
+    expect(actions.placeCampaignImage).toHaveBeenCalledWith(picker.assetId);
+    await until(() => image.querySelector<HTMLImageElement>("img"));
+  });
+
+  it("hands the library picker Upload with Media: make changes", async () => {
+    mount(draftWith(CONTENT));
+    await addBlock("Image");
+    expect(card(1).querySelector("[data-can-upload]")!.getAttribute("data-can-upload")).toBe("true");
   });
 
   it("says why an upload was refused, and attaches nothing", async () => {

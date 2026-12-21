@@ -4,7 +4,9 @@
 # idempotent), then the per-slice assertions in supabase/tests/rbac/. Then the
 # View/Edit day-one migration (PRD permissions-view-edit slice 02), twice, on
 # the live-shaped custom roles plus one role per page, checked against the
-# keys supabase/tests/rbac/view-edit-fixture.ts derives from the catalog.
+# keys supabase/tests/rbac/view-edit-fixture.ts derives from the catalog. Then,
+# once its file exists, the Media View migration (slice 08, applied after
+# promote), twice.
 #
 #   ./scripts/check-rbac-migrations.sh
 #
@@ -50,3 +52,18 @@ node_modules/.bin/tsx supabase/tests/rbac/view-edit-fixture.ts | "${PSQL[@]}" >/
 "${PSQL[@]}" -c "create table rbac_after_one as select key, permissions, updated_at from admin_roles"
 "${PSQL[@]}" -f "$VIEW_EDIT" >/dev/null || { echo "FAIL: $VIEW_EDIT (pass 2)"; exit 1; }
 "${PSQL[@]}" -t -A -f supabase/tests/rbac/view-edit-assert.sql || { echo "FAIL: supabase/tests/rbac/view-edit-assert.sql"; exit 1; }
+
+MEDIA_VIEWS=(supabase/migrations/*_media_view_for_inventory_and_configure.sql)
+if [ ${#MEDIA_VIEWS[@]} -gt 1 ]; then echo "FAIL: more than one media view migration: ${MEDIA_VIEWS[*]}"; exit 1; fi
+MEDIA_VIEW="${MEDIA_VIEWS[0]}"
+if [ -f "$MEDIA_VIEW" ]; then
+  echo "media view migration: $MEDIA_VIEW"
+  "${PSQL[@]}" -f supabase/tests/rbac/media-view-roles.sql >/dev/null
+  "${PSQL[@]}" -c "create table rbac_before_media as select key, grants_all, permissions from admin_roles"
+  "${PSQL[@]}" -f "$MEDIA_VIEW" >/dev/null || { echo "FAIL: $MEDIA_VIEW (pass 1)"; exit 1; }
+  "${PSQL[@]}" -c "create table rbac_after_media_one as select key, permissions, updated_at from admin_roles"
+  "${PSQL[@]}" -f "$MEDIA_VIEW" >/dev/null || { echo "FAIL: $MEDIA_VIEW (pass 2)"; exit 1; }
+  "${PSQL[@]}" -t -A -f supabase/tests/rbac/media-view-assert.sql || { echo "FAIL: supabase/tests/rbac/media-view-assert.sql"; exit 1; }
+else
+  echo "media view migration not added yet: skipped"
+fi

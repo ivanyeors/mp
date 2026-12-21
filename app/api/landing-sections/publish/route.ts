@@ -30,7 +30,7 @@ export async function GET() {
 export async function POST() {
   let ctx;
   try {
-    ctx = await requireAdminContext("page-builder");
+    ctx = await requireAdminContext("page-builder-edit");
   } catch (res) {
     return res as NextResponse;
   }
@@ -67,7 +67,7 @@ export async function POST() {
 export async function DELETE() {
   let ctx;
   try {
-    ctx = await requireAdminContext("page-builder");
+    ctx = await requireAdminContext("page-builder-edit");
   } catch (res) {
     return res as NextResponse;
   }

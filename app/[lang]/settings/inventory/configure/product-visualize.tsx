@@ -32,6 +32,7 @@ import { DEFAULT_LOCALE } from "@/lib/i18n/locales";
 import { getLocaleFromPathname, withLocale } from "@/lib/i18n/routing";
 import { getApiErrorMessage } from "@/lib/utils";
 import { usePageCanEdit } from "@/components/settings/page-can-edit";
+import { useCanUploadMedia } from "@/components/ui/media-upload";
 
 export type OverlayItem = OverlayMappingItem;
 
@@ -39,6 +40,7 @@ export type OverlayItem = OverlayMappingItem;
 // list pays nothing for it.
 export function ProductVisualize() {
   const canEdit = usePageCanEdit();
+  const canUpload = useCanUploadMedia();
   const pathname = usePathname() ?? "/";
   const locale = getLocaleFromPathname(pathname) ?? DEFAULT_LOCALE;
   const settingsPath = useCallback(
@@ -162,6 +164,7 @@ export function ProductVisualize() {
           busy={saving || !canEdit}
           onSave={(itemIds, overlay) => void save(itemIds, overlay)}
           onRemove={(itemIds) => void remove(itemIds)}
+          canUpload={canUpload}
         />
       )}
 

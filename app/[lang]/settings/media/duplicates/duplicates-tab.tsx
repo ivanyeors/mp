@@ -115,11 +115,13 @@ export function DuplicatesTab({
   view,
   library,
   onOpenAsset,
+  canEdit,
 }: {
   duplicates: DuplicateGroups;
   view: DuplicateView;
   library: MediaLibrary;
   onOpenAsset: (id: string) => void;
+  canEdit: boolean;
 }) {
   const [preview, setPreview] = useState<LibraryAsset | null>(null);
   const [merge, setMerge] = useState<MergeDialogState | null>(null);
@@ -214,7 +216,7 @@ export function DuplicatesTab({
               outcomes={outcomes}
               onOpenAsset={onOpenAsset}
               onPreview={setPreview}
-              onMerge={(request: MergeRequest) => setMerge({ request, merging: false, results: null })}
+              onMerge={canEdit ? (request: MergeRequest) => setMerge({ request, merging: false, results: null }) : null}
               onNotDuplicates={() => dismissGroup(group.key)}
             />
           ))}
@@ -227,10 +229,11 @@ export function DuplicatesTab({
   return (
     <div className="space-y-4">
       <p className="max-w-2xl text-sm text-muted-foreground">
-        Files uploaded more than once, or that look like each other. Keep one and merge the rest into it: their
-        uses move to the kept file.
+        {canEdit
+          ? "Files uploaded more than once, or that look like each other. Keep one and merge the rest into it: their uses move to the kept file."
+          : "Files uploaded more than once, or that look like each other."}
       </p>
-      <ScanCard duplicates={duplicates} />
+      {canEdit ? <ScanCard duplicates={duplicates} /> : null}
       {content}
 
       <Dialog open={!!preview} onOpenChange={(open) => !open && setPreview(null)}>

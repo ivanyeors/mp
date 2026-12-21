@@ -137,6 +137,7 @@ export function ProductEditorClient({
     canSeeCost = false,
     canSetCost = false,
     canEdit,
+    canUpload,
 }: {
     initialData?: ProductEditorInitialData;
     categories: ProductCategory[];
@@ -145,6 +146,7 @@ export function ProductEditorClient({
     canSeeCost?: boolean;
     canSetCost?: boolean;
     canEdit: boolean;
+    canUpload: boolean;
 }) {
     const { id } = useParams<{ id: string }>();
 
@@ -737,7 +739,7 @@ export function ProductEditorClient({
                         <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-3">
                             <CardTitle>Images</CardTitle>
                             {canEdit ? (
-                                <ImagePicker onSelect={addImage}>
+                                <ImagePicker canUpload={canUpload} onSelect={addImage}>
                                     <Button variant="outline" size="sm" type="button">
                                         <Plus className="mr-2 h-4 w-4" />
                                         Add image

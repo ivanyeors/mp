@@ -46,6 +46,7 @@ export default async function SettingsProductsPage({
             canEdit={hasPermission(ctx, "products-edit")}
             canEditCategories={canEditTab("products", "categories", ctx.permissions)}
             stripeMode={stripeMode()}
+            canUpload={hasPermission(ctx, "media-edit")}
         />
     );
 }
