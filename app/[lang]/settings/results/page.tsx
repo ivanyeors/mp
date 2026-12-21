@@ -4,6 +4,8 @@ import { listQueuePage } from "@/lib/results/admin/queue-page";
 import { loadQueueCounts } from "@/lib/results/admin/queue-counts";
 import { hasPermission } from "@/lib/auth/permissions";
 import { listStaffProfiles, withoutLoginEmails } from "@/lib/staff/admin";
+import { readReviewSlaSettings } from "@/lib/sla-reminders/read-settings";
+import { ReviewSlaSection } from "@/components/settings/review-sla-section";
 import ResultsPage, { type ResultsInitialData } from "./results-client";
 
 export const runtime = "nodejs";
@@ -19,8 +21,16 @@ export default async function ResultsRoute({
   const ctx = await requireAdminPage("results", locale);
 
   const staffLoad = listStaffProfiles({ includeArchived: true }).catch(() => null);
+  const slaLoad = readReviewSlaSettings().catch((err: unknown) => {
+    console.error("[results] Review SLA settings not read:", err instanceof Error ? err.message : err);
+    return null;
+  });
   const counts = await loadQueueCounts();
-  const [responses, staff] = await Promise.all([listQueuePage(counts.ok ? counts.counts : null), staffLoad]);
+  const [responses, staff, sla] = await Promise.all([
+    listQueuePage(counts.ok ? counts.counts : null),
+    staffLoad,
+    slaLoad,
+  ]);
 
   const initialData: ResultsInitialData = {
     responses:
@@ -33,12 +43,15 @@ export default async function ResultsRoute({
   };
 
   return (
-    <ResultsPage
-      initialData={initialData}
-      canOpenCustomers={hasPermission(ctx, "customers")}
-      canLinkCustomers={hasPermission(ctx, "customers-edit")}
-      canNamePillows={hasPermission(ctx, "customer-fittings")}
-      canMarkPaid={hasPermission(ctx, "orders")}
-    />
+    <div className="space-y-4 md:space-y-6">
+      <ResultsPage
+        initialData={initialData}
+        canOpenCustomers={hasPermission(ctx, "customers")}
+        canLinkCustomers={hasPermission(ctx, "customers-edit")}
+        canNamePillows={hasPermission(ctx, "customer-fittings")}
+        canMarkPaid={hasPermission(ctx, "orders")}
+      />
+      <ReviewSlaSection initial={sla} />
+    </div>
   );
 }

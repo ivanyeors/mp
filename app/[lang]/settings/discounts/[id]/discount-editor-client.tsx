@@ -39,6 +39,7 @@ import {
     mobileStickyActionBarSpacerClassName,
 } from "@/components/ui/mobile-sticky-action-bar";
 import { DEFAULT_LOCALE } from "@/lib/i18n/locales";
+import type { ProductPickerOption } from "@/lib/ecommerce/admin/product-picker";
 import { formatCurrency, CURRENCY_CONFIG, BASE_CURRENCY } from "@/lib/i18n/currencies";
 
 const CURRENCY_SYMBOL = CURRENCY_CONFIG[BASE_CURRENCY].symbol;
@@ -46,12 +47,6 @@ const CURRENCY_SYMBOL = CURRENCY_CONFIG[BASE_CURRENCY].symbol;
 type DiscountType = "percentage" | "fixed_amount" | "free_shipping";
 
 type AppliesTo = { product_ids?: string[]; category_ids?: string[] } | null;
-
-export type CatalogProduct = {
-    id: string;
-    slug: string;
-    content: Record<string, { title: string }>;
-};
 
 export type CatalogCategory = {
     id: string;
@@ -101,23 +96,13 @@ export type CouponDetailResponse = {
     row: Coupon;
 };
 
-export type CatalogProductsResponse = {
-    ok: true;
-    rows: CatalogProduct[];
-    total: number;
-    page: number;
-    limit: number;
-};
-
-export type CatalogCategoriesResponse = {
-    ok: true;
-    rows: CatalogCategory[];
-};
-
 export type DiscountEditorInitialData = {
     coupon: CouponDetailResponse | null;
-    products: CatalogProductsResponse;
-    categories: CatalogCategoriesResponse;
+};
+
+export type DiscountEditorCatalog = {
+    products: ProductPickerOption[] | null;
+    categories: CatalogCategory[];
 };
 
 function generateCode(): string {
@@ -194,14 +179,6 @@ const DEFAULT_FORM: CouponForm = {
     is_active: true,
 };
 
-function getProductTitle(row: CatalogProduct): string {
-    const loc =
-        row.content?.["en-US"] ??
-        row.content?.["en"] ??
-        Object.values(row.content ?? {})[0];
-    return loc?.title ?? row.slug;
-}
-
 function getCategoryName(cat: CatalogCategory): string {
     const loc =
         cat.content?.["en-US"] ??
@@ -257,8 +234,10 @@ function couponToForm(c: Coupon): CouponForm {
 
 export function DiscountEditorClient({
     initialData,
+    catalog,
 }: {
     initialData?: DiscountEditorInitialData;
+    catalog: DiscountEditorCatalog;
 }) {
     const params = useParams();
     const rawId = Array.isArray(params.id) ? params.id[0] : (params.id as string);
@@ -300,13 +279,7 @@ export function DiscountEditorClient({
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [copied, setCopied] = useState(false);
-    const [products, setProducts] = useState<CatalogProduct[]>(
-        initialData?.products.rows ?? [],
-    );
-    const [categories, setCategories] = useState<CatalogCategory[]>(
-        initialData?.categories.rows ?? [],
-    );
-    const [catalogLoading, setCatalogLoading] = useState(!initialData);
+    const { products, categories } = catalog;
     const [productSearch, setProductSearch] = useState("");
     const [categorySearch, setCategorySearch] = useState("");
 
@@ -325,33 +298,6 @@ export function DiscountEditorClient({
             .catch(() => setError("Couldn't load the discount."))
             .finally(() => setLoading(false));
     }, [initialData, isNew, rawId]);
-
-    useEffect(() => {
-        if (initialData) return;
-        let cancelled = false;
-        setCatalogLoading(true);
-        Promise.all([
-            fetch("/api/shop/products?limit=100").then((r) => r.json()),
-            fetch("/api/shop/categories").then((r) => r.json()),
-        ])
-            .then(([productsJson, categoriesJson]) => {
-                if (cancelled) return;
-                setProducts(productsJson.rows ?? []);
-                setCategories(categoriesJson.rows ?? []);
-            })
-            .catch(() => {
-                if (!cancelled) {
-                    setProducts([]);
-                    setCategories([]);
-                }
-            })
-            .finally(() => {
-                if (!cancelled) setCatalogLoading(false);
-            });
-        return () => {
-            cancelled = true;
-        };
-    }, [initialData]);
 
     const set = (field: keyof CouponForm, value: string | boolean) =>
         setForm((prev) => ({ ...prev, [field]: value }));
@@ -376,10 +322,10 @@ export function DiscountEditorClient({
     };
 
     const productQuery = productSearch.trim().toLowerCase();
-    const filteredProducts = products.filter((product) => {
+    const filteredProducts = (products ?? []).filter((product) => {
         if (!productQuery) return true;
         return (
-            getProductTitle(product).toLowerCase().includes(productQuery) ||
+            product.title.toLowerCase().includes(productQuery) ||
             product.slug.toLowerCase().includes(productQuery)
         );
     });
@@ -663,10 +609,10 @@ export function DiscountEditorClient({
                                     placeholder="Search products…"
                                 />
                                 <div className={scopeListClassName}>
-                                    {catalogLoading ? (
-                                        <div className="flex items-center justify-center py-6">
-                                            <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
-                                        </div>
+                                    {products === null ? (
+                                        <p role="alert" className="text-sm text-destructive">
+                                            Couldn&apos;t load the products. Reload the page to pick them.
+                                        </p>
                                     ) : filteredProducts.length === 0 ? (
                                         <p className="text-sm text-muted-foreground">
                                             No products found.
@@ -688,7 +634,7 @@ export function DiscountEditorClient({
                                                             className="mt-0.5 max-md:mt-0"
                                                         />
                                                         <span>
-                                                            {getProductTitle(product)}
+                                                            {product.title}
                                                             <span className="ml-1 text-xs text-muted-foreground">
                                                                 ({product.slug})
                                                             </span>
@@ -710,11 +656,7 @@ export function DiscountEditorClient({
                                     placeholder="Search categories…"
                                 />
                                 <div className={scopeListClassName}>
-                                    {catalogLoading ? (
-                                        <div className="flex items-center justify-center py-6">
-                                            <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
-                                        </div>
-                                    ) : filteredCategories.length === 0 ? (
+                                    {filteredCategories.length === 0 ? (
                                         <p className="text-sm text-muted-foreground">
                                             No categories found.
                                         </p>

@@ -1,6 +1,7 @@
 import { DEFAULT_LOCALE, isSupportedLocale, type Locale } from "@/lib/i18n/locales";
 import { requireAdminPage } from "@/lib/auth/admin";
 import { getAllFaqCategoriesAdmin, getAllFaqItemsAdmin } from "@/lib/faq";
+import { listProductPickerOptions } from "@/lib/ecommerce/admin/product-picker";
 import SettingsFaqPage from "./faq-client";
 
 export const runtime = "nodejs";
@@ -14,9 +15,10 @@ export default async function FaqSettingsRoute({
   const locale: Locale = isSupportedLocale(lang) ? lang : DEFAULT_LOCALE;
   await requireAdminPage("faq", locale);
 
-  const [categories, items] = await Promise.all([
+  const [categories, items, products] = await Promise.all([
     getAllFaqCategoriesAdmin(),
     getAllFaqItemsAdmin(),
+    listProductPickerOptions({ onlyStatus: "active", includeCustomised: true }),
   ]);
 
   return (
@@ -25,6 +27,7 @@ export default async function FaqSettingsRoute({
         categories: { ok: true, rows: categories },
         items: { ok: true, rows: items },
       }}
+      products={products}
     />
   );
 }

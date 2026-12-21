@@ -30,10 +30,10 @@ describe("Telegram updates card", () => {
       "5 customers signed up yesterday, 3 of them from Shopify.",
       "This week: 12 new customers, 7 sign-ups, 18 review requests (9 opened), 4 Google reviews linked, 11 follow-ups done, 2 overdue.",
       "Reminder when a held result waits too long: <!-- -->off",
-      "API configs",
     ]) {
       expect(html, text).toContain(text);
     }
+    expect(html).toMatch(/Change it under Review SLA on(<!-- -->)? <a [^>]*href="[^"]*\/settings\/results">Results<\/a>/);
   });
 
   it("with customers-edit and results, every switch and Send test are live", () => {

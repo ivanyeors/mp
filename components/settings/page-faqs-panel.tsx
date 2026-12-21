@@ -39,6 +39,7 @@ import {
 } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
+import type { ProductPickerOption } from "@/lib/ecommerce/admin/product-picker";
 import type { FaqItemContent } from "@/lib/faq/types";
 import { withLocale } from "@/lib/i18n/routing";
 import type { Locale } from "@/lib/i18n/locales";
@@ -65,8 +66,6 @@ type PageSet = {
   items: PageItem[];
 };
 
-type ProductOption = { id: string; slug: string; title: string };
-
 const LOCALES = ["en-US", "zh-CN"] as const;
 
 function slugify(text: string): string {
@@ -74,18 +73,6 @@ function slugify(text: string): string {
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "");
-}
-
-function productTitle(row: {
-  id: string;
-  slug: string;
-  content?: Record<string, { title?: string } | undefined>;
-}): ProductOption {
-  return {
-    id: row.id,
-    slug: row.slug,
-    title: row.content?.["en-US"]?.title ?? row.slug,
-  };
 }
 
 export function PageFaqsEmptyState({ surfaceKey }: { surfaceKey: string }) {
@@ -97,24 +84,21 @@ export function PageFaqsEmptyState({ surfaceKey }: { surfaceKey: string }) {
   );
 }
 
-export function PageFaqsPanel({ locale }: { locale: Locale }) {
+export function PageFaqsPanel({
+  locale,
+  products,
+}: {
+  locale: Locale;
+  products: ProductPickerOption[] | null;
+}) {
   const [surfaceKey, setSurfaceKey] = useState("home");
   const [set, setSet] = useState<PageSet | null>(null);
-  const [products, setProducts] = useState<ProductOption[]>([]);
   const [loading, setLoading] = useState(true);
   const [productPick, setProductPick] = useState<string>("");
 
-  const selectedProduct = products.find((p) => productSurfaceKey(p.id) === surfaceKey);
+  const selectedProduct = products?.find((p) => productSurfaceKey(p.id) === surfaceKey);
   const previewPath = pageFaqPreviewPath(surfaceKey, selectedProduct?.slug);
   const previewHref = previewPath ? withLocale(previewPath, locale) : null;
-
-  const loadProducts = useCallback(async () => {
-    try {
-      const res = await fetch("/api/shop/products?include_custom=true&limit=100&status=active");
-      const json = await res.json();
-      setProducts((json.rows ?? []).map(productTitle));
-    } catch {}
-  }, []);
 
   const selectedSurface = useRef("home");
   const latestSetLoad = useRef(0);
@@ -146,10 +130,6 @@ export function PageFaqsPanel({ locale }: { locale: Locale }) {
       if (request === latestSetLoad.current) setLoading(false);
     }
   }, []);
-
-  useEffect(() => {
-    loadProducts();
-  }, [loadProducts]);
 
   useEffect(() => {
     loadSet(surfaceKey);
@@ -292,11 +272,24 @@ export function PageFaqsPanel({ locale }: { locale: Locale }) {
           </div>
           <div className="flex max-w-md items-center gap-2">
             <Select value={productPick || undefined} onValueChange={selectProduct}>
-              <SelectTrigger className="w-full sm:w-[280px]" data-page-faq-product-picker>
-                <SelectValue placeholder="Or pick a product…" />
+              <SelectTrigger
+                className="w-full sm:w-[280px]"
+                data-page-faq-product-picker
+                aria-label="Product"
+                disabled={!products?.length}
+              >
+                <SelectValue
+                  placeholder={
+                    products === null
+                      ? "Couldn't load the products"
+                      : products.length === 0
+                        ? "No active products"
+                        : "Or pick a product…"
+                  }
+                />
               </SelectTrigger>
               <SelectContent>
-                {products.map((p) => (
+                {(products ?? []).map((p) => (
                   <SelectItem key={p.id} value={p.id}>
                     {p.title} ({p.slug})
                   </SelectItem>
