@@ -54,7 +54,7 @@ const PAGES: [string[], Permission[]][] = [
   [[`${S}/docs`], ["docs"]],
   [[`${S}/general`, "app/api/settings/api-configs", "app/api/settings/ai-writing"], ["api-configs"]],
   [[`${S}/campaigns`, "app/api/campaigns"], ["campaigns"]],
-  [[`${S}/users`, "app/api/admin/users", "app/api/admin/roles", "app/api/staff/telegram-operators", "app/api/staff/[id]"], ["users"]],
+  [[`${S}/users`, "app/api/admin/users", "app/api/admin/roles", "app/api/staff/telegram-operators", "app/api/staff/[id]"], ["users", "users-roles", "users-roles-edit", "users-staff-work"]],
   [[`${S}/inventory/actions.ts`], ["inventory"]],
 ];
 
