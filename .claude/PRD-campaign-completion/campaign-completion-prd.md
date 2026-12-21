@@ -2,7 +2,10 @@
 
 **Status:** built on `claude/upbeat-hypatia-h93mdk` (2026-12-21). Defaults below are the
 session's, for the owner to confirm in review. Migration
-`20261221150000_campaign_completion.sql` not yet applied anywhere.
+`20261221150000_campaign_completion.sql` applied to production on 2026-12-21 at the owner's
+request ("use connector apply migration"), before the code merged, with ledger version
+`20261221150000`. The code that used the schema before it keeps working on it. No campaign
+was completed by it: rows archived before it stay as they were.
 **Issue:** not filed.
 **Owner request (2026-12-21):** "is there a cta to "complete" this campaign?", then: "we need a
 definitive completion so that we can measure our campaign performance."
