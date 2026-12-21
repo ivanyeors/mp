@@ -341,8 +341,9 @@ function project(texts: ReadonlyMap<string, string>) {
     g.keys.length > 0 && (ANY_OF.has(g.fn) ? g.keys.every((k) => reachesKey(k, want)) : g.keys.some((k) => reachesKey(k, want)));
 
   const enforced = (g: GuardCall) => {
+    if (!ts.isAwaitExpression(g.call.parent)) return false;
     if (THROWING.has(g.fn)) return true;
-    const up = ts.isAwaitExpression(g.call.parent) ? g.call.parent.parent : g.call.parent;
+    const up = g.call.parent.parent;
     if (!ts.isVariableDeclaration(up) || !ts.isIdentifier(up.name)) return false;
     const name = up.name.text;
     const stmt = up.parent.parent;
@@ -514,6 +515,20 @@ describe("the refund checker", () => {
     expect(ignored.problems().join("\n")).toMatch(/without orders-refund/);
     const thrown = route(`${IMPORTS} export async function POST() { await assertAdmin("orders-refund"); await refundPayment({}); }`);
     expect(thrown.problems()).toEqual([]);
+    const kept = route(`${IMPORTS} export async function POST() { const ctx = await assertAdmin("orders-refund"); await refundPayment(ctx); }`);
+    expect(kept.problems()).toEqual([]);
+  });
+
+  it("fails a guard that is not awaited: its refusal would land after the refund, unhandled", () => {
+    for (const call of [
+      `assertAdmin("orders-refund");`,
+      `void assertAdmin("orders-refund");`,
+      `const p = assertAdmin("orders-refund");`,
+      `const d = requireAdmin("orders-refund"); if (d) return d;`,
+    ]) {
+      const bad = route(`${IMPORTS} export async function POST() { ${call} await refundPayment({}); }`);
+      expect(bad.problems().join("\n"), call).toMatch(/without orders-refund/);
+    }
   });
 
   it("follows a refund through helpers in lib, a Stripe call made directly, and a recorded outside refund", () => {
