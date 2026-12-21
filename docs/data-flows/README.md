@@ -9,6 +9,7 @@ How data moves through mp, written for people and agents changing it.
 | [settings.md](settings.md) | Which Admin Panel pages change which tables, and how a Costings price reaches Variants and Stripe |
 | [analytics.md](analytics.md) | How a sale becomes a margin figure on Analytics: revenue, frozen COGS, sales with no cost, Singapore months, and the tabs |
 | [marketing-consent.md](marketing-consent.md) | Where a Customer's marketing consent is written: every Consent source, its route, and the boxes where people give their email |
+| [star-catch.md](star-catch.md) | How a Star catch round on the Explore page is started, replayed by the server, moved to a Customer after sign-in, and read back as the leaderboard |
 
 These docs explain *why* and *when*. For *who reads or writes a table*, use the
 generated data layer, which is rebuilt from the code on every

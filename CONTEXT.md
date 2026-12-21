@@ -665,7 +665,41 @@ _Avoid_: sign-up bonus, launch voucher
 1 to 3 points (`kind = 'explore_flower'`) for a flower picked on the **Explore page** by a signed-in **Customer**; a picked flower grows back for them at a random time 24 to 36 hours later (`regrows_at`), and at most 500 points (S$5) per **Customer** ever: an Easter egg, after which their flowers never give points again. Never advertised: the terms and the sign-in popup say nothing of it; only the surprise after a pick does. The database chooses the days flowers grow, how many, and the points (ADR 0030, decisions 20 and 22).
 
 **Explore page**:
-`/explore`: one screen that does not scroll, with the countdown to the launch (23:59 on 31 December 2026, Singapore time) and the claim of the **Welcome bonus** in a popup, over a scene whose sky follows the visitor's own day and night. Pressing Claim there is consent to marketing email, recorded as `explore_claim`. The home page's Explore section, below the founder's note, is a still of the scene that leads here. Until the launch, an arrival at the home page of mpillow.com or www.mpillow.com is sent here: every time when signed out, once per browser session when signed in; once it has come, the page says the site is live and leads to the home page (ADR 0030, decision 23).
+`/explore`: one screen that does not scroll, with the countdown to the launch (23:59 on 15 December 2026, Singapore time; `lib/explore/launch.ts`) and the claim of the **Welcome bonus** in a popup, over a scene whose sky follows the visitor's own day and night. Pressing Claim there is consent to marketing email, recorded as `explore_claim`. The home page's Explore section, below the founder's note, is a still of the scene that leads here. Until the launch, an arrival at the home page of mpillow.com or www.mpillow.com is sent here: every time when signed out, once per browser session when signed in; once it has come, the page says the site is live and leads to the home page (ADR 0030, decision 23).
+2026-12-20 (ADR 0071 (f)): the hero text is gone, the island is centred, and "Enter Mpillow" is a small pill in the header. The launch has passed, so the page is in its after-launch state. A sheep on the island hides **Star catch**.
+_Avoid_: a headline, banner or copy on the page that says there is a game
+
+**Star catch**:
+The hidden game on the **Explore page** (ADR 0071). Tapping the sheep on the island (or, from the keyboard, a visually hidden button) offers a **Round**: catch falling stars for 60 seconds. Nothing outside the game's own card and dialogs says it exists. The server decides every total by replaying the taps against the seed it drew. There is no keyboard play in version 1.
+_Avoid_: "mini-game", "challenge", "contest"; any mention of it outside its own card and dialogs
+
+**Stardust**:
+What a **Round** earns: 10 for a **Star**, 50 for a **Gold star**, 150 for a **Rainbow shooting star**, each times the **Combo**, plus bonuses. Worked out by the server, never sent by the browser. It has no money value, is never exchanged for anything, and is not **Points**: nothing in Star catch touches `points_ledger` (ADR 0071 (a)).
+_Avoid_: "points", "score" in customer copy, "coins", "rewards"; converting it into Points or any prize without a new ADR
+
+**Round**:
+One 60-second play of **Star catch**, from the countdown to the total. Its database row is a *run* (`star_catch_runs`): the owner (a **Customer** or a guest key's hash), the seed, the field, the sim version, the taps and their SHA-256, and the result. A run is finished exactly once.
+_Avoid_: "game" or "match" for one play; "run" in customer copy
+
+**Star / Gold star / Rainbow shooting star**:
+The three things that fall in a **Round**. A *star* is easy (75 to 79 a round). A *gold star* is rare (5 a round) and moves the **Combo** to its next step. A *rainbow shooting star* (short: rainbow star) is very hard (4 a round, on screen for 1.1 s) and starts a **Rainbow rush**. A caught one is pulled into the sheep's wool.
+_Avoid_: "coin", "gem", "target"; "comet" or "meteor" for the rainbow shooting star
+
+**Combo**:
+The count of catches in a row in a **Round**, which multiplies **Stardust**: x2 at 5, x3 at 12, x4 at 21, x5 at 32. A star that falls past never breaks it; a tap on empty sky drops it one step.
+_Avoid_: "streak" (the account page has none), "multiplier" in customer copy
+
+**Rainbow rush**:
+The six seconds after a **Rainbow shooting star** is caught, when every catch counts double.
+_Avoid_: "fever", "power-up", "bonus mode" in customer copy
+
+**Leaderboard**:
+The list of each **Customer**'s best eligible **Round**, *this week* (from Monday 00:00 Singapore time) or *all time*: top 20, with the viewer's own row and real rank. A query, not a stored table. It shows first name and last initial, read from the Customer when it is read; a Customer with no first name is not listed. A Customer can hide themselves; **Staff** can block one (`star_catch_blocks`). Runs flagged as inhuman are never ranked (ADR 0071 (d), (e)).
+_Avoid_: "ranking", "high scores", "hall of fame"; showing an email or a full last name
+
+**Guest round**:
+A **Round** played signed out, held under a random key in an httpOnly cookie (`mp_sc_guest`, 30 days); the database keeps only the key's SHA-256. After **Sign in**, the guest's finished rounds move to their **Customer** once, and the key is cleared in the same statement. Not on the **Leaderboard** until then.
+_Avoid_: "anonymous score"; listing a guest by any name
 
 **Past-purchase points**:
 Points a **Migrated customer** is given once (`kind = 'past_purchases'`) for what they spent on the old shop: the earn rate × their Shopify-era spend (`migrated_customers.shopify_amount_spent`), rounded down (ADR 0030, 2026-11-08). **Staff** give them in one run from Settings → Discounts → Points, after a preview of how many customers and points; a later run reaches only customers imported since. Not earned on an **Order**, so they never move a **Milestone bonus**; partners get none.

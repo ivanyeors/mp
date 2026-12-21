@@ -10,7 +10,7 @@ import {
 } from "@/lib/contact";
 import { CHAT_PRIVACY_ANCHOR, CHAT_TOPICS_PRIVACY_ANCHOR } from "@/lib/support/chat-privacy";
 
-const EFFECTIVE_DATE = "18 December 2026";
+const EFFECTIVE_DATE = "21 December 2026";
 
 const SHOPIFY_MOVE_DATE: string | null = null;
 
@@ -21,6 +21,15 @@ function shopifyMoveNotice(date: string): string[] {
     `On ${date}, we moved customer accounts from our previous online store to this website. For each customer of that store with an email address, we moved their name, email address, phone number and default delivery address; the number and total value of their orders there; the notes and tags our staff kept; and whether they had agreed to receive marketing email. We did not move passwords or payment details, and orders from the previous store are not shown in your account.`,
   ];
 }
+
+const STAR_CATCH_GUEST_DAYS = 30;
+
+const STAR_CATCH_DATA =
+  "Star catch, the game on our Explore page: the rounds you play, the taps you make in each round and the score we work out from them. If you are signed in, your best score is shown on a public leaderboard under your first name and the first letter of your last name. You can hide yourself from the leaderboard at any time from the leaderboard itself.";
+
+const STAR_CATCH_COOKIE = `A game cookie: if you play Star catch without signing in, an HTTP-only cookie remembers the rounds you played for up to ${STAR_CATCH_GUEST_DAYS} days, so that they can be added to your account if you sign in. We remove the cookie once they are added`;
+
+const STAR_CATCH_RETENTION = `We delete Star catch rounds played without signing in ${STAR_CATCH_GUEST_DAYS} days after they are played. For a signed-in customer we keep the best round while the account is open, and delete the other rounds after 35 days.`;
 
 type PolicyItem = string | { id: string; text: string };
 
@@ -65,6 +74,7 @@ const SECTIONS: PolicySection[] = [
       "Technical and usage data: browser type, device information, pages viewed, and interactions with our site",
       "First-party visit analytics: an anonymous visitor identifier and the pages you view during a visit, so we can understand how people move through the site and improve the experience",
       "Cookie and cart data: identifiers needed to maintain your shopping cart and site preferences",
+      { id: "star-catch", text: STAR_CATCH_DATA },
     ],
   },
   {
@@ -131,6 +141,7 @@ const SECTIONS: PolicySection[] = [
     list: [
       "Essential cookies: for example, an HTTP-only cart token cookie that remembers your shopping cart for up to 30 days",
       "Preference cookies: to remember settings such as language where applicable",
+      STAR_CATCH_COOKIE,
       "First-party visit analytics: a long-lived anonymous visitor cookie (and related browser storage) used to measure pages viewed and improve the site experience; this runs when you use the storefront",
       "Third-party analytics or marketing cookies: only if separately enabled on our site, and where required we will ask for your consent before using those non-essential cookies",
     ],
@@ -152,6 +163,7 @@ const SECTIONS: PolicySection[] = [
     ],
     outro: [
       "We delete each website chat, with its messages, 12 months after its last message. Our team also receives a copy of each chat message in its internal messaging group, and a copy of each chat transcript we email is sent to our team's email inboxes. Those copies are not deleted with the chat and are kept longer.",
+      STAR_CATCH_RETENTION,
       "When data is no longer needed, we delete it or anonymise it where appropriate.",
     ],
   },

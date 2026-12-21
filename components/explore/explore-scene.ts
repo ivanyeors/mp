@@ -1,16 +1,35 @@
 import * as THREE from "three";
-import type { Rgb, SkyState } from "@/lib/explore/sky";
+import { skyPalette, type Rgb, type SkyPalette, type SkyState } from "@/lib/explore/sky";
+import { createSheep, SHEEP_HIT_R, WOOL_RADIUS, type Sheep, type SheepState } from "@/components/explore/star-catch-sheep";
+import { onSheep, pickTarget, pointerState, type Circle, type FlowerSpot } from "@/components/explore/star-catch-sheep-motion";
+import { createStarFx, ROUND_IN_MS, ROUND_OUT_MS, ROUND_STILL_MS, roundEase, SKY_WARP_GLSL, type StarFx, woolAnchor } from "@/components/explore/star-catch-fx";
+import { createFxDemo, type FxDemoOptions } from "@/components/explore/star-catch-fx-demo";
 
 export interface ExploreScene {
   setSky(sky: SkyState): void;
   setFlowers(count: number, picked: readonly number[]): void;
   popFlower(index: number): number;
+  horizonY(): number;
+  portrait(): boolean;
+  sheep: Pick<Sheep, "setState" | "walkTo" | "lookAt" | "flare" | "setCharge" | "state">;
+  sheepAnchor(): { x: number; y: number; woolR: number };
+  fieldFloor(): number;
+  setFlowersPickable(on: boolean): void;
+  fx: Pick<StarFx, "setStars" | "catchAt" | "miss" | "absorb" | "beat" | "go" | "finish" | "cue" | "clear">;
+  setRound(on: boolean): void;
+  onFrame(hook: (() => void) | null): void;
+  sheepLook(at: { x: number; y: number } | null): void;
   dispose(): void;
 }
 
 export interface ExploreSceneOptions {
   reducedMotion: boolean;
   onFlower: (index: number, at: { x: number; y: number }) => void;
+  onSheep: (at: { x: number; y: number }) => void;
+  onSheepArrive?: () => void;
+  sheepHold?: SheepState | null;
+  dev?: boolean;
+  fxDemo?: FxDemoOptions | null;
 }
 
 const PETALS_PER_FLOWER = 7;
@@ -21,8 +40,8 @@ const PETAL_FADE = 0.35;
 
 const CAM_Y = 2.2;
 const CAM_Z = 14;
-const CLIFF_Z = 7;
 const SEA_FAR = 230;
+const SUNK = 0.7;
 export const MAX_FLOWERS = 5;
 
 // ponytail: a fixed budget, not one measured from the GPU; if big screens look soft, raise it or
@@ -44,6 +63,7 @@ const RISE_SECONDS = 3.6;
 const RISE_FROM = 202;
 
 const v3 = (c: Rgb) => new THREE.Vector3(c[0], c[1], c[2]);
+const ROUND_SKY = skyPalette(-18, false);
 const hex = (h: string) => {
   const n = parseInt(h.slice(1), 16);
   return new THREE.Vector3(((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255);
@@ -86,6 +106,8 @@ varying vec2 vNdc;
 uniform vec3 uTop, uMid, uHorizon, uGlow;
 uniform vec2 uSunPos;
 uniform float uHorizonY, uAspect, uTime, uStars, uSunStrength;
+uniform vec3 uWell;
+uniform float uWarp;
 
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 
@@ -96,7 +118,7 @@ void main() {
 
   // Stars: one, sometimes, per cell of a grid, twinkling.
   if (uStars > 0.01) {
-    vec2 g = vNdc * vec2(uAspect, 1.0) * 30.0;
+${SKY_WARP_GLSL}
     vec2 id = floor(g);
     float r = hash(id);
     if (r > 0.9) {
@@ -104,7 +126,7 @@ void main() {
       float d = length(fract(g) - 0.5 - off);
       float size = 0.035 + 0.06 * hash(id + 3.7);
       float twinkle = 0.65 + 0.35 * sin(uTime * (0.8 + r * 2.4) + r * 40.0);
-      col += vec3(1.0, 0.97, 0.9) * smoothstep(size, 0.0, d) * twinkle * uStars * smoothstep(0.02, 0.35, h);
+      col += vec3(1.0, 0.97, 0.9) * smoothstep(size, 0.0, d) * twinkle * uStars * max(smoothstep(0.02, 0.35, h), min(abs(wk), 1.0) * 0.85);
     }
   }
 
@@ -207,7 +229,7 @@ varying vec2 vP;
 uniform vec3 uBalls[8];
 uniform vec3 uLit, uShade, uHaze;
 uniform vec2 uLightPos, uRes;
-uniform float uAspect, uFade, uSeed;
+uniform float uAspect, uFade, uSeed, uShow;
 ${NOISE}
 float field(vec2 p) {
   float f = 0.0;
@@ -244,7 +266,7 @@ void main() {
   lit = smoothstep(0.34, 0.5, lit + (dab - 0.5) * 0.34);
   vec3 col = mix(uShade * (1.0 + (dab - 0.5) * 0.07), uLit, lit);
   col = mix(col, uShade * 0.92, under * 0.3);
-  gl_FragColor = vec4(mix(col, uHaze, uFade), alpha);
+  gl_FragColor = vec4(mix(col, uHaze, uFade), alpha * uShow);
 }`;
 
 const LAND_TONE = `
@@ -407,6 +429,7 @@ void main() {
   col = mix(col, uRockDeep, 0.7 * (1.0 - smoothstep(0.0, 0.22, vDepth - hang(p, uDrape))));
   // And darker where a boulder goes into the ground.
   col = mix(col, uRockDeep, 0.5 * vShade);
+  col *= 1.0 - 0.25 * (1.0 - smoothstep(uSeaY, uSeaY + 0.15, p.y));
   gl_FragColor = vec4(col * uTint, 1.0);
 }`;
 
@@ -516,6 +539,23 @@ uniform vec3 uColor;
 uniform float uOpacity;
 void main() { gl_FragColor = vec4(uColor, vAlpha * uOpacity); }`;
 
+const FOAM_VERT = `
+attribute vec2 aOut;
+attribute float aEdge;
+uniform float uTime;
+varying float vAlpha;
+void main() {
+  vec3 p = position + vec3(aOut.x, 0.0, aOut.y) * aEdge * 0.04 * sin(uTime * 1.5708);
+  vAlpha = 0.5 * (1.0 - aEdge);
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
+}`;
+
+const FOAM_FRAG = `
+precision highp float;
+varying float vAlpha;
+uniform vec3 uColor;
+void main() { gl_FragColor = vec4(uColor, vAlpha); }`;
+
 type Uniforms = Record<string, THREE.IUniform>;
 
 const FLOWER_COLOURS = ["#ff9cc2", "#fff6f0", "#ffd45c", "#b9a6ff", "#ff9078"];
@@ -538,10 +578,126 @@ const STONES = [
 
 const WIND_LINES = [
   { x: -0.95, y: 0.34, length: 6.4, wave: 0.22, curl: 0.34, every: 9.5, after: 1.2 },
-  { x: -0.55, y: -0.08, length: 5.2, wave: 0.16, curl: 0, every: 12, after: 5.4 },
+  { x: -0.55, y: 0.14, length: 5.2, wave: 0.16, curl: 0, every: 12, after: 5.4 },
   { x: -0.2, y: 0.55, length: 5.8, wave: 0.2, curl: 0.28, every: 14, after: 8.8 },
-  { x: -1.05, y: -0.3, length: 6.8, wave: 0.14, curl: 0, every: 11, after: 3.1 },
+  { x: -1.05, y: -0.02, length: 6.8, wave: 0.14, curl: 0, every: 11, after: 3.1 },
 ] as const;
+
+const ease = (a: number, b: number, v: number) => {
+  const t = Math.min(1, Math.max(0, (v - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+};
+
+type Rib = { from: number; to: number; stand: number; lean: number };
+type Bluff = { x: number; z: number; ribs: Rib[]; reach: (rib: Rib, column: number) => number; rim: (a: number) => number; top: (x: number, z: number) => number };
+const AROUND = 64;
+const bluff = (x: number, z: number, shape: (a: number) => number, top: (x: number, z: number) => number, seed: number): Bluff => {
+  const r = rng(seed);
+  const ribs: Rib[] = [];
+  for (let c = 0; c < AROUND; ) {
+    const cleft = r() < 0.13;
+    const wide = Math.min(AROUND - c, cleft ? 1 : 2 + Math.floor(r() * 4));
+    ribs.push({ from: c, to: c + wide, stand: cleft ? -0.2 : (r() - 0.5) * 0.2, lean: cleft ? 0 : (r() - 0.5) * 0.14 });
+    c += wide;
+  }
+  const reach = (rib: Rib, column: number) => shape((column / AROUND) * Math.PI * 2) + rib.stand + rib.lean * ((column - rib.from) / (rib.to - rib.from) - 0.5);
+  const rim = (a: number) => {
+    const column = ((((a / (Math.PI * 2)) % 1) + 1) % 1) * AROUND;
+    return reach(ribs.find((rib) => column >= rib.from && column < rib.to) ?? ribs[0]!, column);
+  };
+  return { x, z, ribs, reach, rim, top };
+};
+const ROLL = 0.04;
+const onTop = (b: Bluff, x: number, z: number) => {
+  const s = Math.hypot(x - b.x, z - b.z) / b.rim(Math.atan2(z - b.z, x - b.x));
+  return { y: b.top(x, z) - ROLL * ease(0.8, 1, s), s };
+};
+const outline = (left: number, right: number, front: number, back: number, k: number) => (a: number) => {
+  const c = Math.cos(a);
+  const s = Math.sin(a);
+  const oval = 1 / Math.hypot(c / (c < 0 ? left : right), s / (s > 0 ? front : back));
+  return oval * (1 + 0.07 * Math.sin(a * 3 + k) + 0.045 * Math.sin(a * 5 + k * 2.3) + 0.025 * Math.sin(a * 9 + k * 0.7));
+};
+const PATCH = bluff(
+  0,
+  0,
+  outline(2.75, 3.2, 1.5, 2.3, 0.5),
+  (x, z) => 1.78 + 0.05 * (x + 2.75) + 0.055 * (1.5 - z) + 0.04 * Math.sin(x * 1.7 + 0.4) * Math.sin(z * 1.3 + 1.1),
+  29,
+);
+const RIDGE = bluff(2.2, -1.5, outline(1.5, 1.2, 1.3, 1.5, 2.1), (x, z) => 2.34 + 0.04 * (x - 0.5) + 0.05 * Math.sin(x * 1.3 + 2) * Math.sin(z * 1.1), 31);
+
+const REEDS = [
+  [0.05, -0.6, 0.78],
+  [0.3, -0.9, 0.6],
+  [-1.05, -1.25, 0.7],
+  [-2.05, -0.6, 0.55],
+  [-1.9, -0.75, 0.72],
+  [1.25, -0.2, 0.62],
+  [-1.3, -0.95, 0.5],
+  [2.95, 0.05, 0.66],
+  [2.7, -1.0, 0.58],
+] as const;
+
+export const ISLAND_CENTRE = { x: 0.45, z: 0.8 } as const;
+
+export type WaypointId = "C" | "A" | "B" | "D" | "E" | "F" | "G" | "H";
+export type Waypoint = { id: WaypointId; x: number; z: number; use: "game" | "graze" | "stargaze"; links: readonly WaypointId[] };
+export const WAYPOINTS: readonly Waypoint[] = [
+  { id: "C", x: 0.45, z: 0.8, use: "game", links: ["A", "D", "E"] },
+  { id: "A", x: 1.45, z: 0.75, use: "graze", links: ["C", "B", "D"] },
+  { id: "B", x: 2.35, z: 0.4, use: "stargaze", links: ["A", "D"] },
+  { id: "D", x: 1.7, z: 0.35, use: "graze", links: ["A", "B", "C"] },
+  { id: "E", x: -0.35, z: 0.1, use: "graze", links: ["C", "F", "H"] },
+  { id: "F", x: -1.15, z: 0.2, use: "graze", links: ["E", "G"] },
+  { id: "G", x: -1.5, z: -0.45, use: "stargaze", links: ["F", "H"] },
+  { id: "H", x: -0.8, z: -0.75, use: "graze", links: ["G", "E"] },
+];
+
+export function walkable(x: number, z: number): boolean {
+  return (
+    onTop(PATCH, x, z).s <= 0.72 &&
+    onTop(RIDGE, x, z).s >= 1.25 &&
+    FLOWERS.every((f) => Math.hypot(f.x - x, f.z - z) >= 0.45) &&
+    STONES.every((s) => ((x - s.x) / (s.wide + 0.3)) ** 2 + ((z - s.z) / (s.deep + 0.3)) ** 2 > 1) &&
+    REEDS.every(([rx, rz]) => Math.hypot(rx - x, rz - z) >= 0.35)
+  );
+}
+
+export type IslandLayout = {
+  portrait: boolean;
+  fov: number;
+  horizonNdc: number;
+  scale: number;
+  position: readonly [number, number, number];
+  horizonY: number;
+  wheel: { x: number; r: number; ry: number };
+};
+
+export function islandLayout(width: number, height: number): IslandLayout {
+  const aspect = width / height;
+  const portrait = aspect < 0.85;
+  const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+  const fov = portrait ? 50 : 38;
+  const horizonNdc = portrait ? -0.3 : -0.2;
+  const half = Math.tan((fov * Math.PI) / 360);
+  const tilt = Math.atan(-horizonNdc * half);
+  const up = -CAM_Y * Math.cos(tilt) - SEA_FAR * Math.sin(tilt);
+  const ahead = SEA_FAR * Math.cos(tilt) - CAM_Y * Math.sin(tilt);
+  const horizon = up / ahead / half;
+  const scale = portrait ? 0.75 * clamp(aspect / 0.462, 0.85, 1.4) : 1.04 * clamp(aspect / 1.6, 0.72, 1.15);
+  const frontZ = portrait ? 1.67 : 3.3;
+  const r = portrait ? Math.min(0.34, 0.8 * aspect) : Math.min(0.68, 0.42 * aspect);
+  return {
+    portrait,
+    fov,
+    horizonNdc,
+    scale,
+    position: [-0.33 * scale, -SUNK * scale, frontZ - 1.6 * scale],
+    horizonY: ((1 - horizon) / 2) * height,
+    wheel: portrait ? { x: 0, r, ry: 0.44 } : { x: 0.5, r, ry: r },
+  };
+}
 
 export function createExploreScene(host: HTMLElement, options: ExploreSceneOptions): ExploreScene {
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, powerPreference: "low-power" });
@@ -575,7 +731,11 @@ export function createExploreScene(host: HTMLElement, options: ExploreSceneOptio
     uSeaY: { value: 0 },
   };
 
+  const fx = createStarFx({ reducedMotion: options.reducedMotion, onLand: (kind) => sheep.flare(kind === 0 ? 0.35 : kind === 1 ? 1.0 : 1.6) });
+  disposables.push(fx);
+
   const skyUniforms: Uniforms = {
+    ...fx.sky,
     uTop: { value: new THREE.Vector3() },
     uMid: { value: new THREE.Vector3() },
     uHorizon: { value: new THREE.Vector3() },
@@ -671,7 +831,7 @@ export function createExploreScene(host: HTMLElement, options: ExploreSceneOptio
     while (balls.length < 8) balls.push(new THREE.Vector3(0, -9, 0));
     return balls.slice(0, 8);
   };
-  const addCloud = (pass: number, x: number, y: number, z: number, size: number, fade: number, parent: THREE.Object3D) => {
+  const addCloud = (pass: number, x: number, y: number, z: number, size: number, fade: number, parent: THREE.Object3D, show = { value: 1 }) => {
     const material = keep(
       new THREE.ShaderMaterial({
         vertexShader: CLOUD_VERT,
@@ -687,6 +847,7 @@ export function createExploreScene(host: HTMLElement, options: ExploreSceneOptio
           uAspect: shared.uAspect,
           uFade: { value: fade },
           uSeed: { value: cloudRandom() * 40 },
+          uShow: show,
         },
         transparent: true,
         depthWrite: false,
@@ -701,6 +862,7 @@ export function createExploreScene(host: HTMLElement, options: ExploreSceneOptio
   };
   const fairClouds = new THREE.Group();
   const rainClouds = new THREE.Group();
+  const rainShow = { value: 1 };
   scene.add(fairClouds, rainClouds);
   for (const [x, y, z, s, f] of [
     [-46, 15, -118, 4.6, 0.55],
@@ -727,7 +889,7 @@ export function createExploreScene(host: HTMLElement, options: ExploreSceneOptio
     [58, 17, -86, 5.8, 0.38],
     [-70, 15, -92, 5.6, 0.42],
   ] as const) {
-    addCloud(FRONT, x, y, z, s, f, rainClouds);
+    addCloud(FRONT, x, y, z, s, f, rainClouds, rainShow);
   }
   rainClouds.visible = false;
 
@@ -735,10 +897,6 @@ export function createExploreScene(host: HTMLElement, options: ExploreSceneOptio
   scene.add(cliff);
   const landRandom = rng(11);
   const between = (a: number, b: number) => a + (b - a) * landRandom();
-  const ease = (a: number, b: number, v: number) => {
-    const t = Math.min(1, Math.max(0, (v - a) / (b - a)));
-    return t * t * (3 - 2 * t);
-  };
   const up = new THREE.Vector3(0, 1, 0);
 
   const landUniforms = {
@@ -761,30 +919,6 @@ export function createExploreScene(host: HTMLElement, options: ExploreSceneOptio
     uLandInv: shared.uLandInv,
   };
 
-  type Rib = { from: number; to: number; stand: number; lean: number };
-  type Bluff = { x: number; z: number; ribs: Rib[]; reach: (rib: Rib, column: number) => number; rim: (a: number) => number; top: (x: number, z: number) => number };
-  const AROUND = 64;
-  const bluff = (x: number, z: number, shape: (a: number) => number, top: (x: number, z: number) => number, seed: number): Bluff => {
-    const r = rng(seed);
-    const ribs: Rib[] = [];
-    for (let c = 0; c < AROUND; ) {
-      const cleft = r() < 0.13;
-      const wide = Math.min(AROUND - c, cleft ? 1 : 2 + Math.floor(r() * 4));
-      ribs.push({ from: c, to: c + wide, stand: cleft ? -0.2 : (r() - 0.5) * 0.2, lean: cleft ? 0 : (r() - 0.5) * 0.14 });
-      c += wide;
-    }
-    const reach = (rib: Rib, column: number) => shape((column / AROUND) * Math.PI * 2) + rib.stand + rib.lean * ((column - rib.from) / (rib.to - rib.from) - 0.5);
-    const rim = (a: number) => {
-      const column = ((((a / (Math.PI * 2)) % 1) + 1) % 1) * AROUND;
-      return reach(ribs.find((rib) => column >= rib.from && column < rib.to) ?? ribs[0]!, column);
-    };
-    return { x, z, ribs, reach, rim, top };
-  };
-  const ROLL = 0.04;
-  const onTop = (b: Bluff, x: number, z: number) => {
-    const s = Math.hypot(x - b.x, z - b.z) / b.rim(Math.atan2(z - b.z, x - b.x));
-    return { y: b.top(x, z) - ROLL * ease(0.8, 1, s), s };
-  };
   const normalOn = (b: Bluff, x: number, z: number) => {
     const e = 0.04;
     return new THREE.Vector3(onTop(b, x - e, z).y - onTop(b, x + e, z).y, 2 * e, onTop(b, x, z - e).y - onTop(b, x, z + e).y).normalize();
@@ -992,20 +1126,6 @@ export function createExploreScene(host: HTMLElement, options: ExploreSceneOptio
     return rock.mesh(drape);
   };
 
-  const outline = (left: number, right: number, front: number, back: number, k: number) => (a: number) => {
-    const c = Math.cos(a);
-    const s = Math.sin(a);
-    const oval = 1 / Math.hypot(c / (c < 0 ? left : right), s / (s > 0 ? front : back));
-    return oval * (1 + 0.07 * Math.sin(a * 3 + k) + 0.045 * Math.sin(a * 5 + k * 2.3) + 0.025 * Math.sin(a * 9 + k * 0.7));
-  };
-  const PATCH = bluff(
-    0,
-    0,
-    outline(2.75, 3.2, 1.5, 2.3, 0.5),
-    (x, z) => 1.78 + 0.05 * (x + 2.75) + 0.055 * (1.5 - z) + 0.04 * Math.sin(x * 1.7 + 0.4) * Math.sin(z * 1.3 + 1.1),
-    29,
-  );
-  const RIDGE = bluff(4.2, -1.6, outline(3.75, 3.75, 2.9, 2.9, 2.1), (x, z) => 2.34 + 0.04 * (x - 0.5) + 0.05 * Math.sin(x * 1.3 + 2) * Math.sin(z * 1.1), 31);
   const land = (b: Bluff, seed: number, drape: number) => {
     const turf = keep(
       new THREE.ShaderMaterial({
@@ -1020,9 +1140,54 @@ export function createExploreScene(host: HTMLElement, options: ExploreSceneOptio
   land(PATCH, 17, 0);
   land(RIDGE, 43, 0.12);
 
+  const foamMat = keep(
+    new THREE.ShaderMaterial({
+      vertexShader: FOAM_VERT,
+      fragmentShader: FOAM_FRAG,
+      uniforms: { uTime: shared.uTime, uColor: shared.uCloud },
+      transparent: true,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    }),
+  );
+  for (const b of [PATCH, RIDGE]) {
+    const steps = 160;
+    const position: number[] = [];
+    const out: number[] = [];
+    const edge: number[] = [];
+    const index: number[] = [];
+    for (let i = 0; i <= steps; i += 1) {
+      const a = (i / steps) * Math.PI * 2;
+      const dx = Math.cos(a);
+      const dz = Math.sin(a);
+      const r = b.rim(a);
+      for (const [far, e] of [
+        [r * 0.96, 0],
+        [r * 1.04, 0],
+        [r * 1.04 + 0.14, 1],
+      ] as const) {
+        position.push(b.x + dx * far, SUNK + 0.01, b.z + dz * far);
+        out.push(dx, dz);
+        edge.push(e);
+      }
+      if (i < steps) {
+        const k = i * 3;
+        index.push(k, k + 3, k + 1, k + 1, k + 3, k + 4, k + 1, k + 4, k + 2, k + 2, k + 4, k + 5);
+      }
+    }
+    const geometry = keep(new THREE.BufferGeometry());
+    geometry.setAttribute("position", new THREE.Float32BufferAttribute(position, 3));
+    geometry.setAttribute("aOut", new THREE.Float32BufferAttribute(out, 2));
+    geometry.setAttribute("aEdge", new THREE.Float32BufferAttribute(edge, 1));
+    geometry.setIndex(index);
+    const foam = new THREE.Mesh(geometry, foamMat);
+    foam.frustumCulled = false;
+    cliff.add(foam);
+  }
+
   const underRidge = (x: number, z: number) => onTop(RIDGE, x, z).s < 1.03;
   const ground = (x: number, z: number) => (onTop(RIDGE, x, z).s < 1 ? onTop(RIDGE, x, z).y : onTop(PATCH, x, z).y);
-  const SEEN = 2.6;
+  const offStage = (x: number, z: number) => Math.hypot(x - ISLAND_CENTRE.x, z - ISLAND_CENTRE.z) > 0.6;
 
   {
     const rock = gatherRock();
@@ -1136,17 +1301,17 @@ export function createExploreScene(host: HTMLElement, options: ExploreSceneOptio
   const lawn = (b: Bluff, count: number) => {
     for (let n = 0, tries = 0; n < count && tries < count * 8; tries += 1) {
       const [x, z] = spot(b);
-      if (x > SEEN || !open(x, z) || (b === PATCH && underRidge(x, z))) continue;
+      if (!open(x, z) || (b === PATCH && underRidge(x, z))) continue;
       const tuft = 0.75 + 0.5 * Math.sin(x * 3.1) * Math.sin(z * 2.7);
       sow(b, x, z, between(0.09, 0.22) * tuft * (landRandom() < 0.12 ? 1.9 : 1));
       n += 1;
     }
   };
   lawn(PATCH, 3600);
-  lawn(RIDGE, 520);
+  lawn(RIDGE, 900);
   for (let n = 0, tries = 0; n < 22 && tries < 400; tries += 1) {
     const [x, z] = spot(PATCH, 0.9);
-    if (x > SEEN || underRidge(x, z) || !open(x, z) || !clear(x, z, 0.4)) continue;
+    if (underRidge(x, z) || !open(x, z) || !clear(x, z, 0.4) || !offStage(x, z)) continue;
     const height = between(0.32, 0.6);
     const count = 9 + Math.floor(landRandom() * 9);
     for (let k = 0; k < count; k += 1) {
@@ -1164,7 +1329,7 @@ export function createExploreScene(host: HTMLElement, options: ExploreSceneOptio
       const r = b.rim(a);
       const x = b.x + out.x * r;
       const z = b.z + out.z * r;
-      if (x > SEEN || (b === PATCH && underRidge(x, z))) continue;
+      if (b === PATCH && underRidge(x, z)) continue;
       const down = between(0, 0.12);
       const stand = 0.02 + Math.min(down, 0.07) * 0.3;
       const long = landRandom() < 0.25;
@@ -1179,7 +1344,7 @@ export function createExploreScene(host: HTMLElement, options: ExploreSceneOptio
     }
   };
   fringe(PATCH, 1100);
-  fringe(RIDGE, 260);
+  fringe(RIDGE, 500);
 
   const bladeMat = keep(
     new THREE.ShaderMaterial({
@@ -1231,7 +1396,7 @@ export function createExploreScene(host: HTMLElement, options: ExploreSceneOptio
     const turn = new THREE.Euler();
     for (let n = 0, tries = 0; n < 11 && tries < 400; tries += 1) {
       const [x, z] = spot(PATCH, 0.88);
-      if (x > SEEN || underRidge(x, z) || !open(x, z) || !clear(x, z, 0.32)) continue;
+      if (underRidge(x, z) || !open(x, z) || !clear(x, z, 0.32) || !offStage(x, z)) continue;
       const size = between(0.6, 1.6);
       const count = 4 + Math.floor(landRandom() * 4);
       const root = new THREE.Vector3(x, ground(x, z), z);
@@ -1251,15 +1416,7 @@ export function createExploreScene(host: HTMLElement, options: ExploreSceneOptio
 
   const reedMat = toon("#e9c56a", hex("#b98b48"));
   const reeds: THREE.Group[] = [];
-  for (const [x, z, tall] of [
-    [0.3, -0.2, 0.78],
-    [0.5, -0.05, 0.6],
-    [-1.05, -1.25, 0.7],
-    [-2.05, -0.6, 0.55],
-    [-1.9, -0.75, 0.72],
-    [0.95, 0.4, 0.62],
-    [-0.15, 0.2, 0.5],
-  ] as const) {
+  for (const [x, z, tall] of REEDS) {
     const root = new THREE.Group();
     const stalk = new THREE.Mesh(stemGeo, stemMat);
     stalk.scale.set(0.7, tall, 0.7);
@@ -1352,7 +1509,34 @@ export function createExploreScene(host: HTMLElement, options: ExploreSceneOptio
     cliff.add(root);
     flowers.push({ root, hit, shown: false, picked: false, scale: 0, size: spec.size });
   });
+
+  const sheep = createSheep({
+    uniforms: shared,
+    ground,
+    walkable,
+    centre: ISLAND_CENTRE,
+    waypoints: WAYPOINTS,
+    reducedMotion: options.reducedMotion,
+    onArrive: () => options.onSheepArrive?.(),
+  });
+  cliff.add(sheep.root);
+  {
+    const hold = options.sheepHold ?? (options.dev && options.fxDemo ? "idle" : null);
+    if (hold) {
+      sheep.place(ISLAND_CENTRE.x, ISLAND_CENTRE.z, 0);
+      sheep.setState(hold, hold === "noticed" || hold === "cheer" || hold === "sulk" ? { then: hold } : {});
+    } else if (options.reducedMotion) {
+      sheep.place(ISLAND_CENTRE.x, ISLAND_CENTRE.z, 0);
+      sheep.setState("wander");
+    } else {
+      const spots = WAYPOINTS.filter((w) => w.use !== "game");
+      const start = spots[Math.floor(Math.random() * spots.length)] ?? WAYPOINTS[0]!;
+      sheep.place(start.x, start.z, (Math.random() - 0.5) * 2.4);
+      sheep.setState("wander");
+    }
+  }
   into(FRONT, cliff);
+  scene.add(into(FRONT, fx.front), into(OVER, fx.over));
 
   type Petal = {
     mesh: THREE.Mesh;
@@ -1462,8 +1646,12 @@ export function createExploreScene(host: HTMLElement, options: ExploreSceneOptio
   let settleTimer = 0;
   let portrait = false;
   let skyState: SkyState | null = null;
+  let shownPalette: SkyPalette | null = null;
+  let cameraLift = 0;
+  const round = { on: false, mix: 0, from: 0, to: 0, elapsed: 0, duration: 1 };
   const probe = new THREE.Vector3();
-  const wheel = { x: 0.4, y: -0.2, r: 0.66 };
+  const wheel = { x: 0.5, y: -0.2, r: 0.66, ry: 0.66 };
+  let horizonPx = 0;
   const shown = { sun: 270, moon: 90, started: false, risen: 0, from: 0 };
 
   const nearest = (from: number, to: number) => from + ((((to - from) % 360) + 540) % 360) - 180;
@@ -1473,7 +1661,7 @@ export function createExploreScene(host: HTMLElement, options: ExploreSceneOptio
     const aspect = shared.uAspect.value;
     const at = (degrees: number, out: THREE.Vector2) => {
       const a = (degrees * Math.PI) / 180;
-      out.set(wheel.x + (Math.cos(a) * wheel.r) / aspect, wheel.y + Math.sin(a) * wheel.r);
+      out.set(wheel.x + (Math.cos(a) * wheel.r) / aspect, wheel.y + Math.sin(a) * wheel.ry);
     };
     at(shown.sun, skyUniforms.uSunPos!.value as THREE.Vector2);
     at(shown.moon, bodyUniforms.uMoonPos!.value as THREE.Vector2);
@@ -1486,8 +1674,8 @@ export function createExploreScene(host: HTMLElement, options: ExploreSceneOptio
     (seaUniforms.uGlitterPos!.value as THREE.Vector2).copy(lightAt);
     shared.uLightPos.value.copy(lightAt);
     const low = 1 - Math.min(1, Math.max(0, (lightHeight - 0.15) / 0.7));
-    seaUniforms.uGlitter!.value =
-      lightHeight > -0.04 ? (sunUp ? (0.25 + 0.6 * low) * skyState.palette.sunStrength : 0.5 * skyState.moon.lit * skyState.palette.stars) : 0;
+    const palette = shownPalette ?? skyState.palette;
+    seaUniforms.uGlitter!.value = lightHeight > -0.04 ? (sunUp ? (0.25 + 0.6 * low) * palette.sunStrength : 0.5 * skyState.moon.lit * palette.stars) : 0;
     shared.uLight.value.set(lightAt.x * 0.9, 0.35 + Math.max(0, lightHeight) * 0.9, 0.55).normalize();
     bodyUniforms.uSunR!.value = (portrait ? 0.092 : 0.14) * (1 + 0.16 * low);
     bodyUniforms.uMoonR!.value = portrait ? 0.08 : 0.12;
@@ -1495,14 +1683,15 @@ export function createExploreScene(host: HTMLElement, options: ExploreSceneOptio
 
   const layout = () => {
     const aspect = width / height;
-    portrait = aspect < 0.85;
+    const plan = islandLayout(width, height);
+    portrait = plan.portrait;
+    horizonPx = plan.horizonY;
     renderer.setDrawingBufferSize(width, height, pixelRatio);
-    camera.fov = portrait ? 50 : 38;
+    camera.fov = plan.fov;
     camera.aspect = aspect;
     const half = Math.tan((camera.fov * Math.PI) / 360);
-    const horizonNdc = portrait ? -0.3 : -0.2;
     camera.position.set(0, CAM_Y, CAM_Z);
-    camera.rotation.set(Math.atan(-horizonNdc * half), 0, 0);
+    camera.rotation.set(Math.atan(-plan.horizonNdc * half), 0, 0);
     camera.updateProjectionMatrix();
     camera.updateMatrixWorld();
 
@@ -1512,25 +1701,20 @@ export function createExploreScene(host: HTMLElement, options: ExploreSceneOptio
     renderer.getDrawingBufferSize(shared.uRes.value);
 
     wheel.y = probe.y;
-    if (portrait) {
-      wheel.x = 0;
-      wheel.r = Math.min(0.32, 0.8 * aspect);
-    } else {
-      wheel.x = 0.4;
-      wheel.r = Math.min(0.68, 0.42 * aspect);
-    }
+    Object.assign(wheel, plan.wheel);
 
-    const halfWidth = (CAM_Z - CLIFF_Z) * half * aspect;
-    const scale = portrait ? 0.44 : 0.78 * Math.min(1, Math.max(0.72, aspect / 1.6));
-    const sunk = portrait ? 0 : 0.35;
-    cliff.scale.setScalar(scale);
-    cliff.position.set(halfWidth - (portrait ? 0.45 : 1.1) * scale, -sunk * scale, CLIFF_Z);
+    cliff.scale.setScalar(plan.scale);
+    cliff.position.set(...plan.position);
+    cliff.updateMatrixWorld(true);
+    sheep.setSize(portrait ? 0.78 : 0.6);
     shared.uLandOrigin.value.copy(cliff.position);
-    shared.uLandInv.value = 1 / scale;
-    shared.uSeaY.value = sunk;
+    shared.uLandInv.value = 1 / plan.scale;
+    shared.uSeaY.value = SUNK;
 
     windHalf.value.set(10 * half * aspect, 10 * half);
     windSize.value = portrait ? 0.5 : Math.min(1.15, Math.max(0.8, aspect / 1.6));
+    fx.resize(width, height);
+    cameraLift = 0;
     placeBodies();
   };
 
@@ -1551,53 +1735,323 @@ export function createExploreScene(host: HTMLElement, options: ExploreSceneOptio
     return true;
   };
 
+  const toScreen = (v: THREE.Vector3) => {
+    v.project(camera);
+    return { x: ((v.x + 1) / 2) * width, y: ((1 - v.y) / 2) * height };
+  };
   const raycaster = new THREE.Raycaster();
   raycaster.layers.set(FRONT);
   const pointer = new THREE.Vector2();
-  const flowerUnder = (ev: PointerEvent | MouseEvent): number => {
-    const rect = renderer.domElement.getBoundingClientRect();
-    pointer.set(((ev.clientX - rect.left) / rect.width) * 2 - 1, -((ev.clientY - rect.top) / rect.height) * 2 + 1);
+  const fine = typeof window.matchMedia === "function" ? window.matchMedia("(pointer: fine)").matches : true;
+  let flowersPickable = true;
+  let hovering = false;
+  let pressedWith = "mouse";
+  let seenAt: { x: number; y: number; touch: boolean; hoverable: boolean; flowers: FlowerSpot[] } | null = null;
+  let seenSheep: Circle | null = null;
+  const facing = new THREE.Plane();
+  const seen = new THREE.Vector3();
+  const sheepCircle = (): Circle => {
+    const c = sheep.hit.getWorldPosition(new THREE.Vector3());
+    const edge = c.clone().add(new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion).multiplyScalar(SHEEP_HIT_R * sheep.root.scale.x * cliff.scale.x));
+    const a = toScreen(c);
+    const b = toScreen(edge);
+    return { x: a.x, y: a.y, r: Math.hypot(b.x - a.x, b.y - a.y) };
+  };
+  const flowersAt = (x: number, y: number): FlowerSpot[] => {
+    if (!flowersPickable) return [];
+    pointer.set((x / width) * 2 - 1, -(y / height) * 2 + 1);
     raycaster.setFromCamera(pointer, camera);
     const live = flowers.filter((f) => f.shown && !f.picked && f.scale > 0.6).map((f) => f.hit);
-    const first = raycaster.intersectObjects(live, false)[0];
-    return first ? (first.object.userData.flower as number) : -1;
+    return raycaster.intersectObjects(live, false).map((h) => ({ index: h.object.userData.flower as number, ...toScreen(h.object.getWorldPosition(new THREE.Vector3())) }));
+  };
+  const local = (ev: MouseEvent) => {
+    const rect = renderer.domElement.getBoundingClientRect();
+    return { x: ev.clientX - rect.left, y: ev.clientY - rect.top };
+  };
+  const unhover = () => {
+    if (!hovering) return;
+    hovering = false;
+    sheep.setHover(false);
+    sheep.lookAt(null);
+  };
+  const showPointer = () => {
+    if (!seenAt) return;
+    seenSheep = sheepCircle();
+    const live = seenAt.flowers.filter((f) => flowers[f.index]?.shown && !flowers[f.index]?.picked);
+    const got = pointerState(seenAt, seenSheep, live, seenAt.touch, seenAt.hoverable);
+    renderer.domElement.style.cursor = got.cursor ? "pointer" : "";
+    if (got.hover) {
+      hovering = true;
+      sheep.setHover(true);
+      const rect = renderer.domElement.getBoundingClientRect();
+      pointer.set((seenAt.x / rect.width) * 2 - 1, -(seenAt.y / rect.height) * 2 + 1);
+      raycaster.setFromCamera(pointer, camera);
+      facing.setFromNormalAndCoplanarPoint(camera.getWorldDirection(seen).negate(), sheep.root.getWorldPosition(new THREE.Vector3()));
+      if (raycaster.ray.intersectPlane(facing, seen)) sheep.lookAt(seen);
+    } else unhover();
+  };
+  const followPointer = () => {
+    if (!seenAt || !seenSheep) return;
+    const now = sheepCircle();
+    if (Math.abs(now.x - seenSheep.x) + Math.abs(now.y - seenSheep.y) + Math.abs(now.r - seenSheep.r) > 0.25) showPointer();
   };
   const onMove = (ev: PointerEvent) => {
-    renderer.domElement.style.cursor = flowerUnder(ev) >= 0 ? "pointer" : "";
+    const at = local(ev);
+    const touch = ev.pointerType !== "mouse" || !fine;
+    seenAt = { ...at, touch, hoverable: ev.pointerType === "mouse" || ev.pointerType === "pen", flowers: flowersAt(at.x, at.y) };
+    showPointer();
+  };
+  const onDown = (ev: PointerEvent) => {
+    pressedWith = ev.pointerType;
+  };
+  const onLeave = () => {
+    seenAt = null;
+    seenSheep = null;
+    renderer.domElement.style.cursor = "";
+    unhover();
   };
   const onClick = (ev: MouseEvent) => {
-    const i = flowerUnder(ev);
-    if (i >= 0) options.onFlower(i, { x: ev.clientX, y: ev.clientY });
+    const at = local(ev);
+    const touch = pressedWith !== "mouse" || !fine;
+    const circle = sheepCircle();
+    const got = pickTarget(at, { inside: onSheep(at, circle, touch), x: circle.x, y: circle.y }, flowersAt(at.x, at.y));
+    if (got?.kind === "sheep") {
+      unhover();
+      options.onSheep({ x: ev.clientX, y: ev.clientY });
+    } else if (got?.kind === "flower") options.onFlower(got.index, { x: ev.clientX, y: ev.clientY });
   };
   renderer.domElement.addEventListener("pointermove", onMove);
+  renderer.domElement.addEventListener("pointerdown", onDown);
+  renderer.domElement.addEventListener("pointerleave", onLeave);
   renderer.domElement.addEventListener("click", onClick);
+
+  const sheepAnchor = () => {
+    cliff.updateMatrixWorld(true);
+    const top = toScreen(sheep.headTop(new THREE.Vector3()));
+    const centre = sheep.root.localToWorld(new THREE.Vector3(0, 0.47, 0));
+    const edge = centre.clone().add(new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion).multiplyScalar(WOOL_RADIUS * sheep.root.scale.x * cliff.scale.x));
+    const a = toScreen(centre);
+    const b = toScreen(edge);
+    return { x: top.x, y: top.y, woolR: Math.hypot(b.x - a.x, b.y - a.y) };
+  };
+  const fieldFloor = () => {
+    cliff.updateMatrixWorld(true);
+    const s = sheep.root.scale.x;
+    const rest = sheep.restHeadTop(new THREE.Vector3());
+    const c = ISLAND_CENTRE;
+    const top = cliff.localToWorld(new THREE.Vector3(c.x + rest.x * s, ground(c.x, c.z) + rest.y * s, c.z + rest.z * s));
+    return toScreen(top).y - 8;
+  };
+
+  const toward = (a: Rgb, b: Rgb, n: number): Rgb => [a[0] + (b[0] - a[0]) * n, a[1] + (b[1] - a[1]) * n, a[2] + (b[2] - a[2]) * n];
+  const nightFor = (p: SkyPalette, n: number): SkyPalette => {
+    if (n <= 0) return p;
+    const out = { ...p, stars: p.stars + (ROUND_SKY.stars - p.stars) * n, sunStrength: p.sunStrength * (1 - n) };
+    for (const key of ["top", "mid", "horizon", "sun", "glow", "cloud", "cloudShade", "seaDeep", "seaShallow", "tint"] as const) out[key] = toward(p[key], ROUND_SKY[key], n);
+    return out;
+  };
+  const paint = () => {
+    if (!skyState) return;
+    const p = nightFor(skyState.palette, round.mix);
+    shownPalette = p;
+    (skyUniforms.uTop!.value as THREE.Vector3).copy(v3(p.top));
+    (skyUniforms.uMid!.value as THREE.Vector3).copy(v3(p.mid));
+    (skyUniforms.uHorizon!.value as THREE.Vector3).copy(v3(p.horizon));
+    (skyUniforms.uGlow!.value as THREE.Vector3).copy(v3(p.glow));
+    (bodyUniforms.uSun!.value as THREE.Vector3).copy(v3(p.sun));
+    skyUniforms.uStars!.value = p.stars;
+    skyUniforms.uSunStrength!.value = p.sunStrength;
+    bodyUniforms.uMoonPhase!.value = skyState.moon.phase;
+    bodyUniforms.uMoonShow!.value = Math.min(1, p.stars * 1.8);
+    (seaUniforms.uDeep!.value as THREE.Vector3).copy(v3(p.seaDeep));
+    (seaUniforms.uShallow!.value as THREE.Vector3).copy(v3(p.seaShallow));
+    shared.uTint.value.copy(v3(p.tint));
+    shared.uHaze.value.copy(v3(p.horizon));
+    shared.uCloud.value.copy(v3(p.cloud));
+    shared.uCloudShade.value.copy(v3(p.cloudShade));
+    shared.uSeaLight.value.copy(v3(p.seaShallow));
+    windColor.value.copy(v3(p.cloud)).lerp(new THREE.Vector3(1, 1, 1), 0.5);
+    for (const w of windLines) w.uniforms.uOpacity!.value = 0.5 - 0.22 * p.stars;
+    sheep.setNight(p.stars);
+    fx.setNight(p.stars);
+    const raining = skyState.raining && !round.on;
+    rainTarget = raining ? 0.42 : 0;
+    rainClouds.visible = skyState.raining && round.mix < 1;
+    rainShow.value = 1 - round.mix;
+    placeBodies();
+  };
+  const setRound = (on: boolean) => {
+    if (round.on === on) return;
+    round.on = on;
+    round.from = round.mix;
+    round.to = on ? 1 : 0;
+    round.elapsed = 0;
+    round.duration = options.reducedMotion ? ROUND_STILL_MS : on ? ROUND_IN_MS : ROUND_OUT_MS;
+    if (!on) fx.clear();
+    paint();
+    dirty = true;
+  };
 
   const clock = new THREE.Clock();
   let rainTarget = 0;
   let disposed = false;
   let dirty = true;
 
+  let calls = 0;
   const draw = () => {
     renderer.clear();
+    calls = 0;
     for (const pass of [BACK, BODIES, FRONT, OVER]) {
       camera.layers.set(pass);
       renderer.render(scene, camera);
+      calls += renderer.info.render.calls;
     }
   };
+  if (options.dev && process.env.NODE_ENV !== "production") {
+    (window as unknown as { __starCatch?: unknown }).__starCatch = {
+      sheep,
+      anchor: sheepAnchor,
+      floor: fieldFloor,
+      calls: () => calls,
+      drawCalls: () => {
+        const blowing = windLines.map((w) => w.mesh.visible);
+        for (const w of windLines) w.mesh.visible = false;
+        draw();
+        const withSheep = calls;
+        sheep.root.visible = false;
+        draw();
+        const without = calls;
+        sheep.root.visible = true;
+        windLines.forEach((w, i) => (w.mesh.visible = blowing[i]!));
+        draw();
+        return { withSheep, without };
+      },
+      time: () => shared.uTime.value,
+      body: () => toScreen(sheep.root.localToWorld(new THREE.Vector3(0, 0.47, 0))),
+      flowers: () => flowers.map((f) => (f.shown && !f.picked && f.scale > 0.6 ? toScreen(f.hit.getWorldPosition(new THREE.Vector3())) : null)),
+      measure: () => {
+        let top = Infinity;
+        let bottom = -Infinity;
+        let left = Infinity;
+        let right = -Infinity;
+        const box = new THREE.Box3();
+        const corner = new THREE.Vector3();
+        cliff.updateMatrixWorld(true);
+        sheep.root.traverse((o) => {
+          if (!(o instanceof THREE.Mesh) || o === sheep.hit || (o.material as THREE.Material).transparent) return;
+          o.geometry.computeBoundingBox();
+          box.copy(o.geometry.boundingBox!);
+          for (let i = 0; i < 8; i += 1) {
+            corner.set(i & 1 ? box.max.x : box.min.x, i & 2 ? box.max.y : box.min.y, i & 4 ? box.max.z : box.min.z).applyMatrix4(o.matrixWorld);
+            const p = toScreen(corner);
+            top = Math.min(top, p.y);
+            bottom = Math.max(bottom, p.y);
+            left = Math.min(left, p.x);
+            right = Math.max(right, p.x);
+          }
+        });
+        return { top, bottom, left, right, width: right - left, height: bottom - top, hit: sheepCircle() };
+      },
+      showSheep: (on: boolean) => {
+        sheep.root.visible = on;
+        dirty = true;
+      },
+      fx: {
+        api: fx,
+        stats: () => fx.stats(),
+        setRound: (on: boolean) => setRound(on),
+        round: () => ({
+          on: round.on,
+          mix: round.mix,
+          stars: shownPalette?.stars ?? 0,
+          sunStrength: shownPalette?.sunStrength ?? 0,
+          rainClouds: rainClouds.visible ? rainShow.value : 0,
+          rain: rain.visible ? (rainUniforms.uOpacity!.value as number) : 0,
+        }),
+        frames: () => renderer.info.render.frame,
+        hold: (on: boolean) => {
+          if (on) return renderer.setAnimationLoop(null);
+          clock.getDelta();
+          renderer.setAnimationLoop(frame);
+        },
+        demoTime: () => demo?.time() ?? null,
+        wool: () => aimFx(),
+        trails: (on: boolean) => {
+          const trail = fx.over.children[0];
+          if (trail) trail.visible = on;
+          draw();
+        },
+        shown: (on: boolean) => {
+          fx.over.visible = on;
+          fx.front.visible = on;
+          draw();
+          return calls;
+        },
+        quality: (q: 0 | 1 | 2) => fx.setQuality(q),
+        unwarp: (on: boolean) => {
+          unwarped = on;
+          if (on) fx.sky.uWarp.value = 0;
+          draw();
+          return calls;
+        },
+        run: (seconds: number) => {
+          for (let i = 0; i * (1 / 60) < seconds; i += 1) advance(1 / 60);
+          draw();
+          return calls;
+        },
+      },
+    };
+  }
 
-  const frame = () => {
-    if (disposed) return;
-    if (fit()) dirty = true;
-    const dt = Math.min(0.05, clock.getDelta());
+  const woolAt = new THREE.Vector3();
+  const woolBehind = new THREE.Vector3();
+  const woolBack = new THREE.Vector3();
+  const faceAt = new THREE.Vector3();
+  const woolEdge = new THREE.Vector3();
+  const across = new THREE.Vector3();
+  let fxTime = 0;
+  let unwarped = false;
+  const aimFx = () => {
+    sheep.root.updateWorldMatrix(true, false);
+    sheep.root.localToWorld(woolAt.set(0, 0.47, 0));
+    const reach = WOOL_RADIUS * sheep.root.scale.x * cliff.scale.x;
+    woolBehind.copy(woolAt).sub(camera.position).normalize().multiplyScalar(0.5).add(woolAt);
+    woolEdge.copy(woolAt).add(across.set(1, 0, 0).applyQuaternion(camera.quaternion).multiplyScalar(reach));
+    const z = woolBehind.project(camera).z;
+    const holeZ = sheep.root.localToWorld(woolBack.set(0, 0.47 + 0.45 * WOOL_RADIUS, 0.2)).project(camera).z;
+    const wool = toScreen(woolAt);
+    const b = toScreen(woolEdge);
+    const r = Math.max(1, Math.hypot(b.x - wool.x, b.y - wool.y));
+    const face = toScreen(sheep.faceTop(faceAt));
+    const a = woolAnchor(toScreen(sheep.root.localToWorld(woolBack.set(0, 0.47 + 0.45 * WOOL_RADIUS, -0.1))), face, r);
+    fx.setAnchor(a.x, a.y, r, z, holeZ);
+    return { x: a.x, y: a.y, woolR: r, pxPerUnit: r / reach, wool, face };
+  };
+  const demo =
+    options.dev && options.fxDemo && process.env.NODE_ENV !== "production"
+      ? createFxDemo({ fx, setRound, view: () => ({ width, height }), floor: () => fieldFloor(), kind: options.fxDemo.kind, burst: options.fxDemo.burst })
+      : null;
+  if (demo && options.fxDemo) fx.setQuality(options.fxDemo.quality);
+  let demoReady = false;
+
+  const advance = (dt: number): boolean => {
     if (moving) shared.uTime.value += dt;
     const t = shared.uTime.value;
     let animating = false;
 
+    if (round.mix !== round.to) {
+      round.elapsed += dt * 1000;
+      round.mix = round.elapsed >= round.duration ? round.to : roundEase(round.from, round.to, round.elapsed, round.duration);
+      paint();
+      animating = true;
+    }
+
     if (skyState) {
       const rise = moving && shown.started ? 1 - Math.min(1, (shown.risen += dt) / RISE_SECONDS) : 0;
       const back = shown.from * rise * rise * rise;
-      const sunTo = skyState.sun.wheel + back;
-      const moonTo = skyState.moon.wheel + back;
+      const toRound = (real: number, at: number) => real + (nearest(real, at) - real) * round.mix;
+      const sunTo = toRound(skyState.sun.wheel, 270) + back;
+      const moonTo = toRound(skyState.moon.wheel, portrait ? 20 : 55) + back;
       const ease = moving ? Math.min(1, dt * 3) : 1;
       const nextSun = shown.sun + (nearest(shown.sun, sunTo) - shown.sun) * (rise > 0 ? 1 : ease);
       const nextMoon = shown.moon + (nearest(shown.moon, moonTo) - shown.moon) * (rise > 0 ? 1 : ease);
@@ -1614,7 +2068,7 @@ export function createExploreScene(host: HTMLElement, options: ExploreSceneOptio
       }
       for (const w of windLines) {
         const since = (((t - w.line.after) % w.line.every) + w.line.every) % w.line.every;
-        const blowing = t > w.line.after && since < 2.8;
+        const blowing = t > w.line.after && since < 2.8 && round.mix === 0;
         w.mesh.visible = blowing;
         if (blowing) w.uniforms.uHead!.value = (since / 2.8) * 1.45 - 0.04;
       }
@@ -1622,7 +2076,7 @@ export function createExploreScene(host: HTMLElement, options: ExploreSceneOptio
 
     const opacity = rainUniforms.uOpacity!.value as number;
     const nextOpacity = opacity + (rainTarget - opacity) * Math.min(1, dt * 1.5);
-    rainUniforms.uOpacity!.value = Math.abs(rainTarget - nextOpacity) < 0.004 ? rainTarget : nextOpacity;
+    rainUniforms.uOpacity!.value = Math.min(Math.abs(rainTarget - nextOpacity) < 0.004 ? rainTarget : nextOpacity, 0.42 * (1 - round.mix));
     rain.visible = moving && (rainUniforms.uOpacity!.value as number) > 0.01;
 
     for (const f of flowers) {
@@ -1651,6 +2105,9 @@ export function createExploreScene(host: HTMLElement, options: ExploreSceneOptio
         reed.rotation.x = (gust - 0.5) * 0.14;
       }
     }
+    if (sheep.update(dt, t)) animating = true;
+    followPointer();
+
     for (let i = loose.length - 1; i >= 0; i -= 1) {
       const p = loose[i]!;
       const age = t - p.born;
@@ -1672,6 +2129,35 @@ export function createExploreScene(host: HTMLElement, options: ExploreSceneOptio
       }
     }
 
+    const aim = aimFx();
+    demo?.step(dt);
+    fxTime += dt;
+    fx.update(dt, fxTime);
+    if (unwarped) fx.sky.uWarp.value = 0;
+    const lift = fx.glow.kick / aim.pxPerUnit;
+    if (lift !== cameraLift) {
+      cameraLift = lift;
+      camera.position.y = CAM_Y + lift;
+      camera.updateMatrixWorld();
+    }
+    return animating || round.on || fx.active();
+  };
+
+  let frameHook: (() => void) | null = null;
+  const frame = () => {
+    if (disposed) return;
+    if (fit()) dirty = true;
+    frameHook?.();
+    let dt = Math.min(0.05, clock.getDelta());
+    const hold = demo && options.fxDemo ? options.fxDemo.t : null;
+    if (demo && hold != null) {
+      if (!demoReady && skyState) {
+        demoReady = true;
+        while (demo.time() < hold - 1e-6) advance(Math.min(1 / 60, hold - demo.time()));
+      }
+      dt = 0;
+    }
+    const animating = advance(dt);
     if (moving || dirty || animating) {
       draw();
       dirty = false;
@@ -1700,28 +2186,7 @@ export function createExploreScene(host: HTMLElement, options: ExploreSceneOptio
         shown.moon = sky.moon.wheel + shown.from;
         shown.started = true;
       }
-      const p = sky.palette;
-      (skyUniforms.uTop!.value as THREE.Vector3).copy(v3(p.top));
-      (skyUniforms.uMid!.value as THREE.Vector3).copy(v3(p.mid));
-      (skyUniforms.uHorizon!.value as THREE.Vector3).copy(v3(p.horizon));
-      (skyUniforms.uGlow!.value as THREE.Vector3).copy(v3(p.glow));
-      (bodyUniforms.uSun!.value as THREE.Vector3).copy(v3(p.sun));
-      skyUniforms.uStars!.value = p.stars;
-      skyUniforms.uSunStrength!.value = p.sunStrength;
-      bodyUniforms.uMoonPhase!.value = sky.moon.phase;
-      bodyUniforms.uMoonShow!.value = Math.min(1, p.stars * 1.8);
-      (seaUniforms.uDeep!.value as THREE.Vector3).copy(v3(p.seaDeep));
-      (seaUniforms.uShallow!.value as THREE.Vector3).copy(v3(p.seaShallow));
-      shared.uTint.value.copy(v3(p.tint));
-      shared.uHaze.value.copy(v3(p.horizon));
-      shared.uCloud.value.copy(v3(p.cloud));
-      shared.uCloudShade.value.copy(v3(p.cloudShade));
-      shared.uSeaLight.value.copy(v3(p.seaShallow));
-      windColor.value.copy(v3(p.cloud)).lerp(new THREE.Vector3(1, 1, 1), 0.5);
-      for (const w of windLines) w.uniforms.uOpacity!.value = 0.5 - 0.22 * p.stars;
-      rainTarget = sky.raining ? 0.42 : 0;
-      rainClouds.visible = sky.raining;
-      placeBodies();
+      paint();
       dirty = true;
     },
     setFlowers(count, picked) {
@@ -1769,13 +2234,48 @@ export function createExploreScene(host: HTMLElement, options: ExploreSceneOptio
       }
       return Math.round((longest + PETAL_REST + PETAL_FADE) * 1000);
     },
+    horizonY: () => horizonPx,
+    portrait: () => portrait,
+    sheep,
+    sheepAnchor,
+    fieldFloor,
+    setFlowersPickable(on) {
+      flowersPickable = on;
+      if (!on) renderer.domElement.style.cursor = "";
+    },
+    fx: {
+      setStars: (list) => fx.setStars(list),
+      catchAt: (x, y, kind) => fx.catchAt(x, y, kind),
+      miss: (x, y) => fx.miss(x, y),
+      absorb: (id) => fx.absorb(id),
+      beat: (strength) => fx.beat(strength),
+      go: () => fx.go(),
+      finish: (counts) => fx.finish(counts),
+      cue: (x, y) => fx.cue(x, y),
+      clear: () => fx.clear(),
+    },
+    setRound,
+    onFrame(hook) {
+      frameHook = hook;
+    },
+    sheepLook(at) {
+      if (!at) return sheep.lookAt(null);
+      pointer.set((at.x / width) * 2 - 1, -(at.y / height) * 2 + 1);
+      raycaster.setFromCamera(pointer, camera);
+      facing.setFromNormalAndCoplanarPoint(camera.getWorldDirection(seen).negate(), sheep.root.getWorldPosition(new THREE.Vector3()));
+      if (raycaster.ray.intersectPlane(facing, seen)) sheep.lookAt(seen);
+    },
     dispose() {
       disposed = true;
+      frameHook = null;
       renderer.setAnimationLoop(null);
       document.removeEventListener("visibilitychange", onVisibility);
       window.clearTimeout(settleTimer);
       renderer.domElement.removeEventListener("pointermove", onMove);
+      renderer.domElement.removeEventListener("pointerdown", onDown);
+      renderer.domElement.removeEventListener("pointerleave", onLeave);
       renderer.domElement.removeEventListener("click", onClick);
+      sheep.dispose();
       for (const d of disposables) d.dispose();
       renderer.dispose();
       renderer.domElement.remove();

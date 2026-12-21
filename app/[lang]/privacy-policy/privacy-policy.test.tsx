@@ -166,3 +166,41 @@ describe("the privacy policy on Chat topics (PRD chat-ai-replies slice 19)", () 
     }
   });
 });
+
+describe("the privacy policy on Star catch (PRD star-catch)", () => {
+  const server = readFileSync(join(process.cwd(), "lib/star-catch/server.ts"), "utf8");
+  const migration = readFileSync(join(process.cwd(), "supabase/migrations/20261221100000_star_catch.sql"), "utf8");
+
+  it("says in section 3 what a round stores and that the leaderboard shows a first name and last initial, with a way to hide", () => {
+    const item = itemById("star-catch");
+    for (const phrase of ["Star catch", "taps", "score", "public leaderboard", "first name and the first letter of your last name", "hide yourself"]) {
+      expect(item).toContain(phrase);
+    }
+    expect(section("3. Personal data we collect")).toContain(item);
+  });
+
+  it("names the guest cookie in section 7 with the lifetime the code sets", () => {
+    const days = Number(server.match(/GUEST_COOKIE_MAX_AGE_S = (\d+) \* 24 \* 60 \* 60;/)?.[1]);
+    expect(days).toBeGreaterThan(0);
+    const cookies = section("7. Cookies and similar technologies");
+    expect(cookies).toContain("A game cookie");
+    expect(cookies).toContain("HTTP-only");
+    expect(cookies).toContain(`for up to ${days} days`);
+    expect(cookies).toContain("We remove the cookie once they are added");
+  });
+
+  it("gives in section 8 the same days the database sweep deletes on", () => {
+    const guestDays = migration.match(/customer_id is null and started_at < now\(\) - interval '(\d+) days'/)?.[1];
+    const ownDays = migration.match(/r\.finished_at < now\(\) - interval '(\d+) days'/)?.[1];
+    expect(guestDays).toBeDefined();
+    expect(ownDays).toBeDefined();
+    const kept = section("8. How long we keep personal data");
+    expect(kept).toContain(`rounds played without signing in ${guestDays} days after they are played`);
+    expect(kept).toContain(`delete the other rounds after ${ownDays} days`);
+  });
+
+  it("carries an effective date no earlier than the day the game was built", () => {
+    const date = text.match(/Effective date: (\d{1,2} \w+ \d{4})/)?.[1];
+    expect(Date.parse(`${date} UTC`)).toBeGreaterThanOrEqual(Date.parse("21 December 2026 UTC"));
+  });
+});
