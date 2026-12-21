@@ -39,6 +39,7 @@ vi.mock("../actions", () => ({
   listFillingTemplates: vi.fn(async () => ({ templates: [] })),
   addInventoryItem: vi.fn(),
   deleteInventoryItem: vi.fn(),
+  listInventoryItemUses: vi.fn(async () => ({ uses: [] })),
   renameInventoryItem: vi.fn(),
   setItemsPrimaryImage: vi.fn(),
   getItemImageUrls: vi.fn(async () => ({})),
@@ -333,6 +334,78 @@ describe("Inventory filling conversion", () => {
       "Only 4 of 6D Fillings (S) on hand, counting the 3 being stocked in, so 5 can't be converted.",
     );
     expect(buttonIn(dialog(), "Save")!.disabled).toBe(true);
+  });
+});
+
+describe("Inventory delete", () => {
+  const PILLOW = { key: "pillow:6", kind: "pillow", label: "Premium XS pillow", removable: true };
+  const TEMPLATE = { key: "template:15", kind: "warehouse_template", label: "Deep Blue S", removable: true };
+  const PRODUCT = { key: "product:v1", kind: "product", label: "Silk Cover · M", removable: false };
+  const inUse = () => dialogTitled(`${silkLabel()} is still in use`);
+  let silkLabel = () => "";
+
+  async function pressDeleteOnSilk(uses: object[]) {
+    const actions = await import("../actions");
+    vi.mocked(actions.listInventoryItemUses).mockResolvedValueOnce({ uses } as never);
+    vi.mocked(actions.deleteInventoryItem).mockClear();
+    await click(tile("Covers")!);
+    const button = dialog()!.querySelector<HTMLButtonElement>('button[aria-label^="Delete Silk"]')!;
+    silkLabel = () => button.getAttribute("aria-label")!.replace("Delete ", "");
+    await click(button);
+    await settle();
+    return actions;
+  }
+
+  it("deletes an item nothing uses after the usual confirm, with no popup", async () => {
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+    const { deleteInventoryItem } = await pressDeleteOnSilk([]);
+    expect(confirm).toHaveBeenCalledOnce();
+    expect(inUse()).toBeNull();
+    expect(deleteInventoryItem).toHaveBeenCalledWith({ itemId: 1, removeFrom: undefined });
+    confirm.mockRestore();
+  });
+
+  it("shows where an item is used and keeps it on Don't delete", async () => {
+    const confirm = vi.spyOn(window, "confirm");
+    const { deleteInventoryItem } = await pressDeleteOnSilk([PILLOW, TEMPLATE]);
+    const popup = inUse()!;
+    expect(popup.querySelector('[aria-label="Pillows"]')?.textContent).toBe("PillowsPremium XS pillow");
+    expect(popup.querySelector('[aria-label="Warehouse templates"]')?.textContent).toBe("Warehouse templatesDeep Blue S");
+    expect(confirm).not.toHaveBeenCalled();
+
+    await click(buttonIn(popup, "Don't delete")!);
+    await settle();
+    expect(inUse()).toBeNull();
+    expect(deleteInventoryItem).not.toHaveBeenCalled();
+    confirm.mockRestore();
+  });
+
+  it("removes it from every use it showed, then deletes it", async () => {
+    const { deleteInventoryItem } = await pressDeleteOnSilk([PILLOW, TEMPLATE]);
+    vi.mocked(deleteInventoryItem).mockResolvedValueOnce({ ok: true, removedFrom: 2 } as never);
+    await click(buttonIn(inUse(), "Remove from all 2 and delete")!);
+    await settle();
+    expect(deleteInventoryItem).toHaveBeenCalledWith({ itemId: 1, removeFrom: ["pillow:6", "template:15"] });
+    expect(toast.success).toHaveBeenCalledWith("Removed from 2 places and deleted");
+    expect(inUse()).toBeNull();
+  });
+
+  it("stays open with the new list when something started using it meanwhile", async () => {
+    const { deleteInventoryItem } = await pressDeleteOnSilk([PILLOW]);
+    const later = { key: "pillow:8", kind: "pillow", label: "Premium M pillow", removable: true };
+    vi.mocked(deleteInventoryItem).mockResolvedValueOnce({ ok: false, uses: [PILLOW, later] } as never);
+    await click(buttonIn(inUse(), "Remove and delete")!);
+    await settle();
+    expect(inUse()?.querySelector('[role="alert"]')?.textContent).toContain("Something else started using it");
+    expect(inUse()?.textContent).toContain("Premium M pillow");
+    expect(buttonIn(inUse(), "Remove from all 2 and delete")).not.toBeNull();
+  });
+
+  it("won't take it off a product: it asks for Products first", async () => {
+    await pressDeleteOnSilk([PILLOW, PRODUCT]);
+    expect(inUse()!.querySelector('[aria-label="Products"]')?.textContent).toBe("ProductsSilk Cover · M");
+    expect(inUse()!.textContent).toContain("It's also in Products. Take it off that product there first");
+    expect(buttonIn(inUse(), "Remove and delete")!.disabled).toBe(true);
   });
 });
 

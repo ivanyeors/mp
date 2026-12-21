@@ -18,6 +18,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Separator } from "@/components/ui/separator";
 import { collectLowStockCategories } from "@/lib/inventory/part-category-low-stock";
 import { conversionPlan, stockInOrder, type BaseConversion } from "@/lib/inventory/alteration-stock";
+import { ITEM_USE_GROUPS, type ItemUse } from "@/lib/inventory/item-uses";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { ChevronDown, ChevronRight, CircleDollarSign, ImageIcon, Package, PackageMinus, PackagePlus, Plus, RotateCw, Trash2 } from "lucide-react";
 import {
@@ -28,6 +30,7 @@ import {
   listFillingTemplates,
   addInventoryItem,
   deleteInventoryItem,
+  listInventoryItemUses,
   renameInventoryItem,
   setItemsPrimaryImage,
   getItemImageUrls,
@@ -693,15 +696,19 @@ export default function InventoryPage() {
     toast.success(`Received ${qty} unit(s)`);
   };
 
-const handleDeleteItem = useCallback(async (itemId: number) => {
+const handleDeleteItem = useCallback(async (itemId: number, removeFrom?: string[]): Promise<DeleteOutcome> => {
     try {
-      await deleteInventoryItem({ itemId });
-      toast.success("Item removed");
+      const result = await deleteInventoryItem({ itemId, removeFrom });
+      if (result && !result.ok) return { status: "in_use", uses: result.uses };
+      const removedFrom = result?.ok ? result.removedFrom : 0;
+      toast.success(removedFrom > 0 ? `Removed from ${removedFrom} ${removedFrom === 1 ? "place" : "places"} and deleted` : "Item removed");
       await load();
       notifyInventoryChange();
+      return { status: "deleted" };
     } catch (error) {
       const message = error instanceof Error ? error.message : "Couldn't delete the item.";
       toast.error(message);
+      return { status: "failed" };
     }
 }, [load, notifyInventoryChange]);
 
@@ -2295,6 +2302,68 @@ function conversionHint(conversion: BaseConversion, baseName: string): string {
   return `Takes ${conversion.converting} out of ${baseName} (${available} → ${conversion.after})${counting}.`;
 }
 
+type DeleteOutcome = { status: "deleted" } | { status: "failed" } | { status: "in_use"; uses: ItemUse[] };
+type ItemInUse = { itemId: number; description: string; uses: ItemUse[]; changed?: boolean };
+
+function ItemInUseDialog({ inUse, removing, onKeep, onRemoveAll }: {
+  inUse: ItemInUse | null;
+  removing: boolean;
+  onKeep: () => void;
+  onRemoveAll: () => void;
+}) {
+  const uses = inUse?.uses ?? [];
+  const removable = uses.filter((use) => use.removable);
+  const inShop = uses.length - removable.length;
+  return (
+    <Dialog open={inUse !== null} onOpenChange={(next) => { if (!next && !removing) onKeep(); }}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>{inUse?.description} is still in use</DialogTitle>
+          <DialogDescription>
+            {`Builds and orders take it from stock through ${uses.length === 1 ? "this" : `these ${uses.length}`}. Deleting it would hide stock that keeps going down.`}
+          </DialogDescription>
+        </DialogHeader>
+        {inUse?.changed ? (
+          <p role="alert" className="text-sm text-destructive">
+            Something else started using it after this opened. This is the list now.
+          </p>
+        ) : null}
+        <div className="space-y-3 text-sm">
+          {ITEM_USE_GROUPS.map(({ kind, heading }) => {
+            const inGroup = uses.filter((use) => use.kind === kind);
+            if (inGroup.length === 0) return null;
+            return (
+              <section key={kind} aria-label={heading}>
+                <h3 className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{heading}</h3>
+                <ul className="mt-1 list-disc space-y-0.5 pl-5">
+                  {inGroup.map((use) => (
+                    <li key={use.key}>{use.label}</li>
+                  ))}
+                </ul>
+              </section>
+            );
+          })}
+        </div>
+        {inShop > 0 ? (
+          <p className="text-sm text-amber-700 dark:text-amber-400">
+            {"It's also in Products. Take it off that product there first: deleting here never changes Products."}
+          </p>
+        ) : null}
+        <DialogFooter>
+          <Button variant="outline" onClick={onKeep} disabled={removing}>
+            {"Don't delete"}
+          </Button>
+          {removable.length > 0 ? (
+            <Button variant="destructive" onClick={onRemoveAll} disabled={removing || inShop > 0}>
+              {removing ? "Removing…" : removable.length === 1 ? "Remove and delete" : `Remove from all ${removable.length} and delete`}
+            </Button>
+          ) : null}
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 function PartDrawer({ open, onOpenChange, group, balances, onReceive, onSell, onSelectVariant, onDelete, onRename, costing, onPush }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -2303,7 +2372,7 @@ function PartDrawer({ open, onOpenChange, group, balances, onReceive, onSell, on
   onReceive: (itemId: number, qty: number) => Promise<void>;
   onSell: (itemId: number, qty: number) => Promise<void>;
   onSelectVariant: (itemId: number) => void;
-  onDelete: (itemId: number) => Promise<void>;
+  onDelete: (itemId: number, removeFrom?: string[]) => Promise<DeleteOutcome>;
   onRename: (itemId: number, name: string) => Promise<void>;
   costing: CostingState | null;
   onPush: (family: InventoryFamily) => void;
@@ -2324,6 +2393,8 @@ function PartDrawer({ open, onOpenChange, group, balances, onReceive, onSell, on
   const [outQtyByItem, setOutQtyByItem] = useState<Record<number, string>>({});
   const [saving, setSaving] = useState(false);
   const [deletingId, setDeletingId] = useState<number | null>(null);
+  const [inUse, setInUse] = useState<ItemInUse | null>(null);
+  const [removingUses, setRemovingUses] = useState(false);
   const [renamingId, setRenamingId] = useState<number | null>(null);
   const [renameValue, setRenameValue] = useState("");
   const [renameSaving, setRenameSaving] = useState(false);
@@ -2661,11 +2732,19 @@ function PartDrawer({ open, onOpenChange, group, balances, onReceive, onSell, on
                             onClick={async (event) => {
                               event.preventDefault();
                               event.stopPropagation();
-                              const confirmed = typeof window === 'undefined' ? true : window.confirm(`Delete ${description}? This cannot be undone.`);
-                              if (!confirmed) return;
                               setDeletingId(variant.id);
                               try {
-                                await onDelete(variant.id);
+                                const { uses } = await listInventoryItemUses({ itemId: variant.id });
+                                if (uses.length > 0) {
+                                  setInUse({ itemId: variant.id, description, uses });
+                                  return;
+                                }
+                                const confirmed = typeof window === 'undefined' ? true : window.confirm(`Delete ${description}? This cannot be undone.`);
+                                if (!confirmed) return;
+                                const outcome = await onDelete(variant.id);
+                                if (outcome.status === "in_use") setInUse({ itemId: variant.id, description, uses: outcome.uses, changed: true });
+                              } catch (error) {
+                                toast.error(error instanceof Error ? error.message : "Couldn't check where it's used.");
                               } finally {
                                 setDeletingId(null);
                               }
@@ -2689,6 +2768,22 @@ function PartDrawer({ open, onOpenChange, group, balances, onReceive, onSell, on
             </Button>
           </div>
         </SheetFooter>
+        <ItemInUseDialog
+          inUse={inUse}
+          removing={removingUses}
+          onKeep={() => setInUse(null)}
+          onRemoveAll={async () => {
+            if (!inUse) return;
+            setRemovingUses(true);
+            try {
+              const outcome = await onDelete(inUse.itemId, inUse.uses.filter((use) => use.removable).map((use) => use.key));
+              if (outcome.status === "in_use") setInUse({ ...inUse, uses: outcome.uses, changed: true });
+              else if (outcome.status === "deleted") setInUse(null);
+            } finally {
+              setRemovingUses(false);
+            }
+          }}
+        />
       </SheetContent>
     </Sheet>
   );

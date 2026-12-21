@@ -8,6 +8,7 @@ import { loadTemplateKeys, templateIdsForKey } from '@/lib/filling-templates/mem
 import { combineTemplateSaleLines } from '@/lib/inventory/template-sale-lines'
 import { loadFillingTemplatePack } from '@/lib/filling-templates/pack'
 import { alterationBaseId, assertConvertible, stockInRows, type StockItem } from '@/lib/inventory/alteration-stock'
+import { findItemUses, removeItemUses } from '@/lib/inventory/item-uses'
 import { setProductBaseImage, syncItemImageToProducts } from '@/lib/ecommerce/item-image-sync'
 import { resolveAddonImageUrls } from '@/lib/results/addon-images'
 import { listInventoryFamilies } from '@/lib/ecommerce/shop-listings'
@@ -17,7 +18,11 @@ const ItemQtySchema = z.object({
   itemId: z.number().int().positive(),
   quantity: z.number().int().positive(),
 })
-const DeleteItemSchema = z.object({ itemId: z.number().int().positive() })
+const DeleteItemSchema = z.object({
+  itemId: z.number().int().positive(),
+  removeFrom: z.array(z.string().min(1).max(80)).max(500).optional(),
+})
+const ItemIdSchema = z.object({ itemId: z.number().int().positive() })
 const RenameItemSchema = z.object({
   itemId: z.number().int().positive(),
   name: z.string().trim().min(1, 'Name is required').max(120),
@@ -288,10 +293,30 @@ export async function listFillingTemplates(kind: 'pillow' | 'bolster', key: stri
   return { ok: true, templates: data ?? [] }
 }
 
+export async function listInventoryItemUses(input: z.infer<typeof ItemIdSchema>) {
+  await assertAdmin('inventory')
+  const parsed = ItemIdSchema.parse(input)
+  return { uses: await findItemUses(supabaseAdmin(), parsed.itemId) }
+}
+
 export async function deleteInventoryItem(input: z.infer<typeof DeleteItemSchema>) {
   await assertAdmin('inventory')
   const parsed = DeleteItemSchema.parse(input)
   const admin = supabaseAdmin()
+
+  const { data: active, error: activeError } = await admin
+    .from('items')
+    .select('id')
+    .eq('id', parsed.itemId)
+    .eq('is_active', true)
+    .maybeSingle()
+  if (activeError) throw new Error(activeError.message)
+  if (!active) throw new Error('Item not found or already inactive')
+
+  const uses = await findItemUses(admin, parsed.itemId)
+  const confirmed = new Set(parsed.removeFrom ?? [])
+  if (uses.some((use) => !use.removable || !confirmed.has(use.key))) return { ok: false as const, uses }
+  await removeItemUses(admin, parsed.itemId, uses)
 
   const { data, error } = await admin
     .from('items')
@@ -306,7 +331,7 @@ export async function deleteInventoryItem(input: z.infer<typeof DeleteItemSchema
 
   await admin.from('item_prices').delete().eq('item_id', parsed.itemId)
 
-  return { ok: true }
+  return { ok: true as const, removedFrom: uses.length }
 }
 
 export async function renameInventoryItem(input: z.infer<typeof RenameItemSchema>) {
