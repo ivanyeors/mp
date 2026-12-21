@@ -33,12 +33,14 @@ const DAY_ONE_TAB_ROWS: Partial<Record<Permission, Permission[]>> = {
 };
 
 const withDayOneKeys = (keys: Iterable<Permission>): Set<Permission> =>
-  new Set(
+  applyRequires(
     [...keys].flatMap((k) => {
       const edit = `${k}-edit`;
       return [k, ...(permissionEntry(k).href && isPermission(edit) ? [edit] : []), ...(DAY_ONE_TAB_ROWS[k] ?? [])];
     }),
   );
+
+const HELD_ONLY_AS_A_REQUIREMENT: Partial<Record<AdminRole, Permission[]>> = { staff: ["media"] };
 
 describe("role → permission matrix", () => {
   it("grants owners and admins every permission, Telegram actions included", () => {
@@ -149,7 +151,10 @@ describe("role → permission matrix", () => {
 
   it("every seeded role keeps Edit, its tab rows and Refund money on each page it holds (day one, ADR 0055)", () => {
     for (const role of ["manager", "staff", "viewer"] as const) {
-      for (const page of permissionsForRole(role).filter((k) => permissionEntry(k).href)) {
+      const pages = permissionsForRole(role).filter(
+        (k) => permissionEntry(k).href && !HELD_ONLY_AS_A_REQUIREMENT[role]?.includes(k),
+      );
+      for (const page of pages) {
         const edit = `${page}-edit`;
         if (isPermission(edit)) expect(roleHasPermission(role, edit), `${role} ${edit}`).toBe(true);
         for (const tab of DAY_ONE_TAB_ROWS[page] ?? []) expect(roleHasPermission(role, tab), `${role} ${tab}`).toBe(true);
@@ -159,6 +164,11 @@ describe("role → permission matrix", () => {
       ["analytics", "analytics-edit", "orders", "orders-edit", "orders-refund", "returns", "returns-edit", "returns-refund"].sort(),
     );
     expect(roleHasPermission("manager", "shipping-couriers-edit")).toBe(true);
+  });
+
+  it("fulfilment holds Media only because Inventory and Configure pick images: View, never its Edit", () => {
+    expect(roleHasPermission("staff", "media")).toBe(true);
+    expect(roleHasPermission("staff", "media-edit")).toBe(false);
   });
 
   it("no seeded custom role holds Staff work or Customer import", () => {
@@ -269,7 +279,7 @@ describe("permission catalog", () => {
   });
 
   it("pages that pick images require Media", () => {
-    for (const key of ["page-builder", "blogs", "partners", "products"] as Permission[]) {
+    for (const key of ["page-builder", "blogs", "partners", "products", "campaigns", "inventory", "configure"] as Permission[]) {
       expect(applyRequires([key]).has("media"), key).toBe(true);
     }
   });
@@ -336,8 +346,8 @@ describe("permission catalog", () => {
     expect(permissionEntry("shipping-couriers").requires).toEqual(["shipping"]);
     expect(permissionEntry("shipping-couriers-edit").requires).toEqual(["shipping", "shipping-couriers"]);
     expect(permissionEntry("campaigns-send").requires).toEqual(["campaigns", "campaigns-edit"]);
-    expect(permissionEntry("orders-refund")).toMatchObject({ label: "Refund money", requires: ["orders", "orders-edit"] });
-    expect(permissionEntry("returns-refund")).toMatchObject({ label: "Refund money", requires: ["returns", "returns-edit"] });
+    expect(permissionEntry("orders-refund")).toMatchObject({ label: "Refund money (Orders page)", requires: ["orders", "orders-edit"] });
+    expect(permissionEntry("returns-refund")).toMatchObject({ label: "Refund money (Returns page)", requires: ["returns", "returns-edit"] });
     expect(isPermission("campaigns-send-edit")).toBe(false);
     expect(isPermission("orders-refund-edit")).toBe(false);
   });

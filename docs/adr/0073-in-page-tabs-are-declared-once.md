@@ -40,6 +40,10 @@ for PRD `staff-work-on-results` (`research/permissions.md` §1.5, §2, §6) foun
   its tab rows indented under it with the registry's label, Edit-only rows (Refund money, Send,
   Categories, Customer import) and View-only rows (Documentation, Audit log, Staff work on Results)
   with one tick.
+- **`permissionRows()` is the Roles screen's row model** (coordinator for the owner, 2026-12-21).
+  The Roles screen renders it; there is no second row model and no `under` / `editOf` catalog
+  fields. A key's page comes from the registry, the `-edit` naming rule, or its first `requires`
+  (Staff work's first is the Roles tab row, which is how the screen places it under Roles).
 - **The module is pure**, with no server imports, so server pages and client components share it.
 
 ## Consequences

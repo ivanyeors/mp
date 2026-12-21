@@ -71,9 +71,9 @@ keys. The 34 new keys are 26 page Edit keys, 5 tab-row keys (`users-roles`, `use
   banner: "Roles (Users & permissions tab)", "Roles: make changes (Users & permissions tab)",
   "Couriers (Shipping tab)", "Couriers: make changes (Shipping tab)", "Send (Email campaigns tab)".
   The Roles screen's indented rows take the registry's label instead ("Roles", "Couriers", "Send").
-- **Both refund keys are labelled "Refund money"**, as item 2 says. In the Audit log's role diff and
-  in a toast that names the key on its own, the two read the same; slice 03a or the owner may want
-  "Refund money (Orders)" / "(Returns)" there.
+- **Refund money labels** (round 2, coordinator, 2026-12-21): the catalog labels are "Refund money
+  (Orders page)" and "Refund money (Returns page)", so toasts, the denied banner and the Audit log's
+  role diff say which page. `permissionRows()` keeps the short indented label "Refund money".
 - `unlocks` is required on every catalog entry, Telegram actions included.
 - `PAGE_TABS` lists only pages with a tab row (a partial record). Shipping's entry is
   `methods` and `couriers`; Couriers is a sub-route today, so slice 05 decides how its card and
@@ -84,7 +84,7 @@ keys. The 34 new keys are 26 page Edit keys, 5 tab-row keys (`users-roles`, `use
 - The `admin_roles` seed test now checks the SQL seed plus a modelled day-one grant against
   `ROLE_PERMISSIONS`; slice 02 replaces that model with its migration's SQL.
 
-### Open: `design-roles.md` asks slice 01 for more than this issue does (2026-12-21)
+### Decided: `design-roles.md` asked slice 01 for more than this issue does (2026-12-21)
 
 `../design-roles.md` (Row model and §9) landed on the base branch while this slice was being built.
 It says slice 01 also adds catalog fields `under` (the row a key is indented under) and `editOf`
@@ -93,12 +93,29 @@ Roles", "Orders › Refund money"), with slice 03a's own row model (`lib/auth/ac
 depth 0–2, Staff work at depth 2 under Roles). This issue instead says to leave `customers-edit`,
 `customer-import` and `categories` as they are, labels both refund keys "Refund money", and asks
 for `permissionRows()` (depth 0–1, Staff work at depth 1) built from the tab registry. Built as this
-issue says; not done, pending a decision:
+issue says. The coordinator decided (2026-12-21) that the issue wins: no `under` / `editOf` catalog
+fields, no full-path labels beyond the refund labels above, and `permissionRows()` is the row model.
+Slice 03a renders it (no separate `access-rows.ts`) and places Staff work at depth 2 under Roles
+from its first requirement (`users-roles`). The reasoning at the time:
 - `under` / `editOf`: the registry plus `pageOf()` and the `-edit` naming rule (both pinned by tests)
   already answer both without a second source; 03a can read `permissionRows()` or derive depth 2
   for Staff work (its first `requires` is the Roles tab row).
 - Full-path labels: they would fix the "Refund money" ambiguity in the Audit log's role diff, but
   change the labels this issue says to keep and the tests that pin them.
+
+### Inventory and Configure require Media (owner, 2026-12-21)
+
+Inventory (items and families) and Configure › Product Visualize mount the image picker, which
+reads Media, so `inventory` and `configure` now require `media`, like Products and Page Builder.
+The "pages that pick images require Media" test lists both (and Email campaigns). The seed role
+`staff` (fulfilment) gains `media` (View only, never `media-edit`), because it holds both pages.
+- Not done here: their Edit keys requiring `media-edit`. Doing it for two of the seven image pages
+  would be half of slice 08's rule, and it would give `media-edit` (upload, change and delete in the
+  whole library) to every role holding `inventory-edit`. Slice 08 decides it for all image pages
+  with its catalog test.
+- For slice 02: a stored role is only closed over `requires` when it is saved, so the migration
+  should also add `media` to every custom role holding `inventory` or `configure` (re-read the live
+  roles); the `admin_roles` seed test here already models that.
 
 ## Acceptance criteria
 

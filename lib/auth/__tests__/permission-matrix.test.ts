@@ -80,7 +80,7 @@ describe("togglePermission", () => {
     expect(togglePermission(set("orders", "orders-edit", "orders-refund"), "orders", false)).toEqual({
       ok: true,
       next: set(),
-      note: "Also turned off Orders: make changes, Refund money — they need Orders.",
+      note: "Also turned off Orders: make changes, Refund money (Orders page) — they need Orders.",
     });
   });
 
@@ -108,11 +108,11 @@ describe("togglePermission", () => {
   it("ticking Refund money ticks Orders: make changes and Orders; unticking Orders: make changes unticks Refund money", () => {
     const on = togglePermission(set(), "orders-refund", true);
     expect(on).toMatchObject({ ok: true, next: set("orders-refund", "orders", "orders-edit") });
-    expect(on.ok && on.note).toBe("Also turned on Orders, Orders: make changes — Refund money uses them.");
+    expect(on.ok && on.note).toBe("Also turned on Orders, Orders: make changes — Refund money (Orders page) uses them.");
     expect(togglePermission(set("orders", "orders-edit", "orders-refund"), "orders-edit", false)).toEqual({
       ok: true,
       next: set("orders"),
-      note: "Also turned off Refund money — it needs Orders: make changes.",
+      note: "Also turned off Refund money (Orders page) — it needs Orders: make changes.",
     });
   });
 
