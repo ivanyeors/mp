@@ -8,7 +8,7 @@ import { payLinkUrl } from "@/lib/staff-orders/link";
 import { markStaffOrderPaid } from "@/lib/staff-orders/mark-paid";
 import { quoteStaffOrder, quoteView } from "@/lib/staff-orders/quote";
 import { sendPaymentRequest } from "@/lib/staff-orders/send";
-import { CreateStaffOrderSchema } from "@/lib/staff-orders/shared";
+import { CreateStaffOrderSchema, isFreeTotal } from "@/lib/staff-orders/shared";
 import { supabaseAdmin } from "@/lib/supabase/server";
 
 export const runtime = "nodejs";
@@ -51,9 +51,10 @@ export async function POST(req: Request) {
   const origin = getPublicOrigin(req);
   const actor = { userId: ctx.userId, email: ctx.email };
 
+  const settleHow = isFreeTotal(quote.total) ? ({ kind: "free" } as const) : paidHow;
   let paid: { ok: true; method: string; warnings: string[] } | { ok: false; error: string } | null = null;
-  if (paidHow) {
-    const marked = await markStaffOrderPaid(admin, created.orderId, paidHow, actor).catch((err: unknown) => ({
+  if (settleHow) {
+    const marked = await markStaffOrderPaid(admin, created.orderId, settleHow, actor).catch((err: unknown) => ({
       ok: false as const,
       status: 500,
       error: err instanceof Error ? err.message : "Could not mark the order paid",
@@ -66,13 +67,13 @@ export async function POST(req: Request) {
         entityType: "order",
         entityId: created.orderId,
         before: { paid_at: null },
-        after: { paid_at: marked.paidAt, paid: paidHow, warnings: marked.warnings },
+        after: { paid_at: marked.paidAt, paid: settleHow, warnings: marked.warnings },
       });
     }
   }
 
   let emailed: { ok: true; sentTo: string } | { ok: false; error: string } | null = null;
-  if (sendEmail && !paidHow) {
+  if (sendEmail && !settleHow) {
     const sent = await sendPaymentRequest(admin, created.orderId, { origin, actorEmail: ctx.email }).catch(
       (err: unknown) => ({ ok: false as const, status: 500, error: err instanceof Error ? err.message : "Email failed" }),
     );

@@ -154,6 +154,25 @@ describe("POST /api/staff-orders", () => {
     expect(h.audit.mock.calls.map((c) => c[0].action)).toEqual(["order.staff_create", "order.mark_paid"]);
   });
 
+  it("confirms a free order at once, with no payment link email, whatever Staff picked", async () => {
+    h.quote.mockResolvedValue({ ok: true, quote: { total: 0, customer: { id: CUSTOMER, locale: "en-US" } } });
+    h.markPaid.mockResolvedValue({ ok: true, paidAt: "2026-11-07T04:00:00.000Z", method: "free", warnings: [] });
+    for (const extra of [{}, { paid: CASH }]) {
+      vi.clearAllMocks();
+      const res = await create(post("/api/staff-orders", { ...body, ...extra }));
+      expect(res.status).toBe(201);
+      expect(h.markPaid).toHaveBeenCalledWith(expect.anything(), "order-1", { kind: "free" }, {
+        userId: "user-1",
+        email: "staff@mpillow.test",
+      });
+      expect(h.send).not.toHaveBeenCalled();
+      expect(await res.json()).toMatchObject({ emailed: null, paid: { ok: true, method: "free", warnings: [] } });
+      expect(h.audit).toHaveBeenLastCalledWith(
+        expect.objectContaining({ action: "order.mark_paid", after: expect.objectContaining({ paid: { kind: "free" } }) }),
+      );
+    }
+  });
+
   it("keeps the order, unpaid with its link, when marking it paid is refused", async () => {
     h.markPaid.mockResolvedValue({ ok: false, status: 409, error: "That Stripe payment has been refunded." });
     const res = await create(post("/api/staff-orders", { ...body, paid: { kind: "stripe", payment_intent_id: "pi_1" } }));

@@ -15,6 +15,7 @@ import type { Product, ShippingMethod } from "@/lib/types/ecommerce";
 import { BUILT_TO_ORDER, quoteBuilds, type BuildInput, type QuotedBuild } from "@/lib/staff-orders/builds";
 import {
   MIN_CHARGE,
+  isFreeTotal,
   lineDiscountOff,
   lineDiscounts,
   lineNet,
@@ -374,7 +375,7 @@ export async function quoteStaffOrder(admin: SupabaseClient, draft: StaffOrderDr
   const total = computeOrderTotal(taxInput, tax);
   const taxAmount = tax.mode === "exclusive" ? round2(tax.taxAmount) : 0;
 
-  if (total < MIN_CHARGE) {
+  if (!isFreeTotal(total) && total < MIN_CHARGE) {
     const how = lineOff.all > 0 ? "Take less off a line, or add something." : "Add something or drop the code.";
     return refuse(400, `Stripe can't take less than SGD ${MIN_CHARGE.toFixed(2)}. ${how}`);
   }

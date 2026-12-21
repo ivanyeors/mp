@@ -12,7 +12,7 @@ import { addOrderTimelineEvent } from "@/lib/ecommerce/orders";
 import { DEFAULT_LOCALE, isSupportedLocale } from "@/lib/i18n/locales";
 import { collectLocationOf } from "@/lib/shipping/self-collect";
 import { loadPayLinkForOrder, payLinkUrl, renewPayLink, type LoadedPayLink } from "@/lib/staff-orders/link";
-import { payLinkState } from "@/lib/staff-orders/shared";
+import { isFreeTotal, payLinkState } from "@/lib/staff-orders/shared";
 
 export type SendOutcome =
   | { ok: true; sentTo: string; expiresAt: string; url: string }
@@ -86,6 +86,9 @@ export async function sendPaymentRequest(
   if (state === "paid") return { ok: false, status: 409, error: "This order is already paid." };
   if (state === "closed") {
     return { ok: false, status: 409, error: "This order is no longer awaiting payment, so there is nothing to send." };
+  }
+  if (isFreeTotal(Number(loaded.order.total))) {
+    return { ok: false, status: 409, error: "This order is free, so there is nothing to pay. Mark it paid from its page instead." };
   }
 
   const expiresAt = await renewPayLink(admin, orderId, now);

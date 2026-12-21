@@ -96,7 +96,7 @@ import { AWAITING_PAYMENT, resultAwaitsPayment } from "@/components/results/awai
 import { RefundDialog, type RefundIssued } from "./refund-dialog";
 import { PaymentLinkCard, type PaymentLinkCardData } from "./payment-link-card";
 import { RecordRefundDialog } from "./record-refund-dialog";
-import { paidOutsideStripe, paymentMethodLabel } from "@/lib/ecommerce/outside-stripe";
+import { isFreeOrder, paidOutsideStripe, paymentMethodLabel } from "@/lib/ecommerce/outside-stripe";
 import type { OrderPeople } from "@/lib/ecommerce/admin/order-people";
 import { LineResultDetails, OtherOrders, UnitsFor } from "./order-people";
 
@@ -572,6 +572,7 @@ export default function OrderDetailPage({
     const canRestock =
         !!order &&
         (restockOpen ||
+            (order.status === "cancelled" && isFreeOrder(order)) ||
             order.status === "refunded" ||
             order.status === "partially_refunded" ||
             Number(order.amount_refunded ?? 0) > 0);
@@ -1886,7 +1887,9 @@ export default function OrderDetailPage({
                                             <p className="text-sm text-muted-foreground">
                                                 {order.payment_reference && order.paid_at
                                                     ? "The customer gets a full refund through Stripe."
-                                                    : "This order is unpaid, so no money moves."}
+                                                    : isFreeOrder(order)
+                                                      ? "This order was free, so no money moves. Restock what comes back afterwards."
+                                                      : "This order is unpaid, so no money moves."}
                                             </p>
                                             {actionError && cancelOpen && (
                                                 <p className="text-sm text-destructive">{actionError}</p>

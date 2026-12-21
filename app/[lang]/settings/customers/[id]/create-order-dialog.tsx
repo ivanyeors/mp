@@ -26,7 +26,7 @@ import { DraftNotice, DraftSavedHint } from "@/components/spatial/draft-notice";
 import { useAutosaveDraft } from "@/hooks/use-autosave-draft";
 import { useMatchingStripePayments } from "@/hooks/use-matching-stripe-payments";
 import { useSessionMarker } from "@/hooks/use-session-marker";
-import { paymentMethodLabel } from "@/lib/ecommerce/outside-stripe";
+import { FREE_ORDER_METHOD, paymentMethodLabel } from "@/lib/ecommerce/outside-stripe";
 import type {
     StaffOrderAddressOption,
     StaffOrderOptions,
@@ -54,6 +54,7 @@ import {
     MAX_GOODS_QUANTITY,
     MAX_SERVICE_QUANTITY,
     NOTE_MAX,
+    isFreeTotal,
     lineDiscountLabel,
     lineDiscountOff,
     round2,
@@ -84,6 +85,7 @@ function partsLabel(parts: { cover: string | null; case: string | null }): strin
 type Created = {
     orderId: string;
     orderNumber: string;
+    total: number;
     url: string;
     expiresAt: string;
     emailed: { ok: true; sentTo: string } | { ok: false; error: string } | null;
@@ -315,8 +317,10 @@ export function CreateOrderDialog({
     const autosave = useAutosaveDraft(created ? null : orderDraftKey(customerId), saved, hasContent);
     useSessionMarker(ORDER_OPEN_MARKER, open && !created ? openOrderMarker(saved.customer) : null);
 
-    const stripePayments = useMatchingStripePayments(payBy === "paid" ? (quote?.total ?? null) : null);
-    const paidHow = payBy === "paid" ? paidHowFromDraft(paidDraft, stripePayments.payments) : null;
+    const free = quote !== null && isFreeTotal(quote.total);
+    const askPaid = payBy === "paid" && !free;
+    const stripePayments = useMatchingStripePayments(askPaid ? (quote?.total ?? null) : null);
+    const paidHow = askPaid ? paidHowFromDraft(paidDraft, stripePayments.payments) : null;
 
     const addLine = useCallback((line: Exclude<Line, { kind: "build" }>) => {
         setLines((prev) => {
@@ -423,7 +427,7 @@ export function CreateOrderDialog({
 
     const create = async () => {
         if (!draft || !quote) return;
-        if (payBy === "paid" && !paidHow) return;
+        if (askPaid && !paidHow) return;
         setCreating(true);
         setCreateError(null);
         try {
@@ -431,7 +435,11 @@ export function CreateOrderDialog({
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify(
-                    paidHow ? { ...draft, send_email: false, paid: paidHow } : { ...draft, send_email: sendEmail },
+                    free
+                        ? { ...draft, send_email: false }
+                        : paidHow
+                          ? { ...draft, send_email: false, paid: paidHow }
+                          : { ...draft, send_email: sendEmail },
                 ),
             });
             const json = await res.json().catch(() => null);
@@ -443,6 +451,7 @@ export function CreateOrderDialog({
             setCreated({
                 orderId: json.order.id,
                 orderNumber: json.order.order_number,
+                total: Number(json.order.total),
                 url: json.link.url,
                 expiresAt: json.link.expires_at,
                 emailed: json.emailed ?? null,
@@ -1039,43 +1048,52 @@ export function CreateOrderDialog({
                                     <p id="how-paid" className="text-sm font-medium">
                                         Payment
                                     </p>
-                                    <div className="inline-flex rounded-md border p-0.5" role="group" aria-label="Payment">
-                                        <Button
-                                            type="button"
-                                            size="sm"
-                                            variant={payBy === "link" ? "secondary" : "ghost"}
-                                            aria-pressed={payBy === "link"}
-                                            onClick={() => setPayBy("link")}
-                                        >
-                                            Send a payment link
-                                        </Button>
-                                        <Button
-                                            type="button"
-                                            size="sm"
-                                            variant={payBy === "paid" ? "secondary" : "ghost"}
-                                            aria-pressed={payBy === "paid"}
-                                            onClick={() => setPayBy("paid")}
-                                        >
-                                            Already paid
-                                        </Button>
-                                    </div>
-                                    {payBy === "link" ? (
+                                    {free ? (
                                         <p className="text-xs text-muted-foreground">
-                                            The order waits for {customerName} to pay through a link, on their own
-                                            phone.
-                                        </p>
-                                    ) : !quote ? (
-                                        <p className="text-xs text-muted-foreground">
-                                            Finish the order to say how it was paid.
+                                            Nothing to pay: the order is free, so it skips Stripe and the payment
+                                            link. It is confirmed and its stock taken out when you create it.
                                         </p>
                                     ) : (
-                                        <PaidHowFields
-                                            id="staff-order-paid"
-                                            amountLabel={money(quote.total)}
-                                            stripe={stripePayments}
-                                            value={paidDraft}
-                                            onChange={setPaidDraft}
-                                        />
+                                        <>
+                                            <div className="inline-flex rounded-md border p-0.5" role="group" aria-label="Payment">
+                                                <Button
+                                                    type="button"
+                                                    size="sm"
+                                                    variant={payBy === "link" ? "secondary" : "ghost"}
+                                                    aria-pressed={payBy === "link"}
+                                                    onClick={() => setPayBy("link")}
+                                                >
+                                                    Send a payment link
+                                                </Button>
+                                                <Button
+                                                    type="button"
+                                                    size="sm"
+                                                    variant={payBy === "paid" ? "secondary" : "ghost"}
+                                                    aria-pressed={payBy === "paid"}
+                                                    onClick={() => setPayBy("paid")}
+                                                >
+                                                    Already paid
+                                                </Button>
+                                            </div>
+                                            {payBy === "link" ? (
+                                                <p className="text-xs text-muted-foreground">
+                                                    The order waits for {customerName} to pay through a link, on their own
+                                                    phone.
+                                                </p>
+                                            ) : !quote ? (
+                                                <p className="text-xs text-muted-foreground">
+                                                    Finish the order to say how it was paid.
+                                                </p>
+                                            ) : (
+                                                <PaidHowFields
+                                                    id="staff-order-paid"
+                                                    amountLabel={money(quote.total)}
+                                                    stripe={stripePayments}
+                                                    value={paidDraft}
+                                                    onChange={setPaidDraft}
+                                                />
+                                            )}
+                                        </>
                                     )}
                                 </section>
 
@@ -1105,7 +1123,7 @@ export function CreateOrderDialog({
                         )}
 
                         <DialogFooter className="items-center gap-3 sm:justify-between">
-                            {payBy === "link" ? (
+                            {payBy === "link" && !free ? (
                                 <label className="flex items-center gap-2 text-sm">
                                     <Checkbox
                                         checked={sendEmail}
@@ -1122,12 +1140,10 @@ export function CreateOrderDialog({
                             <Button
                                 type="button"
                                 onClick={() => void create()}
-                                disabled={
-                                    !quote || quoting || creating || !!quoteError || (payBy === "paid" && !paidHow)
-                                }
+                                disabled={!quote || quoting || creating || !!quoteError || (askPaid && !paidHow)}
                             >
                                 {creating ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-                                {payBy === "paid" ? "Create paid order" : "Create order"}
+                                {free ? "Create free order" : payBy === "paid" ? "Create paid order" : "Create order"}
                                 {quote ? ` · ${money(quote.total)}` : ""}
                             </Button>
                         </DialogFooter>
@@ -1205,16 +1221,19 @@ function CreatedView({
         year: "numeric",
     }).format(new Date(created.expiresAt));
     if (created.paid?.ok) {
+        const freeOrder = created.paid.method === FREE_ORDER_METHOD;
         return (
             <>
                 <DialogHeader>
                     <DialogTitle className="flex items-center gap-2">
                         <Check className="h-5 w-5 text-green-600" />
-                        Order #{created.orderNumber} created and paid
+                        Order #{created.orderNumber} created{freeOrder ? ", free" : " and paid"}
                     </DialogTitle>
                     <DialogDescription>
-                        Paid by {paymentMethodLabel(created.paid.method)}. It is confirmed, its stock is taken out and
-                        the customer has been sent the confirmation.
+                        {freeOrder
+                            ? "Nothing to pay, so no payment link was made for it."
+                            : `Paid by ${paymentMethodLabel(created.paid.method)}.`}{" "}
+                        It is confirmed, its stock is taken out and the customer has been sent the confirmation.
                     </DialogDescription>
                 </DialogHeader>
                 {created.paid.warnings.length > 0 ? (
@@ -1224,6 +1243,29 @@ function CreatedView({
                         ))}
                     </ul>
                 ) : null}
+                <DialogFooter>
+                    <Button asChild variant="outline">
+                        <Link href={orderHref}>View order</Link>
+                    </Button>
+                    <Button type="button" onClick={onDone}>
+                        Done
+                    </Button>
+                </DialogFooter>
+            </>
+        );
+    }
+
+    if (created.paid && !created.paid.ok && isFreeTotal(created.total)) {
+        return (
+            <>
+                <DialogHeader>
+                    <DialogTitle>Order #{created.orderNumber} created, not yet confirmed</DialogTitle>
+                    <DialogDescription>It is free, so there is no payment link to send.</DialogDescription>
+                </DialogHeader>
+                <p role="alert" className="text-sm text-destructive">
+                    It could not be confirmed: {created.paid.error} Open the order and press Mark as paid to confirm
+                    it. Nothing is charged.
+                </p>
                 <DialogFooter>
                     <Button asChild variant="outline">
                         <Link href={orderHref}>View order</Link>
