@@ -279,7 +279,7 @@ describe("configuratorWork: what a configurator save records", () => {
   it("measurement and Location edits count only on a Result that is not a Draft, and only what changed", () => {
     const edit = { data: { ...live.data, shoulderLength: "42", notes: "" }, location_id: "loc-2" };
     expect(save({ existing: live, saved: edit, sentKeys: ["name", "shoulderLength", "notes"] })).toEqual([
-      { action: "result.measurements_edit", before: { shoulderLength: "40" }, after: { shoulderLength: "42" } },
+      { action: "result.measurements_edit", after: { changed: ["shoulderLength"] } },
       { action: "result.location_change", before: { location_id: "loc-1" }, after: { location_id: "loc-2" } },
     ]);
     expect(save({ existing: draft, saved: edit, sentKeys: ["shoulderLength"] })).toEqual([]);

@@ -209,10 +209,8 @@ describe("Staff work on a Result from the configurator", () => {
       ["result.location_change", "result.measured_by_change", "result.measurements_edit"].sort(),
     );
     const by = Object.fromEntries(work().map((r) => [r.action, r]));
-    expect(by["result.measurements_edit"]).toMatchObject({
-      before: { shoulderLength: "40" },
-      after: { shoulderLength: "42" },
-    });
+    expect(by["result.measurements_edit"]).toMatchObject({ after: { changed: ["shoulderLength"] } });
+    expect(by["result.measurements_edit"]!.before ?? null).toBeNull();
     expect(by["result.measured_by_change"]).toMatchObject({
       before: { measured_by_type: "staff", measured_by_staff_id: SOLO },
       after: { measured_by_type: "staff", measured_by_staff_id: JESS },
@@ -221,6 +219,37 @@ describe("Staff work on a Result from the configurator", () => {
       before: { location_id: SHOP },
       after: { location_id: ANOTHER_SHOP },
     });
+  });
+
+  it("a measurement edit names only the answers that changed, never what they were or became", async () => {
+    const answers = {
+      name: "Ada Quinn",
+      notes: "Wakes with a stiff neck after night shifts",
+      bloodPressureLevel: "high",
+      acidReflux: "yes",
+      sleepPainAreas: ["neck"],
+    };
+    const edited = {
+      name: "Ada Lovelace-Quinn",
+      notes: "Sharp pain in the lower back since the surgery",
+      bloodPressureLevel: "low",
+      acidReflux: "no",
+      sleepPainAreas: ["lower-back", "hips"],
+    };
+    seed({ status: "held", is_final: true, data: { ...MEASURED, ...answers } });
+    h.staff = STAFF;
+    expect((await post({ data: { ...MEASURED, ...edited } })).status).toBe(200);
+    expect(work()).toEqual([
+      expect.objectContaining({
+        action: "result.measurements_edit",
+        entity_id: ID,
+        after: { changed: ["acidReflux", "bloodPressureLevel", "name", "notes", "sleepPainAreas"] },
+      }),
+    ]);
+    const written = JSON.stringify(work()[0]);
+    for (const value of [...Object.values(answers), ...Object.values(edited)].flat()) {
+      expect(written, `the Audit Log row carries the answer ${value}`).not.toContain(JSON.stringify(value));
+    }
   });
 
   it("Staff saving a submitted Result unchanged records nothing", async () => {

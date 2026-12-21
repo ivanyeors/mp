@@ -120,8 +120,6 @@ function measuredByOf(row: Answers): { measured_by_type: string | null; measured
   return { measured_by_type: type, measured_by_staff_id: type === "staff" ? textOrNull(row.measured_by_staff_id) : null };
 }
 
-const pick = (answers: Answers, keys: readonly string[]) => Object.fromEntries(keys.map((k) => [k, answers[k] ?? null]));
-
 type ConfiguratorSave = {
   autosave: boolean;
   existing: Answers | null;
@@ -166,7 +164,7 @@ function workOfSave(save: ConfiguratorSave): ResultWork[] {
   const was = answersOf(existing.data);
   const now = answersOf(saved.data);
   const edited = save.sentKeys.filter((k) => !sameAnswer(now[k], was[k]));
-  if (edited.length > 0) work.push({ action: "result.measurements_edit", before: pick(was, edited), after: pick(now, edited) });
+  if (edited.length > 0) work.push({ action: "result.measurements_edit", after: { changed: [...edited].sort() } });
   if ("location_id" in saved && textOrNull(saved.location_id) !== textOrNull(existing.location_id)) {
     work.push({
       action: "result.location_change",

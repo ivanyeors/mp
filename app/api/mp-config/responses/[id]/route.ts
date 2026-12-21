@@ -17,6 +17,7 @@ import {
 } from "@/lib/results/admin/response-detail";
 import { requireResultAccess } from "@/lib/results/access";
 import { isAwaitingCard } from "@/lib/results/awaiting-card";
+import { recordResultWork } from "@/lib/results/staff-work-record";
 
 export const runtime = "nodejs";
 
@@ -127,12 +128,20 @@ export async function DELETE(req: NextRequest, ctx: { params: Promise<{ id: stri
     await notifyCompanionRemoved(admin, { companion: row, partner: plan.partner, origin: getPublicOrigin(req) });
   }
 
+  const actor = await getAdminContext();
   await recordAdminAction({
-    actor: await getAdminContext(),
+    actor,
     action: "result.delete",
     entityType: "mp_config_response",
     entityId: parsedParams.data.id,
     before: { status: row?.status ?? null, payment_intent_id: row?.payment_intent_id ?? null },
+  });
+  await recordResultWork({
+    ctx: actor,
+    resultIds: [plan?.cascadeTo],
+    action: "result.cancel",
+    before: { status: plan?.partner?.status ?? null },
+    after: { status: "cancelled", paired_with: parsedParams.data.id, because: "result.delete" },
   });
 
   return NextResponse.json({ ok: true });

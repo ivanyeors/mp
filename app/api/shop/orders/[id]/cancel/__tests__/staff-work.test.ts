@@ -21,32 +21,14 @@ vi.mock("@/lib/shipping/schedule-labels", () => ({ scheduleLabelCancel: vi.fn() 
 vi.mock("@/lib/staff-orders/points", () => ({ releaseCancelledOrderPoints: vi.fn(async () => {}) }));
 vi.mock("@/lib/supabase/server", async () => {
   const { fakeSupabaseAdmin } = await import("@/lib/supabase/__tests__/fake-admin");
-  type Q = ReturnType<ReturnType<typeof fakeSupabaseAdmin>["from"]>;
-  const reopenResultsOfUnpaidOrder = (orderId: unknown) => {
-    for (const r of h.db.mp_config_responses ?? []) {
-      if (r.order_id === orderId && r.status === "awaiting_payment") Object.assign(r, { status: "held", order_id: null, final_amount: null });
-    }
-  };
-  const withReopenTrigger = (q: Q) => {
-    let cancelling = false;
-    const update = q.update;
-    const maybeSingle = q.maybeSingle;
-    return Object.assign(q, {
-      update: (patch: Record<string, unknown>) => ((cancelling = patch.status === "cancelled"), update(patch)),
-      maybeSingle: async () => {
-        const res = await maybeSingle();
-        if (cancelling && res.data && res.data.paid_at == null) reopenResultsOfUnpaidOrder(res.data.id);
-        return res;
-      },
-    });
-  };
+  const { withReopenTrigger } = await import("@/lib/results/__tests__/reopen-results-trigger.fake");
   return {
     supabaseAdmin: () => {
       const client = fakeSupabaseAdmin(h.db);
       return {
         from: (table: string) => {
           const q = client.from(table);
-          if (table === "orders") return withReopenTrigger(q);
+          if (table === "orders") return withReopenTrigger(h.db, q);
           if (table !== "admin_audit_log" || !h.failAudit) return q;
           return { ...q, insert: () => Promise.resolve({ data: null, error: { message: "insert refused" } }) };
         },

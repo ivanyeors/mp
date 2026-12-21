@@ -9,6 +9,7 @@ const h = vi.hoisted(() => ({
   cookie: undefined as string | undefined,
   emails: [] as Array<{ to: string; subject: string; text: string }>,
   user: null as null | { id: string },
+  emailDown: false,
 }));
 
 vi.mock("next/headers", async (orig) => ({
@@ -40,6 +41,7 @@ vi.mock("@/lib/email", async (orig) => ({
   ...(await orig<typeof import("@/lib/email")>()),
   getEmailTransport: () => ({
     send: async (m: { to: string; subject: string; text: string }) => {
+      if (h.emailDown) throw new Error("email transport down");
       h.emails.push(m);
     },
   }),
@@ -116,6 +118,8 @@ const assignRoute = await import("@/app/api/results/[id]/assign/route");
 const requestPaymentRoute = await import("@/app/api/results/[id]/request-payment/route");
 const cardRequestRoute = await import("@/app/api/results/[id]/card-request/route");
 const finishRoute = await import("@/app/api/results/[id]/finish/route");
+const cancelRoute = await import("@/app/api/results/[id]/cancel/route");
+const responseRoute = await import("@/app/api/mp-config/responses/[id]/route");
 
 const ANCHOR = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const COMP = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
@@ -269,6 +273,14 @@ const requestPayment = (id: string, who = PERSONAL) =>
   as(who, () => call(requestPaymentRoute.POST(new Request(`${BASE}/api/results/${id}/request-payment`, { method: "POST" }), params(id))));
 const cardRequest = (id: string) =>
   as(PERSONAL, () => call(cardRequestRoute.POST(new Request(`${BASE}/api/results/${id}/card-request`, { method: "POST" }), params(id))));
+const copyCardLink = (id: string) =>
+  as(PERSONAL, () => call(cardRequestRoute.GET(new Request(`${BASE}/api/results/${id}/card-request`), params(id))));
+const cancelResult = (id: string) =>
+  as(PERSONAL, () => call(cancelRoute.POST(new Request(`${BASE}/api/results/${id}/cancel`, json({})), params(id))));
+const deleteResult = (id: string) =>
+  as(PERSONAL, () =>
+    call(responseRoute.DELETE(new Request(`${BASE}/api/mp-config/responses/${id}`, { method: "DELETE" }) as never, params(id))),
+  );
 const finishBody = (extra: Row = {}) => ({
   preferenceLines: [
     { item_id: 1, quantity: 1, category: "cover" },
@@ -314,6 +326,7 @@ beforeEach(() => {
   h.user = null;
   h.cookie = undefined;
   h.emails = [];
+  h.emailDown = false;
   errorSpy.mockImplementation(() => {});
 });
 
@@ -442,6 +455,95 @@ describe("a hold from a Staff device", () => {
       expect.arrayContaining([row("result.card_request", ANCHOR), row("result.card_request", COMP)]),
     );
     expect(work().slice(before)).toHaveLength(2);
+  });
+});
+
+describe("ending a Paired build records the end on both builds", () => {
+  const pairAssigned = async () => {
+    expect((await holdPair()).status).toBe(200);
+    expect((await assignPillow()).status).toBe(200);
+    expect((await assignBolster()).status).toBe(200);
+    return work().length;
+  };
+  const ended = (from: number) => f.rows("admin_audit_log").filter((r) => String(r.action).startsWith("result.")).slice(from);
+
+  it("cancelling the anchor writes result.cancel on the anchor and on the Mbolster it cancelled", async () => {
+    const before = await pairAssigned();
+    const compWas = R(COMP).status;
+    const res = await cancelResult(ANCHOR);
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    expect(R(COMP).status).toBe("cancelled");
+    expect(work().slice(before)).toEqual([row("result.cancel", ANCHOR), row("result.cancel", COMP)]);
+    const [anchor, partner] = ended(before);
+    expect(anchor!.after).toMatchObject({ status: "cancelled", pairedCancelled: COMP });
+    expect(partner).toMatchObject({ before: { status: compWas }, after: { status: "cancelled", paired_with: ANCHOR } });
+  });
+
+  it("cancelling the Mbolster alone writes one row, on the Mbolster", async () => {
+    const before = await pairAssigned();
+    const anchorWas = R(ANCHOR).status;
+    expect((await cancelResult(COMP)).status).toBe(200);
+    expect(R(ANCHOR).status).toBe(anchorWas);
+    expect(work().slice(before)).toEqual([row("result.cancel", COMP)]);
+  });
+
+  it("deleting the anchor writes result.delete on the anchor and result.cancel on the Mbolster it cancelled", async () => {
+    const before = await pairAssigned();
+    const compWas = R(COMP).status;
+    const res = await deleteResult(ANCHOR);
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    expect(R(COMP).status).toBe("cancelled");
+    expect(work().slice(before)).toEqual([row("result.delete", ANCHOR), row("result.cancel", COMP)]);
+    expect(ended(before)[1]).toMatchObject({
+      before: { status: compWas },
+      after: { status: "cancelled", paired_with: ANCHOR, because: "result.delete" },
+    });
+  });
+
+  it("deleting the Mbolster alone writes one row, on the Mbolster", async () => {
+    const before = await pairAssigned();
+    expect((await deleteResult(COMP)).status).toBe(200);
+    expect(work().slice(before)).toEqual([row("result.delete", COMP)]);
+  });
+});
+
+describe("renewing a Card request without an email", () => {
+  const pairAwaitingCard = async () => {
+    const res = await as(PERSONAL, () => hold(pairedHoldBody(pillowHold({ handover: true }), bolster as never)));
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    return work().length;
+  };
+  const renewals = (from: number) => f.rows("admin_audit_log").filter((r) => r.action === "result.card_request").slice(from);
+
+  it("Copy link renews the request and records it on every build it asks a card for", async () => {
+    const before = await pairAwaitingCard();
+    vi.setSystemTime(new Date(T0.getTime() + 60_000));
+    const copied = await copyCardLink(COMP);
+    expect(copied.status, JSON.stringify(copied.body)).toBe(200);
+    expect(R(ANCHOR).updated_at).toBe(new Date(T0.getTime() + 60_000).toISOString());
+    expect(work().slice(before)).toEqual(
+      expect.arrayContaining([row("result.card_request", ANCHOR), row("result.card_request", COMP)]),
+    );
+    expect(work().slice(before)).toHaveLength(2);
+    for (const r of renewals(before)) expect(r.after).toEqual({ sent_to: null, link_copied: true });
+  });
+
+  it("Copy link on a Result not waiting for a card records nothing", async () => {
+    expect((await copyCardLink(ANCHOR)).status).toBe(409);
+    expect(work()).toEqual([]);
+  });
+
+  it("when the email fails after the request was renewed, the renewal is still recorded, naming no recipient", async () => {
+    const before = await pairAwaitingCard();
+    h.emailDown = true;
+    const resent = await cardRequest(ANCHOR);
+    expect(resent.status).toBe(502);
+    expect(resent.body).toEqual({ error: "The email could not be sent. Copy the link instead." });
+    expect(work().slice(before)).toEqual(
+      expect.arrayContaining([row("result.card_request", ANCHOR), row("result.card_request", COMP)]),
+    );
+    expect(work().slice(before)).toHaveLength(2);
+    for (const r of renewals(before)) expect(r.after).toEqual({ sent_to: null, resent: true });
   });
 });
 

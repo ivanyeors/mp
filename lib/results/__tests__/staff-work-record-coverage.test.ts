@@ -1,5 +1,5 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
-import { basename, dirname, join, relative, resolve } from "node:path";
+import { basename, join } from "node:path";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
 
@@ -8,11 +8,26 @@ const ROOTS = [
   "app/api/staff-orders",
   "app/api/shop/orders/[id]/mp-config-link",
   "app/api/shop/orders/[id]/cancel",
+  "app/api/shop/orders/[id]/route.ts",
   "app/api/mp-config/responses",
 ];
 
 const WRITE_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 const RECORDER = "recordResultWork";
+
+const WRITING_GETS: Record<string, string> = {
+  "app/api/results/[id]/card-request/route.ts GET": "Copy link renews the card request on the Result (renewCardRequest)",
+};
+
+type Helper = { name: string; file: string; reason: string };
+
+const RECORDS_THROUGH: Record<string, Helper> = {
+  "app/api/results/hold/route.ts POST": {
+    name: "submitResult",
+    file: "app/api/results/hold/submit.ts",
+    reason: "the hold is saved by submitResult, which records Measured by set and the card request handover",
+  },
+};
 const STAFF_GUARDS = new Set(["requireAdmin", "requireAnyAdmin", "requireAdminContext", "requireResultAccess", "getAdminContext"]);
 
 type Exception =
@@ -39,7 +54,7 @@ const EXCEPTIONS: Record<string, Exception> = {
   },
   "app/api/results/[id]/cancel/route.ts POST": {
     why: "existing",
-    reason: "already records result.cancel (entity mp_config_response), kept as it is",
+    reason: "records result.cancel on the Result as it did, and with recordResultWork on the Mbolster it cancels",
     actions: ["result.cancel"],
   },
   "app/api/results/[id]/filling-mix/route.ts POST": {
@@ -59,7 +74,7 @@ const EXCEPTIONS: Record<string, Exception> = {
   },
   "app/api/mp-config/responses/[id]/route.ts DELETE": {
     why: "existing",
-    reason: "already records result.delete (entity mp_config_response), kept as it is",
+    reason: "records result.delete on the Result as it did, and result.cancel with recordResultWork on the Mbolster it cancels",
     actions: ["result.delete"],
   },
   "app/api/results/[id]/customer/route.ts POST": {
@@ -143,12 +158,14 @@ function parse(fileName: string, src: string): Parsed {
   }
 
   if (isRoute) {
+    const scanned = (method: string) =>
+      WRITE_METHODS.has(method) || Object.hasOwn(WRITING_GETS, `${fileName} ${method}`);
     for (const s of sf.statements) {
-      if (ts.isFunctionDeclaration(s) && exported(s) && s.name && WRITE_METHODS.has(s.name.text)) {
+      if (ts.isFunctionDeclaration(s) && exported(s) && s.name && scanned(s.name.text)) {
         handlers.push({ name: s.name.text, line: lineOf(s), body: s.body });
       } else if (ts.isVariableStatement(s) && exported(s)) {
         for (const d of s.declarationList.declarations) {
-          if (!ts.isIdentifier(d.name) || !WRITE_METHODS.has(d.name.text)) continue;
+          if (!ts.isIdentifier(d.name) || !scanned(d.name.text)) continue;
           let init = d.initializer;
           if (init && ts.isAsExpression(init)) init = init.expression;
           if (isFunctionLike(init)) handlers.push({ name: d.name.text, line: lineOf(d), body: init.body });
@@ -156,7 +173,7 @@ function parse(fileName: string, src: string): Parsed {
         }
       } else if (ts.isExportDeclaration(s) && s.exportClause && ts.isNamedExports(s.exportClause)) {
         for (const spec of s.exportClause.elements) {
-          if (!WRITE_METHODS.has(spec.name.text)) continue;
+          if (!scanned(spec.name.text)) continue;
           const local = (spec.propertyName ?? spec.name).text;
           if (s.moduleSpecifier || !locals.has(local)) {
             handlers.push({ name: spec.name.text, line: lineOf(spec), body: undefined, unreadable: "re-exported; define the handler in this file" });
@@ -192,30 +209,21 @@ const diskSource: Source = (file) => {
   return existsSync(full) ? readFileSync(full, "utf8") : null;
 };
 
-function moduleFile(fromFile: string, specifier: string): string | null {
-  const base = specifier.startsWith("@/")
-    ? specifier.slice(2)
-    : specifier.startsWith(".")
-      ? relative(process.cwd(), resolve(process.cwd(), dirname(fromFile), specifier))
-      : null;
-  if (base == null) return null;
-  return [`${base}.ts`, `${base}/index.ts`].find((f) => diskSource(f) != null) ?? null;
-}
-
-function recordsWork(file: string, handler: Handler, p: Parsed, source: Source = diskSource): { records: boolean; via?: string } {
+function recordsWork(
+  key: string,
+  handler: Handler,
+  p: Parsed,
+  source: Source = diskSource,
+  through: Record<string, Helper> = RECORDS_THROUGH,
+): { records: boolean; via?: string } {
   const called = calledNames(p, handler.body);
   if (called.has(RECORDER)) return { records: true };
-  for (const fn of called) {
-    const imported = p.imports.get(fn);
-    if (!imported) continue;
-    const target = source === diskSource ? moduleFile(file, imported.from) : imported.from;
-    const src = target ? source(target) : null;
-    if (!target || src == null) continue;
-    const other = parse(target, src);
-    const body = other.exportedFns.get(imported.name);
-    if (body && calledNames(other, body).has(RECORDER)) return { records: true, via: `${target} ${imported.name}` };
-  }
-  return { records: false };
+  const helper = through[key];
+  if (!helper || !called.has(helper.name)) return { records: false };
+  const src = source(helper.file);
+  const other = src == null ? null : parse(helper.file, src);
+  const body = other?.exportedFns.get(helper.name);
+  return other && body && calledNames(other, body).has(RECORDER) ? { records: true, via: `${helper.file} ${helper.name}` } : { records: false };
 }
 
 function sourceFiles(dir: string): string[] {
@@ -259,13 +267,25 @@ describe("every Staff write path on a Result records Staff work", () => {
         "app/api/shop/orders/[id]/cancel/route.ts POST",
         "app/api/mp-config/responses/route.ts POST",
         "app/api/mp-config/responses/[id]/route.ts DELETE",
+        "app/api/shop/orders/[id]/route.ts PATCH",
+        "app/api/results/[id]/card-request/route.ts GET",
       ]),
     );
-    expect(keys.some((k) => k.endsWith(" GET"))).toBe(false);
+    expect(keys.filter((k) => k.endsWith(" GET"))).toEqual(Object.keys(WRITING_GETS));
   });
 
-  it("names no exception for a handler that is gone", () => {
+  it("names no exception, writing GET or recording helper for a handler that is gone", () => {
     expect(Object.keys(EXCEPTIONS).filter((k) => !keys.includes(k))).toEqual([]);
+    expect(Object.keys(WRITING_GETS).filter((k) => !keys.includes(k))).toEqual([]);
+    expect(Object.keys(RECORDS_THROUGH).filter((k) => !keys.includes(k))).toEqual([]);
+  });
+
+  it.each(Object.entries(RECORDS_THROUGH))("%s records through a helper that still records", (key, helper) => {
+    expect(helper.reason.length).toBeGreaterThan(10);
+    const f = found.find((x) => x.key === key)!;
+    expect(recordsWork(key, f, f.parsed).via, `${helper.file} ${helper.name} no longer calls recordResultWork`).toBe(
+      `${helper.file} ${helper.name}`,
+    );
   });
 
   it.each(found.filter((f) => !EXCEPTIONS[f.key]).map((f) => [`${f.file}:${f.line} ${f.name}`, f] as const))(
@@ -273,7 +293,7 @@ describe("every Staff write path on a Result records Staff work", () => {
     (_label, f) => {
       expect(f.unreadable, `${f.key} is ${f.unreadable}`).toBeUndefined();
       expect(
-        recordsWork(f.file, f, f.parsed).records,
+        recordsWork(f.key, f, f.parsed).records,
         `${f.key} changes a Result but never calls recordResultWork (lib/results/staff-work-record.ts). ` +
           "Record the Staff work after the change succeeds, or add it to EXCEPTIONS with its reason.",
       ).toBe(true);
@@ -301,10 +321,10 @@ describe("every Staff write path on a Result records Staff work", () => {
 
 describe("recordsWork", () => {
   const route = "app/api/results/[id]/x/route.ts";
-  const records = (src: string, others: Record<string, string> = {}) => {
+  const records = (src: string, others: Record<string, string> = {}, through: Record<string, Helper> = {}) => {
     const p = parse(route, src);
     const source: Source = (f) => others[f] ?? null;
-    return p.handlers.map((h) => [h.name, h.unreadable ?? recordsWork(route, h, p, source).records]);
+    return p.handlers.map((h) => [h.name, h.unreadable ?? recordsWork(`${route} ${h.name}`, h, p, source, through).records]);
   };
 
   it("fails a write handler that never records, passes one that does", () => {
@@ -314,7 +334,7 @@ describe("recordsWork", () => {
     ]);
   });
 
-  it("checks each handler on its own and ignores reads", () => {
+  it("checks each handler on its own and ignores reads that are not listed as writing", () => {
     const src = `
       export async function GET() { await recordResultWork({}); }
       export async function POST() { await recordResultWork({}); }
@@ -322,18 +342,21 @@ describe("recordsWork", () => {
     expect(records(src)).toEqual([["POST", true], ["DELETE", false]]);
   });
 
-  it("follows a local helper and an imported function that records", () => {
+  it("follows a local helper", () => {
     expect(records(`async function note() { await recordResultWork({}); } export async function POST() { await note(); }`)).toEqual([
       ["POST", true],
     ]);
+  });
+
+  it("follows an imported recorder only where RECORDS_THROUGH names it for that handler", () => {
     const submit = `export async function submitResult() { await recordResultWork({}); }`;
-    expect(records(`import { submitResult } from "lib/x"; export async function POST() { await submitResult(); }`, { "lib/x": submit })).toEqual([
-      ["POST", true],
-    ]);
-    const silent = `export async function submitResult() { return 1; }`;
-    expect(records(`import { submitResult } from "lib/x"; export async function POST() { await submitResult(); }`, { "lib/x": silent })).toEqual([
-      ["POST", false],
-    ]);
+    const handler = `import { submitResult } from "lib/x"; export async function POST() { await submitResult(); }`;
+    const listed = { [`${route} POST`]: { name: "submitResult", file: "lib/x", reason: "saves and records the hold" } };
+    expect(records(handler, { "lib/x": submit })).toEqual([["POST", false]]);
+    expect(records(handler, { "lib/x": submit }, listed)).toEqual([["POST", true]]);
+    expect(records(handler, { "lib/x": `export async function submitResult() { return 1; }` }, listed)).toEqual([["POST", false]]);
+    const other = { [`${route} POST`]: { name: "saveHold", file: "lib/x", reason: "a different helper entirely" } };
+    expect(records(handler, { "lib/x": submit }, other)).toEqual([["POST", false]]);
   });
 
   it("reads const handlers, and refuses what it cannot read", () => {
