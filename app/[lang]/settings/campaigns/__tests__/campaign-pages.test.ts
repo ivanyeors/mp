@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { CustomerSegment } from "@/lib/crm/segment-rules";
+import type { FinalResults } from "@/lib/email-campaigns/completion";
 import type { Campaign } from "@/lib/email-campaigns/rules";
 
 const PARENT = "7c0a1e2b-3d4f-4a5b-8c6d-9e0f1a2b3c4d";
@@ -8,6 +9,8 @@ const h = vi.hoisted(() => ({
   permissions: [] as string[],
   segments: [] as CustomerSegment[] | Error,
   campaigns: new Map<string, Campaign>(),
+  final: null as FinalResults | null,
+  frozen: [] as string[],
 }));
 vi.mock("@/lib/auth/admin", () => ({
   requireAdminPage: vi.fn(async () => ({ email: "owner@mpillow.com", memberId: "m1", userId: "u1", permissions: new Set(h.permissions) })),
@@ -25,7 +28,12 @@ vi.mock("@/lib/email-campaigns/store", () => ({
   listCampaigns: vi.fn(async () => [...h.campaigns.values()].map((campaign) => ({ campaign, stats: { handed: 0, firstSentAt: null, lastSentAt: null } }))),
   getCampaignStats: vi.fn(async () => null),
   readWaveStats: vi.fn(async () => ({ own: [] })),
-  readCampaignResults: vi.fn(async () => null),
+  readCampaignResults: vi.fn(async () => ({ total: "live" })),
+  freezeDueResults: vi.fn(async (_admin: unknown, id?: string) => {
+    h.frozen.push(id ?? "all");
+    return 1;
+  }),
+  readFinalResults: vi.fn(async () => h.final),
 }));
 vi.mock("../points-live", () => ({ campaignPointsLive: vi.fn(async () => true) }));
 vi.mock("../ai-writing", () => ({ campaignAiWriting: vi.fn(async () => ({ on: false })) }));
@@ -71,6 +79,8 @@ const newPage = async (query: Record<string, string>) =>
 const savedPage = async () => ((await CampaignPage({ params: Promise.resolve({ lang: "en-US", id: SAVED }), searchParams: Promise.resolve({}) })) as { props: Props }).props;
 
 beforeEach(() => {
+  h.final = null;
+  h.frozen = [];
   h.permissions = ["campaigns", "customers", "customers-edit"];
   h.segments = [
     segment("seg-tan", "Mrs Tan", { search: "tan@example.com", tags: "vip-only" }),
@@ -158,5 +168,29 @@ describe("New campaign at ?after=&before= (slice 07)", () => {
     expect((await newPage({ before: C })).slotBefore).toBeNull();
     h.campaigns.set(C, { ...campaign(C, "C"), audience: "segment", segmentId: "seg-c", lockedAt: "2026-11-02T00:00:00Z" });
     expect((await newPage({ after: `${PARENT}:sent`, before: C })).slotBefore).toBeNull();
+  });
+});
+
+describe("a completed campaign's page", () => {
+  it("writes its final results once they are due, then shows those and not the live numbers", async () => {
+    h.campaigns.set(SAVED, { ...campaign(SAVED, "December"), lockedAt: "2026-11-02T00:00:00Z", completedAt: "2026-12-01T00:00:00Z" });
+    const stats = { handed: 40, resultsFinalAt: "2026-12-31T00:00:00Z" } as unknown as FinalResults["stats"];
+    h.final = { finalAt: "2026-12-31T00:00:00Z", countedAt: "2027-01-01T00:00:00Z", stats, results: { total: "final" } as unknown as FinalResults["results"] };
+    const props = await savedPage();
+    expect(h.frozen).toEqual([SAVED]);
+    expect(props.stats).toBe(stats);
+    expect(props.results).toEqual({ total: "final" });
+    expect(props.final).toEqual({ finalAt: "2026-12-31T00:00:00Z", countedAt: "2027-01-01T00:00:00Z" });
+  });
+
+  it("shows the live numbers while it is still measuring, and freezes nothing for a campaign not completed", async () => {
+    h.campaigns.set(SAVED, { ...campaign(SAVED, "December"), lockedAt: "2026-11-02T00:00:00Z", completedAt: "2026-12-20T00:00:00Z" });
+    const measuring = await savedPage();
+    expect(measuring.results).toEqual({ total: "live" });
+    expect(measuring.final).toBeNull();
+    h.frozen = [];
+    h.campaigns.set(SAVED, { ...campaign(SAVED, "December"), lockedAt: "2026-11-02T00:00:00Z" });
+    expect((await savedPage()).final).toBeNull();
+    expect(h.frozen).toEqual([]);
   });
 });

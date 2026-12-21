@@ -14,7 +14,7 @@ export async function readCampaignProgress(
   { now, dailyLimit }: { now: Date; dailyLimit: number | null },
 ): Promise<Map<string, ProgressAnswer>> {
   // ponytail: reads each started campaign's whole audience on every page load; fine for tens of campaigns over a few thousand customers. Past that, count who is left in a SQL view.
-  const started = items.filter((i) => i.campaign.lockedAt);
+  const started = items.filter((i) => i.campaign.lockedAt && !i.campaign.completedAt);
   const answers = await Promise.all(
     started.map(async ({ campaign, stats }): Promise<[string, ProgressAnswer]> => {
       try {

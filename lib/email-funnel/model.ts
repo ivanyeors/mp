@@ -40,7 +40,7 @@ export type FunnelSegmentFact = Pick<CustomerSegment, "id" | "name" | "count" | 
 };
 
 export interface FunnelCampaignFact {
-  campaign: Pick<Campaign, "id" | "name" | "subject" | "audience" | "segmentId" | "excludeSegmentIds" | "lockedAt" | "createdAt"> & {
+  campaign: Pick<Campaign, "id" | "name" | "subject" | "audience" | "segmentId" | "excludeSegmentIds" | "lockedAt" | "createdAt" | "completedAt"> & {
     keepSending?: Pick<KeepSending, "on" | "dailyCap" | "pausedAt" | "pausedReason" | "holdoutAt">;
   };
   stats: Pick<CampaignStats, "handed" | "firstSentAt" | "lastSentAt">;
@@ -83,6 +83,7 @@ export type StepState =
   | { state: "not_set_up"; label: string }
   | { state: "draft"; label: string }
   | { state: "started"; label: string }
+  | { state: "completed"; label: string }
   | { state: "keeps_sending"; label: string; dailyCap: number }
   | { state: "paused"; label: string; reason: string | null };
 
@@ -234,6 +235,7 @@ function playbookWords(starterId: string): { name: string; subject: string } | n
 
 export function campaignState(c: FunnelCampaignFact["campaign"]): StepState {
   if (!c.lockedAt) return { state: "draft", label: "Draft" };
+  if (c.completedAt) return { state: "completed", label: "Completed" };
   const k = c.keepSending;
   if (k?.on && k.pausedAt) {
     return { state: "paused", label: k.pausedReason ? `Paused: ${k.pausedReason}` : "Paused by a person", reason: k.pausedReason };
@@ -248,9 +250,10 @@ const PROGRESS: Record<StepState["state"], number> = {
   words_waiting: 0,
   not_set_up: 0,
   draft: 1,
-  started: 2,
-  paused: 3,
-  keeps_sending: 4,
+  completed: 2,
+  started: 3,
+  paused: 4,
+  keeps_sending: 5,
 };
 
 const byStart = (a: FunnelCampaignFact, b: FunnelCampaignFact) =>

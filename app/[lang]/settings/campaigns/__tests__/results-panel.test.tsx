@@ -71,3 +71,63 @@ describe("CampaignResultsPanel", () => {
     expect(held).toContain("Bought within 30 days 0 — · 0 after a click");
   });
 });
+
+describe("CampaignResultsPanel: completion (ADR 0073)", () => {
+  const NOW = new Date("2026-12-21T06:00:00Z");
+  const numbers = stats({ handed: 240, clicked: 31, bought: 9, boughtTotal: 2140, counting: 12 });
+  const rows = resultsFromRows([row("sent", "new", { people: 240, clicked: 31, bought: 9, bought_total: 2140 })]);
+  const render = (props: Partial<Parameters<typeof CampaignResultsPanel>[0]>) =>
+    renderToStaticMarkup(<CampaignResultsPanel stats={numbers} results={rows} now={NOW} {...props} />);
+
+  it("while it sends, says the numbers grow and offers to complete it", () => {
+    const html = render({ onComplete: () => undefined });
+    expect(html).toContain('data-results-state="sending"');
+    expect(text(html)).toContain("Still sending: these numbers grow with every wave. Complete the campaign when it is done");
+    expect(text(html)).toContain("Complete campaign");
+    expect(text(html)).toContain("Still counting: 12 of them");
+  });
+
+  it("offers no button without a way to complete", () => {
+    expect(text(render({}))).not.toContain("Complete campaign");
+  });
+
+  it("once completed, says until when purchases still count, and offers nothing", () => {
+    const html = render({
+      onComplete: () => undefined,
+      completion: { completedAt: "2026-12-20T00:00:00Z", resultsFinalAt: "2027-01-19T00:00:00Z", final: null },
+    });
+    expect(html).toContain('data-results-state="measuring"');
+    expect(text(html)).toContain("Completed on 20 Dec 2026: it sends no more. Purchases still count until 19 Jan 2027");
+    expect(text(html)).not.toContain("Complete campaign");
+    expect(text(html)).toContain("Still counting");
+  });
+
+  it("once final, says when they were counted, and nothing is still counting", () => {
+    const html = render({
+      completion: {
+        completedAt: "2026-10-01T00:00:00Z",
+        resultsFinalAt: "2026-10-31T00:00:00Z",
+        final: { finalAt: "2026-10-31T00:00:00Z", countedAt: "2026-10-31T02:00:00Z" },
+      },
+    });
+    expect(html).toContain('data-results-state="final"');
+    expect(text(html)).toContain("These are its final results, counted on 31 Oct 2026");
+    expect(text(html)).not.toContain("Still counting");
+    expect(text(html)).toContain("Sent 240");
+  });
+
+  it("a completed campaign nobody was sent says so", () => {
+    const html = text(
+      renderToStaticMarkup(
+        <CampaignResultsPanel
+          stats={NO_STATS}
+          results={null}
+          now={NOW}
+          completion={{ completedAt: "2026-12-20T00:00:00Z", resultsFinalAt: "2026-12-20T00:00:00Z", final: { finalAt: "2026-12-20T00:00:00Z", countedAt: "2026-12-20T00:00:00Z" } }}
+        />,
+      ),
+    );
+    expect(html).toContain("Nobody was sent it.");
+    expect(html).toContain("final results");
+  });
+});

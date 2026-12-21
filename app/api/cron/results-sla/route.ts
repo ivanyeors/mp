@@ -43,6 +43,7 @@ import { runCrmTelegramUpdates } from "@/lib/crm/telegram-updates-server";
 import { runAftercareMessages } from "@/lib/aftercare/job";
 import { runDraftReminders } from "@/lib/draft-reminders/server";
 import { runKeptSendingFromEnv } from "@/lib/email-campaigns/keep-sending-server";
+import { freezeDueResults } from "@/lib/email-campaigns/store";
 import { runPointsEarn, runPointsMilestones } from "@/lib/points/earn";
 import { releaseStalePointReservations } from "@/lib/points/spend";
 import { expireStaffOrderLinks } from "@/lib/staff-orders/expire";
@@ -508,6 +509,13 @@ export async function GET(req: Request) {
     keptSending = { ok: false, error: e instanceof Error ? e.message : "kept sending failed" };
   }
 
+  let campaignFinalResults: { ok: true; written: number } | { ok: false; error: string };
+  try {
+    campaignFinalResults = { ok: true, written: await freezeDueResults(admin) };
+  } catch (e) {
+    campaignFinalResults = { ok: false, error: e instanceof Error ? e.message : "final results failed" };
+  }
+
   const points = await runPointsEarn(admin, now);
 
   const pointsMilestones = await runPointsMilestones(admin, now);
@@ -652,6 +660,7 @@ export async function GET(req: Request) {
     aftercare,
     draftReminders,
     keptSending,
+    campaignFinalResults,
     points,
     pointsMilestones,
     pointsReservations,

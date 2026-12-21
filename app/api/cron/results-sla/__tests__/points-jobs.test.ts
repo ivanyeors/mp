@@ -78,7 +78,9 @@ describe("the daily job releases earned points and stale reservations, and expir
       expect(Date.parse(args.p_now)).toBeGreaterThanOrEqual(before - 1000);
       expect(Date.parse(args.p_now)).toBeLessThanOrEqual(Date.now());
     }
-    expect(h.rpc).toHaveBeenCalledTimes(3);
+    expect(h.rpc.mock.calls.filter(([fn]) => fn !== "freeze_email_campaign_results")).toHaveLength(3);
+    expect(calls("freeze_email_campaign_results")).toHaveLength(1);
+    expect(body.campaignFinalResults).toEqual({ ok: true, written: 0 });
   });
 
   it("with points on, still expires nothing and reminds nobody", async () => {
@@ -86,6 +88,7 @@ describe("the daily job releases earned points and stale reservations, and expir
     h.rpc.mockResolvedValue({ data: 0, error: null });
     await tick();
     expect(h.rpc.mock.calls.map(([fn]) => fn).sort()).toEqual([
+      "freeze_email_campaign_results",
       "grant_due_milestone_bonuses",
       "release_earned_points",
       "release_stale_point_reservations",

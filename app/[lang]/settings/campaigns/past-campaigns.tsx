@@ -6,7 +6,7 @@ import type { PastCampaign } from "@/lib/email-campaigns/store";
 import { formatAdminDate } from "@/lib/format/admin-date";
 import { listPastCampaignsAction } from "./actions";
 
-const pastStatus = (c: PastCampaign) => (c.archived ? "Archived" : c.started ? "Started" : "Draft");
+const pastStatus = (c: PastCampaign) => (c.archived ? "Archived" : c.completed ? "Completed" : c.started ? "Started" : "Draft");
 
 export function PastCampaigns({ onPick, busy }: { onPick: (id: string) => void; busy: boolean }) {
     const [list, setList] = useState<PastCampaign[] | null>(null);
