@@ -16,7 +16,7 @@ export const CUSTOMER_ORDER_COLUMNS = [
 
 export const CUSTOMER_ORDER_ITEM_COLUMNS = [
   "id", "order_id", "variant_id", "sku", "product_title", "variant_title", "image_url",
-  "quantity", "returned_quantity", "unit_price", "total_price",
+  "quantity", "returned_quantity", "unit_price", "total_price", "discount_amount",
   "customization_id", "customization_snapshot", "kind", "service_key", "created_at",
 ] as const;
 

@@ -2,9 +2,13 @@ import { describe, expect, it } from "vitest";
 
 import {
   CreateStaffOrderSchema,
+  LineDiscountSchema,
   StaffOrderDraftSchema,
   isPayLinkToken,
+  lineDiscountLabel,
+  lineDiscountOff,
   mergeQuantities,
+  mergeUndiscounted,
   payLinkExpiry,
   payLinkState,
   subtotals,
@@ -111,5 +115,45 @@ describe("Payment link state", () => {
     expect(isPayLinkToken("5a1e5a1e-0000-4000-8000-0000000f0009")).toBe(true);
     expect(isPayLinkToken("../../etc")).toBe(false);
     expect(isPayLinkToken(42)).toBe(false);
+  });
+});
+
+describe("line discounts", () => {
+  const ok = (v: unknown) => LineDiscountSchema.safeParse(v).success;
+
+  it("takes a share up to 100%, or whole cents, and never nothing", () => {
+    expect(ok({ kind: "percent", value: 100 })).toBe(true);
+    expect(ok({ kind: "percent", value: 12.5 })).toBe(true);
+    expect(ok({ kind: "percent", value: 100.01 })).toBe(false);
+    expect(ok({ kind: "percent", value: 0 })).toBe(false);
+    expect(ok({ kind: "percent", value: 0.125 })).toBe(false);
+    expect(ok({ kind: "amount", value: 0.29 })).toBe(true);
+    expect(ok({ kind: "amount", value: 0.295 })).toBe(false);
+    expect(ok({ kind: "amount", value: -5 })).toBe(false);
+    expect(ok({ kind: "fixed", value: 5 })).toBe(false);
+  });
+
+  it("works out what comes off, refusing dollars over the line", () => {
+    expect(lineDiscountOff(78, { kind: "percent", value: 100 })).toBe(78);
+    expect(lineDiscountOff(39, { kind: "percent", value: 12.5 })).toBe(4.88);
+    expect(lineDiscountOff(39, { kind: "amount", value: 39 })).toBe(39);
+    expect(lineDiscountOff(39, { kind: "amount", value: 39.01 })).toBeNull();
+  });
+
+  it("names a discount the way Staff gave it", () => {
+    const money = (n: number) => `$${n.toFixed(2)}`;
+    expect(lineDiscountLabel({ kind: "percent", value: 100 }, money)).toBe("Free");
+    expect(lineDiscountLabel({ kind: "percent", value: 12.5 }, money)).toBe("12.5% off");
+    expect(lineDiscountLabel({ kind: "amount", value: 5 }, money)).toBe("$5.00 off");
+  });
+
+  it("folds repeated rows together only when none has a discount", () => {
+    expect(mergeUndiscounted([{ id: "a", quantity: 1 }, { id: "a", quantity: 2 }], "id")).toEqual([{ id: "a", quantity: 3 }]);
+    expect(
+      mergeUndiscounted([{ id: "a", quantity: 1, discount: { kind: "amount" as const, value: 5 } }, { id: "b", quantity: 1 }], "id"),
+    ).toHaveLength(2);
+    expect(
+      mergeUndiscounted([{ id: "a", quantity: 1, discount: { kind: "amount" as const, value: 5 } }, { id: "a", quantity: 1 }], "id"),
+    ).toBeNull();
   });
 });

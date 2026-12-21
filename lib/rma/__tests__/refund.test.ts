@@ -118,3 +118,29 @@ describe("rmaRefundAmount", () => {
     expect(rmaRefundAmount(o, twoHundredDollarLines, [{ order_item_id: "zzz", quantity: 1 }])).toBe(0);
   });
 });
+
+describe("rmaRefundAmount with Staff's line discounts", () => {
+  const pillow = { ...goods("pillow", 190), discount_amount: 0 };
+  const freeCover = { ...goods("cover", 32), discount_amount: 32 };
+  const lines = [pillow, freeCover];
+  const returning = (id: string, quantity = 1) => [{ order_item_id: id, quantity }];
+
+  it("never refunds a line given free, with no code on the order", () => {
+    const o = order({ subtotal: 222, discount_amount: 32, total: 190 });
+    expect(rmaRefundAmount(o, lines, returning("cover"))).toBe(0);
+    expect(rmaRefundAmount(o, lines, returning("pillow"))).toBe(190);
+  });
+
+  it("with an order-wide code as well, refunds the paid share and still nothing for the free line", () => {
+    const o = order({ subtotal: 222, discount_amount: 51, total: 171, coupons: orderWide });
+    expect(rmaRefundAmount(o, lines, returning("pillow"))).toBe(171);
+    expect(rmaRefundAmount(o, lines, returning("cover"))).toBe(0);
+  });
+
+  it("where a scoped code sends it to the list price, takes the line discount off that price", () => {
+    const covers = { ...goods("covers", 64), quantity: 2, unit_price: 32, discount_amount: 32 };
+    const o = order({ subtotal: 254, discount_amount: 51, total: 203, coupons: { applies_to: { product_ids: ["prod-a"] } } });
+    expect(rmaRefundAmount(o, [pillow, covers], returning("covers"))).toBe(16);
+    expect(rmaRefundAmount(o, [pillow, covers], returning("pillow"))).toBe(190);
+  });
+});

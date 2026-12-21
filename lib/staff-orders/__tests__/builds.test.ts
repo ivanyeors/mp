@@ -645,6 +645,35 @@ describe("the order a build becomes", () => {
     expect(new Set(items.filter((i) => i.variant_id === PILLOW).map((i) => i.customization_id)).size).toBe(2);
   });
 
+  it("keeps each build's own discount when two of the same pillow are on the order, one given away", async () => {
+    const moreAtTheBack = [...TEMPLATE_CELLS, cell("center", "back", 1, FILL_S)];
+    const q = await quoted({
+      builds: [
+        build({ placements: moreAtTheBack, discount: { kind: "percent", value: 100 } }),
+        build({ discount: { kind: "amount", value: 60 } }),
+      ],
+    });
+    expect(q.lines.map((l) => [l.unitPrice, l.discount])).toEqual([
+      [460, { kind: "percent", value: 100, amount: 460 }],
+      [460, { kind: "amount", value: 60, amount: 60 }],
+    ]);
+    expect(q).toMatchObject({ subtotal: 920, lineDiscountAmount: 520, discountAmount: 520, total: 400 });
+    const created = await createStaffOrder(admin(), q, ACTOR, NOW);
+    if (!created.ok) throw new Error(created.error);
+    const items = h.db.order_items.filter((i) => i.order_id === created.orderId);
+    expect(items.map((i) => [i.variant_id, i.total_price, i.discount_amount])).toEqual([
+      [PILLOW, 460, 460],
+      [PILLOW, 460, 60],
+    ]);
+    expect(h.db.orders.find((o) => o.id === created.orderId)).toMatchObject({ discount_amount: 520, total: 400 });
+  });
+
+  it("refuses dollars off a build that come to more than the build", async () => {
+    expect(await refusal({ builds: [build({ discount: { kind: "amount", value: 460.01 } })] })).toBe(
+      "Mpillow Premium · Size M comes to S$460.00, so S$460.01 can't come off it. Take less off, or use 100% to make it free.",
+    );
+  });
+
   it("takes out the recipe and the chosen fillings, for a pillow and for a bolster", async () => {
     h.msrp = 190;
     const q = await quoted({

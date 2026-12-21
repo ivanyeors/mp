@@ -2,13 +2,13 @@ import type { PaidHowDraft } from "@/components/settings/paid-how-fields";
 import { readSessionMarker } from "@/hooks/use-session-marker";
 import { browserDraftStore, readDraft, type DraftStore } from "@/lib/editor-drafts";
 import type { ServiceKey } from "@/lib/pricing/service-prices";
-import { MAX_GOODS_QUANTITY, MAX_SERVICE_QUANTITY } from "@/lib/staff-orders/shared";
+import { LineDiscountSchema, MAX_GOODS_QUANTITY, MAX_SERVICE_QUANTITY, type LineDiscount } from "@/lib/staff-orders/shared";
 import type { OrderBuild } from "./order-build-dialog";
 
 export type OrderLine =
-    | { kind: "goods"; id: string; quantity: number }
-    | { kind: "build"; id: string; key: number; quantity: number; build: OrderBuild }
-    | { kind: "service"; id: ServiceKey; quantity: number };
+    | { kind: "goods"; id: string; quantity: number; discount?: LineDiscount }
+    | { kind: "build"; id: string; key: number; quantity: number; build: OrderBuild; discount?: LineDiscount }
+    | { kind: "service"; id: ServiceKey; quantity: number; discount?: LineDiscount };
 
 export type AddressForm = {
     recipient: string;
@@ -120,6 +120,7 @@ function isBuild(v: unknown): v is OrderBuild {
 
 function isLine(v: unknown): v is OrderLine {
     if (!isShape(v) || !isString(v.id) || v.id === "") return false;
+    if (v.discount !== undefined && !LineDiscountSchema.safeParse(v.discount).success) return false;
     if (v.kind === "goods") return inRange(v.quantity, MAX_GOODS_QUANTITY);
     if (v.kind === "service") return inRange(v.quantity, MAX_SERVICE_QUANTITY);
     if (v.kind === "build") return inRange(v.quantity, MAX_GOODS_QUANTITY) && Number.isInteger(v.key) && isBuild(v.build);

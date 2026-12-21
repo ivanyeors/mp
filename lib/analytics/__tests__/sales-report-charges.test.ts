@@ -48,3 +48,21 @@ describe("which Orders the sales report counts as sold", () => {
     expect(report.summary).toMatchObject({ orderCount: 1, revenue: 30 });
   });
 });
+
+describe("a line Staff gave away", () => {
+  it("takes none of the order's revenue", async () => {
+    const charged = sale("by-stripe", 30).item;
+    h.db.orders = [{ id: "by-stripe", paid_at: AT }];
+    h.db.order_margins = [{ order_id: "by-stripe", cogs: 20, gross_margin: 10 }];
+    h.db.order_items = [
+      charged,
+      { ...charged, id: "line-free", service_key: "measurement_basic", product_title: "Measurement service (Basic)", total_price: 50, discount_amount: 50 },
+    ];
+    h.db.order_payments = [h.db.order_payments[0]];
+    const report = await loadSalesReport(NOVEMBER);
+    const revenueOf = (label: string) => report.parts.find((r) => r.label === label)?.revenue;
+    expect(report.summary.revenue).toBe(30);
+    expect(revenueOf("Re-adjustment service")).toBe(30);
+    expect(revenueOf("Measurement service (Basic)")).toBe(0);
+  });
+});

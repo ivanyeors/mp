@@ -298,6 +298,7 @@ export interface OrderItem {
   returned_quantity?: number;
   unit_price: number;
   total_price: number;
+  discount_amount?: number | null;
   unit_cost?: number | null;
   total_cost?: number | null;
   customization_id?: string | null;

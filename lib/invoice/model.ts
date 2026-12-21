@@ -26,11 +26,19 @@ export type InvoiceOrderItem = {
   quantity: number | string;
   unit_price: number | string;
   total_price: number | string;
+  discount_amount?: number | string | null;
 };
 
 export type InvoiceCustomer = { first_name: string | null; last_name: string | null } | null;
 
-export type InvoiceLine = { title: string; detail: string | null; quantity: number; unitPrice: number; total: number };
+export type InvoiceLine = {
+  title: string;
+  detail: string | null;
+  quantity: number;
+  unitPrice: number;
+  total: number;
+  discount: number;
+};
 
 export type Invoice = {
   number: string;
@@ -41,6 +49,7 @@ export type Invoice = {
   lines: InvoiceLine[];
   subtotal: number;
   shipping: number;
+  lineDiscount: number | null;
   discount: { code: string | null; amount: number } | null;
   points: { count: number; amount: number } | null;
   tax: number;
@@ -71,7 +80,8 @@ function nameOf(customer: InvoiceCustomer, order: InvoiceOrder): string | null {
 export function invoiceOf(order: InvoiceOrder, items: InvoiceOrderItem[], customer: InvoiceCustomer): Invoice | null {
   if (!order.paid_at) return null;
   const pointsAmount = num(order.points_discount);
-  const discountAmount = cents(num(order.discount_amount) - pointsAmount);
+  const lineDiscount = cents(items.reduce((t, i) => t + num(i.discount_amount), 0));
+  const discountAmount = cents(num(order.discount_amount) - pointsAmount - lineDiscount);
   const refunded = num(order.amount_refunded);
   return {
     number: order.order_number,
@@ -85,9 +95,11 @@ export function invoiceOf(order: InvoiceOrder, items: InvoiceOrderItem[], custom
       quantity: num(i.quantity),
       unitPrice: num(i.unit_price),
       total: num(i.total_price),
+      discount: num(i.discount_amount),
     })),
     subtotal: num(order.subtotal),
     shipping: num(order.shipping_amount),
+    lineDiscount: lineDiscount > 0 ? lineDiscount : null,
     discount: discountAmount > 0 ? { code: order.coupon_code, amount: discountAmount } : null,
     points: num(order.points_spent) > 0 ? { count: num(order.points_spent), amount: pointsAmount } : null,
     tax: num(order.tax_amount),
@@ -104,6 +116,6 @@ export function invoiceOf(order: InvoiceOrder, items: InvoiceOrderItem[], custom
 export const INVOICE_ORDER_COLUMNS =
   "id, order_number, email, currency, subtotal, shipping_amount, tax_amount, discount_amount, points_spent, points_discount, coupon_code, total, amount_refunded, status, paid_at, payment_method, shipping_address, customer_id";
 
-export const INVOICE_ITEM_COLUMNS = "product_title, variant_title, quantity, unit_price, total_price";
+export const INVOICE_ITEM_COLUMNS = "product_title, variant_title, quantity, unit_price, total_price, discount_amount";
 
 export const invoiceFileName = (invoice: Pick<Invoice, "number">) => `Mpillow-invoice-${invoice.number}.pdf`;

@@ -30,11 +30,17 @@ export function pointsUsedRow(spent: number): { label: string; dollars: number }
   return { label: `Points used (${Math.round(spent).toLocaleString("en-SG")})`, dollars: pointsToDollars(spent) };
 }
 
+export function orderLineDiscounts(items: readonly { discount_amount?: number | string | null }[] | null | undefined): number {
+  return Math.round((items ?? []).reduce((t, i) => t + Math.max(0, Number(i.discount_amount ?? 0)), 0) * 100) / 100;
+}
+
 export function splitOrderDiscount(
   discountAmount: number,
   pointsSpent: number | null | undefined,
-): { discount: number; pointsUsed: { label: string; dollars: number } | null } {
+  lineDiscounts = 0,
+): { discount: number; lineDiscount: number; pointsUsed: { label: string; dollars: number } | null } {
   const pointsUsed = pointsUsedRow(Number(pointsSpent ?? 0));
-  const discount = Math.round((Number(discountAmount) - (pointsUsed?.dollars ?? 0)) * 100) / 100;
-  return { discount: Math.max(0, discount), pointsUsed };
+  const lineDiscount = Math.round(Math.max(0, lineDiscounts) * 100) / 100;
+  const discount = Math.round((Number(discountAmount) - (pointsUsed?.dollars ?? 0) - lineDiscount) * 100) / 100;
+  return { discount: Math.max(0, discount), lineDiscount, pointsUsed };
 }

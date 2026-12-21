@@ -8,6 +8,7 @@ import { DEFAULT_LOCALE, isSupportedLocale, type Locale } from "@/lib/i18n/local
 import { getMessages } from "@/lib/i18n/messages";
 import { withLocale } from "@/lib/i18n/routing";
 import { collectLocationOf } from "@/lib/shipping/self-collect";
+import { orderLineDiscounts } from "@/lib/points/order-lines";
 import { getCurrentCustomerId } from "@/lib/shop/customer-addresses";
 import { loadPayLinkByToken, type LoadedPayLink } from "@/lib/staff-orders/link";
 import { readPayPointsView } from "@/lib/staff-orders/points";
@@ -192,7 +193,8 @@ function OrderSummary({
   fill: (s: string, values: Record<string, string>) => string;
 }) {
   const { order, items } = loaded;
-  const couponDiscount = Math.round((order.discount_amount - order.points_discount) * 100) / 100;
+  const lineDiscount = orderLineDiscounts(items);
+  const couponDiscount = Math.round((order.discount_amount - order.points_discount - lineDiscount) * 100) / 100;
   const address = (order.shipping_address ?? {}) as Record<string, string | null | undefined>;
   const collect = collectLocationOf(order.shipping_address);
   const addressLines = [
@@ -219,7 +221,16 @@ function OrderSummary({
                 {i.variant_title ? <p className="text-xs text-muted-foreground">{i.variant_title}</p> : null}
               </td>
               <td className="whitespace-nowrap py-2 pr-2 text-right align-top text-muted-foreground">× {i.quantity}</td>
-              <td className="whitespace-nowrap py-2 text-right align-top tabular-nums">{fmt(i.total_price)}</td>
+              <td className="whitespace-nowrap py-2 text-right align-top tabular-nums">
+                {i.discount_amount > 0 ? (
+                  <>
+                    <s className="block text-xs text-muted-foreground">{fmt(i.total_price)}</s>
+                    {fmt(Math.round((i.total_price - i.discount_amount) * 100) / 100)}
+                  </>
+                ) : (
+                  fmt(i.total_price)
+                )}
+              </td>
             </tr>
           ))}
         </tbody>
@@ -228,6 +239,7 @@ function OrderSummary({
       <dl className="space-y-1 border-t pt-3 text-sm">
         <Row label={t.subtotal} value={fmt(order.subtotal)} />
         {order.shipping_amount > 0 ? <Row label={t.shipping} value={fmt(order.shipping_amount)} /> : null}
+        {lineDiscount > 0 ? <Row label={t.discount} value={`− ${fmt(lineDiscount)}`} /> : null}
         {couponDiscount > 0 ? (
           <Row
             label={order.coupon_code ? `${t.discount} (${order.coupon_code})` : t.discount}

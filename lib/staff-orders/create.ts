@@ -2,7 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { orderLinesCosts } from "@/lib/ecommerce/order-line-cost";
 import type { StaffOrderQuote } from "@/lib/staff-orders/quote";
-import { lineTotal, payLinkExpiry } from "@/lib/staff-orders/shared";
+import { lineDiscountLabel, lineTotal, payLinkExpiry, type StaffOrderLine } from "@/lib/staff-orders/shared";
 
 export type StaffOrderActor = { userId: string; email: string };
 
@@ -16,6 +16,31 @@ export type CreatedStaffOrder = {
 export type CreateOutcome =
   | ({ ok: true } & CreatedStaffOrder)
   | { ok: false; status: number; error: string };
+
+const sgd = (n: number) => `S$${n.toFixed(2)}`;
+
+function lineName(line: StaffOrderLine): string {
+  return line.kind === "goods" ? [line.title, line.variantTitle].filter(Boolean).join(" · ") : line.title;
+}
+
+export function lineDiscountsNote(lines: readonly StaffOrderLine[]): {
+  text: string;
+  metadata: Array<{ line: string; kind: string; value: number; amount: number }>;
+} | null {
+  const discounted = lines.filter((l) => l.discount);
+  if (discounted.length === 0) return null;
+  return {
+    text: discounted
+      .map((l) => `${lineName(l)}: ${lineDiscountLabel(l.discount!, sgd)} (−${sgd(l.discount!.amount)})`)
+      .join("; "),
+    metadata: discounted.map((l) => ({
+      line: lineName(l),
+      kind: l.discount!.kind,
+      value: l.discount!.value,
+      amount: l.discount!.amount,
+    })),
+  };
+}
 
 export async function createStaffOrder(
   admin: SupabaseClient,
@@ -124,6 +149,7 @@ export async function createStaffOrder(
         quantity: line.quantity,
         unit_price: line.unitPrice,
         total_price: lineTotal(line),
+        discount_amount: line.discount?.amount ?? 0,
         unit_cost: cost.unit_cost,
         total_cost: cost.total_cost,
       };
@@ -141,6 +167,7 @@ export async function createStaffOrder(
       quantity: line.quantity,
       unit_price: line.unitPrice,
       total_price: lineTotal(line),
+      discount_amount: line.discount?.amount ?? 0,
       unit_cost: unitCost,
       total_cost: unitCost == null ? null : Math.round(unitCost * line.quantity * 100) / 100,
     };
@@ -166,11 +193,18 @@ export async function createStaffOrder(
     .single();
   if (linkError || !link) return undo(linkError?.message ?? "Failed to create the payment link");
 
+  const discounts = lineDiscountsNote(quote.lines);
   await admin.from("order_timeline").insert({
     order_id: orderId,
     event_type: "order_created",
-    message: `Staff order created by ${actor.email}. Awaiting payment through its payment link.`,
-    metadata: { source: "staff_order", created_by: actor.email },
+    message: `Staff order created by ${actor.email}. Awaiting payment through its payment link.${
+      discounts ? ` Line discounts: ${discounts.text}.` : ""
+    }`,
+    metadata: {
+      source: "staff_order",
+      created_by: actor.email,
+      ...(discounts ? { line_discounts: discounts.metadata } : {}),
+    },
   });
 
   return {
