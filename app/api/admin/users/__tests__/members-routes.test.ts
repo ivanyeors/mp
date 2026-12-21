@@ -121,7 +121,7 @@ describe("Members routes: users to read, users-edit to change", () => {
       await call(RESEND, "inv3"),
     ]) {
       expect(res.status).toBe(403);
-      expect(await res.json()).toEqual({ error: "Forbidden" });
+      expect(await res.json()).toEqual({ error: "You don't have permission to change this" });
     }
     expect(JSON.stringify(h.db.admin_users)).toBe(before);
     expect(h.db.admin_audit_log).toEqual([]);

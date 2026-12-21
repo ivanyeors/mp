@@ -97,7 +97,7 @@ beforeEach(() => {
 
 describe("POST /api/staff-orders/from-result", () => {
   it("needs orders-edit", async () => {
-    h.denied = NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    h.denied = NextResponse.json({ error: "You don't have permission to change this" }, { status: 403 });
     expect((await post("link")).status).toBe(403);
     expect(h.submit).not.toHaveBeenCalled();
   });

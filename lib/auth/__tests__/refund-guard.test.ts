@@ -3,6 +3,7 @@ import { join, posix } from "node:path";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
 import { applyRequires, isPermission, type Permission } from "@/lib/auth/permissions";
+import { GUARD_KIND, refusalLeaves } from "./guard-use";
 import { NOT_STAFF, ON_ANOTHER_KEY, STAFF_REFUND_PATHS, type StaffRefundPath } from "./refund-paths";
 
 const ROOTS = ["app", "lib", "components"];
@@ -340,23 +341,7 @@ function project(texts: ReadonlyMap<string, string>) {
   const holds = (g: GuardCall, want: Permission) =>
     g.keys.length > 0 && (ANY_OF.has(g.fn) ? g.keys.every((k) => reachesKey(k, want)) : g.keys.some((k) => reachesKey(k, want)));
 
-  const enforced = (g: GuardCall) => {
-    if (!ts.isAwaitExpression(g.call.parent)) return false;
-    if (THROWING.has(g.fn)) return true;
-    const up = g.call.parent.parent;
-    if (!ts.isVariableDeclaration(up) || !ts.isIdentifier(up.name)) return false;
-    const name = up.name.text;
-    const stmt = up.parent.parent;
-    if (!ts.isVariableStatement(stmt) || !ts.isBlock(stmt.parent)) return false;
-    const siblings = stmt.parent.statements;
-    const next = siblings[siblings.indexOf(stmt) + 1];
-    const returnsIt = (s: ts.Statement): boolean =>
-      (ts.isReturnStatement(s) && !!s.expression && ts.isIdentifier(s.expression) && s.expression.text === name) ||
-      (ts.isBlock(s) && s.statements.length === 1 && returnsIt(s.statements[0]));
-    return (
-      !!next && ts.isIfStatement(next) && !next.elseStatement && ts.isIdentifier(next.expression) && next.expression.text === name && returnsIt(next.thenStatement)
-    );
-  };
+  const enforced = (g: GuardCall, fn: ts.Node) => refusalLeaves(g.call, GUARD_KIND[g.fn], fn) !== null;
 
   const pathTerms = (site: ts.Node, body: ts.Node): Set<string> => {
     const out = new Set<string>();
@@ -381,8 +366,12 @@ function project(texts: ReadonlyMap<string, string>) {
     return true;
   };
 
-  const covered = (m: Mod, body: ts.Node, site: ts.Node, want: Permission) =>
-    guardCallsIn(m, body).some((g) => g.call.end <= site.getStart() && holds(g, want) && enforced(g) && branchesAllow(g.call, site, body));
+  const covered = (m: Mod, fn: ts.Node, site: ts.Node, want: Permission) => {
+    const body = bodyOf(fn);
+    return guardCallsIn(m, body).some(
+      (g) => g.call.end <= site.getStart() && holds(g, want) && enforced(g, fn) && branchesAllow(g.call, site, body),
+    );
+  };
 
   const unguarded = (m: Mod, fn: ts.Node, want: Permission, seen = new Set<ts.Node>()): ts.Node[] => {
     if (seen.has(fn)) return [];
@@ -391,7 +380,7 @@ function project(texts: ReadonlyMap<string, string>) {
       .filter((s) => {
         const local = s.local ? m.tops.get(s.local) : undefined;
         if (local && unguarded(m, local, want, seen).length === 0) return false;
-        return !covered(m, bodyOf(fn), s.node, want);
+        return !covered(m, fn, s.node, want);
       })
       .map((s) => s.node);
   };
@@ -453,6 +442,10 @@ describe("every staff path that sends money back checks a Refund money key", () 
     }
     const left = found.filter((e) => notStaff(e.id));
     for (const e of left) expect(repo.allGuards(e.mod, e.fn).map((g) => g.keys), `${e.id}: ${notStaff(e.id)!.why}`).toEqual([]);
+  });
+
+  it("lets only the re-adjustment cancel refund on another key, so no Orders or Returns path can dodge Refund money there", () => {
+    expect(ON_ANOTHER_KEY.map((p) => `${p.id} on ${p.key}`)).toEqual(["app/api/settings/readjustments/[id]/route.ts POST on appointments-edit"]);
   });
 
   it.each(ON_ANOTHER_KEY.map((p) => [p.id, p] as const))("%s refunds on its own Edit key, checked before every refund", (_id, path) => {
@@ -517,6 +510,26 @@ describe("the refund checker", () => {
     expect(thrown.problems()).toEqual([]);
     const kept = route(`${IMPORTS} export async function POST() { const ctx = await assertAdmin("orders-refund"); await refundPayment(ctx); }`);
     expect(kept.problems()).toEqual([]);
+  });
+
+  it("fails a refund check whose if is not taken on every refusal, or does not leave with the refusal", () => {
+    for (const use of [
+      `const d = await requireAdmin("orders-refund"); if (d?.status === 401) return d;`,
+      `const d = await requireAdmin("orders-refund"); if (!d) return d;`,
+      `const d = await requireAdmin("orders-refund"); if (d && mode === "owner") return ownerReply(d);`,
+      `if ((await requireAdmin("orders-refund")) && !isDraft) return refused();`,
+      `const d = await requireAdmin("orders-refund"); if (d) return answer(d);`,
+      `const d = await requireAdmin("orders-refund"); if (d) { await audit(d); return d; }`,
+    ]) {
+      const bad = route(`${IMPORTS} export async function POST() { ${use} await refundPayment({}); }`);
+      expect.soft(bad.problems().join("\n"), use).toMatch(/without orders-refund/);
+    }
+    for (const use of [
+      `const d = await requireAdmin("orders-refund"); if (d) return d;`,
+      `const d = await requireAdmin("orders-refund"); if (d) throw d;`,
+    ]) {
+      expect.soft(route(`${IMPORTS} export async function POST() { ${use} await refundPayment({}); }`).problems(), use).toEqual([]);
+    }
   });
 
   it("fails a guard that is not awaited: its refusal would land after the refund, unhandled", () => {

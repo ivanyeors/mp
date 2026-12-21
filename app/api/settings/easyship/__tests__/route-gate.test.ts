@@ -93,7 +93,7 @@ afterAll(() => {
 
 const forbidden = async (res: Response) => {
   expect(res.status).toBe(403);
-  expect(await res.json()).toEqual({ error: "Forbidden" });
+  expect(await res.json()).toEqual({ error: "You don't have permission to change this" });
 };
 
 describe("Shipping › Couriers: writes check shipping-couriers-edit", () => {

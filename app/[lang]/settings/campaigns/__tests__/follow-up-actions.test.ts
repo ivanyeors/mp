@@ -18,7 +18,7 @@ const h = vi.hoisted(() => ({
 vi.mock("@/lib/auth/admin", () => ({
   assertAdmin: vi.fn(async (permission: string) => {
     h.permission.push(permission);
-    if (!h.holds.includes(permission)) throw new Error("Forbidden");
+    if (!h.holds.includes(permission)) throw new Error("You don't have permission to change this");
     return { permissions: new Set(h.holds), email: "owner@mpillow.com", memberId: "m1", userId: "u1" };
   }),
 }));
@@ -173,7 +173,7 @@ describe("findWantedSegmentAction", () => {
 
   it("refuses without campaigns before reading anything", async () => {
     h.holds = ["customers"];
-    await expect(ask({ stage: "at-risk" })).rejects.toThrow("Forbidden");
+    await expect(ask({ stage: "at-risk" })).rejects.toThrow("You don't have permission to change this");
     expect(h.reads).toBe(0);
   });
 });

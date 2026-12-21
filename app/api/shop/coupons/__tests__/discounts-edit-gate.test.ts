@@ -73,8 +73,8 @@ describe("Discounts: writes check discounts-edit", () => {
       (await pastPurchases.POST(send("POST", {}))).status,
     ];
     expect(statuses).toEqual([403, 403, 403, 403, 403]);
-    await expect(actions.toggleCouponActive("c1", false)).rejects.toThrow("Forbidden");
-    await expect(actions.deleteCoupon("c1")).rejects.toThrow("Forbidden");
+    await expect(actions.toggleCouponActive("c1", false)).rejects.toThrow("You don't have permission to change this");
+    await expect(actions.deleteCoupon("c1")).rejects.toThrow("You don't have permission to change this");
     expect(JSON.stringify(h.db)).toBe(before);
   });
 

@@ -33,7 +33,7 @@ vi.mock("@/lib/auth/admin", async () => {
   return {
     requireAdminContext: async (key: string) => {
       if (!h.staff) throw R.json({ error: "Unauthorized" }, { status: 401 });
-      if (!h.staff.permissions.has(key)) throw R.json({ error: "Forbidden" }, { status: 403 });
+      if (!h.staff.permissions.has(key)) throw R.json({ error: "You don't have permission to change this" }, { status: 403 });
       return h.staff;
     },
     requireAnyAdmin: async () => (h.staff ? null : R.json({ error: "Unauthorized" }, { status: 401 })),

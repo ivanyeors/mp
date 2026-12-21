@@ -109,7 +109,7 @@ describe("saving the build as a new Filling Template", () => {
     });
 
     it("says \"Configure: make changes\" is needed when the server refuses the staff member", async () => {
-        answers = [{ status: 403, json: { error: "Forbidden" } }];
+        answers = [{ status: 403, json: { error: "You don't have permission to change this" } }];
         const saved = await saveAsNewTemplate("en-US", size, "Firm for Tan", rows);
 
         expect(saved).toEqual({ ok: false, error: 'Changing Filling Templates needs the "Configure: make changes" permission.' });

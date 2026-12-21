@@ -20,7 +20,7 @@ const h = vi.hoisted(() => ({
 
 vi.mock("@/lib/auth/admin", () => ({
   assertAdmin: vi.fn(async (permission: string) => {
-    if (!h.permissions.has(permission)) throw new Error("Forbidden");
+    if (!h.permissions.has(permission)) throw new Error("You don't have permission to change this");
     return { permissions: h.permissions, email: "owner@mpillow.com", memberId: "m1", userId: "u1" };
   }),
 }));
@@ -101,7 +101,7 @@ const swap = { campaignId: id(12), stage: "lead" as const, after: { campaignId: 
 describe("moveFunnelEmail", () => {
   it("is guarded by campaigns-edit, before anything is read", async () => {
     h.permissions = new Set(["campaigns", "customers", "customers-edit"]);
-    await expect(moveFunnelEmail(swap)).rejects.toThrow("Forbidden");
+    await expect(moveFunnelEmail(swap)).rejects.toThrow("You don't have permission to change this");
     expect(h.read).toBe(0);
   });
 

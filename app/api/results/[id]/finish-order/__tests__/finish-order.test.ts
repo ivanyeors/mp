@@ -57,7 +57,7 @@ vi.mock("@/lib/authorization-hold", async (orig) => ({
   createTopUpCheckout: vi.fn(),
 }));
 vi.mock("@/lib/auth/admin", () => ({
-  requireAdmin: async () => (h.denied ? NextResponse.json({ error: "Forbidden" }, { status: 403 }) : null),
+  requireAdmin: async () => (h.denied ? NextResponse.json({ error: "You don't have permission to change this" }, { status: 403 }) : null),
   getAdminContext: async () => ({ userId: "u-staff", email: "staff@x.test" }),
 }));
 vi.mock("@/lib/auth/audit", () => ({ recordAdminAction: h.recordAdminAction }));

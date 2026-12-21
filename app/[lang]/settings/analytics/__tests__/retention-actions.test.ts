@@ -6,7 +6,7 @@ const h = vi.hoisted(() => ({ permissions: [] as string[], reads: 0 }));
 
 vi.mock("@/lib/auth/admin", () => ({
   assertAdmin: vi.fn(async (permission: string) => {
-    if (!h.permissions.includes(permission)) throw new Error("Forbidden");
+    if (!h.permissions.includes(permission)) throw new Error("You don't have permission to change this");
     return { email: "owner@example.com" };
   }),
 }));
@@ -40,7 +40,7 @@ describe("the Retention action", () => {
 
   it("refuses a caller without Analytics, even one with Customers, and reads nothing", async () => {
     h.permissions = ["customers", "customers-edit"];
-    await expect(getRetention()).rejects.toThrow("Forbidden");
+    await expect(getRetention()).rejects.toThrow("You don't have permission to change this");
     expect(h.reads).toBe(0);
   });
 

@@ -62,8 +62,8 @@ describe("previewDefaultConsent", () => {
   });
 
   it("refuses without customer-import", async () => {
-    h.denied = "Forbidden";
-    await expect(previewDefaultConsent([])).rejects.toThrow("Forbidden");
+    h.denied = "You don't have permission to change this";
+    await expect(previewDefaultConsent([])).rejects.toThrow("You don't have permission to change this");
     expect(h.calls).toEqual([]);
   });
 });

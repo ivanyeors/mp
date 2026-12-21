@@ -111,7 +111,7 @@ describe("POST /api/results/[id]/finish — who counts as Staff", () => {
     h.requireAnyAdmin.mockImplementation(async (wanted: string[]) =>
       wanted.some((p) => ["orders", "analytics"].includes(p))
         ? null
-        : NextResponse.json({ error: "Forbidden" }, { status: 403 }),
+        : NextResponse.json({ error: "You don't have permission to change this" }, { status: 403 }),
     );
     h.rows.set(ID, {
       id: ID,
