@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import path from "node:path";
 
-import type { Browser, Page } from "playwright";
+import type { Browser } from "playwright";
 
 const URL = process.env.EXPLORE_URL ?? "http://localhost:3100/en-sg/explore";
 const { chromium } = createRequire(path.resolve("package.json"))("playwright") as typeof import("playwright");
@@ -32,35 +32,41 @@ async function open(query: string, still: boolean) {
   return page;
 }
 
-const sample = (page: Page) =>
-  page.evaluate(() => {
-    const fx = (window as unknown as Win).__starCatch.fx;
-    return { t: fx.demoTime() ?? 0, frames: fx.frames(), stats: fx.stats(), round: fx.round() };
-  });
-
 async function reducedRound() {
   const page = await open("rain=0&hour=22&fx=demo&kind=rainbow", true);
   await page.waitForFunction(() => ((window as unknown as Win).__starCatch.fx.demoTime() ?? 0) > 2, null, { timeout: 60_000 });
-  let rings = 0;
-  let stars = 0;
-  let prev = await sample(page);
-  let steps = 0;
-  while (prev.t < 6.4) {
-    await page.waitForTimeout(250);
-    const now = await sample(page);
-    if (now.t < prev.t) break;
-    assert.ok(now.round.on, `t=${now.t.toFixed(2)}: the round is on`);
-    assert.ok(now.frames > prev.frames, `reduced motion, round on, time not held: the scene keeps drawing (${prev.frames} frames at ${prev.t.toFixed(2)}, ${now.frames} at ${now.t.toFixed(2)})`);
-    const s = now.stats;
-    assert.ok(!s.hole && !s.well && s.sparks === 0 && s.warp === 0 && s.trails === 0, `t=${now.t.toFixed(2)}: reduced motion draws no hole, well, sparks, warp or trails (${JSON.stringify(s)})`);
-    rings = Math.max(rings, s.rings);
-    stars = Math.max(stars, s.stars);
-    prev = now;
-    steps += 1;
-  }
-  assert.ok(steps >= 4, `sampled the round ${steps} times`);
-  assert.ok(rings > 0 && stars > 0, `reduced motion: the stars and the rings still show (stars ${stars}, rings ${rings})`);
-  console.log(`ok   reduced motion, round on: the scene kept drawing across ${steps} samples to t=${prev.t.toFixed(2)}; stars ${stars}, rings ${rings}; never a hole, well, spark, warp or trail`);
+  const seen = await page.evaluate(async () => {
+    const fx = (window as unknown as Win).__starCatch.fx;
+    const out = { steps: 0, looks: 0, rings: 0, stars: 0, t: fx.demoTime() ?? 0, off: "", held: "", extra: "" };
+    const t0 = performance.now();
+    let mark = t0;
+    let frames = fx.frames();
+    while (out.t < 6.4 && performance.now() - t0 < 60_000) {
+      await new Promise<void>((r) => requestAnimationFrame(() => r()));
+      const t = fx.demoTime() ?? 0;
+      if (t < out.t) break;
+      const s = fx.stats();
+      if (!fx.round().on && !out.off) out.off = t.toFixed(2);
+      if ((s.hole || s.well || s.sparks !== 0 || s.warp !== 0 || s.trails !== 0) && !out.extra) out.extra = `t=${t.toFixed(2)} ${JSON.stringify(s)}`;
+      out.rings = Math.max(out.rings, s.rings);
+      out.stars = Math.max(out.stars, s.stars);
+      out.looks += 1;
+      if (performance.now() - mark >= 250) {
+        if (fx.frames() <= frames && !out.held) out.held = `${frames} frames, still ${fx.frames()} at ${t.toFixed(2)}`;
+        frames = fx.frames();
+        mark = performance.now();
+        out.steps += 1;
+      }
+      out.t = t;
+    }
+    return out;
+  });
+  assert.equal(seen.off, "", `the round is on throughout (off at t=${seen.off})`);
+  assert.equal(seen.held, "", `reduced motion, round on, time not held: the scene keeps drawing (${seen.held})`);
+  assert.equal(seen.extra, "", `reduced motion draws no hole, well, sparks, warp or trails (${seen.extra})`);
+  assert.ok(seen.steps >= 4, `watched the round across ${seen.steps} quarter seconds`);
+  assert.ok(seen.rings > 0 && seen.stars > 0, `reduced motion: the stars and the rings still show (stars ${seen.stars}, rings ${seen.rings}, ${seen.looks} looks)`);
+  console.log(`ok   reduced motion, round on: the scene kept drawing across ${seen.looks} looks to t=${seen.t.toFixed(2)}; stars ${seen.stars}, rings ${seen.rings}; never a hole, well, spark, warp or trail`);
 
   const still = await page.evaluate(async () => {
     const fx = (window as unknown as Win).__starCatch.fx;

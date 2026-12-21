@@ -2,7 +2,7 @@
 
 **Issue:** not filed
 **Type:** AFK
-**Status:** to build
+**Status:** built (merged 2026-12-21). The end-to-end check is two files, one per size: `star-catch-e2e.check.ts` (1440x900) and `star-catch-e2e-phone.check.ts` (390x844). One repository test fails in a shallow clone only (`scripts/lint-baseline.test.ts`), not from this PRD.
 **Blocked by:** 10
 **Labels:** `enhancement`, `area:explore`, `security`
 
@@ -63,8 +63,8 @@ any stored score can be re-derived by one command, and the owner has final scree
       named test. Paste the test names.
 - [ ] `scripts/check-star-catch-sql.sh` passes with the audit step; the audit flags exactly
       the tampered row.
-- [ ] With the preview running, `pnpm checks components/explore/star-catch/star-catch-e2e.check.ts`
-      passes at both sizes.
+- [ ] With the preview running, `pnpm checks --live components/explore/star-catch/star-catch-e2e.check.ts`
+      (1440x900) and `…/star-catch-e2e-phone.check.ts` (390x844) pass.
 - [ ] `pnpm lint`, `pnpm test` and `pnpm checks` pass on the whole repository (report any
       failure that predates this PRD separately, with proof it fails on `origin/main`).
 - [ ] The screenshot list is complete and every image has been read.

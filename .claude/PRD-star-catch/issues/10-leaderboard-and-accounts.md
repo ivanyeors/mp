@@ -2,7 +2,7 @@
 
 **Issue:** not filed
 **Type:** AFK
-**Status:** server half built (name and hide actions, viewer line, fixtures); screens to build
+**Status:** built (merged 2026-12-21; reviewed twice, findings fixed in the slice 11 branch; board, staff, name and hide live checks pass one at a time)
 **Blocked by:** 09
 **Labels:** `enhancement`, `area:explore`, `security`
 
