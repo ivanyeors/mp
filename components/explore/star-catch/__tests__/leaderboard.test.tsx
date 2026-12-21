@@ -811,13 +811,15 @@ describe("review fixes", () => {
 });
 
 describe("the switch", () => {
-  it("Start answered off: the could-not-start copy with no Try again and no Play again, and the sky stays at rest", async () => {
+  it("Start answered off: the stars are not out, with no Try again and no Play again, and the sky back at rest", async () => {
     actions.startStarCatch.mockResolvedValue({ state: "off" });
     await invite();
     await click(button("Start"));
     await wait(10);
     expect(stage()).toBe("error:off");
-    expect(text()).toContain("The round could not start.");
+    expect($("[data-slot=dialog-title]")?.textContent).toBe("The stars are not out right now.");
+    expect(text()).toContain("Come back a little later.");
+    expect(text()).not.toMatch(/try again|connection/i);
     expect(button("Try again")).toBeUndefined();
     expect(button("Play again")).toBeUndefined();
     expect($("[data-part=field]")).toBeNull();
@@ -840,5 +842,60 @@ describe("a round that cannot start", () => {
     expect(scene.setRound).toHaveBeenCalledWith(true);
     expect(scene.setRound.mock.calls.at(-1)?.[0]).toBe(false);
     expect($("[data-round]")).toBeNull();
+  });
+});
+
+describe("second review", () => {
+  it("Escape during claiming is not an answer: ?stars=1 stays, and a remount claims again", async () => {
+    window.history.replaceState({ __NA: true }, "", "/en-sg/explore?stars=1&hour=22");
+    await render({ signedIn: true, claimStars: true });
+    await wait(10);
+    expect(stage()).toBe("claiming");
+    await wait(900);
+    await escape();
+    await wait(50);
+    expect(dialog()).toBeNull();
+    expect(window.location.search).toBe("?stars=1&hour=22");
+    act(() => root.unmount());
+    root = createRoot(host);
+    await render({ signedIn: true, claimStars: true });
+    await wait(10);
+    expect(actions.claimStarCatchRuns).toHaveBeenCalledTimes(2);
+    expect(stage()).toBe("claiming");
+  });
+
+  it.each([
+    [true, false],
+    [false, true],
+  ])("signedIn turning from %s to %s in the middle of a round leaves the round going", async (from, to) => {
+    await render({ signedIn: from, claimStars: false });
+    await act(async () => scene.options!.onSheep({ x: 1, y: 1 }));
+    await act(async () => scene.options!.onSheepArrive?.());
+    await wait(250);
+    await click(button("Start"));
+    await wait(0);
+    await frames(1600);
+    expect($("[data-part=field]")).toBeTruthy();
+    await render({ signedIn: to, claimStars: false });
+    await frames(2000);
+    expect($("[data-part=field]")).toBeTruthy();
+    expect(actions.startStarCatch).toHaveBeenCalledTimes(1);
+  });
+
+  it("the scene arriving between Play again and the next tick still leaves the view at rest, not an invisible invitation", async () => {
+    window.history.replaceState(null, "", "/en-sg/explore?stars=1");
+    actions.claimStarCatchRuns.mockResolvedValue(claimed());
+    await act(async () => root.render(<Bare sc={null} claimStars />));
+    await wait(10);
+    expect(stage()).toBe("result");
+    await wait(900);
+    const ready = scene.create({} as ExploreSceneOptions);
+    await act(async () => {
+      button("Play again")!.click();
+      root.render(<Bare sc={ready} claimStars />);
+    });
+    await wait(10);
+    expect(phase()).toBe("hidden");
+    expect(dialog()).toBeNull();
   });
 });

@@ -633,7 +633,7 @@ export interface StarCatchStore {
 - The store's methods never throw: a call that is not valid in the current phase is ignored.
 
 **For `05`:** two error stages need copy, `stale` ("Star catch was updated. Reload to play.") and `off` (the game is switched
-off: `error.start`'s title, no button). `onBoard` cannot say that a run was flagged. With `hitLagsMs: [0]` a rainbow moves 20
+off: "The stars are not out right now." / "Come back a little later.", no button). `onBoard` cannot say that a run was flagged. With `hitLagsMs: [0]` a rainbow moves 20
 px in 50 ms of display latency against a 30 px radius; if device tests show taps landing behind it, `[0, 16, 32]` is the
 one-line fix (a `SIM_VERSION` bump).
 **Open question:** `05` asks whether a Customer may hide from the board. If yes, it is one more column on

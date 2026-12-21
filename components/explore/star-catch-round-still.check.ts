@@ -26,7 +26,7 @@ async function still(page: Page) {
 
 const AWAY = { x: 1.45, z: 0.75 };
 
-type Pose = { state: string; x: number; y: number; z: number };
+type Pose = { state: string; x: number; y: number; z: number; lift: number };
 
 async function tapWatched(page: Page, opts: Opts) {
   await page.evaluate(({ x, z }) => {
@@ -49,7 +49,7 @@ async function tapWatched(page: Page, opts: Opts) {
     w.__posing = true;
     function tick() {
       const s = w.__starCatch.sheep;
-      w.__poses.push({ state: s.state, x: s.root.position.x, y: s.root.position.y, z: s.root.position.z });
+      w.__poses.push({ state: s.state, x: s.root.position.x, y: s.root.position.y, z: s.root.position.z, lift: s.root.getObjectByName("rig").position.y });
       if (w.__posing) requestAnimationFrame(tick);
     }
     requestAnimationFrame(tick);
@@ -94,16 +94,15 @@ async function reducedRound(browser: Parameters<Parameters<typeof runLive>[0][nu
   const states = [...new Set(poses.map((p) => p.state))];
   const key = (p: Pose) => `${p.x.toFixed(4)},${p.z.toFixed(4)}`;
   const spots = [...new Set(poses.map(key))];
-  const lifts = spots.map((k) => {
-    const ys = poses.filter((p) => key(p) === k).map((p) => p.y);
-    return Math.max(...ys) - Math.min(...ys);
-  });
+  const lift = Math.max(...poses.map((p) => Math.abs(p.lift)));
+  const end = poses.at(-1)!;
   assert.ok(poses.length >= 30, `the sheep was sampled every frame from before the tap until the card had shown for 1.5 s (${poses.length} frames)`);
   assert.deepEqual(states, ["idle"], `under reduced motion the sheep stays idle through the tap, with no trot or hop state (${states.join(",")})`);
   const between = poses.filter((p) => ![AWAY, C].some((q) => Math.hypot(p.x - q.x, p.z - q.z) < 1e-4));
   assert.deepEqual(between.map(key).slice(0, 6), [], `under reduced motion the sheep is only ever where it was put or at the centre, never between (${spots.slice(0, 6).join(" ")})`);
-  assert.ok(Math.max(...lifts) < 1e-4, `under reduced motion the sheep never leaves the ground at either place (rise ${Math.max(...lifts).toFixed(5)})`);
-  console.log(`ok   still: ${poses.length} frames around the tap: state ${states.join(",")}, ${spots.length} place(s), no rise`);
+  assert.ok(lift < 1e-4, `under reduced motion the sheep's rig never lifts off the ground: no hop (largest lift ${lift.toFixed(5)})`);
+  assert.ok(Math.hypot(end.x - C.x, end.z - C.z) < 1e-4, `the sheep ends at the centre (${key(end)})`);
+  console.log(`ok   still: ${poses.length} frames around the tap: state ${states.join(",")}, ${spots.length} place(s), rig lift at most ${lift.toFixed(5)}, ends at the centre`);
   await startRound(page);
   await page.getByRole("button", { name: "Leave the round" }).click();
   await page.getByRole("button", { name: "Press again to leave" }).click();

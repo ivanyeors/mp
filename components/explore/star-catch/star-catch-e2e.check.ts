@@ -34,12 +34,18 @@ async function stored(runId: string, customer: string) {
   return run;
 }
 
+type Best = { customer_id: string; run_id: string; score: number; finished_at: string; name: string };
+
 async function boardRow(customer: string) {
   const rows = await rpc<BoardRow[]>("star_catch_board", { p_customer_id: customer, p_week: true, p_limit: 20, p_sim_versions: BOARD_VERSIONS });
   const mine = rows.filter((r) => r.is_viewer);
   assert.equal(mine.length, 1, `the board has one row for this Customer (${JSON.stringify(rows)})`);
-  return mine[0]!;
+  const bests = await rpc<Best[]>("star_catch_bests", { p_week: true, p_sim_versions: BOARD_VERSIONS });
+  const best = bests.filter((b) => b.customer_id === customer);
+  assert.equal(best.length, 1, "the week's bests hold one run for this Customer");
+  return { rank: mine[0]!.rank, name: mine[0]!.name, score: mine[0]!.score, run: best[0]!.run_id, finishedAt: best[0]!.finished_at };
 }
+const own = ({ name, score, run, finishedAt }: Awaited<ReturnType<typeof boardRow>>) => ({ name, score, run, finishedAt });
 
 type Captured = { url: string; headers: Record<string, string>; body: string; reply: string };
 
@@ -80,6 +86,7 @@ export async function e2e(browser: Browser, opts: Opts) {
   const row = await boardRow(customer);
   assert.equal(row.score, total, `the Customer's board row holds this round's total (${JSON.stringify(row)})`);
   assert.equal(row.name, `${name} K.`, "the board row is under the Customer's name");
+  assert.equal(row.run, runId, "the Customer's best this week is this run");
 
   for (let i = 0; i < 50 && finishes.length === 0; i += 1) await page.waitForTimeout(100);
   assert.equal(finishes.length, 1, `the page sent the finish once (${finishes.length})`);
@@ -97,10 +104,10 @@ export async function e2e(browser: Browser, opts: Opts) {
   assert.match(replyAgain, new RegExp(`"score":${total}\\b`), "both replies carry the stored total");
   const second = await stored(runId!, customer);
   assert.deepEqual(second, first, "after the replay the stored run, its score, digest and stats are unchanged");
-  assert.deepEqual(await boardRow(customer), row, "after the replay the Customer's board row is unchanged");
+  assert.deepEqual(own(await boardRow(customer)), own(row), "after the replay the Customer's board entry (name, score, run and its finished_at) is unchanged");
   console.log(
-    `ok   ${opts.label}: signed in as ${name} K., ${played.catches} catches of ${played.aims.length} aimed; dialog ${total} = stored ${first.score}; board row ${row.rank}. ${row.name} ${row.score}; ` +
-      `the captured finish replayed: same reply (${replyAgain.length} bytes), stored score ${second.score}, board row unchanged`,
+    `ok   ${opts.label}: signed in as ${name} K., ${played.catches} catches of ${played.aims.length} aimed; dialog ${total} = stored ${first.score}; board row ${row.rank}. ${row.name} ${row.score} (finished ${row.finishedAt}); ` +
+      `the captured finish replayed: same reply (${replyAgain.length} bytes), stored score ${second.score}, board entry and finished_at unchanged`,
   );
   await context.close();
 }

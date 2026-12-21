@@ -28,9 +28,14 @@ async function namelessToBoard(browser: Browser) {
   assert.ok(await page.isVisible('[data-action="add-name"]'), "Not now leaves the quiet Add your name link");
   await page.click('[data-star-catch="result"] [data-action="board"]');
   await stage(page, "board");
-  let rows = await boardRows(page);
-  assert.equal(rows.filter((r) => r.you).length, 0, `after Not now the Customer is not on the board (${JSON.stringify(rows)})`);
-  assert.equal(await page.$("[data-part=pinned]"), null, "after Not now there is no pinned row of their own under the list either");
+  let rows: Awaited<ReturnType<typeof boardRows>> = [];
+  for (const tab of ["All time", "This week"]) {
+    await page.getByRole("tab", { name: tab }).click();
+    await page.waitForFunction((tab) => document.querySelector("[role=tab][data-state=active]")?.textContent === tab, tab, { timeout: 10_000 });
+    rows = await boardRows(page);
+    assert.equal(rows.filter((r) => r.you).length, 0, `after Not now the Customer is not on ${tab} (${JSON.stringify(rows)})`);
+    assert.equal(await page.$("[data-part=pinned]"), null, `after Not now there is no pinned row of their own under ${tab} either`);
+  }
   lap("off the board after Not now");
   const otherCard = toCard(other.page, opts);
   await page.click('[data-star-catch="board"] [data-action="back"]');

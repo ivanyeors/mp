@@ -334,6 +334,7 @@ export function createSheep(deps: SheepDeps): Sheep {
 
   const root = new THREE.Group();
   const rig = new THREE.Group();
+  rig.name = "rig";
   const body = new THREE.Group();
   const neck = new THREE.Group();
   const head = new THREE.Group();

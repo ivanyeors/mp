@@ -219,29 +219,33 @@ function choose(stars: Star[], field: Field, taken: Set<number>, lead: number, s
   return ok[0] ?? null;
 }
 
-export async function catchOne(page: Page, cdp: CDPSession, opts: Opts, tries = 8, low = false) {
-  const taken = new Set<number>();
-  for (let i = 0; i < tries * 10 && taken.size < tries; i += 1) {
+const tapCount = (page: Page) => page.evaluate(() => (window as unknown as { __starCatch: { round: { taps(): unknown[] } } }).__starCatch.round.taps().length);
+
+export async function catchOne(page: Page, cdp: CDPSession, opts: Opts, low = false) {
+  let target: Star | null = null;
+  for (let i = 0; i < 100 && !target; i += 1) {
     const r = await read(page, 120);
-    if (r.phase !== "playing" || !r.field) return null;
+    if (r.phase !== "playing" || !r.field) return { target: null, tries: 0, caught: false };
     const f = r.field;
-    const target = low
+    target = low
       ? (r.stars
-          .filter((q) => !taken.has(q.id) && q.end > 320 && q.x > f.ox + 8 && q.x < f.ox + f.width - 8 && q.y > f.oy + f.height * 0.6 && q.y < f.oy + f.height - 12)
+          .filter((q) => q.end > 600 && q.x > f.ox + 8 && q.x < f.ox + f.width - 8 && q.y > f.oy + f.height * 0.6 && q.y < f.oy + f.height - 12)
           .sort((a, b) => b.y - a.y)[0] ?? null)
-      : choose(r.stars, f, taken, 120, new Set());
-    if (!target) {
-      await page.waitForTimeout(50);
-      continue;
-    }
-    taken.add(target.id);
-    const before = (await read(page, 0)).last;
-    await press(cdp, opts, target.x, target.y, "left", !!opts.phone);
-    await page.waitForTimeout(80);
-    const after = (await read(page, 0)).last;
-    if (after && after !== before && after.event?.type === "catch" && after.event.star === target.id) return { star: target, at: { x: target.x, y: target.y } };
+      : choose(r.stars, f, new Set(), 120, new Set());
+    if (!target) await page.waitForTimeout(50);
   }
-  return null;
+  if (!target) return { target: null, tries: 0, caught: false };
+  for (let tries = 1; tries <= 2; tries += 1) {
+    const r = await read(page, 60);
+    const now = r.stars.find((q) => q.id === target.id);
+    if (!now) return { target, tries, caught: false };
+    const before = await tapCount(page);
+    await press(cdp, opts, now.x, now.y, "left", !!opts.phone);
+    await page.waitForTimeout(80);
+    const last = (await read(page, 0)).last;
+    if ((await tapCount(page)) === before + 1 && last?.event?.type === "catch" && last.event.star === target.id) return { target: { ...target, x: now.x, y: now.y }, tries, caught: true };
+  }
+  return { target, tries: 2, caught: false };
 }
 
 export type Played = {

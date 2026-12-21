@@ -37,10 +37,10 @@ async function dismissRefits(browser: import("playwright").Browser, opts: Opts) 
   await page.waitForTimeout(300);
   const after = await sample(page);
   assert.ok(after.floor !== null && after.floor > before.floor + 5, `after Got it the field is re-fitted lower (${before.floor} then ${after.floor})`);
-  const caught = await catchOne(page, cdp, opts, 8, true);
-  assert.ok(caught, "after the re-fit a tap on the drawn centre of a star in the lower part of the field catches it");
+  const caught = await catchOne(page, cdp, opts, true);
+  assert.ok(caught.target && caught.caught, `after the re-fit a tap on the drawn centre of a named star in the lower part of the field catches that star within two tries (${JSON.stringify(caught)})`);
   console.log(
-    `ok   ${opts.label}: the notice sets the floor at ${before.floor.toFixed(1)} (its top ${before.bar.toFixed(1)}); after Got it the field re-fits to ${after.floor.toFixed(1)} and a tap at (${caught.at.x.toFixed(0)}, ${caught.at.y.toFixed(0)}) caught a ${caught.star.kind}`,
+    `ok   ${opts.label}: the notice sets the floor at ${before.floor.toFixed(1)} (its top ${before.bar.toFixed(1)}); after Got it the field re-fits to ${after.floor.toFixed(1)} and a tap at (${caught.target.x.toFixed(0)}, ${caught.target.y.toFixed(0)}) caught ${caught.target.kind} ${caught.target.id} on try ${caught.tries}`,
   );
   await context.close();
 }
@@ -71,7 +71,7 @@ async function withNotice(browser: import("playwright").Browser, opts: Opts) {
   let floorWithBar: number | null = null;
   let floorAfter: number | null = null;
   let dismissed = false;
-  let caught: Awaited<ReturnType<typeof catchOne>> = null;
+  let caught: Awaited<ReturnType<typeof catchOne>> | null = null;
   let sceneFloor = 0;
   let barTopSeen = 0;
   const started = Date.now();
@@ -101,7 +101,7 @@ async function withNotice(browser: import("playwright").Browser, opts: Opts) {
       const settled = await sample(page);
       if (settled.phase !== "playing" || settled.floor === null) break;
       floorAfter = settled.floor;
-      caught = await catchOne(page, cdp, opts, 8, true);
+      caught = await catchOne(page, cdp, opts, true);
       continue;
     }
     await page.waitForTimeout(40);
@@ -109,12 +109,16 @@ async function withNotice(browser: import("playwright").Browser, opts: Opts) {
   assert.ok(samples > 20 && stars > 20, `enough samples while the notice showed (${samples}, ${stars} with stars)`);
   assert.ok(floorWithBar !== null && floorAfter !== null, "the floor was read with the notice and after it");
   assert.ok(Math.abs(floorAfter - sceneFloor) < 1, `after Got it the floor is the scene's own (${floorAfter}, scene ${sceneFloor})`);
-  if (barTopSeen - 8 < sceneFloor) assert.ok(floorAfter > floorWithBar + 5, `the notice held the floor up, so Got it moves it down (${floorWithBar} then ${floorAfter})`);
-  else console.log(`note ${opts.label}: here the scene's floor (${sceneFloor.toFixed(1)}) is above the notice's top less 8 px (${(barTopSeen - 8).toFixed(1)}), so the floor does not move`);
-  assert.ok(caught, "after the re-fit a tap on the drawn centre of a star in the lower part of the field catches it");
+  const held = barTopSeen - 8 < sceneFloor;
+  if (held) assert.ok(floorAfter > floorWithBar + 5, `the notice held the floor up, so Got it moves it down (${floorWithBar} then ${floorAfter})`);
+  assert.ok(caught?.target && caught.caught, `after Got it a tap on the drawn centre of a named star in the lower part of the field catches that star within two tries (${JSON.stringify(caught)})`);
   console.log(
     `ok   ${opts.label}: with the notice showing, Start is reachable above it and for ${samples} samples of the round every star stayed above it ` +
-      `(closest ${(-worst).toFixed(1)} px above); after Got it the floor moved from ${floorWithBar?.toFixed(1)} to ${floorAfter?.toFixed(1)} and a tap at (${caught.at.x.toFixed(0)}, ${caught.at.y.toFixed(0)}) caught a ${caught.star.kind}`,
+      `(closest ${(-worst).toFixed(1)} px above), and the floor was the scene's own or 8 px above the notice, whichever is higher; ` +
+      (held
+        ? `after Got it the floor moved from ${floorWithBar.toFixed(1)} to ${floorAfter.toFixed(1)} and a tap caught ${caught.target.kind} ${caught.target.id} on try ${caught.tries}`
+        : `at this size the scene's floor (${sceneFloor.toFixed(1)}) is above the notice's top less 8 px (${(barTopSeen - 8).toFixed(1)}), so the notice never held the floor and Got it does not move it (${floorAfter.toFixed(1)}); ` +
+          `the tap that caught ${caught.target.kind} ${caught.target.id} after Got it is not proof of a re-fit here (the 720x540 step is)`),
   );
   await context.close();
 }
