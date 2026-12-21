@@ -17,7 +17,7 @@ User stories covered: 6, 7, 11
    | Page | Writes move to | Notes |
    |---|---|---|
    | General (`/settings/general`) | `api-configs-edit` | `/api/settings/api-configs`, `claude-key`, `ai-writing` PUT. The Review SLA section is slice 09. |
-   | Users & permissions | `users-edit`; Roles tab → `users-roles-edit` | `/api/admin/users*`, `/api/staff` POST, `/api/staff/[id]`, Telegram links → `users-edit`; `/api/admin/roles*` → `users-roles-edit`. Roles tab hidden without `users-roles`. |
+   | Users & permissions | `users-edit`; Roles tab → `users-roles-edit` | `/api/admin/users*`, `/api/staff` POST, `/api/staff/[id]`, Telegram links → `users-edit`; `/api/admin/roles*` → `users-roles-edit`; their GETs → `users-roles`. The Roles tab is already hidden without `users-roles` (slice 03a, tab registry). The Staff work server actions stay on `users-staff-work` (PRD `staff-work-on-results` slice 02). |
    | Appointments | `appointments-edit` | `/api/settings/appointments` PUT, locations, readjustments |
    | Analytics | `analytics-edit` | `seo-actions.ts`, `actions.ts`, `drop-off-actions.ts`, `unsubscribe-reasons-actions.ts` writes. Pure reads in those files stay on `analytics`. |
    | Audit log, Docs, Showroom | none | The test asserts they have no write paths. |
@@ -28,7 +28,7 @@ User stories covered: 6, 7, 11
 
 - [ ] `page-write-guard.test.ts` shown failing on this slice's pages before the move (it lists each write path still on the View key) and passing after.
 - [ ] One route-gate test per page: View-only gets 403 on a write, Edit is served.
-- [ ] Read-only render tests: with `canEdit={false}`, General and Appointments have no Save in the DOM; Users without `users-roles` has no Roles tab.
+- [ ] Read-only render tests: with `canEdit={false}`, General and Appointments have no Save in the DOM; the Roles screen without `users-roles-edit` renders its ticks disabled and no Save.
 - [ ] Preview screenshots as a View-only role (`--as` a fixture user with View only), desktop and phone.
 - [ ] Lint baseline does not grow.
 

@@ -1,33 +1,32 @@
-# Slice 03 — Roles grid: View / Edit ticks, tab rows, "what this unlocks"
+# Slice 03 — Roles screen redesign (03a access, 03b Staff work)
 
 Type: AFK
 Parent: PRD `permissions-view-edit`
-Triage: blocked by 01
+Triage: blocked by 01. Replaced 2026-12-21 (owner): "we need to integrate this design decision into 'roles' tab, should not be a new tab but the uxui and layout should be redesigned in the roles page."
 Status: todo
-User stories covered: 1–4, 10
+User stories covered: 1–4, 10; PRD `staff-work-on-results` stories 1–4, 7, 9
 
-## What to build
+The original slice changed only the grid. The owner wants the whole Roles tab redesigned to hold role access (View / Edit, tab rows, "what this unlocks") and the Staff work view. The layout, copy, states and phone layout are in `../design-roles.md`; build that. It ships in two parts.
 
-On `app/[lang]/settings/users/roles-tab.tsx`:
+## 03a — Access (this file)
 
-- **Two ticks per role on pages with an Edit key.** Each role column splits into **View** and **Edit** on rows that have an Edit key. A row without one (Audit log, Docs, Showroom, Shopify link, Telegram actions) shows a single tick.
-- **Tab rows.** Edit and tab keys are no longer rows of their own. An `-edit` key is the Edit tick on its page's row. A tab row is indented under its page, with its own View and Edit ticks. Edit-only rows (`customer-import`, `campaigns-send`, and the Refund money rows `orders-refund` and `returns-refund`) are indented with only an Edit tick.
-- **What this unlocks.** Under each label, one muted line from the catalog's `unlocks`.
-- **Toggling.** Uses `togglePermission` unchanged. Ticking Edit ticks View; unticking View unticks Edit and the page's tab rows, with the existing toast.
-- **Subset rule.** Unchanged: a tick for a key the actor lacks is disabled, with the existing reason.
-- **Phone.** The per-role checklist shows each row with View and Edit switches.
-- **Header copy.** "View opens a page. Edit lets them change it. New pages are off for custom roles until you turn them on." Until every page slice has landed, add: "Edit takes effect page by page."
-- The grid is built from the catalog. Adding a key adds a tick or a row, with no UI change.
+- The Roles tab per `../design-roles.md`: role list, a role's access rendered from `permissionRows()` (slice 01) with View | Edit ticks, indented tab rows, edit-only and view-only rows, the `unlocks` line, the cascade toasts (`togglePermission`, unchanged), the subset rule's disabled ticks and reasons, per-role Save / Discard, create / rename / describe / delete a role, the compare view if the design keeps one, and the phone layout.
+- Header copy: "View opens a page. Edit lets them change it. New pages are off for custom roles until you turn them on." Until slices 04–08 have all landed, add: "Edit takes effect page by page."
+- **Users page adopts the tab registry.** `app/[lang]/settings/users/page.tsx` uses `resolveTab("users", …)` (replacing `parseUsersTab`), loads each tab's data only when the tab is visible (`listRoles()` only with `users-roles`), and passes the visible tabs to `users-client.tsx`, which renders its tab strip from them. A custom role with `users` but not `users-roles` sees no Roles tab and `?tab=roles` lands on Members. (Writes on `/api/admin/roles*` move to `users-roles-edit` in slice 04.)
+- Leaves a slot for the Staff work panel (03b) that renders nothing without `canSeeStaffWork`.
 
-## Acceptance criteria
+## 03b — Staff work
 
-- [ ] A unit test on the row model (a pure function from the catalog to rows) asserts three things:
-  - Every `-edit` key is the Edit tick of its page's row, never a row of its own.
-  - Every tab key is indented under its page.
-  - Rows without an Edit key have one tick.
-  - "Refund money" appears under Orders and under Returns with only an Edit tick.
-- [ ] The existing roles-tab tests still pass.
-- [ ] Preview screenshots of the Roles tab at desktop and phone width, sent to the owner, saying the data is sample data.
+Built as PRD `staff-work-on-results` slice 03 (`../../PRD-staff-work-on-results/issues/03-staff-work-panel.md`), after 03a and that PRD's slice 02.
+
+## Acceptance criteria (03a)
+
+- [ ] Render tests built from `permissionRows()`: each role shows View and Edit ticks on rows with an Edit key, one tick on view-only rows, edit-only rows indented with only Edit; Owner and Admin locked with every tick on.
+- [ ] Interaction tests: ticking Edit ticks View with the note; unticking View unticks Edit and the page's tab rows with the note; a tick for a key the actor lacks is disabled with "Your role doesn't have this page."; Save sends the full set to `PATCH /api/admin/roles/:id`; Discard restores.
+- [ ] Users page tests: a custom role with `users` and not `users-roles` gets no Roles tab, `?tab=roles` resolves to Members, and `listRoles` is not called; Owner gets every tab.
+- [ ] Existing users tests, `.claude/skills/preview/map.test.ts` and `components/settings/settings-mobile.check.ts` pass (update the preview map only for what the design changes).
+- [ ] Preview screenshots of the Roles tab, desktop and phone, as Owner and as a custom role that can edit roles but lacks some pages; sent to the owner, saying the data is sample data.
+- [ ] `pnpm lint`, `pnpm typecheck`, `pnpm test app/[lang]/settings/users lib/auth`, `pnpm checks <changed files>` pass; the lint baseline does not grow.
 
 ## Blocked by
 

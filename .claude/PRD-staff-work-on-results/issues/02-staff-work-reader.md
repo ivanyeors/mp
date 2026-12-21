@@ -1,0 +1,29 @@
+# Slice 02 — Staff work reader and its guarded server action
+
+Type: AFK
+Parent: PRD `staff-work-on-results`
+Triage: blocked by slice 01 (vocabulary) and `permissions-view-edit` slice 01 (the `users-staff-work` key)
+Status: todo
+User stories covered: 1, 2, 3, 7, 9
+
+## What to build
+
+1. **`lib/staff/staff-work.ts`.** A pure aggregation function over fetched rows (unit-testable without Supabase), plus a thin loader that fetches them with the service-role client. Shapes and rules: PRD "Implementation Decisions › Reader". Two entry points:
+   - `staffWorkSummary({ from, to })` → per-profile counts by Kind, Results touched, last worked, grouped by login; a "Nobody chosen" entry per shared login with unattributed rows; totals; `since` (the release cut-over: the earliest `result.*` row written by slice 01's new actions, else null).
+   - `staffWorkResults({ from, to, profileId | { memberId, nobodyChosen: true }, cursor })` → that profile's Results, newest first, 25 a page: customer name and email, the Result's bucket (`lib/results` bucket helpers), the kinds and plain-words actions, last time, `nextCursor`.
+   - Measured before the release: Results created in range with `measured_by_staff_id` and no `result.measured_by_*` row count once as Measured for that profile.
+   - Assist link: Results with `assisted_by_admin_id` count as Other ("Sent the Assist link") under that login's "Nobody chosen" entry unless the login has exactly one live profile.
+2. **Server action** `app/[lang]/settings/users/staff-work-actions.ts` (`"use server"`): `loadStaffWorkSummary`, `loadStaffWorkResults`, each `requireAdmin("users-staff-work")` (existing guard name, so the regex guard tests see it). Widen the Users row of `lib/auth/__tests__/page-keys-by-route.test.ts` to accept `users-staff-work` (and the tab keys the View/Edit PRD adds) in the users folder.
+3. **Plain-words labels** for every action in one map (e.g. `result.assign` → "Saved the build", `result.request_payment` → "Asked for payment"). The panel (slice 03) shows these.
+
+## Acceptance criteria
+
+- [ ] `lib/staff/__tests__/staff-work.test.ts`: counts by Kind; one Result with several actions counts once in "Results" and once per Kind; "Nobody chosen" bucket per shared login; personal login rows land on its profile; pre-release Measured by fallback with no double count when a `result.measured_by_set` row exists; both Results of a pair; archived profile keeps its name; deleted Result has no link; pagination cursor is stable across equal timestamps.
+- [ ] Action test: both actions throw/403 for a custom role with `users-roles` and `results` but not `users-staff-work`; served for Owner/Admin (`grants_all`).
+- [ ] Every action in slice 01's vocabulary has a label (test iterates the vocabulary).
+- [ ] `pnpm lint`, `pnpm typecheck`, `pnpm test lib/staff lib/auth app/[lang]/settings/users`, `pnpm checks <changed files>` pass.
+
+## Blocked by
+
+- Slice 01 (vocabulary and helper).
+- `permissions-view-edit` slice 01 (catalog key `users-staff-work`).

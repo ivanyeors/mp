@@ -4,13 +4,23 @@ Breakdown of the PRD (`../permissions-view-edit-prd.md`). Each slice ships on it
 
 **Triage:** all slices ready. The owner answered every decision on 2026-11-22 (PRD "Owner decisions"). Decision 5 added slice 12, Refund money.
 
+**Amended 2026-12-21 (owner), with PRD `staff-work-on-results`:** build the whole PRD now. Slice 01 also adds the in-page tab registry (`lib/auth/page-tabs.ts`, ADR 0073), the `users-staff-work` key and the keys for pages added since 2026-11-22. Slice 03 becomes the Roles screen redesign (`../design-roles.md`), holding role access and the Staff work view ("should not be a new tab but the uxui and layout should be redesigned in the roles page"). Pages with a tab row hide it, refuse its `?tab=` and skip its data through the registry.
+
+**Build order (2026-12-21):**
+- Wave 1: 01, 09, 10 (reads and `costings` writes), and `staff-work-on-results` 01, in parallel.
+- Wave 2: 02, 03a, `staff-work-on-results` 02.
+- Wave 3: 04, and 03b (`staff-work-on-results` 03).
+- Wave 4: 05, 06, 07, 08. Slice 06 moves slice 10's cost writes to `costings-edit`.
+- Wave 5: 12 (after 07, which shares the Order cancel route).
+- Then 11, on staging, by the owner, after 02 is applied to the live database.
+
 ## Slices
 
 | # | Title | Type | Blocked by | User stories | Owner review | Status |
 |---|-------|------|------------|--------------|--------------|--------|
 | 01 | Glossary, ADR 0055 in CONTEXT, catalog Edit, tab and refund keys (no behaviour change) | AFK | none | 2, 4, 11 | code | todo |
 | 02 | Role migration: every role keeps Edit and refunding on what it has | AFK | 01 | 5 | **supabase/** | todo |
-| 03 | Roles grid: View / Edit ticks, tab rows, "what this unlocks" | AFK | 01 | 1–4, 10 | code | todo |
+| 03 | Roles screen redesign: 03a access (View / Edit, tab rows, "what this unlocks", Users page on the tab registry); 03b Staff work (PRD `staff-work-on-results` 03) | AFK | 01 (03b also `staff-work-on-results` 02) | 1–4, 10 | code | todo |
 | 04 | Write-guard test + General, Users, Appointments, Analytics, read-only pages | AFK | 02 | 6, 7, 11 | code | todo |
 | 05 | Store: Products, Categories, Configure, Rules Engine, Shipping, Couriers | AFK | 04 | 6, 7 | **money** (variant prices) | todo |
 | 06 | Inventory, Costings, Discounts | AFK | 04 | 6, 7 | **money** | todo |

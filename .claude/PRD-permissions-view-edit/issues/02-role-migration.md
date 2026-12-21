@@ -15,6 +15,8 @@ A migration `supabase/migrations/<ts>_view_edit_keys.sql`:
 - For every role holding `orders`, add `orders-refund`. For every role holding `returns`, add `returns-refund`. Today those keys let a role refund, so nobody loses it (owner decision 5).
 - `customers-edit`, `customer-import` and `categories` are left as they are. They are already stored where they apply.
 - It only adds keys, never removes them. It is idempotent: `array(select distinct unnest(...))`, ordered, so a second run changes nothing.
+- It never grants `users-staff-work` (PRD `staff-work-on-results`, owner decision 1: off for custom roles on day one). It grants `users-roles` and `users-roles-edit` to every custom role holding `users`, like every other tab row.
+- It covers the keys slice 01 actually added (re-read the catalog on its branch; the 2026-12-21 amendment added keys for pages created since 2026-11-22).
 - It names the live roles it expects in a comment.
 - Before applying, re-read the live roles. If any role differs from what this slice records, stop and ask.
 
