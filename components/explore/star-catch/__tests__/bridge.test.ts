@@ -109,7 +109,22 @@ describe("bridge: catches", () => {
     for (const s of rainbows.slice(0, 2)) {
       for (let t = s.spawnMs - RULES.kinds.rainbow.cueMs; t < s.spawnMs; t += 50) r.frame(t);
     }
-    expect(r.fake.fx.cue).toHaveBeenCalledTimes(2);
+    expect(r.fake.fx.cue.mock.calls.filter((c: unknown[]) => c[2] === 2)).toHaveLength(2);
+  });
+
+  it("a gold star is announced by its own short cue, once, where it enters the field", () => {
+    for (const g of r.round.stars.filter((s) => s.kind === "gold")) {
+      for (let t = g.spawnMs - RULES.kinds.gold.cueMs; t < g.spawnMs; t += 40) r.frame(t);
+    }
+    const gold = r.fake.fx.cue.mock.calls.filter((c: unknown[]) => c[2] === 1) as [number, number, number][];
+    expect(RULES.kinds.gold.cueMs).toBeGreaterThan(0);
+    expect(gold).toHaveLength(5);
+    for (const [x, y] of gold) {
+      expect(x).toBeGreaterThanOrEqual(RECT.ox - 1e-9);
+      expect(x).toBeLessThanOrEqual(RECT.ox + RECT.width + 1e-9);
+      expect(y).toBeGreaterThanOrEqual(RECT.oy - 1e-9);
+      expect(y).toBeLessThanOrEqual(RECT.oy + RECT.height + 1e-9);
+    }
   });
 
   it("word callouts: at most two on screen, the newest replacing the oldest", () => {

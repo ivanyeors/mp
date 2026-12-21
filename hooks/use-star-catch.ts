@@ -395,7 +395,7 @@ export function useStarCatch({
       simAt: (index: number, t: number) => box.bridge?.simAt(index, t) ?? null,
       time: () => box.bridge?.time() ?? null,
       lastFrameT: () => box.bridge?.lastFrameT() ?? null,
-      radius: (kind: "star" | "gold" | "rainbow") => box.bridge?.radius(kind) ?? 0,
+      radius: (kind: "star" | "gold" | "rainbow", clientY?: number) => box.bridge?.radius(kind, clientY) ?? 0,
       field: () => box.bridge?.field() ?? null,
       runId: () => dev.current.runId,
       taps: () => dev.current.taps.map((t) => ({ ...t })),

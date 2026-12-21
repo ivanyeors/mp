@@ -3,9 +3,9 @@ import { KIND_OF, starIn, type StarIn } from "@/components/explore/star-catch-fx
 import { FIELDS } from "@/lib/star-catch/field";
 import { starX, starY } from "@/lib/star-catch/path";
 import type { Round, SimEvent } from "@/lib/star-catch/round";
-import { multiplier, RULES } from "@/lib/star-catch/rules";
+import { KINDS, multiplier, RULES } from "@/lib/star-catch/rules";
 import type { StarCatchFrame, StarCatchStore } from "@/lib/star-catch/store";
-import { fieldToView, starPosF, type ViewRect } from "@/lib/star-catch/view";
+import { fieldToView, reachF, starPosF, type ViewRect } from "@/lib/star-catch/view";
 
 import { COPY } from "./copy";
 
@@ -14,6 +14,7 @@ export const TAP_MS = 600;
 export const WORD_MS = 1200;
 export const WORD_SLOTS = 2;
 export const TAP_SLOTS = 6;
+const CUE_LEAD_MS = Math.max(...KINDS.map((k) => RULES.kinds[k].cueMs));
 
 export type CalloutPool = {
   taps: (HTMLElement | null)[];
@@ -251,11 +252,14 @@ export function createBridge(deps: BridgeDeps) {
 
   const cued = new Set<number>();
   const showCue = (r: Round, rect: ViewRect, t: number) => {
-    const due = r.stars.find((s) => s.kind === "rainbow" && t >= s.spawnMs - RULES.kinds.rainbow.cueMs && t < s.spawnMs);
-    if (!due || cued.has(due.index)) return;
-    cued.add(due.index);
-    const p = fieldToView(rect, due.x0, due.y0);
-    deps.scene()?.fx.cue(p.x, p.y);
+    const { w, h } = FIELDS[rect.field];
+    for (const due of r.stars) {
+      if (due.spawnMs - CUE_LEAD_MS > t) break;
+      if (t >= due.spawnMs || cued.has(due.index) || RULES.kinds[due.kind].cueMs === 0) continue;
+      cued.add(due.index);
+      const p = fieldToView(rect, Math.min(w, Math.max(0, due.x0)), Math.min(h, Math.max(0, due.y0)));
+      deps.scene()?.fx.cue(p.x, p.y, KIND_OF[due.kind]);
+    }
   };
 
   const bars = (r: Round, t: number) => {
@@ -368,7 +372,7 @@ export function createBridge(deps: BridgeDeps) {
       lastAt = 0;
       stilled = true;
     },
-    stars(lead = 0): { id: number; kind: string; x: number; y: number; vx: number; vy: number; end: number }[] {
+    stars(lead = 0): { id: number; kind: string; x: number; y: number; vx: number; vy: number; end: number; r: number }[] {
       const rect = deps.rect();
       if (!round || !rect || ended) return [];
       const t = deps.now() - t0 + lead;
@@ -380,6 +384,7 @@ export function createBridge(deps: BridgeDeps) {
         vx: s.vx,
         vy: s.vy,
         end: round!.stars[s.id]!.endMs - t,
+        r: reachF(round!.stars[s.id]!.radius, rect.field, (s.y - rect.oy) / rect.s) * rect.s,
       }));
     },
     simAt(index: number, t: number): { x: number; y: number } | null {
@@ -392,9 +397,11 @@ export function createBridge(deps: BridgeDeps) {
     },
     time: () => (round ? deps.now() - t0 : null),
     lastFrameT: () => lastT,
-    radius(kind: "star" | "gold" | "rainbow"): number {
+    radius(kind: "star" | "gold" | "rainbow", clientY?: number): number {
       const rect = deps.rect();
-      return rect ? RULES.kinds[kind].radius[rect.field] * rect.s : 0;
+      if (!rect) return 0;
+      const top = RULES.kinds[kind].radius[rect.field];
+      return clientY === undefined ? top * rect.s : reachF(top, rect.field, (clientY - rect.oy) / rect.s) * rect.s;
     },
     field: () => {
       const rect = deps.rect();

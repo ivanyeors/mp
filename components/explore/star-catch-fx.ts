@@ -2,7 +2,7 @@ import * as THREE from "three";
 
 import type { Star } from "@/lib/star-catch/schedule";
 import type { StarKind } from "@/lib/star-catch/rules";
-import { starMotionF, fieldToView, type ViewRect } from "@/lib/star-catch/view";
+import { depthF, settingF, starMotionF, fieldToView, type ViewRect } from "@/lib/star-catch/view";
 
 export type Kind = 0 | 1 | 2;
 
@@ -17,6 +17,7 @@ export interface StarIn {
   ay?: number;
   age: number;
   alpha?: number;
+  scale?: number;
 }
 
 export interface StarFxStats {
@@ -50,7 +51,7 @@ export interface StarFx {
   beat(strength?: number): void;
   go(): void;
   finish(counts: { star: number; gold: number; rainbow: number }): void;
-  cue(x: number, y: number): void;
+  cue(x: number, y: number, kind?: Kind): void;
   clear(): void;
   active(): boolean;
   update(dt: number, t: number): void;
@@ -67,6 +68,7 @@ export function starIn(rect: ViewRect, star: Star, eMs: number): StarIn {
   const p = fieldToView(rect, m.x, m.y);
   const s = rect.s;
   const kind = KIND_OF[star.kind];
+  const depth = depthF(rect.field, m.y);
   return {
     id: star.index,
     kind,
@@ -77,7 +79,8 @@ export function starIn(rect: ViewRect, star: Star, eMs: number): StarIn {
     ax: m.ax * s * 1e6,
     ay: m.ay * s * 1e6,
     age: eMs / 1000,
-    alpha: kind === 2 ? 1 : Math.min(1, Math.max(0, (star.lifeMs - eMs) / 300)),
+    alpha: (0.4 + 0.6 * depth) * settingF(rect.field, m.y),
+    scale: depth,
   };
 }
 
@@ -252,7 +255,7 @@ vec2 spiral(float g) {
 void main() {
   float kind = aR.x, size = aR.y, mode = aR.z;
   float u = min(position.x * 16.0, uSegs) / uSegs;
-  vec3 k = kind < 0.5 ? vec3(0.30, 30.0, 90.0) : kind < 1.5 ? vec3(0.34, 60.0, 150.0) : vec3(0.42, 240.0, 460.0);
+  vec3 k = kind < 0.5 ? vec3(0.30, 30.0, 120.0) : kind < 1.5 ? vec3(0.34, 110.0, 340.0) : vec3(0.42, 260.0, 520.0);
   float w = (kind < 0.5 ? 0.42 : kind < 1.5 ? 0.62 : 1.5) * size * pow(max(1.0 - u, 0.0), 0.6) * min(1.0, 0.3 + u * 10.0);
   float len;
   vec2 c, tn;
@@ -501,7 +504,7 @@ export const KIND: readonly [KindSpec, KindSpec, KindSpec] = [
 const MAX_STARS = 32;
 const SEGS = 16;
 
-type Live = { id: number; kind: Kind; x: number; y: number; vx: number; vy: number; ax: number; ay: number; age: number; alpha: number; seed: number; seen: number };
+type Live = { id: number; kind: Kind; x: number; y: number; vx: number; vy: number; ax: number; ay: number; age: number; alpha: number; scale: number; seed: number; seen: number };
 type Ghost = Live & { t0: number; life: number };
 type Absorb = {
   kind: Kind;
@@ -519,6 +522,7 @@ type Absorb = {
   rot0: number;
   pulse: number;
   tau: number;
+  scale: number;
 };
 const smooth = (x0: number, x1: number, v: number) => {
   const u = Math.min(1, Math.max(0, (v - x0) / (x1 - x0)));
@@ -757,7 +761,7 @@ export function createStarFx(deps: { reducedMotion: boolean; onLand?: (kind: Kin
     return 0.4 + 0.6 * k + 0.35 * Math.sin(k * Math.PI);
   };
   const pulse = (strength: number, tau = 0.25) =>
-    absorbs.push({ kind: 0, t0: time - 1, dur: 0, seed: 0, landed: true, at: time, still: false, x0: 0, y0: 0, r0: 0, th0: 0, turn: 0, rot0: 0, pulse: strength, tau });
+    absorbs.push({ kind: 0, t0: time - 1, dur: 0, seed: 0, landed: true, at: time, still: false, x0: 0, y0: 0, r0: 0, th0: 0, turn: 0, rot0: 0, pulse: strength, tau, scale: 1 });
 
   const api: StarFx = {
     over,
@@ -793,7 +797,7 @@ export function createStarFx(deps: { reducedMotion: boolean; onLand?: (kind: Kin
           if (taken.has(s.id)) continue;
           let l = live.get(s.id);
           if (!l) {
-            l = { id: s.id, kind: s.kind, x: 0, y: 0, vx: 0, vy: 0, ax: 0, ay: 0, age: 0, alpha: 1, seed: (s.id * 0.6180339887) % 1, seen: 0 };
+            l = { id: s.id, kind: s.kind, x: 0, y: 0, vx: 0, vy: 0, ax: 0, ay: 0, age: 0, alpha: 1, scale: 1, seed: (s.id * 0.6180339887) % 1, seen: 0 };
             live.set(s.id, l);
             if (s.kind === 2 && moving) emit(4, Math.min(view.x, Math.max(0, s.x)), Math.min(view.y, Math.max(0, s.y)), 0, 0, 0.22, 46 * unit, rgb("#ffffff"));
           }
@@ -806,6 +810,7 @@ export function createStarFx(deps: { reducedMotion: boolean; onLand?: (kind: Kin
           l.ay = s.ay ?? 0;
           l.age = s.age;
           l.alpha = s.alpha ?? 1;
+          l.scale = s.scale ?? 1;
           l.seen = frameNo;
         }
       }
@@ -851,7 +856,7 @@ export function createStarFx(deps: { reducedMotion: boolean; onLand?: (kind: Kin
       live.delete(id);
       const k = KIND[l.kind];
       taken.set(id, time + 3);
-      const base = { kind: l.kind, t0: time, seed: l.seed, landed: false, at: 0, x0: l.x, y0: l.y, r0: 0, th0: 0, turn: 0, rot0: 0, pulse: 0, tau: 0 };
+      const base = { kind: l.kind, t0: time, seed: l.seed, landed: false, at: 0, x0: l.x, y0: l.y, r0: 0, th0: 0, turn: 0, rot0: 0, pulse: 0, tau: 0, scale: l.scale };
       if (!moving) {
         absorbs.push({ ...base, dur: 0.15, still: true });
         return 150;
@@ -918,9 +923,9 @@ export function createStarFx(deps: { reducedMotion: boolean; onLand?: (kind: Kin
       nTrail = 0;
       for (const [, l] of live) {
         const k = KIND[l.kind];
-        const size = k.size * unit * spawnScale(l.age, l.kind);
+        const size = k.size * unit * l.scale * spawnScale(l.age, l.kind);
         const fadeIn = Math.min(1, l.age / 0.12);
-        putTrail(l.x, l.y, l.vx, l.vy, l.ax, l.ay, l.age, l.alpha * fadeIn, l.kind, k.size * unit, 0, l.seed);
+        putTrail(l.x, l.y, l.vx, l.vy, l.ax, l.ay, l.age, l.alpha * fadeIn, l.kind, k.size * unit * l.scale, 0, l.seed);
         putStar(l.x, l.y, size, rotOf(l.kind, l.seed, l.vx, l.vy), l.kind, l.alpha * fadeIn, 1, 0, l.seed, 0);
         if (!moving && l.kind === 2) putStar(l.x, l.y, size, 0.785, 2, 0.6 * l.alpha, 1, 0, l.seed, 0);
       }
@@ -934,7 +939,7 @@ export function createStarFx(deps: { reducedMotion: boolean; onLand?: (kind: Kin
         const m = g.kind === 2 ? 0 : e;
         const x = g.x + g.vx * m + 0.5 * g.ax * m * m;
         const y = g.y + g.vy * m + 0.5 * g.ay * m * m;
-        putTrail(x, y, g.vx + g.ax * m, g.vy + g.ay * m, g.ax, g.ay, g.age + m, g.alpha * (1 - e / g.life), g.kind, KIND[g.kind].size * unit, g.kind === 2 ? 2 : 0, g.seed);
+        putTrail(x, y, g.vx + g.ax * m, g.vy + g.ay * m, g.ax, g.ay, g.age + m, g.alpha * (1 - e / g.life), g.kind, KIND[g.kind].size * unit * g.scale, g.kind === 2 ? 2 : 0, g.seed);
       }
       let flare = 0;
       let warp = 0;
@@ -955,14 +960,14 @@ export function createStarFx(deps: { reducedMotion: boolean; onLand?: (kind: Kin
         const s = Math.min(1, Math.max(0, (t - a.t0 - (a.still ? 0 : HIT_STOP)) / a.dur));
         const c = rgb(k.tint);
         if (a.still) {
-          if (s < 1) putStar(a.x0, a.y0, k.size * unit, 0, a.kind, 1 - s, 1, 0, a.seed, 0);
+          if (s < 1) putStar(a.x0, a.y0, k.size * unit * a.scale, 0, a.kind, 1 - s, 1, 0, a.seed, 0);
         } else if (s < 1) {
           const g = Math.pow(s, 1.5);
           spiralAt(a, g, anchor, trailUniforms.uOrbit.value, tmp);
           spiralAt(a, Math.min(1, g + 0.004), anchor, trailUniforms.uOrbit.value, tmp2);
           const dir = Math.atan2(tmp2.y - tmp.y, tmp2.x - tmp.x);
           const stretch = 1 + (k.stretch - 1) * smooth(0.05, 0.7, s);
-          const shrink = 1 - 0.82 * smooth(0.4, 1, s);
+          const shrink = (1 - 0.82 * smooth(0.4, 1, s)) * (a.scale + (1 - a.scale) * smooth(0, 0.4, s));
           const pre = t - a.t0 < HIT_STOP;
           const fade = 1 - smooth(0.93, 1, s);
           putTrail(0, 0, shrink, 0, 0, 0, 1, fade, a.kind, k.size * unit, 1, a.seed, a.r0, a.th0, a.turn, g);
@@ -1034,9 +1039,9 @@ export function createStarFx(deps: { reducedMotion: boolean; onLand?: (kind: Kin
       bursts.visible = (night > 0.5 && moving && q.quality === 2) || t < burstUntil;
       drawing = stars.visible || trails.visible || t < burstUntil || well.visible || sky.uWarp.value !== 0;
     },
-    cue(x, y) {
+    cue(x, y, kind = 2) {
       const m = 12;
-      emit(5, Math.min(view.x - m, Math.max(m, x)), Math.min(view.y - m, Math.max(m, y)), 0, 0, 0.4, 16 * unit, rgb("#e9e4ff"), rand());
+      emit(5, Math.min(view.x - m, Math.max(m, x)), Math.min(view.y - m, Math.max(m, y)), 0, 0, 0.4, 16 * unit, rgb(kind === 1 ? "#ffe7a3" : "#e9e4ff"), rand());
     },
     clear() {
       live.clear();

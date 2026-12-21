@@ -161,7 +161,7 @@ async function pixels(browser: Browser, opts: Opts) {
           return why ?? false;
         },
         { at, rare: [...rare], gap: ALONE + 20 },
-        { timeout: 70_000, polling: 50 },
+        { timeout: 70_000, polling: "raf" },
       )
       .then((h) => h.jsonValue())) as "late" | "moment" | "rare";
     if (why === "late") break;

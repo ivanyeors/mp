@@ -316,8 +316,11 @@ export async function play(page: Page, cdp: CDPSession, opts: Opts): Promise<Pla
   assert.equal(taps.length, aims.length, `every aimed click reached the field as one pointerdown (${taps.length} for ${aims.length})`);
   const checks = await page.evaluate(
     (pairs) => {
-      const r = (window as unknown as { __starCatch: { round: { simAt(i: number, t: number): { x: number; y: number } | null; radius(k: string): number } } }).__starCatch.round;
-      return pairs.map(([id, t, kind]) => ({ sim: t === null ? null : r.simAt(id as number, t as number), r: r.radius(kind as string) }));
+      const r = (window as unknown as { __starCatch: { round: { simAt(i: number, t: number): { x: number; y: number } | null; radius(k: string, y?: number): number } } }).__starCatch.round;
+      return pairs.map(([id, t, kind]) => {
+        const sim = t === null ? null : r.simAt(id as number, t as number);
+        return { sim, r: r.radius(kind as string, sim?.y) };
+      });
     },
     aims.map((a, i) => [a.id, taps[i]!.event?.t ?? null, a.kind] as [number, number | null, string]),
   );
